@@ -32,6 +32,7 @@ These came after the first version of this file and change or extend it. Details
 20. **JavaScript in the browser** (2026-11-28): when a stack runs in a browser, `do tJS as javascript` runs JavaScript in that page, and `do tJS as javascript in control tMyBrowser` runs it inside a browser part's own context, as in OpenXTalk Community (5.19).
 21. **Colors in every LiveCode Community format, plus floating point** (2026-11-28): hexadecimal (`#FF0000`), the MetaCard color names (derived long ago from the X11 list), comma-separated triplets and RGBA, and LCB's floating-point form, four numbers from 0.0 to 1.0, where `1.0,0,0,0.5` is full red at 50% opacity. Floating point is meant to render better in higher-fidelity and HDR color spaces. Named color-swatch lists can later be added from GIMP palette files and from OS color lists (5.22).
 22. **In the browser, the engine's renderer is the window manager** (2026-11-28): `the screen` is the browser window, and there is no window manager, so the HTML5 backend draws a window frame around each open stack, by default like common Linux desktop window frames, in light or dark to match the browser's preference, with stack modes and decorations as desktop apps have them (5.23).
+23. **Menus: menu buttons and menubars as in LiveCode, plus HyperCard's menu syntax and messages** (2026-11-28): menu buttons, and menubars made of a group of menu buttons, matching LiveCode; and, for HyperTalk compatibility where possible, HyperCard's `create menu`, `put ... into menu ... with menuMessages ...`, `doMenu`, and the `doMenu` and menu messages (5.24).
 
 ---
 
@@ -584,6 +585,34 @@ Commands as in LiveCode: `go stack "x" as modal`, `modal stack "x"`, `modeless s
 
 **Suggested first step (done, above):** a frame around every open stack (title, close button, drag to move, the topStack on click, light and dark), the `toplevel`, `modeless`, `palette`, and `modal` modes, `the screenRect`, and the messages above; then decorations, resizing, minimize and maximize, and sheets.
 
+### 5.24 Menus (maintainer's direction, 2026-11-28; design, not built)
+
+Two models, one set of menus underneath. Both are as remembered from LiveCode's and HyperTalk's documentation; check every name and rule against OXT's documentation and the HyperTalk references (CLEANROOM.md) before building.
+
+**LiveCode's model: menus are buttons**
+
+- A **menu button** is a button whose `style` is `menu`, with a `menuMode`: `pulldown`, `popup`, `option` (a pop-up list showing its choice), `comboBox`, `tabbed`, or `cascade`. Its `text` lists the items, one per line, with LiveCode's item markup: `-` alone is a separator; a leading `(` disables the item; `!c` and `!n` mark checked and unchecked; `/X` gives a keyboard shortcut; `&` before a letter marks its mnemonic; a leading tab makes the line a submenu item under the line above.
+- Choosing an item sends **`menuPick pItem`** to the button (for a submenu item, `parent|child`); `the menuHistory` is the chosen line's number, and an `option` button's `label` shows the choice.
+- A **menubar** is a group of menu buttons; `set the menubar of stack "x" to "groupName"` makes it the stack's menubar. On macOS it shows in the system menu bar; elsewhere at the top of the window.
+
+**HyperCard's model, added for compatibility: menus by name**
+
+- `create menu "Tools"`, `delete menu "Tools"`, `put "Draw,Erase" into menu "Tools"` (also `before`/`after` and `put ... into menuItem 2 of menu "Tools"`), and `put ... into menu "Tools" with menuMessages "drawIt,eraseIt"`: each item can carry its own message.
+- `enable`/`disable menu "Tools"` and `menuItem "Erase" of menu "Tools"`; `the checkMark`, `markChar`, `commandChar`, and `textStyle of menuItem ...`; `the enabled of menu ...`; `the menus` (the menu names, one per line); `the number of menuItems of menu ...`.
+- `doMenu "Copy"` (and `doMenu "Copy", "Edit"`) chooses an item from a script, as if the person had.
+- Choosing an item sends its **menu message** if it has one; otherwise the **`doMenu itemName, menuName`** message to the current card, which handlers can intercept (`on doMenu pItem, pMenu`) and `pass` on.
+
+**One set of menus underneath (proposed)**
+
+- HyperCard's named menus live in the topStack's menubar group: `create menu "Tools"` makes a menu button named `Tools` there (creating the group, and setting it as the stack's menubar, when the stack has none). So both kinds of script see the same menus: `the menus` lists that group's buttons, and `menu "Tools"` is that button. menuMessages are kept per item alongside the button's `text`.
+- **Choosing an item, in order:** if the item has a menu message, send it (HyperCard); otherwise send `menuPick` to the menu button (LiveCode); if nothing handles that, send `doMenu item, menu` to the current card (HyperCard), and if that is not handled either, the standard library's default `doMenu` handlers act on the standard items (Undo, Cut, Copy, Paste, Quit, and so on; planned). `doMenu` from a script starts at the same point.
+- Menu shortcuts are keyboard events the backend turns into the same choice.
+
+**Drawing menus (5.23)**
+
+- In the browser window manager, a stack's menubar is drawn under its window's title bar by default (as on Linux and Windows); an option can draw the topStack's menubar along the top of the screen instead (as on macOS). Menus open on click, close on Escape or a click outside, and work with the keyboard (arrows, Enter, mnemonics, shortcuts), with ARIA `menubar`, `menu`, and `menuitem` roles. Pop-up and option menus open at the button.
+- Native backends use the platform's menus (the macOS menu bar, Windows and GTK/Qt window menus); the items, markup, and messages stay the same.
+
 ---
 
 ## 6. Implementation status (as of this file)
@@ -719,6 +748,7 @@ The full spec lives in two Claude Docs documents that the other account cannot o
 28. **Player and browser parts:** property and message names, time units, `htmlText` read-back, the page-to-xTalk bridge, and per-part permissions (5.19).
 29. **Colors:** telling triplets from floating point, `#RGB` and `#RRGGBBAA`, error or clamp for ratios outside 0 to 1, color spaces, what a color property reads back, and the named color lists (5.22).
 30. **Browser windows:** the exact mode, decoration, and message names (check OXT's docs), how `the screenRect` changes are announced, the taskbar for minimized windows, and the default frame look (5.23).
+31. **Menus:** the exact LiveCode item markup and menuModes, HyperCard's menu commands and properties to support, the order of menu messages, `menuPick`, and `doMenu`, and where the menubar is drawn in the browser (5.24).
 
 **Decided in the conversation (do not reopen without asking)**
 
