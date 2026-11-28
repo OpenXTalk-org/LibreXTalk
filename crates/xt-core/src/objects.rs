@@ -407,6 +407,23 @@ fn is_builtin_prop(kind: ObjKind, key: &str) -> bool {
     ) || prototype_props(kind).iter().any(|d| d.name == key)
 }
 
+impl World {
+    /// Is `key` a custom property of this object: one a script made up,
+    /// not built in or computed? Only these go to getProp and setProp
+    /// handlers (PRP-5).
+    pub fn is_custom_prop(&self, id: ObjId, key: &str) -> bool {
+        let Some(obj) = self.get(id) else {
+            return false;
+        };
+        let key = key.to_lowercase();
+        !is_builtin_prop(obj.kind, &key)
+            && !matches!(
+                key.as_str(),
+                "mode" | "iconic" | "properties" | "openstacks"
+            )
+    }
+}
+
 /// "a button", "an audioClip": a kind with its article, for messages.
 fn with_kind_article(kind: ObjKind) -> String {
     let name = kind_name(kind);

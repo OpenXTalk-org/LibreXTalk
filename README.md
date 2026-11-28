@@ -104,6 +104,19 @@ Keys ignore case, and `a[1]` is the same element as `a["1"]`. An array where tex
 
 Menu buttons work as in LiveCode too: a button whose `style` is `menu` lists its items in its `text` (`-` for a separator, `(` to disable, `!c` for a check, `/X` for a shortcut, tabs for submenus), and choosing one sends `menuPick`. In the browser, Command or Control plus the letter chooses an item.
 
+## Property handlers
+
+    getProp doubled                 -- in the script of button "Score"
+      return the points of me * 2
+    end doubled
+
+    setProp points pValue           -- checks a value before it is stored
+      if pValue < 0 then exit points
+      pass points                   -- passing stores it
+    end points
+
+Reading or setting a custom property sends `getProp` or `setProp` along the object's message path, as in LiveCode. Built-in properties such as `rect` don't.
+
 ## The standard library
 
 Some of the language is written in xTalk itself: handlers built into the engine that come after your own in the message path, so yours always win.
