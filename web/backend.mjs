@@ -180,6 +180,7 @@ function buildCard(doc, card, parts, events) {
 
 /** Title bar heights by mode; palettes have a slim one. */
 const TITLE_HEIGHT = { palette: 20, default: 30 };
+const TASKBAR_HEIGHT = 32;
 const MENUBAR_HEIGHT = 24;
 const BORDER = 1;
 
@@ -196,7 +197,8 @@ export function describeWindows(view) {
     .map((w) => {
       const content = parseRect(w.rect);
       const mode = String(w.mode ?? "toplevel").toLowerCase();
-      const title = TITLE_HEIGHT[mode] ?? TITLE_HEIGHT.default;
+      const decorations = parseDecorations(w.decorations, mode);
+      const title = decorations.title ? (TITLE_HEIGHT[mode] ?? TITLE_HEIGHT.default) : 0;
       const menubar = (w.menubar ? Object.values(w.menubar) : []).map((m) => ({
         ref: m.ref,
         label: m.props?.label || m.props?.name || "",
@@ -204,18 +206,22 @@ export function describeWindows(view) {
       }));
       // The rect is the card area: the title bar and a menubar sit above it.
       const above = title + (menubar.length ? MENUBAR_HEIGHT : 0);
+      const border = decorations.frame ? BORDER : 0;
       return {
         ref: w.ref,
         mode,
+        decorations,
+        resizable: isTrue(w.resizable) && mode !== "modal",
+        iconic: isTrue(w.iconic),
         title: w.title ?? "",
         top: isTrue(w.top),
         content,
         titleHeight: title,
         box: {
-          left: content.left - BORDER,
-          top: content.top - above - BORDER,
-          width: content.width + 2 * BORDER,
-          height: content.height + above + 2 * BORDER,
+          left: content.left - border,
+          top: content.top - above - border,
+          width: content.width + 2 * border,
+          height: content.height + above + 2 * border,
         },
         card: { ref: w.card?.ref ?? "", width: content.width, height: content.height, name: w.card?.props?.name ?? "" },
         menubar,
@@ -234,10 +240,14 @@ export function describeWindows(view) {
  */
 export function renderScreen(container, view, events) {
   const doc = container.ownerDocument;
-  const windows = describeWindows(view);
+  const all = describeWindows(view);
+  // Minimized windows are not drawn; they wait in the taskbar.
+  const windows = all.filter((w) => !w.iconic);
+  const minimized = all.filter((w) => w.iconic);
   const modal = windows.findLast((w) => w.mode === "modal");
   const screen = doc.createElement("div");
   screen.className = "xt-screen";
+  const size = { width: container.clientWidth, height: container.clientHeight - (minimized.length ? TASKBAR_HEIGHT : 0) };
   for (const w of windows) {
     if (w === modal) {
       // Dim everything behind a modal window; it takes no clicks.
@@ -245,15 +255,59 @@ export function renderScreen(container, view, events) {
       shade.className = "xt-modal-shade";
       screen.append(shade);
     }
-    const frame = buildWindow(doc, w, events);
+    const frame = buildWindow(doc, w, events, size);
     // Behind a modal window, windows can't be used until it closes.
     if (modal && w !== modal) frame.inert = true;
     screen.append(frame);
   }
+  if (minimized.length) {
+    const bar = doc.createElement("div");
+    bar.className = "xt-taskbar";
+    bar.setAttribute("role", "toolbar");
+    bar.setAttribute("aria-label", "Minimized windows");
+    for (const w of minimized) {
+      const b = doc.createElement("button");
+      b.type = "button";
+      b.className = "xt-task";
+      b.textContent = w.title;
+      b.title = `Restore ${w.title}`;
+      b.addEventListener("click", () => events.restore(w.ref));
+      bar.append(b);
+    }
+    screen.append(bar);
+  }
   container.replaceChildren(screen);
 }
 
-function buildWindow(doc, w, events) {
+/**
+ * What a window frame shows (CLAUDE.md 5.23): `default` by mode (ordinary
+ * windows: title, minimize, maximize, close; palettes: title and close;
+ * modal: title only), empty for no frame at all, or a list of `title`,
+ * `close`, `minimize`, `maximize`.
+ */
+export function parseDecorations(text, mode) {
+  const t = String(text ?? "default").trim().toLowerCase();
+  let parts;
+  if (t === "default") {
+    parts =
+      mode === "palette" ? ["title", "close"] : mode === "modal" ? ["title"] : ["title", "minimize", "maximize", "close"];
+  } else {
+    parts = t.split(/[\s,]+/).filter(Boolean);
+  }
+  const has = (p) => parts.includes(p);
+  return {
+    frame: t !== "",
+    title: has("title"),
+    close: has("close"),
+    minimize: has("minimize"),
+    maximize: has("maximize"),
+  };
+}
+
+/** Windows that were maximized, and the rect to go back to (by ref). */
+const maximized = new Map();
+
+function buildWindow(doc, w, events, screenSize) {
   // Plain <div>s, so the hosting page's styles for <section> and <header>
   // never leak into the frame; ARIA roles say what they are.
   const frame = doc.createElement("div");
@@ -268,20 +322,48 @@ function buildWindow(doc, w, events) {
     width: `${w.box.width}px`,
   });
 
+  if (!w.decorations.frame) frame.classList.add("xt-frameless");
   const bar = doc.createElement("div");
   bar.className = "xt-titlebar";
   bar.style.height = `${w.titleHeight}px`;
+  bar.hidden = !w.decorations.title;
   const title = doc.createElement("span");
   title.className = "xt-title";
   title.textContent = w.title;
-  const close = doc.createElement("button");
-  close.type = "button";
-  close.className = "xt-close";
-  close.setAttribute("aria-label", `Close ${w.title}`);
-  close.textContent = "×";
-  close.addEventListener("pointerdown", (e) => e.stopPropagation());
-  close.addEventListener("click", () => events.close(w.ref));
-  bar.append(title, close);
+  const buttons = doc.createElement("span");
+  buttons.className = "xt-buttons";
+  const windowButton = (cls, label, text, action) => {
+    const b = doc.createElement("button");
+    b.type = "button";
+    b.className = `xt-wbtn ${cls}`;
+    b.setAttribute("aria-label", `${label} ${w.title}`);
+    b.textContent = text;
+    b.addEventListener("pointerdown", (e) => e.stopPropagation());
+    b.addEventListener("click", action);
+    buttons.append(b);
+  };
+  // Maximize fills the screen; again goes back to the rect it had.
+  const toggleMaximize = () => {
+    const before = maximized.get(w.ref);
+    if (before) {
+      maximized.delete(w.ref);
+      events.resize(w.ref, before);
+      return;
+    }
+    const c = w.content;
+    maximized.set(w.ref, `${c.left},${c.top},${c.left + c.width},${c.top + c.height}`);
+    const border = (w.box.width - w.content.width) / 2;
+    const above = w.box.height - w.content.height - border;
+    events.resize(w.ref, `${border},${above},${screenSize.width - border},${screenSize.height - border}`);
+  };
+  if (w.decorations.minimize) windowButton("xt-minimize", "Minimize", "\u2013", () => events.minimize(w.ref));
+  if (w.decorations.maximize) {
+    const on = maximized.has(w.ref);
+    windowButton("xt-maximize", on ? "Restore" : "Maximize", on ? "\u2750" : "\u25a2", toggleMaximize);
+    bar.addEventListener("dblclick", toggleMaximize);
+  }
+  if (w.decorations.close) windowButton("xt-close", "Close", "\u00d7", () => events.close(w.ref));
+  bar.append(title, buttons);
 
   // A click anywhere on a window that is not in front brings it forward.
   frame.addEventListener("pointerdown", () => {
@@ -291,8 +373,50 @@ function buildWindow(doc, w, events) {
 
   frame.append(bar);
   if (w.menubar.length) frame.append(buildMenubar(doc, w, events));
-  frame.append(buildCard(doc, w.card, w.parts, events));
+  const card = buildCard(doc, w.card, w.parts, events);
+  frame.append(card);
+  if (w.resizable) frame.append(resizeGrip(doc, frame, card, w, events));
   return frame;
+}
+
+/**
+ * The grip in a resizable window's bottom-right corner. The frame follows
+ * the pointer; when the button is released the engine gets the new rect
+ * (and `resizeStack`).
+ */
+function resizeGrip(doc, frame, card, w, events) {
+  const grip = doc.createElement("div");
+  grip.className = "xt-grip";
+  grip.setAttribute("aria-hidden", "true");
+  grip.addEventListener("pointerdown", (start) => {
+    if (start.button !== 0) return;
+    start.preventDefault();
+    start.stopPropagation();
+    grip.setPointerCapture(start.pointerId);
+    const x0 = start.clientX;
+    const y0 = start.clientY;
+    let width = w.content.width;
+    let height = w.content.height;
+    const onMove = (e) => {
+      width = Math.max(80, Math.round(w.content.width + e.clientX - x0));
+      height = Math.max(40, Math.round(w.content.height + e.clientY - y0));
+      frame.style.width = `${w.box.width + width - w.content.width}px`;
+      card.style.width = `${width}px`;
+      card.style.height = `${height}px`;
+    };
+    const onUp = () => {
+      grip.removeEventListener("pointermove", onMove);
+      grip.removeEventListener("pointerup", onUp);
+      if (width !== w.content.width || height !== w.content.height) {
+        maximized.delete(w.ref);
+        const c = w.content;
+        events.resize(w.ref, `${c.left},${c.top},${c.left + width},${c.top + height}`);
+      }
+    };
+    grip.addEventListener("pointermove", onMove);
+    grip.addEventListener("pointerup", onUp);
+  });
+  return grip;
 }
 
 /** A menu button on a card: pulldown, popup, option, comboBox, or tabbed. */

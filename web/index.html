@@ -86,10 +86,20 @@
   .xt-top > .xt-titlebar { background: var(--win-title-bg); color: var(--win-title-fg); }
   .xt-title { font: 600 13px system-ui, -apple-system, "Segoe UI", sans-serif; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: calc(100% - 64px); }
   .xt-mode-palette .xt-title { font-size: 11px; }
-  .xt-close { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); width: 20px; height: 20px; padding: 0;
-    border: 0; border-radius: 50%; background: var(--win-button); color: inherit; font: 15px/20px system-ui, sans-serif; cursor: pointer; }
-  .xt-close:hover { background: var(--win-button-hover); }
-  .xt-mode-palette .xt-close { width: 14px; height: 14px; font-size: 11px; line-height: 14px; right: 4px; }
+  .xt-buttons { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); display: flex; gap: 6px; }
+  .xt-wbtn { width: 20px; height: 20px; padding: 0; border: 0; border-radius: 50%; background: var(--win-button); color: inherit;
+    font: 13px/20px system-ui, sans-serif; cursor: pointer; }
+  .xt-wbtn:hover { background: var(--win-button-hover); }
+  .xt-mode-palette .xt-buttons { right: 4px; }
+  .xt-mode-palette .xt-wbtn { width: 14px; height: 14px; font-size: 11px; line-height: 14px; }
+  .xt-frameless { border: 0; border-radius: 0; }
+  .xt-grip { position: absolute; right: 0; bottom: 0; width: 14px; height: 14px; cursor: nwse-resize; touch-action: none;
+    background: linear-gradient(135deg, transparent 50%, rgb(0 0 0 / .25) 50%, rgb(0 0 0 / .25) 58%, transparent 58%, transparent 70%, rgb(0 0 0 / .25) 70%, rgb(0 0 0 / .25) 78%, transparent 78%); }
+  .xt-taskbar { position: absolute; left: 0; right: 0; bottom: 0; height: 32px; display: flex; gap: 6px; align-items: center; padding: 0 8px;
+    background: var(--win-title-bg); border-top: 1px solid var(--win-border); }
+  .xt-task { border: 1px solid var(--win-border); border-radius: 6px; background: var(--win-title-bg-inactive); color: var(--win-title-fg);
+    font: 12px system-ui, -apple-system, "Segoe UI", sans-serif; padding: 3px 12px; cursor: pointer; }
+  .xt-task:hover { background: var(--win-button-hover); }
   .xt-window .xt-card { border: 0; border-radius: 0; box-shadow: none; margin: 0; }
   .xt-modal-shade { position: absolute; inset: 0; background: rgb(0 0 0 / .35); }
   /* Menus (CLAUDE.md 5.24): window chrome, so they follow light and dark. */
@@ -254,6 +264,9 @@ const cardEvents = {
   focus: (ref) => enqueue(() => host.focusWindow(ref)),
   move: (ref, rect) => enqueue(() => host.moveWindow(ref, rect)),
   close: (ref) => enqueue(() => host.closeWindow(ref)),
+  resize: (ref, rect) => enqueue(() => host.resizeWindow(ref, rect)),
+  minimize: (ref) => enqueue(() => host.minimizeWindow(ref)),
+  restore: (ref) => enqueue(() => host.restoreWindow(ref)),
   pick: (ref, item) => enqueue(() => host.chooseMenuItem(ref, item)),
   set: (ref, name, value) => {
     try {
