@@ -26,6 +26,7 @@ These came after the first version of this file and change or extend it. Details
 14. **A stack file format of our own** is being designed: a version-control-friendly text form that is valid HTML (custom `xt-` elements, scripts in `<script type="text/x-xtalk">`, binary resources as wrapped base64 data URLs, so the file renders when opened in a browser), plus a compact binary sibling. The prompt needs `open stack` and `save stack` (5.17). Extensions: `.xtstack` (binary) and `.xtstack.html` (text).
 15. **A stack saved as `.xtstack.html` should run as an offline web page**, interactivity included, using a minimal build of the engine compiled to WebAssembly (5.18).
 16. **The browser is a main target and a main test platform** (2026-11-27): WebAssembly/JS/HTML5 builds serve both fused standalone apps and the future IDE. The HTML5 backend may use standard DOM elements and HTML5 APIs (canvas, and so on) for rendering and underlying implementation, working around sandboxing and permission limits as needed (5.18).
+17. **Core data formats besides text** (2026-11-28): JSON (with prettified and minified output), XML, zip-compressed data, base64, and the styled-text forms (`the styledText`, `the RTFText`, `the HTMLText`, GitHub-flavored Markdown). Drop-in replacements for OpenXTalk's externals **mergJSON**, **revZip**, and **revXML**, as compatible as possible, keep scripts portable between libreXTalk, OXT Beyond and LiveCode Community, WebTalk, and others. Syntax includes `JSONToArray`, `ArrayToJSON`, `the JSON of tArray`, `the minified JSON of ...`, `the prettified JSON of ...`, and `the JSON of the properties of <part>`. JSON and XML also describe objects readably; binary data in text-only files is base64, optionally zip-compressed first (5.20).
 
 ---
 
@@ -432,6 +433,38 @@ A `.xtstack.html` file should work as a self-contained, offline, interactive web
 - **Order (revised):** the "waiting for the host" run status (done, 5.5); `xt-wasm` (done); the browser host page (done); the single-file page (done) with its JS glue, running the engine tests as WebAssembly; the browser host (message box, dialogs, stack storage); the HTML5 backend (DOM, then canvas for drawn parts); browser tests in CI; then embedding the runtime in `.xtstack.html`. The `no_std` core (B3) is still needed for the Wii, but not for the browser, because `wasm32-unknown-unknown` has a usable `std` (the core already builds for it).
 - **Toolchain:** the maintainer uses rustup's stable toolchain (`~/.cargo/bin`, put ahead of Homebrew on PATH in `~/.zprofile`; Homebrew's `rust` stays installed because another formula needs it to build). The `wasm32-unknown-unknown` target is installed, and `cargo build -p xt-core --target wasm32-unknown-unknown` succeeds (2026-11-27). The Wii target (5.15) will need rustup's nightly plus `rust-src`.
 
+### 5.20 Data formats: JSON, XML, zip, base64, styled text (planned, design in progress)
+
+The maintainer's list of core data formats besides text, and drop-in replacements for the OpenXTalk externals that provide them today, so scripts move between xTalks unchanged. **Clean room:** revZip and revXML are part of LiveCode's GPL engine and externals, so match their documented commands and functions from the documentation only. mergJSON's license must be checked before using anything beyond its documentation. Names and signatures below are to be checked against OXT's documentation before building.
+
+**JSON (can be built now; needs only arrays and text)**
+
+- Functions, as in OXT Community: `JSONToArray(tJSON)` and `ArrayToJSON(tArray)`, plus the optional arguments OXT has (check the docs, for example a forced root type and a pretty-print flag).
+- Property-like forms: `the JSON of tArray`, `the minified JSON of tArray` (no spaces or line breaks), `the prettified JSON of tArray` (indented, one entry per line). `the JSON of` is the minified form unless the docs say otherwise.
+- **Objects as data:** `the JSON of the properties of button 1` and `the prettified JSON of tPartRef`. This needs `the properties of <part>` (an array of its properties, also settable, as in LiveCode), which is a small object-model step of its own.
+- Mapping, proposed: an array whose keys are exactly 1 to n becomes a JSON array, and any other array a JSON object (in our natural key order, so output is deterministic). Text that is a valid JSON number becomes a number, `true` and `false` become booleans, and everything else becomes a string. When reading, objects and arrays become arrays (JSON arrays with keys 1 to n), numbers keep their exact digits as text, booleans become `true`/`false`, and `null` becomes empty. Bad JSON is an error that `try` catches, with the position.
+- Where it lives: a native module with no dependencies, in the core for now (`json.rs`), moving into the standard library layer (5.3) when that exists.
+
+**A binary data value (core decision; needed before zip, base64, images, and clip data)**
+
+- Values are UTF-8 text or arrays today, so a script cannot hold the bytes of a zip file, an image, or audio samples. Proposed: a third kind of value, **binary data** (`Value::Data(Rc<[u8]>)`), as LiveCode has binary strings. Text functions see data as text where it is valid UTF-8, and `the length of` counts bytes for data. Open: the exact conversion rules, `byte` chunks (section 6 lists them as not done), and how data shows at the prompt.
+
+**base64 and compression**
+
+- `base64Encode(data)` and `base64Decode(text)` (core functions in LiveCode), and `compress(data)` and `decompress(data)` (gzip in LiveCode). base64 is small and can be hand-written; compression needs a deflate implementation, for example `miniz_oxide` (check its license; it is pure Rust). Because the core has no third-party dependencies (section 12), compression lives in its own crate as a native standard-library module.
+- **In stack files:** the `.xtstack.html` text form stores binary data as base64 (5.17). Data that does not compress already may be deflated first and marked so, for example `data-xt-encoding="deflate"`. Media that is already compressed (PNG, JPEG, MP3, video) is stored as it is: deflating it saves almost nothing, and the uncompressed form lets a browser show it (`<img src="data:image/png;base64,...">`).
+
+**revZip (zip archives) and revXML (XML documents): drop-in libraries**
+
+- revZip: the archive commands and functions (open an archive, add items from data or files, extract items, list items, close). revXML: the tree-based API (create a tree from XML text, read node contents and attributes by path, change and add nodes, produce XML text, delete a tree). Both are standard-library modules, built after the standard library layer exists (roadmap B), each in its own crate. Their file access goes through the `Host` and its permission rules. Matching their names and parameter order exactly is what makes them drop-in replacements.
+- XML is also proposed as a second readable form of objects, next to JSON: `the XML of the properties of <part>`. Its exact schema is open.
+
+**Styled text (needs styled text in fields first)**
+
+- `the styledText` (LiveCode's array form of runs and their styles), `the RTFText`, `the HTMLText` (a field's styled text as HTML, unrelated to the browser part's `htmlText`, 5.19), and GitHub-flavored Markdown, as forms of a field's text that can be read and set. These need fields to hold style runs (fonts, sizes, styles, colors, links), which they do not yet; the `.xtstack.html` form already plans to store field text as HTML paragraphs and spans (5.17).
+
+**Suggested order:** (1) JSON with `the JSON of`; (2) `the properties of <part>`, so objects can be written as JSON; (3) the binary data value with base64; (4) compression and zip (revZip) in their own crate; (5) revXML and the XML form of objects; (6) the styled-text forms, after styled field text.
+
 ---
 
 ## 6. Implementation status (as of this file)
@@ -562,6 +595,7 @@ The full spec lives in two Claude Docs documents that the other account cannot o
 23. **Platform and processor values:** exact value sets, how the BSDs, Wii, vWii, and non-HTML5 WebAssembly report, and whether to add `the byteOrder` (5.14).
 24. **`the environment` values:** `standalone`, `development`, `mobile`, plus `javavm`, `wasm`, and others (5.14).
 25. **Wii versus Wii U:** one target or two; whether a `.dol` runs on the Wii U only in vWii mode; the exact nightly toolchain recipe and custom target definition (5.15).
+26. **Data formats:** the JSON mapping rules and OXT's exact function signatures; the binary data value and its conversions; the compression library; the XML form of objects; how closely revZip and revXML can be matched (5.20).
 
 **Decided in the conversation (do not reopen without asking)**
 
