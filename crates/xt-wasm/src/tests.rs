@@ -189,3 +189,41 @@ fn the_page_sets_a_field_s_text() {
     assert!(e.send("not json").contains(r#""status":"error""#));
     assert!(e.send(r#"{"ref": "x"}"#).contains("has no \\\"message\\\""));
 }
+
+#[test]
+fn the_page_sets_the_screen_and_moves_windows() {
+    let mut e = Engine::new();
+    e.load("put \"[\" & the screenRect & \"]\"");
+    assert_eq!(e.run(NOW), r#"{"status":"finished","messages":["[]"]}"#);
+    e.set_screen(1024, 600);
+    e.load("put the screenRect\ncreate stack \"Two\"\nset the script of stack \"Two\" to \"on moveStack; put the rect of me; end moveStack\"");
+    assert_eq!(
+        e.run(NOW),
+        r#"{"status":"finished","messages":["0,0,1024,600"]}"#
+    );
+    assert_eq!(
+        e.window(r#"{"action": "move", "ref": "stack id 2", "rect": "10,40,410,340"}"#),
+        r#"{"status":"done","messages":[]}"#
+    );
+    assert_eq!(
+        e.run(NOW),
+        r#"{"status":"finished","messages":["10,40,410,340"]}"#
+    );
+    e.window(r#"{"action": "focus", "ref": "stack id 1"}"#);
+    e.run(NOW);
+    e.load("put the topStack");
+    assert_eq!(
+        e.run(NOW),
+        r#"{"status":"finished","messages":["stack id 1"]}"#
+    );
+    e.window(r#"{"action": "close", "ref": "stack id 2"}"#);
+    e.run(NOW);
+    e.load("put the openStacks");
+    assert_eq!(
+        e.run(NOW),
+        r#"{"status":"finished","messages":["Untitled"]}"#
+    );
+    assert!(e
+        .window(r#"{"action": "fly", "ref": "stack id 1"}"#)
+        .contains("Unknown window action"));
+}

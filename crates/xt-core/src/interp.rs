@@ -70,6 +70,13 @@ pub trait Host {
         "command line".to_string()
     }
 
+    /// The screen, for `the screenRect` (WIN-4): `left,top,right,bottom`,
+    /// or empty where there is no screen, as under `xt`. In a web page the
+    /// screen is the browser window (or the page's screen area).
+    fn screen_rect(&self) -> String {
+        String::new()
+    }
+
     /// Show one of the dialog forms of `answer` and `ask`, such as a file
     /// chooser (DLG-1). `None` means the person cancelled. One method serves
     /// every form, so adding a form does not add a method to every host: a
@@ -290,8 +297,9 @@ impl Interpreter {
         // Start with one stack holding one background and one card.
         let mut world = World::default();
         let stack = world.create_stack("Untitled");
-        world.current_stack = Some(stack);
-        world.current_card = world.first_card(stack);
+        if let Some(card) = world.first_card(stack) {
+            world.show(card);
+        }
         Interpreter {
             world,
             handlers: HashMap::new(),
@@ -493,6 +501,28 @@ impl Interpreter {
                     let v = host.environment();
                     self.push(v);
                 }
+                "screenrect" => {
+                    let v = host.screen_rect();
+                    self.push(v);
+                }
+                "topstack" => {
+                    let top = self
+                        .world
+                        .open
+                        .first()
+                        .and_then(|s| self.world.ref_string(*s));
+                    self.push(top.unwrap_or_default());
+                }
+                "openstacks" => {
+                    // Their names, one per line, front to back, as in LiveCode.
+                    let names: Vec<String> = self
+                        .world
+                        .open
+                        .iter()
+                        .map(|s| self.world.get_prop(*s, "name").unwrap_or_default())
+                        .collect();
+                    self.push(names.join("\n"));
+                }
                 _ => return Err(XtError::new(format!("Unknown property 'the {name}'"))),
             },
             Op::SetProp(name) => {
@@ -620,6 +650,32 @@ impl Interpreter {
                     None => value,
                 };
                 self.push(combined);
+            }
+            Op::SetStackMode(mode) => {
+                let text = self.pop()?;
+                let id = self.world.lookup_ref(&text)?;
+                let stack = self
+                    .world
+                    .stack_of(id)
+                    .filter(|_| {
+                        matches!(
+                            self.world.get(id).map(|o| o.kind),
+                            Some(ObjKind::Stack | ObjKind::Card)
+                        )
+                    })
+                    .ok_or_else(|| {
+                        XtError::new("Only a stack (or one of its cards) can have a mode")
+                    })?;
+                self.world.set_mode(stack, &mode);
+                self.push(text);
+            }
+            Op::CloseStack => {
+                let text = self.pop()?;
+                let id = self.world.lookup_ref(&text)?;
+                if self.world.get(id).map(|o| o.kind) != Some(ObjKind::Stack) {
+                    return Err(XtError::new("Only a stack can be closed"));
+                }
+                self.close_window(id);
             }
             Op::ToJson { pretty } => {
                 let value = self.pop_value()?;
@@ -1463,8 +1519,9 @@ impl Interpreter {
         match kind {
             ObjKind::Stack => {
                 let stack = self.world.create_stack(name);
-                self.world.current_stack = Some(stack);
-                self.world.current_card = self.world.first_card(stack);
+                if let Some(card) = self.world.first_card(stack) {
+                    self.world.show(card);
+                }
                 Ok(stack)
             }
             ObjKind::Card | ObjKind::Background | ObjKind::AudioClip | ObjKind::VideoClip => {
@@ -1501,7 +1558,7 @@ impl Interpreter {
                         obj.background = background;
                     }
                     if Some(stack) == self.world.current_stack {
-                        self.world.current_card = Some(created);
+                        self.world.show(created);
                     }
                 }
                 Ok(created)
@@ -1541,9 +1598,18 @@ impl Interpreter {
                 let was_current = self.world.current_stack == Some(id);
                 self.world.delete(id);
                 if was_current {
-                    let next = self.world.stacks.first().copied();
-                    self.world.current_stack = next;
-                    self.world.current_card = next.and_then(|s| self.world.first_card(s));
+                    // The stack in front now, or else any stack in memory.
+                    let next = self
+                        .world
+                        .open
+                        .first()
+                        .or(self.world.stacks.first())
+                        .copied();
+                    self.world.current_stack = None;
+                    self.world.current_card = None;
+                    if let Some(card) = next.and_then(|s| self.world.shown_card(s)) {
+                        self.world.show(card);
+                    }
                 }
             }
             ObjKind::Card => {
@@ -1558,7 +1624,10 @@ impl Interpreter {
                 if was_current {
                     let remaining = self.world.children_of_kind(stack, ObjKind::Card);
                     let index = position.min(remaining.len().saturating_sub(1));
-                    self.world.current_card = remaining.get(index).copied();
+                    self.world.current_card = None;
+                    if let Some(&card) = remaining.get(index) {
+                        self.world.show(card);
+                    }
                 }
             }
             ObjKind::Background => {
@@ -1587,15 +1656,16 @@ impl Interpreter {
         let kind = self.world.get(id).map(|o| o.kind).ok_or_else(object_gone)?;
         let new_card = match kind {
             ObjKind::Card => id,
+            // A stack opens on the card it showed last (WIN-1).
             ObjKind::Stack => self
                 .world
-                .first_card(id)
+                .shown_card(id)
                 .ok_or_else(|| XtError::new("That stack has no cards"))?,
             _ => return Err(XtError::new("You can only go to a card or a stack")),
         };
         let old = self.world.current_card;
-        self.world.current_stack = self.world.stack_of(new_card);
-        self.world.current_card = Some(new_card);
+        // Showing it also opens its stack and brings it to the front.
+        self.world.show(new_card);
         if old == Some(new_card) {
             return Ok((String::new(), String::new()));
         }
@@ -1777,6 +1847,69 @@ impl Interpreter {
         self.send_message(target, message, true)
     }
 
+    /// Bring a stack's window to the front, as a click on it does (WIN-5):
+    /// it becomes `the topStack` and the current stack. The stack that was
+    /// in front gets `suspendStack`, then this one `resumeStack`; their
+    /// handlers run on the next `run`.
+    pub fn focus_stack(&mut self, reference: &str) -> Result<(), XtError> {
+        if !self.frames.is_empty() {
+            return Err(XtError::new("A script is still running"));
+        }
+        let stack = self.stack_ref(reference)?;
+        let old = self.world.open.first().copied();
+        if old == Some(stack) {
+            return Ok(());
+        }
+        let card = self
+            .world
+            .shown_card(stack)
+            .ok_or_else(|| XtError::new("That stack has no cards"))?;
+        self.world.show(card);
+        // Frames run last-pushed first: suspend the old stack, then resume.
+        self.send_message(stack, "resumeStack", true)?;
+        if let Some(old) = old {
+            self.send_message(old, "suspendStack", true)?;
+        }
+        Ok(())
+    }
+
+    /// Close a stack's window, as its close button does (WIN-3). The stack
+    /// gets `closeStack` on the next `run`; it stays in memory.
+    pub fn close_stack(&mut self, reference: &str) -> Result<(), XtError> {
+        if !self.frames.is_empty() {
+            return Err(XtError::new("A script is still running"));
+        }
+        let stack = self.stack_ref(reference)?;
+        self.close_window(stack);
+        Ok(())
+    }
+
+    /// Move a stack's window, as dragging its title bar does (WIN-5): set
+    /// its rect and send it `moveStack`.
+    pub fn move_stack(&mut self, reference: &str, rect: &str) -> Result<(), XtError> {
+        if !self.frames.is_empty() {
+            return Err(XtError::new("A script is still running"));
+        }
+        let stack = self.stack_ref(reference)?;
+        self.world.set_prop(stack, "rect", rect)?;
+        self.send_message(stack, "moveStack", true)
+    }
+
+    fn stack_ref(&self, reference: &str) -> Result<ObjId, XtError> {
+        let id = self.world.lookup_ref(reference)?;
+        match self.world.get(id).map(|o| o.kind) {
+            Some(ObjKind::Stack) => Ok(id),
+            _ => Err(XtError::new(format!("{reference} is not a stack"))),
+        }
+    }
+
+    /// Close the window and send `closeStack` to the stack.
+    fn close_window(&mut self, stack: ObjId) {
+        self.world.close(stack);
+        // A system message: no handler is fine.
+        let _ = self.send_message(stack, "closeStack", true);
+    }
+
     /// Set a property from outside a script, as a field does when the
     /// person types into it (BKD-2). Same rules as `set the <name> of`.
     pub fn set_property(
@@ -1810,6 +1943,52 @@ impl Interpreter {
         let mut view = Array::new();
         view.set("stack", self.view_of(stack, false)?);
         view.set("card", self.view_of(card, false)?);
+        view.set("parts", self.parts_on(card)?);
+        view.set("windows", self.windows_view()?);
+        Ok(Value::from(view))
+    }
+
+    /// The open stacks as windows, back to front (WIN-6): each with its
+    /// `ref`, `mode`, `title` (the stack's label, else its name), `rect`,
+    /// whether it is the `top` one, its shown `card`, and that card's
+    /// `parts`, as in the rest of the view.
+    fn windows_view(&self) -> Result<Value, XtError> {
+        let mut windows = Vec::new();
+        for (i, &stack) in self.world.open.iter().enumerate().rev() {
+            let Some(card) = self.world.shown_card(stack) else {
+                continue;
+            };
+            let label = self.world.get_prop(stack, "label").unwrap_or_default();
+            let title = if label.is_empty() {
+                self.world.get_prop(stack, "name").unwrap_or_default()
+            } else {
+                label
+            };
+            let mut window = Array::new();
+            window.set(
+                "ref",
+                Value::from(self.world.ref_string(stack).unwrap_or_default()),
+            );
+            window.set("mode", Value::from(self.world.mode_of(stack)));
+            window.set("title", Value::from(title));
+            window.set(
+                "rect",
+                Value::from(self.world.get_prop(stack, "rect").unwrap_or_default()),
+            );
+            window.set("top", Value::from(if i == 0 { "true" } else { "false" }));
+            window.set(
+                "visible",
+                Value::from(self.world.get_prop(stack, "visible").unwrap_or_default()),
+            );
+            window.set("card", self.view_of(card, false)?);
+            window.set("parts", self.parts_on(card)?);
+            windows.push(Value::from(window));
+        }
+        Ok(Value::from(Array::from_list(windows)))
+    }
+
+    /// The parts on a card, the background's first, as views.
+    fn parts_on(&self, card: ObjId) -> Result<Value, XtError> {
         let mut parts = Vec::new();
         let background = self.world.get(card).and_then(|c| c.background);
         for holder in background.into_iter().chain([card]) {
@@ -1822,8 +2001,7 @@ impl Interpreter {
                 parts.push(self.view_of(child, true)?);
             }
         }
-        view.set("parts", Value::from(Array::from_list(parts)));
-        Ok(Value::from(view))
+        Ok(Value::from(Array::from_list(parts)))
     }
 
     fn view_of(&self, id: ObjId, with_parts: bool) -> Result<Value, XtError> {

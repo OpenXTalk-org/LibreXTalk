@@ -367,6 +367,14 @@ pub enum StmtKind {
     /// `delete variable a` or `delete variable a["k"]` (ARR-3). The target
     /// is a variable or one of its elements.
     DeleteVar(Target),
+    /// `modal stack "x"`, `palette stack "x"`, `go stack "x" as modeless`:
+    /// give a stack a mode and open it (WIN-2).
+    StackMode {
+        target: ObjSpec,
+        mode: String,
+    },
+    /// `close stack "x"`, `close this stack` (WIN-3).
+    CloseStack(ObjSpec),
     /// `get <expr>` stores the value in `it`.
     Get(Expr),
     /// A bare expression typed at the prompt: evaluate it and show the result.

@@ -856,6 +856,17 @@ impl Parser {
                     }
                     None => self.parse_object_operand()?,
                 };
+                // `go stack "x" as modal` (WIN-2)
+                if self.is_word("as") {
+                    let mode = self.word_at(1).map(str::to_lowercase).unwrap_or_default();
+                    if !crate::objects::MODES.contains(&mode.as_str()) {
+                        return Err(self.err_here(
+                            "Expected a mode after 'as': toplevel, modeless, palette, or modal",
+                        ));
+                    }
+                    self.pos += 2;
+                    return Ok(StmtKind::StackMode { target: spec, mode });
+                }
                 Ok(StmtKind::Go(spec))
             }
             "send" => {
@@ -969,6 +980,24 @@ impl Parser {
                     None
                 };
                 Ok(StmtKind::SaveStack { target, path })
+            }
+            // `modal stack "x"` and the other modes (WIN-2), only when a
+            // stack follows, so handlers with these names still work.
+            "toplevel" | "modeless" | "palette" | "modal"
+                if self.is_word_at(1, "stack")
+                    || (self.is_word_at(1, "this") && self.is_word_at(2, "stack")) =>
+            {
+                self.pos += 1;
+                let target = self.parse_object_operand()?;
+                Ok(StmtKind::StackMode { target, mode: word })
+            }
+            // `close stack "x"` (WIN-3)
+            "close"
+                if self.is_word_at(1, "stack")
+                    || (self.is_word_at(1, "this") && self.is_word_at(2, "stack")) =>
+            {
+                self.pos += 1;
+                Ok(StmtKind::CloseStack(self.parse_object_operand()?))
             }
             "open" if self.is_word_at(1, "stack") => {
                 self.pos += 2;
@@ -1635,7 +1664,14 @@ impl Parser {
         // environment` tell a script where it runs.
         if matches!(
             name.as_str(),
-            "result" | "itemdelimiter" | "platform" | "processor" | "environment"
+            "result"
+                | "itemdelimiter"
+                | "platform"
+                | "processor"
+                | "environment"
+                | "topstack"
+                | "openstacks"
+                | "screenrect"
         ) {
             self.pos += 1;
             return Ok(Expr::The(name));

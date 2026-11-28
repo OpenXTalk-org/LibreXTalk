@@ -59,6 +59,26 @@ export class BrowserHost {
     return this.engine.setProperty(ref, name, value);
   }
 
+  /** The screen's size changed (the page's screen area). */
+  setScreen(width, height) {
+    return this.engine.setScreen(width, height);
+  }
+
+  /** Bring a stack's window to the front, as a click on it does. */
+  focusWindow(ref) {
+    return this.engine.windowAction({ action: "focus", ref }, this.handlers());
+  }
+
+  /** Move a stack's window, as dragging its title bar does. */
+  moveWindow(ref, rect) {
+    return this.engine.windowAction({ action: "move", ref, rect }, this.handlers());
+  }
+
+  /** Close a stack's window, as its close button does. */
+  closeWindow(ref) {
+    return this.engine.windowAction({ action: "close", ref }, this.handlers());
+  }
+
   /** What to show: the current card and its parts (backend.mjs draws it). */
   view() {
     return this.engine.view();

@@ -3328,3 +3328,187 @@ create field "Inside" in group "Box"
     let inside = group.get("parts").and_then(Value::as_array).unwrap();
     assert_eq!(inside.len(), 1);
 }
+
+// ----- windows: open stacks, modes, focus, close (WIN-1 to WIN-6) -------------
+
+#[test]
+fn open_stacks_are_front_to_back() {
+    let script = r#"
+create stack "Two"
+create stack "Three"
+put the openStacks
+put the topStack
+go stack "Untitled"
+put the openStacks
+"#;
+    assert_eq!(
+        run(script),
+        vec!["Three\nTwo\nUntitled", "stack id 3", "Untitled\nThree\nTwo"]
+    );
+}
+
+#[test]
+fn each_stack_remembers_its_card() {
+    let script = r#"
+create card "Second"
+create stack "Other"
+go stack "Untitled"
+put the name of this card
+"#;
+    // Going back to a stack shows the card it showed, not its first card.
+    assert_eq!(run(script), vec!["Second"]);
+}
+
+#[test]
+fn stacks_open_in_modes() {
+    let script = r#"
+create stack "Tools"
+create stack "Main"
+palette stack "Tools"
+put the mode of stack "Tools"
+put the topStack
+go stack "Main" as modal
+put the mode of stack "Main"
+modeless stack "Main"
+put the mode of stack "Main"
+toplevel stack "Main"
+put the mode of stack "Main"
+"#;
+    assert_eq!(
+        run(script),
+        vec!["palette", "stack id 2", "modal", "modeless", "toplevel"]
+    );
+    assert!(run_err("set the mode of this stack to \"modal\"")
+        .message
+        .contains("Change a stack's mode"));
+    assert!(run_err("go stack \"Untitled\" as floating")
+        .message
+        .contains("Expected a mode"));
+}
+
+#[test]
+fn closing_a_stack_closes_its_window_and_sends_close_stack() {
+    let script = r#"
+create stack "Doc"
+set the script of stack "Doc" to "on closeStack; put closing; end closeStack"
+close stack "Doc"
+put the openStacks
+put the name of this stack
+go stack "Doc"
+put the openStacks
+"#;
+    assert_eq!(
+        run(script),
+        vec!["closing", "Untitled", "Untitled", "Doc\nUntitled"]
+    );
+}
+
+#[test]
+fn mode_and_close_are_still_handler_names() {
+    let script = r#"
+on palette x
+  put "my palette " & x
+end palette
+on close
+  put "my close"
+end close
+palette 3
+close
+"#;
+    assert_eq!(run(script), vec!["my palette 3", "my close"]);
+}
+
+#[test]
+fn focusing_a_window_brings_it_front_with_suspend_and_resume() {
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    interp
+        .run_source(
+            r#"
+set the script of stack "Untitled" to "on suspendStack; put suspended; end suspendStack"
+create stack "Two"
+set the script of stack "Two" to "on resumeStack; put resumed; end resumeStack"
+go stack "Untitled"
+"#,
+            &mut host,
+        )
+        .unwrap();
+    host.out.clear();
+    interp.focus_stack("stack id 2").unwrap();
+    assert_eq!(interp.run(&mut host).unwrap(), Status::Finished);
+    assert_eq!(host.out, vec!["suspended", "resumed"]);
+    interp
+        .run_source("put the name of this stack", &mut host)
+        .unwrap();
+    assert_eq!(host.out.last().map(String::as_str), Some("Two"));
+    // Focusing the window already in front does nothing.
+    interp.focus_stack("stack id 2").unwrap();
+    assert_eq!(interp.run(&mut host).unwrap(), Status::Finished);
+}
+
+#[test]
+fn moving_a_window_sets_its_rect_and_sends_move_stack() {
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    interp
+        .run_source(
+            "set the script of this stack to \"on moveStack; put the rect of me; end moveStack\"",
+            &mut host,
+        )
+        .unwrap();
+    interp.move_stack("stack id 1", "50,60,450,360").unwrap();
+    interp.run(&mut host).unwrap();
+    assert_eq!(host.out, vec!["50,60,450,360"]);
+    assert!(interp
+        .move_stack("card id 2 of stack id 1", "0,0,1,1")
+        .is_err());
+}
+
+#[test]
+fn the_view_lists_windows_back_to_front() {
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    interp
+        .run_source(
+            r#"
+set the label of this stack to "Main window"
+create stack "Tools"
+palette stack "Tools"
+create button "Pen"
+"#,
+            &mut host,
+        )
+        .unwrap();
+    let view = interp.view().unwrap();
+    let windows = view
+        .as_array()
+        .unwrap()
+        .get("windows")
+        .and_then(Value::as_array)
+        .unwrap();
+    let summary: Vec<String> = windows
+        .iter()
+        .map(|(_, w)| {
+            let w = w.as_array().unwrap();
+            let parts = w.get("parts").and_then(Value::as_array).unwrap().len();
+            format!(
+                "{} {} top={} parts={parts}",
+                w.get("title").unwrap().text(),
+                w.get("mode").unwrap().text(),
+                w.get("top").unwrap().text()
+            )
+        })
+        .collect();
+    assert_eq!(
+        summary,
+        vec![
+            "Main window toplevel top=false parts=0",
+            "Tools palette top=true parts=1"
+        ]
+    );
+}
+
+#[test]
+fn the_screen_rect_comes_from_the_host() {
+    assert_eq!(run("put \"[\" & the screenRect & \"]\""), vec!["[]"]);
+}

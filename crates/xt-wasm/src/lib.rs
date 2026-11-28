@@ -52,6 +52,9 @@ struct WebHost {
     /// The page's clock, given with each `run`: WebAssembly here has no
     /// clock of its own.
     now: std::time::Duration,
+    /// The screen's size, from the page (WIN-4): the browser window, or the
+    /// page's screen area.
+    screen: (u32, u32),
 }
 
 impl WebHost {
@@ -74,6 +77,15 @@ impl Host for WebHost {
     /// host like a page) (PLT-3).
     fn environment(&self) -> String {
         "browser".to_string()
+    }
+
+    fn screen_rect(&self) -> String {
+        let (w, h) = self.screen;
+        if w == 0 && h == 0 {
+            String::new()
+        } else {
+            format!("0,0,{w},{h}")
+        }
     }
 
     fn answer(&mut self, prompt: &str, buttons: &[String]) -> Pending<usize> {
@@ -226,6 +238,33 @@ impl Engine {
         }
     }
 
+    /// The page's screen size changed (WIN-4).
+    pub fn set_screen(&mut self, width: u32, height: u32) -> String {
+        self.host.screen = (width, height);
+        self.answer("set", None)
+    }
+
+    /// A window action from the page's window manager (WIN-5): `request` is
+    /// JSON, `{"action": "focus" | "close" | "move", "ref": "stack id 2",
+    /// "rect": "10,40,410,340"}` (rect for move only). Call `run` after it,
+    /// to run the messages it sends.
+    pub fn window(&mut self, request: &str) -> String {
+        let result = parse_request(request).and_then(|r| {
+            let action = field(&r, "action")?;
+            let reference = field(&r, "ref")?;
+            match action.as_str() {
+                "focus" => self.interp.focus_stack(&reference),
+                "close" => self.interp.close_stack(&reference),
+                "move" => self.interp.move_stack(&reference, &field(&r, "rect")?),
+                other => Err(XtError::new(format!("Unknown window action \"{other}\""))),
+            }
+        });
+        match result {
+            Ok(()) => self.answer("done", None),
+            Err(e) => self.error(&e),
+        }
+    }
+
     /// What the page should show now (BKD-3), as `view` in the answer.
     pub fn view(&mut self) -> String {
         match self.interp.view() {
@@ -339,6 +378,18 @@ pub extern "C" fn xt_send() -> i32 {
 #[no_mangle]
 pub extern "C" fn xt_set_property() -> i32 {
     call(|engine, text| engine.set_property(text))
+}
+
+/// The page's screen size changed.
+#[no_mangle]
+pub extern "C" fn xt_screen(width: u32, height: u32) -> i32 {
+    call(|engine, _| engine.set_screen(width, height))
+}
+
+/// A window action: the input is `{"action", "ref", "rect"}`. Then `xt_run`.
+#[no_mangle]
+pub extern "C" fn xt_window() -> i32 {
+    call(|engine, text| engine.window(text))
 }
 
 /// What to show now, as `view` in the answer.

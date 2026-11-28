@@ -142,7 +142,11 @@ function describePart(part, originLeft, originTop) {
  */
 export function render(container, view, events) {
   const { card, parts } = describe(view);
-  const doc = container.ownerDocument;
+  container.replaceChildren(buildCard(container.ownerDocument, card, parts, events));
+}
+
+/** A card element holding its parts' elements. */
+function buildCard(doc, card, parts, events) {
   const cardEl = doc.createElement("div");
   cardEl.className = "xt-card";
   cardEl.dataset.ref = card.ref;
@@ -152,7 +156,151 @@ export function render(container, view, events) {
     if (e.target === cardEl) events.send(card.ref, "mouseUp");
   });
   for (const part of parts) cardEl.append(build(doc, part, events));
-  container.replaceChildren(cardEl);
+  return cardEl;
+}
+
+// ----- the window manager (CLAUDE.md 5.23) ---------------------------------
+//
+// In a web page there is no window manager, so this backend is one. Each
+// open stack is a window: a frame with a title bar around its current card.
+// The screen is the element the windows are drawn in.
+
+/** Title bar heights by mode; palettes have a slim one. */
+const TITLE_HEIGHT = { palette: 20, default: 30 };
+const BORDER = 1;
+
+/**
+ * The open stacks as window descriptions, in the order to draw them (back
+ * to front): ordinary windows in their engine order, then palettes (always
+ * above them), then a modal window last, above everything. `box` is the
+ * frame's place on the screen; the stack's rect is its content area (the
+ * card), as in LiveCode, so the frame sits around it.
+ */
+export function describeWindows(view) {
+  const windows = (view?.windows ? Object.values(view.windows) : [])
+    .filter((w) => w.visible === undefined || isTrue(w.visible))
+    .map((w) => {
+      const content = parseRect(w.rect);
+      const mode = String(w.mode ?? "toplevel").toLowerCase();
+      const title = TITLE_HEIGHT[mode] ?? TITLE_HEIGHT.default;
+      return {
+        ref: w.ref,
+        mode,
+        title: w.title ?? "",
+        top: isTrue(w.top),
+        content,
+        titleHeight: title,
+        box: {
+          left: content.left - BORDER,
+          top: content.top - title - BORDER,
+          width: content.width + 2 * BORDER,
+          height: content.height + title + 2 * BORDER,
+        },
+        card: { ref: w.card?.ref ?? "", width: content.width, height: content.height, name: w.card?.props?.name ?? "" },
+        parts: (w.parts ? Object.values(w.parts) : []).map((p) => describePart(p, 0, 0)),
+      };
+    });
+  const rank = (w) => (w.mode === "modal" ? 2 : w.mode === "palette" ? 1 : 0);
+  // A stable sort keeps the engine's back-to-front order within each rank.
+  return windows.map((w, i) => [w, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map(([w]) => w);
+}
+
+/**
+ * Draw every open stack as a window in `container`, the screen. `events`
+ * has `send` and `set` (as for `render`), and `focus(ref)`, `move(ref,
+ * rect)`, and `close(ref)` for window actions.
+ */
+export function renderScreen(container, view, events) {
+  const doc = container.ownerDocument;
+  const windows = describeWindows(view);
+  const modal = windows.findLast((w) => w.mode === "modal");
+  const screen = doc.createElement("div");
+  screen.className = "xt-screen";
+  for (const w of windows) {
+    if (w === modal) {
+      // Dim everything behind a modal window; it takes no clicks.
+      const shade = doc.createElement("div");
+      shade.className = "xt-modal-shade";
+      screen.append(shade);
+    }
+    const frame = buildWindow(doc, w, events);
+    // Behind a modal window, windows can't be used until it closes.
+    if (modal && w !== modal) frame.inert = true;
+    screen.append(frame);
+  }
+  container.replaceChildren(screen);
+}
+
+function buildWindow(doc, w, events) {
+  // Plain <div>s, so the hosting page's styles for <section> and <header>
+  // never leak into the frame; ARIA roles say what they are.
+  const frame = doc.createElement("div");
+  frame.className = `xt-window xt-mode-${w.mode}${w.top ? " xt-top" : ""}`;
+  frame.dataset.ref = w.ref;
+  frame.setAttribute("role", w.mode === "modal" ? "dialog" : "region");
+  frame.setAttribute("aria-label", w.title);
+  if (w.mode === "modal") frame.setAttribute("aria-modal", "true");
+  Object.assign(frame.style, {
+    left: `${w.box.left}px`,
+    top: `${w.box.top}px`,
+    width: `${w.box.width}px`,
+  });
+
+  const bar = doc.createElement("div");
+  bar.className = "xt-titlebar";
+  bar.style.height = `${w.titleHeight}px`;
+  const title = doc.createElement("span");
+  title.className = "xt-title";
+  title.textContent = w.title;
+  const close = doc.createElement("button");
+  close.type = "button";
+  close.className = "xt-close";
+  close.setAttribute("aria-label", `Close ${w.title}`);
+  close.textContent = "×";
+  close.addEventListener("pointerdown", (e) => e.stopPropagation());
+  close.addEventListener("click", () => events.close(w.ref));
+  bar.append(title, close);
+
+  // A click anywhere on a window that is not in front brings it forward.
+  frame.addEventListener("pointerdown", () => {
+    if (!w.top) events.focus(w.ref);
+  });
+  dragByTitleBar(bar, frame, w, events);
+
+  frame.append(bar, buildCard(doc, w.card, w.parts, events));
+  return frame;
+}
+
+/**
+ * Drag the window by its title bar. The frame moves with the pointer; when
+ * the button is released the engine gets the new rect (and `moveStack`).
+ */
+function dragByTitleBar(bar, frame, w, events) {
+  bar.addEventListener("pointerdown", (start) => {
+    if (start.button !== 0) return;
+    start.preventDefault();
+    bar.setPointerCapture(start.pointerId);
+    const x0 = start.clientX;
+    const y0 = start.clientY;
+    let dx = 0;
+    let dy = 0;
+    const onMove = (e) => {
+      dx = Math.round(e.clientX - x0);
+      dy = Math.round(e.clientY - y0);
+      frame.style.left = `${w.box.left + dx}px`;
+      frame.style.top = `${w.box.top + dy}px`;
+    };
+    const onUp = () => {
+      bar.removeEventListener("pointermove", onMove);
+      bar.removeEventListener("pointerup", onUp);
+      if (dx !== 0 || dy !== 0) {
+        const c = w.content;
+        events.move(w.ref, `${c.left + dx},${c.top + dy},${c.left + dx + c.width},${c.top + dy + c.height}`);
+      }
+    };
+    bar.addEventListener("pointermove", onMove);
+    bar.addEventListener("pointerup", onUp);
+  });
 }
 
 function build(doc, d, events) {
