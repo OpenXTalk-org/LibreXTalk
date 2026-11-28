@@ -242,6 +242,7 @@ async function newEngine() {
   const engine = await XtEngine.instantiate(wasmBytes);
   host = new BrowserHost(engine, ui, library);
   reportScreen();
+  reportAppearance();
 }
 
 // Events from the card run one at a time, in order: a click that comes
@@ -312,6 +313,13 @@ function reportScreen() {
   host?.setScreen(el.clientWidth, el.clientHeight);
 }
 new ResizeObserver(reportScreen).observe($("screen-view"));
+
+// The browser's light or dark setting is `the systemAppearance` (LIB-4).
+const darkQuery = matchMedia("(prefers-color-scheme: dark)");
+function reportAppearance() {
+  host?.setHostInfo({ appearance: darkQuery.matches ? "dark" : "light" });
+}
+darkQuery.addEventListener("change", reportAppearance);
 
 function showStacks() {
   const list = $("stacks");

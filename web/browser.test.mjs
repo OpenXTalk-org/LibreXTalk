@@ -182,3 +182,8 @@ set the script of button "Fun" of group "Menubar" to "on menuPick p; put picked 
   await page.send("Input.dispatchKeyEvent", { type: "keyUp", key: "h", code: "KeyH", modifiers: 2 });
   await waitForMessage(page, "picked Hello");
 });
+
+test("the systemAppearance follows the browser's color scheme", { skip }, async () => {
+  const page = await pageWith(`put the systemAppearance`);
+  await waitForMessage(page, "light");
+});

@@ -18,6 +18,7 @@ pub mod menus;
 mod objects;
 mod parser;
 mod shell;
+pub mod stdlib;
 mod value;
 
 #[cfg(test)]

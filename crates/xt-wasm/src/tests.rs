@@ -251,3 +251,14 @@ fn a_modal_stack_parks_the_script_until_it_closes() {
     e.window(r#"{"action": "close", "ref": "stack id 2"}"#);
     assert_eq!(e.run(NOW), r#"{"status":"finished","messages":["after"]}"#);
 }
+
+#[test]
+fn the_page_tells_the_library_about_the_system() {
+    let mut e = Engine::new();
+    assert_eq!(
+        e.set_host_info(r#"{"appearance": "dark"}"#),
+        r#"{"status":"set","messages":[]}"#
+    );
+    e.load("put the systemAppearance");
+    assert_eq!(e.run(NOW), r#"{"status":"finished","messages":["dark"]}"#);
+}

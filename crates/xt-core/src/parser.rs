@@ -1872,9 +1872,18 @@ impl Parser {
             let of = self.parse_object_operand()?;
             return Ok(Expr::Prop { name, of });
         }
-        Err(self.err_here(format!(
-            "'the {name}' is not supported yet. Try the result, the itemDelimiter, the target, the number of ..., a property such as the name of button 1, or a built-in function such as the length of ..."
-        )))
+        // `the NAME` with nothing after it calls a function handler named
+        // NAME, found along the message path and then in the standard
+        // library, so `function sysAppearance` reads as `the sysAppearance`
+        // (LIB-3). Which handler that is gets decided when the script runs.
+        if !name.is_empty() {
+            self.pos += 1;
+            return Ok(Expr::Call {
+                name,
+                args: Vec::new(),
+            });
+        }
+        Err(self.err_here("Expected a name after 'the'"))
     }
 }
 

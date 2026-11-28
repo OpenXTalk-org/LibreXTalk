@@ -149,3 +149,11 @@ test("shell access is never available", async () => {
   const { e } = await engine();
   await assert.rejects(e.runScript('do "ls" as sh'), /does not allow shell/);
 });
+
+test("setHostInfo answers the standard library's hostInfo", async () => {
+  const e = await XtEngine.instantiate(wasmBytes);
+  e.setHostInfo({ appearance: "dark", systemVersion: "web" });
+  const out = [];
+  await e.runScript("put the sysAppearance && the systemVersion", { message: (t) => out.push(t) });
+  assert.deepEqual(out, ["dark web"]);
+});

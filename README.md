@@ -104,6 +104,16 @@ Keys ignore case, and `a[1]` is the same element as `a["1"]`. An array where tex
 
 Menu buttons work as in LiveCode too: a button whose `style` is `menu` lists its items in its `text` (`-` for a separator, `(` to disable, `!c` for a check, `/X` for a shortcut, tabs for submenus), and choosing one sends `menuPick`. In the browser, Command or Control plus the letter chooses an item.
 
+## The standard library
+
+Some of the language is written in xTalk itself: handlers built into the engine that come after your own in the message path, so yours always win.
+
+    put the systemAppearance        -- light or dark (also the sysAppearance)
+    put the systemVersion           -- 15.1 on macOS
+    doMenu "Next"                   -- the library carries out the Go-menu items
+
+`the NAME` calls a function named NAME, so a handler `function moonPhase` can be used as `the moonPhase`. Type `:library` at the prompt to list the library's handlers.
+
 ## Where am I running?
 
     put the platform        -- macOS, Windows, Linux, Unix, iOS, Android, HTML5
