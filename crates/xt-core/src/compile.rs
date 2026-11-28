@@ -21,6 +21,8 @@ pub enum Op {
     StoreAfter(String),
     /// Declare a global variable in the current handler.
     Global(String),
+    /// Pop a value and declare a local with it, unless already declared (VAR-1).
+    Local(String),
     Neg,
     Not,
     /// Pop two values, push the result.
@@ -215,6 +217,7 @@ pub enum Op {
         array: String,
         keys: String,
         index: String,
+        what: EachWhat,
     },
     /// Next turn of `repeat for each`: put the next key, or its element,
     /// into `var` and push true, or push false when there are no more.
@@ -495,6 +498,17 @@ impl Compiler {
             StmtKind::Global(names) => {
                 for name in names {
                     self.emit(Op::Global(name.clone()));
+                }
+            }
+            StmtKind::Local(names) => {
+                for (name, init) in names {
+                    match init {
+                        Some(e) => self.expr(e),
+                        None => {
+                            self.emit(Op::Push(String::new()));
+                        }
+                    }
+                    self.emit(Op::Local(name.clone()));
                 }
             }
             StmtKind::Set { prop, value } => {
@@ -995,6 +1009,7 @@ impl Compiler {
                     array: array.clone(),
                     keys: keys.clone(),
                     index: index.clone(),
+                    what: *what,
                 });
                 let top = self.here();
                 self.emit(Op::EachNext {

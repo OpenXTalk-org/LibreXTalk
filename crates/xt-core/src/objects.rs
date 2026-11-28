@@ -34,6 +34,10 @@ pub struct Object {
     pub props: HashMap<String, Value>,
     /// The handlers of this object's script, by lowercase name.
     pub handlers: HashMap<String, Rc<Handler>>,
+    /// Script locals (VAR-2): variables declared with `local` outside the
+    /// handlers of this object's script, shared by those handlers, by
+    /// lowercase name. Reset when the script is set; not saved.
+    pub script_locals: HashMap<String, Value>,
 }
 
 struct Slot {
@@ -522,6 +526,7 @@ impl World {
             background: None,
             props,
             handlers: HashMap::new(),
+            script_locals: HashMap::new(),
         });
         match stack {
             None => {

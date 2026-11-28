@@ -331,6 +331,8 @@ impl ItemProp {
 pub enum EachWhat {
     Key,
     Element,
+    /// `repeat for each line l in tText` (and word, item, char) (CTL-8).
+    Chunk(ChunkKind),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -469,6 +471,8 @@ pub enum StmtKind {
     Exit(ExitKind),
     NextRepeat,
     Global(Vec<String>),
+    /// `local a, b = 5` (VAR-1): each name, and its first value if given.
+    Local(Vec<(String, Option<Expr>)>),
 }
 
 #[derive(Debug, Clone, PartialEq)]
