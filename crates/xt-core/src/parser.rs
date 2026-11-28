@@ -1610,6 +1610,21 @@ impl Parser {
             self.pos += 4;
             return Ok(Expr::ElementCount(Box::new(self.parse_primary()?)));
         }
+        // `the JSON of x`, `the minified JSON of x`, `the prettified JSON of
+        // x` (JSN-5). `pretty` is accepted for `prettified`.
+        {
+            let style = self.word_at(0).map(str::to_lowercase);
+            let (pretty, skip) = match style.as_deref() {
+                Some("minified") => (false, 1),
+                Some("prettified" | "pretty") => (true, 1),
+                _ => (false, 0),
+            };
+            if self.is_word_at(skip, "json") && self.is_word_at(skip + 1, "of") {
+                self.pos += skip + 2;
+                let of = Box::new(self.parse_primary()?);
+                return Ok(Expr::Json { of, pretty });
+            }
+        }
         // `the keys of a` (ARR-4)
         if self.is_word("keys") && self.is_word_at(1, "of") {
             self.pos += 2;

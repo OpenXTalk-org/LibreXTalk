@@ -69,6 +69,12 @@ pub enum Expr {
         primary: Box<Expr>,
         secondary: Option<Box<Expr>>,
     },
+    /// `the JSON of x`, `the minified JSON of x`, `the prettified JSON of x`
+    /// (JSN-5).
+    Json {
+        of: Box<Expr>,
+        pretty: bool,
+    },
     /// `the keys of a`: the keys, one per line (ARR-4).
     Keys(Box<Expr>),
     /// `the number of elements in a` (ARR-5).

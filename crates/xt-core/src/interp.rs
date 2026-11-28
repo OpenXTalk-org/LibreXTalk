@@ -18,6 +18,7 @@ use crate::builtins;
 use crate::chunk::{self, Selector};
 use crate::compile::{compile_handler, Handler, ObjShape, Op, SelShape};
 use crate::error::XtError;
+use crate::json;
 use crate::objects::{kind_name, ObjId, PartNode, World};
 use crate::parser::parse_script;
 use crate::shell;
@@ -605,6 +606,15 @@ impl Interpreter {
                 };
                 self.push(combined);
             }
+            Op::ToJson { pretty } => {
+                let value = self.pop_value()?;
+                let layout = if pretty {
+                    json::Layout::Prettified
+                } else {
+                    json::Layout::Minified
+                };
+                self.push(json::to_json(&value, layout, None));
+            }
             Op::Keys => {
                 let value = self.pop_value()?;
                 let keys: Vec<&str> = value
@@ -892,17 +902,41 @@ impl Interpreter {
             Op::GetProp(name) => {
                 let text = self.pop()?;
                 let id = self.world.lookup_ref(&text)?;
-                let value = self.world.get_prop(id, &name)?;
-                self.push(value);
+                if name.eq_ignore_ascii_case("properties") {
+                    let array = self.world.properties(id)?;
+                    self.push(array);
+                } else {
+                    let value = self.world.get_prop(id, &name)?;
+                    self.push(value);
+                }
             }
             Op::SetObjProp(name) => {
                 let text = self.pop()?;
-                let value = self.pop()?;
+                let value = self.pop_value()?;
                 let id = self.world.lookup_ref(&text)?;
-                if name == "script" {
-                    self.set_script(id, &value)?;
+                if name.eq_ignore_ascii_case("properties") {
+                    // Set each property in the array (PRP-2). The id can't
+                    // change, so it is skipped, which lets the array from
+                    // `the properties of` be set back as it is.
+                    let Some(array) = value.as_array() else {
+                        return Err(XtError::new(
+                            "The properties of an object can only be set to an array",
+                        ));
+                    };
+                    for (key, item) in array.iter() {
+                        if key.eq_ignore_ascii_case("id") {
+                            continue;
+                        }
+                        if key.eq_ignore_ascii_case("script") {
+                            self.set_script(id, item.text())?;
+                        } else {
+                            self.world.set_prop(id, key, item.text())?;
+                        }
+                    }
+                } else if name == "script" {
+                    self.set_script(id, value.text())?;
                 } else {
-                    self.world.set_prop(id, &name, &value)?;
+                    self.world.set_prop(id, &name, value.text())?;
                 }
             }
             Op::CountObjs { kind, has_of } => {
@@ -1116,6 +1150,14 @@ impl Interpreter {
                 self.push_handler_frame(handler, args, owner, base, wants_value)
             }
             None => {
+                // `JSONToArray` and `ArrayToJSON` take and give whole
+                // values, so they are not among the text-only built-ins.
+                if wants_value {
+                    if let Some(value) = json_function(name, &args)? {
+                        self.push(value);
+                        return Ok(());
+                    }
+                }
                 // `shell(command)` runs a command and waits for it.
                 if wants_value && name.eq_ignore_ascii_case("shell") {
                     if args.len() != 1 {
@@ -1864,6 +1906,61 @@ fn remove_at(target: &mut Value, keys: &[String]) {
         } else if let Some(child) = array.get_mut(first) {
             remove_at(child, rest);
         }
+    }
+}
+
+/// `JSONToArray(json)` and `ArrayToJSON(value [, forceRootType [, pretty]])`
+/// (JSN-6), as in OpenXTalk's JSON library. `forceRootType` is `object`,
+/// `array`, or empty; `pretty` is true for prettified text, minified
+/// otherwise. Returns `None` for any other name.
+fn json_function(name: &str, args: &[Value]) -> Result<Option<Value>, XtError> {
+    let lname = name.to_lowercase();
+    let arity = |min: usize, max: usize| {
+        if args.len() < min || args.len() > max {
+            Err(XtError::new(format!(
+                "{name} expects {min} to {max} argument(s) but got {}",
+                args.len()
+            )))
+        } else {
+            Ok(())
+        }
+    };
+    match lname.as_str() {
+        "jsontoarray" => {
+            arity(1, 1)?;
+            Ok(Some(json::from_json(args[0].text())?))
+        }
+        "arraytojson" => {
+            arity(1, 3)?;
+            let root = match args.get(1).map(|a| a.text().trim().to_lowercase()) {
+                None => None,
+                Some(r) if r.is_empty() => None,
+                Some(r) if r == "object" => Some(json::Root::Object),
+                Some(r) if r == "array" => Some(json::Root::Array),
+                Some(r) => {
+                    return Err(XtError::new(format!(
+                        "ArrayToJSON's root type is object, array, or empty, not \"{r}\""
+                    )))
+                }
+            };
+            let pretty = match args.get(2).map(|a| a.text().trim().to_lowercase()) {
+                None => false,
+                Some(p) if p.is_empty() || p == "false" => false,
+                Some(p) if p == "true" => true,
+                Some(p) => {
+                    return Err(XtError::new(format!(
+                        "ArrayToJSON's pretty setting is true or false, not \"{p}\""
+                    )))
+                }
+            };
+            let layout = if pretty {
+                json::Layout::Prettified
+            } else {
+                json::Layout::Minified
+            };
+            Ok(Some(Value::from(json::to_json(&args[0], layout, root))))
+        }
+        _ => Ok(None),
     }
 }
 

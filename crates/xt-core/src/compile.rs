@@ -187,6 +187,10 @@ pub enum Op {
     Combine {
         secondary: bool,
     },
+    /// Pop a value and push it as JSON text (JSN-5).
+    ToJson {
+        pretty: bool,
+    },
     /// Pop a value and push its keys, one per line (ARR-4).
     Keys,
     /// Pop a value and push how many elements it has (ARR-5).
@@ -1038,6 +1042,10 @@ impl Compiler {
                         secondary: has_second,
                     }
                 });
+            }
+            Expr::Json { of, pretty } => {
+                self.expr(of);
+                self.emit(Op::ToJson { pretty: *pretty });
             }
             Expr::Keys(of) => {
                 self.expr(of);

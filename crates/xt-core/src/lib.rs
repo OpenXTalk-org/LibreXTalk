@@ -12,6 +12,7 @@ mod chunk;
 mod compile;
 mod error;
 mod interp;
+mod json;
 mod lexer;
 mod objects;
 mod parser;

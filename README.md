@@ -82,6 +82,13 @@ Older xTalks build arrays with `split`, which works too:
     split tData by return and colon                    -- tData["name"] is Ada
     combine tData by comma and "="                     -- lang=Rust,name=Ada
 
+JSON reads into arrays and writes back out, prettified or minified, and works on objects too:
+
+    put JSONToArray(tJSON) into tData
+    put ArrayToJSON(tData, "", true)                   -- prettified
+    put the JSON of tData                              -- minified
+    put the prettified JSON of the properties of button "OK"
+
 Keys ignore case, and `a[1]` is the same element as `a["1"]`. An array where text is expected is empty. Arrays are copied, not shared, when put into another variable or passed to a handler.
 
 ## Dialogs

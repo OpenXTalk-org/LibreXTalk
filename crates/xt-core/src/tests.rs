@@ -2879,3 +2879,161 @@ combine
 "#;
     assert_eq!(run(script), vec!["my split: logs", "my combine"]);
 }
+
+// ----- JSON (JSN-1 to JSN-6) and the properties of an object (PRP-2) ----------
+
+#[test]
+fn json_to_array_reads_json() {
+    let script = r#"
+put "{" & quote & "name" & quote & ": " & quote & "Ada" & quote & ", " & quote & "langs" & quote & ": [1, 2.50, true, null]}" into tJSON
+put JSONToArray(tJSON) into a
+put a["name"]
+put a["langs"][2]
+put a["langs"][3]
+put "[" & a["langs"][4] & "]"
+put a["langs"] is an array
+"#;
+    assert_eq!(run(script), vec!["Ada", "2.50", "true", "[]", "true"]);
+}
+
+#[test]
+fn array_to_json_writes_minified_or_prettified() {
+    let script = r#"
+put {"name": "Ada", "langs": ["xTalk", "Rust"], "age": 36} into a
+put ArrayToJSON(a)
+put ArrayToJSON(a, "", true)
+"#;
+    assert_eq!(
+        run(script),
+        vec![
+            r#"{"age":36,"langs":["xTalk","Rust"],"name":"Ada"}"#,
+            "{\n  \"age\": 36,\n  \"langs\": [\n    \"xTalk\",\n    \"Rust\"\n  ],\n  \"name\": \"Ada\"\n}"
+        ]
+    );
+}
+
+#[test]
+fn array_to_json_can_force_the_root_type() {
+    let script = r#"
+put ArrayToJSON({}, "array")
+put ArrayToJSON(["x"], "object")
+"#;
+    assert_eq!(run(script), vec!["[]", r#"{"1":"x"}"#]);
+    assert!(run_err("put ArrayToJSON({}, \"list\")")
+        .message
+        .contains("object, array, or empty"));
+}
+
+#[test]
+fn the_json_of_forms() {
+    let script = r#"
+put [1, {"a": "b"}] into a
+put the JSON of a
+put the minified JSON of a
+put the prettified JSON of a
+put the JSON of "plain text"
+put the json of 42
+"#;
+    assert_eq!(
+        run(script),
+        vec![
+            r#"[1,{"a":"b"}]"#,
+            r#"[1,{"a":"b"}]"#,
+            "[\n  1,\n  {\n    \"a\": \"b\"\n  }\n]",
+            "\"plain text\"",
+            "42"
+        ]
+    );
+}
+
+#[test]
+fn json_round_trips_through_arrays() {
+    let script = r#"
+put {"ports": [80, 443], "meta": {"version": 2, "note": "a" & return & "b"}} into a
+put the JSON of a into j
+put JSONToArray(j) into b
+put the JSON of b is j
+put b["meta"]["note"] is ("a" & return & "b")
+"#;
+    assert_eq!(run(script), vec!["true", "true"]);
+}
+
+#[test]
+fn bad_json_is_an_error_a_script_can_catch() {
+    let script = r#"
+try
+  put JSONToArray("{" & quote & "a" & quote & " 1}") into a
+catch e
+  put e
+end try
+"#;
+    let out = run(script);
+    assert!(
+        out[0].contains("This isn't valid JSON (line 1, column 6)"),
+        "{}",
+        out[0]
+    );
+}
+
+#[test]
+fn a_handler_named_like_a_json_function_overrides_it() {
+    let script = r#"
+function JSONToArray x
+  return "mine"
+end JSONToArray
+put JSONToArray("[]")
+"#;
+    assert_eq!(run(script), vec!["mine"]);
+}
+
+#[test]
+fn the_properties_of_an_object_are_an_array() {
+    let script = r#"
+create button "OK"
+set the hilite of button "OK" to true
+set the shoeSize of button "OK" to 42
+put the properties of button "OK" into p
+put p is an array
+put p["name"]
+put p["hilite"]
+put p["shoesize"]
+put p["id"]
+put p["script"] is empty
+"#;
+    assert_eq!(run(script), vec!["true", "OK", "true", "42", "3", "true"]);
+}
+
+#[test]
+fn the_json_of_the_properties_of_a_part() {
+    let script = r#"
+create button "OK"
+put JSONToArray(the JSON of the properties of button "OK") into p
+put p["rect"]
+put the prettified JSON of the properties of button 1 contains (quote & "name" & quote & ": " & quote & "OK" & quote)
+"#;
+    assert_eq!(run(script), vec!["0,0,100,24", "true"]);
+}
+
+#[test]
+fn setting_the_properties_sets_each_one() {
+    let script = r#"
+create button "A"
+create button "B"
+set the rect of button "A" to "10,10,50,30"
+set the label of button "A" to "Hi"
+put the properties of button "A" into p
+put "Copy" into p["name"]
+set the properties of button "B" to p
+put the name of button 2
+put the rect of button 2
+put the label of button 2
+put the id of button 2
+"#;
+    // The id is skipped: button B keeps its own.
+    assert_eq!(run(script), vec!["Copy", "10,10,50,30", "Hi", "4"]);
+    assert!(
+        run_err("create button \"A\"\nset the properties of button 1 to \"x\"")
+            .message
+            .contains("only be set to an array")
+    );
+}
