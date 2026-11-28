@@ -76,6 +76,12 @@ Literals work as in LiveCode 10:
     put {"name": "Ada", "langs": ["xTalk", "Rust"]} into tUser
     put tUser["langs"][2]                              -- Rust
 
+Older xTalks build arrays with `split`, which works too:
+
+    put "name:Ada" & return & "lang:Rust" into tData
+    split tData by return and colon                    -- tData["name"] is Ada
+    combine tData by comma and "="                     -- lang=Rust,name=Ada
+
 Keys ignore case, and `a[1]` is the same element as `a["1"]`. An array where text is expected is empty. Arrays are copied, not shared, when put into another variable or passed to a handler.
 
 ## Dialogs

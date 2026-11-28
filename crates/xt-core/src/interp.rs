@@ -588,6 +588,23 @@ impl Interpreter {
                 items.reverse();
                 self.push(Array::from_list(items));
             }
+            Op::Split { secondary } => {
+                let second = if secondary { Some(self.pop()?) } else { None };
+                let primary = self.pop()?;
+                let text = self.pop()?;
+                let array = split_text(&text, &primary, second.as_deref())?;
+                self.push(array);
+            }
+            Op::Combine { secondary } => {
+                let second = if secondary { Some(self.pop()?) } else { None };
+                let primary = self.pop()?;
+                let value = self.pop_value()?;
+                let combined = match value.as_array() {
+                    Some(array) => Value::from(combine_array(array, &primary, second.as_deref())?),
+                    None => value,
+                };
+                self.push(combined);
+            }
             Op::Keys => {
                 let value = self.pop_value()?;
                 let keys: Vec<&str> = value
@@ -1848,6 +1865,56 @@ fn remove_at(target: &mut Value, keys: &[String]) {
             remove_at(child, rest);
         }
     }
+}
+
+/// `split` (ARR-10): cut `text` at each `primary` into elements 1, 2, ...
+/// A delimiter at the very end makes no empty last element, as with items
+/// and lines. With `secondary`, each piece is cut at its first `secondary`
+/// into a key and a value; a piece without one is a key with an empty value.
+fn split_text(text: &str, primary: &str, secondary: Option<&str>) -> Result<Array, XtError> {
+    if primary.is_empty() || secondary.is_some_and(str::is_empty) {
+        return Err(XtError::new("split needs delimiters that are not empty"));
+    }
+    let mut pieces: Vec<&str> = if text.is_empty() {
+        Vec::new()
+    } else {
+        text.split(primary).collect()
+    };
+    if text.ends_with(primary) {
+        pieces.pop();
+    }
+    let mut array = Array::new();
+    match secondary {
+        None => {
+            for (i, piece) in pieces.iter().enumerate() {
+                array.set(&(i + 1).to_string(), Value::from(*piece));
+            }
+        }
+        Some(second) => {
+            for piece in pieces {
+                let (key, value) = piece.split_once(second).unwrap_or((piece, ""));
+                array.set(key, Value::from(value));
+            }
+        }
+    }
+    Ok(array)
+}
+
+/// `combine` (ARR-11): join the elements, in key order, with `primary`; with
+/// `secondary`, join each key and its value with it first. An element that
+/// is itself an array counts as empty text.
+fn combine_array(array: &Array, primary: &str, secondary: Option<&str>) -> Result<String, XtError> {
+    if primary.is_empty() || secondary.is_some_and(str::is_empty) {
+        return Err(XtError::new("combine needs delimiters that are not empty"));
+    }
+    let parts: Vec<String> = array
+        .iter()
+        .map(|(key, value)| match secondary {
+            Some(second) => format!("{key}{second}{}", value.text()),
+            None => value.text().to_string(),
+        })
+        .collect();
+    Ok(parts.join(primary))
 }
 
 fn bool_text(b: bool) -> String {

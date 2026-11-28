@@ -2765,3 +2765,117 @@ fn literal_syntax_errors() {
         .message
         .contains("Expected ',' or '}' here"));
 }
+
+// ----- split and combine (ARR-10, ARR-11) ------------------------------------
+
+#[test]
+fn split_by_one_delimiter_numbers_the_pieces() {
+    let script = r#"
+put "red,green,blue" into tColors
+split tColors by comma
+put tColors is an array
+put tColors[2]
+put the number of elements in tColors
+"#;
+    assert_eq!(run(script), vec!["true", "green", "3"]);
+}
+
+#[test]
+fn split_by_two_delimiters_makes_keys_and_values() {
+    let script = r#"
+put "name:Ada" & return & "lang:Rust:2018" & return & "flag" into tData
+split tData by return and colon
+put tData["name"]
+put tData["lang"]
+put "[" & tData["flag"] & "]"
+put the keys of tData
+"#;
+    // Only the first colon divides; a piece with none is a key, empty value.
+    assert_eq!(
+        run(script),
+        vec!["Ada", "Rust:2018", "[]", "flag\nlang\nname"]
+    );
+}
+
+#[test]
+fn split_keeps_empty_pieces_but_not_a_trailing_one() {
+    let script = r#"
+put "a,,b," into t
+split t by comma
+put the number of elements in t
+put "[" & t[2] & "]"
+put empty into e
+split e by comma
+put e is an array
+put the number of elements in e
+"#;
+    assert_eq!(run(script), vec!["3", "[]", "true", "0"]);
+}
+
+#[test]
+fn combine_reverses_split() {
+    let script = r#"
+put "one two three" into t
+split t using space
+combine t with space
+put t
+put "k1=v1;k2=v2" into p
+split p by ";" and "="
+combine p by ";" and "="
+put p
+"#;
+    assert_eq!(run(script), vec!["one two three", "k1=v1;k2=v2"]);
+}
+
+#[test]
+fn combine_joins_in_key_order() {
+    let script = r#"
+put ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k"] into t
+combine t by empty & "-"
+put t
+put {"b": 2, "a": 1} into m
+combine m by comma and ":"
+put m
+put "plain" into x
+combine x by comma
+put x
+"#;
+    assert_eq!(
+        run(script),
+        vec!["a-b-c-d-e-f-g-h-i-j-k", "a:1,b:2", "plain"]
+    );
+}
+
+#[test]
+fn split_and_combine_work_on_elements() {
+    let script = r#"
+put "x,y" into a["list"]
+split a["list"] by comma
+put a["list"][2]
+combine a["list"] by "+"
+put a["list"]
+"#;
+    assert_eq!(run(script), vec!["y", "x+y"]);
+}
+
+#[test]
+fn split_needs_a_delimiter() {
+    assert!(run_err("put \"a\" into t\nsplit t by empty")
+        .message
+        .contains("not empty"));
+}
+
+#[test]
+fn split_and_combine_are_still_handler_names() {
+    let script = r#"
+on split what
+  put "my split: " & what
+end split
+on combine
+  put "my combine"
+end combine
+split "logs"
+combine
+"#;
+    assert_eq!(run(script), vec!["my split: logs", "my combine"]);
+}

@@ -55,6 +55,20 @@ pub enum Expr {
     /// `["red", "green"]`: a sequence literal, an array with keys 1, 2, ...
     /// (ARR-9).
     ListLiteral(Vec<Expr>),
+    /// The new value of a `split` (ARR-10): `text` cut at `primary` into an
+    /// array with keys 1, 2, ..., or, with `secondary`, each piece cut at
+    /// its first `secondary` into a key and a value.
+    Split {
+        text: Box<Expr>,
+        primary: Box<Expr>,
+        secondary: Option<Box<Expr>>,
+    },
+    /// The new value of a `combine` (ARR-11): the reverse of `split`.
+    Combine {
+        array: Box<Expr>,
+        primary: Box<Expr>,
+        secondary: Option<Box<Expr>>,
+    },
     /// `the keys of a`: the keys, one per line (ARR-4).
     Keys(Box<Expr>),
     /// `the number of elements in a` (ARR-5).

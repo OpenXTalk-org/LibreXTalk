@@ -693,6 +693,48 @@ impl Parser {
                 let (target, _, _) = self.parse_container()?;
                 Ok(arithmetic_put(target, BinOp::Add, operand))
             }
+            // `split tText by comma`, `split tText by return and ":"`, and
+            // `combine` (ARR-10, ARR-11). They are commands only when `by`,
+            // `using`, or `with` follows the container, so a handler named
+            // `split` can still be called.
+            "split" | "combine" => {
+                let start = self.pos;
+                self.pos += 1;
+                let container = self.parse_container().ok();
+                let delim_word =
+                    self.is_word("by") || self.is_word("using") || self.is_word("with");
+                let Some((target, _, _)) = container.filter(|_| delim_word) else {
+                    self.pos = start;
+                    return self.parse_call_or_eval();
+                };
+                self.pos += 1;
+                // Level 2 skips `and`, which separates the two delimiters.
+                let primary = Box::new(self.parse_binary(2)?);
+                let secondary = if self.is_word("and") {
+                    self.pos += 1;
+                    Some(Box::new(self.parse_binary(2)?))
+                } else {
+                    None
+                };
+                let current = Box::new(target_to_expr(&target));
+                let value = if word == "split" {
+                    Expr::Split {
+                        text: current,
+                        primary,
+                        secondary,
+                    }
+                } else {
+                    Expr::Combine {
+                        array: current,
+                        primary,
+                        secondary,
+                    }
+                };
+                Ok(StmtKind::Put {
+                    value,
+                    target: Some((Placement::Into, target)),
+                })
+            }
             "subtract" => {
                 self.pos += 1;
                 let operand = self.parse_expr()?;

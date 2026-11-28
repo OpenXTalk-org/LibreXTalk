@@ -177,6 +177,16 @@ pub enum Op {
     MakeList {
         count: usize,
     },
+    /// Pop the delimiters (`secondary` on top, if there is one) and a value,
+    /// and push the value split into an array (ARR-10).
+    Split {
+        secondary: bool,
+    },
+    /// Pop the delimiters and an array, and push its elements joined into
+    /// text (ARR-11). A value that is not an array comes back unchanged.
+    Combine {
+        secondary: bool,
+    },
     /// Pop a value and push its keys, one per line (ARR-4).
     Keys,
     /// Pop a value and push how many elements it has (ARR-5).
@@ -1002,6 +1012,32 @@ impl Compiler {
                     self.expr(item);
                 }
                 self.emit(Op::MakeList { count: items.len() });
+            }
+            Expr::Split {
+                text: value,
+                primary,
+                secondary,
+            }
+            | Expr::Combine {
+                array: value,
+                primary,
+                secondary,
+            } => {
+                self.expr(value);
+                self.expr(primary);
+                if let Some(second) = secondary {
+                    self.expr(second);
+                }
+                let has_second = secondary.is_some();
+                self.emit(if matches!(e, Expr::Split { .. }) {
+                    Op::Split {
+                        secondary: has_second,
+                    }
+                } else {
+                    Op::Combine {
+                        secondary: has_second,
+                    }
+                });
             }
             Expr::Keys(of) => {
                 self.expr(of);
