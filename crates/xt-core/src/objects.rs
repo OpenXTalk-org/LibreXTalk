@@ -651,6 +651,38 @@ impl World {
         })
     }
 
+    /// Find a control by name anywhere inside `holder`: inside its groups,
+    /// and for a card also on its background and inside the background's
+    /// groups (OBJ-17). Its own parts come first, then deeper ones, each in
+    /// creation order. Only controls are found this way.
+    pub fn find_named_within(&self, holder: ObjId, kind: ObjKind, name: &str) -> Option<ObjId> {
+        if !is_control(kind) {
+            return None;
+        }
+        let mut holders = vec![holder];
+        if let Some(bg) = self
+            .get(holder)
+            .filter(|o| o.kind == ObjKind::Card)
+            .and_then(|o| o.background)
+        {
+            holders.push(bg);
+        }
+        // Breadth first: nearer parts win over parts nested deeper.
+        let mut queue: std::collections::VecDeque<ObjId> = holders.into_iter().collect();
+        while let Some(h) = queue.pop_front() {
+            let children = self.get(h).map(|o| o.children.clone()).unwrap_or_default();
+            if let Some(found) = self.first_named(&self.children_of_kind(h, kind), name) {
+                return Some(found);
+            }
+            for child in children {
+                if self.get(child).is_some_and(|o| o.kind == ObjKind::Group) {
+                    queue.push_back(child);
+                }
+            }
+        }
+        None
+    }
+
     /// Position among objects of the same kind in the same container, from 1.
     pub fn number_of(&self, id: ObjId) -> usize {
         let Some(obj) = self.get(id) else { return 0 };

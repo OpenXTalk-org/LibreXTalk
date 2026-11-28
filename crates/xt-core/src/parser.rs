@@ -454,13 +454,43 @@ impl Parser {
             kind: self.parse_inline_statement()?,
         };
         let mut else_body = Vec::new();
+        // HyperTalk also allows the `else` on the next line (CTL-7):
+        //   if x then put 1
+        //   else put 2
+        // A line never starts with `else` otherwise, so looking ahead past
+        // the line break is safe.
+        let mut needs_end = false;
+        if !self.is_word("else") && self.is_newline() {
+            let save = self.pos;
+            self.skip_newlines();
+            if !self.is_word("else") {
+                self.pos = save;
+            }
+        }
         if self.is_word("else") {
+            let else_line = self.current_line();
             self.pos += 1;
-            let line = self.current_line();
-            else_body.push(Stmt {
-                line,
-                kind: self.parse_inline_statement()?,
-            });
+            if self.is_word("if") {
+                // `else if ...`: the chain goes on.
+                self.pos += 1;
+                let (kind, chained_end) = self.parse_if_tail()?;
+                else_body.push(Stmt {
+                    line: else_line,
+                    kind,
+                });
+                needs_end = chained_end;
+            } else if self.is_line_end() {
+                // `else` alone: a block, closed by `end if`.
+                self.expect_line_end()?;
+                else_body = self.parse_block()?;
+                needs_end = true;
+            } else {
+                let line = self.current_line();
+                else_body.push(Stmt {
+                    line,
+                    kind: self.parse_inline_statement()?,
+                });
+            }
         }
         Ok((
             StmtKind::If {
@@ -468,7 +498,7 @@ impl Parser {
                 then_body: vec![then_stmt],
                 else_body,
             },
-            false,
+            needs_end,
         ))
     }
 

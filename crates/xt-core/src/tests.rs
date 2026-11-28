@@ -3870,3 +3870,77 @@ put the decorations of this stack
 "#;
     assert_eq!(run(script), vec!["default", "title,close"]);
 }
+
+// ----- finding parts by name in groups and backgrounds (OBJ-17) ---------------
+
+#[test]
+fn a_named_control_is_found_inside_groups_and_the_background() {
+    let script = r#"
+create group "Box"
+create button "Inside" in group "Box"
+create button "Behind" in this background
+create group "Bar" in this background
+create button "Deep" in group "Bar" of this background
+put the name of button "Inside"
+put the name of button "Behind"
+put the name of button "Deep"
+put the name of group "Bar"
+put the number of buttons
+"#;
+    // Counts and numbers still mean the card's own parts.
+    assert_eq!(run(script), vec!["Inside", "Behind", "Deep", "Bar", "0"]);
+}
+
+#[test]
+fn the_card_s_own_part_wins_over_a_nested_one() {
+    let script = r#"
+create group "Box"
+create button "Same" in group "Box"
+set the label of button "Same" of group "Box" to "nested"
+create button "Same"
+set the label of button "Same" to "on card"
+put the label of button "Same"
+"#;
+    assert_eq!(run(script), vec!["on card"]);
+}
+
+#[test]
+fn the_hypercard_menubar_group_is_found_by_name() {
+    let script = r#"
+create menu "Tools"
+put the name of button "Tools" of group "Menubar"
+"#;
+    assert_eq!(run(script), vec!["Tools"]);
+}
+
+// ----- if ... then ... with else on the next line (CTL-7) ---------------------
+
+#[test]
+fn else_may_follow_on_the_next_line() {
+    let script = r#"
+if 1 = 2 then put "a"
+else put "b"
+if 1 = 1 then put "c"
+else put "d"
+if 1 = 2 then put "e"
+else
+  put "f"
+  put "g"
+end if
+if 1 = 2 then put "h"
+else if 2 = 2 then put "i"
+else put "j"
+put "after"
+"#;
+    assert_eq!(run(script), vec!["b", "c", "f", "g", "i", "after"]);
+}
+
+#[test]
+fn else_on_the_next_line_works_in_scripts_with_semicolons() {
+    let script = r#"
+create button "Coin"
+set the script of button "Coin" to "on mouseUp; if 1 = 2 then put heads; else put tails; end mouseUp"
+send mouseUp to button "Coin"
+"#;
+    assert_eq!(run(script), vec!["tails"]);
+}

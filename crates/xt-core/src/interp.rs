@@ -1464,11 +1464,11 @@ impl Interpreter {
                 .ok_or_else(|| XtError::new(format!("There is no {} id {n}", kind_name(kind))));
         }
 
-        let list: Vec<ObjId> = if kind == ObjKind::Stack {
-            self.world.stacks.clone()
+        let (list, parent): (Vec<ObjId>, Option<ObjId>) = if kind == ObjKind::Stack {
+            (self.world.stacks.clone(), None)
         } else {
             let parent = self.container_for(kind, container)?;
-            self.world.children_of_kind(parent, kind)
+            (self.world.children_of_kind(parent, kind), Some(parent))
         };
         let n = list.len();
         let mut describe = String::new();
@@ -1485,7 +1485,11 @@ impl Interpreter {
                     }
                 } else {
                     describe = format!("\"{text}\"");
-                    self.world.first_named(&list, &text)
+                    // By name, a control is also found inside the groups of
+                    // what holds it, and a card's background (OBJ-17).
+                    self.world.first_named(&list, &text).or_else(|| {
+                        parent.and_then(|p| self.world.find_named_within(p, kind, &text))
+                    })
                 }
             }
             ObjShape::Ordinal(ordinal) => {
