@@ -3512,3 +3512,121 @@ create button "Pen"
 fn the_screen_rect_comes_from_the_host() {
     assert_eq!(run("put \"[\" & the screenRect & \"]\""), vec!["[]"]);
 }
+
+// ----- menus, LiveCode style (MNU-1 to MNU-4) ---------------------------------
+
+/// Run `setup`, then choose `choice` from `menu`, and return what was shown.
+fn choose(setup: &str, menu: &str, choice: &str) -> (Interpreter, Vec<String>) {
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    interp.run_source(setup, &mut host).unwrap();
+    host.out.clear();
+    interp.choose_menu_item(menu, choice).unwrap();
+    interp.run(&mut host).unwrap();
+    (interp, host.out)
+}
+
+const EDIT_MENU: &str = r#"
+create button "Edit"
+set the style of button "Edit" to "menu"
+put "&Copy/C" & return & "(Paste/V" & return & "-" & return & "Recent" & return & tab & "a.txt" into tItems
+set the text of button "Edit" to tItems
+set the script of button "Edit" to "on menuPick pItem; put picked && pItem; end menuPick"
+"#;
+
+#[test]
+fn choosing_a_menu_item_sends_menu_pick() {
+    let (mut interp, out) = choose(EDIT_MENU, "button id 3 of stack id 1", "Copy");
+    assert_eq!(out, vec!["picked Copy"]);
+    let mut host = Capture::default();
+    interp
+        .run_source("put the menuHistory of button \"Edit\"", &mut host)
+        .unwrap();
+    assert_eq!(host.out, vec!["1"]);
+}
+
+#[test]
+fn a_submenu_item_is_chosen_by_its_path() {
+    let (_, out) = choose(EDIT_MENU, "button id 3 of stack id 1", "Recent|a.txt");
+    assert_eq!(out, vec!["picked Recent|a.txt"]);
+    let (_, out) = choose(EDIT_MENU, "button id 3 of stack id 1", "5");
+    assert_eq!(out, vec!["picked Recent|a.txt"]);
+}
+
+#[test]
+fn disabled_items_and_separators_cannot_be_chosen() {
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    interp.run_source(EDIT_MENU, &mut host).unwrap();
+    for choice in ["Paste", "3", "Nothing"] {
+        let err = interp
+            .choose_menu_item("button id 3 of stack id 1", choice)
+            .unwrap_err();
+        assert!(err.message.contains("no item"), "{choice}: {}", err.message);
+    }
+}
+
+#[test]
+fn an_option_menu_shows_its_choice() {
+    let setup = r#"
+create button "Size"
+set the style of button "Size" to "menu"
+set the menuMode of button "Size" to "option"
+set the text of button "Size" to "Small" & return & "Large"
+"#;
+    let (mut interp, _) = choose(setup, "button id 3 of stack id 1", "Large");
+    let mut host = Capture::default();
+    interp
+        .run_source("put the label of button \"Size\"", &mut host)
+        .unwrap();
+    assert_eq!(host.out, vec!["Large"]);
+}
+
+#[test]
+fn menu_pick_travels_the_message_path() {
+    let setup = r#"
+create button "File"
+set the style of button "File" to "menu"
+set the text of button "File" to "Open"
+set the script of this card to "on menuPick pItem; put cardGot && pItem; end menuPick"
+"#;
+    let (_, out) = choose(setup, "button id 3 of stack id 1", "Open");
+    assert_eq!(out, vec!["cardGot Open"]);
+}
+
+#[test]
+fn a_stack_menubar_is_a_group_of_menu_buttons() {
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    interp
+        .run_source(
+            r#"
+create group "Menus"
+create button "File" in group "Menus"
+set the style of button "File" of group "Menus" to "menu"
+set the text of button "File" of group "Menus" to "New" & return & "Quit/Q"
+create button "Plain"
+set the menubar of this stack to "Menus"
+"#,
+            &mut host,
+        )
+        .unwrap();
+    let view = interp.view().unwrap();
+    let windows = view
+        .as_array()
+        .unwrap()
+        .get("windows")
+        .and_then(Value::as_array)
+        .unwrap();
+    let window = windows.get("1").and_then(Value::as_array).unwrap();
+    let menubar = window.get("menubar").and_then(Value::as_array).unwrap();
+    assert_eq!(menubar.len(), 1);
+    let file = menubar.get("1").and_then(Value::as_array).unwrap();
+    let items = file.get("menu").and_then(Value::as_array).unwrap();
+    let quit = items.get("2").and_then(Value::as_array).unwrap();
+    assert_eq!(quit.get("label"), Some(&Value::from("Quit")));
+    assert_eq!(quit.get("shortcut"), Some(&Value::from("Q")));
+    // The menubar group is not drawn on the card: only "Plain" is.
+    let parts = window.get("parts").and_then(Value::as_array).unwrap();
+    assert_eq!(parts.len(), 1);
+}

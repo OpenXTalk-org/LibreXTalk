@@ -169,6 +169,8 @@ const STACK_PROPS: &[PropDef] = &[
     pd("visible", "true"),
     pd("resizable", "true"),
     pd("cantdelete", "false"),
+    // The name of the group of menu buttons that is this stack's menubar.
+    pd("menubar", ""),
 ];
 const BACKGROUND_PROPS: &[PropDef] = &[pd("cantdelete", "false")];
 const CARD_PROPS: &[PropDef] = &[pd("cantdelete", "false"), pd("marked", "false")];
@@ -184,6 +186,10 @@ const BUTTON_PROPS: &[PropDef] = &[
     pd("showname", "true"),
     pd("textfont", ""),
     pd("textsize", "12"),
+    // For a menu button (style "menu"), MNU-2: how it shows its menu, and
+    // the line number of the item chosen last.
+    pd("menumode", "pulldown"),
+    pd("menuhistory", "0"),
 ];
 const FIELD_PROPS: &[PropDef] = &[
     pd("rect", "0,0,200,100"),

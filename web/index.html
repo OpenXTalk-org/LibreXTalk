@@ -92,6 +92,26 @@
   .xt-mode-palette .xt-close { width: 14px; height: 14px; font-size: 11px; line-height: 14px; right: 4px; }
   .xt-window .xt-card { border: 0; border-radius: 0; box-shadow: none; margin: 0; }
   .xt-modal-shade { position: absolute; inset: 0; background: rgb(0 0 0 / .35); }
+  /* Menus (CLAUDE.md 5.24): window chrome, so they follow light and dark. */
+  .xt-menubar { display: flex; height: 24px; flex: none; padding: 0 4px; background: var(--win-title-bg-inactive);
+    border-bottom: 1px solid var(--win-border); }
+  .xt-menubar-item { border: 0; background: none; color: var(--win-title-fg); font: 13px system-ui, -apple-system, "Segoe UI", sans-serif;
+    padding: 0 10px; border-radius: 4px; cursor: default; }
+  .xt-menubar-item:hover, .xt-menubar-item:focus-visible { background: var(--win-button); outline: none; }
+  .xt-menu { position: fixed; z-index: 1000; min-width: 160px; padding: 4px; border: 1px solid var(--win-border); border-radius: 8px;
+    background: var(--panel); color: var(--text); box-shadow: 0 6px 24px rgb(0 0 0 / .28); display: flex; flex-direction: column; }
+  .xt-menu-item { display: grid; grid-template-columns: 16px 1fr auto; gap: 6px; align-items: center; text-align: left; border: 0;
+    background: none; color: inherit; font: 13px system-ui, -apple-system, "Segoe UI", sans-serif; padding: 4px 8px; border-radius: 5px; cursor: default; }
+  .xt-menu-item:hover:not(:disabled), .xt-menu-item:focus-visible { background: var(--accent); color: var(--accent-text); outline: none; }
+  .xt-menu-item:disabled { color: var(--muted); }
+  .xt-menu-shortcut { color: var(--muted); font-size: 12px; }
+  .xt-menu-item:hover:not(:disabled) .xt-menu-shortcut { color: inherit; }
+  .xt-menu-separator { height: 1px; margin: 4px 6px; background: var(--line); }
+  .xt-part[role=tablist] { display: flex; gap: 2px; align-items: end; border: 0; border-bottom: 1px solid #b8b8be;
+    border-radius: 0; background: none; padding: 0; }
+  .xt-tab { border: 1px solid #b8b8be; border-bottom: 0; border-radius: 6px 6px 0 0; background: #ececef; color: #1d1d1f;
+    padding: 3px 12px; font: inherit; }
+  .xt-tab[aria-selected=true] { background: #ffffff; font-weight: 600; }
   .xt-card { color-scheme: light; position: relative; background: var(--card-bg, #ffffff); color: #1d1d1f; border: 1px solid var(--line); border-radius: 4px; box-shadow: 0 1px 3px rgb(0 0 0 / .08); margin: 0 auto; }
   .xt-part { position: absolute; box-sizing: border-box; margin: 0; font: 13px system-ui, -apple-system, "Segoe UI", sans-serif; }
   .xt-button:not(label) { border: 1px solid #b8b8be; border-radius: 6px; background: #f6f6f8; color: #1d1d1f; padding: 0 6px; }
@@ -139,6 +159,21 @@ put "Type here, then click Greet." into field "Notes"
 create button "Show notes"
 set the rect of button "Show notes" to "20,60,140,88"
 set the script of button "Show notes" to "on mouseUp; answer field Notes; end mouseUp"
+create button "Size"
+set the style of button "Size" to "menu"
+set the menuMode of button "Size" to "option"
+set the text of button "Size" to "Small" &amp; return &amp; "Medium" &amp; return &amp; "Large"
+set the rect of button "Size" to "20,100,140,124"
+-- A menubar is a group of menu buttons, as in LiveCode
+create group "Menus"
+create button "File" in group "Menus"
+set the style of button "File" of group "Menus" to "menu"
+set the text of button "File" of group "Menus" to "&amp;New/N" &amp; return &amp; "Open Recent" &amp; return &amp; tab &amp; "notes.txt" &amp; return &amp; tab &amp; "todo.txt" &amp; return &amp; "-" &amp; return &amp; "(Print" &amp; return &amp; "Close/W"
+create button "View" in group "Menus"
+set the style of button "View" of group "Menus" to "menu"
+set the text of button "View" of group "Menus" to "!cRuler" &amp; return &amp; "!nGrid"
+set the menubar of this stack to "Menus"
+set the script of this stack to "on menuPick pItem; put the name of the target &amp; colon &amp;&amp; pItem; end menuPick"
 save this stack as "demo.xtstack.html"
 put "Saved " &amp; the filename of this stack
 create stack "Tools"
@@ -216,6 +251,7 @@ const cardEvents = {
   focus: (ref) => enqueue(() => host.focusWindow(ref)),
   move: (ref, rect) => enqueue(() => host.moveWindow(ref, rect)),
   close: (ref) => enqueue(() => host.closeWindow(ref)),
+  pick: (ref, item) => enqueue(() => host.chooseMenuItem(ref, item)),
   set: (ref, name, value) => {
     try {
       host.setProperty(ref, name, value);

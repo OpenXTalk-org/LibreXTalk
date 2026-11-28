@@ -85,6 +85,19 @@ function describePart(part, originLeft, originTop) {
       const style = String(props.style ?? "standard").toLowerCase();
       const showName = props.showname === undefined ? true : isTrue(props.showname);
       d.label = props.label || (showName ? d.name : "");
+      if (style === "menu") {
+        // A menu button (CLAUDE.md 5.24): its items come parsed from the engine.
+        d.menu = menuItems(part.menu);
+        d.menuMode = String(props.menumode ?? "pulldown").toLowerCase();
+        d.menuHistory = Number(props.menuhistory ?? 0);
+        d.tag = d.menuMode === "tabbed" ? "div" : "button";
+        if ((d.menuMode === "option" || d.menuMode === "combobox") && !props.label) {
+          // An option menu shows its choice, or its first item.
+          const first = d.menu.find((i) => !i.separator && i.depth === 0);
+          d.label = d.menu.find((i) => i.line === d.menuHistory)?.label ?? first?.label ?? "";
+        }
+        break;
+      }
       if (style === "checkbox" || style === "radiobutton") {
         d.tag = "label";
         d.input = style === "checkbox" ? "checkbox" : "radio";
@@ -167,6 +180,7 @@ function buildCard(doc, card, parts, events) {
 
 /** Title bar heights by mode; palettes have a slim one. */
 const TITLE_HEIGHT = { palette: 20, default: 30 };
+const MENUBAR_HEIGHT = 24;
 const BORDER = 1;
 
 /**
@@ -183,6 +197,13 @@ export function describeWindows(view) {
       const content = parseRect(w.rect);
       const mode = String(w.mode ?? "toplevel").toLowerCase();
       const title = TITLE_HEIGHT[mode] ?? TITLE_HEIGHT.default;
+      const menubar = (w.menubar ? Object.values(w.menubar) : []).map((m) => ({
+        ref: m.ref,
+        label: m.props?.label || m.props?.name || "",
+        items: menuItems(m.menu),
+      }));
+      // The rect is the card area: the title bar and a menubar sit above it.
+      const above = title + (menubar.length ? MENUBAR_HEIGHT : 0);
       return {
         ref: w.ref,
         mode,
@@ -192,11 +213,12 @@ export function describeWindows(view) {
         titleHeight: title,
         box: {
           left: content.left - BORDER,
-          top: content.top - title - BORDER,
+          top: content.top - above - BORDER,
           width: content.width + 2 * BORDER,
-          height: content.height + title + 2 * BORDER,
+          height: content.height + above + 2 * BORDER,
         },
         card: { ref: w.card?.ref ?? "", width: content.width, height: content.height, name: w.card?.props?.name ?? "" },
+        menubar,
         parts: (w.parts ? Object.values(w.parts) : []).map((p) => describePart(p, 0, 0)),
       };
     });
@@ -267,8 +289,55 @@ function buildWindow(doc, w, events) {
   });
   dragByTitleBar(bar, frame, w, events);
 
-  frame.append(bar, buildCard(doc, w.card, w.parts, events));
+  frame.append(bar);
+  if (w.menubar.length) frame.append(buildMenubar(doc, w, events));
+  frame.append(buildCard(doc, w.card, w.parts, events));
   return frame;
+}
+
+/** A menu button on a card: pulldown, popup, option, comboBox, or tabbed. */
+function buildMenuButton(doc, el, d, events) {
+  const pick = (path) => events.pick(d.ref, path);
+  if (d.menuMode === "tabbed") {
+    el.setAttribute("role", "tablist");
+    for (const node of menuTree(d.menu)) {
+      if (node.separator) continue;
+      const tab = doc.createElement("button");
+      tab.type = "button";
+      tab.className = "xt-tab";
+      tab.setAttribute("role", "tab");
+      tab.setAttribute("aria-selected", String(node.line === d.menuHistory));
+      tab.textContent = node.label;
+      tab.disabled = !node.enabled;
+      tab.addEventListener("click", () => pick(node.path));
+      el.append(tab);
+    }
+    return;
+  }
+  el.type = "button";
+  el.disabled = !d.enabled;
+  el.setAttribute("aria-haspopup", "menu");
+  const arrow = d.menuMode === "popup" ? "" : " \u25be";
+  el.textContent = `${d.label}${arrow}`;
+  el.addEventListener("click", () => openMenu(doc, el, menuTree(d.menu), pick));
+}
+
+/** A window's menubar: its stack's menubar group, as a row of menus. */
+function buildMenubar(doc, w, events) {
+  const bar = doc.createElement("div");
+  bar.className = "xt-menubar";
+  bar.setAttribute("role", "menubar");
+  for (const menu of w.menubar) {
+    const title = doc.createElement("button");
+    title.type = "button";
+    title.className = "xt-menubar-item";
+    title.setAttribute("role", "menuitem");
+    title.setAttribute("aria-haspopup", "menu");
+    title.textContent = menu.label;
+    title.addEventListener("click", () => openMenu(doc, title, menuTree(menu.items), (path) => events.pick(menu.ref, path)));
+    bar.append(title);
+  }
+  return bar;
 }
 
 /**
@@ -303,6 +372,143 @@ function dragByTitleBar(bar, frame, w, events) {
   });
 }
 
+/** The engine's menu items as plain objects with numbers and booleans. */
+function menuItems(menu) {
+  return (menu ? Object.values(menu) : []).map((i) => ({
+    label: i.label ?? "",
+    depth: Number(i.depth ?? 0),
+    separator: isTrue(i.separator),
+    enabled: isTrue(i.enabled),
+    checked: i.checked === "" || i.checked === undefined ? null : isTrue(i.checked),
+    shortcut: i.shortcut ?? "",
+    line: Number(i.line ?? 0),
+    path: i.path ?? "",
+  }));
+}
+
+/** Turn flat items with depths into a tree: each node has its `children`. */
+export function menuTree(items) {
+  const root = [];
+  const stack = [{ depth: -1, children: root }];
+  for (const item of items) {
+    const node = { ...item, children: [] };
+    while (stack.length > 1 && stack.at(-1).depth >= item.depth) stack.pop();
+    stack.at(-1).children.push(node);
+    stack.push(node);
+  }
+  return root;
+}
+
+// ----- menus on screen -------------------------------------------------------
+
+let closeOpenMenu = null;
+
+/**
+ * Open a menu below `anchor` (or at the side, for a submenu). Choosing an
+ * item calls `onPick(path)`. Only one menu tree is open at a time; Escape
+ * or a click elsewhere closes it.
+ */
+function openMenu(doc, anchor, nodes, onPick, side = false) {
+  if (!side) closeOpenMenu?.();
+  const list = buildMenuList(doc, nodes, onPick);
+  const r = anchor.getBoundingClientRect();
+  Object.assign(list.style, side ? { left: `${r.right - 2}px`, top: `${r.top - 4}px` } : { left: `${r.left}px`, top: `${r.bottom + 2}px` });
+  doc.body.append(list);
+  if (side) return list;
+  const close = () => {
+    list.remove();
+    doc.removeEventListener("pointerdown", outside, true);
+    doc.removeEventListener("keydown", keys, true);
+    if (closeOpenMenu === close) closeOpenMenu = null;
+  };
+  const outside = (e) => {
+    if (!e.target.closest?.(".xt-menu") && e.target !== anchor) close();
+  };
+  const keys = (e) => {
+    if (e.key === "Escape") {
+      close();
+      anchor.focus?.();
+    }
+  };
+  doc.addEventListener("pointerdown", outside, true);
+  doc.addEventListener("keydown", keys, true);
+  closeOpenMenu = close;
+  list.querySelector("[role^=menuitem]:not([aria-disabled=true])")?.focus();
+  // The chosen item closes the whole menu tree.
+  list.addEventListener("xt-picked", close);
+  return list;
+}
+
+function buildMenuList(doc, nodes, onPick) {
+  const list = doc.createElement("div");
+  list.className = "xt-menu";
+  list.setAttribute("role", "menu");
+  const mac = /Mac|iPhone|iPad/.test(globalThis.navigator?.platform ?? "");
+  for (const node of nodes) {
+    if (node.separator) {
+      const sep = doc.createElement("div");
+      sep.className = "xt-menu-separator";
+      sep.setAttribute("role", "separator");
+      list.append(sep);
+      continue;
+    }
+    const item = doc.createElement("button");
+    item.type = "button";
+    item.className = "xt-menu-item";
+    item.setAttribute("role", node.checked === null ? "menuitem" : "menuitemcheckbox");
+    if (node.checked !== null) item.setAttribute("aria-checked", String(node.checked));
+    const mark = doc.createElement("span");
+    mark.className = "xt-menu-mark";
+    mark.textContent = node.checked ? "\u2713" : "";
+    const label = doc.createElement("span");
+    label.className = "xt-menu-label";
+    label.textContent = node.label;
+    const extra = doc.createElement("span");
+    extra.className = "xt-menu-shortcut";
+    extra.textContent = node.children.length ? "\u25b8" : node.shortcut ? (mac ? `\u2318${node.shortcut}` : `Ctrl+${node.shortcut}`) : "";
+    item.append(mark, label, extra);
+    if (!node.enabled) {
+      item.setAttribute("aria-disabled", "true");
+      item.disabled = true;
+    } else if (node.children.length) {
+      // A submenu opens beside its item, on hover or with the arrow key.
+      let sub = null;
+      const show = () => {
+        if (!sub || !sub.isConnected) {
+          list.querySelectorAll(":scope > .xt-menu").forEach((m) => m.remove());
+          sub = openMenu(doc, item, node.children, (path) => onPick(path), true);
+          sub.addEventListener("xt-picked", () => list.dispatchEvent(new Event("xt-picked")));
+          list.append(sub);
+        }
+      };
+      item.addEventListener("pointerenter", show);
+      item.addEventListener("click", show);
+      item.addEventListener("keydown", (e) => {
+        if (e.key === "ArrowRight") {
+          show();
+          sub.querySelector("[role^=menuitem]:not([aria-disabled=true])")?.focus();
+        }
+      });
+    } else {
+      item.addEventListener("click", () => {
+        list.dispatchEvent(new Event("xt-picked"));
+        onPick(node.path);
+      });
+    }
+    list.append(item);
+  }
+  // Up and down move between the items that can be chosen.
+  list.addEventListener("keydown", (e) => {
+    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+    e.preventDefault();
+    const items = [...list.querySelectorAll(":scope > [role^=menuitem]:not([aria-disabled=true])")];
+    const at = items.indexOf(doc.activeElement);
+    const next = e.key === "ArrowDown" ? at + 1 : at - 1;
+    items[(next + items.length) % items.length]?.focus();
+  });
+  return list;
+}
+
 function build(doc, d, events) {
   const el = doc.createElement(d.tag);
   el.className = `xt-part xt-${d.kind}`;
@@ -317,6 +523,10 @@ function build(doc, d, events) {
   el.hidden = !d.visible;
   switch (d.kind) {
     case "button":
+      if (d.menu) {
+        buildMenuButton(doc, el, d, events);
+        break;
+      }
       if (d.input) {
         const input = doc.createElement("input");
         input.type = d.input;

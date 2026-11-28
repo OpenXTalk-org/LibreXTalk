@@ -74,6 +74,11 @@ export class BrowserHost {
     return this.engine.windowAction({ action: "move", ref, rect }, this.handlers());
   }
 
+  /** Choose a menu item, as clicking it does. */
+  chooseMenuItem(ref, item) {
+    return this.engine.chooseMenuItem(ref, item, this.handlers());
+  }
+
   /** Close a stack's window, as its close button does. */
   closeWindow(ref) {
     return this.engine.windowAction({ action: "close", ref }, this.handlers());
