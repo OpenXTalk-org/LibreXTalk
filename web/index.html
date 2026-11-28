@@ -39,7 +39,7 @@
   @media (max-width: 760px) { main { grid-template-columns: minmax(0, 1fr); } }
   section { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px; min-width: 0; }
   h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 0 0 8px; }
-  textarea { width: 100%; min-height: 320px; resize: vertical; font: 13px/1.45 ui-monospace, "SF Mono", Menlo, Consolas, monospace; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 10px; }
+  #script { width: 100%; min-height: 320px; resize: vertical; font: 13px/1.45 ui-monospace, "SF Mono", Menlo, Consolas, monospace; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 10px; }
   .row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; align-items: center; }
   button { font: inherit; padding: 6px 14px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel); color: var(--text); cursor: pointer; }
   button.default { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
@@ -54,6 +54,17 @@
   #stacks button { padding: 2px 10px; font-size: 13px; }
   .empty { color: var(--muted); font-size: 13px; }
   .side { display: grid; gap: 16px; align-content: start; }
+  .card-section { grid-column: 1 / -1; }
+  #card-view { overflow: auto; padding: 4px 0; }
+  .xt-card { color-scheme: light; position: relative; background: var(--card-bg, #ffffff); color: #1d1d1f; border: 1px solid var(--line); border-radius: 4px; box-shadow: 0 1px 3px rgb(0 0 0 / .08); margin: 0 auto; }
+  .xt-part { position: absolute; box-sizing: border-box; margin: 0; font: 13px system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .xt-button:not(label) { border: 1px solid #b8b8be; border-radius: 6px; background: #f6f6f8; color: #1d1d1f; padding: 0 6px; }
+  .xt-button.xt-hilite { background: var(--accent); color: var(--accent-text); }
+  label.xt-button { display: flex; align-items: center; gap: 4px; }
+  .xt-field { border: 1px solid #b8b8be; border-radius: 3px; background: #ffffff; color: #1d1d1f; padding: 3px; resize: none; }
+  .xt-image:not(img) { border: 1px dashed #b8b8be; }
+  .xt-group { border: 1px dotted #c8c8cc; }
+  .card-name { color: var(--muted); font-size: 13px; margin-left: 8px; font-weight: normal; text-transform: none; letter-spacing: 0; }
   dialog { border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--text); padding: 18px; min-width: min(360px, 90vw); max-width: 90vw; }
   dialog::backdrop { background: rgb(0 0 0 / .35); }
   dialog .prompt { margin: 0 0 12px; white-space: pre-wrap; }
@@ -67,6 +78,10 @@
   <span class="status" id="status">Loading the engine…</span>
 </header>
 <main>
+  <section class="card-section">
+    <h2>Card <span class="card-name" id="card-name"></span></h2>
+    <div id="card-view"><p class="empty">Run a script to see its card here. Click buttons to send them mouseUp.</p></div>
+  </section>
   <section>
     <h2>Script</h2>
     <textarea id="script" spellcheck="false" aria-label="Script">-- Try the dialogs, then save and reopen a stack.
@@ -78,11 +93,18 @@ answer color with "#2f6fde"
 put "You chose " &amp; it
 
 create stack "Browser Demo"
+set the rect of this stack to "0,0,420,180"
 create button "Greet"
+set the rect of button "Greet" to "20,20,140,48"
 set the script of button "Greet" to "on mouseUp; put greeted; end mouseUp"
+create field "Notes"
+set the rect of field "Notes" to "160,20,400,110"
+put "Type here, then click Greet." into field "Notes"
+create button "Show notes"
+set the rect of button "Show notes" to "20,60,140,88"
+set the script of button "Show notes" to "on mouseUp; answer field Notes; end mouseUp"
 save this stack as "demo.xtstack.html"
-put "Saved " &amp; the filename of this stack
-send mouseUp to button "Greet"</textarea>
+put "Saved " &amp; the filename of this stack</textarea>
     <div class="row">
       <button id="run" class="default" disabled>Run</button>
       <button id="reset" disabled>New engine</button>
@@ -109,6 +131,7 @@ import { XtEngine } from "../crates/xt-wasm/js/xt.mjs";
 import { BrowserHost } from "./host.mjs";
 import { StackLibrary } from "./library.mjs";
 import { PageUi } from "./ui.mjs";
+import { render } from "./backend.mjs";
 
 const WASM = "../target/wasm32-unknown-unknown/wasm-release/xt_wasm.wasm";
 const $ = (id) => document.getElementById(id);
@@ -128,6 +151,43 @@ let host = null;
 async function newEngine() {
   const engine = await XtEngine.instantiate(wasmBytes);
   host = new BrowserHost(engine, ui, library);
+}
+
+// Events from the card run one at a time, in order: a click that comes
+// while a handler is still running waits for it.
+let queue = Promise.resolve();
+function enqueue(job) {
+  queue = queue.then(job).catch((e) => showError(e)).finally(showCard);
+  return queue;
+}
+
+function showError(e) {
+  const line = document.createElement("div");
+  line.className = "message error";
+  line.textContent = `Error: ${e.message}`;
+  $("messages").append(line);
+}
+
+const cardEvents = {
+  send: (ref, message) => enqueue(() => host.sendEvent(ref, message)),
+  set: (ref, name, value) => {
+    try {
+      host.setProperty(ref, name, value);
+    } catch (e) {
+      showError(e);
+    }
+  },
+};
+
+function showCard() {
+  if (!host) return;
+  try {
+    const view = host.view();
+    render($("card-view"), view, cardEvents);
+    $("card-name").textContent = `${view.stack?.props?.name ?? ""}, ${view.card?.ref ?? ""}`;
+  } catch (e) {
+    showError(e);
+  }
 }
 
 function showStacks() {
@@ -170,15 +230,17 @@ function showStacks() {
 $("run").addEventListener("click", async () => {
   $("run").disabled = true;
   $("status").textContent = "Running…";
+  let failed = false;
   try {
-    await host.run($("script").value);
-    $("status").textContent = "Finished.";
-  } catch (e) {
-    const line = document.createElement("div");
-    line.className = "message error";
-    line.textContent = `Error: ${e.message}`;
-    $("messages").append(line);
-    $("status").textContent = "Stopped with an error.";
+    await enqueue(async () => {
+      try {
+        await host.run($("script").value);
+      } catch (e) {
+        failed = true;
+        throw e;
+      }
+    });
+    $("status").textContent = failed ? "Stopped with an error." : "Finished.";
   } finally {
     $("run").disabled = false;
     showStacks();
@@ -187,6 +249,7 @@ $("run").addEventListener("click", async () => {
 
 $("reset").addEventListener("click", async () => {
   await newEngine();
+  showCard();
   $("status").textContent = "New engine: variables and stacks start fresh.";
 });
 
@@ -218,6 +281,10 @@ try {
   $("run").disabled = false;
   $("reset").disabled = false;
   $("status").textContent = "Ready.";
+  showCard();
+  // `#autorun` in the address runs the script at once (used by browser
+  // tests). Not `#run`: a browser scrolls to the element with that id.
+  if (location.hash === "#autorun") $("run").click();
 } catch (e) {
   $("status").textContent =
     `Couldn't load the engine (${e.message}). Build it with: cargo build -p xt-wasm --profile wasm-release --target wasm32-unknown-unknown, then serve the project with: node tools/serve.mjs`;

@@ -35,7 +35,7 @@ jobs:
           node-version: 22
       - run: cargo build --locked -p xt-wasm --profile wasm-release --target wasm32-unknown-unknown
       # Only publish a build whose browser tests pass.
-      - run: node --test crates/xt-wasm/js/test.mjs web/test.mjs web/bundle.test.mjs
+      - run: node --test crates/xt-wasm/js/test.mjs web/test.mjs web/bundle.test.mjs web/backend.test.mjs
       - name: Assemble the site
         run: |
           export XT_BUILD_LABEL="test build ${GITHUB_SHA:0:7}"

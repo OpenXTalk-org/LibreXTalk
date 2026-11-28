@@ -13,7 +13,9 @@ export class PageUi {
     line.className = "message";
     line.textContent = text;
     this.messages.append(line);
-    line.scrollIntoView({ block: "nearest" });
+    // Scroll the message box itself to the new line, never the page:
+    // `scrollIntoView` would move the whole page on every `put`.
+    this.messages.scrollTop = this.messages.scrollHeight;
   }
 
   answer(prompt, buttons) {

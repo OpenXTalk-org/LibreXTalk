@@ -70,6 +70,16 @@ export class XtEngine {
     return this.#call("xt_reply_failed", String(message));
   }
 
+  /** What the page should show now: the stack, the card, and its parts. */
+  view() {
+    return this.#call("xt_view").view;
+  }
+
+  /** Set a property from the page, as a field does when someone types. */
+  setProperty(ref, name, value) {
+    return this.#check(this.#call("xt_set_property", JSON.stringify({ ref, name, value })), {});
+  }
+
   // ----- the convenient loop ------------------------------------------
 
   /**
@@ -85,6 +95,20 @@ export class XtEngine {
    */
   async runScript(source, handlers = {}) {
     this.#check(this.load(source), handlers);
+    await this.#runLoaded(handlers);
+  }
+
+  /**
+   * Send an event from the page, such as `mouseUp` when a button is
+   * clicked, and run its handler to the end with the same `handlers` as
+   * `runScript`. A message nobody handles does nothing.
+   */
+  async sendEvent(ref, message, handlers = {}) {
+    this.#check(this.#call("xt_send", JSON.stringify({ ref, message })), handlers);
+    await this.#runLoaded(handlers);
+  }
+
+  async #runLoaded(handlers) {
     for (;;) {
       const answer = this.#check(this.run(), handlers);
       if (answer.status === "finished") return;
