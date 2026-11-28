@@ -62,6 +62,13 @@ pub trait Host {
         system_now()
     }
 
+    /// Can this host show stacks as windows and let the person close them?
+    /// Only then does a script that opens a modal stack wait for it to
+    /// close (WIN-11); under a terminal it would wait forever.
+    fn shows_windows(&self) -> bool {
+        false
+    }
+
     /// What kind of program the engine is running in, for `the environment`
     /// (PLT-3): `command line` (the default: the headless engine, with no
     /// GUI backend guaranteed), `development` (the IDE), `standalone
@@ -176,10 +183,21 @@ pub enum HostReply {
 
 /// What the VM is waiting for, with what it needs to finish the job.
 enum Waiting {
-    Answer { labels: Vec<String> },
+    Answer {
+        labels: Vec<String>,
+    },
     Text,
-    Save { stack: ObjId, path: String },
-    Open { path: String },
+    Save {
+        stack: ObjId,
+        path: String,
+    },
+    Open {
+        path: String,
+    },
+    /// A script that opened a modal stack waits for it to close (WIN-11).
+    Modal {
+        stack: ObjId,
+    },
 }
 
 impl Waiting {
@@ -189,6 +207,7 @@ impl Waiting {
             Waiting::Text => "a text reply (HostReply::Text)",
             Waiting::Save { .. } => "a save result (HostReply::Saved)",
             Waiting::Open { .. } => "an opened stack (HostReply::Opened)",
+            Waiting::Modal { .. } => "a modal stack to close (it takes no reply)",
         }
     }
 
@@ -283,7 +302,11 @@ pub struct Interpreter {
     /// The stacks, cards, and controls.
     world: World,
     /// A host call answered `Later`, and the reply once the host gives it.
-    waiting: Option<Waiting>,
+    /// Host calls answered `Later`, and modal stacks being waited for, with
+    /// the frame depth each began at, innermost last (HST-2, WIN-11). A
+    /// wait is checked only when the frames are back at its depth, so a
+    /// modal stack's own handlers (and their dialogs) run above it.
+    waits: Vec<(usize, Waiting)>,
     /// A window close the person asked for, waiting on `closeStackRequest`
     /// (WIN-9): closed once the queued handlers finish, if the message was
     /// passed all the way along or nobody took it.
@@ -317,7 +340,7 @@ impl Interpreter {
             item_delimiter: ",".to_string(),
             // Seeded from the host's clock on the first `run`.
             rng: 0,
-            waiting: None,
+            waits: Vec::new(),
             pending_close: None,
             passed_out: None,
             reply: None,
@@ -379,7 +402,7 @@ impl Interpreter {
     /// Then call `run` to carry on. It is an error to reply when nothing is
     /// waiting, to reply twice, or to give the wrong kind of reply.
     pub fn reply(&mut self, reply: HostReply) -> Result<(), XtError> {
-        let Some(waiting) = &self.waiting else {
+        let Some((_, waiting)) = self.waits.last() else {
             return Err(XtError::new("Nothing is waiting for a reply"));
         };
         if self.reply.is_some() {
@@ -397,7 +420,19 @@ impl Interpreter {
 
     /// Is the script waiting for a reply from the host?
     pub fn is_waiting(&self) -> bool {
-        self.waiting.is_some() && self.reply.is_none()
+        !self.waits.is_empty() && self.reply.is_none()
+    }
+
+    /// Is the script parked until a modal stack closes (WIN-11)? Then the
+    /// host keeps taking events (clicks, menus, window actions) for it.
+    pub fn is_waiting_for_modal(&self) -> bool {
+        matches!(self.waits.last(), Some((depth, Waiting::Modal { .. })) if *depth == self.frames.len())
+    }
+
+    /// May an event from the host run now? Yes when nothing is running, or
+    /// when the only thing running is a script parked on a modal stack.
+    fn can_take_events(&self) -> bool {
+        self.frames.is_empty() || self.is_waiting_for_modal()
     }
 
     /// Load and run source text from start to finish.
@@ -496,7 +531,11 @@ impl Interpreter {
     fn step(&mut self, op: Op, host: &mut dyn Host) -> Result<Flow, XtError> {
         // While a host call is outstanding, the op that made it is the one
         // that comes back here each time `run` is called (HST-2).
-        if self.waiting.is_some() {
+        if self
+            .waits
+            .last()
+            .is_some_and(|(depth, _)| *depth == self.frames.len())
+        {
             return self.resume_waiting();
         }
         match op {
@@ -697,6 +736,17 @@ impl Interpreter {
                     })?;
                 self.world.set_mode(stack, &mode);
                 self.push(text);
+            }
+            Op::WaitModal => {
+                // After `modal stack ...` has opened it: park this script
+                // until the modal stack closes (WIN-11).
+                if host.shows_windows() {
+                    if let Some(stack) = self.world.current_stack {
+                        if self.world.mode_of(stack) == "modal" {
+                            return Ok(self.wait_for(Waiting::Modal { stack }));
+                        }
+                    }
+                }
             }
             Op::CloseStack => {
                 let text = self.pop()?;
@@ -1727,7 +1777,7 @@ impl Interpreter {
     /// Start waiting: stay on the current op so it comes back when `run` is
     /// called again.
     fn wait_for(&mut self, waiting: Waiting) -> Flow {
-        self.waiting = Some(waiting);
+        self.waits.push((self.frames.len(), waiting));
         self.frame_mut().pc -= 1;
         Flow::Wait
     }
@@ -1735,11 +1785,23 @@ impl Interpreter {
     /// Back at the op that is waiting: finish it if the host has replied,
     /// or keep waiting.
     fn resume_waiting(&mut self) -> Result<Flow, XtError> {
+        // A modal stack is waited for until it closes or stops being modal.
+        if let Some((_, Waiting::Modal { stack })) = self.waits.last() {
+            let stack = *stack;
+            let still_modal =
+                self.world.open.contains(&stack) && self.world.mode_of(stack) == "modal";
+            if still_modal {
+                self.frame_mut().pc -= 1;
+                return Ok(Flow::Wait);
+            }
+            self.waits.pop();
+            return Ok(Flow::Continue);
+        }
         let Some(reply) = self.reply.take() else {
             self.frame_mut().pc -= 1;
             return Ok(Flow::Wait);
         };
-        let Some(waiting) = self.waiting.take() else {
+        let Some((_, waiting)) = self.waits.pop() else {
             return Ok(Flow::Continue);
         };
         match (waiting, reply) {
@@ -1886,7 +1948,7 @@ impl Interpreter {
     /// handles is ignored, as for system messages. Refused while a script
     /// is running: the backend sends the event once the script is done.
     pub fn send_event(&mut self, reference: &str, message: &str) -> Result<(), XtError> {
-        if !self.frames.is_empty() {
+        if !self.can_take_events() {
             return Err(XtError::new("A script is still running"));
         }
         let target = self.world.lookup_ref(reference)?;
@@ -1898,7 +1960,7 @@ impl Interpreter {
     /// in front gets `suspendStack`, then this one `resumeStack`; their
     /// handlers run on the next `run`.
     pub fn focus_stack(&mut self, reference: &str) -> Result<(), XtError> {
-        if !self.frames.is_empty() {
+        if !self.can_take_events() {
             return Err(XtError::new("A script is still running"));
         }
         let stack = self.stack_ref(reference)?;
@@ -1926,7 +1988,7 @@ impl Interpreter {
     /// menu to the item, then sends `menuPick` with the item's path to the
     /// button; the handler runs on the next `run`.
     pub fn choose_menu_item(&mut self, reference: &str, choice: &str) -> Result<(), XtError> {
-        if !self.frames.is_empty() {
+        if !self.can_take_events() {
             return Err(XtError::new("A script is still running"));
         }
         let button = self.world.lookup_ref(reference)?;
@@ -2226,7 +2288,7 @@ impl Interpreter {
     /// `closeStack`. It stays in memory. (The `close stack` command closes
     /// directly, as in LiveCode.)
     pub fn close_stack(&mut self, reference: &str) -> Result<(), XtError> {
-        if !self.frames.is_empty() {
+        if !self.can_take_events() {
             return Err(XtError::new("A script is still running"));
         }
         let stack = self.stack_ref(reference)?;
@@ -2246,7 +2308,7 @@ impl Interpreter {
     /// set its rect and send `resizeStack newWidth, newHeight, oldWidth,
     /// oldHeight`.
     pub fn resize_stack(&mut self, reference: &str, rect: &str) -> Result<(), XtError> {
-        if !self.frames.is_empty() {
+        if !self.can_take_events() {
             return Err(XtError::new("A script is still running"));
         }
         let stack = self.stack_ref(reference)?;
@@ -2266,7 +2328,7 @@ impl Interpreter {
     /// iconic` and sends `iconifyStack` or `unIconifyStack`. Bringing it
     /// back also brings it to the front.
     pub fn iconify_stack(&mut self, reference: &str, iconic: bool) -> Result<(), XtError> {
-        if !self.frames.is_empty() {
+        if !self.can_take_events() {
             return Err(XtError::new("A script is still running"));
         }
         let stack = self.stack_ref(reference)?;
@@ -2285,7 +2347,7 @@ impl Interpreter {
     /// Move a stack's window, as dragging its title bar does (WIN-5): set
     /// its rect and send it `moveStack`.
     pub fn move_stack(&mut self, reference: &str, rect: &str) -> Result<(), XtError> {
-        if !self.frames.is_empty() {
+        if !self.can_take_events() {
             return Err(XtError::new("A script is still running"));
         }
         let stack = self.stack_ref(reference)?;
@@ -2541,9 +2603,9 @@ impl Interpreter {
 
     /// Stop everything, keeping the prompt's variables.
     fn abort(&mut self) {
+        self.waits.clear();
         self.pending_close = None;
         self.passed_out = None;
-        self.waiting = None;
         self.reply = None;
         let mut drained = self.frames.drain(..);
         if let Some(first) = drained.next() {

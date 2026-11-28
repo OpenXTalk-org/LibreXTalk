@@ -337,16 +337,21 @@ $("run").addEventListener("click", async () => {
   $("run").disabled = true;
   $("status").textContent = "Running…";
   let failed = false;
+  let outcome = "finished";
   try {
     await enqueue(async () => {
       try {
-        await host.run($("script").value);
+        outcome = await host.run($("script").value);
       } catch (e) {
         failed = true;
         throw e;
       }
     });
-    $("status").textContent = failed ? "Stopped with an error." : "Finished.";
+    $("status").textContent = failed
+      ? "Stopped with an error."
+      : outcome === "modal"
+        ? "Waiting for the modal window to close."
+        : "Finished.";
   } finally {
     $("run").disabled = false;
     showStacks();

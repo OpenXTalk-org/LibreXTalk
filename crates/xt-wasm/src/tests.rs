@@ -240,3 +240,14 @@ fn the_page_chooses_menu_items() {
     );
     assert_eq!(e.run(NOW), r#"{"status":"finished","messages":["Paste"]}"#);
 }
+
+#[test]
+fn a_modal_stack_parks_the_script_until_it_closes() {
+    let mut e = Engine::new();
+    e.load("create stack \"Ask\"\ngo stack \"Untitled\"");
+    e.run(NOW);
+    e.load("modal stack \"Ask\"\nput \"after\"");
+    assert_eq!(e.run(NOW), r#"{"status":"modal","messages":[]}"#);
+    e.window(r#"{"action": "close", "ref": "stack id 2"}"#);
+    assert_eq!(e.run(NOW), r#"{"status":"finished","messages":["after"]}"#);
+}

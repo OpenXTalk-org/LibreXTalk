@@ -79,6 +79,12 @@ impl Host for WebHost {
         "browser".to_string()
     }
 
+    /// The page draws stacks as windows, so a modal stack makes its opener
+    /// wait until it closes (WIN-11).
+    fn shows_windows(&self) -> bool {
+        true
+    }
+
     fn screen_rect(&self) -> String {
         let (w, h) = self.screen;
         if w == 0 && h == 0 {
@@ -180,6 +186,9 @@ impl Engine {
                 let ms = duration.as_secs_f64() * 1000.0;
                 self.answer("sleeping", Some(("ms", Json::Number(ms))))
             }
+            // Parked until a modal stack closes: the page keeps sending
+            // events, and they carry the script on.
+            Ok(Status::Waiting) if self.interp.is_waiting_for_modal() => self.answer("modal", None),
             Ok(Status::Waiting) => {
                 let request = self.host.request.clone().unwrap_or_else(|| "null".into());
                 self.answer("waiting", Some(("request", Json::Raw(request))))

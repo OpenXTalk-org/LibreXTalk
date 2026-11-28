@@ -147,9 +147,9 @@ test("palettes stay above ordinary windows, and a modal window above all", async
   const { e } = await engineWith(`
 create stack "Tools"
 palette stack "Tools"
+create stack "Doc"
 create stack "Ask"
 modal stack "Ask"
-create stack "Doc"
 `);
   const windows = describeWindows(e.view());
   assert.deepEqual(

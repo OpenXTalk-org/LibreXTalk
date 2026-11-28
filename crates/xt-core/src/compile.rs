@@ -190,6 +190,8 @@ pub enum Op {
     /// Pop a reference to a stack (or a card of one), give that stack a
     /// mode, and push the reference back (WIN-2).
     SetStackMode(String),
+    /// Wait until the current stack, opened as modal, closes (WIN-11).
+    WaitModal,
     /// Pop a reference to a stack and close its window (WIN-3).
     CloseStack,
     /// A HyperCard menu command (MNU-5 to MNU-9); see `MenuOp` for what it
@@ -656,6 +658,9 @@ impl Compiler {
                 self.emit(Op::GoTo);
                 self.emit(Op::SendSystem("closeCard".to_string()));
                 self.emit(Op::SendSystem("openCard".to_string()));
+                if mode == "modal" {
+                    self.emit(Op::WaitModal);
+                }
             }
             StmtKind::CloseStack(target) => {
                 self.obj_spec(target);
