@@ -167,6 +167,16 @@ pub enum Op {
         name: String,
         depth: usize,
     },
+    /// Pop `count` pairs of key and value (the first pair deepest) and push
+    /// an array of them; a key that comes twice keeps the last value (ARR-8).
+    MakeArray {
+        count: usize,
+    },
+    /// Pop `count` values (the first deepest) and push an array with keys
+    /// 1 to `count` (ARR-9).
+    MakeList {
+        count: usize,
+    },
     /// Pop a value and push its keys, one per line (ARR-4).
     Keys,
     /// Pop a value and push how many elements it has (ARR-5).
@@ -977,6 +987,21 @@ impl Compiler {
                     name: var.clone(),
                     depth: keys.len(),
                 });
+            }
+            Expr::ArrayLiteral(entries) => {
+                for (k, v) in entries {
+                    self.expr(k);
+                    self.expr(v);
+                }
+                self.emit(Op::MakeArray {
+                    count: entries.len(),
+                });
+            }
+            Expr::ListLiteral(items) => {
+                for item in items {
+                    self.expr(item);
+                }
+                self.emit(Op::MakeList { count: items.len() });
             }
             Expr::Keys(of) => {
                 self.expr(of);

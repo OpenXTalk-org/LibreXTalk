@@ -49,6 +49,12 @@ pub enum Expr {
         var: String,
         keys: Vec<Expr>,
     },
+    /// `{"name": "Ada", "age": 36}`: an array literal, as in LiveCode 10.
+    /// Each key's text is its key (ARR-8).
+    ArrayLiteral(Vec<(Expr, Expr)>),
+    /// `["red", "green"]`: a sequence literal, an array with keys 1, 2, ...
+    /// (ARR-9).
+    ListLiteral(Vec<Expr>),
     /// `the keys of a`: the keys, one per line (ARR-4).
     Keys(Box<Expr>),
     /// `the number of elements in a` (ARR-5).

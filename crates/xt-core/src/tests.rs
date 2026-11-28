@@ -2616,3 +2616,152 @@ fn array_syntax_errors() {
         .message
         .contains("Expected 'key' or 'element'"));
 }
+
+// ----- array and list literals (ARR-8, ARR-9) ---------------------------------
+
+#[test]
+fn an_array_literal_makes_a_keyed_array() {
+    let script = r#"
+put {"name": "Alice", "role": "Admin", "active": true} into tUser
+put tUser["name"]
+put tUser["active"]
+put the keys of tUser
+put tUser is an array
+"#;
+    assert_eq!(
+        run(script),
+        vec!["Alice", "true", "active\nname\nrole", "true"]
+    );
+}
+
+#[test]
+fn a_list_literal_numbers_its_items_from_one() {
+    let script = r#"
+put ["red", "green", "blue"] into tColors
+put tColors[1]
+put tColors[3]
+put the number of elements in tColors
+put the keys of tColors
+"#;
+    assert_eq!(run(script), vec!["red", "blue", "3", "1\n2\n3"]);
+}
+
+#[test]
+fn literals_nest() {
+    let script = r#"
+put {"ports": [80, 443], "meta": {"version": 2}} into tConfig
+put tConfig["ports"][2]
+put tConfig["meta"]["version"]
+put tConfig["ports"] is an array
+"#;
+    assert_eq!(run(script), vec!["443", "2", "true"]);
+}
+
+#[test]
+fn literal_keys_and_values_are_expressions() {
+    let script = r#"
+put "na" into tPrefix
+put 5 into n
+put {tPrefix & "me": "Ada", 1: n * 2, "list": [n, n + 1]} into a
+put a["name"]
+put a["1"]
+put a[1]
+put a["list"][2]
+"#;
+    assert_eq!(run(script), vec!["Ada", "10", "10", "6"]);
+}
+
+#[test]
+fn empty_literals_are_empty_arrays() {
+    let script = r#"
+put {} into a
+put [] into b
+put a is an array
+put b is an array
+put the number of elements in a
+"#;
+    assert_eq!(run(script), vec!["true", "true", "0"]);
+}
+
+#[test]
+fn a_literal_replaces_the_whole_variable() {
+    let script = r#"
+put 1 into a["old"]
+put {"new": 2} into a
+put the keys of a
+"#;
+    assert_eq!(run(script), vec!["new"]);
+}
+
+#[test]
+fn a_repeated_key_keeps_its_last_value() {
+    assert_eq!(
+        run("put {\"k\": 1, \"K\": 2} into a\nput a[\"k\"]\nput the number of elements in a"),
+        vec!["2", "1"]
+    );
+}
+
+#[test]
+fn literals_may_span_lines_and_end_with_a_comma() {
+    let script = r#"
+put {
+  "name": "Ada",
+  "langs": [
+    "xTalk",
+    "Rust",
+  ],
+} into a
+put a["langs"][2]
+"#;
+    assert_eq!(run(script), vec!["Rust"]);
+}
+
+#[test]
+fn for_each_walks_a_long_list_in_order() {
+    let script = r#"
+put ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k"] into tList
+repeat for each element e in tList
+  put e after tLetters
+end repeat
+put tLetters
+"#;
+    assert_eq!(run(script), vec!["abcdefghijk"]);
+}
+
+#[test]
+fn literals_can_be_arguments_and_return_values() {
+    let script = r#"
+function pair a, b
+  return [a, b]
+end pair
+on report x
+  put the number of elements in x
+end report
+put pair("x", "y") into p
+put p[2]
+report {"a": 1, "b": 2}
+report [1, 2, 3], "ignored"
+"#;
+    assert_eq!(run(script), vec!["y", "2", "3"]);
+}
+
+#[test]
+fn an_unfinished_literal_asks_for_more_lines() {
+    let err = crate::parse_script("put {\"a\": 1,").unwrap_err();
+    assert!(err.incomplete, "{}", err.message);
+    let err = crate::parse_script("put [1, 2").unwrap_err();
+    assert!(err.incomplete, "{}", err.message);
+}
+
+#[test]
+fn literal_syntax_errors() {
+    assert!(run_err("put {\"a\" 1} into x")
+        .message
+        .contains("Expected ':' here"));
+    assert!(run_err("put [1 2] into x")
+        .message
+        .contains("Expected ',' or ']' here"));
+    assert!(run_err("put {\"a\": 1 \"b\": 2} into x")
+        .message
+        .contains("Expected ',' or '}' here"));
+}

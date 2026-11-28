@@ -567,6 +567,27 @@ impl Interpreter {
                     self.write_var(&name, current);
                 }
             }
+            Op::MakeArray { count } => {
+                let mut pairs = Vec::with_capacity(count);
+                for _ in 0..count {
+                    let value = self.pop_value()?;
+                    let key = self.pop()?;
+                    pairs.push((key, value));
+                }
+                let mut array = Array::new();
+                for (key, value) in pairs.into_iter().rev() {
+                    array.set(&key, value);
+                }
+                self.push(array);
+            }
+            Op::MakeList { count } => {
+                let mut items = Vec::with_capacity(count);
+                for _ in 0..count {
+                    items.push(self.pop_value()?);
+                }
+                items.reverse();
+                self.push(Array::from_list(items));
+            }
             Op::Keys => {
                 let value = self.pop_value()?;
                 let keys: Vec<&str> = value

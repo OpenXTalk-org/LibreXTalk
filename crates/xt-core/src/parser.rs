@@ -216,7 +216,8 @@ impl Parser {
         match self.tokens.get(self.pos + offset).map(|t| &t.kind) {
             Some(TokenKind::Word(w)) => !w.eq_ignore_ascii_case("else"),
             Some(TokenKind::Str(_)) | Some(TokenKind::Number(_)) => true,
-            Some(TokenKind::Op(o)) => o.as_str() == "(",
+            // `(` starts a grouped expression; `{` starts an array literal.
+            Some(TokenKind::Op(o)) => o.as_str() == "(" || o.as_str() == "{",
             _ => false,
         }
     }
@@ -1185,6 +1186,8 @@ impl Parser {
                 }
                 Ok(Expr::Var(w))
             }
+            TokenKind::Op(o) if o == "{" => self.parse_array_literal(),
+            TokenKind::Op(o) if o == "[" => self.parse_list_literal(),
             TokenKind::Op(o) if o == "(" => {
                 self.pos += 1;
                 let inner = self.parse_expr()?;
@@ -1195,6 +1198,70 @@ impl Parser {
                 Ok(inner)
             }
             _ => Err(XtError::at(tok.line, tok.col, "Expected a value here")),
+        }
+    }
+
+    /// `{key: value, ...}` (ARR-8). Keys and values are full expressions.
+    /// A literal may run over several lines and may end with a comma; input
+    /// that ends inside one is incomplete, so the prompt asks for more.
+    fn parse_array_literal(&mut self) -> Result<Expr, XtError> {
+        self.pos += 1; // `{`
+        let mut entries = Vec::new();
+        loop {
+            self.skip_newlines();
+            if self.at_end() {
+                return Err(self.incomplete("This array literal is missing its closing '}'"));
+            }
+            if self.is_op("}") {
+                self.pos += 1;
+                return Ok(Expr::ArrayLiteral(entries));
+            }
+            let key = self.parse_expr()?;
+            self.skip_newlines();
+            if !self.is_op(":") {
+                return Err(self.err_here(
+                    "Expected ':' here, between a key and its value, as in: {\"name\": \"Ada\"}",
+                ));
+            }
+            self.pos += 1;
+            self.skip_newlines();
+            let value = self.parse_expr()?;
+            entries.push((key, value));
+            self.skip_newlines();
+            if self.is_op(",") {
+                self.pos += 1;
+            } else if !self.is_op("}") {
+                if self.at_end() {
+                    return Err(self.incomplete("This array literal is missing its closing '}'"));
+                }
+                return Err(self.err_here("Expected ',' or '}' here"));
+            }
+        }
+    }
+
+    /// `[value, ...]` (ARR-9), with the same rules as `{...}`.
+    fn parse_list_literal(&mut self) -> Result<Expr, XtError> {
+        self.pos += 1; // `[`
+        let mut items = Vec::new();
+        loop {
+            self.skip_newlines();
+            if self.at_end() {
+                return Err(self.incomplete("This list literal is missing its closing ']'"));
+            }
+            if self.is_op("]") {
+                self.pos += 1;
+                return Ok(Expr::ListLiteral(items));
+            }
+            items.push(self.parse_expr()?);
+            self.skip_newlines();
+            if self.is_op(",") {
+                self.pos += 1;
+            } else if !self.is_op("]") {
+                if self.at_end() {
+                    return Err(self.incomplete("This list literal is missing its closing ']'"));
+                }
+                return Err(self.err_here("Expected ',' or ']' here"));
+            }
         }
     }
 

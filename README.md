@@ -71,6 +71,11 @@ host allows it. The prompt allows it. `xt run file.xt` needs `--allow-shell`.
     if capitals is an array then put the number of elements in capitals
     delete variable capitals["Spain"]
 
+Literals work as in LiveCode 10:
+
+    put {"name": "Ada", "langs": ["xTalk", "Rust"]} into tUser
+    put tUser["langs"][2]                              -- Rust
+
 Keys ignore case, and `a[1]` is the same element as `a["1"]`. An array where text is expected is empty. Arrays are copied, not shared, when put into another variable or passed to a handler.
 
 ## Dialogs

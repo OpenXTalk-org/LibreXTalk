@@ -82,17 +82,50 @@ impl Value {
 /// **Keys ignore case** (Provisional, as in LiveCode by default): `a["Name"]`
 /// and `a["NAME"]` are the same entry, and the key keeps the spelling it was
 /// first stored with. Keys are kept in a sorted map, so `keys` comes back in
-/// the same order every time, sorted without regard to case (Provisional;
-/// LiveCode promises no order).
+/// the same order every time (Provisional; LiveCode promises no order), in
+/// **natural order**: whole-number keys first, by value, so a sequence
+/// `[a, b, ..., j, k]` walks 1, 2, ..., 10, 11 and not 1, 10, 11, 2; then
+/// every other key, alphabetically without regard to case (VAL-11).
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Array {
-    /// By folded (lowercase) key: the key as first written, and its value.
-    entries: BTreeMap<String, (String, Value)>,
+    /// By folded key: the key as first written, and its value.
+    entries: BTreeMap<Folded, (String, Value)>,
+}
+
+/// A key as it is looked up: lowercase, and ordered naturally.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Folded(String);
+
+impl Folded {
+    /// The key's value if it is a whole number written the usual way
+    /// ("12", "-3"; not "012" or "1.0", which stay text keys).
+    fn number(&self) -> Option<i64> {
+        let n: i64 = self.0.parse().ok()?;
+        (n.to_string() == self.0).then_some(n)
+    }
+}
+
+impl Ord for Folded {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        use std::cmp::Ordering;
+        match (self.number(), other.number()) {
+            (Some(a), Some(b)) => a.cmp(&b),
+            (Some(_), None) => Ordering::Less,
+            (None, Some(_)) => Ordering::Greater,
+            (None, None) => self.0.cmp(&other.0),
+        }
+    }
+}
+
+impl PartialOrd for Folded {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
 }
 
 /// The form of a key used to find it: keys ignore case.
-fn fold(key: &str) -> String {
-    key.to_lowercase()
+fn fold(key: &str) -> Folded {
+    Folded(key.to_lowercase())
 }
 
 impl Array {
@@ -143,7 +176,7 @@ impl Array {
         self.entries.remove(&fold(key)).map(|(_, value)| value)
     }
 
-    /// The keys, as first written, sorted without regard to case.
+    /// The keys, as first written, in natural order (see `Array`).
     pub fn keys(&self) -> impl Iterator<Item = &str> {
         self.entries.values().map(|(key, _)| key.as_str())
     }
@@ -185,6 +218,25 @@ mod tests {
             a.set(key, Value::from(key));
         }
         assert_eq!(a.keys().collect::<Vec<_>>(), vec!["a", "b", "C"]);
+    }
+
+    #[test]
+    fn number_keys_come_first_in_numeric_order() {
+        let a = Array::from_list((1..=11).map(|n| Value::from(n.to_string())));
+        let keys: Vec<&str> = a.keys().collect();
+        assert_eq!(
+            keys,
+            vec!["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11"]
+        );
+        let mut b = Array::new();
+        for key in ["b", "10", "A", "-1", "2", "01"] {
+            b.set(key, Value::default());
+        }
+        // "01" is not written the usual way, so it is a text key.
+        assert_eq!(
+            b.keys().collect::<Vec<_>>(),
+            vec!["-1", "2", "10", "01", "A", "b"]
+        );
     }
 
     #[test]
