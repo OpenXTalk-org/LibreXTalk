@@ -26,6 +26,7 @@ These came after the first version of this file and change or extend it. Details
 14. **A stack file format of our own** is being designed: a version-control-friendly text form that is valid HTML (custom `xt-` elements, scripts in `<script type="text/x-xtalk">`, binary resources as wrapped base64 data URLs, so the file renders when opened in a browser), plus a compact binary sibling. The prompt needs `open stack` and `save stack` (5.17). Extensions: `.xtstack` (binary) and `.xtstack.html` (text).
 15. **A stack saved as `.xtstack.html` should run as an offline web page**, interactivity included, using a minimal build of the engine compiled to WebAssembly (5.18).
 16. **The browser is a main target and a main test platform** (2026-11-27): WebAssembly/JS/HTML5 builds serve both fused standalone apps and the future IDE. The HTML5 backend may use standard DOM elements and HTML5 APIs (canvas, and so on) for rendering and underlying implementation, working around sandboxing and permission limits as needed (5.18).
+17. **Two more standard parts are planned** (2026-11-28): a **`player`** (a media playback controller, the "player control" of item 12) and a **`browser`** part that holds a web page in its own context, with a settable `url` and `htmlText`, like the Browser widget of OpenXTalk Beyond (Community engine). Both are defined with `part ... end part` like every other kind (5.19).
 
 ---
 
@@ -330,7 +331,7 @@ Consequences: `ObjKind` and the prototype tables in `objects.rs` become data loa
 
 ### 5.13 Generic `part`, resource objects, and synonyms (Decided direction)
 
-- The standard kinds, all defined by `part ... end part` in the standard library (5.10): `stack`, `background`, `card`, `group`, `button`, `field`, `scrollbar`, `image`, `graphic`, plus the generic **`part`** and the **resource objects** `file`, `url`, `audioClip` (plural `audioClips`), and `videoClip` (plural `videoClips`).
+- The standard kinds, all defined by `part ... end part` in the standard library (5.10): `stack`, `background`, `card`, `group`, `button`, `field`, `scrollbar`, `image`, `graphic`, plus the generic **`part`** and the **resource objects** `file`, `url`, `audioClip` (plural `audioClips`), and `videoClip` (plural `videoClips`). Also planned: the **`player`** and **`browser`** parts (5.19).
 - **`part` is the generic kind.** `widget(s)` and `control(s)` are **synonyms for `part`**, as in OpenXTalk, which kept `control` for HyperCard compatibility. So `part 1 of card 1`, `control 2`, and `the number of widgets` all mean parts in general. A `button` is a more specific part. New kinds are defined with `part ... end part` (section 11).
 - **Resource objects** have no presentation role (no rect, no visibility). They hold or reach data: audio and video clips belong to a stack and are stored with it; `file` and `url` are container-like (`put url "..." into x`, `put x into file "..."`). Open design points: ownership and storage of clips in stack files; whether `file` and `url` operations block or run in the background (the same suspension model as `do ... as shell` fits); and **permissions**, because both reach outside the engine and must go through the permission layer (like shell access).
 - The kind registry and the synonym table are data (5.10), so a dialect profile can add its own synonyms.
@@ -432,6 +433,27 @@ A `.xtstack.html` file should work as a self-contained, offline, interactive web
 - **Order (revised):** the "waiting for the host" run status (done, 5.5); `xt-wasm` (done); the browser host page (done); the single-file page (done) with its JS glue, running the engine tests as WebAssembly; the browser host (message box, dialogs, stack storage); the HTML5 backend (DOM, then canvas for drawn parts); browser tests in CI; then embedding the runtime in `.xtstack.html`. The `no_std` core (B3) is still needed for the Wii, but not for the browser, because `wasm32-unknown-unknown` has a usable `std` (the core already builds for it).
 - **Toolchain:** the maintainer uses rustup's stable toolchain (`~/.cargo/bin`, put ahead of Homebrew on PATH in `~/.zprofile`; Homebrew's `rust` stays installed because another formula needs it to build). The `wasm32-unknown-unknown` target is installed, and `cargo build -p xt-core --target wasm32-unknown-unknown` succeeds (2026-11-27). The Wii target (5.15) will need rustup's nightly plus `rust-src`.
 
+### 5.19 The `player` and `browser` parts (planned, design in progress)
+
+Both are ordinary parts (5.13): a rect, visibility, a script, the message path of a control, and a presentation role a toolkit backend fills. Headless, they keep their properties and do nothing else. Property and message names below are proposals, written to match what OpenXTalk scripts expect where we know it; **check them against OXT's documentation before building** (docs only, section 4).
+
+**`player`: a media playback controller** (presentation role `MediaPlayer`)
+
+- Properties: `filename` (a path or URL to play; the media is not stored in the stack, matching OXT), `currentTime`, `duration` (read-only), `startTime` and `endTime` (the part to play), `playRate`, `looping`, `playLoudness`, `showController` (show the backend's controls), and `callbacks` (times at which to send messages). The OXT format stores exactly a player's filename, start and end time, play rate, and callbacks (format PDF, "Player"), so those round-trip on import and export.
+- Commands and messages: `start player "x"`, `stop player "x"`; messages such as `playStarted`, `playStopped`, `playPaused`, and the callback messages.
+- Backends: the HTML5 backend uses `<video>`/`<audio>`; native backends use the platform's media framework (AVFoundation, Media Foundation, GStreamer through a permissive binding). **ffmpeg is not bundled** (section 4).
+- Open: how a player relates to `videoClip` and `audioClip` (play a stored clip in a player?); time units (milliseconds, or a `timeScale` as in OXT); what a headless host reports for `duration`.
+
+**`browser`: a web page in its own context** (presentation role `WebView`)
+
+- Properties: `url` (load this page; setting it navigates), `htmlText` (set it to show HTML given directly; reading it gives the current page's HTML where the backend can, see the limits below), plus proposals to check: `title` and `canGoBack`/`canGoForward` (read-only), `userAgent`, `scrollbars`, `allowNewWindows`, and `javaScriptHandlers` (the names of xTalk handlers the page may call). `htmlText` here is a property of this kind only; it is unrelated to a field's styled text.
+- Commands and messages: `go back`/`go forward`/`reload` in a browser, `do <js> in browser "x"` to run JavaScript in the page, and messages such as `browserNavigateBegin`, `browserNavigateComplete`, `browserDocumentLoadComplete`, and `browserNavigateFailed`.
+- **Its own context (security):** the page runs in a separate, sandboxed document. It never shares the stack's scripts, variables, or objects. It can reach xTalk only through the handlers named in `javaScriptHandlers`, and the stack reaches it only through `do ... in browser` and its properties. Loading a URL is network access, so it goes through the same permission layer as `url` (5.13). A page set through `htmlText` gets a unique origin, never the stack's.
+- Backends: the HTML5 backend uses a sandboxed `<iframe>` (`srcdoc` for `htmlText`, `src` for `url`, `sandbox` to keep it separate, `postMessage` for the bridge); native backends use the system web view (WKWebView on macOS and iOS, WebView2 on Windows, WebKitGTK on Linux). Embedding a whole browser engine (for example CEF) is possible but heavy; check licenses first.
+- **Browser limits:** a page from another site cannot be read from the hosting page (the same-origin rule), so in the HTML5 backend `htmlText` of a remote page reads as empty and `do ... in browser` works only for pages given through `htmlText` or from the same site. Many sites refuse to be framed at all. Native web views do not have these limits. The headless host keeps `url` and `htmlText` as plain properties and loads nothing.
+- Stack files: the `.xtstack.html` form stores `url` and `htmlText` as properties (the HTML text is escaped like any value). OXT import: a widget of kind `com.livecode.widget.browser` (the name to verify) maps to a `browser` part, its saved state to properties; anything unmapped goes in the loss report (5.12).
+- Open: the exact property and message names; whether `htmlText` reads back the live page or only what was set; how the bridge passes values (text only, or arrays later); per-browser-part permissions (which sites may load).
+
 ---
 
 ## 6. Implementation status (as of this file)
@@ -515,7 +537,7 @@ The full spec lives in two Claude Docs documents that the other account cannot o
 
 > **Direction change.** The kinds and prototypes below are currently hard-coded in `objects.rs`. They are meant to become data: the standard library will define them with `part ... end part` and create them at startup (5.10). The standard set will also gain a generic `part` kind (synonyms `widget` and `control`) and resource kinds (`file`, `url`, `audioClip`, `videoClip`), see 5.13.
 
-- **Kinds**: stack, background, card, group, button, field, scrollbar, image, graphic, the generic `part`, and the resource kinds `audioClip` and `videoClip`. A stack holds backgrounds, cards, and clips; a card uses one background; cards, backgrounds, and groups hold groups and controls.
+- **Kinds**: stack, background, card, group, button, field, scrollbar, image, graphic, the generic `part`, and the resource kinds `audioClip` and `videoClip`. A stack holds backgrounds, cards, and clips; a card uses one background; cards, backgrounds, and groups hold groups and controls. Planned: `player` and `browser` (5.19).
 - **Generic `part`** (`widget` and `control` are synonyms): a reference of kind `part` matches any control (group, button, field, scrollbar, image, graphic, or a plain part), so `part 2` is the second control of the card in creation order and `the number of controls` counts them all. The object found keeps its own kind: `put part 1` gives `button id 4`. `create part` makes a plain part with a rect. Provisional rule ID OBJ-13 (check against the spec document).
 - **Clips**: `create audioClip "beep"` and `create videoClip` make a clip in the current stack (or `in stack ...`). Clips have no rect and are not drawn; their message path is the clip, then the stack. Properties so far: `loudness` (audio, 100), `frameRate` (0) and `scale` (1) (video); the clip data waits for stack files. Provisional rule ID OBJ-14.
 - **Ids are numbered per stack (OBJ-15, built 2026-11-27).** A stack's own id is unique in the whole engine; every other object has an id unique within its stack, counting from 1 (a new stack's background is 1, its card 2), never reused, and kept when the stack is saved and opened again. A reference names the stack: `button id 3 of stack id 1` (OBJ-16); the short `button id 3` means the current stack, and `button id 3 of stack "Demo"` looks in that stack. Every object also has a **number** (position among same-kind siblings, in creation order, which is also front-to-back order); an optional **name** (not unique; first match wins, case-insensitive). A reference as a value is the text `button id 12 of stack id 1`. A **field** in a value position gives its text, and in an object position (after `of`, `to`, `me`) it gives the reference. A field is a **container** (can be put into, chunked, `add`ed to, `delete`d from). No other kind is.
@@ -526,7 +548,7 @@ The full spec lives in two Claude Docs documents that the other account cannot o
 - **Commands**: `create button "OK" [in card 2]` (reference in `it`), `delete button 1` (cannot delete the last card, the last stack, or a background cards use), `go [to] card 2 | next | previous | first | last | stack "x"` (sends `closeCard` then `openCard`), `send <message> to <object>` (waits for the handler), `pass <message>`, `show`/`hide`, `set the <prop> of <object> to <value>`.
 - **Scripts**: `set the script of <object> to "<handlers>"` compiles at once, handlers only, errors reported at the `set`. Script text can use `;` as newline. Quotes inside a script string need the `quote` constant, which is clumsy (a better syntax is planned).
 - **Message path** (objects only): control, groups, card, the card's background, stack, then engine-level handlers. The target design inserts user libraries and the standard library (section 5.3). Unhandled system messages (`mouseUp`, `openCard`, ...) are ignored; other unhandled messages are errors. `me` is the object whose script is running; `the target` is the object the message was first sent to.
-- **Presentation roles** for backends: stack = Window, card = Viewport, group = Container, button = PushButton/Checkbox/RadioButton/PopupMenu by style, field = TextField/TextArea, scrollbar = ScrollBar, image = Image, graphic = Shape; background has none. Backends register native widgets per role; missing roles fall back to drawn widgets.
+- **Presentation roles** for backends: stack = Window, card = Viewport, group = Container, button = PushButton/Checkbox/RadioButton/PopupMenu by style, field = TextField/TextArea, scrollbar = ScrollBar, image = Image, graphic = Shape; background has none. Backends register native widgets per role; missing roles fall back to drawn widgets. Planned: player = MediaPlayer, browser = WebView (5.19).
 
 ---
 
@@ -559,6 +581,7 @@ The full spec lives in two Claude Docs documents that the other account cannot o
 23. **Platform and processor values:** exact value sets, how the BSDs, Wii, vWii, and non-HTML5 WebAssembly report, and whether to add `the byteOrder` (5.14).
 24. **`the environment` values:** `standalone`, `development`, `mobile`, plus `javavm`, `wasm`, and others (5.14).
 25. **Wii versus Wii U:** one target or two; whether a `.dol` runs on the Wii U only in vWii mode; the exact nightly toolchain recipe and custom target definition (5.15).
+26. **Player and browser parts:** property and message names, time units, `htmlText` read-back, the page-to-xTalk bridge, and per-part permissions (5.19).
 
 **Decided in the conversation (do not reopen without asking)**
 
@@ -610,7 +633,7 @@ Do these in order. Each ends with `cargo test` green and the spec updated.
 3. Define byte order in the bytecode cache and every other binary format.
 4. Exit criteria: a `no_std` build of the core runs the conformance tests under a host harness; the bytecode cache round-trips on a big-endian target.
 
-**B4. Standard kinds** (with B2): define the generic `part` kind with synonyms `widget` and `control`, the resource kinds `file`, `url`, `audioClip`, and `videoClip`, and the existing visual kinds, all through `part ... end part` in the standard library. Resource kinds come with the permission layer.
+**B4. Standard kinds** (with B2): define the generic `part` kind with synonyms `widget` and `control`, the resource kinds `file`, `url`, `audioClip`, and `videoClip`, and the existing visual kinds, all through `part ... end part` in the standard library. Resource kinds come with the permission layer. Then the `player` and `browser` parts (5.19), headless first (properties only), with their HTML5 backend elements (`<video>`/`<audio>`, a sandboxed `<iframe>`) next.
 
 **C. Standard library content**: system information (`systemVersion`, `sysAppearance`/`systemAppearance`, `screenRect`, `processor`, ...), moving non-essential built-ins out of the engine, documented metadata per handler.
 
