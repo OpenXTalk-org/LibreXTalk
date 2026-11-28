@@ -921,7 +921,7 @@ impl Interpreter {
                     let array = self.world.properties(id)?;
                     self.push(array);
                 } else {
-                    let value = self.world.get_prop(id, &name)?;
+                    let value = self.world.get_prop_value(id, &name)?;
                     self.push(value);
                 }
             }
@@ -945,13 +945,18 @@ impl Interpreter {
                         if key.eq_ignore_ascii_case("script") {
                             self.set_script(id, item.text())?;
                         } else {
-                            self.world.set_prop(id, key, item.text())?;
+                            self.world.set_prop_value(id, key, item.clone())?;
                         }
                     }
                 } else if name == "script" {
+                    if value.is_array() {
+                        return Err(XtError::new(
+                            "The script of an object can't be an array; only custom properties can hold arrays",
+                        ));
+                    }
                     self.set_script(id, value.text())?;
                 } else {
-                    self.world.set_prop(id, &name, value.text())?;
+                    self.world.set_prop_value(id, &name, value)?;
                 }
             }
             Op::CountObjs { kind, has_of } => {
@@ -1742,7 +1747,7 @@ impl Interpreter {
         match self.world.get_mut(id) {
             Some(obj) => {
                 obj.handlers = table;
-                obj.props.insert("script".to_string(), text.to_string());
+                obj.props.insert("script".to_string(), Value::from(text));
                 Ok(())
             }
             None => Err(object_gone()),
@@ -1764,7 +1769,11 @@ impl Interpreter {
             return;
         };
         let current = Some(id) == self.world.current_stack || Some(id) == self.world.current_card;
-        let name = obj.props.get("name").cloned().unwrap_or_default();
+        let name = obj
+            .props
+            .get("name")
+            .map(|v| v.text().to_string())
+            .unwrap_or_default();
         out.push_str(&format!(
             "{}{} id {} \"{}\"{}\n",
             "  ".repeat(depth),

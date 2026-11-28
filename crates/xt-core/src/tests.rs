@@ -1884,7 +1884,7 @@ fn a_saved_tree_holds_only_what_differs_from_the_defaults() {
     assert_eq!(stack.kind, "stack");
     assert_eq!(
         stack.props,
-        vec![("name".to_string(), "Untitled".to_string())]
+        vec![("name".to_string(), Value::from("Untitled"))]
     );
     let card = &stack.children[1];
     assert_eq!(card.kind, "card");
@@ -1893,8 +1893,8 @@ fn a_saved_tree_holds_only_what_differs_from_the_defaults() {
     assert_eq!(
         button.props,
         vec![
-            ("hilite".to_string(), "true".to_string()),
-            ("name".to_string(), "OK".to_string())
+            ("hilite".to_string(), Value::from("true")),
+            ("name".to_string(), Value::from("OK"))
         ]
     );
 }
@@ -2099,7 +2099,7 @@ put "opened " & the name of this stack
     let mut other = PartNode {
         kind: "stack".to_string(),
         id: 50,
-        props: vec![("name".to_string(), "Other".to_string())],
+        props: vec![("name".to_string(), Value::from("Other"))],
         ..PartNode::default()
     };
     other.children.push(PartNode {
@@ -3123,4 +3123,72 @@ put speakCommand()
         ""
     };
     assert_eq!(run(script), vec![expected]);
+}
+
+// ----- arrays in properties and saved stacks (PRP-3, SFH-7) -------------------
+
+#[test]
+fn a_custom_property_can_hold_an_array() {
+    let script = r#"
+create button "OK"
+set the myData of button "OK" to {"name": "Ada", "langs": ["xTalk", "Rust"]}
+put the myData of button "OK" into d
+put d is an array
+put d["langs"][2]
+put "[" & the myData of button "OK" & "]"
+put the myData of button "OK" is an array
+"#;
+    // In a text position an array property is empty, like any array.
+    assert_eq!(run(script), vec!["true", "Rust", "[]", "true"]);
+}
+
+#[test]
+fn a_built_in_property_cannot_hold_an_array() {
+    for prop in ["rect", "name", "visible", "label", "width", "script"] {
+        let script = format!("create button \"OK\"\nset the {prop} of button 1 to [1, 2]");
+        let err = run_err(&script);
+        assert!(
+            err.message.contains("can't be an array"),
+            "{prop}: {}",
+            err.message
+        );
+    }
+}
+
+#[test]
+fn array_properties_travel_with_the_properties_of() {
+    let script = r#"
+create button "A"
+create button "B"
+set the prefs of button "A" to {"theme": "dark", "sizes": [10, 12]}
+set the properties of button "B" to the properties of button "A"
+put the prefs of button 2 into p
+put p["sizes"][2]
+put the JSON of the prefs of button 2
+put the name of button 2
+"#;
+    // The properties include the name, so button B is now named A too.
+    assert_eq!(
+        run(script),
+        vec!["12", r#"{"sizes":[10,12],"theme":"dark"}"#, "A"]
+    );
+}
+
+#[test]
+fn array_properties_survive_saving_and_opening() {
+    let host = run_twice(
+        r#"
+create stack "Data"
+create button "Store"
+set the records of button "Store" to [{"n": 1}, {"n": 2}]
+save this stack as "data.xtstack.html"
+"#,
+        r#"
+open stack "data.xtstack.html"
+put the records of button "Store" into r
+put the number of elements in r
+put r[2]["n"]
+"#,
+    );
+    assert_eq!(host.out, vec!["2", "2"]);
 }

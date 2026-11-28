@@ -39,6 +39,7 @@
 //! HTML elements, which it skips (their `xt-` children still count).
 
 use crate::{PartNode, XtError};
+use xt_core::Value;
 
 /// The version of the text form this crate writes. A reader refuses files
 /// from a newer version rather than guess at them (SFH-9).
@@ -111,7 +112,7 @@ pub fn write(stack: &PartNode) -> String {
         .props
         .iter()
         .find(|(k, _)| k == "name")
-        .map(|(_, v)| v.as_str())
+        .map(|(_, v)| v.text())
         .unwrap_or("");
     let mut out = String::new();
     out.push_str("<!doctype html>\n<html>\n<head>\n<meta charset=\"utf-8\">\n");
@@ -137,13 +138,20 @@ fn write_node(node: &PartNode, depth: usize, out: &mut String) {
     if let Some(background) = node.background {
         attrs.push(("xt-background".to_string(), background.to_string()));
     }
-    let mut props: Vec<&(String, String)> = node.props.iter().collect();
+    let mut props: Vec<&(String, Value)> = node.props.iter().collect();
     props.sort_by(|a, b| (a.0 != "name", &a.0).cmp(&(b.0 != "name", &b.0)));
     let mut field_text = None;
+    // Array-valued custom properties are written as `<xt-prop>` elements,
+    // because an attribute holds only text (SFH-7).
+    let mut array_props = Vec::new();
     for (key, value) in props {
         let key = key.to_lowercase();
+        if value.is_array() {
+            array_props.push((key, value));
+            continue;
+        }
         if is_field && key == "text" {
-            field_text = Some(value.as_str());
+            field_text = Some(value.text());
             continue;
         }
         let attr = if needs_prefix(&key) {
@@ -151,7 +159,7 @@ fn write_node(node: &PartNode, depth: usize, out: &mut String) {
         } else {
             key
         };
-        attrs.push((attr, value.clone()));
+        attrs.push((attr, value.text().to_string()));
     }
 
     out.push_str(&indent);
@@ -162,7 +170,10 @@ fn write_node(node: &PartNode, depth: usize, out: &mut String) {
     }
     out.push('>');
 
-    let has_body = !node.script.is_empty() || field_text.is_some() || !node.children.is_empty();
+    let has_body = !node.script.is_empty()
+        || field_text.is_some()
+        || !array_props.is_empty()
+        || !node.children.is_empty();
     if !has_body {
         out.push_str(&format!("</{tag}>\n"));
         return;
@@ -170,6 +181,9 @@ fn write_node(node: &PartNode, depth: usize, out: &mut String) {
     out.push('\n');
     if !node.script.is_empty() {
         write_script(&node.script, out);
+    }
+    for (key, value) in array_props {
+        write_array_prop(&key, value, &indent, out);
     }
     if let Some(text) = field_text {
         // A field's text is one paragraph per line, so a browser shows it
@@ -182,6 +196,24 @@ fn write_node(node: &PartNode, depth: usize, out: &mut String) {
         write_node(child, depth + 1, out);
     }
     out.push_str(&format!("{indent}</{tag}>\n"));
+}
+
+/// An array property as prettified JSON inside an `<xt-prop>` element
+/// (SFH-7). JSON keeps everything an array holds: keys as written, nested
+/// arrays, sequences (read back with keys 1 to n), and text exactly
+/// (numbers keep their digits). Prettified, so a diff shows which entry
+/// changed. The element is unknown to browsers, so they show its text;
+/// that is harmless, and the planned preview script can hide it.
+fn write_array_prop(key: &str, value: &Value, indent: &str, out: &mut String) {
+    let json = xt_core::json::to_json(value, xt_core::json::Layout::Prettified, None);
+    out.push_str(&format!(
+        "{indent}  <xt-prop name=\"{}\" type=\"array\">\n",
+        escape_attr(key)
+    ));
+    for line in json.lines() {
+        out.push_str(&format!("{indent}    {}\n", escape_text(line)));
+    }
+    out.push_str(&format!("{indent}  </xt-prop>\n"));
 }
 
 /// A script goes in a `<script type="text/x-xtalk">` element, which a
@@ -360,6 +392,9 @@ impl<'a> Reader<'a> {
         if name == "script" {
             return self.script_element(&attrs);
         }
+        if name == "xt-prop" {
+            return self.array_prop(&attrs);
+        }
         if name == "template" && attr(&attrs, "data-xt") == Some("script") {
             return self.template_script();
         }
@@ -455,7 +490,8 @@ impl<'a> Reader<'a> {
                         }
                         None => name.as_str(),
                     };
-                    node.props.push((prop.to_string(), value.clone()));
+                    node.props
+                        .push((prop.to_string(), Value::from(value.as_str())));
                 }
             }
         }
@@ -502,10 +538,12 @@ impl<'a> Reader<'a> {
         };
         if let Some(lines) = open.lines.take() {
             if !lines.is_empty() {
-                open.node.props.push(("text".to_string(), lines.join("\n")));
+                open.node
+                    .props
+                    .push(("text".to_string(), Value::from(lines.join("\n"))));
             }
         }
-        open.node.props.sort();
+        open.node.props.sort_by(|a, b| a.0.cmp(&b.0));
         match self.open.last_mut() {
             Some(parent) => parent.node.children.push(open.node),
             None => {
@@ -531,6 +569,45 @@ impl<'a> Reader<'a> {
             return Ok(());
         }
         self.set_script(trim_one_newline(&body).to_string())
+    }
+
+    /// `<xt-prop name="k" type="array">JSON</xt-prop>`: an array property of
+    /// the element it is in (SFH-7).
+    fn array_prop(&mut self, attrs: &[(String, String)]) -> Result<(), XtError> {
+        let name = attr(attrs, "name")
+            .filter(|n| !n.trim().is_empty())
+            .ok_or_else(|| self.error("An <xt-prop> needs a name"))?
+            .trim()
+            .to_lowercase();
+        let kind = attr(attrs, "type").unwrap_or("");
+        if !kind.eq_ignore_ascii_case("array") {
+            return Err(self.error(format!(
+                "Unknown <xt-prop> type \"{kind}\" (expected type=\"array\")"
+            )));
+        }
+        let start = self.pos;
+        let end = find_ci(self.rest(), "</xt-prop")
+            .ok_or_else(|| self.error("An <xt-prop> is never closed"))?;
+        let json = decode_refs(&self.text[start..start + end]);
+        let line = self.line();
+        let value = xt_core::json::from_json(&json).map_err(|e| {
+            let mut err = XtError::new(format!("The <xt-prop> \"{name}\": {}", e.message));
+            err.line = Some(line);
+            err
+        })?;
+        if !value.is_array() {
+            return Err(self.error(format!(
+                "The <xt-prop> \"{name}\" must hold a JSON object or array"
+            )));
+        }
+        self.pos = start + end;
+        self.skip_past('>')?;
+        let open = self
+            .open
+            .last_mut()
+            .ok_or_else(|| XtError::new("An <xt-prop> must be inside the object it belongs to"))?;
+        open.node.props.push((name, value));
+        Ok(())
     }
 
     fn template_script(&mut self) -> Result<(), XtError> {

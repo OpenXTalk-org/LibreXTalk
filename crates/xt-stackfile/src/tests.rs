@@ -1,13 +1,14 @@
 //! Tests for the stack file formats.
 
 use crate::{decode, encode, format_for_path, html, Format, PartNode};
+use xt_core::{Array, Value};
 
 fn node(kind: &str, id: i64, props: &[(&str, &str)]) -> PartNode {
-    let mut props: Vec<(String, String)> = props
+    let mut props: Vec<(String, Value)> = props
         .iter()
-        .map(|(k, v)| (k.to_string(), v.to_string()))
+        .map(|(k, v)| (k.to_string(), Value::from(*v)))
         .collect();
-    props.sort();
+    props.sort_by(|a, b| a.0.cmp(&b.0));
     PartNode {
         kind: kind.to_string(),
         id,
@@ -180,21 +181,21 @@ fn hand_edits_are_accepted() {
     let stack = html::read(text).expect("should read");
     assert_eq!(
         stack.props,
-        vec![("name".to_string(), "Hand made".to_string())]
+        vec![("name".to_string(), Value::from("Hand made"))]
     );
     let button = &stack.children[0].children[0];
     assert_eq!(button.kind, "button");
     assert_eq!(
         button.props,
         vec![
-            ("hilite".to_string(), "true".to_string()),
-            ("name".to_string(), "A & B".to_string())
+            ("hilite".to_string(), Value::from("true")),
+            ("name".to_string(), Value::from("A & B"))
         ]
     );
     let field = &stack.children[1].children[0];
     assert_eq!(
         field.props,
-        vec![("text".to_string(), "one bold word\ntwo".to_string())]
+        vec![("text".to_string(), Value::from("one bold word\ntwo"))]
     );
 }
 
@@ -275,4 +276,70 @@ fn the_extension_picks_the_format() {
         .unwrap_err()
         .message
         .contains("not a libreXTalk"));
+}
+
+#[test]
+fn array_properties_are_written_as_json_and_read_back() {
+    let mut langs = Array::new();
+    langs.set("1", Value::from("xTalk"));
+    langs.set("2", Value::from("Rust & <Wasm>"));
+    let mut data = Array::new();
+    data.set("name", Value::from("Ada"));
+    data.set("langs", Value::from(langs));
+    data.set("year", Value::from("1843"));
+    let mut stack = node("stack", 1, &[]);
+    let mut card = node("card", 2, &[]);
+    let mut button = node("button", 3, &[("name", "OK")]);
+    button
+        .props
+        .push(("profile".to_string(), Value::from(data)));
+    button.props.sort_by(|a, b| a.0.cmp(&b.0));
+    card.children.push(button);
+    stack.children.push(card);
+
+    let text = html::write(&stack);
+    let expected = r#"    <xt-button id="3" name="OK">
+      <xt-prop name="profile" type="array">
+        {
+          "langs": [
+            "xTalk",
+            "Rust &amp; &lt;Wasm&gt;"
+          ],
+          "name": "Ada",
+          "year": 1843
+        }
+      </xt-prop>
+    </xt-button>"#;
+    assert!(text.contains(expected), "{text}");
+    assert_eq!(html::read(&text).expect("should read"), stack);
+}
+
+#[test]
+fn bad_xt_prop_elements_are_reported() {
+    let cases = [
+        (
+            "<xt-stack id=\"1\"><xt-prop type=\"array\">{}</xt-prop></xt-stack>",
+            "needs a name",
+        ),
+        (
+            "<xt-stack id=\"1\"><xt-prop name=\"a\" type=\"blob\">{}</xt-prop></xt-stack>",
+            "Unknown <xt-prop> type",
+        ),
+        (
+            "<xt-stack id=\"1\"><xt-prop name=\"a\" type=\"array\">{oops}</xt-prop></xt-stack>",
+            "isn't valid JSON",
+        ),
+        (
+            "<xt-stack id=\"1\"><xt-prop name=\"a\" type=\"array\">42</xt-prop></xt-stack>",
+            "must hold a JSON object or array",
+        ),
+        (
+            "<xt-stack id=\"1\"><xt-prop name=\"a\" type=\"array\">{}",
+            "never closed",
+        ),
+    ];
+    for (text, message) in cases {
+        let err = html::read(text).expect_err(text);
+        assert!(err.message.contains(message), "{text}: {}", err.message);
+    }
 }

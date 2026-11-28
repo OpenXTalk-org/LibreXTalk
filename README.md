@@ -87,6 +87,10 @@ JSON reads into arrays and writes back out, prettified or minified, and works on
     put the JSON of tData                              -- minified
     put the prettified JSON of the properties of button "OK"
 
+Custom properties can hold arrays too, and saving the stack keeps them:
+
+    set the scores of button "Board" to {"Ada": 120, "Grace": [95, 110]}
+
 Keys ignore case, and `a[1]` is the same element as `a["1"]`. An array where text is expected is empty. Arrays are copied, not shared, when put into another variable or passed to a handler.
 
 ## Where am I running?
