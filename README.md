@@ -1,6 +1,6 @@
-# xtalk-rs, step 7: the object model (stacks, cards, buttons, fields, messages)
+# libreXTalk
 
-A small headless xTalk interpreter, with a command prompt.
+A clean-room, permissively licensed xTalk interpreter and runtime written in Rust: a headless engine with a command prompt, a WebAssembly build that runs in web pages, and a design for pluggable GUI backends.
 
 **Try it in a browser:** https://openxtalk-org.github.io/LibreXTalk/ (a test build of `main`; `librextalk.html` there is the same page as one file for offline use).
 
@@ -34,8 +34,6 @@ Inside the prompt, type `:help`. The up and down arrows recall earlier lines (ke
 inside an expression, and resume later without blocking the host. A VM with
 its own frame stack can do that. A tree-walking interpreter that uses Rust's
 call stack cannot.
-
-License: MIT OR Apache-2.0 (add LICENSE-MIT and LICENSE-APACHE before publishing).
 
 ## Shell access
 
@@ -113,3 +111,14 @@ Cancelling leaves `it` empty and sets `the result` to `Cancel`. In the terminal 
     open stack "demo.xtstack.html"           -- and go to its first card
 
 A `.xtstack.html` file is an ordinary web page, so it opens in a browser and shows small diffs in version control. Each object is an `xt-` element (`<xt-button id="7" name="OK" rect="10,10,90,34">`), scripts sit in `<script type="text/x-xtalk">` blocks, and a field's text is one `<p>` per line. The binary `.xtstack` form is planned.
+
+## License
+
+libreXTalk is licensed under either of
+
+- the MIT license ([LICENSE](LICENSE)), or
+- the Apache License, Version 2.0 ([LICENSE-APACHE](LICENSE-APACHE)),
+
+at your option. Unless you explicitly state otherwise, any contribution you submit for inclusion in libreXTalk is licensed the same way, without any additional terms or conditions.
+
+libreXTalk is a clean-room implementation; [CLEANROOM.md](CLEANROOM.md) records the rules and every source used.

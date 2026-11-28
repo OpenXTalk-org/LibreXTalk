@@ -4,7 +4,7 @@ libreXTalk (always written in camelCase, lowercase in crate and file names) is a
 
 This file is the project's memory. It was assembled from a long design conversation, so it records decisions, their reasons, what is built, what is only planned, and how to work with the maintainer. Read all of it before changing anything. Where it says **Decided**, do not reopen the question without asking. Where it says **Provisional** or **Open**, it is fair to propose changes.
 
-> **Status warning.** Almost all existing code was written by an AI assistant that could not run a Rust compiler. The maintainer compiled and fixed the earlier steps locally, but the newest steps (shell access, the object model, the line-editor history, and the most recent constants) have not been verified one by one. As of 2026-11-27 the whole workspace builds and `cargo test --workspace` passes (127 tests) on macOS. Your first job in a fresh checkout is `cargo build`, `cargo test`, and fixing whatever breaks, with every fix kept small and explained.
+> **Status.** Almost all code was written by an AI assistant working with the maintainer. Since 2026-11-27 it is built and tested on every change: as of 2026-11-28 `cargo test --workspace` passes 250 tests natively and 244 as WebAssembly, and CI runs tests on Linux, macOS, and Windows, clippy, rustfmt, `cargo deny`, and the browser tests. In a fresh checkout, run `cargo build` and `cargo test` first and fix whatever breaks, with every fix kept small and explained.
 
 ## Recent maintainer decisions (read first)
 
@@ -17,7 +17,7 @@ These came after the first version of this file and change or extend it. Details
 5. **Parts are defined with a `part ... end part` syntax, and the standard library creates the standard part set from such definitions at startup.** The hard-coded prototype tables in `objects.rs` are therefore temporary (5.10).
 6. **Cached precompiled bytecode is welcome**, as long as the engine can recompile from source on the fly whenever the source changes. The language must be extensible through this mechanism, like LiveCode Builder, but **without a second, side-car language** (5.11).
 7. **Interoperability with other xTalks is a long-term goal**: LiveCode and OpenXTalk first, then HyperTalk, then OpenXION, then WebTalk (Tom Perry), SuperCard, Oracle Media Objects, Macromedia Lingo, and others. That includes **importing and exporting stack files**, with graceful downgrading and warnings about data loss (5.12).
-8. **The stack file format PDF has arrived:** `The OXT stack file formats.pdf` (Seth Morrow, 2026-11-19) in the repo root, local only until its author agrees to publish it. It describes the binary REVO format (versions 2700 to 8100, big-endian tagged records) and script-only stacks. It was written from GPL engine source, so it is **docs only**: implement from the PDF, never consult the source, do not reuse its C++ function names (section 4, 5.12).
+8. **The stack file format PDF has arrived:** `The OXT stack file formats.pdf` (Seth Morrow, 2026-11-19) in the repo root. It was committed to the public repository in `7900431` (2026-11-24); whether it stays published depends on its author's agreement (open). It describes the binary REVO format (versions 2700 to 8100, big-endian tagged records) and script-only stacks. It was written from GPL engine source, so it is **docs only**: implement from the PDF, never consult the source, do not reuse its C++ function names (section 4, 5.12).
 9. **More standard object types:** besides button, image, field, graphic, and so on, the standard set includes **resource objects** (`file`, `url`, `audioClip`/`audioClips`, `videoClip`/`videoClips`) and a **generic `part`** kind. `widget(s)` and `control(s)` are synonyms for `part`, as in OpenXTalk, for HyperCard compatibility. All are defined with `part ... end part` (5.10, 5.13).
 10. **`the platform` and `the processor` are part of the core language**, because libraries use them to choose implementations (for example, allowing AppleScript and JavaScript-for-Automation scripting only on macOS). `the environment` comes later (5.14).
 11. **A Nintendo Wii / Wii U PowerPC target** (compiled to `.dol`) joins the list of platforms. It forces the core to be `no_std + alloc` capable and to define byte order in every binary format (5.15).
@@ -103,32 +103,11 @@ These came after the first version of this file and change or extend it. Details
 2. **Never read LiveCode's engine source (GPL) or any other GPL engine source** for this project. Reading its public *documentation* is fine; copying its text is not.
 3. Apple's HyperCard runtime resources (icons, sounds, cursors, patterns) are not ours. Make original or permissively licensed defaults.
 4. Do not bundle ffmpeg (LGPL/GPL). Shelling out to a user-installed tool as a separate process is acceptable.
-5. Keep `CLEANROOM.md` (to be created) with a **donor register**: source, license, commit or version read, date, use category, what was taken. Use categories: *port* (copy code with notices), *read for design*, *docs only*.
+5. Keep `CLEANROOM.md` (created 2026-11-28) with a **donor register**: source, license, commit or version read, date, use category, what was taken. Use categories: *port* (copy code with notices), *read for design*, *docs only*.
 6. Names: do not use trademarked names ("HyperCard", "LiveCode") in the product. The name is libreXTalk.
 7. Dependencies: allow only permissive licenses. Initial `cargo-deny` allowlist: MIT, Apache-2.0, BSD-2-Clause, BSD-3-Clause, ISC, Unicode-3.0, Zlib, 0BSD, CC0-1.0. The line editor `rustyline` is MIT, but on Windows it pulls in `clipboard-win` (Boost, `BSL-1.0`), so add `BSL-1.0` to the allowlist when running `cargo deny`. Keep third-party dependencies out of `xt-core`; today it has none.
 
-**Donor and source register (what was reviewed in the design conversation)**
-
-| Source | License / status | Use |
-|---|---|---|
-| `HyperTalk.g4` in antlr/grammars-v4 | MIT, copyright 2017 Matt DeFano (file header) | Read for design: precedence order, chunk forms, command list. Not copied. Note: it treats most keywords as reserved, is ASCII-only for identifiers, and is case-sensitive, so it is a checklist, not a lexer spec. |
-| HyperTalk BNF on jaedworks.com (Appendix D of *HyperTalk 2.2: The Book*) | No license stated. Book content. | Docs only. Cross-check syntax across HyperTalk 1.2.5 and 2.2. Has OCR typos. Do not copy lists into the repo. |
-| Oracle Media Objects MediaTalk Reference (hypercard.org) | Copyright 1995 Oracle; posted for educational and historical purposes | Docs only. Ideas: tabular chunks, `member` chunks, explicit custom properties (`add property`), lifecycle and introspection, z-order commands, `exit to top`. |
-| OpenXTalk and OpenXION syntax dictionaries (github.com/OpenXTalk-org) | Not yet read (pages are rendered by JavaScript, GitHub blocks automated fetch). License unchecked. OpenXTalk is based on LiveCode. | Docs only, after checking each repo's license. |
-| OpenXION (kreativekorp, Java) | License unconfirmed | Docs only until verified. Good model for OO syntax. |
-| HyperZebra (pgostation, Java) | MIT per its notice file and GitHub detection. Notice lists: WOBA decoder ported from Pierre Lorenzi's HyperCardPreview (MIT); other format work written from published descriptions; Apple's HyperCard 2.4.1 runtime is bundled in its download and is NOT MIT; ffmpeg and Tesseract run as separate processes. AI-assisted code. | Behavior reference; panels; resource and import ideas; possible later port of importers with notices. |
-| HyperLab (JGalego, Rust, Tauri) | MIT | Reference: parser/runtime split, text-based stack directories. |
-| WildCard (crgeee, Rust/WASM) | MIT | Reference interpreter to compare. |
-| Stacksmith (uliwitness, C++) | zlib-style; submodules may differ | Reference: bytecode VM (Forge, Leonie). A port needs the zlib "modified version" marker. |
-| Frost (keithadler, Python) | MIT | Ideas: capability/permission design, argument-list shell handling, differential testing of chunk expressions. |
-| WyldCard (defano, Java) | MIT | HyperTalk semantic reference, HyperCard stack import. |
-| ViperCard, LiveCode engine | GPL | **Do not use.** |
-| Executor (ctm) | MIT per HyperZebra's notice | Behavior reference only. |
-| "OpenXTalk supported stack file formats" PDF | Written by Seth Morrow (2026-11-19) from OpenXTalk Beyond's GPL engine source (commit d3434c1b). Maintainer-supplied, kept in the repo root, not committed. | **Docs only.** Defines the import and export targets (5.12). Implement from the PDF; never read the source it cites. |
-| X11 color list (`rgb.txt`), the source of the MetaCard color names | Believed X11/MIT (permissive); verify | Docs and data: the name-to-RGB table for the built-in color names (5.22). |
-| ogc-rs and ogc-sys (rust-wii, Rust bindings to devkitPro's libogc) | MIT (ogc-rs). `no_std`, needs nightly Rust. | Candidate for the Wii backend (5.15). Check libogc's and devkitPro's own licenses before depending on them. |
-| luma (rust-wii, "a Rust rewrite of libogc") | Not checked | Possible alternative to libogc bindings. |
-| rust-wiiu book and `wut`/`wups` crates | Not checked | Candidate base for the Wii U target. Verify each crate's license and output format (5.15). |
+**Source register:** kept in `CLEANROOM.md` at the repository root (rules plus every source used, with its license and use). Add a row there for every new source.
 
 ---
 
@@ -580,7 +559,6 @@ Every color property (`foreColor`, `backColor`, `hiliteColor`, `borderColor`, an
 - Timers (`send ... in n seconds`), arguments on `send`, `dispatch`.
 - `byte` chunks, tabular chunks, `^`, block comments `/* */` (the spec lists them; the lexer does not support them), date and time formatting (`the date`, `the time`).
 - Toolkit trait and any GUI. Scripted `part` definitions. The binary `.xtstack` form, binary data in stack files, and substacks (the text form `.xtstack.html` is done, 5.17). Extension ABI and FFI. Packager. Legacy import.
-- `LICENSE-MIT`, `LICENSE-APACHE`, CI workflows, `deny.toml`, `CLEANROOM.md` in the repo.
 - Strict and lenient modes, reserved words, protected names and reserved errors, syntax declarations, `part` definitions (the object kinds are still hard-coded in `objects.rs`), the bytecode cache, dialect profiles, and stack file import and export.
 - Clip data (samples, movie bytes), which needs binary values; the containers `file` and `url`; a `no_std` core; the Wii and Wii U targets. (`the platform`, `the processor`, and `the environment` are done, 5.14.)
 
@@ -588,7 +566,7 @@ Every color property (`foreColor`, `backColor`, `hiliteColor`, `borderColor`, an
 
 ## 7. The dialect as implemented (quick reference)
 
-The full spec lives in two Claude Docs documents that the other account cannot open. Export both to Markdown (Export menu, Markdown) and keep them as `docs/DIALECT_SPEC.md` and `docs/PART_PROTOTYPE_TABLE.md`. They are titled **"Dialect Spec v0: Core xTalk Language"** and **"Part Prototype Table v0"**. Rules there have IDs (`LEX-3`, `CHK-4`, `HND-12`, `OBJ-6`) and a status (Decided, Provisional, Open). This section is the short version.
+The full spec lives in two Claude Docs documents that the other account cannot open. Export both to Markdown (Export menu, Markdown). The Part Prototype Table is in the repo as `Part Prototype Table/Part Prototype Table.md`; the Dialect Spec is not exported yet (suggested: `docs/DIALECT_SPEC.md`). They are titled **"Dialect Spec v0: Core xTalk Language"** and **"Part Prototype Table v0"**. Rules there have IDs (`LEX-3`, `CHK-4`, `HND-12`, `OBJ-6`) and a status (Decided, Provisional, Open). This section is the short version.
 
 **Lexical**
 
@@ -714,9 +692,9 @@ The full spec lives in two Claude Docs documents that the other account cannot o
 Do these in order. Each ends with `cargo test` green and the spec updated.
 
 **A. Housekeeping**
-1. Create the git repo; add `LICENSE-MIT`, `LICENSE-APACHE`, `.gitignore`, `CLEANROOM.md` with the donor register, `deny.toml` (allowlist in section 4), and GitHub Actions (build and test on Linux, macOS, Windows; `cargo fmt --check`; `cargo clippy -D warnings`; `cargo-deny`).
-2. Compile everything, fix errors, make `cargo test` and clippy pass.
-3. Export the two Claude Docs to `docs/`.
+1. ~~Create the git repo; licenses, `.gitignore`, `CLEANROOM.md`, `deny.toml`, and GitHub Actions.~~ **Done** (2026-11-28): `LICENSE` (MIT) and `LICENSE-APACHE`, `CLEANROOM.md`, `deny.toml`, and CI (tests on three systems, fmt, clippy, deny, wasm), test releases, and GitHub Pages.
+2. ~~Compile everything, fix errors, make `cargo test` and clippy pass.~~ **Done.**
+3. Export the two Claude Docs: the Part Prototype Table is exported (`Part Prototype Table/Part Prototype Table.md`, with `.docx` and `.pdf`); the Dialect Spec is not yet.
 4. Rename crates to `librextalk-*`; keep the binary `xt`.
 
 **B. Layer refactor (the big one)**
