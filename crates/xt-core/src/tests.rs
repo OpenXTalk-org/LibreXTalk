@@ -3630,3 +3630,132 @@ set the menubar of this stack to "Menus"
     let parts = window.get("parts").and_then(Value::as_array).unwrap();
     assert_eq!(parts.len(), 1);
 }
+
+// ----- menus, HyperCard style (MNU-5 to MNU-9) --------------------------------
+
+#[test]
+fn create_menu_makes_a_menubar_and_a_menu() {
+    let script = r#"
+create menu "Tools"
+put "Draw,Erase" into menu "Tools"
+put the menus
+put the menubar of this stack
+put the text of button "Tools" of group "Menubar" of this background
+"#;
+    assert_eq!(run(script), vec!["Tools", "Menubar", "Draw\nErase"]);
+    assert!(run_err("create menu \"Tools\"\ncreate menu \"tools\"")
+        .message
+        .contains("already a menu"));
+}
+
+#[test]
+fn menu_messages_are_sent_when_items_are_chosen() {
+    let script = r#"
+on drawIt
+  put "drawing"
+end drawIt
+on eraseIt what
+  put "erasing" && what
+end eraseIt
+create menu "Tools"
+put "Draw,Erase" into menu "Tools" with menuMessages "drawIt,eraseIt all"
+doMenu "Draw"
+doMenu "Erase", "Tools"
+"#;
+    assert_eq!(run(script), vec!["drawing", "erasing all"]);
+}
+
+#[test]
+fn without_a_menu_message_menu_pick_then_do_menu() {
+    let script = r#"
+on doMenu pItem, pMenu
+  put "doMenu" && pItem && "of" && pMenu
+end doMenu
+create menu "Edit"
+put "Copy,Paste" into menu "Edit"
+doMenu "Copy"
+set the script of button "Edit" of group "Menubar" of this background to "on menuPick p; put picked && p; end menuPick"
+doMenu "Paste"
+doMenu "Undo"
+"#;
+    // No menuPick handler: doMenu. With one: menuPick. An item no menu
+    // has still reaches the stack's own doMenu handler.
+    assert_eq!(
+        run(script),
+        vec!["doMenu Copy of Edit", "picked Paste", "doMenu Undo of "]
+    );
+}
+
+#[test]
+fn put_before_after_and_into_menu_items() {
+    let script = r#"
+create menu "M"
+put "B" into menu "M"
+put "A" before menu "M"
+put "C,D" after menu "M"
+put "X" into menuItem 2 of menu "M"
+delete menuItem "D" of menu "M"
+put the text of button "M" of group "Menubar" of this background
+"#;
+    assert_eq!(run(script), vec!["A\nX\nC"]);
+}
+
+#[test]
+fn enable_and_disable_menus_and_items() {
+    let script = r#"
+create menu "M"
+put "One,Two" into menu "M"
+disable menuItem "Two" of menu "M"
+put the text of button "M" of group "Menubar" of this background
+enable menuItem 2 of menu "M"
+put the text of button "M" of group "Menubar" of this background
+disable menu "M"
+put the enabled of button "M" of group "Menubar" of this background
+"#;
+    assert_eq!(run(script), vec!["One\n(Two", "One\nTwo", "false"]);
+}
+
+#[test]
+fn a_disabled_item_is_not_chosen_by_do_menu() {
+    let script = r#"
+on doMenu pItem
+  put "doMenu" && pItem
+end doMenu
+on two
+  put "two ran"
+end two
+create menu "M"
+put "Two" into menu "M" with menuMessages "two"
+disable menuItem "Two" of menu "M"
+doMenu "Two"
+"#;
+    // The disabled item is skipped, so only the doMenu message is sent.
+    assert_eq!(run(script), vec!["doMenu Two"]);
+}
+
+#[test]
+fn delete_menu_removes_it() {
+    let script = r#"
+create menu "A"
+create menu "B"
+delete menu "A"
+put the menus
+"#;
+    assert_eq!(run(script), vec!["B"]);
+    assert!(run_err("delete menu \"Nope\"").message.contains("no menu"));
+}
+
+#[test]
+fn menu_words_are_still_handler_names() {
+    let script = r#"
+on enable x
+  put "enable" && x
+end enable
+on doMenu
+  put "bare doMenu"
+end doMenu
+enable 3
+doMenu
+"#;
+    assert_eq!(run(script), vec!["enable 3", "bare doMenu"]);
+}

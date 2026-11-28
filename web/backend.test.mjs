@@ -238,3 +238,17 @@ set the script of this stack to "on menuPick p; put p; end menuPick"
   await e.chooseMenuItem(w.menubar[0].ref, "Open", { message: (t) => out.push(t) });
   assert.deepEqual(out, ["Open"]);
 });
+
+test("HyperCard menus appear in the window's menubar and send their messages", async () => {
+  const { e } = await engineWith(`
+create menu "Fun"
+put "Say hello,Flip" into menu "Fun" with menuMessages "sayHello,flip heads"
+set the script of this stack to "on sayHello; put hello; end sayHello; on flip side; put side; end flip"
+`);
+  const [w] = describeWindows(e.view());
+  assert.deepEqual(w.menubar.map((m) => m.label), ["Fun"]);
+  assert.deepEqual(w.menubar[0].items.map((i) => i.label), ["Say hello", "Flip"]);
+  const out = [];
+  await e.chooseMenuItem(w.menubar[0].ref, "Flip", { message: (t) => out.push(t) });
+  assert.deepEqual(out, ["heads"]);
+});

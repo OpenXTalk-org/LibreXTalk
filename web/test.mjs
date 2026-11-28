@@ -181,3 +181,18 @@ test("file types become a file input's accept list", () => {
   assert.equal(acceptFor(["STAK"]), "");
   assert.equal(acceptFor([]), "");
 });
+
+test("the page's demo script runs without errors", async () => {
+  // The script in index.html's editor, with its HTML character references
+  // decoded, as the browser shows it.
+  const page = await readFile(fileURLToPath(new URL("./index.html", import.meta.url)), "utf8");
+  const start = page.indexOf(">", page.indexOf('<textarea id="script"')) + 1;
+  const script = page
+    .slice(start, page.indexOf("</textarea>", start))
+    .replaceAll("&lt;", "<")
+    .replaceAll("&gt;", ">")
+    .replaceAll("&amp;", "&");
+  const { h, ui } = await host({ answer: 0, ask: "friend", color: "#336699" });
+  await h.run(script);
+  assert.ok(ui.out.some((t) => t.startsWith("Saved ")), ui.out.join(" | "));
+});
