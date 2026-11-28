@@ -921,7 +921,7 @@ impl Interpreter {
                     let array = self.world.properties(id)?;
                     self.push(array);
                 } else {
-                    let value = self.world.get_prop(id, &name)?;
+                    let value = self.world.get_prop_value(id, &name)?;
                     self.push(value);
                 }
             }
@@ -943,15 +943,15 @@ impl Interpreter {
                             continue;
                         }
                         if key.eq_ignore_ascii_case("script") {
-                            self.set_script(id, item.text())?;
+                            self.set_script_value(id, item)?;
                         } else {
-                            self.world.set_prop(id, key, item.text())?;
+                            self.world.set_prop_value(id, key, item.clone())?;
                         }
                     }
                 } else if name == "script" {
-                    self.set_script(id, value.text())?;
+                    self.set_script_value(id, &value)?;
                 } else {
-                    self.world.set_prop(id, &name, value.text())?;
+                    self.world.set_prop_value(id, &name, value)?;
                 }
             }
             Op::CountObjs { kind, has_of } => {
@@ -1722,6 +1722,18 @@ impl Interpreter {
         Ok(stack)
     }
 
+    /// Set an object's script from a value (PRP-4). A script is plain text
+    /// only: an array (or, once it exists, binary data) is an error, never
+    /// quietly turned into empty text, which would wipe the script.
+    fn set_script_value(&mut self, id: ObjId, value: &Value) -> Result<(), XtError> {
+        match value {
+            Value::Text(text) => self.set_script(id, text),
+            Value::Array(_) => Err(XtError::new(
+                "The script of an object must be plain text, not an array",
+            )),
+        }
+    }
+
     /// Compile a script and install its handlers on an object.
     fn set_script(&mut self, id: ObjId, text: &str) -> Result<(), XtError> {
         let script = parse_script(text).map_err(|e| {
@@ -1742,7 +1754,7 @@ impl Interpreter {
         match self.world.get_mut(id) {
             Some(obj) => {
                 obj.handlers = table;
-                obj.props.insert("script".to_string(), text.to_string());
+                obj.props.insert("script".to_string(), Value::from(text));
                 Ok(())
             }
             None => Err(object_gone()),
@@ -1764,7 +1776,11 @@ impl Interpreter {
             return;
         };
         let current = Some(id) == self.world.current_stack || Some(id) == self.world.current_card;
-        let name = obj.props.get("name").cloned().unwrap_or_default();
+        let name = obj
+            .props
+            .get("name")
+            .map(|v| v.text().to_string())
+            .unwrap_or_default();
         out.push_str(&format!(
             "{}{} id {} \"{}\"{}\n",
             "  ".repeat(depth),

@@ -12,6 +12,7 @@ use crate::ast::ObjKind;
 use crate::compile::Handler;
 use crate::error::XtError;
 use crate::interp::{format_number, to_number};
+use crate::value::Value;
 
 /// A handle to an object in the arena.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -28,8 +29,9 @@ pub struct Object {
     pub children: Vec<ObjId>,
     /// For a card: the background it uses.
     pub background: Option<ObjId>,
-    /// All properties except the computed ones, with lowercase keys.
-    pub props: HashMap<String, String>,
+    /// All properties except the computed ones, with lowercase keys. Built-in
+    /// properties hold text; custom properties may hold arrays (PRP-3).
+    pub props: HashMap<String, Value>,
     /// The handlers of this object's script, by lowercase name.
     pub handlers: HashMap<String, Rc<Handler>>,
 }
@@ -342,7 +344,8 @@ pub struct PartNode {
     /// Properties that differ from the kind's defaults, sorted by name, with
     /// lowercase names. The name is here when it is not empty. The script is
     /// kept apart, and computed properties (`width`, `number`) are left out.
-    pub props: Vec<(String, String)>,
+    /// Built-in properties are text; a custom property may be an array.
+    pub props: Vec<(String, Value)>,
     pub script: String,
     /// For a card: the id of the background it uses.
     pub background: Option<i64>,
@@ -358,6 +361,35 @@ fn may_contain(parent: ObjKind, child: ObjKind) -> bool {
         ObjKind::Card | ObjKind::Background | ObjKind::Group => is_control(child),
         _ => false,
     }
+}
+
+/// Is `key` a built-in property of this kind, which only holds text?
+fn is_builtin_prop(kind: ObjKind, key: &str) -> bool {
+    matches!(
+        key,
+        "name"
+            | "script"
+            | "id"
+            | "number"
+            | "owner"
+            | "filename"
+            | "rect"
+            | "left"
+            | "top"
+            | "right"
+            | "bottom"
+            | "width"
+            | "height"
+            | "loc"
+            | "location"
+    ) || prototype_props(kind).iter().any(|d| d.name == key)
+}
+
+/// "a button", "an audioClip": a kind with its article, for messages.
+fn with_kind_article(kind: ObjKind) -> String {
+    let name = kind_name(kind);
+    let vowel = name.starts_with(['a', 'e', 'i', 'o', 'u']);
+    format!("{} {name}", if vowel { "an" } else { "a" })
 }
 
 fn gone() -> XtError {
@@ -438,10 +470,10 @@ impl World {
             }
         };
         let mut props = HashMap::new();
-        props.insert("name".to_string(), name.to_string());
-        props.insert("script".to_string(), String::new());
+        props.insert("name".to_string(), Value::from(name));
+        props.insert("script".to_string(), Value::default());
         for def in prototype_props(kind) {
-            props.insert(def.name.to_string(), def.default.to_string());
+            props.insert(def.name.to_string(), Value::from(def.default));
         }
         let obj_id = self.insert(Object {
             kind,
@@ -588,7 +620,7 @@ impl World {
             self.get(*id).is_some_and(|o| {
                 o.props
                     .get("name")
-                    .is_some_and(|n| n.eq_ignore_ascii_case(name))
+                    .is_some_and(|n| n.text().eq_ignore_ascii_case(name))
             })
         })
     }
@@ -644,12 +676,16 @@ impl World {
     pub fn export(&self, id: ObjId) -> Result<PartNode, XtError> {
         let obj = self.get(id).ok_or_else(gone)?;
         let defaults = prototype_props(obj.kind);
-        let mut props: Vec<(String, String)> = obj
+        let mut props: Vec<(String, Value)> = obj
             .props
             .iter()
             .filter(|(k, v)| {
                 if k.as_str() == "script" {
                     return false;
+                }
+                // An array is never a default, so it is always kept.
+                if v.is_array() {
+                    return true;
                 }
                 let default = if k.as_str() == "name" {
                     Some("")
@@ -659,11 +695,11 @@ impl World {
                         .find(|d| d.name == k.as_str())
                         .map(|d| d.default)
                 };
-                default != Some(v.as_str())
+                default != Some(v.text())
             })
             .map(|(k, v)| (k.clone(), v.clone()))
             .collect();
-        props.sort();
+        props.sort_by(|a, b| a.0.cmp(&b.0));
         let background = obj.background.and_then(|b| self.get(b)).map(|b| b.id);
         let mut children = Vec::with_capacity(obj.children.len());
         for &child in &obj.children {
@@ -673,7 +709,11 @@ impl World {
             kind: kind_name(obj.kind).to_string(),
             id: obj.id,
             props,
-            script: obj.props.get("script").cloned().unwrap_or_default(),
+            script: obj
+                .props
+                .get("script")
+                .map(|v| v.text().to_string())
+                .unwrap_or_default(),
             background,
             children,
         })
@@ -763,7 +803,7 @@ impl World {
 
     fn set_imported_props(&mut self, obj: ObjId, node: &PartNode) -> Result<(), XtError> {
         for (name, value) in &node.props {
-            if let Err(e) = self.set_prop(obj, name, value) {
+            if let Err(e) = self.set_prop_value(obj, name, value.clone()) {
                 return Err(XtError::new(format!(
                     "The {name} of {} id {} in the file is wrong: {}",
                     node.kind, node.id, e.message
@@ -834,12 +874,49 @@ impl World {
         }
         if has_rect(obj.kind) {
             if let Some(rect) = obj.props.get("rect") {
-                if let Some(part) = rect_part(rect, &key) {
+                if let Some(part) = rect_part(rect.text(), &key) {
                     return Ok(part);
                 }
             }
         }
-        Ok(obj.props.get(&key).cloned().unwrap_or_default())
+        // An array-valued custom property reads as empty text here.
+        Ok(obj
+            .props
+            .get(&key)
+            .map(|v| v.text().to_string())
+            .unwrap_or_default())
+    }
+
+    /// A property's whole value: an array for a custom property that holds
+    /// one (PRP-3), and text for everything else.
+    pub fn get_prop_value(&self, id: ObjId, name: &str) -> Result<Value, XtError> {
+        let obj = self.get(id).ok_or_else(gone)?;
+        let key = name.to_lowercase();
+        if let Some(value) = obj.props.get(&key).filter(|v| v.is_array()) {
+            return Ok(value.clone());
+        }
+        self.get_prop(id, name).map(Value::from)
+    }
+
+    /// Set a property to a whole value. Text goes through `set_prop`. An
+    /// array may only go into a custom property: built-in properties such as
+    /// `rect` and `visible` are text, so an array there is an error (PRP-3).
+    pub fn set_prop_value(&mut self, id: ObjId, name: &str, value: Value) -> Result<(), XtError> {
+        let Value::Array(_) = &value else {
+            return self.set_prop(id, name, value.text());
+        };
+        let key = name.to_lowercase();
+        let kind = self.get(id).ok_or_else(gone)?.kind;
+        if is_builtin_prop(kind, &key) {
+            return Err(XtError::new(format!(
+                "The {key} of {} can't be an array; only custom properties can hold arrays",
+                with_kind_article(kind)
+            )));
+        }
+        if let Some(obj) = self.get_mut(id) {
+            obj.props.insert(key, value);
+        }
+        Ok(())
     }
 
     /// `the properties of` an object, as an array (PRP-2): every stored
@@ -851,7 +928,7 @@ impl World {
         array.set("id", obj.id.to_string().into());
         for (key, value) in &obj.props {
             if key != "script" {
-                array.set(key, value.as_str().into());
+                array.set(key, value.clone());
             }
         }
         Ok(array)
@@ -877,11 +954,12 @@ impl World {
             let current = self
                 .get(id)
                 .and_then(|o| o.props.get("rect"))
-                .and_then(|r| parse_rect(r))
+                .and_then(|r| parse_rect(r.text()))
                 .unwrap_or([0.0; 4]);
             let updated = changed_rect(&key, current, value)?;
             if let Some(obj) = self.get_mut(id) {
-                obj.props.insert("rect".to_string(), format_rect(updated));
+                obj.props
+                    .insert("rect".to_string(), Value::from(format_rect(updated)));
             }
             return Ok(());
         }
@@ -899,7 +977,7 @@ impl World {
             value.to_string()
         };
         if let Some(obj) = self.get_mut(id) {
-            obj.props.insert(key, stored);
+            obj.props.insert(key, Value::from(stored));
         }
         Ok(())
     }
