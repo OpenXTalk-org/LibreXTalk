@@ -190,6 +190,56 @@ impl Host for StdoutHost {
     fn open_stack(&mut self, path: &str) -> Pending<Result<PartNode, XtError>> {
         self.open_stack_now(path).into()
     }
+
+    /// System information for the standard library (LIB-4). The engine
+    /// itself has no I/O, so the terminal host asks the system here.
+    fn host_info(&mut self, key: &str) -> Option<String> {
+        match key {
+            "appearance" => appearance(),
+            "systemVersion" => system_version(),
+            _ => None,
+        }
+    }
+}
+
+/// Read one line a command prints, or `None` if it can't run.
+fn command_output(program: &str, args: &[&str]) -> Option<String> {
+    let out = std::process::Command::new(program)
+        .args(args)
+        .output()
+        .ok()?;
+    Some(String::from_utf8_lossy(&out.stdout).trim().to_string())
+}
+
+/// `light` or `dark`. macOS keeps the setting in the global defaults, which
+/// say `Dark` in dark mode and nothing at all in light mode.
+fn appearance() -> Option<String> {
+    if cfg!(target_os = "macos") {
+        let style = command_output("defaults", &["read", "-g", "AppleInterfaceStyle"])?;
+        Some(
+            if style.eq_ignore_ascii_case("dark") {
+                "dark"
+            } else {
+                "light"
+            }
+            .to_string(),
+        )
+    } else {
+        None
+    }
+}
+
+/// The operating system's version: `15.1` on macOS, the kernel release
+/// elsewhere on Unix.
+fn system_version() -> Option<String> {
+    let text = if cfg!(target_os = "macos") {
+        command_output("sw_vers", &["-productVersion"])?
+    } else if cfg!(unix) {
+        command_output("uname", &["-r"])?
+    } else {
+        return None;
+    };
+    (!text.is_empty()).then_some(text)
 }
 
 fn print_usage() {
@@ -234,6 +284,7 @@ fn print_help() {
     println!("Prompt commands:");
     println!("  :vars        show all variables");
     println!("  :objects     show the stacks, cards, and controls");
+    println!("  :library     list the standard library's handlers");
     println!("  :ast <line>  show how a line is parsed");
     println!("  :help        show this help");
     println!("  :quit        leave (Ctrl-D works too)");
@@ -358,6 +409,10 @@ fn repl() {
                 }
                 ":objects" => {
                     print!("{}", interp.describe_objects());
+                    continue;
+                }
+                ":library" => {
+                    println!("{}", interp.library_handlers().join(", "));
                     continue;
                 }
                 ":vars" => {

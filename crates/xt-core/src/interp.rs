@@ -64,6 +64,15 @@ pub trait Host {
         system_now()
     }
 
+    /// Information about the system, for the standard library's
+    /// `hostInfo(key)` (LIB-4): for example `appearance` (`light` or
+    /// `dark`) and `systemVersion`. `None` when the host doesn't know; the
+    /// script then gets empty.
+    fn host_info(&mut self, key: &str) -> Option<String> {
+        let _ = key;
+        None
+    }
+
     /// Can this host show stacks as windows and let the person close them?
     /// Only then does a script that opens a modal stack wait for it to
     /// close (WIN-11); under a terminal it would wait forever.
@@ -291,6 +300,9 @@ impl Frame {
 pub struct Interpreter {
     /// Handlers by lowercase name.
     handlers: HashMap<String, Rc<Handler>>,
+    /// The standard library's handlers (5.3): after `handlers` in the
+    /// message path, and out of reach of scripts.
+    library: HashMap<String, Rc<Handler>>,
     globals: HashMap<String, Value>,
     /// Variables of loose statements, kept between loads so the prompt remembers them.
     main_locals: HashMap<String, Value>,
@@ -325,7 +337,18 @@ impl Default for Interpreter {
 }
 
 impl Interpreter {
+    /// An engine with the xTalk Standard Library (LIB-1).
     pub fn new() -> Self {
+        Self::with_library(crate::stdlib::load())
+    }
+
+    /// An engine without the standard library: only the core language and
+    /// the native built-ins (reducibility, 5.2).
+    pub fn bare() -> Self {
+        Self::with_library(HashMap::new())
+    }
+
+    fn with_library(library: HashMap<String, Rc<Handler>>) -> Self {
         // Start with one stack holding one background and one card.
         let mut world = World::default();
         let stack = world.create_stack("Untitled");
@@ -335,6 +358,7 @@ impl Interpreter {
         Interpreter {
             world,
             handlers: HashMap::new(),
+            library,
             globals: HashMap::new(),
             main_locals: HashMap::new(),
             frames: Vec::new(),
@@ -509,7 +533,11 @@ impl Interpreter {
             };
             // Handlers in an object's script have their own line numbers, which
             // mean nothing to the source being run, so they get none.
-            let attach_line = !self.frames.last().is_some_and(|f| f.me.is_some());
+            // So do the standard library's handlers.
+            let attach_line = !self
+                .frames
+                .last()
+                .is_some_and(|f| f.me.is_some() || f.handler.trusted);
             // Move on before running the op, so jumps and waits resume correctly.
             self.frame_mut().pc += 1;
             match self.step(op, host) {
@@ -1296,11 +1324,7 @@ impl Interpreter {
         let base = me.or(self.world.current_card);
         let found = match base {
             Some(start) => self.find_handler(start, name, None),
-            None => self
-                .handlers
-                .get(&name.to_lowercase())
-                .cloned()
-                .map(|h| (None, h)),
+            None => self.loose_or_library(name),
         };
         match found {
             Some((owner, handler)) => {
@@ -1330,6 +1354,22 @@ impl Interpreter {
                     let output = shell::run_blocking("shell", command)?;
                     self.result = output.status.to_string().into();
                     self.push(output.stdout);
+                    return Ok(());
+                }
+                // `hostInfo(key)`: only the standard library may ask the
+                // host (LIB-4); anyone else gets a clear error.
+                if wants_value && name.eq_ignore_ascii_case("hostinfo") {
+                    if !self.frames.last().is_some_and(|f| f.handler.trusted) {
+                        return Err(XtError::new(
+                            "hostInfo() can only be used by the standard library",
+                        ));
+                    }
+                    let key = args
+                        .first()
+                        .map(|v| v.text().to_string())
+                        .unwrap_or_default();
+                    let value = host.host_info(&key).unwrap_or_default();
+                    self.push(value);
                     return Ok(());
                 }
                 // No handler of that name: try the built-in functions.
@@ -1409,7 +1449,24 @@ impl Interpreter {
                 return Some((Some(obj), Rc::clone(handler)));
             }
         }
-        self.handlers.get(&lname).map(|h| (None, Rc::clone(h)))
+        self.loose_or_library(&lname)
+    }
+
+    /// After the objects: the handlers a script loaded, then the standard
+    /// library (LIB-2). Either way the handler has no `me`.
+    fn loose_or_library(&self, name: &str) -> Option<(Option<ObjId>, Rc<Handler>)> {
+        let lname = name.to_lowercase();
+        self.handlers
+            .get(&lname)
+            .or_else(|| self.library.get(&lname))
+            .map(|h| (None, Rc::clone(h)))
+    }
+
+    /// The names of the standard library's handlers, sorted (LIB-1).
+    pub fn library_handlers(&self) -> Vec<String> {
+        let mut names: Vec<String> = self.library.values().map(|h| h.name.clone()).collect();
+        names.sort_by_key(|n| n.to_lowercase());
+        names
     }
 
     /// Send a message to an object and wait for the handler. A message nobody

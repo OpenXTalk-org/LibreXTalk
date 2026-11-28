@@ -4140,3 +4140,138 @@ put the label of button "Size"
 "#;
     assert_eq!(run(script), vec!["picked Large", "Large"]);
 }
+
+// ----- the xTalk Standard Library (LIB-1 to LIB-5) ----------------------------
+
+/// A host that knows a few things about its system.
+#[derive(Default)]
+struct Informed(Capture);
+impl Host for Informed {
+    fn message(&mut self, text: &str) {
+        self.0.message(text);
+    }
+    fn host_info(&mut self, key: &str) -> Option<String> {
+        match key {
+            "appearance" => Some("dark".into()),
+            "systemVersion" => Some("15.1".into()),
+            _ => None,
+        }
+    }
+}
+
+fn run_informed(src: &str) -> Result<Vec<String>, XtError> {
+    let mut interp = Interpreter::new();
+    let mut host = Informed::default();
+    interp.run_source(src, &mut host)?;
+    Ok(host.0.out)
+}
+
+#[test]
+fn library_functions_read_like_properties() {
+    let out = run_informed(
+        "put the systemAppearance\nput the sysAppearance\nput systemVersion()\nif the sysAppearance is \"DARK\" then put \"night\"",
+    )
+    .unwrap();
+    assert_eq!(out, vec!["dark", "dark", "15.1", "night"]);
+}
+
+#[test]
+fn a_host_that_does_not_know_gives_empty() {
+    assert_eq!(run("put \"[\" & the systemAppearance & \"]\""), vec!["[]"]);
+}
+
+#[test]
+fn a_script_s_own_handler_overrides_the_library() {
+    let out = run_informed(
+        "function systemAppearance\n  return \"blue gray\"\nend systemAppearance\nput the sysAppearance\nput the systemAppearance",
+    )
+    .unwrap();
+    // sysAppearance (library) calls systemAppearance, which finds ours.
+    assert_eq!(out, vec!["blue gray", "blue gray"]);
+}
+
+#[test]
+fn an_object_s_handler_overrides_the_library_too() {
+    let out = run_informed(
+        "set the script of this card to \"function systemVersion; return 99; end systemVersion\"\nput the systemVersion",
+    )
+    .unwrap();
+    assert_eq!(out, vec!["99"]);
+}
+
+#[test]
+fn only_the_library_may_call_host_info() {
+    let err = run_informed("put hostInfo(\"appearance\")").unwrap_err();
+    assert!(err.message.contains("standard library"), "{}", err.message);
+    let err =
+        run_informed("function peek\n  return hostInfo(\"appearance\")\nend peek\nput peek()")
+            .unwrap_err();
+    assert!(err.message.contains("standard library"), "{}", err.message);
+}
+
+#[test]
+fn loading_a_script_never_changes_the_library() {
+    let mut interp = Interpreter::new();
+    let mut host = Informed::default();
+    interp
+        .run_source(
+            "function systemVersion\n  return 1\nend systemVersion",
+            &mut host,
+        )
+        .unwrap();
+    // Ours shadows the library's, but the library still has its own.
+    assert!(interp
+        .library_handlers()
+        .iter()
+        .any(|n| n == "systemVersion"));
+    interp
+        .run_source("put the systemVersion", &mut host)
+        .unwrap();
+    assert_eq!(host.0.out, vec!["1"]);
+}
+
+#[test]
+fn a_bare_engine_has_no_library() {
+    let mut interp = Interpreter::bare();
+    let mut host = Informed::default();
+    assert!(interp.library_handlers().is_empty());
+    let err = interp
+        .run_source("put the systemAppearance", &mut host)
+        .unwrap_err();
+    assert!(err.message.contains("Can't understand"), "{}", err.message);
+    // The core language still works.
+    interp.run_source("put 1 + 1", &mut host).unwrap();
+    assert_eq!(host.0.out, vec!["2"]);
+}
+
+#[test]
+fn the_library_does_the_go_menu_items() {
+    let script = r#"
+create card "Two"
+create card "Three"
+go first card
+doMenu "Next"
+put the name of this card
+doMenu "Last Card"
+put the name of this card
+doMenu "Prev"
+put the name of this card
+doMenu "New Card"
+put the number of cards
+doMenu "Nothing like this"
+put "still here"
+"#;
+    assert_eq!(run(script), vec!["Two", "Three", "Two", "4", "still here"]);
+}
+
+#[test]
+fn a_stack_s_own_do_menu_comes_before_the_library_s() {
+    let script = r#"
+create card "Two"
+go first card
+set the script of this stack to "on doMenu p; put mine && p; end doMenu"
+doMenu "Next"
+put the number of this card
+"#;
+    assert_eq!(run(script), vec!["mine Next", "1"]);
+}

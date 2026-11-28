@@ -293,6 +293,9 @@ pub struct Handler {
     pub code: Vec<Op>,
     /// The source line of each op, for error messages.
     pub lines: Vec<usize>,
+    /// A standard library handler (LIB-4): it may call `hostInfo`, and its
+    /// line numbers belong to the library, not to the script being run.
+    pub trusted: bool,
 }
 
 pub fn compile_handler(name: &str, params: &[String], body: &[Stmt]) -> Handler {
@@ -312,6 +315,7 @@ pub fn compile_handler(name: &str, params: &[String], body: &[Stmt]) -> Handler 
         params: params.to_vec(),
         code: c.code,
         lines: c.lines,
+        trusted: false,
     }
 }
 

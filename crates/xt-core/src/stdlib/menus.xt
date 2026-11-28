@@ -1,0 +1,23 @@
+-- The xTalk Standard Library: what the standard menu items do (MNU-14).
+--
+-- Choosing a menu item that has no menu message and no menuPick handler
+-- sends doMenu to the current card (MNU-8). A stack's own doMenu handler
+-- comes first; this one, at the end of the message path, carries out the
+-- HyperCard Go-menu items that need nothing from the host, and passes
+-- everything else on.
+
+on doMenu pItem, pMenu
+  if pItem is "Next" or pItem is "Next Card" then
+    go next card
+  else if pItem is "Prev" or pItem is "Previous" or pItem is "Prev Card" or pItem is "Previous Card" then
+    go previous card
+  else if pItem is "First" or pItem is "First Card" then
+    go first card
+  else if pItem is "Last" or pItem is "Last Card" then
+    go last card
+  else if pItem is "New Card" then
+    create card
+  else
+    pass doMenu
+  end if
+end doMenu

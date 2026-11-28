@@ -55,6 +55,9 @@ struct WebHost {
     /// The screen's size, from the page (WIN-4): the browser window, or the
     /// page's screen area.
     screen: (u32, u32),
+    /// What the page told us about the system, for `hostInfo` (LIB-4):
+    /// for example `appearance`, from the browser's light or dark setting.
+    info: std::collections::HashMap<String, String>,
 }
 
 impl WebHost {
@@ -83,6 +86,10 @@ impl Host for WebHost {
     /// wait until it closes (WIN-11).
     fn shows_windows(&self) -> bool {
         true
+    }
+
+    fn host_info(&mut self, key: &str) -> Option<String> {
+        self.info.get(key).cloned()
     }
 
     fn screen_rect(&self) -> String {
@@ -248,6 +255,23 @@ impl Engine {
     }
 
     /// The page's screen size changed (WIN-4).
+    /// The page tells the engine about the system: the input is a JSON
+    /// object such as `{"appearance": "dark"}` (LIB-4). Keys given replace
+    /// the ones known; others stay.
+    pub fn set_host_info(&mut self, request: &str) -> String {
+        match parse_request(request) {
+            Ok(r) => {
+                for (key, value) in r.iter() {
+                    self.host
+                        .info
+                        .insert(key.to_string(), value.text().to_string());
+                }
+                self.answer("set", None)
+            }
+            Err(err) => self.error(&err),
+        }
+    }
+
     pub fn set_screen(&mut self, width: u32, height: u32) -> String {
         self.host.screen = (width, height);
         self.answer("set", None)
@@ -411,6 +435,13 @@ pub extern "C" fn xt_set_property() -> i32 {
 #[no_mangle]
 pub extern "C" fn xt_screen(width: u32, height: u32) -> i32 {
     call(|engine, _| engine.set_screen(width, height))
+}
+
+/// What the page knows about the system: the input is a JSON object, such
+/// as `{"appearance": "dark"}`, for the standard library's `hostInfo`.
+#[no_mangle]
+pub extern "C" fn xt_host_info() -> i32 {
+    call(|engine, text| engine.set_host_info(text))
 }
 
 /// A window action: the input is `{"action", "ref", "rect"}`. Then `xt_run`.

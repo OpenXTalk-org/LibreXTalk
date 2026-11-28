@@ -1,0 +1,18 @@
+-- The xTalk Standard Library: system information (CLAUDE.md 5.3).
+--
+-- Each function here reads like a property: `the systemAppearance`.
+-- Only library handlers may call hostInfo(), which asks the host; an
+-- answer the host doesn't know is empty.
+
+function systemAppearance
+  return hostInfo("appearance")
+end systemAppearance
+
+-- A synonym, as HyperCard-era scripts spell it.
+function sysAppearance
+  return systemAppearance()
+end sysAppearance
+
+function systemVersion
+  return hostInfo("systemVersion")
+end systemVersion

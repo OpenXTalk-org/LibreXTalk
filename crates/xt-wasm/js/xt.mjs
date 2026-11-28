@@ -75,6 +75,15 @@ export class XtEngine {
     return this.#call("xt_view").view;
   }
 
+  /**
+   * Tell the engine about the system, for the standard library's
+   * `hostInfo`: for example `{ appearance: "dark" }`, which `the
+   * systemAppearance` then reports.
+   */
+  setHostInfo(info) {
+    return this.#call("xt_host_info", JSON.stringify(info));
+  }
+
   /** Tell the engine the screen's size, for `the screenRect`. */
   setScreen(width, height) {
     return this.#call("xt_screen", undefined, Math.max(0, Math.round(width)), Math.max(0, Math.round(height)));

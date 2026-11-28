@@ -134,7 +134,7 @@ These came after the first version of this file and change or extend it. Details
 - Layers talk through narrow traits and data, never through each other's internals.
 - Anything that touches the outside world goes through the `Host` trait. The engine must stay testable with a recording host.
 
-### 5.3 The xTalk Standard Library layer (Decided, not yet built)
+### 5.3 The xTalk Standard Library layer (Decided; first step built 2026-11-28)
 
 The maintainer's description, in summary:
 
@@ -158,6 +158,15 @@ object -> groups -> card -> background -> stack
 ```
 
 Today's code puts loose `on` handlers at the engine level and keeps built-ins in the engine. Moving to the target order is the next big refactor (section 10).
+
+**Built (2026-11-28), step 1 (LIB-1 to LIB-5):**
+
+- **LIB-1** The library is xTalk source in `crates/xt-core/src/stdlib/*.xt`, compiled into the engine with `include_str!` (`stdlib.rs`, `MODULES`). `Interpreter::new()` loads it; `Interpreter::bare()` leaves it out and still runs the core language. `Interpreter::library_handlers()` lists its handlers; `:library` at the `xt` prompt prints them.
+- **LIB-2** Message path: object, groups, card, background, stack, then the handlers a script loaded, then the library, then the native built-ins. A script's or object's handler of the same name wins. The library has its own table, which `load` and `set the script` never touch, so it is immutable. Library handlers run with no `me`, and their errors carry no line number (the lines belong to the library).
+- **LIB-3** `the NAME` with nothing after it calls a function handler `NAME` (message path, then library), so `function sysAppearance` reads as `the sysAppearance`. Before, it was a syntax error. `the NAME of X` is unchanged (built-in function or object property).
+- **LIB-4** `hostInfo(key)` is callable only from a library handler; anywhere else it is an error. It asks `Host::host_info(key)` (default: unknown, so empty). Keys so far: `appearance` (`light`/`dark`) and `systemVersion`. The `xt` host asks macOS (`defaults read -g AppleInterfaceStyle`, `sw_vers -productVersion`) or `uname -r`; the web host is told by the page (`xt_host_info`, `XtEngine.setHostInfo`), which reports the browser's light or dark setting and its changes.
+- **LIB-5** First modules: `system.xt` (`systemAppearance`, its synonym `sysAppearance`, `systemVersion`) and `menus.xt`, a default `on doMenu` that carries out HyperCard's Go-menu items (`Next`, `Prev`/`Previous`, `First`, `Last`, each also with `Card`, and `New Card`) and passes everything else (MNU-14).
+- Not yet: protected names and reserved errors (5.7); `getProp`/`setProp` and `set the NAME to v` reaching a library `setProp`; native Rust modules registered beside xTalk ones; moving built-ins and the `the` special forms into the library; a separate `librextalk-stdlib` crate; documentation metadata per handler; default items needing the host (Cut, Copy, Paste, Undo, Quit).
 
 **`the NAME` resolution (target design).** The parser should produce a generic "the NAME [of X]" node and the VM resolves it at run time, so the parser needs no hard-coded list of names. Resolution order:
 
@@ -637,7 +646,7 @@ Two models, one set of menus underneath. Both are as remembered from LiveCode's 
 
 - Plain `do <xTalk text>` and `value()`; foreign languages other than shells.
 - `getProp`/`setProp` handlers, `local`, `repeat for each` over lines/words/items/chars of text, `switch` (arrays are done, including array properties and saving them in stack files: the value type, subscripts, keys, element counts, `is an array`, `repeat for each key|element`, `delete variable`, literals, `split`/`combine`; section 7).
-- The standard library layer, `hostInfo`, native module registry, the refactor into `librextalk-*` crates.
+- The rest of the standard library layer (step 1 is built, 5.3): native module registry, protected names, `setProp` from `set the NAME`, the refactor into `librextalk-*` crates.
 - Timers (`send ... in n seconds`), arguments on `send`, `dispatch`.
 - `byte` chunks, tabular chunks, `^`, block comments `/* */` (the spec lists them; the lexer does not support them), date and time formatting (`the date`, `the time`).
 - Toolkit trait and any GUI. Scripted `part` definitions. The binary `.xtstack` form, binary data in stack files, and substacks (the text form `.xtstack.html` is done, 5.17). Extension ABI and FFI. Packager. Legacy import.

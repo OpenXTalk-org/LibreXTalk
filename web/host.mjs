@@ -59,6 +59,11 @@ export class BrowserHost {
     return this.engine.setProperty(ref, name, value);
   }
 
+  /** What the page knows about the system, for the standard library. */
+  setHostInfo(info) {
+    return this.engine.setHostInfo(info);
+  }
+
   /** The screen's size changed (the page's screen area). */
   setScreen(width, height) {
     return this.engine.setScreen(width, height);
