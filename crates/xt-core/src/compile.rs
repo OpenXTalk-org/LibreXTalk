@@ -256,6 +256,12 @@ pub enum MenuOp {
     DoMenu {
         has_menu: bool,
     },
+    /// Pops the item, then the menu; pushes the property (MNU-10).
+    GetItem(ItemProp),
+    /// Pops the item, the menu, then the value (MNU-10).
+    SetItem(ItemProp),
+    /// Pops the menu; pushes how many items it has (MNU-11).
+    ItemCount,
 }
 
 /// How an object is picked, and so which operands it takes from the stack.
@@ -638,6 +644,17 @@ impl Compiler {
                             on: *on,
                             has_item: item.is_some(),
                         }
+                    }
+                    MenuCmd::SetItem {
+                        prop,
+                        item,
+                        menu,
+                        value,
+                    } => {
+                        self.expr(value);
+                        self.expr(menu);
+                        self.expr(item);
+                        MenuOp::SetItem(*prop)
                     }
                     MenuCmd::DoMenu { item, menu } => {
                         self.expr(item);
@@ -1156,6 +1173,15 @@ impl Compiler {
             Expr::Keys(of) => {
                 self.expr(of);
                 self.emit(Op::Keys);
+            }
+            Expr::MenuItemProp { prop, item, menu } => {
+                self.expr(menu);
+                self.expr(item);
+                self.emit(Op::Menu(MenuOp::GetItem(*prop)));
+            }
+            Expr::MenuItemCount(menu) => {
+                self.expr(menu);
+                self.emit(Op::Menu(MenuOp::ItemCount));
             }
             Expr::ElementCount(of) => {
                 self.expr(of);

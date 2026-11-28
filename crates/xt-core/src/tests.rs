@@ -4055,3 +4055,88 @@ fn a_new_script_cannot_start_while_one_waits_for_a_modal_stack() {
         .message
         .contains("still running"));
 }
+
+// ----- menu item properties (MNU-10 to MNU-12) --------------------------------
+
+const VIEW_MENU: &str = r#"
+create menu "View"
+put "Ruler,Grid,Zoom" into menu "View" with menuMessages "showRuler,,zoomIn"
+"#;
+
+#[test]
+fn menu_item_properties_read_and_write_the_item_line() {
+    let script = format!(
+        r#"{VIEW_MENU}
+set the checkMark of menuItem "Ruler" of menu "View" to true
+set the enabled of menuItem 2 of menu "View" to false
+set the commandChar of menuItem "Zoom" of menu "View" to "Z"
+put the checkMark of menuItem 1 of menu "View"
+put the enabled of menuItem "Grid" of menu "View"
+put the commandChar of menuItem 3 of menu "View"
+put the menuMessage of menuItem 3 of menu "View"
+put the text of button "View" of group "Menubar"
+set the name of menuItem 3 of menu "View" to "Zoom & Pan"
+set the checkMark of menuItem 1 of menu "View" to false
+put the name of menuItem 3 of menu "View"
+put the text of button "View" of group "Menubar"
+put the number of menuItems of menu "View"
+"#
+    );
+    assert_eq!(
+        run(&script),
+        vec![
+            "true",
+            "false",
+            "Z",
+            "zoomIn",
+            "!cRuler\n(Grid\nZoom/Z",
+            "Zoom & Pan",
+            "!nRuler\n(Grid\nZoom && Pan/Z",
+            "3",
+        ]
+    );
+}
+
+#[test]
+fn a_menu_message_can_be_set_per_item() {
+    let script = format!(
+        r#"{VIEW_MENU}
+on gridOn
+  put "grid on"
+end gridOn
+set the menuMessage of menuItem "Grid" of menu "View" to "gridOn"
+doMenu "Grid"
+"#
+    );
+    assert_eq!(run(&script), vec!["grid on"]);
+}
+
+#[test]
+fn bad_menu_item_values_are_errors_and_change_nothing() {
+    let err = run_err(&format!(
+        "{VIEW_MENU}\nset the checkMark of menuItem 1 of menu \"View\" to maybe"
+    ));
+    assert!(err.message.contains("true or false"), "{}", err.message);
+    let err = run_err(&format!(
+        "{VIEW_MENU}\nset the commandChar of menuItem 1 of menu \"View\" to \"ab\""
+    ));
+    assert!(err.message.contains("one character"), "{}", err.message);
+    let err = run_err(&format!(
+        "{VIEW_MENU}\nput the color of menuItem 1 of menu \"View\""
+    ));
+    assert!(err.message.contains("no property"), "{}", err.message);
+}
+
+#[test]
+fn setting_the_menu_history_picks_the_item() {
+    let script = r#"
+create button "Size"
+set the style of button "Size" to "menu"
+set the menuMode of button "Size" to "option"
+set the text of button "Size" to "Small" & return & "Large"
+set the script of button "Size" to "on menuPick p; put picked && p; end menuPick"
+set the menuHistory of button "Size" to 2
+put the label of button "Size"
+"#;
+    assert_eq!(run(script), vec!["picked Large", "Large"]);
+}

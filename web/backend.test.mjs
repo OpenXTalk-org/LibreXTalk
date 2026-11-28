@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { XtEngine } from "../crates/xt-wasm/js/xt.mjs";
-import { describe as describeView, describeWindows, menuTree, parseDecorations, parseRect, cssColor } from "./backend.mjs";
+import { describe as describeView, describeWindows, findShortcut, menuTree, parseDecorations, parseRect, cssColor } from "./backend.mjs";
 
 const wasmBytes = await readFile(
   process.env.XT_WASM ??
@@ -287,4 +287,19 @@ set the script of this stack to "on resizeStack w, h; put w & comma & h; end res
   assert.equal(describeWindows(e.view())[0].iconic, false);
   assert.deepEqual(out, ["400,250", "down", "up"]);
   assert.equal(describeWindows(e.view())[0].resizable, true);
+});
+
+test("a shortcut key finds its item in the front window's menubar", async () => {
+  const { e } = await engineWith(`
+create menu "Edit"
+put "Copy,Paste" into menu "Edit"
+set the commandChar of menuItem "Paste" of menu "Edit" to "V"
+set the commandChar of menuItem "Copy" of menu "Edit" to "C"
+set the enabled of menuItem "Copy" of menu "Edit" to false
+`);
+  const view = e.view();
+  const [w] = describeWindows(view);
+  assert.deepEqual(findShortcut(view, "v"), { ref: w.menubar[0].ref, choice: "2" });
+  assert.equal(findShortcut(view, "c"), null, "a disabled item has no shortcut");
+  assert.equal(findShortcut(view, "x"), null);
 });

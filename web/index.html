@@ -221,7 +221,7 @@ import { XtEngine } from "../crates/xt-wasm/js/xt.mjs";
 import { BrowserHost } from "./host.mjs";
 import { StackLibrary } from "./library.mjs";
 import { PageUi } from "./ui.mjs";
-import { renderScreen } from "./backend.mjs";
+import { findShortcut, renderScreen } from "./backend.mjs";
 
 const WASM = "../target/wasm32-unknown-unknown/wasm-release/xt_wasm.wasm";
 const $ = (id) => document.getElementById(id);
@@ -276,6 +276,23 @@ const cardEvents = {
     }
   },
 };
+
+// Menu shortcuts (MNU-13): Command on macOS, Control elsewhere, plus the
+// item's letter, chooses it from the front window's menubar. Keys typed in
+// the script editor stay the editor's.
+document.addEventListener("keydown", (e) => {
+  if (!host || e.altKey || !(e.metaKey || e.ctrlKey)) return;
+  if (e.target === $("script")) return;
+  let found = null;
+  try {
+    found = findShortcut(host.view(), e.key);
+  } catch {
+    return;
+  }
+  if (!found) return;
+  e.preventDefault();
+  cardEvents.pick(found.ref, found.choice);
+});
 
 function showCard() {
   if (!host) return;
