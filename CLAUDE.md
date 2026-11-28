@@ -30,6 +30,7 @@ These came after the first version of this file and change or extend it. Details
 18. **User levels, as in HyperCard** (2026-11-28): an engine-wide mode switch, between and beyond browse and edit, so beginners and non-programmers (pre-teen children, grandparents) can build something interactive and fun, and grow into more advanced features as they learn. Lower levels turn off features that could do damage (such as `shell()`) or that overwhelm. Accessibility for beginners is a goal for the whole project (5.21).
 19. **Two more standard parts are planned** (2026-11-28): a **`player`** (a media playback controller, the "player control" of item 12) and a **`browser`** part that holds a web page in its own context, with a settable `url` and `htmlText`, like the Browser widget of OpenXTalk Beyond (Community engine). Both are defined with `part ... end part` like every other kind (5.19).
 20. **JavaScript in the browser** (2026-11-28): when a stack runs in a browser, `do tJS as javascript` runs JavaScript in that page, and `do tJS as javascript in control tMyBrowser` runs it inside a browser part's own context, as in OpenXTalk Community (5.19).
+21. **Colors in every LiveCode Community format, plus floating point** (2026-11-28): hexadecimal (`#FF0000`), the MetaCard color names (derived long ago from the X11 list), comma-separated triplets and RGBA, and LCB's floating-point form, four numbers from 0.0 to 1.0, where `1.0,0,0,0.5` is full red at 50% opacity. Floating point is meant to render better in higher-fidelity and HDR color spaces. Named color-swatch lists can later be added from GIMP palette files and from OS color lists (5.22).
 
 ---
 
@@ -124,6 +125,7 @@ These came after the first version of this file and change or extend it. Details
 | ViperCard, LiveCode engine | GPL | **Do not use.** |
 | Executor (ctm) | MIT per HyperZebra's notice | Behavior reference only. |
 | "OpenXTalk supported stack file formats" PDF | Written by Seth Morrow (2026-11-19) from OpenXTalk Beyond's GPL engine source (commit d3434c1b). Maintainer-supplied, kept in the repo root, not committed. | **Docs only.** Defines the import and export targets (5.12). Implement from the PDF; never read the source it cites. |
+| X11 color list (`rgb.txt`), the source of the MetaCard color names | Believed X11/MIT (permissive); verify | Docs and data: the name-to-RGB table for the built-in color names (5.22). |
 | ogc-rs and ogc-sys (rust-wii, Rust bindings to devkitPro's libogc) | MIT (ogc-rs). `no_std`, needs nightly Rust. | Candidate for the Wii backend (5.15). Check libogc's and devkitPro's own licenses before depending on them. |
 | luma (rust-wii, "a Rust rewrite of libogc") | Not checked | Possible alternative to libogc bindings. |
 | rust-wiiu book and `wut`/`wups` crates | Not checked | Candidate base for the Wii U target. Verify each crate's license and output format (5.15). |
@@ -532,6 +534,25 @@ The powers HyperCard never had (shells, JavaScript, foreign code) sit above leve
 
 **Open:** the name of level 6, and the beginner and novice profiles inside level 5; whether the levels are a strict ladder or a set of switches with presets; the exact capability list; whether a stack can declare the level it needs ("this stack needs Novice scripting"); how this meets strict and lenient mode (5.7) and reserved words (5.8); and a beginner-first help system (examples in the error messages, a guided first stack).
 
+### 5.22 Colors (maintainer's direction, 2026-11-28; design, not built)
+
+Every color property (`foreColor`, `backColor`, `hiliteColor`, `borderColor`, and the rest) and `answer color` accept the color formats the LiveCode Community engine does, plus LCB's floating-point form.
+
+| Form | Example | Meaning |
+|---|---|---|
+| Hexadecimal | `#FF0000` | red, green, blue, two hex digits each (as `answer color` returns today). Proposed also: `#RGB` and `#RRGGBBAA` with alpha; check what LiveCode accepts |
+| Color name | `red`, `LightSteelBlue`, `gray50` | the MetaCard color names, originally from the X11 color list; case-insensitive, and (proposed) spaces ignored, so `light steel blue` works too |
+| Triplet | `255,0,0` | red, green, blue as whole numbers 0 to 255 |
+| RGBA | `255,0,0,128` | the same plus alpha (opacity), 0 to 255 |
+| Floating point (as in LCB) | `1.0,0,0,0.5` | red, green, blue, and alpha from 0.0 to 1.0: here full red, half transparent over whatever is underneath |
+
+- **Telling triplets from floating point (proposed):** `1,0,0` reads either as almost-black (0 to 255) or as full red (0.0 to 1.0). Rule: a color given as an **array** of three or four numbers, such as the list literal `[1.0, 0, 0, 0.5]` (LCB passes colors as a list), is always floating point; a color given as **text** is 0 to 255, unless any component has a decimal point (`1.0,0,0,0.5`), in which case it is floating point. Alpha defaults to fully opaque.
+- **Inside the engine, colors are floating-point RGBA** (proposed: four `f32`, or `f64`). That keeps everything the formats can say: the OXT stack format stores 16 bits per channel (three `u16`, per the format PDF) plus separate blend levels, 8-bit forms convert without loss, and float leaves room for high-fidelity and HDR rendering. Open: whether to allow values outside 0.0 to 1.0 for extended-range color, and a color-space setting (sRGB by default; later Display P3 or Rec. 2020).
+- **What a color property gives back (open):** the form it was set in (as LiveCode returns a color name when one was set), or one canonical form. Probably the form it was set in, so `set the foreColor to "navy"` reads back `navy`.
+- **Named color lists:** the built-in names come from the X11 list (the X11 `rgb.txt`, believed to be under the permissive X11/MIT license; check, and record it in the source register). Later, more named swatch lists can be added from GIMP palette files (`.gpl`, a plain-text format of `R G B name` lines) and from OS color lists, such as the macOS system color lists (`NSColorList`). Proposed: a `colorNames` function, as in LiveCode, listing the names known.
+- **Backends:** the HTML5 backend writes colors as CSS `rgb()`/`color()` values, which accept floating point and wide-gamut color spaces; drawn backends work in float.
+- **OXT import and export:** stored colors (`u16` triplets plus color names) and blend levels map onto float RGBA and back; gradients store `0xAARRGGBB` words (format PDF).
+
 ---
 
 ## 6. Implementation status (as of this file)
@@ -665,6 +686,7 @@ The full spec lives in two Claude Docs documents that the other account cannot o
 26. **Data formats:** the JSON mapping rules and OXT's exact function signatures; the binary data value and its conversions; the compression library; the XML form of objects; how closely revZip and revXML can be matched (5.20).
 27. **User levels:** names and number of levels, ladder or switches, the capability list, the ceiling rule, and how they meet strict/lenient mode (5.21).
 28. **Player and browser parts:** property and message names, time units, `htmlText` read-back, the page-to-xTalk bridge, and per-part permissions (5.19).
+29. **Colors:** telling triplets from floating point, `#RGB` and `#RRGGBBAA`, values outside 0 to 1 and color spaces, what a color property reads back, and the named color lists (5.22).
 
 **Decided in the conversation (do not reopen without asking)**
 
