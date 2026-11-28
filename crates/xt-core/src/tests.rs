@@ -4,7 +4,9 @@ use std::time::Duration;
 
 use std::collections::HashMap;
 
-use crate::{DialogRequest, Host, HostReply, Interpreter, PartNode, Pending, Status, XtError};
+use crate::{
+    Array, DialogRequest, Host, HostReply, Interpreter, PartNode, Pending, Status, Value, XtError,
+};
 
 #[derive(Default)]
 struct Capture {
@@ -2265,4 +2267,119 @@ put the name of b
     assert!(run_err(script)
         .message
         .contains("button id 3 of stack id 2 no longer exists"));
+}
+
+// ----- the value type: text or array (VAL-10 to VAL-15) ----------------------
+
+/// An array {"name": "Ada", "langs": {"1": "xTalk", "2": "Rust"}}, built in
+/// Rust because there is no array syntax yet.
+fn sample_array() -> Value {
+    let mut langs = Array::new();
+    langs.set("1", Value::from("xTalk"));
+    langs.set("2", Value::from("Rust"));
+    let mut person = Array::new();
+    person.set("name", Value::from("Ada"));
+    person.set("langs", Value::from(langs));
+    Value::from(person)
+}
+
+/// Run `src` with the variable `a` holding the sample array.
+fn with_array(src: &str) -> (Interpreter, Capture) {
+    let mut interp = Interpreter::new();
+    interp.set_variable("a", sample_array()).unwrap();
+    let mut host = Capture::default();
+    interp
+        .run_source(src, &mut host)
+        .expect("script should run");
+    (interp, host)
+}
+
+#[test]
+fn an_array_survives_put_get_and_globals() {
+    let (interp, _) = with_array(
+        r#"
+put a into b
+get b
+put it into c
+global g
+put c into g
+"#,
+    );
+    for name in ["b", "c", "it", "g"] {
+        assert_eq!(
+            interp.variable(name),
+            Some(sample_array()),
+            "variable {name}"
+        );
+    }
+}
+
+#[test]
+fn an_array_passes_through_handlers_and_the_result() {
+    let (interp, _) = with_array(
+        r#"
+function same x
+  return x
+end same
+on keep x
+  return x
+end keep
+put same(a) into b
+keep a
+put the result into c
+"#,
+    );
+    assert_eq!(interp.variable("b"), Some(sample_array()));
+    assert_eq!(interp.variable("c"), Some(sample_array()));
+}
+
+#[test]
+fn an_array_used_as_text_is_empty() {
+    let (_, host) = with_array(
+        r#"
+put a
+put a & "x"
+put the length of a
+put a is empty
+"#,
+    );
+    assert_eq!(host.out, vec!["", "x", "0", "true"]);
+}
+
+#[test]
+fn built_in_functions_see_an_array_argument_as_empty_text() {
+    let (_, host) = with_array(
+        r#"
+on report x
+  put "[" & param(1) & "]"
+end report
+report a
+"#,
+    );
+    assert_eq!(host.out, vec!["[]"]);
+}
+
+#[test]
+fn putting_text_before_or_after_an_array_makes_text() {
+    let (interp, _) = with_array("put \"x\" after a");
+    assert_eq!(interp.variable("a"), Some(Value::from("x")));
+}
+
+#[test]
+fn the_prompt_lists_an_array_as_an_array() {
+    let (interp, _) = with_array("put 1 into n");
+    let vars = interp.variables();
+    assert!(vars.contains(&("a".to_string(), "(an array of 2 entries)".to_string())));
+    assert!(vars.contains(&("n".to_string(), "1".to_string())));
+}
+
+#[test]
+fn set_variable_refuses_constants() {
+    let mut interp = Interpreter::new();
+    assert!(interp
+        .set_variable("Empty", Value::from("x"))
+        .unwrap_err()
+        .message
+        .contains("constant"));
+    assert_eq!(interp.variable("never set"), None);
 }

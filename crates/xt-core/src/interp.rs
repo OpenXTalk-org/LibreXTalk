@@ -21,6 +21,7 @@ use crate::error::XtError;
 use crate::objects::{kind_name, ObjId, PartNode, World};
 use crate::parser::parse_script;
 use crate::shell;
+use crate::value::Value;
 
 /// The most handlers that may be running at once. This stops a handler that
 /// calls itself forever. The VM keeps its own stack, so it is a script error,
@@ -194,16 +195,16 @@ enum Flow {
 struct Frame {
     handler: Rc<Handler>,
     pc: usize,
-    locals: HashMap<String, String>,
+    locals: HashMap<String, Value>,
     /// Names declared `global` in this handler.
     globals: HashSet<String>,
-    stack: Vec<String>,
+    stack: Vec<Value>,
     /// True if the caller wants a return value (a function call).
     wants_value: bool,
     /// True for the frame that runs loose statements.
     is_main: bool,
     /// The arguments this handler was called with, for `param(n)`.
-    args: Vec<String>,
+    args: Vec<Value>,
     /// Open `try` blocks, innermost last.
     tries: Vec<TryEntry>,
     /// A shell command this handler is waiting for.
@@ -229,7 +230,7 @@ impl Frame {
         handler: Rc<Handler>,
         is_main: bool,
         wants_value: bool,
-        locals: HashMap<String, String>,
+        locals: HashMap<String, Value>,
     ) -> Self {
         Frame {
             handler,
@@ -251,12 +252,12 @@ impl Frame {
 pub struct Interpreter {
     /// Handlers by lowercase name.
     handlers: HashMap<String, Rc<Handler>>,
-    globals: HashMap<String, String>,
+    globals: HashMap<String, Value>,
     /// Variables of loose statements, kept between loads so the prompt remembers them.
-    main_locals: HashMap<String, String>,
+    main_locals: HashMap<String, Value>,
     frames: Vec<Frame>,
     /// `the result`
-    result: String,
+    result: Value,
     /// `the itemDelimiter`
     item_delimiter: String,
     /// State for `any`, a simple xorshift generator.
@@ -287,7 +288,7 @@ impl Interpreter {
             globals: HashMap::new(),
             main_locals: HashMap::new(),
             frames: Vec::new(),
-            result: String::new(),
+            result: Value::default(),
             item_delimiter: ",".to_string(),
             // Seeded from the host's clock on the first `run`.
             rng: 0,
@@ -378,6 +379,33 @@ impl Interpreter {
         self.run_to_end(host)
     }
 
+    /// The value of a variable of the loose statements (the prompt's
+    /// variables), or a global. `None` if it was never set.
+    pub fn variable(&self, name: &str) -> Option<Value> {
+        let key = name.to_lowercase();
+        self.main_locals
+            .get(&key)
+            .or_else(|| self.globals.get(&key))
+            .cloned()
+    }
+
+    /// Set a variable of the loose statements, for a host that hands a
+    /// script data, such as an array built from JSON (VAL-15). Refused
+    /// while a script is running, because the loose statements' variables
+    /// then belong to its running frame.
+    pub fn set_variable(&mut self, name: &str, value: impl Into<Value>) -> Result<(), XtError> {
+        if !self.frames.is_empty() {
+            return Err(XtError::new("A script is still running"));
+        }
+        if is_constant(name) {
+            return Err(XtError::new(format!(
+                "{name} is a constant and can't be set"
+            )));
+        }
+        self.main_locals.insert(name.to_lowercase(), value.into());
+        Ok(())
+    }
+
     /// Variables as (name, value) pairs, sorted by name. Loop counters are hidden.
     pub fn variables(&self) -> Vec<(String, String)> {
         let mut list: Vec<(String, String)> = self
@@ -385,7 +413,7 @@ impl Interpreter {
             .iter()
             .chain(self.globals.iter())
             .filter(|(name, _)| !name.starts_with('#'))
-            .map(|(k, v)| (k.clone(), v.clone()))
+            .map(|(k, v)| (k.clone(), describe_value(v)))
             .collect();
         list.sort();
         list
@@ -436,7 +464,8 @@ impl Interpreter {
         match op {
             Op::Push(s) => self.push(s),
             Op::Load(name) => {
-                let v = self.read_var(&name);
+                // The whole value, so an array survives `put a into b`.
+                let v = self.read_value(&name);
                 self.push(v);
             }
             Op::The(name) => match name.to_lowercase().as_str() {
@@ -496,7 +525,7 @@ impl Interpreter {
                 self.write_var(&name, updated);
             }
             Op::Store(name) => {
-                let v = self.pop()?;
+                let v = self.pop_value()?;
                 self.write_var(&name, v);
             }
             Op::StoreBefore(name) => {
@@ -670,7 +699,7 @@ impl Interpreter {
                         self.frame_mut().job = None;
                         let output = result?;
                         self.write_var("it", output.stdout);
-                        self.result = output.status.to_string();
+                        self.result = output.status.to_string().into();
                     }
                 }
             }
@@ -868,11 +897,21 @@ impl Interpreter {
         self.frames.last_mut().expect("a handler is running")
     }
 
-    fn push(&mut self, value: String) {
-        self.frame_mut().stack.push(value);
+    /// Push a value. Text converts on its own (`impl Into<Value>`), so most
+    /// ops can keep pushing a `String`.
+    fn push(&mut self, value: impl Into<Value>) {
+        self.frame_mut().stack.push(value.into());
     }
 
+    /// Pop a value as text: what almost every op works on. An array becomes
+    /// empty text (VAL-12).
     fn pop(&mut self) -> Result<String, XtError> {
+        Ok(self.pop_value()?.into_text())
+    }
+
+    /// Pop a whole value, array or text, for the few ops that pass values
+    /// along unchanged: storing, calling, and returning.
+    fn pop_value(&mut self) -> Result<Value, XtError> {
         self.frame_mut()
             .stack
             .pop()
@@ -932,9 +971,10 @@ impl Interpreter {
         wants_value: bool,
         host: &mut dyn Host,
     ) -> Result<(), XtError> {
+        // Arguments keep their whole value, so an array can be passed.
         let mut args = Vec::with_capacity(argc);
         for _ in 0..argc {
-            args.push(self.pop()?);
+            args.push(self.pop_value()?);
         }
         args.reverse();
 
@@ -963,21 +1003,24 @@ impl Interpreter {
                             args.len()
                         )));
                     }
-                    if !host.allow_shell("shell", &args[0]) {
+                    let command = args[0].text();
+                    if !host.allow_shell("shell", command) {
                         return Err(XtError::new("The host does not allow shell commands"));
                     }
-                    let output = shell::run_blocking("shell", &args[0])?;
-                    self.result = output.status.to_string();
+                    let output = shell::run_blocking("shell", command)?;
+                    self.result = output.status.to_string().into();
                     self.push(output.stdout);
                     return Ok(());
                 }
                 // No handler of that name: try the built-in functions.
                 if wants_value && builtins::is_builtin(name) {
                     let rand = self.next_random();
+                    // Built-in functions work on text.
                     let (handler_name, handler_args) = match self.frames.last() {
-                        Some(f) => (f.handler.name.clone(), f.args.clone()),
+                        Some(f) => (f.handler.name.clone(), texts(&f.args)),
                         None => (String::new(), Vec::new()),
                     };
+                    let args = texts(&args);
                     let ctx = builtins::CallContext {
                         handler_name: &handler_name,
                         args: &handler_args,
@@ -998,7 +1041,7 @@ impl Interpreter {
     fn push_handler_frame(
         &mut self,
         handler: Rc<Handler>,
-        args: Vec<String>,
+        args: Vec<Value>,
         me: Option<ObjId>,
         target: Option<ObjId>,
         wants_value: bool,
@@ -1098,7 +1141,7 @@ impl Interpreter {
         // Nobody else handles it. A function that passed has no value.
         if wants_value {
             if let Some(caller) = self.frames.last_mut() {
-                caller.stack.push(String::new());
+                caller.stack.push(Value::default());
             }
         }
         Ok(())
@@ -1431,11 +1474,11 @@ impl Interpreter {
         match reply {
             Some(text) => {
                 self.write_var("it", text);
-                self.result = String::new();
+                self.result = Value::default();
             }
             None => {
                 self.write_var("it", String::new());
-                self.result = "Cancel".to_string();
+                self.result = "Cancel".into();
             }
         }
     }
@@ -1558,7 +1601,7 @@ impl Interpreter {
     }
 
     fn do_return(&mut self) -> Result<(), XtError> {
-        let value = self.pop()?;
+        let value = self.pop_value()?;
         let finished = match self.frames.pop() {
             Some(f) => f,
             None => return Ok(()),
@@ -1588,7 +1631,7 @@ impl Interpreter {
 
     // ----- variables -------------------------------------------------------
 
-    fn lookup_var(&self, key: &str) -> Option<String> {
+    fn lookup_var(&self, key: &str) -> Option<Value> {
         let frame = self.frames.last()?;
         if frame.globals.contains(key) {
             self.globals.get(key).cloned()
@@ -1599,20 +1642,26 @@ impl Interpreter {
 
     /// Constants first, then variables. A name that is neither evaluates to
     /// itself, as in classic HyperTalk (spec VAL-8 is still open).
-    fn read_var(&self, name: &str) -> String {
+    /// A variable's whole value, so an array stays an array. Constants come
+    /// first; a name that is neither evaluates to itself, as in classic
+    /// HyperTalk.
+    fn read_value(&self, name: &str) -> Value {
         if let Some(c) = constant(name) {
-            return c;
+            return Value::Text(c);
         }
         self.lookup_var(&name.to_lowercase())
-            .unwrap_or_else(|| name.to_string())
+            .unwrap_or_else(|| Value::Text(name.to_string()))
     }
 
-    /// The stored value of a variable, or empty if it was never assigned.
+    /// The stored text of a variable, or empty if it was never assigned.
     fn stored(&self, name: &str) -> String {
-        self.lookup_var(&name.to_lowercase()).unwrap_or_default()
+        self.lookup_var(&name.to_lowercase())
+            .unwrap_or_default()
+            .into_text()
     }
 
-    fn write_var(&mut self, name: &str, value: String) {
+    fn write_var(&mut self, name: &str, value: impl Into<Value>) {
+        let value = value.into();
         let key = name.to_lowercase();
         let is_global = self.frames.last().is_some_and(|f| f.globals.contains(&key));
         if is_global {
@@ -1624,6 +1673,19 @@ impl Interpreter {
 }
 
 // ----- values ----------------------------------------------------------------
+
+/// Values as text, for code that works on text (built-in functions).
+fn texts(values: &[Value]) -> Vec<String> {
+    values.iter().map(|v| v.text().to_string()).collect()
+}
+
+/// A value as `:vars` shows it: the text, or a note that it is an array.
+fn describe_value(value: &Value) -> String {
+    match value {
+        Value::Text(text) => text.clone(),
+        Value::Array(array) => format!("(an array of {} entries)", array.len()),
+    }
+}
 
 /// The value of a constant, if `name` is one. Constants are case-insensitive.
 /// `return`, `cr`, `linefeed`, and `lf` are all the same character: a newline
