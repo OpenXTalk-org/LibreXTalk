@@ -2612,9 +2612,9 @@ fn array_syntax_errors() {
     assert!(run_err("put 1 into empty[\"x\"]")
         .message
         .contains("constant"));
-    assert!(run_err("repeat for each word w in x\nend repeat")
+    assert!(run_err("repeat for each thing w in x\nend repeat")
         .message
-        .contains("Expected 'key' or 'element'"));
+        .contains("Expected key, element, line"));
 }
 
 // ----- array and list literals (ARR-8, ARR-9) ---------------------------------
@@ -4379,4 +4379,117 @@ put the speed
 fn setting_an_unknown_global_property_is_still_an_error() {
     let err = run_err("set the warpFactor to 9");
     assert!(err.message.contains("Can't set"), "{}", err.message);
+}
+
+// ----- local and script locals (VAR-1, VAR-2) ---------------------------------
+
+#[test]
+fn a_declared_local_starts_empty_or_with_its_value() {
+    let script = r#"
+on demo
+  local tName, tCount = 3
+  put "[" & tName & "]" && tCount
+  put tName                       -- empty, not its own name
+end demo
+demo
+"#;
+    assert_eq!(run(script), vec!["[] 3", ""]);
+}
+
+#[test]
+fn locals_belong_to_one_call() {
+    let script = r#"
+on bump
+  local n = 0
+  add 1 to n
+  put n
+end bump
+bump
+bump
+"#;
+    assert_eq!(run(script), vec!["1", "1"]);
+}
+
+#[test]
+fn script_locals_are_shared_by_an_object_s_handlers() {
+    let script = r#"
+create button "Counter"
+set the script of button "Counter" to "local sCount = 10" & return & "on mouseUp; add 1 to sCount; put sCount; end mouseUp" & return & "on reset; put 0 into sCount; end reset"
+send mouseUp to button "Counter"
+send mouseUp to button "Counter"
+send reset to button "Counter"
+send mouseUp to button "Counter"
+"#;
+    assert_eq!(run(script), vec!["11", "12", "1"]);
+}
+
+#[test]
+fn a_handler_s_own_local_hides_a_script_local() {
+    let script = r#"
+create button "B"
+set the script of button "B" to "local sX = 1" & return & "on mouseUp; local sX = 5; put sX; end mouseUp" & return & "on peek; put sX; end peek"
+send mouseUp to button "B"
+send peek to button "B"
+"#;
+    assert_eq!(run(script), vec!["5", "1"]);
+}
+
+#[test]
+fn an_object_script_may_hold_only_handlers_and_locals() {
+    let err = run_err("create button \"B\"\nset the script of button \"B\" to \"put 1\"");
+    assert!(
+        err.message.contains("local declarations"),
+        "{}",
+        err.message
+    );
+    let err = run_err("create button \"B\"\nset the script of button \"B\" to \"local x = 1 + 1\"");
+    assert!(
+        err.message.contains("number or quoted text"),
+        "{}",
+        err.message
+    );
+}
+
+// ----- repeat for each over text (CTL-8) --------------------------------------
+
+#[test]
+fn repeat_for_each_walks_lines_words_items_and_chars() {
+    let script = r#"
+put "a b" & return & "c" into tText
+repeat for each line tLine in tText
+  put "line:" & tLine
+end repeat
+repeat for each word w in "one  two"
+  put w
+end repeat
+repeat for each item i in "x,y"
+  put i
+end repeat
+put empty into tOut
+repeat for each char c in "héllo"
+  put c & "." after tOut
+end repeat
+put tOut
+"#;
+    assert_eq!(
+        run(script),
+        vec!["line:a b", "line:c", "one", "two", "x", "y", "h.é.l.l.o."]
+    );
+}
+
+#[test]
+fn repeat_for_each_takes_the_text_once() {
+    let script = r#"
+put "a,b,c" into t
+set the itemDelimiter to ","
+repeat for each item i in t
+  put "z" into t
+  if i is "b" then next repeat
+  put i
+end repeat
+repeat for each line l in empty
+  put "never"
+end repeat
+"#;
+    assert_eq!(run(script), vec!["a", "c"]);
 }

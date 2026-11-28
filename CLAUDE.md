@@ -636,6 +636,8 @@ Two models, one set of menus underneath. Both are as remembered from LiveCode's 
 - Lexer, parser, compiler, VM, REPL, `xt run`.
 - Commands: `put` (`into`/`before`/`after`), `get`, `set the itemDelimiter to`, `set the <prop> of <object> to`, `add`/`subtract`/`multiply`/`divide`, `delete` (chunks and objects), `return`, `global`, `exit` (handler, `repeat`, `to top`), `next repeat`, `wait`, `try`/`catch`/`end try`, `throw`, `answer`, `ask`, the dialog forms `answer file|folder|color|effect|record` and `ask file` (5.16), `do <text> as <shell>`, `create`, `go`, `send`, `pass`, `show`, `hide`.
 - Control flow: one-line and block `if`/`then`/`else`/`else if`/`end if`, including HyperTalk's one-line `if ... then ...` with `else` on the next line (an `else` statement, an `else` block closed by `end if`, or `else if`) (CTL-7); `repeat forever | while | until | N times | with i = a to|down to b`.
+- **Variables (built 2026-11-28):** `local a, b = 5` declares handler locals that start empty (or with the value given) instead of evaluating to their own names; a second `local` of the same name in the same call keeps the value (VAR-1). Outside the handlers of an object's script, `local sCount = 10` declares a **script local**, shared by that script's handlers and kept between messages; first values must be a number or quoted text; setting the script resets them; they are not saved in stack files; a handler's own local of the same name hides it (VAR-2). An object's script may hold only handlers and `local` declarations.
+- `repeat for each line|word|item|char x in tText` (CTL-8): the pieces are taken once when the loop starts, as for arrays; items use `the itemDelimiter`.
 - Handlers: `on` and `function`, parameters separated by spaces or commas or both, calls in either comma style or space style, `the result`, recursion, `global`.
 - Chunk expressions (section 7).
 - Built-in functions: `abs`, `round`, `trunc`, `sqrt`, `sin`, `cos`, `tan`, `atan`, `ln`, `exp`, `min`, `max`, `random`, `mod`, `div`, `length`, `offset`, `toUpper`, `toLower`, `numToChar`, `charToNum`, `seconds`, `ticks`, `milliseconds`, `param`, `paramCount`, `params`, plus `shell(cmd)`.
@@ -646,7 +648,7 @@ Two models, one set of menus underneath. Both are as remembered from LiveCode's 
 **Not done (do not claim these work)**
 
 - Plain `do <xTalk text>` and `value()`; foreign languages other than shells.
-- `local`, `repeat for each` over lines/words/items/chars of text, `switch` (arrays are done, including array properties and saving them in stack files: the value type, subscripts, keys, element counts, `is an array`, `repeat for each key|element`, `delete variable`, literals, `split`/`combine`; section 7).
+- `switch` (arrays are done, including array properties and saving them in stack files: the value type, subscripts, keys, element counts, `is an array`, `repeat for each key|element`, `delete variable`, literals, `split`/`combine`; section 7).
 - The rest of the standard library layer (step 1 is built, 5.3): native module registry, protected names, `setProp` from `set the NAME`, the refactor into `librextalk-*` crates.
 - Timers (`send ... in n seconds`), arguments on `send`, `dispatch`.
 - `byte` chunks, tabular chunks, `^`, block comments `/* */` (the spec lists them; the lexer does not support them), date and time formatting (`the date`, `the time`).

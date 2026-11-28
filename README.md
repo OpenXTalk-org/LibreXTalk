@@ -104,6 +104,16 @@ Keys ignore case, and `a[1]` is the same element as `a["1"]`. An array where tex
 
 Menu buttons work as in LiveCode too: a button whose `style` is `menu` lists its items in its `text` (`-` for a separator, `(` to disable, `!c` for a check, `/X` for a shortcut, tabs for submenus), and choosing one sends `menuPick`. In the browser, Command or Control plus the letter chooses an item.
 
+## Locals and loops
+
+    local sClicks = 0                  -- in an object's script: kept between messages
+    on mouseUp
+      add 1 to sClicks
+      repeat for each word w in field "Notes"
+        put w
+      end repeat
+    end mouseUp
+
 ## Property handlers
 
     getProp doubled                 -- in the script of button "Score"

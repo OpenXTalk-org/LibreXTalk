@@ -14,8 +14,8 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use crate::ast::{
-    handler_key, BinOp, ChunkKind, DialogForm, EachWhat, ItemProp, ObjKind, Ordinal, Placement,
-    PropHandler, WaitUnit,
+    handler_key, BinOp, ChunkKind, DialogForm, EachWhat, Expr, ItemProp, ObjKind, Ordinal,
+    Placement, PropHandler, StmtKind, WaitUnit,
 };
 use crate::builtins;
 use crate::chunk::{self, Selector};
@@ -851,10 +851,25 @@ impl Interpreter {
                 let value = self.pop_value()?;
                 self.push(bool_text(value.is_array() != negate));
             }
-            Op::EachStart { array, keys, index } => {
-                let list: Vec<Value> = match self.read_value(&array).as_array() {
-                    Some(a) => a.keys().map(Value::from).collect(),
-                    None => Vec::new(),
+            Op::EachStart {
+                array,
+                keys,
+                index,
+                what,
+            } => {
+                let source = self.read_value(&array);
+                let list: Vec<Value> = match (what, source.as_array()) {
+                    // The pieces of the text, taken once, so changing the
+                    // text inside the loop does not change the walk (CTL-8).
+                    (EachWhat::Chunk(kind), _) => {
+                        let text = source.text();
+                        chunk::spans(text, kind, &self.item_delimiter)
+                            .into_iter()
+                            .map(|(a, b)| Value::from(&text[a..b]))
+                            .collect()
+                    }
+                    (_, Some(a)) => a.keys().map(Value::from).collect(),
+                    (_, None) => Vec::new(),
                 };
                 self.write_var(&keys, Array::from_list(list));
                 self.write_var(&index, "0");
@@ -874,7 +889,7 @@ impl Interpreter {
                 match key {
                     Some(key) => {
                         let item = match what {
-                            EachWhat::Key => Value::from(key),
+                            EachWhat::Key | EachWhat::Chunk(_) => Value::from(key),
                             EachWhat::Element => self
                                 .read_value(&array)
                                 .as_array()
@@ -887,6 +902,13 @@ impl Interpreter {
                     }
                     None => self.push(bool_text(false)),
                 }
+            }
+            Op::Local(name) => {
+                let value = self.pop_value()?;
+                let key = name.to_lowercase();
+                let frame = self.frame_mut();
+                frame.globals.remove(&key);
+                frame.locals.entry(key).or_insert(value);
             }
             Op::Global(name) => {
                 let key = name.to_lowercase();
@@ -2132,8 +2154,27 @@ impl Interpreter {
                 .unwrap_or_default();
             XtError::new(format!("The script has an error{place}: {}", e.message))
         })?;
-        if !script.main.is_empty() {
-            return Err(XtError::new("An object's script can only contain handlers"));
+        // Outside its handlers, an object's script may only declare
+        // script locals, with literal first values (VAR-2).
+        let mut script_locals = HashMap::new();
+        for stmt in &script.main {
+            let StmtKind::Local(names) = &stmt.kind else {
+                return Err(XtError::new(
+                    "An object's script can only contain handlers and local declarations",
+                ));
+            };
+            for (name, init) in names {
+                let value = match init {
+                    None => Value::default(),
+                    Some(Expr::Literal(text)) => Value::from(text.as_str()),
+                    Some(_) => {
+                        return Err(XtError::new(format!(
+                            "The script local {name} can only start with a number or quoted text"
+                        )))
+                    }
+                };
+                script_locals.insert(name.to_lowercase(), value);
+            }
         }
         let mut table = HashMap::new();
         for def in &script.handlers {
@@ -2143,6 +2184,7 @@ impl Interpreter {
         match self.world.get_mut(id) {
             Some(obj) => {
                 obj.handlers = table;
+                obj.script_locals = script_locals;
                 obj.props.insert("script".to_string(), Value::from(text));
                 Ok(())
             }
@@ -2957,9 +2999,26 @@ impl Interpreter {
         let frame = self.frames.last()?;
         if frame.globals.contains(key) {
             self.globals.get(key).cloned()
+        } else if let Some(owner) = self.script_local_owner(key) {
+            self.world.get(owner)?.script_locals.get(key).cloned()
         } else {
             frame.locals.get(key).cloned()
         }
+    }
+
+    /// The object whose script local `key` is, when the running handler's
+    /// script declares one and the handler has no local of its own by that
+    /// name (VAR-2).
+    fn script_local_owner(&self, key: &str) -> Option<ObjId> {
+        let frame = self.frames.last()?;
+        let me = frame.me?;
+        if frame.locals.contains_key(key) {
+            return None;
+        }
+        self.world
+            .get(me)
+            .is_some_and(|o| o.script_locals.contains_key(key))
+            .then_some(me)
     }
 
     /// Constants first, then variables. A name that is neither evaluates to
@@ -2982,6 +3041,12 @@ impl Interpreter {
         let is_global = self.frames.last().is_some_and(|f| f.globals.contains(&key));
         let taken = if is_global {
             self.globals.remove(&key)
+        } else if let Some(owner) = self.script_local_owner(&key) {
+            // A script local stays declared: take its value, leave empty.
+            self.world
+                .get_mut(owner)
+                .and_then(|o| o.script_locals.get_mut(&key))
+                .map(std::mem::take)
         } else {
             self.frame_mut().locals.remove(&key)
         };
@@ -3011,6 +3076,10 @@ impl Interpreter {
         let is_global = self.frames.last().is_some_and(|f| f.globals.contains(&key));
         if is_global {
             self.globals.insert(key, value);
+        } else if let Some(owner) = self.script_local_owner(&key) {
+            if let Some(o) = self.world.get_mut(owner) {
+                o.script_locals.insert(key, value);
+            }
         } else {
             self.frame_mut().locals.insert(key, value);
         }

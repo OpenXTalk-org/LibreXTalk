@@ -579,9 +579,11 @@ impl Parser {
                 EachWhat::Key
             } else if self.is_word("element") {
                 EachWhat::Element
+            } else if let Some(kind) = self.word_at(0).and_then(chunk_kind_of) {
+                EachWhat::Chunk(kind)
             } else {
                 return Err(self.err_here(
-                    "Expected 'key' or 'element' here, as in: repeat for each key k in tArray",
+                    "Expected key, element, line, word, item, or char here, as in: repeat for each line tLine in tText",
                 ));
             };
             self.pos += 1;
@@ -730,6 +732,33 @@ impl Parser {
                 }
                 self.pos += 1;
                 Ok(StmtKind::NextRepeat)
+            }
+            // `local a, b = 5` (VAR-1); only when a name follows, so a
+            // handler named `local` can still be called with no arguments.
+            "local" if self.word_at(1).is_some() => {
+                self.pos += 1;
+                let mut names = Vec::new();
+                loop {
+                    if self.word_at(0).is_some_and(is_constant) {
+                        return Err(
+                            self.err_here("That name is a constant and can't be a variable")
+                        );
+                    }
+                    let name = self.take_word()?;
+                    let init = if self.is_op("=") {
+                        self.pos += 1;
+                        Some(self.parse_expr()?)
+                    } else {
+                        None
+                    };
+                    names.push((name, init));
+                    if self.is_op(",") {
+                        self.pos += 1;
+                        continue;
+                    }
+                    break;
+                }
+                Ok(StmtKind::Local(names))
             }
             "global" => {
                 self.pos += 1;
