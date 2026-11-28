@@ -265,6 +265,20 @@ impl Engine {
         }
     }
 
+    /// A menu item was chosen (MNU-3): `request` is JSON, `{"ref": <menu
+    /// button>, "item": <line number, path, or label>}`. Call `run` after.
+    pub fn menu(&mut self, request: &str) -> String {
+        let result = parse_request(request).and_then(|r| {
+            let reference = field(&r, "ref")?;
+            let item = field(&r, "item")?;
+            self.interp.choose_menu_item(&reference, &item)
+        });
+        match result {
+            Ok(()) => self.answer("chosen", None),
+            Err(e) => self.error(&e),
+        }
+    }
+
     /// What the page should show now (BKD-3), as `view` in the answer.
     pub fn view(&mut self) -> String {
         match self.interp.view() {
@@ -390,6 +404,12 @@ pub extern "C" fn xt_screen(width: u32, height: u32) -> i32 {
 #[no_mangle]
 pub extern "C" fn xt_window() -> i32 {
     call(|engine, text| engine.window(text))
+}
+
+/// A menu item was chosen: the input is `{"ref", "item"}`. Then `xt_run`.
+#[no_mangle]
+pub extern "C" fn xt_menu() -> i32 {
+    call(|engine, text| engine.menu(text))
 }
 
 /// What to show now, as `view` in the answer.

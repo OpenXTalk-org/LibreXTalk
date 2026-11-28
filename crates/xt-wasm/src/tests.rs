@@ -227,3 +227,16 @@ fn the_page_sets_the_screen_and_moves_windows() {
         .window(r#"{"action": "fly", "ref": "stack id 1"}"#)
         .contains("Unknown window action"));
 }
+
+#[test]
+fn the_page_chooses_menu_items() {
+    let mut e = Engine::new();
+    e.load("create button \"Edit\"\nset the style of button 1 to \"menu\"\nset the text of button 1 to \"Copy\" & return & \"Paste\"\nset the script of button 1 to \"on menuPick p; put p; end menuPick\"");
+    e.run(NOW);
+    assert!(e.view().contains(r#""menu":[{"#));
+    assert_eq!(
+        e.menu(r#"{"ref": "button id 3 of stack id 1", "item": "Paste"}"#),
+        r#"{"status":"chosen","messages":[]}"#
+    );
+    assert_eq!(e.run(NOW), r#"{"status":"finished","messages":["Paste"]}"#);
+}

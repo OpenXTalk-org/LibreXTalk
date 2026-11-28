@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { XtEngine } from "../crates/xt-wasm/js/xt.mjs";
-import { describe as describeView, describeWindows, parseRect, cssColor } from "./backend.mjs";
+import { describe as describeView, describeWindows, menuTree, parseRect, cssColor } from "./backend.mjs";
 
 const wasmBytes = await readFile(
   process.env.XT_WASM ??
@@ -180,4 +180,61 @@ test("the screen size reaches the screenRect", async () => {
   const out = [];
   await e.runScript("put the screenRect", { message: (t) => out.push(t) });
   assert.deepEqual(out, ["0,0,800,480"]);
+});
+
+test("menu items become a tree", () => {
+  const tree = menuTree([
+    { label: "New", depth: 0 },
+    { label: "Recent", depth: 0 },
+    { label: "a.txt", depth: 1 },
+    { label: "deep", depth: 2 },
+    { label: "b.txt", depth: 1 },
+    { label: "Quit", depth: 0 },
+  ]);
+  assert.deepEqual(tree.map((n) => n.label), ["New", "Recent", "Quit"]);
+  assert.deepEqual(tree[1].children.map((n) => n.label), ["a.txt", "b.txt"]);
+  assert.deepEqual(tree[1].children[0].children.map((n) => n.label), ["deep"]);
+});
+
+test("menu buttons carry their parsed items and mode", async () => {
+  const { e } = await engineWith(`
+create button "Size"
+set the style of button "Size" to "menu"
+set the menuMode of button "Size" to "option"
+set the text of button "Size" to "Small" & return & "(Huge" & return & "-" & return & "!cBold/B"
+`);
+  const [size] = describeView(e.view()).parts;
+  assert.equal(size.menuMode, "option");
+  assert.equal(size.label, "Small", "an option menu shows its first item until one is chosen");
+  assert.deepEqual(
+    size.menu.map((i) => [i.label, i.enabled, i.separator, i.checked, i.shortcut]),
+    [
+      ["Small", true, false, null, ""],
+      ["Huge", false, false, null, ""],
+      ["", false, true, null, ""],
+      ["Bold", true, false, true, "B"],
+    ],
+  );
+  await e.chooseMenuItem(size.ref, "Bold", {});
+  assert.equal(describeView(e.view()).parts[0].label, "Bold");
+});
+
+test("a window shows its stack's menubar above the card", async () => {
+  const { e } = await engineWith(`
+set the rect of this stack to "100,100,400,300"
+create group "Menus"
+create button "File" in group "Menus"
+set the style of button "File" of group "Menus" to "menu"
+set the text of button "File" of group "Menus" to "Open"
+set the menubar of this stack to "Menus"
+set the script of this stack to "on menuPick p; put p; end menuPick"
+`);
+  const [w] = describeWindows(e.view());
+  assert.deepEqual(w.menubar.map((m) => m.label), ["File"]);
+  assert.equal(w.parts.length, 0, "the menubar group is not drawn on the card");
+  // Title bar 30 and menubar 24 above the card area, plus a 1px border.
+  assert.deepEqual(w.box, { left: 99, top: 45, width: 302, height: 256 });
+  const out = [];
+  await e.chooseMenuItem(w.menubar[0].ref, "Open", { message: (t) => out.push(t) });
+  assert.deepEqual(out, ["Open"]);
 });

@@ -14,6 +14,7 @@ mod error;
 mod interp;
 pub mod json;
 mod lexer;
+pub mod menus;
 mod objects;
 mod parser;
 mod shell;

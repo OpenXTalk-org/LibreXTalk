@@ -19,6 +19,7 @@ use crate::chunk::{self, Selector};
 use crate::compile::{compile_handler, Handler, ObjShape, Op, SelShape};
 use crate::error::XtError;
 use crate::json;
+use crate::menus;
 use crate::objects::{kind_name, ObjId, PartNode, World};
 use crate::parser::parse_script;
 use crate::shell;
@@ -1329,9 +1330,20 @@ impl Interpreter {
     /// Send a message to an object and wait for the handler. A message nobody
     /// handles is an error, unless it is a system message or `quiet` is set.
     fn send_message(&mut self, target: ObjId, name: &str, quiet: bool) -> Result<(), XtError> {
+        self.send_message_args(target, name, Vec::new(), quiet)
+    }
+
+    /// `send_message` with arguments, as `menuPick` needs its item.
+    fn send_message_args(
+        &mut self,
+        target: ObjId,
+        name: &str,
+        args: Vec<Value>,
+        quiet: bool,
+    ) -> Result<(), XtError> {
         match self.find_handler(target, name, None) {
             Some((owner, handler)) => {
-                self.push_handler_frame(handler, Vec::new(), owner, Some(target), false)
+                self.push_handler_frame(handler, args, owner, Some(target), false)
             }
             None => {
                 if quiet || is_system_message(name) {
@@ -1873,6 +1885,33 @@ impl Interpreter {
         Ok(())
     }
 
+    /// Choose an item from a menu button, as a click on a menu item does
+    /// (MNU-3). `choice` is the item's line number, its path for a
+    /// submenu item (`Recent|a.txt`), or its label. Sets `the menuHistory`
+    /// to the item's line, and the `label` of an `option` or `comboBox`
+    /// menu to the item, then sends `menuPick` with the item's path to the
+    /// button; the handler runs on the next `run`.
+    pub fn choose_menu_item(&mut self, reference: &str, choice: &str) -> Result<(), XtError> {
+        if !self.frames.is_empty() {
+            return Err(XtError::new("A script is still running"));
+        }
+        let button = self.world.lookup_ref(reference)?;
+        if self.world.get(button).map(|o| o.kind) != Some(ObjKind::Button) {
+            return Err(XtError::new(format!("{reference} is not a menu button")));
+        }
+        let items = menus::parse_menu(&self.world.get_prop(button, "text")?);
+        let item = menus::find_item(&items, choice)
+            .ok_or_else(|| XtError::new(format!("The menu has no item \"{choice}\" to choose")))?
+            .clone();
+        self.world
+            .set_prop(button, "menuhistory", &item.line.to_string())?;
+        let mode = self.world.get_prop(button, "menumode")?.to_lowercase();
+        if mode == "option" || mode == "combobox" {
+            self.world.set_prop(button, "label", &item.label)?;
+        }
+        self.send_message_args(button, "menuPick", vec![Value::from(item.path)], true)
+    }
+
     /// Close a stack's window, as its close button does (WIN-3). The stack
     /// gets `closeStack` on the next `run`; it stays in memory.
     pub fn close_stack(&mut self, reference: &str) -> Result<(), XtError> {
@@ -1981,14 +2020,55 @@ impl Interpreter {
                 Value::from(self.world.get_prop(stack, "visible").unwrap_or_default()),
             );
             window.set("card", self.view_of(card, false)?);
-            window.set("parts", self.parts_on(card)?);
+            // The menubar group is drawn as the window's menubar, not on the
+            // card (MNU-4).
+            let menubar = self.menubar_of(stack, card);
+            let mut menus = Vec::new();
+            if let Some(group) = menubar {
+                let buttons = self
+                    .world
+                    .get(group)
+                    .map(|o| o.children.clone())
+                    .unwrap_or_default();
+                for b in buttons {
+                    if self.world.get(b).map(|o| o.kind) == Some(ObjKind::Button) {
+                        menus.push(self.view_of(b, false)?);
+                    }
+                }
+            }
+            window.set("menubar", Value::from(Array::from_list(menus)));
+            window.set("parts", self.parts_on_except(card, menubar)?);
             windows.push(Value::from(window));
         }
         Ok(Value::from(Array::from_list(windows)))
     }
 
+    /// The group a stack names as its menubar, found among the parts of the
+    /// card it shows and of that card's background.
+    fn menubar_of(&self, stack: ObjId, card: ObjId) -> Option<ObjId> {
+        let name = self.world.get_prop(stack, "menubar").ok()?;
+        if name.is_empty() {
+            return None;
+        }
+        let background = self.world.get(card).and_then(|c| c.background);
+        background
+            .into_iter()
+            .chain([card])
+            .flat_map(|holder| self.world.children_of_kind(holder, ObjKind::Group))
+            .find(|g| {
+                self.world
+                    .get_prop(*g, "name")
+                    .is_ok_and(|n| n.eq_ignore_ascii_case(&name))
+            })
+    }
+
     /// The parts on a card, the background's first, as views.
     fn parts_on(&self, card: ObjId) -> Result<Value, XtError> {
+        self.parts_on_except(card, None)
+    }
+
+    /// The parts on a card, leaving out one (the menubar group).
+    fn parts_on_except(&self, card: ObjId, except: Option<ObjId>) -> Result<Value, XtError> {
         let mut parts = Vec::new();
         let background = self.world.get(card).and_then(|c| c.background);
         for holder in background.into_iter().chain([card]) {
@@ -1998,7 +2078,9 @@ impl Interpreter {
                 .map(|o| o.children.clone())
                 .unwrap_or_default();
             for child in children {
-                parts.push(self.view_of(child, true)?);
+                if Some(child) != except {
+                    parts.push(self.view_of(child, true)?);
+                }
             }
         }
         Ok(Value::from(Array::from_list(parts)))
@@ -2013,6 +2095,15 @@ impl Interpreter {
         );
         item.set("kind", Value::from(kind_name(obj.kind)));
         item.set("props", Value::from(self.world.properties(id)?));
+        // A menu button's items, parsed once here for every backend (MNU-1).
+        if obj.kind == ObjKind::Button
+            && self
+                .world
+                .get_prop(id, "style")?
+                .eq_ignore_ascii_case("menu")
+        {
+            item.set("menu", menu_view(&self.world.get_prop(id, "text")?));
+        }
         if with_parts && obj.kind == ObjKind::Group {
             let mut parts = Vec::new();
             for &child in &obj.children {
@@ -2309,6 +2400,36 @@ fn combine_array(array: &Array, primary: &str, secondary: Option<&str>) -> Resul
 
 fn bool_text(b: bool) -> String {
     if b { "true" } else { "false" }.to_string()
+}
+
+/// A menu's items as a view: each with its `label`, `depth`, `separator`,
+/// `enabled`, `checked` (`true`, `false`, or empty), `shortcut`,
+/// `mnemonic`, `line`, and `path` (MNU-1).
+fn menu_view(text: &str) -> Value {
+    let flag = |b: bool| Value::from(if b { "true" } else { "false" });
+    let items = menus::parse_menu(text).into_iter().map(|i| {
+        let mut a = Array::new();
+        a.set("label", Value::from(i.label));
+        a.set("depth", Value::from(i.depth.to_string()));
+        a.set("separator", flag(i.separator));
+        a.set("enabled", flag(i.enabled));
+        a.set(
+            "checked",
+            Value::from(i.checked.map_or("", |c| if c { "true" } else { "false" })),
+        );
+        a.set(
+            "shortcut",
+            Value::from(i.shortcut.map(String::from).unwrap_or_default()),
+        );
+        a.set(
+            "mnemonic",
+            Value::from(i.mnemonic.map(String::from).unwrap_or_default()),
+        );
+        a.set("line", Value::from(i.line.to_string()));
+        a.set("path", Value::from(i.path));
+        Value::from(a)
+    });
+    Value::from(Array::from_list(items))
 }
 
 /// Values as text, for code that works on text (built-in functions).

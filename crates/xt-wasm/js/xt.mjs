@@ -90,6 +90,13 @@ export class XtEngine {
     await this.#runLoaded(handlers);
   }
 
+  /** Choose a menu item (a line number, `parent|child` path, or label) and
+   *  run the `menuPick` it sends. */
+  async chooseMenuItem(ref, item, handlers = {}) {
+    this.#check(this.#call("xt_menu", JSON.stringify({ ref, item: String(item) })), handlers);
+    await this.#runLoaded(handlers);
+  }
+
   /** Set a property from the page, as a field does when someone types. */
   setProperty(ref, name, value) {
     return this.#check(this.#call("xt_set_property", JSON.stringify({ ref, name, value })), {});
