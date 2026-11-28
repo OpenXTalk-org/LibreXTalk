@@ -30,7 +30,12 @@ pub fn parse_script(src: &str) -> Result<Script, XtError> {
         if p.at_end() {
             break;
         }
-        if (p.is_word("on") || p.is_word("function")) && p.word_at(1).is_some() {
+        if (p.is_word("on")
+            || p.is_word("function")
+            || p.is_word("getprop")
+            || p.is_word("setprop"))
+            && p.word_at(1).is_some()
+        {
             script.handlers.push(p.parse_handler()?);
         } else {
             script.main.push(p.parse_statement()?);
@@ -300,7 +305,14 @@ impl Parser {
     fn parse_handler(&mut self) -> Result<HandlerDef, XtError> {
         let line = self.current_line();
         let is_function = self.is_word("function");
-        self.pos += 1; // `on` or `function`
+        let prop = if self.is_word("getprop") {
+            Some(PropHandler::Get)
+        } else if self.is_word("setprop") {
+            Some(PropHandler::Set)
+        } else {
+            None
+        };
+        self.pos += 1; // `on`, `function`, `getProp`, or `setProp`
         let name = self.take_word()?;
 
         // Parameter names may be separated by commas, spaces, or both (spec HND-11).
@@ -330,6 +342,7 @@ impl Parser {
         Ok(HandlerDef {
             name,
             is_function,
+            prop,
             params,
             body,
             line,

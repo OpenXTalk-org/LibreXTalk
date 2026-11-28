@@ -47,7 +47,7 @@ pub fn load() -> HashMap<String, Rc<Handler>> {
         for def in &script.handlers {
             let mut handler = compile_handler(&def.name, &def.params, &def.body);
             handler.trusted = true;
-            table.insert(def.name.to_lowercase(), Rc::new(handler));
+            table.insert(def.key(), Rc::new(handler));
         }
     }
     table

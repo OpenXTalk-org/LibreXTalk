@@ -14,7 +14,8 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use crate::ast::{
-    BinOp, ChunkKind, DialogForm, EachWhat, ItemProp, ObjKind, Ordinal, Placement, WaitUnit,
+    handler_key, BinOp, ChunkKind, DialogForm, EachWhat, ItemProp, ObjKind, Ordinal, Placement,
+    PropHandler, WaitUnit,
 };
 use crate::builtins;
 use crate::chunk::{self, Selector};
@@ -261,6 +262,21 @@ struct Frame {
     me: Option<ObjId>,
     /// The object the message was first sent to (`the target`).
     target: Option<ObjId>,
+    /// For a `getProp` or `setProp` handler: which property of which
+    /// object it is for (PRP-5, PRP-6).
+    prop_call: Option<PropCall>,
+}
+
+/// What a property handler is handling, so `pass` can carry on with it and,
+/// once nobody else takes it, read or store the property itself.
+#[derive(Clone)]
+struct PropCall {
+    obj: Option<ObjId>,
+    /// The property's name, lowercase.
+    prop: String,
+    kind: PropHandler,
+    /// For `setProp`: the value being set.
+    value: Value,
 }
 
 /// An open `try` block.
@@ -293,6 +309,7 @@ impl Frame {
             job: None,
             me: None,
             target: None,
+            prop_call: None,
         }
     }
 }
@@ -382,8 +399,7 @@ impl Interpreter {
         let script = parse_script(src)?;
         for def in &script.handlers {
             let handler = compile_handler(&def.name, &def.params, &def.body);
-            self.handlers
-                .insert(def.name.to_lowercase(), Rc::new(handler));
+            self.handlers.insert(def.key(), Rc::new(handler));
         }
         if !script.main.is_empty() {
             let handler = compile_handler("<main>", &[], &script.main);
@@ -624,12 +640,34 @@ impl Interpreter {
                 _ => return Err(XtError::new(format!("Unknown property 'the {name}'"))),
             },
             Op::SetProp(name) => {
-                let v = self.pop()?;
+                let value = self.pop_value()?;
+                let base = self
+                    .frames
+                    .last()
+                    .and_then(|f| f.me)
+                    .or(self.world.current_card);
+                let key = handler_key(&name, Some(PropHandler::Set));
+                let found = match base {
+                    Some(start) => self.find_handler(start, &key, None),
+                    None => self.loose_or_library(&key),
+                };
                 if name == "itemdelimiter" {
+                    let v = value.into_text();
                     if v.is_empty() {
                         return Err(XtError::new("The itemDelimiter can't be empty"));
                     }
                     self.item_delimiter = v;
+                } else if let Some((owner, handler)) = found {
+                    // `set the NAME to v` with no object: a `setProp NAME`
+                    // handler on the message path or in the standard
+                    // library takes it (PRP-7).
+                    let call = PropCall {
+                        obj: None,
+                        prop: name.clone(),
+                        kind: PropHandler::Set,
+                        value,
+                    };
+                    self.push_prop_frame(handler, owner, call)?;
                 } else {
                     return Err(XtError::new(format!(
                         "Can't set 'the {name}': only the itemDelimiter can be set so far"
@@ -1086,6 +1124,18 @@ impl Interpreter {
                 if name.eq_ignore_ascii_case("properties") {
                     let array = self.world.properties(id)?;
                     self.push(array);
+                } else if let Some((owner, handler)) =
+                    self.prop_handler(id, &name, PropHandler::Get)
+                {
+                    // A getProp handler answers (PRP-5): its return value
+                    // is the property.
+                    let call = PropCall {
+                        obj: Some(id),
+                        prop: name.clone(),
+                        kind: PropHandler::Get,
+                        value: Value::default(),
+                    };
+                    self.push_prop_frame(handler, owner, call)?;
                 } else {
                     let value = self.world.get_prop_value(id, &name)?;
                     self.push(value);
@@ -1120,6 +1170,18 @@ impl Interpreter {
                     // As in LiveCode, setting the menuHistory chooses that
                     // item: the label follows, and `menuPick` is sent (MNU-12).
                     self.set_menu_history(id, value.text())?;
+                } else if let Some((owner, handler)) =
+                    self.prop_handler(id, &name, PropHandler::Set)
+                {
+                    // A setProp handler decides (PRP-6): the property is
+                    // stored only if the handler passes the message.
+                    let call = PropCall {
+                        obj: Some(id),
+                        prop: name.clone(),
+                        kind: PropHandler::Set,
+                        value,
+                    };
+                    self.push_prop_frame(handler, owner, call)?;
                 } else {
                     self.world.set_prop_value(id, &name, value)?;
                 }
@@ -1326,6 +1388,23 @@ impl Interpreter {
             Some(start) => self.find_handler(start, name, None),
             None => self.loose_or_library(name),
         };
+        // `the NAME` with no handler NAME: a `getProp NAME` handler (PRP-7).
+        if found.is_none() && wants_value && args.is_empty() {
+            let key = handler_key(name, Some(PropHandler::Get));
+            let getter = match base {
+                Some(start) => self.find_handler(start, &key, None),
+                None => self.loose_or_library(&key),
+            };
+            if let Some((owner, handler)) = getter {
+                let call = PropCall {
+                    obj: None,
+                    prop: name.to_lowercase(),
+                    kind: PropHandler::Get,
+                    value: Value::default(),
+                };
+                return self.push_prop_frame(handler, owner, call);
+            }
+        }
         match found {
             Some((owner, handler)) => {
                 self.push_handler_frame(handler, args, owner, base, wants_value)
@@ -1452,6 +1531,50 @@ impl Interpreter {
         self.loose_or_library(&lname)
     }
 
+    /// The getProp or setProp handler for a custom property of `obj`, if
+    /// one is on its message path (PRP-5, PRP-6). Built-in properties never
+    /// go to handlers, and neither does a property whose own handler is
+    /// already running for this object, so a handler can read and set the
+    /// property it handles without calling itself again.
+    fn prop_handler(
+        &self,
+        obj: ObjId,
+        prop: &str,
+        kind: PropHandler,
+    ) -> Option<(Option<ObjId>, Rc<Handler>)> {
+        if !self.world.is_custom_prop(obj, prop) {
+            return None;
+        }
+        let running = self.frames.iter().any(|f| {
+            f.prop_call
+                .as_ref()
+                .is_some_and(|c| c.obj == Some(obj) && c.kind == kind && c.prop == prop)
+        });
+        if running {
+            return None;
+        }
+        self.find_handler(obj, &handler_key(prop, Some(kind)), None)
+    }
+
+    /// Run a property handler: `me` is the object holding it, `the target`
+    /// the object whose property it is. A getProp handler is a function
+    /// call (its return value is the property); a setProp handler gets the
+    /// new value as its parameter.
+    fn push_prop_frame(
+        &mut self,
+        handler: Rc<Handler>,
+        owner: Option<ObjId>,
+        call: PropCall,
+    ) -> Result<(), XtError> {
+        let (args, wants_value) = match call.kind {
+            PropHandler::Get => (Vec::new(), true),
+            PropHandler::Set => (vec![call.value.clone()], false),
+        };
+        self.push_handler_frame(handler, args, owner, call.obj, wants_value)?;
+        self.frame_mut().prop_call = Some(call);
+        Ok(())
+    }
+
     /// After the objects: the handlers a script loaded, then the standard
     /// library (LIB-2). Either way the handler has no `me`.
     fn loose_or_library(&self, name: &str) -> Option<(Option<ObjId>, Rc<Handler>)> {
@@ -1510,21 +1633,46 @@ impl Interpreter {
             wants_value,
             is_main,
             locals,
+            prop_call,
             ..
         } = frame;
         if is_main {
             self.main_locals = locals;
         }
+        // A property handler passes on to the next handler for the same
+        // property (PRP-5, PRP-6).
+        let key = match &prop_call {
+            Some(call) => handler_key(name, Some(call.kind)),
+            None => name.to_string(),
+        };
         if let (Some(owner), Some(target)) = (me, target) {
-            if let Some((new_owner, handler)) = self.find_handler(target, name, Some(owner)) {
-                return self.push_handler_frame(
-                    handler,
-                    args,
-                    new_owner,
-                    Some(target),
-                    wants_value,
-                );
+            if let Some((new_owner, handler)) = self.find_handler(target, &key, Some(owner)) {
+                self.push_handler_frame(handler, args, new_owner, Some(target), wants_value)?;
+                self.frame_mut().prop_call = prop_call;
+                return Ok(());
             }
+        }
+        // Nobody else takes it: the engine reads or stores the property.
+        if let Some(call) = prop_call {
+            match (call.kind, call.obj) {
+                (PropHandler::Get, Some(obj)) => {
+                    let value = self.world.get_prop_value(obj, &call.prop)?;
+                    if let Some(caller) = self.frames.last_mut() {
+                        caller.stack.push(value);
+                    }
+                }
+                (PropHandler::Set, Some(obj)) => {
+                    self.world.set_prop_value(obj, &call.prop, call.value)?;
+                }
+                // A property with no object has nothing to fall back on.
+                (PropHandler::Get, None) => {
+                    if let Some(caller) = self.frames.last_mut() {
+                        caller.stack.push(Value::default());
+                    }
+                }
+                (PropHandler::Set, None) => {}
+            }
+            return Ok(());
         }
         // Nobody else handles it. A function that passed has no value.
         self.passed_out = Some(name.to_lowercase());
@@ -1990,7 +2138,7 @@ impl Interpreter {
         let mut table = HashMap::new();
         for def in &script.handlers {
             let handler = compile_handler(&def.name, &def.params, &def.body);
-            table.insert(def.name.to_lowercase(), Rc::new(handler));
+            table.insert(def.key(), Rc::new(handler));
         }
         match self.world.get_mut(id) {
             Some(obj) => {

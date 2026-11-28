@@ -4275,3 +4275,108 @@ put the number of this card
 "#;
     assert_eq!(run(script), vec!["mine Next", "1"]);
 }
+
+// ----- getProp and setProp handlers (PRP-5 to PRP-7) --------------------------
+
+#[test]
+fn a_getprop_handler_answers_for_a_custom_property() {
+    let script = r#"
+create button "B"
+set the score of button "B" to 7
+set the script of button "B" to "getProp doubled; return the score of me * 2; end doubled"
+put the doubled of button "B"
+put the score of button "B"
+"#;
+    assert_eq!(run(script), vec!["14", "7"]);
+}
+
+#[test]
+fn a_getprop_handler_that_passes_gives_the_stored_value() {
+    let script = r#"
+create button "B"
+set the mood of button "B" to "calm"
+set the script of button "B" to "getProp mood; put asked; pass mood; end mood"
+put the mood of button "B"
+"#;
+    assert_eq!(run(script), vec!["asked", "calm"]);
+}
+
+#[test]
+fn a_setprop_handler_decides_whether_the_property_is_stored() {
+    let script = r#"
+create button "B"
+set the script of button "B" to "setProp count pValue; if pValue < 0 then exit count; pass count; end count"
+set the count of button "B" to 5
+set the count of button "B" to -1
+put the count of button "B"
+"#;
+    assert_eq!(run(script), vec!["5"]);
+}
+
+#[test]
+fn a_property_handler_can_use_its_own_property_without_recursion() {
+    let script = r#"
+create button "B"
+set the script of button "B" to "setProp label2 v; set the label2 of me to toUpper(v); end label2" & return & "getProp label2; return (the label2 of me) && done; end label2"
+set the label2 of button "B" to "hi"
+put the label2 of button "B"
+"#;
+    assert_eq!(run(script), vec!["HI done"]);
+}
+
+#[test]
+fn property_handlers_follow_the_message_path() {
+    // The card holds the handler; the target is the button.
+    let script = r#"
+create button "B"
+set the script of this card to "setProp color2 v; put the name of the target && v; pass color2; end color2"
+set the color2 of button "B" to "red"
+put the color2 of button "B"
+"#;
+    assert_eq!(run(script), vec!["B red", "red"]);
+}
+
+#[test]
+fn built_in_properties_never_go_to_property_handlers() {
+    let script = r#"
+create button "B"
+set the script of button "B" to "setProp rect v; put trapped; end rect" & return & "getProp name; return wrong; end name"
+set the rect of button "B" to "1,2,3,4"
+put the rect of button "B"
+put the name of button "B"
+"#;
+    assert_eq!(run(script), vec!["1,2,3,4", "B"]);
+}
+
+#[test]
+fn getprop_and_a_function_of_the_same_name_live_side_by_side() {
+    let script = r#"
+create button "B"
+set the script of button "B" to "function size; return f; end size" & return & "getProp size; return g; end size" & return & "on mouseUp; put size() && the size of me; end mouseUp"
+send mouseUp to button "B"
+"#;
+    assert_eq!(run(script), vec!["f g"]);
+}
+
+#[test]
+fn global_properties_from_property_handlers() {
+    let script = r#"
+setProp speed v
+  global gSpeed
+  put v * 10 into gSpeed
+end speed
+getProp speed
+  global gSpeed
+  return gSpeed
+end speed
+set the speed to 3
+put the speed
+"#;
+    assert_eq!(run(script), vec!["30"]);
+}
+
+#[test]
+fn setting_an_unknown_global_property_is_still_an_error() {
+    let err = run_err("set the warpFactor to 9");
+    assert!(err.message.contains("Can't set"), "{}", err.message);
+}

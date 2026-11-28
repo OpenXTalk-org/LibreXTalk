@@ -475,9 +475,35 @@ pub enum StmtKind {
 pub struct HandlerDef {
     pub name: String,
     pub is_function: bool,
+    /// `getProp` or `setProp` (PRP-5), else `None` for `on` and `function`.
+    pub prop: Option<PropHandler>,
     pub params: Vec<String>,
     pub body: Vec<Stmt>,
     pub line: usize,
+}
+
+/// Which kind of property handler a definition is (PRP-5).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum PropHandler {
+    Get,
+    Set,
+}
+
+/// The key a handler is filed under in a handler table. Property handlers
+/// get their own keys (`getprop foo`), with a space no handler name can
+/// have, so `getProp foo` and `function foo` can live side by side.
+pub fn handler_key(name: &str, prop: Option<PropHandler>) -> String {
+    match prop {
+        None => name.to_lowercase(),
+        Some(PropHandler::Get) => format!("getprop {}", name.to_lowercase()),
+        Some(PropHandler::Set) => format!("setprop {}", name.to_lowercase()),
+    }
+}
+
+impl HandlerDef {
+    pub fn key(&self) -> String {
+        handler_key(&self.name, self.prop)
+    }
 }
 
 /// A parsed script: handler definitions plus any loose statements, which
