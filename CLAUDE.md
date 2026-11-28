@@ -27,6 +27,7 @@ These came after the first version of this file and change or extend it. Details
 15. **A stack saved as `.xtstack.html` should run as an offline web page**, interactivity included, using a minimal build of the engine compiled to WebAssembly (5.18).
 16. **The browser is a main target and a main test platform** (2026-11-27): WebAssembly/JS/HTML5 builds serve both fused standalone apps and the future IDE. The HTML5 backend may use standard DOM elements and HTML5 APIs (canvas, and so on) for rendering and underlying implementation, working around sandboxing and permission limits as needed (5.18).
 17. **Core data formats besides text** (2026-11-28): JSON (with prettified and minified output), XML, zip-compressed data, base64, and the styled-text forms (`the styledText`, `the RTFText`, `the HTMLText`, GitHub-flavored Markdown). Drop-in replacements for OpenXTalk's externals **mergJSON**, **revZip**, and **revXML**, as compatible as possible, keep scripts portable between libreXTalk, OXT Beyond and LiveCode Community, WebTalk, and others. Syntax includes `JSONToArray`, `ArrayToJSON`, `the JSON of tArray`, `the minified JSON of ...`, `the prettified JSON of ...`, and `the JSON of the properties of <part>`. JSON and XML also describe objects readably; binary data in text-only files is base64, optionally zip-compressed first (5.20).
+18. **User levels, as in HyperCard** (2026-11-28): an engine-wide mode switch, between and beyond browse and edit, so beginners and non-programmers (pre-teen children, grandparents) can build something interactive and fun, and grow into more advanced features as they learn. Lower levels turn off features that could do damage (such as `shell()`) or that overwhelm. Accessibility for beginners is a goal for the whole project (5.21).
 
 ---
 
@@ -467,6 +468,35 @@ The maintainer's list of core data formats besides text, and drop-in replacement
 
 **Suggested order:** (1) JSON with `the JSON of`; (2) `the properties of <part>`, so objects can be written as JSON; (3) the binary data value with base64; (4) compression and zip (revZip) in their own crate; (5) revXML and the XML form of objects; (6) the styled-text forms, after styled field text.
 
+### 5.21 User levels (maintainer's direction, 2026-11-28; design proposal, not built)
+
+HyperCard had `the userLevel`, 1 to 5 (Browsing, Typing, Painting, Authoring, Scripting): each level let a person do more, and the tools and menus followed. libreXTalk brings the idea back for two reasons: **safety** (a beginner's stack, or a stack someone downloaded, cannot use features that could do harm) and **learning** (a beginner meets a small, friendly language first and grows into the rest).
+
+**Proposal (names and numbers open):**
+
+| Level | Name | What a person can do |
+|---|---|---|
+| 1 | Browsing | use stacks: click buttons, go between cards |
+| 2 | Typing | also type into fields |
+| 3 | Drawing | also draw (graphics, painting tools when they exist) |
+| 4 | Building | also create, move, and delete parts and cards |
+| 5 | Beginner scripting | also write scripts with the everyday language: messages, `put`, `if`, `repeat`, `answer`, `ask`, chunks, arrays; nothing reaches outside the stack |
+| 6 | Novice scripting | also files and URLs the person chooses (dialogs), saving and opening stacks |
+| 7 | Advanced scripting | everything: `shell()` and `do ... as` shells, JavaScript in the page (5.19), any file or URL, and later externals and foreign calls |
+
+Levels 1 to 5 match HyperCard's meanings, so `set the userLevel to 5` in an old stack still means "scripting". The levels above 5 split the scripting powers by how much harm they could do.
+
+**How it works, proposed:**
+
+- **One capability gate.** Each level is a named set of capabilities (shell, files, network, JavaScript, external code, deleting objects, and so on). Every risky feature asks one engine check, which generalizes today's `Host::allow_shell`: the feature runs only if the current level allows it **and** the host allows it.
+- **The host sets the ceiling; scripts can only lower it.** `the userLevel` is readable by any script and settable by scripts, but never above the ceiling the host chose. Otherwise a downloaded stack could raise its own level to switch the shell back on. The IDE lets the person change the ceiling (with an explanation of what each level allows); a fused standalone app fixes it when it is built.
+- **Friendly refusals.** A feature above the level is an error that says what was refused, why, and what to do: "Shell commands are turned off at the Beginner scripting level. A grown-up can raise the user level in Preferences." The check happens when the script runs, and ideally also when it is compiled, so the script editor can warn early.
+- **Lenient at low levels.** Beginner levels run in the lenient mode (5.7), which avoids errors where it can, and give error messages with hints and examples. Advanced levels may choose strict mode.
+- **The IDE follows the level.** Tools, menus, and property inspectors show only what the level allows, as HyperCard's did; this is separate from the browse and edit tool modes, which choose what a click does.
+- **Headless and tests:** the default level for the `xt` prompt is Advanced (it is the person's own terminal; `xt run` keeps needing `--allow-shell`); the browser host page defaults lower.
+
+**Open:** the level names and how many there are; whether the levels are a strict ladder or a set of switches with presets; the exact capability list; whether a stack can declare the level it needs ("this stack needs Novice scripting"); how this meets strict and lenient mode (5.7) and reserved words (5.8); and a beginner-first help system (examples in the error messages, a guided first stack).
+
 ---
 
 ## 6. Implementation status (as of this file)
@@ -598,6 +628,7 @@ The full spec lives in two Claude Docs documents that the other account cannot o
 24. **`the environment` values:** `standalone`, `development`, `mobile`, plus `javavm`, `wasm`, and others (5.14).
 25. **Wii versus Wii U:** one target or two; whether a `.dol` runs on the Wii U only in vWii mode; the exact nightly toolchain recipe and custom target definition (5.15).
 26. **Data formats:** the JSON mapping rules and OXT's exact function signatures; the binary data value and its conversions; the compression library; the XML form of objects; how closely revZip and revXML can be matched (5.20).
+27. **User levels:** names and number of levels, ladder or switches, the capability list, the ceiling rule, and how they meet strict/lenient mode (5.21).
 
 **Decided in the conversation (do not reopen without asking)**
 
