@@ -1,0 +1,147 @@
+// Browser tests that really click: headless Chrome, driven through the
+// DevTools Protocol (tools/cdp.mjs), on the single-file page opened from
+// disk. Each test gives the page its own script and runs it (`#autorun`).
+//
+//   cargo build -p xt-wasm --profile wasm-release --target wasm32-unknown-unknown
+//   node --test web/browser.test.mjs
+//
+// Without Chrome the tests are skipped, unless REQUIRE_CHROME is set (CI).
+
+import { test, after } from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { Browser, findChrome } from "../tools/cdp.mjs";
+
+const chrome = findChrome();
+if (!chrome && process.env.REQUIRE_CHROME) throw new Error("Chrome is required (REQUIRE_CHROME is set)");
+const skip = chrome ? false : "no Chrome found; set CHROME to run browser tests";
+
+const dir = mkdtempSync(join(tmpdir(), "xt-browser-"));
+let pageHtml = "";
+let browser = null;
+if (!skip) {
+  const bundle = join(dir, "page.html");
+  execFileSync(process.execPath, [fileURLToPath(new URL("../tools/bundle.mjs", import.meta.url)), bundle], { stdio: "pipe" });
+  pageHtml = readFileSync(bundle, "utf8");
+  browser = await Browser.launch({ chrome });
+}
+after(() => browser?.close());
+
+let count = 0;
+/** Open the page with `script` in its editor, run it, and wait for it. */
+async function pageWith(script) {
+  const start = pageHtml.indexOf(">", pageHtml.indexOf('<textarea id="script"')) + 1;
+  const end = pageHtml.indexOf("</textarea>", start);
+  const html = pageHtml.slice(0, start) + script.replaceAll("&", "&amp;").replaceAll("<", "&lt;") + pageHtml.slice(end);
+  const file = join(dir, `t${++count}.html`);
+  writeFileSync(file, html);
+  const page = await browser.open(`${pathToFileURL(file).href}#autorun`);
+  await page.waitFor(`/Finished|error/.test(document.getElementById("status").textContent)`, { what: "the script to finish" });
+  return page;
+}
+
+const messages = (page) => page.eval(`[...document.querySelectorAll("#messages .message")].map((m) => m.textContent)`);
+async function waitForMessage(page, text) {
+  await page.waitFor(
+    `[...document.querySelectorAll("#messages .message")].some((m) => m.textContent === ${JSON.stringify(text)})`,
+    { what: `the message "${text}"` },
+  );
+}
+
+test("clicking a card button runs its mouseUp handler", { skip }, async () => {
+  const page = await pageWith(`
+create button "Go"
+set the rect of button "Go" to "20,20,140,48"
+set the script of button "Go" to "on mouseUp; put clicked; end mouseUp"
+`);
+  await page.click(".xt-button");
+  await waitForMessage(page, "clicked");
+});
+
+test("typing into a field reaches the engine", { skip }, async () => {
+  const page = await pageWith(`
+create field "Notes"
+set the rect of field "Notes" to "20,20,220,80"
+create button "Read"
+set the rect of button "Read" to "20,100,140,128"
+set the script of button "Read" to "on mouseUp; put field 1; end mouseUp"
+`);
+  await page.click(".xt-field");
+  await page.type("typed in Chrome");
+  await page.click(".xt-button");
+  await waitForMessage(page, "typed in Chrome");
+});
+
+test("a menubar menu opens and its item sends menuPick", { skip }, async () => {
+  const page = await pageWith(`
+create menu "Fun"
+put "Hello,Bye" into menu "Fun"
+set the script of button "Fun" of group "Menubar" of this background to "on menuPick p; put picked && p; end menuPick"
+`);
+  await page.click({ selector: ".xt-menubar-item", text: "Fun" });
+  await page.click({ selector: ".xt-menu-item", text: "Bye" });
+  await waitForMessage(page, "picked Bye");
+  // The menu closes after a choice.
+  await page.waitFor(`!document.querySelector(".xt-menu")`, { what: "the menu to close" });
+});
+
+test("an option menu shows the item chosen", { skip }, async () => {
+  const page = await pageWith(`
+create button "Size"
+set the style of button "Size" to "menu"
+set the menuMode of button "Size" to "option"
+set the text of button "Size" to "Small" & return & "Large"
+set the rect of button "Size" to "20,20,140,44"
+`);
+  await page.click(".xt-button");
+  await page.click({ selector: ".xt-menu-item", text: "Large" });
+  await page.waitFor(`document.querySelector(".xt-button").textContent.startsWith("Large")`, { what: "the label Large" });
+});
+
+test("dragging the title bar moves the window", { skip }, async () => {
+  const page = await pageWith(`
+set the rect of this stack to "100,100,300,200"
+set the script of this stack to "on moveStack; put the rect of me; end moveStack"
+`);
+  await page.drag(".xt-titlebar", 40, 25);
+  await waitForMessage(page, "140,125,340,225");
+});
+
+test("the close button asks closeStackRequest first", { skip }, async () => {
+  const page = await pageWith(`
+set the script of this stack to "on closeStackRequest; put refused; end closeStackRequest"
+`);
+  await page.click(".xt-close");
+  await waitForMessage(page, "refused");
+  assert.equal(await page.eval(`document.querySelectorAll(".xt-window").length`), 1, "still open");
+});
+
+test("minimize sends a window to the taskbar and back", { skip }, async () => {
+  const page = await pageWith(`set the label of this stack to "Main"`);
+  await page.click(".xt-minimize");
+  await page.click({ selector: ".xt-task", text: "Main" });
+  await page.waitFor(`document.querySelectorAll(".xt-window").length === 1 && !document.querySelector(".xt-taskbar")`, {
+    what: "the window back",
+  });
+});
+
+test("an answer dialog is answered by clicking its button", { skip }, async () => {
+  const page = await browser.open(
+    (() => {
+      // This script waits for the dialog, so don't wait for "Finished".
+      const script = 'answer "Pick one" with "A" or "B"\nput it';
+      const start = pageHtml.indexOf(">", pageHtml.indexOf('<textarea id="script"')) + 1;
+      const end = pageHtml.indexOf("</textarea>", start);
+      const file = join(dir, "dialog.html");
+      writeFileSync(file, pageHtml.slice(0, start) + script + pageHtml.slice(end));
+      return `${pathToFileURL(file).href}#autorun`;
+    })(),
+  );
+  await page.click({ selector: "dialog button", text: "B" });
+  await waitForMessage(page, "B");
+  assert.deepEqual(await messages(page), ["B"]);
+});
