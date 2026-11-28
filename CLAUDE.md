@@ -31,6 +31,7 @@ These came after the first version of this file and change or extend it. Details
 19. **Two more standard parts are planned** (2026-11-28): a **`player`** (a media playback controller, the "player control" of item 12) and a **`browser`** part that holds a web page in its own context, with a settable `url` and `htmlText`, like the Browser widget of OpenXTalk Beyond (Community engine). Both are defined with `part ... end part` like every other kind (5.19).
 20. **JavaScript in the browser** (2026-11-28): when a stack runs in a browser, `do tJS as javascript` runs JavaScript in that page, and `do tJS as javascript in control tMyBrowser` runs it inside a browser part's own context, as in OpenXTalk Community (5.19).
 21. **Colors in every LiveCode Community format, plus floating point** (2026-11-28): hexadecimal (`#FF0000`), the MetaCard color names (derived long ago from the X11 list), comma-separated triplets and RGBA, and LCB's floating-point form, four numbers from 0.0 to 1.0, where `1.0,0,0,0.5` is full red at 50% opacity. Floating point is meant to render better in higher-fidelity and HDR color spaces. Named color-swatch lists can later be added from GIMP palette files and from OS color lists (5.22).
+22. **In the browser, the engine's renderer is the window manager** (2026-11-28): `the screen` is the browser window, and there is no window manager, so the HTML5 backend draws a window frame around each open stack, by default like common Linux desktop window frames, in light or dark to match the browser's preference, with stack modes and decorations as desktop apps have them (5.23).
 
 ---
 
@@ -537,6 +538,46 @@ Every color property (`foreColor`, `backColor`, `hiliteColor`, `borderColor`, an
 - **Backends:** the HTML5 backend writes colors as CSS `rgb()`/`color()` values, which accept floating point and wide-gamut color spaces; drawn backends work in float.
 - **OXT import and export:** stored colors (`u16` triplets plus color names) and blend levels map onto float RGBA and back; gradients store `0xAARRGGBB` words (format PDF).
 
+### 5.23 Windows in the browser: the renderer as window manager (maintainer's direction, 2026-11-28; design, not built)
+
+On a desktop, the operating system's window manager draws window frames and moves windows; the engine only asks. In a web page there is none: **the screen is the browser window** (its viewport), and the HTML5 backend must be the window manager itself. The same holds for any target with no window manager (the Wii, 5.15), so this belongs to the drawn-window part of the toolkit layer, not to the page.
+
+**The screen**
+
+- `the screenRect` is `0,0,<width>,<height>` of the browser window's viewport, and changes when the browser window is resized (a `resizeScreen`-style message is open). `the rect of stack` is in screen coordinates, as on the desktop, and is the content area (the card), not counting the frame, as in LiveCode.
+
+**Window frames (default appearance)**
+
+- Each open, visible stack is a window: a frame around its current card. The default look is like common Linux desktop windows: a title bar with the stack's title (`the label` or `title`, else its name) centered, window buttons at the right (close, and minimize and maximize when the decorations allow), slightly rounded top corners, a thin border, and a soft shadow; the focused window has a stronger title bar than the others.
+- **Light or dark** follows the browser's preference (`prefers-color-scheme`), and later a stack or IDE setting. The frame is drawn with our own CSS: no theme assets are copied (themes such as Adwaita have their own licenses; section 4).
+- The card inside keeps its own colors; the frame does not restyle the stack.
+
+**Modes (LiveCode's stack modes, as remembered; check OXT's docs)**
+
+| Mode | How it behaves |
+|---|---|
+| toplevel (editable) | an ordinary window |
+| modeless | an ordinary window that is not for editing |
+| palette | a small utility window with a slim title bar, always above ordinary windows |
+| modal | in front of everything; the rest of the screen is dimmed and does not take clicks until it closes; the script that opened it waits (the waiting status, 5.5, fits this) |
+| sheet | a modal window attached to its parent window, sliding down from the parent's title bar |
+| drawer, pulldown, popup, option (menus) | later |
+
+Commands as in LiveCode: `go stack "x" as modal`, `modal stack "x"`, `modeless stack "x"`, `palette stack "x"`, `topLevel stack "x"`, `sheet stack "x"`; `the mode of stack`.
+
+**Decorations**
+
+- `the decorations of stack` lists what the frame shows: `title`, `close`, `minimize`, `maximize`, `menu`, or `default`; empty means no frame at all (a borderless window). `the resizable of stack` adds resize handles at the edges and corners. Exact words and defaults: check OXT's docs.
+
+**Behaviour**
+
+- Dragging the title bar moves the window and sets `the rect` (and `the loc`) of the stack; the engine gets `moveStack`. Resizing sets the rect and sends `resizeStack`. Clicking a window brings it to the front and makes it `the topStack`; the one behind gets `suspendStack`, the front one `resumeStack`. The close button sends `closeStackRequest` (a handler can refuse) and then `closeStack`. Minimize sends `iconifyStack` and moves the window to a strip along the bottom of the screen (our own "taskbar"); clicking it there sends `unIconifyStack`. Maximize fills the screen; again restores. Message names are LiveCode's as remembered.
+- Several stacks are shown at once, each in its own window, in front-to-back order. The engine needs `the openStacks` and `the topStack`, and the view (BKD-3) grows into a list of windows, each with its stack, mode, rect, decorations, and current card.
+- Accessibility: each window is a labelled region (ARIA `dialog` for modal and sheet), the title bar can be focused, and windows can be moved and closed with the keyboard.
+- Native backends (macOS, Windows, Linux toolkits) let the operating system's window manager do all of this; the engine's modes, decorations, and messages stay the same, so a stack behaves alike everywhere.
+
+**Suggested first step:** a frame around every open stack (title, close button, drag to move, the topStack on click, light and dark), the `toplevel`, `modeless`, `palette`, and `modal` modes, `the screenRect`, and the messages above; then decorations, resizing, minimize and maximize, and sheets.
+
 ---
 
 ## 6. Implementation status (as of this file)
@@ -671,6 +712,7 @@ The full spec lives in two Claude Docs documents that the other account cannot o
 27. **User levels:** names and number of levels, ladder or switches, the capability list, the ceiling rule, and how they meet strict/lenient mode (5.21).
 28. **Player and browser parts:** property and message names, time units, `htmlText` read-back, the page-to-xTalk bridge, and per-part permissions (5.19).
 29. **Colors:** telling triplets from floating point, `#RGB` and `#RRGGBBAA`, error or clamp for ratios outside 0 to 1, color spaces, what a color property reads back, and the named color lists (5.22).
+30. **Browser windows:** the exact mode, decoration, and message names (check OXT's docs), how `the screenRect` changes are announced, the taskbar for minimized windows, and the default frame look (5.23).
 
 **Decided in the conversation (do not reopen without asking)**
 
