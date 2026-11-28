@@ -284,6 +284,12 @@ pub struct Interpreter {
     world: World,
     /// A host call answered `Later`, and the reply once the host gives it.
     waiting: Option<Waiting>,
+    /// A window close the person asked for, waiting on `closeStackRequest`
+    /// (WIN-9): closed once the queued handlers finish, if the message was
+    /// passed all the way along or nobody took it.
+    pending_close: Option<ObjId>,
+    /// The last message a `pass` sent past the end of the message path.
+    passed_out: Option<String>,
     reply: Option<HostReply>,
 }
 
@@ -312,6 +318,8 @@ impl Interpreter {
             // Seeded from the host's clock on the first `run`.
             rng: 0,
             waiting: None,
+            pending_close: None,
+            passed_out: None,
             reply: None,
         }
     }
@@ -443,7 +451,18 @@ impl Interpreter {
     fn run_inner(&mut self, host: &mut dyn Host) -> Result<Status, XtError> {
         loop {
             let (op, line) = match self.frames.last() {
-                None => return Ok(Status::Finished),
+                None => {
+                    // A close request waits for its handlers to finish:
+                    // passing `closeStackRequest` on lets the window close.
+                    if let Some(stack) = self.pending_close.take() {
+                        let passed = self.passed_out.take().as_deref() == Some("closestackrequest");
+                        if passed {
+                            self.close_window(stack);
+                            continue;
+                        }
+                    }
+                    return Ok(Status::Finished);
+                }
                 Some(frame) => match frame.handler.code.get(frame.pc) {
                     Some(op) => (op.clone(), frame.handler.lines[frame.pc]),
                     None => {
@@ -1395,6 +1414,7 @@ impl Interpreter {
             }
         }
         // Nobody else handles it. A function that passed has no value.
+        self.passed_out = Some(name.to_lowercase());
         if wants_value {
             if let Some(caller) = self.frames.last_mut() {
                 caller.stack.push(Value::default());
@@ -2195,15 +2215,67 @@ impl Interpreter {
             .set_prop(menu, "menumessages", &messages.join("\n"))
     }
 
-    /// Close a stack's window, as its close button does (WIN-3). The stack
-    /// gets `closeStack` on the next `run`; it stays in memory.
+    /// The person asked to close a stack's window, with its close button
+    /// (WIN-9). The stack first gets `closeStackRequest`: if a handler takes
+    /// it and does not `pass` it, the window stays open. Otherwise, once
+    /// the handlers have run, the window closes and the stack gets
+    /// `closeStack`. It stays in memory. (The `close stack` command closes
+    /// directly, as in LiveCode.)
     pub fn close_stack(&mut self, reference: &str) -> Result<(), XtError> {
         if !self.frames.is_empty() {
             return Err(XtError::new("A script is still running"));
         }
         let stack = self.stack_ref(reference)?;
-        self.close_window(stack);
-        Ok(())
+        if self
+            .find_handler(stack, "closeStackRequest", None)
+            .is_none()
+        {
+            self.close_window(stack);
+            return Ok(());
+        }
+        self.passed_out = None;
+        self.pending_close = Some(stack);
+        self.send_message(stack, "closeStackRequest", true)
+    }
+
+    /// Resize a stack's window, as dragging its resize grip does (WIN-10):
+    /// set its rect and send `resizeStack newWidth, newHeight, oldWidth,
+    /// oldHeight`.
+    pub fn resize_stack(&mut self, reference: &str, rect: &str) -> Result<(), XtError> {
+        if !self.frames.is_empty() {
+            return Err(XtError::new("A script is still running"));
+        }
+        let stack = self.stack_ref(reference)?;
+        let old_w = self.world.get_prop(stack, "width")?;
+        let old_h = self.world.get_prop(stack, "height")?;
+        self.world.set_prop(stack, "rect", rect)?;
+        let new_w = self.world.get_prop(stack, "width")?;
+        let new_h = self.world.get_prop(stack, "height")?;
+        let args = [new_w, new_h, old_w, old_h]
+            .into_iter()
+            .map(Value::from)
+            .collect();
+        self.send_message_args(stack, "resizeStack", args, true)
+    }
+
+    /// Minimize a stack's window, or bring it back (WIN-8): sets `the
+    /// iconic` and sends `iconifyStack` or `unIconifyStack`. Bringing it
+    /// back also brings it to the front.
+    pub fn iconify_stack(&mut self, reference: &str, iconic: bool) -> Result<(), XtError> {
+        if !self.frames.is_empty() {
+            return Err(XtError::new("A script is still running"));
+        }
+        let stack = self.stack_ref(reference)?;
+        if self.world.is_iconic(stack) == iconic {
+            return Ok(());
+        }
+        self.world.set_iconic(stack, iconic);
+        if iconic {
+            self.send_message(stack, "iconifyStack", true)
+        } else {
+            self.focus_stack(reference)?;
+            self.send_message(stack, "unIconifyStack", true)
+        }
     }
 
     /// Move a stack's window, as dragging its title bar does (WIN-5): set
@@ -2303,6 +2375,22 @@ impl Interpreter {
                 Value::from(self.world.get_prop(stack, "visible").unwrap_or_default()),
             );
             window.set("card", self.view_of(card, false)?);
+            window.set(
+                "decorations",
+                Value::from(
+                    self.world
+                        .get_prop(stack, "decorations")
+                        .unwrap_or_default(),
+                ),
+            );
+            window.set(
+                "resizable",
+                Value::from(self.world.get_prop(stack, "resizable").unwrap_or_default()),
+            );
+            window.set(
+                "iconic",
+                Value::from(self.world.is_iconic(stack).to_string()),
+            );
             // The menubar group is drawn as the window's menubar, not on the
             // card (MNU-4).
             let menubar = self.menubar_of(stack, card);
@@ -2449,6 +2537,8 @@ impl Interpreter {
 
     /// Stop everything, keeping the prompt's variables.
     fn abort(&mut self) {
+        self.pending_close = None;
+        self.passed_out = None;
         self.waiting = None;
         self.reply = None;
         let mut drained = self.frames.drain(..);

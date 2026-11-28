@@ -79,6 +79,20 @@ export class BrowserHost {
     return this.engine.chooseMenuItem(ref, item, this.handlers());
   }
 
+  /** Resize a stack's window, as dragging its resize grip does. */
+  resizeWindow(ref, rect) {
+    return this.engine.windowAction({ action: "resize", ref, rect }, this.handlers());
+  }
+
+  /** Minimize a stack's window to the taskbar, or bring it back. */
+  minimizeWindow(ref) {
+    return this.engine.windowAction({ action: "minimize", ref }, this.handlers());
+  }
+
+  restoreWindow(ref) {
+    return this.engine.windowAction({ action: "restore", ref }, this.handlers());
+  }
+
   /** Close a stack's window, as its close button does. */
   closeWindow(ref) {
     return this.engine.windowAction({ action: "close", ref }, this.handlers());

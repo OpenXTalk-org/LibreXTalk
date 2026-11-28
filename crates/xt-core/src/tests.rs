@@ -3759,3 +3759,114 @@ doMenu
 "#;
     assert_eq!(run(script), vec!["enable 3", "bare doMenu"]);
 }
+
+// ----- windows, step 2: resize, minimize, decorations, close requests ---------
+
+#[test]
+fn resizing_a_window_sends_resize_stack_with_sizes() {
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    interp
+        .run_source(
+            "set the rect of this stack to \"0,0,400,300\"\nset the script of this stack to \"on resizeStack w, h, ow, oh; put w & comma & h & comma & ow & comma & oh; end resizeStack\"",
+            &mut host,
+        )
+        .unwrap();
+    interp.resize_stack("stack id 1", "0,0,500,350").unwrap();
+    interp.run(&mut host).unwrap();
+    assert_eq!(host.out, vec!["500,350,400,300"]);
+}
+
+#[test]
+fn minimizing_and_restoring_a_window() {
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    interp
+        .run_source(
+            "set the script of this stack to \"on iconifyStack; put iconified; end iconifyStack; on unIconifyStack; put restored; end unIconifyStack\"",
+            &mut host,
+        )
+        .unwrap();
+    interp.iconify_stack("stack id 1", true).unwrap();
+    interp.run(&mut host).unwrap();
+    interp
+        .run_source("put the iconic of this stack", &mut host)
+        .unwrap();
+    // Minimizing twice does nothing more.
+    interp.iconify_stack("stack id 1", true).unwrap();
+    interp.run(&mut host).unwrap();
+    interp.iconify_stack("stack id 1", false).unwrap();
+    interp.run(&mut host).unwrap();
+    interp
+        .run_source("put the iconic of this stack", &mut host)
+        .unwrap();
+    assert_eq!(host.out, vec!["iconified", "true", "restored", "false"]);
+    interp
+        .run_source(
+            "set the iconic of this stack to true\nput the iconic of this stack",
+            &mut host,
+        )
+        .unwrap();
+    assert_eq!(host.out.last().map(String::as_str), Some("true"));
+}
+
+#[test]
+fn close_stack_request_can_refuse_to_close() {
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    interp
+        .run_source(
+            r#"
+create stack "Doc"
+set the script of stack "Doc" to "on closeStackRequest; put refused; end closeStackRequest; on closeStack; put closing; end closeStack"
+"#,
+            &mut host,
+        )
+        .unwrap();
+    interp.close_stack("stack id 2").unwrap();
+    interp.run(&mut host).unwrap();
+    interp.run_source("put the openStacks", &mut host).unwrap();
+    assert_eq!(host.out, vec!["refused", "Doc\nUntitled"]);
+}
+
+#[test]
+fn close_stack_request_passed_on_lets_the_window_close() {
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    interp
+        .run_source(
+            r#"
+create stack "Doc"
+set the script of stack "Doc" to "on closeStackRequest; put asked; pass closeStackRequest; end closeStackRequest; on closeStack; put closing; end closeStack"
+"#,
+            &mut host,
+        )
+        .unwrap();
+    interp.close_stack("stack id 2").unwrap();
+    interp.run(&mut host).unwrap();
+    interp.run_source("put the openStacks", &mut host).unwrap();
+    assert_eq!(host.out, vec!["asked", "closing", "Untitled"]);
+}
+
+#[test]
+fn without_a_close_request_handler_the_window_closes() {
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    interp
+        .run_source("create stack \"Doc\"", &mut host)
+        .unwrap();
+    interp.close_stack("stack id 2").unwrap();
+    interp.run(&mut host).unwrap();
+    interp.run_source("put the openStacks", &mut host).unwrap();
+    assert_eq!(host.out, vec!["Untitled"]);
+}
+
+#[test]
+fn decorations_default_and_can_be_set() {
+    let script = r#"
+put the decorations of this stack
+set the decorations of this stack to "title,close"
+put the decorations of this stack
+"#;
+    assert_eq!(run(script), vec!["default", "title,close"]);
+}

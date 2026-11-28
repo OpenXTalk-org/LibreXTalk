@@ -70,6 +70,8 @@ pub struct World {
     /// Each stack's mode (WIN-2), when it is not `toplevel`. Not saved in
     /// stack files: a mode is how a stack is opened, not part of it.
     modes: HashMap<ObjId, String>,
+    /// Stacks whose windows are minimized (`the iconic`, WIN-8). Not saved.
+    iconic: std::collections::HashSet<ObjId>,
 }
 
 /// The stack modes this engine knows (WIN-2).
@@ -171,6 +173,9 @@ const STACK_PROPS: &[PropDef] = &[
     pd("cantdelete", "false"),
     // The name of the group of menu buttons that is this stack's menubar.
     pd("menubar", ""),
+    // What the window frame shows (WIN-7): `default` (by mode), empty for
+    // no frame, or a list of title, close, minimize, maximize.
+    pd("decorations", "default"),
 ];
 const BACKGROUND_PROPS: &[PropDef] = &[pd("cantdelete", "false")];
 const CARD_PROPS: &[PropDef] = &[pd("cantdelete", "false"), pd("marked", "false")];
@@ -549,6 +554,7 @@ impl World {
         self.open.retain(|s| *s != id);
         self.shown.remove(&id);
         self.modes.remove(&id);
+        self.iconic.remove(&id);
         self.files.remove(&id);
         if is_stack {
             self.stack_ids.remove(&object_id);
@@ -733,6 +739,18 @@ impl World {
                     self.show(card);
                 }
             }
+        }
+    }
+
+    pub fn is_iconic(&self, stack: ObjId) -> bool {
+        self.iconic.contains(&stack)
+    }
+
+    pub fn set_iconic(&mut self, stack: ObjId, iconic: bool) {
+        if iconic {
+            self.iconic.insert(stack);
+        } else {
+            self.iconic.remove(&stack);
         }
     }
 
@@ -947,6 +965,9 @@ impl World {
                 return Ok(self.files.get(&id).cloned().unwrap_or_default())
             }
             "mode" if obj.kind == ObjKind::Stack => return Ok(self.mode_of(id).to_string()),
+            "iconic" if obj.kind == ObjKind::Stack => {
+                return Ok(self.is_iconic(id).to_string());
+            }
             "owner" => {
                 return Ok(obj
                     .parent
@@ -1029,6 +1050,18 @@ impl World {
             return Err(XtError::new(
                 "Change a stack's mode with toplevel, modeless, palette, or modal stack, or go stack ... as modal",
             ));
+        }
+        if key == "iconic" && kind == ObjKind::Stack {
+            match value.trim().to_lowercase().as_str() {
+                "true" => self.set_iconic(id, true),
+                "false" => self.set_iconic(id, false),
+                _ => {
+                    return Err(XtError::new(format!(
+                        "Expected true or false but found \"{value}\""
+                    )))
+                }
+            }
+            return Ok(());
         }
         if key == "filename" && kind == ObjKind::Stack {
             self.files.insert(id, value.to_string());

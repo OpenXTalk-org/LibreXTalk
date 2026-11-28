@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { XtEngine } from "../crates/xt-wasm/js/xt.mjs";
-import { describe as describeView, describeWindows, menuTree, parseRect, cssColor } from "./backend.mjs";
+import { describe as describeView, describeWindows, menuTree, parseDecorations, parseRect, cssColor } from "./backend.mjs";
 
 const wasmBytes = await readFile(
   process.env.XT_WASM ??
@@ -251,4 +251,40 @@ set the script of this stack to "on sayHello; put hello; end sayHello; on flip s
   const out = [];
   await e.chooseMenuItem(w.menubar[0].ref, "Flip", { message: (t) => out.push(t) });
   assert.deepEqual(out, ["heads"]);
+});
+
+test("decorations by mode, by list, or none", () => {
+  const on = (d) => Object.keys(d).filter((k) => d[k]);
+  assert.deepEqual(on(parseDecorations("default", "toplevel")), ["frame", "title", "close", "minimize", "maximize"]);
+  assert.deepEqual(on(parseDecorations("default", "palette")), ["frame", "title", "close"]);
+  assert.deepEqual(on(parseDecorations("default", "modal")), ["frame", "title"]);
+  assert.deepEqual(on(parseDecorations("title, close", "toplevel")), ["frame", "title", "close"]);
+  assert.deepEqual(on(parseDecorations("", "toplevel")), []);
+});
+
+test("a frameless window sits exactly on its rect", async () => {
+  const { e } = await engineWith(`
+set the rect of this stack to "10,20,210,120"
+set the decorations of this stack to empty
+`);
+  const [w] = describeWindows(e.view());
+  assert.equal(w.decorations.frame, false);
+  assert.equal(w.titleHeight, 0);
+  assert.deepEqual(w.box, { left: 10, top: 20, width: 200, height: 100 });
+});
+
+test("resize, minimize, and restore through the engine", async () => {
+  const { e } = await engineWith(`
+set the rect of this stack to "0,0,300,200"
+set the script of this stack to "on resizeStack w, h; put w & comma & h; end resizeStack; on iconifyStack; put down; end iconifyStack; on unIconifyStack; put up; end unIconifyStack"
+`);
+  const out = [];
+  const handlers = { message: (t) => out.push(t) };
+  await e.windowAction({ action: "resize", ref: "stack id 1", rect: "0,0,400,250" }, handlers);
+  await e.windowAction({ action: "minimize", ref: "stack id 1" }, handlers);
+  assert.equal(describeWindows(e.view())[0].iconic, true);
+  await e.windowAction({ action: "restore", ref: "stack id 1" }, handlers);
+  assert.equal(describeWindows(e.view())[0].iconic, false);
+  assert.deepEqual(out, ["400,250", "down", "up"]);
+  assert.equal(describeWindows(e.view())[0].resizable, true);
 });
