@@ -147,6 +147,50 @@ pub enum Op {
         has_default: bool,
         types: usize,
     },
+    /// Pop `depth` keys and push that element of the variable's array, or
+    /// empty if there is none (ARR-1).
+    LoadElement {
+        name: String,
+        depth: usize,
+    },
+    /// Pop `depth` keys, then a value, and store the value in that element,
+    /// making the variable (and any array on the way) an array if it is not
+    /// one yet (ARR-2). Before and after join text to the element's text.
+    StoreElement {
+        name: String,
+        depth: usize,
+        placement: Placement,
+    },
+    /// Pop `depth` keys and remove that element, or the whole variable when
+    /// `depth` is 0 (ARR-3).
+    DeleteVar {
+        name: String,
+        depth: usize,
+    },
+    /// Pop a value and push its keys, one per line (ARR-4).
+    Keys,
+    /// Pop a value and push how many elements it has (ARR-5).
+    ElementCount,
+    /// Pop a value and push whether it is an array, or is not (ARR-6).
+    IsArray {
+        negate: bool,
+    },
+    /// Start `repeat for each`: store the keys of the array in `array` as a
+    /// list in `keys`, and 0 in `index` (ARR-7).
+    EachStart {
+        array: String,
+        keys: String,
+        index: String,
+    },
+    /// Next turn of `repeat for each`: put the next key, or its element,
+    /// into `var` and push true, or push false when there are no more.
+    EachNext {
+        array: String,
+        keys: String,
+        index: String,
+        var: String,
+        what: EachWhat,
+    },
     /// Pop a file path (if there is one) and a stack reference, and ask the
     /// host to save the stack.
     SaveStack {
@@ -245,6 +289,41 @@ impl Compiler {
             Op::TryBegin { catch_at, .. } => *catch_at = target,
             _ => {}
         }
+    }
+
+    /// Evaluate each key once into a hidden variable, so a chunk of an
+    /// element can read the element and write it back with the same keys.
+    fn store_keys(&mut self, keys: &[Expr]) -> Vec<String> {
+        let mut vars = Vec::with_capacity(keys.len());
+        for k in keys {
+            let var = self.hidden("key");
+            self.expr(k);
+            self.emit(Op::Store(var.clone()));
+            vars.push(var);
+        }
+        vars
+    }
+
+    fn load_element(&mut self, name: &str, key_vars: &[String]) {
+        for k in key_vars {
+            self.emit(Op::Load(k.clone()));
+        }
+        self.emit(Op::LoadElement {
+            name: name.to_string(),
+            depth: key_vars.len(),
+        });
+    }
+
+    /// Store the value on top of the stack into the element.
+    fn store_element(&mut self, name: &str, key_vars: &[String]) {
+        for k in key_vars {
+            self.emit(Op::Load(k.clone()));
+        }
+        self.emit(Op::StoreElement {
+            name: name.to_string(),
+            depth: key_vars.len(),
+            placement: Placement::Into,
+        });
     }
 
     /// A variable name the lexer can never produce, for loop counters.
@@ -365,6 +444,20 @@ impl Compiler {
                             steps: shapes,
                         });
                     }
+                    Base::Element(name, keys) => {
+                        // Read the element's text, delete from it, and write it back.
+                        let key_vars = self.store_keys(keys);
+                        let text_var = self.hidden("text");
+                        self.load_element(&name, &key_vars);
+                        self.emit(Op::Store(text_var.clone()));
+                        let shapes = self.chunk_operands(&steps);
+                        self.emit(Op::DeleteChunk {
+                            name: text_var.clone(),
+                            steps: shapes,
+                        });
+                        self.emit(Op::Load(text_var));
+                        self.store_element(&name, &key_vars);
+                    }
                     Base::Object(spec) => {
                         // Read the field's text, delete from it, and write it back.
                         let ref_var = self.hidden("ref");
@@ -384,6 +477,21 @@ impl Compiler {
                         self.emit(Op::PutObject(Placement::Into));
                     }
                 }
+            }
+            StmtKind::DeleteVar(target) => {
+                let (name, keys): (String, &[Expr]) = match target {
+                    Target::Var(n) => (n.clone(), &[]),
+                    Target::Element { var, keys } => (var.clone(), keys),
+                    // The parser only allows a variable or an element here.
+                    _ => return,
+                };
+                for k in keys {
+                    self.expr(k);
+                }
+                self.emit(Op::DeleteVar {
+                    name,
+                    depth: keys.len(),
+                });
             }
             StmtKind::SetObjProp {
                 prop,
@@ -560,6 +668,33 @@ impl Compiler {
                     placement,
                 });
             }
+            Base::Element(name, keys) => {
+                if steps.is_empty() {
+                    for k in keys {
+                        self.expr(k);
+                    }
+                    self.emit(Op::StoreElement {
+                        name,
+                        depth: keys.len(),
+                        placement,
+                    });
+                    return;
+                }
+                // A chunk of an element: read the element's text, put into a
+                // chunk of it, and write it back, as for a field.
+                let key_vars = self.store_keys(keys);
+                let text_var = self.hidden("text");
+                self.load_element(&name, &key_vars);
+                self.emit(Op::Store(text_var.clone()));
+                let shapes = self.chunk_operands(&steps);
+                self.emit(Op::PutChunk {
+                    name: text_var.clone(),
+                    steps: shapes,
+                    placement,
+                });
+                self.emit(Op::Load(text_var));
+                self.store_element(&name, &key_vars);
+            }
             Base::Object(spec) => {
                 if steps.is_empty() {
                     self.obj_spec(spec);
@@ -697,6 +832,34 @@ impl Compiler {
                 let end = self.here();
                 self.patch(leave, end);
             }
+            RepeatKind::Each { what, var, of } => {
+                // Take the array once: changing it inside the loop does not
+                // change which keys the loop walks through (ARR-7).
+                let array = self.hidden("each");
+                let keys = self.hidden("keys");
+                let index = self.hidden("index");
+                self.expr(of);
+                self.emit(Op::Store(array.clone()));
+                self.emit(Op::EachStart {
+                    array: array.clone(),
+                    keys: keys.clone(),
+                    index: index.clone(),
+                });
+                let top = self.here();
+                self.emit(Op::EachNext {
+                    array,
+                    keys,
+                    index,
+                    var: var.clone(),
+                    what: *what,
+                });
+                let leave = self.emit(Op::JumpIfFalse(0));
+                self.stmts(body);
+                self.finish_continues();
+                self.emit(Op::Jump(top));
+                let end = self.here();
+                self.patch(leave, end);
+            }
             RepeatKind::With {
                 var,
                 from,
@@ -806,6 +969,27 @@ impl Compiler {
                 self.expr(of);
                 self.emit(Op::Count(*kind));
             }
+            Expr::Element { var, keys } => {
+                for k in keys {
+                    self.expr(k);
+                }
+                self.emit(Op::LoadElement {
+                    name: var.clone(),
+                    depth: keys.len(),
+                });
+            }
+            Expr::Keys(of) => {
+                self.expr(of);
+                self.emit(Op::Keys);
+            }
+            Expr::ElementCount(of) => {
+                self.expr(of);
+                self.emit(Op::ElementCount);
+            }
+            Expr::IsArray { value, negate } => {
+                self.expr(value);
+                self.emit(Op::IsArray { negate: *negate });
+            }
             Expr::Object(spec) => {
                 self.obj_spec(spec);
                 self.emit(Op::ObjValue);
@@ -831,6 +1015,8 @@ impl Compiler {
 enum Base<'a> {
     Var(String),
     Object(&'a ObjSpec),
+    /// An element of an array variable, with its keys.
+    Element(String, &'a [Expr]),
 }
 
 /// Split a target into what it is based on (a variable or a field) and its
@@ -841,6 +1027,7 @@ fn flatten_target(target: &Target) -> (Base<'_>, Vec<(ChunkKind, &ChunkSel)>) {
     let base = loop {
         match current {
             Target::Var(n) => break Base::Var(n.clone()),
+            Target::Element { var, keys } => break Base::Element(var.clone(), keys),
             Target::Object(spec) => break Base::Object(spec),
             Target::Chunk { kind, sel, of } => {
                 steps.push((*kind, sel));

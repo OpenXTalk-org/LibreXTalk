@@ -2383,3 +2383,236 @@ fn set_variable_refuses_constants() {
         .contains("constant"));
     assert_eq!(interp.variable("never set"), None);
 }
+
+// ----- array syntax (ARR-1 to ARR-7) -----------------------------------------
+
+#[test]
+fn elements_are_stored_and_read_by_key() {
+    let script = r#"
+put "Ada" into a["name"]
+put 36 into a["age"]
+put a["name"]
+put a["NAME"]
+put a["age"] + 1
+put "[" & a["missing"] & "]"
+"#;
+    assert_eq!(run(script), vec!["Ada", "Ada", "37", "[]"]);
+}
+
+#[test]
+fn a_number_key_is_its_text() {
+    // a[1] and a["1"] are one element, as in LiveCode Script.
+    let script = r#"
+put "first" into a[1]
+put a["1"]
+put "second" into a["2"]
+put a[1 + 1]
+put the number of elements in a
+"#;
+    assert_eq!(run(script), vec!["first", "second", "2"]);
+}
+
+#[test]
+fn keys_can_be_any_expression() {
+    let script = r#"
+put "k" into tKey
+put 1 into a[tKey & 2]
+put a["k2"]
+repeat with i = 1 to 3
+  put i * i into squares[i]
+end repeat
+put squares[3]
+"#;
+    assert_eq!(run(script), vec!["1", "9"]);
+}
+
+#[test]
+fn arrays_nest() {
+    let script = r#"
+put "Madrid" into capitals["Spain"]["name"]
+put 3165000 into capitals["Spain"]["population"]
+put capitals["spain"]["NAME"]
+put the number of elements in capitals["Spain"]
+put capitals["Spain"] is an array
+put "[" & capitals["Spain"]["missing"]["deeper"] & "]"
+"#;
+    assert_eq!(run(script), vec!["Madrid", "2", "true", "[]"]);
+}
+
+#[test]
+fn the_keys_come_one_per_line_sorted() {
+    let script = r#"
+put 1 into a["banana"]
+put 2 into a["Apple"]
+put 3 into a["cherry"]
+put the keys of a
+put the number of lines of the keys of a
+put "[" & the keys of "plain text" & "]"
+"#;
+    assert_eq!(run(script), vec!["Apple\nbanana\ncherry", "3", "[]"]);
+}
+
+#[test]
+fn is_an_array_tells_arrays_from_text() {
+    let script = r#"
+put 1 into a["x"]
+put "hello" into t
+put a is an array
+put t is an array
+put t is not an array
+put a is not an array
+put a is a array
+"#;
+    assert_eq!(run(script), vec!["true", "false", "true", "false", "true"]);
+}
+
+#[test]
+fn storing_an_element_into_text_makes_an_array() {
+    let script = r#"
+put "plain" into v
+put 1 into v["k"]
+put v is an array
+put v["k"]
+"#;
+    assert_eq!(run(script), vec!["true", "1"]);
+}
+
+#[test]
+fn repeat_for_each_walks_keys_and_elements() {
+    let script = r#"
+put 1 into a["b"]
+put 2 into a["a"]
+put 3 into a["c"]
+repeat for each key k in a
+  put k & "=" & a[k]
+end repeat
+repeat for each element e in a
+  put e
+end repeat
+repeat for each key k in "not an array"
+  put "never"
+end repeat
+"#;
+    assert_eq!(run(script), vec!["a=2", "b=1", "c=3", "2", "1", "3"]);
+}
+
+#[test]
+fn next_and_exit_repeat_work_in_for_each() {
+    let script = r#"
+repeat with i = 1 to 5
+  put i into a[i]
+end repeat
+repeat for each element e in a
+  if e = 2 then next repeat
+  if e = 4 then exit repeat
+  put e
+end repeat
+"#;
+    assert_eq!(run(script), vec!["1", "3"]);
+}
+
+#[test]
+fn changing_the_array_inside_for_each_does_not_change_the_walk() {
+    let script = r#"
+put 1 into a["x"]
+put 2 into a["y"]
+repeat for each key k in a
+  put 99 into a["z" & k]
+  delete variable a["y"]
+  put k
+end repeat
+put the number of elements in a
+"#;
+    assert_eq!(run(script), vec!["x", "y", "3"]);
+}
+
+#[test]
+fn delete_variable_removes_elements_or_the_variable() {
+    let script = r#"
+put 1 into a["x"]
+put 2 into a["y"]
+put 3 into a["n"]["deep"]
+delete variable a["x"]
+delete a["y"]
+delete variable a["n"]["deep"]
+delete variable a["never there"]
+put the keys of a
+put the number of elements in a["n"]
+delete variable a
+put a
+"#;
+    // An unset variable evaluates to its own name, as in classic HyperTalk.
+    assert_eq!(run(script), vec!["n", "0", "a"]);
+}
+
+#[test]
+fn put_before_after_and_arithmetic_work_on_elements() {
+    let script = r#"
+put "middle" into a["s"]
+put "<" before a["s"]
+put ">" after a["s"]
+put a["s"]
+put 10 into a["count"]
+add 5 to a["count"]
+multiply a["count"] by 2
+put a["count"]
+"#;
+    assert_eq!(run(script), vec!["<middle>", "30"]);
+}
+
+#[test]
+fn chunks_of_elements_can_be_read_changed_and_deleted() {
+    let script = r#"
+put "one two three" into a["words"]
+put word 2 of a["words"]
+put "TWO" into word 2 of a["words"]
+put a["words"]
+delete word 1 of a["words"]
+put a["words"]
+"#;
+    assert_eq!(run(script), vec!["two", "one TWO three", "TWO three"]);
+}
+
+#[test]
+fn copies_of_arrays_are_independent() {
+    let script = r#"
+on change x
+  put "changed" into x["k"]
+  return x["k"]
+end change
+put "original" into a["k"]
+put a into b
+put "copy" into b["k"]
+change a
+put the result
+put a["k"]
+put b["k"]
+"#;
+    assert_eq!(run(script), vec!["changed", "original", "copy"]);
+}
+
+#[test]
+fn global_arrays_work_across_handlers() {
+    let script = r#"
+on remember k, v
+  global gStore
+  put v into gStore[k]
+end remember
+remember "a", 1
+remember "b", 2
+global gStore
+put the keys of gStore
+"#;
+    assert_eq!(run(script), vec!["a\nb"]);
+}
+
+#[test]
+fn array_syntax_errors() {
+    assert!(run_err("put a[1").message.contains("Expected ']' here"));
+    assert!(run_err("put 1 into empty[\"x\"]")
+        .message
+        .contains("constant"));
+    assert!(run_err("repeat for each word w in x\nend repeat")
+        .message
+        .contains("Expected 'key' or 'element'"));
+}

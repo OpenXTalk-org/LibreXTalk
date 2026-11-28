@@ -43,6 +43,21 @@ pub enum Expr {
         name: String,
         args: Vec<Expr>,
     },
+    /// An element of an array variable: `a["k"]`, `a["k"][2]` (ARR-1).
+    /// Each key is an expression; its text is the key.
+    Element {
+        var: String,
+        keys: Vec<Expr>,
+    },
+    /// `the keys of a`: the keys, one per line (ARR-4).
+    Keys(Box<Expr>),
+    /// `the number of elements in a` (ARR-5).
+    ElementCount(Box<Expr>),
+    /// `x is an array`, `x is not an array` (ARR-6).
+    IsArray {
+        value: Box<Expr>,
+        negate: bool,
+    },
     /// A chunk of a string: `word 2 of x`, `the last line of x`.
     Chunk {
         kind: ChunkKind,
@@ -169,6 +184,11 @@ pub enum ChunkSel {
 #[derive(Debug, Clone, PartialEq)]
 pub enum Target {
     Var(String),
+    /// An element of an array variable: `put 1 into a["count"]` (ARR-2).
+    Element {
+        var: String,
+        keys: Vec<Expr>,
+    },
     /// A field: `put "x" into field 1`.
     Object(ObjSpec),
     Chunk {
@@ -203,6 +223,19 @@ pub enum RepeatKind {
         to: Expr,
         down: bool,
     },
+    /// `repeat for each key k in a`, `repeat for each element e in a` (ARR-7).
+    Each {
+        what: EachWhat,
+        var: String,
+        of: Expr,
+    },
+}
+
+/// What `repeat for each` walks through.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum EachWhat {
+    Key,
+    Element,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -305,6 +338,9 @@ pub enum StmtKind {
     },
     /// `open stack "demo.xtstack.html"` (SFM-5)
     OpenStack(Expr),
+    /// `delete variable a` or `delete variable a["k"]` (ARR-3). The target
+    /// is a variable or one of its elements.
+    DeleteVar(Target),
     /// `get <expr>` stores the value in `it`.
     Get(Expr),
     /// A bare expression typed at the prompt: evaluate it and show the result.

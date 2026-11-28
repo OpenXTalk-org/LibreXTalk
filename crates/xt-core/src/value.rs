@@ -124,6 +124,20 @@ impl Array {
         }
     }
 
+    pub fn get_mut(&mut self, key: &str) -> Option<&mut Value> {
+        self.entries.get_mut(&fold(key)).map(|(_, value)| value)
+    }
+
+    /// The value under `key`, made empty first if there is none, for
+    /// storing into nested elements without looking them up twice.
+    pub fn entry_mut(&mut self, key: &str) -> &mut Value {
+        &mut self
+            .entries
+            .entry(fold(key))
+            .or_insert_with(|| (key.to_string(), Value::default()))
+            .1
+    }
+
     /// Remove an entry. Returns the value it held, if there was one.
     pub fn remove(&mut self, key: &str) -> Option<Value> {
         self.entries.remove(&fold(key)).map(|(_, value)| value)

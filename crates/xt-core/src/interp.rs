@@ -13,7 +13,7 @@ use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::time::Duration;
 
-use crate::ast::{BinOp, ChunkKind, DialogForm, ObjKind, Ordinal, Placement, WaitUnit};
+use crate::ast::{BinOp, ChunkKind, DialogForm, EachWhat, ObjKind, Ordinal, Placement, WaitUnit};
 use crate::builtins;
 use crate::chunk::{self, Selector};
 use crate::compile::{compile_handler, Handler, ObjShape, Op, SelShape};
@@ -21,7 +21,7 @@ use crate::error::XtError;
 use crate::objects::{kind_name, ObjId, PartNode, World};
 use crate::parser::parse_script;
 use crate::shell;
-use crate::value::Value;
+use crate::value::{Array, Value};
 
 /// The most handlers that may be running at once. This stops a handler that
 /// calls itself forever. The VM keeps its own stack, so it is a script error,
@@ -537,6 +537,89 @@ impl Interpreter {
                 let v = self.pop()?;
                 let old = self.stored(&name);
                 self.write_var(&name, format!("{old}{v}"));
+            }
+            Op::LoadElement { name, depth } => {
+                let keys = self.pop_keys(depth)?;
+                let base = self.read_value(&name);
+                let found = element_at(&base, &keys).cloned().unwrap_or_default();
+                self.push(found);
+            }
+            Op::StoreElement {
+                name,
+                depth,
+                placement,
+            } => {
+                let keys = self.pop_keys(depth)?;
+                let value = self.pop_value()?;
+                // Take the value out of the variable, so the array has one
+                // owner and `Rc::make_mut` changes it in place, not a copy.
+                let mut current = self.take_var(&name);
+                store_at(&mut current, &keys, value, placement);
+                self.write_var(&name, current);
+            }
+            Op::DeleteVar { name, depth } => {
+                let keys = self.pop_keys(depth)?;
+                if keys.is_empty() {
+                    self.take_var(&name);
+                } else if self.lookup_var(&name.to_lowercase()).is_some() {
+                    let mut current = self.take_var(&name);
+                    remove_at(&mut current, &keys);
+                    self.write_var(&name, current);
+                }
+            }
+            Op::Keys => {
+                let value = self.pop_value()?;
+                let keys: Vec<&str> = value
+                    .as_array()
+                    .map(|a| a.keys().collect())
+                    .unwrap_or_default();
+                self.push(keys.join("\n"));
+            }
+            Op::ElementCount => {
+                let value = self.pop_value()?;
+                let n = value.as_array().map_or(0, |a| a.len());
+                self.push(n.to_string());
+            }
+            Op::IsArray { negate } => {
+                let value = self.pop_value()?;
+                self.push(bool_text(value.is_array() != negate));
+            }
+            Op::EachStart { array, keys, index } => {
+                let list: Vec<Value> = match self.read_value(&array).as_array() {
+                    Some(a) => a.keys().map(Value::from).collect(),
+                    None => Vec::new(),
+                };
+                self.write_var(&keys, Array::from_list(list));
+                self.write_var(&index, "0");
+            }
+            Op::EachNext {
+                array,
+                keys,
+                index,
+                var,
+                what,
+            } => {
+                let i = to_index(&self.stored(&index))? + 1;
+                let key = match self.read_value(&keys).as_array() {
+                    Some(list) => list.get(&i.to_string()).map(|k| k.text().to_string()),
+                    None => None,
+                };
+                match key {
+                    Some(key) => {
+                        let item = match what {
+                            EachWhat::Key => Value::from(key),
+                            EachWhat::Element => self
+                                .read_value(&array)
+                                .as_array()
+                                .and_then(|a| a.get(&key).cloned())
+                                .unwrap_or_default(),
+                        };
+                        self.write_var(&var, item);
+                        self.write_var(&index, i.to_string());
+                        self.push(bool_text(true));
+                    }
+                    None => self.push(bool_text(false)),
+                }
             }
             Op::Global(name) => {
                 let key = name.to_lowercase();
@@ -1653,6 +1736,29 @@ impl Interpreter {
             .unwrap_or_else(|| Value::Text(name.to_string()))
     }
 
+    /// Take a variable's value out of it, leaving it unset. The value is
+    /// empty if the variable was never set.
+    fn take_var(&mut self, name: &str) -> Value {
+        let key = name.to_lowercase();
+        let is_global = self.frames.last().is_some_and(|f| f.globals.contains(&key));
+        let taken = if is_global {
+            self.globals.remove(&key)
+        } else {
+            self.frame_mut().locals.remove(&key)
+        };
+        taken.unwrap_or_default()
+    }
+
+    /// Pop `depth` keys, the last one on top, as text.
+    fn pop_keys(&mut self, depth: usize) -> Result<Vec<String>, XtError> {
+        let mut keys = Vec::with_capacity(depth);
+        for _ in 0..depth {
+            keys.push(self.pop()?);
+        }
+        keys.reverse();
+        Ok(keys)
+    }
+
     /// The stored text of a variable, or empty if it was never assigned.
     fn stored(&self, name: &str) -> String {
         self.lookup_var(&name.to_lowercase())
@@ -1673,6 +1779,59 @@ impl Interpreter {
 }
 
 // ----- values ----------------------------------------------------------------
+
+/// The element of `value` at `keys`, if every step is an array that has it.
+fn element_at<'a>(value: &'a Value, keys: &[String]) -> Option<&'a Value> {
+    let mut current = value;
+    for key in keys {
+        current = current.as_array()?.get(key)?;
+    }
+    Some(current)
+}
+
+/// Store `value` at `keys` inside `target`, turning `target` and every step
+/// on the way into an array where it is not one (ARR-2). `before` and
+/// `after` join text to the element's text.
+fn store_at(target: &mut Value, keys: &[String], value: Value, placement: Placement) {
+    let Some((first, rest)) = keys.split_first() else {
+        *target = value;
+        return;
+    };
+    if !target.is_array() {
+        *target = Value::from(Array::new());
+    }
+    if let Value::Array(rc) = target {
+        let slot = Rc::make_mut(rc).entry_mut(first);
+        if rest.is_empty() {
+            *slot = match placement {
+                Placement::Into => value,
+                Placement::Before => Value::from(format!("{}{}", value.text(), slot.text())),
+                Placement::After => Value::from(format!("{}{}", slot.text(), value.text())),
+            };
+        } else {
+            store_at(slot, rest, value, placement);
+        }
+    }
+}
+
+/// Remove the element at `keys` inside `target`, if it is there.
+fn remove_at(target: &mut Value, keys: &[String]) {
+    let Some((first, rest)) = keys.split_first() else {
+        return;
+    };
+    if let Value::Array(rc) = target {
+        let array = Rc::make_mut(rc);
+        if rest.is_empty() {
+            array.remove(first);
+        } else if let Some(child) = array.get_mut(first) {
+            remove_at(child, rest);
+        }
+    }
+}
+
+fn bool_text(b: bool) -> String {
+    if b { "true" } else { "false" }.to_string()
+}
 
 /// Values as text, for code that works on text (built-in functions).
 fn texts(values: &[Value]) -> Vec<String> {

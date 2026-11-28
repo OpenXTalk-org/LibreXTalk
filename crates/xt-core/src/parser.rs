@@ -69,6 +69,9 @@ const LEVELS: &[&[(&str, BinOp)]] = &[
     ],
 ];
 
+/// The level of `LEVELS` that holds `is` and `=`.
+const EQUALITY_LEVEL: usize = 2;
+
 struct Parser {
     tokens: Vec<Token>,
     pos: usize,
@@ -124,6 +127,14 @@ impl Parser {
     fn is_op(&self, op: &str) -> bool {
         matches!(
             self.peek().map(|t| &t.kind),
+            Some(TokenKind::Op(o)) if o.as_str() == op
+        )
+    }
+
+    /// Is the token at `offset` this operator?
+    fn is_op_at(&self, offset: usize, op: &str) -> bool {
+        matches!(
+            self.tokens.get(self.pos + offset).map(|t| &t.kind),
             Some(TokenKind::Op(o)) if o.as_str() == op
         )
     }
@@ -517,6 +528,31 @@ impl Parser {
                 to,
                 down,
             }
+        } else if self.is_word("for") && self.is_word_at(1, "each") {
+            // `repeat for each key k in a`, `repeat for each element e in a`
+            self.pos += 2;
+            let what = if self.is_word("key") {
+                EachWhat::Key
+            } else if self.is_word("element") {
+                EachWhat::Element
+            } else {
+                return Err(self.err_here(
+                    "Expected 'key' or 'element' here, as in: repeat for each key k in tArray",
+                ));
+            };
+            self.pos += 1;
+            if self.word_at(0).is_some_and(is_constant) {
+                return Err(self.err_here("That name is a constant and can't be a loop variable"));
+            }
+            let var = self.take_word()?;
+            if !self.is_word("in") && !self.is_word("of") {
+                return Err(
+                    self.err_here("Expected 'in' here, as in: repeat for each key k in tArray")
+                );
+            }
+            self.pos += 1;
+            let of = self.parse_expr()?;
+            RepeatKind::Each { what, var, of }
         } else {
             if self.is_word("for") {
                 self.pos += 1;
@@ -683,6 +719,23 @@ impl Parser {
             }
             "delete" => {
                 self.pos += 1;
+                // `delete variable a` / `delete variable a["k"]` (ARR-3).
+                // `delete a["k"]` means the same: an element is no chunk.
+                let says_variable = self.is_word("variable") && self.word_at(1).is_some();
+                if says_variable {
+                    self.pos += 1;
+                }
+                if says_variable || (self.word_at(0).is_some() && self.is_op_at(1, "[")) {
+                    let (target, line, col) = self.parse_container()?;
+                    return match target {
+                        Target::Var(_) | Target::Element { .. } => Ok(StmtKind::DeleteVar(target)),
+                        _ => Err(XtError::at(
+                            line,
+                            col,
+                            "delete variable needs a variable or an element, such as: delete variable tArray[\"key\"]",
+                        )),
+                    };
+                }
                 if let Some(spec) = self.try_parse_object()? {
                     return Ok(StmtKind::DeleteObj(spec));
                 }
@@ -1052,7 +1105,21 @@ impl Parser {
             return self.parse_unary();
         }
         let mut left = self.parse_binary(level + 1)?;
-        while let Some((op, width)) = self.match_op_at(level, 0) {
+        loop {
+            // `is an array` binds like `is`, the comparison it reads as.
+            if level == EQUALITY_LEVEL {
+                if let Some((negate, width)) = self.is_an_array_at() {
+                    self.pos += width;
+                    left = Expr::IsArray {
+                        value: Box::new(left),
+                        negate,
+                    };
+                    continue;
+                }
+            }
+            let Some((op, width)) = self.match_op_at(level, 0) else {
+                break;
+            };
             self.pos += width;
             let right = self.parse_binary(level + 1)?;
             left = Expr::Binary {
@@ -1111,6 +1178,11 @@ impl Parser {
                     return Ok(Expr::Call { name: w, args });
                 }
                 self.pos += 1;
+                // `a["k"]`, `a["k"][2]`: an element of an array (ARR-1).
+                if self.is_op("[") {
+                    let keys = self.parse_subscripts()?;
+                    return Ok(Expr::Element { var: w, keys });
+                }
                 Ok(Expr::Var(w))
             }
             TokenKind::Op(o) if o == "(" => {
@@ -1124,6 +1196,33 @@ impl Parser {
             }
             _ => Err(XtError::at(tok.line, tok.col, "Expected a value here")),
         }
+    }
+
+    /// One or more `[key]` after a variable name. Each key is a full
+    /// expression, so `a[i + 1]` and `a[line 2 of x]` work.
+    fn parse_subscripts(&mut self) -> Result<Vec<Expr>, XtError> {
+        let mut keys = Vec::new();
+        while self.is_op("[") {
+            self.pos += 1;
+            keys.push(self.parse_expr()?);
+            if !self.is_op("]") {
+                return Err(self.err_here("Expected ']' here, to end the array key"));
+            }
+            self.pos += 1;
+        }
+        Ok(keys)
+    }
+
+    /// At `is an array` or `is not an array` (also `is a array`)? Returns
+    /// whether it is negated and how many tokens it takes (ARR-6).
+    fn is_an_array_at(&self) -> Option<(bool, usize)> {
+        if !self.is_word("is") {
+            return None;
+        }
+        let negate = self.is_word_at(1, "not");
+        let at = if negate { 2 } else { 1 };
+        let article = self.is_word_at(at, "an") || self.is_word_at(at, "a");
+        (article && self.is_word_at(at + 1, "array")).then_some((negate, at + 2))
     }
 
     /// After `answer` or `ask`: is this one of the dialog forms (DLG-1)?
@@ -1393,6 +1492,20 @@ impl Parser {
                 return Ok(Expr::ObjCount { kind, of });
             }
         }
+        // `the number of elements in a` (ARR-5)
+        if self.is_word("number")
+            && self.is_word_at(1, "of")
+            && self.is_word_at(2, "elements")
+            && (self.is_word_at(3, "in") || self.is_word_at(3, "of"))
+        {
+            self.pos += 4;
+            return Ok(Expr::ElementCount(Box::new(self.parse_primary()?)));
+        }
+        // `the keys of a` (ARR-4)
+        if self.is_word("keys") && self.is_word_at(1, "of") {
+            self.pos += 2;
+            return Ok(Expr::Keys(Box::new(self.parse_primary()?)));
+        }
         let name = self.word_at(0).unwrap_or("").to_lowercase();
         if name == "result" || name == "itemdelimiter" {
             self.pos += 1;
@@ -1473,6 +1586,7 @@ fn ordinal_of(word: &str) -> Option<Ordinal> {
 fn expr_to_target(e: Expr) -> Option<Target> {
     match e {
         Expr::Var(name) => Some(Target::Var(name)),
+        Expr::Element { var, keys } => Some(Target::Element { var, keys }),
         Expr::Object(spec) => Some(Target::Object(spec)),
         Expr::Chunk { kind, sel, of } => Some(Target::Chunk {
             kind,
@@ -1487,6 +1601,10 @@ fn expr_to_target(e: Expr) -> Option<Target> {
 fn target_to_expr(target: &Target) -> Expr {
     match target {
         Target::Var(name) => Expr::Var(name.clone()),
+        Target::Element { var, keys } => Expr::Element {
+            var: var.clone(),
+            keys: keys.clone(),
+        },
         Target::Object(spec) => Expr::Object(spec.clone()),
         Target::Chunk { kind, sel, of } => Expr::Chunk {
             kind: *kind,
@@ -1515,7 +1633,7 @@ fn check_not_constant(target: &Target, line: usize, col: usize) -> Result<(), Xt
     loop {
         match current {
             Target::Object(_) => return Ok(()),
-            Target::Var(name) => {
+            Target::Var(name) | Target::Element { var: name, .. } => {
                 if is_constant(name) {
                     return Err(XtError::at(
                         line,

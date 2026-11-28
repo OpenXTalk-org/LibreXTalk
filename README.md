@@ -60,6 +60,19 @@ host allows it. The prompt allows it. `xt run file.xt` needs `--allow-shell`.
 
 `part`, `control`, and `widget` mean any control (`the number of controls`, `part 2`). `create audioClip "beep"` and `create videoClip` make clips, which belong to the stack and have no rect.
 
+## Arrays
+
+    put "Madrid" into capitals["Spain"]
+    put 3165000 into capitals["Spain"]["population"]   -- nested
+    put the keys of capitals                           -- one per line
+    repeat for each key country in capitals
+      put country & ": " & capitals[country]
+    end repeat
+    if capitals is an array then put the number of elements in capitals
+    delete variable capitals["Spain"]
+
+Keys ignore case, and `a[1]` is the same element as `a["1"]`. An array where text is expected is empty. Arrays are copied, not shared, when put into another variable or passed to a handler.
+
 ## Dialogs
 
     answer file "Open which?" of type "txt" or "md"   -- the path in it
