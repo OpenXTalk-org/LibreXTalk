@@ -345,9 +345,11 @@ These are **core language** features, fixed when the engine is built, read-only,
 |---|---|
 | `the platform` | `macOS`, `Windows`, `Linux`, `Unix` (the BSDs and other Unix systems), `iOS`, `Android`, `HTML5`, and later `Wii`, `WiiU` |
 | `the processor` | `X86_64`, `X86`, `Arm`, `Arm64`, `PowerPC`, `JS` (for HTML5) |
-| `the environment` (later) | `standalone`, `development`, `mobile`, and possibly more such as `javavm` and `wasm` |
+| `the environment` (later) | `command line` (the headless core, `xt`: no GUI backend), `development` (the IDE), `standalone application` (a fused app), `browser` (an HTML5 page), `mobile`, and possibly more such as `javavm` and `wasm`. Use LiveCode's exact spellings where it has them (it reports `command line`, `development`, and `standalone application`, as remembered; check its docs) |
 
-Both are available without the standard library, because they come from build-time configuration (Rust `cfg(target_os)` and `cfg(target_arch)`), so they must also work in a `no_std` build. Open: the exact value sets (whether each BSD reports `Unix` or its own name; whether Wii and the Wii U's Wii mode report the same; the processor name for WebAssembly builds that are not HTML5), and whether to add `the byteOrder`.
+**`the environment` comes from the host, not the build** (maintainer, 2026-11-28): the same engine is `command line` under `xt` and `browser` in a page, so the `Host` reports it (a planned `Host` method). **`command line` tells a script it runs on the headless core with no GUI backend guaranteed:** `answer` and `ask` still work (the terminal asks), but nothing is drawn. A script that wants a real dialog there can still use another language's dialogs through the shell, at a user level that allows the shell (5.21): AppleScript or JavaScript-for-Automation dialogs and alerts on macOS (`osascript`), or the GTK and Qt command-line dialog tools common on Linux (`zenity`, `kdialog`), choosing by `the platform`.
+
+`the platform` and `the processor` are available without the standard library, because they come from build-time configuration (Rust `cfg(target_os)` and `cfg(target_arch)`), so they must also work in a `no_std` build. Open: the exact value sets (whether each BSD reports `Unix` or its own name; whether Wii and the Wii U's Wii mode report the same; the processor name for WebAssembly builds that are not HTML5), and whether to add `the byteOrder`.
 
 ### 5.15 Nintendo Wii and Wii U PowerPC target (roadmap target)
 
@@ -474,17 +476,18 @@ HyperCard had `the userLevel`, 1 to 5 (Browsing, Typing, Painting, Authoring, Sc
 
 **Proposal (names and numbers open):**
 
+**Levels 1 to 5 are HyperCard's, with its names and meanings** (maintainer, 2026-11-28), so `set the userLevel to 5` in an old stack means what it always did:
+
 | Level | Name | What a person can do |
 |---|---|---|
 | 1 | Browsing | use stacks: click buttons, go between cards |
 | 2 | Typing | also type into fields |
-| 3 | Drawing | also draw (graphics, painting tools when they exist) |
-| 4 | Building | also create, move, and delete parts and cards |
-| 5 | Beginner scripting | also write scripts with the everyday language: messages, `put`, `if`, `repeat`, `answer`, `ask`, chunks, arrays; nothing reaches outside the stack |
-| 6 | Novice scripting | also files and URLs the person chooses (dialogs), saving and opening stacks |
-| 7 | Advanced scripting | everything: `shell()` and `do ... as` shells, JavaScript in the page (5.19), any file or URL, and later externals and foreign calls |
+| 3 | Painting | also draw (graphics, painting tools when they exist) |
+| 4 | Authoring | also create, move, and delete parts, cards, and backgrounds |
+| 5 | Scripting | also write and change scripts, with HyperTalk's reach: everything inside the stack, plus saving and opening stacks and the files and URLs the person picks in dialogs |
+| 6 | Advanced scripting (name open) | everything else: `shell()` and `do ... as` shells, JavaScript in the page (5.19), any file or URL without a dialog, and later externals and foreign calls |
 
-Levels 1 to 5 match HyperCard's meanings, so `set the userLevel to 5` in an old stack still means "scripting". The levels above 5 split the scripting powers by how much harm they could do.
+The powers HyperCard never had (shells, JavaScript, foreign code) sit above level 5, so a HyperCard-level stack can never reach them. The maintainer's "beginner" and "novice" ideas (a gentler language and fewer features for the newest scripters) could be a scripting **profile** within level 5, for example beginner and novice profiles that hide advanced syntax and give more hints, rather than more numbered levels; open.
 
 **How it works, proposed:**
 
@@ -493,9 +496,9 @@ Levels 1 to 5 match HyperCard's meanings, so `set the userLevel to 5` in an old 
 - **Friendly refusals.** A feature above the level is an error that says what was refused, why, and what to do: "Shell commands are turned off at the Beginner scripting level. A grown-up can raise the user level in Preferences." The check happens when the script runs, and ideally also when it is compiled, so the script editor can warn early.
 - **Lenient at low levels.** Beginner levels run in the lenient mode (5.7), which avoids errors where it can, and give error messages with hints and examples. Advanced levels may choose strict mode.
 - **The IDE follows the level.** Tools, menus, and property inspectors show only what the level allows, as HyperCard's did; this is separate from the browse and edit tool modes, which choose what a click does.
-- **Headless and tests:** the default level for the `xt` prompt is Advanced (it is the person's own terminal; `xt run` keeps needing `--allow-shell`); the browser host page defaults lower.
+- **Headless and tests:** the default level for the `xt` prompt is level 6 (it is the person's own terminal; `xt run` keeps needing `--allow-shell`); the browser host page defaults lower.
 
-**Open:** the level names and how many there are; whether the levels are a strict ladder or a set of switches with presets; the exact capability list; whether a stack can declare the level it needs ("this stack needs Novice scripting"); how this meets strict and lenient mode (5.7) and reserved words (5.8); and a beginner-first help system (examples in the error messages, a guided first stack).
+**Open:** the name of level 6, and the beginner and novice profiles inside level 5; whether the levels are a strict ladder or a set of switches with presets; the exact capability list; whether a stack can declare the level it needs ("this stack needs Novice scripting"); how this meets strict and lenient mode (5.7) and reserved words (5.8); and a beginner-first help system (examples in the error messages, a guided first stack).
 
 ---
 
@@ -625,7 +628,7 @@ The full spec lives in two Claude Docs documents that the other account cannot o
 21. **Dialect profiles:** how HyperTalk, OpenXION, WebTalk, SuperCard, MediaTalk, and Lingo are packaged (5.12).
 22. **Resource objects:** ownership and storage of clips in stack files; whether `file` and `url` access blocks or runs in the background; their permission model (5.13).
 23. **Platform and processor values:** exact value sets, how the BSDs, Wii, vWii, and non-HTML5 WebAssembly report, and whether to add `the byteOrder` (5.14).
-24. **`the environment` values:** `standalone`, `development`, `mobile`, plus `javavm`, `wasm`, and others (5.14).
+24. **`the environment` values:** `command line`, `development`, `standalone application`, `browser`, `mobile`, plus `javavm`, `wasm`, and others; LiveCode's exact spellings to check (5.14).
 25. **Wii versus Wii U:** one target or two; whether a `.dol` runs on the Wii U only in vWii mode; the exact nightly toolchain recipe and custom target definition (5.15).
 26. **Data formats:** the JSON mapping rules and OXT's exact function signatures; the binary data value and its conversions; the compression library; the XML form of objects; how closely revZip and revXML can be matched (5.20).
 27. **User levels:** names and number of levels, ladder or switches, the capability list, the ceiling rule, and how they meet strict/lenient mode (5.21).
