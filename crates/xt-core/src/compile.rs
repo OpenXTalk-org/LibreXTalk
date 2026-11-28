@@ -187,6 +187,11 @@ pub enum Op {
     Combine {
         secondary: bool,
     },
+    /// Pop a reference to a stack (or a card of one), give that stack a
+    /// mode, and push the reference back (WIN-2).
+    SetStackMode(String),
+    /// Pop a reference to a stack and close its window (WIN-3).
+    CloseStack,
     /// Pop a value and push it as JSON text (JSN-5).
     ToJson {
         pretty: bool,
@@ -559,6 +564,18 @@ impl Compiler {
                 self.emit(Op::GoTo);
                 self.emit(Op::SendSystem("closeCard".to_string()));
                 self.emit(Op::SendSystem("openCard".to_string()));
+            }
+            StmtKind::StackMode { target, mode } => {
+                // Set the mode, then open it as `go` does.
+                self.obj_spec(target);
+                self.emit(Op::SetStackMode(mode.clone()));
+                self.emit(Op::GoTo);
+                self.emit(Op::SendSystem("closeCard".to_string()));
+                self.emit(Op::SendSystem("openCard".to_string()));
+            }
+            StmtKind::CloseStack(target) => {
+                self.obj_spec(target);
+                self.emit(Op::CloseStack);
             }
             StmtKind::Go(spec) => {
                 self.obj_spec(spec);

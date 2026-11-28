@@ -25,7 +25,7 @@ Inside the prompt, type `:help`. The up and down arrows recall earlier lines (ke
 - `crates/xt-stackfile`: stack files. It turns a stack (as a plain `PartNode` tree from the engine) into `.xtstack.html` text and back.
 - `crates/xt-wasm`: the engine as a WebAssembly module, with `js/xt.mjs` for web pages and Node.js. Build it with `cargo build -p xt-wasm --profile wasm-release --target wasm32-unknown-unknown` and test it with `node --test crates/xt-wasm/js/test.mjs`.
 - `web/`: the browser host page. Build the engine (above), run `node tools/serve.mjs`, and open http://127.0.0.1:8000/web/ to run scripts with real dialogs and save stacks in the browser.
-- `web/backend.mjs`: the HTML5 backend. The page shows the current card as real buttons, fields, checkboxes, scrollbars, images, and graphics; clicks send `mouseUp`, and typing updates a field's text.
+- `web/backend.mjs`: the HTML5 backend and window manager. In a web page there is no window manager, so each open stack is drawn as a window (Linux-style title bar, light or dark) on the page's Screen: drag to move, click to bring forward, close; palettes float above, and a modal window dims the rest. Inside, cards show real buttons, fields, checkboxes, scrollbars, images, and graphics; clicks send `mouseUp`, and typing updates a field's text.
 - `tools/bundle.mjs`: builds `target/web/librextalk.html`, the same page with the engine inside it, which opens straight from disk with no server.
 - `crates/xt-cli`: the `xt` program. It supplies a `Host` that prints to the terminal, asks for dialog replies, and reads and writes stack files.
 

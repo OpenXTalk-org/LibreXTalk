@@ -75,6 +75,21 @@ export class XtEngine {
     return this.#call("xt_view").view;
   }
 
+  /** Tell the engine the screen's size, for `the screenRect`. */
+  setScreen(width, height) {
+    return this.#call("xt_screen", undefined, Math.max(0, Math.round(width)), Math.max(0, Math.round(height)));
+  }
+
+  /**
+   * A window action from the window manager, then run the messages it
+   * sends: `{action: "focus"}`, `{action: "close"}`, or `{action: "move",
+   * rect: "l,t,r,b"}`, each with the stack's `ref`.
+   */
+  async windowAction(request, handlers = {}) {
+    this.#check(this.#call("xt_window", JSON.stringify(request)), handlers);
+    await this.#runLoaded(handlers);
+  }
+
   /** Set a property from the page, as a field does when someone types. */
   setProperty(ref, name, value) {
     return this.#check(this.#call("xt_set_property", JSON.stringify({ ref, name, value })), {});

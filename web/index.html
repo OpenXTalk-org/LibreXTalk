@@ -6,6 +6,15 @@
 <title>libreXTalk</title>
 <style>
   :root {
+    --desk: #c9ced6;
+    --win-bg: #ffffff;
+    --win-border: #b7b7bb;
+    --win-title-bg: #e6e6e8;
+    --win-title-fg: #2d2d30;
+    --win-title-bg-inactive: #f3f3f4;
+    --win-title-fg-inactive: #8e8e93;
+    --win-button: rgb(0 0 0 / .08);
+    --win-button-hover: rgb(0 0 0 / .16);
     color-scheme: light dark;
     --bg: #fafafa;
     --panel: #ffffff;
@@ -28,6 +37,15 @@
       --accent: #6c9cff;
       --accent-text: #0b0b0d;
       --error: #ff8a80;
+      --desk: #2b2f36;
+      --win-bg: #ffffff;
+      --win-border: #4a4a4f;
+      --win-title-bg: #3a3a3d;
+      --win-title-fg: #f2f2f4;
+      --win-title-bg-inactive: #2c2c2e;
+      --win-title-fg-inactive: #8e8e93;
+      --win-button: rgb(255 255 255 / .1);
+      --win-button-hover: rgb(255 255 255 / .2);
     }
   }
   * { box-sizing: border-box; }
@@ -55,7 +73,25 @@
   .empty { color: var(--muted); font-size: 13px; }
   .side { display: grid; gap: 16px; align-content: start; }
   .card-section { grid-column: 1 / -1; }
-  #card-view { overflow: auto; padding: 4px 0; }
+  /* The screen: in a web page there is no window manager, so stacks are
+     drawn here as windows (CLAUDE.md 5.23). */
+  #screen-view { position: relative; height: 480px; overflow: hidden; border-radius: 6px;
+    background: var(--desk); }
+  .xt-screen { position: absolute; inset: 0; }
+  .xt-window { position: absolute; display: flex; flex-direction: column; border: 1px solid var(--win-border);
+    border-radius: 9px 9px 3px 3px; background: var(--win-bg); box-shadow: 0 2px 12px rgb(0 0 0 / .22); overflow: hidden; }
+  .xt-window.xt-top { box-shadow: 0 4px 22px rgb(0 0 0 / .34); }
+  .xt-titlebar { position: relative; display: flex; align-items: center; justify-content: center; flex: none;
+    background: var(--win-title-bg-inactive); color: var(--win-title-fg-inactive); cursor: default; user-select: none; touch-action: none; }
+  .xt-top > .xt-titlebar { background: var(--win-title-bg); color: var(--win-title-fg); }
+  .xt-title { font: 600 13px system-ui, -apple-system, "Segoe UI", sans-serif; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: calc(100% - 64px); }
+  .xt-mode-palette .xt-title { font-size: 11px; }
+  .xt-close { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); width: 20px; height: 20px; padding: 0;
+    border: 0; border-radius: 50%; background: var(--win-button); color: inherit; font: 15px/20px system-ui, sans-serif; cursor: pointer; }
+  .xt-close:hover { background: var(--win-button-hover); }
+  .xt-mode-palette .xt-close { width: 14px; height: 14px; font-size: 11px; line-height: 14px; right: 4px; }
+  .xt-window .xt-card { border: 0; border-radius: 0; box-shadow: none; margin: 0; }
+  .xt-modal-shade { position: absolute; inset: 0; background: rgb(0 0 0 / .35); }
   .xt-card { color-scheme: light; position: relative; background: var(--card-bg, #ffffff); color: #1d1d1f; border: 1px solid var(--line); border-radius: 4px; box-shadow: 0 1px 3px rgb(0 0 0 / .08); margin: 0 auto; }
   .xt-part { position: absolute; box-sizing: border-box; margin: 0; font: 13px system-ui, -apple-system, "Segoe UI", sans-serif; }
   .xt-button:not(label) { border: 1px solid #b8b8be; border-radius: 6px; background: #f6f6f8; color: #1d1d1f; padding: 0 6px; }
@@ -79,8 +115,8 @@
 </header>
 <main>
   <section class="card-section">
-    <h2>Card <span class="card-name" id="card-name"></span></h2>
-    <div id="card-view"><p class="empty">Run a script to see its card here. Click buttons to send them mouseUp.</p></div>
+    <h2>Screen <span class="card-name" id="card-name"></span></h2>
+    <div id="screen-view" aria-label="Screen: open stacks as windows"></div>
   </section>
   <section>
     <h2>Script</h2>
@@ -93,7 +129,7 @@ answer color with "#2f6fde"
 put "You chose " &amp; it
 
 create stack "Browser Demo"
-set the rect of this stack to "0,0,420,180"
+set the rect of this stack to "40,60,460,240"
 create button "Greet"
 set the rect of button "Greet" to "20,20,140,48"
 set the script of button "Greet" to "on mouseUp; put greeted; end mouseUp"
@@ -104,7 +140,13 @@ create button "Show notes"
 set the rect of button "Show notes" to "20,60,140,88"
 set the script of button "Show notes" to "on mouseUp; answer field Notes; end mouseUp"
 save this stack as "demo.xtstack.html"
-put "Saved " &amp; the filename of this stack</textarea>
+put "Saved " &amp; the filename of this stack
+create stack "Tools"
+set the rect of this stack to "520,60,680,150"
+create button "Beep"
+set the rect of button "Beep" to "10,10,150,34"
+set the script of button "Beep" to "on mouseUp; put beep; end mouseUp"
+palette stack "Tools"</textarea>
     <div class="row">
       <button id="run" class="default" disabled>Run</button>
       <button id="reset" disabled>New engine</button>
@@ -131,7 +173,7 @@ import { XtEngine } from "../crates/xt-wasm/js/xt.mjs";
 import { BrowserHost } from "./host.mjs";
 import { StackLibrary } from "./library.mjs";
 import { PageUi } from "./ui.mjs";
-import { render } from "./backend.mjs";
+import { renderScreen } from "./backend.mjs";
 
 const WASM = "../target/wasm32-unknown-unknown/wasm-release/xt_wasm.wasm";
 const $ = (id) => document.getElementById(id);
@@ -151,6 +193,7 @@ let host = null;
 async function newEngine() {
   const engine = await XtEngine.instantiate(wasmBytes);
   host = new BrowserHost(engine, ui, library);
+  reportScreen();
 }
 
 // Events from the card run one at a time, in order: a click that comes
@@ -170,6 +213,9 @@ function showError(e) {
 
 const cardEvents = {
   send: (ref, message) => enqueue(() => host.sendEvent(ref, message)),
+  focus: (ref) => enqueue(() => host.focusWindow(ref)),
+  move: (ref, rect) => enqueue(() => host.moveWindow(ref, rect)),
+  close: (ref) => enqueue(() => host.closeWindow(ref)),
   set: (ref, name, value) => {
     try {
       host.setProperty(ref, name, value);
@@ -183,12 +229,20 @@ function showCard() {
   if (!host) return;
   try {
     const view = host.view();
-    render($("card-view"), view, cardEvents);
-    $("card-name").textContent = `${view.stack?.props?.name ?? ""}, ${view.card?.ref ?? ""}`;
+    renderScreen($("screen-view"), view, cardEvents);
+    $("card-name").textContent = `the topStack: ${view.stack?.props?.name ?? ""}`;
   } catch (e) {
     showError(e);
   }
 }
+
+// The screen is the Screen panel here: tell the engine its size, now and
+// whenever the browser window changes size (the screenRect).
+function reportScreen() {
+  const el = $("screen-view");
+  host?.setScreen(el.clientWidth, el.clientHeight);
+}
+new ResizeObserver(reportScreen).observe($("screen-view"));
 
 function showStacks() {
   const list = $("stacks");

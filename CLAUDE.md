@@ -31,6 +31,8 @@ These came after the first version of this file and change or extend it. Details
 19. **Two more standard parts are planned** (2026-11-28): a **`player`** (a media playback controller, the "player control" of item 12) and a **`browser`** part that holds a web page in its own context, with a settable `url` and `htmlText`, like the Browser widget of OpenXTalk Beyond (Community engine). Both are defined with `part ... end part` like every other kind (5.19).
 20. **JavaScript in the browser** (2026-11-28): when a stack runs in a browser, `do tJS as javascript` runs JavaScript in that page, and `do tJS as javascript in control tMyBrowser` runs it inside a browser part's own context, as in OpenXTalk Community (5.19).
 21. **Colors in every LiveCode Community format, plus floating point** (2026-11-28): hexadecimal (`#FF0000`), the MetaCard color names (derived long ago from the X11 list), comma-separated triplets and RGBA, and LCB's floating-point form, four numbers from 0.0 to 1.0, where `1.0,0,0,0.5` is full red at 50% opacity. Floating point is meant to render better in higher-fidelity and HDR color spaces. Named color-swatch lists can later be added from GIMP palette files and from OS color lists (5.22).
+22. **In the browser, the engine's renderer is the window manager** (2026-11-28): `the screen` is the browser window, and there is no window manager, so the HTML5 backend draws a window frame around each open stack, by default like common Linux desktop window frames, in light or dark to match the browser's preference, with stack modes and decorations as desktop apps have them (5.23).
+23. **Menus: menu buttons and menubars as in LiveCode, plus HyperCard's menu syntax and messages** (2026-11-28): menu buttons, and menubars made of a group of menu buttons, matching LiveCode; and, for HyperTalk compatibility where possible, HyperCard's `create menu`, `put ... into menu ... with menuMessages ...`, `doMenu`, and the `doMenu` and menu messages (5.24).
 
 ---
 
@@ -537,6 +539,80 @@ Every color property (`foreColor`, `backColor`, `hiliteColor`, `borderColor`, an
 - **Backends:** the HTML5 backend writes colors as CSS `rgb()`/`color()` values, which accept floating point and wide-gamut color spaces; drawn backends work in float.
 - **OXT import and export:** stored colors (`u16` triplets plus color names) and blend levels map onto float RGBA and back; gradients store `0xAARRGGBB` words (format PDF).
 
+### 5.23 Windows in the browser: the renderer as window manager (maintainer's direction, 2026-11-28; design, not built)
+
+On a desktop, the operating system's window manager draws window frames and moves windows; the engine only asks. In a web page there is none: **the screen is the browser window** (its viewport), and the HTML5 backend must be the window manager itself. The same holds for any target with no window manager (the Wii, 5.15), so this belongs to the drawn-window part of the toolkit layer, not to the page.
+
+**The screen**
+
+- `the screenRect` is `0,0,<width>,<height>` of the browser window's viewport, and changes when the browser window is resized (a `resizeScreen`-style message is open). `the rect of stack` is in screen coordinates, as on the desktop, and is the content area (the card), not counting the frame, as in LiveCode.
+
+**Window frames (default appearance)**
+
+- Each open, visible stack is a window: a frame around its current card. The default look is like common Linux desktop windows: a title bar with the stack's title (`the label` or `title`, else its name) centered, window buttons at the right (close, and minimize and maximize when the decorations allow), slightly rounded top corners, a thin border, and a soft shadow; the focused window has a stronger title bar than the others.
+- **Light or dark** follows the browser's preference (`prefers-color-scheme`), and later a stack or IDE setting. The frame is drawn with our own CSS: no theme assets are copied (themes such as Adwaita have their own licenses; section 4).
+- The card inside keeps its own colors; the frame does not restyle the stack.
+
+**Modes (LiveCode's stack modes, as remembered; check OXT's docs)**
+
+| Mode | How it behaves |
+|---|---|
+| toplevel (editable) | an ordinary window |
+| modeless | an ordinary window that is not for editing |
+| palette | a small utility window with a slim title bar, always above ordinary windows |
+| modal | in front of everything; the rest of the screen is dimmed and does not take clicks until it closes; the script that opened it waits (the waiting status, 5.5, fits this) |
+| sheet | a modal window attached to its parent window, sliding down from the parent's title bar |
+| drawer, pulldown, popup, option (menus) | later |
+
+Commands as in LiveCode: `go stack "x" as modal`, `modal stack "x"`, `modeless stack "x"`, `palette stack "x"`, `topLevel stack "x"`, `sheet stack "x"`; `the mode of stack`.
+
+**Decorations**
+
+- `the decorations of stack` lists what the frame shows: `title`, `close`, `minimize`, `maximize`, `menu`, or `default`; empty means no frame at all (a borderless window). `the resizable of stack` adds resize handles at the edges and corners. Exact words and defaults: check OXT's docs.
+
+**Behaviour**
+
+- Dragging the title bar moves the window and sets `the rect` (and `the loc`) of the stack; the engine gets `moveStack`. Resizing sets the rect and sends `resizeStack`. Clicking a window brings it to the front and makes it `the topStack`; the one behind gets `suspendStack`, the front one `resumeStack`. The close button sends `closeStackRequest` (a handler can refuse) and then `closeStack`. Minimize sends `iconifyStack` and moves the window to a strip along the bottom of the screen (our own "taskbar"); clicking it there sends `unIconifyStack`. Maximize fills the screen; again restores. Message names are LiveCode's as remembered.
+- Several stacks are shown at once, each in its own window, in front-to-back order. The engine needs `the openStacks` and `the topStack`, and the view (BKD-3) grows into a list of windows, each with its stack, mode, rect, decorations, and current card.
+- Accessibility: each window is a labelled region (ARIA `dialog` for modal and sheet), the title bar can be focused, and windows can be moved and closed with the keyboard.
+- Native backends (macOS, Windows, Linux toolkits) let the operating system's window manager do all of this; the engine's modes, decorations, and messages stay the same, so a stack behaves alike everywhere.
+
+**Built (2026-11-28), the first step:**
+
+- Engine: the open stacks, front to back (`World::open`; `the openStacks` gives their names, `the topStack` the front one's reference) (WIN-1); each stack remembers the card it shows, so `go stack` returns to it, and every change of current card goes through `World::show`; modes `toplevel`, `modeless`, `palette`, `modal` with `toplevel|modeless|palette|modal stack ...` and `go stack ... as <mode>`, and `the mode of stack` (read-only; not saved in stack files) (WIN-2); `close stack ...` closes the window, keeps the stack in memory, and sends `closeStack` (WIN-3); `the screenRect` from `Host::screen_rect` (empty under `xt`) (WIN-4); for a window manager, `Interpreter::focus_stack` (sends `suspendStack` to the old front stack, then `resumeStack`), `move_stack` (sets the rect, sends `moveStack`), and `close_stack` (WIN-5); the view's `windows`: open stacks back to front with `ref`, `mode`, `title` (label, else name), `rect`, `top`, `visible`, `card`, `parts` (WIN-6). WebAssembly exports `xt_screen(width, height)` and `xt_window` (JSON `{action: focus|move|close, ref, rect}`).
+- Page (`web/backend.mjs`, `describeWindows` and `renderScreen`): the Screen panel is the screen; each open stack is a window: a frame around its card (the stack's rect is the card area), a Linux-style title bar with the title centered and a round close button, light or dark with the browser, a slim title bar for palettes. Drag the title bar to move (the engine gets the new rect and `moveStack`), click a window to bring it to the front, close with the button. Palettes stay above ordinary windows; a modal window is above everything, with the rest dimmed and inert. The page reports the Screen panel's size to the engine on load and on resize. Windows are plain `<div>`s with ARIA roles (`region`, or `dialog` with `aria-modal` for modal), so page styles do not leak in. Checked with headless Chrome screenshots in dark and light.
+- **Not yet (step 2):** a script that opens a modal stack does not wait for it to close (that needs the VM to run the modal stack's own handlers while the opener is paused, a nested wait); `closeStackRequest`; resizing, minimize and maximize, the taskbar; decorations; sheets; keyboard moving; and real-click browser tests.
+
+**Suggested first step (done, above):** a frame around every open stack (title, close button, drag to move, the topStack on click, light and dark), the `toplevel`, `modeless`, `palette`, and `modal` modes, `the screenRect`, and the messages above; then decorations, resizing, minimize and maximize, and sheets.
+
+### 5.24 Menus (maintainer's direction, 2026-11-28; design, not built)
+
+Two models, one set of menus underneath. Both are as remembered from LiveCode's and HyperTalk's documentation; check every name and rule against OXT's documentation and the HyperTalk references (CLEANROOM.md) before building.
+
+**LiveCode's model: menus are buttons**
+
+- A **menu button** is a button whose `style` is `menu`, with a `menuMode`: `pulldown`, `popup`, `option` (a pop-up list showing its choice), `comboBox`, `tabbed`, or `cascade`. Its `text` lists the items, one per line, with LiveCode's item markup: `-` alone is a separator; a leading `(` disables the item; `!c` and `!n` mark checked and unchecked; `/X` gives a keyboard shortcut; `&` before a letter marks its mnemonic; a leading tab makes the line a submenu item under the line above.
+- Choosing an item sends **`menuPick pItem`** to the button (for a submenu item, `parent|child`); `the menuHistory` is the chosen line's number, and an `option` button's `label` shows the choice.
+- A **menubar** is a group of menu buttons; `set the menubar of stack "x" to "groupName"` makes it the stack's menubar. On macOS it shows in the system menu bar; elsewhere at the top of the window.
+
+**HyperCard's model, added for compatibility: menus by name**
+
+- `create menu "Tools"`, `delete menu "Tools"`, `put "Draw,Erase" into menu "Tools"` (also `before`/`after` and `put ... into menuItem 2 of menu "Tools"`), and `put ... into menu "Tools" with menuMessages "drawIt,eraseIt"`: each item can carry its own message.
+- `enable`/`disable menu "Tools"` and `menuItem "Erase" of menu "Tools"`; `the checkMark`, `markChar`, `commandChar`, and `textStyle of menuItem ...`; `the enabled of menu ...`; `the menus` (the menu names, one per line); `the number of menuItems of menu ...`.
+- `doMenu "Copy"` (and `doMenu "Copy", "Edit"`) chooses an item from a script, as if the person had.
+- Choosing an item sends its **menu message** if it has one; otherwise the **`doMenu itemName, menuName`** message to the current card, which handlers can intercept (`on doMenu pItem, pMenu`) and `pass` on.
+
+**One set of menus underneath (proposed)**
+
+- HyperCard's named menus live in the topStack's menubar group: `create menu "Tools"` makes a menu button named `Tools` there (creating the group, and setting it as the stack's menubar, when the stack has none). So both kinds of script see the same menus: `the menus` lists that group's buttons, and `menu "Tools"` is that button. menuMessages are kept per item alongside the button's `text`.
+- **Choosing an item, in order:** if the item has a menu message, send it (HyperCard); otherwise send `menuPick` to the menu button (LiveCode); if nothing handles that, send `doMenu item, menu` to the current card (HyperCard), and if that is not handled either, the standard library's default `doMenu` handlers act on the standard items (Undo, Cut, Copy, Paste, Quit, and so on; planned). `doMenu` from a script starts at the same point.
+- Menu shortcuts are keyboard events the backend turns into the same choice.
+
+**Drawing menus (5.23)**
+
+- In the browser window manager, a stack's menubar is drawn under its window's title bar by default (as on Linux and Windows); an option can draw the topStack's menubar along the top of the screen instead (as on macOS). Menus open on click, close on Escape or a click outside, and work with the keyboard (arrows, Enter, mnemonics, shortcuts), with ARIA `menubar`, `menu`, and `menuitem` roles. Pop-up and option menus open at the button.
+- Native backends use the platform's menus (the macOS menu bar, Windows and GTK/Qt window menus); the items, markup, and messages stay the same.
+
 ---
 
 ## 6. Implementation status (as of this file)
@@ -671,6 +747,8 @@ The full spec lives in two Claude Docs documents that the other account cannot o
 27. **User levels:** names and number of levels, ladder or switches, the capability list, the ceiling rule, and how they meet strict/lenient mode (5.21).
 28. **Player and browser parts:** property and message names, time units, `htmlText` read-back, the page-to-xTalk bridge, and per-part permissions (5.19).
 29. **Colors:** telling triplets from floating point, `#RGB` and `#RRGGBBAA`, error or clamp for ratios outside 0 to 1, color spaces, what a color property reads back, and the named color lists (5.22).
+30. **Browser windows:** the exact mode, decoration, and message names (check OXT's docs), how `the screenRect` changes are announced, the taskbar for minimized windows, and the default frame look (5.23).
+31. **Menus:** the exact LiveCode item markup and menuModes, HyperCard's menu commands and properties to support, the order of menu messages, `menuPick`, and `doMenu`, and where the menubar is drawn in the browser (5.24).
 
 **Decided in the conversation (do not reopen without asking)**
 

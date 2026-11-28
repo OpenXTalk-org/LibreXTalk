@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { XtEngine } from "../crates/xt-wasm/js/xt.mjs";
-import { describe as describeView, parseRect, cssColor } from "./backend.mjs";
+import { describe as describeView, describeWindows, parseRect, cssColor } from "./backend.mjs";
 
 const wasmBytes = await readFile(
   process.env.XT_WASM ??
@@ -124,4 +124,60 @@ test("rects and colors convert safely", () => {
   assert.equal(cssColor("0,128,255,128"), `rgb(0 128 255 / ${128 / 255})`);
   assert.equal(cssColor("url(evil)"), "");
   assert.equal(cssColor(""), "");
+});
+
+test("open stacks become windows framed around their rects", async () => {
+  const { e } = await engineWith(`
+set the rect of this stack to "100,100,400,300"
+set the label of this stack to "Main"
+create button "In main"
+create stack "Second"
+set the rect of this stack to "50,60,250,160"
+`);
+  const windows = describeWindows(e.view());
+  assert.deepEqual(windows.map((w) => [w.title, w.top]), [["Main", false], ["Second", true]]);
+  const main = windows[0];
+  // The rect is the card area; the frame adds the title bar and a border.
+  assert.deepEqual(main.content, { left: 100, top: 100, width: 300, height: 200 });
+  assert.deepEqual(main.box, { left: 99, top: 69, width: 302, height: 232 });
+  assert.deepEqual(main.parts.map((p) => p.name), ["In main"]);
+});
+
+test("palettes stay above ordinary windows, and a modal window above all", async () => {
+  const { e } = await engineWith(`
+create stack "Tools"
+palette stack "Tools"
+create stack "Ask"
+modal stack "Ask"
+create stack "Doc"
+`);
+  const windows = describeWindows(e.view());
+  assert.deepEqual(
+    windows.map((w) => `${w.title}:${w.mode}`),
+    ["Untitled:toplevel", "Doc:toplevel", "Tools:palette", "Ask:modal"],
+  );
+  assert.equal(windows.find((w) => w.mode === "palette").titleHeight, 20);
+});
+
+test("window actions focus, move, and close", async () => {
+  const { e } = await engineWith(`
+create stack "Two"
+set the script of stack "Two" to "on moveStack; put the rect of me; end moveStack"
+`);
+  const out = [];
+  const handlers = { message: (t) => out.push(t) };
+  await e.windowAction({ action: "focus", ref: "stack id 1" }, handlers);
+  assert.equal(describeWindows(e.view()).at(-1).title, "Untitled");
+  await e.windowAction({ action: "move", ref: "stack id 2", rect: "10,40,210,140" }, handlers);
+  assert.deepEqual(out, ["10,40,210,140"]);
+  await e.windowAction({ action: "close", ref: "stack id 2" }, handlers);
+  assert.deepEqual(describeWindows(e.view()).map((w) => w.title), ["Untitled"]);
+});
+
+test("the screen size reaches the screenRect", async () => {
+  const e = await XtEngine.instantiate(wasmBytes);
+  e.setScreen(800, 480.4);
+  const out = [];
+  await e.runScript("put the screenRect", { message: (t) => out.push(t) });
+  assert.deepEqual(out, ["0,0,800,480"]);
 });

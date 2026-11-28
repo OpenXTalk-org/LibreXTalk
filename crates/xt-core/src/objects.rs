@@ -62,7 +62,18 @@ pub struct World {
     /// out of the stack's properties so it is never written into the file
     /// itself, and moving a file does not change its contents (SFM-6).
     pub files: HashMap<ObjId, String>,
+    /// The open stacks, front to back: the first is `the topStack` (WIN-1).
+    /// Every stack in memory is in `stacks`; only open ones are windows.
+    pub open: Vec<ObjId>,
+    /// The card each stack shows, for stacks other than the current one.
+    shown: HashMap<ObjId, ObjId>,
+    /// Each stack's mode (WIN-2), when it is not `toplevel`. Not saved in
+    /// stack files: a mode is how a stack is opened, not part of it.
+    modes: HashMap<ObjId, String>,
 }
+
+/// The stack modes this engine knows (WIN-2).
+pub const MODES: &[&str] = &["toplevel", "modeless", "palette", "modal"];
 
 // ----- kinds and prototypes -------------------------------------------------
 
@@ -529,6 +540,9 @@ impl World {
             }
         }
         self.stacks.retain(|s| *s != id);
+        self.open.retain(|s| *s != id);
+        self.shown.remove(&id);
+        self.modes.remove(&id);
         self.files.remove(&id);
         if is_stack {
             self.stack_ids.remove(&object_id);
@@ -664,6 +678,68 @@ impl World {
             current = obj.parent;
         }
         out
+    }
+
+    // ----- windows (WIN-1 to WIN-3) -----------------------------------------
+
+    /// Make `card` the current card. Its stack becomes the current stack and
+    /// comes to the front of the open stacks, and the stack that was current
+    /// remembers the card it was showing.
+    pub fn show(&mut self, card: ObjId) {
+        if let (Some(stack), Some(current)) = (self.current_stack, self.current_card) {
+            self.shown.insert(stack, current);
+        }
+        let stack = self.stack_of(card);
+        self.current_stack = stack;
+        self.current_card = Some(card);
+        if let Some(stack) = stack {
+            self.shown.insert(stack, card);
+            self.open.retain(|s| *s != stack);
+            self.open.insert(0, stack);
+        }
+    }
+
+    /// The card a stack shows: the current card for the current stack,
+    /// otherwise the card it showed last, or its first card.
+    pub fn shown_card(&self, stack: ObjId) -> Option<ObjId> {
+        if self.current_stack == Some(stack) {
+            if let Some(card) = self.current_card.filter(|c| self.get(*c).is_some()) {
+                return Some(card);
+            }
+        }
+        self.shown
+            .get(&stack)
+            .copied()
+            .filter(|c| self.get(*c).is_some() && self.stack_of(*c) == Some(stack))
+            .or_else(|| self.first_card(stack))
+    }
+
+    /// Close a stack's window: it stays in memory, so `go` opens it again.
+    /// When it was the current stack, the stack now in front becomes current.
+    pub fn close(&mut self, stack: ObjId) {
+        self.open.retain(|s| *s != stack);
+        if self.current_stack == Some(stack) {
+            if let Some(card) = self.current_card {
+                self.shown.insert(stack, card);
+            }
+            if let Some(next) = self.open.first().copied() {
+                if let Some(card) = self.shown_card(next) {
+                    self.show(card);
+                }
+            }
+        }
+    }
+
+    pub fn mode_of(&self, stack: ObjId) -> &str {
+        self.modes.get(&stack).map_or("toplevel", String::as_str)
+    }
+
+    pub fn set_mode(&mut self, stack: ObjId, mode: &str) {
+        if mode == "toplevel" {
+            self.modes.remove(&stack);
+        } else {
+            self.modes.insert(stack, mode.to_string());
+        }
     }
 
     pub fn first_card(&self, stack: ObjId) -> Option<ObjId> {
@@ -864,6 +940,7 @@ impl World {
             "filename" if obj.kind == ObjKind::Stack => {
                 return Ok(self.files.get(&id).cloned().unwrap_or_default())
             }
+            "mode" if obj.kind == ObjKind::Stack => return Ok(self.mode_of(id).to_string()),
             "owner" => {
                 return Ok(obj
                     .parent
@@ -941,6 +1018,11 @@ impl World {
             return Err(XtError::new(format!(
                 "The {key} of an object can't be changed"
             )));
+        }
+        if key == "mode" && kind == ObjKind::Stack {
+            return Err(XtError::new(
+                "Change a stack's mode with toplevel, modeless, palette, or modal stack, or go stack ... as modal",
+            ));
         }
         if key == "filename" && kind == ObjKind::Stack {
             self.files.insert(id, value.to_string());
