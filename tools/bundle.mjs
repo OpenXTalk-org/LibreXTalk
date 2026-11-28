@@ -32,6 +32,7 @@ const MODULES = [
   "web/library.mjs",
   "web/host.mjs",
   "web/ui.mjs",
+  "web/backend.mjs",
 ];
 
 const IMPORT = /^import\s.*?from\s+["'][^"']+["'];?\s*$/gm;

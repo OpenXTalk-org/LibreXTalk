@@ -49,6 +49,21 @@ export class BrowserHost {
     return this.engine.runScript(source, this.handlers());
   }
 
+  /** Send an event from the page (a click) and run its handler to the end. */
+  sendEvent(ref, message) {
+    return this.engine.sendEvent(ref, message, this.handlers());
+  }
+
+  /** Change a property from the page (typing into a field). */
+  setProperty(ref, name, value) {
+    return this.engine.setProperty(ref, name, value);
+  }
+
+  /** What to show: the current card and its parts (backend.mjs draws it). */
+  view() {
+    return this.engine.view();
+  }
+
   /** The handlers XtEngine.runScript calls for each kind of request. */
   handlers() {
     const ui = this.ui;

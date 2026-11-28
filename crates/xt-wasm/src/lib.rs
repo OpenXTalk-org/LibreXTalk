@@ -31,7 +31,8 @@
 use std::cell::RefCell;
 
 use xt_core::{
-    DialogForm, DialogRequest, Host, HostReply, Interpreter, PartNode, Pending, Status, XtError,
+    DialogForm, DialogRequest, Host, HostReply, Interpreter, PartNode, Pending, Status, Value,
+    XtError,
 };
 
 mod json;
@@ -194,6 +195,48 @@ impl Engine {
         self.reply(HostReply::Opened(tree))
     }
 
+    /// A click or another event from the page (BKD-1). `request` is JSON:
+    /// `{"ref": "button id 3 of stack id 1", "message": "mouseUp"}`. Call
+    /// `run` afterwards to run the handler.
+    pub fn send(&mut self, request: &str) -> String {
+        let result = parse_request(request).and_then(|r| {
+            let reference = field(&r, "ref")?;
+            let message = field(&r, "message")?;
+            self.interp.send_event(&reference, &message)
+        });
+        match result {
+            Ok(()) => self.answer("sent", None),
+            Err(e) => self.error(&e),
+        }
+    }
+
+    /// The page changed a property, as a field does when someone types
+    /// (BKD-2). `request` is JSON: `{"ref": ..., "name": "text", "value":
+    /// ...}`; the value may be text or a JSON object or array.
+    pub fn set_property(&mut self, request: &str) -> String {
+        let result = parse_request(request).and_then(|r| {
+            let reference = field(&r, "ref")?;
+            let name = field(&r, "name")?;
+            let value = r.get("value").cloned().unwrap_or_default();
+            self.interp.set_property(&reference, &name, value)
+        });
+        match result {
+            Ok(()) => self.answer("set", None),
+            Err(e) => self.error(&e),
+        }
+    }
+
+    /// What the page should show now (BKD-3), as `view` in the answer.
+    pub fn view(&mut self) -> String {
+        match self.interp.view() {
+            Ok(view) => {
+                let json = xt_core::json::to_json(&view, xt_core::json::Layout::Minified, None);
+                self.answer("view", Some(("view", Json::Raw(json))))
+            }
+            Err(e) => self.error(&e),
+        }
+    }
+
     fn answer(&mut self, status: &str, extra: Option<(&str, Json)>) -> String {
         let messages = std::mem::take(&mut self.host.messages);
         let mut fields = vec![
@@ -285,6 +328,25 @@ pub extern "C" fn xt_run(now_ms: f64) -> i32 {
     call(|engine, _| engine.run(now_ms))
 }
 
+/// A click or another event from the page: the input is
+/// `{"ref": ..., "message": ...}`. Then call `xt_run`.
+#[no_mangle]
+pub extern "C" fn xt_send() -> i32 {
+    call(|engine, text| engine.send(text))
+}
+
+/// The page changed a property: the input is `{"ref", "name", "value"}`.
+#[no_mangle]
+pub extern "C" fn xt_set_property() -> i32 {
+    call(|engine, text| engine.set_property(text))
+}
+
+/// What to show now, as `view` in the answer.
+#[no_mangle]
+pub extern "C" fn xt_view() -> i32 {
+    call(|engine, _| engine.view())
+}
+
 /// `answer`: the person chose button number `index` (counting from 0).
 #[no_mangle]
 pub extern "C" fn xt_reply_button(index: u32) -> i32 {
@@ -328,6 +390,22 @@ pub extern "C" fn xt_reply_failed() -> i32 {
         };
         engine.reply(reply)
     })
+}
+
+/// Read a JSON request from the page into an array.
+fn parse_request(text: &str) -> Result<xt_core::Array, XtError> {
+    match xt_core::json::from_json(text)? {
+        Value::Array(array) => Ok((*array).clone()),
+        Value::Text(_) => Err(XtError::new("The request must be a JSON object")),
+    }
+}
+
+/// A text field of a request, which must be there.
+fn field(request: &xt_core::Array, name: &str) -> Result<String, XtError> {
+    request
+        .get(name)
+        .map(|v| v.text().to_string())
+        .ok_or_else(|| XtError::new(format!("The request has no \"{name}\"")))
 }
 
 impl Engine {

@@ -149,3 +149,43 @@ fn the_environment_is_browser() {
         r#"{"status":"finished","messages":["browser"]}"#
     );
 }
+
+#[test]
+fn the_page_sends_events_and_reads_the_view() {
+    let mut e = Engine::new();
+    e.load("create button \"Go\"\nset the script of button 1 to \"on mouseUp; put clicked; end mouseUp\"");
+    e.run(NOW);
+    let view = e.view();
+    assert!(
+        view.starts_with(r#"{"status":"view","messages":[],"view":{"card":"#),
+        "{view}"
+    );
+    assert!(view.contains(r#""kind":"button""#), "{view}");
+    assert!(
+        view.contains(r#""ref":"button id 3 of stack id 1""#),
+        "{view}"
+    );
+    assert_eq!(
+        e.send(r#"{"ref": "button id 3 of stack id 1", "message": "mouseUp"}"#),
+        r#"{"status":"sent","messages":[]}"#
+    );
+    assert_eq!(
+        e.run(NOW),
+        r#"{"status":"finished","messages":["clicked"]}"#
+    );
+}
+
+#[test]
+fn the_page_sets_a_field_s_text() {
+    let mut e = Engine::new();
+    e.load("create field \"Notes\"");
+    e.run(NOW);
+    assert_eq!(
+        e.set_property(r#"{"ref": "field id 3 of stack id 1", "name": "text", "value": "hi"}"#),
+        r#"{"status":"set","messages":[]}"#
+    );
+    e.load("put field \"Notes\"");
+    assert_eq!(e.run(NOW), r#"{"status":"finished","messages":["hi"]}"#);
+    assert!(e.send("not json").contains(r#""status":"error""#));
+    assert!(e.send(r#"{"ref": "x"}"#).contains("has no \\\"message\\\""));
+}

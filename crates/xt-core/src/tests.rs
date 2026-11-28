@@ -3213,3 +3213,118 @@ fn a_script_must_be_plain_text() {
         assert_eq!(out[1], "kept", "{set}");
     }
 }
+
+// ----- the toolkit backend interface (BKD-1 to BKD-3) -------------------------
+
+#[test]
+fn an_event_from_a_backend_runs_the_handler() {
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    interp
+        .run_source(
+            "create button \"Go\"\nset the script of button \"Go\" to \"on mouseUp; put the name of the target; end mouseUp\"",
+            &mut host,
+        )
+        .unwrap();
+    interp
+        .send_event("button id 3 of stack id 1", "mouseUp")
+        .unwrap();
+    assert_eq!(interp.run(&mut host).unwrap(), Status::Finished);
+    assert_eq!(host.out, vec!["Go"]);
+    // A message nobody handles is ignored.
+    interp
+        .send_event("button id 3 of stack id 1", "mouseEnter")
+        .unwrap();
+    assert_eq!(interp.run(&mut host).unwrap(), Status::Finished);
+    assert!(interp
+        .send_event("button id 99 of stack id 1", "mouseUp")
+        .is_err());
+}
+
+#[test]
+fn an_event_travels_the_message_path_and_can_wait_for_a_dialog() {
+    let mut interp = Interpreter::new();
+    let mut host = later_host();
+    host.later = false;
+    interp
+        .run_source(
+            "create button \"Ask\"\nset the script of this card to \"on mouseUp; answer Clicked with OK; put it; end mouseUp\"",
+            &mut host,
+        )
+        .unwrap();
+    host.later = true;
+    interp
+        .send_event("button id 3 of stack id 1", "mouseUp")
+        .unwrap();
+    assert_eq!(interp.run(&mut host).unwrap(), Status::Waiting);
+    interp.reply(HostReply::Button(0)).unwrap();
+    assert_eq!(interp.run(&mut host).unwrap(), Status::Finished);
+    assert_eq!(host.out, vec!["OK"]);
+}
+
+#[test]
+fn a_backend_can_set_a_property() {
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    interp
+        .run_source("create field \"Notes\"", &mut host)
+        .unwrap();
+    interp
+        .set_property("field id 3 of stack id 1", "text", "typed by hand")
+        .unwrap();
+    interp.run_source("put field \"Notes\"", &mut host).unwrap();
+    assert_eq!(host.out, vec!["typed by hand"]);
+    assert!(interp
+        .set_property(
+            "field id 3 of stack id 1",
+            "rect",
+            Value::from(Array::new())
+        )
+        .is_err());
+}
+
+#[test]
+fn the_view_lists_what_to_show() {
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    interp
+        .run_source(
+            r#"
+create button "Behind" in this background
+create button "Front"
+set the rect of button "Front" to "10,10,90,34"
+create group "Box"
+create field "Inside" in group "Box"
+"#,
+            &mut host,
+        )
+        .unwrap();
+    let view = interp.view().unwrap();
+    let view = view.as_array().unwrap();
+    let card = view.get("card").and_then(Value::as_array).unwrap();
+    assert_eq!(
+        card.get("ref"),
+        Some(&Value::from("card id 2 of stack id 1"))
+    );
+    let parts = view.get("parts").and_then(Value::as_array).unwrap();
+    let names: Vec<String> = parts
+        .iter()
+        .map(|(_, p)| {
+            let p = p.as_array().unwrap();
+            let props = p.get("props").and_then(Value::as_array).unwrap();
+            format!(
+                "{} {}",
+                p.get("kind").unwrap().text(),
+                props.get("name").unwrap().text()
+            )
+        })
+        .collect();
+    // The background's parts come first: they are behind the card's.
+    assert_eq!(names, vec!["button Behind", "button Front", "group Box"]);
+    let front = parts.get("2").and_then(Value::as_array).unwrap();
+    let props = front.get("props").and_then(Value::as_array).unwrap();
+    assert_eq!(props.get("rect"), Some(&Value::from("10,10,90,34")));
+    let group = parts.get("3").and_then(Value::as_array).unwrap();
+    let inside = group.get("parts").and_then(Value::as_array).unwrap();
+    assert_eq!(inside.len(), 1);
+}

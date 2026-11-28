@@ -1761,6 +1761,90 @@ impl Interpreter {
         }
     }
 
+    // ----- for toolkit backends (5.18, R2) --------------------------------
+
+    /// Send `message` to the object at `reference`, as a click or another
+    /// event from a toolkit backend does (BKD-1): `send_event("button id 3
+    /// of stack id 1", "mouseUp")`. The handler runs on the next `run`,
+    /// like any script, so it can show dialogs and wait. A message nobody
+    /// handles is ignored, as for system messages. Refused while a script
+    /// is running: the backend sends the event once the script is done.
+    pub fn send_event(&mut self, reference: &str, message: &str) -> Result<(), XtError> {
+        if !self.frames.is_empty() {
+            return Err(XtError::new("A script is still running"));
+        }
+        let target = self.world.lookup_ref(reference)?;
+        self.send_message(target, message, true)
+    }
+
+    /// Set a property from outside a script, as a field does when the
+    /// person types into it (BKD-2). Same rules as `set the <name> of`.
+    pub fn set_property(
+        &mut self,
+        reference: &str,
+        name: &str,
+        value: impl Into<Value>,
+    ) -> Result<(), XtError> {
+        let id = self.world.lookup_ref(reference)?;
+        let value = value.into();
+        if name.eq_ignore_ascii_case("script") {
+            return self.set_script_value(id, &value);
+        }
+        self.world.set_prop_value(id, name, value)
+    }
+
+    /// What a backend should show (BKD-3): the current stack and card, and
+    /// the parts on the card, the background's first (they are behind),
+    /// then the card's, each in creation order (back to front). Each part is
+    /// an array with its `ref`, its `kind`, its `props` (as `the properties
+    /// of` gives them), and, for a group, its `parts`.
+    pub fn view(&self) -> Result<Value, XtError> {
+        let card = self
+            .world
+            .current_card
+            .ok_or_else(|| XtError::new("There is no current card"))?;
+        let stack = self
+            .world
+            .stack_of(card)
+            .ok_or_else(|| XtError::new("There is no current stack"))?;
+        let mut view = Array::new();
+        view.set("stack", self.view_of(stack, false)?);
+        view.set("card", self.view_of(card, false)?);
+        let mut parts = Vec::new();
+        let background = self.world.get(card).and_then(|c| c.background);
+        for holder in background.into_iter().chain([card]) {
+            let children = self
+                .world
+                .get(holder)
+                .map(|o| o.children.clone())
+                .unwrap_or_default();
+            for child in children {
+                parts.push(self.view_of(child, true)?);
+            }
+        }
+        view.set("parts", Value::from(Array::from_list(parts)));
+        Ok(Value::from(view))
+    }
+
+    fn view_of(&self, id: ObjId, with_parts: bool) -> Result<Value, XtError> {
+        let obj = self.world.get(id).ok_or_else(object_gone)?;
+        let mut item = Array::new();
+        item.set(
+            "ref",
+            Value::from(self.world.ref_string(id).unwrap_or_default()),
+        );
+        item.set("kind", Value::from(kind_name(obj.kind)));
+        item.set("props", Value::from(self.world.properties(id)?));
+        if with_parts && obj.kind == ObjKind::Group {
+            let mut parts = Vec::new();
+            for &child in &obj.children {
+                parts.push(self.view_of(child, true)?);
+            }
+            item.set("parts", Value::from(Array::from_list(parts)));
+        }
+        Ok(Value::from(item))
+    }
+
     /// The stacks, cards, and controls as an indented list. The current stack
     /// and card are marked with a star.
     pub fn describe_objects(&self) -> String {
