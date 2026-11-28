@@ -61,6 +61,15 @@ pub trait Host {
         system_now()
     }
 
+    /// What kind of program the engine is running in, for `the environment`
+    /// (PLT-3): `command line` (the default: the headless engine, with no
+    /// GUI backend guaranteed), `development` (the IDE), `standalone
+    /// application`, `browser`, or `mobile`. It comes from the host, not
+    /// the build, because one engine runs under several hosts.
+    fn environment(&self) -> String {
+        "command line".to_string()
+    }
+
     /// Show one of the dialog forms of `answer` and `ask`, such as a file
     /// chooser (DLG-1). `None` means the person cancelled. One method serves
     /// every form, so adding a form does not add a method to every host: a
@@ -476,6 +485,12 @@ impl Interpreter {
                 }
                 "itemdelimiter" => {
                     let v = self.item_delimiter.clone();
+                    self.push(v);
+                }
+                "platform" => self.push(platform()),
+                "processor" => self.push(processor()),
+                "environment" => {
+                    let v = host.environment();
                     self.push(v);
                 }
                 _ => return Err(XtError::new(format!("Unknown property 'the {name}'"))),
@@ -2086,6 +2101,52 @@ fn seed(now: Duration) -> u64 {
     } else {
         nanos | 1
     }
+}
+
+/// `the platform` (PLT-1): the operating system the engine was built for,
+/// fixed when it is built. The BSDs and other Unix systems report `Unix`.
+/// WebAssembly built for web pages reports `HTML5`, and WebAssembly built
+/// for a WASI runtime (`wasm32-wasip1`, used for tests) reports `WASI`.
+fn platform() -> String {
+    let name = if cfg!(all(target_arch = "wasm32", target_os = "unknown")) {
+        "HTML5"
+    } else if cfg!(target_os = "wasi") {
+        "WASI"
+    } else if cfg!(target_os = "macos") {
+        "macOS"
+    } else if cfg!(target_os = "ios") {
+        "iOS"
+    } else if cfg!(target_os = "windows") {
+        "Windows"
+    } else if cfg!(target_os = "android") {
+        "Android"
+    } else if cfg!(target_os = "linux") {
+        "Linux"
+    } else {
+        "Unix"
+    };
+    name.to_string()
+}
+
+/// `the processor` (PLT-2): the processor the engine was built for.
+/// WebAssembly reports `JS`, as 5.14 lists for HTML5 (Provisional).
+fn processor() -> String {
+    let name = if cfg!(target_arch = "x86_64") {
+        "X86_64"
+    } else if cfg!(target_arch = "x86") {
+        "X86"
+    } else if cfg!(target_arch = "aarch64") {
+        "Arm64"
+    } else if cfg!(target_arch = "arm") {
+        "Arm"
+    } else if cfg!(any(target_arch = "powerpc", target_arch = "powerpc64")) {
+        "PowerPC"
+    } else if cfg!(target_arch = "wasm32") {
+        "JS"
+    } else {
+        std::env::consts::ARCH
+    };
+    name.to_string()
 }
 
 /// The system clock, where the platform has one the engine can read.

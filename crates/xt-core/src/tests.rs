@@ -3037,3 +3037,90 @@ put the id of button 2
             .contains("only be set to an array")
     );
 }
+
+// ----- the platform, the processor, the environment (PLT-1 to PLT-3) ----------
+
+#[test]
+fn the_platform_is_what_the_engine_was_built_for() {
+    let expected = if cfg!(target_os = "wasi") {
+        "WASI"
+    } else if cfg!(target_os = "macos") {
+        "macOS"
+    } else if cfg!(target_os = "windows") {
+        "Windows"
+    } else if cfg!(target_os = "linux") {
+        "Linux"
+    } else {
+        "Unix"
+    };
+    assert_eq!(run("put the platform"), vec![expected]);
+    // Compared without regard to case, like all text.
+    let check = format!("put the platform is \"{}\"", expected.to_uppercase());
+    assert_eq!(run(&check), vec!["true"]);
+}
+
+#[test]
+fn the_processor_is_what_the_engine_was_built_for() {
+    let expected = if cfg!(target_arch = "x86_64") {
+        "X86_64"
+    } else if cfg!(target_arch = "aarch64") {
+        "Arm64"
+    } else if cfg!(target_arch = "wasm32") {
+        "JS"
+    } else {
+        std::env::consts::ARCH
+    };
+    assert_eq!(run("put the processor"), vec![expected]);
+}
+
+#[test]
+fn the_environment_comes_from_the_host() {
+    // The test host keeps the default: the headless engine.
+    assert_eq!(run("put the environment"), vec!["command line"]);
+
+    struct Page(Vec<String>);
+    impl Host for Page {
+        fn message(&mut self, text: &str) {
+            self.0.push(text.to_string());
+        }
+        fn environment(&self) -> String {
+            "browser".to_string()
+        }
+    }
+    let mut page = Page(Vec::new());
+    Interpreter::new()
+        .run_source(
+            "if the environment is \"browser\" then put \"in a page\"",
+            &mut page,
+        )
+        .unwrap();
+    assert_eq!(page.0, vec!["in a page"]);
+}
+
+#[test]
+fn platform_information_is_read_only() {
+    for name in ["platform", "processor", "environment"] {
+        let err = run_err(&format!("set the {name} to \"x\""));
+        assert!(err.message.contains("Can't set"), "{name}: {}", err.message);
+    }
+}
+
+#[test]
+fn a_library_can_choose_by_platform() {
+    let script = r#"
+function speakCommand
+  if the platform is "macOS" then return "say"
+  if the platform is "Linux" then return "espeak"
+  return empty
+end speakCommand
+put speakCommand()
+"#;
+    let expected = if cfg!(target_os = "macos") {
+        "say"
+    } else if cfg!(target_os = "linux") {
+        "espeak"
+    } else {
+        ""
+    };
+    assert_eq!(run(script), vec![expected]);
+}

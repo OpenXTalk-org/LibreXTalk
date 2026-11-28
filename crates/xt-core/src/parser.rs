@@ -1631,7 +1631,12 @@ impl Parser {
             return Ok(Expr::Keys(Box::new(self.parse_primary()?)));
         }
         let name = self.word_at(0).unwrap_or("").to_lowercase();
-        if name == "result" || name == "itemdelimiter" {
+        // Core forms (5.14): `the platform`, `the processor`, and `the
+        // environment` tell a script where it runs.
+        if matches!(
+            name.as_str(),
+            "result" | "itemdelimiter" | "platform" | "processor" | "environment"
+        ) {
             self.pos += 1;
             return Ok(Expr::The(name));
         }

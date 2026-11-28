@@ -91,6 +91,12 @@ JSON reads into arrays and writes back out, prettified or minified, and works on
 
 Keys ignore case, and `a[1]` is the same element as `a["1"]`. An array where text is expected is empty. Arrays are copied, not shared, when put into another variable or passed to a handler.
 
+## Where am I running?
+
+    put the platform        -- macOS, Windows, Linux, Unix, iOS, Android, HTML5
+    put the processor       -- X86_64, Arm64, X86, Arm, PowerPC, JS
+    put the environment     -- command line (xt), browser (a web page)
+
 ## Dialogs
 
     answer file "Open which?" of type "txt" or "md"   -- the path in it

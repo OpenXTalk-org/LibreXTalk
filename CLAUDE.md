@@ -249,6 +249,7 @@ Assumed naming (maintainer has not objected): crates `librextalk-*`, binary `xt`
 pub trait Host {
     fn message(&mut self, text: &str);                              // required: put with no target
     fn now(&mut self) -> Duration { /* the system clock; zero where there is none */ }
+    fn environment(&self) -> String { "command line".to_string() }  // the environment
     fn sleep(&mut self, d: Duration) { thread::sleep(d) }           // default sleeps
     fn answer(&mut self, prompt: &str, buttons: &[String]) -> Pending<usize> { Pending::Ready(0) }
     fn ask(&mut self, prompt: &str, default: &str) -> Pending<Option<String>> { Pending::Ready(Some(default.to_string())) }
@@ -337,7 +338,7 @@ Consequences: `ObjKind` and the prototype tables in `objects.rs` become data loa
 - **Resource objects** have no presentation role (no rect, no visibility). They hold or reach data: audio and video clips belong to a stack and are stored with it; `file` and `url` are container-like (`put url "..." into x`, `put x into file "..."`). Open design points: ownership and storage of clips in stack files; whether `file` and `url` operations block or run in the background (the same suspension model as `do ... as shell` fits); and **permissions**, because both reach outside the engine and must go through the permission layer (like shell access).
 - The kind registry and the synonym table are data (5.10), so a dialect profile can add its own synonyms.
 
-### 5.14 `the platform`, `the processor`, and `the environment` (Decided; not yet built)
+### 5.14 `the platform`, `the processor`, and `the environment` (Decided; built 2026-11-28)
 
 These are **core language** features, fixed when the engine is built, read-only, and compared without regard to case. They tell a script what the VM was built for and is running on, so libraries can choose the best implementation (for example, enabling the `applescript` and JavaScript-for-Automation languages only when `the platform` is `macOS`).
 
@@ -346,6 +347,8 @@ These are **core language** features, fixed when the engine is built, read-only,
 | `the platform` | `macOS`, `Windows`, `Linux`, `Unix` (the BSDs and other Unix systems), `iOS`, `Android`, `HTML5`, and later `Wii`, `WiiU` |
 | `the processor` | `X86_64`, `X86`, `Arm`, `Arm64`, `PowerPC`, `JS` (for HTML5) |
 | `the environment` (later) | `command line` (the headless core, `xt`: no GUI backend), `development` (the IDE), `standalone application` (a fused app), `browser` (an HTML5 page), `mobile`, and possibly more such as `javavm` and `wasm`. Use LiveCode's exact spellings where it has them (it reports `command line`, `development`, and `standalone application`, as remembered; check its docs) |
+
+**Built (PLT-1 to PLT-3):** `the platform` and `the processor` from the build (`cfg!`), with the values in the table; WebAssembly for web pages reports `HTML5` and `JS`; WebAssembly for a WASI runtime (`wasm32-wasip1`, the test runs) reports `WASI`; the BSDs report `Unix`. `the environment` from the new `Host::environment` (default `command line`; the web host says `browser`). All three are read-only and compare without regard to case (`if the platform is "macos"`).
 
 **`the environment` comes from the host, not the build** (maintainer, 2026-11-28): the same engine is `command line` under `xt` and `browser` in a page, so the `Host` reports it (a planned `Host` method). **`command line` tells a script it runs on the headless core with no GUI backend guaranteed:** `answer` and `ask` still work (the terminal asks), but nothing is drawn. A script that wants a real dialog there can still use another language's dialogs through the shell, at a user level that allows the shell (5.21): AppleScript or JavaScript-for-Automation dialogs and alerts on macOS (`osascript`), or the GTK and Qt command-line dialog tools common on Linux (`zenity`, `kdialog`), choosing by `the platform`.
 
@@ -526,7 +529,7 @@ The powers HyperCard never had (shells, JavaScript, foreign code) sit above leve
 - Toolkit trait and any GUI. Scripted `part` definitions. The binary `.xtstack` form, binary data in stack files, and substacks (the text form `.xtstack.html` is done, 5.17). Extension ABI and FFI. Packager. Legacy import.
 - `LICENSE-MIT`, `LICENSE-APACHE`, CI workflows, `deny.toml`, `CLEANROOM.md` in the repo.
 - Strict and lenient modes, reserved words, protected names and reserved errors, syntax declarations, `part` definitions (the object kinds are still hard-coded in `objects.rs`), the bytecode cache, dialect profiles, and stack file import and export.
-- Clip data (samples, movie bytes), which needs binary values; the containers `file` and `url`; `the platform`, `the processor`, `the environment`; a `no_std` core; the Wii and Wii U targets.
+- Clip data (samples, movie bytes), which needs binary values; the containers `file` and `url`; a `no_std` core; the Wii and Wii U targets. (`the platform`, `the processor`, and `the environment` are done, 5.14.)
 
 ---
 

@@ -139,3 +139,13 @@ fn the_time_comes_from_the_page() {
         r#"{"status":"finished","messages":["1795996800","1795996800000"]}"#
     );
 }
+
+#[test]
+fn the_environment_is_browser() {
+    let mut e = Engine::new();
+    e.load("put the environment");
+    assert_eq!(
+        e.run(NOW),
+        r#"{"status":"finished","messages":["browser"]}"#
+    );
+}
