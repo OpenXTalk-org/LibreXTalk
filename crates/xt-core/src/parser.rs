@@ -582,8 +582,63 @@ impl Parser {
             "put" => {
                 self.pos += 1;
                 let value = self.parse_expr()?;
+                // `put ... into menu "Tools"` (MNU-6)
+                if (self.is_word("into") || self.is_word("before") || self.is_word("after"))
+                    && (self.is_word_at(1, "menu") || self.is_word_at(1, "menuitem"))
+                {
+                    let placement = if self.is_word("into") {
+                        Placement::Into
+                    } else if self.is_word("before") {
+                        Placement::Before
+                    } else {
+                        Placement::After
+                    };
+                    self.pos += 1;
+                    let (item, menu) = self.parse_menu_target()?;
+                    let messages = if self.is_word("with")
+                        && (self.is_word_at(1, "menumessages") || self.is_word_at(1, "menumessage"))
+                    {
+                        self.pos += 2;
+                        Some(self.parse_expr()?)
+                    } else {
+                        None
+                    };
+                    return Ok(StmtKind::Menu(MenuCmd::Put {
+                        value,
+                        placement,
+                        item,
+                        menu,
+                        messages,
+                    }));
+                }
                 let target = self.parse_put_target()?;
                 Ok(StmtKind::Put { value, target })
+            }
+            // `enable menu "Tools"`, `disable menuItem 2 of menu "Tools"`
+            // (MNU-7); only with `menu` or `menuItem` next, so handlers with
+            // these names still work.
+            "enable" | "disable"
+                if self.is_word_at(1, "menu") || self.is_word_at(1, "menuitem") =>
+            {
+                self.pos += 1;
+                let (item, menu) = self.parse_menu_target()?;
+                Ok(StmtKind::Menu(MenuCmd::Enable {
+                    on: word == "enable",
+                    item,
+                    menu,
+                }))
+            }
+            // `doMenu "Copy"`, `doMenu "Copy", "Edit"` (MNU-9)
+            "domenu" if !self.is_line_end_at(1) => {
+                self.pos += 1;
+                let item = self.parse_expr()?;
+                let menu = if self.is_op(",") {
+                    self.pos += 1;
+                    Some(self.parse_expr()?)
+                } else {
+                    None
+                };
+                Ok(StmtKind::Menu(MenuCmd::DoMenu { item, menu }))
             }
             "get" => {
                 self.pos += 1;
@@ -760,6 +815,12 @@ impl Parser {
                 };
                 Ok(arithmetic_put(target, op, operand))
             }
+            // `delete menu "Tools"`, `delete menuItem 2 of menu "Tools"` (MNU-5)
+            "delete" if self.is_word_at(1, "menu") || self.is_word_at(1, "menuitem") => {
+                self.pos += 1;
+                let (item, menu) = self.parse_menu_target()?;
+                Ok(StmtKind::Menu(MenuCmd::Delete { item, menu }))
+            }
             "delete" => {
                 self.pos += 1;
                 // `delete variable a` / `delete variable a["k"]` (ARR-3).
@@ -809,6 +870,10 @@ impl Parser {
                 }
                 let language = self.take_word()?.to_lowercase();
                 Ok(StmtKind::Do { script, language })
+            }
+            "create" if self.is_word_at(1, "menu") => {
+                self.pos += 2;
+                Ok(StmtKind::Menu(MenuCmd::Create(self.parse_primary()?)))
             }
             "create" => {
                 self.pos += 1;
@@ -1336,6 +1401,32 @@ impl Parser {
         }
     }
 
+    /// `menu "Tools"` or `menuItem <item> of menu "Tools"`: returns the
+    /// item (if any) and the menu.
+    fn parse_menu_target(&mut self) -> Result<(Option<Expr>, Expr), XtError> {
+        if self.is_word("menuitem") {
+            self.pos += 1;
+            let item = self.parse_primary()?;
+            if !self.is_prep() {
+                return Err(self.err_here("Expected 'of' here, as in: menuItem 2 of menu \"Edit\""));
+            }
+            self.pos += 1;
+            if !self.is_word("menu") {
+                return Err(
+                    self.err_here("Expected 'menu' here, as in: menuItem 2 of menu \"Edit\"")
+                );
+            }
+            self.pos += 1;
+            let menu = self.parse_primary()?;
+            return Ok((Some(item), menu));
+        }
+        if !self.is_word("menu") {
+            return Err(self.err_here("Expected 'menu' here"));
+        }
+        self.pos += 1;
+        Ok((None, self.parse_primary()?))
+    }
+
     /// One or more `[key]` after a variable name. Each key is a full
     /// expression, so `a[i + 1]` and `a[line 2 of x]` work.
     fn parse_subscripts(&mut self) -> Result<Vec<Expr>, XtError> {
@@ -1670,6 +1761,7 @@ impl Parser {
                 | "processor"
                 | "environment"
                 | "topstack"
+                | "menus"
                 | "openstacks"
                 | "screenrect"
         ) {

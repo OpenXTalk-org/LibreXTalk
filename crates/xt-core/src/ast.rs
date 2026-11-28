@@ -257,6 +257,33 @@ pub enum RepeatKind {
     },
 }
 
+/// HyperCard's menu commands, kept as written; the VM does the work on the
+/// menu buttons of the topStack's menubar (CLAUDE.md 5.24).
+#[derive(Debug, Clone, PartialEq)]
+pub enum MenuCmd {
+    /// `create menu "Tools"`
+    Create(Expr),
+    /// `delete menu "Tools"`, `delete menuItem 2 of menu "Tools"`
+    Delete { item: Option<Expr>, menu: Expr },
+    /// `put "A,B" into menu "Tools" [with menuMessages "a,b"]`, also
+    /// `before`/`after`, and `put "X" into menuItem 2 of menu "Tools"`
+    Put {
+        value: Expr,
+        placement: Placement,
+        item: Option<Expr>,
+        menu: Expr,
+        messages: Option<Expr>,
+    },
+    /// `enable menu "Tools"`, `disable menuItem "Erase" of menu "Tools"`
+    Enable {
+        on: bool,
+        item: Option<Expr>,
+        menu: Expr,
+    },
+    /// `doMenu "Copy"`, `doMenu "Copy", "Edit"`
+    DoMenu { item: Expr, menu: Option<Expr> },
+}
+
 /// What `repeat for each` walks through.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum EachWhat {
@@ -375,6 +402,8 @@ pub enum StmtKind {
     },
     /// `close stack "x"`, `close this stack` (WIN-3).
     CloseStack(ObjSpec),
+    /// HyperCard's menu commands (MNU-5 to MNU-9).
+    Menu(MenuCmd),
     /// `get <expr>` stores the value in `it`.
     Get(Expr),
     /// A bare expression typed at the prompt: evaluate it and show the result.

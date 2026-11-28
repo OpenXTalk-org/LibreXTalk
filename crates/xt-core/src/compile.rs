@@ -192,6 +192,9 @@ pub enum Op {
     SetStackMode(String),
     /// Pop a reference to a stack and close its window (WIN-3).
     CloseStack,
+    /// A HyperCard menu command (MNU-5 to MNU-9); see `MenuOp` for what it
+    /// pops.
+    Menu(MenuOp),
     /// Pop a value and push it as JSON text (JSN-5).
     ToJson {
         pretty: bool,
@@ -228,6 +231,29 @@ pub enum Op {
     /// Pop a file path, ask the host to read the stack in it (unless it is
     /// open already), and push a reference to the stack.
     OpenStack,
+}
+
+/// The menu commands as ops. Each pops, in this order from the top: the
+/// messages (if any), the item (if any), the menu, then the value (`Put`).
+/// `DoMenu` pops the menu (if any), then the item.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum MenuOp {
+    Create,
+    Delete {
+        has_item: bool,
+    },
+    Put {
+        placement: Placement,
+        has_item: bool,
+        has_messages: bool,
+    },
+    Enable {
+        on: bool,
+        has_item: bool,
+    },
+    DoMenu {
+        has_menu: bool,
+    },
 }
 
 /// How an object is picked, and so which operands it takes from the stack.
@@ -564,6 +590,64 @@ impl Compiler {
                 self.emit(Op::GoTo);
                 self.emit(Op::SendSystem("closeCard".to_string()));
                 self.emit(Op::SendSystem("openCard".to_string()));
+            }
+            StmtKind::Menu(cmd) => {
+                let op = match cmd {
+                    MenuCmd::Create(menu) => {
+                        self.expr(menu);
+                        MenuOp::Create
+                    }
+                    MenuCmd::Delete { item, menu } => {
+                        self.expr(menu);
+                        if let Some(i) = item {
+                            self.expr(i);
+                        }
+                        MenuOp::Delete {
+                            has_item: item.is_some(),
+                        }
+                    }
+                    MenuCmd::Put {
+                        value,
+                        placement,
+                        item,
+                        menu,
+                        messages,
+                    } => {
+                        self.expr(value);
+                        self.expr(menu);
+                        if let Some(i) = item {
+                            self.expr(i);
+                        }
+                        if let Some(m) = messages {
+                            self.expr(m);
+                        }
+                        MenuOp::Put {
+                            placement: *placement,
+                            has_item: item.is_some(),
+                            has_messages: messages.is_some(),
+                        }
+                    }
+                    MenuCmd::Enable { on, item, menu } => {
+                        self.expr(menu);
+                        if let Some(i) = item {
+                            self.expr(i);
+                        }
+                        MenuOp::Enable {
+                            on: *on,
+                            has_item: item.is_some(),
+                        }
+                    }
+                    MenuCmd::DoMenu { item, menu } => {
+                        self.expr(item);
+                        if let Some(m) = menu {
+                            self.expr(m);
+                        }
+                        MenuOp::DoMenu {
+                            has_menu: menu.is_some(),
+                        }
+                    }
+                };
+                self.emit(Op::Menu(op));
             }
             StmtKind::StackMode { target, mode } => {
                 // Set the mode, then open it as `go` does.

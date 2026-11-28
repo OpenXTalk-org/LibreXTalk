@@ -16,7 +16,7 @@ use std::time::Duration;
 use crate::ast::{BinOp, ChunkKind, DialogForm, EachWhat, ObjKind, Ordinal, Placement, WaitUnit};
 use crate::builtins;
 use crate::chunk::{self, Selector};
-use crate::compile::{compile_handler, Handler, ObjShape, Op, SelShape};
+use crate::compile::{compile_handler, Handler, MenuOp, ObjShape, Op, SelShape};
 use crate::error::XtError;
 use crate::json;
 use crate::menus;
@@ -506,6 +506,15 @@ impl Interpreter {
                     let v = host.screen_rect();
                     self.push(v);
                 }
+                "menus" => {
+                    // The menus of the topStack's menubar, one per line.
+                    let names: Vec<String> = self
+                        .menu_buttons()
+                        .into_iter()
+                        .map(|b| self.world.get_prop(b, "name").unwrap_or_default())
+                        .collect();
+                    self.push(names.join("\n"));
+                }
                 "topstack" => {
                     let top = self
                         .world
@@ -678,6 +687,7 @@ impl Interpreter {
                 }
                 self.close_window(id);
             }
+            Op::Menu(op) => self.menu_op(op)?,
             Op::ToJson { pretty } => {
                 let value = self.pop_value()?;
                 let layout = if pretty {
@@ -1903,13 +1913,286 @@ impl Interpreter {
         let item = menus::find_item(&items, choice)
             .ok_or_else(|| XtError::new(format!("The menu has no item \"{choice}\" to choose")))?
             .clone();
+        self.choose_item(button, &item)
+    }
+
+    /// Choose an item (MNU-8): record it in `the menuHistory` (and the
+    /// label of an option menu), then send, in order of preference: the
+    /// item's own menu message (HyperCard); else `menuPick` to the button,
+    /// if any handler on its path takes it (LiveCode); else `doMenu item,
+    /// menu` to the current card (HyperCard).
+    fn choose_item(&mut self, button: ObjId, item: &menus::MenuItem) -> Result<(), XtError> {
         self.world
             .set_prop(button, "menuhistory", &item.line.to_string())?;
         let mode = self.world.get_prop(button, "menumode")?.to_lowercase();
         if mode == "option" || mode == "combobox" {
             self.world.set_prop(button, "label", &item.label)?;
         }
-        self.send_message_args(button, "menuPick", vec![Value::from(item.path)], true)
+        let messages = self.world.get_prop(button, "menumessages")?;
+        let message = messages
+            .split('\n')
+            .nth(item.line - 1)
+            .map(str::trim)
+            .unwrap_or("")
+            .to_string();
+        if !message.is_empty() {
+            // A menu message is a message name, maybe with words after it
+            // as its parameters, sent to the current card.
+            let mut words = message.split_whitespace();
+            let name = words.next().unwrap_or_default().to_string();
+            let args = words.map(Value::from).collect();
+            let card = self.current_card_or_err()?;
+            return self.send_message_args(card, &name, args, true);
+        }
+        if self.find_handler(button, "menuPick", None).is_some() {
+            return self.send_message_args(
+                button,
+                "menuPick",
+                vec![Value::from(item.path.clone())],
+                true,
+            );
+        }
+        let menu = self.world.get_prop(button, "name")?;
+        self.send_do_menu(&item.label, &menu)
+    }
+
+    /// Send `doMenu item, menu` to the current card (MNU-9). Nobody handling
+    /// it is fine: the standard library will act on the standard items.
+    fn send_do_menu(&mut self, item: &str, menu: &str) -> Result<(), XtError> {
+        let card = self.current_card_or_err()?;
+        self.send_message_args(
+            card,
+            "doMenu",
+            vec![Value::from(item), Value::from(menu)],
+            true,
+        )
+    }
+
+    fn current_card_or_err(&self) -> Result<ObjId, XtError> {
+        self.world
+            .current_card
+            .ok_or_else(|| XtError::new("There is no current card"))
+    }
+
+    /// The menu buttons of the current stack's menubar.
+    fn menu_buttons(&self) -> Vec<ObjId> {
+        let (Some(stack), Some(card)) = (self.world.current_stack, self.world.current_card) else {
+            return Vec::new();
+        };
+        match self.menubar_of(stack, card) {
+            Some(group) => self.world.children_of_kind(group, ObjKind::Button),
+            None => Vec::new(),
+        }
+    }
+
+    /// The menu button named `name` in the current stack's menubar.
+    fn menu_named(&self, name: &str) -> Result<ObjId, XtError> {
+        self.world
+            .first_named(&self.menu_buttons(), name)
+            .ok_or_else(|| XtError::new(format!("There is no menu \"{name}\"")))
+    }
+
+    /// HyperCard's menu commands (MNU-5 to MNU-9), on the menu buttons of
+    /// the current stack's menubar group.
+    fn menu_op(&mut self, op: MenuOp) -> Result<(), XtError> {
+        match op {
+            MenuOp::Create => {
+                let name = self.pop()?;
+                if self
+                    .world
+                    .first_named(&self.menu_buttons(), &name)
+                    .is_some()
+                {
+                    return Err(XtError::new(format!("There is already a menu \"{name}\"")));
+                }
+                let group = self.ensure_menubar()?;
+                let button = self.world.create(ObjKind::Button, &name, Some(group));
+                self.world.set_prop(button, "style", "menu")?;
+            }
+            MenuOp::Delete { has_item } => {
+                let item = if has_item { Some(self.pop()?) } else { None };
+                let name = self.pop()?;
+                let menu = self.menu_named(&name)?;
+                match item {
+                    None => self.world.delete(menu),
+                    Some(item) => {
+                        let line = self.menu_line_any(menu, &item)?;
+                        self.edit_menu_lines(menu, |text, messages| {
+                            text.remove(line);
+                            if line < messages.len() {
+                                messages.remove(line);
+                            }
+                        })?;
+                    }
+                }
+            }
+            MenuOp::Put {
+                placement,
+                has_item,
+                has_messages,
+            } => {
+                let messages = if has_messages {
+                    Some(self.pop()?)
+                } else {
+                    None
+                };
+                let item = if has_item { Some(self.pop()?) } else { None };
+                let name = self.pop()?;
+                let menu = self.menu_named(&name)?;
+                let value = self.pop()?;
+                // HyperCard lists items with commas; lines work too.
+                let split = |t: &str| -> Vec<String> {
+                    t.split([',', '\n']).map(|s| s.trim().to_string()).collect()
+                };
+                let new_items = split(&value);
+                let new_messages = messages.as_deref().map(split);
+                let line = match &item {
+                    Some(i) => Some(self.menu_line_any(menu, i)?),
+                    None => None,
+                };
+                self.edit_menu_lines(menu, |text, msgs| {
+                    msgs.resize(text.len(), String::new());
+                    let mut add_msgs = new_messages.clone().unwrap_or_default();
+                    add_msgs.resize(new_items.len(), String::new());
+                    match (line, placement) {
+                        (Some(at), _) => {
+                            text[at] = value.trim().to_string();
+                            if let Some(m) = &new_messages {
+                                msgs[at] = m.first().cloned().unwrap_or_default();
+                            }
+                        }
+                        (None, Placement::Into) => {
+                            *text = new_items.clone();
+                            *msgs = add_msgs;
+                        }
+                        (None, Placement::Before) => {
+                            text.splice(0..0, new_items.clone());
+                            msgs.splice(0..0, add_msgs);
+                        }
+                        (None, Placement::After) => {
+                            text.extend(new_items.clone());
+                            msgs.extend(add_msgs);
+                        }
+                    }
+                })?;
+            }
+            MenuOp::Enable { on, has_item } => {
+                let item = if has_item { Some(self.pop()?) } else { None };
+                let name = self.pop()?;
+                let menu = self.menu_named(&name)?;
+                match item {
+                    None => {
+                        self.world
+                            .set_prop(menu, "enabled", if on { "true" } else { "false" })?;
+                    }
+                    Some(item) => {
+                        let line = self.menu_line_any(menu, &item)?;
+                        self.edit_menu_lines(menu, |text, _| {
+                            let raw = &text[line];
+                            let tabs = raw.chars().take_while(|c| *c == '\t').count();
+                            let (indent, body) = raw.split_at(tabs);
+                            let body = body.strip_prefix('(').unwrap_or(body);
+                            text[line] = if on {
+                                format!("{indent}{body}")
+                            } else {
+                                format!("{indent}({body}")
+                            };
+                        })?;
+                    }
+                }
+            }
+            MenuOp::DoMenu { has_menu } => {
+                let menu_name = if has_menu { Some(self.pop()?) } else { None };
+                let item = self.pop()?;
+                // Find the item in the named menu, or in any menu.
+                let buttons = match &menu_name {
+                    Some(name) => vec![self.menu_named(name)?],
+                    None => self.menu_buttons(),
+                };
+                for button in buttons {
+                    let items = menus::parse_menu(&self.world.get_prop(button, "text")?);
+                    if let Some(found) = menus::find_item(&items, &item) {
+                        let found = found.clone();
+                        return self.choose_item(button, &found);
+                    }
+                }
+                // No menu has it: a stack's own `doMenu` handler may.
+                self.send_do_menu(&item, menu_name.as_deref().unwrap_or(""))?;
+            }
+        }
+        Ok(())
+    }
+
+    /// The current stack's menubar group, made (in the current card's
+    /// background) and set as its menubar if it has none.
+    fn ensure_menubar(&mut self) -> Result<ObjId, XtError> {
+        let stack = self
+            .world
+            .current_stack
+            .ok_or_else(|| XtError::new("There is no current stack"))?;
+        let card = self.current_card_or_err()?;
+        if let Some(group) = self.menubar_of(stack, card) {
+            return Ok(group);
+        }
+        let mut name = self.world.get_prop(stack, "menubar")?;
+        if name.is_empty() {
+            name = "Menubar".to_string();
+            self.world.set_prop(stack, "menubar", &name)?;
+        }
+        let holder = self
+            .world
+            .get(card)
+            .and_then(|c| c.background)
+            .unwrap_or(card);
+        Ok(self.world.create(ObjKind::Group, &name, Some(holder)))
+    }
+
+    /// The line index (from 0) of an item, enabled or not, by its number
+    /// (from 1) or its label.
+    fn menu_line_any(&self, menu: ObjId, item: &str) -> Result<usize, XtError> {
+        let text = self.world.get_prop(menu, "text")?;
+        let lines = text.split('\n').filter(|l| !l.trim().is_empty()).count();
+        if let Ok(n) = item.trim().parse::<usize>() {
+            if n >= 1 && n <= lines {
+                return Ok(n - 1);
+            }
+        }
+        menus::parse_menu(&text)
+            .into_iter()
+            .find(|i| {
+                i.path.eq_ignore_ascii_case(item.trim())
+                    || i.label.eq_ignore_ascii_case(item.trim())
+            })
+            .map(|i| i.line - 1)
+            .ok_or_else(|| XtError::new(format!("The menu has no item \"{item}\"")))
+    }
+
+    /// Change a menu's item lines and its menu messages together, keeping
+    /// them aligned line for line.
+    fn edit_menu_lines(
+        &mut self,
+        menu: ObjId,
+        change: impl FnOnce(&mut Vec<String>, &mut Vec<String>),
+    ) -> Result<(), XtError> {
+        let text = self.world.get_prop(menu, "text")?;
+        let mut lines: Vec<String> = if text.is_empty() {
+            Vec::new()
+        } else {
+            text.split('\n').map(str::to_string).collect()
+        };
+        let msgs = self.world.get_prop(menu, "menumessages")?;
+        let mut messages: Vec<String> = if msgs.is_empty() {
+            Vec::new()
+        } else {
+            msgs.split('\n').map(str::to_string).collect()
+        };
+        change(&mut lines, &mut messages);
+        while messages.last().is_some_and(String::is_empty) {
+            messages.pop();
+        }
+        self.world.set_prop(menu, "text", &lines.join("\n"))?;
+        self.world
+            .set_prop(menu, "menumessages", &messages.join("\n"))
     }
 
     /// Close a stack's window, as its close button does (WIN-3). The stack
