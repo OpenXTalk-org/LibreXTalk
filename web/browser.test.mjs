@@ -40,7 +40,9 @@ async function pageWith(script) {
   const file = join(dir, `t${++count}.html`);
   writeFileSync(file, html);
   const page = await browser.open(`${pathToFileURL(file).href}#autorun`);
-  await page.waitFor(`/Finished|error/.test(document.getElementById("status").textContent)`, { what: "the script to finish" });
+  await page.waitFor(`/Finished|error|Waiting for the modal/.test(document.getElementById("status").textContent)`, {
+    what: "the script to finish",
+  });
   return page;
 }
 
@@ -144,4 +146,28 @@ test("an answer dialog is answered by clicking its button", { skip }, async () =
   await page.click({ selector: "dialog button", text: "B" });
   await waitForMessage(page, "B");
   assert.deepEqual(await messages(page), ["B"]);
+});
+
+test("a modal stack blocks the rest and its opener waits for it", { skip }, async () => {
+  const page = await pageWith(`
+create button "Behind"
+set the rect of button "Behind" to "20,20,140,48"
+set the script of button "Behind" to "on mouseUp; put behind; end mouseUp"
+create stack "Ask"
+set the rect of this stack to "200,150,420,260"
+create button "OK"
+set the rect of button "OK" to "120,60,200,88"
+set the script of button "OK" to "on mouseUp; close this stack; end mouseUp"
+go stack "Untitled"
+put "before"
+modal stack "Ask"
+put "after"
+`);
+  await page.waitFor(`document.getElementById("status").textContent.includes("modal")`, { what: "the waiting status" });
+  // Windows behind the modal one are inert: a click there does nothing.
+  await page.click({ selector: ".xt-button", text: "Behind" }).catch(() => {});
+  await page.click({ selector: ".xt-button", text: "OK" });
+  await waitForMessage(page, "after");
+  assert.deepEqual(await messages(page), ["before", "after"]);
+  await page.waitFor(`!document.querySelector(".xt-mode-modal")`, { what: "the modal window to close" });
 });

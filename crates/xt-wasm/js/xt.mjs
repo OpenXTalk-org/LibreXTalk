@@ -114,10 +114,12 @@ export class XtEngine {
    *   open(req)    -> file text         req: { path }; throw to fail
    *   sleep(ms)    -> a promise          defaults to a timer
    * Handlers may be async. Rejects with an Error if the script fails.
+   * Resolves with "finished", or with "modal" when the script waits for a
+   * modal stack to close: events (clicks, window actions) carry it on.
    */
   async runScript(source, handlers = {}) {
     this.#check(this.load(source), handlers);
-    await this.#runLoaded(handlers);
+    return this.#runLoaded(handlers);
   }
 
   /**
@@ -127,13 +129,13 @@ export class XtEngine {
    */
   async sendEvent(ref, message, handlers = {}) {
     this.#check(this.#call("xt_send", JSON.stringify({ ref, message })), handlers);
-    await this.#runLoaded(handlers);
+    return this.#runLoaded(handlers);
   }
 
   async #runLoaded(handlers) {
     for (;;) {
       const answer = this.#check(this.run(), handlers);
-      if (answer.status === "finished") return;
+      if (answer.status === "finished" || answer.status === "modal") return answer.status;
       if (answer.status === "sleeping") {
         const sleep = handlers.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
         await sleep(answer.ms);

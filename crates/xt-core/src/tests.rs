@@ -3870,3 +3870,188 @@ put the decorations of this stack
 "#;
     assert_eq!(run(script), vec!["default", "title,close"]);
 }
+
+// ----- finding parts by name in groups and backgrounds (OBJ-17) ---------------
+
+#[test]
+fn a_named_control_is_found_inside_groups_and_the_background() {
+    let script = r#"
+create group "Box"
+create button "Inside" in group "Box"
+create button "Behind" in this background
+create group "Bar" in this background
+create button "Deep" in group "Bar" of this background
+put the name of button "Inside"
+put the name of button "Behind"
+put the name of button "Deep"
+put the name of group "Bar"
+put the number of buttons
+"#;
+    // Counts and numbers still mean the card's own parts.
+    assert_eq!(run(script), vec!["Inside", "Behind", "Deep", "Bar", "0"]);
+}
+
+#[test]
+fn the_card_s_own_part_wins_over_a_nested_one() {
+    let script = r#"
+create group "Box"
+create button "Same" in group "Box"
+set the label of button "Same" of group "Box" to "nested"
+create button "Same"
+set the label of button "Same" to "on card"
+put the label of button "Same"
+"#;
+    assert_eq!(run(script), vec!["on card"]);
+}
+
+#[test]
+fn the_hypercard_menubar_group_is_found_by_name() {
+    let script = r#"
+create menu "Tools"
+put the name of button "Tools" of group "Menubar"
+"#;
+    assert_eq!(run(script), vec!["Tools"]);
+}
+
+// ----- if ... then ... with else on the next line (CTL-7) ---------------------
+
+#[test]
+fn else_may_follow_on_the_next_line() {
+    let script = r#"
+if 1 = 2 then put "a"
+else put "b"
+if 1 = 1 then put "c"
+else put "d"
+if 1 = 2 then put "e"
+else
+  put "f"
+  put "g"
+end if
+if 1 = 2 then put "h"
+else if 2 = 2 then put "i"
+else put "j"
+put "after"
+"#;
+    assert_eq!(run(script), vec!["b", "c", "f", "g", "i", "after"]);
+}
+
+#[test]
+fn else_on_the_next_line_works_in_scripts_with_semicolons() {
+    let script = r#"
+create button "Coin"
+set the script of button "Coin" to "on mouseUp; if 1 = 2 then put heads; else put tails; end mouseUp"
+send mouseUp to button "Coin"
+"#;
+    assert_eq!(run(script), vec!["tails"]);
+}
+
+// ----- a modal stack makes its opener wait (WIN-11) ---------------------------
+
+/// A test host that shows windows, so modal stacks make scripts wait.
+#[derive(Default)]
+struct Windowed(Capture);
+impl Host for Windowed {
+    fn message(&mut self, text: &str) {
+        self.0.message(text);
+    }
+    fn answer(&mut self, prompt: &str, buttons: &[String]) -> Pending<usize> {
+        self.0.answer(prompt, buttons)
+    }
+    fn shows_windows(&self) -> bool {
+        true
+    }
+}
+
+const MODAL_SETUP: &str = r#"
+create stack "Ask"
+create button "OK"
+set the script of button "OK" to "on mouseUp; put clicked; close stack " & quote & "Ask" & quote & "; end mouseUp"
+go stack "Untitled"
+"#;
+
+#[test]
+fn the_opener_waits_until_the_modal_stack_closes() {
+    let mut interp = Interpreter::new();
+    let mut host = Windowed::default();
+    interp.run_source(MODAL_SETUP, &mut host).unwrap();
+    interp
+        .load("put before\nmodal stack \"Ask\"\nput after")
+        .unwrap();
+    assert_eq!(interp.run(&mut host).unwrap(), Status::Waiting);
+    assert!(interp.is_waiting_for_modal());
+    assert_eq!(host.0.out, vec!["before"]);
+    // Nothing to reply to: the modal stack closes from its own scripts.
+    assert!(interp.reply(HostReply::Button(0)).is_err());
+    // A click in the modal stack runs while the opener waits.
+    interp
+        .send_event("button id 3 of stack id 2", "mouseUp")
+        .unwrap();
+    assert_eq!(interp.run(&mut host).unwrap(), Status::Finished);
+    assert_eq!(host.0.out, vec!["before", "clicked", "after"]);
+}
+
+#[test]
+fn closing_the_modal_window_lets_the_opener_go_on() {
+    let mut interp = Interpreter::new();
+    let mut host = Windowed::default();
+    interp.run_source(MODAL_SETUP, &mut host).unwrap();
+    interp
+        .load("modal stack \"Ask\"\nput \"after\" && the mode of stack \"Ask\"")
+        .unwrap();
+    assert_eq!(interp.run(&mut host).unwrap(), Status::Waiting);
+    interp.close_stack("stack id 2").unwrap();
+    assert_eq!(interp.run(&mut host).unwrap(), Status::Finished);
+    assert_eq!(host.0.out, vec!["after modal"]);
+}
+
+#[test]
+fn a_dialog_inside_the_modal_stack_nests_its_wait() {
+    let mut interp = Interpreter::new();
+    let mut host = Windowed::default();
+    host.0.later = true;
+    interp
+        .run_source(
+            "create stack \"Ask\"\ncreate button \"Q\"\nset the script of button \"Q\" to \"on mouseUp; answer Sure with Yes or No; put it; end mouseUp\"\ngo stack \"Untitled\"",
+            &mut host,
+        )
+        .unwrap();
+    interp
+        .load("modal stack \"Ask\"\nput \"opener done\"")
+        .unwrap();
+    assert_eq!(interp.run(&mut host).unwrap(), Status::Waiting);
+    interp
+        .send_event("button id 3 of stack id 2", "mouseUp")
+        .unwrap();
+    // The handler's answer waits for its own reply, above the modal wait.
+    assert_eq!(interp.run(&mut host).unwrap(), Status::Waiting);
+    assert!(!interp.is_waiting_for_modal());
+    interp.reply(HostReply::Button(1)).unwrap();
+    // Back at the modal wait: the stack is still open.
+    assert_eq!(interp.run(&mut host).unwrap(), Status::Waiting);
+    assert!(interp.is_waiting_for_modal());
+    assert_eq!(host.0.out, vec!["No"]);
+    interp.close_stack("stack id 2").unwrap();
+    assert_eq!(interp.run(&mut host).unwrap(), Status::Finished);
+    assert_eq!(host.0.out, vec!["No", "opener done"]);
+}
+
+#[test]
+fn without_windows_a_modal_stack_does_not_wait() {
+    // In a terminal nothing could close it, so the script goes straight on.
+    let script = format!("{MODAL_SETUP}\nmodal stack \"Ask\"\nput \"went on\"");
+    assert_eq!(run(&script), vec!["went on"]);
+}
+
+#[test]
+fn a_new_script_cannot_start_while_one_waits_for_a_modal_stack() {
+    let mut interp = Interpreter::new();
+    let mut host = Windowed::default();
+    interp.run_source(MODAL_SETUP, &mut host).unwrap();
+    interp.load("modal stack \"Ask\"").unwrap();
+    interp.run(&mut host).unwrap();
+    assert!(interp
+        .load("put 1")
+        .unwrap_err()
+        .message
+        .contains("still running"));
+}
