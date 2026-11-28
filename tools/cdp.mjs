@@ -1,0 +1,216 @@
+// cdp.mjs: drive headless Chrome from Node.js through the Chrome DevTools
+// Protocol, for browser tests that really click (CLAUDE.md 5.18). It uses
+// only Node's built-in WebSocket client (Node 22+), so the project gains
+// no dependencies.
+//
+//   const browser = await Browser.launch();
+//   const page = await browser.open("file:///.../page.html");
+//   await page.click(".xt-button");
+//   await browser.close();
+
+import { spawn } from "node:child_process";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+/** Where Chrome usually is; CHROME overrides. Returns null if none. */
+export function findChrome() {
+  const candidates = [
+    process.env.CHROME,
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+    "/Applications/Chromium.app/Contents/MacOS/Chromium",
+    "/usr/bin/google-chrome",
+    "/usr/bin/google-chrome-stable",
+    "/usr/bin/chromium",
+    "/usr/bin/chromium-browser",
+    "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+  ];
+  return candidates.find((p) => p && existsSync(p)) ?? null;
+}
+
+export class Browser {
+  static async launch({ chrome = findChrome(), colorScheme = "light" } = {}) {
+    if (!chrome) throw new Error("No Chrome found (set CHROME to its path)");
+    const profile = mkdtempSync(join(tmpdir(), "xt-chrome-"));
+    const proc = spawn(
+      chrome,
+      [
+        "--headless=new",
+        "--disable-gpu",
+        "--no-first-run",
+        "--no-default-browser-check",
+        "--no-sandbox",
+        `--user-data-dir=${profile}`,
+        "--remote-debugging-port=0",
+        "--window-size=1100,800",
+        `--blink-settings=preferredColorScheme=${colorScheme === "dark" ? 0 : 1}`,
+        "about:blank",
+      ],
+      { stdio: ["ignore", "ignore", "pipe"] },
+    );
+    // Chrome prints "DevTools listening on ws://..." when it is ready.
+    const url = await new Promise((resolve, reject) => {
+      let err = "";
+      const timer = setTimeout(() => reject(new Error(`Chrome did not start: ${err}`)), 20000);
+      proc.stderr.on("data", (chunk) => {
+        err += chunk;
+        const m = /DevTools listening on (ws:\/\/\S+)/.exec(err);
+        if (m) {
+          clearTimeout(timer);
+          resolve(m[1]);
+        }
+      });
+      proc.on("exit", (code) => reject(new Error(`Chrome exited (${code}): ${err}`)));
+    });
+    const browser = new Browser(proc, profile, new WebSocket(url));
+    await new Promise((resolve, reject) => {
+      browser.ws.addEventListener("open", resolve, { once: true });
+      browser.ws.addEventListener("error", reject, { once: true });
+    });
+    return browser;
+  }
+
+  constructor(proc, profile, ws) {
+    this.proc = proc;
+    this.profile = profile;
+    this.ws = ws;
+    this.nextId = 1;
+    this.pending = new Map();
+    this.listeners = [];
+    ws.addEventListener("message", (e) => {
+      const msg = JSON.parse(e.data);
+      if (msg.id && this.pending.has(msg.id)) {
+        const { resolve, reject } = this.pending.get(msg.id);
+        this.pending.delete(msg.id);
+        if (msg.error) reject(new Error(msg.error.message));
+        else resolve(msg.result);
+      } else if (msg.method) {
+        for (const l of this.listeners) l(msg);
+      }
+    });
+  }
+
+  send(method, params = {}, sessionId) {
+    const id = this.nextId++;
+    this.ws.send(JSON.stringify({ id, method, params, sessionId }));
+    return new Promise((resolve, reject) => this.pending.set(id, { resolve, reject }));
+  }
+
+  /** Open a new tab at `url` and wait for it to load. */
+  async open(url) {
+    const { targetId } = await this.send("Target.createTarget", { url: "about:blank" });
+    const { sessionId } = await this.send("Target.attachToTarget", { targetId, flatten: true });
+    const page = new Page(this, sessionId);
+    await page.send("Page.enable");
+    await page.send("Runtime.enable");
+    const loaded = new Promise((resolve) => {
+      const l = (msg) => {
+        if (msg.sessionId === sessionId && msg.method === "Page.loadEventFired") {
+          this.listeners = this.listeners.filter((x) => x !== l);
+          resolve();
+        }
+      };
+      this.listeners.push(l);
+    });
+    await page.send("Page.navigate", { url });
+    await loaded;
+    return page;
+  }
+
+  async close() {
+    try {
+      await this.send("Browser.close");
+    } catch {
+      // Already closing.
+    }
+    this.ws.close();
+    await new Promise((r) => (this.proc.exitCode !== null ? r() : this.proc.on("exit", r)));
+    rmSync(this.profile, { recursive: true, force: true });
+  }
+}
+
+class Page {
+  constructor(browser, sessionId) {
+    this.browser = browser;
+    this.sessionId = sessionId;
+  }
+
+  send(method, params) {
+    return this.browser.send(method, params, this.sessionId);
+  }
+
+  /** Evaluate JavaScript in the page and return its value. */
+  async eval(expression) {
+    const r = await this.send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true });
+    if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text);
+    return r.result.value;
+  }
+
+  /** Wait until `expression` is truthy in the page; returns its value. */
+  async waitFor(expression, { timeout = 5000, what = expression } = {}) {
+    const end = Date.now() + timeout;
+    for (;;) {
+      const v = await this.eval(expression);
+      if (v) return v;
+      if (Date.now() > end) throw new Error(`Timed out waiting for: ${what}`);
+      await new Promise((r) => setTimeout(r, 25));
+    }
+  }
+
+  /** The center of the first element matching `selector`. */
+  async center(selector) {
+    const box = await this.waitFor(
+      `(() => { const el = document.querySelector(${JSON.stringify(selector)});
+        if (!el) return null; const r = el.getBoundingClientRect();
+        return r.width && r.height ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null; })()`,
+      { what: `a visible ${selector}` },
+    );
+    return box;
+  }
+
+  /** The center of the first `selector` element whose text is `text`. */
+  async centerWithText({ selector, text }) {
+    return this.waitFor(
+      `(() => { const el = [...document.querySelectorAll(${JSON.stringify(selector)})]
+          .find((e) => e.textContent.trim() === ${JSON.stringify(text)});
+        if (!el) return null; const r = el.getBoundingClientRect();
+        return r.width && r.height ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null; })()`,
+      { what: `${selector} with text "${text}"` },
+    );
+  }
+
+  async mouse(type, x, y, extra = {}) {
+    await this.send("Input.dispatchMouseEvent", { type, x, y, button: "left", buttons: type === "mouseReleased" ? 0 : 1, clickCount: 1, ...extra });
+  }
+
+  /** A real click: the mouse moves, presses, and releases. `selector`
+   *  may be a CSS selector, or `{ selector, text }` for the first match
+   *  whose text is `text`. */
+  async click(selector, { clickCount = 1 } = {}) {
+    const { x, y } = typeof selector === "string" ? await this.center(selector) : await this.centerWithText(selector);
+    await this.send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
+    await this.mouse("mousePressed", x, y, { clickCount });
+    await this.mouse("mouseReleased", x, y, { clickCount });
+  }
+
+  /** Press on `selector`, move by (dx, dy) in steps, and release. */
+  async drag(selector, dx, dy) {
+    const { x, y } = await this.center(selector);
+    await this.send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
+    await this.mouse("mousePressed", x, y);
+    for (let i = 1; i <= 5; i++) {
+      await this.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: x + (dx * i) / 5, y: y + (dy * i) / 5, button: "left", buttons: 1 });
+    }
+    await this.mouse("mouseReleased", x + dx, y + dy);
+  }
+
+  /** Type text into whatever has the keyboard focus. */
+  async type(text) {
+    await this.send("Input.insertText", { text });
+  }
+
+  async key(key) {
+    await this.send("Input.dispatchKeyEvent", { type: "keyDown", key, code: key });
+    await this.send("Input.dispatchKeyEvent", { type: "keyUp", key, code: key });
+  }
+}
