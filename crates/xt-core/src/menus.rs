@@ -100,6 +100,85 @@ pub fn parse_menu(text: &str) -> Vec<MenuItem> {
     items
 }
 
+/// One line of a menu button's text, taken apart so a single property of
+/// the item can be changed and the line written back (MNU-10).
+#[derive(Debug, Clone, PartialEq)]
+pub struct LineParts {
+    pub depth: usize,
+    pub disabled: bool,
+    pub checked: Option<bool>,
+    /// The label with its `&` markers still in it.
+    pub body: String,
+    pub shortcut: Option<char>,
+}
+
+impl LineParts {
+    pub fn read(raw: &str) -> Self {
+        let depth = raw.chars().take_while(|c| *c == '\t').count();
+        let mut rest = &raw[depth..];
+        let disabled = match rest.strip_prefix('(') {
+            Some(r) => {
+                rest = r;
+                true
+            }
+            None => false,
+        };
+        let checked = if let Some(r) = rest.strip_prefix("!c") {
+            rest = r;
+            Some(true)
+        } else if let Some(r) = rest.strip_prefix("!n") {
+            rest = r;
+            Some(false)
+        } else {
+            None
+        };
+        let mut body = rest.to_string();
+        let mut shortcut = None;
+        if let Some(at) = body.rfind('/') {
+            let after: Vec<char> = body[at + 1..].chars().collect();
+            if after.len() == 1 && !after[0].is_whitespace() {
+                shortcut = Some(after[0]);
+                body.truncate(at);
+            }
+        }
+        LineParts {
+            depth,
+            disabled,
+            checked,
+            body,
+            shortcut,
+        }
+    }
+
+    pub fn write(&self) -> String {
+        let mut out = "\t".repeat(self.depth);
+        if self.disabled {
+            out.push('(');
+        }
+        match self.checked {
+            Some(true) => out.push_str("!c"),
+            Some(false) => out.push_str("!n"),
+            None => {}
+        }
+        out.push_str(&self.body);
+        if let Some(c) = self.shortcut {
+            out.push('/');
+            out.push(c);
+        }
+        out
+    }
+
+    /// The label as shown: without `&` markers.
+    pub fn label(&self) -> String {
+        take_mnemonic(&self.body).0
+    }
+
+    /// Set the label; a `&` in it is written `&&` so it stays a plain `&`.
+    pub fn set_label(&mut self, label: &str) {
+        self.body = label.replace('&', "&&");
+    }
+}
+
 /// Remove `&` mnemonic markers: `&Copy` is `Copy` with mnemonic `C`, and
 /// `&&` is a plain `&`.
 fn take_mnemonic(text: &str) -> (String, Option<char>) {
@@ -171,6 +250,25 @@ mod tests {
         assert_eq!(items[4].checked, Some(false));
         assert_eq!(items[5].shortcut, None);
         assert_eq!(items[6].mnemonic, None);
+    }
+
+    #[test]
+    fn a_line_round_trips_through_its_parts() {
+        for raw in [
+            "\t(!cSave &As/S",
+            "Plain",
+            "!nGrid",
+            "Read/Write",
+            "(Tom && Jerry",
+        ] {
+            assert_eq!(LineParts::read(raw).write(), raw);
+        }
+        let mut p = LineParts::read("&Copy/C");
+        assert_eq!(p.label(), "Copy");
+        p.set_label("Cut & Paste");
+        p.shortcut = None;
+        p.disabled = true;
+        assert_eq!(p.write(), "(Cut && Paste");
     }
 
     #[test]

@@ -1039,6 +1039,28 @@ impl Parser {
                 }
                 self.pos += 1;
                 let prop = self.take_word()?.to_lowercase();
+                // `set the checkMark of menuItem 2 of menu "View" to true`
+                if self.is_word("of") && self.is_word_at(1, "menuitem") {
+                    let item_prop = ItemProp::from_word(&prop).ok_or_else(|| {
+                        self.err_here(format!(
+                            "A menu item has no property '{prop}'. Try checkMark, enabled, commandChar, name, or menuMessage"
+                        ))
+                    })?;
+                    self.pos += 1;
+                    let (item, menu) = self.parse_menu_target()?;
+                    let item = item.ok_or_else(|| self.err_here("Expected 'menuItem' here"))?;
+                    if !self.is_word("to") {
+                        return Err(self.err_here("Expected 'to' here"));
+                    }
+                    self.pos += 1;
+                    let value = self.parse_expr()?;
+                    return Ok(StmtKind::Menu(MenuCmd::SetItem {
+                        prop: item_prop,
+                        item,
+                        menu,
+                        value,
+                    }));
+                }
                 if self.is_word("of") {
                     self.pos += 1;
                     let target = self.parse_object_operand()?;
@@ -1750,6 +1772,33 @@ impl Parser {
                 };
                 return Ok(Expr::ObjCount { kind, of });
             }
+        }
+        // `the number of menuItems of menu "Edit"` (MNU-11)
+        if self.is_word("number")
+            && self.is_word_at(1, "of")
+            && self.is_word_at(2, "menuitems")
+            && self.is_word_at(3, "of")
+            && self.is_word_at(4, "menu")
+        {
+            self.pos += 5;
+            return Ok(Expr::MenuItemCount(Box::new(self.parse_primary()?)));
+        }
+        // `the checkMark of menuItem 2 of menu "View"` (MNU-10)
+        if self.is_word_at(1, "of") && self.is_word_at(2, "menuitem") {
+            let word = self.word_at(0).unwrap_or("").to_string();
+            let prop = ItemProp::from_word(&word).ok_or_else(|| {
+                self.err_here(format!(
+                    "A menu item has no property '{word}'. Try checkMark, enabled, commandChar, name, or menuMessage"
+                ))
+            })?;
+            self.pos += 2;
+            let (item, menu) = self.parse_menu_target()?;
+            let item = item.ok_or_else(|| self.err_here("Expected 'menuItem' here"))?;
+            return Ok(Expr::MenuItemProp {
+                prop,
+                item: Box::new(item),
+                menu: Box::new(menu),
+            });
         }
         // `the number of elements in a` (ARR-5)
         if self.is_word("number")

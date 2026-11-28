@@ -496,6 +496,26 @@ function dragByTitleBar(bar, frame, w, events) {
   });
 }
 
+/**
+ * The menu item a keyboard shortcut chooses (MNU-13): Command (on macOS) or
+ * Control plus `key` picks the enabled item with that shortcut letter in
+ * the front window's menubar. Returns `{ ref, choice }` for the engine's
+ * chooseMenuItem, or null when no item has it.
+ */
+export function findShortcut(view, key) {
+  if (typeof key !== "string" || [...key].length !== 1) return null;
+  const front = describeWindows(view).filter((w) => !w.iconic && w.top);
+  for (const w of front) {
+    for (const menu of w.menubar) {
+      const item = menu.items.find(
+        (i) => i.enabled && !i.separator && i.shortcut && i.shortcut.toLowerCase() === key.toLowerCase(),
+      );
+      if (item) return { ref: menu.ref, choice: String(item.line) };
+    }
+  }
+  return null;
+}
+
 /** The engine's menu items as plain objects with numbers and booleans. */
 function menuItems(menu) {
   return (menu ? Object.values(menu) : []).map((i) => ({

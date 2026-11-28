@@ -13,7 +13,9 @@ use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::time::Duration;
 
-use crate::ast::{BinOp, ChunkKind, DialogForm, EachWhat, ObjKind, Ordinal, Placement, WaitUnit};
+use crate::ast::{
+    BinOp, ChunkKind, DialogForm, EachWhat, ItemProp, ObjKind, Ordinal, Placement, WaitUnit,
+};
 use crate::builtins;
 use crate::chunk::{self, Selector};
 use crate::compile::{compile_handler, Handler, MenuOp, ObjShape, Op, SelShape};
@@ -1086,6 +1088,10 @@ impl Interpreter {
                     }
                 } else if name == "script" {
                     self.set_script_value(id, &value)?;
+                } else if name == "menuhistory" && self.is_menu_button(id) {
+                    // As in LiveCode, setting the menuHistory chooses that
+                    // item: the label follows, and `menuPick` is sent (MNU-12).
+                    self.set_menu_history(id, value.text())?;
                 } else {
                     self.world.set_prop_value(id, &name, value)?;
                 }
@@ -2007,6 +2013,41 @@ impl Interpreter {
     /// item's own menu message (HyperCard); else `menuPick` to the button,
     /// if any handler on its path takes it (LiveCode); else `doMenu item,
     /// menu` to the current card (HyperCard).
+    fn is_menu_button(&self, id: ObjId) -> bool {
+        self.world
+            .get(id)
+            .is_some_and(|o| o.kind == ObjKind::Button)
+            && self
+                .world
+                .get_prop(id, "style")
+                .is_ok_and(|s| s.eq_ignore_ascii_case("menu"))
+    }
+
+    /// `set the menuHistory of <menu button> to n` (MNU-12).
+    fn set_menu_history(&mut self, button: ObjId, value: &str) -> Result<(), XtError> {
+        let items = menus::parse_menu(&self.world.get_prop(button, "text")?);
+        let line: usize = value.trim().parse().map_err(|_| {
+            XtError::new(format!("The menuHistory is a line number, not \"{value}\""))
+        })?;
+        let Some(item) = items
+            .iter()
+            .find(|i| i.line == line && !i.separator)
+            .cloned()
+        else {
+            return Err(XtError::new(format!("The menu has no item {line}")));
+        };
+        self.world
+            .set_prop(button, "menuhistory", &line.to_string())?;
+        let mode = self.world.get_prop(button, "menumode")?.to_lowercase();
+        if mode == "option" || mode == "combobox" {
+            self.world.set_prop(button, "label", &item.label)?;
+        }
+        if self.find_handler(button, "menuPick", None).is_some() {
+            self.send_message_args(button, "menuPick", vec![Value::from(item.path)], true)?;
+        }
+        Ok(())
+    }
+
     fn choose_item(&mut self, button: ObjId, item: &menus::MenuItem) -> Result<(), XtError> {
         self.world
             .set_prop(button, "menuhistory", &item.line.to_string())?;
@@ -2186,6 +2227,96 @@ impl Interpreter {
                         })?;
                     }
                 }
+            }
+            MenuOp::GetItem(prop) => {
+                let item = self.pop()?;
+                let name = self.pop()?;
+                let menu = self.menu_named(&name)?;
+                let line = self.menu_line_any(menu, &item)?;
+                let text = self.world.get_prop(menu, "text")?;
+                let parts = menus::LineParts::read(text.split('\n').nth(line).unwrap_or(""));
+                let flag = |b: bool| if b { "true" } else { "false" }.to_string();
+                let value = match prop {
+                    ItemProp::CheckMark => flag(parts.checked == Some(true)),
+                    ItemProp::Enabled => flag(!parts.disabled),
+                    ItemProp::CommandChar => parts.shortcut.map(String::from).unwrap_or_default(),
+                    ItemProp::Name => parts.label(),
+                    ItemProp::MenuMessage => self
+                        .world
+                        .get_prop(menu, "menumessages")?
+                        .split('\n')
+                        .nth(line)
+                        .unwrap_or("")
+                        .trim()
+                        .to_string(),
+                };
+                self.push(value);
+            }
+            MenuOp::SetItem(prop) => {
+                let item = self.pop()?;
+                let name = self.pop()?;
+                let value = self.pop()?;
+                let menu = self.menu_named(&name)?;
+                let line = self.menu_line_any(menu, &item)?;
+                // Check the value first, so a bad one changes nothing.
+                let flag = match prop {
+                    ItemProp::CheckMark | ItemProp::Enabled => {
+                        match value.trim().to_lowercase().as_str() {
+                            "true" => true,
+                            "false" => false,
+                            _ => {
+                                return Err(XtError::new(format!(
+                                    "Expected true or false, not \"{value}\""
+                                )))
+                            }
+                        }
+                    }
+                    _ => false,
+                };
+                let shortcut = if prop == ItemProp::CommandChar {
+                    let mut chars = value.trim().chars();
+                    match (chars.next(), chars.next()) {
+                        (None, _) => None,
+                        (Some(c), None) => Some(c),
+                        _ => {
+                            return Err(XtError::new(format!(
+                                "A commandChar is one character, not \"{value}\""
+                            )))
+                        }
+                    }
+                } else {
+                    None
+                };
+                self.edit_menu_lines(menu, |text, msgs| {
+                    if prop == ItemProp::MenuMessage {
+                        msgs.resize(text.len(), String::new());
+                        msgs[line] = value.trim().to_string();
+                        return;
+                    }
+                    let mut parts = menus::LineParts::read(&text[line]);
+                    match prop {
+                        ItemProp::CheckMark => {
+                            parts.checked = match (flag, parts.checked) {
+                                (true, _) => Some(true),
+                                // A check item stays one, unchecked.
+                                (false, Some(_)) => Some(false),
+                                (false, None) => None,
+                            }
+                        }
+                        ItemProp::Enabled => parts.disabled = !flag,
+                        ItemProp::CommandChar => parts.shortcut = shortcut,
+                        ItemProp::Name => parts.set_label(value.trim()),
+                        ItemProp::MenuMessage => {}
+                    }
+                    text[line] = parts.write();
+                })?;
+            }
+            MenuOp::ItemCount => {
+                let name = self.pop()?;
+                let menu = self.menu_named(&name)?;
+                let text = self.world.get_prop(menu, "text")?;
+                let n = text.split('\n').filter(|l| !l.trim().is_empty()).count();
+                self.push(n.to_string());
             }
             MenuOp::DoMenu { has_menu } => {
                 let menu_name = if has_menu { Some(self.pop()?) } else { None };

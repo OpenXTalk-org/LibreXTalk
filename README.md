@@ -94,6 +94,16 @@ Custom properties can hold arrays too, and saving the stack keeps them:
 
 Keys ignore case, and `a[1]` is the same element as `a["1"]`. An array where text is expected is empty. Arrays are copied, not shared, when put into another variable or passed to a handler.
 
+## Menus
+
+    create menu "View"                                   -- a menu in the stack's menubar
+    put "Ruler,Grid" into menu "View" with menuMessages "showRuler,showGrid"
+    set the checkMark of menuItem "Ruler" of menu "View" to true
+    set the commandChar of menuItem "Grid" of menu "View" to "G"
+    doMenu "Grid"                                        -- as if chosen
+
+Menu buttons work as in LiveCode too: a button whose `style` is `menu` lists its items in its `text` (`-` for a separator, `(` to disable, `!c` for a check, `/X` for a shortcut, tabs for submenus), and choosing one sends `menuPick`. In the browser, Command or Control plus the letter chooses an item.
+
 ## Where am I running?
 
     put the platform        -- macOS, Windows, Linux, Unix, iOS, Android, HTML5

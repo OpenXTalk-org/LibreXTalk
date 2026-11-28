@@ -171,3 +171,14 @@ put "after"
   assert.deepEqual(await messages(page), ["before", "after"]);
   await page.waitFor(`!document.querySelector(".xt-mode-modal")`, { what: "the modal window to close" });
 });
+
+test("a menu shortcut key chooses its item", { skip }, async () => {
+  const page = await pageWith(`
+create menu "Fun"
+put "Hello/H" into menu "Fun"
+set the script of button "Fun" of group "Menubar" to "on menuPick p; put picked && p; end menuPick"
+`);
+  await page.send("Input.dispatchKeyEvent", { type: "keyDown", key: "h", code: "KeyH", modifiers: 2 });
+  await page.send("Input.dispatchKeyEvent", { type: "keyUp", key: "h", code: "KeyH", modifiers: 2 });
+  await waitForMessage(page, "picked Hello");
+});

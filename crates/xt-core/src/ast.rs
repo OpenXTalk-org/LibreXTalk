@@ -77,6 +77,14 @@ pub enum Expr {
     },
     /// `the keys of a`: the keys, one per line (ARR-4).
     Keys(Box<Expr>),
+    /// `the checkMark of menuItem 2 of menu "View"` (MNU-10).
+    MenuItemProp {
+        prop: ItemProp,
+        item: Box<Expr>,
+        menu: Box<Expr>,
+    },
+    /// `the number of menuItems of menu "Edit"` (MNU-11).
+    MenuItemCount(Box<Expr>),
     /// `the number of elements in a` (ARR-5).
     ElementCount(Box<Expr>),
     /// `x is an array`, `x is not an array` (ARR-6).
@@ -282,6 +290,40 @@ pub enum MenuCmd {
     },
     /// `doMenu "Copy"`, `doMenu "Copy", "Edit"`
     DoMenu { item: Expr, menu: Option<Expr> },
+    /// `set the checkMark of menuItem 2 of menu "View" to true` (MNU-10)
+    SetItem {
+        prop: ItemProp,
+        item: Expr,
+        menu: Expr,
+        value: Expr,
+    },
+}
+
+/// A property of one menu item (MNU-10), as in HyperCard.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum ItemProp {
+    /// `true` when the item shows a check mark.
+    CheckMark,
+    Enabled,
+    /// The shortcut letter (Command or Control plus it), or empty.
+    CommandChar,
+    /// The item's label.
+    Name,
+    /// The message the item sends when chosen, or empty.
+    MenuMessage,
+}
+
+impl ItemProp {
+    pub fn from_word(word: &str) -> Option<Self> {
+        Some(match word.to_lowercase().as_str() {
+            "checkmark" => ItemProp::CheckMark,
+            "enabled" => ItemProp::Enabled,
+            "commandchar" | "cmdchar" => ItemProp::CommandChar,
+            "name" | "label" | "text" => ItemProp::Name,
+            "menumessage" | "menumsg" => ItemProp::MenuMessage,
+            _ => return None,
+        })
+    }
 }
 
 /// What `repeat for each` walks through.
