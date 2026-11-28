@@ -26,6 +26,8 @@ These came after the first version of this file and change or extend it. Details
 14. **A stack file format of our own** is being designed: a version-control-friendly text form that is valid HTML (custom `xt-` elements, scripts in `<script type="text/x-xtalk">`, binary resources as wrapped base64 data URLs, so the file renders when opened in a browser), plus a compact binary sibling. The prompt needs `open stack` and `save stack` (5.17). Extensions: `.xtstack` (binary) and `.xtstack.html` (text).
 15. **A stack saved as `.xtstack.html` should run as an offline web page**, interactivity included, using a minimal build of the engine compiled to WebAssembly (5.18).
 16. **The browser is a main target and a main test platform** (2026-11-27): WebAssembly/JS/HTML5 builds serve both fused standalone apps and the future IDE. The HTML5 backend may use standard DOM elements and HTML5 APIs (canvas, and so on) for rendering and underlying implementation, working around sandboxing and permission limits as needed (5.18).
+17. **Core data formats besides text** (2026-11-28): JSON (with prettified and minified output), XML, zip-compressed data, base64, and the styled-text forms (`the styledText`, `the RTFText`, `the HTMLText`, GitHub-flavored Markdown). Drop-in replacements for OpenXTalk's externals **mergJSON**, **revZip**, and **revXML**, as compatible as possible, keep scripts portable between libreXTalk, OXT Beyond and LiveCode Community, WebTalk, and others. Syntax includes `JSONToArray`, `ArrayToJSON`, `the JSON of tArray`, `the minified JSON of ...`, `the prettified JSON of ...`, and `the JSON of the properties of <part>`. JSON and XML also describe objects readably; binary data in text-only files is base64, optionally zip-compressed first (5.20).
+18. **User levels, as in HyperCard** (2026-11-28): an engine-wide mode switch, between and beyond browse and edit, so beginners and non-programmers (pre-teen children, grandparents) can build something interactive and fun, and grow into more advanced features as they learn. Lower levels turn off features that could do damage (such as `shell()`) or that overwhelm. Accessibility for beginners is a goal for the whole project (5.21).
 
 ---
 
@@ -247,6 +249,7 @@ Assumed naming (maintainer has not objected): crates `librextalk-*`, binary `xt`
 pub trait Host {
     fn message(&mut self, text: &str);                              // required: put with no target
     fn now(&mut self) -> Duration { /* the system clock; zero where there is none */ }
+    fn environment(&self) -> String { "command line".to_string() }  // the environment
     fn sleep(&mut self, d: Duration) { thread::sleep(d) }           // default sleeps
     fn answer(&mut self, prompt: &str, buttons: &[String]) -> Pending<usize> { Pending::Ready(0) }
     fn ask(&mut self, prompt: &str, default: &str) -> Pending<Option<String>> { Pending::Ready(Some(default.to_string())) }
@@ -335,7 +338,7 @@ Consequences: `ObjKind` and the prototype tables in `objects.rs` become data loa
 - **Resource objects** have no presentation role (no rect, no visibility). They hold or reach data: audio and video clips belong to a stack and are stored with it; `file` and `url` are container-like (`put url "..." into x`, `put x into file "..."`). Open design points: ownership and storage of clips in stack files; whether `file` and `url` operations block or run in the background (the same suspension model as `do ... as shell` fits); and **permissions**, because both reach outside the engine and must go through the permission layer (like shell access).
 - The kind registry and the synonym table are data (5.10), so a dialect profile can add its own synonyms.
 
-### 5.14 `the platform`, `the processor`, and `the environment` (Decided; not yet built)
+### 5.14 `the platform`, `the processor`, and `the environment` (Decided; built 2026-11-28)
 
 These are **core language** features, fixed when the engine is built, read-only, and compared without regard to case. They tell a script what the VM was built for and is running on, so libraries can choose the best implementation (for example, enabling the `applescript` and JavaScript-for-Automation languages only when `the platform` is `macOS`).
 
@@ -343,9 +346,13 @@ These are **core language** features, fixed when the engine is built, read-only,
 |---|---|
 | `the platform` | `macOS`, `Windows`, `Linux`, `Unix` (the BSDs and other Unix systems), `iOS`, `Android`, `HTML5`, and later `Wii`, `WiiU` |
 | `the processor` | `X86_64`, `X86`, `Arm`, `Arm64`, `PowerPC`, `JS` (for HTML5) |
-| `the environment` (later) | `standalone`, `development`, `mobile`, and possibly more such as `javavm` and `wasm` |
+| `the environment` (later) | `command line` (the headless core, `xt`: no GUI backend), `development` (the IDE), `standalone application` (a fused app), `browser` (an HTML5 page), `mobile`, and possibly more such as `javavm` and `wasm`. Use LiveCode's exact spellings where it has them (it reports `command line`, `development`, and `standalone application`, as remembered; check its docs) |
 
-Both are available without the standard library, because they come from build-time configuration (Rust `cfg(target_os)` and `cfg(target_arch)`), so they must also work in a `no_std` build. Open: the exact value sets (whether each BSD reports `Unix` or its own name; whether Wii and the Wii U's Wii mode report the same; the processor name for WebAssembly builds that are not HTML5), and whether to add `the byteOrder`.
+**Built (PLT-1 to PLT-3):** `the platform` and `the processor` from the build (`cfg!`), with the values in the table; WebAssembly for web pages reports `HTML5` and `JS`; WebAssembly for a WASI runtime (`wasm32-wasip1`, the test runs) reports `WASI`; the BSDs report `Unix`. `the environment` from the new `Host::environment` (default `command line`; the web host says `browser`). All three are read-only and compare without regard to case (`if the platform is "macos"`).
+
+**`the environment` comes from the host, not the build** (maintainer, 2026-11-28): the same engine is `command line` under `xt` and `browser` in a page, so the `Host` reports it (a planned `Host` method). **`command line` tells a script it runs on the headless core with no GUI backend guaranteed:** `answer` and `ask` still work (the terminal asks), but nothing is drawn. A script that wants a real dialog there can still use another language's dialogs through the shell, at a user level that allows the shell (5.21): AppleScript or JavaScript-for-Automation dialogs and alerts on macOS (`osascript`), or the GTK and Qt command-line dialog tools common on Linux (`zenity`, `kdialog`), choosing by `the platform`.
+
+`the platform` and `the processor` are available without the standard library, because they come from build-time configuration (Rust `cfg(target_os)` and `cfg(target_arch)`), so they must also work in a `no_std` build. Open: the exact value sets (whether each BSD reports `Unix` or its own name; whether Wii and the Wii U's Wii mode report the same; the processor name for WebAssembly builds that are not HTML5), and whether to add `the byteOrder`.
 
 ### 5.15 Nintendo Wii and Wii U PowerPC target (roadmap target)
 
@@ -432,6 +439,70 @@ A `.xtstack.html` file should work as a self-contained, offline, interactive web
 - **Order (revised):** the "waiting for the host" run status (done, 5.5); `xt-wasm` (done); the browser host page (done); the single-file page (done) with its JS glue, running the engine tests as WebAssembly; the browser host (message box, dialogs, stack storage); the HTML5 backend (DOM, then canvas for drawn parts); browser tests in CI; then embedding the runtime in `.xtstack.html`. The `no_std` core (B3) is still needed for the Wii, but not for the browser, because `wasm32-unknown-unknown` has a usable `std` (the core already builds for it).
 - **Toolchain:** the maintainer uses rustup's stable toolchain (`~/.cargo/bin`, put ahead of Homebrew on PATH in `~/.zprofile`; Homebrew's `rust` stays installed because another formula needs it to build). The `wasm32-unknown-unknown` target is installed, and `cargo build -p xt-core --target wasm32-unknown-unknown` succeeds (2026-11-27). The Wii target (5.15) will need rustup's nightly plus `rust-src`.
 
+### 5.20 Data formats: JSON, XML, zip, base64, styled text (planned, design in progress)
+
+The maintainer's list of core data formats besides text, and drop-in replacements for the OpenXTalk externals that provide them today, so scripts move between xTalks unchanged. **Clean room:** revZip and revXML are part of LiveCode's GPL engine and externals, so match their documented commands and functions from the documentation only. mergJSON's license must be checked before using anything beyond its documentation. Names and signatures below are to be checked against OXT's documentation before building.
+
+**JSON (built 2026-11-28, `json.rs`, rules JSN-1 to JSN-6; `the properties of`, PRP-2)**
+
+- Functions, as in OXT Community: `JSONToArray(tJSON)` and `ArrayToJSON(tArray)`, plus the optional arguments OXT has (check the docs, for example a forced root type and a pretty-print flag).
+- Property-like forms: `the JSON of tArray`, `the minified JSON of tArray` (no spaces or line breaks), `the prettified JSON of tArray` (indented, one entry per line). `the JSON of` is the minified form unless the docs say otherwise.
+- **Objects as data:** `the JSON of the properties of button 1` and `the prettified JSON of tPartRef`. This needs `the properties of <part>` (an array of its properties, also settable, as in LiveCode), which is a small object-model step of its own.
+- Mapping, proposed: an array whose keys are exactly 1 to n becomes a JSON array, and any other array a JSON object (in our natural key order, so output is deterministic). Text that is a valid JSON number becomes a number, `true` and `false` become booleans, and everything else becomes a string. When reading, objects and arrays become arrays (JSON arrays with keys 1 to n), numbers keep their exact digits as text, booleans become `true`/`false`, and `null` becomes empty. Bad JSON is an error that `try` catches, with the position.
+- Where it lives: a native module with no dependencies, in the core for now (`json.rs`), moving into the standard library layer (5.3) when that exists.
+- **As built:** `JSONToArray(tJSON)`; `ArrayToJSON(tValue [, forceRootType [, pretty]])` with `forceRootType` `object`, `array`, or empty, and `pretty` `true` or `false` (minified by default; the argument order is as remembered from OXT's JSON library, to check); `the JSON of x` and `the minified JSON of x` (the same), `the prettified JSON of x` (also `the pretty JSON of x`): two spaces of indent, one entry per line. The mapping is the proposed one above; empty arrays write as `{}` unless forced to `[]`. A script's own handler named `JSONToArray` or `ArrayToJSON` overrides the built-in. Bad JSON is an error with its line and column; nesting deeper than 500 is refused. **Keys ignore case** (VAL-11), so `{"a": 1, "A": 2}` reads as one entry, the last; this is a real difference from JSON, to keep in mind for the case-sensitivity decision.
+- **`the properties of <part>`** (PRP-2): an array of the part's stored properties (custom ones included) and its `id`, without the script, as in LiveCode. `set the properties of <part> to tArray` sets each one, skipping `id` (and setting `script` through the script compiler if present), so the array from one part can be set onto another. So `the JSON of the properties of button "OK"` and `the prettified JSON of the properties of button 1` work.
+
+**A binary data value (core decision; needed before zip, base64, images, and clip data)**
+
+- Values are UTF-8 text or arrays today, so a script cannot hold the bytes of a zip file, an image, or audio samples. Proposed: a third kind of value, **binary data** (`Value::Data(Rc<[u8]>)`), as LiveCode has binary strings. Text functions see data as text where it is valid UTF-8, and `the length of` counts bytes for data. Open: the exact conversion rules, `byte` chunks (section 6 lists them as not done), and how data shows at the prompt.
+
+**base64 and compression**
+
+- `base64Encode(data)` and `base64Decode(text)` (core functions in LiveCode), and `compress(data)` and `decompress(data)` (gzip in LiveCode). base64 is small and can be hand-written; compression needs a deflate implementation, for example `miniz_oxide` (check its license; it is pure Rust). Because the core has no third-party dependencies (section 12), compression lives in its own crate as a native standard-library module.
+- **In stack files:** the `.xtstack.html` text form stores binary data as base64 (5.17). Data that does not compress already may be deflated first and marked so, for example `data-xt-encoding="deflate"`. Media that is already compressed (PNG, JPEG, MP3, video) is stored as it is: deflating it saves almost nothing, and the uncompressed form lets a browser show it (`<img src="data:image/png;base64,...">`).
+
+**revZip (zip archives) and revXML (XML documents): drop-in libraries**
+
+- revZip: the archive commands and functions (open an archive, add items from data or files, extract items, list items, close). revXML: the tree-based API (create a tree from XML text, read node contents and attributes by path, change and add nodes, produce XML text, delete a tree). Both are standard-library modules, built after the standard library layer exists (roadmap B), each in its own crate. Their file access goes through the `Host` and its permission rules. Matching their names and parameter order exactly is what makes them drop-in replacements.
+- XML is also proposed as a second readable form of objects, next to JSON: `the XML of the properties of <part>`. Its exact schema is open.
+
+**Styled text (needs styled text in fields first)**
+
+- `the styledText` (LiveCode's array form of runs and their styles), `the RTFText`, `the HTMLText` (a field's styled text as HTML, unrelated to the browser part's `htmlText`, 5.19), and GitHub-flavored Markdown, as forms of a field's text that can be read and set. These need fields to hold style runs (fonts, sizes, styles, colors, links), which they do not yet; the `.xtstack.html` form already plans to store field text as HTML paragraphs and spans (5.17).
+
+**Suggested order:** (1) JSON with `the JSON of`; (2) `the properties of <part>`, so objects can be written as JSON; (3) the binary data value with base64; (4) compression and zip (revZip) in their own crate; (5) revXML and the XML form of objects; (6) the styled-text forms, after styled field text.
+
+### 5.21 User levels (maintainer's direction, 2026-11-28; design proposal, not built)
+
+HyperCard had `the userLevel`, 1 to 5 (Browsing, Typing, Painting, Authoring, Scripting): each level let a person do more, and the tools and menus followed. libreXTalk brings the idea back for two reasons: **safety** (a beginner's stack, or a stack someone downloaded, cannot use features that could do harm) and **learning** (a beginner meets a small, friendly language first and grows into the rest).
+
+**Proposal (names and numbers open):**
+
+**Levels 1 to 5 are HyperCard's, with its names and meanings** (maintainer, 2026-11-28), so `set the userLevel to 5` in an old stack means what it always did:
+
+| Level | Name | What a person can do |
+|---|---|---|
+| 1 | Browsing | use stacks: click buttons, go between cards |
+| 2 | Typing | also type into fields |
+| 3 | Painting | also draw (graphics, painting tools when they exist) |
+| 4 | Authoring | also create, move, and delete parts, cards, and backgrounds |
+| 5 | Scripting | also write and change scripts, with HyperTalk's reach: everything inside the stack, plus saving and opening stacks and the files and URLs the person picks in dialogs |
+| 6 | Advanced scripting (name open) | everything else: `shell()` and `do ... as` shells, JavaScript in the page (5.19), any file or URL without a dialog, and later externals and foreign calls |
+
+The powers HyperCard never had (shells, JavaScript, foreign code) sit above level 5, so a HyperCard-level stack can never reach them. The maintainer's "beginner" and "novice" ideas (a gentler language and fewer features for the newest scripters) could be a scripting **profile** within level 5, for example beginner and novice profiles that hide advanced syntax and give more hints, rather than more numbered levels; open.
+
+**How it works, proposed:**
+
+- **One capability gate.** Each level is a named set of capabilities (shell, files, network, JavaScript, external code, deleting objects, and so on). Every risky feature asks one engine check, which generalizes today's `Host::allow_shell`: the feature runs only if the current level allows it **and** the host allows it.
+- **The host sets the ceiling; scripts can only lower it.** `the userLevel` is readable by any script and settable by scripts, but never above the ceiling the host chose. Otherwise a downloaded stack could raise its own level to switch the shell back on. The IDE lets the person change the ceiling (with an explanation of what each level allows); a fused standalone app fixes it when it is built.
+- **Friendly refusals.** A feature above the level is an error that says what was refused, why, and what to do: "Shell commands are turned off at the Beginner scripting level. A grown-up can raise the user level in Preferences." The check happens when the script runs, and ideally also when it is compiled, so the script editor can warn early.
+- **Lenient at low levels.** Beginner levels run in the lenient mode (5.7), which avoids errors where it can, and give error messages with hints and examples. Advanced levels may choose strict mode.
+- **The IDE follows the level.** Tools, menus, and property inspectors show only what the level allows, as HyperCard's did; this is separate from the browse and edit tool modes, which choose what a click does.
+- **Headless and tests:** the default level for the `xt` prompt is level 6 (it is the person's own terminal; `xt run` keeps needing `--allow-shell`); the browser host page defaults lower.
+
+**Open:** the name of level 6, and the beginner and novice profiles inside level 5; whether the levels are a strict ladder or a set of switches with presets; the exact capability list; whether a stack can declare the level it needs ("this stack needs Novice scripting"); how this meets strict and lenient mode (5.7) and reserved words (5.8); and a beginner-first help system (examples in the error messages, a guided first stack).
+
 ---
 
 ## 6. Implementation status (as of this file)
@@ -451,14 +522,14 @@ A `.xtstack.html` file should work as a self-contained, offline, interactive web
 **Not done (do not claim these work)**
 
 - Plain `do <xTalk text>` and `value()`; foreign languages other than shells.
-- `getProp`/`setProp` handlers, `local`, `repeat for each`, `switch`, arrays.
+- `getProp`/`setProp` handlers, `local`, `repeat for each` over lines/words/items/chars of text, `switch`, arrays as property values and in stack files (arrays themselves are done: the value type, subscripts, keys, element counts, `is an array`, `repeat for each key|element`, `delete variable`, literals, `split`/`combine`; section 7).
 - The standard library layer, `hostInfo`, native module registry, the refactor into `librextalk-*` crates.
 - Timers (`send ... in n seconds`), arguments on `send`, `dispatch`.
 - `byte` chunks, tabular chunks, `^`, block comments `/* */` (the spec lists them; the lexer does not support them), date and time formatting (`the date`, `the time`).
 - Toolkit trait and any GUI. Scripted `part` definitions. The binary `.xtstack` form, binary data in stack files, and substacks (the text form `.xtstack.html` is done, 5.17). Extension ABI and FFI. Packager. Legacy import.
 - `LICENSE-MIT`, `LICENSE-APACHE`, CI workflows, `deny.toml`, `CLEANROOM.md` in the repo.
 - Strict and lenient modes, reserved words, protected names and reserved errors, syntax declarations, `part` definitions (the object kinds are still hard-coded in `objects.rs`), the bytecode cache, dialect profiles, and stack file import and export.
-- Clip data (samples, movie bytes), which needs binary values; the containers `file` and `url`; `the platform`, `the processor`, `the environment`; a `no_std` core; the Wii and Wii U targets.
+- Clip data (samples, movie bytes), which needs binary values; the containers `file` and `url`; a `no_std` core; the Wii and Wii U targets. (`the platform`, `the processor`, and `the environment` are done, 5.14.)
 
 ---
 
@@ -477,7 +548,10 @@ The full spec lives in two Claude Docs documents that the other account cannot o
 
 **Values**
 
-- Every value is a string. Numbers are parsed when needed and formatted back with up to ten decimals, trailing zeros dropped. Booleans are the strings `true` and `false`.
+- **A value is text or an array (VAL-10, built 2026-11-28).** Most of the engine works on text: numbers are parsed when needed and formatted back with up to ten decimals, trailing zeros dropped; booleans are the strings `true` and `false`. An **array** (`value.rs`) maps text keys to values, nested freely (VAL-11). Keys ignore case and keep their first spelling, and come back in natural order: whole-number keys first by value (so a sequence of 11 walks 1, 2, ..., 10, 11), then the rest alphabetically without regard to case; a number not written the usual way (`01`, `1.0`) is a text key (both rules Provisional). **An array where text is expected is empty**, as in LiveCode (VAL-12): `put tArray & "x"` shows `x`, and built-in functions see empty text. Arrays are values, not shared objects: copies are independent (VAL-13), and cheap, because the entries sit behind an `Rc` that is copied only when changed. A numbered list is an array with keys 1, 2, 3, ... (VAL-14). Whole values (arrays included) pass through `put ... into` a variable, `get`/`it`, globals, handler parameters, `return`, and `the result`; `put ... before/after` makes text. Hosts can set and read variables with `Interpreter::set_variable` and `Interpreter::variable` (VAL-15); `:vars` shows an array as "(an array of N entries)". Rule IDs are provisional; check them against the spec document.
+- **Array syntax (built 2026-11-28, step 2 of 5).** `a["k"]`, `a["k"]["j"]`, `a[i + 1]`: each key is any expression, and its text is the key, so `a[1]` and `a["1"]` are one element (ARR-1). Reading a missing element, or an element of text, gives empty. `put v into a["k"]` stores, turning the variable and every array on the way into arrays where they are not (ARR-2); `before`/`after` join text to the element; `add`, `subtract`, `multiply`, `divide`, and chunks (`put "x" into word 2 of a["k"]`, `delete word 1 of a["k"]`) work on elements. `delete variable a["k"]` (or `delete a["k"]`) removes an element, nested ones too; `delete variable a` unsets the variable (ARR-3). `the keys of a` gives the keys one per line, sorted without regard to case; empty for text (ARR-4). `the number of elements in a` (or `of a`) (ARR-5). `x is an array`, `x is not an array`, also `is a array` (ARR-6). `repeat for each key k in a` and `repeat for each element e in a` walk a snapshot taken when the loop starts, so changing the array inside the loop does not change the walk; `next repeat` and `exit repeat` work; text has no elements, so the loop runs zero times (ARR-7). Storing into an element changes the array in place (the variable is taken out, changed, and put back, so `Rc::make_mut` finds one owner and copies nothing). `[` and `]` are now tokens. Not yet: `keys(a)` as a function, `repeat for each line|word|item|char` of text, `delete local`/`delete global`.
+- **Literals (built 2026-11-28, step 3 of 5), following LiveCode Script 10+.** `{"name": "Ada", "age": 36}` makes an array (ARR-8); `["red", "green", "blue"]` makes one with keys 1, 2, 3 (ARR-9). Keys and values are any expressions (`{tPrefix & "me": n * 2}`); a key's text is its key, so `{1: "a"}` gives `a[1]` and `a["1"]`; a key given twice keeps its last value; `{}` and `[]` are empty arrays; literals nest; `put` of a literal replaces the whole variable. A literal may span lines and end with a comma, and an unfinished one is incomplete input, so the prompt asks for more lines. A `{...}` literal can be a space-style argument; a `[...]` right after a word is a subscript, so pass a list literal with commas or in parentheses. Subscripts apply to variables only (`put f()[2]` is an error; put the result into a variable first), as in LiveCode. `{`, `}`, and `:` are now tokens. Not yet: literals in script-level constant declarations.
+- **Remaining array steps:** (4) `split` and `combine` (**built 2026-11-28**): `split v by|using|with d` cuts text at each `d` into elements 1, 2, ... (a delimiter at the very end makes no empty last element; empty pieces in the middle stay); `split v by d1 and d2` cuts each piece at its first `d2` into a key and a value (a piece without one is a key with an empty value) (ARR-10); `combine` reverses both, joining in key order; a value that is not an array is left unchanged; empty delimiters are an error (ARR-11). They work on variables and elements, and are commands only when `by`/`using`/`with` follows the container, so handlers named `split` and `combine` still work. Details follow LiveCode as remembered; check against OXT's documentation. (5) arrays in stack files and OXT typed values (codes 11 to 13 in the format PDF). **Literals (maintainer's notes, 2026-11-28): follow LiveCode Script (LiveCode 10+), not LCB.** `{"name": "Alice", "active": true}` makes an associative array; `["red", "green", "blue"]` makes a sequence, which is still an associative array, with keys 1, 2, 3; the two nest freely (`{"ports": [80, 443], "meta": {"version": 2}}`); numeric keys become text; putting a literal into a variable replaces the whole variable. LCB's separate List type is not adopted: one xTalk language, one kind of array. Pre-10 LiveCode and OpenXTalk have no literals, so a dialect profile (5.12) for them would leave them out. Open: whether literals may be used as script-level constants (LiveCode 10 allows it); what an array gives for comparison (`=`); OpenXTalk Beyond's own array features (ask the maintainer for its documentation).
 - A variable never assigned **evaluates to its own name** (classic HyperTalk), so `put banana` shows `banana`.
 - Constants (case-insensitive, **cannot be assigned**, take precedence over variables): `empty`, `true`, `false`, `pi`, `space`, `tab`, `comma`, `colon`, `slash`, `backslash`, `quote`, `return`, `cr`, `linefeed`, `lf` (all one newline, a line feed, not a carriage return, to match OpenXTalk and xBuilder), `crlf`, `formfeed` (12), `eof` (4), `null` (0). Planned: `up`, `down`, `zero` to `ten`.
 
@@ -557,8 +631,10 @@ The full spec lives in two Claude Docs documents that the other account cannot o
 21. **Dialect profiles:** how HyperTalk, OpenXION, WebTalk, SuperCard, MediaTalk, and Lingo are packaged (5.12).
 22. **Resource objects:** ownership and storage of clips in stack files; whether `file` and `url` access blocks or runs in the background; their permission model (5.13).
 23. **Platform and processor values:** exact value sets, how the BSDs, Wii, vWii, and non-HTML5 WebAssembly report, and whether to add `the byteOrder` (5.14).
-24. **`the environment` values:** `standalone`, `development`, `mobile`, plus `javavm`, `wasm`, and others (5.14).
+24. **`the environment` values:** `command line`, `development`, `standalone application`, `browser`, `mobile`, plus `javavm`, `wasm`, and others; LiveCode's exact spellings to check (5.14).
 25. **Wii versus Wii U:** one target or two; whether a `.dol` runs on the Wii U only in vWii mode; the exact nightly toolchain recipe and custom target definition (5.15).
+26. **Data formats:** the JSON mapping rules and OXT's exact function signatures; the binary data value and its conversions; the compression library; the XML form of objects; how closely revZip and revXML can be matched (5.20).
+27. **User levels:** names and number of levels, ladder or switches, the capability list, the ceiling rule, and how they meet strict/lenient mode (5.21).
 
 **Decided in the conversation (do not reopen without asking)**
 

@@ -69,6 +69,12 @@ impl Host for WebHost {
         self.now
     }
 
+    /// The engine runs in a web page (or in Node.js, which is a JavaScript
+    /// host like a page) (PLT-3).
+    fn environment(&self) -> String {
+        "browser".to_string()
+    }
+
     fn answer(&mut self, prompt: &str, buttons: &[String]) -> Pending<usize> {
         self.later(Json::object([
             ("kind", Json::from("answer")),

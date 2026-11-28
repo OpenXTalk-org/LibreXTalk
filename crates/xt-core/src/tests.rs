@@ -4,7 +4,9 @@ use std::time::Duration;
 
 use std::collections::HashMap;
 
-use crate::{DialogRequest, Host, HostReply, Interpreter, PartNode, Pending, Status, XtError};
+use crate::{
+    Array, DialogRequest, Host, HostReply, Interpreter, PartNode, Pending, Status, Value, XtError,
+};
 
 #[derive(Default)]
 struct Capture {
@@ -2265,4 +2267,860 @@ put the name of b
     assert!(run_err(script)
         .message
         .contains("button id 3 of stack id 2 no longer exists"));
+}
+
+// ----- the value type: text or array (VAL-10 to VAL-15) ----------------------
+
+/// An array {"name": "Ada", "langs": {"1": "xTalk", "2": "Rust"}}, built in
+/// Rust because there is no array syntax yet.
+fn sample_array() -> Value {
+    let mut langs = Array::new();
+    langs.set("1", Value::from("xTalk"));
+    langs.set("2", Value::from("Rust"));
+    let mut person = Array::new();
+    person.set("name", Value::from("Ada"));
+    person.set("langs", Value::from(langs));
+    Value::from(person)
+}
+
+/// Run `src` with the variable `a` holding the sample array.
+fn with_array(src: &str) -> (Interpreter, Capture) {
+    let mut interp = Interpreter::new();
+    interp.set_variable("a", sample_array()).unwrap();
+    let mut host = Capture::default();
+    interp
+        .run_source(src, &mut host)
+        .expect("script should run");
+    (interp, host)
+}
+
+#[test]
+fn an_array_survives_put_get_and_globals() {
+    let (interp, _) = with_array(
+        r#"
+put a into b
+get b
+put it into c
+global g
+put c into g
+"#,
+    );
+    for name in ["b", "c", "it", "g"] {
+        assert_eq!(
+            interp.variable(name),
+            Some(sample_array()),
+            "variable {name}"
+        );
+    }
+}
+
+#[test]
+fn an_array_passes_through_handlers_and_the_result() {
+    let (interp, _) = with_array(
+        r#"
+function same x
+  return x
+end same
+on keep x
+  return x
+end keep
+put same(a) into b
+keep a
+put the result into c
+"#,
+    );
+    assert_eq!(interp.variable("b"), Some(sample_array()));
+    assert_eq!(interp.variable("c"), Some(sample_array()));
+}
+
+#[test]
+fn an_array_used_as_text_is_empty() {
+    let (_, host) = with_array(
+        r#"
+put a
+put a & "x"
+put the length of a
+put a is empty
+"#,
+    );
+    assert_eq!(host.out, vec!["", "x", "0", "true"]);
+}
+
+#[test]
+fn built_in_functions_see_an_array_argument_as_empty_text() {
+    let (_, host) = with_array(
+        r#"
+on report x
+  put "[" & param(1) & "]"
+end report
+report a
+"#,
+    );
+    assert_eq!(host.out, vec!["[]"]);
+}
+
+#[test]
+fn putting_text_before_or_after_an_array_makes_text() {
+    let (interp, _) = with_array("put \"x\" after a");
+    assert_eq!(interp.variable("a"), Some(Value::from("x")));
+}
+
+#[test]
+fn the_prompt_lists_an_array_as_an_array() {
+    let (interp, _) = with_array("put 1 into n");
+    let vars = interp.variables();
+    assert!(vars.contains(&("a".to_string(), "(an array of 2 entries)".to_string())));
+    assert!(vars.contains(&("n".to_string(), "1".to_string())));
+}
+
+#[test]
+fn set_variable_refuses_constants() {
+    let mut interp = Interpreter::new();
+    assert!(interp
+        .set_variable("Empty", Value::from("x"))
+        .unwrap_err()
+        .message
+        .contains("constant"));
+    assert_eq!(interp.variable("never set"), None);
+}
+
+// ----- array syntax (ARR-1 to ARR-7) -----------------------------------------
+
+#[test]
+fn elements_are_stored_and_read_by_key() {
+    let script = r#"
+put "Ada" into a["name"]
+put 36 into a["age"]
+put a["name"]
+put a["NAME"]
+put a["age"] + 1
+put "[" & a["missing"] & "]"
+"#;
+    assert_eq!(run(script), vec!["Ada", "Ada", "37", "[]"]);
+}
+
+#[test]
+fn a_number_key_is_its_text() {
+    // a[1] and a["1"] are one element, as in LiveCode Script.
+    let script = r#"
+put "first" into a[1]
+put a["1"]
+put "second" into a["2"]
+put a[1 + 1]
+put the number of elements in a
+"#;
+    assert_eq!(run(script), vec!["first", "second", "2"]);
+}
+
+#[test]
+fn keys_can_be_any_expression() {
+    let script = r#"
+put "k" into tKey
+put 1 into a[tKey & 2]
+put a["k2"]
+repeat with i = 1 to 3
+  put i * i into squares[i]
+end repeat
+put squares[3]
+"#;
+    assert_eq!(run(script), vec!["1", "9"]);
+}
+
+#[test]
+fn arrays_nest() {
+    let script = r#"
+put "Madrid" into capitals["Spain"]["name"]
+put 3165000 into capitals["Spain"]["population"]
+put capitals["spain"]["NAME"]
+put the number of elements in capitals["Spain"]
+put capitals["Spain"] is an array
+put "[" & capitals["Spain"]["missing"]["deeper"] & "]"
+"#;
+    assert_eq!(run(script), vec!["Madrid", "2", "true", "[]"]);
+}
+
+#[test]
+fn the_keys_come_one_per_line_sorted() {
+    let script = r#"
+put 1 into a["banana"]
+put 2 into a["Apple"]
+put 3 into a["cherry"]
+put the keys of a
+put the number of lines of the keys of a
+put "[" & the keys of "plain text" & "]"
+"#;
+    assert_eq!(run(script), vec!["Apple\nbanana\ncherry", "3", "[]"]);
+}
+
+#[test]
+fn is_an_array_tells_arrays_from_text() {
+    let script = r#"
+put 1 into a["x"]
+put "hello" into t
+put a is an array
+put t is an array
+put t is not an array
+put a is not an array
+put a is a array
+"#;
+    assert_eq!(run(script), vec!["true", "false", "true", "false", "true"]);
+}
+
+#[test]
+fn storing_an_element_into_text_makes_an_array() {
+    let script = r#"
+put "plain" into v
+put 1 into v["k"]
+put v is an array
+put v["k"]
+"#;
+    assert_eq!(run(script), vec!["true", "1"]);
+}
+
+#[test]
+fn repeat_for_each_walks_keys_and_elements() {
+    let script = r#"
+put 1 into a["b"]
+put 2 into a["a"]
+put 3 into a["c"]
+repeat for each key k in a
+  put k & "=" & a[k]
+end repeat
+repeat for each element e in a
+  put e
+end repeat
+repeat for each key k in "not an array"
+  put "never"
+end repeat
+"#;
+    assert_eq!(run(script), vec!["a=2", "b=1", "c=3", "2", "1", "3"]);
+}
+
+#[test]
+fn next_and_exit_repeat_work_in_for_each() {
+    let script = r#"
+repeat with i = 1 to 5
+  put i into a[i]
+end repeat
+repeat for each element e in a
+  if e = 2 then next repeat
+  if e = 4 then exit repeat
+  put e
+end repeat
+"#;
+    assert_eq!(run(script), vec!["1", "3"]);
+}
+
+#[test]
+fn changing_the_array_inside_for_each_does_not_change_the_walk() {
+    let script = r#"
+put 1 into a["x"]
+put 2 into a["y"]
+repeat for each key k in a
+  put 99 into a["z" & k]
+  delete variable a["y"]
+  put k
+end repeat
+put the number of elements in a
+"#;
+    assert_eq!(run(script), vec!["x", "y", "3"]);
+}
+
+#[test]
+fn delete_variable_removes_elements_or_the_variable() {
+    let script = r#"
+put 1 into a["x"]
+put 2 into a["y"]
+put 3 into a["n"]["deep"]
+delete variable a["x"]
+delete a["y"]
+delete variable a["n"]["deep"]
+delete variable a["never there"]
+put the keys of a
+put the number of elements in a["n"]
+delete variable a
+put a
+"#;
+    // An unset variable evaluates to its own name, as in classic HyperTalk.
+    assert_eq!(run(script), vec!["n", "0", "a"]);
+}
+
+#[test]
+fn put_before_after_and_arithmetic_work_on_elements() {
+    let script = r#"
+put "middle" into a["s"]
+put "<" before a["s"]
+put ">" after a["s"]
+put a["s"]
+put 10 into a["count"]
+add 5 to a["count"]
+multiply a["count"] by 2
+put a["count"]
+"#;
+    assert_eq!(run(script), vec!["<middle>", "30"]);
+}
+
+#[test]
+fn chunks_of_elements_can_be_read_changed_and_deleted() {
+    let script = r#"
+put "one two three" into a["words"]
+put word 2 of a["words"]
+put "TWO" into word 2 of a["words"]
+put a["words"]
+delete word 1 of a["words"]
+put a["words"]
+"#;
+    assert_eq!(run(script), vec!["two", "one TWO three", "TWO three"]);
+}
+
+#[test]
+fn copies_of_arrays_are_independent() {
+    let script = r#"
+on change x
+  put "changed" into x["k"]
+  return x["k"]
+end change
+put "original" into a["k"]
+put a into b
+put "copy" into b["k"]
+change a
+put the result
+put a["k"]
+put b["k"]
+"#;
+    assert_eq!(run(script), vec!["changed", "original", "copy"]);
+}
+
+#[test]
+fn global_arrays_work_across_handlers() {
+    let script = r#"
+on remember k, v
+  global gStore
+  put v into gStore[k]
+end remember
+remember "a", 1
+remember "b", 2
+global gStore
+put the keys of gStore
+"#;
+    assert_eq!(run(script), vec!["a\nb"]);
+}
+
+#[test]
+fn array_syntax_errors() {
+    assert!(run_err("put a[1").message.contains("Expected ']' here"));
+    assert!(run_err("put 1 into empty[\"x\"]")
+        .message
+        .contains("constant"));
+    assert!(run_err("repeat for each word w in x\nend repeat")
+        .message
+        .contains("Expected 'key' or 'element'"));
+}
+
+// ----- array and list literals (ARR-8, ARR-9) ---------------------------------
+
+#[test]
+fn an_array_literal_makes_a_keyed_array() {
+    let script = r#"
+put {"name": "Alice", "role": "Admin", "active": true} into tUser
+put tUser["name"]
+put tUser["active"]
+put the keys of tUser
+put tUser is an array
+"#;
+    assert_eq!(
+        run(script),
+        vec!["Alice", "true", "active\nname\nrole", "true"]
+    );
+}
+
+#[test]
+fn a_list_literal_numbers_its_items_from_one() {
+    let script = r#"
+put ["red", "green", "blue"] into tColors
+put tColors[1]
+put tColors[3]
+put the number of elements in tColors
+put the keys of tColors
+"#;
+    assert_eq!(run(script), vec!["red", "blue", "3", "1\n2\n3"]);
+}
+
+#[test]
+fn literals_nest() {
+    let script = r#"
+put {"ports": [80, 443], "meta": {"version": 2}} into tConfig
+put tConfig["ports"][2]
+put tConfig["meta"]["version"]
+put tConfig["ports"] is an array
+"#;
+    assert_eq!(run(script), vec!["443", "2", "true"]);
+}
+
+#[test]
+fn literal_keys_and_values_are_expressions() {
+    let script = r#"
+put "na" into tPrefix
+put 5 into n
+put {tPrefix & "me": "Ada", 1: n * 2, "list": [n, n + 1]} into a
+put a["name"]
+put a["1"]
+put a[1]
+put a["list"][2]
+"#;
+    assert_eq!(run(script), vec!["Ada", "10", "10", "6"]);
+}
+
+#[test]
+fn empty_literals_are_empty_arrays() {
+    let script = r#"
+put {} into a
+put [] into b
+put a is an array
+put b is an array
+put the number of elements in a
+"#;
+    assert_eq!(run(script), vec!["true", "true", "0"]);
+}
+
+#[test]
+fn a_literal_replaces_the_whole_variable() {
+    let script = r#"
+put 1 into a["old"]
+put {"new": 2} into a
+put the keys of a
+"#;
+    assert_eq!(run(script), vec!["new"]);
+}
+
+#[test]
+fn a_repeated_key_keeps_its_last_value() {
+    assert_eq!(
+        run("put {\"k\": 1, \"K\": 2} into a\nput a[\"k\"]\nput the number of elements in a"),
+        vec!["2", "1"]
+    );
+}
+
+#[test]
+fn literals_may_span_lines_and_end_with_a_comma() {
+    let script = r#"
+put {
+  "name": "Ada",
+  "langs": [
+    "xTalk",
+    "Rust",
+  ],
+} into a
+put a["langs"][2]
+"#;
+    assert_eq!(run(script), vec!["Rust"]);
+}
+
+#[test]
+fn for_each_walks_a_long_list_in_order() {
+    let script = r#"
+put ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k"] into tList
+repeat for each element e in tList
+  put e after tLetters
+end repeat
+put tLetters
+"#;
+    assert_eq!(run(script), vec!["abcdefghijk"]);
+}
+
+#[test]
+fn literals_can_be_arguments_and_return_values() {
+    let script = r#"
+function pair a, b
+  return [a, b]
+end pair
+on report x
+  put the number of elements in x
+end report
+put pair("x", "y") into p
+put p[2]
+report {"a": 1, "b": 2}
+report [1, 2, 3], "ignored"
+"#;
+    assert_eq!(run(script), vec!["y", "2", "3"]);
+}
+
+#[test]
+fn an_unfinished_literal_asks_for_more_lines() {
+    let err = crate::parse_script("put {\"a\": 1,").unwrap_err();
+    assert!(err.incomplete, "{}", err.message);
+    let err = crate::parse_script("put [1, 2").unwrap_err();
+    assert!(err.incomplete, "{}", err.message);
+}
+
+#[test]
+fn literal_syntax_errors() {
+    assert!(run_err("put {\"a\" 1} into x")
+        .message
+        .contains("Expected ':' here"));
+    assert!(run_err("put [1 2] into x")
+        .message
+        .contains("Expected ',' or ']' here"));
+    assert!(run_err("put {\"a\": 1 \"b\": 2} into x")
+        .message
+        .contains("Expected ',' or '}' here"));
+}
+
+// ----- split and combine (ARR-10, ARR-11) ------------------------------------
+
+#[test]
+fn split_by_one_delimiter_numbers_the_pieces() {
+    let script = r#"
+put "red,green,blue" into tColors
+split tColors by comma
+put tColors is an array
+put tColors[2]
+put the number of elements in tColors
+"#;
+    assert_eq!(run(script), vec!["true", "green", "3"]);
+}
+
+#[test]
+fn split_by_two_delimiters_makes_keys_and_values() {
+    let script = r#"
+put "name:Ada" & return & "lang:Rust:2018" & return & "flag" into tData
+split tData by return and colon
+put tData["name"]
+put tData["lang"]
+put "[" & tData["flag"] & "]"
+put the keys of tData
+"#;
+    // Only the first colon divides; a piece with none is a key, empty value.
+    assert_eq!(
+        run(script),
+        vec!["Ada", "Rust:2018", "[]", "flag\nlang\nname"]
+    );
+}
+
+#[test]
+fn split_keeps_empty_pieces_but_not_a_trailing_one() {
+    let script = r#"
+put "a,,b," into t
+split t by comma
+put the number of elements in t
+put "[" & t[2] & "]"
+put empty into e
+split e by comma
+put e is an array
+put the number of elements in e
+"#;
+    assert_eq!(run(script), vec!["3", "[]", "true", "0"]);
+}
+
+#[test]
+fn combine_reverses_split() {
+    let script = r#"
+put "one two three" into t
+split t using space
+combine t with space
+put t
+put "k1=v1;k2=v2" into p
+split p by ";" and "="
+combine p by ";" and "="
+put p
+"#;
+    assert_eq!(run(script), vec!["one two three", "k1=v1;k2=v2"]);
+}
+
+#[test]
+fn combine_joins_in_key_order() {
+    let script = r#"
+put ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k"] into t
+combine t by empty & "-"
+put t
+put {"b": 2, "a": 1} into m
+combine m by comma and ":"
+put m
+put "plain" into x
+combine x by comma
+put x
+"#;
+    assert_eq!(
+        run(script),
+        vec!["a-b-c-d-e-f-g-h-i-j-k", "a:1,b:2", "plain"]
+    );
+}
+
+#[test]
+fn split_and_combine_work_on_elements() {
+    let script = r#"
+put "x,y" into a["list"]
+split a["list"] by comma
+put a["list"][2]
+combine a["list"] by "+"
+put a["list"]
+"#;
+    assert_eq!(run(script), vec!["y", "x+y"]);
+}
+
+#[test]
+fn split_needs_a_delimiter() {
+    assert!(run_err("put \"a\" into t\nsplit t by empty")
+        .message
+        .contains("not empty"));
+}
+
+#[test]
+fn split_and_combine_are_still_handler_names() {
+    let script = r#"
+on split what
+  put "my split: " & what
+end split
+on combine
+  put "my combine"
+end combine
+split "logs"
+combine
+"#;
+    assert_eq!(run(script), vec!["my split: logs", "my combine"]);
+}
+
+// ----- JSON (JSN-1 to JSN-6) and the properties of an object (PRP-2) ----------
+
+#[test]
+fn json_to_array_reads_json() {
+    let script = r#"
+put "{" & quote & "name" & quote & ": " & quote & "Ada" & quote & ", " & quote & "langs" & quote & ": [1, 2.50, true, null]}" into tJSON
+put JSONToArray(tJSON) into a
+put a["name"]
+put a["langs"][2]
+put a["langs"][3]
+put "[" & a["langs"][4] & "]"
+put a["langs"] is an array
+"#;
+    assert_eq!(run(script), vec!["Ada", "2.50", "true", "[]", "true"]);
+}
+
+#[test]
+fn array_to_json_writes_minified_or_prettified() {
+    let script = r#"
+put {"name": "Ada", "langs": ["xTalk", "Rust"], "age": 36} into a
+put ArrayToJSON(a)
+put ArrayToJSON(a, "", true)
+"#;
+    assert_eq!(
+        run(script),
+        vec![
+            r#"{"age":36,"langs":["xTalk","Rust"],"name":"Ada"}"#,
+            "{\n  \"age\": 36,\n  \"langs\": [\n    \"xTalk\",\n    \"Rust\"\n  ],\n  \"name\": \"Ada\"\n}"
+        ]
+    );
+}
+
+#[test]
+fn array_to_json_can_force_the_root_type() {
+    let script = r#"
+put ArrayToJSON({}, "array")
+put ArrayToJSON(["x"], "object")
+"#;
+    assert_eq!(run(script), vec!["[]", r#"{"1":"x"}"#]);
+    assert!(run_err("put ArrayToJSON({}, \"list\")")
+        .message
+        .contains("object, array, or empty"));
+}
+
+#[test]
+fn the_json_of_forms() {
+    let script = r#"
+put [1, {"a": "b"}] into a
+put the JSON of a
+put the minified JSON of a
+put the prettified JSON of a
+put the JSON of "plain text"
+put the json of 42
+"#;
+    assert_eq!(
+        run(script),
+        vec![
+            r#"[1,{"a":"b"}]"#,
+            r#"[1,{"a":"b"}]"#,
+            "[\n  1,\n  {\n    \"a\": \"b\"\n  }\n]",
+            "\"plain text\"",
+            "42"
+        ]
+    );
+}
+
+#[test]
+fn json_round_trips_through_arrays() {
+    let script = r#"
+put {"ports": [80, 443], "meta": {"version": 2, "note": "a" & return & "b"}} into a
+put the JSON of a into j
+put JSONToArray(j) into b
+put the JSON of b is j
+put b["meta"]["note"] is ("a" & return & "b")
+"#;
+    assert_eq!(run(script), vec!["true", "true"]);
+}
+
+#[test]
+fn bad_json_is_an_error_a_script_can_catch() {
+    let script = r#"
+try
+  put JSONToArray("{" & quote & "a" & quote & " 1}") into a
+catch e
+  put e
+end try
+"#;
+    let out = run(script);
+    assert!(
+        out[0].contains("This isn't valid JSON (line 1, column 6)"),
+        "{}",
+        out[0]
+    );
+}
+
+#[test]
+fn a_handler_named_like_a_json_function_overrides_it() {
+    let script = r#"
+function JSONToArray x
+  return "mine"
+end JSONToArray
+put JSONToArray("[]")
+"#;
+    assert_eq!(run(script), vec!["mine"]);
+}
+
+#[test]
+fn the_properties_of_an_object_are_an_array() {
+    let script = r#"
+create button "OK"
+set the hilite of button "OK" to true
+set the shoeSize of button "OK" to 42
+put the properties of button "OK" into p
+put p is an array
+put p["name"]
+put p["hilite"]
+put p["shoesize"]
+put p["id"]
+put p["script"] is empty
+"#;
+    assert_eq!(run(script), vec!["true", "OK", "true", "42", "3", "true"]);
+}
+
+#[test]
+fn the_json_of_the_properties_of_a_part() {
+    let script = r#"
+create button "OK"
+put JSONToArray(the JSON of the properties of button "OK") into p
+put p["rect"]
+put the prettified JSON of the properties of button 1 contains (quote & "name" & quote & ": " & quote & "OK" & quote)
+"#;
+    assert_eq!(run(script), vec!["0,0,100,24", "true"]);
+}
+
+#[test]
+fn setting_the_properties_sets_each_one() {
+    let script = r#"
+create button "A"
+create button "B"
+set the rect of button "A" to "10,10,50,30"
+set the label of button "A" to "Hi"
+put the properties of button "A" into p
+put "Copy" into p["name"]
+set the properties of button "B" to p
+put the name of button 2
+put the rect of button 2
+put the label of button 2
+put the id of button 2
+"#;
+    // The id is skipped: button B keeps its own.
+    assert_eq!(run(script), vec!["Copy", "10,10,50,30", "Hi", "4"]);
+    assert!(
+        run_err("create button \"A\"\nset the properties of button 1 to \"x\"")
+            .message
+            .contains("only be set to an array")
+    );
+}
+
+// ----- the platform, the processor, the environment (PLT-1 to PLT-3) ----------
+
+#[test]
+fn the_platform_is_what_the_engine_was_built_for() {
+    let expected = if cfg!(target_os = "wasi") {
+        "WASI"
+    } else if cfg!(target_os = "macos") {
+        "macOS"
+    } else if cfg!(target_os = "windows") {
+        "Windows"
+    } else if cfg!(target_os = "linux") {
+        "Linux"
+    } else {
+        "Unix"
+    };
+    assert_eq!(run("put the platform"), vec![expected]);
+    // Compared without regard to case, like all text.
+    let check = format!("put the platform is \"{}\"", expected.to_uppercase());
+    assert_eq!(run(&check), vec!["true"]);
+}
+
+#[test]
+fn the_processor_is_what_the_engine_was_built_for() {
+    let expected = if cfg!(target_arch = "x86_64") {
+        "X86_64"
+    } else if cfg!(target_arch = "aarch64") {
+        "Arm64"
+    } else if cfg!(target_arch = "wasm32") {
+        "JS"
+    } else {
+        std::env::consts::ARCH
+    };
+    assert_eq!(run("put the processor"), vec![expected]);
+}
+
+#[test]
+fn the_environment_comes_from_the_host() {
+    // The test host keeps the default: the headless engine.
+    assert_eq!(run("put the environment"), vec!["command line"]);
+
+    struct Page(Vec<String>);
+    impl Host for Page {
+        fn message(&mut self, text: &str) {
+            self.0.push(text.to_string());
+        }
+        fn environment(&self) -> String {
+            "browser".to_string()
+        }
+    }
+    let mut page = Page(Vec::new());
+    Interpreter::new()
+        .run_source(
+            "if the environment is \"browser\" then put \"in a page\"",
+            &mut page,
+        )
+        .unwrap();
+    assert_eq!(page.0, vec!["in a page"]);
+}
+
+#[test]
+fn platform_information_is_read_only() {
+    for name in ["platform", "processor", "environment"] {
+        let err = run_err(&format!("set the {name} to \"x\""));
+        assert!(err.message.contains("Can't set"), "{name}: {}", err.message);
+    }
+}
+
+#[test]
+fn a_library_can_choose_by_platform() {
+    let script = r#"
+function speakCommand
+  if the platform is "macOS" then return "say"
+  if the platform is "Linux" then return "espeak"
+  return empty
+end speakCommand
+put speakCommand()
+"#;
+    let expected = if cfg!(target_os = "macos") {
+        "say"
+    } else if cfg!(target_os = "linux") {
+        "espeak"
+    } else {
+        ""
+    };
+    assert_eq!(run(script), vec![expected]);
 }

@@ -43,6 +43,47 @@ pub enum Expr {
         name: String,
         args: Vec<Expr>,
     },
+    /// An element of an array variable: `a["k"]`, `a["k"][2]` (ARR-1).
+    /// Each key is an expression; its text is the key.
+    Element {
+        var: String,
+        keys: Vec<Expr>,
+    },
+    /// `{"name": "Ada", "age": 36}`: an array literal, as in LiveCode 10.
+    /// Each key's text is its key (ARR-8).
+    ArrayLiteral(Vec<(Expr, Expr)>),
+    /// `["red", "green"]`: a sequence literal, an array with keys 1, 2, ...
+    /// (ARR-9).
+    ListLiteral(Vec<Expr>),
+    /// The new value of a `split` (ARR-10): `text` cut at `primary` into an
+    /// array with keys 1, 2, ..., or, with `secondary`, each piece cut at
+    /// its first `secondary` into a key and a value.
+    Split {
+        text: Box<Expr>,
+        primary: Box<Expr>,
+        secondary: Option<Box<Expr>>,
+    },
+    /// The new value of a `combine` (ARR-11): the reverse of `split`.
+    Combine {
+        array: Box<Expr>,
+        primary: Box<Expr>,
+        secondary: Option<Box<Expr>>,
+    },
+    /// `the JSON of x`, `the minified JSON of x`, `the prettified JSON of x`
+    /// (JSN-5).
+    Json {
+        of: Box<Expr>,
+        pretty: bool,
+    },
+    /// `the keys of a`: the keys, one per line (ARR-4).
+    Keys(Box<Expr>),
+    /// `the number of elements in a` (ARR-5).
+    ElementCount(Box<Expr>),
+    /// `x is an array`, `x is not an array` (ARR-6).
+    IsArray {
+        value: Box<Expr>,
+        negate: bool,
+    },
     /// A chunk of a string: `word 2 of x`, `the last line of x`.
     Chunk {
         kind: ChunkKind,
@@ -169,6 +210,11 @@ pub enum ChunkSel {
 #[derive(Debug, Clone, PartialEq)]
 pub enum Target {
     Var(String),
+    /// An element of an array variable: `put 1 into a["count"]` (ARR-2).
+    Element {
+        var: String,
+        keys: Vec<Expr>,
+    },
     /// A field: `put "x" into field 1`.
     Object(ObjSpec),
     Chunk {
@@ -203,6 +249,19 @@ pub enum RepeatKind {
         to: Expr,
         down: bool,
     },
+    /// `repeat for each key k in a`, `repeat for each element e in a` (ARR-7).
+    Each {
+        what: EachWhat,
+        var: String,
+        of: Expr,
+    },
+}
+
+/// What `repeat for each` walks through.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum EachWhat {
+    Key,
+    Element,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -305,6 +364,9 @@ pub enum StmtKind {
     },
     /// `open stack "demo.xtstack.html"` (SFM-5)
     OpenStack(Expr),
+    /// `delete variable a` or `delete variable a["k"]` (ARR-3). The target
+    /// is a variable or one of its elements.
+    DeleteVar(Target),
     /// `get <expr>` stores the value in `it`.
     Get(Expr),
     /// A bare expression typed at the prompt: evaluate it and show the result.

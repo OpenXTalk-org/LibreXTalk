@@ -69,6 +69,9 @@ const LEVELS: &[&[(&str, BinOp)]] = &[
     ],
 ];
 
+/// The level of `LEVELS` that holds `is` and `=`.
+const EQUALITY_LEVEL: usize = 2;
+
 struct Parser {
     tokens: Vec<Token>,
     pos: usize,
@@ -124,6 +127,14 @@ impl Parser {
     fn is_op(&self, op: &str) -> bool {
         matches!(
             self.peek().map(|t| &t.kind),
+            Some(TokenKind::Op(o)) if o.as_str() == op
+        )
+    }
+
+    /// Is the token at `offset` this operator?
+    fn is_op_at(&self, offset: usize, op: &str) -> bool {
+        matches!(
+            self.tokens.get(self.pos + offset).map(|t| &t.kind),
             Some(TokenKind::Op(o)) if o.as_str() == op
         )
     }
@@ -205,7 +216,8 @@ impl Parser {
         match self.tokens.get(self.pos + offset).map(|t| &t.kind) {
             Some(TokenKind::Word(w)) => !w.eq_ignore_ascii_case("else"),
             Some(TokenKind::Str(_)) | Some(TokenKind::Number(_)) => true,
-            Some(TokenKind::Op(o)) => o.as_str() == "(",
+            // `(` starts a grouped expression; `{` starts an array literal.
+            Some(TokenKind::Op(o)) => o.as_str() == "(" || o.as_str() == "{",
             _ => false,
         }
     }
@@ -517,6 +529,31 @@ impl Parser {
                 to,
                 down,
             }
+        } else if self.is_word("for") && self.is_word_at(1, "each") {
+            // `repeat for each key k in a`, `repeat for each element e in a`
+            self.pos += 2;
+            let what = if self.is_word("key") {
+                EachWhat::Key
+            } else if self.is_word("element") {
+                EachWhat::Element
+            } else {
+                return Err(self.err_here(
+                    "Expected 'key' or 'element' here, as in: repeat for each key k in tArray",
+                ));
+            };
+            self.pos += 1;
+            if self.word_at(0).is_some_and(is_constant) {
+                return Err(self.err_here("That name is a constant and can't be a loop variable"));
+            }
+            let var = self.take_word()?;
+            if !self.is_word("in") && !self.is_word("of") {
+                return Err(
+                    self.err_here("Expected 'in' here, as in: repeat for each key k in tArray")
+                );
+            }
+            self.pos += 1;
+            let of = self.parse_expr()?;
+            RepeatKind::Each { what, var, of }
         } else {
             if self.is_word("for") {
                 self.pos += 1;
@@ -656,6 +693,48 @@ impl Parser {
                 let (target, _, _) = self.parse_container()?;
                 Ok(arithmetic_put(target, BinOp::Add, operand))
             }
+            // `split tText by comma`, `split tText by return and ":"`, and
+            // `combine` (ARR-10, ARR-11). They are commands only when `by`,
+            // `using`, or `with` follows the container, so a handler named
+            // `split` can still be called.
+            "split" | "combine" => {
+                let start = self.pos;
+                self.pos += 1;
+                let container = self.parse_container().ok();
+                let delim_word =
+                    self.is_word("by") || self.is_word("using") || self.is_word("with");
+                let Some((target, _, _)) = container.filter(|_| delim_word) else {
+                    self.pos = start;
+                    return self.parse_call_or_eval();
+                };
+                self.pos += 1;
+                // Level 2 skips `and`, which separates the two delimiters.
+                let primary = Box::new(self.parse_binary(2)?);
+                let secondary = if self.is_word("and") {
+                    self.pos += 1;
+                    Some(Box::new(self.parse_binary(2)?))
+                } else {
+                    None
+                };
+                let current = Box::new(target_to_expr(&target));
+                let value = if word == "split" {
+                    Expr::Split {
+                        text: current,
+                        primary,
+                        secondary,
+                    }
+                } else {
+                    Expr::Combine {
+                        array: current,
+                        primary,
+                        secondary,
+                    }
+                };
+                Ok(StmtKind::Put {
+                    value,
+                    target: Some((Placement::Into, target)),
+                })
+            }
             "subtract" => {
                 self.pos += 1;
                 let operand = self.parse_expr()?;
@@ -683,6 +762,23 @@ impl Parser {
             }
             "delete" => {
                 self.pos += 1;
+                // `delete variable a` / `delete variable a["k"]` (ARR-3).
+                // `delete a["k"]` means the same: an element is no chunk.
+                let says_variable = self.is_word("variable") && self.word_at(1).is_some();
+                if says_variable {
+                    self.pos += 1;
+                }
+                if says_variable || (self.word_at(0).is_some() && self.is_op_at(1, "[")) {
+                    let (target, line, col) = self.parse_container()?;
+                    return match target {
+                        Target::Var(_) | Target::Element { .. } => Ok(StmtKind::DeleteVar(target)),
+                        _ => Err(XtError::at(
+                            line,
+                            col,
+                            "delete variable needs a variable or an element, such as: delete variable tArray[\"key\"]",
+                        )),
+                    };
+                }
                 if let Some(spec) = self.try_parse_object()? {
                     return Ok(StmtKind::DeleteObj(spec));
                 }
@@ -1052,7 +1148,21 @@ impl Parser {
             return self.parse_unary();
         }
         let mut left = self.parse_binary(level + 1)?;
-        while let Some((op, width)) = self.match_op_at(level, 0) {
+        loop {
+            // `is an array` binds like `is`, the comparison it reads as.
+            if level == EQUALITY_LEVEL {
+                if let Some((negate, width)) = self.is_an_array_at() {
+                    self.pos += width;
+                    left = Expr::IsArray {
+                        value: Box::new(left),
+                        negate,
+                    };
+                    continue;
+                }
+            }
+            let Some((op, width)) = self.match_op_at(level, 0) else {
+                break;
+            };
             self.pos += width;
             let right = self.parse_binary(level + 1)?;
             left = Expr::Binary {
@@ -1111,8 +1221,15 @@ impl Parser {
                     return Ok(Expr::Call { name: w, args });
                 }
                 self.pos += 1;
+                // `a["k"]`, `a["k"][2]`: an element of an array (ARR-1).
+                if self.is_op("[") {
+                    let keys = self.parse_subscripts()?;
+                    return Ok(Expr::Element { var: w, keys });
+                }
                 Ok(Expr::Var(w))
             }
+            TokenKind::Op(o) if o == "{" => self.parse_array_literal(),
+            TokenKind::Op(o) if o == "[" => self.parse_list_literal(),
             TokenKind::Op(o) if o == "(" => {
                 self.pos += 1;
                 let inner = self.parse_expr()?;
@@ -1124,6 +1241,97 @@ impl Parser {
             }
             _ => Err(XtError::at(tok.line, tok.col, "Expected a value here")),
         }
+    }
+
+    /// `{key: value, ...}` (ARR-8). Keys and values are full expressions.
+    /// A literal may run over several lines and may end with a comma; input
+    /// that ends inside one is incomplete, so the prompt asks for more.
+    fn parse_array_literal(&mut self) -> Result<Expr, XtError> {
+        self.pos += 1; // `{`
+        let mut entries = Vec::new();
+        loop {
+            self.skip_newlines();
+            if self.at_end() {
+                return Err(self.incomplete("This array literal is missing its closing '}'"));
+            }
+            if self.is_op("}") {
+                self.pos += 1;
+                return Ok(Expr::ArrayLiteral(entries));
+            }
+            let key = self.parse_expr()?;
+            self.skip_newlines();
+            if !self.is_op(":") {
+                return Err(self.err_here(
+                    "Expected ':' here, between a key and its value, as in: {\"name\": \"Ada\"}",
+                ));
+            }
+            self.pos += 1;
+            self.skip_newlines();
+            let value = self.parse_expr()?;
+            entries.push((key, value));
+            self.skip_newlines();
+            if self.is_op(",") {
+                self.pos += 1;
+            } else if !self.is_op("}") {
+                if self.at_end() {
+                    return Err(self.incomplete("This array literal is missing its closing '}'"));
+                }
+                return Err(self.err_here("Expected ',' or '}' here"));
+            }
+        }
+    }
+
+    /// `[value, ...]` (ARR-9), with the same rules as `{...}`.
+    fn parse_list_literal(&mut self) -> Result<Expr, XtError> {
+        self.pos += 1; // `[`
+        let mut items = Vec::new();
+        loop {
+            self.skip_newlines();
+            if self.at_end() {
+                return Err(self.incomplete("This list literal is missing its closing ']'"));
+            }
+            if self.is_op("]") {
+                self.pos += 1;
+                return Ok(Expr::ListLiteral(items));
+            }
+            items.push(self.parse_expr()?);
+            self.skip_newlines();
+            if self.is_op(",") {
+                self.pos += 1;
+            } else if !self.is_op("]") {
+                if self.at_end() {
+                    return Err(self.incomplete("This list literal is missing its closing ']'"));
+                }
+                return Err(self.err_here("Expected ',' or ']' here"));
+            }
+        }
+    }
+
+    /// One or more `[key]` after a variable name. Each key is a full
+    /// expression, so `a[i + 1]` and `a[line 2 of x]` work.
+    fn parse_subscripts(&mut self) -> Result<Vec<Expr>, XtError> {
+        let mut keys = Vec::new();
+        while self.is_op("[") {
+            self.pos += 1;
+            keys.push(self.parse_expr()?);
+            if !self.is_op("]") {
+                return Err(self.err_here("Expected ']' here, to end the array key"));
+            }
+            self.pos += 1;
+        }
+        Ok(keys)
+    }
+
+    /// At `is an array` or `is not an array` (also `is a array`)? Returns
+    /// whether it is negated and how many tokens it takes (ARR-6).
+    fn is_an_array_at(&self) -> Option<(bool, usize)> {
+        if !self.is_word("is") {
+            return None;
+        }
+        let negate = self.is_word_at(1, "not");
+        let at = if negate { 2 } else { 1 };
+        let article = self.is_word_at(at, "an") || self.is_word_at(at, "a");
+        (article && self.is_word_at(at + 1, "array")).then_some((negate, at + 2))
     }
 
     /// After `answer` or `ask`: is this one of the dialog forms (DLG-1)?
@@ -1393,8 +1601,42 @@ impl Parser {
                 return Ok(Expr::ObjCount { kind, of });
             }
         }
+        // `the number of elements in a` (ARR-5)
+        if self.is_word("number")
+            && self.is_word_at(1, "of")
+            && self.is_word_at(2, "elements")
+            && (self.is_word_at(3, "in") || self.is_word_at(3, "of"))
+        {
+            self.pos += 4;
+            return Ok(Expr::ElementCount(Box::new(self.parse_primary()?)));
+        }
+        // `the JSON of x`, `the minified JSON of x`, `the prettified JSON of
+        // x` (JSN-5). `pretty` is accepted for `prettified`.
+        {
+            let style = self.word_at(0).map(str::to_lowercase);
+            let (pretty, skip) = match style.as_deref() {
+                Some("minified") => (false, 1),
+                Some("prettified" | "pretty") => (true, 1),
+                _ => (false, 0),
+            };
+            if self.is_word_at(skip, "json") && self.is_word_at(skip + 1, "of") {
+                self.pos += skip + 2;
+                let of = Box::new(self.parse_primary()?);
+                return Ok(Expr::Json { of, pretty });
+            }
+        }
+        // `the keys of a` (ARR-4)
+        if self.is_word("keys") && self.is_word_at(1, "of") {
+            self.pos += 2;
+            return Ok(Expr::Keys(Box::new(self.parse_primary()?)));
+        }
         let name = self.word_at(0).unwrap_or("").to_lowercase();
-        if name == "result" || name == "itemdelimiter" {
+        // Core forms (5.14): `the platform`, `the processor`, and `the
+        // environment` tell a script where it runs.
+        if matches!(
+            name.as_str(),
+            "result" | "itemdelimiter" | "platform" | "processor" | "environment"
+        ) {
             self.pos += 1;
             return Ok(Expr::The(name));
         }
@@ -1473,6 +1715,7 @@ fn ordinal_of(word: &str) -> Option<Ordinal> {
 fn expr_to_target(e: Expr) -> Option<Target> {
     match e {
         Expr::Var(name) => Some(Target::Var(name)),
+        Expr::Element { var, keys } => Some(Target::Element { var, keys }),
         Expr::Object(spec) => Some(Target::Object(spec)),
         Expr::Chunk { kind, sel, of } => Some(Target::Chunk {
             kind,
@@ -1487,6 +1730,10 @@ fn expr_to_target(e: Expr) -> Option<Target> {
 fn target_to_expr(target: &Target) -> Expr {
     match target {
         Target::Var(name) => Expr::Var(name.clone()),
+        Target::Element { var, keys } => Expr::Element {
+            var: var.clone(),
+            keys: keys.clone(),
+        },
         Target::Object(spec) => Expr::Object(spec.clone()),
         Target::Chunk { kind, sel, of } => Expr::Chunk {
             kind: *kind,
@@ -1515,7 +1762,7 @@ fn check_not_constant(target: &Target, line: usize, col: usize) -> Result<(), Xt
     loop {
         match current {
             Target::Object(_) => return Ok(()),
-            Target::Var(name) => {
+            Target::Var(name) | Target::Element { var: name, .. } => {
                 if is_constant(name) {
                     return Err(XtError::at(
                         line,
