@@ -842,6 +842,21 @@ impl World {
         Ok(obj.props.get(&key).cloned().unwrap_or_default())
     }
 
+    /// `the properties of` an object, as an array (PRP-2): every stored
+    /// property, custom ones included, and its `id`. The script is left
+    /// out, as in LiveCode; `the script of` reads it.
+    pub fn properties(&self, id: ObjId) -> Result<crate::value::Array, XtError> {
+        let obj = self.get(id).ok_or_else(gone)?;
+        let mut array = crate::value::Array::new();
+        array.set("id", obj.id.to_string().into());
+        for (key, value) in &obj.props {
+            if key != "script" {
+                array.set(key, value.as_str().into());
+            }
+        }
+        Ok(array)
+    }
+
     pub fn set_prop(&mut self, id: ObjId, name: &str, value: &str) -> Result<(), XtError> {
         let key = name.to_lowercase();
         let kind = self.get(id).ok_or_else(gone)?.kind;

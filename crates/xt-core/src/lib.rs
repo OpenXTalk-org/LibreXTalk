@@ -12,10 +12,12 @@ mod chunk;
 mod compile;
 mod error;
 mod interp;
+mod json;
 mod lexer;
 mod objects;
 mod parser;
 mod shell;
+mod value;
 
 #[cfg(test)]
 mod tests;
@@ -25,3 +27,4 @@ pub use error::XtError;
 pub use interp::{format_number, DialogRequest, Host, HostReply, Interpreter, Pending, Status};
 pub use objects::PartNode;
 pub use parser::parse_script;
+pub use value::{Array, Value};

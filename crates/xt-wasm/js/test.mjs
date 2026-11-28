@@ -139,6 +139,12 @@ test("the time is the page's time", async () => {
   assert.equal(out[1], "true");
 });
 
+test("the platform, processor, and environment of the WebAssembly build", async () => {
+  const { e, out, message } = await engine();
+  await e.runScript("put the platform\nput the processor\nput the environment", { message });
+  assert.deepEqual(out, ["HTML5", "JS", "browser"]);
+});
+
 test("shell access is never available", async () => {
   const { e } = await engine();
   await assert.rejects(e.runScript('do "ls" as sh'), /does not allow shell/);

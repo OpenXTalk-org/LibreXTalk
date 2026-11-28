@@ -13,14 +13,16 @@ use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::time::Duration;
 
-use crate::ast::{BinOp, ChunkKind, DialogForm, ObjKind, Ordinal, Placement, WaitUnit};
+use crate::ast::{BinOp, ChunkKind, DialogForm, EachWhat, ObjKind, Ordinal, Placement, WaitUnit};
 use crate::builtins;
 use crate::chunk::{self, Selector};
 use crate::compile::{compile_handler, Handler, ObjShape, Op, SelShape};
 use crate::error::XtError;
+use crate::json;
 use crate::objects::{kind_name, ObjId, PartNode, World};
 use crate::parser::parse_script;
 use crate::shell;
+use crate::value::{Array, Value};
 
 /// The most handlers that may be running at once. This stops a handler that
 /// calls itself forever. The VM keeps its own stack, so it is a script error,
@@ -57,6 +59,15 @@ pub trait Host {
     /// from the page. The default reads the system clock where there is one.
     fn now(&mut self) -> Duration {
         system_now()
+    }
+
+    /// What kind of program the engine is running in, for `the environment`
+    /// (PLT-3): `command line` (the default: the headless engine, with no
+    /// GUI backend guaranteed), `development` (the IDE), `standalone
+    /// application`, `browser`, or `mobile`. It comes from the host, not
+    /// the build, because one engine runs under several hosts.
+    fn environment(&self) -> String {
+        "command line".to_string()
     }
 
     /// Show one of the dialog forms of `answer` and `ask`, such as a file
@@ -194,16 +205,16 @@ enum Flow {
 struct Frame {
     handler: Rc<Handler>,
     pc: usize,
-    locals: HashMap<String, String>,
+    locals: HashMap<String, Value>,
     /// Names declared `global` in this handler.
     globals: HashSet<String>,
-    stack: Vec<String>,
+    stack: Vec<Value>,
     /// True if the caller wants a return value (a function call).
     wants_value: bool,
     /// True for the frame that runs loose statements.
     is_main: bool,
     /// The arguments this handler was called with, for `param(n)`.
-    args: Vec<String>,
+    args: Vec<Value>,
     /// Open `try` blocks, innermost last.
     tries: Vec<TryEntry>,
     /// A shell command this handler is waiting for.
@@ -229,7 +240,7 @@ impl Frame {
         handler: Rc<Handler>,
         is_main: bool,
         wants_value: bool,
-        locals: HashMap<String, String>,
+        locals: HashMap<String, Value>,
     ) -> Self {
         Frame {
             handler,
@@ -251,12 +262,12 @@ impl Frame {
 pub struct Interpreter {
     /// Handlers by lowercase name.
     handlers: HashMap<String, Rc<Handler>>,
-    globals: HashMap<String, String>,
+    globals: HashMap<String, Value>,
     /// Variables of loose statements, kept between loads so the prompt remembers them.
-    main_locals: HashMap<String, String>,
+    main_locals: HashMap<String, Value>,
     frames: Vec<Frame>,
     /// `the result`
-    result: String,
+    result: Value,
     /// `the itemDelimiter`
     item_delimiter: String,
     /// State for `any`, a simple xorshift generator.
@@ -287,7 +298,7 @@ impl Interpreter {
             globals: HashMap::new(),
             main_locals: HashMap::new(),
             frames: Vec::new(),
-            result: String::new(),
+            result: Value::default(),
             item_delimiter: ",".to_string(),
             // Seeded from the host's clock on the first `run`.
             rng: 0,
@@ -378,6 +389,33 @@ impl Interpreter {
         self.run_to_end(host)
     }
 
+    /// The value of a variable of the loose statements (the prompt's
+    /// variables), or a global. `None` if it was never set.
+    pub fn variable(&self, name: &str) -> Option<Value> {
+        let key = name.to_lowercase();
+        self.main_locals
+            .get(&key)
+            .or_else(|| self.globals.get(&key))
+            .cloned()
+    }
+
+    /// Set a variable of the loose statements, for a host that hands a
+    /// script data, such as an array built from JSON (VAL-15). Refused
+    /// while a script is running, because the loose statements' variables
+    /// then belong to its running frame.
+    pub fn set_variable(&mut self, name: &str, value: impl Into<Value>) -> Result<(), XtError> {
+        if !self.frames.is_empty() {
+            return Err(XtError::new("A script is still running"));
+        }
+        if is_constant(name) {
+            return Err(XtError::new(format!(
+                "{name} is a constant and can't be set"
+            )));
+        }
+        self.main_locals.insert(name.to_lowercase(), value.into());
+        Ok(())
+    }
+
     /// Variables as (name, value) pairs, sorted by name. Loop counters are hidden.
     pub fn variables(&self) -> Vec<(String, String)> {
         let mut list: Vec<(String, String)> = self
@@ -385,7 +423,7 @@ impl Interpreter {
             .iter()
             .chain(self.globals.iter())
             .filter(|(name, _)| !name.starts_with('#'))
-            .map(|(k, v)| (k.clone(), v.clone()))
+            .map(|(k, v)| (k.clone(), describe_value(v)))
             .collect();
         list.sort();
         list
@@ -436,7 +474,8 @@ impl Interpreter {
         match op {
             Op::Push(s) => self.push(s),
             Op::Load(name) => {
-                let v = self.read_var(&name);
+                // The whole value, so an array survives `put a into b`.
+                let v = self.read_value(&name);
                 self.push(v);
             }
             Op::The(name) => match name.to_lowercase().as_str() {
@@ -446,6 +485,12 @@ impl Interpreter {
                 }
                 "itemdelimiter" => {
                     let v = self.item_delimiter.clone();
+                    self.push(v);
+                }
+                "platform" => self.push(platform()),
+                "processor" => self.push(processor()),
+                "environment" => {
+                    let v = host.environment();
                     self.push(v);
                 }
                 _ => return Err(XtError::new(format!("Unknown property 'the {name}'"))),
@@ -496,7 +541,7 @@ impl Interpreter {
                 self.write_var(&name, updated);
             }
             Op::Store(name) => {
-                let v = self.pop()?;
+                let v = self.pop_value()?;
                 self.write_var(&name, v);
             }
             Op::StoreBefore(name) => {
@@ -508,6 +553,136 @@ impl Interpreter {
                 let v = self.pop()?;
                 let old = self.stored(&name);
                 self.write_var(&name, format!("{old}{v}"));
+            }
+            Op::LoadElement { name, depth } => {
+                let keys = self.pop_keys(depth)?;
+                let base = self.read_value(&name);
+                let found = element_at(&base, &keys).cloned().unwrap_or_default();
+                self.push(found);
+            }
+            Op::StoreElement {
+                name,
+                depth,
+                placement,
+            } => {
+                let keys = self.pop_keys(depth)?;
+                let value = self.pop_value()?;
+                // Take the value out of the variable, so the array has one
+                // owner and `Rc::make_mut` changes it in place, not a copy.
+                let mut current = self.take_var(&name);
+                store_at(&mut current, &keys, value, placement);
+                self.write_var(&name, current);
+            }
+            Op::DeleteVar { name, depth } => {
+                let keys = self.pop_keys(depth)?;
+                if keys.is_empty() {
+                    self.take_var(&name);
+                } else if self.lookup_var(&name.to_lowercase()).is_some() {
+                    let mut current = self.take_var(&name);
+                    remove_at(&mut current, &keys);
+                    self.write_var(&name, current);
+                }
+            }
+            Op::MakeArray { count } => {
+                let mut pairs = Vec::with_capacity(count);
+                for _ in 0..count {
+                    let value = self.pop_value()?;
+                    let key = self.pop()?;
+                    pairs.push((key, value));
+                }
+                let mut array = Array::new();
+                for (key, value) in pairs.into_iter().rev() {
+                    array.set(&key, value);
+                }
+                self.push(array);
+            }
+            Op::MakeList { count } => {
+                let mut items = Vec::with_capacity(count);
+                for _ in 0..count {
+                    items.push(self.pop_value()?);
+                }
+                items.reverse();
+                self.push(Array::from_list(items));
+            }
+            Op::Split { secondary } => {
+                let second = if secondary { Some(self.pop()?) } else { None };
+                let primary = self.pop()?;
+                let text = self.pop()?;
+                let array = split_text(&text, &primary, second.as_deref())?;
+                self.push(array);
+            }
+            Op::Combine { secondary } => {
+                let second = if secondary { Some(self.pop()?) } else { None };
+                let primary = self.pop()?;
+                let value = self.pop_value()?;
+                let combined = match value.as_array() {
+                    Some(array) => Value::from(combine_array(array, &primary, second.as_deref())?),
+                    None => value,
+                };
+                self.push(combined);
+            }
+            Op::ToJson { pretty } => {
+                let value = self.pop_value()?;
+                let layout = if pretty {
+                    json::Layout::Prettified
+                } else {
+                    json::Layout::Minified
+                };
+                self.push(json::to_json(&value, layout, None));
+            }
+            Op::Keys => {
+                let value = self.pop_value()?;
+                let keys: Vec<&str> = value
+                    .as_array()
+                    .map(|a| a.keys().collect())
+                    .unwrap_or_default();
+                self.push(keys.join("\n"));
+            }
+            Op::ElementCount => {
+                let value = self.pop_value()?;
+                let n = value.as_array().map_or(0, |a| a.len());
+                self.push(n.to_string());
+            }
+            Op::IsArray { negate } => {
+                let value = self.pop_value()?;
+                self.push(bool_text(value.is_array() != negate));
+            }
+            Op::EachStart { array, keys, index } => {
+                let list: Vec<Value> = match self.read_value(&array).as_array() {
+                    Some(a) => a.keys().map(Value::from).collect(),
+                    None => Vec::new(),
+                };
+                self.write_var(&keys, Array::from_list(list));
+                self.write_var(&index, "0");
+            }
+            Op::EachNext {
+                array,
+                keys,
+                index,
+                var,
+                what,
+            } => {
+                let i = to_index(&self.stored(&index))? + 1;
+                let key = match self.read_value(&keys).as_array() {
+                    Some(list) => list.get(&i.to_string()).map(|k| k.text().to_string()),
+                    None => None,
+                };
+                match key {
+                    Some(key) => {
+                        let item = match what {
+                            EachWhat::Key => Value::from(key),
+                            EachWhat::Element => self
+                                .read_value(&array)
+                                .as_array()
+                                .and_then(|a| a.get(&key).cloned())
+                                .unwrap_or_default(),
+                        };
+                        self.write_var(&var, item);
+                        self.write_var(&index, i.to_string());
+                        self.push(bool_text(true));
+                    }
+                    None => self.push(bool_text(false)),
+                }
             }
             Op::Global(name) => {
                 let key = name.to_lowercase();
@@ -670,7 +845,7 @@ impl Interpreter {
                         self.frame_mut().job = None;
                         let output = result?;
                         self.write_var("it", output.stdout);
-                        self.result = output.status.to_string();
+                        self.result = output.status.to_string().into();
                     }
                 }
             }
@@ -742,17 +917,41 @@ impl Interpreter {
             Op::GetProp(name) => {
                 let text = self.pop()?;
                 let id = self.world.lookup_ref(&text)?;
-                let value = self.world.get_prop(id, &name)?;
-                self.push(value);
+                if name.eq_ignore_ascii_case("properties") {
+                    let array = self.world.properties(id)?;
+                    self.push(array);
+                } else {
+                    let value = self.world.get_prop(id, &name)?;
+                    self.push(value);
+                }
             }
             Op::SetObjProp(name) => {
                 let text = self.pop()?;
-                let value = self.pop()?;
+                let value = self.pop_value()?;
                 let id = self.world.lookup_ref(&text)?;
-                if name == "script" {
-                    self.set_script(id, &value)?;
+                if name.eq_ignore_ascii_case("properties") {
+                    // Set each property in the array (PRP-2). The id can't
+                    // change, so it is skipped, which lets the array from
+                    // `the properties of` be set back as it is.
+                    let Some(array) = value.as_array() else {
+                        return Err(XtError::new(
+                            "The properties of an object can only be set to an array",
+                        ));
+                    };
+                    for (key, item) in array.iter() {
+                        if key.eq_ignore_ascii_case("id") {
+                            continue;
+                        }
+                        if key.eq_ignore_ascii_case("script") {
+                            self.set_script(id, item.text())?;
+                        } else {
+                            self.world.set_prop(id, key, item.text())?;
+                        }
+                    }
+                } else if name == "script" {
+                    self.set_script(id, value.text())?;
                 } else {
-                    self.world.set_prop(id, &name, &value)?;
+                    self.world.set_prop(id, &name, value.text())?;
                 }
             }
             Op::CountObjs { kind, has_of } => {
@@ -868,11 +1067,21 @@ impl Interpreter {
         self.frames.last_mut().expect("a handler is running")
     }
 
-    fn push(&mut self, value: String) {
-        self.frame_mut().stack.push(value);
+    /// Push a value. Text converts on its own (`impl Into<Value>`), so most
+    /// ops can keep pushing a `String`.
+    fn push(&mut self, value: impl Into<Value>) {
+        self.frame_mut().stack.push(value.into());
     }
 
+    /// Pop a value as text: what almost every op works on. An array becomes
+    /// empty text (VAL-12).
     fn pop(&mut self) -> Result<String, XtError> {
+        Ok(self.pop_value()?.into_text())
+    }
+
+    /// Pop a whole value, array or text, for the few ops that pass values
+    /// along unchanged: storing, calling, and returning.
+    fn pop_value(&mut self) -> Result<Value, XtError> {
         self.frame_mut()
             .stack
             .pop()
@@ -932,9 +1141,10 @@ impl Interpreter {
         wants_value: bool,
         host: &mut dyn Host,
     ) -> Result<(), XtError> {
+        // Arguments keep their whole value, so an array can be passed.
         let mut args = Vec::with_capacity(argc);
         for _ in 0..argc {
-            args.push(self.pop()?);
+            args.push(self.pop_value()?);
         }
         args.reverse();
 
@@ -955,6 +1165,14 @@ impl Interpreter {
                 self.push_handler_frame(handler, args, owner, base, wants_value)
             }
             None => {
+                // `JSONToArray` and `ArrayToJSON` take and give whole
+                // values, so they are not among the text-only built-ins.
+                if wants_value {
+                    if let Some(value) = json_function(name, &args)? {
+                        self.push(value);
+                        return Ok(());
+                    }
+                }
                 // `shell(command)` runs a command and waits for it.
                 if wants_value && name.eq_ignore_ascii_case("shell") {
                     if args.len() != 1 {
@@ -963,21 +1181,24 @@ impl Interpreter {
                             args.len()
                         )));
                     }
-                    if !host.allow_shell("shell", &args[0]) {
+                    let command = args[0].text();
+                    if !host.allow_shell("shell", command) {
                         return Err(XtError::new("The host does not allow shell commands"));
                     }
-                    let output = shell::run_blocking("shell", &args[0])?;
-                    self.result = output.status.to_string();
+                    let output = shell::run_blocking("shell", command)?;
+                    self.result = output.status.to_string().into();
                     self.push(output.stdout);
                     return Ok(());
                 }
                 // No handler of that name: try the built-in functions.
                 if wants_value && builtins::is_builtin(name) {
                     let rand = self.next_random();
+                    // Built-in functions work on text.
                     let (handler_name, handler_args) = match self.frames.last() {
-                        Some(f) => (f.handler.name.clone(), f.args.clone()),
+                        Some(f) => (f.handler.name.clone(), texts(&f.args)),
                         None => (String::new(), Vec::new()),
                     };
+                    let args = texts(&args);
                     let ctx = builtins::CallContext {
                         handler_name: &handler_name,
                         args: &handler_args,
@@ -998,7 +1219,7 @@ impl Interpreter {
     fn push_handler_frame(
         &mut self,
         handler: Rc<Handler>,
-        args: Vec<String>,
+        args: Vec<Value>,
         me: Option<ObjId>,
         target: Option<ObjId>,
         wants_value: bool,
@@ -1098,7 +1319,7 @@ impl Interpreter {
         // Nobody else handles it. A function that passed has no value.
         if wants_value {
             if let Some(caller) = self.frames.last_mut() {
-                caller.stack.push(String::new());
+                caller.stack.push(Value::default());
             }
         }
         Ok(())
@@ -1431,11 +1652,11 @@ impl Interpreter {
         match reply {
             Some(text) => {
                 self.write_var("it", text);
-                self.result = String::new();
+                self.result = Value::default();
             }
             None => {
                 self.write_var("it", String::new());
-                self.result = "Cancel".to_string();
+                self.result = "Cancel".into();
             }
         }
     }
@@ -1558,7 +1779,7 @@ impl Interpreter {
     }
 
     fn do_return(&mut self) -> Result<(), XtError> {
-        let value = self.pop()?;
+        let value = self.pop_value()?;
         let finished = match self.frames.pop() {
             Some(f) => f,
             None => return Ok(()),
@@ -1588,7 +1809,7 @@ impl Interpreter {
 
     // ----- variables -------------------------------------------------------
 
-    fn lookup_var(&self, key: &str) -> Option<String> {
+    fn lookup_var(&self, key: &str) -> Option<Value> {
         let frame = self.frames.last()?;
         if frame.globals.contains(key) {
             self.globals.get(key).cloned()
@@ -1599,20 +1820,49 @@ impl Interpreter {
 
     /// Constants first, then variables. A name that is neither evaluates to
     /// itself, as in classic HyperTalk (spec VAL-8 is still open).
-    fn read_var(&self, name: &str) -> String {
+    /// A variable's whole value, so an array stays an array. Constants come
+    /// first; a name that is neither evaluates to itself, as in classic
+    /// HyperTalk.
+    fn read_value(&self, name: &str) -> Value {
         if let Some(c) = constant(name) {
-            return c;
+            return Value::Text(c);
         }
         self.lookup_var(&name.to_lowercase())
-            .unwrap_or_else(|| name.to_string())
+            .unwrap_or_else(|| Value::Text(name.to_string()))
     }
 
-    /// The stored value of a variable, or empty if it was never assigned.
+    /// Take a variable's value out of it, leaving it unset. The value is
+    /// empty if the variable was never set.
+    fn take_var(&mut self, name: &str) -> Value {
+        let key = name.to_lowercase();
+        let is_global = self.frames.last().is_some_and(|f| f.globals.contains(&key));
+        let taken = if is_global {
+            self.globals.remove(&key)
+        } else {
+            self.frame_mut().locals.remove(&key)
+        };
+        taken.unwrap_or_default()
+    }
+
+    /// Pop `depth` keys, the last one on top, as text.
+    fn pop_keys(&mut self, depth: usize) -> Result<Vec<String>, XtError> {
+        let mut keys = Vec::with_capacity(depth);
+        for _ in 0..depth {
+            keys.push(self.pop()?);
+        }
+        keys.reverse();
+        Ok(keys)
+    }
+
+    /// The stored text of a variable, or empty if it was never assigned.
     fn stored(&self, name: &str) -> String {
-        self.lookup_var(&name.to_lowercase()).unwrap_or_default()
+        self.lookup_var(&name.to_lowercase())
+            .unwrap_or_default()
+            .into_text()
     }
 
-    fn write_var(&mut self, name: &str, value: String) {
+    fn write_var(&mut self, name: &str, value: impl Into<Value>) {
+        let value = value.into();
         let key = name.to_lowercase();
         let is_global = self.frames.last().is_some_and(|f| f.globals.contains(&key));
         if is_global {
@@ -1624,6 +1874,177 @@ impl Interpreter {
 }
 
 // ----- values ----------------------------------------------------------------
+
+/// The element of `value` at `keys`, if every step is an array that has it.
+fn element_at<'a>(value: &'a Value, keys: &[String]) -> Option<&'a Value> {
+    let mut current = value;
+    for key in keys {
+        current = current.as_array()?.get(key)?;
+    }
+    Some(current)
+}
+
+/// Store `value` at `keys` inside `target`, turning `target` and every step
+/// on the way into an array where it is not one (ARR-2). `before` and
+/// `after` join text to the element's text.
+fn store_at(target: &mut Value, keys: &[String], value: Value, placement: Placement) {
+    let Some((first, rest)) = keys.split_first() else {
+        *target = value;
+        return;
+    };
+    if !target.is_array() {
+        *target = Value::from(Array::new());
+    }
+    if let Value::Array(rc) = target {
+        let slot = Rc::make_mut(rc).entry_mut(first);
+        if rest.is_empty() {
+            *slot = match placement {
+                Placement::Into => value,
+                Placement::Before => Value::from(format!("{}{}", value.text(), slot.text())),
+                Placement::After => Value::from(format!("{}{}", slot.text(), value.text())),
+            };
+        } else {
+            store_at(slot, rest, value, placement);
+        }
+    }
+}
+
+/// Remove the element at `keys` inside `target`, if it is there.
+fn remove_at(target: &mut Value, keys: &[String]) {
+    let Some((first, rest)) = keys.split_first() else {
+        return;
+    };
+    if let Value::Array(rc) = target {
+        let array = Rc::make_mut(rc);
+        if rest.is_empty() {
+            array.remove(first);
+        } else if let Some(child) = array.get_mut(first) {
+            remove_at(child, rest);
+        }
+    }
+}
+
+/// `JSONToArray(json)` and `ArrayToJSON(value [, forceRootType [, pretty]])`
+/// (JSN-6), as in OpenXTalk's JSON library. `forceRootType` is `object`,
+/// `array`, or empty; `pretty` is true for prettified text, minified
+/// otherwise. Returns `None` for any other name.
+fn json_function(name: &str, args: &[Value]) -> Result<Option<Value>, XtError> {
+    let lname = name.to_lowercase();
+    let arity = |min: usize, max: usize| {
+        if args.len() < min || args.len() > max {
+            Err(XtError::new(format!(
+                "{name} expects {min} to {max} argument(s) but got {}",
+                args.len()
+            )))
+        } else {
+            Ok(())
+        }
+    };
+    match lname.as_str() {
+        "jsontoarray" => {
+            arity(1, 1)?;
+            Ok(Some(json::from_json(args[0].text())?))
+        }
+        "arraytojson" => {
+            arity(1, 3)?;
+            let root = match args.get(1).map(|a| a.text().trim().to_lowercase()) {
+                None => None,
+                Some(r) if r.is_empty() => None,
+                Some(r) if r == "object" => Some(json::Root::Object),
+                Some(r) if r == "array" => Some(json::Root::Array),
+                Some(r) => {
+                    return Err(XtError::new(format!(
+                        "ArrayToJSON's root type is object, array, or empty, not \"{r}\""
+                    )))
+                }
+            };
+            let pretty = match args.get(2).map(|a| a.text().trim().to_lowercase()) {
+                None => false,
+                Some(p) if p.is_empty() || p == "false" => false,
+                Some(p) if p == "true" => true,
+                Some(p) => {
+                    return Err(XtError::new(format!(
+                        "ArrayToJSON's pretty setting is true or false, not \"{p}\""
+                    )))
+                }
+            };
+            let layout = if pretty {
+                json::Layout::Prettified
+            } else {
+                json::Layout::Minified
+            };
+            Ok(Some(Value::from(json::to_json(&args[0], layout, root))))
+        }
+        _ => Ok(None),
+    }
+}
+
+/// `split` (ARR-10): cut `text` at each `primary` into elements 1, 2, ...
+/// A delimiter at the very end makes no empty last element, as with items
+/// and lines. With `secondary`, each piece is cut at its first `secondary`
+/// into a key and a value; a piece without one is a key with an empty value.
+fn split_text(text: &str, primary: &str, secondary: Option<&str>) -> Result<Array, XtError> {
+    if primary.is_empty() || secondary.is_some_and(str::is_empty) {
+        return Err(XtError::new("split needs delimiters that are not empty"));
+    }
+    let mut pieces: Vec<&str> = if text.is_empty() {
+        Vec::new()
+    } else {
+        text.split(primary).collect()
+    };
+    if text.ends_with(primary) {
+        pieces.pop();
+    }
+    let mut array = Array::new();
+    match secondary {
+        None => {
+            for (i, piece) in pieces.iter().enumerate() {
+                array.set(&(i + 1).to_string(), Value::from(*piece));
+            }
+        }
+        Some(second) => {
+            for piece in pieces {
+                let (key, value) = piece.split_once(second).unwrap_or((piece, ""));
+                array.set(key, Value::from(value));
+            }
+        }
+    }
+    Ok(array)
+}
+
+/// `combine` (ARR-11): join the elements, in key order, with `primary`; with
+/// `secondary`, join each key and its value with it first. An element that
+/// is itself an array counts as empty text.
+fn combine_array(array: &Array, primary: &str, secondary: Option<&str>) -> Result<String, XtError> {
+    if primary.is_empty() || secondary.is_some_and(str::is_empty) {
+        return Err(XtError::new("combine needs delimiters that are not empty"));
+    }
+    let parts: Vec<String> = array
+        .iter()
+        .map(|(key, value)| match secondary {
+            Some(second) => format!("{key}{second}{}", value.text()),
+            None => value.text().to_string(),
+        })
+        .collect();
+    Ok(parts.join(primary))
+}
+
+fn bool_text(b: bool) -> String {
+    if b { "true" } else { "false" }.to_string()
+}
+
+/// Values as text, for code that works on text (built-in functions).
+fn texts(values: &[Value]) -> Vec<String> {
+    values.iter().map(|v| v.text().to_string()).collect()
+}
+
+/// A value as `:vars` shows it: the text, or a note that it is an array.
+fn describe_value(value: &Value) -> String {
+    match value {
+        Value::Text(text) => text.clone(),
+        Value::Array(array) => format!("(an array of {} entries)", array.len()),
+    }
+}
 
 /// The value of a constant, if `name` is one. Constants are case-insensitive.
 /// `return`, `cr`, `linefeed`, and `lf` are all the same character: a newline
@@ -1680,6 +2101,52 @@ fn seed(now: Duration) -> u64 {
     } else {
         nanos | 1
     }
+}
+
+/// `the platform` (PLT-1): the operating system the engine was built for,
+/// fixed when it is built. The BSDs and other Unix systems report `Unix`.
+/// WebAssembly built for web pages reports `HTML5`, and WebAssembly built
+/// for a WASI runtime (`wasm32-wasip1`, used for tests) reports `WASI`.
+fn platform() -> String {
+    let name = if cfg!(all(target_arch = "wasm32", target_os = "unknown")) {
+        "HTML5"
+    } else if cfg!(target_os = "wasi") {
+        "WASI"
+    } else if cfg!(target_os = "macos") {
+        "macOS"
+    } else if cfg!(target_os = "ios") {
+        "iOS"
+    } else if cfg!(target_os = "windows") {
+        "Windows"
+    } else if cfg!(target_os = "android") {
+        "Android"
+    } else if cfg!(target_os = "linux") {
+        "Linux"
+    } else {
+        "Unix"
+    };
+    name.to_string()
+}
+
+/// `the processor` (PLT-2): the processor the engine was built for.
+/// WebAssembly reports `JS`, as 5.14 lists for HTML5 (Provisional).
+fn processor() -> String {
+    let name = if cfg!(target_arch = "x86_64") {
+        "X86_64"
+    } else if cfg!(target_arch = "x86") {
+        "X86"
+    } else if cfg!(target_arch = "aarch64") {
+        "Arm64"
+    } else if cfg!(target_arch = "arm") {
+        "Arm"
+    } else if cfg!(any(target_arch = "powerpc", target_arch = "powerpc64")) {
+        "PowerPC"
+    } else if cfg!(target_arch = "wasm32") {
+        "JS"
+    } else {
+        std::env::consts::ARCH
+    };
+    name.to_string()
 }
 
 /// The system clock, where the platform has one the engine can read.

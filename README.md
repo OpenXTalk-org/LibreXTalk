@@ -60,6 +60,43 @@ host allows it. The prompt allows it. `xt run file.xt` needs `--allow-shell`.
 
 `part`, `control`, and `widget` mean any control (`the number of controls`, `part 2`). `create audioClip "beep"` and `create videoClip` make clips, which belong to the stack and have no rect.
 
+## Arrays
+
+    put "Madrid" into capitals["Spain"]
+    put 3165000 into capitals["Spain"]["population"]   -- nested
+    put the keys of capitals                           -- one per line
+    repeat for each key country in capitals
+      put country & ": " & capitals[country]
+    end repeat
+    if capitals is an array then put the number of elements in capitals
+    delete variable capitals["Spain"]
+
+Literals work as in LiveCode 10:
+
+    put {"name": "Ada", "langs": ["xTalk", "Rust"]} into tUser
+    put tUser["langs"][2]                              -- Rust
+
+Older xTalks build arrays with `split`, which works too:
+
+    put "name:Ada" & return & "lang:Rust" into tData
+    split tData by return and colon                    -- tData["name"] is Ada
+    combine tData by comma and "="                     -- lang=Rust,name=Ada
+
+JSON reads into arrays and writes back out, prettified or minified, and works on objects too:
+
+    put JSONToArray(tJSON) into tData
+    put ArrayToJSON(tData, "", true)                   -- prettified
+    put the JSON of tData                              -- minified
+    put the prettified JSON of the properties of button "OK"
+
+Keys ignore case, and `a[1]` is the same element as `a["1"]`. An array where text is expected is empty. Arrays are copied, not shared, when put into another variable or passed to a handler.
+
+## Where am I running?
+
+    put the platform        -- macOS, Windows, Linux, Unix, iOS, Android, HTML5
+    put the processor       -- X86_64, Arm64, X86, Arm, PowerPC, JS
+    put the environment     -- command line (xt), browser (a web page)
+
 ## Dialogs
 
     answer file "Open which?" of type "txt" or "md"   -- the path in it
