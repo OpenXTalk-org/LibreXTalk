@@ -943,18 +943,13 @@ impl Interpreter {
                             continue;
                         }
                         if key.eq_ignore_ascii_case("script") {
-                            self.set_script(id, item.text())?;
+                            self.set_script_value(id, item)?;
                         } else {
                             self.world.set_prop_value(id, key, item.clone())?;
                         }
                     }
                 } else if name == "script" {
-                    if value.is_array() {
-                        return Err(XtError::new(
-                            "The script of an object can't be an array; only custom properties can hold arrays",
-                        ));
-                    }
-                    self.set_script(id, value.text())?;
+                    self.set_script_value(id, &value)?;
                 } else {
                     self.world.set_prop_value(id, &name, value)?;
                 }
@@ -1725,6 +1720,18 @@ impl Interpreter {
             }
         }
         Ok(stack)
+    }
+
+    /// Set an object's script from a value (PRP-4). A script is plain text
+    /// only: an array (or, once it exists, binary data) is an error, never
+    /// quietly turned into empty text, which would wipe the script.
+    fn set_script_value(&mut self, id: ObjId, value: &Value) -> Result<(), XtError> {
+        match value {
+            Value::Text(text) => self.set_script(id, text),
+            Value::Array(_) => Err(XtError::new(
+                "The script of an object must be plain text, not an array",
+            )),
+        }
     }
 
     /// Compile a script and install its handlers on an object.

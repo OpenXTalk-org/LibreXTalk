@@ -3144,7 +3144,7 @@ put the myData of button "OK" is an array
 
 #[test]
 fn a_built_in_property_cannot_hold_an_array() {
-    for prop in ["rect", "name", "visible", "label", "width", "script"] {
+    for prop in ["rect", "name", "visible", "label", "width"] {
         let script = format!("create button \"OK\"\nset the {prop} of button 1 to [1, 2]");
         let err = run_err(&script);
         assert!(
@@ -3191,4 +3191,25 @@ put r[2]["n"]
 "#,
     );
     assert_eq!(host.out, vec!["2", "2"]);
+}
+
+#[test]
+fn a_script_must_be_plain_text() {
+    // Directly, and through `set the properties of`: both refuse an array
+    // and leave the old script in place (PRP-4).
+    for set in [
+        "set the script of button 1 to [1, 2]",
+        "set the properties of button 1 to {\"script\": [1, 2]}",
+    ] {
+        let script = format!(
+            "create button \"OK\"\nset the script of button 1 to \"on mouseUp; put kept; end mouseUp\"\ntry\n  {set}\ncatch e\n  put e\nend try\nsend mouseUp to button 1"
+        );
+        let out = run(&script);
+        assert!(
+            out[0].contains("must be plain text, not an array"),
+            "{set}: {}",
+            out[0]
+        );
+        assert_eq!(out[1], "kept", "{set}");
+    }
 }
