@@ -4,7 +4,7 @@ type: keyword
 layer: object model, host
 status: built
 synonyms:
-rules: THM-1, THM-4
+rules: THM-1, THM-2, THM-4
 compat: LiveCode
 platforms: all
 ---
@@ -22,7 +22,7 @@ the effective stackAppearance of <object>
 
 ## Description
 
-Colors inherit along the object, its groups, its card, the card's background, then the stack. A part on a background goes from the background to the stack.
+Colors inherit along the object, its groups, its card, the card's background, then the stack. A part on a background goes from the background to the stack. When nothing along the way sets the color, it comes from the theme: the color of the role this property plays for this kind (a button's `backColor` is the control face, a field's the field surface, a card's the window surface), in light or dark by `the effective stackAppearance`.
 
 ## Examples
 
@@ -36,6 +36,18 @@ put the effective stackAppearance of button "B"
 ```output
 navy
 light
+```
+
+```xtalk
+create field "F"
+put the effective backColor of field "F"
+set the stackAppearance of this stack to "dark"
+put the effective backColor of field "F"
+```
+
+```output
+#FFFFFF
+#2A2A2D
 ```
 
 ## Related

@@ -4,14 +4,14 @@ type: property
 layer: object model
 status: built
 synonyms: highlightColor, highliteColor, hiliteColour, highlightColour, highliteColour
-rules: CLR-1 to CLR-5, PRP-8, THM-1
+rules: CLR-1 to CLR-5, PRP-8, THM-1, THM-2
 compat: LiveCode
 platforms: all
 ---
 
 # hiliteColor
 
-The color of selection and the hilited state. Empty means inherit from the owner. Applies to: every object except clips.
+The color of selection and the hilited state. Empty means inherit from the owner, and finally from the light or dark theme. Applies to: every object except clips.
 
 ## Syntax
 

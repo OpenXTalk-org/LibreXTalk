@@ -4985,7 +4985,15 @@ put "[" & the backColor of group "G" & "]" && "[" & the effective foreColor of b
 "##;
     assert_eq!(
         run(script),
-        vec!["white", "gray", "navy", "#FF0000", "gold", "[#FF0000] []"]
+        // Nothing sets the button's foreColor: the light theme's control text.
+        vec![
+            "white",
+            "gray",
+            "navy",
+            "#FF0000",
+            "gold",
+            "[#FF0000] [#1D1D1F]"
+        ]
     );
 }
 
@@ -5022,4 +5030,54 @@ fn the_effective_stack_appearance_is_light_or_dark() {
     )
     .unwrap();
     assert_eq!(out, vec!["dark", "light"]);
+}
+
+// ----- the built-in light and dark themes (THM-2) -----------------------------
+
+#[test]
+fn unset_colors_come_from_the_theme_by_role() {
+    let script = r#"
+create button "B"
+create field "F"
+put the effective backColor of this card
+put the effective backColor of button "B"
+put the effective backColor of field "F"
+put the effective foreColor of field "F"
+put the effective hiliteColor of field "F"
+"#;
+    assert_eq!(
+        run(script),
+        vec!["#FFFFFF", "#F0F0F2", "#FFFFFF", "#1D1D1F", "#B3D1FF"]
+    );
+}
+
+#[test]
+fn a_dark_stack_uses_the_dark_theme() {
+    let script = r#"
+create button "B"
+set the stackAppearance of this stack to "dark"
+put the effective backColor of this card
+put the effective foreColor of button "B"
+set the stackAppearance of this stack to "system"
+put the effective backColor of this card
+"#;
+    assert_eq!(run(script), vec!["#1E1E20", "#ECECF0", "#FFFFFF"]);
+}
+
+#[test]
+fn the_system_appearance_chooses_the_theme() {
+    // This host says the system is dark.
+    let out = run_informed("put the effective backColor of this card").unwrap();
+    assert_eq!(out, vec!["#1E1E20"]);
+}
+
+#[test]
+fn a_color_set_anywhere_up_the_chain_beats_the_theme() {
+    let script = r#"
+create button "B"
+set the stackAppearance of this stack to "dark"
+set the backColor of this card to "ivory"
+put the effective backColor of button "B"
+"#;
+    assert_eq!(run(script), vec!["ivory"]);
 }
