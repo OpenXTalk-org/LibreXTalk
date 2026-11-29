@@ -398,6 +398,15 @@ pub struct Interpreter {
     pending_close: Option<ObjId>,
     /// The last message a `pass` sent past the end of the message path.
     passed_out: Option<String>,
+    /// The last event a backend sent (EVT-1): its name, and whether a
+    /// handler was found for it, so the backend can ask afterwards whether
+    /// it was passed (to do the default action, such as typing a key).
+    last_event: Option<(String, bool)>,
+    /// Where the pointer is and was last clicked, card-relative, and
+    /// whether its button is down (EVT-2), as the backend reports them.
+    mouse_loc: (i64, i64),
+    click_loc: (i64, i64),
+    mouse_down: bool,
     reply: Option<HostReply>,
 }
 
@@ -444,6 +453,10 @@ impl Interpreter {
             waits: Vec::new(),
             pending_close: None,
             passed_out: None,
+            last_event: None,
+            mouse_loc: (0, 0),
+            click_loc: (0, 0),
+            mouse_down: false,
             reply: None,
         }
     }
@@ -681,6 +694,14 @@ impl Interpreter {
                 }
                 "twelvehourtime" => self.push(bool_text(self.twelve_hour)),
                 "lockscreen" => self.push(bool_text(self.lock_screen)),
+                // Where the pointer is and was clicked (EVT-2).
+                "mouseloc" => self.push(format!("{},{}", self.mouse_loc.0, self.mouse_loc.1)),
+                "mouseh" => self.push(self.mouse_loc.0.to_string()),
+                "mousev" => self.push(self.mouse_loc.1.to_string()),
+                "clickloc" => self.push(format!("{},{}", self.click_loc.0, self.click_loc.1)),
+                "clickh" => self.push(self.click_loc.0.to_string()),
+                "clickv" => self.push(self.click_loc.1.to_string()),
+                "mouse" => self.push(if self.mouse_down { "down" } else { "up" }),
                 "numberformat" => {
                     let v = self.frame_mut().number_format.pattern().to_string();
                     self.push(v);
@@ -2523,11 +2544,49 @@ impl Interpreter {
     /// handles is ignored, as for system messages. Refused while a script
     /// is running: the backend sends the event once the script is done.
     pub fn send_event(&mut self, reference: &str, message: &str) -> Result<(), XtError> {
+        self.send_event_with(reference, message, Vec::new())
+    }
+
+    /// Send an event with parameters, such as `keyDown` with its key
+    /// (EVT-1). Afterwards, once `run` has finished, `event_passed` tells
+    /// whether the backend should do the default action.
+    pub fn send_event_with(
+        &mut self,
+        reference: &str,
+        message: &str,
+        args: Vec<String>,
+    ) -> Result<(), XtError> {
         if !self.can_take_events() {
             return Err(XtError::new("A script is still running"));
         }
         let target = self.world.lookup_ref(reference)?;
-        self.send_message(target, message, true)
+        let found = self.find_handler(target, message, None).is_some();
+        self.passed_out = None;
+        self.last_event = Some((message.to_lowercase(), found));
+        let args = args.into_iter().map(Value::from).collect();
+        self.send_message_args(target, message, args, true)
+    }
+
+    /// Was the last event left to the backend (EVT-1)? True when no
+    /// handler took it, or the handlers passed it off the end of the path:
+    /// then the backend does the default (types the key, adds the line).
+    pub fn event_passed(&self) -> bool {
+        match &self.last_event {
+            Some((name, found)) => !found || self.passed_out.as_deref() == Some(name.as_str()),
+            None => true,
+        }
+    }
+
+    /// Where the pointer is, card-relative, and whether its button is down
+    /// (EVT-2). A backend reports this as the pointer moves.
+    pub fn set_pointer(&mut self, x: i64, y: i64, down: bool) {
+        self.mouse_loc = (x, y);
+        self.mouse_down = down;
+    }
+
+    /// Where the last click was, card-relative (EVT-2).
+    pub fn set_click(&mut self, x: i64, y: i64) {
+        self.click_loc = (x, y);
     }
 
     /// The system switched between light and dark (THM-6): send
@@ -4298,5 +4357,9 @@ fn is_system_message(name: &str) -> bool {
             | "deletebutton"
             | "deletefield"
             | "systemappearancechanged"
+            | "openfield"
+            | "closefield"
+            | "exitfield"
+            | "returninfield"
     )
 }

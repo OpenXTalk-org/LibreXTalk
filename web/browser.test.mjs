@@ -223,3 +223,39 @@ test("switching the browser to dark redraws and sends systemAppearanceChanged", 
   await page.waitFor(`${card} !== ${JSON.stringify(before)}`, { what: "the card to redraw dark" });
   assert.match(await page.eval(`document.querySelector(".xt-window").className`), /xt-dark/);
 });
+
+test("pressing and entering a button send mouseDown and mouseEnter before mouseUp", { skip }, async () => {
+  const page = await pageWith(`
+create button "B"
+set the rect of button "B" to "20,20,140,48"
+set the script of button "B" to "on mouseEnter; put enter; end mouseEnter" & return & "on mouseDown; put down && the mouse; end mouseDown" & return & "on mouseUp; put up && the clickLoc; end mouseUp"
+`);
+  await page.click(".xt-button");
+  await page.waitFor(`[...document.querySelectorAll("#messages .message")].some((m) => m.textContent.startsWith("up "))`, {
+    what: "mouseUp",
+  });
+  const shown = await messages(page);
+  assert.deepEqual(shown.slice(0, 2), ["enter", "down down"]);
+  // The click was in the middle of the button, card-relative: about 80,34.
+  const [x, y] = shown[2].slice(3).split(",").map(Number);
+  assert.ok(Math.abs(x - 80) <= 2 && Math.abs(y - 34) <= 2, shown[2]);
+});
+
+test("a keyDown handler can refuse keys, and passed keys are typed", { skip }, async () => {
+  const page = await pageWith(`
+create field "F"
+set the rect of field "F" to "20,20,220,80"
+set the script of field "F" to "on keyDown k; if k is a number then exit keyDown; pass keyDown; end keyDown" & return & "on closeField; put closed && me; end closeField"
+create button "Read"
+set the rect of button "Read" to "20,100,140,128"
+set the script of button "Read" to "on mouseUp; put field 1; end mouseUp"
+`);
+  await page.click(".xt-field");
+  for (const key of ["a", "1", "b", "2"]) await page.key(key);
+  await page.waitFor(`document.querySelector(".xt-field").value === "ab"`, { what: "only letters typed" });
+  await page.click(".xt-button");
+  await waitForMessage(page, "ab");
+  // Leaving a changed field sends closeField (`me` as a value is the
+  // field's text).
+  assert.deepEqual(await messages(page), ["closed ab", "ab"]);
+});

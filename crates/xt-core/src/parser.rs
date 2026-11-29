@@ -2246,6 +2246,13 @@ impl Parser {
                 | "casesensitive"
                 | "wholematches"
                 | "lockscreen"
+                | "mouseloc"
+                | "mouseh"
+                | "mousev"
+                | "clickloc"
+                | "clickh"
+                | "clickv"
+                | "mouse"
         ) {
             self.pos += 1;
             return Ok(Expr::The(name));

@@ -36,3 +36,7 @@ send mouseUp to button "B"
 ```output
 clicked
 ```
+
+## Related
+
+[`mouseDown`](mouseDown.message.md)

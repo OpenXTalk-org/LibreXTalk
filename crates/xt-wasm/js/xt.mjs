@@ -145,9 +145,23 @@ export class XtEngine {
    * clicked, and run its handler to the end with the same `handlers` as
    * `runScript`. A message nobody handles does nothing.
    */
-  async sendEvent(ref, message, handlers = {}) {
-    this.#check(this.#call("xt_send", JSON.stringify({ ref, message })), handlers);
+  async sendEvent(ref, message, handlers = {}, args = []) {
+    this.#check(this.#call("xt_send", JSON.stringify({ ref, message, args })), handlers);
     return this.#runLoaded(handlers);
+  }
+
+  /**
+   * After an event has run: was it left to the page (EVT-1)? True when no
+   * handler took it or it was passed on, so the page does the default
+   * (types the key, starts a new line).
+   */
+  eventPassed() {
+    return this.#call("xt_event_passed").passed === true;
+  }
+
+  /** Where the pointer is, card-relative, and whether it's down (EVT-2). */
+  setPointer(x, y, down, click = false) {
+    return this.#call("xt_pointer", JSON.stringify({ x, y, down, click }));
   }
 
   /**

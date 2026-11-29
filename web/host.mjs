@@ -50,8 +50,18 @@ export class BrowserHost {
   }
 
   /** Send an event from the page (a click) and run its handler to the end. */
-  sendEvent(ref, message) {
-    return this.engine.sendEvent(ref, message, this.handlers());
+  sendEvent(ref, message, args = []) {
+    return this.engine.sendEvent(ref, message, this.handlers(), args);
+  }
+
+  /** After an event: should the page do the default action? (EVT-1) */
+  eventPassed() {
+    return this.engine.eventPassed();
+  }
+
+  /** The pointer's place and button (EVT-2). */
+  setPointer(x, y, down, click = false) {
+    return this.engine.setPointer(x, y, down, click);
   }
 
   /** Change a property from the page (typing into a field). */
