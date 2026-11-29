@@ -66,6 +66,12 @@ pub trait Host {
         system_now()
     }
 
+    /// Sound the alert sound `times` times (SND-1). The default does
+    /// nothing: a host without sound stays quiet.
+    fn beep(&mut self, times: u32) {
+        let _ = times;
+    }
+
     /// The local time zone's offset from UTC, in seconds east (DAT-6), for
     /// `the date`, `the time`, and `convert`. The default is 0 (UTC): the
     /// engine has no time zone of its own.
@@ -301,6 +307,8 @@ struct Frame {
     /// `the numberFormat` for this handler: it starts at the default in
     /// every handler and lasts until the handler ends (NUM-1).
     number_format: NumberFormat,
+    /// `the caseSensitive` and `the wholeMatches` for this handler (TXT-4).
+    text_rules: TextRules,
 }
 
 /// What a property handler is handling, so `pass` can carry on with it and,
@@ -348,6 +356,7 @@ impl Frame {
             prop_call: None,
             borrows: false,
             number_format: NumberFormat::default(),
+            text_rules: TextRules::default(),
         }
     }
 }
@@ -371,6 +380,8 @@ pub struct Interpreter {
     item_delimiter: String,
     /// `the twelveHourTime` (DAT-1): 3:05 PM, or 15:05 when false.
     twelve_hour: bool,
+    /// `the lockScreen` (SCR-1): released when the script finishes.
+    lock_screen: bool,
     /// State for `any`, a simple xorshift generator.
     rng: u64,
     /// The stacks, cards, and controls.
@@ -427,6 +438,7 @@ impl Interpreter {
             result: Value::default(),
             item_delimiter: ",".to_string(),
             twelve_hour: true,
+            lock_screen: false,
             // Seeded from the host's clock on the first `run`.
             rng: 0,
             waits: Vec::new(),
@@ -603,6 +615,8 @@ impl Interpreter {
                         }
                         continue;
                     }
+                    // A locked screen is released when the script ends.
+                    self.lock_screen = false;
                     return Ok(Status::Finished);
                 }
                 Some(frame) => match frame.handler.code.get(frame.pc) {
@@ -666,9 +680,18 @@ impl Interpreter {
                     self.push(v);
                 }
                 "twelvehourtime" => self.push(bool_text(self.twelve_hour)),
+                "lockscreen" => self.push(bool_text(self.lock_screen)),
                 "numberformat" => {
                     let v = self.frame_mut().number_format.pattern().to_string();
                     self.push(v);
+                }
+                "casesensitive" => {
+                    let v = self.frame_mut().text_rules.case_sensitive;
+                    self.push(bool_text(v));
+                }
+                "wholematches" => {
+                    let v = self.frame_mut().text_rules.whole_matches;
+                    self.push(bool_text(v));
                 }
                 "platform" => self.push(platform()),
                 "processor" => self.push(processor()),
@@ -732,6 +755,22 @@ impl Interpreter {
                         return Err(XtError::new("The itemDelimiter can't be empty"));
                     }
                     self.item_delimiter = v;
+                } else if name == "casesensitive" || name == "wholematches" {
+                    let on = match value.text().trim().to_lowercase().as_str() {
+                        "true" => true,
+                        "false" => false,
+                        other => {
+                            return Err(XtError::new(format!(
+                                "The {name} is true or false, not \"{other}\""
+                            )))
+                        }
+                    };
+                    let rules = &mut self.frame_mut().text_rules;
+                    if name == "casesensitive" {
+                        rules.case_sensitive = on;
+                    } else {
+                        rules.whole_matches = on;
+                    }
                 } else if name == "numberformat" {
                     self.frame_mut().number_format = NumberFormat::parse(value.text().trim())?;
                 } else if name == "twelvehourtime" {
@@ -968,7 +1007,8 @@ impl Interpreter {
                 let new = self.pop()?;
                 let old = self.pop()?;
                 let text = self.pop()?;
-                self.push(replace_ignoring_case(&text, &old, &new));
+                let case = self.frame_mut().text_rules.case_sensitive;
+                self.push(replace_text(&text, &old, &new, case));
             }
             Op::SortSplit { kind, pieces } => {
                 let text = self.pop()?;
@@ -1007,7 +1047,8 @@ impl Interpreter {
                     Some(k) => texts(self.take_var(k)),
                     None => items.clone(),
                 };
-                let sorted = sort_pieces(items, &sort_keys, by, descending)?;
+                let case = self.frame_mut().text_rules.case_sensitive;
+                let sorted = sort_pieces(items, &sort_keys, by, descending, case)?;
                 let delimiter = match kind {
                     ChunkKind::Item => self.item_delimiter.clone(),
                     _ => "\n".to_string(),
@@ -1317,6 +1358,19 @@ impl Interpreter {
                 if name.eq_ignore_ascii_case("properties") {
                     let array = self.world.properties(id)?;
                     self.push(array);
+                } else if matches!(
+                    name.as_str(),
+                    "name"
+                        | "short name"
+                        | "long name"
+                        | "abbreviated name"
+                        | "short id"
+                        | "long id"
+                        | "abbreviated id"
+                ) {
+                    // `the name of button 1` is `button "OK"` (NAM-1).
+                    let v = self.world.name_form(id, &name).unwrap_or_default();
+                    self.push(v);
                 } else if let Some(prop) = name.strip_prefix("effective ") {
                     let value = if prop == "stackappearance" {
                         self.effective_appearance(id, host)
@@ -1468,6 +1522,15 @@ impl Interpreter {
                 let handler = compile_handler("<do>", &[], &script.main);
                 self.push_borrowing_frame(handler, false)?;
             }
+            Op::Beep(counted) => {
+                let times = if counted {
+                    to_number(&self.pop()?)?.clamp(0.0, 100.0) as u32
+                } else {
+                    1
+                };
+                host.beep(times);
+            }
+            Op::LockScreen(on) => self.lock_screen = on,
             Op::Cancel => {
                 let id = self.pop()?;
                 // Cancelling a message already sent, or never sent, is fine.
@@ -1500,7 +1563,8 @@ impl Interpreter {
             Op::Bin(op) => {
                 let right = self.pop()?;
                 let left = self.pop()?;
-                let v = binary(op, &left, &right, &self.frame_mut().number_format)?;
+                let frame = self.frame_mut();
+                let v = binary(op, &left, &right, &frame.number_format, frame.text_rules)?;
                 self.push(v);
             }
             Op::Message => {
@@ -1661,12 +1725,18 @@ impl Interpreter {
                 // `value(tExpression)` evaluates xTalk text in the current
                 // handler's variables (DO-2).
                 if wants_value && name.eq_ignore_ascii_case("value") {
-                    if args.len() != 1 {
+                    if args.is_empty() || args.len() > 2 {
                         return Err(XtError::new(format!(
-                            "value expects 1 argument(s) but got {}",
+                            "value expects 1 or 2 argument(s) but got {}",
                             args.len()
                         )));
                     }
+                    // `value(expr, object)`: evaluated as if in that
+                    // object's script, with `me` the object (DO-3).
+                    let context = match args.get(1) {
+                        Some(r) => Some(self.world.lookup_ref(r.text())?),
+                        None => None,
+                    };
                     let source = format!("return {}", args[0].text());
                     let bad = |m: &str| XtError::new(format!("value can't evaluate that: {m}"));
                     let script = parse_script(&source).map_err(|e| bad(&e.message))?;
@@ -1677,7 +1747,11 @@ impl Interpreter {
                         return Err(bad("it is not one expression"));
                     }
                     let handler = compile_handler("<value>", &[], &script.main);
-                    return self.push_borrowing_frame(handler, true);
+                    self.push_borrowing_frame(handler, true)?;
+                    if let Some(obj) = context {
+                        self.frame_mut().me = Some(obj);
+                    }
+                    return Ok(());
                 }
                 // `shell(command)` runs a command and waits for it.
                 if wants_value && name.eq_ignore_ascii_case("shell") {
@@ -1726,6 +1800,7 @@ impl Interpreter {
                         .last()
                         .map(|f| f.number_format.clone())
                         .unwrap_or_default();
+                    let text_rules = self.frames.last().map(|f| f.text_rules).unwrap_or_default();
                     let ctx = builtins::CallContext {
                         handler_name: &handler_name,
                         args: &handler_args,
@@ -1733,6 +1808,7 @@ impl Interpreter {
                         now: host.now(),
                         item_delimiter: &self.item_delimiter,
                         number_format: &number_format,
+                        text_rules,
                     };
                     let value = builtins::call(name, &args, &ctx)?;
                     self.push(value);
@@ -3288,6 +3364,7 @@ impl Interpreter {
         frame.args = args;
         frame.borrows = true;
         frame.number_format = self.frame_mut().number_format.clone();
+        frame.text_rules = self.frame_mut().text_rules;
         self.frames.push(frame);
         Ok(())
     }
@@ -3301,6 +3378,7 @@ impl Interpreter {
                 below.locals = std::mem::take(&mut frame.locals);
                 below.globals = std::mem::take(&mut frame.globals);
                 below.number_format = frame.number_format.clone();
+                below.text_rules = frame.text_rules;
             }
         }
         Some(frame)
@@ -3766,11 +3844,15 @@ pub(crate) fn is_constant(name: &str) -> bool {
     constant(name).is_some()
 }
 
-/// `text` with every `old` replaced by `new`, ignoring case (TXT-1).
-/// Matching is on lowercase text, so it works by characters, not bytes.
-fn replace_ignoring_case(text: &str, old: &str, new: &str) -> String {
+/// `text` with every `old` replaced by `new`, ignoring case unless
+/// `case_sensitive` (TXT-1, TXT-4). Matching is on lowercase text, so it
+/// works by characters, not bytes.
+fn replace_text(text: &str, old: &str, new: &str, case_sensitive: bool) -> String {
     if old.is_empty() {
         return text.to_string();
+    }
+    if case_sensitive {
+        return text.replace(old, new);
     }
     let chars: Vec<char> = text.chars().collect();
     let lower: Vec<char> = text.to_lowercase().chars().collect();
@@ -3800,6 +3882,7 @@ fn sort_pieces(
     keys: &[String],
     by: SortType,
     descending: bool,
+    case_sensitive: bool,
 ) -> Result<Vec<String>, XtError> {
     use std::cmp::Ordering;
     let mut order: Vec<usize> = (0..pieces.len()).collect();
@@ -3811,16 +3894,16 @@ fn sort_pieces(
                 // Text that is not a date goes after the dates.
                 (Some(_), None) => Ordering::Less,
                 (None, Some(_)) => Ordering::Greater,
-                (None, None) => a.to_lowercase().cmp(&b.to_lowercase()),
+                (None, None) => folded(a, case_sensitive).cmp(&folded(b, case_sensitive)),
             },
             SortType::Numeric => match (parse_num(a), parse_num(b)) {
                 (Some(x), Some(y)) => x.partial_cmp(&y).unwrap_or(Ordering::Equal),
                 // Text that is not a number goes after the numbers.
                 (Some(_), None) => Ordering::Less,
                 (None, Some(_)) => Ordering::Greater,
-                (None, None) => a.to_lowercase().cmp(&b.to_lowercase()),
+                (None, None) => folded(a, case_sensitive).cmp(&folded(b, case_sensitive)),
             },
-            _ => a.to_lowercase().cmp(&b.to_lowercase()),
+            _ => folded(a, case_sensitive).cmp(&folded(b, case_sensitive)),
         }
     };
     let key = |i: usize| keys.get(i).map(String::as_str).unwrap_or("");
@@ -3970,18 +4053,46 @@ fn bool_str(b: bool) -> String {
 
 /// Compare numerically if both sides are numbers, otherwise as text without
 /// regard to case (spec EXP-4).
-fn compare(l: &str, r: &str) -> Ordering {
-    match (parse_num(l), parse_num(r)) {
-        (Some(a), Some(b)) => a.partial_cmp(&b).unwrap_or(Ordering::Equal),
-        _ => l.to_lowercase().cmp(&r.to_lowercase()),
+/// `the caseSensitive` and `the wholeMatches` (TXT-4): both false at the
+/// start of every handler, as in LiveCode (as remembered).
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct TextRules {
+    /// Comparisons, `replace`, text sorts, and the offset functions
+    /// respect case.
+    pub case_sensitive: bool,
+    /// `wordOffset`, `itemOffset`, and `lineOffset` need the whole piece
+    /// to match, not just contain the text.
+    pub whole_matches: bool,
+}
+
+/// Text as compared: as it is, or folded to lowercase.
+fn folded(s: &str, case_sensitive: bool) -> std::borrow::Cow<'_, str> {
+    if case_sensitive {
+        std::borrow::Cow::Borrowed(s)
+    } else {
+        std::borrow::Cow::Owned(s.to_lowercase())
     }
 }
 
-fn contains(haystack: &str, needle: &str) -> bool {
-    haystack.to_lowercase().contains(&needle.to_lowercase())
+fn compare(l: &str, r: &str, case_sensitive: bool) -> Ordering {
+    match (parse_num(l), parse_num(r)) {
+        (Some(a), Some(b)) => a.partial_cmp(&b).unwrap_or(Ordering::Equal),
+        _ => folded(l, case_sensitive).cmp(&folded(r, case_sensitive)),
+    }
 }
 
-fn binary(op: BinOp, l: &str, r: &str, fmt: &NumberFormat) -> Result<String, XtError> {
+fn contains(haystack: &str, needle: &str, case_sensitive: bool) -> bool {
+    folded(haystack, case_sensitive).contains(&*folded(needle, case_sensitive))
+}
+
+fn binary(
+    op: BinOp,
+    l: &str,
+    r: &str,
+    fmt: &NumberFormat,
+    rules: TextRules,
+) -> Result<String, XtError> {
+    let case = rules.case_sensitive;
     match op {
         BinOp::Concat => Ok(format!("{l}{r}")),
         BinOp::ConcatSpace => Ok(format!("{l} {r}")),
@@ -3992,15 +4103,15 @@ fn binary(op: BinOp, l: &str, r: &str, fmt: &NumberFormat) -> Result<String, XtE
         | BinOp::IntDiv
         | BinOp::Mod
         | BinOp::Pow => arithmetic(op, l, r, fmt),
-        BinOp::Eq => Ok(bool_str(compare(l, r) == Ordering::Equal)),
-        BinOp::Ne => Ok(bool_str(compare(l, r) != Ordering::Equal)),
-        BinOp::Lt => Ok(bool_str(compare(l, r) == Ordering::Less)),
-        BinOp::Gt => Ok(bool_str(compare(l, r) == Ordering::Greater)),
-        BinOp::Le => Ok(bool_str(compare(l, r) != Ordering::Greater)),
-        BinOp::Ge => Ok(bool_str(compare(l, r) != Ordering::Less)),
-        BinOp::Contains => Ok(bool_str(contains(l, r))),
-        BinOp::IsIn => Ok(bool_str(contains(r, l))),
-        BinOp::IsNotIn => Ok(bool_str(!contains(r, l))),
+        BinOp::Eq => Ok(bool_str(compare(l, r, case) == Ordering::Equal)),
+        BinOp::Ne => Ok(bool_str(compare(l, r, case) != Ordering::Equal)),
+        BinOp::Lt => Ok(bool_str(compare(l, r, case) == Ordering::Less)),
+        BinOp::Gt => Ok(bool_str(compare(l, r, case) == Ordering::Greater)),
+        BinOp::Le => Ok(bool_str(compare(l, r, case) != Ordering::Greater)),
+        BinOp::Ge => Ok(bool_str(compare(l, r, case) != Ordering::Less)),
+        BinOp::Contains => Ok(bool_str(contains(l, r, case))),
+        BinOp::IsIn => Ok(bool_str(contains(r, l, case))),
+        BinOp::IsNotIn => Ok(bool_str(!contains(r, l, case))),
         // Both sides are always evaluated: no short-circuit yet (spec EXP-8 is open).
         BinOp::And => Ok(bool_str(to_bool(l)? && to_bool(r)?)),
         BinOp::Or => {

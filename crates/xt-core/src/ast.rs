@@ -470,6 +470,10 @@ pub enum StmtKind {
     },
     /// `cancel <message id>` (TMR-3)
     Cancel(Expr),
+    /// `beep [n]` (SND-1)
+    Beep(Option<Expr>),
+    /// `lock screen` (true) or `unlock screen` (false) (SCR-1)
+    LockScreen(bool),
     /// `pass mouseUp`
     Pass(String),
     /// `answer "Sure?" with "Yes" or "No"`

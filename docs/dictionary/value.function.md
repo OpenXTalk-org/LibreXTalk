@@ -4,7 +4,7 @@ type: function
 layer: engine
 status: built
 synonyms:
-rules: DO-2
+rules: DO-2, DO-3
 compat: HyperCard, LiveCode
 platforms: all
 ---
@@ -17,11 +17,12 @@ Evaluates xTalk text as an expression, with the current handler's variables.
 
 ```syntax
 value(<expression text>)
+value(<expression text>, <object>)
 ```
 
 ## Description
 
-The text is compiled when `value` runs; a syntax error is a runtime error that `try` catches.
+The text is compiled when `value` runs; a syntax error is a runtime error that `try` catches. With an object, the expression is worked out as if in that object's script: `me` is the object, and its script locals are visible.
 
 ## Examples
 

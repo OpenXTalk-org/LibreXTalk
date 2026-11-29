@@ -105,7 +105,7 @@ test("answer file returns the picked file's name, which open stack can use", asy
 
   const { h, ui } = await host({ file: { name: "from-disk.xtstack.html", text } });
   await h.run(
-    'answer file "Open which stack?" of type "html"\nput it\nopen stack it\nput the name of this stack',
+    'answer file "Open which stack?" of type "html"\nput it\nopen stack it\nput the short name of this stack',
   );
   assert.deepEqual(ui.out, ["from-disk.xtstack.html", "Picked"]);
   assert.deepEqual(ui.seen[0], ["pickFile", "Open which stack?", ["html"]]);
@@ -146,7 +146,7 @@ test("saved stacks are kept in the browser's storage and open again", async () =
 
   // A reload: a new engine and a new library over the same storage.
   const { h, ui } = await host({}, new StackLibrary(storage));
-  await h.run('open stack "kept.xtstack.html"\nput the name of this stack\nput the number of buttons');
+  await h.run('open stack "kept.xtstack.html"\nput the short name of this stack\nput the number of buttons');
   assert.deepEqual(ui.out, ["Kept", "1"]);
 });
 

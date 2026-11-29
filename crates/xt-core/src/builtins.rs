@@ -22,6 +22,8 @@ pub struct CallContext<'a> {
     pub item_delimiter: &'a str,
     /// `the numberFormat` of the calling handler (NUM-1).
     pub number_format: &'a crate::interp::NumberFormat,
+    /// `the caseSensitive` and `the wholeMatches` of the calling handler.
+    pub text_rules: crate::interp::TextRules,
 }
 
 const NAMES: &[&str] = &[
@@ -208,8 +210,16 @@ pub fn call(name: &str, args: &[String], ctx: &CallContext) -> Result<String, Xt
             // the first `skip` characters, counted from there (TXT-3).
             arity(name, args, 2, 3)?;
             let skip = skip_count(name, args)?;
-            let needle = args[0].to_lowercase();
-            let rest: String = args[1].to_lowercase().chars().skip(skip).collect();
+            let case = ctx.text_rules.case_sensitive;
+            let fold = |s: &str| {
+                if case {
+                    s.to_string()
+                } else {
+                    s.to_lowercase()
+                }
+            };
+            let needle = fold(&args[0]);
+            let rest: String = fold(&args[1]).chars().skip(skip).collect();
             if needle.is_empty() {
                 return Ok("0".to_string());
             }
@@ -229,15 +239,33 @@ pub fn call(name: &str, args: &[String], ctx: &CallContext) -> Result<String, Xt
                 "itemoffset" => ChunkKind::Item,
                 _ => ChunkKind::Line,
             };
-            let needle = args[0].to_lowercase();
+            let case = ctx.text_rules.case_sensitive;
+            let fold = |s: &str| {
+                if case {
+                    s.to_string()
+                } else {
+                    s.to_lowercase()
+                }
+            };
+            let needle = fold(&args[0]);
             if needle.is_empty() {
                 return Ok("0".to_string());
             }
             let text = &args[1];
+            // With the wholeMatches, the piece must be the text; otherwise
+            // it need only contain it (TXT-4).
+            let whole = ctx.text_rules.whole_matches;
             let found = crate::chunk::spans(text, kind, ctx.item_delimiter)
                 .into_iter()
                 .skip(skip)
-                .position(|(a, b)| text[a..b].to_lowercase().contains(&needle));
+                .position(|(a, b)| {
+                    let piece = fold(&text[a..b]);
+                    if whole {
+                        piece == needle
+                    } else {
+                        piece.contains(&needle)
+                    }
+                });
             Ok(found.map_or(0, |i| i + 1).to_string())
         }
         "toupper" => {

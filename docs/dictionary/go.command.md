@@ -32,7 +32,7 @@ create card "Two"
 go first card
 put the number of this card
 go next
-put the name of this card
+put the short name of this card
 ```
 
 ```output

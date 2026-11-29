@@ -29,7 +29,7 @@ A new engine starts with one stack named Untitled, holding one background and on
 ## Examples
 
 ```xtalk
-put the name of this stack
+put the short name of this stack
 put the number of stacks
 ```
 

@@ -8,6 +8,33 @@ export class PageUi {
     this.messages = messages;
   }
 
+  /**
+   * `beep` (SND-1): a short tone, `times` times, with Web Audio. Browsers
+   * allow sound only after the person has interacted with the page; before
+   * that, the beep is silent.
+   */
+  beep(times = 1) {
+    try {
+      const Context = globalThis.AudioContext ?? globalThis.webkitAudioContext;
+      if (!Context) return;
+      this.audio ??= new Context();
+      const now = this.audio.currentTime;
+      for (let i = 0; i < Math.min(times, 10); i++) {
+        const start = now + i * 0.2;
+        const tone = this.audio.createOscillator();
+        const gain = this.audio.createGain();
+        tone.frequency.value = 880;
+        gain.gain.setValueAtTime(0.15, start);
+        gain.gain.exponentialRampToValueAtTime(0.001, start + 0.12);
+        tone.connect(gain).connect(this.audio.destination);
+        tone.start(start);
+        tone.stop(start + 0.13);
+      }
+    } catch {
+      // No sound available: a beep is only a courtesy.
+    }
+  }
+
   message(text) {
     const line = document.createElement("div");
     line.className = "message";

@@ -5,7 +5,7 @@ create field "Output"
 set the rect of button "Greet" to "20,20,120,50"
 
 put quote into q
-put "on mouseUp; put " & q & "Hello from" & q & " && the name of me into field " & q & "Output" & q & "; end mouseUp" into tScript
+put "on mouseUp; put " & q & "Hello from" & q & " && the short name of me into field " & q & "Output" & q & "; end mouseUp" into tScript
 set the script of button "Greet" to tScript
 
 send mouseUp to button "Greet"
