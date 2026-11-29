@@ -50,8 +50,16 @@ Three places, one syntax:
 | the standard library | every stack | with the engine (it is the engine's) |
 | a library loaded with `start using` (later) | every stack while loaded | with that library's stack |
 | a stack's own script | that stack and its substacks | with the stack, in its stack file |
+| its own file, `.xtpart` (maintainer, 2026-11-29) | whatever loads it | in that file, and copied into each stack that uses it (below) |
 
 A name may not shadow a core kind (`card`, `stack`, `part`): that is a reserved error when the script loads (5.7). A stack's definition may shadow a library one for that stack only, as handlers do.
+
+**Part files, for sharing (Decided, maintainer 2026-11-29).** A `.xtpart` file is plain xTalk text: one or more `part ... end part` definitions, with any handlers they share, and a header comment naming the part and its version. Proposed details:
+
+- **Loading:** `start using file "counter.xtpart"` loads its definitions for every stack (as a library); `stop using file ...` unloads them. Reading a file goes through the host and the permission check of the user levels (CLAUDE.md 5.21), so a stack can't load part files where files are not allowed.
+- **Stacks stay whole:** when a stack that has instances of a file's kind is saved, the definition's source is copied into the stack file (with the file's name and version), so the stack still opens where the file is not. Loading a newer version of the file replaces the copy for the session, and a warning says so; the stack keeps the copy it was saved with until it is saved again.
+- **One format, one language:** a part file is ordinary xTalk text, readable and diffable, never a compiled binary; a bytecode cache beside it is optional and always rebuilt from the source (5.11).
+- **Sharing more:** later, an extension package (CLAUDE.md section 11) can bundle part files with images and other resources.
 
 Recommendation: definitions are compiled when their script is set or loaded, like handlers; a kind registry (by name, with its plural) replaces the hard-coded `ObjKind` list step by step (section 7).
 
@@ -120,7 +128,7 @@ Recommendation: step 1 first, as its own pull request; steps 2 and 3 after the m
 
 1. **Syntax.** Is the shape in section 1 right? In particular `property <name> default <value> type <type>`, and `contains ... end contains` with `at x,y size w,h`.
 2. **Message path.** Instance script, then definition, then extended definitions, then the owner (section 3): agreed?
-3. **Where definitions live.** Standard library, libraries, and a stack's own script (section 2): enough, or should a definition also be able to live in its own file (`.xtpart`) for sharing?
+3. ~~**Where definitions live.**~~ **Answered (2026-11-29): also in their own files, for sharing.** Section 2 proposes `.xtpart` files of plain xTalk, loaded with `start using file ...` through the host's permission check, and copied into the stacks that use them so a stack stays whole. Do those details suit you?
 4. **Plurals.** Automatic (`Counter` to `Counters`), or declared (`part Mouse plural Mice`)? I suggest automatic, with an optional `plural` to override.
 5. **Changing a definition.** When a stack's definition changes, existing instances keep their children and get any new properties at their defaults. Is that the right default?
 6. **In stack files**, `<xt-part kind="Counter">` (one element for all scripted kinds) or `<xt-counter>` (one per kind)?

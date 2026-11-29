@@ -314,7 +314,7 @@ Questions: the pattern language; optional phrases (as in `speak`); precedence an
 
 ### 5.10 Parts from `part ... end part` definitions (Decided)
 
-**Design draft for review (2026-11-29):** `docs/design/scripted-parts.md` (syntax, where definitions live, the message path through a definition, typed properties, `contains` composition, presentation roles, moving the standard kinds into `stdlib/parts.xt` in three steps, stack files, and six questions for the maintainer).
+**Design draft for review (2026-11-29):** `docs/design/scripted-parts.md` (syntax, where definitions live, the message path through a definition, typed properties, `contains` composition, presentation roles, moving the standard kinds into `stdlib/parts.xt` in three steps, stack files, and six questions for the maintainer). **Answered so far:** definitions can also live in their own files, for sharing (maintainer, 2026-11-29): proposed as `.xtpart` files of plain xTalk, loaded with `start using file ...` through the user-level permission check, and copied into each stack that uses them so it stays whole.
 
 The standard part set (stack, background, card, group, button, field, scrollbar, image, graphic) is **not hard-coded**. The standard library defines each part with the `part ... end part` syntax, and the engine creates the set at startup. The core provides only generic object machinery: the arena, properties, children, scripts, the message path, and presentation-role declarations.
 
