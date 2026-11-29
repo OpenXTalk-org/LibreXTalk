@@ -207,9 +207,14 @@ function applyColors(d, part) {
       d.style.accentColor = c.hilitecolor;
       break;
     case "group":
-      // A group is see-through unless it sets its own backColor.
+      // A group is see-through unless it sets its own backColor, and has
+      // no visible edge unless it sets a borderWidth (BKD-4).
       d.style.color = c.forecolor;
       if (props.backcolor) d.style.background = c.backcolor;
+      {
+        const width = Number(props.borderwidth);
+        if (Number.isFinite(width) && width > 0) d.style.border = `${width}px solid ${c.bordercolor}`;
+      }
       break;
   }
 }
