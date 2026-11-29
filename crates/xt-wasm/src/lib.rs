@@ -92,6 +92,13 @@ impl Host for WebHost {
         self.info.get(key).cloned()
     }
 
+    /// The page's system colors (THM-3), given as host info named
+    /// `color.<role>.light` and `color.<role>.dark`.
+    fn system_color(&mut self, role: &str, dark: bool) -> Option<String> {
+        let mode = if dark { "dark" } else { "light" };
+        self.info.get(&format!("color.{role}.{mode}")).cloned()
+    }
+
     fn screen_rect(&self) -> String {
         let (w, h) = self.screen;
         if w == 0 && h == 0 {

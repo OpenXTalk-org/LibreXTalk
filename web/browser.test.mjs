@@ -196,3 +196,20 @@ send "tick 1" to this card in 100 milliseconds
   await waitForMessage(page, "tick 1");
   await waitForMessage(page, "tick 2");
 });
+
+test("the page gives the engine the browser's selection color", { skip }, async () => {
+  const page = await pageWith(`create field "F"\nput the effective hiliteColor of field "F"`);
+  await page.waitFor(`document.querySelector("#messages .message")`);
+  const [shown] = await messages(page);
+  // The browser's Highlight color, as hex, whatever this browser uses.
+  const highlight = await page.eval(`(() => {
+    const s = document.createElement("span"); s.style.colorScheme = "light"; s.style.color = "Highlight";
+    document.body.append(s); const c = getComputedStyle(s).color; s.remove(); return c; })()`);
+  // A translucent color keeps its alpha (0 to 1 here, 00 to FF in hex).
+  const [r, g, b, a] = highlight.match(/[\d.]+/g).map(Number);
+  const channels = a !== undefined && a < 1 ? [r, g, b, Math.round(a * 255)] : [r, g, b];
+  const hex = "#" + channels.map((n) => Math.round(n).toString(16).padStart(2, "0").toUpperCase()).join("");
+  assert.equal(shown, hex);
+  // The card itself is still drawn with the built-in theme.
+  assert.ok(await page.eval(`document.querySelector(".xt-card").style.background !== ""`));
+});
