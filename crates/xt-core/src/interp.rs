@@ -1195,7 +1195,7 @@ impl Interpreter {
                     let value = if prop == "stackappearance" {
                         self.effective_appearance(id, host)
                     } else {
-                        self.world.effective_color(id, prop)?
+                        self.effective_color(id, prop, host)?
                     };
                     self.push(value);
                 } else if let Some((owner, handler)) =
@@ -3125,6 +3125,25 @@ impl Interpreter {
             }
         }
         Some(frame)
+    }
+
+    /// The color an object actually uses (THM-1, THM-2): the nearest one
+    /// set along its color chain, else its theme color: the color of the
+    /// role this property plays for this kind, in light or dark.
+    fn effective_color(
+        &self,
+        id: ObjId,
+        prop: &str,
+        host: &mut dyn Host,
+    ) -> Result<String, XtError> {
+        if let Some(set) = self.world.inherited_color(id, prop)? {
+            return Ok(set);
+        }
+        let kind = self.world.get(id).map(|o| o.kind).ok_or_else(object_gone)?;
+        let canonical = crate::objects::canonical_prop(&prop.to_lowercase());
+        let role = crate::theme::role_for(kind, &canonical);
+        let dark = self.effective_appearance(id, host) == "dark";
+        Ok(crate::theme::default_color(role, dark).to_string())
     }
 
     /// `light` or `dark` for an object (THM-4): its stack's stackAppearance,

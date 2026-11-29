@@ -825,11 +825,12 @@ impl World {
         chain
     }
 
-    /// The color an object actually uses for `prop` (THM-1): its own if
-    /// set, else the nearest one set along its color chain, else empty
-    /// (the theme's color, once themes exist, 5.25 step 3). `prop` may be a
-    /// synonym (`textColor`). An error if `prop` is not a color.
-    pub fn effective_color(&self, id: ObjId, prop: &str) -> Result<String, XtError> {
+    /// The color set for `prop` nearest along an object's color chain
+    /// (THM-1): its own if set, else its groups', card's, background's, or
+    /// stack's; `None` when nothing sets it, and the theme decides (THM-2).
+    /// `prop` may be a synonym (`textColor`). An error if `prop` is not a
+    /// color.
+    pub fn inherited_color(&self, id: ObjId, prop: &str) -> Result<Option<String>, XtError> {
         let key = canonical_prop(&prop.to_lowercase());
         let kind = self.get(id).ok_or_else(gone)?.kind;
         if !is_color_prop(kind, &key) {
@@ -840,11 +841,11 @@ impl World {
         for owner in self.color_chain(id) {
             if let Some(v) = self.get(owner).and_then(|o| o.props.get(&key)) {
                 if !v.text().is_empty() {
-                    return Ok(v.text().to_string());
+                    return Ok(Some(v.text().to_string()));
                 }
             }
         }
-        Ok(String::new())
+        Ok(None)
     }
 
     pub fn stack_of(&self, id: ObjId) -> Option<ObjId> {
