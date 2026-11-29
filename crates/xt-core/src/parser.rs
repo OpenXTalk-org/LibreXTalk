@@ -84,6 +84,9 @@ const LEVELS: &[&[(&str, BinOp)]] = &[
         ("is not in", BinOp::IsNotIn),
         ("is in", BinOp::IsIn),
         ("contains", BinOp::Contains),
+        // LiveCode's (OPR-2).
+        ("begins with", BinOp::BeginsWith),
+        ("ends with", BinOp::EndsWith),
         ("<=", BinOp::Le),
         (">=", BinOp::Ge),
         ("<", BinOp::Lt),
@@ -463,6 +466,56 @@ impl Parser {
         match self.tokens.get(self.pos + offset).map(|t| &t.kind) {
             Some(TokenKind::Str(_)) | Some(TokenKind::Number(_)) => true,
             Some(TokenKind::Op(o)) => o.as_str() == "(",
+            // A bare word names the object too, as in HyperTalk and
+            // LiveCode: a variable's value, or the word itself when it
+            // isn't one (`stack revTools`) (OBJ-19). Not a word that can
+            // follow an object in the grammar.
+            Some(TokenKind::Word(w)) => {
+                !self.operator_at(offset)
+                    && kind_of_word(w).is_none()
+                    && chunk_kind_of(w).is_none()
+                    && !is_constant(w)
+                    && !matches!(
+                        w.to_lowercase().as_str(),
+                        "of" | "in"
+                            | "from"
+                            | "into"
+                            | "after"
+                            | "before"
+                            | "to"
+                            | "then"
+                            | "else"
+                            | "and"
+                            | "or"
+                            | "not"
+                            | "is"
+                            | "contains"
+                            | "div"
+                            | "mod"
+                            | "with"
+                            | "without"
+                            | "by"
+                            | "as"
+                            | "at"
+                            | "for"
+                            | "until"
+                            | "while"
+                            | "using"
+                            | "end"
+                            | "id"
+                            | "the"
+                            | "me"
+                            | "times"
+                            | "seconds"
+                            | "second"
+                            | "ticks"
+                            | "tick"
+                            | "milliseconds"
+                            | "millisecond"
+                            | "secs"
+                            | "sec"
+                    )
+            }
             _ => false,
         }
     }
@@ -958,6 +1011,9 @@ impl Parser {
     fn parse_repeat(&mut self) -> Result<StmtKind, XtError> {
         let kind = if self.is_word("forever") {
             self.pos += 1;
+            RepeatKind::Forever
+        } else if self.is_line_end() {
+            // A bare `repeat` repeats forever, as in LiveCode (CTL-11).
             RepeatKind::Forever
         } else if self.is_word("while") {
             self.pos += 1;
@@ -1741,6 +1797,20 @@ impl Parser {
             }
             "answer" => {
                 self.pos += 1;
+                // LiveCode's icon word: `answer warning "Careful"`. The
+                // dialog's icon is the host's choice, so it is read and
+                // set aside (DLG-5).
+                if (self.is_word("warning")
+                    || self.is_word("information")
+                    || self.is_word("question")
+                    || self.is_word("error"))
+                    && !self.is_line_end_at(1)
+                    && !self.operator_at(1)
+                    && !self.is_op_at(1, "&")
+                    && !self.is_op_at(1, "&&")
+                {
+                    self.pos += 1;
+                }
                 if let Some(form) = self.dialog_form_at(false) {
                     return self.parse_dialog(form);
                 }
@@ -1812,7 +1882,7 @@ impl Parser {
                         return Err(self.err_here("Expected 'to' here"));
                     }
                     self.pos += 1;
-                    let value = self.parse_expr()?;
+                    let value = self.parse_value_list()?;
                     return Ok(StmtKind::SetObjProp {
                         prop,
                         target,
@@ -1823,7 +1893,7 @@ impl Parser {
                     return Err(self.err_here("Expected 'to' here"));
                 }
                 self.pos += 1;
-                let value = self.parse_expr()?;
+                let value = self.parse_value_list()?;
                 Ok(StmtKind::Set { prop, value })
             }
             // `save` and `open` are statements only when `stack` follows,
@@ -2049,6 +2119,26 @@ impl Parser {
                     };
                     continue;
                 }
+                // `is [not] among the items|words|lines|chars of x` (OPR-3)
+                let negate = self.is_word_at(1, "not");
+                let at = if negate { 2 } else { 1 };
+                if self.is_word("is")
+                    && self.is_word_at(at, "among")
+                    && self.is_word_at(at + 1, "the")
+                    && self.chunk_kind_at(at + 2).is_some()
+                    && self.is_word_at(at + 3, "of")
+                {
+                    let kind = self.chunk_kind_at(at + 2).unwrap_or(ChunkKind::Item);
+                    self.pos += at + 4;
+                    let haystack = self.parse_binary(level + 1)?;
+                    left = Expr::Among {
+                        needle: Box::new(left),
+                        kind,
+                        haystack: Box::new(haystack),
+                        negate,
+                    };
+                    continue;
+                }
                 if let Some((check, negate, width)) = self.is_a_type_at() {
                     self.pos += width;
                     left = Expr::IsType {
@@ -2103,6 +2193,27 @@ impl Parser {
             TokenKind::Word(w) => {
                 // `url "file:notes.txt"` (URL-1): only with a value after it,
                 // so a variable named `url` still works.
+                // `there is a|an|no <object>`, `there is not a <object>`
+                // (OBJ-20), as in HyperTalk and LiveCode.
+                if w.eq_ignore_ascii_case("there") && self.is_word_at(1, "is") {
+                    let save = self.pos;
+                    self.pos += 2;
+                    let mut negate = false;
+                    if self.is_word("not") {
+                        self.pos += 1;
+                        negate = true;
+                    }
+                    if self.is_word("no") {
+                        self.pos += 1;
+                        negate = !negate;
+                    } else if self.is_word("a") || self.is_word("an") {
+                        self.pos += 1;
+                    }
+                    if let Some(spec) = self.try_parse_object()? {
+                        return Ok(Expr::ThereIs { spec, negate });
+                    }
+                    self.pos = save;
+                }
                 if w.eq_ignore_ascii_case("url") && self.url_follows() {
                     self.pos += 1;
                     return Ok(Expr::Url(Box::new(self.parse_primary()?)));
@@ -2397,7 +2508,10 @@ impl Parser {
         } else {
             None
         };
+        let typed =
+            |p: &Self| p.is_word("with") && (p.is_word_at(1, "type") || p.is_word_at(1, "filter"));
         let default = if self.is_word("with")
+            && !typed(self)
             && !matches!(form, DialogForm::AnswerEffect | DialogForm::AnswerRecord)
         {
             self.pos += 1;
@@ -2406,6 +2520,12 @@ impl Parser {
             None
         };
         let mut types = Vec::new();
+        // LiveCode's `with type "JSON Files|json|JSON"`, any number of
+        // times (DLG-4).
+        while matches!(form, DialogForm::AnswerFile | DialogForm::AskFile) && typed(self) {
+            self.pos += 2;
+            types.push(self.parse_expr()?);
+        }
         if form == DialogForm::AnswerFile && self.is_word("of") && self.is_word_at(1, "type") {
             self.pos += 2;
             loop {
@@ -2424,6 +2544,28 @@ impl Parser {
             default,
             types,
         })
+    }
+
+    /// A value for `set ... to`: one expression, or several separated by
+    /// commas, joined with commas, as LiveCode allows (`set the rect of
+    /// tStack to 100, 100, tRight, tBottom`) (SET-1).
+    fn parse_value_list(&mut self) -> Result<Expr, XtError> {
+        let mut value = self.parse_expr()?;
+        while self.is_op(",") {
+            self.pos += 1;
+            let next = self.parse_expr()?;
+            let joined = Expr::Binary {
+                op: BinOp::Concat,
+                left: Box::new(value),
+                right: Box::new(Expr::Literal(",".to_string())),
+            };
+            value = Expr::Binary {
+                op: BinOp::Concat,
+                left: Box::new(joined),
+                right: Box::new(next),
+            };
+        }
+        Ok(value)
     }
 
     /// After `of` or `to`: an object, or any expression that holds a reference.

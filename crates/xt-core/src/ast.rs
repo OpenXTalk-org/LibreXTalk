@@ -16,9 +16,11 @@ pub enum BinOp {
     Gt,
     Le,
     Ge,
-    Contains, // a contains b
-    IsIn,     // a is in b
-    IsNotIn,  // a is not in b
+    Contains,   // a contains b
+    BeginsWith, // a begins with b (OPR-2)
+    EndsWith,   // a ends with b (OPR-2)
+    IsIn,       // a is in b
+    IsNotIn,    // a is not in b
     And,
     Or,
     /// `a ^ b`: a raised to the power b (OPR-1).
@@ -155,6 +157,18 @@ pub enum Expr {
         descending: bool,
         by: SortType,
         key: Option<Box<Expr>>,
+    },
+    /// `x is among the items of y`, `is not among the lines of` (OPR-3).
+    Among {
+        needle: Box<Expr>,
+        kind: ChunkKind,
+        haystack: Box<Expr>,
+        negate: bool,
+    },
+    /// `there is a button "OK"`, `there is no card 9` (OBJ-20).
+    ThereIs {
+        spec: ObjSpec,
+        negate: bool,
     },
     /// `url "file:notes.txt"`: what a file or URL holds (URL-1).
     Url(Box<Expr>),

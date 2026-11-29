@@ -838,11 +838,20 @@ fn read_control(r: &mut Reader, cx: &mut Cx) -> Result<(PartNode, bool), XtError
             Ok((node, false))
         }
         28 => {
+            // A LiveCode Builder widget: its kind and its saved state are
+            // kept as properties, so nothing is lost and a libreXTalk part
+            // definition can take them up later (OXT-7).
             let kind = r.string()?;
-            read_typed_value(r)?;
+            let state = read_typed_value(r)?;
             let mut node = node_of("part", &c, cx);
+            set(&mut node, "widgetkind", kind.clone());
+            if !state.text().is_empty() || state.is_array() {
+                node.props.push(("widgetstate".to_string(), state));
+            }
             read_props(r, &mut node)?;
-            cx.notes.push(format!("A widget ({kind}) became a plain part: its extension isn't part of libreXTalk"));
+            cx.notes.push(format!(
+                "A widget ({kind}) became a plain part, with its kind and saved state kept as its widgetKind and widgetState: libreXTalk doesn't run LiveCode Builder"
+            ));
             Ok((node, false))
         }
         16 => {

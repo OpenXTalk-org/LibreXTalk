@@ -255,6 +255,19 @@ pub enum Op {
     UsingFile {
         start: bool,
     },
+    /// Pop the haystack and the needle; push whether the needle is one of
+    /// the haystack's pieces of this kind (OPR-3).
+    Among {
+        kind: ChunkKind,
+        negate: bool,
+    },
+    /// Start or end looking for an object without failing (OBJ-20): while
+    /// probing, a missing object gives an empty reference.
+    Probe(bool),
+    /// Pop a reference; push whether it names an object (OBJ-20).
+    Exists {
+        negate: bool,
+    },
     /// Pop a url; push what it holds (URL-1).
     ReadUrl,
     /// Pop the url and the value; write the value there (URL-2).
@@ -1475,6 +1488,12 @@ impl Compiler {
                 self.expr(url);
                 self.emit(Op::ReadUrl);
             }
+            Expr::ThereIs { spec, negate } => {
+                self.emit(Op::Probe(true));
+                self.obj_spec(spec);
+                self.emit(Op::Probe(false));
+                self.emit(Op::Exists { negate: *negate });
+            }
             Expr::Now(format) => {
                 self.emit(Op::Now(*format));
             }
@@ -1548,6 +1567,19 @@ impl Compiler {
                 self.expr(value);
                 self.emit(Op::IsType {
                     check: *check,
+                    negate: *negate,
+                });
+            }
+            Expr::Among {
+                needle,
+                kind,
+                haystack,
+                negate,
+            } => {
+                self.expr(needle);
+                self.expr(haystack);
+                self.emit(Op::Among {
+                    kind: *kind,
                     negate: *negate,
                 });
             }

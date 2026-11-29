@@ -6864,3 +6864,58 @@ fn an_imported_stack_keeps_scripts_it_cant_compile_and_notes_them() {
     tree.id = 78;
     assert!(interp.import_stack(&tree).is_err());
 }
+
+#[test]
+fn livecode_forms_bare_object_names_answer_icons_and_there_is() {
+    // OBJ-19: a bare word names an object (its own name when it isn't a
+    // variable, a variable's value when it is).
+    let src = "create stack \"revTools\"\nput the short name of stack revTools\nput \"revTools\" into tName\nput the short name of stack tName";
+    assert_eq!(run(src), vec!["revTools", "revTools"]);
+    // DLG-5: answer's icon word is read and set aside.
+    let mut host = Capture::default();
+    Interpreter::new()
+        .run_source("answer warning \"Careful\"\nput warning & \"!\"", &mut host)
+        .unwrap();
+    assert_eq!(host.prompts, vec!["Careful|OK"]);
+    assert_eq!(host.out, vec!["warning!"]);
+    // OBJ-20: there is a / there is no.
+    let src = "create button \"OK\"\nput there is a button \"OK\"\nput there is no button \"OK\"\nput there is a card 9\nput there is not a field 1 of card 9";
+    assert_eq!(run(src), vec!["true", "false", "false", "true"]);
+}
+
+#[test]
+fn answer_file_takes_livecode_type_descriptions() {
+    // DLG-4: `with type "label|extensions|mac types"`, repeatable.
+    let mut host = Capture::default();
+    Interpreter::new()
+        .run_source(
+            "answer file \"Pick\" with type \"JSON Files|json|JSON\" with type \"Text|txt,md|TEXT\"",
+            &mut host,
+        )
+        .unwrap();
+    assert_eq!(host.dialogs, vec!["AnswerFile|Pick||json/txt/md"]);
+}
+
+#[test]
+fn more_livecode_forms_from_real_stacks() {
+    // OPR-2: begins with, ends with; FN-1: len.
+    assert_eq!(
+        run("put \"rgb(1,2,3)\" begins with \"RGB(\"\nput \"notes.txt\" ends with \".md\"\nput len(\"abc\")"),
+        vec!["true", "false", "3"]
+    );
+    // OPR-3: is [not] among the items|words|lines|chars of.
+    assert_eq!(
+        run("put \"b\" is among the items of \"a,b,c\"\nput \"x\" is not among the words of \"a x\"\nput \"Two\" is among the lines of (\"one\" & return & \"two\")"),
+        vec!["true", "false", "true"]
+    );
+    // CTL-11: a bare repeat repeats forever.
+    assert_eq!(
+        run("put 0 into n\nrepeat\n  add 1 to n\n  if n = 3 then exit repeat\nend repeat\nput n"),
+        vec!["3"]
+    );
+    // SET-1: a comma list as the value of set.
+    assert_eq!(
+        run("create button\nput 10 into r\nset the rect of button 1 to 0, 0, r, (r * 2)\nput the rect of button 1"),
+        vec!["0,0,10,20"]
+    );
+}
