@@ -284,7 +284,7 @@ fn bit(flags: u32, n: u32) -> bool {
     flags & (1 << n) != 0
 }
 
-fn read_common(r: &mut Reader, cx: &mut Cx) -> Result<Common, XtError> {
+fn read_common(r: &mut Reader, cx: &mut Cx, tag: u8) -> Result<Common, XtError> {
     let id = r.u32()?;
     let name = text(r, cx)?;
     let flags = r.u32()?;
@@ -372,7 +372,14 @@ fn read_common(r: &mut Reader, cx: &mut Cx) -> Result<Common, XtError> {
                 .get(end + 1..block.len().saturating_sub(1))
                 .unwrap_or(&[]);
         }
-        read_extended(block, cx)?;
+        // The block's length is known, so a block this reader can't make
+        // sense of never derails the rest of the file: it is noted instead.
+        if read_extended(block, cx, tag).is_err() {
+            cx.notes.push(
+                "Some objects' extra settings couldn't be checked for behaviors or effects"
+                    .to_string(),
+            );
+        }
     } else if cx.version < 7000 && bit(af, 8) {
         // A long script, moved out of field 5 (AF_LONG_SCRIPT).
         let n = r.u32()? as usize;
@@ -395,6 +402,15 @@ fn read_common(r: &mut Reader, cx: &mut Cx) -> Result<Common, XtError> {
         rect: [left, top, left + width, top + height],
         custom,
     })
+}
+
+/// With `XT_OXT_TRACE` set, print each record as it is read (for working
+/// out a stack that doesn't read; off otherwise).
+fn trace(line: impl FnOnce() -> String) {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    if *ON.get_or_init(|| std::env::var_os("XT_OXT_TRACE").is_some()) {
+        eprintln!("oxt: {}", line());
+    }
 }
 
 /// A string in the file's own form: modern (7000 and later) or legacy.
@@ -511,17 +527,38 @@ fn read_tag(r: &mut Reader) -> Result<(u32, usize), XtError> {
 
 /// The extended block: the type section is skipped; the object section is
 /// checked for what libreXTalk can't keep (a behavior, effects, themes).
-fn read_extended(block: &[u8], cx: &mut Cx) -> Result<(), XtError> {
+fn read_extended(block: &[u8], cx: &mut Cx, tag: u8) -> Result<(), XtError> {
     let mut r = Reader::new(block);
-    if block.len() < 4 {
+    // Some type sections start with data before their tag (the document's
+    // type-section table): a button's hover icon id, an image's resize
+    // quality.
+    match tag {
+        8 => {
+            r.take(4)?;
+        }
+        14 => {
+            r.take(1)?;
+        }
+        28 => {
+            // A widget has no type section.
+            return read_object_section(&mut r, cx);
+        }
+        _ => {}
+    }
+    if block.len() < r.pos + 4 {
         return Ok(());
     }
     let (_, length) = read_tag(&mut r)?;
     r.take(length)?;
-    if r.pos + 4 > block.len() {
+    read_object_section(&mut r, cx)
+}
+
+/// The object section of an extended block: what it says isn't kept.
+fn read_object_section(r: &mut Reader, cx: &mut Cx) -> Result<(), XtError> {
+    if r.peek().is_none() || r.pos + 4 > r.bytes.len() {
         return Ok(());
     }
-    let (flags, _) = read_tag(&mut r)?;
+    let (flags, _) = read_tag(r)?;
     if flags & (1 << 1) != 0 {
         cx.notes
             .push("Behaviors aren't kept: libreXTalk has no behaviors yet".to_string());
@@ -615,7 +652,7 @@ fn read_stack(r: &mut Reader, cx: &mut Cx) -> Result<PartNode, XtError> {
     if r.u8()? != 3 {
         return Err(corrupted());
     }
-    let c = read_common(r, cx)?;
+    let c = read_common(r, cx, 3)?;
     r.take(4)?; // two empty legacy strings
     r.u32()?; // icon id
     let title = if !bit(c.flags, 25) {
@@ -681,7 +718,7 @@ fn read_stack(r: &mut Reader, cx: &mut Cx) -> Result<PartNode, XtError> {
         match r.peek() {
             Some(4) => {
                 r.u8()?;
-                let cc = read_common(r, cx)?;
+                let cc = read_common(r, cx, 4)?;
                 let mut card = node_of("card", &cc, cx);
                 if bit(cc.flags, 13) {
                     // traversalOn is meaningless for a card; nothing to keep
@@ -786,9 +823,17 @@ fn assemble(
 
 /// One control record: (node, whether it is a background group).
 fn read_control(r: &mut Reader, cx: &mut Cx) -> Result<(PartNode, bool), XtError> {
+    let at = r.pos;
     let tag = r.u8()?;
-    let c = read_common(r, cx)?;
+    let c = read_common(r, cx, tag)?;
     let f = c.flags;
+    trace(|| {
+        let bits: Vec<u32> = (0..32).filter(|k| f >> k & 1 == 1).collect();
+        format!(
+            "{at:#x} record {tag}, id {}, {:?}, flags {bits:?}, tail at {:#x}",
+            c.id, c.name, r.pos
+        )
+    });
     match tag {
         8 => {
             let mut node = node_of("button", &c, cx);
@@ -1123,11 +1168,20 @@ fn read_paragraph(r: &mut Reader, cx: &mut Cx) -> Result<String, XtError> {
         if bit(flags, 3) {
             r.u16()?;
         }
+        // A color, then (bits 18 and 20) its old color-name string, which
+        // the document says is read and thrown away; observed to sit right
+        // after its color.
         if bit(flags, 14) {
             r.take(6)?;
         }
+        if bit(flags, 18) {
+            text(r, cx)?;
+        }
         if bit(flags, 17) {
             r.take(6)?;
+        }
+        if bit(flags, 20) {
+            text(r, cx)?;
         }
         if bit(flags, 16) {
             r.u16()?;
