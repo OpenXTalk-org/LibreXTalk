@@ -3573,7 +3573,10 @@ impl Interpreter {
                 None => self.load_part_file(name, source)?,
             }
         }
-        let (stack, scripts) = self.world.import_stack(tree)?;
+        self.world.import_notes = tree.imported.then(Vec::new);
+        let imported = self.world.import_stack(tree);
+        notes.extend(self.world.import_notes.take().unwrap_or_default());
+        let (stack, scripts) = imported?;
         for (id, text) in scripts {
             if let Err(e) = self.set_script(id, &text) {
                 if tree.imported {
