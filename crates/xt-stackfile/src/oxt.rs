@@ -868,34 +868,52 @@ fn read_control(r: &mut Reader, cx: &mut Cx) -> Result<(PartNode, bool), XtError
             r.u8()?; // family and menuButton
             let mode = r.u8()?;
             let style = f & 7;
-            let (style_name, menu_mode) = match style {
-                0 => ("standard", None),
-                3 => ("checkbox", None),
-                5 => ("menu", Some(mode)),
+            // Button styles in flag bits 0-2 (observed): 0 is standard,
+            // opaque, shadow, or transparent, told apart by the border (5),
+            // opaque (6), and shadow (7) flags.
+            let style_name = match style {
+                0 if bit(f, 7) => "shadow",
+                0 if bit(f, 5) => "standard",
+                0 if bit(f, 6) => "opaque",
+                0 => "transparent",
+                1 => "roundRect",
+                3 => "checkbox",
+                4 => "radioButton",
+                5 => "menu",
+                7 => "rectangle",
                 other => {
                     cx.notes.push(format!(
                         "A button style libreXTalk doesn't know yet (style {other}) became standard"
                     ));
-                    ("standard", None)
+                    "standard"
                 }
             };
             if style_name != "standard" {
                 set(&mut node, "style", style_name);
             }
-            // Menu modes on disk (observed): 0 pulldown, 8 tabbed. A tabbed
-            // menu with items stores its menuHistory next.
-            match menu_mode {
-                Some(8) => {
-                    set(&mut node, "menumode", "tabbed");
-                    if !menu.is_empty() {
-                        set(&mut node, "menuhistory", r.u16()?.to_string());
+            // Menu modes on disk (observed): 1 tabbed, 6 pulldown, 7 popup,
+            // 8 option, 9 cascade, 10 comboBox; 0 for buttons that aren't
+            // menus. An option or tabbed menu with items stores its
+            // menuHistory next.
+            if style == 5 {
+                let name = match mode {
+                    1 => "tabbed",
+                    6 | 0 => "pulldown",
+                    7 => "popup",
+                    8 => "option",
+                    9 => "cascade",
+                    10 => "comboBox",
+                    m => {
+                        return Err(XtError::new(format!(
+                            "This stack has a menu button mode libreXTalk can't read yet (mode {m}; see docs/design/oxt-import.md, 3a)"
+                        )))
                     }
+                };
+                if name != "pulldown" {
+                    set(&mut node, "menumode", name);
                 }
-                Some(0) | None => {}
-                Some(m) => {
-                    return Err(XtError::new(format!(
-                        "This stack has a menu button mode libreXTalk can't read yet (mode {m}; see docs/design/oxt-import.md, 3a)"
-                    )))
+                if matches!(mode, 1 | 8) && !menu.is_empty() {
+                    set(&mut node, "menuhistory", r.u16()?.to_string());
                 }
             }
             set(&mut node, "text", menu);
@@ -1000,11 +1018,51 @@ fn read_control(r: &mut Reader, cx: &mut Cx) -> Result<(PartNode, bool), XtError
             if line != 1 {
                 set(&mut node, "linesize", line.to_string());
             }
+            // Graphic styles in flag bits 0-2 (observed), each with the
+            // data the document lists for it.
+            let read_points = |r: &mut Reader| -> Result<String, XtError> {
+                let n = r.u16()?;
+                let mut lines = Vec::new();
+                for _ in 0..n {
+                    let x = r.u16()? as i16;
+                    let y = r.u16()? as i16;
+                    lines.push(format!("{x},{y}"));
+                }
+                Ok(lines.join("\n"))
+            };
             match f & 7 {
                 0 => {}
+                1 => {
+                    set(&mut node, "style", "roundRect");
+                    set(&mut node, "roundradius", r.u16()?.to_string());
+                }
                 4 => {
                     set(&mut node, "style", "oval");
                     r.take(4)?;
+                }
+                5 => {
+                    set(&mut node, "style", "regular");
+                    set(&mut node, "polysides", r.u16()?.to_string());
+                }
+                kind @ (2 | 3 | 6) => {
+                    if kind == 2 {
+                        // A polygon's markers come first.
+                        r.u16()?; // markerLineSize
+                        read_points(r)?;
+                    }
+                    r.u16()?; // arrowSize
+                    let points = read_points(r)?;
+                    let name = match kind {
+                        2 => "polygon",
+                        3 => "curve",
+                        _ => "line",
+                    };
+                    set(&mut node, "style", name);
+                    set(&mut node, "points", points);
+                    cx.notes.push(
+                        "Lines, polygons, curves, and regular shapes keep their points but are drawn as rectangles for now"
+                            .to_string(),
+                    );
                 }
                 other => {
                     return Err(XtError::new(format!(

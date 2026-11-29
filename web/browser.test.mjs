@@ -47,10 +47,10 @@ async function pageWith(script) {
 }
 
 const messages = (page) => page.eval(`[...document.querySelectorAll("#messages .message")].map((m) => m.textContent)`);
-async function waitForMessage(page, text) {
+async function waitForMessage(page, text, timeout = 5000) {
   await page.waitFor(
     `[...document.querySelectorAll("#messages .message")].some((m) => m.textContent === ${JSON.stringify(text)})`,
-    { what: `the message "${text}"` },
+    { what: `the message "${text}"`, timeout },
   );
 }
 
@@ -414,8 +414,10 @@ set the rect of button "Go" to "10,150,110,174"
 set the script of button "Go" to "on mouseUp; start player 1; end mouseUp"`);
   // Started from a real click: browsers play only after the person acts.
   await page.click(".xt-button");
-  await waitForMessage(page, "callback");
-  await waitForMessage(page, "stopped at 1");
+  // Real playback: on a busy CI machine with no sound device it can start
+  // late, so these waits are generous.
+  await waitForMessage(page, "callback", 20000);
+  await waitForMessage(page, "stopped at 1", 20000);
   const duration = await page.eval(`document.querySelector("video.xt-player-media").duration`);
   assert.equal(Math.round(duration), 1);
 });
