@@ -16,6 +16,7 @@ libreXTalk is a clean-room implementation: it is written from published document
 
 | Source | License / status | Use |
 |---|---|---|
+| X11 color names (`rgb.txt`, X.Org) | X11/MIT license | Docs only: the names and 8-bit values in `crates/xt-core/src/color.rs`, written from memory of the list (facts, not copied text); MetaCard's color names come from it. To check value by value against the file. 2026-11-29. |
 | `HyperTalk.g4` in antlr/grammars-v4 | MIT, copyright 2017 Matt DeFano (file header) | Read for design: precedence order, chunk forms, command list. Not copied. Note: it treats most keywords as reserved, is ASCII-only for identifiers, and is case-sensitive, so it is a checklist, not a lexer spec. |
 | HyperTalk BNF on jaedworks.com (Appendix D of *HyperTalk 2.2: The Book*) | No license stated. Book content. | Docs only. Cross-check syntax across HyperTalk 1.2.5 and 2.2. Has OCR typos. Do not copy lists into the repo. |
 | Oracle Media Objects MediaTalk Reference (hypercard.org) | Copyright 1995 Oracle; posted for educational and historical purposes | Docs only. Ideas: tabular chunks, `member` chunks, explicit custom properties (`add property`), lifecycle and introspection, z-order commands, `exit to top`. |

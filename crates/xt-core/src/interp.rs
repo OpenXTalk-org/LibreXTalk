@@ -650,6 +650,7 @@ impl Interpreter {
                     let v = host.screen_rect();
                     self.push(v);
                 }
+                "colornames" => self.push(crate::color::names()),
                 "pendingmessages" => {
                     let v = self.pending_messages(host.now());
                     self.push(v);

@@ -1989,6 +1989,7 @@ impl Parser {
                 | "openstacks"
                 | "screenrect"
                 | "pendingmessages"
+                | "colornames"
         ) {
             self.pos += 1;
             return Ok(Expr::The(name));

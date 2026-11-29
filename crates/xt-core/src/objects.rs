@@ -180,6 +180,9 @@ const STACK_PROPS: &[PropDef] = &[
     // What the window frame shows (WIN-7): `default` (by mode), empty for
     // no frame, or a list of title, close, minimize, maximize.
     pd("decorations", "default"),
+    // Light or dark (THM-4): `system` follows the systemAppearance;
+    // `light` or `dark` keeps that look whatever the system uses.
+    pd("stackappearance", "system"),
 ];
 const BACKGROUND_PROPS: &[PropDef] = &[pd("cantdelete", "false")];
 const CARD_PROPS: &[PropDef] = &[pd("cantdelete", "false"), pd("marked", "false")];
@@ -231,8 +234,6 @@ const GRAPHIC_PROPS: &[PropDef] = &[
     pd("visible", "true"),
     pd("style", "rectangle"),
     pd("linesize", "1"),
-    pd("forecolor", ""),
-    pd("backcolor", ""),
 ];
 
 const PART_PROPS: &[PropDef] = &[pd("rect", "0,0,100,100"), pd("visible", "true")];
@@ -240,6 +241,50 @@ const PART_PROPS: &[PropDef] = &[pd("rect", "0,0,100,100"), pd("visible", "true"
 // need binary values. Until then a clip holds only its settings.
 const AUDIOCLIP_PROPS: &[PropDef] = &[pd("loudness", "100")];
 const VIDEOCLIP_PROPS: &[PropDef] = &[pd("framerate", "0"), pd("scale", "1")];
+
+/// The color properties every visible part has (CLR-5, 5.25), as in
+/// LiveCode. They are not in the prototype tables: unset means *inherit*,
+/// so a color is stored only once a script sets one.
+pub const COLOR_PROPS: [&str; 8] = [
+    "forecolor",
+    "backcolor",
+    "hilitecolor",
+    "bordercolor",
+    "topcolor",
+    "bottomcolor",
+    "shadowcolor",
+    "focuscolor",
+];
+
+/// The canonical name of a property, from a lowercase name: synonyms that
+/// xTalk scripts commonly use become the one name the engine stores
+/// (PRP-8). As remembered from LiveCode's and HyperTalk's documentation;
+/// check against OXT's. British spellings (`colour`) are accepted for every
+/// color.
+pub fn canonical_prop(key: &str) -> String {
+    // `colour` only within the color names, so a custom property such as
+    // `myColour` keeps its own name.
+    let american = key.replace("colour", "color");
+    let canonical = match american.as_str() {
+        "foregroundcolor" | "textcolor" => "forecolor",
+        "backgroundcolor" => "backcolor",
+        "highlightcolor" | "highlitecolor" => "hilitecolor",
+        "highlight" | "highlighted" | "hilited" => "hilite",
+        k if COLOR_PROPS.contains(&k) => k,
+        _ => return key.to_string(),
+    };
+    canonical.to_string()
+}
+
+/// Does this kind have colors? Every kind that is drawn, or holds parts
+/// that are; not the resource kinds (clips).
+pub fn has_colors(kind: ObjKind) -> bool {
+    !matches!(kind, ObjKind::AudioClip | ObjKind::VideoClip)
+}
+
+fn is_color_prop(kind: ObjKind, key: &str) -> bool {
+    has_colors(kind) && COLOR_PROPS.contains(&key)
+}
 
 fn prototype_props(kind: ObjKind) -> &'static [PropDef] {
     match kind {
@@ -409,6 +454,7 @@ fn is_builtin_prop(kind: ObjKind, key: &str) -> bool {
             | "loc"
             | "location"
     ) || prototype_props(kind).iter().any(|d| d.name == key)
+        || is_color_prop(kind, key)
 }
 
 impl World {
@@ -419,7 +465,7 @@ impl World {
         let Some(obj) = self.get(id) else {
             return false;
         };
-        let key = key.to_lowercase();
+        let key = canonical_prop(&key.to_lowercase());
         !is_builtin_prop(obj.kind, &key)
             && !matches!(
                 key.as_str(),
@@ -1011,7 +1057,7 @@ impl World {
 
     pub fn get_prop(&self, id: ObjId, name: &str) -> Result<String, XtError> {
         let obj = self.get(id).ok_or_else(gone)?;
-        let key = name.to_lowercase();
+        let key = canonical_prop(&name.to_lowercase());
         match key.as_str() {
             "id" => return Ok(obj.id.to_string()),
             "number" => return Ok(self.number_of(id).to_string()),
@@ -1049,7 +1095,7 @@ impl World {
     /// one (PRP-3), and text for everything else.
     pub fn get_prop_value(&self, id: ObjId, name: &str) -> Result<Value, XtError> {
         let obj = self.get(id).ok_or_else(gone)?;
-        let key = name.to_lowercase();
+        let key = canonical_prop(&name.to_lowercase());
         if let Some(value) = obj.props.get(&key).filter(|v| v.is_array()) {
             return Ok(value.clone());
         }
@@ -1063,7 +1109,7 @@ impl World {
         let Value::Array(_) = &value else {
             return self.set_prop(id, name, value.text());
         };
-        let key = name.to_lowercase();
+        let key = canonical_prop(&name.to_lowercase());
         let kind = self.get(id).ok_or_else(gone)?.kind;
         if is_builtin_prop(kind, &key) {
             return Err(XtError::new(format!(
@@ -1093,7 +1139,7 @@ impl World {
     }
 
     pub fn set_prop(&mut self, id: ObjId, name: &str, value: &str) -> Result<(), XtError> {
-        let key = name.to_lowercase();
+        let key = canonical_prop(&name.to_lowercase());
         let kind = self.get(id).ok_or_else(gone)?.kind;
         if matches!(key.as_str(), "id" | "number" | "owner") {
             return Err(XtError::new(format!(
@@ -1135,6 +1181,32 @@ impl World {
             if let Some(obj) = self.get_mut(id) {
                 obj.props
                     .insert("rect".to_string(), Value::from(format_rect(updated)));
+            }
+            return Ok(());
+        }
+        // A color (CLR-5): checked, then kept as written, so `navy` reads
+        // back as `navy`. Empty removes it: the part inherits again.
+        if is_color_prop(kind, &key) {
+            let text = value.trim();
+            crate::color::parse(text)?;
+            if let Some(obj) = self.get_mut(id) {
+                if text.is_empty() {
+                    obj.props.remove(&key);
+                } else {
+                    obj.props.insert(key, Value::from(text));
+                }
+            }
+            return Ok(());
+        }
+        if key == "stackappearance" && kind == ObjKind::Stack {
+            let v = value.trim().to_lowercase();
+            if !matches!(v.as_str(), "system" | "light" | "dark") {
+                return Err(XtError::new(format!(
+                    "The stackAppearance is system, light, or dark, not \"{value}\""
+                )));
+            }
+            if let Some(obj) = self.get_mut(id) {
+                obj.props.insert(key, Value::from(v));
             }
             return Ok(());
         }

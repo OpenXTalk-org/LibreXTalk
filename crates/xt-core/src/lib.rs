@@ -9,6 +9,7 @@
 mod ast;
 mod builtins;
 mod chunk;
+pub mod color;
 mod compile;
 mod error;
 mod interp;
