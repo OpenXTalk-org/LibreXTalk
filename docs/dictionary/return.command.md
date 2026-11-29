@@ -16,8 +16,11 @@ Ends a handler; in a function, gives its value; in a command handler, sets `the 
 ## Syntax
 
 ```syntax
-return [<value>]
+return [<value>] [for error | for value]
 ```
+
+`for error` and `for value`, from LiveCode, are read as a plain `return` for now (HND-18, Provisional: LiveCode puts a `for value` result in `it`).
+
 
 ## Examples
 

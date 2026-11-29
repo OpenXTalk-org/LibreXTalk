@@ -230,6 +230,11 @@ impl Host for StdoutHost {
         fs::metadata(local_path(path)).is_ok_and(|m| if folder { m.is_dir() } else { m.is_file() })
     }
 
+    /// `$HOME` (ENV-1): this process's environment.
+    fn env_var(&mut self, name: &str) -> Option<String> {
+        std::env::var(name).ok()
+    }
+
     /// `create folder` (URL-5): with the folders above it, like `mkdir -p`.
     fn create_folder(&mut self, path: &str) -> Result<(), XtError> {
         fs::create_dir_all(local_path(path))

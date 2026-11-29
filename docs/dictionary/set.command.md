@@ -18,6 +18,8 @@ Sets a property of an object, or a global property such as the itemDelimiter.
 ```syntax
 set the <property> of <object> to <value>
 set the <property> to <value>
+set the "<property>" of <object> to <value>
+set <property>[<key>] of <object> to <value>
 ```
 
 ## Description

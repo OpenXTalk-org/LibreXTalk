@@ -175,6 +175,13 @@ pub trait Host {
         false
     }
 
+    /// An environment variable of the program, for `$NAME` (ENV-1). The
+    /// default knows none, so it is empty.
+    fn env_var(&mut self, name: &str) -> Option<String> {
+        let _ = name;
+        None
+    }
+
     /// Make a folder, and the folders above it that are missing (URL-5).
     /// The engine has checked permission. The default can't.
     fn create_folder(&mut self, path: &str) -> Result<(), XtError> {
@@ -2529,6 +2536,15 @@ impl Interpreter {
                     if let Some(obj) = context {
                         self.frame_mut().me = Some(obj);
                     }
+                    return Ok(());
+                }
+                // `$HOME` (ENV-1).
+                if name == "$env" {
+                    let value = args
+                        .first()
+                        .and_then(|n| host.env_var(n.text()))
+                        .unwrap_or_default();
+                    self.push(Value::from(value));
                     return Ok(());
                 }
                 // `shell(command)` runs a command and waits for it.

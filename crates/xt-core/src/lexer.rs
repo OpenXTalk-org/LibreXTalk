@@ -156,6 +156,18 @@ fn lex_line(
             }
             let text: String = chars[start..i].iter().collect();
             push(tokens, TokenKind::Word(text), line, start, i);
+        } else if c == '$'
+            && chars
+                .get(i + 1)
+                .is_some_and(|c| c.is_alphabetic() || *c == '_')
+        {
+            // `$HOME`: an environment variable (ENV-1), one word with its `$`.
+            i += 1;
+            while i < chars.len() && (chars[i].is_alphanumeric() || chars[i] == '_') {
+                i += 1;
+            }
+            let text: String = chars[start..i].iter().collect();
+            push(tokens, TokenKind::Word(text), line, start, i);
         } else if c == ';' {
             // A semicolon ends a statement, just as a newline does, so
             // `put 1; put 2` is two statements (spec LEX-8).

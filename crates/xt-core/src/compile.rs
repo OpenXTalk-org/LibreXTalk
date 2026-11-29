@@ -968,6 +968,7 @@ impl Compiler {
                     self.emit(Op::Select(Some((kind, has_to, w.point))));
                 }
             },
+            StmtKind::Nothing => {}
             StmtKind::CreateFolder(path) => {
                 self.expr(path);
                 self.emit(Op::CreateFolder);
