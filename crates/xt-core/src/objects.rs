@@ -242,12 +242,13 @@ const PART_PROPS: &[PropDef] = &[pd("rect", "0,0,100,100"), pd("visible", "true"
 const AUDIOCLIP_PROPS: &[PropDef] = &[pd("loudness", "100")];
 const VIDEOCLIP_PROPS: &[PropDef] = &[pd("framerate", "0"), pd("scale", "1")];
 
-/// The color properties every visible part has (CLR-5, 5.25), as in
-/// LiveCode. They are not in the prototype tables: unset means *inherit*,
+/// The color properties every visible part has (CLR-5, 5.25): LiveCode's
+/// eight, with `foregroundColor` and `backgroundColor` as the canonical
+/// names of the first two (`foreColor` and `backColor` are synonyms). They are not in the prototype tables: unset means *inherit*,
 /// so a color is stored only once a script sets one.
 pub const COLOR_PROPS: [&str; 8] = [
-    "forecolor",
-    "backcolor",
+    "foregroundcolor",
+    "backgroundcolor",
     "hilitecolor",
     "bordercolor",
     "topcolor",
@@ -266,8 +267,11 @@ pub fn canonical_prop(key: &str) -> String {
     // `myColour` keeps its own name.
     let american = key.replace("colour", "color");
     let canonical = match american.as_str() {
-        "foregroundcolor" | "textcolor" => "forecolor",
-        "backgroundcolor" => "backcolor",
+        // foregroundColor and backgroundColor are the canonical names
+        // (maintainer, 2026-11-29); the short forms are from earlier
+        // xTalks such as SuperCard.
+        "forecolor" | "textcolor" => "foregroundcolor",
+        "backcolor" => "backgroundcolor",
         "highlightcolor" | "highlitecolor" => "hilitecolor",
         "highlight" | "highlighted" | "hilited" => "hilite",
         k if COLOR_PROPS.contains(&k) => k,

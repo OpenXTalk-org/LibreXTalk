@@ -131,8 +131,8 @@ function describePart(part, originLeft, originTop) {
       d.tag = "div";
       const style = String(props.style ?? "rectangle").toLowerCase();
       const line = Number(props.linesize ?? 1);
-      d.style.border = `${Number.isFinite(line) ? line : 1}px solid ${cssColor(props.forecolor) || "currentColor"}`;
-      const fill = cssColor(props.backcolor);
+      d.style.border = `${Number.isFinite(line) ? line : 1}px solid ${cssColor(props.foregroundcolor) || "currentColor"}`;
+      const fill = cssColor(props.backgroundcolor);
       if (fill) d.style.background = fill;
       if (style === "oval") d.style.borderRadius = "50%";
       if (style === "roundrect") d.style.borderRadius = "8px";
