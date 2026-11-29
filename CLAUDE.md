@@ -685,7 +685,7 @@ Two models, one set of menus underneath. Both are as remembered from LiveCode's 
 - (`switch` is done, CTL-9; arrays are done, including array properties and saving them in stack files: the value type, subscripts, keys, element counts, `is an array`, `repeat for each key|element`, `delete variable`, literals, `split`/`combine`; section 7).
 - The rest of the standard library layer (step 1 is built, 5.3): native module registry, protected names, `setProp` from `set the NAME`, the refactor into `librextalk-*` crates.
 - `dispatch`. (Timers and arguments on `send` are done, TMR-1 to TMR-5.)
-- `byte` chunks, tabular chunks, `^`, block comments `/* */` (the spec lists them; the lexer does not support them), date and time formatting (`the date`, `the time`).
+- `byte` chunks, tabular chunks, date and time formatting (`the date`, `the time`). (`^` and `/* */` are done.)
 - Toolkit trait and any GUI. Scripted `part` definitions. The binary `.xtstack` form, binary data in stack files, and substacks (the text form `.xtstack.html` is done, 5.17). Extension ABI and FFI. Packager. Legacy import.
 - Strict and lenient modes, reserved words, protected names and reserved errors, syntax declarations, `part` definitions (the object kinds are still hard-coded in `objects.rs`), the bytecode cache, dialect profiles, and stack file import and export.
 - Color inheritance, `the effective ...`, the light and dark themes, and drawing colors other than a graphic's (5.25, steps 2 to 6; the color properties themselves are done).
@@ -702,7 +702,7 @@ The full spec lives in two Claude Docs documents that the other account cannot o
 - UTF-8, case-insensitive. Identifiers: letters, digits, underscore; start with a letter or underscore.
 - **Currently no reserved words** (the direction has changed, see 5.8). A word means something only where the grammar expects it. The parser uses context and limited backtracking within one statement. Example: `word` and `line` are chunk types in `word 2 of x` and ordinary variables in `put word into line`.
 - Strings are double-quoted, on one line, with no escapes. Use constants for special characters.
-- Comments: `--` and `#` to end of line. The spec also lists `/* */` (not implemented).
+- Comments: `--` and `#` to end of line, and `/* ... */` inside a line or across lines; an unclosed one is incomplete input (LEX-9, built 2026-11-29).
 - A **newline or a semicolon ends a statement** (outside strings and comments). `¬` at the end of a line continues it. So `repeat 3 times; put "hi"; end repeat` is valid.
 - Numbers: decimal, optional fraction; no exponent notation.
 
@@ -715,7 +715,7 @@ The full spec lives in two Claude Docs documents that the other account cannot o
 - A variable never assigned **evaluates to its own name** (classic HyperTalk), so `put banana` shows `banana`.
 - Constants (case-insensitive, **cannot be assigned**, take precedence over variables): `empty`, `true`, `false`, `pi`, `space`, `tab`, `comma`, `colon`, `slash`, `backslash`, `quote`, `return`, `cr`, `linefeed`, `lf` (all one newline, a line feed, not a carriage return, to match OpenXTalk and xBuilder), `crlf`, `formfeed` (12), `eof` (4), `null` (0). Planned: `up`, `down`, `zero` to `ten`.
 
-**Operators (loosest to tightest)**: `or`; `and`; `=`, `<>`, `is`, `is not`; `<`, `>`, `<=`, `>=`, `contains`, `is in`, `is not in`; `&`, `&&` (adds a space); `+`, `-`; `*`, `/`, `div`, `mod`; unary `-` and `not`. `and` and `or` evaluate both sides. Comparison is numeric when both sides are numbers, otherwise case-insensitive text. Word operators are recognized only in operator position.
+**Operators (loosest to tightest)**: `or`; `and`; `=`, `<>`, `is`, `is not`, and the checks `is [not] a number | integer | point | rect | boolean | color` and `is [not] an array` (TYP-1); `<`, `>`, `<=`, `>=`, `contains`, `is in`, `is not in`; `&`, `&&` (adds a space); `+`, `-`; `*`, `/`, `div`, `mod`; `^` (OPR-1); unary `-` and `not`. `and` and `or` evaluate both sides. Comparison is numeric when both sides are numbers, otherwise case-insensitive text. Word operators are recognized only in operator position.
 
 **Chunk expressions**
 
@@ -769,9 +769,9 @@ The full spec lives in two Claude Docs documents that the other account cannot o
 
 **Open (also tracked in the Dialect Spec)**
 
-1. Associativity of `^`; whether `not` binds as tightly as unary minus (currently it does).
+1. ~~Associativity of `^`; whether `not` binds as tightly as unary minus.~~ **Decided (2026-11-29), following HyperTalk's precedence table:** `^` binds tighter than `*` and looser than unary minus and `not` (so `-2^2` is 4), and runs left to right like every xTalk operator (`2^3^2` is 64); `not` binds as tightly as unary minus.
 2. Number formatting rules for very large and very small values; exponent notation.
-3. `//` as a comment form; block comments `/* */` (maintainer added to spec; not implemented).
+3. `//` as a comment form (open). Block comments `/* */` are built (LEX-9).
 4. Whether a user handler may shadow a built-in command.
 5. Boolean strictness; case-sensitive comparison design.
 6. Missing properties: empty (current) or error.

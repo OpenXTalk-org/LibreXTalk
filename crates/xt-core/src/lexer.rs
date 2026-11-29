@@ -35,9 +35,12 @@ pub struct Token {
 
 pub fn lex(src: &str) -> Result<Vec<Token>, XtError> {
     let mut tokens = Vec::new();
+    // Inside a `/* ... */` comment, which may span lines (LEX-9)? Holds
+    // the line it began on.
+    let mut block: Option<usize> = None;
     for (line_no, text) in src.lines().enumerate() {
         let chars: Vec<char> = text.chars().collect();
-        let continued = lex_line(&chars, line_no, &mut tokens)?;
+        let continued = lex_line(&chars, line_no, &mut tokens, &mut block)?;
         if !continued {
             tokens.push(Token {
                 kind: TokenKind::Newline,
@@ -46,6 +49,13 @@ pub fn lex(src: &str) -> Result<Vec<Token>, XtError> {
                 len: 0,
             });
         }
+    }
+    if let Some(start) = block {
+        // Unfinished: the prompt asks for more lines.
+        return Err(XtError::incomplete(
+            start,
+            "This comment is missing its closing */",
+        ));
     }
     Ok(tokens)
 }
@@ -70,14 +80,31 @@ fn two_char_op(c: char, next: Option<char>) -> Option<&'static str> {
 }
 
 /// Lex one line. Returns true if the line continues on the next one.
-fn lex_line(chars: &[char], line: usize, tokens: &mut Vec<Token>) -> Result<bool, XtError> {
+fn lex_line(
+    chars: &[char],
+    line: usize,
+    tokens: &mut Vec<Token>,
+    block: &mut Option<usize>,
+) -> Result<bool, XtError> {
     let mut i = 0;
     while i < chars.len() {
         let c = chars[i];
         let start = i;
         let next = chars.get(i + 1).copied();
 
-        if c.is_whitespace() {
+        if block.is_some() {
+            // Inside a block comment: skip to its `*/`, if this line has it.
+            if c == '*' && next == Some('/') {
+                *block = None;
+                i += 2;
+            } else {
+                i += 1;
+            }
+        } else if c == '/' && next == Some('*') {
+            // `/* ... */` is a comment, here or across lines (LEX-9).
+            *block = Some(line);
+            i += 2;
+        } else if c.is_whitespace() {
             i += 1;
         } else if c == '¬' {
             return Ok(true);
@@ -130,7 +157,7 @@ fn lex_line(chars: &[char], line: usize, tokens: &mut Vec<Token>) -> Result<bool
                 start + 2,
             );
             i += 2;
-        } else if "+-*/&(),=<>[]{}:".contains(c) {
+        } else if "+-*/^&(),=<>[]{}:".contains(c) {
             push(tokens, TokenKind::Op(c.to_string()), line, start, start + 1);
             i += 1;
         } else if c == '≤' || c == '≥' || c == '≠' {

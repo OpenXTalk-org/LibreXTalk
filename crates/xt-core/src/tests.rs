@@ -5102,3 +5102,47 @@ fn a_change_of_appearance_sends_a_message_to_the_current_card() {
     quiet.system_appearance_changed().unwrap();
     quiet.run_to_end(&mut host).unwrap();
 }
+
+// ----- ^, block comments, and type checks (OPR-1, LEX-9, TYP-1) ---------------
+
+#[test]
+fn powers_bind_tighter_than_times_and_run_left_to_right() {
+    let script = "put 2 ^ 10\nput 2 * 3 ^ 2\nput -2 ^ 2\nput 2 ^ 3 ^ 2\nput 9 ^ 0.5\nput (2 ^ -1)";
+    assert_eq!(run(script), vec!["1024", "18", "4", "64", "3", "0.5"]);
+    let err = run_err("put -8 ^ 0.5");
+    assert!(err.message.contains("no number"), "{}", err.message);
+}
+
+#[test]
+fn block_comments_may_sit_inside_a_line_or_span_lines() {
+    let script = "put 1 /* one */ + 2\n/* a comment\nover lines */\nput \"a/*b\" -- not a comment in a string\nput 4";
+    assert_eq!(run(script), vec!["3", "a/*b", "4"]);
+    let err = crate::parse_script("put 1\n/* never closed\nput 2").unwrap_err();
+    assert!(err.incomplete, "the prompt asks for more lines");
+}
+
+#[test]
+fn values_can_be_checked_for_their_type() {
+    let script = r##"
+-- `&&` binds tighter than `is`, so each check is in parentheses.
+put (3.5 is a number) && ("x" is a number) && (empty is a number)
+put (3 is an integer) && (3.0 is an integer) && (3.5 is an integer)
+put ("10,20" is a point) && ("10,20,30,40" is a rect) && ("1,2,3" is a point)
+put ("TRUE" is a boolean) && ("yes" is a boolean)
+put ("navy" is a color) && ("#F00" is a colour) && ("blurple" is a color)
+put "x" is not a number
+put a is a
+"##;
+    assert_eq!(
+        run(script),
+        vec![
+            "true false false",
+            "true true false",
+            "true true false",
+            "true false",
+            "true true false",
+            "true",
+            "true"
+        ]
+    );
+}
