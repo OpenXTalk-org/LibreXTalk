@@ -74,6 +74,19 @@ set the rect of button "Inside" of group "Box" to "60,70,160,94"
   assert.deepEqual(parts[0].children[0].box, { left: 10, top: 20, width: 100, height: 24 });
 });
 
+test("a group shows an edge only with a borderWidth", async () => {
+  // BKD-4: a plain group has no visible edge; one with a borderWidth does.
+  const { e } = await engineWith(`
+create group "Plain"
+create group "Boxed"
+set the borderWidth of group "Boxed" to 2
+set the borderColor of group "Boxed" to "#00FF00"
+`);
+  const byName = Object.fromEntries(describeView(e.view()).parts.map((p) => [p.name, p]));
+  assert.equal(byName.Plain.style.border, undefined);
+  assert.equal(byName.Boxed.style.border, "2px solid #00FF00");
+});
+
 test("background parts come first, behind the card's", async () => {
   const { e } = await engineWith(`
 create button "Front"

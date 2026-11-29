@@ -116,7 +116,7 @@ label.xt-button { display: flex; align-items: center; gap: 4px; }
 .xt-field { border: 1px solid #b8b8be; border-radius: 3px; background: #ffffff; color: #1d1d1f; padding: 3px; resize: none; }
 .xt-field::selection { background: var(--xt-selection, Highlight); }
 .xt-image:not(img) { border: 1px dashed #b8b8be; }
-.xt-group { border: 1px dotted #c8c8cc; }
+.xt-group { border: 0; }
 .card-name { color: var(--muted); font-size: 13px; margin-left: 8px; font-weight: normal; text-transform: none; letter-spacing: 0; }
 
 dialog::backdrop { background: rgb(0 0 0 / .35); }
