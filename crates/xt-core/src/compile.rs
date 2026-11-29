@@ -247,6 +247,13 @@ pub enum Op {
     IsArray {
         negate: bool,
     },
+    /// Pop a stack reference; add it to or remove it from the libraries
+    /// (LIB-7).
+    UsingStack {
+        start: bool,
+    },
+    /// Set the tool (TL-1).
+    Choose(String),
     /// Pop a reference; start or stop that player (PRT-11).
     StartStop {
         start: bool,
@@ -877,6 +884,13 @@ impl Compiler {
                 self.emit(Op::SendSystem("closeCard".to_string()));
                 self.emit(Op::SendSystem("openCard".to_string()));
             }
+            StmtKind::UsingStack { target, start } => {
+                self.obj_spec(target);
+                self.emit(Op::UsingStack { start: *start });
+            }
+            StmtKind::Choose(tool) => {
+                self.emit(Op::Choose(tool.clone()));
+            }
             StmtKind::StartStop { target, start } => {
                 self.obj_spec(target);
                 self.emit(Op::StartStop { start: *start });
@@ -1360,10 +1374,22 @@ impl Compiler {
                 self.expr(inner);
                 self.emit(Op::Not);
             }
-            Expr::Binary { op, left, right } => {
-                self.expr(left);
-                self.expr(right);
-                self.emit(Op::Bin(*op));
+            Expr::Binary { .. } => {
+                // A long chain such as `"a" & cr & "b" & ...` nests to the
+                // left: walk it with a loop, so thousands of links (observed:
+                // a widget's base64 in an 850-line expression) don't use the
+                // Rust stack (CMP-1). The bytecode is the same.
+                let mut chain = Vec::new();
+                let mut node = e;
+                while let Expr::Binary { op, left, right } = node {
+                    chain.push((*op, right.as_ref()));
+                    node = left;
+                }
+                self.expr(node);
+                for (op, right) in chain.into_iter().rev() {
+                    self.expr(right);
+                    self.emit(Op::Bin(op));
+                }
             }
             // `binaryDecode(formats, data, tA, tB, ...)` writes into its
             // variables, so it can't be an ordinary call (BIN-11).

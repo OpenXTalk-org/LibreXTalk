@@ -6919,3 +6919,40 @@ fn more_livecode_forms_from_real_stacks() {
         vec!["0,0,10,20"]
     );
 }
+
+#[test]
+fn start_using_stack_adds_a_library_to_the_message_path() {
+    // LIB-7: after the object chain, before the standard library.
+    let src = r#"
+create stack "Lib"
+set the script of stack "Lib" to "on libraryStack" & return & "put " & quote & "loaded" & quote & return & "end libraryStack" & return & "function greet p" & return & "return " & quote & "hi " & quote & " & p" & return & "end greet"
+create stack "Main"
+start using stack "Lib"
+put greet("Ada")
+put the stacksInUse
+stop using stack "Lib"
+try
+  put greet("Ada")
+catch e
+  put "gone"
+end try
+"#;
+    assert_eq!(run(src), vec!["loaded", "hi Ada", "Lib", "gone"]);
+    // TL-1: choose ... tool and the tool.
+    assert_eq!(
+        run("put the tool\nchoose pointer tool\nput the tool"),
+        vec!["browse tool", "pointer tool"]
+    );
+}
+
+#[test]
+fn a_very_long_chain_of_operators_compiles() {
+    // CMP-1: a widget's base64 in a real stack was an 850-line chain of
+    // `&`; compiling it must not run out of stack.
+    let mut src = String::from("put \"x\"");
+    for _ in 0..5000 {
+        src.push_str(" & \"x\"");
+    }
+    src.push_str(" into t\nput the length of t");
+    assert_eq!(run(&src), vec!["5001"]);
+}

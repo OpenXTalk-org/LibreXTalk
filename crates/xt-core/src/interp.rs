@@ -511,6 +511,11 @@ pub struct Interpreter {
     granted: Vec<String>,
     /// Looking for an object for `there is a` (OBJ-20).
     probing: bool,
+    /// Stacks in use as libraries (LIB-7), in the order they were added.
+    using: Vec<ObjId>,
+    /// `the tool` (TL-1): there are no editing tools yet, so it is only
+    /// remembered.
+    tool: String,
     /// Part files loaded with `start using file` or carried by an opened
     /// stack (PRT-7, PRT-8): lowercase file name -> (name, source).
     part_files: HashMap<String, (String, Rc<str>)>,
@@ -610,6 +615,8 @@ impl Interpreter {
             user_level: 6,
             granted: Vec::new(),
             probing: false,
+            using: Vec::new(),
+            tool: "browse tool".to_string(),
             part_files: HashMap::new(),
             // Seeded from the host's clock on the first `run`.
             rng: 0,
@@ -869,6 +876,18 @@ impl Interpreter {
                 }
                 "twelvehourtime" => self.push(bool_text(self.twelve_hour)),
                 "lockscreen" => self.push(bool_text(self.lock_screen)),
+                "tool" => {
+                    let v = self.tool.clone();
+                    self.push(v);
+                }
+                "stacksinuse" => {
+                    let names: Vec<String> = self
+                        .using
+                        .iter()
+                        .map(|s| self.world.get_prop(*s, "name").unwrap_or_default())
+                        .collect();
+                    self.push(names.join("\n"));
+                }
                 "userlevel" => {
                     let v = self.effective_level(host);
                     self.push(v.to_string());
@@ -967,6 +986,12 @@ impl Interpreter {
                     self.item_delimiter = v;
                 } else if name == "userlevel" {
                     self.set_user_level(value.text(), host)?;
+                } else if name == "tool" {
+                    let mut tool = value.text().trim().to_lowercase();
+                    if !tool.ends_with(" tool") {
+                        tool.push_str(" tool");
+                    }
+                    self.tool = tool;
                 } else if name == "casesensitive" || name == "wholematches" {
                     let on = match value.text().trim().to_lowercase().as_str() {
                         "true" => true,
@@ -1185,6 +1210,25 @@ impl Interpreter {
                 let n = value.as_array().map_or(0, |a| a.len());
                 self.push(n.to_string());
             }
+            Op::UsingStack { start } => {
+                let text = self.pop()?;
+                let id = self.world.lookup_ref(&text)?;
+                if self.world.get(id).map(|o| o.kind) != Some(ObjKind::Stack) {
+                    return Err(XtError::new("start using needs a stack"));
+                }
+                let was = self.using.contains(&id);
+                self.using.retain(|s| *s != id);
+                // `libraryStack` and `releaseStack`, as LiveCode sends.
+                if start {
+                    self.using.push(id);
+                    if !was {
+                        self.send_message(id, "libraryStack", true)?;
+                    }
+                } else if was {
+                    self.send_message(id, "releaseStack", true)?;
+                }
+            }
+            Op::Choose(tool) => self.tool = tool,
             Op::StartStop { start } => {
                 let text = self.pop()?;
                 let id = self.world.lookup_ref(&text)?;
@@ -2376,6 +2420,13 @@ impl Interpreter {
                         return Some((Some(obj), Rc::clone(handler)));
                     }
                 }
+            }
+        }
+        // Stacks in use as libraries (LIB-7), most recent first, with
+        // `me` the library stack.
+        for &lib in self.using.iter().rev() {
+            if let Some(handler) = self.world.get(lib).and_then(|o| o.handlers.get(&lname)) {
+                return Some((Some(lib), Rc::clone(handler)));
             }
         }
         self.loose_or_library(&lname)

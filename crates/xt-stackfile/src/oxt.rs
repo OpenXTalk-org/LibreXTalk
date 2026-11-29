@@ -187,16 +187,11 @@ pub fn read_header(bytes: &[u8]) -> Result<Header, XtError> {
 /// (`docs/design/oxt-import.md` 3a).
 pub fn read_binary(bytes: &[u8]) -> Result<PartNode, XtError> {
     let header = read_header(bytes)?;
-    if header.version < 7000 {
-        return Err(XtError::new(format!(
-            "This stack uses file format {}; libreXTalk reads format 7000 and later so far. Save it again in a recent OpenXTalk to update it",
-            header.version
-        )));
-    }
     let mut r = Reader::new(bytes);
     r.pos = header.stack_at;
     let mut cx = Cx {
         version: header.version,
+        mac_roman: header.mac_roman,
         notes: Vec::new(),
         fonts: Vec::new(),
         stopped_early: false,
@@ -246,9 +241,11 @@ fn sort_props(node: &mut PartNode) {
 /// What reading one file needs to remember.
 struct Cx {
     version: u32,
+    /// 8-bit text is MacRoman, else Latin-1 (formats below 7000).
+    mac_roman: bool,
     notes: Vec<String>,
-    /// The stack's font table: (font, size, style).
-    fonts: Vec<(String, u16, u16)>,
+    /// The stack's font table: (font, size, style, tagged unicode).
+    fonts: Vec<(String, u16, u16, bool)>,
     /// Reading stopped on purpose (at clips, which aren't read yet).
     stopped_early: bool,
 }
@@ -268,6 +265,8 @@ struct Common {
     /// The eight colors by property name, as `#RRGGBB` or a color name.
     colors: Vec<(&'static str, String)>,
     rect: [i32; 4],
+    /// Below 7000: the unnamed custom property set, from the header.
+    custom: Vec<(String, Value)>,
 }
 
 const COLOR_NAMES: [&str; 8] = [
@@ -287,7 +286,7 @@ fn bit(flags: u32, n: u32) -> bool {
 
 fn read_common(r: &mut Reader, cx: &mut Cx) -> Result<Common, XtError> {
     let id = r.u32()?;
-    let name = r.string()?;
+    let name = text(r, cx)?;
     let flags = r.u32()?;
     let font = if bit(flags, 3) {
         let index = r.u16()?;
@@ -297,7 +296,7 @@ fn read_common(r: &mut Reader, cx: &mut Cx) -> Result<Common, XtError> {
         None
     };
     let script = if bit(flags, 4) {
-        r.string()?
+        text(r, cx)?
     } else {
         String::new()
     };
@@ -307,7 +306,7 @@ fn read_common(r: &mut Reader, cx: &mut Cx) -> Result<Common, XtError> {
     let which: Vec<usize> = (0..8).filter(|b| dflags & (1 << b) != 0).collect();
     for k in 0..count as usize {
         let (red, green, blue) = (r.u16()?, r.u16()?, r.u16()?);
-        let named = r.string()?;
+        let named = text(r, cx)?;
         let value = if named.is_empty() {
             format!("#{:02X}{:02X}{:02X}", red >> 8, green >> 8, blue >> 8)
         } else {
@@ -330,6 +329,11 @@ fn read_common(r: &mut Reader, cx: &mut Cx) -> Result<Common, XtError> {
     let top = r.u16()? as i16 as i32;
     let width = i32::from(r.u16()?);
     let height = i32::from(r.u16()?);
+    // Below 7000, the unnamed custom property set sits here (field 11).
+    let mut custom = Vec::new();
+    if cx.version < 7000 && bit(af, 15) {
+        custom = read_legacy_array(r, cx)?;
+    }
     if bit(af, 14) {
         r.u8()?;
     }
@@ -337,7 +341,11 @@ fn read_common(r: &mut Reader, cx: &mut Cx) -> Result<Common, XtError> {
         r.u8()?;
     }
     if bit(af, 12) {
-        let tip = r.string()?;
+        let tip = if (5500..7000).contains(&cx.version) {
+            legacy_utf8(r)?
+        } else {
+            text(r, cx)?
+        };
         if !tip.is_empty() {
             cx.notes.push("Tooltips aren't kept yet".to_string());
         }
@@ -348,15 +356,35 @@ fn read_common(r: &mut Reader, cx: &mut Cx) -> Result<Common, XtError> {
     if bit(af, 10) {
         r.u8()?;
     }
+    let mut script = script;
     if bit(af, 4) {
         let n = r.u32()? as usize;
-        let block = r.take(n)?;
+        let mut block = r.take(n)?;
+        if cx.version < 7000 {
+            // Below 7000 the block starts with the script, NUL-terminated,
+            // and ends with one more NUL.
+            let end = block.iter().position(|&b| b == 0).unwrap_or(block.len());
+            let moved = native(&block[..end], cx.mac_roman);
+            if !moved.is_empty() {
+                script = moved;
+            }
+            block = block
+                .get(end + 1..block.len().saturating_sub(1))
+                .unwrap_or(&[]);
+        }
         read_extended(block, cx)?;
+    } else if cx.version < 7000 && bit(af, 8) {
+        // A long script, moved out of field 5 (AF_LONG_SCRIPT).
+        let n = r.u32()? as usize;
+        let bytes = r.take(n)?;
+        script = native(bytes.strip_suffix(&[0]).unwrap_or(bytes), cx.mac_roman);
     }
-    if bit(af, 5) {
-        r.u8()?;
+    if cx.version >= 2700 {
+        if bit(af, 5) {
+            r.u8()?;
+        }
+        r.u8()?; // the restrictions byte, ignored as the document says
     }
-    r.u8()?; // the restrictions byte, ignored as the document says
     Ok(Common {
         id,
         name,
@@ -365,7 +393,108 @@ fn read_common(r: &mut Reader, cx: &mut Cx) -> Result<Common, XtError> {
         script,
         colors,
         rect: [left, top, left + width, top + height],
+        custom,
     })
+}
+
+/// A string in the file's own form: modern (7000 and later) or legacy.
+fn text(r: &mut Reader, cx: &Cx) -> Result<String, XtError> {
+    if cx.version >= 7000 {
+        return r.string();
+    }
+    let n = r.u16()? as usize;
+    let bytes = r.take(n)?;
+    Ok(native(
+        bytes.strip_suffix(&[0]).unwrap_or(bytes),
+        cx.mac_roman,
+    ))
+}
+
+/// A legacy string holding UTF-8 (format 5500's stack titles and
+/// tooltips).
+fn legacy_utf8(r: &mut Reader) -> Result<String, XtError> {
+    let n = r.u16()? as usize;
+    let bytes = r.take(n)?;
+    Ok(String::from_utf8_lossy(bytes.strip_suffix(&[0]).unwrap_or(bytes)).into_owned())
+}
+
+/// Is an object's font tagged `unicode` in the font table? Below 7000 its
+/// labels and menu text are then UTF-16.
+fn unicode_font(c: &Common, cx: &Cx) -> bool {
+    cx.version < 7000
+        && c.font
+            .and_then(|i| cx.fonts.get(i as usize))
+            .is_some_and(|f| f.3)
+}
+
+/// A label or menu text: UTF-16 (a legacy Unicode string: UTF-16BE bytes
+/// and one NUL) when the object's font is tagged unicode, else as usual.
+fn label_text(r: &mut Reader, cx: &Cx, wide: bool) -> Result<String, XtError> {
+    if !wide {
+        return text(r, cx);
+    }
+    let n = r.u16()? as usize;
+    let bytes = r.take(n)?;
+    let bytes = bytes.strip_suffix(&[0]).unwrap_or(bytes);
+    let units: Vec<u16> = bytes
+        .chunks(2)
+        .filter(|p| p.len() == 2)
+        .map(|p| u16::from_be_bytes([p[0], p[1]]))
+        .collect();
+    Ok(String::from_utf16_lossy(&units))
+}
+
+/// 8-bit text: MacRoman (written on macOS) or Latin-1.
+fn native(bytes: &[u8], mac_roman: bool) -> String {
+    bytes
+        .iter()
+        .map(|&b| {
+            if b < 0x80 || !mac_roman {
+                b as char
+            } else {
+                MAC_ROMAN[(b - 0x80) as usize]
+            }
+        })
+        .collect()
+}
+
+/// MacRoman's upper half, 0x80 to 0xFF, as Unicode.
+const MAC_ROMAN: [char; 128] = [
+    'Ä', 'Å', 'Ç', 'É', 'Ñ', 'Ö', 'Ü', 'á', 'à', 'â', 'ä', 'ã', 'å', 'ç', 'é', 'è', 'ê', 'ë', 'í',
+    'ì', 'î', 'ï', 'ñ', 'ó', 'ò', 'ô', 'ö', 'õ', 'ú', 'ù', 'û', 'ü', '†', '°', '¢', '£', '§', '•',
+    '¶', 'ß', '®', '©', '™', '´', '¨', '≠', 'Æ', 'Ø', '∞', '±', '≤', '≥', '¥', 'µ', '∂', '∑', '∏',
+    'π', '∫', 'ª', 'º', 'Ω', 'æ', 'ø', '¿', '¡', '¬', '√', 'ƒ', '≈', '∆', '«', '»', '…', '\u{a0}',
+    'À', 'Ã', 'Õ', 'Œ', 'œ', '–', '—', '“', '”', '‘', '’', '÷', '◊', 'ÿ', 'Ÿ', '⁄', '€', '‹', '›',
+    'ﬁ', 'ﬂ', '‡', '·', '‚', '„', '‰', 'Â', 'Ê', 'Á', 'Ë', 'È', 'Í', 'Î', 'Ï', 'Ì', 'Ó', 'Ô',
+    '\u{f8ff}', 'Ò', 'Ú', 'Û', 'Ù', 'ı', 'ˆ', '˜', '¯', '˘', '˙', '˚', '¸', '˝', '˛', 'ˇ',
+];
+
+/// A legacy custom property array (below 7000): a count, then each key
+/// (`u8` length counting its NUL) and value (`u16`, or `u32` when any value
+/// is large, without a NUL). Values are 8-bit text.
+fn read_legacy_array(r: &mut Reader, cx: &Cx) -> Result<Vec<(String, Value)>, XtError> {
+    let word = r.u32()?;
+    if word & 0x8000_0000 != 0 {
+        return Err(XtError::new(
+            "This stack has encrypted custom properties, which can't be opened",
+        ));
+    }
+    let large = word & 0x4000_0000 != 0;
+    let count = word & 0x3FFF_FFFF;
+    let mut out = Vec::new();
+    for _ in 0..count {
+        let n = usize::from(r.u8()?);
+        let key = r.take(n)?;
+        let key = native(key.strip_suffix(&[0]).unwrap_or(key), cx.mac_roman);
+        let n = if large {
+            r.u32()? as usize
+        } else {
+            usize::from(r.u16()?)
+        };
+        let value = native(r.take(n)?, cx.mac_roman);
+        out.push((key.to_lowercase(), Value::from(value)));
+    }
+    Ok(out)
 }
 
 /// A section tag inside an extended block: (flags, length).
@@ -437,7 +566,10 @@ fn node_of(kind: &str, c: &Common, cx: &Cx) -> PartNode {
     for (prop, value) in &c.colors {
         set(&mut node, prop, value.clone());
     }
-    if let Some((font, size, style)) = c.font.and_then(|i| cx.fonts.get(i as usize)) {
+    for (key, value) in &c.custom {
+        node.props.push((key.clone(), value.clone()));
+    }
+    if let Some((font, size, style, _)) = c.font.and_then(|i| cx.fonts.get(i as usize)) {
         if matches!(kind, "button" | "field") {
             set(&mut node, "textfont", font.clone());
             if *size != 0 {
@@ -452,11 +584,19 @@ fn node_of(kind: &str, c: &Common, cx: &Cx) -> PartNode {
 /// The custom property sets after an object's tail (OT_CUSTOM records). The
 /// unnamed set's keys become custom properties; a named set is kept as one
 /// array property named after it, so nothing is lost.
-fn read_props(r: &mut Reader, node: &mut PartNode) -> Result<(), XtError> {
+fn read_props(r: &mut Reader, node: &mut PartNode, cx: &mut Cx) -> Result<(), XtError> {
     while r.peek() == Some(24) {
         r.u8()?;
-        let set_name = r.string()?;
-        let value = read_typed_value(r)?;
+        let set_name = text(r, cx)?;
+        let value = if cx.version < 7000 {
+            let mut array = Array::new();
+            for (k, v) in read_legacy_array(r, cx)? {
+                array.set(&k, v);
+            }
+            Value::from(array)
+        } else {
+            read_typed_value(r)?
+        };
         if set_name.is_empty() {
             if let Value::Array(a) = &value {
                 for key in a.keys() {
@@ -478,10 +618,13 @@ fn read_stack(r: &mut Reader, cx: &mut Cx) -> Result<PartNode, XtError> {
     let c = read_common(r, cx)?;
     r.take(4)?; // two empty legacy strings
     r.u32()?; // icon id
-    let title = if bit(c.flags, 25) {
-        r.string()?
-    } else {
+    let title = if !bit(c.flags, 25) {
         String::new()
+    } else if (5500..7000).contains(&cx.version) {
+        // Format 5500 keeps stack titles as UTF-8 in a legacy string.
+        legacy_utf8(r)?
+    } else {
+        text(r, cx)?
     };
     if bit(c.flags, 21) {
         let decorations = r.u16()?;
@@ -491,33 +634,35 @@ fn read_stack(r: &mut Reader, cx: &mut Cx) -> Result<PartNode, XtError> {
     if bit(c.flags, 24) {
         r.take(8)?; // minimum and maximum width and height
     }
-    let externals = r.string()?;
+    let externals = text(r, cx)?;
     if !externals.is_empty() {
         cx.notes
             .push("Externals aren't kept: libreXTalk loads extensions its own way".to_string());
     }
     let fonts = r.u16()?;
     for _ in 0..fonts {
-        let size = r.u16()? & 0x7FFF;
+        let raw = r.u16()?;
         let style = r.u16()?;
-        let mut font = r.string()?;
+        let mut font = text(r, cx)?;
+        let mut unicode = raw & 0x8000 != 0;
         if let Some(stripped) = font.strip_suffix(",unicode") {
             font = stripped.to_string();
+            unicode = true;
         }
-        cx.fonts.push((font, size, style));
+        cx.fonts.push((font, raw & 0x7FFF, style, unicode));
     }
     if bit(c.flags, 31) {
-        r.string()?; // stackFiles
+        text(r, cx)?; // stackFiles
     }
     let menubar = if bit(c.flags, 17) {
-        r.string()?
+        text(r, cx)?
     } else {
         String::new()
     };
     if bit(c.flags, 5) {
         for _ in 0..3 {
             r.take(6)?;
-            r.string()?;
+            text(r, cx)?;
         }
         r.u8()?;
     }
@@ -527,7 +672,7 @@ fn read_stack(r: &mut Reader, cx: &mut Cx) -> Result<PartNode, XtError> {
     if !bit(c.flags, 24) {
         set(&mut stack, "resizable", "false");
     }
-    read_props(r, &mut stack)?;
+    read_props(r, &mut stack, cx)?;
 
     // Cards (with the ids of what sits on them), then the stack's controls.
     let mut cards: Vec<(PartNode, Vec<u32>)> = Vec::new();
@@ -541,7 +686,7 @@ fn read_stack(r: &mut Reader, cx: &mut Cx) -> Result<PartNode, XtError> {
                 if bit(cc.flags, 13) {
                     // traversalOn is meaningless for a card; nothing to keep
                 }
-                read_props(r, &mut card)?;
+                read_props(r, &mut card, cx)?;
                 let mut on = Vec::new();
                 while r.peek() == Some(7) {
                     r.u8()?;
@@ -656,8 +801,9 @@ fn read_control(r: &mut Reader, cx: &mut Cx) -> Result<(PartNode, bool), XtError
                     cx.notes.push("Button icons aren't kept yet".to_string());
                 }
             }
+            let wide = unicode_font(&c, cx);
             if bit(f, 21) {
-                set(&mut node, "label", r.string()?);
+                set(&mut node, "label", label_text(r, cx, wide)?);
             }
             if bit(f, 24) {
                 r.u16()?;
@@ -666,8 +812,8 @@ fn read_control(r: &mut Reader, cx: &mut Cx) -> Result<(PartNode, bool), XtError
             if !bit(f, 22) {
                 r.take(8)?;
             }
-            r.string()?; // menuName
-            let menu = if bit(f, 23) { r.string()? } else { String::new() };
+            text(r, cx)?; // menuName
+            let menu = if bit(f, 23) { label_text(r, cx, wide)? } else { String::new() };
             r.u8()?; // family and menuButton
             let mode = r.u8()?;
             let style = f & 7;
@@ -705,14 +851,14 @@ fn read_control(r: &mut Reader, cx: &mut Cx) -> Result<(PartNode, bool), XtError
             if bit(f, 26) {
                 r.u16()?;
             }
-            r.string()?; // acceleratorText
+            text(r, cx)?; // acceleratorText
             r.u16()?;
             r.u8()?;
             r.u8()?;
             if !bit(f, 18) {
                 set(&mut node, "showname", "false");
             }
-            read_props(r, &mut node)?;
+            read_props(r, &mut node, cx)?;
             let mut hilite = false;
             while r.peek() == Some(9) {
                 r.u8()?;
@@ -737,7 +883,7 @@ fn read_control(r: &mut Reader, cx: &mut Cx) -> Result<(PartNode, bool), XtError
             if bit(f, 18) {
                 set(&mut node, "locktext", "true");
             }
-            read_props(r, &mut node)?;
+            read_props(r, &mut node, cx)?;
             let mut text: Option<String> = None;
             while r.peek() == Some(11) {
                 r.u8()?;
@@ -762,7 +908,7 @@ fn read_control(r: &mut Reader, cx: &mut Cx) -> Result<(PartNode, bool), XtError
         5 => {
             let mut node = node_of("group", &c, cx);
             if bit(f, 21) {
-                set(&mut node, "label", r.string()?);
+                set(&mut node, "label", text(r, cx)?);
             }
             if bit(f, 19) {
                 r.take(8)?;
@@ -770,7 +916,7 @@ fn read_control(r: &mut Reader, cx: &mut Cx) -> Result<(PartNode, bool), XtError
             if bit(f, 25) {
                 r.take(8)?;
             }
-            read_props(r, &mut node)?;
+            read_props(r, &mut node, cx)?;
             while r.peek().is_some_and(is_control_tag) {
                 let (child, _) = read_control(r, cx)?;
                 node.children.push(child);
@@ -785,7 +931,7 @@ fn read_control(r: &mut Reader, cx: &mut Cx) -> Result<(PartNode, bool), XtError
         14 => {
             let mut node = node_of("image", &c, cx);
             if bit(f, 16) {
-                set(&mut node, "filename", r.string()?);
+                set(&mut node, "filename", text(r, cx)?);
             } else {
                 read_image_data(r, f, &mut node, cx)?;
             }
@@ -793,7 +939,7 @@ fn read_control(r: &mut Reader, cx: &mut Cx) -> Result<(PartNode, bool), XtError
             if bit(f, 26) && r.u16()? != 0 {
                 cx.notes.push("Image rotation (angle) isn't kept yet".to_string());
             }
-            read_props(r, &mut node)?;
+            read_props(r, &mut node, cx)?;
             Ok((node, false))
         }
         18 => {
@@ -821,14 +967,14 @@ fn read_control(r: &mut Reader, cx: &mut Cx) -> Result<(PartNode, bool), XtError
                 cx.notes.push("Dashed lines aren't kept yet".to_string());
             }
             if bit(f, 25) {
-                set(&mut node, "label", r.string()?);
+                set(&mut node, "label", text(r, cx)?);
             }
-            read_props(r, &mut node)?;
+            read_props(r, &mut node, cx)?;
             Ok((node, false))
         }
         15 => {
             let mut node = node_of("scrollbar", &c, cx);
-            let (thumb, start, end) = read_scrollbar_tail(r, f)?;
+            let (thumb, start, end) = read_scrollbar_tail(r, f, cx)?;
             set(&mut node, "startvalue", start.clone());
             set(&mut node, "endvalue", end.clone());
             if let Some(t) = thumb {
@@ -840,13 +986,13 @@ fn read_control(r: &mut Reader, cx: &mut Cx) -> Result<(PartNode, bool), XtError
             if c.rect[2] - c.rect[0] > c.rect[3] - c.rect[1] {
                 set(&mut node, "orientation", "horizontal");
             }
-            read_props(r, &mut node)?;
+            read_props(r, &mut node, cx)?;
             Ok((node, false))
         }
         23 => {
             let mut node = node_of("part", &c, cx);
             node.part = Some("player".to_string());
-            set(&mut node, "filename", r.string()?);
+            set(&mut node, "filename", text(r, cx)?);
             let (start, end) = (r.u32()?, r.u32()?);
             if start != u32::MAX || end != u32::MAX {
                 cx.notes.push("A player's start and end times aren't kept yet".to_string());
@@ -856,24 +1002,24 @@ fn read_control(r: &mut Reader, cx: &mut Cx) -> Result<(PartNode, bool), XtError
             if (rate - 1.0).abs() > 0.001 {
                 set(&mut node, "playrate", format_number((rate * 1000.0).round() / 1000.0));
             }
-            if !r.string()?.is_empty() {
+            if !text(r, cx)?.is_empty() {
                 cx.notes.push("A player's callbacks aren't kept: they count in a different time unit".to_string());
             }
-            read_props(r, &mut node)?;
+            read_props(r, &mut node, cx)?;
             Ok((node, false))
         }
         28 => {
             // A LiveCode Builder widget: its kind and its saved state are
             // kept as properties, so nothing is lost and a libreXTalk part
             // definition can take them up later (OXT-7).
-            let kind = r.string()?;
+            let kind = r.string()?; // always modern (8000+)
             let state = read_typed_value(r)?;
             let mut node = node_of("part", &c, cx);
             set(&mut node, "widgetkind", kind.clone());
             if !state.text().is_empty() || state.is_array() {
                 node.props.push(("widgetstate".to_string(), state));
             }
-            read_props(r, &mut node)?;
+            read_props(r, &mut node, cx)?;
             cx.notes.push(format!(
                 "A widget ({kind}) became a plain part, with its kind and saved state kept as its widgetKind and widgetState: libreXTalk doesn't run LiveCode Builder"
             ));
@@ -890,7 +1036,11 @@ fn read_control(r: &mut Reader, cx: &mut Cx) -> Result<(PartNode, bool), XtError
 }
 
 /// A scrollbar's tail: the thumb (scaled), start and end values.
-fn read_scrollbar_tail(r: &mut Reader, f: u32) -> Result<(Option<u16>, String, String), XtError> {
+fn read_scrollbar_tail(
+    r: &mut Reader,
+    f: u32,
+    cx: &mut Cx,
+) -> Result<(Option<u16>, String, String), XtError> {
     let mut thumb = None;
     if bit(f, 14) {
         thumb = Some(r.u16()?);
@@ -898,8 +1048,8 @@ fn read_scrollbar_tail(r: &mut Reader, f: u32) -> Result<(Option<u16>, String, S
     }
     let (mut start, mut end) = (String::from("0"), String::from("65535"));
     if bit(f, 16) {
-        start = r.string()?;
-        end = r.string()?;
+        start = text(r, cx)?;
+        end = text(r, cx)?;
         r.take(6)?;
     }
     Ok((thumb, start, end))
@@ -953,7 +1103,17 @@ fn read_paragraph(r: &mut Reader, cx: &mut Cx) -> Result<String, XtError> {
         let n = r.u16or32()? as usize;
         r.take(n)?;
     }
-    let text = r.string()?;
+    // From 7000 the text is UTF-8; below, raw bytes whose runs are 8-bit
+    // or UTF-16 by each style run's bit 29 (decoded below).
+    let modern = cx.version >= 7000;
+    let raw: Vec<u8> = if modern {
+        r.string()?.into_bytes()
+    } else {
+        let n = r.u16()? as usize;
+        let bytes = r.take(n)?;
+        bytes.strip_suffix(&[0]).unwrap_or(bytes).to_vec()
+    };
+    let mut runs: Vec<(usize, usize, bool)> = Vec::new();
     while matches!(r.peek(), Some(13) | Some(27)) {
         let ext = r.u8()? == 27;
         if ext {
@@ -973,19 +1133,20 @@ fn read_paragraph(r: &mut Reader, cx: &mut Cx) -> Result<String, XtError> {
             r.u16()?;
         }
         if bit(flags, 21) {
-            r.string()?;
+            text(r, cx)?;
         }
         if bit(flags, 22) {
-            r.string()?;
+            text(r, cx)?;
         }
         if ext && bit(flags, 15) {
-            r.string()?;
+            text(r, cx)?;
         }
-        if cx.version >= 8100 {
-            r.take(8)?;
+        let (offset, length) = if cx.version >= 8100 {
+            (r.u32()? as usize, r.u32()? as usize)
         } else {
-            r.take(4)?;
-        }
+            (usize::from(r.u16()?), usize::from(r.u16()?))
+        };
+        runs.push((offset, length, bit(flags, 29)));
         // Plain runs inherit font, size, and style (bits 24-26 set) and set
         // no colors; anything else is styled text.
         let plain = flags & 0x0700_0000 == 0x0700_0000
@@ -997,7 +1158,38 @@ fn read_paragraph(r: &mut Reader, cx: &mut Cx) -> Result<String, XtError> {
             );
         }
     }
-    Ok(text)
+    if modern {
+        return Ok(String::from_utf8_lossy(&raw).into_owned());
+    }
+    if !runs.iter().any(|&(_, _, wide)| wide) {
+        return Ok(native(&raw, cx.mac_roman));
+    }
+    // Mixed: decode each run by its kind, in order.
+    let mut out = String::new();
+    let mut at = 0;
+    runs.sort_by_key(|&(o, _, _)| o);
+    for (offset, length, wide) in runs {
+        let (offset, end) = (offset.min(raw.len()), (offset + length).min(raw.len()));
+        if offset > at {
+            out.push_str(&native(&raw[at..offset], cx.mac_roman));
+        }
+        let piece = &raw[offset.max(at)..end.max(offset.max(at))];
+        if wide {
+            let units: Vec<u16> = piece
+                .chunks(2)
+                .filter(|p| p.len() == 2)
+                .map(|p| u16::from_be_bytes([p[0], p[1]]))
+                .collect();
+            out.push_str(&String::from_utf16_lossy(&units));
+        } else {
+            out.push_str(&native(piece, cx.mac_roman));
+        }
+        at = at.max(end);
+    }
+    if at < raw.len() {
+        out.push_str(&native(&raw[at..], cx.mac_roman));
+    }
+    Ok(out)
 }
 
 fn corrupted() -> XtError {
