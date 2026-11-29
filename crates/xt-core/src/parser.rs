@@ -36,6 +36,7 @@ pub fn parse_script_with(src: &str, known: &[(String, String)]) -> Result<Script
         loop_depth: 0,
         switch_depth: 0,
         parts,
+        space_args: 0,
     };
     let mut script = Script {
         handlers: Vec::new(),
@@ -119,6 +120,9 @@ struct Parser {
     switch_depth: usize,
     /// Scripted kinds by lowercase singular and plural: (name, is plural).
     parts: HashMap<String, (String, bool)>,
+    /// Inside a space-style argument list, where `f (x)` is two arguments,
+    /// not a call (HND-15).
+    space_args: usize,
 }
 
 /// The plural of a kind's name when its definition doesn't give one
@@ -528,7 +532,8 @@ impl Parser {
 
     /// `of`, `in`, and `from` are interchangeable (spec CHK-10).
     fn is_prep(&self) -> bool {
-        self.is_word("of") || self.is_word("in") || self.is_word("from")
+        // `on` too, as in `the number of buttons on this card` (CHK-11).
+        self.is_word("of") || self.is_word("in") || self.is_word("from") || self.is_word("on")
     }
 
     fn take_word(&mut self) -> Result<String, XtError> {
@@ -542,6 +547,30 @@ impl Parser {
     }
 
     /// True if `word` is immediately followed by `(` with no space, as in `foo(1)`.
+    /// `sha256 (x)`: a call written with a space before its parenthesis,
+    /// as LiveCode allows. Only outside space-style arguments, where `f (x)`
+    /// means two arguments (HND-15).
+    fn spaced_call(&self) -> bool {
+        if self.space_args > 0 {
+            return false;
+        }
+        let Some(TokenKind::Word(w)) = self.tokens.get(self.pos).map(|t| &t.kind) else {
+            return false;
+        };
+        let lower = w.to_lowercase();
+        matches!(self.tokens.get(self.pos + 1).map(|t| &t.kind), Some(TokenKind::Op(o)) if o == "(")
+            && self.tokens.get(self.pos + 1).map(|t| t.line)
+                == self.tokens.get(self.pos).map(|t| t.line)
+            && is_identifier(w)
+            && !is_constant(w)
+            && kind_of_word(w).is_none()
+            && chunk_kind_of(w).is_none()
+            && !matches!(
+                lower.as_str(),
+                "the" | "me" | "not" | "there" | "url" | "id" | "of" | "in" | "and" | "or"
+            )
+    }
+
     fn adjacent_paren(&self) -> bool {
         match (self.tokens.get(self.pos), self.tokens.get(self.pos + 1)) {
             (Some(word), Some(paren)) => {
@@ -1901,6 +1930,14 @@ impl Parser {
             }
             "ask" => {
                 self.pos += 1;
+                // `ask password [clear] "Prompt"`: an ask whose answer the
+                // host may hide (DLG-6).
+                if self.is_word("password") && !self.is_line_end_at(1) {
+                    self.pos += 1;
+                    if self.is_word("clear") {
+                        self.pos += 1;
+                    }
+                }
                 if let Some(form) = self.dialog_form_at(true) {
                     return self.parse_dialog(form);
                 }
@@ -2106,6 +2143,25 @@ impl Parser {
         }
     }
 
+    /// The space-style form of `parse_args`: each argument one token or a
+    /// parenthesized expression. None (position unspecified) if the
+    /// arguments aren't written that way.
+    fn parse_space_args(&mut self, closer: Option<&str>) -> Option<Vec<Expr>> {
+        let mut args = Vec::new();
+        let first = self.parse_primary().ok()?;
+        if self.args_done(closer) || !self.starts_plain_operand(0) || self.operator_at(0) {
+            return None;
+        }
+        args.push(first);
+        while !self.args_done(closer) {
+            if !self.starts_plain_operand(0) || self.operator_at(0) {
+                return None;
+            }
+            args.push(self.parse_primary().ok()?);
+        }
+        Some(args)
+    }
+
     /// Arguments in either style (spec HND-12). In the space style each
     /// argument is a single token. In the comma style each is a full expression.
     fn parse_args(&mut self, closer: Option<&str>) -> Result<Vec<Expr>, XtError> {
@@ -2116,18 +2172,11 @@ impl Parser {
 
         // Try the space style first.
         let start = self.pos;
-        if let Ok(first) = self.parse_primary() {
-            if !self.args_done(closer) && self.starts_plain_operand(0) && !self.operator_at(0) {
-                args.push(first);
-                while !self.args_done(closer) {
-                    if !self.starts_plain_operand(0) || self.operator_at(0) {
-                        return Err(self
-                            .err_here("Separate arguments with spaces or with commas, not both"));
-                    }
-                    args.push(self.parse_primary()?);
-                }
-                return Ok(args);
-            }
+        self.space_args += 1;
+        let attempt = self.parse_space_args(closer);
+        self.space_args -= 1;
+        if let Some(args) = attempt {
+            return Ok(args);
         }
         self.pos = start;
 
@@ -2214,6 +2263,19 @@ impl Parser {
                         needle: Box::new(left),
                         kind,
                         haystack: Box::new(haystack),
+                        negate,
+                    };
+                    continue;
+                }
+                // `is [not] within <rect>` (OPR-4)
+                let negate = self.is_word_at(1, "not");
+                let at = if negate { 2 } else { 1 };
+                if self.is_word("is") && self.is_word_at(at, "within") {
+                    self.pos += at + 1;
+                    let rect = self.parse_binary(level + 1)?;
+                    left = Expr::Within {
+                        point: Box::new(left),
+                        rect: Box::new(rect),
                         negate,
                     };
                     continue;
@@ -2306,7 +2368,18 @@ impl Parser {
                 if let Some(chunk) = self.try_parse_chunk()? {
                     return Ok(chunk);
                 }
-                if self.adjacent_paren() {
+                // `loc of me`, `number of codepoints of x`: a property or
+                // function without `the`, as LiveCode scripts write
+                // (EXP-7). Not inside space-style arguments.
+                if self.space_args == 0
+                    && self.is_word_at(1, "of")
+                    && self.pos > 0
+                    && known_property_or_function(&w)
+                {
+                    self.pos -= 1; // parse_the steps over the word before the name
+                    return self.parse_the();
+                }
+                if self.adjacent_paren() || self.spaced_call() {
                     self.pos += 2; // the name and the opening parenthesis
                     let args = self.parse_args(Some(")"))?;
                     if !self.is_op(")") {
@@ -2744,6 +2817,15 @@ impl Parser {
                 }));
             }
             return Ok(None);
+        }
+        // `cd fld "x"`, `bg btn 1`: HyperCard's card and background
+        // prefixes before a control kind (OBJ-21).
+        if matches!(
+            self.object_kind_at(0),
+            Some((ObjKind::Card | ObjKind::Background, false))
+        ) && matches!(self.object_kind_at(1), Some((k, false)) if crate::objects::is_control(k))
+        {
+            self.pos += 1;
         }
         // `button "OK"`, `card 3`, `card id 12`, `Counter 1` (PRT-2)
         if let Some((kind, false, part)) = self.kind_or_part_at(0) {
@@ -3191,4 +3273,18 @@ fn property_synonym(name: &str) -> String {
         "itemdel" => "itemdelimiter".to_string(),
         other => other.to_string(),
     }
+}
+
+/// Is this word a property every script knows, or a built-in function?
+/// Only those may be written without `the` before `of` (EXP-7), so a
+/// variable such as `i` in `word i of x` stays a variable.
+fn known_property_or_function(word: &str) -> bool {
+    static NAMES: std::sync::OnceLock<std::collections::HashSet<String>> =
+        std::sync::OnceLock::new();
+    let lower = word.to_lowercase();
+    NAMES
+        .get_or_init(|| crate::objects::property_names().into_iter().collect())
+        .contains(&lower)
+        || builtins::is_builtin(&lower)
+        || lower == "number"
 }

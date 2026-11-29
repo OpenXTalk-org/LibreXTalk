@@ -267,6 +267,10 @@ pub enum Op {
     UsingFile {
         start: bool,
     },
+    /// Pop a rect and a point; push whether the point is within (OPR-4).
+    Within {
+        negate: bool,
+    },
     /// Pop the haystack and the needle; push whether the needle is one of
     /// the haystack's pieces of this kind (OPR-3).
     Among {
@@ -1625,6 +1629,15 @@ impl Compiler {
                     check: *check,
                     negate: *negate,
                 });
+            }
+            Expr::Within {
+                point,
+                rect,
+                negate,
+            } => {
+                self.expr(point);
+                self.expr(rect);
+                self.emit(Op::Within { negate: *negate });
             }
             Expr::Among {
                 needle,

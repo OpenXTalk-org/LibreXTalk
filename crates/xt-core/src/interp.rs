@@ -1281,6 +1281,27 @@ impl Interpreter {
                     }
                 }
             }
+            Op::Within { negate } => {
+                let rect = self.pop()?;
+                let point = self.pop()?;
+                let nums = |t: &str, n: usize| -> Result<Vec<f64>, XtError> {
+                    let v: Vec<f64> = t
+                        .split(',')
+                        .map(|p| to_number(p.trim()))
+                        .collect::<Result<_, _>>()?;
+                    if v.len() == n {
+                        Ok(v)
+                    } else {
+                        Err(XtError::new(format!(
+                            "Expected {n} numbers but found \"{t}\""
+                        )))
+                    }
+                };
+                let (p, r) = (nums(&point, 2)?, nums(&rect, 4)?);
+                // Left and top edges are in, right and bottom out.
+                let inside = p[0] >= r[0] && p[0] < r[2] && p[1] >= r[1] && p[1] < r[3];
+                self.push(bool_str(inside != negate));
+            }
             Op::Among { kind, negate } => {
                 let haystack = self.pop()?;
                 let needle = self.pop()?;
