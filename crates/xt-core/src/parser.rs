@@ -2203,6 +2203,7 @@ impl Parser {
                 | "pendingmessages"
                 | "colornames"
                 | "twelvehourtime"
+                | "numberformat"
         ) {
             self.pos += 1;
             return Ok(Expr::The(name));

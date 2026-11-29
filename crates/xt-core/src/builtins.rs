@@ -6,7 +6,7 @@
 
 use crate::ast::ChunkKind;
 use crate::error::XtError;
-use crate::interp::{format_number, to_number};
+use crate::interp::to_number;
 
 /// What a built-in function can see of the running script.
 pub struct CallContext<'a> {
@@ -20,6 +20,8 @@ pub struct CallContext<'a> {
     pub now: std::time::Duration,
     /// `the itemDelimiter`, for `itemOffset`.
     pub item_delimiter: &'a str,
+    /// `the numberFormat` of the calling handler (NUM-1).
+    pub number_format: &'a crate::interp::NumberFormat,
 }
 
 const NAMES: &[&str] = &[
@@ -33,6 +35,10 @@ const NAMES: &[&str] = &[
     "atan",
     "ln",
     "exp",
+    "exp2",
+    "exp10",
+    "log2",
+    "log10",
     "min",
     "max",
     "random",
@@ -117,9 +123,9 @@ fn two_numbers(name: &str, args: &[String]) -> Result<(f64, f64), XtError> {
 /// Call a built-in function. The caller has checked `is_builtin`.
 pub fn call(name: &str, args: &[String], ctx: &CallContext) -> Result<String, XtError> {
     match name.to_lowercase().as_str() {
-        "abs" => Ok(format_number(one_number(name, args)?.abs())),
-        "round" => Ok(format_number(one_number(name, args)?.round())),
-        "trunc" => Ok(format_number(one_number(name, args)?.trunc())),
+        "abs" => Ok(ctx.number_format.format(one_number(name, args)?.abs())),
+        "round" => Ok(ctx.number_format.format(one_number(name, args)?.round())),
+        "trunc" => Ok(ctx.number_format.format(one_number(name, args)?.trunc())),
         "sqrt" => {
             let n = one_number(name, args)?;
             if n < 0.0 {
@@ -127,13 +133,31 @@ pub fn call(name: &str, args: &[String], ctx: &CallContext) -> Result<String, Xt
                     "Can't take the square root of a negative number",
                 ));
             }
-            Ok(format_number(n.sqrt()))
+            Ok(ctx.number_format.format(n.sqrt()))
         }
-        "sin" => Ok(format_number(one_number(name, args)?.sin())),
-        "cos" => Ok(format_number(one_number(name, args)?.cos())),
-        "tan" => Ok(format_number(one_number(name, args)?.tan())),
-        "atan" => Ok(format_number(one_number(name, args)?.atan())),
-        "exp" => Ok(format_number(one_number(name, args)?.exp())),
+        "sin" => Ok(ctx.number_format.format(one_number(name, args)?.sin())),
+        "cos" => Ok(ctx.number_format.format(one_number(name, args)?.cos())),
+        "tan" => Ok(ctx.number_format.format(one_number(name, args)?.tan())),
+        "atan" => Ok(ctx.number_format.format(one_number(name, args)?.atan())),
+        "exp" => Ok(ctx.number_format.format(one_number(name, args)?.exp())),
+        // 2 or 10 raised to a power, as in LiveCode (NUM-2).
+        "exp2" => Ok(ctx.number_format.format(one_number(name, args)?.exp2())),
+        "exp10" => Ok(ctx
+            .number_format
+            .format(10f64.powf(one_number(name, args)?))),
+        "log2" | "log10" => {
+            let n = one_number(name, args)?;
+            if n <= 0.0 {
+                return Err(XtError::new(format!("{name} needs a number above 0")));
+            }
+            Ok(ctx
+                .number_format
+                .format(if name.eq_ignore_ascii_case("log2") {
+                    n.log2()
+                } else {
+                    n.log10()
+                }))
+        }
         "ln" => {
             let n = one_number(name, args)?;
             if n <= 0.0 {
@@ -141,7 +165,7 @@ pub fn call(name: &str, args: &[String], ctx: &CallContext) -> Result<String, Xt
                     "Can't take the logarithm of a number that is not positive",
                 ));
             }
-            Ok(format_number(n.ln()))
+            Ok(ctx.number_format.format(n.ln()))
         }
         "min" | "max" => {
             arity(name, args, 1, usize::MAX)?;
@@ -154,7 +178,7 @@ pub fn call(name: &str, args: &[String], ctx: &CallContext) -> Result<String, Xt
                     best = best.max(n);
                 }
             }
-            Ok(format_number(best))
+            Ok(ctx.number_format.format(best))
         }
         "random" => {
             let limit = one_number(name, args)?.trunc();
@@ -170,9 +194,9 @@ pub fn call(name: &str, args: &[String], ctx: &CallContext) -> Result<String, Xt
                 return Err(XtError::new("Can't divide by zero"));
             }
             if name.eq_ignore_ascii_case("mod") {
-                Ok(format_number(a % b))
+                Ok(ctx.number_format.format(a % b))
             } else {
-                Ok(format_number((a / b).trunc()))
+                Ok(ctx.number_format.format((a / b).trunc()))
             }
         }
         "length" => {
@@ -230,7 +254,7 @@ pub fn call(name: &str, args: &[String], ctx: &CallContext) -> Result<String, Xt
                 Some(c) => Ok(c.to_string()),
                 None => Err(XtError::new(format!(
                     "{} is not a character code",
-                    format_number(n)
+                    ctx.number_format.format(n)
                 ))),
             }
         }
