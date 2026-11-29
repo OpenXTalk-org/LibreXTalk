@@ -1466,6 +1466,13 @@ impl Parser {
                 let path = self.parse_expr()?;
                 Ok(StmtKind::UsingFile { path, start })
             }
+            // `start player "x"`, `stop player "x"` (PRT-11)
+            "start" | "stop" if !self.is_word_at(1, "using") && self.word_at(1).is_some() => {
+                let start = self.is_word("start");
+                self.pos += 1;
+                let target = self.parse_object_operand()?;
+                Ok(StmtKind::StartStop { target, start })
+            }
             "create" if self.is_word_at(1, "menu") => {
                 self.pos += 2;
                 Ok(StmtKind::Menu(MenuCmd::Create(self.parse_primary()?)))

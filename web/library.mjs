@@ -48,6 +48,19 @@ export class StackLibrary {
     throw new Error(`No file named "${path}" (choose it with answer file first)`);
   }
 
+  /**
+   * An address a video or audio element can play (PRT-11): a web or data
+   * address as it is, a picked or written file as a blob address.
+   */
+  mediaUrl(name) {
+    if (/^(https?|data|blob):/i.test(name)) return name;
+    const bytes = this.written.get(name) ?? this.pickedBytes.get(name);
+    if (!bytes) return name;
+    this.blobs ??= new Map();
+    if (!this.blobs.has(name)) this.blobs.set(name, URL.createObjectURL(new Blob([bytes])));
+    return this.blobs.get(name);
+  }
+
   /** A script writes a file (URL-2): kept in this page, in memory. */
   writeFile(path, bytes, append) {
     const before = append && this.written.has(path) ? this.written.get(path) : new Uint8Array(0);

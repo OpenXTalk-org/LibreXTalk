@@ -68,12 +68,10 @@ pub fn kinds() -> KindRegistry {
             Err(err) => panic!("standard library module {module}: {}", err.message),
         };
         for def in &script.parts {
-            let kind = match kind_of_word(&def.name) {
-                Some((kind, false)) => kind,
-                _ => panic!(
-                    "standard library module {module}: {} is no built-in kind",
-                    def.name
-                ),
+            // Kinds that aren't built in (player, browser) are scripted
+            // kinds; `scripted_parts` gives those.
+            let Some((kind, false)) = kind_of_word(&def.name) else {
+                continue;
             };
             assert!(
                 def.handlers.is_empty() && def.contains.is_empty() && def.extends == "part",
@@ -92,6 +90,24 @@ pub fn kinds() -> KindRegistry {
         }
     }
     registry
+}
+
+/// The library's scripted kinds (PRT-11): definitions whose names aren't
+/// built-in kinds, such as `player` and `browser`. The engine registers
+/// them like a script's, so a script may still define its own.
+pub fn scripted_parts() -> Vec<crate::ast::PartDefAst> {
+    let mut defs = Vec::new();
+    for (module, source) in MODULES {
+        let script = parse_script(source)
+            .unwrap_or_else(|err| panic!("standard library module {module}: {}", err.message));
+        defs.extend(
+            script
+                .parts
+                .into_iter()
+                .filter(|d| kind_of_word(&d.name).is_none()),
+        );
+    }
+    defs
 }
 
 #[cfg(test)]

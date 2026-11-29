@@ -112,3 +112,29 @@ part videoClip
   property frameRate default 0
   property scale default 1
 end part
+
+-- Media and web pages (CLAUDE.md 5.19, PRT-11). These are scripted kinds
+-- like any a stack defines, extending the generic part; the backend draws
+-- them (a video or audio element, and a sandboxed web view). Names as
+-- remembered from LiveCode; to check against OXT's documentation.
+
+part player extends part
+  -- Its filename (a property every object has) is the path or web
+  -- address to play; the media is not stored in the stack.
+  -- start player and stop player set this, and send playStarted and
+  -- playStopped; the backend sets it back to true when the media ends.
+  property paused default true type boolean
+  property looping default false type boolean
+  property showController default true type boolean
+  property playLoudness default 100 type number
+  property playRate default 1 type number
+  property currentTime default 0 type number
+end part
+
+part browser extends part
+  -- A web address to show; setting it loads the page.
+  property url default ""
+  -- HTML to show instead of a web address. JavaScript can run in such a
+  -- page with do ... as javascript in browser "name".
+  property htmlText default ""
+end part

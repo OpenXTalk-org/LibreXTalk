@@ -152,6 +152,12 @@ function describePart(part, originLeft, originTop) {
       if (style === "roundrect") d.style.borderRadius = "8px";
       break;
     }
+    case "part":
+      d.tag = "div";
+      // A player or a browser (PRT-11): a placeholder here; the element
+      // itself lives in a layer redraws leave alone (syncEmbeds).
+      if (part.part === "player" || part.part === "browser") d.embed = { kind: part.part, props: { ...props } };
+      break;
     case "group":
       d.tag = "div";
       d.children = (part.parts ? Object.values(part.parts) : []).map((c) => describePart(c, r.left, r.top));
@@ -313,14 +319,18 @@ export function renderScreen(container, view, events) {
   const screen = doc.createElement("div");
   screen.className = "xt-screen";
   const size = { width: container.clientWidth, height: container.clientHeight - (minimized.length ? TASKBAR_HEIGHT : 0) };
-  for (const w of windows) {
+  for (const [i, w] of windows.entries()) {
     if (w === modal) {
       // Dim everything behind a modal window; it takes no clicks.
       const shade = doc.createElement("div");
       shade.className = "xt-modal-shade";
+      shade.style.zIndex = String(3 * i + 1);
       screen.append(shade);
     }
     const frame = buildWindow(doc, w, events, size);
+    // Explicit stacking, so players and browsers (in their own layer) sit
+    // just above their window and below the windows in front (PRT-11).
+    frame.style.zIndex = String(3 * i + 2);
     // Behind a modal window, windows can't be used until it closes.
     if (modal && w !== modal) frame.inert = true;
     screen.append(frame);
@@ -360,7 +370,11 @@ export function renderScreen(container, view, events) {
   }
   restoring = true;
   try {
-    container.replaceChildren(screen);
+    // Replace only the screen: players and browsers beside it stay
+    // (PRT-11), so a redraw never restarts a video or reloads a page.
+    const old = container.querySelector(":scope > .xt-screen");
+    if (old) old.replaceWith(screen);
+    else container.prepend(screen);
     if (ref) {
       const again = screen.querySelector(`[data-ref="${CSS.escape(ref)}"]`);
       again?.focus();
@@ -376,6 +390,9 @@ export function renderScreen(container, view, events) {
       const card = frame?.querySelector(".xt-card");
       if (old && card) playEffect(String(view.transition), old, card);
     }
+    // After any effect has started, so its animation is seen and players
+    // and browsers wait for it (PRT-11).
+    syncEmbeds(container, events);
     // A selection a script made (select, find): show it once (SEL-2).
     const seq = String(view?.selectionSeq ?? "0");
     if (seq !== shownSelection) {
@@ -1031,6 +1048,10 @@ function build(doc, d, events) {
   });
   for (const [name, value] of Object.entries(d.vars ?? {})) el.style.setProperty(name, value);
   el.hidden = !d.visible;
+  if (d.embed) {
+    el.classList.add("xt-embed-slot");
+    el.dataset.embed = JSON.stringify(d.embed);
+  }
   mouseMessages(el, d.ref, events);
   switch (d.kind) {
     case "button":
@@ -1095,4 +1116,216 @@ function build(doc, d, events) {
       el.addEventListener("click", () => events.send(d.ref, "mouseUp"));
   }
   return el;
+}
+
+// ----- players and browsers (PRT-11) ----------------------------------------
+
+/** Live players and browsers by container, then by part reference. */
+const embeds = new WeakMap();
+/** Browser parts' frames by reference, for JavaScript in them. */
+const browserFrames = new Map();
+
+/**
+ * Put each shown player and browser over its placeholder: create it the
+ * first time, update it from its properties, and remove the ones no
+ * longer shown. Elements are kept between redraws, so a video goes on
+ * playing and a page keeps its state.
+ */
+export function syncEmbeds(container, events) {
+  let live = embeds.get(container);
+  if (!live) {
+    live = new Map();
+    embeds.set(container, live);
+    watchMoves(container, events);
+  }
+  const doc = container.ownerDocument;
+  const base = container.getBoundingClientRect();
+  const seen = new Set();
+  for (const slot of container.querySelectorAll(".xt-embed-slot")) {
+    const frame = slot.closest(".xt-window");
+    if (!frame || slot.closest("[hidden]")) continue;
+    const ref = slot.dataset.ref;
+    const spec = JSON.parse(slot.dataset.embed);
+    seen.add(ref);
+    let item = live.get(ref);
+    if (!item || item.kind !== spec.kind) {
+      item?.el.remove();
+      item = makeEmbed(doc, ref, spec.kind, events);
+      live.set(ref, item);
+      container.append(item.el);
+    }
+    updateEmbed(item, spec.props ?? {}, events);
+    const r = slot.getBoundingClientRect();
+    Object.assign(item.el.style, {
+      left: `${r.left - base.left + container.scrollLeft}px`,
+      top: `${r.top - base.top + container.scrollTop}px`,
+      width: `${r.width}px`,
+      height: `${r.height}px`,
+      zIndex: String(Number(frame.style.zIndex || 0) + 1),
+    });
+    item.el.inert = Boolean(frame.inert);
+  }
+  for (const [ref, item] of live) {
+    if (seen.has(ref)) continue;
+    item.el.remove();
+    live.delete(ref);
+    browserFrames.delete(ref);
+  }
+  // During a visual effect the cards move, so their placeholders aren't
+  // where they will be: hide players and browsers until it has finished,
+  // then place them again.
+  const moving = (container.getAnimations?.({ subtree: true }) ?? []).filter(
+    (a) => !a.effect?.target?.classList?.contains("xt-embed"),
+  );
+  for (const item of live.values()) item.el.style.visibility = moving.length ? "hidden" : "";
+  if (moving.length && !live.waiting) {
+    live.waiting = true;
+    Promise.all(moving.map((a) => a.finished.catch(() => {}))).then(() => {
+      live.waiting = false;
+      syncEmbeds(container, events);
+    });
+  }
+}
+
+/** While a window is dragged or resized, keep its players and browsers on it. */
+function watchMoves(container, events) {
+  if (typeof MutationObserver === "undefined") return;
+  let queued = false;
+  new MutationObserver((changes) => {
+    if (queued || changes.every((c) => c.target.classList?.contains("xt-embed"))) return;
+    queued = true;
+    requestAnimationFrame(() => {
+      queued = false;
+      syncEmbeds(container, events);
+    });
+  }).observe(container, { attributes: true, attributeFilter: ["style"], subtree: true });
+}
+
+function makeEmbed(doc, ref, kind, events) {
+  const item = { kind, ref, state: {} };
+  if (kind === "player") {
+    const video = doc.createElement("video");
+    video.className = "xt-embed xt-player-media";
+    video.playsInline = true;
+    item.el = video;
+    item.wantPaused = true;
+    // What the person does with the controls goes to the engine.
+    video.addEventListener("play", () => {
+      if (!item.wantPaused) return;
+      item.wantPaused = false;
+      events.set(ref, "paused", "false");
+      events.send(ref, "playStarted");
+    });
+    video.addEventListener("pause", () => {
+      if (item.wantPaused || video.ended) return;
+      item.wantPaused = true;
+      events.set(ref, "paused", "true");
+      events.send(ref, "playPaused");
+    });
+    video.addEventListener("ended", () => {
+      item.wantPaused = true;
+      events.set(ref, "paused", "true");
+      events.send(ref, "playStopped");
+    });
+  } else {
+    const frame = doc.createElement("iframe");
+    frame.className = "xt-embed xt-browser-frame";
+    // Its own sandboxed page: scripts run there, but it can't reach this
+    // page, its storage, or the stack (5.19).
+    frame.setAttribute("sandbox", "allow-scripts allow-forms allow-popups");
+    frame.addEventListener("load", () => events.send(ref, "browserDocumentLoadComplete", [item.state.url ?? ""]));
+    item.el = frame;
+    browserFrames.set(ref, frame);
+  }
+  return item;
+}
+
+function updateEmbed(item, props, events) {
+  const el = item.el;
+  const st = item.state;
+  const changed = (key, value) => {
+    if (st[key] === value) return false;
+    st[key] = value;
+    return true;
+  };
+  if (item.kind === "player") {
+    const file = String(props.filename ?? "");
+    if (changed("filename", file)) {
+      if (file) el.src = events.mediaUrl ? events.mediaUrl(file) : file;
+      else el.removeAttribute("src");
+    }
+    el.controls = props.showcontroller === undefined ? true : isTrue(props.showcontroller);
+    el.loop = isTrue(props.looping);
+    const loud = Number(props.playloudness ?? 100);
+    if (Number.isFinite(loud)) el.volume = Math.min(1, Math.max(0, loud / 100));
+    const rate = Number(props.playrate ?? 1);
+    if (Number.isFinite(rate) && rate > 0) el.playbackRate = rate;
+    const time = Number(props.currenttime ?? 0);
+    if (changed("time", time) && Number.isFinite(time)) el.currentTime = time;
+    const paused = props.paused === undefined ? true : isTrue(props.paused);
+    item.wantPaused = paused;
+    if (paused && !el.paused) el.pause();
+    if (!paused && el.paused && file) el.play()?.catch?.(() => {});
+  } else {
+    const html = String(props.htmltext ?? "");
+    const url = String(props.url ?? "");
+    if (changed("page", `${html}\u0000${url}`)) {
+      st.url = url;
+      if (html) {
+        // A receiver first, so do ... as javascript in this part works.
+        el.srcdoc = RECEIVER + html;
+      } else {
+        el.removeAttribute("srcdoc");
+        if (url) el.src = url;
+        else el.removeAttribute("src");
+      }
+    }
+  }
+}
+
+/**
+ * Put in front of a browser part's htmlText: it runs the code sent with
+ * postMessage and sends back its value as text, or the error.
+ */
+const RECEIVER =
+  "<script>addEventListener('message',async(e)=>{const m=e.data;if(!m||m.xtRun===undefined)return;" +
+  "const t=(v)=>v==null?'':typeof v==='string'?v:typeof v==='object'?JSON.stringify(v):String(v);" +
+  "try{const v=await(0,eval)(m.code);e.source.postMessage({xtDone:m.xtRun,value:t(v)},'*')}" +
+  "catch(x){e.source.postMessage({xtDone:m.xtRun,error:String((x&&x.message)||x)},'*')}});<" +
+  "/script>";
+
+let nextRun = 1;
+const waitingRuns = new Map();
+let listening = false;
+
+/**
+ * `do tJS as javascript in browser "x"` (PRT-11): run in that part's page
+ * and give back the value as text. Only pages given by htmlText carry the
+ * receiver; a page from a web address can't be reached (the same-origin
+ * rule), so that is an error after a short wait.
+ */
+export function runInBrowserPart(ref, code) {
+  const frame = browserFrames.get(ref);
+  if (!frame?.contentWindow) return Promise.reject(new Error("That browser part isn't showing"));
+  if (!listening) {
+    listening = true;
+    addEventListener("message", (e) => {
+      const m = e.data;
+      const waiting = m && waitingRuns.get(m.xtDone);
+      if (!waiting) return;
+      waitingRuns.delete(m.xtDone);
+      if (m.error !== undefined) waiting.reject(new Error(m.error));
+      else waiting.resolve(m.value);
+    });
+  }
+  return new Promise((resolve, reject) => {
+    const id = nextRun++;
+    waitingRuns.set(id, { resolve, reject });
+    frame.contentWindow.postMessage({ xtRun: id, code }, "*");
+    setTimeout(() => {
+      if (waitingRuns.delete(id)) {
+        reject(new Error("The page in that browser part doesn't take scripts: only a page given by its htmlText does"));
+      }
+    }, 3000);
+  });
 }

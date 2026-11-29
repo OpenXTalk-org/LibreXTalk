@@ -176,6 +176,15 @@ pub trait Host {
         Pending::Ready(Err(XtError::new("JavaScript isn't available here")))
     }
 
+    /// Run JavaScript inside a browser part's page (PRT-11), the part given
+    /// by its reference. The default has no browser parts to run it in.
+    fn run_javascript_in(&mut self, part: &str, code: &str) -> Pending<Result<String, XtError>> {
+        let _ = (part, code);
+        Pending::Ready(Err(XtError::new(
+            "This program doesn't show browser parts, so it can't run JavaScript in one",
+        )))
+    }
+
     /// Write to a `file:` or `binfile:` url, adding to the end when
     /// `append` (URL-2). The default can't.
     fn write_url(&mut self, url: &str, data: &[u8], append: bool) -> Pending<Result<(), XtError>> {
@@ -553,7 +562,15 @@ impl Default for Interpreter {
 impl Interpreter {
     /// An engine with the xTalk Standard Library (LIB-1).
     pub fn new() -> Self {
-        Self::with_library(crate::stdlib::load(), crate::stdlib::kinds())
+        let mut interp = Self::with_library(crate::stdlib::load(), crate::stdlib::kinds());
+        // The library's scripted kinds, such as player and browser (PRT-11).
+        let defs = interp
+            .build_parts(&crate::stdlib::scripted_parts(), None)
+            .unwrap_or_else(|e| panic!("standard library parts: {}", e.message));
+        for def in defs {
+            interp.world.parts.insert(def.name.to_lowercase(), def);
+        }
+        interp
     }
 
     /// An engine without the standard library: only the core language and
@@ -1165,6 +1182,21 @@ impl Interpreter {
                 let n = value.as_array().map_or(0, |a| a.len());
                 self.push(n.to_string());
             }
+            Op::StartStop { start } => {
+                let text = self.pop()?;
+                let id = self.world.lookup_ref(&text)?;
+                if !self.world.is_part(id, "player") {
+                    return Err(XtError::new(format!(
+                        "Only a player can be started or stopped, not {}",
+                        self.world.name_form(id, "name").unwrap_or_default()
+                    )));
+                }
+                self.world
+                    .set_prop(id, "paused", if start { "false" } else { "true" })?;
+                // playStarted or playStopped, as LiveCode sends (PRT-11).
+                let message = if start { "playStarted" } else { "playStopped" };
+                self.send_message(id, message, true)?;
+            }
             Op::UsingFile { start } => {
                 let path = self.pop()?;
                 let path = path.trim().to_string();
@@ -1222,19 +1254,30 @@ impl Interpreter {
             }
             Op::DoJavaScript { in_object } => {
                 if in_object {
-                    // Browser parts are planned (5.19): parse now, run later.
-                    let _ = self.pop()?;
-                    let _ = self.pop()?;
-                    return Err(XtError::new(
-                        "do ... as javascript in a browser part: browser parts aren't built yet",
-                    ));
-                }
-                let code = self.pop()?;
-                self.require(Capability::JavaScript, host)?;
-                // The value of the code goes in the result, as in LiveCode.
-                match host.run_javascript(&code) {
-                    Pending::Ready(value) => self.result = Value::from(value?),
-                    Pending::Later => return Ok(self.wait_for(Waiting::JavaScript)),
+                    // In a browser part's own sandboxed page (PRT-11): it
+                    // reaches only that page, so no user level is needed.
+                    let text = self.pop()?;
+                    let code = self.pop()?;
+                    let id = self.world.lookup_ref(&text)?;
+                    if !self.world.is_part(id, "browser") {
+                        return Err(XtError::new(format!(
+                            "do ... as javascript in needs a browser part, not {}",
+                            self.world.name_form(id, "name").unwrap_or_default()
+                        )));
+                    }
+                    let reference = self.world.ref_string(id).unwrap_or_default();
+                    match host.run_javascript_in(&reference, &code) {
+                        Pending::Ready(value) => self.result = Value::from(value?),
+                        Pending::Later => return Ok(self.wait_for(Waiting::JavaScript)),
+                    }
+                } else {
+                    let code = self.pop()?;
+                    self.require(Capability::JavaScript, host)?;
+                    // The value of the code goes in the result, as in LiveCode.
+                    match host.run_javascript(&code) {
+                        Pending::Ready(value) => self.result = Value::from(value?),
+                        Pending::Later => return Ok(self.wait_for(Waiting::JavaScript)),
+                    }
                 }
             }
             Op::Now(format) => {
@@ -4280,6 +4323,10 @@ impl Interpreter {
             Value::from(self.world.ref_string(id).unwrap_or_default()),
         );
         item.set("kind", Value::from(kind_name(obj.kind)));
+        // A scripted kind's name (PRT-2): `player`, `browser`, `counter`.
+        if let Some(part) = &obj.part {
+            item.set("part", Value::from(part.to_lowercase()));
+        }
         // The selected range of a field, in characters from 0 (SEL-2).
         if let Some((field, a, b)) = self.selection {
             if field == id {

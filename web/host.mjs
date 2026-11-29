@@ -42,6 +42,8 @@ export class BrowserHost {
     this.engine = engine;
     this.ui = ui;
     this.library = library;
+    /** Runs JavaScript in a browser part (PRT-11); the page sets it. */
+    this.browserParts = null;
   }
 
   /** Run a script to the end. Rejects with the script's error. */
@@ -155,7 +157,14 @@ export class BrowserHost {
       // `do ... as javascript` (JS-1): run in this page, globally, as an
       // indirect eval does; the value of the last expression comes back,
       // a promise awaited first. The engine has checked the user level.
-      javascript: async (req) => await (0, eval)(req.code),
+      // With `in`, inside a browser part's own page (PRT-11).
+      javascript: async (req) => {
+        if (req.in) {
+          if (!this.browserParts) throw new Error("This page doesn't show browser parts");
+          return this.browserParts(req.in, req.code);
+        }
+        return await (0, eval)(req.code);
+      },
       // Files by url (URL-1, URL-2): the engine has checked permission.
       readUrl: async (req) => (/^https?:/i.test(req.url) ? fetchBytes(req.url) : library.readFile(urlPath(req.url))),
       writeUrl: async (req) => library.writeFile(urlPath(req.url), req.data, req.append),

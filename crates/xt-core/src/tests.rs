@@ -6306,11 +6306,11 @@ fn javascript_needs_level_6_and_a_host_that_has_it() {
     assert!(run_err("do \"1\" as javascript")
         .message
         .contains("JavaScript isn't available here"));
-    // In a browser part: parsed, not built yet (5.19).
+    // In a part: it must be a browser part (PRT-11).
     assert!(
         run_err("create button \"web\"\ndo \"1\" as javascript in button \"web\"")
             .message
-            .contains("browser parts aren't built yet")
+            .contains("needs a browser part")
     );
 }
 
@@ -6682,4 +6682,74 @@ fn the_standard_kinds_come_from_the_library_and_a_bare_engine_has_none() {
     assert!(run_err("part button\nend part")
         .message
         .contains("built-in kind"));
+}
+
+// ----- players and browsers (PRT-11) ------------------------------------------
+
+#[test]
+fn a_player_is_a_standard_part_that_starts_and_stops() {
+    let src = r#"
+on playStarted
+  put "started " & the short name of the target
+end playStarted
+on playStopped
+  put "stopped"
+end playStopped
+create player "Song"
+set the filename of player "Song" to "song.mp3"
+put the paused of player 1
+start player "Song"
+put the paused of player 1
+stop player "Song"
+put the paused of player 1 && the number of players && the name of player 1
+put the playRate of player 1 && the showController of player 1
+"#;
+    assert_eq!(
+        run(src),
+        vec![
+            "true",
+            "started Song",
+            "false",
+            "stopped",
+            "true 1 player \"Song\"",
+            "1 true"
+        ]
+    );
+    assert!(run_err("create button\nstart button 1")
+        .message
+        .contains("Only a player"));
+    let err = run_err("create player\nset the playRate of player 1 to fast");
+    assert!(err.message.contains("a number"), "{}", err.message);
+}
+
+#[test]
+fn a_browser_part_holds_a_page_and_javascript_goes_to_the_host() {
+    struct InPart(Vec<String>);
+    impl Host for InPart {
+        fn message(&mut self, text: &str) {
+            self.0.push(text.to_string());
+        }
+        fn run_javascript_in(
+            &mut self,
+            part: &str,
+            code: &str,
+        ) -> Pending<Result<String, XtError>> {
+            Pending::Ready(Ok(format!("{code} in {part}")))
+        }
+    }
+    let mut host = InPart(Vec::new());
+    Interpreter::new()
+        .run_source(
+            "create browser \"Web\"\nset the htmlText of browser \"Web\" to \"<p>hi</p>\"\nput the htmlText of browser 1\ndo \"1+1\" as javascript in browser \"Web\"\nput the result",
+            &mut host,
+        )
+        .unwrap();
+    assert_eq!(host.0[0], "<p>hi</p>");
+    assert!(host.0[1].starts_with("1+1 in part id "), "{}", host.0[1]);
+    // A program without browser parts says so.
+    assert!(
+        run_err("create browser\ndo \"1\" as javascript in browser 1")
+            .message
+            .contains("doesn't show browser parts")
+    );
 }

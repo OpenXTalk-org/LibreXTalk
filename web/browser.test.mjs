@@ -349,3 +349,32 @@ test("the Run button runs the editor's script when clicked", { skip }, async () 
   await page.click("#run");
   await waitForMessage(page, "clicked");
 });
+
+test("a browser part shows its page, and JavaScript runs inside it", { skip }, async () => {
+  // PRT-11: htmlText in a sandboxed frame; when it has loaded, the stack
+  // asks the page for text with do ... as javascript in browser.
+  const page = await pageWith(`create browser "Web"
+set the rect of browser "Web" to "10,10,300,120"
+set the htmlText of browser "Web" to "<p id=x>hello from inside</p>"
+on browserDocumentLoadComplete
+  do "document.getElementById('x').textContent" as javascript in browser "Web"
+  put "inside: " & the result
+end browserDocumentLoadComplete`);
+  await waitForMessage(page, "inside: hello from inside");
+  const frames = await page.eval(`document.querySelectorAll("iframe.xt-browser-frame[sandbox]").length`);
+  assert.equal(frames, 1);
+});
+
+test("a player is a video element that stays across redraws", { skip }, async () => {
+  const page = await pageWith(`create player "Song"
+set the rect of player "Song" to "10,10,210,130"
+set the filename of player "Song" to "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA="
+create button "Redraw"
+set the rect of button "Redraw" to "10,150,110,174"
+set the script of button "Redraw" to "on mouseUp; set the label of me to again; end mouseUp"`);
+  const first = await page.eval(`(() => { const v = document.querySelector("video.xt-player-media"); v.dataset.mark = "kept"; return [v.controls, v.src.slice(0, 14)].join(" "); })()`);
+  assert.equal(first, "true data:audio/wav");
+  await page.click(`.xt-button`);
+  await page.waitFor(`[...document.querySelectorAll(".xt-button")].some((b) => b.textContent === "again")`, { what: "the redraw" });
+  assert.equal(await page.eval(`document.querySelector("video.xt-player-media").dataset.mark`), "kept");
+});
