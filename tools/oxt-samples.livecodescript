@@ -77,6 +77,8 @@ command sample pFolder, pName, pKind, pSetup
       do "create" && pKind && quote & "X" & quote
       put it into tObj
    end if
+   -- OpenXTalk's do takes statements on separate lines, not after ";".
+   replace ";" with return in pSetup
    if pSetup is not empty then do pSetup
    save stack (pName) as (pFolder & "/" & pName & ".oxtstack")
    set the destroyStack of stack (pName) to true
