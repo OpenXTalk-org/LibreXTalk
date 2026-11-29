@@ -5323,3 +5323,77 @@ put t
         vec!["true false", "2026-01-05\n11/29/26\nDec 1, 2026\njunk"]
     );
 }
+
+// ----- the numberFormat and the power functions (NUM-1, NUM-2) ----------------
+
+#[test]
+fn the_number_format_shapes_computed_numbers() {
+    let script = r##"
+put the numberFormat
+set the numberFormat to "0.00"
+put 1 / 3
+put 1 + 1
+put 3.14159 -- typed, not computed: left as written
+put sqrt(2)
+set the numberFormat to "#.##"
+put 1 / 2
+set the numberFormat to "000"
+put 7 + 0
+set the numberFormat to "0.######"
+put 1 / 3
+put -0.0000001 * 1
+"##;
+    assert_eq!(
+        run(script),
+        vec![
+            "0.##########",
+            "0.33",
+            "2.00",
+            "3.14159",
+            "1.41",
+            ".5",
+            "007",
+            "0.333333",
+            "0"
+        ]
+    );
+}
+
+#[test]
+fn the_number_format_belongs_to_one_handler() {
+    let script = r#"
+on inner
+  put 2 / 3
+end inner
+on outer
+  set the numberFormat to "0.0"
+  put 2 / 3
+  inner
+  do "put 1 / 3"
+  put the numberFormat
+end outer
+outer
+put 2 / 3
+"#;
+    assert_eq!(
+        run(script),
+        vec!["0.7", "0.6666666667", "0.3", "0.0", "0.6666666667"]
+    );
+}
+
+#[test]
+fn a_bad_number_format_is_an_error() {
+    let err = run_err("set the numberFormat to \"abc\"");
+    assert!(
+        err.message.contains("isn't a number format"),
+        "{}",
+        err.message
+    );
+}
+
+#[test]
+fn powers_and_logarithms_of_two_and_ten() {
+    let script = "put exp2(10)\nput exp10(3)\nput log2(1024)\nput log10(0.001)";
+    assert_eq!(run(script), vec!["1024", "1000", "10", "-3"]);
+    assert!(run_err("put log2(0)").message.contains("above 0"));
+}

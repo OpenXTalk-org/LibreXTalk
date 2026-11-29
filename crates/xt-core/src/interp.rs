@@ -298,6 +298,9 @@ struct Frame {
     /// For code run by `do` or `value`: it borrowed the variables of the
     /// frame below, and gives them back when it ends (DO-1, DO-2).
     borrows: bool,
+    /// `the numberFormat` for this handler: it starts at the default in
+    /// every handler and lasts until the handler ends (NUM-1).
+    number_format: NumberFormat,
 }
 
 /// What a property handler is handling, so `pass` can carry on with it and,
@@ -344,6 +347,7 @@ impl Frame {
             target: None,
             prop_call: None,
             borrows: false,
+            number_format: NumberFormat::default(),
         }
     }
 }
@@ -662,6 +666,10 @@ impl Interpreter {
                     self.push(v);
                 }
                 "twelvehourtime" => self.push(bool_text(self.twelve_hour)),
+                "numberformat" => {
+                    let v = self.frame_mut().number_format.pattern().to_string();
+                    self.push(v);
+                }
                 "platform" => self.push(platform()),
                 "processor" => self.push(processor()),
                 "environment" => {
@@ -724,6 +732,8 @@ impl Interpreter {
                         return Err(XtError::new("The itemDelimiter can't be empty"));
                     }
                     self.item_delimiter = v;
+                } else if name == "numberformat" {
+                    self.frame_mut().number_format = NumberFormat::parse(value.text().trim())?;
                 } else if name == "twelvehourtime" {
                     self.twelve_hour = match value.text().trim().to_lowercase().as_str() {
                         "true" => true,
@@ -1490,7 +1500,7 @@ impl Interpreter {
             Op::Bin(op) => {
                 let right = self.pop()?;
                 let left = self.pop()?;
-                let v = binary(op, &left, &right)?;
+                let v = binary(op, &left, &right, &self.frame_mut().number_format)?;
                 self.push(v);
             }
             Op::Message => {
@@ -1711,12 +1721,18 @@ impl Interpreter {
                         None => (String::new(), Vec::new()),
                     };
                     let args = texts(&args);
+                    let number_format = self
+                        .frames
+                        .last()
+                        .map(|f| f.number_format.clone())
+                        .unwrap_or_default();
                     let ctx = builtins::CallContext {
                         handler_name: &handler_name,
                         args: &handler_args,
                         rand,
                         now: host.now(),
                         item_delimiter: &self.item_delimiter,
+                        number_format: &number_format,
                     };
                     let value = builtins::call(name, &args, &ctx)?;
                     self.push(value);
@@ -3271,6 +3287,7 @@ impl Interpreter {
         frame.target = target;
         frame.args = args;
         frame.borrows = true;
+        frame.number_format = self.frame_mut().number_format.clone();
         self.frames.push(frame);
         Ok(())
     }
@@ -3283,6 +3300,7 @@ impl Interpreter {
             if let Some(below) = self.frames.last_mut() {
                 below.locals = std::mem::take(&mut frame.locals);
                 below.globals = std::mem::take(&mut frame.globals);
+                below.number_format = frame.number_format.clone();
             }
         }
         Some(frame)
@@ -3963,7 +3981,7 @@ fn contains(haystack: &str, needle: &str) -> bool {
     haystack.to_lowercase().contains(&needle.to_lowercase())
 }
 
-fn binary(op: BinOp, l: &str, r: &str) -> Result<String, XtError> {
+fn binary(op: BinOp, l: &str, r: &str, fmt: &NumberFormat) -> Result<String, XtError> {
     match op {
         BinOp::Concat => Ok(format!("{l}{r}")),
         BinOp::ConcatSpace => Ok(format!("{l} {r}")),
@@ -3973,7 +3991,7 @@ fn binary(op: BinOp, l: &str, r: &str) -> Result<String, XtError> {
         | BinOp::Div
         | BinOp::IntDiv
         | BinOp::Mod
-        | BinOp::Pow => arithmetic(op, l, r),
+        | BinOp::Pow => arithmetic(op, l, r, fmt),
         BinOp::Eq => Ok(bool_str(compare(l, r) == Ordering::Equal)),
         BinOp::Ne => Ok(bool_str(compare(l, r) != Ordering::Equal)),
         BinOp::Lt => Ok(bool_str(compare(l, r) == Ordering::Less)),
@@ -3993,7 +4011,7 @@ fn binary(op: BinOp, l: &str, r: &str) -> Result<String, XtError> {
     }
 }
 
-fn arithmetic(op: BinOp, l: &str, r: &str) -> Result<String, XtError> {
+fn arithmetic(op: BinOp, l: &str, r: &str, fmt: &NumberFormat) -> Result<String, XtError> {
     let a = to_number(l)?;
     let b = to_number(r)?;
     let result = match op {
@@ -4017,18 +4035,107 @@ fn arithmetic(op: BinOp, l: &str, r: &str) -> Result<String, XtError> {
         }
         _ => return Err(XtError::new("Internal error: not an arithmetic operator")),
     };
-    Ok(format_number(result))
+    Ok(fmt.format(result))
 }
 
 /// Turn a number into text. Whole numbers print without a decimal point;
 /// everything else prints with up to ten decimal places and trailing zeros
 /// removed. The exact rule is still open (spec VAL-5, open question 6).
 pub fn format_number(n: f64) -> String {
-    if n == n.trunc() && n.abs() < 1e15 {
-        return format!("{}", n as i64);
+    NumberFormat::default().format(n)
+}
+
+/// `the numberFormat` (NUM-1): how a computed number becomes text. In the
+/// pattern, the zeros before the point are the fewest whole digits, the
+/// zeros after it the fewest decimals, and the zeros and `#`s after it the
+/// most. `0.00` shows 2 as `2.00`; `0.######` is HyperCard's and LiveCode's
+/// default. Ours is `0.##########`, up to ten decimals: values here are
+/// text, as in HyperCard, so a shorter default would lose precision in
+/// chained arithmetic (`1/3 * 3` would give `0.999999`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct NumberFormat {
+    pattern: String,
+    min_int: usize,
+    min_frac: usize,
+    max_frac: usize,
+}
+
+impl Default for NumberFormat {
+    fn default() -> Self {
+        NumberFormat {
+            pattern: "0.##########".to_string(),
+            min_int: 1,
+            min_frac: 0,
+            max_frac: 10,
+        }
     }
-    let s = format!("{n:.10}");
-    s.trim_end_matches('0').trim_end_matches('.').to_string()
+}
+
+impl NumberFormat {
+    /// Read a pattern such as `0.00`, `#.##`, or `000`.
+    pub fn parse(pattern: &str) -> Result<Self, XtError> {
+        let bad = || {
+            XtError::new(format!(
+                "\"{pattern}\" isn't a number format. Use zeros and # signs, as in 0.00 or 0.######"
+            ))
+        };
+        let (whole, frac) = match pattern.split_once('.') {
+            Some((w, f)) => (w, f),
+            None => (pattern, ""),
+        };
+        if pattern.is_empty() || !whole.chars().all(|c| c == '0' || c == '#') {
+            return Err(bad());
+        }
+        // After the point: zeros first, then # signs.
+        let min_frac = frac.chars().take_while(|c| *c == '0').count();
+        if !frac[min_frac..].chars().all(|c| c == '#') {
+            return Err(bad());
+        }
+        Ok(NumberFormat {
+            pattern: pattern.to_string(),
+            min_int: whole.chars().filter(|c| *c == '0').count(),
+            min_frac,
+            max_frac: frac.len(),
+        })
+    }
+
+    pub fn pattern(&self) -> &str {
+        &self.pattern
+    }
+
+    /// A number as text in this format.
+    pub fn format(&self, n: f64) -> String {
+        let mut s = format!("{:.*}", self.max_frac, n.abs());
+        if s.contains('.') {
+            // Drop zeros past the fewest decimals.
+            let point = s.find('.').unwrap_or(s.len());
+            let keep = point + 1 + self.min_frac;
+            while s.len() > keep && s.ends_with('0') {
+                s.pop();
+            }
+            if s.ends_with('.') {
+                s.pop();
+            }
+        }
+        let (whole, rest) = match s.find('.') {
+            Some(p) => (s[..p].to_string(), s[p..].to_string()),
+            None => (s.clone(), String::new()),
+        };
+        let whole = if whole == "0" && self.min_int == 0 && !rest.is_empty() {
+            String::new()
+        } else if whole.len() < self.min_int {
+            format!("{}{whole}", "0".repeat(self.min_int - whole.len()))
+        } else {
+            whole
+        };
+        let body = format!("{whole}{rest}");
+        let zero = body.chars().all(|c| c == '0' || c == '.');
+        if n < 0.0 && !zero {
+            format!("-{body}")
+        } else {
+            body
+        }
+    }
 }
 
 /// "A card", "An audioClip": the kind name with its article, capitalized.

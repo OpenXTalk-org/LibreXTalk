@@ -121,6 +121,12 @@ Menu buttons work as in LiveCode too: a button whose `style` is `menu` lists its
 
 `the result` after `send ... in` is the message's id: `cancel` it to stop. `the pendingMessages` lists the messages waiting. A script run with `xt run` keeps going until none are left.
 
+## Numbers
+
+    set the numberFormat to "0.00"     -- for the rest of this handler
+    put 1 / 3                          -- 0.33
+    put 2 ^ 10 && exp2(10) && log10(1000)   -- 1024 1024 3
+
 ## Dates and times
 
     put the long date                  -- Sunday, November 29, 2026
