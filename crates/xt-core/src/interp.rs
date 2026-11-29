@@ -422,6 +422,10 @@ pub struct Interpreter {
     /// What the last `find` found (FND-1): field and range, for
     /// `the foundText` and to go on from there.
     found: Option<(ObjId, usize, usize)>,
+    /// A visual effect waiting for the next card change (VFX-2), and the
+    /// last one to draw, numbered so a backend draws each once (VFX-3).
+    pending_effect: Option<String>,
+    transition: Option<(String, u64)>,
     reply: Option<HostReply>,
 }
 
@@ -476,6 +480,8 @@ impl Interpreter {
             selection: None,
             selection_seq: 0,
             found: None,
+            pending_effect: None,
+            transition: None,
             reply: None,
         }
     }
@@ -647,8 +653,10 @@ impl Interpreter {
                         }
                         continue;
                     }
-                    // A locked screen is released when the script ends.
+                    // A locked screen is released when the script ends,
+                    // and an effect no card change used is dropped.
                     self.lock_screen = false;
+                    self.pending_effect = None;
                     return Ok(Status::Finished);
                 }
                 Some(frame) => match frame.handler.code.get(frame.pc) {
@@ -1649,6 +1657,8 @@ impl Interpreter {
                     }
                 }
             }
+            Op::VisualEffect(effect) => self.pending_effect = Some(effect),
+            Op::ShowEffect(effect) => self.show_effect(effect),
             Op::Beep(counted) => {
                 let times = if counted {
                     to_number(&self.pop()?)?.clamp(0.0, 100.0) as u32
@@ -2499,6 +2509,10 @@ impl Interpreter {
         self.world.show(new_card);
         if old == Some(new_card) {
             return Ok((String::new(), String::new()));
+        }
+        // A queued visual effect plays on this change (VFX-2).
+        if let Some(effect) = self.pending_effect.take() {
+            self.show_effect(effect);
         }
         let new_ref = self.world.ref_string(new_card).unwrap_or_default();
         let old_ref = old
@@ -3488,6 +3502,11 @@ impl Interpreter {
         // Counts the selections scripts made, so a backend shows each once
         // and never overrides the person's own (SEL-2).
         view.set("selectionSeq", Value::from(self.selection_seq.to_string()));
+        // The last visual effect, for the backend to draw once (VFX-3).
+        if let Some((effect, n)) = &self.transition {
+            view.set("transition", Value::from(effect.as_str()));
+            view.set("transitionSeq", Value::from(n.to_string()));
+        }
         Ok(Value::from(view))
     }
 
@@ -3811,6 +3830,12 @@ impl Interpreter {
             _ if look.system_dark => "dark",
             _ => "light",
         }
+    }
+
+    /// Have the backend draw a visual effect on the next redraw (VFX-3).
+    fn show_effect(&mut self, effect: String) {
+        let n = self.transition.as_ref().map_or(0, |(_, n)| n + 1);
+        self.transition = Some((effect, n));
     }
 
     /// The timer due first, if any.

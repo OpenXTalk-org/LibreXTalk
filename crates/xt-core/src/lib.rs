@@ -14,6 +14,7 @@ mod chunk;
 pub mod color;
 mod compile;
 pub mod datetime;
+pub mod effects;
 mod error;
 mod interp;
 pub mod json;

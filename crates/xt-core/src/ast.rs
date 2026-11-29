@@ -485,7 +485,11 @@ pub enum StmtKind {
     /// `delete button 1`
     DeleteObj(ObjSpec),
     /// `go to card 2`
-    Go(ObjSpec),
+    /// `go <card> [with visual effect <effect>]`: the effect is in its
+    /// plain form (VFX-1).
+    Go(ObjSpec, Option<String>),
+    /// `visual [effect] <effect>` (VFX-2), in plain form.
+    VisualEffect(String),
     /// `send mouseUp to button 1`
     Send {
         message: Expr,
@@ -505,8 +509,9 @@ pub enum StmtKind {
         text: Expr,
         field: Option<ObjSpec>,
     },
-    /// `lock screen` (true) or `unlock screen` (false) (SCR-1)
-    LockScreen(bool),
+    /// `lock screen` (true) or `unlock screen [with visual effect ...]`
+    /// (false) (SCR-1, VFX-3)
+    LockScreen(bool, Option<String>),
     /// `pass mouseUp`
     Pass(String),
     /// `answer "Sure?" with "Yes" or "No"`

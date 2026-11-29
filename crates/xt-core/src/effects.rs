@@ -1,0 +1,116 @@
+//! Visual effects for card changes (VFX-1 to VFX-3), as HyperCard names
+//! them (as remembered; to check against OXT's documentation). The engine
+//! only checks and records an effect; a backend draws it.
+
+use crate::error::XtError;
+
+/// The effects, and the directions or ways each takes (empty: none).
+pub const EFFECTS: &[(&str, &[&str])] = &[
+    ("plain", &[]),
+    ("dissolve", &[]),
+    ("wipe", &["left", "right", "up", "down"]),
+    ("scroll", &["left", "right", "up", "down"]),
+    ("push", &["left", "right", "up", "down"]),
+    ("barn door", &["open", "close"]),
+    ("iris", &["open", "close"]),
+    ("zoom", &["open", "close", "in", "out"]),
+];
+
+const SPEEDS: &[&str] = &["very slow", "slow", "normal", "fast", "very fast"];
+
+/// Read an effect such as `wipe left fast` or `barn door open very slowly`
+/// into its plain form (VFX-1): the name, its direction if it takes one
+/// (the first is the default), and a speed if not normal. `effect` and
+/// `visual` in front, `slowly` for `slow`, and `quickly` for `fast` are
+/// accepted. An unknown effect is an error that lists the known ones.
+pub fn parse(text: &str) -> Result<String, XtError> {
+    let lower = text.to_lowercase();
+    let mut words: Vec<&str> = lower.split_whitespace().collect();
+    if words.first() == Some(&"visual") {
+        words.remove(0);
+    }
+    if words.first() == Some(&"effect") {
+        words.remove(0);
+    }
+    // `to black`, `to card`, and the like: read, and not drawn yet.
+    if let Some(at) = words.iter().position(|w| *w == "to") {
+        words.truncate(at);
+    }
+    let joined = words.join(" ");
+    let (name, ways) = EFFECTS
+        .iter()
+        .filter(|(name, _)| joined == *name || joined.starts_with(&format!("{name} ")))
+        .max_by_key(|(name, _)| name.len())
+        .ok_or_else(|| {
+            let known: Vec<&str> = EFFECTS.iter().map(|(n, _)| *n).collect();
+            XtError::new(format!(
+                "\"{text}\" isn't a visual effect. Try {}",
+                known.join(", ")
+            ))
+        })?;
+    let mut rest: Vec<&str> = joined[name.len()..].split_whitespace().collect();
+    let way = match rest.first() {
+        Some(w) if ways.contains(w) => {
+            let w = *w;
+            rest.remove(0);
+            match w {
+                "in" => "open",
+                "out" => "close",
+                other => other,
+            }
+        }
+        _ => ways.first().copied().unwrap_or(""),
+    };
+    let speed = rest
+        .join(" ")
+        .replace("slowly", "slow")
+        .replace("quickly", "fast");
+    if !speed.is_empty() && !SPEEDS.contains(&speed.as_str()) {
+        return Err(XtError::new(format!(
+            "\"{speed}\" isn't a speed. Try very slow, slow, fast, or very fast"
+        )));
+    }
+    let mut out = (*name).to_string();
+    for part in [way, if speed == "normal" { "" } else { &speed }] {
+        if !part.is_empty() {
+            out.push(' ');
+            out.push_str(part);
+        }
+    }
+    Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn effects_are_read_into_their_plain_form() {
+        assert_eq!(parse("dissolve").unwrap(), "dissolve");
+        assert_eq!(
+            parse("visual effect wipe left fast").unwrap(),
+            "wipe left fast"
+        );
+        assert_eq!(
+            parse("Barn Door Open very slowly").unwrap(),
+            "barn door open very slow"
+        );
+        assert_eq!(
+            parse("wipe").unwrap(),
+            "wipe left",
+            "the first direction by default"
+        );
+        assert_eq!(parse("zoom in").unwrap(), "zoom open");
+        assert_eq!(
+            parse("iris close quickly to black").unwrap(),
+            "iris close fast"
+        );
+        assert_eq!(parse("push up normal").unwrap(), "push up");
+    }
+
+    #[test]
+    fn unknown_effects_and_speeds_are_errors() {
+        assert!(parse("sparkle").unwrap_err().message.contains("dissolve"));
+        assert!(parse("wipe left sideways").is_err());
+    }
+}
