@@ -196,3 +196,18 @@ test("the page's demo script runs without errors", async () => {
   await h.run(script);
   assert.ok(ui.out.some((t) => t.startsWith("Saved ")), ui.out.join(" | "));
 });
+
+test("a picked file can be read as text and bytes, and a chosen name written", async () => {
+  const bytes = new Uint8Array([104, 105, 0, 255]);
+  const { h, ui, library } = await host({ file: { name: "data.bin", text: "hi", bytes }, ask: "notes.txt" });
+  await h.run(`answer file "Pick one"
+put the number of bytes in url ("binfile:" & it)
+put byteToNum(byte 4 of url "binfile:data.bin")
+ask file "Save as:"
+put "saved text" into url ("file:" & it)
+put url "file:notes.txt"`);
+  assert.deepEqual(ui.out, ["4", "255", "saved text"]);
+  assert.equal(new TextDecoder().decode(library.readFile("notes.txt")), "saved text");
+  // A file nobody chose needs level 6, and the page allows only 5.
+  await assert.rejects(h.run('put "x" into url "file:other.txt"'), /need user level 6/);
+});

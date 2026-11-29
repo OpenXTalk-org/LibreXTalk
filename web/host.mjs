@@ -152,6 +152,9 @@ export class BrowserHost {
         library.save(req.path, req.text);
       },
       open: async (req) => library.open(req.path),
+      // Files by url (URL-1, URL-2): the engine has checked permission.
+      readUrl: async (req) => library.readFile(urlPath(req.url)),
+      writeUrl: async (req) => library.writeFile(urlPath(req.url), req.data, req.append),
     };
   }
 
@@ -160,7 +163,7 @@ export class BrowserHost {
     switch (req.form) {
       case "answer file": {
         const file = await ui.pickFile(req.prompt, req.types);
-        return file ? this.library.addPicked(file.name, file.text) : null;
+        return file ? this.library.addPicked(file.name, file.text, file.bytes) : null;
       }
       case "ask file":
         return ui.ask(req.prompt || "Save as:", req.default);
@@ -178,4 +181,10 @@ export class BrowserHost {
         return null;
     }
   }
+}
+
+/** The path in a `file:` or `binfile:` url. */
+function urlPath(url) {
+  const at = url.indexOf(":");
+  return url.slice(at + 1).replace(/^\/\//, "");
 }

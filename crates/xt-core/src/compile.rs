@@ -237,6 +237,12 @@ pub enum Op {
     IsArray {
         negate: bool,
     },
+    /// Pop a url; push what it holds (URL-1).
+    ReadUrl,
+    /// Pop the url and the value; write the value there (URL-2).
+    WriteUrl {
+        append: bool,
+    },
     /// Push the time now in a format (DAT-1).
     Now(crate::datetime::Format),
     /// Pop a text; push it as a date in the formats, or unchanged with
@@ -834,6 +840,11 @@ impl Compiler {
                 self.emit(Op::SendSystem("closeCard".to_string()));
                 self.emit(Op::SendSystem("openCard".to_string()));
             }
+            StmtKind::PutUrl { value, url, append } => {
+                self.expr(value);
+                self.expr(url);
+                self.emit(Op::WriteUrl { append: *append });
+            }
             StmtKind::Beep(times) => {
                 if let Some(t) = times {
                     self.expr(t);
@@ -1412,6 +1423,10 @@ impl Compiler {
             Expr::ElementCount(of) => {
                 self.expr(of);
                 self.emit(Op::ElementCount);
+            }
+            Expr::Url(url) => {
+                self.expr(url);
+                self.emit(Op::ReadUrl);
             }
             Expr::Now(format) => {
                 self.emit(Op::Now(*format));

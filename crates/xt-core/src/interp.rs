@@ -159,6 +159,23 @@ pub trait Host {
         false
     }
 
+    /// Read a url (URL-1): `file:` and `binfile:` files, or a web address.
+    /// The engine has already checked the user level. The default can't.
+    fn read_url(&mut self, url: &str) -> Pending<Result<Vec<u8>, XtError>> {
+        Pending::Ready(Err(XtError::new(format!(
+            "This program can't read files or web addresses (\"{url}\")"
+        ))))
+    }
+
+    /// Write to a `file:` or `binfile:` url, adding to the end when
+    /// `append` (URL-2). The default can't.
+    fn write_url(&mut self, url: &str, data: &[u8], append: bool) -> Pending<Result<(), XtError>> {
+        let _ = (data, append);
+        Pending::Ready(Err(XtError::new(format!(
+            "This program can't write files (\"{url}\")"
+        ))))
+    }
+
     /// The highest user level this host allows (ULV-2), from 1 to 6. A
     /// script may lower `the userLevel` and raise it again, never above
     /// this. The default allows all six; each power still needs the host's
@@ -184,18 +201,24 @@ pub const USER_LEVELS: [&str; 6] = [
 pub enum Capability {
     /// Shell commands: `shell()` and `do ... as <shell>` (level 6).
     Shell,
+    /// Files the person didn't choose in a dialog (level 6).
+    Files,
+    /// Web addresses (level 6).
+    Network,
 }
 
 impl Capability {
     fn level(self) -> u8 {
         match self {
-            Capability::Shell => 6,
+            Capability::Shell | Capability::Files | Capability::Network => 6,
         }
     }
 
     fn what(self) -> &'static str {
         match self {
             Capability::Shell => "Shell commands",
+            Capability::Files => "Files the person didn't choose in a dialog",
+            Capability::Network => "Web addresses",
         }
     }
 }
@@ -267,6 +290,8 @@ pub enum HostReply {
     Saved(Result<(), XtError>),
     /// For `open stack`: the stack read from the file.
     Opened(Result<PartNode, XtError>),
+    /// For `url ...`: what the file or URL holds (URL-1).
+    Read(Result<Vec<u8>, XtError>),
 }
 
 /// What the VM is waiting for, with what it needs to finish the job.
@@ -274,7 +299,17 @@ enum Waiting {
     Answer {
         labels: Vec<String>,
     },
-    Text,
+    /// `ask` and the dialogs; `grants` for the file dialogs, whose
+    /// answer becomes a path scripts may use (URL-3).
+    Text {
+        grants: bool,
+    },
+    /// Reading a url: `binary` for binfile: (URL-1).
+    ReadUrl {
+        binary: bool,
+    },
+    /// Writing a url (URL-2).
+    WriteUrl,
     Save {
         stack: ObjId,
         path: String,
@@ -292,7 +327,9 @@ impl Waiting {
     fn describe(&self) -> &'static str {
         match self {
             Waiting::Answer { .. } => "a button choice (HostReply::Button)",
-            Waiting::Text => "a text reply (HostReply::Text)",
+            Waiting::Text { .. } => "a text reply (HostReply::Text)",
+            Waiting::ReadUrl { .. } => "what was read (HostReply::Read)",
+            Waiting::WriteUrl => "whether it was written (HostReply::Saved)",
             Waiting::Save { .. } => "a save result (HostReply::Saved)",
             Waiting::Open { .. } => "an opened stack (HostReply::Opened)",
             Waiting::Modal { .. } => "a modal stack to close (it takes no reply)",
@@ -303,7 +340,9 @@ impl Waiting {
         matches!(
             (self, reply),
             (Waiting::Answer { .. }, HostReply::Button(_))
-                | (Waiting::Text, HostReply::Text(_))
+                | (Waiting::Text { .. }, HostReply::Text(_))
+                | (Waiting::ReadUrl { .. }, HostReply::Read(_))
+                | (Waiting::WriteUrl, HostReply::Saved(_))
                 | (Waiting::Save { .. }, HostReply::Saved(_))
                 | (Waiting::Open { .. }, HostReply::Opened(_))
         )
@@ -431,6 +470,9 @@ pub struct Interpreter {
     /// `the userLevel` as set (ULV-1); what counts is this or the host's
     /// ceiling, whichever is lower.
     user_level: u8,
+    /// Files and folders the person chose in a dialog, which scripts may
+    /// then read and write (URL-3).
+    granted: Vec<String>,
     /// State for `any`, a simple xorshift generator.
     rng: u64,
     /// The stacks, cards, and controls.
@@ -512,6 +554,7 @@ impl Interpreter {
             twelve_hour: true,
             lock_screen: false,
             user_level: 6,
+            granted: Vec::new(),
             // Seeded from the host's clock on the first `run`.
             rng: 0,
             waits: Vec::new(),
@@ -1081,6 +1124,41 @@ impl Interpreter {
                 let n = value.as_array().map_or(0, |a| a.len());
                 self.push(n.to_string());
             }
+            Op::ReadUrl => {
+                let url = self.pop()?;
+                let (scheme, path) = url_parts(&url)?;
+                self.require_url(scheme, path, host)?;
+                let binary = scheme != "file";
+                match host.read_url(&url) {
+                    Pending::Ready(read) => {
+                        let value = url_value(read?, binary);
+                        self.push(value);
+                    }
+                    Pending::Later => return Ok(self.wait_for(Waiting::ReadUrl { binary })),
+                }
+            }
+            Op::WriteUrl { append } => {
+                let url = self.pop()?;
+                let value = self.pop_value()?;
+                let (scheme, path) = url_parts(&url)?;
+                if scheme == "http" || scheme == "https" {
+                    return Err(XtError::new("Writing to a web address is not built yet"));
+                }
+                self.require_url(scheme, path, host)?;
+                // file: is text, written as UTF-8; binfile: is bytes.
+                let bytes = if scheme == "file" && !value.is_data() {
+                    value.text().as_bytes().to_vec()
+                } else {
+                    value.bytes().into_owned()
+                };
+                match host.write_url(&url, &bytes, append) {
+                    Pending::Ready(done) => {
+                        done?;
+                        self.result = Value::default();
+                    }
+                    Pending::Later => return Ok(self.wait_for(Waiting::WriteUrl)),
+                }
+            }
             Op::Now(format) => {
                 let now = host.now().as_secs() as i64;
                 let offset = host.utc_offset();
@@ -1288,7 +1366,7 @@ impl Interpreter {
                 let prompt = self.pop()?;
                 match host.ask(&prompt, &default) {
                     Pending::Ready(reply) => self.finish_text(reply),
-                    Pending::Later => return Ok(self.wait_for(Waiting::Text)),
+                    Pending::Later => return Ok(self.wait_for(Waiting::Text { grants: false })),
                 }
             }
             Op::Dialog {
@@ -1320,9 +1398,20 @@ impl Interpreter {
                 };
                 // Like `ask`: the choice goes in `it`; a cancel leaves `it`
                 // empty and sets `the result` to Cancel (DLG-2).
+                // A file or folder the person chooses may then be read and
+                // written by the script (URL-3).
+                let grants = matches!(
+                    form,
+                    DialogForm::AnswerFile | DialogForm::AskFile | DialogForm::AnswerFolder
+                );
                 match host.choose(&request) {
-                    Pending::Ready(choice) => self.finish_text(choice),
-                    Pending::Later => return Ok(self.wait_for(Waiting::Text)),
+                    Pending::Ready(choice) => {
+                        if grants {
+                            self.grant(choice.as_deref());
+                        }
+                        self.finish_text(choice)
+                    }
+                    Pending::Later => return Ok(self.wait_for(Waiting::Text { grants })),
                 }
             }
             Op::SaveStack { has_path } => {
@@ -2609,7 +2698,20 @@ impl Interpreter {
             (Waiting::Answer { labels }, HostReply::Button(choice)) => {
                 self.finish_answer(&labels, choice)
             }
-            (Waiting::Text, HostReply::Text(text)) => self.finish_text(text),
+            (Waiting::Text { grants }, HostReply::Text(text)) => {
+                if grants {
+                    self.grant(text.as_deref());
+                }
+                self.finish_text(text)
+            }
+            (Waiting::ReadUrl { binary }, HostReply::Read(read)) => {
+                let value = url_value(read?, binary);
+                self.push(value);
+            }
+            (Waiting::WriteUrl, HostReply::Saved(done)) => {
+                done?;
+                self.result = Value::default();
+            }
             (Waiting::Save { stack, path }, HostReply::Saved(done)) => {
                 self.finish_save(stack, path, done)?
             }
@@ -3958,6 +4060,32 @@ impl Interpreter {
         )))
     }
 
+    /// Remember a path the person chose in a file dialog (URL-3).
+    fn grant(&mut self, path: Option<&str>) {
+        if let Some(p) = path.map(str::trim).filter(|p| !p.is_empty()) {
+            self.granted.push(p.trim_end_matches('/').to_string());
+        }
+    }
+
+    /// May a script read or write this url (URL-3)? A file the person
+    /// chose in a dialog, or any file in a folder they chose, yes; anything
+    /// else needs user level 6.
+    fn require_url(&self, scheme: &str, path: &str, host: &mut dyn Host) -> Result<(), XtError> {
+        if scheme != "http" && scheme != "https" {
+            let chosen = self.granted.iter().any(|g| {
+                path == g
+                    || path
+                        .strip_prefix(g.as_str())
+                        .is_some_and(|rest| rest.starts_with('/'))
+            });
+            if chosen {
+                return Ok(());
+            }
+            return self.require(Capability::Files, host);
+        }
+        self.require(Capability::Network, host)
+    }
+
     /// The timer due first, if any.
     fn earliest_timer(&self) -> Option<usize> {
         (0..self.timers.len()).min_by_key(|&i| (self.timers[i].due, self.timers[i].id))
@@ -4526,6 +4654,40 @@ fn sort_pieces(
         }
     });
     Ok(order.into_iter().map(|i| pieces[i].clone()).collect())
+}
+
+/// A url's kind and path (URL-1): `file:notes.txt` is ("file",
+/// "notes.txt"); `file://` and `binfile://` forms work too. An unknown
+/// kind is an error.
+pub fn url_parts(url: &str) -> Result<(&'static str, &str), XtError> {
+    let trimmed = url.trim();
+    for scheme in ["binfile", "file", "https", "http"] {
+        if let Some(rest) = trimmed
+            .get(..scheme.len() + 1)
+            .filter(|p| p.eq_ignore_ascii_case(&format!("{scheme}:")))
+            .map(|_| &trimmed[scheme.len() + 1..])
+        {
+            let path = if scheme.starts_with("http") {
+                rest
+            } else {
+                rest.strip_prefix("//").unwrap_or(rest)
+            };
+            return Ok((scheme, path));
+        }
+    }
+    Err(XtError::new(format!(
+        "\"{url}\" isn't a url this engine knows: use file:, binfile:, http:, or https:"
+    )))
+}
+
+/// What a url holds, as a value: text for `file:` (UTF-8), binary data
+/// for `binfile:` and web addresses (URL-1).
+fn url_value(bytes: Vec<u8>, binary: bool) -> Value {
+    if binary {
+        Value::from(bytes)
+    } else {
+        Value::from(String::from_utf8_lossy(&bytes).replace("\r\n", "\n"))
+    }
 }
 
 /// Does a match at `at` of `len` characters count, for this find mode

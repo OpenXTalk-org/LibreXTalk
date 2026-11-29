@@ -211,6 +211,37 @@ impl Host for StdoutHost {
 
     /// System information for the standard library (LIB-4). The engine
     /// itself has no I/O, so the terminal host asks the system here.
+    /// Files (URL-1, URL-2): `file:` and `binfile:` urls read and write
+    /// real files, a leading `~` being the home folder. The engine has
+    /// already checked the user level and the files the person chose.
+    fn read_url(&mut self, url: &str) -> Pending<Result<Vec<u8>, XtError>> {
+        let result = (|| {
+            let (scheme, path) = xt_core::url_parts(url)?;
+            if scheme.starts_with("http") {
+                return Err(XtError::new("xt can't fetch web addresses yet"));
+            }
+            fs::read(local_path(path))
+                .map_err(|e| XtError::new(format!("Can't read \"{path}\": {e}")))
+        })();
+        result.into()
+    }
+
+    fn write_url(&mut self, url: &str, data: &[u8], append: bool) -> Pending<Result<(), XtError>> {
+        let result = (|| {
+            let (_, path) = xt_core::url_parts(url)?;
+            let mut file = fs::OpenOptions::new()
+                .create(true)
+                .write(true)
+                .append(append)
+                .truncate(!append)
+                .open(local_path(path))
+                .map_err(|e| XtError::new(format!("Can't write \"{path}\": {e}")))?;
+            file.write_all(data)
+                .map_err(|e| XtError::new(format!("Can't write \"{path}\": {e}")))
+        })();
+        result.into()
+    }
+
     /// The terminal's bell (SND-1).
     fn beep(&mut self, times: u32) {
         for _ in 0..times {
@@ -251,6 +282,16 @@ impl Host for StdoutHost {
             "systemVersion" => system_version(),
             _ => None,
         }
+    }
+}
+
+/// A path from a url, with a leading `~` as the home folder.
+fn local_path(path: &str) -> PathBuf {
+    match path.strip_prefix("~/") {
+        Some(rest) => std::env::var_os("HOME")
+            .map(|home| PathBuf::from(home).join(rest))
+            .unwrap_or_else(|| PathBuf::from(path)),
+        None => PathBuf::from(path),
     }
 }
 

@@ -60,6 +60,12 @@ export class XtEngine {
     return this.#call("xt_reply_saved");
   }
 
+  /** What a url held (URL-1): bytes (a Uint8Array) or text. */
+  replyData(content) {
+    const bytes = typeof content === "string" ? encoder.encode(content) : content;
+    return this.#call("xt_reply_data", toBase64(bytes));
+  }
+
   /** `open stack`: the file's text. */
   replyOpened(fileText) {
     return this.#call("xt_reply_opened", fileText);
@@ -207,6 +213,17 @@ export class XtEngine {
         // suggestion, or cancel when there is none.
         if (!handler) return this.replyText(req.default === "" ? null : req.default);
         return this.replyText(await handler(req));
+      case "readUrl":
+      case "writeUrl": {
+        if (!handler) return this.replyFailed(`This page can't ${req.kind === "readUrl" ? "read" : "write"} "${req.url}"`);
+        try {
+          if (req.kind === "readUrl") return this.replyData(await handler(req));
+          await handler({ ...req, data: fromBase64(req.data ?? "") });
+          return this.replySaved();
+        } catch (e) {
+          return this.replyFailed(e?.message ?? String(e));
+        }
+      }
       case "save":
       case "open":
         if (!handler) return this.replyFailed(`This page can't ${req.kind} stack files`);
@@ -250,4 +267,21 @@ export class XtEngine {
     );
     return JSON.parse(decoder.decode(out));
   }
+}
+
+/** Bytes as base64, a piece at a time so large data doesn't overflow. */
+function toBase64(bytes) {
+  let text = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    text += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  }
+  return btoa(text);
+}
+
+/** base64 back to bytes. */
+function fromBase64(text) {
+  const raw = atob(text);
+  const bytes = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+  return bytes;
 }

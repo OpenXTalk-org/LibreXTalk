@@ -23,13 +23,38 @@ export class StackLibrary {
   constructor(storage = null) {
     this.storage = storage;
     this.picked = new Map(); // file name -> text
+    this.pickedBytes = new Map(); // file name -> bytes, for binfile:
+    this.written = new Map(); // files scripts wrote: name -> bytes
     this.memory = new Map(); // used when there is no storage
   }
 
   /** A file the person picked; returns the name scripts can use for it. */
-  addPicked(name, text) {
+  addPicked(name, text, bytes = null) {
     this.picked.set(name, text);
+    if (bytes) this.pickedBytes.set(name, bytes);
     return name;
+  }
+
+  /**
+   * What a url names, as bytes (URL-1): a file a script wrote, a file the
+   * person picked, or a saved stack. A page has no file system, so these
+   * are all it can read.
+   */
+  readFile(path) {
+    if (this.written.has(path)) return this.written.get(path);
+    if (this.pickedBytes.has(path)) return this.pickedBytes.get(path);
+    const text = this.picked.has(path) ? this.picked.get(path) : this.#stored(path);
+    if (text !== null && text !== undefined) return new TextEncoder().encode(text);
+    throw new Error(`No file named "${path}" (choose it with answer file first)`);
+  }
+
+  /** A script writes a file (URL-2): kept in this page, in memory. */
+  writeFile(path, bytes, append) {
+    const before = append && this.written.has(path) ? this.written.get(path) : new Uint8Array(0);
+    const all = new Uint8Array(before.length + bytes.length);
+    all.set(before);
+    all.set(bytes, before.length);
+    this.written.set(path, all);
   }
 
   /** Keep a saved stack under `path`. */

@@ -411,6 +411,29 @@ impl Parser {
         })
     }
 
+    /// After the word `url`: does a url value follow (URL-1)? A string,
+    /// a parenthesis, or a variable name; not an operator or a word that
+    /// ends the expression, so `put url into x` still means a variable.
+    fn url_follows(&self) -> bool {
+        self.url_follows_at(1)
+    }
+
+    /// `url_follows`, for the word `url` at `offset - 1`.
+    fn url_follows_at(&self, offset: usize) -> bool {
+        match self.tokens.get(self.pos + offset).map(|t| &t.kind) {
+            Some(TokenKind::Str(_)) => true,
+            Some(TokenKind::Op(o)) => o == "(",
+            Some(TokenKind::Word(w)) => {
+                !self.operator_at(offset)
+                    && !matches!(
+                        w.to_lowercase().as_str(),
+                        "into" | "after" | "before" | "then" | "else" | "of" | "to" | "in" | "with"
+                    )
+            }
+            _ => false,
+        }
+    }
+
     /// `with visual [effect] <effect>` at the end of a `go` or `unlock
     /// screen`, read into its plain form (VFX-1).
     fn with_visual_effect(&mut self) -> Result<Option<String>, XtError> {
@@ -747,6 +770,19 @@ impl Parser {
             "put" => {
                 self.pos += 1;
                 let value = self.parse_expr()?;
+                // `put ... into url "file:x"`, `put ... after url ...` (URL-2)
+                if (self.is_word("into") || self.is_word("after") || self.is_word("before"))
+                    && self.is_word_at(1, "url")
+                    && self.url_follows_at(2)
+                {
+                    if self.is_word("before") {
+                        return Err(self.err_here("A url can be put into or after, not before"));
+                    }
+                    let append = self.is_word("after");
+                    self.pos += 2;
+                    let url = self.parse_primary()?;
+                    return Ok(StmtKind::PutUrl { value, url, append });
+                }
                 // `put ... into menu "Tools"` (MNU-6)
                 if (self.is_word("into") || self.is_word("before") || self.is_word("after"))
                     && (self.is_word_at(1, "menu") || self.is_word_at(1, "menuitem"))
@@ -1739,6 +1775,12 @@ impl Parser {
                 Ok(Expr::Literal(n))
             }
             TokenKind::Word(w) => {
+                // `url "file:notes.txt"` (URL-1): only with a value after it,
+                // so a variable named `url` still works.
+                if w.eq_ignore_ascii_case("url") && self.url_follows() {
+                    self.pos += 1;
+                    return Ok(Expr::Url(Box::new(self.parse_primary()?)));
+                }
                 if let Some(spec) = self.try_parse_object()? {
                     return Ok(Expr::Object(spec));
                 }

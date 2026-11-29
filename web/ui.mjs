@@ -83,7 +83,7 @@ export class PageUi {
       if (accept) input.accept = accept;
       input.addEventListener("change", async () => {
         const file = input.files?.[0];
-        done(file ? { name: file.name, text: await file.text() } : null);
+        done(file ? { name: file.name, text: await file.text(), bytes: new Uint8Array(await file.arrayBuffer()) } : null);
       });
       form.body.append(input);
       form.actions.append(button("Cancel", () => done(null)));

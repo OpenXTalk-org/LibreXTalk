@@ -156,6 +156,8 @@ pub enum Expr {
         by: SortType,
         key: Option<Box<Expr>>,
     },
+    /// `url "file:notes.txt"`: what a file or URL holds (URL-1).
+    Url(Box<Expr>),
     /// `the date`, `the long time`, `the internet date`, ... (DAT-1).
     Now(crate::datetime::Format),
     /// A date or time read from text and shown in one or more formats,
@@ -499,6 +501,12 @@ pub enum StmtKind {
     },
     /// `cancel <message id>` (TMR-3)
     Cancel(Expr),
+    /// `put <value> into|after url <url>` (URL-2): `append` for `after`.
+    PutUrl {
+        value: Expr,
+        url: Expr,
+        append: bool,
+    },
     /// `beep [n]` (SND-1)
     Beep(Option<Expr>),
     /// `select ...` (SEL-1): `None` for `select empty`.

@@ -132,6 +132,13 @@ Menu buttons work as in LiveCode too: a button whose `style` is `menu` lists its
     put compress(tBigText) into tPacked                -- gzip, as LiveCode does
     put decompress(tPacked) is tBigText                -- true
 
+## Files
+
+    answer file "Read which file?"                 -- the person chooses
+    put url ("file:" & it) into tText              -- text
+    put url ("binfile:" & it) into tData           -- bytes
+    put tText into url "file:copy.txt"             -- needs user level 6, or a name chosen with ask file
+
 ## Numbers
 
     set the numberFormat to "0.00"     -- for the rest of this handler
