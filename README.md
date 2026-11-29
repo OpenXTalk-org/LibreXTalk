@@ -57,6 +57,8 @@ host allows it. The prompt allows it. `xt run file.xt` needs `--allow-shell`.
     set the script of button 1 to "on mouseUp; put clicked; end mouseUp"
     send mouseUp to button 1                 -- the script's handler runs
 
+In a web page, parts get `mouseDown`, `mouseStillDown`, `mouseUp`, `mouseEnter`, and `mouseLeave`, and fields `openField`, `closeField`, `exitField`, `keyDown`, and `returnInField`; a `keyDown` handler that doesn't pass the message refuses the key. `the mouseLoc`, `the clickLoc`, and `the mouse` say where the pointer is.
+
 `:objects` at the prompt lists the stacks, cards, and controls. Ids are numbered per stack, so a reference names its stack; `button id 3` alone means the current stack.
 
 `part`, `control`, and `widget` mean any control (`the number of controls`, `part 2`). `create audioClip "beep"` and `create videoClip` make clips, which belong to the stack and have no rect.

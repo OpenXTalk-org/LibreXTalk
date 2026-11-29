@@ -5550,3 +5550,52 @@ put value("sCount + 1", button "B")
 "#;
     assert_eq!(run(script), vec!["B", "42"]);
 }
+
+// ----- events from a backend: arguments, passing, the pointer (EVT-1, EVT-2) ---
+
+#[test]
+fn a_key_event_says_whether_the_backend_should_type_it() {
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    interp
+        .run_source(
+            "create field \"F\"\nset the script of field \"F\" to \"on keyDown k; if k is a number then put refused && k; else pass keyDown; end keyDown\"",
+            &mut host,
+        )
+        .unwrap();
+    let field = "field id 3 of stack id 1";
+    // A digit is refused: handled, not passed.
+    interp
+        .send_event_with(field, "keyDown", vec!["7".into()])
+        .unwrap();
+    interp.run_to_end(&mut host).unwrap();
+    assert!(!interp.event_passed());
+    // A letter is passed on: the backend types it.
+    interp
+        .send_event_with(field, "keyDown", vec!["a".into()])
+        .unwrap();
+    interp.run_to_end(&mut host).unwrap();
+    assert!(interp.event_passed());
+    // No handler at all: the backend types it too.
+    interp
+        .send_event_with("card id 2 of stack id 1", "returnInField", vec![])
+        .unwrap();
+    interp.run_to_end(&mut host).unwrap();
+    assert!(interp.event_passed());
+    assert_eq!(host.out, vec!["refused 7"]);
+}
+
+#[test]
+fn the_pointer_functions_report_what_the_backend_says() {
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    interp.set_pointer(30, 40, true);
+    interp.set_click(5, 6);
+    interp
+        .run_source(
+            "put the mouseLoc\nput the mouseH && the mouseV\nput the clickLoc\nput the clickH && the clickV\nput the mouse",
+            &mut host,
+        )
+        .unwrap();
+    assert_eq!(host.out, vec!["30,40", "30 40", "5,6", "5 6", "down"]);
+}

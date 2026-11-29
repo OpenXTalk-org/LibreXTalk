@@ -303,3 +303,33 @@ fn a_new_appearance_sends_system_appearance_changed() {
     e.set_host_info(r#"{"appearance": "dark"}"#);
     assert_eq!(e.run(NOW), r#"{"status":"finished","messages":[]}"#);
 }
+
+#[test]
+fn events_carry_arguments_and_report_whether_they_were_passed() {
+    let mut e = Engine::new();
+    e.load("create field \"F\"\nset the script of field \"F\" to \"on keyDown k; if k is 7 then put no; else pass keyDown; end keyDown\"");
+    e.run(NOW);
+    e.send(r#"{"ref": "field id 3 of stack id 1", "message": "keyDown", "args": ["7"]}"#);
+    assert_eq!(e.run(NOW), r#"{"status":"finished","messages":["no"]}"#);
+    assert_eq!(
+        e.event_passed(),
+        r#"{"status":"passed","messages":[],"passed":false}"#
+    );
+    e.send(r#"{"ref": "field id 3 of stack id 1", "message": "keyDown", "args": ["x"]}"#);
+    e.run(NOW);
+    assert_eq!(
+        e.event_passed(),
+        r#"{"status":"passed","messages":[],"passed":true}"#
+    );
+}
+
+#[test]
+fn the_page_reports_the_pointer() {
+    let mut e = Engine::new();
+    e.pointer(r#"{"x": 12.4, "y": 30, "down": true, "click": true}"#);
+    e.load("put the mouseLoc && the clickLoc && the mouse");
+    assert_eq!(
+        e.run(NOW),
+        r#"{"status":"finished","messages":["12,30 12,30 down"]}"#
+    );
+}

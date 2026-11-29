@@ -258,10 +258,47 @@ impl Engine {
         let result = parse_request(request).and_then(|r| {
             let reference = field(&r, "ref")?;
             let message = field(&r, "message")?;
-            self.interp.send_event(&reference, &message)
+            // Parameters, such as the key of a keyDown (EVT-1).
+            let args: Vec<String> = r
+                .get("args")
+                .and_then(Value::as_array)
+                .map(|a| a.iter().map(|(_, v)| v.text().to_string()).collect())
+                .unwrap_or_default();
+            self.interp.send_event_with(&reference, &message, args)
         });
         match result {
             Ok(()) => self.answer("sent", None),
+            Err(e) => self.error(&e),
+        }
+    }
+
+    /// After an event has run: was it left to the page (EVT-1)? Answers
+    /// `{"status":"passed","passed":true|false}`.
+    pub fn event_passed(&mut self) -> String {
+        let passed = self.interp.event_passed();
+        self.answer("passed", Some(("passed", Json::Raw(passed.to_string()))))
+    }
+
+    /// Where the pointer is, card-relative (EVT-2): `{"x", "y", "down"}`,
+    /// and `"click": true` when this is where a click happened.
+    pub fn pointer(&mut self, request: &str) -> String {
+        let result = parse_request(request).and_then(|r| {
+            let num = |k: &str| -> Result<i64, XtError> {
+                field(&r, k)?
+                    .parse::<f64>()
+                    .map(|n| n.round() as i64)
+                    .map_err(|_| XtError::new(format!("The pointer's {k} must be a number")))
+            };
+            let (x, y) = (num("x")?, num("y")?);
+            let yes = |k: &str| r.get(k).is_some_and(|v| v.text() == "true");
+            self.interp.set_pointer(x, y, yes("down"));
+            if yes("click") {
+                self.interp.set_click(x, y);
+            }
+            Ok(())
+        });
+        match result {
+            Ok(()) => self.answer("set", None),
             Err(e) => self.error(&e),
         }
     }
@@ -466,6 +503,18 @@ pub extern "C" fn xt_run(now_ms: f64) -> i32 {
 #[no_mangle]
 pub extern "C" fn xt_send() -> i32 {
     call(|engine, text| engine.send(text))
+}
+
+/// After an event: was it left to the page? (EVT-1)
+#[no_mangle]
+pub extern "C" fn xt_event_passed() -> i32 {
+    call(|engine, _| engine.event_passed())
+}
+
+/// Where the pointer is: the input is `{"x", "y", "down", "click"}` (EVT-2).
+#[no_mangle]
+pub extern "C" fn xt_pointer() -> i32 {
+    call(|engine, text| engine.pointer(text))
 }
 
 /// The page changed a property: the input is `{"ref", "name", "value"}`.

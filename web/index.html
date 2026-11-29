@@ -290,6 +290,20 @@ const cardEvents = {
   minimize: (ref) => enqueue(() => host.minimizeWindow(ref)),
   restore: (ref) => enqueue(() => host.restoreWindow(ref)),
   pick: (ref, item) => enqueue(() => host.chooseMenuItem(ref, item)),
+  // The pointer's place: just told to the engine, nothing runs (EVT-2).
+  pointer: (x, y, down, click) => {
+    try {
+      host.setPointer(x, y, down, click);
+    } catch {
+      // Not ready yet.
+    }
+  },
+  // A key in a field: run its handlers, then say whether to type it (EVT-1).
+  key: (ref, message, args) =>
+    enqueue(async () => {
+      await host.sendEvent(ref, message, args);
+      return host.eventPassed();
+    }),
   set: (ref, name, value) => {
     try {
       host.setProperty(ref, name, value);
@@ -316,10 +330,17 @@ document.addEventListener("keydown", (e) => {
   cardEvents.pick(found.ref, found.choice);
 });
 
+// The view last drawn: when an event changes nothing visible (most
+// mouseDown, mouseEnter, and keyDown handlers), the screen isn't rebuilt,
+// so focus, the text cursor, and a click in progress are kept (EVT-3).
+let drawn = "";
 function showCard() {
   if (!host) return;
   try {
     const view = host.view();
+    const json = JSON.stringify(view);
+    if (json === drawn && $("screen-view").firstChild) return;
+    drawn = json;
     renderScreen($("screen-view"), view, cardEvents);
     $("card-name").textContent = `the topStack: ${view.stack?.props?.name ?? ""}`;
   } catch (e) {

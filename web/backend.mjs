@@ -227,6 +227,7 @@ function buildCard(doc, card, parts, events) {
   cardEl.addEventListener("click", (e) => {
     if (e.target === cardEl) events.send(card.ref, "mouseUp");
   });
+  mouseMessages(cardEl, card.ref, events);
   for (const part of parts) cardEl.append(build(doc, part, events));
   return cardEl;
 }
@@ -336,7 +337,114 @@ export function renderScreen(container, view, events) {
     }
     screen.append(bar);
   }
-  container.replaceChildren(screen);
+  // Keep the keyboard focus and the text cursor across the redraw: the
+  // focused field is found again by its reference (EVT-3). No openField
+  // is sent for this: the person never left the field.
+  const active = doc.activeElement?.closest?.("[data-ref]");
+  const ref = active && container.contains(active) ? active.dataset.ref : null;
+  const selection = ref && "selectionStart" in active ? [active.selectionStart, active.selectionEnd] : null;
+  restoring = true;
+  try {
+    container.replaceChildren(screen);
+    if (ref) {
+      const again = screen.querySelector(`[data-ref="${CSS.escape(ref)}"]`);
+      again?.focus();
+      if (again && selection && "setSelectionRange" in again) again.setSelectionRange(...selection);
+    }
+  } finally {
+    restoring = false;
+  }
+}
+
+/** True while a redraw puts the focus back, so no field messages are sent. */
+let restoring = false;
+
+/**
+ * The fields the person is in, by reference, with their text when they
+ * came in. Kept here, not on the element, because a redraw replaces the
+ * element while the person is still typing in the field.
+ */
+const openFields = new Map();
+
+/** Where an event happened, relative to its card's top-left corner. */
+function cardPoint(el, e) {
+  const card = el.closest(".xt-card");
+  const r = card ? card.getBoundingClientRect() : { left: 0, top: 0 };
+  return [Math.round(e.clientX - r.left), Math.round(e.clientY - r.top)];
+}
+
+/**
+ * The mouse messages every part and card gets (EVT-1, EVT-2): mouseDown on
+ * a press, mouseStillDown every tenth of a second while held (never
+ * overlapping), mouseEnter and mouseLeave, and the pointer's place for
+ * `the mouseLoc` and `the clickLoc`. mouseUp stays with each part's click.
+ */
+function mouseMessages(el, ref, events) {
+  if (!events.pointer) return;
+  el.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0 || e.target.closest("[data-ref]") !== el) return;
+    const [x, y] = cardPoint(el, e);
+    events.pointer(x, y, true, true);
+    events.send(ref, "mouseDown");
+    let busy = false;
+    const timer = setInterval(() => {
+      if (busy) return;
+      busy = true;
+      Promise.resolve(events.send(ref, "mouseStillDown")).finally(() => (busy = false));
+    }, 100);
+    const done = (up) => {
+      clearInterval(timer);
+      const [ux, uy] = cardPoint(el, up);
+      events.pointer(ux, uy, false);
+      removeEventListener("pointerup", done);
+      removeEventListener("pointercancel", done);
+    };
+    addEventListener("pointerup", done);
+    addEventListener("pointercancel", done);
+  });
+  el.addEventListener("pointerenter", () => events.send(ref, "mouseEnter"));
+  el.addEventListener("pointerleave", () => events.send(ref, "mouseLeave"));
+  el.addEventListener("pointermove", (e) => {
+    const [x, y] = cardPoint(el, e);
+    events.pointer(x, y, e.buttons !== 0);
+  });
+}
+
+/**
+ * A field's messages (EVT-3): openField on focus; closeField on leaving if
+ * the text changed, else exitField; and keyDown with the key, and
+ * returnInField for Return, before the key is typed: the key is typed only
+ * if no handler took the message or it was passed (EVT-1).
+ */
+function fieldMessages(el, ref, events) {
+  if (!events.key) return;
+  el.addEventListener("focus", () => {
+    if (restoring) return;
+    openFields.set(ref, el.value);
+    events.send(ref, "openField");
+  });
+  el.addEventListener("blur", () => {
+    if (restoring || !openFields.has(ref)) return;
+    const before = openFields.get(ref);
+    openFields.delete(ref);
+    events.send(ref, el.value === before ? "exitField" : "closeField");
+  });
+  el.addEventListener("keydown", async (e) => {
+    if (el.readOnly || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
+    const typed = e.key === "Enter" ? "\n" : e.key.length === 1 ? e.key : null;
+    if (typed === null) return;
+    e.preventDefault();
+    const message = typed === "\n" ? "returnInField" : "keyDown";
+    const passed = await events.key(ref, message, typed === "\n" ? [] : [typed]);
+    if (!passed) return;
+    // Type it into the field as it is now (a redraw may have replaced it).
+    const field = el.isConnected ? el : el.ownerDocument.querySelector(`[data-ref="${CSS.escape(ref)}"]`);
+    if (!field) return;
+    const [a, b] = [field.selectionStart, field.selectionEnd];
+    field.value = field.value.slice(0, a) + typed + field.value.slice(b);
+    field.setSelectionRange(a + typed.length, a + typed.length);
+    events.set(ref, "text", field.value);
+  });
 }
 
 /**
@@ -728,6 +836,7 @@ function build(doc, d, events) {
   });
   for (const [name, value] of Object.entries(d.vars ?? {})) el.style.setProperty(name, value);
   el.hidden = !d.visible;
+  mouseMessages(el, d.ref, events);
   switch (d.kind) {
     case "button":
       if (d.menu) {
@@ -762,6 +871,7 @@ function build(doc, d, events) {
       el.readOnly = d.readOnly;
       el.disabled = !d.enabled;
       el.addEventListener("input", () => events.set(d.ref, "text", el.value));
+      fieldMessages(el, d.ref, events);
       if (d.readOnly) el.addEventListener("click", () => events.send(d.ref, "mouseUp"));
       break;
     case "scrollbar":
