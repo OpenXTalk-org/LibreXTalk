@@ -474,6 +474,9 @@ pub struct PartNode {
     /// as (file name, source), sorted by name, so it opens where the
     /// files are not.
     pub part_files: Vec<(String, String)>,
+    /// For a stack read from another program's file: what the import
+    /// couldn't keep (OXT-4). Shown in `the result`; never saved.
+    pub notes: Vec<String>,
     pub children: Vec<PartNode>,
 }
 
@@ -1118,6 +1121,7 @@ impl World {
             background,
             part: obj.part.clone(),
             part_files: Vec::new(),
+            notes: Vec::new(),
             children,
         })
     }

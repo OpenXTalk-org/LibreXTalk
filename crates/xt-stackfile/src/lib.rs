@@ -8,10 +8,14 @@
 //!   can diff and a browser can open. See [`html`].
 //! - `.xtstack`, the binary form: planned, not built yet.
 //!
+//! It also reads other xTalks' stacks: OpenXTalk and LiveCode script-only
+//! stacks, and the headers of their binary stacks. See [`oxt`].
+//!
 //! The crate does no file access itself. A host reads or writes the bytes
 //! and calls [`encode`] or [`decode`].
 
 pub mod html;
+pub mod oxt;
 
 pub use xt_core::{PartNode, XtError};
 
@@ -51,6 +55,13 @@ pub fn encode(path: &str, stack: &PartNode) -> Result<Vec<u8>, XtError> {
 /// Read the stack in a file's bytes. The contents decide the format, not the
 /// name, so a renamed file still opens.
 pub fn decode(bytes: &[u8]) -> Result<PartNode, XtError> {
+    // OpenXTalk and LiveCode stacks (OXT-1, OXT-2).
+    if oxt::is_binary(bytes) {
+        return oxt::read_binary(bytes);
+    }
+    if oxt::is_script_only(bytes) {
+        return oxt::read_script_only(bytes);
+    }
     let text = std::str::from_utf8(bytes)
         .map_err(|_| XtError::new("This is not a libreXTalk stack file (it is not UTF-8 text)"))?;
     let start = text.trim_start_matches('\u{feff}').trim_start();

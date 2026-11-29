@@ -272,10 +272,8 @@ fn the_extension_picks_the_format() {
     let bytes = encode("x.xtstack.html", &stack).unwrap();
     // The contents decide how a file is read, so a renamed file still opens.
     assert_eq!(decode(&bytes).unwrap(), stack);
-    assert!(decode(b"REVO7000")
-        .unwrap_err()
-        .message
-        .contains("not a libreXTalk"));
+    // An OpenXTalk header alone is recognized, and too short (OXT-2).
+    assert!(decode(b"REVO7000").unwrap_err().message.contains("damaged"));
 }
 
 #[test]
@@ -409,4 +407,126 @@ fn part_files_are_kept_inside_the_stack() {
         .unwrap_err()
         .message
         .contains("directly inside the <xt-stack>"));
+}
+
+// ----- OpenXTalk and LiveCode stacks (OXT-1 to OXT-4) ---------------------
+
+#[test]
+fn a_script_only_stack_opens_with_its_name_and_script() {
+    let file = "\u{feff}script \"Greeter\"\r\non openStack\r\n  put \"hi\"\r\nend openStack\r\n";
+    let stack = decode(file.as_bytes()).expect("should read");
+    assert_eq!(stack.kind, "stack");
+    assert_eq!(
+        stack.props,
+        vec![("name".to_string(), Value::from("Greeter"))]
+    );
+    assert_eq!(stack.script, "on openStack\n  put \"hi\"\nend openStack\n");
+    assert_eq!(stack.children.len(), 2, "a background and a card");
+    assert!(stack.notes.is_empty());
+    // A behavior can't be kept, and the notes say so.
+    let with = decode(b"script \"Lib\" with behavior \"Base\"\non x\nend x").unwrap();
+    assert!(
+        with.notes[0].contains("behavior (stack \"Base\")"),
+        "{:?}",
+        with.notes
+    );
+    // UTF-16 with a byte-order mark, and Latin-1 with none.
+    let mut utf16 = vec![0xFF, 0xFE];
+    for unit in "script \"Wide\"\nput 1".encode_utf16() {
+        utf16.extend(unit.to_le_bytes());
+    }
+    assert_eq!(decode(&utf16).unwrap().props[0].1.text(), "Wide");
+    let latin1 = b"script \"Caf\xe9\"\n";
+    assert_eq!(decode(latin1).unwrap().props[0].1.text(), "Café");
+}
+
+#[test]
+fn binary_headers_are_read_and_refused_with_clear_reasons() {
+    use crate::oxt::{read_header, Header};
+    let stack = |version: &[u8], tag: u8| {
+        let mut b = version.to_vec();
+        b.extend([1, 2, 0, 0, tag]);
+        b
+    };
+    assert_eq!(
+        read_header(&stack(b"REVO7000", 3)).unwrap(),
+        Header {
+            version: 7000,
+            mac_roman: true,
+            stack_at: 12
+        }
+    );
+    // Letters count past 9, so a future version is recognized as newer.
+    let newer = read_header(&stack(b"REVO8A00", 3)).unwrap_err();
+    assert!(
+        newer.message.contains("newer version (file format 9000)"),
+        "{}",
+        newer.message
+    );
+    let encrypted = read_header(&stack(b"REVO7000", 22)).unwrap_err();
+    assert!(encrypted.message.contains("encrypted"));
+    // decode says what it is and what isn't built yet.
+    let err = decode(&stack(b"REVO8100", 3)).unwrap_err();
+    assert!(
+        err.message.contains("file format 8100") && err.message.contains("isn't built yet"),
+        "{}",
+        err.message
+    );
+    // The MetaCard header, and one damaged by a text-mode transfer.
+    let mut mc = b"#!/bin/sh\n# MetaCard 2.4 stack\n".to_vec();
+    mc.resize(255, 0);
+    mc.extend([0, 2, 0, 0, 3]);
+    assert_eq!(read_header(&mc).unwrap().version, 2400);
+    let damaged = String::from_utf8_lossy(&mc).replace("sh\n#", "sh\r\n#");
+    let mut damaged = damaged.into_bytes();
+    damaged.resize(256, 0);
+    assert!(read_header(&damaged)
+        .unwrap_err()
+        .message
+        .contains("file transfer"));
+}
+
+#[test]
+fn typed_values_decode_to_text_data_and_arrays() {
+    use crate::oxt::{read_typed_value, Reader};
+    let mut b = vec![13, 0, 0, 0, 5]; // a map of five entries
+    let key = |b: &mut Vec<u8>, k: &str| {
+        b.extend((k.len() as u16).to_be_bytes());
+        b.extend(k.as_bytes());
+    };
+    key(&mut b, "n");
+    b.push(3);
+    b.extend((-7i32).to_be_bytes());
+    key(&mut b, "r");
+    b.push(4);
+    b.extend(2.5f64.to_le_bytes()); // little-endian, as the document says
+    key(&mut b, "ok");
+    b.push(2);
+    key(&mut b, "bytes");
+    b.extend([10, 0, 0, 0, 2, 0, 255]);
+    key(&mut b, "list");
+    b.extend([12, 0, 0, 0, 2, 8, 0, 1, b'a', 0]);
+    let value = read_typed_value(&mut Reader::new(&b)).unwrap();
+    let Value::Array(a) = value else {
+        panic!("an array")
+    };
+    assert_eq!(a.get("n").unwrap().text(), "-7");
+    assert_eq!(a.get("r").unwrap().text(), "2.5");
+    assert_eq!(a.get("ok").unwrap().text(), "true");
+    assert!(a.get("bytes").unwrap().is_data());
+    let Value::Array(list) = a.get("list").unwrap() else {
+        panic!("a sequence")
+    };
+    assert_eq!(
+        (list.get("1").unwrap().text(), list.get("2").unwrap().text()),
+        ("a", "")
+    );
+    // A string of 32,769 bytes: its length takes two words (u16or32):
+    // (0x8001 & 0x7FFF) | (0x0001 << 15).
+    let mut long = vec![8, 0x80, 0x01, 0x00, 0x01];
+    long.extend(vec![b'x'; 32_769]);
+    let value = read_typed_value(&mut Reader::new(&long)).unwrap();
+    assert_eq!(value.text().len(), 32_769);
+    // Cut short: an error, not a panic.
+    assert!(read_typed_value(&mut Reader::new(&long[..100])).is_err());
 }
