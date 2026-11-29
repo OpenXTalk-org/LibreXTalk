@@ -4493,3 +4493,116 @@ end repeat
 "#;
     assert_eq!(run(script), vec!["a", "c"]);
 }
+
+// ----- switch (CTL-9) ---------------------------------------------------------
+
+#[test]
+fn switch_picks_the_matching_case() {
+    let script = r#"
+on say pWord
+  switch pWord
+    case "hello"
+      put "greeting"
+      break
+    case 2
+      put "two"
+      break
+    default
+      put "other:" && pWord
+  end switch
+end say
+say "HELLO"
+say 2.0
+say "x"
+"#;
+    // Comparison is as `=`: case-insensitive text, numeric numbers.
+    assert_eq!(run(script), vec!["greeting", "two", "other: x"]);
+}
+
+#[test]
+fn cases_fall_through_until_break() {
+    let script = r#"
+on kind pDay
+  switch pDay
+    case "sat"
+    case "sun"
+      put "weekend"
+      break
+    case "fri"
+      put "almost"
+    default
+      put "weekday"
+  end switch
+end kind
+kind "sun"
+kind "fri"
+kind "mon"
+"#;
+    assert_eq!(run(script), vec!["weekend", "almost", "weekday", "weekday"]);
+}
+
+#[test]
+fn a_switch_with_no_subject_tests_conditions() {
+    let script = r#"
+repeat with n = 1 to 3
+  switch
+    case n < 2
+      put "small"
+      break
+    case n = 2
+      put "two"
+      exit repeat
+    default
+      put "big"
+  end switch
+end repeat
+put "after"
+"#;
+    assert_eq!(run(script), vec!["small", "two", "after"]);
+}
+
+#[test]
+fn break_leaves_a_switch_from_inside_try_and_nested_switches() {
+    let script = r#"
+switch "a"
+  case "a"
+    switch 1
+      case 1
+        put "inner"
+        break
+    end switch
+    try
+      put "in try"
+      break
+    catch e
+    end try
+    put "not reached"
+end switch
+try
+  throw "caught"
+catch e
+  put e
+end try
+"#;
+    assert_eq!(run(script), vec!["inner", "in try", "caught"]);
+}
+
+#[test]
+fn switch_syntax_errors() {
+    assert!(
+        run_err("switch 1\n  case 1\n    put 1\n  default\n  default\nend switch")
+            .message
+            .contains("one 'default'")
+    );
+    assert!(run_err("switch 1\n  put 1\nend switch")
+        .message
+        .contains("Expected 'case'"));
+    let err = run_err("switch 1\n  case 1\n");
+    assert!(err.incomplete, "an unfinished switch asks for more lines");
+}
+
+#[test]
+fn case_default_and_break_stay_ordinary_words_outside_a_switch() {
+    let script = "on break\n  put \"my break\"\nend break\nput case\nbreak";
+    assert_eq!(run(script), vec!["case", "my break"]);
+}
