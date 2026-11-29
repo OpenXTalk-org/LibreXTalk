@@ -314,6 +314,8 @@ Questions: the pattern language; optional phrases (as in `speak`); precedence an
 
 ### 5.10 Parts from `part ... end part` definitions (Decided)
 
+**Design draft for review (2026-11-29):** `docs/design/scripted-parts.md` (syntax, where definitions live, the message path through a definition, typed properties, `contains` composition, presentation roles, moving the standard kinds into `stdlib/parts.xt` in three steps, stack files, and six questions for the maintainer).
+
 The standard part set (stack, background, card, group, button, field, scrollbar, image, graphic) is **not hard-coded**. The standard library defines each part with the `part ... end part` syntax, and the engine creates the set at startup. The core provides only generic object machinery: the arena, properties, children, scripts, the message path, and presentation-role declarations.
 
 Consequences: `ObjKind` and the prototype tables in `objects.rs` become data loaded from part definitions (kind names registered at startup, resolved by the parser through a registry, like `the NAME`); a part definition declares its property schema (type, default, read-only, observers), allowed parents and children, system messages, and presentation role; user-defined parts use the same syntax (section 11 sketch); a bare-core build has no parts at all.
