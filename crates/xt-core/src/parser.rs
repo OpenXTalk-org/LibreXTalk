@@ -53,7 +53,9 @@ pub fn parse_script_with(src: &str, known: &[(String, String)]) -> Result<Script
             script.parts.push(p.parse_part_def()?);
             continue;
         }
+        // `command` is LiveCode's and OpenXTalk's synonym for `on` (HND-13).
         if (p.is_word("on")
+            || p.is_word("command")
             || p.is_word("function")
             || p.is_word("getprop")
             || p.is_word("setprop"))
@@ -326,6 +328,7 @@ impl Parser {
                     def.contains.push(self.parse_child_decl()?);
                 }
             } else if (self.is_word("on")
+                || self.is_word("command")
                 || self.is_word("function")
                 || self.is_word("getprop")
                 || self.is_word("setprop"))
@@ -595,7 +598,7 @@ impl Parser {
         } else {
             None
         };
-        self.pos += 1; // `on`, `function`, `getProp`, or `setProp`
+        self.pos += 1; // `on` (or `command`), `function`, `getProp`, or `setProp`
         let name = self.take_word()?;
 
         // Parameter names may be separated by commas, spaces, or both (spec HND-11).

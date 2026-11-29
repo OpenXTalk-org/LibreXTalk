@@ -3,7 +3,7 @@ name: on
 type: control
 layer: core syntax
 status: built
-synonyms:
+synonyms: command
 rules:
 compat: HyperCard, LiveCode
 platforms: all
@@ -22,6 +22,8 @@ end <name>
 ```
 
 ## Description
+
+`command` is a synonym for `on`, as in LiveCode and OpenXTalk: `command greet pName ... end greet` (HND-13).
 
 Parameters may be separated by commas, spaces, or both. Missing arguments are empty; extra ones are ignored. `return` in a command handler sets `the result`.
 
