@@ -264,6 +264,8 @@ Planned additions: `hostInfo(key)` for system information, screen and display qu
 
 ### 5.7 Strict and lenient modes (Open, design in progress)
 
+**Design draft for review (2026-11-29):** `docs/design/strict-lenient.md`: today's behavior measured case by case, a `Mode` per stack (`the scriptMode of stack`), six mode-dependent rules (MOD-1 to MOD-6), reserved handler names and variable names reported at load time, protected library names, and five questions for the maintainer.
+
 The maintainer has not decided whether there are two modes. The thinking so far:
 
 - **Lenient** works the way HyperCard did and avoids errors wherever it can: an unassigned variable evaluates to its own name, a missing property is empty, an out-of-range chunk is empty, and so on. Stack authors may **override some built-in syntax** with their own handlers.
