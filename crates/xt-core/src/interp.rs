@@ -442,6 +442,9 @@ struct Frame {
     number_format: NumberFormat,
     /// `the caseSensitive` and `the wholeMatches` for this handler (TXT-4).
     text_rules: TextRules,
+    /// Reference parameters (HND-16): (parameter, caller's variable), whose
+    /// values are written back into the caller when the handler returns.
+    copy_back: Vec<(String, String)>,
 }
 
 /// What a property handler is handling, so `pass` can carry on with it and,
@@ -490,6 +493,7 @@ impl Frame {
             borrows: false,
             number_format: NumberFormat::default(),
             text_rules: TextRules::default(),
+            copy_back: Vec::new(),
         }
     }
 }
@@ -2135,7 +2139,12 @@ impl Interpreter {
                             None => from,
                         };
                         let spans = chunk::spans(&text, kind, &self.item_delimiter);
-                        let pick = |i: i64| spans.get((i - 1).max(0) as usize).copied();
+                        // A negative number counts from the end (CHK-12).
+                        let n = spans.len() as i64;
+                        let pick = |i: i64| {
+                            let i = if i < 0 { n + i + 1 } else { i };
+                            spans.get((i - 1).max(0) as usize).copied()
+                        };
                         let (Some(s), Some(e)) = (pick(from), pick(to)) else {
                             return Err(XtError::new(
                                 "select: that chunk of the field does not exist",
@@ -2152,6 +2161,19 @@ impl Interpreter {
                 }
                 self.selection = Some((field, a, b));
                 self.selection_seq += 1;
+            }
+            Op::Focus => {
+                let reference = self.pop()?;
+                let obj = self.world.lookup_ref(&reference)?;
+                if self
+                    .world
+                    .get(obj)
+                    .is_some_and(|o| o.kind == ObjKind::Field)
+                {
+                    let end = self.world.get_prop(obj, "text")?.chars().count();
+                    self.selection = Some((obj, end, end));
+                    self.selection_seq += 1;
+                }
             }
             Op::Find { mode, in_field } => {
                 let only = if in_field {
@@ -2266,7 +2288,18 @@ impl Interpreter {
                     self.frame_mut().pc = target;
                 }
             }
-            Op::Call { name, argc, value } => self.call(&name, argc, value, host)?,
+            Op::Call {
+                name,
+                argc,
+                value,
+                refs,
+            } => {
+                let depth = self.frames.len();
+                self.call(&name, argc, value, host)?;
+                if let Some(refs) = refs {
+                    self.note_references(depth, &refs);
+                }
+            }
             Op::Return => self.do_return()?,
             Op::ExitToTop => self.abort(),
             Op::Wait(unit) => {
@@ -2542,9 +2575,10 @@ impl Interpreter {
         }
         let mut frame = Frame::new(Rc::clone(&handler), false, wants_value, HashMap::new());
         // Missing arguments are empty and extra ones are ignored (spec HND-4).
+        // A reference parameter's `@` is not part of its name (HND-16).
         for (i, param) in handler.params.iter().enumerate() {
             frame.locals.insert(
-                param.to_lowercase(),
+                param.trim_start_matches('@').to_lowercase(),
                 args.get(i).cloned().unwrap_or_default(),
             );
         }
@@ -4757,12 +4791,35 @@ impl Interpreter {
         }
     }
 
+    /// After a call: if it started a handler (a frame above `depth`), note
+    /// which of its reference parameters (`@p`) give their value back to
+    /// which of the caller's variables (HND-16).
+    fn note_references(&mut self, depth: usize, refs: &[Option<String>]) {
+        if self.frames.len() != depth + 1 {
+            return;
+        }
+        let frame = self.frame_mut();
+        let params = frame.handler.params.clone();
+        for (param, var) in params.iter().zip(refs) {
+            if let (Some(name), Some(var)) = (param.strip_prefix('@'), var) {
+                frame.copy_back.push((name.to_lowercase(), var.clone()));
+            }
+        }
+    }
+
     fn do_return(&mut self) -> Result<(), XtError> {
         let value = self.pop_value()?;
-        let finished = match self.pop_frame() {
+        let mut finished = match self.pop_frame() {
             Some(f) => f,
             None => return Ok(()),
         };
+        // Reference parameters give their values back (HND-16).
+        if !self.frames.is_empty() {
+            for (param, var) in std::mem::take(&mut finished.copy_back) {
+                let v = finished.locals.get(&param).cloned().unwrap_or_default();
+                self.write_var(&var, v);
+            }
+        }
         if finished.is_main {
             self.main_locals = finished.locals;
         }

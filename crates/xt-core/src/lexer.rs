@@ -170,7 +170,7 @@ fn lex_line(
                 start + 2,
             );
             i += 2;
-        } else if "+-*/^&(),=<>[]{}:".contains(c) {
+        } else if "+-*/^&(),=<>[]{}:@".contains(c) {
             push(tokens, TokenKind::Op(c.to_string()), line, start, start + 1);
             i += 1;
         } else if c == '≤' || c == '≥' || c == '≠' {

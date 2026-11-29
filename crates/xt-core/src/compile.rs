@@ -6,6 +6,7 @@
 //! handler, even one called from inside an expression, and resume later.
 
 use crate::ast::*;
+use std::rc::Rc;
 
 #[derive(Debug, Clone)]
 pub enum Op {
@@ -37,6 +38,10 @@ pub enum Op {
         name: String,
         argc: usize,
         value: bool,
+        /// For each argument that is a plain variable, its name, so a
+        /// reference parameter (`@p`) can give its value back (HND-16).
+        /// `None` when no argument is a variable.
+        refs: Option<Rc<[Option<String>]>>,
     },
     /// Pop the return value and leave the handler.
     Return,
@@ -141,6 +146,9 @@ pub enum Op {
     /// `select`: pops the field, then the range ends (as `has_to` and
     /// `chunk` say) (SEL-1). `None` for `select empty`.
     Select(Option<(Option<ChunkKind>, bool, Option<bool>)>),
+    /// Pop an object: a field gets the insertion point after its text;
+    /// other objects keep no keyboard focus here yet (SEL-5).
+    Focus,
     /// `find`: pops the field (if any) and the text; pushes the new and
     /// old card for `closeCard` and `openCard`, as `GoTo` does (FND-1).
     Find {
@@ -425,6 +433,18 @@ pub struct Handler {
     pub trusted: bool,
 }
 
+/// The variable each argument names, if any (HND-16).
+fn arg_refs(args: &[Expr]) -> Option<Rc<[Option<String>]>> {
+    let refs: Vec<Option<String>> = args
+        .iter()
+        .map(|a| match a {
+            Expr::Var(v) => Some(v.clone()),
+            _ => None,
+        })
+        .collect();
+    refs.iter().any(Option::is_some).then(|| refs.into())
+}
+
 pub fn compile_handler(name: &str, params: &[String], body: &[Stmt]) -> Handler {
     let mut c = Compiler {
         code: Vec::new(),
@@ -564,6 +584,7 @@ impl Compiler {
                     name: name.clone(),
                     argc: args.len(),
                     value: false,
+                    refs: arg_refs(args),
                 });
             }
             StmtKind::If {
@@ -724,6 +745,7 @@ impl Compiler {
                 self.emit(Op::SetObjProp(prop.clone()));
             }
             StmtKind::Create {
+                invisible,
                 kind,
                 name,
                 parent,
@@ -746,6 +768,11 @@ impl Compiler {
                     self.expr(k);
                     self.emit(Op::Load("it".to_string()));
                     self.emit(Op::SetObjProp("widgetkind".to_string()));
+                }
+                if *invisible {
+                    self.emit(Op::Push("false".to_string()));
+                    self.emit(Op::Load("it".to_string()));
+                    self.emit(Op::SetObjProp("visible".to_string()));
                 }
             }
             StmtKind::SetTheKey { prop, key, value } => {
@@ -936,6 +963,13 @@ impl Compiler {
                     self.emit(Op::Select(Some((kind, has_to, w.point))));
                 }
             },
+            StmtKind::Focus(None) => {
+                self.emit(Op::Select(None));
+            }
+            StmtKind::Focus(Some(spec)) => {
+                self.obj_spec(spec);
+                self.emit(Op::Focus);
+            }
             StmtKind::Find { mode, text, field } => {
                 self.expr(text);
                 if let Some(f) = field {
@@ -991,6 +1025,7 @@ impl Compiler {
                 body,
                 var,
                 catch_body,
+                finally_body,
             } => {
                 let begin = self.emit(Op::TryBegin {
                     catch_at: 0,
@@ -1006,6 +1041,10 @@ impl Compiler {
                 self.stmts(catch_body);
                 let end = self.here();
                 self.patch(skip, end);
+                // Provisional (CTL-14): `finally` runs when the body or the
+                // catch ends normally; `exit`, `return`, or an error out of
+                // the catch skip it.
+                self.stmts(finally_body);
             }
             StmtKind::Do { script, language } => {
                 self.expr(script);
@@ -1369,6 +1408,70 @@ impl Compiler {
                 from,
                 to,
                 down,
+                step: Some(step),
+            } => {
+                // `step n` (CTL-15): the counter moves by n; with `down to`,
+                // a positive step counts down. The loop ends once the
+                // counter passes the limit in the step's direction.
+                let limit = self.hidden("limit");
+                let by = self.hidden("step");
+                self.expr(from);
+                self.emit(Op::Push("0".to_string()));
+                self.emit(Op::Bin(BinOp::Add));
+                self.emit(Op::Store(var.clone()));
+                self.expr(to);
+                self.emit(Op::Push("0".to_string()));
+                self.emit(Op::Bin(BinOp::Add));
+                self.emit(Op::Store(limit.clone()));
+                self.expr(step);
+                self.emit(Op::Push("0".to_string()));
+                self.emit(Op::Bin(BinOp::Add));
+                self.emit(Op::Store(by.clone()));
+                if *down {
+                    self.emit(Op::Load(by.clone()));
+                    self.emit(Op::Push("0".to_string()));
+                    self.emit(Op::Bin(BinOp::Gt));
+                    let keep = self.emit(Op::JumpIfFalse(0));
+                    self.emit(Op::Push("0".to_string()));
+                    self.emit(Op::Load(by.clone()));
+                    self.emit(Op::Bin(BinOp::Sub));
+                    self.emit(Op::Store(by.clone()));
+                    let here = self.here();
+                    self.patch(keep, here);
+                }
+                let top = self.here();
+                self.emit(Op::Load(by.clone()));
+                self.emit(Op::Push("0".to_string()));
+                self.emit(Op::Bin(BinOp::Lt));
+                let upward = self.emit(Op::JumpIfFalse(0));
+                self.emit(Op::Load(var.clone()));
+                self.emit(Op::Load(limit.clone()));
+                self.emit(Op::Bin(BinOp::Ge));
+                let checked = self.emit(Op::Jump(0));
+                let up_at = self.here();
+                self.patch(upward, up_at);
+                self.emit(Op::Load(var.clone()));
+                self.emit(Op::Load(limit));
+                self.emit(Op::Bin(BinOp::Le));
+                let join = self.here();
+                self.patch(checked, join);
+                let leave = self.emit(Op::JumpIfFalse(0));
+                self.stmts(body);
+                self.finish_continues();
+                self.emit(Op::Load(var.clone()));
+                self.emit(Op::Load(by));
+                self.emit(Op::Bin(BinOp::Add));
+                self.emit(Op::Store(var.clone()));
+                self.emit(Op::Jump(top));
+                let end = self.here();
+                self.patch(leave, end);
+            }
+            RepeatKind::With {
+                var,
+                from,
+                to,
+                down,
+                step: None,
             } => {
                 let limit = self.hidden("limit");
                 self.expr(from);
@@ -1481,6 +1584,7 @@ impl Compiler {
                     name: name.clone(),
                     argc: args.len(),
                     value: true,
+                    refs: arg_refs(args),
                 });
             }
             Expr::Chunk { kind, sel, of } => {

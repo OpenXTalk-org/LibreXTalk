@@ -4,7 +4,7 @@ type: command
 layer: core syntax, engine, backend
 status: built
 synonyms:
-rules: SEL-1, SEL-2
+rules: SEL-1, SEL-2, CHK-12
 compat: HyperCard, LiveCode
 platforms: all
 ---
@@ -20,6 +20,7 @@ select <chunk> of <field>
 select <chunk> to <n> of <field>
 select text of <field>
 select before | after <chunk or text> of <field>
+select before | after <field>
 select empty
 ```
 

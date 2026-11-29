@@ -35,6 +35,7 @@ pub fn parse_script_with(src: &str, known: &[(String, String)]) -> Result<Script
         pos: 0,
         loop_depth: 0,
         switch_depth: 0,
+        try_depth: 0,
         parts,
         space_args: 0,
     };
@@ -118,6 +119,8 @@ struct Parser {
     /// How many `switch` blocks enclose the statement being parsed, so
     /// `case`, `default`, and `break` mean something only inside one.
     switch_depth: usize,
+    /// Open `try` blocks, so `finally` ends a block only inside one (CTL-14).
+    try_depth: usize,
     /// Scripted kinds by lowercase singular and plural: (name, is plural).
     parts: HashMap<String, (String, bool)>,
     /// Inside a space-style argument list, where `f (x)` is two arguments,
@@ -583,6 +586,28 @@ impl Parser {
         }
     }
 
+    /// `setHome -100,50`: a word, a space, then a minus sign stuck to a
+    /// number is a command with a negative first argument, not a
+    /// subtraction (HND-17). `x - 1` and `x-1` stay expressions.
+    fn negative_argument(&self) -> bool {
+        match (
+            self.tokens.get(self.pos),
+            self.tokens.get(self.pos + 1),
+            self.tokens.get(self.pos + 2),
+        ) {
+            (Some(word), Some(minus), Some(number)) => {
+                matches!(word.kind, TokenKind::Word(_))
+                    && matches!(&minus.kind, TokenKind::Op(o) if o.as_str() == "-")
+                    && matches!(number.kind, TokenKind::Number(_) | TokenKind::Word(_))
+                    && minus.line == word.line
+                    && number.line == minus.line
+                    && minus.col > word.col + word.len
+                    && number.col == minus.col + 1
+            }
+            _ => false,
+        }
+    }
+
     /// Could the token at `offset` begin an argument written in the space style?
     fn starts_plain_operand(&self, offset: usize) -> bool {
         match self.tokens.get(self.pos + offset).map(|t| &t.kind) {
@@ -687,6 +712,14 @@ impl Parser {
         loop {
             if self.is_op(",") {
                 self.pos += 1;
+                continue;
+            }
+            // `@pVar`: a reference parameter (HND-16). The name is kept
+            // with its `@`, so the VM knows to copy the value back.
+            if self.is_op("@") {
+                self.pos += 1;
+                let w = self.take_word()?;
+                params.push(format!("@{w}"));
                 continue;
             }
             match self.word_at(0).map(|w| w.to_string()) {
@@ -848,6 +881,9 @@ impl Parser {
             if self.is_word("end") || self.is_word("else") || self.is_word("catch") {
                 break;
             }
+            if self.try_depth > 0 && self.is_word("finally") && self.is_line_end_at(1) {
+                break;
+            }
             if self.switch_depth > 0 && (self.is_word("case") || self.is_word("default")) {
                 break;
             }
@@ -879,18 +915,36 @@ impl Parser {
         if self.is_word("try") {
             self.pos += 1;
             self.expect_line_end()?;
-            let body = self.parse_block()?;
-            if !self.is_word("catch") {
-                return Err(self.err_here("Expected 'catch' here"));
+            self.try_depth += 1;
+            let body = self.parse_block();
+            self.try_depth -= 1;
+            let body = body?;
+            // `catch` and `finally` are both optional, as in LiveCode
+            // (CTL-14): with no catch, an error in the body is ignored.
+            let mut var = None;
+            let mut catch_body = Vec::new();
+            if self.is_word("catch") {
+                self.pos += 1;
+                var = if self.is_line_end() {
+                    None
+                } else {
+                    Some(self.take_word()?)
+                };
+                self.expect_line_end()?;
+                self.try_depth += 1;
+                let block = self.parse_block();
+                self.try_depth -= 1;
+                catch_body = block?;
             }
-            self.pos += 1;
-            let var = if self.is_line_end() {
-                None
-            } else {
-                Some(self.take_word()?)
-            };
-            self.expect_line_end()?;
-            let catch_body = self.parse_block()?;
+            let mut finally_body = Vec::new();
+            if self.is_word("finally") {
+                self.pos += 1;
+                self.expect_line_end()?;
+                finally_body = self.parse_block()?;
+            }
+            if !self.is_word("end") {
+                return Err(self.err_here("Expected 'catch', 'finally', or 'end try' here"));
+            }
             self.expect_end_word("try")?;
             self.expect_line_end()?;
             return Ok(Stmt {
@@ -899,6 +953,7 @@ impl Parser {
                     body,
                     var,
                     catch_body,
+                    finally_body,
                 },
             });
         }
@@ -1077,11 +1132,18 @@ impl Parser {
             }
             self.pos += 1;
             let to = self.parse_expr()?;
+            let step = if self.is_word("step") {
+                self.pos += 1;
+                Some(self.parse_expr()?)
+            } else {
+                None
+            };
             RepeatKind::With {
                 var,
                 from,
                 to,
                 down,
+                step,
             }
         } else if self.is_word("for") && self.is_word_at(1, "each") {
             // `repeat for each key k in a`, `repeat for each element e in a`
@@ -1527,7 +1589,11 @@ impl Parser {
                 self.pos += 1;
                 // `delete variable a` / `delete variable a["k"]` (ARR-3).
                 // `delete a["k"]` means the same: an element is no chunk.
-                let says_variable = self.is_word("variable") && self.word_at(1).is_some();
+                // `delete global g` and `delete local l` mean the same
+                // (ARR-3), as in LiveCode.
+                let says_variable =
+                    (self.is_word("variable") || self.is_word("global") || self.is_word("local"))
+                        && self.word_at(1).is_some();
                 if says_variable {
                     self.pos += 1;
                 }
@@ -1620,6 +1686,11 @@ impl Parser {
             }
             "create" => {
                 self.pos += 1;
+                // `create invisible button "x"`: made hidden (OBJ-22).
+                let invisible = self.is_word("invisible") && self.word_at(1).is_some();
+                if invisible {
+                    self.pos += 1;
+                }
                 let (kind, part) = match self.kind_or_part_at(0) {
                     Some((kind, false, part)) => (kind, part),
                     // Not known yet: a scripted kind, looked up when the
@@ -1660,6 +1731,7 @@ impl Parser {
                     None
                 };
                 Ok(StmtKind::Create {
+                    invisible,
                     kind,
                     name,
                     parent,
@@ -1788,6 +1860,18 @@ impl Parser {
                 } else {
                     None
                 };
+                // `select before field "x"`: the same as `before text of`
+                // (SEL-1).
+                let names_text =
+                    self.is_word("text") || self.word_at(0).and_then(chunk_kind_of).is_some();
+                if point.is_some() && !names_text {
+                    let field = self.parse_object_operand()?;
+                    return Ok(StmtKind::Select(Some(SelectWhat {
+                        chunk: None,
+                        field,
+                        point,
+                    })));
+                }
                 let chunk = if self.is_word("text") {
                     self.pos += 1;
                     None
@@ -1817,6 +1901,25 @@ impl Parser {
                     field,
                     point,
                 })))
+            }
+            // `focus on field 1`, `focus field 1`, `focus on nothing`
+            // (SEL-5). Only with an object or `nothing` next, so a handler
+            // named `focus` still works.
+            "focus"
+                if self.is_word_at(1, "on")
+                    || self.is_word_at(1, "nothing")
+                    || self.object_kind_at(1).is_some()
+                    || self.is_word_at(1, "me") =>
+            {
+                self.pos += 1;
+                if self.is_word("on") {
+                    self.pos += 1;
+                }
+                if self.is_word("nothing") {
+                    self.pos += 1;
+                    return Ok(StmtKind::Focus(None));
+                }
+                Ok(StmtKind::Focus(Some(self.parse_object_operand()?)))
             }
             // `find [whole | string | chars | word | words | normal] <text>
             // [in <field>]` (FND-1).
@@ -2162,7 +2265,10 @@ impl Parser {
         }
         if let Some(name) = self.word_at(0).map(|w| w.to_string()) {
             let is_the_form = name.eq_ignore_ascii_case("the") && self.word_at(1).is_some();
-            if !is_the_form && !self.adjacent_paren() && !self.operator_at(1) {
+            if !is_the_form
+                && !self.adjacent_paren()
+                && (!self.operator_at(1) || self.negative_argument())
+            {
                 self.pos += 1;
                 let args = self.parse_args(None)?;
                 return Ok(StmtKind::Call { name, args });

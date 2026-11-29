@@ -4,7 +4,7 @@ type: command
 layer: object model
 status: built
 synonyms:
-rules: MNU-5
+rules: MNU-5, OBJ-22
 compat: HyperCard, LiveCode
 platforms: all
 ---
@@ -16,11 +16,13 @@ Makes a new object, or a menu. The reference to a new object goes in `it`.
 ## Syntax
 
 ```syntax
-create <kind> [<name>] [in <object>]
+create [invisible] <kind> [<name>] [in <object>]
 create menu <name>
 ```
 
 ## Description
+
+`create invisible button "x"` makes the object with its `visible` false (OBJ-22).
 
 `create card` and `create stack` make the new one current.
 
