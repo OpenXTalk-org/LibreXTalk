@@ -14,7 +14,14 @@ import { dirname, resolve } from "node:path";
 import { at, buildPage } from "./bundler.mjs";
 
 const out = resolve(process.argv[2] ?? at("target/web/librextalk.html"));
-let html = await buildPage("web/index.html");
+// The standalone player, without its engine (the page fills in its own),
+// so "Standalone" in the page's stack list can build one offline (STA-2).
+const player = await buildPage(
+  "web/player.html",
+  { XT_STACK_NAME: "__XT_STACK_NAME__", XT_STACK_TEXT: "__XT_STACK_TEXT__" },
+  { engine: false },
+);
+let html = await buildPage("web/index.html", { XT_PLAYER_TEMPLATE: player });
 const label = process.env.XT_BUILD_LABEL?.trim();
 if (label) {
   const escaped = label.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");

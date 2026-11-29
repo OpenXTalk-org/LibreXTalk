@@ -322,6 +322,33 @@ const screen = new Screen({
   ignoreKeysFrom: $("script"),
 });
 
+/**
+ * A saved stack as a standalone web page (STA-2): the player template the
+ * single-file build carries, with this page's engine and the stack filled
+ * in. Null where there is no template (the page served from source).
+ */
+function standaloneFor(name) {
+  if (typeof XT_PLAYER_TEMPLATE !== "string" || typeof XT_WASM_BASE64 !== "string") return null;
+  // As in tools/bundler.mjs: `<` written as \u003c, so the end-of-script
+  // tags inside a stack file can't end the player's script.
+  const literal = (text) => JSON.stringify(text).replaceAll("<", "\\u003c");
+  return XT_PLAYER_TEMPLATE.replace('"__XT_WASM__"', () => JSON.stringify(XT_WASM_BASE64))
+    .replace('"__XT_STACK_NAME__"', () => literal(name))
+    .replace('"__XT_STACK_TEXT__"', () => literal(library.open(name)));
+}
+// For browser tests.
+globalThis.xtStandaloneFor = standaloneFor;
+
+/** Offer a file to save, as the page's Download buttons do. */
+function offerFile(fileName, text) {
+  const blob = new Blob([text], { type: "text/html" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = fileName;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
+}
+
 function showStacks() {
   const list = $("stacks");
   list.replaceChildren();
@@ -348,13 +375,26 @@ function showStacks() {
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
     });
+    // A web app of this stack: one file that runs it by itself (STA-2).
+    const standalone = document.createElement("button");
+    standalone.textContent = "Standalone";
+    standalone.title = "Download this stack as a web app that runs by itself";
+    standalone.addEventListener("click", () => {
+      const html = standaloneFor(name);
+      if (html === null) {
+        $("status").textContent =
+          "Standalones are built by the single-file page (node tools/bundle.mjs), or with: node tools/standalone.mjs";
+        return;
+      }
+      offerFile(name.replace(/(\.xtstack)?\.html$/i, "") + ".html", html);
+    });
     const remove = document.createElement("button");
     remove.textContent = "Remove";
     remove.addEventListener("click", () => {
       library.remove(name);
       showStacks();
     });
-    li.append(label, download, remove);
+    li.append(label, download, standalone, remove);
     list.append(li);
   }
 }
