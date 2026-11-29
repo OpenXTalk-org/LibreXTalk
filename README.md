@@ -123,6 +123,13 @@ Menu buttons work as in LiveCode too: a button whose `style` is `menu` lists its
 
 `the result` after `send ... in` is the message's id: `cancel` it to stop. `the pendingMessages` lists the messages waiting. A script run with `xt run` keeps going until none are left.
 
+## Binary data
+
+    put base64Decode("iVBORw0KGgo=") into tHeader      -- binary data
+    put the number of bytes in tHeader                 -- 8
+    put byteToNum(byte 2 of tHeader)                   -- 80, a "P"
+    put textDecode(textEncode("héllo", "UTF-8"), "UTF-8")
+
 ## Numbers
 
     set the numberFormat to "0.00"     -- for the rest of this handler

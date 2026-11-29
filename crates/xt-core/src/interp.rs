@@ -1742,6 +1742,10 @@ impl Interpreter {
                         self.push(value);
                         return Ok(());
                     }
+                    if let Some(value) = binary_function(name, &args)? {
+                        self.push(value);
+                        return Ok(());
+                    }
                 }
                 // `value(tExpression)` evaluates xTalk text in the current
                 // handler's variables (DO-2).
@@ -2484,6 +2488,9 @@ impl Interpreter {
             Value::Text(text) => self.set_script(id, text),
             Value::Array(_) => Err(XtError::new(
                 "The script of an object must be plain text, not an array",
+            )),
+            Value::Data(_) => Err(XtError::new(
+                "The script of an object must be plain text, not binary data",
             )),
         }
     }
@@ -3722,6 +3729,64 @@ fn remove_at(target: &mut Value, keys: &[String]) {
 /// (JSN-6), as in OpenXTalk's JSON library. `forceRootType` is `object`,
 /// `array`, or empty; `pretty` is true for prettified text, minified
 /// otherwise. Returns `None` for any other name.
+/// The functions on binary data (BIN-5 to BIN-7): `base64Encode`,
+/// `base64Decode`, `numToByte`, `byteToNum`, `textEncode`, `textDecode`.
+/// `None` for any other name.
+fn binary_function(name: &str, args: &[Value]) -> Result<Option<Value>, XtError> {
+    let lname = name.to_lowercase();
+    let want = |n: usize| -> Result<(), XtError> {
+        if args.len() == n {
+            Ok(())
+        } else {
+            Err(XtError::new(format!(
+                "{name} expects {n} argument(s) but got {}",
+                args.len()
+            )))
+        }
+    };
+    Ok(Some(match lname.as_str() {
+        "base64encode" => {
+            want(1)?;
+            Value::from(crate::base64::encode(&args[0].bytes()))
+        }
+        "base64decode" => {
+            want(1)?;
+            Value::from(crate::base64::decode(args[0].text())?)
+        }
+        "numtobyte" => {
+            want(1)?;
+            let n = to_number(args[0].text())?;
+            // As in LiveCode, only the low 8 bits count.
+            Value::from(vec![(n.trunc() as i64).rem_euclid(256) as u8])
+        }
+        "bytetonum" => {
+            want(1)?;
+            match args[0].bytes().first() {
+                Some(b) => Value::from(b.to_string()),
+                None => Value::default(),
+            }
+        }
+        "textencode" | "textdecode" => {
+            if args.is_empty() || args.len() > 2 {
+                return Err(XtError::new(format!(
+                    "{name} expects 1 or 2 argument(s) but got {}",
+                    args.len()
+                )));
+            }
+            let encoding = args
+                .get(1)
+                .map(|v| v.text().to_string())
+                .unwrap_or_else(|| "UTF-8".into());
+            if lname == "textencode" {
+                Value::from(crate::base64::text_encode(args[0].text(), &encoding)?)
+            } else {
+                Value::from(crate::base64::text_decode(&args[0].bytes(), &encoding)?)
+            }
+        }
+        _ => return Ok(None),
+    }))
+}
+
 fn json_function(name: &str, args: &[Value]) -> Result<Option<Value>, XtError> {
     let lname = name.to_lowercase();
     let arity = |min: usize, max: usize| {
@@ -3867,6 +3932,7 @@ fn describe_value(value: &Value) -> String {
     match value {
         Value::Text(text) => text.clone(),
         Value::Array(array) => format!("(an array of {} entries)", array.len()),
+        Value::Data(data) => format!("(binary data, {} bytes)", data.as_bytes().len()),
     }
 }
 

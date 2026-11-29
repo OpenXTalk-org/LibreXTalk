@@ -32,7 +32,8 @@ pub fn spans(text: &str, kind: ChunkKind, delim: &str) -> Vec<(usize, usize)> {
         return Vec::new();
     }
     match kind {
-        ChunkKind::Char => text
+        // A byte is a character where every character is one byte (BIN-4).
+        ChunkKind::Char | ChunkKind::Byte => text
             .char_indices()
             .map(|(i, c)| (i, i + c.len_utf8()))
             .collect(),
@@ -73,7 +74,15 @@ fn word_spans(text: &str) -> Vec<(usize, usize)> {
 
 /// How many pieces of this kind `text` has.
 pub fn count(text: &str, kind: ChunkKind, delim: &str) -> usize {
+    if kind == ChunkKind::Byte {
+        return crate::value::text_bytes(text).len();
+    }
     spans(text, kind, delim).len()
+}
+
+/// Is every character of `text` one byte (0 to 255), as in binary data?
+fn one_byte_each(text: &str) -> bool {
+    text.chars().all(|c| (c as u32) <= 0xFF)
 }
 
 /// Turn a selector into an inclusive 1-based range. `n` is how many pieces
@@ -116,6 +125,21 @@ pub fn read(
     sel: &Selector,
     rand: u64,
 ) -> Result<String, XtError> {
+    // Bytes of text with wider characters: its UTF-8 bytes, shown one
+    // character per byte (BIN-4).
+    if kind == ChunkKind::Byte && !one_byte_each(text) {
+        let bytes = crate::value::text_bytes(text);
+        let n = bytes.len();
+        let (a, b) = resolve(sel, n, rand);
+        if a < 1 || b < a || b as usize > n {
+            return Err(XtError::new(format!(
+                "Chunk expression out of range: byte {a} of this text does not exist"
+            )));
+        }
+        return Ok(crate::value::latin1_text(
+            &bytes[(a - 1) as usize..b as usize],
+        ));
+    }
     let sp = spans(text, kind, delim);
     let n = sp.len() as i64;
     let (a, b) = resolve(sel, sp.len(), rand);
@@ -136,6 +160,7 @@ pub fn read(
 fn kind_name(kind: ChunkKind) -> &'static str {
     match kind {
         ChunkKind::Char => "character",
+        ChunkKind::Byte => "byte",
         ChunkKind::Word => "word",
         ChunkKind::Item => "item",
         ChunkKind::Line => "line",
@@ -151,6 +176,11 @@ fn locate(
     sel: &Selector,
     rand: u64,
 ) -> Result<(String, usize, usize), XtError> {
+    if kind == ChunkKind::Byte && !one_byte_each(base) {
+        return Err(XtError::new(
+            "Can't change a byte of text with characters wider than a byte; use char",
+        ));
+    }
     let sp = spans(base, kind, delim);
     let n = sp.len();
     let (mut a, mut b) = resolve(sel, n, rand);
@@ -240,7 +270,7 @@ fn removal_range(
     }
     let (a, b) = (a as usize, b as usize); // 1-based and inclusive
     let (start, end) = (sp[a - 1].0, sp[b - 1].1);
-    if kind == ChunkKind::Char {
+    if matches!(kind, ChunkKind::Char | ChunkKind::Byte) {
         Some((start, end))
     } else if b < sp.len() {
         Some((start, sp[b].0))

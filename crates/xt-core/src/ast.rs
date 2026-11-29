@@ -250,6 +250,9 @@ pub enum ChunkKind {
     Word,
     Item,
     Line,
+    /// A byte (BIN-4): the same as a character in binary data, where every
+    /// character is one byte.
+    Byte,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]

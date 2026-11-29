@@ -2310,6 +2310,7 @@ fn describe(kind: &TokenKind) -> String {
 fn chunk_kind_of(word: &str) -> Option<ChunkKind> {
     match word.to_lowercase().as_str() {
         "char" | "chars" | "character" | "characters" => Some(ChunkKind::Char),
+        "byte" | "bytes" => Some(ChunkKind::Byte),
         "word" | "words" => Some(ChunkKind::Word),
         "item" | "items" => Some(ChunkKind::Item),
         "line" | "lines" => Some(ChunkKind::Line),

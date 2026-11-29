@@ -7,6 +7,7 @@
 //! script shows goes through the [`Host`] trait.
 
 mod ast;
+mod base64;
 mod builtins;
 mod chunk;
 pub mod color;
@@ -44,4 +45,4 @@ pub mod names {
     }
 }
 pub use parser::parse_script;
-pub use value::{Array, Value};
+pub use value::{Array, Bytes, Value};
