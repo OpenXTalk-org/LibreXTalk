@@ -6956,3 +6956,57 @@ fn a_very_long_chain_of_operators_compiles() {
     src.push_str(" into t\nput the length of t");
     assert_eq!(run(&src), vec!["5001"]);
 }
+
+#[test]
+fn livecode_forms_from_the_collection_survey() {
+    // SET-2: set without `the`; PRP-9: itemDel; SET-3: cursor hints.
+    assert_eq!(
+        run("set itemdel to \"/\"\nput item 2 of \"a/b\"\nset cursor to watch\nput the cursor\nset lockCursor to true\nput the lockcursor"),
+        vec!["b", "watch", "true"]
+    );
+    assert_eq!(
+        run("create button\nset loc of button 1 to 50,50\nput the loc of button 1"),
+        vec!["50,50"]
+    );
+    // CTL-12: exit to MetaCard; CTL-13: then on the next line.
+    assert_eq!(
+        run("on t\n  put 1\n  exit to MetaCard\n  put 2\nend t\nt"),
+        vec!["1"]
+    );
+    assert_eq!(run("if 1 = 1\nthen put \"yes\""), vec!["yes"]);
+    // HND-14: empty arguments; comma lists in put and return.
+    assert_eq!(
+        run("function f a, b, c\n  return a & \"|\" & b & \"|\" & c\nend f\nput f(,,3)\nput 1,2 into x\nput x"),
+        vec!["||3", "1,2"]
+    );
+    // grp and img; a `the` expression as an object's name.
+    assert_eq!(
+        run("create group \"G\"\ncreate image \"I\"\nput the short name of grp \"G\" & the short name of img 1\nput the short name of grp the short name of grp 1"),
+        vec!["GI", "G"]
+    );
+    // SEL-4: the selectedText of a field.
+    assert_eq!(
+        run("create field \"F\"\nput \"hello world\" into field \"F\"\nselect word 2 of field \"F\"\nput the selectedText of field \"F\"\ncreate field \"G\"\nput \"[\" & the selectedText of field \"G\" & \"]\""),
+        vec!["world", "[]"]
+    );
+    // OXT-9: create widget ... as; DSP-1: dispatch.
+    assert_eq!(
+        run("create widget \"Piano\" as \"org.example.piano\"\nput the widgetKind of widget \"Piano\""),
+        vec!["org.example.piano"]
+    );
+    assert_eq!(
+        run("on greet a, b\n  put a && b\nend greet\ndispatch \"greet\" with \"hi\", \"there\"\nput it\ndispatch \"nobody\"\nput it"),
+        vec!["hi there", "handled", "unhandled"]
+    );
+}
+
+#[test]
+fn double_slash_comments_are_like_double_dash() {
+    // LEX-11 (maintainer, 2026-11-29): `//` is a single-line comment,
+    // equivalent to `--`; `--` stays the canonical form.
+    assert_eq!(
+        run("put 6 / 2 // half\n// a whole-line comment\nput 1 -- also"),
+        vec!["3", "1"]
+    );
+    assert_eq!(run("put \"a//b\""), vec!["a//b"]);
+}

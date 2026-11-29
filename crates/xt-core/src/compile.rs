@@ -247,6 +247,11 @@ pub enum Op {
     IsArray {
         negate: bool,
     },
+    /// Pop the target, the arguments, and the message; send it if anything
+    /// handles it, and put `handled` or `unhandled` in `it` (DSP-1).
+    Dispatch {
+        args: usize,
+    },
     /// Pop a stack reference; add it to or remove it from the libraries
     /// (LIB-7).
     UsingStack {
@@ -705,6 +710,7 @@ impl Compiler {
                 name,
                 parent,
                 part,
+                as_kind,
             } => {
                 if let Some(n) = name {
                     self.expr(n);
@@ -718,6 +724,30 @@ impl Compiler {
                     has_parent: parent.is_some(),
                     part: part.clone(),
                 });
+                if let Some(k) = as_kind {
+                    self.expr(k);
+                    self.emit(Op::Load("it".to_string()));
+                    self.emit(Op::SetObjProp("widgetkind".to_string()));
+                }
+            }
+            StmtKind::Dispatch {
+                message,
+                target,
+                args,
+            } => {
+                self.expr(message);
+                for a in args {
+                    self.expr(a);
+                }
+                // No `to`: `me`, or the current card outside an object's
+                // script (an empty reference, resolved when it runs).
+                match target {
+                    Some(t) => self.obj_spec(t),
+                    None => {
+                        self.emit(Op::Push(String::new()));
+                    }
+                }
+                self.emit(Op::Dispatch { args: args.len() });
             }
             StmtKind::DeleteObj(spec) => {
                 self.obj_spec(spec);

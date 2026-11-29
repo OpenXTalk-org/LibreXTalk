@@ -516,6 +516,8 @@ pub struct Interpreter {
     /// `the tool` (TL-1): there are no editing tools yet, so it is only
     /// remembered.
     tool: String,
+    /// `the cursor`, `the lockCursor`: remembered only (SET-3).
+    hints: HashMap<String, String>,
     /// Part files loaded with `start using file` or carried by an opened
     /// stack (PRT-7, PRT-8): lowercase file name -> (name, source).
     part_files: HashMap<String, (String, Rc<str>)>,
@@ -617,6 +619,7 @@ impl Interpreter {
             probing: false,
             using: Vec::new(),
             tool: "browse tool".to_string(),
+            hints: HashMap::new(),
             part_files: HashMap::new(),
             // Seeded from the host's clock on the first `run`.
             rng: 0,
@@ -880,6 +883,17 @@ impl Interpreter {
                     let v = self.tool.clone();
                     self.push(v);
                 }
+                // UI hints with no effect here yet, remembered (SET-3).
+                "cursor" | "lockcursor" => {
+                    let v = self.hints.get(name.as_str()).cloned().unwrap_or_else(|| {
+                        if name == "cursor" {
+                            "arrow".to_string()
+                        } else {
+                            "false".to_string()
+                        }
+                    });
+                    self.push(v);
+                }
                 "stacksinuse" => {
                     let names: Vec<String> = self
                         .using
@@ -986,6 +1000,9 @@ impl Interpreter {
                     self.item_delimiter = v;
                 } else if name == "userlevel" {
                     self.set_user_level(value.text(), host)?;
+                } else if name == "cursor" || name == "lockcursor" {
+                    self.hints
+                        .insert(name.clone(), value.text().trim().to_string());
                 } else if name == "tool" {
                     let mut tool = value.text().trim().to_lowercase();
                     if !tool.ends_with(" tool") {
@@ -1761,6 +1778,16 @@ impl Interpreter {
             Op::GetProp(name) => {
                 let text = self.pop()?;
                 let id = self.world.lookup_ref(&text)?;
+                // The selection when it is in this field, else empty (SEL-4).
+                if let Some(what) = ["text", "chunk", "line"]
+                    .into_iter()
+                    .find(|w| name.eq_ignore_ascii_case(&format!("selected{w}")))
+                {
+                    let mine = self.selection.filter(|s| s.0 == id);
+                    let v = self.describe_range(mine, what);
+                    self.push(v);
+                    return Ok(Flow::Continue);
+                }
                 if name.eq_ignore_ascii_case("properties") {
                     let array = self.world.properties(id)?;
                     self.push(array);
@@ -1900,6 +1927,32 @@ impl Interpreter {
                 let id = self.world.lookup_ref(&text)?;
                 let (name, args) = split_message(&message)?;
                 self.send_message_args(id, &name, args, false)?;
+            }
+            Op::Dispatch { args } => {
+                let text = self.pop()?;
+                let mut values = Vec::with_capacity(args);
+                for _ in 0..args {
+                    values.push(self.pop_value()?);
+                }
+                values.reverse();
+                let message = self.pop()?;
+                let id = if text.is_empty() {
+                    self.frames
+                        .last()
+                        .and_then(|f| f.me)
+                        .or(self.world.current_card)
+                        .ok_or_else(|| XtError::new("There is no current card"))?
+                } else {
+                    self.world.lookup_ref(&text)?
+                };
+                let handled = self.find_handler(id, &message, None).is_some();
+                self.write_var(
+                    "it",
+                    if handled { "handled" } else { "unhandled" }.to_string(),
+                );
+                if handled {
+                    self.send_message_args(id, &message, values, true)?;
+                }
             }
             Op::SendLater(unit) => {
                 let amount = to_number(&self.pop()?)?;
