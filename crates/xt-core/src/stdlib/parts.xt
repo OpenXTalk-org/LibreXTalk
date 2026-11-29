@@ -11,8 +11,12 @@
 -- the kinds that are drawn; and the eight colors (foreColor, backColor,
 -- hiliteColor, borderColor, topColor, bottomColor, shadowColor,
 -- focusColor). Only the standard library may define a built-in kind.
+--
+-- A definition's first line also gives the words scripts use for the kind
+-- (PRT-12): its name, its plurals, and its synonyms, as in
+-- `part card plural cards, cds synonyms cd`.
 
-part stack
+part stack plural stacks
   property rect default "100,100,612,442"
   property visible default true type boolean
   property resizable default true type boolean
@@ -27,21 +31,21 @@ part stack
   property stackAppearance default "system"
 end part
 
-part background
+part background plural backgrounds, bkgnds, bgs synonyms bkgnd, bg
   property cantDelete default false type boolean
 end part
 
-part card
+part card plural cards, cds synonyms cd
   property cantDelete default false type boolean
   property marked default false type boolean
 end part
 
-part group
+part group plural groups
   property rect default "0,0,100,100"
   property visible default true type boolean
 end part
 
-part button
+part button plural buttons, btns synonyms btn
   property rect default "0,0,100,24"
   property visible default true type boolean
   property enabled default true type boolean
@@ -58,7 +62,7 @@ part button
   property menuHistory default 0
 end part
 
-part field
+part field plural fields, flds synonyms fld
   property rect default "0,0,200,100"
   property visible default true type boolean
   property enabled default true type boolean
@@ -71,7 +75,7 @@ part field
   property dontWrap default false type boolean
 end part
 
-part scrollbar
+part scrollbar plural scrollbars
   property rect default "0,0,16,100"
   property visible default true type boolean
   property enabled default true type boolean
@@ -81,7 +85,7 @@ part scrollbar
   property thumbPosition default 0
 end part
 
-part image
+part image plural images
   property rect default "0,0,100,100"
   property visible default true type boolean
   property filename default ""
@@ -90,7 +94,7 @@ part image
   property text default ""
 end part
 
-part graphic
+part graphic plural graphics
   property rect default "0,0,100,100"
   property visible default true type boolean
   property style default "rectangle"
@@ -98,17 +102,17 @@ part graphic
 end part
 
 -- The generic kind: part, widget, and control (OBJ-13).
-part part
+part part plural parts, widgets, controls synonyms widget, control
   property rect default "0,0,100,100"
   property visible default true type boolean
 end part
 
 -- Clips hold only their settings until clip data arrives.
-part audioClip
+part audioClip plural audioClips
   property loudness default 100
 end part
 
-part videoClip
+part videoClip plural videoClips
   property frameRate default 0
   property scale default 1
 end part

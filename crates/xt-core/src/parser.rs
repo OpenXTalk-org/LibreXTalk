@@ -260,21 +260,38 @@ impl Parser {
         self.pos += 1; // `part`
         let name = self.take_word()?;
         let mut plural = None;
+        let mut plural_synonyms = Vec::new();
+        let mut synonyms = Vec::new();
         let mut extends = "part".to_string();
         while !self.is_line_end() {
             if self.is_word("plural") {
                 self.pos += 1;
                 plural = Some(self.take_word()?);
+                while self.is_op(",") {
+                    self.pos += 1;
+                    plural_synonyms.push(self.take_word()?);
+                }
+            } else if self.is_word("synonyms") {
+                self.pos += 1;
+                synonyms.push(self.take_word()?);
+                while self.is_op(",") {
+                    self.pos += 1;
+                    synonyms.push(self.take_word()?);
+                }
             } else if self.is_word("extends") {
                 self.pos += 1;
                 extends = self.take_word()?;
             } else {
-                return Err(self.err_here("After the part's name, expected plural or extends"));
+                return Err(
+                    self.err_here("After the part's name, expected plural, synonyms, or extends")
+                );
             }
         }
         let mut def = PartDefAst {
             name,
             plural,
+            plural_synonyms,
+            synonyms,
             extends,
             props: Vec::new(),
             contains: Vec::new(),

@@ -6753,3 +6753,76 @@ fn a_browser_part_holds_a_page_and_javascript_goes_to_the_host() {
             .contains("doesn't show browser parts")
     );
 }
+
+#[test]
+fn the_kind_words_come_from_the_library_and_match_the_old_list() {
+    // PRT-12: the words for the standard kinds are read from the first
+    // lines of stdlib/parts.xt. This is the engine's old fixed list.
+    use crate::ast::ObjKind::*;
+    let old = [
+        ("stack", Stack, false),
+        ("stacks", Stack, true),
+        ("background", Background, false),
+        ("bkgnd", Background, false),
+        ("bg", Background, false),
+        ("backgrounds", Background, true),
+        ("bkgnds", Background, true),
+        ("bgs", Background, true),
+        ("card", Card, false),
+        ("cd", Card, false),
+        ("cards", Card, true),
+        ("cds", Card, true),
+        ("group", Group, false),
+        ("groups", Group, true),
+        ("button", Button, false),
+        ("btn", Button, false),
+        ("buttons", Button, true),
+        ("btns", Button, true),
+        ("field", Field, false),
+        ("fld", Field, false),
+        ("fields", Field, true),
+        ("flds", Field, true),
+        ("scrollbar", Scrollbar, false),
+        ("scrollbars", Scrollbar, true),
+        ("image", Image, false),
+        ("images", Image, true),
+        ("graphic", Graphic, false),
+        ("graphics", Graphic, true),
+        ("part", Part, false),
+        ("widget", Part, false),
+        ("control", Part, false),
+        ("parts", Part, true),
+        ("widgets", Part, true),
+        ("controls", Part, true),
+        ("audioclip", AudioClip, false),
+        ("audioclips", AudioClip, true),
+        ("videoclip", VideoClip, false),
+        ("videoclips", VideoClip, true),
+    ];
+    for (word, kind, plural) in old {
+        assert_eq!(
+            crate::objects::kind_of_word(word),
+            Some((kind, plural)),
+            "{word}"
+        );
+        assert_eq!(
+            crate::objects::kind_of_word(&word.to_uppercase()),
+            Some((kind, plural)),
+            "{word} in capitals"
+        );
+    }
+    for not_a_kind in ["player", "browser", "word", "plural", "synonyms", "foo"] {
+        assert_eq!(
+            crate::objects::kind_of_word(not_a_kind),
+            None,
+            "{not_a_kind}"
+        );
+    }
+    // A script's own kind can't have synonyms yet.
+    let err = run_err("part Gadget synonyms gdg\nend part");
+    assert!(
+        err.message.contains("only for the standard kinds"),
+        "{}",
+        err.message
+    );
+}
