@@ -749,3 +749,46 @@ fn an_older_format_stack_reads_8_bit_text_and_inline_properties() {
     assert_eq!(get("score").as_deref(), Some("42"));
     assert_eq!(get("rect").as_deref(), Some("10,20,110,44"));
 }
+
+#[cfg(not(target_family = "wasm"))]
+#[test]
+fn the_second_samples_map_styles_modes_and_shapes() {
+    // docs/design/oxt-import.md 3g.
+    let read = |name: &str| {
+        let path = format!("{}/tests/oxt2/{name}.oxtstack", env!("CARGO_MANIFEST_DIR"));
+        decode(&std::fs::read(path).unwrap()).unwrap()
+    };
+    let first = |stack: &PartNode| -> PartNode {
+        stack
+            .children
+            .iter()
+            .find(|c| c.kind == "card")
+            .unwrap()
+            .children[0]
+            .clone()
+    };
+    let get = |node: &PartNode, key: &str| {
+        node.props
+            .iter()
+            .find(|(k, _)| k == key)
+            .map(|(_, v)| v.text().to_string())
+    };
+    let radio = first(&read("button-style-radioButton"));
+    assert_eq!(get(&radio, "style").as_deref(), Some("radioButton"));
+    let option = first(&read("menu-mode-option"));
+    assert_eq!(get(&option, "menumode").as_deref(), Some("option"));
+    assert_eq!(get(&option, "menuhistory").as_deref(), Some("1"));
+    assert_eq!(
+        get(&first(&read("menu-mode-tabbed")), "menumode").as_deref(),
+        Some("tabbed")
+    );
+    let poly = first(&read("graphic-points"));
+    assert_eq!(get(&poly, "style").as_deref(), Some("polygon"));
+    assert_eq!(get(&poly, "points").as_deref(), Some("10,10\n50,10\n30,40"));
+    assert_eq!(
+        get(&first(&read("graphic-style-roundrect")), "roundradius").as_deref(),
+        Some("15")
+    );
+    let group = first(&read("group-children"));
+    assert_eq!(group.children.len(), 2);
+}

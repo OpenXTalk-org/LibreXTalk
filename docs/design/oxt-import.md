@@ -95,6 +95,18 @@ Formats 2700 and 5500, from the document's descriptions: legacy strings (a `u16`
 
 47 MetaCard files on the maintainer's Mac (from the internet; structure only). The header's legacy string ("once the stackFiles list") holds the stack files list in MetaCard 2.0 files, so it is read by its length. MetaCard 2.3 and 2.4 stacks read like 2700 ones (13 open; others wait on graphic styles and menu modes). Versions 1.4 to 2.1 then misread: the document says the engine accepts 1000 to 2400 "with field-by-field conversions" but doesn't describe them, and there is no MetaCard engine here to make samples with, so these stay unread for now.
 
+## 3g. The second sample set (2026-11-29)
+
+28 more samples from `tools/oxt-samples-2.livecodescript` (OpenXTalk Beyond 0.2.8-dp.2, format 7000):
+
+- **Button styles**, flag bits 0-2: 1 roundRect, 3 checkbox, 4 radioButton, 5 menu, 7 rectangle; 0 is standard (border and opaque, bits 5 and 6), opaque (6 only), shadow (7), or transparent (neither 5 nor 6).
+- **Menu modes**, the byte after the menu text: 1 tabbed, 6 pulldown, 7 popup, 8 option, 9 cascade, 10 comboBox (0 for buttons that aren't menus). Option and tabbed menus with items store a `u16` menuHistory after it. (3c's "8 is tabbed" was a misreading: that stack's button was an option menu.)
+- **Graphic styles**, bits 0-2: 0 rectangle, 1 roundRect (`u16` radius), 2 polygon (`u16` marker line size, markers, then `u16` arrow size and points), 3 curve and 6 line (`u16` arrow size, then points), 4 oval (start and arc angles), 5 regular (`u16` sides). Points are `u16` count and `i16` x, y pairs; they are kept as the graphic's `points`.
+- **Field scrollbars:** bit 23 is a field's vertical scrollbar and bit 22 its horizontal one; the field's own scrollbar records follow it, and no card points at them.
+- A group with controls inside, an embedded PNG, and a second card read as expected.
+
+With these, 289 of the 343 stack files on the maintainer's Mac open; most of the rest open and then stop on a command or function their startup scripts use that libreXTalk lacks.
+
 ## 4. Next steps
 
 1. With the bits known: read the stack, cards (`OT_PTR` lists), groups and backgrounds, buttons, fields (plain text first, style runs noted as not kept), scrollbars, images (embedded PNG, GIF, and JPEG kept as they are), graphics, players, audio and video clips, custom property sets, and the font table. Each with notes for what isn't kept: EPS, magnify and color palettes, widgets without a libreXTalk kind, behaviors, styled text, substacks (until libreXTalk has them).
