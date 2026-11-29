@@ -2406,7 +2406,7 @@ impl Interpreter {
                         crate::objects::PROP_TYPES.join(", ")
                     )));
                 }
-                if crate::objects::is_builtin_prop(base, &decl.name) {
+                if self.world.kinds.is_builtin(base, &decl.name) {
                     return Err(fail(format!(
                         "Every {} already has a {} property",
                         kind_name(base),

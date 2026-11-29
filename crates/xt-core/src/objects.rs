@@ -103,7 +103,101 @@ pub struct World {
     iconic: std::collections::HashSet<ObjId>,
     /// Scripted kinds, by lowercase name (PRT-1).
     pub parts: HashMap<String, Rc<PartDef>>,
+    /// The built-in kinds' properties, as data (PRT-9).
+    pub kinds: KindRegistry,
 }
+
+/// The properties of each built-in kind as data (PRT-9): name, default,
+/// and type, the same declarations a part definition makes. Filled at
+/// startup from the engine's tables; the plan (scripted parts, step 3) is
+/// to fill it from `part ... end part` definitions in the standard
+/// library instead, so the engine keeps only the generic machinery.
+pub struct KindRegistry {
+    props: HashMap<ObjKind, Rc<[PropDecl]>>,
+}
+
+impl Default for KindRegistry {
+    fn default() -> Self {
+        let mut props = HashMap::new();
+        for kind in ALL_KINDS {
+            let decls: Vec<PropDecl> = prototype_props(kind)
+                .iter()
+                .map(|d| PropDecl {
+                    name: d.name.to_string(),
+                    default: d.default.to_string(),
+                    ty: if is_bool_prop(d.name) {
+                        "boolean"
+                    } else {
+                        "text"
+                    }
+                    .to_string(),
+                })
+                .collect();
+            props.insert(kind, Rc::from(decls));
+        }
+        KindRegistry { props }
+    }
+}
+
+impl KindRegistry {
+    /// A kind's own properties, in declaration order.
+    pub fn props(&self, kind: ObjKind) -> Rc<[PropDecl]> {
+        self.props
+            .get(&kind)
+            .cloned()
+            .unwrap_or_else(|| Rc::from(Vec::new()))
+    }
+
+    /// One of a kind's own properties.
+    pub fn decl(&self, kind: ObjKind, key: &str) -> Option<PropDecl> {
+        self.props
+            .get(&kind)?
+            .iter()
+            .find(|d| d.name == key)
+            .cloned()
+    }
+
+    /// Is `key` a built-in property of this kind, which only holds text?
+    /// The ones every object has, the rect and its parts, the colors, and
+    /// the kind's own.
+    pub fn is_builtin(&self, kind: ObjKind, key: &str) -> bool {
+        matches!(
+            key,
+            "name"
+                | "script"
+                | "id"
+                | "number"
+                | "owner"
+                | "filename"
+                | "rect"
+                | "left"
+                | "top"
+                | "right"
+                | "bottom"
+                | "width"
+                | "height"
+                | "loc"
+                | "location"
+        ) || self.decl(kind, key).is_some()
+            || is_color_prop(kind, key)
+    }
+}
+
+/// Every built-in kind.
+const ALL_KINDS: [ObjKind; 12] = [
+    ObjKind::Stack,
+    ObjKind::Background,
+    ObjKind::Card,
+    ObjKind::Group,
+    ObjKind::Button,
+    ObjKind::Field,
+    ObjKind::Scrollbar,
+    ObjKind::Image,
+    ObjKind::Graphic,
+    ObjKind::Part,
+    ObjKind::AudioClip,
+    ObjKind::VideoClip,
+];
 
 /// The stack modes this engine knows (WIN-2).
 pub const MODES: &[&str] = &["toplevel", "modeless", "palette", "modal"];
@@ -515,29 +609,6 @@ fn may_contain(parent: ObjKind, child: ObjKind) -> bool {
     }
 }
 
-/// Is `key` a built-in property of this kind, which only holds text?
-pub(crate) fn is_builtin_prop(kind: ObjKind, key: &str) -> bool {
-    matches!(
-        key,
-        "name"
-            | "script"
-            | "id"
-            | "number"
-            | "owner"
-            | "filename"
-            | "rect"
-            | "left"
-            | "top"
-            | "right"
-            | "bottom"
-            | "width"
-            | "height"
-            | "loc"
-            | "location"
-    ) || prototype_props(kind).iter().any(|d| d.name == key)
-        || is_color_prop(kind, key)
-}
-
 impl World {
     /// Is `key` a custom property of this object: one a script made up,
     /// not built in or computed? Only these go to getProp and setProp
@@ -547,7 +618,7 @@ impl World {
             return false;
         };
         let key = canonical_prop(&key.to_lowercase());
-        !is_builtin_prop(obj.kind, &key)
+        !self.kinds.is_builtin(obj.kind, &key)
             && !matches!(
                 key.as_str(),
                 "mode" | "iconic" | "properties" | "openstacks"
@@ -642,8 +713,8 @@ impl World {
         let mut props = HashMap::new();
         props.insert("name".to_string(), Value::from(name));
         props.insert("script".to_string(), Value::default());
-        for def in prototype_props(kind) {
-            props.insert(def.name.to_string(), Value::from(def.default));
+        for def in self.kinds.props(kind).iter() {
+            props.insert(def.name.clone(), Value::from(def.default.as_str()));
         }
         let obj_id = self.insert(Object {
             kind,
@@ -1107,7 +1178,7 @@ impl World {
     /// The stack (or any object) as a tree of plain data, for saving.
     pub fn export(&self, id: ObjId) -> Result<PartNode, XtError> {
         let obj = self.get(id).ok_or_else(gone)?;
-        let defaults = prototype_props(obj.kind);
+        let defaults = self.kinds.props(obj.kind);
         let mut props: Vec<(String, Value)> = obj
             .props
             .iter()
@@ -1125,7 +1196,7 @@ impl World {
                     defaults
                         .iter()
                         .find(|d| d.name == k.as_str())
-                        .map(|d| d.default)
+                        .map(|d| d.default.as_str())
                 };
                 default != Some(v.text())
             })
@@ -1355,7 +1426,7 @@ impl World {
         // Binary data stays binary in custom properties and in an image's
         // text (BIN-8); a built-in text property takes it as text.
         if value.is_data() {
-            if is_builtin_prop(kind, &key) && !(kind == ObjKind::Image && key == "text") {
+            if self.kinds.is_builtin(kind, &key) && !(kind == ObjKind::Image && key == "text") {
                 return self.set_prop(id, name, value.text());
             }
             if let Some(obj) = self.get_mut(id) {
@@ -1366,7 +1437,7 @@ impl World {
         let Value::Array(_) = &value else {
             return self.set_prop(id, name, value.text());
         };
-        if is_builtin_prop(kind, &key) {
+        if self.kinds.is_builtin(kind, &key) {
             return Err(XtError::new(format!(
                 "The {key} of {} can't be an array; only custom properties can hold arrays",
                 with_kind_article(kind)
@@ -1472,7 +1543,12 @@ impl World {
             }
             return Ok(());
         }
-        let stored = if is_bool_prop(&key) {
+        // A property whose type is boolean takes only true or false (PRT-9).
+        let is_boolean = self
+            .kinds
+            .decl(kind, &key)
+            .is_some_and(|d| d.ty == "boolean");
+        let stored = if is_boolean {
             match value.trim().to_lowercase().as_str() {
                 "true" => "true".to_string(),
                 "false" => "false".to_string(),

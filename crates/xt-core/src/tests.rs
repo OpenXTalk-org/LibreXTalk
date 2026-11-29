@@ -6615,3 +6615,34 @@ fn a_loaded_part_file_wins_over_a_different_copy_and_part_files_are_checked() {
         err.message
     );
 }
+
+#[test]
+fn the_built_in_kinds_properties_are_data() {
+    // PRT-9: each kind's properties, defaults, and types are in the
+    // world's registry, as a part definition declares them.
+    let world = crate::objects::World::default();
+    let button = world.kinds.props(crate::ast::ObjKind::Button);
+    let hilite = button.iter().find(|d| d.name == "hilite").unwrap();
+    assert_eq!(
+        (hilite.default.as_str(), hilite.ty.as_str()),
+        ("false", "boolean")
+    );
+    let style = world
+        .kinds
+        .decl(crate::ast::ObjKind::Button, "style")
+        .unwrap();
+    assert_eq!(
+        (style.default.as_str(), style.ty.as_str()),
+        ("standard", "text")
+    );
+    assert!(world
+        .kinds
+        .is_builtin(crate::ast::ObjKind::Field, "locktext"));
+    assert!(!world.kinds.is_builtin(crate::ast::ObjKind::Field, "score"));
+    // And the engine behaves as before: a boolean is checked.
+    assert!(
+        run_err("create button\nset the hilite of button 1 to maybe")
+            .message
+            .contains("true or false")
+    );
+}
