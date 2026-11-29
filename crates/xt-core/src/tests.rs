@@ -7350,11 +7350,8 @@ put the selectedChunk";
 #[test]
 fn do_in_a_widget_and_create_folder_need_a_host() {
     // JS-2, URL-5: the test host has neither.
-    assert!(
-        run_err("create button \"b\"\ndo \"1\" in widget \"b\"")
-            .message
-            .len()
-            > 0
-    );
+    assert!(!run_err("create button \"b\"\ndo \"1\" in widget \"b\"")
+        .message
+        .is_empty());
     assert!(run_err("create folder \"x\"").message.contains("folder"));
 }
