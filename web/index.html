@@ -4,51 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>libreXTalk</title>
+<link rel="stylesheet" href="screen.css">
 <style>
-  :root {
-    --desk: #c9ced6;
-    --win-bg: #ffffff;
-    --win-border: #b7b7bb;
-    --win-title-bg: #e6e6e8;
-    --win-title-fg: #2d2d30;
-    --win-title-bg-inactive: #f3f3f4;
-    --win-title-fg-inactive: #8e8e93;
-    --win-button: rgb(0 0 0 / .08);
-    --win-button-hover: rgb(0 0 0 / .16);
-    color-scheme: light dark;
-    --bg: #fafafa;
-    --panel: #ffffff;
-    --text: #1d1d1f;
-    --muted: #6b6b70;
-    --line: #d9d9de;
-    --accent: #2f6fde;
-    --accent-text: #ffffff;
-    --error: #b3261e;
-    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
-    font-size: 15px;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root {
-      --bg: #161618;
-      --panel: #1f1f22;
-      --text: #ececf0;
-      --muted: #9b9ba3;
-      --line: #36363b;
-      --accent: #6c9cff;
-      --accent-text: #0b0b0d;
-      --error: #ff8a80;
-      --desk: #2b2f36;
-      --win-bg: #ffffff;
-      --win-border: #4a4a4f;
-      --win-title-bg: #3a3a3d;
-      --win-title-fg: #f2f2f4;
-      --win-title-bg-inactive: #2c2c2e;
-      --win-title-fg-inactive: #8e8e93;
-      --win-button: rgb(255 255 255 / .1);
-      --win-button-hover: rgb(255 255 255 / .2);
-    }
-  }
-  * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--text); }
   header { padding: 14px 20px; border-bottom: 1px solid var(--line); display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap; }
   header h1 { font-size: 18px; margin: 0; }
@@ -59,9 +16,6 @@
   h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 0 0 8px; }
   #script { width: 100%; min-height: 320px; resize: vertical; font: 13px/1.45 ui-monospace, "SF Mono", Menlo, Consolas, monospace; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 10px; }
   .row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; align-items: center; }
-  button { font: inherit; padding: 6px 14px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel); color: var(--text); cursor: pointer; }
-  button.default { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
-  button:disabled { opacity: .5; cursor: default; }
   #messages { font: 13px/1.45 ui-monospace, "SF Mono", Menlo, Consolas, monospace; min-height: 120px; max-height: 320px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
   .message { padding: 1px 0; }
   .message.error { color: var(--error); }
@@ -77,80 +31,7 @@
      drawn here as windows (CLAUDE.md 5.23). */
   #screen-view { position: relative; height: 480px; overflow: hidden; border-radius: 6px;
     background: var(--desk); }
-  .xt-screen { position: absolute; inset: 0; }
-  /* Players and browsers (PRT-11): over their placeholders, kept between redraws. */
-  .xt-embed { position: absolute; border: 0; margin: 0; }
-  .xt-browser-frame { background: #fff; }
-  .xt-player-media { background: #000; }
-  /* A window frame follows its stack's appearance (THM-4). */
-  .xt-window.xt-light { --win-border: #b7b7bb; --win-title-bg: #e6e6e8; --win-title-fg: #2d2d30;
-    --win-title-bg-inactive: #f3f3f4; --win-title-fg-inactive: #8e8e93; --win-button: rgb(0 0 0 / .08);
-    --win-button-hover: rgb(0 0 0 / .16); color-scheme: light; }
-  .xt-window.xt-dark { --win-border: #4a4a4f; --win-title-bg: #3a3a3d; --win-title-fg: #f2f2f4;
-    --win-title-bg-inactive: #2c2c2e; --win-title-fg-inactive: #8e8e93; --win-button: rgb(255 255 255 / .1);
-    --win-button-hover: rgb(255 255 255 / .2); color-scheme: dark; }
-  .xt-window { position: absolute; display: flex; flex-direction: column; border: 1px solid var(--win-border);
-    border-radius: 9px 9px 3px 3px; background: var(--win-bg); box-shadow: 0 2px 12px rgb(0 0 0 / .22); overflow: hidden; }
-  .xt-window.xt-top { box-shadow: 0 4px 22px rgb(0 0 0 / .34); }
-  .xt-titlebar { position: relative; display: flex; align-items: center; justify-content: center; flex: none;
-    background: var(--win-title-bg-inactive); color: var(--win-title-fg-inactive); cursor: default; user-select: none; touch-action: none; }
-  .xt-top > .xt-titlebar { background: var(--win-title-bg); color: var(--win-title-fg); }
-  .xt-title { font: 600 13px system-ui, -apple-system, "Segoe UI", sans-serif; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: calc(100% - 64px); }
-  .xt-mode-palette .xt-title { font-size: 11px; }
-  .xt-buttons { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); display: flex; gap: 6px; }
-  .xt-wbtn { width: 20px; height: 20px; padding: 0; border: 0; border-radius: 50%; background: var(--win-button); color: inherit;
-    font: 13px/20px system-ui, sans-serif; cursor: pointer; }
-  .xt-wbtn:hover { background: var(--win-button-hover); }
-  .xt-mode-palette .xt-buttons { right: 4px; }
-  .xt-mode-palette .xt-wbtn { width: 14px; height: 14px; font-size: 11px; line-height: 14px; }
-  .xt-frameless { border: 0; border-radius: 0; }
-  .xt-grip { position: absolute; right: 0; bottom: 0; width: 14px; height: 14px; cursor: nwse-resize; touch-action: none;
-    background: linear-gradient(135deg, transparent 50%, rgb(0 0 0 / .25) 50%, rgb(0 0 0 / .25) 58%, transparent 58%, transparent 70%, rgb(0 0 0 / .25) 70%, rgb(0 0 0 / .25) 78%, transparent 78%); }
-  .xt-taskbar { position: absolute; z-index: 10000; left: 0; right: 0; bottom: 0; height: 32px; display: flex; gap: 6px; align-items: center; padding: 0 8px;
-    background: var(--win-title-bg); border-top: 1px solid var(--win-border); }
-  .xt-task { border: 1px solid var(--win-border); border-radius: 6px; background: var(--win-title-bg-inactive); color: var(--win-title-fg);
-    font: 12px system-ui, -apple-system, "Segoe UI", sans-serif; padding: 3px 12px; cursor: pointer; }
-  .xt-task:hover { background: var(--win-button-hover); }
-  .xt-window .xt-card { border: 0; border-radius: 0; box-shadow: none; margin: 0; }
-  .xt-modal-shade { position: absolute; inset: 0; background: rgb(0 0 0 / .35); }
-  /* Menus (CLAUDE.md 5.24): window chrome, so they follow light and dark. */
-  .xt-menubar { display: flex; height: 24px; flex: none; padding: 0 4px; background: var(--win-title-bg-inactive);
-    border-bottom: 1px solid var(--win-border); }
-  .xt-menubar-item { border: 0; background: none; color: var(--win-title-fg); font: 13px system-ui, -apple-system, "Segoe UI", sans-serif;
-    padding: 0 10px; border-radius: 4px; cursor: default; }
-  .xt-menubar-item:hover, .xt-menubar-item:focus-visible { background: var(--win-button); outline: none; }
-  .xt-menu { position: fixed; z-index: 1000; min-width: 160px; padding: 4px; border: 1px solid var(--win-border); border-radius: 8px;
-    background: var(--panel); color: var(--text); box-shadow: 0 6px 24px rgb(0 0 0 / .28); display: flex; flex-direction: column; }
-  .xt-menu-item { display: grid; grid-template-columns: 16px 1fr auto; gap: 6px; align-items: center; text-align: left; border: 0;
-    background: none; color: inherit; font: 13px system-ui, -apple-system, "Segoe UI", sans-serif; padding: 4px 8px; border-radius: 5px; cursor: default; }
-  .xt-menu-item:hover:not(:disabled), .xt-menu-item:focus-visible { background: var(--accent); color: var(--accent-text); outline: none; }
-  .xt-menu-item:disabled { color: var(--muted); }
-  .xt-menu-shortcut { color: var(--muted); font-size: 12px; }
-  .xt-menu-item:hover:not(:disabled) .xt-menu-shortcut { color: inherit; }
-  .xt-menu-separator { height: 1px; margin: 4px 6px; background: var(--line); }
-  .xt-part[role=tablist] { display: flex; gap: 2px; align-items: end; border: 0; border-bottom: 1px solid var(--xt-border, #b8b8be);
-    border-radius: 0; background: none; padding: 0; }
-  .xt-tab { border: 1px solid var(--xt-border, #b8b8be); border-bottom: 0; border-radius: 6px 6px 0 0;
-    background: var(--xt-face, #ececef); color: var(--xt-text, #1d1d1f); padding: 3px 12px; font: inherit; }
-  /* The chosen tab joins the card: Canvas is the light or dark surface. */
-  .xt-tab[aria-selected=true] { background: Canvas; color: CanvasText; font-weight: 600; }
-  /* Cards and parts get their colors from the engine (THM-5); these are only
-     what shows before the engine has answered. */
-  .xt-card { position: relative; background: #ffffff; color: #1d1d1f; border: 1px solid var(--line); border-radius: 4px; box-shadow: 0 1px 3px rgb(0 0 0 / .08); margin: 0 auto; }
-  .xt-part { position: absolute; box-sizing: border-box; margin: 0; font: 13px system-ui, -apple-system, "Segoe UI", sans-serif; }
-  .xt-button:not(label) { border: 1px solid #b8b8be; border-radius: 6px; background: #f6f6f8; color: #1d1d1f; padding: 0 6px; }
-  .xt-button.xt-hilite { background: var(--accent); color: var(--accent-text); }
-  label.xt-button { display: flex; align-items: center; gap: 4px; }
-  .xt-field { border: 1px solid #b8b8be; border-radius: 3px; background: #ffffff; color: #1d1d1f; padding: 3px; resize: none; }
-  .xt-field::selection { background: var(--xt-selection, Highlight); }
-  .xt-image:not(img) { border: 1px dashed #b8b8be; }
-  .xt-group { border: 1px dotted #c8c8cc; }
-  .card-name { color: var(--muted); font-size: 13px; margin-left: 8px; font-weight: normal; text-transform: none; letter-spacing: 0; }
   dialog { border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--text); padding: 18px; min-width: min(360px, 90vw); max-width: 90vw; }
-  dialog::backdrop { background: rgb(0 0 0 / .35); }
-  dialog .prompt { margin: 0 0 12px; white-space: pre-wrap; }
-  dialog .body input[type="text"], dialog .body select { width: 100%; font: inherit; padding: 6px 8px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg); color: var(--text); }
-  dialog .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
 </style>
 </head>
 <body>
@@ -404,11 +285,9 @@ end lookSystem</textarea>
   </div>
 </main>
 <script type="module">
-import { XtEngine } from "../crates/xt-wasm/js/xt.mjs";
-import { BrowserHost } from "./host.mjs";
 import { StackLibrary } from "./library.mjs";
 import { PageUi } from "./ui.mjs";
-import { findShortcut, renderScreen, runInBrowserPart } from "./backend.mjs";
+import { Screen } from "./screen.mjs";
 
 const WASM = "../target/wasm32-unknown-unknown/wasm-release/xt_wasm.wasm";
 const $ = (id) => document.getElementById(id);
@@ -423,33 +302,6 @@ try {
 }
 const library = new StackLibrary(storage);
 let wasmBytes = null;
-let host = null;
-
-async function newEngine() {
-  const engine = await XtEngine.instantiate(wasmBytes);
-  host = new BrowserHost(engine, ui, library);
-  host.browserParts = runInBrowserPart;
-  reportScreen();
-  reportAppearance();
-}
-
-// Events from the card run one at a time, in order: a click that comes
-// while a handler is still running waits for it.
-let queue = Promise.resolve();
-function enqueue(job) {
-  queue = queue.then(job).catch((e) => showError(e)).finally(afterRun);
-  return queue;
-}
-
-// After every run: redraw, and wake up for the next message sent `in`
-// some time, if there is one (TMR-2).
-let timer = null;
-function afterRun() {
-  showCard();
-  clearTimeout(timer);
-  const ms = host?.idleMs;
-  if (ms != null) timer = setTimeout(() => enqueue(() => host.tick()), Math.max(0, ms));
-}
 
 function showError(e) {
   const line = document.createElement("div");
@@ -458,211 +310,16 @@ function showError(e) {
   $("messages").append(line);
 }
 
-const cardEvents = {
-  send: (ref, message, args = []) => enqueue(() => host.sendEvent(ref, message, args)),
-  // What a player plays (PRT-11): a picked or written file as a blob.
-  mediaUrl: (name) => library.mediaUrl(name),
-  focus: (ref) => enqueue(() => host.focusWindow(ref)),
-  move: (ref, rect) => enqueue(() => host.moveWindow(ref, rect)),
-  close: (ref) => enqueue(() => host.closeWindow(ref)),
-  resize: (ref, rect) => enqueue(() => host.resizeWindow(ref, rect)),
-  minimize: (ref) => enqueue(() => host.minimizeWindow(ref)),
-  restore: (ref) => enqueue(() => host.restoreWindow(ref)),
-  pick: (ref, item) => enqueue(() => host.chooseMenuItem(ref, item)),
-  // The pointer's place: just told to the engine, nothing runs (EVT-2).
-  // Drag and drop (DRG-2).
-  drag: (ref, op, data) => {
-    try {
-      return host.drag(op, ref, data);
-    } catch {
-      return { accept: false, action: "copy" };
-    }
-  },
-  // What was dropped: files go into the page's file list (as if picked,
-  // so url "file:..." reads them), text and HTML as they are.
-  dropData: async (transfer) => {
-    const names = [];
-    for (const file of transfer.files ?? []) {
-      const bytes = new Uint8Array(await file.arrayBuffer());
-      library.addPicked(file.name, new TextDecoder().decode(bytes), bytes);
-      names.push(file.name);
-    }
-    const data = {};
-    if (names.length) data.files = names.join("\n");
-    const text = transfer.getData("text/plain");
-    if (text) data.text = text;
-    const html = transfer.getData("text/html");
-    if (html) data.html = html;
-    return data;
-  },
-  pointer: (x, y, down, click) => {
-    try {
-      host.setPointer(x, y, down, click);
-    } catch {
-      // Not ready yet.
-    }
-  },
-  // The person's selection in a field: just told to the engine (SEL-2).
-  selection: (ref, start, end) => {
-    try {
-      host.setSelection(ref, start, end);
-    } catch {
-      // Not ready yet.
-    }
-  },
-  // A key in a field: run its handlers, then say whether to type it (EVT-1).
-  key: (ref, message, args) =>
-    enqueue(async () => {
-      await host.sendEvent(ref, message, args);
-      return host.eventPassed();
-    }),
-  set: (ref, name, value) => {
-    try {
-      host.setProperty(ref, name, value);
-    } catch (e) {
-      showError(e);
-    }
-  },
-};
-
-// Keys outside fields (KEY-2): the arrow keys send arrowKey, Return sends
-// returnKey, and a typed character sends keyDown, to the current card of
-// the front window. Not while typing in the script editor, a dialog, or a
-// field (fields send their own messages), and not with Command or Control
-// (menu shortcuts, below).
-document.addEventListener("keydown", (e) => {
-  if (!host || e.altKey || e.metaKey || e.ctrlKey || e.isComposing) return;
-  const t = e.target;
-  if (t.closest?.("textarea, input, select, dialog, [contenteditable]")) return;
-  const arrows = { ArrowLeft: "left", ArrowRight: "right", ArrowUp: "up", ArrowDown: "down" };
-  let message;
-  let args = [];
-  if (arrows[e.key]) [message, args] = ["arrowKey", [arrows[e.key]]];
-  else if (e.key === "Enter") message = "returnKey";
-  else if (e.key.length === 1) [message, args] = ["keyDown", [e.key]];
-  else return;
-  let card;
-  try {
-    // `top` comes as true (the view's JSON turns "true" into a boolean).
-    const front = Object.values(host.view().windows ?? {}).find((w) => w.top === true || w.top === "true");
-    card = front?.card?.ref;
-  } catch {
-    return;
-  }
-  if (!card) return;
-  e.preventDefault();
-  enqueue(() => host.sendEvent(card, message, args));
-});
-
-// Menu shortcuts (MNU-13): Command on macOS, Control elsewhere, plus the
-// item's letter, chooses it from the front window's menubar. Keys typed in
-// the script editor stay the editor's.
-document.addEventListener("keydown", (e) => {
-  if (!host || e.altKey || !(e.metaKey || e.ctrlKey)) return;
-  if (e.target === $("script")) return;
-  let found = null;
-  try {
-    found = findShortcut(host.view(), e.key);
-  } catch {
-    return;
-  }
-  if (!found) return;
-  e.preventDefault();
-  cardEvents.pick(found.ref, found.choice);
-});
-
-// The view last drawn: when an event changes nothing visible (most
-// mouseDown, mouseEnter, and keyDown handlers), the screen isn't rebuilt,
-// so focus, the text cursor, and a click in progress are kept (EVT-3).
-let drawn = "";
-function showCard() {
-  if (!host) return;
-  try {
-    const view = host.view();
-    const json = JSON.stringify(view);
-    if (json === drawn && $("screen-view").firstChild) return;
-    drawn = json;
-    renderScreen($("screen-view"), view, cardEvents);
+// The engine and the screen (screen.mjs), shared with standalone players.
+const screen = new Screen({
+  view: $("screen-view"),
+  ui,
+  library,
+  onError: showError,
+  onDraw: (view) => {
     $("card-name").textContent = `the topStack: ${view.stack?.props?.name ?? ""}`;
-  } catch (e) {
-    showError(e);
-  }
-}
-
-// The screen is the Screen panel here: tell the engine its size, now and
-// whenever the browser window changes size (the screenRect).
-function reportScreen() {
-  const el = $("screen-view");
-  host?.setScreen(el.clientWidth, el.clientHeight);
-}
-new ResizeObserver(reportScreen).observe($("screen-view"));
-
-// The browser's light or dark setting is `the systemAppearance` (LIB-4),
-// and its CSS system colors are the theme's colors (THM-3).
-const darkQuery = matchMedia("(prefers-color-scheme: dark)");
-// An educator can set the highest user level in the page's address:
-// librextalk.html?maxUserLevel=2 (ULV-2). Otherwise everything is allowed.
-const maxUserLevel = new URLSearchParams(location.search).get("maxUserLevel");
-
-function systemInfo() {
-  return {
-    ...(maxUserLevel ? { maxUserLevel } : {}),
-    appearance: darkQuery.matches ? "dark" : "light",
-    // The browser's time zone, in seconds east of UTC (DAT-6).
-    utcOffset: String(-new Date().getTimezoneOffset() * 60),
-    ...systemColors(),
-  };
-}
-function reportAppearance() {
-  host?.setHostInfo(systemInfo());
-}
-
-/**
- * The CSS system colors that carry the person's real system choices: the
- * selection color and the accent color. The others (Canvas, ButtonFace,
- * ButtonBorder, ...) are only the browser's defaults for plain form
- * controls, not the operating system's theme, and look harsh, so the
- * engine's built-in theme draws surfaces, text, and borders here. A native
- * host can still give every role (THM-3).
- */
-const SYSTEM_COLORS = {
-  selection: "Highlight",
-  focusRing: "AccentColor",
-};
-
-/**
- * Measure the browser's system colors in light and in dark: a hidden
- * element takes each color under each color-scheme, and its computed
- * `rgb(...)` becomes `r,g,b` (or `r,g,b,a` with alpha 0 to 255) for the
- * engine, as `color.<role>.<light|dark>`.
- */
-function systemColors() {
-  const info = {};
-  const probe = document.createElement("span");
-  probe.hidden = true;
-  document.body.append(probe);
-  for (const scheme of ["light", "dark"]) {
-    probe.style.colorScheme = scheme;
-    for (const [role, name] of Object.entries(SYSTEM_COLORS)) {
-      if (!CSS.supports("color", name)) continue;
-      probe.style.color = name;
-      const m = /rgba?\(([^)]+)\)/.exec(getComputedStyle(probe).color);
-      if (!m) continue;
-      const parts = m[1].split(/[\s,/]+/).filter(Boolean).map(Number);
-      if (parts.length < 3 || parts.some((n) => !Number.isFinite(n))) continue;
-      const rgb = parts.slice(0, 3).map((n) => Math.round(n));
-      if (parts.length > 3 && parts[3] < 1) rgb.push(Math.round(parts[3] * 255));
-      info[`color.${role}.${scheme}`] = rgb.join(",");
-    }
-  }
-  probe.remove();
-  return info;
-}
-// A change while the page is open: queued like a click, so it never cuts
-// into a running script; `systemAppearanceChanged` handlers run, and the
-// screen redraws in the new look.
-darkQuery.addEventListener("change", () => {
-  if (host) enqueue(() => host.updateHostInfo(systemInfo()));
+  },
+  ignoreKeysFrom: $("script"),
 });
 
 function showStacks() {
@@ -708,9 +365,9 @@ $("run").addEventListener("click", async () => {
   let failed = false;
   let outcome = "finished";
   try {
-    await enqueue(async () => {
+    await screen.enqueue(async () => {
       try {
-        outcome = await host.run($("script").value);
+        outcome = await screen.host.run($("script").value);
       } catch (e) {
         failed = true;
         throw e;
@@ -728,8 +385,8 @@ $("run").addEventListener("click", async () => {
 });
 
 $("reset").addEventListener("click", async () => {
-  await newEngine();
-  showCard();
+  await screen.newEngine();
+  screen.show();
   $("status").textContent = "New engine: variables and stacks start fresh.";
 });
 
@@ -757,11 +414,10 @@ try {
     if (!response.ok) throw new Error(`${response.status} ${response.statusText}`);
     wasmBytes = await response.arrayBuffer();
   }
-  await newEngine();
+  await screen.start(wasmBytes);
   $("run").disabled = false;
   $("reset").disabled = false;
   $("status").textContent = "Ready.";
-  showCard();
   // `#autorun` in the address runs the script at once (used by browser
   // tests). Not `#run`: a browser scrolls to the element with that id.
   if (location.hash === "#autorun") $("run").click();

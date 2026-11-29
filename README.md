@@ -137,6 +137,13 @@ Menu buttons work as in LiveCode too: a button whose `style` is `menu` lists its
     do "document.title" as javascript              -- runs in the page
     put the result                                 -- the value of the last expression
 
+## Standalone apps (web)
+
+    cargo build -p xt-wasm --profile wasm-release --target wasm32-unknown-unknown
+    node tools/standalone.mjs Game.xtstack.html     # writes Game.html
+
+`Game.html` is one file holding the stack, the engine, and a player page: open it in any current browser, offline, and the stack runs by itself.
+
 ## Files
 
     answer file "Read which file?"                 -- the person chooses

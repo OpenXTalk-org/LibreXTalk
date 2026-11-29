@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>libreXTalk stack</title>
+<link rel="stylesheet" href="screen.css">
+<style>
+  /* A standalone player: the whole browser window is the screen. */
+  html, body { height: 100%; }
+  body { margin: 0; background: var(--desk); color: var(--text); }
+  #screen-view { position: fixed; inset: 0; overflow: hidden; background: var(--desk); }
+  #problem { position: fixed; left: 12px; right: 12px; bottom: 12px; z-index: 20000; padding: 10px 14px;
+    border-radius: 8px; background: var(--panel); color: var(--error); border: 1px solid var(--line);
+    font: 13px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
+</style>
+</head>
+<body>
+<div id="screen-view" aria-label="The stack"></div>
+<div id="problem" role="alert" hidden></div>
+<script type="module">
+import { StackLibrary } from "./library.mjs";
+import { PageUi } from "./ui.mjs";
+import { Screen } from "./screen.mjs";
+
+// A standalone player (CLAUDE.md 5.18): tools/standalone.mjs builds this page
+// into one file with the engine (XT_WASM_BASE64) and one stack
+// (XT_STACK_NAME, XT_STACK_TEXT), which it opens at once. There is no
+// editor or message box: `put` goes to the browser's console, and a script
+// error is shown at the bottom of the window.
+const $ = (id) => document.getElementById(id);
+
+function showProblem(e) {
+  $("problem").textContent = `Error: ${e.message}`;
+  $("problem").hidden = false;
+}
+
+const messages = document.createElement("div");
+const ui = new PageUi(messages);
+ui.message = (text) => console.log(text);
+let storage = null;
+try {
+  storage = window.localStorage;
+} catch {
+  // Storage is off: stacks a script saves last only until the page closes.
+}
+const library = new StackLibrary(storage);
+const screen = new Screen({
+  view: $("screen-view"),
+  ui,
+  library,
+  onError: showProblem,
+  onDraw: (view) => {
+    const name = view.stack?.props?.label || view.stack?.props?.name;
+    if (name) document.title = name;
+  },
+});
+
+if (typeof XT_STACK_TEXT !== "string" || typeof XT_WASM_BASE64 !== "string") {
+  showProblem(new Error("This is the standalone template. Build a standalone with: node tools/standalone.mjs stack.xtstack.html Stack.html"));
+} else {
+  const wasmBytes = Uint8Array.from(atob(XT_WASM_BASE64), (c) => c.charCodeAt(0));
+  library.addPicked(XT_STACK_NAME, XT_STACK_TEXT);
+  await screen.start(wasmBytes);
+  // Open the stack, then close the engine's own empty one (stack id 1;
+  // an opened stack never takes an id already in use, SFM-3).
+  const name = XT_STACK_NAME.replaceAll('"', "");
+  await screen.enqueue(() => screen.host.run(`open stack "${name}"\nclose stack id 1`));
+}
+</script>
+</body>
+</html>

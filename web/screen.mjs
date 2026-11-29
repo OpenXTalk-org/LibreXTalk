@@ -1,0 +1,270 @@
+// screen.mjs: libreXTalk running in a web page, around one screen element.
+//
+// The engine, its host, and everything between them and the page: events
+// from the card run one at a time, timers wake the engine up, the screen
+// redraws when the view changes, keys outside fields and menu shortcuts go
+// to the front window, and the browser's size, light or dark setting, and
+// system colors are reported to the engine. The test page (index.html) and
+// standalone players (player.html) both run this, so a standalone behaves
+// exactly like the page it was tried in.
+
+import { XtEngine } from "../crates/xt-wasm/js/xt.mjs";
+import { BrowserHost } from "./host.mjs";
+import { findShortcut, renderScreen, runInBrowserPart } from "./backend.mjs";
+
+/**
+ * The CSS system colors that carry the person's real system choices: the
+ * selection color and the accent color. The others (Canvas, ButtonFace,
+ * ...) are only the browser's defaults for plain form controls, so the
+ * engine's built-in theme draws surfaces, text, and borders (THM-3).
+ */
+const SYSTEM_COLORS = {
+  selection: "Highlight",
+  focusRing: "AccentColor",
+};
+
+export class Screen {
+  /**
+   * @param {object} options
+   * @param {HTMLElement} options.view the element stacks are drawn in
+   * @param {object} options.ui the page's dialogs and messages (PageUi)
+   * @param {object} options.library files and saved stacks (StackLibrary)
+   * @param {(e: Error) => void} [options.onError] shows a script error
+   * @param {(view: object) => void} [options.onDraw] after each redraw
+   * @param {HTMLElement} [options.ignoreKeysFrom] an editor whose keys stay its own
+   */
+  constructor({ view, ui, library, onError, onDraw, ignoreKeysFrom = null }) {
+    this.view = view;
+    this.ui = ui;
+    this.library = library;
+    this.onError = onError ?? ((e) => console.error(e));
+    this.onDraw = onDraw ?? (() => {});
+    this.ignoreKeysFrom = ignoreKeysFrom;
+    this.host = null;
+    this.wasmBytes = null;
+    this.queue = Promise.resolve();
+    this.timer = null;
+    // The view last drawn: when an event changes nothing visible, the
+    // screen isn't rebuilt, so focus and a click in progress are kept.
+    this.drawn = "";
+    // An educator can set the highest user level in the page's address:
+    // ?maxUserLevel=2 (ULV-2). Otherwise everything is allowed.
+    this.maxUserLevel = new URLSearchParams(location.search).get("maxUserLevel");
+    this.darkQuery = matchMedia("(prefers-color-scheme: dark)");
+    this.events = this.#cardEvents();
+
+    // The screen's size is the screenRect, now and whenever it changes.
+    new ResizeObserver(() => this.reportScreen()).observe(view);
+    // A change of light or dark while the page is open: queued like a
+    // click, so it never cuts into a running script (THM-6).
+    this.darkQuery.addEventListener("change", () => {
+      if (this.host) this.enqueue(() => this.host.updateHostInfo(this.systemInfo()));
+    });
+    document.addEventListener("keydown", (e) => this.#keyOutsideFields(e));
+    document.addEventListener("keydown", (e) => this.#menuShortcut(e));
+  }
+
+  /** Start with the engine's WebAssembly bytes. */
+  async start(wasmBytes) {
+    this.wasmBytes = wasmBytes;
+    await this.newEngine();
+    this.show();
+  }
+
+  /** A fresh engine: variables and stacks start over. */
+  async newEngine() {
+    const engine = await XtEngine.instantiate(this.wasmBytes);
+    this.host = new BrowserHost(engine, this.ui, this.library);
+    this.host.browserParts = runInBrowserPart;
+    this.drawn = "";
+    this.reportScreen();
+    this.host.setHostInfo(this.systemInfo());
+  }
+
+  /**
+   * Run a job after the ones before it (events, scripts, timers), then
+   * redraw. Returns the queue, which never rejects: errors go to onError.
+   */
+  enqueue(job) {
+    this.queue = this.queue
+      .then(job)
+      .catch((e) => this.onError(e))
+      .finally(() => this.#afterRun());
+    return this.queue;
+  }
+
+  /** After every run: redraw, and wake up for the next timer (TMR-2). */
+  #afterRun() {
+    this.show();
+    clearTimeout(this.timer);
+    const ms = this.host?.idleMs;
+    if (ms != null) this.timer = setTimeout(() => this.enqueue(() => this.host.tick()), Math.max(0, ms));
+  }
+
+  /** Draw the screen if the view changed. */
+  show() {
+    if (!this.host) return;
+    try {
+      const view = this.host.view();
+      const json = JSON.stringify(view);
+      if (json === this.drawn && this.view.firstChild) return;
+      this.drawn = json;
+      renderScreen(this.view, view, this.events);
+      this.onDraw(view);
+    } catch (e) {
+      this.onError(e);
+    }
+  }
+
+  reportScreen() {
+    this.host?.setScreen(this.view.clientWidth, this.view.clientHeight);
+  }
+
+  /** What the page tells the engine about the system (LIB-4, DAT-6, THM-3). */
+  systemInfo() {
+    return {
+      ...(this.maxUserLevel ? { maxUserLevel: this.maxUserLevel } : {}),
+      appearance: this.darkQuery.matches ? "dark" : "light",
+      // The browser's time zone, in seconds east of UTC (DAT-6).
+      utcOffset: String(-new Date().getTimezoneOffset() * 60),
+      ...this.#systemColors(),
+    };
+  }
+
+  /**
+   * Measure the browser's system colors in light and in dark: a hidden
+   * element takes each color under each color-scheme, and its computed
+   * `rgb(...)` becomes `r,g,b[,a]` for the engine, as
+   * `color.<role>.<light|dark>`.
+   */
+  #systemColors() {
+    const info = {};
+    const probe = document.createElement("span");
+    probe.hidden = true;
+    document.body.append(probe);
+    for (const scheme of ["light", "dark"]) {
+      probe.style.colorScheme = scheme;
+      for (const [role, name] of Object.entries(SYSTEM_COLORS)) {
+        if (!CSS.supports("color", name)) continue;
+        probe.style.color = name;
+        const m = /rgba?\(([^)]+)\)/.exec(getComputedStyle(probe).color);
+        if (!m) continue;
+        const parts = m[1].split(/[\s,/]+/).filter(Boolean).map(Number);
+        if (parts.length < 3 || parts.some((n) => !Number.isFinite(n))) continue;
+        const rgb = parts.slice(0, 3).map((n) => Math.round(n));
+        if (parts.length > 3 && parts[3] < 1) rgb.push(Math.round(parts[3] * 255));
+        info[`color.${role}.${scheme}`] = rgb.join(",");
+      }
+    }
+    probe.remove();
+    return info;
+  }
+
+  /** What the drawn screen asks of the engine (backend.mjs). */
+  #cardEvents() {
+    const quietly = (job) => {
+      try {
+        return job();
+      } catch {
+        // The engine isn't ready yet.
+        return undefined;
+      }
+    };
+    return {
+      send: (ref, message, args = []) => this.enqueue(() => this.host.sendEvent(ref, message, args)),
+      // What a player plays (PRT-11): a picked or written file as a blob.
+      mediaUrl: (name) => this.library.mediaUrl(name),
+      focus: (ref) => this.enqueue(() => this.host.focusWindow(ref)),
+      move: (ref, rect) => this.enqueue(() => this.host.moveWindow(ref, rect)),
+      close: (ref) => this.enqueue(() => this.host.closeWindow(ref)),
+      resize: (ref, rect) => this.enqueue(() => this.host.resizeWindow(ref, rect)),
+      minimize: (ref) => this.enqueue(() => this.host.minimizeWindow(ref)),
+      restore: (ref) => this.enqueue(() => this.host.restoreWindow(ref)),
+      pick: (ref, item) => this.enqueue(() => this.host.chooseMenuItem(ref, item)),
+      // Drag and drop (DRG-2).
+      drag: (ref, op, data) => quietly(() => this.host.drag(op, ref, data)) ?? { accept: false, action: "copy" },
+      // What was dropped: files go into the page's file list (as if
+      // picked, so url "file:..." reads them), text and HTML as they are.
+      dropData: async (transfer) => {
+        const names = [];
+        for (const file of transfer.files ?? []) {
+          const bytes = new Uint8Array(await file.arrayBuffer());
+          this.library.addPicked(file.name, new TextDecoder().decode(bytes), bytes);
+          names.push(file.name);
+        }
+        const data = {};
+        if (names.length) data.files = names.join("\n");
+        const text = transfer.getData("text/plain");
+        if (text) data.text = text;
+        const html = transfer.getData("text/html");
+        if (html) data.html = html;
+        return data;
+      },
+      // The pointer's place: just told to the engine, nothing runs (EVT-2).
+      pointer: (x, y, down, click) => quietly(() => this.host.setPointer(x, y, down, click)),
+      // The person's selection in a field: just told to the engine (SEL-2).
+      selection: (ref, start, end) => quietly(() => this.host.setSelection(ref, start, end)),
+      // A key in a field: run its handlers, then say whether to type it
+      // (EVT-1).
+      key: (ref, message, args) =>
+        this.enqueue(async () => {
+          await this.host.sendEvent(ref, message, args);
+          return this.host.eventPassed();
+        }),
+      set: (ref, name, value) => {
+        try {
+          this.host.setProperty(ref, name, value);
+        } catch (e) {
+          this.onError(e);
+        }
+      },
+    };
+  }
+
+  /**
+   * Keys outside fields (KEY-2): the arrow keys send arrowKey, Return
+   * sends returnKey, and a typed character sends keyDown, to the current
+   * card of the front window. Not while typing in an editor, a dialog, or
+   * a field, and not with Command or Control (menu shortcuts).
+   */
+  #keyOutsideFields(e) {
+    if (!this.host || e.altKey || e.metaKey || e.ctrlKey || e.isComposing) return;
+    if (e.target.closest?.("textarea, input, select, dialog, [contenteditable]")) return;
+    const arrows = { ArrowLeft: "left", ArrowRight: "right", ArrowUp: "up", ArrowDown: "down" };
+    let message;
+    let args = [];
+    if (arrows[e.key]) [message, args] = ["arrowKey", [arrows[e.key]]];
+    else if (e.key === "Enter") message = "returnKey";
+    else if (e.key.length === 1) [message, args] = ["keyDown", [e.key]];
+    else return;
+    let card;
+    try {
+      // `top` comes as true (the view's JSON turns "true" into a boolean).
+      const front = Object.values(this.host.view().windows ?? {}).find((w) => w.top === true || w.top === "true");
+      card = front?.card?.ref;
+    } catch {
+      return;
+    }
+    if (!card) return;
+    e.preventDefault();
+    this.enqueue(() => this.host.sendEvent(card, message, args));
+  }
+
+  /**
+   * Menu shortcuts (MNU-13): Command on macOS, Control elsewhere, plus the
+   * item's letter, chooses it from the front window's menubar.
+   */
+  #menuShortcut(e) {
+    if (!this.host || e.altKey || !(e.metaKey || e.ctrlKey)) return;
+    if (this.ignoreKeysFrom && e.target === this.ignoreKeysFrom) return;
+    let found = null;
+    try {
+      found = findShortcut(this.host.view(), e.key);
+    } catch {
+      return;
+    }
+    if (!found) return;
+    e.preventDefault();
+    this.events.pick(found.ref, found.choice);
+  }
+}

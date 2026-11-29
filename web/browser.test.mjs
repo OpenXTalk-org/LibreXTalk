@@ -436,3 +436,31 @@ test("dropping text on a card sends dragEnter and dragDrop with the dragData", {
   await page.send("Input.dispatchDragEvent", { type: "drop", x, y, data });
   await waitForMessage(page, "dropped: hello there");
 });
+
+test("a stack built as a standalone opens by itself and runs", { skip }, async () => {
+  // R7, 5.18: tools/standalone.mjs's page with one stack, opened from disk.
+  const { XtEngine } = await import("../crates/xt-wasm/js/xt.mjs");
+  const { buildPage, engineBytes } = await import("../tools/bundler.mjs");
+  const engine = await XtEngine.instantiate(await engineBytes());
+  let stackText = "";
+  await engine.runScript(
+    `create stack "Hello App"
+set the rect of this stack to "60,60,380,220"
+create button "Greet"
+set the rect of button "Greet" to "20,20,160,48"
+set the script of button "Greet" to "on mouseUp" & return & "put " & quote & "clicked" & quote & " into field 1" & return & "end mouseUp"
+create field "Out"
+set the rect of field "Out" to "20,60,300,120"
+save this stack as "hello.xtstack.html"`,
+    { save: async (req) => (stackText = req.text) },
+  );
+  const html = await buildPage("web/player.html", { XT_STACK_NAME: "hello.xtstack.html", XT_STACK_TEXT: stackText });
+  const file = join(dir, "Hello.html");
+  writeFileSync(file, html);
+  const page = await browser.open(pathToFileURL(file).href);
+  await page.waitFor(`document.title === "Hello App"`, { what: "the stack to open", timeout: 10000 });
+  assert.equal(await page.eval(`document.querySelectorAll(".xt-window").length`), 1, "only the stack's window");
+  await page.click(".xt-button");
+  await page.waitFor(`document.querySelector("textarea.xt-field")?.value === "clicked"`, { what: "the button's script" });
+  assert.equal(await page.eval(`document.getElementById("problem").hidden`), true);
+});
