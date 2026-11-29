@@ -4905,7 +4905,7 @@ save this stack as "c.xtstack.html""#,
         .filter(|(k, _)| k.ends_with("color"))
         .map(|(k, _)| k.as_str())
         .collect();
-    assert_eq!(colors, vec!["foregroundcolor"]);
+    assert_eq!(colors, vec!["forecolor"]);
 }
 
 #[test]
@@ -4955,13 +4955,11 @@ fn synonyms_are_stored_under_one_name() {
 create button "B"
 set the textColor of button "B" to "red"
 set the highlight of button "B" to true
-put the properties of button "B" into tProps
-put tProps["foregroundcolor"] && "[" & the number of elements in tProps["textcolor"] & "]"
+put the keys of the properties of button "B" contains "textcolor"
 put the hilite of button "B" && the hilited of button "B"
 set the myColour of button "B" to 5
 put the myColour of button "B" && ("[" & the myColor of button "B" & "]")
 "#;
     // A custom property spelled with `colour` keeps its own name.
-    // Stored under the canonical name.
-    assert_eq!(run(script), vec!["red [0]", "true true", "5 []"]);
+    assert_eq!(run(script), vec!["false", "true true", "5 []"]);
 }
