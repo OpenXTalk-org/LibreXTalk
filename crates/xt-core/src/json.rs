@@ -61,6 +61,8 @@ fn is_sequence(array: &Array) -> bool {
 fn write_value(value: &Value, layout: Layout, root: Option<Root>, depth: usize, out: &mut String) {
     match value {
         Value::Text(text) => write_text(text, out),
+        // Binary data as text, one character per byte (BIN-2).
+        Value::Data(data) => write_text(data.text(), out),
         Value::Array(array) => {
             let as_list = match root {
                 Some(Root::Array) => true,

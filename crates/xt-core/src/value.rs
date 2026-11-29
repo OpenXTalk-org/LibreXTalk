@@ -11,14 +11,69 @@
 //! anyway, because the entries sit behind a reference-counted pointer (`Rc`)
 //! that is only duplicated when one of the copies is changed (`Rc::make_mut`).
 
+use std::borrow::Cow;
+use std::cell::OnceCell;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
-/// A value: text, or an array.
+/// A value: text, an array, or binary data (BIN-1).
 #[derive(Debug, Clone, PartialEq)]
 pub enum Value {
     Text(String),
     Array(Rc<Array>),
+    Data(Rc<Bytes>),
+}
+
+/// Binary data: bytes (BIN-1). Used where text is expected, each byte is
+/// one character, 0 to 255 (Latin-1), as LiveCode treats binary strings,
+/// so `the length` counts bytes and text functions lose nothing. The text
+/// is made the first time it is needed and kept.
+#[derive(Debug, Clone, Default)]
+pub struct Bytes {
+    bytes: Vec<u8>,
+    text: OnceCell<String>,
+}
+
+impl Bytes {
+    pub fn new(bytes: Vec<u8>) -> Self {
+        Bytes {
+            bytes,
+            text: OnceCell::new(),
+        }
+    }
+
+    pub fn as_bytes(&self) -> &[u8] {
+        &self.bytes
+    }
+
+    /// The bytes as text, one character per byte.
+    pub fn text(&self) -> &str {
+        self.text.get_or_init(|| latin1_text(&self.bytes))
+    }
+}
+
+impl PartialEq for Bytes {
+    fn eq(&self, other: &Self) -> bool {
+        self.bytes == other.bytes
+    }
+}
+
+/// Bytes as text, one character per byte (BIN-2).
+pub fn latin1_text(bytes: &[u8]) -> String {
+    bytes.iter().map(|&b| char::from(b)).collect()
+}
+
+/// Text as bytes (BIN-3): one byte per character when every character is
+/// 0 to 255, so data that became text becomes the same data again;
+/// otherwise UTF-8.
+pub fn text_bytes(text: &str) -> Cow<'_, [u8]> {
+    if text.is_ascii() {
+        Cow::Borrowed(text.as_bytes())
+    } else if text.chars().all(|c| (c as u32) <= 0xFF) {
+        Cow::Owned(text.chars().map(|c| c as u32 as u8).collect())
+    } else {
+        Cow::Borrowed(text.as_bytes())
+    }
 }
 
 impl Default for Value {
@@ -46,6 +101,12 @@ impl From<Array> for Value {
     }
 }
 
+impl From<Vec<u8>> for Value {
+    fn from(bytes: Vec<u8>) -> Self {
+        Value::Data(Rc::new(Bytes::new(bytes)))
+    }
+}
+
 impl Value {
     /// The value as text. An array used where text is expected is empty, as
     /// in LiveCode (VAL-12): `put tArray & "x"` shows `x`.
@@ -53,6 +114,7 @@ impl Value {
         match self {
             Value::Text(text) => text,
             Value::Array(_) => "",
+            Value::Data(data) => data.text(),
         }
     }
 
@@ -61,6 +123,21 @@ impl Value {
         match self {
             Value::Text(text) => text,
             Value::Array(_) => String::new(),
+            Value::Data(data) => data.text().to_string(),
+        }
+    }
+
+    pub fn is_data(&self) -> bool {
+        matches!(self, Value::Data(_))
+    }
+
+    /// The value as bytes (BIN-3): binary data as it is, text by
+    /// `text_bytes`, an array as nothing.
+    pub fn bytes(&self) -> Cow<'_, [u8]> {
+        match self {
+            Value::Data(data) => Cow::Borrowed(data.as_bytes()),
+            Value::Text(text) => text_bytes(text),
+            Value::Array(_) => Cow::Borrowed(&[]),
         }
     }
 
@@ -72,7 +149,7 @@ impl Value {
     pub fn as_array(&self) -> Option<&Array> {
         match self {
             Value::Array(array) => Some(array),
-            Value::Text(_) => None,
+            Value::Text(_) | Value::Data(_) => None,
         }
     }
 }

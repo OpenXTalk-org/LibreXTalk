@@ -5599,3 +5599,86 @@ fn the_pointer_functions_report_what_the_backend_says() {
         .unwrap();
     assert_eq!(host.out, vec!["30,40", "30 40", "5,6", "5 6", "down"]);
 }
+
+// ----- binary data (BIN-1 to BIN-7) -------------------------------------------
+
+#[test]
+fn base64_round_trips_text_and_binary() {
+    let script = r#"
+put base64Encode("Hello, world")
+put base64Decode("SGVsbG8sIHdvcmxk")
+put base64Decode(base64Encode("héllo")) is "héllo"
+put numToByte(0) & numToByte(255) & numToByte(256 + 7) into tData
+put base64Encode(tData)
+put the length of base64Decode("AP8H")
+"#;
+    assert_eq!(
+        run(script),
+        vec!["SGVsbG8sIHdvcmxk", "Hello, world", "true", "AP8H", "3"]
+    );
+}
+
+#[test]
+fn binary_data_is_one_character_per_byte() {
+    let script = r#"
+put base64Decode("AP8H") into tData
+put the number of bytes in tData
+put byteToNum(byte 2 of tData)
+put byteToNum(char 2 of tData)
+put byteToNum(last byte of tData)
+put numToByte(65) into byte 1 of tData
+put byteToNum(byte 1 of tData) && the number of bytes in tData
+repeat for each byte b in base64Decode("AQI=")
+  put byteToNum(b)
+end repeat
+"#;
+    assert_eq!(run(script), vec!["3", "255", "255", "7", "65 3", "1", "2"]);
+}
+
+#[test]
+fn text_has_bytes_in_utf8_when_wider_than_a_byte() {
+    let script = r#"
+put "€" into t
+put the number of chars in t && the number of bytes in t
+put byteToNum(byte 1 of t)
+put base64Encode(t)
+"#;
+    assert_eq!(run(script), vec!["1 3", "226", "4oKs"]);
+    let err = run_err("put \"€x\" into t\nput \"y\" into byte 1 of t");
+    assert!(err.message.contains("wider than a byte"), "{}", err.message);
+}
+
+#[test]
+fn text_encode_and_decode_choose_the_bytes() {
+    let script = r#"
+put textEncode("é", "UTF-8") into u
+put the number of bytes in u
+put textDecode(u, "UTF-8")
+put the number of bytes in textEncode("é", "ISO-8859-1")
+put the number of bytes in textEncode("hi", "UTF-16")
+put textDecode(textEncode("€", "utf-16be"), "UTF-16BE")
+"#;
+    assert_eq!(run(script), vec!["2", "é", "1", "4", "€"]);
+}
+
+#[test]
+fn binary_data_shows_its_size_at_the_prompt_and_is_not_a_script() {
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    interp
+        .run_source("put base64Decode(\"AP8H\") into tData", &mut host)
+        .unwrap();
+    let vars = interp.variables();
+    assert!(
+        vars.iter()
+            .any(|(k, v)| k == "tdata" && v == "(binary data, 3 bytes)"),
+        "{vars:?}"
+    );
+    let err =
+        run_err("create button \"B\"\nset the script of button \"B\" to base64Decode(\"AA==\")");
+    // Set through a property, data arrives as text; a stray byte is a
+    // syntax error, never a silent change.
+    assert!(err.message.contains("script"), "{}", err.message);
+    let err = run_err("put base64Decode(\"a$\")");
+    assert!(err.message.contains("not base64"), "{}", err.message);
+}
