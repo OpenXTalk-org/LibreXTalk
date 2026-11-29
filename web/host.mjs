@@ -25,16 +25,16 @@
 // - `answer record` has no recording yet; it says so and cancels.
 // - Shell commands are never allowed (the engine already refuses them).
 
-/** The visual effects `answer effect` offers until effects are built. */
+/**
+ * The visual effects `answer effect` offers: the engine's names, each with
+ * its directions (VFX-1, crates/xt-core/src/effects.rs). The choice can be
+ * used as it is: `go next card with visual effect it`.
+ */
 export const EFFECTS = [
   "plain",
   "dissolve",
-  "wipe left",
-  "wipe right",
-  "push left",
-  "push right",
-  "iris open",
-  "iris close",
+  ...["wipe", "scroll", "push"].flatMap((e) => ["left", "right", "up", "down"].map((d) => `${e} ${d}`)),
+  ...["barn door", "iris", "zoom"].flatMap((e) => ["open", "close"].map((d) => `${e} ${d}`)),
 ];
 
 export class BrowserHost {

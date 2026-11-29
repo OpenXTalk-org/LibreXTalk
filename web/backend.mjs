@@ -347,6 +347,12 @@ export function renderScreen(container, view, events) {
   const active = doc.activeElement?.closest?.("[data-ref]");
   const ref = active && container.contains(active) ? active.dataset.ref : null;
   const selection = ref && "selectionStart" in active ? [active.selectionStart, active.selectionEnd] : null;
+  // Each window's card as it was, for a visual effect (VFX-3).
+  const before = new Map();
+  for (const frame of container.querySelectorAll(".xt-window")) {
+    const card = frame.querySelector(".xt-card");
+    if (card && frame.dataset.ref) before.set(frame.dataset.ref, card.cloneNode(true));
+  }
   restoring = true;
   try {
     container.replaceChildren(screen);
@@ -354,6 +360,16 @@ export function renderScreen(container, view, events) {
       const again = screen.querySelector(`[data-ref="${CSS.escape(ref)}"]`);
       again?.focus();
       if (again && selection && "setSelectionRange" in again) again.setSelectionRange(...selection);
+    }
+    // A visual effect from the engine: draw it once (VFX-3).
+    const effectSeq = view?.transitionSeq === undefined ? null : String(view.transitionSeq);
+    if (effectSeq !== null && effectSeq !== shownEffect) {
+      shownEffect = effectSeq;
+      // On the page's first drawing there is no old card, so nothing runs.
+      const frame = screen.querySelector(".xt-window.xt-top");
+      const old = frame && before.get(frame.dataset.ref);
+      const card = frame?.querySelector(".xt-card");
+      if (old && card) playEffect(String(view.transition), old, card);
     }
     // A selection a script made (select, find): show it once (SEL-2).
     const seq = String(view?.selectionSeq ?? "0");
@@ -393,6 +409,113 @@ let restoring = false;
  * element while the person is still typing in the field.
  */
 const openFields = new Map();
+
+/** The last visual effect drawn (VFX-3); null before any. */
+let shownEffect = null;
+
+/** How long each speed takes, in milliseconds. */
+const SPEED_MS = { "very slow": 1600, slow: 1000, normal: 600, fast: 300, "very fast": 150 };
+
+/**
+ * Draw a visual effect between the card as it was (`old`, a copy) and the
+ * card as it is now (VFX-3): the copy is laid over the new card in the
+ * window, both are animated with the Web Animations API, and the copy is
+ * removed at the end. Effects that reveal the new card keep the old one
+ * on top; those that bring the new card in put it on top.
+ */
+export function playEffect(effect, old, card) {
+  // The engine writes the speed last: "very slow", "slow", "fast", ...
+  let rest = effect.split(" ");
+  let speed = "normal";
+  const lastTwo = rest.slice(-2).join(" ");
+  if (rest.length > 2 && (lastTwo === "very slow" || lastTwo === "very fast")) {
+    speed = lastTwo;
+    rest = rest.slice(0, -2);
+  } else if (rest.length > 1 && (rest.at(-1) === "slow" || rest.at(-1) === "fast")) {
+    speed = rest.at(-1);
+    rest = rest.slice(0, -1);
+  }
+  const name = rest[0] === "barn" ? "barn door" : rest[0];
+  const way = rest[rest.length - 1];
+  const ms = SPEED_MS[speed] ?? 600;
+  if (name === "plain") return;
+  // The old card sits exactly over the new one, inside the window.
+  Object.assign(old.style, {
+    position: "absolute",
+    left: `${card.offsetLeft}px`,
+    top: `${card.offsetTop}px`,
+    margin: "0",
+    pointerEvents: "none",
+  });
+  old.removeAttribute("data-ref");
+  for (const el of old.querySelectorAll("[data-ref]")) el.removeAttribute("data-ref");
+  card.style.position = "relative";
+  card.parentElement.append(old);
+  const away = { left: "-100%", right: "100%", up: "0, -100%", down: "0, 100%" };
+  const from = { left: "100%", right: "-100%", up: "0, 100%", down: "0, -100%" };
+  const shift = (v) => (v.includes(",") ? `translate(${v})` : `translateX(${v})`);
+  const timing = { duration: ms, easing: "ease-in-out" };
+  let done;
+  const under = () => {
+    old.style.zIndex = "0";
+    card.style.zIndex = "1";
+  };
+  const over = () => {
+    old.style.zIndex = "2";
+  };
+  switch (name) {
+    case "dissolve":
+      over();
+      done = old.animate([{ opacity: 1 }, { opacity: 0 }], timing);
+      break;
+    case "wipe": {
+      over();
+      const ends = { left: "inset(0 100% 0 0)", right: "inset(0 0 0 100%)", up: "inset(0 0 100% 0)", down: "inset(100% 0 0 0)" };
+      done = old.animate([{ clipPath: "inset(0 0 0 0)" }, { clipPath: ends[way] ?? ends.left }], timing);
+      break;
+    }
+    case "scroll":
+      under();
+      done = card.animate([{ transform: shift(from[way] ?? from.left) }, { transform: "none" }], timing);
+      break;
+    case "push":
+      under();
+      old.animate([{ transform: "none" }, { transform: shift(away[way] ?? away.left) }], timing);
+      done = card.animate([{ transform: shift(from[way] ?? from.left) }, { transform: "none" }], timing);
+      break;
+    case "barn door":
+      if (way === "close") {
+        over();
+        done = old.animate([{ clipPath: "inset(0 0 0 0)" }, { clipPath: "inset(0 50% 0 50%)" }], timing);
+      } else {
+        under();
+        done = card.animate([{ clipPath: "inset(0 50% 0 50%)" }, { clipPath: "inset(0 0 0 0)" }], timing);
+      }
+      break;
+    case "iris":
+      if (way === "close") {
+        over();
+        done = old.animate([{ clipPath: "circle(75% at 50% 50%)" }, { clipPath: "circle(0% at 50% 50%)" }], timing);
+      } else {
+        under();
+        done = card.animate([{ clipPath: "circle(0% at 50% 50%)" }, { clipPath: "circle(75% at 50% 50%)" }], timing);
+      }
+      break;
+    case "zoom":
+      if (way === "close") {
+        over();
+        done = old.animate([{ transform: "scale(1)" }, { transform: "scale(0)" }], timing);
+      } else {
+        under();
+        done = card.animate([{ transform: "scale(0)" }, { transform: "scale(1)" }], timing);
+      }
+      break;
+    default:
+      old.remove();
+      return;
+  }
+  done.finished.then(() => old.remove(), () => old.remove());
+}
 
 /** The field the engine says is selected, from the view's windows. */
 function selectedField(view) {

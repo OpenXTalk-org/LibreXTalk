@@ -304,3 +304,23 @@ find "world"
   await page.click({ selector: ".xt-button", text: "Which" });
   await waitForMessage(page, "héllo");
 });
+
+test("a visual effect animates the card change", { skip }, async () => {
+  const page = await pageWith(`
+set the backColor of this card to "navy"
+create button "Next"
+set the rect of button "Next" to "20,20,140,48"
+set the script of button "Next" to "on mouseUp; go next card with visual effect dissolve very slowly; end mouseUp"
+create card "Two"
+set the backColor of this card to "gold"
+go first card
+`);
+  await page.click(".xt-button");
+  // While the effect runs, the old card's copy lies over the new one.
+  await page.waitFor(`document.querySelectorAll(".xt-window .xt-card").length === 2`, { what: "the old card over the new" });
+  const animating = await page.eval(`document.getAnimations().length > 0`);
+  assert.ok(animating, "an animation runs");
+  // Afterwards only the new card is left.
+  await page.waitFor(`document.querySelectorAll(".xt-window .xt-card").length === 1`, { what: "the effect to end", timeout: 4000 });
+  assert.equal(await page.eval(`document.querySelector(".xt-card").dataset.ref`), "card id 4 of stack id 1");
+});

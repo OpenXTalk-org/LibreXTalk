@@ -78,6 +78,7 @@ const STATEMENTS: &[&str] = &[
     "convert",
     "beep",
     "select",
+    "visual",
     "find",
     "lock screen",
     "unlock screen",

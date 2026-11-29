@@ -137,6 +137,10 @@ pub enum Op {
         mode: FindMode,
         in_field: bool,
     },
+    /// Queue a visual effect for the next card change (VFX-2).
+    VisualEffect(String),
+    /// Play a visual effect now, on the current card (VFX-3).
+    ShowEffect(String),
     /// Beep, popping how many times if `true` (SND-1).
     Beep(bool),
     /// Set the lockScreen (SCR-1).
@@ -770,7 +774,13 @@ impl Compiler {
                 self.obj_spec(target);
                 self.emit(Op::CloseStack);
             }
-            StmtKind::Go(spec) => {
+            StmtKind::VisualEffect(effect) => {
+                self.emit(Op::VisualEffect(effect.clone()));
+            }
+            StmtKind::Go(spec, effect) => {
+                if let Some(e) = effect {
+                    self.emit(Op::VisualEffect(e.clone()));
+                }
                 self.obj_spec(spec);
                 self.emit(Op::GoTo);
                 self.emit(Op::SendSystem("closeCard".to_string()));
@@ -830,8 +840,11 @@ impl Compiler {
                 }
                 self.emit(Op::Beep(times.is_some()));
             }
-            StmtKind::LockScreen(on) => {
+            StmtKind::LockScreen(on, effect) => {
                 self.emit(Op::LockScreen(*on));
+                if let Some(e) = effect {
+                    self.emit(Op::ShowEffect(e.clone()));
+                }
             }
             StmtKind::Cancel(id) => {
                 self.expr(id);

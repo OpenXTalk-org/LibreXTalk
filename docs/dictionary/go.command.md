@@ -19,6 +19,7 @@ Goes to another card or stack.
 go [to] <card>
 go [to] next | previous | first | last [card]
 go [to] stack <name> [as <mode>]
+go [to] <card> with visual effect <effect>
 ```
 
 ## Description

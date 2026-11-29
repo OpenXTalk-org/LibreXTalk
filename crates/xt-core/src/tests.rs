@@ -5978,3 +5978,68 @@ put the foundChunk
         vec!["field 2 char 1 to 7 of field 2", "char 1 to 3 of field 1"]
     );
 }
+
+// ----- visual effects (VFX-1 to VFX-3) ----------------------------------------
+
+fn transition_of(interp: &Interpreter) -> Option<String> {
+    let view = interp.view().unwrap();
+    view.as_array()
+        .and_then(|a| a.get("transition"))
+        .map(|v| v.text().to_string())
+}
+
+#[test]
+fn a_queued_effect_plays_on_the_next_card_change() {
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    interp
+        .run_source(
+            "create card \"Two\"\ngo first card\nvisual effect wipe left fast\ngo next card",
+            &mut host,
+        )
+        .unwrap();
+    assert_eq!(transition_of(&interp).as_deref(), Some("wipe left fast"));
+    interp
+        .run_source(
+            "go previous with visual effect dissolve very slowly",
+            &mut host,
+        )
+        .unwrap();
+    assert_eq!(
+        transition_of(&interp).as_deref(),
+        Some("dissolve very slow")
+    );
+    interp
+        .run_source(
+            "lock screen\nunlock screen with visual effect iris open",
+            &mut host,
+        )
+        .unwrap();
+    assert_eq!(transition_of(&interp).as_deref(), Some("iris open"));
+}
+
+#[test]
+fn an_unused_effect_is_dropped_when_the_script_ends() {
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    interp
+        .run_source(
+            "create card \"Two\"\ngo first card\nvisual dissolve",
+            &mut host,
+        )
+        .unwrap();
+    interp.run_source("go next card", &mut host).unwrap();
+    assert_eq!(transition_of(&interp), None);
+}
+
+#[test]
+fn an_unknown_effect_is_a_syntax_error() {
+    let err = run_err("visual effect sparkle");
+    assert!(
+        err.message.contains("isn't a visual effect"),
+        "{}",
+        err.message
+    );
+    let err = run_err("go next card with visual effect wipe sideways");
+    assert!(err.message.contains("speed"), "{}", err.message);
+}

@@ -411,6 +411,35 @@ impl Parser {
         })
     }
 
+    /// `with visual [effect] <effect>` at the end of a `go` or `unlock
+    /// screen`, read into its plain form (VFX-1).
+    fn with_visual_effect(&mut self) -> Result<Option<String>, XtError> {
+        if !(self.is_word("with") && self.is_word_at(1, "visual")) {
+            return Ok(None);
+        }
+        self.pos += 2;
+        let text = self.rest_of_line_words();
+        crate::effects::parse(&text)
+            .map(Some)
+            .map_err(|e| self.err_here(e.message))
+    }
+
+    /// The words to the end of the line, joined by spaces.
+    fn rest_of_line_words(&mut self) -> String {
+        let mut words = Vec::new();
+        while !self.is_line_end() {
+            match &self.tokens[self.pos].kind {
+                TokenKind::Word(w) => words.push(w.clone()),
+                TokenKind::Number(n) => words.push(n.clone()),
+                TokenKind::Str(s) => words.push(s.clone()),
+                TokenKind::Op(o) => words.push(o.clone()),
+                TokenKind::Newline => break,
+            }
+            self.pos += 1;
+        }
+        words.join(" ")
+    }
+
     /// An optional unit of time after an amount: seconds, ticks (a 60th of
     /// a second, the default), or milliseconds.
     fn parse_time_unit(&mut self) -> WaitUnit {
@@ -1159,7 +1188,9 @@ impl Parser {
                     self.pos += 1;
                 }
                 // `go next`, `go first`: a card, picked by position
-                let bare = if self.object_kind_at(1).is_none() && self.is_line_end_at(1) {
+                let bare = if self.object_kind_at(1).is_none()
+                    && (self.is_line_end_at(1) || self.is_word_at(1, "with"))
+                {
                     self.object_ordinal_at(0)
                 } else {
                     None
@@ -1186,7 +1217,8 @@ impl Parser {
                     self.pos += 2;
                     return Ok(StmtKind::StackMode { target: spec, mode });
                 }
-                Ok(StmtKind::Go(spec))
+                let effect = self.with_visual_effect()?;
+                Ok(StmtKind::Go(spec, effect))
             }
             "send" => {
                 self.pos += 1;
@@ -1305,12 +1337,20 @@ impl Parser {
             // still work. A visual effect is read and not shown yet.
             "lock" | "unlock" if self.is_word_at(1, "screen") => {
                 self.pos += 2;
-                if word == "unlock" && self.is_word("with") {
-                    while !self.is_line_end() {
-                        self.pos += 1;
-                    }
-                }
-                Ok(StmtKind::LockScreen(word == "lock"))
+                let effect = if word == "unlock" {
+                    self.with_visual_effect()?
+                } else {
+                    None
+                };
+                Ok(StmtKind::LockScreen(word == "lock", effect))
+            }
+            // `visual [effect] dissolve`, `visual effect wipe left fast`
+            // (VFX-2): for the next card change.
+            "visual" if !self.is_line_end_at(1) => {
+                self.pos += 1;
+                let text = self.rest_of_line_words();
+                let effect = crate::effects::parse(&text).map_err(|e| self.err_here(e.message))?;
+                Ok(StmtKind::VisualEffect(effect))
             }
             // `cancel 3`: a message sent `in` some time (TMR-3). Only with
             // something after it, so a handler named `cancel` still works.

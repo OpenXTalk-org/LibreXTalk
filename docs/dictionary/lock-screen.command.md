@@ -22,7 +22,7 @@ unlock screen [with visual effect <effect>]
 
 ## Description
 
-The lock is released when the script finishes. A visual effect after `unlock screen` is read but not shown yet. The web page draws only when a script finishes, so for now this mainly sets `the lockScreen`.
+The lock is released when the script finishes. A visual effect after `unlock screen` is drawn on the current card. The web page draws only when a script finishes, so for now this mainly sets `the lockScreen`.
 
 ## Examples
 
