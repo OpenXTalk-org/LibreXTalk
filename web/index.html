@@ -78,6 +78,10 @@
   #screen-view { position: relative; height: 480px; overflow: hidden; border-radius: 6px;
     background: var(--desk); }
   .xt-screen { position: absolute; inset: 0; }
+  /* Players and browsers (PRT-11): over their placeholders, kept between redraws. */
+  .xt-embed { position: absolute; border: 0; margin: 0; }
+  .xt-browser-frame { background: #fff; }
+  .xt-player-media { background: #000; }
   /* A window frame follows its stack's appearance (THM-4). */
   .xt-window.xt-light { --win-border: #b7b7bb; --win-title-bg: #e6e6e8; --win-title-fg: #2d2d30;
     --win-title-bg-inactive: #f3f3f4; --win-title-fg-inactive: #8e8e93; --win-button: rgb(0 0 0 / .08);
@@ -102,7 +106,7 @@
   .xt-frameless { border: 0; border-radius: 0; }
   .xt-grip { position: absolute; right: 0; bottom: 0; width: 14px; height: 14px; cursor: nwse-resize; touch-action: none;
     background: linear-gradient(135deg, transparent 50%, rgb(0 0 0 / .25) 50%, rgb(0 0 0 / .25) 58%, transparent 58%, transparent 70%, rgb(0 0 0 / .25) 70%, rgb(0 0 0 / .25) 78%, transparent 78%); }
-  .xt-taskbar { position: absolute; left: 0; right: 0; bottom: 0; height: 32px; display: flex; gap: 6px; align-items: center; padding: 0 8px;
+  .xt-taskbar { position: absolute; z-index: 10000; left: 0; right: 0; bottom: 0; height: 32px; display: flex; gap: 6px; align-items: center; padding: 0 8px;
     background: var(--win-title-bg); border-top: 1px solid var(--win-border); }
   .xt-task { border: 1px solid var(--win-border); border-radius: 6px; background: var(--win-title-bg-inactive); color: var(--win-title-fg);
     font: 12px system-ui, -apple-system, "Segoe UI", sans-serif; padding: 3px 12px; cursor: pointer; }
@@ -264,6 +268,25 @@ set the rect of button "Find" to "176,112,326,140"
 create button "Beep"
 set the rect of button "Beep" to "336,112,484,140"
 
+-- Card 5: a web page and a player, standard kinds defined in the
+-- standard library with part ... end part
+create card "Web"
+create field "About web"
+set the rect of field "About web" to "16,16,484,56"
+set the lockText of field "About web" to true
+put "A browser part shows a page of its own, sandboxed; a player plays sound and video. Click the page's button, then read it from the stack." into field "About web"
+create browser "Page"
+set the rect of browser "Page" to "16,64,296,200"
+set the htmlText of browser "Page" to "&lt;body style='font:14px system-ui;margin:10px'&gt;&lt;b&gt;A page inside the stack&lt;/b&gt;&lt;p&gt;Clicks: &lt;button onclick='n++;this.textContent=n'&gt;0&lt;/button&gt;&lt;/p&gt;&lt;script&gt;var n=0&lt;/script&gt;&lt;/body&gt;"
+create button "Read"
+set the label of button "Read" to "Read the page"
+set the rect of button "Read" to "16,210,156,238"
+create player "Media"
+set the rect of player "Media" to "312,64,484,200"
+create button "Play"
+set the label of button "Play" to "Play a file..."
+set the rect of button "Play" to "312,210,484,238"
+
 -- Menus: HyperCard's create menu, with LiveCode menu markup underneath.
 -- The Go items are done by the standard library's doMenu.
 create menu "Go"
@@ -330,6 +353,16 @@ on mouseUp
     case "Beep"
       beep
       break
+    case "Read"
+      do "document.querySelector('button').textContent" as javascript in browser "Page"
+      answer "The page's button says " &amp; the result &amp; "."
+      break
+    case "Play"
+      answer file "Choose a sound or video to play"
+      if it is empty then exit mouseUp
+      set the filename of player "Media" to it
+      start player "Media"
+      break
   end switch
 end mouseUp
 
@@ -375,7 +408,7 @@ import { XtEngine } from "../crates/xt-wasm/js/xt.mjs";
 import { BrowserHost } from "./host.mjs";
 import { StackLibrary } from "./library.mjs";
 import { PageUi } from "./ui.mjs";
-import { findShortcut, renderScreen } from "./backend.mjs";
+import { findShortcut, renderScreen, runInBrowserPart } from "./backend.mjs";
 
 const WASM = "../target/wasm32-unknown-unknown/wasm-release/xt_wasm.wasm";
 const $ = (id) => document.getElementById(id);
@@ -395,6 +428,7 @@ let host = null;
 async function newEngine() {
   const engine = await XtEngine.instantiate(wasmBytes);
   host = new BrowserHost(engine, ui, library);
+  host.browserParts = runInBrowserPart;
   reportScreen();
   reportAppearance();
 }
@@ -425,7 +459,9 @@ function showError(e) {
 }
 
 const cardEvents = {
-  send: (ref, message) => enqueue(() => host.sendEvent(ref, message)),
+  send: (ref, message, args = []) => enqueue(() => host.sendEvent(ref, message, args)),
+  // What a player plays (PRT-11): a picked or written file as a blob.
+  mediaUrl: (name) => library.mediaUrl(name),
   focus: (ref) => enqueue(() => host.focusWindow(ref)),
   move: (ref, rect) => enqueue(() => host.moveWindow(ref, rect)),
   close: (ref) => enqueue(() => host.closeWindow(ref)),

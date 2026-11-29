@@ -247,6 +247,10 @@ pub enum Op {
     IsArray {
         negate: bool,
     },
+    /// Pop a reference; start or stop that player (PRT-11).
+    StartStop {
+        start: bool,
+    },
     /// Pop a path; load or unload that part file (PRT-7).
     UsingFile {
         start: bool,
@@ -859,6 +863,10 @@ impl Compiler {
                 });
                 self.emit(Op::SendSystem("closeCard".to_string()));
                 self.emit(Op::SendSystem("openCard".to_string()));
+            }
+            StmtKind::StartStop { target, start } => {
+                self.obj_spec(target);
+                self.emit(Op::StartStop { start: *start });
             }
             StmtKind::UsingFile { path, start } => {
                 self.expr(path);

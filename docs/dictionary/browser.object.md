@@ -1,0 +1,47 @@
+---
+name: browser
+type: object
+layer: standard library, backend
+status: partial
+synonyms: browsers, browserDocumentLoadComplete
+rules: PRT-11, JS-1
+compat: OpenXTalk Beyond and LiveCode browser widget (names as remembered; to check)
+platforms: all
+---
+
+# browser
+
+Shows a web page in its own context. A standard kind defined in the standard library with `part browser extends part`.
+
+## Syntax
+
+```syntax
+create browser ["<name>"]
+set the url of browser <b> to <web address>
+set the htmlText of browser <b> to <html>
+do <code> as javascript in browser <b>
+```
+
+## Description
+
+`url` loads a web page; `htmlText` shows HTML given directly. In a web page a browser part is a sandboxed frame: scripts run in it, but it can't reach the stack's page, its storage, or the stack. When a page has loaded, the part sends `browserDocumentLoadComplete` with its address.
+
+`do <code> as javascript in browser <b>` runs JavaScript inside that page and puts the value of its last expression in `the result`. It works for pages given by `htmlText`; a page from another site can't be reached, as browsers keep sites apart. It reaches only that sandboxed page, so it needs no particular user level.
+
+Not yet: `go back`, `go forward`, `reload`, the page's title, and native web views.
+
+## Examples
+
+```xtalk
+create browser "Web"
+set the htmlText of browser "Web" to "<p>Hello</p>"
+put the htmlText of browser "Web"
+```
+
+```output
+<p>Hello</p>
+```
+
+## Related
+
+[`player`](player.object.md), [`do`](do.command.md)

@@ -202,6 +202,16 @@ impl Host for WebHost {
         ]))
     }
 
+    /// JavaScript in a browser part's page (PRT-11): the same request, with
+    /// `in`, the part's reference.
+    fn run_javascript_in(&mut self, part: &str, code: &str) -> Pending<Result<String, XtError>> {
+        self.later(Json::object([
+            ("kind", Json::from("javascript")),
+            ("code", Json::from(code)),
+            ("in", Json::from(part)),
+        ]))
+    }
+
     /// The page reads a url (URL-1): `{"kind": "readUrl", "url"}`, answered
     /// with `xt_reply_data` (base64) or `xt_reply_failed`.
     fn read_url(&mut self, url: &str) -> Pending<Result<Vec<u8>, XtError>> {

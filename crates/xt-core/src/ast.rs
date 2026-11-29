@@ -520,6 +520,11 @@ pub enum StmtKind {
         url: Expr,
         append: bool,
     },
+    /// `start player "x"`, `stop player "x"` (PRT-11).
+    StartStop {
+        target: ObjSpec,
+        start: bool,
+    },
     /// `start using file "counter.xtpart"`, `stop using file ...` (PRT-7).
     UsingFile {
         path: Expr,
