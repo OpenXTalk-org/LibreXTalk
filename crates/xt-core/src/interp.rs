@@ -1552,6 +1552,22 @@ impl Interpreter {
                 host.beep(times);
             }
             Op::LockScreen(on) => self.lock_screen = on,
+            Op::BinaryDecode(vars) => {
+                let data = self.pop_value()?;
+                let formats = self.pop()?;
+                let (values, filled) = crate::binfmt::decode(&formats, &data.bytes(), vars.len())?;
+                for (name, value) in vars.iter().zip(values) {
+                    if let Some(v) = value {
+                        if is_constant(name) {
+                            return Err(XtError::new(format!(
+                                "binaryDecode can't put a value into the constant {name}"
+                            )));
+                        }
+                        self.write_var(name, v);
+                    }
+                }
+                self.push(filled.to_string());
+            }
             Op::Cancel => {
                 let id = self.pop()?;
                 // Cancelling a message already sent, or never sent, is fine.
@@ -3768,6 +3784,19 @@ fn binary_function(name: &str, args: &[Value]) -> Result<Option<Value>, XtError>
         "base64decode" => {
             want(1)?;
             Value::from(crate::base64::decode(args[0].text())?)
+        }
+        "binaryencode" => {
+            if args.is_empty() {
+                return Err(XtError::new("binaryEncode needs a format list"));
+            }
+            Value::from(crate::binfmt::encode(args[0].text(), &args[1..])?)
+        }
+        // Reached only when the arguments after the data are not all
+        // variable names; the usual form is compiled on its own (BIN-11).
+        "binarydecode" => {
+            return Err(XtError::new(
+                "binaryDecode needs a format list, the data, and then variable names to put the values in",
+            ))
         }
         "numtobyte" => {
             want(1)?;

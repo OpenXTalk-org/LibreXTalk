@@ -5744,3 +5744,38 @@ fn binary_data_is_saved_and_opened_unchanged() {
         .unwrap();
     assert_eq!(host2.out, vec!["AP8H", "70"]);
 }
+
+// ----- binaryEncode and binaryDecode (BIN-10, BIN-11) -------------------------
+
+#[test]
+fn binary_encode_builds_records() {
+    let script = r#"
+put binaryEncode("A4Mn", "RIFF", 1024, -2) into tData
+put the number of bytes in tData
+put byte 1 to 4 of tData
+put byteToNum(byte 7 of tData) && byteToNum(byte 9 of tData) && byteToNum(byte 10 of tData)
+put byteToNum(binaryEncode("B*", "01111111"))
+"#;
+    assert_eq!(run(script), vec!["10", "RIFF", "4 255 254", "127"]);
+}
+
+#[test]
+fn binary_decode_fills_variables_and_counts_them() {
+    let script = r#"
+put binaryEncode("a4MnC", "WAVE", 70000, -5, 200) into tData
+put binaryDecode("a4MnC", tData, tKind, tSize, tShift, tByte)
+put tKind && tSize && tShift && tByte
+put binaryDecode("x4m2", tData, tSkip, tHigh, tLow) && tHigh && tLow
+put binaryDecode("NN", numToByte(1), tA, tB)
+"#;
+    // 70000 is 0x00011170: as two big-endian 16-bit halves, 1 and 4464.
+    assert_eq!(run(script), vec!["4", "WAVE 70000 -5 200", "2 1 4464", "0"]);
+}
+
+#[test]
+fn binary_decode_needs_variable_names() {
+    let err = run_err("put binaryDecode(\"n\", \"ab\", 3)");
+    assert!(err.message.contains("variable names"), "{}", err.message);
+    let err = run_err("put binaryEncode(\"n\")");
+    assert!(err.message.contains("another value"), "{}", err.message);
+}

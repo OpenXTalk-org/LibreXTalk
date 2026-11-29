@@ -16,6 +16,7 @@ libreXTalk is a clean-room implementation: it is written from published document
 
 | Source | License / status | Use |
 |---|---|---|
+| LiveCode dictionary entries `binaryEncode.lcdoc` and `binaryDecode.lcdoc` (`docs/dictionary/function/` in the livecode/livecode repository, `develop` branch, read 2026-11-29) | Documentation files (the repository is GPL) | Docs only: the format letters and their documented behavior, for `crates/xt-core/src/binfmt.rs`. Not copied; no engine source read. The entry contradicts itself on how many variables a numeric entry with an amount fills; our choice is recorded as Provisional (BIN-11). |
 | X11 color names (`rgb.txt`, X.Org) | X11/MIT license | Docs only: the names and 8-bit values in `crates/xt-core/src/color.rs`, written from memory of the list (facts, not copied text); MetaCard's color names come from it. To check value by value against the file. 2026-11-29. |
 | `HyperTalk.g4` in antlr/grammars-v4 | MIT, copyright 2017 Matt DeFano (file header) | Read for design: precedence order, chunk forms, command list. Not copied. Note: it treats most keywords as reserved, is ASCII-only for identifiers, and is case-sensitive, so it is a checklist, not a lexer spec. |
 | HyperTalk BNF on jaedworks.com (Appendix D of *HyperTalk 2.2: The Book*) | No license stated. Book content. | Docs only. Cross-check syntax across HyperTalk 1.2.5 and 2.2. Has OCR typos. Do not copy lists into the repo. |
