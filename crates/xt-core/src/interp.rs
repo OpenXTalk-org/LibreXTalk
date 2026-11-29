@@ -168,6 +168,13 @@ pub trait Host {
         ))))
     }
 
+    /// Does this file (or, with `folder`, folder) exist (URL-4)? The engine
+    /// has checked permission. The default knows of none.
+    fn path_exists(&mut self, path: &str, folder: bool) -> bool {
+        let _ = (path, folder);
+        false
+    }
+
     /// Run JavaScript and give back its value as text (JS-1): the value of
     /// its last expression, a promise awaited, an object as JSON. The
     /// engine has checked the user level. The default has no JavaScript.
@@ -1280,6 +1287,34 @@ impl Interpreter {
                         Pending::Later => return Ok(self.wait_for(Waiting::UsingFile { path })),
                     }
                 }
+            }
+            Op::GetPropKey(name) => {
+                let key = self.pop()?;
+                let text = self.pop()?;
+                let id = self.world.lookup_ref(&text)?;
+                let v = match self.world.get_prop_value(id, &name)? {
+                    Value::Array(a) => a.get(&key).cloned().unwrap_or_default(),
+                    _ => Value::default(),
+                };
+                self.push(v);
+            }
+            Op::SetPropKey(name) => {
+                let text = self.pop()?;
+                let key = self.pop()?;
+                let value = self.pop_value()?;
+                let id = self.world.lookup_ref(&text)?;
+                let mut array = match self.world.get_prop_value(id, &name)? {
+                    Value::Array(a) => (*a).clone(),
+                    _ => Array::new(),
+                };
+                array.set(&key, value);
+                self.world.set_prop_value(id, &name, Value::from(array))?;
+            }
+            Op::PathExists { folder, negate } => {
+                let path = self.pop()?;
+                self.require_url("file", &path, host)?;
+                let exists = host.path_exists(&path, folder);
+                self.push(bool_str(exists != negate));
             }
             Op::Within { negate } => {
                 let rect = self.pop()?;

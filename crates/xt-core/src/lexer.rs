@@ -145,7 +145,13 @@ fn lex_line(
             i += 1; // skip the closing quote
             push(tokens, TokenKind::Str(text), line, start, i);
         } else if c.is_alphabetic() || c == '_' {
-            while i < chars.len() && (chars[i].is_alphanumeric() || chars[i] == '_') {
+            // A dot between letters continues the word, as in LiveCode
+            // library handler names: `VersionControl.Merge` (LEX-12).
+            while i < chars.len()
+                && (chars[i].is_alphanumeric()
+                    || chars[i] == '_'
+                    || (chars[i] == '.' && chars.get(i + 1).is_some_and(|c| c.is_alphabetic())))
+            {
                 i += 1;
             }
             let text: String = chars[start..i].iter().collect();
