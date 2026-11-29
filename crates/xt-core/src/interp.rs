@@ -2883,6 +2883,16 @@ impl Interpreter {
     /// an array with its `ref`, its `kind`, its `props` (as `the properties
     /// of` gives them), and, for a group, its `parts`.
     pub fn view(&self) -> Result<Value, XtError> {
+        self.view_in(false)
+    }
+
+    /// The view, with the system's light or dark appearance from the host,
+    /// so `system` stacks get the right theme colors (THM-5).
+    pub fn view_with(&self, host: &mut dyn Host) -> Result<Value, XtError> {
+        self.view_in(system_is_dark(host))
+    }
+
+    fn view_in(&self, dark: bool) -> Result<Value, XtError> {
         let card = self
             .world
             .current_card
@@ -2892,10 +2902,10 @@ impl Interpreter {
             .stack_of(card)
             .ok_or_else(|| XtError::new("There is no current stack"))?;
         let mut view = Array::new();
-        view.set("stack", self.view_of(stack, false)?);
-        view.set("card", self.view_of(card, false)?);
-        view.set("parts", self.parts_on(card)?);
-        view.set("windows", self.windows_view()?);
+        view.set("stack", self.view_of(stack, false, dark)?);
+        view.set("card", self.view_of(card, false, dark)?);
+        view.set("parts", self.parts_on(card, dark)?);
+        view.set("windows", self.windows_view(dark)?);
         Ok(Value::from(view))
     }
 
@@ -2903,7 +2913,7 @@ impl Interpreter {
     /// `ref`, `mode`, `title` (the stack's label, else its name), `rect`,
     /// whether it is the `top` one, its shown `card`, and that card's
     /// `parts`, as in the rest of the view.
-    fn windows_view(&self) -> Result<Value, XtError> {
+    fn windows_view(&self, dark: bool) -> Result<Value, XtError> {
         let mut windows = Vec::new();
         for (i, &stack) in self.world.open.iter().enumerate().rev() {
             let Some(card) = self.world.shown_card(stack) else {
@@ -2921,6 +2931,7 @@ impl Interpreter {
                 Value::from(self.world.ref_string(stack).unwrap_or_default()),
             );
             window.set("mode", Value::from(self.world.mode_of(stack)));
+            window.set("appearance", Value::from(self.appearance_for(stack, dark)));
             window.set("title", Value::from(title));
             window.set(
                 "rect",
@@ -2931,7 +2942,7 @@ impl Interpreter {
                 "visible",
                 Value::from(self.world.get_prop(stack, "visible").unwrap_or_default()),
             );
-            window.set("card", self.view_of(card, false)?);
+            window.set("card", self.view_of(card, false, dark)?);
             window.set(
                 "decorations",
                 Value::from(
@@ -2960,12 +2971,12 @@ impl Interpreter {
                     .unwrap_or_default();
                 for b in buttons {
                     if self.world.get(b).map(|o| o.kind) == Some(ObjKind::Button) {
-                        menus.push(self.view_of(b, false)?);
+                        menus.push(self.view_of(b, false, dark)?);
                     }
                 }
             }
             window.set("menubar", Value::from(Array::from_list(menus)));
-            window.set("parts", self.parts_on_except(card, menubar)?);
+            window.set("parts", self.parts_on_except(card, menubar, dark)?);
             windows.push(Value::from(window));
         }
         Ok(Value::from(Array::from_list(windows)))
@@ -2991,12 +3002,17 @@ impl Interpreter {
     }
 
     /// The parts on a card, the background's first, as views.
-    fn parts_on(&self, card: ObjId) -> Result<Value, XtError> {
-        self.parts_on_except(card, None)
+    fn parts_on(&self, card: ObjId, dark: bool) -> Result<Value, XtError> {
+        self.parts_on_except(card, None, dark)
     }
 
     /// The parts on a card, leaving out one (the menubar group).
-    fn parts_on_except(&self, card: ObjId, except: Option<ObjId>) -> Result<Value, XtError> {
+    fn parts_on_except(
+        &self,
+        card: ObjId,
+        except: Option<ObjId>,
+        dark: bool,
+    ) -> Result<Value, XtError> {
         let mut parts = Vec::new();
         let background = self.world.get(card).and_then(|c| c.background);
         for holder in background.into_iter().chain([card]) {
@@ -3007,14 +3023,14 @@ impl Interpreter {
                 .unwrap_or_default();
             for child in children {
                 if Some(child) != except {
-                    parts.push(self.view_of(child, true)?);
+                    parts.push(self.view_of(child, true, dark)?);
                 }
             }
         }
         Ok(Value::from(Array::from_list(parts)))
     }
 
-    fn view_of(&self, id: ObjId, with_parts: bool) -> Result<Value, XtError> {
+    fn view_of(&self, id: ObjId, with_parts: bool, dark: bool) -> Result<Value, XtError> {
         let obj = self.world.get(id).ok_or_else(object_gone)?;
         let mut item = Array::new();
         item.set(
@@ -3023,6 +3039,21 @@ impl Interpreter {
         );
         item.set("kind", Value::from(kind_name(obj.kind)));
         item.set("props", Value::from(self.world.properties(id)?));
+        // The colors to draw with, resolved here so no backend repeats the
+        // rules (THM-5): inherited or from the theme, as #RRGGBB[AA], and
+        // whether the object looks light or dark.
+        if crate::objects::has_colors(obj.kind) {
+            let mut colors = Array::new();
+            for prop in crate::objects::COLOR_PROPS {
+                let text = self.color_for(id, prop, dark)?;
+                let hex = crate::color::parse(&text)?
+                    .map(|c| c.to_hex())
+                    .unwrap_or_default();
+                colors.set(prop, Value::from(hex));
+            }
+            item.set("colors", Value::from(colors));
+            item.set("appearance", Value::from(self.appearance_for(id, dark)));
+        }
         // A menu button's items, parsed once here for every backend (MNU-1).
         if obj.kind == ObjKind::Button
             && self
@@ -3035,7 +3066,7 @@ impl Interpreter {
         if with_parts && obj.kind == ObjKind::Group {
             let mut parts = Vec::new();
             for &child in &obj.children {
-                parts.push(self.view_of(child, true)?);
+                parts.push(self.view_of(child, true, dark)?);
             }
             item.set("parts", Value::from(Array::from_list(parts)));
         }
@@ -3136,13 +3167,18 @@ impl Interpreter {
         prop: &str,
         host: &mut dyn Host,
     ) -> Result<String, XtError> {
+        self.color_for(id, prop, system_is_dark(host))
+    }
+
+    /// `effective_color`, given whether the system is dark.
+    fn color_for(&self, id: ObjId, prop: &str, system_dark: bool) -> Result<String, XtError> {
         if let Some(set) = self.world.inherited_color(id, prop)? {
             return Ok(set);
         }
         let kind = self.world.get(id).map(|o| o.kind).ok_or_else(object_gone)?;
         let canonical = crate::objects::canonical_prop(&prop.to_lowercase());
         let role = crate::theme::role_for(kind, &canonical);
-        let dark = self.effective_appearance(id, host) == "dark";
+        let dark = self.appearance_for(id, system_dark) == "dark";
         Ok(crate::theme::default_color(role, dark).to_string())
     }
 
@@ -3150,17 +3186,21 @@ impl Interpreter {
     /// or, when that is `system`, the system's appearance from the host
     /// (light when the host doesn't say).
     fn effective_appearance(&self, id: ObjId, host: &mut dyn Host) -> String {
+        self.appearance_for(id, system_is_dark(host)).to_string()
+    }
+
+    /// `light` or `dark` for an object, given whether the system is dark.
+    fn appearance_for(&self, id: ObjId, system_dark: bool) -> &'static str {
         let chosen = self
             .world
             .stack_of(id)
             .and_then(|s| self.world.get_prop(s, "stackappearance").ok())
             .unwrap_or_default();
         match chosen.as_str() {
-            "light" | "dark" => chosen,
-            _ => match host.host_info("appearance").as_deref() {
-                Some(a) if a.eq_ignore_ascii_case("dark") => "dark".to_string(),
-                _ => "light".to_string(),
-            },
+            "light" => "light",
+            "dark" => "dark",
+            _ if system_dark => "dark",
+            _ => "light",
         }
     }
 
@@ -3749,6 +3789,12 @@ pub fn format_number(n: f64) -> String {
 fn with_article(name: &str) -> String {
     let vowel = name.starts_with(['a', 'e', 'i', 'o', 'u']);
     format!("{} {name}", if vowel { "An" } else { "A" })
+}
+
+/// Does the host say the system looks dark (LIB-4)?
+fn system_is_dark(host: &mut dyn Host) -> bool {
+    host.host_info("appearance")
+        .is_some_and(|a| a.eq_ignore_ascii_case("dark"))
 }
 
 fn object_gone() -> XtError {

@@ -324,7 +324,7 @@ impl Engine {
 
     /// What the page should show now (BKD-3), as `view` in the answer.
     pub fn view(&mut self) -> String {
-        match self.interp.view() {
+        match self.interp.view_with(&mut self.host) {
             Ok(view) => {
                 let json = xt_core::json::to_json(&view, xt_core::json::Layout::Minified, None);
                 self.answer("view", Some(("view", Json::Raw(json))))
