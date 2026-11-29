@@ -419,3 +419,18 @@ set the script of button "Go" to "on mouseUp; start player 1; end mouseUp"`);
   const duration = await page.eval(`document.querySelector("video.xt-player-media").duration`);
   assert.equal(Math.round(duration), 1);
 });
+
+test("dropping text on a card sends dragEnter and dragDrop with the dragData", { skip }, async () => {
+  // DRG-2: a real drag of text, through Chrome's input events.
+  const page = await pageWith(`set the script of this card to "on dragEnter" & return & "set the acceptDrop to true" & return & "end dragEnter" & return & "on dragDrop" & return & "put " & quote & "dropped: " & quote & " & the dragData[" & quote & "text" & quote & "]" & return & "end dragDrop"`);
+  const [x, y] = JSON.parse(
+    await page.eval(`(() => { const r = document.querySelector(".xt-card").getBoundingClientRect(); return JSON.stringify([r.x + 40, r.y + 40]); })()`),
+  );
+  const data = { items: [{ mimeType: "text/plain", data: "hello there" }], dragOperationsMask: 1 };
+  await page.send("Input.dispatchDragEvent", { type: "dragEnter", x, y, data });
+  await new Promise((r) => setTimeout(r, 200));
+  await page.send("Input.dispatchDragEvent", { type: "dragOver", x, y, data });
+  await new Promise((r) => setTimeout(r, 100));
+  await page.send("Input.dispatchDragEvent", { type: "drop", x, y, data });
+  await waitForMessage(page, "dropped: hello there");
+});

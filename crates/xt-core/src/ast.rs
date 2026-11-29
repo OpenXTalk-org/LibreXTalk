@@ -158,6 +158,12 @@ pub enum Expr {
         by: SortType,
         key: Option<Box<Expr>>,
     },
+    /// `the dragData["text"]` (DRG-1): one entry of a global array
+    /// property.
+    TheKey {
+        name: String,
+        key: Box<Expr>,
+    },
     /// `the moveCircular["centerY"] of image 1` (PRP-10): one entry of an
     /// array custom property.
     PropKey {
@@ -531,6 +537,12 @@ pub enum StmtKind {
         part: Option<String>,
         /// `create widget "x" as "kind"` (OXT-9): the widget's kind.
         as_kind: Option<Expr>,
+    },
+    /// `set the dragData["text"] to v` (DRG-1).
+    SetTheKey {
+        prop: String,
+        key: Expr,
+        value: Expr,
     },
     /// `set the p["k"] of obj to v` (PRP-10).
     SetPropKey {

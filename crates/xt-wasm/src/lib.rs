@@ -359,6 +359,48 @@ impl Engine {
 
     /// Where the pointer is, card-relative (EVT-2): `{"x", "y", "down"}`,
     /// and `"click": true` when this is where a click happened.
+    /// Drag and drop from the page (DRG-2): `{"op": "begin", "ref",
+    /// "text", "files", "html"}` starts or updates a drag over an object,
+    /// `{"op": "end"}` forgets it, `{"op": "state"}` only asks. The answer
+    /// always says whether the drop is accepted, and the drag action.
+    pub fn drag(&mut self, request: &str) -> String {
+        let result = parse_request(request).and_then(|r| {
+            let op = field(&r, "op")?;
+            match op.as_str() {
+                "begin" => {
+                    let mut data = xt_core::Array::new();
+                    for key in ["text", "files", "html"] {
+                        if let Some(v) = r.get(key) {
+                            data.set(key, v.clone());
+                        }
+                    }
+                    let dest = r.get("ref").map(|v| v.text().to_string());
+                    self.interp.set_drag(data, dest.as_deref(), None);
+                }
+                "end" => self.interp.end_drag(),
+                "state" => {}
+                other => return Err(XtError::new(format!("Unknown drag op {other}"))),
+            }
+            Ok(())
+        });
+        match result {
+            Ok(()) => {
+                let (accept, action) = self.interp.drag_state();
+                self.answer(
+                    "drag",
+                    Some((
+                        "drag",
+                        Json::object([
+                            ("accept", Json::Raw(accept.to_string())),
+                            ("action", Json::from(action.as_str())),
+                        ]),
+                    )),
+                )
+            }
+            Err(e) => self.error(&e),
+        }
+    }
+
     pub fn pointer(&mut self, request: &str) -> String {
         let result = parse_request(request).and_then(|r| {
             let num = |k: &str| -> Result<i64, XtError> {
@@ -624,6 +666,13 @@ pub extern "C" fn xt_selection() -> i32 {
 #[no_mangle]
 pub extern "C" fn xt_event_passed() -> i32 {
     call(|engine, _| engine.event_passed())
+}
+
+/// Drag and drop: the input is `{"op", "ref", "text", "files", "html"}`
+/// (DRG-2).
+#[no_mangle]
+pub extern "C" fn xt_drag() -> i32 {
+    call(|engine, text| engine.drag(text))
 }
 
 /// Where the pointer is: the input is `{"x", "y", "down", "click"}` (EVT-2).

@@ -71,6 +71,11 @@ export class BrowserHost {
     return this.engine.setPointer(x, y, down, click);
   }
 
+  /** Drag and drop (DRG-2): see XtEngine.drag. */
+  drag(op, ref, data) {
+    return this.engine.drag(op, ref, data);
+  }
+
   /** Change a property from the page (typing into a field). */
   setProperty(ref, name, value) {
     return this.engine.setProperty(ref, name, value);

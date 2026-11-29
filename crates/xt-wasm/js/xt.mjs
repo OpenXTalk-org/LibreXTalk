@@ -175,6 +175,15 @@ export class XtEngine {
     return this.#call("xt_selection", JSON.stringify({ ref, start, end }));
   }
 
+  /**
+   * Drag and drop (DRG-2): op "begin" (with ref and text, files, html),
+   * "state", or "end". Answers { accept, action }.
+   */
+  drag(op, ref = "", data = {}) {
+    const answer = this.#call("xt_drag", JSON.stringify({ op, ref, ...data }));
+    return answer?.drag ?? { accept: false, action: "copy" };
+  }
+
   /** Where the pointer is, card-relative, and whether it's down (EVT-2). */
   setPointer(x, y, down, click = false) {
     return this.#call("xt_pointer", JSON.stringify({ x, y, down, click }));

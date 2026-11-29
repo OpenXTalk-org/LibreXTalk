@@ -1981,6 +1981,12 @@ impl Parser {
                         return Err(self.err_here("Expected ']' here"));
                     }
                     self.pos += 1;
+                    // `set the dragData["text"] to v` (DRG-1)
+                    if self.is_word("to") {
+                        self.pos += 1;
+                        let value = self.parse_value_list()?;
+                        return Ok(StmtKind::SetTheKey { prop, key, value });
+                    }
                     if !self.is_word("of") {
                         return Err(self.err_here(
                             "Expected 'of' here, as in: set the p[\"k\"] of button 1 to 1",
@@ -3125,6 +3131,14 @@ impl Parser {
                     of,
                 });
             }
+            // `the dragData["files"]` (DRG-1): a global array property.
+            if self.is_op("]") {
+                self.pos += 1;
+                return Ok(Expr::TheKey {
+                    name,
+                    key: Box::new(key),
+                });
+            }
             self.pos = save;
         }
         // `the selectedText of field "x"` (SEL-4): that field's selection.
@@ -3159,6 +3173,11 @@ impl Parser {
                 | "lockscreen"
                 | "cursor"
                 | "lockcursor"
+                | "dragdata"
+                | "acceptdrop"
+                | "dragaction"
+                | "dragsource"
+                | "dragdestination"
                 | "tool"
                 | "stacksinuse"
                 | "mouseloc"
