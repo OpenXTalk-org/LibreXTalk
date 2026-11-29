@@ -7,7 +7,7 @@
 //! script shows goes through the [`Host`] trait.
 
 mod ast;
-mod base64;
+pub mod base64;
 mod builtins;
 mod chunk;
 pub mod color;

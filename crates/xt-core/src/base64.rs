@@ -66,6 +66,24 @@ pub fn decode(text: &str) -> Result<Vec<u8>, XtError> {
     Ok(out)
 }
 
+/// The kind of picture some bytes are, by their first bytes (BIN-9): PNG,
+/// JPEG, GIF, WebP, or SVG, as a media type; `None` for anything else.
+pub fn image_type(bytes: &[u8]) -> Option<&'static str> {
+    if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+        Some("image/png")
+    } else if bytes.starts_with(&[0xFF, 0xD8, 0xFF]) {
+        Some("image/jpeg")
+    } else if bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a") {
+        Some("image/gif")
+    } else if bytes.len() >= 12 && &bytes[..4] == b"RIFF" && &bytes[8..12] == b"WEBP" {
+        Some("image/webp")
+    } else {
+        let start = String::from_utf8_lossy(&bytes[..bytes.len().min(256)]).to_lowercase();
+        (start.trim_start().starts_with("<svg") || start.contains("<svg"))
+            .then_some("image/svg+xml")
+    }
+}
+
 /// Text as bytes in an encoding (BIN-6): UTF-8 (the default), UTF-16 (as
 /// little-endian; also UTF-16LE and UTF-16BE), or ISO-8859-1 (Latin-1;
 /// also `native`, where a character above 255 is an error).

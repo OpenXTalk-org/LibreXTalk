@@ -347,3 +347,16 @@ test("a system stack follows the host's appearance", async () => {
   assert.equal(w.appearance, "dark");
   assert.equal(w.card.background, "#1E1E20");
 });
+
+test("an image with its picture kept in the stack is drawn from it", async () => {
+  const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+  const { e } = await engineWith(`
+create image "Dot"
+set the rect of image "Dot" to "10,10,30,30"
+set the text of image "Dot" to base64Decode("${png}")
+`);
+  const [w] = describeWindows(e.view());
+  const [image] = w.parts;
+  assert.equal(image.tag, "img");
+  assert.equal(image.src, `data:image/png;base64,${png}`);
+});
