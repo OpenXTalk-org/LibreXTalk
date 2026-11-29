@@ -128,7 +128,15 @@ part player extends part
   property showController default true type boolean
   property playLoudness default 100 type number
   property playRate default 1 type number
+  -- Seconds. The backend reports where playing stopped or paused;
+  -- setting it moves the playhead.
   property currentTime default 0 type number
+  -- Seconds, reported by the backend once it knows (read it, don't set it).
+  property duration default 0 type number
+  -- One line per message to send while playing: seconds, a comma, and the
+  -- message, as "2.5,showTitle" (PLY-1; LiveCode counts in its timeScale's
+  -- units instead, to check).
+  property callbacks default ""
 end part
 
 part browser extends part

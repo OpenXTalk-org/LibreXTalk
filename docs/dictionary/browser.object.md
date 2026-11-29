@@ -28,7 +28,7 @@ do <code> as javascript in browser <b>
 
 `do <code> as javascript in browser <b>` runs JavaScript inside that page and puts the value of its last expression in `the result`. It works for pages given by `htmlText`; a page from another site can't be reached, as browsers keep sites apart. It reaches only that sandboxed page, so it needs no particular user level.
 
-Not yet: `go back`, `go forward`, `reload`, the page's title, and native web views.
+Not planned for the web page: `go back` and `go forward`, and reading the title of a page from another site, because a page may not steer or read another site's page in its frame. Not yet: native web views, where they will work.
 
 ## Examples
 

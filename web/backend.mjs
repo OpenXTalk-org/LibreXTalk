@@ -1217,6 +1217,7 @@ function makeEmbed(doc, ref, kind, events) {
       events.send(ref, "playStarted");
     });
     video.addEventListener("pause", () => {
+      if (!video.ended) reportTime(item, video, events);
       if (item.wantPaused || video.ended) return;
       item.wantPaused = true;
       events.set(ref, "paused", "true");
@@ -1224,8 +1225,23 @@ function makeEmbed(doc, ref, kind, events) {
     });
     video.addEventListener("ended", () => {
       item.wantPaused = true;
+      reportTime(item, video, events);
       events.set(ref, "paused", "true");
       events.send(ref, "playStopped");
+    });
+    // The length, once known (PLY-1).
+    video.addEventListener("loadedmetadata", () => {
+      if (Number.isFinite(video.duration)) events.set(ref, "duration", String(round3(video.duration)));
+    });
+    // Callbacks: each message whose time playing has just passed.
+    video.addEventListener("timeupdate", () => {
+      const now = video.currentTime;
+      const last = item.lastTime ?? now;
+      item.lastTime = now;
+      if (now < last) return; // a seek backwards: nothing passed
+      for (const [time, message] of item.callbacks ?? []) {
+        if (time > last && time <= now) events.send(ref, message);
+      }
     });
   } else {
     const frame = doc.createElement("iframe");
@@ -1262,10 +1278,18 @@ function updateEmbed(item, props, events) {
     if (Number.isFinite(rate) && rate > 0) el.playbackRate = rate;
     const time = Number(props.currenttime ?? 0);
     if (changed("time", time) && Number.isFinite(time)) el.currentTime = time;
+    if (changed("callbacks", String(props.callbacks ?? ""))) item.callbacks = parseCallbacks(st.callbacks);
     const paused = props.paused === undefined ? true : isTrue(props.paused);
     item.wantPaused = paused;
     if (paused && !el.paused) el.pause();
-    if (!paused && el.paused && file) el.play()?.catch?.(() => {});
+    // Browsers start playing only after the person has used the page (a
+    // click); if one refuses, the player is paused again, truthfully.
+    if (!paused && el.paused && file) {
+      el.play()?.catch?.(() => {
+        item.wantPaused = true;
+        events.set(item.ref, "paused", "true");
+      });
+    }
   } else {
     const html = String(props.htmltext ?? "");
     const url = String(props.url ?? "");
@@ -1281,6 +1305,27 @@ function updateEmbed(item, props, events) {
       }
     }
   }
+}
+
+/** Where playing stopped, for the player's currentTime (PLY-1). */
+function reportTime(item, video, events) {
+  const t = round3(video.currentTime);
+  item.state.time = t; // so the redraw doesn't seek to it again
+  events.set(item.ref, "currentTime", String(t));
+}
+
+const round3 = (n) => Math.round(n * 1000) / 1000;
+
+/** "2.5,showTitle" lines as [seconds, message] pairs; bad lines are skipped. */
+export function parseCallbacks(text) {
+  const out = [];
+  for (const line of String(text).split(/\r?\n/)) {
+    const at = line.indexOf(",");
+    const time = Number(line.slice(0, at));
+    const message = line.slice(at + 1).trim();
+    if (at > 0 && Number.isFinite(time) && message) out.push([time, message]);
+  }
+  return out;
 }
 
 /**
