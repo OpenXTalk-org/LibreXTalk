@@ -132,6 +132,11 @@ Menu buttons work as in LiveCode too: a button whose `style` is `menu` lists its
     put compress(tBigText) into tPacked                -- gzip, as LiveCode does
     put decompress(tPacked) is tBigText                -- true
 
+## JavaScript (in a browser)
+
+    do "document.title" as javascript              -- runs in the page
+    put the result                                 -- the value of the last expression
+
 ## Files
 
     answer file "Read which file?"                 -- the person chooses

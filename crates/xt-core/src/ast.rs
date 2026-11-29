@@ -470,6 +470,12 @@ pub enum StmtKind {
         script: Expr,
         language: String,
     },
+    /// `do tJS as javascript [in <object>]` (JS-1): run JavaScript in the
+    /// page, or (later) in a browser part.
+    DoJavaScript {
+        script: Expr,
+        target: Option<ObjSpec>,
+    },
     /// `do tScript`: run xTalk statements in the current handler (DO-1).
     DoScript(Expr),
     /// `set the label of button 1 to "Go"`

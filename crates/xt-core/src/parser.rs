@@ -1182,9 +1182,20 @@ impl Parser {
                     return Ok(StmtKind::DoScript(script));
                 }
                 self.pos += 1;
+                // `do tJS as javascript [in control "x"]` (JS-1)
+                if self.is_word("javascript") || self.is_word("js") {
+                    self.pos += 1;
+                    let target = if self.is_word("in") {
+                        self.pos += 1;
+                        Some(self.parse_object_operand()?)
+                    } else {
+                        None
+                    };
+                    return Ok(StmtKind::DoJavaScript { script, target });
+                }
                 if !self.word_at(0).is_some_and(shell::is_shell_name) {
                     return Err(self.err_here(
-                        "Unknown language. Use shell, sh, bash, zsh, dash, ksh, fish, csh, tcsh, powershell, pwsh, or cmd",
+                        "Unknown language. Use javascript, or a shell: shell, sh, bash, zsh, dash, ksh, fish, csh, tcsh, powershell, pwsh, or cmd",
                     ));
                 }
                 let language = self.take_word()?.to_lowercase();

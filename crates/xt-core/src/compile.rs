@@ -119,6 +119,10 @@ pub enum Op {
     GoTo,
     /// Pop a reference and a message name, and send the message.
     Send,
+    /// Pop the object (if any) and the code; run JavaScript (JS-1).
+    DoJavaScript {
+        in_object: bool,
+    },
     /// Pop xTalk text and run it in the current handler's variables (DO-1).
     DoScript,
     /// Like `Send`, but later: also pops the delay (TMR-1).
@@ -888,6 +892,15 @@ impl Compiler {
                 self.expr(script);
                 self.emit(Op::DoShell {
                     shell: language.clone(),
+                });
+            }
+            StmtKind::DoJavaScript { script, target } => {
+                self.expr(script);
+                if let Some(t) = target {
+                    self.obj_spec(t);
+                }
+                self.emit(Op::DoJavaScript {
+                    in_object: target.is_some(),
                 });
             }
             StmtKind::DoScript(script) => {

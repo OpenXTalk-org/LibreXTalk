@@ -192,6 +192,16 @@ impl Host for WebHost {
         ]))
     }
 
+    /// The page runs JavaScript (JS-1): `{"kind": "javascript", "code"}`,
+    /// answered with `xt_reply_script` (the value as text) or
+    /// `xt_reply_failed`.
+    fn run_javascript(&mut self, code: &str) -> Pending<Result<String, XtError>> {
+        self.later(Json::object([
+            ("kind", Json::from("javascript")),
+            ("code", Json::from(code)),
+        ]))
+    }
+
     /// The page reads a url (URL-1): `{"kind": "readUrl", "url"}`, answered
     /// with `xt_reply_data` (base64) or `xt_reply_failed`.
     fn read_url(&mut self, url: &str) -> Pending<Result<Vec<u8>, XtError>> {
@@ -293,6 +303,11 @@ impl Engine {
     /// The page read the file the script asked to open: turn its text into
     /// a stack. A file that is not a stack becomes the reply's error, which
     /// the script can catch.
+    /// The value of JavaScript the page ran, as text (JS-1).
+    pub fn reply_script(&mut self, value: &str) -> String {
+        self.reply(HostReply::Script(Ok(value.to_string())))
+    }
+
     /// What a url held, as base64 (URL-1).
     pub fn reply_data(&mut self, base64: &str) -> String {
         let read = xt_core::base64::decode(base64);
@@ -577,6 +592,12 @@ pub extern "C" fn xt_send() -> i32 {
     call(|engine, text| engine.send(text))
 }
 
+/// The value of JavaScript the page ran, as text (JS-1). Then `xt_run`.
+#[no_mangle]
+pub extern "C" fn xt_reply_script() -> i32 {
+    call(|engine, text| engine.reply_script(text))
+}
+
 /// What a url held: the input is base64 (URL-1). Then `xt_run`.
 #[no_mangle]
 pub extern "C" fn xt_reply_data() -> i32 {
@@ -678,6 +699,8 @@ pub extern "C" fn xt_reply_failed() -> i32 {
             HostReply::Opened(Err(error))
         } else if engine.waiting_for("readUrl") {
             HostReply::Read(Err(error))
+        } else if engine.waiting_for("javascript") {
+            HostReply::Script(Err(error))
         } else {
             HostReply::Saved(Err(error))
         };
