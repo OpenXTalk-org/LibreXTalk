@@ -159,6 +159,11 @@ export class XtEngine {
     return this.#call("xt_event_passed").passed === true;
   }
 
+  /** The person's selection in a field, in characters from 0 (SEL-2). */
+  setSelection(ref, start, end) {
+    return this.#call("xt_selection", JSON.stringify({ ref, start, end }));
+  }
+
   /** Where the pointer is, card-relative, and whether it's down (EVT-2). */
   setPointer(x, y, down, click = false) {
     return this.#call("xt_pointer", JSON.stringify({ x, y, down, click }));
