@@ -37,7 +37,9 @@ A definition sits at the top of a script, beside its handlers: in a stack's scri
 
 **Messages (PRT-5):** an instance's own script comes first, then its definition's handlers, then the definitions it extends, then its owners (card, background, stack), as with LiveCode's behaviors. `me` is the instance, and `pass` goes on along that path.
 
-**Not yet:** part files (`.xtpart`, `start using file`), definitions seen only by their own stack, presentation roles, and moving the standard kinds into definitions. A kind that isn't defined yet when a script is read can still be used where an object must come (`the count of Counter "c1"`, `send "x" to Counter 1`, `create Counter`); `put Counter 1` and `the number of Counters` need the definition loaded first.
+The standard kinds are defined the same way, in the standard library's `parts.xt` (`part button` with its properties); only the library may define a built-in kind. Part files are loaded with [`start using`](start-using.command.md).
+
+**Not yet:** definitions seen only by their own stack, and presentation roles. A kind that isn't defined yet when a script is read can still be used where an object must come (`the count of Counter "c1"`, `send "x" to Counter 1`, `create Counter`); `put Counter 1` and `the number of Counters` need the definition loaded first.
 
 ## Examples
 

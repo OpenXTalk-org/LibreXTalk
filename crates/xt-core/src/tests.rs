@@ -6618,9 +6618,9 @@ fn a_loaded_part_file_wins_over_a_different_copy_and_part_files_are_checked() {
 
 #[test]
 fn the_built_in_kinds_properties_are_data() {
-    // PRT-9: each kind's properties, defaults, and types are in the
-    // world's registry, as a part definition declares them.
-    let world = crate::objects::World::default();
+    // PRT-9, PRT-10: each kind's properties, defaults, and types are in
+    // the world's registry, from the standard library's part definitions.
+    let world = Interpreter::new().world;
     let button = world.kinds.props(crate::ast::ObjKind::Button);
     let hilite = button.iter().find(|d| d.name == "hilite").unwrap();
     assert_eq!(
@@ -6655,4 +6655,31 @@ fn moving_a_group_moves_its_parts_and_resizing_it_does_not() {
         run(src),
         vec!["100,100,200,200", "110,110,150,130", "110,110,150,130"]
     );
+}
+
+#[test]
+fn the_standard_kinds_come_from_the_library_and_a_bare_engine_has_none() {
+    // PRT-10: `stdlib/parts.xt` defines them; without it, a button is a
+    // button with no properties of its own, and nothing else breaks.
+    assert_eq!(
+        run("create button\nput the style of button 1"),
+        vec!["standard"]
+    );
+    let mut bare = Interpreter::bare();
+    let mut host = Capture::default();
+    bare.run_source(
+        "create button \"B\"\nput the style of button 1\nput the short name of button 1",
+        &mut host,
+    )
+    .unwrap();
+    assert_eq!(host.out, vec!["", "B"]);
+    assert!(bare
+        .world
+        .kinds
+        .props(crate::ast::ObjKind::Button)
+        .is_empty());
+    // Only the library may define a built-in kind.
+    assert!(run_err("part button\nend part")
+        .message
+        .contains("built-in kind"));
 }

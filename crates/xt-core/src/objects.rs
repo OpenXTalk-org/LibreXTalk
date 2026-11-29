@@ -108,38 +108,29 @@ pub struct World {
 }
 
 /// The properties of each built-in kind as data (PRT-9): name, default,
-/// and type, the same declarations a part definition makes. Filled at
-/// startup from the engine's tables; the plan (scripted parts, step 3) is
-/// to fill it from `part ... end part` definitions in the standard
-/// library instead, so the engine keeps only the generic machinery.
+/// and type, the same declarations a part definition makes. The standard
+/// library fills it from its `part ... end part` definitions
+/// (`stdlib/parts.xt`, PRT-10); without the library it is empty, and the
+/// kinds have no properties of their own (5.10).
+#[derive(Default, Clone)]
 pub struct KindRegistry {
     props: HashMap<ObjKind, Rc<[PropDecl]>>,
 }
 
-impl Default for KindRegistry {
-    fn default() -> Self {
-        let mut props = HashMap::new();
-        for kind in ALL_KINDS {
-            let decls: Vec<PropDecl> = prototype_props(kind)
-                .iter()
-                .map(|d| PropDecl {
-                    name: d.name.to_string(),
-                    default: d.default.to_string(),
-                    ty: if is_bool_prop(d.name) {
-                        "boolean"
-                    } else {
-                        "text"
-                    }
-                    .to_string(),
-                })
-                .collect();
-            props.insert(kind, Rc::from(decls));
-        }
-        KindRegistry { props }
-    }
-}
-
 impl KindRegistry {
+    /// Give a kind its properties, replacing what it had.
+    pub fn define(&mut self, kind: ObjKind, props: Vec<PropDecl>) {
+        self.props.insert(kind, Rc::from(props));
+    }
+
+    /// Every property name of every kind, lowercase.
+    pub fn all_names(&self) -> Vec<String> {
+        self.props
+            .values()
+            .flat_map(|p| p.iter().map(|d| d.name.clone()).collect::<Vec<_>>())
+            .collect()
+    }
+
     /// A kind's own properties, in declaration order.
     pub fn props(&self, kind: ObjKind) -> Rc<[PropDecl]> {
         self.props
@@ -182,22 +173,6 @@ impl KindRegistry {
             || is_color_prop(kind, key)
     }
 }
-
-/// Every built-in kind.
-const ALL_KINDS: [ObjKind; 12] = [
-    ObjKind::Stack,
-    ObjKind::Background,
-    ObjKind::Card,
-    ObjKind::Group,
-    ObjKind::Button,
-    ObjKind::Field,
-    ObjKind::Scrollbar,
-    ObjKind::Image,
-    ObjKind::Graphic,
-    ObjKind::Part,
-    ObjKind::AudioClip,
-    ObjKind::VideoClip,
-];
 
 /// The stack modes this engine knows (WIN-2).
 pub const MODES: &[&str] = &["toplevel", "modeless", "palette", "modal"];
@@ -282,90 +257,6 @@ pub fn kind_of_word(word: &str) -> Option<(ObjKind, bool)> {
     Some(pair)
 }
 
-struct PropDef {
-    name: &'static str,
-    default: &'static str,
-}
-
-const fn pd(name: &'static str, default: &'static str) -> PropDef {
-    PropDef { name, default }
-}
-
-const STACK_PROPS: &[PropDef] = &[
-    pd("rect", "100,100,612,442"),
-    pd("visible", "true"),
-    pd("resizable", "true"),
-    pd("cantdelete", "false"),
-    // The name of the group of menu buttons that is this stack's menubar.
-    pd("menubar", ""),
-    // What the window frame shows (WIN-7): `default` (by mode), empty for
-    // no frame, or a list of title, close, minimize, maximize.
-    pd("decorations", "default"),
-    // Light or dark (THM-4): `system` follows the systemAppearance;
-    // `light` or `dark` keeps that look whatever the system uses.
-    pd("stackappearance", "system"),
-];
-const BACKGROUND_PROPS: &[PropDef] = &[pd("cantdelete", "false")];
-const CARD_PROPS: &[PropDef] = &[pd("cantdelete", "false"), pd("marked", "false")];
-const GROUP_PROPS: &[PropDef] = &[pd("rect", "0,0,100,100"), pd("visible", "true")];
-const BUTTON_PROPS: &[PropDef] = &[
-    pd("rect", "0,0,100,24"),
-    pd("visible", "true"),
-    pd("enabled", "true"),
-    pd("label", ""),
-    pd("style", "standard"),
-    pd("hilite", "false"),
-    pd("autohilite", "true"),
-    pd("showname", "true"),
-    pd("textfont", ""),
-    pd("textsize", "12"),
-    // For a menu button (style "menu"), MNU-2: how it shows its menu, and
-    // the line number of the item chosen last.
-    pd("menumode", "pulldown"),
-    pd("menuhistory", "0"),
-];
-const FIELD_PROPS: &[PropDef] = &[
-    pd("rect", "0,0,200,100"),
-    pd("visible", "true"),
-    pd("enabled", "true"),
-    pd("text", ""),
-    pd("locktext", "false"),
-    pd("style", "standard"),
-    pd("textfont", ""),
-    pd("textsize", "12"),
-    pd("textalign", "left"),
-    pd("dontwrap", "false"),
-];
-const SCROLLBAR_PROPS: &[PropDef] = &[
-    pd("rect", "0,0,16,100"),
-    pd("visible", "true"),
-    pd("enabled", "true"),
-    pd("orientation", "vertical"),
-    pd("startvalue", "0"),
-    pd("endvalue", "100"),
-    pd("thumbposition", "0"),
-];
-const IMAGE_PROPS: &[PropDef] = &[
-    pd("rect", "0,0,100,100"),
-    pd("visible", "true"),
-    pd("filename", ""),
-    // The picture's bytes (PNG, JPEG, GIF, WebP, or SVG), kept in the stack
-    // (BIN-8), as LiveCode keeps an image's text.
-    pd("text", ""),
-];
-const GRAPHIC_PROPS: &[PropDef] = &[
-    pd("rect", "0,0,100,100"),
-    pd("visible", "true"),
-    pd("style", "rectangle"),
-    pd("linesize", "1"),
-];
-
-const PART_PROPS: &[PropDef] = &[pd("rect", "0,0,100,100"), pd("visible", "true")];
-// Clip data (the samples or the movie bytes) arrives with stack files, which
-// need binary values. Until then a clip holds only its settings.
-const AUDIOCLIP_PROPS: &[PropDef] = &[pd("loudness", "100")];
-const VIDEOCLIP_PROPS: &[PropDef] = &[pd("framerate", "0"), pd("scale", "1")];
-
 /// The color properties every visible part has (CLR-5, 5.25), as in
 /// LiveCode. They are not in the prototype tables: unset means *inherit*,
 /// so a color is stored only once a script sets one.
@@ -403,22 +294,8 @@ pub fn canonical_prop(key: &str) -> String {
 /// Every built-in property name, lowercase, for the dictionary's coverage
 /// check (DIC-2): the prototype properties of every kind, the common and
 /// rect-derived ones, the colors, and the computed ones.
-pub fn property_names() -> Vec<&'static str> {
-    let kinds = [
-        ObjKind::Stack,
-        ObjKind::Background,
-        ObjKind::Card,
-        ObjKind::Group,
-        ObjKind::Button,
-        ObjKind::Field,
-        ObjKind::Scrollbar,
-        ObjKind::Image,
-        ObjKind::Graphic,
-        ObjKind::Part,
-        ObjKind::AudioClip,
-        ObjKind::VideoClip,
-    ];
-    let mut names: Vec<&'static str> = vec![
+pub fn property_names() -> Vec<String> {
+    let mut names: Vec<String> = [
         "name",
         "id",
         "number",
@@ -434,11 +311,13 @@ pub fn property_names() -> Vec<&'static str> {
         "mode",
         "iconic",
         "properties",
-    ];
-    for kind in kinds {
-        names.extend(prototype_props(kind).iter().map(|d| d.name));
-    }
-    names.extend(COLOR_PROPS);
+    ]
+    .iter()
+    .map(|n| n.to_string())
+    .collect();
+    // The kinds' own properties, from the standard library (PRT-10).
+    names.extend(crate::stdlib::kinds().all_names());
+    names.extend(COLOR_PROPS.iter().map(|n| n.to_string()));
     names.sort_unstable();
     names.dedup();
     names
@@ -454,43 +333,10 @@ fn is_color_prop(kind: ObjKind, key: &str) -> bool {
     has_colors(kind) && COLOR_PROPS.contains(&key)
 }
 
-fn prototype_props(kind: ObjKind) -> &'static [PropDef] {
-    match kind {
-        ObjKind::Stack => STACK_PROPS,
-        ObjKind::Background => BACKGROUND_PROPS,
-        ObjKind::Card => CARD_PROPS,
-        ObjKind::Group => GROUP_PROPS,
-        ObjKind::Button => BUTTON_PROPS,
-        ObjKind::Field => FIELD_PROPS,
-        ObjKind::Scrollbar => SCROLLBAR_PROPS,
-        ObjKind::Image => IMAGE_PROPS,
-        ObjKind::Graphic => GRAPHIC_PROPS,
-        ObjKind::Part => PART_PROPS,
-        ObjKind::AudioClip => AUDIOCLIP_PROPS,
-        ObjKind::VideoClip => VIDEOCLIP_PROPS,
-    }
-}
-
 /// Backgrounds and cards take their size from the stack, and resource
 /// objects are not drawn, so none of them has a rect.
 fn has_rect(kind: ObjKind) -> bool {
     !matches!(kind, ObjKind::Background | ObjKind::Card) && !is_resource(kind)
-}
-
-fn is_bool_prop(name: &str) -> bool {
-    matches!(
-        name,
-        "visible"
-            | "enabled"
-            | "resizable"
-            | "cantdelete"
-            | "marked"
-            | "hilite"
-            | "autohilite"
-            | "showname"
-            | "locktext"
-            | "dontwrap"
-    )
 }
 
 // ----- rectangles -----------------------------------------------------------

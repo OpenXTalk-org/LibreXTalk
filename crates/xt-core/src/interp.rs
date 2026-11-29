@@ -506,7 +506,7 @@ pub struct Interpreter {
     /// State for `any`, a simple xorshift generator.
     rng: u64,
     /// The stacks, cards, and controls.
-    world: World,
+    pub(crate) world: World,
     /// A host call answered `Later`, and the reply once the host gives it.
     /// Host calls answered `Later`, and modal stacks being waited for, with
     /// the frame depth each began at, innermost last (HST-2, WIN-11). A
@@ -553,18 +553,23 @@ impl Default for Interpreter {
 impl Interpreter {
     /// An engine with the xTalk Standard Library (LIB-1).
     pub fn new() -> Self {
-        Self::with_library(crate::stdlib::load())
+        Self::with_library(crate::stdlib::load(), crate::stdlib::kinds())
     }
 
     /// An engine without the standard library: only the core language and
     /// the native built-ins (reducibility, 5.2).
     pub fn bare() -> Self {
-        Self::with_library(HashMap::new())
+        Self::with_library(HashMap::new(), crate::objects::KindRegistry::default())
     }
 
-    fn with_library(library: HashMap<String, Rc<Handler>>) -> Self {
-        // Start with one stack holding one background and one card.
+    fn with_library(
+        library: HashMap<String, Rc<Handler>>,
+        kinds: crate::objects::KindRegistry,
+    ) -> Self {
+        // The kinds come first (PRT-10), so the first stack has its
+        // properties. Then one stack holding one background and one card.
         let mut world = World::default();
+        world.kinds = kinds;
         let stack = world.create_stack("Untitled");
         if let Some(card) = world.first_card(stack) {
             world.show(card);
