@@ -247,3 +247,12 @@ put the userLevel`);
   h.setHostInfo({ maxUserLevel: "5" });
   await assert.rejects(h.run('do "1" as javascript'), /JavaScript commands need user level 6/);
 });
+
+test("a part file written by a script can be loaded with start using file", async () => {
+  const { h, ui } = await host({});
+  await h.run(`put "part Badge extends button" & return & "end part" into url "file:badge.xtpart"
+start using file "badge.xtpart"
+create Badge "b"
+put the name of Badge 1`);
+  assert.deepEqual(ui.out, ['Badge "b"']);
+});

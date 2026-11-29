@@ -28,11 +28,23 @@ struct Capture {
     /// When true, every dialog and file call answers `Later`, like a
     /// browser host; the test then gives the reply.
     later: bool,
+    /// Plain files for `url` and `start using file`, by path.
+    disk: HashMap<String, String>,
 }
 
 impl Host for Capture {
     fn message(&mut self, text: &str) {
         self.out.push(text.to_string());
+    }
+
+    fn read_url(&mut self, url: &str) -> Pending<Result<Vec<u8>, XtError>> {
+        let (_, path) = crate::url_parts(url).unwrap();
+        Pending::Ready(
+            self.disk
+                .get(path)
+                .map(|t| t.as_bytes().to_vec())
+                .ok_or_else(|| XtError::new(format!("No file {path}"))),
+        )
     }
 
     fn allow_shell(&mut self, _shell: &str, _script: &str) -> bool {
@@ -6498,4 +6510,108 @@ fn an_unknown_kind_is_found_when_the_script_runs_and_space_calls_still_work() {
     );
     let src = "on greet a, b\n  put a && b\nend greet\nput \"Ada\" into tName\ngreet tName \"hi\"";
     assert_eq!(run(src), vec!["Ada hi"]);
+}
+
+// ----- part files (PRT-7, PRT-8) ----------------------------------------------
+
+const BADGE_FILE: &str = "-- badge.xtpart, version 1\npart Badge extends button\n  property level default 1 type integer\n  function shout\n    return \"level \" & the level of me\n  end shout\nend part\n";
+
+#[test]
+fn start_using_file_loads_its_parts_for_every_stack_and_stop_removes_them() {
+    let mut host = Capture::default();
+    host.disk
+        .insert("parts/badge.xtpart".into(), BADGE_FILE.into());
+    let mut interp = Interpreter::new();
+    interp
+        .run_source("start using file \"parts/badge.xtpart\"", &mut host)
+        .unwrap();
+    interp
+        .run_source(
+            "create Badge \"b\"\nset the level of Badge 1 to 3\nput the number of Badges\nput the level of Badge \"b\"",
+            &mut host,
+        )
+        .unwrap();
+    assert_eq!(host.out, vec!["1", "3"]);
+    // Gone, but the instance keeps everything, its kind mark included, so
+    // it is a Badge again when the file is loaded again.
+    interp
+        .run_source(
+            "stop using file \"badge.xtpart\"\nput the name of button 1\nput the level of button 1",
+            &mut host,
+        )
+        .unwrap();
+    assert_eq!(host.out[2..], ["Badge \"b\"", "3"]);
+}
+
+#[test]
+fn a_saved_stack_carries_its_part_files_and_opens_without_them() {
+    let mut host = Capture::default();
+    host.disk.insert("badge.xtpart".into(), BADGE_FILE.into());
+    let mut first = Interpreter::new();
+    first
+        .run_source("start using file \"badge.xtpart\"", &mut host)
+        .unwrap();
+    first
+        .run_source(
+            "set the name of this stack to \"S\"\ncreate Badge \"b\"\nsave this stack as \"s.xtstack.html\"",
+            &mut host,
+        )
+        .unwrap();
+    let tree = host.files["s.xtstack.html"].clone();
+    assert_eq!(
+        tree.part_files,
+        vec![("badge.xtpart".to_string(), BADGE_FILE.to_string())]
+    );
+    // A fresh engine without the file: the copy defines the kind.
+    host.disk.clear();
+    let mut second = Interpreter::new();
+    second
+        .run_source("open stack \"s.xtstack.html\"\ngo stack \"S\"", &mut host)
+        .unwrap();
+    second
+        .run_source("put the level of Badge \"b\"", &mut host)
+        .unwrap();
+    assert_eq!(host.out.last().map(String::as_str), Some("1"));
+}
+
+#[test]
+fn a_loaded_part_file_wins_over_a_different_copy_and_part_files_are_checked() {
+    let mut host = Capture::default();
+    host.disk.insert("badge.xtpart".into(), BADGE_FILE.into());
+    let mut first = Interpreter::new();
+    first.run_source("start using file \"badge.xtpart\"\ncreate Badge\nsave this stack as \"s.xtstack.html\"", &mut host).unwrap();
+    let newer = BADGE_FILE.replace("default 1", "default 2");
+    host.disk.insert("badge.xtpart".into(), newer);
+    let mut second = Interpreter::new();
+    second
+        .run_source(
+            "start using file \"badge.xtpart\"\nopen stack \"s.xtstack.html\"\nput the result",
+            &mut host,
+        )
+        .unwrap();
+    assert!(
+        host.out
+            .last()
+            .unwrap()
+            .contains("Using the loaded part file badge.xtpart"),
+        "{:?}",
+        host.out
+    );
+    host.disk.insert("bad.xtpart".into(), "put 1".into());
+    let err = Interpreter::new()
+        .run_source("start using file \"bad.xtpart\"", &mut host)
+        .unwrap_err();
+    assert!(
+        err.message.contains("only part definitions"),
+        "{}",
+        err.message
+    );
+    let err = Interpreter::new()
+        .run_source("start using file \"missing.xtpart\"", &mut host)
+        .unwrap_err();
+    assert!(
+        err.message.contains("No file missing.xtpart"),
+        "{}",
+        err.message
+    );
 }

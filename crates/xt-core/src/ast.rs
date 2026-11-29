@@ -520,6 +520,11 @@ pub enum StmtKind {
         url: Expr,
         append: bool,
     },
+    /// `start using file "counter.xtpart"`, `stop using file ...` (PRT-7).
+    UsingFile {
+        path: Expr,
+        start: bool,
+    },
     /// `beep [n]` (SND-1)
     Beep(Option<Expr>),
     /// `select ...` (SEL-1): `None` for `select empty`.

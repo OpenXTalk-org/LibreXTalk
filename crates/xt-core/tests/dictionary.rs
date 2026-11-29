@@ -77,6 +77,8 @@ const STATEMENTS: &[&str] = &[
     "sort",
     "convert",
     "beep",
+    "start using",
+    "stop using",
     "select",
     "visual",
     "find",

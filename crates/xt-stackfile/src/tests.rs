@@ -390,3 +390,23 @@ fn a_scripted_part_is_its_base_element_with_xt_part() {
     );
     assert_eq!(html::read(&text).expect("should read"), stack);
 }
+
+#[test]
+fn part_files_are_kept_inside_the_stack() {
+    // PRT-8: `<xt-partfile name="badge.xtpart">` holding the file's script.
+    let mut stack = demo();
+    stack.part_files = vec![(
+        "badge.xtpart".to_string(),
+        "part Badge extends button\nend part".to_string(),
+    )];
+    let text = html::write(&stack);
+    assert!(text.contains("<xt-partfile name=\"badge.xtpart\">\n<script type=\"text/x-xtalk\">\npart Badge extends button\nend part\n</script>\n  </xt-partfile>"), "{text}");
+    assert_eq!(html::read(&text).expect("should read"), stack);
+    let misplaced = text
+        .replace("<xt-partfile", "<xt-card id=\"99\"><xt-partfile")
+        .replace("</xt-partfile>", "</xt-partfile></xt-card>");
+    assert!(html::read(&misplaced)
+        .unwrap_err()
+        .message
+        .contains("directly inside the <xt-stack>"));
+}

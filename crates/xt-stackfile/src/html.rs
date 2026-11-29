@@ -176,6 +176,7 @@ fn write_node(node: &PartNode, depth: usize, out: &mut String) {
     out.push('>');
 
     let has_body = !node.script.is_empty()
+        || !node.part_files.is_empty()
         || field_text.is_some()
         || !array_props.is_empty()
         || !node.children.is_empty();
@@ -186,6 +187,16 @@ fn write_node(node: &PartNode, depth: usize, out: &mut String) {
     out.push('\n');
     if !node.script.is_empty() {
         write_script(&node.script, out);
+    }
+    // Copies of the part files the stack uses (PRT-8): each an element
+    // holding the file's script, so it reads like any other script.
+    for (name, source) in &node.part_files {
+        out.push_str(&format!(
+            "{indent}  <xt-partfile name=\"{}\">\n",
+            escape_attr(name)
+        ));
+        write_script(source, out);
+        out.push_str(&format!("{indent}  </xt-partfile>\n"));
     }
     for (key, value) in array_props {
         write_array_prop(&key, value, &indent, out);
@@ -449,6 +460,27 @@ impl<'a> Reader<'a> {
                 return Ok(());
             }
         }
+        if name == "xt-partfile" {
+            let file = attr(&attrs, "name")
+                .map(str::trim)
+                .filter(|n| !n.is_empty())
+                .ok_or_else(|| self.error("An <xt-partfile> needs a name"))?
+                .to_string();
+            if self.open.last().map(|o| o.node.kind.as_str()) != Some("stack") {
+                return Err(self.error("An <xt-partfile> must be directly inside the <xt-stack>"));
+            }
+            self.open.push(Open {
+                node: PartNode {
+                    kind: "partfile".to_string(),
+                    props: vec![("name".to_string(), Value::from(file))],
+                    ..PartNode::default()
+                },
+                tag: name,
+                line,
+                lines: None,
+            });
+            return Ok(());
+        }
         if let Some(kind) = name.strip_prefix("xt-") {
             let kind = KINDS
                 .iter()
@@ -568,6 +600,14 @@ impl<'a> Reader<'a> {
             }
         }
         open.node.props.sort_by(|a, b| a.0.cmp(&b.0));
+        if open.tag == "xt-partfile" {
+            let name = open.node.props[0].1.text().to_string();
+            if let Some(parent) = self.open.last_mut() {
+                parent.node.part_files.push((name, open.node.script));
+                parent.node.part_files.sort();
+            }
+            return Ok(());
+        }
         match self.open.last_mut() {
             Some(parent) => parent.node.children.push(open.node),
             None => {

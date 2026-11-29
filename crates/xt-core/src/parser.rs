@@ -1459,6 +1459,13 @@ impl Parser {
                 let language = self.take_word()?.to_lowercase();
                 Ok(StmtKind::Do { script, language })
             }
+            // `start using file "x.xtpart"`, `stop using file ...` (PRT-7)
+            "start" | "stop" if self.is_word_at(1, "using") && self.is_word_at(2, "file") => {
+                let start = self.is_word("start");
+                self.pos += 3;
+                let path = self.parse_expr()?;
+                Ok(StmtKind::UsingFile { path, start })
+            }
             "create" if self.is_word_at(1, "menu") => {
                 self.pos += 2;
                 Ok(StmtKind::Menu(MenuCmd::Create(self.parse_primary()?)))
