@@ -468,9 +468,9 @@ fn binary_headers_are_read_and_refused_with_clear_reasons() {
     // Past a good header, a file cut short is an error, not a panic.
     let err = decode(&stack(b"REVO8100", 3)).unwrap_err();
     assert!(err.message.contains("ends too soon"), "{}", err.message);
-    // Formats older than 7000 aren't read yet, and say so.
+    // Older formats are read too (OXT-8); this one is cut short as well.
     let old = decode(&stack(b"REVO5500", 3)).unwrap_err();
-    assert!(old.message.contains("format 5500"), "{}", old.message);
+    assert!(old.message.contains("ends too soon"), "{}", old.message);
     // The MetaCard header, and one damaged by a text-mode transfer.
     let mut mc = b"#!/bin/sh\n# MetaCard 2.4 stack\n".to_vec();
     mc.resize(255, 0);
@@ -674,4 +674,78 @@ mod oxt_samples {
         let card = bg.children.iter().find(|c| c.kind == "card").unwrap();
         assert!(card.background.is_some() && card.children.is_empty());
     }
+}
+
+#[test]
+fn an_older_format_stack_reads_8_bit_text_and_inline_properties() {
+    // OXT-8: format 2700, built by hand from the document's layout:
+    // legacy strings (u16 length counting a NUL), MacRoman text, and the
+    // unnamed custom property set inline in the object header.
+    fn legacy(b: &mut Vec<u8>, bytes: &[u8]) {
+        if bytes.is_empty() {
+            b.extend([0, 0]);
+            return;
+        }
+        b.extend(((bytes.len() + 1) as u16).to_be_bytes());
+        b.extend(bytes);
+        b.push(0);
+    }
+    fn header(b: &mut Vec<u8>, tag: u8, id: u32, name: &[u8], flags: u32, af: u16) {
+        b.push(tag);
+        b.extend(id.to_be_bytes());
+        legacy(b, name);
+        b.extend(flags.to_be_bytes());
+        b.extend([0, 0, 0, 0]); // no colors
+        b.extend(af.to_be_bytes());
+        b.extend([0, 10, 0, 20, 0, 100, 0, 24]); // rect
+    }
+    let mut b = b"REVO2700".to_vec();
+    b.extend([1, 2, 0, 0]); // MacRoman, not a Home stack, legacy string
+    header(&mut b, 3, 1005, b"Old", 0, 0);
+    b.push(0); // restrictions
+    b.extend([0, 0, 0, 0]); // two empty legacy strings
+    b.extend([0, 0, 0, 0]); // icon
+    legacy(&mut b, b""); // externals
+    b.extend([0, 0]); // no fonts
+    header(&mut b, 4, 1002, b"", 0, 0);
+    b.push(0);
+    b.push(7);
+    b.extend(1003u32.to_be_bytes()); // the button is on the card
+                                     // A button named "Café" (MacRoman 0x8E is é), labelled, with a custom
+                                     // property score = 42 in its header.
+    header(
+        &mut b,
+        8,
+        1003,
+        b"Caf\x8e",
+        (1 << 21) | (1 << 11) | (1 << 18),
+        0x8000,
+    );
+    b.extend(1u32.to_be_bytes());
+    b.push(6);
+    b.extend(b"score\0");
+    b.extend(2u16.to_be_bytes());
+    b.extend(b"42");
+    b.push(0); // restrictions
+    legacy(&mut b, b"Hi"); // label
+    b.extend([0; 8]); // margins
+    legacy(&mut b, b""); // menu name
+    b.extend([1, 0]); // family and menuButton, menuMode
+    legacy(&mut b, b""); // accelerator text
+    b.extend([0, 0, 0, 0]); // key, modifiers, mnemonic
+    b.push(0); // the end
+    let stack = decode(&b).unwrap_or_else(|e| panic!("{}", e.message));
+    let card = stack.children.iter().find(|c| c.kind == "card").unwrap();
+    let button = &card.children[0];
+    let get = |k: &str| {
+        button
+            .props
+            .iter()
+            .find(|(n, _)| n == k)
+            .map(|(_, v)| v.text().to_string())
+    };
+    assert_eq!(get("name").as_deref(), Some("Café"));
+    assert_eq!(get("label").as_deref(), Some("Hi"));
+    assert_eq!(get("score").as_deref(), Some("42"));
+    assert_eq!(get("rect").as_deref(), Some("10,20,110,44"));
 }

@@ -1542,6 +1542,23 @@ impl Parser {
                 Ok(StmtKind::Do { script, language })
             }
             // `start using file "x.xtpart"`, `stop using file ...` (PRT-7)
+            // `start using stack "Lib"` (LIB-7)
+            "start" | "stop" if self.is_word_at(1, "using") && !self.is_word_at(2, "file") => {
+                let start = self.is_word("start");
+                self.pos += 2;
+                let target = self.parse_object_operand()?;
+                Ok(StmtKind::UsingStack { target, start })
+            }
+            // `choose browse tool`, `choose pointer tool` (TL-1)
+            "choose" if (1..4).any(|k| self.is_word_at(k, "tool")) => {
+                self.pos += 1;
+                let mut words = Vec::new();
+                while !self.is_word("tool") {
+                    words.push(self.take_word()?.to_lowercase());
+                }
+                self.pos += 1;
+                Ok(StmtKind::Choose(format!("{} tool", words.join(" "))))
+            }
             "start" | "stop" if self.is_word_at(1, "using") && self.is_word_at(2, "file") => {
                 let start = self.is_word("start");
                 self.pos += 3;
@@ -2911,6 +2928,8 @@ impl Parser {
                 | "casesensitive"
                 | "wholematches"
                 | "lockscreen"
+                | "tool"
+                | "stacksinuse"
                 | "mouseloc"
                 | "mouseh"
                 | "mousev"

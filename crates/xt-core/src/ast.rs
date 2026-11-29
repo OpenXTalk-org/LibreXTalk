@@ -534,6 +534,13 @@ pub enum StmtKind {
         url: Expr,
         append: bool,
     },
+    /// `start using stack "Lib"`, `stop using stack "Lib"` (LIB-7).
+    UsingStack {
+        target: ObjSpec,
+        start: bool,
+    },
+    /// `choose browse tool` (TL-1).
+    Choose(String),
     /// `start player "x"`, `stop player "x"` (PRT-11).
     StartStop {
         target: ObjSpec,
