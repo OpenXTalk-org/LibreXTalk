@@ -4,8 +4,9 @@
 //! - DIC-1: every entry has a well-formed header, and its file is named
 //!   `<name>.<type>.md` (with the name's slug).
 //! - DIC-2: everything the engine knows has an entry: every built-in
-//!   function, built-in property, standard-library handler, and statement
-//!   word (by its name or one of its synonyms).
+//!   function, built-in property, standard-library handler, native
+//!   standard-library function, and statement word (by its name or one of
+//!   its synonyms).
 //! - DIC-3: every example runs. An example followed by an `output` block
 //!   must show exactly those lines; one marked `xtalk norun` is not run.
 //!
@@ -230,8 +231,13 @@ fn everything_the_engine_knows_has_an_entry() {
     for name in xt_core::names::properties() {
         want("property", name);
     }
-    for name in Interpreter::new().library_handlers() {
+    let mut engine = Interpreter::new();
+    xt_compress::register(&mut engine);
+    for name in engine.library_handlers() {
         want("library handler", &name);
+    }
+    for name in engine.native_functions() {
+        want("native function", &name);
     }
     for name in STATEMENTS {
         want("statement", name);
@@ -293,7 +299,9 @@ fn every_example_runs_and_shows_what_it_says() {
                 continue;
             }
             ran += 1;
+            // An engine as `xt` has it, with the native modules (LIB-6).
             let mut interp = Interpreter::new();
+            xt_compress::register(&mut interp);
             let mut host = Examples::default();
             if let Err(err) = interp.run_source(script, &mut host) {
                 failures.push(format!("{}: example failed: {}", e.file, err.message));

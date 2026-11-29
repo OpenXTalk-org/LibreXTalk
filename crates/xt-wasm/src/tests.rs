@@ -333,3 +333,10 @@ fn the_page_reports_the_pointer() {
         r#"{"status":"finished","messages":["12,30 12,30 down"]}"#
     );
 }
+
+#[test]
+fn the_web_engine_has_compression() {
+    let mut e = Engine::new();
+    e.load("put decompress(compress(\"packed\"))");
+    assert_eq!(e.run(NOW), r#"{"status":"finished","messages":["packed"]}"#);
+}

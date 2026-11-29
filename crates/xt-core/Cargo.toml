@@ -3,3 +3,8 @@ name = "xt-core"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+
+# Only for the dictionary test (tests/dictionary.rs), which runs every
+# example in an engine with the standard native modules, as `xt` has.
+[dev-dependencies]
+xt-compress = { path = "../xt-compress" }

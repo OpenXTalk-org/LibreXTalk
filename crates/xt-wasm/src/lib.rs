@@ -183,10 +183,21 @@ impl Host for WebHost {
 }
 
 /// One engine and its web host.
-#[derive(Default)]
 pub struct Engine {
     interp: Interpreter,
     host: WebHost,
+}
+
+impl Default for Engine {
+    fn default() -> Self {
+        let mut interp = Interpreter::new();
+        // Native standard-library modules (LIB-6).
+        xt_compress::register(&mut interp);
+        Engine {
+            interp,
+            host: WebHost::default(),
+        }
+    }
 }
 
 impl Engine {

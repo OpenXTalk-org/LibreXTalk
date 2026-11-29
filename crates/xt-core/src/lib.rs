@@ -31,7 +31,9 @@ mod tests;
 
 pub use ast::*;
 pub use error::XtError;
-pub use interp::{format_number, DialogRequest, Host, HostReply, Interpreter, Pending, Status};
+pub use interp::{
+    format_number, DialogRequest, Host, HostReply, Interpreter, NativeFn, Pending, Status,
+};
 pub use objects::PartNode;
 
 /// The names the engine knows, for documentation checks (DIC-2).

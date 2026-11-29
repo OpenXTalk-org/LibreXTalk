@@ -365,6 +365,8 @@ fn run_file(path: &str, allow_shell: bool) {
         }
     };
     let mut interp = Interpreter::new();
+    // Native standard-library modules (LIB-6).
+    xt_compress::register(&mut interp);
     let mut host = StdoutHost {
         allow_shell,
         system_colors: None,
@@ -397,6 +399,8 @@ fn repl() {
     println!("xt 0.0.7. Type :help for help, :quit to leave.");
 
     let mut interp = Interpreter::new();
+    // Native standard-library modules (LIB-6).
+    xt_compress::register(&mut interp);
     // At the prompt you are the one typing, so shell commands are allowed.
     let mut host = StdoutHost {
         allow_shell: true,
@@ -463,6 +467,7 @@ fn repl() {
                 }
                 ":library" => {
                     println!("{}", interp.library_handlers().join(", "));
+                    println!("native: {}", interp.native_functions().join(", "));
                     continue;
                 }
                 ":vars" => {

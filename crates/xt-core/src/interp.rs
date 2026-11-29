@@ -361,12 +361,18 @@ impl Frame {
     }
 }
 
+/// A native function in the standard library (LIB-6).
+pub type NativeFn = Rc<dyn Fn(&[Value]) -> Result<Value, XtError>>;
+
 pub struct Interpreter {
     /// Handlers by lowercase name.
     handlers: HashMap<String, Rc<Handler>>,
     /// The standard library's handlers (5.3): after `handlers` in the
     /// message path, and out of reach of scripts.
     library: HashMap<String, Rc<Handler>>,
+    /// Native functions added to the standard library by Rust modules
+    /// (LIB-6), by lowercase name, with the name as registered.
+    natives: HashMap<String, (String, NativeFn)>,
     /// Messages sent `in` some time, not yet due (TMR-1).
     timers: Vec<Timer>,
     next_timer: u64,
@@ -439,6 +445,7 @@ impl Interpreter {
             world,
             handlers: HashMap::new(),
             library,
+            natives: HashMap::new(),
             timers: Vec::new(),
             next_timer: 1,
             globals: HashMap::new(),
@@ -1753,6 +1760,17 @@ impl Interpreter {
             None => {
                 // `JSONToArray` and `ArrayToJSON` take and give whole
                 // values, so they are not among the text-only built-ins.
+                // A native standard-library function (LIB-6).
+                if let Some((_, function)) = self.natives.get(&name.to_lowercase()) {
+                    let function = Rc::clone(function);
+                    let value = function(&args)?;
+                    if wants_value {
+                        self.push(value);
+                    } else {
+                        self.result = value;
+                    }
+                    return Ok(());
+                }
                 if wants_value {
                     if let Some(value) = json_function(name, &args)? {
                         self.push(value);
@@ -1973,6 +1991,28 @@ impl Interpreter {
     /// The names of the standard library's handlers, sorted (LIB-1).
     pub fn library_handlers(&self) -> Vec<String> {
         let mut names: Vec<String> = self.library.values().map(|h| h.name.clone()).collect();
+        names.sort_by_key(|n| n.to_lowercase());
+        names
+    }
+
+    /// Add a native function to the standard library (LIB-6): a Rust
+    /// module, such as compression, that scripts call like any function.
+    /// It is found after the message path, the loaded handlers, and the
+    /// library's xTalk handlers, and before the built-in functions, so a
+    /// script's own handler of the same name still wins. Registering a name
+    /// again replaces it. The function gets the arguments as whole values.
+    pub fn register_native(
+        &mut self,
+        name: &str,
+        function: impl Fn(&[Value]) -> Result<Value, XtError> + 'static,
+    ) {
+        self.natives
+            .insert(name.to_lowercase(), (name.to_string(), Rc::new(function)));
+    }
+
+    /// The names of the registered native functions, sorted (LIB-6).
+    pub fn native_functions(&self) -> Vec<String> {
+        let mut names: Vec<String> = self.natives.values().map(|(n, _)| n.clone()).collect();
         names.sort_by_key(|n| n.to_lowercase());
         names
     }
