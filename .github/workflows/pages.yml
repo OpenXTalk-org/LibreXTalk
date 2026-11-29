@@ -35,13 +35,14 @@ jobs:
           node-version: 22
       - run: cargo build --locked -p xt-wasm --profile wasm-release --target wasm32-unknown-unknown
       # Only publish a build whose browser tests pass.
-      - run: node --test crates/xt-wasm/js/test.mjs web/test.mjs web/bundle.test.mjs web/backend.test.mjs
+      - run: node --test crates/xt-wasm/js/test.mjs web/test.mjs web/bundle.test.mjs web/backend.test.mjs web/dictionary.test.mjs
       - name: Assemble the site
         run: |
           export XT_BUILD_LABEL="test build ${GITHUB_SHA:0:7}"
           mkdir -p _site/engine
           node tools/bundle.mjs _site/index.html
           cp _site/index.html _site/librextalk.html
+          node tools/dictionary.mjs _site/dictionary.html
           cp target/wasm32-unknown-unknown/wasm-release/xt_wasm.wasm _site/engine/
           cp crates/xt-wasm/js/xt.mjs _site/engine/
       - uses: actions/upload-pages-artifact@v3

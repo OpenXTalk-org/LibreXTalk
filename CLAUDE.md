@@ -35,6 +35,7 @@ These came after the first version of this file and change or extend it. Details
 23. **Menus: menu buttons and menubars as in LiveCode, plus HyperCard's menu syntax and messages** (2026-11-28): menu buttons, and menubars made of a group of menu buttons, matching LiveCode; and, for HyperTalk compatibility where possible, HyperCard's `create menu`, `put ... into menu ... with menuMessages ...`, `doMenu`, and the `doMenu` and menu messages (5.24).
 24. **First-class light and dark themes** (2026-11-29): the card surface and every part's colors follow `the systemAppearance`. Unset colors are **inherited** along the owner chain and finally from the **theme**: the operating system's own colors where the host can read them (for example the macOS system color lists, `NSColorList`), or, where there are none (the browser without system colors, the Wii, headless), **generic light and dark defaults** built into the engine, chosen by `the systemAppearance`. Color properties on the standard parts must work first; today only graphics have them (5.25).
 25. **American English spellings are the default** (2026-11-29): canonical names of properties, commands, functions, and messages use American spelling (`color`, `foreColor`, `colorNames`, `answer color`). British spellings (`colour`, `backgroundColour`) are accepted as synonyms where they are common, and are always stored, saved, listed, and reported under the American name.
+26. **A syntax dictionary in the repository** (2026-11-29): `docs/dictionary/`, one Markdown file per entry (`<name>.<type>.md`), each with a header giving its type, the layer that implements it, its status, synonyms, rule IDs, and compatibility, then syntax, description, and examples. The examples are tests, and a coverage test fails when the engine knows a name the dictionary doesn't (DIC-1 to DIC-3). `tools/dictionary.mjs` builds the searchable page published beside the test build. It is the start of the formal syntax dictionary; entries are written fresh, never copied from LiveCode's or OXT's dictionaries.
 
 ---
 
@@ -942,13 +943,16 @@ node tools/bundle.mjs               # one file that runs from disk: target/web/l
 node --test web/bundle.test.mjs
 node --test web/backend.test.mjs
 node --test web/browser.test.mjs   # real clicks in headless Chrome (skipped without Chrome)
+cargo test -p xt-core --test dictionary   # the dictionary: headers, coverage, examples (DIC-1 to DIC-3)
+node tools/dictionary.mjs           # the dictionary page: target/web/dictionary.html
+node --test web/dictionary.test.mjs
 ```
 
 - Tests are whole-script tests in `crates/xt-core/src/tests.rs`, using a `Capture` host that records messages, sleeps, prompts, and scripted answers. Wait tests do not really sleep. A `Silent` host checks the default-deny shell rule. Add a test for every rule.
 - Style: plain Rust, owned `String`s and `Vec`s where it keeps the code simple, no `unsafe`, no `unwrap` in library code except where an invariant is documented. Comments explain why. Spec rule IDs (`CHK-4`, `HND-12`) appear in comments where a rule is implemented.
 - Errors are `XtError` with a human message. Syntax errors carry line and column and the CLI prints the source line with a caret.
 - Do not add dependencies to `xt-core` without discussion. The CLI depends on `rustyline` (MIT).
-- When behavior changes, update the spec document, the tests, `README.md`, and the examples together.
+- When behavior changes, update the spec document, the tests, `README.md`, the examples, and **the dictionary** (`docs/dictionary/`) together. New syntax needs a dictionary entry, or `cargo test` fails (DIC-2).
 
 **Known fragile spots to check first if compilation fails**: nested constant tables and lifetimes in `parser.rs` (`LEVELS`), the `Base<'_>` and borrowed `&ChunkSel` lists in `compile.rs` (`flatten_target`), borrow-checker interactions in `interp.rs` (`try_catch`, `call`, `find_object`, `pass_message`, the `DoShell` polling), the `try_parse_object` and `try_parse_chunk` backtracking in `parser.rs`, and the `rustyline` version in `crates/xt-cli/Cargo.toml` (written as `"18"`; run `cargo add rustyline` if the API moved).
 

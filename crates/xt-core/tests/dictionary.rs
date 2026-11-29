@@ -1,0 +1,310 @@
+//! The syntax dictionary (`docs/dictionary/`, rules DIC-1 to DIC-3) is
+//! checked against the engine on every test run:
+//!
+//! - DIC-1: every entry has a well-formed header, and its file is named
+//!   `<name>.<type>.md` (with the name's slug).
+//! - DIC-2: everything the engine knows has an entry: every built-in
+//!   function, built-in property, standard-library handler, and statement
+//!   word (by its name or one of its synonyms).
+//! - DIC-3: every example runs. An example followed by an `output` block
+//!   must show exactly those lines; one marked `xtalk norun` is not run.
+//!
+//! The files are read from disk, so this test is skipped for WebAssembly.
+#![cfg(not(target_family = "wasm"))]
+
+use std::collections::{BTreeMap, HashSet};
+use std::fs;
+use std::path::PathBuf;
+use std::time::Duration;
+
+use xt_core::{Host, Interpreter};
+
+const TYPES: &[&str] = &[
+    "command", "function", "property", "message", "keyword", "control", "operator", "constant",
+    "object", "chunk",
+];
+const LAYERS: &[&str] = &[
+    "core syntax",
+    "engine",
+    "object model",
+    "standard library",
+    "host",
+    "backend",
+];
+const STATUSES: &[&str] = &["built", "partial", "planned"];
+
+/// Statement words the parser knows. Keep in step with `parse_simple` and
+/// `parse_statement` in `parser.rs`.
+const STATEMENTS: &[&str] = &[
+    "put",
+    "get",
+    "set",
+    "add",
+    "subtract",
+    "multiply",
+    "divide",
+    "delete",
+    "global",
+    "local",
+    "wait",
+    "do",
+    "send",
+    "cancel",
+    "pass",
+    "return",
+    "exit",
+    "throw",
+    "answer",
+    "ask",
+    "create",
+    "go",
+    "show",
+    "hide",
+    "split",
+    "combine",
+    "save",
+    "open",
+    "close",
+    "toplevel",
+    "modeless",
+    "palette",
+    "modal",
+    "enable",
+    "disable",
+    "doMenu",
+    "if",
+    "repeat",
+    "switch",
+    "break",
+    "try",
+    "on",
+    "function",
+    "getProp",
+    "setProp",
+    "next repeat",
+];
+
+struct Entry {
+    file: String,
+    fields: BTreeMap<String, String>,
+    body: String,
+}
+
+impl Entry {
+    fn get(&self, key: &str) -> &str {
+        self.fields.get(key).map(String::as_str).unwrap_or("")
+    }
+    /// The name and its synonyms, lowercase.
+    fn names(&self) -> Vec<String> {
+        let mut all = vec![self.get("name").to_lowercase()];
+        all.extend(
+            self.get("synonyms")
+                .split(',')
+                .map(|s| s.trim().to_lowercase())
+                .filter(|s| !s.is_empty()),
+        );
+        all
+    }
+}
+
+fn dictionary_dir() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../docs/dictionary")
+}
+
+fn read_entries() -> Vec<Entry> {
+    let mut entries = Vec::new();
+    for item in fs::read_dir(dictionary_dir()).expect("docs/dictionary exists") {
+        let path = item.expect("a directory entry").path();
+        let file = path
+            .file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .to_string();
+        if !file.ends_with(".md") || file == "README.md" {
+            continue;
+        }
+        // Windows checkouts may turn line endings into CRLF.
+        let text = fs::read_to_string(&path)
+            .expect("an entry can be read")
+            .replace("\r\n", "\n");
+        let rest = text
+            .strip_prefix("---\n")
+            .unwrap_or_else(|| panic!("{file}: must start with a --- header"));
+        let (header, body) = rest
+            .split_once("\n---\n")
+            .unwrap_or_else(|| panic!("{file}: the header must end with ---"));
+        let mut fields = BTreeMap::new();
+        for line in header.lines() {
+            let (key, value) = line
+                .split_once(':')
+                .unwrap_or_else(|| panic!("{file}: bad header line {line:?}"));
+            fields.insert(key.trim().to_string(), value.trim().to_string());
+        }
+        entries.push(Entry {
+            file,
+            fields,
+            body: body.to_string(),
+        });
+    }
+    entries.sort_by(|a, b| a.file.cmp(&b.file));
+    entries
+}
+
+/// The slug of a name, for its file name: symbols spelled out.
+fn slug(name: &str) -> String {
+    let spelled = match name {
+        "=" => "equals",
+        "<>" => "not-equals",
+        "<" => "less-than",
+        ">" => "greater-than",
+        "<=" => "less-or-equal",
+        ">=" => "greater-or-equal",
+        "&" => "concatenate",
+        "&&" => "concatenate-with-space",
+        "+" => "plus",
+        "-" => "minus",
+        "*" => "times",
+        "/" => "divided-by",
+        other => other,
+    };
+    spelled.replace(' ', "-")
+}
+
+#[test]
+fn every_entry_is_well_formed() {
+    let entries = read_entries();
+    assert!(
+        entries.len() > 100,
+        "the dictionary has {} entries",
+        entries.len()
+    );
+    let mut seen = HashSet::new();
+    for e in &entries {
+        let f = &e.file;
+        for key in ["name", "type", "layer", "status"] {
+            assert!(!e.get(key).is_empty(), "{f}: missing {key}");
+        }
+        assert!(
+            TYPES.contains(&e.get("type")),
+            "{f}: unknown type {}",
+            e.get("type")
+        );
+        assert!(
+            STATUSES.contains(&e.get("status")),
+            "{f}: unknown status {}",
+            e.get("status")
+        );
+        for layer in e.get("layer").split(',').map(str::trim) {
+            assert!(LAYERS.contains(&layer), "{f}: unknown layer {layer}");
+        }
+        let expected = format!("{}.{}.md", slug(e.get("name")), e.get("type"));
+        assert_eq!(f, &expected, "file name");
+        assert!(
+            seen.insert(expected),
+            "{f}: two entries with one name and type"
+        );
+        assert!(e.body.contains("## Syntax"), "{f}: no Syntax section");
+    }
+}
+
+#[test]
+fn everything_the_engine_knows_has_an_entry() {
+    let entries = read_entries();
+    let known: HashSet<String> = entries.iter().flat_map(Entry::names).collect();
+    let mut missing = Vec::new();
+    let mut want = |what: &str, name: &str| {
+        if !known.contains(&name.to_lowercase()) {
+            missing.push(format!("{what} {name}"));
+        }
+    };
+    for name in xt_core::names::builtin_functions() {
+        want("function", name);
+    }
+    for name in xt_core::names::properties() {
+        want("property", name);
+    }
+    for name in Interpreter::new().library_handlers() {
+        want("library handler", &name);
+    }
+    for name in STATEMENTS {
+        want("statement", name);
+    }
+    assert!(
+        missing.is_empty(),
+        "no dictionary entry for:\n{}",
+        missing.join("\n")
+    );
+}
+
+/// A host for the examples: it records what `put` shows, and its clock
+/// moves on by the time it "sleeps", so timers come due at once.
+#[derive(Default)]
+struct Examples {
+    out: Vec<String>,
+    slept: Duration,
+}
+
+impl Host for Examples {
+    fn message(&mut self, text: &str) {
+        self.out.push(text.to_string());
+    }
+    fn sleep(&mut self, d: Duration) {
+        self.slept += d;
+    }
+    fn now(&mut self) -> Duration {
+        Duration::from_secs(1_000_000) + self.slept
+    }
+}
+
+/// The fenced blocks of a body: (info string, text).
+fn blocks(body: &str) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    let mut lines = body.lines();
+    while let Some(line) = lines.next() {
+        if let Some(info) = line.strip_prefix("```") {
+            let mut text = Vec::new();
+            for inner in lines.by_ref() {
+                if inner.starts_with("```") {
+                    break;
+                }
+                text.push(inner);
+            }
+            out.push((info.trim().to_string(), text.join("\n")));
+        }
+    }
+    out
+}
+
+#[test]
+fn every_example_runs_and_shows_what_it_says() {
+    let mut failures = Vec::new();
+    let mut ran = 0;
+    for e in read_entries() {
+        let all = blocks(&e.body);
+        for (i, (info, script)) in all.iter().enumerate() {
+            if info != "xtalk" {
+                continue;
+            }
+            ran += 1;
+            let mut interp = Interpreter::new();
+            let mut host = Examples::default();
+            if let Err(err) = interp.run_source(script, &mut host) {
+                failures.push(format!("{}: example failed: {}", e.file, err.message));
+                continue;
+            }
+            if let Some((next, expected)) = all.get(i + 1) {
+                if next == "output" {
+                    // A `put` of text with line breaks shows several lines.
+                    let shown = host.out.join("\n");
+                    let got: Vec<&str> = shown.lines().collect();
+                    let want: Vec<&str> = expected.lines().collect();
+                    if got != want {
+                        failures.push(format!("{}: expected {:?}, got {:?}", e.file, want, got));
+                    }
+                }
+            }
+        }
+    }
+    assert!(ran > 100, "only {ran} examples ran");
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}

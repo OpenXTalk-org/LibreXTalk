@@ -1,0 +1,44 @@
+---
+name: borderColor
+type: property
+layer: object model
+status: built
+synonyms: borderColour
+rules: CLR-1 to CLR-5, PRP-8, THM-1
+compat: LiveCode
+platforms: all
+---
+
+# borderColor
+
+The color of the border. Empty means inherit from the owner. Applies to: every object except clips.
+
+## Syntax
+
+```syntax
+the borderColor of <object>
+set the borderColor of <object> to <value>
+```
+
+## Description
+
+A color is a name (`navy`, `Light Steel Blue`, `gray50`), hexadecimal (`#F00`, `#FF0000`, `#FF000080`), whole numbers 0 to 255 (`255,0,0`, with alpha `255,0,0,128`), or ratios 0.0 to 1.0 when any part has a decimal point (`1.0,0,0,0.5`). It reads back as written. Setting it to empty makes it inherit again; `the effective` gives the color used.
+
+## Examples
+
+```xtalk
+create button "B"
+set the borderColor of button "B" to "navy"
+put the borderColor of button "B"
+set the borderColor of button "B" to empty
+put "[" & the borderColor of button "B" & "]"
+```
+
+```output
+navy
+[]
+```
+
+## Related
+
+[`effective`](effective.keyword.md), [`colorNames`](colorNames.function.md)

@@ -49,6 +49,12 @@ const NAMES: &[&str] = &[
     "params",
 ];
 
+/// The names of the native built-in functions, lowercase (for the
+/// dictionary's coverage check, DIC-2).
+pub fn names() -> &'static [&'static str] {
+    NAMES
+}
+
 pub fn is_builtin(name: &str) -> bool {
     NAMES.contains(&name.to_lowercase().as_str())
 }
