@@ -30,6 +30,7 @@ use crate::parser::parse_script;
 pub const MODULES: &[(&str, &str)] = &[
     ("system", include_str!("stdlib/system.xt")),
     ("menus", include_str!("stdlib/menus.xt")),
+    ("keys", include_str!("stdlib/keys.xt")),
 ];
 
 /// Compile every module into one table of trusted handlers, by lowercase

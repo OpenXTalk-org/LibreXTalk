@@ -434,6 +434,22 @@ function fieldMessages(el, ref, events) {
     events.send(ref, el.value === before ? "exitField" : "closeField");
   });
   el.addEventListener("keydown", async (e) => {
+    if (e.key === "Tab" && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      // tabKey (KEY-1): unless a handler refuses it, focus moves to the
+      // next field on the card (Shift-Tab: the previous), wrapping around.
+      e.preventDefault();
+      const back = e.shiftKey;
+      const passed = await events.key(ref, "tabKey", []);
+      if (!passed) return;
+      const doc = el.ownerDocument;
+      const here = el.isConnected ? el : doc.querySelector(`[data-ref="${CSS.escape(ref)}"]`);
+      const card = here?.closest(".xt-card");
+      if (!card) return;
+      const fields = [...card.querySelectorAll(".xt-field")].filter((f) => !f.hidden && !f.disabled);
+      const at = fields.indexOf(here);
+      if (fields.length) fields[(at + (back ? -1 : 1) + fields.length) % fields.length].focus();
+      return;
+    }
     if (el.readOnly || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
     const typed = e.key === "Enter" ? "\n" : e.key.length === 1 ? e.key : null;
     if (typed === null) return;
