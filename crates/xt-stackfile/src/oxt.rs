@@ -161,10 +161,13 @@ pub fn read_header(bytes: &[u8]) -> Result<Header, XtError> {
     }
     let charset = *bytes.get(at).ok_or_else(corrupted)?;
     let home = *bytes.get(at + 1).ok_or_else(corrupted)?;
-    // A legacy empty string (u16 0), and two more for an old Home stack.
-    let mut stack_at = at + 4;
-    if home == 1 {
-        stack_at += 4;
+    // A legacy string (once the stackFiles list: empty in new files, but
+    // observed holding it in MetaCard 2.0 files), and two more for an old
+    // Home stack. Each is a u16 length and that many bytes.
+    let mut stack_at = at + 2;
+    for _ in 0..if home == 1 { 3 } else { 1 } {
+        let n = bytes.get(stack_at..stack_at + 2).ok_or_else(corrupted)?;
+        stack_at += 2 + usize::from(u16::from_be_bytes([n[0], n[1]]));
     }
     match bytes.get(stack_at) {
         Some(3) => {}
