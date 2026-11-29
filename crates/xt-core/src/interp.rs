@@ -3304,6 +3304,19 @@ impl Interpreter {
         let (stack, scripts) = self.world.import_stack(tree)?;
         for (id, text) in scripts {
             if let Err(e) = self.set_script(id, &text) {
+                if tree.imported {
+                    // OXT-6: keep the text, note why it doesn't run yet.
+                    let which = self.world.name_form(id, "name").unwrap_or_default();
+                    if let Some(obj) = self.world.get_mut(id) {
+                        obj.props
+                            .insert("script".to_string(), Value::from(text.as_str()));
+                    }
+                    notes.push(format!(
+                        "The script of {which} doesn't run in libreXTalk yet; its text was kept ({})",
+                        e.message.trim_start_matches("The script has an error ")
+                    ));
+                    continue;
+                }
                 let which = self.world.ref_string(id).unwrap_or_default();
                 self.world.delete(stack);
                 return Err(XtError::new(format!(

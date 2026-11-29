@@ -28,6 +28,47 @@ Two clean-room ways to close it:
 1. **An addendum from the document's author** listing those bits and the `FDATA` layout. Documentation again, so it fits the rules. Preferred.
 2. **Observation** (CLEANROOM rule 1): make small stacks in OpenXTalk Beyond (installed on the maintainer's Mac), one property at a time, and compare the bytes; record product, version, and date for each finding.
 
+## 3a. Observed (2026-11-29)
+
+From 41 sample stacks made by `tools/oxt-samples.livecodescript` in **OpenXTalk Beyond 0.2.8-dp.2 (build 2026.1119.2314)** on macOS, all format 7000, each differing from a plain one by a single property (CLEANROOM rule 1). Kept on the maintainer's Mac in `tools/OXTStackSamples/`; copies of the ones the tests use are in `crates/xt-stackfile/tests/oxt/`.
+
+**Common header, a detail the document leaves open:** after the color flags (`u16`) comes a `u16` count of colors, then that many (Color, color name); then the pattern-count-and-AF word.
+
+| Kind | Bit | Meaning | Data it adds (in tail order) |
+|---|---|---|---|
+| stack | 25 | title | the title string after the icon id |
+| button | 21 | `F_LABEL` | label string, after the icons |
+| button | 24 | `F_LABEL_WIDTH` | `u16`, after the label |
+| button | 23 | `F_MENU_STRING` | the menu text, after the menu name |
+| button | 26 | `F_MENU_LINES` | `u16`, after the menu mode |
+| button | 18 | showName | none |
+| button | 25 | `F_HAS_ICONS` (told apart from bit 17 by a real stack that sets 25 alone, 2026-11-29) | 5 × `u32` icon ids, first in the tail |
+| button | 17 | set with 25 by `set the icon` (probably showIcon) | none |
+| button | 22 | `F_NO_MARGINS` (from the same real stack) | the margins are left out |
+| button | 0-2 | style: 0 standard (default), 3 checkbox, 5 menu | none |
+| group | 21 | `F_LABEL` | label string |
+| group | 19 | `F_MARGINS` | 4 × `i16` |
+| group | 25 | `F_BOUNDING_RECT` | Rect |
+| group | 24 / 30 | set on a plain group; `backgroundBehavior` clears 24 and sets 30 | none |
+| field | 18 | lockText | none |
+| field | 26 | `F_TABS` | `u16` n + n × `u16`, after firstIndent |
+| image | 26 | `F_ANGLE` | `u16`, after xHot and yHot |
+| graphic | 20 | `F_DASHES` | `u16` n + n × `i8`, after the style's data |
+| graphic | 25 | `F_G_LABEL` | label string |
+| graphic | 0-2 | style: 0 rectangle (default), 4 oval (start and arc angle, `u16` each) | |
+| scrollbar | 14 | `F_SAVE_ATTS` | thumbPosition, thumbSize, lineIncrement, pageIncrement (`u16` each) |
+| scrollbar | 16 | `F_HAS_VALUES` | startValue, endValue (strings), numberFormat (3 × `u16`) |
+
+Also seen: margins of 0 are written as zeros (no flag), so `F_NO_MARGINS` wasn't observed; a button's tail after the margins is menu name, (menu string), `u8` family and menuButton, `u8` menuMode, (menuLines), accelerator text, `u16` key, `u8` modifiers, `u8` mnemonic, then its property sets and `OT_BDATA` records (`u32` card id, `u8` hilite); a field's `OT_FDATA` record is the `u32` card id followed directly by its paragraphs; a plain style run's flags are `0x27000008` (font index present, and inherit font, size, and style), its offset and length in UTF-16 units times two; the player's tail matches the document (empty filename, start and end times `0xFFFFFFFF`, rate `0x0CCCCCCC` for 1.0). The IDE adds a custom property set `cREVGeneral` holding `revUniqueID` to every control.
+
+**Still to observe:** a group with controls inside (real stacks with groups read correctly to the end, which suggests the layout is right); radio buttons and the other styles and menu modes; embedded images; clips.
+
+## 3b. Built: reading binary stacks (OXT-5, OXT-6)
+
+Format 7000 and later: the stack (name, rect, title as `label`, menubar, resizable, font table, script), cards with their `OT_PTR` lists, background groups (a card shows its first; others are noted), buttons (label, style standard/checkbox/menu, menu text, hilite, showName), fields (text from the shared or first per-card record; style runs noted), groups and their children, images (a file name, or GIF/JPEG/PNG bytes kept as the image's data), graphics (rectangle, oval, line size, label), scrollbars (values and thumb), players, widgets (a plain part, noted), colors and color names, custom properties (the unnamed set as properties; each named set as one array property), and scripts. Reading must end exactly at the end byte, or nothing is opened: a misread never drops the rest silently. Scripts that don't compile in libreXTalk are kept as text and listed (OXT-6), so a stack opens and its notes double as a compatibility list. Older formats (below 7000), clips, substacks, EPS, and palettes are refused or noted.
+
+Tried on three real stacks of the maintainer's (formats 7000 and 8100, up to 460 KB): all read to the end and open, with notes such as a tree-view widget, field scrollbars, substacks, and scripts using syntax libreXTalk lacks (`answer file ... with type "JSON Files|json|JSON"`, among others).
+
 ## 4. Next steps
 
 1. With the bits known: read the stack, cards (`OT_PTR` lists), groups and backgrounds, buttons, fields (plain text first, style runs noted as not kept), scrollbars, images (embedded PNG, GIF, and JPEG kept as they are), graphics, players, audio and video clips, custom property sets, and the font table. Each with notes for what isn't kept: EPS, magnify and color palettes, widgets without a libreXTalk kind, behaviors, styled text, substacks (until libreXTalk has them).

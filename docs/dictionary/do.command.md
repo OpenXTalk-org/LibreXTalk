@@ -23,7 +23,7 @@ do <script> as javascript | js [in <browser part>]
 
 ## Description
 
-`do` without `as` sees and changes the handler's variables, `me`, and parameters; a syntax error is a runtime error `try` can catch, and it can't define handlers. With `as shell` (or `sh`, `bash`, `zsh`, `dash`, `ksh`, `fish`, `csh`, `tcsh`, `powershell`, `pwsh`, `cmd`), the script runs in that shell while only this script pauses; the output goes in `it` and the exit status in `the result`. Shells are denied unless the host allows them.
+`do` without `as` sees and changes the handler's variables, `me`, and parameters; a syntax error is a runtime error `try` can catch, and it can't define handlers. With `as shell` (or `sh`, `bash`, `zsh`, `dash`, `ksh`, `fish`, `csh`, `tcsh`, `powershell`, `pwsh`, `cmd`, or `applescript`, which runs through `osascript` on macOS), the script runs in that shell while only this script pauses; the output goes in `it` and the exit status in `the result`. Shells are denied unless the host allows them.
 
 `as javascript` (or `as js`) runs the code in the page the stack is running in, when it runs in a browser: the value of its last expression goes in `the result` (a promise is waited for first; nothing is empty; an object or array comes back as JSON text), and a JavaScript error is an error `try` can catch. It needs user level 6 (the default) and a program that has JavaScript: the web page does; `xt` doesn't yet and says so. `in <browser part>` will run it inside a browser part's own page once browser parts exist; for now that is an error.
 

@@ -108,6 +108,10 @@ fn lex_line(
             i += 1;
         } else if c == '¬' {
             return Ok(true);
+        } else if c == '\\' && chars[i + 1..].iter().all(|c| c.is_whitespace()) {
+            // A backslash ending a line continues it too, as in LiveCode and
+            // OpenXTalk (LEX-10).
+            return Ok(true);
         } else if (c == '-' && next == Some('-')) || c == '#' {
             // A comment runs to the end of the line (spec LEX-7).
             break;
