@@ -324,3 +324,18 @@ go first card
   await page.waitFor(`document.querySelectorAll(".xt-window .xt-card").length === 1`, { what: "the effect to end", timeout: 4000 });
   assert.equal(await page.eval(`document.querySelector(".xt-card").dataset.ref`), "card id 4 of stack id 1");
 });
+
+test("at Browsing the person can't type into fields, but scripts still can", { skip }, async () => {
+  const page = await pageWith(`
+create field "F"
+set the rect of field "F" to "20,20,220,60"
+put "from a script" into field "F"
+set the userLevel to 1
+put the userLevel
+`);
+  await waitForMessage(page, "1");
+  assert.equal(await page.eval(`document.querySelector(".xt-field").readOnly`), true);
+  await page.click(".xt-field");
+  await page.key("x");
+  assert.equal(await page.eval(`document.querySelector(".xt-field").value`), "from a script");
+});

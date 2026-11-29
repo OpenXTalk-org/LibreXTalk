@@ -2372,6 +2372,7 @@ impl Parser {
                 | "clickh"
                 | "clickv"
                 | "mouse"
+                | "userlevel"
                 | "selectedtext"
                 | "selectedchunk"
                 | "selectedline"
