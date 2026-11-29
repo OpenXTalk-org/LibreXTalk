@@ -130,10 +130,14 @@ function describePart(part, originLeft, originTop) {
       d.value = Number(props.thumbposition ?? 0);
       d.vertical = String(props.orientation ?? "").toLowerCase() === "vertical";
       break;
-    case "image":
-      d.tag = props.filename ? "img" : "div";
-      if (props.filename) d.src = props.filename;
+    case "image": {
+      // The picture kept in the stack (a data: address from the engine,
+      // BIN-9), else the file it names.
+      const src = part.src || props.filename;
+      d.tag = src ? "img" : "div";
+      if (src) d.src = src;
       break;
+    }
     case "graphic": {
       d.tag = "div";
       const style = String(props.style ?? "rectangle").toLowerCase();

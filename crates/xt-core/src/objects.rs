@@ -228,6 +228,9 @@ const IMAGE_PROPS: &[PropDef] = &[
     pd("rect", "0,0,100,100"),
     pd("visible", "true"),
     pd("filename", ""),
+    // The picture's bytes (PNG, JPEG, GIF, WebP, or SVG), kept in the stack
+    // (BIN-8), as LiveCode keeps an image's text.
+    pd("text", ""),
 ];
 const GRAPHIC_PROPS: &[PropDef] = &[
     pd("rect", "0,0,100,100"),
@@ -1235,7 +1238,7 @@ impl World {
     pub fn get_prop_value(&self, id: ObjId, name: &str) -> Result<Value, XtError> {
         let obj = self.get(id).ok_or_else(gone)?;
         let key = canonical_prop(&name.to_lowercase());
-        if let Some(value) = obj.props.get(&key).filter(|v| v.is_array()) {
+        if let Some(value) = obj.props.get(&key).filter(|v| v.is_array() || v.is_data()) {
             return Ok(value.clone());
         }
         self.get_prop(id, name).map(Value::from)
@@ -1245,11 +1248,22 @@ impl World {
     /// array may only go into a custom property: built-in properties such as
     /// `rect` and `visible` are text, so an array there is an error (PRP-3).
     pub fn set_prop_value(&mut self, id: ObjId, name: &str, value: Value) -> Result<(), XtError> {
+        let key = canonical_prop(&name.to_lowercase());
+        let kind = self.get(id).ok_or_else(gone)?.kind;
+        // Binary data stays binary in custom properties and in an image's
+        // text (BIN-8); a built-in text property takes it as text.
+        if value.is_data() {
+            if is_builtin_prop(kind, &key) && !(kind == ObjKind::Image && key == "text") {
+                return self.set_prop(id, name, value.text());
+            }
+            if let Some(obj) = self.get_mut(id) {
+                obj.props.insert(key, value);
+            }
+            return Ok(());
+        }
         let Value::Array(_) = &value else {
             return self.set_prop(id, name, value.text());
         };
-        let key = canonical_prop(&name.to_lowercase());
-        let kind = self.get(id).ok_or_else(gone)?.kind;
         if is_builtin_prop(kind, &key) {
             return Err(XtError::new(format!(
                 "The {key} of {} can't be an array; only custom properties can hold arrays",

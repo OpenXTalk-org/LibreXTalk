@@ -146,7 +146,7 @@ fn write_node(node: &PartNode, depth: usize, out: &mut String) {
     let mut array_props = Vec::new();
     for (key, value) in props {
         let key = key.to_lowercase();
-        if value.is_array() {
+        if value.is_array() || value.is_data() {
             array_props.push((key, value));
             continue;
         }
@@ -205,6 +205,10 @@ fn write_node(node: &PartNode, depth: usize, out: &mut String) {
 /// changed. The element is unknown to browsers, so they show its text;
 /// that is harmless, and the planned preview script can hide it.
 fn write_array_prop(key: &str, value: &Value, indent: &str, out: &mut String) {
+    if value.is_data() {
+        write_data_prop(key, value, indent, out);
+        return;
+    }
     let json = xt_core::json::to_json(value, xt_core::json::Layout::Prettified, None);
     out.push_str(&format!(
         "{indent}  <xt-prop name=\"{}\" type=\"array\">\n",
@@ -212,6 +216,20 @@ fn write_array_prop(key: &str, value: &Value, indent: &str, out: &mut String) {
     ));
     for line in json.lines() {
         out.push_str(&format!("{indent}    {}\n", escape_text(line)));
+    }
+    out.push_str(&format!("{indent}  </xt-prop>\n"));
+}
+
+/// Binary data (an image's picture, a sound) as base64 inside an
+/// `<xt-prop type="data">` element, 76 characters a line (SFH-10). Plain
+/// text, so the file stays a valid web page and a diff shows a change.
+fn write_data_prop(key: &str, value: &Value, indent: &str, out: &mut String) {
+    out.push_str(&format!(
+        "{indent}  <xt-prop name=\"{}\" type=\"data\">\n",
+        escape_attr(key)
+    ));
+    for line in xt_core::base64::encode(&value.bytes()).lines() {
+        out.push_str(&format!("{indent}    {line}\n"));
     }
     out.push_str(&format!("{indent}  </xt-prop>\n"));
 }
@@ -579,23 +597,29 @@ impl<'a> Reader<'a> {
             .ok_or_else(|| self.error("An <xt-prop> needs a name"))?
             .trim()
             .to_lowercase();
-        let kind = attr(attrs, "type").unwrap_or("");
-        if !kind.eq_ignore_ascii_case("array") {
+        let kind = attr(attrs, "type").unwrap_or("").to_lowercase();
+        if kind != "array" && kind != "data" {
             return Err(self.error(format!(
-                "Unknown <xt-prop> type \"{kind}\" (expected type=\"array\")"
+                "Unknown <xt-prop> type \"{kind}\" (expected type=\"array\" or type=\"data\")"
             )));
         }
         let start = self.pos;
         let end = find_ci(self.rest(), "</xt-prop")
             .ok_or_else(|| self.error("An <xt-prop> is never closed"))?;
-        let json = decode_refs(&self.text[start..start + end]);
+        let body = decode_refs(&self.text[start..start + end]);
         let line = self.line();
-        let value = xt_core::json::from_json(&json).map_err(|e| {
+        let located = |e: XtError| {
             let mut err = XtError::new(format!("The <xt-prop> \"{name}\": {}", e.message));
             err.line = Some(line);
             err
-        })?;
-        if !value.is_array() {
+        };
+        let value = if kind == "data" {
+            // base64, white space and line breaks skipped (SFH-10).
+            Value::from(xt_core::base64::decode(&body).map_err(located)?)
+        } else {
+            xt_core::json::from_json(&body).map_err(located)?
+        };
+        if kind == "array" && !value.is_array() {
             return Err(self.error(format!(
                 "The <xt-prop> \"{name}\" must hold a JSON object or array"
             )));

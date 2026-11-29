@@ -3326,7 +3326,23 @@ impl Interpreter {
             Value::from(self.world.ref_string(id).unwrap_or_default()),
         );
         item.set("kind", Value::from(kind_name(obj.kind)));
-        item.set("props", Value::from(self.world.properties(id)?));
+        let mut props = self.world.properties(id)?;
+        // An image's picture goes to the backend as a `data:` address, not
+        // as bytes in the view (BIN-9).
+        if obj.kind == ObjKind::Image {
+            if let Some(Value::Data(data)) = obj.props.get("text") {
+                let bytes = data.as_bytes();
+                if let Some(mime) = crate::base64::image_type(bytes) {
+                    let coded: String = crate::base64::encode(bytes)
+                        .chars()
+                        .filter(|c| !c.is_whitespace())
+                        .collect();
+                    item.set("src", Value::from(format!("data:{mime};base64,{coded}")));
+                }
+                props.remove("text");
+            }
+        }
+        item.set("props", Value::from(props));
         // The colors to draw with, resolved here so no backend repeats the
         // rules (THM-5): inherited or from the theme, as #RRGGBB[AA], and
         // whether the object looks light or dark.

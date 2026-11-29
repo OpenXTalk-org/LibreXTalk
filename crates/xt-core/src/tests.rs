@@ -5682,3 +5682,65 @@ fn binary_data_shows_its_size_at_the_prompt_and_is_not_a_script() {
     let err = run_err("put base64Decode(\"a$\")");
     assert!(err.message.contains("not base64"), "{}", err.message);
 }
+
+// ----- binary data in properties, images, and stack files (BIN-8, BIN-9) ------
+
+const PNG_1X1: &str =
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+
+#[test]
+fn an_image_keeps_its_picture_as_binary_data() {
+    let script = format!(
+        r#"
+create image "Dot"
+set the text of image "Dot" to base64Decode("{PNG_1X1}")
+put the number of bytes in the text of image "Dot"
+put byteToNum(byte 2 of the text of image "Dot")
+set the sound of button 1 to base64Decode("AP8H")
+"#
+    );
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    interp.run_source("create button \"B\"", &mut host).unwrap();
+    interp.run_source(&script, &mut host).unwrap();
+    assert_eq!(host.out, vec!["70", "80"]);
+    // The view hands the backend a data: address, not the bytes.
+    let view = interp.view().unwrap();
+    let text = crate::json::to_json(&view, crate::json::Layout::Minified, None);
+    assert!(
+        text.contains("\"src\":\"data:image/png;base64,iVBORw0KGgo"),
+        "{text}"
+    );
+    assert!(!text.contains("\\u0089PNG"), "no raw bytes in the view");
+}
+
+#[test]
+fn binary_data_is_saved_and_opened_unchanged() {
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    interp
+        .run_source(
+            &format!(
+                "create image \"Dot\"\nset the text of image \"Dot\" to base64Decode(\"{PNG_1X1}\")\nset the blob of this card to base64Decode(\"AP8H\")\nsave this stack as \"pic.xtstack.html\""
+            ),
+            &mut host,
+        )
+        .unwrap();
+    let stack = &host.files["pic.xtstack.html"];
+    let card = stack.children.iter().find(|c| c.kind == "card").unwrap();
+    assert!(card.props.iter().any(|(k, v)| k == "blob" && v.is_data()));
+    // Opening the saved tree in a new engine gives back the same bytes.
+    let saved = host.files.clone();
+    let mut other = Interpreter::new();
+    let mut host2 = Capture {
+        files: saved,
+        ..Capture::default()
+    };
+    other
+        .run_source(
+            "open stack \"pic.xtstack.html\"\nput base64Encode(the blob of this card)\nput the number of bytes in the text of image \"Dot\"",
+            &mut host2,
+        )
+        .unwrap();
+    assert_eq!(host2.out, vec!["AP8H", "70"]);
+}

@@ -343,3 +343,32 @@ fn bad_xt_prop_elements_are_reported() {
         assert!(err.message.contains(message), "{text}: {}", err.message);
     }
 }
+
+#[test]
+fn binary_data_round_trips_as_base64() {
+    let bytes: Vec<u8> = (0..=255).collect();
+    let card = PartNode {
+        kind: "card".into(),
+        id: 2,
+        props: vec![("blob".into(), Value::from(bytes.clone()))],
+        ..PartNode::default()
+    };
+    let stack = PartNode {
+        kind: "stack".into(),
+        id: 1,
+        children: vec![card],
+        ..PartNode::default()
+    };
+    let html = html::write(&stack);
+    assert!(
+        html.contains("<xt-prop name=\"blob\" type=\"data\">"),
+        "{html}"
+    );
+    // base64, 76 characters a line at most.
+    assert!(html.lines().all(|l| l.trim().len() <= 80), "{html}");
+    let back = html::read(&html).unwrap();
+    let card = &back.children[0];
+    let (_, value) = card.props.iter().find(|(k, _)| k == "blob").unwrap();
+    assert!(value.is_data());
+    assert_eq!(value.bytes().as_ref(), bytes.as_slice());
+}
