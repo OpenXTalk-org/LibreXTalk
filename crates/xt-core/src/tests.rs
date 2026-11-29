@@ -104,6 +104,15 @@ impl Host for Capture {
     fn sleep(&mut self, duration: Duration) {
         self.slept.push(duration);
     }
+
+    // The clock moves on by the time the test "slept", so messages sent
+    // `in` some time come due without really waiting.
+    fn now(&mut self) -> Duration {
+        let real = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default();
+        real + self.slept.iter().sum::<Duration>()
+    }
 }
 
 fn run_full(src: &str) -> Capture {
@@ -1252,6 +1261,7 @@ mod shell_tests {
                 Status::Finished => break,
                 Status::Sleeping(_) => std::thread::sleep(Duration::from_millis(10)),
                 Status::Waiting => panic!("nothing here answers later"),
+                Status::Idle(_) => panic!("nothing here sends messages later"),
             }
         }
         assert_eq!(host.out, vec!["before", "done"]);
@@ -4605,4 +4615,92 @@ fn switch_syntax_errors() {
 fn case_default_and_break_stay_ordinary_words_outside_a_switch() {
     let script = "on break\n  put \"my break\"\nend break\nput case\nbreak";
     assert_eq!(run(script), vec!["case", "my break"]);
+}
+
+// ----- messages sent later (TMR-1 to TMR-5) -----------------------------------
+
+#[test]
+fn send_in_delivers_the_message_later() {
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    interp
+        .run_source(
+            "set the script of this card to \"on ping; put pong; end ping\"\nsend ping to this card in 2 seconds\nput \"first\"",
+            &mut host,
+        )
+        .unwrap();
+    assert_eq!(host.out, vec!["first", "pong"]);
+    // The run slept until the message was due, about two seconds.
+    let slept: Duration = host.slept.iter().sum();
+    assert!(
+        slept > Duration::from_millis(1900) && slept <= Duration::from_secs(2),
+        "{slept:?}"
+    );
+}
+
+#[test]
+fn run_reports_idle_until_a_timer_is_due() {
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    interp
+        .load("set the script of this card to \"on ping; put pong; end ping\"\nsend ping to this card in 60 ticks")
+        .unwrap();
+    match interp.run(&mut host).unwrap() {
+        Status::Idle(d) => assert!(d > Duration::from_millis(900), "{d:?}"),
+        other => panic!("expected Idle, got {other:?}"),
+    }
+    // While idle, events and new scripts are welcome.
+    interp.load("put \"meanwhile\"").unwrap();
+    assert!(matches!(interp.run(&mut host).unwrap(), Status::Idle(_)));
+    assert_eq!(host.out, vec!["meanwhile"]);
+}
+
+#[test]
+fn timers_fire_in_order_and_can_repeat() {
+    let script = r#"
+set the script of this card to "on tick n; put tick && n; if n < 3 then send (tick && n + 1) to me in 1 second; end tick" & return & "on other; put other; end other"
+send "tick 1" to this card in 1 second
+send other to this card in 1500 milliseconds
+"#;
+    assert_eq!(run(script), vec!["tick 1", "other", "tick 2", "tick 3"]);
+}
+
+#[test]
+fn cancel_and_the_pending_messages() {
+    let script = r#"
+set the script of this card to "on ping; put pong; end ping"
+send ping to this card in 5 seconds
+put the result into tId
+send ping to this card in 1 second
+put the number of lines of the pendingMessages
+put item 1 of line 2 of the pendingMessages is tId
+put item 3 of line 1 of the pendingMessages
+cancel tId
+put the number of lines of the pendingMessages
+cancel 999
+"#;
+    assert_eq!(run(script), vec!["2", "true", "ping", "1", "pong"]);
+}
+
+#[test]
+fn send_passes_parameters_after_the_message_name() {
+    let script = r#"
+create button "B"
+set the script of button "B" to "on greet pWho, pHow; put pHow && pWho; end greet"
+send "greet Ada, warmly" to button "B"
+send "greet " & quote & "Grace Hopper" & quote & ", kindly" to button "B" in 1 tick
+"#;
+    assert_eq!(run(script), vec!["warmly Ada", "kindly Grace Hopper"]);
+}
+
+#[test]
+fn a_timer_for_a_deleted_object_is_dropped() {
+    let script = r#"
+create button "B"
+set the script of button "B" to "on ping; put pong; end ping"
+send ping to button "B" in 1 second
+delete button "B"
+put "done"
+"#;
+    assert_eq!(run(script), vec!["done"]);
 }

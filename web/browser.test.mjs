@@ -187,3 +187,12 @@ test("the systemAppearance follows the browser's color scheme", { skip }, async 
   const page = await pageWith(`put the systemAppearance`);
   await waitForMessage(page, "light");
 });
+
+test("messages sent later arrive on the page", { skip }, async () => {
+  const page = await pageWith(`
+set the script of this card to "on tick n; put tick && n; if n < 2 then send (tick && n + 1) to me in 100 milliseconds; end tick"
+send "tick 1" to this card in 100 milliseconds
+`);
+  await waitForMessage(page, "tick 1");
+  await waitForMessage(page, "tick 2");
+});

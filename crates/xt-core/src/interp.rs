@@ -160,6 +160,18 @@ pub enum Status {
     /// would answer later, such as a dialog (HST-2). Call
     /// [`Interpreter::reply`] with the answer, then `run` again.
     Waiting,
+    /// Nothing is running, but a message sent `in` some time is due after
+    /// this long (TMR-2). Call `run` again then; events may come first.
+    Idle(Duration),
+}
+
+/// A message to send later (TMR-1).
+struct Timer {
+    id: u64,
+    due: Duration,
+    target: ObjId,
+    message: String,
+    args: Vec<Value>,
 }
 
 /// A host's answer: ready now, or later (HST-1). A host that must wait for a
@@ -320,6 +332,9 @@ pub struct Interpreter {
     /// The standard library's handlers (5.3): after `handlers` in the
     /// message path, and out of reach of scripts.
     library: HashMap<String, Rc<Handler>>,
+    /// Messages sent `in` some time, not yet due (TMR-1).
+    timers: Vec<Timer>,
+    next_timer: u64,
     globals: HashMap<String, Value>,
     /// Variables of loose statements, kept between loads so the prompt remembers them.
     main_locals: HashMap<String, Value>,
@@ -376,6 +391,8 @@ impl Interpreter {
             world,
             handlers: HashMap::new(),
             library,
+            timers: Vec::new(),
+            next_timer: 1,
             globals: HashMap::new(),
             main_locals: HashMap::new(),
             frames: Vec::new(),
@@ -429,7 +446,9 @@ impl Interpreter {
         loop {
             match self.run(host)? {
                 Status::Finished => return Ok(()),
-                Status::Sleeping(duration) => host.sleep(duration),
+                // Messages sent `in` some time keep the run going until
+                // they have all been sent (TMR-2).
+                Status::Sleeping(duration) | Status::Idle(duration) => host.sleep(duration),
                 Status::Waiting => {
                     self.abort();
                     return Err(XtError::new(
@@ -538,6 +557,23 @@ impl Interpreter {
                             continue;
                         }
                     }
+                    // Then any message sent `in` some time that is due.
+                    if let Some(i) = self.earliest_timer() {
+                        let now = host.now();
+                        if self.timers[i].due > now {
+                            return Ok(Status::Idle(self.timers[i].due - now));
+                        }
+                        let timer = self.timers.remove(i);
+                        if self.world.get(timer.target).is_some() {
+                            self.send_message_args(
+                                timer.target,
+                                &timer.message,
+                                timer.args,
+                                false,
+                            )?;
+                        }
+                        continue;
+                    }
                     return Ok(Status::Finished);
                 }
                 Some(frame) => match frame.handler.code.get(frame.pc) {
@@ -608,6 +644,10 @@ impl Interpreter {
                 }
                 "screenrect" => {
                     let v = host.screen_rect();
+                    self.push(v);
+                }
+                "pendingmessages" => {
+                    let v = self.pending_messages(host.now());
                     self.push(v);
                 }
                 "menus" => {
@@ -1250,9 +1290,34 @@ impl Interpreter {
             }
             Op::Send => {
                 let text = self.pop()?;
-                let name = self.pop()?;
+                let message = self.pop()?;
                 let id = self.world.lookup_ref(&text)?;
-                self.send_message(id, &name, false)?;
+                let (name, args) = split_message(&message)?;
+                self.send_message_args(id, &name, args, false)?;
+            }
+            Op::SendLater(unit) => {
+                let amount = to_number(&self.pop()?)?;
+                let text = self.pop()?;
+                let message = self.pop()?;
+                let target = self.world.lookup_ref(&text)?;
+                let (name, args) = split_message(&message)?;
+                let seconds = (unit_seconds(unit, amount)).clamp(0.0, 1.0e9);
+                let id = self.next_timer;
+                self.next_timer += 1;
+                self.timers.push(Timer {
+                    id,
+                    due: host.now() + Duration::from_secs_f64(seconds),
+                    target,
+                    message: name,
+                    args,
+                });
+                // The message's id, for `cancel` (TMR-3).
+                self.result = Value::from(id.to_string());
+            }
+            Op::Cancel => {
+                let id = self.pop()?;
+                // Cancelling a message already sent, or never sent, is fine.
+                self.timers.retain(|t| t.id.to_string() != id.trim());
             }
             Op::Pass(name) => self.pass_message(&name)?,
             Op::PutObject(placement) => {
@@ -1301,10 +1366,7 @@ impl Interpreter {
             Op::Wait(unit) => {
                 let v = self.pop()?;
                 let n = to_number(&v)?;
-                let seconds = match unit {
-                    WaitUnit::Ticks => n / 60.0,
-                    WaitUnit::Seconds => n,
-                };
+                let seconds = unit_seconds(unit, n);
                 if seconds > 0.0 {
                     let capped = seconds.min(1.0e9);
                     return Ok(Flow::Sleep(Duration::from_secs_f64(capped)));
@@ -2979,6 +3041,32 @@ impl Interpreter {
         Ok(())
     }
 
+    /// The timer due first, if any.
+    fn earliest_timer(&self) -> Option<usize> {
+        (0..self.timers.len()).min_by_key(|&i| (self.timers[i].due, self.timers[i].id))
+    }
+
+    /// `the pendingMessages` (TMR-4): one line per message not yet sent,
+    /// `id,seconds from now,message,target`, soonest first.
+    fn pending_messages(&self, now: Duration) -> String {
+        let mut timers: Vec<&Timer> = self.timers.iter().collect();
+        timers.sort_by_key(|t| (t.due, t.id));
+        timers
+            .iter()
+            .map(|t| {
+                let left = t.due.saturating_sub(now).as_secs_f64();
+                format!(
+                    "{},{},{},{}",
+                    t.id,
+                    format_number(left),
+                    t.message,
+                    self.world.ref_string(t.target).unwrap_or_default()
+                )
+            })
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+
     /// Stop everything, keeping the prompt's variables.
     fn abort(&mut self) {
         self.waits.clear();
@@ -3084,6 +3172,47 @@ impl Interpreter {
             self.frame_mut().locals.insert(key, value);
         }
     }
+}
+
+// ----- messages ----------------------------------------------------------------
+
+/// A unit of time in seconds.
+fn unit_seconds(unit: WaitUnit, n: f64) -> f64 {
+    match unit {
+        WaitUnit::Ticks => n / 60.0,
+        WaitUnit::Seconds => n,
+        WaitUnit::Milliseconds => n / 1000.0,
+    }
+}
+
+/// Split a message given to `send` into its name and parameters (TMR-5):
+/// `"setScore 10, Ada"` is `setScore` with `10` and `Ada`. The parameters
+/// are separated by commas; quotes around one are removed. (LiveCode
+/// evaluates each as an expression; this simpler form is Provisional.)
+fn split_message(message: &str) -> Result<(String, Vec<Value>), XtError> {
+    let message = message.trim();
+    let (name, rest) = match message.find(char::is_whitespace) {
+        Some(at) => (&message[..at], message[at..].trim()),
+        None => (message, ""),
+    };
+    if name.is_empty() {
+        return Err(XtError::new("Send needs a message name"));
+    }
+    let args = if rest.is_empty() {
+        Vec::new()
+    } else {
+        rest.split(',')
+            .map(|a| {
+                let a = a.trim();
+                let a = a
+                    .strip_prefix('"')
+                    .and_then(|x| x.strip_suffix('"'))
+                    .unwrap_or(a);
+                Value::from(a)
+            })
+            .collect()
+    };
+    Ok((name.to_string(), args))
 }
 
 // ----- values ----------------------------------------------------------------

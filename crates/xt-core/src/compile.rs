@@ -119,6 +119,10 @@ pub enum Op {
     GoTo,
     /// Pop a reference and a message name, and send the message.
     Send,
+    /// Like `Send`, but later: also pops the delay (TMR-1).
+    SendLater(WaitUnit),
+    /// Pop a message id and cancel that timer (TMR-3).
+    Cancel,
     /// Pop a reference and send the named message to it, ignoring it if
     /// nobody handles it. Does nothing for an empty reference.
     SendSystem(String),
@@ -723,10 +727,26 @@ impl Compiler {
                 self.emit(Op::SendSystem("closeCard".to_string()));
                 self.emit(Op::SendSystem("openCard".to_string()));
             }
-            StmtKind::Send { message, target } => {
+            StmtKind::Send {
+                message,
+                target,
+                delay,
+            } => {
                 self.expr(message);
                 self.obj_spec(target);
-                self.emit(Op::Send);
+                match delay {
+                    None => {
+                        self.emit(Op::Send);
+                    }
+                    Some((amount, unit)) => {
+                        self.expr(amount);
+                        self.emit(Op::SendLater(*unit));
+                    }
+                }
+            }
+            StmtKind::Cancel(id) => {
+                self.expr(id);
+                self.emit(Op::Cancel);
             }
             StmtKind::Pass(name) => {
                 self.emit(Op::Pass(name.clone()));

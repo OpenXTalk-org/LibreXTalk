@@ -407,6 +407,21 @@ impl Parser {
         })
     }
 
+    /// An optional unit of time after an amount: seconds, ticks (a 60th of
+    /// a second, the default), or milliseconds.
+    fn parse_time_unit(&mut self) -> WaitUnit {
+        let unit = match self.word_at(0).map(str::to_lowercase).as_deref() {
+            Some("seconds" | "second" | "secs" | "sec") => WaitUnit::Seconds,
+            Some("ticks" | "tick") => WaitUnit::Ticks,
+            Some("milliseconds" | "millisecond" | "millisecs" | "millisec" | "ms") => {
+                WaitUnit::Milliseconds
+            }
+            _ => return WaitUnit::Ticks,
+        };
+        self.pos += 1;
+        unit
+    }
+
     /// Parse statements until a line starts with `end` or `else`.
     fn parse_block(&mut self) -> Result<Vec<Stmt>, XtError> {
         let mut stmts = Vec::new();
@@ -866,19 +881,7 @@ impl Parser {
                         self.pos += 1;
                     }
                     let amount = self.parse_expr()?;
-                    let unit = if self.is_word("seconds")
-                        || self.is_word("second")
-                        || self.is_word("secs")
-                        || self.is_word("sec")
-                    {
-                        self.pos += 1;
-                        WaitUnit::Seconds
-                    } else if self.is_word("ticks") || self.is_word("tick") {
-                        self.pos += 1;
-                        WaitUnit::Ticks
-                    } else {
-                        WaitUnit::Ticks
-                    };
+                    let unit = self.parse_time_unit();
                     Ok(StmtKind::Wait(WaitKind::For(amount, unit)))
                 }
             }
@@ -1088,7 +1091,25 @@ impl Parser {
                 }
                 self.pos += 1;
                 let target = self.parse_object_operand()?;
-                Ok(StmtKind::Send { message, target })
+                // `send ... to ... in 2 seconds` (TMR-1)
+                let delay = if self.is_word("in") {
+                    self.pos += 1;
+                    let amount = self.parse_expr()?;
+                    Some((amount, self.parse_time_unit()))
+                } else {
+                    None
+                };
+                Ok(StmtKind::Send {
+                    message,
+                    target,
+                    delay,
+                })
+            }
+            // `cancel 3`: a message sent `in` some time (TMR-3). Only with
+            // something after it, so a handler named `cancel` still works.
+            "cancel" if !self.is_line_end_at(1) => {
+                self.pos += 1;
+                Ok(StmtKind::Cancel(self.parse_expr()?))
             }
             "pass" => {
                 self.pos += 1;
@@ -1719,6 +1740,17 @@ impl Parser {
 
     /// The container in `button 1 of card 2`, if there is one.
     fn parse_object_of(&mut self) -> Result<Option<Box<ObjSpec>>, XtError> {
+        // After `in`, only a real object reference counts, so `send ping to
+        // button 1 in 2 seconds` leaves `in 2 seconds` to `send` (TMR-1).
+        if self.is_word("in") {
+            let save = self.pos;
+            self.pos += 1;
+            if let Some(spec) = self.try_parse_object()? {
+                return Ok(Some(Box::new(spec)));
+            }
+            self.pos = save;
+            return Ok(None);
+        }
         if self.is_prep() {
             self.pos += 1;
             return Ok(Some(Box::new(self.parse_object_operand()?)));
@@ -1957,6 +1989,7 @@ impl Parser {
                 | "menus"
                 | "openstacks"
                 | "screenrect"
+                | "pendingmessages"
         ) {
             self.pos += 1;
             return Ok(Expr::The(name));

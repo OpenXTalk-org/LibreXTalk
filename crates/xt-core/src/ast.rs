@@ -243,6 +243,7 @@ pub enum Placement {
 pub enum WaitUnit {
     Ticks,
     Seconds,
+    Milliseconds,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -406,7 +407,11 @@ pub enum StmtKind {
     Send {
         message: Expr,
         target: ObjSpec,
+        /// `send ... in 2 seconds` (TMR-1): when, from now.
+        delay: Option<(Expr, WaitUnit)>,
     },
+    /// `cancel <message id>` (TMR-3)
+    Cancel(Expr),
     /// `pass mouseUp`
     Pass(String),
     /// `answer "Sure?" with "Yes" or "No"`
