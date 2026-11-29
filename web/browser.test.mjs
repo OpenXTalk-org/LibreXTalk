@@ -378,3 +378,44 @@ set the script of button "Redraw" to "on mouseUp; set the label of me to again; 
   await page.waitFor(`[...document.querySelectorAll(".xt-button")].some((b) => b.textContent === "again")`, { what: "the redraw" });
   assert.equal(await page.eval(`document.querySelector("video.xt-player-media").dataset.mark`), "kept");
 });
+
+/** A WAV file of silence, as a data: address. */
+function silentWav(seconds) {
+  const rate = 8000;
+  const n = Math.round(rate * seconds);
+  const b = Buffer.alloc(44 + n, 128);
+  b.write("RIFF", 0);
+  b.writeUInt32LE(36 + n, 4);
+  b.write("WAVEfmt ", 8);
+  b.writeUInt32LE(16, 16);
+  b.writeUInt16LE(1, 20);
+  b.writeUInt16LE(1, 22);
+  b.writeUInt32LE(rate, 24);
+  b.writeUInt32LE(rate, 28);
+  b.writeUInt16LE(1, 32);
+  b.writeUInt16LE(8, 34);
+  b.write("data", 36);
+  b.writeUInt32LE(n, 40);
+  return `data:audio/wav;base64,${b.toString("base64")}`;
+}
+
+test("a player reports its duration, and callbacks and playStopped arrive while it plays", { skip }, async () => {
+  const page = await pageWith(`create player "Tick"
+set the filename of player "Tick" to "${silentWav(1)}"
+set the callbacks of player "Tick" to "0.2,halfway"
+on halfway
+  put "callback"
+end halfway
+on playStopped
+  put "stopped at " & the currentTime of player "Tick"
+end playStopped
+create button "Go"
+set the rect of button "Go" to "10,150,110,174"
+set the script of button "Go" to "on mouseUp; start player 1; end mouseUp"`);
+  // Started from a real click: browsers play only after the person acts.
+  await page.click(".xt-button");
+  await waitForMessage(page, "callback");
+  await waitForMessage(page, "stopped at 1");
+  const duration = await page.eval(`document.querySelector("video.xt-player-media").duration`);
+  assert.equal(Math.round(duration), 1);
+});

@@ -360,3 +360,8 @@ set the text of image "Dot" to base64Decode("${png}")
   assert.equal(image.tag, "img");
   assert.equal(image.src, `data:image/png;base64,${png}`);
 });
+
+test("player callbacks are read as seconds and messages", async () => {
+  const { parseCallbacks } = await import("./backend.mjs");
+  assert.deepEqual(parseCallbacks("1,first\n2.5, second\nnonsense\n,x\n3,"), [[1, "first"], [2.5, "second"]]);
+});
