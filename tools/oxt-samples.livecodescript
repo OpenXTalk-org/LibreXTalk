@@ -25,9 +25,9 @@ command makeSamples
    sample tFolder, "button-labelwidth", "button", "set the labelWidth of tObj to 50"
    sample tFolder, "button-margins0", "button", "set the margins of tObj to 0"
    sample tFolder, "button-margins9", "button", "set the margins of tObj to 9"
-   sample tFolder, "button-menu", "button", "set the style of tObj to menu; set the text of tObj to " & quote & "One" & quote & " & cr & " & quote & "Two" & quote
-   sample tFolder, "button-menulines", "button", "set the style of tObj to menu; set the menuLines of tObj to 5"
-   sample tFolder, "button-hilite", "button", "set the style of tObj to checkbox; set the hilite of tObj to true"
+   sample tFolder, "button-menu", "button", "set the style of tObj to " & quote & "menu" & quote & "; set the text of tObj to " & quote & "One" & quote & " & cr & " & quote & "Two" & quote
+   sample tFolder, "button-menulines", "button", "set the style of tObj to " & quote & "menu" & quote & "; set the menuLines of tObj to 5"
+   sample tFolder, "button-hilite", "button", "set the style of tObj to " & quote & "checkbox" & quote & "; set the hilite of tObj to true"
    sample tFolder, "button-noshowname", "button", "set the showName of tObj to false"
    sample tFolder, "button-hidden", "button", "hide tObj"
    sample tFolder, "button-disabled", "button", "disable tObj"
@@ -46,7 +46,7 @@ command makeSamples
    sample tFolder, "field-plain", "field", ""
    sample tFolder, "field-text", "field", "put " & quote & "Hello" & quote & " into tObj"
    sample tFolder, "field-twolines", "field", "put " & quote & "Hello" & quote & " & cr & " & quote & "World" & quote & " into tObj"
-   sample tFolder, "field-bold", "field", "put " & quote & "Hello" & quote & " into tObj; set the textStyle of char 1 to 3 of tObj to bold"
+   sample tFolder, "field-bold", "field", "put " & quote & "Hello" & quote & " into tObj; set the textStyle of char 1 to 3 of tObj to " & quote & "bold" & quote & ""
    sample tFolder, "field-unicode", "field", "put " & quote & "Caf" & quote & " & numToCodepoint(233) into tObj"
    sample tFolder, "field-tabs", "field", "set the tabStops of tObj to 40"
    sample tFolder, "field-locked", "field", "set the lockText of tObj to true"
@@ -57,7 +57,7 @@ command makeSamples
    sample tFolder, "graphic-plain", "graphic", ""
    sample tFolder, "graphic-dashes", "graphic", "set the dashes of tObj to " & quote & "4,2" & quote
    sample tFolder, "graphic-label", "graphic", "set the label of tObj to " & quote & "Shape" & quote
-   sample tFolder, "graphic-oval", "graphic", "set the style of tObj to oval"
+   sample tFolder, "graphic-oval", "graphic", "set the style of tObj to " & quote & "oval" & quote & ""
    sample tFolder, "scrollbar-plain", "scrollbar", ""
    sample tFolder, "scrollbar-thumb", "scrollbar", "set the thumbPosition of tObj to 30"
    sample tFolder, "scrollbar-values", "scrollbar", "set the startValue of tObj to 10; set the endValue of tObj to 50"
