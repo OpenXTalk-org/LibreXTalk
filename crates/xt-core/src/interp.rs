@@ -15,7 +15,7 @@ use std::time::Duration;
 
 use crate::ast::{
     handler_key, BinOp, ChunkKind, DialogForm, EachWhat, Expr, ItemProp, ObjKind, Ordinal,
-    Placement, PropHandler, StmtKind, TypeCheck, WaitUnit,
+    Placement, PropHandler, SortType, StmtKind, TypeCheck, WaitUnit,
 };
 use crate::builtins;
 use crate::chunk::{self, Selector};
@@ -903,6 +903,56 @@ impl Interpreter {
                 let n = value.as_array().map_or(0, |a| a.len());
                 self.push(n.to_string());
             }
+            Op::Replace => {
+                let new = self.pop()?;
+                let old = self.pop()?;
+                let text = self.pop()?;
+                self.push(replace_ignoring_case(&text, &old, &new));
+            }
+            Op::SortSplit { kind, pieces } => {
+                let text = self.pop()?;
+                let list: Vec<Value> = chunk::spans(&text, kind, &self.item_delimiter)
+                    .into_iter()
+                    .map(|(a, b)| Value::from(&text[a..b]))
+                    .collect();
+                self.write_var(&pieces, Array::from_list(list));
+            }
+            Op::SortKey { keys } => {
+                let key = self.pop()?;
+                let mut list = self.take_var(&keys);
+                if !list.is_array() {
+                    list = Value::from(Array::new());
+                }
+                if let Value::Array(a) = &mut list {
+                    let next = a.len() + 1;
+                    Rc::make_mut(a).set(&next.to_string(), Value::from(key));
+                }
+                self.write_var(&keys, list);
+            }
+            Op::SortJoin {
+                kind,
+                pieces,
+                keys,
+                descending,
+                by,
+            } => {
+                let texts = |v: Value| -> Vec<String> {
+                    v.as_array()
+                        .map(|a| a.iter().map(|(_, v)| v.text().to_string()).collect())
+                        .unwrap_or_default()
+                };
+                let items = texts(self.take_var(&pieces));
+                let sort_keys = match &keys {
+                    Some(k) => texts(self.take_var(k)),
+                    None => items.clone(),
+                };
+                let sorted = sort_pieces(items, &sort_keys, by, descending)?;
+                let delimiter = match kind {
+                    ChunkKind::Item => self.item_delimiter.clone(),
+                    _ => "\n".to_string(),
+                };
+                self.push(sorted.join(&delimiter));
+            }
             Op::IsType { check, negate } => {
                 let value = self.pop()?;
                 self.push(bool_text(passes_type(check, &value) != negate));
@@ -1615,6 +1665,7 @@ impl Interpreter {
                         args: &handler_args,
                         rand,
                         now: host.now(),
+                        item_delimiter: &self.item_delimiter,
                     };
                     let value = builtins::call(name, &args, &ctx)?;
                     self.push(value);
@@ -3644,6 +3695,76 @@ pub(crate) fn constant(name: &str) -> Option<String> {
 /// Is this the name of a constant? Scripts cannot assign to constants.
 pub(crate) fn is_constant(name: &str) -> bool {
     constant(name).is_some()
+}
+
+/// `text` with every `old` replaced by `new`, ignoring case (TXT-1).
+/// Matching is on lowercase text, so it works by characters, not bytes.
+fn replace_ignoring_case(text: &str, old: &str, new: &str) -> String {
+    if old.is_empty() {
+        return text.to_string();
+    }
+    let chars: Vec<char> = text.chars().collect();
+    let lower: Vec<char> = text.to_lowercase().chars().collect();
+    let target: Vec<char> = old.to_lowercase().chars().collect();
+    // Lowercasing can change the length of a few characters; then match
+    // exactly instead.
+    if lower.len() != chars.len() {
+        return text.replace(old, new);
+    }
+    let mut out = String::with_capacity(text.len());
+    let mut i = 0;
+    while i < chars.len() {
+        if lower[i..].starts_with(&target) {
+            out.push_str(new);
+            i += target.len();
+        } else {
+            out.push(chars[i]);
+            i += 1;
+        }
+    }
+    out
+}
+
+/// Sort pieces by their keys, keeping equal ones in their order (TXT-2).
+fn sort_pieces(
+    pieces: Vec<String>,
+    keys: &[String],
+    by: SortType,
+    descending: bool,
+) -> Result<Vec<String>, XtError> {
+    use std::cmp::Ordering;
+    if by == SortType::DateTime {
+        return Err(XtError::new("Sorting by date and time is not built yet"));
+    }
+    let mut order: Vec<usize> = (0..pieces.len()).collect();
+    let compare = |a: &str, b: &str| -> Ordering {
+        match by {
+            SortType::Numeric => match (parse_num(a), parse_num(b)) {
+                (Some(x), Some(y)) => x.partial_cmp(&y).unwrap_or(Ordering::Equal),
+                // Text that is not a number goes after the numbers.
+                (Some(_), None) => Ordering::Less,
+                (None, Some(_)) => Ordering::Greater,
+                (None, None) => a.to_lowercase().cmp(&b.to_lowercase()),
+            },
+            _ => a.to_lowercase().cmp(&b.to_lowercase()),
+        }
+    };
+    let key = |i: usize| keys.get(i).map(String::as_str).unwrap_or("");
+    order.sort_by(|&a, &b| {
+        let (ka, kb) = (key(a), key(b));
+        // In a numeric sort, text that is not a number stays after the
+        // numbers whichever way the sort goes.
+        if by == SortType::Numeric && parse_num(ka).is_some() != parse_num(kb).is_some() {
+            return compare(ka, kb);
+        }
+        let o = compare(ka, kb);
+        if descending {
+            o.reverse()
+        } else {
+            o
+        }
+    });
+    Ok(order.into_iter().map(|i| pieces[i].clone()).collect())
 }
 
 /// Does `text` pass `x is a <type>` (TYP-1)? As LiveCode does, as

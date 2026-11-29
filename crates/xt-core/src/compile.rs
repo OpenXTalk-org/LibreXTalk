@@ -217,6 +217,27 @@ pub enum Op {
     IsArray {
         negate: bool,
     },
+    /// Pop the new text, the old text, and the text; push the text with
+    /// every old replaced, ignoring case (TXT-1).
+    Replace,
+    /// Pop a text and store its lines or items as a list in `pieces` (TXT-2).
+    SortSplit {
+        kind: ChunkKind,
+        pieces: String,
+    },
+    /// Pop a sort key and add it to the list in `keys`.
+    SortKey {
+        keys: String,
+    },
+    /// Push the pieces in `pieces`, sorted (by the list in `keys`, if
+    /// given) and joined again.
+    SortJoin {
+        kind: ChunkKind,
+        pieces: String,
+        keys: Option<String>,
+        descending: bool,
+        by: SortType,
+    },
     /// Pop a value; push whether it passes a type check (TYP-1).
     IsType {
         check: TypeCheck,
@@ -1299,6 +1320,64 @@ impl Compiler {
             Expr::ElementCount(of) => {
                 self.expr(of);
                 self.emit(Op::ElementCount);
+            }
+            Expr::Replace { text, old, new } => {
+                self.expr(text);
+                self.expr(old);
+                self.expr(new);
+                self.emit(Op::Replace);
+            }
+            Expr::Sort {
+                text,
+                kind,
+                descending,
+                by,
+                key,
+            } => {
+                let pieces = self.hidden("pieces");
+                self.expr(text);
+                self.emit(Op::SortSplit {
+                    kind: *kind,
+                    pieces: pieces.clone(),
+                });
+                let keys = match key {
+                    None => None,
+                    Some(key) => {
+                        // Work out each piece's key with the piece in `each`,
+                        // walking the pieces as `repeat for each` does.
+                        let keys = self.hidden("keys");
+                        let order = self.hidden("order");
+                        let index = self.hidden("index");
+                        self.emit(Op::EachStart {
+                            array: pieces.clone(),
+                            keys: order.clone(),
+                            index: index.clone(),
+                            what: EachWhat::Element,
+                        });
+                        let top = self.here();
+                        self.emit(Op::EachNext {
+                            array: pieces.clone(),
+                            keys: order,
+                            index,
+                            var: "each".to_string(),
+                            what: EachWhat::Element,
+                        });
+                        let leave = self.emit(Op::JumpIfFalse(0));
+                        self.expr(key);
+                        self.emit(Op::SortKey { keys: keys.clone() });
+                        self.emit(Op::Jump(top));
+                        let end = self.here();
+                        self.patch(leave, end);
+                        Some(keys)
+                    }
+                };
+                self.emit(Op::SortJoin {
+                    kind: *kind,
+                    pieces,
+                    keys,
+                    descending: *descending,
+                    by: *by,
+                });
             }
             Expr::IsType {
                 value,

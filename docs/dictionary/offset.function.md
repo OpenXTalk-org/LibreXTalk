@@ -16,17 +16,23 @@ Where one text first appears in another, counting characters from 1; 0 if it doe
 ## Syntax
 
 ```syntax
-offset(<find>, <text>)
+offset(<find>, <text> [, <skip>])
 ```
+
+## Description
+
+With `skip`, the first `skip` characters are passed over, and the position counts from there.
 
 ## Examples
 
 ```xtalk
 put offset("c", "abcd")
 put offset("z", "abcd")
+put offset("a", "banana", 2)
 ```
 
 ```output
 3
 0
+2
 ```

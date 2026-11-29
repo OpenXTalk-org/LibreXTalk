@@ -25,6 +25,17 @@ pub enum BinOp {
     Pow,
 }
 
+/// How `sort` orders (TXT-2).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum SortType {
+    /// Alphabetically, ignoring case (`text`, also `international`).
+    Text,
+    /// By value; text that is not a number goes after the numbers.
+    Numeric,
+    /// By date and time (`datetime`).
+    DateTime,
+}
+
 /// What `x is a <type>` checks (TYP-1).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum TypeCheck {
@@ -104,6 +115,22 @@ pub enum Expr {
     IsArray {
         value: Box<Expr>,
         negate: bool,
+    },
+    /// The text of a container with every `old` replaced by `new`,
+    /// ignoring case (TXT-1). `replace` puts it back.
+    Replace {
+        text: Box<Expr>,
+        old: Box<Expr>,
+        new: Box<Expr>,
+    },
+    /// The lines or items of a text, sorted (TXT-2). `key`, if given, is
+    /// worked out for each piece with the piece in the variable `each`.
+    Sort {
+        text: Box<Expr>,
+        kind: ChunkKind,
+        descending: bool,
+        by: SortType,
+        key: Option<Box<Expr>>,
     },
     /// `x is a number`, `x is not an integer`, ... (TYP-1).
     IsType {
