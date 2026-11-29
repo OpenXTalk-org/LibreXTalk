@@ -7099,3 +7099,28 @@ fn drag_and_drop_messages_and_properties() {
         .message
         .contains("copy, move"));
 }
+
+#[test]
+fn an_imported_stack_leaves_out_values_it_cant_keep() {
+    // OXT-10: an unknown color in another program's stack is noted, not
+    // fatal; in libreXTalk's own file it is still an error.
+    let mut interp = Interpreter::new();
+    let mut tree = interp.export_stack("stack id 1").unwrap();
+    tree.children[1]
+        .props
+        .push(("backcolor".into(), Value::from("Aquamarine3")));
+    tree.imported = true;
+    tree.id = 70;
+    let reference = interp.import_stack(&tree).unwrap();
+    let mut host = Capture::default();
+    interp
+        .run_source(&format!("put the short name of {reference}"), &mut host)
+        .unwrap();
+    tree.imported = false;
+    tree.id = 71;
+    assert!(interp
+        .import_stack(&tree)
+        .unwrap_err()
+        .message
+        .contains("Aquamarine3"));
+}

@@ -105,6 +105,9 @@ pub struct World {
     pub parts: HashMap<String, Rc<PartDef>>,
     /// The built-in kinds' properties, as data (PRT-9).
     pub kinds: KindRegistry,
+    /// While importing another program's stack: properties that couldn't
+    /// be kept (OXT-10).
+    pub import_notes: Option<Vec<String>>,
 }
 
 /// The properties of each built-in kind as data (PRT-9): name, default,
@@ -1216,6 +1219,18 @@ impl World {
     fn set_imported_props(&mut self, obj: ObjId, node: &PartNode) -> Result<(), XtError> {
         for (name, value) in &node.props {
             if let Err(e) = self.set_prop_value(obj, name, value.clone()) {
+                // From another program (OXT-10): leave that property out
+                // and say so, rather than refuse the stack.
+                if let Some(notes) = self.import_notes.as_mut() {
+                    notes.push(format!(
+                        "The {name} of {} id {} ({}) wasn't kept: {}",
+                        node.kind,
+                        node.id,
+                        value.text(),
+                        e.message
+                    ));
+                    continue;
+                }
                 return Err(XtError::new(format!(
                     "The {name} of {} id {} in the file is wrong: {}",
                     node.kind, node.id, e.message
