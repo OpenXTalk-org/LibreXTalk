@@ -21,6 +21,19 @@ pub enum BinOp {
     IsNotIn,  // a is not in b
     And,
     Or,
+    /// `a ^ b`: a raised to the power b (OPR-1).
+    Pow,
+}
+
+/// What `x is a <type>` checks (TYP-1).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum TypeCheck {
+    Number,
+    Integer,
+    Point,
+    Rect,
+    Boolean,
+    Color,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -90,6 +103,12 @@ pub enum Expr {
     /// `x is an array`, `x is not an array` (ARR-6).
     IsArray {
         value: Box<Expr>,
+        negate: bool,
+    },
+    /// `x is a number`, `x is not an integer`, ... (TYP-1).
+    IsType {
+        value: Box<Expr>,
+        check: TypeCheck,
         negate: bool,
     },
     /// A chunk of a string: `word 2 of x`, `the last line of x`.

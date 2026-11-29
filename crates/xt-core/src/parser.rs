@@ -73,6 +73,10 @@ const LEVELS: &[&[(&str, BinOp)]] = &[
         ("div", BinOp::IntDiv),
         ("mod", BinOp::Mod),
     ],
+    // Powers bind tighter than `*`, and looser than unary minus and `not`,
+    // as in HyperTalk: `-2^2` is 4. Like every xTalk operator, a chain runs
+    // left to right: `2^3^2` is 64 (OPR-1).
+    &[("^", BinOp::Pow)],
 ];
 
 /// The level of `LEVELS` that holds `is` and `=`.
@@ -1439,6 +1443,15 @@ impl Parser {
                     };
                     continue;
                 }
+                if let Some((check, negate, width)) = self.is_a_type_at() {
+                    self.pos += width;
+                    left = Expr::IsType {
+                        value: Box::new(left),
+                        check,
+                        negate,
+                    };
+                    continue;
+                }
             }
             let Some((op, width)) = self.match_op_at(level, 0) else {
                 break;
@@ -1638,6 +1651,30 @@ impl Parser {
         let at = if negate { 2 } else { 1 };
         let article = self.is_word_at(at, "an") || self.is_word_at(at, "a");
         (article && self.is_word_at(at + 1, "array")).then_some((negate, at + 2))
+    }
+
+    /// At `is [not] a|an <type>` (TYP-1)? Returns the check, whether it is
+    /// negated, and how many tokens it takes. A word after `is a` that is
+    /// not a type leaves this a comparison with a variable named `a`.
+    fn is_a_type_at(&self) -> Option<(TypeCheck, bool, usize)> {
+        if !self.is_word("is") {
+            return None;
+        }
+        let negate = self.is_word_at(1, "not");
+        let at = if negate { 2 } else { 1 };
+        if !(self.is_word_at(at, "a") || self.is_word_at(at, "an")) {
+            return None;
+        }
+        let check = match self.word_at(at + 1)?.to_lowercase().as_str() {
+            "number" => TypeCheck::Number,
+            "integer" => TypeCheck::Integer,
+            "point" => TypeCheck::Point,
+            "rect" | "rectangle" => TypeCheck::Rect,
+            "boolean" => TypeCheck::Boolean,
+            "color" | "colour" => TypeCheck::Color,
+            _ => return None,
+        };
+        Some((check, negate, at + 2))
     }
 
     /// After `answer` or `ask`: is this one of the dialog forms (DLG-1)?

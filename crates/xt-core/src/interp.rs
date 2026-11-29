@@ -15,7 +15,7 @@ use std::time::Duration;
 
 use crate::ast::{
     handler_key, BinOp, ChunkKind, DialogForm, EachWhat, Expr, ItemProp, ObjKind, Ordinal,
-    Placement, PropHandler, StmtKind, WaitUnit,
+    Placement, PropHandler, StmtKind, TypeCheck, WaitUnit,
 };
 use crate::builtins;
 use crate::chunk::{self, Selector};
@@ -902,6 +902,10 @@ impl Interpreter {
                 let value = self.pop_value()?;
                 let n = value.as_array().map_or(0, |a| a.len());
                 self.push(n.to_string());
+            }
+            Op::IsType { check, negate } => {
+                let value = self.pop()?;
+                self.push(bool_text(passes_type(check, &value) != negate));
             }
             Op::IsArray { negate } => {
                 let value = self.pop_value()?;
@@ -3642,6 +3646,27 @@ pub(crate) fn is_constant(name: &str) -> bool {
     constant(name).is_some()
 }
 
+/// Does `text` pass `x is a <type>` (TYP-1)? As LiveCode does, as
+/// remembered: a number is any text that reads as one (not empty); an
+/// integer a number with no fraction (`3.0` is one); a point two integers
+/// and a rect four, separated by commas; a boolean `true` or `false`; a
+/// color any form `color.rs` reads.
+fn passes_type(check: TypeCheck, text: &str) -> bool {
+    let integer = |s: &str| parse_num(s).is_some_and(|n| n.fract() == 0.0);
+    let integers = |n: usize| {
+        let parts: Vec<&str> = text.split(',').collect();
+        parts.len() == n && parts.iter().all(|p| integer(p))
+    };
+    match check {
+        TypeCheck::Number => parse_num(text).is_some(),
+        TypeCheck::Integer => integer(text),
+        TypeCheck::Point => integers(2),
+        TypeCheck::Rect => integers(4),
+        TypeCheck::Boolean => matches!(text.trim().to_lowercase().as_str(), "true" | "false"),
+        TypeCheck::Color => matches!(crate::color::parse(text), Ok(Some(_))),
+    }
+}
+
 fn parse_num(s: &str) -> Option<f64> {
     s.trim().parse::<f64>().ok().filter(|n| n.is_finite())
 }
@@ -3759,9 +3784,13 @@ fn binary(op: BinOp, l: &str, r: &str) -> Result<String, XtError> {
     match op {
         BinOp::Concat => Ok(format!("{l}{r}")),
         BinOp::ConcatSpace => Ok(format!("{l} {r}")),
-        BinOp::Add | BinOp::Sub | BinOp::Mul | BinOp::Div | BinOp::IntDiv | BinOp::Mod => {
-            arithmetic(op, l, r)
-        }
+        BinOp::Add
+        | BinOp::Sub
+        | BinOp::Mul
+        | BinOp::Div
+        | BinOp::IntDiv
+        | BinOp::Mod
+        | BinOp::Pow => arithmetic(op, l, r),
         BinOp::Eq => Ok(bool_str(compare(l, r) == Ordering::Equal)),
         BinOp::Ne => Ok(bool_str(compare(l, r) != Ordering::Equal)),
         BinOp::Lt => Ok(bool_str(compare(l, r) == Ordering::Less)),
@@ -3794,6 +3823,15 @@ fn arithmetic(op: BinOp, l: &str, r: &str) -> Result<String, XtError> {
         BinOp::Div => a / b,
         BinOp::IntDiv => (a / b).trunc(),
         BinOp::Mod => a % b,
+        BinOp::Pow => {
+            let p = a.powf(b);
+            if !p.is_finite() {
+                return Err(XtError::new(format!(
+                    "{a} ^ {b} has no number for an answer"
+                )));
+            }
+            p
+        }
         _ => return Err(XtError::new("Internal error: not an arithmetic operator")),
     };
     Ok(format_number(result))

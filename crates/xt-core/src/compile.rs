@@ -217,6 +217,11 @@ pub enum Op {
     IsArray {
         negate: bool,
     },
+    /// Pop a value; push whether it passes a type check (TYP-1).
+    IsType {
+        check: TypeCheck,
+        negate: bool,
+    },
     /// Start `repeat for each`: store the keys of the array in `array` as a
     /// list in `keys`, and 0 in `index` (ARR-7).
     EachStart {
@@ -1294,6 +1299,17 @@ impl Compiler {
             Expr::ElementCount(of) => {
                 self.expr(of);
                 self.emit(Op::ElementCount);
+            }
+            Expr::IsType {
+                value,
+                check,
+                negate,
+            } => {
+                self.expr(value);
+                self.emit(Op::IsType {
+                    check: *check,
+                    negate: *negate,
+                });
             }
             Expr::IsArray { value, negate } => {
                 self.expr(value);

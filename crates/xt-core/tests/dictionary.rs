@@ -165,6 +165,7 @@ fn slug(name: &str) -> String {
         "-" => "minus",
         "*" => "times",
         "/" => "divided-by",
+        "^" => "power",
         other => other,
     };
     spelled.replace(' ', "-")
