@@ -89,6 +89,7 @@ Formats 2700 and 5500, from the document's descriptions: legacy strings (a `u16`
 - A style run's old color-name strings (bits 18 and 20) sit right after their colors: text color, its name, background color, its name.
 - An extended block's type section begins with data before its tag for some kinds, as the document's table says: a button's `u32` hover icon id, an image's `u8` resize quality. A block that still can't be read is skipped (its length is known) with a note, never failing the stack.
 - `XT_OXT_TRACE=1` prints each record as it is read, for working out stacks that don't open.
+- **Pictures** (observed in a data grid): with no compression bits and bit 15 (true color), the data is the engine's run-length pixels (a `u32` size, the runs, then the mask size and mask, then with bit 23 the pixel width and height). They are kept, written as a PNG (stored deflate, no dependency); a mask is noted as not kept. Palette pictures and PICT or metafile pictures are skipped by their sizes and noted, instead of failing the stack. An empty image writes no data at all.
 
 ## 4. Next steps
 
