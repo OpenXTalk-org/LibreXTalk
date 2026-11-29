@@ -4,7 +4,7 @@ type: command
 layer: engine
 status: built
 synonyms:
-rules: ARR-10
+rules: ARR-10, ARR-12
 compat: LiveCode
 platforms: all
 ---
@@ -18,6 +18,7 @@ Cuts text into an array: by one delimiter into a numbered list, or by two into k
 ```syntax
 split <container> by | using | with <delimiter>
 split <container> by <delimiter> and <delimiter>
+split <container> by <delimiter> as set
 ```
 
 ## Description
@@ -43,3 +44,16 @@ Rust
 ## Related
 
 [`combine`](combine.command.md), [`array`](array.keyword.md)
+
+`as set` makes each piece a key whose value is `true`, so repeated pieces become one key (ARR-12).
+
+```xtalk
+put "red,green,red" into t
+split t by comma as set
+put the keys of t
+```
+
+```output
+green
+red
+```

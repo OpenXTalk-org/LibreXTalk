@@ -230,6 +230,12 @@ impl Host for StdoutHost {
         fs::metadata(local_path(path)).is_ok_and(|m| if folder { m.is_dir() } else { m.is_file() })
     }
 
+    /// `create folder` (URL-5): with the folders above it, like `mkdir -p`.
+    fn create_folder(&mut self, path: &str) -> Result<(), XtError> {
+        fs::create_dir_all(local_path(path))
+            .map_err(|e| XtError::new(format!("Can't make the folder {path}: {e}")))
+    }
+
     fn write_url(&mut self, url: &str, data: &[u8], append: bool) -> Pending<Result<(), XtError>> {
         let result = (|| {
             let (_, path) = xt_core::url_parts(url)?;

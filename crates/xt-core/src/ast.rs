@@ -112,6 +112,8 @@ pub enum Expr {
         text: Box<Expr>,
         primary: Box<Expr>,
         secondary: Option<Box<Expr>>,
+        /// `as set`: each piece becomes a key whose value is `true` (ARR-12).
+        as_set: bool,
     },
     /// The new value of a `combine` (ARR-11): the reverse of `split`.
     Combine {
@@ -607,6 +609,13 @@ pub enum StmtKind {
     Beep(Option<Expr>),
     /// `select ...` (SEL-1): `None` for `select empty`.
     Select(Option<SelectWhat>),
+    /// `create folder <path>` (URL-5).
+    CreateFolder(Expr),
+    /// `put ... into|before|after the selection` (SEL-6).
+    PutSelection {
+        value: Expr,
+        placement: Placement,
+    },
     /// `focus [on] <object>` or `focus on nothing` (SEL-5).
     Focus(Option<ObjSpec>),
     /// `find [whole | string | ...] <text> [in <field>]` (FND-1)

@@ -4,7 +4,7 @@ type: command
 layer: host
 status: built
 synonyms:
-rules: DLG-1
+rules: DLG-1, DLG-7
 compat: HyperCard, LiveCode
 platforms: all
 ---
@@ -21,6 +21,8 @@ ask file [<prompt>] [with <default name>]
 ```
 
 ## Description
+
+`as sheet` at the end is read and set aside: the host shows the dialog its usual way (DLG-7).
 
 A host with no dialogs accepts the default.
 

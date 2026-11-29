@@ -4,7 +4,7 @@ type: command
 layer: core syntax, engine
 status: built
 synonyms:
-rules: CHK-4, ARR-2
+rules: CHK-4, ARR-2, SEL-6
 compat: HyperCard, LiveCode, OpenXTalk
 platforms: all
 ---
@@ -18,11 +18,14 @@ Shows a value, or puts it into a container: a variable, a field, a chunk, an arr
 ```syntax
 put <expression>
 put <expression> into | before | after <container>
+put <expression> into | before | after the selection
 ```
 
 ## Description
 
 With no container, `put` shows the value: in the message box, the terminal, or the page. `into` replaces the container's contents; `before` and `after` add to them. Containers are variables, fields, chunks of either (`word 2 of x`), and array elements (`a["k"]`). A variable never assigned evaluates to its own name, as in classic HyperTalk.
+
+`the selection` (also `the selectedText` or `the selectedChunk`) is the selected text of a field: `into` replaces it, and `before` or `after` adds to it. The insertion point then follows the new text, as when typing. With nothing selected, nothing happens (SEL-6).
 
 ## Examples
 

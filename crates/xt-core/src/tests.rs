@@ -7295,3 +7295,63 @@ put \"Courier\" is among the lines of the fontNames";
     assert!(out[1].starts_with("char 4 to 3"), "{out:?}");
     assert_eq!(&out[2..], ["", "sans-serif", "true"]);
 }
+
+#[test]
+fn the_before_parentheses_and_a_property_without_of() {
+    // EXP-8, EXP-9
+    let src = "create button \"b\"
+set the rect of button \"b\" to \"10,20,110,60\"
+put the (top of button \"b\") + 5
+put the enabled btn \"b\"
+put the visible button \"b\" = false
+put the (word 2 of \"a b c\")";
+    assert_eq!(run(src), vec!["25", "true", "false", "b"]);
+}
+
+#[test]
+fn show_and_hide_with_an_effect_and_as_sheet() {
+    // VFX-4, DLG-7
+    let src = "create button \"b\"
+hide button \"b\" with visual effect dissolve slowly
+put the visible of button \"b\"
+show button \"b\" with dissolve fast
+put the visible of button \"b\"
+ask \"Name?\" with \"Ada\" as sheet
+put it";
+    assert_eq!(run(src), vec!["false", "true", "Ada"]);
+}
+
+#[test]
+fn split_as_set() {
+    // ARR-12
+    let src = "put \"red,green,red\" into t
+split t by comma as set
+put the keys of t
+put t[\"green\"]";
+    assert_eq!(run(src), vec!["green\nred", "true"]);
+}
+
+#[test]
+fn put_into_the_selection() {
+    // SEL-6
+    let src = "create field \"f\"
+put \"hello world\" into field \"f\"
+select word 2 of field \"f\"
+put \"there\" into the selection
+put field \"f\"
+put \"!\" after the selectedText
+put field \"f\"
+put the selectedChunk";
+    let out = run(src);
+    assert_eq!(&out[..2], ["hello there", "hello there!"]);
+    assert!(out[2].starts_with("char 13 to 12"), "{out:?}");
+}
+
+#[test]
+fn do_in_a_widget_and_create_folder_need_a_host() {
+    // JS-2, URL-5: the test host has neither.
+    assert!(!run_err("create button \"b\"\ndo \"1\" in widget \"b\"")
+        .message
+        .is_empty());
+    assert!(run_err("create folder \"x\"").message.contains("folder"));
+}
