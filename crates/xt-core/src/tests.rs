@@ -6043,3 +6043,85 @@ fn an_unknown_effect_is_a_syntax_error() {
     let err = run_err("go next card with visual effect wipe sideways");
     assert!(err.message.contains("speed"), "{}", err.message);
 }
+
+// ----- user levels (ULV-1 to ULV-4) -------------------------------------------
+
+/// A host that allows levels up to `ceiling` and allows shells.
+struct Ceiling(Capture, u8);
+impl Host for Ceiling {
+    fn message(&mut self, text: &str) {
+        self.0.message(text);
+    }
+    fn allow_shell(&mut self, _: &str, _: &str) -> bool {
+        true
+    }
+    fn user_level_ceiling(&self) -> u8 {
+        self.1
+    }
+}
+
+fn run_at(ceiling: u8, src: &str) -> Result<Vec<String>, XtError> {
+    let mut interp = Interpreter::new();
+    let mut host = Ceiling(Capture::default(), ceiling);
+    interp.run_source(src, &mut host)?;
+    Ok(host.0.out)
+}
+
+#[test]
+fn the_user_level_starts_at_the_host_s_ceiling_and_can_go_down_and_back() {
+    assert_eq!(run_at(6, "put the userLevel").unwrap(), vec!["6"]);
+    assert_eq!(run_at(5, "put the userLevel").unwrap(), vec!["5"]);
+    let out = run_at(
+        5,
+        "set the userLevel to 2\nput the userLevel\nset the userLevel to 5\nput the userLevel",
+    )
+    .unwrap();
+    assert_eq!(out, vec!["2", "5"]);
+}
+
+#[test]
+fn a_script_can_t_raise_the_level_above_the_ceiling() {
+    let err = run_at(5, "set the userLevel to 6").unwrap_err();
+    assert!(
+        err.message.contains("can't go above 5 (Scripting)"),
+        "{}",
+        err.message
+    );
+    let err = run_at(6, "set the userLevel to 7").unwrap_err();
+    assert!(err.message.contains("1 to 6"), "{}", err.message);
+}
+
+#[cfg(unix)]
+#[test]
+fn shells_need_level_6_and_say_why() {
+    let err = run_at(5, "put shell(\"echo hi\")").unwrap_err();
+    assert!(
+        err.message.contains("Shell commands need user level 6 (Advanced), and this program allows only up to level 5 (Scripting)"),
+        "{}",
+        err.message
+    );
+    let err = run_at(6, "set the userLevel to 4\ndo \"echo hi\" as shell").unwrap_err();
+    assert!(
+        err.message.contains("the userLevel is 4 (Authoring); if this stack is to be trusted with that, set the userLevel to 6"),
+        "{}",
+        err.message
+    );
+    assert_eq!(run_at(6, "put shell(\"echo hi\")").unwrap(), vec!["hi\n"]);
+}
+
+#[test]
+fn the_view_tells_the_backend_the_level() {
+    let mut interp = Interpreter::new();
+    let mut host = Ceiling(Capture::default(), 5);
+    interp
+        .run_source("set the userLevel to 1", &mut host)
+        .unwrap();
+    let view = interp.view_with(&mut host).unwrap();
+    assert_eq!(
+        view.as_array()
+            .and_then(|a| a.get("userLevel"))
+            .map(|v| v.text().to_string())
+            .as_deref(),
+        Some("1")
+    );
+}

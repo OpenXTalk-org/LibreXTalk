@@ -201,6 +201,13 @@ Some of the language is written in xTalk itself: handlers built into the engine 
 
 The usual synonyms work too: `textColor` and `foregroundColor`, `backgroundColor`, `highlightColor`, and British `colour` spellings. Every part has `foreColor`, `backColor`, `hiliteColor`, `borderColor`, `topColor`, `bottomColor`, `shadowColor`, and `focusColor`. An empty color inherits from the part's owner: its groups, card, background, and stack, and finally from the built-in light or dark theme, by the role it plays (a button's face, a field's surface, a card's window). `the effective backColor of button 1` gives the color actually used, and `the effective stackAppearance` gives `light` or `dark`. When the system switches between light and dark, stacks set to `system` redraw in the new look and the current card gets `systemAppearanceChanged`.
 
+## User levels
+
+    put the userLevel                  -- 1 Browsing ... 5 Scripting, 6 Advanced
+    set the userLevel to 1             -- the person can click, not type
+
+As in HyperCard, levels 1 to 5 limit what the person can do. Level 6 allows powers HyperCard never had, such as shell commands. The program sets the highest level: a web page allows 5, and `xt` allows 6 only where shells are allowed. A stack can lower its level but never raise it above that.
+
 ## Where am I running?
 
     put the platform        -- macOS, Windows, Linux, Unix, iOS, Android, HTML5

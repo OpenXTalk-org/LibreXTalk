@@ -158,6 +158,46 @@ pub trait Host {
     fn allow_shell(&mut self, _shell: &str, _script: &str) -> bool {
         false
     }
+
+    /// The highest user level this host allows (ULV-2), from 1 to 6. A
+    /// script may lower `the userLevel` and raise it again, never above
+    /// this. The default allows all six; each power still needs the host's
+    /// own permission too (a shell needs `allow_shell`).
+    fn user_level_ceiling(&self) -> u8 {
+        6
+    }
+}
+
+/// The user levels (ULV-1): HyperCard's five, then one for the powers
+/// HyperCard never had (the name of level 6 is Provisional).
+pub const USER_LEVELS: [&str; 6] = [
+    "Browsing",
+    "Typing",
+    "Painting",
+    "Authoring",
+    "Scripting",
+    "Advanced",
+];
+
+/// What needs which user level (ULV-3).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Capability {
+    /// Shell commands: `shell()` and `do ... as <shell>` (level 6).
+    Shell,
+}
+
+impl Capability {
+    fn level(self) -> u8 {
+        match self {
+            Capability::Shell => 6,
+        }
+    }
+
+    fn what(self) -> &'static str {
+        match self {
+            Capability::Shell => "Shell commands",
+        }
+    }
 }
 
 /// What a script asked the host to show with a dialog form of `answer` or `ask`.
@@ -388,6 +428,9 @@ pub struct Interpreter {
     twelve_hour: bool,
     /// `the lockScreen` (SCR-1): released when the script finishes.
     lock_screen: bool,
+    /// `the userLevel` as set (ULV-1); what counts is this or the host's
+    /// ceiling, whichever is lower.
+    user_level: u8,
     /// State for `any`, a simple xorshift generator.
     rng: u64,
     /// The stacks, cards, and controls.
@@ -468,6 +511,7 @@ impl Interpreter {
             item_delimiter: ",".to_string(),
             twelve_hour: true,
             lock_screen: false,
+            user_level: 6,
             // Seeded from the host's clock on the first `run`.
             rng: 0,
             waits: Vec::new(),
@@ -721,6 +765,10 @@ impl Interpreter {
                 }
                 "twelvehourtime" => self.push(bool_text(self.twelve_hour)),
                 "lockscreen" => self.push(bool_text(self.lock_screen)),
+                "userlevel" => {
+                    let v = self.effective_level(host);
+                    self.push(v.to_string());
+                }
                 // Where the pointer is and was clicked (EVT-2).
                 "mouseloc" => self.push(format!("{},{}", self.mouse_loc.0, self.mouse_loc.1)),
                 "mouseh" => self.push(self.mouse_loc.0.to_string()),
@@ -813,6 +861,8 @@ impl Interpreter {
                         return Err(XtError::new("The itemDelimiter can't be empty"));
                     }
                     self.item_delimiter = v;
+                } else if name == "userlevel" {
+                    self.set_user_level(value.text(), host)?;
                 } else if name == "casesensitive" || name == "wholematches" {
                     let on = match value.text().trim().to_lowercase().as_str() {
                         "true" => true,
@@ -1322,6 +1372,7 @@ impl Interpreter {
                 // coming back to this op until the command is done.
                 if self.frame_mut().job.is_none() {
                     let script = self.pop()?;
+                    self.require(Capability::Shell, host)?;
                     if !host.allow_shell(&shell, &script) {
                         return Err(XtError::new("The host does not allow shell commands"));
                     }
@@ -1930,6 +1981,7 @@ impl Interpreter {
                         )));
                     }
                     let command = args[0].text();
+                    self.require(Capability::Shell, host)?;
                     if !host.allow_shell("shell", command) {
                         return Err(XtError::new("The host does not allow shell commands"));
                     }
@@ -3482,7 +3534,15 @@ impl Interpreter {
     /// The view, with the system's light or dark appearance from the host,
     /// so `system` stacks get the right theme colors (THM-5).
     pub fn view_with(&self, host: &mut dyn Host) -> Result<Value, XtError> {
-        self.view_in(&look_of(host))
+        let mut view = self.view_in(&look_of(host))?;
+        // What the person may do, for the backend (ULV-4).
+        if let Value::Array(a) = &mut view {
+            Rc::make_mut(a).set(
+                "userLevel",
+                Value::from(self.effective_level(host).to_string()),
+            );
+        }
+        Ok(view)
     }
 
     fn view_in(&self, dark: &Look) -> Result<Value, XtError> {
@@ -3836,6 +3896,66 @@ impl Interpreter {
     fn show_effect(&mut self, effect: String) {
         let n = self.transition.as_ref().map_or(0, |(_, n)| n + 1);
         self.transition = Some((effect, n));
+    }
+
+    /// `the userLevel` that counts (ULV-2): as set, but never above what
+    /// the host allows.
+    fn effective_level(&self, host: &mut dyn Host) -> u8 {
+        self.user_level.min(host.user_level_ceiling().clamp(1, 6))
+    }
+
+    /// `set the userLevel to n` (ULV-2): a whole number 1 to 6, and never
+    /// above the host's ceiling, so a stack can't give itself powers the
+    /// person running it hasn't allowed.
+    fn set_user_level(&mut self, text: &str, host: &mut dyn Host) -> Result<(), XtError> {
+        let n = text
+            .trim()
+            .parse::<u8>()
+            .ok()
+            .filter(|n| (1..=6).contains(n))
+            .ok_or_else(|| {
+                XtError::new(format!(
+                    "The userLevel is a whole number from 1 to 6, not \"{text}\""
+                ))
+            })?;
+        let ceiling = host.user_level_ceiling().clamp(1, 6);
+        if n > ceiling {
+            return Err(XtError::new(format!(
+                "The userLevel can't go above {ceiling} ({}) here: that is as high as this program allows",
+                USER_LEVELS[usize::from(ceiling) - 1]
+            )));
+        }
+        self.user_level = n;
+        Ok(())
+    }
+
+    /// Refuse, with a friendly reason, what the user level doesn't allow
+    /// (ULV-3).
+    fn require(&self, what: Capability, host: &mut dyn Host) -> Result<(), XtError> {
+        let level = self.effective_level(host);
+        if level >= what.level() {
+            return Ok(());
+        }
+        let need = what.level();
+        let name = |n: u8| USER_LEVELS[usize::from(n) - 1];
+        let ceiling = host.user_level_ceiling().clamp(1, 6);
+        let advice = if need > ceiling {
+            // Raising the level can't help: say so, not "raise it".
+            format!(
+                "this program allows only up to level {ceiling} ({})",
+                name(ceiling)
+            )
+        } else {
+            format!(
+                "the userLevel is {level} ({}); if this stack is to be trusted with that, set the userLevel to {need}",
+                name(level)
+            )
+        };
+        Err(XtError::new(format!(
+            "{} need user level {need} ({}), and {advice}.",
+            what.what(),
+            name(need)
+        )))
     }
 
     /// The timer due first, if any.

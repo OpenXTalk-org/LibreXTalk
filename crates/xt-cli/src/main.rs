@@ -179,6 +179,16 @@ impl Host for StdoutHost {
         self.allow_shell_now()
     }
 
+    /// Level 6 (shells) only where shells are allowed: at the prompt, and
+    /// with `xt run --allow-shell`; else 5 (ULV-2).
+    fn user_level_ceiling(&self) -> u8 {
+        if self.allow_shell {
+            6
+        } else {
+            5
+        }
+    }
+
     fn answer(&mut self, prompt: &str, buttons: &[String]) -> Pending<usize> {
         self.answer_now(prompt, buttons).into()
     }

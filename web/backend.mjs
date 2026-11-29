@@ -353,6 +353,11 @@ export function renderScreen(container, view, events) {
     const card = frame.querySelector(".xt-card");
     if (card && frame.dataset.ref) before.set(frame.dataset.ref, card.cloneNode(true));
   }
+  // At Browsing (user level 1) the person can't type into fields; scripts
+  // still can (ULV-4).
+  if (Number(view?.userLevel ?? 5) < 2) {
+    for (const field of screen.querySelectorAll(".xt-field")) field.readOnly = true;
+  }
   restoring = true;
   try {
     container.replaceChildren(screen);

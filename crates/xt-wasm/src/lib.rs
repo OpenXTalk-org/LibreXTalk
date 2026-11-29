@@ -84,6 +84,12 @@ impl Host for WebHost {
         "browser".to_string()
     }
 
+    /// A web page allows user levels up to 5 (Scripting): there are no
+    /// shells in a browser, and JavaScript will ask for level 6 (ULV-2).
+    fn user_level_ceiling(&self) -> u8 {
+        5
+    }
+
     /// The page draws stacks as windows, so a modal stack makes its opener
     /// wait until it closes (WIN-11).
     fn shows_windows(&self) -> bool {
