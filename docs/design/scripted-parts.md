@@ -1,6 +1,6 @@
 # Scripted parts: `part ... end part` (design draft)
 
-Status: **proposal for review** (2026-11-29). Nothing here is built. It turns CLAUDE.md 5.10 (Decided: parts come from `part ... end part` definitions, and the standard library defines the standard set) and the sketch in section 11 into a design that can be built in steps. Each section ends with the choice I recommend; the questions for the maintainer are collected at the end.
+Status: **proposal for review** (2026-11-29); the syntax, the message path, and part files are decided (section 10). Nothing here is built. It turns CLAUDE.md 5.10 (Decided: parts come from `part ... end part` definitions, and the standard library defines the standard set) and the sketch in section 11 into a design that can be built in steps. Each section ends with the choice I recommend; the questions for the maintainer are collected at the end.
 
 ## 1. What a part definition is
 
@@ -126,8 +126,8 @@ Recommendation: step 1 first, as its own pull request; steps 2 and 3 after the m
 
 ## 10. Questions for the maintainer
 
-1. **Syntax.** Is the shape in section 1 right? In particular `property <name> default <value> type <type>`, and `contains ... end contains` with `at x,y size w,h`.
-2. **Message path.** Instance script, then definition, then extended definitions, then the owner (section 3): agreed?
+1. ~~**Syntax.**~~ **Decided (maintainer, 2026-11-29): declarations,** as in section 1: `property <name> default <value> [type <type>]` on its own line, and child parts in `contains ... end contains` with `at x,y size w,h` and `with <property> <value>`.
+2. ~~**Message path.**~~ **Decided (maintainer, 2026-11-29): own, part, owners,** as in section 3: the instance's own script, then its part definition, then the definitions it extends, then its owners (card, background, stack), then libraries, the standard library, and the built-ins. One instance can override its part; the part comes before the card (as LiveCode's behaviors).
 3. ~~**Where definitions live.**~~ **Answered (2026-11-29): also in their own files, for sharing.** Section 2 proposes `.xtpart` files of plain xTalk, loaded with `start using file ...` through the host's permission check, and copied into the stacks that use them so a stack stays whole. Do those details suit you?
 4. **Plurals.** Automatic (`Counter` to `Counters`), or declared (`part Mouse plural Mice`)? I suggest automatic, with an optional `plural` to override.
 5. **Changing a definition.** When a stack's definition changes, existing instances keep their children and get any new properties at their defaults. Is that the right default?
