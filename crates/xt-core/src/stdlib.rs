@@ -27,12 +27,16 @@ use crate::compile::{compile_handler, Handler};
 use crate::objects::{kind_of_word, KindRegistry};
 use crate::parser::parse_script;
 
+/// The standard kinds' definitions, which also give the kind words
+/// (PRT-12).
+pub const PARTS: &str = include_str!("stdlib/parts.xt");
+
 /// The library's modules: a name and its xTalk source.
 pub const MODULES: &[(&str, &str)] = &[
     ("system", include_str!("stdlib/system.xt")),
     ("menus", include_str!("stdlib/menus.xt")),
     ("keys", include_str!("stdlib/keys.xt")),
-    ("parts", include_str!("stdlib/parts.xt")),
+    ("parts", PARTS),
 ];
 
 /// Compile every module into one table of trusted handlers, by lowercase

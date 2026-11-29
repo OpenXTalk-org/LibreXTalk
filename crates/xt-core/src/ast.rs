@@ -670,6 +670,10 @@ pub struct Script {
 pub struct PartDefAst {
     pub name: String,
     pub plural: Option<String>,
+    /// More plurals and singular synonyms (PRT-12): `plural cards, cds
+    /// synonyms cd`. Only the standard kinds have them for now.
+    pub plural_synonyms: Vec<String>,
+    pub synonyms: Vec<String>,
     /// The kind it extends, as written; `part` (a plain part) if none.
     pub extends: String,
     pub props: Vec<PropDecl>,

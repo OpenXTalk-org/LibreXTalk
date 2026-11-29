@@ -223,38 +223,71 @@ pub fn kind_matches(wanted: ObjKind, actual: ObjKind) -> bool {
 }
 
 /// Recognize a kind of object by its name. Returns the kind and whether the
-/// word was a plural. Short forms such as `btn` and `cd` are accepted.
+/// word was a plural. Short forms such as `btn` and `cd` are accepted. The
+/// words come from the standard library's part definitions (PRT-12), read
+/// once from their first lines.
 pub fn kind_of_word(word: &str) -> Option<(ObjKind, bool)> {
-    let pair = match word.to_lowercase().as_str() {
-        "stack" => (ObjKind::Stack, false),
-        "stacks" => (ObjKind::Stack, true),
-        "background" | "bkgnd" | "bg" => (ObjKind::Background, false),
-        "backgrounds" | "bkgnds" | "bgs" => (ObjKind::Background, true),
-        "card" | "cd" => (ObjKind::Card, false),
-        "cards" | "cds" => (ObjKind::Card, true),
-        "group" => (ObjKind::Group, false),
-        "groups" => (ObjKind::Group, true),
-        "button" | "btn" => (ObjKind::Button, false),
-        "buttons" | "btns" => (ObjKind::Button, true),
-        "field" | "fld" => (ObjKind::Field, false),
-        "fields" | "flds" => (ObjKind::Field, true),
-        "scrollbar" => (ObjKind::Scrollbar, false),
-        "scrollbars" => (ObjKind::Scrollbar, true),
-        "image" => (ObjKind::Image, false),
-        "images" => (ObjKind::Image, true),
-        "graphic" => (ObjKind::Graphic, false),
-        "graphics" => (ObjKind::Graphic, true),
-        // `widget` and `control` are synonyms for `part`, as in OpenXTalk,
-        // which kept `control` for HyperCard compatibility (OBJ-13).
-        "part" | "widget" | "control" => (ObjKind::Part, false),
-        "parts" | "widgets" | "controls" => (ObjKind::Part, true),
-        "audioclip" => (ObjKind::AudioClip, false),
-        "audioclips" => (ObjKind::AudioClip, true),
-        "videoclip" => (ObjKind::VideoClip, false),
-        "videoclips" => (ObjKind::VideoClip, true),
-        _ => return None,
-    };
-    Some(pair)
+    static WORDS: std::sync::OnceLock<HashMap<String, (ObjKind, bool)>> =
+        std::sync::OnceLock::new();
+    WORDS
+        .get_or_init(|| kind_words(crate::stdlib::PARTS))
+        .get(&word.to_lowercase())
+        .copied()
+}
+
+/// Every built-in kind, for finding one by its name.
+const ALL_KINDS: [ObjKind; 12] = [
+    ObjKind::Stack,
+    ObjKind::Background,
+    ObjKind::Card,
+    ObjKind::Group,
+    ObjKind::Button,
+    ObjKind::Field,
+    ObjKind::Scrollbar,
+    ObjKind::Image,
+    ObjKind::Graphic,
+    ObjKind::Part,
+    ObjKind::AudioClip,
+    ObjKind::VideoClip,
+];
+
+/// The words for each built-in kind (PRT-12), from lines such as `part
+/// card plural cards, cds synonyms cd`. Read without the parser, which
+/// itself asks which words are kinds. Lines for kinds that aren't built in
+/// (player, browser) are skipped: those are scripted kinds.
+fn kind_words(source: &str) -> HashMap<String, (ObjKind, bool)> {
+    let mut words = HashMap::new();
+    for line in source.lines() {
+        let line = line.trim();
+        let Some(rest) = line.strip_prefix("part ") else {
+            continue;
+        };
+        let parts: Vec<String> = rest
+            .replace(',', " ")
+            .split_whitespace()
+            .map(str::to_lowercase)
+            .collect();
+        let Some(kind) = parts.first().and_then(|name| {
+            ALL_KINDS
+                .into_iter()
+                .find(|k| kind_name(*k).eq_ignore_ascii_case(name))
+        }) else {
+            continue;
+        };
+        words.insert(parts[0].clone(), (kind, false));
+        let mut plural = false;
+        for word in &parts[1..] {
+            match word.as_str() {
+                "plural" => plural = true,
+                "synonyms" => plural = false,
+                "extends" => break,
+                w => {
+                    words.insert(w.to_string(), (kind, plural));
+                }
+            }
+        }
+    }
+    words
 }
 
 /// The color properties every visible part has (CLR-5, 5.25), as in

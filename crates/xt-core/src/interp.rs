@@ -2400,6 +2400,11 @@ impl Interpreter {
                     )));
                 }
             }
+            if !def.synonyms.is_empty() || !def.plural_synonyms.is_empty() {
+                return Err(fail(
+                    "Synonyms are only for the standard kinds so far; give the part one name and one plural".to_string(),
+                ));
+            }
             let lower = def.name.to_lowercase();
             if built.iter().any(|d| d.name.eq_ignore_ascii_case(&def.name)) {
                 return Err(fail(format!("The part {} is defined twice", def.name)));
