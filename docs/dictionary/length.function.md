@@ -3,7 +3,7 @@ name: length
 type: function
 layer: engine
 status: built
-synonyms:
+synonyms: len
 rules:
 compat: HyperCard, LiveCode
 platforms: all

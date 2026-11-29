@@ -509,6 +509,8 @@ pub struct Interpreter {
     /// Files and folders the person chose in a dialog, which scripts may
     /// then read and write (URL-3).
     granted: Vec<String>,
+    /// Looking for an object for `there is a` (OBJ-20).
+    probing: bool,
     /// Part files loaded with `start using file` or carried by an opened
     /// stack (PRT-7, PRT-8): lowercase file name -> (name, source).
     part_files: HashMap<String, (String, Rc<str>)>,
@@ -607,6 +609,7 @@ impl Interpreter {
             lock_screen: false,
             user_level: 6,
             granted: Vec::new(),
+            probing: false,
             part_files: HashMap::new(),
             // Seeded from the host's clock on the first `run`.
             rng: 0,
@@ -1217,6 +1220,26 @@ impl Interpreter {
                     }
                 }
             }
+            Op::Among { kind, negate } => {
+                let haystack = self.pop()?;
+                let needle = self.pop()?;
+                let case = self.frame_mut().text_rules.case_sensitive;
+                let want = folded(&needle, case).into_owned();
+                let is = |p: &str| *folded(p, case) == *want;
+                let found = match kind {
+                    ChunkKind::Item => haystack.split(self.item_delimiter.as_str()).any(is),
+                    ChunkKind::Line => haystack.split('\n').any(is),
+                    ChunkKind::Word => haystack.split_whitespace().any(is),
+                    _ => haystack.chars().any(|c| is(&c.to_string())),
+                };
+                self.push(bool_str(found != negate));
+            }
+            Op::Probe(on) => self.probing = on,
+            Op::Exists { negate } => {
+                let text = self.pop()?;
+                let found = !text.is_empty() && self.world.lookup_ref(&text).is_ok();
+                self.push((found != negate).to_string());
+            }
             Op::ReadUrl => {
                 let url = self.pop()?;
                 let (scheme, path) = url_parts(&url)?;
@@ -1501,6 +1524,19 @@ impl Interpreter {
                     filters.push(self.pop()?);
                 }
                 filters.reverse();
+                // LiveCode's form, "JSON Files|json,txt|JSON": the middle
+                // field holds the extensions (DLG-4).
+                let filters: Vec<String> = filters
+                    .into_iter()
+                    .flat_map(|t| match t.split('|').nth(1) {
+                        Some(exts) => exts
+                            .split(',')
+                            .map(|e| e.trim().trim_start_matches('.').to_string())
+                            .filter(|e| !e.is_empty() && e != "*")
+                            .collect::<Vec<_>>(),
+                        None => vec![t],
+                    })
+                    .collect();
                 let default = if has_default {
                     self.pop()?
                 } else {
@@ -1650,8 +1686,14 @@ impl Interpreter {
                     _ => None,
                 };
                 let container = if has_of { Some(self.pop()?) } else { None };
-                let found = self.find_object(kind, shape, operand, container, part.as_deref())?;
-                let text = self.world.ref_string(found).unwrap_or_default();
+                let found = self.find_object(kind, shape, operand, container, part.as_deref());
+                // While probing (`there is a ...`), a missing object is an
+                // empty reference instead of an error (OBJ-20).
+                let text = match found {
+                    Ok(id) => self.world.ref_string(id).unwrap_or_default(),
+                    Err(_) if self.probing => String::new(),
+                    Err(e) => return Err(e),
+                };
                 self.push(text);
             }
             Op::ObjValue => {
@@ -5444,6 +5486,8 @@ fn binary(
         BinOp::Le => Ok(bool_str(compare(l, r, case) != Ordering::Greater)),
         BinOp::Ge => Ok(bool_str(compare(l, r, case) != Ordering::Less)),
         BinOp::Contains => Ok(bool_str(contains(l, r, case))),
+        BinOp::BeginsWith => Ok(bool_str(folded(l, case).starts_with(&*folded(r, case)))),
+        BinOp::EndsWith => Ok(bool_str(folded(l, case).ends_with(&*folded(r, case)))),
         BinOp::IsIn => Ok(bool_str(contains(r, l, case))),
         BinOp::IsNotIn => Ok(bool_str(!contains(r, l, case))),
         // Both sides are always evaluated: no short-circuit yet (spec EXP-8 is open).

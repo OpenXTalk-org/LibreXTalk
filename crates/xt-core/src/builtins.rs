@@ -47,6 +47,7 @@ const NAMES: &[&str] = &[
     "mod",
     "div",
     "length",
+    "len",
     "offset",
     "wordoffset",
     "itemoffset",
@@ -201,7 +202,8 @@ pub fn call(name: &str, args: &[String], ctx: &CallContext) -> Result<String, Xt
                 Ok(ctx.number_format.format((a / b).trunc()))
             }
         }
-        "length" => {
+        // `len` is LiveCode's synonym (FN-1).
+        "length" | "len" => {
             arity(name, args, 1, 1)?;
             Ok(args[0].chars().count().to_string())
         }
