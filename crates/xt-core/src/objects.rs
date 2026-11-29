@@ -8,7 +8,7 @@
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use crate::ast::ObjKind;
+use crate::ast::{ChildDecl, ObjKind, PropDecl};
 use crate::compile::Handler;
 use crate::error::XtError;
 use crate::interp::{format_number, to_number};
@@ -38,6 +38,29 @@ pub struct Object {
     /// handlers of this object's script, shared by those handlers, by
     /// lowercase name. Reset when the script is set; not saved.
     pub script_locals: HashMap<String, Value>,
+    /// The scripted kind this object is an instance of (PRT-2), as its
+    /// definition names it: `Counter`. Its `kind` is then the built-in kind
+    /// the definition extends, so it draws, holds parts, and is saved like
+    /// one, and a program without the definition still has all of it.
+    pub part: Option<String>,
+}
+
+/// A scripted kind (PRT-1): what `part Counter extends group ... end part`
+/// made, kept in the world's registry by lowercase name.
+pub struct PartDef {
+    pub name: String,
+    pub plural: String,
+    /// The built-in kind at the root of what it extends.
+    pub base: ObjKind,
+    /// The scripted kind it extends, by lowercase name, if it extends one.
+    pub extends: Option<String>,
+    pub props: Vec<PropDecl>,
+    pub contains: Vec<ChildDecl>,
+    /// Its handlers, which come right after an instance's own script on
+    /// the message path (PRT-5).
+    pub handlers: HashMap<String, Rc<Handler>>,
+    /// The object whose script defined it; `None` for loaded source.
+    pub source: Option<ObjId>,
 }
 
 struct Slot {
@@ -76,6 +99,8 @@ pub struct World {
     modes: HashMap<ObjId, String>,
     /// Stacks whose windows are minimized (`the iconic`, WIN-8). Not saved.
     iconic: std::collections::HashSet<ObjId>,
+    /// Scripted kinds, by lowercase name (PRT-1).
+    pub parts: HashMap<String, Rc<PartDef>>,
 }
 
 /// The stack modes this engine knows (WIN-2).
@@ -467,6 +492,9 @@ pub struct PartNode {
     pub script: String,
     /// For a card: the id of the background it uses.
     pub background: Option<i64>,
+    /// The scripted kind of an instance (PRT-6): `Counter`. `kind` is the
+    /// built-in kind it extends.
+    pub part: Option<String>,
     pub children: Vec<PartNode>,
 }
 
@@ -482,7 +510,7 @@ fn may_contain(parent: ObjKind, child: ObjKind) -> bool {
 }
 
 /// Is `key` a built-in property of this kind, which only holds text?
-fn is_builtin_prop(kind: ObjKind, key: &str) -> bool {
+pub(crate) fn is_builtin_prop(kind: ObjKind, key: &str) -> bool {
     matches!(
         key,
         "name"
@@ -620,6 +648,7 @@ impl World {
             props,
             handlers: HashMap::new(),
             script_locals: HashMap::new(),
+            part: None,
         });
         match stack {
             None => {
@@ -705,7 +734,8 @@ impl World {
     /// reference does). An object with no name uses its abbreviated id.
     pub fn name_form(&self, id: ObjId, form: &str) -> Option<String> {
         let obj = self.get(id)?;
-        let kind = kind_name(obj.kind);
+        // An instance of a scripted kind is named by it: `Counter "c1"`.
+        let kind = obj.part.as_deref().unwrap_or(kind_name(obj.kind));
         let short = self.get_prop(id, "name").ok().unwrap_or_default();
         let abbr_id = format!("{kind} id {}", obj.id);
         let abbr_name = if short.is_empty() {
@@ -823,7 +853,15 @@ impl World {
     /// and for a card also on its background and inside the background's
     /// groups (OBJ-17). Its own parts come first, then deeper ones, each in
     /// creation order. Only controls are found this way.
-    pub fn find_named_within(&self, holder: ObjId, kind: ObjKind, name: &str) -> Option<ObjId> {
+    /// With `part`, only instances of that scripted kind count
+    /// (PRT-2).
+    pub fn find_named_within_part(
+        &self,
+        holder: ObjId,
+        kind: ObjKind,
+        name: &str,
+        part: Option<&str>,
+    ) -> Option<ObjId> {
         if !is_control(kind) {
             return None;
         }
@@ -839,7 +877,11 @@ impl World {
         let mut queue: std::collections::VecDeque<ObjId> = holders.into_iter().collect();
         while let Some(h) = queue.pop_front() {
             let children = self.get(h).map(|o| o.children.clone()).unwrap_or_default();
-            if let Some(found) = self.first_named(&self.children_of_kind(h, kind), name) {
+            let mut list = self.children_of_kind(h, kind);
+            if let Some(p) = part {
+                list.retain(|c| self.is_part(*c, p));
+            }
+            if let Some(found) = self.first_named(&list, name) {
                 return Some(found);
             }
             for child in children {
@@ -849,6 +891,48 @@ impl World {
             }
         }
         None
+    }
+
+    /// The definitions an object follows (PRT-5): its scripted kind, then
+    /// the kinds that one extends, nearest first. Empty for an object that
+    /// is no scripted kind's instance, or whose definition isn't loaded.
+    pub fn part_chain(&self, id: ObjId) -> Vec<Rc<PartDef>> {
+        let mut chain: Vec<Rc<PartDef>> = Vec::new();
+        let mut next = self
+            .get(id)
+            .and_then(|o| o.part.as_ref())
+            .map(|p| p.to_lowercase());
+        while let Some(name) = next {
+            let Some(def) = self.parts.get(&name) else {
+                break;
+            };
+            if chain.iter().any(|d| Rc::ptr_eq(d, def)) {
+                break;
+            }
+            chain.push(Rc::clone(def));
+            next = def.extends.clone();
+        }
+        chain
+    }
+
+    /// Is this object an instance of the scripted kind `name`, or of a kind
+    /// that extends it (PRT-2)?
+    pub fn is_part(&self, id: ObjId, name: &str) -> bool {
+        let own = self
+            .get(id)
+            .and_then(|o| o.part.as_deref())
+            .is_some_and(|p| p.eq_ignore_ascii_case(name));
+        own || self
+            .part_chain(id)
+            .iter()
+            .any(|d| d.name.eq_ignore_ascii_case(name))
+    }
+
+    /// A property an object's part definitions declare (PRT-3).
+    pub fn declared(&self, id: ObjId, key: &str) -> Option<PropDecl> {
+        self.part_chain(id)
+            .iter()
+            .find_map(|d| d.props.iter().find(|p| p.name == key).cloned())
     }
 
     /// Position among objects of the same kind in the same container, from 1.
@@ -1057,6 +1141,7 @@ impl World {
                 .map(|v| v.text().to_string())
                 .unwrap_or_default(),
             background,
+            part: obj.part.clone(),
             children,
         })
     }
@@ -1184,6 +1269,9 @@ impl World {
             }
         }
         let created = self.create_with_id(kind, "", Some(parent), Some(node.id));
+        if let Some(o) = self.get_mut(created) {
+            o.part = node.part.clone();
+        }
         new_of_old.insert(node.id, created);
         self.set_imported_props(created, node)?;
         if !node.script.is_empty() {
@@ -1225,12 +1313,15 @@ impl World {
                 }
             }
         }
-        // An array-valued custom property reads as empty text here.
-        Ok(obj
-            .props
-            .get(&key)
-            .map(|v| v.text().to_string())
-            .unwrap_or_default())
+        // An array-valued custom property reads as empty text here. A
+        // property a part definition declares has its default (PRT-3).
+        Ok(match obj.props.get(&key) {
+            Some(v) => v.text().to_string(),
+            None => self
+                .declared(id, &key)
+                .map(|d| d.default)
+                .unwrap_or_default(),
+        })
     }
 
     /// A property's whole value: an array for a custom property that holds
@@ -1250,6 +1341,10 @@ impl World {
     pub fn set_prop_value(&mut self, id: ObjId, name: &str, value: Value) -> Result<(), XtError> {
         let key = canonical_prop(&name.to_lowercase());
         let kind = self.get(id).ok_or_else(gone)?.kind;
+        // A declared property takes only values of its type (PRT-3).
+        if let Some(decl) = self.declared(id, &key) {
+            check_type(&decl, &value)?;
+        }
         // Binary data stays binary in custom properties and in an image's
         // text (BIN-8); a built-in text property takes it as text.
         if value.is_data() {
@@ -1283,6 +1378,13 @@ impl World {
         let obj = self.get(id).ok_or_else(gone)?;
         let mut array = crate::value::Array::new();
         array.set("id", obj.id.to_string().into());
+        // Declared properties first, at their defaults (PRT-3); stored
+        // values below replace them.
+        for def in self.part_chain(id).iter().rev() {
+            for decl in &def.props {
+                array.set(&decl.name, decl.default.as_str().into());
+            }
+        }
         for (key, value) in &obj.props {
             if key != "script" {
                 array.set(key, value.clone());
@@ -1397,4 +1499,53 @@ fn collect_cards(node: &PartNode, out: &mut Vec<(i64, Option<i64>)>) {
     for child in &node.children {
         collect_cards(child, out);
     }
+}
+
+/// The types a declared property can have (PRT-3).
+pub const PROP_TYPES: &[&str] = &[
+    "text", "number", "integer", "boolean", "color", "rect", "point", "array", "data",
+];
+
+/// Does `value` suit a declared property's type (PRT-3)? Empty is always
+/// allowed, as an unset property.
+pub fn check_type(decl: &PropDecl, value: &Value) -> Result<(), XtError> {
+    let text = value.text();
+    let t = text.trim();
+    let numbers = |n: usize| {
+        let parts: Vec<&str> = t.split(',').collect();
+        parts.len() == n && parts.iter().all(|p| to_number(p.trim()).is_ok())
+    };
+    let ok = (t.is_empty() && !value.is_array())
+        || match decl.ty.as_str() {
+            "number" => to_number(t).is_ok(),
+            "integer" => to_number(t).is_ok_and(|n| n.fract() == 0.0),
+            "boolean" => t.eq_ignore_ascii_case("true") || t.eq_ignore_ascii_case("false"),
+            "color" => crate::color::parse(t).is_ok(),
+            "rect" => numbers(4),
+            "point" => numbers(2),
+            "array" => value.is_array(),
+            _ => !value.is_array() || decl.ty == "array",
+        };
+    if ok {
+        return Ok(());
+    }
+    let shown = if value.is_array() {
+        "an array".to_string()
+    } else {
+        format!("\"{text}\"")
+    };
+    Err(XtError::new(format!(
+        "The {} is {}, so it can't be {shown}",
+        decl.name,
+        match decl.ty.as_str() {
+            "integer" => "a whole number",
+            "number" => "a number",
+            "boolean" => "true or false",
+            "color" => "a color",
+            "rect" => "a rect (four numbers)",
+            "point" => "a point (two numbers)",
+            "array" => "an array",
+            _ => "text",
+        }
+    )))
 }

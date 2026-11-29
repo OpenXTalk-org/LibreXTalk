@@ -138,6 +138,11 @@ fn write_node(node: &PartNode, depth: usize, out: &mut String) {
     if let Some(background) = node.background {
         attrs.push(("xt-background".to_string(), background.to_string()));
     }
+    // An instance of a scripted kind (PRT-6): `<xt-group xt-part="Counter">`.
+    // A reader without the definition still has an ordinary group.
+    if let Some(part) = &node.part {
+        attrs.push(("xt-part".to_string(), part.clone()));
+    }
     let mut props: Vec<&(String, Value)> = node.props.iter().collect();
     props.sort_by(|a, b| (a.0 != "name", &a.0).cmp(&(b.0 != "name", &b.0)));
     let mut field_text = None;
@@ -492,6 +497,7 @@ impl<'a> Reader<'a> {
                         self.error(format!("xt-background must be a card id, not \"{value}\""))
                     })?);
                 }
+                "xt-part" => node.part = Some(value.trim().to_string()),
                 _ => {
                     let prop = match name.strip_prefix("xt-") {
                         Some(p) if needs_prefix(p) => p,

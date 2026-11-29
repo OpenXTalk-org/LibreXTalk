@@ -372,3 +372,21 @@ fn binary_data_round_trips_as_base64() {
     assert!(value.is_data());
     assert_eq!(value.bytes().as_ref(), bytes.as_slice());
 }
+
+#[test]
+fn a_scripted_part_is_its_base_element_with_xt_part() {
+    // PRT-6: `<xt-group id="10" xt-part="Counter">`, read back exactly.
+    let mut stack = demo();
+    let mut counter = node("group", 10, &[("count", "7"), ("name", "c1")]);
+    counter.part = Some("Counter".to_string());
+    counter
+        .children
+        .push(node("button", 11, &[("name", "plus")]));
+    stack.children[1].children.push(counter);
+    let text = html::write(&stack);
+    assert!(
+        text.contains(r#"<xt-group id="10" xt-part="Counter" name="c1" count="7">"#),
+        "{text}"
+    );
+    assert_eq!(html::read(&text).expect("should read"), stack);
+}

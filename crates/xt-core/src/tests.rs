@@ -6301,3 +6301,201 @@ fn javascript_needs_level_6_and_a_host_that_has_it() {
             .contains("browser parts aren't built yet")
     );
 }
+
+// ----- scripted parts (PRT-1 to PRT-6) ---------------------------------------
+
+const COUNTER: &str = r#"
+part Counter extends group
+  property count default 0 type integer
+  property step default 1 type number
+  contains
+    button "minus" at 0,0 size 24,24 with label "-"
+    field "display" at 28,0 size 60,24
+    button "plus" at 92,0 size 24,24 with label "+"
+  end contains
+  getProp doubled
+    return the count of me * 2
+  end doubled
+  setProp count pValue
+    if pValue < 0 then throw "count must be 0 or more"
+    pass count
+  end count
+  on bump
+    set the count of me to the count of me + the step of me
+    put the count of me into field "display" of me
+  end bump
+end part
+"#;
+
+#[test]
+fn a_part_definition_makes_a_kind_with_parts_and_properties() {
+    let src = format!(
+        "{COUNTER}\ncreate Counter \"c1\"\nput the name of Counter 1\nput the number of Counters\nput the number of buttons of Counter \"c1\"\nput the label of button \"plus\" of Counter 1\nput the rect of button \"plus\" of Counter 1\nput the count of Counter 1\nput the doubled of Counter 1"
+    );
+    assert_eq!(
+        run(&src),
+        vec!["Counter \"c1\"", "1", "2", "+", "92,0,116,24", "0", "0"]
+    );
+}
+
+#[test]
+fn a_part_s_handlers_run_with_me_the_instance_and_its_types_are_checked() {
+    let src = format!(
+        "{COUNTER}\ncreate Counter \"c1\"\nset the step of Counter 1 to 5\nsend \"bump\" to Counter 1\nsend \"bump\" to Counter 1\nput the count of Counter 1\nput field \"display\" of Counter 1\nput the doubled of Counter 1"
+    );
+    assert_eq!(run(&src), vec!["10", "10", "20"]);
+    let err = run_err(&format!(
+        "{COUNTER}\ncreate Counter\nset the count of Counter 1 to 1.5"
+    ));
+    assert!(err.message.contains("whole number"), "{}", err.message);
+    let err = run_err(&format!(
+        "{COUNTER}\ncreate Counter\nset the count of Counter 1 to -1"
+    ));
+    assert!(
+        err.message.contains("count must be 0 or more"),
+        "{}",
+        err.message
+    );
+}
+
+#[test]
+fn the_instance_s_own_script_comes_first_and_can_pass_to_its_part() {
+    let src = format!(
+        "{COUNTER}\ncreate Counter\nset the script of Counter 1 to \"on bump\" & return & \"put \" & quote & \"mine\" & quote & return & \"pass bump\" & return & \"end bump\"\nsend \"bump\" to Counter 1\nput the count of Counter 1"
+    );
+    assert_eq!(run(&src), vec!["mine", "1"]);
+}
+
+#[test]
+fn a_part_can_extend_another_and_pass_to_it() {
+    let src = r#"
+part Base extends button
+  property tone default "plain"
+  on hello
+    put "base " & the tone of me
+  end hello
+end part
+part Fancy extends Base
+  on hello
+    put "fancy"
+    pass hello
+  end hello
+end part
+create Fancy "f"
+send "hello" to Fancy "f"
+put the number of Bases
+put the style of Fancy 1
+"#;
+    assert_eq!(run(src), vec!["fancy", "base plain", "1", "standard"]);
+}
+
+#[test]
+fn part_definitions_are_checked_when_loaded() {
+    let bad = |src: &str, want: &str| {
+        let err = run_err(src);
+        assert!(err.message.contains(want), "{want}: {}", err.message);
+    };
+    bad("part Button extends group\nend part", "built-in kind");
+    bad("part P extends card\nend part", "can extend a control");
+    bad("part P extends Nothing\nend part", "no kind of object");
+    bad(
+        "part P extends button\n  property rect default 1\nend part",
+        "already has a rect",
+    );
+    bad(
+        "part P\n  property n default x type number\nend part",
+        "default of n",
+    );
+    bad(
+        "part P extends button\n  contains\n    field \"f\"\n  end contains\nend part",
+        "Only a part that extends group",
+    );
+    bad("part P\n  put 1\nend part", "Inside a part");
+    let err = crate::parse_script("part P\n  property n").unwrap_err();
+    assert!(err.incomplete);
+}
+
+#[test]
+fn a_variable_named_like_nothing_still_works_and_plurals_can_be_given() {
+    let src = "part Mouse plural Mice extends graphic\nend part\ncreate Mouse\ncreate Mouse\nput the number of Mice\nput 3 into counter\nput counter";
+    assert_eq!(run(src), vec!["2", "3"]);
+}
+
+#[test]
+fn parts_in_a_stack_s_script_are_saved_and_opened_with_it() {
+    let mut host = Capture::default();
+    let mut interp = Interpreter::new();
+    interp
+        .set_variable("tScript", Value::from(COUNTER))
+        .unwrap();
+    interp
+        .run_source("set the script of this stack to tScript", &mut host)
+        .unwrap();
+    // A kind set by `set the script` is known to scripts parsed after it.
+    interp
+        .run_source(
+            "create Counter \"kept\"\nset the count of Counter 1 to 7\nsave this stack as \"c.xtstack.html\"",
+            &mut host,
+        )
+        .unwrap();
+    let tree = &host.files["c.xtstack.html"];
+    let group = &tree.children[1].children[0];
+    assert_eq!(group.kind, "group", "saved as the kind it extends");
+    assert_eq!(group.part.as_deref(), Some("Counter"));
+    // A fresh engine: opening the stack compiles its script, which
+    // defines the kind again.
+    let mut other = Interpreter::new();
+    other
+        .run_source(
+            "open stack \"c.xtstack.html\"\nput the count of Counter \"kept\"\nput the doubled of Counter 1",
+            &mut host,
+        )
+        .unwrap();
+    assert_eq!(host.out, vec!["7", "14"]);
+}
+
+#[test]
+fn an_instance_whose_definition_is_missing_keeps_everything() {
+    let mut node = PartNode {
+        kind: "group".into(),
+        id: 3,
+        part: Some("Gadget".into()),
+        ..PartNode::default()
+    };
+    node.props.push(("name".into(), Value::from("g")));
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    interp
+        .run_source(
+            "create group \"g\"\nput the long id of this stack into x",
+            &mut host,
+        )
+        .unwrap();
+    // Without the definition, the instance is an ordinary group named by
+    // its kind, and it is saved back with that kind.
+    let stack_ref = interp.variable("x").unwrap().text().to_string();
+    let mut tree = interp.export_stack(&stack_ref).unwrap();
+    tree.children[1].children = vec![node];
+    let mut fresh = Interpreter::new();
+    let reference = fresh.import_stack(&tree).unwrap();
+    let back = fresh.export_stack(&reference).unwrap();
+    assert_eq!(back.children[1].children[0].part.as_deref(), Some("Gadget"));
+}
+
+#[test]
+fn an_unknown_kind_is_found_when_the_script_runs_and_space_calls_still_work() {
+    let err = run_err("put the count of Gizmo \"g\"");
+    assert!(
+        err.message.contains("There is no Gizmo \"g\""),
+        "{}",
+        err.message
+    );
+    let err = run_err("create Gizmo \"g\"");
+    assert!(
+        err.message.contains("no part definition named Gizmo"),
+        "{}",
+        err.message
+    );
+    let src = "on greet a, b\n  put a && b\nend greet\nput \"Ada\" into tName\ngreet tName \"hi\"";
+    assert_eq!(run(src), vec!["Ada hi"]);
+}
