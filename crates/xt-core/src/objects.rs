@@ -762,6 +762,47 @@ impl World {
     }
 
     /// The stack an object belongs to.
+    /// Where an object's colors come from, nearest first (THM-1): the
+    /// object, its groups, its card, the card's background, then the stack.
+    /// A part on a background goes from the background to the stack.
+    pub fn color_chain(&self, id: ObjId) -> Vec<ObjId> {
+        let mut chain = Vec::new();
+        let mut current = Some(id);
+        while let Some(c) = current {
+            let Some(obj) = self.get(c) else { break };
+            chain.push(c);
+            if obj.kind == ObjKind::Card {
+                if let Some(bg) = obj.background {
+                    chain.push(bg);
+                }
+            }
+            current = obj.parent;
+        }
+        chain
+    }
+
+    /// The color an object actually uses for `prop` (THM-1): its own if
+    /// set, else the nearest one set along its color chain, else empty
+    /// (the theme's color, once themes exist, 5.25 step 3). `prop` may be a
+    /// synonym (`textColor`). An error if `prop` is not a color.
+    pub fn effective_color(&self, id: ObjId, prop: &str) -> Result<String, XtError> {
+        let key = canonical_prop(&prop.to_lowercase());
+        let kind = self.get(id).ok_or_else(gone)?.kind;
+        if !is_color_prop(kind, &key) {
+            return Err(XtError::new(format!(
+                "'the effective {prop}' works for colors and the stackAppearance so far"
+            )));
+        }
+        for owner in self.color_chain(id) {
+            if let Some(v) = self.get(owner).and_then(|o| o.props.get(&key)) {
+                if !v.text().is_empty() {
+                    return Ok(v.text().to_string());
+                }
+            }
+        }
+        Ok(String::new())
+    }
+
     pub fn stack_of(&self, id: ObjId) -> Option<ObjId> {
         let mut current = Some(id);
         while let Some(c) = current {
