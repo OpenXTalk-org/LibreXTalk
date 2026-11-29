@@ -69,6 +69,17 @@ Format 7000 and later: the stack (name, rect, title as `label`, menubar, resizab
 
 Tried on three real stacks of the maintainer's (formats 7000 and 8100, up to 460 KB): all read to the end and open, with notes such as a tree-view widget, field scrollbars, substacks, and scripts using syntax libreXTalk lacks (`answer file ... with type "JSON Files|json|JSON"`, among others).
 
+## 3c. Observed in real format-7000 stacks (2026-11-29)
+
+About 70 `.rev` files of format 7000 from the maintainer's collection (from the internet; only their structure was used):
+
+- **Data after the end byte:** many carry a 4,208-byte web page after the end byte (an artifact of the site they came from). OpenXTalk stops at the end byte; so does libreXTalk, noting how many bytes it ignored.
+- **Menu modes on disk:** 0 is pulldown and 8 is tabbed; a tabbed menu with items stores a `u16` menuHistory after its mode. Modes 1, 6, 7, and 10 also occur; `tools/oxt-samples-2.livecodescript` will map them.
+- **Scrollbars after a field:** an ordinary scrollbar control may follow a field. A field's or group's own scrollbars are the scrollbars no card points at; they are noted, not kept.
+- **Graphic styles** 1, 2, 5, and 6 occur, to be mapped by the second sample set.
+
+With these, 46 of the 70 open; the rest wait on menu modes and graphic styles, and five on a misread not yet traced.
+
 ## 4. Next steps
 
 1. With the bits known: read the stack, cards (`OT_PTR` lists), groups and backgrounds, buttons, fields (plain text first, style runs noted as not kept), scrollbars, images (embedded PNG, GIF, and JPEG kept as they are), graphics, players, audio and video clips, custom property sets, and the font table. Each with notes for what isn't kept: EPS, magnify and color palettes, widgets without a libreXTalk kind, behaviors, styled text, substacks (until libreXTalk has them).

@@ -205,7 +205,16 @@ pub fn read_binary(bytes: &[u8]) -> Result<PartNode, XtError> {
     // What follows must be a substack or the end byte, last in the file:
     // anything else means a record was misread, and the import stops
     // rather than drop the rest silently.
-    let at_end = r.peek() == Some(0) && r.pos + 1 == bytes.len();
+    // The end byte may be followed by other data (observed: stacks from
+    // one download site carry a web page after it). OpenXTalk stops at the
+    // end byte, so this does too, and says how much it ignored.
+    let at_end = r.peek() == Some(0);
+    if at_end && r.pos + 1 < bytes.len() {
+        cx.notes.push(format!(
+            "{} bytes after the end of the stack were ignored",
+            bytes.len() - r.pos - 1
+        ));
+    }
     if !at_end && r.peek() != Some(3) && !cx.stopped_early {
         return Err(XtError::new(format!(
             "libreXTalk couldn't read this whole stack (stopped at byte {} of {}, record {:?}); nothing was opened rather than open part of it",
@@ -609,10 +618,19 @@ fn assemble(
         card.background = background_id;
         card_nodes.push(card);
     }
-    if !by_id.is_empty() {
+    // A scrollbar no card shows is a field's or group's own scrollbar
+    // (observed); anything else on no card is noted as such.
+    let (own_scrollbars, others): (Vec<_>, Vec<_>) = by_id
+        .values()
+        .partition(|(node, _)| node.kind == "scrollbar");
+    if !own_scrollbars.is_empty() {
+        cx.notes
+            .push("Field and group scrollbars aren't kept yet".to_string());
+    }
+    if !others.is_empty() {
         cx.notes.push(format!(
             "{} control(s) on no card weren't kept",
-            by_id.len()
+            others.len()
         ));
     }
     // libreXTalk cards need a background object only when they use one.
@@ -667,11 +685,20 @@ fn read_control(r: &mut Reader, cx: &mut Cx) -> Result<(PartNode, bool), XtError
             if style_name != "standard" {
                 set(&mut node, "style", style_name);
             }
-            if let Some(m) = menu_mode {
-                if m != 0 {
-                    cx.notes.push(format!(
-                        "A menu button's mode (mode {m}) isn't understood yet and became pulldown"
-                    ));
+            // Menu modes on disk (observed): 0 pulldown, 8 tabbed. A tabbed
+            // menu with items stores its menuHistory next.
+            match menu_mode {
+                Some(8) => {
+                    set(&mut node, "menumode", "tabbed");
+                    if !menu.is_empty() {
+                        set(&mut node, "menuhistory", r.u16()?.to_string());
+                    }
+                }
+                Some(0) | None => {}
+                Some(m) => {
+                    return Err(XtError::new(format!(
+                        "This stack has a menu button mode libreXTalk can't read yet (mode {m}; see docs/design/oxt-import.md, 3a)"
+                    )))
                 }
             }
             set(&mut node, "text", menu);
@@ -726,12 +753,10 @@ fn read_control(r: &mut Reader, cx: &mut Cx) -> Result<(PartNode, bool), XtError
             if let Some(t) = text {
                 set(&mut node, "text", t);
             }
-            while r.peek() == Some(15) {
-                r.u8()?;
-                read_common(r, cx)?;
-                read_scrollbar_tail(r, f)?;
-                cx.notes.push("Field scrollbars aren't kept yet".to_string());
-            }
+            // A field's own scrollbars follow it, but so can an ordinary
+            // scrollbar control (observed), and the field's flag bits that
+            // tell them apart aren't known yet: a scrollbar here is read as
+            // a control of its own, so nothing is lost.
             Ok((node, false))
         }
         5 => {
