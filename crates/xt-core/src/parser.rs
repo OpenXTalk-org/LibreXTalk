@@ -1974,6 +1974,17 @@ impl Parser {
             self.pos += 2;
             return Ok(Expr::Keys(Box::new(self.parse_primary()?)));
         }
+        // `the effective backColor of button 1` (THM-1): the value actually
+        // used, after inheritance.
+        if self.is_word("effective") && self.word_at(1).is_some() && self.is_word_at(2, "of") {
+            let prop = self.word_at(1).unwrap_or("").to_lowercase();
+            self.pos += 3;
+            let of = self.parse_object_operand()?;
+            return Ok(Expr::Prop {
+                name: format!("effective {prop}"),
+                of,
+            });
+        }
         let name = self.word_at(0).unwrap_or("").to_lowercase();
         // Core forms (5.14): `the platform`, `the processor`, and `the
         // environment` tell a script where it runs.

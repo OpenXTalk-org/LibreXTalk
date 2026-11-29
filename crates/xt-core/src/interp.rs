@@ -1191,6 +1191,13 @@ impl Interpreter {
                 if name.eq_ignore_ascii_case("properties") {
                     let array = self.world.properties(id)?;
                     self.push(array);
+                } else if let Some(prop) = name.strip_prefix("effective ") {
+                    let value = if prop == "stackappearance" {
+                        self.effective_appearance(id, host)
+                    } else {
+                        self.world.effective_color(id, prop)?
+                    };
+                    self.push(value);
                 } else if let Some((owner, handler)) =
                     self.prop_handler(id, &name, PropHandler::Get)
                 {
@@ -3118,6 +3125,24 @@ impl Interpreter {
             }
         }
         Some(frame)
+    }
+
+    /// `light` or `dark` for an object (THM-4): its stack's stackAppearance,
+    /// or, when that is `system`, the system's appearance from the host
+    /// (light when the host doesn't say).
+    fn effective_appearance(&self, id: ObjId, host: &mut dyn Host) -> String {
+        let chosen = self
+            .world
+            .stack_of(id)
+            .and_then(|s| self.world.get_prop(s, "stackappearance").ok())
+            .unwrap_or_default();
+        match chosen.as_str() {
+            "light" | "dark" => chosen,
+            _ => match host.host_info("appearance").as_deref() {
+                Some(a) if a.eq_ignore_ascii_case("dark") => "dark".to_string(),
+                _ => "light".to_string(),
+            },
+        }
     }
 
     /// The timer due first, if any.

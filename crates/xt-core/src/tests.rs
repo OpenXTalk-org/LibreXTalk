@@ -4963,3 +4963,63 @@ put the myColour of button "B" && ("[" & the myColor of button "B" & "]")
     // A custom property spelled with `colour` keeps its own name.
     assert_eq!(run(script), vec!["false", "true true", "5 []"]);
 }
+
+// ----- color inheritance and the effective colors (THM-1, THM-4) ---------------
+
+#[test]
+fn an_unset_color_comes_from_the_nearest_owner() {
+    let script = r##"
+create group "G"
+create button "B" in group "G"
+set the backColor of this stack to "white"
+put the effective backColor of button "B"
+set the backColor of this background to "gray"
+put the effective backColor of button "B"
+set the backColor of this card to "navy"
+put the effective backColor of button "B"
+set the backColor of group "G" to "#FF0000"
+put the effective backgroundColor of button "B"
+set the backColor of button "B" to "gold"
+put the effective backColor of button "B"
+put "[" & the backColor of group "G" & "]" && "[" & the effective foreColor of button "B" & "]"
+"##;
+    assert_eq!(
+        run(script),
+        vec!["white", "gray", "navy", "#FF0000", "gold", "[#FF0000] []"]
+    );
+}
+
+#[test]
+fn a_background_part_inherits_from_the_background_and_stack() {
+    let script = r#"
+create button "Behind" in this background
+set the foreColor of this card to "red"
+set the foreColor of this stack to "blue"
+put the effective textColor of button "Behind"
+set the foreColor of this background to "green"
+put the effective foreColor of button "Behind"
+"#;
+    // Not from the card: a background part belongs to the background.
+    assert_eq!(run(script), vec!["blue", "green"]);
+}
+
+#[test]
+fn effective_works_only_for_colors_and_the_appearance() {
+    let err = run_err("create button \"B\"\nput the effective rect of button \"B\"");
+    assert!(err.message.contains("works for colors"), "{}", err.message);
+}
+
+#[test]
+fn the_effective_stack_appearance_is_light_or_dark() {
+    // No host answer: light.
+    assert_eq!(
+        run("put the effective stackAppearance of this stack"),
+        vec!["light"]
+    );
+    // The system says dark; a stack set to light keeps light.
+    let out = run_informed(
+        "create button \"B\"\nput the effective stackAppearance of button \"B\"\nset the stackAppearance of this stack to light\nput the effective stackAppearance of this card",
+    )
+    .unwrap();
+    assert_eq!(out, vec!["dark", "light"]);
+}
