@@ -5081,3 +5081,24 @@ put the effective backColor of button "B"
 "#;
     assert_eq!(run(script), vec!["ivory"]);
 }
+
+// ----- the appearance-change message (THM-6) ----------------------------------
+
+#[test]
+fn a_change_of_appearance_sends_a_message_to_the_current_card() {
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    interp
+        .run_source(
+            "set the script of this stack to \"on systemAppearanceChanged; put changed; end systemAppearanceChanged\"",
+            &mut host,
+        )
+        .unwrap();
+    interp.system_appearance_changed().unwrap();
+    interp.run_to_end(&mut host).unwrap();
+    assert_eq!(host.out, vec!["changed"]);
+    // Nobody has to handle it.
+    let mut quiet = Interpreter::new();
+    quiet.system_appearance_changed().unwrap();
+    quiet.run_to_end(&mut host).unwrap();
+}

@@ -338,8 +338,11 @@ new ResizeObserver(reportScreen).observe($("screen-view"));
 // The browser's light or dark setting is `the systemAppearance` (LIB-4),
 // and its CSS system colors are the theme's colors (THM-3).
 const darkQuery = matchMedia("(prefers-color-scheme: dark)");
+function systemInfo() {
+  return { appearance: darkQuery.matches ? "dark" : "light", ...systemColors() };
+}
 function reportAppearance() {
-  host?.setHostInfo({ appearance: darkQuery.matches ? "dark" : "light", ...systemColors() });
+  host?.setHostInfo(systemInfo());
 }
 
 /**
@@ -383,7 +386,12 @@ function systemColors() {
   probe.remove();
   return info;
 }
-darkQuery.addEventListener("change", reportAppearance);
+// A change while the page is open: queued like a click, so it never cuts
+// into a running script; `systemAppearanceChanged` handlers run, and the
+// screen redraws in the new look.
+darkQuery.addEventListener("change", () => {
+  if (host) enqueue(() => host.updateHostInfo(systemInfo()));
+});
 
 function showStacks() {
   const list = $("stacks");
