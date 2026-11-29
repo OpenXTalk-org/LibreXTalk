@@ -303,10 +303,10 @@ pub fn parse(text: &str, offset: i64, now_utc: i64) -> Option<i64> {
             month = Some(m);
         } else if is_day_name(word) {
             // A day name says nothing the date doesn't.
-        } else if let Some(n) = int(word) {
-            numbers.push((n, word.len()));
         } else {
-            return None;
+            // Anything else must be a number (a day or a year).
+            let n = int(word)?;
+            numbers.push((n, word.len()));
         }
     }
     if let Some(m) = month {
