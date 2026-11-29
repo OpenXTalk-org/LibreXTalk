@@ -2332,6 +2332,19 @@ impl Interpreter {
         self.send_message(target, message, true)
     }
 
+    /// The system switched between light and dark (THM-6): send
+    /// `systemAppearanceChanged` to the current card, where its card,
+    /// background, stack, or the standard library may handle it; nobody
+    /// has to. The handlers run on the next `run`. A host calls this only
+    /// when the appearance really changed, and redraws either way.
+    pub fn system_appearance_changed(&mut self) -> Result<(), XtError> {
+        if !self.can_take_events() {
+            return Err(XtError::new("A script is still running"));
+        }
+        let card = self.current_card_or_err()?;
+        self.send_message(card, "systemAppearanceChanged", true)
+    }
+
     /// Bring a stack's window to the front, as a click on it does (WIN-5):
     /// it becomes `the topStack` and the current stack. The stack that was
     /// in front gets `suspendStack`, then this one `resumeStack`; their
@@ -3845,5 +3858,6 @@ fn is_system_message(name: &str) -> bool {
             | "deletecard"
             | "deletebutton"
             | "deletefield"
+            | "systemappearancechanged"
     )
 }

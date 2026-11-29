@@ -271,13 +271,23 @@ impl Engine {
     /// The page tells the engine about the system: the input is a JSON
     /// object such as `{"appearance": "dark"}` (LIB-4). Keys given replace
     /// the ones known; others stay.
+    /// When the `appearance` changes from what it was (not the first time
+    /// it is given), the engine sends `systemAppearanceChanged` (THM-6);
+    /// call `run` after it.
     pub fn set_host_info(&mut self, request: &str) -> String {
         match parse_request(request) {
             Ok(r) => {
+                let before = self.host.info.get("appearance").cloned();
                 for (key, value) in r.iter() {
                     self.host
                         .info
                         .insert(key.to_string(), value.text().to_string());
+                }
+                let after = self.host.info.get("appearance");
+                if before.is_some() && before.as_ref() != after {
+                    if let Err(err) = self.interp.system_appearance_changed() {
+                        return self.error(&err);
+                    }
                 }
                 self.answer("set", None)
             }

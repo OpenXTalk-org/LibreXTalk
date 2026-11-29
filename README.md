@@ -172,7 +172,7 @@ Some of the language is written in xTalk itself: handlers built into the engine 
     set the hiliteColor of field 1 to "1.0,0.5,0,0.8"     -- ratios with alpha, as in LCB
     set the stackAppearance of this stack to "dark"       -- or light, or system
 
-The usual synonyms work too: `textColor` and `foregroundColor`, `backgroundColor`, `highlightColor`, and British `colour` spellings. Every part has `foreColor`, `backColor`, `hiliteColor`, `borderColor`, `topColor`, `bottomColor`, `shadowColor`, and `focusColor`. An empty color inherits from the part's owner: its groups, card, background, and stack, and finally from the built-in light or dark theme, by the role it plays (a button's face, a field's surface, a card's window). `the effective backColor of button 1` gives the color actually used, and `the effective stackAppearance` gives `light` or `dark`.
+The usual synonyms work too: `textColor` and `foregroundColor`, `backgroundColor`, `highlightColor`, and British `colour` spellings. Every part has `foreColor`, `backColor`, `hiliteColor`, `borderColor`, `topColor`, `bottomColor`, `shadowColor`, and `focusColor`. An empty color inherits from the part's owner: its groups, card, background, and stack, and finally from the built-in light or dark theme, by the role it plays (a button's face, a field's surface, a card's window). `the effective backColor of button 1` gives the color actually used, and `the effective stackAppearance` gives `light` or `dark`. When the system switches between light and dark, stacks set to `system` redraw in the new look and the current card gets `systemAppearanceChanged`.
 
 ## Where am I running?
 

@@ -285,3 +285,21 @@ fn the_page_s_system_colors_replace_the_built_in_theme() {
         r##"{"status":"finished","messages":["#FAFAF0","#0A0A14"]}"##
     );
 }
+
+#[test]
+fn a_new_appearance_sends_system_appearance_changed() {
+    let mut e = Engine::new();
+    e.load("set the script of this card to \"on systemAppearanceChanged; put the effective backColor of me; end systemAppearanceChanged\"");
+    e.run(NOW);
+    // The first report is not a change.
+    e.set_host_info(r#"{"appearance": "light"}"#);
+    assert_eq!(e.run(NOW), r#"{"status":"finished","messages":[]}"#);
+    e.set_host_info(r#"{"appearance": "dark"}"#);
+    assert_eq!(
+        e.run(NOW),
+        r##"{"status":"finished","messages":["#1E1E20"]}"##
+    );
+    // The same again is not a change.
+    e.set_host_info(r#"{"appearance": "dark"}"#);
+    assert_eq!(e.run(NOW), r#"{"status":"finished","messages":[]}"#);
+}

@@ -74,6 +74,11 @@ export class BrowserHost {
     return this.engine.setHostInfo(info);
   }
 
+  /** The same, later, running any handler it sets off (THM-6). */
+  updateHostInfo(info) {
+    return this.engine.updateHostInfo(info, this.handlers());
+  }
+
   /** The screen's size changed (the page's screen area). */
   setScreen(width, height) {
     return this.engine.setScreen(width, height);

@@ -213,3 +213,13 @@ test("the page gives the engine the browser's selection color", { skip }, async 
   // The card itself is still drawn with the built-in theme.
   assert.ok(await page.eval(`document.querySelector(".xt-card").style.background !== ""`));
 });
+
+test("switching the browser to dark redraws and sends systemAppearanceChanged", { skip }, async () => {
+  const page = await pageWith(`set the script of this card to "on systemAppearanceChanged; put the effective stackAppearance of me; end systemAppearanceChanged"`);
+  const card = `document.querySelector(".xt-card").style.background`;
+  const before = await page.eval(card);
+  await page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: "dark" }] });
+  await waitForMessage(page, "dark");
+  await page.waitFor(`${card} !== ${JSON.stringify(before)}`, { what: "the card to redraw dark" });
+  assert.match(await page.eval(`document.querySelector(".xt-window").className`), /xt-dark/);
+});

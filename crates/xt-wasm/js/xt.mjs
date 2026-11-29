@@ -84,6 +84,15 @@ export class XtEngine {
     return this.#call("xt_host_info", JSON.stringify(info));
   }
 
+  /**
+   * Like setHostInfo, then run what it set off: a new `appearance` sends
+   * `systemAppearanceChanged` to the current card (THM-6).
+   */
+  async updateHostInfo(info, handlers = {}) {
+    this.#check(this.setHostInfo(info), handlers);
+    return this.#runLoaded(handlers);
+  }
+
   /** Tell the engine the screen's size, for `the screenRect`. */
   setScreen(width, height) {
     return this.#call("xt_screen", undefined, Math.max(0, Math.round(width)), Math.max(0, Math.round(height)));
