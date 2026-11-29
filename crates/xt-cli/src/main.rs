@@ -26,6 +26,8 @@ struct StdoutHost {
     /// The system's colors by theme role and dark or not, read the first
     /// time they are needed (THM-3).
     system_colors: Option<HashMap<(String, bool), String>>,
+    /// The local offset from UTC in seconds, read once (DAT-6).
+    utc_offset: Option<i64>,
 }
 
 /// The terminal answers every question at once, so these return plain
@@ -199,6 +201,25 @@ impl Host for StdoutHost {
 
     /// System information for the standard library (LIB-4). The engine
     /// itself has no I/O, so the terminal host asks the system here.
+    /// The local time zone (DAT-6), from `date +%z` (`+0100`) on macOS and
+    /// Linux, read once per session. Elsewhere UTC, for now.
+    fn utc_offset(&mut self) -> i64 {
+        *self.utc_offset.get_or_insert_with(|| {
+            if !cfg!(unix) {
+                return 0;
+            }
+            let Some(z) = command_output("date", &["+%z"]) else {
+                return 0;
+            };
+            let sign = if z.starts_with('-') { -1 } else { 1 };
+            let digits: String = z.chars().filter(char::is_ascii_digit).collect();
+            match digits.parse::<i64>() {
+                Ok(n) if digits.len() == 4 => sign * ((n / 100) * 3600 + (n % 100) * 60),
+                _ => 0,
+            }
+        })
+    }
+
     /// macOS's own colors for the theme's roles (THM-3), read once.
     fn system_color(&mut self, role: &str, dark: bool) -> Option<String> {
         self.system_colors
@@ -340,6 +361,7 @@ fn run_file(path: &str, allow_shell: bool) {
     let mut host = StdoutHost {
         allow_shell,
         system_colors: None,
+        utc_offset: None,
     };
     if let Err(err) = interp.load(&source) {
         report_error(&source, &err, true);
@@ -372,6 +394,7 @@ fn repl() {
     let mut host = StdoutHost {
         allow_shell: true,
         system_colors: None,
+        utc_offset: None,
     };
 
     // The line editor gives us the arrow keys: up and down page through

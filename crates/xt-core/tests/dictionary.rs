@@ -74,6 +74,7 @@ const STATEMENTS: &[&str] = &[
     "doMenu",
     "replace",
     "sort",
+    "convert",
     "if",
     "repeat",
     "switch",

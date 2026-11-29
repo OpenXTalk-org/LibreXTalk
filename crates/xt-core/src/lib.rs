@@ -11,6 +11,7 @@ mod builtins;
 mod chunk;
 pub mod color;
 mod compile;
+pub mod datetime;
 mod error;
 mod interp;
 pub mod json;

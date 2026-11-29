@@ -66,6 +66,13 @@ pub trait Host {
         system_now()
     }
 
+    /// The local time zone's offset from UTC, in seconds east (DAT-6), for
+    /// `the date`, `the time`, and `convert`. The default is 0 (UTC): the
+    /// engine has no time zone of its own.
+    fn utc_offset(&mut self) -> i64 {
+        0
+    }
+
     /// Information about the system, for the standard library's
     /// `hostInfo(key)` (LIB-4): for example `appearance` (`light` or
     /// `dark`) and `systemVersion`. `None` when the host doesn't know; the
@@ -358,6 +365,8 @@ pub struct Interpreter {
     result: Value,
     /// `the itemDelimiter`
     item_delimiter: String,
+    /// `the twelveHourTime` (DAT-1): 3:05 PM, or 15:05 when false.
+    twelve_hour: bool,
     /// State for `any`, a simple xorshift generator.
     rng: u64,
     /// The stacks, cards, and controls.
@@ -413,6 +422,7 @@ impl Interpreter {
             frames: Vec::new(),
             result: Value::default(),
             item_delimiter: ",".to_string(),
+            twelve_hour: true,
             // Seeded from the host's clock on the first `run`.
             rng: 0,
             waits: Vec::new(),
@@ -651,6 +661,7 @@ impl Interpreter {
                     let v = self.item_delimiter.clone();
                     self.push(v);
                 }
+                "twelvehourtime" => self.push(bool_text(self.twelve_hour)),
                 "platform" => self.push(platform()),
                 "processor" => self.push(processor()),
                 "environment" => {
@@ -713,6 +724,16 @@ impl Interpreter {
                         return Err(XtError::new("The itemDelimiter can't be empty"));
                     }
                     self.item_delimiter = v;
+                } else if name == "twelvehourtime" {
+                    self.twelve_hour = match value.text().trim().to_lowercase().as_str() {
+                        "true" => true,
+                        "false" => false,
+                        other => {
+                            return Err(XtError::new(format!(
+                                "The twelveHourTime is true or false, not \"{other}\""
+                            )))
+                        }
+                    };
                 } else if let Some((owner, handler)) = found {
                     // `set the NAME to v` with no object: a `setProp NAME`
                     // handler on the message path or in the standard
@@ -902,6 +923,36 @@ impl Interpreter {
                 let value = self.pop_value()?;
                 let n = value.as_array().map_or(0, |a| a.len());
                 self.push(n.to_string());
+            }
+            Op::Now(format) => {
+                let now = host.now().as_secs() as i64;
+                let offset = host.utc_offset();
+                self.push(crate::datetime::format(
+                    now,
+                    offset,
+                    format,
+                    self.twelve_hour,
+                ));
+            }
+            Op::Convert(formats) => {
+                let text = self.pop()?;
+                let now = host.now().as_secs() as i64;
+                let offset = host.utc_offset();
+                match crate::datetime::parse(&text, offset, now) {
+                    Some(at) => {
+                        let shown: Vec<String> = formats
+                            .iter()
+                            .map(|f| crate::datetime::format(at, offset, *f, self.twelve_hour))
+                            .collect();
+                        self.result = Value::default();
+                        self.push(shown.join(" "));
+                    }
+                    None => {
+                        // Not a date: the container keeps its text (DAT-2).
+                        self.result = Value::from("invalid date");
+                        self.push(text);
+                    }
+                }
             }
             Op::Replace => {
                 let new = self.pop()?;
@@ -3733,12 +3784,17 @@ fn sort_pieces(
     descending: bool,
 ) -> Result<Vec<String>, XtError> {
     use std::cmp::Ordering;
-    if by == SortType::DateTime {
-        return Err(XtError::new("Sorting by date and time is not built yet"));
-    }
     let mut order: Vec<usize> = (0..pieces.len()).collect();
+    let date = |s: &str| crate::datetime::parse(s, 0, 0);
     let compare = |a: &str, b: &str| -> Ordering {
         match by {
+            SortType::DateTime => match (date(a), date(b)) {
+                (Some(x), Some(y)) => x.cmp(&y),
+                // Text that is not a date goes after the dates.
+                (Some(_), None) => Ordering::Less,
+                (None, Some(_)) => Ordering::Greater,
+                (None, None) => a.to_lowercase().cmp(&b.to_lowercase()),
+            },
             SortType::Numeric => match (parse_num(a), parse_num(b)) {
                 (Some(x), Some(y)) => x.partial_cmp(&y).unwrap_or(Ordering::Equal),
                 // Text that is not a number goes after the numbers.
@@ -3754,7 +3810,12 @@ fn sort_pieces(
         let (ka, kb) = (key(a), key(b));
         // In a numeric sort, text that is not a number stays after the
         // numbers whichever way the sort goes.
-        if by == SortType::Numeric && parse_num(ka).is_some() != parse_num(kb).is_some() {
+        let kind_differs = match by {
+            SortType::Numeric => parse_num(ka).is_some() != parse_num(kb).is_some(),
+            SortType::DateTime => date(ka).is_some() != date(kb).is_some(),
+            SortType::Text => false,
+        };
+        if kind_differs {
             return compare(ka, kb);
         }
         let o = compare(ka, kb);
@@ -3785,6 +3846,7 @@ fn passes_type(check: TypeCheck, text: &str) -> bool {
         TypeCheck::Rect => integers(4),
         TypeCheck::Boolean => matches!(text.trim().to_lowercase().as_str(), "true" | "false"),
         TypeCheck::Color => matches!(crate::color::parse(text), Ok(Some(_))),
+        TypeCheck::Date => crate::datetime::parse(text, 0, 0).is_some(),
     }
 }
 

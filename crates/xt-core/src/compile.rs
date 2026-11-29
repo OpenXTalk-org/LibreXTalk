@@ -217,6 +217,11 @@ pub enum Op {
     IsArray {
         negate: bool,
     },
+    /// Push the time now in a format (DAT-1).
+    Now(crate::datetime::Format),
+    /// Pop a text; push it as a date in the formats, or unchanged with
+    /// `the result` set to `invalid date` (DAT-2).
+    Convert(Vec<crate::datetime::Format>),
     /// Pop the new text, the old text, and the text; push the text with
     /// every old replaced, ignoring case (TXT-1).
     Replace,
@@ -1320,6 +1325,13 @@ impl Compiler {
             Expr::ElementCount(of) => {
                 self.expr(of);
                 self.emit(Op::ElementCount);
+            }
+            Expr::Now(format) => {
+                self.emit(Op::Now(*format));
+            }
+            Expr::Convert { text, to } => {
+                self.expr(text);
+                self.emit(Op::Convert(to.clone()));
             }
             Expr::Replace { text, old, new } => {
                 self.expr(text);

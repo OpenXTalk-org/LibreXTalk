@@ -121,6 +121,16 @@ Menu buttons work as in LiveCode too: a button whose `style` is `menu` lists its
 
 `the result` after `send ... in` is the message's id: `cancel` it to stop. `the pendingMessages` lists the messages waiting. A script run with `xt run` keeps going until none are left.
 
+## Dates and times
+
+    put the long date                  -- Sunday, November 29, 2026
+    put the time                       -- 3:05 PM
+    put "11/29/26" into d
+    convert d to dateItems             -- 2026,11,29,0,0,0,1
+    add 40 to item 3 of d
+    convert d to abbreviated date      -- Fri, Jan 8, 2027
+    if tWhen is a date then sort lines of tLog datetime
+
 ## Switch
 
     switch tCommand

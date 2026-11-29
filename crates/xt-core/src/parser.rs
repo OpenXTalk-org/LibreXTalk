@@ -977,6 +977,32 @@ impl Parser {
                     target: Some((Placement::Into, target)),
                 })
             }
+            // `convert tDate [from <format> [and <format>]] to <format>
+            // [and <format>]` (DAT-2). The `from` formats are accepted and
+            // not needed: the engine recognizes every format it writes.
+            "convert" if !self.is_line_end_at(1) => {
+                self.pos += 1;
+                let (target, _, _) = self.parse_container()?;
+                if self.is_word("from") {
+                    self.pos += 1;
+                    self.parse_date_formats()?;
+                }
+                if !self.is_word("to") {
+                    return Err(
+                        self.err_here("Expected 'to' here, as in: convert tDate to long date")
+                    );
+                }
+                self.pos += 1;
+                let to = self.parse_date_formats()?;
+                let text = target_to_expr(&target);
+                Ok(StmtKind::Put {
+                    value: Expr::Convert {
+                        text: Box::new(text),
+                        to,
+                    },
+                    target: Some((Placement::Into, target)),
+                })
+            }
             // `split tText by comma`, `split tText by return and ":"`, and
             // `combine` (ARR-10, ARR-11). They are commands only when `by`,
             // `using`, or `with` follows the container, so a handler named
@@ -1731,6 +1757,53 @@ impl Parser {
         (article && self.is_word_at(at + 1, "array")).then_some((negate, at + 2))
     }
 
+    /// A date format at the current word, and how many words it takes:
+    /// `seconds`, `dateItems`, `internet date`, or `[short | long |
+    /// abbreviated] date | time` (DAT-1).
+    fn date_format_at(&self, at: usize) -> Option<(crate::datetime::Format, usize)> {
+        use crate::datetime::Format;
+        let word = |i: usize| self.word_at(at + i).map(str::to_lowercase);
+        let adjective = match word(0).as_deref() {
+            Some("short") => Some("short"),
+            Some("long") => Some("long"),
+            Some("abbreviated" | "abbrev" | "abbr") => Some("abbr"),
+            Some("internet") => Some("internet"),
+            _ => None,
+        };
+        let noun_at = usize::from(adjective.is_some());
+        let format = match (adjective, word(noun_at).as_deref()) {
+            (None, Some("seconds" | "secs")) => Format::Seconds,
+            (None, Some("dateitems")) => Format::DateItems,
+            (None | Some("short"), Some("date")) => Format::ShortDate,
+            (Some("long"), Some("date")) => Format::LongDate,
+            (Some("abbr"), Some("date")) => Format::AbbrevDate,
+            (Some("internet"), Some("date")) => Format::InternetDate,
+            (None | Some("short"), Some("time")) => Format::ShortTime,
+            (Some("long"), Some("time")) => Format::LongTime,
+            (Some("abbr"), Some("time")) => Format::AbbrevTime,
+            _ => return None,
+        };
+        Some((format, noun_at + 1))
+    }
+
+    /// `<format> [and <format>]`, as `convert` takes.
+    fn parse_date_formats(&mut self) -> Result<Vec<crate::datetime::Format>, XtError> {
+        let mut formats = Vec::new();
+        loop {
+            let Some((format, width)) = self.date_format_at(0) else {
+                return Err(self.err_here(
+                    "Expected a date format here: seconds, dateItems, internet date, or short, long, or abbreviated date or time",
+                ));
+            };
+            self.pos += width;
+            formats.push(format);
+            if !self.is_word("and") {
+                return Ok(formats);
+            }
+            self.pos += 1;
+        }
+    }
+
     /// At `is [not] a|an <type>` (TYP-1)? Returns the check, whether it is
     /// negated, and how many tokens it takes. A word after `is a` that is
     /// not a type leaves this a comparison with a variable named `a`.
@@ -1749,6 +1822,7 @@ impl Parser {
             "point" => TypeCheck::Point,
             "rect" | "rectangle" => TypeCheck::Rect,
             "boolean" => TypeCheck::Boolean,
+            "date" => TypeCheck::Date,
             "color" | "colour" => TypeCheck::Color,
             _ => return None,
         };
@@ -2084,6 +2158,18 @@ impl Parser {
                 return Ok(Expr::Json { of, pretty });
             }
         }
+        // `the date`, `the long time`, `the internet date` (DAT-1). Not
+        // `the seconds`, which is the built-in function. Only when nothing
+        // follows that could make it `the date of ...`.
+        if let Some((format, width)) = self.date_format_at(0) {
+            if format != crate::datetime::Format::Seconds
+                && format != crate::datetime::Format::DateItems
+                && !self.is_word_at(width, "of")
+            {
+                self.pos += width;
+                return Ok(Expr::Now(format));
+            }
+        }
         // `the keys of a` (ARR-4)
         if self.is_word("keys") && self.is_word_at(1, "of") {
             self.pos += 2;
@@ -2116,6 +2202,7 @@ impl Parser {
                 | "screenrect"
                 | "pendingmessages"
                 | "colornames"
+                | "twelvehourtime"
         ) {
             self.pos += 1;
             return Ok(Expr::The(name));
