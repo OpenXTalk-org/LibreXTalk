@@ -1,0 +1,108 @@
+// bundler.mjs: turn one of libreXTalk's web pages into ONE self-contained
+// HTML file that works when opened straight from disk, with no server.
+// Used by bundle.mjs (the test page) and standalone.mjs (a stack as an app).
+//
+// Why: a page opened as a file (file://) may not fetch other files, so it
+// can't load the .wasm or a stylesheet, and Chrome also refuses to import
+// JavaScript modules from files. Neither rule stops WebAssembly itself from
+// running, so the engine goes into the page as base64 text, stylesheets
+// are inlined, and the JavaScript modules are inlined into the page's own
+// script.
+
+import { readFile } from "node:fs/promises";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+export const root = resolve(fileURLToPath(new URL("..", import.meta.url)));
+export const at = (p) => resolve(root, p);
+
+// The modules the pages import, in an order where each comes after what it
+// uses. They are written as plain modules, so inlining them only means
+// dropping their `import` lines and the word `export`.
+export const MODULES = [
+  "crates/xt-wasm/js/xt.mjs",
+  "web/library.mjs",
+  "web/host.mjs",
+  "web/ui.mjs",
+  "web/backend.mjs",
+  "web/screen.mjs",
+];
+
+const IMPORT = /^import\s.*?from\s+["'][^"']+["'];?\s*$/gm;
+
+function inline(path, text) {
+  const body = text.replace(IMPORT, "").replace(/^export\s+(?=(class|function|const|let|async)\b)/gm, "");
+  if (/^\s*(import|export)\b/m.test(body)) {
+    throw new Error(`${path}: an import or export this bundler can't inline`);
+  }
+  return `// ----- ${path} -----\n${body}`;
+}
+
+/** Top-level names a module declares, to catch two modules using one. */
+function topLevelNames(text) {
+  const names = [];
+  for (const m of text.matchAll(/^(?:export\s+)?(?:async\s+)?(?:class|function|const|let)\s+([A-Za-z_$][\w$]*)/gm)) {
+    names.push(m[1]);
+  }
+  return names;
+}
+
+/** The engine, built with the wasm-release profile. */
+export async function engineBytes() {
+  return readFile(at("target/wasm32-unknown-unknown/wasm-release/xt_wasm.wasm")).catch(() => {
+    throw new Error(
+      "Build the engine first: cargo build -p xt-wasm --profile wasm-release --target wasm32-unknown-unknown",
+    );
+  });
+}
+
+/**
+ * One file from the page at `pagePath`: its stylesheets inlined, the
+ * modules inlined into its module script, and `globals` (name to string)
+ * declared first, with the engine as XT_WASM_BASE64.
+ */
+export async function buildPage(pagePath, globals = {}) {
+  let page = await readFile(at(pagePath), "utf8");
+  // Stylesheets next to the page become <style> elements.
+  for (const m of [...page.matchAll(/<link rel="stylesheet" href="([^"]+)">/g)]) {
+    const css = await readFile(resolve(dirname(at(pagePath)), m[1]), "utf8");
+    if (/<\/style/i.test(css)) throw new Error(`${m[1]} contains </style`);
+    page = page.replace(m[0], `<style>\n${css}</style>`);
+  }
+  // The page's own module script: the last <script type="module"> block.
+  const open = page.lastIndexOf('<script type="module">');
+  const close = page.indexOf("</script>", open);
+  if (open < 0 || close < 0) throw new Error(`${pagePath} has no module script`);
+  const pageScript = page.slice(open + '<script type="module">'.length, close);
+
+  const seen = new Map();
+  const parts = [];
+  for (const path of MODULES) {
+    const text = await readFile(at(path), "utf8");
+    for (const name of topLevelNames(text)) {
+      if (seen.has(name)) throw new Error(`${path} and ${seen.get(name)} both declare ${name}`);
+      seen.set(name, path);
+    }
+    parts.push(inline(path, text));
+  }
+  for (const name of topLevelNames(pageScript)) {
+    if (seen.has(name)) throw new Error(`${pagePath} and ${seen.get(name)} both declare ${name}`);
+  }
+  const wasm = await engineBytes();
+  const declarations = Object.entries({ XT_WASM_BASE64: wasm.toString("base64"), ...globals }).map(
+    // `<` as \u003c, so text such as a stack file's own "</script" can't
+    // end this script.
+    ([name, value]) => `const ${name} = ${JSON.stringify(value).replaceAll("<", "\\u003c")};`,
+  );
+  const script = [
+    "// Built by libreXTalk's bundler: the engine and the page in one file.",
+    ...declarations,
+    ...parts,
+    `// ----- ${pagePath} -----`,
+    pageScript.replace(IMPORT, ""),
+  ].join("\n");
+  // Text inside a <script> element ends at the first "</script", so none of
+  // the inlined code may contain one.
+  if (/<\/script/i.test(script)) throw new Error("The inlined code contains </script");
+  return page.slice(0, open) + '<script type="module">\n' + script + "\n" + page.slice(close);
+}

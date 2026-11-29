@@ -1,0 +1,125 @@
+/* screen.css: the look of libreXTalk's screen (windows, cards, parts,
+   menus, dialogs), shared by the test page and standalone players. */
+:root {
+  --desk: #c9ced6;
+  --win-bg: #ffffff;
+  --win-border: #b7b7bb;
+  --win-title-bg: #e6e6e8;
+  --win-title-fg: #2d2d30;
+  --win-title-bg-inactive: #f3f3f4;
+  --win-title-fg-inactive: #8e8e93;
+  --win-button: rgb(0 0 0 / .08);
+  --win-button-hover: rgb(0 0 0 / .16);
+  color-scheme: light dark;
+  --bg: #fafafa;
+  --panel: #ffffff;
+  --text: #1d1d1f;
+  --muted: #6b6b70;
+  --line: #d9d9de;
+  --accent: #2f6fde;
+  --accent-text: #ffffff;
+  --error: #b3261e;
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-size: 15px;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161618;
+    --panel: #1f1f22;
+    --text: #ececf0;
+    --muted: #9b9ba3;
+    --line: #36363b;
+    --accent: #6c9cff;
+    --accent-text: #0b0b0d;
+    --error: #ff8a80;
+    --desk: #2b2f36;
+    --win-bg: #ffffff;
+    --win-border: #4a4a4f;
+    --win-title-bg: #3a3a3d;
+    --win-title-fg: #f2f2f4;
+    --win-title-bg-inactive: #2c2c2e;
+    --win-title-fg-inactive: #8e8e93;
+    --win-button: rgb(255 255 255 / .1);
+    --win-button-hover: rgb(255 255 255 / .2);
+  }
+}
+* { box-sizing: border-box; }
+
+button { font: inherit; padding: 6px 14px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel); color: var(--text); cursor: pointer; }
+button.default { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+button:disabled { opacity: .5; cursor: default; }
+
+.xt-screen { position: absolute; inset: 0; }
+/* Players and browsers (PRT-11): over their placeholders, kept between redraws. */
+.xt-embed { position: absolute; border: 0; margin: 0; }
+.xt-browser-frame { background: #fff; }
+.xt-player-media { background: #000; }
+/* A window frame follows its stack's appearance (THM-4). */
+.xt-window.xt-light { --win-border: #b7b7bb; --win-title-bg: #e6e6e8; --win-title-fg: #2d2d30;
+  --win-title-bg-inactive: #f3f3f4; --win-title-fg-inactive: #8e8e93; --win-button: rgb(0 0 0 / .08);
+  --win-button-hover: rgb(0 0 0 / .16); color-scheme: light; }
+.xt-window.xt-dark { --win-border: #4a4a4f; --win-title-bg: #3a3a3d; --win-title-fg: #f2f2f4;
+  --win-title-bg-inactive: #2c2c2e; --win-title-fg-inactive: #8e8e93; --win-button: rgb(255 255 255 / .1);
+  --win-button-hover: rgb(255 255 255 / .2); color-scheme: dark; }
+.xt-window { position: absolute; display: flex; flex-direction: column; border: 1px solid var(--win-border);
+  border-radius: 9px 9px 3px 3px; background: var(--win-bg); box-shadow: 0 2px 12px rgb(0 0 0 / .22); overflow: hidden; }
+.xt-window.xt-top { box-shadow: 0 4px 22px rgb(0 0 0 / .34); }
+.xt-titlebar { position: relative; display: flex; align-items: center; justify-content: center; flex: none;
+  background: var(--win-title-bg-inactive); color: var(--win-title-fg-inactive); cursor: default; user-select: none; touch-action: none; }
+.xt-top > .xt-titlebar { background: var(--win-title-bg); color: var(--win-title-fg); }
+.xt-title { font: 600 13px system-ui, -apple-system, "Segoe UI", sans-serif; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: calc(100% - 64px); }
+.xt-mode-palette .xt-title { font-size: 11px; }
+.xt-buttons { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); display: flex; gap: 6px; }
+.xt-wbtn { width: 20px; height: 20px; padding: 0; border: 0; border-radius: 50%; background: var(--win-button); color: inherit;
+  font: 13px/20px system-ui, sans-serif; cursor: pointer; }
+.xt-wbtn:hover { background: var(--win-button-hover); }
+.xt-mode-palette .xt-buttons { right: 4px; }
+.xt-mode-palette .xt-wbtn { width: 14px; height: 14px; font-size: 11px; line-height: 14px; }
+.xt-frameless { border: 0; border-radius: 0; }
+.xt-grip { position: absolute; right: 0; bottom: 0; width: 14px; height: 14px; cursor: nwse-resize; touch-action: none;
+  background: linear-gradient(135deg, transparent 50%, rgb(0 0 0 / .25) 50%, rgb(0 0 0 / .25) 58%, transparent 58%, transparent 70%, rgb(0 0 0 / .25) 70%, rgb(0 0 0 / .25) 78%, transparent 78%); }
+.xt-taskbar { position: absolute; z-index: 10000; left: 0; right: 0; bottom: 0; height: 32px; display: flex; gap: 6px; align-items: center; padding: 0 8px;
+  background: var(--win-title-bg); border-top: 1px solid var(--win-border); }
+.xt-task { border: 1px solid var(--win-border); border-radius: 6px; background: var(--win-title-bg-inactive); color: var(--win-title-fg);
+  font: 12px system-ui, -apple-system, "Segoe UI", sans-serif; padding: 3px 12px; cursor: pointer; }
+.xt-task:hover { background: var(--win-button-hover); }
+.xt-window .xt-card { border: 0; border-radius: 0; box-shadow: none; margin: 0; }
+.xt-modal-shade { position: absolute; inset: 0; background: rgb(0 0 0 / .35); }
+/* Menus (CLAUDE.md 5.24): window chrome, so they follow light and dark. */
+.xt-menubar { display: flex; height: 24px; flex: none; padding: 0 4px; background: var(--win-title-bg-inactive);
+  border-bottom: 1px solid var(--win-border); }
+.xt-menubar-item { border: 0; background: none; color: var(--win-title-fg); font: 13px system-ui, -apple-system, "Segoe UI", sans-serif;
+  padding: 0 10px; border-radius: 4px; cursor: default; }
+.xt-menubar-item:hover, .xt-menubar-item:focus-visible { background: var(--win-button); outline: none; }
+.xt-menu { position: fixed; z-index: 1000; min-width: 160px; padding: 4px; border: 1px solid var(--win-border); border-radius: 8px;
+  background: var(--panel); color: var(--text); box-shadow: 0 6px 24px rgb(0 0 0 / .28); display: flex; flex-direction: column; }
+.xt-menu-item { display: grid; grid-template-columns: 16px 1fr auto; gap: 6px; align-items: center; text-align: left; border: 0;
+  background: none; color: inherit; font: 13px system-ui, -apple-system, "Segoe UI", sans-serif; padding: 4px 8px; border-radius: 5px; cursor: default; }
+.xt-menu-item:hover:not(:disabled), .xt-menu-item:focus-visible { background: var(--accent); color: var(--accent-text); outline: none; }
+.xt-menu-item:disabled { color: var(--muted); }
+.xt-menu-shortcut { color: var(--muted); font-size: 12px; }
+.xt-menu-item:hover:not(:disabled) .xt-menu-shortcut { color: inherit; }
+.xt-menu-separator { height: 1px; margin: 4px 6px; background: var(--line); }
+.xt-part[role=tablist] { display: flex; gap: 2px; align-items: end; border: 0; border-bottom: 1px solid var(--xt-border, #b8b8be);
+  border-radius: 0; background: none; padding: 0; }
+.xt-tab { border: 1px solid var(--xt-border, #b8b8be); border-bottom: 0; border-radius: 6px 6px 0 0;
+  background: var(--xt-face, #ececef); color: var(--xt-text, #1d1d1f); padding: 3px 12px; font: inherit; }
+/* The chosen tab joins the card: Canvas is the light or dark surface. */
+.xt-tab[aria-selected=true] { background: Canvas; color: CanvasText; font-weight: 600; }
+/* Cards and parts get their colors from the engine (THM-5); these are only
+   what shows before the engine has answered. */
+.xt-card { position: relative; background: #ffffff; color: #1d1d1f; border: 1px solid var(--line); border-radius: 4px; box-shadow: 0 1px 3px rgb(0 0 0 / .08); margin: 0 auto; }
+.xt-part { position: absolute; box-sizing: border-box; margin: 0; font: 13px system-ui, -apple-system, "Segoe UI", sans-serif; }
+.xt-button:not(label) { border: 1px solid #b8b8be; border-radius: 6px; background: #f6f6f8; color: #1d1d1f; padding: 0 6px; }
+.xt-button.xt-hilite { background: var(--accent); color: var(--accent-text); }
+label.xt-button { display: flex; align-items: center; gap: 4px; }
+.xt-field { border: 1px solid #b8b8be; border-radius: 3px; background: #ffffff; color: #1d1d1f; padding: 3px; resize: none; }
+.xt-field::selection { background: var(--xt-selection, Highlight); }
+.xt-image:not(img) { border: 1px dashed #b8b8be; }
+.xt-group { border: 1px dotted #c8c8cc; }
+.card-name { color: var(--muted); font-size: 13px; margin-left: 8px; font-weight: normal; text-transform: none; letter-spacing: 0; }
+
+dialog::backdrop { background: rgb(0 0 0 / .35); }
+dialog .prompt { margin: 0 0 12px; white-space: pre-wrap; }
+dialog .body input[type="text"], dialog .body select { width: 100%; font: inherit; padding: 6px 8px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg); color: var(--text); }
+dialog .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
