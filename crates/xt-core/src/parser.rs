@@ -1005,9 +1005,8 @@ impl Parser {
                 self.pos += 1;
                 let script = self.parse_expr()?;
                 if !self.is_word("as") {
-                    return Err(self.err_here(
-                        "Only 'do ... as <shell>' is supported so far, as in: do \"uname -m\" as shell",
-                    ));
+                    // `do tScript`: xTalk statements (DO-1).
+                    return Ok(StmtKind::DoScript(script));
                 }
                 self.pos += 1;
                 if !self.word_at(0).is_some_and(shell::is_shell_name) {

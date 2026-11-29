@@ -387,6 +387,8 @@ pub enum StmtKind {
         script: Expr,
         language: String,
     },
+    /// `do tScript`: run xTalk statements in the current handler (DO-1).
+    DoScript(Expr),
     /// `set the label of button 1 to "Go"`
     SetObjProp {
         prop: String,

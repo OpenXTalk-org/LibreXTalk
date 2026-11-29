@@ -277,6 +277,9 @@ struct Frame {
     /// For a `getProp` or `setProp` handler: which property of which
     /// object it is for (PRP-5, PRP-6).
     prop_call: Option<PropCall>,
+    /// For code run by `do` or `value`: it borrowed the variables of the
+    /// frame below, and gives them back when it ends (DO-1, DO-2).
+    borrows: bool,
 }
 
 /// What a property handler is handling, so `pass` can carry on with it and,
@@ -322,6 +325,7 @@ impl Frame {
             me: None,
             target: None,
             prop_call: None,
+            borrows: false,
         }
     }
 }
@@ -589,7 +593,7 @@ impl Interpreter {
             let attach_line = !self
                 .frames
                 .last()
-                .is_some_and(|f| f.me.is_some() || f.handler.trusted);
+                .is_some_and(|f| f.me.is_some() || f.handler.trusted || f.borrows);
             // Move on before running the op, so jumps and waits resume correctly.
             self.frame_mut().pc += 1;
             match self.step(op, host) {
@@ -1314,6 +1318,22 @@ impl Interpreter {
                 // The message's id, for `cancel` (TMR-3).
                 self.result = Value::from(id.to_string());
             }
+            Op::DoScript => {
+                let text = self.pop()?;
+                let script = parse_script(&text).map_err(|e| {
+                    XtError::new(format!(
+                        "The script given to do has an error: {}",
+                        e.message
+                    ))
+                })?;
+                if !script.handlers.is_empty() {
+                    return Err(XtError::new(
+                        "do can run statements, but can't define handlers",
+                    ));
+                }
+                let handler = compile_handler("<do>", &[], &script.main);
+                self.push_borrowing_frame(handler, false)?;
+            }
             Op::Cancel => {
                 let id = self.pop()?;
                 // Cancelling a message already sent, or never sent, is fine.
@@ -1411,7 +1431,9 @@ impl Interpreter {
         let Some(index) = self.frames.iter().rposition(|f| !f.tries.is_empty()) else {
             return false;
         };
-        self.frames.truncate(index + 1);
+        while self.frames.len() > index + 1 {
+            self.pop_frame();
+        }
         let entry = match self.frames[index].tries.pop() {
             Some(entry) => entry,
             None => return false,
@@ -1501,6 +1523,27 @@ impl Interpreter {
                         self.push(value);
                         return Ok(());
                     }
+                }
+                // `value(tExpression)` evaluates xTalk text in the current
+                // handler's variables (DO-2).
+                if wants_value && name.eq_ignore_ascii_case("value") {
+                    if args.len() != 1 {
+                        return Err(XtError::new(format!(
+                            "value expects 1 argument(s) but got {}",
+                            args.len()
+                        )));
+                    }
+                    let source = format!("return {}", args[0].text());
+                    let bad = |m: &str| XtError::new(format!("value can't evaluate that: {m}"));
+                    let script = parse_script(&source).map_err(|e| bad(&e.message))?;
+                    let single_return = script.handlers.is_empty()
+                        && script.main.len() == 1
+                        && matches!(script.main[0].kind, StmtKind::Return(Some(_)));
+                    if !single_return {
+                        return Err(bad("it is not one expression"));
+                    }
+                    let handler = compile_handler("<value>", &[], &script.main);
+                    return self.push_borrowing_frame(handler, true);
                 }
                 // `shell(command)` runs a command and waits for it.
                 if wants_value && name.eq_ignore_ascii_case("shell") {
@@ -1707,7 +1750,7 @@ impl Interpreter {
     /// `pass`: end this handler and send the message on to the objects after
     /// the one whose script holds it.
     fn pass_message(&mut self, name: &str) -> Result<(), XtError> {
-        let Some(frame) = self.frames.pop() else {
+        let Some(frame) = self.pop_frame() else {
             return Ok(());
         };
         let Frame {
@@ -3026,7 +3069,7 @@ impl Interpreter {
 
     fn do_return(&mut self) -> Result<(), XtError> {
         let value = self.pop_value()?;
-        let finished = match self.frames.pop() {
+        let finished = match self.pop_frame() {
             Some(f) => f,
             None => return Ok(()),
         };
@@ -3039,6 +3082,41 @@ impl Interpreter {
             None => {}
         }
         Ok(())
+    }
+
+    /// Run code from `do` or `value` as a frame that borrows the current
+    /// frame's variables, `me`, `the target`, and parameters (DO-1, DO-2).
+    fn push_borrowing_frame(&mut self, handler: Handler, wants_value: bool) -> Result<(), XtError> {
+        if self.frames.len() >= MAX_DEPTH {
+            return Err(XtError::new(
+                "Too many nested handler calls. Is do calling itself forever?",
+            ));
+        }
+        let caller = self.frame_mut();
+        let locals = std::mem::take(&mut caller.locals);
+        let globals = std::mem::take(&mut caller.globals);
+        let (me, target, args) = (caller.me, caller.target, caller.args.clone());
+        let mut frame = Frame::new(Rc::new(handler), false, wants_value, locals);
+        frame.globals = globals;
+        frame.me = me;
+        frame.target = target;
+        frame.args = args;
+        frame.borrows = true;
+        self.frames.push(frame);
+        Ok(())
+    }
+
+    /// Remove the top frame. A frame from `do` or `value` first gives the
+    /// variables it borrowed back to the frame below, whichever way it ends.
+    fn pop_frame(&mut self) -> Option<Frame> {
+        let mut frame = self.frames.pop()?;
+        if frame.borrows {
+            if let Some(below) = self.frames.last_mut() {
+                below.locals = std::mem::take(&mut frame.locals);
+                below.globals = std::mem::take(&mut frame.globals);
+            }
+        }
+        Some(frame)
     }
 
     /// The timer due first, if any.
@@ -3073,8 +3151,11 @@ impl Interpreter {
         self.pending_close = None;
         self.passed_out = None;
         self.reply = None;
-        let mut drained = self.frames.drain(..);
-        if let Some(first) = drained.next() {
+        // Pop one by one, so variables borrowed by `do` go home first.
+        while self.frames.len() > 1 {
+            self.pop_frame();
+        }
+        if let Some(first) = self.frames.pop() {
             if first.is_main {
                 self.main_locals = first.locals;
             }

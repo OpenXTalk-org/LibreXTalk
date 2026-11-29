@@ -1204,7 +1204,8 @@ fn do_needs_a_known_shell() {
     assert!(run_err("do \"ls\" as klingon")
         .message
         .contains("Unknown language"));
-    assert!(run_err("do \"ls\"").message.contains("as"));
+    // Without `as`, the text is xTalk (DO-1), and `ls` is no command.
+    assert!(run_err("do \"ls\"").message.contains("Can't understand"));
 }
 
 #[cfg(unix)]
@@ -4703,4 +4704,102 @@ delete button "B"
 put "done"
 "#;
     assert_eq!(run(script), vec!["done"]);
+}
+
+// ----- do and value (DO-1, DO-2) ----------------------------------------------
+
+#[test]
+fn do_runs_statements_in_the_current_handler() {
+    let script = r#"
+on demo
+  put 2 into x
+  do "add 3 to x" & return & "put x * 10 into y"
+  put x && y
+end demo
+demo
+"#;
+    assert_eq!(run(script), vec!["5 50"]);
+}
+
+#[test]
+fn value_evaluates_an_expression_with_the_handler_s_variables() {
+    let script = r#"
+on demo n
+  put 4 into x
+  put value("x * n + 1")
+  put value("word 2 of " & quote & "a b c" & quote)
+end demo
+demo 3
+put value(1 + 1)
+"#;
+    assert_eq!(run(script), vec!["13", "b", "2"]);
+}
+
+#[test]
+fn do_sees_me_and_globals_in_an_object_script() {
+    let script = r#"
+global gCount
+put 1 into gCount
+create button "B"
+set the script of button "B" to "on mouseUp; global gCount; do " & quote & "add 1 to gCount; put the name of me && gCount" & quote & "; end mouseUp"
+send mouseUp to button "B"
+put gCount
+"#;
+    assert_eq!(run(script), vec!["B 2", "2"]);
+}
+
+#[test]
+fn errors_in_do_are_caught_and_the_variables_survive() {
+    let script = r#"
+on demo
+  put "kept" into x
+  try
+    do "put 1 into y" & return & "throw boom"
+  catch e
+    put e && x && y
+  end try
+  try
+    do "put (1 +"
+  catch e
+    put e contains "do has an error"
+  end try
+  try
+    get value("1 2")
+  catch e
+    put e contains "value can't evaluate that"
+  end try
+end demo
+demo
+"#;
+    assert_eq!(run(script), vec!["boom kept 1", "true", "true",]);
+}
+
+#[test]
+fn do_can_t_define_handlers_and_return_ends_only_the_do() {
+    let err = run_err("do \"on x\" & return & \"end x\"");
+    assert!(
+        err.message.contains("can't define handlers"),
+        "{}",
+        err.message
+    );
+    let script = r#"
+on demo
+  do "return 5"
+  put "after:" && the result
+end demo
+demo
+"#;
+    assert_eq!(run(script), vec!["after: 5"]);
+}
+
+#[test]
+fn the_prompt_keeps_variables_set_by_do() {
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    interp.run_source("do \"put 7 into z\"", &mut host).unwrap();
+    interp.run_source("put z", &mut host).unwrap();
+    // Even after an error inside do, the prompt's variables are kept.
+    let _ = interp.run_source("put 8 into w\ndo \"throw oops\"", &mut host);
+    interp.run_source("put w", &mut host).unwrap();
+    assert_eq!(host.out, vec!["7", "8"]);
 }

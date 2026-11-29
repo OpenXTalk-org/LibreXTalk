@@ -104,6 +104,12 @@ Keys ignore case, and `a[1]` is the same element as `a["1"]`. An array where tex
 
 Menu buttons work as in LiveCode too: a button whose `style` is `menu` lists its items in its `text` (`-` for a separator, `(` to disable, `!c` for a check, `/X` for a shortcut, tabs for submenus), and choosing one sends `menuPick`. In the browser, Command or Control plus the letter chooses an item.
 
+## Do and value
+
+    put 2 into x
+    do "add 3 to x"                  -- x is 5: the code runs right here
+    put value("x * 10")              -- 50
+
 ## Messages later
 
     on tick
