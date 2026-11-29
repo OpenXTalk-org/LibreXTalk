@@ -208,6 +208,21 @@ put "saved text" into url ("file:" & it)
 put url "file:notes.txt"`);
   assert.deepEqual(ui.out, ["4", "255", "saved text"]);
   assert.equal(new TextDecoder().decode(library.readFile("notes.txt")), "saved text");
-  // A file nobody chose needs level 6, and the page allows only 5.
-  await assert.rejects(h.run('put "x" into url "file:other.txt"'), /need user level 6/);
+  // By default everything is allowed; an educator's ceiling of 5 limits
+  // scripts to the files the person chose (ULV-2, URL-3).
+  await h.run('put "x" into url "file:other.txt"');
+  h.setHostInfo({ maxUserLevel: "5" });
+  await assert.rejects(h.run('put "y" into url "file:another.txt"'), /need user level 6/);
+});
+
+test("a web address is fetched, within the browser's own rules", async () => {
+  const { h, ui } = await host({});
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => ({ ok: true, arrayBuffer: async () => new TextEncoder().encode(`page at ${url}`).buffer });
+  try {
+    await h.run('put url "https://example.org/x.txt"');
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+  assert.deepEqual(ui.out, ["page at https://example.org/x.txt"]);
 });

@@ -23,6 +23,9 @@ use xt_core::{
 struct StdoutHost {
     /// May scripts run shell commands? See `Host::allow_shell`.
     allow_shell: bool,
+    /// The highest user level, 6 unless `--max-user-level` lowers it, as
+    /// an educator might (ULV-2).
+    max_level: u8,
     /// The system's colors by theme role and dark or not, read the first
     /// time they are needed (THM-3).
     system_colors: Option<HashMap<(String, bool), String>>,
@@ -179,14 +182,10 @@ impl Host for StdoutHost {
         self.allow_shell_now()
     }
 
-    /// Level 6 (shells) only where shells are allowed: at the prompt, and
-    /// with `xt run --allow-shell`; else 5 (ULV-2).
+    /// Everything, unless `--max-user-level N` set a lower ceiling (ULV-2).
+    /// Shells still need `--allow-shell` (or the prompt) as well.
     fn user_level_ceiling(&self) -> u8 {
-        if self.allow_shell {
-            6
-        } else {
-            5
-        }
+        self.max_level
     }
 
     fn answer(&mut self, prompt: &str, buttons: &[String]) -> Pending<usize> {
@@ -341,6 +340,9 @@ fn print_usage() {
     println!("  xt run <file>    run a script file");
     println!("  xt run --allow-shell <file>");
     println!("                   run a script that may use shell commands");
+    println!("  --max-user-level N");
+    println!("                   with either: the highest user level scripts may use,");
+    println!("                   1 (Browsing) to 6 (Advanced, the default)");
 }
 
 fn print_help() {
@@ -407,7 +409,7 @@ fn report_error(source: &str, err: &XtError, show_line: bool) {
     }
 }
 
-fn run_file(path: &str, allow_shell: bool) {
+fn run_file(path: &str, allow_shell: bool, max_level: u8) {
     let source = match std::fs::read_to_string(path) {
         Ok(s) => s,
         Err(e) => {
@@ -420,6 +422,7 @@ fn run_file(path: &str, allow_shell: bool) {
     xt_compress::register(&mut interp);
     let mut host = StdoutHost {
         allow_shell,
+        max_level,
         system_colors: None,
         utc_offset: None,
     };
@@ -446,7 +449,7 @@ fn history_path() -> Option<PathBuf> {
     Some(PathBuf::from(home).join(".xt_history"))
 }
 
-fn repl() {
+fn repl(max_level: u8) {
     println!("xt 0.0.7. Type :help for help, :quit to leave.");
 
     let mut interp = Interpreter::new();
@@ -455,6 +458,7 @@ fn repl() {
     // At the prompt you are the one typing, so shell commands are allowed.
     let mut host = StdoutHost {
         allow_shell: true,
+        max_level,
         system_colors: None,
         utc_offset: None,
     };
@@ -559,15 +563,42 @@ fn repl() {
     }
 }
 
+/// Take `--max-user-level N` or `--max-user-level=N` out of the arguments:
+/// the highest user level, 1 to 6 (6 when not given).
+fn take_max_level(args: &mut Vec<String>) -> Result<u8, String> {
+    let Some(at) = args.iter().position(|a| a.starts_with("--max-user-level")) else {
+        return Ok(6);
+    };
+    let flag = args.remove(at);
+    let value = match flag.split_once('=') {
+        Some((_, v)) => v.to_string(),
+        None if at < args.len() => args.remove(at),
+        None => String::new(),
+    };
+    value
+        .parse::<u8>()
+        .ok()
+        .filter(|n| (1..=6).contains(n))
+        .ok_or_else(|| format!("--max-user-level needs a level from 1 to 6, not \"{value}\""))
+}
+
 fn main() {
-    let args: Vec<String> = std::env::args().skip(1).collect();
+    let mut args: Vec<String> = std::env::args().skip(1).collect();
+    // `--max-user-level N` (or `=N`): an educator's ceiling (ULV-2).
+    let max_level = match take_max_level(&mut args) {
+        Ok(level) => level,
+        Err(message) => {
+            eprintln!("{message}");
+            process::exit(2);
+        }
+    };
     match args.first().map(String::as_str) {
-        None => repl(),
+        None => repl(max_level),
         Some("run") => {
             let allow_shell = args.iter().any(|a| a == "--allow-shell");
             let path = args.iter().skip(1).find(|a| !a.starts_with("--"));
             match path {
-                Some(path) => run_file(path, allow_shell),
+                Some(path) => run_file(path, allow_shell, max_level),
                 None => {
                     print_usage();
                     process::exit(2);

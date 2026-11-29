@@ -25,9 +25,9 @@ put <value> into | after url "file:<path>"
 
 `file:` reads and writes text (UTF-8, Windows line endings read as plain line breaks); `binfile:` reads and writes binary data as it is. `put ... after url` adds to the end. `file://` and `binfile://` forms work too, and in `xt` a leading `~` is the home folder.
 
-**Permission (URL-3):** a file the person chose in `answer file` or `ask file`, or any file in a folder chosen with `answer folder`, may be read and written at any user level. Any other file, and any web address (`http:`, `https:`), needs user level 6 (Advanced). A web page allows level 5, so in a browser scripts use the files the person picks; the page keeps files scripts write in memory.
+**Permission (URL-3):** at the default user level (6) everything is allowed. When an educator lowers the level, a file the person chose in `answer file` or `ask file`, or any file in a folder chosen with `answer folder`, may still be read and written; any other file, and any web address (`http:`, `https:`), needs level 6.
 
-Not yet: reading web addresses (`xt` can't fetch them yet), `delete file`, and listing folders.
+In a web page, files are the ones the person picks, and the page keeps files scripts write in memory; web addresses are fetched within the browser's own rules (a site must allow other pages to read it). Not yet: web addresses in `xt`, `delete file`, and listing folders.
 
 ## Examples
 

@@ -153,7 +153,7 @@ export class BrowserHost {
       },
       open: async (req) => library.open(req.path),
       // Files by url (URL-1, URL-2): the engine has checked permission.
-      readUrl: async (req) => library.readFile(urlPath(req.url)),
+      readUrl: async (req) => (/^https?:/i.test(req.url) ? fetchBytes(req.url) : library.readFile(urlPath(req.url))),
       writeUrl: async (req) => library.writeFile(urlPath(req.url), req.data, req.append),
     };
   }
@@ -187,4 +187,19 @@ export class BrowserHost {
 function urlPath(url) {
   const at = url.indexOf(":");
   return url.slice(at + 1).replace(/^\/\//, "");
+}
+
+/**
+ * A web address's bytes (URL-1). The browser's own rules apply: a page can
+ * read another site only if that site allows it (CORS).
+ */
+async function fetchBytes(url) {
+  let response;
+  try {
+    response = await fetch(url);
+  } catch {
+    throw new Error(`Can't read "${url}": the site isn't reachable, or doesn't let pages read it (CORS)`);
+  }
+  if (!response.ok) throw new Error(`Can't read "${url}": ${response.status} ${response.statusText}`);
+  return new Uint8Array(await response.arrayBuffer());
 }

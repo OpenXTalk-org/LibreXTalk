@@ -137,7 +137,8 @@ Menu buttons work as in LiveCode too: a button whose `style` is `menu` lists its
     answer file "Read which file?"                 -- the person chooses
     put url ("file:" & it) into tText              -- text
     put url ("binfile:" & it) into tData           -- bytes
-    put tText into url "file:copy.txt"             -- needs user level 6, or a name chosen with ask file
+    put tText into url "file:copy.txt"             -- allowed by default; under a lowered user level, only chosen files
+    put url "https://example.org/data.json" into tJSON   -- in a web page (xt can't fetch yet)
 
 ## Numbers
 
@@ -213,7 +214,7 @@ The usual synonyms work too: `textColor` and `foregroundColor`, `backgroundColor
     put the userLevel                  -- 1 Browsing ... 5 Scripting, 6 Advanced
     set the userLevel to 1             -- the person can click, not type
 
-As in HyperCard, levels 1 to 5 limit what the person can do. Level 6 allows powers HyperCard never had, such as shell commands. The program sets the highest level: a web page allows 5, and `xt` allows 6 only where shells are allowed. A stack can lower its level but never raise it above that.
+By default nothing is restricted (level 6). The level is for an educator, say, to set on purpose: `xt --max-user-level 2`, or `librextalk.html?maxUserLevel=2` in a browser, sets the highest level, and a stack can't raise itself above it. As in HyperCard, levels 1 to 5 limit what the person can do; level 6 allows powers HyperCard never had, such as files the person didn't choose and web addresses (shell commands also need `xt --allow-shell`).
 
 ## Where am I running?
 
