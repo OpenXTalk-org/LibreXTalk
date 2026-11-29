@@ -11,7 +11,7 @@ platforms: all
 
 # keyDown
 
-Sent to a field with the key typed, before it is typed. The key is typed only if no handler takes the message, or the handler passes it: so a handler can refuse keys.
+Sent to a field with the key typed, before it is typed. The key is typed only if no handler takes the message, or the handler passes it: so a handler can refuse keys. A key typed outside any field is sent to the current card.
 
 ## Syntax
 

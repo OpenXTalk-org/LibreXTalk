@@ -1,0 +1,18 @@
+-- The xTalk Standard Library: what keys do when no script says otherwise
+-- (KEY-3).
+--
+-- The page sends arrowKey to the current card when the person presses an
+-- arrow key outside any field. At the end of the message path, this
+-- handler does what HyperCard did: the left and right arrows go to the
+-- previous and next card (wrapping around). A stack that wants arrows for
+-- itself handles arrowKey and doesn't pass it.
+
+on arrowKey pWhich
+  if pWhich is "right" then
+    go next card
+  else if pWhich is "left" then
+    go previous card
+  else
+    pass arrowKey
+  end if
+end arrowKey

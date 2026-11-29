@@ -4512,5 +4512,9 @@ fn is_system_message(name: &str) -> bool {
             | "closefield"
             | "exitfield"
             | "returninfield"
+            | "tabkey"
+            | "arrowkey"
+            | "returnkey"
+            | "enterkey"
     )
 }

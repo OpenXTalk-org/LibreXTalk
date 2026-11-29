@@ -5818,3 +5818,59 @@ fn a_script_s_handler_overrides_a_native_function_and_errors_pass_through() {
         .unwrap();
     assert_eq!(host.out, vec!["mine"]);
 }
+
+// ----- keys outside fields (KEY-1 to KEY-3) -----------------------------------
+
+#[test]
+fn the_library_s_arrow_keys_go_between_cards() {
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    interp
+        .run_source(
+            "create card \"Two\"\ncreate card \"Three\"\ngo first card",
+            &mut host,
+        )
+        .unwrap();
+    let first = "card id 2 of stack id 1";
+    interp
+        .send_event_with(first, "arrowKey", vec!["right".into()])
+        .unwrap();
+    interp.run_to_end(&mut host).unwrap();
+    interp
+        .run_source("put the short name of this card", &mut host)
+        .unwrap();
+    interp
+        .send_event_with("card id 3 of stack id 1", "arrowKey", vec!["left".into()])
+        .unwrap();
+    interp.run_to_end(&mut host).unwrap();
+    interp
+        .run_source("put the number of this card", &mut host)
+        .unwrap();
+    // Up and down are passed on: the backend's to use.
+    interp
+        .send_event_with(first, "arrowKey", vec!["up".into()])
+        .unwrap();
+    interp.run_to_end(&mut host).unwrap();
+    assert!(interp.event_passed());
+    assert_eq!(host.out, vec!["Two", "1"]);
+}
+
+#[test]
+fn a_stack_can_keep_the_arrow_keys_for_itself() {
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    interp
+        .run_source(
+            "create card \"Two\"\ngo first card\nset the script of this stack to \"on arrowKey k; put moved && k; end arrowKey\"",
+            &mut host,
+        )
+        .unwrap();
+    interp
+        .send_event_with("card id 2 of stack id 1", "arrowKey", vec!["right".into()])
+        .unwrap();
+    interp.run_to_end(&mut host).unwrap();
+    interp
+        .run_source("put the number of this card", &mut host)
+        .unwrap();
+    assert_eq!(host.out, vec!["moved right", "1"]);
+}

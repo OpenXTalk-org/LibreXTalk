@@ -259,3 +259,29 @@ set the script of button "Read" to "on mouseUp; put field 1; end mouseUp"
   // field's text).
   assert.deepEqual(await messages(page), ["closed ab", "ab"]);
 });
+
+test("the right arrow goes to the next card, and a stack can take the keys", { skip }, async () => {
+  const page = await pageWith(`
+create card "Two"
+go first card
+`);
+  await page.eval(`document.activeElement?.blur()`);
+  await page.key("ArrowRight");
+  await page.waitFor(`document.querySelector(".xt-card")?.dataset.ref === "card id 3 of stack id 1"`, { what: "card Two" });
+});
+
+test("Tab moves between fields unless tabKey is refused", { skip }, async () => {
+  const page = await pageWith(`
+create field "A"
+set the rect of field "A" to "20,20,200,50"
+create field "B"
+set the rect of field "B" to "20,60,200,90"
+set the script of field "B" to "on tabKey; put stay; end tabKey"
+`);
+  await page.click({ selector: ".xt-field", text: "" });
+  await page.key("Tab");
+  await page.waitFor(`document.activeElement === document.querySelectorAll(".xt-field")[1]`, { what: "focus in B" });
+  await page.key("Tab");
+  await waitForMessage(page, "stay");
+  assert.ok(await page.eval(`document.activeElement === document.querySelectorAll(".xt-field")[1]`), "B kept the focus");
+});

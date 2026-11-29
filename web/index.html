@@ -313,6 +313,35 @@ const cardEvents = {
   },
 };
 
+// Keys outside fields (KEY-2): the arrow keys send arrowKey, Return sends
+// returnKey, and a typed character sends keyDown, to the current card of
+// the front window. Not while typing in the script editor, a dialog, or a
+// field (fields send their own messages), and not with Command or Control
+// (menu shortcuts, below).
+document.addEventListener("keydown", (e) => {
+  if (!host || e.altKey || e.metaKey || e.ctrlKey || e.isComposing) return;
+  const t = e.target;
+  if (t.closest?.("textarea, input, select, dialog, [contenteditable]")) return;
+  const arrows = { ArrowLeft: "left", ArrowRight: "right", ArrowUp: "up", ArrowDown: "down" };
+  let message;
+  let args = [];
+  if (arrows[e.key]) [message, args] = ["arrowKey", [arrows[e.key]]];
+  else if (e.key === "Enter") message = "returnKey";
+  else if (e.key.length === 1) [message, args] = ["keyDown", [e.key]];
+  else return;
+  let card;
+  try {
+    // `top` comes as true (the view's JSON turns "true" into a boolean).
+    const front = Object.values(host.view().windows ?? {}).find((w) => w.top === true || w.top === "true");
+    card = front?.card?.ref;
+  } catch {
+    return;
+  }
+  if (!card) return;
+  e.preventDefault();
+  enqueue(() => host.sendEvent(card, message, args));
+});
+
 // Menu shortcuts (MNU-13): Command on macOS, Control elsewhere, plus the
 // item's letter, chooses it from the front window's menubar. Keys typed in
 // the script editor stay the editor's.
