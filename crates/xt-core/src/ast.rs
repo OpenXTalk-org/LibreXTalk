@@ -384,6 +384,8 @@ pub enum RepeatKind {
         from: Expr,
         to: Expr,
         down: bool,
+        /// `step n` (CTL-15); by 1 when absent.
+        step: Option<Expr>,
     },
     /// `repeat for each key k in a`, `repeat for each element e in a` (ARR-7).
     Each {
@@ -506,6 +508,8 @@ pub enum StmtKind {
         body: Vec<Stmt>,
         var: Option<String>,
         catch_body: Vec<Stmt>,
+        /// `finally`: runs after the body or the catch (CTL-14).
+        finally_body: Vec<Stmt>,
     },
     /// `throw "message"`
     Throw(Expr),
@@ -530,6 +534,8 @@ pub enum StmtKind {
     },
     /// `create button "OK" in card 2`
     Create {
+        /// `create invisible button`: made hidden (OBJ-22).
+        invisible: bool,
         kind: ObjKind,
         name: Option<Expr>,
         parent: Option<ObjSpec>,
@@ -601,6 +607,8 @@ pub enum StmtKind {
     Beep(Option<Expr>),
     /// `select ...` (SEL-1): `None` for `select empty`.
     Select(Option<SelectWhat>),
+    /// `focus [on] <object>` or `focus on nothing` (SEL-5).
+    Focus(Option<ObjSpec>),
     /// `find [whole | string | ...] <text> [in <field>]` (FND-1)
     Find {
         mode: FindMode,

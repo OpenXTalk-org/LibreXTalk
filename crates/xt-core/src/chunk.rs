@@ -87,10 +87,13 @@ fn one_byte_each(text: &str) -> bool {
 
 /// Turn a selector into an inclusive 1-based range. `n` is how many pieces
 /// there are, and `rand` supplies the choice for `any`.
+/// A negative number counts from the end, as in LiveCode: -1 is the last
+/// piece, -2 the one before it (CHK-12).
 fn resolve(sel: &Selector, n: usize, rand: u64) -> (i64, i64) {
+    let from_end = |i: i64| if i < 0 { n as i64 + i + 1 } else { i };
     match sel {
-        Selector::Index(i) => (*i, *i),
-        Selector::Range(a, b) => (*a, *b),
+        Selector::Index(i) => (from_end(*i), from_end(*i)),
+        Selector::Range(a, b) => (from_end(*a), from_end(*b)),
         Selector::Ordinal(o) => {
             let n = n as i64;
             let i = match o {

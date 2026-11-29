@@ -18,7 +18,7 @@ Deletes a chunk, an object, a variable or array element, a menu, or a menu item.
 ```syntax
 delete <chunk> of <container>
 delete <object>
-delete variable <variable>[<key>]
+delete variable | global | local <variable>[<key>]
 delete menu <name>
 delete menuItem <item> of menu <name>
 ```

@@ -1001,8 +1001,9 @@ put 1 / 0
 }
 
 #[test]
-fn try_needs_a_catch() {
-    assert!(run_err("try\n  put 1\nend try").message.contains("catch"));
+fn try_block_shape() {
+    // A catch is optional now (CTL-14); an unclosed try still asks for more.
+    assert_eq!(run("try\n  put 1\nend try"), vec!["1"]);
     assert!(run_err("try\n  put 1").incomplete);
     assert!(run_err("catch e").message.contains("Unexpected"));
 }
@@ -7123,4 +7124,174 @@ fn an_imported_stack_leaves_out_values_it_cant_keep() {
         .unwrap_err()
         .message
         .contains("Aquamarine3"));
+}
+
+#[test]
+fn reference_parameters_give_their_value_back() {
+    // HND-16: `@p` copies the caller's variable in and back out.
+    let src = "on addOne @pCount, pOther
+  add 1 to pCount
+  put 99 into pOther
+end addOne
+function grow @pList
+  put \"!\" after pList
+  return the length of pList
+end grow
+put 5 into n
+put 1 into m
+addOne n, m
+put n && m
+put \"ab\" into t
+put grow(t) && t
+addOne 7
+put \"no variable is fine\"";
+    assert_eq!(run(src), vec!["6 1", "3 ab!", "no variable is fine"]);
+}
+
+#[test]
+fn reference_parameters_reach_globals() {
+    let src = "on bump @p
+  put p * 2 into p
+end bump
+on twice
+  global gN
+  put 4 into gN
+  bump gN
+  put gN
+end twice
+twice";
+    assert_eq!(run(src), vec!["8"]);
+}
+
+#[test]
+fn try_without_catch_and_finally() {
+    // CTL-14: catch and finally are optional.
+    let src = "try
+  throw \"ignored\"
+end try
+put \"after\"
+try
+  put 1
+finally
+  put \"cleanup\"
+end try
+try
+  throw \"bad\"
+catch e
+  put \"caught\" && e
+finally
+  put \"done\"
+end try";
+    assert_eq!(
+        run(src),
+        vec!["after", "1", "cleanup", "caught bad", "done"]
+    );
+}
+
+#[test]
+fn repeat_with_step() {
+    // CTL-15
+    let src = "put empty into a
+repeat with i = 1 to 9 step 2
+  put i & \",\" after a
+end repeat
+put a
+put empty into a
+repeat with i = 10 down to 0 step -5
+  put i & \",\" after a
+end repeat
+put a
+put empty into a
+repeat with i = 10 down to 4 step 3
+  put i & \",\" after a
+end repeat
+put a
+put empty into a
+repeat with i = 0 to 1 step 0.25
+  if i = 0.5 then next repeat
+  put i & \",\" after a
+end repeat
+put a";
+    assert_eq!(
+        run(src),
+        vec!["1,3,5,7,9,", "10,5,0,", "10,7,4,", "0,0.25,0.75,1,"]
+    );
+}
+
+#[test]
+fn negative_chunk_numbers_count_from_the_end() {
+    // CHK-12
+    let src = "put \"a,b,c\" into x
+put item -1 of x
+put item -2 to -1 of x
+put \"z\" into item -1 of x
+put x
+delete item -3 of x
+put x
+put char -1 of \"hello\"";
+    assert_eq!(run(src), vec!["c", "b,c", "a,b,z", "b,z", "o"]);
+}
+
+#[test]
+fn a_command_with_a_negative_first_argument() {
+    // HND-17: a space, then a minus stuck to a number or name.
+    let src = "on setHome a, b
+  put a + b
+end setHome
+put 7 into L
+setHome -100,50
+setHome -L,1
+put L - 1
+put L -1";
+    assert_eq!(run(src), vec!["-50", "-6", "6", "6"]);
+}
+
+#[test]
+fn create_invisible_and_delete_global() {
+    // OBJ-22, ARR-3
+    let src = "create invisible button \"b\"
+put the visible of button \"b\"
+global gA
+put 1 into gA[\"x\"]
+put 2 into gA[\"y\"]
+delete global gA[\"x\"]
+put the keys of gA
+delete local tNone
+put \"ok\"";
+    assert_eq!(run(src), vec!["false", "y", "ok"]);
+}
+
+#[test]
+fn select_before_or_after_a_field() {
+    // SEL-1
+    let src = "create field \"f\"
+put \"hello\" into field \"f\"
+select after field \"f\"
+put the selectedChunk
+select before field \"f\"
+put the selectedChunk";
+    let out = run(src);
+    assert_eq!(out.len(), 2);
+    assert!(out[0].starts_with("char 6 to 5"), "{out:?}");
+    assert!(out[1].starts_with("char 1 to 0"), "{out:?}");
+}
+
+#[test]
+fn focus_on_a_field_and_the_font_names() {
+    // SEL-5, FNT-1
+    let src = "create field \"f\"
+put \"abc\" into field \"f\"
+create button \"b\"
+focus on button \"b\"
+put the selectedField
+focus on field \"f\"
+put the selectedChunk
+focus on nothing
+put the selectedField
+put line 1 of the fontNames
+put \"Courier\" is among the lines of the fontNames";
+    let out = run(src);
+    assert_eq!(out[0], "");
+    assert!(out[1].starts_with("char 4 to 3"), "{out:?}");
+    assert_eq!(&out[2..], ["", "sans-serif", "true"]);
 }

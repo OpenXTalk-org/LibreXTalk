@@ -16,3 +16,15 @@ end sysAppearance
 function systemVersion
   return hostInfo("systemVersion")
 end systemVersion
+
+-- The fonts a script can choose from, one per line (FNT-1). The host may
+-- list the system's own; otherwise these, which every browser and desktop
+-- understands (the generic CSS families first). Provisional.
+function fontNames
+  get hostInfo("fontNames")
+  if it is not empty then return it
+  return "sans-serif" & return & "serif" & return & "monospace" & return & ¬
+      "Helvetica" & return & "Arial" & return & "Times" & return & ¬
+      "Times New Roman" & return & "Courier" & return & "Courier New" & return & ¬
+      "Georgia" & return & "Verdana"
+end fontNames
