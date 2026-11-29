@@ -899,6 +899,84 @@ impl Parser {
                 let (target, _, _) = self.parse_container()?;
                 Ok(arithmetic_put(target, BinOp::Add, operand))
             }
+            // `replace "a" with "b" in tText` (TXT-1): a command only when
+            // `with` follows the first expression, so a handler named
+            // `replace` still works.
+            "replace" => {
+                let start = self.pos;
+                self.pos += 1;
+                let old = self.parse_expr();
+                if old.is_err() || !self.is_word("with") {
+                    self.pos = start;
+                    return self.parse_call_or_eval();
+                }
+                let old = old?;
+                self.pos += 1;
+                let new = self.parse_expr()?;
+                if !self.is_word("in") {
+                    return Err(self
+                        .err_here("Expected 'in' here, as in: replace \"a\" with \"b\" in tText"));
+                }
+                self.pos += 1;
+                let (target, _, _) = self.parse_container()?;
+                let text = target_to_expr(&target);
+                Ok(StmtKind::Put {
+                    value: Expr::Replace {
+                        text: Box::new(text),
+                        old: Box::new(old),
+                        new: Box::new(new),
+                    },
+                    target: Some((Placement::Into, target)),
+                })
+            }
+            // `sort [lines | items of] tList [ascending | descending]
+            // [text | numeric | international | datetime] [by <key>]`
+            // (TXT-2).
+            "sort" if !self.is_line_end_at(1) => {
+                self.pos += 1;
+                let mut kind = ChunkKind::Line;
+                if self.is_word("lines") || self.is_word("items") {
+                    if self.is_word("items") {
+                        kind = ChunkKind::Item;
+                    }
+                    self.pos += 1;
+                    if !self.is_prep() {
+                        return Err(self.err_here("Expected 'of' here, as in: sort lines of tList"));
+                    }
+                    self.pos += 1;
+                }
+                let (target, _, _) = self.parse_container()?;
+                let mut descending = false;
+                let mut by = SortType::Text;
+                loop {
+                    match self.word_at(0).map(str::to_lowercase).as_deref() {
+                        Some("ascending") => descending = false,
+                        Some("descending") => descending = true,
+                        Some("text" | "international") => by = SortType::Text,
+                        Some("numeric") => by = SortType::Numeric,
+                        Some("datetime") => by = SortType::DateTime,
+                        _ => break,
+                    }
+                    self.pos += 1;
+                }
+                let key = if self.is_word("by") {
+                    self.pos += 1;
+                    Some(Box::new(self.parse_expr()?))
+                } else {
+                    None
+                };
+                let text = target_to_expr(&target);
+                Ok(StmtKind::Put {
+                    value: Expr::Sort {
+                        text: Box::new(text),
+                        kind,
+                        descending,
+                        by,
+                        key,
+                    },
+                    target: Some((Placement::Into, target)),
+                })
+            }
             // `split tText by comma`, `split tText by return and ":"`, and
             // `combine` (ARR-10, ARR-11). They are commands only when `by`,
             // `using`, or `with` follows the container, so a handler named

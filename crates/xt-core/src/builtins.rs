@@ -4,6 +4,7 @@
 //! A user-defined function with the same name takes precedence, so the VM
 //! only comes here when no handler of that name exists.
 
+use crate::ast::ChunkKind;
 use crate::error::XtError;
 use crate::interp::{format_number, to_number};
 
@@ -17,6 +18,8 @@ pub struct CallContext<'a> {
     pub rand: u64,
     /// The time now, since 1970, from the host (`Host::now`).
     pub now: std::time::Duration,
+    /// `the itemDelimiter`, for `itemOffset`.
+    pub item_delimiter: &'a str,
 }
 
 const NAMES: &[&str] = &[
@@ -37,6 +40,9 @@ const NAMES: &[&str] = &[
     "div",
     "length",
     "offset",
+    "wordoffset",
+    "itemoffset",
+    "lineoffset",
     "toupper",
     "tolower",
     "numtochar",
@@ -82,6 +88,20 @@ fn arity(name: &str, args: &[String], min: usize, max: usize) -> Result<(), XtEr
         "{name} expects {expected} argument(s) but got {}",
         args.len()
     )))
+}
+
+/// The optional third argument of the offset functions: how many to skip.
+fn skip_count(name: &str, args: &[String]) -> Result<usize, XtError> {
+    match args.get(2) {
+        None => Ok(0),
+        Some(s) => {
+            let n = to_number(s)?;
+            if n < 0.0 {
+                return Err(XtError::new(format!("{name} can't skip a negative number")));
+            }
+            Ok(n.trunc() as usize)
+        }
+    }
 }
 
 fn one_number(name: &str, args: &[String]) -> Result<f64, XtError> {
@@ -160,16 +180,41 @@ pub fn call(name: &str, args: &[String], ctx: &CallContext) -> Result<String, Xt
             Ok(args[0].chars().count().to_string())
         }
         "offset" => {
-            arity(name, args, 2, 2)?;
+            // offset(find, text [, skip]): where `find` first appears after
+            // the first `skip` characters, counted from there (TXT-3).
+            arity(name, args, 2, 3)?;
+            let skip = skip_count(name, args)?;
             let needle = args[0].to_lowercase();
-            let haystack = args[1].to_lowercase();
+            let rest: String = args[1].to_lowercase().chars().skip(skip).collect();
             if needle.is_empty() {
                 return Ok("0".to_string());
             }
-            match haystack.find(&needle) {
-                Some(byte_index) => Ok((haystack[..byte_index].chars().count() + 1).to_string()),
+            match rest.find(&needle) {
+                Some(byte_index) => Ok((rest[..byte_index].chars().count() + 1).to_string()),
                 None => Ok("0".to_string()),
             }
+        }
+        "wordoffset" | "itemoffset" | "lineoffset" => {
+            // The number of the first word, item, or line that contains
+            // `find`, ignoring case, after the first `skip` of them, counted
+            // from there; 0 if none does (TXT-3).
+            arity(name, args, 2, 3)?;
+            let skip = skip_count(name, args)?;
+            let kind = match name.to_lowercase().as_str() {
+                "wordoffset" => ChunkKind::Word,
+                "itemoffset" => ChunkKind::Item,
+                _ => ChunkKind::Line,
+            };
+            let needle = args[0].to_lowercase();
+            if needle.is_empty() {
+                return Ok("0".to_string());
+            }
+            let text = &args[1];
+            let found = crate::chunk::spans(text, kind, ctx.item_delimiter)
+                .into_iter()
+                .skip(skip)
+                .position(|(a, b)| text[a..b].to_lowercase().contains(&needle));
+            Ok(found.map_or(0, |i| i + 1).to_string())
         }
         "toupper" => {
             arity(name, args, 1, 1)?;

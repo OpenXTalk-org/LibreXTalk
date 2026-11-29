@@ -5146,3 +5146,79 @@ put a is a
         ]
     );
 }
+
+// ----- replace, sort, and the offset functions (TXT-1 to TXT-3) ---------------
+
+#[test]
+fn replace_changes_every_match_ignoring_case() {
+    let script = r#"
+put "The cat sat on the CAT mat" into t
+replace "cat" with "dog" in t
+put t
+create field "F"
+put "a-b-c" into field "F"
+replace "-" with "+" in field "F"
+put field "F"
+put "one two" into u
+replace "two" with "2" in word 2 of u
+put u
+"#;
+    assert_eq!(
+        run(script),
+        vec!["The dog sat on the dog mat", "a+b+c", "one 2"]
+    );
+}
+
+#[test]
+fn a_handler_named_replace_still_works() {
+    let script = "on replace x\n  put \"mine\" && x\nend replace\nreplace 5";
+    assert_eq!(run(script), vec!["mine 5"]);
+}
+
+#[test]
+fn sort_orders_lines_or_items() {
+    let script = r#"
+put "pear" & return & "Apple" & return & "fig" into t
+sort t
+put t
+sort lines of t descending
+put t
+put "10,9,100,x,2" into n
+sort items of n numeric
+put n
+sort items of n descending numeric
+put n
+"#;
+    assert_eq!(
+        run(script),
+        vec![
+            "Apple\nfig\npear",
+            "pear\nfig\nApple",
+            "2,9,10,100,x",
+            "100,10,9,2,x"
+        ]
+    );
+}
+
+#[test]
+fn sort_by_a_key_uses_each_and_keeps_ties_in_order() {
+    let script = r#"
+put "Ada 36" & return & "Bob 25" & return & "Cy 36" & return & "Di 19" into t
+sort lines of t numeric by word 2 of each
+put t
+"#;
+    assert_eq!(run(script), vec!["Di 19\nBob 25\nAda 36\nCy 36"]);
+}
+
+#[test]
+fn the_offset_functions_find_pieces_and_can_skip() {
+    let script = r#"
+put offset("a", "banana")
+put offset("a", "banana", 2)
+put wordOffset("ell", "say hello world")
+put itemOffset("c", "a,b,c,c", 3)
+put lineOffset("B", "a" & return & "b")
+put wordOffset("zz", "a b")
+"#;
+    assert_eq!(run(script), vec!["2", "2", "2", "1", "2", "0"]);
+}
