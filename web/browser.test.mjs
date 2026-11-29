@@ -339,3 +339,13 @@ put the userLevel
   await page.key("x");
   assert.equal(await page.eval(`document.querySelector(".xt-field").value`), "from a script");
 });
+
+test("the Run button runs the editor's script when clicked", { skip }, async () => {
+  // A real mouse click on the button, not `#autorun`, so a Run button that
+  // doesn't respond is caught. The button is scrolled into view first.
+  const page = await pageWith('put "loaded"');
+  await page.eval(`document.getElementById("script").value = 'put "clicked"'`);
+  await page.eval(`document.getElementById("run").scrollIntoView({ block: "center" })`);
+  await page.click("#run");
+  await waitForMessage(page, "clicked");
+});
