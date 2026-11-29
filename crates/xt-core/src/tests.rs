@@ -5222,3 +5222,104 @@ put wordOffset("zz", "a b")
 "#;
     assert_eq!(run(script), vec!["2", "2", "2", "1", "2", "0"]);
 }
+
+// ----- dates and times (DAT-1 to DAT-6) ---------------------------------------
+
+/// A host at a fixed moment, 2026-11-29 15:05:12 UTC (a Sunday), eight
+/// hours behind UTC.
+#[derive(Default)]
+struct Pacific(Capture);
+impl Host for Pacific {
+    fn message(&mut self, text: &str) {
+        self.0.message(text);
+    }
+    fn now(&mut self) -> Duration {
+        Duration::from_secs(1_795_964_712)
+    }
+    fn utc_offset(&mut self) -> i64 {
+        -8 * 3600
+    }
+}
+
+fn run_pacific(src: &str) -> Vec<String> {
+    let mut interp = Interpreter::new();
+    let mut host = Pacific::default();
+    interp.run_source(src, &mut host).unwrap();
+    host.0.out
+}
+
+#[test]
+fn the_date_and_time_in_every_form() {
+    let script = r#"
+put the date
+put the short date
+put the abbreviated date
+put the long date
+put the time
+put the long time
+put the internet date
+set the twelveHourTime to false
+put the long time
+put the twelveHourTime
+"#;
+    assert_eq!(
+        run_pacific(script),
+        vec![
+            "11/29/26",
+            "11/29/26",
+            "Sun, Nov 29, 2026",
+            "Sunday, November 29, 2026",
+            "7:05 AM",
+            "7:05:12 AM",
+            "Sun, 29 Nov 2026 07:05:12 -0800",
+            "7:05:12",
+            "false"
+        ]
+    );
+}
+
+#[test]
+fn convert_reads_any_format_and_writes_others() {
+    let script = r#"
+put "11/29/26" into d
+convert d to long date
+put d
+convert d to dateItems
+put d
+add 40 to item 3 of d
+convert d to abbreviated date
+put d
+put "Sun, Nov 29, 2026 3:05 PM" into t
+convert t from abbreviated date and short time to long date and long time
+put t
+put "not a date" into x
+convert x to seconds
+put x && the result
+"#;
+    assert_eq!(
+        run_pacific(script),
+        vec![
+            "Sunday, November 29, 2026",
+            "2026,11,29,0,0,0,1",
+            "Fri, Jan 8, 2027",
+            // The text gave no seconds, so they are 0.
+            "Sunday, November 29, 2026 3:05:00 PM",
+            // Not a date: unchanged, and the result says why.
+            "not a date invalid date"
+        ]
+    );
+}
+
+#[test]
+fn dates_are_a_type_and_sort_by_date() {
+    let script = r#"
+put ("11/29/26" is a date) && ("tomorrow" is a date)
+put "Dec 1, 2026" & return & "11/29/26" & return & "junk" & return & "2026-01-05" into t
+sort lines of t datetime
+put t
+"#;
+    assert_eq!(
+        run_pacific(script),
+        vec!["true false", "2026-01-05\n11/29/26\nDec 1, 2026\njunk"]
+    );
+}

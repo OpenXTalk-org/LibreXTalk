@@ -339,7 +339,12 @@ new ResizeObserver(reportScreen).observe($("screen-view"));
 // and its CSS system colors are the theme's colors (THM-3).
 const darkQuery = matchMedia("(prefers-color-scheme: dark)");
 function systemInfo() {
-  return { appearance: darkQuery.matches ? "dark" : "light", ...systemColors() };
+  return {
+    appearance: darkQuery.matches ? "dark" : "light",
+    // The browser's time zone, in seconds east of UTC (DAT-6).
+    utcOffset: String(-new Date().getTimezoneOffset() * 60),
+    ...systemColors(),
+  };
 }
 function reportAppearance() {
   host?.setHostInfo(systemInfo());

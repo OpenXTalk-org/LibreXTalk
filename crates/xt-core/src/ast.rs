@@ -45,6 +45,8 @@ pub enum TypeCheck {
     Rect,
     Boolean,
     Color,
+    /// Any date or time `convert` can read (DAT-5).
+    Date,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -131,6 +133,14 @@ pub enum Expr {
         descending: bool,
         by: SortType,
         key: Option<Box<Expr>>,
+    },
+    /// `the date`, `the long time`, `the internet date`, ... (DAT-1).
+    Now(crate::datetime::Format),
+    /// A date or time read from text and shown in one or more formats,
+    /// joined with spaces; the text unchanged if it is not a date (DAT-2).
+    Convert {
+        text: Box<Expr>,
+        to: Vec<crate::datetime::Format>,
     },
     /// `x is a number`, `x is not an integer`, ... (TYP-1).
     IsType {

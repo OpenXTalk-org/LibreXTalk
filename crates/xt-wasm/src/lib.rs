@@ -92,6 +92,15 @@ impl Host for WebHost {
         self.info.get(key).cloned()
     }
 
+    /// The browser's time zone (DAT-6), given as host info `utcOffset` in
+    /// seconds east of UTC.
+    fn utc_offset(&mut self) -> i64 {
+        self.info
+            .get("utcOffset")
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(0)
+    }
+
     /// The page's system colors (THM-3), given as host info named
     /// `color.<role>.light` and `color.<role>.dark`.
     fn system_color(&mut self, role: &str, dark: bool) -> Option<String> {
