@@ -5779,3 +5779,42 @@ fn binary_decode_needs_variable_names() {
     let err = run_err("put binaryEncode(\"n\")");
     assert!(err.message.contains("another value"), "{}", err.message);
 }
+
+// ----- native standard-library functions (LIB-6) ------------------------------
+
+#[test]
+fn a_native_function_is_called_like_any_other() {
+    let mut interp = Interpreter::new();
+    interp.register_native("shout", |args: &[Value]| {
+        Ok(Value::from(
+            args.first()
+                .map(|a| a.text().to_uppercase())
+                .unwrap_or_default(),
+        ))
+    });
+    let mut host = Capture::default();
+    interp
+        .run_source(
+            "put shout(\"hi\")\nshout \"cmd\"\nput the result",
+            &mut host,
+        )
+        .unwrap();
+    assert_eq!(host.out, vec!["HI", "CMD"]);
+    assert_eq!(interp.native_functions(), vec!["shout"]);
+}
+
+#[test]
+fn a_script_s_handler_overrides_a_native_function_and_errors_pass_through() {
+    let mut interp = Interpreter::new();
+    interp.register_native("check", |_: &[Value]| Err(XtError::new("native trouble")));
+    let mut host = Capture::default();
+    let err = interp.run_source("put check()", &mut host).unwrap_err();
+    assert!(err.message.contains("native trouble"));
+    interp
+        .run_source(
+            "function check\n  return \"mine\"\nend check\nput check()",
+            &mut host,
+        )
+        .unwrap();
+    assert_eq!(host.out, vec!["mine"]);
+}

@@ -129,6 +129,8 @@ Menu buttons work as in LiveCode too: a button whose `style` is `menu` lists its
     put the number of bytes in tHeader                 -- 8
     put byteToNum(byte 2 of tHeader)                   -- 80, a "P"
     put textDecode(textEncode("héllo", "UTF-8"), "UTF-8")
+    put compress(tBigText) into tPacked                -- gzip, as LiveCode does
+    put decompress(tPacked) is tBigText                -- true
 
 ## Numbers
 

@@ -1,0 +1,12 @@
+[package]
+name = "xt-compress"
+description = "Compression for libreXTalk's standard library: compress and decompress (gzip), as native functions"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+xt-core = { path = "../xt-core" }
+# Pure-Rust deflate, MIT OR Zlib OR Apache-2.0. Kept out of xt-core, which
+# takes no dependencies (CLAUDE.md section 12).
+miniz_oxide = "0.8"

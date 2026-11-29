@@ -162,6 +162,9 @@ workspace-default-features = "allow"
 external-default-features = "allow"
 # List of crates that are allowed. Use with care!
 allow = [
+    # Compression (xt-compress): miniz_oxide is MIT OR Zlib OR Apache-2.0,
+    # adler2 (its checksum) 0BSD OR MIT OR Apache-2.0.
+    "adler2@2.0.1",
     "bitflags@2.13.2",
     "cfg-if@1.0.5",
     "cfg_aliases@0.2.2",
@@ -172,6 +175,7 @@ allow = [
     "libc@0.2.191",
     "log@0.4.35",
     "memchr@2.8.3",
+    "miniz_oxide@0.8.9",
     "nibble_vec@0.1.0",
     "nix@0.31.4",
     "radix_trie@0.3.0",
