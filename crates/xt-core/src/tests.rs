@@ -7036,3 +7036,31 @@ fn livecode_forms_survey_batch_two() {
         .unwrap();
     assert_eq!(host.out, vec!["hi", "x"]);
 }
+
+#[test]
+fn livecode_forms_survey_batch_three() {
+    // PRP-10: keyed entries of array custom properties.
+    assert_eq!(
+        run("create image \"P\"\nset the moveCircular[\"centerY\"] of image \"P\" to 40\nset the moveCircular[\"r\"] of image \"P\" to 5\nput the moveCircular[\"centerY\"] of image \"P\"\nput the number of elements of the moveCircular of image \"P\""),
+        vec!["40", "2"]
+    );
+    // grc; (a, b) as one value; dotted names; go invisible.
+    assert_eq!(
+        run("create graphic \"G\"\nput the short name of grc 1\nput (1, 2)\non Lib.greet\n  put \"dotted\"\nend Lib.greet\nLib.greet\ngo invisible to card 1\nput \"went\""),
+        vec!["G", "1,2", "dotted", "went"]
+    );
+    // DLG-7: and between buttons, as sheet.
+    let mut host = Capture::default();
+    Interpreter::new()
+        .run_source(
+            "answer question \"Sure?\" with \"No\" and \"Yes\" as sheet",
+            &mut host,
+        )
+        .unwrap();
+    assert_eq!(host.prompts, vec!["Sure?|No/Yes"]);
+    // URL-4: a host that knows no files says none exist.
+    assert_eq!(
+        run("put there is a file \"nowhere.txt\"\nput there is no folder \"x\""),
+        vec!["false", "true"]
+    );
+}

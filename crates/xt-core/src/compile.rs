@@ -267,6 +267,16 @@ pub enum Op {
     UsingFile {
         start: bool,
     },
+    /// Pop a key and a reference; push that entry of an array property
+    /// (PRP-10).
+    GetPropKey(String),
+    /// Pop the value, the key, and a reference; set that entry (PRP-10).
+    SetPropKey(String),
+    /// Pop a path; push whether that file or folder exists (URL-4).
+    PathExists {
+        folder: bool,
+        negate: bool,
+    },
     /// Pop a rect and a point; push whether the point is within (OPR-4).
     Within {
         negate: bool,
@@ -733,6 +743,17 @@ impl Compiler {
                     self.emit(Op::Load("it".to_string()));
                     self.emit(Op::SetObjProp("widgetkind".to_string()));
                 }
+            }
+            StmtKind::SetPropKey {
+                prop,
+                key,
+                target,
+                value,
+            } => {
+                self.expr(value);
+                self.expr(key);
+                self.obj_spec(target);
+                self.emit(Op::SetPropKey(prop.clone()));
             }
             StmtKind::Dispatch {
                 message,
@@ -1627,6 +1648,22 @@ impl Compiler {
                 self.expr(value);
                 self.emit(Op::IsType {
                     check: *check,
+                    negate: *negate,
+                });
+            }
+            Expr::PropKey { name, key, of } => {
+                self.obj_spec(of);
+                self.expr(key);
+                self.emit(Op::GetPropKey(name.clone()));
+            }
+            Expr::PathExists {
+                path,
+                folder,
+                negate,
+            } => {
+                self.expr(path);
+                self.emit(Op::PathExists {
+                    folder: *folder,
                     negate: *negate,
                 });
             }

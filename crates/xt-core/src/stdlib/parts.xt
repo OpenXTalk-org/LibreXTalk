@@ -94,7 +94,7 @@ part image plural images, imgs synonyms img
   property text default ""
 end part
 
-part graphic plural graphics
+part graphic plural graphics, grcs synonyms grc
   property rect default "0,0,100,100"
   property visible default true type boolean
   property style default "rectangle"

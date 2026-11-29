@@ -158,6 +158,19 @@ pub enum Expr {
         by: SortType,
         key: Option<Box<Expr>>,
     },
+    /// `the moveCircular["centerY"] of image 1` (PRP-10): one entry of an
+    /// array custom property.
+    PropKey {
+        name: String,
+        key: Box<Expr>,
+        of: ObjSpec,
+    },
+    /// `there is a file "x"`, `there is no folder "y"` (URL-4).
+    PathExists {
+        path: Box<Expr>,
+        folder: bool,
+        negate: bool,
+    },
     /// `the mouseLoc is within the rect of button 1` (OPR-4).
     Within {
         point: Box<Expr>,
@@ -518,6 +531,13 @@ pub enum StmtKind {
         part: Option<String>,
         /// `create widget "x" as "kind"` (OXT-9): the widget's kind.
         as_kind: Option<Expr>,
+    },
+    /// `set the p["k"] of obj to v` (PRP-10).
+    SetPropKey {
+        prop: String,
+        key: Expr,
+        target: ObjSpec,
+        value: Expr,
     },
     /// `dispatch [function] "msg" [to obj] [with a, b]` (DSP-1).
     Dispatch {

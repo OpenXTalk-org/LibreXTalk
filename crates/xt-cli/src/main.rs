@@ -225,6 +225,11 @@ impl Host for StdoutHost {
         result.into()
     }
 
+    /// `there is a file|folder` (URL-4): the real file system.
+    fn path_exists(&mut self, path: &str, folder: bool) -> bool {
+        fs::metadata(local_path(path)).is_ok_and(|m| if folder { m.is_dir() } else { m.is_file() })
+    }
+
     fn write_url(&mut self, url: &str, data: &[u8], append: bool) -> Pending<Result<(), XtError>> {
         let result = (|| {
             let (_, path) = xt_core::url_parts(url)?;

@@ -1669,6 +1669,10 @@ impl Parser {
             }
             "go" => {
                 self.pos += 1;
+                // `go invisible to stack "x"`: shown as usual for now (GO-2).
+                if self.is_word("invisible") || self.is_word("visible") {
+                    self.pos += 1;
+                }
                 if self.is_word("to") {
                     self.pos += 1;
                 }
@@ -1919,12 +1923,17 @@ impl Parser {
                     loop {
                         // Level 2 skips `or`, which separates the buttons here.
                         buttons.push(self.parse_binary(2)?);
-                        if self.is_word("or") {
+                        // `or`, or `and` as some scripts write (DLG-7).
+                        if self.is_word("or") || self.is_word("and") {
                             self.pos += 1;
                         } else {
                             break;
                         }
                     }
+                }
+                // `as sheet`: how the host shows it (DLG-7).
+                if self.is_word("as") && self.is_word_at(1, "sheet") {
+                    self.pos += 2;
                 }
                 Ok(StmtKind::Answer { prompt, buttons })
             }
@@ -1964,6 +1973,33 @@ impl Parser {
                     );
                 }
                 let prop = property_synonym(&self.take_word()?.to_lowercase());
+                // `set the p["k"] of obj to v` (PRP-10)
+                if self.is_op("[") {
+                    self.pos += 1;
+                    let key = self.parse_expr()?;
+                    if !self.is_op("]") {
+                        return Err(self.err_here("Expected ']' here"));
+                    }
+                    self.pos += 1;
+                    if !self.is_word("of") {
+                        return Err(self.err_here(
+                            "Expected 'of' here, as in: set the p[\"k\"] of button 1 to 1",
+                        ));
+                    }
+                    self.pos += 1;
+                    let target = self.parse_object_operand()?;
+                    if !self.is_word("to") {
+                        return Err(self.err_here("Expected 'to' here"));
+                    }
+                    self.pos += 1;
+                    let value = self.parse_value_list()?;
+                    return Ok(StmtKind::SetPropKey {
+                        prop,
+                        key,
+                        target,
+                        value,
+                    });
+                }
                 // `set the checkMark of menuItem 2 of menu "View" to true`
                 if self.is_word("of") && self.is_word_at(1, "menuitem") {
                     let item_prop = ItemProp::from_word(&prop).ok_or_else(|| {
@@ -2350,6 +2386,16 @@ impl Parser {
                     } else if self.is_word("a") || self.is_word("an") {
                         self.pos += 1;
                     }
+                    if self.is_word("file") || self.is_word("folder") || self.is_word("directory") {
+                        let folder = !self.is_word("file");
+                        self.pos += 1;
+                        let path = self.parse_primary()?;
+                        return Ok(Expr::PathExists {
+                            path: Box::new(path),
+                            folder,
+                            negate,
+                        });
+                    }
                     if let Some(spec) = self.try_parse_object()? {
                         return Ok(Expr::ThereIs { spec, negate });
                     }
@@ -2400,7 +2446,14 @@ impl Parser {
             TokenKind::Op(o) if o == "[" => self.parse_list_literal(),
             TokenKind::Op(o) if o == "(" => {
                 self.pos += 1;
-                let inner = self.parse_expr()?;
+                // `(pLeft, pTop)`: a comma list in parentheses is one value
+                // (SET-1). Inside space-style arguments the parentheses
+                // group as usual.
+                let saved = self.space_args;
+                self.space_args = 0;
+                let inner = self.parse_value_list();
+                self.space_args = saved;
+                let inner = inner?;
                 if !self.is_op(")") {
                     return Err(self.err_here("Expected a closing parenthesis here"));
                 }
@@ -3058,6 +3111,22 @@ impl Parser {
             }
         }
         let name = self.word_at(0).unwrap_or("").to_lowercase();
+        // `the p["k"] of obj` (PRP-10): one entry of an array property.
+        if self.is_op_at(1, "[") {
+            let save = self.pos;
+            self.pos += 2;
+            let key = self.parse_expr()?;
+            if self.is_op("]") && self.is_word_at(1, "of") {
+                self.pos += 2;
+                let of = self.parse_object_operand()?;
+                return Ok(Expr::PropKey {
+                    name,
+                    key: Box::new(key),
+                    of,
+                });
+            }
+            self.pos = save;
+        }
         // `the selectedText of field "x"` (SEL-4): that field's selection.
         if matches!(
             name.as_str(),
