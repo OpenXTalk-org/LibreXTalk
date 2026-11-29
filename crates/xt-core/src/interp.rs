@@ -327,6 +327,10 @@ enum Waiting {
     },
     /// Writing a url (URL-2).
     WriteUrl,
+    /// Reading a part file for `start using file` (PRT-7).
+    UsingFile {
+        path: String,
+    },
     /// Running JavaScript (JS-1).
     JavaScript,
     Save {
@@ -349,6 +353,7 @@ impl Waiting {
             Waiting::Text { .. } => "a text reply (HostReply::Text)",
             Waiting::ReadUrl { .. } => "what was read (HostReply::Read)",
             Waiting::WriteUrl => "whether it was written (HostReply::Saved)",
+            Waiting::UsingFile { .. } => "the part file (HostReply::Read)",
             Waiting::JavaScript => "the script's value (HostReply::Script)",
             Waiting::Save { .. } => "a save result (HostReply::Saved)",
             Waiting::Open { .. } => "an opened stack (HostReply::Opened)",
@@ -363,6 +368,7 @@ impl Waiting {
                 | (Waiting::Text { .. }, HostReply::Text(_))
                 | (Waiting::ReadUrl { .. }, HostReply::Read(_))
                 | (Waiting::WriteUrl, HostReply::Saved(_))
+                | (Waiting::UsingFile { .. }, HostReply::Read(_))
                 | (Waiting::JavaScript, HostReply::Script(_))
                 | (Waiting::Save { .. }, HostReply::Saved(_))
                 | (Waiting::Open { .. }, HostReply::Opened(_))
@@ -494,6 +500,9 @@ pub struct Interpreter {
     /// Files and folders the person chose in a dialog, which scripts may
     /// then read and write (URL-3).
     granted: Vec<String>,
+    /// Part files loaded with `start using file` or carried by an opened
+    /// stack (PRT-7, PRT-8): lowercase file name -> (name, source).
+    part_files: HashMap<String, (String, Rc<str>)>,
     /// State for `any`, a simple xorshift generator.
     rng: u64,
     /// The stacks, cards, and controls.
@@ -576,6 +585,7 @@ impl Interpreter {
             lock_screen: false,
             user_level: 6,
             granted: Vec::new(),
+            part_files: HashMap::new(),
             // Seeded from the host's clock on the first `run`.
             rng: 0,
             waits: Vec::new(),
@@ -1150,6 +1160,26 @@ impl Interpreter {
                 let n = value.as_array().map_or(0, |a| a.len());
                 self.push(n.to_string());
             }
+            Op::UsingFile { start } => {
+                let path = self.pop()?;
+                let path = path.trim().to_string();
+                if !start {
+                    self.stop_using(&path);
+                } else {
+                    // A path, or a `file:` url (PRT-7).
+                    let url = if path.to_lowercase().starts_with("file:") {
+                        path.clone()
+                    } else {
+                        format!("file:{path}")
+                    };
+                    let (scheme, file) = url_parts(&url)?;
+                    self.require_url(scheme, file, host)?;
+                    match host.read_url(&url) {
+                        Pending::Ready(read) => self.finish_using(&path, read?)?,
+                        Pending::Later => return Ok(self.wait_for(Waiting::UsingFile { path })),
+                    }
+                }
+            }
             Op::ReadUrl => {
                 let url = self.pop()?;
                 let (scheme, path) = url_parts(&url)?;
@@ -1473,7 +1503,7 @@ impl Interpreter {
                         )
                     })?,
                 };
-                let tree = self.world.export(id)?;
+                let tree = self.export_with_part_files(id)?;
                 match host.save_stack(&path, &tree) {
                     Pending::Ready(done) => self.finish_save(id, path, done)?,
                     Pending::Later => return Ok(self.wait_for(Waiting::Save { stack: id, path })),
@@ -2298,6 +2328,16 @@ impl Interpreter {
         defs: &[PartDefAst],
         source: Option<ObjId>,
     ) -> Result<Vec<Rc<PartDef>>, XtError> {
+        self.build_parts_from(defs, source, None)
+    }
+
+    /// `build_parts`, for definitions from a part file (PRT-7).
+    fn build_parts_from(
+        &self,
+        defs: &[PartDefAst],
+        source: Option<ObjId>,
+        file: Option<&str>,
+    ) -> Result<Vec<Rc<PartDef>>, XtError> {
         let mut built: Vec<Rc<PartDef>> = Vec::new();
         for def in defs {
             let fail = |m: String| XtError::new(m).with_line(def.line);
@@ -2322,6 +2362,14 @@ impl Interpreter {
                         "There is already a part named {} (defined in another object's script)",
                         def.name
                     )));
+                }
+                if let Some(theirs) = &other.file {
+                    if file.is_none_or(|f| !same_file(f, theirs)) {
+                        return Err(fail(format!(
+                            "There is already a part named {} (from the part file {theirs})",
+                            def.name
+                        )));
+                    }
                 }
             }
             let (base, extends) = match kind_of_word(&def.extends) {
@@ -2389,9 +2437,85 @@ impl Interpreter {
                 contains: def.contains.clone(),
                 handlers,
                 source,
+                file: file.map(file_name),
             }));
         }
         Ok(built)
+    }
+
+    /// Load a part file's definitions (PRT-7): only `part ... end part`
+    /// blocks, seen by every stack. Loading a file again replaces what it
+    /// defined before.
+    fn load_part_file(&mut self, path: &str, text: &str) -> Result<(), XtError> {
+        let name = file_name(path);
+        let script = parse_script_with(text, &self.part_names()).map_err(|e| {
+            XtError::new(format!("The part file {name} has an error: {}", e.message))
+                .with_line(e.line.unwrap_or(0))
+        })?;
+        if !script.main.is_empty() || !script.handlers.is_empty() {
+            return Err(XtError::new(format!(
+                "The part file {name} must hold only part definitions (part ... end part)"
+            )));
+        }
+        if script.parts.is_empty() {
+            return Err(XtError::new(format!(
+                "The part file {name} defines no parts"
+            )));
+        }
+        let defs = self.build_parts_from(&script.parts, None, Some(&name))?;
+        self.world
+            .parts
+            .retain(|_, d| !d.file.as_deref().is_some_and(|f| same_file(f, &name)));
+        for def in defs {
+            self.world.parts.insert(def.name.to_lowercase(), def);
+        }
+        self.part_files
+            .insert(name.to_lowercase(), (name, Rc::from(text)));
+        Ok(())
+    }
+
+    /// `start using file` read the file: load it (PRT-7).
+    fn finish_using(&mut self, path: &str, bytes: Vec<u8>) -> Result<(), XtError> {
+        let text = String::from_utf8_lossy(&bytes).replace("\r\n", "\n");
+        self.load_part_file(path, &text)?;
+        self.result = Value::default();
+        Ok(())
+    }
+
+    /// `stop using file` (PRT-7): its kinds are gone; instances keep
+    /// everything and become ordinary objects of their base kind until the
+    /// file is loaded again.
+    fn stop_using(&mut self, path: &str) {
+        let name = file_name(path);
+        self.world
+            .parts
+            .retain(|_, d| !d.file.as_deref().is_some_and(|f| same_file(f, &name)));
+        self.part_files.remove(&name.to_lowercase());
+    }
+
+    /// A stack as a tree, with copies of the part files its instances use
+    /// (PRT-8), so it opens where those files are not.
+    fn export_with_part_files(&self, stack: ObjId) -> Result<PartNode, XtError> {
+        let mut tree = self.world.export(stack)?;
+        let mut files: Vec<(String, String)> = Vec::new();
+        let mut todo = vec![stack];
+        while let Some(obj) = todo.pop() {
+            if let Some(o) = self.world.get(obj) {
+                todo.extend(o.children.iter().copied());
+            }
+            for def in self.world.part_chain(obj) {
+                let Some(f) = &def.file else { continue };
+                if files.iter().any(|(n, _)| same_file(n, f)) {
+                    continue;
+                }
+                if let Some((n, text)) = self.part_files.get(&f.to_lowercase()) {
+                    files.push((n.clone(), text.to_string()));
+                }
+            }
+        }
+        files.sort();
+        tree.part_files = files;
+        Ok(tree)
     }
 
     /// `create Counter "c1"` (PRT-2, PRT-4): an object of the kind the
@@ -3024,6 +3148,9 @@ impl Interpreter {
                 done?;
                 self.result = Value::default();
             }
+            (Waiting::UsingFile { path }, HostReply::Read(read)) => {
+                self.finish_using(&path, read?)?;
+            }
             (Waiting::JavaScript, HostReply::Script(value)) => {
                 self.result = Value::from(value?);
             }
@@ -3090,7 +3217,7 @@ impl Interpreter {
         if self.world.get(id).map(|o| o.kind) != Some(ObjKind::Stack) {
             return Err(XtError::new("Only a stack can be exported"));
         }
-        self.world.export(id)
+        self.export_with_part_files(id)
     }
 
     /// Add the stack in a tree to the engine without going to it, and
@@ -3104,6 +3231,22 @@ impl Interpreter {
     /// an error, the whole stack is removed again, so a stack is either
     /// opened completely or not at all.
     fn add_stack(&mut self, tree: &PartNode) -> Result<ObjId, XtError> {
+        // The part files the stack carries (PRT-8), before its scripts are
+        // read, so they can use those kinds. A file loaded already wins;
+        // if the stack's copy differs, the result says so.
+        let mut notes = Vec::new();
+        for (name, source) in &tree.part_files {
+            match self.part_files.get(&name.to_lowercase()) {
+                Some((_, loaded)) => {
+                    if loaded.as_ref() != source.as_str() {
+                        notes.push(format!(
+                            "Using the loaded part file {name}, not the different copy saved in the stack"
+                        ));
+                    }
+                }
+                None => self.load_part_file(name, source)?,
+            }
+        }
         let (stack, scripts) = self.world.import_stack(tree)?;
         for (id, text) in scripts {
             if let Err(e) = self.set_script(id, &text) {
@@ -3114,6 +3257,9 @@ impl Interpreter {
                     e.message
                 )));
             }
+        }
+        if !notes.is_empty() {
+            self.result = Value::from(notes.join("\n"));
         }
         Ok(stack)
     }
@@ -4982,6 +5128,22 @@ fn sort_pieces(
         }
     });
     Ok(order.into_iter().map(|i| pieces[i].clone()).collect())
+}
+
+/// A part file's name, without its folder: `parts/counter.xtpart` is
+/// `counter.xtpart` (PRT-7).
+fn file_name(path: &str) -> String {
+    path.trim()
+        .trim_start_matches("file:")
+        .rsplit(['/', '\\'])
+        .next()
+        .unwrap_or(path)
+        .to_string()
+}
+
+/// Two part files are the same when their names match, ignoring case.
+fn same_file(a: &str, b: &str) -> bool {
+    file_name(a).eq_ignore_ascii_case(&file_name(b))
 }
 
 /// A url's kind and path (URL-1): `file:notes.txt` is ("file",

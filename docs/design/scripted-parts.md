@@ -1,6 +1,6 @@
 # Scripted parts: `part ... end part` (design draft)
 
-Status: the syntax, the message path, and part files are decided (section 10). **Step 1 of section 7 is built** (2026-11-29, rules PRT-1 to PRT-6; see CLAUDE.md 5.10); part files and steps 2 and 3 are not. It turns CLAUDE.md 5.10 (Decided: parts come from `part ... end part` definitions, and the standard library defines the standard set) and the sketch in section 11 into a design that can be built in steps. Each section ends with the choice I recommend; the questions for the maintainer are collected at the end.
+Status: the syntax, the message path, and part files are decided (section 10). **Step 1 of section 7 is built** (2026-11-29, rules PRT-1 to PRT-6), and so are part files (PRT-7, PRT-8; see CLAUDE.md 5.10); versions in part files and steps 2 and 3 are not. It turns CLAUDE.md 5.10 (Decided: parts come from `part ... end part` definitions, and the standard library defines the standard set) and the sketch in section 11 into a design that can be built in steps. Each section ends with the choice I recommend; the questions for the maintainer are collected at the end.
 
 ## 1. What a part definition is
 

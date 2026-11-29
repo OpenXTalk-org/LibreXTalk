@@ -61,6 +61,8 @@ pub struct PartDef {
     pub handlers: HashMap<String, Rc<Handler>>,
     /// The object whose script defined it; `None` for loaded source.
     pub source: Option<ObjId>,
+    /// The part file it came from (PRT-7), by file name.
+    pub file: Option<String>,
 }
 
 struct Slot {
@@ -495,6 +497,10 @@ pub struct PartNode {
     /// The scripted kind of an instance (PRT-6): `Counter`. `kind` is the
     /// built-in kind it extends.
     pub part: Option<String>,
+    /// For a stack: copies of the part files its instances use (PRT-8),
+    /// as (file name, source), sorted by name, so it opens where the
+    /// files are not.
+    pub part_files: Vec<(String, String)>,
     pub children: Vec<PartNode>,
 }
 
@@ -1142,6 +1148,7 @@ impl World {
                 .unwrap_or_default(),
             background,
             part: obj.part.clone(),
+            part_files: Vec::new(),
             children,
         })
     }

@@ -247,6 +247,10 @@ pub enum Op {
     IsArray {
         negate: bool,
     },
+    /// Pop a path; load or unload that part file (PRT-7).
+    UsingFile {
+        start: bool,
+    },
     /// Pop a url; push what it holds (URL-1).
     ReadUrl,
     /// Pop the url and the value; write the value there (URL-2).
@@ -855,6 +859,10 @@ impl Compiler {
                 });
                 self.emit(Op::SendSystem("closeCard".to_string()));
                 self.emit(Op::SendSystem("openCard".to_string()));
+            }
+            StmtKind::UsingFile { path, start } => {
+                self.expr(path);
+                self.emit(Op::UsingFile { start: *start });
             }
             StmtKind::PutUrl { value, url, append } => {
                 self.expr(value);
