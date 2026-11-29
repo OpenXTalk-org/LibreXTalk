@@ -44,10 +44,10 @@ command makeSamples
 
    -- Fields
    sample tFolder, "field-plain", "field", ""
-   sample tFolder, "field-text", "field", "put " & quote & "Hello" & quote & " into tObj"
-   sample tFolder, "field-twolines", "field", "put " & quote & "Hello" & quote & " & cr & " & quote & "World" & quote & " into tObj"
-   sample tFolder, "field-bold", "field", "put " & quote & "Hello" & quote & " into tObj; set the textStyle of char 1 to 3 of tObj to " & quote & "bold" & quote & ""
-   sample tFolder, "field-unicode", "field", "put " & quote & "Caf" & quote & " & numToCodepoint(233) into tObj"
+   sample tFolder, "field-text", "field", "put " & quote & "Hello" & quote & " into field " & quote & "X" & quote & ""
+   sample tFolder, "field-twolines", "field", "put " & quote & "Hello" & quote & " & cr & " & quote & "World" & quote & " into field " & quote & "X" & quote & ""
+   sample tFolder, "field-bold", "field", "put " & quote & "Hello" & quote & " into field " & quote & "X" & quote & "; set the textStyle of char 1 to 3 of field " & quote & "X" & quote & " to " & quote & "bold" & quote & ""
+   sample tFolder, "field-unicode", "field", "put " & quote & "Caf" & quote & " & numToCodepoint(233) into field " & quote & "X" & quote & ""
    sample tFolder, "field-tabs", "field", "set the tabStops of tObj to 40"
    sample tFolder, "field-locked", "field", "set the lockText of tObj to true"
 
