@@ -60,6 +60,8 @@ Parts that have a `rect` also have these, all computed from it:
 | `width`, `height` | Setting one resizes the part and keeps its top left corner. |
 | `loc` | The center, as `x,y`. Setting it moves the part. |
 
+Every part except the clips (`audioClip`, `videoClip`) also has eight **colors** (CLR-5): `foreColor`, `backColor`, `hiliteColor`, `borderColor`, `topColor`, `bottomColor`, `shadowColor`, and `focusColor`. Each is empty by default, which means *inherit* from the owner and finally from the light or dark theme (planned, CLAUDE.md 5.25). A color is given as a name (`navy`, `Light Steel Blue`, `gray50`), hexadecimal (`#F00`, `#FF0000`, `#FF000080`), whole numbers 0 to 255 (`255,0,0`, with alpha `255,0,0,128`), or ratios 0.0 to 1.0 when any part has a decimal point (`1.0,0,0,0.5`). It reads back as written; a bad one is an error. Setting a color to empty makes it inherit again, and only colors that were set are saved.
+
 Any other name is a **custom property**. Reading one that was never set gives empty text. Setting one creates it.
 
 ## 5. Properties by Kind
@@ -74,6 +76,9 @@ Built-in properties named `visible`, `enabled`, `resizable`, `cantDelete`, `mark
 | `visible` | boolean | true |
 | `resizable` | boolean | true |
 | `cantDelete` | boolean | false |
+| `menubar` | text | empty |
+| `decorations` | text | default |
+| `stackAppearance` | `system`, `light`, or `dark` | system |
 
 ### background
 
@@ -153,8 +158,6 @@ Built-in properties named `visible`, `enabled`, `resizable`, `cantDelete`, `mark
 | `visible` | boolean | true |
 | `style` | text | rectangle |
 | `lineSize` | number | 1 |
-| `foreColor` | color | empty |
-| `backColor` | color | empty |
 
 ## 6. Presentation Roles
 

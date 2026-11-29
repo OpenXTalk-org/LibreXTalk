@@ -163,6 +163,15 @@ Some of the language is written in xTalk itself: handlers built into the engine 
 
 `the NAME` calls a function named NAME, so a handler `function moonPhase` can be used as `the moonPhase`. Type `:library` at the prompt to list the library's handlers.
 
+## Colors
+
+    set the backColor of button "OK" to "navy"            -- X11 names, as in MetaCard
+    set the foreColor of field 1 to "#336699"
+    set the hiliteColor of field 1 to "1.0,0.5,0,0.8"     -- ratios with alpha, as in LCB
+    set the stackAppearance of this stack to "dark"       -- or light, or system
+
+Every part has `foreColor`, `backColor`, `hiliteColor`, `borderColor`, `topColor`, `bottomColor`, `shadowColor`, and `focusColor`. An empty color will inherit from the part's owner and the light or dark theme (coming next).
+
 ## Where am I running?
 
     put the platform        -- macOS, Windows, Linux, Unix, iOS, Android, HTML5

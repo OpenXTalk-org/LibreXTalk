@@ -4803,3 +4803,124 @@ fn the_prompt_keeps_variables_set_by_do() {
     interp.run_source("put w", &mut host).unwrap();
     assert_eq!(host.out, vec!["7", "8"]);
 }
+
+// ----- color properties (CLR-1 to CLR-5) and the stackAppearance (THM-4) ------
+
+#[test]
+fn every_visible_part_has_the_eight_colors() {
+    let script = r##"
+create button "B"
+create field "F"
+create scrollbar "S"
+create group "G"
+set the backColor of this card to "white"
+set the foreColor of button "B" to "#FF0000"
+set the hiliteColor of field "F" to "0,0,255"
+set the borderColor of scrollbar "S" to "1.0,0,0,0.5"
+set the shadowColor of group "G" to "Light Steel Blue"
+set the topColor of this stack to "gray50"
+put the backColor of this card
+put the foreColor of button "B"
+put the hiliteColor of field "F"
+put the borderColor of scrollbar "S"
+put the shadowColor of group "G"
+put the topColor of this stack
+put "[" & the focusColor of button "B" & "]"
+"##;
+    // Colors read back as they were written; unset ones are empty.
+    assert_eq!(
+        run(script),
+        vec![
+            "white",
+            "#FF0000",
+            "0,0,255",
+            "1.0,0,0,0.5",
+            "Light Steel Blue",
+            "gray50",
+            "[]"
+        ]
+    );
+}
+
+#[test]
+fn a_bad_color_is_an_error_and_changes_nothing() {
+    let err = run_err("create button \"B\"\nset the foreColor of button \"B\" to \"blurple\"");
+    assert!(err.message.contains("isn't a color"), "{}", err.message);
+    let script = r#"
+create button "B"
+set the backColor of button "B" to "red"
+try
+  set the backColor of button "B" to "300,0,0"
+catch e
+  put e
+end try
+put the backColor of button "B"
+"#;
+    let out = run(script);
+    assert!(out[0].contains("out of range"), "{}", out[0]);
+    assert_eq!(out[1], "red");
+}
+
+#[test]
+fn colors_are_not_custom_properties() {
+    // No getProp for them, and they can't hold arrays.
+    let script = r#"
+create button "B"
+set the script of button "B" to "getProp backColor; return wrong; end backColor"
+set the backColor of button "B" to "navy"
+put the backColor of button "B"
+"#;
+    assert_eq!(run(script), vec!["navy"]);
+    let err = run_err("create button \"B\"\nset the backColor of button \"B\" to [1, 2]");
+    assert!(err.message.contains("can't be an array"), "{}", err.message);
+}
+
+#[test]
+fn an_empty_color_inherits_and_is_not_saved() {
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    interp
+        .run_source(
+            r#"create button "B"
+set the foreColor of button "B" to "red"
+set the backColor of button "B" to "blue"
+set the backColor of button "B" to empty
+set the stackAppearance of this stack to "Dark"
+put the stackAppearance of this stack
+save this stack as "c.xtstack.html""#,
+            &mut host,
+        )
+        .unwrap();
+    assert_eq!(host.out, vec!["dark"]);
+    let stack = &host.files["c.xtstack.html"];
+    assert!(stack
+        .props
+        .iter()
+        .any(|(k, v)| k == "stackappearance" && v.text() == "dark"));
+    let card = &stack.children.iter().find(|c| c.kind == "card").unwrap();
+    let button = card.children.iter().find(|c| c.kind == "button").unwrap();
+    let colors: Vec<&str> = button
+        .props
+        .iter()
+        .filter(|(k, _)| k.ends_with("color"))
+        .map(|(k, _)| k.as_str())
+        .collect();
+    assert_eq!(colors, vec!["forecolor"]);
+}
+
+#[test]
+fn the_stack_appearance_is_system_light_or_dark() {
+    assert_eq!(run("put the stackAppearance of this stack"), vec!["system"]);
+    let err = run_err("set the stackAppearance of this stack to \"sepia\"");
+    assert!(
+        err.message.contains("system, light, or dark"),
+        "{}",
+        err.message
+    );
+}
+
+#[test]
+fn the_color_names_lists_the_known_names() {
+    let out = run("put line 1 of the colorNames\nput the number of lines of the colorNames > 100");
+    assert_eq!(out, vec!["aliceblue", "true"]);
+}

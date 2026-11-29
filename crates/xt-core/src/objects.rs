@@ -180,6 +180,9 @@ const STACK_PROPS: &[PropDef] = &[
     // What the window frame shows (WIN-7): `default` (by mode), empty for
     // no frame, or a list of title, close, minimize, maximize.
     pd("decorations", "default"),
+    // Light or dark (THM-4): `system` follows the systemAppearance;
+    // `light` or `dark` keeps that look whatever the system uses.
+    pd("stackappearance", "system"),
 ];
 const BACKGROUND_PROPS: &[PropDef] = &[pd("cantdelete", "false")];
 const CARD_PROPS: &[PropDef] = &[pd("cantdelete", "false"), pd("marked", "false")];
@@ -231,8 +234,6 @@ const GRAPHIC_PROPS: &[PropDef] = &[
     pd("visible", "true"),
     pd("style", "rectangle"),
     pd("linesize", "1"),
-    pd("forecolor", ""),
-    pd("backcolor", ""),
 ];
 
 const PART_PROPS: &[PropDef] = &[pd("rect", "0,0,100,100"), pd("visible", "true")];
@@ -240,6 +241,30 @@ const PART_PROPS: &[PropDef] = &[pd("rect", "0,0,100,100"), pd("visible", "true"
 // need binary values. Until then a clip holds only its settings.
 const AUDIOCLIP_PROPS: &[PropDef] = &[pd("loudness", "100")];
 const VIDEOCLIP_PROPS: &[PropDef] = &[pd("framerate", "0"), pd("scale", "1")];
+
+/// The color properties every visible part has (CLR-5, 5.25), as in
+/// LiveCode. They are not in the prototype tables: unset means *inherit*,
+/// so a color is stored only once a script sets one.
+pub const COLOR_PROPS: [&str; 8] = [
+    "forecolor",
+    "backcolor",
+    "hilitecolor",
+    "bordercolor",
+    "topcolor",
+    "bottomcolor",
+    "shadowcolor",
+    "focuscolor",
+];
+
+/// Does this kind have colors? Every kind that is drawn, or holds parts
+/// that are; not the resource kinds (clips).
+pub fn has_colors(kind: ObjKind) -> bool {
+    !matches!(kind, ObjKind::AudioClip | ObjKind::VideoClip)
+}
+
+fn is_color_prop(kind: ObjKind, key: &str) -> bool {
+    has_colors(kind) && COLOR_PROPS.contains(&key)
+}
 
 fn prototype_props(kind: ObjKind) -> &'static [PropDef] {
     match kind {
@@ -409,6 +434,7 @@ fn is_builtin_prop(kind: ObjKind, key: &str) -> bool {
             | "loc"
             | "location"
     ) || prototype_props(kind).iter().any(|d| d.name == key)
+        || is_color_prop(kind, key)
 }
 
 impl World {
@@ -1135,6 +1161,32 @@ impl World {
             if let Some(obj) = self.get_mut(id) {
                 obj.props
                     .insert("rect".to_string(), Value::from(format_rect(updated)));
+            }
+            return Ok(());
+        }
+        // A color (CLR-5): checked, then kept as written, so `navy` reads
+        // back as `navy`. Empty removes it: the part inherits again.
+        if is_color_prop(kind, &key) {
+            let text = value.trim();
+            crate::color::parse(text)?;
+            if let Some(obj) = self.get_mut(id) {
+                if text.is_empty() {
+                    obj.props.remove(&key);
+                } else {
+                    obj.props.insert(key, Value::from(text));
+                }
+            }
+            return Ok(());
+        }
+        if key == "stackappearance" && kind == ObjKind::Stack {
+            let v = value.trim().to_lowercase();
+            if !matches!(v.as_str(), "system" | "light" | "dark") {
+                return Err(XtError::new(format!(
+                    "The stackAppearance is system, light, or dark, not \"{value}\""
+                )));
+            }
+            if let Some(obj) = self.get_mut(id) {
+                obj.props.insert(key, Value::from(v));
             }
             return Ok(());
         }
