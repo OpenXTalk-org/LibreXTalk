@@ -970,6 +970,25 @@ impl World {
         None
     }
 
+    /// Move every part inside `holder`, and inside its groups, by (dx, dy).
+    fn shift_parts(&mut self, holder: ObjId, dx: f64, dy: f64) {
+        let mut todo = self
+            .get(holder)
+            .map(|o| o.children.clone())
+            .unwrap_or_default();
+        while let Some(child) = todo.pop() {
+            let Some(obj) = self.get_mut(child) else {
+                continue;
+            };
+            todo.extend(obj.children.iter().copied());
+            if let Some(rect) = obj.props.get("rect").and_then(|r| parse_rect(r.text())) {
+                let moved = [rect[0] + dx, rect[1] + dy, rect[2] + dx, rect[3] + dy];
+                obj.props
+                    .insert("rect".to_string(), Value::from(format_rect(moved)));
+            }
+        }
+    }
+
     /// The definitions an object follows (PRT-5): its scripted kind, then
     /// the kinds that one extends, nearest first. Empty for an object that
     /// is no scripted kind's instance, or whose definition isn't loaded.
@@ -1514,6 +1533,12 @@ impl World {
             if let Some(obj) = self.get_mut(id) {
                 obj.props
                     .insert("rect".to_string(), Value::from(format_rect(updated)));
+            }
+            // Moving a group moves what it holds (OBJ-18): its parts shift
+            // by as much as its top left did. Resizing it moves nothing.
+            let (dx, dy) = (updated[0] - current[0], updated[1] - current[1]);
+            if kind == ObjKind::Group && (dx != 0.0 || dy != 0.0) {
+                self.shift_parts(id, dx, dy);
             }
             return Ok(());
         }

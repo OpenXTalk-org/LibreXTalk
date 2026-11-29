@@ -6646,3 +6646,13 @@ fn the_built_in_kinds_properties_are_data() {
             .contains("true or false")
     );
 }
+
+#[test]
+fn moving_a_group_moves_its_parts_and_resizing_it_does_not() {
+    // OBJ-18
+    let src = "create group \"G\"\ncreate button \"B\" in group \"G\"\nset the rect of button \"B\" to \"10,10,50,30\"\nset the loc of group \"G\" to \"150,150\"\nput the rect of group \"G\"\nput the rect of button \"B\"\nset the width of group \"G\" to 300\nput the rect of button \"B\"";
+    assert_eq!(
+        run(src),
+        vec!["100,100,200,200", "110,110,150,130", "110,110,150,130"]
+    );
+}
