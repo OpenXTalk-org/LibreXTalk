@@ -503,7 +503,6 @@ impl Parser {
                             | "using"
                             | "end"
                             | "id"
-                            | "the"
                             | "me"
                             | "times"
                             | "seconds"
@@ -898,6 +897,12 @@ impl Parser {
     /// the caller must consume.
     fn parse_if_tail(&mut self) -> Result<(StmtKind, bool), XtError> {
         let cond = self.parse_expr()?;
+        // `then` may start the next line, as LiveCode allows (CTL-13).
+        if self.is_newline()
+            && matches!(self.tokens.get(self.pos + 1).map(|t| &t.kind), Some(TokenKind::Word(w)) if w.eq_ignore_ascii_case("then"))
+        {
+            self.pos += 1;
+        }
         if !self.is_word("then") {
             return Err(self.err_here("Expected 'then' here"));
         }
@@ -1103,7 +1108,8 @@ impl Parser {
         match word.as_str() {
             "put" => {
                 self.pos += 1;
-                let value = self.parse_expr()?;
+                // A comma list is one value, as in LiveCode: `put x,y into tLoc`.
+                let value = self.parse_value_list()?;
                 // `put ... into url "file:x"`, `put ... after url ...` (URL-2)
                 if (self.is_word("into") || self.is_word("after") || self.is_word("before"))
                     && self.is_word_at(1, "url")
@@ -1184,7 +1190,7 @@ impl Parser {
                 if self.args_done(None) {
                     Ok(StmtKind::Return(None))
                 } else {
-                    Ok(StmtKind::Return(Some(self.parse_expr()?)))
+                    Ok(StmtKind::Return(Some(self.parse_value_list()?)))
                 }
             }
             "exit" => {
@@ -1199,7 +1205,14 @@ impl Parser {
                     Ok(StmtKind::Exit(ExitKind::Repeat))
                 } else if self.is_word("to") {
                     self.pos += 1;
-                    if self.is_word("top") || self.is_word("hypercard") {
+                    // `exit to HyperCard`, `exit to MetaCard`, and the
+                    // other products' names mean `exit to top` (CTL-12).
+                    if self.is_word("top")
+                        || self.is_word("hypercard")
+                        || self.is_word("metacard")
+                        || self.is_word("revolution")
+                        || self.is_word("livecode")
+                    {
                         self.pos += 1;
                         Ok(StmtKind::Exit(ExitKind::ToTop))
                     } else {
@@ -1609,11 +1622,20 @@ impl Parser {
                 } else {
                     None
                 };
+                // `create widget "x" as "com.livecode.widget.svgpath"`: a
+                // part that keeps the widget's kind (OXT-9).
+                let as_kind = if self.is_word("as") {
+                    self.pos += 1;
+                    Some(self.parse_expr()?)
+                } else {
+                    None
+                };
                 Ok(StmtKind::Create {
                     kind,
                     name,
                     parent,
                     part,
+                    as_kind,
                 })
             }
             "go" => {
@@ -1654,6 +1676,36 @@ impl Parser {
                 }
                 let effect = self.with_visual_effect()?;
                 Ok(StmtKind::Go(spec, effect))
+            }
+            // `dispatch [function] "msg" [to obj] [with a, b]` (DSP-1)
+            "dispatch" => {
+                self.pos += 1;
+                if self.is_word("function") || self.is_word("command") {
+                    self.pos += 1;
+                }
+                let message = self.parse_expr()?;
+                let target = if self.is_word("to") {
+                    self.pos += 1;
+                    Some(self.parse_object_operand()?)
+                } else {
+                    None
+                };
+                let mut args = Vec::new();
+                if self.is_word("with") {
+                    self.pos += 1;
+                    loop {
+                        args.push(self.parse_expr()?);
+                        if !self.is_op(",") {
+                            break;
+                        }
+                        self.pos += 1;
+                    }
+                }
+                Ok(StmtKind::Dispatch {
+                    message,
+                    target,
+                    args,
+                })
             }
             "send" => {
                 self.pos += 1;
@@ -1863,13 +1915,18 @@ impl Parser {
             }
             "set" => {
                 self.pos += 1;
-                if !self.is_word("the") {
+                // `the` may be left out, as in HyperTalk and LiveCode:
+                // `set lockCursor to true`, `set loc of image 1 to ...` (SET-2).
+                if self.is_word("the") {
+                    self.pos += 1;
+                } else if !(self.word_at(0).is_some()
+                    && (self.is_word_at(1, "to") || self.is_word_at(1, "of")))
+                {
                     return Err(
                         self.err_here("Expected 'the' here, as in: set the itemDelimiter to \";\"")
                     );
                 }
-                self.pos += 1;
-                let prop = self.take_word()?.to_lowercase();
+                let prop = property_synonym(&self.take_word()?.to_lowercase());
                 // `set the checkMark of menuItem 2 of menu "View" to true`
                 if self.is_word("of") && self.is_word_at(1, "menuitem") {
                     let item_prop = ItemProp::from_word(&prop).ok_or_else(|| {
@@ -2074,9 +2131,14 @@ impl Parser {
         }
         self.pos = start;
 
-        // Comma style.
+        // Comma style. An empty argument is empty, as in LiveCode:
+        // `revDataFromQuery(,,tID,tSQL)` (HND-14).
         loop {
-            args.push(self.parse_expr()?);
+            if self.is_op(",") || (closer.is_some_and(|c| self.is_op(c)) && !args.is_empty()) {
+                args.push(Expr::Literal(String::new()));
+            } else {
+                args.push(self.parse_expr()?);
+            }
             if self.is_op(",") {
                 self.pos += 1;
             } else {
@@ -2790,6 +2852,12 @@ impl Parser {
     /// Positioned on `the`, which is followed by a word.
     fn parse_the(&mut self) -> Result<Expr, XtError> {
         self.pos += 1;
+        if let Some(TokenKind::Word(w)) = self.tokens.get(self.pos).map(|t| t.kind.clone()) {
+            let canonical = property_synonym(&w.to_lowercase());
+            if canonical != w.to_lowercase() {
+                self.tokens[self.pos].kind = TokenKind::Word(canonical);
+            }
+        }
         if self.ordinal_at(0).is_some() && self.chunk_kind_at(1).is_some() {
             return self.parse_ordinal_chunk();
         }
@@ -2908,6 +2976,16 @@ impl Parser {
             }
         }
         let name = self.word_at(0).unwrap_or("").to_lowercase();
+        // `the selectedText of field "x"` (SEL-4): that field's selection.
+        if matches!(
+            name.as_str(),
+            "selectedtext" | "selectedchunk" | "selectedline"
+        ) && self.is_word_at(1, "of")
+        {
+            self.pos += 2;
+            let of = self.parse_object_operand()?;
+            return Ok(Expr::Prop { name, of });
+        }
         // Core forms (5.14): `the platform`, `the processor`, and `the
         // environment` tell a script where it runs.
         if matches!(
@@ -2928,6 +3006,8 @@ impl Parser {
                 | "casesensitive"
                 | "wholematches"
                 | "lockscreen"
+                | "cursor"
+                | "lockcursor"
                 | "tool"
                 | "stacksinuse"
                 | "mouseloc"
@@ -3102,4 +3182,13 @@ fn check_not_constant(target: &Target, line: usize, col: usize) -> Result<(), Xt
 fn is_identifier(word: &str) -> bool {
     word.chars().next().is_some_and(char::is_alphabetic)
         && word.chars().all(|c| c.is_alphanumeric() || c == '_')
+}
+
+/// Property synonyms LiveCode scripts use, to the names libreXTalk keeps
+/// (PRP-9): `itemDel` is `itemDelimiter`.
+fn property_synonym(name: &str) -> String {
+    match name {
+        "itemdel" => "itemdelimiter".to_string(),
+        other => other.to_string(),
+    }
 }

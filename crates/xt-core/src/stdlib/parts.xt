@@ -40,7 +40,7 @@ part card plural cards, cds synonyms cd
   property marked default false type boolean
 end part
 
-part group plural groups
+part group plural groups, grps synonyms grp
   property rect default "0,0,100,100"
   property visible default true type boolean
 end part
@@ -85,7 +85,7 @@ part scrollbar plural scrollbars
   property thumbPosition default 0
 end part
 
-part image plural images
+part image plural images, imgs synonyms img
   property rect default "0,0,100,100"
   property visible default true type boolean
   property filename default ""

@@ -112,7 +112,10 @@ fn lex_line(
             // A backslash ending a line continues it too, as in LiveCode and
             // OpenXTalk (LEX-10).
             return Ok(true);
-        } else if (c == '-' && next == Some('-')) || c == '#' {
+        } else if (c == '-' && next == Some('-')) || c == '#' || (c == '/' && next == Some('/')) {
+            // `//` too, equivalent to `--`, as historical LiveCode scripts
+            // use it (LEX-11, maintainer 2026-11-29); `--` stays the
+            // canonical form, as in HyperCard.
             // A comment runs to the end of the line (spec LEX-7).
             break;
         } else if c.is_ascii_digit() || (c == '.' && next.is_some_and(|d| d.is_ascii_digit())) {

@@ -510,6 +510,14 @@ pub enum StmtKind {
         parent: Option<ObjSpec>,
         /// A scripted kind to create (PRT-2); `kind` is then `Part`.
         part: Option<String>,
+        /// `create widget "x" as "kind"` (OXT-9): the widget's kind.
+        as_kind: Option<Expr>,
+    },
+    /// `dispatch [function] "msg" [to obj] [with a, b]` (DSP-1).
+    Dispatch {
+        message: Expr,
+        target: Option<ObjSpec>,
+        args: Vec<Expr>,
     },
     /// `delete button 1`
     DeleteObj(ObjSpec),
