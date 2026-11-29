@@ -55,6 +55,64 @@ impl Role {
     }
 }
 
+/// Every role, in a fixed order.
+pub const ROLES: [Role; 12] = [
+    Role::Window,
+    Role::Text,
+    Role::ControlFace,
+    Role::ControlText,
+    Role::FieldSurface,
+    Role::FieldText,
+    Role::Selection,
+    Role::Border,
+    Role::BevelLight,
+    Role::BevelDark,
+    Role::Shadow,
+    Role::FocusRing,
+];
+
+/// The look to draw with (THM-3): whether the system is dark, and the
+/// color of every role in light and in dark, taken from the host's system
+/// colors where it has them and from the built-in theme where it doesn't.
+pub struct Look {
+    pub system_dark: bool,
+    /// By role, in `ROLES` order: [light, dark], as `#RRGGBB[AA]`.
+    colors: Vec<[String; 2]>,
+}
+
+impl Look {
+    /// The built-in theme only.
+    pub fn builtin(system_dark: bool) -> Self {
+        Self::new(system_dark, |_, _| None)
+    }
+
+    /// The host's colors where `system` gives a valid one (by role name and
+    /// dark or not), the built-in theme elsewhere. A color the host gives
+    /// that can't be read is ignored.
+    pub fn new(system_dark: bool, mut system: impl FnMut(&str, bool) -> Option<String>) -> Self {
+        let mut pick = |role: Role, dark: bool| {
+            system(role.name(), dark)
+                .and_then(|text| crate::color::parse(&text).ok().flatten())
+                .map(|c| c.to_hex())
+                .unwrap_or_else(|| default_color(role, dark).to_string())
+        };
+        let colors = ROLES
+            .iter()
+            .map(|&r| [pick(r, false), pick(r, true)])
+            .collect();
+        Look {
+            system_dark,
+            colors,
+        }
+    }
+
+    /// A role's color in light or dark.
+    pub fn color(&self, role: Role, dark: bool) -> &str {
+        let i = ROLES.iter().position(|&r| r == role).unwrap_or(0);
+        &self.colors[i][usize::from(dark)]
+    }
+}
+
 /// The role a kind's color property plays (THM-2). `prop` is a canonical,
 /// lowercase color name (`forecolor`, `backcolor`, ...).
 pub fn role_for(kind: ObjKind, prop: &str) -> Role {
@@ -106,21 +164,7 @@ mod tests {
 
     #[test]
     fn every_default_is_a_color_and_dark_differs_from_light() {
-        let roles = [
-            Role::Window,
-            Role::Text,
-            Role::ControlFace,
-            Role::ControlText,
-            Role::FieldSurface,
-            Role::FieldText,
-            Role::Selection,
-            Role::Border,
-            Role::BevelLight,
-            Role::BevelDark,
-            Role::Shadow,
-            Role::FocusRing,
-        ];
-        for role in roles {
+        for role in ROLES {
             for dark in [false, true] {
                 assert!(
                     color::parse(default_color(role, dark)).unwrap().is_some(),
@@ -135,6 +179,25 @@ mod tests {
                 role.name()
             );
         }
+    }
+
+    #[test]
+    fn a_look_takes_the_host_s_colors_and_fills_in_the_rest() {
+        let look = Look::new(false, |role, dark| match (role, dark) {
+            ("window", false) => Some("ivory".into()),
+            ("text", true) => Some("not a color".into()),
+            _ => None,
+        });
+        assert_eq!(look.color(Role::Window, false), "#FFFFF0");
+        assert_eq!(
+            look.color(Role::Window, true),
+            default_color(Role::Window, true)
+        );
+        // An unreadable host color is ignored.
+        assert_eq!(
+            look.color(Role::Text, true),
+            default_color(Role::Text, true)
+        );
     }
 
     #[test]

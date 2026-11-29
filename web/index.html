@@ -335,10 +335,53 @@ function reportScreen() {
 }
 new ResizeObserver(reportScreen).observe($("screen-view"));
 
-// The browser's light or dark setting is `the systemAppearance` (LIB-4).
+// The browser's light or dark setting is `the systemAppearance` (LIB-4),
+// and its CSS system colors are the theme's colors (THM-3).
 const darkQuery = matchMedia("(prefers-color-scheme: dark)");
 function reportAppearance() {
-  host?.setHostInfo({ appearance: darkQuery.matches ? "dark" : "light" });
+  host?.setHostInfo({ appearance: darkQuery.matches ? "dark" : "light", ...systemColors() });
+}
+
+/**
+ * The CSS system colors that carry the person's real system choices: the
+ * selection color and the accent color. The others (Canvas, ButtonFace,
+ * ButtonBorder, ...) are only the browser's defaults for plain form
+ * controls, not the operating system's theme, and look harsh, so the
+ * engine's built-in theme draws surfaces, text, and borders here. A native
+ * host can still give every role (THM-3).
+ */
+const SYSTEM_COLORS = {
+  selection: "Highlight",
+  focusRing: "AccentColor",
+};
+
+/**
+ * Measure the browser's system colors in light and in dark: a hidden
+ * element takes each color under each color-scheme, and its computed
+ * `rgb(...)` becomes `r,g,b` (or `r,g,b,a` with alpha 0 to 255) for the
+ * engine, as `color.<role>.<light|dark>`.
+ */
+function systemColors() {
+  const info = {};
+  const probe = document.createElement("span");
+  probe.hidden = true;
+  document.body.append(probe);
+  for (const scheme of ["light", "dark"]) {
+    probe.style.colorScheme = scheme;
+    for (const [role, name] of Object.entries(SYSTEM_COLORS)) {
+      if (!CSS.supports("color", name)) continue;
+      probe.style.color = name;
+      const m = /rgba?\(([^)]+)\)/.exec(getComputedStyle(probe).color);
+      if (!m) continue;
+      const parts = m[1].split(/[\s,/]+/).filter(Boolean).map(Number);
+      if (parts.length < 3 || parts.some((n) => !Number.isFinite(n))) continue;
+      const rgb = parts.slice(0, 3).map((n) => Math.round(n));
+      if (parts.length > 3 && parts[3] < 1) rgb.push(Math.round(parts[3] * 255));
+      info[`color.${role}.${scheme}`] = rgb.join(",");
+    }
+  }
+  probe.remove();
+  return info;
 }
 darkQuery.addEventListener("change", reportAppearance);
 

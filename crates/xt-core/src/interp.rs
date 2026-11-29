@@ -26,6 +26,7 @@ use crate::menus;
 use crate::objects::{kind_name, ObjId, PartNode, World};
 use crate::parser::parse_script;
 use crate::shell;
+use crate::theme::Look;
 use crate::value::{Array, Value};
 
 /// The most handlers that may be running at once. This stops a handler that
@@ -71,6 +72,16 @@ pub trait Host {
     /// script then gets empty.
     fn host_info(&mut self, key: &str) -> Option<String> {
         let _ = key;
+        None
+    }
+
+    /// The system's color for a theme role (THM-3), in light or dark:
+    /// `window`, `text`, `controlFace`, `controlText`, `fieldSurface`,
+    /// `fieldText`, `selection`, `border`, `bevelLight`, `bevelDark`,
+    /// `shadow`, or `focusRing`. Any color form works. `None` (the default)
+    /// uses the engine's built-in theme for that role.
+    fn system_color(&mut self, role: &str, dark: bool) -> Option<String> {
+        let _ = (role, dark);
         None
     }
 
@@ -2883,16 +2894,16 @@ impl Interpreter {
     /// an array with its `ref`, its `kind`, its `props` (as `the properties
     /// of` gives them), and, for a group, its `parts`.
     pub fn view(&self) -> Result<Value, XtError> {
-        self.view_in(false)
+        self.view_in(&Look::builtin(false))
     }
 
     /// The view, with the system's light or dark appearance from the host,
     /// so `system` stacks get the right theme colors (THM-5).
     pub fn view_with(&self, host: &mut dyn Host) -> Result<Value, XtError> {
-        self.view_in(system_is_dark(host))
+        self.view_in(&look_of(host))
     }
 
-    fn view_in(&self, dark: bool) -> Result<Value, XtError> {
+    fn view_in(&self, dark: &Look) -> Result<Value, XtError> {
         let card = self
             .world
             .current_card
@@ -2913,7 +2924,7 @@ impl Interpreter {
     /// `ref`, `mode`, `title` (the stack's label, else its name), `rect`,
     /// whether it is the `top` one, its shown `card`, and that card's
     /// `parts`, as in the rest of the view.
-    fn windows_view(&self, dark: bool) -> Result<Value, XtError> {
+    fn windows_view(&self, dark: &Look) -> Result<Value, XtError> {
         let mut windows = Vec::new();
         for (i, &stack) in self.world.open.iter().enumerate().rev() {
             let Some(card) = self.world.shown_card(stack) else {
@@ -3002,7 +3013,7 @@ impl Interpreter {
     }
 
     /// The parts on a card, the background's first, as views.
-    fn parts_on(&self, card: ObjId, dark: bool) -> Result<Value, XtError> {
+    fn parts_on(&self, card: ObjId, dark: &Look) -> Result<Value, XtError> {
         self.parts_on_except(card, None, dark)
     }
 
@@ -3011,7 +3022,7 @@ impl Interpreter {
         &self,
         card: ObjId,
         except: Option<ObjId>,
-        dark: bool,
+        dark: &Look,
     ) -> Result<Value, XtError> {
         let mut parts = Vec::new();
         let background = self.world.get(card).and_then(|c| c.background);
@@ -3030,7 +3041,7 @@ impl Interpreter {
         Ok(Value::from(Array::from_list(parts)))
     }
 
-    fn view_of(&self, id: ObjId, with_parts: bool, dark: bool) -> Result<Value, XtError> {
+    fn view_of(&self, id: ObjId, with_parts: bool, dark: &Look) -> Result<Value, XtError> {
         let obj = self.world.get(id).ok_or_else(object_gone)?;
         let mut item = Array::new();
         item.set(
@@ -3167,30 +3178,31 @@ impl Interpreter {
         prop: &str,
         host: &mut dyn Host,
     ) -> Result<String, XtError> {
-        self.color_for(id, prop, system_is_dark(host))
+        self.color_for(id, prop, &look_of(host))
     }
 
     /// `effective_color`, given whether the system is dark.
-    fn color_for(&self, id: ObjId, prop: &str, system_dark: bool) -> Result<String, XtError> {
+    fn color_for(&self, id: ObjId, prop: &str, look: &Look) -> Result<String, XtError> {
         if let Some(set) = self.world.inherited_color(id, prop)? {
             return Ok(set);
         }
         let kind = self.world.get(id).map(|o| o.kind).ok_or_else(object_gone)?;
         let canonical = crate::objects::canonical_prop(&prop.to_lowercase());
         let role = crate::theme::role_for(kind, &canonical);
-        let dark = self.appearance_for(id, system_dark) == "dark";
-        Ok(crate::theme::default_color(role, dark).to_string())
+        let dark = self.appearance_for(id, look) == "dark";
+        Ok(look.color(role, dark).to_string())
     }
 
     /// `light` or `dark` for an object (THM-4): its stack's stackAppearance,
     /// or, when that is `system`, the system's appearance from the host
     /// (light when the host doesn't say).
     fn effective_appearance(&self, id: ObjId, host: &mut dyn Host) -> String {
-        self.appearance_for(id, system_is_dark(host)).to_string()
+        self.appearance_for(id, &Look::builtin(system_is_dark(host)))
+            .to_string()
     }
 
     /// `light` or `dark` for an object, given whether the system is dark.
-    fn appearance_for(&self, id: ObjId, system_dark: bool) -> &'static str {
+    fn appearance_for(&self, id: ObjId, look: &Look) -> &'static str {
         let chosen = self
             .world
             .stack_of(id)
@@ -3199,7 +3211,7 @@ impl Interpreter {
         match chosen.as_str() {
             "light" => "light",
             "dark" => "dark",
-            _ if system_dark => "dark",
+            _ if look.system_dark => "dark",
             _ => "light",
         }
     }
@@ -3789,6 +3801,13 @@ pub fn format_number(n: f64) -> String {
 fn with_article(name: &str) -> String {
     let vowel = name.starts_with(['a', 'e', 'i', 'o', 'u']);
     format!("{} {name}", if vowel { "An" } else { "A" })
+}
+
+/// The host's look: its light or dark appearance and its system colors by
+/// role, with the built-in theme where it has none (THM-3).
+fn look_of(host: &mut dyn Host) -> Look {
+    let dark = system_is_dark(host);
+    Look::new(dark, |role, is_dark| host.system_color(role, is_dark))
 }
 
 /// Does the host say the system looks dark (LIB-4)?

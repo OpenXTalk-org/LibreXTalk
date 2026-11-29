@@ -274,3 +274,14 @@ fn a_timer_makes_the_engine_idle_until_it_is_due() {
         r#"{"status":"finished","messages":["pong"]}"#
     );
 }
+
+#[test]
+fn the_page_s_system_colors_replace_the_built_in_theme() {
+    let mut e = Engine::new();
+    e.set_host_info(r#"{"color.window.light": "250,250,240", "color.window.dark": "10,10,20"}"#);
+    e.load("put the effective backColor of this card\nset the stackAppearance of this stack to dark\nput the effective backColor of this card");
+    assert_eq!(
+        e.run(NOW),
+        r##"{"status":"finished","messages":["#FAFAF0","#0A0A14"]}"##
+    );
+}
