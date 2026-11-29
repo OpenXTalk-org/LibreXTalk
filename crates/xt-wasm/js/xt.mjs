@@ -60,6 +60,11 @@ export class XtEngine {
     return this.#call("xt_reply_saved");
   }
 
+  /** The value of JavaScript the page ran (JS-1), as text. */
+  replyScript(value) {
+    return this.#call("xt_reply_script", String(value));
+  }
+
   /** What a url held (URL-1): bytes (a Uint8Array) or text. */
   replyData(content) {
     const bytes = typeof content === "string" ? encoder.encode(content) : content;
@@ -213,6 +218,14 @@ export class XtEngine {
         // suggestion, or cancel when there is none.
         if (!handler) return this.replyText(req.default === "" ? null : req.default);
         return this.replyText(await handler(req));
+      case "javascript": {
+        if (!handler) return this.replyFailed("JavaScript isn't available here");
+        try {
+          return this.replyScript(scriptText(await handler(req)));
+        } catch (e) {
+          return this.replyFailed(`JavaScript error: ${e?.message ?? String(e)}`);
+        }
+      }
       case "readUrl":
       case "writeUrl": {
         if (!handler) return this.replyFailed(`This page can't ${req.kind === "readUrl" ? "read" : "write"} "${req.url}"`);
@@ -284,4 +297,19 @@ function fromBase64(text) {
   const bytes = new Uint8Array(raw.length);
   for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
   return bytes;
+}
+
+/**
+ * A JavaScript value as xTalk text (JS-1): nothing is empty, text and
+ * numbers as they are, anything else as JSON.
+ */
+export function scriptText(value) {
+  if (value === undefined || value === null) return "";
+  if (typeof value === "string") return value;
+  if (typeof value === "number" || typeof value === "boolean" || typeof value === "bigint") return String(value);
+  try {
+    return JSON.stringify(value) ?? String(value);
+  } catch {
+    return String(value);
+  }
 }

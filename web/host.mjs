@@ -152,6 +152,10 @@ export class BrowserHost {
         library.save(req.path, req.text);
       },
       open: async (req) => library.open(req.path),
+      // `do ... as javascript` (JS-1): run in this page, globally, as an
+      // indirect eval does; the value of the last expression comes back,
+      // a promise awaited first. The engine has checked the user level.
+      javascript: async (req) => await (0, eval)(req.code),
       // Files by url (URL-1, URL-2): the engine has checked permission.
       readUrl: async (req) => (/^https?:/i.test(req.url) ? fetchBytes(req.url) : library.readFile(urlPath(req.url))),
       writeUrl: async (req) => library.writeFile(urlPath(req.url), req.data, req.append),

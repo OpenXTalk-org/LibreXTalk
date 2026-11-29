@@ -167,6 +167,14 @@ pub trait Host {
         ))))
     }
 
+    /// Run JavaScript and give back its value as text (JS-1): the value of
+    /// its last expression, a promise awaited, an object as JSON. The
+    /// engine has checked the user level. The default has no JavaScript.
+    fn run_javascript(&mut self, code: &str) -> Pending<Result<String, XtError>> {
+        let _ = code;
+        Pending::Ready(Err(XtError::new("JavaScript isn't available here")))
+    }
+
     /// Write to a `file:` or `binfile:` url, adding to the end when
     /// `append` (URL-2). The default can't.
     fn write_url(&mut self, url: &str, data: &[u8], append: bool) -> Pending<Result<(), XtError>> {
@@ -205,12 +213,17 @@ pub enum Capability {
     Files,
     /// Web addresses (level 6).
     Network,
+    /// JavaScript in the page (level 6).
+    JavaScript,
 }
 
 impl Capability {
     fn level(self) -> u8 {
         match self {
-            Capability::Shell | Capability::Files | Capability::Network => 6,
+            Capability::Shell
+            | Capability::Files
+            | Capability::Network
+            | Capability::JavaScript => 6,
         }
     }
 
@@ -219,6 +232,7 @@ impl Capability {
             Capability::Shell => "Shell commands",
             Capability::Files => "Files the person didn't choose in a dialog",
             Capability::Network => "Web addresses",
+            Capability::JavaScript => "JavaScript commands",
         }
     }
 }
@@ -292,6 +306,8 @@ pub enum HostReply {
     Opened(Result<PartNode, XtError>),
     /// For `url ...`: what the file or URL holds (URL-1).
     Read(Result<Vec<u8>, XtError>),
+    /// For `do ... as javascript`: the value, as text, or the error (JS-1).
+    Script(Result<String, XtError>),
 }
 
 /// What the VM is waiting for, with what it needs to finish the job.
@@ -310,6 +326,8 @@ enum Waiting {
     },
     /// Writing a url (URL-2).
     WriteUrl,
+    /// Running JavaScript (JS-1).
+    JavaScript,
     Save {
         stack: ObjId,
         path: String,
@@ -330,6 +348,7 @@ impl Waiting {
             Waiting::Text { .. } => "a text reply (HostReply::Text)",
             Waiting::ReadUrl { .. } => "what was read (HostReply::Read)",
             Waiting::WriteUrl => "whether it was written (HostReply::Saved)",
+            Waiting::JavaScript => "the script's value (HostReply::Script)",
             Waiting::Save { .. } => "a save result (HostReply::Saved)",
             Waiting::Open { .. } => "an opened stack (HostReply::Opened)",
             Waiting::Modal { .. } => "a modal stack to close (it takes no reply)",
@@ -343,6 +362,7 @@ impl Waiting {
                 | (Waiting::Text { .. }, HostReply::Text(_))
                 | (Waiting::ReadUrl { .. }, HostReply::Read(_))
                 | (Waiting::WriteUrl, HostReply::Saved(_))
+                | (Waiting::JavaScript, HostReply::Script(_))
                 | (Waiting::Save { .. }, HostReply::Saved(_))
                 | (Waiting::Open { .. }, HostReply::Opened(_))
         )
@@ -1157,6 +1177,23 @@ impl Interpreter {
                         self.result = Value::default();
                     }
                     Pending::Later => return Ok(self.wait_for(Waiting::WriteUrl)),
+                }
+            }
+            Op::DoJavaScript { in_object } => {
+                if in_object {
+                    // Browser parts are planned (5.19): parse now, run later.
+                    let _ = self.pop()?;
+                    let _ = self.pop()?;
+                    return Err(XtError::new(
+                        "do ... as javascript in a browser part: browser parts aren't built yet",
+                    ));
+                }
+                let code = self.pop()?;
+                self.require(Capability::JavaScript, host)?;
+                // The value of the code goes in the result, as in LiveCode.
+                match host.run_javascript(&code) {
+                    Pending::Ready(value) => self.result = Value::from(value?),
+                    Pending::Later => return Ok(self.wait_for(Waiting::JavaScript)),
                 }
             }
             Op::Now(format) => {
@@ -2711,6 +2748,9 @@ impl Interpreter {
             (Waiting::WriteUrl, HostReply::Saved(done)) => {
                 done?;
                 self.result = Value::default();
+            }
+            (Waiting::JavaScript, HostReply::Script(value)) => {
+                self.result = Value::from(value?);
             }
             (Waiting::Save { stack, path }, HostReply::Saved(done)) => {
                 self.finish_save(stack, path, done)?

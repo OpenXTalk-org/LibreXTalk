@@ -226,3 +226,24 @@ test("a web address is fetched, within the browser's own rules", async () => {
   }
   assert.deepEqual(ui.out, ["page at https://example.org/x.txt"]);
 });
+
+test("do ... as javascript runs in the page and puts its value in the result", async () => {
+  const { h, ui } = await host({});
+  globalThis.xtTestValue = 20;
+  await h.run(`do "xtTestValue + 1" as javascript
+put the result
+do "Promise.resolve({a: [1, 2]})" as js
+put the result
+try
+  do "throw new Error('nope')" as javascript
+catch e
+  put e
+end try
+put the userLevel`);
+  delete globalThis.xtTestValue;
+  assert.deepEqual(ui.out.slice(0, 2), ["21", '{"a":[1,2]}']);
+  assert.match(ui.out[2], /JavaScript error: nope/);
+  // An educator's ceiling below 6 turns it off (ULV-3).
+  h.setHostInfo({ maxUserLevel: "5" });
+  await assert.rejects(h.run('do "1" as javascript'), /JavaScript commands need user level 6/);
+});

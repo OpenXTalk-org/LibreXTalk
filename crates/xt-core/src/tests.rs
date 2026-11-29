@@ -6247,3 +6247,57 @@ fn url_needs_a_known_kind_and_a_variable_named_url_still_works() {
     assert!(err.message.contains("isn't a url"), "{}", err.message);
     assert_eq!(run("put 5 into url\nput url + 1"), vec!["6"]);
 }
+
+// ----- JavaScript (JS-1) -------------------------------------------------------
+
+/// A host that "runs" JavaScript by echoing it, with a ceiling.
+struct Js(Vec<String>, u8);
+impl Host for Js {
+    fn message(&mut self, text: &str) {
+        self.0.push(text.to_string());
+    }
+    fn user_level_ceiling(&self) -> u8 {
+        self.1
+    }
+    fn run_javascript(&mut self, code: &str) -> Pending<Result<String, XtError>> {
+        if code.contains("bad") {
+            return Pending::Ready(Err(XtError::new("JavaScript error: bad")));
+        }
+        Pending::Ready(Ok(format!("ran {code}")))
+    }
+}
+
+#[test]
+fn do_as_javascript_puts_the_value_in_the_result() {
+    let mut host = Js(Vec::new(), 6);
+    Interpreter::new()
+        .run_source(
+            "do \"1 + 1\" as javascript\nput the result\ndo \"x\" as js\nput the result\ntry\n  do \"bad\" as javascript\ncatch e\n  put e\nend try",
+            &mut host,
+        )
+        .unwrap();
+    assert_eq!(host.0, vec!["ran 1 + 1", "ran x", "JavaScript error: bad"]);
+}
+
+#[test]
+fn javascript_needs_level_6_and_a_host_that_has_it() {
+    let mut host = Js(Vec::new(), 5);
+    let err = Interpreter::new()
+        .run_source("do \"1\" as javascript", &mut host)
+        .unwrap_err();
+    assert!(
+        err.message
+            .contains("JavaScript commands need user level 6"),
+        "{}",
+        err.message
+    );
+    assert!(run_err("do \"1\" as javascript")
+        .message
+        .contains("JavaScript isn't available here"));
+    // In a browser part: parsed, not built yet (5.19).
+    assert!(
+        run_err("create button \"web\"\ndo \"1\" as javascript in button \"web\"")
+            .message
+            .contains("browser parts aren't built yet")
+    );
+}
