@@ -33,7 +33,8 @@ export function readEntries(from = dir) {
     .filter((f) => f.endsWith(".md") && f !== "README.md")
     .sort()
     .map((file) => {
-      const text = readFileSync(join(from, file), "utf8");
+      // Windows checkouts may turn line endings into CRLF.
+      const text = readFileSync(join(from, file), "utf8").replaceAll("\r\n", "\n");
       const m = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/.exec(text);
       if (!m) throw new Error(`${file}: no header`);
       const fields = {};

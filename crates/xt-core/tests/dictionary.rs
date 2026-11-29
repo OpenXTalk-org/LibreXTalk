@@ -123,7 +123,10 @@ fn read_entries() -> Vec<Entry> {
         if !file.ends_with(".md") || file == "README.md" {
             continue;
         }
-        let text = fs::read_to_string(&path).expect("an entry can be read");
+        // Windows checkouts may turn line endings into CRLF.
+        let text = fs::read_to_string(&path)
+            .expect("an entry can be read")
+            .replace("\r\n", "\n");
         let rest = text
             .strip_prefix("---\n")
             .unwrap_or_else(|| panic!("{file}: must start with a --- header"));
