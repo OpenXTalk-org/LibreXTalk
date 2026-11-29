@@ -784,8 +784,8 @@ The full spec lives in two Claude Docs documents that the other account cannot o
 28. **Player and browser parts:** property and message names, time units, `htmlText` read-back, the page-to-xTalk bridge, and per-part permissions (5.19).
 29. **Colors:** telling triplets from floating point, `#RGB` and `#RRGGBBAA`, error or clamp for ratios outside 0 to 1, color spaces, what a color property reads back, and the named color lists (5.22).
 30. **Browser windows:** the exact mode, decoration, and message names (check OXT's docs), how `the screenRect` changes are announced, the taskbar for minimized windows, and the default frame look (5.23).
-32. **Themes:** the role list, the per-kind mapping of the eight colors to roles, the generic light and dark values, the name of the per-stack override (`the appearance of stack`?), the appearance-change message, and light/dark color pairs (5.25).
 31. **Menus:** the exact LiveCode item markup and menuModes, HyperCard's menu commands and properties to support, the order of menu messages, `menuPick`, and `doMenu`, and where the menubar is drawn in the browser (5.24).
+32. **Themes:** the role list, the per-kind mapping of the eight colors to roles, the generic light and dark values, the name of the per-stack override (`the appearance of stack`?), the appearance-change message, and light/dark color pairs (5.25).
 
 **Decided in the conversation (do not reopen without asking)**
 
