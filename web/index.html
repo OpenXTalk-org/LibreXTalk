@@ -161,51 +161,194 @@
   </section>
   <section>
     <h2>Script</h2>
-    <textarea id="script" spellcheck="false" aria-label="Script">-- Try the dialogs, then save and reopen a stack.
-answer "Hello from libreXTalk in the browser!" with "Continue" or "Stop"
-if it is "Stop" then exit to top
-ask "What is your name?" with "friend"
-put "Hello, " &amp; it &amp; "!"
-answer color with "#2f6fde"
-put "You chose " &amp; it
+    <textarea id="script" spellcheck="false" aria-label="Script">-- A tour of libreXTalk. Press Run, then click around the stack,
+-- or use the arrow keys to move between cards.
 
-create stack "Browser Demo"
-set the rect of this stack to "40,60,460,240"
-create button "Greet"
-set the rect of button "Greet" to "20,20,140,48"
-set the script of button "Greet" to "on mouseUp; put greeted; end mouseUp"
-create field "Notes"
-set the rect of field "Notes" to "160,20,400,110"
-put "Type here, then click Greet." into field "Notes"
-create button "Show notes"
-set the rect of button "Show notes" to "20,60,140,88"
-set the script of button "Show notes" to "on mouseUp; answer field 1; end mouseUp"
-create button "Size"
-set the style of button "Size" to "menu"
-set the menuMode of button "Size" to "option"
-set the text of button "Size" to "Small" &amp; return &amp; "Medium" &amp; return &amp; "Large"
-set the rect of button "Size" to "20,100,140,124"
--- A menubar is a group of menu buttons, as in LiveCode
-create group "Menus"
-create button "File" in group "Menus"
-set the style of button "File" of group "Menus" to "menu"
-set the text of button "File" of group "Menus" to "&amp;New/N" &amp; return &amp; "Open Recent" &amp; return &amp; tab &amp; "notes.txt" &amp; return &amp; tab &amp; "todo.txt" &amp; return &amp; "-" &amp; return &amp; "(Print" &amp; return &amp; "Close/W"
-create button "View" in group "Menus"
-set the style of button "View" of group "Menus" to "menu"
-set the text of button "View" of group "Menus" to "!cRuler" &amp; return &amp; "!nGrid"
-set the menubar of this stack to "Menus"
--- HyperCard style: create a menu by name, with a message per item
-create menu "Fun"
-put "Say hello,Flip a coin" into menu "Fun" with menuMessages "sayHello,flipCoin"
-set the script of this stack to "on menuPick pItem; put the short name of the target &amp; colon &amp;&amp; pItem; end menuPick; on sayHello; answer Hello; end sayHello; on flipCoin; put heads into tSide; if random(2) = 2 then put tails into tSide; put tSide; end flipCoin"
-save this stack as "demo.xtstack.html"
-put "Saved " &amp; the filename of this stack
-create stack "Tools"
-set the rect of this stack to "520,60,680,150"
+-- A new kind of object, defined in xTalk itself (part ... end part).
+part Counter extends group
+  property count default 0 type integer
+  contains
+    button "minus" at 0,0 size 32,28 with label "-"
+    field "display" at 36,0 size 56,28 with lockText true, textAlign "center", text 0
+    button "plus" at 96,0 size 32,28 with label "+"
+  end contains
+  on mouseUp
+    if the short name of the target is "plus" then set the count of me to the count of me + 1
+    if the short name of the target is "minus" and the count of me &gt; 0 then set the count of me to the count of me - 1
+    put the count of me into field "display" of me
+  end mouseUp
+end part
+
+create stack "Tour"
+set the rect of this stack to "40,50,540,350"
+
+-- Buttons on the background show on every card.
+create button "Back" in this background
+set the label of button "Back" to "◀ Back"
+set the rect of button "Back" to "16,258,116,284"
+create button "Next" in this background
+set the label of button "Next" to "Next ▶"
+set the rect of button "Next" to "384,258,484,284"
+
+-- Card 1: welcome, and a tour of visual effects
+set the name of this card to "Welcome"
+create field "Intro"
+set the rect of field "Intro" to "16,16,484,120"
+set the lockText of field "Intro" to true
+set the textSize of field "Intro" to 15
+put "Welcome to libreXTalk, an xTalk engine in Rust running here as WebAssembly." &amp; return &amp; return &amp; "Every card shows something new. Try Next, the arrow keys, or the Go and Look menus." into field "Intro"
+create button "Effects"
+set the label of button "Effects" to "Show the visual effects"
+set the rect of button "Effects" to "16,136,236,164"
+
+-- Card 2: scripted parts
+create card "Parts"
+create field "About parts"
+set the rect of field "About parts" to "16,16,484,70"
+set the lockText of field "About parts" to true
+put "These counters are a kind of object written in xTalk with part Counter extends group ... end part: a typed property, the parts it contains, and its own handlers." into field "About parts"
+create Counter "Apples"
+set the rect of Counter "Apples" to "16,84,144,112"
+create Counter "Pears"
+set the rect of Counter "Pears" to "16,124,144,152"
+create button "JSON"
+set the label of button "JSON" to "Properties as JSON"
+set the rect of button "JSON" to "16,168,180,196"
+create field "Output"
+set the rect of field "Output" to "200,84,484,240"
+set the lockText of field "Output" to true
+
+-- Card 3: colors in every format, and light and dark themes
+create card "Colors"
+create field "About colors"
+set the rect of field "About colors" to "16,16,484,56"
+set the lockText of field "About colors" to true
+put "Colors as a name, hex, 0 to 255, or 0.0 to 1.0 with transparency. The card follows your light or dark setting." into field "About colors"
+create graphic "Named"
+set the style of graphic "Named" to "oval"
+set the backColor of graphic "Named" to "LightSteelBlue"
+set the rect of graphic "Named" to "24,72,124,172"
+create graphic "Hex"
+set the style of graphic "Hex" to "roundRect"
+set the backColor of graphic "Hex" to "#e94b3c"
+set the rect of graphic "Hex" to "140,72,240,172"
+create graphic "Triplet"
+set the backColor of graphic "Triplet" to "46,204,113"
+set the rect of graphic "Triplet" to "256,72,356,172"
+create graphic "Float"
+set the style of graphic "Float" to "oval"
+set the backColor of graphic "Float" to "1.0,0.6,0,0.5"
+set the rect of graphic "Float" to "300,110,440,210"
+create button "Appearance"
+set the label of button "Appearance" to "Switch light or dark"
+set the rect of button "Appearance" to "24,200,224,228"
+
+-- Card 4: the rest
+create card "More"
+create field "About more"
+set the rect of field "About more" to "16,16,484,56"
+set the lockText of field "About more" to true
+put "Dialogs, dates, JavaScript in this page, timers, and find, which searches every card." into field "About more"
+create button "Dialogs"
+set the rect of button "Dialogs" to "16,72,166,100"
+create button "Today"
+set the rect of button "Today" to "176,72,326,100"
+create button "JavaScript"
+set the rect of button "JavaScript" to "336,72,484,100"
+create button "Blink"
+set the label of button "Blink" to "Blink (a timer)"
+set the rect of button "Blink" to "16,112,166,140"
+create button "Find"
+set the label of button "Find" to "Find counters"
+set the rect of button "Find" to "176,112,326,140"
 create button "Beep"
-set the rect of button "Beep" to "10,10,150,34"
-set the script of button "Beep" to "on mouseUp; put beep; end mouseUp"
-palette stack "Tools"</textarea>
+set the rect of button "Beep" to "336,112,484,140"
+
+-- Menus: HyperCard's create menu, with LiveCode menu markup underneath.
+-- The Go items are done by the standard library's doMenu.
+create menu "Go"
+put "First,Prev,Next,Last" into menu "Go"
+create menu "Look"
+put "Light,Dark,System" into menu "Look" with menuMessages "lookLight,lookDark,lookSystem"
+
+save this stack as "tour.xtstack.html"
+put "Saved " &amp; the filename of this stack
+go first card
+
+-- What the buttons do. These handlers are loaded with this script, so
+-- every object's messages reach them after the stack.
+on mouseUp
+  switch the short name of the target
+    case "Next"
+      go next card with visual effect push left fast
+      break
+    case "Back"
+      go previous card with visual effect push right fast
+      break
+    case "Effects"
+      go card "Parts" with visual effect dissolve
+      wait 1 second
+      go card "Colors" with visual effect iris open
+      wait 1 second
+      go card "More" with visual effect barn door open
+      wait 1 second
+      go card "Welcome" with visual effect zoom close
+      break
+    case "JSON"
+      put the prettified JSON of the properties of Counter "Apples" into field "Output"
+      break
+    case "Appearance"
+      if the effective stackAppearance of this stack is "dark" then lookLight
+      else lookDark
+      break
+    case "Dialogs"
+      answer "Hello from libreXTalk!" with "Continue" or "Stop"
+      if it is "Stop" then exit mouseUp
+      ask "What is your name?" with "friend"
+      if it is empty then exit mouseUp
+      put it into tName
+      answer color with "#2f6fde"
+      answer "Thank you, " &amp; tName &amp; ". You chose " &amp; it &amp; "."
+      break
+    case "Today"
+      answer "Today is " &amp; the long date &amp; ", and it is " &amp; the time &amp; "."
+      break
+    case "JavaScript"
+      try
+        do "navigator.userAgent" as javascript
+        answer "This page runs in:" &amp; return &amp; the result
+      catch e
+        answer e
+      end try
+      break
+    case "Blink"
+      send "blink 6" to button "Blink" in 10 ticks
+      break
+    case "Find"
+      find "counters"
+      break
+    case "Beep"
+      beep
+      break
+  end switch
+end mouseUp
+
+on blink pTimes
+  set the hilite of button "Blink" to not the hilite of button "Blink"
+  if pTimes &gt; 1 then send "blink" &amp;&amp; pTimes - 1 to button "Blink" in 10 ticks
+end blink
+
+on lookLight
+  set the stackAppearance of this stack to "light"
+end lookLight
+
+on lookDark
+  set the stackAppearance of this stack to "dark"
+end lookDark
+
+on lookSystem
+  set the stackAppearance of this stack to "system"
+end lookSystem</textarea>
     <div class="row">
       <button id="run" class="default" disabled>Run</button>
       <button id="reset" disabled>New engine</button>
