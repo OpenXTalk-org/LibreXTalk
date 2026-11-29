@@ -59,9 +59,11 @@ export async function engineBytes() {
 /**
  * One file from the page at `pagePath`: its stylesheets inlined, the
  * modules inlined into its module script, and `globals` (name to string)
- * declared first, with the engine as XT_WASM_BASE64.
+ * declared first, with the engine as XT_WASM_BASE64. With `engine: false`
+ * the engine is the placeholder "__XT_WASM__", for a template that a page
+ * fills in with its own copy (STA-2).
  */
-export async function buildPage(pagePath, globals = {}) {
+export async function buildPage(pagePath, globals = {}, { engine = true } = {}) {
   let page = await readFile(at(pagePath), "utf8");
   // Stylesheets next to the page become <style> elements.
   for (const m of [...page.matchAll(/<link rel="stylesheet" href="([^"]+)">/g)]) {
@@ -88,8 +90,8 @@ export async function buildPage(pagePath, globals = {}) {
   for (const name of topLevelNames(pageScript)) {
     if (seen.has(name)) throw new Error(`${pagePath} and ${seen.get(name)} both declare ${name}`);
   }
-  const wasm = await engineBytes();
-  const declarations = Object.entries({ XT_WASM_BASE64: wasm.toString("base64"), ...globals }).map(
+  const wasm = engine ? (await engineBytes()).toString("base64") : "__XT_WASM__";
+  const declarations = Object.entries({ XT_WASM_BASE64: wasm, ...globals }).map(
     // `<` as \u003c, so text such as a stack file's own "</script" can't
     // end this script.
     ([name, value]) => `const ${name} = ${JSON.stringify(value).replaceAll("<", "\\u003c")};`,

@@ -464,3 +464,26 @@ save this stack as "hello.xtstack.html"`,
   await page.waitFor(`document.querySelector("textarea.xt-field")?.value === "clicked"`, { what: "the button's script" });
   assert.equal(await page.eval(`document.getElementById("problem").hidden`), true);
 });
+
+test("the page builds a saved stack as a standalone, which runs", { skip }, async () => {
+  // STA-2: "Standalone" in the stack list, built in the page itself.
+  const page = await pageWith(`create stack "Pocket"
+set the rect of this stack to "40,40,300,200"
+create button "Go"
+set the script of button "Go" to "on mouseUp" & return & "set the label of me to " & quote & "went" & quote & return & "end mouseUp"
+save this stack as "pocket.xtstack.html"`);
+  assert.equal(
+    await page.eval(`[...document.querySelectorAll("#stacks button")].some((b) => b.textContent === "Standalone")`),
+    true,
+  );
+  const html = await page.eval(`xtStandaloneFor("pocket.xtstack.html")`);
+  assert.ok(html.length > 500_000 && !html.includes("__XT_"), "a whole page, every placeholder filled");
+  const file = join(dir, "Pocket.html");
+  writeFileSync(file, html);
+  const app = await browser.open(pathToFileURL(file).href);
+  await app.waitFor(`document.title === "Pocket"`, { what: "the stack to open", timeout: 10000 });
+  await app.click(".xt-button");
+  await app.waitFor(`[...document.querySelectorAll(".xt-button")].some((b) => b.textContent === "went")`, {
+    what: "the button's script",
+  });
+});
