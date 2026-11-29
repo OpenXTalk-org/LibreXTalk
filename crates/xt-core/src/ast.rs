@@ -158,6 +158,12 @@ pub enum Expr {
         by: SortType,
         key: Option<Box<Expr>>,
     },
+    /// `the mouseLoc is within the rect of button 1` (OPR-4).
+    Within {
+        point: Box<Expr>,
+        rect: Box<Expr>,
+        negate: bool,
+    },
     /// `x is among the items of y`, `is not among the lines of` (OPR-3).
     Among {
         needle: Box<Expr>,

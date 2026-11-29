@@ -7010,3 +7010,29 @@ fn double_slash_comments_are_like_double_dash() {
     );
     assert_eq!(run("put \"a//b\""), vec!["a//b"]);
 }
+
+#[test]
+fn livecode_forms_survey_batch_two() {
+    // OPR-4: is within.
+    assert_eq!(
+        run("put \"5,5\" is within \"0,0,10,10\"\nput \"10,5\" is not within \"0,0,10,10\""),
+        vec!["true", "true"]
+    );
+    // HND-15: a space before a call's parenthesis, outside space-style
+    // arguments; space-style arguments keep their meaning.
+    assert_eq!(
+        run("function twice x\n  return x * 2\nend twice\nget twice (21)\nput it\non show2 a, b\n  put a & \"/\" & b\nend show2\nshow2 x (1 + 1)"),
+        vec!["42", "x/2"]
+    );
+    // CHK-11: on as a preposition; EXP-7: a property without `the`.
+    assert_eq!(
+        run("create button \"B\"\nput the number of buttons on this card\nset the loc of button \"B\" to 40,40\nput loc of button \"B\"\nput number of words of \"a b c\""),
+        vec!["1", "40,40", "3"]
+    );
+    // OBJ-21: cd fld and bg btn; DLG-6: ask password.
+    let mut host = Capture::default();
+    Interpreter::new()
+        .run_source("create field \"F\"\nput \"hi\" into cd fld \"F\"\nput cd fld \"F\"\nask password clear \"Code?\" with \"x\"\nput it", &mut host)
+        .unwrap();
+    assert_eq!(host.out, vec!["hi", "x"]);
+}
