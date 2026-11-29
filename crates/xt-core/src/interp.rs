@@ -3287,7 +3287,8 @@ impl Interpreter {
         // The part files the stack carries (PRT-8), before its scripts are
         // read, so they can use those kinds. A file loaded already wins;
         // if the stack's copy differs, the result says so.
-        let mut notes = Vec::new();
+        // What an import from another program couldn't keep (OXT-4).
+        let mut notes = tree.notes.clone();
         for (name, source) in &tree.part_files {
             match self.part_files.get(&name.to_lowercase()) {
                 Some((_, loaded)) => {
