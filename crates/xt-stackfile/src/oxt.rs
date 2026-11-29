@@ -267,6 +267,8 @@ struct Common {
     rect: [i32; 4],
     /// Below 7000: the unnamed custom property set, from the header.
     custom: Vec<(String, Value)>,
+    /// How many header colors there were (an image's palette).
+    color_count: u16,
 }
 
 const COLOR_NAMES: [&str; 8] = [
@@ -401,6 +403,7 @@ fn read_common(r: &mut Reader, cx: &mut Cx, tag: u8) -> Result<Common, XtError> 
         colors,
         rect: [left, top, left + width, top + height],
         custom,
+        color_count: count,
     })
 }
 
@@ -978,7 +981,7 @@ fn read_control(r: &mut Reader, cx: &mut Cx) -> Result<(PartNode, bool), XtError
             if bit(f, 16) {
                 set(&mut node, "filename", text(r, cx)?);
             } else {
-                read_image_data(r, f, &mut node, cx)?;
+                read_image_data(r, &c, &mut node, cx)?;
             }
             r.take(4)?; // xHot, yHot
             if bit(f, 26) && r.u16()? != 0 {
@@ -1100,17 +1103,31 @@ fn read_scrollbar_tail(
     Ok((thumb, start, end))
 }
 
-/// An image's embedded data (the document's Images section): GIF, JPEG,
-/// and PNG bytes are kept as they are, as an image's text (BIN-8).
+/// An image's embedded data (the document's Images section). GIF, JPEG,
+/// and PNG bytes are kept as they are, as an image's text (BIN-8); the
+/// engine's own run-length 32-bit pixels are kept too, turned into a PNG;
+/// palette pictures and PICT or metafile pictures are skipped and noted.
 fn read_image_data(
     r: &mut Reader,
-    f: u32,
+    c: &Common,
     node: &mut PartNode,
     cx: &mut Cx,
 ) -> Result<(), XtError> {
+    let f = c.flags;
     let compression = ((f >> 17) & 3) | if bit(f, 22) { 4 } else { 0 };
+    // What follows any embedded data: the mask, then (bit 23) the pixel
+    // size when it is shown at another size.
+    let tail = |r: &mut Reader| -> Result<(usize, Option<(u32, u32)>), XtError> {
+        let mask = r.u32()? as usize;
+        r.take(mask)?;
+        let size = if bit(f, 23) {
+            Some((u32::from(r.u16()?), u32::from(r.u16()?)))
+        } else {
+            None
+        };
+        Ok((mask, size))
+    };
     match compression {
-        0 if !bit(f, 15) && r.peek().is_none() => Ok(()),
         1..=3 => {
             if bit(f, 20) {
                 r.u16()?;
@@ -1118,26 +1135,142 @@ fn read_image_data(
             let n = r.u32()? as usize;
             let bytes = r.take(n)?.to_vec();
             node.props.push(("text".to_string(), Value::from(bytes)));
-            let mask = r.u32()? as usize;
-            r.take(mask)?;
-            if bit(f, 23) {
-                r.take(4)?;
+            tail(r)?;
+        }
+        0 if bit(f, 15) => {
+            // Run-length 32-bit pixels (observed: a size, the runs, a
+            // mask, then the pixel size with bit 23).
+            let n = r.u32()? as usize;
+            let runs = r.take(n)?.to_vec();
+            let (mask, size) = tail(r)?;
+            let (w, h) = size.unwrap_or((
+                (c.rect[2] - c.rect[0]).max(0) as u32,
+                (c.rect[3] - c.rect[1]).max(0) as u32,
+            ));
+            match unrle(&runs, (w * h) as usize) {
+                Some(pixels) => {
+                    node.props
+                        .push(("text".to_string(), Value::from(png(w, h, &pixels))));
+                    if mask > 0 {
+                        cx.notes
+                            .push("A picture's transparency (its mask) wasn't kept".to_string());
+                    }
+                }
+                None => cx.notes.push(
+                    "A picture stored as pixels couldn't be read and wasn't kept".to_string(),
+                ),
             }
-            Ok(())
         }
         0 => {
-            // An empty image writes no data at all (observed).
-            Ok(())
+            // A palette picture: one run-length plane per palette color.
+            // An empty image has no colors and writes nothing (observed).
+            if c.color_count == 0 {
+                return Ok(());
+            }
+            for _ in 0..c.color_count {
+                let n = r.u32()? as usize;
+                r.take(n)?;
+            }
+            tail(r)?;
+            cx.notes.push("A palette picture wasn't kept".to_string());
         }
         _ => {
-            cx.notes.push(
-                "A picture stored in an old format (PICT or a metafile) isn't kept".to_string(),
-            );
-            Err(XtError::new(
-                "This stack has a picture in a format libreXTalk can't read yet",
-            ))
+            // PICT or a metafile: the same layout as an embedded file.
+            if bit(f, 20) {
+                r.u16()?;
+            }
+            let n = r.u32()? as usize;
+            r.take(n)?;
+            tail(r)?;
+            cx.notes
+                .push("A picture stored as PICT or a metafile wasn't kept".to_string());
         }
     }
+    Ok(())
+}
+
+/// The engine's run-length pixels (the document's `rle_true_encode`): a
+/// byte n, then n - 128 copies of one 4-byte pixel when n is 128 or more,
+/// else n literal pixels; pixels are A, R, G, B. Returns RGBA, opaque (the
+/// mask, if any, is separate), or None if the count doesn't match.
+fn unrle(runs: &[u8], count: usize) -> Option<Vec<u8>> {
+    let mut out = Vec::with_capacity(count * 4);
+    let mut i = 0;
+    while i < runs.len() && out.len() < count * 4 {
+        let n = runs[i] as usize;
+        i += 1;
+        if n >= 128 {
+            let p = runs.get(i..i + 4)?;
+            i += 4;
+            for _ in 0..n - 128 {
+                out.extend([p[1], p[2], p[3], 255]);
+            }
+        } else {
+            for _ in 0..n {
+                let p = runs.get(i..i + 4)?;
+                i += 4;
+                out.extend([p[1], p[2], p[3], 255]);
+            }
+        }
+    }
+    (out.len() == count * 4 && count > 0).then_some(out)
+}
+
+/// A PNG of RGBA pixels, with stored (uncompressed) deflate blocks: no
+/// dependency, and a browser shows it like any PNG.
+fn png(w: u32, h: u32, rgba: &[u8]) -> Vec<u8> {
+    let mut raw = Vec::with_capacity(rgba.len() + h as usize);
+    for row in rgba.chunks((w * 4) as usize) {
+        raw.push(0); // no filter
+        raw.extend(row);
+    }
+    let mut z = vec![0x78, 0x01];
+    let mut blocks = raw.chunks(65_535).peekable();
+    if blocks.peek().is_none() {
+        z.extend([1, 0, 0, 0xFF, 0xFF]);
+    }
+    while let Some(block) = blocks.next() {
+        z.push(u8::from(blocks.peek().is_none()));
+        let n = block.len() as u16;
+        z.extend(n.to_le_bytes());
+        z.extend((!n).to_le_bytes());
+        z.extend(block);
+    }
+    let (mut a, mut b) = (1u32, 0u32);
+    for &x in &raw {
+        a = (a + u32::from(x)) % 65_521;
+        b = (b + a) % 65_521;
+    }
+    z.extend(((b << 16) | a).to_be_bytes());
+    let mut out = b"\x89PNG\r\n\x1a\n".to_vec();
+    let mut ihdr = Vec::new();
+    ihdr.extend(w.to_be_bytes());
+    ihdr.extend(h.to_be_bytes());
+    ihdr.extend([8, 6, 0, 0, 0]);
+    for (kind, data) in [(b"IHDR", ihdr), (b"IDAT", z), (b"IEND", Vec::new())] {
+        out.extend((data.len() as u32).to_be_bytes());
+        let mut chunk = kind.to_vec();
+        chunk.extend(&data);
+        out.extend(&chunk);
+        out.extend(crc32(&chunk).to_be_bytes());
+    }
+    out
+}
+
+/// CRC-32 (the PNG and gzip one).
+fn crc32(bytes: &[u8]) -> u32 {
+    let mut crc = 0xFFFF_FFFFu32;
+    for &b in bytes {
+        crc ^= u32::from(b);
+        for _ in 0..8 {
+            crc = if crc & 1 != 0 {
+                (crc >> 1) ^ 0xEDB8_8320
+            } else {
+                crc >> 1
+            };
+        }
+    }
+    !crc
 }
 
 /// One paragraph: its text, with any style runs noted (styled text isn't
@@ -1367,4 +1500,25 @@ fn typed(r: &mut Reader, depth: usize) -> Result<Value, XtError> {
             )))
         }
     })
+}
+
+#[cfg(test)]
+mod picture_tests {
+    #[test]
+    fn run_length_pixels_become_a_valid_png() {
+        // 21 white pixels, then 21 pale blue (a real stack's bytes).
+        let runs = [0x95, 0, 0xFF, 0xFF, 0xFF, 0x95, 0, 0xE6, 0xED, 0xF7];
+        let pixels = super::unrle(&runs, 42).expect("42 pixels");
+        assert_eq!(&pixels[..4], &[0xFF, 0xFF, 0xFF, 255]);
+        assert_eq!(&pixels[84..88], &[0xE6, 0xED, 0xF7, 255]);
+        let png = super::png(1, 42, &pixels);
+        assert!(png.starts_with(b"\x89PNG\r\n\x1a\n"));
+        if let Some(path) = std::env::var_os("XT_PNG_OUT") {
+            std::fs::write(path, &png).unwrap();
+        }
+        assert!(
+            super::unrle(&runs, 43).is_none(),
+            "a count that doesn't match is refused"
+        );
+    }
 }
