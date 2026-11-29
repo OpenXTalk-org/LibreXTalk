@@ -298,6 +298,14 @@ const cardEvents = {
       // Not ready yet.
     }
   },
+  // The person's selection in a field: just told to the engine (SEL-2).
+  selection: (ref, start, end) => {
+    try {
+      host.setSelection(ref, start, end);
+    } catch {
+      // Not ready yet.
+    }
+  },
   // A key in a field: run its handlers, then say whether to type it (EVT-1).
   key: (ref, message, args) =>
     enqueue(async () => {

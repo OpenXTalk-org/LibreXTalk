@@ -314,6 +314,25 @@ impl Engine {
         }
     }
 
+    /// The person selected text in a field (SEL-2): `{"ref", "start",
+    /// "end"}` in characters from 0, the end not included.
+    pub fn selection(&mut self, request: &str) -> String {
+        let result = parse_request(request).and_then(|r| {
+            let num = |k: &str| -> Result<usize, XtError> {
+                field(&r, k)?
+                    .parse::<f64>()
+                    .map(|n| n.max(0.0) as usize)
+                    .map_err(|_| XtError::new(format!("The selection's {k} must be a number")))
+            };
+            self.interp
+                .set_selection(&field(&r, "ref")?, num("start")?, num("end")?)
+        });
+        match result {
+            Ok(()) => self.answer("set", None),
+            Err(e) => self.error(&e),
+        }
+    }
+
     /// The page changed a property, as a field does when someone types
     /// (BKD-2). `request` is JSON: `{"ref": ..., "name": "text", "value":
     /// ...}`; the value may be text or a JSON object or array.
@@ -514,6 +533,12 @@ pub extern "C" fn xt_run(now_ms: f64) -> i32 {
 #[no_mangle]
 pub extern "C" fn xt_send() -> i32 {
     call(|engine, text| engine.send(text))
+}
+
+/// The person's selection in a field: `{"ref", "start", "end"}` (SEL-2).
+#[no_mangle]
+pub extern "C" fn xt_selection() -> i32 {
+    call(|engine, text| engine.selection(text))
 }
 
 /// After an event: was it left to the page? (EVT-1)

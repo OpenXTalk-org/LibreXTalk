@@ -355,10 +355,34 @@ export function renderScreen(container, view, events) {
       again?.focus();
       if (again && selection && "setSelectionRange" in again) again.setSelectionRange(...selection);
     }
+    // A selection a script made (select, find): show it once (SEL-2).
+    const seq = String(view?.selectionSeq ?? "0");
+    if (seq !== shownSelection) {
+      shownSelection = seq;
+      const chosen = selectedField(view);
+      const field = chosen && screen.querySelector(`[data-ref="${CSS.escape(chosen.ref)}"]`);
+      if (field) {
+        const [a, b] = String(chosen.selection).split(",").map(Number);
+        field.focus();
+        field.setSelectionRange(toUnits(field.value, a), toUnits(field.value, b));
+      }
+    }
   } finally {
     restoring = false;
   }
 }
+
+/** A position in UTF-16 units (as the browser counts) as characters
+ *  (code points, as the engine counts), and back (SEL-2). */
+function toChars(text, units) {
+  return [...text.slice(0, units)].length;
+}
+function toUnits(text, chars) {
+  return [...text].slice(0, chars).join("").length;
+}
+
+/** The last selection a script made that the page has shown (SEL-2). */
+let shownSelection = "0";
 
 /** True while a redraw puts the focus back, so no field messages are sent. */
 let restoring = false;
@@ -369,6 +393,23 @@ let restoring = false;
  * element while the person is still typing in the field.
  */
 const openFields = new Map();
+
+/** The field the engine says is selected, from the view's windows. */
+function selectedField(view) {
+  const seek = (parts) => {
+    for (const p of parts ? Object.values(parts) : []) {
+      if (p.selection !== undefined) return p;
+      const inner = seek(p.parts);
+      if (inner) return inner;
+    }
+    return null;
+  };
+  for (const w of view?.windows ? Object.values(view.windows) : []) {
+    const found = seek(w.parts);
+    if (found) return found;
+  }
+  return null;
+}
 
 /** Where an event happened, relative to its card's top-left corner. */
 function cardPoint(el, e) {
@@ -422,6 +463,12 @@ function mouseMessages(el, ref, events) {
  */
 function fieldMessages(el, ref, events) {
   if (!events.key) return;
+  // Tell the engine what the person selects, in characters (SEL-2).
+  const report = () => {
+    if (restoring || !events.selection) return;
+    events.selection(ref, toChars(el.value, el.selectionStart), toChars(el.value, el.selectionEnd));
+  };
+  for (const name of ["select", "keyup", "mouseup", "focus"]) el.addEventListener(name, report);
   el.addEventListener("focus", () => {
     if (restoring) return;
     openFields.set(ref, el.value);

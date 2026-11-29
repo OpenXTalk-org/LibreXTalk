@@ -285,3 +285,22 @@ set the script of field "B" to "on tabKey; put stay; end tabKey"
   await waitForMessage(page, "stay");
   assert.ok(await page.eval(`document.activeElement === document.querySelectorAll(".xt-field")[1]`), "B kept the focus");
 });
+
+test("find selects the match in the page, and the page reports a selection", { skip }, async () => {
+  const page = await pageWith(`
+create field "F"
+set the rect of field "F" to "20,20,260,60"
+put "héllo world" into field "F"
+create button "Which"
+set the rect of button "Which" to "20,80,140,108"
+set the script of button "Which" to "on mouseUp; put the selectedText; end mouseUp"
+find "world"
+`);
+  await page.waitFor(`(() => { const f = document.querySelector(".xt-field"); return f && f.value.slice(f.selectionStart, f.selectionEnd) === "world"; })()`, {
+    what: "world selected",
+  });
+  // The person selects "héllo" (5 characters); the engine is told.
+  await page.eval(`(() => { const f = document.querySelector(".xt-field"); f.focus(); f.setSelectionRange(0, 5); f.dispatchEvent(new Event("select")); })()`);
+  await page.click({ selector: ".xt-button", text: "Which" });
+  await waitForMessage(page, "héllo");
+});

@@ -25,6 +25,28 @@ pub enum BinOp {
     Pow,
 }
 
+/// What `select` selects (SEL-1): a chunk of a field, all its text, or
+/// the place before or after either.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SelectWhat {
+    /// `None` for `text of <field>`: all of it.
+    pub chunk: Option<(ChunkKind, Expr, Option<Expr>)>,
+    pub field: ObjSpec,
+    /// `before` (Some(false)) or `after` (Some(true)): an insertion point.
+    pub point: Option<bool>,
+}
+
+/// How `find` matches (FND-1).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum FindMode {
+    /// At the start of a word (plain `find`).
+    WordStart,
+    /// Anywhere (`find string`, `find chars`).
+    Anywhere,
+    /// Whole words (`find whole`, `find word`, `find words`).
+    Whole,
+}
+
 /// How `sort` orders (TXT-2).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum SortType {
@@ -475,6 +497,14 @@ pub enum StmtKind {
     Cancel(Expr),
     /// `beep [n]` (SND-1)
     Beep(Option<Expr>),
+    /// `select ...` (SEL-1): `None` for `select empty`.
+    Select(Option<SelectWhat>),
+    /// `find [whole | string | ...] <text> [in <field>]` (FND-1)
+    Find {
+        mode: FindMode,
+        text: Expr,
+        field: Option<ObjSpec>,
+    },
     /// `lock screen` (true) or `unlock screen` (false) (SCR-1)
     LockScreen(bool),
     /// `pass mouseUp`

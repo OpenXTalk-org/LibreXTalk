@@ -1212,6 +1212,85 @@ impl Parser {
                     delay,
                 })
             }
+            // `select empty`, `select text of field 1`, `select [before |
+            // after] char 2 to 5 of field 1` (SEL-1). Only with one of those
+            // next, so a handler named `select` still works.
+            "select"
+                if self.is_word_at(1, "empty")
+                    || self.is_word_at(1, "text")
+                    || self.is_word_at(1, "before")
+                    || self.is_word_at(1, "after")
+                    || self.word_at(1).and_then(chunk_kind_of).is_some() =>
+            {
+                self.pos += 1;
+                if self.is_word("empty") {
+                    self.pos += 1;
+                    return Ok(StmtKind::Select(None));
+                }
+                let point = if self.is_word("before") {
+                    self.pos += 1;
+                    Some(false)
+                } else if self.is_word("after") {
+                    self.pos += 1;
+                    Some(true)
+                } else {
+                    None
+                };
+                let chunk = if self.is_word("text") {
+                    self.pos += 1;
+                    None
+                } else {
+                    let kind = self.word_at(0).and_then(chunk_kind_of).ok_or_else(|| {
+                        self.err_here("Expected text, char, word, item, or line here")
+                    })?;
+                    self.pos += 1;
+                    let from = self.parse_primary()?;
+                    let to = if self.is_word("to") {
+                        self.pos += 1;
+                        Some(self.parse_primary()?)
+                    } else {
+                        None
+                    };
+                    Some((kind, from, to))
+                };
+                if !self.is_prep() {
+                    return Err(
+                        self.err_here("Expected 'of' here, as in: select word 2 of field 1")
+                    );
+                }
+                self.pos += 1;
+                let field = self.parse_object_operand()?;
+                Ok(StmtKind::Select(Some(SelectWhat {
+                    chunk,
+                    field,
+                    point,
+                })))
+            }
+            // `find [whole | string | chars | word | words | normal] <text>
+            // [in <field>]` (FND-1).
+            "find" if !self.is_line_end_at(1) => {
+                self.pos += 1;
+                let mode = match self.word_at(0).map(str::to_lowercase).as_deref() {
+                    Some("whole" | "word" | "words") => FindMode::Whole,
+                    Some("string" | "chars" | "characters") => FindMode::Anywhere,
+                    Some("normal") => FindMode::WordStart,
+                    _ => FindMode::WordStart,
+                };
+                if matches!(
+                    self.word_at(0).map(str::to_lowercase).as_deref(),
+                    Some("whole" | "word" | "words" | "string" | "chars" | "characters" | "normal")
+                ) {
+                    self.pos += 1;
+                }
+                let text = self.parse_expr()?;
+                let field = if self.is_word("in") {
+                    self.pos += 1;
+                    Some(self.parse_object_operand()?)
+                } else {
+                    None
+                };
+                Ok(StmtKind::Find { mode, text, field })
+            }
             // `beep` or `beep 3` (SND-1).
             "beep" => {
                 self.pos += 1;
@@ -2253,6 +2332,14 @@ impl Parser {
                 | "clickh"
                 | "clickv"
                 | "mouse"
+                | "selectedtext"
+                | "selectedchunk"
+                | "selectedline"
+                | "selectedfield"
+                | "foundtext"
+                | "foundchunk"
+                | "foundline"
+                | "foundfield"
         ) {
             self.pos += 1;
             return Ok(Expr::The(name));

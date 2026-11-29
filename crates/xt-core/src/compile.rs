@@ -128,6 +128,15 @@ pub enum Op {
     /// Pop the data and the formats; decode into these variables and push
     /// how many were filled (BIN-11).
     BinaryDecode(Vec<String>),
+    /// `select`: pops the field, then the range ends (as `has_to` and
+    /// `chunk` say) (SEL-1). `None` for `select empty`.
+    Select(Option<(Option<ChunkKind>, bool, Option<bool>)>),
+    /// `find`: pops the field (if any) and the text; pushes the new and
+    /// old card for `closeCard` and `openCard`, as `GoTo` does (FND-1).
+    Find {
+        mode: FindMode,
+        in_field: bool,
+    },
     /// Beep, popping how many times if `true` (SND-1).
     Beep(bool),
     /// Set the lockScreen (SCR-1).
@@ -783,6 +792,37 @@ impl Compiler {
                         self.emit(Op::SendLater(*unit));
                     }
                 }
+            }
+            StmtKind::Select(what) => match what {
+                None => {
+                    self.emit(Op::Select(None));
+                }
+                Some(w) => {
+                    let (kind, has_to) = match &w.chunk {
+                        Some((kind, from, to)) => {
+                            self.expr(from);
+                            if let Some(t) = to {
+                                self.expr(t);
+                            }
+                            (Some(*kind), to.is_some())
+                        }
+                        None => (None, false),
+                    };
+                    self.obj_spec(&w.field);
+                    self.emit(Op::Select(Some((kind, has_to, w.point))));
+                }
+            },
+            StmtKind::Find { mode, text, field } => {
+                self.expr(text);
+                if let Some(f) = field {
+                    self.obj_spec(f);
+                }
+                self.emit(Op::Find {
+                    mode: *mode,
+                    in_field: field.is_some(),
+                });
+                self.emit(Op::SendSystem("closeCard".to_string()));
+                self.emit(Op::SendSystem("openCard".to_string()));
             }
             StmtKind::Beep(times) => {
                 if let Some(t) = times {

@@ -14,8 +14,8 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use crate::ast::{
-    handler_key, BinOp, ChunkKind, DialogForm, EachWhat, Expr, ItemProp, ObjKind, Ordinal,
-    Placement, PropHandler, SortType, StmtKind, TypeCheck, WaitUnit,
+    handler_key, BinOp, ChunkKind, DialogForm, EachWhat, Expr, FindMode, ItemProp, ObjKind,
+    Ordinal, Placement, PropHandler, SortType, StmtKind, TypeCheck, WaitUnit,
 };
 use crate::builtins;
 use crate::chunk::{self, Selector};
@@ -413,6 +413,15 @@ pub struct Interpreter {
     mouse_loc: (i64, i64),
     click_loc: (i64, i64),
     mouse_down: bool,
+    /// The selected text (SEL-1): a field and a range of characters,
+    /// counted from 0, the end not included. Kept from the backend and set
+    /// by `select` and `find`; `selection_seq` counts the times a script
+    /// set it, so the backend knows to show it.
+    selection: Option<(ObjId, usize, usize)>,
+    selection_seq: u64,
+    /// What the last `find` found (FND-1): field and range, for
+    /// `the foundText` and to go on from there.
+    found: Option<(ObjId, usize, usize)>,
     reply: Option<HostReply>,
 }
 
@@ -464,6 +473,9 @@ impl Interpreter {
             mouse_loc: (0, 0),
             click_loc: (0, 0),
             mouse_down: false,
+            selection: None,
+            selection_seq: 0,
+            found: None,
             reply: None,
         }
     }
@@ -709,6 +721,16 @@ impl Interpreter {
                 "clickh" => self.push(self.click_loc.0.to_string()),
                 "clickv" => self.push(self.click_loc.1.to_string()),
                 "mouse" => self.push(if self.mouse_down { "down" } else { "up" }),
+                "selectedtext" | "selectedchunk" | "selectedline" | "selectedfield" => {
+                    let what = &name["selected".len()..];
+                    let v = self.describe_range(self.selection, what);
+                    self.push(v);
+                }
+                "foundtext" | "foundchunk" | "foundline" | "foundfield" => {
+                    let what = &name["found".len()..];
+                    let v = self.describe_range(self.found, what);
+                    self.push(v);
+                }
                 "numberformat" => {
                     let v = self.frame_mut().number_format.pattern().to_string();
                     self.push(v);
@@ -1549,6 +1571,83 @@ impl Interpreter {
                 }
                 let handler = compile_handler("<do>", &[], &script.main);
                 self.push_borrowing_frame(handler, false)?;
+            }
+            Op::Select(what) => {
+                let Some((kind, has_to, point)) = what else {
+                    self.selection = None;
+                    self.selection_seq += 1;
+                    return Ok(Flow::Continue);
+                };
+                let reference = self.pop()?;
+                let field = self.world.lookup_ref(&reference)?;
+                self.require_field(field)?;
+                let text = self.world.get_prop(field, "text")?;
+                let (mut a, mut b) = match kind {
+                    None => (0, text.chars().count()),
+                    Some(kind) => {
+                        let to = if has_to { Some(self.pop()?) } else { None };
+                        let from = to_index(&self.pop()?)?;
+                        let to = match to {
+                            Some(t) => to_index(&t)?,
+                            None => from,
+                        };
+                        let spans = chunk::spans(&text, kind, &self.item_delimiter);
+                        let pick = |i: i64| spans.get((i - 1).max(0) as usize).copied();
+                        let (Some(s), Some(e)) = (pick(from), pick(to)) else {
+                            return Err(XtError::new(
+                                "select: that chunk of the field does not exist",
+                            ));
+                        };
+                        // Byte offsets to character offsets.
+                        (text[..s.0].chars().count(), text[..e.1].chars().count())
+                    }
+                };
+                match point {
+                    Some(false) => b = a,
+                    Some(true) => a = b,
+                    None => {}
+                }
+                self.selection = Some((field, a, b));
+                self.selection_seq += 1;
+            }
+            Op::Find { mode, in_field } => {
+                let only = if in_field {
+                    let reference = self.pop()?;
+                    let f = self.world.lookup_ref(&reference)?;
+                    self.require_field(f)?;
+                    Some(f)
+                } else {
+                    None
+                };
+                let text = self.pop()?;
+                match self.find_text(&text, mode, only) {
+                    Some((field, a, b)) => {
+                        self.found = Some((field, a, b));
+                        self.selection = Some((field, a, b));
+                        self.selection_seq += 1;
+                        self.result = Value::default();
+                        // Go to the card it is on, as `go` does.
+                        let card = self.world.get(field).and_then(|f| {
+                            let p = f.parent?;
+                            match self.world.get(p)?.kind {
+                                ObjKind::Card => Some(p),
+                                _ => None,
+                            }
+                        });
+                        let (new_ref, old_ref) = match card {
+                            Some(c) => self.go_to(c)?,
+                            None => (String::new(), String::new()),
+                        };
+                        self.push(new_ref);
+                        self.push(old_ref);
+                    }
+                    None => {
+                        self.found = None;
+                        self.result = Value::from("not found");
+                        self.push(String::new());
+                        self.push(String::new());
+                    }
+                }
             }
             Op::Beep(counted) => {
                 let times = if counted {
@@ -2652,6 +2751,142 @@ impl Interpreter {
         self.click_loc = (x, y);
     }
 
+    /// The person selected text in a field (SEL-2): characters `start` to
+    /// `end`, counted from 0, `end` not included (an insertion point when
+    /// they are equal).
+    pub fn set_selection(
+        &mut self,
+        reference: &str,
+        start: usize,
+        end: usize,
+    ) -> Result<(), XtError> {
+        let field = self.world.lookup_ref(reference)?;
+        self.require_field(field)?;
+        let len = self.world.get_prop(field, "text")?.chars().count();
+        self.selection = Some((field, start.min(len), end.min(len).max(start.min(len))));
+        Ok(())
+    }
+
+    /// `field 1` for a card's own field, else its abbreviated id (`field
+    /// id 7`), so the text works as a reference (SEL-3).
+    fn field_name(&self, field: ObjId) -> String {
+        let own = self
+            .world
+            .get(field)
+            .and_then(|f| f.parent)
+            .is_some_and(|p| Some(p) == self.world.current_card);
+        if own {
+            format!("field {}", self.world.number_of(field))
+        } else {
+            self.world
+                .name_form(field, "abbreviated id")
+                .unwrap_or_default()
+        }
+    }
+
+    /// `the selectedText` and the rest, or `the foundText` and the rest
+    /// (SEL-3, FND-2), for a range in a field.
+    fn describe_range(&self, range: Option<(ObjId, usize, usize)>, what: &str) -> String {
+        let Some((field, a, b)) = range else {
+            return String::new();
+        };
+        let text = self.world.get_prop(field, "text").unwrap_or_default();
+        let name = self.field_name(field);
+        match what {
+            "text" => text.chars().skip(a).take(b - a).collect(),
+            "chunk" => format!("char {} to {b} of {name}", a + 1),
+            "line" => {
+                let line = text.chars().take(a).filter(|c| *c == '\n').count() + 1;
+                format!("line {line} of {name}")
+            }
+            _ => name,
+        }
+    }
+
+    /// Search the fields of every card, from the current one, wrapping
+    /// around once (FND-1). A repeated `find` starts just after the last
+    /// match and ends with the text before it. Returns the field and the
+    /// character range found.
+    fn find_text(
+        &self,
+        needle: &str,
+        mode: FindMode,
+        only: Option<ObjId>,
+    ) -> Option<(ObjId, usize, usize)> {
+        let needle: Vec<char> = needle.to_lowercase().chars().collect();
+        if needle.is_empty() {
+            return None;
+        }
+        let card = self.world.current_card?;
+        let stack = self.world.stack_of(card)?;
+        let cards = self.world.children_of_kind(stack, ObjKind::Card);
+        let start = cards.iter().position(|&c| c == card)?;
+        // Every field to search, in order, from the current card on.
+        let fields: Vec<ObjId> = cards[start..]
+            .iter()
+            .chain(&cards[..start])
+            .flat_map(|&c| self.fields_of(c))
+            .filter(|f| only.is_none_or(|o| o == *f))
+            .collect();
+        // Where to begin: after the last match, if it is among them.
+        let (first, offset) = match self.found {
+            Some((f, _, end)) => match fields.iter().position(|x| *x == f) {
+                Some(i) => (i, end),
+                None => (0, 0),
+            },
+            None => (0, 0),
+        };
+        let text_of = |f: ObjId| -> Vec<char> {
+            self.world
+                .get_prop(f, "text")
+                .unwrap_or_default()
+                .to_lowercase()
+                .chars()
+                .collect()
+        };
+        let search = |f: ObjId, from: usize, to: usize| -> Option<(ObjId, usize, usize)> {
+            let text = text_of(f);
+            (from..to.min(text.len()))
+                .find(|&at| {
+                    text[at..].starts_with(&needle) && matches_at(&text, at, needle.len(), mode)
+                })
+                .map(|at| (f, at, at + needle.len()))
+        };
+        let n = fields.len();
+        if n == 0 {
+            return None;
+        }
+        // The first field from the offset, every other field in turn, and
+        // last the start of the first field.
+        search(fields[first], offset, usize::MAX)
+            .or_else(|| (1..n).find_map(|k| search(fields[(first + k) % n], 0, usize::MAX)))
+            .or_else(|| search(fields[first], 0, offset))
+    }
+
+    /// The fields on a card in order: the background's, then the card's
+    /// own, going into groups as they come.
+    fn fields_of(&self, card: ObjId) -> Vec<ObjId> {
+        fn walk(world: &World, holder: ObjId, out: &mut Vec<ObjId>) {
+            for &child in world
+                .get(holder)
+                .map(|o| o.children.as_slice())
+                .unwrap_or(&[])
+            {
+                match world.get(child).map(|o| o.kind) {
+                    Some(ObjKind::Field) => out.push(child),
+                    Some(ObjKind::Group) => walk(world, child, out),
+                    _ => {}
+                }
+            }
+        }
+        let mut out = Vec::new();
+        if let Some(bg) = self.world.get(card).and_then(|c| c.background) {
+            walk(&self.world, bg, &mut out);
+        }
+        walk(&self.world, card, &mut out);
+        out
+    }
+
     /// The system switched between light and dark (THM-6): send
     /// `systemAppearanceChanged` to the current card, where its card,
     /// background, stack, or the standard library may handle it; nobody
@@ -3250,6 +3485,9 @@ impl Interpreter {
         view.set("card", self.view_of(card, false, dark)?);
         view.set("parts", self.parts_on(card, dark)?);
         view.set("windows", self.windows_view(dark)?);
+        // Counts the selections scripts made, so a backend shows each once
+        // and never overrides the person's own (SEL-2).
+        view.set("selectionSeq", Value::from(self.selection_seq.to_string()));
         Ok(Value::from(view))
     }
 
@@ -3382,6 +3620,12 @@ impl Interpreter {
             Value::from(self.world.ref_string(id).unwrap_or_default()),
         );
         item.set("kind", Value::from(kind_name(obj.kind)));
+        // The selected range of a field, in characters from 0 (SEL-2).
+        if let Some((field, a, b)) = self.selection {
+            if field == id {
+                item.set("selection", Value::from(format!("{a},{b}")));
+            }
+        }
         let mut props = self.world.properties(id)?;
         // An image's picture goes to the backend as a `data:` address, not
         // as bytes in the view (BIN-9).
@@ -4137,6 +4381,18 @@ fn sort_pieces(
         }
     });
     Ok(order.into_iter().map(|i| pieces[i].clone()).collect())
+}
+
+/// Does a match at `at` of `len` characters count, for this find mode
+/// (FND-1)? At the start of a word, or anywhere, or a whole word.
+fn matches_at(text: &[char], at: usize, len: usize, mode: FindMode) -> bool {
+    let starts_word = at == 0 || !text[at - 1].is_alphanumeric();
+    let ends_word = at + len >= text.len() || !text[at + len].is_alphanumeric();
+    match mode {
+        FindMode::Anywhere => true,
+        FindMode::WordStart => starts_word,
+        FindMode::Whole => starts_word && ends_word,
+    }
 }
 
 /// Does `text` pass `x is a <type>` (TYP-1)? As LiveCode does, as

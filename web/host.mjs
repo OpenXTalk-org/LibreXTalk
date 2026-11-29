@@ -59,6 +59,11 @@ export class BrowserHost {
     return this.engine.eventPassed();
   }
 
+  /** The person's selection in a field (SEL-2). */
+  setSelection(ref, start, end) {
+    return this.engine.setSelection(ref, start, end);
+  }
+
   /** The pointer's place and button (EVT-2). */
   setPointer(x, y, down, click = false) {
     return this.engine.setPointer(x, y, down, click);

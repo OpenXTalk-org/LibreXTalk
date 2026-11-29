@@ -5874,3 +5874,107 @@ fn a_stack_can_keep_the_arrow_keys_for_itself() {
         .unwrap();
     assert_eq!(host.out, vec!["moved right", "1"]);
 }
+
+// ----- selection and find (SEL-1 to SEL-3, FND-1, FND-2) ----------------------
+
+#[test]
+fn select_chooses_text_and_the_selected_functions_describe_it() {
+    let script = r#"
+create field "F"
+put "one two three" & return & "four five" into field "F"
+select word 2 of field "F"
+put the selectedText
+put the selectedChunk
+put the selectedLine && the selectedField
+select line 2 of field 1
+put the selectedText
+select after word 1 of field 1
+put the selectedChunk
+select text of field 1
+put the number of chars in the selectedText
+select empty
+put "[" & the selectedText & "]"
+"#;
+    assert_eq!(
+        run(script),
+        vec![
+            "two",
+            "char 5 to 7 of field 1",
+            "line 1 of field 1 field 1",
+            "four five",
+            "char 4 to 3 of field 1",
+            "23",
+            "[]"
+        ]
+    );
+}
+
+#[test]
+fn the_backend_reports_what_the_person_selected() {
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    interp
+        .run_source(
+            "create field \"F\"\nput \"héllo world\" into field \"F\"",
+            &mut host,
+        )
+        .unwrap();
+    interp
+        .set_selection("field id 3 of stack id 1", 6, 11)
+        .unwrap();
+    interp
+        .run_source("put the selectedText", &mut host)
+        .unwrap();
+    assert_eq!(host.out, vec!["world"]);
+}
+
+#[test]
+fn find_goes_to_the_card_and_selects_the_match() {
+    let script = r#"
+create field "Notes"
+put "apples and pears" into field "Notes"
+create card "Two"
+create field "Notes"
+put "a pearl of wisdom" into field "Notes"
+create card "Three"
+go first card
+find "pear"
+put the short name of this card && the foundText && the foundChunk
+find "pear"
+put the short name of this card && the foundChunk
+find whole "pear"
+put the result
+find string "ear"
+put the foundText && the selectedText && the foundLine
+find "zebra"
+put the result && "[" & the foundText & "]"
+"#;
+    assert_eq!(
+        run(script),
+        vec![
+            "card id 2 pear char 12 to 15 of field 1",
+            "Two char 3 to 6 of field 1",
+            "not found",
+            "ear ear line 1 of field 1",
+            "not found []"
+        ]
+    );
+}
+
+#[test]
+fn find_in_a_field_and_whole_words() {
+    let script = r#"
+create field "A"
+put "cat catalog" into field "A"
+create field "B"
+put "catalog" into field "B"
+find whole "catalog" in field "B"
+put the foundField && the foundChunk
+find whole "cat"
+put the foundChunk
+"#;
+    assert_eq!(
+        run(script),
+        vec!["field 2 char 1 to 7 of field 2", "char 1 to 3 of field 1"]
+    );
+}
