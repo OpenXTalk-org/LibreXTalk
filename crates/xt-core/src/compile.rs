@@ -125,6 +125,9 @@ pub enum Op {
     SendLater(WaitUnit),
     /// Pop a message id and cancel that timer (TMR-3).
     Cancel,
+    /// Pop the data and the formats; decode into these variables and push
+    /// how many were filled (BIN-11).
+    BinaryDecode(Vec<String>),
     /// Beep, popping how many times if `true` (SND-1).
     Beep(bool),
     /// Set the lockScreen (SCR-1).
@@ -1237,6 +1240,24 @@ impl Compiler {
                 self.expr(left);
                 self.expr(right);
                 self.emit(Op::Bin(*op));
+            }
+            // `binaryDecode(formats, data, tA, tB, ...)` writes into its
+            // variables, so it can't be an ordinary call (BIN-11).
+            Expr::Call { name, args }
+                if name.eq_ignore_ascii_case("binarydecode")
+                    && args.len() >= 3
+                    && args[2..].iter().all(|a| matches!(a, Expr::Var(_))) =>
+            {
+                self.expr(&args[0]);
+                self.expr(&args[1]);
+                let vars = args[2..]
+                    .iter()
+                    .filter_map(|a| match a {
+                        Expr::Var(v) => Some(v.clone()),
+                        _ => None,
+                    })
+                    .collect();
+                self.emit(Op::BinaryDecode(vars));
             }
             Expr::Call { name, args } => {
                 for a in args {

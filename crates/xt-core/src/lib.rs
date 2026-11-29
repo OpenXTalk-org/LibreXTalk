@@ -8,6 +8,7 @@
 
 mod ast;
 pub mod base64;
+mod binfmt;
 mod builtins;
 mod chunk;
 pub mod color;
