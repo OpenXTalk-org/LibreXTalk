@@ -60,9 +60,16 @@ export function describe(view) {
       width: stackRect.width,
       height: stackRect.height,
       name: view?.card?.props?.name ?? "",
+      ...cardColors(view?.card),
     },
     parts: (view?.parts ? Object.values(view.parts) : []).map((p) => describePart(p, 0, 0)),
   };
+}
+
+/** A card's surface and text colors, and its light or dark look (THM-5). */
+function cardColors(card) {
+  if (!card?.colors) return {};
+  return { background: card.colors.backcolor, color: card.colors.forecolor, appearance: card.appearance };
 }
 
 function describePart(part, originLeft, originTop) {
@@ -131,8 +138,11 @@ function describePart(part, originLeft, originTop) {
       d.tag = "div";
       const style = String(props.style ?? "rectangle").toLowerCase();
       const line = Number(props.linesize ?? 1);
-      d.style.border = `${Number.isFinite(line) ? line : 1}px solid ${cssColor(props.forecolor) || "currentColor"}`;
-      const fill = cssColor(props.backcolor);
+      // The outline is the effective foreColor; the fill only a backColor
+      // the graphic sets itself (an unfilled graphic shows what's behind).
+      const stroke = part.colors?.forecolor || cssColor(props.forecolor) || "currentColor";
+      d.style.border = `${Number.isFinite(line) ? line : 1}px solid ${stroke}`;
+      const fill = props.backcolor ? part.colors?.backcolor || cssColor(props.backcolor) : "";
       if (fill) d.style.background = fill;
       if (style === "oval") d.style.borderRadius = "50%";
       if (style === "roundrect") d.style.borderRadius = "8px";
@@ -145,7 +155,53 @@ function describePart(part, originLeft, originTop) {
     default:
       d.tag = "div";
   }
+  applyColors(d, part);
   return d;
+}
+
+/**
+ * Draw with the engine's resolved colors (THM-5): each part's eight colors
+ * come inherited or from the light or dark theme, as #RRGGBB[AA], so the
+ * page never decides a color itself. `color-scheme` follows the part's
+ * appearance, so native checkboxes, scrollbars, and carets match.
+ */
+function applyColors(d, part) {
+  const c = part.colors;
+  if (!c) return;
+  const props = part.props ?? {};
+  d.appearance = part.appearance;
+  d.style.colorScheme = part.appearance;
+  d.vars = {};
+  switch (part.kind) {
+    case "button":
+      d.style.color = c.forecolor;
+      d.style.accentColor = c.hilitecolor;
+      // Tabs draw themselves from these (the tab strip has no face).
+      d.vars["--xt-face"] = c.backcolor;
+      d.vars["--xt-text"] = c.forecolor;
+      d.vars["--xt-border"] = c.bordercolor;
+      if (d.menuMode === "tabbed") break;
+      if (!d.input) {
+        d.style.background = d.pressed ? c.hilitecolor : c.backcolor;
+        d.style.borderColor = c.bordercolor;
+      }
+      break;
+    case "field":
+      d.style.background = c.backcolor;
+      d.style.color = c.forecolor;
+      d.style.borderColor = c.bordercolor;
+      d.style.caretColor = c.forecolor;
+      d.vars["--xt-selection"] = c.hilitecolor;
+      break;
+    case "scrollbar":
+      d.style.accentColor = c.hilitecolor;
+      break;
+    case "group":
+      // A group is see-through unless it sets its own backColor.
+      d.style.color = c.forecolor;
+      if (props.backcolor) d.style.background = c.backcolor;
+      break;
+  }
 }
 
 /**
@@ -165,6 +221,9 @@ function buildCard(doc, card, parts, events) {
   cardEl.dataset.ref = card.ref;
   cardEl.style.width = `${card.width}px`;
   cardEl.style.height = `${card.height}px`;
+  if (card.background) cardEl.style.background = card.background;
+  if (card.color) cardEl.style.color = card.color;
+  if (card.appearance) cardEl.style.colorScheme = card.appearance;
   cardEl.addEventListener("click", (e) => {
     if (e.target === cardEl) events.send(card.ref, "mouseUp");
   });
@@ -223,7 +282,8 @@ export function describeWindows(view) {
           width: content.width + 2 * border,
           height: content.height + above + 2 * border,
         },
-        card: { ref: w.card?.ref ?? "", width: content.width, height: content.height, name: w.card?.props?.name ?? "" },
+        card: { ref: w.card?.ref ?? "", width: content.width, height: content.height, name: w.card?.props?.name ?? "", ...cardColors(w.card) },
+        appearance: w.appearance === "dark" ? "dark" : "light",
         menubar,
         parts: (w.parts ? Object.values(w.parts) : []).map((p) => describePart(p, 0, 0)),
       };
@@ -311,7 +371,9 @@ function buildWindow(doc, w, events, screenSize) {
   // Plain <div>s, so the hosting page's styles for <section> and <header>
   // never leak into the frame; ARIA roles say what they are.
   const frame = doc.createElement("div");
-  frame.className = `xt-window xt-mode-${w.mode}${w.top ? " xt-top" : ""}`;
+  // The frame looks light or dark with its own stack (THM-4), not only
+  // with the browser.
+  frame.className = `xt-window xt-mode-${w.mode} xt-${w.appearance ?? "light"}${w.top ? " xt-top" : ""}`;
   frame.dataset.ref = w.ref;
   frame.setAttribute("role", w.mode === "modal" ? "dialog" : "region");
   frame.setAttribute("aria-label", w.title);
@@ -664,6 +726,7 @@ function build(doc, d, events) {
     width: `${d.box.width}px`,
     height: `${d.box.height}px`,
   });
+  for (const [name, value] of Object.entries(d.vars ?? {})) el.style.setProperty(name, value);
   el.hidden = !d.visible;
   switch (d.kind) {
     case "button":

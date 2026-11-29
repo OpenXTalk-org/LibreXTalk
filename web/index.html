@@ -78,6 +78,13 @@
   #screen-view { position: relative; height: 480px; overflow: hidden; border-radius: 6px;
     background: var(--desk); }
   .xt-screen { position: absolute; inset: 0; }
+  /* A window frame follows its stack's appearance (THM-4). */
+  .xt-window.xt-light { --win-border: #b7b7bb; --win-title-bg: #e6e6e8; --win-title-fg: #2d2d30;
+    --win-title-bg-inactive: #f3f3f4; --win-title-fg-inactive: #8e8e93; --win-button: rgb(0 0 0 / .08);
+    --win-button-hover: rgb(0 0 0 / .16); color-scheme: light; }
+  .xt-window.xt-dark { --win-border: #4a4a4f; --win-title-bg: #3a3a3d; --win-title-fg: #f2f2f4;
+    --win-title-bg-inactive: #2c2c2e; --win-title-fg-inactive: #8e8e93; --win-button: rgb(255 255 255 / .1);
+    --win-button-hover: rgb(255 255 255 / .2); color-scheme: dark; }
   .xt-window { position: absolute; display: flex; flex-direction: column; border: 1px solid var(--win-border);
     border-radius: 9px 9px 3px 3px; background: var(--win-bg); box-shadow: 0 2px 12px rgb(0 0 0 / .22); overflow: hidden; }
   .xt-window.xt-top { box-shadow: 0 4px 22px rgb(0 0 0 / .34); }
@@ -117,17 +124,21 @@
   .xt-menu-shortcut { color: var(--muted); font-size: 12px; }
   .xt-menu-item:hover:not(:disabled) .xt-menu-shortcut { color: inherit; }
   .xt-menu-separator { height: 1px; margin: 4px 6px; background: var(--line); }
-  .xt-part[role=tablist] { display: flex; gap: 2px; align-items: end; border: 0; border-bottom: 1px solid #b8b8be;
+  .xt-part[role=tablist] { display: flex; gap: 2px; align-items: end; border: 0; border-bottom: 1px solid var(--xt-border, #b8b8be);
     border-radius: 0; background: none; padding: 0; }
-  .xt-tab { border: 1px solid #b8b8be; border-bottom: 0; border-radius: 6px 6px 0 0; background: #ececef; color: #1d1d1f;
-    padding: 3px 12px; font: inherit; }
-  .xt-tab[aria-selected=true] { background: #ffffff; font-weight: 600; }
-  .xt-card { color-scheme: light; position: relative; background: var(--card-bg, #ffffff); color: #1d1d1f; border: 1px solid var(--line); border-radius: 4px; box-shadow: 0 1px 3px rgb(0 0 0 / .08); margin: 0 auto; }
+  .xt-tab { border: 1px solid var(--xt-border, #b8b8be); border-bottom: 0; border-radius: 6px 6px 0 0;
+    background: var(--xt-face, #ececef); color: var(--xt-text, #1d1d1f); padding: 3px 12px; font: inherit; }
+  /* The chosen tab joins the card: Canvas is the light or dark surface. */
+  .xt-tab[aria-selected=true] { background: Canvas; color: CanvasText; font-weight: 600; }
+  /* Cards and parts get their colors from the engine (THM-5); these are only
+     what shows before the engine has answered. */
+  .xt-card { position: relative; background: #ffffff; color: #1d1d1f; border: 1px solid var(--line); border-radius: 4px; box-shadow: 0 1px 3px rgb(0 0 0 / .08); margin: 0 auto; }
   .xt-part { position: absolute; box-sizing: border-box; margin: 0; font: 13px system-ui, -apple-system, "Segoe UI", sans-serif; }
   .xt-button:not(label) { border: 1px solid #b8b8be; border-radius: 6px; background: #f6f6f8; color: #1d1d1f; padding: 0 6px; }
   .xt-button.xt-hilite { background: var(--accent); color: var(--accent-text); }
   label.xt-button { display: flex; align-items: center; gap: 4px; }
   .xt-field { border: 1px solid #b8b8be; border-radius: 3px; background: #ffffff; color: #1d1d1f; padding: 3px; resize: none; }
+  .xt-field::selection { background: var(--xt-selection, Highlight); }
   .xt-image:not(img) { border: 1px dashed #b8b8be; }
   .xt-group { border: 1px dotted #c8c8cc; }
   .card-name { color: var(--muted); font-size: 13px; margin-left: 8px; font-weight: normal; text-transform: none; letter-spacing: 0; }

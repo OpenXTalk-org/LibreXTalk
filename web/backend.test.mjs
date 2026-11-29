@@ -56,7 +56,8 @@ set the visible of graphic "Dot" to false
   assert.equal(byName.Level.value, 40);
   assert.equal(byName.Level.vertical, true);
   assert.equal(byName.Dot.style.borderRadius, "50%");
-  assert.equal(byName.Dot.style.background, "rgb(255 0 0 / 1)");
+  // The engine resolves every color to hex (THM-5).
+  assert.equal(byName.Dot.style.background, "#FF0000");
   assert.equal(byName.Dot.visible, false);
 });
 
@@ -302,4 +303,47 @@ set the enabled of menuItem "Copy" of menu "Edit" to false
   assert.deepEqual(findShortcut(view, "v"), { ref: w.menubar[0].ref, choice: "2" });
   assert.equal(findShortcut(view, "c"), null, "a disabled item has no shortcut");
   assert.equal(findShortcut(view, "x"), null);
+});
+
+test("cards and parts are drawn with the engine's light theme colors", async () => {
+  const { e } = await engineWith(`
+create button "B"
+set the rect of button "B" to "10,10,90,34"
+create field "F"
+set the rect of field "F" to "10,40,190,90"
+`);
+  const [w] = describeWindows(e.view());
+  assert.equal(w.appearance, "light");
+  assert.equal(w.card.background, "#FFFFFF");
+  assert.equal(w.card.color, "#1D1D1F");
+  const [button, field] = w.parts;
+  assert.equal(button.style.background, "#F0F0F2");
+  assert.equal(button.style.colorScheme, "light");
+  assert.equal(field.style.background, "#FFFFFF");
+  assert.equal(field.vars["--xt-selection"], "#B3D1FF");
+});
+
+test("a dark stack draws dark, and set colors win over the theme", async () => {
+  const { e } = await engineWith(`
+create button "B"
+create field "F"
+set the stackAppearance of this stack to "dark"
+set the backColor of button "B" to "navy"
+`);
+  const [w] = describeWindows(e.view());
+  assert.equal(w.appearance, "dark");
+  assert.equal(w.card.background, "#1E1E20");
+  const [button, field] = w.parts;
+  assert.equal(button.style.background, "#000080", "navy, as hex");
+  assert.equal(button.style.color, "#ECECF0");
+  assert.equal(field.style.background, "#2A2A2D");
+  assert.equal(field.style.colorScheme, "dark");
+});
+
+test("a system stack follows the host's appearance", async () => {
+  const { e } = await engineWith(`create button "B"`);
+  e.setHostInfo({ appearance: "dark" });
+  const [w] = describeWindows(e.view());
+  assert.equal(w.appearance, "dark");
+  assert.equal(w.card.background, "#1E1E20");
 });
