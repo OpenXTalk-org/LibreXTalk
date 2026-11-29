@@ -23,6 +23,8 @@ wait while <condition>
 
 ## Description
 
+LiveCode's `with messages` may follow any form; it changes nothing, because events are always handled while a script waits (CTL-10).
+
 Ticks (a sixtieth of a second) are the default unit.
 
 ## Examples

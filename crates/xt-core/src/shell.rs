@@ -35,6 +35,8 @@ const SHELLS: &[&str] = &[
     "powershell",
     "pwsh",
     "cmd",
+    // AppleScript, through osascript on macOS (R6).
+    "applescript",
 ];
 
 /// Names accepted after `as` in `do ... as <name>`.
@@ -62,6 +64,12 @@ fn command_for(shell: &str, script: &str) -> Result<Command, XtError> {
             }
         }
         "cmd" => ("cmd", "/C"),
+        "applescript" => {
+            if !cfg!(target_os = "macos") {
+                return Err(XtError::new("AppleScript runs only on macOS"));
+            }
+            ("osascript", "-e")
+        }
         "powershell" | "pwsh" => (lower.as_str(), "-Command"),
         "bash" | "zsh" | "dash" | "ksh" | "fish" | "csh" | "tcsh" => (lower.as_str(), "-c"),
         _ => return Err(XtError::new(format!("Unknown shell '{shell}'"))),

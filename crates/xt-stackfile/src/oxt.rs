@@ -78,6 +78,7 @@ pub fn read_script_only(bytes: &[u8]) -> Result<PartNode, XtError> {
         kind: "stack".to_string(),
         id: 1,
         script: script.to_string(),
+        imported: true,
         ..PartNode::default()
     };
     stack.props.push(("name".to_string(), Value::from(name)));
@@ -179,14 +180,790 @@ pub fn read_header(bytes: &[u8]) -> Result<Header, XtError> {
     })
 }
 
-/// A binary stack (OXT-2): the header is read, so the version is known;
-/// reading its objects is not built yet.
+/// A binary stack (OXT-5): its stack, cards, backgrounds, and controls,
+/// mapped onto libreXTalk's parts, with notes for what isn't kept. Format
+/// 7000 and later (UTF-8 strings); older formats are refused for now.
+/// Bits the document doesn't number come from observation
+/// (`docs/design/oxt-import.md` 3a).
 pub fn read_binary(bytes: &[u8]) -> Result<PartNode, XtError> {
     let header = read_header(bytes)?;
-    Err(XtError::new(format!(
-        "This is an OpenXTalk or LiveCode stack (file format {}). Reading the objects of binary stacks isn't built yet; script-only stacks (.livecodescript, .oxtscript) open now",
-        header.version
-    )))
+    if header.version < 7000 {
+        return Err(XtError::new(format!(
+            "This stack uses file format {}; libreXTalk reads format 7000 and later so far. Save it again in a recent OpenXTalk to update it",
+            header.version
+        )));
+    }
+    let mut r = Reader::new(bytes);
+    r.pos = header.stack_at;
+    let mut cx = Cx {
+        version: header.version,
+        notes: Vec::new(),
+        fonts: Vec::new(),
+        stopped_early: false,
+    };
+    let mut stack = read_stack(&mut r, &mut cx)?;
+    // What follows must be a substack or the end byte, last in the file:
+    // anything else means a record was misread, and the import stops
+    // rather than drop the rest silently.
+    let at_end = r.peek() == Some(0) && r.pos + 1 == bytes.len();
+    if !at_end && r.peek() != Some(3) && !cx.stopped_early {
+        return Err(XtError::new(format!(
+            "libreXTalk couldn't read this whole stack (stopped at byte {} of {}, record {:?}); nothing was opened rather than open part of it",
+            r.pos,
+            bytes.len(),
+            r.peek()
+        )));
+    }
+    // Substacks follow the mainstack; libreXTalk has none yet.
+    if r.peek() == Some(3) {
+        cx.notes
+            .push("The stack's substacks aren't kept: libreXTalk has no substacks yet".to_string());
+    }
+    dedup(&mut cx.notes);
+    stack.notes = cx.notes;
+    stack.imported = true;
+    sort_props(&mut stack);
+    Ok(stack)
+}
+
+/// Properties in name order, as every PartNode keeps them.
+fn sort_props(node: &mut PartNode) {
+    node.props.sort_by(|a, b| a.0.cmp(&b.0));
+    for child in &mut node.children {
+        sort_props(child);
+    }
+}
+
+/// What reading one file needs to remember.
+struct Cx {
+    version: u32,
+    notes: Vec<String>,
+    /// The stack's font table: (font, size, style).
+    fonts: Vec<(String, u16, u16)>,
+    /// Reading stopped on purpose (at clips, which aren't read yet).
+    stopped_early: bool,
+}
+
+fn dedup(notes: &mut Vec<String>) {
+    let mut seen = std::collections::HashSet::new();
+    notes.retain(|n| seen.insert(n.clone()));
+}
+
+/// The common header every object record starts with (after its tag).
+struct Common {
+    id: u32,
+    name: String,
+    flags: u32,
+    font: Option<u16>,
+    script: String,
+    /// The eight colors by property name, as `#RRGGBB` or a color name.
+    colors: Vec<(&'static str, String)>,
+    rect: [i32; 4],
+}
+
+const COLOR_NAMES: [&str; 8] = [
+    "forecolor",
+    "backcolor",
+    "hilitecolor",
+    "bordercolor",
+    "topcolor",
+    "bottomcolor",
+    "shadowcolor",
+    "focuscolor",
+];
+
+fn bit(flags: u32, n: u32) -> bool {
+    flags & (1 << n) != 0
+}
+
+fn read_common(r: &mut Reader, cx: &mut Cx) -> Result<Common, XtError> {
+    let id = r.u32()?;
+    let name = r.string()?;
+    let flags = r.u32()?;
+    let font = if bit(flags, 3) {
+        let index = r.u16()?;
+        r.u16()?; // textHeight
+        Some(index)
+    } else {
+        None
+    };
+    let script = if bit(flags, 4) {
+        r.string()?
+    } else {
+        String::new()
+    };
+    let dflags = r.u16()?;
+    let count = r.u16()?;
+    let mut colors = Vec::new();
+    let which: Vec<usize> = (0..8).filter(|b| dflags & (1 << b) != 0).collect();
+    for k in 0..count as usize {
+        let (red, green, blue) = (r.u16()?, r.u16()?, r.u16()?);
+        let named = r.string()?;
+        let value = if named.is_empty() {
+            format!("#{:02X}{:02X}{:02X}", red >> 8, green >> 8, blue >> 8)
+        } else {
+            named
+        };
+        if let Some(&b) = which.get(k) {
+            colors.push((COLOR_NAMES[b], value));
+        }
+    }
+    if dflags >> 8 != 0 {
+        cx.notes
+            .push("Patterns aren't kept: libreXTalk draws colors only".to_string());
+    }
+    let word = r.u16()?;
+    let af = u32::from(word >> 4) << 4;
+    for _ in 0..(word & 15) {
+        r.u32()?;
+    }
+    let left = r.u16()? as i16 as i32;
+    let top = r.u16()? as i16 as i32;
+    let width = i32::from(r.u16()?);
+    let height = i32::from(r.u16()?);
+    if bit(af, 14) {
+        r.u8()?;
+    }
+    if bit(af, 13) {
+        r.u8()?;
+    }
+    if bit(af, 12) {
+        let tip = r.string()?;
+        if !tip.is_empty() {
+            cx.notes.push("Tooltips aren't kept yet".to_string());
+        }
+    }
+    if bit(af, 11) {
+        r.u16()?;
+    }
+    if bit(af, 10) {
+        r.u8()?;
+    }
+    if bit(af, 4) {
+        let n = r.u32()? as usize;
+        let block = r.take(n)?;
+        read_extended(block, cx)?;
+    }
+    if bit(af, 5) {
+        r.u8()?;
+    }
+    r.u8()?; // the restrictions byte, ignored as the document says
+    Ok(Common {
+        id,
+        name,
+        flags,
+        font,
+        script,
+        colors,
+        rect: [left, top, left + width, top + height],
+    })
+}
+
+/// A section tag inside an extended block: (flags, length).
+fn read_tag(r: &mut Reader) -> Result<(u32, usize), XtError> {
+    let w1 = r.u32()?;
+    if w1 & 0x8000_0000 == 0 {
+        return Ok((w1 & 0xFF, ((w1 >> 8) & 0x7F_FFFF) as usize));
+    }
+    let w2 = r.u32()?;
+    let flags = (w1 & 0xFF) | ((w2 & 0xFF_FFFF) << 8);
+    let length = ((w1 >> 8) & 0x7F_FFFF) | ((w2 & 0xFF00_0000) >> 1);
+    Ok((flags, length as usize))
+}
+
+/// The extended block: the type section is skipped; the object section is
+/// checked for what libreXTalk can't keep (a behavior, effects, themes).
+fn read_extended(block: &[u8], cx: &mut Cx) -> Result<(), XtError> {
+    let mut r = Reader::new(block);
+    if block.len() < 4 {
+        return Ok(());
+    }
+    let (_, length) = read_tag(&mut r)?;
+    r.take(length)?;
+    if r.pos + 4 > block.len() {
+        return Ok(());
+    }
+    let (flags, _) = read_tag(&mut r)?;
+    if flags & (1 << 1) != 0 {
+        cx.notes
+            .push("Behaviors aren't kept: libreXTalk has no behaviors yet".to_string());
+    }
+    if flags & (1 << 2) != 0 {
+        cx.notes
+            .push("Graphic effects (shadows, glows) aren't kept".to_string());
+    }
+    Ok(())
+}
+
+/// A string property, set when it isn't empty.
+fn set(node: &mut PartNode, name: &str, value: impl Into<String>) {
+    let value = value.into();
+    if !value.is_empty() {
+        node.props.push((name.to_string(), Value::from(value)));
+    }
+}
+
+/// A new node of a kind from an object's common header.
+fn node_of(kind: &str, c: &Common, cx: &Cx) -> PartNode {
+    let mut node = PartNode {
+        kind: kind.to_string(),
+        id: i64::from(c.id),
+        script: c.script.clone(),
+        ..PartNode::default()
+    };
+    set(&mut node, "name", c.name.clone());
+    if kind != "card" && kind != "background" {
+        set(
+            &mut node,
+            "rect",
+            format!("{},{},{},{}", c.rect[0], c.rect[1], c.rect[2], c.rect[3]),
+        );
+    }
+    if !bit(c.flags, 11) && kind != "stack" && kind != "card" {
+        set(&mut node, "visible", "false");
+    }
+    if bit(c.flags, 12) {
+        set(&mut node, "enabled", "false");
+    }
+    for (prop, value) in &c.colors {
+        set(&mut node, prop, value.clone());
+    }
+    if let Some((font, size, style)) = c.font.and_then(|i| cx.fonts.get(i as usize)) {
+        if matches!(kind, "button" | "field") {
+            set(&mut node, "textfont", font.clone());
+            if *size != 0 {
+                set(&mut node, "textsize", size.to_string());
+            }
+        }
+        let _ = style;
+    }
+    node
+}
+
+/// The custom property sets after an object's tail (OT_CUSTOM records). The
+/// unnamed set's keys become custom properties; a named set is kept as one
+/// array property named after it, so nothing is lost.
+fn read_props(r: &mut Reader, node: &mut PartNode) -> Result<(), XtError> {
+    while r.peek() == Some(24) {
+        r.u8()?;
+        let set_name = r.string()?;
+        let value = read_typed_value(r)?;
+        if set_name.is_empty() {
+            if let Value::Array(a) = &value {
+                for key in a.keys() {
+                    let v = a.get(key).cloned().unwrap_or_default();
+                    node.props.push((key.to_lowercase(), v));
+                }
+            }
+        } else if !matches!(&value, Value::Array(a) if a.is_empty()) {
+            node.props.push((set_name.to_lowercase(), value));
+        }
+    }
+    Ok(())
+}
+
+fn read_stack(r: &mut Reader, cx: &mut Cx) -> Result<PartNode, XtError> {
+    if r.u8()? != 3 {
+        return Err(corrupted());
+    }
+    let c = read_common(r, cx)?;
+    r.take(4)?; // two empty legacy strings
+    r.u32()?; // icon id
+    let title = if bit(c.flags, 25) {
+        r.string()?
+    } else {
+        String::new()
+    };
+    if bit(c.flags, 21) {
+        let decorations = r.u16()?;
+        // A custom window shape adds its id (the shape bit is not known yet).
+        let _ = decorations;
+    }
+    if bit(c.flags, 24) {
+        r.take(8)?; // minimum and maximum width and height
+    }
+    let externals = r.string()?;
+    if !externals.is_empty() {
+        cx.notes
+            .push("Externals aren't kept: libreXTalk loads extensions its own way".to_string());
+    }
+    let fonts = r.u16()?;
+    for _ in 0..fonts {
+        let size = r.u16()? & 0x7FFF;
+        let style = r.u16()?;
+        let mut font = r.string()?;
+        if let Some(stripped) = font.strip_suffix(",unicode") {
+            font = stripped.to_string();
+        }
+        cx.fonts.push((font, size, style));
+    }
+    if bit(c.flags, 31) {
+        r.string()?; // stackFiles
+    }
+    let menubar = if bit(c.flags, 17) {
+        r.string()?
+    } else {
+        String::new()
+    };
+    if bit(c.flags, 5) {
+        for _ in 0..3 {
+            r.take(6)?;
+            r.string()?;
+        }
+        r.u8()?;
+    }
+    let mut stack = node_of("stack", &c, cx);
+    set(&mut stack, "label", title);
+    set(&mut stack, "menubar", menubar);
+    if !bit(c.flags, 24) {
+        set(&mut stack, "resizable", "false");
+    }
+    read_props(r, &mut stack)?;
+
+    // Cards (with the ids of what sits on them), then the stack's controls.
+    let mut cards: Vec<(PartNode, Vec<u32>)> = Vec::new();
+    let mut controls: Vec<(PartNode, bool)> = Vec::new();
+    loop {
+        match r.peek() {
+            Some(4) => {
+                r.u8()?;
+                let cc = read_common(r, cx)?;
+                let mut card = node_of("card", &cc, cx);
+                if bit(cc.flags, 13) {
+                    // traversalOn is meaningless for a card; nothing to keep
+                }
+                read_props(r, &mut card)?;
+                let mut on = Vec::new();
+                while r.peek() == Some(7) {
+                    r.u8()?;
+                    on.push(r.u32()?);
+                }
+                cards.push((card, on));
+            }
+            Some(tag) if is_control_tag(tag) => {
+                controls.push(read_control(r, cx)?);
+            }
+            Some(20) | Some(21) => {
+                cx.notes.push(
+                    "Audio and video clips, and anything after them in the file, aren't read yet"
+                        .to_string(),
+                );
+                cx.stopped_early = true;
+                return Ok(assemble(stack, cards, controls, cx));
+            }
+            _ => break,
+        }
+    }
+    Ok(assemble(stack, cards, controls, cx))
+}
+
+fn is_control_tag(tag: u8) -> bool {
+    matches!(tag, 5 | 8 | 10 | 14 | 15 | 16 | 17 | 18 | 19 | 23 | 28)
+}
+
+/// Put cards and controls together the libreXTalk way: a group that is a
+/// background becomes the background of the cards that show it (the first
+/// one, if a card shows several); every other control goes on the card
+/// that shows it.
+fn assemble(
+    mut stack: PartNode,
+    cards: Vec<(PartNode, Vec<u32>)>,
+    controls: Vec<(PartNode, bool)>,
+    cx: &mut Cx,
+) -> PartNode {
+    let mut by_id: std::collections::HashMap<u32, (PartNode, bool)> = controls
+        .into_iter()
+        .map(|(node, background)| (node.id as u32, (node, background)))
+        .collect();
+    let mut backgrounds: Vec<PartNode> = Vec::new();
+    let mut card_nodes = Vec::new();
+    for (mut card, on) in cards {
+        let mut background_id = None;
+        for id in on {
+            let is_background = by_id.get(&id).map(|(_, b)| *b);
+            match is_background {
+                Some(true) => {
+                    if background_id.is_some() {
+                        cx.notes.push(
+                            "A card shows more than one background group; libreXTalk keeps the first as its background and drops the others from that card"
+                                .to_string(),
+                        );
+                        continue;
+                    }
+                    background_id = Some(i64::from(id));
+                    if let Some((group, _)) = by_id.remove(&id) {
+                        let mut bg = group;
+                        bg.kind = "background".to_string();
+                        bg.props.retain(|(k, _)| k != "rect" && k != "visible");
+                        backgrounds.push(bg);
+                    }
+                }
+                Some(false) => {
+                    if let Some((control, _)) = by_id.remove(&id) {
+                        card.children.push(control);
+                    }
+                }
+                None => {}
+            }
+        }
+        card.background = background_id;
+        card_nodes.push(card);
+    }
+    if !by_id.is_empty() {
+        cx.notes.push(format!(
+            "{} control(s) on no card weren't kept",
+            by_id.len()
+        ));
+    }
+    // libreXTalk cards need a background object only when they use one.
+    stack.children.extend(backgrounds);
+    stack.children.extend(card_nodes);
+    stack
+}
+
+/// One control record: (node, whether it is a background group).
+fn read_control(r: &mut Reader, cx: &mut Cx) -> Result<(PartNode, bool), XtError> {
+    let tag = r.u8()?;
+    let c = read_common(r, cx)?;
+    let f = c.flags;
+    match tag {
+        8 => {
+            let mut node = node_of("button", &c, cx);
+            // Bit 25 is F_HAS_ICONS (observed: an OXT stack with it alone
+            // has the five icon ids; bit 17, set with it by `set the icon`,
+            // adds no data).
+            if bit(f, 25) {
+                let ids = r.take(20)?;
+                if ids.iter().any(|&x| x != 0) {
+                    cx.notes.push("Button icons aren't kept yet".to_string());
+                }
+            }
+            if bit(f, 21) {
+                set(&mut node, "label", r.string()?);
+            }
+            if bit(f, 24) {
+                r.u16()?;
+            }
+            // Bit 22 is F_NO_MARGINS (observed): then no margins follow.
+            if !bit(f, 22) {
+                r.take(8)?;
+            }
+            r.string()?; // menuName
+            let menu = if bit(f, 23) { r.string()? } else { String::new() };
+            r.u8()?; // family and menuButton
+            let mode = r.u8()?;
+            let style = f & 7;
+            let (style_name, menu_mode) = match style {
+                0 => ("standard", None),
+                3 => ("checkbox", None),
+                5 => ("menu", Some(mode)),
+                other => {
+                    cx.notes.push(format!(
+                        "A button style libreXTalk doesn't know yet (style {other}) became standard"
+                    ));
+                    ("standard", None)
+                }
+            };
+            if style_name != "standard" {
+                set(&mut node, "style", style_name);
+            }
+            if let Some(m) = menu_mode {
+                if m != 0 {
+                    cx.notes.push(format!(
+                        "A menu button's mode (mode {m}) isn't understood yet and became pulldown"
+                    ));
+                }
+            }
+            set(&mut node, "text", menu);
+            if bit(f, 26) {
+                r.u16()?;
+            }
+            r.string()?; // acceleratorText
+            r.u16()?;
+            r.u8()?;
+            r.u8()?;
+            if !bit(f, 18) {
+                set(&mut node, "showname", "false");
+            }
+            read_props(r, &mut node)?;
+            let mut hilite = false;
+            while r.peek() == Some(9) {
+                r.u8()?;
+                let card = r.u32()?;
+                let h = r.u8()? != 0;
+                if card == 0 || !hilite {
+                    hilite = h;
+                }
+            }
+            if hilite {
+                set(&mut node, "hilite", "true");
+            }
+            Ok((node, false))
+        }
+        10 => {
+            let mut node = node_of("field", &c, cx);
+            r.take(10)?; // margins and firstIndent
+            if bit(f, 26) {
+                let n = r.u16()?;
+                r.take(2 * n as usize)?;
+            }
+            if bit(f, 18) {
+                set(&mut node, "locktext", "true");
+            }
+            read_props(r, &mut node)?;
+            let mut text: Option<String> = None;
+            while r.peek() == Some(11) {
+                r.u8()?;
+                let card = r.u32()?;
+                let mut lines = Vec::new();
+                while matches!(r.peek(), Some(12) | Some(26)) {
+                    lines.push(read_paragraph(r, cx)?);
+                }
+                if text.is_none() || card == 0 {
+                    text = Some(lines.join("\n"));
+                }
+            }
+            if let Some(t) = text {
+                set(&mut node, "text", t);
+            }
+            while r.peek() == Some(15) {
+                r.u8()?;
+                read_common(r, cx)?;
+                read_scrollbar_tail(r, f)?;
+                cx.notes.push("Field scrollbars aren't kept yet".to_string());
+            }
+            Ok((node, false))
+        }
+        5 => {
+            let mut node = node_of("group", &c, cx);
+            if bit(f, 21) {
+                set(&mut node, "label", r.string()?);
+            }
+            if bit(f, 19) {
+                r.take(8)?;
+            }
+            if bit(f, 25) {
+                r.take(8)?;
+            }
+            read_props(r, &mut node)?;
+            while r.peek().is_some_and(is_control_tag) {
+                let (child, _) = read_control(r, cx)?;
+                node.children.push(child);
+            }
+            if r.u8()? != 6 {
+                return Err(XtError::new("A group in the stack file isn't closed"));
+            }
+            // A group that isn't group-only (observed: bit 24 clear) is a
+            // background.
+            Ok((node, !bit(f, 24)))
+        }
+        14 => {
+            let mut node = node_of("image", &c, cx);
+            if bit(f, 16) {
+                set(&mut node, "filename", r.string()?);
+            } else {
+                read_image_data(r, f, &mut node, cx)?;
+            }
+            r.take(4)?; // xHot, yHot
+            if bit(f, 26) && r.u16()? != 0 {
+                cx.notes.push("Image rotation (angle) isn't kept yet".to_string());
+            }
+            read_props(r, &mut node)?;
+            Ok((node, false))
+        }
+        18 => {
+            let mut node = node_of("graphic", &c, cx);
+            r.u16()?; // angle
+            let line = r.u16()?;
+            if line != 1 {
+                set(&mut node, "linesize", line.to_string());
+            }
+            match f & 7 {
+                0 => {}
+                4 => {
+                    set(&mut node, "style", "oval");
+                    r.take(4)?;
+                }
+                other => {
+                    return Err(XtError::new(format!(
+                        "This stack has a graphic style libreXTalk can't read yet (style {other}; see docs/design/oxt-import.md, 3a)"
+                    )))
+                }
+            }
+            if bit(f, 20) {
+                let n = r.u16()?;
+                r.take(n as usize)?;
+                cx.notes.push("Dashed lines aren't kept yet".to_string());
+            }
+            if bit(f, 25) {
+                set(&mut node, "label", r.string()?);
+            }
+            read_props(r, &mut node)?;
+            Ok((node, false))
+        }
+        15 => {
+            let mut node = node_of("scrollbar", &c, cx);
+            let (thumb, start, end) = read_scrollbar_tail(r, f)?;
+            set(&mut node, "startvalue", start.clone());
+            set(&mut node, "endvalue", end.clone());
+            if let Some(t) = thumb {
+                // Stored scaled to 0-65535 across the range.
+                let (s, e) = (start.parse::<f64>().unwrap_or(0.0), end.parse::<f64>().unwrap_or(65535.0));
+                let value = s + f64::from(t) / 65535.0 * (e - s);
+                set(&mut node, "thumbposition", format_number(value.round()));
+            }
+            if c.rect[2] - c.rect[0] > c.rect[3] - c.rect[1] {
+                set(&mut node, "orientation", "horizontal");
+            }
+            read_props(r, &mut node)?;
+            Ok((node, false))
+        }
+        23 => {
+            let mut node = node_of("part", &c, cx);
+            node.part = Some("player".to_string());
+            set(&mut node, "filename", r.string()?);
+            let (start, end) = (r.u32()?, r.u32()?);
+            if start != u32::MAX || end != u32::MAX {
+                cx.notes.push("A player's start and end times aren't kept yet".to_string());
+            }
+            let rate = r.u32()? as i32;
+            let rate = f64::from(rate) / 2_147_483_647.0 * 10.0;
+            if (rate - 1.0).abs() > 0.001 {
+                set(&mut node, "playrate", format_number((rate * 1000.0).round() / 1000.0));
+            }
+            if !r.string()?.is_empty() {
+                cx.notes.push("A player's callbacks aren't kept: they count in a different time unit".to_string());
+            }
+            read_props(r, &mut node)?;
+            Ok((node, false))
+        }
+        28 => {
+            let kind = r.string()?;
+            read_typed_value(r)?;
+            let mut node = node_of("part", &c, cx);
+            read_props(r, &mut node)?;
+            cx.notes.push(format!("A widget ({kind}) became a plain part: its extension isn't part of libreXTalk"));
+            Ok((node, false))
+        }
+        16 => {
+            cx.notes.push("Magnifier palettes aren't supported".to_string());
+            Ok((node_of("part", &c, cx), false))
+        }
+        _ => Err(XtError::new(format!(
+            "This stack has an object libreXTalk can't read yet (record {tag}: EPS objects and color palettes aren't supported)"
+        ))),
+    }
+}
+
+/// A scrollbar's tail: the thumb (scaled), start and end values.
+fn read_scrollbar_tail(r: &mut Reader, f: u32) -> Result<(Option<u16>, String, String), XtError> {
+    let mut thumb = None;
+    if bit(f, 14) {
+        thumb = Some(r.u16()?);
+        r.take(6)?;
+    }
+    let (mut start, mut end) = (String::from("0"), String::from("65535"));
+    if bit(f, 16) {
+        start = r.string()?;
+        end = r.string()?;
+        r.take(6)?;
+    }
+    Ok((thumb, start, end))
+}
+
+/// An image's embedded data (the document's Images section): GIF, JPEG,
+/// and PNG bytes are kept as they are, as an image's text (BIN-8).
+fn read_image_data(
+    r: &mut Reader,
+    f: u32,
+    node: &mut PartNode,
+    cx: &mut Cx,
+) -> Result<(), XtError> {
+    let compression = ((f >> 17) & 3) | if bit(f, 22) { 4 } else { 0 };
+    match compression {
+        0 if !bit(f, 15) && r.peek().is_none() => Ok(()),
+        1..=3 => {
+            if bit(f, 20) {
+                r.u16()?;
+            }
+            let n = r.u32()? as usize;
+            let bytes = r.take(n)?.to_vec();
+            node.props.push(("text".to_string(), Value::from(bytes)));
+            let mask = r.u32()? as usize;
+            r.take(mask)?;
+            if bit(f, 23) {
+                r.take(4)?;
+            }
+            Ok(())
+        }
+        0 => {
+            // An empty image writes no data at all (observed).
+            Ok(())
+        }
+        _ => {
+            cx.notes.push(
+                "A picture stored in an old format (PICT or a metafile) isn't kept".to_string(),
+            );
+            Err(XtError::new(
+                "This stack has a picture in a format libreXTalk can't read yet",
+            ))
+        }
+    }
+}
+
+/// One paragraph: its text, with any style runs noted (styled text isn't
+/// kept yet).
+fn read_paragraph(r: &mut Reader, cx: &mut Cx) -> Result<String, XtError> {
+    let tag = r.u8()?;
+    if tag == 26 {
+        let n = r.u16or32()? as usize;
+        r.take(n)?;
+    }
+    let text = r.string()?;
+    while matches!(r.peek(), Some(13) | Some(27)) {
+        let ext = r.u8()? == 27;
+        if ext {
+            r.u16or32()?;
+        }
+        let flags = r.u32()?;
+        if bit(flags, 3) {
+            r.u16()?;
+        }
+        if bit(flags, 14) {
+            r.take(6)?;
+        }
+        if bit(flags, 17) {
+            r.take(6)?;
+        }
+        if bit(flags, 16) {
+            r.u16()?;
+        }
+        if bit(flags, 21) {
+            r.string()?;
+        }
+        if bit(flags, 22) {
+            r.string()?;
+        }
+        if ext && bit(flags, 15) {
+            r.string()?;
+        }
+        if cx.version >= 8100 {
+            r.take(8)?;
+        } else {
+            r.take(4)?;
+        }
+        // Plain runs inherit font, size, and style (bits 24-26 set) and set
+        // no colors; anything else is styled text.
+        let plain = flags & 0x0700_0000 == 0x0700_0000
+            && flags & ((1 << 14) | (1 << 17) | (1 << 21) | (1 << 22)) == 0;
+        if !plain {
+            cx.notes.push(
+                "Styled text (fonts, styles, colors, links in fields) was kept as plain text"
+                    .to_string(),
+            );
+        }
+    }
+    Ok(text)
 }
 
 fn corrupted() -> XtError {
@@ -208,7 +985,12 @@ impl<'a> Reader<'a> {
         Reader { bytes, pos: 0 }
     }
 
-    fn take(&mut self, n: usize) -> Result<&'a [u8], XtError> {
+    /// The next byte, without moving on.
+    pub fn peek(&self) -> Option<u8> {
+        self.bytes.get(self.pos).copied()
+    }
+
+    pub fn take(&mut self, n: usize) -> Result<&'a [u8], XtError> {
         let end = self.pos.checked_add(n).filter(|e| *e <= self.bytes.len());
         let end = end.ok_or_else(|| XtError::new("The stack file ends too soon"))?;
         let slice = &self.bytes[self.pos..end];

@@ -6835,3 +6835,32 @@ fn command_is_a_synonym_for_on() {
     // A variable named command still works.
     assert_eq!(run("put 3 into command\nput command + 1"), vec!["4"]);
 }
+
+#[test]
+fn livecode_line_continuation_and_wait_with_messages() {
+    // LEX-10 and CTL-10, as in LiveCode and OpenXTalk.
+    assert_eq!(run("put \"a\" & \\\n  \"b\""), vec!["ab"]);
+    assert_eq!(run("wait 0 ticks with messages\nput 1"), vec!["1"]);
+    // A backslash elsewhere is still not part of the language.
+    assert!(crate::parse_script("put 1 \\ 2").is_err());
+}
+
+#[test]
+fn an_imported_stack_keeps_scripts_it_cant_compile_and_notes_them() {
+    // OXT-6: the stack opens; the script's text is kept; the result says why.
+    let mut interp = Interpreter::new();
+    let mut tree = interp.export_stack("stack id 1").unwrap();
+    tree.imported = true;
+    tree.script = "on mouseUp\n  put (1 + ) into frobnicate\nend mouseUp".to_string();
+    tree.id = 77;
+    let reference = interp.import_stack(&tree).unwrap();
+    let mut host = Capture::default();
+    interp
+        .run_source(&format!("put the script of {reference}"), &mut host)
+        .unwrap();
+    assert!(host.out[0].contains("frobnicate"));
+    // Not imported: a stack with a broken script doesn't open.
+    tree.imported = false;
+    tree.id = 78;
+    assert!(interp.import_stack(&tree).is_err());
+}

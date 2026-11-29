@@ -465,13 +465,12 @@ fn binary_headers_are_read_and_refused_with_clear_reasons() {
     );
     let encrypted = read_header(&stack(b"REVO7000", 22)).unwrap_err();
     assert!(encrypted.message.contains("encrypted"));
-    // decode says what it is and what isn't built yet.
+    // Past a good header, a file cut short is an error, not a panic.
     let err = decode(&stack(b"REVO8100", 3)).unwrap_err();
-    assert!(
-        err.message.contains("file format 8100") && err.message.contains("isn't built yet"),
-        "{}",
-        err.message
-    );
+    assert!(err.message.contains("ends too soon"), "{}", err.message);
+    // Formats older than 7000 aren't read yet, and say so.
+    let old = decode(&stack(b"REVO5500", 3)).unwrap_err();
+    assert!(old.message.contains("format 5500"), "{}", old.message);
     // The MetaCard header, and one damaged by a text-mode transfer.
     let mut mc = b"#!/bin/sh\n# MetaCard 2.4 stack\n".to_vec();
     mc.resize(255, 0);
@@ -529,4 +528,150 @@ fn typed_values_decode_to_text_data_and_arrays() {
     assert_eq!(value.text().len(), 32_769);
     // Cut short: an error, not a panic.
     assert!(read_typed_value(&mut Reader::new(&long[..100])).is_err());
+}
+
+// ----- binary OpenXTalk stacks (OXT-5), from observed samples -------------
+
+// The samples are files on disk, which a WebAssembly test can't read; the
+// reader is the same code on both, so these run natively only.
+#[cfg(not(target_family = "wasm"))]
+mod oxt_samples {
+    use super::*;
+
+    /// A sample stack made in OpenXTalk Beyond 0.2.8-dp.2 by
+    /// tools/oxt-samples.livecodescript (docs/design/oxt-import.md, 3a).
+    fn sample(name: &str) -> PartNode {
+        let path = format!("{}/tests/oxt/{name}.oxtstack", env!("CARGO_MANIFEST_DIR"));
+        let bytes = std::fs::read(&path).unwrap_or_else(|e| panic!("{path}: {e}"));
+        decode(&bytes).unwrap_or_else(|e| panic!("{name}: {}", e.message))
+    }
+
+    /// The first control on the first card.
+    fn control(stack: &PartNode) -> &PartNode {
+        let card = stack
+            .children
+            .iter()
+            .find(|c| c.kind == "card")
+            .expect("a card");
+        &card.children[0]
+    }
+
+    fn prop<'a>(node: &'a PartNode, name: &str) -> Option<&'a str> {
+        node.props
+            .iter()
+            .find(|(k, _)| k == name)
+            .map(|(_, v)| v.text())
+    }
+
+    #[test]
+    fn every_oxt_sample_opens_and_survives_the_text_form() {
+        let dir = format!("{}/tests/oxt", env!("CARGO_MANIFEST_DIR"));
+        let mut count = 0;
+        for entry in std::fs::read_dir(&dir).unwrap() {
+            let path = entry.unwrap().path();
+            let name = path.file_stem().unwrap().to_string_lossy().to_string();
+            let stack = sample(&name);
+            assert_eq!(prop(&stack, "name"), Some(name.as_str()));
+            // Written as .xtstack.html and read back, it is the same stack.
+            let mut kept = stack.clone();
+            kept.notes.clear();
+            // Once saved, it is libreXTalk's own stack.
+            kept.imported = false;
+            assert_eq!(html::read(&html::write(&kept)).unwrap(), kept, "{name}");
+            count += 1;
+        }
+        assert_eq!(count, 41);
+    }
+
+    #[test]
+    fn oxt_samples_keep_their_properties() {
+        assert_eq!(prop(&sample("stack-title"), "label"), Some("Title"));
+        assert_eq!(prop(&sample("stack-custom"), "ctest"), Some("42"));
+        let b = sample("button-label");
+        assert_eq!(prop(control(&b), "label"), Some("Hi"));
+        assert_eq!(prop(control(&b), "rect"), Some("64,112,192,144"));
+        let m = sample("button-menu");
+        assert_eq!(
+            (prop(control(&m), "style"), prop(control(&m), "text")),
+            (Some("menu"), Some("One\nTwo"))
+        );
+        let h = sample("button-hilite");
+        assert_eq!(
+            (prop(control(&h), "style"), prop(control(&h), "hilite")),
+            (Some("checkbox"), Some("true"))
+        );
+        assert_eq!(
+            prop(control(&sample("button-hidden")), "visible"),
+            Some("false")
+        );
+        assert_eq!(
+            prop(control(&sample("button-disabled")), "enabled"),
+            Some("false")
+        );
+        assert_eq!(
+            prop(control(&sample("button-noshowname")), "showname"),
+            Some("false")
+        );
+        assert_eq!(
+            prop(control(&sample("button-color")), "backcolor"),
+            Some("#FF0000")
+        );
+        assert_eq!(
+            control(&sample("button-script")).script,
+            "on mouseUp\nend mouseUp\n"
+        );
+        assert_eq!(prop(control(&sample("button-custom")), "ctest"), Some("42"));
+        assert_eq!(
+            prop(control(&sample("field-twolines")), "text"),
+            Some("Hello\nWorld")
+        );
+        assert_eq!(
+            prop(control(&sample("field-unicode")), "text"),
+            Some("Café")
+        );
+        assert_eq!(
+            prop(control(&sample("field-locked")), "locktext"),
+            Some("true")
+        );
+        assert_eq!(prop(control(&sample("group-label")), "label"), Some("Box"));
+        assert_eq!(
+            prop(control(&sample("graphic-oval")), "style"),
+            Some("oval")
+        );
+        let s = sample("scrollbar-values");
+        assert_eq!(
+            (
+                prop(control(&s), "startvalue"),
+                prop(control(&s), "endvalue")
+            ),
+            (Some("10"), Some("50"))
+        );
+        let p = control(&sample("player-file")).clone();
+        assert_eq!(
+            (p.part.as_deref(), prop(&p, "filename")),
+            (Some("player"), Some("movie.mp4"))
+        );
+        // OpenXTalk's own bookkeeping set is kept as an array property.
+        assert!(control(&b)
+            .props
+            .iter()
+            .any(|(k, v)| k == "crevgeneral" && v.is_array()));
+    }
+
+    #[test]
+    fn oxt_samples_note_what_is_not_kept() {
+        assert!(sample("field-bold").notes[0].contains("Styled text"));
+        assert!(sample("button-icon").notes[0].contains("icons"));
+        assert!(sample("graphic-dashes").notes[0].contains("Dashed"));
+        assert!(sample("image-angle").notes[0].contains("rotation"));
+        assert!(sample("button-plain").notes.is_empty());
+        // A background group becomes the card's background.
+        let bg = sample("group-background");
+        assert!(bg
+            .children
+            .iter()
+            .any(|c| c.kind == "background" && prop(c, "name") == Some("X")));
+        let card = bg.children.iter().find(|c| c.kind == "card").unwrap();
+        assert!(card.background.is_some() && card.children.is_empty());
+    }
 }

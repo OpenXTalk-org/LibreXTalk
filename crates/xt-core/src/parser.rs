@@ -1217,20 +1217,26 @@ impl Parser {
             }
             "wait" => {
                 self.pos += 1;
-                if self.is_word("until") {
+                let kind = if self.is_word("until") {
                     self.pos += 1;
-                    Ok(StmtKind::Wait(WaitKind::Until(self.parse_expr()?)))
+                    WaitKind::Until(self.parse_expr()?)
                 } else if self.is_word("while") {
                     self.pos += 1;
-                    Ok(StmtKind::Wait(WaitKind::While(self.parse_expr()?)))
+                    WaitKind::While(self.parse_expr()?)
                 } else {
                     if self.is_word("for") {
                         self.pos += 1;
                     }
                     let amount = self.parse_expr()?;
                     let unit = self.parse_time_unit();
-                    Ok(StmtKind::Wait(WaitKind::For(amount, unit)))
+                    WaitKind::For(amount, unit)
+                };
+                // `with messages` (LiveCode): events are always handled
+                // while a script waits here, so it changes nothing (CTL-10).
+                if self.is_word("with") && self.is_word_at(1, "messages") {
+                    self.pos += 2;
                 }
+                Ok(StmtKind::Wait(kind))
             }
             "add" => {
                 self.pos += 1;

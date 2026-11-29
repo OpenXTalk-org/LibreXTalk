@@ -477,6 +477,10 @@ pub struct PartNode {
     /// For a stack read from another program's file: what the import
     /// couldn't keep (OXT-4). Shown in `the result`; never saved.
     pub notes: Vec<String>,
+    /// For a stack read from another program's file (OXT-6): scripts that
+    /// don't compile in libreXTalk are kept as text and noted, instead of
+    /// the stack not opening.
+    pub imported: bool,
     pub children: Vec<PartNode>,
 }
 
@@ -1122,6 +1126,7 @@ impl World {
             part: obj.part.clone(),
             part_files: Vec::new(),
             notes: Vec::new(),
+            imported: false,
             children,
         })
     }
