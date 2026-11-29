@@ -84,6 +84,12 @@ With these, 46 of the 70 open; the rest wait on menu modes and graphic styles, a
 
 Formats 2700 and 5500, from the document's descriptions: legacy strings (a `u16` length counting the NUL, then 8-bit text in the header's charset, MacRoman or Latin-1), the unnamed custom property set inline after the rect (a legacy array), named sets as legacy arrays, scripts at the start of the extended block (NUL-terminated) or in the long-script field, 5500's UTF-8 stack titles and tooltips, paragraph text as raw bytes whose runs are UTF-16 by bit 29, and UTF-16 labels for fonts tagged unicode. Checked on the maintainer's `.rev` files (formats 2700 and 5500, from the internet; structure only) and by a hand-built test stack. Across every REVO file there: 158 open, about 70 wait on graphic styles and menu modes, 8 are encrypted (refused, as OpenXTalk Community does), and about 25 still misread.
 
+## 3e. More from real stacks (2026-11-29)
+
+- A style run's old color-name strings (bits 18 and 20) sit right after their colors: text color, its name, background color, its name.
+- An extended block's type section begins with data before its tag for some kinds, as the document's table says: a button's `u32` hover icon id, an image's `u8` resize quality. A block that still can't be read is skipped (its length is known) with a note, never failing the stack.
+- `XT_OXT_TRACE=1` prints each record as it is read, for working out stacks that don't open.
+
 ## 4. Next steps
 
 1. With the bits known: read the stack, cards (`OT_PTR` lists), groups and backgrounds, buttons, fields (plain text first, style runs noted as not kept), scrollbars, images (embedded PNG, GIF, and JPEG kept as they are), graphics, players, audio and video clips, custom property sets, and the font table. Each with notes for what isn't kept: EPS, magnify and color palettes, widgets without a libreXTalk kind, behaviors, styled text, substacks (until libreXTalk has them).
