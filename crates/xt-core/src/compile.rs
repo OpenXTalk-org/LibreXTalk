@@ -307,6 +307,7 @@ pub fn compile_handler(name: &str, params: &[String], body: &[Stmt]) -> Handler 
         lines: Vec::new(),
         line: 0,
         loops: Vec::new(),
+        switches: Vec::new(),
         next_hidden: 0,
         try_depth: 0,
     };
@@ -337,6 +338,9 @@ struct Compiler {
     lines: Vec<usize>,
     line: usize,
     loops: Vec<LoopCtx>,
+    /// For each open `switch`: its `break` jumps, and the try depth when
+    /// it began.
+    switches: Vec<(Vec<usize>, usize)>,
     next_hidden: usize,
     /// How many `try` blocks we are inside right now.
     try_depth: usize,
@@ -486,6 +490,18 @@ impl Compiler {
                 let at = self.emit(Op::Jump(0));
                 if let Some(ctx) = self.loops.last_mut() {
                     ctx.exits.push(at);
+                }
+            }
+            StmtKind::Switch { subject, cases } => self.switch(subject.as_ref(), cases),
+            StmtKind::Break => {
+                // Close the try blocks opened inside the switch, then leave.
+                let depth = self.switches.last().map_or(self.try_depth, |s| s.1);
+                for _ in depth..self.try_depth {
+                    self.emit(Op::TryEnd);
+                }
+                let at = self.emit(Op::Jump(0));
+                if let Some(s) = self.switches.last_mut() {
+                    s.0.push(at);
                 }
             }
             StmtKind::NextRepeat => {
@@ -923,6 +939,53 @@ impl Compiler {
                 });
             }
             ObjSpec::Value(e) => self.expr(e),
+        }
+    }
+
+    /// `switch` (CTL-9): first the tests, in order, each jumping to its
+    /// case's statements; then all the statements one after another, so a
+    /// case without `break` falls through into the next.
+    fn switch(&mut self, subject: Option<&Expr>, cases: &[(Option<Expr>, Vec<Stmt>)]) {
+        let held = self.hidden("switch");
+        if let Some(s) = subject {
+            self.expr(s);
+            self.emit(Op::Store(held.clone()));
+        }
+        let mut to_body = Vec::with_capacity(cases.len());
+        for (value, _) in cases {
+            let Some(value) = value else {
+                to_body.push(None);
+                continue;
+            };
+            if subject.is_some() {
+                self.emit(Op::Load(held.clone()));
+                self.expr(value);
+                self.emit(Op::Bin(BinOp::Eq));
+            } else {
+                self.expr(value);
+            }
+            let skip = self.emit(Op::JumpIfFalse(0));
+            to_body.push(Some(self.emit(Op::Jump(0))));
+            let next = self.here();
+            self.patch(skip, next);
+        }
+        // No case matched: the default, or past the end.
+        let no_match = self.emit(Op::Jump(0));
+        self.switches.push((Vec::new(), self.try_depth));
+        let mut default_at = None;
+        for (i, (_, body)) in cases.iter().enumerate() {
+            let start = self.here();
+            match to_body[i] {
+                Some(jump) => self.patch(jump, start),
+                None => default_at = Some(start),
+            }
+            self.stmts(body);
+        }
+        let end = self.here();
+        self.patch(no_match, default_at.unwrap_or(end));
+        let (breaks, _) = self.switches.pop().unwrap_or_default();
+        for at in breaks {
+            self.patch(at, end);
         }
     }
 

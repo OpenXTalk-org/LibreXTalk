@@ -20,6 +20,7 @@ pub fn parse_script(src: &str) -> Result<Script, XtError> {
         tokens,
         pos: 0,
         loop_depth: 0,
+        switch_depth: 0,
     };
     let mut script = Script {
         handlers: Vec::new(),
@@ -82,6 +83,9 @@ struct Parser {
     pos: usize,
     /// How many `repeat` loops we are inside, for `exit repeat` and `next repeat`.
     loop_depth: usize,
+    /// How many `switch` blocks enclose the statement being parsed, so
+    /// `case`, `default`, and `break` mean something only inside one.
+    switch_depth: usize,
 }
 
 impl Parser {
@@ -349,6 +353,60 @@ impl Parser {
         })
     }
 
+    /// `switch [expr]`, then `case <expr>` and `default` sections, then
+    /// `end switch` (CTL-9). With no subject, each case is a condition.
+    fn parse_switch(&mut self, line: usize) -> Result<Stmt, XtError> {
+        self.pos += 1;
+        let subject = if self.is_line_end() {
+            None
+        } else {
+            Some(self.parse_expr()?)
+        };
+        self.expect_line_end()?;
+        self.switch_depth += 1;
+        let mut cases = Vec::new();
+        let mut seen_default = false;
+        let outcome = loop {
+            self.skip_newlines();
+            if self.at_end() {
+                break Err(self.incomplete("Missing 'end switch'"));
+            }
+            if self.is_word("end") {
+                break self.expect_end_word("switch");
+            }
+            let value = if self.is_word("case") {
+                self.pos += 1;
+                match self.parse_expr() {
+                    Ok(e) => Some(e),
+                    Err(e) => break Err(e),
+                }
+            } else if self.is_word("default") {
+                if seen_default {
+                    break Err(self.err_here("A switch can only have one 'default'"));
+                }
+                seen_default = true;
+                self.pos += 1;
+                None
+            } else {
+                break Err(self.err_here("Expected 'case', 'default', or 'end switch' here"));
+            };
+            if let Err(e) = self.expect_line_end() {
+                break Err(e);
+            }
+            match self.parse_block() {
+                Ok(body) => cases.push((value, body)),
+                Err(e) => break Err(e),
+            }
+        };
+        self.switch_depth -= 1;
+        outcome?;
+        self.expect_line_end()?;
+        Ok(Stmt {
+            line,
+            kind: StmtKind::Switch { subject, cases },
+        })
+    }
+
     /// Parse statements until a line starts with `end` or `else`.
     fn parse_block(&mut self) -> Result<Vec<Stmt>, XtError> {
         let mut stmts = Vec::new();
@@ -358,6 +416,9 @@ impl Parser {
                 return Err(self.incomplete("This block is missing its 'end' line"));
             }
             if self.is_word("end") || self.is_word("else") || self.is_word("catch") {
+                break;
+            }
+            if self.switch_depth > 0 && (self.is_word("case") || self.is_word("default")) {
                 break;
             }
             stmts.push(self.parse_statement()?);
@@ -373,6 +434,17 @@ impl Parser {
         if self.is_word("end") || self.is_word("else") || self.is_word("catch") {
             let w = self.word_at(0).unwrap_or("").to_string();
             return Err(self.err_here(format!("Unexpected '{w}' here")));
+        }
+        if self.is_word("switch") {
+            return self.parse_switch(line);
+        }
+        if self.is_word("break") && self.switch_depth > 0 && self.is_line_end_at(1) {
+            self.pos += 1;
+            self.expect_line_end()?;
+            return Ok(Stmt {
+                line,
+                kind: StmtKind::Break,
+            });
         }
         if self.is_word("try") {
             self.pos += 1;

@@ -471,6 +471,15 @@ pub enum StmtKind {
     Exit(ExitKind),
     NextRepeat,
     Global(Vec<String>),
+    /// `switch [subject] ... end switch` (CTL-9). Each case has its value
+    /// (`None` for `default`) and its statements; control falls through to
+    /// the next case's statements until `break`.
+    Switch {
+        subject: Option<Expr>,
+        cases: Vec<(Option<Expr>, Vec<Stmt>)>,
+    },
+    /// `break`: leave the innermost `switch`.
+    Break,
     /// `local a, b = 5` (VAR-1): each name, and its first value if given.
     Local(Vec<(String, Option<Expr>)>),
 }
