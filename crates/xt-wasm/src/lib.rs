@@ -84,10 +84,15 @@ impl Host for WebHost {
         "browser".to_string()
     }
 
-    /// A web page allows user levels up to 5 (Scripting): there are no
-    /// shells in a browser, and JavaScript will ask for level 6 (ULV-2).
+    /// Everything (6) unless the page sets host info `maxUserLevel`, as an
+    /// educator might (ULV-2). Shells are never available in a browser
+    /// anyway (`allow_shell` stays no).
     fn user_level_ceiling(&self) -> u8 {
-        5
+        self.info
+            .get("maxUserLevel")
+            .and_then(|s| s.trim().parse::<u8>().ok())
+            .filter(|n| (1..=6).contains(n))
+            .unwrap_or(6)
     }
 
     /// The page draws stacks as windows, so a modal stack makes its opener
@@ -186,6 +191,31 @@ impl Host for WebHost {
             ("path", Json::from(path)),
         ]))
     }
+
+    /// The page reads a url (URL-1): `{"kind": "readUrl", "url"}`, answered
+    /// with `xt_reply_data` (base64) or `xt_reply_failed`.
+    fn read_url(&mut self, url: &str) -> Pending<Result<Vec<u8>, XtError>> {
+        self.later(Json::object([
+            ("kind", Json::from("readUrl")),
+            ("url", Json::from(url)),
+        ]))
+    }
+
+    /// The page writes a url (URL-2): `{"kind": "writeUrl", "url", "data"
+    /// (base64), "append"}`, answered with `xt_reply_saved` or
+    /// `xt_reply_failed`.
+    fn write_url(&mut self, url: &str, data: &[u8], append: bool) -> Pending<Result<(), XtError>> {
+        let coded: String = xt_core::base64::encode(data)
+            .chars()
+            .filter(|c| !c.is_whitespace())
+            .collect();
+        self.later(Json::object([
+            ("kind", Json::from("writeUrl")),
+            ("url", Json::from(url)),
+            ("data", Json::from(coded.as_str())),
+            ("append", Json::Raw(append.to_string())),
+        ]))
+    }
 }
 
 /// One engine and its web host.
@@ -263,6 +293,12 @@ impl Engine {
     /// The page read the file the script asked to open: turn its text into
     /// a stack. A file that is not a stack becomes the reply's error, which
     /// the script can catch.
+    /// What a url held, as base64 (URL-1).
+    pub fn reply_data(&mut self, base64: &str) -> String {
+        let read = xt_core::base64::decode(base64);
+        self.reply(HostReply::Read(read))
+    }
+
     pub fn reply_opened(&mut self, file_text: &str) -> String {
         let tree = xt_stackfile::decode(file_text.as_bytes());
         self.reply(HostReply::Opened(tree))
@@ -541,6 +577,12 @@ pub extern "C" fn xt_send() -> i32 {
     call(|engine, text| engine.send(text))
 }
 
+/// What a url held: the input is base64 (URL-1). Then `xt_run`.
+#[no_mangle]
+pub extern "C" fn xt_reply_data() -> i32 {
+    call(|engine, text| engine.reply_data(text))
+}
+
 /// The person's selection in a field: `{"ref", "start", "end"}` (SEL-2).
 #[no_mangle]
 pub extern "C" fn xt_selection() -> i32 {
@@ -632,8 +674,10 @@ pub extern "C" fn xt_reply_opened() -> i32 {
 pub extern "C" fn xt_reply_failed() -> i32 {
     call(|engine, text| {
         let error = XtError::new(text);
-        let reply = if engine.waiting_for_open() {
+        let reply = if engine.waiting_for("open") {
             HostReply::Opened(Err(error))
+        } else if engine.waiting_for("readUrl") {
+            HostReply::Read(Err(error))
         } else {
             HostReply::Saved(Err(error))
         };
@@ -660,11 +704,13 @@ fn field(request: &xt_core::Array, name: &str) -> Result<String, XtError> {
 impl Engine {
     /// Is the outstanding request an `open`? (Used to pick the kind of a
     /// failure reply.)
-    fn waiting_for_open(&self) -> bool {
+    /// Is the outstanding request of this kind? (To pick the kind of a
+    /// failure reply.)
+    fn waiting_for(&self, kind: &str) -> bool {
         self.host
             .request
             .as_deref()
-            .is_some_and(|r| r.starts_with("{\"kind\":\"open\""))
+            .is_some_and(|r| r.starts_with(&format!("{{\"kind\":\"{kind}\"")))
     }
 }
 

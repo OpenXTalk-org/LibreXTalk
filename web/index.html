@@ -396,8 +396,13 @@ new ResizeObserver(reportScreen).observe($("screen-view"));
 // The browser's light or dark setting is `the systemAppearance` (LIB-4),
 // and its CSS system colors are the theme's colors (THM-3).
 const darkQuery = matchMedia("(prefers-color-scheme: dark)");
+// An educator can set the highest user level in the page's address:
+// librextalk.html?maxUserLevel=2 (ULV-2). Otherwise everything is allowed.
+const maxUserLevel = new URLSearchParams(location.search).get("maxUserLevel");
+
 function systemInfo() {
   return {
+    ...(maxUserLevel ? { maxUserLevel } : {}),
     appearance: darkQuery.matches ? "dark" : "light",
     // The browser's time zone, in seconds east of UTC (DAT-6).
     utcOffset: String(-new Date().getTimezoneOffset() * 60),

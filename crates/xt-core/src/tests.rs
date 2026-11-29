@@ -6125,3 +6125,125 @@ fn the_view_tells_the_backend_the_level() {
         Some("1")
     );
 }
+
+// ----- files and urls (URL-1 to URL-3) ----------------------------------------
+
+/// A host with an in-memory disk, a user-level ceiling, and a file dialog
+/// that answers `chosen`.
+#[derive(Default)]
+struct Disk {
+    out: Vec<String>,
+    files: HashMap<String, Vec<u8>>,
+    ceiling: u8,
+    chosen: Option<String>,
+}
+impl Host for Disk {
+    fn message(&mut self, text: &str) {
+        self.out.push(text.to_string());
+    }
+    fn user_level_ceiling(&self) -> u8 {
+        self.ceiling
+    }
+    fn choose(&mut self, _: &DialogRequest) -> Pending<Option<String>> {
+        Pending::Ready(self.chosen.clone())
+    }
+    fn read_url(&mut self, url: &str) -> Pending<Result<Vec<u8>, XtError>> {
+        let (_, path) = crate::url_parts(url).unwrap();
+        Pending::Ready(
+            self.files
+                .get(path)
+                .cloned()
+                .ok_or_else(|| XtError::new(format!("No file {path}"))),
+        )
+    }
+    fn write_url(&mut self, url: &str, data: &[u8], append: bool) -> Pending<Result<(), XtError>> {
+        let (_, path) = crate::url_parts(url).unwrap();
+        let file = self.files.entry(path.to_string()).or_default();
+        if !append {
+            file.clear();
+        }
+        file.extend_from_slice(data);
+        Pending::Ready(Ok(()))
+    }
+}
+
+fn run_disk(host: &mut Disk, src: &str) -> Result<(), XtError> {
+    Interpreter::new().run_source(src, host)
+}
+
+#[test]
+fn files_are_read_and_written_as_text_or_bytes() {
+    let mut disk = Disk {
+        ceiling: 6,
+        ..Disk::default()
+    };
+    run_disk(
+        &mut disk,
+        r#"
+put "héllo" & return & "world" into url "file:notes.txt"
+put "!" after url "file:notes.txt"
+put url "file:notes.txt"
+put the number of bytes in url "binfile:notes.txt"
+put base64Decode("AP8=") into url "binfile:raw.bin"
+put byteToNum(byte 2 of url "binfile:raw.bin")
+"#,
+    )
+    .unwrap();
+    assert_eq!(disk.out, vec!["héllo\nworld!", "13", "255"]);
+    assert_eq!(disk.files["raw.bin"], vec![0, 255]);
+}
+
+#[test]
+fn files_not_chosen_need_level_6_and_chosen_ones_don_t() {
+    let mut disk = Disk {
+        ceiling: 5,
+        ..Disk::default()
+    };
+    disk.files.insert("secret.txt".into(), b"x".to_vec());
+    let err = run_disk(&mut disk, "put url \"file:secret.txt\"").unwrap_err();
+    assert!(
+        err.message
+            .contains("Files the person didn't choose in a dialog need user level 6"),
+        "{}",
+        err.message
+    );
+    // The person chooses it: then it may be read, at level 5.
+    disk.chosen = Some("secret.txt".into());
+    run_disk(
+        &mut disk,
+        "answer file \"Which?\"\nput url (\"file:\" & it)",
+    )
+    .unwrap();
+    assert_eq!(disk.out, vec!["x"]);
+}
+
+#[test]
+fn a_chosen_folder_opens_the_files_in_it() {
+    let mut disk = Disk {
+        ceiling: 5,
+        ..Disk::default()
+    };
+    disk.chosen = Some("docs".into());
+    run_disk(
+        &mut disk,
+        "answer folder \"Where?\"\nput \"made\" into url \"file:docs/new.txt\"\nput url \"file:docs/new.txt\"",
+    )
+    .unwrap();
+    assert_eq!(disk.out, vec!["made"]);
+    let err = run_disk(
+        &mut disk,
+        "answer folder \"Where?\"\nput url \"file:documents.txt\"",
+    )
+    .unwrap_err();
+    assert!(
+        err.message.contains("level 6"),
+        "a name that only starts like the folder is not in it"
+    );
+}
+
+#[test]
+fn url_needs_a_known_kind_and_a_variable_named_url_still_works() {
+    let err = run_err("put url \"ftp://x\"");
+    assert!(err.message.contains("isn't a url"), "{}", err.message);
+    assert_eq!(run("put 5 into url\nput url + 1"), vec!["6"]);
+}

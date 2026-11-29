@@ -147,8 +147,8 @@ test("the platform, processor, and environment of the WebAssembly build", async 
 
 test("shell access is never available", async () => {
   const { e } = await engine();
-  // The web page allows user levels up to 5; shells need 6 (ULV-3).
-  await assert.rejects(e.runScript('do "ls" as sh'), /need user level 6 \(Advanced\), and this program allows only up to level 5/);
+  // Everything is allowed by level (ULV-2), but a browser has no shells.
+  await assert.rejects(e.runScript('do "ls" as sh'), /does not allow shell/);
 });
 
 test("setHostInfo answers the standard library's hostInfo", async () => {

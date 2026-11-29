@@ -196,3 +196,33 @@ test("the page's demo script runs without errors", async () => {
   await h.run(script);
   assert.ok(ui.out.some((t) => t.startsWith("Saved ")), ui.out.join(" | "));
 });
+
+test("a picked file can be read as text and bytes, and a chosen name written", async () => {
+  const bytes = new Uint8Array([104, 105, 0, 255]);
+  const { h, ui, library } = await host({ file: { name: "data.bin", text: "hi", bytes }, ask: "notes.txt" });
+  await h.run(`answer file "Pick one"
+put the number of bytes in url ("binfile:" & it)
+put byteToNum(byte 4 of url "binfile:data.bin")
+ask file "Save as:"
+put "saved text" into url ("file:" & it)
+put url "file:notes.txt"`);
+  assert.deepEqual(ui.out, ["4", "255", "saved text"]);
+  assert.equal(new TextDecoder().decode(library.readFile("notes.txt")), "saved text");
+  // By default everything is allowed; an educator's ceiling of 5 limits
+  // scripts to the files the person chose (ULV-2, URL-3).
+  await h.run('put "x" into url "file:other.txt"');
+  h.setHostInfo({ maxUserLevel: "5" });
+  await assert.rejects(h.run('put "y" into url "file:another.txt"'), /need user level 6/);
+});
+
+test("a web address is fetched, within the browser's own rules", async () => {
+  const { h, ui } = await host({});
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => ({ ok: true, arrayBuffer: async () => new TextEncoder().encode(`page at ${url}`).buffer });
+  try {
+    await h.run('put url "https://example.org/x.txt"');
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+  assert.deepEqual(ui.out, ["page at https://example.org/x.txt"]);
+});
