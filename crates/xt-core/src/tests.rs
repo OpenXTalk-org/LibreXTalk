@@ -4924,3 +4924,42 @@ fn the_color_names_lists_the_known_names() {
     let out = run("put line 1 of the colorNames\nput the number of lines of the colorNames > 100");
     assert_eq!(out, vec!["aliceblue", "true"]);
 }
+
+// ----- property synonyms (PRP-8) ----------------------------------------------
+
+#[test]
+fn color_properties_have_their_common_synonyms() {
+    let script = r#"
+create button "B"
+set the textColor of button "B" to "red"
+put the foreColor of button "B"
+set the foregroundColor of button "B" to "blue"
+put the textColor of button "B"
+set the backgroundColor of button "B" to "navy"
+put the backColor of button "B"
+set the highlightColor of button "B" to "gold"
+put the hiliteColor of button "B" && the highliteColor of button "B"
+set the focusColour of button "B" to "white"
+set the backgroundColour of button "B" to "black"
+put the focusColor of button "B" && the backColour of button "B"
+"#;
+    assert_eq!(
+        run(script),
+        vec!["red", "blue", "navy", "gold gold", "white black"]
+    );
+}
+
+#[test]
+fn synonyms_are_stored_under_one_name() {
+    let script = r#"
+create button "B"
+set the textColor of button "B" to "red"
+set the highlight of button "B" to true
+put the keys of the properties of button "B" contains "textcolor"
+put the hilite of button "B" && the hilited of button "B"
+set the myColour of button "B" to 5
+put the myColour of button "B" && ("[" & the myColor of button "B" & "]")
+"#;
+    // A custom property spelled with `colour` keeps its own name.
+    assert_eq!(run(script), vec!["false", "true true", "5 []"]);
+}

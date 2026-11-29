@@ -256,6 +256,26 @@ pub const COLOR_PROPS: [&str; 8] = [
     "focuscolor",
 ];
 
+/// The canonical name of a property, from a lowercase name: synonyms that
+/// xTalk scripts commonly use become the one name the engine stores
+/// (PRP-8). As remembered from LiveCode's and HyperTalk's documentation;
+/// check against OXT's. British spellings (`colour`) are accepted for every
+/// color.
+pub fn canonical_prop(key: &str) -> String {
+    // `colour` only within the color names, so a custom property such as
+    // `myColour` keeps its own name.
+    let american = key.replace("colour", "color");
+    let canonical = match american.as_str() {
+        "foregroundcolor" | "textcolor" => "forecolor",
+        "backgroundcolor" => "backcolor",
+        "highlightcolor" | "highlitecolor" => "hilitecolor",
+        "highlight" | "highlighted" | "hilited" => "hilite",
+        k if COLOR_PROPS.contains(&k) => k,
+        _ => return key.to_string(),
+    };
+    canonical.to_string()
+}
+
 /// Does this kind have colors? Every kind that is drawn, or holds parts
 /// that are; not the resource kinds (clips).
 pub fn has_colors(kind: ObjKind) -> bool {
@@ -445,7 +465,7 @@ impl World {
         let Some(obj) = self.get(id) else {
             return false;
         };
-        let key = key.to_lowercase();
+        let key = canonical_prop(&key.to_lowercase());
         !is_builtin_prop(obj.kind, &key)
             && !matches!(
                 key.as_str(),
@@ -1037,7 +1057,7 @@ impl World {
 
     pub fn get_prop(&self, id: ObjId, name: &str) -> Result<String, XtError> {
         let obj = self.get(id).ok_or_else(gone)?;
-        let key = name.to_lowercase();
+        let key = canonical_prop(&name.to_lowercase());
         match key.as_str() {
             "id" => return Ok(obj.id.to_string()),
             "number" => return Ok(self.number_of(id).to_string()),
@@ -1075,7 +1095,7 @@ impl World {
     /// one (PRP-3), and text for everything else.
     pub fn get_prop_value(&self, id: ObjId, name: &str) -> Result<Value, XtError> {
         let obj = self.get(id).ok_or_else(gone)?;
-        let key = name.to_lowercase();
+        let key = canonical_prop(&name.to_lowercase());
         if let Some(value) = obj.props.get(&key).filter(|v| v.is_array()) {
             return Ok(value.clone());
         }
@@ -1089,7 +1109,7 @@ impl World {
         let Value::Array(_) = &value else {
             return self.set_prop(id, name, value.text());
         };
-        let key = name.to_lowercase();
+        let key = canonical_prop(&name.to_lowercase());
         let kind = self.get(id).ok_or_else(gone)?.kind;
         if is_builtin_prop(kind, &key) {
             return Err(XtError::new(format!(
@@ -1119,7 +1139,7 @@ impl World {
     }
 
     pub fn set_prop(&mut self, id: ObjId, name: &str, value: &str) -> Result<(), XtError> {
-        let key = name.to_lowercase();
+        let key = canonical_prop(&name.to_lowercase());
         let kind = self.get(id).ok_or_else(gone)?.kind;
         if matches!(key.as_str(), "id" | "number" | "owner") {
             return Err(XtError::new(format!(

@@ -170,7 +170,7 @@ Some of the language is written in xTalk itself: handlers built into the engine 
     set the hiliteColor of field 1 to "1.0,0.5,0,0.8"     -- ratios with alpha, as in LCB
     set the stackAppearance of this stack to "dark"       -- or light, or system
 
-Every part has `foreColor`, `backColor`, `hiliteColor`, `borderColor`, `topColor`, `bottomColor`, `shadowColor`, and `focusColor`. An empty color will inherit from the part's owner and the light or dark theme (coming next).
+The usual synonyms work too: `textColor` and `foregroundColor`, `backgroundColor`, `highlightColor`, and British `colour` spellings. Every part has `foreColor`, `backColor`, `hiliteColor`, `borderColor`, `topColor`, `bottomColor`, `shadowColor`, and `focusColor`. An empty color will inherit from the part's owner and the light or dark theme (coming next).
 
 ## Where am I running?
 
