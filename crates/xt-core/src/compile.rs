@@ -91,6 +91,8 @@ pub enum Op {
         kind: ObjKind,
         shape: ObjShape,
         has_of: bool,
+        /// Only objects of this scripted kind (PRT-2).
+        part: Option<String>,
     },
     /// Pop a reference. Push a field's text, or the reference itself for any
     /// other kind of object.
@@ -105,12 +107,16 @@ pub enum Op {
     CountObjs {
         kind: ObjKind,
         has_of: bool,
+        /// Only objects of this scripted kind (PRT-2).
+        part: Option<String>,
     },
     /// Make an object. Pops the parent reference, then the name, if present.
     CreateObj {
         kind: ObjKind,
         has_name: bool,
         has_parent: bool,
+        /// An instance of this scripted kind (PRT-2).
+        part: Option<String>,
     },
     /// Pop a reference and delete the object.
     DeleteObj,
@@ -666,7 +672,12 @@ impl Compiler {
                 self.obj_spec(target);
                 self.emit(Op::SetObjProp(prop.clone()));
             }
-            StmtKind::Create { kind, name, parent } => {
+            StmtKind::Create {
+                kind,
+                name,
+                parent,
+                part,
+            } => {
                 if let Some(n) = name {
                     self.expr(n);
                 }
@@ -677,6 +688,7 @@ impl Compiler {
                     kind: *kind,
                     has_name: name.is_some(),
                     has_parent: parent.is_some(),
+                    part: part.clone(),
                 });
             }
             StmtKind::DeleteObj(spec) => {
@@ -1065,7 +1077,12 @@ impl Compiler {
             ObjSpec::This(kind) => {
                 self.emit(Op::ThisRef(*kind));
             }
-            ObjSpec::Find { kind, sel, of } => {
+            ObjSpec::Find {
+                kind,
+                sel,
+                of,
+                part,
+            } => {
                 if let Some(container) = of {
                     self.obj_spec(container);
                 }
@@ -1086,6 +1103,7 @@ impl Compiler {
                     kind: *kind,
                     shape,
                     has_of: of.is_some(),
+                    part: part.clone(),
                 });
             }
             ObjSpec::Value(e) => self.expr(e),
@@ -1529,13 +1547,14 @@ impl Compiler {
                 self.obj_spec(of);
                 self.emit(Op::GetProp(name.clone()));
             }
-            Expr::ObjCount { kind, of } => {
+            Expr::ObjCount { kind, of, part } => {
                 if let Some(o) = of {
                     self.obj_spec(o);
                 }
                 self.emit(Op::CountObjs {
                     kind: *kind,
                     has_of: of.is_some(),
+                    part: part.clone(),
                 });
             }
         }

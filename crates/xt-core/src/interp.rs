@@ -13,6 +13,7 @@ use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::time::Duration;
 
+use crate::ast::PartDefAst;
 use crate::ast::{
     handler_key, BinOp, ChunkKind, DialogForm, EachWhat, Expr, FindMode, ItemProp, ObjKind,
     Ordinal, Placement, PropHandler, SortType, StmtKind, TypeCheck, WaitUnit,
@@ -23,8 +24,8 @@ use crate::compile::{compile_handler, Handler, MenuOp, ObjShape, Op, SelShape};
 use crate::error::XtError;
 use crate::json;
 use crate::menus;
-use crate::objects::{kind_name, ObjId, PartNode, World};
-use crate::parser::parse_script;
+use crate::objects::{kind_name, kind_of_word, ObjId, PartDef, PartNode, World};
+use crate::parser::{default_plural, parse_script_with};
 use crate::shell;
 use crate::theme::Look;
 use crate::value::{Array, Value};
@@ -599,7 +600,12 @@ impl Interpreter {
         if !self.frames.is_empty() {
             return Err(XtError::new("A script is still running"));
         }
-        let script = parse_script(src)?;
+        let script = parse_script_with(src, &self.part_names())?;
+        // Part definitions in loaded source are seen everywhere (PRT-1).
+        let defs = self.build_parts(&script.parts, None)?;
+        for def in defs {
+            self.world.parts.insert(def.name.to_lowercase(), def);
+        }
         for def in &script.handlers {
             let handler = compile_handler(&def.name, &def.params, &def.body);
             self.handlers.insert(def.key(), Rc::new(handler));
@@ -1559,13 +1565,14 @@ impl Interpreter {
                 kind,
                 shape,
                 has_of,
+                part,
             } => {
                 let operand = match shape {
                     ObjShape::At | ObjShape::Id => Some(self.pop()?),
                     _ => None,
                 };
                 let container = if has_of { Some(self.pop()?) } else { None };
-                let found = self.find_object(kind, shape, operand, container)?;
+                let found = self.find_object(kind, shape, operand, container, part.as_deref())?;
                 let text = self.world.ref_string(found).unwrap_or_default();
                 self.push(text);
             }
@@ -1675,13 +1682,17 @@ impl Interpreter {
                     self.world.set_prop_value(id, &name, value)?;
                 }
             }
-            Op::CountObjs { kind, has_of } => {
+            Op::CountObjs { kind, has_of, part } => {
                 let container = if has_of { Some(self.pop()?) } else { None };
                 let n = if kind == ObjKind::Stack {
                     self.world.stacks.len()
                 } else {
                     let parent = self.container_for(kind, container)?;
-                    self.world.children_of_kind(parent, kind).len()
+                    let mut list = self.world.children_of_kind(parent, kind);
+                    if let Some(p) = &part {
+                        list.retain(|c| self.world.is_part(*c, p));
+                    }
+                    list.len()
                 };
                 self.push(n.to_string());
             }
@@ -1689,10 +1700,14 @@ impl Interpreter {
                 kind,
                 has_name,
                 has_parent,
+                part,
             } => {
                 let parent = if has_parent { Some(self.pop()?) } else { None };
                 let name = if has_name { self.pop()? } else { String::new() };
-                let created = self.create_object(kind, &name, parent)?;
+                let created = match &part {
+                    Some(p) => self.create_part(p, &name, parent, 0)?,
+                    None => self.create_object(kind, &name, parent)?,
+                };
                 let text = self.world.ref_string(created).unwrap_or_default();
                 self.write_var("it", text);
             }
@@ -1743,13 +1758,13 @@ impl Interpreter {
             }
             Op::DoScript => {
                 let text = self.pop()?;
-                let script = parse_script(&text).map_err(|e| {
+                let script = parse_script_with(&text, &self.part_names()).map_err(|e| {
                     XtError::new(format!(
                         "The script given to do has an error: {}",
                         e.message
                     ))
                 })?;
-                if !script.handlers.is_empty() {
+                if !script.handlers.is_empty() || !script.parts.is_empty() {
                     return Err(XtError::new(
                         "do can run statements, but can't define handlers",
                     ));
@@ -2084,7 +2099,8 @@ impl Interpreter {
                     };
                     let source = format!("return {}", args[0].text());
                     let bad = |m: &str| XtError::new(format!("value can't evaluate that: {m}"));
-                    let script = parse_script(&source).map_err(|e| bad(&e.message))?;
+                    let script = parse_script_with(&source, &self.part_names())
+                        .map_err(|e| bad(&e.message))?;
                     let single_return = script.handlers.is_empty()
                         && script.main.len() == 1
                         && matches!(script.main[0].kind, StmtKind::Return(Some(_)));
@@ -2204,21 +2220,266 @@ impl Interpreter {
         name: &str,
         after: Option<ObjId>,
     ) -> Option<(Option<ObjId>, Rc<Handler>)> {
+        self.find_handler_from(start, name, after.map(|a| (a, usize::MAX)))
+    }
+
+    /// The message path with part definitions (PRT-5): at each object, its
+    /// own script (stop 0), then its part definition (stop 1), then the
+    /// definitions that one extends (2, 3, ...), with `me` the object for
+    /// all of them. `after` is (object, first stop to look at there), for
+    /// `pass`; the objects before it are skipped.
+    fn find_handler_from(
+        &self,
+        start: ObjId,
+        name: &str,
+        after: Option<(ObjId, usize)>,
+    ) -> Option<(Option<ObjId>, Rc<Handler>)> {
         let lname = name.to_lowercase();
-        let mut remaining = self.world.path(start).into_iter();
-        if let Some(after) = after {
-            for obj in remaining.by_ref() {
-                if obj == after {
-                    break;
+        let path = self.world.path(start);
+        let (from, first_stop) = match after {
+            Some((a, stop)) => match path.iter().position(|o| *o == a) {
+                Some(at) => (at, stop),
+                None => (path.len(), 0),
+            },
+            None => (0, 0),
+        };
+        for (n, &obj) in path.iter().enumerate().skip(from) {
+            let first = if n == from { first_stop } else { 0 };
+            if first == 0 {
+                if let Some(handler) = self.world.get(obj).and_then(|o| o.handlers.get(&lname)) {
+                    return Some((Some(obj), Rc::clone(handler)));
+                }
+            }
+            for (k, def) in self.world.part_chain(obj).iter().enumerate() {
+                if k + 1 >= first {
+                    if let Some(handler) = def.handlers.get(&lname) {
+                        return Some((Some(obj), Rc::clone(handler)));
+                    }
                 }
             }
         }
-        for obj in remaining {
-            if let Some(handler) = self.world.get(obj).and_then(|o| o.handlers.get(&lname)) {
-                return Some((Some(obj), Rc::clone(handler)));
+        self.loose_or_library(&lname)
+    }
+
+    /// Where a running handler sits on its object's stops (PRT-5): the
+    /// first stop after it, so `pass` goes on from there.
+    fn stop_after(&self, obj: ObjId, key: &str, handler: &Rc<Handler>) -> usize {
+        let key = key.to_lowercase();
+        let own = self.world.get(obj).and_then(|o| o.handlers.get(&key));
+        if own.is_some_and(|h| Rc::ptr_eq(h, handler)) {
+            return 1;
+        }
+        for (k, def) in self.world.part_chain(obj).iter().enumerate() {
+            if def
+                .handlers
+                .get(&key)
+                .is_some_and(|h| Rc::ptr_eq(h, handler))
+            {
+                return k + 2;
             }
         }
-        self.loose_or_library(&lname)
+        usize::MAX
+    }
+
+    /// The scripted kinds, as (name, plural), for the parser (PRT-2).
+    fn part_names(&self) -> Vec<(String, String)> {
+        self.world
+            .parts
+            .values()
+            .map(|d| (d.name.clone(), d.plural.clone()))
+            .collect()
+    }
+
+    /// Check and compile part definitions (PRT-1, PRT-3). A definition may
+    /// extend a built-in control kind, a registered kind, or one defined
+    /// earlier in the same script.
+    fn build_parts(
+        &self,
+        defs: &[PartDefAst],
+        source: Option<ObjId>,
+    ) -> Result<Vec<Rc<PartDef>>, XtError> {
+        let mut built: Vec<Rc<PartDef>> = Vec::new();
+        for def in defs {
+            let fail = |m: String| XtError::new(m).with_line(def.line);
+            let plural = def
+                .plural
+                .clone()
+                .unwrap_or_else(|| default_plural(&def.name));
+            for word in [&def.name, &plural] {
+                if kind_of_word(word).is_some() {
+                    return Err(fail(format!(
+                        "{word} is a built-in kind of object; a part definition needs another name"
+                    )));
+                }
+            }
+            let lower = def.name.to_lowercase();
+            if built.iter().any(|d| d.name.eq_ignore_ascii_case(&def.name)) {
+                return Err(fail(format!("The part {} is defined twice", def.name)));
+            }
+            if let Some(other) = self.world.parts.get(&lower) {
+                if other.source.is_some() && other.source != source {
+                    return Err(fail(format!(
+                        "There is already a part named {} (defined in another object's script)",
+                        def.name
+                    )));
+                }
+            }
+            let (base, extends) = match kind_of_word(&def.extends) {
+                Some((kind, false)) if crate::objects::is_control(kind) => (kind, None),
+                Some(_) => {
+                    return Err(fail(format!(
+                        "A part can extend a control (group, button, field, scrollbar, image, graphic, or part), not {}",
+                        def.extends
+                    )))
+                }
+                None => {
+                    let wanted = def.extends.to_lowercase();
+                    let found = built
+                        .iter()
+                        .find(|d| d.name.to_lowercase() == wanted)
+                        .cloned()
+                        .or_else(|| self.world.parts.get(&wanted).cloned());
+                    match found {
+                        Some(d) if d.name.to_lowercase() != lower => (d.base, Some(wanted)),
+                        _ => {
+                            return Err(fail(format!(
+                                "The part {} extends {}, which is no kind of object defined so far",
+                                def.name, def.extends
+                            )))
+                        }
+                    }
+                }
+            };
+            for decl in &def.props {
+                if !crate::objects::PROP_TYPES.contains(&decl.ty.as_str()) {
+                    return Err(fail(format!(
+                        "{} isn't a property type; use {}",
+                        decl.ty,
+                        crate::objects::PROP_TYPES.join(", ")
+                    )));
+                }
+                if crate::objects::is_builtin_prop(base, &decl.name) {
+                    return Err(fail(format!(
+                        "Every {} already has a {} property",
+                        kind_name(base),
+                        decl.name
+                    )));
+                }
+                crate::objects::check_type(decl, &Value::from(decl.default.as_str()))
+                    .map_err(|e| fail(format!("The default of {}: {}", decl.name, e.message)))?;
+            }
+            if !def.contains.is_empty() && base != ObjKind::Group {
+                return Err(fail(format!(
+                    "Only a part that extends group can contain parts, and {} extends {}",
+                    def.name,
+                    kind_name(base)
+                )));
+            }
+            let mut handlers = HashMap::new();
+            for h in &def.handlers {
+                let handler = compile_handler(&h.name, &h.params, &h.body);
+                handlers.insert(h.key(), Rc::new(handler));
+            }
+            built.push(Rc::new(PartDef {
+                name: def.name.clone(),
+                plural,
+                base,
+                extends,
+                props: def.props.clone(),
+                contains: def.contains.clone(),
+                handlers,
+                source,
+            }));
+        }
+        Ok(built)
+    }
+
+    /// `create Counter "c1"` (PRT-2, PRT-4): an object of the kind the
+    /// definition extends, marked as a Counter, with the parts its
+    /// definitions contain (those of the kinds it extends first), placed
+    /// relative to its top left.
+    fn create_part(
+        &mut self,
+        part: &str,
+        name: &str,
+        parent: Option<String>,
+        depth: usize,
+    ) -> Result<ObjId, XtError> {
+        let def = self
+            .world
+            .parts
+            .get(&part.to_lowercase())
+            .cloned()
+            .ok_or_else(|| XtError::new(format!("There is no part definition named {part}")))?;
+        if depth > 8 {
+            return Err(XtError::new(format!(
+                "The part {} contains parts that contain it again",
+                def.name
+            )));
+        }
+        let created = self.create_object(def.base, name, parent)?;
+        if let Some(o) = self.world.get_mut(created) {
+            o.part = Some(def.name.clone());
+        }
+        let here = self.world.ref_string(created).unwrap_or_default();
+        let rect = self.world.get_prop(created, "rect")?;
+        let origin: Vec<f64> = rect
+            .split(',')
+            .filter_map(|n| n.trim().parse().ok())
+            .collect();
+        let (left, top) = (
+            origin.first().copied().unwrap_or(0.0),
+            origin.get(1).copied().unwrap_or(0.0),
+        );
+        let chain = self.world.part_chain(created);
+        for owner in chain.iter().rev() {
+            for child in &owner.contains {
+                let made = match kind_of_word(&child.kind) {
+                    Some((kind, false)) if crate::objects::is_control(kind) => {
+                        self.create_object(kind, &child.name, Some(here.clone()))?
+                    }
+                    Some(_) => {
+                        return Err(XtError::new(format!(
+                            "A part can contain controls, not a {}",
+                            child.kind
+                        )))
+                    }
+                    None => {
+                        self.create_part(&child.kind, &child.name, Some(here.clone()), depth + 1)?
+                    }
+                };
+                if child.at.is_some() || child.size.is_some() {
+                    let current = self.world.get_prop(made, "rect")?;
+                    let r: Vec<f64> = current
+                        .split(',')
+                        .filter_map(|n| n.trim().parse().ok())
+                        .collect();
+                    let (w0, h0) = match r.as_slice() {
+                        [l, t, rr, b] => (rr - l, b - t),
+                        _ => (100.0, 24.0),
+                    };
+                    let (x, y) = child.at.unwrap_or((0.0, 0.0));
+                    let (w, h) = child.size.unwrap_or((w0, h0));
+                    let rect = format!(
+                        "{},{},{},{}",
+                        format_number(left + x),
+                        format_number(top + y),
+                        format_number(left + x + w),
+                        format_number(top + y + h)
+                    );
+                    self.world.set_prop(made, "rect", &rect)?;
+                }
+                for (prop, value) in &child.with {
+                    if prop == "script" {
+                        self.set_script(made, value)?;
+                    } else {
+                        self.world
+                            .set_prop_value(made, prop, Value::from(value.as_str()))?;
+                    }
+                }
+            }
+        }
+        Ok(created)
     }
 
     /// The getProp or setProp handler for a custom property of `obj`, if
@@ -2346,6 +2607,7 @@ impl Interpreter {
             is_main,
             locals,
             prop_call,
+            handler: passing,
             ..
         } = frame;
         if is_main {
@@ -2358,7 +2620,12 @@ impl Interpreter {
             None => name.to_string(),
         };
         if let (Some(owner), Some(target)) = (me, target) {
-            if let Some((new_owner, handler)) = self.find_handler(target, &key, Some(owner)) {
+            // Go on from the stop after this handler: an instance's own
+            // script passes to its part definition (PRT-5).
+            let stop = self.stop_after(owner, &key, &passing);
+            if let Some((new_owner, handler)) =
+                self.find_handler_from(target, &key, Some((owner, stop)))
+            {
                 self.push_handler_frame(handler, args, new_owner, Some(target), wants_value)?;
                 self.frame_mut().prop_call = prop_call;
                 return Ok(());
@@ -2419,7 +2686,10 @@ impl Interpreter {
         shape: ObjShape,
         operand: Option<String>,
         container: Option<String>,
+        part: Option<&str>,
     ) -> Result<ObjId, XtError> {
+        // What the error messages call it: `button`, or `Counter`.
+        let called = part.unwrap_or(kind_name(kind)).to_string();
         if let (ObjShape::Id, Some(text)) = (shape, &operand) {
             let n = to_number(text)?.trunc() as i64;
             // Ids are numbered per stack: look in the container's stack, as
@@ -2434,14 +2704,19 @@ impl Interpreter {
             return self
                 .world
                 .find_by_id(kind, n, stack)
-                .ok_or_else(|| XtError::new(format!("There is no {} id {n}", kind_name(kind))));
+                .filter(|id| part.is_none_or(|p| self.world.is_part(*id, p)))
+                .ok_or_else(|| XtError::new(format!("There is no {called} id {n}")));
         }
 
         let (list, parent): (Vec<ObjId>, Option<ObjId>) = if kind == ObjKind::Stack {
             (self.world.stacks.clone(), None)
         } else {
             let parent = self.container_for(kind, container)?;
-            (self.world.children_of_kind(parent, kind), Some(parent))
+            let mut list = self.world.children_of_kind(parent, kind);
+            if let Some(p) = part {
+                list.retain(|c| self.world.is_part(*c, p));
+            }
+            (list, Some(parent))
         };
         let n = list.len();
         let mut describe = String::new();
@@ -2461,7 +2736,7 @@ impl Interpreter {
                     // By name, a control is also found inside the groups of
                     // what holds it, and a card's background (OBJ-17).
                     self.world.first_named(&list, &text).or_else(|| {
-                        parent.and_then(|p| self.world.find_named_within(p, kind, &text))
+                        parent.and_then(|p| self.world.find_named_within_part(p, kind, &text, part))
                     })
                 }
             }
@@ -2515,7 +2790,7 @@ impl Interpreter {
             }
             ObjShape::Id => None,
         };
-        picked.ok_or_else(|| XtError::new(format!("There is no {} {describe}", kind_name(kind))))
+        picked.ok_or_else(|| XtError::new(format!("There is no {called} {describe}")))
     }
 
     fn require_field(&self, id: ObjId) -> Result<(), XtError> {
@@ -2860,7 +3135,7 @@ impl Interpreter {
 
     /// Compile a script and install its handlers on an object.
     fn set_script(&mut self, id: ObjId, text: &str) -> Result<(), XtError> {
-        let script = parse_script(text).map_err(|e| {
+        let script = parse_script_with(text, &self.part_names()).map_err(|e| {
             let place = e
                 .line
                 .map(|l| format!(" (script line {})", l + 1))
@@ -2888,6 +3163,19 @@ impl Interpreter {
                 };
                 script_locals.insert(name.to_lowercase(), value);
             }
+        }
+        // Part definitions in an object's script (PRT-1): they replace the
+        // ones this object's script made before.
+        let defs = self.build_parts(&script.parts, Some(id)).map_err(|e| {
+            let place = e
+                .line
+                .map(|l| format!(" (script line {})", l + 1))
+                .unwrap_or_default();
+            XtError::new(format!("The script has an error{place}: {}", e.message))
+        })?;
+        self.world.parts.retain(|_, d| d.source != Some(id));
+        for def in defs {
+            self.world.parts.insert(def.name.to_lowercase(), def);
         }
         let mut table = HashMap::new();
         for def in &script.handlers {

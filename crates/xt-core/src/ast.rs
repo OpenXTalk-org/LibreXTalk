@@ -195,6 +195,8 @@ pub enum Expr {
     ObjCount {
         kind: ObjKind,
         of: Option<ObjSpec>,
+        /// A scripted kind: `the number of Counters` (PRT-2).
+        part: Option<String>,
     },
 }
 
@@ -263,6 +265,9 @@ pub enum ObjSpec {
         sel: ObjSel,
         /// The container, as in `button 1 of card 2`.
         of: Option<Box<ObjSpec>>,
+        /// A scripted kind (PRT-2): `Counter 1` finds the first control
+        /// that is a Counter. `kind` is then `Part`.
+        part: Option<String>,
     },
     /// Any other expression that holds a reference, such as a variable.
     Value(Box<Expr>),
@@ -489,6 +494,8 @@ pub enum StmtKind {
         kind: ObjKind,
         name: Option<Expr>,
         parent: Option<ObjSpec>,
+        /// A scripted kind to create (PRT-2); `kind` is then `Part`.
+        part: Option<String>,
     },
     /// `delete button 1`
     DeleteObj(ObjSpec),
@@ -644,4 +651,42 @@ impl HandlerDef {
 pub struct Script {
     pub handlers: Vec<HandlerDef>,
     pub main: Vec<Stmt>,
+    /// `part ... end part` definitions (PRT-1).
+    pub parts: Vec<PartDefAst>,
+}
+
+/// `part Counter [plural Counters] [extends group] ... end part` (PRT-1).
+#[derive(Debug, Clone, PartialEq)]
+pub struct PartDefAst {
+    pub name: String,
+    pub plural: Option<String>,
+    /// The kind it extends, as written; `part` (a plain part) if none.
+    pub extends: String,
+    pub props: Vec<PropDecl>,
+    pub contains: Vec<ChildDecl>,
+    pub handlers: Vec<HandlerDef>,
+    pub line: usize,
+}
+
+/// `property count default 0 type integer` (PRT-3).
+#[derive(Debug, Clone, PartialEq)]
+pub struct PropDecl {
+    /// Lowercase.
+    pub name: String,
+    pub default: String,
+    /// Lowercase; `text` if none was given.
+    pub ty: String,
+}
+
+/// A line of `contains ... end contains` (PRT-4): `button "plus" at 92,0
+/// size 24,24 with label "+"`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ChildDecl {
+    /// The kind, as written: a built-in kind or a scripted one.
+    pub kind: String,
+    pub name: String,
+    pub at: Option<(f64, f64)>,
+    pub size: Option<(f64, f64)>,
+    /// Properties, lowercase name and value.
+    pub with: Vec<(String, String)>,
 }

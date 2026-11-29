@@ -1,6 +1,6 @@
 # Scripted parts: `part ... end part` (design draft)
 
-Status: **proposal for review** (2026-11-29); the syntax, the message path, and part files are decided (section 10). Nothing here is built. It turns CLAUDE.md 5.10 (Decided: parts come from `part ... end part` definitions, and the standard library defines the standard set) and the sketch in section 11 into a design that can be built in steps. Each section ends with the choice I recommend; the questions for the maintainer are collected at the end.
+Status: the syntax, the message path, and part files are decided (section 10). **Step 1 of section 7 is built** (2026-11-29, rules PRT-1 to PRT-6; see CLAUDE.md 5.10); part files and steps 2 and 3 are not. It turns CLAUDE.md 5.10 (Decided: parts come from `part ... end part` definitions, and the standard library defines the standard set) and the sketch in section 11 into a design that can be built in steps. Each section ends with the choice I recommend; the questions for the maintainer are collected at the end.
 
 ## 1. What a part definition is
 
@@ -32,8 +32,8 @@ part Counter extends group
   end count
 
   on mouseUp
-    if the short name of the target is "plus" then add the step of me to the count of me
-    if the short name of the target is "minus" then subtract the step of me from the count of me
+    if the short name of the target is "plus" then set the count of me to the count of me + the step of me
+    if the short name of the target is "minus" then set the count of me to the count of me - the step of me
     put the count of me into field "display" of me
   end mouseUp
 end part
@@ -129,6 +129,6 @@ Recommendation: step 1 first, as its own pull request; steps 2 and 3 after the m
 1. ~~**Syntax.**~~ **Decided (maintainer, 2026-11-29): declarations,** as in section 1: `property <name> default <value> [type <type>]` on its own line, and child parts in `contains ... end contains` with `at x,y size w,h` and `with <property> <value>`.
 2. ~~**Message path.**~~ **Decided (maintainer, 2026-11-29): own, part, owners,** as in section 3: the instance's own script, then its part definition, then the definitions it extends, then its owners (card, background, stack), then libraries, the standard library, and the built-ins. One instance can override its part; the part comes before the card (as LiveCode's behaviors).
 3. ~~**Where definitions live.**~~ **Answered (2026-11-29): also in their own files, for sharing.** Section 2 proposes `.xtpart` files of plain xTalk, loaded with `start using file ...` through the host's permission check, and copied into the stacks that use them so a stack stays whole. Do those details suit you?
-4. **Plurals.** Automatic (`Counter` to `Counters`), or declared (`part Mouse plural Mice`)? I suggest automatic, with an optional `plural` to override.
-5. **Changing a definition.** When a stack's definition changes, existing instances keep their children and get any new properties at their defaults. Is that the right default?
-6. **In stack files**, `<xt-part kind="Counter">` (one element for all scripted kinds) or `<xt-counter>` (one per kind)?
+4. **Plurals.** Automatic (`Counter` to `Counters`), or declared (`part Mouse plural Mice`)? I suggest automatic, with an optional `plural` to override. *Built that way, Provisional.*
+5. **Changing a definition.** When a stack's definition changes, existing instances keep their children and get any new properties at their defaults. Is that the right default? *Built that way, Provisional.*
+6. **In stack files**, `<xt-part kind="Counter">` (one element for all scripted kinds) or `<xt-counter>` (one per kind)? *Built as a third option, Provisional:* the base kind's element with an attribute, `<xt-group xt-part="Counter">`, so a reader without the definition still has an ordinary group with everything in it.

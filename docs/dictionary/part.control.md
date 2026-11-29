@@ -1,0 +1,69 @@
+---
+name: part
+type: control
+layer: core syntax, object model
+status: partial
+synonyms: end part, property, contains
+rules: PRT-1 to PRT-6
+compat: new in libreXTalk (like LiveCode behaviors and widgets)
+platforms: all
+---
+
+# part ... end part
+
+Defines a new kind of object, written in xTalk: its properties, the parts each new one starts with, and its handlers.
+
+## Syntax
+
+```syntax
+part <Name> [plural <Plural>] [extends <kind>]
+  property <name> [default <value>] [type <type>]
+  contains
+    <kind> ["<name>"] [at <x>,<y>] [size <width>,<height>] [with <property> <value>, ...]
+  end contains
+  <handlers>
+end part
+```
+
+## Description
+
+A definition sits at the top of a script, beside its handlers: in a stack's script, or in a script `xt` or the page loads. Afterwards `create Counter "c1"` makes one, and `Counter "c1"`, `Counter 1`, `first Counter`, and `the number of Counters` find and count them, like the built-in kinds. The plural is the name plus `s` (`es`, `ies` where English wants them) unless `plural` gives one.
+
+**What it extends (PRT-1):** a control kind (`group`, `button`, `field`, `scrollbar`, `image`, `graphic`, or a plain `part`, the default), or another part definition. An instance *is* an object of that built-in kind: it draws, holds parts, and is saved like one, marked with its kind (`<xt-group xt-part="Counter">` in a stack file), so a program without the definition still keeps all of it. `the name` gives `Counter "c1"`.
+
+**Properties (PRT-3):** `property` declares one, with a default (quoted text, a number, or a word) and a type: `text` (the default), `number`, `integer`, `boolean`, `color`, `rect`, `point`, `array`, or `data`. A value of the wrong type is an error when set. Declared properties are custom properties with defaults, so `getProp` and `setProp` handlers see them.
+
+**Parts it contains (PRT-4):** each new instance gets these as children, placed relative to its top left. Only a part that extends `group` can contain parts.
+
+**Messages (PRT-5):** an instance's own script comes first, then its definition's handlers, then the definitions it extends, then its owners (card, background, stack), as with LiveCode's behaviors. `me` is the instance, and `pass` goes on along that path.
+
+**Not yet:** part files (`.xtpart`, `start using file`), definitions seen only by their own stack, presentation roles, and moving the standard kinds into definitions. A kind that isn't defined yet when a script is read can still be used where an object must come (`the count of Counter "c1"`, `send "x" to Counter 1`, `create Counter`); `put Counter 1` and `the number of Counters` need the definition loaded first.
+
+## Examples
+
+```xtalk
+part Counter extends group
+  property count default 0 type integer
+  contains
+    field "display" at 0,0 size 60,24
+  end contains
+  on bump
+    set the count of me to the count of me + 1
+    put the count of me into field "display" of me
+  end bump
+end part
+create Counter "c1"
+send "bump" to Counter "c1"
+send "bump" to Counter "c1"
+put the name of Counter 1 && the count of Counter 1
+put field "display" of Counter 1
+```
+
+```output
+Counter "c1" 2
+2
+```
+
+## Related
+
+[`getProp`](getProp.control.md), [`setProp`](setProp.control.md), [`create`](create.command.md)

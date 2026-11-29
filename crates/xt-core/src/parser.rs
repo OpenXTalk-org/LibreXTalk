@@ -5,6 +5,8 @@
 //! (spec section 6). Words have no fixed meaning: the parser decides from
 //! context (spec section 4).
 
+use std::collections::HashMap;
+
 use crate::ast::*;
 use crate::builtins;
 use crate::error::XtError;
@@ -15,21 +17,41 @@ use crate::shell;
 
 /// Parse a whole script: handler definitions plus loose statements.
 pub fn parse_script(src: &str) -> Result<Script, XtError> {
+    parse_script_with(src, &[])
+}
+
+/// Parse a script that may use scripted kinds (PRT-2): `known` lists the
+/// registered ones, as (name, plural). Kinds the script itself defines with
+/// `part ... end part` are known too, wherever they are in it.
+pub fn parse_script_with(src: &str, known: &[(String, String)]) -> Result<Script, XtError> {
     let tokens = lex(src)?;
+    let mut parts = HashMap::new();
+    for (name, plural) in known.iter().cloned().chain(defined_parts(&tokens)) {
+        parts.insert(plural.to_lowercase(), (name.clone(), true));
+        parts.insert(name.to_lowercase(), (name, false));
+    }
     let mut p = Parser {
         tokens,
         pos: 0,
         loop_depth: 0,
         switch_depth: 0,
+        parts,
     };
     let mut script = Script {
         handlers: Vec::new(),
         main: Vec::new(),
+        parts: Vec::new(),
     };
     loop {
         p.skip_newlines();
         if p.at_end() {
             break;
+        }
+        // `part Counter extends group ... end part` (PRT-1). No statement
+        // starts with `part`, so this can't be anything else.
+        if p.is_word("part") && p.word_at(1).is_some() {
+            script.parts.push(p.parse_part_def()?);
+            continue;
         }
         if (p.is_word("on")
             || p.is_word("function")
@@ -90,6 +112,54 @@ struct Parser {
     /// How many `switch` blocks enclose the statement being parsed, so
     /// `case`, `default`, and `break` mean something only inside one.
     switch_depth: usize,
+    /// Scripted kinds by lowercase singular and plural: (name, is plural).
+    parts: HashMap<String, (String, bool)>,
+}
+
+/// The plural of a kind's name when its definition doesn't give one
+/// (PRT-1): `Counter` to `Counters`, `Box` to `Boxes`, `Story` to `Stories`.
+pub fn default_plural(name: &str) -> String {
+    let lower = name.to_lowercase();
+    if ["s", "x", "z", "ch", "sh"]
+        .iter()
+        .any(|e| lower.ends_with(e))
+    {
+        return format!("{name}es");
+    }
+    let mut chars = lower.chars().rev();
+    if chars.next() == Some('y') && chars.next().is_some_and(|c| !"aeiou".contains(c)) {
+        return format!("{}ies", &name[..name.len() - 1]);
+    }
+    format!("{name}s")
+}
+
+/// The kinds a script defines: each `part <Name> [plural <Word>]` at the
+/// start of a line, with its plural.
+fn defined_parts(tokens: &[Token]) -> Vec<(String, String)> {
+    let word = |i: usize| match tokens.get(i).map(|t| &t.kind) {
+        Some(TokenKind::Word(w)) => Some(w.as_str()),
+        _ => None,
+    };
+    let mut found = Vec::new();
+    for i in 0..tokens.len() {
+        let line_start = i == 0 || matches!(tokens[i - 1].kind, TokenKind::Newline);
+        if !line_start || !word(i).is_some_and(|w| w.eq_ignore_ascii_case("part")) {
+            continue;
+        }
+        let Some(name) = word(i + 1) else { continue };
+        let mut plural = default_plural(name);
+        let mut j = i + 2;
+        while let Some(w) = word(j) {
+            if w.eq_ignore_ascii_case("plural") {
+                if let Some(p) = word(j + 1) {
+                    plural = p.to_string();
+                }
+            }
+            j += 1;
+        }
+        found.push((name.to_string(), plural));
+    }
+    found
 }
 
 impl Parser {
@@ -168,6 +238,194 @@ impl Parser {
     /// A kind of object at this position, and whether the word was a plural.
     fn object_kind_at(&self, offset: usize) -> Option<(ObjKind, bool)> {
         self.word_at(offset).and_then(kind_of_word)
+    }
+
+    /// A built-in kind, or a scripted one (PRT-2): the kind (`Part` for a
+    /// scripted one), whether the word was plural, and the scripted kind's
+    /// name.
+    fn kind_or_part_at(&self, offset: usize) -> Option<(ObjKind, bool, Option<String>)> {
+        if let Some((kind, plural)) = self.object_kind_at(offset) {
+            return Some((kind, plural, None));
+        }
+        let word = self.word_at(offset)?.to_lowercase();
+        let (name, plural) = self.parts.get(&word)?;
+        Some((ObjKind::Part, *plural, Some(name.clone())))
+    }
+
+    /// `part Counter [plural Counters] [extends group]`, then `property`
+    /// lines, a `contains ... end contains` block, and handlers, then `end
+    /// part` (PRT-1).
+    fn parse_part_def(&mut self) -> Result<PartDefAst, XtError> {
+        let line = self.current_line();
+        self.pos += 1; // `part`
+        let name = self.take_word()?;
+        let mut plural = None;
+        let mut extends = "part".to_string();
+        while !self.is_line_end() {
+            if self.is_word("plural") {
+                self.pos += 1;
+                plural = Some(self.take_word()?);
+            } else if self.is_word("extends") {
+                self.pos += 1;
+                extends = self.take_word()?;
+            } else {
+                return Err(self.err_here("After the part's name, expected plural or extends"));
+            }
+        }
+        let mut def = PartDefAst {
+            name,
+            plural,
+            extends,
+            props: Vec::new(),
+            contains: Vec::new(),
+            handlers: Vec::new(),
+            line,
+        };
+        loop {
+            self.skip_newlines();
+            if self.at_end() {
+                return Err(self.incomplete(format!("The part {} has no `end part`", def.name)));
+            }
+            if self.is_word("end") && self.is_word_at(1, "part") {
+                self.pos += 2;
+                self.expect_line_end()?;
+                return Ok(def);
+            }
+            if self.is_word("property") {
+                self.pos += 1;
+                def.props.push(self.parse_prop_decl()?);
+            } else if self.is_word("contains") && self.is_line_end_at(1) {
+                self.pos += 1;
+                loop {
+                    self.skip_newlines();
+                    if self.at_end() {
+                        return Err(self.incomplete("The contains block has no `end contains`"));
+                    }
+                    if self.is_word("end") && self.is_word_at(1, "contains") {
+                        self.pos += 2;
+                        self.expect_line_end()?;
+                        break;
+                    }
+                    def.contains.push(self.parse_child_decl()?);
+                }
+            } else if (self.is_word("on")
+                || self.is_word("function")
+                || self.is_word("getprop")
+                || self.is_word("setprop"))
+                && self.word_at(1).is_some()
+            {
+                def.handlers.push(self.parse_handler()?);
+            } else {
+                return Err(self.err_here(
+                    "Inside a part, expected property, contains, a handler, or end part",
+                ));
+            }
+        }
+    }
+
+    /// One literal value in a part definition: quoted text, a number
+    /// (perhaps negative), or a word (`true`, `empty`).
+    fn parse_decl_literal(&mut self) -> Result<String, XtError> {
+        let negative = self.is_op("-");
+        if negative {
+            self.pos += 1;
+        }
+        let value = match self.peek().map(|t| t.kind.clone()) {
+            Some(TokenKind::Str(s)) if !negative => s,
+            Some(TokenKind::Number(n)) => {
+                if negative {
+                    format!("-{n}")
+                } else {
+                    n
+                }
+            }
+            Some(TokenKind::Word(w)) if !negative => {
+                if w.eq_ignore_ascii_case("empty") {
+                    String::new()
+                } else {
+                    w
+                }
+            }
+            _ => return Err(self.err_here("Expected quoted text, a number, or a word here")),
+        };
+        self.pos += 1;
+        Ok(value)
+    }
+
+    /// `property <name> [default <value>] [type <type>]` (PRT-3).
+    fn parse_prop_decl(&mut self) -> Result<PropDecl, XtError> {
+        let name = self.take_word()?.to_lowercase();
+        let mut decl = PropDecl {
+            name,
+            default: String::new(),
+            ty: "text".to_string(),
+        };
+        while !self.is_line_end() {
+            if self.is_word("default") {
+                self.pos += 1;
+                decl.default = self.parse_decl_literal()?;
+            } else if self.is_word("type") {
+                self.pos += 1;
+                decl.ty = self.take_word()?.to_lowercase();
+            } else {
+                return Err(self.err_here("After a property's name, expected default or type"));
+            }
+        }
+        Ok(decl)
+    }
+
+    /// Two numbers with a comma: `92,0`.
+    fn parse_number_pair(&mut self) -> Result<(f64, f64), XtError> {
+        let a = self.parse_decl_literal()?;
+        if !self.is_op(",") {
+            return Err(self.err_here("Expected a comma and a second number here"));
+        }
+        self.pos += 1;
+        let b = self.parse_decl_literal()?;
+        match (a.parse::<f64>(), b.parse::<f64>()) {
+            (Ok(x), Ok(y)) => Ok((x, y)),
+            _ => Err(self.err_here("Expected two numbers")),
+        }
+    }
+
+    /// `button "plus" at 92,0 size 24,24 with label "+", textSize 14`
+    /// (PRT-4).
+    fn parse_child_decl(&mut self) -> Result<ChildDecl, XtError> {
+        let kind = self.take_word()?;
+        let mut child = ChildDecl {
+            kind,
+            name: String::new(),
+            at: None,
+            size: None,
+            with: Vec::new(),
+        };
+        if let Some(TokenKind::Str(s)) = self.peek().map(|t| t.kind.clone()) {
+            child.name = s;
+            self.pos += 1;
+        }
+        while !self.is_line_end() {
+            if self.is_word("at") {
+                self.pos += 1;
+                child.at = Some(self.parse_number_pair()?);
+            } else if self.is_word("size") {
+                self.pos += 1;
+                child.size = Some(self.parse_number_pair()?);
+            } else if self.is_word("with") {
+                self.pos += 1;
+                loop {
+                    let prop = self.take_word()?.to_lowercase();
+                    let value = self.parse_decl_literal()?;
+                    child.with.push((prop, value));
+                    if !self.is_op(",") {
+                        break;
+                    }
+                    self.pos += 1;
+                }
+            } else {
+                return Err(self.err_here("In contains, expected at, size, or with"));
+            }
+        }
+        Ok(child)
     }
 
     /// `first`, `last`, `next`, and the like, as a way to pick an object.
@@ -1207,11 +1465,22 @@ impl Parser {
             }
             "create" => {
                 self.pos += 1;
-                let kind = match self.object_kind_at(0) {
-                    Some((kind, false)) => kind,
+                let (kind, part) = match self.kind_or_part_at(0) {
+                    Some((kind, false, part)) => (kind, part),
+                    // Not known yet: a scripted kind, looked up when the
+                    // script runs (PRT-2).
+                    None if self.word_at(0).is_some_and(is_identifier)
+                        && (self.is_line_end_at(1)
+                            || matches!(
+                                self.tokens.get(self.pos + 1).map(|t| &t.kind),
+                                Some(TokenKind::Str(_))
+                            )) =>
+                    {
+                        (ObjKind::Part, self.word_at(0).map(str::to_string))
+                    }
                     _ => {
                         return Err(self.err_here(
-                            "Expected a kind of object here: stack, background, card, group, button, field, scrollbar, image, or graphic",
+                            "Expected a kind of object here: stack, background, card, group, button, field, scrollbar, image, graphic, or a kind a part definition made",
                         ))
                     }
                 };
@@ -1227,7 +1496,12 @@ impl Parser {
                 } else {
                     None
                 };
-                Ok(StmtKind::Create { kind, name, parent })
+                Ok(StmtKind::Create {
+                    kind,
+                    name,
+                    parent,
+                    part,
+                })
             }
             "go" => {
                 self.pos += 1;
@@ -1249,6 +1523,7 @@ impl Parser {
                             kind: ObjKind::Card,
                             sel,
                             of: None,
+                            part: None,
                         }
                     }
                     None => self.parse_object_operand()?,
@@ -2116,6 +2391,32 @@ impl Parser {
         if let Some(spec) = self.try_parse_object()? {
             return Ok(spec);
         }
+        // Where an object must come, an unknown word followed by a name, a
+        // number, or `id` is a scripted kind found when the script runs
+        // (PRT-2), so a script can use the kinds of a stack it opens:
+        // `the count of Counter "c1"`. Nothing else can be written so.
+        if let Some(word) = self.word_at(0).map(str::to_string) {
+            let follows = matches!(
+                self.tokens.get(self.pos + 1).map(|t| &t.kind),
+                Some(TokenKind::Str(_) | TokenKind::Number(_))
+            ) || (self.is_word_at(1, "id") && self.starts_selector(2));
+            if follows && is_identifier(&word) && !is_constant(&word) {
+                let sel = if self.is_word_at(1, "id") {
+                    self.pos += 2;
+                    ObjSel::Id(Box::new(self.parse_primary()?))
+                } else {
+                    self.pos += 1;
+                    ObjSel::At(Box::new(self.parse_primary()?))
+                };
+                let of = self.parse_object_of()?;
+                return Ok(ObjSpec::Find {
+                    kind: ObjKind::Part,
+                    sel,
+                    of,
+                    part: Some(word),
+                });
+            }
+        }
         Ok(ObjSpec::Value(Box::new(self.parse_primary()?)))
     }
 
@@ -2171,15 +2472,20 @@ impl Parser {
         }
         // `first card`, `next card`, `last button`
         if let Some(sel) = self.object_ordinal_at(0) {
-            if let Some((kind, false)) = self.object_kind_at(1) {
+            if let Some((kind, false, part)) = self.kind_or_part_at(1) {
                 self.pos += 2;
                 let of = self.parse_object_of()?;
-                return Ok(Some(ObjSpec::Find { kind, sel, of }));
+                return Ok(Some(ObjSpec::Find {
+                    kind,
+                    sel,
+                    of,
+                    part,
+                }));
             }
             return Ok(None);
         }
-        // `button "OK"`, `card 3`, `card id 12`
-        if let Some((kind, false)) = self.object_kind_at(0) {
+        // `button "OK"`, `card 3`, `card id 12`, `Counter 1` (PRT-2)
+        if let Some((kind, false, part)) = self.kind_or_part_at(0) {
             let sel = if self.is_word_at(1, "id") && self.starts_selector(2) {
                 self.pos += 2;
                 Some(ObjSel::Id(Box::new(self.parse_primary()?)))
@@ -2191,7 +2497,12 @@ impl Parser {
             };
             if let Some(sel) = sel {
                 let of = self.parse_object_of()?;
-                return Ok(Some(ObjSpec::Find { kind, sel, of }));
+                return Ok(Some(ObjSpec::Find {
+                    kind,
+                    sel,
+                    of,
+                    part,
+                }));
             }
         }
         Ok(None)
@@ -2289,7 +2600,7 @@ impl Parser {
         }
         // `the number of cards`, `the number of buttons of card 2`
         if self.is_word("number") && self.is_word_at(1, "of") {
-            if let Some((kind, true)) = self.object_kind_at(2) {
+            if let Some((kind, true, part)) = self.kind_or_part_at(2) {
                 self.pos += 3;
                 let of = if self.is_prep() {
                     self.pos += 1;
@@ -2297,7 +2608,7 @@ impl Parser {
                 } else {
                     None
                 };
-                return Ok(Expr::ObjCount { kind, of });
+                return Ok(Expr::ObjCount { kind, of, part });
             }
         }
         // `the number of menuItems of menu "Edit"` (MNU-11)
@@ -2583,4 +2894,11 @@ fn check_not_constant(target: &Target, line: usize, col: usize) -> Result<(), Xt
             Target::Chunk { of, .. } => current = &**of,
         }
     }
+}
+
+/// Could this word name a scripted kind? Letters, digits, and underscores,
+/// starting with a letter.
+fn is_identifier(word: &str) -> bool {
+    word.chars().next().is_some_and(char::is_alphabetic)
+        && word.chars().all(|c| c.is_alphanumeric() || c == '_')
 }
