@@ -234,7 +234,7 @@ fn everything_the_engine_knows_has_an_entry() {
         want("function", name);
     }
     for name in xt_core::names::properties() {
-        want("property", name);
+        want("property", &name);
     }
     let mut engine = Interpreter::new();
     xt_compress::register(&mut engine);

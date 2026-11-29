@@ -45,7 +45,7 @@ pub mod names {
         crate::builtins::names()
     }
     /// The built-in object properties, lowercase.
-    pub fn properties() -> Vec<&'static str> {
+    pub fn properties() -> Vec<String> {
         crate::objects::property_names()
     }
 }
