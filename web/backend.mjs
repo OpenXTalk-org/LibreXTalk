@@ -238,6 +238,7 @@ function buildCard(doc, card, parts, events) {
     if (e.target === cardEl) events.send(card.ref, "mouseUp");
   });
   mouseMessages(cardEl, card.ref, events);
+  dropMessages(cardEl, card.ref, events);
   for (const part of parts) cardEl.append(build(doc, part, events));
   return cardEl;
 }
@@ -569,6 +570,62 @@ function cardPoint(el, e) {
  * overlapping), mouseEnter and mouseLeave, and the pointer's place for
  * `the mouseLoc` and `the clickLoc`. mouseUp stays with each part's click.
  */
+/**
+ * Drag and drop onto a card or part (DRG-2): dragEnter, dragMove,
+ * dragLeave, and dragDrop, as LiveCode sends them. During the drag a page
+ * may only see what kinds of data are coming (files, text, html), so the
+ * data's contents arrive with the drop.
+ */
+function dropMessages(el, ref, events) {
+  if (!events.drag) return;
+  let accepting = false;
+  let lastMove = 0;
+  const kinds = (transfer) => {
+    const types = [...(transfer?.types ?? [])];
+    const data = {};
+    if (types.includes("Files")) data.files = "";
+    if (types.includes("text/plain")) data.text = "";
+    if (types.includes("text/html")) data.html = "";
+    return data;
+  };
+  el.addEventListener("dragenter", (e) => {
+    e.stopPropagation();
+    if (el.contains(e.relatedTarget)) return; // moving between its own parts
+    e.preventDefault();
+    accepting = events.drag(ref, "begin", kinds(e.dataTransfer)).accept;
+    Promise.resolve(events.send(ref, "dragEnter")).then(() => {
+      accepting = events.drag(ref, "state").accept;
+    });
+  });
+  el.addEventListener("dragover", (e) => {
+    e.stopPropagation();
+    if (accepting) {
+      e.preventDefault();
+      e.dataTransfer.dropEffect = "copy";
+    }
+    const now = Date.now();
+    if (now - lastMove > 100) {
+      lastMove = now;
+      events.send(ref, "dragMove");
+    }
+  });
+  el.addEventListener("dragleave", (e) => {
+    e.stopPropagation();
+    if (el.contains(e.relatedTarget)) return;
+    events.send(ref, "dragLeave");
+  });
+  el.addEventListener("drop", async (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!accepting) return;
+    const data = await events.dropData(e.dataTransfer);
+    events.drag(ref, "begin", data);
+    await events.send(ref, "dragDrop");
+    events.drag(ref, "end");
+    accepting = false;
+  });
+}
+
 function mouseMessages(el, ref, events) {
   if (!events.pointer) return;
   el.addEventListener("pointerdown", (e) => {
@@ -1053,6 +1110,7 @@ function build(doc, d, events) {
     el.dataset.embed = JSON.stringify(d.embed);
   }
   mouseMessages(el, d.ref, events);
+  dropMessages(el, d.ref, events);
   switch (d.kind) {
     case "button":
       if (d.menu) {

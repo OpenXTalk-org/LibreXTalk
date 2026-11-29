@@ -398,6 +398,17 @@ enum Flow {
     Wait,
 }
 
+/// A drag in progress (DRG-1): what it carries, and what the handlers
+/// decided.
+#[derive(Default)]
+struct Drag {
+    data: Array,
+    accept: bool,
+    action: String,
+    source: Option<ObjId>,
+    destination: Option<ObjId>,
+}
+
 /// One running handler.
 struct Frame {
     handler: Rc<Handler>,
@@ -525,6 +536,8 @@ pub struct Interpreter {
     tool: String,
     /// `the cursor`, `the lockCursor`: remembered only (SET-3).
     hints: HashMap<String, String>,
+    /// The drag in progress (DRG-1).
+    drag: Drag,
     /// Part files loaded with `start using file` or carried by an opened
     /// stack (PRT-7, PRT-8): lowercase file name -> (name, source).
     part_files: HashMap<String, (String, Rc<str>)>,
@@ -627,6 +640,7 @@ impl Interpreter {
             using: Vec::new(),
             tool: "browse tool".to_string(),
             hints: HashMap::new(),
+            drag: Drag::default(),
             part_files: HashMap::new(),
             // Seeded from the host's clock on the first `run`.
             rng: 0,
@@ -890,6 +904,27 @@ impl Interpreter {
                     let v = self.tool.clone();
                     self.push(v);
                 }
+                // Drag and drop (DRG-1).
+                "dragdata" => {
+                    let v = Value::from(self.drag.data.clone());
+                    self.push(v);
+                }
+                "acceptdrop" => self.push(bool_text(self.drag.accept)),
+                "dragaction" => {
+                    let v = self.drag.action.clone();
+                    self.push(v);
+                }
+                "dragsource" | "dragdestination" => {
+                    let id = if name == "dragsource" {
+                        self.drag.source
+                    } else {
+                        self.drag.destination
+                    };
+                    let v = id
+                        .and_then(|i| self.world.ref_string(i))
+                        .unwrap_or_default();
+                    self.push(v);
+                }
                 // UI hints with no effect here yet, remembered (SET-3).
                 "cursor" | "lockcursor" => {
                     let v = self.hints.get(name.as_str()).cloned().unwrap_or_else(|| {
@@ -1007,6 +1042,25 @@ impl Interpreter {
                     self.item_delimiter = v;
                 } else if name == "userlevel" {
                     self.set_user_level(value.text(), host)?;
+                } else if name == "acceptdrop" {
+                    self.drag.accept = to_bool(value.text())?;
+                } else if name == "dragaction" {
+                    let v = value.text().trim().to_lowercase();
+                    if !matches!(v.as_str(), "copy" | "move" | "link" | "none") {
+                        return Err(XtError::new(format!(
+                            "The dragAction is copy, move, link, or none, not \"{v}\""
+                        )));
+                    }
+                    self.drag.action = v;
+                } else if name == "dragdata" {
+                    self.drag.data = match value {
+                        Value::Array(a) => (*a).clone(),
+                        other => {
+                            let mut a = Array::new();
+                            a.set("text", other);
+                            a
+                        }
+                    };
                 } else if name == "cursor" || name == "lockcursor" {
                     self.hints
                         .insert(name.clone(), value.text().trim().to_string());
@@ -1287,6 +1341,22 @@ impl Interpreter {
                         Pending::Later => return Ok(self.wait_for(Waiting::UsingFile { path })),
                     }
                 }
+            }
+            Op::TheKey(name) => {
+                let key = self.pop()?;
+                if !name.eq_ignore_ascii_case("dragdata") {
+                    return Err(XtError::new(format!("the {name} has no keys")));
+                }
+                let v = self.drag.data.get(&key).cloned().unwrap_or_default();
+                self.push(v);
+            }
+            Op::SetTheKey(name) => {
+                let key = self.pop()?;
+                let value = self.pop_value()?;
+                if !name.eq_ignore_ascii_case("dragdata") {
+                    return Err(XtError::new(format!("the {name} has no keys")));
+                }
+                self.drag.data.set(&key.to_lowercase(), value);
             }
             Op::GetPropKey(name) => {
                 let key = self.pop()?;
@@ -3643,6 +3713,52 @@ impl Interpreter {
     /// Was the last event left to the backend (EVT-1)? True when no
     /// handler took it, or the handlers passed it off the end of the path:
     /// then the backend does the default (types the key, adds the line).
+    /// A drag arrives over an object (DRG-2): its data by type (`text`,
+    /// `files` one per line, `html`), its destination, and, from inside
+    /// the stack, its source. The drop is not accepted until a `dragEnter`
+    /// handler sets `the acceptDrop` (or, for a field, a text drop). Files
+    /// in the drag count as chosen by the person (URL-3).
+    pub fn set_drag(&mut self, data: Array, destination: Option<&str>, source: Option<&str>) {
+        let field = destination
+            .and_then(|r| self.world.lookup_ref(r).ok())
+            .is_some_and(|id| self.world.get(id).is_some_and(|o| o.kind == ObjKind::Field));
+        if let Some(files) = data.get("files") {
+            for line in files.text().lines() {
+                self.grant(Some(line));
+            }
+        }
+        let new_drag = self.drag.destination.is_none() && self.drag.source.is_none();
+        let dest = destination.and_then(|r| self.world.lookup_ref(r).ok());
+        let same_place = !new_drag && dest == self.drag.destination;
+        self.drag.destination = dest;
+        self.drag.source = source.and_then(|r| self.world.lookup_ref(r).ok());
+        self.drag.data = data;
+        if new_drag {
+            self.drag.action = "copy".to_string();
+        }
+        // Over the same object (the data arriving at the drop), what the
+        // handlers decided stands. Elsewhere, a field takes dropped text
+        // unless a handler says otherwise.
+        if !same_place {
+            self.drag.accept = field && self.drag.data.get("text").is_some();
+        }
+    }
+
+    /// Whether the drop is accepted, and the drag action (DRG-2).
+    pub fn drag_state(&self) -> (bool, String) {
+        let action = if self.drag.action.is_empty() {
+            "copy".to_string()
+        } else {
+            self.drag.action.clone()
+        };
+        (self.drag.accept, action)
+    }
+
+    /// The drag is over: forget it (DRG-2).
+    pub fn end_drag(&mut self) {
+        self.drag = Drag::default();
+    }
+
     pub fn event_passed(&self) -> bool {
         match &self.last_event {
             Some((name, found)) => !found || self.passed_out.as_deref() == Some(name.as_str()),

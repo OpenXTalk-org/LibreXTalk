@@ -7064,3 +7064,38 @@ fn livecode_forms_survey_batch_three() {
         vec!["false", "true"]
     );
 }
+
+#[test]
+fn drag_and_drop_messages_and_properties() {
+    // DRG-1, DRG-2: a backend starts a drag over a card, sends dragEnter
+    // (a handler accepts it), then dragDrop, where the handler reads the
+    // files, which count as chosen by the person.
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    interp
+        .run_source(
+            "set the script of this card to \"on dragEnter\" & return & \"set the acceptDrop to true\" & return & \"end dragEnter\" & return & \"on dragDrop\" & return & \"put the dragData[\" & quote & \"files\" & quote & \"] && the dragAction\" & return & \"end dragDrop\"\nput the long id of this card into tCard",
+            &mut host,
+        )
+        .unwrap();
+    let card = interp.variable("tCard").unwrap().text().to_string();
+    let mut data = Array::new();
+    data.set("files", Value::from("photo.png"));
+    interp.set_drag(data, Some(&card), None);
+    assert_eq!(interp.drag_state(), (false, "copy".to_string()));
+    interp.send_event(&card, "dragEnter").unwrap();
+    interp.run_to_end(&mut host).unwrap();
+    assert!(interp.drag_state().0, "the handler accepted it");
+    interp.send_event(&card, "dragDrop").unwrap();
+    interp.run_to_end(&mut host).unwrap();
+    assert_eq!(host.out, vec!["photo.png copy"]);
+    interp.end_drag();
+    // A script can set the drag's data and action too.
+    assert_eq!(
+        run("set the dragData[\"text\"] to \"hi\"\nput the dragData[\"text\"]\nset the dragAction to move\nput the dragAction"),
+        vec!["hi", "move"]
+    );
+    assert!(run_err("set the dragAction to fling")
+        .message
+        .contains("copy, move"));
+}

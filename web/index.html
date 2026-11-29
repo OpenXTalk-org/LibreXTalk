@@ -470,6 +470,31 @@ const cardEvents = {
   restore: (ref) => enqueue(() => host.restoreWindow(ref)),
   pick: (ref, item) => enqueue(() => host.chooseMenuItem(ref, item)),
   // The pointer's place: just told to the engine, nothing runs (EVT-2).
+  // Drag and drop (DRG-2).
+  drag: (ref, op, data) => {
+    try {
+      return host.drag(op, ref, data);
+    } catch {
+      return { accept: false, action: "copy" };
+    }
+  },
+  // What was dropped: files go into the page's file list (as if picked,
+  // so url "file:..." reads them), text and HTML as they are.
+  dropData: async (transfer) => {
+    const names = [];
+    for (const file of transfer.files ?? []) {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      library.addPicked(file.name, new TextDecoder().decode(bytes), bytes);
+      names.push(file.name);
+    }
+    const data = {};
+    if (names.length) data.files = names.join("\n");
+    const text = transfer.getData("text/plain");
+    if (text) data.text = text;
+    const html = transfer.getData("text/html");
+    if (html) data.html = html;
+    return data;
+  },
   pointer: (x, y, down, click) => {
     try {
       host.setPointer(x, y, down, click);

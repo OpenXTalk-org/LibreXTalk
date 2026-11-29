@@ -267,6 +267,10 @@ pub enum Op {
     UsingFile {
         start: bool,
     },
+    /// Pop a key; push that entry of a global array property (DRG-1).
+    TheKey(String),
+    /// Pop the value and the key; set that entry (DRG-1).
+    SetTheKey(String),
     /// Pop a key and a reference; push that entry of an array property
     /// (PRP-10).
     GetPropKey(String),
@@ -743,6 +747,11 @@ impl Compiler {
                     self.emit(Op::Load("it".to_string()));
                     self.emit(Op::SetObjProp("widgetkind".to_string()));
                 }
+            }
+            StmtKind::SetTheKey { prop, key, value } => {
+                self.expr(value);
+                self.expr(key);
+                self.emit(Op::SetTheKey(prop.clone()));
             }
             StmtKind::SetPropKey {
                 prop,
@@ -1650,6 +1659,10 @@ impl Compiler {
                     check: *check,
                     negate: *negate,
                 });
+            }
+            Expr::TheKey { name, key } => {
+                self.expr(key);
+                self.emit(Op::TheKey(name.clone()));
             }
             Expr::PropKey { name, key, of } => {
                 self.obj_spec(of);
