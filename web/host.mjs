@@ -59,6 +59,16 @@ export class BrowserHost {
     return this.engine.setProperty(ref, name, value);
   }
 
+  /** Run the messages sent `in` some time that are due now (TMR-2). */
+  tick() {
+    return this.engine.tick(this.handlers());
+  }
+
+  /** Milliseconds until the next timed message, or null. */
+  get idleMs() {
+    return this.engine.idleMs;
+  }
+
   /** What the page knows about the system, for the standard library. */
   setHostInfo(info) {
     return this.engine.setHostInfo(info);

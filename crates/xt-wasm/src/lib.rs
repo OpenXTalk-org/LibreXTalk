@@ -193,6 +193,12 @@ impl Engine {
                 let ms = duration.as_secs_f64() * 1000.0;
                 self.answer("sleeping", Some(("ms", Json::Number(ms))))
             }
+            // Nothing running, but a message sent `in` some time is due
+            // later (TMR-2): the page calls `run` again after `ms`.
+            Ok(Status::Idle(duration)) => {
+                let ms = duration.as_secs_f64() * 1000.0;
+                self.answer("idle", Some(("ms", Json::Number(ms))))
+            }
             // Parked until a modal stack closes: the page keeps sending
             // events, and they carry the script on.
             Ok(Status::Waiting) if self.interp.is_waiting_for_modal() => self.answer("modal", None),

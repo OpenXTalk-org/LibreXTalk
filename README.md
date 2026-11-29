@@ -104,6 +104,15 @@ Keys ignore case, and `a[1]` is the same element as `a["1"]`. An array where tex
 
 Menu buttons work as in LiveCode too: a button whose `style` is `menu` lists its items in its `text` (`-` for a separator, `(` to disable, `!c` for a check, `/X` for a shortcut, tabs for submenus), and choosing one sends `menuPick`. In the browser, Command or Control plus the letter chooses an item.
 
+## Messages later
+
+    on tick
+      put the seconds
+      send tick to me in 1 second            -- again in a second
+    end tick
+
+`the result` after `send ... in` is the message's id: `cancel` it to stop. `the pendingMessages` lists the messages waiting. A script run with `xt run` keeps going until none are left.
+
 ## Switch
 
     switch tCommand

@@ -141,9 +141,23 @@ export class XtEngine {
     return this.#runLoaded(handlers);
   }
 
+  /**
+   * Milliseconds until a message sent `in` some time is due, or null when
+   * none is waiting (TMR-2). Call `tick` then.
+   */
+  idleMs = null;
+
+  /** Send the messages sent `in` some time that are due, and run them. */
+  async tick(handlers = {}) {
+    return this.#runLoaded(handlers);
+  }
+
   async #runLoaded(handlers) {
     for (;;) {
       const answer = this.#check(this.run(), handlers);
+      this.idleMs = answer.status === "idle" ? answer.ms : null;
+      // Idle: the script is done; a timer is due later.
+      if (answer.status === "idle") return "finished";
       if (answer.status === "finished" || answer.status === "modal") return answer.status;
       if (answer.status === "sleeping") {
         const sleep = handlers.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));

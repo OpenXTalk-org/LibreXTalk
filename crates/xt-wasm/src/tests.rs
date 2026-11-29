@@ -262,3 +262,15 @@ fn the_page_tells_the_library_about_the_system() {
     e.load("put the systemAppearance");
     assert_eq!(e.run(NOW), r#"{"status":"finished","messages":["dark"]}"#);
 }
+
+#[test]
+fn a_timer_makes_the_engine_idle_until_it_is_due() {
+    let mut e = Engine::new();
+    e.load("set the script of this card to \"on ping; put pong; end ping\"\nsend ping to this card in 500 milliseconds");
+    assert_eq!(e.run(1000.0), r#"{"status":"idle","messages":[],"ms":500}"#);
+    assert_eq!(e.run(1200.0), r#"{"status":"idle","messages":[],"ms":300}"#);
+    assert_eq!(
+        e.run(1500.0),
+        r#"{"status":"finished","messages":["pong"]}"#
+    );
+}

@@ -249,8 +249,18 @@ async function newEngine() {
 // while a handler is still running waits for it.
 let queue = Promise.resolve();
 function enqueue(job) {
-  queue = queue.then(job).catch((e) => showError(e)).finally(showCard);
+  queue = queue.then(job).catch((e) => showError(e)).finally(afterRun);
   return queue;
+}
+
+// After every run: redraw, and wake up for the next message sent `in`
+// some time, if there is one (TMR-2).
+let timer = null;
+function afterRun() {
+  showCard();
+  clearTimeout(timer);
+  const ms = host?.idleMs;
+  if (ms != null) timer = setTimeout(() => enqueue(() => host.tick()), Math.max(0, ms));
 }
 
 function showError(e) {
