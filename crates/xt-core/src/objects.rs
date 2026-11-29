@@ -276,6 +276,50 @@ pub fn canonical_prop(key: &str) -> String {
     canonical.to_string()
 }
 
+/// Every built-in property name, lowercase, for the dictionary's coverage
+/// check (DIC-2): the prototype properties of every kind, the common and
+/// rect-derived ones, the colors, and the computed ones.
+pub fn property_names() -> Vec<&'static str> {
+    let kinds = [
+        ObjKind::Stack,
+        ObjKind::Background,
+        ObjKind::Card,
+        ObjKind::Group,
+        ObjKind::Button,
+        ObjKind::Field,
+        ObjKind::Scrollbar,
+        ObjKind::Image,
+        ObjKind::Graphic,
+        ObjKind::Part,
+        ObjKind::AudioClip,
+        ObjKind::VideoClip,
+    ];
+    let mut names: Vec<&'static str> = vec![
+        "name",
+        "id",
+        "number",
+        "owner",
+        "script",
+        "left",
+        "top",
+        "right",
+        "bottom",
+        "width",
+        "height",
+        "loc",
+        "mode",
+        "iconic",
+        "properties",
+    ];
+    for kind in kinds {
+        names.extend(prototype_props(kind).iter().map(|d| d.name));
+    }
+    names.extend(COLOR_PROPS);
+    names.sort_unstable();
+    names.dedup();
+    names
+}
+
 /// Does this kind have colors? Every kind that is drawn, or holds parts
 /// that are; not the resource kinds (clips).
 pub fn has_colors(kind: ObjKind) -> bool {

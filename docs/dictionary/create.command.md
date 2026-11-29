@@ -1,0 +1,43 @@
+---
+name: create
+type: command
+layer: object model
+status: built
+synonyms:
+rules: MNU-5
+compat: HyperCard, LiveCode
+platforms: all
+---
+
+# create
+
+Makes a new object, or a menu. The reference to a new object goes in `it`.
+
+## Syntax
+
+```syntax
+create <kind> [<name>] [in <object>]
+create menu <name>
+```
+
+## Description
+
+`create card` and `create stack` make the new one current.
+
+## Examples
+
+```xtalk
+create button "OK"
+put it
+create field "Notes" in this background
+put the owner of field "Notes"
+```
+
+```output
+button id 3 of stack id 1
+background id 1 of stack id 1
+```
+
+## Related
+
+[`delete`](delete.command.md), [`button`](button.object.md)

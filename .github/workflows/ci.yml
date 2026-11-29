@@ -40,7 +40,7 @@ jobs:
       - run: cargo build -p xt-wasm --profile wasm-release --target wasm32-unknown-unknown
       - run: node --test crates/xt-wasm/js/test.mjs
       - run: node --test web/test.mjs
-      - run: node --test web/bundle.test.mjs web/backend.test.mjs
+      - run: node --test web/bundle.test.mjs web/backend.test.mjs web/dictionary.test.mjs
       # Real clicks in headless Chrome (preinstalled on GitHub's Linux runners).
       - run: node --test web/browser.test.mjs
         env:

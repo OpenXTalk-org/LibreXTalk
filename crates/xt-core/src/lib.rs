@@ -29,5 +29,17 @@ pub use ast::*;
 pub use error::XtError;
 pub use interp::{format_number, DialogRequest, Host, HostReply, Interpreter, Pending, Status};
 pub use objects::PartNode;
+
+/// The names the engine knows, for documentation checks (DIC-2).
+pub mod names {
+    /// The native built-in functions, lowercase.
+    pub fn builtin_functions() -> &'static [&'static str] {
+        crate::builtins::names()
+    }
+    /// The built-in object properties, lowercase.
+    pub fn properties() -> Vec<&'static str> {
+        crate::objects::property_names()
+    }
+}
 pub use parser::parse_script;
 pub use value::{Array, Value};

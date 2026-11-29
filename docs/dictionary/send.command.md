@@ -1,0 +1,45 @@
+---
+name: send
+type: command
+layer: object model, engine
+status: built
+synonyms:
+rules: TMR-1, TMR-2, TMR-5
+compat: HyperCard, LiveCode
+platforms: all
+---
+
+# send
+
+Sends a message to an object now, or later.
+
+## Syntax
+
+```syntax
+send <message> to <object>
+send <message> to <object> in <amount> [seconds | ticks | milliseconds]
+```
+
+## Description
+
+The message may carry parameters after its name, separated by commas. With `in`, the message is queued and its id goes in `the result`; `run` reports the engine idle until it is due.
+
+## Examples
+
+```xtalk
+create button "B"
+set the script of button "B" to "on greet who; put hello && who; end greet"
+send "greet Ada" to button "B"
+send "greet Grace" to button "B" in 1 tick
+put "first"
+```
+
+```output
+hello Ada
+first
+hello Grace
+```
+
+## Related
+
+[`cancel`](cancel.command.md), [`pendingMessages`](pendingMessages.function.md), [`pass`](pass.command.md)
