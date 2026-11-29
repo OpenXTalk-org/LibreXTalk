@@ -1214,6 +1214,25 @@ impl Parser {
                     let url = self.parse_primary()?;
                     return Ok(StmtKind::PutUrl { value, url, append });
                 }
+                // `put tab into the selection`, `put x into the
+                // selectedText` (SEL-6): replaces what is selected.
+                if (self.is_word("into") || self.is_word("before") || self.is_word("after"))
+                    && self.is_word_at(1, "the")
+                    && ["selection", "selectedtext", "selectedchunk"]
+                        .iter()
+                        .any(|w| self.is_word_at(2, w))
+                    && self.is_line_end_at(3)
+                {
+                    let placement = if self.is_word("into") {
+                        Placement::Into
+                    } else if self.is_word("before") {
+                        Placement::Before
+                    } else {
+                        Placement::After
+                    };
+                    self.pos += 3;
+                    return Ok(StmtKind::PutSelection { value, placement });
+                }
                 // `put ... into menu "Tools"` (MNU-6)
                 if (self.is_word("into") || self.is_word("before") || self.is_word("after"))
                     && (self.is_word_at(1, "menu") || self.is_word_at(1, "menuitem"))
@@ -1535,12 +1554,21 @@ impl Parser {
                 } else {
                     None
                 };
+                // `split tList by return as set` (ARR-12).
+                let as_set = word == "split"
+                    && secondary.is_none()
+                    && self.is_word("as")
+                    && self.is_word_at(1, "set");
+                if as_set {
+                    self.pos += 2;
+                }
                 let current = Box::new(target_to_expr(&target));
                 let value = if word == "split" {
                     Expr::Split {
                         text: current,
                         primary,
                         secondary,
+                        as_set,
                     }
                 } else {
                     Expr::Combine {
@@ -1625,6 +1653,13 @@ impl Parser {
             "do" => {
                 self.pos += 1;
                 let script = self.parse_expr()?;
+                // `do tJS in widget "Browser"`: JavaScript in a browser
+                // part, as LiveCode's browser widget takes it (JS-2).
+                if self.is_word("in") {
+                    self.pos += 1;
+                    let target = Some(self.parse_object_operand()?);
+                    return Ok(StmtKind::DoJavaScript { script, target });
+                }
                 if !self.is_word("as") {
                     // `do tScript`: xTalk statements (DO-1).
                     return Ok(StmtKind::DoScript(script));
@@ -1683,6 +1718,12 @@ impl Parser {
             "create" if self.is_word_at(1, "menu") => {
                 self.pos += 2;
                 Ok(StmtKind::Menu(MenuCmd::Create(self.parse_primary()?)))
+            }
+            // `create folder tPath` (URL-5): only with something after
+            // `folder`, so a part kind named `folder` would still be read.
+            "create" if self.is_word_at(1, "folder") && !self.is_line_end_at(2) => {
+                self.pos += 2;
+                Ok(StmtKind::CreateFolder(self.parse_expr()?))
             }
             "create" => {
                 self.pos += 1;
@@ -1989,6 +2030,11 @@ impl Parser {
             "show" | "hide" => {
                 self.pos += 1;
                 let target = self.parse_object_operand()?;
+                // `show me with visual effect dissolve`: read and set aside
+                // for now; the object shows or hides at once (VFX-4).
+                if self.is_word("with") {
+                    self.rest_of_line_words();
+                }
                 let shown = if word == "show" { "true" } else { "false" };
                 Ok(StmtKind::SetObjProp {
                     prop: "visible".to_string(),
@@ -2060,6 +2106,7 @@ impl Parser {
                 } else {
                     None
                 };
+                self.skip_as_sheet();
                 Ok(StmtKind::Ask { prompt, default })
             }
             "set" => {
@@ -2188,7 +2235,9 @@ impl Parser {
             }
             "open" if self.is_word_at(1, "stack") => {
                 self.pos += 2;
-                Ok(StmtKind::OpenStack(self.parse_expr()?))
+                let path = self.parse_expr()?;
+                self.skip_as_sheet();
+                Ok(StmtKind::OpenStack(path))
             }
             _ => self.parse_call_or_eval(),
         }
@@ -2520,7 +2569,9 @@ impl Parser {
                 if let Some(spec) = self.try_parse_object()? {
                     return Ok(Expr::Object(spec));
                 }
-                if w.eq_ignore_ascii_case("the") && self.word_at(1).is_some() {
+                if w.eq_ignore_ascii_case("the")
+                    && (self.word_at(1).is_some() || self.is_op_at(1, "("))
+                {
                     return self.parse_the();
                 }
                 if let Some(chunk) = self.try_parse_chunk()? {
@@ -2855,12 +2906,22 @@ impl Parser {
                 }
             }
         }
+        self.skip_as_sheet();
         Ok(StmtKind::Dialog {
             form,
             prompt,
             default,
             types,
         })
+    }
+
+    /// `as sheet` after a dialog or `open stack`: how the host shows it,
+    /// which a browser or terminal can't, so it is read and set aside
+    /// (DLG-7).
+    fn skip_as_sheet(&mut self) {
+        if self.is_word("as") && self.is_word_at(1, "sheet") {
+            self.pos += 2;
+        }
     }
 
     /// A value for `set ... to`: one expression, or several separated by
@@ -3099,6 +3160,11 @@ impl Parser {
     /// Positioned on `the`, which is followed by a word.
     fn parse_the(&mut self) -> Result<Expr, XtError> {
         self.pos += 1;
+        // `the (top of group "g") + 10`: a `the` before parentheses adds
+        // nothing, as LiveCode reads it (EXP-8).
+        if self.is_op("(") {
+            return self.parse_primary();
+        }
         if let Some(TokenKind::Word(w)) = self.tokens.get(self.pos).map(|t| t.kind.clone()) {
             let canonical = property_synonym(&w.to_lowercase());
             if canonical != w.to_lowercase() {
@@ -3324,6 +3390,17 @@ impl Parser {
                     args: Vec::new(),
                 });
             }
+        }
+        // `the enabled grp "x"`: a property with its object right after
+        // it and no `of`, which LiveCode accepts (EXP-9). Only when an
+        // object reference really follows.
+        if self.object_kind_at(1).is_some() && !self.is_word_at(1, "of") {
+            let save = self.pos;
+            self.pos += 1;
+            if let Ok(Some(of)) = self.try_parse_object() {
+                return Ok(Expr::Prop { name, of });
+            }
+            self.pos = save;
         }
         // `the label of button 1`: a property of an object.
         if self.is_word_at(1, "of") {

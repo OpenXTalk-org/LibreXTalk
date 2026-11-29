@@ -146,6 +146,10 @@ pub enum Op {
     /// `select`: pops the field, then the range ends (as `has_to` and
     /// `chunk` say) (SEL-1). `None` for `select empty`.
     Select(Option<(Option<ChunkKind>, bool, Option<bool>)>),
+    /// Pop a path and make that folder through the host (URL-5).
+    CreateFolder,
+    /// Pop a value and put it into, before, or after the selection (SEL-6).
+    PutSelection(Placement),
     /// Pop an object: a field gets the insertion point after its text;
     /// other objects keep no keyboard focus here yet (SEL-5).
     Focus,
@@ -227,6 +231,7 @@ pub enum Op {
     /// and push the value split into an array (ARR-10).
     Split {
         secondary: bool,
+        as_set: bool,
     },
     /// Pop the delimiters and an array, and push its elements joined into
     /// text (ARR-11). A value that is not an array comes back unchanged.
@@ -963,6 +968,14 @@ impl Compiler {
                     self.emit(Op::Select(Some((kind, has_to, w.point))));
                 }
             },
+            StmtKind::CreateFolder(path) => {
+                self.expr(path);
+                self.emit(Op::CreateFolder);
+            }
+            StmtKind::PutSelection { value, placement } => {
+                self.expr(value);
+                self.emit(Op::PutSelection(*placement));
+            }
             StmtKind::Focus(None) => {
                 self.emit(Op::Select(None));
             }
@@ -1635,6 +1648,7 @@ impl Compiler {
                 text: value,
                 primary,
                 secondary,
+                ..
             }
             | Expr::Combine {
                 array: value,
@@ -1650,6 +1664,7 @@ impl Compiler {
                 self.emit(if matches!(e, Expr::Split { .. }) {
                     Op::Split {
                         secondary: has_second,
+                        as_set: matches!(e, Expr::Split { as_set: true, .. }),
                     }
                 } else {
                     Op::Combine {

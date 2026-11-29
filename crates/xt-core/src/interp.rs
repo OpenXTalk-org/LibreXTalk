@@ -175,6 +175,13 @@ pub trait Host {
         false
     }
 
+    /// Make a folder, and the folders above it that are missing (URL-5).
+    /// The engine has checked permission. The default can't.
+    fn create_folder(&mut self, path: &str) -> Result<(), XtError> {
+        let _ = path;
+        Err(XtError::new("This program can't make folders"))
+    }
+
     /// Run JavaScript and give back its value as text (JS-1): the value of
     /// its last expression, a promise awaited, an object as JSON. The
     /// engine has checked the user level. The default has no JavaScript.
@@ -1215,11 +1222,19 @@ impl Interpreter {
                 items.reverse();
                 self.push(Array::from_list(items));
             }
-            Op::Split { secondary } => {
+            Op::Split { secondary, as_set } => {
                 let second = if secondary { Some(self.pop()?) } else { None };
                 let primary = self.pop()?;
                 let text = self.pop()?;
-                let array = split_text(&text, &primary, second.as_deref())?;
+                let mut array = split_text(&text, &primary, second.as_deref())?;
+                // `as set` (ARR-12): the pieces become keys, each `true`.
+                if as_set {
+                    let mut set = Array::new();
+                    for (_, piece) in array.iter() {
+                        set.set(piece.text(), Value::from("true"));
+                    }
+                    array = set;
+                }
                 self.push(array);
             }
             Op::Combine { secondary } => {
@@ -1383,6 +1398,11 @@ impl Interpreter {
                 };
                 array.set(&key, value);
                 self.world.set_prop_value(id, &name, Value::from(array))?;
+            }
+            Op::CreateFolder => {
+                let path = self.pop()?;
+                self.require_url("file", &path, host)?;
+                host.create_folder(&path)?;
             }
             Op::PathExists { folder, negate } => {
                 let path = self.pop()?;
@@ -2161,6 +2181,27 @@ impl Interpreter {
                 }
                 self.selection = Some((field, a, b));
                 self.selection_seq += 1;
+            }
+            Op::PutSelection(placement) => {
+                // The selected characters of a field are replaced (or the
+                // text goes before or after them), and the insertion point
+                // ends up after the new text, as when typing (SEL-6). With
+                // nothing selected, nothing happens.
+                let value = self.pop()?;
+                if let Some((field, a, b)) = self.selection {
+                    let text = self.world.get_prop(field, "text")?;
+                    let at = |n: usize| text.char_indices().nth(n).map_or(text.len(), |(i, _)| i);
+                    let (start, end) = match placement {
+                        Placement::Into => (a, b),
+                        Placement::Before => (a, a),
+                        Placement::After => (b, b),
+                    };
+                    let new = format!("{}{}{}", &text[..at(start)], value, &text[at(end)..]);
+                    self.world.set_prop(field, "text", &new)?;
+                    let caret = start + value.chars().count();
+                    self.selection = Some((field, caret, caret));
+                    self.selection_seq += 1;
+                }
             }
             Op::Focus => {
                 let reference = self.pop()?;
