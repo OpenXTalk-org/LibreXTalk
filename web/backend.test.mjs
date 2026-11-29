@@ -86,7 +86,7 @@ create button "Back" in this background
 test("a click is a mouseUp sent to the part", async () => {
   const { e } = await engineWith(`
 create button "Count"
-set the script of button "Count" to "on mouseUp; put the name of the target; pass mouseUp; end mouseUp"
+set the script of button "Count" to "on mouseUp; put the short name of the target; pass mouseUp; end mouseUp"
 set the script of this card to "on mouseUp; put card; end mouseUp"
 `);
   const ref = describeView(e.view()).parts[0].ref;

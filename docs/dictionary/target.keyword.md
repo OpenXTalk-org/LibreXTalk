@@ -26,7 +26,7 @@ In a handler further along the message path, `me` is the handler's object and `t
 ## Examples
 
 ```xtalk
-set the script of this card to "on mouseUp; put the name of the target; end mouseUp"
+set the script of this card to "on mouseUp; put the short name of the target; end mouseUp"
 create button "Go"
 send mouseUp to button "Go"
 ```

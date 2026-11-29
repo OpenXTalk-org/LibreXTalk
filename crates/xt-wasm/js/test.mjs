@@ -101,7 +101,7 @@ test("a stack saved by the page opens again", async () => {
   await e.runScript(
     [
       'open stack "web.xtstack.html"',
-      "put the name of this stack",
+      "put the short name of this stack",
       "put button 1",
       "try",
       '  open stack "missing.xtstack.html"',

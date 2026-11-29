@@ -47,6 +47,8 @@ use json::Json;
 #[derive(Default)]
 struct WebHost {
     messages: Vec<String>,
+    /// How many beeps the script asked for since the last answer (SND-1).
+    beeps: u32,
     /// What the script is waiting for, as JSON.
     request: Option<String>,
     /// The page's clock, given with each `run`: WebAssembly here has no
@@ -86,6 +88,10 @@ impl Host for WebHost {
     /// wait until it closes (WIN-11).
     fn shows_windows(&self) -> bool {
         true
+    }
+
+    fn beep(&mut self, times: u32) {
+        self.beeps += times;
     }
 
     fn host_info(&mut self, key: &str) -> Option<String> {
@@ -367,6 +373,11 @@ impl Engine {
         ];
         if let Some(field) = extra {
             fields.push(field);
+        }
+        // Beeps for the page to sound, if any (SND-1).
+        let beeps = std::mem::take(&mut self.host.beeps);
+        if beeps > 0 {
+            fields.push(("beeps", Json::Number(f64::from(beeps))));
         }
         Json::object(fields).to_string()
     }

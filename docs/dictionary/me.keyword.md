@@ -23,7 +23,7 @@ me
 
 ```xtalk
 create button "B"
-set the script of button "B" to "on mouseUp; put the name of me; end mouseUp"
+set the script of button "B" to "on mouseUp; put the short name of me; end mouseUp"
 send mouseUp to button "B"
 ```
 

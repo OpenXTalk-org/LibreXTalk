@@ -32,7 +32,7 @@ part <n> of <object>
 create button "A"
 create field "B"
 put the number of controls
-put the name of part 2
+put the short name of part 2
 ```
 
 ```output

@@ -87,7 +87,7 @@ open stack "t.xtstack.html"
 #[test]
 fn an_opened_file_becomes_a_stack() {
     let mut e = Engine::new();
-    e.load("open stack \"t.xtstack.html\"\nput the name of this stack");
+    e.load("open stack \"t.xtstack.html\"\nput the short name of this stack");
     e.run(NOW);
     let file = r#"<xt-stack id="7" name="From the page"><xt-card id="1"></xt-card></xt-stack>"#;
     assert_eq!(

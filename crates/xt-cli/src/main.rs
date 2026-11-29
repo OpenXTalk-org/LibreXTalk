@@ -201,6 +201,13 @@ impl Host for StdoutHost {
 
     /// System information for the standard library (LIB-4). The engine
     /// itself has no I/O, so the terminal host asks the system here.
+    /// The terminal's bell (SND-1).
+    fn beep(&mut self, times: u32) {
+        for _ in 0..times {
+            eprint!("\x07");
+        }
+    }
+
     /// The local time zone (DAT-6), from `date +%z` (`+0100`) on macOS and
     /// Linux, read once per session. Elsewhere UTC, for now.
     fn utc_offset(&mut self) -> i64 {

@@ -197,7 +197,7 @@ set the menubar of this stack to "Menus"
 -- HyperCard style: create a menu by name, with a message per item
 create menu "Fun"
 put "Say hello,Flip a coin" into menu "Fun" with menuMessages "sayHello,flipCoin"
-set the script of this stack to "on menuPick pItem; put the name of the target &amp; colon &amp;&amp; pItem; end menuPick; on sayHello; answer Hello; end sayHello; on flipCoin; put heads into tSide; if random(2) = 2 then put tails into tSide; put tSide; end flipCoin"
+set the script of this stack to "on menuPick pItem; put the short name of the target &amp; colon &amp;&amp; pItem; end menuPick; on sayHello; answer Hello; end sayHello; on flipCoin; put heads into tSide; if random(2) = 2 then put tails into tSide; put tSide; end flipCoin"
 save this stack as "demo.xtstack.html"
 put "Saved " &amp; the filename of this stack
 create stack "Tools"
@@ -475,7 +475,7 @@ $("file-input").addEventListener("change", async () => {
   library.addPicked(file.name, await file.text());
   // Opening it from a script makes it a stack in the engine, with its
   // scripts compiled, and goes to its first card.
-  $("script").value = `open stack "${file.name.replaceAll('"', "")}"\nput "Opened " & the name of this stack`;
+  $("script").value = `open stack "${file.name.replaceAll('"', "")}"\nput "Opened " & the short name of this stack`;
   $("status").textContent = `"${file.name}" is ready: press Run to open it.`;
   $("file-input").value = "";
 });

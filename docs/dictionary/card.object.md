@@ -30,7 +30,7 @@ card <n> of <object>
 
 ```xtalk
 create card "Two"
-put the name of this card
+put the short name of this card
 put the number of cards
 ```
 

@@ -29,7 +29,7 @@ If no menu has the item (or it is disabled), only the `doMenu` message is sent, 
 create card "Two"
 go first card
 doMenu "Next"
-put the name of this card
+put the short name of this card
 ```
 
 ```output

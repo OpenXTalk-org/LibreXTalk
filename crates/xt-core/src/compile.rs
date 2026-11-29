@@ -125,6 +125,10 @@ pub enum Op {
     SendLater(WaitUnit),
     /// Pop a message id and cancel that timer (TMR-3).
     Cancel,
+    /// Beep, popping how many times if `true` (SND-1).
+    Beep(bool),
+    /// Set the lockScreen (SCR-1).
+    LockScreen(bool),
     /// Pop a reference and send the named message to it, ignoring it if
     /// nobody handles it. Does nothing for an empty reference.
     SendSystem(String),
@@ -776,6 +780,15 @@ impl Compiler {
                         self.emit(Op::SendLater(*unit));
                     }
                 }
+            }
+            StmtKind::Beep(times) => {
+                if let Some(t) = times {
+                    self.expr(t);
+                }
+                self.emit(Op::Beep(times.is_some()));
+            }
+            StmtKind::LockScreen(on) => {
+                self.emit(Op::LockScreen(*on));
             }
             StmtKind::Cancel(id) => {
                 self.expr(id);

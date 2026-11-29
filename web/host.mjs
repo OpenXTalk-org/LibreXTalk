@@ -129,6 +129,7 @@ export class BrowserHost {
     const library = this.library;
     return {
       message: (text) => ui.message(text),
+      beep: (times) => ui.beep(times),
       answer: (req) => ui.answer(req.prompt, req.buttons),
       ask: (req) => ui.ask(req.prompt, req.default),
       dialog: (req) => this.#dialog(req),

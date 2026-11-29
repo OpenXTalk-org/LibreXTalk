@@ -1212,6 +1212,27 @@ impl Parser {
                     delay,
                 })
             }
+            // `beep` or `beep 3` (SND-1).
+            "beep" => {
+                self.pos += 1;
+                if self.is_line_end() {
+                    Ok(StmtKind::Beep(None))
+                } else {
+                    Ok(StmtKind::Beep(Some(self.parse_expr()?)))
+                }
+            }
+            // `lock screen`, `unlock screen [with visual effect ...]`
+            // (SCR-1). Only with `screen` next, so handlers named `lock`
+            // still work. A visual effect is read and not shown yet.
+            "lock" | "unlock" if self.is_word_at(1, "screen") => {
+                self.pos += 2;
+                if word == "unlock" && self.is_word("with") {
+                    while !self.is_line_end() {
+                        self.pos += 1;
+                    }
+                }
+                Ok(StmtKind::LockScreen(word == "lock"))
+            }
             // `cancel 3`: a message sent `in` some time (TMR-3). Only with
             // something after it, so a handler named `cancel` still works.
             "cancel" if !self.is_line_end_at(1) => {
@@ -2186,6 +2207,24 @@ impl Parser {
                 of,
             });
         }
+        // `the short name of me`, `the long id of button 1` (NAM-1).
+        {
+            let adjective = match self.word_at(0).map(str::to_lowercase).as_deref() {
+                Some("short") => Some("short"),
+                Some("long") => Some("long"),
+                Some("abbreviated" | "abbrev" | "abbr") => Some("abbreviated"),
+                _ => None,
+            };
+            if let Some(adjective) = adjective {
+                let noun = self.word_at(1).map(str::to_lowercase);
+                if matches!(noun.as_deref(), Some("name" | "id")) && self.is_word_at(2, "of") {
+                    let name = format!("{adjective} {}", noun.unwrap_or_default());
+                    self.pos += 3;
+                    let of = self.parse_object_operand()?;
+                    return Ok(Expr::Prop { name, of });
+                }
+            }
+        }
         let name = self.word_at(0).unwrap_or("").to_lowercase();
         // Core forms (5.14): `the platform`, `the processor`, and `the
         // environment` tell a script where it runs.
@@ -2204,6 +2243,9 @@ impl Parser {
                 | "colornames"
                 | "twelvehourtime"
                 | "numberformat"
+                | "casesensitive"
+                | "wholematches"
+                | "lockscreen"
         ) {
             self.pos += 1;
             return Ok(Expr::The(name));

@@ -204,6 +204,7 @@ export class XtEngine {
 
   #check(answer, handlers) {
     for (const text of answer.messages ?? []) handlers.message?.(text);
+    if (answer.beeps) handlers.beep?.(answer.beeps);
     if (answer.status === "error") {
       const where = answer.error.line ? ` (line ${answer.error.line})` : "";
       const err = new Error(answer.error.message + where);

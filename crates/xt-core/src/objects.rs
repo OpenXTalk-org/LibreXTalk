@@ -693,6 +693,59 @@ impl World {
         Some(format!("{kind} id {} of stack id {}", obj.id, stack.id))
     }
 
+    /// The forms of an object's name and id (NAM-1), as LiveCode gives them
+    /// (as remembered): `form` is `name` or `abbreviated name` (`button
+    /// "OK"`), `short name` (`OK`), `long name` (`button "OK" of card
+    /// "Main" of stack "Untitled"`, with the stack's file name once saved),
+    /// `short id` (`3`), `abbreviated id` (`button id 3`), or `long id` (the
+    /// full reference, `button id 3 of stack id 1`, which works anywhere a
+    /// reference does). An object with no name uses its abbreviated id.
+    pub fn name_form(&self, id: ObjId, form: &str) -> Option<String> {
+        let obj = self.get(id)?;
+        let kind = kind_name(obj.kind);
+        let short = self.get_prop(id, "name").ok().unwrap_or_default();
+        let abbr_id = format!("{kind} id {}", obj.id);
+        let abbr_name = if short.is_empty() {
+            abbr_id.clone()
+        } else {
+            format!("{kind} \"{short}\"")
+        };
+        Some(match form {
+            "short name" => {
+                if short.is_empty() {
+                    abbr_id
+                } else {
+                    short
+                }
+            }
+            "name" | "abbreviated name" => abbr_name,
+            "long name" => {
+                let mut parts = Vec::new();
+                let mut current = Some(id);
+                while let Some(c) = current {
+                    let o = self.get(c)?;
+                    if o.kind == ObjKind::Stack {
+                        let file = self.files.get(&c).cloned().unwrap_or_default();
+                        let label = if file.is_empty() {
+                            self.get_prop(c, "name").ok().unwrap_or_default()
+                        } else {
+                            file
+                        };
+                        parts.push(format!("stack \"{label}\""));
+                        break;
+                    }
+                    parts.push(self.name_form(c, "name")?);
+                    current = o.parent;
+                }
+                parts.join(" of ")
+            }
+            "short id" => obj.id.to_string(),
+            "abbreviated id" => abbr_id,
+            "long id" => self.ref_string(id)?,
+            _ => return None,
+        })
+    }
+
     /// Find the object a reference stands for: `button id 12 of stack id 1`,
     /// or the short `button id 12`, which means the current stack.
     pub fn lookup_ref(&self, text: &str) -> Result<ObjId, XtError> {
