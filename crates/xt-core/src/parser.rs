@@ -36,6 +36,7 @@ pub fn parse_script_with(src: &str, known: &[(String, String)]) -> Result<Script
         loop_depth: 0,
         switch_depth: 0,
         try_depth: 0,
+        closed_by_else: false,
         parts,
         space_args: 0,
     };
@@ -121,6 +122,9 @@ struct Parser {
     switch_depth: usize,
     /// Open `try` blocks, so `finally` ends a block only inside one (CTL-14).
     try_depth: usize,
+    /// Set when a block `if` ended at a one-line `else` (CTL-16), so an
+    /// `else if` chain knows no `end if` follows.
+    closed_by_else: bool,
     /// Scripted kinds by lowercase singular and plural: (name, is plural).
     parts: HashMap<String, (String, bool)>,
     /// Inside a space-style argument list, where `f (x)` is two arguments,
@@ -997,17 +1001,45 @@ impl Parser {
             self.expect_line_end()?;
             let then_body = self.parse_block()?;
             let mut else_body = Vec::new();
+            let mut needs_end = true;
             if self.is_word("else") {
                 let else_line = self.current_line();
                 self.pos += 1;
                 if self.is_word("if") {
-                    // `else if ...` continues the chain and shares the final `end if`.
+                    // `else if ...` continues the chain and shares the final
+                    // `end if`, unless the chain ends with a one-line else
+                    // after a block (CTL-16).
                     self.pos += 1;
+                    self.closed_by_else = false;
                     let (kind, _) = self.parse_if_tail()?;
+                    needs_end = !std::mem::take(&mut self.closed_by_else);
+                    // A one-line `else if b then put 1` leaves the line
+                    // break before the shared `end if`.
+                    if needs_end {
+                        self.skip_newlines();
+                    }
                     else_body.push(Stmt {
                         line: else_line,
                         kind,
                     });
+                } else if !self.is_line_end() {
+                    // `else exit repeat` after a block: one statement, and
+                    // the if ends there, with no `end if`, as HyperTalk and
+                    // LiveCode read it (CTL-16).
+                    let line = self.current_line();
+                    else_body.push(Stmt {
+                        line,
+                        kind: self.parse_inline_statement()?,
+                    });
+                    self.closed_by_else = true;
+                    return Ok((
+                        StmtKind::If {
+                            cond,
+                            then_body,
+                            else_body,
+                        },
+                        false,
+                    ));
                 } else {
                     self.expect_line_end()?;
                     else_body = self.parse_block()?;
@@ -1019,7 +1051,7 @@ impl Parser {
                     then_body,
                     else_body,
                 },
-                true,
+                needs_end,
             ));
         }
 
@@ -1300,7 +1332,17 @@ impl Parser {
                 if self.args_done(None) {
                     Ok(StmtKind::Return(None))
                 } else {
-                    Ok(StmtKind::Return(Some(self.parse_value_list()?)))
+                    let value = self.parse_value_list()?;
+                    // LiveCode's `return x for error` and `return x for
+                    // value`: read as a plain `return` for now (HND-18,
+                    // Provisional; LiveCode puts a `for value` result in
+                    // `it`).
+                    if self.is_word("for")
+                        && (self.is_word_at(1, "error") || self.is_word_at(1, "value"))
+                    {
+                        self.pos += 2;
+                    }
+                    Ok(StmtKind::Return(Some(value)))
                 }
             }
             "exit" => {
@@ -1329,7 +1371,13 @@ impl Parser {
                         Err(self.err_here("Expected 'top' here"))
                     }
                 } else {
-                    self.take_word()?; // `exit handlerName`
+                    // `exit handlerName`, or `exit "handlerName"` as some
+                    // scripts write it.
+                    if matches!(self.peek().map(|t| &t.kind), Some(TokenKind::Str(_))) {
+                        self.pos += 1;
+                    } else {
+                        self.take_word()?;
+                    }
                     Ok(StmtKind::Exit(ExitKind::Handler))
                 }
             }
@@ -1636,12 +1684,33 @@ impl Parser {
                         )),
                     };
                 }
+                // `delete the selection`, or `delete` alone: the selected
+                // text of a field (SEL-6).
+                if self.is_line_end()
+                    || (self.is_word("the")
+                        && self.is_word_at(1, "selection")
+                        && self.is_line_end_at(2))
+                {
+                    if !self.is_line_end() {
+                        self.pos += 2;
+                    }
+                    return Ok(StmtKind::PutSelection {
+                        value: Expr::Literal(String::new()),
+                        placement: Placement::Into,
+                    });
+                }
                 if let Some(spec) = self.try_parse_object()? {
                     return Ok(StmtKind::DeleteObj(spec));
                 }
                 let (target, line, col) = self.parse_container()?;
                 if matches!(target, Target::Chunk { .. }) {
                     Ok(StmtKind::Delete(target))
+                } else if let Target::Var(name) = target {
+                    // `delete tObject`: the object the variable refers to,
+                    // as LiveCode reads it (OBJ-23).
+                    Ok(StmtKind::DeleteObj(ObjSpec::Value(Box::new(Expr::Var(
+                        name,
+                    )))))
                 } else {
                     Err(XtError::at(
                         line,
@@ -1691,6 +1760,16 @@ impl Parser {
                 self.pos += 2;
                 let target = self.parse_object_operand()?;
                 Ok(StmtKind::UsingStack { target, start })
+            }
+            // `start editing group 1`, `stop editing [group 1]`: the
+            // group-editing mode of an authoring tool, which libreXTalk
+            // doesn't have yet; read and set aside (EDT-1).
+            "start" | "stop" if self.is_word_at(1, "editing") => {
+                self.pos += 2;
+                if !self.is_line_end() {
+                    self.parse_object_operand()?;
+                }
+                Ok(StmtKind::Nothing)
             }
             // `choose browse tool`, `choose pointer tool` (TL-1)
             "choose" if (1..4).any(|k| self.is_word_at(k, "tool")) => {
@@ -1921,10 +2000,11 @@ impl Parser {
                         self.err_here("Expected text, char, word, item, or line here")
                     })?;
                     self.pos += 1;
-                    let from = self.parse_primary()?;
+                    // `select line -1 of field 1`: from the end (CHK-12).
+                    let from = self.parse_unary()?;
                     let to = if self.is_word("to") {
                         self.pos += 1;
-                        Some(self.parse_primary()?)
+                        Some(self.parse_unary()?)
                     } else {
                         None
                     };
@@ -2001,6 +2081,12 @@ impl Parser {
             // still work. A visual effect is read and not shown yet.
             "lock" | "unlock" if self.is_word_at(1, "screen") => {
                 self.pos += 2;
+                // `lock screen for visual effect [in rect r]`: LiveCode's
+                // way to ready an effect on part of the screen; read and
+                // set aside (VFX-5).
+                if word == "lock" && self.is_word("for") {
+                    self.rest_of_line_words();
+                }
                 let effect = if word == "unlock" {
                     self.with_visual_effect()?
                 } else {
@@ -2080,10 +2166,9 @@ impl Parser {
                         }
                     }
                 }
+                self.skip_titled()?;
                 // `as sheet`: how the host shows it (DLG-7).
-                if self.is_word("as") && self.is_word_at(1, "sheet") {
-                    self.pos += 2;
-                }
+                self.skip_as_sheet();
                 Ok(StmtKind::Answer { prompt, buttons })
             }
             "ask" => {
@@ -2096,6 +2181,19 @@ impl Parser {
                         self.pos += 1;
                     }
                 }
+                // `ask question "Name?"`: the icon word, as for answer
+                // (DLG-5).
+                if (self.is_word("warning")
+                    || self.is_word("information")
+                    || self.is_word("question")
+                    || self.is_word("error"))
+                    && !self.is_line_end_at(1)
+                    && !self.operator_at(1)
+                    && !self.is_op_at(1, "&")
+                    && !self.is_op_at(1, "&&")
+                {
+                    self.pos += 1;
+                }
                 if let Some(form) = self.dialog_form_at(true) {
                     return self.parse_dialog(form);
                 }
@@ -2106,6 +2204,7 @@ impl Parser {
                 } else {
                     None
                 };
+                self.skip_titled()?;
                 self.skip_as_sheet();
                 Ok(StmtKind::Ask { prompt, default })
             }
@@ -2113,16 +2212,30 @@ impl Parser {
                 self.pos += 1;
                 // `the` may be left out, as in HyperTalk and LiveCode:
                 // `set lockCursor to true`, `set loc of image 1 to ...` (SET-2).
+                // A property's name may also be quoted: `set the "cTest" of
+                // me to 1` (SET-4).
+                let quoted = |p: &Self| match p.peek().map(|t| &t.kind) {
+                    Some(TokenKind::Str(s)) => Some(s.clone()),
+                    _ => None,
+                };
                 if self.is_word("the") {
                     self.pos += 1;
-                } else if !(self.word_at(0).is_some()
-                    && (self.is_word_at(1, "to") || self.is_word_at(1, "of")))
+                } else if !((self.word_at(0).is_some() || quoted(self).is_some())
+                    && (self.is_word_at(1, "to")
+                        || self.is_word_at(1, "of")
+                        || self.is_op_at(1, "[")))
                 {
                     return Err(
                         self.err_here("Expected 'the' here, as in: set the itemDelimiter to \";\"")
                     );
                 }
-                let prop = property_synonym(&self.take_word()?.to_lowercase());
+                let prop = match quoted(self) {
+                    Some(name) if is_identifier(&name) => {
+                        self.pos += 1;
+                        property_synonym(&name.to_lowercase())
+                    }
+                    _ => property_synonym(&self.take_word()?.to_lowercase()),
+                };
                 // `set the p["k"] of obj to v` (PRP-10)
                 if self.is_op("[") {
                     self.pos += 1;
@@ -2528,6 +2641,15 @@ impl Parser {
                 self.pos += 1;
                 Ok(Expr::Literal(n))
             }
+            TokenKind::Word(w) if w.starts_with('$') => {
+                // `$HOME`: the environment variable, asked of the host
+                // (ENV-1). A handler name can't start with `$`.
+                self.pos += 1;
+                Ok(Expr::Call {
+                    name: "$env".to_string(),
+                    args: vec![Expr::Literal(w[1..].to_string())],
+                })
+            }
             TokenKind::Word(w) => {
                 // `url "file:notes.txt"` (URL-1): only with a value after it,
                 // so a variable named `url` still works.
@@ -2723,7 +2845,23 @@ impl Parser {
         let mut keys = Vec::new();
         while self.is_op("[") {
             self.pos += 1;
-            keys.push(self.parse_expr()?);
+            let mut key = self.parse_expr()?;
+            // `a[i, j]`: the parts joined with commas make one key, as
+            // LiveCode's older multi-dimensional keys are (ARR-13).
+            while self.is_op(",") {
+                self.pos += 1;
+                let next = self.parse_expr()?;
+                key = Expr::Binary {
+                    op: BinOp::Concat,
+                    left: Box::new(Expr::Binary {
+                        op: BinOp::Concat,
+                        left: Box::new(key),
+                        right: Box::new(Expr::Literal(",".to_string())),
+                    }),
+                    right: Box::new(next),
+                };
+            }
+            keys.push(key);
             if !self.is_op("]") {
                 return Err(self.err_here("Expected ']' here, to end the array key"));
             }
@@ -2918,6 +3056,17 @@ impl Parser {
     /// `as sheet` after a dialog or `open stack`: how the host shows it,
     /// which a browser or terminal can't, so it is read and set aside
     /// (DLG-7).
+    /// `titled "Title"` after `answer` or `ask`: the dialog window's
+    /// title, which the host chooses itself for now; read and set aside
+    /// (DLG-8).
+    fn skip_titled(&mut self) -> Result<(), XtError> {
+        if self.is_word("titled") {
+            self.pos += 1;
+            self.parse_binary(2)?;
+        }
+        Ok(())
+    }
+
     fn skip_as_sheet(&mut self) {
         if self.is_word("as") && self.is_word_at(1, "sheet") {
             self.pos += 2;
@@ -3270,6 +3419,18 @@ impl Parser {
                 of,
             });
         }
+        // `the long seconds`: the seconds with their fraction (DAT-7).
+        if self.is_word("long") && self.is_word_at(1, "seconds") {
+            self.pos += 2;
+            return Ok(Expr::Binary {
+                op: BinOp::Div,
+                left: Box::new(Expr::Call {
+                    name: "milliseconds".to_string(),
+                    args: Vec::new(),
+                }),
+                right: Box::new(Expr::Literal("1000".to_string())),
+            });
+        }
         // `the short name of me`, `the long id of button 1` (NAM-1).
         {
             let adjective = match self.word_at(0).map(str::to_lowercase).as_deref() {
@@ -3437,7 +3598,9 @@ fn chunk_kind_of(word: &str) -> Option<ChunkKind> {
     match word.to_lowercase().as_str() {
         "char" | "chars" | "character" | "characters" => Some(ChunkKind::Char),
         "byte" | "bytes" => Some(ChunkKind::Byte),
-        "word" | "words" => Some(ChunkKind::Word),
+        // `trueWord` is read as `word` for now (CHK-13, Provisional:
+        // LiveCode's trueWord also leaves out punctuation).
+        "word" | "words" | "trueword" | "truewords" => Some(ChunkKind::Word),
         "item" | "items" => Some(ChunkKind::Item),
         "line" | "lines" => Some(ChunkKind::Line),
         _ => None,

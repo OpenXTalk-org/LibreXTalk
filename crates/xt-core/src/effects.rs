@@ -36,6 +36,10 @@ pub fn parse(text: &str) -> Result<String, XtError> {
     if let Some(at) = words.iter().position(|w| *w == "to") {
         words.truncate(at);
     }
+    // `barn` alone is `barn door`, as older scripts write it (VFX-5).
+    if words.first() == Some(&"barn") && words.get(1) != Some(&"door") {
+        words.insert(1, "door");
+    }
     let joined = words.join(" ");
     let (name, ways) = EFFECTS
         .iter()

@@ -609,6 +609,9 @@ pub enum StmtKind {
     Beep(Option<Expr>),
     /// `select ...` (SEL-1): `None` for `select empty`.
     Select(Option<SelectWhat>),
+    /// A statement read for compatibility that does nothing here yet, such
+    /// as `start editing group 1` (EDT-1).
+    Nothing,
     /// `create folder <path>` (URL-5).
     CreateFolder(Expr),
     /// `put ... into|before|after the selection` (SEL-6).

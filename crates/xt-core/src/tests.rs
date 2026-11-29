@@ -924,8 +924,11 @@ fn deleting_a_chunk_of_a_chunk() {
 }
 
 #[test]
-fn delete_needs_a_chunk() {
-    assert!(run_err("put 1 into x\ndelete x").message.contains("chunk"));
+fn delete_of_a_variable_needs_an_object_in_it() {
+    // OBJ-23: `delete x` deletes the object x refers to.
+    assert!(run_err("put 1 into x\ndelete x")
+        .message
+        .contains("Expected an object"));
 }
 
 // ----- try, catch, throw -----------------------------------------------------
@@ -7354,4 +7357,75 @@ fn do_in_a_widget_and_create_folder_need_a_host() {
         .message
         .is_empty());
     assert!(run_err("create folder \"x\"").message.contains("folder"));
+}
+
+#[test]
+fn a_block_if_closed_by_a_one_line_else() {
+    // CTL-16
+    let src = "put 0 into n
+repeat
+  if n < 3 then
+    add 1 to n
+  else exit repeat
+end repeat
+put n
+if n = 1 then
+  put \"one\"
+else if n = 3 then
+  put \"three\"
+else put \"other\"
+if n = 3 then
+  put \"a\"
+else if n = 4 then put \"b\"
+end if
+put \"done\"";
+    assert_eq!(run(src), vec!["3", "three", "a", "done"]);
+}
+
+#[test]
+fn small_compatibility_forms() {
+    // VFX-5, EDT-1, DLG-5, DLG-8, SET-4, ARR-13, HND-18, CHK-13, DAT-7, ENV-1
+    let src = "create button \"b\"
+visual effect barn open
+lock screen for visual effect in rect \"0,0,10,10\"
+unlock screen
+start editing button \"b\"
+stop editing
+ask question \"Name?\" with \"Ada\" titled \"Who\" as sheet
+put it
+answer \"Hi\" with \"OK\" titled \"Hello\"
+set the \"cTest\" of button \"b\" to 4
+set cOther[\"k\"] of button \"b\" to 5
+put the cTest of button \"b\" && the cOther[\"k\"] of button \"b\"
+put 7 into a[1, 2]
+put the keys of a
+put trueWord 2 of \"one two\"
+put the long seconds > 1000000
+put $SURELY_NOT_SET is empty
+put f()
+function f
+  return \"x\" for value
+end f";
+    assert_eq!(
+        run(src),
+        vec!["Ada", "4 5", "1,2", "two", "true", "true", "x"]
+    );
+}
+
+#[test]
+fn delete_through_a_variable_and_the_selection() {
+    // OBJ-23, SEL-6
+    let src = "create button \"b\"
+put it into tObj
+delete tObj
+put the number of buttons
+create field \"f\"
+put \"hello world\" into field \"f\"
+select word 1 of field \"f\"
+delete the selection
+put field \"f\"
+select line -1 of field \"f\"
+put the selectedText
+exit \"nothing\"";
+    assert_eq!(run(src), vec!["0", " world", " world"]);
 }

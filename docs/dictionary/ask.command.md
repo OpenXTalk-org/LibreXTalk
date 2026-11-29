@@ -16,7 +16,7 @@ Asks for typed text, or for a place to save a file. The reply goes in `it`.
 ## Syntax
 
 ```syntax
-ask <prompt> [with <default>]
+ask [<icon>] <prompt> [with <default>] [titled <title>] [as sheet]
 ask file [<prompt>] [with <default name>]
 ```
 

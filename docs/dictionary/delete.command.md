@@ -18,12 +18,16 @@ Deletes a chunk, an object, a variable or array element, a menu, or a menu item.
 ```syntax
 delete <chunk> of <container>
 delete <object>
+delete <variable holding an object>
+delete [the selection]
 delete variable | global | local <variable>[<key>]
 delete menu <name>
 delete menuItem <item> of menu <name>
 ```
 
 ## Description
+
+`delete tObj` deletes the object whose reference the variable holds (OBJ-23); a variable that holds no reference is an error. `delete the selection`, or `delete` alone, removes the selected text of a field (SEL-6).
 
 Deleting a chunk removes it with one delimiter. Deleting an object removes it and everything in it; the last card, the last stack, and a background in use can't be deleted. `delete variable` removes an array element, or unsets the variable.
 
