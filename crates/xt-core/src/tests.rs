@@ -6826,3 +6826,12 @@ fn the_kind_words_come_from_the_library_and_match_the_old_list() {
         err.message
     );
 }
+
+#[test]
+fn command_is_a_synonym_for_on() {
+    // HND-13, as in LiveCode and OpenXTalk.
+    let src = "command greet pName\n  put \"hi \" & pName\nend greet\ngreet \"Ada\"";
+    assert_eq!(run(src), vec!["hi Ada"]);
+    // A variable named command still works.
+    assert_eq!(run("put 3 into command\nput command + 1"), vec!["4"]);
+}
