@@ -57,6 +57,7 @@ hello Ada
 - **layer:** where it is implemented, one or more of `core syntax` (the parser), `engine` (native code in the VM), `object model`, `standard library` (xTalk in `crates/xt-core/src/stdlib/`), `host` (answered by the program embedding the engine), and `backend` (drawn or sent by a toolkit backend, such as the web page).
 - **status:** `built`, `partial`, or `planned`.
 - **synonyms:** other names that mean the same, comma-separated; the coverage check counts them.
+- **helpers:** optional. The standard library's own helper handlers that this entry covers, such as `xtMove` for `move`, comma-separated. The coverage check counts them; they are not synonyms.
 - **rules:** the rule IDs in CLAUDE.md and the Dialect Spec.
 - **compat:** other xTalks with the same thing, as far as we know (from their documentation; check names against OXT's).
 

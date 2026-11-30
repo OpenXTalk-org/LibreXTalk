@@ -37,6 +37,7 @@ pub fn parse_script_with(src: &str, known: &[(String, String)]) -> Result<Script
         switch_depth: 0,
         try_depth: 0,
         closed_by_else: false,
+        from_ends_object: false,
         parts,
         space_args: 0,
     };
@@ -125,6 +126,9 @@ struct Parser {
     /// Set when a block `if` ended at a one-line `else` (CTL-16), so an
     /// `else if` chain knows no `end if` follows.
     closed_by_else: bool,
+    /// While reading the object of `move`, `from` starts the move's start
+    /// point instead of naming an owner (MOV-1).
+    from_ends_object: bool,
     /// Scripted kinds by lowercase singular and plural: (name, is plural).
     parts: HashMap<String, (String, bool)>,
     /// Inside a space-style argument list, where `f (x)` is two arguments,
@@ -540,7 +544,10 @@ impl Parser {
     /// `of`, `in`, and `from` are interchangeable (spec CHK-10).
     fn is_prep(&self) -> bool {
         // `on` too, as in `the number of buttons on this card` (CHK-11).
-        self.is_word("of") || self.is_word("in") || self.is_word("from") || self.is_word("on")
+        self.is_word("of")
+            || self.is_word("in")
+            || (self.is_word("from") && !self.from_ends_object)
+            || self.is_word("on")
     }
 
     fn take_word(&mut self) -> Result<String, XtError> {
@@ -2112,6 +2119,81 @@ impl Parser {
                 self.pos += 1;
                 let name = self.take_word()?;
                 Ok(StmtKind::Pass(name))
+            }
+            // `move <object> [from <point>] to <points> | relative <dx,dy>
+            // [in <time>] [without waiting]` (MOV-1): the standard library's
+            // xtMove does the moving. Only with an object next, so a handler
+            // named `move` still works.
+            "move"
+                if {
+                    let save = self.pos;
+                    self.pos += 1;
+                    self.from_ends_object = true;
+                    let found = matches!(self.try_parse_object(), Ok(Some(_)));
+                    self.from_ends_object = false;
+                    self.pos = save;
+                    found
+                } =>
+            {
+                self.pos += 1;
+                self.from_ends_object = true;
+                let spec = self.try_parse_object();
+                self.from_ends_object = false;
+                let Some(spec) = spec? else {
+                    return Err(self.err_here("Expected an object here"));
+                };
+                let obj = Expr::Prop {
+                    name: "long id".to_string(),
+                    of: spec,
+                };
+                let empty = || Expr::Literal(String::new());
+                let from = if self.is_word("from") {
+                    self.pos += 1;
+                    self.parse_value_list()?
+                } else {
+                    empty()
+                };
+                let relative = self.is_word("relative");
+                if !relative && !self.is_word("to") {
+                    return Err(self.err_here(
+                        "Expected 'to' or 'relative' here, as in: move button 1 to 100,200",
+                    ));
+                }
+                self.pos += 1;
+                let to = self.parse_value_list()?;
+                let ticks = if self.is_word("in") {
+                    self.pos += 1;
+                    let amount = self.parse_expr()?;
+                    let per = match self.parse_time_unit() {
+                        WaitUnit::Ticks => "1",
+                        WaitUnit::Seconds => "60",
+                        WaitUnit::Milliseconds => "0.06",
+                    };
+                    Expr::Binary {
+                        op: BinOp::Mul,
+                        left: Box::new(amount),
+                        right: Box::new(Expr::Literal(per.to_string())),
+                    }
+                } else {
+                    empty()
+                };
+                let wait = if self.is_word("without") && self.is_word_at(1, "waiting") {
+                    self.pos += 2;
+                    "false"
+                } else {
+                    "true"
+                };
+                Ok(StmtKind::Call {
+                    name: "xtMove".to_string(),
+                    args: vec![
+                        obj,
+                        from,
+                        to,
+                        Expr::Literal(relative.to_string()),
+                        ticks,
+                        Expr::Literal(wait.to_string()),
+                    ],
+                })
             }
             "show" | "hide" => {
                 self.pos += 1;

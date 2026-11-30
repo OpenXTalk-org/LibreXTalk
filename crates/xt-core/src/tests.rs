@@ -7429,3 +7429,39 @@ put the selectedText
 exit \"nothing\"";
     assert_eq!(run(src), vec!["0", " world", " world"]);
 }
+
+#[test]
+fn move_an_object() {
+    // MOV-1: the library's xtMove steps the loc along the way.
+    let src = "create button \"b\"
+set the rect of button \"b\" to \"0,0,20,20\"
+move button \"b\" to 110,10 in 10 ticks
+put the loc of button \"b\"
+move button \"b\" relative 0,50 in 0 ticks
+put the loc of button \"b\"
+move button \"b\" from 0,0 to \"50,0\" & return & \"50,50\" in 0.1 seconds
+put the loc of button \"b\"
+move button \"b\" to 70,70
+put the loc of button \"b\"";
+    assert_eq!(run(src), vec!["110,10", "110,60", "50,50", "70,70"]);
+}
+
+#[test]
+fn move_without_waiting_finishes_later() {
+    let src = "create button \"b\"
+set the rect of button \"b\" to \"0,0,20,20\"
+move button \"b\" to 200,200 in 4 ticks without waiting
+put the loc of button \"b\"
+set the script of this card to \"on report\" & return & \"put the loc of button 1\" & return & \"end report\"
+send \"report\" to this card in 30 ticks";
+    assert_eq!(run(src), vec!["10,10", "200,200"]);
+}
+
+#[test]
+fn a_handler_named_move_still_works() {
+    let src = "on move pX
+  put \"moved\" && pX
+end move
+move 5";
+    assert_eq!(run(src), vec!["moved 5"]);
+}
