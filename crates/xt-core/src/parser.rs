@@ -38,6 +38,7 @@ pub fn parse_script_with(src: &str, known: &[(String, String)]) -> Result<Script
         try_depth: 0,
         closed_by_else: false,
         from_ends_object: false,
+        lenient: true,
         parts,
         space_args: 0,
     };
@@ -129,6 +130,10 @@ struct Parser {
     /// While reading the object of `move`, `from` starts the move's start
     /// point instead of naming an owner (MOV-1).
     from_ends_object: bool,
+    /// Read the slips real stacks contain (TOL-1 to TOL-9): doubled
+    /// words, a missing `of`, `put ... to`, and the like. Always on for
+    /// now; it is the switch a strict mode (5.7, paused) will turn off.
+    lenient: bool,
     /// Scripted kinds by lowercase singular and plural: (name, is plural).
     parts: HashMap<String, (String, bool)>,
     /// Inside a space-style argument list, where `f (x)` is two arguments,
@@ -840,14 +845,51 @@ impl Parser {
     /// `with visual [effect] <effect>` at the end of a `go` or `unlock
     /// screen`, read into its plain form (VFX-1).
     fn with_visual_effect(&mut self) -> Result<Option<String>, XtError> {
-        if !(self.is_word("with") && self.is_word_at(1, "visual")) {
+        if self.is_word("with") && self.is_word_at(1, "visual") {
+            self.pos += 2;
+        } else if self.lenient
+            && self.is_word("with")
+            && self
+                .word_at(1)
+                .is_some_and(|w| crate::effects::parse(w).is_ok() || w.eq_ignore_ascii_case("barn"))
+        {
+            // `unlock screen with push right`: `visual effect` left out
+            // (TOL-9).
+            self.pos += 1;
+        } else {
             return Ok(None);
         }
-        self.pos += 2;
+        let tolerant = self.effect_is_text_or_computed();
         let text = self.rest_of_line_words();
-        crate::effects::parse(&text)
-            .map(Some)
-            .map_err(|e| self.err_here(e.message))
+        self.read_effect(&text, tolerant).map(Some)
+    }
+
+    /// Is the effect ahead given as quoted text, or worked out at run time
+    /// (`the visualEffect of me`)? Only such effects are tolerated when
+    /// unknown (TOL-9); an unknown bare word stays an error (VFX-1), so a
+    /// typo such as `dissolv` is still caught.
+    fn effect_is_text_or_computed(&self) -> bool {
+        let mut k = 0;
+        while self.is_word_at(k, "visual") || self.is_word_at(k, "effect") {
+            k += 1;
+        }
+        matches!(
+            self.tokens.get(self.pos + k).map(|t| &t.kind),
+            Some(TokenKind::Str(_))
+        ) || self.is_word_at(k, "the")
+    }
+
+    /// An effect's words (VFX-1). In lenient reading (TOL-9), an effect
+    /// libreXTalk doesn't know that was given as quoted text, such as
+    /// QuickTime's `"reveal right"`, or worked out at run time (`the
+    /// visualEffect of me`, `tolerant`), plays as `plain` instead of
+    /// stopping the script from loading.
+    fn read_effect(&self, text: &str, tolerant: bool) -> Result<String, XtError> {
+        match crate::effects::parse(text) {
+            Ok(e) => Ok(e),
+            Err(_) if self.lenient && tolerant => Ok("plain".to_string()),
+            Err(e) => Err(self.err_here(e.message)),
+        }
     }
 
     /// The words to the end of the line, joined by spaces.
@@ -1209,7 +1251,8 @@ impl Parser {
                 );
             }
             self.pos += 1;
-            let of = self.parse_expr()?;
+            // `in a, b, c`: a comma list is one value (CTL-17).
+            let of = self.parse_value_list()?;
             RepeatKind::Each { what, var, of }
         } else {
             if self.is_word("for") {
@@ -1895,6 +1938,35 @@ impl Parser {
                     }
                     None => self.parse_object_operand()?,
                 };
+                // `go to card "cd" & tName`: the name joined on without
+                // parentheses (TOL-10).
+                let spec = match spec {
+                    ObjSpec::Find {
+                        kind,
+                        sel: ObjSel::At(name),
+                        of: None,
+                        part,
+                    } if self.lenient && (self.is_op("&") || self.is_op("&&")) => {
+                        let op = if self.is_op("&&") {
+                            BinOp::ConcatSpace
+                        } else {
+                            BinOp::Concat
+                        };
+                        self.pos += 1;
+                        let rest = self.parse_expr()?;
+                        ObjSpec::Find {
+                            kind,
+                            sel: ObjSel::At(Box::new(Expr::Binary {
+                                op,
+                                left: name,
+                                right: Box::new(rest),
+                            })),
+                            of: None,
+                            part,
+                        }
+                    }
+                    other => other,
+                };
                 // `go stack "x" as modal` (WIN-2)
                 if self.is_word("as") {
                     let mode = self.word_at(1).map(str::to_lowercase).unwrap_or_default();
@@ -2105,8 +2177,9 @@ impl Parser {
             // (VFX-2): for the next card change.
             "visual" if !self.is_line_end_at(1) => {
                 self.pos += 1;
+                let tolerant = self.effect_is_text_or_computed();
                 let text = self.rest_of_line_words();
-                let effect = crate::effects::parse(&text).map_err(|e| self.err_here(e.message))?;
+                let effect = self.read_effect(&text, tolerant)?;
                 Ok(StmtKind::VisualEffect(effect))
             }
             // `cancel 3`: a message sent `in` some time (TMR-3). Only with
@@ -2198,6 +2271,31 @@ impl Parser {
             "show" | "hide" => {
                 self.pos += 1;
                 let target = self.parse_object_operand()?;
+                // `show button 1 at 100,200`: moved there and shown, as in
+                // HyperCard (OBJ-24).
+                if word == "show" && self.is_word("at") {
+                    self.pos += 1;
+                    let loc = self.parse_value_list()?;
+                    let line = self.current_line();
+                    return Ok(StmtKind::Seq(vec![
+                        Stmt {
+                            line,
+                            kind: StmtKind::SetObjProp {
+                                prop: "loc".to_string(),
+                                target: target.clone(),
+                                value: loc,
+                            },
+                        },
+                        Stmt {
+                            line,
+                            kind: StmtKind::SetObjProp {
+                                prop: "visible".to_string(),
+                                target,
+                                value: Expr::Literal("true".to_string()),
+                            },
+                        },
+                    ]));
+                }
                 // `show me with visual effect dissolve`: read and set aside
                 // for now; the object shows or hides at once (VFX-4).
                 if self.is_word("with") {
@@ -2222,7 +2320,8 @@ impl Parser {
                 if (self.is_word("warning")
                     || self.is_word("information")
                     || self.is_word("question")
-                    || self.is_word("error"))
+                    || self.is_word("error")
+                    || (self.lenient && self.is_word("info")))
                     && !self.is_line_end_at(1)
                     && !self.operator_at(1)
                     && !self.is_op_at(1, "&")
@@ -2268,7 +2367,8 @@ impl Parser {
                 if (self.is_word("warning")
                     || self.is_word("information")
                     || self.is_word("question")
-                    || self.is_word("error"))
+                    || self.is_word("error")
+                    || (self.lenient && self.is_word("info")))
                     && !self.is_line_end_at(1)
                     && !self.operator_at(1)
                     && !self.is_op_at(1, "&")
@@ -2546,7 +2646,8 @@ impl Parser {
     }
 
     fn parse_put_target(&mut self) -> Result<Option<(Placement, Target)>, XtError> {
-        let placement = if self.is_word("into") {
+        // `put x to y` for `put x into y` (TOL-3).
+        let placement = if self.is_word("into") || (self.lenient && self.is_word("to")) {
             Placement::Into
         } else if self.is_word("before") {
             Placement::Before
@@ -2847,6 +2948,18 @@ impl Parser {
                     if let Some(spec) = self.try_parse_object()? {
                         return Ok(Expr::ThereIs { spec, negate });
                     }
+                    // `there is a tObj`: the object whose reference a
+                    // variable holds (TOL-7).
+                    if self.lenient
+                        && self.word_at(0).is_some_and(is_identifier)
+                        && !self.word_at(0).is_some_and(is_constant)
+                    {
+                        let name = self.take_word()?;
+                        return Ok(Expr::ThereIs {
+                            spec: ObjSpec::Value(Box::new(Expr::Var(name))),
+                            negate,
+                        });
+                    }
                     self.pos = save;
                 }
                 if w.eq_ignore_ascii_case("url") && self.url_follows() {
@@ -2867,6 +2980,31 @@ impl Parser {
                 // `loc of me`, `number of codepoints of x`: a property or
                 // function without `the`, as LiveCode scripts write
                 // (EXP-7). Not inside space-style arguments.
+                // `dropShadow[color] of btn 1`: a keyed property without
+                // `the` (TOL-8); an array element is never followed by
+                // `of`, so nothing else reads this way.
+                if self.lenient && self.space_args == 0 && self.pos > 0 && self.is_op_at(1, "[") {
+                    let mut k = 2;
+                    let mut depth = 1;
+                    while let Some(t) = self.tokens.get(self.pos + k) {
+                        match &t.kind {
+                            TokenKind::Op(o) if o == "[" => depth += 1,
+                            TokenKind::Op(o) if o == "]" => {
+                                depth -= 1;
+                                if depth == 0 {
+                                    break;
+                                }
+                            }
+                            TokenKind::Newline => break,
+                            _ => {}
+                        }
+                        k += 1;
+                    }
+                    if depth == 0 && self.is_word_at(k + 1, "of") {
+                        self.pos -= 1; // parse_the steps over the word before the name
+                        return self.parse_the();
+                    }
+                }
                 if self.space_args == 0
                     && self.is_word_at(1, "of")
                     && self.pos > 0
@@ -3271,6 +3409,10 @@ impl Parser {
 
     /// After `of` or `to`: an object, or any expression that holds a reference.
     fn parse_object_operand(&mut self) -> Result<ObjSpec, XtError> {
+        // `the r3 of of grc "x"`: a doubled `of` (TOL-1).
+        if self.lenient && self.is_word("of") {
+            self.pos += 1;
+        }
         if let Some(spec) = self.try_parse_object()? {
             return Ok(spec);
         }
@@ -3340,6 +3482,18 @@ impl Parser {
         if self.is_word("the")
             && self.object_ordinal_at(1).is_some()
             && matches!(self.object_kind_at(2), Some((_, false)))
+        {
+            self.pos += 1;
+        }
+        // `the field "Name"`, `the image "frog"`: a `the` before an object
+        // named by text, a number, or `id` (TOL-4).
+        if self.lenient
+            && self.is_word("the")
+            && matches!(self.object_kind_at(1), Some((_, false)))
+            && (matches!(
+                self.tokens.get(self.pos + 2).map(|t| &t.kind),
+                Some(TokenKind::Str(_) | TokenKind::Number(_))
+            ) || self.is_word_at(2, "id"))
         {
             self.pos += 1;
         }
@@ -3488,6 +3642,14 @@ impl Parser {
         if self.is_op("(") {
             return self.parse_primary();
         }
+        // `the the left of ...`: a doubled `the` (TOL-1).
+        if self.lenient && self.is_word("the") && self.word_at(1).is_some() {
+            self.pos += 1;
+        }
+        // `the intersect(a, b)`: a `the` before a function call (TOL-6).
+        if self.lenient && self.adjacent_paren() {
+            return self.parse_primary();
+        }
         if let Some(TokenKind::Word(w)) = self.tokens.get(self.pos).map(|t| t.kind.clone()) {
             let canonical = property_synonym(&w.to_lowercase());
             if canonical != w.to_lowercase() {
@@ -3620,6 +3782,26 @@ impl Parser {
                     self.pos += 3;
                     let of = self.parse_object_operand()?;
                     return Ok(Expr::Prop { name, of });
+                }
+                // `the short name the owner of me`, `the short id image
+                // "x"`: the `of` left out (TOL-2).
+                if self.lenient && matches!(noun.as_deref(), Some("name" | "id")) {
+                    let save = self.pos;
+                    self.pos += 2;
+                    let name = format!("{adjective} {}", noun.unwrap_or_default());
+                    if let Ok(Some(of)) = self.try_parse_object() {
+                        return Ok(Expr::Prop { name, of });
+                    }
+                    // `the owner of me`: an expression that gives a reference.
+                    if self.is_word("the") {
+                        if let Ok(e) = self.parse_primary() {
+                            return Ok(Expr::Prop {
+                                name,
+                                of: ObjSpec::Value(Box::new(e)),
+                            });
+                        }
+                    }
+                    self.pos = save;
                 }
             }
         }
@@ -3772,7 +3954,11 @@ fn describe(kind: &TokenKind) -> String {
 
 fn chunk_kind_of(word: &str) -> Option<ChunkKind> {
     match word.to_lowercase().as_str() {
-        "char" | "chars" | "character" | "characters" => Some(ChunkKind::Char),
+        // A character is a Unicode code point here, so `codepoint` is the
+        // same chunk (CHK-14).
+        "char" | "chars" | "character" | "characters" | "codepoint" | "codepoints" => {
+            Some(ChunkKind::Char)
+        }
         "byte" | "bytes" => Some(ChunkKind::Byte),
         // `trueWord` is read as `word` for now (CHK-13, Provisional:
         // LiveCode's trueWord also leaves out punctuation).
