@@ -37,6 +37,7 @@ const STATUSES: &[&str] = &["built", "partial", "planned"];
 /// Statement words the parser knows. Keep in step with `parse_simple` and
 /// `parse_statement` in `parser.rs`.
 const STATEMENTS: &[&str] = &[
+    "move",
     "put",
     "get",
     "set",
@@ -108,15 +109,18 @@ impl Entry {
     fn get(&self, key: &str) -> &str {
         self.fields.get(key).map(String::as_str).unwrap_or("")
     }
-    /// The name and its synonyms, lowercase.
+    /// The name, its synonyms, and the library helper handlers the entry
+    /// covers (`helpers:`, such as `xtMove` for `move`), lowercase.
     fn names(&self) -> Vec<String> {
         let mut all = vec![self.get("name").to_lowercase()];
-        all.extend(
-            self.get("synonyms")
-                .split(',')
-                .map(|s| s.trim().to_lowercase())
-                .filter(|s| !s.is_empty()),
-        );
+        for key in ["synonyms", "helpers"] {
+            all.extend(
+                self.get(key)
+                    .split(',')
+                    .map(|s| s.trim().to_lowercase())
+                    .filter(|s| !s.is_empty()),
+            );
+        }
         all
     }
 }

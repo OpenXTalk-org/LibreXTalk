@@ -36,8 +36,14 @@ pub const MODULES: &[(&str, &str)] = &[
     ("system", include_str!("stdlib/system.xt")),
     ("menus", include_str!("stdlib/menus.xt")),
     ("keys", include_str!("stdlib/keys.xt")),
+    ("move", include_str!("stdlib/move.xt")),
     ("parts", PARTS),
 ];
+
+/// The modules that hold part definitions. `kinds()` reads only these:
+/// the parser asks for the kinds' property names while it reads any
+/// module (EXP-7), so reading every module here would wait on itself.
+const PART_MODULES: &[(&str, &str)] = &[("parts", PARTS)];
 
 /// Compile every module into one table of trusted handlers, by lowercase
 /// name. A later module's handler replaces an earlier one's.
@@ -66,7 +72,7 @@ pub fn load() -> HashMap<String, Rc<Handler>> {
 /// tries gets a "built-in kind" error.
 pub fn kinds() -> KindRegistry {
     let mut registry = KindRegistry::default();
-    for (module, source) in MODULES {
+    for (module, source) in PART_MODULES {
         let script = match parse_script(source) {
             Ok(script) => script,
             Err(err) => panic!("standard library module {module}: {}", err.message),
@@ -101,7 +107,7 @@ pub fn kinds() -> KindRegistry {
 /// them like a script's, so a script may still define its own.
 pub fn scripted_parts() -> Vec<crate::ast::PartDefAst> {
     let mut defs = Vec::new();
-    for (module, source) in MODULES {
+    for (module, source) in PART_MODULES {
         let script = parse_script(source)
             .unwrap_or_else(|err| panic!("standard library module {module}: {}", err.message));
         defs.extend(
