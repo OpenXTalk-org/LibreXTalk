@@ -103,7 +103,9 @@ jobs:
       - name: The app starts and its page reports back
         if: runner.os == 'Linux'
         run: |
-          XT_APP_DEBUG=1 timeout 30 xvfb-run -a ./hello > app.log 2>&1 || true
+          # WebKitGTK on a machine with no GPU: software drawing only.
+          export WEBKIT_DISABLE_DMABUF_RENDERER=1 WEBKIT_DISABLE_COMPOSITING_MODE=1 LIBGL_ALWAYS_SOFTWARE=1
+          XT_APP_DEBUG=1 timeout 45 xvfb-run -a ./hello > app.log 2>&1 || true
           cat app.log
           grep -q 'page says "fit\\nHello App' app.log
 

@@ -90,17 +90,25 @@ fn main() {
             std::process::exit(1);
         }
     };
-    let builder = WebViewBuilder::new()
-        .with_html(page)
-        .with_ipc_handler(move |request| {
-            // XT_APP_DEBUG=1 shows what the page says, for checking a build.
-            if std::env::var_os("XT_APP_DEBUG").is_some() {
-                eprintln!("xt-app: page says {:?}", request.body());
-            }
-            if let Some(message) = parse(request.body()) {
-                let _ = proxy.send_event(message);
-            }
-        });
+    let mut builder = WebViewBuilder::new();
+    // XT_APP_DEBUG=1 also passes the page's script errors here, for
+    // checking a build where no browser console is at hand.
+    if std::env::var_os("XT_APP_DEBUG").is_some() {
+        builder = builder.with_initialization_script(
+            "window.addEventListener('error', (e) => window.ipc.postMessage('log\\n' + e.message));\n\
+             window.addEventListener('unhandledrejection', (e) => window.ipc.postMessage('log\\n' + e.reason));\n\
+             { const before = console.error; console.error = (...a) => { window.ipc.postMessage('log\\n' + a.join(' ')); before(...a); }; }",
+        );
+    }
+    let builder = builder.with_html(page).with_ipc_handler(move |request| {
+        // XT_APP_DEBUG=1 shows what the page says, for checking a build.
+        if std::env::var_os("XT_APP_DEBUG").is_some() {
+            eprintln!("xt-app: page says {:?}", request.body());
+        }
+        if let Some(message) = parse(request.body()) {
+            let _ = proxy.send_event(message);
+        }
+    });
     // On Linux the web view goes into the window's GTK box.
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     let webview = {
