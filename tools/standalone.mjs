@@ -1,23 +1,37 @@
 #!/usr/bin/env node
-// standalone.mjs: build a stack into a standalone web app, ONE HTML file
-// holding the player page, the engine, and the stack (CLAUDE.md 5.18,
-// R7). Open it in any current browser, offline, from disk or a web server.
+// standalone.mjs: build a stack into a standalone app (CLAUDE.md 5.18, R7).
 //
 //   cargo build -p xt-wasm --profile wasm-release --target wasm32-unknown-unknown
 //   node tools/standalone.mjs Game.xtstack.html            writes Game.html
 //   node tools/standalone.mjs Game.xtstack.html out.html
 //
+// Game.html is ONE file holding the player page, the engine, and the
+// stack: open it in any current browser, offline (STA-1).
+//
+//   cargo build --release --manifest-path apps/xt-app/Cargo.toml
+//   node tools/standalone.mjs --native Game.xtstack.html   writes Game.app,
+//                                                          Game.exe, or Game
+//
+// --native wraps the same page in a native program that shows it in the
+// system's own web view (STA-3): on macOS an app bundle, Game.app, with the
+// page in its Resources folder; on Windows and Linux one executable with the
+// page appended. Build it on the system it is for.
+//
 // The stack is a libreXTalk stack file (.xtstack.html) or a script-only
 // stack (.livecodescript, .oxtscript); a binary OpenXTalk stack can be
 // opened in libreXTalk and saved as .xtstack.html first.
 
-import { readFile, writeFile } from "node:fs/promises";
-import { basename, resolve } from "node:path";
-import { buildPage } from "./bundler.mjs";
+import { execFileSync } from "node:child_process";
+import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { basename, join, resolve } from "node:path";
+import { at, buildPage } from "./bundler.mjs";
 
-const [input, output] = process.argv.slice(2);
+const args = process.argv.slice(2);
+const native = args.includes("--native");
+const [input, output] = args.filter((a) => a !== "--native");
 if (!input) {
-  console.error("Usage: node tools/standalone.mjs <stack.xtstack.html> [out.html]");
+  console.error("Usage: node tools/standalone.mjs [--native] <stack.xtstack.html> [out]");
   process.exit(2);
 }
 const bytes = await readFile(resolve(input));
@@ -29,7 +43,66 @@ try {
   process.exit(1);
 }
 const name = basename(input);
-const out = resolve(output ?? name.replace(/(\.xtstack)?\.html$|\.(livecodescript|oxtscript)$/i, "") + ".html");
+const stem = name.replace(/(\.xtstack)?\.html$|\.(livecodescript|oxtscript)$/i, "");
 const html = await buildPage("web/player.html", { XT_STACK_NAME: name, XT_STACK_TEXT: text });
-await writeFile(out, html);
-console.log(`Wrote ${out} (${Math.round(html.length / 1024)} KB): ${name} as a standalone. Open it in a browser.`);
+
+if (!native) {
+  const out = resolve(output ?? stem + ".html");
+  await writeFile(out, html);
+  console.log(`Wrote ${out} (${Math.round(html.length / 1024)} KB): ${name} as a standalone. Open it in a browser.`);
+} else {
+  const exe = process.platform === "win32" ? ".exe" : "";
+  const program = at(`apps/xt-app/target/release/xt-app${exe}`);
+  try {
+    await readFile(program);
+  } catch {
+    console.error("Build the native app program first: cargo build --release --manifest-path apps/xt-app/Cargo.toml");
+    process.exit(1);
+  }
+  if (process.platform === "darwin") {
+    const out = resolve(output ?? stem + ".app");
+    await macApp(out, program, html);
+    console.log(`Wrote ${out}: ${name} as a Mac app. Open it with a double-click.`);
+  } else {
+    const out = resolve(output ?? stem + exe);
+    // xt-app writes a copy of itself with the page appended (its format
+    // lives in one place, apps/xt-app/src/payload.rs).
+    const dir = await mkdtemp(join(tmpdir(), "xt-standalone-"));
+    const page = join(dir, "stack.html");
+    await writeFile(page, html);
+    execFileSync(program, ["--fuse", page, out], { stdio: "inherit" });
+    await rm(dir, { recursive: true, force: true });
+    console.log(`Wrote ${out}: ${name} as a native app.`);
+  }
+}
+
+/** A Mac app bundle: the program, the page in Resources, and Info.plist. */
+async function macApp(out, program, html) {
+  await rm(out, { recursive: true, force: true });
+  await mkdir(join(out, "Contents", "MacOS"), { recursive: true });
+  await mkdir(join(out, "Contents", "Resources"), { recursive: true });
+  const exeName = stem.replace(/[^A-Za-z0-9 _.-]/g, "") || "Stack";
+  await copyFile(program, join(out, "Contents", "MacOS", exeName));
+  await writeFile(join(out, "Contents", "Resources", "stack.html"), html);
+  const id = exeName.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "stack";
+  const plist = `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleName</key><string>${escapeXml(stem)}</string>
+  <key>CFBundleDisplayName</key><string>${escapeXml(stem)}</string>
+  <key>CFBundleExecutable</key><string>${escapeXml(exeName)}</string>
+  <key>CFBundleIdentifier</key><string>org.librextalk.standalone.${id}</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleVersion</key><string>1</string>
+  <key>CFBundleShortVersionString</key><string>1.0</string>
+  <key>NSHighResolutionCapable</key><true/>
+</dict>
+</plist>
+`;
+  await writeFile(join(out, "Contents", "Info.plist"), plist);
+}
+
+function escapeXml(s) {
+  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}

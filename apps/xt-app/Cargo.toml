@@ -1,0 +1,24 @@
+# xt-app: a libreXTalk web standalone as a native app (CLAUDE.md 5.18, R7).
+# One window holding the system's own web view (WKWebView on macOS,
+# WebView2 on Windows, WebKitGTK on Linux), showing the single-file player
+# page. Its own workspace, so the engine and `xt` don't take on the window
+# and web-view crates; see deny.toml here for its dependencies.
+[package]
+name = "xt-app"
+version = "0.0.1"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[dependencies]
+# Pinned: both at least two weeks old when added (2026-11-29), and wry
+# 0.57 is tested with tao 0.37.
+tao = "=0.37.2"
+wry = "=0.57.2"
+
+[workspace]
+
+[profile.release]
+opt-level = "s"
+lto = true
+strip = true

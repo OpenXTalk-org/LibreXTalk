@@ -66,6 +66,25 @@ if (typeof XT_STACK_TEXT !== "string" || typeof XT_WASM_BASE64 !== "string") {
   // an opened stack never takes an id already in use, SFM-3).
   const name = XT_STACK_NAME.replaceAll('"', "");
   await screen.enqueue(() => screen.host.run(`open stack "${name}"\nclose stack id 1`));
+  // In a native app (xt-app, STA-3) the web view's window is the stack's:
+  // move the stack's drawn window to the top left corner, then ask for a
+  // native window just its size, with the stack's title.
+  if (window.ipc?.postMessage) fitNativeWindow();
+}
+
+function fitNativeWindow() {
+  try {
+    const front = Object.values(screen.host.view().windows ?? {}).find((w) => w.top === true || w.top === "true");
+    const frame = $("screen-view").querySelector(".xt-window.xt-top");
+    if (!front || !frame) return;
+    const [l, t, r, b] = String(front.rect).split(",").map(Number);
+    const dx = frame.offsetLeft;
+    const dy = frame.offsetTop;
+    screen.enqueue(() => screen.host.moveWindow(front.ref, `${l - dx},${t - dy},${r - dx},${b - dy}`));
+    window.ipc.postMessage(`fit\n${document.title}\n${frame.offsetWidth}\n${frame.offsetHeight}`);
+  } catch (e) {
+    console.error(e);
+  }
 }
 </script>
 </body>
