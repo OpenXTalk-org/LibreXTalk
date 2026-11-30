@@ -144,6 +144,13 @@ Menu buttons work as in LiveCode too: a button whose `style` is `menu` lists its
 
 `Game.html` is one file holding the stack, the engine, and a player page: open it in any current browser, offline, and the stack runs by itself. In the single-file page (`node tools/bundle.mjs`, or the public test build), the **Standalone** button next to a saved stack builds the same file in the browser.
 
+## Standalone apps (native)
+
+    cargo build --release --manifest-path apps/xt-app/Cargo.toml
+    node tools/standalone.mjs --native Game.xtstack.html   # Game.app, Game.exe, or Game
+
+The same page in a native window, using the system's own web view (WKWebView on macOS, WebView2 on Windows, WebKitGTK on Linux; on Linux install `libwebkit2gtk-4.1-dev` to build). Build it on the system it is for.
+
 ## Files
 
     answer file "Read which file?"                 -- the person chooses

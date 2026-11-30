@@ -1,0 +1,24 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="generator" content="libreXTalk">
+<meta name="xt-format" content="1">
+<title>Hello App</title>
+</head>
+<body>
+<xt-stack id="2" name="Hello App" rect="100,100,420,260">
+  <xt-background id="1"></xt-background>
+  <xt-card id="2" xt-background="1">
+    <xt-button id="3" name="Greet" rect="20,20,160,48">
+<script type="text/x-xtalk">
+on mouseUp
+put "clicked" into field 1
+end mouseUp
+</script>
+    </xt-button>
+    <xt-field id="4" name="Out" rect="20,60,300,120"></xt-field>
+  </xt-card>
+</xt-stack>
+</body>
+</html>
