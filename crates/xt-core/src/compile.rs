@@ -146,6 +146,14 @@ pub enum Op {
     /// `select`: pops the field, then the range ends (as `has_to` and
     /// `chunk` say) (SEL-1). `None` for `select empty`.
     Select(Option<(Option<ChunkKind>, bool, Option<bool>)>),
+    /// A socket command (SCK-1): its values are on the stack in the order
+    /// the statement gives them. A read without a message pushes the data.
+    Socket {
+        kind: SocketOp,
+        has_until: bool,
+        has_count: bool,
+        has_message: bool,
+    },
     /// Pop a path and make that folder through the host (URL-5).
     CreateFolder,
     /// Pop a value and put it into, before, or after the selection (SEL-6).
@@ -969,6 +977,61 @@ impl Compiler {
                 }
             },
             StmtKind::Nothing => {}
+            StmtKind::Socket(cmd) => {
+                let (kind, until, count, message) = match cmd {
+                    SocketStmt::Open { to, message } => {
+                        self.expr(to);
+                        (SocketOp::Open, None, None, message)
+                    }
+                    SocketStmt::Close { socket } => {
+                        self.expr(socket);
+                        (SocketOp::Close, None, None, &None)
+                    }
+                    SocketStmt::Write {
+                        data,
+                        socket,
+                        message,
+                    } => {
+                        self.expr(data);
+                        self.expr(socket);
+                        (SocketOp::Write, None, None, message)
+                    }
+                    SocketStmt::Read {
+                        socket,
+                        until,
+                        count,
+                        message,
+                    } => {
+                        self.expr(socket);
+                        (SocketOp::Read, until.as_ref(), count.as_ref(), message)
+                    }
+                    SocketStmt::Accept { port, message } => {
+                        self.expr(port);
+                        self.expr(message);
+                        (SocketOp::Accept, None, None, &None)
+                    }
+                };
+                if let Some(u) = until {
+                    self.expr(u);
+                }
+                if let Some(c) = count {
+                    self.expr(c);
+                }
+                if let Some(m) = message {
+                    self.expr(m);
+                }
+                let reads_now = kind == SocketOp::Read && message.is_none();
+                self.emit(Op::Socket {
+                    kind,
+                    has_until: until.is_some(),
+                    has_count: count.is_some(),
+                    has_message: message.is_some() || kind == SocketOp::Accept,
+                });
+                // A read that waits for its data puts it in `it`.
+                if reads_now {
+                    self.emit(Op::Store("it".to_string()));
+                }
+            }
             StmtKind::CreateFolder(path) => {
                 self.expr(path);
                 self.emit(Op::CreateFolder);
@@ -1874,4 +1937,14 @@ fn flatten_target(target: &Target) -> (Base<'_>, Vec<(ChunkKind, &ChunkSel)>) {
     };
     steps.reverse();
     (base, steps)
+}
+
+/// Which socket command an `Op::Socket` is (SCK-1).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum SocketOp {
+    Open,
+    Close,
+    Write,
+    Read,
+    Accept,
 }

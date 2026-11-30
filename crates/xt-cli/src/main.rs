@@ -3,6 +3,7 @@
 //!     xt                 start the prompt
 //!     xt run file.xt     run a script file
 
+mod sockets;
 mod system_colors;
 
 use std::collections::HashMap;
@@ -31,6 +32,8 @@ struct StdoutHost {
     system_colors: Option<HashMap<(String, bool), String>>,
     /// The local offset from UTC in seconds, read once (DAT-6).
     utc_offset: Option<i64>,
+    /// Open sockets and listening ports (SCK-1).
+    sockets: sockets::Sockets,
 }
 
 /// The terminal answers every question at once, so these return plain
@@ -228,6 +231,19 @@ impl Host for StdoutHost {
     /// `there is a file|folder` (URL-4): the real file system.
     fn path_exists(&mut self, path: &str, folder: bool) -> bool {
         fs::metadata(local_path(path)).is_ok_and(|m| if folder { m.is_dir() } else { m.is_file() })
+    }
+
+    /// Sockets (SCK-1): real TCP connections.
+    fn socket(&mut self, call: xt_core::SocketCall) -> Pending<Result<Vec<u8>, XtError>> {
+        Pending::Ready(self.sockets.call(call))
+    }
+
+    fn poll_events(&mut self) -> Vec<xt_core::HostEvent> {
+        self.sockets.poll()
+    }
+
+    fn expects_events(&self) -> bool {
+        self.sockets.expects_events()
     }
 
     /// `$HOME` (ENV-1): this process's environment.
@@ -441,6 +457,7 @@ fn run_file(path: &str, allow_shell: bool, max_level: u8) {
         max_level,
         system_colors: None,
         utc_offset: None,
+        sockets: sockets::Sockets::default(),
     };
     if let Err(err) = interp.load(&source) {
         report_error(&source, &err, true);
@@ -477,6 +494,7 @@ fn repl(max_level: u8) {
         max_level,
         system_colors: None,
         utc_offset: None,
+        sockets: sockets::Sockets::default(),
     };
 
     // The line editor gives us the arrow keys: up and down page through

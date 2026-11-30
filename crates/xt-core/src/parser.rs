@@ -2428,6 +2428,89 @@ impl Parser {
                 self.pos += 1;
                 Ok(StmtKind::CloseStack(self.parse_object_operand()?))
             }
+            // The socket commands (SCK-1), each only with `socket` (or,
+            // for accept, `connections`) where it belongs, so handlers with
+            // these names still work.
+            "open" if self.is_word_at(1, "socket") => {
+                self.pos += 2;
+                if self.is_word("to") {
+                    self.pos += 1;
+                }
+                let to = self.parse_expr()?;
+                let message = self.with_message()?;
+                Ok(StmtKind::Socket(SocketStmt::Open { to, message }))
+            }
+            "close" if self.is_word_at(1, "socket") => {
+                self.pos += 2;
+                let socket = self.parse_expr()?;
+                Ok(StmtKind::Socket(SocketStmt::Close { socket }))
+            }
+            "read" if self.is_word_at(1, "from") && self.is_word_at(2, "socket") => {
+                self.pos += 3;
+                let socket = self.parse_expr()?;
+                let mut until = None;
+                let mut count = None;
+                if self.is_word("until") {
+                    self.pos += 1;
+                    until = Some(self.parse_expr()?);
+                } else if self.is_word("for") {
+                    self.pos += 1;
+                    count = Some(self.parse_expr()?);
+                    if self.is_word("chars")
+                        || self.is_word("characters")
+                        || self.is_word("char")
+                        || self.is_word("bytes")
+                        || self.is_word("byte")
+                    {
+                        self.pos += 1;
+                    }
+                }
+                let message = self.with_message()?;
+                Ok(StmtKind::Socket(SocketStmt::Read {
+                    socket,
+                    until,
+                    count,
+                    message,
+                }))
+            }
+            "write"
+                if (1..40)
+                    .any(|k| self.is_word_at(k, "to") && self.is_word_at(k + 1, "socket")) =>
+            {
+                self.pos += 1;
+                let data = self.parse_expr()?;
+                if !(self.is_word("to") && self.is_word_at(1, "socket")) {
+                    return Err(self.err_here("Expected 'to socket' here"));
+                }
+                self.pos += 2;
+                let socket = self.parse_expr()?;
+                let message = self.with_message()?;
+                Ok(StmtKind::Socket(SocketStmt::Write {
+                    data,
+                    socket,
+                    message,
+                }))
+            }
+            "accept"
+                if self.is_word_at(1, "connections")
+                    || (self.is_word_at(1, "datagram") && self.is_word_at(2, "connections")) =>
+            {
+                if self.is_word_at(1, "datagram") {
+                    return Err(self.err_here(
+                        "Datagram (UDP) sockets aren't built yet; accept connections uses TCP",
+                    ));
+                }
+                self.pos += 2;
+                if !(self.is_word("on") && self.is_word_at(1, "port")) {
+                    return Err(self.err_here("Expected 'on port' here, as in: accept connections on port 8080 with message \"newClient\""));
+                }
+                self.pos += 2;
+                let port = self.parse_expr()?;
+                let Some(message) = self.with_message()? else {
+                    return Err(self.err_here("Expected 'with message' here: accept needs a message to send for each connection"));
+                };
+                Ok(StmtKind::Socket(SocketStmt::Accept { port, message }))
+            }
             "open" if self.is_word_at(1, "stack") => {
                 self.pos += 2;
                 let path = self.parse_expr()?;
@@ -3149,6 +3232,15 @@ impl Parser {
         Ok(())
     }
 
+    /// `with message <name>` after a socket command (SCK-1).
+    fn with_message(&mut self) -> Result<Option<Expr>, XtError> {
+        if self.is_word("with") && self.is_word_at(1, "message") {
+            self.pos += 2;
+            return Ok(Some(self.parse_expr()?));
+        }
+        Ok(None)
+    }
+
     fn skip_as_sheet(&mut self) {
         if self.is_word("as") && self.is_word_at(1, "sheet") {
             self.pos += 2;
@@ -3588,6 +3680,8 @@ impl Parser {
                 | "lockscreen"
                 | "cursor"
                 | "lockcursor"
+                | "opensockets"
+                | "sockettimeoutinterval"
                 | "dragdata"
                 | "acceptdrop"
                 | "dragaction"

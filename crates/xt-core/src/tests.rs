@@ -7465,3 +7465,123 @@ end move
 move 5";
     assert_eq!(run(src), vec!["moved 5"]);
 }
+
+/// A pretend network for the socket tests (SCK-1, SCK-2): every socket
+/// echoes back what is written to it.
+#[derive(Default)]
+struct EchoNet {
+    out: Vec<String>,
+    open: Vec<String>,
+    buffered: std::collections::HashMap<String, Vec<u8>>,
+    waiting: Vec<(String, String, String)>, // socket, owner, message
+    events: Vec<crate::HostEvent>,
+}
+
+impl Host for EchoNet {
+    fn message(&mut self, text: &str) {
+        self.out.push(text.to_string());
+    }
+    fn socket(&mut self, call: crate::SocketCall) -> Pending<Result<Vec<u8>, XtError>> {
+        use crate::SocketRequest as R;
+        let done = match call.request {
+            R::Open { to } => {
+                self.open.push(to.clone());
+                if let Some(m) = call.callback {
+                    self.events.push(crate::HostEvent {
+                        target: call.owner,
+                        message: m,
+                        args: vec![to.clone().into()],
+                    });
+                }
+                Ok(to.into_bytes())
+            }
+            R::Write { socket, data } => {
+                self.buffered
+                    .entry(socket.clone())
+                    .or_default()
+                    .extend(data);
+                // A read waiting in the background gets the data now.
+                if let Some(at) = self.waiting.iter().position(|w| w.0 == socket) {
+                    let (s, owner, m) = self.waiting.remove(at);
+                    let data = std::mem::take(self.buffered.get_mut(&s).unwrap());
+                    self.events.push(crate::HostEvent {
+                        target: owner,
+                        message: m,
+                        args: vec![s.into(), Value::from(data)],
+                    });
+                }
+                Ok(Vec::new())
+            }
+            R::Read { socket, .. } => match call.callback {
+                Some(m) => {
+                    self.waiting.push((socket, call.owner, m));
+                    Ok(Vec::new())
+                }
+                None => Ok(std::mem::take(self.buffered.entry(socket).or_default())),
+            },
+            R::Close { socket } => {
+                self.open.retain(|s| *s != socket);
+                Ok(Vec::new())
+            }
+            R::Accept { .. } => Ok(Vec::new()),
+            R::List => Ok(self.open.join("\n").into_bytes()),
+        };
+        Pending::Ready(done)
+    }
+    fn poll_events(&mut self) -> Vec<crate::HostEvent> {
+        std::mem::take(&mut self.events)
+    }
+    fn expects_events(&self) -> bool {
+        !self.waiting.is_empty() || !self.events.is_empty()
+    }
+}
+
+#[test]
+fn sockets_through_the_host() {
+    let src = "set the script of this card to \"on opened s\" & return & \"put \" & quote & \"opened \" & quote & \" & s\" & return & \"end opened\" & return & \"on got s, d\" & return & \"put \" & quote & \"got \" & quote & \" & d\" & return & \"end got\"
+open socket to \"example.org:7\" with message \"opened\"
+write \"hello\" & return to socket \"example.org:7\"
+read from socket \"example.org:7\" until return
+put \"read\" && line 1 of it
+read from socket \"example.org:7\" with message \"got\"
+write \"later\" to socket \"example.org:7\"
+put the openSockets
+close socket \"example.org:7\"
+put \"[\" & the openSockets & \"]\"
+put the socketTimeoutInterval";
+    let mut host = EchoNet::default();
+    let mut engine = Interpreter::new();
+    engine.load(src).expect("loads");
+    engine.run_to_end(&mut host).expect("runs");
+    assert_eq!(
+        host.out,
+        vec![
+            "read hello",
+            "example.org:7",
+            "[]",
+            "10000",
+            "opened example.org:7",
+            "got later"
+        ]
+    );
+}
+
+#[test]
+fn sockets_need_a_host_that_has_them() {
+    assert!(run_err("open socket to \"a:1\"")
+        .message
+        .contains("Sockets aren't available"));
+}
+
+#[test]
+fn handlers_named_like_socket_commands_still_work() {
+    let src = "on read x
+  put \"read\" && x
+end read
+on accept x
+  put \"accept\" && x
+end accept
+read 1
+accept 2";
+    assert_eq!(run(src), vec!["read 1", "accept 2"]);
+}
