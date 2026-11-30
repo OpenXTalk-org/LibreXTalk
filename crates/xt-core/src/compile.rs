@@ -977,6 +977,7 @@ impl Compiler {
                 }
             },
             StmtKind::Nothing => {}
+            StmtKind::Seq(stmts) => self.stmts(stmts),
             StmtKind::Socket(cmd) => {
                 let (kind, until, count, message) = match cmd {
                     SocketStmt::Open { to, message } => {

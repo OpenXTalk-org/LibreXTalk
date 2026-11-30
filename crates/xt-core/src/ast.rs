@@ -609,6 +609,9 @@ pub enum StmtKind {
     Beep(Option<Expr>),
     /// `select ...` (SEL-1): `None` for `select empty`.
     Select(Option<SelectWhat>),
+    /// Several statements from one line, such as `show button 1 at 10,10`
+    /// (OBJ-24).
+    Seq(Vec<Stmt>),
     /// The socket commands (SCK-1).
     Socket(SocketStmt),
     /// A statement read for compatibility that does nothing here yet, such

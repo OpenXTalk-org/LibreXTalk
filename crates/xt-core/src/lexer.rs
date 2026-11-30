@@ -108,7 +108,7 @@ fn lex_line(
             i += 1;
         } else if c == '¬' {
             return Ok(true);
-        } else if c == '\\' && chars[i + 1..].iter().all(|c| c.is_whitespace()) {
+        } else if c == '\\' && rest_is_blank_or_comment(&chars[i + 1..]) {
             // A backslash ending a line continues it too, as in LiveCode and
             // OpenXTalk (LEX-10).
             return Ok(true);
@@ -208,4 +208,12 @@ fn lex_line(
         }
     }
     Ok(false)
+}
+
+/// After a `\` that continues a line: nothing but spaces, or spaces and a
+/// comment, as in `put a & \ -- the rest` (LEX-10).
+fn rest_is_blank_or_comment(rest: &[char]) -> bool {
+    let text: String = rest.iter().collect();
+    let t = text.trim_start();
+    t.is_empty() || t.starts_with("--") || t.starts_with('#') || t.starts_with("//")
 }

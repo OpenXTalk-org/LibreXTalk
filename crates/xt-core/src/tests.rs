@@ -7585,3 +7585,60 @@ read 1
 accept 2";
     assert_eq!(run(src), vec!["read 1", "accept 2"]);
 }
+
+#[test]
+fn slips_real_stacks_contain_are_read() {
+    // TOL-1 to TOL-10: lenient reading, the switch a strict mode would
+    // turn off (CLAUDE.md 5.7).
+    let src = "create card \"cd7\"
+go to card 1
+put 7 into n
+go to card \"cd\" & n
+put the short name of this card
+create button \"b\"
+put the short name the owner of button \"b\"
+put the the short name of button \"b\"
+set the cX of of button \"b\" to 3
+put the cX of button \"b\"
+put \"x\" to tY
+put tY
+create field \"f\"
+put \"abc\" into the field \"f\"
+put the field \"f\"
+put the max(1, 5)
+create button \"c\"
+put the long id of button \"c\" into tObj
+if there is a tObj then put \"there\"
+set the cDrop[\"color\"] of button \"c\" to \"red\"
+put cDrop[\"color\"] of button \"c\"
+visual effect open iris
+visual effect \"reveal right\"
+unlock screen with push right very fast
+answer info \"Done\"";
+    assert_eq!(
+        run(src),
+        vec!["cd7", "cd7", "b", "3", "x", "abc", "5", "there", "red"]
+    );
+}
+
+#[test]
+fn smaller_gaps_from_real_stacks() {
+    // OBJ-24, CTL-13, CTL-17, CHK-14, LEX-10
+    let src = "create button \"c\"
+show button \"c\" at 50,60
+put the loc of button \"c\" && the visible of button \"c\"
+put 7 into n
+if n = 7
+then put \"next-line then\"
+repeat for each item i in 1,2,3
+  put i after tSum
+end repeat
+put tSum
+put number of codepoints of \"h\u{e9}llo\"
+put \"a\" & \\ -- a comment
+   \"b\"";
+    assert_eq!(
+        run(src),
+        vec!["50,60 true", "next-line then", "123", "5", "ab"]
+    );
+}

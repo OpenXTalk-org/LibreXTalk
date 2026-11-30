@@ -279,6 +279,27 @@ Open points: where the mode lives (engine flag, stack property, script pragma, p
 
 Suggested implementation: one `Mode` value read by the VM and the loader, with every mode-dependent behavior behind it, so the question stays cheap to change.
 
+**Lenient reading of slips (built 2026-11-29, TOL-1 to TOL-10).** Real stacks hold slips that their scripts' authors got away with, so the parser reads them when `Parser::lenient` is on. It is always on for now; it is the one switch a strict mode would turn off, and nothing else changes with it:
+- **TOL-1:** doubled `the the` and `of of`.
+- **TOL-2:** `the short name the owner of me` and `the short id image "x"`, with the `of` left out.
+- **TOL-3:** `put x to y` for `into`.
+- **TOL-4:** `the field "Name"`, a `the` before an object named by text, a number, or `id`.
+- **TOL-5:** `answer info` for `information`.
+- **TOL-6:** `the intersect(a, b)`, a `the` before a function call.
+- **TOL-7:** `there is a tObj`, a variable holding a reference.
+- **TOL-8:** `dropShadow[color] of btn 1`, a keyed property without `the`.
+- **TOL-9:** `unlock screen with push right`, with no `visual effect`. An effect given as quoted text or worked out at run time that libreXTalk doesn't know (QuickTime's `"reveal right"`, `the visualEffect of me`) plays as `plain`; an unknown bare word stays an error (VFX-1).
+- **TOL-10:** `go to card "cd" & tName`, the name joined on without parentheses.
+
+Plain gaps fixed at the same time, in every mode:
+- **LEX-10:** a `\` continuation followed by a comment.
+- **OBJ-24:** `show button 1 at 10,20`.
+- **CTL-17:** `repeat for each item i in a, b, c`.
+- **CHK-14:** `codepoint` chunks, the same as `char`.
+- **VFX-5:** `open iris`, the direction first.
+
+Import survey: 398 failing scripts to 333.
+
 ### 5.8 Reserved words (direction changed)
 
 The earlier decision was "no reserved words, contextual parsing". The new direction, in the Smalltalk tradition, is a **small to medium set of reserved words in the core**. The code still has none: it decides from context with backtracking (`word` and `line` are still ordinary variables). Plan: reserve a small structural set in strict mode, keep contextual reading of non-core words in lenient mode, and let the standard library add dynamically reserved names. A reserved-name conflict is an error at load time.

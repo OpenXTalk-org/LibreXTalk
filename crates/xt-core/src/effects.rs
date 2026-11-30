@@ -36,6 +36,16 @@ pub fn parse(text: &str) -> Result<String, XtError> {
     if let Some(at) = words.iter().position(|w| *w == "to") {
         words.truncate(at);
     }
+    // `open iris`, `close barn door`: the direction first (VFX-5).
+    if words.len() >= 2 && matches!(words[0], "open" | "close" | "in" | "out") {
+        let way = words.remove(0);
+        let at = if words.first() == Some(&"barn") && words.get(1) == Some(&"door") {
+            2
+        } else {
+            1
+        };
+        words.insert(at.min(words.len()), way);
+    }
     // `barn` alone is `barn door`, as older scripts write it (VFX-5).
     if words.first() == Some(&"barn") && words.get(1) != Some(&"door") {
         words.insert(1, "door");
