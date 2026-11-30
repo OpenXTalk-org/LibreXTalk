@@ -20,7 +20,7 @@ use crate::ast::{
 };
 use crate::builtins;
 use crate::chunk::{self, Selector};
-use crate::compile::{compile_handler, Handler, MenuOp, ObjShape, Op, SelShape};
+use crate::compile::{compile_handler, Handler, MenuOp, ObjShape, Op, SelShape, SocketOp};
 use crate::error::XtError;
 use crate::json;
 use crate::menus;
@@ -175,6 +175,35 @@ pub trait Host {
         false
     }
 
+    /// A socket command (SCK-1). `call.owner` is the object running it,
+    /// which gets `socketClosed`, `socketError`, and `socketTimeout` for a
+    /// socket it opened; with `call.callback`, the command goes on in the
+    /// background and the host later hands in an event (`poll_events`)
+    /// sending that message to the owner. Open gives the socket's name,
+    /// read the data, the list of open sockets their names one per line;
+    /// the others nothing. The engine has checked permission (Network).
+    /// The default has no sockets.
+    fn socket(&mut self, call: SocketCall) -> Pending<Result<Vec<u8>, XtError>> {
+        let _ = call;
+        Pending::Ready(Err(XtError::new("Sockets aren't available here")))
+    }
+
+    /// Events from the outside world that have happened since the last
+    /// call, each a message for an object (SCK-2): data that arrived for a
+    /// `read ... with message`, a new connection, a closed socket. The
+    /// engine sends them when nothing else runs, like messages sent `in`
+    /// some time. The default has none.
+    fn poll_events(&mut self) -> Vec<HostEvent> {
+        Vec::new()
+    }
+
+    /// Will events still come (SCK-2): a read or accept waiting in the
+    /// background? While so, a run stays idle instead of finishing, so
+    /// `xt run server.xt` keeps serving.
+    fn expects_events(&self) -> bool {
+        false
+    }
+
     /// An environment variable of the program, for `$NAME` (ENV-1). The
     /// default knows none, so it is empty.
     fn env_var(&mut self, name: &str) -> Option<String> {
@@ -304,6 +333,56 @@ struct Timer {
     target: ObjId,
     message: String,
     args: Vec<Value>,
+}
+
+/// A socket command for the host (SCK-1).
+#[derive(Debug, Clone, PartialEq)]
+pub enum SocketRequest {
+    /// Connect to `host:port`; the socket's name is the text as given.
+    Open {
+        to: String,
+    },
+    Close {
+        socket: String,
+    },
+    Write {
+        socket: String,
+        data: Vec<u8>,
+    },
+    /// Up to and including `until`, or `count` bytes, or (with neither)
+    /// what has arrived. Without a callback, wait up to `timeout`.
+    Read {
+        socket: String,
+        until: Option<Vec<u8>>,
+        count: Option<usize>,
+        timeout: Duration,
+    },
+    /// Listen on a port; each new connection sends the callback with the
+    /// new socket's name.
+    Accept {
+        port: u16,
+    },
+    /// The open sockets, for `the openSockets`.
+    List,
+}
+
+/// A socket request, who made it, and what to send when it is done.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SocketCall {
+    pub request: SocketRequest,
+    /// The object running the command, as a reference.
+    pub owner: String,
+    /// `with message <name>`: done in the background.
+    pub callback: Option<String>,
+}
+
+/// A message the host hands the engine to send (SCK-2).
+#[derive(Debug, Clone, PartialEq)]
+pub struct HostEvent {
+    /// The object, as a reference.
+    pub target: String,
+    pub message: String,
+    pub args: Vec<Value>,
 }
 
 /// A host's answer: ready now, or later (HST-1). A host that must wait for a
@@ -833,6 +912,20 @@ impl Interpreter {
                             continue;
                         }
                     }
+                    // Events the host has for us (SCK-2) are due at once.
+                    for event in host.poll_events() {
+                        if let Ok(target) = self.world.lookup_ref(&event.target) {
+                            let id = self.next_timer;
+                            self.next_timer += 1;
+                            self.timers.push(Timer {
+                                id,
+                                due: Duration::ZERO,
+                                target,
+                                message: event.message,
+                                args: event.args,
+                            });
+                        }
+                    }
                     // Then any message sent `in` some time that is due.
                     if let Some(i) = self.earliest_timer() {
                         let now = host.now();
@@ -849,6 +942,10 @@ impl Interpreter {
                             )?;
                         }
                         continue;
+                    }
+                    // The host still expects events (SCK-2): look again soon.
+                    if host.expects_events() {
+                        return Ok(Status::Idle(Duration::from_millis(20)));
                     }
                     // A locked screen is released when the script ends,
                     // and an effect no card change used is dropped.
@@ -944,6 +1041,29 @@ impl Interpreter {
                     self.push(v);
                 }
                 // UI hints with no effect here yet, remembered (SET-3).
+                // The open sockets, one per line (SCK-1).
+                "opensockets" => {
+                    let owner = self.event_owner();
+                    let call = SocketCall {
+                        request: SocketRequest::List,
+                        owner,
+                        callback: None,
+                    };
+                    let list = match host.socket(call) {
+                        Pending::Ready(Ok(bytes)) => String::from_utf8_lossy(&bytes).into_owned(),
+                        _ => String::new(),
+                    };
+                    self.push(list);
+                }
+                // How long a read waits, in milliseconds (SCK-1).
+                "sockettimeoutinterval" => {
+                    let v = self
+                        .hints
+                        .get("sockettimeoutinterval")
+                        .cloned()
+                        .unwrap_or_else(|| "10000".to_string());
+                    self.push(v);
+                }
                 "cursor" | "lockcursor" => {
                     let v = self.hints.get(name.as_str()).cloned().unwrap_or_else(|| {
                         if name == "cursor" {
@@ -1079,6 +1199,14 @@ impl Interpreter {
                             a
                         }
                     };
+                } else if name == "sockettimeoutinterval" {
+                    let ms = value.text().trim();
+                    if ms.parse::<f64>().map_or(true, |n| n < 0.0) {
+                        return Err(XtError::new(format!(
+                            "the socketTimeoutInterval is milliseconds, not \"{ms}\""
+                        )));
+                    }
+                    self.hints.insert(name.clone(), ms.to_string());
                 } else if name == "cursor" || name == "lockcursor" {
                     self.hints
                         .insert(name.clone(), value.text().trim().to_string());
@@ -1405,6 +1533,82 @@ impl Interpreter {
                 };
                 array.set(&key, value);
                 self.world.set_prop_value(id, &name, Value::from(array))?;
+            }
+            Op::Socket {
+                kind,
+                has_until,
+                has_count,
+                has_message,
+            } => {
+                let callback = if has_message { Some(self.pop()?) } else { None };
+                let count = if has_count {
+                    let n = self.pop()?;
+                    Some(n.trim().parse::<usize>().map_err(|_| {
+                        XtError::new(format!("read for needs a number of bytes, not \"{n}\""))
+                    })?)
+                } else {
+                    None
+                };
+                let until = if has_until {
+                    Some(crate::value::text_bytes(&self.pop()?).into_owned())
+                } else {
+                    None
+                };
+                let request = match kind {
+                    SocketOp::Open => SocketRequest::Open { to: self.pop()? },
+                    SocketOp::Close => SocketRequest::Close {
+                        socket: self.pop()?,
+                    },
+                    SocketOp::Write => {
+                        let socket = self.pop()?;
+                        let data = self.pop_value()?.bytes().into_owned();
+                        SocketRequest::Write { socket, data }
+                    }
+                    SocketOp::Read => {
+                        let ms = self
+                            .hints
+                            .get("sockettimeoutinterval")
+                            .and_then(|t| t.parse::<f64>().ok())
+                            .unwrap_or(10_000.0);
+                        SocketRequest::Read {
+                            socket: self.pop()?,
+                            until,
+                            count,
+                            timeout: Duration::from_millis(ms as u64),
+                        }
+                    }
+                    SocketOp::Accept => {
+                        let p = self.pop()?;
+                        let port = p.trim().parse::<u16>().map_err(|_| {
+                            XtError::new(format!("accept needs a port number, not \"{p}\""))
+                        })?;
+                        SocketRequest::Accept { port }
+                    }
+                };
+                self.require(Capability::Network, host)?;
+                let call = SocketCall {
+                    request,
+                    owner: self.event_owner(),
+                    callback,
+                };
+                let reads_now = kind == SocketOp::Read && !has_message;
+                match host.socket(call) {
+                    Pending::Ready(done) => {
+                        let bytes = done?;
+                        self.result = Value::default();
+                        if reads_now {
+                            self.push(Value::from(bytes));
+                        }
+                    }
+                    Pending::Later if reads_now => {
+                        return Ok(self.wait_for(Waiting::ReadUrl { binary: true }))
+                    }
+                    Pending::Later => {
+                        return Err(XtError::new(
+                            "Internal error: a host must finish this socket command at once",
+                        ))
+                    }
+                }
             }
             Op::CreateFolder => {
                 let path = self.pop()?;
@@ -5013,6 +5217,17 @@ impl Interpreter {
 
     /// Refuse, with a friendly reason, what the user level doesn't allow
     /// (ULV-3).
+    /// The object a host event should go back to (SCK-1): the object
+    /// whose script is running, or else the current card.
+    fn event_owner(&self) -> String {
+        self.frames
+            .last()
+            .and_then(|f| f.me)
+            .or(self.world.current_card)
+            .and_then(|id| self.world.ref_string(id))
+            .unwrap_or_default()
+    }
+
     fn require(&self, what: Capability, host: &mut dyn Host) -> Result<(), XtError> {
         let level = self.effective_level(host);
         if level >= what.level() {

@@ -609,6 +609,8 @@ pub enum StmtKind {
     Beep(Option<Expr>),
     /// `select ...` (SEL-1): `None` for `select empty`.
     Select(Option<SelectWhat>),
+    /// The socket commands (SCK-1).
+    Socket(SocketStmt),
     /// A statement read for compatibility that does nothing here yet, such
     /// as `start editing group 1` (EDT-1).
     Nothing,
@@ -790,4 +792,30 @@ pub struct ChildDecl {
     pub size: Option<(f64, f64)>,
     /// Properties, lowercase name and value.
     pub with: Vec<(String, String)>,
+}
+
+/// A socket command (SCK-1). `message` is `with message <name>`: the
+/// command goes on in the background and sends that message when done.
+#[derive(Debug, Clone, PartialEq)]
+pub enum SocketStmt {
+    /// `open socket [to] "host:port" [with message m]`
+    Open { to: Expr, message: Option<Expr> },
+    /// `close socket s`
+    Close { socket: Expr },
+    /// `write data to socket s [with message m]`
+    Write {
+        data: Expr,
+        socket: Expr,
+        message: Option<Expr>,
+    },
+    /// `read from socket s [until text | for n [chars | bytes]] [with
+    /// message m]`; with neither, what has arrived.
+    Read {
+        socket: Expr,
+        until: Option<Expr>,
+        count: Option<Expr>,
+        message: Option<Expr>,
+    },
+    /// `accept [datagram] connections on port p with message m`
+    Accept { port: Expr, message: Expr },
 }

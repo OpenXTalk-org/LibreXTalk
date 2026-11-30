@@ -1,0 +1,29 @@
+-- Sockets (SCK-1, SCK-2): a server and a client in one script, talking
+-- to each other on this machine. Run with: xt run examples/sockets.xt
+accept connections on port 47124 with message "newClient"
+open socket to "127.0.0.1:47124" with message "connected"
+put the openSockets
+
+on newClient s
+  read from socket s until return with message "serverGot"
+end newClient
+
+on connected s
+  write "ping" & return to socket s
+  read from socket s until return with message "clientGot"
+end connected
+
+on serverGot s, d
+  put "server got" && line 1 of d
+  write "pong" & return to socket s
+end serverGot
+
+on clientGot s, d
+  put "client got" && line 1 of d
+  close socket s
+  close socket 47124
+end clientGot
+
+on socketClosed s
+  put "closed" && (s is not empty)
+end socketClosed
