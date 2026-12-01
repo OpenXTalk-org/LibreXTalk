@@ -1,0 +1,36 @@
+## 12. Build, test, and conventions
+
+```
+cargo build --workspace
+cargo test  --workspace            # shell tests run only on Unix
+cargo fmt --all
+cargo clippy --workspace --all-targets -- -D warnings
+cargo run -p xt-cli                 # the prompt
+cargo run -p xt-cli -- run examples/chunks.xt
+cargo run -p xt-cli -- run --allow-shell examples/sysinfo.xt
+
+# WebAssembly (needs rustup targets wasm32-unknown-unknown and wasm32-wasip1, and Node.js)
+cargo build -p xt-wasm --profile wasm-release --target wasm32-unknown-unknown
+node --test crates/xt-wasm/js/test.mjs
+node --test web/test.mjs
+cargo test -p xt-core -p xt-stackfile -p xt-wasm --target wasm32-wasip1
+node tools/serve.mjs                # then open http://127.0.0.1:8000/web/
+node tools/bundle.mjs               # one file that runs from disk: target/web/librextalk.html
+node --test web/bundle.test.mjs
+node --test web/backend.test.mjs
+node --test web/browser.test.mjs   # real clicks in headless Chrome (skipped without Chrome)
+cargo test -p xt-core --test dictionary   # the dictionary: headers, coverage, examples (DIC-1 to DIC-3)
+node tools/dictionary.mjs           # the dictionary page: target/web/dictionary.html
+node --test web/dictionary.test.mjs
+```
+
+- Tests are whole-script tests in `crates/xt-core/src/tests.rs`, using a `Capture` host that records messages, sleeps, prompts, and scripted answers. Wait tests do not really sleep. A `Silent` host checks the default-deny shell rule. Add a test for every rule.
+- Style: plain Rust, owned `String`s and `Vec`s where it keeps the code simple, no `unsafe`, no `unwrap` in library code except where an invariant is documented. Comments explain why. Spec rule IDs (`CHK-4`, `HND-12`) appear in comments where a rule is implemented.
+- Errors are `XtError` with a human message. Syntax errors carry line and column and the CLI prints the source line with a caret.
+- Do not add dependencies to `xt-core` without discussion. The CLI depends on `rustyline` (MIT); `xt-compress` on `miniz_oxide` (MIT OR Zlib OR Apache-2.0) and its `adler2`. `deny.toml` lists every third-party crate by name and version (`[bans] allow`): add new ones there, with their licenses in a comment.
+- When behavior changes, update the spec document, the tests, `README.md`, the examples, and **the dictionary** (`docs/dictionary/`) together. New syntax needs a dictionary entry, or `cargo test` fails (DIC-2).
+
+**Known fragile spots to check first if compilation fails**: nested constant tables and lifetimes in `parser.rs` (`LEVELS`), the `Base<'_>` and borrowed `&ChunkSel` lists in `compile.rs` (`flatten_target`), borrow-checker interactions in `interp.rs` (`try_catch`, `call`, `find_object`, `pass_message`, the `DoShell` polling), the `try_parse_object` and `try_parse_chunk` backtracking in `parser.rs`, and the `rustyline` version in `crates/xt-cli/Cargo.toml` (written as `"18"`; run `cargo add rustyline` if the API moved).
+
+---
+

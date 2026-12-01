@@ -1,0 +1,103 @@
+## 9. Open questions and decisions log
+
+**Open (also tracked in the Dialect Spec)**
+
+1. ~~Associativity of `^`; whether `not` binds as tightly as unary minus.~~ **Decided (2026-11-29), following HyperTalk's precedence table:** `^` binds tighter than `*` and looser than unary minus and `not` (so `-2^2` is 4), and runs left to right like every xTalk operator (`2^3^2` is 64); `not` binds as tightly as unary minus. **Compatibility (maintainer asked, 2026-11-29):** `^` is the power operator in HyperTalk, SuperTalk, LiveCode, and OpenXTalk, and this precedence is HyperTalk's published table; whether LiveCode chains `^` left to right is to check against OXT's documentation. LiveCode's related math functions `exp2`, `exp10`, `log2`, and `log10` (as remembered; there is no `pow()`) are built (NUM-2).
+2. Number formatting for very large and very small values, and exponent notation (open). **`the numberFormat` is built (NUM-1, 2026-11-29):** a pattern of zeros and `#` signs, per handler (each starts at the default; `do` shares its handler's), shaping only computed numbers. **Decided:** our default is `0.##########` (up to ten decimals), not HyperCard's and LiveCode's `0.######`, because values are text here, as in HyperCard, and a six-decimal default makes chained arithmetic lose precision (`1/3 * 3` gives `0.999999`; LiveCode avoids this by keeping numbers as numbers). Revisit if values ever hold numbers directly.
+3. ~~`//` as a comment form.~~ **Decided (maintainer, 2026-11-29):** `//` is a single-line comment equivalent to `--`, because historical LiveCode scripts use it (LEX-11); `--` stays the canonical form, as in HyperCard, in docs, tools, and examples. Block comments `/* */` are built (LEX-9).
+4. Whether a user handler may shadow a built-in command.
+5. Boolean strictness; case-sensitive comparison design.
+6. Missing properties: empty (current) or error.
+7. Whether argument styles may ever be mixed in one call.
+8. Alias policy for dialect profiles.
+9. ~~Dates and times: time zones and formats.~~ **Decided (2026-11-29):** LiveCode's English formats as remembered (DAT-1); the host gives the local UTC offset (`Host::utc_offset`), the current one for every date, so dates across a daylight-saving change may be an hour off (to improve); two-digit years up to 35 are 20xx (DAT-4). Still open: system (localized) date formats, `the centuryCutoff`, and Windows time zones in `xt`.
+10. ~~Asynchronous dialogs for GUI hosts.~~ **Done (2026-11-27):** `Pending`, `Status::Waiting`, and `Interpreter::reply` (5.5). Still open: whether `shell()` and future `url` access should also answer through this instead of polling.
+11. Strict-variables mode (unassigned variable is an error).
+12. Background shell commands that return at once and send a message; finer shell permissions than all-or-nothing.
+13. Standard library details: the exact set of native primitives, the `hostInfo` key names, manifest and documentation metadata, how "immutable" is enforced (proposal: library handlers are installed once, outside any object's script table, and `set the script` cannot reach them).
+14. Whether built-ins like `length` should be reachable as the same names whether native or xTalk (assumed yes: same layer, same lookup).
+15. **Strict and lenient modes:** whether there are two, where the mode lives, the default, and the list of mode-dependent behaviors (5.7).
+16. **Reserved words:** which words are reserved in the core, and how the standard library adds dynamic reservations (5.8).
+17. **Syntax extension:** the pattern language and scope rules for declaring grammar in xTalk (5.9).
+18. **Part definitions:** the exact `part` syntax for property schemas, observers, presentation roles, and capability flags (5.10, section 11).
+19. **Bytecode cache:** file format, key, and location (5.11).
+20. **Stack formats:** the capability matrix and loss report design (5.12); our own text and binary formats (5.17).
+21. **Dialect profiles:** how HyperTalk, OpenXION, WebTalk, SuperCard, MediaTalk, and Lingo are packaged (5.12).
+22. **Resource objects:** ownership and storage of clips in stack files; whether `file` and `url` access blocks or runs in the background; their permission model (5.13).
+23. **Platform and processor values:** exact value sets, how the BSDs, Wii, vWii, and non-HTML5 WebAssembly report, and whether to add `the byteOrder` (5.14).
+24. **`the environment` values:** `command line`, `development`, `standalone application`, `browser`, `mobile`, plus `javavm`, `wasm`, and others; LiveCode's exact spellings to check (5.14).
+25. **Wii versus Wii U:** one target or two; whether a `.dol` runs on the Wii U only in vWii mode; the exact nightly toolchain recipe and custom target definition (5.15).
+26. **Data formats:** the JSON mapping rules and OXT's exact function signatures; the binary data value and its conversions; the compression library; the XML form of objects; how closely revZip and revXML can be matched (5.20).
+27. **User levels:** names and number of levels, ladder or switches, the capability list, the ceiling rule, and how they meet strict/lenient mode (5.21).
+28. **Player and browser parts:** property and message names, time units, `htmlText` read-back, the page-to-xTalk bridge, and per-part permissions (5.19).
+29. **Colors:** telling triplets from floating point, `#RGB` and `#RRGGBBAA`, error or clamp for ratios outside 0 to 1, color spaces, what a color property reads back, and the named color lists (5.22).
+30. **Browser windows:** the exact mode, decoration, and message names (check OXT's docs), how `the screenRect` changes are announced, the taskbar for minimized windows, and the default frame look (5.23).
+31. **Menus:** the exact LiveCode item markup and menuModes, HyperCard's menu commands and properties to support, the order of menu messages, `menuPick`, and `doMenu`, and where the menubar is drawn in the browser (5.24).
+32. **Themes:** the role list, the per-kind mapping of the eight colors to roles, the generic light and dark values, the appearance-change message, and light/dark color pairs (5.25).
+
+**Decided in the conversation (do not reopen without asking)**
+
+- The name is libreXTalk; license MIT OR Apache-2.0.
+- Rust; hand-written parser (not a parser generator); bytecode VM with its own frame stack for suspension.
+- ~~No reserved words; contextual parsing with limited backtracking.~~ **Superseded:** a small to medium set of reserved words in the core (5.8). The implementation still parses contextually until the set is chosen.
+- Cached bytecode is allowed, as long as it can always be recompiled from source (5.11).
+- Parts are defined with `part ... end part` by the standard library at startup (5.10).
+- Stacks and cards are engine prototypes; toolkits only realize them. Native widgets with drawn fallback.
+- `exit to top` is the escape-all statement name.
+- `of`/`in`/`from` are synonyms in chunk expressions.
+- Constants cannot be assigned. `cr`, `return`, `linefeed`, `lf` are all a newline.
+- A semicolon ends a statement.
+- Shell access is off unless the host allows it.
+- The standard library may contain native Rust modules (maintainer confirmed), sits just before the engine, is immutable but overridable, and may hold non-essential parts of the core syntax.
+- `getProp`/`setProp` and `on`/`function` stay the familiar handler forms.
+
+---
+
+## 10. Roadmap
+
+Do these in order. Each ends with `cargo test` green and the spec updated.
+
+**A. Housekeeping**
+1. ~~Create the git repo; licenses, `.gitignore`, `CLEANROOM.md`, `deny.toml`, and GitHub Actions.~~ **Done** (2026-11-28): `LICENSE` (MIT) and `LICENSE-APACHE`, `CLEANROOM.md`, `deny.toml`, and CI (tests on three systems, fmt, clippy, deny, wasm), test releases, and GitHub Pages.
+2. ~~Compile everything, fix errors, make `cargo test` and clippy pass.~~ **Done.**
+3. Export the two Claude Docs: the Part Prototype Table is exported (`Part Prototype Table/Part Prototype Table.md`, with `.docx` and `.pdf`); the Dialect Spec is not yet.
+4. Rename crates to `librextalk-*`; keep the binary `xt`.
+
+**B. Layer refactor (the big one)**
+1. Split `shell`, the object model, and built-ins into separate crates or features; verify a bare-core build.
+2. Add the user-library and standard-library layers to the message path.
+3. Replace the parser's hard-coded built-in and `the` handling with a generic "the NAME [of X]" node resolved at run time (section 5.3).
+4. Add the native module registry and the xTalk source loader (`include_str!`); mark library handlers immutable.
+5. Add `hostInfo(key)` to the `Host` trait with a read-only trust rule.
+6. Write an Architecture and Goals document and update the spec (message path rule HND-7, `the` resolution EXP-6 and PRP-1, a new Standard Library section).
+7. Exit criteria: all existing tests pass; a library handler `function sysAppearance` works as `the sysAppearance`; a user handler overrides it; a bare-core build still runs core scripts.
+
+**B2. Parts, modes, and syntax extension** (after B; design first)
+1. Choose the reserved word set and the strict/lenient behaviors; add a `Mode` value and reserved errors at load time.
+2. Design and implement the `syntax` declaration mechanism (5.9), then move commands such as `add`, `answer`, `create`, `go`, `show`, and `hide` out of the parser into the standard library where the mechanism allows.
+3. Implement `part ... end part`; move the part prototypes out of `objects.rs` into standard library definitions created at startup.
+4. Add the bytecode cache (5.11) with recompilation on source change.
+5. Exit criteria: the standard part set exists only because the library defines it; a script that defines a handler named like a core word gets a reserved error; the cache can be deleted at any time without changing behavior.
+
+**B3. Platform information and a `no_std` core** (alongside B)
+1. Implement `the platform` and `the processor` as core forms from `cfg(target_os)` and `cfg(target_arch)`, with tests that check the value matches the host the tests run on. `the environment` follows later.
+2. Make `librextalk-core` build with `#![no_std]` plus `alloc` (default `std` feature): replace `HashMap`, move `std::time`, threads, `std::process`, and `std::io` out of the core, use `libm` for floating-point functions. Verify by building for a bare-metal or WASM target in CI.
+3. Define byte order in the bytecode cache and every other binary format.
+4. Exit criteria: a `no_std` build of the core runs the conformance tests under a host harness; the bytecode cache round-trips on a big-endian target.
+
+**B4. Standard kinds** (with B2): define the generic `part` kind with synonyms `widget` and `control`, the resource kinds `file`, `url`, `audioClip`, and `videoClip`, and the existing visual kinds, all through `part ... end part` in the standard library. Resource kinds come with the permission layer. Then the `player` and `browser` parts (5.19), headless first (properties only), with their HTML5 backend elements (`<video>`/`<audio>`, a sandboxed `<iframe>`) next.
+
+**C. Standard library content**: system information (`systemVersion`, `sysAppearance`/`systemAppearance`, `screenRect`, `processor`, ...), moving non-essential built-ins out of the engine, documented metadata per handler.
+
+**D. Toolkit trait and first GUI**: `WidgetFactory` per presentation role, property binding table, synchronous `measure`, headless backend plus a drawn backend (`winit` with `tiny-skia`, or `egui`), pointer and key events turned into messages (`mouseUp`, ...), async `answer`/`ask` for GUI hosts.
+
+**E. Authoring and messaging**: a block syntax for object scripts (for example `on mouseUp in button "Greet"` or a multi-line script literal), `getProp`/`setProp`, scripted `part ... end part` definitions, timers (`send ... in n seconds`), arguments on `send`, plain `do` and `value()`.
+
+**F. Platform**: stack files (zip container plus unpacked text form), substacks, extension manifest and C ABI, `libloading` and `libffi` externals, `do ... as` for JavaScript/Lua/AppleScript, the fused-executable packager, WASM and iOS static registration, legacy import (Mac file and resource readers, HyperCard stack importer with WOBA, optional 68K XCMD emulation).
+
+**G. Interoperability and stack formats**: (PDF received) design the capability matrix and loss report; write importers and exporters for the OpenXTalk and LiveCode formats first, then HyperCard (including the legacy import work in F) and the other dialects in the priority order of 5.12; package each dialect as a profile.
+
+**H. Console targets (Wii, then Wii U)**: after B3. Confirm the toolchain recipe (nightly, `-Zbuild-std`, custom target, devkitPPC, `elf2dol`); get `Hello World` running as a `.dol` in an emulator; build the console backend (drawn widgets, controller input); add the Homebrew Channel metadata; add a CI job. Then decide whether the Wii U needs its own native build.
+
+---
+
