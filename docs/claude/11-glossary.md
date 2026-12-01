@@ -1,0 +1,21 @@
+## 13. Glossary
+
+- **Chunk**: a character, word, item, or line of a string.
+- **Container**: something a script can put text into: a variable, a field, or a chunk of one.
+- **Message path**: the ordered list of places a message looks for a handler.
+- **Engine-level handlers**: handlers defined in loose scripts with `on name` (today the last stop before the built-ins; in the target design they move to the user-library layer).
+- **Host**: whatever embeds the engine (terminal, GUI app, test harness).
+- **Part**: any object a script can create: stack, background, card, group, button, field, scrollbar, image, graphic.
+- **Presentation role**: what a toolkit must draw for a part kind (PushButton, TextField, ...).
+- **Standard Library (xTalk Standard Library)**: the special layer just before the engine, holding handlers (xTalk or native) that behave like core syntax.
+- **Strict mode / lenient mode**: the two proposed interpreter modes (5.7). Strict raises errors; lenient follows HyperCard and avoids them.
+- **Reserved error**: the error reported when a script defines a name that conflicts with the core language or a protected standard-library name.
+- **Dynamically reserved word**: a name reserved because a loaded standard-library module declared it protected.
+- **Syntax declaration**: an xTalk-source declaration that adds grammar, such as a command pattern, mapped to a handler (5.9).
+- **Dialect profile**: a bundle of aliases, syntax declarations, and library modules that makes the engine understand another xTalk's syntax (5.12).
+- **Bytecode cache**: stored compiled scripts that the engine may use instead of recompiling, and must regenerate when the source changes (5.11).
+- **Resource object**: a part that holds or reaches data and has no presentation role, such as `file`, `url`, `audioClip`, or `videoClip` (5.13).
+- **Generic `part`**: the most general object kind. `widget` and `control` are synonyms for it (5.13).
+- **`the platform` / `the processor` / `the environment`**: core forms that report what the engine was built for and runs on (5.14).
+- **`.dol`**: the executable format of Nintendo Wii homebrew (5.15).
+- **`no_std`**: Rust without the standard library, using only `core` and `alloc`; required for the Wii target and good for reducibility.
