@@ -729,7 +729,7 @@ Two models, one set of menus underneath. Both are as remembered from LiveCode's 
 - Built-in functions: `abs`, `round`, `trunc`, `sqrt`, `sin`, `cos`, `tan`, `atan`, `ln`, `exp`, `min`, `max`, `random`, `mod`, `div`, `length`, `offset`, `toUpper`, `toLower`, `numToChar`, `charToNum`, `seconds`, `ticks`, `milliseconds`, `param`, `paramCount`, `params`, plus `shell(cmd)`.
 - Stack files: `save stack`, `open stack`, and the `.xtstack.html` text form (5.17).
 - Object model, headless (section 8), including the generic `part` kind (synonyms `widget`, `control`) and the resource kinds `audioClip` and `videoClip` (5.13).
-- CLI: history with arrow keys (stored in `~/.xt_history`), multi-line blocks with a `...` prompt, `:vars`, `:objects`, `:ast <line>`, `:help`, `:quit`, Ctrl-C cancels a line, Ctrl-D exits. `answer` with one button just prints and continues; with several buttons Return accepts the first (default); `ask` Return accepts the default.
+- CLI: history with arrow keys (stored in `~/.xt_history`), multi-line blocks with a `...` prompt, `:vars`, `:objects`, `:ast <line>`, `:load <file>`, `:help`, `:quit`, Ctrl-C cancels a line, Ctrl-D exits. `:load` reads and runs the script in the prompt's existing interpreter, so loaded handlers and state remain available; quote paths containing spaces. `answer` with one button just prints and continues; with several buttons Return accepts the first (default); `ask` Return accepts the default.
 
 **Not done (do not claim these work)**
 

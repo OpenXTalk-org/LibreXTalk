@@ -409,6 +409,7 @@ fn print_help() {
     println!("The prompt shows ... until the block is finished.");
     println!();
     println!("Prompt commands:");
+    println!("  :load <file> load and run a script (quote paths with spaces)");
     println!("  :vars        show all variables");
     println!("  :objects     show the stacks, cards, and controls");
     println!("  :library     list the standard library's handlers");
@@ -469,6 +470,31 @@ fn run_file(path: &str, allow_shell: bool, max_level: u8) {
     }
 }
 
+enum ReplLoadError {
+    Read { path: String, error: io::Error },
+    Script { source: String, error: XtError },
+}
+
+fn load_repl_file(
+    path: &str,
+    interp: &mut Interpreter,
+    host: &mut dyn Host,
+) -> Result<(), ReplLoadError> {
+    let source = fs::read_to_string(path).map_err(|error| ReplLoadError::Read {
+        path: path.to_string(),
+        error,
+    })?;
+    interp
+        .load(&source)
+        .map_err(|error| ReplLoadError::Script {
+            source: source.clone(),
+            error,
+        })?;
+    interp
+        .run_to_end(host)
+        .map_err(|error| ReplLoadError::Script { source, error })
+}
+
 fn show_ast(source: &str) {
     match parse_script(source) {
         Ok(script) => println!("{script:#?}"),
@@ -480,6 +506,40 @@ fn show_ast(source: &str) {
 fn history_path() -> Option<PathBuf> {
     let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE"))?;
     Some(PathBuf::from(home).join(".xt_history"))
+}
+
+fn is_load_command(input: &str) -> bool {
+    input
+        .strip_prefix(":load")
+        .is_some_and(|rest| rest.is_empty() || rest.chars().next().is_some_and(char::is_whitespace))
+}
+
+fn parse_load_path(command: &str) -> Result<String, &'static str> {
+    let rest = command
+        .strip_prefix(":load")
+        .ok_or("Usage: :load <file> (quote paths containing spaces)")?
+        .trim();
+    if rest.is_empty() {
+        return Err("Usage: :load <file> (quote paths containing spaces)");
+    }
+
+    let quote = rest.chars().next().filter(|ch| *ch == '"' || *ch == '\'');
+    let path = if let Some(quote) = quote {
+        if !rest.ends_with(quote) || rest.len() < quote.len_utf8() * 2 {
+            return Err("Use matching quotes around the complete file path.");
+        }
+        &rest[quote.len_utf8()..rest.len() - quote.len_utf8()]
+    } else {
+        if rest.chars().any(char::is_whitespace) {
+            return Err("Paths containing spaces must be quoted.");
+        }
+        rest
+    };
+
+    if path.is_empty() {
+        return Err("The file path cannot be empty.");
+    }
+    Ok(path.to_string())
 }
 
 fn repl(max_level: u8) {
@@ -542,6 +602,21 @@ fn repl(max_level: u8) {
             let trimmed = input.trim();
             if let Some(rest) = trimmed.strip_prefix(":ast ") {
                 show_ast(rest);
+                continue;
+            }
+            if is_load_command(trimmed) {
+                match parse_load_path(trimmed) {
+                    Ok(path) => match load_repl_file(&path, &mut interp, &mut host) {
+                        Ok(()) => {}
+                        Err(ReplLoadError::Read { path, error }) => {
+                            eprintln!("Could not read {path}: {error}");
+                        }
+                        Err(ReplLoadError::Script { source, error }) => {
+                            report_error(&source, &error, true);
+                        }
+                    },
+                    Err(message) => eprintln!("{message}"),
+                }
                 continue;
             }
             match trimmed {
@@ -645,5 +720,70 @@ fn main() {
             print_usage();
             process::exit(2);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    static NEXT_TEMP_FILE: AtomicUsize = AtomicUsize::new(0);
+
+    fn temp_script_path() -> PathBuf {
+        let id = NEXT_TEMP_FILE.fetch_add(1, Ordering::Relaxed);
+        std::env::temp_dir().join(format!("xt repl load {} {id}.xt", process::id()))
+    }
+
+    fn test_host() -> StdoutHost {
+        StdoutHost {
+            allow_shell: false,
+            max_level: 6,
+            system_colors: None,
+            utc_offset: None,
+            sockets: sockets::Sockets::default(),
+        }
+    }
+
+    #[test]
+    fn load_command_requires_quoted_paths_with_spaces() {
+        assert!(is_load_command(":load"));
+        assert!(is_load_command(":load \"a path.xt\""));
+        assert!(!is_load_command(":loader file.xt"));
+        assert_eq!(
+            parse_load_path(":load \"a path.xt\"").as_deref(),
+            Ok("a path.xt")
+        );
+        assert_eq!(
+            parse_load_path(":load 'a path.xt'").as_deref(),
+            Ok("a path.xt")
+        );
+        assert_eq!(
+            parse_load_path(":load a path.xt"),
+            Err("Paths containing spaces must be quoted.")
+        );
+    }
+
+    #[test]
+    fn loaded_script_runs_in_the_existing_interpreter() {
+        let path = temp_script_path();
+        fs::write(
+            &path,
+            "on greet pName\n  global greeting\n  put pName into greeting\nend greet\nput \"loaded\" into status\n",
+        )
+        .unwrap();
+        let mut interp = Interpreter::new();
+        let mut host = test_host();
+
+        let command = format!(":load \"{}\"", path.display());
+        let parsed_path = parse_load_path(&command).unwrap();
+        let loaded = load_repl_file(&parsed_path, &mut interp, &mut host);
+        let _ = fs::remove_file(&path);
+        assert!(loaded.is_ok());
+        assert_eq!(interp.variable("status").unwrap().text(), "loaded");
+
+        interp.load("greet \"Ada\"").unwrap();
+        interp.run_to_end(&mut host).unwrap();
+        assert_eq!(interp.variable("greeting").unwrap().text(), "Ada");
     }
 }
