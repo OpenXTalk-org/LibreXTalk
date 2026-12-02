@@ -49,23 +49,113 @@
     <textarea id="script" spellcheck="false" aria-label="Script">-- A tour of libreXTalk. Press Run, then click around the stack,
 -- or use the arrow keys to move between cards.
 
--- A new kind of object, defined in xTalk itself (part ... end part).
-part Counter extends group
-  property count default 0 type integer
-  contains
-    button "minus" at 0,0 size 32,28 with label "-"
-    field "display" at 36,0 size 56,28 with lockText true, textAlign "center", text 0
-    button "plus" at 96,0 size 32,28 with label "+"
-  end contains
-  on mouseUp
-    if the short name of the target is "plus" then set the count of me to the count of me + 1
-    if the short name of the target is "minus" and the count of me &gt; 0 then set the count of me to the count of me - 1
-    put the count of me into field "display" of me
-  end mouseUp
-end part
-
 create stack "Tour"
 set the rect of this stack to "40,50,540,350"
+
+-- The stack's own script: a new kind of object written in xTalk itself
+-- (part ... end part), and what the buttons do. Kept in the stack, they
+-- are saved with it and work in a standalone made from it. Text between
+-- """ lines can hold quotes and comments as they are.
+set the script of this stack to """
+  -- A new kind of object, defined in xTalk itself (part ... end part).
+  part Counter extends group
+    property count default 0 type integer
+    contains
+      button "minus" at 0,0 size 32,28 with label "-"
+      field "display" at 36,0 size 56,28 with lockText true, textAlign "center", text 0
+      button "plus" at 96,0 size 32,28 with label "+"
+    end contains
+    on mouseUp
+      if the short name of the target is "plus" then set the count of me to the count of me + 1
+      if the short name of the target is "minus" and the count of me &gt; 0 then set the count of me to the count of me - 1
+      put the count of me into field "display" of me
+    end mouseUp
+  end part
+
+  -- What the buttons do: every object's messages reach the stack.
+  on mouseUp
+    switch the short name of the target
+      case "Next"
+        go next card with visual effect push left fast
+        break
+      case "Back"
+        go previous card with visual effect push right fast
+        break
+      case "Effects"
+        go card "Parts" with visual effect dissolve
+        wait 1 second
+        go card "Colors" with visual effect iris open
+        wait 1 second
+        go card "More" with visual effect barn door open
+        wait 1 second
+        go card "Welcome" with visual effect zoom close
+        break
+      case "JSON"
+        put the prettified JSON of the properties of Counter "Apples" into field "Output"
+        break
+      case "Appearance"
+        if the effective stackAppearance of this stack is "dark" then lookLight
+        else lookDark
+        break
+      case "Dialogs"
+        answer "Hello from libreXTalk!" with "Continue" or "Stop"
+        if it is "Stop" then exit mouseUp
+        ask "What is your name?" with "friend"
+        if it is empty then exit mouseUp
+        put it into tName
+        answer color with "#2f6fde"
+        answer "Thank you, " &amp; tName &amp; ". You chose " &amp; it &amp; "."
+        break
+      case "Today"
+        answer "Today is " &amp; the long date &amp; ", and it is " &amp; the time &amp; "."
+        break
+      case "JavaScript"
+        try
+          do "navigator.userAgent" as javascript
+          answer "This page runs in:" &amp; return &amp; the result
+        catch e
+          answer e
+        end try
+        break
+      case "Blink"
+        send "blink 6" to button "Blink" in 10 ticks
+        break
+      case "Find"
+        find "counters"
+        break
+      case "Beep"
+        beep
+        break
+      case "Read"
+        do "document.querySelector('button').textContent" as javascript in browser "Page"
+        answer "The page's button says " &amp; the result &amp; "."
+        break
+      case "Play"
+        answer file "Choose a sound or video to play"
+        if it is empty then exit mouseUp
+        set the filename of player "Media" to it
+        start player "Media"
+        break
+    end switch
+  end mouseUp
+
+  on blink pTimes
+    set the hilite of button "Blink" to not the hilite of button "Blink"
+    if pTimes &gt; 1 then send "blink" &amp;&amp; pTimes - 1 to button "Blink" in 10 ticks
+  end blink
+
+  on lookLight
+    set the stackAppearance of this stack to "light"
+  end lookLight
+
+  on lookDark
+    set the stackAppearance of this stack to "dark"
+  end lookDark
+
+  on lookSystem
+    set the stackAppearance of this stack to "system"
+  end lookSystem
+  """
 
 -- Buttons on the background show on every card.
 create button "Back" in this background
@@ -177,92 +267,7 @@ put "Light,Dark,System" into menu "Look" with menuMessages "lookLight,lookDark,l
 
 save this stack as "tour.xtstack.html"
 put "Saved " &amp; the filename of this stack
-go first card
-
--- What the buttons do. These handlers are loaded with this script, so
--- every object's messages reach them after the stack.
-on mouseUp
-  switch the short name of the target
-    case "Next"
-      go next card with visual effect push left fast
-      break
-    case "Back"
-      go previous card with visual effect push right fast
-      break
-    case "Effects"
-      go card "Parts" with visual effect dissolve
-      wait 1 second
-      go card "Colors" with visual effect iris open
-      wait 1 second
-      go card "More" with visual effect barn door open
-      wait 1 second
-      go card "Welcome" with visual effect zoom close
-      break
-    case "JSON"
-      put the prettified JSON of the properties of Counter "Apples" into field "Output"
-      break
-    case "Appearance"
-      if the effective stackAppearance of this stack is "dark" then lookLight
-      else lookDark
-      break
-    case "Dialogs"
-      answer "Hello from libreXTalk!" with "Continue" or "Stop"
-      if it is "Stop" then exit mouseUp
-      ask "What is your name?" with "friend"
-      if it is empty then exit mouseUp
-      put it into tName
-      answer color with "#2f6fde"
-      answer "Thank you, " &amp; tName &amp; ". You chose " &amp; it &amp; "."
-      break
-    case "Today"
-      answer "Today is " &amp; the long date &amp; ", and it is " &amp; the time &amp; "."
-      break
-    case "JavaScript"
-      try
-        do "navigator.userAgent" as javascript
-        answer "This page runs in:" &amp; return &amp; the result
-      catch e
-        answer e
-      end try
-      break
-    case "Blink"
-      send "blink 6" to button "Blink" in 10 ticks
-      break
-    case "Find"
-      find "counters"
-      break
-    case "Beep"
-      beep
-      break
-    case "Read"
-      do "document.querySelector('button').textContent" as javascript in browser "Page"
-      answer "The page's button says " &amp; the result &amp; "."
-      break
-    case "Play"
-      answer file "Choose a sound or video to play"
-      if it is empty then exit mouseUp
-      set the filename of player "Media" to it
-      start player "Media"
-      break
-  end switch
-end mouseUp
-
-on blink pTimes
-  set the hilite of button "Blink" to not the hilite of button "Blink"
-  if pTimes &gt; 1 then send "blink" &amp;&amp; pTimes - 1 to button "Blink" in 10 ticks
-end blink
-
-on lookLight
-  set the stackAppearance of this stack to "light"
-end lookLight
-
-on lookDark
-  set the stackAppearance of this stack to "dark"
-end lookDark
-
-on lookSystem
-  set the stackAppearance of this stack to "system"
-end lookSystem</textarea>
+go first card</textarea>
     <div class="row">
       <button id="run" class="default" disabled>Run</button>
       <button id="reset" disabled>New engine</button>
