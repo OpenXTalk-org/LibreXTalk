@@ -43,6 +43,7 @@ pub fn parse_script_with(src: &str, known: &[(String, String)]) -> Result<Script
         space_args: 0,
         comma_values: false,
         in_selector: false,
+        constants: HashMap::new(),
     };
     let mut script = Script {
         handlers: Vec::new(),
@@ -142,6 +143,9 @@ struct Parser {
     /// Reading the index of a chunk or object (`line i of ...`, `button i
     /// of ...`), where `i of` must not read as a property (EXP-10).
     in_selector: bool,
+    /// Constants the script declared (CST-1), by lowercase name: those of
+    /// the whole script, and inside a handler its own as well.
+    constants: HashMap<String, String>,
 }
 
 /// The plural of a kind's name when its definition doesn't give one
@@ -707,6 +711,107 @@ impl Parser {
 
     // ----- handlers and blocks -------------------------------------------
 
+    /// After `lock` or `unlock`: what is locked, and how many words name
+    /// it (LCK-1, LCK-2).
+    fn lock_what_at(&self, offset: usize) -> Option<(String, usize)> {
+        let word = self.word_at(offset)?.to_lowercase();
+        if word == "error" && self.is_word_at(offset + 1, "dialogs") {
+            return Some(("errordialogs".to_string(), 2));
+        }
+        matches!(
+            word.as_str(),
+            "messages" | "moves" | "cursor" | "recent" | "menus" | "colormap" | "clipboard"
+        )
+        .then_some((word, 1))
+    }
+
+    /// A constant's value (CST-1): quoted text, a number (perhaps
+    /// negative), or one of the built-in constants (`empty`, `true`, `tab`).
+    fn parse_constant_value(&mut self) -> Result<String, XtError> {
+        let negative = self.is_op("-");
+        if negative {
+            self.pos += 1;
+        }
+        let value = match self.peek().map(|t| t.kind.clone()) {
+            Some(TokenKind::Str(s)) if !negative => s,
+            Some(TokenKind::Number(n)) => {
+                if negative {
+                    format!("-{n}")
+                } else {
+                    n
+                }
+            }
+            Some(TokenKind::Word(w)) if !negative && is_constant(&w) => {
+                crate::interp::constant(&w).unwrap_or_default()
+            }
+            Some(TokenKind::Word(w))
+                if !negative && self.constants.contains_key(&w.to_lowercase()) =>
+            {
+                self.constants[&w.to_lowercase()].clone()
+            }
+            _ => {
+                return Err(self.err_here(
+                    "A constant's value must be quoted text, a number, or another constant",
+                ))
+            }
+        };
+        self.pos += 1;
+        Ok(value)
+    }
+
+    /// After `filter`: the rest of the command (FLT-1), or `None` if it
+    /// isn't shaped like one.
+    fn parse_filter(&mut self) -> Result<Option<StmtKind>, XtError> {
+        let mut kind = ChunkKind::Line;
+        if (self.is_word("lines") || self.is_word("items")) && self.is_word_at(1, "of") {
+            if self.is_word("items") {
+                kind = ChunkKind::Item;
+            }
+            self.pos += 2;
+        }
+        let Ok((source, _, _)) = self.parse_container() else {
+            return Ok(None);
+        };
+        let keep = if self.is_word("with") || self.is_word("matching") {
+            self.pos += 1;
+            true
+        } else if self.is_word("without") {
+            self.pos += 1;
+            false
+        } else if self.is_word("not") && self.is_word_at(1, "matching") {
+            self.pos += 2;
+            false
+        } else {
+            return Ok(None);
+        };
+        // `regex` is read, and an error when it runs, until regular
+        // expressions are built.
+        let regex = self.is_word("regex");
+        if regex || self.is_word("wildcard") {
+            self.pos += 1;
+        }
+        if self.is_word("pattern") && !self.is_line_end_at(1) && !self.is_word_at(1, "into") {
+            self.pos += 1;
+        }
+        let pattern = self.parse_expr()?;
+        let target = if self.is_word("into") {
+            self.pos += 1;
+            self.parse_container()?.0
+        } else {
+            source.clone()
+        };
+        Ok(Some(StmtKind::Put {
+            value: Expr::Filter {
+                text: Box::new(target_to_expr(&source)),
+                pattern: Box::new(pattern),
+                kind,
+                keep,
+                regex,
+            },
+            target: Some((Placement::Into, target)),
+        }))
+    }
+
     /// Does a handler start here? `on`, `command`, `function`, `getProp`,
     /// or `setProp` and a name; the first three may follow `private`, as in
     /// LiveCode (HND-19).
@@ -767,7 +872,11 @@ impl Parser {
 
         let saved_depth = self.loop_depth;
         self.loop_depth = 0;
-        let body = self.parse_block()?;
+        // A handler's own constants end with it (CST-1).
+        let script_constants = self.constants.clone();
+        let body = self.parse_block();
+        self.constants = script_constants;
+        let body = body?;
         self.loop_depth = saved_depth;
 
         self.expect_end_word(&name)?;
@@ -1551,6 +1660,44 @@ impl Parser {
                 let (target, _, _) = self.parse_container()?;
                 Ok(arithmetic_put(target, BinOp::Add, operand))
             }
+            // `filter [lines | items of] tText with|without|matching|not
+            // matching [wildcard [pattern]] <pattern> [into <container>]`
+            // (FLT-1). A command only when that shape follows, so a handler
+            // named `filter` still works.
+            "filter" if !self.is_line_end_at(1) => {
+                let start = self.pos;
+                self.pos += 1;
+                match self.parse_filter()? {
+                    Some(stmt) => Ok(stmt),
+                    None => {
+                        self.pos = start;
+                        self.parse_call_or_eval()
+                    }
+                }
+            }
+            // `constant kName = "value", kMax = 10` (CST-1): a name that
+            // reads as its value from here to the end of the handler, or of
+            // the script when outside handlers, and can't be changed.
+            "constant" if self.word_at(1).is_some() && self.is_op_at(2, "=") => {
+                self.pos += 1;
+                loop {
+                    let name = self.take_word()?;
+                    if is_constant(&name) {
+                        return Err(self.err_here("That name is already a constant"));
+                    }
+                    if !self.is_op("=") {
+                        return Err(self.err_here("Expected '=' here, as in: constant kMax = 10"));
+                    }
+                    self.pos += 1;
+                    let value = self.parse_constant_value()?;
+                    self.constants.insert(name.to_lowercase(), value);
+                    if !self.is_op(",") {
+                        break;
+                    }
+                    self.pos += 1;
+                }
+                Ok(StmtKind::Nothing)
+            }
             // `replace "a" with "b" in tText` (TXT-1): a command only when
             // `with` follows the first expression, so a handler named
             // `replace` still works.
@@ -2184,6 +2331,17 @@ impl Parser {
             // `lock screen`, `unlock screen [with visual effect ...]`
             // (SCR-1). Only with `screen` next, so handlers named `lock`
             // still work. A visual effect is read and not shown yet.
+            // `lock messages`, `unlock moves`, ... (LCK-1, LCK-2). Only
+            // with one of these words next, so a handler named `lock`
+            // still works.
+            "lock" | "unlock" if self.lock_what_at(1).is_some() => {
+                let (what, width) = self.lock_what_at(1).unwrap_or_default();
+                self.pos += 1 + width;
+                Ok(StmtKind::Lock {
+                    what,
+                    on: word == "lock",
+                })
+            }
             "lock" | "unlock" if self.is_word_at(1, "screen") => {
                 self.pos += 2;
                 // `lock screen for visual effect [in rect r]`: LiveCode's
@@ -2647,6 +2805,18 @@ impl Parser {
         }
     }
 
+    /// A constant the script declared can't be put into (CST-1).
+    fn check_not_script_constant(&self, line: usize, col: usize) -> Result<(), XtError> {
+        match self.word_at(0) {
+            Some(w) if self.constants.contains_key(&w.to_lowercase()) => Err(XtError::at(
+                line,
+                col,
+                format!("{w} is a constant and can't be changed"),
+            )),
+            _ => Ok(()),
+        }
+    }
+
     /// A variable or a chunk of one, as used by `add`, `multiply`, and `delete`.
     /// Also returns the position, for error messages.
     fn parse_container(&mut self) -> Result<(Target, usize, usize), XtError> {
@@ -2657,6 +2827,7 @@ impl Parser {
             let t = &self.tokens[self.pos];
             (t.line, t.col)
         };
+        self.check_not_script_constant(line, col)?;
         let expr = self.parse_primary()?;
         match expr_to_target(expr) {
             Some(target) => {
@@ -2690,6 +2861,7 @@ impl Parser {
             let t = &self.tokens[self.pos];
             (t.line, t.col)
         };
+        self.check_not_script_constant(line, col)?;
         let expr = self.parse_primary()?;
         match expr_to_target(expr) {
             Some(target) => {
@@ -3099,6 +3271,10 @@ impl Parser {
                     return Ok(Expr::Call { name: w, args });
                 }
                 self.pos += 1;
+                // A constant the script declared (CST-1).
+                if let Some(v) = self.constants.get(&w.to_lowercase()) {
+                    return Ok(Expr::Literal(v.clone()));
+                }
                 // `a["k"]`, `a["k"][2]`: an element of an array (ARR-1).
                 if self.is_op("[") {
                     let keys = self.parse_subscripts()?;
@@ -4029,6 +4205,13 @@ impl Parser {
                 | "lockscreen"
                 | "cursor"
                 | "lockcursor"
+                | "lockmessages"
+                | "lockmoves"
+                | "lockrecent"
+                | "lockmenus"
+                | "lockcolormap"
+                | "lockclipboard"
+                | "lockerrordialogs"
                 | "opensockets"
                 | "sockettimeoutinterval"
                 | "dragdata"

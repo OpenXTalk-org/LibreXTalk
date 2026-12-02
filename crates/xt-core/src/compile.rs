@@ -175,6 +175,12 @@ pub enum Op {
     Beep(bool),
     /// Set the lockScreen (SCR-1).
     LockScreen(bool),
+    /// `lock` or `unlock` messages, moves, and the like (LCK-1, LCK-2).
+    Lock(String, bool),
+    /// Pop a pattern and a text; push the lines or items that match it
+    /// (`true`) or that don't (FLT-1).
+    /// The last flag is `regex`, an error until regular expressions exist.
+    Filter(ChunkKind, bool, bool),
     /// Pop a reference and send the named message to it, ignoring it if
     /// nobody handles it. Does nothing for an empty reference.
     SendSystem(String),
@@ -1086,6 +1092,9 @@ impl Compiler {
                 }
                 self.emit(Op::Beep(times.is_some()));
             }
+            StmtKind::Lock { what, on } => {
+                self.emit(Op::Lock(what.clone(), *on));
+            }
             StmtKind::LockScreen(on, effect) => {
                 self.emit(Op::LockScreen(*on));
                 if let Some(e) = effect {
@@ -1774,6 +1783,17 @@ impl Compiler {
             Expr::Convert { text, to } => {
                 self.expr(text);
                 self.emit(Op::Convert(to.clone()));
+            }
+            Expr::Filter {
+                text,
+                pattern,
+                kind,
+                keep,
+                regex,
+            } => {
+                self.expr(text);
+                self.expr(pattern);
+                self.emit(Op::Filter(*kind, *keep, *regex));
             }
             Expr::Replace { text, old, new } => {
                 self.expr(text);

@@ -641,6 +641,9 @@ pub struct Interpreter {
     twelve_hour: bool,
     /// `the lockScreen` (SCR-1): released when the script finishes.
     lock_screen: bool,
+    /// `lock messages` (LCK-1): the engine's own system messages aren't
+    /// sent until the script ends or it is unlocked.
+    lock_messages: bool,
     /// `the userLevel` as set (ULV-1); what counts is this or the host's
     /// ceiling, whichever is lower.
     user_level: u8,
@@ -754,6 +757,7 @@ impl Interpreter {
             item_delimiter: ",".to_string(),
             twelve_hour: true,
             lock_screen: false,
+            lock_messages: false,
             user_level: 6,
             granted: Vec::new(),
             probing: false,
@@ -973,6 +977,7 @@ impl Interpreter {
                     // A locked screen is released when the script ends,
                     // and an effect no card change used is dropped.
                     self.lock_screen = false;
+                    self.lock_messages = false;
                     self.pending_effect = None;
                     return Ok(Status::Finished);
                 }
@@ -1038,6 +1043,16 @@ impl Interpreter {
                 }
                 "twelvehourtime" => self.push(bool_text(self.twelve_hour)),
                 "lockscreen" => self.push(bool_text(self.lock_screen)),
+                "lockmessages" => self.push(bool_text(self.lock_messages)),
+                "lockmoves" | "lockrecent" | "lockmenus" | "lockcolormap" | "lockclipboard"
+                | "lockerrordialogs" => {
+                    let v = self
+                        .hints
+                        .get(name.as_str())
+                        .cloned()
+                        .unwrap_or_else(|| "false".to_string());
+                    self.push(v);
+                }
                 "tool" => {
                     let v = self.tool.clone();
                     self.push(v);
@@ -1233,6 +1248,32 @@ impl Interpreter {
                 } else if name == "cursor" || name == "lockcursor" {
                     self.hints
                         .insert(name.clone(), value.text().trim().to_string());
+                } else if name == "lockmessages"
+                    || matches!(
+                        name.as_str(),
+                        "lockmoves"
+                            | "lockrecent"
+                            | "lockmenus"
+                            | "lockcolormap"
+                            | "lockclipboard"
+                            | "lockerrordialogs"
+                    )
+                {
+                    // LCK-1, LCK-2: true or false.
+                    let on = match value.text().trim().to_lowercase().as_str() {
+                        "true" => true,
+                        "false" => false,
+                        other => {
+                            return Err(XtError::new(format!(
+                                "The {name} is true or false, not \"{other}\""
+                            )))
+                        }
+                    };
+                    if name == "lockmessages" {
+                        self.lock_messages = on;
+                    } else {
+                        self.hints.insert(name.clone(), bool_text(on));
+                    }
                 } else if name == "tool" {
                     let mut tool = value.text().trim().to_lowercase();
                     if !tool.ends_with(" tool") {
@@ -2307,7 +2348,8 @@ impl Interpreter {
             }
             Op::SendSystem(name) => {
                 let text = self.pop()?;
-                if !text.is_empty() {
+                // Locked messages aren't sent (LCK-1).
+                if !text.is_empty() && !self.lock_messages {
                     let id = self.world.lookup_ref(&text)?;
                     self.send_message(id, &name, true)?;
                 }
@@ -2507,6 +2549,44 @@ impl Interpreter {
                 host.beep(times);
             }
             Op::LockScreen(on) => self.lock_screen = on,
+            Op::Lock(what, on) => {
+                // LCK-1: messages stop the engine's system messages. LCK-2:
+                // the rest are remembered for `the lockMoves` and the like,
+                // and change nothing yet.
+                if what == "messages" {
+                    self.lock_messages = on;
+                } else {
+                    self.hints.insert(format!("lock{what}"), bool_text(on));
+                }
+            }
+            Op::Filter(kind, keep, regex) => {
+                let pattern = self.pop()?;
+                let text = self.pop()?;
+                if regex {
+                    return Err(XtError::new(
+                        "Filtering with a regular expression isn't built yet; use a wildcard pattern",
+                    ));
+                }
+                let case = self.frame_mut().text_rules.case_sensitive;
+                let delim = if kind == ChunkKind::Item {
+                    self.item_delimiter.clone()
+                } else {
+                    "\n".to_string()
+                };
+                let kept: Vec<&str> = text
+                    .split(delim.as_str())
+                    .filter(|piece| wildcard_match(&pattern, piece, case) == keep)
+                    .collect();
+                // An empty last piece is the delimiter at the very end, not
+                // a piece of its own.
+                let kept: Vec<&str> = if text.ends_with(delim.as_str()) && kept.last() == Some(&"")
+                {
+                    kept[..kept.len() - 1].to_vec()
+                } else {
+                    kept
+                };
+                self.push(kept.join(delim.as_str()));
+            }
             Op::BinaryDecode(vars) => {
                 let data = self.pop_value()?;
                 let formats = self.pop()?;
@@ -3956,12 +4036,16 @@ impl Interpreter {
             XtError::new(format!("The script has an error{place}: {}", e.message))
         })?;
         // Outside its handlers, an object's script may only declare
-        // script locals, with literal first values (VAR-2).
+        // script locals, with literal first values (VAR-2), and constants
+        // (CST-1), which the parser has already put in place.
         let mut script_locals = HashMap::new();
         for stmt in &script.main {
+            if matches!(stmt.kind, StmtKind::Nothing) {
+                continue;
+            }
             let StmtKind::Local(names) = &stmt.kind else {
                 return Err(XtError::new(
-                    "An object's script can only contain handlers and local declarations",
+                    "An object's script can only contain handlers, local declarations, and constants",
                 ));
             };
             for (name, init) in names {
@@ -5823,6 +5907,83 @@ pub(crate) fn constant(name: &str) -> Option<String> {
 /// Is this the name of a constant? Scripts cannot assign to constants.
 pub(crate) fn is_constant(name: &str) -> bool {
     constant(name).is_some()
+}
+
+/// Does `text` match a wildcard `pattern` (FLT-1)? `*` is any run of
+/// characters, `?` any one, `[abc]` one of those (`[a-z]` a range, `[!a]`
+/// any but those), and every other character itself; case is ignored
+/// unless `case_sensitive`. As LiveCode's filter patterns, as remembered.
+fn wildcard_match(pattern: &str, text: &str, case_sensitive: bool) -> bool {
+    let fold = |s: &str| -> Vec<char> {
+        if case_sensitive {
+            s.chars().collect()
+        } else {
+            s.to_lowercase().chars().collect()
+        }
+    };
+    let (p, t) = (fold(pattern), fold(text));
+    // Matching from (pattern, text) positions, remembering the last `*` to
+    // retry from: linear in practice, with no recursion.
+    let (mut pi, mut ti) = (0, 0);
+    let mut star: Option<(usize, usize)> = None;
+    while ti < t.len() {
+        let step = match p.get(pi) {
+            Some('*') => {
+                star = Some((pi, ti));
+                pi += 1;
+                continue;
+            }
+            Some('?') => Some(pi + 1),
+            Some('[') => match class_match(&p, pi, t[ti]) {
+                Some((true, end)) => Some(end),
+                _ => None,
+            },
+            Some(c) if *c == t[ti] => Some(pi + 1),
+            _ => None,
+        };
+        match (step, star) {
+            (Some(next), _) => {
+                pi = next;
+                ti += 1;
+            }
+            (None, Some((sp, st))) => {
+                pi = sp + 1;
+                ti = st + 1;
+                star = Some((sp, st + 1));
+            }
+            (None, None) => return false,
+        }
+    }
+    p[pi..].iter().all(|c| *c == '*')
+}
+
+/// A `[...]` class at `p[start]`: whether `c` is in it, and where the
+/// pattern goes on. `None` when there is no closing `]`, so `[` is itself.
+fn class_match(p: &[char], start: usize, c: char) -> Option<(bool, usize)> {
+    let mut i = start + 1;
+    let negate = matches!(p.get(i), Some('!' | '^'));
+    if negate {
+        i += 1;
+    }
+    let mut found = false;
+    let first = i;
+    while i < p.len() && (p[i] != ']' || i == first) {
+        if p.get(i + 1) == Some(&'-') && p.get(i + 2).is_some_and(|e| *e != ']') {
+            if p[i] <= c && c <= p[i + 2] {
+                found = true;
+            }
+            i += 3;
+        } else {
+            if p[i] == c {
+                found = true;
+            }
+            i += 1;
+        }
+    }
+    if i >= p.len() {
+        return Some((c == '[', start + 1));
+    }
+    Some((found != negate, i + 1))
 }
 
 /// `text` with every `old` replaced by `new`, ignoring case unless
