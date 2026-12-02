@@ -194,6 +194,8 @@ function applyColors(d, part) {
       if (!d.input) {
         d.style.background = d.pressed ? c.hilitecolor : c.backcolor;
         d.style.borderColor = c.bordercolor;
+        // What an autoHilite button shows while pressed (screen.css).
+        d.vars["--xt-pressed"] = c.hilitecolor;
       }
       break;
     case "field":
@@ -1142,6 +1144,11 @@ function build(doc, d, events) {
         el.textContent = d.label;
         el.disabled = !d.enabled;
         if (d.pressed) el.classList.add("xt-hilite");
+        // autoHilite (true unless set false, as in LiveCode and HyperCard):
+        // the button shows itself pressed while the mouse is down on it.
+        // CSS does it, so the press shows at once, whatever the engine is
+        // doing; `the hilite` itself is left alone.
+        if (d.autoHilite) el.classList.add("xt-autohilite");
         el.addEventListener("click", () => events.send(d.ref, "mouseUp"));
       }
       break;
