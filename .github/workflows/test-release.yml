@@ -1,15 +1,12 @@
 name: Test Release Build
 
+# Only on main, where it publishes the pre-release. On pull requests, CI's
+# Test job already builds everything on all three systems, and macOS
+# runners are scarce: GitHub gives up on a job no runner takes within about
+# 15 minutes (see retry-no-runner.yml).
 on:
   push:
     branches: [main]
-    paths:
-      - "**/*.rs"
-      - "Cargo.toml"
-      - "crates/**/Cargo.toml"
-      - "Cargo.lock"
-      - ".github/workflows/test-release.yml"
-  pull_request:
     paths:
       - "**/*.rs"
       - "Cargo.toml"
