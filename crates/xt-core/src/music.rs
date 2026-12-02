@@ -7,8 +7,9 @@
 //! octave digit, and a duration letter `w h q e s t x` (whole to 64th),
 //! which may be followed by `.` (dotted) or `3` (a triplet). A MIDI note
 //! number (`60` is middle C) may stand for the name, accidental, and
-//! octave. An octave or duration left out is the previous note's; the first
-//! note starts at octave 4, a quarter note. The voices are our own simple
+//! octave. An octave or duration left out is the previous note's
+//! (confirmed by the maintainer, 2026-12-02); the first note starts at
+//! octave 4, a quarter note. The voices are our own simple
 //! synthesis, not anyone's recorded samples (CLAUDE.md section 4).
 
 use crate::error::XtError;
