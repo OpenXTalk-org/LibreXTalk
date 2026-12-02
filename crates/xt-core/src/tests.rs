@@ -7800,3 +7800,26 @@ fn answer_files_and_answer_directory() {
     );
     assert_eq!(host.out, vec!["2", "/tmp/d"]);
 }
+
+#[test]
+fn multi_line_text() {
+    // LEX-14: `"""` ends its line; the text runs to a line starting with
+    // `"""`, whose indentation comes off every line. Quotes, comments, and
+    // `¬` inside are kept as written.
+    let src = "put \"\"\"\n    Say \"hi\" -- kept\n      indented ¬\n    \"\"\" into tText\nput tText\nput the number of lines of tText";
+    assert_eq!(run(src), vec!["Say \"hi\" -- kept\n  indented ¬", "2"]);
+    // A script written as one.
+    let src = "create button \"B\"\nset the script of button \"B\" to \"\"\"\n  on mouseUp\n    put \"clicked\" && the short name of me\n  end mouseUp\n  \"\"\"\nsend \"mouseUp\" to button \"B\"\nput line 1 of the script of button \"B\"";
+    assert_eq!(run(src), vec!["clicked B", "on mouseUp"]);
+    // Empty text, and lines after it keep their numbers.
+    assert_eq!(run("put \"\"\"\n\"\"\" & \"!\"\nput 2"), vec!["!", "2"]);
+    // Unfinished text asks for more lines; text after the opening is an error.
+    let e = Interpreter::new()
+        .run_source("put \"\"\"\nabc", &mut Capture::default())
+        .unwrap_err();
+    assert!(e.incomplete);
+    let e = Interpreter::new()
+        .run_source("put \"\"\" abc", &mut Capture::default())
+        .unwrap_err();
+    assert!(!e.incomplete);
+}
