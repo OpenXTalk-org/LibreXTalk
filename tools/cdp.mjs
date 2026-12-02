@@ -29,7 +29,25 @@ export function findChrome() {
 }
 
 export class Browser {
-  static async launch({ chrome = findChrome(), colorScheme = "light" } = {}) {
+  /**
+   * Start headless Chrome. A busy CI machine sometimes takes Chrome a long
+   * time to start, or it hangs, so each try waits up to 45 seconds and a
+   * Chrome that didn't come up is stopped and started again, three tries
+   * in all.
+   */
+  static async launch(options = {}) {
+    let last;
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      try {
+        return await Browser.#launchOnce(options);
+      } catch (e) {
+        last = e;
+      }
+    }
+    throw last;
+  }
+
+  static async #launchOnce({ chrome = findChrome(), colorScheme = "light" } = {}) {
     if (!chrome) throw new Error("No Chrome found (set CHROME to its path)");
     const profile = mkdtempSync(join(tmpdir(), "xt-chrome-"));
     const proc = spawn(
@@ -54,7 +72,11 @@ export class Browser {
     // Chrome prints "DevTools listening on ws://..." when it is ready.
     const url = await new Promise((resolve, reject) => {
       let err = "";
-      const timer = setTimeout(() => reject(new Error(`Chrome did not start: ${err}`)), 20000);
+      const timer = setTimeout(() => {
+        proc.kill();
+        rmSync(profile, { recursive: true, force: true });
+        reject(new Error(`Chrome did not start: ${err}`));
+      }, 45000);
       proc.stderr.on("data", (chunk) => {
         err += chunk;
         const m = /DevTools listening on (ws:\/\/\S+)/.exec(err);
