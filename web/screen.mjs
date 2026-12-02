@@ -42,6 +42,10 @@ export class Screen {
     this.ignoreKeysFrom = ignoreKeysFrom;
     this.host = null;
     this.wasmBytes = null;
+    // In a native app (STA-3), the stack whose window is the app's own
+    // window: drawn with no frame, because the real window manager draws
+    // one around it (STA-4).
+    this.nativeStack = null;
     this.queue = Promise.resolve();
     this.timer = null;
     // The view last drawn: when an event changes nothing visible, the
@@ -105,7 +109,7 @@ export class Screen {
   show() {
     if (!this.host) return;
     try {
-      const view = this.host.view();
+      const view = withoutNativeFrame(this.host.view(), this.nativeStack);
       const json = JSON.stringify(view);
       if (json === this.drawn && this.view.firstChild) return;
       this.drawn = json;
@@ -267,4 +271,17 @@ export class Screen {
     e.preventDefault();
     this.events.pick(found.ref, found.choice);
   }
+}
+
+/**
+ * The view with the native app's own stack (STA-4) drawn frameless: its
+ * decorations are empty in what is drawn, never in the engine, so `the
+ * decorations` and a saved stack are unchanged.
+ */
+export function withoutNativeFrame(view, ref) {
+  if (!ref || !view?.windows) return view;
+  const windows = Object.fromEntries(
+    Object.entries(view.windows).map(([k, w]) => [k, w.ref === ref ? { ...w, decorations: "" } : w]),
+  );
+  return { ...view, windows };
 }
