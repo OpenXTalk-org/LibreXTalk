@@ -2555,15 +2555,21 @@ impl Interpreter {
                 }
             }
             Op::OpenStack => {
-                let path = self.pop()?;
-                let path = self.resolve_path(&path, host);
-                // A stack opened from this file already is not read twice.
+                let name = self.pop()?;
+                let path = self.resolve_path(&name, host);
+                // A stack opened from this file already is not read twice,
+                // and a stack already in memory is found by its name, a
+                // substack included, as in LiveCode (SFM-7).
                 let open = self
                     .world
                     .files
                     .iter()
                     .find(|(_, file)| **file == path)
-                    .map(|(id, _)| *id);
+                    .map(|(id, _)| *id)
+                    .or_else(|| {
+                        let stacks = self.world.stacks.clone();
+                        self.world.first_named(&stacks, &name)
+                    });
                 match open {
                     Some(id) => {
                         let text = self.world.ref_string(id).unwrap_or_default();
@@ -2633,6 +2639,27 @@ impl Interpreter {
                 };
                 let id = id.ok_or_else(|| {
                     XtError::new(format!("There is no current {}", kind_name(kind)))
+                })?;
+                let text = self.world.ref_string(id).unwrap_or_default();
+                self.push(text);
+            }
+            Op::ThisOfRef(kind) => {
+                // The card (or its background) that the stack holding the
+                // object shows (OBJ-27).
+                let owner = self.pop()?;
+                let owner = self.world.lookup_ref(&owner)?;
+                let card = self
+                    .world
+                    .stack_of(owner)
+                    .and_then(|s| self.world.shown_card(s));
+                let id = match kind {
+                    ObjKind::Background => card
+                        .and_then(|c| self.world.get(c))
+                        .and_then(|o| o.background),
+                    _ => card,
+                };
+                let id = id.ok_or_else(|| {
+                    XtError::new(format!("There is no current {} there", kind_name(kind)))
                 })?;
                 let text = self.world.ref_string(id).unwrap_or_default();
                 self.push(text);

@@ -8894,3 +8894,68 @@ put the short name of card 1 of stack "Tools"
         ]
     );
 }
+
+#[test]
+fn stop_playing_stops_the_sound() {
+    // SND-6: LiveCode's `stop playing`, with or without a clip.
+    let mut disk = Disk {
+        ceiling: 6,
+        ..Disk::default()
+    };
+    run_disk(
+        &mut disk,
+        r#"create audioClip "chime"
+set the text of audioClip "chime" to numToByte(1) & numToByte(2)
+play audioClip "chime"
+put the sound
+stop playing audioClip "chime"
+put the sound
+play "chime"
+stop playing
+put the sound"#,
+    )
+    .unwrap();
+    assert_eq!(disk.out, vec!["chime", "done", "done"]);
+}
+
+// ----- quick fixes from the collection survey ------
+
+#[test]
+fn objects_named_by_chunks_and_this_card_of_a_stack() {
+    // OBJ-26 to OBJ-28, SFM-7.
+    let out = run(r#"
+create button "a"
+put the id of btn 1 into tList
+set the width of btn id item 1 of tList to \
+  50
+put the width of btn 1
+put "a,b" into tNames
+put the short name of btn item 1 of tNames
+create stack "Other"
+create card
+go stack "Untitled"
+put the short id of this card of stack "Other"
+put the short id of this bg of stack "Other"
+put the short name of this stack
+open stack "Other" of this stack
+put the short name of this stack
+put item 2 of tNames
+"#);
+    assert_eq!(out, vec!["50", "a", "3", "1", "Untitled", "Other", "b"]);
+}
+
+#[test]
+fn a_language_can_be_named_in_quotes() {
+    // DO-4: `do x as "AppleScript"`; an unknown name is still an error.
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    let err = interp
+        .run_source("do \"x\" as \"VBScript\"", &mut host)
+        .unwrap_err();
+    assert!(err.message.contains("Unknown language"), "{}", err.message);
+    // Read as bash, then refused by a host that allows no shell.
+    let err = interp
+        .run_source("do \"echo hi\" as \"Bash\"", &mut Silent)
+        .unwrap_err();
+    assert!(!err.message.contains("Unknown language"), "{}", err.message);
+}

@@ -312,8 +312,8 @@ pub enum ObjSpec {
     Me,
     /// `the target`
     Target,
-    /// `this card`
-    This(ObjKind),
+    /// `this card`, or `this card of stack "x"` (OBJ-27)
+    This(ObjKind, Option<Box<ObjSpec>>),
     Find {
         kind: ObjKind,
         sel: ObjSel,

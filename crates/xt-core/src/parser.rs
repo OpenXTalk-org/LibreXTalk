@@ -2006,6 +2006,25 @@ impl Parser {
                     };
                     return Ok(StmtKind::DoJavaScript { script, target });
                 }
+                // `as "AppleScript"`: the language's name in quotes, as
+                // LiveCode scripts often write it (DO-4).
+                if let Some(TokenKind::Str(name)) = self.tokens.get(self.pos).map(|t| &t.kind) {
+                    let name = name.to_lowercase();
+                    if name == "javascript" || name == "js" {
+                        self.pos += 1;
+                        return Ok(StmtKind::DoJavaScript {
+                            script,
+                            target: None,
+                        });
+                    }
+                    if shell::is_shell_name(&name) {
+                        self.pos += 1;
+                        return Ok(StmtKind::Do {
+                            script,
+                            language: name,
+                        });
+                    }
+                }
                 if !self.word_at(0).is_some_and(shell::is_shell_name) {
                     return Err(self.err_here(
                         "Unknown language. Use javascript, or a shell: shell, sh, bash, zsh, dash, ksh, fish, csh, tcsh, powershell, pwsh, or cmd",
@@ -2047,6 +2066,16 @@ impl Parser {
                 self.pos += 3;
                 let path = self.parse_expr()?;
                 Ok(StmtKind::UsingFile { path, start })
+            }
+            // `stop playing [audioClip "x"]`, LiveCode's form of `play stop`
+            // (SND-6). One sound plays at a time, so naming a clip stops
+            // the sound that is playing.
+            "stop" if self.is_word_at(1, "playing") => {
+                self.pos += 2;
+                if !self.is_line_end() {
+                    self.parse_object_operand()?;
+                }
+                Ok(StmtKind::Play(PlayStmt::Stop))
             }
             // `start player "x"`, `stop player "x"` (PRT-11)
             "start" | "stop" if !self.is_word_at(1, "using") && self.word_at(1).is_some() => {
@@ -3008,6 +3037,13 @@ impl Parser {
             "open" if self.is_word_at(1, "stack") => {
                 self.pos += 2;
                 let path = self.parse_expr()?;
+                // `open stack "Prefs" of this stack`: a substack named with
+                // its mainstack (OBJ-26). Stack names are found in every
+                // open stack, so the owner is read and set aside.
+                if self.is_word("of") {
+                    self.pos += 1;
+                    self.parse_object_operand()?;
+                }
                 self.skip_as_sheet();
                 Ok(StmtKind::OpenStack(path))
             }
@@ -4155,7 +4191,14 @@ impl Parser {
             if let Some((kind, false)) = self.object_kind_at(1) {
                 if matches!(kind, ObjKind::Card | ObjKind::Stack | ObjKind::Background) {
                     self.pos += 2;
-                    return Ok(Some(ObjSpec::This(kind)));
+                    // `this card of stack "x"`: the card that stack shows
+                    // (OBJ-27).
+                    let of = if kind == ObjKind::Stack {
+                        None
+                    } else {
+                        self.parse_object_of()?
+                    };
+                    return Ok(Some(ObjSpec::This(kind, of)));
                 }
             }
             return Ok(None);
@@ -4185,7 +4228,29 @@ impl Parser {
         }
         // `button "OK"`, `card 3`, `card id 12`, `Counter 1` (PRT-2)
         if let Some((kind, false, part)) = self.kind_or_part_at(0) {
-            let sel = if self.is_word_at(1, "id") && self.starts_selector(2) {
+            // `btn id item 1 of tList`, `fld line 2 of tNames`: a chunk
+            // names the object without parentheses (OBJ-28).
+            let id_word = usize::from(self.is_word_at(1, "id"));
+            let chunk = if self.chunk_kind_at(1 + id_word).is_some() {
+                let start = self.pos;
+                self.pos += 1 + id_word;
+                match self.try_parse_chunk()? {
+                    Some(e) => Some(e),
+                    None => {
+                        self.pos = start;
+                        None
+                    }
+                }
+            } else {
+                None
+            };
+            let sel = if let Some(e) = chunk {
+                Some(if id_word == 1 {
+                    ObjSel::Id(Box::new(e))
+                } else {
+                    ObjSel::At(Box::new(e))
+                })
+            } else if self.is_word_at(1, "id") && self.starts_selector(2) {
                 self.pos += 2;
                 Some(ObjSel::Id(Box::new(self.selector(Self::parse_primary)?)))
             } else if self.starts_selector(1) {

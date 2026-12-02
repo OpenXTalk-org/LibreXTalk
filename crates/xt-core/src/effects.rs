@@ -14,6 +14,14 @@ pub const EFFECTS: &[(&str, &[&str])] = &[
     ("barn door", &["open", "close"]),
     ("iris", &["open", "close"]),
     ("zoom", &["open", "close", "in", "out"]),
+    // LiveCode's reveal: the old card slides away, uncovering the new
+    // (VFX-7).
+    ("reveal", &["left", "right", "up", "down"]),
+    // HyperCard's others (VFX-7).
+    ("shrink to", &["top", "center", "bottom"]),
+    ("stretch from", &["top", "center", "bottom"]),
+    ("venetian blinds", &[]),
+    ("checkerboard", &[]),
 ];
 
 const SPEEDS: &[&str] = &["very slow", "slow", "normal", "fast", "very fast"];
@@ -32,9 +40,26 @@ pub fn parse(text: &str) -> Result<String, XtError> {
     if words.first() == Some(&"effect") {
         words.remove(0);
     }
-    // `to black`, `to card`, and the like: read, and not drawn yet.
-    if let Some(at) = words.iter().position(|w| *w == "to") {
+    // `to black`, `to card`, and the like: read, and not drawn yet. Not
+    // the `to` of `shrink to top`.
+    if let Some(at) = words.iter().enumerate().position(|(i, w)| {
+        *w == "to"
+            && matches!(
+                words.get(i + 1).copied(),
+                Some("black" | "white" | "gray" | "grey" | "card" | "inverse")
+            )
+    }) {
         words.truncate(at);
+    }
+    // `cut` is HyperCard's word for no effect; `centre` its British
+    // spelling (VFX-7).
+    if words.first() == Some(&"cut") {
+        words[0] = "plain";
+    }
+    for w in words.iter_mut() {
+        if *w == "centre" {
+            *w = "center";
+        }
     }
     // `open iris`, `close barn door`: the direction first (VFX-5).
     if words.len() >= 2 && matches!(words[0], "open" | "close" | "in" | "out") {
@@ -120,6 +145,28 @@ mod tests {
             "iris close fast"
         );
         assert_eq!(parse("push up normal").unwrap(), "push up");
+    }
+
+    #[test]
+    fn reveal_and_hypercards_other_effects() {
+        // VFX-7.
+        assert_eq!(
+            parse("effect reveal left fast").unwrap(),
+            "reveal left fast"
+        );
+        assert_eq!(parse("reveal up very fast").unwrap(), "reveal up very fast");
+        assert_eq!(parse("shrink to center").unwrap(), "shrink to center");
+        assert_eq!(
+            parse("stretch from bottom slowly").unwrap(),
+            "stretch from bottom slow"
+        );
+        assert_eq!(
+            parse("venetian blinds fast").unwrap(),
+            "venetian blinds fast"
+        );
+        assert_eq!(parse("checkerboard to black").unwrap(), "checkerboard");
+        assert_eq!(parse("cut").unwrap(), "plain");
+        assert_eq!(parse("shrink to centre").unwrap(), "shrink to center");
     }
 
     #[test]

@@ -568,6 +568,30 @@ export function playEffect(effect, old, card) {
         done = card.animate([{ clipPath: "circle(0% at 50% 50%)" }, { clipPath: "circle(75% at 50% 50%)" }], timing);
       }
       break;
+    case "reveal":
+      // The old card slides away, uncovering the new one (VFX-7).
+      over();
+      done = old.animate([{ transform: "none" }, { transform: shift(away[way] ?? away.left) }], timing);
+      break;
+    case "shrink":
+      // The old card shrinks to its top, center, or bottom (VFX-7).
+      over();
+      old.style.transformOrigin = way === "center" ? "50% 50%" : `50% ${way === "bottom" ? "100%" : "0"}`;
+      done = old.animate([{ transform: "scaleY(1)" }, { transform: "scaleY(0)" }], timing);
+      break;
+    case "stretch":
+      // The new card grows from its top, center, or bottom (VFX-7).
+      under();
+      card.style.transformOrigin = way === "center" ? "50% 50%" : `50% ${way === "bottom" ? "100%" : "0"}`;
+      done = card.animate([{ transform: "scaleY(0)" }, { transform: "scaleY(1)" }], timing);
+      done.finished.then(() => (card.style.transformOrigin = ""), () => {});
+      break;
+    case "venetian":
+    case "checkerboard":
+      // Drawn as a dissolve for now (VFX-7).
+      over();
+      done = old.animate([{ opacity: 1 }, { opacity: 0 }], timing);
+      break;
     case "zoom":
       if (way === "close") {
         over();
