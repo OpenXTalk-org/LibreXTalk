@@ -2537,6 +2537,8 @@ impl Interpreter {
                 if self.world.get(id).map(|o| o.kind) != Some(ObjKind::Stack) {
                     return Err(XtError::new("Only a stack can be saved"));
                 }
+                // A substack is saved in its mainstack's file (SUB-3).
+                let id = self.world.mainstack(id);
                 let path = match path {
                     Some(p) if !p.is_empty() => self.resolve_path(&p, host),
                     Some(_) => return Err(XtError::new("The file name to save to is empty")),
@@ -3724,7 +3726,9 @@ impl Interpreter {
     fn export_with_part_files(&self, stack: ObjId) -> Result<PartNode, XtError> {
         let mut tree = self.world.export(stack)?;
         let mut files: Vec<(String, String)> = Vec::new();
+        // The substacks' parts too, since they are saved in this file.
         let mut todo = vec![stack];
+        todo.extend(self.world.substacks(stack));
         while let Some(obj) = todo.pop() {
             if let Some(o) = self.world.get(obj) {
                 todo.extend(o.children.iter().copied());
