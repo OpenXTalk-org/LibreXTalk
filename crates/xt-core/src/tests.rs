@@ -7718,3 +7718,85 @@ put \"a\" & \\ -- a comment
         vec!["50,60 true", "next-line then", "123", "5", "ab"]
     );
 }
+
+#[test]
+fn private_handlers_are_read() {
+    // HND-19: `private command` and `private function`, called as usual.
+    let src = "private command greet pName\n  put \"hi\" && pName\nend greet\nprivate function twice x\n  return x * 2\nend twice\ngreet \"Ada\"\nput twice(21)";
+    assert_eq!(run(src), vec!["hi Ada", "42"]);
+    // Inside an object's script too.
+    let src = "create button \"B\"\nset the script of button \"B\" to \"private function f\" & return & \"return 7\" & return & \"end f\" & return & \"on mouseUp\" & return & \"put f()\" & return & \"end mouseUp\"\nsend \"mouseUp\" to button \"B\"";
+    assert_eq!(run(src), vec!["7"]);
+    // `private` alone is still an ordinary word.
+    assert_eq!(run("put \"x\" into private\nput private"), vec!["x"]);
+}
+
+#[test]
+fn names_may_hold_symbols_and_question_marks() {
+    // LEX-13: `∆x`, `tDone?`, `isImage?()`.
+    let src = "function isImage?\n  return true\nend isImage?\nput 3 into ∆x\nput isImage?() into tDone?\nput ∆x && tDone?";
+    assert_eq!(run(src), vec!["3 true"]);
+    // `≠` is still not-equal, and `¬` still continues a line.
+    assert_eq!(run("put (1 ≠ 2) ¬\n  & \"!\""), vec!["true!"]);
+}
+
+#[test]
+fn local_lists_may_end_with_a_comma() {
+    // VAR-3: a comma left at the end of a `local` line.
+    let src = "on tryIt\n  local a, b,\n  put 1 into a\n  put a & b\nend tryIt\ntryIt";
+    assert_eq!(run(src), vec!["1"]);
+}
+
+#[test]
+fn num_counts_like_number() {
+    // EXP-11: `num` for `number` where it counts.
+    let src = "create button \"A\"\ncreate button \"B\"\nput the num of words of \"a b c\"\nput num of lines of (\"x\" & return & \"y\")\nput the num of buttons\nput \"7\" into num\nput num";
+    assert_eq!(run(src), vec!["3", "2", "2", "7"]);
+}
+
+#[test]
+fn any_property_reads_without_the_before_an_object() {
+    // EXP-10: a custom property without `the`, when an object follows `of`.
+    let src = "create button \"B\"\nset the thumbPos of button \"B\" to 12\nput thumbPos of button \"B\"\nput thumbPos of button \"B\" + 1";
+    assert_eq!(run(src), vec!["12", "13"]);
+    // An index is still an index, and `it` still a variable.
+    let src = "create field \"F\"\nput \"a b\" & return & \"c d\" into field \"F\"\nput 2 into i\nput line i of field \"F\"\nput word 1 to i of line 1 of field \"F\"\nput \"x,y\" into it\nput item 2 of it";
+    assert_eq!(run(src), vec!["c d", "a b", "y"]);
+    // `sb` and `sbs` for scrollbars.
+    let src = "create scrollbar \"S\"\nput the short name of sb 1\nput the number of sbs";
+    assert_eq!(run(src), vec!["S", "1"]);
+}
+
+#[test]
+fn if_conditions_compare_comma_lists() {
+    // OPR-5: in an `if` condition, a comma list is one value.
+    let src = "put \"0,0,0\" into tColor\nif tColor is 0,0,0 then put \"black\"\nif 5,5 is within 0,0,10,10 then put \"in\"\nif tColor is not 1,1,1 then put \"not white\"";
+    assert_eq!(run(src), vec!["black", "in", "not white"]);
+    // Inside parentheses and argument lists, commas still separate.
+    let src = "function two a, b\n  return a & \"+\" & b\nend two\nif two(1 is 1, 2) is \"true+2\" then put \"args\"\nif max(3, 9) is 9 then put \"max\"";
+    assert_eq!(run(src), vec!["args", "max"]);
+}
+
+#[test]
+fn answer_files_and_answer_directory() {
+    // DLG-9: `answer files` picks several, one path a line; every path
+    // picked may then be used (URL-3). `answer directory` is `answer folder`.
+    let mut host = Capture {
+        choices: vec![
+            Some("/tmp/a.txt\n/tmp/b.txt".to_string()),
+            Some("/tmp/d".to_string()),
+        ],
+        ..Capture::default()
+    };
+    Interpreter::new()
+        .run_source(
+            "answer files \"Pick some\" with type \"Text|txt|TEXT\"\nput the number of lines of it\nanswer directory \"Where?\"\nput it",
+            &mut host,
+        )
+        .unwrap();
+    assert_eq!(
+        host.dialogs,
+        vec!["AnswerFiles|Pick some||txt", "AnswerFolder|Where?||"]
+    );
+    assert_eq!(host.out, vec!["2", "/tmp/d"]);
+}

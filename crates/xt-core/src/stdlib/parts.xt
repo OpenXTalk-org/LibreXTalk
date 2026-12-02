@@ -75,7 +75,7 @@ part field plural fields, flds synonyms fld
   property dontWrap default false type boolean
 end part
 
-part scrollbar plural scrollbars
+part scrollbar plural scrollbars, sbs synonyms sb
   property rect default "0,0,16,100"
   property visible default true type boolean
   property enabled default true type boolean

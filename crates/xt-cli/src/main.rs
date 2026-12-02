@@ -145,6 +145,7 @@ impl StdoutHost {
     fn choose_now(&mut self, request: &DialogRequest) -> Option<String> {
         let what = match request.form {
             DialogForm::AnswerFile => "File to open",
+            DialogForm::AnswerFiles => "File to open",
             DialogForm::AskFile => "File to save",
             DialogForm::AnswerFolder => "Folder",
             DialogForm::AnswerColor => "Color",

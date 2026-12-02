@@ -166,6 +166,7 @@ impl Host for WebHost {
     fn choose(&mut self, request: &DialogRequest) -> Pending<Option<String>> {
         let form = match request.form {
             DialogForm::AnswerFile => "answer file",
+            DialogForm::AnswerFiles => "answer files",
             DialogForm::AskFile => "ask file",
             DialogForm::AnswerFolder => "answer folder",
             DialogForm::AnswerColor => "answer color",

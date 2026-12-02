@@ -269,8 +269,11 @@ pub enum DialogForm {
     AnswerFile,
     /// `ask file`: choose a name and place to save a file.
     AskFile,
-    /// `answer folder`: choose a folder.
+    /// `answer folder` (also `answer directory`): choose a folder.
     AnswerFolder,
+    /// `answer files`: choose one or more existing files, one path a
+    /// line (DLG-9). A host that can't pick several gives one.
+    AnswerFiles,
     /// `answer color`: choose a color.
     AnswerColor,
     /// `answer effect`: choose a visual effect.
@@ -715,6 +718,8 @@ pub enum StmtKind {
 #[derive(Debug, Clone, PartialEq)]
 pub struct HandlerDef {
     pub name: String,
+    /// Declared `private` (HND-19). Not enforced yet.
+    pub private: bool,
     pub is_function: bool,
     /// `getProp` or `setProp` (PRP-5), else `None` for `on` and `function`.
     pub prop: Option<PropHandler>,

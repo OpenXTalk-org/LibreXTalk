@@ -179,6 +179,8 @@ export class BrowserHost {
   async #dialog(req) {
     const ui = this.ui;
     switch (req.form) {
+      // `answer files` (DLG-9): one file for now; it is a list of one.
+      case "answer files":
       case "answer file": {
         const file = await ui.pickFile(req.prompt, req.types);
         return file ? this.library.addPicked(file.name, file.text, file.bytes) : null;
