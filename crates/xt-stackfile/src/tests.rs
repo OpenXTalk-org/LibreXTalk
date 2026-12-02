@@ -530,6 +530,23 @@ fn typed_values_decode_to_text_data_and_arrays() {
     assert!(read_typed_value(&mut Reader::new(&long[..100])).is_err());
 }
 
+#[test]
+fn a_substack_is_written_inside_its_mainstack() {
+    // SUB-3: the substack is a nested <xt-stack>, read back the same.
+    let mut main = demo();
+    let mut sub = demo();
+    sub.id = 9;
+    sub.props.retain(|(k, _)| k != "name");
+    sub.props
+        .push(("name".to_string(), xt_core::Value::from("Tools")));
+    sub.props.sort_by(|a, b| a.0.cmp(&b.0));
+    main.children.push(sub);
+    let text = html::write(&main);
+    assert_eq!(text.matches("<xt-stack ").count(), 2);
+    let back = decode(text.as_bytes()).unwrap();
+    assert_eq!(back, main);
+}
+
 // ----- binary OpenXTalk stacks (OXT-5), from observed samples -------------
 
 // The samples are files on disk, which a WebAssembly test can't read; the
@@ -656,6 +673,46 @@ mod oxt_samples {
             .props
             .iter()
             .any(|(k, v)| k == "crevgeneral" && v.is_array()));
+    }
+
+    /// A sample's bytes, and where its stack record starts.
+    fn sample_bytes(name: &str) -> (Vec<u8>, usize) {
+        let path = format!("{}/tests/oxt/{name}.oxtstack", env!("CARGO_MANIFEST_DIR"));
+        let bytes = std::fs::read(path).unwrap();
+        let at = crate::oxt::read_header(&bytes).unwrap().stack_at;
+        (bytes, at)
+    }
+
+    #[test]
+    fn oxt_substacks_are_kept() {
+        // SUB-3: stack-plain with button-plain's stack record after it, as
+        // a substack, before the end byte.
+        let (mut main, _) = sample_bytes("stack-plain");
+        let (other, at) = sample_bytes("button-plain");
+        assert_eq!(main.pop(), Some(0));
+        main.extend_from_slice(&other[at..]);
+        let stack = decode(&main).unwrap();
+        assert!(stack.notes.is_empty(), "{:?}", stack.notes);
+        let subs: Vec<&PartNode> = stack
+            .children
+            .iter()
+            .filter(|c| c.kind == "stack")
+            .collect();
+        assert_eq!(subs.len(), 1);
+        assert!(subs[0].children.iter().any(|c| c.kind == "card"));
+        // A substack that can't be read is left out with a note; the
+        // mainstack still opens.
+        let (mut broken, _) = sample_bytes("stack-plain");
+        broken.pop();
+        broken.extend_from_slice(&other[at..other.len() - 20]);
+        broken.push(0);
+        let stack = decode(&broken).unwrap();
+        assert!(stack.children.iter().all(|c| c.kind != "stack"));
+        assert!(
+            stack.notes[0].starts_with("Substack 1 and any after it weren't kept"),
+            "{:?}",
+            stack.notes
+        );
     }
 
     #[test]

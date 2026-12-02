@@ -8613,3 +8613,115 @@ fn hash_comments_still_work_outside_play() {
         .unwrap();
     assert_eq!(host.out, vec!["a", "b"]);
 }
+
+// ----- substacks (SUB-1 to SUB-3) ------
+
+#[test]
+fn a_stack_becomes_a_substack_of_another() {
+    let out = run(r#"
+set the name of this stack to "Main"
+set the script of this stack to "on hello; put the short name of the target; end hello"
+create stack "Tools"
+put the mainStack of stack "Tools"
+set the mainStack of stack "Tools" to "Main"
+put the mainStack of stack "Tools"
+put the substacks of stack "Main"
+put the mainStack of stack "Main"
+put the short name of the owner of stack "Tools"
+-- Messages go on from the substack to its mainstack.
+send "hello" to card 1 of stack "Tools"
+create stack "Palette"
+set the mainStack of stack "Palette" to "Main"
+put the substacks of stack "Main"
+-- And a substack can be a mainstack again.
+set the mainStack of stack "Palette" to "Palette"
+put the substacks of stack "Main"
+"#);
+    assert_eq!(
+        out,
+        vec![
+            "Tools",
+            "Main",
+            "Tools",
+            "Main",
+            "Main",
+            "card id 2",
+            "Tools\nPalette",
+            "Tools"
+        ]
+    );
+}
+
+#[test]
+fn substacks_cant_have_substacks() {
+    let err = run_err(
+        r#"set the name of this stack to "Main"
+create stack "A"
+create stack "B"
+set the mainStack of stack "A" to "Main"
+set the mainStack of stack "B" to "A""#,
+    );
+    assert!(
+        err.message.contains("can't have substacks"),
+        "{}",
+        err.message
+    );
+    let err = run_err(
+        r#"set the name of this stack to "Main"
+create stack "A"
+set the mainStack of stack "A" to "Main"
+set the mainStack of stack "Main" to "A""#,
+    );
+    assert!(
+        err.message.contains("substacks of its own"),
+        "{}",
+        err.message
+    );
+    assert!(run_err("set the substacks of this stack to \"x\"")
+        .message
+        .contains("mainStack"));
+}
+
+#[test]
+fn substacks_are_saved_and_opened_with_their_mainstack() {
+    let mut host = Capture::default();
+    let mut first = Interpreter::new();
+    first
+        .run_source(
+            r#"set the name of this stack to "Main"
+create stack "Tools"
+create button "Hammer"
+set the script of button "Hammer" to "on mouseUp; put 1; end mouseUp"
+set the mainStack of stack "Tools" to "Main"
+-- Saving the substack saves its mainstack's file.
+save stack "Main" as "main.xtstack.html"
+save stack "Tools""#,
+            &mut host,
+        )
+        .unwrap();
+    let saved = &host.files["main.xtstack.html"];
+    assert_eq!(
+        saved.children.iter().filter(|c| c.kind == "stack").count(),
+        1
+    );
+    let mut second = Interpreter::new();
+    second
+        .run_source(
+            r#"open stack "main.xtstack.html"
+put the short name of this stack
+put the substacks of this stack
+put the short name of button 1 of card 1 of stack "Tools"
+put the number of cards of stack "Tools"
+put the openStacks
+-- Deleting the mainstack deletes its substacks.
+go stack "Untitled"
+delete stack "Main"
+put there is a stack "Tools""#,
+            &mut host,
+        )
+        .unwrap();
+    assert_eq!(
+        host.out[host.out.len() - 6..],
+        ["Main", "Tools", "Hammer", "1", "Main\nUntitled", "false"]
+    );
+}

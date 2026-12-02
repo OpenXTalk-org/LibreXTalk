@@ -200,6 +200,28 @@ pub fn read_binary(bytes: &[u8]) -> Result<PartNode, XtError> {
         stopped_early: false,
     };
     let mut stack = read_stack(&mut r, &mut cx)?;
+    // Substacks follow the mainstack, each a whole stack record (SUB-3).
+    // They have no substacks of their own. Not when reading stopped early
+    // (at clips), since the stack record wasn't read to its end.
+    // A substack that can't be read is left out with a note, with any
+    // after it (records have no length, so there is no skipping past it),
+    // rather than refuse the mainstack.
+    while !cx.stopped_early && r.peek() == Some(3) {
+        let notes_before = cx.notes.len();
+        match read_stack(&mut r, &mut cx) {
+            Ok(sub) => stack.children.push(sub),
+            Err(e) => {
+                cx.notes.truncate(notes_before);
+                let read = stack.children.iter().filter(|c| c.kind == "stack").count();
+                cx.notes.push(format!(
+                    "Substack {} and any after it weren't kept: {}",
+                    read + 1,
+                    e.message
+                ));
+                cx.stopped_early = true;
+            }
+        }
+    }
     // What follows must be a substack or the end byte, last in the file:
     // anything else means a record was misread, and the import stops
     // rather than drop the rest silently.
@@ -221,10 +243,9 @@ pub fn read_binary(bytes: &[u8]) -> Result<PartNode, XtError> {
             r.peek()
         )));
     }
-    // Substacks follow the mainstack; libreXTalk has none yet.
     if r.peek() == Some(3) {
         cx.notes
-            .push("The stack's substacks aren't kept: libreXTalk has no substacks yet".to_string());
+            .push("The stack's substacks weren't read, because reading stopped early".to_string());
     }
     dedup(&mut cx.notes);
     stack.notes = cx.notes;
