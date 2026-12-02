@@ -46,223 +46,33 @@
   </section>
   <section>
     <h2>Script</h2>
-    <textarea id="script" spellcheck="false" aria-label="Script">-- A tour of libreXTalk. Press Run, then click around the stack,
--- or use the arrow keys to move between cards.
+    <textarea id="script" spellcheck="false" aria-label="Script">-- Try the language: press Run, then change anything and run it again.
+-- The Tour on the screen is a stack file (tour.xtstack.html); its
+-- handlers live in its own scripts, as in HyperCard and LiveCode.
 
--- A new kind of object, defined in xTalk itself (part ... end part).
-part Counter extends group
-  property count default 0 type integer
-  contains
-    button "minus" at 0,0 size 32,28 with label "-"
-    field "display" at 36,0 size 56,28 with lockText true, textAlign "center", text 0
-    button "plus" at 96,0 size 32,28 with label "+"
-  end contains
-  on mouseUp
-    if the short name of the target is "plus" then set the count of me to the count of me + 1
-    if the short name of the target is "minus" and the count of me &gt; 0 then set the count of me to the count of me - 1
-    put the count of me into field "display" of me
-  end mouseUp
-end part
+-- Chunks, and a few newer commands: constant, filter, sort.
+constant kFruit = "pear,apple,fig,apricot,banana"
+put kFruit into tFruit
+filter items of tFruit with "a*"
+sort items of tFruit descending
+put "Fruit starting with a: " &amp; tFruit
+put "The third fruit is " &amp; item 3 of kFruit
+put "and it has " &amp; the number of chars of item 3 of kFruit &amp; " letters"
 
-create stack "Tour"
-set the rect of this stack to "40,50,540,350"
+-- Arrays and JSON.
+put {"name": "Ada", "languages": ["xTalk", "Rust"]} into tPerson
+put tPerson["name"] &amp;&amp; "knows" &amp;&amp; the number of elements in tPerson["languages"] &amp;&amp; "languages"
+put the JSON of tPerson
 
--- Buttons on the background show on every card.
-create button "Back" in this background
-set the label of button "Back" to "◀ Back"
-set the rect of button "Back" to "16,258,116,284"
-create button "Next" in this background
-set the label of button "Next" to "Next ▶"
-set the rect of button "Next" to "384,258,484,284"
+-- Handlers, and messages to the Tour's objects.
+function greeting pName
+  return "Hello," &amp;&amp; pName &amp; "!"
+end greeting
+put greeting("libreXTalk")
+put "The Tour has " &amp; the number of cards of stack "Tour" &amp; " cards"
 
--- Card 1: welcome, and a tour of visual effects
-set the name of this card to "Welcome"
-create field "Intro"
-set the rect of field "Intro" to "16,16,484,120"
-set the lockText of field "Intro" to true
-set the textSize of field "Intro" to 15
-put "Welcome to libreXTalk, an xTalk engine in Rust running here as WebAssembly." &amp; return &amp; return &amp; "Every card shows something new. Try Next, the arrow keys, or the Go and Look menus." into field "Intro"
-create button "Effects"
-set the label of button "Effects" to "Show the visual effects"
-set the rect of button "Effects" to "16,136,236,164"
-
--- Card 2: scripted parts
-create card "Parts"
-create field "About parts"
-set the rect of field "About parts" to "16,16,484,70"
-set the lockText of field "About parts" to true
-put "These counters are a kind of object written in xTalk with part Counter extends group ... end part: a typed property, the parts it contains, and its own handlers." into field "About parts"
-create Counter "Apples"
-set the rect of Counter "Apples" to "16,84,144,112"
-create Counter "Pears"
-set the rect of Counter "Pears" to "16,124,144,152"
-create button "JSON"
-set the label of button "JSON" to "Properties as JSON"
-set the rect of button "JSON" to "16,168,180,196"
-create field "Output"
-set the rect of field "Output" to "200,84,484,240"
-set the lockText of field "Output" to true
-
--- Card 3: colors in every format, and light and dark themes
-create card "Colors"
-create field "About colors"
-set the rect of field "About colors" to "16,16,484,56"
-set the lockText of field "About colors" to true
-put "Colors as a name, hex, 0 to 255, or 0.0 to 1.0 with transparency. The card follows your light or dark setting." into field "About colors"
-create graphic "Named"
-set the style of graphic "Named" to "oval"
-set the backColor of graphic "Named" to "LightSteelBlue"
-set the rect of graphic "Named" to "24,72,124,172"
-create graphic "Hex"
-set the style of graphic "Hex" to "roundRect"
-set the backColor of graphic "Hex" to "#e94b3c"
-set the rect of graphic "Hex" to "140,72,240,172"
-create graphic "Triplet"
-set the backColor of graphic "Triplet" to "46,204,113"
-set the rect of graphic "Triplet" to "256,72,356,172"
-create graphic "Float"
-set the style of graphic "Float" to "oval"
-set the backColor of graphic "Float" to "1.0,0.6,0,0.5"
-set the rect of graphic "Float" to "300,110,440,210"
-create button "Appearance"
-set the label of button "Appearance" to "Switch light or dark"
-set the rect of button "Appearance" to "24,200,224,228"
-
--- Card 4: the rest
-create card "More"
-create field "About more"
-set the rect of field "About more" to "16,16,484,56"
-set the lockText of field "About more" to true
-put "Dialogs, dates, JavaScript in this page, timers, and find, which searches every card." into field "About more"
-create button "Dialogs"
-set the rect of button "Dialogs" to "16,72,166,100"
-create button "Today"
-set the rect of button "Today" to "176,72,326,100"
-create button "JavaScript"
-set the rect of button "JavaScript" to "336,72,484,100"
-create button "Blink"
-set the label of button "Blink" to "Blink (a timer)"
-set the rect of button "Blink" to "16,112,166,140"
-create button "Find"
-set the label of button "Find" to "Find counters"
-set the rect of button "Find" to "176,112,326,140"
-create button "Beep"
-set the rect of button "Beep" to "336,112,484,140"
-
--- Card 5: a web page and a player, standard kinds defined in the
--- standard library with part ... end part
-create card "Web"
-create field "About web"
-set the rect of field "About web" to "16,16,484,56"
-set the lockText of field "About web" to true
-put "A browser part shows a page of its own, sandboxed; a player plays sound and video. Click the page's button, then read it from the stack." into field "About web"
-create browser "Page"
-set the rect of browser "Page" to "16,64,296,200"
-set the htmlText of browser "Page" to "&lt;body style='font:14px system-ui;margin:10px'&gt;&lt;b&gt;A page inside the stack&lt;/b&gt;&lt;p&gt;Clicks: &lt;button onclick='n++;this.textContent=n'&gt;0&lt;/button&gt;&lt;/p&gt;&lt;script&gt;var n=0&lt;/script&gt;&lt;/body&gt;"
-create button "Read"
-set the label of button "Read" to "Read the page"
-set the rect of button "Read" to "16,210,156,238"
-create player "Media"
-set the rect of player "Media" to "312,64,484,200"
-create button "Play"
-set the label of button "Play" to "Play a file..."
-set the rect of button "Play" to "312,210,484,238"
-
--- Menus: HyperCard's create menu, with LiveCode menu markup underneath.
--- The Go items are done by the standard library's doMenu.
-create menu "Go"
-put "First,Prev,Next,Last" into menu "Go"
-create menu "Look"
-put "Light,Dark,System" into menu "Look" with menuMessages "lookLight,lookDark,lookSystem"
-
-save this stack as "tour.xtstack.html"
-put "Saved " &amp; the filename of this stack
-go first card
-
--- What the buttons do. These handlers are loaded with this script, so
--- every object's messages reach them after the stack.
-on mouseUp
-  switch the short name of the target
-    case "Next"
-      go next card with visual effect push left fast
-      break
-    case "Back"
-      go previous card with visual effect push right fast
-      break
-    case "Effects"
-      go card "Parts" with visual effect dissolve
-      wait 1 second
-      go card "Colors" with visual effect iris open
-      wait 1 second
-      go card "More" with visual effect barn door open
-      wait 1 second
-      go card "Welcome" with visual effect zoom close
-      break
-    case "JSON"
-      put the prettified JSON of the properties of Counter "Apples" into field "Output"
-      break
-    case "Appearance"
-      if the effective stackAppearance of this stack is "dark" then lookLight
-      else lookDark
-      break
-    case "Dialogs"
-      answer "Hello from libreXTalk!" with "Continue" or "Stop"
-      if it is "Stop" then exit mouseUp
-      ask "What is your name?" with "friend"
-      if it is empty then exit mouseUp
-      put it into tName
-      answer color with "#2f6fde"
-      answer "Thank you, " &amp; tName &amp; ". You chose " &amp; it &amp; "."
-      break
-    case "Today"
-      answer "Today is " &amp; the long date &amp; ", and it is " &amp; the time &amp; "."
-      break
-    case "JavaScript"
-      try
-        do "navigator.userAgent" as javascript
-        answer "This page runs in:" &amp; return &amp; the result
-      catch e
-        answer e
-      end try
-      break
-    case "Blink"
-      send "blink 6" to button "Blink" in 10 ticks
-      break
-    case "Find"
-      find "counters"
-      break
-    case "Beep"
-      beep
-      break
-    case "Read"
-      do "document.querySelector('button').textContent" as javascript in browser "Page"
-      answer "The page's button says " &amp; the result &amp; "."
-      break
-    case "Play"
-      answer file "Choose a sound or video to play"
-      if it is empty then exit mouseUp
-      set the filename of player "Media" to it
-      start player "Media"
-      break
-  end switch
-end mouseUp
-
-on blink pTimes
-  set the hilite of button "Blink" to not the hilite of button "Blink"
-  if pTimes &gt; 1 then send "blink" &amp;&amp; pTimes - 1 to button "Blink" in 10 ticks
-end blink
-
-on lookLight
-  set the stackAppearance of this stack to "light"
-end lookLight
-
-on lookDark
-  set the stackAppearance of this stack to "dark"
-end lookDark
-
-on lookSystem
-  set the stackAppearance of this stack to "system"
-end lookSystem</textarea>
+-- Dates and times.
+put "Today is " &amp; the long date &amp; ", " &amp; the time</textarea>
     <div class="row">
       <button id="run" class="default" disabled>Run</button>
       <button id="reset" disabled>New engine</button>
@@ -290,6 +100,11 @@ import { PageUi } from "./ui.mjs";
 import { Screen } from "./screen.mjs";
 
 const WASM = "../target/wasm32-unknown-unknown/wasm-release/xt_wasm.wasm";
+// The Tour: a stack file kept in the project (web/tour.xtstack.html), opened
+// when the page starts, with its handlers in its own scripts. The
+// single-file build carries it as XT_TOUR_TEXT.
+const TOUR = "tour.xtstack.html";
+let tourText = null;
 const $ = (id) => document.getElementById(id);
 
 const ui = new PageUi($("messages"));
@@ -349,10 +164,39 @@ function offerFile(fileName, text) {
   setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
 }
 
+/** Download and Standalone buttons for a stack file named `name`. */
+function fileButtons(name) {
+  const download = document.createElement("button");
+  download.textContent = "Download";
+  download.addEventListener("click", () => offerFile(name, library.open(name)));
+  // A web app of this stack: one file that runs it by itself (STA-2).
+  const standalone = document.createElement("button");
+  standalone.textContent = "Standalone";
+  standalone.title = "Download this stack as a web app that runs by itself";
+  standalone.addEventListener("click", () => {
+    const html = standaloneFor(name);
+    if (html === null) {
+      $("status").textContent =
+        "Standalones are built by the single-file page (node tools/bundle.mjs), or with: node tools/standalone.mjs";
+      return;
+    }
+    offerFile(name.replace(/(\.xtstack)?\.html$/i, "") + ".html", html);
+  });
+  return [download, standalone];
+}
+
 function showStacks() {
   const list = $("stacks");
   list.replaceChildren();
-  const names = library.savedNames();
+  if (tourText !== null) {
+    const li = document.createElement("li");
+    const label = document.createElement("span");
+    label.className = "name";
+    label.textContent = `${TOUR} (built in)`;
+    li.append(label, ...fileButtons(TOUR));
+    list.append(li);
+  }
+  const names = library.savedNames().filter((n) => n !== TOUR || tourText === null);
   if (names.length === 0) {
     const li = document.createElement("li");
     li.className = "empty";
@@ -365,29 +209,7 @@ function showStacks() {
     const label = document.createElement("span");
     label.className = "name";
     label.textContent = name;
-    const download = document.createElement("button");
-    download.textContent = "Download";
-    download.addEventListener("click", () => {
-      const blob = new Blob([library.open(name)], { type: "text/html" });
-      const a = document.createElement("a");
-      a.href = URL.createObjectURL(blob);
-      a.download = name;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
-    });
-    // A web app of this stack: one file that runs it by itself (STA-2).
-    const standalone = document.createElement("button");
-    standalone.textContent = "Standalone";
-    standalone.title = "Download this stack as a web app that runs by itself";
-    standalone.addEventListener("click", () => {
-      const html = standaloneFor(name);
-      if (html === null) {
-        $("status").textContent =
-          "Standalones are built by the single-file page (node tools/bundle.mjs), or with: node tools/standalone.mjs";
-        return;
-      }
-      offerFile(name.replace(/(\.xtstack)?\.html$/i, "") + ".html", html);
-    });
+    const [download, standalone] = fileButtons(name);
     const remove = document.createElement("button");
     remove.textContent = "Remove";
     remove.addEventListener("click", () => {
@@ -424,8 +246,29 @@ $("run").addEventListener("click", async () => {
   }
 });
 
+/**
+ * Open the Tour, and close the engine's own empty stack (stack id 1; an
+ * opened stack never takes an id already in use, SFM-3).
+ */
+async function openTour() {
+  if (tourText === null) return;
+  library.addPicked(TOUR, tourText);
+  await screen.enqueue(() => screen.host.run(`open stack "${TOUR}"\nclose stack id 1`));
+}
+
+async function loadTour() {
+  if (typeof XT_TOUR_TEXT === "string") return XT_TOUR_TEXT;
+  try {
+    const response = await fetch(TOUR);
+    return response.ok ? await response.text() : null;
+  } catch {
+    return null;
+  }
+}
+
 $("reset").addEventListener("click", async () => {
   await screen.newEngine();
+  await openTour();
   screen.show();
   $("status").textContent = "New engine: variables and stacks start fresh.";
 });
@@ -458,9 +301,15 @@ try {
   $("run").disabled = false;
   $("reset").disabled = false;
   $("status").textContent = "Ready.";
-  // `#autorun` in the address runs the script at once (used by browser
-  // tests). Not `#run`: a browser scrolls to the element with that id.
-  if (location.hash === "#autorun") $("run").click();
+  // `#autorun` in the address runs the script at once, on an engine with
+  // nothing else open (used by browser tests). Not `#run`: a browser
+  // scrolls to the element with that id.
+  if (location.hash === "#autorun") {
+    $("run").click();
+  } else {
+    tourText = await loadTour();
+    await openTour();
+  }
 } catch (e) {
   $("status").textContent =
     `Couldn't load the engine (${e.message}). Build it with: cargo build -p xt-wasm --profile wasm-release --target wasm32-unknown-unknown, then serve the project with: node tools/serve.mjs`;

@@ -37,6 +37,8 @@
 
 **Decided in the conversation (do not reopen without asking)**
 
+- **No multi-line text literals** (maintainer, 2026-12-02): `"""` blocks were built (LEX-14, #108) and removed again. `set the script of ...` takes ordinary text, as in HyperCard and LiveCode. Stacks whose behavior matters (the page's Tour) are kept as stack files with their scripts inside, not built by a script.
+
 - The name is libreXTalk; license MIT OR Apache-2.0.
 - Rust; hand-written parser (not a parser generator); bytecode VM with its own frame stack for suspension.
 - ~~No reserved words; contextual parsing with limited backtracking.~~ **Superseded:** a small to medium set of reserved words in the core (5.8). The implementation still parses contextually until the set is chosen.

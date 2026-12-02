@@ -1,0 +1,184 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="generator" content="libreXTalk">
+<meta name="xt-format" content="1">
+<title>Tour</title>
+</head>
+<body>
+<xt-stack id="2" name="Tour" menubar="Menubar" rect="40,50,540,350">
+<script type="text/x-xtalk">
+-- The Tour's own script: a kind of object written in xTalk itself
+-- (part ... end part), and what the buttons do. Every object's messages
+-- reach the stack, so these handlers serve the whole Tour.
+
+part Counter extends group
+  property count default 0 type integer
+  contains
+    button "minus" at 0,0 size 32,28 with label "-"
+    field "display" at 36,0 size 56,28 with lockText true, textAlign "center", text 0
+    button "plus" at 96,0 size 32,28 with label "+"
+  end contains
+  on mouseUp
+    if the short name of the target is "plus" then set the count of me to the count of me + 1
+    if the short name of the target is "minus" and the count of me > 0 then set the count of me to the count of me - 1
+    put the count of me into field "display" of me
+  end mouseUp
+end part
+
+-- What the buttons do.
+on mouseUp
+  switch the short name of the target
+    case "Next"
+      go next card with visual effect push left fast
+      break
+    case "Back"
+      go previous card with visual effect push right fast
+      break
+    case "Effects"
+      go card "Parts" with visual effect dissolve
+      wait 1 second
+      go card "Colors" with visual effect iris open
+      wait 1 second
+      go card "More" with visual effect barn door open
+      wait 1 second
+      go card "Welcome" with visual effect zoom close
+      break
+    case "JSON"
+      put the prettified JSON of the properties of Counter "Apples" into field "Output"
+      break
+    case "Appearance"
+      if the effective stackAppearance of this stack is "dark" then lookLight
+      else lookDark
+      break
+    case "Dialogs"
+      answer "Hello from libreXTalk!" with "Continue" or "Stop"
+      if it is "Stop" then exit mouseUp
+      ask "What is your name?" with "friend"
+      if it is empty then exit mouseUp
+      put it into tName
+      answer color with "#2f6fde"
+      answer "Thank you, " & tName & ". You chose " & it & "."
+      break
+    case "Today"
+      answer "Today is " & the long date & ", and it is " & the time & "."
+      break
+    case "JavaScript"
+      try
+        do "navigator.userAgent" as javascript
+        answer "This page runs in:" & return & the result
+      catch e
+        answer e
+      end try
+      break
+    case "Blink"
+      send "blink 6" to button "Blink" in 10 ticks
+      break
+    case "Find"
+      find "counters"
+      break
+    case "Beep"
+      beep
+      break
+    case "Read"
+      do "document.querySelector('button').textContent" as javascript in browser "Page"
+      answer "The page's button says " & the result & "."
+      break
+    case "Play"
+      answer file "Choose a sound or video to play"
+      if it is empty then exit mouseUp
+      set the filename of player "Media" to it
+      start player "Media"
+      break
+  end switch
+end mouseUp
+
+on blink pTimes
+  set the hilite of button "Blink" to not the hilite of button "Blink"
+  if pTimes > 1 then send "blink" && pTimes - 1 to button "Blink" in 10 ticks
+end blink
+
+on lookLight
+  set the stackAppearance of this stack to "light"
+end lookLight
+
+on lookDark
+  set the stackAppearance of this stack to "dark"
+end lookDark
+
+on lookSystem
+  set the stackAppearance of this stack to "system"
+end lookSystem
+
+</script>
+  <xt-background id="1">
+    <xt-button id="3" name="Back" label="◀ Back" rect="16,258,116,284"></xt-button>
+    <xt-button id="4" name="Next" label="Next ▶" rect="384,258,484,284"></xt-button>
+    <xt-group id="40" name="Menubar">
+      <xt-button id="41" name="Go" menumessages="" xt-style="menu" text="First&#10;Prev&#10;Next&#10;Last"></xt-button>
+      <xt-button id="42" name="Look" menumessages="lookLight&#10;lookDark&#10;lookSystem" xt-style="menu" text="Light&#10;Dark&#10;System"></xt-button>
+    </xt-group>
+  </xt-background>
+  <xt-card id="2" xt-background="1" name="Welcome">
+    <xt-field id="5" name="Intro" locktext="true" rect="16,16,484,120" textsize="15">
+      <p>Welcome to libreXTalk, an xTalk engine in Rust running here as WebAssembly.</p>
+      <p></p>
+      <p>Every card shows something new. Try Next, the arrow keys, or the Go and Look menus.</p>
+    </xt-field>
+    <xt-button id="6" name="Effects" label="Show the visual effects" rect="16,136,236,164"></xt-button>
+  </xt-card>
+  <xt-card id="7" xt-background="1" name="Parts">
+    <xt-field id="8" name="About parts" locktext="true" rect="16,16,484,70">
+      <p>These counters are a kind of object written in xTalk with part Counter extends group ... end part: a typed property, the parts it contains, and its own handlers.</p>
+    </xt-field>
+    <xt-group id="9" xt-part="Counter" name="Apples" rect="16,84,144,112">
+      <xt-button id="10" name="minus" label="-" rect="16,84,48,112"></xt-button>
+      <xt-field id="11" name="display" locktext="true" rect="52,84,108,112" textalign="center">
+        <p>0</p>
+      </xt-field>
+      <xt-button id="12" name="plus" label="+" rect="112,84,144,112"></xt-button>
+    </xt-group>
+    <xt-group id="13" xt-part="Counter" name="Pears" rect="16,124,144,152">
+      <xt-button id="14" name="minus" label="-" rect="16,124,48,152"></xt-button>
+      <xt-field id="15" name="display" locktext="true" rect="52,124,108,152" textalign="center">
+        <p>0</p>
+      </xt-field>
+      <xt-button id="16" name="plus" label="+" rect="112,124,144,152"></xt-button>
+    </xt-group>
+    <xt-button id="17" name="JSON" label="Properties as JSON" rect="16,168,180,196"></xt-button>
+    <xt-field id="18" name="Output" locktext="true" rect="200,84,484,240"></xt-field>
+  </xt-card>
+  <xt-card id="19" xt-background="1" name="Colors">
+    <xt-field id="20" name="About colors" locktext="true" rect="16,16,484,56">
+      <p>Colors as a name, hex, 0 to 255, or 0.0 to 1.0 with transparency. The card follows your light or dark setting.</p>
+    </xt-field>
+    <xt-graphic id="21" name="Named" backcolor="LightSteelBlue" rect="24,72,124,172" xt-style="oval"></xt-graphic>
+    <xt-graphic id="22" name="Hex" backcolor="#e94b3c" rect="140,72,240,172" xt-style="roundRect"></xt-graphic>
+    <xt-graphic id="23" name="Triplet" backcolor="46,204,113" rect="256,72,356,172"></xt-graphic>
+    <xt-graphic id="24" name="Float" backcolor="1.0,0.6,0,0.5" rect="300,110,440,210" xt-style="oval"></xt-graphic>
+    <xt-button id="25" name="Appearance" label="Switch light or dark" rect="24,200,224,228"></xt-button>
+  </xt-card>
+  <xt-card id="26" xt-background="1" name="More">
+    <xt-field id="27" name="About more" locktext="true" rect="16,16,484,56">
+      <p>Dialogs, dates, JavaScript in this page, timers, and find, which searches every card.</p>
+    </xt-field>
+    <xt-button id="28" name="Dialogs" rect="16,72,166,100"></xt-button>
+    <xt-button id="29" name="Today" rect="176,72,326,100"></xt-button>
+    <xt-button id="30" name="JavaScript" rect="336,72,484,100"></xt-button>
+    <xt-button id="31" name="Blink" label="Blink (a timer)" rect="16,112,166,140"></xt-button>
+    <xt-button id="32" name="Find" label="Find counters" rect="176,112,326,140"></xt-button>
+    <xt-button id="33" name="Beep" rect="336,112,484,140"></xt-button>
+  </xt-card>
+  <xt-card id="34" xt-background="1" name="Web">
+    <xt-field id="35" name="About web" locktext="true" rect="16,16,484,56">
+      <p>A browser part shows a page of its own, sandboxed; a player plays sound and video. Click the page's button, then read it from the stack.</p>
+    </xt-field>
+    <xt-part id="36" xt-part="browser" name="Page" htmltext="&lt;body style='font:14px system-ui;margin:10px'>&lt;b>A page inside the stack&lt;/b>&lt;p>Clicks: &lt;button onclick='n++;this.textContent=n'>0&lt;/button>&lt;/p>&lt;script>var n=0&lt;/script>&lt;/body>" rect="16,64,296,200"></xt-part>
+    <xt-button id="37" name="Read" label="Read the page" rect="16,210,156,238"></xt-button>
+    <xt-part id="38" xt-part="player" name="Media" rect="312,64,484,200"></xt-part>
+    <xt-button id="39" name="Play" label="Play a file..." rect="312,210,484,238"></xt-button>
+  </xt-card>
+</xt-stack>
+</body>
+</html>
