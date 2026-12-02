@@ -1,0 +1,41 @@
+---
+name: shiftKey
+type: function
+layer: engine, backend
+status: built
+synonyms: optionKey, altKey, commandKey, controlKey, capsLockKey
+rules: KEY-4
+compat: HyperCard, LiveCode
+platforms: all
+---
+
+# shiftKey
+
+Whether a modifier key is held down: `down` or `up`.
+
+## Syntax
+
+```syntax
+the shiftKey
+the optionKey
+the altKey
+the commandKey
+the controlKey
+the capsLockKey
+```
+
+## Description
+
+The backend tells the engine which keys are held as they change, so a handler can check them, for example to do something else on a shift-click. `the optionKey` and `the altKey` are the same key (Option on macOS, Alt elsewhere). As in LiveCode, `the commandKey` is the Command key on macOS and the Control key elsewhere; `the controlKey` is always Control. `the capsLockKey` is `down` while Caps Lock is on. With no backend, every key is `up`.
+
+## Examples
+
+```xtalk
+put the shiftKey && the commandKey
+if the optionKey is up then put "no option"
+```
+
+```output
+up up
+no option
+```

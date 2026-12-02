@@ -554,3 +554,29 @@ test("the page opens the Tour, whose buttons work there and in a standalone", { 
   await clickLabel(app, "+");
   await counterShows(app, "2");
 });
+
+test("a shift-click and a click in a field's text reach the script", { skip }, async () => {
+  // KEY-4: the shiftKey during a click. EVT-5: the clickLine of a locked
+  // field, where the caret landed.
+  const page = await pageWith(`
+create button "Mods"
+set the rect of button "Mods" to "20,120,140,148"
+set the script of button "Mods" to "on mouseUp; put the shiftKey && the optionKey; end mouseUp"
+create field "List"
+set the rect of field "List" to "20,20,220,100"
+put "alpha beta" & return & "gamma" into field "List"
+set the lockText of field "List" to true
+set the script of field "List" to "on mouseUp; put the clickLine && the clickText; end mouseUp"
+`);
+  const { x, y } = await page.center(".xt-button");
+  await page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y, modifiers: 8 });
+  await page.mouse("mousePressed", x, y, { modifiers: 8 });
+  await page.mouse("mouseReleased", x, y, { modifiers: 8 });
+  await waitForMessage(page, "down up");
+  // The first word of the field's first line.
+  const box = await page.eval(`(() => { const r = document.querySelector(".xt-field").getBoundingClientRect(); return { x: r.left + 12, y: r.top + 10 }; })()`);
+  await page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: box.x, y: box.y });
+  await page.mouse("mousePressed", box.x, box.y);
+  await page.mouse("mouseReleased", box.x, box.y);
+  await waitForMessage(page, "line 1 of field 1 alpha");
+});

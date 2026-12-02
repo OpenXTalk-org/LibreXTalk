@@ -429,7 +429,57 @@ impl Engine {
             if yes("click") {
                 self.interp.set_click(x, y);
             }
+            // Optional (EVT-4): the pointer on the screen and the part or
+            // card under it.
+            if r.get("sx").is_some() {
+                let over = r.get("over").map(|v| v.text().to_string());
+                self.interp
+                    .set_screen_pointer(num("sx")?, num("sy")?, over.as_deref());
+            }
             Ok(())
+        });
+        match result {
+            Ok(()) => self.answer("set", None),
+            Err(e) => self.error(&e),
+        }
+    }
+
+    /// A click landed in a field's text (EVT-5): `{"ref", "char"}`, the
+    /// character it came before, counted from 0.
+    pub fn click_char(&mut self, request: &str) -> String {
+        let result = parse_request(request).and_then(|r| {
+            let index = field(&r, "char")?
+                .parse::<usize>()
+                .map_err(|_| XtError::new("The click's char must be a whole number"))?;
+            self.interp.set_click_char(&field(&r, "ref")?, index)
+        });
+        match result {
+            Ok(()) => self.answer("set", None),
+            Err(e) => self.error(&e),
+        }
+    }
+
+    /// The keys held down (KEY-4): `{"shift", "option", "command",
+    /// "control", "capsLock"}` as true or false, and `"keys"`, the codes of
+    /// every key held down, separated by commas.
+    pub fn keys(&mut self, request: &str) -> String {
+        let result = parse_request(request).map(|r| {
+            let yes = |k: &str| r.get(k).is_some_and(|v| v.text() == "true");
+            let modifiers = xt_core::Modifiers {
+                shift: yes("shift"),
+                option: yes("option"),
+                command: yes("command"),
+                control: yes("control"),
+                caps_lock: yes("capsLock"),
+            };
+            let codes = r
+                .get("keys")
+                .map(|v| v.text().to_string())
+                .unwrap_or_default()
+                .split(',')
+                .filter_map(|c| c.trim().parse::<u32>().ok())
+                .collect();
+            self.interp.set_keys(modifiers, codes);
         });
         match result {
             Ok(()) => self.answer("set", None),
@@ -698,6 +748,19 @@ pub extern "C" fn xt_drag() -> i32 {
 #[no_mangle]
 pub extern "C" fn xt_pointer() -> i32 {
     call(|engine, text| engine.pointer(text))
+}
+
+/// A click in a field's text: the input is `{"ref", "char"}` (EVT-5).
+#[no_mangle]
+pub extern "C" fn xt_click_char() -> i32 {
+    call(|engine, text| engine.click_char(text))
+}
+
+/// The keys held down: the input is `{"shift", "option", "command",
+/// "control", "capsLock", "keys"}` (KEY-4).
+#[no_mangle]
+pub extern "C" fn xt_keys() -> i32 {
+    call(|engine, text| engine.keys(text))
 }
 
 /// The page changed a property: the input is `{"ref", "name", "value"}`.

@@ -67,8 +67,18 @@ export class BrowserHost {
   }
 
   /** The pointer's place and button (EVT-2). */
-  setPointer(x, y, down, click = false) {
-    return this.engine.setPointer(x, y, down, click);
+  setPointer(x, y, down, click = false, extra = {}) {
+    return this.engine.setPointer(x, y, down, click, extra);
+  }
+
+  /** A click in a field's text, before character `index` (EVT-5). */
+  setClickChar(ref, index) {
+    return this.engine.setClickChar(ref, index);
+  }
+
+  /** The keys held down (KEY-4): see XtEngine.setKeys. */
+  setKeys(keys) {
+    return this.engine.setKeys(keys);
   }
 
   /** Drag and drop (DRG-2): see XtEngine.drag. */

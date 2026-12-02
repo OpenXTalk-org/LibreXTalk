@@ -185,8 +185,24 @@ export class XtEngine {
   }
 
   /** Where the pointer is, card-relative, and whether it's down (EVT-2). */
-  setPointer(x, y, down, click = false) {
-    return this.#call("xt_pointer", JSON.stringify({ x, y, down, click }));
+  setPointer(x, y, down, click = false, extra = {}) {
+    return this.#call("xt_pointer", JSON.stringify({ x, y, down, click, ...extra }));
+  }
+
+  /** A click landed in a field's text, before character `index` (EVT-5). */
+  setClickChar(ref, index) {
+    return this.#call("xt_click_char", JSON.stringify({ ref, char: index }));
+  }
+
+  /**
+   * The keys held down (KEY-4): `{shift, option, command, control,
+   * capsLock}` as booleans and `keys`, an array of key codes.
+   */
+  setKeys({ shift = false, option = false, command = false, control = false, capsLock = false, keys = [] } = {}) {
+    return this.#call(
+      "xt_keys",
+      JSON.stringify({ shift, option, command, control, capsLock, keys: keys.join(",") }),
+    );
   }
 
   /**
