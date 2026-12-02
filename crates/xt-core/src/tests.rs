@@ -8526,9 +8526,11 @@ put the result
     // tempo, 120 (SND-3).
     assert_eq!(crate::music::sound_type(&disk.sounds[1].data), "wav");
     assert_eq!(disk.sounds[1].data.len(), 44 + (22_050 * 5 / 2) * 2);
-    // A bad note is an error a script can catch.
-    let err = run_disk(&mut disk, r#"play "flute" "c4z""#).unwrap_err();
-    assert!(err.message.contains("c4z"), "{}", err.message);
+    // An unreadable note is skipped (SND-4); a tempo that isn't above 0 is
+    // an error a script can catch.
+    run_disk(&mut disk, r#"play "flute" "c4z e""#).unwrap();
+    let err = run_disk(&mut disk, r#"play "flute" tempo 0 "c""#).unwrap_err();
+    assert!(err.message.contains("tempo"), "{}", err.message);
 }
 
 #[test]
@@ -8545,8 +8547,14 @@ fn play_stays_a_handler_name() {
 fn a_note_without_a_length_letter_warns_and_plays() {
     // SND-4: `e.` is not a note HyperCard reads; it plays at the last
     // note's length, and the host gets a warning, not an error.
-    let host = run_full("play \"flute\" \"c4q e. g\"\nput \"played\"");
+    let host = run_full("play \"flute\" \"c4q e. g zz\"\nput \"played\"");
     assert_eq!(host.out, vec!["played"]);
-    assert_eq!(host.warnings.len(), 1, "{:?}", host.warnings);
+    assert_eq!(host.warnings.len(), 2, "{:?}", host.warnings);
     assert!(host.warnings[0].contains("\"e.\""), "{:?}", host.warnings);
+    // An unreadable note is skipped, as HyperCard skipped it.
+    assert!(
+        host.warnings[1].contains("\"zz\", so it is skipped"),
+        "{:?}",
+        host.warnings
+    );
 }
