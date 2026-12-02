@@ -144,6 +144,24 @@ set the script of this stack to "on moveStack; put the rect of me; end moveStack
   await waitForMessage(page, "140,125,340,225");
 });
 
+test("the grab bar under the screen resizes it", { skip }, async () => {
+  const page = await pageWith(`
+create button "Size"
+set the rect of button "Size" to "20,20,140,48"
+set the script of button "Size" to "on mouseUp; put item 4 of the screenRect; end mouseUp"
+`);
+  const before = await page.eval(`document.getElementById("screen-view").clientHeight`);
+  await page.drag("#screen-grip", 0, 100);
+  const after = await page.eval(`document.getElementById("screen-view").clientHeight`);
+  assert.equal(after, before + 100);
+  // The engine hears the new size.
+  await page.click('.xt-button[data-name="Size"]');
+  await waitForMessage(page, String(after));
+  // A double-click goes back to the usual height (and forgets the saved one).
+  await page.eval(`document.getElementById("screen-grip").dispatchEvent(new MouseEvent("dblclick", { bubbles: true }))`);
+  assert.equal(await page.eval(`document.getElementById("screen-view").clientHeight`), before);
+});
+
 test("the close button asks closeStackRequest first", { skip }, async () => {
   const page = await pageWith(`
 set the script of this stack to "on closeStackRequest; put refused; end closeStackRequest"

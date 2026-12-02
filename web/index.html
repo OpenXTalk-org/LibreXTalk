@@ -31,6 +31,13 @@
      drawn here as windows (CLAUDE.md 5.23). */
   #screen-view { position: relative; height: 480px; overflow: hidden; border-radius: 6px;
     background: var(--desk); }
+  /* The grab bar under the screen: drag it (or focus it and use the arrow
+     keys) to make the screen taller or shorter; the height is remembered. */
+  #screen-grip { height: 10px; margin: 2px 0 -6px; cursor: ns-resize; display: flex; align-items: center;
+    justify-content: center; touch-action: none; border-radius: 4px; }
+  #screen-grip::before { content: ""; width: 48px; height: 4px; border-radius: 2px; background: var(--line); }
+  #screen-grip:hover::before, #screen-grip:focus-visible::before, #screen-grip.dragging::before { background: var(--muted); }
+  #screen-grip:focus-visible { outline: 2px solid var(--accent, #4a90e2); outline-offset: 1px; }
   dialog { border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--text); padding: 18px; min-width: min(360px, 90vw); max-width: 90vw; }
 </style>
 </head>
@@ -43,6 +50,8 @@
   <section class="card-section">
     <h2>Screen <span class="card-name" id="card-name"></span></h2>
     <div id="screen-view" aria-label="Screen: open stacks as windows"></div>
+    <div id="screen-grip" role="separator" aria-orientation="horizontal" aria-controls="screen-view"
+      aria-label="Resize the screen" tabindex="0" title="Drag to resize the screen"></div>
   </section>
   <section>
     <h2>Script</h2>
@@ -114,6 +123,67 @@ try {
 } catch {
   // Storage is switched off (for example in some private windows): saved
   // stacks then last only until the page is closed.
+}
+
+// The grab bar under the screen resizes it; the screen reports its new size
+// to the engine as it changes (`the screenRect`), and the height is kept for
+// the next visit.
+{
+  const view = $("screen-view");
+  const grip = $("screen-grip");
+  const MIN = 160;
+  const max = () => Math.max(MIN, window.innerHeight * 3);
+  const setHeight = (h) => {
+    const height = Math.round(Math.min(max(), Math.max(MIN, h)));
+    view.style.height = `${height}px`;
+    grip.setAttribute("aria-valuenow", String(height));
+    return height;
+  };
+  const save = (h) => {
+    try {
+      storage?.setItem("xt-screen-height", String(h));
+    } catch {
+      // Not kept when storage is full or off.
+    }
+  };
+  const saved = Number(storage?.getItem("xt-screen-height"));
+  if (saved > 0) setHeight(saved);
+  grip.setAttribute("aria-valuemin", String(MIN));
+  grip.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    grip.setPointerCapture(e.pointerId);
+    grip.classList.add("dragging");
+    const startY = e.clientY;
+    const startHeight = view.getBoundingClientRect().height;
+    const move = (m) => setHeight(startHeight + m.clientY - startY);
+    const up = () => {
+      grip.classList.remove("dragging");
+      grip.removeEventListener("pointermove", move);
+      grip.removeEventListener("pointerup", up);
+      grip.removeEventListener("pointercancel", up);
+      save(Math.round(view.getBoundingClientRect().height));
+    };
+    grip.addEventListener("pointermove", move);
+    grip.addEventListener("pointerup", up);
+    grip.addEventListener("pointercancel", up);
+  });
+  grip.addEventListener("keydown", (e) => {
+    const step = e.shiftKey ? 100 : 20;
+    const now = view.getBoundingClientRect().height;
+    const next = { ArrowUp: now - step, ArrowDown: now + step }[e.key];
+    if (next === undefined) return;
+    e.preventDefault();
+    save(setHeight(next));
+  });
+  // A double-click goes back to the usual height.
+  grip.addEventListener("dblclick", () => {
+    view.style.height = "";
+    grip.removeAttribute("aria-valuenow");
+    try {
+      storage?.removeItem("xt-screen-height");
+    } catch {}
+  });
 }
 const library = new StackLibrary(storage);
 let wasmBytes = null;
