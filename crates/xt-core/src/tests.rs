@@ -8894,3 +8894,121 @@ put the short name of card 1 of stack "Tools"
         ]
     );
 }
+
+#[test]
+fn stop_playing_stops_the_sound() {
+    // SND-6: LiveCode's `stop playing`, with or without a clip.
+    let mut disk = Disk {
+        ceiling: 6,
+        ..Disk::default()
+    };
+    run_disk(
+        &mut disk,
+        r#"create audioClip "chime"
+set the text of audioClip "chime" to numToByte(1) & numToByte(2)
+play audioClip "chime"
+put the sound
+stop playing audioClip "chime"
+put the sound
+play "chime"
+stop playing
+put the sound"#,
+    )
+    .unwrap();
+    assert_eq!(disk.out, vec!["chime", "done", "done"]);
+}
+
+// ----- quick fixes from the collection survey ------
+
+#[test]
+fn objects_named_by_chunks_and_this_card_of_a_stack() {
+    // OBJ-26 to OBJ-28, SFM-7.
+    let out = run(r#"
+create button "a"
+put the id of btn 1 into tList
+set the width of btn id item 1 of tList to \
+  50
+put the width of btn 1
+put "a,b" into tNames
+put the short name of btn item 1 of tNames
+create stack "Other"
+create card
+go stack "Untitled"
+put the short id of this card of stack "Other"
+put the short id of this bg of stack "Other"
+put the short name of this stack
+open stack "Other" of this stack
+put the short name of this stack
+put item 2 of tNames
+"#);
+    assert_eq!(out, vec!["50", "a", "3", "1", "Untitled", "Other", "b"]);
+}
+
+#[test]
+fn a_language_can_be_named_in_quotes() {
+    // DO-4: `do x as "AppleScript"`; an unknown name is still an error.
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    let err = interp
+        .run_source("do \"x\" as \"VBScript\"", &mut host)
+        .unwrap_err();
+    assert!(err.message.contains("Unknown language"), "{}", err.message);
+    // Read as bash, then refused by a host that allows no shell.
+    let err = interp
+        .run_source("do \"echo hi\" as \"Bash\"", &mut Silent)
+        .unwrap_err();
+    assert!(!err.message.contains("Unknown language"), "{}", err.message);
+}
+
+#[test]
+fn among_the_keys_and_lenient_slips() {
+    // OPR-6, TOL-11, TOL-2 for set, OBJ-21 after an ordinal, TOL-7 for
+    // elements.
+    let out = run(r#"
+put {"a":1} into t
+put "a" is among the keys of t
+put "b" is not among the keys of t
+put empty into e
+if e not empty then put "full" else put "empty"
+create field "f"
+create field "h"
+set the scroll fld "f" to 10
+put the scroll of fld "f"
+set name of last bg field to "g"
+put the short name of fld 2
+put {} into s
+if there is not a s["x"] then put "none"
+put the long id of this card into s["x"]
+if there is a s["x"] then put "found"
+"#);
+    assert_eq!(
+        out,
+        vec!["true", "true", "empty", "10", "g", "none", "found"]
+    );
+}
+
+#[test]
+fn type_puts_text_into_the_selection() {
+    // SEL-7.
+    let out = run(r#"
+create field "f"
+put "ac" into fld "f"
+select after char 1 of fld "f"
+type "b"
+type "!" with shiftKey
+put fld "f"
+"#);
+    assert_eq!(out, vec!["ab!c"]);
+}
+
+#[test]
+fn a_scripts_own_type_handler_wins() {
+    // SEL-7: `type` steps aside for a handler the script defines.
+    let out = run(r#"
+on type pWhat
+  put "mine:" & pWhat
+end type
+type "x"
+"#);
+    assert_eq!(out, vec!["mine:x"]);
+}

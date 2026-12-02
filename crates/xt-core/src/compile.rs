@@ -90,6 +90,8 @@ pub enum Op {
     TargetRef,
     /// Push the reference to `this card`, `this stack`, or `this background`.
     ThisRef(ObjKind),
+    /// `this card of <object>`: pops the object reference (OBJ-27).
+    ThisOfRef(ObjKind),
     /// Pop the number, name, or id (for `At` and `Id`) and then the container
     /// reference (if `has_of`), and push the reference to the object found.
     FindObj {
@@ -1343,8 +1345,12 @@ impl Compiler {
             ObjSpec::Target => {
                 self.emit(Op::TargetRef);
             }
-            ObjSpec::This(kind) => {
+            ObjSpec::This(kind, None) => {
                 self.emit(Op::ThisRef(*kind));
+            }
+            ObjSpec::This(kind, Some(of)) => {
+                self.obj_spec(of);
+                self.emit(Op::ThisOfRef(*kind));
             }
             ObjSpec::Find {
                 kind,

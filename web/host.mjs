@@ -35,6 +35,11 @@ export const EFFECTS = [
   "dissolve",
   ...["wipe", "scroll", "push"].flatMap((e) => ["left", "right", "up", "down"].map((d) => `${e} ${d}`)),
   ...["barn door", "iris", "zoom"].flatMap((e) => ["open", "close"].map((d) => `${e} ${d}`)),
+  ...["left", "right", "up", "down"].map((d) => `reveal ${d}`),
+  ...["top", "center", "bottom"].map((d) => `shrink to ${d}`),
+  ...["top", "center", "bottom"].map((d) => `stretch from ${d}`),
+  "venetian blinds",
+  "checkerboard",
 ];
 
 export class BrowserHost {
