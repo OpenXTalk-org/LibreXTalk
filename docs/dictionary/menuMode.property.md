@@ -13,6 +13,8 @@ platforms: all
 
 How a menu button shows its menu: pulldown, popup, option, comboBox, tabbed, or cascade. Applies to: buttons.
 
+In a web page a pulldown, option, or comboBox menu opens below the button; a popup opens where it was clicked; a cascade shows ▸ and opens to its right; tabbed shows its items as tabs.
+
 ## Syntax
 
 ```syntax

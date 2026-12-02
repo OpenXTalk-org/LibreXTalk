@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { XtEngine } from "../crates/xt-wasm/js/xt.mjs";
-import { describe as describeView, describeWindows, findShortcut, menuTree, parseDecorations, parseRect, cssColor } from "./backend.mjs";
+import { describe as describeView, describeWindows, findShortcut, menuTree, parseDecorations, parseRect, cssColor, parsePoints, shapePath } from "./backend.mjs";
 
 const wasmBytes = await readFile(
   process.env.XT_WASM ??
@@ -432,4 +432,28 @@ set the enabled of button "Off" to false
   const off = parts.find((p) => p.name === "Off");
   assert.match(off.icon, /^data:image\/png;base64,/);
   assert.equal(parts.find((p) => p.name === "Dot").toolTip, "");
+});
+
+test("lines, polygons, curves, and regular polygons become shapes", async () => {
+  // GRC-1, GRC-2.
+  assert.deepEqual(parsePoints("10,20\n30,40\n\n50,60", 10, 20), [[[0, 0], [20, 20]], [[40, 40]]]);
+  const { e } = await engineWith(`
+create graphic "Tri"
+set the style of graphic "Tri" to "polygon"
+set the points of graphic "Tri" to "10,10" & return & "50,10" & return & "30,40"
+create graphic "Hex"
+set the style of graphic "Hex" to "regular"
+set the polySides of graphic "Hex" to 6
+create graphic "Box"
+`);
+  const parts = describeView(e.view()).parts;
+  const tri = parts.find((p) => p.name === "Tri");
+  assert.equal(tri.shape.style, "polygon");
+  // Points relative to the rect, which fits them with half a line around.
+  assert.equal(shapePath(tri.shape), "M1,1L41,1L21,31Z");
+  const hex = parts.find((p) => p.name === "Hex");
+  assert.equal(hex.shape.sides, 6);
+  assert.equal(shapePath(hex.shape).match(/[ML]/g).length, 6);
+  assert.equal(parts.find((p) => p.name === "Box").shape, undefined);
+  assert.match(shapePath({ style: "curve", pieces: [[[0, 0], [10, 10], [20, 0]]] }), /^M0,0C/);
 });
