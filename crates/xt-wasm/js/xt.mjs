@@ -195,6 +195,14 @@ export class XtEngine {
   }
 
   /**
+   * A sound the page played has ended (SND-2), so `the sound` is `done`
+   * again, unless another has started since.
+   */
+  soundDone(name) {
+    return this.#call("xt_sound_done", String(name));
+  }
+
+  /**
    * The keys held down (KEY-4): `{shift, option, command, control,
    * capsLock}` as booleans and `keys`, an array of key codes.
    */
@@ -292,6 +300,14 @@ export class XtEngine {
   #check(answer, handlers) {
     for (const text of answer.messages ?? []) handlers.message?.(text);
     if (answer.beeps) handlers.beep?.(answer.beeps);
+    // Sounds (SND-2): stop the one playing, then play the new one. The
+    // handler calls `done` when it ends, which `soundDone` reports.
+    if (answer.stopSound) handlers.stopSound?.();
+    for (const s of answer.sounds ?? []) {
+      const sound = { ...s, data: fromBase64(s.data ?? "") };
+      if (handlers.play) handlers.play(sound, () => this.soundDone(s.name));
+      else this.soundDone(s.name);
+    }
     // Warnings (WRN-1): something that is probably a mistake but not an
     // error, such as reading a chunk that doesn't exist. The browser's
     // console by default; a handler may show them elsewhere.

@@ -39,6 +39,9 @@ export class Browser {
         "--disable-gpu",
         "--no-first-run",
         "--no-default-browser-check",
+        // Sounds play without a click first, and silently (SND-2 tests).
+        "--autoplay-policy=no-user-gesture-required",
+        "--mute-audio",
         "--no-sandbox",
         `--user-data-dir=${profile}`,
         "--remote-debugging-port=0",

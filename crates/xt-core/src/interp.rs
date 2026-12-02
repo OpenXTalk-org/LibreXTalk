@@ -15,8 +15,8 @@ use std::time::Duration;
 
 use crate::ast::PartDefAst;
 use crate::ast::{
-    handler_key, BinOp, ChunkKind, DialogForm, EachWhat, Expr, FindMode, ItemProp, ObjKind,
-    Ordinal, Placement, PropHandler, SortType, StmtKind, TypeCheck, WaitUnit,
+    handler_key, BinOp, ChunkKind, ClipKind, DialogForm, EachWhat, Expr, FindMode, ItemProp,
+    ObjKind, Ordinal, Placement, PropHandler, SortType, StmtKind, TypeCheck, WaitUnit,
 };
 pub use crate::ast::{CountUnit, LaunchKind, OpenMode};
 use crate::builtins;
@@ -145,6 +145,19 @@ pub fn url_decode(text: &[u8]) -> Vec<u8> {
     out
 }
 
+/// A sound for the host to play (SND-2): a sound file's bytes (WAV, AIFF,
+/// MP3, ...; `music::sound_type` tells which), from an audioClip, a
+/// videoClip, a file, or the engine's note synthesizer.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Sound {
+    /// What `the sound` reports while it plays.
+    pub name: String,
+    pub data: Vec<u8>,
+    pub looping: bool,
+    /// From a videoClip; hosts play its sound for now.
+    pub video: bool,
+}
+
 /// What the engine needs from whatever is hosting it.
 pub trait Host {
     /// A script wrote to the message box, for example `put "Hi"`.
@@ -189,6 +202,22 @@ pub trait Host {
 
     /// Sound the alert sound `times` times (SND-1). The default does
     /// nothing: a host without sound stays quiet.
+    /// Play a sound, stopping any that plays (SND-2). The default plays
+    /// nothing, as a host with no speakers would; an error goes in `the
+    /// result`.
+    fn play(&mut self, sound: &Sound) -> Result<(), XtError> {
+        let _ = sound;
+        Ok(())
+    }
+
+    /// `play stop` (SND-2).
+    fn stop_sound(&mut self) {}
+
+    /// `the sound` (SND-2): the name of the sound playing, or `done`.
+    fn sound(&mut self) -> String {
+        "done".to_string()
+    }
+
     fn beep(&mut self, times: u32) {
         let _ = times;
     }
@@ -742,6 +771,11 @@ enum Waiting {
     CloseFile,
     /// Listing a folder for `the files` or `files(path)` (FLD-2).
     ListFolder,
+    /// Reading a sound file for `play` (SND-2).
+    PlayFile {
+        name: String,
+        looping: bool,
+    },
     /// Reading a part file for `start using file` (PRT-7).
     UsingFile {
         path: String,
@@ -771,6 +805,7 @@ impl Waiting {
             Waiting::OpenFile { .. } => "the file's contents (HostReply::Read)",
             Waiting::CloseFile => "whether it was written (HostReply::Saved)",
             Waiting::ListFolder => "the folder's names (HostReply::Read)",
+            Waiting::PlayFile { .. } => "the sound file (HostReply::Read)",
             Waiting::UsingFile { .. } => "the part file (HostReply::Read)",
             Waiting::JavaScript => "the script's value (HostReply::Script)",
             Waiting::Save { .. } => "a save result (HostReply::Saved)",
@@ -789,6 +824,7 @@ impl Waiting {
                 | (Waiting::OpenFile { .. }, HostReply::Read(_))
                 | (Waiting::CloseFile, HostReply::Saved(_))
                 | (Waiting::ListFolder, HostReply::Read(_))
+                | (Waiting::PlayFile { .. }, HostReply::Read(_))
                 | (Waiting::UsingFile { .. }, HostReply::Read(_))
                 | (Waiting::JavaScript, HostReply::Script(_))
                 | (Waiting::Save { .. }, HostReply::Saved(_))
@@ -1341,7 +1377,7 @@ impl Interpreter {
             .last()
             .is_some_and(|(depth, _)| *depth == self.frames.len())
         {
-            return self.resume_waiting();
+            return self.resume_waiting(host);
         }
         match op {
             Op::Push(s) => self.push(s),
@@ -1397,6 +1433,11 @@ impl Interpreter {
                     self.push(v);
                 }
                 // UI hints with no effect here yet, remembered (SET-3).
+                // SND-2: the sound playing, or `done`.
+                "sound" => {
+                    let s = host.sound();
+                    self.push(s);
+                }
                 // The default folder and what it holds (FLD-1, FLD-2).
                 "defaultfolder" | "directory" => {
                     let v = self.default_folder(host);
@@ -2966,6 +3007,17 @@ impl Interpreter {
             }
             Op::VisualEffect(effect) => self.pending_effect = Some(effect),
             Op::ShowEffect(effect) => self.show_effect(effect),
+            Op::PlayStop => host.stop_sound(),
+            Op::Play {
+                kind,
+                looping,
+                has_tempo,
+                has_notes,
+            } => {
+                if let Some(flow) = self.play(kind, looping, has_tempo, has_notes, host)? {
+                    return Ok(flow);
+                }
+            }
             Op::Beep(counted) => {
                 let times = if counted {
                     to_number(&self.pop()?)?.clamp(0.0, 100.0) as u32
@@ -4284,7 +4336,7 @@ impl Interpreter {
 
     /// Back at the op that is waiting: finish it if the host has replied,
     /// or keep waiting.
-    fn resume_waiting(&mut self) -> Result<Flow, XtError> {
+    fn resume_waiting(&mut self, host: &mut dyn Host) -> Result<Flow, XtError> {
         // A modal stack is waited for until it closes or stops being modal.
         if let Some((_, Waiting::Modal { stack })) = self.waits.last() {
             let stack = *stack;
@@ -4335,6 +4387,18 @@ impl Interpreter {
                 self.finish_open_file((name, path), mode, binary, encoding, read);
             }
             (Waiting::ListFolder, HostReply::Read(read)) => self.finish_list(read),
+            (Waiting::PlayFile { name, looping }, HostReply::Read(read)) => match read {
+                Ok(data) => self.start_sound(
+                    Sound {
+                        name,
+                        data,
+                        looping,
+                        video: false,
+                    },
+                    host,
+                ),
+                Err(e) => self.result = Value::from(e.message),
+            },
             (Waiting::CloseFile, HostReply::Saved(done)) => {
                 self.result = Value::from(done.err().map(|e| e.message).unwrap_or_default());
             }
@@ -6189,6 +6253,124 @@ impl Interpreter {
                 self.require_process(&what, host)?;
                 self.process_call(host, ProcessRequest::Launch { what, kind, with }, None)
             }
+        }
+    }
+
+    /// `play` (SND-2 to SND-4). The sound is, in order: an audioClip (or,
+    /// with `videoClip`, a videoClip) of that name in the current stack,
+    /// whose `text` is its sound file; with notes, or a voice the
+    /// synthesizer knows, notes played in that voice (`music`); else a
+    /// sound file, read through the host. A sound that can't be found or
+    /// played puts the reason in `the result`, as LiveCode does.
+    fn play(
+        &mut self,
+        kind: ClipKind,
+        looping: bool,
+        has_tempo: bool,
+        has_notes: bool,
+        host: &mut dyn Host,
+    ) -> Result<Option<Flow>, XtError> {
+        let notes = if has_notes { Some(self.pop()?) } else { None };
+        let tempo = if has_tempo {
+            to_number(&self.pop()?)?
+        } else {
+            crate::music::DEFAULT_TEMPO
+        };
+        let what = self.pop()?;
+        self.result = Value::default();
+        let clip_kind = match kind {
+            ClipKind::Video => ObjKind::VideoClip,
+            _ => ObjKind::AudioClip,
+        };
+        let clip = self.world.current_stack.and_then(|stack| {
+            self.world
+                .children_of_kind(stack, clip_kind)
+                .into_iter()
+                .find(|&id| {
+                    self.world
+                        .get_prop(id, "name")
+                        .is_ok_and(|n| n.eq_ignore_ascii_case(what.trim()))
+                })
+        });
+        if let Some(id) = clip {
+            let data = match self.world.get_prop_value(id, "text") {
+                Ok(v) => v.bytes().into_owned(),
+                Err(_) => Vec::new(),
+            };
+            if data.is_empty() {
+                let k = if kind == ClipKind::Video {
+                    "videoClip"
+                } else {
+                    "audioClip"
+                };
+                self.result = Value::from(format!("{k} \"{what}\" has no sound yet"));
+                return Ok(None);
+            }
+            let sound = Sound {
+                name: what,
+                data,
+                looping,
+                video: kind == ClipKind::Video,
+            };
+            self.start_sound(sound, host);
+            return Ok(None);
+        }
+        if kind != ClipKind::Any {
+            let k = if kind == ClipKind::Video {
+                "videoClip"
+            } else {
+                "audioClip"
+            };
+            self.result = Value::from(format!("no such {k} \"{what}\""));
+            return Ok(None);
+        }
+        let voice = crate::music::voice_names()
+            .iter()
+            .any(|v| v.eq_ignore_ascii_case(what.trim()));
+        if notes.is_some() || voice {
+            // A voice alone plays one middle C, as HyperCard played a
+            // sound's sample once.
+            let text = notes.unwrap_or_else(|| "c4q".to_string());
+            let notes = crate::music::parse_notes(&text, tempo)?;
+            let sound = Sound {
+                data: crate::music::render_wav(&what, &notes),
+                name: what,
+                looping,
+                video: false,
+            };
+            self.start_sound(sound, host);
+            return Ok(None);
+        }
+        // A sound file, from the default folder (FLD-1), with a file's
+        // permission (URL-3).
+        let path = self.resolve_path(&what, host);
+        self.require_url("file", &path, host)?;
+        match host.read_url(&format!("binfile:{path}")) {
+            Pending::Ready(Ok(data)) => {
+                let sound = Sound {
+                    name: what,
+                    data,
+                    looping,
+                    video: false,
+                };
+                self.start_sound(sound, host);
+                Ok(None)
+            }
+            Pending::Ready(Err(_)) => {
+                self.result = Value::from(format!("can't find sound \"{what}\""));
+                Ok(None)
+            }
+            Pending::Later => Ok(Some(self.wait_for(Waiting::PlayFile {
+                name: what,
+                looping,
+            }))),
+        }
+    }
+
+    /// Hand a sound to the host; an error goes in `the result` (SND-2).
+    fn start_sound(&mut self, sound: Sound, host: &mut dyn Host) {
+        if let Err(e) = host.play(&sound) {
+            self.result = Value::from(e.message);
         }
     }
 

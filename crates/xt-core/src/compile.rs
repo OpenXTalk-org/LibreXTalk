@@ -175,6 +175,15 @@ pub enum Op {
     ShowEffect(String),
     /// Beep, popping how many times if `true` (SND-1).
     Beep(bool),
+    /// `play`: pops the sound, then the tempo and notes if there (SND-2).
+    Play {
+        kind: ClipKind,
+        looping: bool,
+        has_tempo: bool,
+        has_notes: bool,
+    },
+    /// `play stop` (SND-2).
+    PlayStop,
     /// Set the lockScreen (SCR-1).
     LockScreen(bool),
     /// `lock` or `unlock` messages, moves, and the like (LCK-1, LCK-2).
@@ -1088,6 +1097,30 @@ impl Compiler {
                 self.expr(value);
                 self.expr(url);
                 self.emit(Op::WriteUrl { append: *append });
+            }
+            StmtKind::Play(PlayStmt::Stop) => {
+                self.emit(Op::PlayStop);
+            }
+            StmtKind::Play(PlayStmt::Sound {
+                kind,
+                what,
+                looping,
+                tempo,
+                notes,
+            }) => {
+                self.expr(what);
+                if let Some(t) = tempo {
+                    self.expr(t);
+                }
+                if let Some(n) = notes {
+                    self.expr(n);
+                }
+                self.emit(Op::Play {
+                    kind: *kind,
+                    looping: *looping,
+                    has_tempo: tempo.is_some(),
+                    has_notes: notes.is_some(),
+                });
             }
             StmtKind::Beep(times) => {
                 if let Some(t) = times {

@@ -35,4 +35,4 @@ put the loudness of audioClip "beep"
 
 ## Related
 
-[`create`](create.command.md), [`delete`](delete.command.md)
+[`create`](create.command.md), [`delete`](delete.command.md), [`play`](play.command.md)

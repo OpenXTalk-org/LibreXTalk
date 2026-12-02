@@ -162,6 +162,10 @@ export class BrowserHost {
     return {
       message: (text) => ui.message(text),
       beep: (times) => ui.beep(times),
+      // `play` (SND-2): one sound at a time; `done` tells the engine it
+      // ended, for `the sound`.
+      play: (sound, done) => (ui.play ? ui.play(sound, done) : done()),
+      stopSound: () => ui.stopSound?.(),
       // A script that waits (`wait`, the steps of `move`) shows what it
       // has done so far first, as HyperCard and LiveCode do: so a card
       // change and its visual effect are seen at once, not when the whole

@@ -30,6 +30,14 @@ class FakeUi {
   message(text) {
     this.out.push(text);
   }
+  // SND-2: remembers each sound; `end()` ends the one playing.
+  play(sound, done) {
+    this.seen.push(["play", sound.name, sound.type, sound.looping, sound.data.length]);
+    this.playing = done;
+  }
+  stopSound() {
+    this.seen.push(["stop"]);
+  }
   async answer(prompt, buttons) {
     this.seen.push(["answer", prompt, buttons]);
     return this.replies.answer ?? 0;
@@ -258,6 +266,18 @@ put the short name of this stack`);
   assert.deepEqual(ui.out, ["pear\n", "pear\napple\nfig\n", "done", "Copy"]);
   assert.equal(new TextDecoder().decode(library.readFile("list.txt")), "pear\napple\nfig\n");
   await assert.rejects(h.run('open process "ls" for read'), /does not allow running other programs/);
+});
+
+test("play gives the page a sound file, and the sound is done when it ends", async () => {
+  // SND-2.
+  const { h, ui } = await host({});
+  await h.run('play "harpsichord" tempo 120 "c4q e"\nput the sound');
+  assert.deepEqual(ui.out, ["harpsichord"]);
+  assert.deepEqual(ui.seen, [["stop"], ["play", "harpsichord", "wav", false, 44 + 22050 * 2]]);
+  ui.playing();
+  await h.run("put the sound\nplay stop");
+  assert.deepEqual(ui.out, ["harpsichord", "done"]);
+  assert.deepEqual(ui.seen.at(-1), ["stop"]);
 });
 
 test("the files lists the page's file store, which has no folders", async () => {
