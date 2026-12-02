@@ -128,6 +128,18 @@ function describePart(part, originLeft, originTop) {
     case "field":
       d.tag = "textarea";
       d.text = props.text ?? "";
+      // A styled field (STY-8): its runs, drawn as spans in an editable
+      // block instead of a plain textarea.
+      if (Array.isArray(part.runs) && part.runs.length) {
+        d.tag = "div";
+        d.runs = part.runs.map((r) => {
+          const style = r.style ?? {};
+          const text = String(r.text ?? "");
+          // A link's message carries its linkText, else its own text.
+          const isLink = style.linktext || /(^|,)link(,|$)/i.test(String(style.textstyle ?? ""));
+          return { text, css: runCss(style), link: isLink ? String(style.linktext || text) : null };
+        });
+      }
       d.readOnly = isTrue(props.locktext);
       if (props.textalign) d.style.textAlign = props.textalign;
       if (isTrue(props.dontwrap)) d.style.whiteSpace = "pre";
@@ -614,6 +626,161 @@ export function playEffect(effect, old, card) {
 }
 
 /**
+ * How a run of styled text looks (STY-8): the CSS for its font, size,
+ * styles, colors (already #RRGGBB from the engine), and shift.
+ */
+export function runCss(style) {
+  const css = {};
+  if (style.textfont) css.fontFamily = `"${String(style.textfont).replaceAll('"', "")}"`;
+  const size = Number(style.textsize);
+  if (size > 0) css.fontSize = `${size}px`;
+  const on = new Set(String(style.textstyle ?? "").toLowerCase().split(",").filter(Boolean));
+  if (on.has("bold")) css.fontWeight = "bold";
+  if (on.has("italic")) css.fontStyle = "italic";
+  const lines = [];
+  if (on.has("underline") || on.has("link")) lines.push("underline");
+  if (on.has("strikeout")) lines.push("line-through");
+  if (lines.length) css.textDecoration = lines.join(" ");
+  if (on.has("box")) css.boxShadow = "inset 0 0 0 1px currentColor";
+  if (on.has("threedbox")) css.border = "2px outset";
+  if (on.has("condensed")) css.letterSpacing = "-0.05em";
+  if (on.has("expanded")) css.letterSpacing = "0.12em";
+  if (style.forecolor) css.color = style.forecolor;
+  else if (on.has("link")) css.color = "var(--xt-link, #2a5db0)";
+  if (style.backcolor) css.backgroundColor = style.backcolor;
+  const shift = Number(style.textshift);
+  // A positive shift lowers the text, a negative one raises it.
+  if (shift) css.verticalAlign = `${-shift}px`;
+  return css;
+}
+
+/**
+ * Fill an editable block with a styled field's runs (STY-8), and give it a
+ * textarea's `value`, `selectionStart`, `selectionEnd`,
+ * `setSelectionRange`, `readOnly`, and `disabled`, so the field code works
+ * on it unchanged. Its text is plain text nodes in spans (white-space:
+ * pre-wrap keeps line breaks), so `value` is its textContent; nothing from
+ * the stack is ever read as HTML.
+ */
+function styledField(doc, el, runs) {
+  el.classList.add("xt-styled");
+  el.setAttribute("role", "textbox");
+  el.setAttribute("aria-multiline", "true");
+  el.tabIndex = 0;
+  for (const run of runs) {
+    const span = doc.createElement("span");
+    span.textContent = run.text;
+    Object.assign(span.style, run.css);
+    if (run.link !== null && run.link !== undefined) span.dataset.link = run.link;
+    el.append(span);
+  }
+  // A last empty line shows only with something after it.
+  if (runs.at(-1)?.text.endsWith("\n")) el.append(doc.createElement("br"));
+  const texts = () => {
+    const walker = doc.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    const out = [];
+    while (walker.nextNode()) out.push(walker.currentNode);
+    return out;
+  };
+  // A DOM position as an offset in the text, in UTF-16 units as a
+  // textarea counts.
+  const offsetOf = (node, offset) => {
+    if (!el.contains(node)) return null;
+    let at = 0;
+    if (node.nodeType !== 3) {
+      const before = [...node.childNodes].slice(0, offset);
+      for (const n of texts()) {
+        if (before.some((b) => b === n || b.contains(n))) at += n.data.length;
+        else if (node.contains(n) || !el.contains(n)) continue;
+        else if (n.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING) at += n.data.length;
+      }
+      return at;
+    }
+    for (const n of texts()) {
+      if (n === node) return at + offset;
+      at += n.data.length;
+    }
+    return at;
+  };
+  const positionOf = (offset) => {
+    let left = offset;
+    const all = texts();
+    for (const n of all) {
+      if (left <= n.data.length) return [n, left];
+      left -= n.data.length;
+    }
+    const last = all.at(-1);
+    return last ? [last, last.data.length] : [el, 0];
+  };
+  const range = () => {
+    const sel = doc.getSelection?.();
+    if (!sel || !sel.rangeCount) return null;
+    const r = sel.getRangeAt(0);
+    const a = offsetOf(r.startContainer, r.startOffset);
+    const b = offsetOf(r.endContainer, r.endOffset);
+    return a === null || b === null ? null : [a, b];
+  };
+  let disabled = false;
+  Object.defineProperties(el, {
+    value: {
+      get: () => el.textContent,
+      set: (v) => {
+        el.textContent = v;
+      },
+    },
+    selectionStart: { get: () => range()?.[0] ?? 0 },
+    selectionEnd: { get: () => range()?.[1] ?? 0 },
+    readOnly: {
+      get: () => el.contentEditable !== "true",
+      set: (v) => {
+        el.contentEditable = v || disabled ? "false" : "true";
+      },
+    },
+    disabled: {
+      get: () => disabled,
+      set: (v) => {
+        disabled = Boolean(v);
+        el.setAttribute("aria-disabled", String(disabled));
+        if (disabled) el.contentEditable = "false";
+      },
+    },
+  });
+  el.setSelectionRange = (a, b) => {
+    const sel = doc.getSelection?.();
+    if (!sel) return;
+    const r = doc.createRange();
+    r.setStart(...positionOf(a));
+    r.setEnd(...positionOf(b));
+    sel.removeAllRanges();
+    sel.addRange(r);
+  };
+  // Typing goes into the text node at the caret, so the new text takes
+  // the style it is typed into, as the engine also says (STY-2).
+  el.insertTyped = (typed) => {
+    const [a, b] = range() ?? [el.textContent.length, el.textContent.length];
+    const r = doc.createRange();
+    r.setStart(...positionOf(a));
+    r.setEnd(...positionOf(b));
+    r.deleteContents();
+    const [node, at] = positionOf(a);
+    if (node.nodeType === 3) node.insertData(at, typed);
+    else el.append(doc.createTextNode(typed));
+    el.setSelectionRange(a + typed.length, a + typed.length);
+  };
+  // No rich text comes in: pasting and dropping give plain text, and the
+  // browser's own bold and italic shortcuts do nothing.
+  el.addEventListener("beforeinput", (e) => {
+    if (e.inputType.startsWith("format") || e.inputType === "insertFromDrop") e.preventDefault();
+  });
+  el.addEventListener("paste", (e) => {
+    e.preventDefault();
+    if (el.readOnly) return;
+    el.insertTyped(e.clipboardData?.getData("text/plain") ?? "");
+    el.dispatchEvent(new Event("input"));
+  });
+}
+
+/**
  * A graphic's points (GRC-2): `x,y` lines in card coordinates, made
  * relative to its top left; an empty line starts a new piece.
  */
@@ -730,6 +897,8 @@ function selectedField(view) {
 
 /** The locked field the left button went down on, by reference. */
 let pressedField = null;
+/** The link pressed in a locked field (STY-8), until the release. */
+let pressedLink = null;
 
 /** Where an event happened, relative to its card's top-left corner. */
 function cardPoint(el, e) {
@@ -902,9 +1071,13 @@ function fieldMessages(el, ref, events) {
     // Type it into the field as it is now (a redraw may have replaced it).
     const field = el.isConnected ? el : el.ownerDocument.querySelector(`[data-ref="${CSS.escape(ref)}"]`);
     if (!field) return;
-    const [a, b] = [field.selectionStart, field.selectionEnd];
-    field.value = field.value.slice(0, a) + typed + field.value.slice(b);
-    field.setSelectionRange(a + typed.length, a + typed.length);
+    if (field.insertTyped) {
+      field.insertTyped(typed);
+    } else {
+      const [a, b] = [field.selectionStart, field.selectionEnd];
+      field.value = field.value.slice(0, a) + typed + field.value.slice(b);
+      field.setSelectionRange(a + typed.length, a + typed.length);
+    }
     events.set(ref, "text", field.value);
   });
 }
@@ -1382,7 +1555,25 @@ function build(doc, d, events) {
       if (d.shape) buildShape(doc, el, d.shape);
       break;
     case "field":
-      el.value = d.text;
+      if (d.runs) {
+        styledField(doc, el, d.runs);
+        // Clicking link text in a locked field sends linkClicked with the
+        // link (STY-8), as LiveCode does: on the release, after a press on
+        // the same link (remembered apart from the element, which a redraw
+        // may replace in between, as for a locked field's mouseUp).
+        el.addEventListener("pointerdown", (e) => {
+          const span = e.target.closest?.("[data-link]");
+          pressedLink = e.button === 0 && span && el.readOnly ? { ref: d.ref, link: span.dataset.link } : null;
+        });
+        el.addEventListener("pointerup", (e) => {
+          const span = e.target.closest?.("[data-link]");
+          const pressed = pressedLink;
+          pressedLink = null;
+          if (pressed && span && pressed.ref === d.ref && pressed.link === span.dataset.link) {
+            events.send(d.ref, "linkClicked", [pressed.link]);
+          }
+        });
+      } else el.value = d.text;
       el.readOnly = d.readOnly;
       el.disabled = !d.enabled;
       el.addEventListener("input", () => events.set(d.ref, "text", el.value));

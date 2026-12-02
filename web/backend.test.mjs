@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { XtEngine } from "../crates/xt-wasm/js/xt.mjs";
-import { describe as describeView, describeWindows, findShortcut, menuTree, parseDecorations, parseRect, cssColor, parsePoints, shapePath } from "./backend.mjs";
+import { describe as describeView, describeWindows, findShortcut, menuTree, parseDecorations, parseRect, cssColor, parsePoints, shapePath, runCss } from "./backend.mjs";
 
 const wasmBytes = await readFile(
   process.env.XT_WASM ??
@@ -456,4 +456,26 @@ create graphic "Box"
   assert.equal(shapePath(hex.shape).match(/[ML]/g).length, 6);
   assert.equal(parts.find((p) => p.name === "Box").shape, undefined);
   assert.match(shapePath({ style: "curve", pieces: [[[0, 0], [10, 10], [20, 0]]] }), /^M0,0C/);
+});
+
+test("a styled field's runs become styled spans", async () => {
+  // STY-8.
+  const { e } = await engineWith(`
+create field "F"
+set the htmlText of field "F" to "<p>a <b>b</b> <font color='red'>c</font> <a href='x'>d</a></p>"
+create field "Plain"
+`);
+  const parts = describeView(e.view()).parts;
+  const f = parts.find((p) => p.name === "F");
+  assert.equal(f.tag, "div");
+  assert.deepEqual(f.runs.map((r) => r.text), ["a ", "b", " ", "c", " ", "d"]);
+  assert.equal(f.runs[1].css.fontWeight, "bold");
+  // Colors arrive as #RRGGBB, never as names.
+  assert.equal(f.runs[3].css.color, "#FF0000");
+  assert.equal(f.runs[5].link, "x");
+  assert.equal(parts.find((p) => p.name === "Plain").tag, "textarea");
+  assert.deepEqual(runCss({ textshift: "-4", textstyle: "underline,strikeout" }), {
+    textDecoration: "underline line-through",
+    verticalAlign: "4px",
+  });
 });

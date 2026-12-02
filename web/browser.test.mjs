@@ -78,6 +78,36 @@ set the script of button "Read" to "on mouseUp; put field 1; end mouseUp"
   await waitForMessage(page, "typed in Chrome");
 });
 
+test("a styled field is drawn styled, and typing keeps its styles", { skip }, async () => {
+  // STY-8.
+  const page = await pageWith(`
+create field "Notes"
+set the rect of field "Notes" to "20,20,260,80"
+set the htmlText of field "Notes" to "<p>a <b>bold</b> word</p>"
+create button "Read"
+set the rect of button "Read" to "20,100,140,128"
+set the script of button "Read" to "on mouseUp; put the htmlText of field 1; end mouseUp"
+select after char 6 of field "Notes"
+`);
+  assert.equal(await page.eval(`document.querySelector(".xt-field b, .xt-field span[style*=bold]")?.textContent`), "bold");
+  await page.type("er");
+  await page.click(".xt-button");
+  await waitForMessage(page, "<p>a <b>bolder</b> word</p>");
+});
+
+test("clicking link text in a locked field sends linkClicked", { skip }, async () => {
+  const page = await pageWith(`
+create field "Help"
+set the rect of field "Help" to "20,20,260,80"
+put "see the docs" into field "Help"
+set the linkText of word 3 of field "Help" to "docs.html"
+set the lockText of field "Help" to true
+set the script of field "Help" to "on linkClicked pLink; put clicked && pLink; end linkClicked"
+`);
+  await page.click({ selector: ".xt-field [data-link]", text: "docs" });
+  await waitForMessage(page, "clicked docs.html");
+});
+
 test("a menubar menu opens and its item sends menuPick", { skip }, async () => {
   const page = await pageWith(`
 create menu "Fun"
