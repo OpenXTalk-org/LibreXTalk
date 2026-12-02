@@ -659,9 +659,33 @@ mod oxt_samples {
     }
 
     #[test]
+    fn oxt_tooltips_are_kept() {
+        // TIP-1: button-plain with a tooltip added the way OpenXTalk writes
+        // one: flag bit 12 in the word before the rect, then the text, a
+        // u16 length and UTF-8, right after the rect.
+        let path = format!(
+            "{}/tests/oxt/button-plain.oxtstack",
+            env!("CARGO_MANIFEST_DIR")
+        );
+        let mut bytes = std::fs::read(path).unwrap();
+        let rect = [0x00, 0x40, 0x00, 0x70, 0x00, 0x80, 0x00, 0x20];
+        let at = bytes.windows(8).position(|w| w == rect).unwrap();
+        bytes[at - 2] |= 0x10;
+        let tip = "Saves the card ✓";
+        let mut field = (tip.len() as u16).to_be_bytes().to_vec();
+        field.extend_from_slice(tip.as_bytes());
+        bytes.splice(at + 8..at + 8, field);
+        let stack = decode(&bytes).unwrap();
+        assert_eq!(prop(control(&stack), "tooltip"), Some(tip));
+        assert!(stack.notes.is_empty(), "{:?}", stack.notes);
+    }
+
+    #[test]
     fn oxt_samples_note_what_is_not_kept() {
         assert!(sample("field-bold").notes[0].contains("Styled text"));
         assert!(sample("button-icon").notes[0].contains("icons"));
+        // The icon is kept (ICN-1), so it shows once its image is around.
+        assert_eq!(prop(control(&sample("button-icon")), "icon"), Some("200"));
         assert!(sample("graphic-dashes").notes[0].contains("Dashed"));
         assert!(sample("image-angle").notes[0].contains("rotation"));
         assert!(sample("button-plain").notes.is_empty());

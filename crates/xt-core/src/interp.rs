@@ -5676,6 +5676,36 @@ impl Interpreter {
         Ok(Value::from(Array::from_list(parts)))
     }
 
+    /// An image's picture as a `data:` address (BIN-9), if it holds one.
+    fn image_src(&self, image: ObjId) -> Option<String> {
+        let Some(Value::Data(data)) = self.world.get(image)?.props.get("text") else {
+            return None;
+        };
+        let bytes = data.as_bytes();
+        let mime = crate::base64::image_type(bytes)?;
+        let coded: String = crate::base64::encode(bytes)
+            .chars()
+            .filter(|c| !c.is_whitespace())
+            .collect();
+        Some(format!("data:{mime};base64,{coded}"))
+    }
+
+    /// The image with id `n` for an icon of `owner` (ICN-1): in the
+    /// owner's own stack first, then in the other stacks, as LiveCode
+    /// looks icons up (as remembered).
+    fn image_by_id(&self, owner: ObjId, n: i64) -> Option<ObjId> {
+        let home = self.world.stack_of(owner);
+        home.into_iter()
+            .chain(
+                self.world
+                    .stacks
+                    .iter()
+                    .copied()
+                    .filter(|s| Some(*s) != home),
+            )
+            .find_map(|stack| self.world.find_by_id(ObjKind::Image, n, Some(stack)))
+    }
+
     fn view_of(&self, id: ObjId, with_parts: bool, dark: &Look) -> Result<Value, XtError> {
         let obj = self.world.get(id).ok_or_else(object_gone)?;
         let mut item = Array::new();
@@ -5698,16 +5728,35 @@ impl Interpreter {
         // An image's picture goes to the backend as a `data:` address, not
         // as bytes in the view (BIN-9).
         if obj.kind == ObjKind::Image {
-            if let Some(Value::Data(data)) = obj.props.get("text") {
-                let bytes = data.as_bytes();
-                if let Some(mime) = crate::base64::image_type(bytes) {
-                    let coded: String = crate::base64::encode(bytes)
-                        .chars()
-                        .filter(|c| !c.is_whitespace())
-                        .collect();
-                    item.set("src", Value::from(format!("data:{mime};base64,{coded}")));
+            if let Some(src) = self.image_src(id) {
+                item.set("src", Value::from(src));
+            }
+            props.remove("text");
+        }
+        // A button's icons (ICN-1): each one's picture, found by image id.
+        if obj.kind == ObjKind::Button {
+            let mut icons = Array::new();
+            for prop in [
+                "icon",
+                "armedicon",
+                "hiliteicon",
+                "disabledicon",
+                "visitedicon",
+            ] {
+                let n = self.world.get_prop(id, prop)?;
+                if let Some(src) = n
+                    .trim()
+                    .parse::<i64>()
+                    .ok()
+                    .filter(|n| *n > 0)
+                    .and_then(|n| self.image_by_id(id, n))
+                    .and_then(|image| self.image_src(image))
+                {
+                    icons.set(prop, Value::from(src));
                 }
-                props.remove("text");
+            }
+            if !icons.is_empty() {
+                item.set("icons", Value::from(icons));
             }
         }
         item.set("props", Value::from(props));
