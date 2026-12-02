@@ -26,7 +26,7 @@ if [ -z "$base" ] || [ "$base" = "0000000000000000000000000000000000000000" ] \
   say false "no base commit to compare with"; exit 0
 fi
 
-MACOS_PATHS='^(crates/xt-cli/src/system_colors\.rs|apps/xt-app/|\.github/scripts/needs-macos\.sh|tools/standalone\.mjs)'
+MACOS_PATHS='^(crates/xt-cli/src/system_colors\.rs|apps/xt-app/|tools/standalone\.mjs)'
 MACOS_WORDS='target_os *= *"macos"|target_vendor *= *"apple"|osascript|NSColor|NSView|NSWindow|WKWebView|AppKit|Info\.plist|\.app/Contents|codesign|notariz|sw_vers|defaults read'
 
 changed=$(git diff --name-only "$base" "$head")
@@ -37,7 +37,9 @@ if [ -n "$hit" ]; then
   say true "changes $hit"; exit 0
 fi
 # Changed lines of code only: docs talk about macOS all the time.
-lines=$(git diff -U0 "$base" "$head" -- . ':(exclude)docs/**' ':(exclude)*.md' | grep -E '^[+-][^+-]' || true)
+# This script is left out: its word list names those things itself.
+lines=$(git diff -U0 "$base" "$head" -- . ':(exclude)docs/**' ':(exclude)*.md' \
+  ':(exclude).github/scripts/needs-macos.sh' | grep -E '^[+-][^+-]' || true)
 if grep -Ei "$MACOS_WORDS" <<<"$lines" >/dev/null; then
   say true "a changed line mentions macOS-only code"; exit 0
 fi
