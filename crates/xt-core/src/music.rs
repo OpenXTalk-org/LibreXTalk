@@ -14,8 +14,9 @@
 
 use crate::error::XtError;
 
-/// HyperCard's default tempo, in quarter notes a minute (Provisional).
-pub const DEFAULT_TEMPO: f64 = 200.0;
+/// HyperCard's default tempo, in quarter notes a minute (confirmed by the
+/// maintainer, 2026-12-02).
+pub const DEFAULT_TEMPO: f64 = 120.0;
 
 /// One note: a MIDI number (none for a rest) and its length in seconds.
 #[derive(Debug, Clone, Copy, PartialEq)]

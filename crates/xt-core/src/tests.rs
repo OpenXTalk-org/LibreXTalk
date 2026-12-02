@@ -8478,7 +8478,7 @@ play "chime"
 put the sound
 play stop
 put the sound
-play "harpsichord" tempo 120 "c4q e g c5h"
+play "harpsichord" "c4q e g c5h"
 play "flute" looping
 play audioClip "chime" looping
 play "ding.wav"
@@ -8522,7 +8522,8 @@ put the result
         ]
     );
     assert_eq!(disk.sounds[0].data, vec![1, 2]);
-    // The notes became a WAV: 0.5 + 0.5 + 0.5 + 1 seconds at 120.
+    // The notes became a WAV: 0.5 + 0.5 + 0.5 + 1 seconds at the default
+    // tempo, 120 (SND-3).
     assert_eq!(crate::music::sound_type(&disk.sounds[1].data), "wav");
     assert_eq!(disk.sounds[1].data.len(), 44 + (22_050 * 5 / 2) * 2);
     // A bad note is an error a script can catch.
