@@ -241,6 +241,30 @@ set the script of button "B" to "on mouseEnter; put enter; end mouseEnter" & ret
   assert.ok(Math.abs(x - 80) <= 2 && Math.abs(y - 34) <= 2, shown[2]);
 });
 
+test("an autoHilite button shows itself pressed while the mouse is down", { skip }, async () => {
+  const page = await pageWith(`
+create button "Plain"
+set the rect of button "Plain" to "20,20,140,48"
+create button "Still"
+set the rect of button "Still" to "20,60,140,88"
+set the autoHilite of button "Still" to false
+`);
+  const background = (name) =>
+    page.eval(`getComputedStyle(document.querySelector('.xt-button[title="${name}"]')).backgroundColor`);
+  const centre = (name) =>
+    page.eval(`(() => { const r = document.querySelector('.xt-button[title="${name}"]').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+  for (const [name, changes] of [["Plain", true], ["Still", false]]) {
+    const before = await background(name);
+    const [x, y] = await centre(name);
+    await page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
+    await page.mouse("mousePressed", x, y);
+    const pressed = await background(name);
+    await page.mouse("mouseReleased", x, y);
+    assert.equal(pressed !== before, changes, `${name}: ${before} -> ${pressed}`);
+    assert.equal(await background(name), before, `${name} after release`);
+  }
+});
+
 test("a keyDown handler can refuse keys, and passed keys are typed", { skip }, async () => {
   const page = await pageWith(`
 create field "F"

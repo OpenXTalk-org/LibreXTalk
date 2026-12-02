@@ -112,6 +112,12 @@ button:disabled { opacity: .5; cursor: default; }
 .xt-part { position: absolute; box-sizing: border-box; margin: 0; font: 13px system-ui, -apple-system, "Segoe UI", sans-serif; }
 .xt-button:not(label) { border: 1px solid #b8b8be; border-radius: 6px; background: #f6f6f8; color: #1d1d1f; padding: 0 6px; }
 .xt-button.xt-hilite { background: var(--accent); color: var(--accent-text); }
+/* autoHilite: pressed while the mouse is down. The engine's colors are
+   inline (THM-5), so this needs !important to show over them. */
+.xt-button.xt-autohilite:not(:disabled):active {
+  background: var(--xt-pressed, var(--accent)) !important;
+  color: var(--accent-text) !important;
+}
 label.xt-button { display: flex; align-items: center; gap: 4px; }
 .xt-field { border: 1px solid #b8b8be; border-radius: 3px; background: #ffffff; color: #1d1d1f; padding: 3px; resize: none; }
 .xt-field::selection { background: var(--xt-selection, Highlight); }

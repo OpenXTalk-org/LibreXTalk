@@ -49,6 +49,8 @@ set the visible of graphic "Dot" to false
   assert.equal(byName.Agree.tag, "label");
   assert.equal(byName.Agree.input, "checkbox");
   assert.equal(byName.Agree.checked, true);
+  // Push buttons highlight while pressed unless autoHilite is false.
+  assert.equal(byName.Go.autoHilite, true);
   assert.equal(byName.Notes.tag, "textarea");
   assert.equal(byName.Notes.text, "hello");
   assert.equal(byName.Notes.readOnly, true);
@@ -59,6 +61,19 @@ set the visible of graphic "Dot" to false
   // The engine resolves every color to hex (THM-5).
   assert.equal(byName.Dot.style.background, "#FF0000");
   assert.equal(byName.Dot.visible, false);
+});
+
+test("autoHilite: push buttons show a press unless it is false", async () => {
+  const { e } = await engineWith(`
+create button "Plain"
+create button "Still"
+set the autoHilite of button "Still" to false
+`);
+  const byName = Object.fromEntries(describeView(e.view()).parts.map((p) => [p.name, p]));
+  assert.equal(byName.Plain.autoHilite, true);
+  assert.equal(byName.Still.autoHilite, false);
+  // The pressed color is the button's hilite color, from the theme.
+  assert.match(byName.Plain.vars["--xt-pressed"], /^#[0-9A-F]{6}/i);
 });
 
 test("a group holds its parts, placed relative to it", async () => {
