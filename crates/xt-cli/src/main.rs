@@ -261,20 +261,40 @@ impl Host for StdoutHost {
 
     /// `the files` and `the folders` (FLD-2): the real folder's names,
     /// sorted, one a line.
-    fn list_folder(&mut self, path: &str, folders: bool) -> Pending<Result<Vec<u8>, XtError>> {
+    fn list_folder(
+        &mut self,
+        path: &str,
+        folders: bool,
+        detailed: bool,
+    ) -> Pending<Result<Vec<u8>, XtError>> {
         let result = (|| {
             // LiveCode's words, so a script can test for them.
             let entries =
                 fs::read_dir(local_path(path)).map_err(|_| XtError::new("can't open directory"))?;
-            let mut names: Vec<String> = entries
+            // A link counts as what it points to, as `there is a file`
+            // sees it.
+            let mut found: Vec<(String, fs::Metadata)> = entries
                 .filter_map(Result::ok)
-                // A link counts as what it points to, as `there is a file`
-                // sees it.
-                .filter(|e| fs::metadata(e.path()).is_ok_and(|m| m.is_dir() == folders))
-                .map(|e| e.file_name().to_string_lossy().into_owned())
+                .filter_map(|e| {
+                    Some((
+                        e.file_name().to_string_lossy().into_owned(),
+                        fs::metadata(e.path()).ok()?,
+                    ))
+                })
+                .filter(|(_, m)| m.is_dir() == folders)
                 .collect();
-            names.sort_by_key(|n| n.to_lowercase());
-            Ok(names.join("\n").into_bytes())
+            found.sort_by_key(|(n, _)| n.to_lowercase());
+            let lines: Vec<String> = found
+                .into_iter()
+                .map(|(name, meta)| {
+                    if detailed {
+                        file_info(name, &meta).line()
+                    } else {
+                        name
+                    }
+                })
+                .collect();
+            Ok(lines.join("\n").into_bytes())
         })();
         result.into()
     }
@@ -837,6 +857,34 @@ fn main() {
             print_usage();
             process::exit(2);
         }
+    }
+}
+
+/// One line of `the detailed files` (FLD-3) from what the system knows.
+fn file_info(name: String, meta: &fs::Metadata) -> xt_core::FileInfo {
+    use std::time::{SystemTime, UNIX_EPOCH};
+    let secs = |t: std::io::Result<SystemTime>| {
+        t.ok()
+            .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+            .map(|d| d.as_secs())
+    };
+    #[cfg(unix)]
+    let (owner, group, permissions) = {
+        use std::os::unix::fs::MetadataExt;
+        (Some(meta.uid()), Some(meta.gid()), Some(meta.mode()))
+    };
+    #[cfg(not(unix))]
+    let (owner, group, permissions) = (None, None, None);
+    xt_core::FileInfo {
+        name,
+        size: (!meta.is_dir()).then_some(meta.len()),
+        created: secs(meta.created()),
+        modified: secs(meta.modified()),
+        accessed: secs(meta.accessed()),
+        owner,
+        group,
+        permissions,
+        ..Default::default()
     }
 }
 

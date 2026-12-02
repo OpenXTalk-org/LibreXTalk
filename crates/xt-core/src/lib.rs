@@ -33,9 +33,10 @@ mod tests;
 pub use ast::*;
 pub use error::XtError;
 pub use interp::{
-    format_number, take_amount, url_parts, CountUnit, DialogRequest, Host, HostEvent, HostReply,
-    Interpreter, LaunchKind, Modifiers, NativeFn, OpenMode, Pending, ProcessCall, ProcessRequest,
-    ReadAmount, SocketCall, SocketRequest, Status, StreamReply, Warning,
+    format_number, take_amount, url_decode, url_encode, url_parts, CountUnit, DialogRequest,
+    FileInfo, Host, HostEvent, HostReply, Interpreter, LaunchKind, Modifiers, NativeFn, OpenMode,
+    Pending, ProcessCall, ProcessRequest, ReadAmount, SocketCall, SocketRequest, Status,
+    StreamReply, Warning,
 };
 pub use objects::PartNode;
 
@@ -50,7 +51,15 @@ pub mod names {
     /// `files(path)`), lowercase. Not in `builtin_functions`, so the parser
     /// treats their words as it does any other name (a variable `files`).
     pub fn engine_functions() -> &'static [&'static str] {
-        &["shell", "hostinfo", "value", "files", "folders"]
+        &[
+            "shell",
+            "hostinfo",
+            "value",
+            "files",
+            "folders",
+            "urlencode",
+            "urldecode",
+        ]
     }
     /// The built-in object properties, lowercase.
     pub fn properties() -> Vec<String> {

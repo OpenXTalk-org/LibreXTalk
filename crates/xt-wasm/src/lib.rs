@@ -256,13 +256,20 @@ impl Host for WebHost {
     }
 
     /// The page lists its files (FLD-2): `{"kind": "listFolder", "path",
-    /// "folders"}`, answered with the names, one a line, as data
+    /// "folders", "detailed"}`, answered with the names (or detailed lines,
+    /// FLD-3), one a line, as data
     /// (`xt_reply_data`), or `xt_reply_failed`.
-    fn list_folder(&mut self, path: &str, folders: bool) -> Pending<Result<Vec<u8>, XtError>> {
+    fn list_folder(
+        &mut self,
+        path: &str,
+        folders: bool,
+        detailed: bool,
+    ) -> Pending<Result<Vec<u8>, XtError>> {
         self.later(Json::object([
             ("kind", Json::from("listFolder")),
             ("path", Json::from(path)),
             ("folders", Json::Raw(folders.to_string())),
+            ("detailed", Json::Raw(detailed.to_string())),
         ]))
     }
 

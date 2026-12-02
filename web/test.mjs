@@ -267,8 +267,9 @@ test("the files lists the page's file store, which has no folders", async () => 
 put "w" into url "file:written.txt"
 put "[" & the defaultFolder & "]"
 put the files
-put "[" & the folders & "]"`);
-  assert.deepEqual(ui.out, ["[]", "pick.txt\nwritten.txt", "[]"]);
+put "[" & the folders & "]"
+put item 1 to 2 of line 2 of the detailed files`);
+  assert.deepEqual(ui.out, ["[]", "pick.txt\nwritten.txt", "[]", "written.txt,1"]);
 });
 
 test("a web address is fetched, within the browser's own rules", async () => {

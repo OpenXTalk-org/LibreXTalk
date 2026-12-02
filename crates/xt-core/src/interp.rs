@@ -52,6 +52,99 @@ pub struct Warning {
     pub line: Option<usize>,
 }
 
+/// One line of `the detailed files` (FLD-3), as remembered from LiveCode's
+/// documentation (check against OXT's): eleven items, comma-separated,
+/// unknown ones empty.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct FileInfo {
+    /// The name, written URL-encoded (`urlEncode`), so a comma in it can't
+    /// split the line.
+    pub name: String,
+    /// Bytes; none for a folder.
+    pub size: Option<u64>,
+    /// The resource fork's bytes, where there is one (classic Mac OS).
+    pub resource_size: Option<u64>,
+    /// Seconds since 1970 (as `the seconds`).
+    pub created: Option<u64>,
+    pub modified: Option<u64>,
+    pub accessed: Option<u64>,
+    pub backed_up: Option<u64>,
+    pub owner: Option<u32>,
+    pub group: Option<u32>,
+    /// Unix permission bits, written as three octal digits (`644`).
+    pub permissions: Option<u32>,
+    /// The classic Mac creator and type, eight characters.
+    pub creator_type: Option<String>,
+}
+
+impl FileInfo {
+    /// The line: name, size, resource fork size, created, modified,
+    /// accessed, backed up, owner, group, permissions, creator and type.
+    pub fn line(&self) -> String {
+        fn n<T: ToString>(v: &Option<T>) -> String {
+            v.as_ref().map(|v| v.to_string()).unwrap_or_default()
+        }
+        [
+            url_encode(self.name.as_bytes()),
+            n(&self.size),
+            n(&self.resource_size),
+            n(&self.created),
+            n(&self.modified),
+            n(&self.accessed),
+            n(&self.backed_up),
+            n(&self.owner),
+            n(&self.group),
+            self.permissions
+                .map(|p| format!("{:03o}", p & 0o777))
+                .unwrap_or_default(),
+            self.creator_type.clone().unwrap_or_default(),
+        ]
+        .join(",")
+    }
+}
+
+/// `urlEncode` (URL-6): letters, digits, and `-`, `.`, `_`, `*` stay; a
+/// space becomes `+`; every other byte `%XX`, as an HTML form sends text.
+/// (LiveCode's set of kept characters, as remembered; check.)
+pub fn url_encode(bytes: &[u8]) -> String {
+    let mut out = String::with_capacity(bytes.len());
+    for &b in bytes {
+        match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'*' => {
+                out.push(b as char)
+            }
+            b' ' => out.push('+'),
+            _ => out.push_str(&format!("%{b:02X}")),
+        }
+    }
+    out
+}
+
+/// `urlDecode` (URL-6): `+` is a space and `%XX` a byte; a `%` without
+/// two hex digits stays as it is.
+pub fn url_decode(text: &[u8]) -> Vec<u8> {
+    let hex = |b: u8| (b as char).to_digit(16);
+    let mut out = Vec::with_capacity(text.len());
+    let mut i = 0;
+    while i < text.len() {
+        match text[i] {
+            b'+' => out.push(b' '),
+            // Two more bytes are there to read.
+            b'%' if i + 2 < text.len() => match (hex(text[i + 1]), hex(text[i + 2])) {
+                (Some(h), Some(l)) => {
+                    out.push((h * 16 + l) as u8);
+                    i += 3;
+                    continue;
+                }
+                _ => out.push(b'%'),
+            },
+            b => out.push(b),
+        }
+        i += 1;
+    }
+    out
+}
+
 /// What the engine needs from whatever is hosting it.
 pub trait Host {
     /// A script wrote to the message box, for example `put "Hi"`.
@@ -218,10 +311,15 @@ pub trait Host {
     }
 
     /// The names in a folder, one per line, sorted (FLD-2): its files, or
-    /// with `folders` its folders, never `.` or `..`. The default can't
-    /// list folders.
-    fn list_folder(&mut self, path: &str, folders: bool) -> Pending<Result<Vec<u8>, XtError>> {
-        let _ = (path, folders);
+    /// with `folders` its folders, never `.` or `..`. With `detailed`, each
+    /// line is `FileInfo::line` (FLD-3). The default can't list folders.
+    fn list_folder(
+        &mut self,
+        path: &str,
+        folders: bool,
+        detailed: bool,
+    ) -> Pending<Result<Vec<u8>, XtError>> {
+        let _ = (path, folders, detailed);
         Pending::Ready(Err(XtError::new("Folders can't be listed here")))
     }
 
@@ -1304,9 +1402,11 @@ impl Interpreter {
                     let v = self.default_folder(host);
                     self.push(v);
                 }
-                "files" | "folders" => {
+                "files" | "folders" | "detailedfiles" | "detailedfolders" => {
                     let path = self.default_folder(host);
-                    if let Some(flow) = self.list_folder(&path, name == "folders", host)? {
+                    let folders = name.ends_with("folders");
+                    let detailed = name.starts_with("detailed");
+                    if let Some(flow) = self.list_folder(&path, folders, detailed, host)? {
                         return Ok(flow);
                     }
                 }
@@ -3203,7 +3303,7 @@ impl Interpreter {
                         _ => self.default_folder(host),
                     };
                     let folders = name.eq_ignore_ascii_case("folders");
-                    self.call_wait = self.list_folder(&path, folders, host)?;
+                    self.call_wait = self.list_folder(&path, folders, false, host)?;
                     return Ok(());
                 }
                 if wants_value && name.eq_ignore_ascii_case("shell") {
@@ -6139,10 +6239,11 @@ impl Interpreter {
         &mut self,
         path: &str,
         folders: bool,
+        detailed: bool,
         host: &mut dyn Host,
     ) -> Result<Option<Flow>, XtError> {
         self.require_url("file", path, host)?;
-        match host.list_folder(path, folders) {
+        match host.list_folder(path, folders, detailed) {
             Pending::Ready(read) => {
                 self.finish_list(read);
                 Ok(None)
@@ -6607,6 +6708,17 @@ fn binary_function(name: &str, args: &[Value]) -> Result<Option<Value>, XtError>
         "base64decode" => {
             want(1)?;
             Value::from(crate::base64::decode(args[0].text())?)
+        }
+        // URL-6: on bytes, so text goes as one byte a character when it
+        // can (BIN-3); decoding gives data, which `textDecode` turns into
+        // UTF-8 text.
+        "urlencode" => {
+            want(1)?;
+            Value::from(url_encode(&args[0].bytes()))
+        }
+        "urldecode" => {
+            want(1)?;
+            Value::from(url_decode(&args[0].bytes()))
         }
         "binaryencode" => {
             if args.is_empty() {

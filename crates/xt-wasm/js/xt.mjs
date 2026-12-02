@@ -253,10 +253,12 @@ export class XtEngine {
       }
       case "listFolder": {
         // The names in a folder, one a line (FLD-2): a handler gives an
-        // array of names.
+        // array of names, or, for `the detailed files` (FLD-3), of
+        // `{name, size, created, modified, accessed}` (seconds), which
+        // become the engine's detailed lines.
         if (!handler) return this.replyFailed("This page can't list folders");
         try {
-          const names = await handler(req);
+          const names = (await handler(req)).map((e) => (typeof e === "string" ? e : detailedLine(e)));
           return this.replyData(new TextEncoder().encode(names.join("\n")));
         } catch (e) {
           return this.replyFailed(e?.message ?? String(e));
@@ -360,4 +362,28 @@ export function scriptText(value) {
   } catch {
     return String(value);
   }
+}
+
+/**
+ * `urlEncode` as the engine does it (URL-6), on the name's UTF-8 bytes:
+ * letters, digits, `-._*` stay, a space is `+`, the rest `%XX`.
+ */
+function urlEncode(text) {
+  let out = "";
+  for (const b of new TextEncoder().encode(text)) {
+    const c = String.fromCharCode(b);
+    if (/[A-Za-z0-9\-._*]/.test(c)) out += c;
+    else if (c === " ") out += "+";
+    else out += "%" + b.toString(16).toUpperCase().padStart(2, "0");
+  }
+  return out;
+}
+
+/**
+ * One line of `the detailed files` (FLD-3), the same eleven items as
+ * `FileInfo::line` in the engine; what the page doesn't know is empty.
+ */
+export function detailedLine({ name, size, created, modified, accessed }) {
+  const n = (v) => (v === undefined || v === null ? "" : String(v));
+  return [urlEncode(name), n(size), "", n(created), n(modified), n(accessed), "", "", "", "", ""].join(",");
 }

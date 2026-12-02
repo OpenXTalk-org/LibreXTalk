@@ -6248,7 +6248,12 @@ impl Host for Disk {
             self.files.contains_key(path)
         }
     }
-    fn list_folder(&mut self, path: &str, folders: bool) -> Pending<Result<Vec<u8>, XtError>> {
+    fn list_folder(
+        &mut self,
+        path: &str,
+        folders: bool,
+        detailed: bool,
+    ) -> Pending<Result<Vec<u8>, XtError>> {
         let prefix = format!("{}/", path.trim_end_matches('/'));
         let mut names: Vec<String> = self
             .files
@@ -6262,6 +6267,22 @@ impl Host for Disk {
             .collect();
         names.sort();
         names.dedup();
+        if detailed {
+            for name in &mut names {
+                let size = self
+                    .files
+                    .get(&format!("{prefix}{name}"))
+                    .map(|d| d.len() as u64);
+                *name = crate::FileInfo {
+                    name: name.clone(),
+                    size,
+                    modified: Some(1_700_000_000),
+                    permissions: Some(0o100644),
+                    ..Default::default()
+                }
+                .line();
+            }
+        }
         if names.is_empty() && !self.path_exists(path, true) {
             return Pending::Ready(Err(XtError::new("can't open directory")));
         }
@@ -8369,4 +8390,48 @@ fn files_stays_a_variable_name() {
         .run_source("put 3 into files\nput files + 1\nput folders", &mut host)
         .unwrap();
     assert_eq!(host.out, vec!["4", "folders"]);
+}
+
+#[test]
+fn the_detailed_files() {
+    // FLD-3: eleven comma-separated items, the name URL-encoded.
+    let mut disk = Disk {
+        ceiling: 6,
+        folder: "/d".into(),
+        ..Disk::default()
+    };
+    disk.files
+        .insert("/d/my notes, 2.txt".into(), b"hello".to_vec());
+    disk.files.insert("/d/sub/x".into(), Vec::new());
+    run_disk(
+        &mut disk,
+        "put the detailed files\nput the long folders\nput the number of items of the detailed files",
+    )
+    .unwrap();
+    assert_eq!(
+        disk.out,
+        vec![
+            "my+notes%2C+2.txt,5,,,1700000000,,,,,644,",
+            "sub,,,,1700000000,,,,,644,",
+            "11"
+        ]
+    );
+}
+
+#[test]
+fn url_encode_and_decode() {
+    // URL-6.
+    let mut host = Capture::default();
+    Interpreter::new()
+        .run_source(
+            r#"put urlEncode("a b&c/é-._*~")
+put urlDecode("a+b%26c%2f%E9%zz%")
+put textDecode(urlDecode(urlEncode(textEncode("€ ok", "UTF-8"))), "UTF-8")"#,
+            &mut host,
+        )
+        .unwrap();
+    assert_eq!(
+        host.out,
+        vec!["a+b%26c%2F%E9-._*%7E", "a b&c/é%zz%", "€ ok"]
+    );
 }

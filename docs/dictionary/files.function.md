@@ -3,8 +3,8 @@ name: files
 type: function
 layer: engine, host
 status: built
-synonyms: folders
-rules: FLD-2
+synonyms: folders, detailed files, detailed folders, long files, long folders
+rules: FLD-2, FLD-3
 compat: HyperCard, LiveCode
 platforms: all
 ---
@@ -18,6 +18,8 @@ The files, or the folders, in a folder, one per line, sorted.
 ```syntax
 the files
 the folders
+the detailed files
+the detailed folders
 files(<folder>)
 folders(<folder>)
 ```
@@ -28,13 +30,21 @@ folders(<folder>)
 
 Listing a folder needs user level 6, unless it is a folder the person chose with `answer folder` or one inside it (URL-3). In a web page, `the files` lists every file the page knows: those the person picked or dropped, those scripts wrote, and saved stacks; there are no folders.
 
-A plain `files` without `the` or parentheses is still an ordinary variable. Not yet: `the detailed files` (sizes and dates).
+`the detailed files` and `the detailed folders` (also the older `the long files`) give one line per entry with eleven comma-separated items, as in LiveCode: the name, [URL-encoded](urlEncode.function.md) so a comma in it can't split the line; the size in bytes (empty for a folder); the resource fork's size; when it was created, last changed, last opened, and backed up, each in seconds like `the seconds`; the owner and group numbers; the permissions as three octal digits (`644`); and the classic Mac creator and type. What the system doesn't say is empty: `xt` fills in everything but the resource fork, the backup time, and the creator and type (and the owner, group, and permissions on Windows); a web page gives the size and, for files it picked or wrote, the time it did so. The order is as remembered from LiveCode's documentation (Provisional; check against OXT's).
+
+A plain `files` without `the` or parentheses is still an ordinary variable.
 
 ## Examples
 
 ```xtalk norun
 repeat for each line tName in the files
   if tName ends with ".txt" then put tName
+end repeat
+```
+
+```xtalk norun
+repeat for each line tLine in the detailed files
+  put urlDecode(item 1 of tLine) && item 2 of tLine && "bytes"
 end repeat
 ```
 
