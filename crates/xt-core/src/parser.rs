@@ -2804,6 +2804,60 @@ impl Parser {
                 let process = self.parse_expr()?;
                 Ok(StmtKind::Stream(StreamStmt::Kill { signal, process }))
             }
+            // `play` (SND-2), when something follows, so a handler named
+            // `play` can still be called with no arguments.
+            "play" if !self.is_line_end_at(1) && !self.at_handler_start() => {
+                self.pos += 1;
+                let kind = if self.is_word("audioclip") || self.is_word("audioclips") {
+                    ClipKind::Audio
+                } else if self.is_word("videoclip") || self.is_word("videoclips") {
+                    ClipKind::Video
+                } else {
+                    ClipKind::Any
+                };
+                if kind != ClipKind::Any {
+                    self.pos += 1;
+                }
+                if self.is_word("stop")
+                    && (self.is_line_end_at(1)
+                        || self.is_word_at(1, "audioclip")
+                        || self.is_word_at(1, "videoclip"))
+                {
+                    // `play stop`, and LiveCode's `play stop videoClip`
+                    // with nothing or a name after it: one sound plays at
+                    // a time, so all stop.
+                    self.pos += 1;
+                    while !self.is_line_end() {
+                        self.pos += 1;
+                    }
+                    return Ok(StmtKind::Play(PlayStmt::Stop));
+                }
+                let what = Box::new(self.parse_expr()?);
+                let mut looping = false;
+                let mut tempo = None;
+                let mut notes = None;
+                while !self.is_line_end() {
+                    if self.is_word("looping") {
+                        self.pos += 1;
+                        looping = true;
+                    } else if self.is_word("tempo") {
+                        self.pos += 1;
+                        tempo = Some(Box::new(self.parse_expr()?));
+                    } else if notes.is_none() {
+                        notes = Some(Box::new(self.parse_expr()?));
+                    } else {
+                        return Err(self
+                            .err_here("Expected 'looping', 'tempo', or the end of the line here"));
+                    }
+                }
+                Ok(StmtKind::Play(PlayStmt::Sound {
+                    kind,
+                    what,
+                    looping,
+                    tempo,
+                    notes,
+                }))
+            }
             "launch" if !self.is_line_end_at(1) && !self.at_handler_start() => {
                 self.pos += 1;
                 let kind = if self.is_word("document") && !self.is_line_end_at(1) {
@@ -4442,6 +4496,7 @@ impl Parser {
                 | "lockerrordialogs"
                 | "opensockets"
                 | "openfiles"
+                | "sound"
                 | "defaultfolder"
                 | "directory"
                 | "files"

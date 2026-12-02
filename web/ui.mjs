@@ -35,6 +35,41 @@ export class PageUi {
     }
   }
 
+  /**
+   * `play` (SND-2): the sound file's bytes in an `<audio>` element, which
+   * plays WAV, MP3, AAC, and Ogg (AIFF in Safari). Like the beep, it is
+   * silent until the person has used the page. `done` is called when it
+   * ends, is stopped, or can't play.
+   */
+  play({ data, type, looping }, done) {
+    this.stopSound();
+    const mime = { wav: "audio/wav", aiff: "audio/aiff", mp3: "audio/mpeg", ogg: "audio/ogg", m4a: "audio/mp4", mid: "audio/midi" }[type] ?? "";
+    const url = URL.createObjectURL(new Blob([data], mime ? { type: mime } : {}));
+    const audio = new Audio(url);
+    audio.loop = Boolean(looping === true || looping === "true");
+    let finished = false;
+    const finish = () => {
+      if (finished) return;
+      finished = true;
+      URL.revokeObjectURL(url);
+      if (this.sound?.audio === audio) this.sound = null;
+      done();
+    };
+    audio.addEventListener("ended", finish);
+    audio.addEventListener("error", finish);
+    this.sound = { audio, finish };
+    audio.play().catch(finish);
+  }
+
+  /** `play stop` (SND-2). */
+  stopSound() {
+    const playing = this.sound;
+    if (!playing) return;
+    this.sound = null;
+    playing.audio.pause();
+    playing.finish();
+  }
+
   message(text) {
     const line = document.createElement("div");
     line.className = "message";

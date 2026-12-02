@@ -612,3 +612,18 @@ set the script of button "Go" to "on mouseUp; go card 2 with visual effect disso
   await waitForMessage(page, "unlocked", 4000);
   await page.waitFor(`${current} === ${JSON.stringify(first)}`, { what: "card 1 once the handler ends" });
 });
+
+test("a played sound runs to its end, and then the sound is done", { skip }, async () => {
+  // SND-2: the page's <audio> plays the engine's WAV; half a second of
+  // notes at 120 must keep the sound busy at least that long, so a sound
+  // that failed at once can't pass.
+  const page = await pageWith(`
+put the milliseconds into tStart
+play "flute" tempo 120 "c5q"
+put the sound
+wait until the sound is "done"
+put (the milliseconds - tStart) >= 450
+`);
+  await waitForMessage(page, "true");
+  assert.deepEqual(await messages(page), ["flute", "true"]);
+});

@@ -1,0 +1,63 @@
+---
+name: play
+type: command
+layer: engine, host
+status: built
+synonyms:
+rules: SND-2, SND-3, SND-4
+compat: HyperCard, LiveCode
+platforms: all
+---
+
+# play
+
+Plays a sound, an audioClip, or notes in one of the built-in voices.
+
+## Syntax
+
+```syntax
+play <sound> [looping] [tempo <beats per minute>] [<notes>]
+play audioClip <name> [looping]
+play videoClip <name> [looping]
+play stop
+```
+
+## Description
+
+The script goes on while the sound plays; [`the sound`](sound.function.md) is its name until it ends, then `done`, so `wait until the sound is "done"` waits for it. One sound plays at a time: a new one, or `play stop`, ends the last. `looping` plays it again and again until stopped.
+
+`<sound>` is, in this order:
+
+1. **An audioClip** of that name in the current stack. Its `text` is its sound file (WAV, AIFF, MP3, ...): `set the text of audioClip "ding" to url "binfile:ding.wav"`. `play audioClip` looks only for a clip; `play videoClip` plays a videoClip's sound (its picture isn't shown yet).
+2. **A voice**, when notes follow or the name is one of the built-in voices: `harpsichord` (also `piano`), `flute`, or `boing`. Any other name with notes plays a plain tone. A voice alone plays one middle C. The voices are libreXTalk's own synthesis, not recordings.
+3. **A sound file**, its path starting in the [`defaultFolder`](defaultFolder.property.md), with a file's permission (URL-3). In a web page, any file the page knows.
+
+A sound that can't be found or played puts the reason in `the result` (`can't find sound "x"`, `no such audioClip "x"`), as in LiveCode; a note that can't be read is an error.
+
+**Notes** are written as in HyperCard (as remembered; Provisional): each note is a letter `a` to `g`, or `r` for a rest; then optionally `#` (sharp) or `b` (flat); an octave digit (`4` is the octave from middle C); and a length: `w` whole, `h` half, `q` quarter, `e` eighth, `s` sixteenth, `t` thirty-second, `x` sixty-fourth, which `.` makes half as long again and `3` makes a triplet. A MIDI number (`60` is middle C) may stand for the letter and octave. A note without an octave or a length takes the previous note's. Notes are separated by spaces. The tempo is quarter notes a minute, 200 unless given (Provisional).
+
+`xt` plays sounds with the system's own player: `afplay` on macOS; `paplay`, `aplay`, or `ffplay` on Linux; PowerShell on Windows (WAV only). A web page plays them with an `<audio>` element, which browsers allow only after the person has clicked or typed in the page. A host with no sound plays nothing.
+
+A handler named `play` still works when it's called with nothing after it.
+
+## Examples
+
+```xtalk norun
+play "harpsichord" tempo 160 "c4q e g c5h"
+wait until the sound is "done"
+play "boing"
+```
+
+```xtalk
+create audioClip "silence"
+play "silence"
+put the result
+```
+
+```output
+audioClip "silence" has no sound yet
+```
+
+## Related
+
+[`the sound`](sound.function.md), [`audioClip`](audioClip.object.md), [`beep`](beep.command.md), [`player`](player.object.md)

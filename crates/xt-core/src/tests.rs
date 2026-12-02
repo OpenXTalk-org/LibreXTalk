@@ -6235,8 +6235,28 @@ struct Disk {
     calls: Vec<String>,
     /// The current folder (FLD-1); the files' keys are paths.
     folder: String,
+    /// Sounds played (SND-2); the last plays until `play stop`.
+    sounds: Vec<crate::Sound>,
+    playing: bool,
 }
 impl Host for Disk {
+    fn play(&mut self, sound: &crate::Sound) -> Result<(), XtError> {
+        if sound.name == "broken" {
+            return Err(XtError::new("can't play that"));
+        }
+        self.sounds.push(sound.clone());
+        self.playing = true;
+        Ok(())
+    }
+    fn stop_sound(&mut self) {
+        self.playing = false;
+    }
+    fn sound(&mut self) -> String {
+        match self.sounds.last() {
+            Some(s) if self.playing => s.name.clone(),
+            _ => "done".into(),
+        }
+    }
     fn current_folder(&mut self) -> String {
         self.folder.clone()
     }
@@ -8434,4 +8454,88 @@ put textDecode(urlDecode(urlEncode(textEncode("€ ok", "UTF-8"))), "UTF-8")"#,
         host.out,
         vec!["a+b%26c%2F%E9-._*%7E", "a b&c/é%zz%", "€ ok"]
     );
+}
+
+// ----- play (SND-2 to SND-4) -----------------------------------------------
+
+#[test]
+fn play_clips_notes_and_files() {
+    let mut disk = Disk {
+        ceiling: 6,
+        folder: "/d".into(),
+        ..Disk::default()
+    };
+    disk.files
+        .insert("/d/ding.wav".into(), b"RIFF....WAVEfmt ".to_vec());
+    disk.files.insert("/d/broken".into(), b"x".to_vec());
+    run_disk(
+        &mut disk,
+        r#"
+put the sound
+create audioClip "chime"
+set the text of audioClip "chime" to numToByte(1) & numToByte(2)
+play "chime"
+put the sound
+play stop
+put the sound
+play "harpsichord" tempo 120 "c4q e g c5h"
+play "flute" looping
+play audioClip "chime" looping
+play "ding.wav"
+play "nothing here"
+put the result
+play audioClip "missing"
+put the result
+create audioClip "silent"
+play "silent"
+put the result
+play "broken"
+put the result
+"#,
+    )
+    .unwrap();
+    assert_eq!(
+        disk.out,
+        vec![
+            "done",
+            "chime",
+            "done",
+            "can't find sound \"nothing here\"",
+            "no such audioClip \"missing\"",
+            "audioClip \"silent\" has no sound yet",
+            "can't play that"
+        ]
+    );
+    let played: Vec<(&str, bool)> = disk
+        .sounds
+        .iter()
+        .map(|s| (s.name.as_str(), s.looping))
+        .collect();
+    assert_eq!(
+        played,
+        vec![
+            ("chime", false),
+            ("harpsichord", false),
+            ("flute", true),
+            ("chime", true),
+            ("ding.wav", false)
+        ]
+    );
+    assert_eq!(disk.sounds[0].data, vec![1, 2]);
+    // The notes became a WAV: 0.5 + 0.5 + 0.5 + 1 seconds at 120.
+    assert_eq!(crate::music::sound_type(&disk.sounds[1].data), "wav");
+    assert_eq!(disk.sounds[1].data.len(), 44 + (22_050 * 5 / 2) * 2);
+    // A bad note is an error a script can catch.
+    let err = run_disk(&mut disk, r#"play "flute" "c4z""#).unwrap_err();
+    assert!(err.message.contains("c4z"), "{}", err.message);
+}
+
+#[test]
+fn play_stays_a_handler_name() {
+    // SND-2: `play` with nothing after it calls a handler.
+    let mut host = Capture::default();
+    Interpreter::new()
+        .run_source("on play\n  put \"played\"\nend play\nplay", &mut host)
+        .unwrap();
+    assert_eq!(host.out, vec!["played"]);
 }

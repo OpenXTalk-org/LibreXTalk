@@ -49,6 +49,12 @@ struct WebHost {
     messages: Vec<String>,
     /// How many beeps the script asked for since the last answer (SND-1).
     beeps: u32,
+    /// Sounds to start since the last answer (SND-2), as JSON with the
+    /// data in base64, and whether to stop the one playing first.
+    sounds: Vec<Json>,
+    stop_sound: bool,
+    /// The sound playing, until the page says it ended (`xt_sound_done`).
+    sound: Option<String>,
     /// Warnings since the last answer (WRN-1), for the page's console.
     warnings: Vec<Json>,
     /// What the script is waiting for, as JSON.
@@ -125,6 +131,36 @@ impl Host for WebHost {
 
     fn beep(&mut self, times: u32) {
         self.beeps += times;
+    }
+
+    /// The page plays it (SND-2): `sounds` in the answer.
+    fn play(&mut self, sound: &xt_core::Sound) -> Result<(), XtError> {
+        let coded: String = xt_core::base64::encode(&sound.data)
+            .chars()
+            .filter(|c| !c.is_whitespace())
+            .collect();
+        // Only the newest sound plays.
+        self.sounds.clear();
+        self.stop_sound = true;
+        self.sounds.push(Json::object([
+            ("name", Json::from(sound.name.as_str())),
+            ("data", Json::from(coded.as_str())),
+            ("type", Json::from(xt_core::music::sound_type(&sound.data))),
+            ("looping", Json::Raw(sound.looping.to_string())),
+            ("video", Json::Raw(sound.video.to_string())),
+        ]));
+        self.sound = Some(sound.name.clone());
+        Ok(())
+    }
+
+    fn stop_sound(&mut self) {
+        self.sounds.clear();
+        self.stop_sound = true;
+        self.sound = None;
+    }
+
+    fn sound(&mut self) -> String {
+        self.sound.clone().unwrap_or_else(|| "done".to_string())
     }
 
     fn warn(&mut self, warning: &xt_core::Warning) {
@@ -500,6 +536,15 @@ impl Engine {
     /// The keys held down (KEY-4): `{"shift", "option", "command",
     /// "control", "capsLock"}` as true or false, and `"keys"`, the codes of
     /// every key held down, separated by commas.
+    /// The page's sound ended (SND-2): the input is its name. A sound
+    /// started since then keeps playing.
+    pub fn sound_done(&mut self, name: &str) -> String {
+        if self.host.sound.as_deref() == Some(name) {
+            self.host.sound = None;
+        }
+        self.answer("set", None)
+    }
+
     pub fn keys(&mut self, request: &str) -> String {
         let result = parse_request(request).map(|r| {
             let yes = |k: &str| r.get(k).is_some_and(|v| v.text() == "true");
@@ -652,6 +697,14 @@ impl Engine {
         if let Some(field) = extra {
             fields.push(field);
         }
+        // Sounds for the page to stop and play (SND-2).
+        if std::mem::take(&mut self.host.stop_sound) {
+            fields.push(("stopSound", Json::Raw("true".into())));
+        }
+        let sounds = std::mem::take(&mut self.host.sounds);
+        if !sounds.is_empty() {
+            fields.push(("sounds", Json::Array(sounds)));
+        }
         // Beeps for the page to sound, if any (SND-1).
         let beeps = std::mem::take(&mut self.host.beeps);
         if beeps > 0 {
@@ -792,6 +845,12 @@ pub extern "C" fn xt_pointer() -> i32 {
 #[no_mangle]
 pub extern "C" fn xt_click_char() -> i32 {
     call(|engine, text| engine.click_char(text))
+}
+
+/// A sound the page played has ended: the input is its name (SND-2).
+#[no_mangle]
+pub extern "C" fn xt_sound_done() -> i32 {
+    call(|engine, text| engine.sound_done(text))
 }
 
 /// The keys held down: the input is `{"shift", "option", "command",

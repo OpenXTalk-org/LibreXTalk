@@ -620,6 +620,9 @@ pub enum StmtKind {
     },
     /// `beep [n]` (SND-1)
     Beep(Option<Expr>),
+    /// `play stop [audioClip|videoClip]` and `play [audioClip|videoClip]
+    /// <sound> [looping] [tempo <n>] [<notes>]` (SND-2).
+    Play(PlayStmt),
     /// `select ...` (SEL-1): `None` for `select empty`.
     Select(Option<SelectWhat>),
     /// Several statements from one line, such as `show button 1 at 10,10`
@@ -940,5 +943,26 @@ pub enum StreamStmt {
         what: Expr,
         kind: LaunchKind,
         with: Option<Expr>,
+    },
+}
+
+/// Which kind of clip `play` names, if it says (SND-2).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum ClipKind {
+    Any,
+    Audio,
+    Video,
+}
+
+/// `play` (SND-2).
+#[derive(Debug, Clone, PartialEq)]
+pub enum PlayStmt {
+    Stop,
+    Sound {
+        kind: ClipKind,
+        what: Box<Expr>,
+        looping: bool,
+        tempo: Option<Box<Expr>>,
+        notes: Option<Box<Expr>>,
     },
 }

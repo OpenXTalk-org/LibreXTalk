@@ -5,6 +5,7 @@
 
 mod processes;
 mod sockets;
+mod sound;
 mod system_colors;
 
 use std::collections::HashMap;
@@ -37,6 +38,8 @@ struct StdoutHost {
     sockets: sockets::Sockets,
     /// Open processes and standard input (STR-3).
     processes: processes::Processes,
+    /// `play` (SND-2).
+    speaker: sound::Speaker,
     /// Show warnings (WRN-1) on standard error? `xt run --warnings`, or
     /// `:warnings` at the prompt.
     warnings: bool,
@@ -352,6 +355,19 @@ impl Host for StdoutHost {
         result.into()
     }
 
+    /// `play` (SND-2): the system's sound player, in the background.
+    fn play(&mut self, sound: &xt_core::Sound) -> Result<(), XtError> {
+        self.speaker.play(sound)
+    }
+
+    fn stop_sound(&mut self) {
+        self.speaker.stop();
+    }
+
+    fn sound(&mut self) -> String {
+        self.speaker.sound()
+    }
+
     /// The terminal's bell (SND-1).
     fn beep(&mut self, times: u32) {
         for _ in 0..times {
@@ -586,6 +602,7 @@ fn run_file(path: &str, allow_shell: bool, warnings: bool, max_level: u8) {
         utc_offset: None,
         sockets: sockets::Sockets::default(),
         processes: processes::Processes::default(),
+        speaker: sound::Speaker::default(),
         warnings,
     };
     if let Err(err) = interp.load(&source) {
@@ -684,6 +701,7 @@ fn repl(max_level: u8) {
         utc_offset: None,
         sockets: sockets::Sockets::default(),
         processes: processes::Processes::default(),
+        speaker: sound::Speaker::default(),
         warnings: false,
     };
 
@@ -908,6 +926,7 @@ mod tests {
             utc_offset: None,
             sockets: sockets::Sockets::default(),
             processes: processes::Processes::default(),
+            speaker: sound::Speaker::default(),
             warnings: false,
         }
     }
