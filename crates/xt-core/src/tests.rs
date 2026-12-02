@@ -7823,3 +7823,88 @@ fn multi_line_text() {
         .unwrap_err();
     assert!(!e.incomplete);
 }
+
+#[test]
+fn lock_messages_stops_system_messages() {
+    // LCK-1: while messages are locked, `go` sends no closeCard or
+    // openCard; `send` still delivers; unlocking or the script's end
+    // brings them back.
+    let src = "create card \"Two\"\nset the script of this stack to \"on openCard\" & return & \"put \" & quote & \"open \" & quote & \" & the short name of this card\" & return & \"end openCard\" & return & \"on ping\" & return & \"put \" & quote & \"ping\" & quote & return & \"end ping\"\nlock messages\nput the lockMessages\ngo card 1\nsend \"ping\" to this stack\nunlock messages\nput the lockMessages\ngo card \"Two\"\nset the lockMessages to true\ngo card 1\nset the lockMessages to false\ngo card \"Two\"";
+    assert_eq!(
+        run(src),
+        vec!["true", "ping", "false", "open Two", "open Two"]
+    );
+    // Released when the script ends.
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    interp.run_source("lock messages", &mut host).unwrap();
+    interp
+        .run_source("put the lockMessages", &mut host)
+        .unwrap();
+    assert_eq!(host.out, vec!["false"]);
+}
+
+#[test]
+fn lock_moves_cursor_and_recent_are_remembered() {
+    // LCK-2: read and remembered; they change nothing yet.
+    let src = "lock moves\nlock recent\nlock error dialogs\nput the lockMoves && the lockRecent && the lockErrorDialogs\nunlock moves\nput the lockMoves\nlock cursor\nput the lockCursor\non lock x\n  put \"handler\" && x\nend lock\nlock 5";
+    assert_eq!(
+        run(src),
+        vec!["true true true", "false", "true", "handler 5"]
+    );
+}
+
+#[test]
+fn filter_keeps_or_drops_matching_lines() {
+    // FLT-1: wildcard patterns over lines (or items), into the same or
+    // another container.
+    let src = "put \"apple\" & return & \"Banana\" & return & \"cherry\" & return & \"avocado\" into t\nfilter t with \"a*\"\nput t\nput \"apple,banana,cherry\" into u\nfilter items of u without \"*an*\" into v\nput v\nput u\nput \"cat\" & return & \"cut\" & return & \"coat\" into w\nfilter lines of w matching wildcard pattern \"c?t\"\nput w\nput \"x1\" & return & \"y2\" & return & \"x3\" into z\nfilter z not matching \"[xz]*\"\nput z";
+    assert_eq!(
+        run(src),
+        vec![
+            "apple\navocado",
+            "apple,cherry",
+            "apple,banana,cherry",
+            "cat\ncut",
+            "y2"
+        ]
+    );
+    // Case is ignored unless the caseSensitive is true; a handler named
+    // filter still works.
+    let src = "put \"Ant\" & return & \"bee\" into t\nfilter t with \"a*\"\nput t\nput \"Ant\" & return & \"ant\" into t\nset the caseSensitive to true\nfilter t with \"a*\"\nput t\non filter x\n  put \"handler\" && x\nend filter\nfilter 3";
+    assert_eq!(run(src), vec!["Ant", "ant", "handler 3"]);
+}
+
+#[test]
+fn constants_read_as_their_values() {
+    // CST-1: script-wide and per-handler constants.
+    let src = "constant kGreeting = \"Hello\", kMax = 3\non report\n  constant kLocal = -2\n  put kGreeting && kMax && kLocal\nend report\nreport\nput kLocal\nconstant kTab = tab\nput length(kTab)";
+    assert_eq!(run(src), vec!["Hello 3 -2", "kLocal", "1"]);
+    // In an object's script.
+    let src = "create button \"B\"\nset the script of button \"B\" to \"constant kWord = 7\" & return & \"on mouseUp\" & return & \"put kWord * 2\" & return & \"end mouseUp\"\nsend \"mouseUp\" to button \"B\"";
+    assert_eq!(run(src), vec!["14"]);
+    // A constant can't be changed.
+    let e = Interpreter::new()
+        .run_source(
+            "constant kMax = 3\nput 4 into kMax",
+            &mut Capture::default(),
+        )
+        .unwrap_err();
+    assert!(e.message.contains("constant"), "{}", e.message);
+}
+
+#[test]
+fn filter_with_regex_is_an_error_only_when_it_runs() {
+    // FLT-1: `regex pattern` compiles, and stops with a clear error when run.
+    assert_eq!(
+        run("if false then filter t with regex pattern \"^a\"\nput \"ok\""),
+        vec!["ok"]
+    );
+    let e = Interpreter::new()
+        .run_source(
+            "put \"a\" into t\nfilter t with regex pattern \"^a\"",
+            &mut Capture::default(),
+        )
+        .unwrap_err();
+    assert!(e.message.contains("regular expression"), "{}", e.message);
+}

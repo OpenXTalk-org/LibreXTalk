@@ -151,6 +151,16 @@ pub enum Expr {
         old: Box<Expr>,
         new: Box<Expr>,
     },
+    /// The lines or items of a text that match a wildcard pattern, or
+    /// that don't (FLT-1). `filter` puts it back, or into another container.
+    Filter {
+        text: Box<Expr>,
+        pattern: Box<Expr>,
+        kind: ChunkKind,
+        keep: bool,
+        /// `regex pattern`: not built yet, an error when it runs.
+        regex: bool,
+    },
     /// The lines or items of a text, sorted (TXT-2). `key`, if given, is
     /// worked out for each piece with the piece in the variable `each`.
     Sort {
@@ -638,6 +648,13 @@ pub enum StmtKind {
     /// `lock screen` (true) or `unlock screen [with visual effect ...]`
     /// (false) (SCR-1, VFX-3)
     LockScreen(bool, Option<String>),
+    /// `lock messages` (true) or `unlock messages` (false), and the other
+    /// things LiveCode locks: `moves`, `cursor`, `recent`, `menus`,
+    /// `colorMap`, `clipboard`, `error dialogs` (LCK-1, LCK-2).
+    Lock {
+        what: String,
+        on: bool,
+    },
     /// `pass mouseUp`
     Pass(String),
     /// `answer "Sure?" with "Yes" or "No"`
