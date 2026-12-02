@@ -76,6 +76,6 @@ put the textFont of char 5 of field 1
 
 1. Engine model, STY-2, chunk properties, `htmlText`, `styledText`, saving
    and opening.
-2. The page draws and edits styled fields.
+2. The page draws and edits styled fields (built: STY-8).
 3. OXT import of style runs.
 4. `RTFText`, Markdown.

@@ -143,3 +143,7 @@ dialog .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top
 /* A graphic drawn as SVG (GRC-1): the shape may reach past its box by half
    a line, and clicks still go to the graphic. */
 .xt-shape { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
+/* A styled field (STY-8): runs as spans in an editable block. */
+.xt-field.xt-styled { white-space: pre-wrap; overflow: auto; overflow-wrap: anywhere; outline: none; cursor: text; }
+.xt-field.xt-styled[contenteditable="false"] { cursor: default; }
+.xt-field.xt-styled ::selection { background: var(--xt-selection, Highlight); }

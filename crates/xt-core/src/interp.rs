@@ -5877,6 +5877,33 @@ impl Interpreter {
                 item.set("icons", Value::from(icons));
             }
         }
+        // A styled field's runs (STY-8): each its text and its style, with
+        // colors as #RRGGBB[AA] so no color name reaches the backend.
+        if obj.kind == ObjKind::Field && !obj.styles.is_plain() {
+            let text = self.world.get_prop(id, "text")?;
+            let mut chars = text.chars();
+            let mut runs = Array::new();
+            for (n, (len, style)) in obj.styles.0.iter().enumerate() {
+                let piece: String = chars.by_ref().take(*len).collect();
+                let mut s = Array::new();
+                for (key, value) in style {
+                    let value = if key == "forecolor" || key == "backcolor" {
+                        match crate::color::parse(value) {
+                            Ok(Some(c)) => c.to_hex(),
+                            _ => continue,
+                        }
+                    } else {
+                        value.clone()
+                    };
+                    s.set(key, Value::from(value));
+                }
+                let mut run = Array::new();
+                run.set("text", Value::from(piece));
+                run.set("style", Value::from(s));
+                runs.set(&(n + 1).to_string(), Value::from(run));
+            }
+            item.set("runs", Value::from(runs));
+        }
         item.set("props", Value::from(props));
         // The colors to draw with, resolved here so no backend repeats the
         // rules (THM-5): inherited or from the theme, as #RRGGBB[AA], and
