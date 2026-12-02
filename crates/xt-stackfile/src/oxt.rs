@@ -1102,10 +1102,6 @@ fn read_control(r: &mut Reader, cx: &mut Cx) -> Result<(PartNode, bool), XtError
                     };
                     set(&mut node, "style", name);
                     set(&mut node, "points", points);
-                    cx.notes.push(
-                        "Lines, polygons, curves, and regular shapes keep their points but are drawn as rectangles for now"
-                            .to_string(),
-                    );
                 }
                 other => {
                     return Err(XtError::new(format!(

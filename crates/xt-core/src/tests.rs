@@ -8673,3 +8673,65 @@ set the armedIcon of button "B" to tStar
     );
     assert!(!text.contains("\"hiliteicon\":\"data:"), "{text}");
 }
+
+// ----- graphic shapes and points (GRC-1, GRC-2) ------
+
+#[test]
+fn a_graphics_points_fit_its_rect_and_follow_it() {
+    let out = run(r#"
+create graphic "Path"
+set the style of graphic "Path" to "line"
+set the lineSize of graphic "Path" to 2
+set the points of graphic "Path" to "10,20" & return & "50,80" & return & "90,20"
+put the rect of graphic "Path"
+-- Moving the graphic moves its points.
+set the left of graphic "Path" to 109
+put the points of graphic "Path"
+-- Resizing it stretches them.
+set the width of graphic "Path" to 162
+put line 3 of the points of graphic "Path"
+put the polySides of graphic "Path" && the roundRadius of graphic "Path" && the endArrow of graphic "Path"
+-- Moving a group moves its graphics' points too.
+create group "G"
+create graphic "Tri" in group "G"
+set the points of graphic "Tri" to "0,0" & return & "10,0" & return & "5,5"
+set the left of group "G" to (the left of group "G" + 100)
+put line 2 of the points of graphic "Tri"
+"#);
+    assert_eq!(
+        out,
+        vec![
+            "9,19,91,81",
+            "110,20\n150,80\n190,20",
+            "269,20",
+            "4 15 false",
+            "110,0",
+        ]
+    );
+}
+
+#[test]
+fn graphic_points_are_saved_and_opened_unchanged() {
+    let mut host = Capture::default();
+    let mut first = Interpreter::new();
+    first
+        .run_source(
+            r#"create graphic "P"
+set the style of graphic "P" to "polygon"
+set the points of graphic "P" to "5,5" & return & "45,5" & return & "" & return & "25,40"
+save this stack as "p.xtstack.html""#,
+            &mut host,
+        )
+        .unwrap();
+    let mut second = Interpreter::new();
+    second
+        .run_source(
+            "open stack \"p.xtstack.html\"\nput the points of graphic \"P\"\nput the rect of graphic \"P\"",
+            &mut host,
+        )
+        .unwrap();
+    assert_eq!(
+        host.out[host.out.len() - 2..],
+        ["5,5\n45,5\n\n25,40", "4,4,46,41"]
+    );
+}

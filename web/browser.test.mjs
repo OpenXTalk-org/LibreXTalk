@@ -104,6 +104,37 @@ set the rect of button "Size" to "20,20,140,44"
   await page.waitFor(`document.querySelector(".xt-button").textContent.startsWith("Large")`, { what: "the label Large" });
 });
 
+test("a cascade menu opens to its right, and a popup where it was clicked", { skip }, async () => {
+  // MNU-15.
+  const page = await pageWith(`
+create button "More"
+set the style of button "More" to "menu"
+set the menuMode of button "More" to "cascade"
+set the text of button "More" to "One" & return & "Two"
+set the rect of button "More" to "20,20,140,44"
+create button "Pop"
+set the style of button "Pop" to "menu"
+set the menuMode of button "Pop" to "popup"
+set the text of button "Pop" to "Three"
+set the rect of button "Pop" to "20,80,220,140"
+`);
+  const box = (sel) => page.eval(`JSON.stringify(document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect())`).then(JSON.parse);
+  await page.click('.xt-button[data-name="More"]');
+  await page.waitFor(`document.querySelector(".xt-menu")`, { what: "the cascade menu" });
+  const [button, menu] = [await box('.xt-button[data-name="More"]'), await box(".xt-menu")];
+  assert.ok(menu.left >= button.right - 3, `menu at ${menu.left}, button ends at ${button.right}`);
+  assert.ok(Math.abs(menu.top - button.top) < 8);
+  assert.match(await page.eval(`document.querySelector('.xt-button[data-name="More"]').textContent`), /\u25b8$/);
+  await page.key("Escape");
+  await page.waitFor(`!document.querySelector(".xt-menu")`, { what: "the menu to close" });
+  // A popup opens at the click: the middle of the button here.
+  await page.click('.xt-button[data-name="Pop"]');
+  await page.waitFor(`document.querySelector(".xt-menu")`, { what: "the popup menu" });
+  const [pop, list] = [await box('.xt-button[data-name="Pop"]'), await box(".xt-menu")];
+  assert.ok(Math.abs(list.left - (pop.left + pop.width / 2)) < 3, `${list.left} vs ${pop.left + pop.width / 2}`);
+  assert.ok(Math.abs(list.top - (pop.top + pop.height / 2)) < 3);
+});
+
 test("dragging the title bar moves the window", { skip }, async () => {
   const page = await pageWith(`
 set the rect of this stack to "100,100,300,200"

@@ -400,6 +400,52 @@ fn format_rect(r: [f64; 4]) -> String {
     )
 }
 
+/// A graphic's points (GRC-2), each `x,y` line mapped from one rect to
+/// another: moved by as much as the rect moved, and stretched as it was.
+/// Empty lines (breaks between pieces) and lines that aren't points stay.
+fn map_points(points: &str, from: [f64; 4], to: [f64; 4]) -> String {
+    let scale = |a0: f64, a1: f64, b0: f64, b1: f64, v: f64| {
+        if a1 - a0 == 0.0 {
+            v - a0 + b0
+        } else {
+            b0 + (v - a0) * (b1 - b0) / (a1 - a0)
+        }
+    };
+    points
+        .lines()
+        .map(|line| match parse_point(line) {
+            Some((x, y)) => format!(
+                "{},{}",
+                format_number(scale(from[0], from[2], to[0], to[2], x).round()),
+                format_number(scale(from[1], from[3], to[1], to[3], y).round())
+            ),
+            None => line.to_string(),
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// `x,y`, as numbers.
+fn parse_point(line: &str) -> Option<(f64, f64)> {
+    let (x, y) = line.split_once(',')?;
+    Some((x.trim().parse().ok()?, y.trim().parse().ok()?))
+}
+
+/// The rect around a graphic's points, with room for half the line on
+/// each side (GRC-2); `None` when there are no points.
+fn points_rect(points: &str, line_size: f64) -> Option<[f64; 4]> {
+    let pts: Vec<(f64, f64)> = points.lines().filter_map(parse_point).collect();
+    if pts.is_empty() {
+        return None;
+    }
+    let half = (line_size / 2.0).ceil().max(0.0);
+    let min_x = pts.iter().map(|p| p.0).fold(f64::INFINITY, f64::min);
+    let min_y = pts.iter().map(|p| p.1).fold(f64::INFINITY, f64::min);
+    let max_x = pts.iter().map(|p| p.0).fold(f64::NEG_INFINITY, f64::max);
+    let max_y = pts.iter().map(|p| p.1).fold(f64::NEG_INFINITY, f64::max);
+    Some([min_x - half, min_y - half, max_x + half, max_y + half])
+}
+
 /// A computed property of a rectangle, such as its width.
 fn rect_part(rect: &str, key: &str) -> Option<String> {
     let [l, t, r, b] = parse_rect(rect)?;
@@ -874,7 +920,24 @@ impl World {
                 let moved = [rect[0] + dx, rect[1] + dy, rect[2] + dx, rect[3] + dy];
                 obj.props
                     .insert("rect".to_string(), Value::from(format_rect(moved)));
+                if obj.kind == ObjKind::Graphic {
+                    self.map_graphic_points(child, rect, moved);
+                }
             }
+        }
+    }
+
+    /// Move a graphic's points from one rect to another (GRC-2).
+    fn map_graphic_points(&mut self, id: ObjId, from: [f64; 4], to: [f64; 4]) {
+        let Some(obj) = self.get_mut(id) else { return };
+        let Some(points) = obj.props.get("points").map(|p| p.text().to_string()) else {
+            return;
+        };
+        if !points.trim().is_empty() {
+            obj.props.insert(
+                "points".to_string(),
+                Value::from(map_points(&points, from, to)),
+            );
         }
     }
 
@@ -1217,7 +1280,15 @@ impl World {
     }
 
     fn set_imported_props(&mut self, obj: ObjId, node: &PartNode) -> Result<(), XtError> {
+        // A graphic's points are kept exactly as saved, after everything
+        // else: setting them would refit the rect, and setting the rect
+        // after them would move them (GRC-2).
+        let mut points = None;
         for (name, value) in &node.props {
+            if name == "points" && self.get(obj).is_some_and(|o| o.kind == ObjKind::Graphic) {
+                points = Some(value.text().to_string());
+                continue;
+            }
             if let Err(e) = self.set_prop_value(obj, name, value.clone()) {
                 // From another program (OXT-10): leave that property out
                 // and say so, rather than refuse the stack.
@@ -1236,6 +1307,9 @@ impl World {
                     node.kind, node.id, e.message
                 )));
             }
+        }
+        if let (Some(points), Some(o)) = (points, self.get_mut(obj)) {
+            o.props.insert("points".to_string(), Value::from(points));
         }
         Ok(())
     }
@@ -1442,6 +1516,30 @@ impl World {
             let (dx, dy) = (updated[0] - current[0], updated[1] - current[1]);
             if kind == ObjKind::Group && (dx != 0.0 || dy != 0.0) {
                 self.shift_parts(id, dx, dy);
+            }
+            // A graphic's points follow its rect, moved and stretched (GRC-2).
+            if kind == ObjKind::Graphic && updated != current {
+                self.map_graphic_points(id, current, updated);
+            }
+            return Ok(());
+        }
+        // Setting a graphic's points fits its rect around them (GRC-2).
+        if key == "points" && kind == ObjKind::Graphic {
+            let line = self
+                .get_prop(id, "linesize")?
+                .trim()
+                .parse::<f64>()
+                .unwrap_or(1.0);
+            if let Some(obj) = self.get_mut(id) {
+                if value.trim().is_empty() {
+                    obj.props.remove("points");
+                    return Ok(());
+                }
+                obj.props.insert(key, Value::from(value));
+                if let Some(rect) = points_rect(value, line) {
+                    obj.props
+                        .insert("rect".to_string(), Value::from(format_rect(rect)));
+                }
             }
             return Ok(());
         }

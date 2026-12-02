@@ -11,7 +11,7 @@ platforms: all
 
 # style
 
-How the control looks. Buttons: standard, checkbox, radioButton, menu. Fields: standard. Graphics: rectangle, roundRect, oval. Applies to: buttons, fields, graphics.
+How the control looks. Buttons: standard, checkbox, radioButton, menu. Fields: standard. Graphics: rectangle, roundRect, oval, line, polygon (closed, filled with its backColor), curve (smooth through its [`points`](points.property.md)), and regular (a regular polygon of [`polySides`](polySides.property.md) sides). Applies to: buttons, fields, graphics.
 
 ## Syntax
 

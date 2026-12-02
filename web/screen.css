@@ -140,3 +140,6 @@ dialog .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top
 .xt-icon-armed { display: none; }
 .xt-has-armed:active .xt-icon-armed { display: block; }
 .xt-has-armed:active .xt-icon-main { display: none; }
+/* A graphic drawn as SVG (GRC-1): the shape may reach past its box by half
+   a line, and clicks still go to the graphic. */
+.xt-shape { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }

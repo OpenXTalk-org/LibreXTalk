@@ -158,7 +158,28 @@ function describePart(part, originLeft, originTop) {
       const fill = props.backcolor ? part.colors?.backcolor || cssColor(props.backcolor) : "";
       if (fill) d.style.background = fill;
       if (style === "oval") d.style.borderRadius = "50%";
-      if (style === "roundrect") d.style.borderRadius = "8px";
+      if (style === "roundrect") d.style.borderRadius = `${Number(props.roundradius ?? 15) || 0}px`;
+      // Lines, polygons, curves, and regular polygons are drawn as SVG
+      // inside the graphic's box (GRC-1): points come in card coordinates
+      // and are drawn relative to the box.
+      if (["line", "polygon", "curve", "regular"].includes(style)) {
+        d.style.border = "0";
+        d.style.background = "";
+        d.style.overflow = "visible";
+        const pieces = parsePoints(props.points, r.left, r.top);
+        d.shape = {
+          style,
+          pieces,
+          width: Number.isFinite(line) ? line : 1,
+          stroke,
+          fill,
+          sides: Math.max(3, Math.round(Number(props.polysides ?? 4)) || 4),
+          startArrow: isTrue(props.startarrow),
+          endArrow: isTrue(props.endarrow),
+          arrowSize: Number(props.arrowsize ?? 3) || 3,
+          box: { width: r.width, height: r.height },
+        };
+      }
       break;
     }
     case "part":
@@ -568,6 +589,104 @@ export function playEffect(effect, old, card) {
   done.finished.then(finish, finish);
 }
 
+/**
+ * A graphic's points (GRC-2): `x,y` lines in card coordinates, made
+ * relative to its top left; an empty line starts a new piece.
+ */
+export function parsePoints(text, left, top) {
+  const pieces = [[]];
+  for (const line of String(text ?? "").split("\n")) {
+    const m = /^\s*(-?[\d.]+)\s*,\s*(-?[\d.]+)\s*$/.exec(line);
+    if (m) pieces.at(-1).push([Number(m[1]) - left, Number(m[2]) - top]);
+    else if (pieces.at(-1).length) pieces.push([]);
+  }
+  return pieces.filter((p) => p.length);
+}
+
+/**
+ * The SVG path of a graphic's shape (GRC-1): a line or polygon joins its
+ * points (a polygon closes itself back to its first point); a curve passes
+ * smoothly through them (Catmull-Rom, as Bezier segments); a regular
+ * polygon has its sides inside the box, a corner at the top.
+ */
+export function shapePath(shape) {
+  const f = (n) => Math.round(n * 100) / 100;
+  if (shape.style === "regular") {
+    const { width, height } = shape.box;
+    const half = shape.width / 2;
+    const cx = width / 2;
+    const cy = height / 2;
+    const rx = Math.max(0, width / 2 - half);
+    const ry = Math.max(0, height / 2 - half);
+    const corners = [];
+    for (let i = 0; i < shape.sides; i++) {
+      const a = -Math.PI / 2 + (2 * Math.PI * i) / shape.sides;
+      corners.push(`${f(cx + rx * Math.cos(a))},${f(cy + ry * Math.sin(a))}`);
+    }
+    return `M${corners.join("L")}Z`;
+  }
+  return shape.pieces
+    .map((pts) => {
+      if (shape.style === "curve" && pts.length > 2) {
+        let d = `M${f(pts[0][0])},${f(pts[0][1])}`;
+        for (let i = 0; i < pts.length - 1; i++) {
+          const p0 = pts[Math.max(0, i - 1)];
+          const [p1, p2] = [pts[i], pts[i + 1]];
+          const p3 = pts[Math.min(pts.length - 1, i + 2)];
+          const c1 = [p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6];
+          const c2 = [p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6];
+          d += `C${f(c1[0])},${f(c1[1])} ${f(c2[0])},${f(c2[1])} ${f(p2[0])},${f(p2[1])}`;
+        }
+        return d;
+      }
+      const d = `M${pts.map(([x, y]) => `${f(x)},${f(y)}`).join("L")}`;
+      return shape.style === "polygon" && pts.length > 2 ? `${d}Z` : d;
+    })
+    .join("");
+}
+
+/** Draw a graphic's shape as SVG (GRC-1). */
+function buildShape(doc, el, shape) {
+  const NS = "http://www.w3.org/2000/svg";
+  const svg = doc.createElementNS(NS, "svg");
+  svg.setAttribute("class", "xt-shape");
+  svg.setAttribute("width", String(shape.box.width));
+  svg.setAttribute("height", String(shape.box.height));
+  svg.setAttribute("aria-hidden", "true");
+  const path = doc.createElementNS(NS, "path");
+  path.setAttribute("d", shapePath(shape));
+  path.setAttribute("stroke", shape.stroke);
+  path.setAttribute("stroke-width", String(shape.width));
+  path.setAttribute("stroke-linejoin", "round");
+  path.setAttribute("stroke-linecap", "round");
+  // Only closed shapes fill; a line or a curve is only its stroke.
+  const closed = shape.style === "polygon" || shape.style === "regular";
+  path.setAttribute("fill", closed && shape.fill ? shape.fill : "none");
+  if (shape.startArrow || shape.endArrow) {
+    const defs = doc.createElementNS(NS, "defs");
+    const marker = doc.createElementNS(NS, "marker");
+    const id = `xt-arrow-${Math.random().toString(36).slice(2)}`;
+    const size = shape.arrowSize * 2;
+    marker.setAttribute("id", id);
+    marker.setAttribute("viewBox", "0 0 10 10");
+    marker.setAttribute("refX", "8");
+    marker.setAttribute("refY", "5");
+    marker.setAttribute("markerWidth", String(size));
+    marker.setAttribute("markerHeight", String(size));
+    marker.setAttribute("orient", "auto-start-reverse");
+    const head = doc.createElementNS(NS, "path");
+    head.setAttribute("d", "M0,0L10,5L0,10Z");
+    head.setAttribute("fill", shape.stroke);
+    marker.append(head);
+    defs.append(marker);
+    svg.append(defs);
+    if (shape.startArrow) path.setAttribute("marker-start", `url(#${id})`);
+    if (shape.endArrow) path.setAttribute("marker-end", `url(#${id})`);
+  }
+  svg.append(path);
+  el.append(svg);
+}
+
 /** The field the engine says is selected, from the view's windows. */
 function selectedField(view) {
   const seek = (parts) => {
@@ -930,9 +1049,19 @@ function buildMenuButton(doc, el, d, events) {
   el.type = "button";
   el.disabled = !d.enabled;
   el.setAttribute("aria-haspopup", "menu");
-  const arrow = d.menuMode === "popup" ? "" : " \u25be";
+  // A popup shows no arrow and opens where it was clicked; a cascade
+  // points and opens to its right; the others open below (MNU-15).
+  const arrow = { popup: "", cascade: " \u25b8" }[d.menuMode] ?? " \u25be";
   el.textContent = `${d.label}${arrow}`;
-  el.addEventListener("click", () => openMenu(doc, el, menuTree(d.menu), pick));
+  el.addEventListener("click", (e) => {
+    const place =
+      d.menuMode === "cascade"
+        ? "right"
+        : d.menuMode === "popup" && e.detail > 0
+          ? { x: e.clientX, y: e.clientY }
+          : null;
+    openMenu(doc, el, menuTree(d.menu), pick, false, place);
+  });
 }
 
 /** A window's menubar: its stack's menubar group, as a row of menus. */
@@ -1041,11 +1170,16 @@ let closeOpenMenu = null;
  * item calls `onPick(path)`. Only one menu tree is open at a time; Escape
  * or a click elsewhere closes it.
  */
-function openMenu(doc, anchor, nodes, onPick, side = false) {
+function openMenu(doc, anchor, nodes, onPick, side = false, place = null) {
   if (!side) closeOpenMenu?.();
   const list = buildMenuList(doc, nodes, onPick);
   const r = anchor.getBoundingClientRect();
-  Object.assign(list.style, side ? { left: `${r.right - 2}px`, top: `${r.top - 4}px` } : { left: `${r.left}px`, top: `${r.bottom + 2}px` });
+  // Where it opens (MNU-15): beside a submenu's item or a cascade button,
+  // at the click for a popup, else below the button.
+  let at = { left: `${r.left}px`, top: `${r.bottom + 2}px` };
+  if (side || place === "right") at = { left: `${r.right - 2}px`, top: `${r.top - 4}px` };
+  else if (place && typeof place === "object") at = { left: `${place.x}px`, top: `${place.y}px` };
+  Object.assign(list.style, at);
   doc.body.append(list);
   if (side) return list;
   const close = () => {
@@ -1219,6 +1353,9 @@ function build(doc, d, events) {
         if (d.autoHilite) el.classList.add("xt-autohilite");
         el.addEventListener("click", () => events.send(d.ref, "mouseUp"));
       }
+      break;
+    case "graphic":
+      if (d.shape) buildShape(doc, el, d.shape);
       break;
     case "field":
       el.value = d.text;

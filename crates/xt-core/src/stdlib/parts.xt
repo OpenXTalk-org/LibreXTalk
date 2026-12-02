@@ -117,8 +117,20 @@ part graphic plural graphics, grcs synonyms grc
   property visible default true type boolean
   -- Shown when the pointer rests on it (TIP-1).
   property toolTip default ""
+  -- rectangle, roundRect, oval, line, polygon, curve, or regular (GRC-1).
   property style default "rectangle"
   property lineSize default 1
+  -- A line's, polygon's, or curve's points (GRC-2): one x,y a line, in
+  -- card coordinates; an empty line starts a new piece. Setting them fits
+  -- the rect around them; moving or resizing the graphic moves them.
+  property points default ""
+  -- A regular polygon's number of sides, and a roundRect's corner radius.
+  property polySides default 4
+  property roundRadius default 15
+  -- Arrowheads at a line's or curve's ends, and their size.
+  property startArrow default false type boolean
+  property endArrow default false type boolean
+  property arrowSize default 3
 end part
 
 -- The generic kind: part, widget, and control (OBJ-13).
