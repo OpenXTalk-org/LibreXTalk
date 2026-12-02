@@ -162,6 +162,8 @@ impl KindRegistry {
                 | "id"
                 | "number"
                 | "owner"
+                | "mainstack"
+                | "substacks"
                 | "filename"
                 | "rect"
                 | "left"
@@ -336,6 +338,8 @@ pub fn property_names() -> Vec<String> {
         "id",
         "number",
         "owner",
+        "mainstack",
+        "substacks",
         "script",
         "left",
         "top",
@@ -698,6 +702,12 @@ impl World {
         let object_id = obj.id;
         let is_stack = obj.kind == ObjKind::Stack;
         let stack = self.stack_of(id);
+        // A mainstack's substacks go with it (SUB-1).
+        if is_stack {
+            for sub in self.substacks(id) {
+                self.delete(sub);
+            }
+        }
         for child in children {
             self.delete(child);
         }
@@ -986,9 +996,10 @@ impl World {
     /// Position among objects of the same kind in the same container, from 1.
     pub fn number_of(&self, id: ObjId) -> usize {
         let Some(obj) = self.get(id) else { return 0 };
+        // Stacks, substacks too (SUB-1), count among all the stacks.
         let siblings = match obj.parent {
-            Some(parent) => self.children_of_kind(parent, obj.kind),
-            None => self.stacks.clone(),
+            Some(parent) if obj.kind != ObjKind::Stack => self.children_of_kind(parent, obj.kind),
+            _ => self.stacks.clone(),
         };
         siblings.iter().position(|s| *s == id).map_or(0, |i| i + 1)
     }
@@ -1034,6 +1045,58 @@ impl World {
             }
         }
         Ok(None)
+    }
+
+    // ----- substacks (SUB-1) -------------------------------------------------
+    //
+    // A substack is a stack whose parent is its mainstack: it isn't one of
+    // the mainstack's children (so cards and controls are counted and found
+    // as before), but messages go on from it to the mainstack, it is saved
+    // in the mainstack's file, and it goes away with it. Substacks have no
+    // substacks of their own.
+
+    /// The substacks of a stack, in the order they were made or loaded.
+    pub fn substacks(&self, main: ObjId) -> Vec<ObjId> {
+        self.stacks
+            .iter()
+            .copied()
+            .filter(|s| self.get(*s).is_some_and(|o| o.parent == Some(main)))
+            .collect()
+    }
+
+    /// A stack's mainstack: its parent if it is a substack, else itself.
+    pub fn mainstack(&self, stack: ObjId) -> ObjId {
+        match self.get(stack).and_then(|o| o.parent) {
+            Some(p) if self.get(p).is_some_and(|o| o.kind == ObjKind::Stack) => p,
+            _ => stack,
+        }
+    }
+
+    /// Make `stack` a substack of `main`, or a mainstack again when `main`
+    /// is itself (SUB-2).
+    pub fn set_mainstack(&mut self, stack: ObjId, main: ObjId) -> Result<(), XtError> {
+        if main == stack {
+            if let Some(o) = self.get_mut(stack) {
+                o.parent = None;
+            }
+            return Ok(());
+        }
+        if !self.substacks(stack).is_empty() {
+            return Err(XtError::new(
+                "This stack has substacks of its own, so it can't become a substack",
+            ));
+        }
+        if self.mainstack(main) != main {
+            return Err(XtError::new(
+                "A substack can't have substacks: choose a mainstack",
+            ));
+        }
+        if let Some(o) = self.get_mut(stack) {
+            o.parent = Some(main);
+        }
+        // Only a mainstack is saved in its own file (SFM-6).
+        self.files.remove(&stack);
+        Ok(())
     }
 
     pub fn stack_of(&self, id: ObjId) -> Option<ObjId> {
@@ -1179,6 +1242,13 @@ impl World {
         for &child in &obj.children {
             children.push(self.export(child)?);
         }
+        // A mainstack's substacks are saved inside it, after its own
+        // objects (SUB-3).
+        if obj.kind == ObjKind::Stack {
+            for sub in self.substacks(id) {
+                children.push(self.export(sub)?);
+            }
+        }
         Ok(PartNode {
             kind: kind_name(obj.kind).to_string(),
             id: obj.id,
@@ -1207,6 +1277,34 @@ impl World {
         &mut self,
         tree: &PartNode,
     ) -> Result<(ObjId, Vec<(ObjId, String)>), XtError> {
+        let (stack, mut scripts) = self.import_one_stack(tree, None)?;
+        // Its substacks (SUB-3), each with ids of its own; none may have
+        // substacks of its own. If one can't be built, none of it stays.
+        for sub in tree.children.iter().filter(|c| is_stack_node(c)) {
+            match self.import_one_stack(sub, Some(stack)) {
+                Ok((_, more)) => scripts.extend(more),
+                Err(e) => {
+                    self.delete(stack);
+                    return Err(e);
+                }
+            }
+        }
+        Ok((stack, scripts))
+    }
+
+    /// One stack from a tree, without its substacks; a substack when
+    /// `main` is given.
+    fn import_one_stack(
+        &mut self,
+        tree: &PartNode,
+        main: Option<ObjId>,
+    ) -> Result<(ObjId, Vec<(ObjId, String)>), XtError> {
+        if main.is_some() && tree.children.iter().any(is_stack_node) {
+            return Err(XtError::new(format!(
+                "The substack id {} has substacks of its own, which a substack can't have",
+                tree.id
+            )));
+        }
         if kind_of_word(&tree.kind) != Some((ObjKind::Stack, false)) {
             return Err(XtError::new(format!(
                 "Expected a stack at the top of the file but found a {}",
@@ -1217,7 +1315,7 @@ impl World {
         // the stack's id must be unique in the engine: if another open stack
         // has it, the opened stack gets a fresh one (SFM-3).
         let mut ids = Vec::new();
-        for child in &tree.children {
+        for child in tree.children.iter().filter(|c| !is_stack_node(c)) {
             collect_ids(child, &mut ids);
         }
         let mut seen = std::collections::HashSet::new();
@@ -1236,7 +1334,7 @@ impl World {
             if !tree.script.is_empty() {
                 scripts.push((stack, tree.script.clone()));
             }
-            for child in &tree.children {
+            for child in tree.children.iter().filter(|c| !is_stack_node(c)) {
                 self.import_node(child, stack, &mut new_of_old, &mut scripts)?;
             }
             Ok(())
@@ -1248,7 +1346,7 @@ impl World {
         }
         // Cards name their background by id, so link them once all exist.
         let mut cards = Vec::new();
-        for child in &tree.children {
+        for child in tree.children.iter().filter(|c| !is_stack_node(c)) {
             collect_cards(child, &mut cards);
         }
         for (card_id, background) in cards {
@@ -1274,6 +1372,11 @@ impl World {
         if self.first_card(stack).is_none() {
             self.delete(stack);
             return Err(XtError::new("The stack in the file has no cards"));
+        }
+        if let Some(main) = main {
+            if let Some(o) = self.get_mut(stack) {
+                o.parent = Some(main);
+            }
         }
         self.stacks.push(stack);
         Ok((stack, scripts))
@@ -1371,6 +1474,18 @@ impl World {
             "mode" if obj.kind == ObjKind::Stack => return Ok(self.mode_of(id).to_string()),
             "iconic" if obj.kind == ObjKind::Stack => {
                 return Ok(self.is_iconic(id).to_string());
+            }
+            // SUB-1: a mainstack's own short name, a substack's mainstack's.
+            "mainstack" if obj.kind == ObjKind::Stack => {
+                let main = self.mainstack(id);
+                return self.get_prop(main, "name");
+            }
+            "substacks" if obj.kind == ObjKind::Stack => {
+                let mut names = Vec::new();
+                for sub in self.substacks(id) {
+                    names.push(self.get_prop(sub, "name")?);
+                }
+                return Ok(names.join("\n"));
             }
             "owner" => {
                 return Ok(obj
@@ -1479,6 +1594,20 @@ impl World {
             return Err(XtError::new(
                 "Change a stack's mode with toplevel, modeless, palette, or modal stack, or go stack ... as modal",
             ));
+        }
+        if key == "substacks" && kind == ObjKind::Stack {
+            return Err(XtError::new(
+                "Make a substack by setting its mainStack to the name of a stack",
+            ));
+        }
+        if key == "mainstack" && kind == ObjKind::Stack {
+            // SUB-2: by name, as LiveCode scripts write it.
+            let main = self
+                .first_named(&self.stacks.clone(), value.trim())
+                .ok_or_else(|| {
+                    XtError::new(format!("There is no stack named \"{}\"", value.trim()))
+                })?;
+            return self.set_mainstack(id, main);
         }
         if key == "iconic" && kind == ObjKind::Stack {
             match value.trim().to_lowercase().as_str() {
@@ -1592,6 +1721,11 @@ impl World {
         }
         Ok(())
     }
+}
+
+/// Is this node a stack: a substack inside its mainstack's tree (SUB-3)?
+fn is_stack_node(node: &PartNode) -> bool {
+    kind_of_word(&node.kind) == Some((ObjKind::Stack, false))
 }
 
 fn collect_ids(node: &PartNode, out: &mut Vec<i64>) {
