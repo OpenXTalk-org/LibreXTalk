@@ -45,6 +45,13 @@ pub mod names {
     pub fn builtin_functions() -> &'static [&'static str] {
         crate::builtins::names()
     }
+    /// Functions the engine handles itself, outside the built-in table,
+    /// because they need the host or the running handler (`shell`,
+    /// `files(path)`), lowercase. Not in `builtin_functions`, so the parser
+    /// treats their words as it does any other name (a variable `files`).
+    pub fn engine_functions() -> &'static [&'static str] {
+        &["shell", "hostinfo", "value", "files", "folders"]
+    }
     /// The built-in object properties, lowercase.
     pub fn properties() -> Vec<String> {
         crate::objects::property_names()

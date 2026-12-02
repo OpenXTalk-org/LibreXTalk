@@ -251,6 +251,34 @@ impl Host for StdoutHost {
         result.into()
     }
 
+    /// Where `xt` was started: the default folder until a script sets
+    /// `the defaultFolder` (FLD-1).
+    fn current_folder(&mut self) -> String {
+        std::env::current_dir()
+            .map(|d| d.to_string_lossy().replace('\\', "/"))
+            .unwrap_or_default()
+    }
+
+    /// `the files` and `the folders` (FLD-2): the real folder's names,
+    /// sorted, one a line.
+    fn list_folder(&mut self, path: &str, folders: bool) -> Pending<Result<Vec<u8>, XtError>> {
+        let result = (|| {
+            // LiveCode's words, so a script can test for them.
+            let entries =
+                fs::read_dir(local_path(path)).map_err(|_| XtError::new("can't open directory"))?;
+            let mut names: Vec<String> = entries
+                .filter_map(Result::ok)
+                // A link counts as what it points to, as `there is a file`
+                // sees it.
+                .filter(|e| fs::metadata(e.path()).is_ok_and(|m| m.is_dir() == folders))
+                .map(|e| e.file_name().to_string_lossy().into_owned())
+                .collect();
+            names.sort_by_key(|n| n.to_lowercase());
+            Ok(names.join("\n").into_bytes())
+        })();
+        result.into()
+    }
+
     /// `there is a file|folder` (URL-4): the real file system.
     fn path_exists(&mut self, path: &str, folder: bool) -> bool {
         fs::metadata(local_path(path)).is_ok_and(|m| if folder { m.is_dir() } else { m.is_file() })

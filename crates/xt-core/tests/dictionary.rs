@@ -239,6 +239,9 @@ fn everything_the_engine_knows_has_an_entry() {
     for name in xt_core::names::builtin_functions() {
         want("function", name);
     }
+    for name in xt_core::names::engine_functions() {
+        want("function", name);
+    }
     for name in xt_core::names::properties() {
         want("property", &name);
     }

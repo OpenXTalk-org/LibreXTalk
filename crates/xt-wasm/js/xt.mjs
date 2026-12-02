@@ -251,6 +251,17 @@ export class XtEngine {
           return this.replyFailed(`JavaScript error: ${e?.message ?? String(e)}`);
         }
       }
+      case "listFolder": {
+        // The names in a folder, one a line (FLD-2): a handler gives an
+        // array of names.
+        if (!handler) return this.replyFailed("This page can't list folders");
+        try {
+          const names = await handler(req);
+          return this.replyData(new TextEncoder().encode(names.join("\n")));
+        } catch (e) {
+          return this.replyFailed(e?.message ?? String(e));
+        }
+      }
       case "readUrl":
       case "writeUrl": {
         if (!handler) return this.replyFailed(`This page can't ${req.kind === "readUrl" ? "read" : "write"} "${req.url}"`);

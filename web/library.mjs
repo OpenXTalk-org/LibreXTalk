@@ -102,6 +102,15 @@ export class StackLibrary {
     throw new Error(`No stack file named "${path}" (open it with the Open button first)`);
   }
 
+  /**
+   * Every file the page knows, sorted (FLD-2): picked, written, and saved,
+   * each name once.
+   */
+  fileNames() {
+    const names = new Set([...this.picked.keys(), ...this.written.keys(), ...this.savedNames()]);
+    return [...names].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }));
+  }
+
   /** The names of the saved stacks, sorted. */
   savedNames() {
     const names = [...this.memory.keys()];

@@ -255,6 +255,17 @@ impl Host for WebHost {
         ]))
     }
 
+    /// The page lists its files (FLD-2): `{"kind": "listFolder", "path",
+    /// "folders"}`, answered with the names, one a line, as data
+    /// (`xt_reply_data`), or `xt_reply_failed`.
+    fn list_folder(&mut self, path: &str, folders: bool) -> Pending<Result<Vec<u8>, XtError>> {
+        self.later(Json::object([
+            ("kind", Json::from("listFolder")),
+            ("path", Json::from(path)),
+            ("folders", Json::Raw(folders.to_string())),
+        ]))
+    }
+
     /// The page writes a url (URL-2): `{"kind": "writeUrl", "url", "data"
     /// (base64), "append"}`, answered with `xt_reply_saved` or
     /// `xt_reply_failed`.
@@ -858,7 +869,7 @@ pub extern "C" fn xt_reply_failed() -> i32 {
         let error = XtError::new(text);
         let reply = if engine.waiting_for("open") {
             HostReply::Opened(Err(error))
-        } else if engine.waiting_for("readUrl") {
+        } else if engine.waiting_for("readUrl") || engine.waiting_for("listFolder") {
             HostReply::Read(Err(error))
         } else if engine.waiting_for("javascript") {
             HostReply::Script(Err(error))
