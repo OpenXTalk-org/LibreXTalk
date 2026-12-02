@@ -182,9 +182,27 @@ test("file types become a file input's accept list", () => {
   assert.equal(acceptFor([]), "");
 });
 
+test("the Tour opens from its stack file, with its handlers in its own scripts", async () => {
+  const tour = await readFile(fileURLToPath(new URL("./tour.xtstack.html", import.meta.url)), "utf8");
+  const { h, ui, library } = await host({});
+  library.addPicked("tour.xtstack.html", tour);
+  await h.run(`open stack "tour.xtstack.html"
+put the short name of this stack && the number of cards
+go card "Parts"
+send "mouseUp" to button "plus" of Counter "Apples"
+send "mouseUp" to button "plus" of Counter "Apples"
+put field "display" of Counter "Apples"
+send "mouseUp" to button "Next"
+put the short name of this card
+lookDark
+put the stackAppearance of this stack`);
+  assert.deepEqual(ui.out, ["Tour 5", "2", "Colors", "dark"]);
+});
+
 test("the page's demo script runs without errors", async () => {
   // The script in index.html's editor, with its HTML character references
-  // decoded, as the browser shows it.
+  // decoded, as the browser shows it, run with the Tour open as the page
+  // opens it.
   const page = await readFile(fileURLToPath(new URL("./index.html", import.meta.url)), "utf8");
   const start = page.indexOf(">", page.indexOf('<textarea id="script"')) + 1;
   const script = page
@@ -192,9 +210,13 @@ test("the page's demo script runs without errors", async () => {
     .replaceAll("&lt;", "<")
     .replaceAll("&gt;", ">")
     .replaceAll("&amp;", "&");
-  const { h, ui } = await host({ answer: 0, ask: "friend", color: "#336699" });
+  const tour = await readFile(fileURLToPath(new URL("./tour.xtstack.html", import.meta.url)), "utf8");
+  const { h, ui, library } = await host({});
+  library.addPicked("tour.xtstack.html", tour);
+  await h.run('open stack "tour.xtstack.html"\nclose stack id 1');
   await h.run(script);
-  assert.ok(ui.out.some((t) => t.startsWith("Saved ")), ui.out.join(" | "));
+  assert.equal(ui.out[0], "Fruit starting with a: apricot,apple", ui.out.join(" | "));
+  assert.ok(ui.out.includes("The Tour has 5 cards"), ui.out.join(" | "));
 });
 
 test("a picked file can be read as text and bytes, and a chosen name written", async () => {

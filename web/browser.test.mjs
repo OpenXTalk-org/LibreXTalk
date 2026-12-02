@@ -511,3 +511,46 @@ save this stack as "pocket.xtstack.html"`);
     what: "the button's script",
   });
 });
+
+test("the page opens the Tour, whose buttons work there and in a standalone", { skip }, async () => {
+  // The Tour is a stack file with its handlers in its own scripts, so it
+  // works the same in the page and as a standalone built from it.
+  const file = join(dir, "tour-page.html");
+  writeFileSync(file, pageHtml);
+  const page = await browser.open(pathToFileURL(file).href);
+  await page.waitFor(`document.querySelector(".xt-top .xt-title")?.textContent === "Tour"`, {
+    what: "the Tour to open",
+    timeout: 10000,
+  });
+  const clickLabel = (target, label) =>
+    target.eval(`(() => { const b = [...document.querySelectorAll(".xt-top button")].find((b) => b.textContent.trim() === ${JSON.stringify(label)}); b.dataset.t = "1"; })()`)
+      .then(() => target.click(`[data-t="1"]`))
+      .then(() => target.eval(`document.querySelector('[data-t="1"]')?.removeAttribute("data-t")`));
+  const counterShows = (target, n) =>
+    target.waitFor(`[...document.querySelectorAll(".xt-top textarea")].some((f) => f.value === ${JSON.stringify(n)})`, {
+      what: `a counter showing ${n}`,
+    });
+  await clickLabel(page, "Next ▶");
+  await page.waitFor(`[...document.querySelectorAll(".xt-top textarea")].some((f) => f.value.startsWith("These counters"))`, {
+    what: "the Parts card",
+  });
+  // Let the push effect finish, so the click lands on the new card.
+  const settle = () => new Promise((r) => setTimeout(r, 800));
+  await settle();
+  await clickLabel(page, "+");
+  await counterShows(page, "1");
+  assert.equal(
+    await page.eval(`[...document.querySelectorAll("#stacks .name")].some((n) => n.textContent === "tour.xtstack.html (built in)")`),
+    true,
+  );
+  const html = await page.eval(`xtStandaloneFor("tour.xtstack.html")`);
+  const appFile = join(dir, "Tour.html");
+  writeFileSync(appFile, html);
+  const app = await browser.open(pathToFileURL(appFile).href);
+  await app.waitFor(`document.title === "Tour"`, { what: "the standalone to open", timeout: 10000 });
+  await clickLabel(app, "Next ▶");
+  await settle();
+  await clickLabel(app, "+");
+  await clickLabel(app, "+");
+  await counterShows(app, "2");
+});

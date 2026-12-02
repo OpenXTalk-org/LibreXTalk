@@ -9,7 +9,7 @@
 // XT_BUILD_LABEL, if set, is shown next to the title, for example
 // "test build 5e6f168" on the public site (.github/workflows/pages.yml).
 
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { at, buildPage } from "./bundler.mjs";
 
@@ -21,7 +21,9 @@ const player = await buildPage(
   { XT_STACK_NAME: "__XT_STACK_NAME__", XT_STACK_TEXT: "__XT_STACK_TEXT__" },
   { engine: false },
 );
-let html = await buildPage("web/index.html", { XT_PLAYER_TEMPLATE: player });
+// The Tour stack the page opens when it starts.
+const tour = await readFile(at("web/tour.xtstack.html"), "utf8");
+let html = await buildPage("web/index.html", { XT_PLAYER_TEMPLATE: player, XT_TOUR_TEXT: tour });
 const label = process.env.XT_BUILD_LABEL?.trim();
 if (label) {
   const escaped = label.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");

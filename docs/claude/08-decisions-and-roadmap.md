@@ -37,6 +37,8 @@
 
 **Decided in the conversation (do not reopen without asking)**
 
+- **No multi-line text literals** (maintainer, 2026-12-02): `"""` blocks were built (LEX-14, #108) and removed again. `set the script of ...` takes ordinary text, as in HyperCard and LiveCode. Stacks whose behavior matters (the page's Tour) are kept as stack files with their scripts inside, not built by a script.
+
 - The name is libreXTalk; license MIT OR Apache-2.0.
 - Rust; hand-written parser (not a parser generator); bytecode VM with its own frame stack for suspension.
 - ~~No reserved words; contextual parsing with limited backtracking.~~ **Superseded:** a small to medium set of reserved words in the core (5.8). The implementation still parses contextually until the set is chosen.
@@ -91,7 +93,7 @@ Do these in order. Each ends with `cargo test` green and the spec updated.
 
 **D. Toolkit trait and first GUI**: `WidgetFactory` per presentation role, property binding table, synchronous `measure`, headless backend plus a drawn backend (`winit` with `tiny-skia`, or `egui`), pointer and key events turned into messages (`mouseUp`, ...), async `answer`/`ask` for GUI hosts.
 
-**E. Authoring and messaging**: a block syntax for object scripts (for example `on mouseUp in button "Greet"`; multi-line text for a whole script is built, LEX-14), `getProp`/`setProp`, scripted `part ... end part` definitions, timers (`send ... in n seconds`), arguments on `send`, plain `do` and `value()`.
+**E. Authoring and messaging**: a block syntax for object scripts (for example `on mouseUp in button "Greet"` or a multi-line script literal), `getProp`/`setProp`, scripted `part ... end part` definitions, timers (`send ... in n seconds`), arguments on `send`, plain `do` and `value()`.
 
 **F. Platform**: stack files (zip container plus unpacked text form), substacks, extension manifest and C ABI, `libloading` and `libffi` externals, `do ... as` for JavaScript/Lua/AppleScript, the fused-executable packager, WASM and iOS static registration, legacy import (Mac file and resource readers, HyperCard stack importer with WOBA, optional 68K XCMD emulation).
 
