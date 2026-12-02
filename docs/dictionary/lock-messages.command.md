@@ -31,11 +31,8 @@ The other forms are read for LiveCode and HyperCard scripts, and remembered in `
 
 ```xtalk
 create card "Two"
-set the script of this stack to """
-  on openCard
-    put "opened" && the short name of this card
-  end openCard
-  """
+set the script of this stack to "on openCard" & return & ¬
+  "put the short name of this card" & return & "end openCard"
 lock messages
 go card 1
 put the lockMessages
@@ -45,7 +42,7 @@ go card "Two"
 
 ```output
 true
-opened Two
+Two
 ```
 
 ## Related

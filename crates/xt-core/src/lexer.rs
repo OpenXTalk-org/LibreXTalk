@@ -38,45 +38,9 @@ pub fn lex(src: &str) -> Result<Vec<Token>, XtError> {
     // Inside a `/* ... */` comment, which may span lines (LEX-9)? Holds
     // the line it began on.
     let mut block: Option<usize> = None;
-    // Inside multi-line text (LEX-14): where its `"""` was, and its lines.
-    let mut raw: Option<RawText> = None;
     for (line_no, text) in src.lines().enumerate() {
-        let mut chars: Vec<char> = text.chars().collect();
-        if let Some(open) = raw.as_mut() {
-            let indent = text.len() - text.trim_start().len();
-            if !text.trim_start().starts_with(QUOTES) {
-                open.lines.push(text.to_string());
-                continue;
-            }
-            // The closing `"""`: its indentation comes off every line, and
-            // the rest of its line goes on with the statement.
-            let margin = &text[..indent];
-            let body: Vec<&str> = open
-                .lines
-                .iter()
-                .map(|l| l.strip_prefix(margin).unwrap_or(l.trim_start()))
-                .collect();
-            tokens.push(Token {
-                kind: TokenKind::Str(body.join("\n")),
-                line: open.line,
-                col: open.col,
-                len: 3,
-            });
-            raw = None;
-            let blank = text[..indent].chars().count() + 3;
-            for c in chars.iter_mut().take(blank) {
-                *c = ' ';
-            }
-        }
-        let mut opened = None;
-        let continued = lex_line(&chars, line_no, &mut tokens, &mut block, &mut opened)?;
-        if let Some(col) = opened {
-            raw = Some(RawText {
-                line: line_no,
-                col,
-                lines: Vec::new(),
-            });
-        }
+        let chars: Vec<char> = text.chars().collect();
+        let continued = lex_line(&chars, line_no, &mut tokens, &mut block)?;
         if !continued {
             tokens.push(Token {
                 kind: TokenKind::Newline,
@@ -86,12 +50,6 @@ pub fn lex(src: &str) -> Result<Vec<Token>, XtError> {
             });
         }
     }
-    if let Some(open) = raw {
-        return Err(XtError::incomplete(
-            open.line,
-            "This text is missing its closing \"\"\"",
-        ));
-    }
     if let Some(start) = block {
         // Unfinished: the prompt asks for more lines.
         return Err(XtError::incomplete(
@@ -100,16 +58,6 @@ pub fn lex(src: &str) -> Result<Vec<Token>, XtError> {
         ));
     }
     Ok(tokens)
-}
-
-/// The mark that opens and closes multi-line text (LEX-14).
-const QUOTES: &str = "\"\"\"";
-
-/// Multi-line text that has been opened and not yet closed (LEX-14).
-struct RawText {
-    line: usize,
-    col: usize,
-    lines: Vec<String>,
 }
 
 fn push(tokens: &mut Vec<Token>, kind: TokenKind, line: usize, start: usize, end: usize) {
@@ -137,7 +85,6 @@ fn lex_line(
     line: usize,
     tokens: &mut Vec<Token>,
     block: &mut Option<usize>,
-    opened: &mut Option<usize>,
 ) -> Result<bool, XtError> {
     let mut i = 0;
     while i < chars.len() {
@@ -181,19 +128,6 @@ fn lex_line(
             }
             let text: String = chars[start..i].iter().collect();
             push(tokens, TokenKind::Number(text), line, start, i);
-        } else if c == '"' && next == Some('"') && chars.get(i + 2) == Some(&'"') {
-            // `"""` at the end of a line opens multi-line text, which runs
-            // to a line starting with `"""` (LEX-14). Today `"""` is never
-            // valid anywhere else, so nothing that worked changes.
-            if chars[i + 3..].iter().all(|c| c.is_whitespace()) {
-                *opened = Some(start);
-                return Ok(true);
-            }
-            return Err(XtError::at(
-                line,
-                start,
-                "Multi-line text starts on the line after \"\"\": end this line there",
-            ));
         } else if c == '"' {
             i += 1;
             let body_start = i;
