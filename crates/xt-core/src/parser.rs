@@ -2762,6 +2762,27 @@ impl Parser {
                         value,
                     }));
                 }
+                // `set the textStyle of word 2 of field 1 to "bold"` (STY-3)
+                if self.is_word("of") && self.chunk_kind_at(1).is_some() {
+                    let key = crate::objects::canonical_prop(&prop);
+                    if crate::styles::is_attribute(&key) || key == "htmltext" {
+                        let save = self.pos;
+                        self.pos += 1;
+                        if let Some(target) = self.try_field_chunk()? {
+                            if !self.is_word("to") {
+                                return Err(self.err_here("Expected 'to' here"));
+                            }
+                            self.pos += 1;
+                            let value = self.parse_value_list()?;
+                            return Ok(StmtKind::SetChunkProp {
+                                prop: key,
+                                target,
+                                value,
+                            });
+                        }
+                        self.pos = save;
+                    }
+                }
                 // `set the scroll fld "Log" to 0`: the `of` left out (TOL-2).
                 if self.lenient && !self.is_word("of") && !self.is_word("to") {
                     let save = self.pos;
@@ -3119,6 +3140,27 @@ impl Parser {
 
     /// A variable or a chunk of one, as used by `add`, `multiply`, and `delete`.
     /// Also returns the position, for error messages.
+    /// At a chunk, read it if it is a chunk of a field (`word 2 of line 3
+    /// of field 1`), for a property of the chunk (STY-3). Otherwise leave
+    /// the position alone.
+    fn try_field_chunk(&mut self) -> Result<Option<Target>, XtError> {
+        let save = self.pos;
+        let Ok(expr) = self.parse_primary() else {
+            self.pos = save;
+            return Ok(None);
+        };
+        let target = expr_to_target(expr);
+        let mut base = target.as_ref();
+        while let Some(Target::Chunk { of, .. }) = base {
+            base = Some(&**of);
+        }
+        if matches!(target, Some(Target::Chunk { .. })) && matches!(base, Some(Target::Object(_))) {
+            return Ok(target);
+        }
+        self.pos = save;
+        Ok(None)
+    }
+
     fn parse_container(&mut self) -> Result<(Target, usize, usize), XtError> {
         if self.is_line_end() {
             return Err(self.err_here("Expected a variable or a chunk of one here"));
@@ -4634,6 +4676,21 @@ impl Parser {
             }
         }
         let name = self.word_at(0).unwrap_or("").to_lowercase();
+        // `the textStyle of word 2 of field 1` (STY-3, STY-4)
+        if self.is_word_at(1, "of") && self.chunk_kind_at(2).is_some() {
+            let key = crate::objects::canonical_prop(&name);
+            if crate::styles::is_attribute(&key) || key == "htmltext" {
+                let save = self.pos;
+                self.pos += 2;
+                if let Some(target) = self.try_field_chunk()? {
+                    return Ok(Expr::ChunkProp {
+                        name: key,
+                        target: Box::new(target),
+                    });
+                }
+                self.pos = save;
+            }
+        }
         // `the p["k"] of obj` (PRP-10): one entry of an array property.
         if self.is_op_at(1, "[") {
             let save = self.pos;

@@ -85,6 +85,8 @@ part field plural fields, flds synonyms fld
   property style default "standard"
   property textFont default ""
   property textSize default 12
+  -- The field's own text style (STY-1); runs of its text may set their own.
+  property textStyle default ""
   property textAlign default "left"
   property dontWrap default false type boolean
 end part

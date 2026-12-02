@@ -249,6 +249,33 @@ fn locate(
     ))
 }
 
+/// The character range (start, end) of the chunk named by `path` inside
+/// `base`, for properties of chunks of fields (STY-3). Parts past the end
+/// are left out; a chunk that doesn't exist at all is None.
+pub fn char_range(
+    base: &str,
+    path: &[(ChunkKind, Selector)],
+    delim: &str,
+    rand: u64,
+) -> Option<(usize, usize)> {
+    let (mut start, mut end) = (0usize, base.len());
+    for (kind, sel) in path {
+        let piece = &base[start..end];
+        let sp = spans(piece, *kind, delim);
+        let n = sp.len();
+        let (a, b) = resolve(sel, n, rand);
+        let (a, b) = (a.max(1), b.min(n as i64));
+        if n == 0 || a > b {
+            return None;
+        }
+        let (s, e) = (sp[(a - 1) as usize].0, sp[(b - 1) as usize].1);
+        end = start + e;
+        start += s;
+    }
+    let chars = |byte: usize| base[..byte].chars().count();
+    Some((chars(start), chars(end)))
+}
+
 /// Put `value` into the chunk named by `path` inside `base`. The path starts
 /// with the chunk nearest the variable, so `word 2 of line 3 of x` is
 /// [line 3, word 2].

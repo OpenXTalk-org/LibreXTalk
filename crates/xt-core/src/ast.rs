@@ -242,6 +242,12 @@ pub enum Expr {
         name: String,
         of: ObjSpec,
     },
+    /// `the textStyle of word 2 of field 1` (STY-3), `the htmlText of line
+    /// 1 to 2 of field 1` (STY-4): a property of a chunk of a field.
+    ChunkProp {
+        name: String,
+        target: Box<Target>,
+    },
     /// `the number of buttons of card 2`
     ObjCount {
         kind: ObjKind,
@@ -542,6 +548,12 @@ pub enum StmtKind {
     /// `do tScript`: run xTalk statements in the current handler (DO-1).
     DoScript(Expr),
     /// `set the label of button 1 to "Go"`
+    /// `set the textStyle of word 2 of field 1 to "bold"` (STY-3)
+    SetChunkProp {
+        prop: String,
+        target: Target,
+        value: Expr,
+    },
     SetObjProp {
         prop: String,
         target: ObjSpec,

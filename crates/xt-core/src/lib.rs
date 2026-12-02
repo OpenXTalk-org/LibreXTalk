@@ -25,6 +25,7 @@ mod objects;
 mod parser;
 mod shell;
 pub mod stdlib;
+pub mod styles;
 pub mod theme;
 mod value;
 

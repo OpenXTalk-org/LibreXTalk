@@ -1792,6 +1792,43 @@ impl Interpreter {
                 }
                 self.push(out);
             }
+            Op::ChunkProp { name, steps } => {
+                let (field, range) = self.field_chunk(&steps)?;
+                let value = match (range, name.as_str()) {
+                    (None, _) => String::new(),
+                    (Some(r), "htmltext") => self.world.html_of(field, Some(r))?,
+                    (Some((a, b)), key) => self.world.chunk_style(field, a, b, key)?,
+                };
+                self.push(value);
+            }
+            Op::SetChunkProp { name, steps } => {
+                let (field, range) = self.field_chunk(&steps)?;
+                let value = self.pop()?;
+                if let Some((a, b)) = range {
+                    if name == "htmltext" {
+                        // The chunk's text and styles replaced by the html's.
+                        let text = self.world.get_prop(field, "text")?;
+                        let (piece, piece_runs) = crate::styles::from_html(&value);
+                        let before: String = text.chars().take(a).collect();
+                        let after: String = text.chars().skip(b).collect();
+                        let len = text.chars().count();
+                        let runs = self
+                            .world
+                            .get(field)
+                            .map(|o| o.styles.clone())
+                            .unwrap_or_default();
+                        let joined = crate::styles::Runs::join(&[
+                            (before.chars().count(), runs.slice(len, 0, a)),
+                            (piece.chars().count(), piece_runs),
+                            (after.chars().count(), runs.slice(len, b, len)),
+                        ]);
+                        self.world
+                            .set_styled(field, &format!("{before}{piece}{after}"), joined)?;
+                    } else {
+                        self.world.set_chunk_style(field, a, b, &name, &value)?;
+                    }
+                }
+            }
             Op::Count(kind) => {
                 let text = self.pop()?;
                 let n = chunk::count(&text, kind, &self.item_delimiter);
@@ -3239,6 +3276,32 @@ impl Interpreter {
     }
 
     /// Pop the operands a selector needs and build it.
+    /// Pop the operands of a chunk of a field (STY-3): the field and the
+    /// character range the chunk covers, if it exists.
+    fn field_chunk(
+        &mut self,
+        steps: &[(ChunkKind, SelShape)],
+    ) -> Result<(ObjId, Option<(usize, usize)>), XtError> {
+        let mut selectors = Vec::with_capacity(steps.len());
+        for (_, shape) in steps.iter().rev() {
+            selectors.push(self.pop_selector(*shape)?);
+        }
+        selectors.reverse();
+        let reference = self.pop()?;
+        let field = self.world.lookup_ref(&reference)?;
+        if self.world.get(field).map(|o| o.kind) != Some(ObjKind::Field) {
+            return Err(XtError::new("Only the text of a field has styles"));
+        }
+        let text = self.world.get_prop(field, "text")?;
+        let path: Vec<(ChunkKind, Selector)> =
+            steps.iter().map(|(kind, _)| *kind).zip(selectors).collect();
+        let rand = self.next_random();
+        Ok((
+            field,
+            chunk::char_range(&text, &path, &self.item_delimiter, rand),
+        ))
+    }
+
     fn pop_selector(&mut self, shape: SelShape) -> Result<Selector, XtError> {
         Ok(match shape {
             SelShape::Ordinal(o) => Selector::Ordinal(o),

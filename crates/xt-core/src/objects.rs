@@ -43,6 +43,9 @@ pub struct Object {
     /// the definition extends, so it draws, holds parts, and is saved like
     /// one, and a program without the definition still has all of it.
     pub part: Option<String>,
+    /// A field's styled runs beside its plain `text` (STY-1); empty for
+    /// plain text and for every other kind.
+    pub styles: crate::styles::Runs,
 }
 
 /// A scripted kind (PRT-1): what `part Counter extends group ... end part`
@@ -665,6 +668,7 @@ impl World {
             handlers: HashMap::new(),
             script_locals: HashMap::new(),
             part: None,
+            styles: Default::default(),
         });
         match stack {
             None => {
@@ -1236,6 +1240,12 @@ impl World {
             })
             .map(|(k, v)| (k.clone(), v.clone()))
             .collect();
+        // A styled field is saved as its htmlText, which carries its text
+        // too (STY-1, SFH-11).
+        if obj.kind == ObjKind::Field && !obj.styles.is_plain() {
+            props.retain(|(k, _)| k != "text");
+            props.push(("htmltext".to_string(), Value::from(self.html_of(id, None)?)));
+        }
         props.sort_by(|a, b| a.0.cmp(&b.0));
         let background = obj.background.and_then(|b| self.get(b)).map(|b| b.id);
         let mut children = Vec::with_capacity(obj.children.len());
@@ -1468,6 +1478,7 @@ impl World {
         match key.as_str() {
             "id" => return Ok(obj.id.to_string()),
             "number" => return Ok(self.number_of(id).to_string()),
+            "htmltext" if obj.kind == ObjKind::Field => return self.html_of(id, None),
             "filename" if obj.kind == ObjKind::Stack => {
                 return Ok(self.files.get(&id).cloned().unwrap_or_default())
             }
@@ -1521,6 +1532,11 @@ impl World {
         if let Some(value) = obj.props.get(&key).filter(|v| v.is_array() || v.is_data()) {
             return Ok(value.clone());
         }
+        // A field's styledText is an array of its paragraphs (STY-5).
+        if key == "styledtext" && obj.kind == ObjKind::Field {
+            let text = self.get_prop(id, "text")?;
+            return Ok(crate::styles::to_styled(&text, &obj.styles));
+        }
         self.get_prop(id, name).map(Value::from)
     }
 
@@ -1530,6 +1546,10 @@ impl World {
     pub fn set_prop_value(&mut self, id: ObjId, name: &str, value: Value) -> Result<(), XtError> {
         let key = canonical_prop(&name.to_lowercase());
         let kind = self.get(id).ok_or_else(gone)?.kind;
+        if key == "styledtext" && kind == ObjKind::Field {
+            let (text, runs) = crate::styles::from_styled(&value)?;
+            return self.set_styled(id, &text, runs);
+        }
         // A declared property takes only values of its type (PRT-3).
         if let Some(decl) = self.declared(id, &key) {
             check_type(&decl, &value)?;
@@ -1582,6 +1602,82 @@ impl World {
         Ok(array)
     }
 
+    /// Replace a field's text and styles at once (STY-4, STY-5).
+    pub fn set_styled(
+        &mut self,
+        id: ObjId,
+        text: &str,
+        runs: crate::styles::Runs,
+    ) -> Result<(), XtError> {
+        let obj = self.get_mut(id).ok_or_else(gone)?;
+        obj.props.insert("text".to_string(), Value::from(text));
+        obj.styles = runs;
+        Ok(())
+    }
+
+    /// A field's style attribute over characters `start..end` (STY-3).
+    pub fn chunk_style(
+        &self,
+        id: ObjId,
+        start: usize,
+        end: usize,
+        key: &str,
+    ) -> Result<String, XtError> {
+        let obj = self.get(id).ok_or_else(gone)?;
+        let len = obj
+            .props
+            .get("text")
+            .map_or(0, |t| t.text().chars().count());
+        Ok(obj.styles.get(len, start, end, key))
+    }
+
+    /// Set a field's style attribute over characters `start..end` (STY-3).
+    pub fn set_chunk_style(
+        &mut self,
+        id: ObjId,
+        start: usize,
+        end: usize,
+        key: &str,
+        value: &str,
+    ) -> Result<(), XtError> {
+        let value = if key == "textstyle" {
+            crate::styles::normalize_style(value)?
+        } else if key == "forecolor" || key == "backcolor" {
+            crate::color::parse(value.trim())?;
+            value.trim().to_string()
+        } else {
+            value.trim().to_string()
+        };
+        let obj = self.get_mut(id).ok_or_else(gone)?;
+        let len = obj
+            .props
+            .get("text")
+            .map_or(0, |t| t.text().chars().count());
+        obj.styles = obj.styles.set(len, start, end, key, &value);
+        Ok(())
+    }
+
+    /// The htmlText of a field's characters `start..end` (STY-4).
+    pub fn html_of(&self, id: ObjId, range: Option<(usize, usize)>) -> Result<String, XtError> {
+        let obj = self.get(id).ok_or_else(gone)?;
+        let text = obj
+            .props
+            .get("text")
+            .map(|t| t.text().to_string())
+            .unwrap_or_default();
+        let len = text.chars().count();
+        let (start, end) = range.unwrap_or((0, len));
+        let piece: String = text
+            .chars()
+            .skip(start)
+            .take(end.saturating_sub(start))
+            .collect();
+        Ok(crate::styles::to_html(
+            &piece,
+            &obj.styles.slice(len, start, end),
+        ))
+    }
+
     pub fn set_prop(&mut self, id: ObjId, name: &str, value: &str) -> Result<(), XtError> {
         let key = canonical_prop(&name.to_lowercase());
         let kind = self.get(id).ok_or_else(gone)?.kind;
@@ -1623,6 +1719,33 @@ impl World {
         }
         if key == "filename" && kind == ObjKind::Stack {
             self.files.insert(id, value.to_string());
+            return Ok(());
+        }
+        // A field's text: its styles follow the change (STY-2).
+        if key == "text" && kind == ObjKind::Field {
+            let old = self.get_prop(id, "text")?;
+            if let Some(obj) = self.get_mut(id) {
+                obj.styles = obj.styles.adjust(&old, value);
+                obj.props.insert(key, Value::from(value));
+            }
+            return Ok(());
+        }
+        // Its text and styles together, as htmlText (STY-4).
+        if key == "htmltext" && kind == ObjKind::Field {
+            let (text, runs) = crate::styles::from_html(value);
+            return self.set_styled(id, &text, runs);
+        }
+        if key == "styledtext" && kind == ObjKind::Field {
+            return Err(XtError::new(
+                "The styledText of a field is an array; set it to one",
+            ));
+        }
+        // A field's own textStyle, in its usual form (STY-1).
+        if key == "textstyle" && kind == ObjKind::Field {
+            let v = crate::styles::normalize_style(value)?;
+            if let Some(obj) = self.get_mut(id) {
+                obj.props.insert(key, Value::from(v));
+            }
             return Ok(());
         }
         let rect_key = matches!(
