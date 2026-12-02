@@ -1,0 +1,104 @@
+## 5. Architecture (continued)
+
+### 5.21 User levels (maintainer's direction, 2026-11-28; design proposal, not built)
+
+HyperCard had `the userLevel`, 1 to 5 (Browsing, Typing, Painting, Authoring, Scripting): each level let a person do more, and the tools and menus followed. libreXTalk brings the idea back for two reasons: **safety** (a beginner's stack, or a stack someone downloaded, cannot use features that could do harm) and **learning** (a beginner meets a small, friendly language first and grows into the rest).
+
+**Proposal (names and numbers open):**
+
+**Levels 1 to 5 are HyperCard's, with its names and meanings** (maintainer, 2026-11-28), so `set the userLevel to 5` in an old stack means what it always did:
+
+| Level | Name | What a person can do |
+|---|---|---|
+| 1 | Browsing | use stacks: click buttons, go between cards |
+| 2 | Typing | also type into fields |
+| 3 | Painting | also draw (graphics, painting tools when they exist) |
+| 4 | Authoring | also create, move, and delete parts, cards, and backgrounds |
+| 5 | Scripting | also write and change scripts, with HyperTalk's reach: everything inside the stack, plus saving and opening stacks and the files and URLs the person picks in dialogs |
+| 6 | Advanced scripting (name open) | everything else: `shell()` and `do ... as` shells, JavaScript in the page (5.19), any file or URL without a dialog, and later externals and foreign calls |
+
+The powers HyperCard never had (shells, JavaScript, foreign code) sit above level 5, so a HyperCard-level stack can never reach them. The maintainer's "beginner" and "novice" ideas (a gentler language and fewer features for the newest scripters) could be a scripting **profile** within level 5, for example beginner and novice profiles that hide advanced syntax and give more hints, rather than more numbered levels; open.
+
+**Built (2026-11-29), first step (ULV-1 to ULV-4):** `the userLevel`, 1 to 6, with HyperCard's names for 1 to 5 and `Advanced` for 6 (Provisional) (ULV-1). **By default everything is allowed (Decided, maintainer 2026-11-29):** the level is meant to be set optionally, for example by an educator in a classroom, not to limit anyone by default. The host's ceiling (`Host::user_level_ceiling`) is 6 unless lowered: in `xt` with `--max-user-level N` (prompt or `xt run`), in a web page with the address setting `?maxUserLevel=N` (host info `maxUserLevel`). The level starts at the ceiling; a script may lower it and raise it again, never above the ceiling, so a stack can't undo an educator's limit (ULV-2). A program's own permissions stay separate: shell commands still need `xt --allow-shell` or the prompt, and a browser has none. One capability gate (`Interpreter::require`, `Capability`): shell commands need level 6, and still the host's `allow_shell` too; a refusal names what was needed and either how to raise the level or that this program doesn't allow it (ULV-3). The view gives the backend the level; at Browsing the page makes fields read-only for the person, while scripts can still change them (ULV-4). Levels 1 to 5 limit the person, as in HyperCard, not what a stack's scripts do to the stack. Not yet: the painting, authoring, and scripting tools the levels will govern; JavaScript, files, and foreign code at level 6; a stack declaring the level it needs; the beginner and novice profiles.
+
+**How it works, proposed (the rest):**
+
+- **One capability gate.** Each level is a named set of capabilities (shell, files, network, JavaScript, external code, deleting objects, and so on). Every risky feature asks one engine check, which generalizes today's `Host::allow_shell`: the feature runs only if the current level allows it **and** the host allows it.
+- **The host sets the ceiling; scripts can only lower it.** (As built: the ceiling is 6 by default and lowered only on purpose, for example by an educator.) `the userLevel` is readable by any script and settable by scripts, but never above the ceiling the host chose. Otherwise a downloaded stack could raise its own level to switch the shell back on. The IDE lets the person change the ceiling (with an explanation of what each level allows); a fused standalone app fixes it when it is built.
+- **Friendly refusals.** A feature above the level is an error that says what was refused, why, and what to do: "Shell commands are turned off at the Beginner scripting level. A grown-up can raise the user level in Preferences." The check happens when the script runs, and ideally also when it is compiled, so the script editor can warn early.
+- **Lenient at low levels.** Beginner levels run in the lenient mode (5.7), which avoids errors where it can, and give error messages with hints and examples. Advanced levels may choose strict mode.
+- **The IDE follows the level.** Tools, menus, and property inspectors show only what the level allows, as HyperCard's did; this is separate from the browse and edit tool modes, which choose what a click does.
+- **Headless and tests:** every program defaults to level 6 (Decided 2026-11-29); `xt run` still needs `--allow-shell` for shell commands, which is the program's own permission, separate from the level.
+
+**Open:** the name of level 6, and the beginner and novice profiles inside level 5; whether the levels are a strict ladder or a set of switches with presets; the exact capability list; whether a stack can declare the level it needs ("this stack needs Novice scripting"); how this meets strict and lenient mode (5.7) and reserved words (5.8); and a beginner-first help system (examples in the error messages, a guided first stack).
+
+### 5.22 Colors (maintainer's direction, 2026-11-28; design, not built)
+
+Every color property (`foreColor`, `backColor`, `hiliteColor`, `borderColor`, and the rest) and `answer color` accept the color formats the LiveCode Community engine does, plus LCB's floating-point form.
+
+| Form | Example | Meaning |
+|---|---|---|
+| Hexadecimal | `#FF0000` | red, green, blue, two hex digits each (as `answer color` returns today). Proposed also: `#RGB` and `#RRGGBBAA` with alpha; check what LiveCode accepts |
+| Color name | `red`, `LightSteelBlue`, `gray50` | the MetaCard color names, originally from the X11 color list; case-insensitive, and (proposed) spaces ignored, so `light steel blue` works too |
+| Triplet | `255,0,0` | red, green, blue as whole numbers 0 to 255 |
+| RGBA | `255,0,0,128` | the same plus alpha (opacity), 0 to 255 |
+| Floating point (as in LCB) | `1.0,0,0,0.5` | red, green, blue, and alpha from 0.0 to 1.0: here full red, half transparent over whatever is underneath |
+
+- **Telling triplets from floating point (proposed):** `1,0,0` reads either as almost-black (0 to 255) or as full red (0.0 to 1.0). Rule: a color given as an **array** of three or four numbers, such as the list literal `[1.0, 0, 0, 0.5]` (LCB passes colors as a list), is always floating point; a color given as **text** is 0 to 255, unless any component has a decimal point (`1.0,0,0,0.5`), in which case it is floating point. Alpha defaults to fully opaque.
+- **Inside the engine, each channel is a ratio from 0.0 to 1.0, used like a percentage** (Decided, maintainer 2026-11-28). The engine (or the backend) multiplies the ratio by the range the output channel actually has: with 8 bits per channel (0 to 255), 0.5 gives a red value of 127; with 16 bits per channel (0 to 65535), the same ratio gives 32767. So one stored color drives 8-bit screens, 16-bit-per-channel output, and HDR alike, and the OXT format's 16-bit colors (three `u16`, per the format PDF) fit without loss.
+  - Converting: the result is rounded down, as in the maintainer's example (0.5 x 255 = 127.5 gives 127), with a tiny tolerance so that whole numbers come back exactly: 127 set as a 0-to-255 value is stored as 127/255 and must give 127 again, not 126 from floating-point error. Inputs in other ranges become ratios the same way (`n / 255` for 8-bit forms and hex, `n / 65535` for 16-bit stack data).
+  - Ratios stay within 0.0 to 1.0: values outside are an error (or clamped; open). Wider or HDR output comes from the range the ratio is multiplied by, not from values above 1.0. Open: a color-space setting (sRGB by default; later Display P3 or Rec. 2020).
+  - Storage type: `f64` per channel (proposed), which holds 16-bit values exactly.
+- **What a color property gives back (open):** the form it was set in (as LiveCode returns a color name when one was set), or one canonical form. Probably the form it was set in, so `set the foreColor to "navy"` reads back `navy`.
+- **Named color lists:** the built-in names come from the X11 list (the X11 `rgb.txt`, believed to be under the permissive X11/MIT license; check, and record it in the source register). Later, more named swatch lists can be added from GIMP palette files (`.gpl`, a plain-text format of `R G B name` lines) and from OS color lists, such as the macOS system color lists (`NSColorList`). Proposed: a `colorNames` function, as in LiveCode, listing the names known.
+- **Backends:** the HTML5 backend writes colors as CSS `rgb()`/`color()` values, which accept floating point and wide-gamut color spaces; drawn backends work in float.
+- **OXT import and export:** stored colors (`u16` triplets plus color names) and blend levels map onto float RGBA and back; gradients store `0xAARRGGBB` words (format PDF).
+
+### 5.23 Windows in the browser: the renderer as window manager (maintainer's direction, 2026-11-28; design, not built)
+
+On a desktop, the operating system's window manager draws window frames and moves windows; the engine only asks. In a web page there is none: **the screen is the browser window** (its viewport), and the HTML5 backend must be the window manager itself. The same holds for any target with no window manager (the Wii, 5.15), so this belongs to the drawn-window part of the toolkit layer, not to the page.
+
+**The screen**
+
+- `the screenRect` is `0,0,<width>,<height>` of the browser window's viewport, and changes when the browser window is resized (a `resizeScreen`-style message is open). `the rect of stack` is in screen coordinates, as on the desktop, and is the content area (the card), not counting the frame, as in LiveCode.
+
+**Window frames (default appearance)**
+
+- Each open, visible stack is a window: a frame around its current card. The default look is like common Linux desktop windows: a title bar with the stack's title (`the label` or `title`, else its name) centered, window buttons at the right (close, and minimize and maximize when the decorations allow), slightly rounded top corners, a thin border, and a soft shadow; the focused window has a stronger title bar than the others.
+- **Light or dark** follows the browser's preference (`prefers-color-scheme`), and later a stack or IDE setting. The frame is drawn with our own CSS: no theme assets are copied (themes such as Adwaita have their own licenses; section 4).
+- The card inside keeps its own colors; the frame does not restyle the stack.
+
+**Modes (LiveCode's stack modes, as remembered; check OXT's docs)**
+
+| Mode | How it behaves |
+|---|---|
+| toplevel (editable) | an ordinary window |
+| modeless | an ordinary window that is not for editing |
+| palette | a small utility window with a slim title bar, always above ordinary windows |
+| modal | in front of everything; the rest of the screen is dimmed and does not take clicks until it closes; the script that opened it waits (the waiting status, 5.5, fits this) |
+| sheet | a modal window attached to its parent window, sliding down from the parent's title bar |
+| drawer, pulldown, popup, option (menus) | later |
+
+Commands as in LiveCode: `go stack "x" as modal`, `modal stack "x"`, `modeless stack "x"`, `palette stack "x"`, `topLevel stack "x"`, `sheet stack "x"`; `the mode of stack`.
+
+**Decorations**
+
+- `the decorations of stack` lists what the frame shows: `title`, `close`, `minimize`, `maximize`, `menu`, or `default`; empty means no frame at all (a borderless window). `the resizable of stack` adds resize handles at the edges and corners. Exact words and defaults: check OXT's docs.
+
+**Behaviour**
+
+- Dragging the title bar moves the window and sets `the rect` (and `the loc`) of the stack; the engine gets `moveStack`. Resizing sets the rect and sends `resizeStack`. Clicking a window brings it to the front and makes it `the topStack`; the one behind gets `suspendStack`, the front one `resumeStack`. The close button sends `closeStackRequest` (a handler can refuse) and then `closeStack`. Minimize sends `iconifyStack` and moves the window to a strip along the bottom of the screen (our own "taskbar"); clicking it there sends `unIconifyStack`. Maximize fills the screen; again restores. Message names are LiveCode's as remembered.
+- Several stacks are shown at once, each in its own window, in front-to-back order. The engine needs `the openStacks` and `the topStack`, and the view (BKD-3) grows into a list of windows, each with its stack, mode, rect, decorations, and current card.
+- Accessibility: each window is a labelled region (ARIA `dialog` for modal and sheet), the title bar can be focused, and windows can be moved and closed with the keyboard.
+- Native backends (macOS, Windows, Linux toolkits) let the operating system's window manager do all of this; the engine's modes, decorations, and messages stay the same, so a stack behaves alike everywhere.
+
+**Built (2026-11-28), the first step:**
+
+- Engine: the open stacks, front to back (`World::open`; `the openStacks` gives their names, `the topStack` the front one's reference) (WIN-1); each stack remembers the card it shows, so `go stack` returns to it, and every change of current card goes through `World::show`; modes `toplevel`, `modeless`, `palette`, `modal` with `toplevel|modeless|palette|modal stack ...` and `go stack ... as <mode>`, and `the mode of stack` (read-only; not saved in stack files) (WIN-2); `close stack ...` closes the window, keeps the stack in memory, and sends `closeStack` (WIN-3); `the screenRect` from `Host::screen_rect` (empty under `xt`) (WIN-4); for a window manager, `Interpreter::focus_stack` (sends `suspendStack` to the old front stack, then `resumeStack`), `move_stack` (sets the rect, sends `moveStack`), and `close_stack` (WIN-5); the view's `windows`: open stacks back to front with `ref`, `mode`, `title` (label, else name), `rect`, `top`, `visible`, `card`, `parts` (WIN-6). WebAssembly exports `xt_screen(width, height)` and `xt_window` (JSON `{action: focus|move|close, ref, rect}`).
+- Page (`web/backend.mjs`, `describeWindows` and `renderScreen`): the Screen panel is the screen; each open stack is a window: a frame around its card (the stack's rect is the card area), a Linux-style title bar with the title centered and a round close button, light or dark with the browser, a slim title bar for palettes. Drag the title bar to move (the engine gets the new rect and `moveStack`), click a window to bring it to the front, close with the button. Palettes stay above ordinary windows; a modal window is above everything, with the rest dimmed and inert. The page reports the Screen panel's size to the engine on load and on resize. Windows are plain `<div>`s with ARIA roles (`region`, or `dialog` with `aria-modal` for modal), so page styles do not leak in. Checked with headless Chrome screenshots in dark and light.
+- **Built (2026-11-28), step 2:** `the decorations of stack` (WIN-7, saved with the stack): `default` by mode (ordinary windows: title, minimize, maximize, close; palettes: title, close; modal: title), empty for no frame, or a list of `title`, `close`, `minimize`, `maximize`. `the iconic of stack` (WIN-8, not saved) and `Interpreter::iconify_stack` (sends `iconifyStack`, or `unIconifyStack` and brings the window to the front); minimized windows wait in a taskbar along the bottom of the screen. `Interpreter::resize_stack` (WIN-10) sets the rect and sends `resizeStack newWidth, newHeight, oldWidth, oldHeight`; a resizable stack (`the resizable`, not modal) has a grip in its bottom-right corner. Maximize fills the screen and the same button, or a double-click on the title bar, goes back (the page remembers the earlier rect). **`closeStackRequest`** (WIN-9): the close button sends it first; if a handler takes it and does not `pass` it, the window stays open; once the queued handlers finish, the engine closes the window when the message was passed off the end of the path (it records the last message a `pass` sent past the end) or nobody handled it. The `close stack` command still closes directly. Window actions `resize`, `minimize`, `restore` join `focus`, `move`, `close`.
+- **Built (2026-11-28): the opener of a modal stack waits (WIN-11).** `modal stack "x"` (and `go stack "x" as modal`) parks the script until that stack closes or stops being modal, when the host shows windows (`Host::shows_windows`; the web host does; under `xt` nothing could close it, so the script goes on as before). The VM's waits are now a stack, each with the frame depth it began at, and a wait is checked only when the frames are back at that depth; so while the opener is parked, the modal stack's own handlers run above it, and their dialogs nest their own waits. Events (clicks, menus, window actions) are taken while the only thing running is a parked opener (`Interpreter::is_waiting_for_modal`); starting a new script is not. The WebAssembly `run` answers `modal` then, and `XtEngine.runScript` resolves with `"modal"`; the page says it is waiting for the modal window.
+- **Not yet:** sheets; resizing from edges; keyboard moving of windows.
+- **Planned (maintainer, 2026-11-29): selection in edit mode.** When the person edits a stack (the authoring tools, not built), a selected object shows a temporary dotted border, "marching ants", while it is selected or being resized, with handles for resizing. The backend draws it as an overlay, never as a property of the object, so it is not saved, and it does not change the object's own border (BKD-4: a group shows an edge only with a borderWidth).
+
+**Suggested first step (done, above):** a frame around every open stack (title, close button, drag to move, the topStack on click, light and dark), the `toplevel`, `modeless`, `palette`, and `modal` modes, `the screenRect`, and the messages above; then decorations, resizing, minimize and maximize, and sheets.
