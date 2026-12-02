@@ -26,8 +26,9 @@ pub struct Note {
 }
 
 /// Read a note string at a tempo. An unreadable note is an error that
-/// names it.
-pub fn parse_notes(text: &str, tempo: f64) -> Result<Vec<Note>, XtError> {
+/// names it. The second list holds warnings (SND-4): notes that were
+/// played, but not as written.
+pub fn parse_notes(text: &str, tempo: f64) -> Result<(Vec<Note>, Vec<String>), XtError> {
     if !(tempo.is_finite() && tempo > 0.0) {
         return Err(XtError::new(format!(
             "The tempo must be above 0, not {tempo}"
@@ -36,8 +37,8 @@ pub fn parse_notes(text: &str, tempo: f64) -> Result<Vec<Note>, XtError> {
     let quarter = 60.0 / tempo;
     let mut octave: i32 = 4;
     let mut beats = 1.0; // the last note's length, in quarter notes
-    let mut letter = 1.0; // the last duration letter's length
     let mut notes = Vec::new();
+    let mut warnings = Vec::new();
     for word in text.split(|c: char| c.is_whitespace() || c == ',') {
         if word.is_empty() {
             continue;
@@ -83,9 +84,11 @@ pub fn parse_notes(text: &str, tempo: f64) -> Result<Vec<Note>, XtError> {
             }
             pitch = step.map(|s| (octave + 1) * 12 + s + shift);
         }
-        // A duration letter, then `.` or `3`; a note with only `.` or `3`
-        // changes the last letter's length; a note with neither keeps the
-        // last note's whole length.
+        // A duration letter, then `.` or `3`. A note with neither keeps the
+        // last note's length (confirmed). `.` or `3` with no letter (`e.`)
+        // is not a note HyperCard reads: it plays at the last note's
+        // length, as MIDI's running status does, with a warning, not an
+        // error (maintainer, 2026-12-02).
         if i < chars.len() {
             if let Some(b) = match chars[i] {
                 'w' => Some(4.0),
@@ -97,17 +100,23 @@ pub fn parse_notes(text: &str, tempo: f64) -> Result<Vec<Note>, XtError> {
                 'x' => Some(0.0625),
                 _ => None,
             } {
-                letter = b;
+                beats = b;
                 i += 1;
-            }
-            beats = letter;
-            while i < chars.len() {
-                match chars[i] {
-                    '.' => beats *= 1.5,
-                    '3' => beats *= 2.0 / 3.0,
-                    _ => return Err(bad()),
+                while i < chars.len() {
+                    match chars[i] {
+                        '.' => beats *= 1.5,
+                        '3' => beats *= 2.0 / 3.0,
+                        _ => return Err(bad()),
+                    }
+                    i += 1;
                 }
-                i += 1;
+            } else if chars[i..].iter().all(|&c| c == '.' || c == '3') {
+                warnings.push(format!(
+                    "The note \"{word}\" has no length letter before its {}, so it plays as long as the note before it",
+                    if chars[i] == '.' { "dot" } else { "triplet mark" }
+                ));
+            } else {
+                return Err(bad());
             }
         }
         let midi = match pitch {
@@ -120,7 +129,7 @@ pub fn parse_notes(text: &str, tempo: f64) -> Result<Vec<Note>, XtError> {
             secs: beats * quarter,
         });
     }
-    Ok(notes)
+    Ok((notes, warnings))
 }
 
 /// The voices: how a note sounds. Unknown names get the plain one.
@@ -255,7 +264,7 @@ mod tests {
 
     #[test]
     fn notes_carry_their_octave_and_length() {
-        let n = parse_notes("c4q e g c5h r e. 60 bb3e3", 60.0).unwrap();
+        let (n, warnings) = parse_notes("c4q e g c5h r e. 60 bb3e3 d.", 60.0).unwrap();
         let midi: Vec<Option<u8>> = n.iter().map(|n| n.midi).collect();
         assert_eq!(
             midi,
@@ -267,22 +276,31 @@ mod tests {
                 None,
                 Some(76),
                 Some(60),
-                Some(58)
+                Some(58),
+                Some(50)
             ]
         );
         let secs: Vec<f64> = n
             .iter()
             .map(|n| (n.secs * 1000.0).round() / 1000.0)
             .collect();
-        assert_eq!(secs, vec![1.0, 1.0, 1.0, 2.0, 2.0, 3.0, 3.0, 0.333]);
+        // `e.` and `d.` have no length letter: the last note's length, with
+        // a warning each (SND-4).
+        assert_eq!(secs, vec![1.0, 1.0, 1.0, 2.0, 2.0, 2.0, 2.0, 0.333, 0.333]);
+        assert_eq!(warnings.len(), 2);
+        assert!(warnings[0].contains("\"e.\""), "{warnings:?}");
+        // The first note's length, with nothing before it, is a quarter.
+        let (n, w) = parse_notes("g.", 60.0).unwrap();
+        assert_eq!((n[0].secs, w.len()), (1.0, 1));
         assert!(parse_notes("c4z", 120.0).is_err());
         assert!(parse_notes("h", 120.0).is_err());
+        assert!(parse_notes("c4q.x", 120.0).is_err());
         assert!(parse_notes("c", 0.0).is_err());
     }
 
     #[test]
     fn a_wav_is_as_long_as_its_notes() {
-        let notes = parse_notes("c4q r", 120.0).unwrap();
+        let (notes, _) = parse_notes("c4q r", 120.0).unwrap();
         let wav = render_wav("flute", &notes);
         assert_eq!(sound_type(&wav), "wav");
         // Two half seconds at 22,050 samples, two bytes each, plus the header.
