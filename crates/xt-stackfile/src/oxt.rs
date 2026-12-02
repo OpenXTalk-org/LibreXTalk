@@ -226,11 +226,47 @@ pub fn read_binary(bytes: &[u8]) -> Result<PartNode, XtError> {
         cx.notes
             .push("The stack's substacks aren't kept: libreXTalk has no substacks yet".to_string());
     }
+    missing_icons(&stack, &mut cx.notes);
     dedup(&mut cx.notes);
     stack.notes = cx.notes;
     stack.imported = true;
     sort_props(&mut stack);
     Ok(stack)
+}
+
+/// Icons whose image isn't in the stack (ICN-1): usually LiveCode's own
+/// icon set, which belongs to its IDE, not the stack. They are kept, so
+/// they show once such an image is in an open stack, and noted.
+fn missing_icons(stack: &PartNode, notes: &mut Vec<String>) {
+    fn walk(node: &PartNode, images: &mut std::collections::HashSet<i64>, wanted: &mut Vec<i64>) {
+        if node.kind == "image" {
+            images.insert(node.id);
+        }
+        for (key, value) in &node.props {
+            if key.ends_with("icon") {
+                if let Value::Text(t) = value {
+                    if let Ok(n) = t.parse::<i64>() {
+                        wanted.push(n);
+                    }
+                }
+            }
+        }
+        for child in &node.children {
+            walk(child, images, wanted);
+        }
+    }
+    let (mut images, mut wanted) = (std::collections::HashSet::new(), Vec::new());
+    walk(stack, &mut images, &mut wanted);
+    let mut missing: Vec<i64> = wanted.into_iter().filter(|n| !images.contains(n)).collect();
+    missing.sort_unstable();
+    missing.dedup();
+    if !missing.is_empty() {
+        let ids: Vec<String> = missing.iter().map(i64::to_string).collect();
+        notes.push(format!(
+            "Button icons use images this stack doesn't have (ids {}); they show only if an open stack has them",
+            ids.join(", ")
+        ));
+    }
 }
 
 /// Properties in name order, as every PartNode keeps them.
@@ -272,6 +308,8 @@ struct Common {
     custom: Vec<(String, Value)>,
     /// How many header colors there were (an image's palette).
     color_count: u16,
+    /// The tooltip (TIP-1), empty when there is none.
+    tooltip: String,
 }
 
 const COLOR_NAMES: [&str; 8] = [
@@ -345,15 +383,13 @@ fn read_common(r: &mut Reader, cx: &mut Cx, tag: u8) -> Result<Common, XtError> 
     if bit(af, 13) {
         r.u8()?;
     }
+    let mut tooltip = String::new();
     if bit(af, 12) {
-        let tip = if (5500..7000).contains(&cx.version) {
+        tooltip = if (5500..7000).contains(&cx.version) {
             legacy_utf8(r)?
         } else {
             text(r, cx)?
         };
-        if !tip.is_empty() {
-            cx.notes.push("Tooltips aren't kept yet".to_string());
-        }
     }
     if bit(af, 11) {
         r.u16()?;
@@ -407,6 +443,7 @@ fn read_common(r: &mut Reader, cx: &mut Cx, tag: u8) -> Result<Common, XtError> 
         rect: [left, top, left + width, top + height],
         custom,
         color_count: count,
+        tooltip,
     })
 }
 
@@ -605,6 +642,9 @@ fn node_of(kind: &str, c: &Common, cx: &Cx) -> PartNode {
     }
     if bit(c.flags, 12) {
         set(&mut node, "enabled", "false");
+    }
+    if !c.tooltip.is_empty() && kind != "stack" && kind != "card" && kind != "background" {
+        set(&mut node, "tooltip", c.tooltip.clone());
     }
     for (prop, value) in &c.colors {
         set(&mut node, prop, value.clone());
@@ -846,10 +886,13 @@ fn read_control(r: &mut Reader, cx: &mut Cx) -> Result<(PartNode, bool), XtError
             // Bit 25 is F_HAS_ICONS (observed: an OXT stack with it alone
             // has the five icon ids; bit 17, set with it by `set the icon`,
             // adds no data).
+            // The five ids are images, in the document's order (ICN-1).
             if bit(f, 25) {
-                let ids = r.take(20)?;
-                if ids.iter().any(|&x| x != 0) {
-                    cx.notes.push("Button icons aren't kept yet".to_string());
+                for prop in ["armedicon", "disabledicon", "hiliteicon", "icon", "visitedicon"] {
+                    let n = r.u32()?;
+                    if n != 0 {
+                        set(&mut node, prop, n.to_string());
+                    }
                 }
             }
             let wide = unicode_font(&c, cx);

@@ -132,3 +132,11 @@ dialog .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top
 /* A card moving in a visual effect (VFX-3) passes under the title bar and
    menubar, never over them. */
 .xt-titlebar, .xt-menubar { position: relative; z-index: 5; }
+/* A button's icon (ICN-1), above its label; the armed icon replaces it
+   while the button is pressed. */
+.xt-button.xt-has-icon { display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 2px; padding: 2px; overflow: hidden; }
+.xt-icon { min-height: 0; max-width: 100%; flex: 0 1 auto; object-fit: contain; pointer-events: none; }
+.xt-icon-armed { display: none; }
+.xt-has-armed:active .xt-icon-armed { display: block; }
+.xt-has-armed:active .xt-icon-main { display: none; }

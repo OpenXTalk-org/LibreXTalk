@@ -407,3 +407,29 @@ test("the native app's own stack is drawn without a frame (STA-4)", async () => 
   assert.equal(w.decorations.frame, false);
   assert.equal(w.titleHeight, 0);
 });
+
+test("tooltips and button icons reach the element descriptions", async () => {
+  // TIP-1, ICN-1.
+  const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+  const { e } = await engineWith(`
+create image "Dot"
+set the text of image "Dot" to base64Decode("${png}")
+create button "Save"
+set the toolTip of button "Save" to "Saves the card"
+set the icon of button "Save" to the short id of image "Dot"
+set the armedIcon of button "Save" to the short id of image "Dot"
+create button "Off"
+set the icon of button "Off" to the short id of image "Dot"
+set the disabledIcon of button "Off" to 4242
+set the enabled of button "Off" to false
+`);
+  const parts = describeView(e.view()).parts;
+  const save = parts.find((p) => p.name === "Save");
+  assert.equal(save.toolTip, "Saves the card");
+  assert.match(save.icon, /^data:image\/png;base64,/);
+  assert.equal(save.armedIcon, save.icon);
+  // A disabled icon that names no image falls back to the plain icon.
+  const off = parts.find((p) => p.name === "Off");
+  assert.match(off.icon, /^data:image\/png;base64,/);
+  assert.equal(parts.find((p) => p.name === "Dot").toolTip, "");
+});
