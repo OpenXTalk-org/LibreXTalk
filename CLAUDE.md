@@ -6,7 +6,10 @@ This file is the entry point for the project guide. Claude Code imports the topi
 @docs/claude/01-goals-and-policy.md
 @docs/claude/02-architecture-and-layers.md
 @docs/claude/03-parts-and-formats.md
-@docs/claude/04-browser-and-platform.md
+@docs/claude/04a-browser-stacks.md
+@docs/claude/04b-player-browser-and-data.md
+@docs/claude/04c-levels-colors-windows.md
+@docs/claude/04d-menus-and-themes.md
 @docs/claude/05-implementation-status.md
 @docs/claude/06-dialect-reference.md
 @docs/claude/07-object-model.md
