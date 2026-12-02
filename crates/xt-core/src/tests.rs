@@ -30,11 +30,19 @@ struct Capture {
     later: bool,
     /// Plain files for `url` and `start using file`, by path.
     disk: HashMap<String, String>,
+    /// Warnings (WRN-1), as `handler|line|message`.
+    warnings: Vec<String>,
 }
 
 impl Host for Capture {
     fn message(&mut self, text: &str) {
         self.out.push(text.to_string());
+    }
+
+    fn warn(&mut self, w: &crate::Warning) {
+        let line = w.line.map(|l| l.to_string()).unwrap_or_default();
+        self.warnings
+            .push(format!("{}|{line}|{}", w.handler, w.message));
     }
 
     fn read_url(&mut self, url: &str) -> Pending<Result<Vec<u8>, XtError>> {
@@ -609,22 +617,52 @@ fn ranges() {
 }
 
 #[test]
-fn out_of_range_reads_are_errors() {
-    assert!(run_err(r#"put character 5 of "1234""#)
-        .message
-        .contains("Chunk expression out of range"));
-    assert!(run_err(r#"put word 9 of "a b""#)
-        .message
-        .contains("Chunk expression out of range"));
-    assert!(run_err(r#"put word 0 of "a b""#)
-        .message
-        .contains("Chunk expression out of range"));
-    assert!(run_err(r#"put word 5 to 9 of "a b c d""#)
-        .message
-        .contains("Chunk expression out of range"));
-    assert!(run_err(r#"put word 3 to 2 of "a b c d""#)
-        .message
-        .contains("Chunk expression out of range"));
+fn out_of_range_reads_are_empty() {
+    // CHK-15: as in HyperCard, LiveCode, and OpenXTalk, a chunk that does
+    // not exist reads as empty, and the script goes on.
+    let script = r#"
+put "[" & character 5 of "1234" & "]"
+put "[" & word 9 of "a b" & "]"
+put "[" & word 0 of "a b" & "]"
+put "[" & word 5 to 9 of "a b c d" & "]"
+put "[" & word 3 to 2 of "a b c d" & "]"
+put "[" & line 2 of empty & "]"
+put "[" & item 4 of "a,b" & "]"
+"#;
+    assert_eq!(run(script), vec!["[]"; 7]);
+    // A range that starts inside the text gives what is there.
+    assert_eq!(run(r#"put word 3 to 9 of "a b c d""#), vec!["c d"]);
+}
+
+#[test]
+fn out_of_range_reads_warn_the_host_and_leave_the_result_alone() {
+    // WRN-1: the warning goes to the host, never into `the result`.
+    let script = r#"
+on readIt
+  return "kept"
+end readIt
+readIt
+get word 9 of "a b"
+put "[" & the result & "]"
+put "[" & it & "]"
+"#;
+    let host = run_full(script);
+    assert_eq!(host.out, vec!["[kept]", "[]"]);
+    assert_eq!(host.warnings.len(), 1, "{:?}", host.warnings);
+    assert!(
+        host.warnings[0].starts_with("|6|Chunk expression out of range: word 9"),
+        "{:?}",
+        host.warnings
+    );
+    // In a handler, the warning names it and the line in the source.
+    let script = "on f
+  get char 10 of \"abc\"
+end f
+f";
+    let host = run_full(script);
+    assert!(host.warnings[0].starts_with("f|2|"), "{:?}", host.warnings);
+    // Reads that exist warn about nothing.
+    assert!(run_full(r#"get word 2 of "a b""#).warnings.is_empty());
 }
 
 #[test]
@@ -751,7 +789,7 @@ put line 2 of s
 }
 
 #[test]
-fn items_and_lines_grow_but_words_do_not() {
+fn writes_past_the_end_grow_the_text() {
     assert_eq!(
         run("put \"a,b\" into s\nput \"z\" into item 4 of s\nput s"),
         vec!["a,b,,z"]
@@ -764,8 +802,46 @@ fn items_and_lines_grow_but_words_do_not() {
         run("put \"a\" into s\nput \"z\" into line 3 of s\nput s"),
         vec!["a\n\nz"]
     );
-    let err = run_err("put \"a b\" into s\nput \"x\" into word 5 of s");
-    assert!(err.message.contains("does not exist"));
+    // CHK-16: words and characters have no empty pieces to add, so the
+    // text goes at the end, never an error.
+    assert_eq!(
+        run("put \"a b\" into s\nput \"x\" into word 5 of s\nput s"),
+        vec!["a bx"]
+    );
+    assert_eq!(
+        run("put \"abc\" into s\nput \"x\" into char 10 of s\nput s"),
+        vec!["abcx"]
+    );
+    assert_eq!(run("put \"x\" into word 2 of fresh\nput fresh"), vec!["x"]);
+    // A range that runs past the end replaces what is there.
+    assert_eq!(
+        run("put \"a b c\" into s\nput \"x\" into word 2 to 9 of s\nput s"),
+        vec!["a x"]
+    );
+    assert_eq!(
+        run("put \"a,b\" into s\nput \"z\" into item 4 to 6 of s\nput s"),
+        vec!["a,b,,z"]
+    );
+    // Before the start, and a range that ends before it starts: inserted
+    // there.
+    assert_eq!(
+        run("put \"abc\" into s\nput \"x\" into char 0 of s\nput s"),
+        vec!["xabc"]
+    );
+    assert_eq!(
+        run("put \"abcd\" into s\nput \"x\" into char 3 to 2 of s\nput s"),
+        vec!["abxcd"]
+    );
+    // `before` and `after` past the end, too.
+    assert_eq!(
+        run("put \"a b\" into s\nput \"x\" after word 7 of s\nput s"),
+        vec!["a bx"]
+    );
+    // Deleting a chunk that doesn't exist does nothing.
+    assert_eq!(
+        run("put \"a b\" into s\ndelete word 7 of s\nput s"),
+        vec!["a b"]
+    );
 }
 
 #[test]

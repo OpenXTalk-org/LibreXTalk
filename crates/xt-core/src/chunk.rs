@@ -9,9 +9,10 @@
 //! - Lines are separated by a line feed, items by the itemDelimiter, and
 //!   words by runs of whitespace.
 //! - The empty string has no pieces at all.
-//! - Reading past the end is an error (CHK-6). Writing past the end of items
-//!   or lines pads with delimiters. Writing past the end of words or characters
-//!   is an error.
+//! - Reading a chunk that does not exist gives empty, with a warning for
+//!   the host (CHK-15). Writing past the end of items or lines pads with
+//!   delimiters; past the end of words or characters, the text goes at the
+//!   end (CHK-16). Deleting a chunk that does not exist does nothing.
 
 use crate::ast::{ChunkKind, Ordinal, Placement};
 use crate::error::XtError;
@@ -120,44 +121,56 @@ fn resolve(sel: &Selector, n: usize, rand: u64) -> (i64, i64) {
     }
 }
 
-/// Read a chunk. An index or range that names no existing chunk is an error.
+/// Read a chunk (CHK-15). An index or range that names no existing chunk
+/// reads as empty, as in HyperCard, LiveCode, and OpenXTalk, and comes back
+/// with a warning the engine hands to `Host::warn`. It is not an error, and
+/// `the result` is left alone, because a chunk read is part of an expression,
+/// not a command.
 pub fn read(
     text: &str,
     kind: ChunkKind,
     delim: &str,
     sel: &Selector,
     rand: u64,
-) -> Result<String, XtError> {
+) -> (String, Option<String>) {
     // Bytes of text with wider characters: its UTF-8 bytes, shown one
     // character per byte (BIN-4).
     if kind == ChunkKind::Byte && !one_byte_each(text) {
         let bytes = crate::value::text_bytes(text);
         let n = bytes.len();
         let (a, b) = resolve(sel, n, rand);
-        if a < 1 || b < a || b as usize > n {
-            return Err(XtError::new(format!(
-                "Chunk expression out of range: byte {a} of this text does not exist"
-            )));
-        }
-        return Ok(crate::value::latin1_text(
-            &bytes[(a - 1) as usize..b as usize],
-        ));
+        let Some((a, b)) = clip(a, b, n as i64) else {
+            return (String::new(), Some(out_of_range("byte", a, b)));
+        };
+        let piece = crate::value::latin1_text(&bytes[(a - 1) as usize..b as usize]);
+        return (piece, None);
     }
     let sp = spans(text, kind, delim);
     let n = sp.len() as i64;
     let (a, b) = resolve(sel, sp.len(), rand);
-    if a < 1 || b < a || b > n {
-        let which = if a == b {
-            a.to_string()
-        } else {
-            format!("{a} to {b}")
-        };
-        return Err(XtError::new(format!(
-            "Chunk expression out of range: {} {which} of this text does not exist",
-            kind_name(kind)
-        )));
-    }
-    Ok(text[sp[(a - 1) as usize].0..sp[(b - 1) as usize].1].to_string())
+    let Some((a, b)) = clip(a, b, n) else {
+        return (String::new(), Some(out_of_range(kind_name(kind), a, b)));
+    };
+    let piece = text[sp[(a - 1) as usize].0..sp[(b - 1) as usize].1].to_string();
+    (piece, None)
+}
+
+/// The part of the range `a to b` that exists among `n` pieces, or `None`
+/// when none of it does (CHK-15): `word 3 to 9` of four words is words 3
+/// to 4.
+fn clip(a: i64, b: i64, n: i64) -> Option<(i64, i64)> {
+    let (a, b) = (a.max(1), b.min(n));
+    (a <= b).then_some((a, b))
+}
+
+/// The warning for a chunk that names nothing (CHK-15).
+fn out_of_range(kind: &str, a: i64, b: i64) -> String {
+    let which = if a == b {
+        a.to_string()
+    } else {
+        format!("{a} to {b}")
+    };
+    format!("Chunk expression out of range: {kind} {which} of this text does not exist, so it reads as empty")
 }
 
 fn kind_name(kind: ChunkKind) -> &'static str {
@@ -201,32 +214,39 @@ fn locate(
         ));
     }
 
-    // Beyond the end: items and lines grow by adding delimiters.
-    let pad_with = match kind {
-        ChunkKind::Item => Some(delim),
-        ChunkKind::Line => Some("\n"),
-        _ => None,
-    };
-    if a == b && a >= 1 && a > n as i64 {
+    // Out of range (CHK-16): never an error, as in HyperCard and LiveCode
+    // (as remembered; check against OpenXTalk).
+    if n == 0 || a > n as i64 {
+        // Beyond the end. Items and lines grow by adding delimiters, so the
+        // new text becomes piece `a`; characters, words, and bytes have no
+        // empty pieces to add, so the text goes at the very end.
+        let pad_with = match kind {
+            ChunkKind::Item => Some(delim),
+            ChunkKind::Line => Some("\n"),
+            _ => None,
+        };
+        let mut padded = base.to_string();
         if let Some(pad) = pad_with {
             let missing = if n == 0 { a - 1 } else { a - n as i64 };
-            let mut padded = base.to_string();
-            padded.push_str(&pad.repeat(missing as usize));
-            let end = padded.len();
-            // The new piece is the empty one at the very end.
-            return Ok((padded, end, end));
+            padded.push_str(&pad.repeat(missing.max(0) as usize));
         }
+        let end = padded.len();
+        return Ok((padded, end, end));
     }
-
-    let which = if a == b {
-        format!("{a}")
-    } else {
-        format!("{a} to {b}")
-    };
-    Err(XtError::new(format!(
-        "Can't put into {} {which}: that part does not exist",
-        kind_name(kind)
-    )))
+    // Partly before the start or past the end: what exists of the range.
+    // A range that ends before it starts (`char 3 to 2`) is the empty spot
+    // just before piece `a`, so the text is inserted there.
+    let a = a.max(1);
+    if b < a {
+        let at = sp[(a - 1) as usize].0;
+        return Ok((base.to_string(), at, at));
+    }
+    let b = b.min(n as i64);
+    Ok((
+        base.to_string(),
+        sp[(a - 1) as usize].0,
+        sp[(b - 1) as usize].1,
+    ))
 }
 
 /// Put `value` into the chunk named by `path` inside `base`. The path starts
