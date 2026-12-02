@@ -1,9 +1,9 @@
 name: Test Release Build
 
-# Only on main, where it publishes the pre-release. On pull requests, CI's
-# Test job already builds everything on all three systems, and macOS
-# runners are scarce: GitHub gives up on a job no runner takes within about
-# 15 minutes (see retry-no-runner.yml).
+# Only on main, where it publishes the pre-release (CI's Test job builds
+# pull requests). The macOS binary is built only when the change is about
+# macOS or the run was started by hand (.github/scripts/needs-macos.sh),
+# because macOS runners are scarce; the other binaries always are.
 on:
   push:
     branches: [main]
@@ -13,6 +13,7 @@ on:
       - "crates/**/Cargo.toml"
       - "Cargo.lock"
       - ".github/workflows/test-release.yml"
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -21,25 +22,37 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  platforms:
+    runs-on: ubuntu-latest
+    outputs:
+      include: ${{ steps.pick.outputs.include }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: pick
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE: ${{ github.event.before }}
+        run: |
+          .github/scripts/needs-macos.sh "$BASE" HEAD >> "$GITHUB_OUTPUT"
+          linux='{"platform":"linux","runner":"ubuntu-latest","binary":"xt","asset":"librextalk-xt-linux-x86_64"}'
+          windows='{"platform":"windows","runner":"windows-latest","binary":"xt.exe","asset":"librextalk-xt-windows-x86_64.exe"}'
+          macos='{"platform":"macos","runner":"macos-latest","binary":"xt","asset":"librextalk-xt-macos"}'
+          if grep -q '^macos=true' "$GITHUB_OUTPUT"; then
+            echo "include=[$linux,$macos,$windows]" >> "$GITHUB_OUTPUT"
+          else
+            echo "include=[$linux,$windows]" >> "$GITHUB_OUTPUT"
+          fi
+
   build:
     name: Build (${{ matrix.platform }})
+    needs: platforms
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - platform: linux
-            runner: ubuntu-latest
-            binary: xt
-            asset: librextalk-xt-linux-x86_64
-          - platform: macos
-            runner: macos-latest
-            binary: xt
-            asset: librextalk-xt-macos
-          - platform: windows
-            runner: windows-latest
-            binary: xt.exe
-            asset: librextalk-xt-windows-x86_64.exe
+        include: ${{ fromJSON(needs.platforms.outputs.include) }}
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -62,7 +75,7 @@ jobs:
 
   release:
     name: Publish test pre-release
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main'
     needs: build
     runs-on: ubuntu-latest
     permissions:
@@ -77,7 +90,8 @@ jobs:
         id: meta
         run: echo "sha_short=${GITHUB_SHA:0:7}" >> "$GITHUB_OUTPUT"
       - name: Set Unix binary permissions
-        run: chmod +x dist/librextalk-xt-linux-x86_64 dist/librextalk-xt-macos
+        # The macOS binary is there only when it was built.
+        run: chmod +x dist/librextalk-xt-linux-x86_64 $(ls dist/librextalk-xt-macos 2>/dev/null)
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: test-${{ steps.meta.outputs.sha_short }}

@@ -4,9 +4,12 @@ on:
   push:
     branches: [main]
   pull_request:
+    # `labeled`, so adding the `macos` label runs the macOS jobs.
+    types: [opened, synchronize, reopened, labeled]
+  workflow_dispatch:
 
 # A new push to a pull request cancels that pull request's older runs, so
-# they don't hold scarce runners (macOS above all). Runs on main all finish.
+# they don't hold runners. Runs on main all finish.
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -15,13 +18,39 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  # Which systems to run on. macOS runners are scarce, so the macOS jobs
+  # run only for macOS changes, a pull request labelled `macos`, or a run
+  # started by hand (.github/scripts/needs-macos.sh). A macOS job that no
+  # runner takes is not retried.
+  platforms:
+    runs-on: ubuntu-latest
+    outputs:
+      os: ${{ steps.pick.outputs.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: pick
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          MACOS_LABEL: ${{ contains(github.event.pull_request.labels.*.name, 'macos') }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          .github/scripts/needs-macos.sh "$BASE" HEAD >> "$GITHUB_OUTPUT"
+          if grep -q '^macos=true' "$GITHUB_OUTPUT"; then
+            echo 'os=["ubuntu-latest","macos-latest","windows-latest"]' >> "$GITHUB_OUTPUT"
+          else
+            echo 'os=["ubuntu-latest","windows-latest"]' >> "$GITHUB_OUTPUT"
+          fi
+
   test:
     name: Test (${{ matrix.os }})
+    needs: platforms
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: ${{ fromJSON(needs.platforms.outputs.os) }}
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -76,11 +105,12 @@ jobs:
   # page load and report its title and size.
   native-app:
     name: Native app (${{ matrix.os }})
+    needs: platforms
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: ${{ fromJSON(needs.platforms.outputs.os) }}
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
