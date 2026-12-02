@@ -4023,7 +4023,8 @@ impl Interpreter {
     /// current stack (for cards, backgrounds, and clips) or the current card.
     fn container_for(&self, kind: ObjKind, container: Option<String>) -> Result<ObjId, XtError> {
         if let Some(text) = container {
-            return self.world.lookup_ref(&text);
+            let owner = self.world.lookup_ref(&text)?;
+            return Ok(self.card_for_control(kind, owner));
         }
         let default = match kind {
             ObjKind::Background | ObjKind::Card | ObjKind::AudioClip | ObjKind::VideoClip => {
@@ -4032,6 +4033,29 @@ impl Interpreter {
             _ => self.world.current_card,
         };
         default.ok_or_else(|| XtError::new("There is no current card"))
+    }
+
+    /// A control asked of a stack is on that stack's current card (OBJ-25),
+    /// as in LiveCode: `button 1 of stack "Tools"`. Anything else, or any
+    /// other owner, is the owner as given.
+    fn card_for_control(&self, kind: ObjKind, owner: ObjId) -> ObjId {
+        let is_stack = self
+            .world
+            .get(owner)
+            .is_some_and(|o| o.kind == ObjKind::Stack);
+        let control = !matches!(
+            kind,
+            ObjKind::Stack
+                | ObjKind::Background
+                | ObjKind::Card
+                | ObjKind::AudioClip
+                | ObjKind::VideoClip
+        );
+        if is_stack && control {
+            self.world.shown_card(owner).unwrap_or(owner)
+        } else {
+            owner
+        }
     }
 
     fn find_object(
