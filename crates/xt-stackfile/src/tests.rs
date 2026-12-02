@@ -192,10 +192,15 @@ fn hand_edits_are_accepted() {
             ("name".to_string(), Value::from("A & B"))
         ]
     );
+    // Tags inside a field's paragraphs are its styles, kept as its
+    // htmlText (SFH-11).
     let field = &stack.children[1].children[0];
     assert_eq!(
         field.props,
-        vec![("text".to_string(), Value::from("one bold word\ntwo"))]
+        vec![(
+            "htmltext".to_string(),
+            Value::from("<p>one <b>bold</b> word</p>\n<p>two</p>")
+        )]
     );
 }
 

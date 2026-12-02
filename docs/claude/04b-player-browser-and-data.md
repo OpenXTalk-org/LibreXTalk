@@ -64,7 +64,11 @@ The maintainer's list of core data formats besides text, and drop-in replacement
 - revZip: the archive commands and functions (open an archive, add items from data or files, extract items, list items, close). revXML: the tree-based API (create a tree from XML text, read node contents and attributes by path, change and add nodes, produce XML text, delete a tree). Both are standard-library modules, built after the standard library layer exists (roadmap B), each in its own crate. Their file access goes through the `Host` and its permission rules. Matching their names and parameter order exactly is what makes them drop-in replacements.
 - XML is also proposed as a second readable form of objects, next to JSON: `the XML of the properties of <part>`. Its exact schema is open.
 
-**Styled text (needs styled text in fields first)**
+**Styled text (step 1 built 2026-12-02, STY-1 to STY-5; design in `docs/design/styled-text.md`)**
+
+- **Built:** `styles.rs`. A field's `text` stays plain; its styling is runs beside it (`Object::styles`, empty for plain text) (STY-1). Every change to a field's text keeps the styles: a character-level comparison (Myers, capped at 4,000 edits, else one block) keeps unchanged characters' styles, gives replacement text the style of what it replaced (so `replace` keeps every match styled), and gives inserted text the style before it (STY-2). Chunk properties `textStyle`, `textFont`, `textSize`, `foreColor`/`textColor`, `backColor`, `linkText`, `textShift` of `<chunk> of <field>`, read (the value, empty when unset, `mixed`) and set (STY-3); a field's own `textStyle`. `the htmlText of` a field or a chunk of one, read and set, LiveCode's tags as remembered (STY-4). `the styledText`: paragraphs, `runs`, `text`, `style`, `textStyle` as an array of names (STY-5). Stack files write a styled field's lines as its htmlText paragraphs and read paragraphs with tags back as styles (SFH-11). Not yet: the page drawing styles (step 2), OXT import of style runs (step 3), RTF and Markdown (step 4), paragraph styles.
+
+**The plan it came from:**
 
 - `the styledText` (LiveCode's array form of runs and their styles), `the RTFText`, `the HTMLText` (a field's styled text as HTML, unrelated to the browser part's `htmlText`, 5.19), and GitHub-flavored Markdown, as forms of a field's text that can be read and set. These need fields to hold style runs (fonts, sizes, styles, colors, links), which they do not yet; the `.xtstack.html` form already plans to store field text as HTML paragraphs and spans (5.17).
 

@@ -68,6 +68,18 @@ pub enum Op {
     },
     /// Pop a value and set a global property.
     SetProp(String),
+    /// A property of a chunk of a field (STY-3): the field's reference, then
+    /// each step's operands, are on the stack.
+    ChunkProp {
+        name: String,
+        steps: Vec<(ChunkKind, SelShape)>,
+    },
+    /// Set one (STY-3): the value, the field's reference, then each step's
+    /// operands, are on the stack.
+    SetChunkProp {
+        name: String,
+        steps: Vec<(ChunkKind, SelShape)>,
+    },
     /// Delete a chunk of a variable. The operands are those of `PutChunk`,
     /// without the value.
     DeleteChunk {
@@ -765,6 +777,22 @@ impl Compiler {
                 self.emit(Op::DeleteVar {
                     name,
                     depth: keys.len(),
+                });
+            }
+            StmtKind::SetChunkProp {
+                prop,
+                target,
+                value,
+            } => {
+                self.expr(value);
+                let (base, steps) = flatten_target(target);
+                if let Base::Object(spec) = base {
+                    self.obj_spec(spec);
+                }
+                let steps = self.chunk_operands(&steps);
+                self.emit(Op::SetChunkProp {
+                    name: prop.clone(),
+                    steps,
                 });
             }
             StmtKind::SetObjProp {
@@ -1955,6 +1983,17 @@ impl Compiler {
             Expr::Object(spec) => {
                 self.obj_spec(spec);
                 self.emit(Op::ObjValue);
+            }
+            Expr::ChunkProp { name, target } => {
+                let (base, steps) = flatten_target(target);
+                if let Base::Object(spec) = base {
+                    self.obj_spec(spec);
+                }
+                let steps = self.chunk_operands(&steps);
+                self.emit(Op::ChunkProp {
+                    name: name.clone(),
+                    steps,
+                });
             }
             Expr::Prop { name, of } => {
                 self.obj_spec(of);

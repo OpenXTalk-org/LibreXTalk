@@ -146,6 +146,7 @@ fn write_node(node: &PartNode, depth: usize, out: &mut String) {
     let mut props: Vec<&(String, Value)> = node.props.iter().collect();
     props.sort_by(|a, b| (a.0 != "name", &a.0).cmp(&(b.0 != "name", &b.0)));
     let mut field_text = None;
+    let mut field_html: Option<&str> = None;
     // Array-valued custom properties are written as `<xt-prop>` elements,
     // because an attribute holds only text (SFH-7).
     let mut array_props = Vec::new();
@@ -157,6 +158,12 @@ fn write_node(node: &PartNode, depth: usize, out: &mut String) {
         }
         if is_field && key == "text" {
             field_text = Some(value.text());
+            continue;
+        }
+        // A styled field's lines are its htmlText's paragraphs, written as
+        // they are, so a browser shows them styled (SFH-11).
+        if is_field && key == "htmltext" {
+            field_html = Some(value.text());
             continue;
         }
         let attr = if needs_prefix(&key) {
@@ -178,6 +185,7 @@ fn write_node(node: &PartNode, depth: usize, out: &mut String) {
     let has_body = !node.script.is_empty()
         || !node.part_files.is_empty()
         || field_text.is_some()
+        || field_html.is_some()
         || !array_props.is_empty()
         || !node.children.is_empty();
     if !has_body {
@@ -200,6 +208,11 @@ fn write_node(node: &PartNode, depth: usize, out: &mut String) {
     }
     for (key, value) in array_props {
         write_array_prop(&key, value, &indent, out);
+    }
+    if let Some(html) = field_html {
+        for line in html.split('\n') {
+            out.push_str(&format!("{indent}  {line}\n"));
+        }
     }
     if let Some(text) = field_text {
         // A field's text is one paragraph per line, so a browser shows it
@@ -310,6 +323,7 @@ pub fn read(text: &str) -> Result<PartNode, XtError> {
         open: Vec::new(),
         stack: None,
         in_paragraph: false,
+        paragraph_start: 0,
     };
     reader.run()?;
     reader
@@ -334,6 +348,10 @@ struct Open {
     line: usize,
     /// For a field: its paragraphs so far, one per line of text.
     lines: Option<Vec<String>>,
+    /// For a field: each paragraph's html as written, and whether any holds
+    /// a tag, which makes the field styled (SFH-11).
+    raw: Vec<String>,
+    styled: bool,
 }
 
 struct Reader<'a> {
@@ -344,6 +362,8 @@ struct Reader<'a> {
     /// True between a field's `<p>` and its `</p>`. The paragraph being
     /// read is then the last line of the field on top of `open`.
     in_paragraph: bool,
+    /// Where the open paragraph's contents start in the text.
+    paragraph_start: usize,
 }
 
 impl<'a> Reader<'a> {
@@ -457,6 +477,7 @@ impl<'a> Reader<'a> {
                     return Err(self.error("A <p> inside a field starts before the last one ended"));
                 }
                 self.in_paragraph = true;
+                self.paragraph_start = self.pos;
                 return Ok(());
             }
         }
@@ -478,6 +499,8 @@ impl<'a> Reader<'a> {
                 tag: name,
                 line,
                 lines: None,
+                raw: Vec::new(),
+                styled: false,
             });
             return Ok(());
         }
@@ -496,6 +519,8 @@ impl<'a> Reader<'a> {
                 tag: name,
                 line,
                 lines,
+                raw: Vec::new(),
+                styled: false,
             });
             if self_closing {
                 self.close_top()?;
@@ -567,6 +592,11 @@ impl<'a> Reader<'a> {
         self.pos = start + end + 1;
         if name == "p" && self.in_paragraph {
             self.in_paragraph = false;
+            let raw = self.text[self.paragraph_start..start].to_string();
+            if let Some(open) = self.open.last_mut() {
+                open.styled |= raw.contains('<');
+                open.raw.push(raw);
+            }
             return Ok(());
         }
         if name.starts_with("xt-") {
@@ -592,6 +622,17 @@ impl<'a> Reader<'a> {
         let Some(mut open) = self.open.pop() else {
             return Ok(());
         };
+        if open.styled {
+            let html: Vec<String> = open
+                .raw
+                .iter()
+                .map(|r| format!("<p>{}</p>", r.trim()))
+                .collect();
+            open.lines = None;
+            open.node
+                .props
+                .push(("htmltext".to_string(), Value::from(html.join("\n"))));
+        }
         if let Some(lines) = open.lines.take() {
             if !lines.is_empty() {
                 open.node

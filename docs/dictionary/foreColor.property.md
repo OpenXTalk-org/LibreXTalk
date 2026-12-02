@@ -13,6 +13,8 @@ platforms: all
 
 The color of text and lines. Empty means inherit from the owner, and finally from the light or dark theme. Applies to: every object except clips.
 
+
+A chunk of a field's text can have its own `foreColor` (also `textColor`) and `backColor` (STY-3): `set the textColor of line 2 of field 1 to "red"`.
 ## Syntax
 
 ```syntax

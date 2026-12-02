@@ -9012,3 +9012,117 @@ type "x"
 "#);
     assert_eq!(out, vec!["mine:x"]);
 }
+
+// ----- styled text (STY-1 to STY-5) ------
+
+#[test]
+fn chunks_of_fields_have_styles() {
+    let out = run(r#"
+create field "f"
+put "a cat and a cat" & return & "second line" into fld "f"
+set the textStyle of word 2 of fld "f" to "bold"
+set the textStyle of word 5 of line 1 of fld "f" to "italic, bold"
+set the textColor of line 2 of fld "f" to "red"
+put the htmlText of fld "f"
+put the textStyle of word 2 of fld "f"
+put the textStyle of word 1 to 2 of fld "f"
+put the textStyle of word 3 of fld "f"
+put the foreColor of char 1 of line 2 of fld "f"
+-- Replacing keeps every match styled as before (STY-2).
+replace "cat" with "tiger" in fld "f"
+put the htmlText of line 1 of fld "f"
+put "the " before fld "f"
+put the htmlText of line 1 of fld "f"
+set the textStyle of line 1 of fld "f" to "plain"
+put the htmlText of line 1 of fld "f"
+"#);
+    assert_eq!(
+        out,
+        vec![
+            "<p>a <b>cat</b> and a <b><i>cat</i></b></p>\n<p><font color=\"red\">second line</font></p>",
+            "bold",
+            "mixed",
+            "",
+            "red",
+            "<p>a <b>tiger</b> and a <b><i>tiger</i></b></p>",
+            "<p>the a <b>tiger</b> and a <b><i>tiger</i></b></p>",
+            "<p>the a tiger and a tiger</p>",
+        ]
+    );
+}
+
+#[test]
+fn html_and_styled_text_set_a_fields_text_and_styles() {
+    let out = run(r#"
+create field "f"
+set the htmlText of fld "f" to "<p>x <b>y</b></p><p>z &amp; <i>w</i></p>"
+put fld "f"
+put the textStyle of char 3 of fld "f"
+put the styledText of fld "f" into s
+put s[1]["runs"][2]["text"] && the keys of s[1]["runs"][2]["style"]["textStyle"]
+put the number of elements of s
+set the htmlText of fld "f" to empty
+set the styledText of fld "f" to s
+put the htmlText of fld "f"
+set the htmlText of word 1 of fld "f" to "<u>An</u>"
+put the htmlText of line 1 of fld "f"
+"#);
+    assert_eq!(
+        out,
+        vec![
+            "x y\nz & w",
+            "bold",
+            "y bold",
+            "2",
+            "<p>x <b>y</b></p>\n<p>z &amp; <i>w</i></p>",
+            "<p><u>An</u> <b>y</b></p>",
+        ]
+    );
+}
+
+#[test]
+fn bad_text_styles_and_chunks_of_variables_are_errors() {
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    let err = interp
+        .run_source(
+            "create field \"f\"\nput \"a\" into fld \"f\"\nset the textStyle of char 1 of fld \"f\" to \"sparkly\"",
+            &mut host,
+        )
+        .unwrap_err();
+    assert!(
+        err.message.contains("isn't a text style"),
+        "{}",
+        err.message
+    );
+}
+
+#[test]
+fn styled_fields_are_saved_and_opened() {
+    let mut host = Capture::default();
+    let mut first = Interpreter::new();
+    first
+        .run_source(
+            r#"create field "f"
+put "a cat & a dog" & return & "x < y" into fld "f"
+set the textStyle of word 2 of fld "f" to "bold"
+set the textColor of line 2 of fld "f" to "red"
+save this stack as "s.xtstack.html""#,
+            &mut host,
+        )
+        .unwrap();
+    let mut second = Interpreter::new();
+    second
+        .run_source(
+            "open stack \"s.xtstack.html\"\nput the htmlText of fld \"f\"\nput fld \"f\"",
+            &mut host,
+        )
+        .unwrap();
+    assert_eq!(
+        host.out[host.out.len() - 2..],
+        [
+            "<p>a <b>cat</b> &amp; a dog</p>\n<p><font color=\"red\">x &lt; y</font></p>",
+            "a cat & a dog\nx < y"
+        ]
+    );
+}
