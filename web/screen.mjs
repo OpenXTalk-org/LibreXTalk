@@ -86,6 +86,7 @@ export class Screen {
     const engine = await XtEngine.instantiate(this.wasmBytes);
     this.host = new BrowserHost(engine, this.ui, this.library);
     this.host.browserParts = runInBrowserPart;
+    this.host.onSleep = () => this.show({ waiting: true });
     this.drawn = "";
     this.reportScreen();
     this.host.setHostInfo(this.systemInfo());
@@ -111,11 +112,15 @@ export class Screen {
     if (ms != null) this.timer = setTimeout(() => this.enqueue(() => this.host.tick()), Math.max(0, ms));
   }
 
-  /** Draw the screen if the view changed. */
-  show() {
+  /**
+   * Draw the screen if the view changed. `waiting`: a script is in the
+   * middle of a wait, so a locked screen (SCR-1) stays as it is.
+   */
+  show({ waiting = false } = {}) {
     if (!this.host) return;
     try {
       const view = withoutNativeFrame(this.host.view(), this.nativeStack);
+      if (waiting && (view.lockScreen === true || view.lockScreen === "true")) return;
       const json = JSON.stringify(view);
       if (json === this.drawn && this.view.firstChild) return;
       this.drawn = json;

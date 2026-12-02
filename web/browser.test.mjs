@@ -580,3 +580,35 @@ set the script of field "List" to "on mouseUp; put the clickLine && the clickTex
   await page.mouse("mouseReleased", box.x, box.y);
   await waitForMessage(page, "line 1 of field 1 alpha");
 });
+
+test("a script that waits shows its card change and effect at once, unless the screen is locked", { skip }, async () => {
+  const page = await pageWith(`
+create card "Two"
+create button "Locked"
+set the rect of button "Locked" to "20,60,140,88"
+set the script of button "Locked" to "on mouseUp; lock screen; go card 1; put locked; wait 2 seconds; put unlocked; end mouseUp"
+go card 1
+create button "Go"
+set the rect of button "Go" to "20,20,140,48"
+set the script of button "Go" to "on mouseUp; go card 2 with visual effect dissolve; put went; wait 2 seconds; put done; end mouseUp"
+`);
+  const current = `document.querySelector(".xt-top .xt-card")?.dataset.ref`;
+  const first = await page.eval(current);
+  await page.click({ selector: ".xt-button", text: "Go" });
+  await waitForMessage(page, "went");
+  await page.waitFor(`${current} !== ${JSON.stringify(first)} && document.getAnimations().length > 0`, {
+    what: "the new card and its dissolve while the script still waits",
+    timeout: 1500,
+  });
+  assert.equal((await messages(page)).includes("done"), false, "the handler is still waiting");
+  await waitForMessage(page, "done", 4000);
+  // Back to card 1 with the screen locked: the old card stays shown
+  // through the wait, and the change appears when the handler ends.
+  const second = await page.eval(current);
+  await page.click({ selector: ".xt-button", text: "Locked" });
+  await waitForMessage(page, "locked");
+  await new Promise((r) => setTimeout(r, 500));
+  assert.equal(await page.eval(current), second, "a locked screen doesn't change during the wait");
+  await waitForMessage(page, "unlocked", 4000);
+  await page.waitFor(`${current} === ${JSON.stringify(first)}`, { what: "card 1 once the handler ends" });
+});
