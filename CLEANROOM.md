@@ -44,6 +44,7 @@ libreXTalk is a clean-room implementation: it is written from published document
 | LiveCode and OpenXTalk documented behaviour, as remembered by the AI assistant (not read from any source code) | Documentation knowledge only | Docs only. Used for: the dialog forms of `answer`/`ask`, `split`/`combine`, `JSONToArray`/`ArrayToJSON` and their arguments, `the environment` values, array semantics (case-insensitive keys, empty text for arrays). Each is marked "check against OXT's documentation" in CLAUDE.md until verified. |
 | Maintainer's notes on LiveCode 10 array and list literals (pasted 2026-11-28) | Maintainer-supplied summary of public documentation | Docs only: the rules for `{...}` and `[...]` literals (CLAUDE.md section 7). |
 | HyperCard's `the userLevel` (Browsing, Typing, Painting, Authoring, Scripting) | Historical documentation; Apple's HyperCard is not ours | Docs only: the names and meanings of user levels 1 to 5 (CLAUDE.md 5.21). |
+| `crates/xt-core/src/sounds/boing.wav` | The maintainer's own recording, contributed to the project (2026-12-02) under its license | Port: the `boing` voice of `play`, pitch-shifted per note. Not Apple's HyperCard sound. |
 | Apache License 2.0 text (`LICENSE-APACHE`) | The license text itself, copied verbatim from the copy shipped with the Rust toolchain (`share/doc/rust/licenses/Apache-2.0.txt`) | The project's second license file (R1). |
 
 ## Code written with an AI assistant
