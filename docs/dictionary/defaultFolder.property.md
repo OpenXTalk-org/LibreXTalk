@@ -1,0 +1,40 @@
+---
+name: defaultFolder
+type: property
+layer: engine, host
+status: built
+synonyms: directory
+rules: FLD-1
+compat: HyperCard, LiveCode
+platforms: all
+---
+
+# defaultFolder
+
+The folder that relative paths start from.
+
+## Syntax
+
+```syntax
+the defaultFolder
+set the defaultFolder to <path>
+```
+
+## Description
+
+A path that doesn't start at the top (with `/`, `~`, or a Windows drive such as `C:`) starts in the default folder: in `url "file:..."`, `open file`, `open stack`, `save stack ... as`, `there is a file`, `create folder`, and `start using file`. So after `set the defaultFolder to "~/Notes"`, `url "file:today.txt"` reads `~/Notes/today.txt`, and [`the files`](files.function.md) lists that folder.
+
+It starts as the folder the program started in: where `xt` was run. Setting it to a folder that isn't there leaves it as it was and puts `can't open directory` in `the result`, as in LiveCode. A relative path given when setting it starts in the current default folder. Like other files, it needs user level 6, unless it is a folder the person chose with `answer folder` (URL-3).
+
+A web page has no folders: its default folder is empty, and every file the page knows is in it. `the directory` is the older name, from HyperCard and MetaCard.
+
+## Examples
+
+```xtalk norun
+set the defaultFolder to specialFolderPath("documents")
+put the files
+```
+
+## Related
+
+[`files`](files.function.md), [`specialFolderPath`](specialFolderPath.function.md), [`open`](open.command.md)

@@ -26,12 +26,14 @@ export class StackLibrary {
     this.pickedBytes = new Map(); // file name -> bytes, for binfile:
     this.written = new Map(); // files scripts wrote: name -> bytes
     this.memory = new Map(); // used when there is no storage
+    this.times = new Map(); // name -> seconds it was picked or written (FLD-3)
   }
 
   /** A file the person picked; returns the name scripts can use for it. */
   addPicked(name, text, bytes = null) {
     this.picked.set(name, text);
     if (bytes) this.pickedBytes.set(name, bytes);
+    this.times.set(name, Math.floor(Date.now() / 1000));
     return name;
   }
 
@@ -73,6 +75,7 @@ export class StackLibrary {
     all.set(before);
     all.set(bytes, before.length);
     this.written.set(path, all);
+    this.times.set(path, Math.floor(Date.now() / 1000));
   }
 
   /** Keep a saved stack under `path`. */
@@ -100,6 +103,32 @@ export class StackLibrary {
     const stored = this.#stored(path);
     if (stored !== null) return stored;
     throw new Error(`No stack file named "${path}" (open it with the Open button first)`);
+  }
+
+  /**
+   * Every file the page knows, sorted (FLD-2): picked, written, and saved,
+   * each name once.
+   */
+  fileNames() {
+    const names = new Set([...this.picked.keys(), ...this.written.keys(), ...this.savedNames()]);
+    return [...names].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }));
+  }
+
+  /**
+   * `the detailed files` (FLD-3): each file's name, size in bytes, and,
+   * for files this page picked or wrote, when (a saved stack's time isn't
+   * kept).
+   */
+  fileDetails() {
+    return this.fileNames().map((name) => {
+      let size;
+      try {
+        size = this.readFile(name).length;
+      } catch {
+        size = undefined;
+      }
+      return { name, size, modified: this.times.get(name) };
+    });
   }
 
   /** The names of the saved stacks, sorted. */

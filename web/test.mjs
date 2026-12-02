@@ -260,6 +260,18 @@ put the short name of this stack`);
   await assert.rejects(h.run('open process "ls" for read'), /does not allow running other programs/);
 });
 
+test("the files lists the page's file store, which has no folders", async () => {
+  // FLD-1, FLD-2.
+  const { h, ui } = await host({ file: { name: "pick.txt", text: "p" } });
+  await h.run(`answer file "Pick one"
+put "w" into url "file:written.txt"
+put "[" & the defaultFolder & "]"
+put the files
+put "[" & the folders & "]"
+put item 1 to 2 of line 2 of the detailed files`);
+  assert.deepEqual(ui.out, ["[]", "pick.txt\nwritten.txt", "[]", "written.txt,1"]);
+});
+
 test("a web address is fetched, within the browser's own rules", async () => {
   const { h, ui } = await host({});
   const realFetch = globalThis.fetch;

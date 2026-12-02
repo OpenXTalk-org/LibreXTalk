@@ -4313,6 +4313,19 @@ impl Parser {
                 of,
             });
         }
+        // `the detailed files|folders`, and the older `the long files`
+        // (FLD-3).
+        if (self.is_word("detailed") || self.is_word("long"))
+            && (self.is_word_at(1, "files") || self.is_word_at(1, "folders"))
+        {
+            let which = if self.is_word_at(1, "files") {
+                "detailedfiles"
+            } else {
+                "detailedfolders"
+            };
+            self.pos += 2;
+            return Ok(Expr::The(which.to_string()));
+        }
         // `the long seconds`: the seconds with their fraction (DAT-7).
         if self.is_word("long") && self.is_word_at(1, "seconds") {
             self.pos += 2;
@@ -4429,6 +4442,10 @@ impl Parser {
                 | "lockerrordialogs"
                 | "opensockets"
                 | "openfiles"
+                | "defaultfolder"
+                | "directory"
+                | "files"
+                | "folders"
                 | "openprocesses"
                 | "sockettimeoutinterval"
                 | "dragdata"

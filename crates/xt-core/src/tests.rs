@@ -6233,8 +6233,61 @@ struct Disk {
     /// What was written to standard output and error.
     stdout: Vec<u8>,
     calls: Vec<String>,
+    /// The current folder (FLD-1); the files' keys are paths.
+    folder: String,
 }
 impl Host for Disk {
+    fn current_folder(&mut self) -> String {
+        self.folder.clone()
+    }
+    fn path_exists(&mut self, path: &str, folder: bool) -> bool {
+        let prefix = format!("{}/", path.trim_end_matches('/'));
+        if folder {
+            self.files.keys().any(|k| k.starts_with(&prefix))
+        } else {
+            self.files.contains_key(path)
+        }
+    }
+    fn list_folder(
+        &mut self,
+        path: &str,
+        folders: bool,
+        detailed: bool,
+    ) -> Pending<Result<Vec<u8>, XtError>> {
+        let prefix = format!("{}/", path.trim_end_matches('/'));
+        let mut names: Vec<String> = self
+            .files
+            .keys()
+            .filter_map(|k| k.strip_prefix(&prefix))
+            .filter_map(|rest| match rest.split_once('/') {
+                Some((dir, _)) if folders => Some(dir.to_string()),
+                None if !folders => Some(rest.to_string()),
+                _ => None,
+            })
+            .collect();
+        names.sort();
+        names.dedup();
+        if detailed {
+            for name in &mut names {
+                let size = self
+                    .files
+                    .get(&format!("{prefix}{name}"))
+                    .map(|d| d.len() as u64);
+                *name = crate::FileInfo {
+                    name: name.clone(),
+                    size,
+                    modified: Some(1_700_000_000),
+                    permissions: Some(0o100644),
+                    ..Default::default()
+                }
+                .line();
+            }
+        }
+        if names.is_empty() && !self.path_exists(path, true) {
+            return Pending::Ready(Err(XtError::new("can't open directory")));
+        }
+        Pending::Ready(Ok(names.join("\n").into_bytes()))
+    }
     fn allow_shell(&mut self, _: &str, _: &str) -> bool {
         true
     }
@@ -8263,4 +8316,122 @@ put the number of bytes in url "binfile:b.bin"
     // A misspelled encoding is an error at once.
     let err = run_disk(&mut disk, "open file \"x\" for \"UTF-99\" text read").unwrap_err();
     assert!(err.message.contains("UTF-99"), "{}", err.message);
+}
+
+// ----- the default folder, files, and folders (FLD-1, FLD-2) ------------------
+
+#[test]
+fn the_default_folder_and_what_it_holds() {
+    let mut disk = Disk {
+        ceiling: 6,
+        folder: "/home/ada".into(),
+        ..Disk::default()
+    };
+    for path in [
+        "/home/ada/a.txt",
+        "/home/ada/B.txt",
+        "/home/ada/notes/n.txt",
+        "/home/ada/pics/p.png",
+        "/tmp/t.txt",
+    ] {
+        disk.files.insert(path.into(), b"x".to_vec());
+    }
+    run_disk(
+        &mut disk,
+        r#"
+put the defaultFolder
+put the files
+put the folders
+put files("notes") && folders("/home") && files("/tmp")
+put "hello" into url "file:new.txt"
+put there is a file "new.txt"
+set the defaultFolder to "notes"
+put the result & "|" & the defaultFolder
+open file "n.txt" for read
+read from file "n.txt" until eof
+put it
+close file "n.txt"
+set the defaultFolder to "/nowhere"
+put the result & "|" & the directory
+put files("/missing") & "|" & the result
+"#,
+    )
+    .unwrap();
+    assert_eq!(
+        disk.out,
+        vec![
+            "/home/ada",
+            "B.txt\na.txt",
+            "notes\npics",
+            "n.txt ada t.txt",
+            "true",
+            "|/home/ada/notes",
+            "x",
+            "can't open directory|/home/ada/notes",
+            "|can't open directory"
+        ]
+    );
+    assert_eq!(disk.files["/home/ada/new.txt"], b"hello".to_vec());
+    // Listing a folder needs what files need (URL-3).
+    let mut low = Disk {
+        ceiling: 5,
+        folder: "/home/ada".into(),
+        ..Disk::default()
+    };
+    let err = run_disk(&mut low, "put the files").unwrap_err();
+    assert!(err.message.contains("need user level 6"), "{}", err.message);
+}
+
+#[test]
+fn files_stays_a_variable_name() {
+    // FLD-2: only `the files` and `files(...)` list a folder.
+    let mut host = Capture::default();
+    Interpreter::new()
+        .run_source("put 3 into files\nput files + 1\nput folders", &mut host)
+        .unwrap();
+    assert_eq!(host.out, vec!["4", "folders"]);
+}
+
+#[test]
+fn the_detailed_files() {
+    // FLD-3: eleven comma-separated items, the name URL-encoded.
+    let mut disk = Disk {
+        ceiling: 6,
+        folder: "/d".into(),
+        ..Disk::default()
+    };
+    disk.files
+        .insert("/d/my notes, 2.txt".into(), b"hello".to_vec());
+    disk.files.insert("/d/sub/x".into(), Vec::new());
+    run_disk(
+        &mut disk,
+        "put the detailed files\nput the long folders\nput the number of items of the detailed files",
+    )
+    .unwrap();
+    assert_eq!(
+        disk.out,
+        vec![
+            "my+notes%2C+2.txt,5,,,1700000000,,,,,644,",
+            "sub,,,,1700000000,,,,,644,",
+            "11"
+        ]
+    );
+}
+
+#[test]
+fn url_encode_and_decode() {
+    // URL-6.
+    let mut host = Capture::default();
+    Interpreter::new()
+        .run_source(
+            r#"put urlEncode("a b&c/é-._*~")
+put urlDecode("a+b%26c%2f%E9%zz%")
+put textDecode(urlDecode(urlEncode(textEncode("€ ok", "UTF-8"))), "UTF-8")"#,
+            &mut host,
+        )
+        .unwrap();
+    assert_eq!(
+        host.out,
+        vec!["a+b%26c%2F%E9-._*%7E", "a b&c/é%zz%", "€ ok"]
+    );
 }

@@ -189,6 +189,12 @@ export class BrowserHost {
         return await (0, eval)(req.code);
       },
       // Files by url (URL-1, URL-2): the engine has checked permission.
+      // `the files` (FLD-2): the page's file store has no folders, so it is
+      // one folder, holding every file the page knows (STR-1).
+      listFolder: async (req) => {
+        if (req.folders === true || req.folders === "true") return [];
+        return req.detailed === true || req.detailed === "true" ? library.fileDetails() : library.fileNames();
+      },
       readUrl: async (req) => (/^https?:/i.test(req.url) ? fetchBytes(req.url) : library.readFile(urlPath(req.url))),
       writeUrl: async (req) => library.writeFile(urlPath(req.url), req.data, req.append),
     };

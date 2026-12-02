@@ -77,6 +77,7 @@ fn main() {
     xt_compress::register(&mut engine);
     let mut known: HashSet<String> = xt_core::names::builtin_functions()
         .iter()
+        .chain(xt_core::names::engine_functions())
         .map(|s| s.to_string())
         .collect();
     known.extend(engine.library_handlers().iter().map(|s| s.to_lowercase()));

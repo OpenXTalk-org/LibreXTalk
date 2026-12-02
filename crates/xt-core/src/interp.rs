@@ -52,6 +52,99 @@ pub struct Warning {
     pub line: Option<usize>,
 }
 
+/// One line of `the detailed files` (FLD-3), as remembered from LiveCode's
+/// documentation (check against OXT's): eleven items, comma-separated,
+/// unknown ones empty.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct FileInfo {
+    /// The name, written URL-encoded (`urlEncode`), so a comma in it can't
+    /// split the line.
+    pub name: String,
+    /// Bytes; none for a folder.
+    pub size: Option<u64>,
+    /// The resource fork's bytes, where there is one (classic Mac OS).
+    pub resource_size: Option<u64>,
+    /// Seconds since 1970 (as `the seconds`).
+    pub created: Option<u64>,
+    pub modified: Option<u64>,
+    pub accessed: Option<u64>,
+    pub backed_up: Option<u64>,
+    pub owner: Option<u32>,
+    pub group: Option<u32>,
+    /// Unix permission bits, written as three octal digits (`644`).
+    pub permissions: Option<u32>,
+    /// The classic Mac creator and type, eight characters.
+    pub creator_type: Option<String>,
+}
+
+impl FileInfo {
+    /// The line: name, size, resource fork size, created, modified,
+    /// accessed, backed up, owner, group, permissions, creator and type.
+    pub fn line(&self) -> String {
+        fn n<T: ToString>(v: &Option<T>) -> String {
+            v.as_ref().map(|v| v.to_string()).unwrap_or_default()
+        }
+        [
+            url_encode(self.name.as_bytes()),
+            n(&self.size),
+            n(&self.resource_size),
+            n(&self.created),
+            n(&self.modified),
+            n(&self.accessed),
+            n(&self.backed_up),
+            n(&self.owner),
+            n(&self.group),
+            self.permissions
+                .map(|p| format!("{:03o}", p & 0o777))
+                .unwrap_or_default(),
+            self.creator_type.clone().unwrap_or_default(),
+        ]
+        .join(",")
+    }
+}
+
+/// `urlEncode` (URL-6): letters, digits, and `-`, `.`, `_`, `*` stay; a
+/// space becomes `+`; every other byte `%XX`, as an HTML form sends text.
+/// (LiveCode's set of kept characters, as remembered; check.)
+pub fn url_encode(bytes: &[u8]) -> String {
+    let mut out = String::with_capacity(bytes.len());
+    for &b in bytes {
+        match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'*' => {
+                out.push(b as char)
+            }
+            b' ' => out.push('+'),
+            _ => out.push_str(&format!("%{b:02X}")),
+        }
+    }
+    out
+}
+
+/// `urlDecode` (URL-6): `+` is a space and `%XX` a byte; a `%` without
+/// two hex digits stays as it is.
+pub fn url_decode(text: &[u8]) -> Vec<u8> {
+    let hex = |b: u8| (b as char).to_digit(16);
+    let mut out = Vec::with_capacity(text.len());
+    let mut i = 0;
+    while i < text.len() {
+        match text[i] {
+            b'+' => out.push(b' '),
+            // Two more bytes are there to read.
+            b'%' if i + 2 < text.len() => match (hex(text[i + 1]), hex(text[i + 2])) {
+                (Some(h), Some(l)) => {
+                    out.push((h * 16 + l) as u8);
+                    i += 3;
+                    continue;
+                }
+                _ => out.push(b'%'),
+            },
+            b => out.push(b),
+        }
+        i += 1;
+    }
+    out
+}
+
 /// What the engine needs from whatever is hosting it.
 pub trait Host {
     /// A script wrote to the message box, for example `put "Hi"`.
@@ -210,6 +303,26 @@ pub trait Host {
     /// read the data, the list of open sockets their names one per line;
     /// the others nothing. The engine has checked permission (Network).
     /// The default has no sockets.
+    /// The folder relative paths start from until a script sets `the
+    /// defaultFolder` (FLD-1): the program's current folder. Empty means
+    /// paths are used as written, as in a web page.
+    fn current_folder(&mut self) -> String {
+        String::new()
+    }
+
+    /// The names in a folder, one per line, sorted (FLD-2): its files, or
+    /// with `folders` its folders, never `.` or `..`. With `detailed`, each
+    /// line is `FileInfo::line` (FLD-3). The default can't list folders.
+    fn list_folder(
+        &mut self,
+        path: &str,
+        folders: bool,
+        detailed: bool,
+    ) -> Pending<Result<Vec<u8>, XtError>> {
+        let _ = (path, folders, detailed);
+        Pending::Ready(Err(XtError::new("Folders can't be listed here")))
+    }
+
     /// Processes, `launch`, and standard input and output (STR-3 to
     /// STR-5). With a callback, a read goes on in the background and its
     /// data comes back later as a `HostEvent` (STR-6). The default has
@@ -492,7 +605,10 @@ pub struct StreamReply {
 /// read through the host when it opens and written back when it closes.
 #[derive(Debug, Clone)]
 struct OpenFile {
+    /// As the script wrote it, which later commands name it by.
     name: String,
+    /// Where it is: the name from the default folder (FLD-1).
+    path: String,
     data: Vec<u8>,
     /// Where the next read or write starts, in bytes.
     pos: usize,
@@ -617,12 +733,15 @@ enum Waiting {
     /// Reading a file for `open file` (STR-1).
     OpenFile {
         name: String,
+        path: String,
         mode: OpenMode,
         binary: bool,
         encoding: Option<String>,
     },
     /// Writing a file back for `close file` (STR-1).
     CloseFile,
+    /// Listing a folder for `the files` or `files(path)` (FLD-2).
+    ListFolder,
     /// Reading a part file for `start using file` (PRT-7).
     UsingFile {
         path: String,
@@ -651,6 +770,7 @@ impl Waiting {
             Waiting::WriteUrl => "whether it was written (HostReply::Saved)",
             Waiting::OpenFile { .. } => "the file's contents (HostReply::Read)",
             Waiting::CloseFile => "whether it was written (HostReply::Saved)",
+            Waiting::ListFolder => "the folder's names (HostReply::Read)",
             Waiting::UsingFile { .. } => "the part file (HostReply::Read)",
             Waiting::JavaScript => "the script's value (HostReply::Script)",
             Waiting::Save { .. } => "a save result (HostReply::Saved)",
@@ -668,6 +788,7 @@ impl Waiting {
                 | (Waiting::WriteUrl, HostReply::Saved(_))
                 | (Waiting::OpenFile { .. }, HostReply::Read(_))
                 | (Waiting::CloseFile, HostReply::Saved(_))
+                | (Waiting::ListFolder, HostReply::Read(_))
                 | (Waiting::UsingFile { .. }, HostReply::Read(_))
                 | (Waiting::JavaScript, HostReply::Script(_))
                 | (Waiting::Save { .. }, HostReply::Saved(_))
@@ -811,6 +932,12 @@ pub struct Interpreter {
     lock_screen: bool,
     /// Files opened with `open file`, in the order opened (STR-1).
     files: Vec<OpenFile>,
+    /// `the defaultFolder` once a script has set it (FLD-1); until then,
+    /// the host's current folder.
+    default_folder: Option<String>,
+    /// A wait a function call started (`files(path)` in a web page): the
+    /// call op returns it (FLD-2).
+    call_wait: Option<Flow>,
     /// `lock messages` (LCK-1): the engine's own system messages aren't
     /// sent until the script ends or it is unlocked.
     lock_messages: bool,
@@ -940,6 +1067,8 @@ impl Interpreter {
             twelve_hour: true,
             lock_screen: false,
             files: Vec::new(),
+            default_folder: None,
+            call_wait: None,
             lock_messages: false,
             user_level: 6,
             granted: Vec::new(),
@@ -1268,6 +1397,19 @@ impl Interpreter {
                     self.push(v);
                 }
                 // UI hints with no effect here yet, remembered (SET-3).
+                // The default folder and what it holds (FLD-1, FLD-2).
+                "defaultfolder" | "directory" => {
+                    let v = self.default_folder(host);
+                    self.push(v);
+                }
+                "files" | "folders" | "detailedfiles" | "detailedfolders" => {
+                    let path = self.default_folder(host);
+                    let folders = name.ends_with("folders");
+                    let detailed = name.starts_with("detailed");
+                    if let Some(flow) = self.list_folder(&path, folders, detailed, host)? {
+                        return Ok(flow);
+                    }
+                }
                 // The open files and processes, one per line (STR-1, STR-3).
                 "openfiles" => {
                     let names: Vec<&str> = self.files.iter().map(|f| f.name.as_str()).collect();
@@ -1553,6 +1695,22 @@ impl Interpreter {
                     } else {
                         rules.whole_matches = on;
                     }
+                } else if name == "defaultfolder" || name == "directory" {
+                    // FLD-1: only to a folder that is there; otherwise `the
+                    // result` says so and it stays as it was, as in
+                    // LiveCode.
+                    let path = self.resolve_path(value.text().trim(), host);
+                    self.require_url("file", &path, host)?;
+                    if host.path_exists(&path, true) {
+                        let path = match path.trim_end_matches('/') {
+                            "" => "/".to_string(),
+                            p => p.to_string(),
+                        };
+                        self.default_folder = Some(path);
+                        self.result = Value::default();
+                    } else {
+                        self.result = Value::from("can't open directory");
+                    }
                 } else if name == "numberformat" {
                     self.frame_mut().number_format = NumberFormat::parse(value.text().trim())?;
                 } else if name == "twelvehourtime" {
@@ -1813,6 +1971,7 @@ impl Interpreter {
                     } else {
                         format!("file:{path}")
                     };
+                    let url = self.resolve_url(&url, host)?;
                     let (scheme, file) = url_parts(&url)?;
                     self.require_url(scheme, file, host)?;
                     match host.read_url(&url) {
@@ -1942,11 +2101,13 @@ impl Interpreter {
             }
             Op::CreateFolder => {
                 let path = self.pop()?;
+                let path = self.resolve_path(&path, host);
                 self.require_url("file", &path, host)?;
                 host.create_folder(&path)?;
             }
             Op::PathExists { folder, negate } => {
                 let path = self.pop()?;
+                let path = self.resolve_path(&path, host);
                 self.require_url("file", &path, host)?;
                 let exists = host.path_exists(&path, folder);
                 self.push(bool_str(exists != negate));
@@ -1994,6 +2155,7 @@ impl Interpreter {
             }
             Op::ReadUrl => {
                 let url = self.pop()?;
+                let url = self.resolve_url(&url, host)?;
                 let (scheme, path) = url_parts(&url)?;
                 self.require_url(scheme, path, host)?;
                 let binary = scheme != "file";
@@ -2007,6 +2169,7 @@ impl Interpreter {
             }
             Op::WriteUrl { append } => {
                 let url = self.pop()?;
+                let url = self.resolve_url(&url, host)?;
                 let value = self.pop_value()?;
                 let (scheme, path) = url_parts(&url)?;
                 if scheme == "http" || scheme == "https" {
@@ -2334,7 +2497,7 @@ impl Interpreter {
                     return Err(XtError::new("Only a stack can be saved"));
                 }
                 let path = match path {
-                    Some(p) if !p.is_empty() => p,
+                    Some(p) if !p.is_empty() => self.resolve_path(&p, host),
                     Some(_) => return Err(XtError::new("The file name to save to is empty")),
                     None => self.world.files.get(&id).cloned().ok_or_else(|| {
                         XtError::new(
@@ -2350,6 +2513,7 @@ impl Interpreter {
             }
             Op::OpenStack => {
                 let path = self.pop()?;
+                let path = self.resolve_path(&path, host);
                 // A stack opened from this file already is not read twice.
                 let open = self
                     .world
@@ -2920,6 +3084,9 @@ impl Interpreter {
             } => {
                 let depth = self.frames.len();
                 self.call(&name, argc, value, host)?;
+                if let Some(flow) = self.call_wait.take() {
+                    return Ok(flow);
+                }
                 if let Some(refs) = refs {
                     self.note_references(depth, &refs);
                 }
@@ -3124,6 +3291,21 @@ impl Interpreter {
                     return Ok(());
                 }
                 // `shell(command)` runs a command and waits for it.
+                // `files(path)` and `folders(path)` (FLD-2), as LiveCode 8
+                // has them; with no path, the default folder.
+                if wants_value
+                    && (name.eq_ignore_ascii_case("files") || name.eq_ignore_ascii_case("folders"))
+                {
+                    let path = match args.first() {
+                        Some(p) if !p.text().trim().is_empty() => {
+                            self.resolve_path(p.text().trim(), host)
+                        }
+                        _ => self.default_folder(host),
+                    };
+                    let folders = name.eq_ignore_ascii_case("folders");
+                    self.call_wait = self.list_folder(&path, folders, false, host)?;
+                    return Ok(());
+                }
                 if wants_value && name.eq_ignore_ascii_case("shell") {
                     if args.len() != 1 {
                         return Err(XtError::new(format!(
@@ -4143,14 +4325,16 @@ impl Interpreter {
             (
                 Waiting::OpenFile {
                     name,
+                    path,
                     mode,
                     binary,
                     encoding,
                 },
                 HostReply::Read(read),
             ) => {
-                self.finish_open_file(name, mode, binary, encoding, read);
+                self.finish_open_file((name, path), mode, binary, encoding, read);
             }
+            (Waiting::ListFolder, HostReply::Read(read)) => self.finish_list(read),
             (Waiting::CloseFile, HostReply::Saved(done)) => {
                 self.result = Value::from(done.err().map(|e| e.message).unwrap_or_default());
             }
@@ -5806,7 +5990,8 @@ impl Interpreter {
                         "A file opens for read, write, append, or update",
                     ));
                 }
-                self.require_url("file", &name, host)?;
+                let path = self.resolve_path(&name, host);
+                self.require_url("file", &path, host)?;
                 if self.file_index(&name).is_some() {
                     return Ok(None); // already open: nothing to do
                 }
@@ -5815,6 +6000,7 @@ impl Interpreter {
                 if matches!(mode, OpenMode::Write | OpenMode::Append) {
                     self.files.push(OpenFile {
                         name,
+                        path,
                         data: Vec::new(),
                         pos: 0,
                         mode,
@@ -5824,13 +6010,14 @@ impl Interpreter {
                     });
                     return Ok(None);
                 }
-                match host.read_url(&format!("binfile:{name}")) {
+                match host.read_url(&format!("binfile:{path}")) {
                     Pending::Ready(read) => {
-                        self.finish_open_file(name, mode, binary, encoding, read)
+                        self.finish_open_file((name, path), mode, binary, encoding, read)
                     }
                     Pending::Later => {
                         return Ok(Some(self.wait_for(Waiting::OpenFile {
                             name,
+                            path,
                             mode,
                             binary,
                             encoding,
@@ -5854,7 +6041,7 @@ impl Interpreter {
                     return Ok(None);
                 }
                 let append = file.mode == OpenMode::Append;
-                match host.write_url(&format!("binfile:{}", file.name), &file.data, append) {
+                match host.write_url(&format!("binfile:{}", file.path), &file.data, append) {
                     Pending::Ready(done) => {
                         self.result = Value::from(done.err().map(|e| e.message).unwrap_or_default())
                     }
@@ -6005,6 +6192,79 @@ impl Interpreter {
         }
     }
 
+    /// `the defaultFolder` (FLD-1): as a script set it, else the host's
+    /// current folder.
+    fn default_folder(&mut self, host: &mut dyn Host) -> String {
+        match &self.default_folder {
+            Some(f) => f.clone(),
+            None => host.current_folder(),
+        }
+    }
+
+    /// A path from the default folder (FLD-1): a path that starts at the
+    /// top (`/`, `~`, a Windows drive or share) is used as it is; any
+    /// other starts in the default folder, as in LiveCode.
+    fn resolve_path(&mut self, path: &str, host: &mut dyn Host) -> String {
+        let b = path.as_bytes();
+        let absolute = path.starts_with('/')
+            || path.starts_with('~')
+            || path.starts_with('\\')
+            || (b.len() >= 2 && b[0].is_ascii_alphabetic() && b[1] == b':');
+        if path.is_empty() || absolute {
+            return path.to_string();
+        }
+        let folder = self.default_folder(host);
+        if folder.is_empty() {
+            return path.to_string();
+        }
+        format!("{}/{path}", folder.trim_end_matches('/'))
+    }
+
+    /// A `file:` or `binfile:` url's path from the default folder (FLD-1);
+    /// web addresses as they are.
+    fn resolve_url(&mut self, url: &str, host: &mut dyn Host) -> Result<String, XtError> {
+        let (scheme, path) = url_parts(url)?;
+        if scheme == "http" || scheme == "https" {
+            return Ok(url.to_string());
+        }
+        let (scheme, path) = (scheme.to_string(), path.to_string());
+        Ok(format!("{scheme}:{}", self.resolve_path(&path, host)))
+    }
+
+    /// `the files`, `the folders`, `files(path)`, `folders(path)` (FLD-2):
+    /// the names in a folder, one a line, onto the stack, or a wait for
+    /// the host. Listing needs the permission files need (URL-3); a folder
+    /// that can't be listed gives empty, with the reason in `the result`.
+    fn list_folder(
+        &mut self,
+        path: &str,
+        folders: bool,
+        detailed: bool,
+        host: &mut dyn Host,
+    ) -> Result<Option<Flow>, XtError> {
+        self.require_url("file", path, host)?;
+        match host.list_folder(path, folders, detailed) {
+            Pending::Ready(read) => {
+                self.finish_list(read);
+                Ok(None)
+            }
+            Pending::Later => Ok(Some(self.wait_for(Waiting::ListFolder))),
+        }
+    }
+
+    fn finish_list(&mut self, read: Result<Vec<u8>, XtError>) {
+        match read {
+            Ok(bytes) => {
+                self.result = Value::default();
+                self.push(String::from_utf8_lossy(&bytes).into_owned());
+            }
+            Err(e) => {
+                self.result = Value::from(e.message);
+                self.push(String::new());
+            }
+        }
+    }
+
     /// Ask the host; a failure goes in `the result` (STR-3).
     fn process_call(
         &mut self,
@@ -6062,7 +6322,7 @@ impl Interpreter {
     /// `the result` and isn't opened.
     fn finish_open_file(
         &mut self,
-        name: String,
+        (name, path): (String, String),
         mode: OpenMode,
         binary: bool,
         encoding: Option<String>,
@@ -6078,6 +6338,7 @@ impl Interpreter {
         };
         self.files.push(OpenFile {
             name,
+            path,
             data,
             pos: 0,
             mode,
@@ -6447,6 +6708,17 @@ fn binary_function(name: &str, args: &[Value]) -> Result<Option<Value>, XtError>
         "base64decode" => {
             want(1)?;
             Value::from(crate::base64::decode(args[0].text())?)
+        }
+        // URL-6: on bytes, so text goes as one byte a character when it
+        // can (BIN-3); decoding gives data, which `textDecode` turns into
+        // UTF-8 text.
+        "urlencode" => {
+            want(1)?;
+            Value::from(url_encode(&args[0].bytes()))
+        }
+        "urldecode" => {
+            want(1)?;
+            Value::from(url_decode(&args[0].bytes()))
         }
         "binaryencode" => {
             if args.is_empty() {
