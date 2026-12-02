@@ -417,6 +417,13 @@ impl Engine {
         self.reply(HostReply::Opened(tree))
     }
 
+    /// `open stack`: the file's bytes in base64, so binary stacks
+    /// (`.oxtstack`, `.livecode`, `.rev`; OXT-5) arrive whole.
+    pub fn reply_opened_data(&mut self, base64: &str) -> String {
+        let tree = xt_core::base64::decode(base64).and_then(|bytes| xt_stackfile::decode(&bytes));
+        self.reply(HostReply::Opened(tree))
+    }
+
     /// A click or another event from the page (BKD-1). `request` is JSON:
     /// `{"ref": "button id 3 of stack id 1", "message": "mouseUp"}`. Call
     /// `run` afterwards to run the handler.
@@ -925,6 +932,12 @@ pub extern "C" fn xt_reply_saved() -> i32 {
 #[no_mangle]
 pub extern "C" fn xt_reply_opened() -> i32 {
     call(|engine, text| engine.reply_opened(text))
+}
+
+/// `open stack`: the file's bytes, base64 (OXT-5). Then `xt_run`.
+#[no_mangle]
+pub extern "C" fn xt_reply_opened_data() -> i32 {
+    call(|engine, text| engine.reply_opened_data(text))
 }
 
 /// `save stack` or `open stack` failed; the input says why. The script

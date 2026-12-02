@@ -89,7 +89,7 @@ put "Today is " &amp; the long date &amp; ", " &amp; the time</textarea>
       <ul id="stacks"></ul>
       <div class="row">
         <button id="open-file">Open a stack file…</button>
-        <input id="file-input" type="file" accept=".html,.xtstack.html" hidden>
+        <input id="file-input" type="file" accept=".html,.xtstack.html,.oxtstack,.livecode,.livecodescript,.rev,.mc" hidden>
       </div>
     </section>
   </div>
@@ -279,7 +279,9 @@ $("open-file").addEventListener("click", () => $("file-input").click());
 $("file-input").addEventListener("change", async () => {
   const file = $("file-input").files?.[0];
   if (!file) return;
-  library.addPicked(file.name, await file.text());
+  // Bytes too: binary stacks (.oxtstack, .livecode, .rev) open from them.
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  library.addPicked(file.name, new TextDecoder().decode(bytes), bytes);
   // Opening it from a script makes it a stack in the engine, with its
   // scripts compiled, and goes to its first card.
   $("script").value = `open stack "${file.name.replaceAll('"', "")}"\nput "Opened " & the short name of this stack`;

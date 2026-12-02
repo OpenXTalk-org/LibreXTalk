@@ -180,7 +180,7 @@ export class BrowserHost {
       save: async (req) => {
         library.save(req.path, req.text);
       },
-      open: async (req) => library.open(req.path),
+      open: async (req) => library.openBytes(req.path),
       // `do ... as javascript` (JS-1): run in this page, globally, as an
       // indirect eval does; the value of the last expression comes back,
       // a promise awaited first. The engine has checked the user level.
