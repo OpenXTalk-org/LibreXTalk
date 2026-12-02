@@ -8847,3 +8847,50 @@ save this stack as "p.xtstack.html""#,
         ["5,5\n45,5\n\n25,40", "4,4,46,41"]
     );
 }
+
+// ----- controls asked of a stack (OBJ-25) ------
+
+#[test]
+fn a_control_of_a_stack_is_on_its_current_card() {
+    let out = run(r#"
+create stack "Tools"
+create button "Hammer"
+create field "Note"
+put "hi" into field "Note"
+create card
+create button "Saw"
+go stack "Untitled"
+-- Tools shows its second card, so that is where its controls are found.
+put the short name of button 1 of stack "Tools"
+go card 1 of stack "Tools"
+go stack "Untitled"
+put the short name of button 1 of stack "Tools"
+put the short name of button "Hammer" of stack "Tools"
+put field "Note" of stack "Tools"
+put the number of buttons of stack "Tools"
+put the number of controls of stack "Tools"
+set the label of button 1 of stack "Tools" to "Hit"
+put the label of btn "Hammer" of stack "Tools"
+put "there" after field 1 of stack "Tools"
+put field 1 of stack "Tools"
+put there is a button "Hammer" of stack "Tools"
+put there is a button "Saw" of stack "Tools"
+put the short name of card 1 of stack "Tools"
+"#);
+    assert_eq!(
+        out,
+        vec![
+            "Saw",
+            "Hammer",
+            "Hammer",
+            "hi",
+            "1",
+            "2",
+            "Hit",
+            "hithere",
+            "true",
+            "false",
+            "card id 2"
+        ]
+    );
+}

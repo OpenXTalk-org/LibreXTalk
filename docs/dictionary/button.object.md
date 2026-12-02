@@ -24,7 +24,7 @@ button <n> of <object>
 
 ## Description
 
-By name, a button is also found inside the card's groups and on its background, nearest first. Numbers and counts mean the card's own parts.
+By name, a button is also found inside the card's groups and on its background, nearest first. Numbers and counts mean the card's own parts. Asked of a stack (`button 1 of stack "Tools"`), a button is on that stack's current card, as in LiveCode (OBJ-25); this holds for every kind of control.
 
 ## Examples
 
