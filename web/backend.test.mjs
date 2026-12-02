@@ -393,3 +393,17 @@ test("player callbacks are read as seconds and messages", async () => {
   const { parseCallbacks } = await import("./backend.mjs");
   assert.deepEqual(parseCallbacks("1,first\n2.5, second\nnonsense\n,x\n3,"), [[1, "first"], [2.5, "second"]]);
 });
+
+test("the native app's own stack is drawn without a frame (STA-4)", async () => {
+  const { withoutNativeFrame } = await import("./screen.mjs");
+  const view = { windows: { 1: { ref: "stack id 1", decorations: "default" }, 2: { ref: "stack id 9", decorations: "default" } } };
+  const drawn = withoutNativeFrame(view, "stack id 9");
+  assert.equal(drawn.windows[2].decorations, "");
+  assert.equal(drawn.windows[1].decorations, "default");
+  // Only what is drawn changes, never the engine's view.
+  assert.equal(view.windows[2].decorations, "default");
+  assert.equal(withoutNativeFrame(view, null), view);
+  const [w] = describeWindows({ windows: { 1: { ref: "stack id 9", rect: "0,0,200,100", decorations: "" } } });
+  assert.equal(w.decorations.frame, false);
+  assert.equal(w.titleHeight, 0);
+});

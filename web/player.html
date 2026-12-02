@@ -67,16 +67,22 @@ if (typeof XT_STACK_TEXT !== "string" || typeof XT_WASM_BASE64 !== "string") {
   const name = XT_STACK_NAME.replaceAll('"', "");
   await screen.enqueue(() => screen.host.run(`open stack "${name}"\nclose stack id 1`));
   // In a native app (xt-app, STA-3) the web view's window is the stack's:
-  // move the stack's drawn window to the top left corner, then ask for a
-  // native window just its size, with the stack's title.
+  // draw it without its frame (STA-4), move it to the top left corner, then
+  // ask for a native window just its size, with the stack's title.
   if (window.ipc?.postMessage) fitNativeWindow();
 }
 
 function fitNativeWindow() {
   try {
     const front = Object.values(screen.host.view().windows ?? {}).find((w) => w.top === true || w.top === "true");
+    if (!front) return;
+    // The real window manager draws the frame (STA-4): draw this stack
+    // without one, then measure it.
+    screen.nativeStack = front.ref;
+    screen.drawn = "";
+    screen.show();
     const frame = $("screen-view").querySelector(".xt-window.xt-top");
-    if (!front || !frame) return;
+    if (!frame) return;
     const [l, t, r, b] = String(front.rect).split(",").map(Number);
     const dx = frame.offsetLeft;
     const dy = frame.offsetTop;
