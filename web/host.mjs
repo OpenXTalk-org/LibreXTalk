@@ -162,6 +162,14 @@ export class BrowserHost {
     return {
       message: (text) => ui.message(text),
       beep: (times) => ui.beep(times),
+      // A script that waits (`wait`, the steps of `move`) shows what it
+      // has done so far first, as HyperCard and LiveCode do: so a card
+      // change and its visual effect are seen at once, not when the whole
+      // handler ends.
+      sleep: (ms) => {
+        this.onSleep?.();
+        return new Promise((r) => setTimeout(r, ms));
+      },
       answer: (req) => ui.answer(req.prompt, req.buttons),
       ask: (req) => ui.ask(req.prompt, req.default),
       dialog: (req) => this.#dialog(req),

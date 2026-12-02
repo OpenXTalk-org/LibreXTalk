@@ -5101,6 +5101,9 @@ impl Interpreter {
         // Counts the selections scripts made, so a backend shows each once
         // and never overrides the person's own (SEL-2).
         view.set("selectionSeq", Value::from(self.selection_seq.to_string()));
+        // `lock screen` (SCR-1): a backend that draws while a script waits
+        // leaves the screen as it was until this is false again.
+        view.set("lockScreen", Value::from(bool_text(self.lock_screen)));
         // The last visual effect, for the backend to draw once (VFX-3).
         if let Some((effect, n)) = &self.transition {
             view.set("transition", Value::from(effect.as_str()));
