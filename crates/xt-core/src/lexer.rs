@@ -112,7 +112,10 @@ fn lex_line(
             // A backslash ending a line continues it too, as in LiveCode and
             // OpenXTalk (LEX-10).
             return Ok(true);
-        } else if (c == '-' && next == Some('-')) || c == '#' || (c == '/' && next == Some('/')) {
+        } else if (c == '-' && next == Some('-'))
+            || (c == '#' && !(play_statement(tokens) && glued_to_word(tokens, line, start)))
+            || (c == '/' && next == Some('/'))
+        {
             // `//` too, equivalent to `--`, as historical LiveCode scripts
             // use it (LEX-11, maintainer 2026-11-29); `--` stays the
             // canonical form, as in HyperCard.
@@ -149,11 +152,15 @@ fn lex_line(
             // library handler names: `VersionControl.Merge` (LEX-12).
             // Symbols such as `∆` belong to names (`∆x`), and a `?` may
             // end or join one (`tSuccess?`), as old scripts write (LEX-13).
+            // In a `play` statement, `#` (a sharp) and `.` (a dotted note)
+            // belong to the word, so `c#4q.` is one note (SND-5).
+            let play = play_statement(tokens);
             while i < chars.len()
                 && (chars[i].is_alphanumeric()
                     || chars[i] == '_'
                     || chars[i] == '?'
                     || name_symbol(chars[i])
+                    || (play && (chars[i] == '#' || chars[i] == '.'))
                     || (chars[i] == '.' && chars.get(i + 1).is_some_and(|c| c.is_alphabetic())))
             {
                 i += 1;
@@ -212,6 +219,26 @@ fn lex_line(
         }
     }
     Ok(false)
+}
+
+/// Is the statement being lexed a `play` command? Its first word is
+/// `play` (SND-5).
+fn play_statement(tokens: &[Token]) -> bool {
+    let start = tokens
+        .iter()
+        .rposition(|t| t.kind == TokenKind::Newline)
+        .map_or(0, |i| i + 1);
+    matches!(tokens.get(start), Some(Token { kind: TokenKind::Word(w), .. }) if w.eq_ignore_ascii_case("play"))
+}
+
+/// Does the last token end right where `col` is on `line`, with no space
+/// between? A `#` glued to a word is a sharp, not a comment (SND-5).
+fn glued_to_word(tokens: &[Token], line: usize, col: usize) -> bool {
+    tokens.last().is_some_and(|t| {
+        t.line == line
+            && t.col + t.len == col
+            && matches!(t.kind, TokenKind::Word(_) | TokenKind::Number(_))
+    })
 }
 
 /// A character outside ASCII that can be part of a name, as `∆` in `∆x`
