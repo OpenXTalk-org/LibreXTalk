@@ -33,8 +33,8 @@ mod tests;
 pub use ast::*;
 pub use error::XtError;
 pub use interp::{
-    format_number, url_parts, DialogRequest, Host, HostEvent, HostReply, Interpreter, NativeFn,
-    Pending, SocketCall, SocketRequest, Status, Warning,
+    format_number, url_parts, DialogRequest, Host, HostEvent, HostReply, Interpreter, Modifiers,
+    NativeFn, Pending, SocketCall, SocketRequest, Status, Warning,
 };
 pub use objects::PartNode;
 

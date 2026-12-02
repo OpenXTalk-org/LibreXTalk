@@ -333,6 +333,18 @@ pub struct DialogRequest<'a> {
     pub types: &'a [String],
 }
 
+/// The modifier keys a backend reports held down (KEY-4).
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct Modifiers {
+    pub shift: bool,
+    /// Option on macOS, Alt elsewhere: `the optionKey` and `the altKey`.
+    pub option: bool,
+    /// Command on macOS, Control elsewhere, as LiveCode maps it.
+    pub command: bool,
+    pub control: bool,
+    pub caps_lock: bool,
+}
+
 /// Where a call to `run` stopped.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Status {
@@ -689,6 +701,18 @@ pub struct Interpreter {
     mouse_loc: (i64, i64),
     click_loc: (i64, i64),
     mouse_down: bool,
+    /// The modifier keys held down, and the codes of every key held down
+    /// (KEY-4), as the backend reports them.
+    modifiers: Modifiers,
+    keys_down: Vec<u32>,
+    /// The pointer on the screen, and the part or card under it (EVT-4).
+    screen_mouse_loc: (i64, i64),
+    mouse_over: Option<ObjId>,
+    /// A click since the running event began (`the mouseClick`, EVT-4).
+    mouse_clicked: bool,
+    /// Where the last click landed in a field's text: the field and the
+    /// character, counted from 0 (EVT-5).
+    click_char: Option<(ObjId, usize)>,
     /// The selected text (SEL-1): a field and a range of characters,
     /// counted from 0, the end not included. Kept from the backend and set
     /// by `select` and `find`; `selection_seq` counts the times a script
@@ -775,6 +799,12 @@ impl Interpreter {
             mouse_loc: (0, 0),
             click_loc: (0, 0),
             mouse_down: false,
+            modifiers: Modifiers::default(),
+            keys_down: Vec::new(),
+            screen_mouse_loc: (0, 0),
+            mouse_over: None,
+            mouse_clicked: false,
+            click_char: None,
             selection: None,
             selection_seq: 0,
             found: None,
@@ -1132,6 +1162,57 @@ impl Interpreter {
                 "clickh" => self.push(self.click_loc.0.to_string()),
                 "clickv" => self.push(self.click_loc.1.to_string()),
                 "mouse" => self.push(if self.mouse_down { "down" } else { "up" }),
+                // The modifier keys (KEY-4): down or up.
+                "shiftkey" | "optionkey" | "altkey" | "commandkey" | "controlkey"
+                | "capslockkey" => {
+                    let m = &self.modifiers;
+                    let down = match name.as_str() {
+                        "shiftkey" => m.shift,
+                        "optionkey" | "altkey" => m.option,
+                        "commandkey" => m.command,
+                        "controlkey" => m.control,
+                        _ => m.caps_lock,
+                    };
+                    self.push(if down { "down" } else { "up" });
+                }
+                "keysdown" => {
+                    let codes: Vec<String> = self.keys_down.iter().map(u32::to_string).collect();
+                    self.push(codes.join(","));
+                }
+                // The pointer on the screen, and what is under it (EVT-4).
+                "screenmouseloc" => self.push(format!(
+                    "{},{}",
+                    self.screen_mouse_loc.0, self.screen_mouse_loc.1
+                )),
+                "mousecontrol" => {
+                    let v = self
+                        .mouse_over
+                        .filter(|id| {
+                            self.world
+                                .get(*id)
+                                .is_some_and(|o| crate::objects::is_control(o.kind))
+                        })
+                        .and_then(|id| self.world.ref_string(id))
+                        .unwrap_or_default();
+                    self.push(v);
+                }
+                "mousestack" => {
+                    let v = self
+                        .mouse_over
+                        .and_then(|id| self.world.stack_of(id))
+                        .map(|s| self.world.get_prop(s, "name").unwrap_or_default())
+                        .unwrap_or_default();
+                    self.push(v);
+                }
+                "mouseclick" => {
+                    let v = std::mem::take(&mut self.mouse_clicked);
+                    self.push(bool_text(v));
+                }
+                // Where the last click landed in a field's text (EVT-5).
+                "clickline" | "clicktext" | "clickchunk" | "clickcharchunk" | "clickfield" => {
+                    let v = self.describe_click(&name["click".len()..]);
+                    self.push(v);
+                }
                 "selectedtext" | "selectedchunk" | "selectedline" | "selectedfield" => {
                     let what = &name["selected".len()..];
                     let v = self.describe_range(self.selection, what);
@@ -4116,6 +4197,8 @@ impl Interpreter {
         }
         let target = self.world.lookup_ref(reference)?;
         let found = self.find_handler(target, message, None).is_some();
+        // `the mouseClick` counts clicks after the event's own (EVT-4).
+        self.mouse_clicked = false;
         self.passed_out = None;
         self.last_event = Some((message.to_lowercase(), found));
         let args = args.into_iter().map(Value::from).collect();
@@ -4185,9 +4268,92 @@ impl Interpreter {
         self.mouse_down = down;
     }
 
-    /// Where the last click was, card-relative (EVT-2).
+    /// Where the last click was, card-relative (EVT-2). It also counts
+    /// for `the mouseClick` and forgets the last click in a field's text
+    /// until `set_click_char` says where it landed (EVT-4, EVT-5).
     pub fn set_click(&mut self, x: i64, y: i64) {
         self.click_loc = (x, y);
+        self.mouse_clicked = true;
+        self.click_char = None;
+    }
+
+    /// The modifier keys held down and the codes of the keys held down
+    /// (KEY-4). A backend maps the platform's keys: `command` is the
+    /// Command key on macOS and Control elsewhere, as in LiveCode.
+    pub fn set_keys(&mut self, modifiers: Modifiers, keys_down: Vec<u32>) {
+        self.modifiers = modifiers;
+        self.keys_down = keys_down;
+    }
+
+    /// Where the pointer is on the screen, and the part or card under it,
+    /// if any (EVT-4).
+    pub fn set_screen_pointer(&mut self, x: i64, y: i64, over: Option<&str>) {
+        self.screen_mouse_loc = (x, y);
+        self.mouse_over = over
+            .filter(|r| !r.is_empty())
+            .and_then(|r| self.world.lookup_ref(r).ok());
+    }
+
+    /// The last click landed in a field's text, before character `index`
+    /// (counted from 0) (EVT-5).
+    pub fn set_click_char(&mut self, reference: &str, index: usize) -> Result<(), XtError> {
+        let field = self.world.lookup_ref(reference)?;
+        self.require_field(field)?;
+        self.click_char = Some((field, index));
+        Ok(())
+    }
+
+    /// `the clickLine` and the rest (EVT-5), as LiveCode reports them, as
+    /// remembered: the line clicked, the word clicked (its text, or `char a
+    /// to b of field n`), the character clicked, or the field. Empty when
+    /// the last click wasn't in a field's text, or for the word when it
+    /// fell between words.
+    fn describe_click(&self, what: &str) -> String {
+        let Some((field, index)) = self.click_char else {
+            return String::new();
+        };
+        let text = self.world.get_prop(field, "text").unwrap_or_default();
+        let chars: Vec<char> = text.chars().collect();
+        let index = index.min(chars.len());
+        let name = self.field_name(field);
+        // The word holding the click, in characters.
+        let word = || -> Option<(usize, usize)> {
+            let is_word = |c: char| !c.is_whitespace();
+            let mut start = index;
+            if start == chars.len() || !is_word(chars[start]) {
+                if start > 0 && is_word(chars[start - 1]) {
+                    start -= 1;
+                } else {
+                    return None;
+                }
+            }
+            let mut a = start;
+            while a > 0 && is_word(chars[a - 1]) {
+                a -= 1;
+            }
+            let mut b = start + 1;
+            while b < chars.len() && is_word(chars[b]) {
+                b += 1;
+            }
+            Some((a, b))
+        };
+        match what {
+            "line" => {
+                let line = chars[..index].iter().filter(|c| **c == '\n').count() + 1;
+                format!("line {line} of {name}")
+            }
+            "text" => word()
+                .map(|(a, b)| chars[a..b].iter().collect())
+                .unwrap_or_default(),
+            "chunk" => word()
+                .map(|(a, b)| format!("char {} to {b} of {name}", a + 1))
+                .unwrap_or_default(),
+            "charchunk" => {
+                let c = index.min(chars.len().saturating_sub(1)) + 1;
+                format!("char {c} to {c} of {name}")
+            }
+            _ => name,
+        }
     }
 
     /// The person selected text in a field (SEL-2): characters `start` to

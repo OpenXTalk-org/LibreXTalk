@@ -64,6 +64,12 @@ export class Screen {
     this.darkQuery.addEventListener("change", () => {
       if (this.host) this.enqueue(() => this.host.updateHostInfo(this.systemInfo()));
     });
+    // The keys held down, for the shiftKey, the keysDown, and the rest
+    // (KEY-4): told to the engine as they change, before any handler runs.
+    for (const name of ["keydown", "keyup", "pointerdown", "pointermove"]) {
+      document.addEventListener(name, (e) => this.#trackKeys(e), true);
+    }
+    addEventListener("blur", () => this.#trackKeys(null));
     document.addEventListener("keydown", (e) => this.#keyOutsideFields(e));
     document.addEventListener("keydown", (e) => this.#menuShortcut(e));
   }
@@ -205,7 +211,9 @@ export class Screen {
         return data;
       },
       // The pointer's place: just told to the engine, nothing runs (EVT-2).
-      pointer: (x, y, down, click) => quietly(() => this.host.setPointer(x, y, down, click)),
+      pointer: (x, y, down, click, extra) => quietly(() => this.host.setPointer(x, y, down, click, extra)),
+      // A click in a field's text: just told to the engine (EVT-5).
+      clickChar: (ref, index) => quietly(() => this.host.setClickChar(ref, index)),
       // The person's selection in a field: just told to the engine (SEL-2).
       selection: (ref, start, end) => quietly(() => this.host.setSelection(ref, start, end)),
       // A key in a field: run its handlers, then say whether to type it
@@ -231,6 +239,37 @@ export class Screen {
    * card of the front window. Not while typing in an editor, a dialog, or
    * a field, and not with Command or Control (menu shortcuts).
    */
+  #held = new Set();
+  #keysSent = "";
+
+  /**
+   * Keep the engine told which keys are held (KEY-4). As in LiveCode, the
+   * commandKey is Command on macOS and Control elsewhere. `null` (the
+   * window lost focus) lets go of everything.
+   */
+  #trackKeys(e) {
+    if (e === null) this.#held.clear();
+    else if (e.type === "keydown" && e.code) this.#held.add(keyCode(e));
+    else if (e.type === "keyup") this.#held.delete(keyCode(e));
+    const mac = /Mac|iPhone|iPad/.test(navigator.platform ?? "");
+    const keys = {
+      shift: !!e?.shiftKey,
+      option: !!e?.altKey,
+      command: !!(mac ? e?.metaKey : e?.ctrlKey),
+      control: !!e?.ctrlKey,
+      capsLock: !!e?.getModifierState?.("CapsLock"),
+      keys: [...this.#held],
+    };
+    const text = JSON.stringify(keys);
+    if (text === this.#keysSent || !this.host) return;
+    this.#keysSent = text;
+    try {
+      this.host.setKeys(keys);
+    } catch {
+      // The engine isn't ready yet.
+    }
+  }
+
   #keyOutsideFields(e) {
     if (!this.host || e.altKey || e.metaKey || e.ctrlKey || e.isComposing) return;
     if (e.target.closest?.("textarea, input, select, dialog, [contenteditable]")) return;
@@ -284,4 +323,25 @@ export function withoutNativeFrame(view, ref) {
     Object.entries(view.windows).map(([k, w]) => [k, w.ref === ref ? { ...w, decorations: "" } : w]),
   );
   return { ...view, windows };
+}
+
+/**
+ * A key's code for `the keysDown` (KEY-4): a character key gives its
+ * character's number (lowercase), other keys the X11 key numbers LiveCode
+ * reports, as remembered (Provisional: check against OXT).
+ */
+const SPECIAL_KEYS = {
+  ShiftLeft: 65505, ShiftRight: 65506, ControlLeft: 65507, ControlRight: 65508,
+  MetaLeft: 65511, MetaRight: 65512, AltLeft: 65513, AltRight: 65514, CapsLock: 65509,
+  Enter: 65293, NumpadEnter: 65421, Escape: 65307, Backspace: 65288, Tab: 65289, Delete: 65535,
+  ArrowLeft: 65361, ArrowUp: 65362, ArrowRight: 65363, ArrowDown: 65364,
+  Home: 65360, End: 65367, PageUp: 65365, PageDown: 65366, Insert: 65379,
+  F1: 65470, F2: 65471, F3: 65472, F4: 65473, F5: 65474, F6: 65475,
+  F7: 65476, F8: 65477, F9: 65478, F10: 65479, F11: 65480, F12: 65481,
+};
+
+export function keyCode(e) {
+  if (SPECIAL_KEYS[e.code]) return SPECIAL_KEYS[e.code];
+  if (e.key?.length === 1) return e.key.toLowerCase().codePointAt(0);
+  return 0;
 }

@@ -564,6 +564,9 @@ function selectedField(view) {
   return null;
 }
 
+/** The locked field the left button went down on, by reference. */
+let pressedField = null;
+
 /** Where an event happened, relative to its card's top-left corner. */
 function cardPoint(el, e) {
   const card = el.closest(".xt-card");
@@ -633,12 +636,22 @@ function dropMessages(el, ref, events) {
   });
 }
 
+/**
+ * Where the pointer is on the screen (EVT-4): relative to the screen's
+ * top-left corner, the screenRect's origin.
+ */
+function screenPoint(el, e) {
+  const screen = el.closest(".xt-screen") ?? el.ownerDocument.body;
+  const r = screen.getBoundingClientRect();
+  return { sx: Math.round(e.clientX - r.left), sy: Math.round(e.clientY - r.top) };
+}
+
 function mouseMessages(el, ref, events) {
   if (!events.pointer) return;
   el.addEventListener("pointerdown", (e) => {
     if (e.button !== 0 || e.target.closest("[data-ref]") !== el) return;
     const [x, y] = cardPoint(el, e);
-    events.pointer(x, y, true, true);
+    events.pointer(x, y, true, true, { ...screenPoint(el, e), over: ref });
     events.send(ref, "mouseDown");
     let busy = false;
     const timer = setInterval(() => {
@@ -659,8 +672,10 @@ function mouseMessages(el, ref, events) {
   el.addEventListener("pointerenter", () => events.send(ref, "mouseEnter"));
   el.addEventListener("pointerleave", () => events.send(ref, "mouseLeave"));
   el.addEventListener("pointermove", (e) => {
+    // The innermost part under the pointer says where it is.
+    if (e.target.closest("[data-ref]") !== el) return;
     const [x, y] = cardPoint(el, e);
-    events.pointer(x, y, e.buttons !== 0);
+    events.pointer(x, y, e.buttons !== 0, false, { ...screenPoint(el, e), over: ref });
   });
 }
 
@@ -678,6 +693,13 @@ function fieldMessages(el, ref, events) {
     events.selection(ref, toChars(el.value, el.selectionStart), toChars(el.value, el.selectionEnd));
   };
   for (const name of ["select", "keyup", "mouseup", "focus"]) el.addEventListener(name, report);
+  // Where a click landed in the text, for the clickLine and the rest
+  // (EVT-5): the caret is there once the button comes up, before the
+  // click's mouseUp is sent.
+  el.addEventListener("pointerup", () => {
+    if (!events.pointer) return;
+    events.clickChar?.(ref, toChars(el.value, el.selectionStart));
+  });
   el.addEventListener("focus", () => {
     if (restoring) return;
     openFields.set(ref, el.value);
@@ -1158,7 +1180,22 @@ function build(doc, d, events) {
       el.disabled = !d.enabled;
       el.addEventListener("input", () => events.set(d.ref, "text", el.value));
       fieldMessages(el, d.ref, events);
-      if (d.readOnly) el.addEventListener("click", () => events.send(d.ref, "mouseUp"));
+      // A locked field's mouseUp comes on the button's release, not on
+      // "click": focusing it can redraw the card between press and
+      // release, and a browser sends "click" only when both land on the
+      // same element.
+      // The press is remembered by reference, since the element may be
+      // a new one by the release.
+      if (d.readOnly) {
+        el.addEventListener("pointerdown", (e) => {
+          if (e.button === 0) pressedField = d.ref;
+        });
+        el.addEventListener("pointerup", (e) => {
+          const pressed = pressedField === d.ref;
+          pressedField = null;
+          if (e.button === 0 && pressed) events.send(d.ref, "mouseUp");
+        });
+      }
       break;
     case "scrollbar":
       el.type = "range";

@@ -7884,3 +7884,124 @@ fn filter_with_regex_is_an_error_only_when_it_runs() {
         .unwrap_err();
     assert!(e.message.contains("regular expression"), "{}", e.message);
 }
+
+#[test]
+fn modifier_keys_come_from_the_backend() {
+    // KEY-4: down or up, as the backend reports; up when nothing says.
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    interp
+        .run_source(
+            "put the shiftKey && the optionKey && the keysDown",
+            &mut host,
+        )
+        .unwrap();
+    interp.set_keys(
+        crate::Modifiers {
+            shift: true,
+            option: true,
+            command: false,
+            control: true,
+            caps_lock: true,
+        },
+        vec![65505, 97],
+    );
+    interp
+        .run_source(
+            "put the shiftKey && the optionKey && the altKey && the commandKey && the controlKey && the capsLockKey\nput the keysDown\nif the shiftKey is down then put \"shifted\"",
+            &mut host,
+        )
+        .unwrap();
+    assert_eq!(
+        host.out,
+        vec![
+            "up up ",
+            "down down down up down down",
+            "65505,97",
+            "shifted"
+        ]
+    );
+}
+
+#[test]
+fn the_pointer_on_the_screen_and_what_is_under_it() {
+    // EVT-4: the screenMouseLoc, mouseControl, mouseStack, mouseClick.
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    interp
+        .run_source(
+            "create button \"B\"\nset the name of this stack to \"Main\"",
+            &mut host,
+        )
+        .unwrap();
+    interp.set_screen_pointer(300, 200, Some("button id 3 of stack id 1"));
+    interp.set_click(5, 5);
+    interp
+        .run_source(
+            "put the screenMouseLoc\nput the mouseControl\nput the mouseStack\nput the mouseClick\nput the mouseClick",
+            &mut host,
+        )
+        .unwrap();
+    assert_eq!(
+        host.out,
+        vec![
+            "300,200",
+            "button id 3 of stack id 1",
+            "Main",
+            "true",
+            "false"
+        ]
+    );
+    // Over a card, there is no control.
+    interp.set_screen_pointer(1, 2, Some("card id 2 of stack id 1"));
+    host.out.clear();
+    interp
+        .run_source(
+            "put \"[\" & the mouseControl & \"]\" && the mouseStack",
+            &mut host,
+        )
+        .unwrap();
+    assert_eq!(host.out, vec!["[] Main"]);
+}
+
+#[test]
+fn the_click_in_a_field() {
+    // EVT-5: clickLine, clickText, clickChunk, clickCharChunk, clickField.
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    interp
+        .run_source(
+            "create field \"List\"\nput \"red apple\" & return & \"green pear\" into field \"List\"",
+            &mut host,
+        )
+        .unwrap();
+    interp.set_click(1, 1);
+    // In "pear": "red apple\ngreen p|ear" is character 16.
+    interp
+        .set_click_char("field id 3 of stack id 1", 16)
+        .unwrap();
+    interp
+        .run_source(
+            "put the clickLine\nput the clickText\nput the clickChunk\nput the clickCharChunk\nput the clickField\nput value(the clickLine)",
+            &mut host,
+        )
+        .unwrap();
+    assert_eq!(
+        host.out,
+        vec![
+            "line 2 of field 1",
+            "pear",
+            "char 17 to 20 of field 1",
+            "char 17 to 17 of field 1",
+            "field 1",
+            "green pear"
+        ]
+    );
+    // A click elsewhere forgets it.
+    interp.set_click(9, 9);
+    host.out.clear();
+    interp
+        .run_source("put \"[\" & the clickLine & \"]\"", &mut host)
+        .unwrap();
+    assert_eq!(host.out, vec!["[]"]);
+}
