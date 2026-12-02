@@ -480,7 +480,14 @@ export function playEffect(effect, old, card) {
   old.removeAttribute("data-ref");
   for (const el of old.querySelectorAll("[data-ref]")) el.removeAttribute("data-ref");
   card.style.position = "relative";
-  card.parentElement.append(old);
+  // While the cards move, the window behind them takes the old card's own
+  // surface, so the pixel or so of anti-aliasing at their edges (the window
+  // may sit at a fraction of a pixel) never shows the window's color as a
+  // light line (VFX-3; seen in dark mode).
+  const frame = card.parentElement;
+  const frameBackground = frame.style.background;
+  frame.style.background = getComputedStyle(old).backgroundColor;
+  frame.append(old);
   const away = { left: "-100%", right: "100%", up: "0, -100%", down: "0, 100%" };
   const from = { left: "100%", right: "-100%", up: "0, 100%", down: "0, -100%" };
   const shift = (v) => (v.includes(",") ? `translate(${v})` : `translateX(${v})`);
@@ -542,9 +549,14 @@ export function playEffect(effect, old, card) {
       break;
     default:
       old.remove();
+      frame.style.background = frameBackground;
       return;
   }
-  done.finished.then(() => old.remove(), () => old.remove());
+  const finish = () => {
+    old.remove();
+    frame.style.background = frameBackground;
+  };
+  done.finished.then(finish, finish);
 }
 
 /** The field the engine says is selected, from the view's windows. */

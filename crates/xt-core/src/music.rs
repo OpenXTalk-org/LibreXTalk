@@ -61,6 +61,12 @@ pub fn parse_notes(text: &str, tempo: f64) -> Result<(Vec<Note>, Vec<String>), X
     Ok((notes, warnings))
 }
 
+/// Can this word be read as a note (SND-5)? `e.`, which plays with a
+/// warning, counts.
+pub fn is_note(word: &str) -> bool {
+    !word.is_empty() && read_note(word, 4, 1.0, &mut Vec::new()).is_some()
+}
+
 /// One note, given the octave and length carried from the note before:
 /// its MIDI number (none for a rest) and the octave and length it carries
 /// on, or `None` if it can't be read.
@@ -154,16 +160,16 @@ fn read_note(
     Some((midi, octave, beats))
 }
 
-/// The voices: how a note sounds. Unknown names get the plain one.
+/// The voices: how a note sounds. Unknown names get the harpsichord, the
+/// default sound (maintainer, 2026-12-02).
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Voice {
-    /// A soft sine with a short fade: the default.
-    Plain,
-    /// Bright and quickly fading, like a plucked string.
+    /// Bright and quickly fading, like a plucked string: the default.
     Harpsichord,
     /// Breathy and steady.
     Flute,
-    /// A falling, springy pitch.
+    /// A springy, wobbling pitch: `synthboing`, and `boing` until a
+    /// recorded boing is added.
     Boing,
 }
 
@@ -171,15 +177,15 @@ fn voice(name: &str) -> Voice {
     match name.to_lowercase().as_str() {
         "harpsichord" | "piano" => Voice::Harpsichord,
         "flute" => Voice::Flute,
-        "boing" => Voice::Boing,
-        _ => Voice::Plain,
+        "synthboing" | "boing" => Voice::Boing,
+        _ => Voice::Harpsichord,
     }
 }
 
-/// The voices `play` knows by name (SND-3); any other name that is not a
-/// clip or a file plays the plain voice.
+/// The voices `play` knows by name (SND-3); any other name with notes
+/// that is not a clip or a file plays the harpsichord.
 pub fn voice_names() -> &'static [&'static str] {
-    &["boing", "flute", "harpsichord", "piano"]
+    &["boing", "flute", "harpsichord", "piano", "synthboing"]
 }
 
 const RATE: u32 = 22_050;
@@ -205,7 +211,6 @@ pub fn render_wav(instrument: &str, notes: &[Note]) -> Vec<u8> {
             // A short fade in and out so notes don't click.
             let edge = (t / 0.005).min(1.0) * (left / 0.01).min(1.0);
             let (f, v) = match voice {
-                Voice::Plain => (freq, (-t * 2.0).exp()),
                 Voice::Harpsichord => (freq, (-t * 6.0).exp()),
                 Voice::Flute => (
                     freq * (1.0 + 0.003 * (t * 30.0).sin()),
@@ -219,7 +224,7 @@ pub fn render_wav(instrument: &str, notes: &[Note]) -> Vec<u8> {
             phase += f / RATE as f64;
             let x = std::f64::consts::TAU * phase;
             let wave = match voice {
-                Voice::Plain | Voice::Boing => x.sin(),
+                Voice::Boing => x.sin(),
                 Voice::Harpsichord => {
                     x.sin() * 0.6 + (2.0 * x).sin() * 0.25 + (3.0 * x).sin() * 0.15
                 }

@@ -33,7 +33,7 @@
     --accent-text: #0b0b0d;
     --error: #ff8a80;
     --desk: #2b2f36;
-    --win-bg: #ffffff;
+    --win-bg: #1e1e20;
     --win-border: #4a4a4f;
     --win-title-bg: #3a3a3d;
     --win-title-fg: #f2f2f4;
@@ -55,10 +55,10 @@ button:disabled { opacity: .5; cursor: default; }
 .xt-browser-frame { background: #fff; }
 .xt-player-media { background: #000; }
 /* A window frame follows its stack's appearance (THM-4). */
-.xt-window.xt-light { --win-border: #b7b7bb; --win-title-bg: #e6e6e8; --win-title-fg: #2d2d30;
+.xt-window.xt-light { --win-bg: #ffffff; --win-border: #b7b7bb; --win-title-bg: #e6e6e8; --win-title-fg: #2d2d30;
   --win-title-bg-inactive: #f3f3f4; --win-title-fg-inactive: #8e8e93; --win-button: rgb(0 0 0 / .08);
   --win-button-hover: rgb(0 0 0 / .16); color-scheme: light; }
-.xt-window.xt-dark { --win-border: #4a4a4f; --win-title-bg: #3a3a3d; --win-title-fg: #f2f2f4;
+.xt-window.xt-dark { --win-bg: #1e1e20; --win-border: #4a4a4f; --win-title-bg: #3a3a3d; --win-title-fg: #f2f2f4;
   --win-title-bg-inactive: #2c2c2e; --win-title-fg-inactive: #8e8e93; --win-button: rgb(255 255 255 / .1);
   --win-button-hover: rgb(255 255 255 / .2); color-scheme: dark; }
 .xt-window { position: absolute; display: flex; flex-direction: column; border: 1px solid var(--win-border);
@@ -129,3 +129,6 @@ dialog::backdrop { background: rgb(0 0 0 / .35); }
 dialog .prompt { margin: 0 0 12px; white-space: pre-wrap; }
 dialog .body input[type="text"], dialog .body select { width: 100%; font: inherit; padding: 6px 8px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg); color: var(--text); }
 dialog .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
+/* A card moving in a visual effect (VFX-3) passes under the title bar and
+   menubar, never over them. */
+.xt-titlebar, .xt-menubar { position: relative; z-index: 5; }

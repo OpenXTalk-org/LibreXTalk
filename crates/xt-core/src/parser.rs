@@ -812,6 +812,44 @@ impl Parser {
         }))
     }
 
+    /// An unquoted play sentence from here to the end of the line (SND-5):
+    /// only words and numbers, which the lexer kept whole on a `play` line
+    /// (`c#4q.`). Tokens with no space between them are one note (`60q`).
+    /// Not a sentence: quoted text, parentheses, operators, or one word
+    /// that isn't a note, which is a variable holding notes.
+    fn play_sentence(&mut self) -> Option<String> {
+        let start = self.pos;
+        let mut end = start;
+        while let Some(t) = self.tokens.get(end) {
+            match t.kind {
+                TokenKind::Word(_) | TokenKind::Number(_) => end += 1,
+                TokenKind::Newline => break,
+                _ => return None,
+            }
+        }
+        let mut text = String::new();
+        let mut words = 0;
+        for (i, t) in self.tokens[start..end].iter().enumerate() {
+            let glued = i > 0 && {
+                let prev = &self.tokens[start + i - 1];
+                prev.line == t.line && prev.col + prev.len == t.col
+            };
+            if i > 0 && !glued {
+                text.push(' ');
+                words += 1;
+            }
+            match &t.kind {
+                TokenKind::Word(w) | TokenKind::Number(w) => text.push_str(w),
+                _ => {}
+            }
+        }
+        if end == start || (words == 0 && !crate::music::is_note(&text)) {
+            return None;
+        }
+        self.pos = end;
+        Some(text)
+    }
+
     /// Does a handler start here? `on`, `command`, `function`, `getProp`,
     /// or `setProp` and a name; the first three may follow `private`, as in
     /// LiveCode (HND-19).
@@ -2844,7 +2882,13 @@ impl Parser {
                         self.pos += 1;
                         tempo = Some(Box::new(self.parse_expr()?));
                     } else if notes.is_none() {
-                        notes = Some(Box::new(self.parse_expr()?));
+                        // An unquoted play sentence, `play harpsichord c d e`,
+                        // runs to the end of the line (SND-5); anything else
+                        // is an expression giving the notes.
+                        notes = Some(Box::new(match self.play_sentence() {
+                            Some(text) => Expr::Literal(text),
+                            None => self.parse_expr()?,
+                        }));
                     } else {
                         return Err(self
                             .err_here("Expected 'looping', 'tempo', or the end of the line here"));

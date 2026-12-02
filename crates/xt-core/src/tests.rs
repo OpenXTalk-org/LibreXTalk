@@ -8558,3 +8558,58 @@ fn a_note_without_a_length_letter_warns_and_plays() {
         host.warnings
     );
 }
+
+#[test]
+fn unquoted_play_sentences() {
+    // SND-5: an unquoted sentence runs to the end of the line; sharps and
+    // dots stay in their notes; `\` and `¬` continue it; a `#` after a
+    // space is still a comment; one word that isn't a note is a variable.
+    let mut disk = Disk {
+        ceiling: 6,
+        ..Disk::default()
+    };
+    run_disk(
+        &mut disk,
+        "play harpsichord c4q d#5e. 60q bb3 # a comment
+play \"flute\" tempo 60 c4w \\
+  e g ¬
+  c5
+put \"c d\" into tNotes
+play flute tNotes
+play \"flute\" c d; put \"after\"
+play boing
+play zither c e g",
+    )
+    .unwrap();
+    assert_eq!(disk.out, vec!["after"]);
+    let names: Vec<&str> = disk.sounds.iter().map(|s| s.name.as_str()).collect();
+    assert_eq!(
+        names,
+        vec!["harpsichord", "flute", "flute", "flute", "boing", "zither"]
+    );
+    // 4 notes at 120: c4q, d#5e. (dotted eighth), 60q, and bb3 carrying the
+    // quarter: 0.5 + 0.375 + 0.5 + 0.5 seconds.
+    let secs = |i: usize| (disk.sounds[i].data.len() - 44) as f64 / 2.0 / 22_050.0;
+    assert!((secs(0) - 1.875).abs() < 0.001, "{}", secs(0));
+    // Four whole notes at 60, carried: 16 seconds.
+    assert!((secs(1) - 16.0).abs() < 0.001, "{}", secs(1));
+    // From the variable: two quarter notes.
+    assert!((secs(2) - 1.0).abs() < 0.001, "{}", secs(2));
+    // An unknown voice plays the default, the harpsichord.
+    assert_eq!(
+        disk.sounds[5].data,
+        crate::music::render_wav(
+            "harpsichord",
+            &crate::music::parse_notes("c e g", 120.0).unwrap().0
+        )
+    );
+}
+
+#[test]
+fn hash_comments_still_work_outside_play() {
+    let mut host = Capture::default();
+    Interpreter::new()
+        .run_source("put \"a\"# a comment\nput \"b\" # another", &mut host)
+        .unwrap();
+    assert_eq!(host.out, vec!["a", "b"]);
+}
