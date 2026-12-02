@@ -6228,8 +6228,63 @@ struct Disk {
     files: HashMap<String, Vec<u8>>,
     ceiling: u8,
     chosen: Option<String>,
+    /// Processes (STR-3): each echoes back what is written to it.
+    procs: HashMap<String, Vec<u8>>,
+    /// What was written to standard output and error.
+    stdout: Vec<u8>,
+    calls: Vec<String>,
 }
 impl Host for Disk {
+    fn allow_shell(&mut self, _: &str, _: &str) -> bool {
+        true
+    }
+    fn process(&mut self, call: crate::ProcessCall) -> Result<crate::StreamReply, XtError> {
+        use crate::{ProcessRequest as P, StreamReply};
+        match call.request {
+            P::Open { name, mode } => {
+                self.calls.push(format!("open {name} {mode:?}"));
+                self.procs.insert(name, Vec::new());
+            }
+            P::Write { name, data } => self
+                .procs
+                .get_mut(&name)
+                .ok_or_else(|| XtError::new("Process is not open"))?
+                .extend(data),
+            P::Read { name, amount } => {
+                let buf = self.procs.get_mut(&name).unwrap();
+                let end = crate::take_amount(buf, &amount, true).unwrap();
+                let data: Vec<u8> = buf.drain(..end).collect();
+                return Ok(StreamReply {
+                    eof: buf.is_empty(),
+                    data,
+                });
+            }
+            P::Close { name } => {
+                self.procs.remove(&name);
+            }
+            P::Kill { name, signal } => self.calls.push(format!("kill {signal} {name}")),
+            P::Launch { what, kind, with } => {
+                self.calls.push(format!("launch {kind:?} {what} {with:?}"))
+            }
+            P::List => {
+                let mut names: Vec<&String> = self.procs.keys().collect();
+                names.sort();
+                let list: Vec<&str> = names.iter().map(|s| s.as_str()).collect();
+                return Ok(StreamReply {
+                    data: list.join("\n").into_bytes(),
+                    eof: false,
+                });
+            }
+            P::WriteStd { data, error } => {
+                if error {
+                    self.stdout.extend_from_slice(b"[err]");
+                }
+                self.stdout.extend(data);
+            }
+            P::ReadStdin { .. } => return Err(XtError::new("no input")),
+        }
+        Ok(StreamReply::default())
+    }
     fn message(&mut self, text: &str) {
         self.out.push(text.to_string());
     }
@@ -8004,4 +8059,208 @@ fn the_click_in_a_field() {
         .run_source("put \"[\" & the clickLine & \"]\"", &mut host)
         .unwrap();
     assert_eq!(host.out, vec!["[]"]);
+}
+
+// ----- files, processes, and standard streams (STR-1 to STR-6) ---------------
+
+fn disk6() -> Disk {
+    Disk {
+        ceiling: 6,
+        ..Disk::default()
+    }
+}
+
+#[test]
+fn files_open_read_write_and_close() {
+    // STR-1, STR-2.
+    let mut disk = disk6();
+    disk.files
+        .insert("in.txt".into(), b"one\r\ntwo\nthree four\n".to_vec());
+    run_disk(
+        &mut disk,
+        r#"
+open file "in.txt" for read
+put the openFiles
+read from file "in.txt" for 1 line
+put it
+read from file "in.txt" for 3 chars
+put it & "|" & the result
+read from file "in.txt" until space
+put it & "|"
+read from file "in.txt" until eof
+put it & "|" & the result
+read from file "in.txt" at 1 for 3
+put it
+write "x" to file "in.txt"
+put the result
+close file "in.txt"
+put "[" & the openFiles & "]"
+open file "out.txt" for write
+write "hello" & return to file "out.txt"
+write "J" to file "out.txt" at 1
+close file "out.txt"
+put url "file:out.txt"
+open file "out.txt" for append
+write "more" to file "out.txt"
+close file "out.txt"
+open file "out.txt" for update
+write "W" to file "out.txt" at -1
+close file "out.txt"
+put url "file:out.txt"
+read from file "nope.txt" for 1 line
+put the result
+open file "missing.txt" for read
+put the result
+"#,
+    )
+    .unwrap();
+    assert_eq!(
+        disk.out,
+        vec![
+            "in.txt",
+            "one\n",
+            "two|",
+            "\nthree |",
+            "four\n|eof",
+            "one",
+            "File is not open for write",
+            "[]",
+            "Jello\n",
+            "Jello\nmorW",
+            "File is not open",
+            "No file missing.txt"
+        ]
+    );
+}
+
+#[test]
+fn binary_files_and_callbacks() {
+    // STR-1: binary data as it is; STR-6: with message.
+    let mut disk = disk6();
+    disk.files.insert("raw.bin".into(), vec![0, 255, 7]);
+    let mut interp = Interpreter::new();
+    interp
+        .run_source(
+            r#"
+on gotData pName, pData
+  put pName && byteToNum(byte 2 of pData)
+end gotData
+on wrote pName
+  put "wrote" && pName
+end wrote
+open file "raw.bin" for binary update
+read from file "raw.bin" for 2 bytes with message "gotData"
+put "read started"
+write numToByte(9) to file "raw.bin" at end with message "wrote"
+close file "raw.bin"
+"#,
+            &mut disk,
+        )
+        .unwrap();
+    assert_eq!(
+        disk.out,
+        vec!["read started", "raw.bin 255", "wrote raw.bin"]
+    );
+    assert_eq!(disk.files["raw.bin"], vec![0, 255, 7, 9]);
+}
+
+#[test]
+fn processes_go_through_the_host_and_need_level_6() {
+    // STR-3 to STR-5.
+    let mut disk = disk6();
+    run_disk(
+        &mut disk,
+        r#"
+open process "cat" for update
+write "hi" & return & "there" & return to process "cat"
+read from process "cat" for 1 line
+put it
+put the openProcesses
+read from process "cat" until eof
+put it & "|" & the result
+kill 9 process "cat"
+close process "cat"
+put "[" & the openProcesses & "]"
+write "out" & return to stdout
+write "bad" to stderr
+launch document "a.txt" with "Editor"
+launch url "https://example.org"
+read from stdin for 1 line
+put the result
+write "x" to process "gone"
+put the result
+"#,
+    )
+    .unwrap();
+    assert_eq!(
+        disk.out,
+        vec![
+            "hi\n",
+            "cat",
+            "there\n|eof",
+            "[]",
+            "no input",
+            "Process is not open"
+        ]
+    );
+    assert_eq!(disk.stdout, b"out\n[err]bad".to_vec());
+    assert_eq!(
+        disk.calls,
+        vec![
+            "open cat Update",
+            "kill 9 cat",
+            "launch Document a.txt Some(\"Editor\")",
+            "launch Url https://example.org None"
+        ]
+    );
+    // Below level 6 a process is refused, as shell commands are.
+    let mut low = Disk {
+        ceiling: 5,
+        ..Disk::default()
+    };
+    let err = run_disk(&mut low, "open process \"ls\" for read").unwrap_err();
+    assert!(err.message.contains("need user level 6"), "{}", err.message);
+}
+
+#[test]
+fn stream_words_stay_usable_as_handler_names() {
+    // STR-1: each is a command only with the word that names a stream.
+    let mut host = Capture::default();
+    Interpreter::new()
+        .run_source(
+            "on open x\n put \"open\" && x\nend open\non launch\n put \"launched\"\nend launch\nopen 5\nlaunch\nput file",
+            &mut host,
+        )
+        .unwrap();
+    assert_eq!(host.out, vec!["open 5", "launched", "file"]);
+}
+
+#[test]
+fn files_open_with_an_encoding() {
+    // STR-1: `for "UTF-16" text write`, as LiveCode 7 has it, and the
+    // `-ing` slip real stacks hold.
+    let mut disk = disk6();
+    run_disk(
+        &mut disk,
+        r#"
+put "UTF-16" into tEncoding
+open file "u.txt" for tEncoding text write
+write "hé" to file "u.txt"
+close file "u.txt"
+open file "u.txt" for "UTF-16" text read
+read from file "u.txt" until eof
+put it
+close file "u.txt"
+open file "b.bin" for binary writing
+write numToByte(1) to file "b.bin"
+close file "b.bin"
+put the number of bytes in url "binfile:b.bin"
+"#,
+    )
+    .unwrap();
+    assert_eq!(disk.out, vec!["hé", "1"]);
+    assert_eq!(disk.files["u.txt"], vec![b'h', 0, 0xE9, 0]);
+    // A misspelled encoding is an error at once.
+    let err = run_disk(&mut disk, "open file \"x\" for \"UTF-99\" text read").unwrap_err();
+    assert!(err.message.contains("UTF-99"), "{}", err.message);
 }

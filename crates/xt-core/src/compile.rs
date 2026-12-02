@@ -148,6 +148,8 @@ pub enum Op {
     Select(Option<(Option<ChunkKind>, bool, Option<bool>)>),
     /// A socket command (SCK-1): its values are on the stack in the order
     /// the statement gives them. A read without a message pushes the data.
+    /// A file, process, or standard stream command (STR-1 to STR-5).
+    Stream(StreamOp),
     Socket {
         kind: SocketOp,
         has_until: bool,
@@ -1039,6 +1041,7 @@ impl Compiler {
                     self.emit(Op::Store("it".to_string()));
                 }
             }
+            StmtKind::Stream(cmd) => self.stream(cmd),
             StmtKind::CreateFolder(path) => {
                 self.expr(path);
                 self.emit(Op::CreateFolder);
@@ -1960,6 +1963,59 @@ fn flatten_target(target: &Target) -> (Base<'_>, Vec<(ChunkKind, &ChunkSel)>) {
     (base, steps)
 }
 
+/// What a stream command works on, once its name is on the stack (STR-1).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum TargetKind {
+    File,
+    Process,
+    Stdin,
+    Stdout,
+    Stderr,
+}
+
+/// How much a `read` takes (STR-2); a count or text is on the stack.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum AmountKind {
+    Count(CountUnit),
+    Until,
+    ToEnd,
+}
+
+/// The shape of a stream command (STR-1 to STR-5). Its values are on the
+/// stack in this order: for `write` the data; the file or process name;
+/// `at`; the count or the `until` text; `with message`; for `kill` the
+/// signal, then the
+/// process; for `launch` what to open, then the program.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum StreamOp {
+    Open {
+        target: TargetKind,
+        mode: OpenMode,
+        binary: bool,
+        has_encoding: bool,
+    },
+    Close(TargetKind),
+    Read {
+        from: TargetKind,
+        has_at: bool,
+        amount: AmountKind,
+        has_message: bool,
+    },
+    Write {
+        to: TargetKind,
+        has_at: bool,
+        at_end: bool,
+        has_message: bool,
+    },
+    Kill {
+        has_signal: bool,
+    },
+    Launch {
+        kind: LaunchKind,
+        has_with: bool,
+    },
+}
+
 /// Which socket command an `Op::Socket` is (SCK-1).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum SocketOp {
@@ -1968,4 +2024,131 @@ pub enum SocketOp {
     Write,
     Read,
     Accept,
+}
+
+impl Compiler {
+    /// Push a stream's file or process name, and say which kind it is.
+    fn stream_target(&mut self, target: &StreamTarget) -> TargetKind {
+        match target {
+            StreamTarget::File(e) => {
+                self.expr(e);
+                TargetKind::File
+            }
+            StreamTarget::Process(e) => {
+                self.expr(e);
+                TargetKind::Process
+            }
+            StreamTarget::Stdin => TargetKind::Stdin,
+            StreamTarget::Stdout => TargetKind::Stdout,
+            StreamTarget::Stderr => TargetKind::Stderr,
+        }
+    }
+
+    /// A stream command (STR-1 to STR-5); a `read` puts what it read in
+    /// `it`.
+    fn stream(&mut self, cmd: &StreamStmt) {
+        let op = match cmd {
+            StreamStmt::Open {
+                target,
+                mode,
+                binary,
+                encoding,
+            } => {
+                let target = self.stream_target(target);
+                if let Some(e) = encoding {
+                    self.expr(e);
+                }
+                StreamOp::Open {
+                    target,
+                    mode: *mode,
+                    binary: *binary,
+                    has_encoding: encoding.is_some(),
+                }
+            }
+            StreamStmt::Close(target) => StreamOp::Close(self.stream_target(target)),
+            StreamStmt::Read {
+                from,
+                at,
+                amount,
+                message,
+            } => {
+                let from = self.stream_target(from);
+                if let Some(at) = at {
+                    self.expr(at);
+                }
+                let amount = match amount {
+                    ReadAmountExpr::Count(n, unit) => {
+                        self.expr(n);
+                        AmountKind::Count(*unit)
+                    }
+                    ReadAmountExpr::Until(t) => {
+                        self.expr(t);
+                        AmountKind::Until
+                    }
+                    ReadAmountExpr::ToEnd => AmountKind::ToEnd,
+                };
+                if let Some(m) = message {
+                    self.expr(m);
+                }
+                StreamOp::Read {
+                    from,
+                    has_at: at.is_some(),
+                    amount,
+                    has_message: message.is_some(),
+                }
+            }
+            StreamStmt::Write {
+                data,
+                to,
+                at,
+                at_end,
+                message,
+            } => {
+                self.expr(data);
+                let to = self.stream_target(to);
+                if let Some(at) = at {
+                    self.expr(at);
+                }
+                if let Some(m) = message {
+                    self.expr(m);
+                }
+                StreamOp::Write {
+                    to,
+                    has_at: at.is_some(),
+                    at_end: *at_end,
+                    has_message: message.is_some(),
+                }
+            }
+            StreamStmt::Kill { signal, process } => {
+                if let Some(s) = signal {
+                    self.expr(s);
+                }
+                self.expr(process);
+                StreamOp::Kill {
+                    has_signal: signal.is_some(),
+                }
+            }
+            StreamStmt::Launch { what, kind, with } => {
+                self.expr(what);
+                if let Some(w) = with {
+                    self.expr(w);
+                }
+                StreamOp::Launch {
+                    kind: *kind,
+                    has_with: with.is_some(),
+                }
+            }
+        };
+        self.emit(Op::Stream(op));
+        // A read with no message waits for its data, which goes in `it`.
+        if matches!(
+            op,
+            StreamOp::Read {
+                has_message: false,
+                ..
+            }
+        ) {
+            self.emit(Op::Store("it".to_string()));
+        }
+    }
 }

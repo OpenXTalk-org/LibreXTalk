@@ -2712,6 +2712,118 @@ impl Parser {
                 self.pos += 1;
                 Ok(StmtKind::CloseStack(self.parse_object_operand()?))
             }
+            // Files, processes, and standard input and output (STR-1 to
+            // STR-5), each a command only with the word that names what it
+            // works on, so handlers with these names still work.
+            "open" if self.stream_word_at(1, false) => {
+                self.pos += 1;
+                let target = self.parse_stream_target()?;
+                let (mode, binary, encoding) = self.parse_open_mode()?;
+                Ok(StmtKind::Stream(StreamStmt::Open {
+                    target,
+                    mode,
+                    binary,
+                    encoding,
+                }))
+            }
+            "close" if self.stream_word_at(1, false) => {
+                self.pos += 1;
+                Ok(StmtKind::Stream(StreamStmt::Close(
+                    self.parse_stream_target()?,
+                )))
+            }
+            "read" if self.is_word_at(1, "from") && self.stream_word_at(2, true) => {
+                self.pos += 2;
+                let from = self.parse_stream_target()?;
+                let at = if self.is_word("at") {
+                    self.pos += 1;
+                    Some(self.parse_expr()?)
+                } else {
+                    None
+                };
+                let amount = self.parse_read_amount()?;
+                let message = self.with_message()?;
+                Ok(StmtKind::Stream(StreamStmt::Read {
+                    from,
+                    at,
+                    amount,
+                    message,
+                }))
+            }
+            "write"
+                if (1..40).any(|k| {
+                    self.is_word_at(k, "to")
+                        && (self.stream_word_at(k + 1, false)
+                            || self.is_word_at(k + 1, "stdout")
+                            || self.is_word_at(k + 1, "stderr"))
+                }) =>
+            {
+                self.pos += 1;
+                let data = self.parse_expr()?;
+                if !self.is_word("to") {
+                    return Err(self.err_here(
+                        "Expected 'to file', 'to process', 'to stdout', or 'to stderr' here",
+                    ));
+                }
+                self.pos += 1;
+                let to = self.parse_stream_target()?;
+                if matches!(to, StreamTarget::Stdin) {
+                    return Err(self.err_here("Standard input can only be read"));
+                }
+                let (mut at, mut at_end) = (None, false);
+                if self.is_word("at") {
+                    if self.is_word_at(1, "end") || self.is_word_at(1, "eof") {
+                        self.pos += 2;
+                        at_end = true;
+                    } else {
+                        self.pos += 1;
+                        at = Some(self.parse_expr()?);
+                    }
+                }
+                let message = self.with_message()?;
+                Ok(StmtKind::Stream(StreamStmt::Write {
+                    data,
+                    to,
+                    at,
+                    at_end,
+                    message,
+                }))
+            }
+            "kill" if self.is_word_at(1, "process") || self.is_word_at(2, "process") => {
+                self.pos += 1;
+                let signal = if self.is_word("process") {
+                    None
+                } else {
+                    let s = self.parse_primary()?;
+                    Some(s)
+                };
+                if !self.is_word("process") {
+                    return Err(self.err_here("Expected 'process' here"));
+                }
+                self.pos += 1;
+                let process = self.parse_expr()?;
+                Ok(StmtKind::Stream(StreamStmt::Kill { signal, process }))
+            }
+            "launch" if !self.is_line_end_at(1) && !self.at_handler_start() => {
+                self.pos += 1;
+                let kind = if self.is_word("document") && !self.is_line_end_at(1) {
+                    self.pos += 1;
+                    LaunchKind::Document
+                } else if self.is_word("url") && !self.is_line_end_at(1) {
+                    self.pos += 1;
+                    LaunchKind::Url
+                } else {
+                    LaunchKind::App
+                };
+                let what = self.parse_expr()?;
+                let with = if self.is_word("with") {
+                    self.pos += 1;
+                    Some(self.parse_expr()?)
+                } else {
+                    None
+                };
+                Ok(StmtKind::Stream(StreamStmt::Launch { what, kind, with }))
+            }
             // The socket commands (SCK-1), each only with `socket` (or,
             // for accept, `connections`) where it belongs, so handlers with
             // these names still work.
@@ -3660,6 +3772,109 @@ impl Parser {
     }
 
     /// `with message <name>` after a socket command (SCK-1).
+    /// Does the word at `offset` name a stream (STR-1): `file` or
+    /// `process` followed by more, or, when `stdin` is allowed, `stdin`?
+    fn stream_word_at(&self, offset: usize, stdin: bool) -> bool {
+        ((self.is_word_at(offset, "file") || self.is_word_at(offset, "process"))
+            && !self.is_line_end_at(offset + 1))
+            || (stdin && self.is_word_at(offset, "stdin"))
+    }
+
+    /// `file <path>`, `process <name>`, `stdin`, `stdout`, or `stderr`.
+    fn parse_stream_target(&mut self) -> Result<StreamTarget, XtError> {
+        for (word, target) in [
+            ("stdin", StreamTarget::Stdin),
+            ("stdout", StreamTarget::Stdout),
+            ("stderr", StreamTarget::Stderr),
+        ] {
+            if self.is_word(word) {
+                self.pos += 1;
+                return Ok(target);
+            }
+        }
+        if self.is_word("file") {
+            self.pos += 1;
+            return Ok(StreamTarget::File(self.parse_expr()?));
+        }
+        if self.is_word("process") {
+            self.pos += 1;
+            return Ok(StreamTarget::Process(self.parse_expr()?));
+        }
+        Err(self.err_here("Expected 'file' or 'process' here"))
+    }
+
+    /// `for [<encoding>] [text | binary] read | write | append | update |
+    /// neither` after `open file` or `open process` (STR-1, STR-4). The
+    /// encoding, as LiveCode 7 has it (`for "UTF-8" text read`), is a
+    /// value: quoted, a variable, or a word such as `UTF8`.
+    fn parse_open_mode(&mut self) -> Result<(OpenMode, bool, Option<Expr>), XtError> {
+        if !self.is_word("for") {
+            return Ok((OpenMode::Update, false, None));
+        }
+        self.pos += 1;
+        let mode_word = |p: &Self, k: usize| {
+            ["binary", "text"]
+                .iter()
+                .chain(OPEN_MODES.iter().map(|(w, _)| w))
+                .any(|w| p.is_word_at(k, w))
+        };
+        let encoding = if mode_word(self, 0) {
+            None
+        } else {
+            Some(self.parse_primary()?)
+        };
+        let mut binary = false;
+        if self.is_word("binary") || self.is_word("text") {
+            binary = self.is_word("binary");
+            self.pos += 1;
+        }
+        let word = self.word_at(0).map(|w| w.to_ascii_lowercase());
+        let Some(mode) = OPEN_MODES
+            .iter()
+            .find(|(w, _)| Some(*w) == word.as_deref())
+            .map(|(_, m)| *m)
+        else {
+            return Err(self.err_here("Expected read, write, append, update, or neither here"));
+        };
+        self.pos += 1;
+        Ok((mode, binary, encoding))
+    }
+
+    /// `for <n> [chars | characters | bytes | lines]` or `until <text>`,
+    /// where `until eof`, `until end`, and `until empty` mean everything
+    /// left (STR-2).
+    fn parse_read_amount(&mut self) -> Result<ReadAmountExpr, XtError> {
+        if self.is_word("until") {
+            self.pos += 1;
+            let rest =
+                ["eof", "end", "empty"].iter().any(|w| self.is_word(w)) && self.is_line_end_at(1);
+            if rest {
+                self.pos += 1;
+                return Ok(ReadAmountExpr::ToEnd);
+            }
+            return Ok(ReadAmountExpr::Until(self.parse_expr()?));
+        }
+        if !self.is_word("for") {
+            return Err(self.err_here(
+                "Expected 'for' or 'until' here, as in: read from file tPath until eof",
+            ));
+        }
+        self.pos += 1;
+        let n = self.parse_expr()?;
+        let unit = match self.word_at(0).map(|w| w.to_ascii_lowercase()).as_deref() {
+            Some("char" | "chars" | "character" | "characters") => CountUnit::Chars,
+            Some("byte" | "bytes") => CountUnit::Bytes,
+            Some("line" | "lines") => CountUnit::Lines,
+            Some("word" | "words" | "item" | "items") => {
+                return Err(self
+                    .err_here("read ... for words or items isn't built yet; read lines or chars"))
+            }
+            _ => return Ok(ReadAmountExpr::Count(n, CountUnit::Chars)),
+        };
+        self.pos += 1;
+        Ok(ReadAmountExpr::Count(n, unit))
+    }
+
     fn with_message(&mut self) -> Result<Option<Expr>, XtError> {
         if self.is_word("with") && self.is_word_at(1, "message") {
             self.pos += 2;
@@ -4213,6 +4428,8 @@ impl Parser {
                 | "lockclipboard"
                 | "lockerrordialogs"
                 | "opensockets"
+                | "openfiles"
+                | "openprocesses"
                 | "sockettimeoutinterval"
                 | "dragdata"
                 | "acceptdrop"
@@ -4450,3 +4667,17 @@ fn known_property_or_function(word: &str) -> bool {
         || builtins::is_builtin(&lower)
         || lower == "number"
 }
+
+/// The words for how a file or process opens (STR-1); the `-ing` forms
+/// are slips real stacks hold (`for binary writing`), read the same.
+const OPEN_MODES: [(&str, OpenMode); 9] = [
+    ("read", OpenMode::Read),
+    ("write", OpenMode::Write),
+    ("append", OpenMode::Append),
+    ("update", OpenMode::Update),
+    ("neither", OpenMode::Neither),
+    ("reading", OpenMode::Read),
+    ("writing", OpenMode::Write),
+    ("appending", OpenMode::Append),
+    ("updating", OpenMode::Update),
+];

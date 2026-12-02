@@ -28,3 +28,15 @@ function fontNames
       "Times New Roman" & return & "Courier" & return & "Courier New" & return & ¬
       "Georgia" & return & "Verdana"
 end fontNames
+
+-- A folder the system keeps for something, by name (STR-7): home,
+-- desktop, documents, downloads, temporary (also temp), preferences,
+-- support (application data), fonts, applications (also apps), engine (the
+-- program's own folder), resources. Paths use forward slashes everywhere,
+-- as LiveCode gives them. Empty for a name the host doesn't know, and in a
+-- web page, which has no folders. Names as remembered from LiveCode
+-- (Provisional: check OXT's; its macOS four-letter codes and Windows
+-- numbers aren't read yet).
+function specialFolderPath pName
+  return hostInfo("folder." & pName)
+end specialFolderPath

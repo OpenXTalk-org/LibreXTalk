@@ -76,6 +76,26 @@ impl Host for WebHost {
         self.messages.push(text.to_string());
     }
 
+    /// A page has no processes, no standard input, and can't launch
+    /// programs (STR-3 to STR-5). What a script writes to standard output
+    /// or error goes where `put` goes: the message box, or a standalone's
+    /// console; one line feed at the end is dropped, as `put` adds one.
+    fn process(&mut self, call: xt_core::ProcessCall) -> Result<xt_core::StreamReply, XtError> {
+        match call.request {
+            xt_core::ProcessRequest::WriteStd { data, .. } => {
+                let text = String::from_utf8_lossy(&data);
+                self.messages
+                    .push(text.strip_suffix('\n').unwrap_or(&text).to_string());
+                Ok(xt_core::StreamReply::default())
+            }
+            xt_core::ProcessRequest::List => Ok(xt_core::StreamReply::default()),
+            xt_core::ProcessRequest::ReadStdin { .. } => {
+                Err(XtError::new("A web page has no standard input"))
+            }
+            _ => Err(XtError::new("A web page can't run other programs")),
+        }
+    }
+
     fn now(&mut self) -> std::time::Duration {
         self.now
     }

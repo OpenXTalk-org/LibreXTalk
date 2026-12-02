@@ -61,7 +61,12 @@ export class StackLibrary {
     return this.blobs.get(name);
   }
 
-  /** A script writes a file (URL-2): kept in this page, in memory. */
+  /**
+   * A script writes a file (URL-2), with `put ... into url` or `close file`
+   * (STR-1): kept in this page, in memory, so a page's scripts can open,
+   * read, and write files as on a disk. Planned: keeping them in the
+   * browser's own storage (OPFS or IndexedDB), so they outlive the page.
+   */
   writeFile(path, bytes, append) {
     const before = append && this.written.has(path) ? this.written.get(path) : new Uint8Array(0);
     const all = new Uint8Array(before.length + bytes.length);
@@ -84,8 +89,13 @@ export class StackLibrary {
     this.memory.set(path, text);
   }
 
-  /** The text of the stack file named `path`. Throws if there is none. */
+  /**
+   * The text of the stack file named `path`. Throws if there is none.
+   * Every file the page knows is one namespace (STR-1): a file a script
+   * wrote (`put ... into url`, `write ... to file`) opens as a stack too.
+   */
   open(path) {
+    if (this.written.has(path)) return new TextDecoder().decode(this.written.get(path));
     if (this.picked.has(path)) return this.picked.get(path);
     const stored = this.#stored(path);
     if (stored !== null) return stored;
