@@ -8614,6 +8614,66 @@ fn hash_comments_still_work_outside_play() {
     assert_eq!(host.out, vec!["a", "b"]);
 }
 
+// ----- tooltips and button icons (TIP-1, ICN-1) ------
+
+#[test]
+fn controls_have_tooltips() {
+    let mut host = Capture::default();
+    Interpreter::new()
+        .run_source(
+            "create button \"B\"
+put \"[\" & the toolTip of button \"B\" & \"]\"
+set the toolTip of button \"B\" to \"Saves the card\"
+put the toolTip of button \"B\"
+create field \"F\"
+set the toolTip of field \"F\" to \"Your name\"
+put the toolTip of field \"F\"",
+            &mut host,
+        )
+        .unwrap();
+    assert_eq!(host.out, vec!["[]", "Saves the card", "Your name"]);
+}
+
+#[test]
+fn a_button_shows_its_icons_from_images_by_id() {
+    let script = format!(
+        r#"
+create image "Dot"
+set the text of image "Dot" to base64Decode("{PNG_1X1}")
+create button "B"
+put the icon of button "B"
+set the icon of button "B" to the short id of image "Dot"
+set the hiliteIcon of button "B" to 999
+create stack "Icons"
+create field "Spacer"
+create image "Star"
+set the text of image "Star" to base64Decode("{PNG_1X1}")
+put the short id of image "Star" into tStar
+go stack "Untitled"
+set the armedIcon of button "B" to tStar
+"#
+    );
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    interp.run_source(&script, &mut host).unwrap();
+    // Star's id (4) is a button in this stack, not an image, so the armed
+    // icon must come from the other stack.
+    assert_eq!(host.out, vec!["0"]);
+    let view = interp.view().unwrap();
+    let text = crate::json::to_json(&view, crate::json::Layout::Minified, None);
+    // The icon from its own stack, the armed icon from another stack; the
+    // hilite icon names no image, so it isn't given.
+    assert!(
+        text.contains("\"icon\":\"data:image/png;base64,iVBORw0KGgo"),
+        "{text}"
+    );
+    assert!(
+        text.contains("\"armedicon\":\"data:image/png;base64,iVBORw0KGgo"),
+        "{text}"
+    );
+    assert!(!text.contains("\"hiliteicon\":\"data:"), "{text}");
+}
+
 // ----- substacks (SUB-1 to SUB-3) ------
 
 #[test]

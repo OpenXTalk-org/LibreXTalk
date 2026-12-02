@@ -168,16 +168,26 @@ enum Voice {
     Harpsichord,
     /// Breathy and steady.
     Flute,
-    /// A springy, wobbling pitch: `synthboing`, and `boing` until a
-    /// recorded boing is added.
+    /// A springy, wobbling pitch, synthesized: `synthboing`.
     Boing,
+    /// A recorded sound, pitch-shifted to each note: `boing`, the
+    /// maintainer's own recording (2026-12-02), not Apple's.
+    Sampled(&'static [u8]),
 }
+
+/// The maintainer's recorded boing: mono, 8-bit, 11,127 samples a second.
+const BOING: &[u8] = include_bytes!("sounds/boing.wav");
+
+/// The note a sample sounds at when played unshifted: middle C, as
+/// HyperCard's sampled voices were (as remembered; Provisional).
+const SAMPLE_NOTE: f64 = 60.0;
 
 fn voice(name: &str) -> Voice {
     match name.to_lowercase().as_str() {
         "harpsichord" | "piano" => Voice::Harpsichord,
         "flute" => Voice::Flute,
-        "synthboing" | "boing" => Voice::Boing,
+        "synthboing" => Voice::Boing,
+        "boing" => Voice::Sampled(BOING),
         _ => Voice::Harpsichord,
     }
 }
@@ -193,6 +203,11 @@ const RATE: u32 = 22_050;
 /// The notes as a mono 16-bit WAV file at 22,050 samples a second.
 pub fn render_wav(instrument: &str, notes: &[Note]) -> Vec<u8> {
     let voice = voice(instrument);
+    if let Voice::Sampled(file) = voice {
+        if let Some(pcm) = read_wav(file) {
+            return wav(&render_sampled(&pcm, notes));
+        }
+    }
     let mut samples: Vec<i16> = Vec::new();
     // A little pseudo-random noise for the flute's breath, the same every
     // time so the output is reproducible.
@@ -211,7 +226,7 @@ pub fn render_wav(instrument: &str, notes: &[Note]) -> Vec<u8> {
             // A short fade in and out so notes don't click.
             let edge = (t / 0.005).min(1.0) * (left / 0.01).min(1.0);
             let (f, v) = match voice {
-                Voice::Harpsichord => (freq, (-t * 6.0).exp()),
+                Voice::Harpsichord | Voice::Sampled(_) => (freq, (-t * 6.0).exp()),
                 Voice::Flute => (
                     freq * (1.0 + 0.003 * (t * 30.0).sin()),
                     1.0 - (-t * 30.0).exp(),
@@ -225,7 +240,7 @@ pub fn render_wav(instrument: &str, notes: &[Note]) -> Vec<u8> {
             let x = std::f64::consts::TAU * phase;
             let wave = match voice {
                 Voice::Boing => x.sin(),
-                Voice::Harpsichord => {
+                Voice::Harpsichord | Voice::Sampled(_) => {
                     x.sin() * 0.6 + (2.0 * x).sin() * 0.25 + (3.0 * x).sin() * 0.15
                 }
                 Voice::Flute => {
@@ -238,6 +253,107 @@ pub fn render_wav(instrument: &str, notes: &[Note]) -> Vec<u8> {
         }
     }
     wav(&samples)
+}
+
+/// A sound's samples, mono, from -1.0 to 1.0, and its rate.
+struct Pcm {
+    samples: Vec<f64>,
+    rate: f64,
+}
+
+/// Read a PCM WAV file: 8-bit (unsigned) or 16-bit, any number of
+/// channels (mixed to mono), any rate. Anything else is `None`.
+fn read_wav(bytes: &[u8]) -> Option<Pcm> {
+    if bytes.len() < 12 || &bytes[0..4] != b"RIFF" || &bytes[8..12] != b"WAVE" {
+        return None;
+    }
+    let u16_at = |i: usize| {
+        bytes
+            .get(i..i + 2)
+            .map(|b| u16::from_le_bytes([b[0], b[1]]))
+    };
+    let u32_at = |i: usize| {
+        bytes
+            .get(i..i + 4)
+            .map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+    };
+    let (mut channels, mut rate, mut bits) = (0usize, 0u32, 0u16);
+    let mut at = 12;
+    while at + 8 <= bytes.len() {
+        let id = &bytes[at..at + 4];
+        let len = u32_at(at + 4)? as usize;
+        let body = at + 8;
+        let end = body.checked_add(len)?.min(bytes.len());
+        if id == b"fmt " {
+            if u16_at(body)? != 1 {
+                return None; // not plain PCM
+            }
+            channels = u16_at(body + 2)? as usize;
+            rate = u32_at(body + 4)?;
+            bits = u16_at(body + 14)?;
+        } else if id == b"data" {
+            if channels == 0 || rate == 0 {
+                return None;
+            }
+            let data = &bytes[body..end];
+            let width = match bits {
+                8 => 1,
+                16 => 2,
+                _ => return None,
+            };
+            let frame = width * channels;
+            let samples = data
+                .chunks_exact(frame)
+                .map(|f| {
+                    let sum: f64 = f
+                        .chunks_exact(width)
+                        .map(|s| match width {
+                            1 => (s[0] as f64 - 128.0) / 128.0,
+                            _ => i16::from_le_bytes([s[0], s[1]]) as f64 / 32768.0,
+                        })
+                        .sum();
+                    sum / channels as f64
+                })
+                .collect();
+            return Some(Pcm {
+                samples,
+                rate: rate as f64,
+            });
+        }
+        // Chunks are padded to an even length.
+        at = body + len + (len & 1);
+    }
+    None
+}
+
+/// Play a sample at each note's pitch (SND-3): read faster for higher
+/// notes, slower for lower, with linear interpolation. A note longer than
+/// the sound is silent after it; a shorter one cuts it off, fading out
+/// so it doesn't click. A rest is silence.
+fn render_sampled(pcm: &Pcm, notes: &[Note]) -> Vec<i16> {
+    let mut out = Vec::new();
+    for note in notes {
+        let count = (note.secs * RATE as f64).round() as usize;
+        let Some(midi) = note.midi else {
+            out.extend(std::iter::repeat_n(0, count));
+            continue;
+        };
+        let step = 2f64.powf((midi as f64 - SAMPLE_NOTE) / 12.0) * pcm.rate / RATE as f64;
+        for n in 0..count {
+            let pos = n as f64 * step;
+            let i = pos as usize;
+            let Some(&a) = pcm.samples.get(i) else {
+                out.push(0);
+                continue;
+            };
+            let b = pcm.samples.get(i + 1).copied().unwrap_or(0.0);
+            let x = a + (b - a) * (pos - i as f64);
+            let left = (count - n) as f64 / RATE as f64;
+            let edge = (left / 0.01).min(1.0);
+            out.push((x * edge * 0.9 * i16::MAX as f64) as i16);
+        }
+    }
+    out
 }
 
 /// A WAV file of mono 16-bit samples. RIFF is little-endian, whatever the
@@ -287,6 +403,54 @@ pub fn sound_type(bytes: &[u8]) -> &'static str {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_recorded_boing_is_read_and_pitch_shifted() {
+        // The maintainer's recording: mono, 8-bit, 11,127 a second, 0.7 s.
+        let pcm = super::read_wav(super::BOING).unwrap();
+        assert_eq!(pcm.rate, 11_127.0);
+        assert_eq!(pcm.samples.len(), 7_787);
+        let samples = |w: &[u8]| -> Vec<i16> {
+            w[44..]
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .map(|b| i16::from_le_bytes(*b))
+                .collect()
+        };
+        let last_sound = |s: &[i16]| s.iter().rposition(|x| x.abs() > 300).unwrap_or(0);
+        // Middle C plays the sample as recorded: a whole note lasts its 0.7 s.
+        let c4 = samples(&render_wav("boing", &parse_notes("c4w", 120.0).unwrap().0));
+        assert_eq!(c4.len(), 2 * 22_050);
+        let c4_end = last_sound(&c4) as f64 / 22_050.0;
+        assert!((0.55..=0.71).contains(&c4_end), "{c4_end}");
+        // An octave up reads it twice as fast, so it ends in half the time.
+        let c5 = samples(&render_wav("boing", &parse_notes("c5w", 120.0).unwrap().0));
+        let c5_end = last_sound(&c5) as f64 / 22_050.0;
+        assert!((c5_end - c4_end / 2.0).abs() < 0.03, "{c5_end} vs {c4_end}");
+        // It is not the synthesized one, which keeps its own name.
+        assert_ne!(
+            render_wav("boing", &parse_notes("c", 120.0).unwrap().0),
+            render_wav("synthboing", &parse_notes("c", 120.0).unwrap().0)
+        );
+        // A rest is silence; a short note is cut off.
+        let short = samples(&render_wav(
+            "boing",
+            &parse_notes("c4s r", 120.0).unwrap().0,
+        ));
+        assert_eq!(short.len(), (0.25 * 22_050.0) as usize);
+        assert!(short[short.len() / 2..].iter().all(|&x| x == 0));
+    }
+
+    #[test]
+    fn read_wav_refuses_what_it_cant_read() {
+        assert!(super::read_wav(b"not a wav file").is_none());
+        // Our own 16-bit output reads back.
+        let ours = render_wav("flute", &parse_notes("c", 120.0).unwrap().0);
+        let pcm = super::read_wav(&ours).unwrap();
+        assert_eq!(pcm.rate, 22_050.0);
+        assert_eq!(pcm.samples.len(), (ours.len() - 44) / 2);
+    }
+
     use super::*;
 
     #[test]

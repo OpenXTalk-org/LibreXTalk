@@ -82,6 +82,8 @@ function describePart(part, originLeft, originTop) {
     box: { left: r.left - originLeft, top: r.top - originTop, width: r.width, height: r.height },
     visible: props.visible === undefined ? true : isTrue(props.visible),
     enabled: props.enabled === undefined ? true : isTrue(props.enabled),
+    // Shown when the pointer rests on it (TIP-1).
+    toolTip: props.tooltip ?? "",
     style: {},
   };
   const font = Number(props.textsize);
@@ -112,6 +114,13 @@ function describePart(part, originLeft, originTop) {
       } else {
         d.tag = "button";
         d.pressed = isTrue(props.hilite);
+        // Its icon (ICN-1): the disabled or hilite one when it has one for
+        // that state, else the plain one; the armed one shows while it is
+        // pressed. The engine gives each as a data: address.
+        const icons = part.icons ?? {};
+        d.icon =
+          (!d.enabled && icons.disabledicon) || (d.pressed && icons.hiliteicon) || icons.icon || "";
+        d.armedIcon = d.icon && icons.armedicon ? icons.armedicon : "";
       }
       d.autoHilite = props.autohilite === undefined ? true : isTrue(props.autohilite);
       break;
@@ -1137,7 +1146,9 @@ function build(doc, d, events) {
   const el = doc.createElement(d.tag);
   el.className = `xt-part xt-${d.kind}`;
   el.dataset.ref = d.ref;
-  if (d.name) el.title = d.name;
+  // Its name, for finding it (tests, styles); never shown.
+  if (d.name) el.dataset.name = d.name;
+  if (d.toolTip) el.title = d.toolTip;
   Object.assign(el.style, d.style, {
     left: `${d.box.left}px`,
     top: `${d.box.top}px`,
@@ -1175,7 +1186,30 @@ function build(doc, d, events) {
         });
       } else {
         el.type = "button";
-        el.textContent = d.label;
+        if (d.icon) {
+          // The icon above the label, as LiveCode draws one by default.
+          el.classList.add("xt-has-icon");
+          const icon = (src, cls) => {
+            const img = doc.createElement("img");
+            img.className = `xt-icon ${cls}`;
+            img.src = src;
+            img.alt = "";
+            img.draggable = false;
+            return img;
+          };
+          el.append(icon(d.icon, "xt-icon-main"));
+          if (d.armedIcon) {
+            el.classList.add("xt-has-armed");
+            el.append(icon(d.armedIcon, "xt-icon-armed"));
+          }
+          if (d.label) {
+            const label = doc.createElement("span");
+            label.textContent = d.label;
+            el.append(label);
+          }
+        } else {
+          el.textContent = d.label;
+        }
         el.disabled = !d.enabled;
         if (d.pressed) el.classList.add("xt-hilite");
         // autoHilite (true unless set false, as in LiveCode and HyperCard):

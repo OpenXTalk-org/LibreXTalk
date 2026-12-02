@@ -250,9 +250,9 @@ set the rect of button "Still" to "20,60,140,88"
 set the autoHilite of button "Still" to false
 `);
   const background = (name) =>
-    page.eval(`getComputedStyle(document.querySelector('.xt-button[title="${name}"]')).backgroundColor`);
+    page.eval(`getComputedStyle(document.querySelector('.xt-button[data-name="${name}"]')).backgroundColor`);
   const centre = (name) =>
-    page.eval(`(() => { const r = document.querySelector('.xt-button[title="${name}"]').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+    page.eval(`(() => { const r = document.querySelector('.xt-button[data-name="${name}"]').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
   for (const [name, changes] of [["Plain", true], ["Still", false]]) {
     const before = await background(name);
     const [x, y] = await centre(name);

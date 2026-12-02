@@ -43,11 +43,15 @@ end part
 part group plural groups, grps synonyms grp
   property rect default "0,0,100,100"
   property visible default true type boolean
+  -- Shown when the pointer rests on it (TIP-1).
+  property toolTip default ""
 end part
 
 part button plural buttons, btns synonyms btn
   property rect default "0,0,100,24"
   property visible default true type boolean
+  -- Shown when the pointer rests on it (TIP-1).
+  property toolTip default ""
   property enabled default true type boolean
   property label default ""
   property style default "standard"
@@ -60,11 +64,21 @@ part button plural buttons, btns synonyms btn
   -- line number of the item chosen last.
   property menuMode default "pulldown"
   property menuHistory default 0
+  -- Images shown in the button, by id (ICN-1): the icon, and the ones
+  -- shown instead while it is pressed (armed), hilited, disabled, or
+  -- after it was clicked (visited). 0 is none.
+  property icon default 0
+  property armedIcon default 0
+  property hiliteIcon default 0
+  property disabledIcon default 0
+  property visitedIcon default 0
 end part
 
 part field plural fields, flds synonyms fld
   property rect default "0,0,200,100"
   property visible default true type boolean
+  -- Shown when the pointer rests on it (TIP-1).
+  property toolTip default ""
   property enabled default true type boolean
   property text default ""
   property lockText default false type boolean
@@ -78,6 +92,8 @@ end part
 part scrollbar plural scrollbars, sbs synonyms sb
   property rect default "0,0,16,100"
   property visible default true type boolean
+  -- Shown when the pointer rests on it (TIP-1).
+  property toolTip default ""
   property enabled default true type boolean
   property orientation default "vertical"
   property startValue default 0
@@ -88,6 +104,8 @@ end part
 part image plural images, imgs synonyms img
   property rect default "0,0,100,100"
   property visible default true type boolean
+  -- Shown when the pointer rests on it (TIP-1).
+  property toolTip default ""
   property filename default ""
   -- The picture's bytes (PNG, JPEG, GIF, WebP, or SVG), kept in the stack
   -- (BIN-8), as LiveCode keeps an image's text.
@@ -97,6 +115,8 @@ end part
 part graphic plural graphics, grcs synonyms grc
   property rect default "0,0,100,100"
   property visible default true type boolean
+  -- Shown when the pointer rests on it (TIP-1).
+  property toolTip default ""
   property style default "rectangle"
   property lineSize default 1
 end part
@@ -105,6 +125,8 @@ end part
 part part plural parts, widgets, controls synonyms widget, control
   property rect default "0,0,100,100"
   property visible default true type boolean
+  -- Shown when the pointer rests on it (TIP-1).
+  property toolTip default ""
 end part
 
 -- Clips hold only their settings until clip data arrives.
