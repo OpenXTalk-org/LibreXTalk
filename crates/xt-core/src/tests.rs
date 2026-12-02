@@ -8540,3 +8540,13 @@ fn play_stays_a_handler_name() {
         .unwrap();
     assert_eq!(host.out, vec!["played"]);
 }
+
+#[test]
+fn a_note_without_a_length_letter_warns_and_plays() {
+    // SND-4: `e.` is not a note HyperCard reads; it plays at the last
+    // note's length, and the host gets a warning, not an error.
+    let host = run_full("play \"flute\" \"c4q e. g\"\nput \"played\"");
+    assert_eq!(host.out, vec!["played"]);
+    assert_eq!(host.warnings.len(), 1, "{:?}", host.warnings);
+    assert!(host.warnings[0].contains("\"e.\""), "{:?}", host.warnings);
+}

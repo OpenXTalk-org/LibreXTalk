@@ -6331,7 +6331,10 @@ impl Interpreter {
             // A voice alone plays one middle C, as HyperCard played a
             // sound's sample once.
             let text = notes.unwrap_or_else(|| "c4q".to_string());
-            let notes = crate::music::parse_notes(&text, tempo)?;
+            let (notes, warnings) = crate::music::parse_notes(&text, tempo)?;
+            for w in warnings {
+                self.warn(w, host);
+            }
             let sound = Sound {
                 data: crate::music::render_wav(&what, &notes),
                 name: what,
