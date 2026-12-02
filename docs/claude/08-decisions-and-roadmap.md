@@ -34,6 +34,7 @@
 30. **Browser windows:** the exact mode, decoration, and message names (check OXT's docs), how `the screenRect` changes are announced, the taskbar for minimized windows, and the default frame look (5.23).
 31. **Menus:** the exact LiveCode item markup and menuModes, HyperCard's menu commands and properties to support, the order of menu messages, `menuPick`, and `doMenu`, and where the menubar is drawn in the browser (5.24).
 32. **Themes:** the role list, the per-kind mapping of the eight colors to roles, the generic light and dark values, the appearance-change message, and light/dark color pairs (5.25).
+33. **Callback syntax** (maintainer, 2026-12-02: "we will want some syntax for callbacks, since there's likely to be a lot more multithreading"). Today every background operation uses LiveCode's `with message <name>` (sockets, SCK-1; file and process reads and writes, STR-6), and the message arrives through the host-events queue. Open: whether that stays the one form, or grows a handler reference, an `await`-like form that pauses only the handler, or a way to wait for several at once; and how timeouts and errors reach the callback (sockets use `socketError` and `socketTimeout`).
 
 **Decided in the conversation (do not reopen without asking)**
 
@@ -98,6 +99,8 @@ Do these in order. Each ends with `cargo test` green and the spec updated.
 **F. Platform**: stack files (zip container plus unpacked text form), substacks, extension manifest and C ABI, `libloading` and `libffi` externals, `do ... as` for JavaScript/Lua/AppleScript, the fused-executable packager, WASM and iOS static registration, legacy import (Mac file and resource readers, HyperCard stack importer with WOBA, optional 68K XCMD emulation).
 
 **G. Interoperability and stack formats**: (PDF received) design the capability matrix and loss report; write importers and exporters for the OpenXTalk and LiveCode formats first, then HyperCard (including the legacy import work in F) and the other dialects in the priority order of 5.12; package each dialect as a profile.
+
+**G2. Binary data, readably** (maintainer, 2026-12-02; later): typed reads such as `read from file f for 4 bytes as signed integer` and `... as float`, the `the unsigned 32-bit big-endian integer at byte 5 of tData` container, and `record ... end record` layouts (5.20).
 
 **H. Console targets (Wii, then Wii U)**: after B3. Confirm the toolchain recipe (nightly, `-Zbuild-std`, custom target, devkitPPC, `elf2dol`); get `Hello World` running as a `.dol` in an emulator; build the console backend (drawn widgets, controller input); add the Homebrew Channel metadata; add a CI job. Then decide whether the Wii U needs its own native build.
 

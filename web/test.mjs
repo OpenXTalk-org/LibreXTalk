@@ -237,6 +237,29 @@ put url "file:notes.txt"`);
   await assert.rejects(h.run('put "y" into url "file:another.txt"'), /need user level 6/);
 });
 
+test("open file works on the page's files as on a disk, and stacks open from them", async () => {
+  // STR-1: a picked file, opened, read, changed, and written back; a stack
+  // a script wrote opens like any other file.
+  const { h, ui, library } = await host({ file: { name: "list.txt", text: "pear\napple\n" } });
+  await h.run(`answer file "Pick one"
+open file it for update
+read from file "list.txt" for 1 line
+put it & the result
+write "fig" & return to file "list.txt" at end
+close file "list.txt"
+put url "file:list.txt"
+write "done" & return to stdout
+create stack "Copy"
+save this stack as "copy.xtstack.html"
+put url "file:copy.xtstack.html" into url "file:moved.xtstack.html"
+close this stack
+open stack "moved.xtstack.html"
+put the short name of this stack`);
+  assert.deepEqual(ui.out, ["pear\n", "pear\napple\nfig\n", "done", "Copy"]);
+  assert.equal(new TextDecoder().decode(library.readFile("list.txt")), "pear\napple\nfig\n");
+  await assert.rejects(h.run('open process "ls" for read'), /does not allow running other programs/);
+});
+
 test("a web address is fetched, within the browser's own rules", async () => {
   const { h, ui } = await host({});
   const realFetch = globalThis.fetch;

@@ -33,8 +33,9 @@ mod tests;
 pub use ast::*;
 pub use error::XtError;
 pub use interp::{
-    format_number, url_parts, DialogRequest, Host, HostEvent, HostReply, Interpreter, Modifiers,
-    NativeFn, Pending, SocketCall, SocketRequest, Status, Warning,
+    format_number, take_amount, url_parts, CountUnit, DialogRequest, Host, HostEvent, HostReply,
+    Interpreter, LaunchKind, Modifiers, NativeFn, OpenMode, Pending, ProcessCall, ProcessRequest,
+    ReadAmount, SocketCall, SocketRequest, Status, StreamReply, Warning,
 };
 pub use objects::PartNode;
 

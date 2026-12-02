@@ -3,6 +3,7 @@
 //!     xt                 start the prompt
 //!     xt run file.xt     run a script file
 
+mod processes;
 mod sockets;
 mod system_colors;
 
@@ -34,6 +35,8 @@ struct StdoutHost {
     utc_offset: Option<i64>,
     /// Open sockets and listening ports (SCK-1).
     sockets: sockets::Sockets,
+    /// Open processes and standard input (STR-3).
+    processes: processes::Processes,
     /// Show warnings (WRN-1) on standard error? `xt run --warnings`, or
     /// `:warnings` at the prompt.
     warnings: bool,
@@ -259,11 +262,19 @@ impl Host for StdoutHost {
     }
 
     fn poll_events(&mut self) -> Vec<xt_core::HostEvent> {
-        self.sockets.poll()
+        let mut events = self.sockets.poll();
+        events.extend(self.processes.poll());
+        events
     }
 
     fn expects_events(&self) -> bool {
-        self.sockets.expects_events()
+        self.sockets.expects_events() || self.processes.expects_events()
+    }
+
+    /// Processes, `launch`, and standard input and output (STR-3 to
+    /// STR-5). The engine has checked the user level and `allow_shell`.
+    fn process(&mut self, call: xt_core::ProcessCall) -> Result<xt_core::StreamReply, XtError> {
+        self.processes.call(call)
     }
 
     /// `$HOME` (ENV-1): this process's environment.
@@ -331,9 +342,52 @@ impl Host for StdoutHost {
         match key {
             "appearance" => appearance(),
             "systemVersion" => system_version(),
-            _ => None,
+            _ => key
+                .strip_prefix("folder.")
+                .and_then(|name| special_folder(&name.to_ascii_lowercase())),
         }
     }
+}
+
+/// `specialFolderPath(name)` (STR-7): where this system keeps a kind of
+/// folder, with forward slashes, as LiveCode gives paths.
+fn special_folder(name: &str) -> Option<String> {
+    let env = |k: &str| std::env::var(k).ok().filter(|v| !v.is_empty());
+    let home = if cfg!(windows) {
+        env("USERPROFILE")
+    } else {
+        env("HOME")
+    };
+    let under = |rest: &str| home.as_ref().map(|h| format!("{h}/{rest}"));
+    let mac = cfg!(target_os = "macos");
+    let path = match name {
+        "home" => home.clone(),
+        "desktop" => under("Desktop"),
+        "documents" => under("Documents"),
+        "downloads" => under("Downloads"),
+        "temporary" | "temp" => Some(std::env::temp_dir().to_string_lossy().into_owned()),
+        "preferences" if mac => under("Library/Preferences"),
+        "support" if mac => under("Library/Application Support"),
+        "fonts" if mac => under("Library/Fonts"),
+        "applications" | "apps" if mac => Some("/Applications".to_string()),
+        "preferences" | "support" if cfg!(windows) => env("APPDATA"),
+        "preferences" => env("XDG_CONFIG_HOME").or_else(|| under(".config")),
+        "support" => env("XDG_DATA_HOME").or_else(|| under(".local/share")),
+        "fonts" if cfg!(windows) => env("WINDIR").map(|w| format!("{w}/Fonts")),
+        "fonts" => under(".local/share/fonts"),
+        "applications" | "apps" if cfg!(windows) => env("ProgramFiles"),
+        "applications" | "apps" => Some("/usr/share/applications".to_string()),
+        "engine" | "resources" => std::env::current_exe()
+            .ok()
+            .and_then(|p| p.parent().map(|d| d.to_string_lossy().into_owned())),
+        _ => None,
+    }?;
+    let path = path.replace('\\', "/");
+    // No slash at the end, except for the root.
+    Some(match path.trim_end_matches('/') {
+        "" => "/".to_string(),
+        p => p.to_string(),
+    })
 }
 
 /// A path from a url, with a leading `~` as the home folder.
@@ -483,6 +537,7 @@ fn run_file(path: &str, allow_shell: bool, warnings: bool, max_level: u8) {
         system_colors: None,
         utc_offset: None,
         sockets: sockets::Sockets::default(),
+        processes: processes::Processes::default(),
         warnings,
     };
     if let Err(err) = interp.load(&source) {
@@ -580,6 +635,7 @@ fn repl(max_level: u8) {
         system_colors: None,
         utc_offset: None,
         sockets: sockets::Sockets::default(),
+        processes: processes::Processes::default(),
         warnings: false,
     };
 
@@ -775,6 +831,7 @@ mod tests {
             system_colors: None,
             utc_offset: None,
             sockets: sockets::Sockets::default(),
+            processes: processes::Processes::default(),
             warnings: false,
         }
     }
@@ -819,5 +876,45 @@ mod tests {
         interp.load("greet \"Ada\"").unwrap();
         interp.run_to_end(&mut host).unwrap();
         assert_eq!(interp.variable("greeting").unwrap().text(), "Ada");
+    }
+
+    /// Real processes and files (STR-1 to STR-6): a process's output read
+    /// at once and in the background, and a file written and read back.
+    #[cfg(unix)]
+    #[test]
+    fn processes_and_files_work_for_real() {
+        let path = temp_script_path().with_extension("txt");
+        let mut interp = Interpreter::new();
+        let mut host = test_host();
+        host.allow_shell = true;
+        interp
+            .load(&format!(
+                r#"
+global gLines
+on gotLine pName, pData
+  global gLines
+  put pData after gLines
+end gotLine
+put "{path}" into tPath
+open file tPath for write
+write "b" & return & "a" & return to file tPath
+close file tPath
+put "sort '" & tPath & "'" into tCommand
+open process tCommand for read
+read from process tCommand until eof
+put it into tSorted
+put the result into tEnd
+close process tCommand
+open process "echo later" for read
+read from process "echo later" for 1 line with message "gotLine"
+"#,
+                path = path.display()
+            ))
+            .unwrap();
+        interp.run_to_end(&mut host).unwrap();
+        let _ = fs::remove_file(&path);
+        assert_eq!(interp.variable("tSorted").unwrap().text(), "a\nb\n");
+        assert_eq!(interp.variable("tEnd").unwrap().text(), "eof");
+        assert_eq!(interp.variable("gLines").unwrap().text(), "later\n");
     }
 }

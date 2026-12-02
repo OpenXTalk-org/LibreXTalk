@@ -18,9 +18,13 @@ use crate::ast::{
     handler_key, BinOp, ChunkKind, DialogForm, EachWhat, Expr, FindMode, ItemProp, ObjKind,
     Ordinal, Placement, PropHandler, SortType, StmtKind, TypeCheck, WaitUnit,
 };
+pub use crate::ast::{CountUnit, LaunchKind, OpenMode};
 use crate::builtins;
 use crate::chunk::{self, Selector};
-use crate::compile::{compile_handler, Handler, MenuOp, ObjShape, Op, SelShape, SocketOp};
+use crate::compile::{
+    compile_handler, AmountKind, Handler, MenuOp, ObjShape, Op, SelShape, SocketOp, StreamOp,
+    TargetKind,
+};
 use crate::error::XtError;
 use crate::json;
 use crate::menus;
@@ -206,6 +210,20 @@ pub trait Host {
     /// read the data, the list of open sockets their names one per line;
     /// the others nothing. The engine has checked permission (Network).
     /// The default has no sockets.
+    /// Processes, `launch`, and standard input and output (STR-3 to
+    /// STR-5). With a callback, a read goes on in the background and its
+    /// data comes back later as a `HostEvent` (STR-6). The default has
+    /// none of them.
+    fn process(&mut self, call: ProcessCall) -> Result<StreamReply, XtError> {
+        let what = match call.request {
+            ProcessRequest::ReadStdin { .. } => "Standard input isn't",
+            ProcessRequest::WriteStd { .. } => "Standard output isn't",
+            ProcessRequest::Launch { .. } => "launch isn't",
+            _ => "Processes aren't",
+        };
+        Err(XtError::new(format!("{what} available here")))
+    }
+
     fn socket(&mut self, call: SocketCall) -> Pending<Result<Vec<u8>, XtError>> {
         let _ = call;
         Pending::Ready(Err(XtError::new("Sockets aren't available here")))
@@ -362,6 +380,131 @@ pub enum Status {
 }
 
 /// A message to send later (TMR-1).
+/// How much a read takes (STR-2), for hosts reading processes and
+/// standard input. `take_amount` works out where it ends.
+#[derive(Debug, Clone, PartialEq)]
+pub enum ReadAmount {
+    Bytes(usize),
+    /// Characters of UTF-8 text.
+    Chars(usize),
+    /// Lines, each with its line feed.
+    Lines(usize),
+    /// Up to and including this text.
+    Until(Vec<u8>),
+    /// Everything, to the end of the data.
+    ToEnd,
+}
+
+/// Where a read of `amount` from `buf` ends, if `buf` holds enough; when
+/// `at_end` (no more will come), whatever is there is enough (STR-2).
+pub fn take_amount(buf: &[u8], amount: &ReadAmount, at_end: bool) -> Option<usize> {
+    let found = match amount {
+        ReadAmount::Bytes(n) => (buf.len() >= *n).then_some(*n),
+        ReadAmount::Chars(n) => {
+            // The n-th character starts where the (n+1)-th lead byte is.
+            let mut starts = buf
+                .iter()
+                .enumerate()
+                .filter(|(_, b)| (**b & 0xC0) != 0x80)
+                .map(|(i, _)| i);
+            starts.nth(*n)
+        }
+        ReadAmount::Lines(n) => buf
+            .iter()
+            .enumerate()
+            .filter(|(_, b)| **b == b'\n')
+            .nth(n.saturating_sub(1))
+            .map(|(i, _)| i + 1)
+            .filter(|_| *n > 0)
+            .or((*n == 0).then_some(0)),
+        ReadAmount::Until(d) if d.is_empty() => Some(0),
+        ReadAmount::Until(d) => buf
+            .windows(d.len())
+            .position(|w| w == d.as_slice())
+            .map(|i| i + d.len()),
+        ReadAmount::ToEnd => None,
+    };
+    found.or(at_end.then_some(buf.len()))
+}
+
+/// A process or standard-stream request for the host (STR-3 to STR-5).
+#[derive(Debug, Clone, PartialEq)]
+pub enum ProcessRequest {
+    /// Start `name`, a command line, with pipes for `mode`.
+    Open {
+        name: String,
+        mode: OpenMode,
+    },
+    Read {
+        name: String,
+        amount: ReadAmount,
+    },
+    Write {
+        name: String,
+        data: Vec<u8>,
+    },
+    /// Close the pipes to it; it may go on running.
+    Close {
+        name: String,
+    },
+    /// Send it a signal: a number or a name such as `TERM` (the default)
+    /// or `KILL`.
+    Kill {
+        name: String,
+        signal: String,
+    },
+    /// Open a program, a document in its program, or a web address.
+    Launch {
+        what: String,
+        kind: LaunchKind,
+        with: Option<String>,
+    },
+    /// The open processes, for `the openProcesses`: names, one a line.
+    List,
+    ReadStdin {
+        amount: ReadAmount,
+    },
+    /// Standard output, or standard error when `error`.
+    WriteStd {
+        data: Vec<u8>,
+        error: bool,
+    },
+}
+
+/// A process request, who made it, and the message for a read done in
+/// the background (STR-6), sent with the process's name and the data.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ProcessCall {
+    pub request: ProcessRequest,
+    pub owner: String,
+    pub callback: Option<String>,
+}
+
+/// What the host gives back: the data read (or the list), and whether
+/// the end was reached, for `the result` (`eof`).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct StreamReply {
+    pub data: Vec<u8>,
+    pub eof: bool,
+}
+
+/// A file opened with `open file` (STR-1): the engine holds its contents,
+/// read through the host when it opens and written back when it closes.
+#[derive(Debug, Clone)]
+struct OpenFile {
+    name: String,
+    data: Vec<u8>,
+    /// Where the next read or write starts, in bytes.
+    pos: usize,
+    mode: OpenMode,
+    binary: bool,
+    /// The text encoding given with `for "UTF-16" text read`; UTF-8 when
+    /// there is none.
+    encoding: Option<String>,
+    /// Changed since it was opened, so closing writes it back.
+    dirty: bool,
+}
+
 struct Timer {
     id: u64,
     due: Duration,
@@ -471,6 +614,15 @@ enum Waiting {
     },
     /// Writing a url (URL-2).
     WriteUrl,
+    /// Reading a file for `open file` (STR-1).
+    OpenFile {
+        name: String,
+        mode: OpenMode,
+        binary: bool,
+        encoding: Option<String>,
+    },
+    /// Writing a file back for `close file` (STR-1).
+    CloseFile,
     /// Reading a part file for `start using file` (PRT-7).
     UsingFile {
         path: String,
@@ -497,6 +649,8 @@ impl Waiting {
             Waiting::Text { .. } => "a text reply (HostReply::Text)",
             Waiting::ReadUrl { .. } => "what was read (HostReply::Read)",
             Waiting::WriteUrl => "whether it was written (HostReply::Saved)",
+            Waiting::OpenFile { .. } => "the file's contents (HostReply::Read)",
+            Waiting::CloseFile => "whether it was written (HostReply::Saved)",
             Waiting::UsingFile { .. } => "the part file (HostReply::Read)",
             Waiting::JavaScript => "the script's value (HostReply::Script)",
             Waiting::Save { .. } => "a save result (HostReply::Saved)",
@@ -512,6 +666,8 @@ impl Waiting {
                 | (Waiting::Text { .. }, HostReply::Text(_))
                 | (Waiting::ReadUrl { .. }, HostReply::Read(_))
                 | (Waiting::WriteUrl, HostReply::Saved(_))
+                | (Waiting::OpenFile { .. }, HostReply::Read(_))
+                | (Waiting::CloseFile, HostReply::Saved(_))
                 | (Waiting::UsingFile { .. }, HostReply::Read(_))
                 | (Waiting::JavaScript, HostReply::Script(_))
                 | (Waiting::Save { .. }, HostReply::Saved(_))
@@ -653,6 +809,8 @@ pub struct Interpreter {
     twelve_hour: bool,
     /// `the lockScreen` (SCR-1): released when the script finishes.
     lock_screen: bool,
+    /// Files opened with `open file`, in the order opened (STR-1).
+    files: Vec<OpenFile>,
     /// `lock messages` (LCK-1): the engine's own system messages aren't
     /// sent until the script ends or it is unlocked.
     lock_messages: bool,
@@ -781,6 +939,7 @@ impl Interpreter {
             item_delimiter: ",".to_string(),
             twelve_hour: true,
             lock_screen: false,
+            files: Vec::new(),
             lock_messages: false,
             user_level: 6,
             granted: Vec::new(),
@@ -1109,6 +1268,23 @@ impl Interpreter {
                     self.push(v);
                 }
                 // UI hints with no effect here yet, remembered (SET-3).
+                // The open files and processes, one per line (STR-1, STR-3).
+                "openfiles" => {
+                    let names: Vec<&str> = self.files.iter().map(|f| f.name.as_str()).collect();
+                    self.push(names.join("\n"));
+                }
+                "openprocesses" => {
+                    let call = ProcessCall {
+                        request: ProcessRequest::List,
+                        owner: self.event_owner(),
+                        callback: None,
+                    };
+                    let list = host
+                        .process(call)
+                        .map(|r| String::from_utf8_lossy(&r.data).into_owned())
+                        .unwrap_or_default();
+                    self.push(list);
+                }
                 // The open sockets, one per line (SCK-1).
                 "opensockets" => {
                     let owner = self.event_owner();
@@ -1757,6 +1933,11 @@ impl Interpreter {
                             "Internal error: a host must finish this socket command at once",
                         ))
                     }
+                }
+            }
+            Op::Stream(op) => {
+                if let Some(flow) = self.stream_op(op, host)? {
+                    return Ok(flow);
                 }
             }
             Op::CreateFolder => {
@@ -3959,6 +4140,20 @@ impl Interpreter {
                 done?;
                 self.result = Value::default();
             }
+            (
+                Waiting::OpenFile {
+                    name,
+                    mode,
+                    binary,
+                    encoding,
+                },
+                HostReply::Read(read),
+            ) => {
+                self.finish_open_file(name, mode, binary, encoding, read);
+            }
+            (Waiting::CloseFile, HostReply::Saved(done)) => {
+                self.result = Value::from(done.err().map(|e| e.message).unwrap_or_default());
+            }
             (Waiting::UsingFile { path }, HostReply::Read(read)) => {
                 self.finish_using(&path, read?)?;
             }
@@ -5577,6 +5772,410 @@ impl Interpreter {
     /// May a script read or write this url (URL-3)? A file the person
     /// chose in a dialog, or any file in a folder they chose, yes; anything
     /// else needs user level 6.
+    /// A file, process, or standard-stream command (STR-1 to STR-6). Its
+    /// values are on the stack as `StreamOp` describes. Returns a flow when
+    /// it must wait for the host.
+    ///
+    /// As in LiveCode, a file or process that can't be opened, read, or
+    /// written puts the reason in `the result` instead of stopping the
+    /// script; a permission refusal is still an error.
+    fn stream_op(&mut self, op: StreamOp, host: &mut dyn Host) -> Result<Option<Flow>, XtError> {
+        match op {
+            StreamOp::Open {
+                target,
+                mode,
+                binary,
+                has_encoding,
+            } => {
+                let encoding = if has_encoding {
+                    let e = self.pop()?;
+                    // Checked now, so a misspelled one is found at once.
+                    crate::base64::text_encode("", &e)?;
+                    Some(e)
+                } else {
+                    None
+                };
+                let name = self.pop()?;
+                self.result = Value::default();
+                if target == TargetKind::Process {
+                    self.require_process(&name, host)?;
+                    return self.process_call(host, ProcessRequest::Open { name, mode }, None);
+                }
+                if mode == OpenMode::Neither {
+                    return Err(XtError::new(
+                        "A file opens for read, write, append, or update",
+                    ));
+                }
+                self.require_url("file", &name, host)?;
+                if self.file_index(&name).is_some() {
+                    return Ok(None); // already open: nothing to do
+                }
+                // Writing and appending start empty; reading and updating
+                // start with what the file holds.
+                if matches!(mode, OpenMode::Write | OpenMode::Append) {
+                    self.files.push(OpenFile {
+                        name,
+                        data: Vec::new(),
+                        pos: 0,
+                        mode,
+                        binary,
+                        encoding,
+                        dirty: mode == OpenMode::Write,
+                    });
+                    return Ok(None);
+                }
+                match host.read_url(&format!("binfile:{name}")) {
+                    Pending::Ready(read) => {
+                        self.finish_open_file(name, mode, binary, encoding, read)
+                    }
+                    Pending::Later => {
+                        return Ok(Some(self.wait_for(Waiting::OpenFile {
+                            name,
+                            mode,
+                            binary,
+                            encoding,
+                        })))
+                    }
+                }
+                Ok(None)
+            }
+            StreamOp::Close(target) => {
+                let name = self.pop()?;
+                self.result = Value::default();
+                if target == TargetKind::Process {
+                    return self.process_call(host, ProcessRequest::Close { name }, None);
+                }
+                let Some(i) = self.file_index(&name) else {
+                    self.result = Value::from("File is not open");
+                    return Ok(None);
+                };
+                let file = self.files.remove(i);
+                if !file.dirty {
+                    return Ok(None);
+                }
+                let append = file.mode == OpenMode::Append;
+                match host.write_url(&format!("binfile:{}", file.name), &file.data, append) {
+                    Pending::Ready(done) => {
+                        self.result = Value::from(done.err().map(|e| e.message).unwrap_or_default())
+                    }
+                    Pending::Later => return Ok(Some(self.wait_for(Waiting::CloseFile))),
+                }
+                Ok(None)
+            }
+            StreamOp::Read {
+                from,
+                has_at,
+                amount,
+                has_message,
+            } => {
+                let callback = if has_message { Some(self.pop()?) } else { None };
+                let amount = match amount {
+                    AmountKind::Count(unit) => {
+                        let n = self.pop()?;
+                        let n = n
+                            .trim()
+                            .parse::<f64>()
+                            .ok()
+                            .filter(|n| *n >= 0.0)
+                            .ok_or_else(|| {
+                                XtError::new(format!("read for needs a number, not \"{n}\""))
+                            })? as usize;
+                        match unit {
+                            CountUnit::Bytes => ReadAmount::Bytes(n),
+                            CountUnit::Chars => ReadAmount::Chars(n),
+                            CountUnit::Lines => ReadAmount::Lines(n),
+                        }
+                    }
+                    AmountKind::Until => {
+                        ReadAmount::Until(crate::value::text_bytes(&self.pop()?).into_owned())
+                    }
+                    AmountKind::ToEnd => ReadAmount::ToEnd,
+                };
+                let at = if has_at { Some(self.pop()?) } else { None };
+                let name = match from {
+                    TargetKind::File | TargetKind::Process => self.pop()?,
+                    _ => String::new(),
+                };
+                self.result = Value::default();
+                let (value, eof) = match from {
+                    // Nothing read: `the result` says why.
+                    TargetKind::File => self
+                        .read_file(&name, at.as_deref(), &amount)?
+                        .unwrap_or_default(),
+                    _ => {
+                        let binary = false;
+                        let request = if from == TargetKind::Process {
+                            ProcessRequest::Read {
+                                name: name.clone(),
+                                amount,
+                            }
+                        } else {
+                            ProcessRequest::ReadStdin { amount }
+                        };
+                        let call = ProcessCall {
+                            request,
+                            owner: self.event_owner(),
+                            callback: callback.clone(),
+                        };
+                        match host.process(call) {
+                            Ok(reply) => (url_value(reply.data, binary), reply.eof),
+                            Err(e) => {
+                                self.result = Value::from(e.message);
+                                (Value::default(), false)
+                            }
+                        }
+                    }
+                };
+                if eof {
+                    self.result = Value::from("eof");
+                }
+                match callback {
+                    // Processes and standard input answer in the
+                    // background; a file is read already, so its message
+                    // is sent as soon as nothing else runs (STR-6).
+                    Some(message) => {
+                        if from == TargetKind::File {
+                            self.queue_callback(&message, vec![Value::from(name), value]);
+                        }
+                    }
+                    None => self.push(value),
+                }
+                Ok(None)
+            }
+            StreamOp::Write {
+                to,
+                has_at,
+                at_end,
+                has_message,
+            } => {
+                let callback = if has_message { Some(self.pop()?) } else { None };
+                let at = if has_at { Some(self.pop()?) } else { None };
+                let name = match to {
+                    TargetKind::File | TargetKind::Process => self.pop()?,
+                    _ => String::new(),
+                };
+                let value = self.pop_value()?;
+                self.result = Value::default();
+                match to {
+                    TargetKind::File => self.write_file(&name, &value, at.as_deref(), at_end)?,
+                    _ => {
+                        let data = if value.is_data() {
+                            value.bytes().into_owned()
+                        } else {
+                            value.text().as_bytes().to_vec()
+                        };
+                        let request = match to {
+                            TargetKind::Process => ProcessRequest::Write {
+                                name: name.clone(),
+                                data,
+                            },
+                            _ => ProcessRequest::WriteStd {
+                                data,
+                                error: to == TargetKind::Stderr,
+                            },
+                        };
+                        if let Some(flow) = self.process_call(host, request, None)? {
+                            return Ok(Some(flow));
+                        }
+                    }
+                }
+                if let Some(message) = callback {
+                    self.queue_callback(&message, vec![Value::from(name)]);
+                }
+                Ok(None)
+            }
+            StreamOp::Kill { has_signal } => {
+                let name = self.pop()?;
+                let signal = if has_signal {
+                    self.pop()?
+                } else {
+                    "TERM".to_string()
+                };
+                self.result = Value::default();
+                self.require_process(&name, host)?;
+                self.process_call(host, ProcessRequest::Kill { name, signal }, None)
+            }
+            StreamOp::Launch { kind, has_with } => {
+                let with = if has_with { Some(self.pop()?) } else { None };
+                let what = self.pop()?;
+                self.result = Value::default();
+                self.require_process(&what, host)?;
+                self.process_call(host, ProcessRequest::Launch { what, kind, with }, None)
+            }
+        }
+    }
+
+    /// Ask the host; a failure goes in `the result` (STR-3).
+    fn process_call(
+        &mut self,
+        host: &mut dyn Host,
+        request: ProcessRequest,
+        callback: Option<String>,
+    ) -> Result<Option<Flow>, XtError> {
+        let call = ProcessCall {
+            request,
+            owner: self.event_owner(),
+            callback,
+        };
+        if let Err(e) = host.process(call) {
+            self.result = Value::from(e.message);
+        }
+        Ok(None)
+    }
+
+    /// Running another program needs what shell commands need: user level
+    /// 6 and the host's permission (STR-3, ULV-3).
+    fn require_process(&mut self, command: &str, host: &mut dyn Host) -> Result<(), XtError> {
+        self.require(Capability::Shell, host)?;
+        if !host.allow_shell("process", command) {
+            return Err(XtError::new(
+                "The host does not allow running other programs",
+            ));
+        }
+        Ok(())
+    }
+
+    /// Send `message` to the object running the script as soon as nothing
+    /// else runs (STR-6), the way host events are sent.
+    fn queue_callback(&mut self, message: &str, args: Vec<Value>) {
+        let owner = self.event_owner();
+        if let Ok(target) = self.world.lookup_ref(&owner) {
+            let id = self.next_timer;
+            self.next_timer += 1;
+            self.timers.push(Timer {
+                id,
+                due: Duration::ZERO,
+                target,
+                message: message.to_string(),
+                args,
+            });
+        }
+    }
+
+    /// The open file named `name` (STR-1); names compare as written.
+    fn file_index(&self, name: &str) -> Option<usize> {
+        self.files.iter().position(|f| f.name == name)
+    }
+
+    /// The host has read a file for `open file` (STR-1). A file to update
+    /// that can't be read starts empty; one to read puts the reason in
+    /// `the result` and isn't opened.
+    fn finish_open_file(
+        &mut self,
+        name: String,
+        mode: OpenMode,
+        binary: bool,
+        encoding: Option<String>,
+        read: Result<Vec<u8>, XtError>,
+    ) {
+        let data = match read {
+            Ok(data) => data,
+            Err(_) if mode == OpenMode::Update => Vec::new(),
+            Err(e) => {
+                self.result = Value::from(e.message);
+                return;
+            }
+        };
+        self.files.push(OpenFile {
+            name,
+            data,
+            pos: 0,
+            mode,
+            binary,
+            encoding,
+            dirty: false,
+        });
+    }
+
+    /// A position given with `at`: from 1 at the start, or from -1 at the
+    /// end (STR-2).
+    fn stream_position(at: &str, len: usize) -> Result<usize, XtError> {
+        let n = at
+            .trim()
+            .parse::<f64>()
+            .map_err(|_| XtError::new(format!("at needs a number, not \"{at}\"")))?
+            as i64;
+        Ok(if n < 0 {
+            len.saturating_sub(n.unsigned_abs() as usize)
+        } else {
+            (n.max(1) as usize - 1).min(len)
+        })
+    }
+
+    /// `read from file` (STR-2): the value and whether the end was reached,
+    /// or `None` with the reason in `the result`.
+    fn read_file(
+        &mut self,
+        name: &str,
+        at: Option<&str>,
+        amount: &ReadAmount,
+    ) -> Result<Option<(Value, bool)>, XtError> {
+        let Some(i) = self.file_index(name) else {
+            self.result = Value::from("File is not open");
+            return Ok(None);
+        };
+        let file = &mut self.files[i];
+        if matches!(file.mode, OpenMode::Write | OpenMode::Append) {
+            self.result = Value::from("File is not open for read");
+            return Ok(None);
+        }
+        if let Some(at) = at {
+            file.pos = Self::stream_position(at, file.data.len())?;
+        }
+        let rest = &file.data[file.pos..];
+        let end = take_amount(rest, amount, true).unwrap_or(rest.len());
+        let bytes = rest[..end].to_vec();
+        file.pos += end;
+        let eof = file.pos >= file.data.len();
+        let value = match &file.encoding {
+            Some(enc) if !file.binary => {
+                Value::from(crate::base64::text_decode(&bytes, enc)?.replace("\r\n", "\n"))
+            }
+            _ => url_value(bytes, file.binary),
+        };
+        Ok(Some((value, eof)))
+    }
+
+    /// `write ... to file` (STR-2): over what is there from the position,
+    /// growing the file as needed.
+    fn write_file(
+        &mut self,
+        name: &str,
+        value: &Value,
+        at: Option<&str>,
+        at_end: bool,
+    ) -> Result<(), XtError> {
+        let Some(i) = self.file_index(name) else {
+            self.result = Value::from("File is not open");
+            return Ok(());
+        };
+        let file = &mut self.files[i];
+        if file.mode == OpenMode::Read {
+            self.result = Value::from("File is not open for write");
+            return Ok(());
+        }
+        let data = if value.is_data() || file.binary {
+            value.bytes().into_owned()
+        } else if let Some(enc) = &file.encoding {
+            crate::base64::text_encode(value.text(), enc)?
+        } else {
+            value.text().as_bytes().to_vec()
+        };
+        if file.mode == OpenMode::Append || at_end {
+            file.pos = file.data.len();
+        } else if let Some(at) = at {
+            file.pos = Self::stream_position(at, file.data.len())?;
+        }
+        let end = file.pos + data.len();
+        if end > file.data.len() {
+            file.data.resize(end, 0);
+        }
+        file.data[file.pos..end].copy_from_slice(&data);
+        file.pos = end;
+        file.dirty = true;
+        Ok(())
+    }
+
     fn require_url(&self, scheme: &str, path: &str, host: &mut dyn Host) -> Result<(), XtError> {
         if scheme != "http" && scheme != "https" {
             let chosen = self.granted.iter().any(|g| {

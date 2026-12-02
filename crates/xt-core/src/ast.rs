@@ -627,6 +627,8 @@ pub enum StmtKind {
     Seq(Vec<Stmt>),
     /// The socket commands (SCK-1).
     Socket(SocketStmt),
+    /// Files, processes, and standard input and output (STR-1 to STR-6).
+    Stream(StreamStmt),
     /// A statement read for compatibility that does nothing here yet, such
     /// as `start editing group 1` (EDT-1).
     Nothing,
@@ -843,4 +845,100 @@ pub enum SocketStmt {
     },
     /// `accept [datagram] connections on port p with message m`
     Accept { port: Expr, message: Expr },
+}
+
+/// What a stream command works on (STR-1).
+#[derive(Debug, Clone, PartialEq)]
+pub enum StreamTarget {
+    /// `file <path>`
+    File(Expr),
+    /// `process <command line>`
+    Process(Expr),
+    Stdin,
+    Stdout,
+    Stderr,
+}
+
+/// How a file or process is opened (STR-1): `for [text | binary] read |
+/// write | append | update | neither`; `update` when not given.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OpenMode {
+    Read,
+    Write,
+    Append,
+    Update,
+    /// A process run with no pipes to it (STR-4).
+    Neither,
+}
+
+/// How much `read` takes (STR-2).
+#[derive(Debug, Clone, PartialEq)]
+pub enum ReadAmountExpr {
+    /// `for <n> [chars | bytes | lines]`
+    Count(Expr, CountUnit),
+    /// `until <text>`, the text included.
+    Until(Expr),
+    /// `until eof`, `until end`, or `until empty`: everything left.
+    ToEnd,
+}
+
+/// The unit of `read ... for <n>` (STR-2).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CountUnit {
+    Chars,
+    Bytes,
+    Lines,
+}
+
+/// What `launch` opens (STR-5).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LaunchKind {
+    /// `launch <program>`
+    App,
+    /// `launch document <file>`, in the program that opens it.
+    Document,
+    /// `launch url <address>`, in the web browser.
+    Url,
+}
+
+/// A stream command (STR-1 to STR-6).
+#[derive(Debug, Clone, PartialEq)]
+pub enum StreamStmt {
+    /// `open file|process x [for [<encoding>] [text|binary] <mode>]`
+    Open {
+        target: StreamTarget,
+        mode: OpenMode,
+        binary: bool,
+        /// `for "UTF-8" text read`: how its text is stored (STR-1).
+        encoding: Option<Expr>,
+    },
+    /// `close file|process x`
+    Close(StreamTarget),
+    /// `read from file|process|stdin x [at <position>] for ... | until ...`
+    Read {
+        from: StreamTarget,
+        at: Option<Expr>,
+        amount: ReadAmountExpr,
+        /// `with message <name>`: go on at once, and send the message
+        /// with the name and the data when it is read (STR-6).
+        message: Option<Expr>,
+    },
+    /// `write <data> to file|process|stdout|stderr x [at <position> | at
+    /// end | at eof]`; `at_end` for the last two.
+    Write {
+        data: Expr,
+        to: StreamTarget,
+        at: Option<Expr>,
+        at_end: bool,
+        /// `with message <name>`: sent with the name once written (STR-6).
+        message: Option<Expr>,
+    },
+    /// `kill [<signal>] process <name>`
+    Kill { signal: Option<Expr>, process: Expr },
+    /// `launch [document | url] <what> [with <program>]`
+    Launch {
+        what: Expr,
+        kind: LaunchKind,
+        with: Option<Expr>,
+    },
 }
