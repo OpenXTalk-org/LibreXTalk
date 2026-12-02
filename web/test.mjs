@@ -280,6 +280,19 @@ test("play gives the page a sound file, and the sound is done when it ends", asy
   assert.deepEqual(ui.seen.at(-1), ["stop"]);
 });
 
+test("a binary OpenXTalk stack opens from the bytes the person picked", async () => {
+  // OXT-5: the page hands the engine the file's bytes, not text, which
+  // would spoil a binary stack.
+  const bytes = new Uint8Array(
+    await readFile(fileURLToPath(new URL("../crates/xt-stackfile/tests/oxt/button-color.oxtstack", import.meta.url))),
+  );
+  const { h, ui } = await host({ file: { name: "button-color.oxtstack", text: new TextDecoder().decode(bytes), bytes } });
+  await h.run(`answer file "Pick a stack"
+open stack it
+put the short name of this stack && the backColor of button 1`);
+  assert.deepEqual(ui.out, ["button-color #FF0000"]);
+});
+
 test("the files lists the page's file store, which has no folders", async () => {
   // FLD-1, FLD-2.
   const { h, ui } = await host({ file: { name: "pick.txt", text: "p" } });

@@ -106,6 +106,17 @@ export class StackLibrary {
   }
 
   /**
+   * `open stack` (SFM, OXT-5): a stack file's bytes, so a binary stack
+   * (`.oxtstack`, `.livecode`, `.rev`) reaches the engine whole; text
+   * stacks are their UTF-8.
+   */
+  openBytes(path) {
+    if (this.written.has(path)) return this.written.get(path);
+    if (this.pickedBytes.has(path)) return this.pickedBytes.get(path);
+    return new TextEncoder().encode(this.open(path));
+  }
+
+  /**
    * Every file the page knows, sorted (FLD-2): picked, written, and saved,
    * each name once.
    */

@@ -71,9 +71,13 @@ export class XtEngine {
     return this.#call("xt_reply_data", toBase64(bytes));
   }
 
-  /** `open stack`: the file's text. */
-  replyOpened(fileText) {
-    return this.#call("xt_reply_opened", fileText);
+  /**
+   * `open stack`: the file's bytes (a Uint8Array, for binary stacks such
+   * as `.oxtstack`) or text.
+   */
+  replyOpened(file) {
+    if (typeof file === "string") return this.#call("xt_reply_opened", file);
+    return this.#call("xt_reply_opened_data", toBase64(file));
   }
 
   /** `save stack` or `open stack` failed; the script sees an error. */
@@ -288,7 +292,8 @@ export class XtEngine {
         if (!handler) return this.replyFailed(`This page can't ${req.kind} stack files`);
         try {
           const result = await handler(req);
-          return req.kind === "save" ? this.replySaved() : this.replyOpened(String(result));
+          if (req.kind === "save") return this.replySaved();
+          return this.replyOpened(result instanceof Uint8Array ? result : String(result));
         } catch (e) {
           return this.replyFailed(e?.message ?? String(e));
         }
