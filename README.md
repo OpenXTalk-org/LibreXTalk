@@ -48,6 +48,16 @@ call stack cannot.
 Scripts run with the same power you have, so shell access is off unless the
 host allows it. The prompt allows it. `xt run file.xt` needs `--allow-shell`.
 
+## Warnings
+
+    put "[" & word 9 of "a b" & "]"         -- shows [] : no such word
+
+As in HyperCard, LiveCode, and OpenXTalk, a chunk that doesn't exist reads
+as empty, and the script goes on; `the result` is not changed. To find such
+slips, ask for warnings: `xt run --warnings file.xt`, or `:warnings` at the
+prompt, prints them with the handler and line. In a browser they go to the
+console.
+
 ## Objects
 
     create button "OK"                       -- it holds button id 3 of stack id 1

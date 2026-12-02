@@ -49,6 +49,8 @@ struct WebHost {
     messages: Vec<String>,
     /// How many beeps the script asked for since the last answer (SND-1).
     beeps: u32,
+    /// Warnings since the last answer (WRN-1), for the page's console.
+    warnings: Vec<Json>,
     /// What the script is waiting for, as JSON.
     request: Option<String>,
     /// The page's clock, given with each `run`: WebAssembly here has no
@@ -103,6 +105,17 @@ impl Host for WebHost {
 
     fn beep(&mut self, times: u32) {
         self.beeps += times;
+    }
+
+    fn warn(&mut self, warning: &xt_core::Warning) {
+        let mut fields = vec![("message", Json::from(warning.message.as_str()))];
+        if !warning.handler.is_empty() {
+            fields.push(("handler", Json::from(warning.handler.as_str())));
+        }
+        if let Some(line) = warning.line {
+            fields.push(("line", Json::Number(line as f64)));
+        }
+        self.warnings.push(Json::object(fields));
     }
 
     fn host_info(&mut self, key: &str) -> Option<String> {
@@ -554,6 +567,11 @@ impl Engine {
         let beeps = std::mem::take(&mut self.host.beeps);
         if beeps > 0 {
             fields.push(("beeps", Json::Number(f64::from(beeps))));
+        }
+        // Warnings for the page's console, if any (WRN-1).
+        let warnings = std::mem::take(&mut self.host.warnings);
+        if !warnings.is_empty() {
+            fields.push(("warnings", Json::Array(warnings)));
         }
         Json::object(fields).to_string()
     }

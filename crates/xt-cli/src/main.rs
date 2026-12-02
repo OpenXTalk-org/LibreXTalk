@@ -34,6 +34,9 @@ struct StdoutHost {
     utc_offset: Option<i64>,
     /// Open sockets and listening ports (SCK-1).
     sockets: sockets::Sockets,
+    /// Show warnings (WRN-1) on standard error? `xt run --warnings`, or
+    /// `:warnings` at the prompt.
+    warnings: bool,
 }
 
 /// The terminal answers every question at once, so these return plain
@@ -179,6 +182,22 @@ impl StdoutHost {
 impl Host for StdoutHost {
     fn message(&mut self, text: &str) {
         println!("{text}");
+    }
+
+    /// Warnings (WRN-1) go to standard error, only when asked for, so a
+    /// script's output is the same either way.
+    fn warn(&mut self, warning: &xt_core::Warning) {
+        if !self.warnings {
+            return;
+        }
+        let mut place = String::new();
+        if !warning.handler.is_empty() {
+            place.push_str(&format!(" in {}", warning.handler));
+        }
+        if let Some(line) = warning.line {
+            place.push_str(&format!(", line {line}"));
+        }
+        eprintln!("Warning{place}: {}", warning.message);
     }
 
     fn allow_shell(&mut self, _shell: &str, _script: &str) -> bool {
@@ -372,6 +391,9 @@ fn print_usage() {
     println!("  xt run <file>    run a script file");
     println!("  xt run --allow-shell <file>");
     println!("                   run a script that may use shell commands");
+    println!("  xt run --warnings <file>");
+    println!("                   also show warnings, such as reading a chunk that");
+    println!("                   doesn't exist");
     println!("  --max-user-level N");
     println!("                   with either: the highest user level scripts may use,");
     println!("                   1 (Browsing) to 6 (Advanced, the default)");
@@ -413,6 +435,7 @@ fn print_help() {
     println!("  :vars        show all variables");
     println!("  :objects     show the stacks, cards, and controls");
     println!("  :library     list the standard library's handlers");
+    println!("  :warnings    turn warnings on or off (off at the start)");
     println!("  :ast <line>  show how a line is parsed");
     println!("  :help        show this help");
     println!("  :quit        leave (Ctrl-D works too)");
@@ -442,7 +465,7 @@ fn report_error(source: &str, err: &XtError, show_line: bool) {
     }
 }
 
-fn run_file(path: &str, allow_shell: bool, max_level: u8) {
+fn run_file(path: &str, allow_shell: bool, warnings: bool, max_level: u8) {
     let source = match std::fs::read_to_string(path) {
         Ok(s) => s,
         Err(e) => {
@@ -459,6 +482,7 @@ fn run_file(path: &str, allow_shell: bool, max_level: u8) {
         system_colors: None,
         utc_offset: None,
         sockets: sockets::Sockets::default(),
+        warnings,
     };
     if let Err(err) = interp.load(&source) {
         report_error(&source, &err, true);
@@ -555,6 +579,7 @@ fn repl(max_level: u8) {
         system_colors: None,
         utc_offset: None,
         sockets: sockets::Sockets::default(),
+        warnings: false,
     };
 
     // The line editor gives us the arrow keys: up and down page through
@@ -634,6 +659,12 @@ fn repl(max_level: u8) {
                     println!("native: {}", interp.native_functions().join(", "));
                     continue;
                 }
+                ":warnings" => {
+                    host.warnings = !host.warnings;
+                    let state = if host.warnings { "on" } else { "off" };
+                    println!("Warnings are {state}.");
+                    continue;
+                }
                 ":vars" => {
                     for (name, value) in interp.variables() {
                         println!("{name} = {value}");
@@ -705,9 +736,10 @@ fn main() {
         None => repl(max_level),
         Some("run") => {
             let allow_shell = args.iter().any(|a| a == "--allow-shell");
+            let warnings = args.iter().any(|a| a == "--warnings");
             let path = args.iter().skip(1).find(|a| !a.starts_with("--"));
             match path {
-                Some(path) => run_file(path, allow_shell, max_level),
+                Some(path) => run_file(path, allow_shell, warnings, max_level),
                 None => {
                     print_usage();
                     process::exit(2);
@@ -742,6 +774,7 @@ mod tests {
             system_colors: None,
             utc_offset: None,
             sockets: sockets::Sockets::default(),
+            warnings: false,
         }
     }
 

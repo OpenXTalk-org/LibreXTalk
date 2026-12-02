@@ -35,6 +35,19 @@ use crate::value::{Array, Value};
 /// not a crash.
 const MAX_DEPTH: usize = 1000;
 
+/// A warning for `Host::warn` (WRN-1).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Warning {
+    /// What looks wrong, in words.
+    pub message: String,
+    /// The handler that was running (empty for loose statements).
+    pub handler: String,
+    /// The line within that handler's own script, counted from 1, when
+    /// known. (Inside the engine lines count from 0; hosts get the number a
+    /// person would read.)
+    pub line: Option<usize>,
+}
+
 /// What the engine needs from whatever is hosting it.
 pub trait Host {
     /// A script wrote to the message box, for example `put "Hi"`.
@@ -65,6 +78,16 @@ pub trait Host {
     /// from the page. The default reads the system clock where there is one.
     fn now(&mut self) -> Duration {
         system_now()
+    }
+
+    /// Something in a script is probably a mistake but is not an error, so
+    /// the script goes on (WRN-1): for now, reading a chunk that does not
+    /// exist, which reads as empty (CHK-15). The default does nothing, so
+    /// scripts behave as in other xTalks; a development host can show these
+    /// (`xt run --warnings`, the browser console). Warnings never touch
+    /// `the result`.
+    fn warn(&mut self, warning: &Warning) {
+        let _ = warning;
     }
 
     /// Sound the alert sound `times` times (SND-1). The default does
@@ -1265,7 +1288,11 @@ impl Interpreter {
                 let selector = self.pop_selector(shape)?;
                 let text = self.pop()?;
                 let rand = self.next_random();
-                let out = chunk::read(&text, kind, &self.item_delimiter, &selector, rand)?;
+                let (out, warning) =
+                    chunk::read(&text, kind, &self.item_delimiter, &selector, rand);
+                if let Some(message) = warning {
+                    self.warn(message, host);
+                }
                 self.push(out);
             }
             Op::Count(kind) => {
@@ -5226,6 +5253,32 @@ impl Interpreter {
             .or(self.world.current_card)
             .and_then(|id| self.world.ref_string(id))
             .unwrap_or_default()
+    }
+
+    /// Hand a warning to the host (WRN-1), naming the handler and line of
+    /// the op running now. `run_inner` moves the program counter on before
+    /// running an op, so the op's own line is the one before it.
+    fn warn(&self, message: String, host: &mut dyn Host) {
+        let (handler, line) = match self.frames.last() {
+            Some(frame) => {
+                let line = frame
+                    .pc
+                    .checked_sub(1)
+                    .and_then(|pc| frame.handler.lines.get(pc))
+                    .map(|line| line + 1);
+                // Loose statements run in a handler named `<main>`, which
+                // means nothing to a person; they get no handler name.
+                let name = &frame.handler.name;
+                let name = if name == "<main>" { "" } else { name };
+                (name.to_string(), line)
+            }
+            None => (String::new(), None),
+        };
+        host.warn(&Warning {
+            message,
+            handler,
+            line,
+        });
     }
 
     fn require(&self, what: Capability, host: &mut dyn Host) -> Result<(), XtError> {

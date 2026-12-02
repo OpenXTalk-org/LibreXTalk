@@ -32,6 +32,20 @@ test("a script runs and its output comes back", async () => {
   assert.deepEqual(out, ["hello", "42", "b"]);
 });
 
+test("reading a chunk that doesn't exist is empty, with a warning (CHK-15, WRN-1)", async () => {
+  const { e, out, message } = await engine();
+  const warnings = [];
+  await e.runScript('on f\n  put "[" & word 9 of "a b" & "]"\nend f\nf', {
+    message,
+    warn: (w) => warnings.push(w),
+  });
+  assert.deepEqual(out, ["[]"]);
+  assert.equal(warnings.length, 1);
+  assert.equal(warnings[0].handler, "f");
+  assert.equal(warnings[0].line, 2);
+  assert.match(warnings[0].message, /out of range: word 9/);
+});
+
 test("handlers and functions work", async () => {
   const { e, out, message } = await engine();
   await e.runScript(

@@ -263,6 +263,18 @@ export class XtEngine {
   #check(answer, handlers) {
     for (const text of answer.messages ?? []) handlers.message?.(text);
     if (answer.beeps) handlers.beep?.(answer.beeps);
+    // Warnings (WRN-1): something that is probably a mistake but not an
+    // error, such as reading a chunk that doesn't exist. The browser's
+    // console by default; a handler may show them elsewhere.
+    for (const w of answer.warnings ?? []) {
+      if (handlers.warn) handlers.warn(w);
+      else {
+        const where = [w.handler && `in ${w.handler}`, w.line && `line ${w.line}`]
+          .filter(Boolean)
+          .join(", ");
+        console.warn(`libreXTalk warning${where ? ` (${where})` : ""}: ${w.message}`);
+      }
+    }
     if (answer.status === "error") {
       const where = answer.error.line ? ` (line ${answer.error.line})` : "";
       const err = new Error(answer.error.message + where);

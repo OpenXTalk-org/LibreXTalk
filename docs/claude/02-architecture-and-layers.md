@@ -139,8 +139,11 @@ pub trait Host {
     fn save_stack(&mut self, path: &str, stack: &PartNode) -> Pending<Result<(), XtError>> { /* can't */ }
     fn open_stack(&mut self, path: &str) -> Pending<Result<PartNode, XtError>> { /* can't */ }
     fn allow_shell(&mut self, shell: &str, script: &str) -> bool { false }  // deny by default
+    fn warn(&mut self, warning: &Warning) {}                       // WRN-1: ignored by default
 }
 ```
+
+**Warnings (built 2026-12-02, WRN-1).** `Host::warn(&Warning)` hears about things that are probably mistakes but not errors, so the script goes on: so far, reading a chunk that does not exist (CHK-15). A `Warning` has the message, the handler (empty for loose statements), and the line within that handler's own script, counted from 1. The default does nothing, so behavior matches other xTalks; warnings never touch `the result`. `xt run --warnings` and `:warnings` at the prompt print them to standard error; the WebAssembly answer carries a `warnings` list, which `xt.mjs` gives to a `warn` handler or `console.warn`.
 
 Planned additions: `hostInfo(key)` for system information, screen and display queries, clipboard, file dialogs, and the toolkit events interface.
 
@@ -153,7 +156,7 @@ Planned additions: `hostInfo(key)` for system information, screen and display qu
 The maintainer has not decided whether there are two modes. The thinking so far:
 
 - **Lenient** works the way HyperCard did and avoids errors wherever it can: an unassigned variable evaluates to its own name, a missing property is empty, an out-of-range chunk is empty, and so on. Stack authors may **override some built-in syntax** with their own handlers.
-- **Strict** raises errors for those cases. The maintainer's manual change that makes an out-of-range chunk raise `Chunk expression out of range` is the strict behavior.
+- **Strict** raises errors for those cases. **Chunks are settled without a mode** (maintainer, 2026-12-02): an out-of-range chunk reads as empty in every mode and the host gets a warning (`Host::warn`, WRN-1), so a script behaves as in other xTalks and an author can still find the mistake. Warnings may serve other candidates below the same way.
 - In **both** modes, a script may never override the **core language**, nor the standard-library names that the library marks as **protected** (special cases). A conflict is reported as a **reserved error**, and it should be reported when the script is loaded or compiled (when it defines a handler, variable, part, or property with a reserved name), not when it runs.
 - Three tiers of names: **core** (fixed), **protected standard-library** names (declared by library modules, so "dynamically reserved"), and **ordinary standard-library** names (overridable, at least in lenient mode).
 
