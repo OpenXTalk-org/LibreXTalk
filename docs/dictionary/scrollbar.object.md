@@ -3,7 +3,7 @@ name: scrollbar
 type: object
 layer: object model
 status: built
-synonyms: scrollbars
+synonyms: scrollbars, sb, sbs
 rules:
 compat: HyperCard, LiveCode
 platforms: all

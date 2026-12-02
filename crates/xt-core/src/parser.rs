@@ -41,6 +41,8 @@ pub fn parse_script_with(src: &str, known: &[(String, String)]) -> Result<Script
         lenient: true,
         parts,
         space_args: 0,
+        comma_values: false,
+        in_selector: false,
     };
     let mut script = Script {
         handlers: Vec::new(),
@@ -59,13 +61,7 @@ pub fn parse_script_with(src: &str, known: &[(String, String)]) -> Result<Script
             continue;
         }
         // `command` is LiveCode's and OpenXTalk's synonym for `on` (HND-13).
-        if (p.is_word("on")
-            || p.is_word("command")
-            || p.is_word("function")
-            || p.is_word("getprop")
-            || p.is_word("setprop"))
-            && p.word_at(1).is_some()
-        {
+        if p.at_handler_start() {
             script.handlers.push(p.parse_handler()?);
         } else {
             script.main.push(p.parse_statement()?);
@@ -139,6 +135,13 @@ struct Parser {
     /// Inside a space-style argument list, where `f (x)` is two arguments,
     /// not a call (HND-15).
     space_args: usize,
+    /// In an `if` condition, where `tColor is 0,0,0` compares with the
+    /// whole comma list (OPR-5). Off again inside parentheses, brackets,
+    /// and argument lists, where commas separate.
+    comma_values: bool,
+    /// Reading the index of a chunk or object (`line i of ...`, `button i
+    /// of ...`), where `i of` must not read as a property (EXP-10).
+    in_selector: bool,
 }
 
 /// The plural of a kind's name when its definition doesn't give one
@@ -350,13 +353,7 @@ impl Parser {
                     }
                     def.contains.push(self.parse_child_decl()?);
                 }
-            } else if (self.is_word("on")
-                || self.is_word("command")
-                || self.is_word("function")
-                || self.is_word("getprop")
-                || self.is_word("setprop"))
-                && self.word_at(1).is_some()
-            {
+            } else if self.at_handler_start() {
                 def.handlers.push(self.parse_handler()?);
             } else {
                 return Err(self.err_here(
@@ -710,8 +707,28 @@ impl Parser {
 
     // ----- handlers and blocks -------------------------------------------
 
+    /// Does a handler start here? `on`, `command`, `function`, `getProp`,
+    /// or `setProp` and a name; the first three may follow `private`, as in
+    /// LiveCode (HND-19).
+    fn at_handler_start(&self) -> bool {
+        let private = self.is_word("private");
+        let k = usize::from(private);
+        let handler_word = ["on", "command", "function"]
+            .iter()
+            .any(|w| self.is_word_at(k, w))
+            || (!private && (self.is_word("getprop") || self.is_word("setprop")));
+        handler_word && self.word_at(k + 1).is_some()
+    }
+
     fn parse_handler(&mut self) -> Result<HandlerDef, XtError> {
         let line = self.current_line();
+        // `private command f`, `private function f` (HND-19): read and
+        // remembered; the handler is still found along the message path,
+        // because keeping it to its own script isn't built yet.
+        let private = self.is_word("private");
+        if private {
+            self.pos += 1;
+        }
         let is_function = self.is_word("function");
         let prop = if self.is_word("getprop") {
             Some(PropHandler::Get)
@@ -757,6 +774,7 @@ impl Parser {
         self.expect_line_end()?;
         Ok(HandlerDef {
             name,
+            private,
             is_function,
             prop,
             params,
@@ -1033,7 +1051,10 @@ impl Parser {
     /// Returns true as the second value for the block form, whose `end if`
     /// the caller must consume.
     fn parse_if_tail(&mut self) -> Result<(StmtKind, bool), XtError> {
-        let cond = self.parse_expr()?;
+        let saved = std::mem::replace(&mut self.comma_values, true);
+        let cond = self.parse_expr();
+        self.comma_values = saved;
+        let cond = cond?;
         // `then` may start the next line, as LiveCode allows (CTL-13).
         if self.is_newline()
             && matches!(self.tokens.get(self.pos + 1).map(|t| &t.kind), Some(TokenKind::Word(w)) if w.eq_ignore_ascii_case("then"))
@@ -1465,6 +1486,11 @@ impl Parser {
                     names.push((name, init));
                     if self.is_op(",") {
                         self.pos += 1;
+                        // `local a, b,`: a comma at the end of the line
+                        // is left over from editing, and ends the list (VAR-3).
+                        if self.is_line_end() {
+                            break;
+                        }
                         continue;
                     }
                     break;
@@ -2741,6 +2767,13 @@ impl Parser {
     /// Arguments in either style (spec HND-12). In the space style each
     /// argument is a single token. In the comma style each is a full expression.
     fn parse_args(&mut self, closer: Option<&str>) -> Result<Vec<Expr>, XtError> {
+        let saved = std::mem::replace(&mut self.comma_values, false);
+        let out = self.parse_args_inner(closer);
+        self.comma_values = saved;
+        out
+    }
+
+    fn parse_args_inner(&mut self, closer: Option<&str>) -> Result<Vec<Expr>, XtError> {
         let mut args = Vec::new();
         if self.args_done(closer) {
             return Ok(args);
@@ -2811,7 +2844,7 @@ impl Parser {
         if level == LEVELS.len() {
             return self.parse_unary();
         }
-        let mut left = self.parse_binary(level + 1)?;
+        let mut left = self.parse_comparand(level)?;
         loop {
             // `is an array` binds like `is`, the comparison it reads as.
             if level == EQUALITY_LEVEL {
@@ -2848,7 +2881,7 @@ impl Parser {
                 let at = if negate { 2 } else { 1 };
                 if self.is_word("is") && self.is_word_at(at, "within") {
                     self.pos += at + 1;
-                    let rect = self.parse_binary(level + 1)?;
+                    let rect = self.parse_comparand(level)?;
                     left = Expr::Within {
                         point: Box::new(left),
                         rect: Box::new(rect),
@@ -2870,7 +2903,7 @@ impl Parser {
                 break;
             };
             self.pos += width;
-            let right = self.parse_binary(level + 1)?;
+            let right = self.parse_comparand(level)?;
             left = Expr::Binary {
                 op,
                 left: Box::new(left),
@@ -2878,6 +2911,31 @@ impl Parser {
             };
         }
         Ok(left)
+    }
+
+    /// One side of an operator at `level`. At the level of `is` and `=`,
+    /// in an `if` condition, a comma list is one value: `if tColor is
+    /// 0,0,0`, `if x,y is within tRect` (OPR-5).
+    fn parse_comparand(&mut self, level: usize) -> Result<Expr, XtError> {
+        let mut value = self.parse_binary(level + 1)?;
+        while level == EQUALITY_LEVEL
+            && self.comma_values
+            && self.is_op(",")
+            && self.starts_operand(1)
+        {
+            self.pos += 1;
+            let next = self.parse_binary(level + 1)?;
+            value = Expr::Binary {
+                op: BinOp::Concat,
+                left: Box::new(Expr::Binary {
+                    op: BinOp::Concat,
+                    left: Box::new(value),
+                    right: Box::new(Expr::Literal(",".to_string())),
+                }),
+                right: Box::new(next),
+            };
+        }
+        Ok(value)
     }
 
     fn parse_unary(&mut self) -> Result<Expr, XtError> {
@@ -3008,9 +3066,27 @@ impl Parser {
                 if self.space_args == 0
                     && self.is_word_at(1, "of")
                     && self.pos > 0
-                    && known_property_or_function(&w)
+                    && (known_property_or_function(&w) || self.num_count_at(0))
                 {
                     self.pos -= 1; // parse_the steps over the word before the name
+                    return self.parse_the();
+                }
+                // `thumbPos of me`, `imageData of image "a"`: any property
+                // without `the`, when an object follows `of` (EXP-10). A
+                // variable is never followed by `of` and an object, so
+                // nothing else reads this way.
+                if self.lenient
+                    && self.space_args == 0
+                    && self.is_word_at(1, "of")
+                    && self.pos > 0
+                    && !self.in_selector
+                    && !self.after_selector_word()
+                    && !w.eq_ignore_ascii_case("it")
+                    && is_identifier(&w)
+                    && !is_constant(&w)
+                    && self.object_at(2)
+                {
+                    self.pos -= 1;
                     return self.parse_the();
                 }
                 if self.adjacent_paren() || self.spaced_call() {
@@ -3039,8 +3115,10 @@ impl Parser {
                 // group as usual.
                 let saved = self.space_args;
                 self.space_args = 0;
+                let commas = std::mem::replace(&mut self.comma_values, false);
                 let inner = self.parse_value_list();
                 self.space_args = saved;
+                self.comma_values = commas;
                 let inner = inner?;
                 if !self.is_op(")") {
                     return Err(self.err_here("Expected a closing parenthesis here"));
@@ -3056,6 +3134,13 @@ impl Parser {
     /// A literal may run over several lines and may end with a comma; input
     /// that ends inside one is incomplete, so the prompt asks for more.
     fn parse_array_literal(&mut self) -> Result<Expr, XtError> {
+        let saved = std::mem::replace(&mut self.comma_values, false);
+        let out = self.parse_array_literal_inner();
+        self.comma_values = saved;
+        out
+    }
+
+    fn parse_array_literal_inner(&mut self) -> Result<Expr, XtError> {
         self.pos += 1; // `{`
         let mut entries = Vec::new();
         loop {
@@ -3092,6 +3177,13 @@ impl Parser {
 
     /// `[value, ...]` (ARR-9), with the same rules as `{...}`.
     fn parse_list_literal(&mut self) -> Result<Expr, XtError> {
+        let saved = std::mem::replace(&mut self.comma_values, false);
+        let out = self.parse_list_literal_inner();
+        self.comma_values = saved;
+        out
+    }
+
+    fn parse_list_literal_inner(&mut self) -> Result<Expr, XtError> {
         self.pos += 1; // `[`
         let mut items = Vec::new();
         loop {
@@ -3145,6 +3237,13 @@ impl Parser {
     /// One or more `[key]` after a variable name. Each key is a full
     /// expression, so `a[i + 1]` and `a[line 2 of x]` work.
     fn parse_subscripts(&mut self) -> Result<Vec<Expr>, XtError> {
+        let saved = std::mem::replace(&mut self.comma_values, false);
+        let out = self.parse_subscripts_inner();
+        self.comma_values = saved;
+        out
+    }
+
+    fn parse_subscripts_inner(&mut self) -> Result<Vec<Expr>, XtError> {
         let mut keys = Vec::new();
         while self.is_op("[") {
             self.pos += 1;
@@ -3267,7 +3366,8 @@ impl Parser {
         let form = match (after_ask, word.as_str()) {
             (false, "file") => DialogForm::AnswerFile,
             (true, "file") => DialogForm::AskFile,
-            (false, "folder") => DialogForm::AnswerFolder,
+            (false, "folder" | "directory") => DialogForm::AnswerFolder,
+            (false, "files") => DialogForm::AnswerFiles,
             (false, "color" | "colour") => DialogForm::AnswerColor,
             (false, "effect") => DialogForm::AnswerEffect,
             (false, "record") => DialogForm::AnswerRecord,
@@ -3275,7 +3375,10 @@ impl Parser {
         };
         let takes_prompt = matches!(
             form,
-            DialogForm::AnswerFile | DialogForm::AskFile | DialogForm::AnswerFolder
+            DialogForm::AnswerFile
+                | DialogForm::AnswerFiles
+                | DialogForm::AskFile
+                | DialogForm::AnswerFolder
         );
         let next_ok = self.is_line_end_at(1)
             || self.is_word_at(1, "with")
@@ -3306,7 +3409,10 @@ impl Parser {
         self.pos += 1; // the form's word
         let takes_prompt = matches!(
             form,
-            DialogForm::AnswerFile | DialogForm::AskFile | DialogForm::AnswerFolder
+            DialogForm::AnswerFile
+                | DialogForm::AnswerFiles
+                | DialogForm::AskFile
+                | DialogForm::AnswerFolder
         );
         let prompt = if takes_prompt
             && !self.is_line_end_at(0)
@@ -3331,11 +3437,18 @@ impl Parser {
         let mut types = Vec::new();
         // LiveCode's `with type "JSON Files|json|JSON"`, any number of
         // times (DLG-4).
-        while matches!(form, DialogForm::AnswerFile | DialogForm::AskFile) && typed(self) {
+        while matches!(
+            form,
+            DialogForm::AnswerFile | DialogForm::AnswerFiles | DialogForm::AskFile
+        ) && typed(self)
+        {
             self.pos += 2;
             types.push(self.parse_expr()?);
         }
-        if form == DialogForm::AnswerFile && self.is_word("of") && self.is_word_at(1, "type") {
+        if matches!(form, DialogForm::AnswerFile | DialogForm::AnswerFiles)
+            && self.is_word("of")
+            && self.is_word_at(1, "type")
+        {
             self.pos += 2;
             loop {
                 // Level 2 skips `or`, which separates the types here.
@@ -3428,10 +3541,10 @@ impl Parser {
             if follows && is_identifier(&word) && !is_constant(&word) {
                 let sel = if self.is_word_at(1, "id") {
                     self.pos += 2;
-                    ObjSel::Id(Box::new(self.parse_primary()?))
+                    ObjSel::Id(Box::new(self.selector(Self::parse_primary)?))
                 } else {
                     self.pos += 1;
-                    ObjSel::At(Box::new(self.parse_primary()?))
+                    ObjSel::At(Box::new(self.selector(Self::parse_primary)?))
                 };
                 let of = self.parse_object_of()?;
                 return Ok(ObjSpec::Find {
@@ -3463,6 +3576,57 @@ impl Parser {
             return Ok(Some(Box::new(self.parse_object_operand()?)));
         }
         Ok(None)
+    }
+
+    /// Run `parse` for the index of a chunk or object (EXP-10).
+    fn selector<T>(&mut self, parse: impl FnOnce(&mut Self) -> T) -> T {
+        let saved = std::mem::replace(&mut self.in_selector, true);
+        let out = parse(self);
+        self.in_selector = saved;
+        out
+    }
+
+    /// Is the word here the index of a chunk or object, by the words
+    /// before it: `line i`, `button i`, `card id i`, `char 1 to i`
+    /// (EXP-10)?
+    fn after_selector_word(&self) -> bool {
+        let before = |back: usize| -> Option<&str> {
+            let at = self.pos.checked_sub(back)?;
+            match &self.tokens.get(at)?.kind {
+                TokenKind::Word(w) => Some(w.as_str()),
+                _ => None,
+            }
+        };
+        let names_piece = |w: Option<&str>| {
+            w.is_some_and(|w| {
+                chunk_kind_of(w).is_some()
+                    || crate::objects::kind_of_word(w).is_some()
+                    || self.parts.contains_key(&w.to_lowercase())
+                    || w.eq_ignore_ascii_case("id")
+            })
+        };
+        names_piece(before(1))
+            || (before(1).is_some_and(|w| w.eq_ignore_ascii_case("to")) && names_piece(before(3)))
+    }
+
+    /// Does an object start at `offset`? Looks ahead only.
+    fn object_at(&mut self, offset: usize) -> bool {
+        let save = self.pos;
+        self.pos += offset;
+        let found = matches!(self.try_parse_object(), Ok(Some(_)));
+        self.pos = save;
+        found
+    }
+
+    /// `num of lines of x`, `the num of cards`: `num` is `number` where it
+    /// counts chunks, objects, elements, or menu items (EXP-11).
+    fn num_count_at(&self, offset: usize) -> bool {
+        self.is_word_at(offset, "num")
+            && self.is_word_at(offset + 1, "of")
+            && (self.chunk_kind_at(offset + 2).is_some()
+                || matches!(self.kind_or_part_at(offset + 2), Some((_, true, _)))
+                || self.is_word_at(offset + 2, "elements")
+                || self.is_word_at(offset + 2, "menuitems"))
     }
 
     /// At a word, try to read an object: `me`, `the target`, `this card`,
@@ -3534,10 +3698,10 @@ impl Parser {
         if let Some((kind, false, part)) = self.kind_or_part_at(0) {
             let sel = if self.is_word_at(1, "id") && self.starts_selector(2) {
                 self.pos += 2;
-                Some(ObjSel::Id(Box::new(self.parse_primary()?)))
+                Some(ObjSel::Id(Box::new(self.selector(Self::parse_primary)?)))
             } else if self.starts_selector(1) {
                 self.pos += 1;
-                Some(ObjSel::At(Box::new(self.parse_primary()?)))
+                Some(ObjSel::At(Box::new(self.selector(Self::parse_primary)?)))
             } else {
                 None
             };
@@ -3572,11 +3736,11 @@ impl Parser {
         if let Some(kind) = self.chunk_kind_at(0) {
             let start = self.pos;
             self.pos += 1;
-            let sel = match self.parse_expr() {
+            let sel = match self.selector(Self::parse_expr) {
                 Ok(first) => {
                     if self.is_word("to") {
                         self.pos += 1;
-                        match self.parse_expr() {
+                        match self.selector(Self::parse_expr) {
                             Ok(last) => Some(ChunkSel::Range(Box::new(first), Box::new(last))),
                             Err(_) => None,
                         }
@@ -3655,6 +3819,9 @@ impl Parser {
             if canonical != w.to_lowercase() {
                 self.tokens[self.pos].kind = TokenKind::Word(canonical);
             }
+        }
+        if self.num_count_at(0) {
+            self.tokens[self.pos].kind = TokenKind::Word("number".to_string());
         }
         if self.ordinal_at(0).is_some() && self.chunk_kind_at(1).is_some() {
             return self.parse_ordinal_chunk();

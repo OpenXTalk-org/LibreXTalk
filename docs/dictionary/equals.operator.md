@@ -4,7 +4,7 @@ type: operator
 layer: core syntax, engine
 status: built
 synonyms: is
-rules:
+rules: OPR-5
 compat: HyperCard, LiveCode
 platforms: all
 ---
@@ -19,14 +19,21 @@ True if two values are equal: as numbers if both are numbers, otherwise as text 
 <value> = <value>
 ```
 
+## Description
+
+In an `if` condition, a comma list on either side of `is`, `=`, `<>`, or `is within` is one value, as old scripts write it: `if tColor is 0,0,0 then`, `if x,y is within tRect then` (OPR-5). Inside parentheses and argument lists, commas still separate.
+
 ## Examples
 
 ```xtalk
 put 2 = 2.0
 put "Abc" is "aBC"
+put "0,0,0" into tColor
+if tColor is 0,0,0 then put "black"
 ```
 
 ```output
 true
 true
+black
 ```

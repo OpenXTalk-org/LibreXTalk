@@ -2008,7 +2008,10 @@ impl Interpreter {
                 // written by the script (URL-3).
                 let grants = matches!(
                     form,
-                    DialogForm::AnswerFile | DialogForm::AskFile | DialogForm::AnswerFolder
+                    DialogForm::AnswerFile
+                        | DialogForm::AnswerFiles
+                        | DialogForm::AskFile
+                        | DialogForm::AnswerFolder
                 );
                 match host.choose(&request) {
                     Pending::Ready(choice) => {
@@ -5309,9 +5312,12 @@ impl Interpreter {
     }
 
     /// Remember a path the person chose in a file dialog (URL-3).
+    /// Every line is a path: `answer files` gives several (DLG-9).
     fn grant(&mut self, path: Option<&str>) {
-        if let Some(p) = path.map(str::trim).filter(|p| !p.is_empty()) {
-            self.granted.push(p.trim_end_matches('/').to_string());
+        for p in path.unwrap_or("").lines().map(str::trim) {
+            if !p.is_empty() {
+                self.granted.push(p.trim_end_matches('/').to_string());
+            }
         }
     }
 

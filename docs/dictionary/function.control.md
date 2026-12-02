@@ -4,7 +4,7 @@ type: control
 layer: core syntax
 status: built
 synonyms:
-rules: LIB-3
+rules: LIB-3, HND-19
 compat: HyperCard, LiveCode
 platforms: all
 ---
@@ -16,13 +16,15 @@ Defines a function handler, which returns a value.
 ## Syntax
 
 ```syntax
-function <name> [<param> [, <param> ...]]
+[private] function <name> [<param> [, <param> ...]]
   <statements>
   return <value>
 end <name>
 ```
 
 ## Description
+
+`private function` is read as in LiveCode, but not enforced yet (HND-19, see [`on`](on.control.md)).
 
 Call it as `name(args)`. A function with no parameters can also be read as `the name`.
 

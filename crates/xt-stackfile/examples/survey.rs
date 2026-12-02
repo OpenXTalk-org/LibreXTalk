@@ -7,6 +7,11 @@
 //! error message starts with TEXT, for working out what a group of errors
 //! needs. Only for looking at locally: don't copy them into the project.
 //!
+//! `SURVEY_FAILED=1` also prints, to standard error, `FAILED <id>` for each
+//! script that doesn't compile, where the id is a hash of its text. Sort
+//! and compare the lists of two runs (`comm -13 old new`) to find scripts
+//! a parser change broke, which the totals alone can hide.
+//!
 //! `--skip NAME` leaves out every folder named NAME, or ending in NAME when
 //! it starts with `*` (`--skip Toolset --skip '*.app'`): an IDE's own
 //! stacks, or source checkouts that must not be read (CLEANROOM.md).
@@ -120,6 +125,9 @@ fn main() {
                 }
                 Err(e) => {
                     failed_scripts += 1;
+                    if std::env::var("SURVEY_FAILED").is_ok() {
+                        eprintln!("FAILED {:016x}", hash(text.as_bytes()));
+                    }
                     let entry = errors.entry(normalize(&e.message)).or_default();
                     entry.0 += 1;
                     entry.1.insert(index);

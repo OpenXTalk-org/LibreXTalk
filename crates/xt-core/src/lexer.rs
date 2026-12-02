@@ -144,12 +144,16 @@ fn lex_line(
             let text: String = chars[body_start..i].iter().collect();
             i += 1; // skip the closing quote
             push(tokens, TokenKind::Str(text), line, start, i);
-        } else if c.is_alphabetic() || c == '_' {
+        } else if c.is_alphabetic() || c == '_' || name_symbol(c) {
             // A dot between letters continues the word, as in LiveCode
             // library handler names: `VersionControl.Merge` (LEX-12).
+            // Symbols such as `∆` belong to names (`∆x`), and a `?` may
+            // end or join one (`tSuccess?`), as old scripts write (LEX-13).
             while i < chars.len()
                 && (chars[i].is_alphanumeric()
                     || chars[i] == '_'
+                    || chars[i] == '?'
+                    || name_symbol(chars[i])
                     || (chars[i] == '.' && chars.get(i + 1).is_some_and(|c| c.is_alphabetic())))
             {
                 i += 1;
@@ -208,6 +212,13 @@ fn lex_line(
         }
     }
     Ok(false)
+}
+
+/// A character outside ASCII that can be part of a name, as `∆` in `∆x`
+/// (LEX-13): anything that isn't space, an operator (`≤`, `≥`, `≠`), the
+/// continuation mark `¬`, or a typographic quote.
+fn name_symbol(c: char) -> bool {
+    !c.is_ascii() && !c.is_whitespace() && !"≤≥≠¬“”‘’«»".contains(c)
 }
 
 /// After a `\` that continues a line: nothing but spaces, or spaces and a

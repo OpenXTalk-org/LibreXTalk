@@ -4,7 +4,7 @@ type: control
 layer: core syntax
 status: built
 synonyms: command
-rules:
+rules: HND-13, HND-16, HND-17, HND-19
 compat: HyperCard, LiveCode
 platforms: all
 ---
@@ -16,7 +16,7 @@ Defines a command handler: what happens when a message of that name arrives.
 ## Syntax
 
 ```syntax
-on <name> [[@]<param> [, [@]<param> ...]]
+[private] on <name> [[@]<param> [, [@]<param> ...]]
   <statements>
 end <name>
 ```
@@ -24,6 +24,8 @@ end <name>
 ## Description
 
 `command` is a synonym for `on`, as in LiveCode and OpenXTalk: `command greet pName ... end greet` (HND-13).
+
+`private command greet` and `private function f` mark a handler as meant only for the script it is in, as in LiveCode (HND-19). libreXTalk reads the mark and remembers it, but does not enforce it yet: a private handler is still found along the message path like any other.
 
 A parameter written `@pName` is a **reference parameter** (HND-16). When the caller passes a variable, the handler's final value of the parameter is written back into that variable when the handler returns. This is copy in and copy out, which differs from LiveCode's true reference only if the handler also reaches the same variable as a global. Any other argument, such as a number or an expression, is passed as an ordinary value. The same works for `function` handlers.
 
