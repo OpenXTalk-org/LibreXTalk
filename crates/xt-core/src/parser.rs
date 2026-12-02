@@ -165,6 +165,27 @@ pub fn default_plural(name: &str) -> String {
     format!("{name}s")
 }
 
+/// Does the script define a command handler of this name (`on name`,
+/// `command name`, or `private command name`, at the start of a line)?
+/// A few commands step aside for a script's own handler (SEL-7).
+fn defines_command(tokens: &[Token], name: &str) -> bool {
+    let word = |i: usize| match tokens.get(i).map(|t| &t.kind) {
+        Some(TokenKind::Word(w)) => Some(w.as_str()),
+        _ => None,
+    };
+    (0..tokens.len()).any(|i| {
+        let line_start = i == 0 || matches!(tokens[i - 1].kind, TokenKind::Newline);
+        let mut j = i;
+        if line_start && word(j).is_some_and(|w| w.eq_ignore_ascii_case("private")) {
+            j += 1;
+        }
+        line_start
+            && word(j)
+                .is_some_and(|w| w.eq_ignore_ascii_case("on") || w.eq_ignore_ascii_case("command"))
+            && word(j + 1).is_some_and(|w| w.eq_ignore_ascii_case(name))
+    })
+}
+
 /// The kinds a script defines: each `part <Name> [plural <Word>]` at the
 /// start of a line, with its plural.
 fn defined_parts(tokens: &[Token]) -> Vec<(String, String)> {
@@ -2387,6 +2408,23 @@ impl Parser {
                 Ok(StmtKind::Find { mode, text, field })
             }
             // `beep` or `beep 3` (SND-1).
+            // `type "hello" [with commandKey]`: HyperCard's typing into
+            // the selection, the same as `put ... into the selection`
+            // (SEL-7). Modifier keys are read and set aside for now.
+            "type" if !self.is_line_end_at(1) && !defines_command(&self.tokens, "type") => {
+                self.pos += 1;
+                let value = self.parse_expr()?;
+                if self.is_word("with") {
+                    self.pos += 1;
+                    while !self.is_line_end() {
+                        self.pos += 1;
+                    }
+                }
+                Ok(StmtKind::PutSelection {
+                    value,
+                    placement: Placement::Into,
+                })
+            }
             "beep" => {
                 self.pos += 1;
                 if self.is_line_end() {
@@ -2723,6 +2761,22 @@ impl Parser {
                         menu,
                         value,
                     }));
+                }
+                // `set the scroll fld "Log" to 0`: the `of` left out (TOL-2).
+                if self.lenient && !self.is_word("of") && !self.is_word("to") {
+                    let save = self.pos;
+                    if let Ok(Some(target)) = self.try_parse_object() {
+                        if self.is_word("to") {
+                            self.pos += 1;
+                            let value = self.parse_value_list()?;
+                            return Ok(StmtKind::SetObjProp {
+                                prop,
+                                target,
+                                value,
+                            });
+                        }
+                    }
+                    self.pos = save;
                 }
                 if self.is_word("of") {
                     self.pos += 1;
@@ -3294,6 +3348,34 @@ impl Parser {
                     };
                     continue;
                 }
+                // `is [not] among the keys of a`: one of its keys, as in
+                // LiveCode (OPR-6); keys are lines of `the keys of a`.
+                if self.is_word("is")
+                    && self.is_word_at(at, "among")
+                    && self.is_word_at(at + 1, "the")
+                    && self.is_word_at(at + 2, "keys")
+                    && self.is_word_at(at + 3, "of")
+                {
+                    self.pos += at + 4;
+                    let array = self.parse_binary(level + 1)?;
+                    left = Expr::Among {
+                        needle: Box::new(left),
+                        kind: ChunkKind::Line,
+                        haystack: Box::new(Expr::Keys(Box::new(array))),
+                        negate,
+                    };
+                    continue;
+                }
+                // `if tList not empty`: the `is` left out (TOL-11).
+                if self.lenient && self.is_word("not") && self.is_word_at(1, "empty") {
+                    self.pos += 2;
+                    left = Expr::Binary {
+                        op: BinOp::Ne,
+                        left: Box::new(left),
+                        right: Box::new(Expr::Literal(String::new())),
+                    };
+                    continue;
+                }
                 // `is [not] within <rect>` (OPR-4)
                 let negate = self.is_word_at(1, "not");
                 let at = if negate { 2 } else { 1 };
@@ -3430,9 +3512,14 @@ impl Parser {
                         && self.word_at(0).is_some_and(is_identifier)
                         && !self.word_at(0).is_some_and(is_constant)
                     {
-                        let name = self.take_word()?;
+                        // An element too: `there is not a sServers[tPort]`.
+                        let value = if self.is_op_at(1, "[") {
+                            self.parse_primary()?
+                        } else {
+                            Expr::Var(self.take_word()?)
+                        };
                         return Ok(Expr::ThereIs {
-                            spec: ObjSpec::Value(Box::new(Expr::Var(name))),
+                            spec: ObjSpec::Value(Box::new(value)),
                             negate,
                         });
                     }
@@ -4203,10 +4290,17 @@ impl Parser {
             }
             return Ok(None);
         }
-        // `first card`, `next card`, `last button`
+        // `first card`, `next card`, `last button`; `last bg field`, with
+        // HyperCard's card or background prefix (OBJ-21).
         if let Some(sel) = self.object_ordinal_at(0) {
-            if let Some((kind, false, part)) = self.kind_or_part_at(1) {
-                self.pos += 2;
+            let prefix = usize::from(
+                matches!(
+                    self.object_kind_at(1),
+                    Some((ObjKind::Card | ObjKind::Background, false))
+                ) && matches!(self.object_kind_at(2), Some((k, false)) if crate::objects::is_control(k)),
+            );
+            if let Some((kind, false, part)) = self.kind_or_part_at(1 + prefix) {
+                self.pos += 2 + prefix;
                 let of = self.parse_object_of()?;
                 return Ok(Some(ObjSpec::Find {
                     kind,

@@ -8959,3 +8959,56 @@ fn a_language_can_be_named_in_quotes() {
         .unwrap_err();
     assert!(!err.message.contains("Unknown language"), "{}", err.message);
 }
+
+#[test]
+fn among_the_keys_and_lenient_slips() {
+    // OPR-6, TOL-11, TOL-2 for set, OBJ-21 after an ordinal, TOL-7 for
+    // elements.
+    let out = run(r#"
+put {"a":1} into t
+put "a" is among the keys of t
+put "b" is not among the keys of t
+put empty into e
+if e not empty then put "full" else put "empty"
+create field "f"
+create field "h"
+set the scroll fld "f" to 10
+put the scroll of fld "f"
+set name of last bg field to "g"
+put the short name of fld 2
+put {} into s
+if there is not a s["x"] then put "none"
+put the long id of this card into s["x"]
+if there is a s["x"] then put "found"
+"#);
+    assert_eq!(
+        out,
+        vec!["true", "true", "empty", "10", "g", "none", "found"]
+    );
+}
+
+#[test]
+fn type_puts_text_into_the_selection() {
+    // SEL-7.
+    let out = run(r#"
+create field "f"
+put "ac" into fld "f"
+select after char 1 of fld "f"
+type "b"
+type "!" with shiftKey
+put fld "f"
+"#);
+    assert_eq!(out, vec!["ab!c"]);
+}
+
+#[test]
+fn a_scripts_own_type_handler_wins() {
+    // SEL-7: `type` steps aside for a handler the script defines.
+    let out = run(r#"
+on type pWhat
+  put "mine:" & pWhat
+end type
+type "x"
+"#);
+    assert_eq!(out, vec!["mine:x"]);
+}
