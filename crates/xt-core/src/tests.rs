@@ -740,6 +740,70 @@ set the script of button "OK" to "on mouseUp" & return & "end mouseUp" & return 
 }
 
 #[test]
+fn private_handlers_are_only_for_their_own_script() {
+    // HND-19, as observed in OpenXTalk Beyond.
+    let setup = r#"create button "b"
+put "private command foo" & return & "put 1" & return & "end foo" & return into s
+put "private function secret" & return & "return 2" & return & "end secret" & return after s
+"#;
+    // Its own script can call it, also from `do` and `value`.
+    let own = r#"put "on runIt" & return & "foo" & return & "put secret()" & return after s
+put "do " & quote & "foo" & quote & return & "put value(" & quote & "secret()" & quote & ")" & return & "end runIt" after s
+set the script of button "b" to s
+send "runIt" to button "b""#;
+    assert_eq!(run(&format!("{setup}{own}")), vec!["1", "2", "1", "2"]);
+    // `send` and `dispatch` don't find it, even to `me`.
+    let sent = r#"put "on runIt" & return & "dispatch " & quote & "foo" & quote & " to me" & return & "put it" & return after s
+put "send " & quote & "foo" & quote & " to me" & return & "end runIt" after s
+set the script of button "b" to s
+try
+send "runIt" to button "b"
+catch e
+put e
+end try"#;
+    assert_eq!(
+        run(&format!("{setup}{sent}")),
+        vec!["unhandled", "Can't understand \"foo\""]
+    );
+    // A call from further along skips the card's private one and finds the
+    // stack's.
+    let skipped = r#"set the script of this card to s
+set the script of this stack to "on foo" & return & "put 3" & return & "end foo"
+set the script of button "b" to "on runIt" & return & "foo" & return & "end runIt"
+send "runIt" to button "b""#;
+    assert_eq!(run(&format!("{setup}{skipped}")), vec!["3"]);
+}
+
+#[test]
+fn private_handlers_in_parts_and_loaded_source() {
+    // HND-19: a part definition is a script of its own.
+    let script = r#"part Counter
+  private command foo
+    put "part"
+  end foo
+  on runIt
+    foo
+  end runIt
+end part
+private command foo
+  put "loaded"
+end foo
+create Counter "c"
+set the script of Counter "c" to "on own" & return & "foo" & return & "end own"
+send "runIt" to Counter "c"
+foo
+try
+  send "own" to Counter "c"
+catch e
+  put e
+end try"#;
+    assert_eq!(
+        run(script),
+        vec!["part", "loaded", "Can't understand \"foo\""]
+    );
+}
+
+#[test]
 fn out_of_range_reads_warn_the_host_and_leave_the_result_alone() {
     // WRN-1: the warning goes to the host, never into `the result`.
     let script = r#"

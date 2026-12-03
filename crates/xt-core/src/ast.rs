@@ -766,7 +766,7 @@ pub enum StmtKind {
 #[derive(Debug, Clone, PartialEq)]
 pub struct HandlerDef {
     pub name: String,
-    /// Declared `private` (HND-19). Not enforced yet.
+    /// Declared `private` (HND-19): only its own script can call it.
     pub private: bool,
     pub is_function: bool,
     /// `getProp` or `setProp` (PRP-5), else `None` for `on` and `function`.

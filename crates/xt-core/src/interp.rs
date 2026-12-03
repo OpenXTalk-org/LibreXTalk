@@ -873,6 +873,9 @@ struct Frame {
     job: Option<shell::Job>,
     /// The object whose script this handler is in, if any (`me`).
     me: Option<ObjId>,
+    /// The part definition the running code is in (PRT-5), if any. With
+    /// `me`, it says which script the code belongs to (HND-19).
+    part: Option<Rc<str>>,
     /// The object the message was first sent to (`the target`).
     target: Option<ObjId>,
     /// For a `getProp` or `setProp` handler: which property of which
@@ -921,6 +924,7 @@ impl Frame {
         locals: HashMap<String, Value>,
     ) -> Self {
         Frame {
+            part: handler.part.clone(),
             handler,
             pc: 0,
             locals,
@@ -1160,7 +1164,8 @@ impl Interpreter {
         }
         // Backwards, so the first of two with the same name stays (HND-20).
         for def in script.handlers.iter().rev() {
-            let handler = compile_handler(&def.name, &def.params, &def.body);
+            let mut handler = compile_handler(&def.name, &def.params, &def.body);
+            handler.private = def.private;
             self.handlers.insert(def.key(), Rc::new(handler));
         }
         self.check_duplicates(&script, "this script");
@@ -3445,11 +3450,12 @@ impl Interpreter {
             Some(start) => self.find_handler(start, key, None),
             None => self.loose_or_library(key),
         };
-        let found = if wants_value {
-            find(&function_key(name))
+        let key = if wants_value {
+            function_key(name)
         } else {
-            find(name)
+            name.to_lowercase()
         };
+        let found = self.own_private(&key).or_else(|| find(&key));
         // `the NAME` with no handler NAME: a `getProp NAME` handler (PRP-7).
         if found.is_none() && wants_value && args.is_empty() {
             let key = handler_key(name, Some(PropHandler::Get));
@@ -3520,6 +3526,7 @@ impl Interpreter {
                     self.push_borrowing_frame(handler, true)?;
                     if let Some(obj) = context {
                         self.frame_mut().me = Some(obj);
+                        self.frame_mut().part = None;
                     }
                     return Ok(());
                 }
@@ -3654,8 +3661,24 @@ impl Interpreter {
         Ok(())
     }
 
+    /// The private handler `key` of the script the running code is in
+    /// (HND-19). Only calls look here: `send`, `dispatch`, and the engine's
+    /// own messages never find a private handler, even one's own.
+    fn own_private(&self, key: &str) -> Option<(Option<ObjId>, Rc<Handler>)> {
+        let frame = self.frames.last()?;
+        let handlers = match (frame.me, &frame.part) {
+            (Some(_), Some(part)) => &self.world.parts.get(&**part)?.handlers,
+            (Some(me), None) => &self.world.get(me)?.handlers,
+            // The standard library is not part of the loaded source.
+            (None, _) if frame.handler.trusted => return None,
+            (None, _) => &self.handlers,
+        };
+        let handler = handlers.get(key).filter(|h| h.private)?;
+        Some((frame.me, Rc::clone(handler)))
+    }
+
     /// Look for a handler along the path from `start`, then among the
-    /// engine-level handlers. With `after`, the search begins after that object.
+    /// engine-level handlers. Private handlers are skipped (HND-19). With `after`, the search begins after that object.
     fn find_handler(
         &self,
         start: ObjId,
@@ -3677,6 +3700,10 @@ impl Interpreter {
         after: Option<(ObjId, usize)>,
     ) -> Option<(Option<ObjId>, Rc<Handler>)> {
         let lname = name.to_lowercase();
+        // The handler in one table, unless it is private.
+        let public = |table: Option<&HashMap<String, Rc<Handler>>>| {
+            table?.get(&lname).filter(|h| !h.private).cloned()
+        };
         let path = self.world.path(start);
         let (from, first_stop) = match after {
             Some((a, stop)) => match path.iter().position(|o| *o == a) {
@@ -3688,14 +3715,14 @@ impl Interpreter {
         for (n, &obj) in path.iter().enumerate().skip(from) {
             let first = if n == from { first_stop } else { 0 };
             if first == 0 {
-                if let Some(handler) = self.world.get(obj).and_then(|o| o.handlers.get(&lname)) {
-                    return Some((Some(obj), Rc::clone(handler)));
+                if let Some(handler) = public(self.world.get(obj).map(|o| &o.handlers)) {
+                    return Some((Some(obj), handler));
                 }
             }
             for (k, def) in self.world.part_chain(obj).iter().enumerate() {
                 if k + 1 >= first {
-                    if let Some(handler) = def.handlers.get(&lname) {
-                        return Some((Some(obj), Rc::clone(handler)));
+                    if let Some(handler) = public(Some(&def.handlers)) {
+                        return Some((Some(obj), handler));
                     }
                 }
             }
@@ -3703,8 +3730,8 @@ impl Interpreter {
         // Stacks in use as libraries (LIB-7), most recent first, with
         // `me` the library stack.
         for &lib in self.using.iter().rev() {
-            if let Some(handler) = self.world.get(lib).and_then(|o| o.handlers.get(&lname)) {
-                return Some((Some(lib), Rc::clone(handler)));
+            if let Some(handler) = public(self.world.get(lib).map(|o| &o.handlers)) {
+                return Some((Some(lib), handler));
             }
         }
         self.loose_or_library(&lname)
@@ -3850,7 +3877,9 @@ impl Interpreter {
             let mut handlers = HashMap::new();
             // Backwards, so the first of two stays (HND-20).
             for h in def.handlers.iter().rev() {
-                let handler = compile_handler(&h.name, &h.params, &h.body);
+                let mut handler = compile_handler(&h.name, &h.params, &h.body);
+                handler.private = h.private;
+                handler.part = Some(Rc::from(lower.as_str()));
                 handlers.insert(h.key(), Rc::new(handler));
             }
             built.push(Rc::new(PartDef {
@@ -4084,6 +4113,7 @@ impl Interpreter {
         let lname = name.to_lowercase();
         self.handlers
             .get(&lname)
+            .filter(|h| !h.private)
             .or_else(|| self.library.get(&lname))
             .map(|h| (None, Rc::clone(h)))
     }
@@ -4863,7 +4893,7 @@ impl Interpreter {
                 .filter(|n| !def.params.iter().any(|p| p.eq_ignore_ascii_case(n)))
                 .cloned()
                 .collect();
-            let handler = if names.is_empty() {
+            let mut handler = if names.is_empty() {
                 compile_handler(&def.name, &def.params, &def.body)
             } else {
                 let mut body = vec![Stmt {
@@ -4873,6 +4903,7 @@ impl Interpreter {
                 body.extend(def.body.iter().cloned());
                 compile_handler(&def.name, &def.params, &body)
             };
+            handler.private = def.private;
             table.insert(def.key(), Rc::new(handler));
         }
         let which = self.world.name_form(id, "name").unwrap_or_default();
@@ -6184,9 +6215,11 @@ impl Interpreter {
         let locals = std::mem::take(&mut caller.locals);
         let globals = std::mem::take(&mut caller.globals);
         let (me, target, args) = (caller.me, caller.target, caller.args.clone());
+        let part = caller.part.clone();
         let mut frame = Frame::new(Rc::new(handler), false, wants_value, locals);
         frame.globals = globals;
         frame.me = me;
+        frame.part = part;
         frame.target = target;
         frame.args = args;
         frame.borrows = true;

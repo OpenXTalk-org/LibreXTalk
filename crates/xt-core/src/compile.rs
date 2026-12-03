@@ -484,6 +484,11 @@ pub struct Handler {
     /// A standard library handler (LIB-4): it may call `hostInfo`, and its
     /// line numbers belong to the library, not to the script being run.
     pub trusted: bool,
+    /// Declared `private` (HND-19): found only by calls from its own script.
+    pub private: bool,
+    /// The part definition it belongs to (PRT-5), by lowercase name; `None`
+    /// for a handler in an object's script or in loaded source.
+    pub part: Option<Rc<str>>,
 }
 
 /// The variable each argument names, if any (HND-16).
@@ -517,6 +522,8 @@ pub fn compile_handler(name: &str, params: &[String], body: &[Stmt]) -> Handler 
         code: c.code,
         lines: c.lines,
         trusted: false,
+        private: false,
+        part: None,
     }
 }
 

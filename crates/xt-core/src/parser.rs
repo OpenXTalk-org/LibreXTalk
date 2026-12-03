@@ -898,9 +898,8 @@ impl Parser {
 
     fn parse_handler(&mut self) -> Result<HandlerDef, XtError> {
         let line = self.current_line();
-        // `private command f`, `private function f` (HND-19): read and
-        // remembered; the handler is still found along the message path,
-        // because keeping it to its own script isn't built yet.
+        // `private command f`, `private function f` (HND-19): only code in
+        // the same script can call it.
         let private = self.is_word("private");
         if private {
             self.pos += 1;

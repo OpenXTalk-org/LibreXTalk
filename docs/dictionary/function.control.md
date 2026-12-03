@@ -24,7 +24,7 @@ end <name>
 
 ## Description
 
-`private function` is read as in LiveCode, but not enforced yet (HND-19, see [`on`](on.control.md)).
+A `private function` can only be called from its own script (HND-19, see [`on`](on.control.md)).
 
 A function can have the same name as a command, and neither can be called as the other (HND-21). Of two functions with the same name in one script, the first is used, and there is a warning (HND-20, see [`on`](on.control.md)).
 
