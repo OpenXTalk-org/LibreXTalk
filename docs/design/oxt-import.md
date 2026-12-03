@@ -114,3 +114,13 @@ With these, 289 of the 343 stack files on the maintainer's Mac open; most of the
 1. With the bits known: read the stack, cards (`OT_PTR` lists), groups and backgrounds, buttons, fields (plain text first, style runs noted as not kept), scrollbars, images (embedded PNG, GIF, and JPEG kept as they are), graphics, players, audio and video clips, custom property sets, and the font table. Each with notes for what isn't kept: EPS, magnify and color palettes, widgets without a libreXTalk kind, behaviors, styled text, substacks (until libreXTalk has them).
 2. Map OXT's model onto ours: a card may show several shared groups in OXT and one background here, so the first shared group becomes the background and the rest are noted (or the model grows; CLAUDE.md 5.17).
 3. Export (5.12): the capability matrix, and writing REVO7000, with a warning before saving what will be lost.
+
+## Observed in real stacks (2026-12-03), OXT-12
+
+From the maintainer's collection of `.rev` files (formats MetaCard 2.4 to 8100):
+
+- **Decorations bit 5 (`0x20`)** means a custom window shape: the `u32` image id follows.
+- **Palette pictures:** up to 8 colors, one run-length plane per color, one bit a pixel. More colors: one run of palette numbers, 4 bits a pixel up to 16 colors, else 8. Rows are padded to 4 bytes, and the first pixel is in the high bits. The mask has the same form, with a bit set where the picture shows. They are kept as PNG pictures.
+- **A password-protected substack** (record 22) is left out with any after it; the mainstack still opens.
+- **Ids used twice in one stack** happen; the later object gets a new id, with a note.
+- A **color palette** object (record 17) becomes a plain part.

@@ -490,6 +490,75 @@ fn binary_headers_are_read_and_refused_with_clear_reasons() {
         .contains("file transfer"));
 }
 
+/// A small binary stack: its flags, its tail after the icon id, and what
+/// follows the stack's own fields.
+fn small_binary_stack(flags: u32, tail: &[u8], rest: &[u8]) -> Vec<u8> {
+    let mut b = b"REVO7000\x01\x02\0\0\x03".to_vec();
+    b.extend(binary_header(1, flags));
+    b.extend([0; 8]); // two empty strings and the icon id
+    b.extend(tail);
+    b.extend([0; 4]); // externals and the font table, both empty
+    b.extend(rest);
+    b
+}
+
+/// An object's common header: an id and flags, and nothing else set.
+fn binary_header(id: u32, flags: u32) -> Vec<u8> {
+    let mut b = id.to_be_bytes().to_vec();
+    b.extend([0, 0]); // no name
+    b.extend(flags.to_be_bytes());
+    b.extend([0; 15]); // colors, patterns, rect, and the restrictions byte
+    b
+}
+
+#[test]
+fn a_window_shape_is_read_past_and_noted() {
+    // OXT-12: decorations bit 5 adds the shape's image id.
+    let bytes = small_binary_stack(1 << 21, &[0, 0x20, 0, 0, 3, 0xFC], &[0]);
+    let stack = decode(&bytes).unwrap();
+    assert_eq!(stack.notes, ["A window's custom shape isn't kept"]);
+}
+
+#[test]
+fn a_password_protected_substack_leaves_the_mainstack_readable() {
+    // OXT-12
+    let stack = decode(&small_binary_stack(0, &[], &[22, 1, 2, 3])).unwrap();
+    assert!(
+        stack.notes[0].contains("password-protected"),
+        "{:?}",
+        stack.notes
+    );
+}
+
+#[test]
+fn repeated_ids_in_an_imported_stack_are_made_unique() {
+    // OXT-12: two cards with the same id, and one with none.
+    let mut cards = Vec::new();
+    for id in [5, 5, 0] {
+        cards.push(4);
+        cards.extend(binary_header(id, 0));
+    }
+    cards.push(0);
+    let stack = decode(&small_binary_stack(0, &[], &cards)).unwrap();
+    let ids: Vec<i64> = stack.children.iter().map(|c| c.id).collect();
+    assert_eq!(ids, [5, 6, 7]);
+    assert!(
+        stack.notes[0].starts_with("2 object(s)"),
+        "{:?}",
+        stack.notes
+    );
+}
+
+#[test]
+fn files_that_are_not_stacks_are_named_for_what_they_are() {
+    let says = |bytes: &[u8]| decode(bytes).unwrap_err().message;
+    assert!(says(b"\0\0\x08\0STAK\xFF\xFF").contains("HyperCard"));
+    assert!(says(b"\0\x05\x16\x07\0\x02").contains("extra information"));
+    let mut lossy = small_binary_stack(0, &[], &[4]);
+    lossy.extend("\u{FFFD}\u{FFFD}".bytes());
+    assert!(says(&lossy).contains("saved it as text"));
+}
+
 #[test]
 fn typed_values_decode_to_text_data_and_arrays() {
     use crate::oxt::{read_typed_value, Reader};
