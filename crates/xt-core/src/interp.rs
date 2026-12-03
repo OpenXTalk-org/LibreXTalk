@@ -16,7 +16,7 @@ use std::time::Duration;
 use crate::ast::PartDefAst;
 use crate::ast::{
     handler_key, BinOp, ChunkKind, ClipKind, DialogForm, EachWhat, Expr, FindMode, ItemProp,
-    ObjKind, Ordinal, Placement, PropHandler, SortType, StmtKind, TypeCheck, WaitUnit,
+    ObjKind, Ordinal, Placement, PropHandler, SortType, Stmt, StmtKind, TypeCheck, WaitUnit,
 };
 pub use crate::ast::{CountUnit, LaunchKind, OpenMode};
 use crate::builtins;
@@ -4780,14 +4780,20 @@ impl Interpreter {
         // Outside its handlers, an object's script may only declare
         // script locals, with literal first values (VAR-2), and constants
         // (CST-1), which the parser has already put in place.
+        // A `global` there declares its names for the handlers below (VAR-4).
         let mut script_locals = HashMap::new();
+        let mut script_globals = Vec::new();
         for stmt in &script.main {
             if matches!(stmt.kind, StmtKind::Nothing) {
                 continue;
             }
+            if let StmtKind::Global(names) = &stmt.kind {
+                script_globals.push((stmt.line, names));
+                continue;
+            }
             let StmtKind::Local(names) = &stmt.kind else {
                 return Err(XtError::new(
-                    "An object's script can only contain handlers, local declarations, and constants",
+                    "An object's script can only contain handlers, local and global declarations, and constants",
                 ));
             };
             for (name, init) in names {
@@ -4818,7 +4824,25 @@ impl Interpreter {
         }
         let mut table = HashMap::new();
         for def in &script.handlers {
-            let handler = compile_handler(&def.name, &def.params, &def.body);
+            // The script's globals are declared first, so the handler's own
+            // `local` of the same name still hides one; so does a parameter.
+            let names: Vec<String> = script_globals
+                .iter()
+                .filter(|(line, _)| *line <= def.line)
+                .flat_map(|(_, names)| names.iter())
+                .filter(|n| !def.params.iter().any(|p| p.eq_ignore_ascii_case(n)))
+                .cloned()
+                .collect();
+            let handler = if names.is_empty() {
+                compile_handler(&def.name, &def.params, &def.body)
+            } else {
+                let mut body = vec![Stmt {
+                    line: def.line,
+                    kind: StmtKind::Global(names),
+                }];
+                body.extend(def.body.iter().cloned());
+                compile_handler(&def.name, &def.params, &body)
+            };
             table.insert(def.key(), Rc::new(handler));
         }
         match self.world.get_mut(id) {

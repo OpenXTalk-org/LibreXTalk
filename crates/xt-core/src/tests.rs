@@ -4544,7 +4544,7 @@ send peek to button "B"
 fn an_object_script_may_hold_only_handlers_and_locals() {
     let err = run_err("create button \"B\"\nset the script of button \"B\" to \"put 1\"");
     assert!(
-        err.message.contains("local declarations"),
+        err.message.contains("local and global declarations"),
         "{}",
         err.message
     );
@@ -9021,6 +9021,29 @@ do "put " & quote & 1, 2, 3 & quote
     };
     assert!(script("on a; end a; */; on b; end b").is_ok());
     assert!(script("on a; */; end a").is_err());
+}
+
+#[test]
+fn a_global_outside_the_handlers_is_for_those_below() {
+    // VAR-4. A parameter or a handler's own local hides it.
+    let out = run(r#"
+put "on before; put gA; end before" & return into s
+put "global gA, gB" & return after s
+put "on a; put 5 into gA; end a" & return after s
+put "on b; add 1 to gA; put gA; end b" & return after s
+put "on c gA; put gA; end c" & return after s
+put "on d; local gA; put gA & 0; end d" after s
+create button "x"
+set the script of button 1 to s
+send "a" to button 1
+send "b" to button 1
+send "c 9" to button 1
+send "d" to button 1
+send "before" to button 1
+global gA
+put gA
+"#);
+    assert_eq!(out, vec!["6", "9", "0", "gA", "6"]);
 }
 
 #[test]

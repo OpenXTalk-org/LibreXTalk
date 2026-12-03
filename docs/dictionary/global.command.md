@@ -4,7 +4,7 @@ type: command
 layer: core syntax, engine
 status: built
 synonyms:
-rules:
+rules: VAR-4
 compat: HyperCard, LiveCode
 platforms: all
 ---
@@ -21,7 +21,7 @@ global <name> [, <name> ...]
 
 ## Description
 
-Each handler that uses a global must declare it.
+Each handler that uses a global must declare it, or an object's script can declare it once, outside its handlers, for all the handlers below (VAR-4). A parameter or `local` of the same name hides it.
 
 ## Examples
 
