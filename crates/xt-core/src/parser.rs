@@ -1052,8 +1052,7 @@ impl Parser {
     /// `with visual [effect] <effect>` at the end of a `go` or `unlock
     /// screen`, read into its plain form (VFX-1).
     fn with_visual_effect(&mut self) -> Result<Option<Effect>, XtError> {
-        if self.is_word("with") && (self.is_word_at(1, "visual") || self.is_word_at(1, "visEffect"))
-        {
+        if self.is_word("with") && self.is_word_at(1, "visual") {
             self.pos += 2;
         } else if self.lenient
             && self.is_word("with")
@@ -2535,9 +2534,8 @@ impl Parser {
                 Ok(StmtKind::LockScreen(word == "lock", effect))
             }
             // `visual [effect] dissolve`, `visual effect wipe left fast`
-            // (VFX-2): for the next card change. `visEffect` is short for it
-            // (VFX-12).
-            "visual" | "viseffect" if !self.is_line_end_at(1) => {
+            // (VFX-2): for the next card change.
+            "visual" if !self.is_line_end_at(1) => {
                 self.pos += 1;
                 Ok(StmtKind::VisualEffect(self.read_effect()?))
             }

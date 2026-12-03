@@ -3,8 +3,8 @@ name: visual effect
 type: command
 layer: core syntax, engine, backend
 status: built
-synonyms: visual, visEffect
-rules: VFX-1, VFX-2, VFX-3, VFX-7, VFX-8, VFX-9, VFX-10, VFX-11, VFX-12
+synonyms: visual
+rules: VFX-1, VFX-2, VFX-3, VFX-7, VFX-8, VFX-9, VFX-10, VFX-11
 compat: HyperCard, LiveCode
 platforms: all
 ---
@@ -36,7 +36,7 @@ unlock screen with visual [effect] <effect> [<direction>] [<speed>]
 | `flip` (like a playing card) | `left` (the default), `right` |
 | `cut` | the same as `plain` |
 
-The speed is `very slow`, `slow`, `fast`, or `very fast` (`slowly` and `quickly` work too). `visEffect` is short for `visual effect`. `visual effect` waits for the next card change in the same script; one nothing uses is dropped when the script ends. With `to black`, `white`, `gray`, or `inverse`, the effect ends on that instead of the card; `to card` is the usual. Several effects before one card change play in order, so `visual effect dissolve to black` and then `visual effect dissolve` fades out and in. The effect can also be a variable or other value (`visual effect tEffect very fast`); one that turns out to be unknown plays as `plain`. An unknown effect written in the script is a syntax error. A web page draws the effect; `answer effect` offers them all. The names are HyperCard's, as remembered.
+The speed is `very slow`, `slow`, `fast`, or `very fast` (`slowly` and `quickly` work too). The word `effect` can be left out: `visual dissolve`. `visual effect` waits for the next card change in the same script; one nothing uses is dropped when the script ends. With `to black`, `white`, `gray`, or `inverse`, the effect ends on that instead of the card; `to card` is the usual. Several effects before one card change play in order, so `visual effect dissolve to black` and then `visual effect dissolve` fades out and in. The effect can also be a variable or other value (`visual effect tEffect very fast`); one that turns out to be unknown plays as `plain`. An unknown effect written in the script is a syntax error. A web page draws the effect; `answer effect` offers them all. The names are HyperCard's, as remembered.
 
 ## Examples
 

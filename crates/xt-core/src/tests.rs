@@ -6386,10 +6386,10 @@ fn effects_are_worked_out_and_queued() {
         )),
         "iris close"
     );
-    // VFX-12: the short form.
-    assert_eq!(after("visEffect wipe up fast\ngo next"), "wipe up fast");
+    // VFX-2: the word `effect` can be left out.
+    assert_eq!(after("visual wipe up fast\ngo next"), "wipe up fast");
     assert_eq!(
-        after("go next with visEffect \"dissolve\" very slow"),
+        after("go next with visual effect \"dissolve\" very slow"),
         "dissolve very slow"
     );
     // One that turns out to be unknown plays as plain.
