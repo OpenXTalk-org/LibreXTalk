@@ -190,6 +190,20 @@ pub fn read_header(bytes: &[u8]) -> Result<Header, XtError> {
 /// Bits the document doesn't number come from observation
 /// (`docs/design/oxt-import.md` 3a).
 pub fn read_binary(bytes: &[u8]) -> Result<PartNode, XtError> {
+    read_stacks(bytes).map_err(|e| {
+        // Bytes that aren't text, turned into text's "unknown character",
+        // can't be brought back.
+        if bytes.windows(6).any(|w| w == b"\xEF\xBF\xBD\xEF\xBF\xBD") {
+            XtError::new(
+                "This stack file is damaged: something saved it as text, which loses its data",
+            )
+        } else {
+            e
+        }
+    })
+}
+
+fn read_stacks(bytes: &[u8]) -> Result<PartNode, XtError> {
     let header = read_header(bytes)?;
     let mut r = Reader::new(bytes);
     r.pos = header.stack_at;
@@ -223,6 +237,15 @@ pub fn read_binary(bytes: &[u8]) -> Result<PartNode, XtError> {
             }
         }
     }
+    // Password-protected substacks can't be read, nor skipped past, so the
+    // rest is left out, with a note.
+    if !cx.stopped_early && r.peek() == Some(22) {
+        cx.notes.push(
+            "Substacks from the first password-protected one on weren't kept: encrypted stacks can't be opened"
+                .to_string(),
+        );
+        cx.stopped_early = true;
+    }
     // What follows must be a substack or the end byte, last in the file:
     // anything else means a record was misread, and the import stops
     // rather than drop the rest silently.
@@ -248,12 +271,58 @@ pub fn read_binary(bytes: &[u8]) -> Result<PartNode, XtError> {
         cx.notes
             .push("The stack's substacks weren't read, because reading stopped early".to_string());
     }
+    fix_ids(&mut stack, &mut cx.notes);
     missing_icons(&stack, &mut cx.notes);
     dedup(&mut cx.notes);
     stack.notes = cx.notes;
     stack.imported = true;
     sort_props(&mut stack);
     Ok(stack)
+}
+
+/// Give an object a new id when another of its stack has the same one, or
+/// it has none: some stacks hold such (observed), and libreXTalk's ids are
+/// unique. Cards and backgrounds keep theirs first, since cards name their
+/// background by id.
+fn fix_ids(stack: &mut PartNode, notes: &mut Vec<String>) {
+    type Ids = std::collections::HashSet<i64>;
+    fn walk(node: &mut PartNode, seen: &mut Ids, next: &mut i64, changed: &mut usize) {
+        if node.id < 1 || !seen.insert(node.id) {
+            node.id = *next;
+            *next += 1;
+            *changed += 1;
+        }
+        for child in &mut node.children {
+            walk(child, seen, next, changed);
+        }
+    }
+    fn largest(node: &PartNode) -> i64 {
+        let inner = node.children.iter().map(largest).max().unwrap_or(0);
+        node.id.max(inner)
+    }
+    let mut seen = Ids::new();
+    let mut next = largest(stack) + 1;
+    let mut changed = 0;
+    let (subs, mut own): (Vec<_>, Vec<_>) =
+        stack.children.iter_mut().partition(|c| c.kind == "stack");
+    for node in &mut own {
+        if node.id < 1 || !seen.insert(node.id) {
+            node.id = next;
+            next += 1;
+            changed += 1;
+        }
+    }
+    for child in own.iter_mut().flat_map(|node| &mut node.children) {
+        walk(child, &mut seen, &mut next, &mut changed);
+    }
+    if changed > 0 {
+        notes.push(format!(
+            "{changed} object(s) had an id another object had, and got a new one"
+        ));
+    }
+    for sub in subs {
+        fix_ids(sub, notes);
+    }
 }
 
 /// Icons whose image isn't in the stack (ICN-1): usually LiveCode's own
@@ -328,8 +397,8 @@ struct Common {
     rect: [i32; 4],
     /// Below 7000: the unnamed custom property set, from the header.
     custom: Vec<(String, Value)>,
-    /// How many header colors there were (an image's palette).
-    color_count: u16,
+    /// The header colors in order (an image's palette).
+    palette: Vec<[u8; 3]>,
     /// The tooltip (TIP-1), empty when there is none.
     tooltip: String,
 }
@@ -368,9 +437,11 @@ fn read_common(r: &mut Reader, cx: &mut Cx, tag: u8) -> Result<Common, XtError> 
     let dflags = r.u16()?;
     let count = r.u16()?;
     let mut colors = Vec::new();
+    let mut palette = Vec::new();
     let which: Vec<usize> = (0..8).filter(|b| dflags & (1 << b) != 0).collect();
     for k in 0..count as usize {
         let (red, green, blue) = (r.u16()?, r.u16()?, r.u16()?);
+        palette.push([red, green, blue].map(|v| (v >> 8) as u8));
         let named = text(r, cx)?;
         let value = if named.is_empty() {
             format!("#{:02X}{:02X}{:02X}", red >> 8, green >> 8, blue >> 8)
@@ -464,7 +535,7 @@ fn read_common(r: &mut Reader, cx: &mut Cx, tag: u8) -> Result<Common, XtError> 
         colors,
         rect: [left, top, left + width, top + height],
         custom,
-        color_count: count,
+        palette,
         tooltip,
     })
 }
@@ -737,8 +808,12 @@ fn read_stack(r: &mut Reader, cx: &mut Cx) -> Result<PartNode, XtError> {
     };
     if bit(c.flags, 21) {
         let decorations = r.u16()?;
-        // A custom window shape adds its id (the shape bit is not known yet).
-        let _ = decorations;
+        // A custom window shape (bit 5, observed) adds its image's id.
+        if decorations & 0x20 != 0 {
+            r.u32()?;
+            cx.notes
+                .push("A window's custom shape isn't kept".to_string());
+        }
     }
     if bit(c.flags, 24) {
         r.take(8)?; // minimum and maximum width and height
@@ -1219,12 +1294,18 @@ fn read_control(r: &mut Reader, cx: &mut Cx) -> Result<(PartNode, bool), XtError
             ));
             Ok((node, false))
         }
+        17 => {
+            let mut node = node_of("part", &c, cx);
+            read_props(r, &mut node, cx)?;
+            cx.notes.push("A color palette object became a plain part".to_string());
+            Ok((node, false))
+        }
         16 => {
             cx.notes.push("Magnifier palettes aren't supported".to_string());
             Ok((node_of("part", &c, cx), false))
         }
         _ => Err(XtError::new(format!(
-            "This stack has an object libreXTalk can't read yet (record {tag}: EPS objects and color palettes aren't supported)"
+            "This stack has an object libreXTalk can't read yet (record {tag}: EPS objects aren't supported)"
         ))),
     }
 }
@@ -1249,6 +1330,9 @@ fn read_scrollbar_tail(
     Ok((thumb, start, end))
 }
 
+/// A picture's mask, and its size in pixels when it is shown at another.
+type MaskAndSize = (Vec<u8>, Option<(u32, u32)>);
+
 /// An image's embedded data (the document's Images section). GIF, JPEG,
 /// and PNG bytes are kept as they are, as an image's text (BIN-8); the
 /// engine's own run-length 32-bit pixels are kept too, turned into a PNG;
@@ -1263,9 +1347,9 @@ fn read_image_data(
     let compression = ((f >> 17) & 3) | if bit(f, 22) { 4 } else { 0 };
     // What follows any embedded data: the mask, then (bit 23) the pixel
     // size when it is shown at another size.
-    let tail = |r: &mut Reader| -> Result<(usize, Option<(u32, u32)>), XtError> {
-        let mask = r.u32()? as usize;
-        r.take(mask)?;
+    let tail = |r: &mut Reader| -> Result<MaskAndSize, XtError> {
+        let n = r.u32()? as usize;
+        let mask = r.take(n)?.to_vec();
         let size = if bit(f, 23) {
             Some((u32::from(r.u16()?), u32::from(r.u16()?)))
         } else {
@@ -1293,32 +1377,31 @@ fn read_image_data(
                 (c.rect[2] - c.rect[0]).max(0) as u32,
                 (c.rect[3] - c.rect[1]).max(0) as u32,
             ));
-            match unrle(&runs, (w * h) as usize) {
-                Some(pixels) => {
-                    node.props
-                        .push(("text".to_string(), Value::from(png(w, h, &pixels))));
-                    if mask > 0 {
-                        cx.notes
-                            .push("A picture's transparency (its mask) wasn't kept".to_string());
-                    }
-                }
-                None => cx.notes.push(
-                    "A picture stored as pixels couldn't be read and wasn't kept".to_string(),
-                ),
-            }
+            let pixels = unrle(&runs, w as usize * h as usize);
+            keep_picture(node, cx, w, h, pixels, &mask);
         }
         0 => {
-            // A palette picture: one run-length plane per palette color.
-            // An empty image has no colors and writes nothing (observed).
-            if c.color_count == 0 {
+            // A palette picture, its colors in the object's header. An
+            // empty image has no colors and writes nothing (observed). Up
+            // to 8 colors have one run-length plane each, one bit a pixel;
+            // more are one run of palette numbers, 4 bits a pixel up to 16
+            // colors, else 8 (observed).
+            let colors = c.palette.len();
+            if colors == 0 {
                 return Ok(());
             }
-            for _ in 0..c.color_count {
+            let mut planes = Vec::new();
+            for _ in 0..if colors > 8 { 1 } else { colors } {
                 let n = r.u32()? as usize;
-                r.take(n)?;
+                planes.push(r.take(n)?);
             }
-            tail(r)?;
-            cx.notes.push("A palette picture wasn't kept".to_string());
+            let (mask, size) = tail(r)?;
+            let (w, h) = size.unwrap_or((
+                (c.rect[2] - c.rect[0]).max(0) as u32,
+                (c.rect[3] - c.rect[1]).max(0) as u32,
+            ));
+            let pixels = palette_pixels(&planes, &c.palette, w as usize, h as usize);
+            keep_picture(node, cx, w, h, pixels, &mask);
         }
         _ => {
             // PICT or a metafile: the same layout as an embedded file.
@@ -1333,6 +1416,99 @@ fn read_image_data(
         }
     }
     Ok(())
+}
+
+/// Keep a picture stored as pixels, as a PNG, with its mask as its
+/// transparency; note one that can't be read.
+fn keep_picture(
+    node: &mut PartNode,
+    cx: &mut Cx,
+    w: u32,
+    h: u32,
+    pixels: Option<Vec<u8>>,
+    mask: &[u8],
+) {
+    let Some(mut pixels) = pixels else {
+        cx.notes
+            .push("A picture stored as pixels couldn't be read and wasn't kept".to_string());
+        return;
+    };
+    if !mask.is_empty() {
+        // One bit a pixel: set where the picture shows.
+        let (w, h) = (w as usize, h as usize);
+        match unrle_bytes(mask, row_bytes(w, 1) * h) {
+            Some(bits) => {
+                for (i, pixel) in pixels.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+                    if sample(&bits, w, 1, i) == 0 {
+                        pixel[3] = 0;
+                    }
+                }
+            }
+            None => cx
+                .notes
+                .push("A picture's transparency (its mask) wasn't kept".to_string()),
+        }
+    }
+    node.props
+        .push(("text".to_string(), Value::from(png(w, h, &pixels))));
+}
+
+/// Bytes in a row of pixels: rows are padded to 4 bytes (observed).
+fn row_bytes(width: usize, bits: usize) -> usize {
+    (width * bits).div_ceil(32) * 4
+}
+
+/// Pixel `i` (counting across, then down) of `bits` bits, high bits first.
+fn sample(data: &[u8], width: usize, bits: usize, i: usize) -> usize {
+    let bit = (i % width) * bits;
+    let byte = data[i / width * row_bytes(width, bits) + bit / 8] as usize;
+    byte >> (8 - bits - bit % 8) & ((1 << bits) - 1)
+}
+
+/// Run-length bytes: a byte n, then one byte repeated n - 128 times when n
+/// is 128 or more, else n literal bytes. `None` if they aren't `count`.
+fn unrle_bytes(runs: &[u8], count: usize) -> Option<Vec<u8>> {
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < runs.len() && out.len() < count {
+        let n = runs[i] as usize;
+        i += 1;
+        if n >= 128 {
+            out.resize(out.len() + n - 128, *runs.get(i)?);
+            i += 1;
+        } else {
+            out.extend(runs.get(i..i + n)?);
+            i += n;
+        }
+    }
+    (out.len() == count && count > 0).then_some(out)
+}
+
+/// A palette picture's pixels as RGBA. A pixel in none of the planes is
+/// transparent.
+fn palette_pixels(planes: &[&[u8]], palette: &[[u8; 3]], w: usize, h: usize) -> Option<Vec<u8>> {
+    let bits = match palette.len() {
+        0..=8 => 1,
+        9..=16 => 4,
+        _ => 8,
+    };
+    let planes: Vec<Vec<u8>> = planes
+        .iter()
+        .map(|p| unrle_bytes(p, row_bytes(w, bits) * h))
+        .collect::<Option<_>>()?;
+    let mut out = Vec::new();
+    for i in 0..w * h {
+        let color = if bits == 1 {
+            planes.iter().position(|p| sample(p, w, 1, i) == 1)
+        } else {
+            Some(sample(&planes[0], w, bits, i))
+        };
+        match color.and_then(|n| palette.get(n)) {
+            Some([r, g, b]) => out.extend([*r, *g, *b, 255]),
+            None => out.extend([0; 4]),
+        }
+    }
+    Some(out)
 }
 
 /// The engine's run-length pixels (the document's `rle_true_encode`): a
@@ -1734,5 +1910,22 @@ mod picture_tests {
             super::unrle(&runs, 43).is_none(),
             "a count that doesn't match is refused"
         );
+    }
+
+    #[test]
+    fn palette_pictures_become_pixels() {
+        // OXT-12. Two colors: a plane each, one bit a pixel, rows of 4
+        // bytes; the last pixel is in neither plane.
+        let palette = [[255, 0, 0], [0, 0, 255]];
+        let planes: [&[u8]; 2] = [&[1, 0b1000_0000, 131, 0], &[1, 0b0100_0000, 131, 0]];
+        let pixels = super::palette_pixels(&planes, &palette, 3, 1).expect("pixels");
+        assert_eq!(pixels, [255, 0, 0, 255, 0, 0, 255, 255, 0, 0, 0, 0]);
+        // Ten colors: one run of palette numbers, 4 bits a pixel.
+        let mut palette = [[0; 3]; 10];
+        palette[9] = [1, 2, 3];
+        let pixels = super::palette_pixels(&[&[1, 0x90, 131, 0]], &palette, 2, 1).expect("pixels");
+        assert_eq!(pixels, [1, 2, 3, 255, 0, 0, 0, 255]);
+        // Runs that don't fill the picture are refused.
+        assert!(super::palette_pixels(&[&[1, 0x90]], &palette, 2, 1).is_none());
     }
 }

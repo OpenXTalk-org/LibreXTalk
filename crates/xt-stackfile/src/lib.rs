@@ -62,6 +62,18 @@ pub fn decode(bytes: &[u8]) -> Result<PartNode, XtError> {
     if oxt::is_script_only(bytes) {
         return oxt::read_script_only(bytes);
     }
+    // Files people try that hold no stack libreXTalk reads, named for what
+    // they are.
+    if bytes.get(4..8) == Some(b"STAK") {
+        return Err(XtError::new(
+            "This is a HyperCard stack, which libreXTalk can't open yet",
+        ));
+    }
+    if bytes.starts_with(b"\x00\x05\x16\x07") {
+        return Err(XtError::new(
+            "This file holds a Mac file's extra information (its name usually starts with \"._\"), not a stack: open the file it belongs to",
+        ));
+    }
     let text = std::str::from_utf8(bytes)
         .map_err(|_| XtError::new("This is not a libreXTalk stack file (it is not UTF-8 text)"))?;
     let start = text.trim_start_matches('\u{feff}').trim_start();
