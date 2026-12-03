@@ -47,31 +47,4 @@
 
 ---
 
-## 3. Working with the maintainer
-
-- The maintainer is **new to Rust**, runs **macOS**, and wants readable code with comments that explain the why. Explain Rust ideas briefly when you introduce them.
-- Work in **small, testable steps**. Each step ends with `cargo test` passing. When a step changes behavior, also update the written spec (section 7 points to the spec documents) and add whole-script tests in `crates/xt-core/src/tests.rs`.
-- The maintainer likes: a clear plan, explicit decisions with reasons, numbered rule IDs in the spec, tests for every rule, and short summaries of what changed and what is risky.
-- Prefer **one clear recommendation plus its trade-offs**. Do not bury decisions. Ask at most one or two questions at a time.
-- When the code does not compile, the maintainer pastes errors. Fix the root cause. Do not paper over errors with `unwrap` or `#[allow]`.
-- Do not over-engineer. Keep the dialect small and add commands when a test and a spec rule exist for them.
-- Never read, copy, or paraphrase source code from GPL engines (see section 4).
-
----
-
-## 4. Clean-room and licensing policy
-
-**Rules (Decided)**
-
-1. Work from published documentation, books, and observed behavior of running software. Record the test, product, version, and date for any observed behavior you rely on.
-2. **Never read LiveCode's engine source (GPL) or any other GPL engine source** for this project. Reading its public *documentation* is fine; copying its text is not.
-3. Apple's HyperCard runtime resources (icons, sounds, cursors, patterns) are not ours. Make original or permissively licensed defaults.
-4. Do not bundle ffmpeg (LGPL/GPL). Shelling out to a user-installed tool as a separate process is acceptable.
-5. Keep `CLEANROOM.md` (created 2026-11-28) with a **donor register**: source, license, commit or version read, date, use category, what was taken. Use categories: *port* (copy code with notices), *read for design*, *docs only*.
-6. Names: do not use trademarked names ("HyperCard", "LiveCode") in the product. The name is libreXTalk.
-7. Dependencies: allow only permissive licenses. Initial `cargo-deny` allowlist: MIT, Apache-2.0, BSD-2-Clause, BSD-3-Clause, ISC, Unicode-3.0, Zlib, 0BSD, CC0-1.0. The line editor `rustyline` is MIT, but on Windows it pulls in `clipboard-win` (Boost, `BSL-1.0`), so add `BSL-1.0` to the allowlist when running `cargo deny`. Keep third-party dependencies out of `xt-core`; today it has none.
-
-**Source register:** kept in `CLEANROOM.md` at the repository root (rules plus every source used, with its license and use). Add a row there for every new source.
-
----
-
+Sections 3 (working with the maintainer) and 4 (clean-room and licensing policy) are in `CLAUDE.md`.

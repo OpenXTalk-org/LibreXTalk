@@ -2,7 +2,7 @@
 
 libreXTalk (always written in camelCase, lowercase in crate and file names) is a clean-room, permissively licensed xTalk interpreter and runtime written in Rust. It is a headless engine with pluggable GUI toolkit backends, built to be as extensible as possible and as reducible as possible.
 
-This file is the project's memory. It was assembled from a long design conversation, so it records decisions, their reasons, what is built, what is only planned, and how to work with the maintainer. Read all of it before changing anything. Where it says **Decided**, do not reopen the question without asking. Where it says **Provisional** or **Open**, it is fair to propose changes.
+This file is the project's memory. It was assembled from a long design conversation, so it records decisions, their reasons, what is built, what is only planned, and how to work with the maintainer. `CLAUDE.md` is the short version, loaded in every session; read the sections here that the job needs. Where it says **Decided**, do not reopen the question without asking. Where it says **Provisional** or **Open**, it is fair to propose changes.
 
 > **Status.** Almost all code was written by an AI assistant working with the maintainer. Since 2026-11-27 it is built and tested on every change: as of 2026-11-28 `cargo test --workspace` passes 250 tests natively and 244 as WebAssembly, and CI runs tests on Linux, macOS, and Windows, clippy, rustfmt, `cargo deny`, and the browser tests. In a fresh checkout, run `cargo build` and `cargo test` first and fix whatever breaks, with every fix kept small and explained.
 
