@@ -27,7 +27,7 @@ select empty
 
 ## Description
 
-The chunk is `char`, `word`, `item`, or `line`. A web page shows the selection in the field. `select empty` clears it.
+The chunk is `char`, `word`, `item`, or `line`, and may be within another: `select word 2 of line 3 of field 1`. A web page shows the selection in the field. `select empty` clears it.
 
 Selected objects (controls only) get a moving dashed outline in a web page. Selecting objects clears the selected text, and selecting text clears the selected objects.
 

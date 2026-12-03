@@ -204,7 +204,41 @@ send "mouseUp" to button "Next"
 put the short name of this card
 lookDark
 put the stackAppearance of this stack`);
-  assert.deepEqual(ui.out, ["Tour 5", "2", "Colors", "dark"]);
+  assert.deepEqual(ui.out, ["Tour 8", "2", "Colors", "dark"]);
+});
+
+test("the Tour's newer cards work: colors, styled text, music, and motion", async () => {
+  const tour = await readFile(fileURLToPath(new URL("./tour.xtstack.html", import.meta.url)), "utf8");
+  const { h, ui, library } = await host({});
+  library.addPicked("tour.xtstack.html", tour);
+  await h.run(`open stack "tour.xtstack.html"
+send "linkClicked Styled text" to field "Intro"
+put the short name of this card
+select word 2 of line 2 of field "Styled"
+send "mouseUp" to button "Italic"
+put the textStyle of word 2 of line 2 of field "Styled"
+send "mouseUp" to button "Bold"
+put the textStyle of word 2 of line 2 of field "Styled"
+send "mouseUp" to button "Replace"
+put word 2 of line 2 of field "Styled" && the textStyle of word 2 of line 2 of field "Styled"
+go card "Colors"
+put "0,128,255" into field "Any color"
+send "mouseUp" to button "Use color"
+put the backColor of graphic "Sample"
+go card "Music"
+send "mouseDown" to button "key c#4"
+put the sound
+send "mouseUp" to button "Play tune"
+send "mouseUp" to button "Stop tune"
+put the sound
+go card "Motion"
+send "mouseUp" to button "Sides"
+put the polySides of graphic "Shape"
+send "mouseUp" to button "Select"
+put the number of lines in the selectedObjects`);
+  assert.deepEqual(ui.out, [
+    "Styled text", "bold,italic", "italic", "cat italic", "0,128,255", "harpsichord", "done", "6", "2",
+  ]);
 });
 
 test("the page's demo script runs without errors", async () => {
@@ -224,7 +258,7 @@ test("the page's demo script runs without errors", async () => {
   await h.run('open stack "tour.xtstack.html"\nclose stack id 1');
   await h.run(script);
   assert.equal(ui.out[0], "Fruit starting with a: apricot,apple", ui.out.join(" | "));
-  assert.ok(ui.out.includes("The Tour has 5 cards"), ui.out.join(" | "));
+  assert.ok(ui.out.includes("The Tour has 8 cards"), ui.out.join(" | "));
 });
 
 test("a picked file can be read as text and bytes, and a chosen name written", async () => {

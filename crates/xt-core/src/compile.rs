@@ -161,6 +161,12 @@ pub enum Op {
     /// `select`: pops the field, then the range ends (as `has_to` and
     /// `chunk` say) (SEL-1). `None` for `select empty`.
     Select(Option<(Option<ChunkKind>, bool, Option<bool>)>),
+    /// Select a chunk within a chunk of a field (SEL-1); the operands are
+    /// those of `ChunkProp`.
+    SelectChunk {
+        steps: Vec<(ChunkKind, SelShape)>,
+        point: Option<bool>,
+    },
     /// Select this many objects, whose references are on the stack.
     SelectObjects(usize),
     /// A socket command (SCK-1): its values are on the stack in the order
@@ -1019,6 +1025,17 @@ impl Compiler {
                     self.obj_spec(object);
                 }
                 self.emit(Op::SelectObjects(objects.len()));
+            }
+            StmtKind::SelectChunk { target, point } => {
+                let (base, steps) = flatten_target(target);
+                if let Base::Object(spec) = base {
+                    self.obj_spec(spec);
+                }
+                let steps = self.chunk_operands(&steps);
+                self.emit(Op::SelectChunk {
+                    steps,
+                    point: *point,
+                });
             }
             StmtKind::Select(what) => match what {
                 None => {

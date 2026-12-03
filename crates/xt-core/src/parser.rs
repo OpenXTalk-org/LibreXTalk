@@ -2340,6 +2340,15 @@ impl Parser {
                         point,
                     })));
                 }
+                // `select word 2 of line 3 of field 1`: a chunk within one.
+                let save = self.pos;
+                if let Some(target) = self.try_field_chunk()? {
+                    if matches!(&target, Target::Chunk { of, .. } if matches!(**of, Target::Chunk { .. }))
+                    {
+                        return Ok(StmtKind::SelectChunk { target, point });
+                    }
+                }
+                self.pos = save;
                 let chunk = if self.is_word("text") {
                     self.pos += 1;
                     None

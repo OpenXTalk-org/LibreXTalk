@@ -3022,7 +3022,7 @@ impl Interpreter {
                 let field = self.world.lookup_ref(&reference)?;
                 self.require_field(field)?;
                 let text = self.world.get_prop(field, "text")?;
-                let (mut a, mut b) = match kind {
+                let (a, b) = match kind {
                     None => (0, text.chars().count()),
                     Some(kind) => {
                         let to = if has_to { Some(self.pop()?) } else { None };
@@ -3047,15 +3047,15 @@ impl Interpreter {
                         (text[..s.0].chars().count(), text[..e.1].chars().count())
                     }
                 };
-                match point {
-                    Some(false) => b = a,
-                    Some(true) => a = b,
-                    None => {}
-                }
-                self.selection = Some((field, a, b));
-                self.selection_seq += 1;
-                // Selecting text lets go of the objects (SEL-8).
-                self.select_objects(Vec::new())?;
+                self.select_text(field, a, b, point)?;
+            }
+            Op::SelectChunk { steps, point } => {
+                let Some((field, a, b)) = self.field_chunk(&steps)? else {
+                    return Err(XtError::new(
+                        "select: that chunk of the field does not exist",
+                    ));
+                };
+                self.select_text(field, a, b, point)?;
             }
             Op::PutSelection(placement) => {
                 // The selected characters of a field are replaced (or the
@@ -3361,6 +3361,26 @@ impl Interpreter {
             steps.iter().map(|(kind, _)| *kind).zip(selectors).collect();
         let rand = self.next_random();
         Ok(chunk::char_range(&text, &path, &self.item_delimiter, rand).map(|(a, b)| (field, a, b)))
+    }
+
+    /// Select characters `a` to `b` of a field, or only the place before
+    /// (`Some(false)`) or after (`Some(true)`) them (SEL-1).
+    fn select_text(
+        &mut self,
+        field: ObjId,
+        a: usize,
+        b: usize,
+        point: Option<bool>,
+    ) -> Result<(), XtError> {
+        let (a, b) = match point {
+            Some(false) => (a, a),
+            Some(true) => (b, b),
+            None => (a, b),
+        };
+        self.selection = Some((field, a, b));
+        self.selection_seq += 1;
+        // Selecting text lets go of the objects (SEL-8).
+        self.select_objects(Vec::new())
     }
 
     fn pop_selector(&mut self, shape: SelShape) -> Result<Selector, XtError> {
