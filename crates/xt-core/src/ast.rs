@@ -248,6 +248,8 @@ pub enum Expr {
         name: String,
         target: Box<Target>,
     },
+    /// `the textStyle of the selection` (STY-9)
+    SelectionProp(String),
     /// `the number of buttons of card 2`
     ObjCount {
         kind: ObjKind,
@@ -552,6 +554,11 @@ pub enum StmtKind {
     SetChunkProp {
         prop: String,
         target: Target,
+        value: Expr,
+    },
+    /// `set the textSize of the selection to 20` (STY-9)
+    SetSelectionProp {
+        prop: String,
         value: Expr,
     },
     SetObjProp {

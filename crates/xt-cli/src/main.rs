@@ -3,6 +3,7 @@
 //!     xt                 start the prompt
 //!     xt run file.xt     run a script file
 
+mod fonts;
 mod processes;
 mod sockets;
 mod sound;
@@ -32,6 +33,8 @@ struct StdoutHost {
     /// The system's colors by theme role and dark or not, read the first
     /// time they are needed (THM-3).
     system_colors: Option<HashMap<(String, bool), String>>,
+    /// The installed fonts, once asked for (FNT-1).
+    fonts: Option<Vec<String>>,
     /// The local offset from UTC in seconds, read once (DAT-6).
     utc_offset: Option<i64>,
     /// Open sockets and listening ports (SCK-1).
@@ -406,6 +409,8 @@ impl Host for StdoutHost {
         match key {
             "appearance" => appearance(),
             "systemVersion" => system_version(),
+            // Asked for once: listing fonts takes a moment (FNT-1).
+            "fontNames" => Some(self.fonts.get_or_insert_with(fonts::load).join("\n")),
             _ => key
                 .strip_prefix("folder.")
                 .and_then(|name| special_folder(&name.to_ascii_lowercase())),
@@ -599,6 +604,7 @@ fn run_file(path: &str, allow_shell: bool, warnings: bool, max_level: u8) {
         allow_shell,
         max_level,
         system_colors: None,
+        fonts: None,
         utc_offset: None,
         sockets: sockets::Sockets::default(),
         processes: processes::Processes::default(),
@@ -698,6 +704,7 @@ fn repl(max_level: u8) {
         allow_shell: true,
         max_level,
         system_colors: None,
+        fonts: None,
         utc_offset: None,
         sockets: sockets::Sockets::default(),
         processes: processes::Processes::default(),
@@ -923,6 +930,7 @@ mod tests {
             allow_shell: false,
             max_level: 6,
             system_colors: None,
+            fonts: None,
             utc_offset: None,
             sockets: sockets::Sockets::default(),
             processes: processes::Processes::default(),

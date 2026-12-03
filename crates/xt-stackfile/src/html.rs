@@ -211,6 +211,7 @@ fn write_node(node: &PartNode, depth: usize, out: &mut String) {
     }
     if let Some(html) = field_html {
         for line in html.split('\n') {
+            let line = with_css_sizes(line);
             out.push_str(&format!("{indent}  {line}\n"));
         }
     }
@@ -592,7 +593,7 @@ impl<'a> Reader<'a> {
         self.pos = start + end + 1;
         if name == "p" && self.in_paragraph {
             self.in_paragraph = false;
-            let raw = self.text[self.paragraph_start..start].to_string();
+            let raw = without_css_sizes(&self.text[self.paragraph_start..start]);
             if let Some(open) = self.open.last_mut() {
                 open.styled |= raw.contains('<');
                 open.raw.push(raw);
@@ -907,4 +908,48 @@ fn decode_refs(text: &str) -> String {
     }
     out.push_str(rest);
     out
+}
+
+/// What follows a font size in the file, so a browser shows it right: HTML's
+/// own `<font size>` goes only from 1 to 7 (SFH-12).
+const CSS_SIZE: &str = " style=\"font-size:";
+
+/// `<font size="20">` as `<font size="20" style="font-size:20px">`. Text
+/// never holds a bare quote mark, so `size="` is always an attribute.
+fn with_css_sizes(html: &str) -> String {
+    let mut out = String::with_capacity(html.len());
+    let mut rest = html;
+    while let Some(at) = rest.find(" size=\"") {
+        let value = at + " size=\"".len();
+        let Some(len) = rest[value..].find('"') else {
+            break;
+        };
+        let (size, end) = (&rest[value..value + len], value + len + 1);
+        out.push_str(&rest[..end]);
+        if !size.is_empty() && size.chars().all(|c| c.is_ascii_digit() || c == '.') {
+            out.push_str(&format!("{CSS_SIZE}{size}px\""));
+        }
+        rest = &rest[end..];
+    }
+    out + rest
+}
+
+/// The reverse, when reading.
+fn without_css_sizes(html: &str) -> String {
+    let mut out = String::with_capacity(html.len());
+    let mut rest = html;
+    while let Some(at) = rest.find(CSS_SIZE) {
+        let after = &rest[at + CSS_SIZE.len()..];
+        out.push_str(&rest[..at]);
+        match after.find("px\"") {
+            Some(n) if after[..n].chars().all(|c| c.is_ascii_digit() || c == '.') => {
+                rest = &after[n + 3..];
+            }
+            _ => {
+                out.push_str(CSS_SIZE);
+                rest = after;
+            }
+        }
+    }
+    out + rest
 }

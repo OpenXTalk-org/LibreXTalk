@@ -19,6 +19,8 @@
 // Every part is placed by its rect, in card coordinates, and hidden when
 // visible is false. Later parts are in front of earlier ones.
 
+import { fontStack } from "./fonts.mjs";
+
 /** A rect property, "left,top,right,bottom", as numbers; zeros if bad. */
 export function parseRect(text) {
   const n = String(text ?? "").split(",").map((v) => Number(v.trim()));
@@ -88,7 +90,7 @@ function describePart(part, originLeft, originTop) {
   };
   const font = Number(props.textsize);
   if (Number.isFinite(font) && font > 0) d.style.fontSize = `${font}px`;
-  if (props.textfont) d.style.fontFamily = props.textfont;
+  if (props.textfont) d.style.fontFamily = fontStack(props.textfont);
   switch (part.kind) {
     case "button": {
       const style = String(props.style ?? "standard").toLowerCase();
@@ -633,7 +635,7 @@ export function playEffect(effect, old, card) {
  */
 export function runCss(style) {
   const css = {};
-  if (style.textfont) css.fontFamily = `"${String(style.textfont).replaceAll('"', "")}"`;
+  if (style.textfont) css.fontFamily = fontStack(style.textfont);
   const size = Number(style.textsize);
   if (size > 0) css.fontSize = `${size}px`;
   const on = new Set(String(style.textstyle ?? "").toLowerCase().split(",").filter(Boolean));
@@ -1843,7 +1845,11 @@ const RECEIVER =
   "<script>addEventListener('message',async(e)=>{const m=e.data;if(!m||m.xtRun===undefined)return;" +
   "const t=(v)=>v==null?'':typeof v==='string'?v:typeof v==='object'?JSON.stringify(v):String(v);" +
   "try{const v=await(0,eval)(m.code);e.source.postMessage({xtDone:m.xtRun,value:t(v)},'*')}" +
-  "catch(x){e.source.postMessage({xtDone:m.xtRun,error:String((x&&x.message)||x)},'*')}});<" +
+  "catch(x){e.source.postMessage({xtDone:m.xtRun,error:String((x&&x.message)||x)},'*')}});" +
+  // A field's htmlText gives sizes in pixels, but HTML's own <font size>
+  // stops at 7, so larger ones become CSS sizes (STY-4).
+  "addEventListener('DOMContentLoaded',()=>{for(const f of document.querySelectorAll('font[size]')){" +
+  "const n=Number(f.getAttribute('size'));if(n>7)f.style.fontSize=n+'px'}});<" +
   "/script>";
 
 let nextRun = 1;

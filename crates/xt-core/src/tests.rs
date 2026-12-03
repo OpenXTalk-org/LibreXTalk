@@ -9141,3 +9141,26 @@ put (fld "f" is tText) && (the length of fld "f" = the length of tText)
 "#);
     assert_eq!(out, vec!["true true"]);
 }
+
+#[test]
+fn the_selection_has_styles() {
+    // STY-9: what a Font, Size, or Style menu does.
+    let out = run(r#"
+create field "F"
+put "one two three" into field "F"
+set the textSize of the selection to 99
+select word 2 of field "F"
+set the textSize of the selection to 20
+set the textStyle of the selectedText to "bold"
+set the textColor of the selectedChunk to "red"
+put the textSize of the selection && the textStyle of the selection
+put the htmlText of field "F"
+"#);
+    assert_eq!(
+        out,
+        vec![
+            "20 bold",
+            "<p>one <font size=\"20\" color=\"red\"><b>two</b></font> three</p>",
+        ]
+    );
+}

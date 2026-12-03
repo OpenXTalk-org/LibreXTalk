@@ -8,6 +8,7 @@ import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { XtEngine } from "../crates/xt-wasm/js/xt.mjs";
 import { describe as describeView, describeWindows, findShortcut, menuTree, parseDecorations, parseRect, cssColor, parsePoints, shapePath, runCss } from "./backend.mjs";
+import { fontStack } from "./fonts.mjs";
 
 const wasmBytes = await readFile(
   process.env.XT_WASM ??
@@ -478,4 +479,18 @@ create field "Plain"
     textDecoration: "underline line-through",
     verticalAlign: "4px",
   });
+});
+
+test("a textFont has stand-ins of its own kind", () => {
+  // FNT-2.
+  assert.match(fontStack("Courier"), /^"Courier", ui-monospace, .*monospace$/);
+  assert.match(fontStack("Times"), /^"Times", .*, serif$/);
+  assert.match(fontStack("Chicago"), /^"Chicago", system-ui, .*sans-serif$/);
+  // CSS's generic names are never quoted, or they would name real fonts.
+  assert.match(fontStack("monospace"), /^ui-monospace, .*, monospace$/);
+  assert.match(fontStack("serif"), /, serif$/);
+  assert.doesNotMatch(fontStack("sans-serif"), /"sans-serif"/);
+  assert.match(fontStack("(Menu)"), /^system-ui/);
+  assert.equal(fontStack(""), "");
+  assert.doesNotMatch(fontStack('a"; color: red'), /a"; /);
 });

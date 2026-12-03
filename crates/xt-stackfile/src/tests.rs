@@ -898,3 +898,19 @@ fn styled_fields_keep_their_spaces() {
         vec![("htmltext".to_string(), Value::from(html))]
     );
 }
+
+#[test]
+fn saved_font_sizes_show_in_a_browser() {
+    // SFH-12: the file adds the size as CSS; reading takes it out again.
+    let html = "<p>a <font face=\"Arial\" size=\"20\" color=\"red\">b</font></p>";
+    let stack = html::read(&format!(
+        "<!DOCTYPE html>\n<xt-stack id=\"1\"><xt-card id=\"2\"><xt-field id=\"3\">{html}</xt-field></xt-card></xt-stack>"
+    ))
+    .unwrap();
+    let file = html::write(&stack);
+    assert!(
+        file.contains("size=\"20\" style=\"font-size:20px\" color"),
+        "{file}"
+    );
+    assert_eq!(html::read(&file).unwrap(), stack);
+}
