@@ -4,7 +4,7 @@ type: control
 layer: core syntax
 status: built
 synonyms: command
-rules: HND-13, HND-16, HND-17, HND-19, HND-20
+rules: HND-13, HND-16, HND-17, HND-19, HND-20, HND-21
 compat: HyperCard, LiveCode
 platforms: all
 ---
@@ -31,7 +31,7 @@ A parameter written `@pName` is a **reference parameter** (HND-16). When the cal
 
 A command with a negative first argument, `setHome -100,50`, is a call. The minus sign must touch the number or name and follow a space (HND-17), while `x - 1` and `x-1` stay subtractions.
 
-Handler names ignore case. If one script, or one `part` definition, has two handlers with the same name, the last one is used and the host gets a warning (HND-20); `xt run --warnings` shows it. A command and a function with the same name clash too.
+Handler names ignore case. Commands, functions, `getProp` handlers, and `setProp` handlers have separate names, as in OpenXTalk (HND-21): one script can have both `on foo` and `function foo`. The command `foo` runs only the first, and `foo()` only the second. If a script, or one `part` definition, has two handlers of the same kind with the same name, the first one is used and the host gets a warning (HND-20); `xt run --warnings` shows it.
 
 Parameters may be separated by commas, spaces, or both. Missing arguments are empty; extra ones are ignored. `return` in a command handler sets `the result`.
 

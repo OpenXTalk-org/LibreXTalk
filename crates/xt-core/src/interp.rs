@@ -15,8 +15,9 @@ use std::time::Duration;
 
 use crate::ast::PartDefAst;
 use crate::ast::{
-    handler_key, BinOp, ChunkKind, ClipKind, DialogForm, EachWhat, Expr, FindMode, ItemProp,
-    ObjKind, Ordinal, Placement, PropHandler, SortType, Stmt, StmtKind, TypeCheck, WaitUnit,
+    function_key, handler_key, BinOp, ChunkKind, ClipKind, DialogForm, EachWhat, Expr, FindMode,
+    ItemProp, ObjKind, Ordinal, Placement, PropHandler, SortType, Stmt, StmtKind, TypeCheck,
+    WaitUnit,
 };
 pub use crate::ast::{CountUnit, LaunchKind, OpenMode};
 use crate::builtins;
@@ -1157,7 +1158,8 @@ impl Interpreter {
         for def in defs {
             self.world.parts.insert(def.name.to_lowercase(), def);
         }
-        for def in &script.handlers {
+        // Backwards, so the first of two with the same name stays (HND-20).
+        for def in script.handlers.iter().rev() {
             let handler = compile_handler(&def.name, &def.params, &def.body);
             self.handlers.insert(def.key(), Rc::new(handler));
         }
@@ -3437,18 +3439,21 @@ impl Interpreter {
         // statements it starts at the current card, like the message box does.
         let me = self.frames.last().and_then(|f| f.me);
         let base = me.or(self.world.current_card);
-        let found = match base {
-            Some(start) => self.find_handler(start, name, None),
-            None => self.loose_or_library(name),
+        // A function call finds only functions, and a command only commands
+        // (HND-21).
+        let find = |key: &str| match base {
+            Some(start) => self.find_handler(start, key, None),
+            None => self.loose_or_library(key),
+        };
+        let found = if wants_value {
+            find(&function_key(name))
+        } else {
+            find(name)
         };
         // `the NAME` with no handler NAME: a `getProp NAME` handler (PRP-7).
         if found.is_none() && wants_value && args.is_empty() {
             let key = handler_key(name, Some(PropHandler::Get));
-            let getter = match base {
-                Some(start) => self.find_handler(start, &key, None),
-                None => self.loose_or_library(&key),
-            };
-            if let Some((owner, handler)) = getter {
+            if let Some((owner, handler)) = find(&key) {
                 let call = PropCall {
                     obj: None,
                     prop: name.to_lowercase(),
@@ -3604,7 +3609,15 @@ impl Interpreter {
                     self.push(value);
                     return Ok(());
                 }
-                Err(XtError::new(format!("Can't understand \"{name}\"")))
+                // A handler of the other kind is probably what was meant.
+                let hint = if wants_value && find(name).is_some() {
+                    format!(": {name} is a command, not a function")
+                } else if !wants_value && find(&function_key(name)).is_some() {
+                    format!(": {name} is a function, so call it as {name}()")
+                } else {
+                    String::new()
+                };
+                Err(XtError::new(format!("Can't understand \"{name}\"{hint}")))
             }
         }
     }
@@ -3835,7 +3848,8 @@ impl Interpreter {
                 )));
             }
             let mut handlers = HashMap::new();
-            for h in &def.handlers {
+            // Backwards, so the first of two stays (HND-20).
+            for h in def.handlers.iter().rev() {
                 let handler = compile_handler(&h.name, &h.params, &h.body);
                 handlers.insert(h.key(), Rc::new(handler));
             }
@@ -4174,6 +4188,8 @@ impl Interpreter {
         // property (PRP-5, PRP-6).
         let key = match &prop_call {
             Some(call) => handler_key(name, Some(call.kind)),
+            // A function passes to the next function (HND-21).
+            None if wants_value => function_key(name),
             None => name.to_string(),
         };
         if let (Some(owner), Some(target)) = (me, target) {
@@ -4836,7 +4852,8 @@ impl Interpreter {
             self.world.parts.insert(def.name.to_lowercase(), def);
         }
         let mut table = HashMap::new();
-        for def in &script.handlers {
+        // Backwards, so the first of two with the same name stays (HND-20).
+        for def in script.handlers.iter().rev() {
             // The script's globals are declared first, so the handler's own
             // `local` of the same name still hides one; so does a parameter.
             let names: Vec<String> = script_globals
@@ -6291,8 +6308,8 @@ impl Interpreter {
             .unwrap_or_default()
     }
 
-    /// Note a warning for every handler that replaces an earlier one with
-    /// the same name (HND-20), in a script or in one of its part
+    /// Note a warning for every handler that is never used, because an earlier
+    /// one has the same kind and name (HND-20), in a script or in one of its part
     /// definitions. `place` says which script, in words.
     fn check_duplicates(&mut self, script: &crate::ast::Script, place: &str) {
         let parts = script
@@ -6301,21 +6318,25 @@ impl Interpreter {
             .map(|p| (&p.handlers, format!("the part {}", p.name)));
         let lists = std::iter::once((&script.handlers, place.to_string())).chain(parts);
         for (handlers, place) in lists {
-            // The line of the last handler seen with each key. The keys are
-            // those of the handler tables, so this warns exactly when a
-            // handler is lost: `getProp x` and `function x` may share a name.
+            // The line of the first handler with each key. The keys are those
+            // of the handler tables, so this warns exactly when a handler is
+            // lost: `on x` and `function x` may share a name (HND-21).
             let mut seen: HashMap<String, usize> = HashMap::new();
             for def in handlers {
-                if let Some(earlier) = seen.insert(def.key(), def.line) {
+                let key = def.key();
+                if let Some(first) = seen.get(&key) {
                     self.script_warnings.push(Warning {
                         message: format!(
-                            "There is more than one handler named {} in {place}; this one replaces the one on line {}",
+                            "There is more than one {} handler named {} in {place}; only the first, on line {}, is used",
+                            def.kind_word(),
                             def.name,
-                            earlier + 1
+                            first + 1
                         ),
                         handler: def.name.clone(),
                         line: Some(def.line + 1),
                     });
+                } else {
+                    seen.insert(key, def.line);
                 }
             }
         }

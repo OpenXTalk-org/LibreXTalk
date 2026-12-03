@@ -785,7 +785,8 @@ pub enum PropHandler {
 
 /// The key a handler is filed under in a handler table. Property handlers
 /// get their own keys (`getprop foo`), with a space no handler name can
-/// have, so `getProp foo` and `function foo` can live side by side.
+/// have, so `getProp foo` and `on foo` can live side by side. Functions have
+/// theirs too: see `function_key`.
 pub fn handler_key(name: &str, prop: Option<PropHandler>) -> String {
     match prop {
         None => name.to_lowercase(),
@@ -794,9 +795,29 @@ pub fn handler_key(name: &str, prop: Option<PropHandler>) -> String {
     }
 }
 
+/// The key of a `function` handler (HND-21). Commands are filed under their
+/// plain names, which are also the messages that run them.
+pub fn function_key(name: &str) -> String {
+    format!("function {}", name.to_lowercase())
+}
+
 impl HandlerDef {
     pub fn key(&self) -> String {
-        handler_key(&self.name, self.prop)
+        if self.is_function {
+            function_key(&self.name)
+        } else {
+            handler_key(&self.name, self.prop)
+        }
+    }
+
+    /// What kind of handler this is, in words.
+    pub fn kind_word(&self) -> &'static str {
+        match (self.prop, self.is_function) {
+            (Some(PropHandler::Get), _) => "getProp",
+            (Some(PropHandler::Set), _) => "setProp",
+            (None, true) => "function",
+            (None, false) => "command",
+        }
     }
 }
 
