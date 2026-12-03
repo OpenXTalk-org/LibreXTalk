@@ -3188,7 +3188,24 @@ impl Interpreter {
                     }
                 }
             }
-            Op::VisualEffect(effect) => self.pending_effect = Some(effect),
+            Op::VisualEffect(effect) => self.queue_effect(effect),
+            Op::ComputedEffect { words, now } => {
+                let name = self.pop()?;
+                // One libreXTalk doesn't know plays as plain, as an unknown
+                // quoted one does (TOL-9), and the host gets a warning.
+                let effect = match crate::effects::parse(&format!("{name} {words}")) {
+                    Ok(effect) => effect,
+                    Err(e) => {
+                        self.warn(e.message, host);
+                        "plain".to_string()
+                    }
+                };
+                if now {
+                    self.show_effect(effect);
+                } else {
+                    self.queue_effect(effect);
+                }
+            }
             Op::ShowEffect(effect) => self.show_effect(effect),
             Op::PlayStop => host.stop_sound(),
             Op::Play {
@@ -6318,6 +6335,15 @@ impl Interpreter {
             _ if look.system_dark => "dark",
             _ => "light",
         }
+    }
+
+    /// Keep an effect for the next card change (VFX-2). Several play one
+    /// after another, divided by `; ` (VFX-10).
+    fn queue_effect(&mut self, effect: String) {
+        self.pending_effect = Some(match self.pending_effect.take() {
+            Some(before) => format!("{before}; {effect}"),
+            None => effect,
+        });
     }
 
     /// Have the backend draw a visual effect on the next redraw (VFX-3).

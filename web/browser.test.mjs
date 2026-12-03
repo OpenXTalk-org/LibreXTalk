@@ -428,6 +428,24 @@ find "world"
   await waitForMessage(page, "héllo");
 });
 
+test("blinds, checkerboard, and the page curl are drawn", { skip }, async () => {
+  // VFX-8, VFX-9: the names quoted, as in real stacks.
+  for (const name of ["venetian blinds", "checkerboard", "curl", "curl right", "iris close to black"]) {
+    const page = await pageWith(`
+create button "Next"
+set the rect of button "Next" to "20,20,140,48"
+set the script of button "Next" to "on mouseUp; visual effect" && quote & "${name}" & quote && "very slow; go next; end mouseUp"
+create card "Two"
+go first card
+`);
+    await page.click(".xt-button");
+    await page.waitFor(`document.getAnimations().some((a) => a.effect.getKeyframes().some((k) => /polygon|circle/.test(k.clipPath)))`, { what: name });
+    // Afterwards only the new card is left.
+    await page.waitFor(`document.querySelectorAll(".xt-window .xt-card").length === 1`, { what: "the effect to end", timeout: 6000 });
+    assert.equal(await page.eval(`document.querySelectorAll(".xt-curl").length`), 0);
+  }
+});
+
 test("a visual effect animates the card change", { skip }, async () => {
   const page = await pageWith(`
 set the backColor of this card to "navy"

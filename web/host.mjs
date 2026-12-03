@@ -40,6 +40,9 @@ export const EFFECTS = [
   ...["top", "center", "bottom"].map((d) => `stretch from ${d}`),
   "venetian blinds",
   "checkerboard",
+  ...["left", "right", "up", "down"].map((d) => `curl ${d}`),
+  "flip left",
+  "flip right",
 ];
 
 export class BrowserHost {
