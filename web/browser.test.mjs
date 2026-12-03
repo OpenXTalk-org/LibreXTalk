@@ -654,6 +654,33 @@ test("the page opens the Tour, whose buttons work there and in a standalone", { 
   await counterShows(app, "2");
 });
 
+test("leaving a card with a browser part by a visual effect makes no second browser", { skip }, async () => {
+  // The effect's copy of the old card holds the part's placeholder too,
+  // without a reference: "The request has no ref" came from it.
+  const page = await pageWith(`
+create browser "B"
+set the rect of browser "B" to "20,60,220,160"
+set the htmlText of browser "B" to "<p>hi</p>"
+create button "Go"
+set the rect of button "Go" to "20,20,140,48"
+set the script of button "Go" to "on mouseUp; go card 2 with visual effect push left slowly; end mouseUp"
+create card "Two"
+go card 1
+`);
+  await page.waitFor(`document.querySelectorAll("iframe.xt-browser-frame").length === 1`, { what: "the browser part" });
+  await page.eval(`(() => {
+    window.framesAdded = 0;
+    new MutationObserver((list) => {
+      for (const m of list) for (const n of m.addedNodes) if (n.matches?.("iframe.xt-browser-frame")) window.framesAdded++;
+    }).observe(document.body, { childList: true, subtree: true });
+  })()`);
+  await page.click(".xt-button");
+  await new Promise((r) => setTimeout(r, 1800));
+  assert.equal(await page.eval("window.framesAdded"), 0);
+  assert.equal(await page.eval(`document.querySelectorAll("iframe.xt-browser-frame").length`), 0);
+  assert.equal((await messages(page)).some((m) => m.includes("has no")), false);
+});
+
 test("a shift-click and a click in a field's text reach the script", { skip }, async () => {
   // KEY-4: the shiftKey during a click. EVT-5: the clickLine of a locked
   // field, where the caret landed.
