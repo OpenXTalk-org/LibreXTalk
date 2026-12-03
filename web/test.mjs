@@ -12,6 +12,8 @@ import { XtEngine } from "../crates/xt-wasm/js/xt.mjs";
 import { BrowserHost, EFFECTS } from "./host.mjs";
 import { StackLibrary } from "./library.mjs";
 import { acceptFor } from "./ui.mjs";
+import { NativeApp, systemMenus } from "./native.mjs";
+import { withoutNativeFrame } from "./screen.mjs";
 
 const wasmBytes = await readFile(
   process.env.XT_WASM ??
@@ -379,4 +381,83 @@ start using file "badge.xtpart"
 create Badge "b"
 put the name of Badge 1`);
   assert.deepEqual(ui.out, ['Badge "b"']);
+});
+
+/** The program around a native app's page: it answers from `does`. */
+function fakeProgram(does, menus = "screen") {
+  const page = { xtNativeApp: { key: "k", menus }, asked: [] };
+  page.ipc = {
+    postMessage(text) {
+      const req = JSON.parse(text);
+      page.asked.push(req);
+      if (!req.id) return;
+      const value = does[req.op]?.(req);
+      const answer = value === undefined ? { ok: false, error: `Can't ${req.op}` } : { ok: true, value };
+      queueMicrotask(() => page.xtNative.reply(req.id, answer));
+    },
+  };
+  return page;
+}
+
+test("in a native app, dialogs and files are the system's (STA-5)", async () => {
+  const disk = new Map([["/docs/a.txt", btoa("Hello")]]);
+  const page = fakeProgram({
+    dialog: () => "/docs/a.txt",
+    read: (r) => disk.get(r.path),
+    write: (r) => (disk.set(r.path, r.data), null),
+    save: (r) => (disk.set(r.path, r.data), null),
+    list: () => ["a.txt"],
+  });
+  const { h, ui } = await host();
+  h.native = NativeApp.find(page);
+  assert.equal(page.xtNativeApp, undefined, "the key is taken out of the page");
+  assert.equal(NativeApp.find(page), null);
+  await h.run(`
+answer file "Which?" of type "TEXT"
+put it
+put url ("file:" & it)
+put "Bye" into url "file:/docs/b.txt"
+put "page" into url "file:plain.txt"
+put url "file:plain.txt"
+put files("/docs")
+create stack "Saved"
+save stack "Saved" as "/docs/Saved.xtstack.html"
+open stack "/docs/Saved.xtstack.html"
+`);
+  assert.deepEqual(ui.out, ["/docs/a.txt", "Hello", "page", "a.txt"]);
+  assert.equal(atob(disk.get("/docs/b.txt")), "Bye");
+  assert.match(atob(disk.get("/docs/Saved.xtstack.html")), /Saved/);
+  assert.ok(!disk.has("plain.txt"), "a plain name stays in the page");
+  assert.deepEqual(page.asked[0], {
+    key: "k", id: 1, op: "dialog", form: "answer file", prompt: "Which?", default: "", types: ["txt"],
+  });
+  await assert.rejects(h.run('get url "file:/docs/none.txt"\nput the result\nopen stack "/docs/none.txt"'), /Can't read/);
+});
+
+test("a native app shows the front stack's menus (STA-6)", async () => {
+  const page = fakeProgram({});
+  const app = NativeApp.find(page);
+  const menu = (ref, name) => ({ ref, props: { name }, menu: { 1: { label: "Go", enabled: "true", line: "1", depth: "0" } } });
+  const own = { ref: "stack id 1", rect: "0,0,9,9", menubar: { 1: menu("button id 2", "File") } };
+  const other = { ref: "stack id 3", rect: "0,0,9,9", top: "true" };
+  const menus = (front) => systemMenus({ windows: { 1: own, 2: { ...other, ...front } } }, "stack id 1");
+  const titles = (front) => menus(front).map((m) => [m.title, m.enabled]);
+  assert.deepEqual(titles({ menubar: { 1: menu("button id 4", "Tools") } }), [["Tools", true]]);
+  assert.deepEqual(titles({}), [["File", true]], "or the app's own");
+  assert.deepEqual(titles({ mode: "modal" }), [["File", false]], "not usable behind a modal window");
+  // Sent when they change, and again after a choice.
+  const view = { windows: { 1: { ...own, top: "true" } } };
+  app.showMenus(view, "stack id 1");
+  app.showMenus(view, "stack id 1");
+  assert.equal(page.asked.length, 1);
+  let chosen;
+  app.onMenu = (...choice) => (chosen = choice);
+  page.xtNative.menu("button id 2", "1");
+  assert.deepEqual(chosen, ["button id 2", "1"]);
+  app.showMenus(view, "stack id 1");
+  assert.equal(page.asked.length, 2);
+  // The page doesn't draw what the system shows.
+  const drawn = withoutNativeFrame(view, null, true);
+  assert.equal(drawn.windows[1].menubar, undefined);
+  assert.ok(view.windows[1].menubar);
 });

@@ -87,7 +87,14 @@ function fitNativeWindow() {
     const dx = frame.offsetLeft;
     const dy = frame.offsetTop;
     screen.enqueue(() => screen.host.moveWindow(front.ref, `${l - dx},${t - dy},${r - dx},${b - dy}`));
-    window.ipc.postMessage(`fit\n${document.title}\n${frame.offsetWidth}\n${frame.offsetHeight}`);
+    const [width, height] = [frame.offsetWidth, frame.offsetHeight];
+    const fit = (extra) => window.ipc.postMessage(`fit\n${document.title}\n${width}\n${height + extra}`);
+    fit(0);
+    // A menu bar inside the window (STA-6, Linux) takes some of its height,
+    // as much as the system's theme likes. Ask for what is missing, once.
+    if (screen.native?.menus === "window") {
+      setTimeout(() => innerHeight < height && fit(height - innerHeight), 500);
+    }
   } catch (e) {
     console.error(e);
   }

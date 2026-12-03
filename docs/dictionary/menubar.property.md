@@ -4,14 +4,14 @@ type: property
 layer: object model
 status: built
 synonyms:
-rules: MNU-4
+rules: MNU-4, STA-6
 compat: LiveCode
 platforms: all
 ---
 
 # menubar
 
-The name of the group of menu buttons that is the stack's menubar. Applies to: stacks.
+The name of the group of menu buttons that is the stack's menubar. Applies to: stacks. In a native app on macOS and Linux, it is the system's menu bar.
 
 ## Syntax
 

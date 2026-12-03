@@ -12,6 +12,7 @@ import { XtEngine } from "../crates/xt-wasm/js/xt.mjs";
 import { BrowserHost } from "./host.mjs";
 import { canListFonts, detectFonts, listFonts, mayListFonts } from "./fonts.mjs";
 import { findShortcut, renderScreen, runInBrowserPart } from "./backend.mjs";
+import { NativeApp } from "./native.mjs";
 
 /**
  * The CSS system colors that carry the person's real system choices: the
@@ -47,6 +48,9 @@ export class Screen {
     // window: drawn with no frame, because the real window manager draws
     // one around it (STA-4).
     this.nativeStack = null;
+    // The native app around the page (STA-5), or null.
+    this.native = NativeApp.find();
+    if (this.native) this.native.onMenu = (ref, line) => this.events.pick(ref, line);
     this.queue = Promise.resolve();
     this.timer = null;
     // The view last drawn: when an event changes nothing visible, the
@@ -98,6 +102,7 @@ export class Screen {
     const engine = await XtEngine.instantiate(this.wasmBytes);
     this.host = new BrowserHost(engine, this.ui, this.library);
     this.host.browserParts = runInBrowserPart;
+    this.host.native = this.native;
     this.host.onSleep = () => this.show({ waiting: true });
     this.drawn = "";
     this.reportScreen();
@@ -131,8 +136,10 @@ export class Screen {
   show({ waiting = false } = {}) {
     if (!this.host) return;
     try {
-      const view = withoutNativeFrame(this.host.view(), this.nativeStack);
-      if (waiting && (view.lockScreen === true || view.lockScreen === "true")) return;
+      const full = this.host.view();
+      if (waiting && (full.lockScreen === true || full.lockScreen === "true")) return;
+      this.native?.showMenus(full, this.nativeStack);
+      const view = withoutNativeFrame(full, this.nativeStack, !!this.native?.menus);
       const json = JSON.stringify(view);
       if (json === this.drawn && this.view.firstChild) return;
       this.drawn = json;
@@ -219,7 +226,7 @@ export class Screen {
     return {
       send: (ref, message, args = []) => this.enqueue(() => this.host.sendEvent(ref, message, args)),
       // What a player plays (PRT-11): a picked or written file as a blob.
-      mediaUrl: (name) => this.library.mediaUrl(name),
+      mediaUrl: (name) => (this.native?.has(name) ? this.native.mediaUrl(name) : this.library.mediaUrl(name)),
       focus: (ref) => this.enqueue(() => this.host.focusWindow(ref)),
       move: (ref, rect) => this.enqueue(() => this.host.moveWindow(ref, rect)),
       close: (ref) => this.enqueue(() => this.host.closeWindow(ref)),
@@ -334,7 +341,8 @@ export class Screen {
    * item's letter, chooses it from the front window's menubar.
    */
   #menuShortcut(e) {
-    if (!this.host || e.altKey || !(e.metaKey || e.ctrlKey)) return;
+    // The system's own menus have their shortcuts (STA-6).
+    if (!this.host || this.native?.menus || e.altKey || !(e.metaKey || e.ctrlKey)) return;
     if (this.ignoreKeysFrom && e.target === this.ignoreKeysFrom) return;
     let found = null;
     try {
@@ -351,13 +359,17 @@ export class Screen {
 /**
  * The view with the native app's own stack (STA-4) drawn frameless: its
  * decorations are empty in what is drawn, never in the engine, so `the
- * decorations` and a saved stack are unchanged.
+ * decorations` and a saved stack are unchanged. The same with every
+ * menubar when the system shows them (STA-6).
  */
-export function withoutNativeFrame(view, ref) {
-  if (!ref || !view?.windows) return view;
-  const windows = Object.fromEntries(
-    Object.entries(view.windows).map(([k, w]) => [k, w.ref === ref ? { ...w, decorations: "" } : w]),
-  );
+export function withoutNativeFrame(view, ref, menus = false) {
+  if ((!ref && !menus) || !view?.windows) return view;
+  const drawn = (w) => ({
+    ...w,
+    ...(w.ref === ref ? { decorations: "" } : {}),
+    ...(menus ? { menubar: undefined } : {}),
+  });
+  const windows = Object.fromEntries(Object.entries(view.windows).map(([k, w]) => [k, drawn(w)]));
   return { ...view, windows };
 }
 
