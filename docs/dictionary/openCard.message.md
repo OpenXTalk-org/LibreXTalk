@@ -4,7 +4,7 @@ type: message
 layer: object model
 status: built
 synonyms:
-rules:
+rules: WIN-12
 compat: HyperCard, LiveCode
 platforms: all
 ---
@@ -36,4 +36,4 @@ arrived
 
 ## Related
 
-[`closeCard`](closeCard.message.md), [`go`](go.command.md)
+[`preOpenCard`](preOpenCard.message.md), [`closeCard`](closeCard.message.md), [`go`](go.command.md)

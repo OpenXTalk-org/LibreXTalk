@@ -221,9 +221,9 @@ pub enum Op {
     /// (`true`) or that don't (FLT-1).
     /// The last flag is `regex`, an error until regular expressions exist.
     Filter(ChunkKind, bool, bool),
-    /// Pop a reference and send the named message to it, ignoring it if
-    /// nobody handles it. Does nothing for an empty reference.
-    SendSystem(String),
+    /// Send the messages `GoTo` or `Find` left on the stack, one after
+    /// another: `closeCard`, `openStack`, and the like (WIN-12).
+    SendOpening,
     /// End this handler and send the message on to the next object in the path.
     Pass(String),
     /// Pop a reference to a field and a value, and put the value into the field.
@@ -917,8 +917,7 @@ impl Compiler {
                 self.expr(path);
                 self.emit(Op::OpenStack);
                 self.emit(Op::GoTo);
-                self.emit(Op::SendSystem("closeCard".to_string()));
-                self.emit(Op::SendSystem("openCard".to_string()));
+                self.emit(Op::SendOpening);
             }
             StmtKind::Menu(cmd) => {
                 let op = match cmd {
@@ -994,8 +993,7 @@ impl Compiler {
                 self.obj_spec(target);
                 self.emit(Op::SetStackMode(mode.clone()));
                 self.emit(Op::GoTo);
-                self.emit(Op::SendSystem("closeCard".to_string()));
-                self.emit(Op::SendSystem("openCard".to_string()));
+                self.emit(Op::SendOpening);
                 if mode == "modal" {
                     self.emit(Op::WaitModal);
                 }
@@ -1013,8 +1011,7 @@ impl Compiler {
                 }
                 self.obj_spec(spec);
                 self.emit(Op::GoTo);
-                self.emit(Op::SendSystem("closeCard".to_string()));
-                self.emit(Op::SendSystem("openCard".to_string()));
+                self.emit(Op::SendOpening);
             }
             StmtKind::Send {
                 message,
@@ -1151,8 +1148,7 @@ impl Compiler {
                     mode: *mode,
                     in_field: field.is_some(),
                 });
-                self.emit(Op::SendSystem("closeCard".to_string()));
-                self.emit(Op::SendSystem("openCard".to_string()));
+                self.emit(Op::SendOpening);
             }
             StmtKind::UsingStack { target, start } => {
                 self.obj_spec(target);
