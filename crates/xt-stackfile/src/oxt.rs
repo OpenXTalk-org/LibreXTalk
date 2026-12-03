@@ -17,6 +17,7 @@
 //! What an import can't keep goes in [`PartNode::notes`], which the engine
 //! shows in `the result` after `open stack` (OXT-4): never dropped silently.
 
+use xt_core::styles::{self, Runs, Style};
 use xt_core::{format_number, Array, PartNode, Value, XtError};
 
 /// The newest binary format this reader knows (the document's 8100).
@@ -680,7 +681,11 @@ fn node_of(kind: &str, c: &Common, cx: &Cx) -> PartNode {
                 set(&mut node, "textsize", size.to_string());
             }
         }
-        let _ = style;
+        // The field's own textStyle (buttons have none yet).
+        let names = font_style(*style);
+        if kind == "field" && !names.is_empty() {
+            set(&mut node, "textstyle", names);
+        }
     }
     node
 }
@@ -1017,20 +1022,40 @@ fn read_control(r: &mut Reader, cx: &mut Cx) -> Result<(PartNode, bool), XtError
                 set(&mut node, "locktext", "true");
             }
             read_props(r, &mut node, cx)?;
-            let mut text: Option<String> = None;
+            let own_style = node.props.iter().any(|(k, _)| k == "textstyle");
+            let mut content: Option<Vec<Pieces>> = None;
             while r.peek() == Some(11) {
                 r.u8()?;
                 let card = r.u32()?;
                 let mut lines = Vec::new();
                 while matches!(r.peek(), Some(12) | Some(26)) {
-                    lines.push(read_paragraph(r, cx)?);
+                    lines.push(read_paragraph(r, cx, own_style)?);
                 }
-                if text.is_none() || card == 0 {
-                    text = Some(lines.join("\n"));
+                if content.is_none() || card == 0 {
+                    content = Some(lines);
                 }
             }
-            if let Some(t) = text {
-                set(&mut node, "text", t);
+            // The text and its style runs (OXT-11): a styled field is kept
+            // as its htmlText, which the engine reads back into runs.
+            if let Some(lines) = content {
+                let mut all = String::new();
+                let mut pieces = Vec::new();
+                for (i, line) in lines.into_iter().enumerate() {
+                    if i > 0 {
+                        all.push('\n');
+                        pieces.push((1, Style::new()));
+                    }
+                    for (t, style) in line {
+                        all.push_str(&t);
+                        pieces.push((t.chars().count(), style));
+                    }
+                }
+                let runs = Runs::from_pieces(pieces);
+                if runs.is_plain() {
+                    set(&mut node, "text", all);
+                } else {
+                    set(&mut node, "htmltext", styles::to_html(&all, &runs));
+                }
             }
             // A field's own scrollbars follow it, but so can an ordinary
             // scrollbar control (observed), and the field's flag bits that
@@ -1394,13 +1419,45 @@ fn crc32(bytes: &[u8]) -> u32 {
     !crc
 }
 
-/// One paragraph: its text, with any style runs noted (styled text isn't
-/// kept yet).
-fn read_paragraph(r: &mut Reader, cx: &mut Cx) -> Result<String, XtError> {
+/// A paragraph's text in order, each piece with the style it sets.
+type Pieces = Vec<(String, Style)>;
+
+/// The style names in a font table entry's textStyle: weight in the low
+/// half of the low byte and width in the high half (5 is normal, 0 unset),
+/// and flags above.
+fn font_style(word: u16) -> String {
+    let (weight, width) = (word & 15, (word >> 4) & 15);
+    let mut on = Vec::new();
+    for (yes, name) in [
+        (weight > 5, "bold"),
+        (word & (1 << 8 | 1 << 9) != 0, "italic"),
+        (word & 1 << 12 != 0, "underline"),
+        (word & 1 << 13 != 0, "strikeout"),
+        (word & 1 << 10 != 0, "box"),
+        (word & 1 << 11 != 0, "threeDBox"),
+        (word & 1 << 14 != 0, "link"),
+        (width != 0 && width < 5, "condensed"),
+        (width > 5, "expanded"),
+    ] {
+        if yes {
+            on.push(name);
+        }
+    }
+    on.join(",")
+}
+
+/// One paragraph: its text and style runs (OXT-11).
+fn read_paragraph(r: &mut Reader, cx: &mut Cx, own_style: bool) -> Result<Pieces, XtError> {
     let tag = r.u8()?;
     if tag == 26 {
         let n = r.u16or32()? as usize;
-        r.take(n)?;
+        let attributes = r.take(n)?;
+        if attributes.iter().any(|b| *b != 0) {
+            cx.notes.push(
+                "Paragraph styles (alignment, indents, lists of single lines) aren't kept yet"
+                    .to_string(),
+            );
+        }
     }
     // From 7000 the text is UTF-8; below, raw bytes whose runs are 8-bit
     // or UTF-16 by each style run's bit 29 (decoded below).
@@ -1412,90 +1469,126 @@ fn read_paragraph(r: &mut Reader, cx: &mut Cx) -> Result<String, XtError> {
         let bytes = r.take(n)?;
         bytes.strip_suffix(&[0]).unwrap_or(bytes).to_vec()
     };
-    let mut runs: Vec<(usize, usize, bool)> = Vec::new();
+    // (offset, length, UTF-16, style)
+    let mut runs: Vec<(usize, usize, bool, Style)> = Vec::new();
     while matches!(r.peek(), Some(13) | Some(27)) {
         let ext = r.u8()? == 27;
         if ext {
             r.u16or32()?;
         }
         let flags = r.u32()?;
+        let mut style = Style::new();
+        let color = |r: &mut Reader| -> Result<String, XtError> {
+            let (red, green, blue) = (r.u16()?, r.u16()?, r.u16()?);
+            Ok(format!(
+                "#{:02X}{:02X}{:02X}",
+                red >> 8,
+                green >> 8,
+                blue >> 8
+            ))
+        };
         if bit(flags, 3) {
-            r.u16()?;
+            let index = r.u16()? as usize;
+            // Bits 24 to 26 set: the font, size, or style is the field's.
+            if let Some((font, size, word, _)) = cx.fonts.get(index) {
+                if !bit(flags, 24) && !font.is_empty() {
+                    style.insert("textfont".into(), font.clone());
+                }
+                if !bit(flags, 25) && *size != 0 {
+                    style.insert("textsize".into(), size.to_string());
+                }
+                let names = font_style(*word);
+                if !bit(flags, 26) {
+                    if !names.is_empty() {
+                        style.insert("textstyle".into(), names);
+                    } else if own_style {
+                        // A run can't turn off its field's own style yet.
+                        cx.notes.push(
+                            "Plain text inside a field with a textStyle of its own takes the field's style"
+                                .to_string(),
+                        );
+                    }
+                }
+            }
         }
         // A color, then (bits 18 and 20) its old color-name string, which
         // the document says is read and thrown away; observed to sit right
         // after its color.
         if bit(flags, 14) {
-            r.take(6)?;
+            style.insert("forecolor".into(), color(r)?);
         }
         if bit(flags, 18) {
             text(r, cx)?;
         }
         if bit(flags, 17) {
-            r.take(6)?;
+            style.insert("backcolor".into(), color(r)?);
         }
         if bit(flags, 20) {
             text(r, cx)?;
         }
         if bit(flags, 16) {
-            r.u16()?;
+            let shift = r.u16()? as i16;
+            if shift != 0 {
+                style.insert("textshift".into(), shift.to_string());
+            }
         }
         if bit(flags, 21) {
-            text(r, cx)?;
+            let link = text(r, cx)?;
+            if !link.is_empty() {
+                style.insert("linktext".into(), link);
+            }
         }
-        if bit(flags, 22) {
-            text(r, cx)?;
+        if bit(flags, 22) && !text(r, cx)?.is_empty() {
+            cx.notes
+                .push("Pictures inside field text (imageSource) aren't kept yet".to_string());
         }
-        if ext && bit(flags, 15) {
-            text(r, cx)?;
+        if ext && bit(flags, 15) && !text(r, cx)?.is_empty() {
+            cx.notes
+                .push("Metadata of field text isn't kept yet".to_string());
         }
         let (offset, length) = if cx.version >= 8100 {
             (r.u32()? as usize, r.u32()? as usize)
         } else {
             (usize::from(r.u16()?), usize::from(r.u16()?))
         };
-        runs.push((offset, length, bit(flags, 29)));
-        // Plain runs inherit font, size, and style (bits 24-26 set) and set
-        // no colors; anything else is styled text.
-        let plain = flags & 0x0700_0000 == 0x0700_0000
-            && flags & ((1 << 14) | (1 << 17) | (1 << 21) | (1 << 22)) == 0;
-        if !plain {
-            cx.notes.push(
-                "Styled text (fonts, styles, colors, links in fields) was kept as plain text"
-                    .to_string(),
-            );
-        }
+        runs.push((offset, length, bit(flags, 29), style));
     }
-    if modern {
-        return Ok(String::from_utf8_lossy(&raw).into_owned());
-    }
-    if !runs.iter().any(|&(_, _, wide)| wide) {
-        return Ok(native(&raw, cx.mac_roman));
-    }
-    // Mixed: decode each run by its kind, in order.
-    let mut out = String::new();
-    let mut at = 0;
-    runs.sort_by_key(|&(o, _, _)| o);
-    for (offset, length, wide) in runs {
-        let (offset, end) = (offset.min(raw.len()), (offset + length).min(raw.len()));
-        if offset > at {
-            out.push_str(&native(&raw[at..offset], cx.mac_roman));
-        }
-        let piece = &raw[offset.max(at)..end.max(offset.max(at))];
-        if wide {
-            let units: Vec<u16> = piece
+    runs.sort_by_key(|run| run.0);
+    // The text as bytes that the runs' offsets count: UTF-16 from 7000 (two
+    // bytes a unit), else the stored bytes.
+    let units: Vec<u16> = if modern {
+        String::from_utf8_lossy(&raw).encode_utf16().collect()
+    } else {
+        Vec::new()
+    };
+    let end_of_text = if modern { units.len() * 2 } else { raw.len() };
+    let decode = |from: usize, to: usize, wide: bool| -> String {
+        if modern {
+            String::from_utf16_lossy(&units[from / 2..to / 2])
+        } else if wide {
+            let pairs: Vec<u16> = raw[from..to]
                 .chunks(2)
                 .filter(|p| p.len() == 2)
                 .map(|p| u16::from_be_bytes([p[0], p[1]]))
                 .collect();
-            out.push_str(&String::from_utf16_lossy(&units));
+            String::from_utf16_lossy(&pairs)
         } else {
-            out.push_str(&native(piece, cx.mac_roman));
+            native(&raw[from..to], cx.mac_roman)
         }
-        at = at.max(end);
+    };
+    let mut out = Pieces::new();
+    let mut at = 0;
+    for (offset, length, wide, style) in runs {
+        let start = offset.min(end_of_text).max(at);
+        let end = (offset + length).min(end_of_text).max(start);
+        if start > at {
+            out.push((decode(at, start, false), Style::new()));
+        }
+        out.push((decode(start, end, wide), style));
+        at = end;
     }
-    if at < raw.len() {
-        out.push_str(&native(&raw[at..], cx.mac_roman));
+    if at < end_of_text {
+        out.push((decode(at, end_of_text, false), Style::new()));
     }
     Ok(out)
 }

@@ -70,12 +70,12 @@ put the textFont of char 5 of field 1
 - The page draws a styled field as an editable block (`contenteditable`)
   instead of a `<textarea>`; the engine gives it the field's html.
 - OXT import keeps the style runs the format stores (fonts, sizes, styles,
-  colors, links), now dropped.
+  colors, links) (OXT-11).
 
 ## Steps
 
 1. Engine model, STY-2, chunk properties, `htmlText`, `styledText`, saving
    and opening.
 2. The page draws and edits styled fields (built: STY-8).
-3. OXT import of style runs.
+3. OXT import of style runs (built: OXT-11).
 4. `RTFText`, Markdown.

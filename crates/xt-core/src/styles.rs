@@ -67,6 +67,23 @@ impl Runs {
         out
     }
 
+    /// Runs from (characters, style) pieces in order: neighbours alike are
+    /// joined, empty ones dropped, and plain text has none.
+    pub fn from_pieces(pieces: impl IntoIterator<Item = (usize, Style)>) -> Runs {
+        let mut runs: Vec<(usize, Style)> = Vec::new();
+        for (len, style) in pieces {
+            match runs.last_mut() {
+                _ if len == 0 => {}
+                Some((n, last)) if *last == style => *n += len,
+                _ => runs.push((len, style)),
+            }
+        }
+        if runs.iter().all(|(_, s)| s.is_empty()) {
+            runs.clear();
+        }
+        Runs(runs)
+    }
+
     /// Runs from one style per character, joined and dropped when plain.
     fn from_chars(chars: Vec<Style>) -> Runs {
         let mut runs: Vec<(usize, Style)> = Vec::new();
@@ -313,6 +330,8 @@ fn escape(text: &str) -> String {
             '<' => out.push_str("&lt;"),
             '>' => out.push_str("&gt;"),
             '"' => out.push_str("&quot;"),
+            // Kept as a reference: a bare one is a line break in HTML.
+            '\r' => out.push_str("&#13;"),
             _ => out.push(c),
         }
     }
@@ -505,21 +524,19 @@ pub fn from_html(html: &str) -> (String, Runs) {
     let mut rest = html;
     while !rest.is_empty() {
         let Some(lt) = rest.find('<') else {
-            let piece = unescape(rest);
             let piece = if paragraphs {
-                piece.replace(['\n', '\r'], "")
+                unescape(&rest.replace(['\n', '\r'], ""))
             } else {
-                piece
+                unescape(rest)
             };
             add(&piece, &current, &mut text, &mut chars);
             break;
         };
         if lt > 0 {
-            let piece = unescape(&rest[..lt]);
             let piece = if paragraphs {
-                piece.replace(['\n', '\r'], "")
+                unescape(&rest[..lt].replace(['\n', '\r'], ""))
             } else {
-                piece
+                unescape(&rest[..lt])
             };
             add(&piece, &current, &mut text, &mut chars);
         }
