@@ -635,6 +635,53 @@ put "[" & item 4 of "a,b" & "]"
 }
 
 #[test]
+fn two_handlers_with_the_same_name_warn_the_host() {
+    // HND-20: case doesn't matter, and the last one is used.
+    let host = run_full("on greet\n  put 1\nend greet\non GREET\n  put 2\nend GREET\ngreet");
+    assert_eq!(host.out, vec!["2"]);
+    assert_eq!(
+        host.warnings,
+        vec!["GREET|4|There is more than one handler named GREET in this script; this one replaces the one on line 1"]
+    );
+    // A command and a function share their names, so they clash too.
+    let host = run_full("on f\nend f\nfunction f\n  return 1\nend f");
+    assert_eq!(host.warnings.len(), 1, "{:?}", host.warnings);
+    // Property handlers have names of their own (PRP-5).
+    let host =
+        run_full("getProp f\n  return 1\nend f\nsetProp f v\nend f\nfunction f\n  return 1\nend f");
+    assert!(host.warnings.is_empty(), "{:?}", host.warnings);
+}
+
+#[test]
+fn same_name_handlers_in_objects_and_parts_warn_too() {
+    // HND-20: an object's script, set while a script runs.
+    let host = run_full(
+        r#"create button "OK"
+set the script of button "OK" to "on mouseUp" & return & "end mouseUp" & return & "on mouseup" & return & "end mouseup""#,
+    );
+    assert_eq!(host.warnings.len(), 1, "{:?}", host.warnings);
+    assert!(
+        host.warnings[0].starts_with("mouseup|3|")
+            && host.warnings[0].contains("in the script of button \"OK\""),
+        "{:?}",
+        host.warnings
+    );
+    // A part definition has its own handlers: the same name outside it, or
+    // in another part, is no clash.
+    let part = |name: &str, body: &str| format!("part {name}\n{body}end part\n");
+    let one = "on tick\nend tick\n";
+    let fine = format!("{}{}{one}", part("Aa", one), part("Bb", one));
+    assert!(run_full(&fine).warnings.is_empty());
+    let host = run_full(&part("Aa", &one.repeat(2)));
+    assert_eq!(host.warnings.len(), 1, "{:?}", host.warnings);
+    assert!(
+        host.warnings[0].starts_with("tick|4|") && host.warnings[0].contains("in the part Aa"),
+        "{:?}",
+        host.warnings
+    );
+}
+
+#[test]
 fn out_of_range_reads_warn_the_host_and_leave_the_result_alone() {
     // WRN-1: the warning goes to the host, never into `the result`.
     let script = r#"
