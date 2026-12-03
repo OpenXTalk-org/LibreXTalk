@@ -45,6 +45,8 @@ libreXTalk is a clean-room implementation: it is written from published document
 | Maintainer's notes on LiveCode 10 array and list literals (pasted 2026-11-28) | Maintainer-supplied summary of public documentation | Docs only: the rules for `{...}` and `[...]` literals (CLAUDE.md section 7). |
 | HyperCard's `the userLevel` (Browsing, Typing, Painting, Authoring, Scripting) | Historical documentation; Apple's HyperCard is not ours | Docs only: the names and meanings of user levels 1 to 5 (CLAUDE.md 5.21). |
 | `crates/xt-core/src/sounds/boing.wav` | The maintainer's own recording, contributed to the project (2026-12-02) under its license | Port: the `boing` voice of `play`, pitch-shifted per note. Not Apple's HyperCard sound. |
+| Microsoft's Rich Text Format specification | Published documentation, as remembered; its text is not ours | Docs only: the control words of `the RTFText` (STY-6). Checked against RTF written by macOS's `textutil`. |
+| GitHub Flavored Markdown specification | Published documentation (CC BY-SA 4.0), as remembered; its text is not ours | Docs only: the syntax of `the markdownText` (STY-7). |
 | Apache License 2.0 text (`LICENSE-APACHE`) | The license text itself, copied verbatim from the copy shipped with the Rust toolchain (`share/doc/rust/licenses/Apache-2.0.txt`) | The project's second license file (R1). |
 
 ## Code written with an AI assistant

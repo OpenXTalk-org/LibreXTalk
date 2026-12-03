@@ -60,7 +60,7 @@ put the textFont of char 5 of field 1
   `textShift`, and `textStyle` as an array of style names, each `true`).
   Paragraph styles (`textAlign` per line and the like) come later, in the
   paragraph's own `style`.
-- Later in this plan: `the RTFText` (STY-6) and GitHub-flavored Markdown
+- `the RTFText` (STY-6) and `the markdownText`, GitHub-flavored Markdown
   (STY-7).
 
 ## Stack files and the page
@@ -78,4 +78,4 @@ put the textFont of char 5 of field 1
    and opening.
 2. The page draws and edits styled fields (built: STY-8).
 3. OXT import of style runs (built: OXT-11).
-4. `RTFText`, Markdown.
+4. `RTFText`, Markdown (built: STY-6, STY-7).
