@@ -150,6 +150,7 @@ impl Events for App {
         }
     }
 
+    #[cfg(not(target_os = "windows"))]
     fn menu_chosen(&mut self, id: &str, page: &Page) {
         if let Some((menu, line)) = menu::chosen(id) {
             let (menu, line) = (js_string(menu), js_string(line));

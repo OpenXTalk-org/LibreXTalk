@@ -71,6 +71,8 @@ pub trait Toolkit {
 pub trait Events {
     /// The page sent a message.
     fn message(&mut self, body: &str, toolkit: &mut dyn Toolkit, page: &Page);
-    /// A menu item was chosen: its `Item::id`.
+    /// A menu item was chosen: its `Item::id`. (On Windows the page has the
+    /// menus, see `MENUS`.)
+    #[cfg(not(target_os = "windows"))]
     fn menu_chosen(&mut self, id: &str, page: &Page);
 }

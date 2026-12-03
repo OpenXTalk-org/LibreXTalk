@@ -68,6 +68,7 @@ fn tree(menu: &str, flat: &[&Value]) -> Vec<Item> {
 }
 
 /// An item's menu button and line.
+#[cfg(any(test, not(target_os = "windows")))]
 pub fn chosen(id: &str) -> Option<(&str, &str)> {
     id.split_once('\n')
 }
