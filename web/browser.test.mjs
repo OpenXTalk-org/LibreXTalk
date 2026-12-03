@@ -726,3 +726,26 @@ put (the milliseconds - tStart) >= 450
   await waitForMessage(page, "true");
   assert.deepEqual(await messages(page), ["flute", "true"]);
 });
+
+test("selected objects get an outline over the card, in groups too", { skip }, async () => {
+  // SEL-8.
+  const page = await pageWith(`
+create button "A"
+set the rect of button "A" to "20,20,120,48"
+create group "G"
+set the rect of group "G" to "20,60,200,160"
+create button "B" in group "G"
+set the rect of button "B" to "30,70,130,98"
+set the script of button "B" to "on mouseUp; select empty; put cleared; end mouseUp"
+select button "A" and button "B"
+put ready
+`);
+  await waitForMessage(page, "ready");
+  const boxes = `JSON.stringify([...document.querySelectorAll(".xt-top .xt-selected")].map((e) =>
+    [e.offsetLeft, e.offsetTop, e.offsetWidth, e.offsetHeight]))`;
+  await page.waitFor(`${boxes} === "[[18,18,104,32],[28,68,104,32]]"`, { what: "two outlines" });
+  // The outline takes no clicks from the button under it.
+  await page.click({ selector: ".xt-button", text: "B" });
+  await waitForMessage(page, "cleared");
+  await page.waitFor(`${boxes} === "[]"`, { what: "no outlines" });
+});

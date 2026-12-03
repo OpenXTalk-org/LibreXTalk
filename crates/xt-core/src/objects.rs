@@ -104,6 +104,9 @@ pub struct World {
     modes: HashMap<ObjId, String>,
     /// Stacks whose windows are minimized (`the iconic`, WIN-8). Not saved.
     iconic: std::collections::HashSet<ObjId>,
+    /// The selected objects, in the order they were selected (SEL-8). Not
+    /// saved: a selection is the author's, not part of the stack.
+    pub selected: Vec<ObjId>,
     /// Scripted kinds, by lowercase name (PRT-1).
     pub parts: HashMap<String, Rc<PartDef>>,
     /// The built-in kinds' properties, as data (PRT-9).
@@ -353,6 +356,7 @@ pub fn property_names() -> Vec<String> {
         "loc",
         "mode",
         "iconic",
+        "selected",
         "properties",
     ]
     .iter()
@@ -565,6 +569,7 @@ impl World {
                 key.as_str(),
                 "mode" | "iconic" | "properties" | "openstacks"
             )
+            && !(key == "selected" && is_control(obj.kind))
     }
 }
 
@@ -725,6 +730,7 @@ impl World {
         self.shown.remove(&id);
         self.modes.remove(&id);
         self.iconic.remove(&id);
+        self.selected.retain(|s| *s != id);
         self.files.remove(&id);
         if is_stack {
             self.stack_ids.remove(&object_id);
@@ -1488,6 +1494,9 @@ impl World {
                 return Ok(self.files.get(&id).cloned().unwrap_or_default())
             }
             "mode" if obj.kind == ObjKind::Stack => return Ok(self.mode_of(id).to_string()),
+            "selected" if is_control(obj.kind) => {
+                return Ok(self.selected.contains(&id).to_string());
+            }
             "iconic" if obj.kind == ObjKind::Stack => {
                 return Ok(self.is_iconic(id).to_string());
             }
@@ -1716,6 +1725,23 @@ impl World {
                     XtError::new(format!("There is no stack named \"{}\"", value.trim()))
                 })?;
             return self.set_mainstack(id, main);
+        }
+        // SEL-8: one object, the others staying as they are.
+        if key == "selected" && is_control(kind) {
+            let on = match value.trim().to_lowercase().as_str() {
+                "true" => true,
+                "false" => false,
+                _ => {
+                    return Err(XtError::new(format!(
+                        "Expected true or false but found \"{value}\""
+                    )))
+                }
+            };
+            self.selected.retain(|s| *s != id);
+            if on {
+                self.selected.push(id);
+            }
+            return Ok(());
         }
         if key == "iconic" && kind == ObjKind::Stack {
             match value.trim().to_lowercase().as_str() {

@@ -109,6 +109,13 @@ button:disabled { opacity: .5; cursor: default; }
 /* Cards and parts get their colors from the engine (THM-5); these are only
    what shows before the engine has answered. */
 .xt-card { position: relative; background: #ffffff; color: #1d1d1f; border: 1px solid var(--line); border-radius: 4px; box-shadow: 0 1px 3px rgb(0 0 0 / .08); margin: 0 auto; }
+/* Selected objects (SEL-8): "marching ants" over the card. */
+.xt-selected { position: absolute; box-sizing: border-box; pointer-events: none;
+  --across: linear-gradient(90deg, #000 50%, #fff 50%); --down: linear-gradient(#000 50%, #fff 50%);
+  background: var(--across) 0 0 / 8px 1px repeat-x, var(--across) 0 100% / 8px 1px repeat-x,
+    var(--down) 0 0 / 1px 8px repeat-y, var(--down) 100% 0 / 1px 8px repeat-y; }
+@keyframes xt-ants { to { background-position: 8px 0, -8px 100%, 0 -8px, 100% 8px; } }
+@media (prefers-reduced-motion: no-preference) { .xt-selected { animation: xt-ants .6s linear infinite; } }
 .xt-part { position: absolute; box-sizing: border-box; margin: 0; font: 13px system-ui, -apple-system, "Segoe UI", sans-serif; }
 .xt-button:not(label) { border: 1px solid #b8b8be; border-radius: 6px; background: #f6f6f8; color: #1d1d1f; padding: 0 6px; }
 .xt-button.xt-hilite { background: var(--accent); color: var(--accent-text); }

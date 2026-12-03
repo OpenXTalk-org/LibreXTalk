@@ -1984,6 +1984,14 @@ impl Parser {
                 if let Some(spec) = self.try_parse_object()? {
                     return Ok(StmtKind::DeleteObj(spec));
                 }
+                // `delete the selectedObjects`: each of them (SEL-8).
+                if self.is_word("the")
+                    && (self.is_word_at(1, "selectedobject")
+                        || self.is_word_at(1, "selectedobjects"))
+                {
+                    let spec = self.parse_object_operand()?;
+                    return Ok(StmtKind::DeleteObj(spec));
+                }
                 let (target, line, col) = self.parse_container()?;
                 if matches!(target, Target::Chunk { .. }) {
                     Ok(StmtKind::Delete(target))
@@ -2362,6 +2370,17 @@ impl Parser {
                     field,
                     point,
                 })))
+            }
+            // `select button 1 and button 2` (SEL-8), unless the script has
+            // its own `on select`.
+            "select" if !self.is_line_end_at(1) && !defines_command(&self.tokens, "select") => {
+                self.pos += 1;
+                let mut objects = vec![self.parse_object_operand()?];
+                while self.is_word("and") {
+                    self.pos += 1;
+                    objects.push(self.parse_object_operand()?);
+                }
+                Ok(StmtKind::SelectObjects(objects))
             }
             // `focus on field 1`, `focus field 1`, `focus on nothing`
             // (SEL-5). Only with an object or `nothing` next, so a handler
@@ -4829,6 +4848,8 @@ impl Parser {
                 | "selectedchunk"
                 | "selectedline"
                 | "selectedfield"
+                | "selectedobject"
+                | "selectedobjects"
                 | "foundtext"
                 | "foundchunk"
                 | "foundline"

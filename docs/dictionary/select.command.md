@@ -4,14 +4,14 @@ type: command
 layer: core syntax, engine, backend
 status: built
 synonyms:
-rules: SEL-1, SEL-2, CHK-12
+rules: SEL-1, SEL-2, SEL-8, CHK-12
 compat: HyperCard, LiveCode
 platforms: all
 ---
 
 # select
 
-Selects text in a field, or puts the insertion point before or after it.
+Selects text in a field, puts the insertion point before or after it, or selects objects.
 
 ## Syntax
 
@@ -21,12 +21,15 @@ select <chunk> to <n> of <field>
 select text of <field>
 select before | after <chunk or text> of <field>
 select before | after <field>
+select <object> [and <object> ...]
 select empty
 ```
 
 ## Description
 
 The chunk is `char`, `word`, `item`, or `line`. A web page shows the selection in the field. `select empty` clears it.
+
+Selected objects (controls only) get a moving dashed outline in a web page. Selecting objects clears the selected text, and selecting text clears the selected objects.
 
 ## Examples
 
@@ -46,4 +49,4 @@ char 4 to 3 of field 1
 
 ## Related
 
-[`selectedText`](selectedText.function.md), [`find`](find.command.md)
+[`selectedObject`](selectedObject.function.md), [`selectedText`](selectedText.function.md), [`find`](find.command.md)

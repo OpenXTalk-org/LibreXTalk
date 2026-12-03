@@ -161,6 +161,8 @@ pub enum Op {
     /// `select`: pops the field, then the range ends (as `has_to` and
     /// `chunk` say) (SEL-1). `None` for `select empty`.
     Select(Option<(Option<ChunkKind>, bool, Option<bool>)>),
+    /// Select this many objects, whose references are on the stack.
+    SelectObjects(usize),
     /// A socket command (SCK-1): its values are on the stack in the order
     /// the statement gives them. A read without a message pushes the data.
     /// A file, process, or standard stream command (STR-1 to STR-5).
@@ -1011,6 +1013,12 @@ impl Compiler {
                         self.emit(Op::SendLater(*unit));
                     }
                 }
+            }
+            StmtKind::SelectObjects(objects) => {
+                for object in objects {
+                    self.obj_spec(object);
+                }
+                self.emit(Op::SelectObjects(objects.len()));
             }
             StmtKind::Select(what) => match what {
                 None => {

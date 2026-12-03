@@ -9204,3 +9204,78 @@ put line 3 of field "G"
         ]
     );
 }
+
+#[test]
+fn objects_can_be_selected() {
+    // SEL-8.
+    let out = run(r#"
+create button "A"
+create button "B"
+create field "F"
+put "one two" into field "F"
+select button "A" and field "F"
+repeat for each line x in the selectedObjects
+  put the name of x
+end repeat
+put the selected of button "A" && the selected of button "B"
+set the selected of button "B" to true
+put the number of lines in the selectedObjects
+select the selectedObject
+put the number of lines in the selectedObject
+select button "B"
+set the label of the selectedObject to "Hi"
+put the label of button "B"
+put the selectedText is empty
+put the selectedObject into tObj
+select word 1 of field "F"
+put the selectedText && (the selectedObject is empty)
+select tObj
+put the name of the selectedObject
+delete the selectedObject
+put (the selectedObject is empty) && the number of buttons
+select button "A"
+select empty
+put the selectedObject is empty
+try
+  select this card
+catch e
+  put e
+end try
+"#);
+    assert_eq!(
+        out,
+        vec![
+            "button \"A\"",
+            "field \"F\"",
+            "true false",
+            "3",
+            "3",
+            "Hi",
+            "true",
+            "one true",
+            "button \"B\"",
+            "true 1",
+            "true",
+            "Only controls can be selected, not card id 2",
+        ]
+    );
+}
+
+#[test]
+fn selecting_objects_tells_the_card() {
+    // SEL-8: only when the selection changes.
+    let out = run(r#"
+create button "A"
+set the script of this card to "on selectedObjectChanged; put the number of lines in the selectedObjects; end selectedObjectChanged"
+select button "A"
+select button "A"
+set the selected of button "A" to false
+"#);
+    assert_eq!(out, vec!["1", "0"]);
+}
+
+#[test]
+fn a_handler_named_select_still_works() {
+    let out = run("on select x\nput \"mine\" && x\nend select\nselect 3");
+    assert_eq!(out, vec!["mine 3"]);
+}

@@ -88,6 +88,8 @@ function describePart(part, originLeft, originTop) {
     toolTip: props.tooltip ?? "",
     style: {},
   };
+  // Selected as an object (SEL-8): its outline, in card coordinates.
+  if (isTrue(part.selected) && d.visible) d.selected = r;
   const font = Number(props.textsize);
   if (Number.isFinite(font) && font > 0) d.style.fontSize = `${font}px`;
   if (props.textfont) d.style.fontFamily = fontStack(props.textfont);
@@ -293,7 +295,27 @@ function buildCard(doc, card, parts, events) {
   mouseMessages(cardEl, card.ref, events);
   dropMessages(cardEl, card.ref, events);
   for (const part of parts) cardEl.append(build(doc, part, events));
+  for (const box of selectedBoxes(parts)) {
+    const ants = doc.createElement("div");
+    ants.className = "xt-selected";
+    ants.setAttribute("aria-hidden", "true");
+    Object.assign(ants.style, {
+      left: `${box.left - 2}px`,
+      top: `${box.top - 2}px`,
+      width: `${box.width + 4}px`,
+      height: `${box.height + 4}px`,
+    });
+    cardEl.append(ants);
+  }
   return cardEl;
+}
+
+/** The outlines of selected objects (SEL-8), in groups too. They are drawn
+ *  over the card, never part of the objects. */
+export function selectedBoxes(parts) {
+  return parts
+    .filter((p) => p.visible)
+    .flatMap((p) => [...(p.selected ? [p.selected] : []), ...selectedBoxes(p.children ?? [])]);
 }
 
 // ----- the window manager (CLAUDE.md 5.23) ---------------------------------
