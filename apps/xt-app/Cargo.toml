@@ -11,10 +11,24 @@ license = "MIT OR Apache-2.0"
 publish = false
 
 [dependencies]
+# The engine's own JSON and base64, for talking to the page.
+xt-core = { path = "../../crates/xt-core" }
+
+# The GUI toolkit. Only src/toolkit/ may use these (TLK-1), so changing to
+# another one, or to a newer GTK, changes that folder and nothing else.
+#
 # Pinned: both at least two weeks old when added (2026-11-29), and wry
 # 0.57 is tested with tao 0.37.
 tao = "=0.37.2"
 wry = "=0.57.2"
+# The system's file dialogs (STA-5). Not 0.18: on Linux it needs newer GTK
+# bindings than tao and wry use, and a program can have only one.
+rfd = { version = "=0.17.2", default-features = false, features = ["gtk3"] }
+
+# The system's menu bar (STA-6). Not on Windows, where muda's menus need an
+# `unsafe` call; there the page draws the menubar at the window's top.
+[target.'cfg(not(target_os = "windows"))'.dependencies]
+muda = { version = "=0.21.2", default-features = false, features = ["gtk3"] }
 
 [workspace]
 
