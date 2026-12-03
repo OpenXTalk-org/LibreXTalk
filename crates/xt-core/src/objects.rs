@@ -1244,7 +1244,10 @@ impl World {
         // too (STY-1, SFH-11).
         if obj.kind == ObjKind::Field && !obj.styles.is_plain() {
             props.retain(|(k, _)| k != "text");
-            props.push(("htmltext".to_string(), Value::from(self.html_of(id, None)?)));
+            props.push((
+                "htmltext".to_string(),
+                Value::from(self.form_of(id, "htmltext", None)?),
+            ));
         }
         props.sort_by(|a, b| a.0.cmp(&b.0));
         let background = obj.background.and_then(|b| self.get(b)).map(|b| b.id);
@@ -1478,7 +1481,9 @@ impl World {
         match key.as_str() {
             "id" => return Ok(obj.id.to_string()),
             "number" => return Ok(self.number_of(id).to_string()),
-            "htmltext" if obj.kind == ObjKind::Field => return self.html_of(id, None),
+            form if obj.kind == ObjKind::Field && crate::styles::is_form(form) => {
+                return self.form_of(id, form, None)
+            }
             "filename" if obj.kind == ObjKind::Stack => {
                 return Ok(self.files.get(&id).cloned().unwrap_or_default())
             }
@@ -1657,8 +1662,14 @@ impl World {
         Ok(())
     }
 
-    /// The htmlText of a field's characters `start..end` (STY-4).
-    pub fn html_of(&self, id: ObjId, range: Option<(usize, usize)>) -> Result<String, XtError> {
+    /// A field's characters `start..end`, or all of them, as htmlText,
+    /// RTFText, or markdownText.
+    pub fn form_of(
+        &self,
+        id: ObjId,
+        form: &str,
+        range: Option<(usize, usize)>,
+    ) -> Result<String, XtError> {
         let obj = self.get(id).ok_or_else(gone)?;
         let text = obj
             .props
@@ -1672,7 +1683,8 @@ impl World {
             .skip(start)
             .take(end.saturating_sub(start))
             .collect();
-        Ok(crate::styles::to_html(
+        Ok(crate::styles::to_form(
+            form,
             &piece,
             &obj.styles.slice(len, start, end),
         ))
@@ -1730,9 +1742,10 @@ impl World {
             }
             return Ok(());
         }
-        // Its text and styles together, as htmlText (STY-4).
-        if key == "htmltext" && kind == ObjKind::Field {
-            let (text, runs) = crate::styles::from_html(value);
+        // Its text and styles together, as htmlText (STY-4), RTFText
+        // (STY-6), or markdownText (STY-7).
+        if kind == ObjKind::Field && crate::styles::is_form(&key) {
+            let (text, runs) = crate::styles::from_form(&key, value)?;
             return self.set_styled(id, &text, runs);
         }
         if key == "styledtext" && kind == ObjKind::Field {

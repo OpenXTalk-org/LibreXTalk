@@ -1795,7 +1795,9 @@ impl Interpreter {
             Op::ChunkProp { name, steps } => {
                 let value = match (self.field_chunk(&steps)?, name.as_str()) {
                     (None, _) => String::new(),
-                    (Some((field, a, b)), "htmltext") => self.world.html_of(field, Some((a, b)))?,
+                    (Some((field, a, b)), form) if crate::styles::is_form(form) => {
+                        self.world.form_of(field, form, Some((a, b)))?
+                    }
                     (Some((field, a, b)), key) => self.world.chunk_style(field, a, b, key)?,
                 };
                 self.push(value);
@@ -1804,10 +1806,10 @@ impl Interpreter {
                 let chunk = self.field_chunk(&steps)?;
                 let value = self.pop()?;
                 if let Some((field, a, b)) = chunk {
-                    if name == "htmltext" {
+                    if crate::styles::is_form(&name) {
                         // The chunk's text and styles replaced by the html's.
                         let text = self.world.get_prop(field, "text")?;
-                        let (piece, piece_runs) = crate::styles::from_html(&value);
+                        let (piece, piece_runs) = crate::styles::from_form(&name, &value)?;
                         let before: String = text.chars().take(a).collect();
                         let after: String = text.chars().skip(b).collect();
                         let len = text.chars().count();

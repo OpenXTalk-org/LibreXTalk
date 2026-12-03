@@ -41,6 +41,29 @@ pub fn is_attribute(name: &str) -> bool {
     ATTRIBUTES.contains(&name)
 }
 
+/// Is this one of the forms of a field's text and styles together?
+pub fn is_form(name: &str) -> bool {
+    matches!(name, "htmltext" | "rtftext" | "markdowntext")
+}
+
+/// Text and its runs in one of those forms (STY-4, STY-6, STY-7).
+pub fn to_form(name: &str, text: &str, runs: &Runs) -> String {
+    match name {
+        "rtftext" => crate::rtf::to_rtf(text, runs),
+        "markdowntext" => crate::markdown::to_markdown(text, runs),
+        _ => to_html(text, runs),
+    }
+}
+
+/// The reverse.
+pub fn from_form(name: &str, value: &str) -> Result<(String, Runs), XtError> {
+    match name {
+        "rtftext" => crate::rtf::from_rtf(value),
+        "markdowntext" => Ok(crate::markdown::from_markdown(value)),
+        _ => Ok(from_html(value)),
+    }
+}
+
 /// One run's attributes: canonical name to value, only those it sets.
 pub type Style = BTreeMap<String, String>;
 
@@ -440,7 +463,7 @@ fn entity(name: &str) -> Option<char> {
     }
 }
 
-fn unescape(text: &str) -> String {
+pub(crate) fn unescape(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut rest = text;
     while let Some(at) = rest.find('&') {

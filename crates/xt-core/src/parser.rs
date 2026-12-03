@@ -2765,7 +2765,7 @@ impl Parser {
                 // `set the textSize of the selection to 20` (STY-9)
                 if self.is_word("of") && self.selection_at(1) {
                     let key = crate::objects::canonical_prop(&prop);
-                    if crate::styles::is_attribute(&key) || key == "htmltext" {
+                    if crate::styles::is_attribute(&key) || crate::styles::is_form(&key) {
                         self.pos += 3;
                         if !self.is_word("to") {
                             return Err(self.err_here("Expected 'to' here"));
@@ -2778,7 +2778,7 @@ impl Parser {
                 // `set the textStyle of word 2 of field 1 to "bold"` (STY-3)
                 if self.is_word("of") && self.chunk_kind_at(1).is_some() {
                     let key = crate::objects::canonical_prop(&prop);
-                    if crate::styles::is_attribute(&key) || key == "htmltext" {
+                    if crate::styles::is_attribute(&key) || crate::styles::is_form(&key) {
                         let save = self.pos;
                         self.pos += 1;
                         if let Some(target) = self.try_field_chunk()? {
@@ -4702,7 +4702,7 @@ impl Parser {
         // `the textSize of the selection` (STY-9)
         if self.is_word_at(1, "of") && self.selection_at(2) {
             let key = crate::objects::canonical_prop(&name);
-            if crate::styles::is_attribute(&key) || key == "htmltext" {
+            if crate::styles::is_attribute(&key) || crate::styles::is_form(&key) {
                 self.pos += 4;
                 return Ok(Expr::SelectionProp(key));
             }
@@ -4710,7 +4710,7 @@ impl Parser {
         // `the textStyle of word 2 of field 1` (STY-3, STY-4)
         if self.is_word_at(1, "of") && self.chunk_kind_at(2).is_some() {
             let key = crate::objects::canonical_prop(&name);
-            if crate::styles::is_attribute(&key) || key == "htmltext" {
+            if crate::styles::is_attribute(&key) || crate::styles::is_form(&key) {
                 let save = self.pos;
                 self.pos += 2;
                 if let Some(target) = self.try_field_chunk()? {

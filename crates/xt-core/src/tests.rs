@@ -9164,3 +9164,43 @@ put the htmlText of field "F"
         ]
     );
 }
+
+#[test]
+fn fields_as_rtf_and_markdown() {
+    // STY-6, STY-7.
+    let out = run(r##"
+create field "F"
+set the markdownText of field "F" to "# Title" & return & "a **b** [c](u)" & return & "- one"
+put field "F"
+put the textStyle of word 2 of line 2 of field "F"
+put the markdownText of field "F"
+put the markdownText of word 2 of line 2 of field "F"
+put the RTFText of field "F" into tRTF
+put tRTF begins with "{\rtf1"
+create field "G"
+set the rtfText of field "G" to tRTF
+put the markdownText of field "G" is the markdownText of field "F"
+set the markdownText of word 1 of line 2 of field "G" to "*x*"
+put the htmlText of word 1 of line 2 of field "G"
+try
+  set the rtfText of field "G" to "not rtf"
+catch e
+  put e
+end try
+put line 3 of field "G"
+"##);
+    assert_eq!(
+        out,
+        vec![
+            "Title\na b c\n• one",
+            "bold",
+            "# Title\na **b** [c](u)\n- one",
+            "**b**",
+            "true",
+            "true",
+            "<p><i>x</i></p>",
+            "The RTFText must be RTF, which starts with {\\rtf",
+            "• one",
+        ]
+    );
+}
