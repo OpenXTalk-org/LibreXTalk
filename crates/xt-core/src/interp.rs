@@ -2965,16 +2965,24 @@ impl Interpreter {
             Op::GoTo => {
                 let text = self.pop()?;
                 let id = self.world.lookup_ref(&text)?;
-                let (new_ref, old_ref) = self.go_to(id)?;
-                self.push(new_ref);
-                self.push(old_ref);
+                let messages = self.go_to(id)?;
+                self.push(messages);
             }
-            Op::SendSystem(name) => {
-                let text = self.pop()?;
-                // Locked messages aren't sent (LCK-1).
-                if !text.is_empty() && !self.lock_messages {
-                    let id = self.world.lookup_ref(&text)?;
-                    self.send_message(id, &name, true)?;
+            Op::SendOpening => {
+                let messages = self.pop()?;
+                if let Some((first, rest)) = messages.split_once('\n') {
+                    // Each handler runs before the next message is sent, so
+                    // come back to this op for the rest.
+                    if !rest.is_empty() {
+                        self.push(rest.to_string());
+                        self.frame_mut().pc -= 1;
+                    }
+                    let (name, card) = first.split_once(' ').unwrap_or((first, ""));
+                    // Locked messages aren't sent (LCK-1), nor are those of a
+                    // card that a handler before this one deleted.
+                    if let (false, Ok(card)) = (self.lock_messages, self.world.lookup_ref(card)) {
+                        self.send_message(card, name, true)?;
+                    }
                 }
             }
             Op::Send => {
@@ -3173,17 +3181,15 @@ impl Interpreter {
                                 _ => None,
                             }
                         });
-                        let (new_ref, old_ref) = match card {
+                        let messages = match card {
                             Some(c) => self.go_to(c)?,
-                            None => (String::new(), String::new()),
+                            None => String::new(),
                         };
-                        self.push(new_ref);
-                        self.push(old_ref);
+                        self.push(messages);
                     }
                     None => {
                         self.found = None;
                         self.result = Value::from("not found");
-                        self.push(String::new());
                         self.push(String::new());
                     }
                 }
@@ -4628,9 +4634,12 @@ impl Interpreter {
     }
 
     /// Make `id` (a card, or a stack's first card) the current card. Returns
-    /// the references of the new and the old card, or empty ones if nothing
-    /// changed, so the caller can send `closeCard` and `openCard`.
-    fn go_to(&mut self, id: ObjId) -> Result<(String, String), XtError> {
+    /// the messages to send for `Op::SendOpening`, each on a line: its name
+    /// and the card that gets it (WIN-12).
+    ///
+    /// A stack that opens gets messages of its own. One that was open and
+    /// only comes to the front gets none, as in LiveCode.
+    fn go_to(&mut self, id: ObjId) -> Result<String, XtError> {
         let kind = self.world.get(id).map(|o| o.kind).ok_or_else(object_gone)?;
         let new_card = match kind {
             ObjKind::Card => id,
@@ -4642,20 +4651,36 @@ impl Interpreter {
             _ => return Err(XtError::new("You can only go to a card or a stack")),
         };
         let old = self.world.current_card;
+        // The card the stack shows already, if its window is open.
+        let before = self
+            .world
+            .stack_of(new_card)
+            .filter(|stack| self.world.open.contains(stack))
+            .and_then(|stack| self.world.shown_card(stack));
         // Showing it also opens its stack and brings it to the front.
         self.world.show(new_card);
         if old == Some(new_card) {
-            return Ok((String::new(), String::new()));
+            return Ok(String::new());
         }
         // A queued visual effect plays on this change (VFX-2).
         if let Some(effect) = self.pending_effect.take() {
             self.show_effect(effect);
         }
-        let new_ref = self.world.ref_string(new_card).unwrap_or_default();
-        let old_ref = old
-            .and_then(|o| self.world.ref_string(o))
-            .unwrap_or_default();
-        Ok((new_ref, old_ref))
+        let names: &[&str] = match before {
+            Some(card) if card == new_card => &[],
+            Some(_) => &["preOpenCard", "openCard"],
+            None => &["preOpenStack", "preOpenCard", "openStack", "openCard"],
+        };
+        let mut messages = String::new();
+        if let Some(card) = before.filter(|card| *card != new_card) {
+            let card = self.world.ref_string(card).unwrap_or_default();
+            messages.push_str(&format!("closeCard {card}\n"));
+        }
+        let card = self.world.ref_string(new_card).unwrap_or_default();
+        for name in names {
+            messages.push_str(&format!("{name} {card}\n"));
+        }
+        Ok(messages)
     }
 
     // ----- host calls that finish now or later (HST-1 to HST-3) -------------
@@ -5832,11 +5857,17 @@ impl Interpreter {
         }
     }
 
-    /// Close the window and send `closeStack` to the stack.
+    /// Close the window and send `closeCard` and `closeStack` to the card it
+    /// showed (WIN-3).
     fn close_window(&mut self, stack: ObjId) {
+        let card = self.world.shown_card(stack).unwrap_or(stack);
         self.world.close(stack);
-        // A system message: no handler is fine.
-        let _ = self.send_message(stack, "closeStack", true);
+        if self.lock_messages {
+            return;
+        }
+        // Frames run last-pushed first. No handler is fine.
+        let _ = self.send_message(card, "closeStack", true);
+        let _ = self.send_message(card, "closeCard", true);
     }
 
     /// Set a property from outside a script, as a field does when the
@@ -8262,8 +8293,10 @@ fn is_system_message(name: &str) -> bool {
             | "keydown"
             | "keyup"
             | "opencard"
+            | "preopencard"
             | "closecard"
             | "openstack"
+            | "preopenstack"
             | "closestack"
             | "openbackground"
             | "closebackground"

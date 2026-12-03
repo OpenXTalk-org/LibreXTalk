@@ -9616,3 +9616,49 @@ fn a_handler_named_select_still_works() {
     let out = run("on select x\nput \"mine\" && x\nend select\nselect 3");
     assert_eq!(out, vec!["mine 3"]);
 }
+
+#[test]
+fn opening_and_closing_stacks_sends_messages() {
+    // WIN-12, in the order OXT-Beyond sends them.
+    let sent = |steps: &str| {
+        let names = "preOpenStack,openStack,preOpenCard,openCard,closeCard,closeStack";
+        run(&format!(
+            "put empty into tScript
+repeat for each item tName in \"{names}\"
+put \"on\" && tName & return & \"put\" && quote & tName & quote && \"&& the short name of the target\" & return & \"end\" && tName & return after tScript
+end repeat
+lock messages
+create stack \"A\"
+set the script of stack \"A\" to tScript
+go stack \"A\"
+set the name of card 1 of stack \"A\" to \"One\"
+create card \"Two\"
+go card \"One\"
+close stack \"A\"
+unlock messages
+{steps}"
+        ))
+    };
+    let opened = [
+        "preOpenStack One",
+        "preOpenCard One",
+        "openStack One",
+        "openCard One",
+    ];
+    assert_eq!(sent("go stack \"A\""), opened);
+    assert_eq!(sent("open stack \"A\""), opened);
+    // Another card of an open stack.
+    assert_eq!(
+        sent("go stack \"A\"\ngo card \"Two\"")[4..],
+        ["closeCard One", "preOpenCard Two", "openCard Two"]
+    );
+    // A stack that only comes to the front gets none.
+    assert_eq!(
+        sent("go stack \"A\"\ngo stack id 1\ngo stack \"A\"").len(),
+        4
+    );
+    assert_eq!(
+        sent("go stack \"A\"\nclose stack \"A\"")[4..],
+        ["closeCard One", "closeStack One"]
+    );
+}

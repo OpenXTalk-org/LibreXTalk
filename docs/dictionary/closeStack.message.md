@@ -4,14 +4,14 @@ type: message
 layer: object model
 status: built
 synonyms:
-rules: WIN-3
+rules: WIN-3, WIN-12
 compat: LiveCode
 platforms: all
 ---
 
 # closeStack
 
-Sent to a stack when its window closes.
+Sent to the card a stack was showing when its window closes, after `closeCard`.
 
 ## Syntax
 
