@@ -361,8 +361,11 @@ impl Parser {
             props: Vec::new(),
             contains: Vec::new(),
             handlers: Vec::new(),
+            locals: Vec::new(),
             line,
         };
+        // The part's own constants end with it, as a handler's do (CST-1).
+        let outer_constants = self.constants.clone();
         loop {
             self.skip_newlines();
             if self.at_end() {
@@ -371,6 +374,7 @@ impl Parser {
             if self.is_word("end") && self.is_word_at(1, "part") {
                 self.pos += 2;
                 self.expect_line_end()?;
+                self.constants = outer_constants;
                 return Ok(def);
             }
             if self.is_word("property") {
@@ -392,9 +396,15 @@ impl Parser {
                 }
             } else if self.at_handler_start() {
                 def.handlers.push(self.parse_handler()?);
+            } else if self.is_word("local") || self.is_word("constant") {
+                // A constant needs nothing more: the parser puts its value
+                // in place wherever it is named.
+                if let StmtKind::Local(names) = self.parse_statement()?.kind {
+                    def.locals.extend(names);
+                }
             } else {
                 return Err(self.err_here(
-                    "Inside a part, expected property, contains, a handler, or end part",
+                    "Inside a part, expected property, contains, local, constant, a handler, or end part",
                 ));
             }
         }

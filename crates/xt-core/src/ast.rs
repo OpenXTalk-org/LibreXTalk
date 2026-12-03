@@ -845,6 +845,8 @@ pub struct PartDefAst {
     pub props: Vec<PropDecl>,
     pub contains: Vec<ChildDecl>,
     pub handlers: Vec<HandlerDef>,
+    /// `local` outside its handlers (VAR-5): each name, and its first value.
+    pub locals: Vec<(String, Option<Expr>)>,
     pub line: usize,
 }
 

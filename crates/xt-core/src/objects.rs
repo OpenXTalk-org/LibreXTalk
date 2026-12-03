@@ -38,6 +38,10 @@ pub struct Object {
     /// handlers of this object's script, shared by those handlers, by
     /// lowercase name. Reset when the script is set; not saved.
     pub script_locals: HashMap<String, Value>,
+    /// The same for the part definitions this object is an instance of
+    /// (VAR-5), by the definition's lowercase name: those it has changed, so
+    /// each instance has its own. The others have their first values.
+    pub part_locals: HashMap<String, HashMap<String, Value>>,
     /// The scripted kind this object is an instance of (PRT-2), as its
     /// definition names it: `Counter`. Its `kind` is then the built-in kind
     /// the definition extends, so it draws, holds parts, and is saved like
@@ -62,6 +66,8 @@ pub struct PartDef {
     /// Its handlers, which come right after an instance's own script on
     /// the message path (PRT-5).
     pub handlers: HashMap<String, Rc<Handler>>,
+    /// Its script locals' first values (VAR-5), by lowercase name.
+    pub locals: HashMap<String, Value>,
     /// The object whose script defined it; `None` for loaded source.
     pub source: Option<ObjId>,
     /// The part file it came from (PRT-7), by file name.
@@ -672,6 +678,7 @@ impl World {
             props,
             handlers: HashMap::new(),
             script_locals: HashMap::new(),
+            part_locals: HashMap::new(),
             part: None,
             styles: Default::default(),
         });

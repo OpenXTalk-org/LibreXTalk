@@ -4,7 +4,7 @@ type: command
 layer: core syntax, engine
 status: built
 synonyms:
-rules: VAR-1, VAR-2, VAR-3
+rules: VAR-1, VAR-2, VAR-3, VAR-5, VAR-6
 compat: LiveCode
 platforms: all
 ---
@@ -24,6 +24,8 @@ local <name> [= <value>] [, <name> [= <value>] ...]
 A comma left at the end of the line ends the list (VAR-3): `local a, b,` declares `a` and `b`.
 
 A declared local starts empty instead of evaluating to its own name. Script locals keep their values between messages; their first values must be a number or quoted text, and setting the script resets them.
+
+In a `part` definition, each instance has its own values (VAR-5). In a script file or at the prompt, a `local` outside the handlers is shared with all of them (VAR-6); its first value can be any expression, worked out when that line runs.
 
 ## Examples
 

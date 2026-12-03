@@ -804,6 +804,66 @@ end try"#;
 }
 
 #[test]
+fn part_definitions_have_locals_and_constants() {
+    // VAR-5: each instance has its own values, as observed for behaviors in
+    // OpenXTalk Beyond, apart from the locals of its own script.
+    let script = r#"part Counter
+  local sN = 5, sName
+  constant kStep = 2
+  on bump
+    add kStep to sN
+    put sN & "[" & sName & "]"
+  end bump
+end part
+create Counter "a"
+create Counter "b"
+set the script of Counter "a" to "local sN = 100" & return & "on own" & return & "put sN" & return & "end own"
+send "bump" to Counter "a"
+send "bump" to Counter "a"
+send "bump" to Counter "b"
+send "own" to Counter "a"
+put kStep"#;
+    assert_eq!(run(script), vec!["7[]", "9[]", "7[]", "100", "kStep"]);
+}
+
+#[test]
+fn loaded_source_shares_its_locals_with_its_handlers() {
+    // VAR-6: `local` outside the handlers, in a script file.
+    let script = r#"local sN = 5
+put 1 into tOther
+on bump
+  add 1 to sN
+  put sN && tOther
+end bump
+on hides
+  local sN = "mine"
+  put sN
+end hides
+on viaDo
+  do "add 1 to sN"
+end viaDo
+bump
+do "bump"
+hides
+viaDo
+put sN"#;
+    assert_eq!(run(script), vec!["6 tOther", "7 tOther", "mine", "8"]);
+    // Between runs, as at the prompt; a parameter hides it too.
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    for source in [
+        "local sN = 5",
+        "on bump\n  add 1 to sN\nend bump\non tell sN\n  put sN\nend tell",
+        "bump",
+        "tell 1",
+        "put sN",
+    ] {
+        interp.run_source(source, &mut host).unwrap();
+    }
+    assert_eq!(host.out, vec!["1", "6"]);
+}
+
+#[test]
 fn out_of_range_reads_warn_the_host_and_leave_the_result_alone() {
     // WRN-1: the warning goes to the host, never into `the result`.
     let script = r#"

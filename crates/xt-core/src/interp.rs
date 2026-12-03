@@ -894,6 +894,35 @@ struct Frame {
     copy_back: Vec<(String, String)>,
 }
 
+/// Where a variable declared outside handlers lives (VAR-2).
+enum ScriptLocal {
+    /// In an object's script.
+    Object(ObjId),
+    /// In a part definition: this instance's own value (VAR-5).
+    Part(ObjId, Rc<str>),
+    /// In loaded source: a variable of the loose statements (VAR-6).
+    Loose,
+}
+
+/// The first values of the locals declared outside handlers, where nothing
+/// runs that could work them out (VAR-2): by lowercase name.
+fn first_values(names: &[(String, Option<Expr>)]) -> Result<HashMap<String, Value>, XtError> {
+    let mut values = HashMap::new();
+    for (name, init) in names {
+        let value = match init {
+            None => Value::default(),
+            Some(Expr::Literal(text)) => Value::from(text.as_str()),
+            Some(_) => {
+                return Err(XtError::new(format!(
+                    "The script local {name} can only start with a number or quoted text"
+                )))
+            }
+        };
+        values.insert(name.to_lowercase(), value);
+    }
+    Ok(values)
+}
+
 /// What a property handler is handling, so `pass` can carry on with it and,
 /// once nobody else takes it, read or store the property itself.
 #[derive(Clone)]
@@ -964,6 +993,9 @@ pub struct Interpreter {
     globals: HashMap<String, Value>,
     /// Variables of loose statements, kept between loads so the prompt remembers them.
     main_locals: HashMap<String, Value>,
+    /// Which of those were declared with `local`, so the handlers of loaded
+    /// source share them (VAR-6).
+    loose_locals: HashSet<String>,
     frames: Vec<Frame>,
     /// Warnings found while compiling scripts (HND-20), kept until the next
     /// time there is a host to hand them to: `load` and `set_property` have
@@ -1108,6 +1140,7 @@ impl Interpreter {
             next_timer: 1,
             globals: HashMap::new(),
             main_locals: HashMap::new(),
+            loose_locals: HashSet::new(),
             script_warnings: Vec::new(),
             frames: Vec::new(),
             result: Value::default(),
@@ -1169,6 +1202,12 @@ impl Interpreter {
             self.handlers.insert(def.key(), Rc::new(handler));
         }
         self.check_duplicates(&script, "this script");
+        for stmt in &script.main {
+            if let StmtKind::Local(names) = &stmt.kind {
+                self.loose_locals
+                    .extend(names.iter().map(|(name, _)| name.to_lowercase()));
+            }
+        }
         if !script.main.is_empty() {
             let handler = compile_handler("<main>", &[], &script.main);
             let locals = std::mem::take(&mut self.main_locals);
@@ -3890,6 +3929,7 @@ impl Interpreter {
                 props: def.props.clone(),
                 contains: def.contains.clone(),
                 handlers,
+                locals: first_values(&def.locals).map_err(|e| fail(e.message))?,
                 source,
                 file: file.map(file_name),
             }));
@@ -4855,18 +4895,7 @@ impl Interpreter {
                     "An object's script can only contain handlers, local and global declarations, and constants",
                 ));
             };
-            for (name, init) in names {
-                let value = match init {
-                    None => Value::default(),
-                    Some(Expr::Literal(text)) => Value::from(text.as_str()),
-                    Some(_) => {
-                        return Err(XtError::new(format!(
-                            "The script local {name} can only start with a number or quoted text"
-                        )))
-                    }
-                };
-                script_locals.insert(name.to_lowercase(), value);
-            }
+            script_locals.extend(first_values(names)?);
         }
         // Part definitions in an object's script (PRT-1): they replace the
         // ones this object's script made before.
@@ -7115,26 +7144,92 @@ impl Interpreter {
         let frame = self.frames.last()?;
         if frame.globals.contains(key) {
             self.globals.get(key).cloned()
-        } else if let Some(owner) = self.script_local_owner(key) {
-            self.world.get(owner)?.script_locals.get(key).cloned()
+        } else if let Some(place) = self.script_local(key) {
+            self.script_local_value(&place, key).cloned()
         } else {
             frame.locals.get(key).cloned()
         }
     }
 
-    /// The object whose script local `key` is, when the running handler's
-    /// script declares one and the handler has no local of its own by that
-    /// name (VAR-2).
-    fn script_local_owner(&self, key: &str) -> Option<ObjId> {
+    /// Where the variable `key` lives, when it is declared with `local`
+    /// outside the handlers of the running code's script and the handler has
+    /// no local of its own by that name (VAR-2).
+    fn script_local(&self, key: &str) -> Option<ScriptLocal> {
         let frame = self.frames.last()?;
-        let me = frame.me?;
         if frame.locals.contains_key(key) {
             return None;
         }
-        self.world
-            .get(me)
-            .is_some_and(|o| o.script_locals.contains_key(key))
-            .then_some(me)
+        match (frame.me, &frame.part) {
+            (Some(me), Some(part)) => {
+                let def = self.world.parts.get(&**part)?;
+                def.locals
+                    .contains_key(key)
+                    .then(|| ScriptLocal::Part(me, Rc::clone(part)))
+            }
+            (Some(me), None) => self
+                .world
+                .get(me)?
+                .script_locals
+                .contains_key(key)
+                .then_some(ScriptLocal::Object(me)),
+            (None, _) => {
+                // Code from `do` belongs to the handler that ran it. The
+                // loose statements themselves have these as their own.
+                let handler = self.frames.iter().rev().find(|f| !f.borrows)?;
+                let shared =
+                    self.loose_locals.contains(key) && !handler.is_main && !handler.handler.trusted;
+                shared.then_some(ScriptLocal::Loose)
+            }
+        }
+    }
+
+    fn script_local_value(&self, place: &ScriptLocal, key: &str) -> Option<&Value> {
+        match place {
+            ScriptLocal::Object(id) => self.world.get(*id)?.script_locals.get(key),
+            ScriptLocal::Part(id, part) => {
+                let own = self.world.get(*id)?.part_locals.get(&**part);
+                own.and_then(|locals| locals.get(key))
+                    .or_else(|| self.world.parts.get(&**part)?.locals.get(key))
+            }
+            ScriptLocal::Loose => match self.loose_frame() {
+                Some(i) => self.frames[i].locals.get(key),
+                None => self.main_locals.get(key),
+            },
+        }
+    }
+
+    /// The same, to change it. The slot is made if it isn't there yet.
+    fn script_local_mut(&mut self, place: ScriptLocal, key: String) -> Option<&mut Value> {
+        Some(match place {
+            ScriptLocal::Object(id) => {
+                let o = self.world.get_mut(id)?;
+                o.script_locals.entry(key).or_default()
+            }
+            ScriptLocal::Part(id, part) => {
+                let first = self.world.parts.get(&*part)?.locals.get(&key).cloned();
+                let o = self.world.get_mut(id)?;
+                let locals = o.part_locals.entry(part.to_string()).or_default();
+                locals.entry(key).or_insert(first.unwrap_or_default())
+            }
+            ScriptLocal::Loose => {
+                let locals = match self.loose_frame() {
+                    Some(i) => &mut self.frames[i].locals,
+                    None => &mut self.main_locals,
+                };
+                locals.entry(key).or_default()
+            }
+        })
+    }
+
+    /// The frame holding the loose statements' variables while they run:
+    /// their own, or that of a `do` which has borrowed them (DO-1).
+    fn loose_frame(&self) -> Option<usize> {
+        let main = self.frames.iter().position(|f| f.is_main)?;
+        let borrowed = self.frames[main + 1..]
+            .iter()
+            .take_while(|f| f.borrows)
+            .count();
+        Some(main + borrowed)
     }
 
     /// Constants first, then variables. A name that is neither evaluates to
@@ -7157,12 +7252,9 @@ impl Interpreter {
         let is_global = self.frames.last().is_some_and(|f| f.globals.contains(&key));
         let taken = if is_global {
             self.globals.remove(&key)
-        } else if let Some(owner) = self.script_local_owner(&key) {
+        } else if let Some(place) = self.script_local(&key) {
             // A script local stays declared: take its value, leave empty.
-            self.world
-                .get_mut(owner)
-                .and_then(|o| o.script_locals.get_mut(&key))
-                .map(std::mem::take)
+            self.script_local_mut(place, key).map(std::mem::take)
         } else {
             self.frame_mut().locals.remove(&key)
         };
@@ -7192,9 +7284,9 @@ impl Interpreter {
         let is_global = self.frames.last().is_some_and(|f| f.globals.contains(&key));
         if is_global {
             self.globals.insert(key, value);
-        } else if let Some(owner) = self.script_local_owner(&key) {
-            if let Some(o) = self.world.get_mut(owner) {
-                o.script_locals.insert(key, value);
+        } else if let Some(place) = self.script_local(&key) {
+            if let Some(slot) = self.script_local_mut(place, key) {
+                *slot = value;
             }
         } else {
             self.frame_mut().locals.insert(key, value);
