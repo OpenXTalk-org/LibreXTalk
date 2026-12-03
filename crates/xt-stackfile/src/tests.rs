@@ -744,7 +744,13 @@ mod oxt_samples {
 
     #[test]
     fn oxt_samples_note_what_is_not_kept() {
-        assert!(sample("field-bold").notes[0].contains("Styled text"));
+        // Styled text is kept (OXT-11), as the field's htmlText.
+        let bold = sample("field-bold");
+        assert!(bold.notes.is_empty(), "{:?}", bold.notes);
+        assert_eq!(
+            prop(control(&bold), "htmltext"),
+            Some("<p><b>Hel</b>lo</p>")
+        );
         assert!(sample("button-icon").notes[0].contains("icons"));
         // The icon is kept (ICN-1), so it shows once its image is around.
         assert_eq!(prop(control(&sample("button-icon")), "icon"), Some("200"));
@@ -877,4 +883,18 @@ fn the_second_samples_map_styles_modes_and_shapes() {
     );
     let group = first(&read("group-children"));
     assert_eq!(group.children.len(), 2);
+}
+
+#[test]
+fn styled_fields_keep_their_spaces() {
+    // SFH-11: indents and trailing spaces of styled lines are text.
+    let html = "<p>  in <b>bold</b>  </p>\n<p>\tx&#13;</p>";
+    let text = format!(
+        "<!DOCTYPE html>\n<xt-stack id=\"1\"><xt-card id=\"2\"><xt-field id=\"3\">{html}</xt-field></xt-card></xt-stack>"
+    );
+    let stack = html::read(&text).unwrap();
+    assert_eq!(
+        stack.children[0].children[0].props,
+        vec![("htmltext".to_string(), Value::from(html))]
+    );
 }

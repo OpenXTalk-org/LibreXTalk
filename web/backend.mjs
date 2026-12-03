@@ -143,6 +143,8 @@ function describePart(part, originLeft, originTop) {
       d.readOnly = isTrue(props.locktext);
       if (props.textalign) d.style.textAlign = props.textalign;
       if (isTrue(props.dontwrap)) d.style.whiteSpace = "pre";
+      // The field's own textStyle; its runs add to it (STY-3).
+      if (props.textstyle) Object.assign(d.style, runCss({ textstyle: props.textstyle }));
       break;
     case "scrollbar":
       d.tag = "input";

@@ -9126,3 +9126,18 @@ save this stack as "s.xtstack.html""#,
         ]
     );
 }
+
+#[test]
+fn html_text_keeps_spaces_tabs_and_carriage_returns() {
+    // STY-4: text survives its htmlText exactly.
+    let out = run(r#"
+create field "f"
+put "  a b  " & return & tab & "c" & numToChar(13) & "d" into tText
+put tText into fld "f"
+set the textStyle of word 2 of fld "f" to "bold"
+put the htmlText of fld "f" into tHTML
+set the htmlText of fld "f" to tHTML
+put (fld "f" is tText) && (the length of fld "f" = the length of tText)
+"#);
+    assert_eq!(out, vec!["true true"]);
+}

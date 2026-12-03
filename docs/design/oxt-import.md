@@ -91,6 +91,8 @@ Formats 2700 and 5500, from the document's descriptions: legacy strings (a `u16`
 - `XT_OXT_TRACE=1` prints each record as it is read, for working out stacks that don't open.
 - **Pictures** (observed in a data grid): with no compression bits and bit 15 (true color), the data is the engine's run-length pixels (a `u32` size, the runs, then the mask size and mask, then with bit 23 the pixel width and height). They are kept, written as a PNG (stored deflate, no dependency); a mask is noted as not kept. Palette pictures and PICT or metafile pictures are skipped by their sizes and noted, instead of failing the stack. An empty image writes no data at all.
 
+- **Style runs** (OXT-11, 2026-12-02), from the document's block record: a run's font table index gives its font, size, and style, each only when its inherit bit (24, 25, 26) is clear; then its colors, `textShift`, and `linkText`. Offsets count UTF-16 units times two from 7000, stored bytes below. A styled field becomes `htmltext`. Checked on 1,859 of the maintainer's stacks (3,060 styled fields): every field's plain text is the same as before.
+
 ## 3f. MetaCard stacks (2026-11-29)
 
 47 MetaCard files on the maintainer's Mac (from the internet; structure only). The header's legacy string ("once the stackFiles list") holds the stack files list in MetaCard 2.0 files, so it is read by its length. MetaCard 2.3 and 2.4 stacks read like 2700 ones (13 open; others wait on graphic styles and menu modes). Versions 1.4 to 2.1 then misread: the document says the engine accepts 1000 to 2400 "with field-by-field conversions" but doesn't describe them, and there is no MetaCard engine here to make samples with, so these stay unread for now.

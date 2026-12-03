@@ -623,11 +623,7 @@ impl<'a> Reader<'a> {
             return Ok(());
         };
         if open.styled {
-            let html: Vec<String> = open
-                .raw
-                .iter()
-                .map(|r| format!("<p>{}</p>", r.trim()))
-                .collect();
+            let html: Vec<String> = open.raw.iter().map(|r| format!("<p>{r}</p>")).collect();
             open.lines = None;
             open.node
                 .props
