@@ -4,7 +4,7 @@ type: control
 layer: core syntax
 status: built
 synonyms:
-rules: LIB-3, HND-19, HND-20
+rules: LIB-3, HND-19, HND-20, HND-21
 compat: HyperCard, LiveCode
 platforms: all
 ---
@@ -26,7 +26,7 @@ end <name>
 
 `private function` is read as in LiveCode, but not enforced yet (HND-19, see [`on`](on.control.md)).
 
-Two handlers with the same name in one script give a warning, and the last one is used (HND-20, see [`on`](on.control.md)).
+A function can have the same name as a command, and neither can be called as the other (HND-21). Of two functions with the same name in one script, the first is used, and there is a warning (HND-20, see [`on`](on.control.md)).
 
 Call it as `name(args)`. A function with no parameters can also be read as `the name`.
 

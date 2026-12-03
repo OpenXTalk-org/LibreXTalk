@@ -519,7 +519,7 @@ fn variables_and_handlers_persist_between_loads() {
     let mut host = Capture::default();
     interp.run_source("put 5 into x", &mut host).unwrap();
     interp
-        .run_source("on addone n\n  return n + 1\nend addone", &mut host)
+        .run_source("function addone n\n  return n + 1\nend addone", &mut host)
         .unwrap();
     interp.run_source("put addone(x)", &mut host).unwrap();
     assert_eq!(host.out, vec!["6"]);
@@ -636,20 +636,78 @@ put "[" & item 4 of "a,b" & "]"
 
 #[test]
 fn two_handlers_with_the_same_name_warn_the_host() {
-    // HND-20: case doesn't matter, and the last one is used.
+    // HND-20: case doesn't matter, and the first one is used, as in OXT.
     let host = run_full("on greet\n  put 1\nend greet\non GREET\n  put 2\nend GREET\ngreet");
-    assert_eq!(host.out, vec!["2"]);
+    assert_eq!(host.out, vec!["1"]);
     assert_eq!(
         host.warnings,
-        vec!["GREET|4|There is more than one handler named GREET in this script; this one replaces the one on line 1"]
+        vec!["GREET|4|There is more than one command handler named GREET in this script; only the first, on line 1, is used"]
     );
-    // A command and a function share their names, so they clash too.
-    let host = run_full("on f\nend f\nfunction f\n  return 1\nend f");
-    assert_eq!(host.warnings.len(), 1, "{:?}", host.warnings);
-    // Property handlers have names of their own (PRP-5).
-    let host =
-        run_full("getProp f\n  return 1\nend f\nsetProp f v\nend f\nfunction f\n  return 1\nend f");
+    // A later load, as at the prompt, still replaces a handler quietly.
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    for n in [1, 2] {
+        let source = format!("on greet\n  put {n}\nend greet");
+        interp.run_source(&source, &mut host).unwrap();
+    }
+    interp.run_source("greet", &mut host).unwrap();
+    assert_eq!(host.out, vec!["2"]);
     assert!(host.warnings.is_empty(), "{:?}", host.warnings);
+}
+
+#[test]
+fn each_kind_of_handler_has_its_own_names() {
+    // HND-21, as observed in OpenXTalk Beyond: one script can hold a
+    // command, a function, a getProp, and a setProp with one name.
+    let host = run_full(
+        r#"create button "b"
+put "on foo" & return & "put 1" & return & "end foo" & return into s
+put "function foo" & return & "return 2" & return & "end foo" & return after s
+put "getProp foo" & return & "return 3" & return & "end foo" & return after s
+put "setProp foo v" & return & "put v" & return & "end foo" & return after s
+put "on runIt" & return & "foo" & return & "put foo()" & return & "end runIt" after s
+set the script of button "b" to s
+send "runIt" to button "b"
+put the foo of button "b"
+set the foo of button "b" to 4"#,
+    );
+    assert_eq!(host.out, vec!["1", "2", "3", "4"]);
+    assert!(host.warnings.is_empty(), "{:?}", host.warnings);
+}
+
+#[test]
+fn commands_and_functions_take_separate_paths() {
+    // HND-21: the button's command doesn't hide the card's function, and
+    // `pass` goes on to the next handler of the same kind.
+    let script = r#"create button "b"
+put "on foo" & return & "put 1" & return & "end foo" & return into s
+put "function foo" & return & "return 2" & return & "end foo" after s
+set the script of this card to s
+put "on foo" & return & "put 0" & return & "pass foo" & return & "end foo" & return into s
+put "on runIt" & return & "put foo()" & return & "foo" & return & "end runIt" after s
+set the script of button "b" to s
+send "runIt" to button "b"
+put "function foo" & return & "pass foo" & return & "end foo" & return into s
+put "on runIt" & return & "put foo()" & return & "end runIt" after s
+set the script of button "b" to s
+send "runIt" to button "b""#;
+    assert_eq!(run(script), vec!["2", "0", "1", "2"]);
+    // Neither stands in for the other; the error says what was meant.
+    let fail = |script: &str| {
+        let mut host = Capture::default();
+        Interpreter::new()
+            .run_source(script, &mut host)
+            .unwrap_err()
+            .message
+    };
+    assert_eq!(
+        fail("function f\n  return 1\nend f\nf"),
+        "Can't understand \"f\": f is a function, so call it as f()"
+    );
+    assert_eq!(
+        fail("on f\nend f\nput f()"),
+        "Can't understand \"f\": f is a command, not a function"
+    );
 }
 
 #[test]

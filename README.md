@@ -56,8 +56,8 @@ As in HyperCard, LiveCode, and OpenXTalk, a chunk that doesn't exist reads
 as empty, and the script goes on; `the result` is not changed. To find such
 slips, ask for warnings: `xt run --warnings file.xt`, or `:warnings` at the
 prompt, prints them with the handler and line. In a browser they go to the
-console. Two handlers with the same name in one script also give a warning;
-the last one is used.
+console. Two commands (or two functions) with the same name in one script also
+give a warning; the first one is used.
 
 ## Objects
 
