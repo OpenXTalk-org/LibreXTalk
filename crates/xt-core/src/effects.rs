@@ -4,24 +4,31 @@
 
 use crate::error::XtError;
 
-/// The effects, and the directions or ways each takes (empty: none).
+/// The effects, and the directions or ways each takes (empty: none). The
+/// first is used when a script gives none: OpenXTalk's dictionary has wipe,
+/// push, and reveal go down, and scroll go left (VFX-8).
 pub const EFFECTS: &[(&str, &[&str])] = &[
     ("plain", &[]),
     ("dissolve", &[]),
-    ("wipe", &["left", "right", "up", "down"]),
+    ("wipe", &["down", "up", "left", "right"]),
     ("scroll", &["left", "right", "up", "down"]),
-    ("push", &["left", "right", "up", "down"]),
+    ("push", &["down", "up", "left", "right"]),
     ("barn door", &["open", "close"]),
     ("iris", &["open", "close"]),
     ("zoom", &["open", "close", "in", "out"]),
     // LiveCode's reveal: the old card slides away, uncovering the new
     // (VFX-7).
-    ("reveal", &["left", "right", "up", "down"]),
+    ("reveal", &["down", "up", "left", "right"]),
     // HyperCard's others (VFX-7).
     ("shrink to", &["top", "center", "bottom"]),
     ("stretch from", &["top", "center", "bottom"]),
     ("venetian blinds", &[]),
     ("checkerboard", &[]),
+    // A page turning: `left` and `up` turn the old card over, off the new
+    // one; `right` and `down` turn the new card back, over the old (VFX-9).
+    ("curl", &["left", "right", "up", "down"]),
+    // The card turns over like a playing card (VFX-9).
+    ("flip", &["left", "right"]),
 ];
 
 const SPEEDS: &[&str] = &["very slow", "slow", "normal", "fast", "very fast"];
@@ -40,8 +47,9 @@ pub fn parse(text: &str) -> Result<String, XtError> {
     if words.first() == Some(&"effect") {
         words.remove(0);
     }
-    // `to black`, `to card`, and the like: read, and not drawn yet. Not
-    // the `to` of `shrink to top`.
+    // `to black`, `to card`, and the like: what the effect ends on (VFX-10).
+    // Not the `to` of `shrink to top`.
+    let mut last = "card";
     if let Some(at) = words.iter().enumerate().position(|(i, w)| {
         *w == "to"
             && matches!(
@@ -49,6 +57,10 @@ pub fn parse(text: &str) -> Result<String, XtError> {
                 Some("black" | "white" | "gray" | "grey" | "card" | "inverse")
             )
     }) {
+        last = match words[at + 1] {
+            "grey" => "gray",
+            other => other,
+        };
         words.truncate(at);
     }
     // `cut` is HyperCard's word for no effect; `centre` its British
@@ -74,6 +86,13 @@ pub fn parse(text: &str) -> Result<String, XtError> {
     // `barn` alone is `barn door`, as older scripts write it (VFX-5).
     if words.first() == Some(&"barn") && words.get(1) != Some(&"door") {
         words.insert(1, "door");
+    }
+    // `shrink` alone is `shrink to`, and `stretch` alone `stretch from`, as
+    // in `visual effect "shrink"` (VFX-8).
+    for (effect, joiner) in [("shrink", "to"), ("stretch", "from")] {
+        if words.first() == Some(&effect) && words.get(1) != Some(&joiner) {
+            words.insert(1, joiner);
+        }
     }
     let joined = words.join(" ");
     let (name, ways) = EFFECTS
@@ -116,6 +135,10 @@ pub fn parse(text: &str) -> Result<String, XtError> {
             out.push_str(part);
         }
     }
+    if last != "card" {
+        out.push_str(" to ");
+        out.push_str(last);
+    }
     Ok(out)
 }
 
@@ -136,13 +159,13 @@ mod tests {
         );
         assert_eq!(
             parse("wipe").unwrap(),
-            "wipe left",
+            "wipe down",
             "the first direction by default"
         );
         assert_eq!(parse("zoom in").unwrap(), "zoom open");
         assert_eq!(
             parse("iris close quickly to black").unwrap(),
-            "iris close fast"
+            "iris close fast to black"
         );
         assert_eq!(parse("push up normal").unwrap(), "push up");
     }
@@ -164,9 +187,34 @@ mod tests {
             parse("venetian blinds fast").unwrap(),
             "venetian blinds fast"
         );
-        assert_eq!(parse("checkerboard to black").unwrap(), "checkerboard");
+        assert_eq!(
+            parse("checkerboard to black").unwrap(),
+            "checkerboard to black"
+        );
         assert_eq!(parse("cut").unwrap(), "plain");
         assert_eq!(parse("shrink to centre").unwrap(), "shrink to center");
+    }
+
+    #[test]
+    fn effects_with_no_direction() {
+        // VFX-8, VFX-9.
+        for (given, read) in [
+            ("push", "push down"),
+            ("reveal slow", "reveal down slow"),
+            ("scroll", "scroll left"),
+            ("shrink", "shrink to top"),
+            ("shrink fast", "shrink to top fast"),
+            ("shrink to center to black", "shrink to center to black"),
+            ("stretch", "stretch from top"),
+            ("stretch center", "stretch from center"),
+            ("curl", "curl left"),
+            ("flip", "flip left"),
+            ("dissolve slow to grey", "dissolve slow to gray"),
+            ("dissolve to card", "dissolve"),
+            ("curl down slowly", "curl down slow"),
+        ] {
+            assert_eq!(parse(given).unwrap(), read);
+        }
     }
 
     #[test]

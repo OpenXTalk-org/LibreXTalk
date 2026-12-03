@@ -600,11 +600,10 @@ pub enum StmtKind {
     /// `delete button 1`
     DeleteObj(ObjSpec),
     /// `go to card 2`
-    /// `go <card> [with visual effect <effect>]`: the effect is in its
-    /// plain form (VFX-1).
-    Go(ObjSpec, Option<String>),
-    /// `visual [effect] <effect>` (VFX-2), in plain form.
-    VisualEffect(String),
+    /// `go <card> [with visual effect <effect>]`
+    Go(ObjSpec, Option<Effect>),
+    /// `visual [effect] <effect>` (VFX-2)
+    VisualEffect(Effect),
     /// `send mouseUp to button 1`
     Send {
         message: Expr,
@@ -678,7 +677,7 @@ pub enum StmtKind {
     },
     /// `lock screen` (true) or `unlock screen [with visual effect ...]`
     /// (false) (SCR-1, VFX-3)
-    LockScreen(bool, Option<String>),
+    LockScreen(bool, Option<Effect>),
     /// `lock messages` (true) or `unlock messages` (false), and the other
     /// things LiveCode locks: `moves`, `cursor`, `recent`, `menus`,
     /// `colorMap`, `clipboard`, `error dialogs` (LCK-1, LCK-2).
@@ -1014,4 +1013,14 @@ pub enum PlayStmt {
         tempo: Option<Box<Expr>>,
         notes: Option<Box<Expr>>,
     },
+}
+
+/// A visual effect in a script.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Effect {
+    /// Known when the script was read, in its plain form (VFX-1).
+    Fixed(String),
+    /// Worked out when the script runs, such as `visual effect tEffect very
+    /// fast`: the expression, and the words after it (VFX-11).
+    Computed(Box<Expr>, String),
 }
