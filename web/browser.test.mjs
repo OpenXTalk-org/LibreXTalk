@@ -828,3 +828,13 @@ put ready
   assert.doesNotMatch(await at(900, 100), /xt-browser-frame/);
   assert.doesNotMatch(await at(350, 100), /xt-browser-frame/);
 });
+
+test("a window with no decorations shows no title", { skip }, async () => {
+  // A native app's own stack is drawn this way (STA-4).
+  const page = await pageWith(`
+set the decorations of this stack to empty
+put ready
+`);
+  await waitForMessage(page, "ready");
+  assert.equal(await page.eval(`getComputedStyle(document.querySelector(".xt-top > .xt-titlebar")).display`), "none");
+});

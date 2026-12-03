@@ -139,6 +139,8 @@ dialog .body input[type="text"], dialog .body select { width: 100%; font: inheri
 dialog .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
 /* A card moving in a visual effect (VFX-3) passes under the title bar and
    menubar, never over them. */
+/* `display` above would win over the hidden attribute. */
+.xt-titlebar[hidden] { display: none; }
 .xt-titlebar, .xt-menubar { position: relative; z-index: 5; }
 /* A button's icon (ICN-1), above its label; the armed icon replaces it
    while the button is pressed. */

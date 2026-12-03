@@ -9662,3 +9662,71 @@ unlock messages
         ["closeCard One", "closeStack One"]
     );
 }
+
+#[test]
+fn opening_and_closing_backgrounds_sends_messages() {
+    // WIN-13, in the order OXT-Beyond sends them, with the background's id.
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    let names = "preOpenStack,openStack,preOpenBackground,openBackground,preOpenCard,openCard,closeCard,closeBackground,closeStack";
+    let make = format!(
+        "put empty into tScript
+repeat for each item tName in \"{names}\"
+put \"on\" && tName && \"pId\" & return & \"put\" && quote & tName & quote && \"&& the short name of the target && pId\" & return & \"end\" && tName & return after tScript
+end repeat
+set the name of this stack to \"A\"
+set the script of this stack to tScript
+lock messages
+set the name of card 1 to \"One\"
+create card \"Two\"
+create card \"Three\"
+create background \"Other\""
+    );
+    interp.run_source(&make, &mut host).unwrap();
+    // Only an imported stack has cards on a second background so far.
+    let mut tree = interp.export_stack("stack id 1").unwrap();
+    let ids: Vec<i64> = tree
+        .children
+        .iter()
+        .filter(|c| c.kind == "background")
+        .map(|c| c.id)
+        .collect();
+    let [first, other] = ids[..] else {
+        panic!("two backgrounds: {ids:?}")
+    };
+    tree.children
+        .iter_mut()
+        .rfind(|c| c.kind == "card")
+        .unwrap()
+        .background = Some(other);
+    let mut interp = Interpreter::new();
+    let stack = interp.import_stack(&tree).unwrap();
+    let script = format!("go {stack}\ngo card \"Two\"\ngo card \"Three\"\nclose {stack}");
+    let mut host = Capture::default();
+    interp.run_source(&script, &mut host).unwrap();
+    let sent: Vec<&str> = host.out.iter().map(|line| line.trim_end()).collect();
+    let background = |name: &str, card: &str, id: i64| format!("{name}Background {card} {id}");
+    assert_eq!(
+        sent,
+        [
+            "preOpenStack One",
+            &background("preOpen", "One", first),
+            "preOpenCard One",
+            "openStack One",
+            &background("open", "One", first),
+            "openCard One",
+            "closeCard One",
+            "preOpenCard Two",
+            "openCard Two",
+            "closeCard Two",
+            &background("close", "Two", first),
+            &background("preOpen", "Three", other),
+            "preOpenCard Three",
+            &background("open", "Three", other),
+            "openCard Three",
+            "closeCard Three",
+            &background("close", "Three", other),
+            "closeStack Three",
+        ]
+    );
+}

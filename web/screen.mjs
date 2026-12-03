@@ -358,7 +358,7 @@ export class Screen {
 
 /**
  * The view with the native app's own stack (STA-4) drawn frameless: its
- * decorations are empty in what is drawn, never in the engine, so `the
+ * decorations are empty and it has no resize corner in what is drawn, never in the engine, so `the
  * decorations` and a saved stack are unchanged. The same with every
  * menubar when the system shows them (STA-6).
  */
@@ -366,7 +366,7 @@ export function withoutNativeFrame(view, ref, menus = false) {
   if ((!ref && !menus) || !view?.windows) return view;
   const drawn = (w) => ({
     ...w,
-    ...(w.ref === ref ? { decorations: "" } : {}),
+    ...(w.ref === ref ? { decorations: "", resizable: false } : {}),
     ...(menus ? { menubar: undefined } : {}),
   });
   const windows = Object.fromEntries(Object.entries(view.windows).map(([k, w]) => [k, drawn(w)]));
