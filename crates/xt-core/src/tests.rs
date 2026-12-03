@@ -6002,6 +6002,22 @@ put "[" & the selectedText & "]"
 }
 
 #[test]
+fn select_takes_a_chunk_within_a_chunk() {
+    // SEL-1
+    let script = r#"
+create field "F"
+put "one two" & return & "three four five" into field "F"
+select word 2 of line 2 of field "F"
+put the selectedText
+select char 1 to 2 of word 3 of line 2 of field "F"
+put the selectedText
+select after word 1 of line 2 of field "F"
+put the selectedChunk
+"#;
+    assert_eq!(run(script), vec!["four", "fi", "char 14 to 13 of field 1"]);
+}
+
+#[test]
 fn the_backend_reports_what_the_person_selected() {
     let mut interp = Interpreter::new();
     let mut host = Capture::default();

@@ -52,6 +52,60 @@ on mouseUp
       if the effective stackAppearance of this stack is "dark" then lookLight
       else lookDark
       break
+    case "Use color"
+      useColor field "Any color"
+      break
+    case "Random color"
+      put any line of the colorNames into field "Any color"
+      useColor field "Any color"
+      break
+    case "Bold"
+    case "Italic"
+    case "Underline"
+      toggleStyle the short name of the target
+      break
+    case "Bigger"
+      if somethingSelected() then set the textSize of the selection to 26
+      break
+    case "Red"
+      if somethingSelected() then set the textColor of the selection to "#e94b3c"
+      break
+    case "Replace"
+      -- Each word keeps its own style.
+      if field "Styled" contains "fox" then replace "fox" with "cat" in field "Styled"
+      else replace "cat" with "fox" in field "Styled"
+      break
+    case "HTML"
+      put the htmlText of field "Styled" into field "Source"
+      break
+    case "Markdown"
+      put the markdownText of field "Styled" into field "Source"
+      break
+    case "RTF"
+      put the RTFText of field "Styled" into field "Source"
+      break
+    case "Play tune"
+      put field "Notes" into tNotes
+      play (the label of button "Voice") tempo 160 tNotes
+      break
+    case "Play sentence"
+      play harpsichord tempo 200 c4e e g c5 g4 e c4h
+      break
+    case "Stop tune"
+      play stop
+      break
+    case "Move"
+      move graphic "Ball" to the points of graphic "Path" in 2 seconds
+      break
+    case "Sides"
+      put the polySides of graphic "Shape" + 1 into tSides
+      if tSides > 8 then put 3 into tSides
+      set the polySides of graphic "Shape" to tSides
+      break
+    case "Select"
+      if the selectedObjects is empty then select graphic "Ball" and graphic "Shape"
+      else select empty
+      break
     case "Dialogs"
       answer "Hello from libreXTalk!" with "Continue" or "Stop"
       if it is "Stop" then exit mouseUp
@@ -94,6 +148,46 @@ on mouseUp
   end switch
 end mouseUp
 
+-- The piano's keys are named for their notes, as in "key c#4".
+on mouseDown
+  if the short name of the target begins with "key " then
+    put word 2 of the short name of the target & "q" into tNote
+    play (the label of button "Voice") tNote
+  end if
+end mouseDown
+
+-- The links on the Welcome card name the cards.
+on linkClicked pCard
+  go card pCard with visual effect push left fast
+end linkClicked
+
+on useColor pColor
+  if pColor is a color then set the backColor of graphic "Sample" to pColor
+  else answer "I don't know the color " & quote & pColor & quote & "."
+end useColor
+
+function somethingSelected
+  if the selectedText is not empty then return true
+  answer "Select some words in the text first."
+  return false
+end somethingSelected
+
+on toggleStyle pStyle
+  if not somethingSelected() then exit toggleStyle
+  put the textStyle of the selection into tStyles
+  if pStyle is among the items of tStyles then
+    filter items of tStyles without pStyle
+    if tStyles is empty then
+      put "plain" into tStyles
+    end if
+  else if tStyles is empty or tStyles is "plain" or tStyles is "mixed" then
+    put pStyle into tStyles
+  else
+    put "," & pStyle after tStyles
+  end if
+  set the textStyle of the selection to tStyles
+end toggleStyle
+
 on blink pTimes
   set the hilite of button "Blink" to not the hilite of button "Blink"
   if pTimes > 1 then send "blink" && pTimes - 1 to button "Blink" in 10 ticks
@@ -121,12 +215,16 @@ end lookSystem
     </xt-group>
   </xt-background>
   <xt-card id="2" xt-background="1" name="Welcome">
-    <xt-field id="5" name="Intro" locktext="true" rect="16,16,484,120" textsize="15">
-      <p>Welcome to libreXTalk, an xTalk engine in Rust running here as WebAssembly.</p>
+    <xt-field id="5" name="Intro" locktext="true" rect="16,16,484,206" textsize="15">
+      <p><b><font size="22" style="font-size:22px">Welcome to libreXTalk</font></b></p>
+      <p>An xTalk engine in Rust, running here as WebAssembly. Use Next, the arrow keys, the menus, or a link:</p>
       <p></p>
-      <p>Every card shows something new. Try Next, the arrow keys, or the Go and Look menus.</p>
+      <p><a href="Parts">Parts</a> written in xTalk</p>
+      <p><a href="Colors">Colors</a> in every form</p>
+      <p><a href="Styled text">Styled text</a>, <a href="Music">Music</a>, and <a href="Motion">Motion</a></p>
+      <p><a href="More">More</a>: dialogs, dates, and timers, and the <a href="Web">Web</a></p>
     </xt-field>
-    <xt-button id="6" name="Effects" label="Show the visual effects" rect="16,136,236,164"></xt-button>
+    <xt-button id="6" name="Effects" label="Show the visual effects" rect="16,216,236,244"></xt-button>
   </xt-card>
   <xt-card id="7" xt-background="1" name="Parts">
     <xt-field id="8" name="About parts" locktext="true" rect="16,16,484,70">
@@ -153,11 +251,78 @@ end lookSystem
     <xt-field id="20" name="About colors" locktext="true" rect="16,16,484,56">
       <p>Colors as a name, hex, 0 to 255, or 0.0 to 1.0 with transparency. The card follows your light or dark setting.</p>
     </xt-field>
-    <xt-graphic id="21" name="Named" backcolor="LightSteelBlue" rect="24,72,124,172" xt-style="oval"></xt-graphic>
-    <xt-graphic id="22" name="Hex" backcolor="#e94b3c" rect="140,72,240,172" xt-style="roundRect"></xt-graphic>
-    <xt-graphic id="23" name="Triplet" backcolor="46,204,113" rect="256,72,356,172"></xt-graphic>
-    <xt-graphic id="24" name="Float" backcolor="1.0,0.6,0,0.5" rect="300,110,440,210" xt-style="oval"></xt-graphic>
-    <xt-button id="25" name="Appearance" label="Switch light or dark" rect="24,200,224,228"></xt-button>
+    <xt-graphic id="21" name="Named" backcolor="LightSteelBlue" rect="24,64,114,154" xt-style="oval"></xt-graphic>
+    <xt-graphic id="22" name="Hex" backcolor="#e94b3c" rect="130,64,220,154" xt-style="roundRect"></xt-graphic>
+    <xt-graphic id="23" name="Triplet" backcolor="46,204,113" rect="236,64,326,154"></xt-graphic>
+    <xt-graphic id="24" name="Float" backcolor="1.0,0.6,0,0.5" rect="290,84,390,174" xt-style="oval"></xt-graphic>
+    <xt-button id="25" name="Appearance" label="Switch light or dark" rect="16,218,196,246"></xt-button>
+    <xt-graphic id="43" name="Sample" backcolor="rebeccapurple" rect="404,64,484,154" xt-style="roundRect"></xt-graphic>
+    <xt-field id="44" name="Any color" rect="16,180,156,206" tooltip="Type a color in any form">
+      <p>rebeccapurple</p>
+    </xt-field>
+    <xt-button id="45" name="Use color" label="Use it" rect="162,180,242,206"></xt-button>
+    <xt-button id="46" name="Random color" label="Random color" rect="204,218,334,246"></xt-button>
+  </xt-card>
+  <xt-card id="47" xt-background="1" name="Styled text">
+    <xt-field id="48" name="About styles" locktext="true" rect="16,12,484,38">
+      <p>Select some words and style them. Typing and replacing keep their styles.</p>
+    </xt-field>
+    <xt-field id="49" name="Styled" textsize="16" rect="16,44,484,108">
+      <p>The <b>quick</b> brown <i>fox</i> jumps over the <font color="#2F6FDE">lazy</font> dog.</p>
+      <p>Every <b>fox</b> is <u>styled</u> text, in <font face="monospace">any font</font>.</p>
+    </xt-field>
+    <xt-button id="50" name="Bold" rect="16,114,72,140"></xt-button>
+    <xt-button id="51" name="Italic" rect="78,114,134,140"></xt-button>
+    <xt-button id="52" name="Underline" rect="140,114,224,140"></xt-button>
+    <xt-button id="53" name="Bigger" rect="230,114,294,140"></xt-button>
+    <xt-button id="54" name="Red" rect="300,114,350,140"></xt-button>
+    <xt-button id="55" name="Replace" label="Swap fox / cat" rect="356,114,484,140"></xt-button>
+    <xt-button id="56" name="HTML" rect="16,146,106,172"></xt-button>
+    <xt-button id="57" name="Markdown" rect="112,146,202,172"></xt-button>
+    <xt-button id="58" name="RTF" rect="208,146,298,172"></xt-button>
+    <xt-field id="59" name="Source" locktext="true" rect="16,178,484,250">
+      <p></p>
+    </xt-field>
+  </xt-card>
+  <xt-card id="60" xt-background="1" name="Music">
+    <xt-field id="61" name="About music" locktext="true" rect="16,12,484,38">
+      <p>Notes as in HyperCard: a letter, an octave, and a length. Or play the keys.</p>
+    </xt-field>
+    <xt-field id="62" name="Notes" rect="16,44,484,90">
+      <p>e4q e f g g f e d c c d e eq. de dh e4q e f g g f e d c c d e dq. ce ch</p>
+    </xt-field>
+    <xt-button id="63" name="Voice" label="harpsichord" menumode="option" rect="16,96,146,122" xt-style="menu" text="harpsichord&#10;flute&#10;boing&#10;synthboing"></xt-button>
+    <xt-button id="64" name="Play tune" label="Play" rect="152,96,232,122"></xt-button>
+    <xt-button id="65" name="Stop tune" label="Stop" rect="238,96,308,122"></xt-button>
+    <xt-button id="66" name="Play sentence" label="play harpsichord c4e..." rect="314,96,484,122"></xt-button>
+    <xt-button id="67" name="key c4" backcolor="white" showname="false" rect="20,130,65,250"></xt-button>
+    <xt-button id="68" name="key d4" backcolor="white" showname="false" rect="66,130,111,250"></xt-button>
+    <xt-button id="69" name="key e4" backcolor="white" showname="false" rect="112,130,157,250"></xt-button>
+    <xt-button id="70" name="key f4" backcolor="white" showname="false" rect="158,130,203,250"></xt-button>
+    <xt-button id="71" name="key g4" backcolor="white" showname="false" rect="204,130,249,250"></xt-button>
+    <xt-button id="72" name="key a4" backcolor="white" showname="false" rect="250,130,295,250"></xt-button>
+    <xt-button id="73" name="key b4" backcolor="white" showname="false" rect="296,130,341,250"></xt-button>
+    <xt-button id="74" name="key c5" backcolor="white" showname="false" rect="342,130,387,250"></xt-button>
+    <xt-button id="75" name="key d5" backcolor="white" showname="false" rect="388,130,433,250"></xt-button>
+    <xt-button id="76" name="key e5" backcolor="white" showname="false" rect="434,130,479,250"></xt-button>
+    <xt-button id="77" name="key c#4" backcolor="black" showname="false" rect="52,130,80,202"></xt-button>
+    <xt-button id="78" name="key d#4" backcolor="black" showname="false" rect="98,130,126,202"></xt-button>
+    <xt-button id="79" name="key f#4" backcolor="black" showname="false" rect="190,130,218,202"></xt-button>
+    <xt-button id="80" name="key g#4" backcolor="black" showname="false" rect="236,130,264,202"></xt-button>
+    <xt-button id="81" name="key a#4" backcolor="black" showname="false" rect="282,130,310,202"></xt-button>
+    <xt-button id="82" name="key c#5" backcolor="black" showname="false" rect="374,130,402,202"></xt-button>
+    <xt-button id="83" name="key d#5" backcolor="black" showname="false" rect="420,130,448,202"></xt-button>
+  </xt-card>
+  <xt-card id="84" xt-background="1" name="Motion">
+    <xt-field id="85" name="About motion" locktext="true" rect="16,12,484,38">
+      <p>move follows a path, graphics are shapes, and select marks objects.</p>
+    </xt-field>
+    <xt-graphic id="86" name="Path" points="40,200&#10;110,80&#10;190,190&#10;270,80&#10;330,180" forecolor="#2f6fde" rect="40,80,330,200" xt-style="curve"></xt-graphic>
+    <xt-graphic id="87" name="Ball" backcolor="#e94b3c" rect="28,188,52,212" xt-style="oval"></xt-graphic>
+    <xt-graphic id="88" name="Shape" backcolor="#2ecc71" polysides="5" rect="370,80,470,180" xt-style="regular"></xt-graphic>
+    <xt-button id="89" name="Move" label="Follow the path" rect="16,220,156,248"></xt-button>
+    <xt-button id="90" name="Select" label="Select the objects" rect="162,220,322,248"></xt-button>
+    <xt-button id="91" name="Sides" label="Add a side" rect="328,220,484,248"></xt-button>
   </xt-card>
   <xt-card id="26" xt-background="1" name="More">
     <xt-field id="27" name="About more" locktext="true" rect="16,16,484,56">

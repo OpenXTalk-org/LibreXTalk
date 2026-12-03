@@ -57,10 +57,10 @@ button:disabled { opacity: .5; cursor: default; }
 /* A window frame follows its stack's appearance (THM-4). */
 .xt-window.xt-light { --win-bg: #ffffff; --win-border: #b7b7bb; --win-title-bg: #e6e6e8; --win-title-fg: #2d2d30;
   --win-title-bg-inactive: #f3f3f4; --win-title-fg-inactive: #8e8e93; --win-button: rgb(0 0 0 / .08);
-  --win-button-hover: rgb(0 0 0 / .16); color-scheme: light; }
+  --win-button-hover: rgb(0 0 0 / .16); --xt-link: #2a5db0; color-scheme: light; }
 .xt-window.xt-dark { --win-bg: #1e1e20; --win-border: #4a4a4f; --win-title-bg: #3a3a3d; --win-title-fg: #f2f2f4;
   --win-title-bg-inactive: #2c2c2e; --win-title-fg-inactive: #8e8e93; --win-button: rgb(255 255 255 / .1);
-  --win-button-hover: rgb(255 255 255 / .2); color-scheme: dark; }
+  --win-button-hover: rgb(255 255 255 / .2); --xt-link: #7db0ff; color-scheme: dark; }
 .xt-window { position: absolute; display: flex; flex-direction: column; border: 1px solid var(--win-border);
   border-radius: 9px 9px 3px 3px; background: var(--win-bg); box-shadow: 0 2px 12px rgb(0 0 0 / .22); overflow: hidden; }
 .xt-window.xt-top { box-shadow: 0 4px 22px rgb(0 0 0 / .34); }

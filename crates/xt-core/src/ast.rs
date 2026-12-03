@@ -644,6 +644,11 @@ pub enum StmtKind {
     Play(PlayStmt),
     /// `select ...` (SEL-1): `None` for `select empty`.
     Select(Option<SelectWhat>),
+    /// `select word 2 of line 3 of field 1`: a chunk within a chunk (SEL-1).
+    SelectChunk {
+        target: Target,
+        point: Option<bool>,
+    },
     /// `select button 1 and button 2` (SEL-8).
     SelectObjects(Vec<ObjSpec>),
     /// Several statements from one line, such as `show button 1 at 10,10`
