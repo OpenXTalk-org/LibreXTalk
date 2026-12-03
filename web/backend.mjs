@@ -351,6 +351,7 @@ export function describeWindows(view) {
       const menubar = (w.menubar ? Object.values(w.menubar) : []).map((m) => ({
         ref: m.ref,
         label: m.props?.label || m.props?.name || "",
+        enabled: m.props?.enabled === undefined || isTrue(m.props.enabled),
         items: menuItems(m.menu),
       }));
       // The rect is the card area: the title bar and a menubar sit above it.
@@ -1459,6 +1460,7 @@ function buildMenubar(doc, w, events) {
     title.setAttribute("role", "menuitem");
     title.setAttribute("aria-haspopup", "menu");
     title.textContent = menu.label;
+    title.disabled = !menu.enabled;
     title.addEventListener("click", () => openMenu(doc, title, menuTree(menu.items), (path) => events.pick(menu.ref, path)));
     bar.append(title);
   }
@@ -1979,8 +1981,20 @@ function updateEmbed(item, props, events) {
   if (item.kind === "player") {
     const file = String(props.filename ?? "");
     if (changed("filename", file)) {
-      if (file) el.src = events.mediaUrl ? events.mediaUrl(file) : file;
+      const src = events.mediaUrl ? events.mediaUrl(file) : file;
+      // A native app reads the file first (STA-5), then it plays.
+      st.loading = file !== "" && typeof src !== "string";
+      if (file && !st.loading) el.src = src;
       else el.removeAttribute("src");
+      if (st.loading) {
+        const ready = (url) => {
+          if (st.filename !== file) return;
+          st.loading = false;
+          el.src = url;
+          if (!item.wantPaused) el.play()?.catch?.(() => events.set(item.ref, "paused", "true"));
+        };
+        src.then(ready, (e) => console.error(e));
+      }
     }
     el.controls = props.showcontroller === undefined ? true : isTrue(props.showcontroller);
     el.loop = isTrue(props.looping);
@@ -1996,7 +2010,7 @@ function updateEmbed(item, props, events) {
     if (paused && !el.paused) el.pause();
     // Browsers start playing only after the person has used the page (a
     // click); if one refuses, the player is paused again, truthfully.
-    if (!paused && el.paused && file) {
+    if (!paused && el.paused && file && !st.loading) {
       el.play()?.catch?.(() => {
         item.wantPaused = true;
         events.set(item.ref, "paused", "true");

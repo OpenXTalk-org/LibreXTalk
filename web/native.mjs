@@ -1,121 +1,145 @@
-// native.mjs: the page's half of the bridge to xt-app, the native wrapper
-// (CLAUDE.md 5.18, STA-4, STA-5).
+// native.mjs: the page's half of a native app (CLAUDE.md 5.18, STA-5,
+// STA-6). `apps/xt-app/src/app.rs` is the program's half.
 //
 // Inside xt-app the page runs in the system's web view, which gives it
 // `window.ipc.postMessage` to talk to the program around it. Through that,
-// files are real files: `answer file`, `ask file`, and `answer folder` show
-// the system's dialogs and give real paths, and `url "file:..."`, `save
-// stack`, and `open stack` read and write the disk (STA-4). And the front
-// stack's menubar becomes the system's menu bar (STA-5).
+// files are real files: `answer file` and its relatives show the system's
+// dialogs, and scripts read and write the disk (STA-5). And the front
+// stack's menubar becomes the system's (STA-6).
 //
 // Each request is JSON with an `id`; the program answers by calling
 // `xtNative.reply(id, {ok, value | error})` in the page. A menu choice
-// comes back as `xtNative.menu(ref, line)`.
+// comes as `xtNative.menu(ref, line)`.
 
-export class NativeBridge {
-  /** Is this page inside xt-app? */
-  static available() {
-    return typeof window !== "undefined" && typeof window.ipc?.postMessage === "function";
+import { describeWindows } from "./backend.mjs";
+
+export class NativeApp {
+  /**
+   * The app this page runs in, or null in a browser. The program leaves a
+   * key in the page, which every request must carry. It is taken away here,
+   * so nothing else in the page can use it.
+   */
+  static find(page = globalThis) {
+    const given = page.xtNativeApp;
+    if (!given || typeof page.ipc?.postMessage !== "function") return null;
+    delete page.xtNativeApp;
+    return new NativeApp(given, page);
   }
 
-  constructor() {
-    this.next = 1;
-    this.pending = new Map();
-    /** Called with (menu button reference, line) when an item is chosen. */
-    this.onMenu = null;
-    this.menubar = "";
-    globalThis.xtNative = this;
+  #key;
+  #page;
+  #next = 1;
+  #waiting = new Map();
+  #shown = "";
+  #media = new Map();
+
+  constructor({ key, menus }, page) {
+    this.#key = key;
+    this.#page = page;
+    /** Where the system shows menus: "screen", "window", or "" (it doesn't). */
+    this.menus = menus;
+    /** Called with a menu's reference and a line when an item is chosen. */
+    this.onMenu = () => {};
+    page.xtNative = {
+      reply: (id, answer) => this.#reply(id, answer),
+      menu: (ref, line) => {
+        // The system may have changed the item's check mark by itself, so
+        // the menus are sent again after the stack's script has run.
+        this.#shown = "";
+        this.onMenu(ref, line);
+      },
+    };
   }
 
   #send(message) {
-    window.ipc.postMessage(JSON.stringify(message));
+    this.#page.ipc.postMessage(JSON.stringify({ key: this.#key, ...message }));
   }
 
-  #call(op, args) {
+  #ask(op, more) {
     return new Promise((resolve, reject) => {
-      const id = this.next++;
-      this.pending.set(id, { resolve, reject });
-      this.#send({ id, op, ...args });
+      const id = this.#next++;
+      this.#waiting.set(id, { resolve, reject });
+      this.#send({ id, op, ...more });
     });
   }
 
-  /** The program's answer to a request. */
-  reply(id, result) {
-    const waiting = this.pending.get(id);
-    if (!waiting) return;
-    this.pending.delete(id);
-    if (result?.ok) waiting.resolve(result.value ?? null);
-    else waiting.reject(new Error(result?.error ?? "The app couldn't do that"));
-  }
-
-  /** A menu item the person chose in the system's menu bar. */
-  menu(ref, line) {
-    this.onMenu?.(ref, line);
-  }
-
-  /** Tell the window the stack's title and size. */
-  fit(title, width, height) {
-    this.#send({ op: "fit", title, width, height });
+  #reply(id, answer) {
+    const waiting = this.#waiting.get(id);
+    this.#waiting.delete(id);
+    if (answer.ok) waiting?.resolve(answer.value);
+    else waiting?.reject(new Error(answer.error));
   }
 
   /**
-   * `answer file`, `ask file`, `answer folder`: the system's dialog. The
-   * path chosen, or null if cancelled.
+   * Is this a file on the disk? Full paths are; plain names stay in the
+   * page's own store, as in a browser.
    */
-  dialog(req) {
-    return this.#call("dialog", {
-      form: req.form,
-      prompt: req.prompt ?? "",
-      default: req.default ?? "",
-      types: (req.types ?? []).map(String),
-    });
+  has(path) {
+    return /^([/\\~]|[a-z]:[/\\])/i.test(path);
   }
 
-  /** A file's bytes. */
+  /** The system's file dialog: the paths chosen, one a line, or null. */
+  dialog({ form, prompt, default: start, types }) {
+    return this.#ask("dialog", { form, prompt, default: start, types });
+  }
+
   async read(path) {
-    return nativeFromBase64(await this.#call("read", { path }));
+    return Uint8Array.from(atob(await this.#ask("read", { path })), (c) => c.charCodeAt(0));
   }
 
-  /** Write (or, with `append`, add to) a file. */
-  write(path, bytes, append = false) {
-    return this.#call("write", { path, data: nativeToBase64(bytes), append });
+  write(path, bytes, append) {
+    return this.#ask("write", { path, append, data: bytesToBase64(bytes) });
   }
 
-  /**
-   * The front window's menubar as system menus (STA-5): sent only when it
-   * changed. Each menu is its button's reference, its title, and its items
-   * as the view gives them (label, depth for submenus, enabled, check,
-   * separator, shortcut, line).
-   */
-  showMenubar(view) {
-    const front = Object.values(view.windows ?? {}).find((w) => w.top === true || w.top === "true");
-    const menus = (front?.menubar ?? []).map((b) => ({
-      ref: b.ref,
-      title: String(b.props?.label || b.props?.name || ""),
-      enabled: b.props?.enabled !== false && b.props?.enabled !== "false",
-      items: (b.menu ?? []).map((i) => ({
-        label: String(i.label ?? ""),
-        depth: Number(i.depth) || 0,
-        enabled: i.enabled === true || i.enabled === "true",
-        checked: i.checked === true || i.checked === "true" ? true : i.checked === "" ? null : false,
-        separator: i.separator === true || i.separator === "true",
-        shortcut: String(i.shortcut ?? ""),
-        line: Number(i.line) || 0,
-      })),
-    }));
-    const json = JSON.stringify(menus);
-    if (json === this.menubar) return;
-    this.menubar = json;
+  /** Save a stack, replacing the old file only when the new one is whole. */
+  save(path, text) {
+    return this.#ask("save", { path, data: bytesToBase64(new TextEncoder().encode(text)) });
+  }
+
+  list(path, folders, detailed) {
+    return this.#ask("list", { path, folders, detailed });
+  }
+
+  /** An address a player can play a file from (PRT-11). */
+  mediaUrl(path) {
+    if (!this.#media.has(path)) {
+      const url = this.read(path).then((bytes) => URL.createObjectURL(new Blob([bytes])));
+      // A file that couldn't be read may be there the next time.
+      url.catch(() => this.#media.delete(path));
+      this.#media.set(path, url);
+    }
+    return this.#media.get(path);
+  }
+
+  /** Show the menus for this view, if they changed. */
+  showMenus(view, home) {
+    if (!this.menus) return;
+    const menus = systemMenus(view, home);
+    const text = JSON.stringify(menus);
+    if (text === this.#shown) return;
+    this.#shown = text;
     this.#send({ op: "menubar", menus });
   }
 }
 
-function nativeToBase64(bytes) {
-  let s = "";
-  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  return btoa(s);
+/**
+ * The menus the system shows (STA-6): the front window's, or else those of
+ * the app's own stack, `home`. Behind a modal window those are there and
+ * can't be used.
+ */
+export function systemMenus(view, home) {
+  const windows = describeWindows(view).filter((w) => !w.iconic);
+  const front = windows.find((w) => w.top);
+  if (front?.menubar.length) return front.menubar.map(asMenu);
+  const own = (windows.find((w) => w.ref === home)?.menubar ?? []).map(asMenu);
+  return front?.mode === "modal" ? own.map((m) => ({ ...m, enabled: false })) : own;
 }
 
-function nativeFromBase64(text) {
-  return Uint8Array.from(atob(text ?? ""), (c) => c.charCodeAt(0));
+const asMenu = ({ ref, label, enabled, items }) => ({ ref, title: label, enabled, items });
+
+function bytesToBase64(bytes) {
+  let text = "";
+  // In pieces: a call can take only so many arguments.
+  for (let i = 0; i < bytes.length; i += 0x8000) text += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(text);
 }

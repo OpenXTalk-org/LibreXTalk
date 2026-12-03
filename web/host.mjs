@@ -24,6 +24,11 @@
 //   the page offers it as a download from there.
 // - `answer record` has no recording yet; it says so and cancels.
 // - Shell commands are never allowed (the engine already refuses them).
+//
+// In a native app (STA-5) there are real files: `native` (native.mjs) shows
+// the system's file dialogs, and full paths are on the disk.
+
+import { acceptFor } from "./ui.mjs";
 
 /**
  * The visual effects `answer effect` offers: the engine's names, each with
@@ -52,6 +57,8 @@ export class BrowserHost {
     this.library = library;
     /** Runs JavaScript in a browser part (PRT-11); the page sets it. */
     this.browserParts = null;
+    /** The native app around the page (STA-5); the page sets it. */
+    this.native = null;
   }
 
   /** Run a script to the end. Rejects with the script's error. */
@@ -167,6 +174,7 @@ export class BrowserHost {
   handlers() {
     const ui = this.ui;
     const library = this.library;
+    const onDisk = (path) => this.native?.has(path);
     return {
       message: (text) => ui.message(text),
       beep: (times) => ui.beep(times),
@@ -185,10 +193,8 @@ export class BrowserHost {
       answer: (req) => ui.answer(req.prompt, req.buttons),
       ask: (req) => ui.ask(req.prompt, req.default),
       dialog: (req) => this.#dialog(req),
-      save: async (req) => {
-        library.save(req.path, req.text);
-      },
-      open: async (req) => library.openBytes(req.path),
+      save: async (req) => (onDisk(req.path) ? this.native.save(req.path, req.text) : library.save(req.path, req.text)),
+      open: async (req) => (onDisk(req.path) ? this.native.read(req.path) : library.openBytes(req.path)),
       // `do ... as javascript` (JS-1): run in this page, globally, as an
       // indirect eval does; the value of the last expression comes back,
       // a promise awaited first. The engine has checked the user level.
@@ -204,16 +210,32 @@ export class BrowserHost {
       // `the files` (FLD-2): the page's file store has no folders, so it is
       // one folder, holding every file the page knows (STR-1).
       listFolder: async (req) => {
-        if (req.folders === true || req.folders === "true") return [];
-        return req.detailed === true || req.detailed === "true" ? library.fileDetails() : library.fileNames();
+        const folders = req.folders === true || req.folders === "true";
+        const detailed = req.detailed === true || req.detailed === "true";
+        if (onDisk(req.path)) return this.native.list(req.path, folders, detailed);
+        if (folders) return [];
+        return detailed ? library.fileDetails() : library.fileNames();
       },
-      readUrl: async (req) => (/^https?:/i.test(req.url) ? fetchBytes(req.url) : library.readFile(urlPath(req.url))),
-      writeUrl: async (req) => library.writeFile(urlPath(req.url), req.data, req.append),
+      readUrl: async (req) => {
+        if (/^https?:/i.test(req.url)) return fetchBytes(req.url);
+        const path = urlPath(req.url);
+        return onDisk(path) ? this.native.read(path) : library.readFile(path);
+      },
+      writeUrl: async (req) => {
+        const path = urlPath(req.url);
+        const append = req.append === true || req.append === "true";
+        return onDisk(path) ? this.native.write(path, req.data, append) : library.writeFile(path, req.data, req.append);
+      },
     };
   }
 
   async #dialog(req) {
     const ui = this.ui;
+    if (this.native && /^(answer (files?|folder)|ask file)$/.test(req.form)) {
+      // The system's dialogs want extensions without their dots.
+      const types = acceptFor(req.types).split(",").filter(Boolean).map((t) => t.slice(1));
+      return this.native.dialog({ ...req, types });
+    }
     switch (req.form) {
       // `answer files` (DLG-9): one file for now; it is a list of one.
       case "answer files":

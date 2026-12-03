@@ -60,7 +60,5 @@ Mixing native and drawn content is hard on every toolkit; text fields should pre
 
 **LiveCode Builder (LCB) compatibility** (the maintainer's idea, from a note of 2026-12-01; later): LCB's syntax would be the ultimate level of compatibility, and perhaps its syntax and features could become part of the main language. If libreXTalk had a canvas syntax wrapping libSkia, based on LCB's, could read and write LCB's bytecode format, and could use its binding strings, then the widgets and libraries the community has already built could be imported. To settle first: it must stay one language, with no side-car (CLAUDE.md, Decided), and the work must come from LCB's published documentation, never the engine's source (section 4). Until then, imported widgets are drawn as gray boxes (OXT-13).
 
-**Native dialogs, files, and menus in `xt-app`** (started, not built): `answer file`, `ask file`, and `answer folder` show the system's dialogs and give real paths; `url "file:..."`, `save stack`, and `open stack` use the disk; and the front stack's menubar becomes the system's menu bar. The page's half is `web/native.mjs` on the branch `native-dialogs-start`: JSON requests with an `id` over `window.ipc.postMessage`, answered through `xtNative.reply`. Still to do: the Rust half in `apps/xt-app` (today it answers only `fit` and `fonts`, sent as lines of text, not JSON), connecting it to the page, and new rule numbers, as the STA-4 in that file now means frameless windows.
-
 ---
 

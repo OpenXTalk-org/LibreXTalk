@@ -160,7 +160,7 @@ Menu buttons work as in LiveCode too: a button whose `style` is `menu` lists its
     cargo build --release --manifest-path apps/xt-app/Cargo.toml
     node tools/standalone.mjs --native Game.xtstack.html   # Game.app, Game.exe, or Game
 
-The same page in a native window, using the system's own web view (WKWebView on macOS, WebView2 on Windows, WebKitGTK on Linux; on Linux install `libwebkit2gtk-4.1-dev` to build). Build it on the system it is for.
+The same page in a native window, using the system's own web view (WKWebView on macOS, WebView2 on Windows, WebKitGTK on Linux; on Linux install `libwebkit2gtk-4.1-dev` to build). Build it on the system it is for. In a native app, file dialogs are the system's, scripts can read and write files on the disk, and on macOS and Linux the stack's menubar is the system's.
 
 ## Files
 
