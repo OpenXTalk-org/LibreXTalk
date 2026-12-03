@@ -9004,6 +9004,26 @@ if there is a s["x"] then put "found"
 }
 
 #[test]
+fn a_stray_comment_end_and_a_comma_list_after_do() {
+    // TOL-12, DO-5: both from a stack made in OpenXTalk Beyond.
+    let out = run(r#"
+*/
+put 6 * 2 / 3
+do "put " & quote & 1, 2, 3 & quote
+"#);
+    assert_eq!(out, vec!["4", "1,2,3"]);
+    // Between an object's handlers too, but not inside one.
+    let script = |text: &str| {
+        Interpreter::new().run_source(
+            &format!("create button \"b\"\nset the script of button 1 to \"{text}\""),
+            &mut Silent,
+        )
+    };
+    assert!(script("on a; end a; */; on b; end b").is_ok());
+    assert!(script("on a; */; end a").is_err());
+}
+
+#[test]
 fn type_puts_text_into_the_selection() {
     // SEL-7.
     let out = run(r#"
