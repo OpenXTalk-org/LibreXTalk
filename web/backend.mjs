@@ -1676,6 +1676,9 @@ export function syncEmbeds(container, events) {
     const frame = slot.closest(".xt-window");
     if (!frame || slot.closest("[hidden]")) continue;
     const ref = slot.dataset.ref;
+    // A visual effect's copy of the old card has no references: its parts
+    // are only a picture, so they get no player or browser (VFX-3).
+    if (!ref) continue;
     const spec = JSON.parse(slot.dataset.embed);
     seen.add(ref);
     let item = live.get(ref);
