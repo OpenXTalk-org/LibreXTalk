@@ -726,3 +726,60 @@ put (the milliseconds - tStart) >= 450
   await waitForMessage(page, "true");
   assert.deepEqual(await messages(page), ["flute", "true"]);
 });
+
+test("selected objects get an outline over the card, in groups too", { skip }, async () => {
+  // SEL-8.
+  const page = await pageWith(`
+create button "A"
+set the rect of button "A" to "20,20,120,48"
+create group "G"
+set the rect of group "G" to "20,60,200,160"
+create button "B" in group "G"
+set the rect of button "B" to "30,70,130,98"
+set the script of button "B" to "on mouseUp; select empty; put cleared; end mouseUp"
+select button "A" and button "B"
+put ready
+`);
+  await waitForMessage(page, "ready");
+  const boxes = `JSON.stringify([...document.querySelectorAll(".xt-top .xt-selected")].map((e) =>
+    [e.offsetLeft, e.offsetTop, e.offsetWidth, e.offsetHeight]))`;
+  await page.waitFor(`${boxes} === "[[18,18,104,32],[28,68,104,32]]"`, { what: "two outlines" });
+  // The outline takes no clicks from the button under it.
+  await page.click({ selector: ".xt-button", text: "B" });
+  await waitForMessage(page, "cleared");
+  await page.waitFor(`${boxes} === "[]"`, { what: "no outlines" });
+});
+
+test("parts moved off the card are cut off at its edges, browser parts too", { skip }, async () => {
+  const page = await pageWith(`
+set the rect of this stack to "200,80,500,280"
+create browser "Web"
+set the rect of browser "Web" to "-100,-40,100,60"
+set the htmlText of browser "Web" to "<p>page</p>"
+create button "Off"
+set the rect of button "Off" to "100,-20,200,20"
+select browser "Web"
+create button "Away"
+set the rect of button "Away" to "20,120,120,150"
+set the script of button "Away" to "on mouseUp; set the loc of browser 1 to 900,100; put moved; end mouseUp"
+put ready
+`);
+  await waitForMessage(page, "ready");
+  // What is at a point of the card, also outside it.
+  const at = (x, y) => page.eval(`(() => {
+    const c = document.querySelector(".xt-top .xt-card").getBoundingClientRect();
+    return document.elementFromPoint(c.left + ${x}, c.top + ${y})?.className ?? "";
+  })()`);
+  await page.waitFor(`document.querySelector(".xt-browser-frame")?.style.clipPath`, { what: "the clipped browser" });
+  assert.match(await at(50, 30), /xt-browser-frame/);
+  assert.doesNotMatch(await at(-50, 30), /xt-browser-frame/);
+  assert.doesNotMatch(await at(50, -10), /xt-browser-frame/);
+  assert.match(await at(150, 10), /xt-button/);
+  assert.doesNotMatch(await at(150, -10), /xt-button/);
+  // A selected one stays visible: its outline's animation never ends.
+  assert.equal(await page.eval(`document.querySelector(".xt-browser-frame").style.visibility`), "");
+  await page.click({ selector: ".xt-button", text: "Away" });
+  await waitForMessage(page, "moved");
+  assert.doesNotMatch(await at(900, 100), /xt-browser-frame/);
+  assert.doesNotMatch(await at(350, 100), /xt-browser-frame/);
+});

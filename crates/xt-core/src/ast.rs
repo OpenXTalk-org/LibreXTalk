@@ -644,6 +644,8 @@ pub enum StmtKind {
     Play(PlayStmt),
     /// `select ...` (SEL-1): `None` for `select empty`.
     Select(Option<SelectWhat>),
+    /// `select button 1 and button 2` (SEL-8).
+    SelectObjects(Vec<ObjSpec>),
     /// Several statements from one line, such as `show button 1 at 10,10`
     /// (OBJ-24).
     Seq(Vec<Stmt>),

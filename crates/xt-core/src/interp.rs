@@ -1577,6 +1577,16 @@ impl Interpreter {
                     let v = self.describe_range(self.selection, what);
                     self.push(v);
                 }
+                // SEL-8: one reference a line.
+                "selectedobject" | "selectedobjects" => {
+                    let refs: Vec<String> = self
+                        .world
+                        .selected
+                        .iter()
+                        .filter_map(|id| self.world.ref_string(*id))
+                        .collect();
+                    self.push(refs.join("\n"));
+                }
                 "foundtext" | "foundchunk" | "foundline" | "foundfield" => {
                     let what = &name["found".len()..];
                     let v = self.describe_range(self.found, what);
@@ -2835,6 +2845,12 @@ impl Interpreter {
                         value,
                     };
                     self.push_prop_frame(handler, owner, call)?;
+                } else if name == "selected" {
+                    let before = self.world.selected.clone();
+                    self.world.set_prop_value(id, &name, value)?;
+                    if self.world.selected != before {
+                        self.selected_object_changed()?;
+                    }
                 } else {
                     self.world.set_prop_value(id, &name, value)?;
                 }
@@ -2870,8 +2886,23 @@ impl Interpreter {
             }
             Op::DeleteObj => {
                 let text = self.pop()?;
-                let id = self.world.lookup_ref(&text)?;
-                self.delete_object(id)?;
+                // Several lines, as the selectedObjects gives them (SEL-8):
+                // all are found before any is deleted.
+                let refs: Vec<&str> = if text.contains('\n') {
+                    text.lines().filter(|l| !l.trim().is_empty()).collect()
+                } else {
+                    vec![&text]
+                };
+                let mut ids = Vec::with_capacity(refs.len());
+                for r in refs {
+                    ids.push(self.world.lookup_ref(r)?);
+                }
+                for id in ids {
+                    // A group deleted before it takes its parts with it.
+                    if self.world.get(id).is_some() {
+                        self.delete_object(id)?;
+                    }
+                }
             }
             Op::GoTo => {
                 let text = self.pop()?;
@@ -2956,10 +2987,35 @@ impl Interpreter {
                 let handler = compile_handler("<do>", &[], &script.main);
                 self.push_borrowing_frame(handler, false)?;
             }
+            Op::SelectObjects(count) => {
+                let mut objects = Vec::new();
+                for _ in 0..count {
+                    let reference = self.pop()?;
+                    // Several lines, as the selectedObjects gives them.
+                    for line in reference.lines().rev().filter(|l| !l.trim().is_empty()) {
+                        let id = self.world.lookup_ref(line)?;
+                        let kind = self.world.get(id).map(|o| o.kind);
+                        if !kind.is_some_and(crate::objects::is_control) {
+                            return Err(XtError::new(format!(
+                                "Only controls can be selected, not {}",
+                                self.world.name_form(id, "name").unwrap_or_default()
+                            )));
+                        }
+                        if !objects.contains(&id) {
+                            objects.push(id);
+                        }
+                    }
+                }
+                objects.reverse();
+                self.selection = None;
+                self.selection_seq += 1;
+                self.select_objects(objects)?;
+            }
             Op::Select(what) => {
                 let Some((kind, has_to, point)) = what else {
                     self.selection = None;
                     self.selection_seq += 1;
+                    self.select_objects(Vec::new())?;
                     return Ok(Flow::Continue);
                 };
                 let reference = self.pop()?;
@@ -2998,6 +3054,8 @@ impl Interpreter {
                 }
                 self.selection = Some((field, a, b));
                 self.selection_seq += 1;
+                // Selecting text lets go of the objects (SEL-8).
+                self.select_objects(Vec::new())?;
             }
             Op::PutSelection(placement) => {
                 // The selected characters of a field are replaced (or the
@@ -4010,6 +4068,25 @@ impl Interpreter {
         let mut names: Vec<String> = self.natives.values().map(|(n, _)| n.clone()).collect();
         names.sort_by_key(|n| n.to_lowercase());
         names
+    }
+
+    /// Select these objects and no others (SEL-8).
+    fn select_objects(&mut self, objects: Vec<ObjId>) -> Result<(), XtError> {
+        if self.world.selected == objects {
+            return Ok(());
+        }
+        self.world.selected = objects;
+        self.selected_object_changed()
+    }
+
+    /// Tell the current card, as LiveCode does (SEL-8).
+    fn selected_object_changed(&mut self) -> Result<(), XtError> {
+        match self.world.current_card {
+            Some(card) if !self.lock_messages => {
+                self.send_message(card, "selectedObjectChanged", true)
+            }
+            _ => Ok(()),
+        }
     }
 
     /// Send a message to an object and wait for the handler. A message nobody
@@ -5844,6 +5921,10 @@ impl Interpreter {
             if field == id {
                 item.set("selection", Value::from(format!("{a},{b}")));
             }
+        }
+        // Selected as an object (SEL-8): the backend draws its outline.
+        if self.world.selected.contains(&id) {
+            item.set("selected", Value::from("true"));
         }
         let mut props = self.world.properties(id)?;
         // An image's picture goes to the backend as a `data:` address, not

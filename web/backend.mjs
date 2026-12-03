@@ -88,6 +88,8 @@ function describePart(part, originLeft, originTop) {
     toolTip: props.tooltip ?? "",
     style: {},
   };
+  // Selected as an object (SEL-8): its outline, in card coordinates.
+  if (isTrue(part.selected) && d.visible) d.selected = r;
   const font = Number(props.textsize);
   if (Number.isFinite(font) && font > 0) d.style.fontSize = `${font}px`;
   if (props.textfont) d.style.fontFamily = fontStack(props.textfont);
@@ -293,7 +295,27 @@ function buildCard(doc, card, parts, events) {
   mouseMessages(cardEl, card.ref, events);
   dropMessages(cardEl, card.ref, events);
   for (const part of parts) cardEl.append(build(doc, part, events));
+  for (const box of selectedBoxes(parts)) {
+    const ants = doc.createElement("div");
+    ants.className = "xt-selected";
+    ants.setAttribute("aria-hidden", "true");
+    Object.assign(ants.style, {
+      left: `${box.left - 2}px`,
+      top: `${box.top - 2}px`,
+      width: `${box.width + 4}px`,
+      height: `${box.height + 4}px`,
+    });
+    cardEl.append(ants);
+  }
   return cardEl;
+}
+
+/** The outlines of selected objects (SEL-8), in groups too. They are drawn
+ *  over the card, never part of the objects. */
+export function selectedBoxes(parts) {
+  return parts
+    .filter((p) => p.visible)
+    .flatMap((p) => [...(p.selected ? [p.selected] : []), ...selectedBoxes(p.children ?? [])]);
 }
 
 // ----- the window manager (CLAUDE.md 5.23) ---------------------------------
@@ -1671,6 +1693,8 @@ export function syncEmbeds(container, events) {
       width: `${r.width}px`,
       height: `${r.height}px`,
       zIndex: String(Number(frame.style.zIndex || 0) + 1),
+      // It isn't inside the window, so it is cut off at the card here.
+      clipPath: clipTo(r, [slot.closest(".xt-card"), frame]),
     });
     item.el.inert = Boolean(frame.inert);
   }
@@ -1684,7 +1708,7 @@ export function syncEmbeds(container, events) {
   // where they will be: hide players and browsers until it has finished,
   // then place them again.
   const moving = (container.getAnimations?.({ subtree: true }) ?? []).filter(
-    (a) => !a.effect?.target?.classList?.contains("xt-embed"),
+    (a) => !["xt-embed", "xt-selected"].some((c) => a.effect?.target?.classList?.contains(c)),
   );
   for (const item of live.values()) item.el.style.visibility = moving.length ? "hidden" : "";
   if (moving.length && !live.waiting) {
@@ -1694,6 +1718,22 @@ export function syncEmbeds(container, events) {
       syncEmbeds(container, events);
     });
   }
+}
+
+/** The clip-path that shows only what of a rect is inside these elements;
+ *  what is cut off takes no clicks either. */
+function clipTo(r, elements) {
+  const cut = { top: 0, right: 0, bottom: 0, left: 0 };
+  for (const el of elements) {
+    if (!el) continue;
+    const e = el.getBoundingClientRect();
+    cut.top = Math.max(cut.top, e.top - r.top);
+    cut.right = Math.max(cut.right, r.right - e.right);
+    cut.bottom = Math.max(cut.bottom, r.bottom - e.bottom);
+    cut.left = Math.max(cut.left, e.left - r.left);
+  }
+  if (!cut.top && !cut.right && !cut.bottom && !cut.left) return "";
+  return `inset(${cut.top}px ${cut.right}px ${cut.bottom}px ${cut.left}px)`;
 }
 
 /** While a window is dragged or resized, keep its players and browsers on it. */
