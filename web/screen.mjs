@@ -10,6 +10,7 @@
 
 import { XtEngine } from "../crates/xt-wasm/js/xt.mjs";
 import { BrowserHost } from "./host.mjs";
+import { canListFonts, detectFonts, listFonts, mayListFonts } from "./fonts.mjs";
 import { findShortcut, renderScreen, runInBrowserPart } from "./backend.mjs";
 
 /**
@@ -56,6 +57,17 @@ export class Screen {
     this.maxUserLevel = new URLSearchParams(location.search).get("maxUserLevel");
     this.darkQuery = matchMedia("(prefers-color-scheme: dark)");
     this.events = this.#cardEvents();
+    // The fonts for the fontNames (FNT-1): the common ones found here at
+    // first, then every installed one where this page may know them: in a
+    // native app the program lists them, and Chrome and Edge do once the
+    // person has allowed it.
+    this.fonts = detectFonts(document);
+    if (globalThis.ipc?.postMessage) {
+      globalThis.xtSetFonts = (names) => this.setFonts(names);
+      globalThis.ipc.postMessage("fonts");
+    } else {
+      mayListFonts().then((yes) => yes && this.useInstalledFonts()).catch(() => {});
+    }
 
     // The screen's size is the screenRect, now and whenever it changes.
     new ResizeObserver(() => this.reportScreen()).observe(view);
@@ -142,6 +154,7 @@ export class Screen {
       appearance: this.darkQuery.matches ? "dark" : "light",
       // The browser's time zone, in seconds east of UTC (DAT-6).
       utcOffset: String(-new Date().getTimezoneOffset() * 60),
+      fontNames: this.fonts.join("\n"),
       ...this.#systemColors(),
     };
   }
@@ -173,6 +186,24 @@ export class Screen {
     }
     probe.remove();
     return info;
+  }
+
+  /** Can the person let this page list all their fonts? */
+  get canAskForFonts() {
+    return canListFonts();
+  }
+
+  /** List every installed font; the browser asks the person first. */
+  async useInstalledFonts() {
+    const names = await listFonts();
+    this.setFonts(names);
+    return names.length;
+  }
+
+  setFonts(names) {
+    if (!names?.length) return;
+    this.fonts = names;
+    if (this.host) this.enqueue(() => this.host.updateHostInfo(this.systemInfo()));
   }
 
   /** What the drawn screen asks of the engine (backend.mjs). */

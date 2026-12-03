@@ -74,6 +74,7 @@ pub enum Op {
         name: String,
         steps: Vec<(ChunkKind, SelShape)>,
     },
+    /// (No steps: the selection's, with nothing on the stack for it, STY-9.)
     /// Set one (STY-3): the value, the field's reference, then each step's
     /// operands, are on the stack.
     SetChunkProp {
@@ -793,6 +794,13 @@ impl Compiler {
                 self.emit(Op::SetChunkProp {
                     name: prop.clone(),
                     steps,
+                });
+            }
+            StmtKind::SetSelectionProp { prop, value } => {
+                self.expr(value);
+                self.emit(Op::SetChunkProp {
+                    name: prop.clone(),
+                    steps: Vec::new(),
                 });
             }
             StmtKind::SetObjProp {
@@ -1993,6 +2001,12 @@ impl Compiler {
                 self.emit(Op::ChunkProp {
                     name: name.clone(),
                     steps,
+                });
+            }
+            Expr::SelectionProp(name) => {
+                self.emit(Op::ChunkProp {
+                    name: name.clone(),
+                    steps: Vec::new(),
                 });
             }
             Expr::Prop { name, of } => {

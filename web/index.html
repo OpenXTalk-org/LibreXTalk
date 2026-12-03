@@ -86,6 +86,7 @@ put "Today is " &amp; the long date &amp; ", " &amp; the time</textarea>
       <button id="run" class="default" disabled>Run</button>
       <button id="reset" disabled>New engine</button>
       <button id="clear">Clear messages</button>
+      <button id="fonts" hidden title="Let the fontNames list every font on this computer">Use my fonts…</button>
     </div>
   </section>
   <div class="side">
@@ -344,6 +345,17 @@ $("reset").addEventListener("click", async () => {
 });
 
 $("clear").addEventListener("click", () => $("messages").replaceChildren());
+
+// Chrome and Edge can list every installed font, once the person allows it.
+$("fonts").hidden = !screen.canAskForFonts;
+$("fonts").addEventListener("click", async () => {
+  try {
+    const n = await screen.useInstalledFonts();
+    $("status").textContent = n ? `The fontNames now lists your ${n} fonts.` : "The browser listed no fonts.";
+  } catch (e) {
+    $("status").textContent = `The browser didn't list your fonts: ${e.message}`;
+  }
+});
 
 $("open-file").addEventListener("click", () => $("file-input").click());
 $("file-input").addEventListener("change", async () => {

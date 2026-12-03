@@ -108,6 +108,26 @@ set the script of field "Help" to "on linkClicked pLink; put clicked && pLink; e
   await waitForMessage(page, "clicked docs.html");
 });
 
+test("the fontNames has the fonts found here, and the selection takes a size", { skip }, async () => {
+  // FNT-1, STY-9.
+  const page = await pageWith(`
+create field "F"
+set the rect of field "F" to "20,20,260,80"
+put "one two" into field "F"
+select word 2 of field "F"
+set the textFont of the selection to "monospace"
+set the textSize of the selection to 33
+put "fonts" && (the number of lines of the fontNames > 3)
+`);
+  await waitForMessage(page, "fonts true");
+  const look = JSON.parse(await page.eval(`(() => {
+    const c = getComputedStyle([...document.querySelectorAll(".xt-field span")].find((s) => s.textContent === "two"));
+    return JSON.stringify([c.fontSize, c.fontFamily]);
+  })()`));
+  assert.equal(look[0], "33px");
+  assert.match(look[1], /, monospace$/);
+});
+
 test("a menubar menu opens and its item sends menuPick", { skip }, async () => {
   const page = await pageWith(`
 create menu "Fun"

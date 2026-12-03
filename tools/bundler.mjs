@@ -24,6 +24,7 @@ export const MODULES = [
   "web/library.mjs",
   "web/host.mjs",
   "web/ui.mjs",
+  "web/fonts.mjs",
   "web/backend.mjs",
   "web/screen.mjs",
 ];

@@ -7,6 +7,9 @@
 //! (`window.ipc.postMessage`), and the window takes them. Truly native
 //! widgets come later, with a native toolkit backend (roadmap D).
 
+// The same font list as the `xt` program (FNT-1).
+#[path = "../../../crates/xt-cli/src/fonts.rs"]
+mod fonts;
 mod payload;
 
 use tao::dpi::LogicalSize;
@@ -19,6 +22,29 @@ use wry::WebViewBuilder;
 enum PageMessage {
     /// `fit`, a title, and the stack window's width and height in pixels.
     Fit(String, f64, f64),
+    /// `fonts`: the page wants to know the installed fonts (FNT-1).
+    Fonts,
+    /// The answer, found on another thread so the window doesn't wait.
+    FontsFound(Vec<String>),
+}
+
+/// Font names as a JavaScript array.
+fn js_array(names: &[String]) -> String {
+    let items: Vec<String> = names
+        .iter()
+        .map(|n| {
+            let escaped: String = n
+                .chars()
+                .filter(|c| !c.is_control())
+                .flat_map(|c| match c {
+                    '"' | '\\' => vec!['\\', c],
+                    c => vec![c],
+                })
+                .collect();
+            format!("\"{escaped}\"")
+        })
+        .collect();
+    format!("[{}]", items.join(","))
 }
 
 /// The page sends lines: `fit`, the title, the width, the height.
@@ -31,6 +57,7 @@ fn parse(body: &str) -> Option<PageMessage> {
             let h = lines.next()?.trim().parse().ok()?;
             Some(PageMessage::Fit(title, w, h))
         }
+        "fonts" => Some(PageMessage::Fonts),
         _ => None,
     }
 }
@@ -79,6 +106,7 @@ fn main() {
     };
     let event_loop = EventLoopBuilder::<PageMessage>::with_user_event().build();
     let proxy = event_loop.create_proxy();
+    let answers = event_loop.create_proxy();
     let window = match WindowBuilder::new()
         .with_title("libreXTalk")
         .with_inner_size(LogicalSize::new(800.0, 600.0))
@@ -134,8 +162,6 @@ fn main() {
 
     event_loop.run(move |event, _, control_flow| {
         *control_flow = ControlFlow::Wait;
-        // The web view lives as long as the loop.
-        let _ = &webview;
         match event {
             Event::WindowEvent {
                 event: WindowEvent::CloseRequested,
@@ -146,6 +172,16 @@ fn main() {
                 if w > 0.0 && h > 0.0 {
                     window.set_inner_size(LogicalSize::new(w, h));
                 }
+            }
+            Event::UserEvent(PageMessage::Fonts) => {
+                let answers = answers.clone();
+                std::thread::spawn(move || {
+                    let _ = answers.send_event(PageMessage::FontsFound(fonts::load()));
+                });
+            }
+            Event::UserEvent(PageMessage::FontsFound(names)) => {
+                let script = format!("window.xtSetFonts?.({})", js_array(&names));
+                let _ = webview.evaluate_script(&script);
             }
             _ => {}
         }
@@ -162,8 +198,13 @@ mod tests {
             Some(PageMessage::Fit(t, w, h)) => {
                 assert_eq!((t.as_str(), w, h), ("Game", 320.0, 240.0))
             }
-            None => panic!("not read"),
+            _ => panic!("not read"),
         }
+        assert!(matches!(parse("fonts"), Some(PageMessage::Fonts)));
+        assert_eq!(
+            js_array(&["A \"b\"".into(), "C".into()]),
+            r#"["A \"b\"","C"]"#
+        );
         assert!(parse("fit\nGame\nwide\n240").is_none());
         assert!(parse("other").is_none());
     }

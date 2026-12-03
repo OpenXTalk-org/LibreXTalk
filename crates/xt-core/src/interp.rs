@@ -1793,18 +1793,17 @@ impl Interpreter {
                 self.push(out);
             }
             Op::ChunkProp { name, steps } => {
-                let (field, range) = self.field_chunk(&steps)?;
-                let value = match (range, name.as_str()) {
+                let value = match (self.field_chunk(&steps)?, name.as_str()) {
                     (None, _) => String::new(),
-                    (Some(r), "htmltext") => self.world.html_of(field, Some(r))?,
-                    (Some((a, b)), key) => self.world.chunk_style(field, a, b, key)?,
+                    (Some((field, a, b)), "htmltext") => self.world.html_of(field, Some((a, b)))?,
+                    (Some((field, a, b)), key) => self.world.chunk_style(field, a, b, key)?,
                 };
                 self.push(value);
             }
             Op::SetChunkProp { name, steps } => {
-                let (field, range) = self.field_chunk(&steps)?;
+                let chunk = self.field_chunk(&steps)?;
                 let value = self.pop()?;
-                if let Some((a, b)) = range {
+                if let Some((field, a, b)) = chunk {
                     if name == "htmltext" {
                         // The chunk's text and styles replaced by the html's.
                         let text = self.world.get_prop(field, "text")?;
@@ -3281,7 +3280,12 @@ impl Interpreter {
     fn field_chunk(
         &mut self,
         steps: &[(ChunkKind, SelShape)],
-    ) -> Result<(ObjId, Option<(usize, usize)>), XtError> {
+    ) -> Result<Option<(ObjId, usize, usize)>, XtError> {
+        // No steps: the selection (STY-9). With nothing selected there is
+        // nothing to read or change.
+        if steps.is_empty() {
+            return Ok(self.selection.filter(|(_, a, b)| a < b));
+        }
         let mut selectors = Vec::with_capacity(steps.len());
         for (_, shape) in steps.iter().rev() {
             selectors.push(self.pop_selector(*shape)?);
@@ -3296,10 +3300,7 @@ impl Interpreter {
         let path: Vec<(ChunkKind, Selector)> =
             steps.iter().map(|(kind, _)| *kind).zip(selectors).collect();
         let rand = self.next_random();
-        Ok((
-            field,
-            chunk::char_range(&text, &path, &self.item_delimiter, rand),
-        ))
+        Ok(chunk::char_range(&text, &path, &self.item_delimiter, rand).map(|(a, b)| (field, a, b)))
     }
 
     fn pop_selector(&mut self, shape: SelShape) -> Result<Selector, XtError> {

@@ -17,16 +17,16 @@ function systemVersion
   return hostInfo("systemVersion")
 end systemVersion
 
--- The fonts a script can choose from, one per line (FNT-1). The host may
--- list the system's own; otherwise these, which every browser and desktop
--- understands (the generic CSS families first). Provisional.
+-- The fonts a script can choose from, one per line (FNT-1): the generic
+-- names first, which every system has a font for, then the fonts installed
+-- on this computer, or, when the host can't list them, common ones.
 function fontNames
+  put "sans-serif" & return & "serif" & return & "monospace" into tNames
   get hostInfo("fontNames")
-  if it is not empty then return it
-  return "sans-serif" & return & "serif" & return & "monospace" & return & ¬
-      "Helvetica" & return & "Arial" & return & "Times" & return & ¬
-      "Times New Roman" & return & "Courier" & return & "Courier New" & return & ¬
-      "Georgia" & return & "Verdana"
+  if it is not empty then return tNames & return & it
+  return tNames & return & "Helvetica" & return & "Arial" & return & ¬
+      "Times" & return & "Times New Roman" & return & "Courier" & return & ¬
+      "Courier New" & return & "Georgia" & return & "Verdana"
 end fontNames
 
 -- A folder the system keeps for something, by name (STR-7): home,

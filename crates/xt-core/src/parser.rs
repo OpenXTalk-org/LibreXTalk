@@ -2762,6 +2762,19 @@ impl Parser {
                         value,
                     }));
                 }
+                // `set the textSize of the selection to 20` (STY-9)
+                if self.is_word("of") && self.selection_at(1) {
+                    let key = crate::objects::canonical_prop(&prop);
+                    if crate::styles::is_attribute(&key) || key == "htmltext" {
+                        self.pos += 3;
+                        if !self.is_word("to") {
+                            return Err(self.err_here("Expected 'to' here"));
+                        }
+                        self.pos += 1;
+                        let value = self.parse_value_list()?;
+                        return Ok(StmtKind::SetSelectionProp { prop: key, value });
+                    }
+                }
                 // `set the textStyle of word 2 of field 1 to "bold"` (STY-3)
                 if self.is_word("of") && self.chunk_kind_at(1).is_some() {
                     let key = crate::objects::canonical_prop(&prop);
@@ -3140,6 +3153,16 @@ impl Parser {
 
     /// A variable or a chunk of one, as used by `add`, `multiply`, and `delete`.
     /// Also returns the position, for error messages.
+    /// Is `the selection` (also `the selectedText`, `the selectedChunk`) at
+    /// this offset, not followed by `of` (`the selectedChunk of field 1`)?
+    fn selection_at(&self, n: usize) -> bool {
+        self.is_word_at(n, "the")
+            && ["selection", "selectedtext", "selectedchunk"]
+                .iter()
+                .any(|w| self.is_word_at(n + 1, w))
+            && !self.is_word_at(n + 2, "of")
+    }
+
     /// At a chunk, read it if it is a chunk of a field (`word 2 of line 3
     /// of field 1`), for a property of the chunk (STY-3). Otherwise leave
     /// the position alone.
@@ -4676,6 +4699,14 @@ impl Parser {
             }
         }
         let name = self.word_at(0).unwrap_or("").to_lowercase();
+        // `the textSize of the selection` (STY-9)
+        if self.is_word_at(1, "of") && self.selection_at(2) {
+            let key = crate::objects::canonical_prop(&name);
+            if crate::styles::is_attribute(&key) || key == "htmltext" {
+                self.pos += 4;
+                return Ok(Expr::SelectionProp(key));
+            }
+        }
         // `the textStyle of word 2 of field 1` (STY-3, STY-4)
         if self.is_word_at(1, "of") && self.chunk_kind_at(2).is_some() {
             let key = crate::objects::canonical_prop(&name);
