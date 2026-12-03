@@ -7,7 +7,7 @@ This file is loaded in every session, so **keep it short**. Details, design, and
 ## Finding things
 
 - Sections keep their numbers; code comments cite them ("CLAUDE.md 5.18"). Find one with `grep -n "^### 5.18" docs/claude/*.md`.
-- Every rule has an ID (`CHK-15`, `OXT-12`): `grep -rn "CHK-15" crates web docs` finds its code, tests, and notes. Paragraphs in `docs/claude/` can be very long, so use `grep -o ".\{0,200\}CHK-15.\{0,400\}"` rather than reading whole files.
+- Every rule has an ID (`CHK-15`, `OXT-12`): `grep -rn "CHK-15" crates web docs` finds its code, tests, and notes. Paragraphs in `docs/claude/` can be very long, so search them with `fold -s -w 400 docs/claude/*.md | grep -A1 "CHK-15"` rather than reading whole files.
 - What the language does today: `docs/dictionary/` (one file per word) and the tests in `crates/xt-core/src/tests.rs`.
 
 | File in `docs/claude/` | Sections |
