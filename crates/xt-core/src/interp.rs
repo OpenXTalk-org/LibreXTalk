@@ -44,7 +44,8 @@ const MAX_DEPTH: usize = 1000;
 pub struct Warning {
     /// What looks wrong, in words.
     pub message: String,
-    /// The handler that was running (empty for loose statements).
+    /// The handler that was running (empty for loose statements), or the
+    /// handler the warning is about, when it comes from reading a script.
     pub handler: String,
     /// The line within that handler's own script, counted from 1, when
     /// known. (Inside the engine lines count from 0; hosts get the number a
@@ -191,8 +192,9 @@ pub trait Host {
     }
 
     /// Something in a script is probably a mistake but is not an error, so
-    /// the script goes on (WRN-1): for now, reading a chunk that does not
-    /// exist, which reads as empty (CHK-15). The default does nothing, so
+    /// the script goes on (WRN-1), such as reading a chunk that does not
+    /// exist, which reads as empty (CHK-15), or two handlers with the same
+    /// name in one script (HND-20). The default does nothing, so
     /// scripts behave as in other xTalks; a development host can show these
     /// (`xt run --warnings`, the browser console). Warnings never touch
     /// `the result`.
@@ -958,6 +960,10 @@ pub struct Interpreter {
     /// Variables of loose statements, kept between loads so the prompt remembers them.
     main_locals: HashMap<String, Value>,
     frames: Vec<Frame>,
+    /// Warnings found while compiling scripts (HND-20), kept until the next
+    /// time there is a host to hand them to: `load` and `set_property` have
+    /// none.
+    script_warnings: Vec<Warning>,
     /// `the result`
     result: Value,
     /// `the itemDelimiter`
@@ -1097,6 +1103,7 @@ impl Interpreter {
             next_timer: 1,
             globals: HashMap::new(),
             main_locals: HashMap::new(),
+            script_warnings: Vec::new(),
             frames: Vec::new(),
             result: Value::default(),
             item_delimiter: ",".to_string(),
@@ -1154,6 +1161,7 @@ impl Interpreter {
             let handler = compile_handler(&def.name, &def.params, &def.body);
             self.handlers.insert(def.key(), Rc::new(handler));
         }
+        self.check_duplicates(&script, "this script");
         if !script.main.is_empty() {
             let handler = compile_handler("<main>", &[], &script.main);
             let locals = std::mem::take(&mut self.main_locals);
@@ -1168,7 +1176,11 @@ impl Interpreter {
         if self.rng == 0 {
             self.rng = seed(host.now());
         }
+        // Once before, for the scripts read since the last run, and once
+        // after, for those this run read (`set the script`, `go stack`).
+        self.send_script_warnings(host);
         let outcome = self.run_inner(host);
+        self.send_script_warnings(host);
         if outcome.is_err() {
             self.abort();
         }
@@ -3868,6 +3880,7 @@ impl Interpreter {
         for def in defs {
             self.world.parts.insert(def.name.to_lowercase(), def);
         }
+        self.check_duplicates(&script, &format!("the part file {name}"));
         self.part_files
             .insert(name.to_lowercase(), (name, Rc::from(text)));
         Ok(())
@@ -4845,6 +4858,8 @@ impl Interpreter {
             };
             table.insert(def.key(), Rc::new(handler));
         }
+        let which = self.world.name_form(id, "name").unwrap_or_default();
+        self.check_duplicates(&script, &format!("the script of {which}"));
         match self.world.get_mut(id) {
             Some(obj) => {
                 obj.handlers = table;
@@ -6274,6 +6289,43 @@ impl Interpreter {
             .or(self.world.current_card)
             .and_then(|id| self.world.ref_string(id))
             .unwrap_or_default()
+    }
+
+    /// Note a warning for every handler that replaces an earlier one with
+    /// the same name (HND-20), in a script or in one of its part
+    /// definitions. `place` says which script, in words.
+    fn check_duplicates(&mut self, script: &crate::ast::Script, place: &str) {
+        let parts = script
+            .parts
+            .iter()
+            .map(|p| (&p.handlers, format!("the part {}", p.name)));
+        let lists = std::iter::once((&script.handlers, place.to_string())).chain(parts);
+        for (handlers, place) in lists {
+            // The line of the last handler seen with each key. The keys are
+            // those of the handler tables, so this warns exactly when a
+            // handler is lost: `getProp x` and `function x` may share a name.
+            let mut seen: HashMap<String, usize> = HashMap::new();
+            for def in handlers {
+                if let Some(earlier) = seen.insert(def.key(), def.line) {
+                    self.script_warnings.push(Warning {
+                        message: format!(
+                            "There is more than one handler named {} in {place}; this one replaces the one on line {}",
+                            def.name,
+                            earlier + 1
+                        ),
+                        handler: def.name.clone(),
+                        line: Some(def.line + 1),
+                    });
+                }
+            }
+        }
+    }
+
+    /// Hand over the warnings found while compiling scripts.
+    fn send_script_warnings(&mut self, host: &mut dyn Host) {
+        for warning in self.script_warnings.drain(..) {
+            host.warn(&warning);
+        }
     }
 
     /// Hand a warning to the host (WRN-1), naming the handler and line of
