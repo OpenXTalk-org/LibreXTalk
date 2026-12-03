@@ -403,6 +403,13 @@ test("player callbacks are read as seconds and messages", async () => {
   assert.deepEqual(parseCallbacks("1,first\n2.5, second\nnonsense\n,x\n3,"), [[1, "first"], [2.5, "second"]]);
 });
 
+test("a visual effect's cells keep the same points as they open (VFX-8)", async () => {
+  const { clipCells } = await import("./backend.mjs");
+  assert.equal(clipCells(1, 1, () => 0.5), "polygon(0% 0%, 0% 0%, 100% 0%, 100% 50%, 0% 50%, 0% 0%, 0% 0%)");
+  const count = (shown) => clipCells(8, 6, () => shown).split(",").length;
+  assert.equal(count(0), count(1));
+});
+
 test("the native app's own stack is drawn without a frame (STA-4)", async () => {
   const { withoutNativeFrame } = await import("./screen.mjs");
   const view = { windows: { 1: { ref: "stack id 1", decorations: "default" }, 2: { ref: "stack id 9", decorations: "default" } } };

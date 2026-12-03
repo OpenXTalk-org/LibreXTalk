@@ -1051,8 +1051,9 @@ impl Parser {
 
     /// `with visual [effect] <effect>` at the end of a `go` or `unlock
     /// screen`, read into its plain form (VFX-1).
-    fn with_visual_effect(&mut self) -> Result<Option<String>, XtError> {
-        if self.is_word("with") && self.is_word_at(1, "visual") {
+    fn with_visual_effect(&mut self) -> Result<Option<Effect>, XtError> {
+        if self.is_word("with") && (self.is_word_at(1, "visual") || self.is_word_at(1, "visEffect"))
+        {
             self.pos += 2;
         } else if self.lenient
             && self.is_word("with")
@@ -1066,37 +1067,58 @@ impl Parser {
         } else {
             return Ok(None);
         }
-        let tolerant = self.effect_is_text_or_computed();
+        self.read_effect().map(Some)
+    }
+
+    /// An effect, to the end of the line (VFX-1). One worked out when the
+    /// script runs is an expression, then plain words: `tEffect very fast`
+    /// (VFX-11). A bare word counts as a variable only if the script uses it
+    /// earlier (`put ... into tEffect`), so a typo such as `dissolv` is still
+    /// caught here.
+    fn read_effect(&mut self) -> Result<Effect, XtError> {
+        while self.is_word("visual") || self.is_word("effect") {
+            self.pos += 1;
+        }
+        let start = self.pos;
         let text = self.rest_of_line_words();
-        self.read_effect(&text, tolerant).map(Some)
-    }
-
-    /// Is the effect ahead given as quoted text, or worked out at run time
-    /// (`the visualEffect of me`)? Only such effects are tolerated when
-    /// unknown (TOL-9); an unknown bare word stays an error (VFX-1), so a
-    /// typo such as `dissolv` is still caught.
-    fn effect_is_text_or_computed(&self) -> bool {
-        let mut k = 0;
-        while self.is_word_at(k, "visual") || self.is_word_at(k, "effect") {
-            k += 1;
+        let error = match crate::effects::parse(&text) {
+            Ok(effect) => return Ok(Effect::Fixed(effect)),
+            Err(e) => self.err_here(e.message),
+        };
+        let joined = self.tokens[start..self.pos]
+            .iter()
+            .any(|t| matches!(&t.kind, TokenKind::Op(o) if o.starts_with('&')));
+        let (quoted, computed) = match self.tokens.get(start).map(|t| &t.kind) {
+            Some(TokenKind::Str(_)) => (true, joined),
+            Some(TokenKind::Op(o)) => (false, o == "("),
+            Some(TokenKind::Word(w)) => {
+                let used =
+                    |t: &Token| matches!(&t.kind, TokenKind::Word(u) if u.eq_ignore_ascii_case(w));
+                let value = ["it", "the", "my"]
+                    .iter()
+                    .any(|v| w.eq_ignore_ascii_case(v));
+                (
+                    false,
+                    value || joined || self.tokens[..start].iter().any(used),
+                )
+            }
+            _ => (false, false),
+        };
+        if computed {
+            let end = self.pos;
+            self.pos = start;
+            if let Ok(name) = self.parse_expr() {
+                let words = self.rest_of_line_words();
+                return Ok(Effect::Computed(Box::new(name), words));
+            }
+            self.pos = end;
         }
-        matches!(
-            self.tokens.get(self.pos + k).map(|t| &t.kind),
-            Some(TokenKind::Str(_))
-        ) || self.is_word_at(k, "the")
-    }
-
-    /// An effect's words (VFX-1). In lenient reading (TOL-9), an effect
-    /// libreXTalk doesn't know that was given as quoted text, such as
-    /// QuickTime's `"reveal right"`, or worked out at run time (`the
-    /// visualEffect of me`, `tolerant`), plays as `plain` instead of
-    /// stopping the script from loading.
-    fn read_effect(&self, text: &str, tolerant: bool) -> Result<String, XtError> {
-        match crate::effects::parse(text) {
-            Ok(e) => Ok(e),
-            Err(_) if self.lenient && tolerant => Ok("plain".to_string()),
-            Err(e) => Err(self.err_here(e.message)),
+        // In lenient reading, an unknown effect in quotes plays as plain
+        // instead of stopping the script from loading (TOL-9).
+        if self.lenient && quoted {
+            return Ok(Effect::Fixed("plain".to_string()));
         }
+        Err(error)
     }
 
     /// The words to the end of the line, joined by spaces.
@@ -2513,13 +2535,11 @@ impl Parser {
                 Ok(StmtKind::LockScreen(word == "lock", effect))
             }
             // `visual [effect] dissolve`, `visual effect wipe left fast`
-            // (VFX-2): for the next card change.
-            "visual" if !self.is_line_end_at(1) => {
+            // (VFX-2): for the next card change. `visEffect` is short for it
+            // (VFX-12).
+            "visual" | "viseffect" if !self.is_line_end_at(1) => {
                 self.pos += 1;
-                let tolerant = self.effect_is_text_or_computed();
-                let text = self.rest_of_line_words();
-                let effect = self.read_effect(&text, tolerant)?;
-                Ok(StmtKind::VisualEffect(effect))
+                Ok(StmtKind::VisualEffect(self.read_effect()?))
             }
             // `cancel 3`: a message sent `in` some time (TMR-3). Only with
             // something after it, so a handler named `cancel` still works.

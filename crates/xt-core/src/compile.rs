@@ -196,6 +196,12 @@ pub enum Op {
     VisualEffect(String),
     /// Play a visual effect now, on the current card (VFX-3).
     ShowEffect(String),
+    /// Pop a visual effect's name, add `words`, and play it `now` or queue
+    /// it (VFX-11).
+    ComputedEffect {
+        words: String,
+        now: bool,
+    },
     /// Beep, popping how many times if `true` (SND-1).
     Beep(bool),
     /// `play`: pops the sound, then the tempo and notes if there (SND-2).
@@ -999,11 +1005,11 @@ impl Compiler {
                 self.emit(Op::CloseStack);
             }
             StmtKind::VisualEffect(effect) => {
-                self.emit(Op::VisualEffect(effect.clone()));
+                self.effect(effect, false);
             }
             StmtKind::Go(spec, effect) => {
                 if let Some(e) = effect {
-                    self.emit(Op::VisualEffect(e.clone()));
+                    self.effect(e, false);
                 }
                 self.obj_spec(spec);
                 self.emit(Op::GoTo);
@@ -1204,7 +1210,7 @@ impl Compiler {
             StmtKind::LockScreen(on, effect) => {
                 self.emit(Op::LockScreen(*on));
                 if let Some(e) = effect {
-                    self.emit(Op::ShowEffect(e.clone()));
+                    self.effect(e, true);
                 }
             }
             StmtKind::Cancel(id) => {
@@ -1402,6 +1408,19 @@ impl Compiler {
                 self.emit(Op::PutObject(Placement::Into));
             }
         }
+    }
+
+    /// Play a visual effect `now`, or queue it for the next card change.
+    fn effect(&mut self, effect: &Effect, now: bool) {
+        match effect {
+            Effect::Fixed(e) if now => self.emit(Op::ShowEffect(e.clone())),
+            Effect::Fixed(e) => self.emit(Op::VisualEffect(e.clone())),
+            Effect::Computed(name, words) => {
+                self.expr(name);
+                let words = words.clone();
+                self.emit(Op::ComputedEffect { words, now })
+            }
+        };
     }
 
     /// Push the reference to the object a script means.

@@ -467,7 +467,7 @@ export function renderScreen(container, view, events) {
       const frame = screen.querySelector(".xt-window.xt-top");
       const old = frame && before.get(frame.dataset.ref);
       const card = frame?.querySelector(".xt-card");
-      if (old && card) playEffect(String(view.transition), old, card);
+      if (old && card) playEffects(String(view.transition), old, card);
     }
     // After any effect has started, so its animation is seen and players
     // and browsers wait for it (PRT-11).
@@ -518,11 +518,50 @@ let shownEffect = null;
 const SPEED_MS = { "very slow": 1600, slow: 1000, normal: 600, fast: 300, "very fast": 150 };
 
 /**
+ * Draw the visual effects of one card change, one after another (VFX-10):
+ * `shrink to center to black; stretch from center`. Each ends on the new
+ * card, or on an image in its place: black, white, gray, or the card
+ * inverted.
+ */
+async function playEffects(effects, old, card) {
+  let from = old;
+  for (const each of effects.split("; ")) {
+    const [, effect, image] = /^(.*?)(?: to (black|white|gray|inverse))?$/.exec(each);
+    // After an effect that ended on the card, the next starts from it.
+    from ??= card.cloneNode(true);
+    const to = image ? finalImage(image, card) : card;
+    if (image) card.parentElement.append(to);
+    try {
+      await playEffect(effect, from, to);
+    } catch {
+      // The screen was drawn anew in the middle of the effect.
+    }
+    from.remove();
+    from = image ? to : null;
+  }
+  from?.remove();
+}
+
+/** What an effect `to black` (or white, gray, inverse) ends on. */
+function finalImage(image, card) {
+  const to = image === "inverse" ? card.cloneNode(true) : document.createElement("div");
+  for (const el of [to, ...to.querySelectorAll("[data-ref]")]) el.removeAttribute("data-ref");
+  Object.assign(to.style, {
+    position: "absolute", left: `${card.offsetLeft}px`, top: `${card.offsetTop}px`, margin: "0",
+    width: `${card.offsetWidth}px`, height: `${card.offsetHeight}px`, pointerEvents: "none", zIndex: "1",
+  });
+  if (image === "inverse") to.style.filter = "invert(1)";
+  else to.style.background = image === "gray" ? "#808080" : image;
+  return to;
+}
+
+/**
  * Draw a visual effect between the card as it was (`old`, a copy) and the
  * card as it is now (VFX-3): the copy is laid over the new card in the
  * window, both are animated with the Web Animations API, and the copy is
  * removed at the end. Effects that reveal the new card keep the old one
- * on top; those that bring the new card in put it on top.
+ * on top; those that bring the new card in put it on top. Gives a promise
+ * for its end.
  */
 export function playEffect(effect, old, card) {
   // The engine writes the speed last: "very slow", "slow", "fast", ...
@@ -550,15 +589,18 @@ export function playEffect(effect, old, card) {
   });
   old.removeAttribute("data-ref");
   for (const el of old.querySelectorAll("[data-ref]")) el.removeAttribute("data-ref");
-  card.style.position = "relative";
+  if (card.style.position !== "absolute") card.style.position = "relative";
   // While the cards move, the window behind them takes the old card's own
   // surface, so the pixel or so of anti-aliasing at their edges (the window
   // may sit at a fraction of a pixel) never shows the window's color as a
   // light line (VFX-3; seen in dark mode).
   const frame = card.parentElement;
   const frameBackground = frame.style.background;
-  frame.style.background = getComputedStyle(old).backgroundColor;
+  // (Its color is known only once it is in the page.) A flip shows much of
+  // the window, so there it is darker than the card.
   frame.append(old);
+  const surface = getComputedStyle(old).backgroundColor;
+  frame.style.background = name === "flip" ? `color-mix(in srgb, ${surface} 50%, black)` : surface;
   const away = { left: "-100%", right: "100%", up: "0, -100%", down: "0, 100%" };
   const from = { left: "100%", right: "-100%", up: "0, 100%", down: "0, -100%" };
   const shift = (v) => (v.includes(",") ? `translate(${v})` : `translateX(${v})`);
@@ -627,12 +669,34 @@ export function playEffect(effect, old, card) {
       done = card.animate([{ transform: "scaleY(0)" }, { transform: "scaleY(1)" }], timing);
       done.finished.then(() => (card.style.transformOrigin = ""), () => {});
       break;
-    case "venetian":
-    case "checkerboard":
-      // Drawn as a dissolve for now (VFX-7).
-      over();
-      done = old.animate([{ opacity: 1 }, { opacity: 0 }], timing);
+    case "venetian": {
+      // The new card opens in strips, like blinds (VFX-8).
+      under();
+      const open = (shown) => ({ clipPath: clipCells(1, 10, () => shown) });
+      done = card.animate([open(0), open(1)], timing);
       break;
+    }
+    case "checkerboard": {
+      // Every second square of the new card opens, then the rest (VFX-8).
+      under();
+      const rows = Math.max(1, Math.round((8 * card.offsetHeight) / (card.offsetWidth || 1)));
+      const open = (first, second) => ({ clipPath: clipCells(8, rows, (c, r) => ((c + r) % 2 ? second : first)) });
+      done = card.animate([open(0, 0), open(1, 0), open(1, 1)], timing);
+      break;
+    }
+    case "curl":
+      over();
+      done = curlPage(old, card, way, timing);
+      break;
+    case "flip": {
+      // The old card turns to its edge, then the new one from its edge.
+      under();
+      const turn = way === "right" ? 90 : -90;
+      const at = (angle) => ({ transform: `perspective(${3 * card.offsetWidth}px) rotateY(${angle}deg)` });
+      old.animate([{ ...at(0), easing: "ease-in" }, at(turn), at(turn)], { duration: ms, fill: "forwards" });
+      done = card.animate([at(-turn), { ...at(-turn), easing: "ease-out" }, at(0)], { duration: ms });
+      break;
+    }
     case "zoom":
       if (way === "close") {
         over();
@@ -651,7 +715,100 @@ export function playEffect(effect, old, card) {
     old.remove();
     frame.style.background = frameBackground;
   };
+  return done.finished.finally(finish);
+}
+
+/**
+ * A clip-path showing a grid of cells, each open from its top by `shown(col,
+ * row)`, from 0 to 1 (VFX-8). It is one polygon that goes from the corner to
+ * each cell, around it, and back the same way, so the paths between cells
+ * cover nothing. The number of points never changes, so it can be animated.
+ */
+export function clipCells(cols, rows, shown) {
+  const points = ["0% 0%"];
+  const at = (x, y) => points.push(`${+((100 * x) / cols).toFixed(3)}% ${+((100 * y) / rows).toFixed(3)}%`);
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const bottom = r + shown(c, r);
+      at(c, r);
+      at(c + 1, r);
+      at(c + 1, bottom);
+      at(c, bottom);
+      at(c, r);
+      at(0, 0);
+    }
+  }
+  return `polygon(${points.join(", ")})`;
+}
+
+/**
+ * The page curl (VFX-9), like turning a page of a book: `left` turns the old
+ * card over from its bottom right corner, off the new one; `right` turns the
+ * new card back over the old, the same thing backwards. `up` and `down` are
+ * the same on a pad that turns at the top.
+ *
+ * A straight fold crosses the page. `flat` is the page on the near side of
+ * it; `flap` is the part beyond, mirrored over the fold, so it shows as the
+ * back of the paper. Everything moves in a straight line with the fold, so
+ * two keyframes are enough. `n` points across the fold, toward the corner;
+ * the fold is `d` pixels along it from the top left corner.
+ */
+function curlPage(old, card, way, timing) {
+  const back = way === "right" || way === "down";
+  const w = card.offsetWidth;
+  const h = card.offsetHeight;
+  const wrap = document.createElement("div");
+  Object.assign(wrap.style, {
+    position: "absolute", left: `${card.offsetLeft}px`, top: `${card.offsetTop}px`, width: `${w}px`, height: `${h}px`,
+    overflow: "hidden", pointerEvents: "none", zIndex: "3",
+  });
+  wrap.className = "xt-curl";
+  old.after(wrap);
+  const copy = (from) => {
+    const page = from.cloneNode(true);
+    for (const el of [page, ...page.querySelectorAll("[data-ref]")]) el.removeAttribute("data-ref");
+    Object.assign(page.style, { position: "absolute", left: "0", top: "0", margin: "0", overflow: "hidden", zIndex: "auto", transformOrigin: "0 0" });
+    return page;
+  };
+  const page = back ? card : old;
+  const flat = copy(page);
+  const flap = copy(page);
+  // The old card itself gives way to the copies of it.
+  if (!back) old.style.visibility = "hidden";
+  const [nx, ny] = way === "up" || way === "down" ? [0.28, 0.96] : [0.96, 0.28];
+  const end = w * nx + h * ny;
+  const far = 2 * (w + h);
+  // The half of the plane on one side of the fold: -1 the near, 1 beyond.
+  const half = (d, side) => {
+    const p = (along, across) => `${(d + across) * nx - along * ny}px ${(d + across) * ny + along * nx}px`;
+    return `polygon(${[p(far, 0), p(-far, 0), p(-far, side * far), p(far, side * far)].join(", ")})`;
+  };
+  const mirror = `matrix(${1 - 2 * nx * nx}, ${-2 * nx * ny}, ${-2 * nx * ny}, ${1 - 2 * ny * ny}, 0, 0)`;
+  // The paper's back, with the picture showing through a little, and the
+  // light and shade of the bend beside the fold.
+  const paper = document.createElement("div");
+  Object.assign(paper.style, { position: "absolute", inset: "0", zIndex: "100000", background: "rgba(244, 243, 238, 0.86)" });
+  const bend = document.createElement("div");
+  Object.assign(bend.style, {
+    position: "absolute", left: "0", top: `${-far}px`, width: `${far}px`, height: `${2 * far}px`, zIndex: "100001",
+    transformOrigin: `0 ${far}px`,
+    background: "linear-gradient(90deg, rgba(0,0,0,0.38), rgba(0,0,0,0.1) 14px, rgba(255,255,255,0.6) 34px, rgba(0,0,0,0.12) 80px, rgba(0,0,0,0) 160px)",
+  });
+  flap.append(paper, bend);
+  // The shadow goes on a box around the flap, as clipping would cut it off.
+  const lifted = document.createElement("div");
+  Object.assign(lifted.style, { position: "absolute", inset: "0", filter: "drop-shadow(0 0 14px rgba(0, 0, 0, 0.55))" });
+  lifted.append(flap);
+  wrap.append(flat, lifted);
+  const turn = { ...timing, duration: timing.duration * 1.5, direction: back ? "reverse" : "normal", fill: "both" };
+  const angle = Math.atan2(ny, nx);
+  const move = (el, frame) => el.animate([frame(end), frame(0)], turn);
+  move(flap, (d) => ({ clipPath: half(d, 1), transform: `translate(${2 * d * nx}px, ${2 * d * ny}px) ${mirror}` }));
+  move(bend, (d) => ({ transform: `translate(${d * nx}px, ${d * ny}px) rotate(${angle}rad)` }));
+  const done = move(flat, (d) => ({ clipPath: half(d, -1) }));
+  const finish = () => wrap.remove();
   done.finished.then(finish, finish);
+  return done;
 }
 
 /**

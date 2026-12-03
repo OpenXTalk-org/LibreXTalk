@@ -6356,6 +6356,55 @@ fn a_queued_effect_plays_on_the_next_card_change() {
 }
 
 #[test]
+fn effects_are_worked_out_and_queued() {
+    let after = |script: &str| {
+        let mut interp = Interpreter::new();
+        let mut host = Capture::default();
+        let source = format!("create card \"Two\"\ngo first card\n{script}");
+        interp.run_source(&source, &mut host).unwrap();
+        transition_of(&interp).unwrap_or_default()
+    };
+    // VFX-11: from a variable, with words after it, and joined text.
+    let name = "put \"iris close\" into tEffect\n";
+    assert_eq!(
+        after(&format!("{name}visual effect tEffect\ngo next")),
+        "iris close"
+    );
+    assert_eq!(
+        after(&format!(
+            "{name}go next card with visual effect tEffect very fast"
+        )),
+        "iris close very fast"
+    );
+    assert_eq!(
+        after("put \"up\" into tWay\nvisual effect \"wipe\" && tWay\ngo next"),
+        "wipe up"
+    );
+    assert_eq!(
+        after(&format!(
+            "{name}lock screen\nunlock screen with visual effect tEffect"
+        )),
+        "iris close"
+    );
+    // VFX-12: the short form.
+    assert_eq!(after("visEffect wipe up fast\ngo next"), "wipe up fast");
+    assert_eq!(
+        after("go next with visEffect \"dissolve\" very slow"),
+        "dissolve very slow"
+    );
+    // One that turns out to be unknown plays as plain.
+    assert_eq!(
+        after("put \"sparkle\" into x\nvisual effect x\ngo next"),
+        "plain"
+    );
+    // VFX-10: several play in order, each ending on its own image.
+    assert_eq!(
+        after("visual effect \"shrink\" to center to black\nvisual effect \"stretch\" from center to card\ngo next"),
+        "shrink to center to black; stretch from center"
+    );
+}
+
+#[test]
 fn an_unused_effect_is_dropped_when_the_script_ends() {
     let mut interp = Interpreter::new();
     let mut host = Capture::default();

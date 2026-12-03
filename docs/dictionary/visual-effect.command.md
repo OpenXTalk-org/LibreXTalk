@@ -3,8 +3,8 @@ name: visual effect
 type: command
 layer: core syntax, engine, backend
 status: built
-synonyms: visual
-rules: VFX-1, VFX-2, VFX-3, VFX-7
+synonyms: visual, visEffect
+rules: VFX-1, VFX-2, VFX-3, VFX-7, VFX-8, VFX-9, VFX-10, VFX-11, VFX-12
 compat: HyperCard, LiveCode
 platforms: all
 ---
@@ -16,7 +16,7 @@ Chooses how the next card change looks.
 ## Syntax
 
 ```syntax
-visual [effect] <effect> [<direction>] [<speed>]
+visual [effect] <effect> [<direction>] [<speed>] [to <image>]
 go <card> with visual [effect] <effect> [<direction>] [<speed>]
 unlock screen with visual [effect] <effect> [<direction>] [<speed>]
 ```
@@ -26,14 +26,17 @@ unlock screen with visual [effect] <effect> [<direction>] [<speed>]
 | effect | directions |
 |---|---|
 | `plain`, `dissolve` | none |
-| `wipe`, `scroll`, `push` | `left` (the default), `right`, `up`, `down` |
+| `wipe`, `push` | `down` (the default), `up`, `left`, `right` |
+| `scroll` | `left` (the default), `right`, `up`, `down` |
 | `barn door`, `iris`, `zoom` | `open` (the default), `close`; `zoom in` and `zoom out` too |
-| `reveal` (the old card slides away) | `left` (the default), `right`, `up`, `down` |
-| `shrink to`, `stretch from` | `top` (the default), `center`, `bottom` |
-| `venetian blinds`, `checkerboard` | none; a web page draws them as a dissolve for now |
+| `reveal` (the old card slides away) | `down` (the default), `up`, `left`, `right` |
+| `shrink to`, `stretch from` (or just `shrink`, `stretch`) | `top` (the default), `center`, `bottom` |
+| `venetian blinds`, `checkerboard` | none |
+| `curl` (a page turns: `left` and `up` turn the old card over, `right` and `down` turn the new one back) | `left` (the default), `right`, `up`, `down` |
+| `flip` (like a playing card) | `left` (the default), `right` |
 | `cut` | the same as `plain` |
 
-The speed is `very slow`, `slow`, `fast`, or `very fast` (`slowly` and `quickly` work too). `visual effect` waits for the next card change in the same script; one nothing uses is dropped when the script ends. `to black` and the like are read and not drawn yet. An unknown effect is a syntax error. A web page draws the effect; `answer effect` offers them all. The names are HyperCard's, as remembered.
+The speed is `very slow`, `slow`, `fast`, or `very fast` (`slowly` and `quickly` work too). `visEffect` is short for `visual effect`. `visual effect` waits for the next card change in the same script; one nothing uses is dropped when the script ends. With `to black`, `white`, `gray`, or `inverse`, the effect ends on that instead of the card; `to card` is the usual. Several effects before one card change play in order, so `visual effect dissolve to black` and then `visual effect dissolve` fades out and in. The effect can also be a variable or other value (`visual effect tEffect very fast`); one that turns out to be unknown plays as `plain`. An unknown effect written in the script is a syntax error. A web page draws the effect; `answer effect` offers them all. The names are HyperCard's, as remembered.
 
 ## Examples
 
