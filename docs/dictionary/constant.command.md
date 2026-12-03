@@ -23,7 +23,7 @@ constant <name> = <value> [, <name> = <value> ...]
 
 The value is quoted text, a number (perhaps negative), a built-in constant such as `tab` or `empty`, or a constant declared before it. Outside handlers, a constant holds for the rest of the script, every handler after it included. Inside a handler, it holds to the end of that handler. Putting a value into a constant is an error (CST-1).
 
-An object's script may declare constants outside its handlers, next to its `local` declarations.
+An object's script may declare constants outside its handlers, next to its `local` declarations. So may a `part` definition, where they hold to its end.
 
 ## Examples
 

@@ -4,7 +4,7 @@ type: control
 layer: core syntax, object model
 status: partial
 synonyms: end part, property, contains
-rules: PRT-1 to PRT-6
+rules: PRT-1 to PRT-6, VAR-5
 compat: new in libreXTalk (like LiveCode behaviors and widgets)
 platforms: all
 ---
@@ -21,6 +21,8 @@ part <Name> [plural <Plural>] [extends <kind>]
   contains
     <kind> ["<name>"] [at <x>,<y>] [size <width>,<height>] [with <property> <value>, ...]
   end contains
+  local <name> [= <value>]
+  constant <name> = <value>
   <handlers>
 end part
 ```
@@ -36,6 +38,8 @@ A definition sits at the top of a script, beside its handlers: in a stack's scri
 **Parts it contains (PRT-4):** each new instance gets these as children, placed relative to its top left. Only a part that extends `group` can contain parts.
 
 **Messages (PRT-5):** an instance's own script comes first, then its definition's handlers, then the definitions it extends, then its owners (card, background, stack), as with LiveCode's behaviors. `me` is the instance, and `pass` goes on along that path.
+
+**Locals and constants (VAR-5):** `local` and `constant` outside the handlers are for this definition's handlers only. Each instance has its own values of the locals; they are not saved with it.
 
 The standard kinds are defined the same way, in the standard library's `parts.xt` (`part button` with its properties); only the library may define a built-in kind. Part files are loaded with [`start using`](start-using.command.md).
 

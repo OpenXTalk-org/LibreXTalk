@@ -873,6 +873,9 @@ struct Frame {
     job: Option<shell::Job>,
     /// The object whose script this handler is in, if any (`me`).
     me: Option<ObjId>,
+    /// The part definition the running code is in (PRT-5), if any. With
+    /// `me`, it says which script the code belongs to (HND-19).
+    part: Option<Rc<str>>,
     /// The object the message was first sent to (`the target`).
     target: Option<ObjId>,
     /// For a `getProp` or `setProp` handler: which property of which
@@ -889,6 +892,35 @@ struct Frame {
     /// Reference parameters (HND-16): (parameter, caller's variable), whose
     /// values are written back into the caller when the handler returns.
     copy_back: Vec<(String, String)>,
+}
+
+/// Where a variable declared outside handlers lives (VAR-2).
+enum ScriptLocal {
+    /// In an object's script.
+    Object(ObjId),
+    /// In a part definition: this instance's own value (VAR-5).
+    Part(ObjId, Rc<str>),
+    /// In loaded source: a variable of the loose statements (VAR-6).
+    Loose,
+}
+
+/// The first values of the locals declared outside handlers, where nothing
+/// runs that could work them out (VAR-2): by lowercase name.
+fn first_values(names: &[(String, Option<Expr>)]) -> Result<HashMap<String, Value>, XtError> {
+    let mut values = HashMap::new();
+    for (name, init) in names {
+        let value = match init {
+            None => Value::default(),
+            Some(Expr::Literal(text)) => Value::from(text.as_str()),
+            Some(_) => {
+                return Err(XtError::new(format!(
+                    "The script local {name} can only start with a number or quoted text"
+                )))
+            }
+        };
+        values.insert(name.to_lowercase(), value);
+    }
+    Ok(values)
 }
 
 /// What a property handler is handling, so `pass` can carry on with it and,
@@ -921,6 +953,7 @@ impl Frame {
         locals: HashMap<String, Value>,
     ) -> Self {
         Frame {
+            part: handler.part.clone(),
             handler,
             pc: 0,
             locals,
@@ -960,6 +993,9 @@ pub struct Interpreter {
     globals: HashMap<String, Value>,
     /// Variables of loose statements, kept between loads so the prompt remembers them.
     main_locals: HashMap<String, Value>,
+    /// Which of those were declared with `local`, so the handlers of loaded
+    /// source share them (VAR-6).
+    loose_locals: HashSet<String>,
     frames: Vec<Frame>,
     /// Warnings found while compiling scripts (HND-20), kept until the next
     /// time there is a host to hand them to: `load` and `set_property` have
@@ -1104,6 +1140,7 @@ impl Interpreter {
             next_timer: 1,
             globals: HashMap::new(),
             main_locals: HashMap::new(),
+            loose_locals: HashSet::new(),
             script_warnings: Vec::new(),
             frames: Vec::new(),
             result: Value::default(),
@@ -1160,10 +1197,17 @@ impl Interpreter {
         }
         // Backwards, so the first of two with the same name stays (HND-20).
         for def in script.handlers.iter().rev() {
-            let handler = compile_handler(&def.name, &def.params, &def.body);
+            let mut handler = compile_handler(&def.name, &def.params, &def.body);
+            handler.private = def.private;
             self.handlers.insert(def.key(), Rc::new(handler));
         }
         self.check_duplicates(&script, "this script");
+        for stmt in &script.main {
+            if let StmtKind::Local(names) = &stmt.kind {
+                self.loose_locals
+                    .extend(names.iter().map(|(name, _)| name.to_lowercase()));
+            }
+        }
         if !script.main.is_empty() {
             let handler = compile_handler("<main>", &[], &script.main);
             let locals = std::mem::take(&mut self.main_locals);
@@ -3445,11 +3489,12 @@ impl Interpreter {
             Some(start) => self.find_handler(start, key, None),
             None => self.loose_or_library(key),
         };
-        let found = if wants_value {
-            find(&function_key(name))
+        let key = if wants_value {
+            function_key(name)
         } else {
-            find(name)
+            name.to_lowercase()
         };
+        let found = self.own_private(&key).or_else(|| find(&key));
         // `the NAME` with no handler NAME: a `getProp NAME` handler (PRP-7).
         if found.is_none() && wants_value && args.is_empty() {
             let key = handler_key(name, Some(PropHandler::Get));
@@ -3520,6 +3565,7 @@ impl Interpreter {
                     self.push_borrowing_frame(handler, true)?;
                     if let Some(obj) = context {
                         self.frame_mut().me = Some(obj);
+                        self.frame_mut().part = None;
                     }
                     return Ok(());
                 }
@@ -3654,8 +3700,24 @@ impl Interpreter {
         Ok(())
     }
 
+    /// The private handler `key` of the script the running code is in
+    /// (HND-19). Only calls look here: `send`, `dispatch`, and the engine's
+    /// own messages never find a private handler, even one's own.
+    fn own_private(&self, key: &str) -> Option<(Option<ObjId>, Rc<Handler>)> {
+        let frame = self.frames.last()?;
+        let handlers = match (frame.me, &frame.part) {
+            (Some(_), Some(part)) => &self.world.parts.get(&**part)?.handlers,
+            (Some(me), None) => &self.world.get(me)?.handlers,
+            // The standard library is not part of the loaded source.
+            (None, _) if frame.handler.trusted => return None,
+            (None, _) => &self.handlers,
+        };
+        let handler = handlers.get(key).filter(|h| h.private)?;
+        Some((frame.me, Rc::clone(handler)))
+    }
+
     /// Look for a handler along the path from `start`, then among the
-    /// engine-level handlers. With `after`, the search begins after that object.
+    /// engine-level handlers. Private handlers are skipped (HND-19). With `after`, the search begins after that object.
     fn find_handler(
         &self,
         start: ObjId,
@@ -3677,6 +3739,10 @@ impl Interpreter {
         after: Option<(ObjId, usize)>,
     ) -> Option<(Option<ObjId>, Rc<Handler>)> {
         let lname = name.to_lowercase();
+        // The handler in one table, unless it is private.
+        let public = |table: Option<&HashMap<String, Rc<Handler>>>| {
+            table?.get(&lname).filter(|h| !h.private).cloned()
+        };
         let path = self.world.path(start);
         let (from, first_stop) = match after {
             Some((a, stop)) => match path.iter().position(|o| *o == a) {
@@ -3688,14 +3754,14 @@ impl Interpreter {
         for (n, &obj) in path.iter().enumerate().skip(from) {
             let first = if n == from { first_stop } else { 0 };
             if first == 0 {
-                if let Some(handler) = self.world.get(obj).and_then(|o| o.handlers.get(&lname)) {
-                    return Some((Some(obj), Rc::clone(handler)));
+                if let Some(handler) = public(self.world.get(obj).map(|o| &o.handlers)) {
+                    return Some((Some(obj), handler));
                 }
             }
             for (k, def) in self.world.part_chain(obj).iter().enumerate() {
                 if k + 1 >= first {
-                    if let Some(handler) = def.handlers.get(&lname) {
-                        return Some((Some(obj), Rc::clone(handler)));
+                    if let Some(handler) = public(Some(&def.handlers)) {
+                        return Some((Some(obj), handler));
                     }
                 }
             }
@@ -3703,8 +3769,8 @@ impl Interpreter {
         // Stacks in use as libraries (LIB-7), most recent first, with
         // `me` the library stack.
         for &lib in self.using.iter().rev() {
-            if let Some(handler) = self.world.get(lib).and_then(|o| o.handlers.get(&lname)) {
-                return Some((Some(lib), Rc::clone(handler)));
+            if let Some(handler) = public(self.world.get(lib).map(|o| &o.handlers)) {
+                return Some((Some(lib), handler));
             }
         }
         self.loose_or_library(&lname)
@@ -3850,7 +3916,9 @@ impl Interpreter {
             let mut handlers = HashMap::new();
             // Backwards, so the first of two stays (HND-20).
             for h in def.handlers.iter().rev() {
-                let handler = compile_handler(&h.name, &h.params, &h.body);
+                let mut handler = compile_handler(&h.name, &h.params, &h.body);
+                handler.private = h.private;
+                handler.part = Some(Rc::from(lower.as_str()));
                 handlers.insert(h.key(), Rc::new(handler));
             }
             built.push(Rc::new(PartDef {
@@ -3861,6 +3929,7 @@ impl Interpreter {
                 props: def.props.clone(),
                 contains: def.contains.clone(),
                 handlers,
+                locals: first_values(&def.locals).map_err(|e| fail(e.message))?,
                 source,
                 file: file.map(file_name),
             }));
@@ -4084,6 +4153,7 @@ impl Interpreter {
         let lname = name.to_lowercase();
         self.handlers
             .get(&lname)
+            .filter(|h| !h.private)
             .or_else(|| self.library.get(&lname))
             .map(|h| (None, Rc::clone(h)))
     }
@@ -4825,18 +4895,7 @@ impl Interpreter {
                     "An object's script can only contain handlers, local and global declarations, and constants",
                 ));
             };
-            for (name, init) in names {
-                let value = match init {
-                    None => Value::default(),
-                    Some(Expr::Literal(text)) => Value::from(text.as_str()),
-                    Some(_) => {
-                        return Err(XtError::new(format!(
-                            "The script local {name} can only start with a number or quoted text"
-                        )))
-                    }
-                };
-                script_locals.insert(name.to_lowercase(), value);
-            }
+            script_locals.extend(first_values(names)?);
         }
         // Part definitions in an object's script (PRT-1): they replace the
         // ones this object's script made before.
@@ -4863,7 +4922,7 @@ impl Interpreter {
                 .filter(|n| !def.params.iter().any(|p| p.eq_ignore_ascii_case(n)))
                 .cloned()
                 .collect();
-            let handler = if names.is_empty() {
+            let mut handler = if names.is_empty() {
                 compile_handler(&def.name, &def.params, &def.body)
             } else {
                 let mut body = vec![Stmt {
@@ -4873,6 +4932,7 @@ impl Interpreter {
                 body.extend(def.body.iter().cloned());
                 compile_handler(&def.name, &def.params, &body)
             };
+            handler.private = def.private;
             table.insert(def.key(), Rc::new(handler));
         }
         let which = self.world.name_form(id, "name").unwrap_or_default();
@@ -6184,9 +6244,11 @@ impl Interpreter {
         let locals = std::mem::take(&mut caller.locals);
         let globals = std::mem::take(&mut caller.globals);
         let (me, target, args) = (caller.me, caller.target, caller.args.clone());
+        let part = caller.part.clone();
         let mut frame = Frame::new(Rc::new(handler), false, wants_value, locals);
         frame.globals = globals;
         frame.me = me;
+        frame.part = part;
         frame.target = target;
         frame.args = args;
         frame.borrows = true;
@@ -7082,26 +7144,92 @@ impl Interpreter {
         let frame = self.frames.last()?;
         if frame.globals.contains(key) {
             self.globals.get(key).cloned()
-        } else if let Some(owner) = self.script_local_owner(key) {
-            self.world.get(owner)?.script_locals.get(key).cloned()
+        } else if let Some(place) = self.script_local(key) {
+            self.script_local_value(&place, key).cloned()
         } else {
             frame.locals.get(key).cloned()
         }
     }
 
-    /// The object whose script local `key` is, when the running handler's
-    /// script declares one and the handler has no local of its own by that
-    /// name (VAR-2).
-    fn script_local_owner(&self, key: &str) -> Option<ObjId> {
+    /// Where the variable `key` lives, when it is declared with `local`
+    /// outside the handlers of the running code's script and the handler has
+    /// no local of its own by that name (VAR-2).
+    fn script_local(&self, key: &str) -> Option<ScriptLocal> {
         let frame = self.frames.last()?;
-        let me = frame.me?;
         if frame.locals.contains_key(key) {
             return None;
         }
-        self.world
-            .get(me)
-            .is_some_and(|o| o.script_locals.contains_key(key))
-            .then_some(me)
+        match (frame.me, &frame.part) {
+            (Some(me), Some(part)) => {
+                let def = self.world.parts.get(&**part)?;
+                def.locals
+                    .contains_key(key)
+                    .then(|| ScriptLocal::Part(me, Rc::clone(part)))
+            }
+            (Some(me), None) => self
+                .world
+                .get(me)?
+                .script_locals
+                .contains_key(key)
+                .then_some(ScriptLocal::Object(me)),
+            (None, _) => {
+                // Code from `do` belongs to the handler that ran it. The
+                // loose statements themselves have these as their own.
+                let handler = self.frames.iter().rev().find(|f| !f.borrows)?;
+                let shared =
+                    self.loose_locals.contains(key) && !handler.is_main && !handler.handler.trusted;
+                shared.then_some(ScriptLocal::Loose)
+            }
+        }
+    }
+
+    fn script_local_value(&self, place: &ScriptLocal, key: &str) -> Option<&Value> {
+        match place {
+            ScriptLocal::Object(id) => self.world.get(*id)?.script_locals.get(key),
+            ScriptLocal::Part(id, part) => {
+                let own = self.world.get(*id)?.part_locals.get(&**part);
+                own.and_then(|locals| locals.get(key))
+                    .or_else(|| self.world.parts.get(&**part)?.locals.get(key))
+            }
+            ScriptLocal::Loose => match self.loose_frame() {
+                Some(i) => self.frames[i].locals.get(key),
+                None => self.main_locals.get(key),
+            },
+        }
+    }
+
+    /// The same, to change it. The slot is made if it isn't there yet.
+    fn script_local_mut(&mut self, place: ScriptLocal, key: String) -> Option<&mut Value> {
+        Some(match place {
+            ScriptLocal::Object(id) => {
+                let o = self.world.get_mut(id)?;
+                o.script_locals.entry(key).or_default()
+            }
+            ScriptLocal::Part(id, part) => {
+                let first = self.world.parts.get(&*part)?.locals.get(&key).cloned();
+                let o = self.world.get_mut(id)?;
+                let locals = o.part_locals.entry(part.to_string()).or_default();
+                locals.entry(key).or_insert(first.unwrap_or_default())
+            }
+            ScriptLocal::Loose => {
+                let locals = match self.loose_frame() {
+                    Some(i) => &mut self.frames[i].locals,
+                    None => &mut self.main_locals,
+                };
+                locals.entry(key).or_default()
+            }
+        })
+    }
+
+    /// The frame holding the loose statements' variables while they run:
+    /// their own, or that of a `do` which has borrowed them (DO-1).
+    fn loose_frame(&self) -> Option<usize> {
+        let main = self.frames.iter().position(|f| f.is_main)?;
+        let borrowed = self.frames[main + 1..]
+            .iter()
+            .take_while(|f| f.borrows)
+            .count();
+        Some(main + borrowed)
     }
 
     /// Constants first, then variables. A name that is neither evaluates to
@@ -7124,12 +7252,9 @@ impl Interpreter {
         let is_global = self.frames.last().is_some_and(|f| f.globals.contains(&key));
         let taken = if is_global {
             self.globals.remove(&key)
-        } else if let Some(owner) = self.script_local_owner(&key) {
+        } else if let Some(place) = self.script_local(&key) {
             // A script local stays declared: take its value, leave empty.
-            self.world
-                .get_mut(owner)
-                .and_then(|o| o.script_locals.get_mut(&key))
-                .map(std::mem::take)
+            self.script_local_mut(place, key).map(std::mem::take)
         } else {
             self.frame_mut().locals.remove(&key)
         };
@@ -7159,9 +7284,9 @@ impl Interpreter {
         let is_global = self.frames.last().is_some_and(|f| f.globals.contains(&key));
         if is_global {
             self.globals.insert(key, value);
-        } else if let Some(owner) = self.script_local_owner(&key) {
-            if let Some(o) = self.world.get_mut(owner) {
-                o.script_locals.insert(key, value);
+        } else if let Some(place) = self.script_local(&key) {
+            if let Some(slot) = self.script_local_mut(place, key) {
+                *slot = value;
             }
         } else {
             self.frame_mut().locals.insert(key, value);

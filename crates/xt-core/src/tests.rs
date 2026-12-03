@@ -740,6 +740,130 @@ set the script of button "OK" to "on mouseUp" & return & "end mouseUp" & return 
 }
 
 #[test]
+fn private_handlers_are_only_for_their_own_script() {
+    // HND-19, as observed in OpenXTalk Beyond.
+    let setup = r#"create button "b"
+put "private command foo" & return & "put 1" & return & "end foo" & return into s
+put "private function secret" & return & "return 2" & return & "end secret" & return after s
+"#;
+    // Its own script can call it, also from `do` and `value`.
+    let own = r#"put "on runIt" & return & "foo" & return & "put secret()" & return after s
+put "do " & quote & "foo" & quote & return & "put value(" & quote & "secret()" & quote & ")" & return & "end runIt" after s
+set the script of button "b" to s
+send "runIt" to button "b""#;
+    assert_eq!(run(&format!("{setup}{own}")), vec!["1", "2", "1", "2"]);
+    // `send` and `dispatch` don't find it, even to `me`.
+    let sent = r#"put "on runIt" & return & "dispatch " & quote & "foo" & quote & " to me" & return & "put it" & return after s
+put "send " & quote & "foo" & quote & " to me" & return & "end runIt" after s
+set the script of button "b" to s
+try
+send "runIt" to button "b"
+catch e
+put e
+end try"#;
+    assert_eq!(
+        run(&format!("{setup}{sent}")),
+        vec!["unhandled", "Can't understand \"foo\""]
+    );
+    // A call from further along skips the card's private one and finds the
+    // stack's.
+    let skipped = r#"set the script of this card to s
+set the script of this stack to "on foo" & return & "put 3" & return & "end foo"
+set the script of button "b" to "on runIt" & return & "foo" & return & "end runIt"
+send "runIt" to button "b""#;
+    assert_eq!(run(&format!("{setup}{skipped}")), vec!["3"]);
+}
+
+#[test]
+fn private_handlers_in_parts_and_loaded_source() {
+    // HND-19: a part definition is a script of its own.
+    let script = r#"part Counter
+  private command foo
+    put "part"
+  end foo
+  on runIt
+    foo
+  end runIt
+end part
+private command foo
+  put "loaded"
+end foo
+create Counter "c"
+set the script of Counter "c" to "on own" & return & "foo" & return & "end own"
+send "runIt" to Counter "c"
+foo
+try
+  send "own" to Counter "c"
+catch e
+  put e
+end try"#;
+    assert_eq!(
+        run(script),
+        vec!["part", "loaded", "Can't understand \"foo\""]
+    );
+}
+
+#[test]
+fn part_definitions_have_locals_and_constants() {
+    // VAR-5: each instance has its own values, as observed for behaviors in
+    // OpenXTalk Beyond, apart from the locals of its own script.
+    let script = r#"part Counter
+  local sN = 5, sName
+  constant kStep = 2
+  on bump
+    add kStep to sN
+    put sN & "[" & sName & "]"
+  end bump
+end part
+create Counter "a"
+create Counter "b"
+set the script of Counter "a" to "local sN = 100" & return & "on own" & return & "put sN" & return & "end own"
+send "bump" to Counter "a"
+send "bump" to Counter "a"
+send "bump" to Counter "b"
+send "own" to Counter "a"
+put kStep"#;
+    assert_eq!(run(script), vec!["7[]", "9[]", "7[]", "100", "kStep"]);
+}
+
+#[test]
+fn loaded_source_shares_its_locals_with_its_handlers() {
+    // VAR-6: `local` outside the handlers, in a script file.
+    let script = r#"local sN = 5
+put 1 into tOther
+on bump
+  add 1 to sN
+  put sN && tOther
+end bump
+on hides
+  local sN = "mine"
+  put sN
+end hides
+on viaDo
+  do "add 1 to sN"
+end viaDo
+bump
+do "bump"
+hides
+viaDo
+put sN"#;
+    assert_eq!(run(script), vec!["6 tOther", "7 tOther", "mine", "8"]);
+    // Between runs, as at the prompt; a parameter hides it too.
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    for source in [
+        "local sN = 5",
+        "on bump\n  add 1 to sN\nend bump\non tell sN\n  put sN\nend tell",
+        "bump",
+        "tell 1",
+        "put sN",
+    ] {
+        interp.run_source(source, &mut host).unwrap();
+    }
+    assert_eq!(host.out, vec!["1", "6"]);
+}
+
+#[test]
 fn out_of_range_reads_warn_the_host_and_leave_the_result_alone() {
     // WRN-1: the warning goes to the host, never into `the result`.
     let script = r#"
