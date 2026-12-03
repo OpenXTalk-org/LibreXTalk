@@ -214,6 +214,9 @@ function describePart(part, originLeft, originTop) {
       d.tag = "div";
   }
   applyColors(d, part);
+  // A widget written in LiveCode Builder can't run here: a 50% gray box
+  // stands where it would be (OXT-13).
+  if (part.kind === "part" && !d.embed && props.widgetkind) d.style.background = "#808080";
   return d;
 }
 

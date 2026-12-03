@@ -22,6 +22,14 @@ async function engineWith(script) {
   return { e, out };
 }
 
+test("a LiveCode Builder widget is drawn as a gray box", async () => {
+  // OXT-13
+  const { e } = await engineWith(`create widget "Piano" as "org.example.piano"\ncreate part "Plain"`);
+  const { parts } = describeView(e.view());
+  assert.equal(parts[0].style.background, "#808080");
+  assert.notEqual(parts[1].style.background, "#808080");
+});
+
 test("a card's parts become element descriptions", async () => {
   const { e } = await engineWith(`
 set the rect of this stack to "0,0,400,300"
