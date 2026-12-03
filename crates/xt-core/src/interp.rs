@@ -2977,11 +2977,17 @@ impl Interpreter {
                         self.push(rest.to_string());
                         self.frame_mut().pc -= 1;
                     }
-                    let (name, card) = first.split_once(' ').unwrap_or((first, ""));
+                    let mut parts = first.split('\t');
+                    let mut next = || parts.next().unwrap_or("");
+                    let (name, card, background) = (next(), next(), next());
                     // Locked messages aren't sent (LCK-1), nor are those of a
                     // card that a handler before this one deleted.
                     if let (false, Ok(card)) = (self.lock_messages, self.world.lookup_ref(card)) {
-                        self.send_message(card, name, true)?;
+                        let args = match background {
+                            "" => Vec::new(),
+                            id => vec![Value::from(id)],
+                        };
+                        self.send_message_args(card, name, args, true)?;
                     }
                 }
             }
@@ -4634,8 +4640,9 @@ impl Interpreter {
     }
 
     /// Make `id` (a card, or a stack's first card) the current card. Returns
-    /// the messages to send for `Op::SendOpening`, each on a line: its name
-    /// and the card that gets it (WIN-12).
+    /// the messages to send for `Op::SendOpening`, each on a line: its name,
+    /// the card that gets it (WIN-12), and the id of the background it is
+    /// about, if any (WIN-13), divided by tabs.
     ///
     /// A stack that opens gets messages of its own. One that was open and
     /// only comes to the front gets none, as in LiveCode.
@@ -4666,21 +4673,43 @@ impl Interpreter {
         if let Some(effect) = self.pending_effect.take() {
             self.show_effect(effect);
         }
-        let names: &[&str] = match before {
-            Some(card) if card == new_card => &[],
-            Some(_) => &["preOpenCard", "openCard"],
-            None => &["preOpenStack", "preOpenCard", "openStack", "openCard"],
-        };
-        let mut messages = String::new();
-        if let Some(card) = before.filter(|card| *card != new_card) {
-            let card = self.world.ref_string(card).unwrap_or_default();
-            messages.push_str(&format!("closeCard {card}\n"));
+        if before == Some(new_card) {
+            return Ok(String::new());
         }
-        let card = self.world.ref_string(new_card).unwrap_or_default();
-        for name in names {
-            messages.push_str(&format!("{name} {card}\n"));
+        let opens = before.is_none();
+        let turns = before.and_then(|c| self.background_id(c)) != self.background_id(new_card);
+        let mut messages = String::new();
+        let mut add = |name: &str, card: ObjId, about_background: bool| {
+            let reference = self.world.ref_string(card).unwrap_or_default();
+            let background = self.background_id(card).filter(|_| about_background);
+            let background = background.map(|id| id.to_string()).unwrap_or_default();
+            messages.push_str(&format!("{name}\t{reference}\t{background}\n"));
+        };
+        if let Some(old) = before {
+            add("closeCard", old, false);
+            if turns {
+                add("closeBackground", old, true);
+            }
+        }
+        for (name, sent, about_background) in [
+            ("preOpenStack", opens, false),
+            ("preOpenBackground", turns, true),
+            ("preOpenCard", true, false),
+            ("openStack", opens, false),
+            ("openBackground", turns, true),
+            ("openCard", true, false),
+        ] {
+            if sent {
+                add(name, new_card, about_background);
+            }
         }
         Ok(messages)
+    }
+
+    /// The id, in its stack, of a card's background.
+    fn background_id(&self, card: ObjId) -> Option<i64> {
+        let background = self.world.get(card)?.background?;
+        self.world.get(background).map(|o| o.id)
     }
 
     // ----- host calls that finish now or later (HST-1 to HST-3) -------------
@@ -5857,8 +5886,8 @@ impl Interpreter {
         }
     }
 
-    /// Close the window and send `closeCard` and `closeStack` to the card it
-    /// showed (WIN-3).
+    /// Close the window and send `closeCard`, `closeBackground`, and
+    /// `closeStack` to the card it showed (WIN-3, WIN-13).
     fn close_window(&mut self, stack: ObjId) {
         let card = self.world.shown_card(stack).unwrap_or(stack);
         self.world.close(stack);
@@ -5867,6 +5896,10 @@ impl Interpreter {
         }
         // Frames run last-pushed first. No handler is fine.
         let _ = self.send_message(card, "closeStack", true);
+        if let Some(id) = self.background_id(card) {
+            let id = vec![Value::from(id.to_string())];
+            let _ = self.send_message_args(card, "closeBackground", id, true);
+        }
         let _ = self.send_message(card, "closeCard", true);
     }
 
@@ -8299,6 +8332,7 @@ fn is_system_message(name: &str) -> bool {
             | "preopenstack"
             | "closestack"
             | "openbackground"
+            | "preopenbackground"
             | "closebackground"
             | "idle"
             | "newcard"
