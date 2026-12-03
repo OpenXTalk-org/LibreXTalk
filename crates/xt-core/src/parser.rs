@@ -55,6 +55,18 @@ pub fn parse_script_with(src: &str, known: &[(String, String)]) -> Result<Script
         if p.at_end() {
             break;
         }
+        // A `*/` alone on its line, outside any handler, is ignored
+        // (TOL-12); inside a handler it is an error.
+        if p.lenient
+            && p.is_op("*")
+            && p.is_op_at(1, "/")
+            && p.tokens
+                .get(p.pos + 2)
+                .is_none_or(|t| t.kind == TokenKind::Newline)
+        {
+            p.pos += 2;
+            continue;
+        }
         // `part Counter extends group ... end part` (PRT-1). No statement
         // starts with `part`, so this can't be anything else.
         if p.is_word("part") && p.word_at(1).is_some() {
@@ -2011,7 +2023,8 @@ impl Parser {
             }
             "do" => {
                 self.pos += 1;
-                let script = self.parse_expr()?;
+                // A comma list is one text, as for `set` (DO-5).
+                let script = self.parse_value_list()?;
                 // `do tJS in widget "Browser"`: JavaScript in a browser
                 // part, as LiveCode's browser widget takes it (JS-2).
                 if self.is_word("in") {
