@@ -50,6 +50,10 @@ pub struct Object {
     /// A field's styled runs beside its plain `text` (STY-1); empty for
     /// plain text and for every other kind.
     pub styles: crate::styles::Runs,
+    /// For a card that isn't the one its stack shows: the text of each field
+    /// on its background, and the hilite of each button, that it keeps for
+    /// itself (OBJ-32), with a field's styles. See `World::bring_in`.
+    own: HashMap<ObjId, (Value, crate::styles::Runs)>,
 }
 
 /// A scripted kind (PRT-1): what `part Counter extends group ... end part`
@@ -105,6 +109,9 @@ pub struct World {
     pub open: Vec<ObjId>,
     /// The card each stack shows, for stacks other than the current one.
     shown: HashMap<ObjId, ObjId>,
+    /// The card of each stack whose own texts are in its background's fields
+    /// now (OBJ-32).
+    live: HashMap<ObjId, ObjId>,
     /// Each stack's mode (WIN-2), when it is not `toplevel`. Not saved in
     /// stack files: a mode is how a stack is opened, not part of it.
     modes: HashMap<ObjId, String>,
@@ -533,6 +540,10 @@ pub struct PartNode {
     pub script: String,
     /// For a card: the id of the background it uses.
     pub background: Option<i64>,
+    /// For a card: what it keeps for the controls of its background (OBJ-32),
+    /// as (the control's id, `text`, `htmltext`, or `hilite`, the value),
+    /// sorted by id.
+    pub own: Vec<(i64, String, Value)>,
     /// The scripted kind of an instance (PRT-6): `Counter`. `kind` is the
     /// built-in kind it extends.
     pub part: Option<String>,
@@ -681,6 +692,7 @@ impl World {
             part_locals: HashMap::new(),
             part: None,
             styles: Default::default(),
+            own: HashMap::new(),
         });
         match stack {
             None => {
@@ -707,6 +719,7 @@ impl World {
         if let Some(c) = self.get_mut(card) {
             c.background = Some(background);
         }
+        self.bring_in(card);
         stack
     }
 
@@ -718,6 +731,12 @@ impl World {
         let object_id = obj.id;
         let is_stack = obj.kind == ObjKind::Stack;
         let stack = self.stack_of(id);
+        // Its texts leave the background with it (OBJ-32).
+        let was_live = stack.filter(|s| self.live.get(s) == Some(&id));
+        if let Some(stack) = was_live {
+            self.put_away(id);
+            self.live.remove(&stack);
+        }
         // A mainstack's substacks go with it (SUB-1).
         if is_stack {
             for sub in self.substacks(id) {
@@ -739,6 +758,7 @@ impl World {
         self.iconic.remove(&id);
         self.selected.retain(|s| *s != id);
         self.files.remove(&id);
+        self.live.remove(&id);
         if is_stack {
             self.stack_ids.remove(&object_id);
             self.next_ids.remove(&id);
@@ -749,6 +769,10 @@ impl World {
         slot.obj = None;
         slot.gen += 1;
         self.free.push(id.index);
+        // Another card's window contents take their place.
+        if let Some(card) = was_live.and_then(|s| self.shown_card(s)) {
+            self.bring_in(card);
+        }
     }
 
     /// The text that stands for an object: `stack id 1`, or
@@ -864,6 +888,12 @@ impl World {
         }
         let shape_ok = match words.len() {
             3 => is_id(words[1]),
+            // As it is on one card (OBJ-32): `field id 5 of card id 3 of
+            // stack id 1`.
+            11 if words[4..6].join(" ").eq_ignore_ascii_case("card id") => {
+                words.drain(3..7);
+                is_id(words[1])
+            }
             7 => {
                 is_id(words[1])
                     && words[3].eq_ignore_ascii_case("of")
@@ -1204,6 +1234,181 @@ impl World {
             self.open.retain(|s| *s != stack);
             self.open.insert(0, stack);
         }
+        self.bring_in(card);
+    }
+
+    // ----- text for each card (OBJ-32) ---------------------------------------
+    //
+    // A field on a background has a text for each card, but is one object
+    // with one `text`. That `text` is always the one of the card its stack
+    // shows. Showing another card puts the old card's texts away, with the
+    // card, and brings in the new one's, so everything that draws, reads, or
+    // edits a field works as it does for any other field.
+
+    /// The property a control on a background has for each card: a field's
+    /// text unless its `sharedText` is true, and a button's hilite if its
+    /// `sharedHilite` is false. With it, the value a new card has.
+    fn own_prop(&self, id: ObjId) -> Option<(&'static str, &'static str)> {
+        let obj = self.get(id)?;
+        let is = |prop: &str, value: &str| obj.props.get(prop).is_some_and(|v| v.text() == value);
+        match obj.kind {
+            ObjKind::Field if !is("sharedtext", "true") => Some(("text", "")),
+            ObjKind::Button if is("sharedhilite", "false") => Some(("hilite", "false")),
+            _ => None,
+        }
+    }
+
+    /// The controls of a card's background, with those in groups.
+    fn background_controls(&self, card: ObjId) -> Vec<ObjId> {
+        let mut out = Vec::new();
+        let mut holders: Vec<ObjId> = self
+            .get(card)
+            .and_then(|c| c.background)
+            .into_iter()
+            .collect();
+        while let Some(holder) = holders.pop() {
+            for &child in self.get(holder).map_or(&[][..], |o| &o.children) {
+                out.push(child);
+                holders.push(child);
+            }
+        }
+        out
+    }
+
+    /// Put a card's own texts and hilites away, with the card.
+    fn put_away(&mut self, card: ObjId) {
+        for id in self.background_controls(card) {
+            let Some((prop, default)) = self.own_prop(id) else {
+                continue;
+            };
+            let Some(obj) = self.get_mut(id) else {
+                continue;
+            };
+            let value = obj.props.insert(prop.to_string(), Value::from(default));
+            let styles = std::mem::take(&mut obj.styles);
+            let value = value.filter(|v| v.text() != default);
+            if let Some(card) = self.get_mut(card) {
+                match value {
+                    Some(v) => card.own.insert(id, (v, styles)),
+                    None => card.own.remove(&id),
+                };
+            }
+        }
+    }
+
+    /// Make the background's fields and buttons hold `card`'s own texts and
+    /// hilites. Returns the card whose they were.
+    pub fn bring_in(&mut self, card: ObjId) -> Option<ObjId> {
+        let stack = self.stack_of(card)?;
+        let old = self.live.get(&stack).copied();
+        if old == Some(card) {
+            return old;
+        }
+        if let Some(old) = old {
+            self.put_away(old);
+        }
+        self.live.insert(stack, card);
+        for id in self.background_controls(card) {
+            let Some((prop, _)) = self.own_prop(id) else {
+                continue;
+            };
+            let kept = self.get_mut(card).and_then(|c| c.own.remove(&id));
+            if let (Some((value, styles)), Some(obj)) = (kept, self.get_mut(id)) {
+                obj.props.insert(prop.to_string(), value);
+                obj.styles = styles;
+            }
+        }
+        old
+    }
+
+    /// Whether `control` has a value of its own on `card`, and it isn't in
+    /// the control now.
+    pub fn is_put_away(&self, control: ObjId, card: ObjId) -> bool {
+        self.own_prop(control).is_some()
+            && self.stack_of(card).and_then(|s| self.live.get(&s)) != Some(&card)
+            && self.background_controls(card).contains(&control)
+    }
+
+    /// A field's text on a card.
+    pub fn text_on(&self, field: ObjId, card: ObjId) -> String {
+        if self.is_put_away(field, card) {
+            let kept = self.get(card).and_then(|c| c.own.get(&field));
+            return kept.map(|(v, _)| v.text().to_string()).unwrap_or_default();
+        }
+        self.get_prop(field, "text").unwrap_or_default()
+    }
+
+    /// A reference to a control as it is on one card: `field id 5 of card id
+    /// 3 of stack id 1`.
+    pub fn ref_on_card(&self, control: ObjId, card: ObjId) -> Option<String> {
+        let full = self.ref_string(control)?;
+        let (own, stack) = full.split_once(" of ")?;
+        Some(format!(
+            "{own} of card id {} of {stack}",
+            self.get(card)?.id
+        ))
+    }
+
+    /// The card such a reference names.
+    pub fn card_of_ref(&self, text: &str) -> Option<ObjId> {
+        let rest = text.split_once(" of card id ")?.1;
+        self.lookup_ref(&format!("card id {rest}")).ok()
+    }
+
+    /// What a card keeps for its background's controls, for saving.
+    fn export_own(&self, card: ObjId) -> Result<Vec<(i64, String, Value)>, XtError> {
+        let is_live = self.stack_of(card).and_then(|s| self.live.get(&s)) == Some(&card);
+        let mut out = Vec::new();
+        for id in self.background_controls(card) {
+            let (Some(obj), Some(c)) = (self.get(id), self.get(card)) else {
+                continue;
+            };
+            let in_place = self.own_prop(id).filter(|_| is_live);
+            let (value, styles) = match (in_place, c.own.get(&id)) {
+                (Some((prop, default)), _) => match obj.props.get(prop) {
+                    Some(v) if v.text() != default => (v, &obj.styles),
+                    _ => continue,
+                },
+                (None, Some((v, s))) => (v, s),
+                (None, None) => continue,
+            };
+            out.push(if obj.kind == ObjKind::Button {
+                (obj.id, "hilite".to_string(), value.clone())
+            } else if styles.is_plain() {
+                (obj.id, "text".to_string(), value.clone())
+            } else {
+                let html = crate::styles::to_html(value.text(), styles);
+                (obj.id, "htmltext".to_string(), Value::from(html))
+            });
+        }
+        out.sort_by_key(|(id, _, _)| *id);
+        Ok(out)
+    }
+
+    /// The other way: give a card from a file what it keeps.
+    fn import_own(
+        &mut self,
+        card: ObjId,
+        own: &[(i64, String, Value)],
+        new_of_old: &HashMap<i64, ObjId>,
+    ) -> Result<(), XtError> {
+        for (id, prop, value) in own {
+            let control = new_of_old.get(id).copied().ok_or_else(|| {
+                XtError::new(format!(
+                    "A card keeps the {prop} of the control id {id}, which is not in the file"
+                ))
+            })?;
+            let kept = if prop == "htmltext" {
+                let (text, runs) = crate::styles::from_form(prop, value.text())?;
+                (Value::from(text), runs)
+            } else {
+                (value.clone(), Default::default())
+            };
+            if let Some(c) = self.get_mut(card) {
+                c.own.insert(control, kept);
+            }
+        }
+        Ok(())
     }
 
     /// The card a stack shows: the current card for the current stack,
@@ -1303,6 +1508,17 @@ impl World {
                 Value::from(self.form_of(id, "htmltext", None)?),
             ));
         }
+        // What belongs to the card shown now is saved with that card (OBJ-32).
+        let live = self.stack_of(id).and_then(|s| self.live.get(&s));
+        if let (Some((prop, _)), Some(card)) = (self.own_prop(id), live) {
+            if self.background_controls(*card).contains(&id) {
+                props.retain(|(k, _)| k != prop && (prop != "text" || k != "htmltext"));
+            }
+        }
+        let own = match obj.kind {
+            ObjKind::Card => self.export_own(id)?,
+            _ => Vec::new(),
+        };
         props.sort_by(|a, b| a.0.cmp(&b.0));
         let background = obj.background.and_then(|b| self.get(b)).map(|b| b.id);
         let mut children = Vec::with_capacity(obj.children.len());
@@ -1326,6 +1542,7 @@ impl World {
                 .map(|v| v.text().to_string())
                 .unwrap_or_default(),
             background,
+            own,
             part: obj.part.clone(),
             part_files: Vec::new(),
             notes: Vec::new(),
@@ -1436,10 +1653,29 @@ impl World {
                 c.background = link;
             }
         }
-        if self.first_card(stack).is_none() {
+        let Some(first) = self.first_card(stack) else {
             self.delete(stack);
             return Err(XtError::new("The stack in the file has no cards"));
+        };
+        // A text kept with a background's field, not with a card, is the same
+        // on every card: every file was like that before OBJ-32.
+        for card in self.children_of_kind(stack, ObjKind::Card) {
+            for id in self.background_controls(card) {
+                if let Some(o) = self.get_mut(id).filter(|o| o.kind == ObjKind::Field) {
+                    if o.props.get("text").is_some_and(|t| !t.text().is_empty()) {
+                        o.props
+                            .insert("sharedtext".to_string(), Value::from("true"));
+                    }
+                }
+            }
         }
+        for node in tree.children.iter().filter(|c| !c.own.is_empty()) {
+            if let Err(e) = self.import_own(new_of_old[&node.id], &node.own, &new_of_old) {
+                self.delete(stack);
+                return Err(e);
+            }
+        }
+        self.bring_in(first);
         if let Some(main) = main {
             if let Some(o) = self.get_mut(stack) {
                 o.parent = Some(main);

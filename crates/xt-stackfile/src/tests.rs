@@ -671,7 +671,7 @@ mod oxt_samples {
             assert_eq!(html::read(&html::write(&kept)).unwrap(), kept, "{name}");
             count += 1;
         }
-        assert_eq!(count, 42);
+        assert_eq!(count, 43);
     }
 
     #[test]
@@ -834,6 +834,41 @@ mod oxt_samples {
             .any(|c| c.kind == "background" && prop(c, "name") == Some("X")));
         let card = bg.children.iter().find(|c| c.kind == "card").unwrap();
         assert!(card.background.is_some() && card.children.is_empty());
+    }
+
+    #[test]
+    fn each_card_keeps_its_text() {
+        // OBJ-32, SFH-13: written with the card, in format 2.
+        let mut stack = demo();
+        let card = stack
+            .children
+            .iter_mut()
+            .find(|c| c.kind == "card")
+            .unwrap();
+        card.own = vec![
+            (7, "text".to_string(), Value::from("a < b\nc")),
+            (8, "hilite".to_string(), Value::from("true")),
+            (9, "htmltext".to_string(), Value::from("<p><b>Hi</b></p>")),
+        ];
+        let page = html::write(&stack);
+        assert!(page.contains("name=\"xt-format\" content=\"2\""));
+        assert!(page.contains("<xt-oncard id=\"7\">"), "{page}");
+        assert_eq!(html::read(&page).unwrap(), stack);
+        assert!(html::write(&demo()).contains("name=\"xt-format\" content=\"1\""));
+    }
+
+    #[test]
+    fn imported_cards_keep_their_text() {
+        // OBJ-32: a stack saved by OXT, with a field each card has its own
+        // text in, and one whose sharedText is true.
+        let stack = sample("XtPerCard");
+        let cards: Vec<Vec<&str>> = stack
+            .children
+            .iter()
+            .filter(|c| c.kind == "card")
+            .map(|c| c.own.iter().map(|(_, _, v)| v.text()).collect())
+            .collect();
+        assert_eq!(cards, [vec!["one"], vec!["<p><b>two</b></p>"], vec![]]);
     }
 
     #[test]

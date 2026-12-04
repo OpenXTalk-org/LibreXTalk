@@ -212,6 +212,7 @@ fn read_stacks(bytes: &[u8]) -> Result<PartNode, XtError> {
         mac_roman: header.mac_roman,
         notes: Vec::new(),
         fonts: Vec::new(),
+        own: Vec::new(),
         stopped_early: false,
     };
     let mut stack = read_stack(&mut r, &mut cx)?;
@@ -376,6 +377,8 @@ struct Cx {
     notes: Vec<String>,
     /// The stack's font table: (font, size, style, tagged unicode).
     fonts: Vec<(String, u16, u16, bool)>,
+    /// Field texts of one card: the card's id, then as in `PartNode::own`.
+    own: Vec<(u32, (i64, String, Value))>,
     /// Reading stopped on purpose (at clips, which aren't read yet).
     stopped_early: bool,
 }
@@ -903,6 +906,20 @@ fn is_control_tag(tag: u8) -> bool {
     matches!(tag, 5 | 8 | 10 | 14 | 15 | 16 | 17 | 18 | 19 | 23 | 28)
 }
 
+/// The fields of a background, whose text is then each card's, not their own,
+/// unless every card shares it.
+fn texts_to_cards(node: &mut PartNode, fields: &mut std::collections::HashSet<i64>) {
+    if node.kind == "field" {
+        fields.insert(node.id);
+        if !node.props.iter().any(|(k, _)| k == "sharedtext") {
+            node.props.retain(|(k, _)| k != "text" && k != "htmltext");
+        }
+    }
+    for child in &mut node.children {
+        texts_to_cards(child, fields);
+    }
+}
+
 /// Put cards and controls together the libreXTalk way: a group that is a
 /// background becomes the background of the cards that show it (the first
 /// one, if a card shows several); every other control goes on the card
@@ -961,6 +978,20 @@ fn assemble(
         }
         card.background = background_id;
         card_nodes.push(card);
+    }
+    // A background's fields have a text for each card (OBJ-32).
+    let mut on_background = std::collections::HashSet::new();
+    for bg in &mut backgrounds {
+        texts_to_cards(bg, &mut on_background);
+    }
+    for (card, own) in std::mem::take(&mut cx.own) {
+        let card = card_nodes.iter_mut().find(|c| c.id == i64::from(card));
+        if let Some(card) = card.filter(|_| on_background.contains(&own.0)) {
+            card.own.push(own);
+        }
+    }
+    for card in &mut card_nodes {
+        card.own.sort_by_key(|(id, _, _)| *id);
     }
     // A scrollbar no card shows is a field's or group's own scrollbar
     // (observed); anything else on no card is noted as such.
@@ -1113,7 +1144,7 @@ fn read_control(r: &mut Reader, cx: &mut Cx) -> Result<(PartNode, bool), XtError
             }
             read_props(r, &mut node, cx)?;
             let own_style = node.props.iter().any(|(k, _)| k == "textstyle");
-            let mut content: Option<Vec<Pieces>> = None;
+            let mut content: Vec<(u32, Vec<Pieces>)> = Vec::new();
             while r.peek() == Some(11) {
                 r.u8()?;
                 let card = r.u32()?;
@@ -1121,13 +1152,15 @@ fn read_control(r: &mut Reader, cx: &mut Cx) -> Result<(PartNode, bool), XtError
                 while matches!(r.peek(), Some(12) | Some(26)) {
                     lines.push(read_paragraph(r, cx, own_style)?);
                 }
-                if content.is_none() || card == 0 {
-                    content = Some(lines);
-                }
+                content.push((card, lines));
             }
             // The text and its style runs (OXT-11): a styled field is kept
             // as its htmlText, which the engine reads back into runs.
-            if let Some(lines) = content {
+            // A text for each card is kept apart (OBJ-32), and used if the
+            // field turns out to be on a background. Card 0 is every card.
+            let shared = content.iter().position(|(card, _)| *card == 0);
+            let first = shared.unwrap_or(0);
+            for (i, (card, lines)) in content.into_iter().enumerate() {
                 let mut all = String::new();
                 let mut pieces = Vec::new();
                 for (i, line) in lines.into_iter().enumerate() {
@@ -1141,10 +1174,20 @@ fn read_control(r: &mut Reader, cx: &mut Cx) -> Result<(PartNode, bool), XtError
                     }
                 }
                 let runs = Runs::from_pieces(pieces);
-                if runs.is_plain() {
-                    set(&mut node, "text", all);
+                let (key, value) = if runs.is_plain() {
+                    ("text", all)
                 } else {
-                    set(&mut node, "htmltext", styles::to_html(&all, &runs));
+                    ("htmltext", styles::to_html(&all, &runs))
+                };
+                if card != 0 && !value.is_empty() {
+                    let value = Value::from(value.as_str());
+                    cx.own.push((card, (node.id, key.to_string(), value)));
+                }
+                if i == first {
+                    set(&mut node, key, value);
+                }
+                if card == 0 {
+                    set(&mut node, "sharedtext", "true");
                 }
             }
             // A field's own scrollbars follow it, but so can an ordinary
