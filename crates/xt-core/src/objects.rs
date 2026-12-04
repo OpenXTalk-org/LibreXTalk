@@ -949,7 +949,76 @@ impl World {
         } else {
             self.by_id.get(&(stack?, n)).copied()
         };
-        found.filter(|id| self.get(*id).is_some_and(|o| kind_matches(kind, o.kind)))
+        // `background id 5` finds any group (OBJ-34).
+        let matches = |o: &Object| {
+            kind_matches(kind, o.kind) || (kind == ObjKind::Background && is_group(o.kind))
+        };
+        found.filter(|id| self.get(*id).is_some_and(matches))
+    }
+
+    /// The controls of a card or group in layer order, going into groups: what
+    /// numbers and counts mean (OBJ-34). `layer` leaves out the card's
+    /// backgrounds, or everything else (OBJ-30). A scripted kind (PRT-2) is
+    /// one control: what it is made of isn't counted.
+    pub fn controls(&self, holder: ObjId, kind: ObjKind, layer: Option<ObjKind>) -> Vec<ObjId> {
+        fn walk(w: &World, id: ObjId, kind: ObjKind, out: &mut Vec<ObjId>) {
+            let Some(obj) = w.get(id) else { return };
+            if kind_matches(kind, obj.kind) {
+                out.push(id);
+            }
+            if is_group(obj.kind) && obj.part.is_none() {
+                for child in &obj.children {
+                    walk(w, *child, kind, out);
+                }
+            }
+        }
+        let mut out = Vec::new();
+        for child in self.get(holder).map_or(&[][..], |o| &o.children) {
+            let background = self.get(*child).map(|o| o.kind) == Some(ObjKind::Background);
+            match layer {
+                Some(ObjKind::Background) if !background => {}
+                Some(ObjKind::Card) if background => {}
+                _ => walk(self, *child, kind, &mut out),
+            }
+        }
+        out
+    }
+
+    /// What `background 1` counts in a stack: every group that isn't inside
+    /// another one, whether or not it is a background (OBJ-34).
+    pub fn stack_groups(&self, stack: ObjId) -> Vec<ObjId> {
+        let mut out = self.children_of_kind(stack, ObjKind::Group);
+        for card in self.children_of_kind(stack, ObjKind::Card) {
+            for group in self.children_of_kind(card, ObjKind::Group) {
+                if !out.contains(&group) {
+                    out.push(group);
+                }
+            }
+        }
+        out.sort_by_key(|id| self.get(*id).map(|o| o.id));
+        out
+    }
+
+    /// `this background`: the group furthest back on a card (OBJ-34).
+    pub fn this_background(&self, card: ObjId) -> Option<ObjId> {
+        self.children_of_kind(card, ObjKind::Group).first().copied()
+    }
+
+    /// The card a control is on: for one in a shared group, the card its
+    /// stack shows, or else the first card with that group.
+    fn card_with(&self, id: ObjId) -> Option<ObjId> {
+        let mut at = id;
+        while !self.is_shared(at) {
+            let obj = self.get(at)?;
+            if obj.kind == ObjKind::Card {
+                return Some(at);
+            }
+            at = obj.parent?;
+        }
+        let stack = self.stack_of(at)?;
+        let cards = self.children_of_kind(stack, ObjKind::Card);
+        let mut cards = self.shown_card(stack).into_iter().chain(cards);
+        cards.find(|c| self.get(*c).is_some_and(|o| o.children.contains(&at)))
     }
 
     pub fn children_of_kind(&self, parent: ObjId, kind: ObjKind) -> Vec<ObjId> {
@@ -1095,9 +1164,30 @@ impl World {
             .find_map(|d| d.props.iter().find(|p| p.name == key).cloned())
     }
 
-    /// Position among objects of the same kind in the same container, from 1.
+    /// The number that finds an object, from 1: a control's on its card
+    /// (OBJ-34), and any other's among those of its kind in its container.
     pub fn number_of(&self, id: ObjId) -> usize {
         let Some(obj) = self.get(id) else { return 0 };
+        if obj.kind == ObjKind::Background {
+            let groups = self.stack_of(id).map(|s| self.stack_groups(s));
+            let at = groups.and_then(|g| g.iter().position(|s| *s == id));
+            return at.map_or(0, |i| i + 1);
+        }
+        if let Some(card) = self.card_with(id).filter(|_| is_control(obj.kind)) {
+            let on = |layer| {
+                let list = self.controls(card, obj.kind, layer);
+                list.iter().position(|s| *s == id).map(|i| i + 1)
+            };
+            // With HyperCard's addressing, each layer has its own numbers.
+            let found = if self.hc_addressing(id) {
+                on(Some(ObjKind::Card)).or_else(|| on(Some(ObjKind::Background)))
+            } else {
+                on(None)
+            };
+            if let Some(number) = found {
+                return number;
+            }
+        }
         // Stacks, substacks too (SUB-1), count among all the stacks.
         let siblings = match obj.parent {
             Some(parent) if obj.kind != ObjKind::Stack => self.children_of_kind(parent, obj.kind),
@@ -1256,15 +1346,15 @@ impl World {
         self.children_of_kind(card, ObjKind::Background)
     }
 
-    /// Put a shared group on a card: a background behind the card's own
-    /// controls (in front of other backgrounds), any other group in front.
-    pub fn place(&mut self, group: ObjId, card: ObjId) {
+    /// Put a shared group on a card: in front, as the `place` command does, or
+    /// behind the card's own controls (in front of other backgrounds).
+    pub fn place(&mut self, group: ObjId, card: ObjId, in_front: bool) {
         let shown = self.bring_in(card);
         let is_background =
             |w: &World, id: ObjId| w.get(id).is_some_and(|o| o.kind == ObjKind::Background);
         let at = match self.get(card) {
             Some(c) if c.children.contains(&group) => return,
-            Some(c) if is_background(self, group) => c
+            Some(c) if !in_front => c
                 .children
                 .iter()
                 .take_while(|c| is_background(self, **c))
@@ -1338,38 +1428,17 @@ impl World {
     }
 
     /// `set the backgroundBehavior of group "Nav" to true`: it is a background
-    /// from now on, shared, and behind the controls of each card it is on.
+    /// from now on, and shared. It stays at its layer, as in OpenXTalk.
     pub fn set_background(&mut self, group: ObjId, background: bool) -> Result<(), XtError> {
         if background {
             self.set_shared(group, true)?;
         }
-        let kind = if background {
-            ObjKind::Background
-        } else {
-            ObjKind::Group
-        };
-        let Some(g) = self.get_mut(group).filter(|g| g.kind != kind) else {
-            return Ok(());
-        };
-        g.kind = kind;
-        let stack = self.stack_of(group).ok_or_else(gone)?;
-        for card in self.children_of_kind(stack, ObjKind::Card) {
-            let others = |w: &World, c: ObjId| {
-                c != group && w.get(c).is_some_and(|o| o.kind == ObjKind::Background)
+        if let Some(g) = self.get_mut(group) {
+            g.kind = if background {
+                ObjKind::Background
+            } else {
+                ObjKind::Group
             };
-            let Some(c) = self
-                .get(card)
-                .filter(|c| background && c.children.contains(&group))
-            else {
-                continue;
-            };
-            let mut children = c.children.clone();
-            children.retain(|c| *c != group);
-            let at = children.iter().take_while(|c| others(self, **c)).count();
-            children.insert(at, group);
-            if let Some(c) = self.get_mut(card) {
-                c.children = children;
-            }
         }
         Ok(())
     }
