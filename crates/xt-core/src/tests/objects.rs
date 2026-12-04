@@ -1873,3 +1873,101 @@ end try"#);
         ]
     );
 }
+
+#[test]
+fn cards_are_marked_by_a_condition_or_by_finding() {
+    // MRK-3: the condition is about each card in turn, and the current card
+    // is the same afterwards, even when the condition fails.
+    let out = run(r#"create background
+create field "Name" in background 1
+put "Ada Lovelace" into field "Name"
+create card "Two"
+go card "Two"
+put "Grace Hopper" into field "Name"
+create card "Three"
+go card "Three"
+put "Adam Ant" into field "Name"
+go card 2
+on list
+  put empty into t
+  repeat with i = 1 to the number of cards
+    if the marked of card i then put i & space after t
+  end repeat
+  put word 1 to -1 of t & "|" & the number of this card
+  unmark all cards
+end list
+function startsWithA x
+  return char 1 of x is "A"
+end startsWithA
+mark cards where field "Name" contains "a" and the number of this card > 1
+list
+mark all cards where startsWithA(field "Name")
+unmark cards where the short name of this card is "Three"
+list
+try
+  mark cards where nothingLikeThis(field "Name")
+catch e
+  put "failed"
+end try
+list
+mark cards by finding "ada"
+list
+mark cards by finding "love ada" in field "Name"
+list
+mark cards by finding word "ada"
+list
+mark cards by finding string "ant"
+list"#);
+    assert_eq!(
+        out,
+        ["2 3|2", "1|2", "failed", "|2", "1 3|2", "1|2", "1|2", "3|2"]
+    );
+    // Stopped by an error, the next script still starts on the same card.
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    interp
+        .run_source("create card \"Two\"\ngo card 1", &mut host)
+        .unwrap();
+    interp
+        .run_source("mark cards where nothingLikeThis(1)", &mut host)
+        .unwrap_err();
+    interp
+        .run_source("put the number of this card", &mut host)
+        .unwrap();
+    assert_eq!(host.out, ["1"]);
+}
+
+#[test]
+fn a_field_has_scrollbars_and_a_scroll() {
+    // SCL-1 and SCL-2
+    let out = run(r#"create field "F"
+put the vScrollbar of field "F" && the hScrollbar of field "F" && the scroll of field "F"
+set the style of field "F" to "scrolling"
+put the vScrollbar of field "F"
+set the vScrollbar of field "F" to false
+put the vScrollbar of field "F"
+set the script of field "F" to "on scrollbarDrag; put dragged && the vScroll of me; end scrollbarDrag"
+set the scroll of field "F" to 40
+set the scroll of field "F" to 40
+set the hScroll of field "F" to -5
+lock messages
+set the vScroll of field "F" to 12.4
+unlock messages
+put the scroll of field "F" && the hScroll of field "F"
+try
+  set the vScrollbar of field "F" to 3
+catch e
+  put e
+end try"#);
+    assert_eq!(
+        out,
+        [
+            "false false 0",
+            "true",
+            "false",
+            "dragged 40",
+            "12 0",
+            "The vscrollbar must be true or false",
+        ]
+    );
+}

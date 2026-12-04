@@ -2612,25 +2612,7 @@ impl Parser {
             // [in <field>]` (FND-1).
             "find" if !self.is_line_end_at(1) => {
                 self.pos += 1;
-                let mode = match self.word_at(0).map(str::to_lowercase).as_deref() {
-                    Some("whole" | "word" | "words") => FindMode::Whole,
-                    Some("string" | "chars" | "characters") => FindMode::Anywhere,
-                    Some("normal") => FindMode::WordStart,
-                    _ => FindMode::WordStart,
-                };
-                if matches!(
-                    self.word_at(0).map(str::to_lowercase).as_deref(),
-                    Some("whole" | "word" | "words" | "string" | "chars" | "characters" | "normal")
-                ) {
-                    self.pos += 1;
-                }
-                let text = self.parse_expr()?;
-                let field = if self.is_word("in") {
-                    self.pos += 1;
-                    Some(self.parse_object_operand()?)
-                } else {
-                    None
-                };
+                let (mode, text, field) = self.parse_finding()?;
                 Ok(StmtKind::Find { mode, text, field })
             }
             // `beep` or `beep 3` (SND-1).
@@ -2784,14 +2766,28 @@ impl Parser {
             "mark" | "unmark" if !self.is_line_end_at(1) && !self.is_op_at(1, "(") => {
                 self.pos += 1;
                 let on = word == "mark";
-                if self.is_word("all") && self.is_word_at(1, "cards") {
-                    self.pos += 2;
-                    return Ok(StmtKind::MarkAll(on));
-                }
-                if self.is_word("cards") {
-                    return Err(self.err_here(
-                        "libreXTalk can't choose the cards yet: use mark all cards, or mark a card",
-                    ));
+                let all = self.is_word("all");
+                let cards = usize::from(all);
+                if matches!(self.object_kind_at(cards), Some((ObjKind::Card, true))) {
+                    self.pos += cards + 1;
+                    if self.is_word("where") {
+                        self.pos += 1;
+                        return Ok(StmtKind::MarkWhere(on, self.parse_expr()?));
+                    }
+                    if self.is_word("by") && self.is_word_at(1, "finding") {
+                        self.pos += 2;
+                        let (mode, text, field) = self.parse_finding()?;
+                        return Ok(StmtKind::MarkFinding {
+                            on,
+                            mode,
+                            text,
+                            field,
+                        });
+                    }
+                    if all {
+                        return Ok(StmtKind::MarkAll(on));
+                    }
+                    return Err(self.err_here("Expected where or by finding"));
                 }
                 Ok(StmtKind::SetObjProp {
                     prop: "marked".to_string(),
@@ -4495,6 +4491,26 @@ impl Parser {
     }
 
     /// After `of` or `to`: an object, or any expression that holds a reference.
+    /// What `find` and `mark cards by finding` look for: how, the text, and
+    /// the field to look in.
+    fn parse_finding(&mut self) -> Result<(FindMode, Expr, Option<ObjSpec>), XtError> {
+        let mode = match self.word_at(0).map(str::to_lowercase).as_deref() {
+            Some("whole" | "word" | "words") => Some(FindMode::Whole),
+            Some("string" | "chars" | "characters") => Some(FindMode::Anywhere),
+            Some("normal") => Some(FindMode::WordStart),
+            _ => None,
+        };
+        self.pos += usize::from(mode.is_some());
+        let text = self.parse_expr()?;
+        let field = if self.is_word("in") {
+            self.pos += 1;
+            Some(self.parse_object_operand()?)
+        } else {
+            None
+        };
+        Ok((mode.unwrap_or(FindMode::WordStart), text, field))
+    }
+
     fn parse_object_operand(&mut self) -> Result<ObjSpec, XtError> {
         // `the r3 of of grc "x"`: a doubled `of` (TOL-1).
         if self.lenient && self.is_word("of") {

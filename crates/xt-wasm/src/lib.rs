@@ -616,6 +616,23 @@ impl Engine {
         }
     }
 
+    /// The person scrolled a field (SCL-2): `{"ref", "x", "y"}`.
+    pub fn scrolled(&mut self, request: &str) -> String {
+        let result = parse_request(request).and_then(|r| {
+            let num = |k: &str| -> Result<f64, XtError> {
+                field(&r, k)?
+                    .parse::<f64>()
+                    .map_err(|_| XtError::new(format!("The scroll's {k} must be a number")))
+            };
+            self.interp
+                .set_field_scroll(&field(&r, "ref")?, num("x")?, num("y")?)
+        });
+        match result {
+            Ok(()) => self.answer("set", None),
+            Err(e) => self.error(&e),
+        }
+    }
+
     /// The page changed a property, as a field does when someone types
     /// (BKD-2). `request` is JSON: `{"ref": ..., "name": "text", "value":
     /// ...}`; the value may be text or a JSON object or array.
@@ -847,6 +864,12 @@ pub extern "C" fn xt_reply_data() -> i32 {
 #[no_mangle]
 pub extern "C" fn xt_selection() -> i32 {
     call(|engine, text| engine.selection(text))
+}
+
+/// The person scrolled a field: `{"ref", "x", "y"}` (SCL-2).
+#[no_mangle]
+pub extern "C" fn xt_scrolled() -> i32 {
+    call(|engine, text| engine.scrolled(text))
 }
 
 /// After an event: was it left to the page? (EVT-1)

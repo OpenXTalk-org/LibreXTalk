@@ -11,7 +11,7 @@
 import { XtEngine } from "../crates/xt-wasm/js/xt.mjs";
 import { BrowserHost } from "./host.mjs";
 import { canListFonts, detectFonts, listFonts, mayListFonts } from "./fonts.mjs";
-import { describeWindows, findShortcut, renderScreen, measurePart, runInBrowserPart } from "./backend.mjs";
+import { describeWindows, findShortcut, forgetScrolls, renderScreen, measurePart, runInBrowserPart } from "./backend.mjs";
 import { NativeApp } from "./native.mjs";
 import { after } from "./timer.mjs";
 
@@ -122,6 +122,7 @@ export class Screen {
   /** A fresh engine: variables and stacks start over. */
   async newEngine() {
     const engine = await XtEngine.instantiate(this.wasmBytes);
+    forgetScrolls();
     this.host = new BrowserHost(engine, this.ui, this.library);
     this.host.browserParts = runInBrowserPart;
     this.host.measure = (part) => measurePart(this.view, part);
@@ -424,6 +425,8 @@ export class Screen {
       // A click in a field's text: just told to the engine (EVT-5).
       clickChar: (ref, index) => quietly(() => this.host.setClickChar(ref, index)),
       // The person's selection in a field: just told to the engine (SEL-2).
+      // The person scrolled a field: just told to the engine (SCL-2).
+      scrolled: (ref, x, y) => quietly(() => this.host.setFieldScroll(ref, x, y)),
       selection: (ref, start, end) => quietly(() => this.host.setSelection(ref, start, end)),
       // A key in a field: run its handlers, then say whether to type it
       // (EVT-1).

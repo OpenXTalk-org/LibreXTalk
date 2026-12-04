@@ -589,3 +589,11 @@ test("a hidden page's timers are counted by a worker (TMR-6)", async () => {
     Object.assign(globalThis, before);
   }
 });
+
+test("a field's scrollbars show as its properties say (SCL-1)", async () => {
+  const { scrollbarCss } = await import("./backend.mjs");
+  assert.deepEqual(scrollbarCss({}), {});
+  assert.deepEqual(scrollbarCss({ style: "scrolling" }), { overflowY: "scroll", overflowX: "auto" });
+  assert.deepEqual(scrollbarCss({ vscrollbar: "false" }), { overflow: "auto", scrollbarWidth: "none" });
+  assert.deepEqual(scrollbarCss({ vscrollbar: "true", hscrollbar: "false" }), { overflowY: "scroll", overflowX: "hidden" });
+});

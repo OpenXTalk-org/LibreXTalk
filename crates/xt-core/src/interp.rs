@@ -913,6 +913,9 @@ struct Frame {
     /// The default stack to go back to when the handler ends, and the count
     /// of cards shown when it began (WIN-14).
     default_before: Option<(ObjId, u64)>,
+    /// `mark cards where` (MRK-3): the cards still to look at, last first, and
+    /// the card to make current again, whichever way this ends.
+    marking: Option<(Vec<ObjId>, ObjId)>,
 }
 
 /// Where a variable declared outside handlers lives (VAR-2).
@@ -993,6 +996,7 @@ impl Frame {
             text_rules: TextRules::default(),
             copy_back: Vec::new(),
             default_before: None,
+            marking: None,
         }
     }
 }
@@ -3018,6 +3022,14 @@ impl Interpreter {
                         value,
                     };
                     self.push_prop_frame(handler, owner, call)?;
+                } else if matches!(name.as_str(), "scroll" | "vscroll" | "hscroll")
+                    && self.world.get(id).map(|o| o.kind) == Some(ObjKind::Field)
+                {
+                    let before = self.world.field_scroll(id);
+                    self.world.set_prop_value(id, &name, value)?;
+                    if self.world.field_scroll(id) != before && !self.lock_messages {
+                        self.send_message(id, "scrollbarDrag", true)?;
+                    }
                 } else if name == "selected" {
                     let before = self.world.selected.clone();
                     self.world.set_prop_value(id, &name, value)?;
@@ -3036,6 +3048,53 @@ impl Interpreter {
                 let stack = self.container_for(ObjKind::Card, None)?;
                 for card in self.numbered(stack, ObjKind::Card, None) {
                     self.world.set_prop(card, "marked", &bool_text(on))?;
+                }
+            }
+            Op::MarkStart => {
+                let stack = self.container_for(ObjKind::Card, None)?;
+                let mut cards = self.numbered(stack, ObjKind::Card, None);
+                cards.reverse();
+                let back = self.current_card_or_err()?;
+                self.frame_mut().marking = Some((cards, back));
+            }
+            Op::MarkNext => {
+                let next = self.frame_mut().marking.as_mut().and_then(|m| m.0.pop());
+                match next {
+                    Some(card) => self.world.visit(card),
+                    None => {
+                        let marking = self.frame_mut().marking.take();
+                        self.end_marking(marking);
+                    }
+                }
+                self.push(bool_text(next.is_some()));
+            }
+            Op::MarkThis(on) => {
+                let card = self.current_card_or_err()?;
+                self.world.set_prop(card, "marked", &bool_text(on))?;
+            }
+            Op::MarkFinding { on, mode, in_field } => {
+                let only = if in_field {
+                    let reference = self.pop()?;
+                    let f = self.world.lookup_ref(&reference)?;
+                    self.require_field(f)?;
+                    Some(f)
+                } else {
+                    None
+                };
+                let text = self.pop()?.to_lowercase();
+                // `find`'s usual way wants each word, anywhere on the card.
+                let needles: Vec<Vec<char>> = if mode == FindMode::WordStart {
+                    text.split_whitespace()
+                        .map(|w| w.chars().collect())
+                        .collect()
+                } else {
+                    vec![text.chars().collect()]
+                };
+                let stack = self.container_for(ObjKind::Card, None)?;
+                for card in self.numbered(stack, ObjKind::Card, None) {
+                    if self.card_has(card, &needles, mode, only) {
+                        self.world.set_prop(card, "marked", &bool_text(on))?;
+                    }
                 }
             }
             Op::CountObjs {
@@ -3574,6 +3633,8 @@ impl Interpreter {
             Some(entry) => entry,
             None => return false,
         };
+        let marking = self.frames[index].marking.take();
+        self.end_marking(marking);
         let frame = &mut self.frames[index];
         frame.stack.truncate(entry.depth);
         frame.pc = entry.catch_at;
@@ -5519,6 +5580,13 @@ impl Interpreter {
     /// The person selected text in a field (SEL-2): characters `start` to
     /// `end`, counted from 0, `end` not included (an insertion point when
     /// they are equal).
+    pub fn set_field_scroll(&mut self, reference: &str, x: f64, y: f64) -> Result<(), XtError> {
+        let id = self.world.lookup_ref(reference)?;
+        self.require_field(id)?;
+        self.world.person_scrolled(id, x, y);
+        Ok(())
+    }
+
     pub fn set_selection(
         &mut self,
         reference: &str,
@@ -5623,6 +5691,37 @@ impl Interpreter {
         search(fields[first], offset, usize::MAX)
             .or_else(|| (1..n).find_map(|k| search(fields[(first + k) % n], 0, usize::MAX)))
             .or_else(|| search(fields[first], 0, offset))
+    }
+
+    /// Does a card have all of these in its fields, or in one (MRK-4)?
+    fn card_has(
+        &self,
+        card: ObjId,
+        needles: &[Vec<char>],
+        mode: FindMode,
+        only: Option<ObjId>,
+    ) -> bool {
+        let texts: Vec<Vec<char>> = self
+            .fields_of(card)
+            .into_iter()
+            .filter(|f| only.is_none_or(|o| o == *f))
+            .map(|f| self.world.text_on(f, card).to_lowercase().chars().collect())
+            .collect();
+        let found = |needle: &Vec<char>| {
+            texts.iter().any(|text| {
+                (0..text.len()).any(|at| {
+                    text[at..].starts_with(needle) && matches_at(text, at, needle.len(), mode)
+                })
+            })
+        };
+        needles.iter().any(|n| !n.is_empty()) && needles.iter().all(found)
+    }
+
+    /// `mark cards where` is over (MRK-3), or was stopped by an error.
+    fn end_marking(&mut self, marking: Option<(Vec<ObjId>, ObjId)>) {
+        if let Some((_, back)) = marking.filter(|m| self.world.get(m.1).is_some()) {
+            self.world.visit(back);
+        }
     }
 
     /// The fields on a card in order: the background's, then the card's
@@ -6477,6 +6576,10 @@ impl Interpreter {
                 item.set("selection", Value::from(format!("{a},{b}")));
             }
         }
+        // Where a script scrolled a field to (SCL-2).
+        if let Some((x, y, n)) = self.world.scrolled_by_script(id) {
+            item.set("scroll", Value::from(format!("{x},{y},{n}")));
+        }
         // Selected as an object (SEL-8): the backend draws its outline.
         if self.world.selected.contains(&id) {
             item.set("selected", Value::from("true"));
@@ -6709,6 +6812,8 @@ impl Interpreter {
     /// variables it borrowed back to the frame below, whichever way it ends.
     fn pop_frame(&mut self) -> Option<Frame> {
         let mut frame = self.frames.pop()?;
+        let marking = frame.marking.take();
+        self.end_marking(marking);
         // If the handler went to a card, that stays (observed in OpenXTalk).
         if let Some((stack, shows)) = frame.default_before {
             if self.world.shows == shows && self.world.get(stack).is_some() {
