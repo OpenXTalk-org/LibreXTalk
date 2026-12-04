@@ -2974,6 +2974,12 @@ impl Interpreter {
                     self.world.set_prop_value(id, &name, value)?;
                 }
             }
+            Op::MarkAll(on) => {
+                let stack = self.container_for(ObjKind::Card, None)?;
+                for card in self.numbered(stack, ObjKind::Card, None) {
+                    self.world.set_prop(card, "marked", &bool_text(on))?;
+                }
+            }
             Op::CountObjs {
                 kind,
                 has_of,
@@ -3387,8 +3393,19 @@ impl Interpreter {
             }
             Op::Pass(name) => self.pass_message(&name)?,
             Op::PutObject(placement) => {
-                let text = self.pop()?;
-                let value = self.pop()?;
+                let mut text = self.pop()?;
+                let mut value = self.pop()?;
+                let mut placement = placement;
+                // `put "x" into the clickLine`: a line or characters of a
+                // field, as `the clickLine` names them (EVT-6).
+                if let Some((kind, sel, field)) = chunk_of_field(&text) {
+                    let id = self.world.lookup_ref(&field)?;
+                    self.require_text(id)?;
+                    let old = self.world.get_prop(id, "text")?;
+                    value = chunk::put(&old, &[(kind, sel)], placement, &value, ",", 0)?;
+                    placement = Placement::Into;
+                    text = field;
+                }
                 let id = self.world.lookup_ref(&text)?;
                 self.require_text(id)?;
                 let old = self.world.get_prop(id, "text")?;
@@ -4649,6 +4666,18 @@ impl Interpreter {
                     }
                 };
                 describe = "there".to_string();
+                // From a card that isn't marked, the next one after it (MRK-1).
+                if let Some(here) = current.filter(|c| part.is_some() && !list.contains(c)) {
+                    let stack = self.world.stack_of(here).unwrap_or(here);
+                    let all = self.numbered(stack, kind, None);
+                    let place = |c: &ObjId| all.iter().position(|x| x == c);
+                    let before = list.iter().filter(|c| place(c) < place(&here)).count();
+                    return match (shape, n) {
+                        (_, 0) => Err(XtError::new(format!("There is no {called} {describe}"))),
+                        (ObjShape::Next, _) => Ok(list[before % n]),
+                        _ => Ok(list[(before + n - 1) % n]),
+                    };
+                }
                 match current.and_then(|c| list.iter().position(|x| *x == c)) {
                     Some(pos) if n > 0 => {
                         let index = if matches!(shape, ObjShape::Next) {
@@ -5069,11 +5098,20 @@ impl Interpreter {
         for (id, text) in scripts {
             if let Err(e) = self.set_script(id, &text) {
                 if tree.imported {
+                    // OpenXTalk ignores lines outside the handlers, so a
+                    // script that has some still runs (OXT-15).
+                    let ran = self.set_script(id, &handlers_only(&text)).is_ok();
                     // OXT-6: keep the text, note why it doesn't run yet.
                     let which = self.world.name_form(id, "name").unwrap_or_default();
                     if let Some(obj) = self.world.get_mut(id) {
                         obj.props
                             .insert("script".to_string(), Value::from(text.as_str()));
+                    }
+                    if ran {
+                        notes.push(format!(
+                            "Lines outside the handlers of {which}'s script are ignored, as in OpenXTalk"
+                        ));
+                        continue;
                     }
                     notes.push(format!(
                         "The script of {which} doesn't run in libreXTalk yet; its text was kept ({})",
@@ -8212,6 +8250,51 @@ fn passes_type(check: TypeCheck, text: &str) -> bool {
 
 fn parse_num(s: &str) -> Option<f64> {
     s.trim().parse::<f64>().ok().filter(|n| n.is_finite())
+}
+
+/// A script with the lines outside its handlers emptied, so that the others
+/// keep their numbers (OXT-15).
+fn handlers_only(text: &str) -> String {
+    let mut open: Option<String> = None;
+    let mut lines = Vec::new();
+    for line in text.lines() {
+        let mut words = line.split_whitespace().map(str::to_lowercase);
+        let mut first = words.next().unwrap_or_default();
+        if first == "private" {
+            first = words.next().unwrap_or_default();
+        }
+        let name = words.next().unwrap_or_default();
+        let ends = first == "end" && open.as_ref() == Some(&name);
+        let starts = ["on", "function", "command", "getprop", "setprop"].contains(&first.as_str());
+        if open.is_none() && starts {
+            open = Some(name);
+        }
+        let declares = ["local", "global", "constant"].contains(&first.as_str());
+        let keep = open.is_some() || declares || first.starts_with(['#', '-', '/']);
+        lines.push(if keep { line } else { "" });
+        if ends {
+            open = None;
+        }
+    }
+    lines.join("\n")
+}
+
+/// `line 2 of field 1` and `char 3 to 5 of field 1`, as `the clickLine` and
+/// `the selectedChunk` write them: the chunk, and the field's name.
+fn chunk_of_field(text: &str) -> Option<(ChunkKind, Selector, String)> {
+    let (chunk, field) = text.split_once(" of ")?;
+    let words: Vec<&str> = chunk.split(' ').collect();
+    let kind = match *words.first()? {
+        "line" => ChunkKind::Line,
+        "char" => ChunkKind::Char,
+        _ => return None,
+    };
+    let sel = match words[1..] {
+        [a] => Selector::Index(a.parse().ok()?),
+        [a, "to", b] => Selector::Range(a.parse().ok()?, b.parse().ok()?),
+        _ => return None,
+    };
+    Some((kind, sel, field.to_string()))
 }
 
 /// A string is numeric if it parses as a finite number (spec VAL-2).

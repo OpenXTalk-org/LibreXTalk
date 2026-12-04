@@ -7393,6 +7393,23 @@ fn an_imported_stack_keeps_scripts_it_cant_compile_and_notes_them() {
 }
 
 #[test]
+fn lines_outside_an_imported_script_s_handlers_are_ignored() {
+    // OXT-15, as in OpenXTalk: the handlers run, and the text is whole.
+    let mut interp = Interpreter::new();
+    let mut tree = interp.export_stack("stack id 1").unwrap();
+    tree.imported = true;
+    tree.id = 77;
+    tree.script =
+        "NULL VALUE\n#on closeWindow\n  save\nend closeWindow\non hello\n  put \"hi\"\nend hello"
+            .to_string();
+    let reference = interp.import_stack(&tree).unwrap();
+    let mut host = Capture::default();
+    let script = format!("send \"hello\" to {reference}\nput line 1 of the script of {reference}");
+    interp.run_source(&script, &mut host).unwrap();
+    assert_eq!(host.out, vec!["hi", "NULL VALUE"]);
+}
+
+#[test]
 fn livecode_forms_bare_object_names_answer_icons_and_there_is() {
     // OBJ-19: a bare word names an object (its own name when it isn't a
     // variable, a variable's value when it is).
@@ -8444,6 +8461,15 @@ fn the_click_in_a_field() {
             "green pear"
         ]
     );
+    // EVT-6: what the click names can be changed.
+    host.out.clear();
+    interp
+        .run_source(
+            "put \"plum\" into the clickChunk\nput \"> \" before the clickLine\nput field 1",
+            &mut host,
+        )
+        .unwrap();
+    assert_eq!(host.out, vec!["red apple\n> green plum"]);
     // A click elsewhere forgets it.
     interp.set_click(9, 9);
     host.out.clear();
@@ -10458,4 +10484,119 @@ put the short name of this card
 go card 4 - 1
 put the short name of this card");
     assert_eq!(out, ["3 1", "one!", "MetaCard", "Two", "Three"]);
+}
+
+#[test]
+fn marked_cards_are_a_kind_of_card() {
+    // MRK-1, MRK-2
+    let out = run("create card \"Two\"
+create card \"Three\"
+create card \"Four\"
+put the number of marked cards
+mark card \"Two\"
+mark this card
+unmark card 1
+put the number of marked cards && the short name of first marked card && the short name of last marked card
+go to first marked card
+go next marked card
+put the short name of this card
+go card 3
+go next marked card
+put the short name of this card
+go card 3
+go previous marked card
+put the short name of this card && the short name of marked card 2
+unmark all cards
+put the number of marked cards
+mark all cards
+put the number of marked cards && the marked of card 1");
+    assert_eq!(
+        out,
+        ["0", "2 Two Four", "Four", "Four", "Two Four", "0", "4 true"]
+    );
+    let none = run_err("go next marked card");
+    assert!(
+        none.message.contains("There is no marked card"),
+        "{}",
+        none.message
+    );
+}
+
+#[test]
+fn an_else_if_on_one_line_may_end_the_if() {
+    // CTL-18: both ways work, OpenXTalk's without `end if` and ours with.
+    let out = run("function nuts x, u
+  if x < 0 then return \"NA\"
+  else
+    if u is \"points\" then
+      return x
+    else if u is \"cms\" then return x * 2
+  else if u is \"inches\" then return x * 3
+end if
+end nuts
+on ours x
+  if x is 1 then
+    put \"one\"
+  else if x is 2 then put \"two\"
+  end if
+  put \"after\"
+end ours x
+on theirs x
+  if x is 1 then
+    put \"one\"
+  else if x is 2 then put \"two\"
+  put \"after\"
+end theirs
+on nested x
+  if x is 1 then
+    put \"one\"
+  else if x is 2 then
+    if 1 is 2 then
+      put \"no\"
+    else put \"two\"
+  end if
+end nested
+put nuts(-1, \"cms\") && nuts(4, \"points\") && nuts(4, \"cms\") && nuts(4, \"inches\")
+ours 2
+theirs 2
+theirs 3
+nested 2");
+    assert_eq!(
+        out,
+        ["NA 4 8 12", "two", "after", "two", "after", "after", "two"]
+    );
+}
+
+#[test]
+fn more_forms_from_old_stacks() {
+    // Each compiles in OpenXTalk.
+    let out = run("create button \"B\"
+put short name of button 1 into x
+put 7 into a[short name of btn 1]
+put x && a[\"B\"] && \"<\" & short name of btn 1 & \">\"
+put \"a-b\" into t
+replace \"-\" with \"+\" on t
+put t
+set the loc of this wd to 100,100
+put the loc of window 1
+put 2 into k[1]
+put line k[1] of \"x\" & return & \"y\" into z
+put \"a,b\" into w
+put the number words in \"a b c\" && item k[1] of w
+set the wide of btn 1 to 30
+set the width of btn 1 to wide of btn 1
+put the width of btn 1");
+    assert_eq!(out, ["B 7 <B>", "a+b", "100,100", "3 b", "30"]);
+    // PRN-1: a script that prints compiles, and says so where it prints.
+    let out = run("on f x
+  if x then print this card from 1,2 to 3,4 else put \"ok\"
+  if x then answer page setup
+end f
+f false
+try
+  f true
+catch e
+  put e
+end try");
+    assert_eq!(out, ["ok", "libreXTalk can't print yet"]);
 }
