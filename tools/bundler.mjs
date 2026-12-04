@@ -22,6 +22,7 @@ export const at = (p) => resolve(root, p);
 export const MODULES = [
   "crates/xt-wasm/js/xt.mjs",
   "web/library.mjs",
+  "web/timer.mjs",
   "web/host.mjs",
   "web/ui.mjs",
   "web/fonts.mjs",

@@ -13,6 +13,7 @@ import { BrowserHost } from "./host.mjs";
 import { canListFonts, detectFonts, listFonts, mayListFonts } from "./fonts.mjs";
 import { describeWindows, findShortcut, renderScreen, measurePart, runInBrowserPart } from "./backend.mjs";
 import { NativeApp } from "./native.mjs";
+import { after } from "./timer.mjs";
 
 /**
  * The CSS system colors that carry the person's real system choices: the
@@ -146,9 +147,10 @@ export class Screen {
   /** After every run: redraw, and wake up for the next timer (TMR-2). */
   #afterRun() {
     this.show();
-    clearTimeout(this.timer);
+    this.timer?.();
+    this.timer = null;
     const ms = this.host?.idleMs;
-    if (ms != null) this.timer = setTimeout(() => this.enqueue(() => this.host.tick()), Math.max(0, ms));
+    if (ms != null) this.timer = after(Math.max(0, ms), () => this.enqueue(() => this.host.tick()));
   }
 
   /**

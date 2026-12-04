@@ -563,3 +563,29 @@ test("a scrolled window shows its card from that point (WIN-15), and frames are 
   assert.deepEqual(frameInfo({ windows: { 1: w } }), { "frame.stack 1": "1,31,1,1" });
   assert.deepEqual(frameInfo({ windows: { 1: { ...w, decorations: "" } } }, "stack 1", { frame: "0,28,0,0" }), { "frame.stack 1": "0,28,0,0" });
 });
+
+test("a hidden page's timers are counted by a worker (TMR-6)", async () => {
+  const { after } = await import("./timer.mjs");
+  const before = { document: globalThis.document, Worker: globalThis.Worker };
+  const asked = [];
+  globalThis.document = { hidden: true };
+  globalThis.Worker = class {
+    postMessage([id, ms]) {
+      asked.push(ms);
+      setTimeout(() => this.onmessage({ data: id }), 5);
+    }
+  };
+  try {
+    const ran = [];
+    const cancel = after(60000, () => ran.push("cancelled"));
+    cancel();
+    // Long before the page's own timer would.
+    await new Promise((r) => after(50000, r));
+    assert.deepEqual([asked, ran], [[60000, 50000], []]);
+    globalThis.document.hidden = false;
+    await new Promise((r) => after(1, r));
+    assert.equal(asked.length, 2, "a page that shows uses its own timers");
+  } finally {
+    Object.assign(globalThis, before);
+  }
+});
