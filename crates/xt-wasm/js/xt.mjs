@@ -218,6 +218,11 @@ export class XtEngine {
     return Object.values(answer.places ?? {}).map((p) => Object.values(p));
   }
 
+  /** An image's SVG drawn as a PNG (DRW-4): { src, width, height, png }. */
+  setPixels(ref, data) {
+    return this.#call("xt_pixels", JSON.stringify({ ref, ...data }));
+  }
+
   /** A click landed in a field's text, before character `index` (EVT-5). */
   setClickChar(ref, index) {
     return this.#call("xt_click_char", JSON.stringify({ ref, char: index }));

@@ -1087,8 +1087,8 @@ fn an_image_takes_svg_as_livecode_scripts_write_it() {
 create image "Dot"
 put "<svg viewBox='0 0 9 9'><title>é</title></svg>" into tSVG
 set the text of image "Dot" to drawingSvgCompile(tSVG)
-put textDecode(the text of image "Dot")
-put drawingSvgCompile(drawingSvgCompile(tSVG)) is the text of image "Dot"
+put the svgXML of image "Dot"
+put drawingSvgCompile(drawingSvgCompile(tSVG)) is drawingSvgCompile(tSVG)
 "#;
     interp.run_source(script, &mut host).unwrap();
     assert_eq!(
@@ -1106,6 +1106,70 @@ put drawingSvgCompile(drawingSvgCompile(tSVG)) is the text of image "Dot"
     );
     let err = run_err("put drawingSvgCompile(\"<p>No</p>\")");
     assert!(err.message.contains("not SVG"), "{}", err.message);
+}
+
+#[test]
+fn an_image_has_svg_and_its_pixels() {
+    // DRW-3, DRW-4
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    let script = r#"
+create image "Dot"
+set the rect of image "Dot" to "0,0,20,10"
+set the svgXML of image "Dot" to "<svg viewBox='0 0 9 9'/>"
+put the svgXML of image "Dot"
+put the text of image "Dot" is empty
+"#;
+    interp.run_source(script, &mut host).unwrap();
+    assert_eq!(host.out, vec!["<svg viewBox='0 0 9 9'/>", "true"]);
+
+    // What the backend is asked to draw.
+    let asked = |interp: &Interpreter| {
+        let view = interp.view().unwrap();
+        crate::json::to_json(&view, crate::json::Layout::Minified, None).contains("\"draw\":")
+    };
+    assert!(asked(&interp));
+    let image = "image id 3 of stack id 1";
+    let src = {
+        let svg = Value::from("<svg viewBox='0 0 9 9'/>");
+        let data = crate::svg::compile(&svg).unwrap();
+        let coded: String = crate::base64::encode(&data.bytes());
+        format!("data:image/svg+xml;base64,{}", coded.replace('\n', ""))
+    };
+    // Pixels of another size, or of another picture, are out of date.
+    let png = || b"\x89PNG\r\n\x1a\n".to_vec();
+    interp.set_pixels(image, &src, (30.0, 10.0), png()).unwrap();
+    interp
+        .set_pixels(image, "other", (20.0, 10.0), png())
+        .unwrap();
+    assert!(asked(&interp));
+    interp.set_pixels(image, &src, (20.0, 10.0), png()).unwrap();
+    assert!(!asked(&interp));
+
+    host.out.clear();
+    let script = r#"
+put the number of bytes in the text of image "Dot"
+set the loc of image "Dot" to 50,50
+put the text of image "Dot" is empty
+get the properties of image "Dot"
+set the properties of image "Dot" to it
+put the svgXML of image "Dot" is empty
+set the width of image "Dot" to 40
+put the text of image "Dot" is empty
+"#;
+    interp.run_source(script, &mut host).unwrap();
+    assert_eq!(host.out, vec!["8", "false", "false", "true"]);
+    assert!(asked(&interp), "a new size is drawn again");
+
+    // An image has one picture.
+    host.out.clear();
+    let script = format!(
+        "set the text of image \"Dot\" to base64Decode(\"{PNG_1X1}\")\nput the svgXML of image \"Dot\" is empty"
+    );
+    interp.run_source(&script, &mut host).unwrap();
+    assert_eq!(host.out, vec!["true"]);
+    let err = run_err("create image \"I\"\nset the svgXML of image \"I\" to \"hello\"");
+    assert!(err.message.contains("must be SVG"), "{}", err.message);
 }
 
 #[test]

@@ -213,7 +213,7 @@ on blink pTimes
   if pTimes > 1 then send "blink" && pTimes - 1 to button "Blink" in 10 ticks
 end blink
 
--- SVG goes into an image as text, here with circles in any place and color.
+-- An image draws its svgXML, here with circles in any place and color.
 on drawPicture
   put "<svg viewBox='0 0 100 100'>" into tSVG
   repeat 6 times
@@ -221,7 +221,7 @@ on drawPicture
     put " fill='rgb(" & random(255) & comma & random(255) & comma & random(255) & ")'/>" after tSVG
   end repeat
   put "</svg>" after tSVG
-  set the text of image "Drawing" to drawingSvgCompile(tSVG)
+  set the svgXML of image "Drawing" to tSVG
 end drawPicture
 
 on lookLight

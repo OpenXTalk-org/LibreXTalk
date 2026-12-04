@@ -429,6 +429,8 @@ export class Screen {
         const at = { ...extra, sx: extra.sx + left, sy: extra.sy + top };
         return quietly(() => this.host.setPointer(x, y, down, click, at));
       },
+      // An image's SVG as pixels (DRW-4): just told to the engine.
+      pixels: (ref, data) => quietly(() => this.host.setPixels(ref, data)),
       // A click in a field's text: just told to the engine (EVT-5).
       clickChar: (ref, index) => quietly(() => this.host.setClickChar(ref, index)),
       // The person's selection in a field: just told to the engine (SEL-2).

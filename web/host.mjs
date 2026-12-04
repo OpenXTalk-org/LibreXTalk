@@ -101,6 +101,11 @@ export class BrowserHost {
     return this.engine.editPreview(op, ref, data);
   }
 
+  /** An image's SVG drawn as a PNG (DRW-4). */
+  setPixels(ref, data) {
+    return this.engine.setPixels(ref, data);
+  }
+
   /** A click in a field's text, before character `index` (EVT-5). */
   setClickChar(ref, index) {
     return this.engine.setClickChar(ref, index);

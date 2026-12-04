@@ -604,6 +604,26 @@ impl Engine {
         }
     }
 
+    /// An image's SVG, drawn as a PNG (DRW-4): `{"ref", "src", "width",
+    /// "height", "png"}`, the PNG in base64.
+    pub fn pixels(&mut self, request: &str) -> String {
+        let result = parse_request(request).and_then(|r| {
+            let num = |k: &str| {
+                field(&r, k)?
+                    .parse::<f64>()
+                    .map_err(|_| XtError::new(format!("The {k} must be a number")))
+            };
+            let size = (num("width")?, num("height")?);
+            let png = xt_core::base64::decode(&field(&r, "png")?)?;
+            self.interp
+                .set_pixels(&field(&r, "ref")?, &field(&r, "src")?, size, png)
+        });
+        match result {
+            Ok(()) => self.answer("set", None),
+            Err(e) => self.error(&e),
+        }
+    }
+
     /// A click landed in a field's text (EVT-5): `{"ref", "char"}`, the
     /// character it came before, counted from 0.
     pub fn click_char(&mut self, request: &str) -> String {
@@ -954,6 +974,12 @@ pub extern "C" fn xt_pointer() -> i32 {
 #[no_mangle]
 pub extern "C" fn xt_edit() -> i32 {
     call(|engine, text| engine.edit(text))
+}
+
+/// An image's SVG as pixels (DRW-4): see `Engine::pixels`.
+#[no_mangle]
+pub extern "C" fn xt_pixels() -> i32 {
+    call(|engine, text| engine.pixels(text))
 }
 
 /// A click in a field's text: the input is `{"ref", "char"}` (EVT-5).

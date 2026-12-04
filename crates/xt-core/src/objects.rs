@@ -440,6 +440,11 @@ fn is_color_prop(kind: ObjKind, key: &str) -> bool {
     has_colors(kind) && COLOR_PROPS.contains(&key)
 }
 
+/// The properties that hold an image's picture (BIN-8, DRW-3).
+fn is_picture(kind: ObjKind, key: &str) -> bool {
+    kind == ObjKind::Image && matches!(key, "text" | "svgxml")
+}
+
 /// Cards take their size from the stack, and resource objects are not drawn,
 /// so neither has a rect.
 fn has_rect(kind: ObjKind) -> bool {
@@ -2799,10 +2804,13 @@ impl World {
         if let Some(decl) = self.declared(id, &key) {
             check_type(&decl, &value)?;
         }
+        if is_picture(kind, &key) && value.is_data() {
+            return self.set_picture(id, &key, value);
+        }
         // Binary data stays binary in custom properties and in an image's
         // text (BIN-8); a built-in text property takes it as text.
         if value.is_data() {
-            if self.kinds.is_builtin(kind, &key) && !(kind == ObjKind::Image && key == "text") {
+            if self.kinds.is_builtin(kind, &key) {
                 return self.set_prop(id, name, value.text());
             }
             if let Some(obj) = self.get_mut(id) {
@@ -2823,6 +2831,42 @@ impl World {
             obj.props.insert(key, value);
         }
         Ok(())
+    }
+
+    /// An image's `text` (a picture file's bytes) or `svgXML` (DRW-3). An
+    /// image has one picture, so setting either replaces the other. SVG set
+    /// as the text becomes the svgXML, so scripts written for LiveCode's
+    /// `drawingSvgCompile` work unchanged.
+    fn set_picture(&mut self, id: ObjId, key: &str, value: Value) -> Result<(), XtError> {
+        let svg = if value.is_data() {
+            // SVG in another encoding than UTF-8 stays as its bytes.
+            String::from_utf8(value.bytes().to_vec()).ok()
+        } else {
+            Some(value.text().to_string())
+        };
+        let svg = svg.filter(|s| crate::svg::root(s.as_bytes()).is_some());
+        let empty = value.bytes().is_empty();
+        if key == "svgxml" && svg.is_none() && !empty {
+            return Err(XtError::new("The svgXML of an image must be SVG"));
+        }
+        let obj = self.get_mut(id).ok_or_else(gone)?;
+        obj.props.remove("text");
+        obj.props.remove("svgxml");
+        if let Some(svg) = svg {
+            let svg = svg.trim_start_matches('\u{feff}');
+            obj.props.insert("svgxml".to_string(), Value::from(svg));
+        } else if !empty {
+            obj.props.insert("text".to_string(), value);
+        }
+        Ok(())
+    }
+
+    /// Has this image SVG whose pixels haven't been drawn yet (DRW-4)?
+    pub fn needs_pixels(&self, id: ObjId) -> bool {
+        self.get(id).is_some_and(|o| {
+            let has = |k: &str| o.props.get(k).is_some_and(|v| !v.bytes().is_empty());
+            o.kind == ObjKind::Image && has("svgxml") && !has("text")
+        })
     }
 
     /// `the properties of` an object, as an array (PRP-2): every stored
@@ -2940,6 +2984,9 @@ impl World {
             return Err(XtError::new(format!(
                 "The {key} of an object can't be changed"
             )));
+        }
+        if is_picture(kind, &key) {
+            return self.set_picture(id, &key, Value::from(value));
         }
         if key == "layer" && has_layer(kind) {
             return self.set_layer(id, value);
@@ -3105,6 +3152,15 @@ impl World {
             if let Some(obj) = self.get_mut(id) {
                 obj.props
                     .insert("rect".to_string(), Value::from(format_rect(updated)));
+            }
+            // An SVG picture is drawn again at its new size (DRW-4).
+            let size = |r: [f64; 4]| (r[2] - r[0], r[3] - r[1]);
+            if kind == ObjKind::Image && size(updated) != size(current) {
+                if let Some(obj) = self.get_mut(id) {
+                    if obj.props.contains_key("svgxml") {
+                        obj.props.remove("text");
+                    }
+                }
             }
             // Moving a group moves what it holds (OBJ-18): its parts shift
             // by as much as its top left did. Resizing it moves nothing.
