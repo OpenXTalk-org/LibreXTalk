@@ -148,6 +148,12 @@
   A field that never set its scrollbars shows one when its text needs it, unlike OpenXTalk, so text in older stacks stays reachable.
   The page keeps each field's place across redraws.
   An imported field's own scrollbars become these properties; those of fields inside groups are still read as controls, and groups don't scroll.
+- **Grouping and copying (GRP-1, GRP-2, CPY-1 to CPY-3, 2026-12-04):**
+  `group`, `ungroup`, `clone`, `copy`, `cut`, `paste`, and `the clipboard`.
+  A copy is the tree that saving makes (`World::copied`), put back with new ids (`World::add_copy`).
+  A card copied within its stack shows the same shared groups; in another stack it gets copies of them.
+  The clipboard is the engine's own and holds objects only; text and the system's clipboard come next.
+  Assumed, not observed in OpenXTalk: where a cloned card goes, and that `group` and `ungroup` without an object select the result.
 - **Geometry, our own format (maintainer, 2026-12-04; planned):** libreXTalk will have one geometry property of its own, free to go beyond OpenXTalk's.
   Importing a stack turns `cREVGeometry` into it, and a later exporter for OpenXTalk, LiveCode, and Revolution turns what they can express back, with a note for what they can't.
   Scripts that read or set `cREVGeometry` must still work, and settings ours doesn't know are kept for the way back.

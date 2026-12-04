@@ -1971,3 +1971,124 @@ end try"#);
         ]
     );
 }
+
+#[test]
+fn controls_are_grouped_and_ungrouped() {
+    // GRP-1, GRP-2
+    let out = run(r#"create button "A"
+create button "B"
+create button "C"
+create button "D"
+set the rect of button "A" to "10,10,50,30"
+set the rect of button "C" to "100,60,150,80"
+group button "C" and button "A"
+set the name of it to "Both"
+put the short name of button 1 of group "Both" && the rect of group "Both"
+put the layer of group "Both" && the layer of button "B" && the number of buttons of group "Both"
+try
+  group button "A" and button "B"
+catch e
+  put "apart"
+end try
+ungroup group "Both"
+put there is a group "Both" && the short name of the owner of button "A" is the short name of this card
+select button "A" and button "B"
+group
+put the number of lines of the selectedObjects && word 1 of the selectedObject
+ungroup
+put the number of lines of the selectedObjects && the number of groups
+-- A shared group's controls stay on this card, with its texts.
+create field "F"
+group field "F"
+set the name of it to "Shared"
+set the sharedBehavior of group "Shared" to true
+put "one" into field "F"
+create card "Two"
+place group "Shared" of card 1 onto card "Two"
+put "two" into field "F"
+ungroup group "Shared"
+put field "F" && the number of fields of card 1
+go card 1
+save this stack as "x.xtstack.html""#);
+    assert_eq!(
+        out,
+        [
+            "A 6,6,154,84",
+            "2 1 2",
+            "apart",
+            "false",
+            "1 group",
+            "2 0",
+            "two 0"
+        ]
+    );
+}
+
+#[test]
+fn objects_are_cloned_copied_and_pasted() {
+    // CPY-1, CPY-2, CPY-3
+    let out = run(r#"create button "A"
+set the rect of button "A" to "10,10,50,30"
+set the script of button "A" to "on hi; put the short name of me; end hi"
+clone button "A" as "B"
+put the short name of it && the rect of it && the number of buttons
+send "hi" to button "B"
+clone invisible button "A"
+put the visible of it && the short name of it
+delete it
+put the clipboard
+create card "Two"
+go card 1
+copy button "A" to card 2
+put the number of buttons of card 2 && the clipboard
+select button "A" of card 1 and button "B" of card 1
+copy
+put the clipboard
+go card 2
+paste
+put the number of buttons && the number of lines of the selectedObjects && the number of buttons of card 1
+cut button "B"
+put the number of buttons
+paste
+put the number of buttons && the short name of the selectedObject
+-- A background's field, alone and with its card.
+go card 1
+create background "Back"
+create field "F" in background "Back"
+put "here" into field "F"
+copy field "F" to card 2
+put field "F" of card 2
+clone this card as "Again"
+put the short name of this card && the number of this card && field "F" && the number of backgrounds
+put "new" into field "F"
+go card 1
+put field "F"
+create stack "Other"
+copy card 1 of stack 1 to stack "Other"
+go it
+put the number of cards && field "F" && the number of buttons && the number of backgrounds
+clone stack "Other"
+put the short name of this stack && the number of cards
+copy"#
+    .trim_end_matches("\ncopy"));
+    assert_eq!(
+        out,
+        [
+            "B 42,42,82,62 2",
+            "B",
+            "false A",
+            "empty",
+            "1 empty",
+            "objects",
+            "3 2 2",
+            "2",
+            "3 B",
+            "here",
+            "Again 2 here 1",
+            "here",
+            "2 here 2 1",
+            "Copy of Other 2"
+        ]
+    );
+    assert!(run_err("copy").message.contains("No objects are selected"));
+}

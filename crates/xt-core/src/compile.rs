@@ -192,6 +192,24 @@ pub enum Op {
     },
     /// Select this many objects, whose references are on the stack.
     SelectObjects(usize),
+    /// Pop this many references and group them (GRP-1).
+    Group(usize),
+    Ungroup {
+        given: bool,
+    },
+    /// Pop the name, if any, and the object; push messages for `SendOpening`.
+    CloneObj {
+        invisible: bool,
+        named: bool,
+    },
+    /// Pop the place, if any, and the object, if any.
+    CopyObj {
+        given: bool,
+        to: bool,
+        cut: bool,
+    },
+    /// Push messages for `SendOpening`.
+    Paste,
     /// A socket command (SCK-1): its values are on the stack in the order
     /// the statement gives them. A read without a message pushes the data.
     /// A file, process, or standard stream command (STR-1 to STR-5).
@@ -1092,6 +1110,49 @@ impl Compiler {
                         self.emit(Op::SendLater(*unit));
                     }
                 }
+            }
+            StmtKind::Group(objects) => {
+                for object in objects {
+                    self.obj_spec(object);
+                }
+                self.emit(Op::Group(objects.len()));
+            }
+            StmtKind::Ungroup(group) => {
+                if let Some(g) = group {
+                    self.obj_spec(g);
+                }
+                self.emit(Op::Ungroup {
+                    given: group.is_some(),
+                });
+            }
+            StmtKind::CloneObj {
+                object,
+                invisible,
+                name,
+            } => {
+                self.obj_spec(object);
+                if let Some(n) = name {
+                    self.expr(n);
+                }
+                self.emit(Op::CloneObj {
+                    invisible: *invisible,
+                    named: name.is_some(),
+                });
+                self.emit(Op::SendOpening);
+            }
+            StmtKind::CopyObj { object, to, cut } => {
+                for spec in object.iter().chain(to) {
+                    self.obj_spec(spec);
+                }
+                self.emit(Op::CopyObj {
+                    given: object.is_some(),
+                    to: to.is_some(),
+                    cut: *cut,
+                });
+            }
+            StmtKind::Paste => {
+                self.emit(Op::Paste);
+                self.emit(Op::SendOpening);
             }
             StmtKind::SelectObjects(objects) => {
                 for object in objects {

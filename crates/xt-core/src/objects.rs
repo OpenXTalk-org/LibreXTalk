@@ -648,6 +648,21 @@ pub struct PartNode {
 }
 
 /// Can an object of kind `child` live directly inside one of kind `parent`?
+/// What `copy` keeps of an object (CPY-2): its tree, the shared groups a card
+/// shows, and the stack it is from.
+#[derive(Clone)]
+pub struct Copied {
+    node: PartNode,
+    groups: Vec<PartNode>,
+    from: ObjId,
+}
+
+impl Copied {
+    pub fn is_card(&self) -> bool {
+        self.node.kind.eq_ignore_ascii_case("card")
+    }
+}
+
 fn may_contain(parent: ObjKind, child: ObjKind) -> bool {
     match parent {
         ObjKind::Stack => is_group(child) || child == ObjKind::Card || is_resource(child),
@@ -2392,6 +2407,261 @@ impl World {
             self.import_node(child, created, new_of_old, scripts)?;
         }
         Ok(())
+    }
+
+    // ----- copies (CPY) -------------------------------------------------------
+
+    /// An object as it is now, ready to be put somewhere else.
+    pub fn copied(&self, id: ObjId) -> Result<Copied, XtError> {
+        let stack = self.stack_of(id).ok_or_else(gone)?;
+        let kind = self.get(id).map(|o| o.kind).ok_or_else(gone)?;
+        if kind == ObjKind::Stack {
+            return Err(XtError::new("A stack can be cloned, not copied"));
+        }
+        let mut node = self.export(id)?;
+        let mut groups = Vec::new();
+        if kind == ObjKind::Card {
+            // With it, the shared groups it shows (OBJ-33).
+            for &child in &self.get(id).ok_or_else(gone)?.children {
+                if self.is_shared(child) {
+                    groups.push(self.export(child)?);
+                }
+            }
+        } else {
+            self.keep_shown(&mut node, stack);
+            if is_group(kind) {
+                node.kind = kind_name(ObjKind::Group).to_string();
+            }
+        }
+        Ok(Copied {
+            node,
+            groups,
+            from: stack,
+        })
+    }
+
+    /// A background's field is saved without its text, which is the card's
+    /// (OBJ-32). A copy of the field alone keeps the text it shows.
+    fn keep_shown(&self, node: &mut PartNode, stack: ObjId) {
+        let id = self.by_id.get(&(stack, node.id)).copied();
+        if let Some((id, (prop, _))) = id.and_then(|id| Some((id, self.own_prop(id)?))) {
+            let saved = |(k, _): &(String, Value)| k == prop || (prop == "text" && k == "htmltext");
+            if !node.props.iter().any(saved) {
+                let styled = self.get(id).is_some_and(|o| !o.styles.is_plain());
+                let form = if styled { "htmltext" } else { prop };
+                if let Ok(value) = self.get_prop(id, form) {
+                    node.props.push((form.to_string(), Value::from(value)));
+                }
+            }
+        }
+        for child in &mut node.children {
+            self.keep_shown(child, stack);
+        }
+    }
+
+    /// Put a copy on a card, in a group, or in a stack. Returns it, and the
+    /// scripts to compile.
+    pub fn add_copy(
+        &mut self,
+        copied: &Copied,
+        place: ObjId,
+    ) -> Result<(ObjId, Vec<(ObjId, String)>), XtError> {
+        let holder = self.get(place).map(|o| o.kind).ok_or_else(gone)?;
+        if (holder == ObjKind::Stack) != copied.is_card() {
+            return Err(XtError::new(
+                "Cards can be copied to a stack, and controls to a card or a group",
+            ));
+        }
+        let mut scripts = Vec::new();
+        if !copied.is_card() {
+            let made = self.add_node(&copied.node, place, &mut scripts)?;
+            return Ok((made[&copied.node.id], scripts));
+        }
+        // In the same stack, the card shows the same shared groups. Another
+        // stack gets copies of them.
+        let mut shared = HashMap::new();
+        for group in &copied.groups {
+            let here = self.by_id.get(&(place, group.id)).copied();
+            if copied.from == place && here.is_some_and(|g| self.is_shared(g)) {
+                let mut ids = Vec::new();
+                collect_ids(group, &mut ids);
+                let known = ids
+                    .iter()
+                    .filter_map(|id| Some((*id, *self.by_id.get(&(place, *id))?)));
+                shared.extend(known);
+            } else {
+                shared.extend(self.add_node(group, place, &mut scripts)?);
+            }
+        }
+        let node = &copied.node;
+        let own = self.add_node(node, place, &mut scripts)?;
+        let card = own[&node.id];
+        let children = node
+            .background
+            .iter()
+            .filter_map(|b| shared.get(b))
+            .chain(node.children.iter().filter_map(|c| {
+                let from = if c.kind == PLACED { &shared } else { &own };
+                from.get(&c.id)
+            }))
+            .copied()
+            .collect();
+        if let Some(c) = self.get_mut(card) {
+            c.children = children;
+        }
+        // What it keeps for a control deleted since has nowhere to go.
+        let kept: Vec<_> = node
+            .own
+            .iter()
+            .filter(|(id, _, _)| shared.contains_key(id))
+            .cloned()
+            .collect();
+        self.import_own(card, &kept, &shared)?;
+        // It comes after the card shown now.
+        let after = self.shown_card(place);
+        if let Some(s) = self.get_mut(place) {
+            s.children.retain(|c| *c != card);
+            let at = s.children.iter().position(|c| Some(*c) == after);
+            s.children
+                .insert(at.map_or(s.children.len(), |i| i + 1), card);
+        }
+        Ok((card, scripts))
+    }
+
+    /// Make what a tree describes, with new ids. Returns the new object for
+    /// each old id.
+    fn add_node(
+        &mut self,
+        node: &PartNode,
+        parent: ObjId,
+        scripts: &mut Vec<(ObjId, String)>,
+    ) -> Result<HashMap<i64, ObjId>, XtError> {
+        fn renumber(node: &mut PartNode, next: &mut i64) {
+            *next += 1;
+            node.id = *next;
+            for child in node.children.iter_mut().filter(|c| c.kind != PLACED) {
+                renumber(child, next);
+            }
+        }
+        let stack = self.stack_of(parent).ok_or_else(gone)?;
+        let mut new = node.clone();
+        renumber(
+            &mut new,
+            &mut self.next_ids.get(&stack).copied().unwrap_or(0),
+        );
+        let mut made = HashMap::new();
+        if let Err(e) = self.import_node(&new, parent, &mut made, scripts) {
+            if let Some(&partial) = made.get(&new.id) {
+                self.delete(partial);
+            }
+            return Err(e);
+        }
+        let (mut old_ids, mut new_ids) = (Vec::new(), Vec::new());
+        collect_ids(node, &mut old_ids);
+        collect_ids(&new, &mut new_ids);
+        Ok(old_ids
+            .into_iter()
+            .zip(new_ids)
+            .map(|(old, new)| (old, made[&new]))
+            .collect())
+    }
+
+    // ----- grouping (GRP) -----------------------------------------------------
+
+    /// Put controls into a new group, at the layer of the one in front.
+    pub fn group(&mut self, members: &[ObjId]) -> Result<ObjId, XtError> {
+        let holder = members
+            .first()
+            .and_then(|m| self.get(*m)?.parent)
+            .ok_or_else(|| XtError::new("No objects are selected to group"))?;
+        let together = |m: &ObjId| {
+            self.get(*m)
+                .is_some_and(|o| is_control(o.kind) && o.parent == Some(holder))
+        };
+        // A shared group's parent is the stack.
+        let in_stack = self.get(holder).map(|o| o.kind) == Some(ObjKind::Stack);
+        if in_stack || !members.iter().all(together) {
+            return Err(XtError::new(
+                "Only controls on the same card, or in the same group, can be grouped, and not shared groups",
+            ));
+        }
+        let group = self.create(ObjKind::Group, "", Some(holder));
+        let Some(h) = self.get_mut(holder) else {
+            return Err(gone());
+        };
+        // In their order on the card, whatever order they were named in.
+        let children: Vec<ObjId> = h
+            .children
+            .iter()
+            .filter(|c| members.contains(c))
+            .copied()
+            .collect();
+        let front = h.children.iter().rposition(|c| members.contains(c));
+        h.children.retain(|c| *c != group);
+        h.children.insert(front.map_or(0, |i| i + 1), group);
+        h.children.retain(|c| !members.contains(c));
+        for child in &children {
+            if let Some(c) = self.get_mut(*child) {
+                c.parent = Some(group);
+            }
+        }
+        if let Some(g) = self.get_mut(group) {
+            g.children = children;
+        }
+        let rect = format_rect(self.formatted_rect(group));
+        if let Some(g) = self.get_mut(group) {
+            g.props.insert("rect".to_string(), Value::from(rect));
+        }
+        Ok(group)
+    }
+
+    /// Put a group's controls where the group was, and delete it. A shared
+    /// group's stay on the card shown now, and leave the others.
+    pub fn ungroup(&mut self, group: ObjId) -> Result<Vec<ObjId>, XtError> {
+        if !self.get(group).is_some_and(|o| is_group(o.kind)) {
+            return Err(XtError::new("Only a group can be ungrouped"));
+        }
+        if self.is_shared(group) {
+            let stack = self.stack_of(group).ok_or_else(gone)?;
+            let keep = self.card_with(group).ok_or_else(gone)?;
+            let shown = self.bring_in(keep);
+            let controls = self.background_controls(keep);
+            let cards = self.children_of_kind(stack, ObjKind::Card);
+            for &card in cards.iter().filter(|c| **c != keep) {
+                self.unplace(group, card);
+            }
+            self.set_shared(group, false)?;
+            // The other cards' texts for these controls go with the group.
+            let left = self.background_controls(keep);
+            for control in controls.iter().filter(|c| !left.contains(c)) {
+                for &card in &cards {
+                    if let Some(c) = self.get_mut(card) {
+                        c.own.remove(control);
+                    }
+                }
+            }
+            if let Some(shown) = shown {
+                self.bring_in(shown);
+            }
+        }
+        let (holder, children) = match self.get(group) {
+            Some(o) => (o.parent.ok_or_else(gone)?, o.children.clone()),
+            None => return Err(gone()),
+        };
+        for child in &children {
+            if let Some(c) = self.get_mut(*child) {
+                c.parent = Some(holder);
+            }
+        }
+        if let Some(g) = self.get_mut(group) {
+            g.children.clear();
+        }
+        if let Some(h) = self.get_mut(holder) {
+            let at = h.children.iter().position(|c| *c == group).unwrap_or(0);
+            h.children.splice(at..at, children.iter().copied());
+        }
+        self.delete(group);
+        Ok(children)
     }
 
     // ----- properties --------------------------------------------------------
