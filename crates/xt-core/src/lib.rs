@@ -16,6 +16,7 @@ mod compile;
 pub mod datetime;
 pub mod effects;
 mod error;
+pub mod icons;
 mod interp;
 pub mod json;
 mod lexer;

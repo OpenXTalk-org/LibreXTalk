@@ -276,6 +276,6 @@ libreXTalk is licensed under either of
 - the MIT license ([LICENSE](LICENSE)), or
 - the Apache License, Version 2.0 ([LICENSE-APACHE](LICENSE-APACHE)),
 
-at your option. Unless you explicitly state otherwise, any contribution you submit for inclusion in libreXTalk is licensed the same way, without any additional terms or conditions.
+at your option, except for the built-in icons, which are from the MetaCard IDE and have [its X11 license](crates/xt-core/src/icons/LICENSE.txt). Unless you explicitly state otherwise, any contribution you submit for inclusion in libreXTalk is licensed the same way, without any additional terms or conditions.
 
 libreXTalk is a clean-room implementation; [CLEANROOM.md](CLEANROOM.md) records the rules and every source used.

@@ -353,7 +353,11 @@ fn missing_icons(stack: &PartNode, notes: &mut Vec<String>) {
     }
     let (mut images, mut wanted) = (std::collections::HashSet::new(), Vec::new());
     walk(stack, &mut images, &mut wanted);
-    let mut missing: Vec<i64> = wanted.into_iter().filter(|n| !images.contains(n)).collect();
+    // Some are built in (ICN-2).
+    let mut missing: Vec<i64> = wanted
+        .into_iter()
+        .filter(|n| !images.contains(n) && xt_core::icons::built_in(*n).is_none())
+        .collect();
     missing.sort_unstable();
     missing.dedup();
     if !missing.is_empty() {
