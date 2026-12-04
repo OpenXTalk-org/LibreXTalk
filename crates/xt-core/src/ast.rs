@@ -567,6 +567,8 @@ pub enum StmtKind {
         prop: String,
         value: Expr,
     },
+    /// `mark all cards`, `unmark all cards` (MRK-2)
+    MarkAll(bool),
     SetObjProp {
         prop: String,
         target: ObjSpec,

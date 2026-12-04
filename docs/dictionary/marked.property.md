@@ -4,7 +4,7 @@ type: property
 layer: object model
 status: built
 synonyms:
-rules:
+rules: MRK-1
 compat: HyperCard, LiveCode
 platforms: all
 ---
@@ -30,3 +30,7 @@ put the marked of this card
 ```output
 true
 ```
+
+## Related
+
+[`mark`](mark.command.md), [`unmark`](unmark.command.md)

@@ -264,6 +264,9 @@ pub fn is_group(kind: ObjKind) -> bool {
     matches!(kind, ObjKind::Group | ObjKind::Background)
 }
 
+/// The kind of a marked card (MRK-1), as `is_part` and the parser know it.
+pub const MARKED: &str = "marked card";
+
 /// Recognize a kind of object by its name. Returns the kind and whether the
 /// word was a plural. Short forms such as `btn` and `cd` are accepted. The
 /// words come from the standard library's part definitions (PRT-12), read
@@ -1285,6 +1288,9 @@ impl World {
     /// Is this object an instance of the scripted kind `name`, or of a kind
     /// that extends it (PRT-2)?
     pub fn is_part(&self, id: ObjId, name: &str) -> bool {
+        if name == MARKED {
+            return self.get_prop(id, "marked").is_ok_and(|m| m == "true");
+        }
         let own = self
             .get(id)
             .and_then(|o| o.part.as_deref())

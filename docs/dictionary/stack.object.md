@@ -3,7 +3,7 @@ name: stack
 type: object
 layer: object model
 status: built
-synonyms: stacks
+synonyms: stacks, window, wd
 rules: OBJ-15, OBJ-16
 compat: HyperCard, LiveCode
 platforms: all

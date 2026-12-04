@@ -125,6 +125,8 @@ pub enum Op {
     GetProp(String),
     /// Pop a reference and then a value, and set a property.
     SetObjProp(String),
+    /// Mark or unmark every card of the stack (MRK-2).
+    MarkAll(bool),
     /// Count the objects of a kind. Pops the container reference if `has_of`.
     CountObjs {
         kind: ObjKind,
@@ -831,6 +833,9 @@ impl Compiler {
                     name: prop.clone(),
                     steps: Vec::new(),
                 });
+            }
+            StmtKind::MarkAll(on) => {
+                self.emit(Op::MarkAll(*on));
             }
             StmtKind::SetObjProp {
                 prop,

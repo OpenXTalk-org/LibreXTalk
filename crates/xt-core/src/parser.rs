@@ -12,7 +12,7 @@ use crate::builtins;
 use crate::error::XtError;
 use crate::interp::is_constant;
 use crate::lexer::{lex, Token, TokenKind};
-use crate::objects::kind_of_word;
+use crate::objects::{kind_of_word, MARKED};
 use crate::shell;
 
 /// Parse a whole script: handler definitions plus loose statements.
@@ -38,6 +38,7 @@ pub fn parse_script_with(src: &str, known: &[(String, String)]) -> Result<Script
         switch_depth: 0,
         try_depth: 0,
         closed_by_else: false,
+        else_if_ends: false,
         from_ends_object: false,
         lenient: true,
         parts,
@@ -137,6 +138,8 @@ struct Parser {
     /// Set when a block `if` ended at a one-line `else` (CTL-16), so an
     /// `else if` chain knows no `end if` follows.
     closed_by_else: bool,
+    /// Reading a handler by OpenXTalk's rule for `else if` (CTL-18).
+    else_if_ends: bool,
     /// While reading the object of `move`, `from` starts the move's start
     /// point instead of naming an owner (MOV-1).
     from_ends_object: bool,
@@ -231,11 +234,35 @@ fn defined_parts(tokens: &[Token]) -> Vec<(String, String)> {
 /// Two of MetaCard's words are others here: `the number of layers` is of
 /// controls (OBJ-36), and `menuItem 2 of button "Edit"` is a line of the
 /// button's text (BTN-3), except where a command works on the menu item.
-fn say_it_our_way(tokens: &mut [Token]) {
+fn say_it_our_way(tokens: &mut Vec<Token>) {
     let word = |t: &[Token], i: usize| match t.get(i).map(|t| &t.kind) {
         Some(TokenKind::Word(w)) => w.to_lowercase(),
         _ => String::new(),
     };
+    // `first marked card`, `the number of marked cards`: a kind of card, read
+    // as one word (MRK-1).
+    for i in (1..tokens.len()).rev() {
+        let card = word(tokens, i);
+        let plural = matches!(card.as_str(), "cards" | "cds");
+        if word(tokens, i - 1) == "marked" && (plural || matches!(card.as_str(), "card" | "cd")) {
+            let name = format!("{MARKED}{}", if plural { "s" } else { "" });
+            tokens[i - 1].kind = TokenKind::Word(name);
+            tokens.remove(i);
+        }
+    }
+    // `the number words in x`: the `of` left out (TOL-2).
+    for i in (2..tokens.len()).rev() {
+        let plural = word(tokens, i);
+        if word(tokens, i - 1) == "number"
+            && word(tokens, i - 2) == "the"
+            && plural.ends_with('s')
+            && chunk_kind_of(&plural).is_some()
+        {
+            let mut of = tokens[i].clone();
+            of.kind = TokenKind::Word("of".to_string());
+            tokens.insert(i, of);
+        }
+    }
     for i in 0..tokens.len() {
         let before = if i > 0 {
             word(tokens, i - 1)
@@ -352,6 +379,9 @@ impl Parser {
             return Some((kind, plural, None));
         }
         let word = self.word_at(offset)?.to_lowercase();
+        if let Some(end) = word.strip_prefix(MARKED) {
+            return Some((ObjKind::Card, end == "s", Some(MARKED.to_string())));
+        }
         let (name, plural) = self.parts.get(&word)?;
         Some((ObjKind::Part, *plural, Some(name.clone())))
     }
@@ -989,17 +1019,24 @@ impl Parser {
         }
         self.expect_line_end()?;
 
-        let saved_depth = self.loop_depth;
-        self.loop_depth = 0;
-        // A handler's own constants end with it (CST-1).
-        let script_constants = self.constants.clone();
-        let body = self.parse_block();
-        self.constants = script_constants;
-        let body = body?;
-        self.loop_depth = saved_depth;
-
-        self.expect_end_word(&name)?;
-        self.expect_line_end()?;
+        let start = self.pos;
+        let mut read = self.handler_body(&name);
+        // OpenXTalk ends an `if` at a one-line `else if`, with no `end if`
+        // (CTL-18). Ours wants one, so a handler that doesn't read our way
+        // is read again that way.
+        if read.is_err() && self.lenient && !self.else_if_ends {
+            let after = self.pos;
+            self.pos = start;
+            self.else_if_ends = true;
+            let again = self.handler_body(&name);
+            self.else_if_ends = false;
+            if again.is_ok() {
+                read = again;
+            } else {
+                self.pos = after;
+            }
+        }
+        let body = read?;
         Ok(HandlerDef {
             name,
             private,
@@ -1009,6 +1046,25 @@ impl Parser {
             body,
             line,
         })
+    }
+
+    /// A handler's statements and its `end` line.
+    fn handler_body(&mut self, name: &str) -> Result<Vec<Stmt>, XtError> {
+        let saved = (self.loop_depth, self.switch_depth);
+        (self.loop_depth, self.switch_depth) = (0, 0);
+        // A handler's own constants end with it (CST-1).
+        let script_constants = self.constants.clone();
+        let body = self.parse_block();
+        self.constants = script_constants;
+        (self.loop_depth, self.switch_depth) = saved;
+        let body = body?;
+        self.expect_end_word(name)?;
+        // `end menuPick which`: OpenXTalk takes no notice of words there.
+        while self.lenient && self.word_at(0).is_some() {
+            self.pos += 1;
+        }
+        self.expect_line_end()?;
+        Ok(body)
     }
 
     /// `switch [expr]`, then `case <expr>` and `default` sections, then
@@ -1330,8 +1386,10 @@ impl Parser {
                     // after a block (CTL-16).
                     self.pos += 1;
                     self.closed_by_else = false;
-                    let (kind, _) = self.parse_if_tail()?;
-                    needs_end = !std::mem::take(&mut self.closed_by_else);
+                    let (kind, block) = self.parse_if_tail()?;
+                    let closed = std::mem::take(&mut self.closed_by_else);
+                    needs_end = block || !(closed || self.else_if_ends);
+                    self.closed_by_else = !needs_end;
                     // A one-line `else if b then put 1` leaves the line
                     // break before the shared `end if`.
                     if needs_end {
@@ -1852,7 +1910,8 @@ impl Parser {
                 let old = old?;
                 self.pos += 1;
                 let new = self.parse_expr()?;
-                if !self.is_word("in") {
+                // OpenXTalk takes `on` too, and real stacks have it.
+                if !(self.is_word("in") || self.is_word("on")) {
                     return Err(self
                         .err_here("Expected 'in' here, as in: replace \"a\" with \"b\" in tText"));
                 }
@@ -2721,6 +2780,25 @@ impl Parser {
                     ],
                 })
             }
+            // `mark this card`, `unmark all cards` (MRK-2)
+            "mark" | "unmark" if !self.is_line_end_at(1) && !self.is_op_at(1, "(") => {
+                self.pos += 1;
+                let on = word == "mark";
+                if self.is_word("all") && self.is_word_at(1, "cards") {
+                    self.pos += 2;
+                    return Ok(StmtKind::MarkAll(on));
+                }
+                if self.is_word("cards") {
+                    return Err(self.err_here(
+                        "libreXTalk can't choose the cards yet: use mark all cards, or mark a card",
+                    ));
+                }
+                Ok(StmtKind::SetObjProp {
+                    prop: "marked".to_string(),
+                    target: self.parse_object_operand()?,
+                    value: Expr::Literal(on.to_string()),
+                })
+            }
             "show" | "hide" => {
                 self.pos += 1;
                 let target = self.parse_object_operand()?;
@@ -2764,6 +2842,24 @@ impl Parser {
             "throw" => {
                 self.pos += 1;
                 Ok(StmtKind::Throw(self.parse_expr()?))
+            }
+            // Printing isn't built yet (PRN-1). A script that prints still
+            // compiles, and stops with an error where it would print.
+            "print" | "answer"
+                if (word == "print"
+                    && (["this", "all", "marked"]
+                        .iter()
+                        .any(|w| self.is_word_at(1, w))
+                        || self.kind_or_part_at(1).is_some()))
+                    || (word == "answer"
+                        && (self.is_word_at(1, "printer")
+                            || (self.is_word_at(1, "page") && self.is_word_at(2, "setup")))) =>
+            {
+                while !self.is_line_end() && !self.is_word("else") {
+                    self.pos += 1;
+                }
+                let sorry = "libreXTalk can't print yet".to_string();
+                Ok(StmtKind::Throw(Expr::Literal(sorry)))
             }
             "answer" => {
                 self.pos += 1;
@@ -3783,7 +3879,13 @@ impl Parser {
                 // `dropShadow[color] of btn 1`: a keyed property without
                 // `the` (TOL-8); an array element is never followed by
                 // `of`, so nothing else reads this way.
-                if self.lenient && self.space_args == 0 && self.pos > 0 && self.is_op_at(1, "[") {
+                if self.lenient
+                    && self.space_args == 0
+                    && self.pos > 0
+                    && self.is_op_at(1, "[")
+                    // `line a[i] of x` is an array's element, though.
+                    && !self.after_selector_word()
+                {
                     let mut k = 2;
                     let mut depth = 1;
                     while let Some(t) = self.tokens.get(self.pos + k) {
@@ -3804,6 +3906,17 @@ impl Parser {
                         self.pos -= 1; // parse_the steps over the word before the name
                         return self.parse_the();
                     }
+                }
+                // `short name of the target`, without `the` (EXP-10).
+                if self.lenient
+                    && self.pos > 0
+                    && ["short", "long", "abbreviated", "abbrev", "abbr"]
+                        .contains(&w.to_lowercase().as_str())
+                    && (self.is_word_at(1, "name") || self.is_word_at(1, "id"))
+                    && self.is_word_at(2, "of")
+                {
+                    self.pos -= 1;
+                    return self.parse_the();
                 }
                 if self.space_args == 0
                     && self.is_word_at(1, "of")
@@ -4468,7 +4581,10 @@ impl Parser {
             })
         };
         names_piece(before(1))
-            || (before(1).is_some_and(|w| w.eq_ignore_ascii_case("to")) && names_piece(before(3)))
+            // Only pieces of text have ranges: in `set the width of btn 1 to
+            // formattedWidth of btn 1`, the word after `to` is a property.
+            || (before(1).is_some_and(|w| w.eq_ignore_ascii_case("to"))
+                && before(3).is_some_and(|w| chunk_kind_of(w).is_some()))
     }
 
     /// Does an object start at `offset`? Looks ahead only.
@@ -5165,6 +5281,16 @@ fn expr_to_target(e: Expr) -> Option<Target> {
         Expr::Var(name) => Some(Target::Var(name)),
         Expr::Element { var, keys } => Some(Target::Element { var, keys }),
         Expr::Object(spec) => Some(Target::Object(spec)),
+        // `put "x" into the clickLine` (EVT-6)
+        Expr::The(name)
+            if ["click", "selected", "found"].iter().any(|start| {
+                let what = name.to_lowercase();
+                what.strip_prefix(start)
+                    .is_some_and(|w| matches!(w, "line" | "chunk" | "field"))
+            }) =>
+        {
+            Some(Target::Object(ObjSpec::Value(Box::new(Expr::The(name)))))
+        }
         Expr::Chunk { kind, sel, of } => Some(Target::Chunk {
             kind,
             sel,
