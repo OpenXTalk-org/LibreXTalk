@@ -931,15 +931,45 @@ fn texts_to_cards(node: &mut PartNode, fields: &mut std::collections::HashSet<i6
     }
 }
 
+/// A field's own scrollbars come right after it, and no card shows them
+/// (observed). They become the field's properties (SCL-1).
+fn own_scrollbars(cards: &[(PartNode, Vec<u32>)], controls: &mut Vec<(PartNode, bool)>) {
+    let shown: std::collections::HashSet<i64> = cards
+        .iter()
+        .flat_map(|(_, on)| on.iter().map(|id| i64::from(*id)))
+        .collect();
+    let mut kept: Vec<(PartNode, bool)> = Vec::new();
+    for (node, background) in controls.drain(..) {
+        let field = kept.last_mut().filter(|(f, _)| f.kind == "field");
+        if let Some((field, _)) =
+            field.filter(|_| node.kind == "scrollbar" && !shown.contains(&node.id))
+        {
+            let sides: Vec<f64> = node
+                .props
+                .iter()
+                .find(|(k, _)| k == "rect")
+                .map(|(_, v)| v.text().split(',').filter_map(|n| n.parse().ok()).collect())
+                .unwrap_or_default();
+            let across = matches!(sides[..], [l, t, r, b] if r - l > b - t);
+            let name = if across { "hscrollbar" } else { "vscrollbar" };
+            set(field, name, "true");
+        } else {
+            kept.push((node, background));
+        }
+    }
+    *controls = kept;
+}
+
 /// Put cards and controls together the libreXTalk way: a group that is a
 /// background, or that several cards show, is the stack's, and each card
 /// names the ones it shows (OBJ-33). Every other control goes on its card.
 fn assemble(
     mut stack: PartNode,
     cards: Vec<(PartNode, Vec<u32>)>,
-    controls: Vec<(PartNode, bool)>,
+    mut controls: Vec<(PartNode, bool)>,
     cx: &mut Cx,
 ) -> PartNode {
+    own_scrollbars(&cards, &mut controls);
     let mut by_id: std::collections::HashMap<u32, (PartNode, bool)> = controls
         .into_iter()
         .map(|(node, background)| (node.id as u32, (node, background)))
@@ -1001,7 +1031,7 @@ fn assemble(
         .partition(|(node, _)| node.kind == "scrollbar");
     if !own_scrollbars.is_empty() {
         cx.notes
-            .push("Field and group scrollbars aren't kept yet".to_string());
+            .push("Group scrollbars aren't kept yet".to_string());
     }
     if !others.is_empty() {
         cx.notes.push(format!(
@@ -1999,5 +2029,37 @@ mod picture_tests {
         assert_eq!(pixels, [1, 2, 3, 255, 0, 0, 0, 255]);
         // Runs that don't fill the picture are refused.
         assert!(super::palette_pixels(&[&[1, 0x90]], &palette, 2, 1).is_none());
+    }
+}
+
+#[cfg(test)]
+mod scrollbar_tests {
+    use super::*;
+
+    #[test]
+    fn a_field_s_own_scrollbars_become_its_properties() {
+        // SCL-1: after their field, and on no card.
+        let node = |kind: &str, id: i64, rect: &str| {
+            let mut n = PartNode {
+                kind: kind.to_string(),
+                id,
+                ..PartNode::default()
+            };
+            set(&mut n, "rect", rect);
+            (n, false)
+        };
+        let mut controls = vec![
+            node("field", 1, "0,0,100,100"),
+            node("scrollbar", 2, "84,0,100,100"),
+            node("scrollbar", 3, "0,84,100,100"),
+            node("field", 4, "0,0,50,50"),
+            node("scrollbar", 5, "60,0,80,50"),
+        ];
+        let cards = [(PartNode::default(), vec![1, 4, 5])];
+        own_scrollbars(&cards, &mut controls);
+        let left: Vec<i64> = controls.iter().map(|(n, _)| n.id).collect();
+        assert_eq!(left, [1, 4, 5]);
+        let on = |i: usize, name: &str| controls[i].0.props.iter().any(|(k, _)| k == name);
+        assert!(on(0, "vscrollbar") && on(0, "hscrollbar") && !on(1, "vscrollbar"));
     }
 }

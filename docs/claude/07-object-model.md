@@ -137,6 +137,15 @@
   So a hidden page's waits and delayed messages are counted by a worker (`web/timer.mjs`), and `xt-app` turns off the web view's background slowing.
   Both are needed: measured on a Mac with the window fully covered, a 20 ms wait took 400 ms or more before, 115 ms with the worker alone, and 24 ms with both, as in front. wry's setting needs macOS 14 and does nothing on Windows and Linux.
   `NSAppSleepDisabled` made no difference in a 15-second test.
+- **Marking by condition (MRK-3, MRK-4, 2026-12-04):**
+  `mark cards where ...` makes each card current for a moment (`World::visit`), without showing it or sending messages.
+  The card from before comes back however the condition ends, errors included.
+  `mark cards by finding` looks as `find` does, but wants each word anywhere on the card, as the Dictionary says.
+- **Scrolling fields (SCL-1, SCL-2, 2026-12-04):**
+  `vScrollbar` and `hScrollbar`, and `scroll`, `vScroll`, and `hScroll`, with `scrollbarDrag`.
+  A field that never set its scrollbars shows one when its text needs it, unlike OpenXTalk, so text in older stacks stays reachable.
+  The page keeps each field's place across redraws.
+  An imported field's own scrollbars become these properties; those of fields inside groups are still read as controls, and groups don't scroll.
 - **Geometry, our own format (maintainer, 2026-12-04; planned):** libreXTalk will have one geometry property of its own, free to go beyond OpenXTalk's.
   Importing a stack turns `cREVGeometry` into it, and a later exporter for OpenXTalk, LiveCode, and Revolution turns what they can express back, with a note for what they can't.
   Scripts that read or set `cREVGeometry` must still work, and settings ours doesn't know are kept for the way back.

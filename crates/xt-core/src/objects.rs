@@ -123,6 +123,10 @@ pub struct World {
     /// How far each stack's window is scrolled over its card (WIN-15): right
     /// and down. Not saved.
     scrolled: HashMap<ObjId, (f64, f64)>,
+    /// Where scripts scrolled fields to, with a count so a backend does each
+    /// once and never undoes the person's own scrolling (SCL-2).
+    script_scrolls: HashMap<ObjId, (f64, f64, u64)>,
+    scroll_count: u64,
     /// The selected objects, in the order they were selected (SEL-8). Not
     /// saved: a selection is the author's, not part of the stack.
     pub selected: Vec<ObjId>,
@@ -410,6 +414,10 @@ pub fn property_names() -> Vec<String> {
         "formattedtop",
         "formattedrect",
         "scroll",
+        "hscroll",
+        "vscroll",
+        "hscrollbar",
+        "vscrollbar",
     ]
     .iter()
     .map(|n| n.to_string())
@@ -843,6 +851,7 @@ impl World {
         self.modes.remove(&id);
         self.iconic.remove(&id);
         self.scrolled.remove(&id);
+        self.script_scrolls.remove(&id);
         self.selected.retain(|s| *s != id);
         self.files.remove(&id);
         self.live.remove(&id);
@@ -1609,6 +1618,27 @@ impl World {
     /// The backgrounds on a card, back to front.
     pub fn backgrounds(&self, card: ObjId) -> Vec<ObjId> {
         self.children_of_kind(card, ObjKind::Background)
+    }
+
+    /// Make a card the current one for a moment, without showing it or
+    /// telling anyone (MRK-3).
+    pub fn visit(&mut self, card: ObjId) {
+        self.current_stack = self.stack_of(card);
+        self.current_card = Some(card);
+        self.bring_in(card);
+    }
+
+    /// How far a field is scrolled, right and down (SCL-2).
+    pub fn field_scroll(&self, field: ObjId) -> (f64, f64) {
+        self.scrolled.get(&field).copied().unwrap_or_default()
+    }
+
+    pub fn person_scrolled(&mut self, field: ObjId, x: f64, y: f64) {
+        self.scrolled.insert(field, (x, y));
+    }
+
+    pub fn scrolled_by_script(&self, field: ObjId) -> Option<(f64, f64, u64)> {
+        self.script_scrolls.get(&field).copied()
     }
 
     /// Put a shared group on a card: in front, as the `place` command does, or
@@ -2391,6 +2421,22 @@ impl World {
                 let main = self.mainstack(id);
                 return self.get_prop(main, "name");
             }
+            "scroll" | "vscroll" if obj.kind == ObjKind::Field => {
+                return Ok(format_number(self.field_scroll(id).1));
+            }
+            "hscroll" if obj.kind == ObjKind::Field => {
+                return Ok(format_number(self.field_scroll(id).0));
+            }
+            // SCL-1: until it is set, a field's style says.
+            "vscrollbar" | "hscrollbar" if obj.kind == ObjKind::Field => {
+                let set = obj.props.get(&key).map(|v| v.text().to_string());
+                let scrolling = key == "vscrollbar"
+                    && obj
+                        .props
+                        .get("style")
+                        .is_some_and(|s| s.text().eq_ignore_ascii_case("scrolling"));
+                return Ok(set.unwrap_or_else(|| scrolling.to_string()));
+            }
             "scroll" if obj.kind == ObjKind::Stack => {
                 let (x, y) = self.scroll_of(id);
                 return Ok(format!("{},{}", format_number(x), format_number(y)));
@@ -2685,6 +2731,38 @@ impl World {
             return Err(XtError::new(format!(
                 "The {key} of an object can't be changed"
             )));
+        }
+        if kind == ObjKind::Field && matches!(key.as_str(), "scroll" | "vscroll" | "hscroll") {
+            let to = value
+                .trim()
+                .parse::<f64>()
+                .ok()
+                .filter(|n| n.is_finite())
+                .ok_or_else(|| XtError::new(format!("Expected a number but found \"{value}\"")))?
+                .round()
+                .max(0.0);
+            let (mut x, mut y) = self.field_scroll(id);
+            *(if key == "hscroll" { &mut x } else { &mut y }) = to;
+            self.scroll_count += 1;
+            self.scrolled.insert(id, (x, y));
+            self.script_scrolls.insert(id, (x, y, self.scroll_count));
+            return Ok(());
+        }
+        if kind == ObjKind::Field && matches!(key.as_str(), "vscrollbar" | "hscrollbar") {
+            let on = value.trim().to_lowercase();
+            if on != "true" && on != "false" {
+                return Err(XtError::new(format!("The {key} must be true or false")));
+            }
+            if let Some(obj) = self.get_mut(id) {
+                obj.props.insert(key, Value::from(on));
+            }
+            return Ok(());
+        }
+        // The scrolling style has a vertical scrollbar (SCL-1).
+        if kind == ObjKind::Field && key == "style" && value.eq_ignore_ascii_case("scrolling") {
+            if let Some(obj) = self.get_mut(id) {
+                obj.props.remove("vscrollbar");
+            }
         }
         if key == "scroll" && kind == ObjKind::Stack {
             let to = parse_point(value)

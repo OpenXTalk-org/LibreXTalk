@@ -569,6 +569,15 @@ pub enum StmtKind {
     },
     /// `mark all cards`, `unmark all cards` (MRK-2)
     MarkAll(bool),
+    /// `mark cards where <condition>` (MRK-3)
+    MarkWhere(bool, Expr),
+    /// `mark cards by finding "x" in field "y"` (MRK-4)
+    MarkFinding {
+        on: bool,
+        mode: FindMode,
+        text: Expr,
+        field: Option<ObjSpec>,
+    },
     SetObjProp {
         prop: String,
         target: ObjSpec,

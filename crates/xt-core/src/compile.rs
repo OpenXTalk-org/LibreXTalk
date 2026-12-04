@@ -127,6 +127,19 @@ pub enum Op {
     SetObjProp(String),
     /// Mark or unmark every card of the stack (MRK-2).
     MarkAll(bool),
+    /// Begin going through the cards for `mark cards where` (MRK-3).
+    MarkStart,
+    /// Make the next card the current one, quietly, and push whether there
+    /// was one. After the last, the card from before is current again.
+    MarkNext,
+    /// Mark or unmark the card `MarkNext` went to.
+    MarkThis(bool),
+    /// Pop the field, if any, and the text; mark the cards that have it.
+    MarkFinding {
+        on: bool,
+        mode: FindMode,
+        in_field: bool,
+    },
     /// Count the objects of a kind. Pops the container reference if `has_of`.
     CountObjs {
         kind: ObjKind,
@@ -836,6 +849,34 @@ impl Compiler {
             }
             StmtKind::MarkAll(on) => {
                 self.emit(Op::MarkAll(*on));
+            }
+            StmtKind::MarkWhere(on, condition) => {
+                self.emit(Op::MarkStart);
+                let top = self.here();
+                self.emit(Op::MarkNext);
+                let leave = self.emit(Op::JumpIfFalse(0));
+                self.expr(condition);
+                self.emit(Op::JumpIfFalse(top));
+                self.emit(Op::MarkThis(*on));
+                self.emit(Op::Jump(top));
+                let end = self.here();
+                self.patch(leave, end);
+            }
+            StmtKind::MarkFinding {
+                on,
+                mode,
+                text,
+                field,
+            } => {
+                self.expr(text);
+                if let Some(f) = field {
+                    self.obj_spec(f);
+                }
+                self.emit(Op::MarkFinding {
+                    on: *on,
+                    mode: *mode,
+                    in_field: field.is_some(),
+                });
             }
             StmtKind::SetObjProp {
                 prop,

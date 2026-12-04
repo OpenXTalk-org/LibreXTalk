@@ -742,6 +742,27 @@ save this stack as "mover.xtstack.html"`,
   assert.deepEqual(await page.eval(`(() => { const f = document.querySelector(".xt-top"); return [f.offsetLeft, f.offsetTop]; })()`), [0, 0]);
 });
 
+test("a script scrolls a field, and hears the person scroll it", { skip }, async () => {
+  // SCL-2: the place is kept when the card is drawn again.
+  const page = await pageWith(`create stack "Long"
+set the rect of this stack to "40,60,240,260"
+create button "Go"
+set the rect of button "Go" to "10,10,190,40"
+set the script of button "Go" to "on mouseUp" & return & "set the scroll of field 1 to 30" & return & "end mouseUp"
+create field "F"
+set the rect of field "F" to "10,50,190,150"
+repeat with i = 1 to 60
+  put i & return after field "F"
+end repeat
+set the script of field "F" to "on scrollbarDrag" & return & "set the label of button 1 to the scroll of me" & return & "end scrollbarDrag"
+go stack "Long"`);
+  await page.click(".xt-top .xt-button");
+  await page.waitFor(`document.querySelector(".xt-top .xt-field").scrollTop === 30`, { what: "the field to scroll" });
+  await page.eval(`document.querySelector(".xt-top .xt-field").scrollTop = 80`);
+  await page.waitFor(`document.querySelector(".xt-top .xt-button").textContent === "80"`, { what: "the script to hear of it" });
+  assert.equal(await page.eval(`document.querySelector(".xt-top .xt-field").scrollTop`), 80);
+});
+
 test("a script scrolls a card in its window", { skip }, async () => {
   // WIN-15: what was below the window is drawn, and clicks are on the card.
   const page = await pageWith(`create stack "Scroller"

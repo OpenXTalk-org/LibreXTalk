@@ -78,6 +78,10 @@ export class BrowserHost {
   }
 
   /** The person's selection in a field (SEL-2). */
+  setFieldScroll(ref, x, y) {
+    return this.engine.setFieldScroll(ref, x, y);
+  }
+
   setSelection(ref, start, end) {
     return this.engine.setSelection(ref, start, end);
   }

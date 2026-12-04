@@ -74,6 +74,20 @@ function cardColors(card) {
   return { background: card.colors.backcolor, color: card.colors.forecolor, appearance: card.appearance };
 }
 
+/**
+ * A field's scrollbars (SCL-1). One that is neither true nor false shows when
+ * the text needs it. Without one, the wheel still scrolls the text.
+ */
+export function scrollbarCss(props) {
+  const bar = (value) => (value === undefined ? null : isTrue(value));
+  let v = bar(props.vscrollbar);
+  const h = bar(props.hscrollbar);
+  if (v === null && String(props.style ?? "").toLowerCase() === "scrolling") v = true;
+  if (v === null && h === null) return {};
+  if (!v && !h) return v === false ? { overflow: "auto", scrollbarWidth: "none" } : {};
+  return { overflowY: v ? "scroll" : v === false ? "hidden" : "auto", overflowX: h ? "scroll" : h === false ? "hidden" : "auto" };
+}
+
 function describePart(part, originLeft, originTop) {
   const props = part.props ?? {};
   const r = parseRect(props.rect);
@@ -147,6 +161,8 @@ function describePart(part, originLeft, originTop) {
       d.readOnly = isTrue(props.locktext);
       if (props.textalign) d.style.textAlign = props.textalign;
       if (isTrue(props.dontwrap)) d.style.whiteSpace = "pre";
+      Object.assign(d.style, scrollbarCss(props));
+      d.scroll = part.scroll;
       // The field's own textStyle; its runs add to it (STY-3).
       if (props.textstyle) Object.assign(d.style, runCss({ textstyle: props.textstyle }));
       break;
@@ -513,6 +529,7 @@ export function renderScreen(container, view, events) {
       const card = frame?.querySelector(".xt-card");
       if (old && card) playEffects(String(view.transition), old, card);
     }
+    for (const field of screen.querySelectorAll(".xt-field")) placeScroll(field, events);
     // After any effect has started, so its animation is seen and players
     // and browsers wait for it (PRT-11).
     syncEmbeds(container, events);
@@ -1129,6 +1146,49 @@ function selectedField(view) {
 let pressedField = null;
 /** The link pressed in a locked field (STY-8), until the release. */
 let pressedLink = null;
+
+/**
+ * How far each field is scrolled, by reference (SCL-2): kept here, because a
+ * redraw replaces the element. `set` is the script's last scroll done.
+ */
+const fieldScrolls = new Map();
+
+/** A new engine's fields start at their tops. */
+export function forgetScrolls() {
+  fieldScrolls.clear();
+}
+
+/** Scroll a newly drawn field to where it was, or where a script wants it. */
+function placeScroll(el, events) {
+  const ref = el.dataset.ref;
+  const at = fieldScrolls.get(ref) ?? { left: 0, top: 0, set: undefined };
+  const asked = el.xtScroll !== at.set;
+  if (asked) {
+    const [left, top] = String(el.xtScroll ?? "0,0").split(",").map(Number);
+    Object.assign(at, { left, top, set: el.xtScroll });
+  }
+  if (!asked && !at.left && !at.top) return;
+  el.scrollLeft = at.left;
+  el.scrollTop = at.top;
+  // No further than the text goes: the engine hears where it stopped.
+  Object.assign(at, { left: Math.round(el.scrollLeft), top: Math.round(el.scrollTop) });
+  fieldScrolls.set(ref, at);
+  if (asked) events.scrolled?.(ref, at.left, at.top);
+}
+
+/** Fields whose `scrollbarDrag` is still running, so they never pile up. */
+const dragging = new Set();
+
+function fieldScrolled(el, ref, events) {
+  const [left, top] = [Math.round(el.scrollLeft), Math.round(el.scrollTop)];
+  const at = fieldScrolls.get(ref) ?? { set: el.xtScroll, left: 0, top: 0 };
+  if (!el.isConnected || (at.left === left && at.top === top)) return;
+  fieldScrolls.set(ref, { ...at, left, top });
+  events.scrolled?.(ref, left, top);
+  if (dragging.has(ref)) return;
+  dragging.add(ref);
+  Promise.resolve(events.send(ref, "scrollbarDrag")).finally(() => dragging.delete(ref));
+}
 
 /** Where an event happened, relative to its card's top-left corner. */
 function cardPoint(el, e) {
@@ -1811,6 +1871,8 @@ function build(doc, d, events) {
       el.disabled = !d.enabled;
       el.addEventListener("input", () => events.set(d.ref, "text", el.value));
       fieldMessages(el, d.ref, events);
+      el.xtScroll = d.scroll;
+      el.addEventListener("scroll", () => fieldScrolled(el, d.ref, events));
       // A locked field's mouseUp comes on the button's release, not on
       // "click": focusing it can redraw the card between press and
       // release, and a browser sends "click" only when both land on the

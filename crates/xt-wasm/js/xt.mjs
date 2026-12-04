@@ -175,6 +175,10 @@ export class XtEngine {
   }
 
   /** The person's selection in a field, in characters from 0 (SEL-2). */
+  setFieldScroll(ref, x, y) {
+    return this.#call("xt_scrolled", JSON.stringify({ ref, x, y }));
+  }
+
   setSelection(ref, start, end) {
     return this.#call("xt_selection", JSON.stringify({ ref, start, end }));
   }
