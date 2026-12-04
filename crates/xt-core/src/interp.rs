@@ -412,6 +412,14 @@ pub trait Host {
         Pending::Ready(Err(XtError::new("JavaScript isn't available here")))
     }
 
+    /// How much room a button's or field's text needs, as `width,height`
+    /// (MSR-1). Only what draws the text knows, so the host gets the control
+    /// as it is in the view. `None`, the default, lets the engine estimate.
+    fn measure(&mut self, control: &Value) -> Pending<Option<String>> {
+        let _ = control;
+        Pending::Ready(None)
+    }
+
     /// Run JavaScript inside a browser part's page (PRT-11), the part given
     /// by its reference. The default has no browser parts to run it in.
     fn run_javascript_in(&mut self, part: &str, code: &str) -> Pending<Result<String, XtError>> {
@@ -785,6 +793,11 @@ enum Waiting {
     },
     /// Running JavaScript (JS-1).
     JavaScript,
+    /// Measuring a control's text (MSR-1): its width, or its height.
+    Measure {
+        id: ObjId,
+        width: bool,
+    },
     Save {
         stack: ObjId,
         path: String,
@@ -811,6 +824,7 @@ impl Waiting {
             Waiting::PlayFile { .. } => "the sound file (HostReply::Read)",
             Waiting::UsingFile { .. } => "the part file (HostReply::Read)",
             Waiting::JavaScript => "the script's value (HostReply::Script)",
+            Waiting::Measure { .. } => "a size (HostReply::Text)",
             Waiting::Save { .. } => "a save result (HostReply::Saved)",
             Waiting::Open { .. } => "an opened stack (HostReply::Opened)",
             Waiting::Modal { .. } => "a modal stack to close (it takes no reply)",
@@ -822,6 +836,7 @@ impl Waiting {
             (self, reply),
             (Waiting::Answer { .. }, HostReply::Button(_))
                 | (Waiting::Text { .. }, HostReply::Text(_))
+                | (Waiting::Measure { .. }, HostReply::Text(_))
                 | (Waiting::ReadUrl { .. }, HostReply::Read(_))
                 | (Waiting::WriteUrl, HostReply::Saved(_))
                 | (Waiting::OpenFile { .. }, HostReply::Read(_))
@@ -2873,7 +2888,22 @@ impl Interpreter {
                     self.push(v);
                     return Ok(Flow::Continue);
                 }
-                if name.eq_ignore_ascii_case("properties") {
+                let width = name.eq_ignore_ascii_case("formattedwidth");
+                if (width || name.eq_ignore_ascii_case("formattedheight"))
+                    && self
+                        .world
+                        .get(id)
+                        .is_some_and(|o| matches!(o.kind, ObjKind::Button | ObjKind::Field))
+                {
+                    let control = self.view_of(id, false, &look_of(host))?;
+                    match host.measure(&control) {
+                        Pending::Ready(size) => {
+                            let value = self.formatted_size(id, width, size);
+                            self.push(value);
+                        }
+                        Pending::Later => return Ok(self.wait_for(Waiting::Measure { id, width })),
+                    }
+                } else if name.eq_ignore_ascii_case("properties") {
                     let array = self.world.properties(id)?;
                     self.push(array);
                 } else if matches!(
@@ -4959,6 +4989,10 @@ impl Interpreter {
                 }
                 self.finish_text(text)
             }
+            (Waiting::Measure { id, width }, HostReply::Text(size)) => {
+                let value = self.formatted_size(id, width, size);
+                self.push(value);
+            }
             (Waiting::ReadUrl { binary }, HostReply::Read(read)) => {
                 let value = url_value(read?, binary);
                 self.push(value);
@@ -5009,6 +5043,42 @@ impl Interpreter {
             _ => return Err(XtError::new("Internal error: the wrong kind of reply")),
         }
         Ok(Flow::Continue)
+    }
+
+    /// The half of a measured `width,height` that was asked for (MSR-1). With
+    /// no measure, as under `xt`, where nothing is drawn, an estimate: letters
+    /// half as wide as their size, on lines a third taller than it.
+    fn formatted_size(&self, id: ObjId, width: bool, measured: Option<String>) -> Value {
+        if let Some((w, h)) = measured.as_deref().and_then(|s| s.split_once(',')) {
+            return Value::from(if width { w } else { h });
+        }
+        let prop = |name: &str| self.world.get_prop(id, name).unwrap_or_default();
+        let number = |name: &str| prop(name).parse::<f64>().ok();
+        let size = number("textsize").filter(|s| *s > 0.0).unwrap_or(12.0);
+        let is_field = self.world.get(id).is_some_and(|o| o.kind == ObjKind::Field);
+        let mut text = prop(if is_field { "text" } else { "label" });
+        if text.is_empty() && !is_field {
+            text = prop("name");
+        }
+        // Around the text: its margins and border.
+        let edges = 8.0;
+        let room = if is_field && prop("dontwrap") != "true" {
+            (number("width").unwrap_or(0.0) - edges).max(size)
+        } else {
+            f64::INFINITY
+        };
+        let (mut widest, mut lines) = (0.0_f64, 0.0);
+        for line in text.split('\n') {
+            let long = line.chars().count() as f64 * size / 2.0;
+            widest = widest.max(long.min(room));
+            lines += (long / room).ceil().max(1.0);
+        }
+        let needed = if width {
+            widest
+        } else {
+            lines * (size * 4.0 / 3.0)
+        };
+        Value::from((needed + edges).ceil().to_string())
     }
 
     fn finish_answer(&mut self, labels: &[String], choice: usize) {

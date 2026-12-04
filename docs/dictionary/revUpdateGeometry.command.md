@@ -4,8 +4,8 @@ type: command
 layer: standard library
 status: built
 synonyms:
-helpers: xtUpdateGeometry, xtGeometryCard, xtGeometryControls, xtGeometryTo, xtGeometryFrom, xtGeometryNamed, xtGeometrySize, xtGeometryPlace, xtGeometryLimit
-rules: GEO-1, GEO-2, GEO-3, GEO-4
+helpers: xtUpdateGeometry, xtGeometryCard, xtGeometryControls, xtGeometryTo, xtGeometryFrom, xtGeometryNamed, xtGeometrySize, xtGeometryPlace, xtGeometryLimit, xtGeometryFit, xtGeometryText, xtGeometryStay
+rules: GEO-1, GEO-2, GEO-3, GEO-4, GEO-5, GEO-6
 compat: LiveCode
 platforms: all
 ---
@@ -25,6 +25,12 @@ revUpdateGeometry
 This happens by itself when the window is resized and when a card opens, so it is needed only where a script locks messages, or handles `resizeStack` without passing it.
 
 The settings are those of OpenXTalk's and LiveCode's Geometry pane, in each control's `cREVGeometry`. A control keeps its center (`moveH`, `moveV`) or its edges (`scaleLeft`, `scaleTop`, `scaleRight`, `scaleBottom`) at a distance from a side of the card or of another control: in pixels, or as a share of the window's size.
+
+Other settings limit this:
+
+- `minWidth`, `maxWidth`, `minHeight`, and `maxHeight` limit a control that stretches.
+- `minLeft`, `maxRight`, `minTop`, and `maxBottom` are places its edges don't pass.
+- `dontClipText` makes a button or field grow rather than cut off its text. With `showHScroll` or `showVScroll`, a field scrolls in that direction instead.
 
 ## Examples
 

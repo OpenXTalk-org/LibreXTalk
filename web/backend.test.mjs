@@ -521,3 +521,21 @@ test("a textFont has stand-ins of its own kind", () => {
   assert.equal(fontStack(""), "");
   assert.doesNotMatch(fontStack('a"; color: red'), /a"; /);
 });
+
+test("a script waits for the page to measure a control's text (MSR-1)", async () => {
+  const e = await XtEngine.instantiate(wasmBytes);
+  const out = [];
+  const asked = [];
+  const script = `create button "Go"
+put the formattedWidth of button "Go" + 1 && the formattedHeight of button "Go"`;
+  const measure = async ({ part }) => {
+    asked.push(part.kind, part.props.name);
+    return "81,23";
+  };
+  await e.runScript(script, { message: (t) => out.push(t), measure });
+  assert.deepEqual(out, ["82 23"]);
+  assert.deepEqual(asked, ["button", "Go", "button", "Go"]);
+  // Nothing to measure with: the engine's estimate.
+  const { out: estimate } = await engineWith(script);
+  assert.deepEqual(estimate, ["21 24"]);
+});

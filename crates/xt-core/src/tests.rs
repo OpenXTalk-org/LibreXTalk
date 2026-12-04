@@ -10698,3 +10698,76 @@ put the left of btn "move""#
     ));
     assert_eq!(out, ["350,600,300,600", "138", "500,600,350,600", "338"]);
 }
+
+#[test]
+fn a_control_says_how_much_room_its_text_needs() {
+    // MSR-1: estimated here; a host that draws text measures it.
+    let out = run(r#"create button "Go"
+put the formattedWidth of btn "Go" && the formattedHeight of btn "Go"
+create field "F"
+set the width of fld "F" to 68
+put "twenty letters here." & return & "two" into fld "F"
+put the formattedWidth of fld "F" && the formattedHeight of fld "F"
+set the dontWrap of fld "F" to true
+put the formattedWidth of fld "F" && the formattedHeight of fld "F"
+try
+  set the formattedWidth of fld "F" to 5
+catch e
+  put e
+end try"#);
+    assert_eq!(
+        out,
+        [
+            "20 24",
+            "68 56",
+            "128 40",
+            "The formattedwidth of an object can't be changed",
+        ]
+    );
+}
+
+#[test]
+fn geometry_protects_text_and_keeps_to_its_limits() {
+    // GEO-5 and GEO-6. Button "part" is 12 from the left and has no text
+    // protection at first; its label needs 8 + 20 * 6 = 128 pixels.
+    let out = run(&format!(
+        r#"{GEOMETRY}on also who, key, v
+  put the cREVGeometry of btn who into g
+  put v into g["Master," & key]
+  set the cREVGeometry of btn who to g
+end also
+set the label of btn "part" to "twenty letters here."
+set the width of this stack to 200
+put the rect of btn "part"
+also "part", "dontClipText", true
+set the width of this stack to 190
+put the rect of btn "part"
+also "part", "maxWidth", 100
+set the width of this stack to 180
+put the rect of btn "part"
+also "part", "maxWidth", empty
+also "part", "showHScroll", true
+set the width of this stack to 170
+put the rect of btn "part"
+also "part", "dontClipText", false
+set the width of this stack to 500
+also "part", "minLeft", 40
+also "move", "maxRight", 400
+also "all", "maxRight", 300
+set the width of this stack to 510
+put the rect of btn "part" && the rect of btn "move" && the rect of btn "all"
+set the width of this stack to 500
+put the rect of btn "part" && the rect of btn "move" && the rect of btn "all""#
+    ));
+    assert_eq!(
+        out,
+        [
+            "12,16,107,39",
+            "12,16,140,40",
+            "12,16,112,40",
+            "12,16,91,40",
+            "40,16,300,40 272,84,400,110 16,140,300,572",
+            "40,16,295,40 272,84,400,110 16,140,300,572",
+        ]
+    );
+}

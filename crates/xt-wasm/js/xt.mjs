@@ -255,6 +255,10 @@ export class XtEngine {
         // suggestion, or cancel when there is none.
         if (!handler) return this.replyText(req.default === "" ? null : req.default);
         return this.replyText(await handler(req));
+      case "measure":
+        // The room a control's text needs (MSR-1), as "width,height". With
+        // no handler, the engine estimates.
+        return this.replyText(handler ? await handler(req) : null);
       case "javascript": {
         if (!handler) return this.replyFailed("JavaScript isn't available here");
         try {

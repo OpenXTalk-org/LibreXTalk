@@ -206,6 +206,8 @@ export class BrowserHost {
         }
         return await (0, eval)(req.code);
       },
+      // The room a control's text needs (MSR-1); the screen measures it.
+      measure: async (req) => this.measure?.(req.part) ?? null,
       // Files by url (URL-1, URL-2): the engine has checked permission.
       // `the files` (FLD-2): the page's file store has no folders, so it is
       // one folder, holding every file the page knows (STR-1).

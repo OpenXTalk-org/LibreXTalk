@@ -11,7 +11,7 @@
 import { XtEngine } from "../crates/xt-wasm/js/xt.mjs";
 import { BrowserHost } from "./host.mjs";
 import { canListFonts, detectFonts, listFonts, mayListFonts } from "./fonts.mjs";
-import { findShortcut, renderScreen, runInBrowserPart } from "./backend.mjs";
+import { findShortcut, renderScreen, measurePart, runInBrowserPart } from "./backend.mjs";
 import { NativeApp } from "./native.mjs";
 
 /**
@@ -105,6 +105,7 @@ export class Screen {
     const engine = await XtEngine.instantiate(this.wasmBytes);
     this.host = new BrowserHost(engine, this.ui, this.library);
     this.host.browserParts = runInBrowserPart;
+    this.host.measure = (part) => measurePart(this.view, part);
     this.host.native = this.native;
     this.host.onSleep = () => this.show({ waiting: true });
     this.drawn = "";

@@ -393,6 +393,8 @@ pub fn property_names() -> Vec<String> {
         "iconic",
         "selected",
         "properties",
+        "formattedwidth",
+        "formattedheight",
     ]
     .iter()
     .map(|n| n.to_string())
@@ -2465,7 +2467,10 @@ impl World {
     pub fn set_prop(&mut self, id: ObjId, name: &str, value: &str) -> Result<(), XtError> {
         let key = canonical_prop(&name.to_lowercase());
         let kind = self.get(id).ok_or_else(gone)?.kind;
-        if matches!(key.as_str(), "id" | "number" | "owner") {
+        if matches!(
+            key.as_str(),
+            "id" | "number" | "owner" | "formattedwidth" | "formattedheight"
+        ) {
             return Err(XtError::new(format!(
                 "The {key} of an object can't be changed"
             )));
