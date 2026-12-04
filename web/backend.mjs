@@ -312,7 +312,10 @@ export function measurePart(container, part) {
     const text = lines.length
       ? Math.max(...lines.map((r) => r.right)) - Math.min(...lines.map((r) => r.left))
       : 0;
-    return `${Math.ceil(text + edges)},${el.offsetHeight}`;
+    // The space a line wraps at hangs past the edge and is counted too, but
+    // wrapped text never needs more than the field's own width.
+    const most = s.whiteSpace === "pre" ? Infinity : el.offsetWidth;
+    return `${Math.min(Math.ceil(text + edges), most)},${el.offsetHeight}`;
   } finally {
     el.remove();
   }
