@@ -57,6 +57,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo build --workspace --all-targets
       - run: cargo test --workspace
+      # The test that uses the network, which only runs when asked for.
+      - run: cargo test -p xt-cli -- --ignored on_this_machine
 
   # The browser is a main target (CLAUDE.md 5.18): build the WebAssembly
   # engine, run its JavaScript tests in Node.js, and run the Rust test

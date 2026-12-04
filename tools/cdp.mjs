@@ -57,6 +57,14 @@ export class Browser {
         "--disable-gpu",
         "--no-first-run",
         "--no-default-browser-check",
+        // Stay off the network: no looking for devices to cast to (macOS
+        // asks the person about that), no downloads in the background, and
+        // no host is ever found. The tests' pages are files.
+        "--disable-features=MediaRouter,DialMediaRouteProvider,OptimizationHints,Translate",
+        "--disable-background-networking",
+        "--disable-component-update",
+        "--disable-sync",
+        "--host-resolver-rules=MAP * ~NOTFOUND",
         // Sounds play without a click first, and silently (SND-2 tests).
         "--autoplay-policy=no-user-gesture-required",
         "--mute-audio",
