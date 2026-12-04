@@ -24,7 +24,8 @@ pub fn parse_script(src: &str) -> Result<Script, XtError> {
 /// registered ones, as (name, plural). Kinds the script itself defines with
 /// `part ... end part` are known too, wherever they are in it.
 pub fn parse_script_with(src: &str, known: &[(String, String)]) -> Result<Script, XtError> {
-    let tokens = lex(src)?;
+    let mut tokens = lex(src)?;
+    say_it_our_way(&mut tokens);
     let mut parts = HashMap::new();
     for (name, plural) in known.iter().cloned().chain(defined_parts(&tokens)) {
         parts.insert(plural.to_lowercase(), (name.clone(), true));
@@ -225,6 +226,44 @@ fn defined_parts(tokens: &[Token]) -> Vec<(String, String)> {
         found.push((name.to_string(), plural));
     }
     found
+}
+
+/// Two of MetaCard's words are others here: `the number of layers` is of
+/// controls (OBJ-36), and `menuItem 2 of button "Edit"` is a line of the
+/// button's text (BTN-3), except where a command works on the menu item.
+fn say_it_our_way(tokens: &mut [Token]) {
+    let word = |t: &[Token], i: usize| match t.get(i).map(|t| &t.kind) {
+        Some(TokenKind::Word(w)) => w.to_lowercase(),
+        _ => String::new(),
+    };
+    for i in 0..tokens.len() {
+        let before = if i > 0 {
+            word(tokens, i - 1)
+        } else {
+            String::new()
+        };
+        match word(tokens, i).as_str() {
+            "layers" if before == "of" && i > 1 && word(tokens, i - 2) == "number" => {
+                tokens[i].kind = TokenKind::Word("controls".to_string());
+            }
+            "menuitem"
+                if !matches!(
+                    before.as_str(),
+                    "enable" | "disable" | "delete" | "select" | "of"
+                ) =>
+            {
+                let line = tokens[i..]
+                    .iter()
+                    .take_while(|t| t.kind != TokenKind::Newline);
+                let of = (i..i + line.count())
+                    .find(|j| matches!(word(tokens, *j).as_str(), "of" | "in"));
+                if of.is_some_and(|j| matches!(word(tokens, j + 1).as_str(), "button" | "btn")) {
+                    tokens[i].kind = TokenKind::Word("line".to_string());
+                }
+            }
+            _ => {}
+        }
+    }
 }
 
 impl Parser {
@@ -2275,6 +2314,36 @@ impl Parser {
                     }
                     None => self.parse_object_operand()?,
                 };
+                // `go to card tCard - 1 of stack "x"`: arithmetic without
+                // parentheses, in `go` only (GO-3), as observed in OpenXTalk.
+                let sum = [("+", BinOp::Add), ("-", BinOp::Sub)];
+                let sum = sum
+                    .into_iter()
+                    .find(|(o, _)| self.is_op(o))
+                    .map(|(_, op)| op);
+                let spec = match (spec, sum) {
+                    (
+                        ObjSpec::Find {
+                            kind,
+                            sel: ObjSel::At(left),
+                            of: None,
+                            part,
+                            layer,
+                        },
+                        Some(op),
+                    ) => {
+                        self.pos += 1;
+                        let right = Box::new(self.parse_primary()?);
+                        ObjSpec::Find {
+                            kind,
+                            sel: ObjSel::At(Box::new(Expr::Binary { op, left, right })),
+                            of: self.parse_object_of()?,
+                            part,
+                            layer,
+                        }
+                    }
+                    (spec, _) => spec,
+                };
                 // `go to card "cd" & tName`: the name joined on without
                 // parentheses (TOL-10).
                 let spec = match spec {
@@ -2789,7 +2858,9 @@ impl Parser {
                 } else if !((self.word_at(0).is_some() || quoted(self).is_some())
                     && (self.is_word_at(1, "to")
                         || self.is_word_at(1, "of")
-                        || self.is_op_at(1, "[")))
+                        || self.is_op_at(1, "[")
+                        // `set mainStack stack "a" to "b"`, without `of` too
+                        || (self.lenient && matches!(self.object_kind_at(1), Some((_, false))))))
                 {
                     return Err(
                         self.err_here("Expected 'the' here, as in: set the itemDelimiter to \";\"")
@@ -3693,7 +3764,13 @@ impl Parser {
                     return Ok(Expr::Object(spec));
                 }
                 if w.eq_ignore_ascii_case("the")
-                    && (self.word_at(1).is_some() || self.is_op_at(1, "("))
+                    && (self.word_at(1).is_some()
+                        || self.is_op_at(1, "(")
+                        || (self.lenient
+                            && matches!(
+                                self.tokens.get(self.pos + 1).map(|t| &t.kind),
+                                Some(TokenKind::Str(_))
+                            )))
                 {
                     return self.parse_the();
                 }
@@ -3882,11 +3959,17 @@ impl Parser {
     fn parse_menu_target(&mut self) -> Result<(Option<Expr>, Expr), XtError> {
         if self.is_word("menuitem") {
             self.pos += 1;
-            let item = self.parse_primary()?;
+            let item = self.selector(Self::parse_expr)?;
             if !self.is_prep() {
                 return Err(self.err_here("Expected 'of' here, as in: menuItem 2 of menu \"Edit\""));
             }
             self.pos += 1;
+            // `menuItem 2 of btn "Edit" of stack "Tools"`: any button.
+            if self.is_word("button") || self.is_word("btn") {
+                let of = self.parse_object_operand()?;
+                let name = "long id".to_string();
+                return Ok((Some(item), Expr::Prop { name, of }));
+            }
             if !self.is_word("menu") {
                 return Err(
                     self.err_here("Expected 'menu' here, as in: menuItem 2 of menu \"Edit\"")
@@ -4637,6 +4720,10 @@ impl Parser {
         if self.is_op("(") {
             return self.parse_primary();
         }
+        // `the "MetaCard Corporation"`: one before quoted text (TOL-6).
+        if self.lenient && matches!(self.peek().map(|t| &t.kind), Some(TokenKind::Str(_))) {
+            return self.parse_primary();
+        }
         // `the the left of ...`: a doubled `the` (TOL-1).
         if self.lenient && self.is_word("the") && self.word_at(1).is_some() {
             self.pos += 1;
@@ -5042,6 +5129,7 @@ fn chunk_kind_of(word: &str) -> Option<ChunkKind> {
             Some(ChunkKind::Char)
         }
         "byte" | "bytes" => Some(ChunkKind::Byte),
+        "token" | "tokens" => Some(ChunkKind::Token),
         // `trueWord` is read as `word` for now (CHK-13, Provisional:
         // LiveCode's trueWord also leaves out punctuation).
         "word" | "words" | "trueword" | "truewords" => Some(ChunkKind::Word),

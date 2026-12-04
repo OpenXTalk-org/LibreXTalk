@@ -48,6 +48,7 @@ const NAMES: &[&str] = &[
     "div",
     "length",
     "len",
+    "format",
     "offset",
     "wordoffset",
     "itemoffset",
@@ -206,6 +207,10 @@ pub fn call(name: &str, args: &[String], ctx: &CallContext) -> Result<String, Xt
         "length" | "len" => {
             arity(name, args, 1, 1)?;
             Ok(args[0].chars().count().to_string())
+        }
+        "format" => {
+            arity(name, args, 1, usize::MAX)?;
+            crate::printf::format(&args[0], &args[1..])
         }
         "offset" => {
             // offset(find, text [, skip]): where `find` first appears after

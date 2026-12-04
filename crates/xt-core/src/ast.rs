@@ -348,6 +348,8 @@ pub enum ChunkKind {
     /// A byte (BIN-4): the same as a character in binary data, where every
     /// character is one byte.
     Byte,
+    /// A word or symbol, as a script has them (CHK-17).
+    Token,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]

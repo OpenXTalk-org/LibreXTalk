@@ -2846,8 +2846,7 @@ impl Interpreter {
             Op::ObjValue => {
                 let text = self.pop()?;
                 let id = self.world.lookup_ref(&text)?;
-                let is_field = self.world.get(id).is_some_and(|o| o.kind == ObjKind::Field);
-                if is_field {
+                if self.require_text(id).is_ok() {
                     let value = self.world.get_prop(id, "text")?;
                     self.push(value);
                 } else {
@@ -2857,7 +2856,7 @@ impl Interpreter {
             Op::ObjText => {
                 let text = self.pop()?;
                 let id = self.world.lookup_ref(&text)?;
-                self.require_field(id)?;
+                self.require_text(id)?;
                 let value = self.world.get_prop(id, "text")?;
                 self.push(value);
             }
@@ -3391,7 +3390,7 @@ impl Interpreter {
                 let text = self.pop()?;
                 let value = self.pop()?;
                 let id = self.world.lookup_ref(&text)?;
-                self.require_field(id)?;
+                self.require_text(id)?;
                 let old = self.world.get_prop(id, "text")?;
                 let updated = match placement {
                     Placement::Into => value,
@@ -4667,6 +4666,15 @@ impl Interpreter {
         picked.ok_or_else(|| XtError::new(format!("There is no {called} {describe}")))
     }
 
+    /// Fields and buttons hold text: a button's is its menu's items, so
+    /// `put "Cut" into line 1 of button "Edit"` works (BTN-3).
+    fn require_text(&self, id: ObjId) -> Result<(), XtError> {
+        match self.world.get(id) {
+            Some(o) if o.kind == ObjKind::Button => Ok(()),
+            _ => self.require_field(id),
+        }
+    }
+
     fn require_field(&self, id: ObjId) -> Result<(), XtError> {
         match self.world.get(id) {
             Some(o) if o.kind == ObjKind::Field => Ok(()),
@@ -5668,8 +5676,14 @@ impl Interpreter {
 
     /// The menu button named `name` in the current stack's menubar.
     fn menu_named(&self, name: &str) -> Result<ObjId, XtError> {
+        // `menuItem 3 of button "Externals"` gives the button's long id.
+        let any_button = || {
+            let id = self.world.lookup_ref(name).ok()?;
+            (self.world.get(id)?.kind == ObjKind::Button).then_some(id)
+        };
         self.world
             .first_named(&self.menu_buttons(), name)
+            .or_else(any_button)
             .ok_or_else(|| XtError::new(format!("There is no menu \"{name}\"")))
     }
 

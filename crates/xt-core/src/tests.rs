@@ -1677,8 +1677,8 @@ fn arithmetic_and_delete_work_on_fields() {
 }
 
 #[test]
-fn only_fields_hold_text() {
-    let err = run_err("create button \"B\"\nput \"x\" into button 1");
+fn only_fields_and_buttons_hold_text() {
+    let err = run_err("create graphic \"G\"\nput \"x\" into graphic 1");
     assert!(err.message.contains("only put text into a field"));
 }
 
@@ -1836,7 +1836,7 @@ fn object_errors() {
 #[test]
 fn part_control_and_widget_mean_any_control() {
     let script = r#"
-create button "OK"
+create graphic "OK"
 create field "Notes"
 put the number of parts
 put the number of controls
@@ -1846,11 +1846,18 @@ put part 1
 put "hello" into field "Notes"
 put control "Notes"
 "#;
-    // `part 1` is a button, so its value is its reference; `control "Notes"`
+    // `part 1` is a graphic, so its value is its reference; `control "Notes"`
     // is a field, so its value is its text, as for any field reference.
     assert_eq!(
         run(script),
-        vec!["2", "2", "2", "Notes", "button id 3 of stack id 1", "hello"]
+        vec![
+            "2",
+            "2",
+            "2",
+            "Notes",
+            "graphic id 3 of stack id 1",
+            "hello"
+        ]
     );
 }
 
@@ -10341,4 +10348,114 @@ put the short name of the long name of button \"In\""
         ));
         assert_eq!(out, ["B In", "true", "In"], "{name}");
     }
+}
+
+#[test]
+fn format_works_like_printf() {
+    // FMT-1, with the examples of OpenXTalk's dictionary.
+    for (args, want) in [
+        (
+            r#""%3s|%03s|%-3s|%s", "H", "H", "H", "Hello""#,
+            "  H|00H|H  |Hello",
+        ),
+        (r#""%2c%c", 65, 66"#, " AB"),
+        (
+            r#""%2d %d %d %05d %+d", 2.3, 2.5, -2.5, -42, 7"#,
+            " 2 3 -3 -0042 +7",
+        ),
+        (
+            r#""%3o %4x %X %u", 10.7, 30.3, 30.3, -1"#,
+            " 13   1e 1E 4294967295",
+        ),
+        (
+            r#""%.2f %f %7.1f", 2.345, 1, 3.14159"#,
+            "2.35 1.000000     3.1",
+        ),
+        (
+            r#""%1.3e %3.2e %.1E", 865.3, 232.4, 0.00012"#,
+            "8.653e+02 2.32e+02 1.2E-04",
+        ),
+        (r#""%g %g %g", 1.5, 1000000, 0.0001"#, "1.5 1e+06 0.0001"),
+        (r#""100%%\ta\\b\x41\101\n.""#, "100%\ta\\bAA\n."),
+        (r#""say \"%s\" now", "hi""#, "say \"hi\" now"),
+    ] {
+        assert_eq!(run(&format!("put format({args})")), [want], "{args}");
+    }
+    assert!(run_err("put format(\"%d\")").message.contains("no value"));
+    assert!(run_err("put format(\"%q\", 1)").message.contains("%"));
+    // A backslash is an ordinary character in other text.
+    assert_eq!(run("put \"a\\\" && \"b\""), ["a\\ b"]);
+}
+
+#[test]
+fn tokens_are_the_words_and_symbols_of_a_script() {
+    // CHK-17, as observed in OpenXTalk.
+    let out = run(r#"on tks t
+repeat with i = 1 to the number of tokens of t
+put "[" & token i of t & "]" after tOut
+end repeat
+put tOut
+end tks
+tks "someFunction(a+b)"
+tks "put" && quote & "hi there" & quote && "&& x1 -- note"
+tks "a.b a_b 3.5 a<=b x;y & z <> w"
+tks "a/*c*/b {c} [1,2]"
+tks "put" && quote & "open"
+put "one two(three" into k
+put "X" into token 3 of k
+put k
+put 5 into token
+put token"#);
+    assert_eq!(
+        out,
+        [
+            "[someFunction][(][a][+][b][)]",
+            "[put][hi there][&&][x1]",
+            "[a.b][a_b][3.5][a][<=][b][x][y][&][z][<>][w]",
+            "[a][b][{][c][}][[][1][,][2][]]",
+            "[put]",
+            "one twoXthree",
+            "5",
+        ]
+    );
+}
+
+#[test]
+fn a_button_s_text_is_read_and_changed_like_a_field_s() {
+    // BTN-3, as observed in OpenXTalk.
+    let out = run("create button \"Edit\"
+set the text of button 1 to \"Cut\" & return & \"Copy\" & return & \"Paste\"
+put \"X\" into menuItem 2 of btn \"Edit\"
+put \"Y\" into line 3 of btn \"Edit\"
+put \"Z\" after btn \"Edit\"
+put btn 1
+put menuItem 1 of btn \"Edit\" && the number of lines of btn 1
+disable menuItem 1 of button \"Edit\"
+put line 1 of btn 1
+create stack \"Other\"
+put 1 into i
+enable menuItem i + 0 of btn \"Edit\" of stack \"Untitled\"
+put line 1 of btn 1 of stack \"Untitled\"");
+    assert_eq!(out, ["Cut\nX\nYZ", "Cut 3", "(Cut", "Cut"]);
+}
+
+#[test]
+fn forms_the_metacard_ide_uses() {
+    // Each as observed in OpenXTalk.
+    let out = run("create button \"B\"
+create group \"G\"
+create button \"In\" in group \"G\"
+put the number of layers && the number of layers in control 2
+set the label btn 1 to \"one\"
+set label btn 1 to the label of btn 1 & \"!\"
+put the label of btn 1
+put the \"MetaCard\"
+create card \"Two\"
+create card \"Three\"
+put 652 into tCard
+go to card tCard - 650 of stack \"Untitled\"
+put the short name of this card
+go card 4 - 1
+put the short name of this card");
+    assert_eq!(out, ["3 1", "one!", "MetaCard", "Two", "Three"]);
 }

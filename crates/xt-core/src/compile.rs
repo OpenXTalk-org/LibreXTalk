@@ -1804,8 +1804,15 @@ impl Compiler {
                 self.emit(Op::BinaryDecode(vars));
             }
             Expr::Call { name, args } => {
-                for a in args {
-                    self.expr(a);
+                for (i, a) in args.iter().enumerate() {
+                    match a {
+                        // `value("the short name of me", button 1)` is about
+                        // the button, not its text (BTN-3).
+                        Expr::Object(spec) if i == 1 && name.eq_ignore_ascii_case("value") => {
+                            self.obj_spec(spec);
+                        }
+                        _ => self.expr(a),
+                    }
                 }
                 self.emit(Op::Call {
                     name: name.clone(),
