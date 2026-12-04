@@ -74,7 +74,10 @@ export class Screen {
     }
 
     // The screen's size is the screenRect, now and whenever it changes.
-    new ResizeObserver(() => this.reportScreen()).observe(view);
+    new ResizeObserver(() => {
+      this.reportScreen();
+      this.#followNativeWindow();
+    }).observe(view);
     // A change of light or dark while the page is open: queued like a
     // click, so it never cuts into a running script (THM-6).
     this.darkQuery.addEventListener("change", () => {
@@ -152,6 +155,26 @@ export class Screen {
 
   reportScreen() {
     this.host?.setScreen(this.view.clientWidth, this.view.clientHeight);
+  }
+
+  /**
+   * The person resized the native app's real window (STA-7): its stack
+   * becomes that size, which sends `resizeStack`, as a resize corner does.
+   */
+  #followNativeWindow() {
+    if (!this.nativeStack) return;
+    this.enqueue(() => {
+      const w = Object.values(this.host.view().windows ?? {}).find((w) => w.ref === this.nativeStack);
+      const frame = this.view.querySelector(".xt-window.xt-top");
+      // Behind another window it waits for the next change of size.
+      if (!w || !frame || String(w.top) !== "true" || String(w.resizable) === "false") return;
+      const rect = rectToFill(
+        w.rect,
+        [frame.offsetWidth, frame.offsetHeight],
+        [this.view.clientWidth, this.view.clientHeight],
+      );
+      if (rect) return this.host.resizeWindow(w.ref, rect);
+    });
   }
 
   /** What the page tells the engine about the system (LIB-4, DAT-6, THM-3). */
@@ -354,6 +377,18 @@ export class Screen {
     e.preventDefault();
     this.events.pick(found.ref, found.choice);
   }
+}
+
+/**
+ * The rect that makes a stack's frame fill the room there is, or null when it
+ * does (STA-7). The frame can be taller than the stack, by a menubar. A pixel
+ * either way is rounding.
+ */
+export function rectToFill(rect, frame, room) {
+  const [l, t, r, b] = String(rect).split(",").map(Number);
+  const [wider, taller] = [room[0] - frame[0], room[1] - frame[1]];
+  if (!room[0] || !room[1] || (Math.abs(wider) < 2 && Math.abs(taller) < 2)) return null;
+  return [l, t, Math.max(l + 1, r + wider), Math.max(t + 1, b + taller)].join(",");
 }
 
 /**

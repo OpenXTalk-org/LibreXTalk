@@ -606,6 +606,42 @@ save this stack as "hello.xtstack.html"`,
   assert.equal(await page.eval(`document.getElementById("problem").hidden`), true);
 });
 
+test("in a native app, the stack and its controls follow the real window", { skip }, async () => {
+  // STA-7 and GEO-1. The page is given the message port the app would.
+  const { XtEngine } = await import("../crates/xt-wasm/js/xt.mjs");
+  const { buildPage, engineBytes } = await import("../tools/bundler.mjs");
+  const engine = await XtEngine.instantiate(await engineBytes());
+  let stackText = "";
+  await engine.runScript(
+    `create stack "Follow"
+set the rect of this stack to "40,40,340,240"
+create button "Close"
+set the rect of button "Close" to "200,20,280,48"
+put true into g["Master"]
+put true into g["Master,moveH"]
+put true into g["Master,moveHAbsolute"]
+put "card" into g["Master,moveHObjectRef"]
+put "Right" into g["Master,moveHObjectSide"]
+put -60 into g["Master,moveHDistance"]
+set the cREVGeometry of button "Close" to g
+save this stack as "follow.xtstack.html"`,
+    { save: async (req) => (stackText = req.text) },
+  );
+  const html = await buildPage("web/player.html", { XT_STACK_NAME: "follow.xtstack.html", XT_STACK_TEXT: stackText });
+  const file = join(dir, "Follow.html");
+  writeFileSync(file, html.replace("<head>", "<head><script>window.ipc = { postMessage() {} }</script>"));
+  const page = await browser.open(pathToFileURL(file).href);
+  await page.waitFor(`document.title === "Follow"`, { what: "the stack to open", timeout: 10000 });
+  const gap = `(() => {
+    const button = document.querySelector(".xt-top .xt-button").getBoundingClientRect();
+    const view = document.getElementById("screen-view").getBoundingClientRect();
+    return Math.round(view.right - (button.left + button.right) / 2);
+  })()`;
+  await page.waitFor(`document.querySelector(".xt-top > .xt-titlebar") === null || getComputedStyle(document.querySelector(".xt-top > .xt-titlebar")).display === "none"`, { what: "the frameless stack" });
+  await page.eval(`{ const v = document.getElementById("screen-view"); v.style.width = "500px"; v.style.height = "350px"; }`);
+  await page.waitFor(`${gap} === 60`, { what: "the button to follow the window's edge" });
+});
+
 test("the page builds a saved stack as a standalone, which runs", { skip }, async () => {
   // STA-2: "Standalone" in the stack list, built in the page itself.
   const page = await pageWith(`create stack "Pocket"

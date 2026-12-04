@@ -10600,3 +10600,101 @@ catch e
 end try");
     assert_eq!(out, ["ok", "libreXTalk can't print yet"]);
 }
+
+/// A card with controls linked as OpenXTalk's Geometry pane does it: their
+/// settings and places are those of a real test stack.
+const GEOMETRY: &str = r#"on link what, who, piece, side, how, far, ref
+  put the cREVGeometry of btn who into g
+  put true into g["Master"]
+  put true into g["Master," & piece]
+  put side into g["Master," & piece & "ObjectSide"]
+  put how into g["Master," & piece & "Absolute"]
+  put far into g["Master," & piece & "Distance"]
+  put ref into g["Master," & piece & "ObjectRef"]
+  put what into g["Master,cardRanking"]
+  set the cREVGeometry of btn who to g
+end link
+on show9 x
+  put x && the rect of btn "move" && the rect of btn "part" && the rect of btn "all" && the rect of btn "tied" into t
+  put t
+end show9
+set the rect of this stack to "0,0,300,600"
+create button "tied"
+create button "move"
+create button "part"
+create button "all"
+set the rect of btn "tied" to "0,0,10,10"
+set the rect of btn "move" to "138,84,266,110"
+set the rect of btn "part" to "12,16,160,39"
+set the rect of btn "all" to "16,140,266,572"
+put 77 into u["revUniqueID"]
+set the cREVGeneral of btn "move" to u
+link 1, "move", "moveH", "Right", true, -98, "card"
+link 2, "part", "scaleLeft", "Left", true, 12, "card"
+link 2, "part", "scaleRight", "Right", false, -0.4663299663, "card"
+link 3, "all", "scaleRight", "Right", true, -34, "Card"
+link 3, "all", "scaleBottom", "Bottom", true, -28, "card"
+link 4, "tied", "scaleLeft", "right", true, 5, "77"
+link 4, "tied", "scaleRight", "right", true, 15, "77"
+"#;
+
+#[test]
+fn controls_follow_their_window_by_their_geometry_settings() {
+    // GEO-1 to GEO-4, each place as observed in OpenXTalk.
+    let out = run(&format!(
+        r#"{GEOMETRY}set the width of this stack to 500
+show9 "wide"
+set the height of this stack to 700
+set the left of btn "move" to 50
+revUpdateGeometry
+show9 "tall"
+lock messages
+set the width of this stack to 300
+unlock messages
+show9 "locked"
+create card "Two"
+go card 1
+show9 "opened"
+set the left of btn "move" to 50
+revCacheGeometry
+set the width of this stack to 400
+put the left of btn "move"
+put the cREVGeometry of btn "part" into g
+put 140 into g["Master,minWidth"]
+set the cREVGeometry of btn "part" to g
+put the cREVGeometry of btn "all" into g
+put 200 into g["Master,maxWidth"]
+set the cREVGeometry of btn "all" to g
+set the width of this stack to 200
+put the rect of btn "part"
+set the width of this stack to 480
+put the rect of btn "all""#
+    ));
+    assert_eq!(
+        out,
+        [
+            "wide 338,84,466,110 12,16,267,39 16,140,466,572 471,0,481,10",
+            "tall 338,84,466,110 12,16,267,39 16,140,466,672 471,0,481,10",
+            "locked 338,84,466,110 12,16,267,39 16,140,466,672 471,0,481,10",
+            "opened 138,84,266,110 12,16,160,39 16,140,266,672 271,0,281,10",
+            "150",
+            "12,16,152,39",
+            "16,140,216,672",
+        ]
+    );
+}
+
+#[test]
+fn a_stack_s_own_resize_stack_comes_first() {
+    // The library works only when the message reaches it, as in OpenXTalk,
+    // and a script that changes the size sends the message too (WIN-10).
+    let out = run(&format!(
+        r#"{GEOMETRY}set the script of this card to "on resizeStack w, h, ow, oh; put w & comma & h & comma & ow & comma & oh; if w > 400 then pass resizeStack; end resizeStack"
+set the width of this stack to 350
+put the left of btn "move"
+set the width of this stack to 350
+set the width of this stack to 500
+put the left of btn "move""#
+    ));
+    assert_eq!(out, ["350,600,300,600", "138", "500,600,350,600", "338"]);
+}
