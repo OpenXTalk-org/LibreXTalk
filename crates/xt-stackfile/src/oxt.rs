@@ -915,11 +915,22 @@ fn assemble(
         .collect();
     let mut backgrounds: Vec<PartNode> = Vec::new();
     let mut card_nodes = Vec::new();
+    // The controls put somewhere already, and whether each is a background:
+    // several cards can show one group.
+    let mut placed = std::collections::HashMap::new();
     for (mut card, on) in cards {
         let mut background_id = None;
         for id in on {
             let is_background = by_id.get(&id).map(|(_, b)| *b);
-            match is_background {
+            if let Some(b) = is_background {
+                placed.insert(id, b);
+            } else if placed.get(&id) == Some(&false) {
+                cx.notes.push(
+                    "A group shown on several cards without backgroundBehavior is kept only on the first"
+                        .to_string(),
+                );
+            }
+            match is_background.or(placed.get(&id).copied().filter(|b| *b)) {
                 Some(true) => {
                     if background_id.is_some() {
                         cx.notes.push(

@@ -835,6 +835,24 @@ mod oxt_samples {
         let card = bg.children.iter().find(|c| c.kind == "card").unwrap();
         assert!(card.background.is_some() && card.children.is_empty());
     }
+
+    #[test]
+    fn a_background_group_stays_on_every_card() {
+        // In OXT, "Nav" is on all three cards, and "Extra" on the third too.
+        let stack = sample("XtShared");
+        let nav = stack
+            .children
+            .iter()
+            .find(|c| c.kind == "background" && prop(c, "name") == Some("Nav"))
+            .unwrap();
+        let cards: Vec<_> = stack.children.iter().filter(|c| c.kind == "card").collect();
+        assert_eq!(cards.len(), 3);
+        assert!(cards.iter().all(|c| c.background == Some(nav.id)));
+        assert!(stack
+            .notes
+            .iter()
+            .any(|n| n.contains("more than one background")));
+    }
 }
 
 #[test]
