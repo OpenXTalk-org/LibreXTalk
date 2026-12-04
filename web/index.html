@@ -14,9 +14,11 @@
   @media (max-width: 760px) { main { grid-template-columns: minmax(0, 1fr); } }
   section { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px; min-width: 0; }
   h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 0 0 8px; }
-  #script { width: 100%; min-height: 320px; resize: vertical; font: 13px/1.45 ui-monospace, "SF Mono", Menlo, Consolas, monospace; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 10px; }
+  /* The Script area and the column beside it end at the same place. */
+  .script-section { display: flex; flex-direction: column; }
+  #script { width: 100%; flex: 1 0 auto; min-height: 320px; resize: vertical; font: 13px/1.45 ui-monospace, "SF Mono", Menlo, Consolas, monospace; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 10px; }
   .row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; align-items: center; }
-  #messages { font: 13px/1.45 ui-monospace, "SF Mono", Menlo, Consolas, monospace; min-height: 120px; max-height: 320px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+  #messages { font: 13px/1.45 ui-monospace, "SF Mono", Menlo, Consolas, monospace; flex: 1 0 120px; height: 0; min-height: 120px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
   .message { padding: 1px 0; }
   .message.error { color: var(--error); }
   #stacks { list-style: none; margin: 0; padding: 0; }
@@ -25,7 +27,8 @@
   #stacks .name { flex: 1; min-width: 8em; overflow-wrap: anywhere; }
   #stacks button { padding: 2px 10px; font-size: 13px; }
   .empty { color: var(--muted); font-size: 13px; }
-  .side { display: grid; gap: 16px; align-content: start; }
+  .side { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+  .messages-section { flex: 1; display: flex; flex-direction: column; }
   .card-section { grid-column: 1 / -1; }
   /* The screen: in a web page there is no window manager, so stacks are
      drawn here as windows (CLAUDE.md 5.23). */
@@ -53,9 +56,10 @@
     <div id="screen-grip" role="separator" aria-orientation="horizontal" aria-controls="screen-view"
       aria-label="Resize the screen" tabindex="0" title="Drag to resize the screen"></div>
   </section>
-  <section>
+  <section class="script-section">
     <h2>Script</h2>
     <textarea id="script" spellcheck="false" aria-label="Script">-- Try the language: press Run, then change anything and run it again.
+-- The up and down arrows bring back scripts you ran before.
 -- The Tour on the screen is a stack file (tour.xtstack.html); its
 -- handlers live in its own scripts, as in HyperCard and LiveCode.
 
@@ -90,7 +94,7 @@ put "Today is " &amp; the long date &amp; ", " &amp; the time</textarea>
     </div>
   </section>
   <div class="side">
-    <section>
+    <section class="messages-section">
       <h2>Message box</h2>
       <div id="messages" role="log" aria-live="polite"></div>
     </section>
@@ -107,6 +111,7 @@ put "Today is " &amp; the long date &amp; ", " &amp; the time</textarea>
 </main>
 <script type="module">
 import { StackLibrary } from "./library.mjs";
+import { ScriptHistory, recallWithArrows } from "./history.mjs";
 import { PageUi } from "./ui.mjs";
 import { Screen } from "./screen.mjs";
 
@@ -296,7 +301,11 @@ function showStacks() {
   }
 }
 
+const history = new ScriptHistory(storage);
+recallWithArrows($("script"), history);
+
 $("run").addEventListener("click", async () => {
+  history.add($("script").value);
   $("run").disabled = true;
   $("status").textContent = "Running…";
   let failed = false;

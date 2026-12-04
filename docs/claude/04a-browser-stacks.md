@@ -156,3 +156,7 @@ A `.xtstack.html` file should work as a self-contained, offline, interactive web
 - **Toolchain:** the maintainer uses rustup's stable toolchain (`~/.cargo/bin`, put ahead of Homebrew on PATH in `~/.zprofile`; Homebrew's `rust` stays installed because another formula needs it to build).
   The `wasm32-unknown-unknown` target is installed, and `cargo build -p xt-core --target wasm32-unknown-unknown` succeeds (2026-11-27).
   The Wii target (5.15) will need rustup's nightly plus `rust-src`.
+
+**The page, updated (2026-12-04):**
+The Tour has two new cards: Pictures (SVG and the built-in icons) and Editing (the pointer tool, clone and group, and geometry).
+The Script area remembers the last 50 scripts run, also on the next visit (`web/history.mjs`): the up and down arrows bring them back when the cursor has no line to go to.

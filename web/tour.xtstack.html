@@ -126,6 +126,26 @@ on mouseUp
         answer e
       end try
       break
+    case "Draw"
+      drawPicture
+      break
+    case "Edit or browse"
+      -- Its cantSelect is true, so it still works while the card is edited.
+      if the tool is "browse tool" then choose pointer tool
+      else choose browse tool
+      break
+    case "Clone"
+      put the selectedObjects into tObjects
+      repeat for each line tObject in tObjects
+        clone tObject
+      end repeat
+      break
+    case "Group"
+      if the number of lines in the selectedObjects > 1 then group
+      break
+    case "Ungroup"
+      if the selectedObjects begins with "group" then ungroup
+      break
     case "Blink"
       send "blink 6" to button "Blink" in 10 ticks
       break
@@ -193,6 +213,17 @@ on blink pTimes
   if pTimes > 1 then send "blink" && pTimes - 1 to button "Blink" in 10 ticks
 end blink
 
+-- SVG goes into an image as text, here with circles in any place and color.
+on drawPicture
+  put "<svg viewBox='0 0 100 100'>" into tSVG
+  repeat 6 times
+    put "<circle cx='" & random(100) & "' cy='" & random(100) & "' r='" & 8 + random(22) & "'" after tSVG
+    put " fill='rgb(" & random(255) & comma & random(255) & comma & random(255) & ")'/>" after tSVG
+  end repeat
+  put "</svg>" after tSVG
+  set the text of image "Drawing" to drawingSvgCompile(tSVG)
+end drawPicture
+
 on lookLight
   set the stackAppearance of this stack to "light"
 end lookLight
@@ -207,8 +238,8 @@ end lookSystem
 
 </script>
   <xt-background id="1">
-    <xt-button id="3" name="Back" label="◀ Back" rect="16,258,116,284"></xt-button>
-    <xt-button id="4" name="Next" label="Next ▶" rect="384,258,484,284"></xt-button>
+    <xt-button id="3" name="Back" label="◀ Back" cantselect="true" rect="16,258,116,284"></xt-button>
+    <xt-button id="4" name="Next" label="Next ▶" cantselect="true" rect="384,258,484,284"></xt-button>
     <xt-group id="40" name="Menubar">
       <xt-button id="41" name="Go" menumessages="" xt-style="menu" text="First&#10;Prev&#10;Next&#10;Last"></xt-button>
       <xt-button id="42" name="Look" menumessages="lookLight&#10;lookDark&#10;lookSystem" xt-style="menu" text="Light&#10;Dark&#10;System"></xt-button>
@@ -218,7 +249,7 @@ end lookSystem
     <xt-field id="5" name="Intro" locktext="true" rect="16,16,484,206" textsize="15">
       <p><b><font size="22" style="font-size:22px">Welcome to libreXTalk</font></b></p>
       <p>An xTalk engine in Rust, running here as WebAssembly. Use Next, the arrow keys, the menus, or a link:</p>
-      <p></p>
+      <p>New: <a href="Pictures">Pictures</a> and icons, and <a href="Editing">Editing</a> with the mouse</p>
       <p><a href="Parts">Parts</a> written in xTalk</p>
       <p><a href="Colors">Colors</a> in every form</p>
       <p><a href="Styled text">Styled text</a>, <a href="Music">Music</a>, and <a href="Motion">Motion</a></p>
@@ -323,6 +354,75 @@ end lookSystem
     <xt-button id="89" name="Move" label="Follow the path" rect="16,220,156,248"></xt-button>
     <xt-button id="90" name="Select" label="Select the objects" rect="162,220,322,248"></xt-button>
     <xt-button id="91" name="Sides" label="Add a side" rect="328,220,484,248"></xt-button>
+  </xt-card>
+  <xt-card id="100" xt-background="1" name="Pictures">
+    <xt-field id="101" name="About pictures" locktext="true" rect="16,12,484,52">
+      <p>An image takes SVG from a script, and buttons have built-in icons, from 301 to 334.</p>
+    </xt-field>
+    <xt-image id="102" name="Drawing" rect="16,64,156,204"></xt-image>
+    <xt-button id="103" name="icon 301" icon="301" showname="false" tooltip="icon 301" rect="180,64,224,112"></xt-button>
+    <xt-button id="104" name="icon 302" icon="302" showname="false" tooltip="icon 302" rect="230,64,274,112"></xt-button>
+    <xt-button id="105" name="icon 303" icon="303" showname="false" tooltip="icon 303" rect="280,64,324,112"></xt-button>
+    <xt-button id="106" name="icon 304" icon="304" showname="false" tooltip="icon 304" rect="330,64,374,112"></xt-button>
+    <xt-button id="107" name="icon 305" icon="305" showname="false" tooltip="icon 305" rect="380,64,424,112"></xt-button>
+    <xt-button id="108" name="icon 306" icon="306" showname="false" tooltip="icon 306" rect="430,64,474,112"></xt-button>
+    <xt-button id="109" name="icon 307" icon="307" showname="false" tooltip="icon 307" rect="180,118,224,166"></xt-button>
+    <xt-button id="110" name="icon 308" icon="308" showname="false" tooltip="icon 308" rect="230,118,274,166"></xt-button>
+    <xt-button id="111" name="icon 309" icon="309" showname="false" tooltip="icon 309" rect="280,118,324,166"></xt-button>
+    <xt-button id="112" name="icon 310" icon="310" showname="false" tooltip="icon 310" rect="330,118,374,166"></xt-button>
+    <xt-button id="113" name="icon 311" icon="311" showname="false" tooltip="icon 311" rect="380,118,424,166"></xt-button>
+    <xt-button id="114" name="icon 312" icon="312" showname="false" tooltip="icon 312" rect="430,118,474,166"></xt-button>
+    <xt-button id="115" name="Draw" label="Draw another" rect="16,214,156,242"></xt-button>
+    <script type="text/x-xtalk">
+on openCard
+  drawPicture
+  pass openCard
+end openCard
+</script>
+  </xt-card>
+  <xt-card id="120" xt-background="1" name="Editing">
+    <script type="text/x-xtalk">
+-- Don't leave the other cards in edit mode.
+on closeCard
+  choose browse tool
+  pass closeCard
+end closeCard
+</script>
+    <xt-field id="121" name="About editing" locktext="true" rect="16,12,484,66">
+      <p>Press Edit or browse, then click a shape, Shift-click more, or drag a box around them. Clone, group, or ungroup what is selected.</p>
+    </xt-field>
+    <xt-graphic id="122" name="Disc" backcolor="#e94b3c" rect="30,84,90,144" xt-style="oval"></xt-graphic>
+    <xt-graphic id="123" name="Gem" backcolor="#2ecc71" polysides="6" rect="120,84,180,144" xt-style="regular"></xt-graphic>
+    <xt-graphic id="124" name="Tile" backcolor="#2f6fde" rect="210,84,270,144" xt-style="rectangle"></xt-graphic>
+    <xt-button id="125" name="Edit or browse" cantselect="true" rect="364,78,484,104"></xt-button>
+    <xt-button id="126" name="Clone" cantselect="true" rect="364,110,484,136"></xt-button>
+    <xt-button id="127" name="Group" cantselect="true" rect="364,142,484,168"></xt-button>
+    <xt-button id="128" name="Ungroup" cantselect="true" rect="364,174,484,200"></xt-button>
+    <xt-field id="129" name="Stretchy" locktext="true" rect="16,214,374,242">
+      <xt-prop name="crevgeometry" type="array">
+        {
+          "Master": true,
+          "Master,scaleRight": true,
+          "Master,scaleRightAbsolute": true,
+          "Master,scaleRightObjectRef": "card",
+          "Master,scaleRightObjectSide": "right",
+          "Master,scaleRightDistance": -126
+        }
+      </xt-prop>
+      <p>Drag the window's corner: this field stretches.</p>
+    </xt-field>
+    <xt-button id="130" name="Follows" label="And I follow" rect="384,214,484,242">
+      <xt-prop name="crevgeometry" type="array">
+        {
+          "Master": true,
+          "Master,moveH": true,
+          "Master,moveHAbsolute": true,
+          "Master,moveHObjectRef": "card",
+          "Master,moveHObjectSide": "right",
+          "Master,moveHDistance": -66
+        }
+      </xt-prop>
+    </xt-button>
   </xt-card>
   <xt-card id="26" xt-background="1" name="More">
     <xt-field id="27" name="About more" locktext="true" rect="16,16,484,56">

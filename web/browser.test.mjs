@@ -1047,6 +1047,28 @@ put ready
   assert.equal((await messages(page)).includes("clicked"), false);
 });
 
+test("the Script area brings back scripts, and the columns end level", { skip }, async () => {
+  const page = await pageWith("put 1");
+  await waitForMessage(page, "1");
+  await page.eval(`(() => {
+    const area = document.getElementById("script");
+    area.value = "put 2";
+    document.getElementById("run").click();
+    area.focus();
+    area.setSelectionRange(0, 0);
+  })()`);
+  await waitForMessage(page, "2");
+  const shows = (text) => page.waitFor(`document.getElementById("script").value === ${JSON.stringify(text)}`, { what: text });
+  await page.key("ArrowUp");
+  await shows("put 1");
+  await page.eval(`document.getElementById("script").setSelectionRange(5, 5)`);
+  await page.key("ArrowDown");
+  await shows("put 2");
+  const bottoms = await page.eval(`[".script-section", ".side"].map((s) => Math.round(document.querySelector(s).getBoundingClientRect().bottom))`);
+  const inner = await page.eval(`Math.round(document.querySelector(".side > section:last-child").getBoundingClientRect().bottom)`);
+  assert.deepEqual(bottoms, [inner, inner]);
+});
+
 test("a window with no decorations shows no title", { skip }, async () => {
   // A native app's own stack is drawn this way (STA-4).
   const page = await pageWith(`

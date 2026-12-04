@@ -11,6 +11,7 @@ import { fileURLToPath } from "node:url";
 import { XtEngine } from "../crates/xt-wasm/js/xt.mjs";
 import { BrowserHost, EFFECTS } from "./host.mjs";
 import { StackLibrary } from "./library.mjs";
+import { ScriptHistory } from "./history.mjs";
 import { acceptFor } from "./ui.mjs";
 import { NativeApp, systemMenus } from "./native.mjs";
 import { withoutNativeFrame } from "./screen.mjs";
@@ -206,7 +207,7 @@ send "mouseUp" to button "Next"
 put the short name of this card
 lookDark
 put the stackAppearance of this stack`);
-  assert.deepEqual(ui.out, ["Tour 8", "2", "Colors", "dark"]);
+  assert.deepEqual(ui.out, ["Tour 10", "2", "Colors", "dark"]);
 });
 
 test("the Tour's newer cards work: colors, styled text, music, and motion", async () => {
@@ -241,6 +242,55 @@ put the number of lines in the selectedObjects`);
   assert.deepEqual(ui.out, [
     "Styled text", "bold,italic", "italic", "cat italic", "0,128,255", "harpsichord", "done", "6", "2",
   ]);
+});
+
+test("the Tour's Pictures and Editing cards work", async () => {
+  const tour = await readFile(fileURLToPath(new URL("./tour.xtstack.html", import.meta.url)), "utf8");
+  const { h, ui, library } = await host({});
+  library.addPicked("tour.xtstack.html", tour);
+  await h.run(`open stack "tour.xtstack.html"
+go card "Pictures"
+put char 1 to 4 of the text of image "Drawing"
+go card "Editing"
+send "mouseUp" to button "Edit or browse"
+put the tool
+select graphic "Disc" and graphic "Gem"
+send "mouseUp" to button "Clone"
+put the number of graphics
+select graphic "Disc" and graphic "Gem"
+send "mouseUp" to button "Group"
+put word 1 of the selectedObjects
+send "mouseUp" to button "Ungroup"
+put the number of graphics
+put the right of field "Stretchy" && the right of button "Follows" into tBefore
+set the width of this stack to the width of this stack + 100
+put tBefore && the right of field "Stretchy" && the right of button "Follows"
+go next card
+put the tool`);
+  assert.deepEqual(ui.out, ["<svg", "pointer tool", "5", "group", "5", "374 484 474 584", "browse tool"]);
+});
+
+test("the Script area remembers what was run, like a prompt", () => {
+  const kept = new Map();
+  const storage = { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v) };
+  const first = new ScriptHistory(storage);
+  assert.equal(first.older("typed"), null);
+  for (const script of ["put 1", "put 2", "put 2", "  "]) first.add(script);
+  // On the next visit, and with a draft that isn't lost.
+  const h = new ScriptHistory(storage);
+  assert.equal(h.older("draft"), "put 2");
+  assert.equal(h.older("put 2"), "put 1");
+  assert.equal(h.older("put 1"), null);
+  assert.equal(h.newer(), "put 2");
+  assert.equal(h.newer(), "draft");
+  assert.equal(h.newer(), null);
+  // What was just run is still in the editor.
+  h.add("put 3");
+  assert.equal(h.older("put 3"), "put 2");
+  // Storage that fails or holds something else is no trouble.
+  kept.set("xt-script-history", "{oops");
+  assert.equal(new ScriptHistory(storage).older(""), null);
+  assert.equal(new ScriptHistory(null).newer(), null);
 });
 
 test("the Tools palette chooses the tool, and follows it", async () => {
@@ -284,7 +334,7 @@ test("the page's demo script runs without errors", async () => {
   await h.run('open stack "tour.xtstack.html"\nclose stack id 1');
   await h.run(script);
   assert.equal(ui.out[0], "Fruit starting with a: apricot,apple", ui.out.join(" | "));
-  assert.ok(ui.out.includes("The Tour has 8 cards"), ui.out.join(" | "));
+  assert.ok(ui.out.includes("The Tour has 10 cards"), ui.out.join(" | "));
 });
 
 test("a picked file can be read as text and bytes, and a chosen name written", async () => {
