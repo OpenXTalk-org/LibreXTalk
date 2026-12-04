@@ -59,6 +59,8 @@ part button plural buttons, btns synonyms btn
   property label default ""
   property style default "standard"
   property hilite default false type boolean
+  -- On a background: whether every card shows the same hilite (OBJ-32).
+  property sharedHilite default true type boolean
   property autoHilite default true type boolean
   property showName default true type boolean
   property textFont default ""
@@ -84,6 +86,8 @@ part field plural fields, flds synonyms fld
   property toolTip default ""
   property enabled default true type boolean
   property text default ""
+  -- On a background: whether every card has the same text (OBJ-32).
+  property sharedText default false type boolean
   property lockText default false type boolean
   property style default "standard"
   property textFont default ""

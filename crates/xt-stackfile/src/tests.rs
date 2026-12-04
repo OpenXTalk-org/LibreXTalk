@@ -837,6 +837,27 @@ mod oxt_samples {
     }
 
     #[test]
+    fn each_card_keeps_its_text() {
+        // OBJ-32, SFH-13: written with the card, in format 2.
+        let mut stack = demo();
+        let card = stack
+            .children
+            .iter_mut()
+            .find(|c| c.kind == "card")
+            .unwrap();
+        card.own = vec![
+            (7, "text".to_string(), Value::from("a < b\nc")),
+            (8, "hilite".to_string(), Value::from("true")),
+            (9, "htmltext".to_string(), Value::from("<p><b>Hi</b></p>")),
+        ];
+        let page = html::write(&stack);
+        assert!(page.contains("name=\"xt-format\" content=\"2\""));
+        assert!(page.contains("<xt-oncard id=\"7\">"), "{page}");
+        assert_eq!(html::read(&page).unwrap(), stack);
+        assert!(html::write(&demo()).contains("name=\"xt-format\" content=\"1\""));
+    }
+
+    #[test]
     fn hc_addressing_is_kept() {
         // OBJ-31: flag 22 of the stack, which follows its 8-letter name.
         let (mut bytes, _) = sample_bytes("XtShared");

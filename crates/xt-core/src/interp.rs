@@ -1427,7 +1427,39 @@ impl Interpreter {
         }
     }
 
+    /// Run one instruction. When it is about a control as it is on a card
+    /// that isn't shown (`put field "Notes" of card 3`, OBJ-32), that card's
+    /// texts are brought in for just this instruction.
     fn step(&mut self, op: Op, host: &mut dyn Host) -> Result<Flow, XtError> {
+        let Some(card) = self.card_meant(&op) else {
+            return self.step_op(op, host);
+        };
+        let shown = self.world.bring_in(card);
+        let flow = self.step_op(op, host);
+        if let Some(shown) = shown {
+            self.world.bring_in(shown);
+        }
+        flow
+    }
+
+    /// The card named by the reference an instruction is about to use.
+    fn card_meant(&self, op: &Op) -> Option<ObjId> {
+        // How far down the reference can be: a chunk's numbers are above it.
+        let depth = match op {
+            Op::ObjValue | Op::ObjText | Op::GetProp(_) | Op::SetObjProp(_) | Op::PutObject(_) => 1,
+            Op::ChunkProp { steps, .. } | Op::SetChunkProp { steps, .. } => 1 + 2 * steps.len(),
+            _ => return None,
+        };
+        let stack = &self.frames.last()?.stack;
+        let reference = stack
+            .iter()
+            .rev()
+            .take(depth)
+            .find(|v| v.text().contains(" id "))?;
+        self.world.card_of_ref(reference.text())
+    }
+
+    fn step_op(&mut self, op: Op, host: &mut dyn Host) -> Result<Flow, XtError> {
         // While a host call is outstanding, the op that made it is the one
         // that comes back here each time `run` is called (HST-2).
         if self
@@ -2782,12 +2814,20 @@ impl Interpreter {
                     _ => None,
                 };
                 let container = if has_of { Some(self.pop()?) } else { None };
+                let on = container
+                    .as_ref()
+                    .and_then(|c| self.world.lookup_ref(c).ok())
+                    .filter(|c| self.world.get(*c).map(|o| o.kind) == Some(ObjKind::Card));
                 let found =
                     self.find_object(kind, shape, operand, container, part.as_deref(), layer);
                 // While probing (`there is a ...`), a missing object is an
                 // empty reference instead of an error (OBJ-20).
                 let text = match found {
-                    Ok(id) => self.world.ref_string(id).unwrap_or_default(),
+                    Ok(id) => match on.filter(|card| self.world.is_put_away(id, *card)) {
+                        Some(card) => self.world.ref_on_card(id, card),
+                        None => self.world.ref_string(id),
+                    }
+                    .unwrap_or_default(),
                     Err(_) if self.probing => String::new(),
                     Err(e) => return Err(e),
                 };
@@ -3195,22 +3235,16 @@ impl Interpreter {
                 };
                 let text = self.pop()?;
                 match self.find_text(&text, mode, only) {
-                    Some((field, a, b)) => {
+                    Some((card, field, a, b)) => {
                         self.found = Some((field, a, b));
                         self.selection = Some((field, a, b));
                         self.selection_seq += 1;
                         self.result = Value::default();
                         // Go to the card it is on, as `go` does.
-                        let card = self.world.get(field).and_then(|f| {
-                            let p = f.parent?;
-                            match self.world.get(p)?.kind {
-                                ObjKind::Card => Some(p),
-                                _ => None,
-                            }
-                        });
-                        let messages = match card {
-                            Some(c) => self.go_to(c)?,
-                            None => String::new(),
+                        let messages = if self.world.current_card == Some(card) {
+                            String::new()
+                        } else {
+                            self.go_to(card)?
                         };
                         self.push(messages);
                     }
@@ -5333,14 +5367,14 @@ impl Interpreter {
 
     /// Search the fields of every card, from the current one, wrapping
     /// around once (FND-1). A repeated `find` starts just after the last
-    /// match and ends with the text before it. Returns the field and the
-    /// character range found.
+    /// match and ends with the text before it. Returns the card, the field,
+    /// and the character range found.
     fn find_text(
         &self,
         needle: &str,
         mode: FindMode,
         only: Option<ObjId>,
-    ) -> Option<(ObjId, usize, usize)> {
+    ) -> Option<(ObjId, ObjId, usize, usize)> {
         let needle: Vec<char> = needle.to_lowercase().chars().collect();
         if needle.is_empty() {
             return None;
@@ -5349,36 +5383,33 @@ impl Interpreter {
         let stack = self.world.stack_of(card)?;
         let cards = self.world.children_of_kind(stack, ObjKind::Card);
         let start = cards.iter().position(|&c| c == card)?;
-        // Every field to search, in order, from the current card on.
-        let fields: Vec<ObjId> = cards[start..]
+        // Every field to search, in order, from the current card on. A
+        // background's field is there for each card, as each can have its own
+        // text (OBJ-32).
+        let fields: Vec<(ObjId, ObjId)> = cards[start..]
             .iter()
             .chain(&cards[..start])
-            .flat_map(|&c| self.fields_of(c))
-            .filter(|f| only.is_none_or(|o| o == *f))
+            .flat_map(|&c| self.fields_of(c).into_iter().map(move |f| (c, f)))
+            .filter(|(_, f)| only.is_none_or(|o| o == *f))
             .collect();
         // Where to begin: after the last match, if it is among them.
         let (first, offset) = match self.found {
-            Some((f, _, end)) => match fields.iter().position(|x| *x == f) {
+            Some((f, _, end)) => match fields.iter().position(|x| x.1 == f) {
                 Some(i) => (i, end),
                 None => (0, 0),
             },
             None => (0, 0),
         };
-        let text_of = |f: ObjId| -> Vec<char> {
-            self.world
-                .get_prop(f, "text")
-                .unwrap_or_default()
-                .to_lowercase()
-                .chars()
-                .collect()
+        let text_of = |(card, f): (ObjId, ObjId)| -> Vec<char> {
+            self.world.text_on(f, card).to_lowercase().chars().collect()
         };
-        let search = |f: ObjId, from: usize, to: usize| -> Option<(ObjId, usize, usize)> {
+        let search = |f: (ObjId, ObjId), from: usize, to: usize| {
             let text = text_of(f);
             (from..to.min(text.len()))
                 .find(|&at| {
                     text[at..].starts_with(&needle) && matches_at(&text, at, needle.len(), mode)
                 })
-                .map(|at| (f, at, at + needle.len()))
+                .map(|at| (f.0, f.1, at, at + needle.len()))
         };
         let n = fields.len();
         if n == 0 {

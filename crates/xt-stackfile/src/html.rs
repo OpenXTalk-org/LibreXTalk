@@ -42,8 +42,14 @@ use crate::{PartNode, XtError};
 use xt_core::Value;
 
 /// The version of the text form this crate writes. A reader refuses files
-/// from a newer version rather than guess at them (SFH-9).
-pub const FORMAT_VERSION: u32 = 1;
+/// from a newer version rather than guess at them (SFH-9). Version 2 added
+/// `<xt-oncard>` (SFH-13); a stack without any is written as version 1, so
+/// older versions still open it.
+pub const FORMAT_VERSION: u32 = 2;
+
+fn has_own(node: &PartNode) -> bool {
+    !node.own.is_empty() || node.children.iter().any(has_own)
+}
 
 /// The kinds of object, as the engine names them. Element names are the
 /// same words in lowercase, because HTML lowercases element names.
@@ -118,7 +124,8 @@ pub fn write(stack: &PartNode) -> String {
     out.push_str("<!doctype html>\n<html>\n<head>\n<meta charset=\"utf-8\">\n");
     out.push_str("<meta name=\"generator\" content=\"libreXTalk\">\n");
     out.push_str(&format!(
-        "<meta name=\"xt-format\" content=\"{FORMAT_VERSION}\">\n"
+        "<meta name=\"xt-format\" content=\"{}\">\n",
+        if has_own(stack) { FORMAT_VERSION } else { 1 }
     ));
     out.push_str(&format!("<title>{}</title>\n", escape_text(name)));
     out.push_str("</head>\n<body>\n");
@@ -187,6 +194,7 @@ fn write_node(node: &PartNode, depth: usize, out: &mut String) {
         || field_text.is_some()
         || field_html.is_some()
         || !array_props.is_empty()
+        || !node.own.is_empty()
         || !node.children.is_empty();
     if !has_body {
         out.push_str(&format!("</{tag}>\n"));
@@ -221,6 +229,28 @@ fn write_node(node: &PartNode, depth: usize, out: &mut String) {
         for line in text.split('\n') {
             out.push_str(&format!("{indent}  <p>{}</p>\n", escape_text(line)));
         }
+    }
+    // What a card keeps for its background's controls (SFH-13): a field's
+    // text as paragraphs, or a button's hilite.
+    for (id, prop, value) in &node.own {
+        let value = value.text();
+        if prop == "hilite" {
+            let value = escape_attr(value);
+            out.push_str(&format!(
+                "{indent}  <xt-oncard id=\"{id}\" hilite=\"{value}\"></xt-oncard>\n"
+            ));
+            continue;
+        }
+        out.push_str(&format!("{indent}  <xt-oncard id=\"{id}\">\n"));
+        for line in value.split('\n') {
+            let line = if prop == "htmltext" {
+                with_css_sizes(line).to_string()
+            } else {
+                format!("<p>{}</p>", escape_text(line))
+            };
+            out.push_str(&format!("{indent}    {line}\n"));
+        }
+        out.push_str(&format!("{indent}  </xt-oncard>\n"));
     }
     for child in &node.children {
         write_node(child, depth + 1, out);
@@ -505,6 +535,21 @@ impl<'a> Reader<'a> {
             });
             return Ok(());
         }
+        if name == "xt-oncard" {
+            if self.open.last().map(|o| o.node.kind.as_str()) != Some("card") {
+                return Err(self.error("An <xt-oncard> must be directly inside an <xt-card>"));
+            }
+            let node = self.node_from("oncard", &attrs)?;
+            self.open.push(Open {
+                node,
+                tag: name,
+                line,
+                lines: Some(Vec::new()),
+                raw: Vec::new(),
+                styled: false,
+            });
+            return Ok(());
+        }
         if let Some(kind) = name.strip_prefix("xt-") {
             let kind = KINDS
                 .iter()
@@ -643,6 +688,14 @@ impl<'a> Reader<'a> {
             if let Some(parent) = self.open.last_mut() {
                 parent.node.part_files.push((name, open.node.script));
                 parent.node.part_files.sort();
+            }
+            return Ok(());
+        }
+        if open.tag == "xt-oncard" {
+            if let Some(parent) = self.open.last_mut() {
+                let id = open.node.id;
+                let own = open.node.props.into_iter().map(|(k, v)| (id, k, v));
+                parent.node.own.extend(own);
             }
             return Ok(());
         }

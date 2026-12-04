@@ -9801,3 +9801,137 @@ put the style of button 1"
         ]
     );
 }
+
+#[test]
+fn each_card_has_its_own_background_text() {
+    // OBJ-32, as observed in OpenXTalk.
+    assert_eq!(
+        run("create field \"N\" in this background
+put \"one\" into field \"N\"
+create card \"Two\"
+put \"[\" & field \"N\" & \"]\"
+put \"two\" into field \"N\"
+put field \"N\" of card 1
+put \"uno\" into field \"N\" of card 1
+put \" dos\" after field \"N\" of card 1
+put \"X\" into char 1 of field \"N\" of card 1
+put field \"N\" of card 1 & \",\" & field \"N\" of card 2 & \",\" & the text of field \"N\" of card 1
+set the text of field \"N\" of card 1 to \"uno\"
+go card 1
+put field \"N\" & \",\" & field \"N\" of card 2
+go card 2
+set the sharedText of field \"N\" to true
+put field \"N\" of card 1 & \",\" & field \"N\" of card 2
+put \"both\" into field \"N\"
+go card 1
+put field \"N\"
+go card 2
+set the sharedText of field \"N\" to false
+put field \"N\" of card 1 & \",\" & field \"N\" of card 2"),
+        [
+            "[]",
+            "one",
+            "Xno dos,two,Xno dos",
+            "uno,two",
+            "two,two",
+            "both",
+            "uno,both",
+        ]
+    );
+}
+
+#[test]
+fn each_card_can_have_its_own_hilites_and_styles() {
+    // OBJ-32: hilites are shared unless sharedHilite is false.
+    assert_eq!(
+        run("create button \"C\" in this background
+create field \"N\" in this background
+put \"bold\" into field \"N\"
+set the textStyle of char 1 to 4 of field \"N\" to \"bold\"
+set the hilite of button \"C\" to true
+create card \"Two\"
+put the hilite of button \"C\"
+set the sharedHilite of button \"C\" to false
+set the hilite of button \"C\" to false
+go card 1
+set the hilite of button \"C\" to true
+put the textStyle of char 1 of field \"N\"
+go card 2
+put the hilite of button \"C\" && the hilite of button \"C\" of card 1
+put \"plain\" into field \"N\"
+put the textStyle of char 1 of field \"N\" is \"bold\"
+put the textStyle of char 1 of field \"N\" of card 1"),
+        ["true", "bold", "false true", "false", "bold"]
+    );
+}
+
+#[test]
+fn texts_for_each_card_are_found_saved_and_deleted() {
+    // OBJ-32
+    let mut host = Capture::default();
+    let mut vm = Interpreter::new();
+    vm.run_source(
+        "create field \"N\" in this background
+put \"apple\" into field \"N\"
+create card \"Two\"
+put \"pear\" into field \"N\"
+create card \"Three\"
+put \"apple pie\" into field \"N\"
+go card 1
+find \"pear\"
+put the short name of this card && the foundText
+find \"pie\"
+put the short name of this card && the foundText
+go card 2",
+        &mut host,
+    )
+    .unwrap();
+    assert_eq!(host.out, ["Two pear", "Three pie"]);
+
+    let tree = vm.export_stack("stack id 1").unwrap();
+    let texts: Vec<_> = tree
+        .children
+        .iter()
+        .flat_map(|c| c.own.iter().map(|(_, _, v)| v.text().to_string()))
+        .collect();
+    assert_eq!(texts, ["apple", "pear", "apple pie"]);
+
+    let mut host = Capture::default();
+    let mut other = Interpreter::new();
+    let opened = other.import_stack(&tree).unwrap();
+    let mut again = other.export_stack(&opened).unwrap();
+    again.id = tree.id;
+    assert_eq!(again, tree);
+    other
+        .run_source(
+            &format!(
+                "go card 1 of {opened}
+put field \"N\"
+go card 3
+put field \"N\"
+delete card 3
+put field \"N\" & \",\" & field \"N\" of card 1"
+            ),
+            &mut host,
+        )
+        .unwrap();
+    assert_eq!(host.out, ["apple", "apple pie", "pear,apple"]);
+
+    // A file from before had one text for all cards, and still has.
+    let mut old = tree.clone();
+    for c in &mut old.children {
+        c.own.clear();
+        for f in &mut c.children {
+            f.props.push(("text".to_string(), Value::from("same")));
+        }
+    }
+    let mut host = Capture::default();
+    let mut vm = Interpreter::new();
+    let opened = vm.import_stack(&old).unwrap();
+    vm.run_source(
+        &format!("go card 2 of {opened}\nput field \"N\" && the sharedText of field \"N\""),
+        &mut host,
+    )
+    .unwrap();
+    assert_eq!(host.out, ["same true"]);
+}
