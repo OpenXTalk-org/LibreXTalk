@@ -1,6 +1,6 @@
 # Edit mode (design)
 
-Status: **agreed, 2026-12-04** (maintainer). Not built yet.
+Status: **agreed, 2026-12-04** (maintainer). Steps 1 and 2 of section 5 are built, without the handles, which come with resizing.
 This is step 1 of the new IDE: select, move, and resize controls with the mouse.
 Later steps are the Tools palette, the property inspector with the Geometry pane, and the script editor.
 Sources: OXT-Beyond's Dictionary (`choose`, `tool`, `newTool`, `cantSelect`, `cantModify`, `lockLocation`, `grid`, `gridSize`, `selectionMode`, `selectGroupedControls`, `moveControl`, `resizeControl`, `editMode`, `points`).
