@@ -282,6 +282,45 @@ export function render(container, view, events) {
   container.replaceChildren(buildCard(container.ownerDocument, card, parts, events));
 }
 
+/**
+ * The room a button's or field's text needs, as "width,height" (MSR-1). The
+ * control is built as it would be drawn, out of sight, and taken away again
+ * before the browser draws. A field's width is its widest line as it wraps
+ * now; its height is all its lines.
+ */
+export function measurePart(container, part) {
+  const doc = container.ownerDocument;
+  const d = describePart({ ...part, props: { ...part.props, visible: "true" } }, 0, 0);
+  if (d.kind === "field") {
+    // A textarea can't say where its lines end, so its text is laid out as a
+    // styled field's is.
+    d.runs ??= [{ text: d.text, css: {}, link: null }];
+    d.tag = "div";
+  }
+  const el = build(doc, d, {});
+  Object.assign(el.style, { visibility: "hidden", height: d.kind === "field" ? "auto" : "max-content" });
+  if (d.kind !== "field") el.style.width = "max-content";
+  (container.querySelector(".xt-card") ?? container).append(el);
+  try {
+    if (d.kind !== "field") return `${el.offsetWidth},${el.offsetHeight}`;
+    const range = doc.createRange();
+    range.selectNodeContents(el);
+    const lines = [...range.getClientRects()].filter((r) => r.width > 0);
+    const s = doc.defaultView.getComputedStyle(el);
+    const edges = ["paddingLeft", "paddingRight", "borderLeftWidth", "borderRightWidth"]
+      .reduce((sum, name) => sum + (parseFloat(s[name]) || 0), 0);
+    const text = lines.length
+      ? Math.max(...lines.map((r) => r.right)) - Math.min(...lines.map((r) => r.left))
+      : 0;
+    // The space a line wraps at hangs past the edge and is counted too, but
+    // wrapped text never needs more than the field's own width.
+    const most = s.whiteSpace === "pre" ? Infinity : el.offsetWidth;
+    return `${Math.min(Math.ceil(text + edges), most)},${el.offsetHeight}`;
+  } finally {
+    el.remove();
+  }
+}
+
 /** A card element holding its parts' elements. */
 function buildCard(doc, card, parts, events) {
   const cardEl = doc.createElement("div");

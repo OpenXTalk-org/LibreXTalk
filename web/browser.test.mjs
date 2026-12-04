@@ -606,6 +606,33 @@ save this stack as "hello.xtstack.html"`,
   assert.equal(await page.eval(`document.getElementById("problem").hidden`), true);
 });
 
+test("the page measures the room a control's text needs", { skip }, async () => {
+  // MSR-1: what is drawn decides, so a longer text needs more.
+  const page = await pageWith(`create button "B"
+set the label of button "B" to "A button with quite a long label on it"
+put the formattedWidth of button "B" into w
+create field "F"
+set the rect of field "F" to "0,40,120,80"
+put "several words that take up some room" into field "F"
+put the formattedWidth of field "F" into f
+put the formattedHeight of field "F" into h
+set the dontWrap of field "F" to true
+put the formattedWidth of field "F" into long
+put the formattedHeight of field "F" into one
+put w && f && h && long && one`);
+  const status = await page.eval(`document.getElementById("status").textContent`);
+  const shown = (await messages(page)).at(-1) ?? "";
+  const [w, f, h, long, one] = shown.split(" ").map(Number);
+  // The sizes are in every failure, since fonts differ between systems.
+  const say = `sizes ${shown}; status: ${status}`;
+  assert.ok(w > 150 && w < 400, `the button's width: ${say}`);
+  assert.ok(f > 60 && f <= 120, `the wrapped field's width: ${say}`);
+  assert.ok(h > one, `wrapped text is taller: ${say}`);
+  assert.ok(long > 150, `the unwrapped field's width: ${say}`);
+  assert.ok(one > 10 && one < 40, `one line's height: ${say}`);
+  assert.equal(await page.eval(`document.querySelectorAll(".xt-top .xt-field").length`), 1, "nothing left behind");
+});
+
 test("in a native app, the stack and its controls follow the real window", { skip }, async () => {
   // STA-7 and GEO-1. The page is given the message port the app would.
   const { XtEngine } = await import("../crates/xt-wasm/js/xt.mjs");

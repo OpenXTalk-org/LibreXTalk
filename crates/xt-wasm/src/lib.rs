@@ -272,6 +272,17 @@ impl Host for WebHost {
         ]))
     }
 
+    /// The page measures a control's text (MSR-1): `{"kind": "measure",
+    /// "part"}`, the part as in the view, answered with `xt_reply_text`
+    /// (`width,height`), or `xt_reply_cancel` when it can't.
+    fn measure(&mut self, control: &Value) -> Pending<Option<String>> {
+        let part = xt_core::json::to_json(control, xt_core::json::Layout::Minified, None);
+        self.later(Json::object([
+            ("kind", Json::from("measure")),
+            ("part", Json::Raw(part)),
+        ]))
+    }
+
     /// JavaScript in a browser part's page (PRT-11): the same request, with
     /// `in`, the part's reference.
     fn run_javascript_in(&mut self, part: &str, code: &str) -> Pending<Result<String, XtError>> {

@@ -1,4 +1,4 @@
--- The xTalk Standard Library: geometry (GEO-1 to GEO-4).
+-- The xTalk Standard Library: geometry (GEO-1 to GEO-6).
 --
 -- Controls that move and stretch with their window, by the settings
 -- OpenXTalk's and LiveCode's Geometry pane stores in each control's
@@ -58,28 +58,80 @@ on xtUpdateGeometry pCard
   repeat for each line tLine in xtGeometryControls(pCard)
     put item 2 to -1 of tLine into tObj
     put the cREVGeometry of tObj into g
-    put the rect of tObj into r
-    put r into tOld
+    put the rect of tObj into tOld
+    put tOld into r
     put 0 into i
     repeat for each item tPiece in "scaleLeft,scaleTop,scaleRight,scaleBottom"
       add 1 to i
       put xtGeometryTo(g, tPiece, pCard) into tEdge
       if tEdge is not empty then put round(tEdge) into item i of r
     end repeat
-    put xtGeometryLimit(g, r, 1, "Width", "scaleLeft", "scaleRight") into r
-    put xtGeometryLimit(g, r, 2, "Height", "scaleTop", "scaleBottom") into r
-    put 0 into i
-    repeat for each item tPiece in "moveH,moveV"
-      add 1 to i
-      put xtGeometryTo(g, tPiece, pCard) into tCenter
-      if tCenter is empty then next repeat
-      put item i + 2 of r - item i of r into tSize
-      put round(tCenter - tSize / 2) into item i of r
-      put item i of r + tSize into item i + 2 of r
-    end repeat
-    if r is not tOld then set the rect of tObj to r
+    put xtGeometryFit(g, r, pCard) into tNew
+    if tNew is tOld then next repeat
+    if g["Master,dontClipText"] is true and word 1 of tObj is among the items of "button,field" then
+      put xtGeometryText(g, r, tObj, pCard) into tNew
+    end if
+    set the rect of tObj to tNew
   end repeat
 end xtUpdateGeometry
+
+-- Keep the text from being cut off (GEO-5): a control grows to the right and
+-- down for it, except where a field may have a scrollbar instead. The width
+-- is measured as the text wraps before the change, as OpenXTalk does; the
+-- height after it, since narrower text is taller.
+function xtGeometryText g, r, pObj, pCard
+  if g["Master,showHScroll"] is not true then
+    put max(item 3 of r, item 1 of r + the formattedWidth of pObj) into item 3 of r
+  end if
+  if g["Master,showVScroll"] is not true then
+    set the rect of pObj to xtGeometryFit(g, r, pCard)
+    put max(item 4 of r, item 2 of r + the formattedHeight of pObj) into item 4 of r
+  end if
+  return xtGeometryFit(g, r, pCard)
+end xtGeometryText
+
+-- A control of this size within its limits and, if it moves, in its place.
+function xtGeometryFit g, r, pCard
+  put xtGeometryLimit(g, r, 1, "Width", "scaleLeft", "scaleRight") into r
+  put xtGeometryLimit(g, r, 2, "Height", "scaleTop", "scaleBottom") into r
+  put 0 into i
+  repeat for each item tPiece in "moveH,moveV"
+    add 1 to i
+    put xtGeometryTo(g, tPiece, pCard) into tCenter
+    if tCenter is empty then next repeat
+    put item i + 2 of r - item i of r into tSize
+    put round(tCenter - tSize / 2) into item i of r
+    put item i of r + tSize into item i + 2 of r
+  end repeat
+  put xtGeometryStay(g, r, 1, "minLeft", "maxRight", "scaleLeft", "scaleRight") into r
+  return xtGeometryStay(g, r, 2, "minTop", "maxBottom", "scaleTop", "scaleBottom")
+end xtGeometryFit
+
+-- minLeft, maxRight, minTop, and maxBottom (GEO-6): a control past one moves
+-- back, keeping its size. An edge that stretches alone stops there instead:
+-- in OpenXTalk such a control grows with every change of size.
+function xtGeometryStay g, r, i, pLeast, pMost, pFirst, pLast
+  put g["Master," & pFirst] is true into tFirst
+  put g["Master," & pLast] is true into tLast
+  put item i + 2 of r - item i of r into tSize
+  put g["Master," & pLeast] into tLeast
+  put g["Master," & pMost] into tMost
+  if tMost is a number and item i + 2 of r > tMost then
+    put max(tMost, item i of r) into item i + 2 of r
+    if tFirst or not tLast then
+      put tMost into item i + 2 of r
+      put tMost - tSize into item i of r
+    end if
+  end if
+  if tLeast is a number and item i of r < tLeast then
+    put min(tLeast, item i + 2 of r) into item i of r
+    if tLast or not tFirst then
+      put tLeast into item i of r
+      put tLeast + tSize into item i + 2 of r
+    end if
+  end if
+  return r
+end xtGeometryStay
 
 -- The controls with settings, in the order they depend on each other: one per
 -- line, its ranking and its long id.
