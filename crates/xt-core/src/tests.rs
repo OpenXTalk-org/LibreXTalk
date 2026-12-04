@@ -9730,3 +9730,31 @@ create background \"Other\""
         ]
     );
 }
+
+#[test]
+fn cards_on_a_second_background() {
+    // OBJ-29: made on it, or given it later.
+    assert_eq!(
+        run("create background \"Other\"
+create button \"Shared\" in background \"Other\"
+create card \"Two\" in background \"Other\"
+put the short name of this card && the short name of this background
+create card \"Three\"
+put the short name of this background
+go card 1
+put the short name of this background is \"Other\"
+place background \"Other\" onto card 1
+put the short name of this background && there is a button \"Shared\""),
+        ["Two Other", "Other", "false", "Other true"]
+    );
+    assert!(run_err("place background 1 onto button 1")
+        .message
+        .contains("no button"));
+    assert!(
+        run_err("create stack \"S\"\nplace background 1 onto card 1 of stack id 1")
+            .message
+            .contains("its own stack")
+    );
+    // A handler named place still works.
+    assert_eq!(run("on place x\nput x\nend place\nplace 3"), ["3"]);
+}

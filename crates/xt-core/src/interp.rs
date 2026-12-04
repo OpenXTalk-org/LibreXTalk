@@ -2942,6 +2942,13 @@ impl Interpreter {
                 let text = self.world.ref_string(created).unwrap_or_default();
                 self.write_var("it", text);
             }
+            Op::PlaceBackground => {
+                let card = self.pop()?;
+                let card = self.world.lookup_ref(&card)?;
+                let background = self.pop()?;
+                let background = self.world.lookup_ref(&background)?;
+                self.place_background(background, card)?;
+            }
             Op::DeleteObj => {
                 let text = self.pop()?;
                 // Several lines, as the selectedObjects gives them (SEL-8):
@@ -4515,13 +4522,21 @@ impl Interpreter {
                 Ok(stack)
             }
             ObjKind::Card | ObjKind::Background | ObjKind::AudioClip | ObjKind::VideoClip => {
-                let stack = match parent_ref {
+                let mut stack = match parent_ref {
                     Some(text) => self.world.lookup_ref(&text)?,
                     None => self
                         .world
                         .current_stack
                         .ok_or_else(|| XtError::new("There is no current stack"))?,
                 };
+                // `create card "Two" in background "Other"` (OBJ-29).
+                let chosen = Some(stack).filter(|id| {
+                    kind == ObjKind::Card
+                        && self.world.get(*id).map(|o| o.kind) == Some(ObjKind::Background)
+                });
+                if let Some(background) = chosen {
+                    stack = self.world.stack_of(background).ok_or_else(object_gone)?;
+                }
                 if self.world.get(stack).map(|o| o.kind) != Some(ObjKind::Stack) {
                     return Err(XtError::new(format!(
                         "{} can only be made in a stack",
@@ -4532,18 +4547,18 @@ impl Interpreter {
                 if kind == ObjKind::Card {
                     // A new card uses the background of the current card, or
                     // else the first background of its stack.
-                    let background = self
+                    let current = self
                         .world
                         .current_card
                         .filter(|c| self.world.stack_of(*c) == Some(stack))
                         .and_then(|c| self.world.get(c))
-                        .and_then(|o| o.background)
-                        .or_else(|| {
-                            self.world
-                                .children_of_kind(stack, ObjKind::Background)
-                                .first()
-                                .copied()
-                        });
+                        .and_then(|o| o.background);
+                    let background = chosen.or(current).or_else(|| {
+                        self.world
+                            .children_of_kind(stack, ObjKind::Background)
+                            .first()
+                            .copied()
+                    });
                     if let Some(obj) = self.world.get_mut(created) {
                         obj.background = background;
                     }
@@ -4704,6 +4719,24 @@ impl Interpreter {
             }
         }
         Ok(messages)
+    }
+
+    /// `place background 2 onto card 3` (OBJ-29): a card has one background,
+    /// so this one takes the place of the card's old one.
+    fn place_background(&mut self, background: ObjId, card: ObjId) -> Result<(), XtError> {
+        let kind = |id| self.world.get(id).map(|o| o.kind);
+        if kind(background) != Some(ObjKind::Background) || kind(card) != Some(ObjKind::Card) {
+            return Err(XtError::new("A background can only be placed onto a card"));
+        }
+        if self.world.stack_of(background) != self.world.stack_of(card) {
+            return Err(XtError::new(
+                "A background can only be placed onto a card of its own stack",
+            ));
+        }
+        if let Some(obj) = self.world.get_mut(card) {
+            obj.background = Some(background);
+        }
+        Ok(())
     }
 
     /// The id, in its stack, of a card's background.

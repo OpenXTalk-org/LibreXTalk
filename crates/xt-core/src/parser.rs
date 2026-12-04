@@ -2166,6 +2166,18 @@ impl Parser {
                 self.pos += 2;
                 Ok(StmtKind::CreateFolder(self.parse_expr()?))
             }
+            // `place background 2 onto card 3` (OBJ-29). Only with a background
+            // next, so a handler named `place` still works.
+            "place" if matches!(self.object_kind_at(1), Some((ObjKind::Background, _))) => {
+                self.pos += 1;
+                let background = self.parse_object_operand()?;
+                if !self.is_word("onto") {
+                    return Err(self.err_here("Expected \"onto\" and a card".to_string()));
+                }
+                self.pos += 1;
+                let card = self.parse_object_operand()?;
+                Ok(StmtKind::PlaceBackground(background, card))
+            }
             "create" => {
                 self.pos += 1;
                 // `create invisible button "x"`: made hidden (OBJ-22).

@@ -140,6 +140,9 @@ pub enum Op {
     },
     /// Pop a reference and delete the object.
     DeleteObj,
+    /// Pop a card and a background, and give the card that background
+    /// (OBJ-29).
+    PlaceBackground,
     /// Pop a reference, change the current card, and push the references of
     /// the new and then the old card (empty if nothing changed).
     GoTo,
@@ -898,6 +901,11 @@ impl Compiler {
                     }
                 }
                 self.emit(Op::Dispatch { args: args.len() });
+            }
+            StmtKind::PlaceBackground(background, card) => {
+                self.obj_spec(background);
+                self.obj_spec(card);
+                self.emit(Op::PlaceBackground);
             }
             StmtKind::DeleteObj(spec) => {
                 self.obj_spec(spec);

@@ -4,7 +4,7 @@ type: command
 layer: object model
 status: built
 synonyms:
-rules: MNU-5, OBJ-22
+rules: MNU-5, OBJ-22, OBJ-29
 compat: HyperCard, LiveCode
 platforms: all
 ---
@@ -27,7 +27,7 @@ create folder <path>
 
 `create invisible button "x"` makes the object with its `visible` false (OBJ-22).
 
-`create card` and `create stack` make the new one current.
+`create card` and `create stack` make the new one current. A new card has the current card's background; `create card "Two" in background "Other"` gives it another (OBJ-29).
 
 ## Examples
 

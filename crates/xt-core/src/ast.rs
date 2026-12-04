@@ -597,6 +597,8 @@ pub enum StmtKind {
         target: Option<ObjSpec>,
         args: Vec<Expr>,
     },
+    /// `place background 2 onto card 3` (OBJ-29)
+    PlaceBackground(ObjSpec, ObjSpec),
     /// `delete button 1`
     DeleteObj(ObjSpec),
     /// `go to card 2`

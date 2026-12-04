@@ -34,4 +34,4 @@ put the number of backgrounds
 
 ## Related
 
-[`create`](create.command.md), [`delete`](delete.command.md)
+[`create`](create.command.md), [`place`](place.command.md), [`delete`](delete.command.md)
