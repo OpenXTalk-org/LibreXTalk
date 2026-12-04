@@ -99,6 +99,7 @@ put "Today is " &amp; the long date &amp; ", " &amp; the time</textarea>
       <ul id="stacks"></ul>
       <div class="row">
         <button id="open-file">Open a stack file…</button>
+        <button id="tools" hidden title="Choose Browse to use a stack, or Edit to change it">Tools</button>
         <input id="file-input" type="file" accept=".html,.xtstack.html,.oxtstack,.livecode,.livecodescript,.rev,.mc" hidden>
       </div>
     </section>
@@ -115,6 +116,9 @@ const WASM = "../target/wasm32-unknown-unknown/wasm-release/xt_wasm.wasm";
 // single-file build carries it as XT_TOUR_TEXT.
 const TOUR = "tour.xtstack.html";
 let tourText = null;
+// The Tools palette (EDM-1), the same way; carried as XT_TOOLS_TEXT.
+const TOOLS = "tools.xtstack.html";
+let toolsText = null;
 const $ = (id) => document.getElementById(id);
 
 const ui = new PageUi($("messages"));
@@ -327,10 +331,17 @@ async function openTour() {
   await screen.enqueue(() => screen.host.run(`open stack "${TOUR}"\nclose stack id 1`));
 }
 
-async function loadTour() {
-  if (typeof XT_TOUR_TEXT === "string") return XT_TOUR_TEXT;
+$("tools").addEventListener("click", () => {
+  library.addPicked(TOOLS, toolsText);
+  // Closing the palette keeps its stack, so the file is opened once.
+  screen.enqueue(() => screen.host.run(`if there is no stack "Tools" then open stack "${TOOLS}"\npalette stack "Tools"`));
+});
+
+/** A stack kept in the project: from the single-file build, or fetched. */
+async function loadStack(name, built) {
+  if (built !== null) return built;
   try {
-    const response = await fetch(TOUR);
+    const response = await fetch(name);
     return response.ok ? await response.text() : null;
   } catch {
     return null;
@@ -384,6 +395,8 @@ try {
   await screen.start(wasmBytes);
   $("run").disabled = false;
   $("reset").disabled = false;
+  toolsText = await loadStack(TOOLS, typeof XT_TOOLS_TEXT === "string" ? XT_TOOLS_TEXT : null);
+  $("tools").hidden = toolsText === null;
   $("status").textContent = "Ready.";
   // `#autorun` in the address runs the script at once, on an engine with
   // nothing else open (used by browser tests). Not `#run`: a browser
@@ -391,7 +404,7 @@ try {
   if (location.hash === "#autorun") {
     $("run").click();
   } else {
-    tourText = await loadTour();
+    tourText = await loadStack(TOUR, typeof XT_TOUR_TEXT === "string" ? XT_TOUR_TEXT : null);
     await openTour();
   }
 } catch (e) {

@@ -1909,11 +1909,7 @@ impl Interpreter {
                         self.hints.insert(name.clone(), bool_text(on));
                     }
                 } else if name == "tool" {
-                    let mut tool = value.text().trim().to_lowercase();
-                    if !tool.ends_with(" tool") {
-                        tool.push_str(" tool");
-                    }
-                    self.tool = tool;
+                    self.choose_tool(value.text())?;
                 } else if name == "casesensitive" || name == "wholematches" {
                     let on = match value.text().trim().to_lowercase().as_str() {
                         "true" => true,
@@ -2229,7 +2225,7 @@ impl Interpreter {
                     self.send_message(id, "releaseStack", true)?;
                 }
             }
-            Op::Choose(tool) => self.tool = tool,
+            Op::Choose(tool) => self.choose_tool(&tool)?,
             Op::StartStop { start } => {
                 let text = self.pop()?;
                 let id = self.world.lookup_ref(&text)?;
@@ -4681,6 +4677,26 @@ impl Interpreter {
                 .set_prop(clone, side, &format_number(at + 32.0))?;
         }
         Ok(clone)
+    }
+
+    /// Choose a tool (TL-1) by name, with or without the word `tool`. The
+    /// object whose script chose a different one gets `newTool` (EDM-1).
+    fn choose_tool(&mut self, tool: &str) -> Result<(), XtError> {
+        let tool = tool.trim().to_lowercase();
+        let name = tool.strip_suffix(" tool").unwrap_or(&tool);
+        let full = format!("{name} tool");
+        if self.tool == full {
+            return Ok(());
+        }
+        self.tool = full;
+        // Statements outside any object's script count as the card's.
+        let me = self.frames.last().and_then(|f| f.me);
+        match me.or(self.world.current_card) {
+            Some(id) if !self.lock_messages => {
+                self.send_message_args(id, "newTool", vec![Value::from(name.to_string())], true)
+            }
+            _ => Ok(()),
+        }
     }
 
     /// Select these objects and no others (SEL-8).

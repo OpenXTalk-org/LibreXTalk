@@ -4,7 +4,7 @@ type: command
 layer: engine
 status: partial
 synonyms: tool
-rules: TL-1
+rules: TL-1, EDM-1
 compat: HyperCard, LiveCode
 platforms: all
 ---
@@ -22,7 +22,7 @@ set the tool to <name>
 
 ## Description
 
-libreXTalk has no editing tools yet, so the choice is only remembered; scripts that choose a tool still run.
+Choosing another tool sends `newTool`. libreXTalk has no editing tools yet, so the choice is otherwise only remembered; scripts that choose a tool still run.
 
 ## Examples
 
@@ -34,3 +34,7 @@ put the tool
 ```output
 pointer tool
 ```
+
+## Related
+
+[`newTool`](newTool.message.md)
