@@ -10771,3 +10771,41 @@ put the rect of btn "part" && the rect of btn "move" && the rect of btn "all""#
         ]
     );
 }
+
+#[test]
+fn every_object_with_a_rect_has_its_corners() {
+    // OBJ-40, as observed in OpenXTalk.
+    let out = run(r#"set the rect of this stack to "50,60,350,260"
+create button "b"
+set the rect of btn "b" to "10,20,111,61"
+put the topLeft of btn "b" && the topRight of btn "b" && the bottomLeft of btn "b" && the bottomRight of btn "b"
+set the topLeft of btn "b" to 50,60
+put the rect of btn "b"
+set the bottomRight of btn "b" to 200,200
+put the rect of btn "b"
+set the topRight of btn "b" to 101,0
+put the rect of btn "b"
+set the bottomLeft of btn "b" to 0,41
+put the rect of btn "b"
+set the topLeft of this stack to 0,10
+put the rect of this stack && the bottomRight of this stack
+put the rect of this card && the width of this card && the bottomRight of this card && the loc of this card
+try
+  set the width of this card to 10
+catch e
+  put e
+end try"#);
+    assert_eq!(
+        out,
+        [
+            "10,20 111,20 10,61 111,61",
+            "50,60,151,101",
+            "99,159,200,200",
+            "0,0,101,41",
+            "0,0,101,41",
+            "0,10,300,210 300,210",
+            "0,0,300,200 300 300,200 150,100",
+            "A card is as big as its stack: set the width of the stack instead",
+        ]
+    );
+}

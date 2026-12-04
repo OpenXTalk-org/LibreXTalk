@@ -267,10 +267,13 @@ pub trait Host {
         "command line".to_string()
     }
 
-    /// The screen, for `the screenRect` (WIN-4): `left,top,right,bottom`,
-    /// or empty where there is no screen, as under `xt`. In a web page the
-    /// screen is the browser window (or the page's screen area).
-    fn screen_rect(&self) -> String {
+    /// The screens, for `the screenRect` and `the screenRects` (WIN-4): each
+    /// `left,top,right,bottom` on a line, the main one first, or empty where
+    /// there is no screen, as under `xt`. `working` leaves out what the
+    /// system keeps for itself, such as a menu bar or a dock. In a web page
+    /// the screen is the browser window (or the page's screen area).
+    fn screen_rects(&self, working: bool) -> String {
+        let _ = working;
         String::new()
     }
 
@@ -1714,9 +1717,28 @@ impl Interpreter {
                     let v = host.environment();
                     self.push(v);
                 }
-                "screenrect" => {
-                    let v = host.screen_rect();
+                "screenrects" | "workingscreenrects" => {
+                    let v = host.screen_rects(name.starts_with("working"));
                     self.push(v);
+                }
+                "screenrect" | "workingscreenrect" => {
+                    let all = host.screen_rects(name.starts_with("working"));
+                    self.push(all.lines().next().unwrap_or_default().to_string());
+                }
+                // The main screen's center (WIN-4).
+                "screenloc" => {
+                    let all = host.screen_rects(false);
+                    let sides: Vec<i64> = all
+                        .lines()
+                        .next()
+                        .unwrap_or_default()
+                        .split(',')
+                        .filter_map(|n| n.trim().parse().ok())
+                        .collect();
+                    self.push(match sides[..] {
+                        [l, t, r, b] => format!("{},{}", (l + r) / 2, (t + b) / 2),
+                        _ => String::new(),
+                    });
                 }
                 "colornames" => self.push(crate::color::names()),
                 "pendingmessages" => {

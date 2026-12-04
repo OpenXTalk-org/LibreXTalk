@@ -692,6 +692,56 @@ save this stack as "follow.xtstack.html"`,
   );
 });
 
+test("in a native app, a script that moves its stack moves the real window", { skip }, async () => {
+  // STA-9. The page talks to a stand-in for the program.
+  const { XtEngine } = await import("../crates/xt-wasm/js/xt.mjs");
+  const { buildPage, engineBytes } = await import("../tools/bundler.mjs");
+  const engine = await XtEngine.instantiate(await engineBytes());
+  let stackText = "";
+  await engine.runScript(
+    `create stack "Mover"
+set the rect of this stack to "120,90,420,290"
+create button "Go"
+set the rect of button "Go" to "10,10,290,40"
+set the script of button "Go" to "on mouseUp" & return & "set the label of me to the rect of this stack && the working screenRect && the number of lines of the screenRects" & return & "set the topLeft of this stack to " & quote & "200,150" & quote & return & "end mouseUp"
+save this stack as "mover.xtstack.html"`,
+    { save: async (req) => (stackText = req.text) },
+  );
+  const html = await buildPage("web/player.html", { XT_STACK_NAME: "mover.xtstack.html", XT_STACK_TEXT: stackText });
+  const file = join(dir, "Mover.html");
+  writeFileSync(file, html.replace("<head>", `<head><script>
+    window.places = [];
+    window.xtNativeApp = { key: "k", menus: "" };
+    const tell = (x, y) => ({ x, y, screens: [{ rect: "0,0,1400,900", working: "0,38,1400,830" }, { rect: "1400,0,2400,800", working: null }] });
+    window.ipc = { postMessage(m) {
+      if (m.startsWith("{")) {
+        const { id, op } = JSON.parse(m);
+        if (op === "window") setTimeout(() => xtNative.reply(id, { ok: true, value: tell(300, 200) }));
+      } else if (m.startsWith("place")) {
+        const [, x, y] = m.split("\\n").map(Number);
+        places.push(x + "," + y);
+        setTimeout(() => xtNative.placed(tell(x, y)), 50);
+      } else if (m.startsWith("fit")) {
+        const [, , width, height] = m.split("\\n");
+        Object.assign(document.getElementById("screen-view").style, { width: width + "px", height: height + "px" });
+      }
+    } };
+  </script>`));
+  const page = await browser.open(pathToFileURL(file).href);
+  // The window opens where the stack was saved.
+  await page.waitFor(`places.length === 1`, { what: "the window's first place", timeout: 10000 });
+  await new Promise((r) => setTimeout(r, 700));
+  // The person drags the window: the stack knows, and nothing is sent back.
+  await page.eval(`xtNative.placed(tell(500, 400))`);
+  await new Promise((r) => setTimeout(r, 200));
+  await page.click(".xt-button");
+  await page.waitFor(`document.querySelector(".xt-button").textContent === "500,400,800,600 0,38,1400,830 2"`, { what: "the stack's place on the screen" });
+  await page.waitFor(`places.length === 2`, { what: "the window to move" });
+  await new Promise((r) => setTimeout(r, 700));
+  assert.deepEqual(await page.eval(`places`), ["120,90", "200,150"]);
+  assert.deepEqual(await page.eval(`(() => { const f = document.querySelector(".xt-top"); return [f.offsetLeft, f.offsetTop]; })()`), [0, 0]);
+});
+
 test("the page builds a saved stack as a standalone, which runs", { skip }, async () => {
   // STA-2: "Standalone" in the stack list, built in the page itself.
   const page = await pageWith(`create stack "Pocket"

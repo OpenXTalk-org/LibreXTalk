@@ -1792,6 +1792,15 @@ impl Compiler {
             }
             // `binaryDecode(formats, data, tA, tB, ...)` writes into its
             // variables, so it can't be an ordinary call (BIN-11).
+            // `screenRect()` is `the screenRect`, as in LiveCode (WIN-4).
+            Expr::Call { name, args }
+                if args.is_empty()
+                    && ["screenrect", "screenrects", "screenloc", "screenmouseloc"]
+                        .iter()
+                        .any(|n| name.eq_ignore_ascii_case(n)) =>
+            {
+                self.emit(Op::The(name.to_lowercase()));
+            }
             Expr::Call { name, args }
                 if name.eq_ignore_ascii_case("binarydecode")
                     && args.len() >= 3

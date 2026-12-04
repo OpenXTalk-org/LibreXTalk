@@ -11,7 +11,7 @@ platforms: all
 
 # left
 
-The left edge. Setting it moves the object so that edge is there. Applies to: stacks and controls.
+The left edge. Setting it moves the object so that edge is there. Applies to: stacks, controls, and cards (read-only).
 
 ## Syntax
 

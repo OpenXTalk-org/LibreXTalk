@@ -11,7 +11,7 @@ platforms: all
 
 # rect
 
-The rectangle `left,top,right,bottom`. Applies to: stacks and controls.
+The rectangle `left,top,right,bottom`. Applies to: stacks, controls, and cards (read-only).
 
 ## Syntax
 

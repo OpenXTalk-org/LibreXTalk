@@ -2776,7 +2776,11 @@ dependencies = [
 name = "xt-app"
 version = "0.0.1"
 dependencies = [
+ "gtk",
  "muda",
+ "objc2",
+ "objc2-app-kit",
+ "objc2-foundation",
  "rfd",
  "tao",
  "wry",

@@ -11,7 +11,7 @@
 import { XtEngine } from "../crates/xt-wasm/js/xt.mjs";
 import { BrowserHost } from "./host.mjs";
 import { canListFonts, detectFonts, listFonts, mayListFonts } from "./fonts.mjs";
-import { findShortcut, renderScreen, measurePart, runInBrowserPart } from "./backend.mjs";
+import { describeWindows, findShortcut, renderScreen, measurePart, runInBrowserPart } from "./backend.mjs";
 import { NativeApp } from "./native.mjs";
 
 /**
@@ -52,9 +52,23 @@ export class Screen {
     // that runs while the window is changing to a new one (STA-8).
     this.nativeSize = "";
     this.fitting = null;
+    // The same for their place (STA-9): where the program says the window is,
+    // the place last agreed on, and a timer that runs while it moves.
+    this.place = null;
+    this.nativePlace = "";
+    this.placing = null;
+    // Where the window's corner is on the screen: the stack's own place.
+    this.corner = { left: 0, top: 0 };
     // The native app around the page (STA-5), or null.
     this.native = NativeApp.find();
-    if (this.native) this.native.onMenu = (ref, line) => this.events.pick(ref, line);
+    if (this.native) {
+      this.native.onMenu = (ref, line) => this.events.pick(ref, line);
+      this.native.onPlace = (place) => {
+        this.place = place;
+        this.reportScreen();
+        this.#followNativePlace();
+      };
+    }
     this.queue = Promise.resolve();
     this.timer = null;
     // The view last drawn: when an event changes nothing visible, the
@@ -147,7 +161,12 @@ export class Screen {
       const full = this.host.view();
       if (waiting && (full.lockScreen === true || full.lockScreen === "true")) return;
       this.native?.showMenus(full, this.nativeStack);
-      const view = withoutNativeFrame(full, this.nativeStack, !!this.native?.menus);
+      const bare = withoutNativeFrame(full, this.nativeStack, !!this.native?.menus);
+      this.corner = cornerOf(bare, this.nativeStack) ?? this.corner;
+      // Before the test for changes below: a stack that only moved looks the
+      // same in its window.
+      this.#placeNativeWindow();
+      const view = insideWindow(bare, this.nativeStack);
       const json = JSON.stringify(view);
       if (json === this.drawn && this.view.firstChild) return;
       this.drawn = json;
@@ -161,6 +180,8 @@ export class Screen {
 
   reportScreen() {
     this.host?.setScreen(this.view.clientWidth, this.view.clientHeight);
+    // In a native app, the real screens (STA-9).
+    if (this.place) this.host?.setHostInfo(screenInfo(this.place.screens));
   }
 
   /**
@@ -186,6 +207,72 @@ export class Screen {
       this.nativeSize = sizeOf(rect);
       return this.host.resizeWindow(w.ref, rect);
     });
+  }
+
+  /** Ask the program where its window is, before any stack opens (STA-9). */
+  async findNativeWindow() {
+    try {
+      this.place = (await this.native?.window()) ?? null;
+    } catch {
+      // Some systems don't say. The window is then all the screen there is.
+    }
+    this.reportScreen();
+  }
+
+  /**
+   * From now on this stack's window is the native app's real one. It goes
+   * where the stack was saved or a script put it, as in LiveCode, if that is
+   * on this screen; otherwise the stack goes where the window is.
+   */
+  useNativeWindow(ref) {
+    this.nativeStack = ref;
+    this.drawn = "";
+    const bare = withoutNativeFrame(this.host.view(), ref, !!this.native?.menus);
+    const box = describeWindows(bare).find((w) => w.ref === ref)?.box;
+    // 30: room for the title bar above.
+    const fits = (this.place?.screens ?? []).some((s) => {
+      const [l, t, r, b] = (s.working ?? s.rect).split(",").map(Number);
+      return box && box.left >= l && box.top >= t + 30 && box.left + box.width <= r && box.top + box.height <= b;
+    });
+    if (fits) this.show();
+    else this.enqueue(() => this.#moveStacksTo(this.place ?? { x: 0, y: 0 }));
+  }
+
+  /** The stack has a new place (STA-9), from a script: move the window. */
+  #placeNativeWindow() {
+    if (!this.nativeStack || !this.place) return;
+    const { left, top } = this.corner;
+    if (`${left},${top}` === this.nativePlace) return;
+    this.nativePlace = `${left},${top}`;
+    globalThis.ipc.postMessage(`place\n${left}\n${top}`);
+    // The program tells of each place on the way, late. Once the window has
+    // settled, the stack takes where it is, as the system may not allow all.
+    clearTimeout(this.placing);
+    this.placing = setTimeout(() => {
+      this.placing = null;
+      this.#followNativePlace();
+    }, 500);
+  }
+
+  /** The person moved the real window: its stack moves, with `moveStack`. */
+  #followNativePlace() {
+    if (!this.nativeStack || !this.place || this.placing) return;
+    this.enqueue(() => (this.placing ? null : this.#moveStacksTo(this.place)));
+  }
+
+  /**
+   * Put the native app's stack at this place on the screen. The other stacks
+   * shown in its window move along with it.
+   */
+  async #moveStacksTo({ x, y }) {
+    const view = this.host.view();
+    const corner = cornerOf(withoutNativeFrame(view, this.nativeStack, !!this.native?.menus), this.nativeStack);
+    if (!corner) return;
+    // Agreed before its handlers run, as for the size.
+    this.nativePlace = `${x},${y}`;
+    const [dx, dy] = [x - corner.left, y - corner.top];
+    if (!dx && !dy) return;
+    for (const w of Object.values(view.windows ?? {})) await this.host.moveWindow(w.ref, shift(w.rect, dx, dy));
   }
 
   /**
@@ -280,6 +367,10 @@ export class Screen {
     if (this.host) this.enqueue(() => this.host.updateHostInfo(this.systemInfo()));
   }
 
+  #onScreen(rect) {
+    return shift(rect, this.corner.left, this.corner.top);
+  }
+
   /** What the drawn screen asks of the engine (backend.mjs). */
   #cardEvents() {
     const quietly = (job) => {
@@ -295,9 +386,10 @@ export class Screen {
       // What a player plays (PRT-11): a picked or written file as a blob.
       mediaUrl: (name) => (this.native?.has(name) ? this.native.mediaUrl(name) : this.library.mediaUrl(name)),
       focus: (ref) => this.enqueue(() => this.host.focusWindow(ref)),
-      move: (ref, rect) => this.enqueue(() => this.host.moveWindow(ref, rect)),
+      // Drawn places are in the window; the engine's are on the screen.
+      move: (ref, rect) => this.enqueue(() => this.host.moveWindow(ref, this.#onScreen(rect))),
       close: (ref) => this.enqueue(() => this.host.closeWindow(ref)),
-      resize: (ref, rect) => this.enqueue(() => this.host.resizeWindow(ref, rect)),
+      resize: (ref, rect) => this.enqueue(() => this.host.resizeWindow(ref, this.#onScreen(rect))),
       minimize: (ref) => this.enqueue(() => this.host.minimizeWindow(ref)),
       restore: (ref) => this.enqueue(() => this.host.restoreWindow(ref)),
       pick: (ref, item) => this.enqueue(() => this.host.chooseMenuItem(ref, item)),
@@ -321,7 +413,11 @@ export class Screen {
         return data;
       },
       // The pointer's place: just told to the engine, nothing runs (EVT-2).
-      pointer: (x, y, down, click, extra) => quietly(() => this.host.setPointer(x, y, down, click, extra)),
+      pointer: (x, y, down, click, extra) => {
+        const { left, top } = this.corner;
+        const at = { ...extra, sx: extra.sx + left, sy: extra.sy + top };
+        return quietly(() => this.host.setPointer(x, y, down, click, at));
+      },
       // A click in a field's text: just told to the engine (EVT-5).
       clickChar: (ref, index) => quietly(() => this.host.setClickChar(ref, index)),
       // The person's selection in a field: just told to the engine (SEL-2).
@@ -423,6 +519,63 @@ export class Screen {
   }
 }
 
+/**
+ * The screens for `the screenRects` and `the working screenRects` (WIN-4).
+ * Where the program can't tell what the system keeps for itself (Windows),
+ * the browser knows it for the screen this page is on.
+ */
+export function screenInfo(screens, here = globalThis.screen) {
+  const working = ({ rect, working }) => {
+    if (working) return working;
+    const [l, t, r, b] = rect.split(",").map(Number);
+    const { availLeft = 0, availTop = 0, availWidth = 0, availHeight = 0 } = here ?? {};
+    const inside = availLeft >= l && availTop >= t && availLeft + availWidth <= r && availTop + availHeight <= b;
+    return inside && availWidth && availHeight
+      ? [availLeft, availTop, availLeft + availWidth, availTop + availHeight].join(",")
+      : rect;
+  };
+  return {
+    screenRects: screens.map((s) => s.rect).join("\n"),
+    workingScreenRects: screens.map(working).join("\n"),
+  };
+}
+
+function shift(rect, dx, dy) {
+  const [l, t, r, b] = String(rect).split(",").map(Number);
+  return [l + dx, t + dy, r + dx, b + dy].join(",");
+}
+
+/** Where a stack's window starts on the screen, or null if it isn't shown. */
+function cornerOf(view, ref) {
+  const box = ref ? describeWindows(view).find((w) => w.ref === ref)?.box : null;
+  return box ? { left: box.left, top: box.top } : null;
+}
+
+/**
+ * The view as drawn inside the native app's window (STA-9). The engine's
+ * places are on the real screen: the app's own stack fills the window from
+ * its corner, and the others are drawn relative to it, kept where they can be
+ * seen.
+ */
+export function insideWindow(view, ref) {
+  const all = describeWindows(view);
+  const own = ref && all.find((w) => w.ref === ref);
+  if (!own) return view;
+  const within = (at, room) => Math.max(0, Math.min(at, room));
+  const drawn = (w) => {
+    const box = all.find((d) => d.ref === w.ref)?.box;
+    if (!box) return w;
+    const left = within(box.left - own.box.left, own.box.width - box.width);
+    const top = within(box.top - own.box.top, own.box.height - box.height);
+    return { ...w, rect: shift(w.rect, left - box.left, top - box.top) };
+  };
+  const windows = Object.fromEntries(Object.entries(view.windows).map(([k, w]) => [k, drawn(w)]));
+  // Not drawn, and different after every move: without it, a window that
+  // only moved isn't drawn again.
+  const stack = view.stack && { ...view.stack, props: { ...view.stack.props, rect: "" } };
+  return { ...view, stack, windows };
+}
+
 /** A rect's "width,height". */
 function sizeOf(rect) {
   const [l, t, r, b] = String(rect).split(",").map(Number);
@@ -451,7 +604,7 @@ export function withoutNativeFrame(view, ref, menus = false) {
   if ((!ref && !menus) || !view?.windows) return view;
   const drawn = (w) => ({
     ...w,
-    ...(w.ref === ref ? { decorations: "", resizable: false, fillsWindow: true } : {}),
+    ...(w.ref === ref ? { decorations: "", resizable: false } : {}),
     ...(menus ? { menubar: undefined } : {}),
   });
   const windows = Object.fromEntries(Object.entries(view.windows).map(([k, w]) => [k, drawn(w)]));

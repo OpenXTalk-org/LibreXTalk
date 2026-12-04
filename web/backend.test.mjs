@@ -418,10 +418,19 @@ test("the native app's own stack is drawn without a frame (STA-4)", async () => 
   assert.equal(drawn.windows[2].decorations, "");
   assert.equal(drawn.windows[2].resizable, false);
   assert.equal(drawn.windows[1].decorations, "default");
-  // It fills its window from the corner, wherever the stack is.
-  drawn.windows[2].rect = "90,80,290,180";
-  const own = describeWindows(drawn).find((w) => w.ref === "stack id 9");
-  assert.deepEqual(own.box, { left: 0, top: 0, width: 200, height: 100 });
+  // It fills its window from the corner, wherever the stack is, and the others
+  // are drawn relative to it, where they can be seen (STA-9).
+  const { insideWindow } = await import("./screen.mjs");
+  const other = { ref: "stack id 5", mode: "toplevel", decorations: "", rect: "100,90,150,120" };
+  const far = { ...other, ref: "stack id 6", rect: "900,10,950,40" };
+  const own = { ...drawn.windows[2], rect: "90,80,290,180" };
+  const inside = insideWindow({ windows: { 1: own, 2: other, 3: far } }, "stack id 9").windows;
+  assert.deepEqual(Object.values(inside).map((w) => w.rect), ["0,0,200,100", "10,10,60,40", "150,0,200,30"]);
+  // Windows says what its taskbar takes only for the page's own screen (WIN-4).
+  const { screenInfo } = await import("./screen.mjs");
+  const here = { availLeft: 0, availTop: 0, availWidth: 1400, availHeight: 860 };
+  const two = [{ rect: "0,0,1400,900", working: null }, { rect: "1400,0,2400,800", working: null }];
+  assert.equal(screenInfo(two, here).workingScreenRects, "0,0,1400,860\n1400,0,2400,800");
   // Only what is drawn changes, never the engine's view.
   assert.equal(view.windows[2].decorations, "default");
   assert.equal(withoutNativeFrame(view, null), view);

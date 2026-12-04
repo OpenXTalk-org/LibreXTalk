@@ -340,3 +340,23 @@ fn the_web_engine_has_compression() {
     e.load("put decompress(compress(\"packed\"))");
     assert_eq!(e.run(NOW), r#"{"status":"finished","messages":["packed"]}"#);
 }
+
+#[test]
+fn the_page_tells_of_several_screens() {
+    // WIN-4: the main screen first; the Mac's numbers are OpenXTalk's.
+    let mut e = Engine::new();
+    e.set_screen(300, 200);
+    e.load("put the working screenRect && the screenLoc");
+    assert_eq!(
+        e.run(NOW),
+        r#"{"status":"finished","messages":["0,0,300,200 150,100"]}"#
+    );
+    e.set_host_info(
+        r#"{"screenRects": "0,0,1512,982\n1512,-98,3432,982", "workingScreenRects": "0,38,1512,982\n1512,-60,3432,982"}"#,
+    );
+    e.load("put the screenRect && screenLoc() && line 2 of the screenRects\nput the working screenRect && the effective working screenRect && line 2 of the working screenRects");
+    assert_eq!(
+        e.run(NOW),
+        r#"{"status":"finished","messages":["0,0,1512,982 756,491 1512,-98,3432,982","0,38,1512,982 0,38,1512,982 1512,-60,3432,982"]}"#
+    );
+}

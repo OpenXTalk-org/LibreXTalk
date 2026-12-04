@@ -2,13 +2,13 @@
 
 use std::sync::Arc;
 
-use tao::dpi::LogicalSize;
+use tao::dpi::{LogicalPosition, LogicalSize};
 use tao::event::{Event, WindowEvent};
 use tao::event_loop::{ControlFlow, EventLoopBuilder};
 use tao::window::{Window, WindowBuilder};
 use wry::WebViewBuilder;
 
-use super::{dialogs, Chosen, Dialog, Events, Page, Toolkit};
+use super::{dialogs, screens, Chosen, Dialog, Events, Page, Placed, Toolkit};
 use crate::menu::Menu;
 
 /// What reaches the main thread, where the window, menus, and page live.
@@ -31,6 +31,29 @@ impl Toolkit for Desktop {
         if width > 0.0 && height > 0.0 {
             self.window.set_inner_size(LogicalSize::new(width, height));
         }
+    }
+
+    fn place(&mut self, x: f64, y: f64) {
+        // The system places the whole window, with its title bar.
+        let scale = self.window.scale_factor();
+        let (Ok(inner), Ok(outer)) = (self.window.inner_position(), self.window.outer_position())
+        else {
+            return;
+        };
+        let left = f64::from(inner.x - outer.x) / scale;
+        let above = f64::from(inner.y - outer.y) / scale;
+        self.window
+            .set_outer_position(LogicalPosition::new(x - left, y - above));
+    }
+
+    fn placed(&self) -> Option<Placed> {
+        let scale = self.window.scale_factor();
+        let at = self.window.inner_position().ok()?.to_logical::<f64>(scale);
+        Some(Placed {
+            x: at.x,
+            y: at.y,
+            screens: screens::all(&self.window),
+        })
     }
 
     #[cfg(not(target_os = "windows"))]
@@ -117,6 +140,16 @@ pub fn run(html: String, mut events: impl Events + 'static) -> Result<(), String
                 event: WindowEvent::CloseRequested,
                 ..
             } => *control_flow = ControlFlow::Exit,
+            // A new size can move the window too, and the screens may have
+            // changed while another program was in front.
+            Event::WindowEvent {
+                event: WindowEvent::Moved(_) | WindowEvent::Resized(_) | WindowEvent::Focused(true),
+                ..
+            } => {
+                if let Some(placed) = desktop.placed() {
+                    events.moved(placed, &page);
+                }
+            }
             Event::UserEvent(Wake::Message(body)) => events.message(&body, &mut desktop, &page),
             #[cfg(not(target_os = "windows"))]
             Event::UserEvent(Wake::Menu(id)) => events.menu_chosen(&id, &page),

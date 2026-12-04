@@ -11,7 +11,7 @@ platforms: all
 
 # bottom
 
-The bottom edge. Setting it moves the object so that edge is there. Applies to: stacks and controls.
+The bottom edge. Setting it moves the object so that edge is there. Applies to: stacks, controls, and cards (read-only).
 
 ## Syntax
 

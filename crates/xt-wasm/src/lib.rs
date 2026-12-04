@@ -194,7 +194,16 @@ impl Host for WebHost {
         self.info.get(&format!("color.{role}.{mode}")).cloned()
     }
 
-    fn screen_rect(&self) -> String {
+    fn screen_rects(&self, working: bool) -> String {
+        // A native app's page knows the real screens (STA-9).
+        let key = if working {
+            "workingScreenRects"
+        } else {
+            "screenRects"
+        };
+        if let Some(rects) = self.info.get(key).filter(|r| !r.is_empty()) {
+            return rects.clone();
+        }
         let (w, h) = self.screen;
         if w == 0 && h == 0 {
             String::new()

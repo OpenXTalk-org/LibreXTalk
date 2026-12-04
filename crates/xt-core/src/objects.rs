@@ -197,6 +197,10 @@ impl KindRegistry {
                 | "height"
                 | "loc"
                 | "location"
+                | "topleft"
+                | "topright"
+                | "bottomleft"
+                | "bottomright"
         ) || self.decl(kind, key).is_some()
             || is_color_prop(kind, key)
     }
@@ -389,6 +393,10 @@ pub fn property_names() -> Vec<String> {
         "width",
         "height",
         "loc",
+        "topleft",
+        "topright",
+        "bottomleft",
+        "bottomright",
         "mode",
         "iconic",
         "selected",
@@ -494,6 +502,38 @@ fn points_rect(points: &str, line_size: f64) -> Option<[f64; 4]> {
     Some([min_x - half, min_y - half, max_x + half, max_y + half])
 }
 
+/// The rect, and the properties worked out from it (OBJ-40).
+fn is_rect_key(key: &str) -> bool {
+    matches!(
+        key,
+        "rect"
+            | "left"
+            | "top"
+            | "right"
+            | "bottom"
+            | "width"
+            | "height"
+            | "loc"
+            | "location"
+            | "topleft"
+            | "topright"
+            | "bottomleft"
+            | "bottomright"
+    )
+}
+
+/// The point of a rectangle that a property names: its center or a corner.
+fn rect_point(key: &str, [l, t, r, b]: [f64; 4]) -> Option<(f64, f64)> {
+    match key {
+        "loc" | "location" => Some(((l + r) / 2.0, (t + b) / 2.0)),
+        "topleft" => Some((l, t)),
+        "topright" => Some((r, t)),
+        "bottomleft" => Some((l, b)),
+        "bottomright" => Some((r, b)),
+        _ => None,
+    }
+}
+
 /// A computed property of a rectangle, such as its width.
 fn rect_part(rect: &str, key: &str) -> Option<String> {
     let [l, t, r, b] = parse_rect(rect)?;
@@ -504,31 +544,26 @@ fn rect_part(rect: &str, key: &str) -> Option<String> {
         "bottom" => Some(format_number(b)),
         "width" => Some(format_number(r - l)),
         "height" => Some(format_number(b - t)),
-        "loc" | "location" => Some(format!(
-            "{},{}",
-            format_number((l + r) / 2.0),
-            format_number((t + b) / 2.0)
-        )),
-        _ => None,
+        _ => rect_point(key, [l, t, r, b])
+            .map(|(x, y)| format!("{},{}", format_number(x), format_number(y))),
     }
 }
 
 /// The rectangle after setting one of its parts. Moving a side moves the
 /// whole rectangle. Setting the width or height keeps the top left corner.
 fn changed_rect(key: &str, [l, t, r, b]: [f64; 4], value: &str) -> Result<[f64; 4], XtError> {
+    // Setting the center or a corner moves the whole rectangle there.
+    if let Some((from_x, from_y)) = rect_point(key, [l, t, r, b]) {
+        let parts: Vec<&str> = value.split(',').collect();
+        if parts.len() != 2 {
+            return Err(XtError::new("Expected two numbers, like 100,80"));
+        }
+        let (dx, dy) = (to_number(parts[0])? - from_x, to_number(parts[1])? - from_y);
+        return Ok([l + dx, t + dy, r + dx, b + dy]);
+    }
     match key {
         "rect" => parse_rect(value)
             .ok_or_else(|| XtError::new("Expected four numbers, like 10,20,110,60")),
-        "loc" | "location" => {
-            let parts: Vec<&str> = value.split(',').collect();
-            if parts.len() != 2 {
-                return Err(XtError::new("Expected two numbers, like 100,80"));
-            }
-            let x = to_number(parts[0])?;
-            let y = to_number(parts[1])?;
-            let (dx, dy) = (x - (l + r) / 2.0, y - (t + b) / 2.0);
-            Ok([l + dx, t + dy, r + dx, b + dy])
-        }
         _ => {
             let n = to_number(value)?;
             Ok(match key {
@@ -2167,6 +2202,11 @@ impl World {
         // after them would move them (GRC-2).
         let mut points = None;
         for (name, value) in &node.props {
+            // A card has no rect of its own (OBJ-40); older files may hold one
+            // that a script set when it was only a custom property.
+            if is_rect_key(name) && self.get(obj).is_some_and(|o| o.kind == ObjKind::Card) {
+                continue;
+            }
             if name == "points" && self.get(obj).is_some_and(|o| o.kind == ObjKind::Graphic) {
                 points = Some(value.text().to_string());
                 continue;
@@ -2284,6 +2324,17 @@ impl World {
                     .unwrap_or_default())
             }
             _ => {}
+        }
+        // A card fills its stack's window, from 0,0 (OBJ-40).
+        if obj.kind == ObjKind::Card && is_rect_key(&key) {
+            let stack = self.stack_of(id).ok_or_else(gone)?;
+            let size = |side| self.get_prop(stack, side);
+            let rect = format!("0,0,{},{}", size("width")?, size("height")?);
+            return Ok(if key == "rect" {
+                rect
+            } else {
+                rect_part(&rect, &key).unwrap_or_default()
+            });
         }
         if has_rect(obj.kind) {
             if let Some(rect) = obj.props.get("rect") {
@@ -2570,10 +2621,12 @@ impl World {
             }
             return Ok(());
         }
-        let rect_key = matches!(
-            key.as_str(),
-            "rect" | "left" | "top" | "right" | "bottom" | "width" | "height" | "loc" | "location"
-        );
+        let rect_key = is_rect_key(&key);
+        if rect_key && kind == ObjKind::Card {
+            return Err(XtError::new(format!(
+                "A card is as big as its stack: set the {key} of the stack instead"
+            )));
+        }
         if rect_key && has_rect(kind) {
             let current = self
                 .get(id)
