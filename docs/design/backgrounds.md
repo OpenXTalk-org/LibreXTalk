@@ -16,7 +16,10 @@ A `background` is its own kind of object, and each card uses exactly one.
 ## 2. The model
 
 - **A background is a group** with `backgroundBehavior` true. There is no separate kind inside the engine; `background 1`, `this background`, and `bkgnd field 1` stay as ways to refer to one.
-- **A shared group belongs to the stack**, not to a card. Each card has a list of the shared groups placed on it, in drawing order. A group that isn't shared belongs to its card, as now.
+- **A shared group belongs to the stack**, not to a card. Each card has one list, back to front, of everything on it: its own controls and the shared groups placed on it. A group that isn't shared belongs to its card, as now.
+- **Layers:** a background is behind the card's own controls, as in HyperCard, unless a script moves it. A new background goes to the back, and so do the backgrounds a new card gets. `set the layer of group "Nav" to top` can bring one forward on the current card only, as in OXT. A group's controls stay together: nothing from the card goes between them.
+  - Observed in OXT-Beyond (2026-12-04): a background group made after a button had layer 2, in front of it. On a new card it had layer 1, behind the card's button. Moving it to the top or bottom on one card left the other card's order alone.
+  - So one thing differs from OXT: there, a new group starts in front, whether or not it becomes a background.
 - `backgroundBehavior` true makes `sharedBehavior` true too. Only top-level groups can have either.
 - **A new card gets the current card's background groups**, and no others.
 - **Message path:** control, its groups, the card, the card's background groups, the stack. (With several, in which order: to observe in OXT.)
@@ -42,7 +45,7 @@ Each is its own pull request, with tests and dictionary pages.
 
 1. **Text for each card** (`sharedText`, `sharedHilite`), with today's backgrounds. The largest gain, and nothing in it is thrown away later.
 2. **Backgrounds become groups** inside the engine. Nothing a script does today changes.
-3. **Several groups on a card**: `place`, `remove`, `backgroundBehavior`, `sharedBehavior`, drawing, the message path, and files.
+3. **Several groups on a card**: `place`, `remove`, `backgroundBehavior`, `sharedBehavior`, layers, drawing, the message path, and files.
 4. **OXT import** keeps them all.
 
 The `place` in pull request #152 replaces a card's background. It waits for step 3, where `place` adds a group, as in LiveCode.
