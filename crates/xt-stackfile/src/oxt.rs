@@ -856,6 +856,10 @@ fn read_stack(r: &mut Reader, cx: &mut Cx) -> Result<PartNode, XtError> {
     if !bit(c.flags, 24) {
         set(&mut stack, "resizable", "false");
     }
+    // Observed: the only difference between a stack saved with it and without.
+    if bit(c.flags, 22) {
+        set(&mut stack, "hcaddressing", "true");
+    }
     read_props(r, &mut stack, cx)?;
 
     // Cards (with the ids of what sits on them), then the stack's controls.
@@ -915,11 +919,22 @@ fn assemble(
         .collect();
     let mut backgrounds: Vec<PartNode> = Vec::new();
     let mut card_nodes = Vec::new();
+    // The controls put somewhere already, and whether each is a background:
+    // several cards can show one group.
+    let mut placed = std::collections::HashMap::new();
     for (mut card, on) in cards {
         let mut background_id = None;
         for id in on {
             let is_background = by_id.get(&id).map(|(_, b)| *b);
-            match is_background {
+            if let Some(b) = is_background {
+                placed.insert(id, b);
+            } else if placed.get(&id) == Some(&false) {
+                cx.notes.push(
+                    "A group shown on several cards without backgroundBehavior is kept only on the first"
+                        .to_string(),
+                );
+            }
+            match is_background.or(placed.get(&id).copied().filter(|b| *b)) {
                 Some(true) => {
                     if background_id.is_some() {
                         cx.notes.push(

@@ -113,6 +113,8 @@ pub enum Op {
         has_of: bool,
         /// Only objects of this scripted kind (PRT-2).
         part: Option<String>,
+        /// `card field 1` or `bg field 1` (OBJ-30): `Card` or `Background`.
+        layer: Option<ObjKind>,
     },
     /// Pop a reference. Push a field's text, or the reference itself for any
     /// other kind of object.
@@ -129,6 +131,8 @@ pub enum Op {
         has_of: bool,
         /// Only objects of this scripted kind (PRT-2).
         part: Option<String>,
+        /// `card field 1` or `bg field 1` (OBJ-30): `Card` or `Background`.
+        layer: Option<ObjKind>,
     },
     /// Make an object. Pops the parent reference, then the name, if present.
     CreateObj {
@@ -1440,6 +1444,7 @@ impl Compiler {
                 sel,
                 of,
                 part,
+                layer,
             } => {
                 if let Some(container) = of {
                     self.obj_spec(container);
@@ -1462,6 +1467,7 @@ impl Compiler {
                     shape,
                     has_of: of.is_some(),
                     part: part.clone(),
+                    layer: *layer,
                 });
             }
             ObjSpec::Value(e) => self.expr(e),
@@ -2060,7 +2066,12 @@ impl Compiler {
                 self.obj_spec(of);
                 self.emit(Op::GetProp(name.clone()));
             }
-            Expr::ObjCount { kind, of, part } => {
+            Expr::ObjCount {
+                kind,
+                of,
+                part,
+                layer,
+            } => {
                 if let Some(o) = of {
                     self.obj_spec(o);
                 }
@@ -2068,6 +2079,7 @@ impl Compiler {
                     kind: *kind,
                     has_of: of.is_some(),
                     part: part.clone(),
+                    layer: *layer,
                 });
             }
         }

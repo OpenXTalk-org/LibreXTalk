@@ -256,6 +256,8 @@ pub enum Expr {
         of: Option<ObjSpec>,
         /// A scripted kind: `the number of Counters` (PRT-2).
         part: Option<String>,
+        /// `card field 1` or `bg field 1` (OBJ-30): `Card` or `Background`.
+        layer: Option<ObjKind>,
     },
 }
 
@@ -330,6 +332,8 @@ pub enum ObjSpec {
         /// A scripted kind (PRT-2): `Counter 1` finds the first control
         /// that is a Counter. `kind` is then `Part`.
         part: Option<String>,
+        /// `card field 1` or `bg field 1` (OBJ-30): `Card` or `Background`.
+        layer: Option<ObjKind>,
     },
     /// Any other expression that holds a reference, such as a variable.
     Value(Box<Expr>),

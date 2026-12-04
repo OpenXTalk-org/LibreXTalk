@@ -2246,6 +2246,7 @@ impl Parser {
                             sel,
                             of: None,
                             part: None,
+                            layer: None,
                         }
                     }
                     None => self.parse_object_operand()?,
@@ -2258,6 +2259,7 @@ impl Parser {
                         sel: ObjSel::At(name),
                         of: None,
                         part,
+                        layer,
                     } if self.lenient && (self.is_op("&") || self.is_op("&&")) => {
                         let op = if self.is_op("&&") {
                             BinOp::ConcatSpace
@@ -2275,6 +2277,7 @@ impl Parser {
                             })),
                             of: None,
                             part,
+                            layer,
                         }
                     }
                     other => other,
@@ -4297,6 +4300,7 @@ impl Parser {
                     sel,
                     of,
                     part: Some(word),
+                    layer: None,
                 });
             }
         }
@@ -4433,6 +4437,7 @@ impl Parser {
                 ) && matches!(self.object_kind_at(2), Some((k, false)) if crate::objects::is_control(k)),
             );
             if let Some((kind, false, part)) = self.kind_or_part_at(1 + prefix) {
+                let layer = self.object_kind_at(1).map(|k| k.0).filter(|_| prefix == 1);
                 self.pos += 2 + prefix;
                 let of = self.parse_object_of()?;
                 return Ok(Some(ObjSpec::Find {
@@ -4440,17 +4445,20 @@ impl Parser {
                     sel,
                     of,
                     part,
+                    layer,
                 }));
             }
             return Ok(None);
         }
         // `cd fld "x"`, `bg btn 1`: HyperCard's card and background
-        // prefixes before a control kind (OBJ-21).
+        // prefixes before a control kind (OBJ-21, OBJ-30).
+        let mut layer = None;
         if matches!(
             self.object_kind_at(0),
             Some((ObjKind::Card | ObjKind::Background, false))
         ) && matches!(self.object_kind_at(1), Some((k, false)) if crate::objects::is_control(k))
         {
+            layer = self.object_kind_at(0).map(|k| k.0);
             self.pos += 1;
         }
         // `button "OK"`, `card 3`, `card id 12`, `Counter 1` (PRT-2)
@@ -4493,6 +4501,7 @@ impl Parser {
                     sel,
                     of,
                     part,
+                    layer,
                 }));
             }
         }
@@ -4613,15 +4622,30 @@ impl Parser {
         }
         // `the number of cards`, `the number of buttons of card 2`
         if self.is_word("number") && self.is_word_at(1, "of") {
-            if let Some((kind, true, part)) = self.kind_or_part_at(2) {
-                self.pos += 3;
+            // `the number of card fields` (OBJ-30)
+            let layer = match (self.object_kind_at(2), self.object_kind_at(3)) {
+                (Some((l @ (ObjKind::Card | ObjKind::Background), false)), Some((k, true)))
+                    if crate::objects::is_control(k) =>
+                {
+                    Some(l)
+                }
+                _ => None,
+            };
+            let prefix = usize::from(layer.is_some());
+            if let Some((kind, true, part)) = self.kind_or_part_at(2 + prefix) {
+                self.pos += 3 + prefix;
                 let of = if self.is_prep() {
                     self.pos += 1;
                     Some(self.parse_object_operand()?)
                 } else {
                     None
                 };
-                return Ok(Expr::ObjCount { kind, of, part });
+                return Ok(Expr::ObjCount {
+                    kind,
+                    of,
+                    part,
+                    layer,
+                });
             }
         }
         // `the number of menuItems of menu "Edit"` (MNU-11)
