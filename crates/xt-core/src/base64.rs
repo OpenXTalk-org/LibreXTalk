@@ -78,9 +78,7 @@ pub fn image_type(bytes: &[u8]) -> Option<&'static str> {
     } else if bytes.len() >= 12 && &bytes[..4] == b"RIFF" && &bytes[8..12] == b"WEBP" {
         Some("image/webp")
     } else {
-        let start = String::from_utf8_lossy(&bytes[..bytes.len().min(256)]).to_lowercase();
-        (start.trim_start().starts_with("<svg") || start.contains("<svg"))
-            .then_some("image/svg+xml")
+        crate::svg::root(bytes).map(|_| "image/svg+xml")
     }
 }
 

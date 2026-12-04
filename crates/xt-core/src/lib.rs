@@ -30,6 +30,7 @@ pub mod rtf;
 mod shell;
 pub mod stdlib;
 pub mod styles;
+mod svg;
 pub mod theme;
 mod value;
 
