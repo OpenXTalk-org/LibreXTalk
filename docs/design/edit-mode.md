@@ -74,3 +74,4 @@ Also later:
 
 - **The other values of `editMode`,** `fillgradient` and `strokegradient`: handles for a graphic's gradients.
 - **SVG in graphics** (maintainer's idea, 2026-12-04): a graphic could take an SVG path, and so stand in for OpenXTalk's SVG Path widgets. Imported ones are gray boxes today (OXT-13), but keep their kind and saved state (OXT-7), so they could become such graphics. To design then: the property's name, and whether `editMode` edits a path's curves.
+- **SVG in images, as LiveCode scripts write it** (maintainer, 2026-12-04): `set the text of image 1 to drawingSvgCompile(tSVG)`. LiveCode's images take its own compiled drawing format, which covers part of SVG. Ours take SVG itself (BIN-9), so `drawingSvgCompile` could give its SVG back unchanged, and such scripts would run as they are. Pictures already compiled in imported stacks are a separate job: their format has to be worked out from observed output, never from the engine's source.
