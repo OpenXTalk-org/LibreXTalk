@@ -1,0 +1,1682 @@
+//! Tests of windows, menus, events, geometry, and effects.
+
+use super::*;
+
+const EDIT_MENU: &str = r#"
+create button "Edit"
+set the style of button "Edit" to "menu"
+put "&Copy/C" & return & "(Paste/V" & return & "-" & return & "Recent" & return & tab & "a.txt" into tItems
+set the text of button "Edit" to tItems
+set the script of button "Edit" to "on menuPick pItem; put picked && pItem; end menuPick"
+"#;
+
+/// A test host that shows windows, so modal stacks make scripts wait.
+#[derive(Default)]
+struct Windowed(Capture);
+
+impl Host for Windowed {
+    fn message(&mut self, text: &str) {
+        self.0.message(text);
+    }
+    fn answer(&mut self, prompt: &str, buttons: &[String]) -> Pending<usize> {
+        self.0.answer(prompt, buttons)
+    }
+    fn shows_windows(&self) -> bool {
+        true
+    }
+}
+
+const MODAL_SETUP: &str = r#"
+create stack "Ask"
+create button "OK"
+set the script of button "OK" to "on mouseUp; put clicked; close stack " & quote & "Ask" & quote & "; end mouseUp"
+go stack "Untitled"
+"#;
+
+const VIEW_MENU: &str = r#"
+create menu "View"
+put "Ruler,Grid,Zoom" into menu "View" with menuMessages "showRuler,,zoomIn"
+"#;
+
+fn transition_of(interp: &Interpreter) -> Option<String> {
+    let view = interp.view().unwrap();
+    view.as_array()
+        .and_then(|a| a.get("transition"))
+        .map(|v| v.text().to_string())
+}
+
+/// A card with controls linked as OpenXTalk's Geometry pane does it: their
+/// settings and places are those of a real test stack.
+const GEOMETRY: &str = r#"on link what, who, piece, side, how, far, ref
+  put the cREVGeometry of btn who into g
+  put true into g["Master"]
+  put true into g["Master," & piece]
+  put side into g["Master," & piece & "ObjectSide"]
+  put how into g["Master," & piece & "Absolute"]
+  put far into g["Master," & piece & "Distance"]
+  put ref into g["Master," & piece & "ObjectRef"]
+  put what into g["Master,cardRanking"]
+  set the cREVGeometry of btn who to g
+end link
+on show9 x
+  put x && the rect of btn "move" && the rect of btn "part" && the rect of btn "all" && the rect of btn "tied" into t
+  put t
+end show9
+set the rect of this stack to "0,0,300,600"
+create button "tied"
+create button "move"
+create button "part"
+create button "all"
+set the rect of btn "tied" to "0,0,10,10"
+set the rect of btn "move" to "138,84,266,110"
+set the rect of btn "part" to "12,16,160,39"
+set the rect of btn "all" to "16,140,266,572"
+put 77 into u["revUniqueID"]
+set the cREVGeneral of btn "move" to u
+link 1, "move", "moveH", "Right", true, -98, "card"
+link 2, "part", "scaleLeft", "Left", true, 12, "card"
+link 2, "part", "scaleRight", "Right", false, -0.4663299663, "card"
+link 3, "all", "scaleRight", "Right", true, -34, "Card"
+link 3, "all", "scaleBottom", "Bottom", true, -28, "card"
+link 4, "tied", "scaleLeft", "right", true, 5, "77"
+link 4, "tied", "scaleRight", "right", true, 15, "77"
+"#;
+
+// ----- the toolkit backend interface (BKD-1 to BKD-3) -------------------------
+
+#[test]
+fn an_event_from_a_backend_runs_the_handler() {
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    interp
+        .run_source(
+            "create button \"Go\"\nset the script of button \"Go\" to \"on mouseUp; put the short name of the target; end mouseUp\"",
+            &mut host,
+        )
+        .unwrap();
+    interp
+        .send_event("button id 3 of stack id 1", "mouseUp")
+        .unwrap();
+    assert_eq!(interp.run(&mut host).unwrap(), Status::Finished);
+    assert_eq!(host.out, vec!["Go"]);
+    // A message nobody handles is ignored.
+    interp
+        .send_event("button id 3 of stack id 1", "mouseEnter")
+        .unwrap();
+    assert_eq!(interp.run(&mut host).unwrap(), Status::Finished);
+    assert!(interp
+        .send_event("button id 99 of stack id 1", "mouseUp")
+        .is_err());
+}
+
+#[test]
+fn an_event_travels_the_message_path_and_can_wait_for_a_dialog() {
+    let mut interp = Interpreter::new();
+    let mut host = later_host();
+    host.later = false;
+    interp
+        .run_source(
+            "create button \"Ask\"\nset the script of this card to \"on mouseUp; answer Clicked with OK; put it; end mouseUp\"",
+            &mut host,
+        )
+        .unwrap();
+    host.later = true;
+    interp
+        .send_event("button id 3 of stack id 1", "mouseUp")
+        .unwrap();
+    assert_eq!(interp.run(&mut host).unwrap(), Status::Waiting);
+    interp.reply(HostReply::Button(0)).unwrap();
+    assert_eq!(interp.run(&mut host).unwrap(), Status::Finished);
+    assert_eq!(host.out, vec!["OK"]);
+}
+
+#[test]
+fn a_backend_can_set_a_property() {
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    interp
+        .run_source("create field \"Notes\"", &mut host)
+        .unwrap();
+    interp
+        .set_property("field id 3 of stack id 1", "text", "typed by hand")
+        .unwrap();
+    interp.run_source("put field \"Notes\"", &mut host).unwrap();
+    assert_eq!(host.out, vec!["typed by hand"]);
+    assert!(interp
+        .set_property(
+            "field id 3 of stack id 1",
+            "rect",
+            Value::from(Array::new())
+        )
+        .is_err());
+}
+
+#[test]
+fn the_view_lists_what_to_show() {
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    interp
+        .run_source(
+            r#"
+create background
+create button "Behind" in this background
+create button "Front"
+set the rect of button "Front" to "10,10,90,34"
+create group "Box"
+create field "Inside" in group "Box"
+"#,
+            &mut host,
+        )
+        .unwrap();
+    let view = interp.view().unwrap();
+    let view = view.as_array().unwrap();
+    let card = view.get("card").and_then(Value::as_array).unwrap();
+    assert_eq!(
+        card.get("ref"),
+        Some(&Value::from("card id 2 of stack id 1"))
+    );
+    let parts = view.get("parts").and_then(Value::as_array).unwrap();
+    let names: Vec<String> = parts
+        .iter()
+        .map(|(_, p)| {
+            let p = p.as_array().unwrap();
+            let props = p.get("props").and_then(Value::as_array).unwrap();
+            format!(
+                "{} {}",
+                p.get("kind").unwrap().text(),
+                props.get("name").unwrap().text()
+            )
+        })
+        .collect();
+    // The background's parts come first: they are behind the card's.
+    assert_eq!(names, vec!["button Behind", "button Front", "group Box"]);
+    let front = parts.get("2").and_then(Value::as_array).unwrap();
+    let props = front.get("props").and_then(Value::as_array).unwrap();
+    assert_eq!(props.get("rect"), Some(&Value::from("10,10,90,34")));
+    let group = parts.get("3").and_then(Value::as_array).unwrap();
+    let inside = group.get("parts").and_then(Value::as_array).unwrap();
+    assert_eq!(inside.len(), 1);
+}
+
+// ----- windows: open stacks, modes, focus, close (WIN-1 to WIN-6) -------------
+
+#[test]
+fn open_stacks_are_front_to_back() {
+    let script = r#"
+create stack "Two"
+create stack "Three"
+put the openStacks
+put the topStack
+go stack "Untitled"
+put the openStacks
+"#;
+    assert_eq!(
+        run(script),
+        vec![
+            "Three\nTwo\nUntitled",
+            "stack \"Three\"",
+            "Untitled\nThree\nTwo"
+        ]
+    );
+}
+
+#[test]
+fn each_stack_remembers_its_card() {
+    let script = r#"
+create card "Second"
+create stack "Other"
+go stack "Untitled"
+put the short name of this card
+"#;
+    // Going back to a stack shows the card it showed, not its first card.
+    assert_eq!(run(script), vec!["Second"]);
+}
+
+#[test]
+fn stacks_open_in_modes() {
+    let script = r#"
+create stack "Tools"
+create stack "Main"
+palette stack "Tools"
+put the mode of stack "Tools"
+put the topStack
+go stack "Main" as modal
+put the mode of stack "Main"
+modeless stack "Main"
+put the mode of stack "Main"
+toplevel stack "Main"
+put the mode of stack "Main"
+"#;
+    assert_eq!(
+        run(script),
+        vec![
+            "palette",
+            "stack \"Tools\"",
+            "modal",
+            "modeless",
+            "toplevel"
+        ]
+    );
+    assert!(run_err("set the mode of this stack to \"modal\"")
+        .message
+        .contains("Change a stack's mode"));
+    assert!(run_err("go stack \"Untitled\" as floating")
+        .message
+        .contains("Expected a mode"));
+}
+
+#[test]
+fn closing_a_stack_closes_its_window_and_sends_close_stack() {
+    let script = r#"
+create stack "Doc"
+set the script of stack "Doc" to "on closeStack; put closing; end closeStack"
+close stack "Doc"
+put the openStacks
+put the short name of this stack
+go stack "Doc"
+put the openStacks
+"#;
+    assert_eq!(
+        run(script),
+        vec!["closing", "Untitled", "Untitled", "Doc\nUntitled"]
+    );
+}
+
+#[test]
+fn mode_and_close_are_still_handler_names() {
+    let script = r#"
+on palette x
+  put "my palette " & x
+end palette
+on close
+  put "my close"
+end close
+palette 3
+close
+"#;
+    assert_eq!(run(script), vec!["my palette 3", "my close"]);
+}
+
+#[test]
+fn focusing_a_window_brings_it_front_with_suspend_and_resume() {
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    interp
+        .run_source(
+            r#"
+set the script of stack "Untitled" to "on suspendStack; put suspended; end suspendStack"
+create stack "Two"
+set the script of stack "Two" to "on resumeStack; put resumed; end resumeStack"
+go stack "Untitled"
+"#,
+            &mut host,
+        )
+        .unwrap();
+    host.out.clear();
+    interp.focus_stack("stack id 2").unwrap();
+    assert_eq!(interp.run(&mut host).unwrap(), Status::Finished);
+    assert_eq!(host.out, vec!["suspended", "resumed"]);
+    interp
+        .run_source("put the short name of this stack", &mut host)
+        .unwrap();
+    assert_eq!(host.out.last().map(String::as_str), Some("Two"));
+    // Focusing the window already in front does nothing.
+    interp.focus_stack("stack id 2").unwrap();
+    assert_eq!(interp.run(&mut host).unwrap(), Status::Finished);
+}
+
+#[test]
+fn moving_a_window_sets_its_rect_and_sends_move_stack() {
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    interp
+        .run_source(
+            "set the script of this stack to \"on moveStack; put the rect of me; end moveStack\"",
+            &mut host,
+        )
+        .unwrap();
+    interp.move_stack("stack id 1", "50,60,450,360").unwrap();
+    interp.run(&mut host).unwrap();
+    assert_eq!(host.out, vec!["50,60,450,360"]);
+    assert!(interp
+        .move_stack("card id 2 of stack id 1", "0,0,1,1")
+        .is_err());
+}
+
+#[test]
+fn the_view_lists_windows_back_to_front() {
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    interp
+        .run_source(
+            r#"
+set the label of this stack to "Main window"
+create stack "Tools"
+palette stack "Tools"
+create button "Pen"
+"#,
+            &mut host,
+        )
+        .unwrap();
+    let view = interp.view().unwrap();
+    let windows = view
+        .as_array()
+        .unwrap()
+        .get("windows")
+        .and_then(Value::as_array)
+        .unwrap();
+    let summary: Vec<String> = windows
+        .iter()
+        .map(|(_, w)| {
+            let w = w.as_array().unwrap();
+            let parts = w.get("parts").and_then(Value::as_array).unwrap().len();
+            format!(
+                "{} {} top={} parts={parts}",
+                w.get("title").unwrap().text(),
+                w.get("mode").unwrap().text(),
+                w.get("top").unwrap().text()
+            )
+        })
+        .collect();
+    assert_eq!(
+        summary,
+        vec![
+            "Main window toplevel top=false parts=0",
+            "Tools palette top=true parts=1"
+        ]
+    );
+}
+
+#[test]
+fn the_screen_rect_comes_from_the_host() {
+    assert_eq!(run("put \"[\" & the screenRect & \"]\""), vec!["[]"]);
+}
+
+// ----- menus, LiveCode style (MNU-1 to MNU-4) ---------------------------------
+
+#[test]
+fn choosing_a_menu_item_sends_menu_pick() {
+    let (mut interp, out) = choose(EDIT_MENU, "button id 3 of stack id 1", "Copy");
+    assert_eq!(out, vec!["picked Copy"]);
+    let mut host = Capture::default();
+    interp
+        .run_source("put the menuHistory of button \"Edit\"", &mut host)
+        .unwrap();
+    assert_eq!(host.out, vec!["1"]);
+}
+
+#[test]
+fn a_submenu_item_is_chosen_by_its_path() {
+    let (_, out) = choose(EDIT_MENU, "button id 3 of stack id 1", "Recent|a.txt");
+    assert_eq!(out, vec!["picked Recent|a.txt"]);
+    let (_, out) = choose(EDIT_MENU, "button id 3 of stack id 1", "5");
+    assert_eq!(out, vec!["picked Recent|a.txt"]);
+}
+
+#[test]
+fn disabled_items_and_separators_cannot_be_chosen() {
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    interp.run_source(EDIT_MENU, &mut host).unwrap();
+    for choice in ["Paste", "3", "Nothing"] {
+        let err = interp
+            .choose_menu_item("button id 3 of stack id 1", choice)
+            .unwrap_err();
+        assert!(err.message.contains("no item"), "{choice}: {}", err.message);
+    }
+}
+
+#[test]
+fn an_option_menu_shows_its_choice() {
+    let setup = r#"
+create button "Size"
+set the style of button "Size" to "menu"
+set the menuMode of button "Size" to "option"
+set the text of button "Size" to "Small" & return & "Large"
+"#;
+    let (mut interp, _) = choose(setup, "button id 3 of stack id 1", "Large");
+    let mut host = Capture::default();
+    interp
+        .run_source("put the label of button \"Size\"", &mut host)
+        .unwrap();
+    assert_eq!(host.out, vec!["Large"]);
+}
+
+#[test]
+fn menu_pick_travels_the_message_path() {
+    let setup = r#"
+create button "File"
+set the style of button "File" to "menu"
+set the text of button "File" to "Open"
+set the script of this card to "on menuPick pItem; put cardGot && pItem; end menuPick"
+"#;
+    let (_, out) = choose(setup, "button id 3 of stack id 1", "Open");
+    assert_eq!(out, vec!["cardGot Open"]);
+}
+
+#[test]
+fn a_stack_menubar_is_a_group_of_menu_buttons() {
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    interp
+        .run_source(
+            r#"
+create group "Menus"
+create button "File" in group "Menus"
+set the style of button "File" of group "Menus" to "menu"
+set the text of button "File" of group "Menus" to "New" & return & "Quit/Q"
+create button "Plain"
+set the menubar of this stack to "Menus"
+"#,
+            &mut host,
+        )
+        .unwrap();
+    let view = interp.view().unwrap();
+    let windows = view
+        .as_array()
+        .unwrap()
+        .get("windows")
+        .and_then(Value::as_array)
+        .unwrap();
+    let window = windows.get("1").and_then(Value::as_array).unwrap();
+    let menubar = window.get("menubar").and_then(Value::as_array).unwrap();
+    assert_eq!(menubar.len(), 1);
+    let file = menubar.get("1").and_then(Value::as_array).unwrap();
+    let items = file.get("menu").and_then(Value::as_array).unwrap();
+    let quit = items.get("2").and_then(Value::as_array).unwrap();
+    assert_eq!(quit.get("label"), Some(&Value::from("Quit")));
+    assert_eq!(quit.get("shortcut"), Some(&Value::from("Q")));
+    // The menubar group is not drawn on the card: only "Plain" is.
+    let parts = window.get("parts").and_then(Value::as_array).unwrap();
+    assert_eq!(parts.len(), 1);
+}
+
+// ----- menus, HyperCard style (MNU-5 to MNU-9) --------------------------------
+
+#[test]
+fn create_menu_makes_a_menubar_and_a_menu() {
+    let script = r#"
+create menu "Tools"
+put "Draw,Erase" into menu "Tools"
+put the menus
+put the menubar of this stack
+put the text of button "Tools" of group "Menubar"
+"#;
+    assert_eq!(run(script), vec!["Tools", "Menubar", "Draw\nErase"]);
+    assert!(run_err("create menu \"Tools\"\ncreate menu \"tools\"")
+        .message
+        .contains("already a menu"));
+}
+
+#[test]
+fn menu_messages_are_sent_when_items_are_chosen() {
+    let script = r#"
+on drawIt
+  put "drawing"
+end drawIt
+on eraseIt what
+  put "erasing" && what
+end eraseIt
+create menu "Tools"
+put "Draw,Erase" into menu "Tools" with menuMessages "drawIt,eraseIt all"
+doMenu "Draw"
+doMenu "Erase", "Tools"
+"#;
+    assert_eq!(run(script), vec!["drawing", "erasing all"]);
+}
+
+#[test]
+fn without_a_menu_message_menu_pick_then_do_menu() {
+    let script = r#"
+on doMenu pItem, pMenu
+  put "doMenu" && pItem && "of" && pMenu
+end doMenu
+create menu "Edit"
+put "Copy,Paste" into menu "Edit"
+doMenu "Copy"
+set the script of button "Edit" of group "Menubar" to "on menuPick p; put picked && p; end menuPick"
+doMenu "Paste"
+doMenu "Undo"
+"#;
+    // No menuPick handler: doMenu. With one: menuPick. An item no menu
+    // has still reaches the stack's own doMenu handler.
+    assert_eq!(
+        run(script),
+        vec!["doMenu Copy of Edit", "picked Paste", "doMenu Undo of "]
+    );
+}
+
+#[test]
+fn put_before_after_and_into_menu_items() {
+    let script = r#"
+create menu "M"
+put "B" into menu "M"
+put "A" before menu "M"
+put "C,D" after menu "M"
+put "X" into menuItem 2 of menu "M"
+delete menuItem "D" of menu "M"
+put the text of button "M" of group "Menubar"
+"#;
+    assert_eq!(run(script), vec!["A\nX\nC"]);
+}
+
+#[test]
+fn enable_and_disable_menus_and_items() {
+    let script = r#"
+create menu "M"
+put "One,Two" into menu "M"
+disable menuItem "Two" of menu "M"
+put the text of button "M" of group "Menubar"
+enable menuItem 2 of menu "M"
+put the text of button "M" of group "Menubar"
+disable menu "M"
+put the enabled of button "M" of group "Menubar"
+"#;
+    assert_eq!(run(script), vec!["One\n(Two", "One\nTwo", "false"]);
+}
+
+#[test]
+fn a_disabled_item_is_not_chosen_by_do_menu() {
+    let script = r#"
+on doMenu pItem
+  put "doMenu" && pItem
+end doMenu
+on two
+  put "two ran"
+end two
+create menu "M"
+put "Two" into menu "M" with menuMessages "two"
+disable menuItem "Two" of menu "M"
+doMenu "Two"
+"#;
+    // The disabled item is skipped, so only the doMenu message is sent.
+    assert_eq!(run(script), vec!["doMenu Two"]);
+}
+
+#[test]
+fn delete_menu_removes_it() {
+    let script = r#"
+create menu "A"
+create menu "B"
+delete menu "A"
+put the menus
+"#;
+    assert_eq!(run(script), vec!["B"]);
+    assert!(run_err("delete menu \"Nope\"").message.contains("no menu"));
+}
+
+#[test]
+fn menu_words_are_still_handler_names() {
+    let script = r#"
+on enable x
+  put "enable" && x
+end enable
+on doMenu
+  put "bare doMenu"
+end doMenu
+enable 3
+doMenu
+"#;
+    assert_eq!(run(script), vec!["enable 3", "bare doMenu"]);
+}
+
+// ----- a modal stack makes its opener wait (WIN-11) ---------------------------
+
+#[test]
+fn the_opener_waits_until_the_modal_stack_closes() {
+    let mut interp = Interpreter::new();
+    let mut host = Windowed::default();
+    interp.run_source(MODAL_SETUP, &mut host).unwrap();
+    interp
+        .load("put before\nmodal stack \"Ask\"\nput after")
+        .unwrap();
+    assert_eq!(interp.run(&mut host).unwrap(), Status::Waiting);
+    assert!(interp.is_waiting_for_modal());
+    assert_eq!(host.0.out, vec!["before"]);
+    // Nothing to reply to: the modal stack closes from its own scripts.
+    assert!(interp.reply(HostReply::Button(0)).is_err());
+    // A click in the modal stack runs while the opener waits.
+    interp
+        .send_event("button id 3 of stack id 2", "mouseUp")
+        .unwrap();
+    assert_eq!(interp.run(&mut host).unwrap(), Status::Finished);
+    assert_eq!(host.0.out, vec!["before", "clicked", "after"]);
+}
+
+#[test]
+fn closing_the_modal_window_lets_the_opener_go_on() {
+    let mut interp = Interpreter::new();
+    let mut host = Windowed::default();
+    interp.run_source(MODAL_SETUP, &mut host).unwrap();
+    interp
+        .load("modal stack \"Ask\"\nput \"after\" && the mode of stack \"Ask\"")
+        .unwrap();
+    assert_eq!(interp.run(&mut host).unwrap(), Status::Waiting);
+    interp.close_stack("stack id 2").unwrap();
+    assert_eq!(interp.run(&mut host).unwrap(), Status::Finished);
+    assert_eq!(host.0.out, vec!["after modal"]);
+}
+
+#[test]
+fn a_dialog_inside_the_modal_stack_nests_its_wait() {
+    let mut interp = Interpreter::new();
+    let mut host = Windowed::default();
+    host.0.later = true;
+    interp
+        .run_source(
+            "create stack \"Ask\"\ncreate button \"Q\"\nset the script of button \"Q\" to \"on mouseUp; answer Sure with Yes or No; put it; end mouseUp\"\ngo stack \"Untitled\"",
+            &mut host,
+        )
+        .unwrap();
+    interp
+        .load("modal stack \"Ask\"\nput \"opener done\"")
+        .unwrap();
+    assert_eq!(interp.run(&mut host).unwrap(), Status::Waiting);
+    interp
+        .send_event("button id 3 of stack id 2", "mouseUp")
+        .unwrap();
+    // The handler's answer waits for its own reply, above the modal wait.
+    assert_eq!(interp.run(&mut host).unwrap(), Status::Waiting);
+    assert!(!interp.is_waiting_for_modal());
+    interp.reply(HostReply::Button(1)).unwrap();
+    // Back at the modal wait: the stack is still open.
+    assert_eq!(interp.run(&mut host).unwrap(), Status::Waiting);
+    assert!(interp.is_waiting_for_modal());
+    assert_eq!(host.0.out, vec!["No"]);
+    interp.close_stack("stack id 2").unwrap();
+    assert_eq!(interp.run(&mut host).unwrap(), Status::Finished);
+    assert_eq!(host.0.out, vec!["No", "opener done"]);
+}
+
+#[test]
+fn without_windows_a_modal_stack_does_not_wait() {
+    // In a terminal nothing could close it, so the script goes straight on.
+    let script = format!("{MODAL_SETUP}\nmodal stack \"Ask\"\nput \"went on\"");
+    assert_eq!(run(&script), vec!["went on"]);
+}
+
+#[test]
+fn a_new_script_cannot_start_while_one_waits_for_a_modal_stack() {
+    let mut interp = Interpreter::new();
+    let mut host = Windowed::default();
+    interp.run_source(MODAL_SETUP, &mut host).unwrap();
+    interp.load("modal stack \"Ask\"").unwrap();
+    interp.run(&mut host).unwrap();
+    assert!(interp
+        .load("put 1")
+        .unwrap_err()
+        .message
+        .contains("still running"));
+}
+
+// ----- menu item properties (MNU-10 to MNU-12) --------------------------------
+
+#[test]
+fn menu_item_properties_read_and_write_the_item_line() {
+    let script = format!(
+        r#"{VIEW_MENU}
+set the checkMark of menuItem "Ruler" of menu "View" to true
+set the enabled of menuItem 2 of menu "View" to false
+set the commandChar of menuItem "Zoom" of menu "View" to "Z"
+put the checkMark of menuItem 1 of menu "View"
+put the enabled of menuItem "Grid" of menu "View"
+put the commandChar of menuItem 3 of menu "View"
+put the menuMessage of menuItem 3 of menu "View"
+put the text of button "View" of group "Menubar"
+set the name of menuItem 3 of menu "View" to "Zoom & Pan"
+set the checkMark of menuItem 1 of menu "View" to false
+put the name of menuItem 3 of menu "View"
+put the text of button "View" of group "Menubar"
+put the number of menuItems of menu "View"
+"#
+    );
+    assert_eq!(
+        run(&script),
+        vec![
+            "true",
+            "false",
+            "Z",
+            "zoomIn",
+            "!cRuler\n(Grid\nZoom/Z",
+            "Zoom & Pan",
+            "!nRuler\n(Grid\nZoom && Pan/Z",
+            "3",
+        ]
+    );
+}
+
+#[test]
+fn a_menu_message_can_be_set_per_item() {
+    let script = format!(
+        r#"{VIEW_MENU}
+on gridOn
+  put "grid on"
+end gridOn
+set the menuMessage of menuItem "Grid" of menu "View" to "gridOn"
+doMenu "Grid"
+"#
+    );
+    assert_eq!(run(&script), vec!["grid on"]);
+}
+
+#[test]
+fn bad_menu_item_values_are_errors_and_change_nothing() {
+    let err = run_err(&format!(
+        "{VIEW_MENU}\nset the checkMark of menuItem 1 of menu \"View\" to maybe"
+    ));
+    assert!(err.message.contains("true or false"), "{}", err.message);
+    let err = run_err(&format!(
+        "{VIEW_MENU}\nset the commandChar of menuItem 1 of menu \"View\" to \"ab\""
+    ));
+    assert!(err.message.contains("one character"), "{}", err.message);
+    let err = run_err(&format!(
+        "{VIEW_MENU}\nput the color of menuItem 1 of menu \"View\""
+    ));
+    assert!(err.message.contains("no property"), "{}", err.message);
+}
+
+#[test]
+fn setting_the_menu_history_picks_the_item() {
+    let script = r#"
+create button "Size"
+set the style of button "Size" to "menu"
+set the menuMode of button "Size" to "option"
+set the text of button "Size" to "Small" & return & "Large"
+set the script of button "Size" to "on menuPick p; put picked && p; end menuPick"
+set the menuHistory of button "Size" to 2
+put the label of button "Size"
+"#;
+    assert_eq!(run(script), vec!["picked Large", "Large"]);
+}
+
+// ----- events from a backend: arguments, passing, the pointer (EVT-1, EVT-2) ---
+
+#[test]
+fn a_key_event_says_whether_the_backend_should_type_it() {
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    interp
+        .run_source(
+            "create field \"F\"\nset the script of field \"F\" to \"on keyDown k; if k is a number then put refused && k; else pass keyDown; end keyDown\"",
+            &mut host,
+        )
+        .unwrap();
+    let field = "field id 3 of stack id 1";
+    // A digit is refused: handled, not passed.
+    interp
+        .send_event_with(field, "keyDown", vec!["7".into()])
+        .unwrap();
+    interp.run_to_end(&mut host).unwrap();
+    assert!(!interp.event_passed());
+    // A letter is passed on: the backend types it.
+    interp
+        .send_event_with(field, "keyDown", vec!["a".into()])
+        .unwrap();
+    interp.run_to_end(&mut host).unwrap();
+    assert!(interp.event_passed());
+    // No handler at all: the backend types it too.
+    interp
+        .send_event_with("card id 2 of stack id 1", "returnInField", vec![])
+        .unwrap();
+    interp.run_to_end(&mut host).unwrap();
+    assert!(interp.event_passed());
+    assert_eq!(host.out, vec!["refused 7"]);
+}
+
+#[test]
+fn the_pointer_functions_report_what_the_backend_says() {
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    interp.set_pointer(30, 40, true);
+    interp.set_click(5, 6);
+    interp
+        .run_source(
+            "put the mouseLoc\nput the mouseH && the mouseV\nput the clickLoc\nput the clickH && the clickV\nput the mouse",
+            &mut host,
+        )
+        .unwrap();
+    assert_eq!(host.out, vec!["30,40", "30 40", "5,6", "5 6", "down"]);
+}
+
+// ----- keys outside fields (KEY-1 to KEY-3) -----------------------------------
+
+#[test]
+fn the_library_s_arrow_keys_go_between_cards() {
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    interp
+        .run_source(
+            "create card \"Two\"\ncreate card \"Three\"\ngo first card",
+            &mut host,
+        )
+        .unwrap();
+    let first = "card id 2 of stack id 1";
+    interp
+        .send_event_with(first, "arrowKey", vec!["right".into()])
+        .unwrap();
+    interp.run_to_end(&mut host).unwrap();
+    interp
+        .run_source("put the short name of this card", &mut host)
+        .unwrap();
+    interp
+        .send_event_with("card id 3 of stack id 1", "arrowKey", vec!["left".into()])
+        .unwrap();
+    interp.run_to_end(&mut host).unwrap();
+    interp
+        .run_source("put the number of this card", &mut host)
+        .unwrap();
+    // Up and down are passed on: the backend's to use.
+    interp
+        .send_event_with(first, "arrowKey", vec!["up".into()])
+        .unwrap();
+    interp.run_to_end(&mut host).unwrap();
+    assert!(interp.event_passed());
+    assert_eq!(host.out, vec!["Two", "1"]);
+}
+
+#[test]
+fn a_stack_can_keep_the_arrow_keys_for_itself() {
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    interp
+        .run_source(
+            "create card \"Two\"\ngo first card\nset the script of this stack to \"on arrowKey k; put moved && k; end arrowKey\"",
+            &mut host,
+        )
+        .unwrap();
+    interp
+        .send_event_with("card id 2 of stack id 1", "arrowKey", vec!["right".into()])
+        .unwrap();
+    interp.run_to_end(&mut host).unwrap();
+    interp
+        .run_source("put the number of this card", &mut host)
+        .unwrap();
+    assert_eq!(host.out, vec!["moved right", "1"]);
+}
+
+// ----- visual effects (VFX-1 to VFX-3) ----------------------------------------
+
+#[test]
+fn a_queued_effect_plays_on_the_next_card_change() {
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    interp
+        .run_source(
+            "create card \"Two\"\ngo first card\nvisual effect wipe left fast\ngo next card",
+            &mut host,
+        )
+        .unwrap();
+    assert_eq!(transition_of(&interp).as_deref(), Some("wipe left fast"));
+    interp
+        .run_source(
+            "go previous with visual effect dissolve very slowly",
+            &mut host,
+        )
+        .unwrap();
+    assert_eq!(
+        transition_of(&interp).as_deref(),
+        Some("dissolve very slow")
+    );
+    interp
+        .run_source(
+            "lock screen\nunlock screen with visual effect iris open",
+            &mut host,
+        )
+        .unwrap();
+    assert_eq!(transition_of(&interp).as_deref(), Some("iris open"));
+}
+
+#[test]
+fn effects_are_worked_out_and_queued() {
+    let after = |script: &str| {
+        let mut interp = Interpreter::new();
+        let mut host = Capture::default();
+        let source = format!("create card \"Two\"\ngo first card\n{script}");
+        interp.run_source(&source, &mut host).unwrap();
+        transition_of(&interp).unwrap_or_default()
+    };
+    // VFX-11: from a variable, with words after it, and joined text.
+    let name = "put \"iris close\" into tEffect\n";
+    assert_eq!(
+        after(&format!("{name}visual effect tEffect\ngo next")),
+        "iris close"
+    );
+    assert_eq!(
+        after(&format!(
+            "{name}go next card with visual effect tEffect very fast"
+        )),
+        "iris close very fast"
+    );
+    assert_eq!(
+        after("put \"up\" into tWay\nvisual effect \"wipe\" && tWay\ngo next"),
+        "wipe up"
+    );
+    assert_eq!(
+        after(&format!(
+            "{name}lock screen\nunlock screen with visual effect tEffect"
+        )),
+        "iris close"
+    );
+    // VFX-2: the word `effect` can be left out.
+    assert_eq!(after("visual wipe up fast\ngo next"), "wipe up fast");
+    assert_eq!(
+        after("go next with visual effect \"dissolve\" very slow"),
+        "dissolve very slow"
+    );
+    // One that turns out to be unknown plays as plain.
+    assert_eq!(
+        after("put \"sparkle\" into x\nvisual effect x\ngo next"),
+        "plain"
+    );
+    // VFX-10: several play in order, each ending on its own image.
+    assert_eq!(
+        after("visual effect \"shrink\" to center to black\nvisual effect \"stretch\" from center to card\ngo next"),
+        "shrink to center to black; stretch from center"
+    );
+}
+
+#[test]
+fn an_unused_effect_is_dropped_when_the_script_ends() {
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    interp
+        .run_source(
+            "create card \"Two\"\ngo first card\nvisual dissolve",
+            &mut host,
+        )
+        .unwrap();
+    interp.run_source("go next card", &mut host).unwrap();
+    assert_eq!(transition_of(&interp), None);
+}
+
+#[test]
+fn an_unknown_effect_is_a_syntax_error() {
+    let err = run_err("visual effect sparkle");
+    assert!(
+        err.message.contains("isn't a visual effect"),
+        "{}",
+        err.message
+    );
+    let err = run_err("go next card with visual effect wipe sideways");
+    assert!(err.message.contains("speed"), "{}", err.message);
+}
+
+// ----- players and browsers (PRT-11) ------------------------------------------
+
+#[test]
+fn drag_and_drop_messages_and_properties() {
+    // DRG-1, DRG-2: a backend starts a drag over a card, sends dragEnter
+    // (a handler accepts it), then dragDrop, where the handler reads the
+    // files, which count as chosen by the person.
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    interp
+        .run_source(
+            "set the script of this card to \"on dragEnter\" & return & \"set the acceptDrop to true\" & return & \"end dragEnter\" & return & \"on dragDrop\" & return & \"put the dragData[\" & quote & \"files\" & quote & \"] && the dragAction\" & return & \"end dragDrop\"\nput the long id of this card into tCard",
+            &mut host,
+        )
+        .unwrap();
+    let card = interp.variable("tCard").unwrap().text().to_string();
+    let mut data = Array::new();
+    data.set("files", Value::from("photo.png"));
+    interp.set_drag(data, Some(&card), None);
+    assert_eq!(interp.drag_state(), (false, "copy".to_string()));
+    interp.send_event(&card, "dragEnter").unwrap();
+    interp.run_to_end(&mut host).unwrap();
+    assert!(interp.drag_state().0, "the handler accepted it");
+    interp.send_event(&card, "dragDrop").unwrap();
+    interp.run_to_end(&mut host).unwrap();
+    assert_eq!(host.out, vec!["photo.png copy"]);
+    interp.end_drag();
+    // A script can set the drag's data and action too.
+    assert_eq!(
+        run("set the dragData[\"text\"] to \"hi\"\nput the dragData[\"text\"]\nset the dragAction to move\nput the dragAction"),
+        vec!["hi", "move"]
+    );
+    assert!(run_err("set the dragAction to fling")
+        .message
+        .contains("copy, move"));
+}
+
+#[test]
+fn show_and_hide_with_an_effect_and_as_sheet() {
+    // VFX-4, DLG-7
+    let src = "create button \"b\"
+hide button \"b\" with visual effect dissolve slowly
+put the visible of button \"b\"
+show button \"b\" with dissolve fast
+put the visible of button \"b\"
+ask \"Name?\" with \"Ada\" as sheet
+put it";
+    assert_eq!(run(src), vec!["false", "true", "Ada"]);
+}
+
+#[test]
+fn small_compatibility_forms() {
+    // VFX-5, EDT-1, DLG-5, DLG-8, SET-4, ARR-13, HND-18, CHK-13, DAT-7, ENV-1
+    let src = "create button \"b\"
+visual effect barn open
+lock screen for visual effect in rect \"0,0,10,10\"
+unlock screen
+start editing button \"b\"
+stop editing
+ask question \"Name?\" with \"Ada\" titled \"Who\" as sheet
+put it
+answer \"Hi\" with \"OK\" titled \"Hello\"
+set the \"cTest\" of button \"b\" to 4
+set cOther[\"k\"] of button \"b\" to 5
+put the cTest of button \"b\" && the cOther[\"k\"] of button \"b\"
+put 7 into a[1, 2]
+put the keys of a
+put trueWord 2 of \"one two\"
+put the long seconds > 1000000
+put $SURELY_NOT_SET is empty
+put f()
+function f
+  return \"x\" for value
+end f";
+    assert_eq!(
+        run(src),
+        vec!["Ada", "4 5", "1,2", "two", "true", "true", "x"]
+    );
+}
+
+#[test]
+fn move_an_object() {
+    // MOV-1: the library's xtMove steps the loc along the way.
+    let src = "create button \"b\"
+set the rect of button \"b\" to \"0,0,20,20\"
+move button \"b\" to 110,10 in 10 ticks
+put the loc of button \"b\"
+move button \"b\" relative 0,50 in 0 ticks
+put the loc of button \"b\"
+move button \"b\" from 0,0 to \"50,0\" & return & \"50,50\" in 0.1 seconds
+put the loc of button \"b\"
+move button \"b\" to 70,70
+put the loc of button \"b\"";
+    assert_eq!(run(src), vec!["110,10", "110,60", "50,50", "70,70"]);
+}
+
+#[test]
+fn lock_messages_stops_system_messages() {
+    // LCK-1: while messages are locked, `go` sends no closeCard or
+    // openCard; `send` still delivers; unlocking or the script's end
+    // brings them back.
+    let src = "create card \"Two\"\nset the script of this stack to \"on openCard\" & return & \"put \" & quote & \"open \" & quote & \" & the short name of this card\" & return & \"end openCard\" & return & \"on ping\" & return & \"put \" & quote & \"ping\" & quote & return & \"end ping\"\nlock messages\nput the lockMessages\ngo card 1\nsend \"ping\" to this stack\nunlock messages\nput the lockMessages\ngo card \"Two\"\nset the lockMessages to true\ngo card 1\nset the lockMessages to false\ngo card \"Two\"";
+    assert_eq!(
+        run(src),
+        vec!["true", "ping", "false", "open Two", "open Two"]
+    );
+    // Released when the script ends.
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    interp.run_source("lock messages", &mut host).unwrap();
+    interp
+        .run_source("put the lockMessages", &mut host)
+        .unwrap();
+    assert_eq!(host.out, vec!["false"]);
+}
+
+#[test]
+fn lock_moves_cursor_and_recent_are_remembered() {
+    // LCK-2: read and remembered; they change nothing yet.
+    let src = "lock moves\nlock recent\nlock error dialogs\nput the lockMoves && the lockRecent && the lockErrorDialogs\nunlock moves\nput the lockMoves\nlock cursor\nput the lockCursor\non lock x\n  put \"handler\" && x\nend lock\nlock 5";
+    assert_eq!(
+        run(src),
+        vec!["true true true", "false", "true", "handler 5"]
+    );
+}
+
+#[test]
+fn modifier_keys_come_from_the_backend() {
+    // KEY-4: down or up, as the backend reports; up when nothing says.
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    interp
+        .run_source(
+            "put the shiftKey && the optionKey && the keysDown",
+            &mut host,
+        )
+        .unwrap();
+    interp.set_keys(
+        crate::Modifiers {
+            shift: true,
+            option: true,
+            command: false,
+            control: true,
+            caps_lock: true,
+        },
+        vec![65505, 97],
+    );
+    interp
+        .run_source(
+            "put the shiftKey && the optionKey && the altKey && the commandKey && the controlKey && the capsLockKey\nput the keysDown\nif the shiftKey is down then put \"shifted\"",
+            &mut host,
+        )
+        .unwrap();
+    assert_eq!(
+        host.out,
+        vec![
+            "up up ",
+            "down down down up down down",
+            "65505,97",
+            "shifted"
+        ]
+    );
+}
+
+#[test]
+fn the_pointer_on_the_screen_and_what_is_under_it() {
+    // EVT-4: the screenMouseLoc, mouseControl, mouseStack, mouseClick.
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    interp
+        .run_source(
+            "create button \"B\"\nset the name of this stack to \"Main\"",
+            &mut host,
+        )
+        .unwrap();
+    interp.set_screen_pointer(300, 200, Some("button id 3 of stack id 1"));
+    interp.set_click(5, 5);
+    interp
+        .run_source(
+            "put the screenMouseLoc\nput the mouseControl\nput the mouseStack\nput the mouseClick\nput the mouseClick",
+            &mut host,
+        )
+        .unwrap();
+    assert_eq!(
+        host.out,
+        vec![
+            "300,200",
+            "button id 3 of stack id 1",
+            "Main",
+            "true",
+            "false"
+        ]
+    );
+    // Over a card, there is no control.
+    interp.set_screen_pointer(1, 2, Some("card id 2 of stack id 1"));
+    host.out.clear();
+    interp
+        .run_source(
+            "put \"[\" & the mouseControl & \"]\" && the mouseStack",
+            &mut host,
+        )
+        .unwrap();
+    assert_eq!(host.out, vec!["[] Main"]);
+}
+
+#[test]
+fn the_click_in_a_field() {
+    // EVT-5: clickLine, clickText, clickChunk, clickCharChunk, clickField.
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    interp
+        .run_source(
+            "create field \"List\"\nput \"red apple\" & return & \"green pear\" into field \"List\"",
+            &mut host,
+        )
+        .unwrap();
+    interp.set_click(1, 1);
+    // In "pear": "red apple\ngreen p|ear" is character 16.
+    interp
+        .set_click_char("field id 3 of stack id 1", 16)
+        .unwrap();
+    interp
+        .run_source(
+            "put the clickLine\nput the clickText\nput the clickChunk\nput the clickCharChunk\nput the clickField\nput value(the clickLine)",
+            &mut host,
+        )
+        .unwrap();
+    assert_eq!(
+        host.out,
+        vec![
+            "line 2 of field 1",
+            "pear",
+            "char 17 to 20 of field 1",
+            "char 17 to 17 of field 1",
+            "field 1",
+            "green pear"
+        ]
+    );
+    // EVT-6: what the click names can be changed.
+    host.out.clear();
+    interp
+        .run_source(
+            "put \"plum\" into the clickChunk\nput \"> \" before the clickLine\nput field 1",
+            &mut host,
+        )
+        .unwrap();
+    assert_eq!(host.out, vec!["red apple\n> green plum"]);
+    // A click elsewhere forgets it.
+    interp.set_click(9, 9);
+    host.out.clear();
+    interp
+        .run_source("put \"[\" & the clickLine & \"]\"", &mut host)
+        .unwrap();
+    assert_eq!(host.out, vec!["[]"]);
+}
+
+// ----- tooltips and button icons (TIP-1, ICN-1) ------
+
+#[test]
+fn controls_have_tooltips() {
+    let mut host = Capture::default();
+    Interpreter::new()
+        .run_source(
+            "create button \"B\"
+put \"[\" & the toolTip of button \"B\" & \"]\"
+set the toolTip of button \"B\" to \"Saves the card\"
+put the toolTip of button \"B\"
+create field \"F\"
+set the toolTip of field \"F\" to \"Your name\"
+put the toolTip of field \"F\"",
+            &mut host,
+        )
+        .unwrap();
+    assert_eq!(host.out, vec!["[]", "Saves the card", "Your name"]);
+}
+
+#[test]
+fn a_button_shows_its_icons_from_images_by_id() {
+    let script = format!(
+        r#"
+create image "Dot"
+set the text of image "Dot" to base64Decode("{PNG_1X1}")
+create button "B"
+put the icon of button "B"
+set the icon of button "B" to the short id of image "Dot"
+set the hiliteIcon of button "B" to 999
+create stack "Icons"
+create field "Spacer"
+create image "Star"
+set the text of image "Star" to base64Decode("{PNG_1X1}")
+put the short id of image "Star" into tStar
+go stack "Untitled"
+set the armedIcon of button "B" to tStar
+"#
+    );
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    interp.run_source(&script, &mut host).unwrap();
+    // Star's id (4) is a button in this stack, not an image, so the armed
+    // icon must come from the other stack.
+    assert_eq!(host.out, vec!["0"]);
+    let view = interp.view().unwrap();
+    let text = crate::json::to_json(&view, crate::json::Layout::Minified, None);
+    // The icon from its own stack, the armed icon from another stack; the
+    // hilite icon names no image, so it isn't given.
+    assert!(
+        text.contains("\"icon\":\"data:image/png;base64,iVBORw0KGgo"),
+        "{text}"
+    );
+    assert!(
+        text.contains("\"armedicon\":\"data:image/png;base64,iVBORw0KGgo"),
+        "{text}"
+    );
+    assert!(!text.contains("\"hiliteicon\":\"data:"), "{text}");
+}
+
+// ----- styled text (STY-1 to STY-5) ------
+
+#[test]
+fn opening_and_closing_stacks_sends_messages() {
+    // WIN-12, in the order OXT-Beyond sends them.
+    let sent = |steps: &str| {
+        let names = "preOpenStack,openStack,preOpenCard,openCard,closeCard,closeStack";
+        run(&format!(
+            "put empty into tScript
+repeat for each item tName in \"{names}\"
+put \"on\" && tName & return & \"put\" && quote & tName & quote && \"&& the short name of the target\" & return & \"end\" && tName & return after tScript
+end repeat
+lock messages
+create stack \"A\"
+set the script of stack \"A\" to tScript
+go stack \"A\"
+set the name of card 1 of stack \"A\" to \"One\"
+create card \"Two\"
+go card \"One\"
+close stack \"A\"
+unlock messages
+{steps}"
+        ))
+    };
+    let opened = [
+        "preOpenStack One",
+        "preOpenCard One",
+        "openStack One",
+        "openCard One",
+    ];
+    assert_eq!(sent("go stack \"A\""), opened);
+    assert_eq!(sent("open stack \"A\""), opened);
+    // Another card of an open stack.
+    assert_eq!(
+        sent("go stack \"A\"\ngo card \"Two\"")[4..],
+        ["closeCard One", "preOpenCard Two", "openCard Two"]
+    );
+    // A stack that only comes to the front gets none.
+    assert_eq!(
+        sent("go stack \"A\"\ngo stack id 1\ngo stack \"A\"").len(),
+        4
+    );
+    assert_eq!(
+        sent("go stack \"A\"\nclose stack \"A\"")[4..],
+        ["closeCard One", "closeStack One"]
+    );
+}
+
+#[test]
+fn opening_and_closing_backgrounds_sends_messages() {
+    // WIN-13, in the order OXT-Beyond sends them, with the background's id.
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    let names = "preOpenStack,openStack,preOpenBackground,openBackground,preOpenCard,openCard,closeCard,closeBackground,closeStack";
+    let make = format!(
+        "put empty into tScript
+repeat for each item tName in \"{names}\"
+put \"on\" && tName && \"pId\" & return & \"put\" && quote & tName & quote && \"&& the short name of the target && pId\" & return & \"end\" && tName & return after tScript
+end repeat
+set the name of this stack to \"A\"
+set the script of this stack to tScript
+lock messages
+set the name of card 1 to \"One\"
+create background \"First\"
+create card \"Two\"
+create card \"Three\"
+create background \"Other\"
+remove background \"First\" from card 3"
+    );
+    interp.run_source(&make, &mut host).unwrap();
+    let tree = interp.export_stack("stack id 1").unwrap();
+    let ids: Vec<i64> = tree
+        .children
+        .iter()
+        .filter(|c| c.kind == "background")
+        .map(|c| c.id)
+        .collect();
+    let [first, other] = ids[..] else {
+        panic!("two backgrounds: {ids:?}")
+    };
+    let mut interp = Interpreter::new();
+    let stack = interp.import_stack(&tree).unwrap();
+    let script = format!("go {stack}\ngo card \"Two\"\ngo card \"Three\"\nclose {stack}");
+    let mut host = Capture::default();
+    interp.run_source(&script, &mut host).unwrap();
+    let sent: Vec<&str> = host.out.iter().map(|line| line.trim_end()).collect();
+    let background = |name: &str, card: &str, id: i64| format!("{name}Background {card} {id}");
+    assert_eq!(
+        sent,
+        [
+            "preOpenStack One",
+            &background("preOpen", "One", first),
+            "preOpenCard One",
+            "openStack One",
+            &background("open", "One", first),
+            "openCard One",
+            "closeCard One",
+            "preOpenCard Two",
+            "openCard Two",
+            "closeCard Two",
+            &background("close", "Two", first),
+            &background("preOpen", "Three", other),
+            "preOpenCard Three",
+            &background("open", "Three", other),
+            "openCard Three",
+            "closeCard Three",
+            &background("close", "Three", other),
+            "closeStack Three",
+        ]
+    );
+}
+
+#[test]
+fn the_default_stack_is_what_this_stack_means() {
+    // WIN-14, as observed in OpenXTalk.
+    let out = run("create stack \"B\"
+create stack \"A\"
+go stack \"Untitled\"
+set the defaultStack to \"A\"
+put the defaultStack && the short name of this stack && the topStack
+put the short name of this card of the defaultStack is the short name of card 1 of stack \"A\"
+set the script of stack \"B\" to \"on say; put the defaultStack; set the defaultStack to Untitled; end say; on away; go stack B; end away; setProp pp; put the defaultStack; end pp\"
+send \"say\" to stack \"B\"
+put the defaultStack
+dispatch \"say\" to stack \"B\"
+set the pp of stack \"B\" to 1
+put the defaultStack && there is a stack (the defaultStack)
+send \"away\" to stack \"B\"
+put the defaultStack && the topStack
+set the defaultStack to the name of stack \"A\"
+put the short name of the defaultStack");
+    assert_eq!(
+        out,
+        [
+            "stack \"A\" A stack \"Untitled\"",
+            "true",
+            "stack \"B\"",
+            "stack \"A\"",
+            "stack \"B\"",
+            "stack \"B\"",
+            "stack \"A\" true",
+            "stack \"B\" stack \"B\"",
+            "A",
+        ]
+    );
+    let e = run_err("set the defaultStack to \"Nope\"");
+    assert!(e.message.contains("no stack \"Nope\""), "{}", e.message);
+}
+
+#[test]
+fn the_default_stack_doesnt_change_what_is_shown() {
+    // WIN-14: the front stack is drawn, and its clicks are about it.
+    let mut vm = Interpreter::new();
+    let mut host = Capture::default();
+    vm.run_source(
+        "create stack \"A\"\ngo stack \"Untitled\"\ncreate button \"B\"\nset the script of button \"B\" to \"on mouseUp; put the short name of this stack; end mouseUp\"\nset the defaultStack to \"A\"",
+        &mut host,
+    )
+    .unwrap();
+    let view = vm.view().unwrap();
+    let stack = view.as_array().unwrap().get("stack").unwrap().clone();
+    assert_eq!(
+        stack.as_array().unwrap().get("ref"),
+        Some(&Value::from("stack id 1"))
+    );
+}
+
+#[test]
+fn controls_follow_their_window_by_their_geometry_settings() {
+    // GEO-1 to GEO-4, each place as observed in OpenXTalk.
+    let out = run(&format!(
+        r#"{GEOMETRY}set the width of this stack to 500
+show9 "wide"
+set the height of this stack to 700
+set the left of btn "move" to 50
+revUpdateGeometry
+show9 "tall"
+lock messages
+set the width of this stack to 300
+unlock messages
+show9 "locked"
+create card "Two"
+go card 1
+show9 "opened"
+set the left of btn "move" to 50
+revCacheGeometry
+set the width of this stack to 400
+put the left of btn "move"
+put the cREVGeometry of btn "part" into g
+put 140 into g["Master,minWidth"]
+set the cREVGeometry of btn "part" to g
+put the cREVGeometry of btn "all" into g
+put 200 into g["Master,maxWidth"]
+set the cREVGeometry of btn "all" to g
+set the width of this stack to 200
+put the rect of btn "part"
+set the width of this stack to 480
+put the rect of btn "all""#
+    ));
+    assert_eq!(
+        out,
+        [
+            "wide 338,84,466,110 12,16,267,39 16,140,466,572 471,0,481,10",
+            "tall 338,84,466,110 12,16,267,39 16,140,466,672 471,0,481,10",
+            "locked 338,84,466,110 12,16,267,39 16,140,466,672 471,0,481,10",
+            "opened 138,84,266,110 12,16,160,39 16,140,266,672 271,0,281,10",
+            "150",
+            "12,16,152,39",
+            "16,140,216,672",
+        ]
+    );
+}
+
+#[test]
+fn a_stack_s_own_resize_stack_comes_first() {
+    // The library works only when the message reaches it, as in OpenXTalk,
+    // and a script that changes the size sends the message too (WIN-10).
+    let out = run(&format!(
+        r#"{GEOMETRY}set the script of this card to "on resizeStack w, h, ow, oh; put w & comma & h & comma & ow & comma & oh; if w > 400 then pass resizeStack; end resizeStack"
+set the width of this stack to 350
+put the left of btn "move"
+set the width of this stack to 350
+set the width of this stack to 500
+put the left of btn "move""#
+    ));
+    assert_eq!(out, ["350,600,300,600", "138", "500,600,350,600", "338"]);
+}
+
+#[test]
+fn a_control_says_how_much_room_its_text_needs() {
+    // MSR-1: estimated here; a host that draws text measures it.
+    let out = run(r#"create button "Go"
+put the formattedWidth of btn "Go" && the formattedHeight of btn "Go"
+create field "F"
+set the width of fld "F" to 68
+put "twenty letters here." & return & "two" into fld "F"
+put the formattedWidth of fld "F" && the formattedHeight of fld "F"
+set the dontWrap of fld "F" to true
+put the formattedWidth of fld "F" && the formattedHeight of fld "F"
+try
+  set the formattedWidth of fld "F" to 5
+catch e
+  put e
+end try"#);
+    assert_eq!(
+        out,
+        [
+            "20 24",
+            "68 56",
+            "128 40",
+            "The formattedwidth of an object can't be changed",
+        ]
+    );
+}
+
+#[test]
+fn geometry_protects_text_and_keeps_to_its_limits() {
+    // GEO-5 and GEO-6. Button "part" is 12 from the left and has no text
+    // protection at first; its label needs 8 + 20 * 6 = 128 pixels.
+    let out = run(&format!(
+        r#"{GEOMETRY}on also who, key, v
+  put the cREVGeometry of btn who into g
+  put v into g["Master," & key]
+  set the cREVGeometry of btn who to g
+end also
+set the label of btn "part" to "twenty letters here."
+set the width of this stack to 200
+put the rect of btn "part"
+also "part", "dontClipText", true
+set the width of this stack to 190
+put the rect of btn "part"
+also "part", "maxWidth", 100
+set the width of this stack to 180
+put the rect of btn "part"
+also "part", "maxWidth", empty
+also "part", "showHScroll", true
+set the width of this stack to 170
+put the rect of btn "part"
+also "part", "dontClipText", false
+set the width of this stack to 500
+also "part", "minLeft", 40
+also "move", "maxRight", 400
+also "all", "maxRight", 300
+set the width of this stack to 510
+put the rect of btn "part" && the rect of btn "move" && the rect of btn "all"
+set the width of this stack to 500
+put the rect of btn "part" && the rect of btn "move" && the rect of btn "all""#
+    ));
+    assert_eq!(
+        out,
+        [
+            "12,16,107,39",
+            "12,16,140,40",
+            "12,16,112,40",
+            "12,16,91,40",
+            "40,16,300,40 272,84,400,110 16,140,300,572",
+            "40,16,295,40 272,84,400,110 16,140,300,572",
+        ]
+    );
+}
+
+#[test]
+fn a_card_says_where_its_controls_are() {
+    // MSR-2 and WIN-16, as observed in OpenXTalk.
+    let out = run(r#"set the rect of this stack to "100,100,400,300"
+put the formattedRect of this card
+create button "a"
+set the rect of btn "a" to "-50,20,30,60"
+create button "b"
+set the rect of btn "b" to "350,250,450,390"
+create button "hidden"
+set the rect of btn "hidden" to "0,0,900,900"
+hide btn "hidden"
+put the formattedRect of this card && the formattedWidth of this card && the formattedHeight of this card && the formattedLeft of this card && the formattedTop of this card
+put the effective rect of this card && the effective rect of btn "a" && the effective width of this stack
+try
+  set the formattedRect of this card to "1,2,3,4"
+catch e
+  put e
+end try"#);
+    assert_eq!(
+        out,
+        [
+            "150,100,150,100",
+            "-50,20,450,390 500 370 -50 20",
+            "0,0,300,200 -50,20,30,60 300",
+            "The formattedrect of an object can't be changed",
+        ]
+    );
+}
+
+#[test]
+fn a_card_scrolls_in_its_window() {
+    // WIN-15: HyperCard's `card window`, never past what is on the card.
+    let out = run(r#"set the rect of this stack to "100,100,300,200"
+create button "b"
+set the rect of btn "b" to "0,0,500,340"
+put the scroll of card window && the rect of the cd window
+set the scroll of card window to 120,50
+put the scroll of this stack
+set the scroll of cd wd to 9999,-20
+put the scroll of card window
+set the width of card window to 400
+put the scroll of card window
+hide btn "b"
+put the scroll of card window
+try
+  set the scroll of card window to 12
+catch e
+  put e
+end try"#);
+    assert_eq!(
+        out,
+        [
+            "0,0 100,100,300,200",
+            "120,50",
+            "300,0",
+            "100,0",
+            "0,0",
+            "Expected two numbers, like 100,80",
+        ]
+    );
+}

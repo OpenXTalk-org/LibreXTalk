@@ -1,0 +1,686 @@
+//! Tests of scripted parts, players, and browsers.
+
+use super::*;
+
+const COUNTER: &str = r#"
+part Counter extends group
+  property count default 0 type integer
+  property step default 1 type number
+  contains
+    button "minus" at 0,0 size 24,24 with label "-"
+    field "display" at 28,0 size 60,24
+    button "plus" at 92,0 size 24,24 with label "+"
+  end contains
+  getProp doubled
+    return the count of me * 2
+  end doubled
+  setProp count pValue
+    if pValue < 0 then throw "count must be 0 or more"
+    pass count
+  end count
+  on bump
+    set the count of me to the count of me + the step of me
+    put the count of me into field "display" of me
+  end bump
+end part
+"#;
+
+const BADGE_FILE: &str = "-- badge.xtpart, version 1\npart Badge extends button\n  property level default 1 type integer\n  function shout\n    return \"level \" & the level of me\n  end shout\nend part\n";
+
+/// A pretend network for the socket tests (SCK-1, SCK-2): every socket
+/// echoes back what is written to it.
+#[derive(Default)]
+struct EchoNet {
+    out: Vec<String>,
+    open: Vec<String>,
+    buffered: std::collections::HashMap<String, Vec<u8>>,
+    waiting: Vec<(String, String, String)>, // socket, owner, message
+    events: Vec<crate::HostEvent>,
+}
+
+impl Host for EchoNet {
+    fn message(&mut self, text: &str) {
+        self.out.push(text.to_string());
+    }
+    fn socket(&mut self, call: crate::SocketCall) -> Pending<Result<Vec<u8>, XtError>> {
+        use crate::SocketRequest as R;
+        let done = match call.request {
+            R::Open { to } => {
+                self.open.push(to.clone());
+                if let Some(m) = call.callback {
+                    self.events.push(crate::HostEvent {
+                        target: call.owner,
+                        message: m,
+                        args: vec![to.clone().into()],
+                    });
+                }
+                Ok(to.into_bytes())
+            }
+            R::Write { socket, data } => {
+                self.buffered
+                    .entry(socket.clone())
+                    .or_default()
+                    .extend(data);
+                // A read waiting in the background gets the data now.
+                if let Some(at) = self.waiting.iter().position(|w| w.0 == socket) {
+                    let (s, owner, m) = self.waiting.remove(at);
+                    let data = std::mem::take(self.buffered.get_mut(&s).unwrap());
+                    self.events.push(crate::HostEvent {
+                        target: owner,
+                        message: m,
+                        args: vec![s.into(), Value::from(data)],
+                    });
+                }
+                Ok(Vec::new())
+            }
+            R::Read { socket, .. } => match call.callback {
+                Some(m) => {
+                    self.waiting.push((socket, call.owner, m));
+                    Ok(Vec::new())
+                }
+                None => Ok(std::mem::take(self.buffered.entry(socket).or_default())),
+            },
+            R::Close { socket } => {
+                self.open.retain(|s| *s != socket);
+                Ok(Vec::new())
+            }
+            R::Accept { .. } => Ok(Vec::new()),
+            R::List => Ok(self.open.join("\n").into_bytes()),
+        };
+        Pending::Ready(done)
+    }
+    fn poll_events(&mut self) -> Vec<crate::HostEvent> {
+        std::mem::take(&mut self.events)
+    }
+    fn expects_events(&self) -> bool {
+        !self.waiting.is_empty() || !self.events.is_empty()
+    }
+}
+
+// ----- JavaScript (JS-1) -------------------------------------------------------
+
+#[test]
+fn javascript_needs_level_6_and_a_host_that_has_it() {
+    let mut host = Js(Vec::new(), 5);
+    let err = Interpreter::new()
+        .run_source("do \"1\" as javascript", &mut host)
+        .unwrap_err();
+    assert!(
+        err.message
+            .contains("JavaScript commands need user level 6"),
+        "{}",
+        err.message
+    );
+    assert!(run_err("do \"1\" as javascript")
+        .message
+        .contains("JavaScript isn't available here"));
+    // In a part: it must be a browser part (PRT-11).
+    assert!(
+        run_err("create button \"web\"\ndo \"1\" as javascript in button \"web\"")
+            .message
+            .contains("needs a browser part")
+    );
+}
+
+// ----- scripted parts (PRT-1 to PRT-6) ---------------------------------------
+
+#[test]
+fn a_part_definition_makes_a_kind_with_parts_and_properties() {
+    let src = format!(
+        "{COUNTER}\ncreate Counter \"c1\"\nput the name of Counter 1\nput the number of Counters\nput the number of buttons of Counter \"c1\"\nput the label of button \"plus\" of Counter 1\nput the rect of button \"plus\" of Counter 1\nput the count of Counter 1\nput the doubled of Counter 1"
+    );
+    assert_eq!(
+        run(&src),
+        vec!["Counter \"c1\"", "1", "2", "+", "92,0,116,24", "0", "0"]
+    );
+}
+
+#[test]
+fn a_part_s_handlers_run_with_me_the_instance_and_its_types_are_checked() {
+    let src = format!(
+        "{COUNTER}\ncreate Counter \"c1\"\nset the step of Counter 1 to 5\nsend \"bump\" to Counter 1\nsend \"bump\" to Counter 1\nput the count of Counter 1\nput field \"display\" of Counter 1\nput the doubled of Counter 1"
+    );
+    assert_eq!(run(&src), vec!["10", "10", "20"]);
+    let err = run_err(&format!(
+        "{COUNTER}\ncreate Counter\nset the count of Counter 1 to 1.5"
+    ));
+    assert!(err.message.contains("whole number"), "{}", err.message);
+    let err = run_err(&format!(
+        "{COUNTER}\ncreate Counter\nset the count of Counter 1 to -1"
+    ));
+    assert!(
+        err.message.contains("count must be 0 or more"),
+        "{}",
+        err.message
+    );
+}
+
+#[test]
+fn the_instance_s_own_script_comes_first_and_can_pass_to_its_part() {
+    let src = format!(
+        "{COUNTER}\ncreate Counter\nset the script of Counter 1 to \"on bump\" & return & \"put \" & quote & \"mine\" & quote & return & \"pass bump\" & return & \"end bump\"\nsend \"bump\" to Counter 1\nput the count of Counter 1"
+    );
+    assert_eq!(run(&src), vec!["mine", "1"]);
+}
+
+#[test]
+fn a_part_can_extend_another_and_pass_to_it() {
+    let src = r#"
+part Base extends button
+  property tone default "plain"
+  on hello
+    put "base " & the tone of me
+  end hello
+end part
+part Fancy extends Base
+  on hello
+    put "fancy"
+    pass hello
+  end hello
+end part
+create Fancy "f"
+send "hello" to Fancy "f"
+put the number of Bases
+put the style of Fancy 1
+"#;
+    assert_eq!(run(src), vec!["fancy", "base plain", "1", "standard"]);
+}
+
+#[test]
+fn part_definitions_are_checked_when_loaded() {
+    let bad = |src: &str, want: &str| {
+        let err = run_err(src);
+        assert!(err.message.contains(want), "{want}: {}", err.message);
+    };
+    bad("part Button extends group\nend part", "built-in kind");
+    bad("part P extends card\nend part", "can extend a control");
+    bad("part P extends Nothing\nend part", "no kind of object");
+    bad(
+        "part P extends button\n  property rect default 1\nend part",
+        "already has a rect",
+    );
+    bad(
+        "part P\n  property n default x type number\nend part",
+        "default of n",
+    );
+    bad(
+        "part P extends button\n  contains\n    field \"f\"\n  end contains\nend part",
+        "Only a part that extends group",
+    );
+    bad("part P\n  put 1\nend part", "Inside a part");
+    let err = crate::parse_script("part P\n  property n").unwrap_err();
+    assert!(err.incomplete);
+}
+
+#[test]
+fn a_variable_named_like_nothing_still_works_and_plurals_can_be_given() {
+    let src = "part Mouse plural Mice extends graphic\nend part\ncreate Mouse\ncreate Mouse\nput the number of Mice\nput 3 into counter\nput counter";
+    assert_eq!(run(src), vec!["2", "3"]);
+}
+
+#[test]
+fn parts_in_a_stack_s_script_are_saved_and_opened_with_it() {
+    let mut host = Capture::default();
+    let mut interp = Interpreter::new();
+    interp
+        .set_variable("tScript", Value::from(COUNTER))
+        .unwrap();
+    interp
+        .run_source("set the script of this stack to tScript", &mut host)
+        .unwrap();
+    // A kind set by `set the script` is known to scripts parsed after it.
+    interp
+        .run_source(
+            "create Counter \"kept\"\nset the count of Counter 1 to 7\nsave this stack as \"c.xtstack.html\"",
+            &mut host,
+        )
+        .unwrap();
+    let tree = &host.files["c.xtstack.html"];
+    let group = &tree.children[0].children[0];
+    assert_eq!(group.kind, "group", "saved as the kind it extends");
+    assert_eq!(group.part.as_deref(), Some("Counter"));
+    // A fresh engine: opening the stack compiles its script, which
+    // defines the kind again.
+    let mut other = Interpreter::new();
+    other
+        .run_source(
+            "open stack \"c.xtstack.html\"\nput the count of Counter \"kept\"\nput the doubled of Counter 1",
+            &mut host,
+        )
+        .unwrap();
+    assert_eq!(host.out, vec!["7", "14"]);
+}
+
+#[test]
+fn an_instance_whose_definition_is_missing_keeps_everything() {
+    let mut node = PartNode {
+        kind: "group".into(),
+        id: 3,
+        part: Some("Gadget".into()),
+        ..PartNode::default()
+    };
+    node.props.push(("name".into(), Value::from("g")));
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    interp
+        .run_source(
+            "create group \"g\"\nput the long id of this stack into x",
+            &mut host,
+        )
+        .unwrap();
+    // Without the definition, the instance is an ordinary group named by
+    // its kind, and it is saved back with that kind.
+    let stack_ref = interp.variable("x").unwrap().text().to_string();
+    let mut tree = interp.export_stack(&stack_ref).unwrap();
+    tree.children[0].children = vec![node];
+    let mut fresh = Interpreter::new();
+    let reference = fresh.import_stack(&tree).unwrap();
+    let back = fresh.export_stack(&reference).unwrap();
+    assert_eq!(back.children[0].children[0].part.as_deref(), Some("Gadget"));
+}
+
+#[test]
+fn an_unknown_kind_is_found_when_the_script_runs_and_space_calls_still_work() {
+    let err = run_err("put the count of Gizmo \"g\"");
+    assert!(
+        err.message.contains("There is no Gizmo \"g\""),
+        "{}",
+        err.message
+    );
+    let err = run_err("create Gizmo \"g\"");
+    assert!(
+        err.message.contains("no part definition named Gizmo"),
+        "{}",
+        err.message
+    );
+    let src = "on greet a, b\n  put a && b\nend greet\nput \"Ada\" into tName\ngreet tName \"hi\"";
+    assert_eq!(run(src), vec!["Ada hi"]);
+}
+
+// ----- part files (PRT-7, PRT-8) ----------------------------------------------
+
+#[test]
+fn start_using_file_loads_its_parts_for_every_stack_and_stop_removes_them() {
+    let mut host = Capture::default();
+    host.disk
+        .insert("parts/badge.xtpart".into(), BADGE_FILE.into());
+    let mut interp = Interpreter::new();
+    interp
+        .run_source("start using file \"parts/badge.xtpart\"", &mut host)
+        .unwrap();
+    interp
+        .run_source(
+            "create Badge \"b\"\nset the level of Badge 1 to 3\nput the number of Badges\nput the level of Badge \"b\"",
+            &mut host,
+        )
+        .unwrap();
+    assert_eq!(host.out, vec!["1", "3"]);
+    // Gone, but the instance keeps everything, its kind mark included, so
+    // it is a Badge again when the file is loaded again.
+    interp
+        .run_source(
+            "stop using file \"badge.xtpart\"\nput the name of button 1\nput the level of button 1",
+            &mut host,
+        )
+        .unwrap();
+    assert_eq!(host.out[2..], ["Badge \"b\"", "3"]);
+}
+
+#[test]
+fn a_saved_stack_carries_its_part_files_and_opens_without_them() {
+    let mut host = Capture::default();
+    host.disk.insert("badge.xtpart".into(), BADGE_FILE.into());
+    let mut first = Interpreter::new();
+    first
+        .run_source("start using file \"badge.xtpart\"", &mut host)
+        .unwrap();
+    first
+        .run_source(
+            "set the name of this stack to \"S\"\ncreate Badge \"b\"\nsave this stack as \"s.xtstack.html\"",
+            &mut host,
+        )
+        .unwrap();
+    let tree = host.files["s.xtstack.html"].clone();
+    assert_eq!(
+        tree.part_files,
+        vec![("badge.xtpart".to_string(), BADGE_FILE.to_string())]
+    );
+    // A fresh engine without the file: the copy defines the kind.
+    host.disk.clear();
+    let mut second = Interpreter::new();
+    second
+        .run_source("open stack \"s.xtstack.html\"\ngo stack \"S\"", &mut host)
+        .unwrap();
+    second
+        .run_source("put the level of Badge \"b\"", &mut host)
+        .unwrap();
+    assert_eq!(host.out.last().map(String::as_str), Some("1"));
+}
+
+#[test]
+fn a_loaded_part_file_wins_over_a_different_copy_and_part_files_are_checked() {
+    let mut host = Capture::default();
+    host.disk.insert("badge.xtpart".into(), BADGE_FILE.into());
+    let mut first = Interpreter::new();
+    first.run_source("start using file \"badge.xtpart\"\ncreate Badge\nsave this stack as \"s.xtstack.html\"", &mut host).unwrap();
+    let newer = BADGE_FILE.replace("default 1", "default 2");
+    host.disk.insert("badge.xtpart".into(), newer);
+    let mut second = Interpreter::new();
+    second
+        .run_source(
+            "start using file \"badge.xtpart\"\nopen stack \"s.xtstack.html\"\nput the result",
+            &mut host,
+        )
+        .unwrap();
+    assert!(
+        host.out
+            .last()
+            .unwrap()
+            .contains("Using the loaded part file badge.xtpart"),
+        "{:?}",
+        host.out
+    );
+    host.disk.insert("bad.xtpart".into(), "put 1".into());
+    let err = Interpreter::new()
+        .run_source("start using file \"bad.xtpart\"", &mut host)
+        .unwrap_err();
+    assert!(
+        err.message.contains("only part definitions"),
+        "{}",
+        err.message
+    );
+    let err = Interpreter::new()
+        .run_source("start using file \"missing.xtpart\"", &mut host)
+        .unwrap_err();
+    assert!(
+        err.message.contains("No file missing.xtpart"),
+        "{}",
+        err.message
+    );
+}
+
+#[test]
+fn the_built_in_kinds_properties_are_data() {
+    // PRT-9, PRT-10: each kind's properties, defaults, and types are in
+    // the world's registry, from the standard library's part definitions.
+    let world = Interpreter::new().world;
+    let button = world.kinds.props(crate::ast::ObjKind::Button);
+    let hilite = button.iter().find(|d| d.name == "hilite").unwrap();
+    assert_eq!(
+        (hilite.default.as_str(), hilite.ty.as_str()),
+        ("false", "boolean")
+    );
+    let style = world
+        .kinds
+        .decl(crate::ast::ObjKind::Button, "style")
+        .unwrap();
+    assert_eq!(
+        (style.default.as_str(), style.ty.as_str()),
+        ("standard", "text")
+    );
+    assert!(world
+        .kinds
+        .is_builtin(crate::ast::ObjKind::Field, "locktext"));
+    assert!(!world.kinds.is_builtin(crate::ast::ObjKind::Field, "score"));
+    // And the engine behaves as before: a boolean is checked.
+    assert!(
+        run_err("create button\nset the hilite of button 1 to maybe")
+            .message
+            .contains("true or false")
+    );
+}
+
+#[test]
+fn the_standard_kinds_come_from_the_library_and_a_bare_engine_has_none() {
+    // PRT-10: `stdlib/parts.xt` defines them; without it, a button is a
+    // button with no properties of its own, and nothing else breaks.
+    assert_eq!(
+        run("create button\nput the style of button 1"),
+        vec!["standard"]
+    );
+    let mut bare = Interpreter::bare();
+    let mut host = Capture::default();
+    bare.run_source(
+        "create button \"B\"\nput the style of button 1\nput the short name of button 1",
+        &mut host,
+    )
+    .unwrap();
+    assert_eq!(host.out, vec!["", "B"]);
+    assert!(bare
+        .world
+        .kinds
+        .props(crate::ast::ObjKind::Button)
+        .is_empty());
+    // Only the library may define a built-in kind.
+    assert!(run_err("part button\nend part")
+        .message
+        .contains("built-in kind"));
+}
+
+// ----- players and browsers (PRT-11) ------------------------------------------
+
+#[test]
+fn a_player_is_a_standard_part_that_starts_and_stops() {
+    let src = r#"
+on playStarted
+  put "started " & the short name of the target
+end playStarted
+on playStopped
+  put "stopped"
+end playStopped
+create player "Song"
+set the filename of player "Song" to "song.mp3"
+put the paused of player 1
+start player "Song"
+put the paused of player 1
+stop player "Song"
+put the paused of player 1 && the number of players && the name of player 1
+put the playRate of player 1 && the showController of player 1
+"#;
+    assert_eq!(
+        run(src),
+        vec![
+            "true",
+            "started Song",
+            "false",
+            "stopped",
+            "true 1 player \"Song\"",
+            "1 true"
+        ]
+    );
+    assert!(run_err("create button\nstart button 1")
+        .message
+        .contains("Only a player"));
+    let err = run_err("create player\nset the playRate of player 1 to fast");
+    assert!(err.message.contains("a number"), "{}", err.message);
+}
+
+#[test]
+fn a_browser_part_holds_a_page_and_javascript_goes_to_the_host() {
+    struct InPart(Vec<String>);
+    impl Host for InPart {
+        fn message(&mut self, text: &str) {
+            self.0.push(text.to_string());
+        }
+        fn run_javascript_in(
+            &mut self,
+            part: &str,
+            code: &str,
+        ) -> Pending<Result<String, XtError>> {
+            Pending::Ready(Ok(format!("{code} in {part}")))
+        }
+    }
+    let mut host = InPart(Vec::new());
+    Interpreter::new()
+        .run_source(
+            "create browser \"Web\"\nset the htmlText of browser \"Web\" to \"<p>hi</p>\"\nput the htmlText of browser 1\ndo \"1+1\" as javascript in browser \"Web\"\nput the result",
+            &mut host,
+        )
+        .unwrap();
+    assert_eq!(host.0[0], "<p>hi</p>");
+    assert!(host.0[1].starts_with("1+1 in part id "), "{}", host.0[1]);
+    // A program without browser parts says so.
+    assert!(
+        run_err("create browser\ndo \"1\" as javascript in browser 1")
+            .message
+            .contains("doesn't show browser parts")
+    );
+}
+
+#[test]
+fn the_kind_words_come_from_the_library_and_match_the_old_list() {
+    // PRT-12: the words for the standard kinds are read from the first
+    // lines of stdlib/parts.xt. This is the engine's old fixed list.
+    use crate::ast::ObjKind::*;
+    let old = [
+        ("stack", Stack, false),
+        ("stacks", Stack, true),
+        ("background", Background, false),
+        ("bkgnd", Background, false),
+        ("bg", Background, false),
+        ("backgrounds", Background, true),
+        ("bkgnds", Background, true),
+        ("bgs", Background, true),
+        ("card", Card, false),
+        ("cd", Card, false),
+        ("cards", Card, true),
+        ("cds", Card, true),
+        ("group", Group, false),
+        ("groups", Group, true),
+        ("button", Button, false),
+        ("btn", Button, false),
+        ("buttons", Button, true),
+        ("btns", Button, true),
+        ("field", Field, false),
+        ("fld", Field, false),
+        ("fields", Field, true),
+        ("flds", Field, true),
+        ("scrollbar", Scrollbar, false),
+        ("scrollbars", Scrollbar, true),
+        ("image", Image, false),
+        ("images", Image, true),
+        ("graphic", Graphic, false),
+        ("graphics", Graphic, true),
+        ("part", Part, false),
+        ("widget", Part, false),
+        ("control", Part, false),
+        ("parts", Part, true),
+        ("widgets", Part, true),
+        ("controls", Part, true),
+        ("audioclip", AudioClip, false),
+        ("audioclips", AudioClip, true),
+        ("videoclip", VideoClip, false),
+        ("videoclips", VideoClip, true),
+    ];
+    for (word, kind, plural) in old {
+        assert_eq!(
+            crate::objects::kind_of_word(word),
+            Some((kind, plural)),
+            "{word}"
+        );
+        assert_eq!(
+            crate::objects::kind_of_word(&word.to_uppercase()),
+            Some((kind, plural)),
+            "{word} in capitals"
+        );
+    }
+    for not_a_kind in ["player", "browser", "word", "plural", "synonyms", "foo"] {
+        assert_eq!(
+            crate::objects::kind_of_word(not_a_kind),
+            None,
+            "{not_a_kind}"
+        );
+    }
+    // A script's own kind can't have synonyms yet.
+    let err = run_err("part Gadget synonyms gdg\nend part");
+    assert!(
+        err.message.contains("only for the standard kinds"),
+        "{}",
+        err.message
+    );
+}
+
+#[test]
+fn reference_parameters_reach_globals() {
+    let src = "on bump @p
+  put p * 2 into p
+end bump
+on twice
+  global gN
+  put 4 into gN
+  bump gN
+  put gN
+end twice
+twice";
+    assert_eq!(run(src), vec!["8"]);
+}
+
+#[test]
+fn move_without_waiting_finishes_later() {
+    let src = "create button \"b\"
+set the rect of button \"b\" to \"0,0,20,20\"
+move button \"b\" to 200,200 in 4 ticks without waiting
+put the loc of button \"b\"
+set the script of this card to \"on report\" & return & \"put the loc of button 1\" & return & \"end report\"
+send \"report\" to this card in 30 ticks";
+    assert_eq!(run(src), vec!["10,10", "200,200"]);
+}
+
+#[test]
+fn a_handler_named_move_still_works() {
+    let src = "on move pX
+  put \"moved\" && pX
+end move
+move 5";
+    assert_eq!(run(src), vec!["moved 5"]);
+}
+
+#[test]
+fn sockets_through_the_host() {
+    let src = "set the script of this card to \"on opened s\" & return & \"put \" & quote & \"opened \" & quote & \" & s\" & return & \"end opened\" & return & \"on got s, d\" & return & \"put \" & quote & \"got \" & quote & \" & d\" & return & \"end got\"
+open socket to \"example.org:7\" with message \"opened\"
+write \"hello\" & return to socket \"example.org:7\"
+read from socket \"example.org:7\" until return
+put \"read\" && line 1 of it
+read from socket \"example.org:7\" with message \"got\"
+write \"later\" to socket \"example.org:7\"
+put the openSockets
+close socket \"example.org:7\"
+put \"[\" & the openSockets & \"]\"
+put the socketTimeoutInterval";
+    let mut host = EchoNet::default();
+    let mut engine = Interpreter::new();
+    engine.load(src).expect("loads");
+    engine.run_to_end(&mut host).expect("runs");
+    assert_eq!(
+        host.out,
+        vec![
+            "read hello",
+            "example.org:7",
+            "[]",
+            "10000",
+            "opened example.org:7",
+            "got later"
+        ]
+    );
+}
+
+#[test]
+fn sockets_need_a_host_that_has_them() {
+    assert!(run_err("open socket to \"a:1\"")
+        .message
+        .contains("Sockets aren't available"));
+}
+
+#[test]
+fn handlers_named_like_socket_commands_still_work() {
+    let src = "on read x
+  put \"read\" && x
+end read
+on accept x
+  put \"accept\" && x
+end accept
+read 1
+accept 2";
+    assert_eq!(run(src), vec!["read 1", "accept 2"]);
+}

@@ -46,13 +46,34 @@ Today's code puts loose `on` handlers at the engine level and keeps built-ins in
 
 **Built (2026-11-28), step 1 (LIB-1 to LIB-5):**
 
-- **LIB-1** The library is xTalk source in `crates/xt-core/src/stdlib/*.xt`, compiled into the engine with `include_str!` (`stdlib.rs`, `MODULES`). `Interpreter::new()` loads it; `Interpreter::bare()` leaves it out and still runs the core language. `Interpreter::library_handlers()` lists its handlers; `:library` at the `xt` prompt prints them.
-- **LIB-2** Message path: object, groups, card, background, stack, then the handlers a script loaded, then the library, then the native built-ins. A script's or object's handler of the same name wins. The library has its own table, which `load` and `set the script` never touch, so it is immutable. Library handlers run with no `me`, and their errors carry no line number (the lines belong to the library).
+- **LIB-1** The library is xTalk source in `crates/xt-core/src/stdlib/*.xt`, compiled into the engine with `include_str!` (`stdlib.rs`, `MODULES`).
+  `Interpreter::new()` loads it; `Interpreter::bare()` leaves it out and still runs the core language.
+  `Interpreter::library_handlers()` lists its handlers; `:library` at the `xt` prompt prints them.
+- **LIB-2** Message path: object, groups, card, background, stack, then the handlers a script loaded, then the library, then the native built-ins.
+  A script's or object's handler of the same name wins.
+  The library has its own table, which `load` and `set the script` never touch, so it is immutable.
+  Library handlers run with no `me`, and their errors carry no line number (the lines belong to the library).
 - **LIB-3** `the NAME` with nothing after it calls a function handler `NAME` (message path, then library), so `function sysAppearance` reads as `the sysAppearance`. Before, it was a syntax error. `the NAME of X` is unchanged (built-in function or object property).
-- **LIB-4** `hostInfo(key)` is callable only from a library handler; anywhere else it is an error. It asks `Host::host_info(key)` (default: unknown, so empty). Keys so far: `appearance` (`light`/`dark`) and `systemVersion`. The `xt` host asks macOS (`defaults read -g AppleInterfaceStyle`, `sw_vers -productVersion`) or `uname -r`; the web host is told by the page (`xt_host_info`, `XtEngine.setHostInfo`), which reports the browser's light or dark setting and its changes.
+- **LIB-4** `hostInfo(key)` is callable only from a library handler; anywhere else it is an error.
+  It asks `Host::host_info(key)` (default: unknown, so empty).
+  Keys so far: `appearance` (`light`/`dark`) and `systemVersion`.
+  The `xt` host asks macOS (`defaults read -g AppleInterfaceStyle`, `sw_vers -productVersion`) or `uname -r`; the web host is told by the page (`xt_host_info`, `XtEngine.setHostInfo`), which reports the browser's light or dark setting and its changes.
 - **LIB-5** First modules: `system.xt` (`systemAppearance`, its synonym `sysAppearance`, `systemVersion`) and `menus.xt`, a default `on doMenu` that carries out HyperCard's Go-menu items (`Next`, `Prev`/`Previous`, `First`, `Last`, each also with `Card`, and `New Card`) and passes everything else (MNU-14).
-- **Built (2026-11-28): getProp and setProp handlers (PRP-5 to PRP-7)**, as remembered from LiveCode's documentation (check against OXT's). `getProp name` and `setProp name newValue` are handler forms next to `on` and `function`, filed under their own keys (`getprop name`), so a `function size` and a `getProp size` can share a name. **PRP-5:** reading a *custom* property (`the score of button 1`) sends `getProp score` along the object's message path; the handler's `return` value is the property, and if it passes the message (or no handler takes it) the stored value is read. **PRP-6:** `set the score of button 1 to v` sends `setProp score v`; the value is stored only if the handler passes the message or no handler takes it, so a handler can check, change, or refuse a value. Built-in and computed properties (`name`, `rect`, `mode`, the kind's prototype properties) never go to handlers. While a property's own handler runs for an object, reading or setting that property of that object goes straight to the stored value, so the handler can use it without calling itself. `me` is the object holding the handler, and `the target` is the object whose property it is. **PRP-7:** with no object, `set the NAME to v` sends `setProp NAME v` from the current object (or card) along the path to loaded handlers and the standard library, and `the NAME`, when no function `NAME` exists, asks a `getProp NAME` handler; this is how the library can offer settable global properties. Setting an unknown global property with no handler is still an error. Not yet: the array-key form (`getProp p[k]` / `the p[k] of x`), `lockMessages`, and custom property sets.
-- **Native standard-library functions (built 2026-11-29, LIB-6):** `Interpreter::register_native(name, fn)` adds a Rust function to the library layer: found after the message path, loaded handlers, and the library's xTalk handlers, before the built-ins, so a script's own handler still wins; it takes whole values and works as a function or as a command (setting `the result`); `native_functions()` lists them, and `:library` prints them. A module is a crate with a `register(&mut Interpreter)`; `xt` and the web engine call the ones they include, and a bare engine has none (reducibility). First module: `xt-compress`.
+- **Built (2026-11-28): getProp and setProp handlers (PRP-5 to PRP-7)**, as remembered from LiveCode's documentation (check against OXT's).
+  `getProp name` and `setProp name newValue` are handler forms next to `on` and `function`, filed under their own keys (`getprop name`), so a `function size` and a `getProp size` can share a name.
+  **PRP-5:** reading a *custom* property (`the score of button 1`) sends `getProp score` along the object's message path; the handler's `return` value is the property, and if it passes the message (or no handler takes it) the stored value is read.
+  **PRP-6:**
+  `set the score of button 1 to v` sends `setProp score v`; the value is stored only if the handler passes the message or no handler takes it, so a handler can check, change, or refuse a value.
+  Built-in and computed properties (`name`, `rect`, `mode`, the kind's prototype properties) never go to handlers.
+  While a property's own handler runs for an object, reading or setting that property of that object goes straight to the stored value, so the handler can use it without calling itself.
+  `me` is the object holding the handler, and `the target` is the object whose property it is.
+  **PRP-7:** with no object, `set the NAME to v` sends `setProp NAME v` from the current object (or card) along the path to loaded handlers and the standard library, and `the NAME`, when no function `NAME` exists, asks a `getProp NAME` handler; this is how the library can offer settable global properties.
+  Setting an unknown global property with no handler is still an error.
+  Not yet: the array-key form (`getProp p[k]` / `the p[k] of x`), `lockMessages`, and custom property sets.
+- **Native standard-library functions (built 2026-11-29, LIB-6):**
+  `Interpreter::register_native(name, fn)` adds a Rust function to the library layer: found after the message path, loaded handlers, and the library's xTalk handlers, before the built-ins, so a script's own handler still wins; it takes whole values and works as a function or as a command (setting `the result`); `native_functions()` lists them, and `:library` prints them.
+  A module is a crate with a `register(&mut Interpreter)`; `xt` and the web engine call the ones they include, and a bare engine has none (reducibility).
+  First module: `xt-compress`.
 - Not yet: protected names and reserved errors (5.7); native Rust modules registered beside xTalk ones; moving built-ins and the `the` special forms into the library; a separate `librextalk-stdlib` crate; documentation metadata per handler; default items needing the host (Cut, Copy, Paste, Undo, Quit).
 
 **`the NAME` resolution (target design).** The parser should produce a generic "the NAME [of X]" node and the VM resolves it at run time, so the parser needs no hard-coded list of names. Resolution order:
@@ -65,7 +86,11 @@ Today's code puts loose `on` handlers at the engine level and keeps built-ins in
 
 A user handler defined lower in the path wins automatically. A build without the library still parses everything.
 
-**Trust.** Library handlers run with extra trust. They may call a read-only host primitive (planned: `hostInfo(key)`, answered by the `Host` trait) that ordinary scripts cannot call. This keeps system information out of the shell permission gate. When no native answer exists, a library handler may fall back to `shell()` if the host allows it.
+**Trust.**
+Library handlers run with extra trust.
+They may call a read-only host primitive (planned: `hostInfo(key)`, answered by the `Host` trait) that ordinary scripts cannot call.
+This keeps system information out of the shell permission gate.
+When no native answer exists, a library handler may fall back to `shell()` if the host allows it.
 
 **Synonyms.** Names such as `systemAppearance` and `sysAppearance` are synonyms (an alias entry or a one-line handler). See the synonym rules in the Dialect Spec.
 
@@ -85,7 +110,7 @@ crates/xt-core/           the engine library, no third-party dependencies
   src/shell.rs            shell() and background shell jobs
   src/objects.rs          World arena, ObjId, kinds, prototypes, properties, rects
   src/error.rs            XtError { message, line, col, incomplete }
-  src/tests.rs            whole-script tests using a recording Capture host
+  src/tests/              whole-script tests by topic, using the recording Capture host in tests.rs
 crates/xt-stackfile/      stack file formats: PartNode tree <-> .xtstack.html (binary .xtstack planned)
 crates/xt-compress/       compress and decompress (gzip), a native standard-library module (depends on miniz_oxide)
 crates/xt-wasm/           the engine as a WebAssembly module (JSON interface, no imports) + js/xt.mjs glue and js/test.mjs
@@ -116,14 +141,25 @@ Assumed naming (maintainer has not objected): crates `librextalk-*`, binary `xt`
 ### 5.5 How the VM works (as built)
 
 - Scripts compile to flat **bytecode** per handler. Expressions use a value stack. Control flow is jumps. Loop counters use hidden variables whose names start with `#`, which the lexer can never produce.
-- The VM keeps its **own stack of frames** (handler, program counter, locals, value stack, try entries, `me`, `target`, pending shell job). It does not use the Rust call stack, so a script can pause anywhere, even inside a function called from an expression, and resume later. Runaway recursion is a script error at depth 1000, not a crash.
+- The VM keeps its **own stack of frames** (handler, program counter, locals, value stack, try entries, `me`, `target`, pending shell job).
+  It does not use the Rust call stack, so a script can pause anywhere, even inside a function called from an expression, and resume later.
+  Runaway recursion is a script error at depth 1000, not a crash.
 - `Interpreter::run` returns `Status::Finished`, `Status::Sleeping(duration)`, or `Status::Waiting`. The host decides how to wait. `run_to_end` loops and calls `Host::sleep`. A GUI host should schedule a timer instead of blocking.
-- **Host calls can finish later (HST-1 to HST-3).** `answer`, `ask`, the dialog forms, `save stack`, and `open stack` call host methods that return `Pending<T>`: `Ready(value)` now, or `Later`. On `Later` the op stays current and `run` returns `Status::Waiting`; the host calls `Interpreter::reply(HostReply::...)` (`Button`, `Text`, `Saved`, `Opened`) when it has the answer, then `run` again. Running again without a reply keeps waiting without asking twice; a wrong or second reply is refused; an `Err` given as a reply is a runtime error that `try` can catch. Works anywhere, including inside a function called from an expression. `run_to_end` cannot wait, so it reports an error if a host answers `Later`. This is what browser hosts need (5.18).
+- **Host calls can finish later (HST-1 to HST-3).**
+  `answer`, `ask`, the dialog forms, `save stack`, and `open stack` call host methods that return `Pending<T>`: `Ready(value)` now, or `Later`.
+  On `Later` the op stays current and `run` returns `Status::Waiting`; the host calls `Interpreter::reply(HostReply::...)` (`Button`, `Text`, `Saved`, `Opened`) when it has the answer, then `run` again.
+  Running again without a reply keeps waiting without asking twice; a wrong or second reply is refused; an `Err` given as a reply is a runtime error that `try` can catch.
+  Works anywhere, including inside a function called from an expression.
+  `run_to_end` cannot wait, so it reports an error if a host answers `Later`.
+  This is what browser hosts need (5.18).
 - `try`/`catch` unwinds across frames: the nearest open `try` anywhere on the frame stack catches a runtime error. `exit repeat` and `next repeat` close the try blocks opened inside their loop.
 - Variables of loose statements persist between loads in `main_locals`, so the prompt remembers them. A runtime error keeps them.
 - Errors carry line and column for syntax errors. Runtime errors carry a line only for handlers loaded from the source being run; handlers from object scripts carry none (their line numbers belong to the script text).
 - `XtError.incomplete` is true when input ended inside a block, so the prompt can ask for more lines.
-- Message dispatch: a command or function call starts at `me` (the object whose script is running) or, from loose statements, at the current card. It walks the path, then engine-level handlers, then built-in functions (including `shell`). `send` and the `go` lifecycle messages use the same finder. `pass` ends the handler and continues after the object that held it.
+- Message dispatch: a command or function call starts at `me` (the object whose script is running) or, from loose statements, at the current card.
+  It walks the path, then engine-level handlers, then built-in functions (including `shell`).
+  `send` and the `go` lifecycle messages use the same finder.
+  `pass` ends the handler and continues after the object that held it.
 
 ### 5.6 The Host trait (as built)
 
@@ -143,19 +179,45 @@ pub trait Host {
 }
 ```
 
-**Warnings (built 2026-12-02, WRN-1).** `Host::warn(&Warning)` hears about things that are probably mistakes but not errors, so the script goes on: so far, reading a chunk that does not exist (CHK-15). A `Warning` has the message, the handler (empty for loose statements), and the line within that handler's own script, counted from 1. The default does nothing, so behavior matches other xTalks; warnings never touch `the result`. `xt run --warnings` and `:warnings` at the prompt print them to standard error; the WebAssembly answer carries a `warnings` list, which `xt.mjs` gives to a `warn` handler or `console.warn`.
+**Warnings (built 2026-12-02, WRN-1).**
+`Host::warn(&Warning)` hears about things that are probably mistakes but not errors, so the script goes on: so far, reading a chunk that does not exist (CHK-15).
+A `Warning` has the message, the handler (empty for loose statements), and the line within that handler's own script, counted from 1.
+The default does nothing, so behavior matches other xTalks; warnings never touch `the result`.
+`xt run --warnings` and `:warnings` at the prompt print them to standard error; the WebAssembly answer carries a `warnings` list, which `xt.mjs` gives to a `warn` handler or `console.warn`.
 
-**Two handlers with the same name (built 2026-12-03, HND-20).** When a script or a `part` definition has more than one handler of the same kind and name (ignoring case), the first one is used, as observed in OpenXTalk Beyond, and the host gets a warning with the unused handler's name and line. (Until later that day the last one was used.) Loading source again, as at the prompt, still replaces a handler. Scripts are compiled where there may be no host (`load`, `set_property`), so these warnings are kept and handed over at the start or end of the next `run`.
+**Two handlers with the same name (built 2026-12-03, HND-20).**
+When a script or a `part` definition has more than one handler of the same kind and name (ignoring case), the first one is used, as observed in OpenXTalk Beyond, and the host gets a warning with the unused handler's name and line.
+(Until later that day the last one was used.)
+Loading source again, as at the prompt, still replaces a handler.
+Scripts are compiled where there may be no host (`load`, `set_property`), so these warnings are kept and handed over at the start or end of the next `run`.
 
-**Each kind of handler has its own names (maintainer, 2026-12-03, HND-21).** Commands, functions, `getProp` handlers, and `setProp` handlers are kept apart, as observed in OpenXTalk Beyond (`tools/oxt-handlers.livecodescript`): one script can have all four with one name, a command call finds only commands and a function call only functions along the whole message path, and `pass` goes on to the next handler of the same kind. Calling one as the other is an error that says which kind exists.
+**Each kind of handler has its own names (maintainer, 2026-12-03, HND-21).**
+Commands, functions, `getProp` handlers, and `setProp` handlers are kept apart, as observed in OpenXTalk Beyond (`tools/oxt-handlers.livecodescript`): one script can have all four with one name, a command call finds only commands and a function call only functions along the whole message path, and `pass` goes on to the next handler of the same kind.
+Calling one as the other is an error that says which kind exists.
 
-**Private handlers (enforced 2026-12-03, HND-19).** Only calls from the same script (an object's script, one `part` definition, or the loaded source) find a `private` handler, also through `do` and `value`. Everything else skips it and goes on along the message path: other objects' calls, `send`, `dispatch`, and the engine's messages, as observed in OpenXTalk Beyond (`tools/oxt-private.livecodescript`, `tools/oxt-private-2.livecodescript`). One difference: `pass` in a private handler doesn't compile there; here it goes on to the next public handler.
+**Private handlers (enforced 2026-12-03, HND-19).**
+Only calls from the same script (an object's script, one `part` definition, or the loaded source) find a `private` handler, also through `do` and `value`.
+Everything else skips it and goes on along the message path: other objects' calls, `send`, `dispatch`, and the engine's messages, as observed in OpenXTalk Beyond (`tools/oxt-private.livecodescript`, `tools/oxt-private-2.livecodescript`).
+One difference: `pass` in a private handler doesn't compile there; here it goes on to the next public handler.
 
-**Locals outside handlers, everywhere (built 2026-12-03, VAR-5, VAR-6).** Besides objects' scripts (VAR-2), a `part` definition may hold `local` and `constant` declarations: its handlers share the locals, and each instance has its own values, as observed for behaviors in OpenXTalk Beyond. In loaded source, such as a script file or the prompt, a `local` outside the handlers is shared with that source's handlers; other variables of the loose statements stay their own.
+**Locals outside handlers, everywhere (built 2026-12-03, VAR-5, VAR-6).**
+Besides objects' scripts (VAR-2), a `part` definition may hold `local` and `constant` declarations: its handlers share the locals, and each instance has its own values, as observed for behaviors in OpenXTalk Beyond.
+In loaded source, such as a script file or the prompt, a `local` outside the handlers is shared with that source's handlers; other variables of the loose statements stay their own.
 
 Planned additions: `hostInfo(key)` for system information, screen and display queries, clipboard, file dialogs, and the toolkit events interface.
 
-**Sockets and host events (built 2026-11-29, SCK-1, SCK-2).** `open socket [to] "host:port" [with message m]`, `write <data> to socket s [with message m]`, `read from socket s [until <text> | for <n> [chars|bytes]] [with message m]`, `close socket s` (a port number stops listening), `accept connections on port p with message m`, `the openSockets`, and `the socketTimeoutInterval` (default 10000 ms), with the messages `socketClosed`, `socketError`, and `socketTimeout`; forms and names as remembered from LiveCode's documentation (check against OXT's). Each command is a word only in its own form (`read from socket`, `write ... to socket`, `accept connections`), so handlers with those names still work. All go through one host call, `Host::socket(SocketCall)` (a `SocketRequest`, the owner object's reference, and the callback message), behind the Network capability (level 6); the default has no sockets. Socket data is binary data, as in LiveCode; text is sent one byte a character when it fits, else UTF-8. A read without a message waits (the script's `it`; a timeout is an error `try` catches, plus `socketTimeout`). **Host events (SCK-2), new:** `Host::poll_events()` hands the engine `HostEvent`s (object, message, arguments) that happened on their own: data for a `read ... with message`, a new connection, a closed socket. The run loop files them with the messages sent `in` some time, due at once, so they run only when nothing else does; `Host::expects_events()` keeps a run idle instead of finished while a read or accept waits, so `xt run server.xt` keeps serving. `xt` has real TCP (`crates/xt-cli/src/sockets.rs`, `std::net` and a reader thread per connection, no dependency); the web page has none (browsers offer no TCP; WebSockets would be a different command). Not yet: datagram (UDP) sockets (an error), `secure` (TLS) sockets, `hostAddress`/`peerAddress`, `hostNameToAddress`, `return ... for value`. Example: `examples/sockets.xt`, a server and a client in one script.
+**Sockets and host events (built 2026-11-29, SCK-1, SCK-2).**
+`open socket [to] "host:port" [with message m]`, `write <data> to socket s [with message m]`, `read from socket s [until <text> | for <n> [chars|bytes]] [with message m]`, `close socket s` (a port number stops listening), `accept connections on port p with message m`, `the openSockets`, and `the socketTimeoutInterval` (default 10000 ms), with the messages `socketClosed`, `socketError`, and `socketTimeout`; forms and names as remembered from LiveCode's documentation (check against OXT's).
+Each command is a word only in its own form (`read from socket`, `write ... to socket`, `accept connections`), so handlers with those names still work.
+All go through one host call, `Host::socket(SocketCall)` (a `SocketRequest`, the owner object's reference, and the callback message), behind the Network capability (level 6); the default has no sockets.
+Socket data is binary data, as in LiveCode; text is sent one byte a character when it fits, else UTF-8.
+A read without a message waits (the script's `it`; a timeout is an error `try` catches, plus `socketTimeout`).
+**Host events (SCK-2), new:**
+`Host::poll_events()` hands the engine `HostEvent`s (object, message, arguments) that happened on their own: data for a `read ... with message`, a new connection, a closed socket.
+The run loop files them with the messages sent `in` some time, due at once, so they run only when nothing else does; `Host::expects_events()` keeps a run idle instead of finished while a read or accept waits, so `xt run server.xt` keeps serving.
+`xt` has real TCP (`crates/xt-cli/src/sockets.rs`, `std::net` and a reader thread per connection, no dependency); the web page has none (browsers offer no TCP; WebSockets would be a different command).
+Not yet: datagram (UDP) sockets (an error), `secure` (TLS) sockets, `hostAddress`/`peerAddress`, `hostNameToAddress`, `return ... for value`.
+Example: `examples/sockets.xt`, a server and a client in one script.
 
 ### 5.7 Strict and lenient modes (Open, design in progress)
 
@@ -164,11 +226,15 @@ Planned additions: `hostInfo(key)` for system information, screen and display qu
 The maintainer has not decided whether there are two modes. The thinking so far:
 
 - **Lenient** works the way HyperCard did and avoids errors wherever it can: an unassigned variable evaluates to its own name, a missing property is empty, an out-of-range chunk is empty, and so on. Stack authors may **override some built-in syntax** with their own handlers.
-- **Strict** raises errors for those cases. **Chunks are settled without a mode** (maintainer, 2026-12-02): an out-of-range chunk reads as empty in every mode and the host gets a warning (`Host::warn`, WRN-1), so a script behaves as in other xTalks and an author can still find the mistake. Warnings may serve other candidates below the same way.
-- In **both** modes, a script may never override the **core language**, nor the standard-library names that the library marks as **protected** (special cases). A conflict is reported as a **reserved error**, and it should be reported when the script is loaded or compiled (when it defines a handler, variable, part, or property with a reserved name), not when it runs.
+- **Strict** raises errors for those cases.
+  **Chunks are settled without a mode** (maintainer, 2026-12-02): an out-of-range chunk reads as empty in every mode and the host gets a warning (`Host::warn`, WRN-1), so a script behaves as in other xTalks and an author can still find the mistake.
+  Warnings may serve other candidates below the same way.
+- In **both** modes, a script may never override the **core language**, nor the standard-library names that the library marks as **protected** (special cases).
+  A conflict is reported as a **reserved error**, and it should be reported when the script is loaded or compiled (when it defines a handler, variable, part, or property with a reserved name), not when it runs.
 - Three tiers of names: **core** (fixed), **protected standard-library** names (declared by library modules, so "dynamically reserved"), and **ordinary standard-library** names (overridable, at least in lenient mode).
 
-Open points: where the mode lives (engine flag, stack property, script pragma, per extension), the default, whether imported legacy stacks run lenient, and the full list of mode-dependent behaviors. Candidates: unassigned variable, out-of-range chunk, missing property, boolean strictness, arithmetic on non-numbers, deleting a nonexistent chunk, shadowing a library name.
+Open points: where the mode lives (engine flag, stack property, script pragma, per extension), the default, whether imported legacy stacks run lenient, and the full list of mode-dependent behaviors.
+Candidates: unassigned variable, out-of-range chunk, missing property, boolean strictness, arithmetic on non-numbers, deleting a nonexistent chunk, shadowing a library name.
 
 Suggested implementation: one `Mode` value read by the VM and the loader, with every mode-dependent behavior behind it, so the question stays cheap to change.
 
@@ -197,9 +263,14 @@ Import survey: 398 failing scripts to 333.
 
 ### 5.8 Reserved words (direction changed)
 
-The earlier decision was "no reserved words, contextual parsing". The new direction, in the Smalltalk tradition, is a **small to medium set of reserved words in the core**. The code still has none: it decides from context with backtracking (`word` and `line` are still ordinary variables). Plan: reserve a small structural set in strict mode, keep contextual reading of non-core words in lenient mode, and let the standard library add dynamically reserved names. A reserved-name conflict is an error at load time.
+The earlier decision was "no reserved words, contextual parsing".
+The new direction, in the Smalltalk tradition, is a **small to medium set of reserved words in the core**.
+The code still has none: it decides from context with backtracking (`word` and `line` are still ordinary variables).
+Plan: reserve a small structural set in strict mode, keep contextual reading of non-core words in lenient mode, and let the standard library add dynamically reserved names.
+A reserved-name conflict is an error at load time.
 
-A **proposal only** (for discussion) for the core set: structure `on`, `function`, `getProp`, `setProp`, `end`, `part`; flow `if`, `then`, `else`, `repeat`, `exit`, `next`, `pass`, `return`; data `put`, `get`, `set`, `global`, `local`; errors `try`, `catch`, `throw`; special words `me`, `the`, `it`; word operators `and`, `or`, `not`, `is`, `contains`, `div`, `mod`. Commands such as `add`, `delete`, `answer`, `ask`, `create`, `go`, `show`, `hide`, and `wait` would become standard-library features if syntax extension (5.9) can express them.
+A **proposal only** (for discussion) for the core set: structure `on`, `function`, `getProp`, `setProp`, `end`, `part`; flow `if`, `then`, `else`, `repeat`, `exit`, `next`, `pass`, `return`; data `put`, `get`, `set`, `global`, `local`; errors `try`, `catch`, `throw`; special words `me`, `the`, `it`; word operators `and`, `or`, `not`, `is`, `contains`, `div`, `mod`.
+Commands such as `add`, `delete`, `answer`, `ask`, `create`, `go`, `show`, `hide`, and `wait` would become standard-library features if syntax extension (5.9) can express them.
 
 ### 5.9 Syntax extension (Open, the central design question)
 
@@ -215,7 +286,11 @@ end syntax
 
 A declaration maps a pattern of literal words and typed slots to a handler call. It is compiled into the parser's tables when the library loads. It is scoped to the layer that declares it. A dialect profile (5.12) is a bundle of such declarations, aliases, and library modules.
 
-**Motivating example: `speak` (`XTStdLibrary_mac.xt`).** The maintainer wrote this handler to show that "natural language" syntax can already be added with plain xTalk and a shell call, with no engine change. It is a demonstration, not a finished library module. Today it relies on space-style calls: in `speak "Hello" with "Alex" to file "~/hi.aiff"` the words `with`, `to`, and `file` arrive as ordinary parameters, and the handler checks them by position (`if pWith is "with" ...`), then runs macOS `say` through `do ... as bash`. That shows what a declaration must improve on:
+**Motivating example: `speak` (`XTStdLibrary_mac.xt`).**
+The maintainer wrote this handler to show that "natural language" syntax can already be added with plain xTalk and a shell call, with no engine change.
+It is a demonstration, not a finished library module.
+Today it relies on space-style calls: in `speak "Hello" with "Alex" to file "~/hi.aiff"` the words `with`, `to`, and `file` arrive as ordinary parameters, and the handler checks them by position (`if pWith is "with" ...`), then runs macOS `say` through `do ... as bash`.
+That shows what a declaration must improve on:
 
 - Keywords use up parameter slots, so each optional phrase shifts the parameters after it.
 - A misspelled keyword (`speak it wth "Alex"`) is not an error; it silently takes another branch.

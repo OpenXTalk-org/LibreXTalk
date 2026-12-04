@@ -1,0 +1,983 @@
+//! Tests of chunks, searching, selections, and styled text.
+
+use super::*;
+
+// ----- chunk expressions -----------------------------------------------------
+
+#[test]
+fn reading_words_items_lines_and_characters() {
+    assert_eq!(run("put word 2 of \"alpha beta gamma\""), vec!["beta"]);
+    assert_eq!(run("put item 2 of \"a,b,c\""), vec!["b"]);
+    assert_eq!(run("put char 3 of \"hello\""), vec!["l"]);
+    assert_eq!(run("put character 2 of \"héllo\""), vec!["é"]);
+    let script = "put \"one\" & return & \"two\" & return & \"three\" into x\nput line 2 of x";
+    assert_eq!(run(script), vec!["two"]);
+}
+
+#[test]
+fn ordinals() {
+    assert_eq!(
+        run("put the first word of \"alpha beta gamma\""),
+        vec!["alpha"]
+    );
+    assert_eq!(run("put last word of \"alpha beta gamma\""), vec!["gamma"]);
+    assert_eq!(run("put the third item of \"a,b,c,d\""), vec!["c"]);
+    assert_eq!(run("put the middle word of \"a b c d e\""), vec!["c"]);
+    assert_eq!(run("put the middle word of \"a b c d\""), vec!["c"]);
+    assert_eq!(run("put mid item of \"a,b,c\""), vec!["b"]);
+}
+
+#[test]
+fn ranges() {
+    assert_eq!(run("put word 2 to 3 of \"a b c d\""), vec!["b c"]);
+    assert_eq!(run("put item 2 to 3 of \"a,b,c,d\""), vec!["b,c"]);
+    assert_eq!(run("put char 2 to 4 of \"hello\""), vec!["ell"]);
+}
+
+#[test]
+fn out_of_range_reads_are_empty() {
+    // CHK-15: as in HyperCard, LiveCode, and OpenXTalk, a chunk that does
+    // not exist reads as empty, and the script goes on.
+    let script = r#"
+put "[" & character 5 of "1234" & "]"
+put "[" & word 9 of "a b" & "]"
+put "[" & word 0 of "a b" & "]"
+put "[" & word 5 to 9 of "a b c d" & "]"
+put "[" & word 3 to 2 of "a b c d" & "]"
+put "[" & line 2 of empty & "]"
+put "[" & item 4 of "a,b" & "]"
+"#;
+    assert_eq!(run(script), vec!["[]"; 7]);
+    // A range that starts inside the text gives what is there.
+    assert_eq!(run(r#"put word 3 to 9 of "a b c d""#), vec!["c d"]);
+}
+
+#[test]
+fn nested_chunks() {
+    let script = r#"
+put "a b c" & return & "d e f g" into x
+put word 3 of line 2 of x
+put the last word of the first line of x
+"#;
+    assert_eq!(run(script), vec!["f", "c"]);
+}
+
+#[test]
+fn of_in_and_from_are_interchangeable() {
+    assert_eq!(run("put word 2 in \"a b c\""), vec!["b"]);
+    assert_eq!(run("put word 2 from \"a b c\""), vec!["b"]);
+}
+
+#[test]
+fn an_index_can_be_an_expression() {
+    assert_eq!(run("put 1 into i\nput word i + 1 of \"a b c\""), vec!["b"]);
+}
+
+#[test]
+fn a_chunk_binds_to_the_nearest_operand() {
+    assert_eq!(run("put first word of \"a b\" & \"!\""), vec!["a!"]);
+}
+
+#[test]
+fn counting_chunks() {
+    assert_eq!(run("put the number of words in \"a b c\""), vec!["3"]);
+    assert_eq!(run("put number of items in \"a,b,,d\""), vec!["4"]);
+    assert_eq!(run("put the number of chars in \"héllo\""), vec!["5"]);
+    assert_eq!(run("put the number of words in \"\""), vec!["0"]);
+    let script = "put \"a\" & return & \"b\" into s\nput the number of lines in s";
+    assert_eq!(run(script), vec!["2"]);
+}
+
+#[test]
+fn chunk_words_are_still_ordinary_variable_names() {
+    assert_eq!(run("put 5 into word\nput word"), vec!["5"]);
+    assert_eq!(
+        run("put 7 into word\nput word into line\nput line"),
+        vec!["7"]
+    );
+    assert_eq!(run("put 3 into first\nput first"), vec!["3"]);
+}
+
+#[test]
+fn a_line_can_start_with_a_chunk_expression() {
+    assert_eq!(run("word 2 of \"a b c\""), vec!["b"]);
+    assert_eq!(run("the first word of \"x y\""), vec!["x"]);
+}
+
+#[test]
+fn a_chunk_can_be_stored() {
+    assert_eq!(run("put word 2 of \"a b c\" into y\nput y"), vec!["b"]);
+}
+
+#[test]
+fn any_picks_one_of_the_chunks() {
+    assert_eq!(run("put any word of \"a a a\""), vec!["a"]);
+    let out = run("put any item of \"x,y\"");
+    assert!(out == vec!["x"] || out == vec!["y"]);
+}
+
+#[test]
+fn item_delimiter() {
+    assert_eq!(run("put the itemDelimiter"), vec![","]);
+    assert_eq!(
+        run("set the itemDelimiter to \";\"\nput item 2 of \"a;b;c\""),
+        vec!["b"]
+    );
+    assert_eq!(
+        run("set the itemDelimiter to \"::\"\nput item 2 of \"a::b::c\""),
+        vec!["b"]
+    );
+    assert!(run_err("set the itemDelimiter to \"\"")
+        .message
+        .contains("empty"));
+    assert!(run_err("set the colour to 1")
+        .message
+        .contains("itemDelimiter"));
+}
+
+#[test]
+fn putting_into_chunks() {
+    let base = "put \"a b c\" into s\n";
+    assert_eq!(
+        run(&format!("{base}put \"X\" into word 2 of s\nput s")),
+        vec!["a X c"]
+    );
+    assert_eq!(
+        run(&format!("{base}put \"X\" before word 2 of s\nput s")),
+        vec!["a Xb c"]
+    );
+    assert_eq!(
+        run(&format!("{base}put \"X\" after word 2 of s\nput s")),
+        vec!["a bX c"]
+    );
+    assert_eq!(
+        run(&format!("{base}put \"Z\" into last word of s\nput s")),
+        vec!["a b Z"]
+    );
+    assert_eq!(
+        run("put \"abc\" into s\nput \"X\" into char 2 of s\nput s"),
+        vec!["aXc"]
+    );
+    assert_eq!(
+        run("put \"a b c d\" into s\nput \"X\" into word 2 to 3 of s\nput s"),
+        vec!["a X d"]
+    );
+}
+
+#[test]
+fn putting_into_a_chunk_of_a_chunk() {
+    let script = r#"
+put "one two" & return & "three four" into s
+put "X" into word 2 of line 2 of s
+put line 1 of s
+put line 2 of s
+"#;
+    assert_eq!(run(script), vec!["one two", "three X"]);
+}
+
+#[test]
+fn writes_past_the_end_grow_the_text() {
+    assert_eq!(
+        run("put \"a,b\" into s\nput \"z\" into item 4 of s\nput s"),
+        vec!["a,b,,z"]
+    );
+    assert_eq!(
+        run("put \"x\" into item 3 of fresh\nput fresh"),
+        vec![",,x"]
+    );
+    assert_eq!(
+        run("put \"a\" into s\nput \"z\" into line 3 of s\nput s"),
+        vec!["a\n\nz"]
+    );
+    // CHK-16: words and characters have no empty pieces to add, so the
+    // text goes at the end, never an error.
+    assert_eq!(
+        run("put \"a b\" into s\nput \"x\" into word 5 of s\nput s"),
+        vec!["a bx"]
+    );
+    assert_eq!(
+        run("put \"abc\" into s\nput \"x\" into char 10 of s\nput s"),
+        vec!["abcx"]
+    );
+    assert_eq!(run("put \"x\" into word 2 of fresh\nput fresh"), vec!["x"]);
+    // A range that runs past the end replaces what is there.
+    assert_eq!(
+        run("put \"a b c\" into s\nput \"x\" into word 2 to 9 of s\nput s"),
+        vec!["a x"]
+    );
+    assert_eq!(
+        run("put \"a,b\" into s\nput \"z\" into item 4 to 6 of s\nput s"),
+        vec!["a,b,,z"]
+    );
+    // Before the start, and a range that ends before it starts: inserted
+    // there.
+    assert_eq!(
+        run("put \"abc\" into s\nput \"x\" into char 0 of s\nput s"),
+        vec!["xabc"]
+    );
+    assert_eq!(
+        run("put \"abcd\" into s\nput \"x\" into char 3 to 2 of s\nput s"),
+        vec!["abxcd"]
+    );
+    // `before` and `after` past the end, too.
+    assert_eq!(
+        run("put \"a b\" into s\nput \"x\" after word 7 of s\nput s"),
+        vec!["a bx"]
+    );
+    // Deleting a chunk that doesn't exist does nothing.
+    assert_eq!(
+        run("put \"a b\" into s\ndelete word 7 of s\nput s"),
+        vec!["a b"]
+    );
+}
+
+#[test]
+fn you_can_only_put_into_a_variable_or_a_chunk_of_one() {
+    assert!(run_err("put 1 into \"abc\"").message.contains("variable"));
+}
+
+#[test]
+fn looping_over_words() {
+    let script = r#"
+put "red green blue" into colors
+repeat with i = 1 to the number of words in colors
+  put word i of colors
+end repeat
+"#;
+    assert_eq!(run(script), vec!["red", "green", "blue"]);
+}
+
+// ----- the cr constant -------------------------------------------------------
+
+#[test]
+fn cr_is_a_newline() {
+    assert_eq!(run("put \"a\" & CR & \"b\""), vec!["a\nb"]);
+    assert_eq!(run("put \"a\" & cr & \"b\""), vec!["a\nb"]);
+    assert_eq!(run("put \"a\" & Cr & \"b\""), vec!["a\nb"]);
+    assert_eq!(run("put cr = return"), vec!["true"]);
+    assert_eq!(run("put cr = linefeed"), vec!["true"]);
+    assert_eq!(run("put length(cr)"), vec!["1"]);
+    assert_eq!(
+        run("put the number of lines in (\"a\" & cr & \"b\")"),
+        vec!["2"]
+    );
+    assert_eq!(run("put line 2 of (\"a\" & CR & \"b\")"), vec!["b"]);
+}
+
+#[test]
+fn constants_cannot_be_assigned() {
+    assert!(run_err("put 5 into cr").message.contains("constant"));
+    assert!(run_err("put 5 into return").message.contains("constant"));
+    assert!(run_err("add 1 to pi").message.contains("constant"));
+    assert!(run_err("put 1 into word 2 of space")
+        .message
+        .contains("constant"));
+    assert!(run_err("repeat with space = 1 to 3; put 1; end repeat")
+        .message
+        .contains("constant"));
+}
+
+// ----- more character constants ----------------------------------------------
+
+#[test]
+fn character_constants() {
+    assert_eq!(run("put \"a\" & tab & \"b\""), vec!["a\tb"]);
+    assert_eq!(run("put \"a\" & comma & \"b\""), vec!["a,b"]);
+    assert_eq!(run("put \"a\" & colon & \"b\""), vec!["a:b"]);
+    assert_eq!(run("put \"a\" & slash & \"b\""), vec!["a/b"]);
+    assert_eq!(run("put \"a\" & backslash & \"b\""), vec!["a\\b"]);
+    assert_eq!(run("put \"a\" & space & \"b\""), vec!["a b"]);
+    assert_eq!(run("put quote & \"hi\" & quote"), vec!["\"hi\""]);
+    assert_eq!(run("put \"a\" & crlf & \"b\""), vec!["a\r\nb"]);
+}
+
+#[test]
+fn character_constants_have_the_right_codes() {
+    assert_eq!(run("put charToNum(tab)"), vec!["9"]);
+    assert_eq!(run("put charToNum(return)"), vec!["10"]);
+    assert_eq!(run("put charToNum(cr)"), vec!["10"]);
+    assert_eq!(run("put charToNum(lf)"), vec!["10"]);
+    assert_eq!(run("put charToNum(linefeed)"), vec!["10"]);
+    assert_eq!(run("put charToNum(formfeed)"), vec!["12"]);
+    assert_eq!(run("put charToNum(eof)"), vec!["4"]);
+    assert_eq!(run("put charToNum(null)"), vec!["0"]);
+    assert_eq!(run("put charToNum(space)"), vec!["32"]);
+    assert_eq!(run("put charToNum(quote)"), vec!["34"]);
+    assert_eq!(run("put charToNum(comma)"), vec!["44"]);
+    assert_eq!(run("put charToNum(colon)"), vec!["58"]);
+    assert_eq!(run("put charToNum(slash)"), vec!["47"]);
+    assert_eq!(run("put charToNum(backslash)"), vec!["92"]);
+    assert_eq!(run("put length(crlf)"), vec!["2"]);
+    assert_eq!(run("put lf = linefeed"), vec!["true"]);
+}
+
+#[test]
+fn constants_are_case_insensitive() {
+    assert_eq!(run("put length(CRLF)"), vec!["2"]);
+    assert_eq!(run("put TAB = tab"), vec!["true"]);
+    assert_eq!(run("put Comma = comma"), vec!["true"]);
+}
+
+#[test]
+fn a_tab_can_be_the_item_delimiter() {
+    let script = "set the itemDelimiter to tab\nput item 2 of (\"a\" & tab & \"b\" & tab & \"c\")";
+    assert_eq!(run(script), vec!["b"]);
+}
+
+#[test]
+fn the_new_constants_cannot_be_assigned_either() {
+    assert!(run_err("put 1 into null").message.contains("constant"));
+    assert!(run_err("put 1 into slash").message.contains("constant"));
+    assert!(run_err("put 1 into crlf").message.contains("constant"));
+}
+
+// ----- replace, sort, and the offset functions (TXT-1 to TXT-3) ---------------
+
+#[test]
+fn replace_changes_every_match_ignoring_case() {
+    let script = r#"
+put "The cat sat on the CAT mat" into t
+replace "cat" with "dog" in t
+put t
+create field "F"
+put "a-b-c" into field "F"
+replace "-" with "+" in field "F"
+put field "F"
+put "one two" into u
+replace "two" with "2" in word 2 of u
+put u
+"#;
+    assert_eq!(
+        run(script),
+        vec!["The dog sat on the dog mat", "a+b+c", "one 2"]
+    );
+}
+
+#[test]
+fn a_handler_named_replace_still_works() {
+    let script = "on replace x\n  put \"mine\" && x\nend replace\nreplace 5";
+    assert_eq!(run(script), vec!["mine 5"]);
+}
+
+#[test]
+fn sort_orders_lines_or_items() {
+    let script = r#"
+put "pear" & return & "Apple" & return & "fig" into t
+sort t
+put t
+sort lines of t descending
+put t
+put "10,9,100,x,2" into n
+sort items of n numeric
+put n
+sort items of n descending numeric
+put n
+"#;
+    assert_eq!(
+        run(script),
+        vec![
+            "Apple\nfig\npear",
+            "pear\nfig\nApple",
+            "2,9,10,100,x",
+            "100,10,9,2,x"
+        ]
+    );
+}
+
+#[test]
+fn sort_by_a_key_uses_each_and_keeps_ties_in_order() {
+    let script = r#"
+put "Ada 36" & return & "Bob 25" & return & "Cy 36" & return & "Di 19" into t
+sort lines of t numeric by word 2 of each
+put t
+"#;
+    assert_eq!(run(script), vec!["Di 19\nBob 25\nAda 36\nCy 36"]);
+}
+
+#[test]
+fn the_offset_functions_find_pieces_and_can_skip() {
+    let script = r#"
+put offset("a", "banana")
+put offset("a", "banana", 2)
+put wordOffset("ell", "say hello world")
+put itemOffset("c", "a,b,c,c", 3)
+put lineOffset("B", "a" & return & "b")
+put wordOffset("zz", "a b")
+"#;
+    assert_eq!(run(script), vec!["2", "2", "2", "1", "2", "0"]);
+}
+
+// ----- the caseSensitive and the wholeMatches (TXT-4) -------------------------
+
+#[test]
+fn the_case_sensitive_respects_case_for_the_rest_of_the_handler() {
+    let script = r#"
+on demo
+  put "Abc" = "abc"
+  set the caseSensitive to true
+  put "Abc" = "abc"
+  put "Hello" contains "hello"
+  put "aAa" into t
+  replace "a" with "x" in t
+  put t
+  put offset("B", "abB")
+  put the caseSensitive
+  inner
+end demo
+on inner
+  put the caseSensitive && ("A" = "a")
+end inner
+demo
+"#;
+    assert_eq!(
+        run(script),
+        vec!["true", "false", "false", "xAx", "3", "true", "false true"]
+    );
+}
+
+#[test]
+fn the_whole_matches_needs_the_whole_piece() {
+    let script = r#"
+put wordOffset("ell", "say hello")
+set the wholeMatches to true
+put wordOffset("ell", "say hello")
+put wordOffset("HELLO", "say hello")
+"#;
+    assert_eq!(run(script), vec!["2", "0", "2"]);
+}
+
+// ----- selection and find (SEL-1 to SEL-3, FND-1, FND-2) ----------------------
+
+#[test]
+fn select_chooses_text_and_the_selected_functions_describe_it() {
+    let script = r#"
+create field "F"
+put "one two three" & return & "four five" into field "F"
+select word 2 of field "F"
+put the selectedText
+put the selectedChunk
+put the selectedLine && the selectedField
+select line 2 of field 1
+put the selectedText
+select after word 1 of field 1
+put the selectedChunk
+select text of field 1
+put the number of chars in the selectedText
+select empty
+put "[" & the selectedText & "]"
+"#;
+    assert_eq!(
+        run(script),
+        vec![
+            "two",
+            "char 5 to 7 of field 1",
+            "line 1 of field 1 field 1",
+            "four five",
+            "char 4 to 3 of field 1",
+            "23",
+            "[]"
+        ]
+    );
+}
+
+#[test]
+fn select_takes_a_chunk_within_a_chunk() {
+    // SEL-1
+    let script = r#"
+create field "F"
+put "one two" & return & "three four five" into field "F"
+select word 2 of line 2 of field "F"
+put the selectedText
+select char 1 to 2 of word 3 of line 2 of field "F"
+put the selectedText
+select after word 1 of line 2 of field "F"
+put the selectedChunk
+"#;
+    assert_eq!(run(script), vec!["four", "fi", "char 14 to 13 of field 1"]);
+}
+
+#[test]
+fn the_backend_reports_what_the_person_selected() {
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    interp
+        .run_source(
+            "create field \"F\"\nput \"héllo world\" into field \"F\"",
+            &mut host,
+        )
+        .unwrap();
+    interp
+        .set_selection("field id 3 of stack id 1", 6, 11)
+        .unwrap();
+    interp
+        .run_source("put the selectedText", &mut host)
+        .unwrap();
+    assert_eq!(host.out, vec!["world"]);
+}
+
+#[test]
+fn find_goes_to_the_card_and_selects_the_match() {
+    let script = r#"
+create field "Notes"
+put "apples and pears" into field "Notes"
+create card "Two"
+create field "Notes"
+put "a pearl of wisdom" into field "Notes"
+create card "Three"
+go first card
+find "pear"
+put the short name of this card && the foundText && the foundChunk
+find "pear"
+put the short name of this card && the foundChunk
+find whole "pear"
+put the result
+find string "ear"
+put the foundText && the selectedText && the foundLine
+find "zebra"
+put the result && "[" & the foundText & "]"
+"#;
+    assert_eq!(
+        run(script),
+        vec![
+            "card id 2 pear char 12 to 15 of field 1",
+            "Two char 3 to 6 of field 1",
+            "not found",
+            "ear ear line 1 of field 1",
+            "not found []"
+        ]
+    );
+}
+
+#[test]
+fn find_in_a_field_and_whole_words() {
+    let script = r#"
+create field "A"
+put "cat catalog" into field "A"
+create field "B"
+put "catalog" into field "B"
+find whole "catalog" in field "B"
+put the foundField && the foundChunk
+find whole "cat"
+put the foundChunk
+"#;
+    assert_eq!(
+        run(script),
+        vec!["field 2 char 1 to 7 of field 2", "char 1 to 3 of field 1"]
+    );
+}
+
+// ----- players and browsers (PRT-11) ------------------------------------------
+
+#[test]
+fn negative_chunk_numbers_count_from_the_end() {
+    // CHK-12
+    let src = "put \"a,b,c\" into x
+put item -1 of x
+put item -2 to -1 of x
+put \"z\" into item -1 of x
+put x
+delete item -3 of x
+put x
+put char -1 of \"hello\"";
+    assert_eq!(run(src), vec!["c", "b,c", "a,b,z", "b,z", "o"]);
+}
+
+#[test]
+fn select_before_or_after_a_field() {
+    // SEL-1
+    let src = "create field \"f\"
+put \"hello\" into field \"f\"
+select after field \"f\"
+put the selectedChunk
+select before field \"f\"
+put the selectedChunk";
+    let out = run(src);
+    assert_eq!(out.len(), 2);
+    assert!(out[0].starts_with("char 6 to 5"), "{out:?}");
+    assert!(out[1].starts_with("char 1 to 0"), "{out:?}");
+}
+
+#[test]
+fn focus_on_a_field_and_the_font_names() {
+    // SEL-5, FNT-1
+    let src = "create field \"f\"
+put \"abc\" into field \"f\"
+create button \"b\"
+focus on button \"b\"
+put the selectedField
+focus on field \"f\"
+put the selectedChunk
+focus on nothing
+put the selectedField
+put line 1 of the fontNames
+put \"Courier\" is among the lines of the fontNames";
+    let out = run(src);
+    assert_eq!(out[0], "");
+    assert!(out[1].starts_with("char 4 to 3"), "{out:?}");
+    assert_eq!(&out[2..], ["", "sans-serif", "true"]);
+}
+
+#[test]
+fn put_into_the_selection() {
+    // SEL-6
+    let src = "create field \"f\"
+put \"hello world\" into field \"f\"
+select word 2 of field \"f\"
+put \"there\" into the selection
+put field \"f\"
+put \"!\" after the selectedText
+put field \"f\"
+put the selectedChunk";
+    let out = run(src);
+    assert_eq!(&out[..2], ["hello there", "hello there!"]);
+    assert!(out[2].starts_with("char 13 to 12"), "{out:?}");
+}
+
+// ----- quick fixes from the collection survey ------
+
+#[test]
+fn type_puts_text_into_the_selection() {
+    // SEL-7.
+    let out = run(r#"
+create field "f"
+put "ac" into fld "f"
+select after char 1 of fld "f"
+type "b"
+type "!" with shiftKey
+put fld "f"
+"#);
+    assert_eq!(out, vec!["ab!c"]);
+}
+
+#[test]
+fn a_scripts_own_type_handler_wins() {
+    // SEL-7: `type` steps aside for a handler the script defines.
+    let out = run(r#"
+on type pWhat
+  put "mine:" & pWhat
+end type
+type "x"
+"#);
+    assert_eq!(out, vec!["mine:x"]);
+}
+
+// ----- styled text (STY-1 to STY-5) ------
+
+#[test]
+fn chunks_of_fields_have_styles() {
+    let out = run(r#"
+create field "f"
+put "a cat and a cat" & return & "second line" into fld "f"
+set the textStyle of word 2 of fld "f" to "bold"
+set the textStyle of word 5 of line 1 of fld "f" to "italic, bold"
+set the textColor of line 2 of fld "f" to "red"
+put the htmlText of fld "f"
+put the textStyle of word 2 of fld "f"
+put the textStyle of word 1 to 2 of fld "f"
+put the textStyle of word 3 of fld "f"
+put the foreColor of char 1 of line 2 of fld "f"
+-- Replacing keeps every match styled as before (STY-2).
+replace "cat" with "tiger" in fld "f"
+put the htmlText of line 1 of fld "f"
+put "the " before fld "f"
+put the htmlText of line 1 of fld "f"
+set the textStyle of line 1 of fld "f" to "plain"
+put the htmlText of line 1 of fld "f"
+"#);
+    assert_eq!(
+        out,
+        vec![
+            "<p>a <b>cat</b> and a <b><i>cat</i></b></p>\n<p><font color=\"red\">second line</font></p>",
+            "bold",
+            "mixed",
+            "",
+            "red",
+            "<p>a <b>tiger</b> and a <b><i>tiger</i></b></p>",
+            "<p>the a <b>tiger</b> and a <b><i>tiger</i></b></p>",
+            "<p>the a tiger and a tiger</p>",
+        ]
+    );
+}
+
+#[test]
+fn html_and_styled_text_set_a_fields_text_and_styles() {
+    let out = run(r#"
+create field "f"
+set the htmlText of fld "f" to "<p>x <b>y</b></p><p>z &amp; <i>w</i></p>"
+put fld "f"
+put the textStyle of char 3 of fld "f"
+put the styledText of fld "f" into s
+put s[1]["runs"][2]["text"] && the keys of s[1]["runs"][2]["style"]["textStyle"]
+put the number of elements of s
+set the htmlText of fld "f" to empty
+set the styledText of fld "f" to s
+put the htmlText of fld "f"
+set the htmlText of word 1 of fld "f" to "<u>An</u>"
+put the htmlText of line 1 of fld "f"
+"#);
+    assert_eq!(
+        out,
+        vec![
+            "x y\nz & w",
+            "bold",
+            "y bold",
+            "2",
+            "<p>x <b>y</b></p>\n<p>z &amp; <i>w</i></p>",
+            "<p><u>An</u> <b>y</b></p>",
+        ]
+    );
+}
+
+#[test]
+fn bad_text_styles_and_chunks_of_variables_are_errors() {
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    let err = interp
+        .run_source(
+            "create field \"f\"\nput \"a\" into fld \"f\"\nset the textStyle of char 1 of fld \"f\" to \"sparkly\"",
+            &mut host,
+        )
+        .unwrap_err();
+    assert!(
+        err.message.contains("isn't a text style"),
+        "{}",
+        err.message
+    );
+}
+
+#[test]
+fn styled_fields_are_saved_and_opened() {
+    let mut host = Capture::default();
+    let mut first = Interpreter::new();
+    first
+        .run_source(
+            r#"create field "f"
+put "a cat & a dog" & return & "x < y" into fld "f"
+set the textStyle of word 2 of fld "f" to "bold"
+set the textColor of line 2 of fld "f" to "red"
+save this stack as "s.xtstack.html""#,
+            &mut host,
+        )
+        .unwrap();
+    let mut second = Interpreter::new();
+    second
+        .run_source(
+            "open stack \"s.xtstack.html\"\nput the htmlText of fld \"f\"\nput fld \"f\"",
+            &mut host,
+        )
+        .unwrap();
+    assert_eq!(
+        host.out[host.out.len() - 2..],
+        [
+            "<p>a <b>cat</b> &amp; a dog</p>\n<p><font color=\"red\">x &lt; y</font></p>",
+            "a cat & a dog\nx < y"
+        ]
+    );
+}
+
+#[test]
+fn html_text_keeps_spaces_tabs_and_carriage_returns() {
+    // STY-4: text survives its htmlText exactly.
+    let out = run(r#"
+create field "f"
+put "  a b  " & return & tab & "c" & numToChar(13) & "d" into tText
+put tText into fld "f"
+set the textStyle of word 2 of fld "f" to "bold"
+put the htmlText of fld "f" into tHTML
+set the htmlText of fld "f" to tHTML
+put (fld "f" is tText) && (the length of fld "f" = the length of tText)
+"#);
+    assert_eq!(out, vec!["true true"]);
+}
+
+#[test]
+fn the_selection_has_styles() {
+    // STY-9: what a Font, Size, or Style menu does.
+    let out = run(r#"
+create field "F"
+put "one two three" into field "F"
+set the textSize of the selection to 99
+select word 2 of field "F"
+set the textSize of the selection to 20
+set the textStyle of the selectedText to "bold"
+set the textColor of the selectedChunk to "red"
+put the textSize of the selection && the textStyle of the selection
+put the htmlText of field "F"
+"#);
+    assert_eq!(
+        out,
+        vec![
+            "20 bold",
+            "<p>one <font size=\"20\" color=\"red\"><b>two</b></font> three</p>",
+        ]
+    );
+}
+
+#[test]
+fn fields_as_rtf_and_markdown() {
+    // STY-6, STY-7.
+    let out = run(r##"
+create field "F"
+set the markdownText of field "F" to "# Title" & return & "a **b** [c](u)" & return & "- one"
+put field "F"
+put the textStyle of word 2 of line 2 of field "F"
+put the markdownText of field "F"
+put the markdownText of word 2 of line 2 of field "F"
+put the RTFText of field "F" into tRTF
+put tRTF begins with "{\rtf1"
+create field "G"
+set the rtfText of field "G" to tRTF
+put the markdownText of field "G" is the markdownText of field "F"
+set the markdownText of word 1 of line 2 of field "G" to "*x*"
+put the htmlText of word 1 of line 2 of field "G"
+try
+  set the rtfText of field "G" to "not rtf"
+catch e
+  put e
+end try
+put line 3 of field "G"
+"##);
+    assert_eq!(
+        out,
+        vec![
+            "Title\na b c\n• one",
+            "bold",
+            "# Title\na **b** [c](u)\n- one",
+            "**b**",
+            "true",
+            "true",
+            "<p><i>x</i></p>",
+            "The RTFText must be RTF, which starts with {\\rtf",
+            "• one",
+        ]
+    );
+}
+
+#[test]
+fn objects_can_be_selected() {
+    // SEL-8.
+    let out = run(r#"
+create button "A"
+create button "B"
+create field "F"
+put "one two" into field "F"
+select button "A" and field "F"
+repeat for each line x in the selectedObjects
+  put the name of x
+end repeat
+put the selected of button "A" && the selected of button "B"
+set the selected of button "B" to true
+put the number of lines in the selectedObjects
+select the selectedObject
+put the number of lines in the selectedObject
+select button "B"
+set the label of the selectedObject to "Hi"
+put the label of button "B"
+put the selectedText is empty
+put the selectedObject into tObj
+select word 1 of field "F"
+put the selectedText && (the selectedObject is empty)
+select tObj
+put the name of the selectedObject
+delete the selectedObject
+put (the selectedObject is empty) && the number of buttons
+select button "A"
+select empty
+put the selectedObject is empty
+try
+  select this card
+catch e
+  put e
+end try
+"#);
+    assert_eq!(
+        out,
+        vec![
+            "button \"A\"",
+            "field \"F\"",
+            "true false",
+            "3",
+            "3",
+            "Hi",
+            "true",
+            "one true",
+            "button \"B\"",
+            "true 1",
+            "true",
+            "Only controls can be selected, not card id 2",
+        ]
+    );
+}
+
+#[test]
+fn selecting_objects_tells_the_card() {
+    // SEL-8: only when the selection changes.
+    let out = run(r#"
+create button "A"
+set the script of this card to "on selectedObjectChanged; put the number of lines in the selectedObjects; end selectedObjectChanged"
+select button "A"
+select button "A"
+set the selected of button "A" to false
+"#);
+    assert_eq!(out, vec!["1", "0"]);
+}
+
+#[test]
+fn a_handler_named_select_still_works() {
+    let out = run("on select x\nput \"mine\" && x\nend select\nselect 3");
+    assert_eq!(out, vec!["mine 3"]);
+}
+
+#[test]
+fn tokens_are_the_words_and_symbols_of_a_script() {
+    // CHK-17, as observed in OpenXTalk.
+    let out = run(r#"on tks t
+repeat with i = 1 to the number of tokens of t
+put "[" & token i of t & "]" after tOut
+end repeat
+put tOut
+end tks
+tks "someFunction(a+b)"
+tks "put" && quote & "hi there" & quote && "&& x1 -- note"
+tks "a.b a_b 3.5 a<=b x;y & z <> w"
+tks "a/*c*/b {c} [1,2]"
+tks "put" && quote & "open"
+put "one two(three" into k
+put "X" into token 3 of k
+put k
+put 5 into token
+put token"#);
+    assert_eq!(
+        out,
+        [
+            "[someFunction][(][a][+][b][)]",
+            "[put][hi there][&&][x1]",
+            "[a.b][a_b][3.5][a][<=][b][x][y][&][z][<>][w]",
+            "[a][b][{][c][}][[][1][,][2][]]",
+            "[put]",
+            "one twoXthree",
+            "5",
+        ]
+    );
+}
+
+#[test]
+fn forms_the_metacard_ide_uses() {
+    // Each as observed in OpenXTalk.
+    let out = run("create button \"B\"
+create group \"G\"
+create button \"In\" in group \"G\"
+put the number of layers && the number of layers in control 2
+set the label btn 1 to \"one\"
+set label btn 1 to the label of btn 1 & \"!\"
+put the label of btn 1
+put the \"MetaCard\"
+create card \"Two\"
+create card \"Three\"
+put 652 into tCard
+go to card tCard - 650 of stack \"Untitled\"
+put the short name of this card
+go card 4 - 1
+put the short name of this card");
+    assert_eq!(out, ["3 1", "one!", "MetaCard", "Two", "Three"]);
+}

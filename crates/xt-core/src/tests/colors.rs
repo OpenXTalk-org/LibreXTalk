@@ -1,0 +1,265 @@
+//! Tests of colors and themes.
+
+use super::*;
+
+// ----- color properties (CLR-1 to CLR-5) and the stackAppearance (THM-4) ------
+
+#[test]
+fn every_visible_part_has_the_eight_colors() {
+    let script = r##"
+create button "B"
+create field "F"
+create scrollbar "S"
+create group "G"
+set the backColor of this card to "white"
+set the foreColor of button "B" to "#FF0000"
+set the hiliteColor of field "F" to "0,0,255"
+set the borderColor of scrollbar "S" to "1.0,0,0,0.5"
+set the shadowColor of group "G" to "Light Steel Blue"
+set the topColor of this stack to "gray50"
+put the backColor of this card
+put the foreColor of button "B"
+put the hiliteColor of field "F"
+put the borderColor of scrollbar "S"
+put the shadowColor of group "G"
+put the topColor of this stack
+put "[" & the focusColor of button "B" & "]"
+"##;
+    // Colors read back as they were written; unset ones are empty.
+    assert_eq!(
+        run(script),
+        vec![
+            "white",
+            "#FF0000",
+            "0,0,255",
+            "1.0,0,0,0.5",
+            "Light Steel Blue",
+            "gray50",
+            "[]"
+        ]
+    );
+}
+
+#[test]
+fn a_bad_color_is_an_error_and_changes_nothing() {
+    let err = run_err("create button \"B\"\nset the foreColor of button \"B\" to \"blurple\"");
+    assert!(err.message.contains("isn't a color"), "{}", err.message);
+    let script = r#"
+create button "B"
+set the backColor of button "B" to "red"
+try
+  set the backColor of button "B" to "300,0,0"
+catch e
+  put e
+end try
+put the backColor of button "B"
+"#;
+    let out = run(script);
+    assert!(out[0].contains("out of range"), "{}", out[0]);
+    assert_eq!(out[1], "red");
+}
+
+#[test]
+fn colors_are_not_custom_properties() {
+    // No getProp for them, and they can't hold arrays.
+    let script = r#"
+create button "B"
+set the script of button "B" to "getProp backColor; return wrong; end backColor"
+set the backColor of button "B" to "navy"
+put the backColor of button "B"
+"#;
+    assert_eq!(run(script), vec!["navy"]);
+    let err = run_err("create button \"B\"\nset the backColor of button \"B\" to [1, 2]");
+    assert!(err.message.contains("can't be an array"), "{}", err.message);
+}
+
+#[test]
+fn an_empty_color_inherits_and_is_not_saved() {
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    interp
+        .run_source(
+            r#"create button "B"
+set the foreColor of button "B" to "red"
+set the backColor of button "B" to "blue"
+set the backColor of button "B" to empty
+set the stackAppearance of this stack to "Dark"
+put the stackAppearance of this stack
+save this stack as "c.xtstack.html""#,
+            &mut host,
+        )
+        .unwrap();
+    assert_eq!(host.out, vec!["dark"]);
+    let stack = &host.files["c.xtstack.html"];
+    assert!(stack
+        .props
+        .iter()
+        .any(|(k, v)| k == "stackappearance" && v.text() == "dark"));
+    let card = &stack.children.iter().find(|c| c.kind == "card").unwrap();
+    let button = card.children.iter().find(|c| c.kind == "button").unwrap();
+    let colors: Vec<&str> = button
+        .props
+        .iter()
+        .filter(|(k, _)| k.ends_with("color"))
+        .map(|(k, _)| k.as_str())
+        .collect();
+    assert_eq!(colors, vec!["forecolor"]);
+}
+
+#[test]
+fn the_stack_appearance_is_system_light_or_dark() {
+    assert_eq!(run("put the stackAppearance of this stack"), vec!["system"]);
+    let err = run_err("set the stackAppearance of this stack to \"sepia\"");
+    assert!(
+        err.message.contains("system, light, or dark"),
+        "{}",
+        err.message
+    );
+}
+
+#[test]
+fn the_color_names_lists_the_known_names() {
+    let out = run("put line 1 of the colorNames\nput the number of lines of the colorNames > 100");
+    assert_eq!(out, vec!["aliceblue", "true"]);
+}
+
+// ----- color inheritance and the effective colors (THM-1, THM-4) ---------------
+
+#[test]
+fn an_unset_color_comes_from_the_nearest_owner() {
+    let script = r##"
+create background
+create group "G"
+create button "B" in group "G"
+set the backColor of this stack to "white"
+put the effective backColor of button "B"
+set the backColor of this background to "gray"
+put the effective backColor of button "B"
+set the backColor of this card to "navy"
+put the effective backColor of button "B"
+set the backColor of group "G" to "#FF0000"
+put the effective backgroundColor of button "B"
+set the backColor of button "B" to "gold"
+put the effective backColor of button "B"
+put "[" & the backColor of group "G" & "]" && "[" & the effective foreColor of button "B" & "]"
+"##;
+    assert_eq!(
+        run(script),
+        // Nothing sets the button's foreColor: the light theme's control text.
+        vec![
+            "white",
+            "gray",
+            "navy",
+            "#FF0000",
+            "gold",
+            "[#FF0000] [#1D1D1F]"
+        ]
+    );
+}
+
+#[test]
+fn a_background_part_inherits_from_the_background_and_stack() {
+    let script = r#"
+create background
+create button "Behind" in this background
+set the foreColor of this card to "red"
+set the foreColor of this stack to "blue"
+put the effective textColor of button "Behind"
+set the foreColor of this background to "green"
+put the effective foreColor of button "Behind"
+"#;
+    // Not from the card: a background part belongs to the background.
+    assert_eq!(run(script), vec!["blue", "green"]);
+}
+
+#[test]
+fn effective_works_only_for_colors_rects_and_the_appearance() {
+    let err = run_err("create button \"B\"\nput the effective label of button \"B\"");
+    assert!(err.message.contains("works for colors"), "{}", err.message);
+}
+
+#[test]
+fn the_effective_stack_appearance_is_light_or_dark() {
+    // No host answer: light.
+    assert_eq!(
+        run("put the effective stackAppearance of this stack"),
+        vec!["light"]
+    );
+    // The system says dark; a stack set to light keeps light.
+    let out = run_informed(
+        "create button \"B\"\nput the effective stackAppearance of button \"B\"\nset the stackAppearance of this stack to light\nput the effective stackAppearance of this card",
+    )
+    .unwrap();
+    assert_eq!(out, vec!["dark", "light"]);
+}
+
+// ----- the built-in light and dark themes (THM-2) -----------------------------
+
+#[test]
+fn unset_colors_come_from_the_theme_by_role() {
+    let script = r#"
+create button "B"
+create field "F"
+put the effective backColor of this card
+put the effective backColor of button "B"
+put the effective backColor of field "F"
+put the effective foreColor of field "F"
+put the effective hiliteColor of field "F"
+"#;
+    assert_eq!(
+        run(script),
+        vec!["#FFFFFF", "#F0F0F2", "#FFFFFF", "#1D1D1F", "#B3D1FF"]
+    );
+}
+
+#[test]
+fn a_dark_stack_uses_the_dark_theme() {
+    let script = r#"
+create button "B"
+set the stackAppearance of this stack to "dark"
+put the effective backColor of this card
+put the effective foreColor of button "B"
+set the stackAppearance of this stack to "system"
+put the effective backColor of this card
+"#;
+    assert_eq!(run(script), vec!["#1E1E20", "#ECECF0", "#FFFFFF"]);
+}
+
+#[test]
+fn the_system_appearance_chooses_the_theme() {
+    // This host says the system is dark.
+    let out = run_informed("put the effective backColor of this card").unwrap();
+    assert_eq!(out, vec!["#1E1E20"]);
+}
+
+#[test]
+fn a_color_set_anywhere_up_the_chain_beats_the_theme() {
+    let script = r#"
+create button "B"
+set the stackAppearance of this stack to "dark"
+set the backColor of this card to "ivory"
+put the effective backColor of button "B"
+"#;
+    assert_eq!(run(script), vec!["ivory"]);
+}
+
+// ----- the appearance-change message (THM-6) ----------------------------------
+
+#[test]
+fn a_change_of_appearance_sends_a_message_to_the_current_card() {
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    interp
+        .run_source(
+            "set the script of this stack to \"on systemAppearanceChanged; put changed; end systemAppearanceChanged\"",
+            &mut host,
+        )
+        .unwrap();
+    interp.system_appearance_changed().unwrap();
+    interp.run_to_end(&mut host).unwrap();
+    assert_eq!(host.out, vec!["changed"]);
+    // Nobody has to handle it.
+    let mut quiet = Interpreter::new();
+    quiet.system_appearance_changed().unwrap();
+    quiet.run_to_end(&mut host).unwrap();
+}

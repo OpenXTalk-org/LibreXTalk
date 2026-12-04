@@ -2,15 +2,24 @@
 
 **Open (also tracked in the Dialect Spec)**
 
-1. ~~Associativity of `^`; whether `not` binds as tightly as unary minus.~~ **Decided (2026-11-29), following HyperTalk's precedence table:** `^` binds tighter than `*` and looser than unary minus and `not` (so `-2^2` is 4), and runs left to right like every xTalk operator (`2^3^2` is 64); `not` binds as tightly as unary minus. **Compatibility (maintainer asked, 2026-11-29):** `^` is the power operator in HyperTalk, SuperTalk, LiveCode, and OpenXTalk, and this precedence is HyperTalk's published table; whether LiveCode chains `^` left to right is to check against OXT's documentation. LiveCode's related math functions `exp2`, `exp10`, `log2`, and `log10` (as remembered; there is no `pow()`) are built (NUM-2).
-2. Number formatting for very large and very small values, and exponent notation (open). **`the numberFormat` is built (NUM-1, 2026-11-29):** a pattern of zeros and `#` signs, per handler (each starts at the default; `do` shares its handler's), shaping only computed numbers. **Decided:** our default is `0.##########` (up to ten decimals), not HyperCard's and LiveCode's `0.######`, because values are text here, as in HyperCard, and a six-decimal default makes chained arithmetic lose precision (`1/3 * 3` gives `0.999999`; LiveCode avoids this by keeping numbers as numbers). Revisit if values ever hold numbers directly.
+1. ~~Associativity of `^`; whether `not` binds as tightly as unary minus.~~ **Decided (2026-11-29), following HyperTalk's precedence table:**
+   `^` binds tighter than `*` and looser than unary minus and `not` (so `-2^2` is 4), and runs left to right like every xTalk operator (`2^3^2` is 64); `not` binds as tightly as unary minus.
+   **Compatibility (maintainer asked, 2026-11-29):**
+   `^` is the power operator in HyperTalk, SuperTalk, LiveCode, and OpenXTalk, and this precedence is HyperTalk's published table; whether LiveCode chains `^` left to right is to check against OXT's documentation.
+   LiveCode's related math functions `exp2`, `exp10`, `log2`, and `log10` (as remembered; there is no `pow()`) are built (NUM-2).
+2. Number formatting for very large and very small values, and exponent notation (open).
+   **`the numberFormat` is built (NUM-1, 2026-11-29):** a pattern of zeros and `#` signs, per handler (each starts at the default; `do` shares its handler's), shaping only computed numbers.
+   **Decided:** our default is `0.##########` (up to ten decimals), not HyperCard's and LiveCode's `0.######`, because values are text here, as in HyperCard, and a six-decimal default makes chained arithmetic lose precision (`1/3 * 3` gives `0.999999`; LiveCode avoids this by keeping numbers as numbers).
+   Revisit if values ever hold numbers directly.
 3. ~~`//` as a comment form.~~ **Decided (maintainer, 2026-11-29):** `//` is a single-line comment equivalent to `--`, because historical LiveCode scripts use it (LEX-11); `--` stays the canonical form, as in HyperCard, in docs, tools, and examples. Block comments `/* */` are built (LEX-9).
 4. Whether a user handler may shadow a built-in command.
 5. Boolean strictness; case-sensitive comparison design.
 6. Missing properties: empty (current) or error.
 7. Whether argument styles may ever be mixed in one call.
 8. Alias policy for dialect profiles.
-9. ~~Dates and times: time zones and formats.~~ **Decided (2026-11-29):** LiveCode's English formats as remembered (DAT-1); the host gives the local UTC offset (`Host::utc_offset`), the current one for every date, so dates across a daylight-saving change may be an hour off (to improve); two-digit years up to 35 are 20xx (DAT-4). Still open: system (localized) date formats, `the centuryCutoff`, and Windows time zones in `xt`.
+9. ~~Dates and times: time zones and formats.~~ **Decided (2026-11-29):**
+   LiveCode's English formats as remembered (DAT-1); the host gives the local UTC offset (`Host::utc_offset`), the current one for every date, so dates across a daylight-saving change may be an hour off (to improve); two-digit years up to 35 are 20xx (DAT-4).
+   Still open: system (localized) date formats, `the centuryCutoff`, and Windows time zones in `xt`.
 10. ~~Asynchronous dialogs for GUI hosts.~~ **Done (2026-11-27):** `Pending`, `Status::Waiting`, and `Interpreter::reply` (5.5). Still open: whether `shell()` and future `url` access should also answer through this instead of polling.
 11. Strict-variables mode (unassigned variable is an error).
 12. Background shell commands that return at once and send a message; finer shell permissions than all-or-nothing.
@@ -34,11 +43,15 @@
 30. **Browser windows:** the exact mode, decoration, and message names (check OXT's docs), how `the screenRect` changes are announced, the taskbar for minimized windows, and the default frame look (5.23).
 31. **Menus:** the exact LiveCode item markup and menuModes, HyperCard's menu commands and properties to support, the order of menu messages, `menuPick`, and `doMenu`, and where the menubar is drawn in the browser (5.24).
 32. **Themes:** the role list, the per-kind mapping of the eight colors to roles, the generic light and dark values, the appearance-change message, and light/dark color pairs (5.25).
-33. **Callback syntax** (maintainer, 2026-12-02: "we will want some syntax for callbacks, since there's likely to be a lot more multithreading"). Today every background operation uses LiveCode's `with message <name>` (sockets, SCK-1; file and process reads and writes, STR-6), and the message arrives through the host-events queue. Open: whether that stays the one form, or grows a handler reference, an `await`-like form that pauses only the handler, or a way to wait for several at once; and how timeouts and errors reach the callback (sockets use `socketError` and `socketTimeout`).
+33. **Callback syntax** (maintainer, 2026-12-02: "we will want some syntax for callbacks, since there's likely to be a lot more multithreading").
+    Today every background operation uses LiveCode's `with message <name>` (sockets, SCK-1; file and process reads and writes, STR-6), and the message arrives through the host-events queue.
+    Open: whether that stays the one form, or grows a handler reference, an `await`-like form that pauses only the handler, or a way to wait for several at once; and how timeouts and errors reach the callback (sockets use `socketError` and `socketTimeout`).
 
 **Decided in the conversation (do not reopen without asking)**
 
-- **No multi-line text literals** (maintainer, 2026-12-02): `"""` blocks were built (LEX-14, #108) and removed again. `set the script of ...` takes ordinary text, as in HyperCard and LiveCode. Stacks whose behavior matters (the page's Tour) are kept as stack files with their scripts inside, not built by a script.
+- **No multi-line text literals** (maintainer, 2026-12-02): `"""` blocks were built (LEX-14, #108) and removed again.
+  `set the script of ...` takes ordinary text, as in HyperCard and LiveCode.
+  Stacks whose behavior matters (the page's Tour) are kept as stack files with their scripts inside, not built by a script.
 
 - The name is libreXTalk; license MIT OR Apache-2.0.
 - Rust; hand-written parser (not a parser generator); bytecode VM with its own frame stack for suspension.
@@ -88,7 +101,9 @@ Do these in order. Each ends with `cargo test` green and the spec updated.
 3. Define byte order in the bytecode cache and every other binary format.
 4. Exit criteria: a `no_std` build of the core runs the conformance tests under a host harness; the bytecode cache round-trips on a big-endian target.
 
-**B4. Standard kinds** (with B2): define the generic `part` kind with synonyms `widget` and `control`, the resource kinds `file`, `url`, `audioClip`, and `videoClip`, and the existing visual kinds, all through `part ... end part` in the standard library. Resource kinds come with the permission layer. Then the `player` and `browser` parts (5.19), headless first (properties only), with their HTML5 backend elements (`<video>`/`<audio>`, a sandboxed `<iframe>`) next.
+**B4. Standard kinds** (with B2): define the generic `part` kind with synonyms `widget` and `control`, the resource kinds `file`, `url`, `audioClip`, and `videoClip`, and the existing visual kinds, all through `part ... end part` in the standard library.
+Resource kinds come with the permission layer.
+Then the `player` and `browser` parts (5.19), headless first (properties only), with their HTML5 backend elements (`<video>`/`<audio>`, a sandboxed `<iframe>`) next.
 
 **C. Standard library content**: system information (`systemVersion`, `sysAppearance`/`systemAppearance`, `screenRect`, `processor`, ...), moving non-essential built-ins out of the engine, documented metadata per handler.
 
@@ -102,9 +117,12 @@ Do these in order. Each ends with `cargo test` green and the spec updated.
 
 **G2. Binary data, readably** (maintainer, 2026-12-02; later): typed reads such as `read from file f for 4 bytes as signed integer` and `... as float`, the `the unsigned 32-bit big-endian integer at byte 5 of tData` container, and `record ... end record` layouts (5.20).
 
-**G3. Music** (maintainer, 2026-12-02; later): a richer player for play sentences, based on UDI's public-domain PlayPMD library: much more of the MIDI 1.0 specification, still in HyperCard's ABC note names (or MIDI pitch numbers); instruments from SoundFont 2 or DLS sound banks, or from a single sample file pitch-shifted to each note as `play` does now; and possibly a callback message from the player when a sequence finishes, pauses, or is otherwise stopped. (The maintainer's recorded `boing` is built in as a sample voice, pitch-shifted per note, 2026-12-02.)
+**G3. Music** (maintainer, 2026-12-02; later): a richer player for play sentences, based on UDI's public-domain PlayPMD library: much more of the MIDI 1.0 specification, still in HyperCard's ABC note names (or MIDI pitch numbers); instruments from SoundFont 2 or DLS sound banks, or from a single sample file pitch-shifted to each note as `play` does now; and possibly a callback message from the player when a sequence finishes, pauses, or is otherwise stopped.
+(The maintainer's recorded `boing` is built in as a sample voice, pitch-shifted per note, 2026-12-02.)
 
-**H. Console targets (Wii, then Wii U)**: after B3. Confirm the toolchain recipe (nightly, `-Zbuild-std`, custom target, devkitPPC, `elf2dol`); get `Hello World` running as a `.dol` in an emulator; build the console backend (drawn widgets, controller input); add the Homebrew Channel metadata; add a CI job. Then decide whether the Wii U needs its own native build.
+**H. Console targets (Wii, then Wii U)**: after B3.
+Confirm the toolchain recipe (nightly, `-Zbuild-std`, custom target, devkitPPC, `elf2dol`); get `Hello World` running as a `.dol` in an emulator; build the console backend (drawn widgets, controller input); add the Homebrew Channel metadata; add a CI job.
+Then decide whether the Wii U needs its own native build.
 
 ---
 
