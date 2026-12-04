@@ -671,7 +671,7 @@ mod oxt_samples {
             assert_eq!(html::read(&html::write(&kept)).unwrap(), kept, "{name}");
             count += 1;
         }
-        assert_eq!(count, 42);
+        assert_eq!(count, 43);
     }
 
     #[test]
@@ -855,6 +855,20 @@ mod oxt_samples {
         assert!(page.contains("<xt-oncard id=\"7\">"), "{page}");
         assert_eq!(html::read(&page).unwrap(), stack);
         assert!(html::write(&demo()).contains("name=\"xt-format\" content=\"1\""));
+    }
+
+    #[test]
+    fn imported_cards_keep_their_text() {
+        // OBJ-32: a stack saved by OXT, with a field each card has its own
+        // text in, and one whose sharedText is true.
+        let stack = sample("XtPerCard");
+        let cards: Vec<Vec<&str>> = stack
+            .children
+            .iter()
+            .filter(|c| c.kind == "card")
+            .map(|c| c.own.iter().map(|(_, _, v)| v.text()).collect())
+            .collect();
+        assert_eq!(cards, [vec!["one"], vec!["<p><b>two</b></p>"], vec![]]);
     }
 
     #[test]
