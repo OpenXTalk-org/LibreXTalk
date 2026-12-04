@@ -2970,6 +2970,10 @@ impl Interpreter {
                     if self.world.selected != before {
                         self.selected_object_changed()?;
                     }
+                } else if self.world.get(id).map(|o| o.kind) == Some(ObjKind::Stack) {
+                    let old = self.stack_size(id)?;
+                    self.world.set_prop_value(id, &name, value)?;
+                    self.stack_resized(id, old)?;
                 } else {
                     self.world.set_prop_value(id, &name, value)?;
                 }
@@ -6049,16 +6053,28 @@ impl Interpreter {
             return Err(XtError::new("A script is still running"));
         }
         let stack = self.stack_ref(reference)?;
-        let old_w = self.world.get_prop(stack, "width")?;
-        let old_h = self.world.get_prop(stack, "height")?;
+        let old = self.stack_size(stack)?;
         self.world.set_prop(stack, "rect", rect)?;
-        let new_w = self.world.get_prop(stack, "width")?;
-        let new_h = self.world.get_prop(stack, "height")?;
-        let args = [new_w, new_h, old_w, old_h]
-            .into_iter()
-            .map(Value::from)
-            .collect();
-        self.send_message_args(stack, "resizeStack", args, true)
+        self.stack_resized(stack, old)
+    }
+
+    fn stack_size(&self, stack: ObjId) -> Result<[String; 2], XtError> {
+        Ok([
+            self.world.get_prop(stack, "width")?,
+            self.world.get_prop(stack, "height")?,
+        ])
+    }
+
+    /// Send `resizeStack` to the stack's card, if its size has changed
+    /// (WIN-10).
+    fn stack_resized(&mut self, stack: ObjId, old: [String; 2]) -> Result<(), XtError> {
+        let new = self.stack_size(stack)?;
+        if new == old || self.lock_messages {
+            return Ok(());
+        }
+        let args = new.into_iter().chain(old).map(Value::from).collect();
+        let card = self.world.shown_card(stack).unwrap_or(stack);
+        self.send_message_args(card, "resizeStack", args, true)
     }
 
     /// Minimize a stack's window, or bring it back (WIN-8): sets `the

@@ -1,0 +1,193 @@
+-- The xTalk Standard Library: geometry (GEO-1 to GEO-4).
+--
+-- Controls that move and stretch with their window, by the settings
+-- OpenXTalk's and LiveCode's Geometry pane stores in each control's
+-- cREVGeometry property. Written from those settings in real stacks and from
+-- what OpenXTalk was seen to do, not from its library.
+--
+-- A setting is named Master,<piece><what>. The pieces are moveH and moveV (the
+-- control's center) and scaleLeft, scaleTop, scaleRight, and scaleBottom (its
+-- edges). Each is at a Distance from a side (ObjectSide) of the card or of
+-- another control (ObjectRef): in pixels when Absolute, else as a share of
+-- the window's width or height.
+
+-- Both leave the result as it was: `open stack` has notes there.
+on resizeStack
+  put the result into tResult
+  xtUpdateGeometry xtGeometryCard(the long id of the target)
+  return tResult
+end resizeStack
+
+on preOpenCard
+  put the result into tResult
+  xtUpdateGeometry xtGeometryCard(the long id of the target)
+  return tResult
+end preOpenCard
+
+on revUpdateGeometry
+  xtUpdateGeometry the long id of this card
+end revUpdateGeometry
+
+-- Keep the controls' present places: the distances are worked out again.
+on revCacheGeometry
+  put the long id of this card into tCard
+  repeat for each line tLine in xtGeometryControls(tCard)
+    put item 2 to -1 of tLine into tObj
+    put the cREVGeometry of tObj into g
+    put the rect of tObj into r
+    repeat for each item tPiece in "moveH,moveV,scaleLeft,scaleTop,scaleRight,scaleBottom"
+      put xtGeometryFrom(g, tPiece, tCard) into tFrom
+      if tFrom is empty then next repeat
+      put xtGeometryPlace(r, tPiece) - tFrom into tDistance
+      if g["Master," & tPiece & "Absolute"] is not true then
+        put tDistance / xtGeometrySize(tPiece, tCard) into tDistance
+      end if
+      put tDistance into g["Master," & tPiece & "Distance"]
+    end repeat
+    set the cREVGeometry of tObj to g
+  end repeat
+end revCacheGeometry
+
+-- The card a message was sent to, or the one showing.
+function xtGeometryCard pTarget
+  if word 1 of pTarget is "card" then return pTarget
+  return the long id of this card
+end xtGeometryCard
+
+on xtUpdateGeometry pCard
+  repeat for each line tLine in xtGeometryControls(pCard)
+    put item 2 to -1 of tLine into tObj
+    put the cREVGeometry of tObj into g
+    put the rect of tObj into r
+    put r into tOld
+    put 0 into i
+    repeat for each item tPiece in "scaleLeft,scaleTop,scaleRight,scaleBottom"
+      add 1 to i
+      put xtGeometryTo(g, tPiece, pCard) into tEdge
+      if tEdge is not empty then put round(tEdge) into item i of r
+    end repeat
+    put xtGeometryLimit(g, r, 1, "Width", "scaleLeft", "scaleRight") into r
+    put xtGeometryLimit(g, r, 2, "Height", "scaleTop", "scaleBottom") into r
+    put 0 into i
+    repeat for each item tPiece in "moveH,moveV"
+      add 1 to i
+      put xtGeometryTo(g, tPiece, pCard) into tCenter
+      if tCenter is empty then next repeat
+      put item i + 2 of r - item i of r into tSize
+      put round(tCenter - tSize / 2) into item i of r
+      put item i of r + tSize into item i + 2 of r
+    end repeat
+    if r is not tOld then set the rect of tObj to r
+  end repeat
+end xtUpdateGeometry
+
+-- The controls with settings, in the order they depend on each other: one per
+-- line, its ranking and its long id.
+function xtGeometryControls pCard
+  put empty into tList
+  repeat with i = 1 to the number of controls of pCard
+    put the cREVGeometry of control i of pCard into g
+    if g is an array and g["Master"] is true then
+      put g["Master,cardRanking"] into tRank
+      if tRank is not a number then put 0 into tRank
+      put tRank & comma & the long id of control i of pCard & return after tList
+    end if
+  end repeat
+  delete the last char of tList -- or sorting puts an empty line first
+  sort lines of tList numeric by item 1 of each
+  return tList
+end xtGeometryControls
+
+-- Where a piece belongs now, or empty when it has no setting.
+function xtGeometryTo g, pPiece, pCard
+  put g["Master," & pPiece & "Distance"] into tDistance
+  if tDistance is not a number then return empty
+  put xtGeometryFrom(g, pPiece, pCard) into tFrom
+  if tFrom is empty then return empty
+  if g["Master," & pPiece & "Absolute"] is not true then
+    multiply tDistance by xtGeometrySize(pPiece, pCard)
+  end if
+  return tFrom + tDistance
+end xtGeometryTo
+
+-- The place a piece is measured from, or empty.
+function xtGeometryFrom g, pPiece, pCard
+  if g["Master," & pPiece] is not true then return empty
+  put g["Master," & pPiece & "ObjectRef"] into tRef
+  if tRef is "card" then
+    put "0,0," & xtGeometrySize("moveH", pCard) & comma & xtGeometrySize("moveV", pCard) into r
+  else
+    put xtGeometryNamed(tRef, pCard) into r
+    if r is empty then return empty
+  end if
+  switch g["Master," & pPiece & "ObjectSide"]
+    case "left"
+      return item 1 of r
+    case "top"
+      return item 2 of r
+    case "right"
+      return item 3 of r
+    case "bottom"
+      return item 4 of r
+    case "center"
+      return xtGeometryPlace(r, pPiece)
+  end switch
+  return empty
+end xtGeometryFrom
+
+-- The rect of the control another is linked to, by the id OpenXTalk gave it.
+function xtGeometryNamed pRef, pCard
+  if pRef is empty then return empty
+  repeat with i = 1 to the number of controls of pCard
+    put the cREVGeneral of control i of pCard into tGeneral
+    if tGeneral is an array and tGeneral["revUniqueID"] is pRef then
+      return the rect of control i of pCard
+    end if
+  end repeat
+  return empty
+end xtGeometryNamed
+
+-- The window's width for pieces that go across, else its height.
+function xtGeometrySize pPiece, pCard
+  put the owner of pCard into tStack
+  if pPiece is among the items of "moveH,scaleLeft,scaleRight" then return the width of tStack
+  return the height of tStack
+end xtGeometrySize
+
+-- Where a piece of a rect is: an edge, or the middle.
+function xtGeometryPlace r, pPiece
+  switch pPiece
+    case "scaleLeft"
+      return item 1 of r
+    case "scaleTop"
+      return item 2 of r
+    case "scaleRight"
+      return item 3 of r
+    case "scaleBottom"
+      return item 4 of r
+    case "moveH"
+      return (item 1 of r + item 3 of r) / 2
+  end switch
+  return (item 2 of r + item 4 of r) / 2
+end xtGeometryPlace
+
+-- minWidth, maxWidth, minHeight, and maxHeight, for a control that stretches.
+-- The left or top edge stays, unless only that edge stretches.
+function xtGeometryLimit g, r, i, pSize, pFirst, pLast
+  put g["Master," & pFirst] is true into tFirst
+  put g["Master," & pLast] is true into tLast
+  if not (tFirst or tLast) then return r
+  put item i + 2 of r - item i of r into tSize
+  put tSize into tNew
+  put g["Master,min" & pSize] into tLeast
+  put g["Master,max" & pSize] into tMost
+  if tMost is a number then put min(tNew, tMost) into tNew
+  if tLeast is a number then put max(tNew, tLeast) into tNew
+  if tNew is tSize then return r
+  if tFirst and not tLast then
+    put item i + 2 of r - tNew into item i of r
+  else
+    put item i of r + tNew into item i + 2 of r
+  end if
+  return r
+end xtGeometryLimit

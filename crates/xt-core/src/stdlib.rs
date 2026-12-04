@@ -37,6 +37,7 @@ pub const MODULES: &[(&str, &str)] = &[
     ("menus", include_str!("stdlib/menus.xt")),
     ("keys", include_str!("stdlib/keys.xt")),
     ("move", include_str!("stdlib/move.xt")),
+    ("geometry", include_str!("stdlib/geometry.xt")),
     ("parts", PARTS),
 ];
 

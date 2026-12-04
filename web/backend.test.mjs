@@ -426,6 +426,16 @@ test("the native app's own stack is drawn without a frame (STA-4)", async () => 
   assert.equal(w.titleHeight, 0);
 });
 
+test("the native app's stack takes its real window's size (STA-7)", async () => {
+  const { rectToFill } = await import("./screen.mjs");
+  assert.equal(rectToFill("10,20,310,220", [300, 200], [400, 250]), "10,20,410,270");
+  // With a menubar of 24 pixels drawn above the card.
+  assert.equal(rectToFill("10,20,310,220", [300, 224], [300, 324]), "10,20,310,320");
+  assert.equal(rectToFill("10,20,310,220", [300, 200], [301, 200]), null);
+  // A minimized window has no room.
+  assert.equal(rectToFill("10,20,310,220", [300, 200], [0, 0]), null);
+});
+
 test("tooltips and button icons reach the element descriptions", async () => {
   // TIP-1, ICN-1.
   const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";

@@ -1,0 +1,51 @@
+---
+name: revUpdateGeometry
+type: command
+layer: standard library
+status: built
+synonyms:
+helpers: xtUpdateGeometry, xtGeometryCard, xtGeometryControls, xtGeometryTo, xtGeometryFrom, xtGeometryNamed, xtGeometrySize, xtGeometryPlace, xtGeometryLimit
+rules: GEO-1, GEO-2, GEO-3, GEO-4
+compat: LiveCode
+platforms: all
+---
+
+# revUpdateGeometry
+
+Moves and resizes the card's controls to fit the window, by their geometry settings.
+
+## Syntax
+
+```syntax
+revUpdateGeometry
+```
+
+## Description
+
+This happens by itself when the window is resized and when a card opens, so it is needed only where a script locks messages, or handles `resizeStack` without passing it.
+
+The settings are those of OpenXTalk's and LiveCode's Geometry pane, in each control's `cREVGeometry`. A control keeps its center (`moveH`, `moveV`) or its edges (`scaleLeft`, `scaleTop`, `scaleRight`, `scaleBottom`) at a distance from a side of the card or of another control: in pixels, or as a share of the window's size.
+
+## Examples
+
+```xtalk
+create button "Close"
+put true into g["Master"]
+put true into g["Master,moveH"]
+put true into g["Master,moveHAbsolute"]
+put "card" into g["Master,moveHObjectRef"]
+put "Right" into g["Master,moveHObjectSide"]
+put -60 into g["Master,moveHDistance"]
+set the cREVGeometry of button "Close" to g
+set the left of button "Close" to 0
+revUpdateGeometry
+put (the width of this stack) - item 1 of the loc of button "Close"
+```
+
+```output
+60
+```
+
+## Related
+
+[`revCacheGeometry`](revCacheGeometry.command.md)
