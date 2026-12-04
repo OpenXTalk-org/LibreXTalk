@@ -1,5 +1,7 @@
 ## 11. Planned designs (not built; keep for reference)
 
+**Edit mode**, the first step of the new IDE (EDM-1 to EDM-12): `docs/design/edit-mode.md`, agreed 2026-12-04.
+
 **Scripted parts**
 
 ```
