@@ -619,8 +619,17 @@ put the formattedHeight of field "F" into h
 set the dontWrap of field "F" to true
 put the formattedWidth of field "F" into long
 put the formattedHeight of field "F" into one
-put (w > 150 and w < 400) && (f > 60 and f <= 120) && (h > one) && (long > 150) && (one > 10 and one < 40)`);
-  await waitForMessage(page, "true true true true true");
+put w && f && h && long && one`);
+  const status = await page.eval(`document.getElementById("status").textContent`);
+  const shown = (await messages(page)).at(-1) ?? "";
+  const [w, f, h, long, one] = shown.split(" ").map(Number);
+  // The sizes are in every failure, since fonts differ between systems.
+  const say = `sizes ${shown}; status: ${status}`;
+  assert.ok(w > 150 && w < 400, `the button's width: ${say}`);
+  assert.ok(f > 60 && f <= 120, `the wrapped field's width: ${say}`);
+  assert.ok(h > one, `wrapped text is taller: ${say}`);
+  assert.ok(long > 150, `the unwrapped field's width: ${say}`);
+  assert.ok(one > 10 && one < 40, `one line's height: ${say}`);
   assert.equal(await page.eval(`document.querySelectorAll(".xt-top .xt-field").length`), 1, "nothing left behind");
 });
 
