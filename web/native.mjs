@@ -40,8 +40,11 @@ export class NativeApp {
     this.menus = menus;
     /** Called with a menu's reference and a line when an item is chosen. */
     this.onMenu = () => {};
+    /** Called when the real window moved, with its place (STA-9). */
+    this.onPlace = () => {};
     page.xtNative = {
       reply: (id, answer) => this.#reply(id, answer),
+      placed: (place) => this.onPlace(place),
       menu: (ref, line) => {
         // The system may have changed the item's check mark by itself, so
         // the menus are sent again after the stack's script has run.
@@ -76,6 +79,12 @@ export class NativeApp {
    */
   has(path) {
     return /^([/\\~]|[a-z]:[/\\])/i.test(path);
+  }
+
+  /** Where the real window's content is, `x` and `y`, and the `screens`, each
+   *  with its `rect` and `working` rect (STA-9). */
+  window() {
+    return this.#ask("window");
   }
 
   /** The system's file dialog: the paths chosen, one a line, or null. */

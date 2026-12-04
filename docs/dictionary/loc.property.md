@@ -11,7 +11,7 @@ platforms: all
 
 # loc
 
-The center, `x,y`. Setting it moves the object. Applies to: stacks and controls.
+The center, `x,y`. Setting it moves the object. Applies to: stacks, controls, and cards (read-only).
 
 ## Syntax
 

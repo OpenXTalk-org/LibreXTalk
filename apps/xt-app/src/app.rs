@@ -18,7 +18,7 @@ use std::thread;
 use xt_core::Value;
 
 use crate::json::{field, js_array, js_string, list};
-use crate::toolkit::{Dialog, DialogKind, Events, Page, Toolkit, MENUS};
+use crate::toolkit::{Dialog, DialogKind, Events, Page, Placed, Toolkit, MENUS};
 use crate::{files, fonts, menu};
 
 /// A key nobody can guess. Rust seeds its hash maps from the system's random
@@ -55,6 +55,33 @@ fn read_fit(body: &str) -> Option<(&str, f64, f64)> {
     let width = lines.next()?.trim().parse().ok()?;
     let height = lines.next()?.trim().parse().ok()?;
     Some((title, width, height))
+}
+
+/// `place`, the left, the top, each on its own line (STA-9).
+fn read_place(body: &str) -> Option<(f64, f64)> {
+    let mut lines = body.strip_prefix("place\n")?.lines();
+    let x = lines.next()?.trim().parse().ok()?;
+    let y = lines.next()?.trim().parse().ok()?;
+    Some((x, y))
+}
+
+/// Where the window is, as JavaScript, in whole pixels.
+fn js_placed(p: Placed) -> String {
+    let rect = |r: [f64; 4]| js_string(&r.map(|n| format!("{n:.0}")).join(","));
+    let screens: Vec<String> = p
+        .screens
+        .iter()
+        .map(|s| {
+            let working = s.working.map_or("null".to_string(), rect);
+            format!("{{rect:{},working:{working}}}", rect(s.rect))
+        })
+        .collect();
+    format!(
+        "{{x:{:.0},y:{:.0},screens:[{}]}}",
+        p.x,
+        p.y,
+        screens.join(",")
+    )
 }
 
 /// The dialog a request describes: `answer file` and its relatives (DLG-1).
@@ -98,6 +125,10 @@ impl App {
                 let menus = list(request.as_array().and_then(|a| a.get("menus")));
                 toolkit.show_menus(&menu::read(&menus));
             }
+            "window" => {
+                let placed = toolkit.placed().map(js_placed);
+                page(reply(id, placed.ok_or("The system doesn't say".into())));
+            }
             "dialog" => match read_dialog(&request, Path::is_dir) {
                 Some(dialog) => toolkit.show_dialog(
                     dialog,
@@ -137,6 +168,8 @@ impl Events for App {
     fn message(&mut self, body: &str, toolkit: &mut dyn Toolkit, page: &Page) {
         if let Some((title, width, height)) = read_fit(body) {
             toolkit.fit(title, width, height);
+        } else if let Some((x, y)) = read_place(body) {
+            toolkit.place(x, y);
         } else if body == "fonts" {
             // The page wants the installed fonts (FNT-1).
             let page = page.clone();
@@ -148,6 +181,10 @@ impl Events for App {
                 self.request(body, request, toolkit, page);
             }
         }
+    }
+
+    fn moved(&mut self, placed: Placed, page: &Page) {
+        page(format!("window.xtNative?.placed({})", js_placed(placed)));
     }
 
     #[cfg(not(target_os = "windows"))]
@@ -162,7 +199,7 @@ impl Events for App {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::toolkit::Chosen;
+    use crate::toolkit::{Chosen, Screen};
     use std::sync::{Arc, Mutex};
 
     /// A toolkit that only writes down what it was asked (TLK-1).
@@ -172,6 +209,19 @@ mod tests {
     impl Toolkit for Fake {
         fn fit(&mut self, title: &str, width: f64, height: f64) {
             self.0.push(format!("fit {title} {width} {height}"));
+        }
+        fn place(&mut self, x: f64, y: f64) {
+            self.0.push(format!("place {x} {y}"));
+        }
+        fn placed(&self) -> Option<Placed> {
+            Some(Placed {
+                x: 10.0,
+                y: 60.4,
+                screens: vec![Screen {
+                    rect: [0.0, 0.0, 1440.0, 900.0],
+                    working: Some([0.0, 25.0, 1440.0, 830.0]),
+                }],
+            })
         }
         fn show_menus(&mut self, menus: &[menu::Menu]) {
             self.0.push(format!("menus {}", menus.len()));
@@ -198,6 +248,20 @@ mod tests {
         assert_eq!(send("fit\nGame\n320\n240").0, ["fit Game 320 240"]);
         assert!(send("fit\nGame\nwide\n240").0.is_empty());
         assert!(send("other").0.is_empty());
+    }
+
+    #[test]
+    fn the_page_moves_the_window_and_asks_where_it_is() {
+        assert_eq!(send("place\n100\n-20").0, ["place 100 -20"]);
+        assert!(send("place\n100").0.is_empty());
+        let (_, scripts) = send(r#"{"key":"k","id":5,"op":"window"}"#);
+        assert_eq!(
+            scripts,
+            [concat!(
+                r#"window.xtNative?.reply(5,{ok:true,value:{x:10,y:60,"#,
+                r#"screens:[{rect:"0,0,1440,900",working:"0,25,1440,830"}]}})"#
+            )]
+        );
     }
 
     #[test]

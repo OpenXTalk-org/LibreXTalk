@@ -11,7 +11,7 @@ platforms: all
 
 # height
 
-The height. Setting it resizes the object, keeping its top left corner. Applies to: stacks and controls.
+The height. Setting it resizes the object, keeping its top left corner. Applies to: stacks, controls, and cards (read-only).
 
 ## Syntax
 

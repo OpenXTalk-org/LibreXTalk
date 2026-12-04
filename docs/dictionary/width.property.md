@@ -11,7 +11,7 @@ platforms: all
 
 # width
 
-The width. Setting it resizes the object, keeping its top left corner. Applies to: stacks and controls.
+The width. Setting it resizes the object, keeping its top left corner. Applies to: stacks, controls, and cards (read-only).
 
 ## Syntax
 

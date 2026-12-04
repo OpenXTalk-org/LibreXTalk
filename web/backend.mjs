@@ -407,10 +407,8 @@ export function describeWindows(view) {
         content,
         titleHeight: title,
         box: {
-          // A native app's own stack fills its real window from the corner,
-          // wherever a script puts the stack (STA-4).
-          left: w.fillsWindow ? 0 : content.left - border,
-          top: w.fillsWindow ? 0 : content.top - above - border,
+          left: content.left - border,
+          top: content.top - above - border,
           width: content.width + 2 * border,
           height: content.height + above + 2 * border,
         },

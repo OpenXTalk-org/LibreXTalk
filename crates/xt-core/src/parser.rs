@@ -4971,6 +4971,17 @@ impl Parser {
                 of,
             });
         }
+        // `the working screenRect`, also `the effective working screenRects`
+        // (WIN-4): effective leaves out a phone's keyboard, which no host has.
+        let at = usize::from(self.is_word("effective"));
+        if self.is_word_at(at, "working") {
+            for which in ["screenrect", "screenrects"] {
+                if self.is_word_at(at + 1, which) {
+                    self.pos += at + 2;
+                    return Ok(Expr::The(format!("working{which}")));
+                }
+            }
+        }
         // `the detailed files|folders`, and the older `the long files`
         // (FLD-3).
         if (self.is_word("detailed") || self.is_word("long"))
@@ -5106,6 +5117,8 @@ impl Parser {
                 | "menus"
                 | "openstacks"
                 | "screenrect"
+                | "screenrects"
+                | "screenloc"
                 | "pendingmessages"
                 | "colornames"
                 | "twelvehourtime"
