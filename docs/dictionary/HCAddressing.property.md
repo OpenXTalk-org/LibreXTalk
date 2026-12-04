@@ -35,15 +35,15 @@ set the HCAddressing of <stack> to <value>
 create background
 create field "On card"
 create field "On background" in this background
-put the short name of field 1
+put the number of fields
 set the HCAddressing of this stack to true
-put the short name of field 1
+put the number of fields
 put the name of card field 1
 ```
 
 ```output
-On card
-On background
+2
+1
 card field "On card"
 ```
 

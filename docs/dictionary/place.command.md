@@ -21,7 +21,7 @@ place <group> onto <card>
 
 ## Description
 
-The group is then shared: each card shows the same one. A background goes behind the card's own controls, and any other group in front. The word `group` finds a group on the current card; `background` finds one anywhere in the stack.
+The group is then shared: each card shows the same one. It goes in front of the card's other controls. The word `group` finds a group on the current card; `background` finds one anywhere in the stack.
 
 ## Examples
 

@@ -2771,7 +2771,7 @@ impl Interpreter {
                     ObjKind::Background => self
                         .world
                         .current_card
-                        .and_then(|c| self.world.backgrounds(c).first().copied()),
+                        .and_then(|c| self.world.this_background(c)),
                     _ => None,
                 };
                 let id = id.ok_or_else(|| match kind {
@@ -2791,9 +2791,7 @@ impl Interpreter {
                     .stack_of(owner)
                     .and_then(|s| self.world.shown_card(s));
                 let id = match kind {
-                    ObjKind::Background => {
-                        card.and_then(|c| self.world.backgrounds(c).first().copied())
-                    }
+                    ObjKind::Background => card.and_then(|c| self.world.this_background(c)),
                     _ => card,
                 };
                 let id = id.ok_or_else(|| {
@@ -2977,10 +2975,7 @@ impl Interpreter {
                 } else {
                     let parent = self.container_for(kind, container)?;
                     let layer = self.layer_meant(kind, parent, layer);
-                    let mut list = Vec::new();
-                    for holder in self.layer_holders(parent, layer) {
-                        list.extend(self.world.children_of_kind(holder, kind));
-                    }
+                    let mut list = self.numbered(parent, kind, layer);
                     if let Some(p) = &part {
                         list.retain(|c| self.world.is_part(*c, p));
                     }
@@ -3024,7 +3019,7 @@ impl Interpreter {
                 }
                 self.world.set_shared(group, true)?;
                 if on {
-                    self.world.place(group, card);
+                    self.world.place(group, card, true);
                 } else {
                     self.world.unplace(group, card);
                 }
@@ -4480,6 +4475,16 @@ impl Interpreter {
         })
     }
 
+    /// The objects that numbers and counts mean, in order (OBJ-34).
+    fn numbered(&self, parent: ObjId, kind: ObjKind, layer: Option<ObjKind>) -> Vec<ObjId> {
+        let in_stack = self.world.get(parent).map(|o| o.kind) == Some(ObjKind::Stack);
+        match kind {
+            ObjKind::Background if in_stack => self.world.stack_groups(parent),
+            _ if crate::objects::is_control(kind) => self.world.controls(parent, kind, layer),
+            _ => self.world.children_of_kind(parent, kind),
+        }
+    }
+
     /// The objects that hold the controls of a card's layer.
     fn layer_holders(&self, parent: ObjId, layer: Option<ObjKind>) -> Vec<ObjId> {
         match layer {
@@ -4535,10 +4540,7 @@ impl Interpreter {
                 called = format!("{} {called}", kind_name(l));
             }
             let holders = self.layer_holders(parent, layer);
-            let mut list = Vec::new();
-            for holder in &holders {
-                list.extend(self.world.children_of_kind(*holder, kind));
-            }
+            let mut list = self.numbered(parent, kind, layer);
             if let Some(p) = part {
                 list.retain(|c| self.world.is_part(*c, p));
             }
@@ -4559,8 +4561,8 @@ impl Interpreter {
                     }
                 } else {
                     describe = format!("\"{text}\"");
-                    // By name, a control is also found inside the groups of
-                    // what holds it, and a card's background (OBJ-17).
+                    // The first in layer order, as in OpenXTalk (OBJ-34), and
+                    // then inside scripted kinds too (OBJ-17).
                     self.world.first_named(&list, &text).or_else(|| {
                         // A card control isn't on the background (OBJ-30).
                         let background = layer != Some(ObjKind::Card);
@@ -4598,7 +4600,7 @@ impl Interpreter {
                     ObjKind::Background => self
                         .world
                         .current_card
-                        .and_then(|c| self.world.backgrounds(c).first().copied()),
+                        .and_then(|c| self.world.this_background(c)),
                     _ => {
                         return Err(XtError::new(
                             "Only stacks, backgrounds, and cards can be next or previous",
@@ -4667,7 +4669,7 @@ impl Interpreter {
                 let created = self.world.create(kind, name, Some(stack));
                 if kind == ObjKind::Card {
                     for background in shown.map(|c| self.world.backgrounds(c)).unwrap_or_default() {
-                        self.world.place(background, created);
+                        self.world.place(background, created, false);
                     }
                     if Some(stack) == self.world.current_stack {
                         self.world.show(created);
@@ -4675,7 +4677,7 @@ impl Interpreter {
                 } else if kind == ObjKind::Background {
                     // And a new background goes on that card (OBJ-33).
                     if let Some(card) = shown {
-                        self.world.place(created, card);
+                        self.world.place(created, card, false);
                     }
                 }
                 Ok(created)
@@ -5860,7 +5862,7 @@ impl Interpreter {
         // A background of its own on every card, so each shows the menus.
         let group = self.world.create(ObjKind::Background, &name, Some(stack));
         for card in self.world.children_of_kind(stack, ObjKind::Card) {
-            self.world.place(group, card);
+            self.world.place(group, card, false);
         }
         Ok(group)
     }

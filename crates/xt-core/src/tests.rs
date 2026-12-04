@@ -4224,21 +4224,21 @@ put the short name of button "Deep"
 put the short name of group "Bar"
 put the number of buttons
 "#;
-    // Counts and numbers still mean the card's own parts.
-    assert_eq!(run(script), vec!["Inside", "Behind", "Deep", "Bar", "0"]);
+    // Counts and numbers include them all (OBJ-34).
+    assert_eq!(run(script), vec!["Inside", "Behind", "Deep", "Bar", "3"]);
 }
 
 #[test]
-fn the_card_s_own_part_wins_over_a_nested_one() {
+fn the_first_control_with_a_name_is_meant() {
     let script = r#"
 create group "Box"
 create button "Same" in group "Box"
 set the label of button "Same" of group "Box" to "nested"
 create button "Same"
-set the label of button "Same" to "on card"
+set the label of the last button to "on card"
 put the label of button "Same"
 "#;
-    assert_eq!(run(script), vec!["on card"]);
+    assert_eq!(run(script), vec!["nested"]);
 }
 
 #[test]
@@ -5744,9 +5744,9 @@ put the abbreviated id of button "OK"
 put the long id of button "OK"
 put the name of this stack
 create button
--- "OK" is in the group, so the card's own first button is the new one.
-put the name of button 1
-put the short name of button 1
+-- "OK" is button 1, though it is in a group (OBJ-34).
+put the name of button 2
+put the short name of button 2
 "#;
     assert_eq!(
         run(script),
@@ -9785,7 +9785,7 @@ set the style of button 1 to \"menu\"
 put the style of button 1
 set the style of button 1 to \"popup\"
 set the HCAddressing of this stack to false
-put the style of button 1"
+put the style of button \"CardB\""
     );
     assert_eq!(
         run(&src),
@@ -9979,7 +9979,7 @@ put there is a button \"Home\" && the number of backgrounds"),
             "true",
             "true",
             "true true",
-            "false 0",
+            "false 1",
         ]
     );
     let e = run_err("put the short name of this background");
@@ -10053,4 +10053,45 @@ put \"[\" & field \"G\" & \"]\" && field \"G\" of card 1",
     let opened = other.import_stack(&old).unwrap();
     let back = other.export_stack(&opened).unwrap();
     assert!(back.children.iter().all(|c| c.id != 900));
+}
+
+#[test]
+fn controls_are_numbered_in_layer_order() {
+    // OBJ-34, as observed in OpenXTalk.
+    let make = "create button \"A\"
+create group \"G\"
+create button \"In\" in group \"G\"
+create group \"Deep\" in group \"G\"
+create button \"In2\" in group \"Deep\"
+create button \"Z\"
+create group \"Bg\"
+create button \"BgB\" in group \"Bg\"
+set the backgroundBehavior of group \"Bg\" to true
+";
+    let out = run(&format!(
+        "{make}put the number of buttons && the number of groups && the number of controls
+put the number of cd buttons && the number of bg buttons && the number of cd controls && the number of bg controls
+put the number of buttons of group 1 && the number of controls of group 1 && the number of backgrounds
+repeat with i = 1 to 8
+put the short name of control i & space after tNames
+end repeat
+put tNames
+put the short name of button 5 && the short name of last button && the short name of group 3
+put the short name of cd button 3 && the short name of bg button 1 && the short name of button 2 of group 1
+put the short name of this background && the short name of background 2
+put the number of button \"In2\" && the number of button \"BgB\""
+    ));
+    assert_eq!(
+        out,
+        [
+            "5 3 8",
+            "4 1 6 2",
+            "2 3 2",
+            "A G In Deep In2 Z Bg BgB ",
+            "BgB BgB Bg",
+            "In2 BgB In2",
+            "G Bg",
+            "3 5",
+        ]
+    );
 }

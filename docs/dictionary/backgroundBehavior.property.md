@@ -22,7 +22,7 @@ set the backgroundBehavior of <group> to <value>
 
 ## Description
 
-A background is shared, is behind the controls of each card it is on, gets messages after the card, and goes on new cards by itself. Setting it to false leaves the group shared.
+A background is shared, gets messages after the card, and goes on new cards by itself. Setting it to false leaves the group shared.
 
 ## Examples
 
