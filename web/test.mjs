@@ -250,7 +250,7 @@ test("the Tour's Pictures and Editing cards work", async () => {
   library.addPicked("tour.xtstack.html", tour);
   await h.run(`open stack "tour.xtstack.html"
 go card "Pictures"
-put char 1 to 4 of the text of image "Drawing"
+put char 1 to 4 of the svgXML of image "Drawing"
 go card "Editing"
 send "mouseUp" to button "Edit or browse"
 put the tool

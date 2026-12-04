@@ -237,7 +237,7 @@ impl Interpreter {
         self.place(card, places, None, "")
     }
 
-    fn rect_of(&self, id: ObjId) -> Option<[f64; 4]> {
+    pub(super) fn rect_of(&self, id: ObjId) -> Option<[f64; 4]> {
         let rect = self.world.get_prop(id, "rect").ok()?;
         let sides: Vec<f64> = rect.split(',').flat_map(|n| n.trim().parse()).collect();
         sides.try_into().ok()

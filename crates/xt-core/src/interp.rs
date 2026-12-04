@@ -3096,8 +3096,13 @@ impl Interpreter {
                             "The properties of an object can only be set to an array",
                         ));
                     };
+                    // An image's pixels are drawn from its SVG again (DRW-4).
+                    let svg = array.get("svgXML").is_some_and(|v| !v.text().is_empty());
+                    let svg = svg && self.world.get(id).map(|o| o.kind) == Some(ObjKind::Image);
                     for (key, item) in array.iter() {
-                        if key.eq_ignore_ascii_case("id") {
+                        if key.eq_ignore_ascii_case("id")
+                            || (svg && key.eq_ignore_ascii_case("text"))
+                        {
                             continue;
                         }
                         if key.eq_ignore_ascii_case("script") {
@@ -6859,10 +6864,37 @@ impl Interpreter {
 
     /// An image's picture as a `data:` address (BIN-9), if it holds one.
     fn image_src(&self, image: ObjId) -> Option<String> {
-        let Some(Value::Data(data)) = self.world.get(image)?.props.get("text") else {
+        let props = &self.world.get(image)?.props;
+        // SVG is shown as it is, so it is sharp on any screen (DRW-3).
+        if let Some(svg) = props.get("svgxml") {
+            return data_url(&crate::svg::compile(svg).ok()?.bytes());
+        }
+        let Some(Value::Data(data)) = props.get("text") else {
             return None;
         };
         data_url(data.as_bytes())
+    }
+
+    /// The backend drew an image's SVG as a PNG (DRW-4): its pixels become
+    /// the image's text. `src` and the size are what it drew; if the image has
+    /// changed since, this is out of date, and it will be asked again.
+    pub fn set_pixels(
+        &mut self,
+        reference: &str,
+        src: &str,
+        (width, height): (f64, f64),
+        png: Vec<u8>,
+    ) -> Result<(), XtError> {
+        let id = self.world.lookup_ref(reference)?;
+        let same_size = self
+            .rect_of(id)
+            .is_some_and(|[l, t, r, b]| (r - l, b - t) == (width, height));
+        if same_size && self.world.needs_pixels(id) && self.image_src(id).as_deref() == Some(src) {
+            if let Some(obj) = self.world.get_mut(id) {
+                obj.props.insert("text".to_string(), Value::from(png));
+            }
+        }
+        Ok(())
     }
 
     /// The image with id `n` for an icon of `owner` (ICN-1): in the
@@ -6918,7 +6950,11 @@ impl Interpreter {
             if let Some(src) = self.image_src(id) {
                 item.set("src", Value::from(src));
             }
+            if self.world.needs_pixels(id) {
+                item.set("draw", Value::from("true"));
+            }
             props.remove("text");
+            props.remove("svgxml");
         }
         // A button's icons (ICN-1): each one's picture, found by image id.
         if obj.kind == ObjKind::Button {

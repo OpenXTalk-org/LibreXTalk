@@ -181,6 +181,8 @@ function describePart(part, originLeft, originTop) {
       const src = part.src || props.filename;
       d.tag = src ? "img" : "div";
       if (src) d.src = src;
+      // Its SVG is wanted as pixels of this size (DRW-4).
+      if (isTrue(part.draw) && r.width > 0 && r.height > 0) d.draw = { src, width: r.width, height: r.height };
       break;
     }
     case "graphic": {
@@ -2020,6 +2022,7 @@ function build(doc, d, events) {
         el.src = d.src;
         el.alt = d.name;
       }
+      if (d.draw && events.pixels) drawPixels(doc, d.ref, d.draw, events);
       el.addEventListener("click", () => events.send(d.ref, "mouseUp"));
       break;
     case "group":
@@ -2032,6 +2035,50 @@ function build(doc, d, events) {
       el.addEventListener("click", () => events.send(d.ref, "mouseUp"));
   }
   return el;
+}
+
+// ----- SVG as pixels (DRW-4) ------------------------------------------------
+
+/** What is being drawn, or couldn't be, by image reference. */
+const drawing = new Map();
+
+/** Draw an image's SVG as a PNG of its size, and give that to the engine. */
+async function drawPixels(doc, ref, { src, width, height }, events) {
+  const job = `${width},${height},${src}`;
+  if (drawing.get(ref) === job) return;
+  drawing.set(ref, job);
+  try {
+    const picture = new Image();
+    picture.src = sizedSvg(src, width, height);
+    await picture.decode();
+    const canvas = doc.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(width));
+    canvas.height = Math.max(1, Math.round(height));
+    canvas.getContext("2d").drawImage(picture, 0, 0, canvas.width, canvas.height);
+    const png = canvas.toDataURL("image/png").split(",")[1];
+    events.pixels(ref, { src, width, height, png });
+    if (drawing.get(ref) === job) drawing.delete(ref);
+  } catch {
+    // SVG the browser can't draw: not tried again until it changes.
+  }
+}
+
+/**
+ * The SVG with the size it is drawn at. Without one, browsers disagree on how
+ * a canvas draws it. One with a size but no viewBox stretches, as in an <img>.
+ */
+function sizedSvg(src, width, height) {
+  const bytes = Uint8Array.from(atob(src.split(",")[1]), (c) => c.charCodeAt(0));
+  const svg = new DOMParser().parseFromString(new TextDecoder().decode(bytes), "image/svg+xml");
+  const root = svg.documentElement;
+  const [w, h] = ["width", "height"].map((n) => /^\s*([\d.]+)(px)?\s*$/.exec(root.getAttribute(n) ?? "")?.[1]);
+  if (!root.hasAttribute("viewBox") && w > 0 && h > 0) {
+    root.setAttribute("viewBox", `0 0 ${w} ${h}`);
+    root.setAttribute("preserveAspectRatio", "none");
+  }
+  root.setAttribute("width", width);
+  root.setAttribute("height", height);
+  return `data:image/svg+xml,${encodeURIComponent(new XMLSerializer().serializeToString(svg))}`;
 }
 
 // ----- players and browsers (PRT-11) ----------------------------------------

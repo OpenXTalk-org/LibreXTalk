@@ -1018,6 +1018,27 @@ put ready
   await page.waitFor(`document.querySelector(".xt-card img")?.naturalWidth === 12`, { what: "the drawn SVG" });
 });
 
+test("an image's svgXML becomes pixels of its size", { skip }, async () => {
+  // DRW-4: again after each change of size. A PNG has its width at byte 20.
+  const page = await pageWith(`
+create image "Dot"
+set the rect of image "Dot" to "20,20,60,50"
+set the svgXML of image "Dot" to "<svg viewBox='0 0 10 10'><circle cx='5' cy='5' r='4'/></svg>"
+create button "Size"
+set the rect of button "Size" to "100,20,200,50"
+set the script of button "Size" to "on mouseUp; put pixels && byteToNum(byte 20 of the text of image 1); set the width of image 1 to 90; end mouseUp"
+put ready
+`);
+  await waitForMessage(page, "ready");
+  const settle = () => new Promise((done) => setTimeout(done, 500));
+  await settle();
+  await page.click({ selector: ".xt-button", text: "Size" });
+  await waitForMessage(page, "pixels 40");
+  await settle();
+  await page.click({ selector: ".xt-button", text: "Size" });
+  await waitForMessage(page, "pixels 90");
+});
+
 test("with the pointer tool, clicks and drags select instead of using", { skip }, async () => {
   // EDM-3, EDM-4
   const page = await pageWith(`

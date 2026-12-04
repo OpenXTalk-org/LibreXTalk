@@ -107,8 +107,12 @@ Names and signatures below are to be checked against OXT's documentation before 
 
 **Kept (BIN-8, BIN-9):** custom properties hold binary data as it is (a built-in text property takes it as text); an image's `text` is its picture's bytes, as in LiveCode, saved with the stack (SFH-10); the view gives the backend an image's picture as a `data:` address with its type recognized from the bytes (PNG, JPEG, GIF, WebP, SVG; `base64::image_type`), never the bytes, and the page draws it.
 **SVG in images (DRW-1, DRW-2, 2026-12-04):** `drawingSvgCompile(svg)` and `drawingSvgCompileFile(path)`, as LiveCode scripts write them.
-  LiveCode's give a compiled drawing; ours give the SVG itself as binary data, with its namespace added if it has none, since our images hold SVG.
+  LiveCode's give a compiled drawing; ours give the SVG itself as binary data, with its namespace added if it has none.
   Assumed: text that isn't SVG is an error.
+  **`the svgXML of` an image (DRW-3, maintainer, 2026-12-04)** holds SVG as text, since an image's `text` is a picture file's bytes; SVG set as the `text` becomes the `svgXML`, so LiveCode scripts run unchanged.
+  **Pixels (DRW-4):** whenever the SVG or the image's size changes, the `text` is emptied and the view asks for pixels (`draw`); the page draws a PNG of the image's size and gives it back (`set_pixels`), and it becomes the `text`.
+  On the screen the page shows the SVG itself, so it is sharp on any screen.
+  SVG data that isn't UTF-8 stays in the `text` as its bytes, and is shown from there.
   Pictures already compiled in imported stacks aren't read: that waits for documentation of the format from the maintainer (2026-12-04). `drawingSvgCompileIcon` isn't built.
 Not yet: compression, `put` into a byte of wide text, putting a file's bytes into an image.
 

@@ -57,7 +57,10 @@ pub fn compile(svg: &Value) -> Result<Value, XtError> {
     let mut bytes = if svg.is_data() {
         svg.bytes().to_vec()
     } else {
-        svg.text().as_bytes().to_vec()
+        // An encoding it names was for the file it came from.
+        let text = svg.text().trim_start_matches('\u{feff}').trim_start();
+        let declared = text.strip_prefix("<?xml ").and_then(|t| t.split_once("?>"));
+        declared.map_or(text, |(_, rest)| rest).as_bytes().to_vec()
     };
     let start = root(&bytes).ok_or_else(|| XtError::new("drawingSvgCompile: that is not SVG"))?;
     let end = find(&bytes, b">", start).unwrap_or(bytes.len());

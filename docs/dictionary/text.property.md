@@ -11,7 +11,7 @@ platforms: all
 
 # text
 
-A field's text; a menu button's items, one per line, with item markup; an image's picture, as binary data (PNG, JPEG, GIF, WebP, or SVG), kept in the stack and saved with it. Applies to: fields, buttons, images.
+A field's text; a menu button's items, one per line, with item markup; an image's picture, as binary data (PNG, JPEG, GIF, or WebP), kept in the stack and saved with it. Applies to: fields, buttons, images.
 
 ## Syntax
 
@@ -34,4 +34,4 @@ hi
 
 ## Related
 
-[`menu`](menu.object.md)
+[`menu`](menu.object.md), [`svgXML`](svgXML.property.md)

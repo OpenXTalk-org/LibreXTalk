@@ -21,7 +21,7 @@ drawingSvgCompile(<svg>)
 
 ## Description
 
-Set an image's `text` to the result. It is the SVG itself as binary data, not a compiled drawing as in LiveCode, so the program that shows the stack draws it. Text that isn't SVG is an error.
+For scripts written for LiveCode: set an image's `text` to the result, and the SVG becomes the image's `svgXML`. New scripts can set the `svgXML` themselves. The result is the SVG as binary data, not a compiled drawing as in LiveCode. Text that isn't SVG is an error.
 
 ## Examples
 
@@ -29,7 +29,7 @@ Set an image's `text` to the result. It is the SVG itself as binary data, not a 
 create image "Dot"
 put "<svg viewBox='0 0 10 10'><circle cx='5' cy='5' r='4'/></svg>" into tSVG
 set the text of image "Dot" to drawingSvgCompile(tSVG)
-put char 1 to 4 of the text of image "Dot"
+put char 1 to 4 of the svgXML of image "Dot"
 ```
 
 ```output
@@ -38,4 +38,4 @@ put char 1 to 4 of the text of image "Dot"
 
 ## Related
 
-[`drawingSvgCompileFile`](drawingSvgCompileFile.function.md), [`text`](text.property.md)
+[`drawingSvgCompileFile`](drawingSvgCompileFile.function.md), [`svgXML`](svgXML.property.md)

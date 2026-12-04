@@ -137,9 +137,11 @@ part image plural images, imgs synonyms img
   property lockLocation default false type boolean
   property cantSelect default false type boolean
   property filename default ""
-  -- The picture's bytes (PNG, JPEG, GIF, WebP, or SVG), kept in the stack
+  -- The picture's bytes (PNG, JPEG, GIF, or WebP), kept in the stack
   -- (BIN-8), as LiveCode keeps an image's text.
   property text default ""
+  -- An SVG picture, as text (DRW-3). Its pixels go into the text.
+  property svgXML default ""
 end part
 
 part graphic plural graphics, grcs synonyms grc
