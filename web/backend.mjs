@@ -105,7 +105,7 @@ function describePart(part, originLeft, originTop) {
   // Usable while the rest of its card is edited (EDM-3).
   if (isTrue(part.browse)) d.browse = true;
   // Selected as an object (SEL-8): its outline, in card coordinates.
-  if (isTrue(part.selected) && d.visible) d.selected = r;
+  if (isTrue(part.selected) && d.visible) d.selected = { ...r, ref: part.ref, locked: isTrue(props.locklocation) };
   const font = Number(props.textsize);
   if (Number.isFinite(font) && font > 0) d.style.fontSize = `${font}px`;
   if (props.textfont) d.style.fontFamily = fontStack(props.textfont);
@@ -376,27 +376,50 @@ function buildCard(doc, card, parts, events, editing = false) {
       width: `${box.width + 4}px`,
       height: `${box.height + 4}px`,
     });
+    ants.dataset.for = box.ref;
+    // Handles to resize it with (EDM-6).
+    for (const side of editing && !box.locked ? HANDLES : []) {
+      const handle = doc.createElement("div");
+      handle.className = `xt-handle xt-handle-${side}`;
+      handle.dataset.side = side;
+      ants.append(handle);
+    }
     cardEl.append(ants);
   }
   return cardEl;
 }
 
+/** A selected control's handles, named for the sides they move. */
+const HANDLES = ["nw", "n", "ne", "e", "se", "s", "sw", "w"];
+
 /**
- * Editing a card with the mouse (EDM-4): the engine decides what a press
- * selects. A drag that starts where nothing is draws a box, and what it
+ * Editing a card with the mouse (EDM-4 to EDM-6). The engine decides what a
+ * press selects and where a drag puts things; here they only follow the
+ * pointer. A drag that starts where nothing is draws a box, and what it
  * touches is selected on release.
  */
 function editWithMouse(cardEl, ref, events) {
   const doc = cardEl.ownerDocument;
   cardEl.classList.add("xt-editing");
   cardEl.addEventListener("pointerdown", (e) => {
-    if (e.button !== 0 || e.target !== cardEl) return;
+    const handle = e.target.closest?.(".xt-handle");
+    if (e.button !== 0 || (e.target !== cardEl && !handle)) return;
     const [x, y] = cardPoint(cardEl, e);
     const extend = e.shiftKey;
+    // What a drag does: known at once for a handle, else after the press.
+    let drag = handle ? { op: "resize", control: handle.parentElement.dataset.for, handle: handle.dataset.side } : null;
     let last = e;
+    let down = true;
+    let dragging = false;
     let box = null;
-    // The press redraws the card, so the box is on the page, not on it.
+    const before = new Map();
+    const data = () => ({ ...drag, dx: last.clientX - e.clientX, dy: last.clientY - e.clientY, extend: last.shiftKey });
     const draw = () => {
+      // A click that slips a little is still a click.
+      dragging ||= Math.hypot(last.clientX - e.clientX, last.clientY - e.clientY) >= 4;
+      if (!drag || !dragging) return;
+      if (drag.op !== "box") return showPlaces(doc, ref, events.editPreview(drag.op, ref, data()), before);
+      // The press redraws the card, so the box is on the page, not on it.
       box ??= doc.body.appendChild(Object.assign(doc.createElement("div"), { className: "xt-edit-box" }));
       Object.assign(box.style, {
         left: `${Math.min(e.clientX, last.clientX)}px`,
@@ -405,34 +428,61 @@ function editWithMouse(cardEl, ref, events) {
         height: `${Math.abs(last.clientY - e.clientY)}px`,
       });
     };
-    let nothing = false;
-    let down = true;
-    const pressed = events.edit("press", ref, { x, y, extend }).then((hit) => {
-      nothing = hit === false;
-      if (nothing && down && last !== e) draw();
-    });
+    const pressed = handle
+      ? null
+      : events.edit("press", ref, { x, y, extend }).then((hit) => {
+          if (hit !== null) drag = { op: hit ? "move" : "box" };
+          if (down) draw();
+        });
     const move = (m) => {
       last = m;
-      if (nothing) draw();
+      draw();
     };
     const end = async (up) => {
+      last = up;
       down = false;
       removeEventListener("pointermove", move);
       removeEventListener("pointerup", end);
       removeEventListener("pointercancel", end);
       box?.remove();
       await pressed;
-      const [dx, dy] = [up.clientX - e.clientX, up.clientY - e.clientY];
-      // A click that slips a little is still a click.
-      if (up.type !== "pointerup" || !nothing || Math.hypot(dx, dy) < 4) return;
-      const [x2, y2] = [x + dx, y + dy];
-      const rect = { left: Math.min(x, x2), top: Math.min(y, y2), right: Math.max(x, x2), bottom: Math.max(y, y2) };
-      events.edit("box", ref, { ...rect, extend });
+      dragging ||= Math.hypot(up.clientX - e.clientX, up.clientY - e.clientY) >= 4;
+      if (drag && dragging && up.type === "pointerup") {
+        const { dx, dy } = data();
+        const [x2, y2] = [x + dx, y + dy];
+        const rect = { left: Math.min(x, x2), top: Math.min(y, y2), right: Math.max(x, x2), bottom: Math.max(y, y2) };
+        await events.edit(drag.op, ref, drag.op === "box" ? { ...rect, extend } : data());
+      }
+      // Nothing is drawn again if all is where it was.
+      for (const [el, style] of before) Object.assign(el.style, style);
     };
     addEventListener("pointermove", move);
     addEventListener("pointerup", end);
     addEventListener("pointercancel", end);
   });
+}
+
+/**
+ * Show controls and their outlines where the engine would put them. `before`
+ * keeps their styles, to put back.
+ */
+function showPlaces(doc, card, places, before) {
+  // Found again each time: a script may have drawn the card anew.
+  const cardEl = doc.querySelector(`.xt-card[data-ref="${CSS.escape(card)}"]`);
+  for (const [ref, from, to] of cardEl ? places : []) {
+    const [a, b] = [parseRect(from), parseRect(to)];
+    const name = CSS.escape(ref);
+    for (const el of cardEl.querySelectorAll(`[data-ref="${name}"], .xt-selected[data-for="${name}"]`)) {
+      if (!before.has(el)) {
+        const { translate, width, height } = el.style;
+        before.set(el, { translate, width, height });
+      }
+      const old = before.get(el);
+      el.style.translate = `${b.left - a.left}px ${b.top - a.top}px`;
+      el.style.width = `${parseFloat(old.width) + b.width - a.width}px`;
+      el.style.height = `${parseFloat(old.height) + b.height - a.height}px`;
+    }
+  }
 }
 
 /** The outlines of selected objects (SEL-8), in groups too. They are drawn

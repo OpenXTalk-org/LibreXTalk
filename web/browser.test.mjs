@@ -1047,6 +1047,33 @@ put ready
   assert.equal((await messages(page)).includes("clicked"), false);
 });
 
+test("controls are moved and resized with the mouse", { skip }, async () => {
+  // EDM-5, EDM-6
+  const page = await pageWith(`
+create button "A"
+set the rect of button "A" to "20,20,120,50"
+set the script of this card to "on moveControl; put the rect of the target; end moveControl" & return & "on resizeControl; put the rect of the target; end resizeControl"
+choose pointer tool
+put ready
+`);
+  await waitForMessage(page, "ready");
+  await page.drag(".xt-button", 40, 30);
+  await waitForMessage(page, "60,50,160,80");
+  await page.waitFor(`document.querySelectorAll(".xt-handle").length === 8`, { what: "the handles" });
+  await page.drag(".xt-handle-se", 20, 10);
+  await waitForMessage(page, "60,50,180,90");
+  // While it is dragged it follows, and a drag back to the start leaves it.
+  const left = () => page.eval(`Math.round(document.querySelector(".xt-button").getBoundingClientRect().left)`);
+  const start = await left();
+  const { x, y } = await page.center(".xt-button");
+  await page.mouse("mousePressed", x, y);
+  await page.mouse("mouseMoved", x + 50, y);
+  await page.waitFor(`Math.round(document.querySelector(".xt-button").getBoundingClientRect().left) === ${start + 50}`, { what: "the button to follow" });
+  await page.mouse("mouseMoved", x, y);
+  await page.mouse("mouseReleased", x, y);
+  await page.waitFor(`Math.round(document.querySelector(".xt-button").getBoundingClientRect().left) === ${start}`, { what: "the button back" });
+});
+
 test("the Script area brings back scripts, and the columns end level", { skip }, async () => {
   const page = await pageWith("put 1");
   await waitForMessage(page, "1");

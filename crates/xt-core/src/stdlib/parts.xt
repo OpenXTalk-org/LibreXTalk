@@ -41,6 +41,8 @@ part background plural backgrounds, bkgnds, bgs synonyms bkgnd, bg
   property rect default "0,0,100,100"
   property visible default true type boolean
   property toolTip default ""
+  -- The mouse can't move or resize it in edit mode (EDM-8).
+  property lockLocation default false type boolean
   -- The pointer tool uses it instead of selecting it (EDM-3).
   property cantSelect default false type boolean
   property cantDelete default false type boolean
@@ -57,6 +59,7 @@ part group plural groups, grps synonyms grp
   property visible default true type boolean
   -- Shown when the pointer rests on it (TIP-1).
   property toolTip default ""
+  property lockLocation default false type boolean
   property cantSelect default false type boolean
 end part
 
@@ -65,6 +68,7 @@ part button plural buttons, btns synonyms btn
   property visible default true type boolean
   -- Shown when the pointer rests on it (TIP-1).
   property toolTip default ""
+  property lockLocation default false type boolean
   property cantSelect default false type boolean
   property enabled default true type boolean
   property label default ""
@@ -95,6 +99,7 @@ part field plural fields, flds synonyms fld
   property visible default true type boolean
   -- Shown when the pointer rests on it (TIP-1).
   property toolTip default ""
+  property lockLocation default false type boolean
   property cantSelect default false type boolean
   property enabled default true type boolean
   property text default ""
@@ -115,6 +120,7 @@ part scrollbar plural scrollbars, sbs synonyms sb
   property visible default true type boolean
   -- Shown when the pointer rests on it (TIP-1).
   property toolTip default ""
+  property lockLocation default false type boolean
   property cantSelect default false type boolean
   property enabled default true type boolean
   property orientation default "vertical"
@@ -128,6 +134,7 @@ part image plural images, imgs synonyms img
   property visible default true type boolean
   -- Shown when the pointer rests on it (TIP-1).
   property toolTip default ""
+  property lockLocation default false type boolean
   property cantSelect default false type boolean
   property filename default ""
   -- The picture's bytes (PNG, JPEG, GIF, WebP, or SVG), kept in the stack
@@ -140,6 +147,7 @@ part graphic plural graphics, grcs synonyms grc
   property visible default true type boolean
   -- Shown when the pointer rests on it (TIP-1).
   property toolTip default ""
+  property lockLocation default false type boolean
   property cantSelect default false type boolean
   -- rectangle, roundRect, oval, line, polygon, curve, or regular (GRC-1).
   property style default "rectangle"
@@ -163,6 +171,7 @@ part part plural parts, widgets, controls synonyms widget, control
   property visible default true type boolean
   -- Shown when the pointer rests on it (TIP-1).
   property toolTip default ""
+  property lockLocation default false type boolean
   property cantSelect default false type boolean
 end part
 

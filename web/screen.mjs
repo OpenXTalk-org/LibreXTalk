@@ -393,6 +393,7 @@ export class Screen {
         await this.enqueue(async () => (hit = await this.host.edit(op, ref, data)));
         return hit;
       },
+      editPreview: (op, ref, data) => quietly(() => this.host.editPreview(op, ref, data)) ?? [],
       // What a player plays (PRT-11): a picked or written file as a blob.
       mediaUrl: (name) => (this.native?.has(name) ? this.native.mediaUrl(name) : this.library.mediaUrl(name)),
       focus: (ref) => this.enqueue(() => this.host.focusWindow(ref)),
