@@ -8289,6 +8289,10 @@ fn binary_function(name: &str, args: &[Value]) -> Result<Option<Value>, XtError>
                 None => Value::default(),
             }
         }
+        "drawingsvgcompile" => {
+            want(1)?;
+            crate::svg::compile(&args[0])?
+        }
         "textencode" | "textdecode" => {
             if args.is_empty() || args.len() > 2 {
                 return Err(XtError::new(format!(

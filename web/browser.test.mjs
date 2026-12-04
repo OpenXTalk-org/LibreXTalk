@@ -1005,6 +1005,19 @@ put ready
   assert.doesNotMatch(await at(350, 100), /xt-browser-frame/);
 });
 
+test("an image draws the SVG a script gives it", { skip }, async () => {
+  // DRW-1: with no namespace of its own, which a browser wouldn't draw.
+  const page = await pageWith(`
+create image "Dot"
+set the rect of image "Dot" to "20,20,60,60"
+set the text of image "Dot" to drawingSvgCompile("<svg width='12' height='8'><circle cx='6' cy='4' r='3'/></svg>")
+put ready
+`);
+  await waitForMessage(page, "ready");
+  // A picture the browser can't draw has no width of its own.
+  await page.waitFor(`document.querySelector(".xt-card img")?.naturalWidth === 12`, { what: "the drawn SVG" });
+});
+
 test("a window with no decorations shows no title", { skip }, async () => {
   // A native app's own stack is drawn this way (STA-4).
   const page = await pageWith(`
