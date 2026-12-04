@@ -671,7 +671,7 @@ mod oxt_samples {
             assert_eq!(html::read(&html::write(&kept)).unwrap(), kept, "{name}");
             count += 1;
         }
-        assert_eq!(count, 41);
+        assert_eq!(count, 42);
     }
 
     #[test]
