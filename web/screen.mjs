@@ -48,6 +48,10 @@ export class Screen {
     // window: drawn with no frame, because the real window manager draws
     // one around it (STA-4).
     this.nativeStack = null;
+    // The size that stack and the real window last agreed on, and a timer
+    // that runs while the window is changing to a new one (STA-8).
+    this.nativeSize = "";
+    this.fitting = null;
     // The native app around the page (STA-5), or null.
     this.native = NativeApp.find();
     if (this.native) this.native.onMenu = (ref, line) => this.events.pick(ref, line);
@@ -149,6 +153,7 @@ export class Screen {
       this.drawn = json;
       renderScreen(this.view, view, this.events);
       this.onDraw(view);
+      this.#fitNativeWindow(full);
     } catch (e) {
       this.onError(e);
     }
@@ -163,7 +168,8 @@ export class Screen {
    * becomes that size, which sends `resizeStack`, as a resize corner does.
    */
   #followNativeWindow() {
-    if (!this.nativeStack) return;
+    // While the window changes to the stack's size, the stack leads.
+    if (!this.nativeStack || this.fitting) return;
     this.enqueue(() => {
       const w = Object.values(this.host.view().windows ?? {}).find((w) => w.ref === this.nativeStack);
       const frame = this.view.querySelector(".xt-window.xt-top");
@@ -174,7 +180,44 @@ export class Screen {
         [frame.offsetWidth, frame.offsetHeight],
         [this.view.clientWidth, this.view.clientHeight],
       );
-      if (rect) return this.host.resizeWindow(w.ref, rect);
+      if (!rect) return;
+      // Agreed before its handlers run: if they change the size again, the
+      // window follows that.
+      this.nativeSize = sizeOf(rect);
+      return this.host.resizeWindow(w.ref, rect);
+    });
+  }
+
+  /**
+   * The native app's stack has a new size (STA-8), from a script or at the
+   * start: ask for a real window just as big, with the stack's title.
+   */
+  #fitNativeWindow(view) {
+    if (!this.nativeStack) return;
+    const w = Object.values(view.windows ?? {}).find((w) => w.ref === this.nativeStack);
+    const frame = [...this.view.querySelectorAll(".xt-window")].find((f) => f.dataset.ref === this.nativeStack);
+    if (!w || !frame || sizeOf(w.rect) === this.nativeSize) return;
+    this.nativeSize = sizeOf(w.rect);
+    const [width, height] = [frame.offsetWidth, frame.offsetHeight];
+    const ask = (extra) => globalThis.ipc.postMessage(`fit\n${document.title}\n${width}\n${height + extra}`);
+    // The system may give another size, such as the most the screen has room
+    // for: once it has settled, the stack takes what there is.
+    const settle = (then) => {
+      clearTimeout(this.fitting);
+      this.fitting = setTimeout(() => {
+        this.fitting = null;
+        then();
+      }, 500);
+    };
+    ask(0);
+    settle(() => {
+      // A menu bar inside the window (STA-6, Linux) takes some of its height,
+      // as much as the system's theme likes. Ask for what is missing, once.
+      const missing = this.native?.menus === "window" ? height - innerHeight : 0;
+      if (missing > 0) {
+        ask(missing);
+        settle(() => this.#followNativeWindow());
+      } else this.#followNativeWindow();
     });
   }
 
@@ -380,6 +423,12 @@ export class Screen {
   }
 }
 
+/** A rect's "width,height". */
+function sizeOf(rect) {
+  const [l, t, r, b] = String(rect).split(",").map(Number);
+  return `${r - l},${b - t}`;
+}
+
 /**
  * The rect that makes a stack's frame fill the room there is, or null when it
  * does (STA-7). The frame can be taller than the stack, by a menubar. A pixel
@@ -402,7 +451,7 @@ export function withoutNativeFrame(view, ref, menus = false) {
   if ((!ref && !menus) || !view?.windows) return view;
   const drawn = (w) => ({
     ...w,
-    ...(w.ref === ref ? { decorations: "", resizable: false } : {}),
+    ...(w.ref === ref ? { decorations: "", resizable: false, fillsWindow: true } : {}),
     ...(menus ? { menubar: undefined } : {}),
   });
   const windows = Object.fromEntries(Object.entries(view.windows).map(([k, w]) => [k, drawn(w)]));

@@ -77,24 +77,16 @@ function fitNativeWindow() {
     const front = Object.values(screen.host.view().windows ?? {}).find((w) => w.top === true || w.top === "true");
     if (!front) return;
     // The real window manager draws the frame (STA-4): draw this stack
-    // without one, then measure it.
+    // without one. Drawing it asks for a window its size (STA-8).
     screen.nativeStack = front.ref;
     screen.drawn = "";
     screen.show();
     const frame = $("screen-view").querySelector(".xt-window.xt-top");
     if (!frame) return;
+    // Where it is drawn is where it is, for scripts that ask.
     const [l, t, r, b] = String(front.rect).split(",").map(Number);
-    const dx = frame.offsetLeft;
-    const dy = frame.offsetTop;
-    screen.enqueue(() => screen.host.moveWindow(front.ref, `${l - dx},${t - dy},${r - dx},${b - dy}`));
-    const [width, height] = [frame.offsetWidth, frame.offsetHeight];
-    const fit = (extra) => window.ipc.postMessage(`fit\n${document.title}\n${width}\n${height + extra}`);
-    fit(0);
-    // A menu bar inside the window (STA-6, Linux) takes some of its height,
-    // as much as the system's theme likes. Ask for what is missing, once.
-    if (screen.native?.menus === "window") {
-      setTimeout(() => innerHeight < height && fit(height - innerHeight), 500);
-    }
+    const above = frame.offsetHeight - (b - t);
+    screen.enqueue(() => screen.host.moveWindow(front.ref, `0,${above},${r - l},${above + b - t}`));
   } catch (e) {
     console.error(e);
   }
