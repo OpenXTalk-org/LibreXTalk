@@ -9268,7 +9268,7 @@ create field "f"
 create field "h"
 set the scroll fld "f" to 10
 put the scroll of fld "f"
-set name of last bg field to "g"
+set name of last cd field to "g"
 put the short name of fld 2
 put {} into s
 if there is not a s["x"] then put "none"
@@ -9727,6 +9727,77 @@ create background \"Other\""
             "closeCard Three",
             &background("close", "Three", other),
             "closeStack Three",
+        ]
+    );
+}
+
+const LAYERS: &str = "create field \"CardF\"
+create button \"CardB\"
+create field \"BgF\" in this background
+create button \"BgB\" in this background
+";
+
+#[test]
+fn card_and_background_controls() {
+    // OBJ-30: the prefix says which layer, by number and by name.
+    let src = format!(
+        "{LAYERS}put the short name of card field 1 && the short name of bg field 1
+put the short name of last bg button && the short name of first card button
+put there is a bg field \"CardF\" && there is a card field \"BgF\" && there is a field \"BgF\"
+create field \"Second\"
+put the number of card fields && the number of bkgnd fields
+create card \"Two\"
+put the number of card fields && the number of card fields of card 1
+put the short name of bg field 1 of card 1"
+    );
+    assert_eq!(
+        run(&src),
+        [
+            "CardF BgF",
+            "BgB CardB",
+            "false false true",
+            "2 1",
+            "0 2",
+            "BgF"
+        ]
+    );
+    let e = run_err(&format!("{LAYERS}put bg field \"CardF\""));
+    assert!(e.message.contains("no background field"), "{}", e.message);
+}
+
+#[test]
+fn hc_addressing() {
+    // OBJ-31, as observed in OpenXTalk.
+    let src = format!(
+        "{LAYERS}put the HCAddressing of this stack && the name of field \"BgF\"
+set the HCAddressing of this stack to true
+put the short name of field 1 && the short name of button 1 && the number of fields
+put there is a field \"CardF\" && there is a field \"BgF\" && there is a button \"BgB\" && there is a button \"CardB\"
+put the name of bg field 1 & \",\" & the abbreviated name of button 1
+put the abbreviated id of card field 1
+put the short name of card field 1
+put the long id of bg field 1 into tRef
+put the short name of tRef
+put the long name of bg field 1 begins with \"bkgnd field\"
+set the style of button 1 to \"menu\"
+put the style of button 1
+set the style of button 1 to \"popup\"
+set the HCAddressing of this stack to false
+put the style of button 1"
+    );
+    assert_eq!(
+        run(&src),
+        [
+            "false field \"BgF\"",
+            "BgF CardB 1",
+            "false true false true",
+            "bkgnd field \"BgF\",card button \"CardB\"",
+            "card field id 3",
+            "CardF",
+            "BgF",
+            "true",
+            "popup",
+            "menu",
         ]
     );
 }

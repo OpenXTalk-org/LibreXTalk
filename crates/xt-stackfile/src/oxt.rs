@@ -856,6 +856,10 @@ fn read_stack(r: &mut Reader, cx: &mut Cx) -> Result<PartNode, XtError> {
     if !bit(c.flags, 24) {
         set(&mut stack, "resizable", "false");
     }
+    // Observed: the only difference between a stack saved with it and without.
+    if bit(c.flags, 22) {
+        set(&mut stack, "hcaddressing", "true");
+    }
     read_props(r, &mut stack, cx)?;
 
     // Cards (with the ids of what sits on them), then the stack's controls.

@@ -764,6 +764,31 @@ impl World {
         Some(format!("{kind} id {} of stack id {}", obj.id, stack.id))
     }
 
+    /// Whether the object's stack uses HyperCard's addressing (OBJ-31).
+    pub fn hc_addressing(&self, id: ObjId) -> bool {
+        self.stack_of(id)
+            .and_then(|s| self.get_prop(s, "hcaddressing").ok())
+            .is_some_and(|v| v == "true")
+    }
+
+    /// With HyperCard's addressing, the word a control's name and id start
+    /// with: `card ` or `bkgnd ` (OBJ-31). Otherwise empty.
+    fn layer_word(&self, id: ObjId) -> &'static str {
+        let built_in = |o: &Object| is_control(o.kind) && o.part.is_none();
+        if !self.get(id).is_some_and(built_in) || !self.hc_addressing(id) {
+            return "";
+        }
+        let mut current = self.get(id).and_then(|o| o.parent);
+        while let Some(o) = current.and_then(|c| self.get(c)) {
+            match o.kind {
+                ObjKind::Background => return "bkgnd ",
+                ObjKind::Card => return "card ",
+                _ => current = o.parent,
+            }
+        }
+        ""
+    }
+
     /// The forms of an object's name and id (NAM-1), as LiveCode gives them
     /// (as remembered): `form` is `name` or `abbreviated name` (`button
     /// "OK"`), `short name` (`OK`), `long name` (`button "OK" of card
@@ -775,12 +800,13 @@ impl World {
         let obj = self.get(id)?;
         // An instance of a scripted kind is named by it: `Counter "c1"`.
         let kind = obj.part.as_deref().unwrap_or(kind_name(obj.kind));
+        let layer = self.layer_word(id);
         let short = self.get_prop(id, "name").ok().unwrap_or_default();
-        let abbr_id = format!("{kind} id {}", obj.id);
+        let abbr_id = format!("{layer}{kind} id {}", obj.id);
         let abbr_name = if short.is_empty() {
             abbr_id.clone()
         } else {
-            format!("{kind} \"{short}\"")
+            format!("{layer}{kind} \"{short}\"")
         };
         Some(match form {
             "short name" => {
@@ -806,14 +832,17 @@ impl World {
                         parts.push(format!("stack \"{label}\""));
                         break;
                     }
-                    parts.push(self.name_form(c, "name")?);
+                    let name = self.name_form(c, "name")?;
+                    // Only the object itself says its layer, not its groups.
+                    let says = if c == id { "" } else { self.layer_word(c) };
+                    parts.push(name[says.len()..].to_string());
                     current = o.parent;
                 }
                 parts.join(" of ")
             }
             "short id" => obj.id.to_string(),
             "abbreviated id" => abbr_id,
-            "long id" => self.ref_string(id)?,
+            "long id" => format!("{layer}{}", self.ref_string(id)?),
             _ => return None,
         })
     }
@@ -821,8 +850,18 @@ impl World {
     /// Find the object a reference stands for: `button id 12 of stack id 1`,
     /// or the short `button id 12`, which means the current stack.
     pub fn lookup_ref(&self, text: &str) -> Result<ObjId, XtError> {
-        let words: Vec<&str> = text.split_whitespace().collect();
+        let mut words: Vec<&str> = text.split_whitespace().collect();
         let is_id = |w: &str| w.eq_ignore_ascii_case("id");
+        // `card field id 3`, as ids are given with HCAddressing (OBJ-31).
+        if let [first, second, ..] = words[..] {
+            let layer = matches!(
+                kind_of_word(first),
+                Some((ObjKind::Card | ObjKind::Background, false))
+            );
+            if layer && matches!(kind_of_word(second), Some((k, false)) if is_control(k)) {
+                words.remove(0);
+            }
+        }
         let shape_ok = match words.len() {
             3 => is_id(words[1]),
             7 => {
@@ -893,13 +932,15 @@ impl World {
     /// groups (OBJ-17). Its own parts come first, then deeper ones, each in
     /// creation order. Only controls are found this way.
     /// With `part`, only instances of that scripted kind count
-    /// (PRT-2).
+    /// (PRT-2). `with_background` false leaves the card's background out
+    /// (OBJ-30).
     pub fn find_named_within_part(
         &self,
         holder: ObjId,
         kind: ObjKind,
         name: &str,
         part: Option<&str>,
+        with_background: bool,
     ) -> Option<ObjId> {
         if !is_control(kind) {
             return None;
@@ -907,7 +948,7 @@ impl World {
         let mut holders = vec![holder];
         if let Some(bg) = self
             .get(holder)
-            .filter(|o| o.kind == ObjKind::Card)
+            .filter(|o| with_background && o.kind == ObjKind::Card)
             .and_then(|o| o.background)
         {
             holders.push(bg);
