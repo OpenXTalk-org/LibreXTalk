@@ -24,7 +24,7 @@ card <n> of <object>
 
 ## Description
 
-`create card` makes the new card current. `next card`, `previous card`, `first card`, `last card`, `any card`, and `this card` name cards.
+`create card` makes the new card current. `next card`, `previous card`, `first card`, `last card`, `any card`, and `this card` name cards. `the current card` is the same as `this card` (OBJ-35).
 
 ## Examples
 
