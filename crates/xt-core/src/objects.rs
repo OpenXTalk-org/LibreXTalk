@@ -120,6 +120,9 @@ pub struct World {
     modes: HashMap<ObjId, String>,
     /// Stacks whose windows are minimized (`the iconic`, WIN-8). Not saved.
     iconic: std::collections::HashSet<ObjId>,
+    /// How far each stack's window is scrolled over its card (WIN-15): right
+    /// and down. Not saved.
+    scrolled: HashMap<ObjId, (f64, f64)>,
     /// The selected objects, in the order they were selected (SEL-8). Not
     /// saved: a selection is the author's, not part of the stack.
     pub selected: Vec<ObjId>,
@@ -403,6 +406,10 @@ pub fn property_names() -> Vec<String> {
         "properties",
         "formattedwidth",
         "formattedheight",
+        "formattedleft",
+        "formattedtop",
+        "formattedrect",
+        "scroll",
     ]
     .iter()
     .map(|n| n.to_string())
@@ -503,7 +510,7 @@ fn points_rect(points: &str, line_size: f64) -> Option<[f64; 4]> {
 }
 
 /// The rect, and the properties worked out from it (OBJ-40).
-fn is_rect_key(key: &str) -> bool {
+pub fn is_rect_key(key: &str) -> bool {
     matches!(
         key,
         "rect"
@@ -532,6 +539,17 @@ fn rect_point(key: &str, [l, t, r, b]: [f64; 4]) -> Option<(f64, f64)> {
         "bottomright" => Some((r, b)),
         _ => None,
     }
+}
+
+/// A rect, or a property worked out from it, with a frame around it: how far
+/// the frame reaches past each side (WIN-16).
+pub fn framed_rect(rect: &str, frame: &str, key: &str) -> String {
+    let Some([l, t, r, b]) = parse_rect(rect) else {
+        return String::new();
+    };
+    let f = parse_rect(frame).unwrap_or_default();
+    let framed = format_rect([l - f[0], t - f[1], r + f[2], b + f[3]]);
+    rect_part(&framed, key).unwrap_or(framed)
 }
 
 /// A computed property of a rectangle, such as its width.
@@ -824,6 +842,7 @@ impl World {
         self.shown.remove(&id);
         self.modes.remove(&id);
         self.iconic.remove(&id);
+        self.scrolled.remove(&id);
         self.selected.retain(|s| *s != id);
         self.files.remove(&id);
         self.live.remove(&id);
@@ -1470,7 +1489,7 @@ impl World {
         let kind = self.get(id).ok_or_else(gone)?.kind;
         if !is_color_prop(kind, &key) {
             return Err(XtError::new(format!(
-                "'the effective {prop}' works for colors and the stackAppearance so far"
+                "'the effective {prop}' works for colors, the rect, and the stackAppearance so far"
             )));
         }
         for owner in self.color_chain(id) {
@@ -1931,6 +1950,72 @@ impl World {
         }
     }
 
+    /// The rect around the visible objects a card or group holds (MSR-2);
+    /// `None` without any. A background isn't a box of its own: what it holds
+    /// is on the card.
+    fn content_rect(&self, id: ObjId) -> Option<[f64; 4]> {
+        let mut around: Option<[f64; 4]> = None;
+        for &child in &self.get(id)?.children {
+            let Some(obj) = self.get(child) else { continue };
+            let hidden = self.get_prop(child, "visible").is_ok_and(|v| v == "false");
+            if hidden || !has_rect(obj.kind) {
+                continue;
+            }
+            let rect = if obj.kind == ObjKind::Background {
+                self.content_rect(child)
+            } else {
+                obj.props.get("rect").and_then(|r| parse_rect(r.text()))
+            };
+            around = match (around, rect) {
+                (Some(a), Some(b)) => Some([
+                    a[0].min(b[0]),
+                    a[1].min(b[1]),
+                    a[2].max(b[2]),
+                    a[3].max(b[3]),
+                ]),
+                (a, b) => a.or(b),
+            };
+        }
+        around
+    }
+
+    /// `the formattedRect` (MSR-2), as observed in OpenXTalk: an empty card's
+    /// is the point at its middle, and a group's has its margins around it.
+    fn formatted_rect(&self, id: ObjId) -> [f64; 4] {
+        let Some([l, t, r, b]) = self.content_rect(id) else {
+            let loc = self.get_prop(id, "loc").unwrap_or_default();
+            let (x, y) = parse_point(&loc).unwrap_or_default();
+            return [x, y, x, y];
+        };
+        if self.get(id).is_some_and(|o| o.kind == ObjKind::Card) {
+            return [l, t, r, b];
+        }
+        let margins = self.get_prop(id, "margins").unwrap_or_default();
+        let m = margins.trim().parse::<f64>().unwrap_or(4.0);
+        [l - m, t - m, r + m, b + m]
+    }
+
+    /// How far a stack's window is scrolled over the card it shows (WIN-15).
+    /// It never goes past the controls that reach outside the window.
+    pub fn scroll_of(&self, stack: ObjId) -> (f64, f64) {
+        let Some(&(x, y)) = self.scrolled.get(&stack) else {
+            return (0.0, 0.0);
+        };
+        let side = |name| {
+            let v = self.get_prop(stack, name).unwrap_or_default();
+            v.parse::<f64>().unwrap_or(0.0)
+        };
+        let [l, t, r, b] = self
+            .shown_card(stack)
+            .and_then(|card| self.content_rect(card))
+            .unwrap_or_default();
+        let within = |at: f64, low: f64, high: f64| at.min(high.max(0.0)).max(low.min(0.0));
+        (
+            within(x, l, r - side("width")),
+            within(y, t, b - side("height")),
+        )
+    }
+
     pub fn is_iconic(&self, stack: ObjId) -> bool {
         self.iconic.contains(&stack)
     }
@@ -2306,6 +2391,20 @@ impl World {
                 let main = self.mainstack(id);
                 return self.get_prop(main, "name");
             }
+            "scroll" if obj.kind == ObjKind::Stack => {
+                let (x, y) = self.scroll_of(id);
+                return Ok(format!("{},{}", format_number(x), format_number(y)));
+            }
+            "formattedrect" | "formattedleft" | "formattedtop" | "formattedwidth"
+            | "formattedheight"
+                if obj.kind == ObjKind::Card || is_group(obj.kind) =>
+            {
+                let rect = format_rect(self.formatted_rect(id));
+                return Ok(match key.trim_start_matches("formatted") {
+                    "rect" => rect,
+                    side => rect_part(&rect, side).unwrap_or_default(),
+                });
+            }
             "substacks" if obj.kind == ObjKind::Stack => {
                 let mut names = Vec::new();
                 for sub in self.substacks(id) {
@@ -2575,6 +2674,27 @@ impl World {
             if on {
                 self.selected.push(id);
             }
+            return Ok(());
+        }
+        if (kind == ObjKind::Card || is_group(kind))
+            && matches!(
+                key.as_str(),
+                "formattedrect" | "formattedleft" | "formattedtop"
+            )
+        {
+            return Err(XtError::new(format!(
+                "The {key} of an object can't be changed"
+            )));
+        }
+        if key == "scroll" && kind == ObjKind::Stack {
+            let to = parse_point(value)
+                .filter(|(x, y)| x.is_finite() && y.is_finite())
+                .ok_or_else(|| XtError::new("Expected two numbers, like 100,80"))?;
+            self.scrolled.insert(id, to);
+            // Kept within the card now, so a later change of size can't bring
+            // back a scroll that was never possible.
+            let kept = self.scroll_of(id);
+            self.scrolled.insert(id, kept);
             return Ok(());
         }
         if key == "iconic" && kind == ObjKind::Stack {

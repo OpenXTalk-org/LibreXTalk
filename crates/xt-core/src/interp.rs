@@ -2944,6 +2944,8 @@ impl Interpreter {
                 } else if let Some(prop) = name.strip_prefix("effective ") {
                     let value = if prop == "stackappearance" {
                         self.effective_appearance(id, host)
+                    } else if crate::objects::is_rect_key(prop) {
+                        self.effective_rect(id, prop, host)?
                     } else {
                         self.effective_color(id, prop, host)?
                     };
@@ -6323,6 +6325,10 @@ impl Interpreter {
                 "rect",
                 Value::from(self.world.get_prop(stack, "rect").unwrap_or_default()),
             );
+            let (x, y) = self.world.scroll_of(stack);
+            if (x, y) != (0.0, 0.0) {
+                window.set("scroll", Value::from(format!("{x},{y}")));
+            }
             window.set("top", Value::from(if i == 0 { "true" } else { "false" }));
             window.set(
                 "visible",
@@ -6718,6 +6724,25 @@ impl Interpreter {
             }
         }
         Some(frame)
+    }
+
+    /// `the effective rect` (WIN-16): a stack's with its window's title bar
+    /// and edges, which whatever draws the window knows; any other object's
+    /// is its rect.
+    fn effective_rect(
+        &self,
+        id: ObjId,
+        prop: &str,
+        host: &mut dyn Host,
+    ) -> Result<String, XtError> {
+        let rect = self.world.get_prop(id, "rect")?;
+        let is_stack = self.world.get(id).map(|o| o.kind) == Some(ObjKind::Stack);
+        let frame = is_stack
+            .then(|| self.world.ref_string(id))
+            .flatten()
+            .and_then(|r| host.host_info(&format!("frame.{r}")))
+            .unwrap_or_default();
+        Ok(crate::objects::framed_rect(&rect, &frame, prop))
     }
 
     /// The color an object actually uses (THM-1, THM-2): the nearest one

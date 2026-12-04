@@ -81,7 +81,8 @@ export class NativeApp {
     return /^([/\\~]|[a-z]:[/\\])/i.test(path);
   }
 
-  /** Where the real window's content is, `x` and `y`, and the `screens`, each
+  /** Where the real window's content is, `x` and `y`, how far its `frame`
+   *  reaches past it on each side, and the `screens`, each
    *  with its `rect` and `working` rect (STA-9). */
   window() {
     return this.#ask("window");

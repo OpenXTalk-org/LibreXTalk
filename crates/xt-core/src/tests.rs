@@ -5361,8 +5361,8 @@ put the effective foreColor of button "Behind"
 }
 
 #[test]
-fn effective_works_only_for_colors_and_the_appearance() {
-    let err = run_err("create button \"B\"\nput the effective rect of button \"B\"");
+fn effective_works_only_for_colors_rects_and_the_appearance() {
+    let err = run_err("create button \"B\"\nput the effective label of button \"B\"");
     assert!(err.message.contains("works for colors"), "{}", err.message);
 }
 
@@ -10806,6 +10806,69 @@ end try"#);
             "0,10,300,210 300,210",
             "0,0,300,200 300 300,200 150,100",
             "A card is as big as its stack: set the width of the stack instead",
+        ]
+    );
+}
+
+#[test]
+fn a_card_says_where_its_controls_are() {
+    // MSR-2 and WIN-16, as observed in OpenXTalk.
+    let out = run(r#"set the rect of this stack to "100,100,400,300"
+put the formattedRect of this card
+create button "a"
+set the rect of btn "a" to "-50,20,30,60"
+create button "b"
+set the rect of btn "b" to "350,250,450,390"
+create button "hidden"
+set the rect of btn "hidden" to "0,0,900,900"
+hide btn "hidden"
+put the formattedRect of this card && the formattedWidth of this card && the formattedHeight of this card && the formattedLeft of this card && the formattedTop of this card
+put the effective rect of this card && the effective rect of btn "a" && the effective width of this stack
+try
+  set the formattedRect of this card to "1,2,3,4"
+catch e
+  put e
+end try"#);
+    assert_eq!(
+        out,
+        [
+            "150,100,150,100",
+            "-50,20,450,390 500 370 -50 20",
+            "0,0,300,200 -50,20,30,60 300",
+            "The formattedrect of an object can't be changed",
+        ]
+    );
+}
+
+#[test]
+fn a_card_scrolls_in_its_window() {
+    // WIN-15: HyperCard's `card window`, never past what is on the card.
+    let out = run(r#"set the rect of this stack to "100,100,300,200"
+create button "b"
+set the rect of btn "b" to "0,0,500,340"
+put the scroll of card window && the rect of the cd window
+set the scroll of card window to 120,50
+put the scroll of this stack
+set the scroll of cd wd to 9999,-20
+put the scroll of card window
+set the width of card window to 400
+put the scroll of card window
+hide btn "b"
+put the scroll of card window
+try
+  set the scroll of card window to 12
+catch e
+  put e
+end try"#);
+    assert_eq!(
+        out,
+        [
+            "0,0 100,100,300,200",
+            "120,50",
+            "300,0",
+            "100,0",
+            "0,0",
+            "Expected two numbers, like 100,80",
         ]
     );
 }

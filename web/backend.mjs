@@ -326,6 +326,7 @@ function buildCard(doc, card, parts, events) {
   const cardEl = doc.createElement("div");
   cardEl.className = "xt-card";
   cardEl.dataset.ref = card.ref;
+  if (card.scroll) cardEl.dataset.scroll = card.scroll;
   cardEl.style.width = `${card.width}px`;
   cardEl.style.height = `${card.height}px`;
   if (card.background) cardEl.style.background = card.background;
@@ -337,13 +338,14 @@ function buildCard(doc, card, parts, events) {
   mouseMessages(cardEl, card.ref, events);
   dropMessages(cardEl, card.ref, events);
   for (const part of parts) cardEl.append(build(doc, part, events));
+  const [sx, sy] = (card.scroll ?? "0,0").split(",").map(Number);
   for (const box of selectedBoxes(parts)) {
     const ants = doc.createElement("div");
     ants.className = "xt-selected";
     ants.setAttribute("aria-hidden", "true");
     Object.assign(ants.style, {
-      left: `${box.left - 2}px`,
-      top: `${box.top - 2}px`,
+      left: `${box.left - sx - 2}px`,
+      top: `${box.top - sy - 2}px`,
       width: `${box.width + 4}px`,
       height: `${box.height + 4}px`,
     });
@@ -396,6 +398,8 @@ export function describeWindows(view) {
       // The rect is the card area: the title bar and a menubar sit above it.
       const above = title + (menubar.length ? MENUBAR_HEIGHT : 0);
       const border = decorations.frame ? BORDER : 0;
+      // The card's point at the window's top left (WIN-15).
+      const [scrollX, scrollY] = String(w.scroll ?? "0,0").split(",").map(Number);
       return {
         ref: w.ref,
         mode,
@@ -412,10 +416,10 @@ export function describeWindows(view) {
           width: content.width + 2 * border,
           height: content.height + above + 2 * border,
         },
-        card: { ref: w.card?.ref ?? "", width: content.width, height: content.height, name: w.card?.props?.name ?? "", ...cardColors(w.card) },
+        card: { ref: w.card?.ref ?? "", width: content.width, height: content.height, name: w.card?.props?.name ?? "", ...(w.scroll ? { scroll: w.scroll } : {}), ...cardColors(w.card) },
         appearance: w.appearance === "dark" ? "dark" : "light",
         menubar,
-        parts: (w.parts ? Object.values(w.parts) : []).map((p) => describePart(p, 0, 0)),
+        parts: (w.parts ? Object.values(w.parts) : []).map((p) => describePart(p, scrollX, scrollY)),
       };
     });
   const rank = (w) => (w.mode === "modal" ? 2 : w.mode === "palette" ? 1 : 0);
@@ -1130,7 +1134,9 @@ let pressedLink = null;
 function cardPoint(el, e) {
   const card = el.closest(".xt-card");
   const r = card ? card.getBoundingClientRect() : { left: 0, top: 0 };
-  return [Math.round(e.clientX - r.left), Math.round(e.clientY - r.top)];
+  // A scrolled window shows the card from another point (WIN-15).
+  const [sx, sy] = (card?.dataset.scroll ?? "0,0").split(",").map(Number);
+  return [Math.round(e.clientX - r.left + sx), Math.round(e.clientY - r.top + sy)];
 }
 
 /**

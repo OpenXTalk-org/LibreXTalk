@@ -77,9 +77,10 @@ fn js_placed(p: Placed) -> String {
         })
         .collect();
     format!(
-        "{{x:{:.0},y:{:.0},screens:[{}]}}",
+        "{{x:{:.0},y:{:.0},frame:{},screens:[{}]}}",
         p.x,
         p.y,
+        rect(p.frame),
         screens.join(",")
     )
 }
@@ -217,6 +218,7 @@ mod tests {
             Some(Placed {
                 x: 10.0,
                 y: 60.4,
+                frame: [0.0, 28.0, 0.0, 0.0],
                 screens: vec![Screen {
                     rect: [0.0, 0.0, 1440.0, 900.0],
                     working: Some([0.0, 25.0, 1440.0, 830.0]),
@@ -258,7 +260,7 @@ mod tests {
         assert_eq!(
             scripts,
             [concat!(
-                r#"window.xtNative?.reply(5,{ok:true,value:{x:10,y:60,"#,
+                r#"window.xtNative?.reply(5,{ok:true,value:{x:10,y:60,frame:"0,28,0,0","#,
                 r#"screens:[{rect:"0,0,1440,900",working:"0,25,1440,830"}]}})"#
             )]
         );

@@ -4650,6 +4650,15 @@ impl Parser {
         if self.is_word("the") && current(self, 1) {
             self.pos += 1;
         }
+        // `card window`, `the cd window`: HyperCard's name for the window the
+        // card is in (WIN-15).
+        let the = usize::from(self.is_word("the"));
+        if matches!(self.object_kind_at(the), Some((ObjKind::Card, false)))
+            && (self.is_word_at(the + 1, "window") || self.is_word_at(the + 1, "wd"))
+        {
+            self.pos += the + 2;
+            return Ok(Some(ObjSpec::This(ObjKind::Stack, None)));
+        }
         // `this card`, `this stack`, `this background`
         if self.is_word("this") || current(self, 0) {
             if let Some((kind, false)) = self.object_kind_at(1) {

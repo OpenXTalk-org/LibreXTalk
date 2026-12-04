@@ -70,6 +70,9 @@ pub struct Screen {
 pub struct Placed {
     pub x: f64,
     pub y: f64,
+    /// How far the title bar and edges reach past the content: left, top,
+    /// right, and bottom (WIN-16).
+    pub frame: [f64; 4],
     pub screens: Vec<Screen>,
 }
 
