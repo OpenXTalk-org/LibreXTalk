@@ -41,7 +41,47 @@ pub fn spans(text: &str, kind: ChunkKind, delim: &str) -> Vec<(usize, usize)> {
         ChunkKind::Line => split_spans(text, "\n"),
         ChunkKind::Item => split_spans(text, delim),
         ChunkKind::Word => word_spans(text),
+        ChunkKind::Token => token_spans(text),
     }
+}
+
+/// The tokens of a line of script (CHK-17), as observed in OpenXTalk: words,
+/// symbols, and quoted text without its quotes. Comments are left out.
+fn token_spans(text: &str) -> Vec<(usize, usize)> {
+    const ALONE: &str = "+-=*/[](){}<>,&";
+    let mut out = Vec::new();
+    let mut i = 0;
+    while let Some(c) = text[i..].chars().next() {
+        let rest = &text[i..];
+        let end = |found: Option<usize>, after: usize| found.map_or(text.len(), |n| i + n + after);
+        if c.is_whitespace() || c == ';' {
+            i += c.len_utf8();
+        } else if rest.starts_with("--") {
+            i = end(rest.find('\n'), 0);
+        } else if rest.starts_with("/*") {
+            i = end(rest.find("*/"), 2);
+        } else if c == '"' {
+            match rest[1..].find(['"', '\n']) {
+                Some(n) if rest[1 + n..].starts_with('"') => {
+                    out.push((i + 1, i + 1 + n));
+                    i += n + 2;
+                }
+                // No closing quote: nothing more on this line.
+                found => i = end(found, 1),
+            }
+        } else if ALONE.contains(c) {
+            let two = ["<=", ">=", "<>", "&&"].iter().any(|t| rest.starts_with(t));
+            let n = if two { 2 } else { 1 };
+            out.push((i, i + n));
+            i += n;
+        } else {
+            let ends = |c: char| c.is_whitespace() || c == ';' || c == '"' || ALONE.contains(c);
+            let n = rest.find(ends).unwrap_or(rest.len());
+            out.push((i, i + n));
+            i += n;
+        }
+    }
+    out
 }
 
 fn split_spans(text: &str, sep: &str) -> Vec<(usize, usize)> {
@@ -178,6 +218,7 @@ fn kind_name(kind: ChunkKind) -> &'static str {
         ChunkKind::Char => "character",
         ChunkKind::Byte => "byte",
         ChunkKind::Word => "word",
+        ChunkKind::Token => "token",
         ChunkKind::Item => "item",
         ChunkKind::Line => "line",
     }

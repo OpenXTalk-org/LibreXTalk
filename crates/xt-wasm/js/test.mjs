@@ -116,7 +116,7 @@ test("a stack saved by the page opens again", async () => {
     [
       'open stack "web.xtstack.html"',
       "put the short name of this stack",
-      "put button 1",
+      "put the name of button 1",
       "try",
       '  open stack "missing.xtstack.html"',
       "catch err",
@@ -127,7 +127,7 @@ test("a stack saved by the page opens again", async () => {
   );
   assert.deepEqual(out, [
     "Web",
-    "button id 3 of stack id 2",
+    'button "Go"',
     "caught: No such file: missing.xtstack.html",
   ]);
 });

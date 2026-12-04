@@ -24,17 +24,18 @@ button <n> of <object>
 
 ## Description
 
-By name, a button is also found inside the card's groups and on its background, nearest first. Numbers and counts mean the card's own parts. Asked of a stack (`button 1 of stack "Tools"`), a button is on that stack's current card, as in LiveCode (OBJ-25); this holds for every kind of control.
+Names, numbers, and counts take every button on the card in layer order, with those in groups and backgrounds (OBJ-34). A button's value is its `text`, which is its menu's items, one per line, and `put` changes it as it does a field's (BTN-3). Asked of a stack (`button 1 of stack "Tools"`), a button is on that stack's current card, as in LiveCode (OBJ-25); this holds for every kind of control.
 
 ## Examples
 
 ```xtalk
-create button "OK"
-put button "OK"
+create button "Edit"
+put "Cut" & return & "Copy" into button "Edit"
+put line 2 of button "Edit"
 ```
 
 ```output
-button id 3 of stack id 1
+Copy
 ```
 
 ## Related

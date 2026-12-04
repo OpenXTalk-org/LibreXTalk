@@ -134,8 +134,12 @@ fn lex_line(
         } else if c == '"' {
             i += 1;
             let body_start = i;
+            // In `format("say \"hi\"")`, and only there, `\"` is a quotation
+            // mark (FMT-1), as observed in OpenXTalk.
+            let in_format = matches!(tokens[..], [.., Token { kind: TokenKind::Word(ref w), .. }, Token { kind: TokenKind::Op(ref o), .. }]
+                if w.eq_ignore_ascii_case("format") && o == "(");
             while i < chars.len() && chars[i] != '"' {
-                i += 1;
+                i += if in_format && chars[i] == '\\' { 2 } else { 1 };
             }
             if i >= chars.len() {
                 return Err(XtError::at(
