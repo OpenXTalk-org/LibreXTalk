@@ -675,6 +675,23 @@ pub enum StmtKind {
         point: Option<bool>,
     },
     /// `select button 1 and button 2` (SEL-8).
+    /// `group button 1 and button 2`; none: what is selected (GRP-1)
+    Group(Vec<ObjSpec>),
+    /// `ungroup group 1`; none: what is selected (GRP-2)
+    Ungroup(Option<ObjSpec>),
+    /// `clone invisible button 1 as "x"` (CPY-1)
+    CloneObj {
+        object: ObjSpec,
+        invisible: bool,
+        name: Option<Expr>,
+    },
+    /// `copy button 1`, `copy button 1 to card 2`, `cut button 1` (CPY-2, CPY-3)
+    CopyObj {
+        object: Option<ObjSpec>,
+        to: Option<ObjSpec>,
+        cut: bool,
+    },
+    Paste,
     SelectObjects(Vec<ObjSpec>),
     /// Several statements from one line, such as `show button 1 at 10,10`
     /// (OBJ-24).

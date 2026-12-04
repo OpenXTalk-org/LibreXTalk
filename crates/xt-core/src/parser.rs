@@ -2619,12 +2619,57 @@ impl Parser {
             // its own `on select`.
             "select" if !self.is_line_end_at(1) && !defines_command(&self.tokens, "select") => {
                 self.pos += 1;
-                let mut objects = vec![self.parse_object_operand()?];
-                while self.is_word("and") {
+                Ok(StmtKind::SelectObjects(self.parse_objects()?))
+            }
+            // `group button 1 and button 2`, `ungroup group 1`: without an
+            // object, what is selected (GRP-1, GRP-2).
+            "group" if !defines_command(&self.tokens, "group") => {
+                self.pos += 1;
+                Ok(StmtKind::Group(if self.is_line_end() {
+                    Vec::new()
+                } else {
+                    self.parse_objects()?
+                }))
+            }
+            "ungroup" if !defines_command(&self.tokens, "ungroup") => {
+                self.pos += 1;
+                Ok(StmtKind::Ungroup(self.parse_object_if_any()?))
+            }
+            "clone" if !self.is_line_end_at(1) && !defines_command(&self.tokens, "clone") => {
+                self.pos += 1;
+                let invisible = self.is_word("invisible");
+                self.pos += usize::from(invisible);
+                let object = self.parse_object_operand()?;
+                let name = if self.is_word("as") {
                     self.pos += 1;
-                    objects.push(self.parse_object_operand()?);
+                    Some(self.parse_expr()?)
+                } else {
+                    None
+                };
+                Ok(StmtKind::CloneObj {
+                    object,
+                    invisible,
+                    name,
+                })
+            }
+            word @ ("copy" | "cut") if !defines_command(&self.tokens, word) => {
+                let cut = word == "cut";
+                self.pos += 1;
+                if self.is_word("text") || self.word_at(0).and_then(chunk_kind_of).is_some() {
+                    return Err(self.err_here("libreXTalk can't copy text yet, only objects"));
                 }
-                Ok(StmtKind::SelectObjects(objects))
+                let object = self.parse_object_if_any()?;
+                let to = if !cut && self.is_word("to") {
+                    self.pos += 1;
+                    Some(self.parse_object_operand()?)
+                } else {
+                    None
+                };
+                Ok(StmtKind::CopyObj { object, to, cut })
+            }
+            "paste" if self.is_line_end_at(1) && !defines_command(&self.tokens, "paste") => {
+                self.pos += 1;
+                Ok(StmtKind::Paste)
             }
             // `focus on field 1`, `focus field 1`, `focus on nothing`
             // (SEL-5). Only with an object or `nothing` next, so a handler
@@ -4528,6 +4573,23 @@ impl Parser {
     }
 
     /// After `of` or `to`: an object, or any expression that holds a reference.
+    /// `button 1 and button 2`
+    fn parse_objects(&mut self) -> Result<Vec<ObjSpec>, XtError> {
+        let mut objects = vec![self.parse_object_operand()?];
+        while self.is_word("and") {
+            self.pos += 1;
+            objects.push(self.parse_object_operand()?);
+        }
+        Ok(objects)
+    }
+
+    fn parse_object_if_any(&mut self) -> Result<Option<ObjSpec>, XtError> {
+        if self.is_line_end() {
+            return Ok(None);
+        }
+        self.parse_object_operand().map(Some)
+    }
+
     /// What `find` and `mark cards by finding` look for: how, the text, and
     /// the field to look in.
     fn parse_finding(&mut self) -> Result<(FindMode, Expr, Option<ObjSpec>), XtError> {
@@ -5213,6 +5275,7 @@ impl Parser {
                 | "dragdestination"
                 | "tool"
                 | "stacksinuse"
+                | "clipboard"
                 | "frontscripts"
                 | "backscripts"
                 | "mouseloc"

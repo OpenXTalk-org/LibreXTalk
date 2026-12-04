@@ -1070,6 +1070,8 @@ pub struct Interpreter {
     /// Stacks in use as libraries (LIB-7), in the order they were added.
     using: Vec<ObjId>,
     /// Scripts put before and after everything else on the path (LIB-8).
+    /// What `copy` and `cut` put aside for `paste` (CPY-3).
+    copied: Vec<crate::objects::Copied>,
     front_scripts: Vec<ObjId>,
     back_scripts: Vec<ObjId>,
     /// `the tool` (TL-1): there are no editing tools yet, so it is only
@@ -1197,6 +1199,7 @@ impl Interpreter {
             granted: Vec::new(),
             probing: false,
             using: Vec::new(),
+            copied: Vec::new(),
             front_scripts: Vec::new(),
             back_scripts: Vec::new(),
             tool: "browse tool".to_string(),
@@ -1642,6 +1645,13 @@ impl Interpreter {
                         .filter_map(|s| self.world.name_form(*s, "long id"))
                         .collect();
                     self.push(ids.join("\n"));
+                }
+                "clipboard" => {
+                    self.push(if self.copied.is_empty() {
+                        "empty"
+                    } else {
+                        "objects"
+                    });
                 }
                 "stacksinuse" => {
                     let names: Vec<String> = self
@@ -3320,28 +3330,124 @@ impl Interpreter {
                 self.push_borrowing_frame(handler, false)?;
             }
             Op::SelectObjects(count) => {
-                let mut objects = Vec::new();
-                for _ in 0..count {
-                    let reference = self.pop()?;
-                    // Several lines, as the selectedObjects gives them.
-                    for line in reference.lines().rev().filter(|l| !l.trim().is_empty()) {
-                        let id = self.world.lookup_ref(line)?;
-                        let kind = self.world.get(id).map(|o| o.kind);
-                        if !kind.is_some_and(crate::objects::is_control) {
-                            return Err(XtError::new(format!(
-                                "Only controls can be selected, not {}",
-                                self.world.name_form(id, "name").unwrap_or_default()
-                            )));
-                        }
-                        if !objects.contains(&id) {
-                            objects.push(id);
-                        }
-                    }
+                let objects = self.pop_objects(count)?;
+                let control = |id: &ObjId| matches!(self.world.get(*id), Some(o) if crate::objects::is_control(o.kind));
+                if let Some(id) = objects.iter().find(|id| !control(id)) {
+                    return Err(XtError::new(format!(
+                        "Only controls can be selected, not {}",
+                        self.world.name_form(*id, "name").unwrap_or_default()
+                    )));
                 }
-                objects.reverse();
                 self.selection = None;
                 self.selection_seq += 1;
                 self.select_objects(objects)?;
+            }
+            Op::Group(count) => {
+                let objects = match count {
+                    0 => self.world.selected.clone(),
+                    _ => self.pop_objects(count)?,
+                };
+                let group = self.world.group(&objects)?;
+                let text = self.world.name_form(group, "long id");
+                self.write_var("it", text.unwrap_or_default());
+                if count == 0 {
+                    self.select_objects(vec![group])?;
+                }
+            }
+            Op::Ungroup { given } => {
+                let groups = if given {
+                    self.pop_objects(1)?
+                } else {
+                    self.world.selected.clone()
+                };
+                let mut parts = Vec::new();
+                for group in groups {
+                    parts.extend(self.world.ungroup(group)?);
+                }
+                if !given {
+                    self.select_objects(parts)?;
+                }
+            }
+            Op::CloneObj { invisible, named } => {
+                let name = if named { Some(self.pop()?) } else { None };
+                let reference = self.pop()?;
+                let id = self.world.lookup_ref(&reference)?;
+                let clone = self.clone_object(id)?;
+                if let Some(name) = name {
+                    self.world.set_prop(clone, "name", &name)?;
+                }
+                if invisible {
+                    self.world.set_prop(clone, "visible", "false")?;
+                }
+                let text = self.world.name_form(clone, "long id");
+                self.write_var("it", text.unwrap_or_default());
+                // A card or a stack is shown, as a new one is.
+                let shown = match self.world.get(clone).map(|o| o.kind) {
+                    Some(ObjKind::Card) => true,
+                    Some(ObjKind::Stack) => !invisible,
+                    _ => false,
+                };
+                let messages = if shown {
+                    self.go_to(clone)?
+                } else {
+                    String::new()
+                };
+                self.push(messages);
+            }
+            Op::CopyObj { given, to, cut } => {
+                let to = if to { Some(self.pop()?) } else { None };
+                let objects = if given {
+                    self.pop_objects(1)?
+                } else {
+                    self.world.selected.clone()
+                };
+                if objects.is_empty() {
+                    return Err(XtError::new(
+                        "No objects are selected, and libreXTalk can't copy text yet",
+                    ));
+                }
+                let mut copied = Vec::new();
+                for &id in &objects {
+                    copied.push(self.world.copied(id)?);
+                }
+                if let Some(to) = to {
+                    let to = self.world.lookup_ref(&to)?;
+                    let mut made = Vec::new();
+                    for c in &copied {
+                        let id = self.add_copy(c, to)?;
+                        made.extend(self.world.name_form(id, "long id"));
+                    }
+                    self.write_var("it", made.join("\n"));
+                } else {
+                    for id in objects {
+                        // A group cut before it takes its controls with it.
+                        if cut && self.world.get(id).is_some() {
+                            self.delete_object(id)?;
+                        }
+                    }
+                    self.copied = copied;
+                }
+            }
+            Op::Paste => {
+                let (mut controls, mut messages) = (Vec::new(), String::new());
+                for c in self.copied.clone() {
+                    let place = if c.is_card() {
+                        self.world.current_stack
+                    } else {
+                        self.world.current_card
+                    };
+                    let place = place.ok_or_else(|| XtError::new("There is no current card"))?;
+                    let id = self.add_copy(&c, place)?;
+                    if c.is_card() {
+                        messages = self.go_to(id)?;
+                    } else {
+                        controls.push(id);
+                    }
+                }
+                self.push(messages);
+                if !controls.is_empty() {
+                    self.select_objects(controls)?;
+                }
             }
             Op::Select(what) => {
                 let Some((kind, has_to, point)) = what else {
@@ -4497,6 +4603,84 @@ impl Interpreter {
         let mut names: Vec<String> = self.natives.values().map(|(n, _)| n.clone()).collect();
         names.sort_by_key(|n| n.to_lowercase());
         names
+    }
+
+    /// Pop references to objects, in the order they were written. One may
+    /// have several lines, as the selectedObjects gives them.
+    fn pop_objects(&mut self, count: usize) -> Result<Vec<ObjId>, XtError> {
+        let mut objects = Vec::new();
+        for _ in 0..count {
+            let reference = self.pop()?;
+            if reference.trim().is_empty() {
+                // The same error as for any other missing object.
+                self.world.lookup_ref(&reference)?;
+            }
+            for line in reference.lines().rev().filter(|l| !l.trim().is_empty()) {
+                let id = self.world.lookup_ref(line)?;
+                if !objects.contains(&id) {
+                    objects.push(id);
+                }
+            }
+        }
+        objects.reverse();
+        Ok(objects)
+    }
+
+    /// Put a copy of an object on a card, in a group, or in a stack (CPY-2).
+    fn add_copy(
+        &mut self,
+        copied: &crate::objects::Copied,
+        place: ObjId,
+    ) -> Result<ObjId, XtError> {
+        let (id, scripts) = self.world.add_copy(copied, place)?;
+        for (object, text) in scripts {
+            // A script that doesn't run is kept as text, as in an imported
+            // stack (OXT-6, OXT-15): the original was like that too.
+            if self.set_script(object, &text).is_err() {
+                let _ = self.set_script(object, &handlers_only(&text));
+                if let Some(o) = self.world.get_mut(object) {
+                    o.props.insert("script".to_string(), Value::from(text));
+                }
+            }
+        }
+        Ok(id)
+    }
+
+    /// `clone` (CPY-1). A control's copy is 32 pixels down and to the right.
+    fn clone_object(&mut self, id: ObjId) -> Result<ObjId, XtError> {
+        let (kind, parent) = match self.world.get(id) {
+            Some(o) => (o.kind, o.parent),
+            None => return Err(object_gone()),
+        };
+        if kind == ObjKind::Stack {
+            let mut tree = self.world.export(id)?;
+            tree.children
+                .retain(|c| !c.kind.eq_ignore_ascii_case("stack"));
+            let clone = self.add_stack(&tree)?;
+            let name = self.world.get_prop(id, "name")?;
+            self.world
+                .set_prop(clone, "name", &format!("Copy of {name}"))?;
+            return Ok(clone);
+        }
+        let copied = self.world.copied(id)?;
+        if copied.is_card() {
+            return self.add_copy(&copied, parent.ok_or_else(object_gone)?);
+        }
+        let in_group = parent.filter(|p| {
+            self.world
+                .get(*p)
+                .is_some_and(|o| crate::objects::is_group(o.kind))
+        });
+        let place = in_group
+            .or(self.world.current_card)
+            .ok_or_else(|| XtError::new("There is no current card"))?;
+        let clone = self.add_copy(&copied, place)?;
+        for side in ["left", "top"] {
+            let at = self.world.get_prop(clone, side)?.parse().unwrap_or(0.0);
+            self.world
+                .set_prop(clone, side, &format_number(at + 32.0))?;
+        }
+        Ok(clone)
     }
 
     /// Select these objects and no others (SEL-8).
