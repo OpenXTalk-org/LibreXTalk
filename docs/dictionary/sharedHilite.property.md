@@ -25,6 +25,7 @@ set the sharedHilite of <object> to <value>
 ## Examples
 
 ```xtalk
+create background
 create button "B" in this background
 put the sharedHilite of button "B"
 ```

@@ -132,7 +132,7 @@ test("a menubar menu opens and its item sends menuPick", { skip }, async () => {
   const page = await pageWith(`
 create menu "Fun"
 put "Hello,Bye" into menu "Fun"
-set the script of button "Fun" of group "Menubar" of this background to "on menuPick p; put picked && p; end menuPick"
+set the script of button "Fun" of group "Menubar" to "on menuPick p; put picked && p; end menuPick"
 `);
   await page.click({ selector: ".xt-menubar-item", text: "Fun" });
   await page.click({ selector: ".xt-menu-item", text: "Bye" });

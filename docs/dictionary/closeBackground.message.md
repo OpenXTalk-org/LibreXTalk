@@ -23,12 +23,13 @@ end closeBackground
 
 ## Description
 
-The parameter is the background's id. It comes after `closeCard`.
+Only cards with a background get it, once for each one that changes (OBJ-33). The parameter is the background's id. It comes after `closeCard`.
 
 ## Examples
 
 ```xtalk
 create stack "Other"
+create background "Frame"
 set the script of background 1 of stack "Other" to "on closeBackground; put bye; end closeBackground"
 close stack "Other"
 ```

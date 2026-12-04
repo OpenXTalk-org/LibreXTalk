@@ -32,6 +32,7 @@ set the HCAddressing of <stack> to <value>
 ## Examples
 
 ```xtalk
+create background
 create field "On card"
 create field "On background" in this background
 put the short name of field 1

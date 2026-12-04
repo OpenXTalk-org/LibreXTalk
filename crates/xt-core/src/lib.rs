@@ -42,7 +42,7 @@ pub use interp::{
     Pending, ProcessCall, ProcessRequest, ReadAmount, SocketCall, SocketRequest, Sound, Status,
     StreamReply, Warning,
 };
-pub use objects::PartNode;
+pub use objects::{PartNode, PLACED};
 
 /// The names the engine knows, for documentation checks (DIC-2).
 pub mod names {

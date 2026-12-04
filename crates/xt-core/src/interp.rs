@@ -2771,12 +2771,12 @@ impl Interpreter {
                     ObjKind::Background => self
                         .world
                         .current_card
-                        .and_then(|c| self.world.get(c))
-                        .and_then(|o| o.background),
+                        .and_then(|c| self.world.backgrounds(c).first().copied()),
                     _ => None,
                 };
-                let id = id.ok_or_else(|| {
-                    XtError::new(format!("There is no current {}", kind_name(kind)))
+                let id = id.ok_or_else(|| match kind {
+                    ObjKind::Background => XtError::new("This card has no background"),
+                    _ => XtError::new(format!("There is no current {}", kind_name(kind))),
                 })?;
                 let text = self.world.ref_string(id).unwrap_or_default();
                 self.push(text);
@@ -2791,9 +2791,9 @@ impl Interpreter {
                     .stack_of(owner)
                     .and_then(|s| self.world.shown_card(s));
                 let id = match kind {
-                    ObjKind::Background => card
-                        .and_then(|c| self.world.get(c))
-                        .and_then(|o| o.background),
+                    ObjKind::Background => {
+                        card.and_then(|c| self.world.backgrounds(c).first().copied())
+                    }
                     _ => card,
                 };
                 let id = id.ok_or_else(|| {
@@ -2977,10 +2977,10 @@ impl Interpreter {
                 } else {
                     let parent = self.container_for(kind, container)?;
                     let layer = self.layer_meant(kind, parent, layer);
-                    let mut list = match self.layer_holder(parent, layer) {
-                        Some(holder) => self.world.children_of_kind(holder, kind),
-                        None => Vec::new(),
-                    };
+                    let mut list = Vec::new();
+                    for holder in self.layer_holders(parent, layer) {
+                        list.extend(self.world.children_of_kind(holder, kind));
+                    }
                     if let Some(p) = &part {
                         list.retain(|c| self.world.is_part(*c, p));
                     }
@@ -3002,6 +3002,32 @@ impl Interpreter {
                 };
                 let text = self.world.ref_string(created).unwrap_or_default();
                 self.write_var("it", text);
+            }
+            // `place` and `remove` (OBJ-33)
+            Op::PlaceGroup { on } => {
+                let card = self.pop()?;
+                let card = self.world.lookup_ref(&card)?;
+                let group = self.pop()?;
+                let group = self.world.lookup_ref(&group)?;
+                let kind = |id| self.world.get(id).map(|o| o.kind);
+                if !kind(group).is_some_and(crate::objects::is_group)
+                    || kind(card) != Some(ObjKind::Card)
+                {
+                    return Err(XtError::new(
+                        "Only a group can be placed on a card or removed",
+                    ));
+                }
+                if self.world.stack_of(group) != self.world.stack_of(card) {
+                    return Err(XtError::new(
+                        "The group and the card must be in the same stack",
+                    ));
+                }
+                self.world.set_shared(group, true)?;
+                if on {
+                    self.world.place(group, card);
+                } else {
+                    self.world.unplace(group, card);
+                }
             }
             Op::DeleteObj => {
                 let text = self.pop()?;
@@ -4454,11 +4480,11 @@ impl Interpreter {
         })
     }
 
-    /// The object that holds the controls of a card's layer.
-    fn layer_holder(&self, parent: ObjId, layer: Option<ObjKind>) -> Option<ObjId> {
+    /// The objects that hold the controls of a card's layer.
+    fn layer_holders(&self, parent: ObjId, layer: Option<ObjKind>) -> Vec<ObjId> {
         match layer {
-            Some(ObjKind::Background) => self.world.get(parent)?.background,
-            _ => Some(parent),
+            Some(ObjKind::Background) => self.world.backgrounds(parent),
+            _ => vec![parent],
         }
     }
 
@@ -4500,23 +4526,23 @@ impl Interpreter {
                 .ok_or_else(|| XtError::new(format!("There is no {called} id {n}")));
         }
 
-        let (list, parent): (Vec<ObjId>, Option<ObjId>) = if kind == ObjKind::Stack {
-            (self.world.stacks.clone(), None)
+        let (list, holders) = if kind == ObjKind::Stack {
+            (self.world.stacks.clone(), Vec::new())
         } else {
             let parent = self.container_for(kind, container)?;
             layer = self.layer_meant(kind, parent, layer);
             if let Some(l) = layer {
                 called = format!("{} {called}", kind_name(l));
             }
-            let holder = self.layer_holder(parent, layer);
-            let mut list = match holder {
-                Some(h) => self.world.children_of_kind(h, kind),
-                None => Vec::new(),
-            };
+            let holders = self.layer_holders(parent, layer);
+            let mut list = Vec::new();
+            for holder in &holders {
+                list.extend(self.world.children_of_kind(*holder, kind));
+            }
             if let Some(p) = part {
                 list.retain(|c| self.world.is_part(*c, p));
             }
-            (list, holder)
+            (list, holders)
         };
         let n = list.len();
         let mut describe = String::new();
@@ -4538,9 +4564,9 @@ impl Interpreter {
                     self.world.first_named(&list, &text).or_else(|| {
                         // A card control isn't on the background (OBJ-30).
                         let background = layer != Some(ObjKind::Card);
-                        parent.and_then(|p| {
+                        holders.iter().find_map(|p| {
                             self.world
-                                .find_named_within_part(p, kind, &text, part, background)
+                                .find_named_within_part(*p, kind, &text, part, background)
                         })
                     })
                 }
@@ -4572,8 +4598,7 @@ impl Interpreter {
                     ObjKind::Background => self
                         .world
                         .current_card
-                        .and_then(|c| self.world.get(c))
-                        .and_then(|o| o.background),
+                        .and_then(|c| self.world.backgrounds(c).first().copied()),
                     _ => {
                         return Err(XtError::new(
                             "Only stacks, backgrounds, and cards can be next or previous",
@@ -4637,27 +4662,20 @@ impl Interpreter {
                         with_article(kind_name(kind))
                     )));
                 }
+                // A new card gets the backgrounds of the card its stack shows.
+                let shown = self.world.shown_card(stack);
                 let created = self.world.create(kind, name, Some(stack));
                 if kind == ObjKind::Card {
-                    // A new card uses the background of the current card, or
-                    // else the first background of its stack.
-                    let background = self
-                        .world
-                        .current_card
-                        .filter(|c| self.world.stack_of(*c) == Some(stack))
-                        .and_then(|c| self.world.get(c))
-                        .and_then(|o| o.background)
-                        .or_else(|| {
-                            self.world
-                                .children_of_kind(stack, ObjKind::Background)
-                                .first()
-                                .copied()
-                        });
-                    if let Some(obj) = self.world.get_mut(created) {
-                        obj.background = background;
+                    for background in shown.map(|c| self.world.backgrounds(c)).unwrap_or_default() {
+                        self.world.place(background, created);
                     }
                     if Some(stack) == self.world.current_stack {
                         self.world.show(created);
+                    }
+                } else if kind == ObjKind::Background {
+                    // And a new background goes on that card (OBJ-33).
+                    if let Some(card) = shown {
+                        self.world.place(created, card);
                     }
                 }
                 Ok(created)
@@ -4729,20 +4747,6 @@ impl Interpreter {
                     }
                 }
             }
-            ObjKind::Background => {
-                let stack = parent.ok_or_else(object_gone)?;
-                let in_use = self
-                    .world
-                    .children_of_kind(stack, ObjKind::Card)
-                    .iter()
-                    .any(|c| self.world.get(*c).is_some_and(|o| o.background == Some(id)));
-                if in_use {
-                    return Err(XtError::new(
-                        "Can't delete a background that cards are using",
-                    ));
-                }
-                self.world.delete(id);
-            }
             _ => self.world.delete(id),
         }
         Ok(())
@@ -4786,39 +4790,41 @@ impl Interpreter {
             return Ok(String::new());
         }
         let opens = before.is_none();
-        let turns = before.and_then(|c| self.background_id(c)) != self.background_id(new_card);
+        let left = before
+            .map(|c| self.world.backgrounds(c))
+            .unwrap_or_default();
+        let entered = self.world.backgrounds(new_card);
+        // The ids of the backgrounds in one list and not in the other.
+        let only_in = |these: &[ObjId], those: &[ObjId]| -> Vec<i64> {
+            let these = these.iter().filter(|b| !those.contains(b));
+            these
+                .filter_map(|b| self.world.get(*b))
+                .map(|o| o.id)
+                .collect()
+        };
+        let (closing, opening) = (only_in(&left, &entered), only_in(&entered, &left));
         let mut messages = String::new();
-        let mut add = |name: &str, card: ObjId, about_background: bool| {
+        let mut add = |name: &str, card: ObjId, background: Option<i64>| {
             let reference = self.world.ref_string(card).unwrap_or_default();
-            let background = self.background_id(card).filter(|_| about_background);
             let background = background.map(|id| id.to_string()).unwrap_or_default();
             messages.push_str(&format!("{name}\t{reference}\t{background}\n"));
         };
         if let Some(old) = before {
-            add("closeCard", old, false);
-            if turns {
-                add("closeBackground", old, true);
+            add("closeCard", old, None);
+            for id in closing {
+                add("closeBackground", old, Some(id));
             }
         }
-        for (name, sent, about_background) in [
-            ("preOpenStack", opens, false),
-            ("preOpenBackground", turns, true),
-            ("preOpenCard", true, false),
-            ("openStack", opens, false),
-            ("openBackground", turns, true),
-            ("openCard", true, false),
-        ] {
-            if sent {
-                add(name, new_card, about_background);
+        for prefix in ["preOpen", "open"] {
+            if opens {
+                add(&format!("{prefix}Stack"), new_card, None);
             }
+            for id in &opening {
+                add(&format!("{prefix}Background"), new_card, Some(*id));
+            }
+            add(&format!("{prefix}Card"), new_card, None);
         }
         Ok(messages)
-    }
-
-    /// The id, in its stack, of a card's background.
-    fn background_id(&self, card: ObjId) -> Option<i64> {
-        let background = self.world.get(card)?.background?;
-        self.world.get(background).map(|o| o.id)
     }
 
     // ----- host calls that finish now or later (HST-1 to HST-3) -------------
@@ -5433,15 +5439,12 @@ impl Interpreter {
             {
                 match world.get(child).map(|o| o.kind) {
                     Some(ObjKind::Field) => out.push(child),
-                    Some(ObjKind::Group) => walk(world, child, out),
+                    Some(ObjKind::Group | ObjKind::Background) => walk(world, child, out),
                     _ => {}
                 }
             }
         }
         let mut out = Vec::new();
-        if let Some(bg) = self.world.get(card).and_then(|c| c.background) {
-            walk(&self.world, bg, &mut out);
-        }
         walk(&self.world, card, &mut out);
         out
     }
@@ -5854,12 +5857,12 @@ impl Interpreter {
             name = "Menubar".to_string();
             self.world.set_prop(stack, "menubar", &name)?;
         }
-        let holder = self
-            .world
-            .get(card)
-            .and_then(|c| c.background)
-            .unwrap_or(card);
-        Ok(self.world.create(ObjKind::Group, &name, Some(holder)))
+        // A background of its own on every card, so each shows the menus.
+        let group = self.world.create(ObjKind::Background, &name, Some(stack));
+        for card in self.world.children_of_kind(stack, ObjKind::Card) {
+            self.world.place(group, card);
+        }
+        Ok(group)
     }
 
     /// The line index (from 0) of an item, enabled or not, by its number
@@ -6002,7 +6005,8 @@ impl Interpreter {
         }
         // Frames run last-pushed first. No handler is fine.
         let _ = self.send_message(card, "closeStack", true);
-        if let Some(id) = self.background_id(card) {
+        for background in self.world.backgrounds(card).into_iter().rev() {
+            let id = self.world.get(background).map(|o| o.id).unwrap_or_default();
             let id = vec![Value::from(id.to_string())];
             let _ = self.send_message_args(card, "closeBackground", id, true);
         }
@@ -6156,8 +6160,8 @@ impl Interpreter {
         if name.is_empty() {
             return None;
         }
-        let background = self.world.get(card).and_then(|c| c.background);
-        background
+        let backgrounds = self.world.backgrounds(card);
+        backgrounds
             .into_iter()
             .chain([card])
             .flat_map(|holder| self.world.children_of_kind(holder, ObjKind::Group))
@@ -6181,17 +6185,24 @@ impl Interpreter {
         dark: &Look,
     ) -> Result<Value, XtError> {
         let mut parts = Vec::new();
-        let background = self.world.get(card).and_then(|c| c.background);
-        for holder in background.into_iter().chain([card]) {
-            let children = self
-                .world
-                .get(holder)
+        let children = |id| {
+            self.world
+                .get(id)
                 .map(|o| o.children.clone())
-                .unwrap_or_default();
-            for child in children {
-                if Some(child) != except {
-                    parts.push(self.view_of(child, true, dark)?);
-                }
+                .unwrap_or_default()
+        };
+        for child in children(card) {
+            // A background isn't a box of its own: its parts are on the card.
+            let background = self.world.get(child).map(|o| o.kind) == Some(ObjKind::Background);
+            let shown = if !background {
+                vec![child]
+            } else if self.world.get_prop(child, "visible")? == "false" || Some(child) == except {
+                continue;
+            } else {
+                children(child)
+            };
+            for part in shown.into_iter().filter(|p| Some(*p) != except) {
+                parts.push(self.view_of(part, true, dark)?);
             }
         }
         Ok(Value::from(Array::from_list(parts)))

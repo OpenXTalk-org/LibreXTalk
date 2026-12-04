@@ -114,7 +114,8 @@ set the borderColor of group "Boxed" to "#00FF00"
 test("background parts come first, behind the card's", async () => {
   const { e } = await engineWith(`
 create button "Front"
-create button "Back" in this background
+create background "Frame"
+create button "Back" in background "Frame"
 `);
   const names = describeView(e.view()).parts.map((p) => p.name);
   assert.deepEqual(names, ["Back", "Front"]);

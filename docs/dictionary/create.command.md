@@ -34,13 +34,14 @@ create folder <path>
 ```xtalk
 create button "OK"
 put it
-create field "Notes" in this background
+create background "Frame"
+create field "Notes" in background "Frame"
 put the owner of field "Notes"
 ```
 
 ```output
 button id 3 of stack id 1
-background id 1 of stack id 1
+background id 4 of stack id 1
 ```
 
 ## Related

@@ -1,6 +1,6 @@
 # Backgrounds as groups (design draft)
 
-Status: **accepted, 2026-12-04; nothing built yet.** The maintainer's point: MetaCard, LiveCode, and OpenXTalk use groups to provide backgrounds for HyperCard compatibility. This draft moves libreXTalk to that model. Sources: OXT-Beyond's dictionary (`backgroundBehavior`, `sharedBehavior`, `sharedText`, `place`, `remove`) and the observations in CLEANROOM.md (WIN-12, WIN-13).
+Status: **built, 2026-12-04** (OBJ-32, OBJ-33), except `set the layer`, so a script can't move a background in front yet. The maintainer's point: MetaCard, LiveCode, and OpenXTalk use groups to provide backgrounds for HyperCard compatibility. This draft moves libreXTalk to that model. Sources: OXT-Beyond's dictionary (`backgroundBehavior`, `sharedBehavior`, `sharedText`, `place`, `remove`) and the observations in CLEANROOM.md (WIN-12, WIN-13).
 
 ## 1. Today, and what is wrong with it
 

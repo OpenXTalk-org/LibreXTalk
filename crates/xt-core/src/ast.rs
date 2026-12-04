@@ -601,6 +601,9 @@ pub enum StmtKind {
         target: Option<ObjSpec>,
         args: Vec<Expr>,
     },
+    /// `place group "Nav" onto card 3`, or `remove ... from card 3` when the
+    /// last is false (OBJ-33)
+    PlaceGroup(ObjSpec, ObjSpec, bool),
     /// `delete button 1`
     DeleteObj(ObjSpec),
     /// `go to card 2`

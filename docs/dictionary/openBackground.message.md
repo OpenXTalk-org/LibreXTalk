@@ -23,12 +23,13 @@ end openBackground
 
 ## Description
 
-The parameter is the background's id. Going between cards with the same background doesn't send it. It comes after `openStack` and before `openCard`.
+Only cards with a background get it, once for each one that changes (OBJ-33). The parameter is the background's id. Going between cards with the same background doesn't send it. It comes after `openStack` and before `openCard`.
 
 ## Examples
 
 ```xtalk
 create stack "Other"
+create background "Frame"
 set the script of background 1 of stack "Other" to "on openBackground; put welcome; end openBackground"
 close stack "Other"
 go stack "Other"

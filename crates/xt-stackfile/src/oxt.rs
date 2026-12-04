@@ -288,6 +288,10 @@ fn read_stacks(bytes: &[u8]) -> Result<PartNode, XtError> {
 fn fix_ids(stack: &mut PartNode, notes: &mut Vec<String>) {
     type Ids = std::collections::HashSet<i64>;
     fn walk(node: &mut PartNode, seen: &mut Ids, next: &mut i64, changed: &mut usize) {
+        // It names a shared group by that group's id (OBJ-33).
+        if node.kind == xt_core::PLACED {
+            return;
+        }
         if node.id < 1 || !seen.insert(node.id) {
             node.id = *next;
             *next += 1;
@@ -921,9 +925,8 @@ fn texts_to_cards(node: &mut PartNode, fields: &mut std::collections::HashSet<i6
 }
 
 /// Put cards and controls together the libreXTalk way: a group that is a
-/// background becomes the background of the cards that show it (the first
-/// one, if a card shows several); every other control goes on the card
-/// that shows it.
+/// background, or that several cards show, is the stack's, and each card
+/// names the ones it shows (OBJ-33). Every other control goes on its card.
 fn assemble(
     mut stack: PartNode,
     cards: Vec<(PartNode, Vec<u32>)>,
@@ -934,49 +937,40 @@ fn assemble(
         .into_iter()
         .map(|(node, background)| (node.id as u32, (node, background)))
         .collect();
+    let mut uses = std::collections::HashMap::new();
+    for id in cards.iter().flat_map(|(_, on)| on) {
+        *uses.entry(*id).or_insert(0) += 1;
+    }
     let mut backgrounds: Vec<PartNode> = Vec::new();
     let mut card_nodes = Vec::new();
-    // The controls put somewhere already, and whether each is a background:
-    // several cards can show one group.
-    let mut placed = std::collections::HashMap::new();
     for (mut card, on) in cards {
-        let mut background_id = None;
         for id in on {
-            let is_background = by_id.get(&id).map(|(_, b)| *b);
-            if let Some(b) = is_background {
-                placed.insert(id, b);
-            } else if placed.get(&id) == Some(&false) {
-                cx.notes.push(
-                    "A group shown on several cards without backgroundBehavior is kept only on the first"
-                        .to_string(),
-                );
+            let is_background = by_id.get(&id).is_some_and(|(_, b)| *b);
+            if !is_background && uses[&id] < 2 {
+                card.children
+                    .extend(by_id.remove(&id).map(|(control, _)| control));
+                continue;
             }
-            match is_background.or(placed.get(&id).copied().filter(|b| *b)) {
-                Some(true) => {
-                    if background_id.is_some() {
-                        cx.notes.push(
-                            "A card shows more than one background group; libreXTalk keeps the first as its background and drops the others from that card"
-                                .to_string(),
-                        );
-                        continue;
-                    }
-                    background_id = Some(i64::from(id));
-                    if let Some((group, _)) = by_id.remove(&id) {
-                        let mut bg = group;
-                        bg.kind = "background".to_string();
-                        bg.props.retain(|(k, _)| k != "rect" && k != "visible");
-                        backgrounds.push(bg);
-                    }
+            if let Some((mut group, _)) = by_id.remove(&id) {
+                if is_background {
+                    group.kind = "background".to_string();
                 }
-                Some(false) => {
-                    if let Some((control, _)) = by_id.remove(&id) {
-                        card.children.push(control);
-                    }
+                backgrounds.push(group);
+            }
+            // At the very back, it is the card's background in older files too.
+            let shared = backgrounds.iter().find(|g| g.id == i64::from(id));
+            match shared.map(|g| g.kind == "background") {
+                Some(true) if card.children.is_empty() && card.background.is_none() => {
+                    card.background = Some(i64::from(id));
                 }
+                Some(_) => card.children.push(PartNode {
+                    kind: xt_core::PLACED.to_string(),
+                    id: i64::from(id),
+                    ..PartNode::default()
+                }),
                 None => {}
             }
         }
-        card.background = background_id;
         card_nodes.push(card);
     }
     // A background's fields have a text for each card (OBJ-32).
