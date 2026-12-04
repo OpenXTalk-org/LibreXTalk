@@ -1,6 +1,6 @@
 # Backgrounds as groups (design draft)
 
-Status: **draft, 2026-12-04, nothing built.** The maintainer's point: MetaCard, LiveCode, and OpenXTalk use groups to provide backgrounds for HyperCard compatibility. This draft moves libreXTalk to that model. Sources: OXT-Beyond's dictionary (`backgroundBehavior`, `sharedBehavior`, `sharedText`, `place`, `remove`) and the observations in CLEANROOM.md (WIN-12, WIN-13).
+Status: **accepted, 2026-12-04; nothing built yet.** The maintainer's point: MetaCard, LiveCode, and OpenXTalk use groups to provide backgrounds for HyperCard compatibility. This draft moves libreXTalk to that model. Sources: OXT-Beyond's dictionary (`backgroundBehavior`, `sharedBehavior`, `sharedText`, `place`, `remove`) and the observations in CLEANROOM.md (WIN-12, WIN-13).
 
 ## 1. Today, and what is wrong with it
 
@@ -50,6 +50,7 @@ Each is its own pull request, with tests and dictionary pages.
 
 The `place` in pull request #152 replaces a card's background. It waits for step 3, where `place` adds a group, as in LiveCode.
 
-## 6. To decide
+## 6. Decided
 
-- **Does a new stack start with an empty background?** HyperCard's do, OXT's don't. Recommended: yes, as now, so `this background` always works and existing stacks and scripts keep their ids. The cost: a new stack gets `openBackground`, which OXT wouldn't send.
+- **No empty backgrounds** (maintainer, 2026-12-04): a new stack starts without a background, as in OXT, and a stack that doesn't use backgrounds doesn't get one. An empty background in an older file (no parts, no script, no name) is dropped when the stack opens. `this background` on a card without one is an error that says so. This comes with step 3, when a script can give a card a background.
+- **A script can move a background in front** of the card's own controls, as in OXT (section 2).
