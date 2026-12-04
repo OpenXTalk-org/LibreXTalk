@@ -1680,3 +1680,28 @@ end try"#);
         ]
     );
 }
+
+#[test]
+fn a_button_shows_a_built_in_icon() {
+    // ICN-2: under MetaCard's ids, unless a stack has an image with that id.
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    interp
+        .run_source(
+            "create button \"B\"\nset the icon of button \"B\" to 302\nset the hiliteIcon of button \"B\" to 335",
+            &mut host,
+        )
+        .unwrap();
+    let view = interp.view().unwrap();
+    let text = crate::json::to_json(&view, crate::json::Layout::Minified, None);
+    assert!(
+        text.contains("\"icon\":\"data:image/png;base64,iVBORw0KGgo"),
+        "{text}"
+    );
+    assert!(!text.contains("\"hiliteicon\":\"data:"), "{text}");
+    for id in 301..=334 {
+        let icon = crate::icons::built_in(id).unwrap();
+        assert_eq!(crate::base64::image_type(icon), Some("image/png"), "{id}");
+    }
+    assert!(crate::icons::built_in(300).is_none() && crate::icons::built_in(335).is_none());
+}

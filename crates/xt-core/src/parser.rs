@@ -2264,6 +2264,43 @@ impl Parser {
                 self.pos += 2;
                 Ok(StmtKind::CreateFolder(self.parse_expr()?))
             }
+            // `insert the script of me into front`, `remove script of me from
+            // back` (LIB-8).
+            word @ ("insert" | "remove")
+                if self.is_word_at(1, "script")
+                    || (self.is_word_at(1, "the") && self.is_word_at(2, "script")) =>
+            {
+                let insert = word == "insert";
+                self.pos += if self.is_word_at(1, "the") { 3 } else { 2 };
+                if !self.is_word("of") {
+                    return Err(self.err_here("Expected \"of\" and an object"));
+                }
+                self.pos += 1;
+                // `from` also means `of`, so the object would take `from back`
+                // for where it is. Read it as `into`, which ends the object.
+                let mut end = 0;
+                while !self.is_line_end_at(end) {
+                    end += 1;
+                }
+                if !insert && end > 2 && self.is_word_at(end - 2, "from") {
+                    let at = self.pos + end - 2;
+                    self.tokens[at].kind = TokenKind::Word("into".to_string());
+                }
+                let target = self.parse_object_operand()?;
+                let front = self.is_word_at(1, "front");
+                if !self.is_word("into") || !(front || self.is_word_at(1, "back")) {
+                    let joint = if insert { "into" } else { "from" };
+                    return Err(
+                        self.err_here(format!("Expected \"{joint} front\" or \"{joint} back\""))
+                    );
+                }
+                self.pos += 2;
+                Ok(StmtKind::PathScript {
+                    target,
+                    front,
+                    insert,
+                })
+            }
             // `place group "Nav" onto card 3`, `remove group "Nav" from card 3`
             // (OBJ-33). Only with a group next, so a handler named `place` or
             // `remove` still works.
@@ -2582,12 +2619,57 @@ impl Parser {
             // its own `on select`.
             "select" if !self.is_line_end_at(1) && !defines_command(&self.tokens, "select") => {
                 self.pos += 1;
-                let mut objects = vec![self.parse_object_operand()?];
-                while self.is_word("and") {
+                Ok(StmtKind::SelectObjects(self.parse_objects()?))
+            }
+            // `group button 1 and button 2`, `ungroup group 1`: without an
+            // object, what is selected (GRP-1, GRP-2).
+            "group" if !defines_command(&self.tokens, "group") => {
+                self.pos += 1;
+                Ok(StmtKind::Group(if self.is_line_end() {
+                    Vec::new()
+                } else {
+                    self.parse_objects()?
+                }))
+            }
+            "ungroup" if !defines_command(&self.tokens, "ungroup") => {
+                self.pos += 1;
+                Ok(StmtKind::Ungroup(self.parse_object_if_any()?))
+            }
+            "clone" if !self.is_line_end_at(1) && !defines_command(&self.tokens, "clone") => {
+                self.pos += 1;
+                let invisible = self.is_word("invisible");
+                self.pos += usize::from(invisible);
+                let object = self.parse_object_operand()?;
+                let name = if self.is_word("as") {
                     self.pos += 1;
-                    objects.push(self.parse_object_operand()?);
+                    Some(self.parse_expr()?)
+                } else {
+                    None
+                };
+                Ok(StmtKind::CloneObj {
+                    object,
+                    invisible,
+                    name,
+                })
+            }
+            word @ ("copy" | "cut") if !defines_command(&self.tokens, word) => {
+                let cut = word == "cut";
+                self.pos += 1;
+                if self.is_word("text") || self.word_at(0).and_then(chunk_kind_of).is_some() {
+                    return Err(self.err_here("libreXTalk can't copy text yet, only objects"));
                 }
-                Ok(StmtKind::SelectObjects(objects))
+                let object = self.parse_object_if_any()?;
+                let to = if !cut && self.is_word("to") {
+                    self.pos += 1;
+                    Some(self.parse_object_operand()?)
+                } else {
+                    None
+                };
+                Ok(StmtKind::CopyObj { object, to, cut })
+            }
+            "paste" if self.is_line_end_at(1) && !defines_command(&self.tokens, "paste") => {
+                self.pos += 1;
+                Ok(StmtKind::Paste)
             }
             // `focus on field 1`, `focus field 1`, `focus on nothing`
             // (SEL-5). Only with an object or `nothing` next, so a handler
@@ -2612,25 +2694,7 @@ impl Parser {
             // [in <field>]` (FND-1).
             "find" if !self.is_line_end_at(1) => {
                 self.pos += 1;
-                let mode = match self.word_at(0).map(str::to_lowercase).as_deref() {
-                    Some("whole" | "word" | "words") => FindMode::Whole,
-                    Some("string" | "chars" | "characters") => FindMode::Anywhere,
-                    Some("normal") => FindMode::WordStart,
-                    _ => FindMode::WordStart,
-                };
-                if matches!(
-                    self.word_at(0).map(str::to_lowercase).as_deref(),
-                    Some("whole" | "word" | "words" | "string" | "chars" | "characters" | "normal")
-                ) {
-                    self.pos += 1;
-                }
-                let text = self.parse_expr()?;
-                let field = if self.is_word("in") {
-                    self.pos += 1;
-                    Some(self.parse_object_operand()?)
-                } else {
-                    None
-                };
+                let (mode, text, field) = self.parse_finding()?;
                 Ok(StmtKind::Find { mode, text, field })
             }
             // `beep` or `beep 3` (SND-1).
@@ -2784,14 +2848,28 @@ impl Parser {
             "mark" | "unmark" if !self.is_line_end_at(1) && !self.is_op_at(1, "(") => {
                 self.pos += 1;
                 let on = word == "mark";
-                if self.is_word("all") && self.is_word_at(1, "cards") {
-                    self.pos += 2;
-                    return Ok(StmtKind::MarkAll(on));
-                }
-                if self.is_word("cards") {
-                    return Err(self.err_here(
-                        "libreXTalk can't choose the cards yet: use mark all cards, or mark a card",
-                    ));
+                let all = self.is_word("all");
+                let cards = usize::from(all);
+                if matches!(self.object_kind_at(cards), Some((ObjKind::Card, true))) {
+                    self.pos += cards + 1;
+                    if self.is_word("where") {
+                        self.pos += 1;
+                        return Ok(StmtKind::MarkWhere(on, self.parse_expr()?));
+                    }
+                    if self.is_word("by") && self.is_word_at(1, "finding") {
+                        self.pos += 2;
+                        let (mode, text, field) = self.parse_finding()?;
+                        return Ok(StmtKind::MarkFinding {
+                            on,
+                            mode,
+                            text,
+                            field,
+                        });
+                    }
+                    if all {
+                        return Ok(StmtKind::MarkAll(on));
+                    }
+                    return Err(self.err_here("Expected where or by finding"));
                 }
                 Ok(StmtKind::SetObjProp {
                     prop: "marked".to_string(),
@@ -4495,6 +4573,43 @@ impl Parser {
     }
 
     /// After `of` or `to`: an object, or any expression that holds a reference.
+    /// `button 1 and button 2`
+    fn parse_objects(&mut self) -> Result<Vec<ObjSpec>, XtError> {
+        let mut objects = vec![self.parse_object_operand()?];
+        while self.is_word("and") {
+            self.pos += 1;
+            objects.push(self.parse_object_operand()?);
+        }
+        Ok(objects)
+    }
+
+    fn parse_object_if_any(&mut self) -> Result<Option<ObjSpec>, XtError> {
+        if self.is_line_end() {
+            return Ok(None);
+        }
+        self.parse_object_operand().map(Some)
+    }
+
+    /// What `find` and `mark cards by finding` look for: how, the text, and
+    /// the field to look in.
+    fn parse_finding(&mut self) -> Result<(FindMode, Expr, Option<ObjSpec>), XtError> {
+        let mode = match self.word_at(0).map(str::to_lowercase).as_deref() {
+            Some("whole" | "word" | "words") => Some(FindMode::Whole),
+            Some("string" | "chars" | "characters") => Some(FindMode::Anywhere),
+            Some("normal") => Some(FindMode::WordStart),
+            _ => None,
+        };
+        self.pos += usize::from(mode.is_some());
+        let text = self.parse_expr()?;
+        let field = if self.is_word("in") {
+            self.pos += 1;
+            Some(self.parse_object_operand()?)
+        } else {
+            None
+        };
+        Ok((mode.unwrap_or(FindMode::WordStart), text, field))
+    }
+
     fn parse_object_operand(&mut self) -> Result<ObjSpec, XtError> {
         // `the r3 of of grc "x"`: a doubled `of` (TOL-1).
         if self.lenient && self.is_word("of") {
@@ -5160,6 +5275,9 @@ impl Parser {
                 | "dragdestination"
                 | "tool"
                 | "stacksinuse"
+                | "clipboard"
+                | "frontscripts"
+                | "backscripts"
                 | "mouseloc"
                 | "shiftkey"
                 | "optionkey"

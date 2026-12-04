@@ -4,7 +4,7 @@ type: command
 layer: object model
 status: built
 synonyms:
-rules: MRK-1, MRK-2
+rules: MRK-1, MRK-2, MRK-3, MRK-4
 compat: HyperCard, LiveCode
 platforms: all
 ---
@@ -18,11 +18,13 @@ Takes the mark off a card, or off all of them.
 ```syntax
 unmark <card>
 unmark all cards
+unmark cards where <condition>
+unmark cards by finding <text> [in <field>]
 ```
 
 ## Description
 
-A card's mark is its `marked` property. `first marked card`, `next marked card`, `marked card 2`, and `the number of marked cards` count only those. HyperCard's `unmark cards where ...` isn't built yet.
+A card's mark is its `marked` property. `first marked card`, `next marked card`, `marked card 2`, and `the number of marked cards` count only those. `where` and `by finding` choose cards as they do for `mark`.
 
 ## Examples
 

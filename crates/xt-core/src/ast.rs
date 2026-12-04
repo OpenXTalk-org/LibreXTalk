@@ -569,6 +569,15 @@ pub enum StmtKind {
     },
     /// `mark all cards`, `unmark all cards` (MRK-2)
     MarkAll(bool),
+    /// `mark cards where <condition>` (MRK-3)
+    MarkWhere(bool, Expr),
+    /// `mark cards by finding "x" in field "y"` (MRK-4)
+    MarkFinding {
+        on: bool,
+        mode: FindMode,
+        text: Expr,
+        field: Option<ObjSpec>,
+    },
     SetObjProp {
         prop: String,
         target: ObjSpec,
@@ -631,6 +640,12 @@ pub enum StmtKind {
         append: bool,
     },
     /// `start using stack "Lib"`, `stop using stack "Lib"` (LIB-7).
+    /// `insert script of x into front`, `remove script of x from back` (LIB-8)
+    PathScript {
+        target: ObjSpec,
+        front: bool,
+        insert: bool,
+    },
     UsingStack {
         target: ObjSpec,
         start: bool,
@@ -660,6 +675,23 @@ pub enum StmtKind {
         point: Option<bool>,
     },
     /// `select button 1 and button 2` (SEL-8).
+    /// `group button 1 and button 2`; none: what is selected (GRP-1)
+    Group(Vec<ObjSpec>),
+    /// `ungroup group 1`; none: what is selected (GRP-2)
+    Ungroup(Option<ObjSpec>),
+    /// `clone invisible button 1 as "x"` (CPY-1)
+    CloneObj {
+        object: ObjSpec,
+        invisible: bool,
+        name: Option<Expr>,
+    },
+    /// `copy button 1`, `copy button 1 to card 2`, `cut button 1` (CPY-2, CPY-3)
+    CopyObj {
+        object: Option<ObjSpec>,
+        to: Option<ObjSpec>,
+        cut: bool,
+    },
+    Paste,
     SelectObjects(Vec<ObjSpec>),
     /// Several statements from one line, such as `show button 1 at 10,10`
     /// (OBJ-24).

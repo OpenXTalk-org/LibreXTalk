@@ -79,6 +79,8 @@
   Not yet: drags that start inside the stack (`dragStart`, `dragEnd`), native backends.
 - **Libraries and tools (2026-11-29):**
   `start using stack "Lib"` / `stop using stack` put a stack's handlers in the message path after the objects, most recent first, with `me` the library, sending `libraryStack` and `releaseStack`; `the stacksInUse` (LIB-7).
+  `insert script of x into front` (or `back`) and `remove script` put any object's script before the objects, or after the libraries; `the frontScripts` and `the backScripts` (LIB-8, 2026-12-04).
+  A handler reached by `pass` remembers where on the path it was found, because an object can be there twice.
   `choose <name> tool` and `the tool`, only remembered for now (TL-1).
   Long operator chains compile without recursion (CMP-1).
 - **References**: `card 3`, `button "OK"`, `card id 12`, `first card`, `last button`, `next card`, `previous card`, `any card`, `this card`/`this stack`/`this background`, `button 1 of card 2`, `button 1 of stack "Tools"` (a control asked of a stack is on that stack's current card, as in LiveCode, OBJ-25), `this card of stack "Tools"` (the card it shows, OBJ-27), `btn id item 1 of tList` and `fld line 2 of tNames` (a chunk names the object without parentheses, OBJ-28), `me`, `the target`, a variable holding a reference.
@@ -137,6 +139,21 @@
   So a hidden page's waits and delayed messages are counted by a worker (`web/timer.mjs`), and `xt-app` turns off the web view's background slowing.
   Both are needed: measured on a Mac with the window fully covered, a 20 ms wait took 400 ms or more before, 115 ms with the worker alone, and 24 ms with both, as in front. wry's setting needs macOS 14 and does nothing on Windows and Linux.
   `NSAppSleepDisabled` made no difference in a 15-second test.
+- **Marking by condition (MRK-3, MRK-4, 2026-12-04):**
+  `mark cards where ...` makes each card current for a moment (`World::visit`), without showing it or sending messages.
+  The card from before comes back however the condition ends, errors included.
+  `mark cards by finding` looks as `find` does, but wants each word anywhere on the card, as the Dictionary says.
+- **Scrolling fields (SCL-1, SCL-2, 2026-12-04):**
+  `vScrollbar` and `hScrollbar`, and `scroll`, `vScroll`, and `hScroll`, with `scrollbarDrag`.
+  A field that never set its scrollbars shows one when its text needs it, unlike OpenXTalk, so text in older stacks stays reachable.
+  The page keeps each field's place across redraws.
+  An imported field's own scrollbars become these properties; those of fields inside groups are still read as controls, and groups don't scroll.
+- **Grouping and copying (GRP-1, GRP-2, CPY-1 to CPY-3, 2026-12-04):**
+  `group`, `ungroup`, `clone`, `copy`, `cut`, `paste`, and `the clipboard`.
+  A copy is the tree that saving makes (`World::copied`), put back with new ids (`World::add_copy`).
+  A card copied within its stack shows the same shared groups; in another stack it gets copies of them.
+  The clipboard is the engine's own and holds objects only; text and the system's clipboard come next.
+  Assumed, not observed in OpenXTalk: where a cloned card goes, and that `group` and `ungroup` without an object select the result.
 - **Geometry, our own format (maintainer, 2026-12-04; planned):** libreXTalk will have one geometry property of its own, free to go beyond OpenXTalk's.
   Importing a stack turns `cREVGeometry` into it, and a later exporter for OpenXTalk, LiveCode, and Revolution turns what they can express back, with a note for what they can't.
   Scripts that read or set `cREVGeometry` must still work, and settings ours doesn't know are kept for the way back.

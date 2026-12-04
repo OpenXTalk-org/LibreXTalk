@@ -913,6 +913,21 @@ struct Frame {
     /// The default stack to go back to when the handler ends, and the count
     /// of cards shown when it began (WIN-14).
     default_before: Option<(ObjId, u64)>,
+    /// `mark cards where` (MRK-3): the cards still to look at, last first, and
+    /// the card to make current again, whichever way this ends.
+    marking: Option<(Vec<ObjId>, ObjId)>,
+    /// Where on the message path a passed message found this handler. An
+    /// object can be there twice, as itself and in the front or back (LIB-8).
+    zone: Option<Zone>,
+}
+
+/// The parts of the message path, in order (LIB-7, LIB-8).
+#[derive(Clone, Copy, PartialEq)]
+enum Zone {
+    Front,
+    Objects,
+    Libraries,
+    Back,
 }
 
 /// Where a variable declared outside handlers lives (VAR-2).
@@ -993,6 +1008,8 @@ impl Frame {
             text_rules: TextRules::default(),
             copy_back: Vec::new(),
             default_before: None,
+            marking: None,
+            zone: None,
         }
     }
 }
@@ -1052,6 +1069,11 @@ pub struct Interpreter {
     probing: bool,
     /// Stacks in use as libraries (LIB-7), in the order they were added.
     using: Vec<ObjId>,
+    /// Scripts put before and after everything else on the path (LIB-8).
+    /// What `copy` and `cut` put aside for `paste` (CPY-3).
+    copied: Vec<crate::objects::Copied>,
+    front_scripts: Vec<ObjId>,
+    back_scripts: Vec<ObjId>,
     /// `the tool` (TL-1): there are no editing tools yet, so it is only
     /// remembered.
     tool: String,
@@ -1177,6 +1199,9 @@ impl Interpreter {
             granted: Vec::new(),
             probing: false,
             using: Vec::new(),
+            copied: Vec::new(),
+            front_scripts: Vec::new(),
+            back_scripts: Vec::new(),
             tool: "browse tool".to_string(),
             hints: HashMap::new(),
             drag: Drag::default(),
@@ -1607,6 +1632,26 @@ impl Interpreter {
                         }
                     });
                     self.push(v);
+                }
+                "frontscripts" | "backscripts" => {
+                    let scripts = if name == "frontscripts" {
+                        &self.front_scripts
+                    } else {
+                        &self.back_scripts
+                    };
+                    let ids: Vec<String> = scripts
+                        .iter()
+                        .rev()
+                        .filter_map(|s| self.world.name_form(*s, "long id"))
+                        .collect();
+                    self.push(ids.join("\n"));
+                }
+                "clipboard" => {
+                    self.push(if self.copied.is_empty() {
+                        "empty"
+                    } else {
+                        "objects"
+                    });
                 }
                 "stacksinuse" => {
                     let names: Vec<String> = self
@@ -2152,6 +2197,19 @@ impl Interpreter {
                 let value = self.pop_value()?;
                 let n = value.as_array().map_or(0, |a| a.len());
                 self.push(n.to_string());
+            }
+            Op::PathScript { front, insert } => {
+                let text = self.pop()?;
+                let id = self.world.lookup_ref(&text)?;
+                let scripts = if front {
+                    &mut self.front_scripts
+                } else {
+                    &mut self.back_scripts
+                };
+                scripts.retain(|s| *s != id);
+                if insert {
+                    scripts.push(id);
+                }
             }
             Op::UsingStack { start } => {
                 let text = self.pop()?;
@@ -3018,6 +3076,14 @@ impl Interpreter {
                         value,
                     };
                     self.push_prop_frame(handler, owner, call)?;
+                } else if matches!(name.as_str(), "scroll" | "vscroll" | "hscroll")
+                    && self.world.get(id).map(|o| o.kind) == Some(ObjKind::Field)
+                {
+                    let before = self.world.field_scroll(id);
+                    self.world.set_prop_value(id, &name, value)?;
+                    if self.world.field_scroll(id) != before && !self.lock_messages {
+                        self.send_message(id, "scrollbarDrag", true)?;
+                    }
                 } else if name == "selected" {
                     let before = self.world.selected.clone();
                     self.world.set_prop_value(id, &name, value)?;
@@ -3036,6 +3102,53 @@ impl Interpreter {
                 let stack = self.container_for(ObjKind::Card, None)?;
                 for card in self.numbered(stack, ObjKind::Card, None) {
                     self.world.set_prop(card, "marked", &bool_text(on))?;
+                }
+            }
+            Op::MarkStart => {
+                let stack = self.container_for(ObjKind::Card, None)?;
+                let mut cards = self.numbered(stack, ObjKind::Card, None);
+                cards.reverse();
+                let back = self.current_card_or_err()?;
+                self.frame_mut().marking = Some((cards, back));
+            }
+            Op::MarkNext => {
+                let next = self.frame_mut().marking.as_mut().and_then(|m| m.0.pop());
+                match next {
+                    Some(card) => self.world.visit(card),
+                    None => {
+                        let marking = self.frame_mut().marking.take();
+                        self.end_marking(marking);
+                    }
+                }
+                self.push(bool_text(next.is_some()));
+            }
+            Op::MarkThis(on) => {
+                let card = self.current_card_or_err()?;
+                self.world.set_prop(card, "marked", &bool_text(on))?;
+            }
+            Op::MarkFinding { on, mode, in_field } => {
+                let only = if in_field {
+                    let reference = self.pop()?;
+                    let f = self.world.lookup_ref(&reference)?;
+                    self.require_field(f)?;
+                    Some(f)
+                } else {
+                    None
+                };
+                let text = self.pop()?.to_lowercase();
+                // `find`'s usual way wants each word, anywhere on the card.
+                let needles: Vec<Vec<char>> = if mode == FindMode::WordStart {
+                    text.split_whitespace()
+                        .map(|w| w.chars().collect())
+                        .collect()
+                } else {
+                    vec![text.chars().collect()]
+                };
+                let stack = self.container_for(ObjKind::Card, None)?;
+                for card in self.numbered(stack, ObjKind::Card, None) {
+                    if self.card_has(card, &needles, mode, only) {
+                        self.world.set_prop(card, "marked", &bool_text(on))?;
+                    }
                 }
             }
             Op::CountObjs {
@@ -3217,28 +3330,124 @@ impl Interpreter {
                 self.push_borrowing_frame(handler, false)?;
             }
             Op::SelectObjects(count) => {
-                let mut objects = Vec::new();
-                for _ in 0..count {
-                    let reference = self.pop()?;
-                    // Several lines, as the selectedObjects gives them.
-                    for line in reference.lines().rev().filter(|l| !l.trim().is_empty()) {
-                        let id = self.world.lookup_ref(line)?;
-                        let kind = self.world.get(id).map(|o| o.kind);
-                        if !kind.is_some_and(crate::objects::is_control) {
-                            return Err(XtError::new(format!(
-                                "Only controls can be selected, not {}",
-                                self.world.name_form(id, "name").unwrap_or_default()
-                            )));
-                        }
-                        if !objects.contains(&id) {
-                            objects.push(id);
-                        }
-                    }
+                let objects = self.pop_objects(count)?;
+                let control = |id: &ObjId| matches!(self.world.get(*id), Some(o) if crate::objects::is_control(o.kind));
+                if let Some(id) = objects.iter().find(|id| !control(id)) {
+                    return Err(XtError::new(format!(
+                        "Only controls can be selected, not {}",
+                        self.world.name_form(*id, "name").unwrap_or_default()
+                    )));
                 }
-                objects.reverse();
                 self.selection = None;
                 self.selection_seq += 1;
                 self.select_objects(objects)?;
+            }
+            Op::Group(count) => {
+                let objects = match count {
+                    0 => self.world.selected.clone(),
+                    _ => self.pop_objects(count)?,
+                };
+                let group = self.world.group(&objects)?;
+                let text = self.world.name_form(group, "long id");
+                self.write_var("it", text.unwrap_or_default());
+                if count == 0 {
+                    self.select_objects(vec![group])?;
+                }
+            }
+            Op::Ungroup { given } => {
+                let groups = if given {
+                    self.pop_objects(1)?
+                } else {
+                    self.world.selected.clone()
+                };
+                let mut parts = Vec::new();
+                for group in groups {
+                    parts.extend(self.world.ungroup(group)?);
+                }
+                if !given {
+                    self.select_objects(parts)?;
+                }
+            }
+            Op::CloneObj { invisible, named } => {
+                let name = if named { Some(self.pop()?) } else { None };
+                let reference = self.pop()?;
+                let id = self.world.lookup_ref(&reference)?;
+                let clone = self.clone_object(id)?;
+                if let Some(name) = name {
+                    self.world.set_prop(clone, "name", &name)?;
+                }
+                if invisible {
+                    self.world.set_prop(clone, "visible", "false")?;
+                }
+                let text = self.world.name_form(clone, "long id");
+                self.write_var("it", text.unwrap_or_default());
+                // A card or a stack is shown, as a new one is.
+                let shown = match self.world.get(clone).map(|o| o.kind) {
+                    Some(ObjKind::Card) => true,
+                    Some(ObjKind::Stack) => !invisible,
+                    _ => false,
+                };
+                let messages = if shown {
+                    self.go_to(clone)?
+                } else {
+                    String::new()
+                };
+                self.push(messages);
+            }
+            Op::CopyObj { given, to, cut } => {
+                let to = if to { Some(self.pop()?) } else { None };
+                let objects = if given {
+                    self.pop_objects(1)?
+                } else {
+                    self.world.selected.clone()
+                };
+                if objects.is_empty() {
+                    return Err(XtError::new(
+                        "No objects are selected, and libreXTalk can't copy text yet",
+                    ));
+                }
+                let mut copied = Vec::new();
+                for &id in &objects {
+                    copied.push(self.world.copied(id)?);
+                }
+                if let Some(to) = to {
+                    let to = self.world.lookup_ref(&to)?;
+                    let mut made = Vec::new();
+                    for c in &copied {
+                        let id = self.add_copy(c, to)?;
+                        made.extend(self.world.name_form(id, "long id"));
+                    }
+                    self.write_var("it", made.join("\n"));
+                } else {
+                    for id in objects {
+                        // A group cut before it takes its controls with it.
+                        if cut && self.world.get(id).is_some() {
+                            self.delete_object(id)?;
+                        }
+                    }
+                    self.copied = copied;
+                }
+            }
+            Op::Paste => {
+                let (mut controls, mut messages) = (Vec::new(), String::new());
+                for c in self.copied.clone() {
+                    let place = if c.is_card() {
+                        self.world.current_stack
+                    } else {
+                        self.world.current_card
+                    };
+                    let place = place.ok_or_else(|| XtError::new("There is no current card"))?;
+                    let id = self.add_copy(&c, place)?;
+                    if c.is_card() {
+                        messages = self.go_to(id)?;
+                    } else {
+                        controls.push(id);
+                    }
+                }
+                self.push(messages);
+                if !controls.is_empty() {
+                    self.select_objects(controls)?;
+                }
             }
             Op::Select(what) => {
                 let Some((kind, has_to, point)) = what else {
@@ -3574,6 +3783,8 @@ impl Interpreter {
             Some(entry) => entry,
             None => return false,
         };
+        let marking = self.frames[index].marking.take();
+        self.end_marking(marking);
         let frame = &mut self.frames[index];
         frame.stack.truncate(entry.depth);
         frame.pc = entry.catch_at;
@@ -3915,56 +4126,69 @@ impl Interpreter {
         name: &str,
         after: Option<ObjId>,
     ) -> Option<(Option<ObjId>, Rc<Handler>)> {
-        self.find_handler_from(start, name, after.map(|a| (a, usize::MAX)))
+        self.find_handler_from(start, name, after.map(|a| (a, usize::MAX, None)))
+            .map(|(owner, handler, _)| (owner, handler))
     }
 
     /// The message path with part definitions (PRT-5): at each object, its
     /// own script (stop 0), then its part definition (stop 1), then the
     /// definitions that one extends (2, 3, ...), with `me` the object for
-    /// all of them. `after` is (object, first stop to look at there), for
-    /// `pass`; the objects before it are skipped.
+    /// all of them. Front scripts come before the objects, and libraries and
+    /// back scripts after them, the latest first in each (LIB-7, LIB-8).
+    /// `after` is (object, first stop to look at there, where on the path),
+    /// for `pass`; what comes before it is skipped.
     fn find_handler_from(
         &self,
         start: ObjId,
         name: &str,
-        after: Option<(ObjId, usize)>,
-    ) -> Option<(Option<ObjId>, Rc<Handler>)> {
+        after: Option<(ObjId, usize, Option<Zone>)>,
+    ) -> Option<(Option<ObjId>, Rc<Handler>, Option<Zone>)> {
         let lname = name.to_lowercase();
         // The handler in one table, unless it is private.
         let public = |table: Option<&HashMap<String, Rc<Handler>>>| {
             table?.get(&lname).filter(|h| !h.private).cloned()
         };
-        let path = self.world.path(start);
+        let latest_first = |scripts: &[ObjId]| scripts.iter().rev().copied().collect();
+        let path: Vec<(Zone, ObjId)> = [
+            (Zone::Front, latest_first(&self.front_scripts)),
+            (Zone::Objects, self.world.path(start)),
+            (Zone::Libraries, latest_first(&self.using)),
+            (Zone::Back, latest_first(&self.back_scripts)),
+        ]
+        .into_iter()
+        .flat_map(|(zone, objects): (Zone, Vec<ObjId>)| objects.into_iter().map(move |o| (zone, o)))
+        .collect();
         let (from, first_stop) = match after {
-            Some((a, stop)) => match path.iter().position(|o| *o == a) {
-                Some(at) => (at, stop),
-                None => (path.len(), 0),
-            },
+            Some((a, stop, zone)) => path
+                .iter()
+                .position(|(z, o)| *o == a && zone.is_none_or(|zone| zone == *z))
+                .map(|at| (at, stop))
+                // It left the path as it ran: go on after the objects.
+                .unwrap_or_else(|| {
+                    let before = path
+                        .iter()
+                        .take_while(|(z, _)| matches!(z, Zone::Front | Zone::Objects));
+                    (before.count(), 0)
+                }),
             None => (0, 0),
         };
-        for (n, &obj) in path.iter().enumerate().skip(from) {
+        for (n, &(zone, obj)) in path.iter().enumerate().skip(from) {
             let first = if n == from { first_stop } else { 0 };
             if first == 0 {
                 if let Some(handler) = public(self.world.get(obj).map(|o| &o.handlers)) {
-                    return Some((Some(obj), handler));
+                    return Some((Some(obj), handler, Some(zone)));
                 }
             }
             for (k, def) in self.world.part_chain(obj).iter().enumerate() {
                 if k + 1 >= first {
                     if let Some(handler) = public(Some(&def.handlers)) {
-                        return Some((Some(obj), handler));
+                        return Some((Some(obj), handler, Some(zone)));
                     }
                 }
             }
         }
-        // Stacks in use as libraries (LIB-7), most recent first, with
-        // `me` the library stack.
-        for &lib in self.using.iter().rev() {
-            if let Some(handler) = public(self.world.get(lib).map(|o| &o.handlers)) {
-                return Some((Some(lib), handler));
-            }
-        }
         self.loose_or_library(&lname)
+            .map(|(owner, handler)| (owner, handler, None))
     }
 
     /// Where a running handler sits on its object's stops (PRT-5): the
@@ -4381,6 +4605,84 @@ impl Interpreter {
         names
     }
 
+    /// Pop references to objects, in the order they were written. One may
+    /// have several lines, as the selectedObjects gives them.
+    fn pop_objects(&mut self, count: usize) -> Result<Vec<ObjId>, XtError> {
+        let mut objects = Vec::new();
+        for _ in 0..count {
+            let reference = self.pop()?;
+            if reference.trim().is_empty() {
+                // The same error as for any other missing object.
+                self.world.lookup_ref(&reference)?;
+            }
+            for line in reference.lines().rev().filter(|l| !l.trim().is_empty()) {
+                let id = self.world.lookup_ref(line)?;
+                if !objects.contains(&id) {
+                    objects.push(id);
+                }
+            }
+        }
+        objects.reverse();
+        Ok(objects)
+    }
+
+    /// Put a copy of an object on a card, in a group, or in a stack (CPY-2).
+    fn add_copy(
+        &mut self,
+        copied: &crate::objects::Copied,
+        place: ObjId,
+    ) -> Result<ObjId, XtError> {
+        let (id, scripts) = self.world.add_copy(copied, place)?;
+        for (object, text) in scripts {
+            // A script that doesn't run is kept as text, as in an imported
+            // stack (OXT-6, OXT-15): the original was like that too.
+            if self.set_script(object, &text).is_err() {
+                let _ = self.set_script(object, &handlers_only(&text));
+                if let Some(o) = self.world.get_mut(object) {
+                    o.props.insert("script".to_string(), Value::from(text));
+                }
+            }
+        }
+        Ok(id)
+    }
+
+    /// `clone` (CPY-1). A control's copy is 32 pixels down and to the right.
+    fn clone_object(&mut self, id: ObjId) -> Result<ObjId, XtError> {
+        let (kind, parent) = match self.world.get(id) {
+            Some(o) => (o.kind, o.parent),
+            None => return Err(object_gone()),
+        };
+        if kind == ObjKind::Stack {
+            let mut tree = self.world.export(id)?;
+            tree.children
+                .retain(|c| !c.kind.eq_ignore_ascii_case("stack"));
+            let clone = self.add_stack(&tree)?;
+            let name = self.world.get_prop(id, "name")?;
+            self.world
+                .set_prop(clone, "name", &format!("Copy of {name}"))?;
+            return Ok(clone);
+        }
+        let copied = self.world.copied(id)?;
+        if copied.is_card() {
+            return self.add_copy(&copied, parent.ok_or_else(object_gone)?);
+        }
+        let in_group = parent.filter(|p| {
+            self.world
+                .get(*p)
+                .is_some_and(|o| crate::objects::is_group(o.kind))
+        });
+        let place = in_group
+            .or(self.world.current_card)
+            .ok_or_else(|| XtError::new("There is no current card"))?;
+        let clone = self.add_copy(&copied, place)?;
+        for side in ["left", "top"] {
+            let at = self.world.get_prop(clone, side)?.parse().unwrap_or(0.0);
+            self.world
+                .set_prop(clone, side, &format_number(at + 32.0))?;
+        }
+        Ok(clone)
+    }
+
     /// Select these objects and no others (SEL-8).
     fn select_objects(&mut self, objects: Vec<ObjId>) -> Result<(), XtError> {
         if self.world.selected == objects {
@@ -4444,6 +4746,7 @@ impl Interpreter {
             prop_call,
             handler: passing,
             default_before,
+            zone,
             ..
         } = frame;
         let in_stack = default_before.is_some();
@@ -4462,8 +4765,8 @@ impl Interpreter {
             // Go on from the stop after this handler: an instance's own
             // script passes to its part definition (PRT-5).
             let stop = self.stop_after(owner, &key, &passing);
-            if let Some((new_owner, handler)) =
-                self.find_handler_from(target, &key, Some((owner, stop)))
+            if let Some((new_owner, handler, zone)) =
+                self.find_handler_from(target, &key, Some((owner, stop, zone)))
             {
                 let depth = self.frames.len();
                 self.push_handler_frame(handler, args, new_owner, Some(target), wants_value)?;
@@ -4471,6 +4774,7 @@ impl Interpreter {
                     self.run_in_stack(self.world.stack_of(target), depth);
                 }
                 self.frame_mut().prop_call = prop_call;
+                self.frame_mut().zone = zone;
                 return Ok(());
             }
         }
@@ -5519,6 +5823,13 @@ impl Interpreter {
     /// The person selected text in a field (SEL-2): characters `start` to
     /// `end`, counted from 0, `end` not included (an insertion point when
     /// they are equal).
+    pub fn set_field_scroll(&mut self, reference: &str, x: f64, y: f64) -> Result<(), XtError> {
+        let id = self.world.lookup_ref(reference)?;
+        self.require_field(id)?;
+        self.world.person_scrolled(id, x, y);
+        Ok(())
+    }
+
     pub fn set_selection(
         &mut self,
         reference: &str,
@@ -5623,6 +5934,37 @@ impl Interpreter {
         search(fields[first], offset, usize::MAX)
             .or_else(|| (1..n).find_map(|k| search(fields[(first + k) % n], 0, usize::MAX)))
             .or_else(|| search(fields[first], 0, offset))
+    }
+
+    /// Does a card have all of these in its fields, or in one (MRK-4)?
+    fn card_has(
+        &self,
+        card: ObjId,
+        needles: &[Vec<char>],
+        mode: FindMode,
+        only: Option<ObjId>,
+    ) -> bool {
+        let texts: Vec<Vec<char>> = self
+            .fields_of(card)
+            .into_iter()
+            .filter(|f| only.is_none_or(|o| o == *f))
+            .map(|f| self.world.text_on(f, card).to_lowercase().chars().collect())
+            .collect();
+        let found = |needle: &Vec<char>| {
+            texts.iter().any(|text| {
+                (0..text.len()).any(|at| {
+                    text[at..].starts_with(needle) && matches_at(text, at, needle.len(), mode)
+                })
+            })
+        };
+        needles.iter().any(|n| !n.is_empty()) && needles.iter().all(found)
+    }
+
+    /// `mark cards where` is over (MRK-3), or was stopped by an error.
+    fn end_marking(&mut self, marking: Option<(Vec<ObjId>, ObjId)>) {
+        if let Some((_, back)) = marking.filter(|m| self.world.get(m.1).is_some()) {
+            self.world.visit(back);
+        }
     }
 
     /// The fields on a card in order: the background's, then the card's
@@ -6434,13 +6776,7 @@ impl Interpreter {
         let Some(Value::Data(data)) = self.world.get(image)?.props.get("text") else {
             return None;
         };
-        let bytes = data.as_bytes();
-        let mime = crate::base64::image_type(bytes)?;
-        let coded: String = crate::base64::encode(bytes)
-            .chars()
-            .filter(|c| !c.is_whitespace())
-            .collect();
-        Some(format!("data:{mime};base64,{coded}"))
+        data_url(data.as_bytes())
     }
 
     /// The image with id `n` for an icon of `owner` (ICN-1): in the
@@ -6477,6 +6813,10 @@ impl Interpreter {
                 item.set("selection", Value::from(format!("{a},{b}")));
             }
         }
+        // Where a script scrolled a field to (SCL-2).
+        if let Some((x, y, n)) = self.world.scrolled_by_script(id) {
+            item.set("scroll", Value::from(format!("{x},{y},{n}")));
+        }
         // Selected as an object (SEL-8): the backend draws its outline.
         if self.world.selected.contains(&id) {
             item.set("selected", Value::from("true"));
@@ -6501,14 +6841,13 @@ impl Interpreter {
                 "visitedicon",
             ] {
                 let n = self.world.get_prop(id, prop)?;
-                if let Some(src) = n
-                    .trim()
-                    .parse::<i64>()
-                    .ok()
-                    .filter(|n| *n > 0)
-                    .and_then(|n| self.image_by_id(id, n))
-                    .and_then(|image| self.image_src(image))
-                {
+                let n = n.trim().parse::<i64>().ok().filter(|n| *n > 0);
+                // An image in a stack first, then a built-in icon (ICN-2).
+                let src = n.and_then(|n| match self.image_by_id(id, n) {
+                    Some(image) => self.image_src(image),
+                    None => data_url(crate::icons::built_in(n)?),
+                });
+                if let Some(src) = src {
                     icons.set(prop, Value::from(src));
                 }
             }
@@ -6709,6 +7048,8 @@ impl Interpreter {
     /// variables it borrowed back to the frame below, whichever way it ends.
     fn pop_frame(&mut self) -> Option<Frame> {
         let mut frame = self.frames.pop()?;
+        let marking = frame.marking.take();
+        self.end_marking(marking);
         // If the handler went to a card, that stays (observed in OpenXTalk).
         if let Some((stack, shows)) = frame.default_before {
             if self.world.shows == shows && self.world.get(stack).is_some() {
@@ -8345,6 +8686,16 @@ fn url_value(bytes: Vec<u8>, binary: bool) -> Value {
     } else {
         Value::from(String::from_utf8_lossy(&bytes).replace("\r\n", "\n"))
     }
+}
+
+/// A picture as a `data:` address, if it is in a format a page can show.
+fn data_url(bytes: &[u8]) -> Option<String> {
+    let mime = crate::base64::image_type(bytes)?;
+    let coded: String = crate::base64::encode(bytes)
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .collect();
+    Some(format!("data:{mime};base64,{coded}"))
 }
 
 /// Does a match at `at` of `len` characters count, for this find mode

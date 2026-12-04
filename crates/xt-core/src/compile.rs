@@ -127,6 +127,19 @@ pub enum Op {
     SetObjProp(String),
     /// Mark or unmark every card of the stack (MRK-2).
     MarkAll(bool),
+    /// Begin going through the cards for `mark cards where` (MRK-3).
+    MarkStart,
+    /// Make the next card the current one, quietly, and push whether there
+    /// was one. After the last, the card from before is current again.
+    MarkNext,
+    /// Mark or unmark the card `MarkNext` went to.
+    MarkThis(bool),
+    /// Pop the field, if any, and the text; mark the cards that have it.
+    MarkFinding {
+        on: bool,
+        mode: FindMode,
+        in_field: bool,
+    },
     /// Count the objects of a kind. Pops the container reference if `has_of`.
     CountObjs {
         kind: ObjKind,
@@ -179,6 +192,24 @@ pub enum Op {
     },
     /// Select this many objects, whose references are on the stack.
     SelectObjects(usize),
+    /// Pop this many references and group them (GRP-1).
+    Group(usize),
+    Ungroup {
+        given: bool,
+    },
+    /// Pop the name, if any, and the object; push messages for `SendOpening`.
+    CloneObj {
+        invisible: bool,
+        named: bool,
+    },
+    /// Pop the place, if any, and the object, if any.
+    CopyObj {
+        given: bool,
+        to: bool,
+        cut: bool,
+    },
+    /// Push messages for `SendOpening`.
+    Paste,
     /// A socket command (SCK-1): its values are on the stack in the order
     /// the statement gives them. A read without a message pushes the data.
     /// A file, process, or standard stream command (STR-1 to STR-5).
@@ -331,6 +362,10 @@ pub enum Op {
     },
     /// Pop a stack reference; add it to or remove it from the libraries
     /// (LIB-7).
+    PathScript {
+        front: bool,
+        insert: bool,
+    },
     UsingStack {
         start: bool,
     },
@@ -837,6 +872,34 @@ impl Compiler {
             StmtKind::MarkAll(on) => {
                 self.emit(Op::MarkAll(*on));
             }
+            StmtKind::MarkWhere(on, condition) => {
+                self.emit(Op::MarkStart);
+                let top = self.here();
+                self.emit(Op::MarkNext);
+                let leave = self.emit(Op::JumpIfFalse(0));
+                self.expr(condition);
+                self.emit(Op::JumpIfFalse(top));
+                self.emit(Op::MarkThis(*on));
+                self.emit(Op::Jump(top));
+                let end = self.here();
+                self.patch(leave, end);
+            }
+            StmtKind::MarkFinding {
+                on,
+                mode,
+                text,
+                field,
+            } => {
+                self.expr(text);
+                if let Some(f) = field {
+                    self.obj_spec(f);
+                }
+                self.emit(Op::MarkFinding {
+                    on: *on,
+                    mode: *mode,
+                    in_field: field.is_some(),
+                });
+            }
             StmtKind::SetObjProp {
                 prop,
                 target,
@@ -1048,6 +1111,49 @@ impl Compiler {
                     }
                 }
             }
+            StmtKind::Group(objects) => {
+                for object in objects {
+                    self.obj_spec(object);
+                }
+                self.emit(Op::Group(objects.len()));
+            }
+            StmtKind::Ungroup(group) => {
+                if let Some(g) = group {
+                    self.obj_spec(g);
+                }
+                self.emit(Op::Ungroup {
+                    given: group.is_some(),
+                });
+            }
+            StmtKind::CloneObj {
+                object,
+                invisible,
+                name,
+            } => {
+                self.obj_spec(object);
+                if let Some(n) = name {
+                    self.expr(n);
+                }
+                self.emit(Op::CloneObj {
+                    invisible: *invisible,
+                    named: name.is_some(),
+                });
+                self.emit(Op::SendOpening);
+            }
+            StmtKind::CopyObj { object, to, cut } => {
+                for spec in object.iter().chain(to) {
+                    self.obj_spec(spec);
+                }
+                self.emit(Op::CopyObj {
+                    given: object.is_some(),
+                    to: to.is_some(),
+                    cut: *cut,
+                });
+            }
+            StmtKind::Paste => {
+                self.emit(Op::Paste);
+                self.emit(Op::SendOpening);
+            }
             StmtKind::SelectObjects(objects) => {
                 for object in objects {
                     self.obj_spec(object);
@@ -1167,6 +1273,17 @@ impl Compiler {
                     in_field: field.is_some(),
                 });
                 self.emit(Op::SendOpening);
+            }
+            StmtKind::PathScript {
+                target,
+                front,
+                insert,
+            } => {
+                self.obj_spec(target);
+                self.emit(Op::PathScript {
+                    front: *front,
+                    insert: *insert,
+                });
             }
             StmtKind::UsingStack { target, start } => {
                 self.obj_spec(target);
