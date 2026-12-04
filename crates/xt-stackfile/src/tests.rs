@@ -837,6 +837,15 @@ mod oxt_samples {
     }
 
     #[test]
+    fn hc_addressing_is_kept() {
+        // OBJ-31: flag 22 of the stack, which follows its 8-letter name.
+        let (mut bytes, _) = sample_bytes("XtShared");
+        assert_eq!(prop(&decode(&bytes).unwrap(), "hcaddressing"), None);
+        bytes[0x1c] |= 0x40;
+        assert_eq!(prop(&decode(&bytes).unwrap(), "hcaddressing"), Some("true"));
+    }
+
+    #[test]
     fn a_background_group_stays_on_every_card() {
         // In OXT, "Nav" is on all three cards, and "Extra" on the third too.
         let stack = sample("XtShared");

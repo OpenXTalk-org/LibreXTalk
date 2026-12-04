@@ -2775,13 +2775,15 @@ impl Interpreter {
                 shape,
                 has_of,
                 part,
+                layer,
             } => {
                 let operand = match shape {
                     ObjShape::At | ObjShape::Id => Some(self.pop()?),
                     _ => None,
                 };
                 let container = if has_of { Some(self.pop()?) } else { None };
-                let found = self.find_object(kind, shape, operand, container, part.as_deref());
+                let found =
+                    self.find_object(kind, shape, operand, container, part.as_deref(), layer);
                 // While probing (`there is a ...`), a missing object is an
                 // empty reference instead of an error (OBJ-20).
                 let text = match found {
@@ -2858,14 +2860,24 @@ impl Interpreter {
                     };
                     self.push_prop_frame(handler, owner, call)?;
                 } else {
-                    let value = self.world.get_prop_value(id, &name)?;
+                    let mut value = self.world.get_prop_value(id, &name)?;
+                    if name == "style" && value.text() == "menu" && self.has_popup_style(id) {
+                        value = Value::from("popup".to_string());
+                    }
                     self.push(value);
                 }
             }
             Op::SetObjProp(name) => {
                 let text = self.pop()?;
-                let value = self.pop_value()?;
+                let mut value = self.pop_value()?;
                 let id = self.world.lookup_ref(&text)?;
+                // So a style read from one button can be set on another.
+                if name == "style"
+                    && value.text().eq_ignore_ascii_case("popup")
+                    && self.has_popup_style(id)
+                {
+                    value = Value::from("menu".to_string());
+                }
                 if name.eq_ignore_ascii_case("properties") {
                     // Set each property in the array (PRP-2). The id can't
                     // change, so it is skipped, which lets the array from
@@ -2913,13 +2925,22 @@ impl Interpreter {
                     self.world.set_prop_value(id, &name, value)?;
                 }
             }
-            Op::CountObjs { kind, has_of, part } => {
+            Op::CountObjs {
+                kind,
+                has_of,
+                part,
+                layer,
+            } => {
                 let container = if has_of { Some(self.pop()?) } else { None };
                 let n = if kind == ObjKind::Stack {
                     self.world.stacks.len()
                 } else {
                     let parent = self.container_for(kind, container)?;
-                    let mut list = self.world.children_of_kind(parent, kind);
+                    let layer = self.layer_meant(kind, parent, layer);
+                    let mut list = match self.layer_holder(parent, layer) {
+                        Some(holder) => self.world.children_of_kind(holder, kind),
+                        None => Vec::new(),
+                    };
                     if let Some(p) = &part {
                         list.retain(|c| self.world.is_part(*c, p));
                     }
@@ -4376,6 +4397,46 @@ impl Interpreter {
         }
     }
 
+    /// Which layer of a card a reference to a control means, if only one:
+    /// the one written (`bg field 1`, OBJ-30), or else, in a stack whose
+    /// `HCAddressing` is true, the background for a field and the card for
+    /// any other control, as in HyperCard (OBJ-31).
+    fn layer_meant(
+        &self,
+        kind: ObjKind,
+        parent: ObjId,
+        written: Option<ObjKind>,
+    ) -> Option<ObjKind> {
+        let on_card = self.world.get(parent).map(|o| o.kind) == Some(ObjKind::Card);
+        if !on_card || !crate::objects::is_control(kind) {
+            return None;
+        }
+        written.or_else(|| match kind {
+            _ if !self.world.hc_addressing(parent) => None,
+            // `control 1` is any control.
+            ObjKind::Part => None,
+            ObjKind::Field => Some(ObjKind::Background),
+            _ => Some(ObjKind::Card),
+        })
+    }
+
+    /// The object that holds the controls of a card's layer.
+    fn layer_holder(&self, parent: ObjId, layer: Option<ObjKind>) -> Option<ObjId> {
+        match layer {
+            Some(ObjKind::Background) => self.world.get(parent)?.background,
+            _ => Some(parent),
+        }
+    }
+
+    /// Whether the object is a button in a stack with HyperCard's addressing,
+    /// where the style `menu` is called `popup` (OBJ-31).
+    fn has_popup_style(&self, id: ObjId) -> bool {
+        self.world
+            .get(id)
+            .is_some_and(|o| o.kind == ObjKind::Button)
+            && self.world.hc_addressing(id)
+    }
+
     fn find_object(
         &mut self,
         kind: ObjKind,
@@ -4383,9 +4444,10 @@ impl Interpreter {
         operand: Option<String>,
         container: Option<String>,
         part: Option<&str>,
+        mut layer: Option<ObjKind>,
     ) -> Result<ObjId, XtError> {
         // What the error messages call it: `button`, or `Counter`.
-        let called = part.unwrap_or(kind_name(kind)).to_string();
+        let mut called = part.unwrap_or(kind_name(kind)).to_string();
         if let (ObjShape::Id, Some(text)) = (shape, &operand) {
             let n = to_number(text)?.trunc() as i64;
             // Ids are numbered per stack: look in the container's stack, as
@@ -4408,11 +4470,19 @@ impl Interpreter {
             (self.world.stacks.clone(), None)
         } else {
             let parent = self.container_for(kind, container)?;
-            let mut list = self.world.children_of_kind(parent, kind);
+            layer = self.layer_meant(kind, parent, layer);
+            if let Some(l) = layer {
+                called = format!("{} {called}", kind_name(l));
+            }
+            let holder = self.layer_holder(parent, layer);
+            let mut list = match holder {
+                Some(h) => self.world.children_of_kind(h, kind),
+                None => Vec::new(),
+            };
             if let Some(p) = part {
                 list.retain(|c| self.world.is_part(*c, p));
             }
-            (list, Some(parent))
+            (list, holder)
         };
         let n = list.len();
         let mut describe = String::new();
@@ -4432,7 +4502,12 @@ impl Interpreter {
                     // By name, a control is also found inside the groups of
                     // what holds it, and a card's background (OBJ-17).
                     self.world.first_named(&list, &text).or_else(|| {
-                        parent.and_then(|p| self.world.find_named_within_part(p, kind, &text, part))
+                        // A card control isn't on the background (OBJ-30).
+                        let background = layer != Some(ObjKind::Card);
+                        parent.and_then(|p| {
+                            self.world
+                                .find_named_within_part(p, kind, &text, part, background)
+                        })
                     })
                 }
             }
