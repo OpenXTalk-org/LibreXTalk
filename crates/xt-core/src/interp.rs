@@ -3007,8 +3007,8 @@ impl Interpreter {
                     Some(p) => self.create_part(p, &name, parent, 0)?,
                     None => self.create_object(kind, &name, parent)?,
                 };
-                let text = self.world.ref_string(created).unwrap_or_default();
-                self.write_var("it", text);
+                let text = self.world.name_form(created, "long id");
+                self.write_var("it", text.unwrap_or_default());
             }
             // `place` and `remove` (OBJ-33)
             Op::PlaceGroup { on } => {

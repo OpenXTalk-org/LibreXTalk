@@ -841,6 +841,24 @@ impl World {
         ""
     }
 
+    /// An object and what it is in, out to the stack. A shared group is on a
+    /// card here, though it belongs to the stack (OBJ-33).
+    fn owners(&self, id: ObjId) -> Vec<ObjId> {
+        let mut out = vec![id];
+        let mut at = id;
+        while let Some(o) = self.get(at).filter(|o| o.kind != ObjKind::Stack) {
+            let card = if self.is_shared(at) {
+                self.card_with(at)
+            } else {
+                None
+            };
+            let Some(next) = card.or(o.parent) else { break };
+            out.push(next);
+            at = next;
+        }
+        out
+    }
+
     /// The forms of an object's name and id (NAM-1), as LiveCode gives them
     /// (as remembered): `form` is `name` or `abbreviated name` (`button
     /// "OK"`), `short name` (`OK`), `long name` (`button "OK" of card
@@ -894,7 +912,24 @@ impl World {
             }
             "short id" => obj.id.to_string(),
             "abbreviated id" => abbr_id,
-            "long id" => format!("{layer}{}", self.ref_string(id)?),
+            "long id" => {
+                // `button id 5 of group id 4 of card id 2 of stack "S"`, as
+                // observed in OpenXTalk.
+                let mut text = String::from(layer);
+                for at in self.owners(id) {
+                    let o = self.get(at)?;
+                    if o.kind == ObjKind::Stack {
+                        text.push_str(&self.stack_text(at));
+                        break;
+                    }
+                    let kind = match o.kind {
+                        ObjKind::Background => "group",
+                        _ => o.part.as_deref().unwrap_or(kind_name(o.kind)),
+                    };
+                    text.push_str(&format!("{kind} id {} of ", o.id));
+                }
+                text
+            }
             _ => return None,
         })
     }
@@ -918,7 +953,10 @@ impl World {
             3 => is_id(words[1]),
             // As it is on one card (OBJ-32): `field id 5 of card id 3 of
             // stack id 1`.
-            11 if words[4..6].join(" ").eq_ignore_ascii_case("card id") => {
+            // Not a stack's name of two words, as a long id can have.
+            11 if words[4..6].join(" ").eq_ignore_ascii_case("card id")
+                && words[8..10].join(" ").eq_ignore_ascii_case("stack id") =>
+            {
                 words.drain(3..7);
                 is_id(words[1])
             }
@@ -946,8 +984,17 @@ impl World {
                     .ok_or_else(|| XtError::new(format!("{text} no longer exists")));
             }
         }
-        self.lookup_name(text)
-            .ok_or_else(|| XtError::new(format!("Expected an object but found \"{text}\"")))
+        self.lookup_name(text).ok_or_else(|| {
+            let mut words = text.split_whitespace();
+            let was_one = words.next().is_some_and(|w| kind_of_word(w).is_some())
+                && words.next().is_some_and(is_id)
+                && words.next().is_some_and(|n| n.parse::<i64>().is_ok());
+            XtError::new(if was_one {
+                format!("{text} no longer exists")
+            } else {
+                format!("Expected an object but found \"{text}\"")
+            })
+        })
     }
 
     /// The object that text such as `button "OK" of card "Main"` names

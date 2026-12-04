@@ -25,7 +25,7 @@ the [short | long | abbreviated] id of <object>
 |---|---|
 | `the id`, `the short id` | `3` |
 | `the abbreviated id` | `button id 3` |
-| `the long id` | `button id 3 of stack id 1` |
+| `the long id` | `button id 3 of card id 2 of stack "Untitled"` |
 
 The long id is a full reference: keep it in a variable and use it anywhere an object is expected. (LiveCode's long id names the card and stack file instead; ours is the engine's own reference.)
 

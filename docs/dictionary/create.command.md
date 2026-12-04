@@ -40,7 +40,7 @@ put the owner of field "Notes"
 ```
 
 ```output
-button id 3 of stack id 1
+button id 3 of card id 2 of stack "Untitled"
 background id 4 of stack id 1
 ```
 
