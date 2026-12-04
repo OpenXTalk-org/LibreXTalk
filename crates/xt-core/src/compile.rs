@@ -344,6 +344,10 @@ pub enum Op {
     },
     /// Pop a stack reference; add it to or remove it from the libraries
     /// (LIB-7).
+    PathScript {
+        front: bool,
+        insert: bool,
+    },
     UsingStack {
         start: bool,
     },
@@ -1208,6 +1212,17 @@ impl Compiler {
                     in_field: field.is_some(),
                 });
                 self.emit(Op::SendOpening);
+            }
+            StmtKind::PathScript {
+                target,
+                front,
+                insert,
+            } => {
+                self.obj_spec(target);
+                self.emit(Op::PathScript {
+                    front: *front,
+                    insert: *insert,
+                });
             }
             StmtKind::UsingStack { target, start } => {
                 self.obj_spec(target);

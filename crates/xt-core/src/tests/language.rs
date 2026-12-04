@@ -2556,3 +2556,50 @@ nested 2");
         ["NA 4 8 12", "two", "after", "two", "after", "after", "two"]
     );
 }
+
+#[test]
+fn a_library_passes_a_message_on() {
+    // LIB-7: it used to find itself again, forever.
+    let out = run(r#"create stack "A"
+create stack "B"
+set the script of stack "A" to "on hello; put 1; pass hello; end hello"
+set the script of stack "B" to "on hello; put 2; pass hello; end hello"
+start using stack "A"
+start using stack "B"
+create stack "Other"
+go stack "Other"
+hello
+put "end""#);
+    assert_eq!(out, ["2", "1", "end"]);
+}
+
+#[test]
+fn scripts_go_to_the_front_and_the_back_of_the_message_path() {
+    // LIB-8
+    let out = run(r#"create button "Front"
+create button "Back"
+create button "B"
+set the script of button "Front" to "on hello; put 1 && the short name of the target; pass hello; end hello"
+set the script of button "Back" to "on hello; put 4; end hello"
+set the script of button "B" to "on hello; put 2; pass hello; end hello"
+insert script of button "Front" into front
+insert the script of button "Back" into back
+send "hello" to button "B"
+put the frontScripts is the long id of button "Front"
+remove the script of button "Front" from front
+remove script of button "Back" from back
+send "hello" to button "B"
+put the number of lines of the frontScripts && the number of lines of the backScripts
+-- The same object twice on the path, and the latest first.
+set the script of this card to "on hello; put 3; pass hello; end hello"
+insert script of button "Back" into back
+insert script of this card into front
+insert script of button "Front" into front
+send "hello" to button "B"
+delete button "Front"
+put the number of lines of the frontScripts"#);
+    assert_eq!(
+        out,
+        ["1 B", "2", "4", "true", "2", "0 0", "1 B", "3", "2", "3", "4", "1"]
+    );
+}

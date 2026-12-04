@@ -640,6 +640,12 @@ pub enum StmtKind {
         append: bool,
     },
     /// `start using stack "Lib"`, `stop using stack "Lib"` (LIB-7).
+    /// `insert script of x into front`, `remove script of x from back` (LIB-8)
+    PathScript {
+        target: ObjSpec,
+        front: bool,
+        insert: bool,
+    },
     UsingStack {
         target: ObjSpec,
         start: bool,
