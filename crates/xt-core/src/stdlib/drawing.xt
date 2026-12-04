@@ -1,0 +1,8 @@
+-- The xTalk Standard Library: drawings (DRW-2).
+
+-- An SVG file, ready for an image: its bytes, so its own encoding counts.
+function drawingSvgCompileFile pPath
+  put url ("binfile:" & pPath) into tSvg
+  if tSvg is empty then throw "drawingSvgCompileFile: can't read" && quote & pPath & quote
+  return drawingSvgCompile(tSvg)
+end drawingSvgCompileFile

@@ -874,6 +874,30 @@ put byteToNum(byte 2 of url "binfile:raw.bin")
 }
 
 #[test]
+fn an_svg_file_goes_into_an_image() {
+    // DRW-2: the file's own bytes, so accented letters stay right.
+    let mut disk = Disk {
+        ceiling: 6,
+        ..Disk::default()
+    };
+    run_disk(
+        &mut disk,
+        r#"
+put "<svg xmlns='http://www.w3.org/2000/svg'><title>é</title></svg>" into tSVG
+put tSVG into url "file:clock.svg"
+put textDecode(drawingSvgCompileFile("clock.svg")) is tSVG
+try
+  put drawingSvgCompileFile("missing.svg")
+catch tError
+  put "missing.svg" is in tError
+end try
+"#,
+    )
+    .unwrap();
+    assert_eq!(disk.out, vec!["true", "true"]);
+}
+
+#[test]
 fn files_not_chosen_need_level_6_and_chosen_ones_don_t() {
     let mut disk = Disk {
         ceiling: 5,

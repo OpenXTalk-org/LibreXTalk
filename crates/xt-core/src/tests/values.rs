@@ -1076,6 +1076,61 @@ fn binary_data_is_saved_and_opened_unchanged() {
     assert_eq!(host2.out, vec!["AP8H", "70"]);
 }
 
+// ----- SVG pictures (DRW-1, DRW-2) --------------------------------------------
+
+#[test]
+fn an_image_takes_svg_as_livecode_scripts_write_it() {
+    // DRW-1: text becomes UTF-8 data, with the namespace browsers need.
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    let script = r#"
+create image "Dot"
+put "<svg viewBox='0 0 9 9'><title>é</title></svg>" into tSVG
+set the text of image "Dot" to drawingSvgCompile(tSVG)
+put textDecode(the text of image "Dot")
+put drawingSvgCompile(drawingSvgCompile(tSVG)) is the text of image "Dot"
+"#;
+    interp.run_source(script, &mut host).unwrap();
+    assert_eq!(
+        host.out,
+        vec![
+            "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox='0 0 9 9'><title>é</title></svg>",
+            "true"
+        ]
+    );
+    let view = interp.view().unwrap();
+    let text = crate::json::to_json(&view, crate::json::Layout::Minified, None);
+    assert!(
+        text.contains("\"src\":\"data:image/svg+xml;base64,"),
+        "{text}"
+    );
+    let err = run_err("put drawingSvgCompile(\"<p>No</p>\")");
+    assert!(err.message.contains("not SVG"), "{}", err.message);
+}
+
+#[test]
+fn svg_is_known_after_a_long_header() {
+    // BIN-9: what drawing programs write before the picture.
+    let header = format!(
+        "\u{feff}<?xml version=\"1.0\"?>\n<!-- {} <svg> -->\n<!DOCTYPE svg [\n<!ENTITY a \"b\">\n]>\n",
+        "made by a drawing program ".repeat(40)
+    );
+    let kind = |text: &str| crate::base64::image_type(text.as_bytes());
+    assert_eq!(kind(&format!("{header}<svg/>")), Some("image/svg+xml"));
+    assert_eq!(kind(&format!("{header}<html><svg/></html>")), None);
+    for other in [
+        "",
+        "<",
+        "<svg",
+        "<!-- <svg>",
+        "<!DOCTYPE [",
+        "<svgs>",
+        "plain",
+    ] {
+        assert_eq!(kind(other), None, "{other}");
+    }
+}
+
 // ----- binaryEncode and binaryDecode (BIN-10, BIN-11) -------------------------
 
 #[test]
