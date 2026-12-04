@@ -10317,3 +10317,28 @@ put the text of tRef && the text of the long id of field \"F\"");
     let rest = "group id 3 of card id 2 of stack \"Untitled\" card id 2 of stack \"Untitled\" stack \"Untitled\"";
     assert_eq!(out, [field, field, rest, "one two"]);
 }
+
+#[test]
+fn long_ids_work_whatever_the_stack_is_called() {
+    // NAM-1: a name of two words makes a reference of eleven.
+    for name in [
+        "A",
+        "Two Words",
+        "Of Three Words",
+        "id 3",
+        "a of b",
+        "stack id 1",
+    ] {
+        let out = run(&format!(
+            "set the name of this stack to \"{name}\"
+create button \"B\"
+put it into tButton
+create group \"G\"
+create button \"In\" in group \"G\"
+put the short name of tButton && the short name of it
+put the short name of the long id of this card is the short name of this card
+put the short name of the long name of button \"In\""
+        ));
+        assert_eq!(out, ["B In", "true", "In"], "{name}");
+    }
+}

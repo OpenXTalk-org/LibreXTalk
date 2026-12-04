@@ -953,7 +953,10 @@ impl World {
             3 => is_id(words[1]),
             // As it is on one card (OBJ-32): `field id 5 of card id 3 of
             // stack id 1`.
-            11 if words[4..6].join(" ").eq_ignore_ascii_case("card id") => {
+            // Not a stack's name of two words, as a long id can have.
+            11 if words[4..6].join(" ").eq_ignore_ascii_case("card id")
+                && words[8..10].join(" ").eq_ignore_ascii_case("stack id") =>
+            {
                 words.drain(3..7);
                 is_id(words[1])
             }
