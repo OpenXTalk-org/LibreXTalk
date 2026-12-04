@@ -99,7 +99,10 @@ export async function buildPage(pagePath, globals = {}, { engine = true } = {}) 
     // end this script.
     ([name, value]) => `const ${name} = ${JSON.stringify(value).replaceAll("<", "\\u003c")};`,
   );
+  // The engine has MetaCard's icons, whose notice goes with every copy (ICN-2).
+  const notice = await readFile(at("crates/xt-core/src/icons/LICENSE.txt"), "utf8");
   const script = [
+    `/* The built-in icons 301 to 334:\n${notice}*/`,
     "// Built by libreXTalk's bundler: the engine and the page in one file.",
     ...declarations,
     ...parts,

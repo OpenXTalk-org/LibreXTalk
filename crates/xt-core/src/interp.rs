@@ -6776,13 +6776,7 @@ impl Interpreter {
         let Some(Value::Data(data)) = self.world.get(image)?.props.get("text") else {
             return None;
         };
-        let bytes = data.as_bytes();
-        let mime = crate::base64::image_type(bytes)?;
-        let coded: String = crate::base64::encode(bytes)
-            .chars()
-            .filter(|c| !c.is_whitespace())
-            .collect();
-        Some(format!("data:{mime};base64,{coded}"))
+        data_url(data.as_bytes())
     }
 
     /// The image with id `n` for an icon of `owner` (ICN-1): in the
@@ -6847,14 +6841,13 @@ impl Interpreter {
                 "visitedicon",
             ] {
                 let n = self.world.get_prop(id, prop)?;
-                if let Some(src) = n
-                    .trim()
-                    .parse::<i64>()
-                    .ok()
-                    .filter(|n| *n > 0)
-                    .and_then(|n| self.image_by_id(id, n))
-                    .and_then(|image| self.image_src(image))
-                {
+                let n = n.trim().parse::<i64>().ok().filter(|n| *n > 0);
+                // An image in a stack first, then a built-in icon (ICN-2).
+                let src = n.and_then(|n| match self.image_by_id(id, n) {
+                    Some(image) => self.image_src(image),
+                    None => data_url(crate::icons::built_in(n)?),
+                });
+                if let Some(src) = src {
                     icons.set(prop, Value::from(src));
                 }
             }
@@ -8693,6 +8686,16 @@ fn url_value(bytes: Vec<u8>, binary: bool) -> Value {
     } else {
         Value::from(String::from_utf8_lossy(&bytes).replace("\r\n", "\n"))
     }
+}
+
+/// A picture as a `data:` address, if it is in a format a page can show.
+fn data_url(bytes: &[u8]) -> Option<String> {
+    let mime = crate::base64::image_type(bytes)?;
+    let coded: String = crate::base64::encode(bytes)
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .collect();
+    Some(format!("data:{mime};base64,{coded}"))
 }
 
 /// Does a match at `at` of `len` characters count, for this find mode
