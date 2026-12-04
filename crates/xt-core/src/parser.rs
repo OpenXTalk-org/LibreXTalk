@@ -4112,7 +4112,13 @@ impl Parser {
         ) && typed(self)
         {
             self.pos += 2;
-            types.push(self.parse_expr()?);
+            // MetaCard also puts `or` between them: `or type "All Files"`.
+            // Level 2 skips `or`, as for `of type` below.
+            types.push(self.parse_binary(2)?);
+            while self.is_word("or") && self.is_word_at(1, "type") {
+                self.pos += 2;
+                types.push(self.parse_binary(2)?);
+            }
         }
         if matches!(form, DialogForm::AnswerFile | DialogForm::AnswerFiles)
             && self.is_word("of")
@@ -4434,8 +4440,19 @@ impl Parser {
         {
             self.pos += 1;
         }
+        // `the current card` (OBJ-35)
+        let current = |p: &Self, at: usize| {
+            p.is_word_at(at, "current")
+                && matches!(
+                    p.object_kind_at(at + 1),
+                    Some((ObjKind::Card | ObjKind::Stack | ObjKind::Background, false))
+                )
+        };
+        if self.is_word("the") && current(self, 1) {
+            self.pos += 1;
+        }
         // `this card`, `this stack`, `this background`
-        if self.is_word("this") {
+        if self.is_word("this") || current(self, 0) {
             if let Some((kind, false)) = self.object_kind_at(1) {
                 if matches!(kind, ObjKind::Card | ObjKind::Stack | ObjKind::Background) {
                     self.pos += 2;

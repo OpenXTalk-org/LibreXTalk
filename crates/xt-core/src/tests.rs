@@ -10095,3 +10095,28 @@ put the number of button \"In2\" && the number of button \"BgB\""
         ]
     );
 }
+
+#[test]
+fn the_current_card_is_this_card() {
+    // OBJ-35, from scripts of the MetaCard IDE.
+    let out = run("set the name of this card to \"One\"
+put the short name of the current card
+put the short name of current card of this stack && the short name of the current stack
+put 5 into current
+put current");
+    assert_eq!(out, ["One", "One Untitled", "5"]);
+}
+
+#[test]
+fn or_type_separates_the_types_of_a_file_dialog() {
+    // DLG-4, from scripts of the MetaCard IDE.
+    for more in [
+        "",
+        " or type \"All Files|*\"",
+        " or type \"B|b\" or type \"C|c\"",
+    ] {
+        run(&format!(
+            "on x\nanswer file \"Open\" with type \"Stacks|mc\"{more}\nput 1\nend x"
+        ));
+    }
+}
