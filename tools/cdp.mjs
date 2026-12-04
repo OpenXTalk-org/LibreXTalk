@@ -68,6 +68,9 @@ export class Browser {
         // Sounds play without a click first, and silently (SND-2 tests).
         "--autoplay-policy=no-user-gesture-required",
         "--mute-audio",
+        // Play to no sound device: GitHub's machines have none, and playback
+        // sometimes never started there.
+        "--disable-audio-output",
         "--no-sandbox",
         `--user-data-dir=${profile}`,
         "--remote-debugging-port=0",
