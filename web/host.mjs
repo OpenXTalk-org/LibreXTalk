@@ -28,6 +28,7 @@
 // In a native app (STA-5) there are real files: `native` (native.mjs) shows
 // the system's file dialogs, and full paths are on the disk.
 
+import { after } from "./timer.mjs";
 import { acceptFor } from "./ui.mjs";
 
 /**
@@ -188,7 +189,7 @@ export class BrowserHost {
       // handler ends.
       sleep: (ms) => {
         this.onSleep?.();
-        return new Promise((r) => setTimeout(r, ms));
+        return new Promise((r) => after(ms, r));
       },
       answer: (req) => ui.answer(req.prompt, req.buttons),
       ask: (req) => ui.ask(req.prompt, req.default),

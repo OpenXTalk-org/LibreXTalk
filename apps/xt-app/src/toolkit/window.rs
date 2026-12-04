@@ -6,7 +6,7 @@ use tao::dpi::{LogicalPosition, LogicalSize};
 use tao::event::{Event, WindowEvent};
 use tao::event_loop::{ControlFlow, EventLoopBuilder};
 use tao::window::{Window, WindowBuilder};
-use wry::WebViewBuilder;
+use wry::{BackgroundThrottlingPolicy, WebViewBuilder};
 
 use super::{dialogs, screens, Chosen, Dialog, Events, Page, Placed, Toolkit};
 use crate::menu::Menu;
@@ -92,7 +92,9 @@ pub fn run(html: String, mut events: impl Events + 'static) -> Result<(), String
         .build(&event_loop)
         .map_err(|e| format!("can't open a window: {e}"))?;
 
-    let mut builder = WebViewBuilder::new();
+    // A covered window's scripts keep their speed (TMR-6).
+    let mut builder =
+        WebViewBuilder::new().with_background_throttling(BackgroundThrottlingPolicy::Disabled);
     // XT_APP_DEBUG=1 also passes the page's script errors here, for
     // checking a build where no browser console is at hand.
     if debug {
