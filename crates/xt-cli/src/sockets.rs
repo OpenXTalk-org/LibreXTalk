@@ -18,6 +18,10 @@ use std::time::{Duration, Instant};
 
 use xt_core::{HostEvent, SocketCall, SocketRequest, XtError};
 
+/// Who can connect to a port a script accepts connections on: anyone who can
+/// reach this machine, as in LiveCode. In tests, only this machine itself.
+const LISTEN_ON: &str = if cfg!(test) { "127.0.0.1" } else { "0.0.0.0" };
+
 /// What the reader and listener threads report.
 enum NetEvent {
     Data(String, Vec<u8>),
@@ -248,7 +252,7 @@ impl Sockets {
         if self.listening.contains_key(&port) {
             return Ok(());
         }
-        let listener = TcpListener::bind(("0.0.0.0", port))
+        let listener = TcpListener::bind((LISTEN_ON, port))
             .map_err(|e| XtError::new(format!("Can't accept connections on port {port}: {e}")))?;
         let tx = self.tx.clone();
         thread::spawn(move || {
@@ -392,7 +396,9 @@ mod tests {
         assert_eq!(take(&mut b, None, None), None);
     }
 
+    // Run it with: cargo test -p xt-cli -- --ignored on_this_machine
     #[test]
+    #[ignore = "uses the network (this machine only); CI runs it"]
     fn a_server_and_a_client_on_this_machine() {
         // Accept on a free port, connect to it, and pass a line each way.
         let port = TcpListener::bind("127.0.0.1:0")
