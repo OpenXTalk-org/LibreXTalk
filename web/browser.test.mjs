@@ -633,8 +633,9 @@ put w && f && h && long && one`);
   assert.equal(await page.eval(`document.querySelectorAll(".xt-top .xt-field").length`), 1, "nothing left behind");
 });
 
-test("in a native app, the stack and its controls follow the real window", { skip }, async () => {
-  // STA-7 and GEO-1. The page is given the message port the app would.
+test("in a native app, the stack and the real window follow each other", { skip }, async () => {
+  // STA-7, STA-8, and GEO-1. The page is given the message port the app
+  // would, and its view changes size as a real window does.
   const { XtEngine } = await import("../crates/xt-wasm/js/xt.mjs");
   const { buildPage, engineBytes } = await import("../tools/bundler.mjs");
   const engine = await XtEngine.instantiate(await engineBytes());
@@ -651,12 +652,21 @@ put "card" into g["Master,moveHObjectRef"]
 put "Right" into g["Master,moveHObjectSide"]
 put -60 into g["Master,moveHDistance"]
 set the cREVGeometry of button "Close" to g
+set the script of button "Close" to "on mouseUp" & return & "set the rect of this stack to " & quote & "90,80,510,380" & quote & return & "end mouseUp"
 save this stack as "follow.xtstack.html"`,
     { save: async (req) => (stackText = req.text) },
   );
   const html = await buildPage("web/player.html", { XT_STACK_NAME: "follow.xtstack.html", XT_STACK_TEXT: stackText });
   const file = join(dir, "Follow.html");
-  writeFileSync(file, html.replace("<head>", "<head><script>window.ipc = { postMessage() {} }</script>"));
+  writeFileSync(file, html.replace("<head>", `<head><script>
+    window.fits = [];
+    window.ipc = { postMessage(m) {
+      if (!m.startsWith("fit")) return;
+      fits.push(m.split("\\n").join(" "));
+      const [, , width, height] = m.split("\\n");
+      Object.assign(document.getElementById("screen-view").style, { width: width + "px", height: height + "px" });
+    } };
+  </script>`));
   const page = await browser.open(pathToFileURL(file).href);
   await page.waitFor(`document.title === "Follow"`, { what: "the stack to open", timeout: 10000 });
   const gap = `(() => {
@@ -667,6 +677,19 @@ save this stack as "follow.xtstack.html"`,
   await page.waitFor(`document.querySelector(".xt-top > .xt-titlebar") === null || getComputedStyle(document.querySelector(".xt-top > .xt-titlebar")).display === "none"`, { what: "the frameless stack" });
   await page.eval(`{ const v = document.getElementById("screen-view"); v.style.width = "500px"; v.style.height = "350px"; }`);
   await page.waitFor(`${gap} === 60`, { what: "the button to follow the window's edge" });
+  // The person's change is never sent back as if a script had made it.
+  await new Promise((r) => setTimeout(r, 700));
+  assert.deepEqual(await page.eval(`fits`), ["fit Follow 300 200"]);
+  // A script's is, and the stack stays in its window's corner.
+  await page.click(".xt-button");
+  await page.waitFor(`fits.length === 2`, { what: "the window to follow the stack" });
+  await new Promise((r) => setTimeout(r, 700));
+  assert.deepEqual(await page.eval(`fits`), ["fit Follow 300 200", "fit Follow 420 300"]);
+  assert.equal(await page.eval(gap), 60);
+  assert.deepEqual(
+    await page.eval(`(() => { const f = document.querySelector(".xt-top"); return [f.offsetLeft, f.offsetTop, f.offsetWidth, f.offsetHeight]; })()`),
+    [0, 0, 420, 300],
+  );
 });
 
 test("the page builds a saved stack as a standalone, which runs", { skip }, async () => {

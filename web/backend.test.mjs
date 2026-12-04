@@ -418,6 +418,10 @@ test("the native app's own stack is drawn without a frame (STA-4)", async () => 
   assert.equal(drawn.windows[2].decorations, "");
   assert.equal(drawn.windows[2].resizable, false);
   assert.equal(drawn.windows[1].decorations, "default");
+  // It fills its window from the corner, wherever the stack is.
+  drawn.windows[2].rect = "90,80,290,180";
+  const own = describeWindows(drawn).find((w) => w.ref === "stack id 9");
+  assert.deepEqual(own.box, { left: 0, top: 0, width: 200, height: 100 });
   // Only what is drawn changes, never the engine's view.
   assert.equal(view.windows[2].decorations, "default");
   assert.equal(withoutNativeFrame(view, null), view);
