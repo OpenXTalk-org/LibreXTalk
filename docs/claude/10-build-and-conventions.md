@@ -1,6 +1,9 @@
 ## 12. Build, test, and conventions
 
 ```
+tools/check.sh quick                # format, engine and stack file tests; short output
+tools/check.sh                      # every test that stays off the network
+tools/wait-checks.sh 172            # wait for a pull request's checks
 cargo build --workspace
 cargo test  --workspace            # shell tests run only on Unix
 cargo fmt --all
@@ -24,12 +27,19 @@ node tools/dictionary.mjs           # the dictionary page: target/web/dictionary
 node --test web/dictionary.test.mjs
 ```
 
-- **CI runs on macOS only for macOS changes** (maintainer, 2026-12-02): GitHub's macOS runners are scarce, and a job no runner takes within about 15 minutes fails without running. `.github/scripts/needs-macos.sh` decides: macOS-specific files (`apps/xt-app/`, `system_colors.rs`, `tools/standalone.mjs`), a changed line of code naming macOS-only things (`target_os = "macos"`, `osascript`, AppKit, WKWebView, ...), a pull request labelled `macos`, or a run started by hand. Otherwise CI runs on Linux and Windows. The test release on main always builds a macOS binary too (maintainer, 2026-12-02: for trying by hand); if that build fails or gets no runner, the release goes out with the others. Such failures are not retried. When code may behave differently on macOS without saying so, add the `macos` label.
-- Tests are whole-script tests in `crates/xt-core/src/tests.rs`, using a `Capture` host that records messages, sleeps, prompts, and scripted answers. Wait tests do not really sleep. A `Silent` host checks the default-deny shell rule. Add a test for every rule.
+- **CI runs on macOS only for macOS changes** (maintainer, 2026-12-02): GitHub's macOS runners are scarce, and a job no runner takes within about 15 minutes fails without running.
+  `.github/scripts/needs-macos.sh` decides: macOS-specific files (`apps/xt-app/`, `system_colors.rs`, `tools/standalone.mjs`), a changed line of code naming macOS-only things (`target_os = "macos"`, `osascript`, AppKit, WKWebView, ...), a pull request labelled `macos`, or a run started by hand.
+  Otherwise CI runs on Linux and Windows.
+  The test release on main always builds a macOS binary too (maintainer, 2026-12-02: for trying by hand); if that build fails or gets no runner, the release goes out with the others.
+  Such failures are not retried.
+  When code may behave differently on macOS without saying so, add the `macos` label.
+- Tests are whole-script tests in `crates/xt-core/src/tests/`, by topic; `tests.rs` has what they share. They use a `Capture` host that records messages, sleeps, prompts, and scripted answers. Wait tests do not really sleep. A `Silent` host checks the default-deny shell rule. Add a test for every rule.
 - **Tests that use the network don't run by default** (maintainer, 2026-12-03): mark them `#[ignore]` with the reason, and let CI run them by name. The Chrome that `tools/cdp.mjs` starts is kept off the network. On the maintainer's Mac, run network tests only with their approval.
 - Style: plain Rust, owned `String`s and `Vec`s where it keeps the code simple, no `unsafe`, no `unwrap` in library code except where an invariant is documented. Comments explain why. Spec rule IDs (`CHK-4`, `HND-12`) appear in comments where a rule is implemented.
 - Errors are `XtError` with a human message. Syntax errors carry line and column and the CLI prints the source line with a caret.
-- Do not add dependencies to `xt-core` without discussion. The CLI depends on `rustyline` (MIT); `xt-compress` on `miniz_oxide` (MIT OR Zlib OR Apache-2.0) and its `adler2`. `deny.toml` lists every third-party crate by name and version (`[bans] allow`): add new ones there, with their licenses in a comment.
+- Do not add dependencies to `xt-core` without discussion.
+  The CLI depends on `rustyline` (MIT); `xt-compress` on `miniz_oxide` (MIT OR Zlib OR Apache-2.0) and its `adler2`.
+  `deny.toml` lists every third-party crate by name and version (`[bans] allow`): add new ones there, with their licenses in a comment.
 - When behavior changes, update the spec document, the tests, `README.md`, the examples, and **the dictionary** (`docs/dictionary/`) together. New syntax needs a dictionary entry, or `cargo test` fails (DIC-2).
 
 **Known fragile spots to check first if compilation fails**: nested constant tables and lifetimes in `parser.rs` (`LEVELS`), the `Base<'_>` and borrowed `&ChunkSel` lists in `compile.rs` (`flatten_target`), borrow-checker interactions in `interp.rs` (`try_catch`, `call`, `find_object`, `pass_message`, the `DoShell` polling), the `try_parse_object` and `try_parse_chunk` backtracking in `parser.rs`, and the `rustyline` version in `crates/xt-cli/Cargo.toml` (written as `"18"`; run `cargo add rustyline` if the API moved).

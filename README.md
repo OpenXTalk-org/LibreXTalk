@@ -23,7 +23,7 @@ Inside the prompt, type `:help`. The up and down arrows recall earlier lines (ke
   - `shell.rs`: running shell commands, blocking or on a worker thread
   - `chunk.rs`: finding and replacing characters, words, items, and lines
   - `interp.rs`: the virtual machine, with its own call stack
-  - `tests.rs`: whole-script tests
+  - `tests/`: whole-script tests, by topic
 - `crates/xt-stackfile`: stack files. It turns a stack (as a plain `PartNode` tree from the engine) into `.xtstack.html` text and back.
 - `crates/xt-wasm`: the engine as a WebAssembly module, with `js/xt.mjs` for web pages and Node.js. Build it with `cargo build -p xt-wasm --profile wasm-release --target wasm32-unknown-unknown` and test it with `node --test crates/xt-wasm/js/test.mjs`.
 - `web/`: the browser host page. Build the engine (above), run `node tools/serve.mjs`, and open http://127.0.0.1:8000/web/ to run scripts with real dialogs and save stacks in the browser.

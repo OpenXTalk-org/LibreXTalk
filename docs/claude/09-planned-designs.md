@@ -30,11 +30,15 @@ end part
 
 Features to design: inheritance and mixins, visibility, declared events, property schemas with types and observers, composition from primitives, an optional `presentation native pushButton fallback drawn` line. Scripted and native-backed parts must share one object model.
 
-**Extension package** (`extension.toml`): name, version, license, ABI version, kinds (`native`, `wasm`, `script`), per-platform binaries, declared permissions, and exports (commands, functions, parts, languages). Native extensions initialize through `xt_ext_init(host: *const HostApi)` and register commands, functions, part kinds, and script languages by value-passing across a small stable C ABI. WASM via `wasmi` (interpreting, for platforms without JIT). Static registration for iOS and WASM.
+**Extension package** (`extension.toml`): name, version, license, ABI version, kinds (`native`, `wasm`, `script`), per-platform binaries, declared permissions, and exports (commands, functions, parts, languages).
+Native extensions initialize through `xt_ext_init(host: *const HostApi)` and register commands, functions, part kinds, and script languages by value-passing across a small stable C ABI.
+WASM via `wasmi` (interpreting, for platforms without JIT).
+Static registration for iOS and WASM.
 
 **Foreign calls**: `external function sqrt(double) returns double in "libm"`, with structs, out-parameters, buffers, callbacks, varargs, and calling conventions to design. A permission layer must gate all of it.
 
-**Script languages** register through a `ScriptLanguage` trait (`eval(code, bindings) -> Result<Value>`); candidates: QuickJS (`rquickjs`, MIT), Lua (`mlua` with vendored Lua, MIT), Rhai, AppleScript/JXA via `osascript`, PowerShell. Blocking foreign calls run on a worker thread with an asynchronous form.
+**Script languages** register through a `ScriptLanguage` trait (`eval(code, bindings) -> Result<Value>`); candidates: QuickJS (`rquickjs`, MIT), Lua (`mlua` with vendored Lua, MIT), Rhai, AppleScript/JXA via `osascript`, PowerShell.
+Blocking foreign calls run on a worker thread with an asynchronous form.
 
 **Toolkit trait sketch**
 
@@ -52,16 +56,33 @@ pub trait NativeWidget {
 
 Mixing native and drawn content is hard on every toolkit; text fields should prefer drawn text for xTalk behavior (chunk selection, styled runs, formatted heights). macOS and iOS require UI on the main thread, which the suspendable VM already supports.
 
-**Packager**: `xt build --target <triple>` copies a prebuilt per-platform runtime and appends a payload (bytecode, assets, manifest). CI publishes runtimes as release artifacts. Native packaging (.app, MSIX, AppImage) wraps the output. WASM and iOS cannot `dlopen` and need static extension registration.
+**Packager**: `xt build --target <triple>` copies a prebuilt per-platform runtime and appends a payload (bytecode, assets, manifest).
+CI publishes runtimes as release artifacts.
+Native packaging (.app, MSIX, AppImage) wraps the output.
+WASM and iOS cannot `dlopen` and need static extension registration.
 
 **Stack file**: a zip archive with one entry per stack and binary assets as separate entries, lazy loading of substacks, plus an unpacked directory form with plain-text scripts for version control, and a converter between them. The same loader reads a packaged app's payload.
 
-**Legacy import**: Mac file and resource readers (MacBinary, BinHex, AppleDouble, resource forks, compressed resources, MacRoman and Mac Japanese to UTF-8); a HyperCard stack importer with WOBA bitmap decoding (Pierre Lorenzi's HyperCardPreview, MIT, documents the format); optional 68K XCMD/XFCN execution in an emulator using an XCmd callback table mapped onto the extension host API. Keep each importer in its own crate so the core never depends on them.
+**Legacy import**: Mac file and resource readers (MacBinary, BinHex, AppleDouble, resource forks, compressed resources, MacRoman and Mac Japanese to UTF-8); a HyperCard stack importer with WOBA bitmap decoding (Pierre Lorenzi's HyperCardPreview, MIT, documents the format); optional 68K XCMD/XFCN execution in an emulator using an XCmd callback table mapped onto the extension host API.
+Keep each importer in its own crate so the core never depends on them.
 
-**GPU drawing** (the maintainer's idea, 2026-12-03; later, with a drawn backend, roadmap D): where it helps, graphics should be drawn by the GPU when there is one (Metal, DirectX, OpenGL, Vulkan, WebGL), with plain drawing otherwise. Consider **bgfx**, which has Rust bindings. To check then: its license and its bindings', its C++ build on each system, and whether it works in the browser, as the engine is built for `wasm32-unknown-unknown` and C++ for the web usually needs Emscripten. Compare it with `wgpu` (Rust, the same systems and the web). Whichever it is stays in a backend behind a small interface, as the GUI toolkit does (TLK-1): never in `xt-core`. Today's page leaves drawing to the browser, which may already use the GPU.
+**GPU drawing** (the maintainer's idea, 2026-12-03; later, with a drawn backend, roadmap D): where it helps, graphics should be drawn by the GPU when there is one (Metal, DirectX, OpenGL, Vulkan, WebGL), with plain drawing otherwise.
+Consider **bgfx**, which has Rust bindings.
+To check then: its license and its bindings', its C++ build on each system, and whether it works in the browser, as the engine is built for `wasm32-unknown-unknown` and C++ for the web usually needs Emscripten.
+Compare it with `wgpu` (Rust, the same systems and the web).
+Whichever it is stays in a backend behind a small interface, as the GUI toolkit does (TLK-1): never in `xt-core`.
+Today's page leaves drawing to the browser, which may already use the GPU.
 
-**LiveCode Builder (LCB) compatibility** (the maintainer's idea, from a note of 2026-12-01; later): LCB's syntax would be the ultimate level of compatibility, and perhaps its syntax and features could become part of the main language. If libreXTalk had a canvas syntax wrapping libSkia, based on LCB's, could read and write LCB's bytecode format, and could use its binding strings, then the widgets and libraries the community has already built could be imported. To settle first: it must stay one language, with no side-car (CLAUDE.md, Decided), and the work must come from LCB's published documentation, never the engine's source (section 4). Until then, imported widgets are drawn as gray boxes (OXT-13).
+**LiveCode Builder (LCB) compatibility** (the maintainer's idea, from a note of 2026-12-01; later): LCB's syntax would be the ultimate level of compatibility, and perhaps its syntax and features could become part of the main language.
+If libreXTalk had a canvas syntax wrapping libSkia, based on LCB's, could read and write LCB's bytecode format, and could use its binding strings, then the widgets and libraries the community has already built could be imported.
+To settle first: it must stay one language, with no side-car (CLAUDE.md, Decided), and the work must come from LCB's published documentation, never the engine's source (section 4).
+Until then, imported widgets are drawn as gray boxes (OXT-13).
 
 ---
 
-**The IDE, from MetaCard's** (maintainer, 2026-12-04). The MetaCard IDE from 2.5.1 on has the X11 license, so our IDE can reuse its stacks and scripts, unlike LiveCode's and OpenXTalk's (GPL). Its license, its notice, and what isn't covered are in `CLEANROOM.md`. It is written in the same dialect we import, as ordinary stacks, so running it is also a good test of the engine. First step, before copying anything: import `mctools.mc` whole. Today the importer stops partway through version 4.0 (2026-12-04: several backgrounds on a card, and bytes left unread).
+**The IDE, from MetaCard's** (maintainer, 2026-12-04).
+The MetaCard IDE from 2.5.1 on has the X11 license, so our IDE can reuse its stacks and scripts, unlike LiveCode's and OpenXTalk's (GPL).
+Its license, its notice, and what isn't covered are in `CLEANROOM.md`.
+It is written in the same dialect we import, as ordinary stacks, so running it is also a good test of the engine.
+First step, before copying anything: import `mctools.mc` whole.
+Today the importer stops partway through version 4.0 (2026-12-04: several backgrounds on a card, and bytes left unread).

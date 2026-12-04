@@ -1,0 +1,1875 @@
+//! Tests of objects, references, properties, and messages.
+
+use super::*;
+
+const LAYERS: &str = "create background
+create field \"CardF\"
+create button \"CardB\"
+create field \"BgF\" in this background
+create button \"BgB\" in this background
+";
+
+// ----- delete ----------------------------------------------------------------
+
+#[test]
+fn delete_of_a_variable_needs_an_object_in_it() {
+    // OBJ-23: `delete x` deletes the object x refers to.
+    assert!(run_err("put 1 into x\ndelete x")
+        .message
+        .contains("Expected an object"));
+}
+
+// ----- the object model ------------------------------------------------------
+
+#[test]
+fn a_new_engine_has_one_stack_with_one_card() {
+    assert_eq!(run("put the number of stacks"), vec!["1"]);
+    assert_eq!(run("put the number of cards"), vec!["1"]);
+    assert_eq!(run("put the number of backgrounds"), vec!["0"]);
+    assert_eq!(run("put the short name of this stack"), vec!["Untitled"]);
+    assert_eq!(run("put the number of this card"), vec!["1"]);
+}
+
+#[test]
+fn the_object_tree_can_be_listed() {
+    let interp = Interpreter::new();
+    let listing = interp.describe_objects();
+    assert!(listing.contains("stack id 1 \"Untitled\" *"));
+    assert!(listing.contains("card id 2 \"\" *"));
+}
+
+#[test]
+fn creating_and_reading_controls() {
+    assert_eq!(
+        run("create button \"OK\"\nput it"),
+        vec!["button id 3 of card id 2 of stack \"Untitled\""]
+    );
+    let script = "create button \"OK\"\nput the short name of button 1\nput the number of buttons";
+    assert_eq!(run(script), vec!["OK", "1"]);
+    assert_eq!(
+        run("create button \"OK\"\nput the short name of button id 3"),
+        vec!["OK"]
+    );
+}
+
+#[test]
+fn objects_by_number_name_and_position() {
+    let script = r#"
+create button "A"
+create button "B"
+put the short name of button 2
+put the short name of button "A"
+put the short name of the first button
+put the short name of last button
+"#;
+    assert_eq!(run(script), vec!["B", "A", "A", "B"]);
+}
+
+#[test]
+fn a_field_is_a_container() {
+    let script = r#"
+create field "msg"
+put "hello world" into field "msg"
+put field "msg"
+put word 2 of field "msg"
+put the text of field 1
+put "big" before field "msg"
+put field "msg"
+put "X" into word 2 of field "msg"
+put field 1
+"#;
+    assert_eq!(
+        run(script),
+        vec![
+            "hello world",
+            "world",
+            "hello world",
+            "bighello world",
+            "bighello X"
+        ]
+    );
+}
+
+#[test]
+fn arithmetic_and_delete_work_on_fields() {
+    let script =
+        "create field \"n\"\nput 5 into field \"n\"\nadd 2 to field \"n\"\nput field \"n\"";
+    assert_eq!(run(script), vec!["7"]);
+    let script = "create field \"f\"\nput \"a b c\" into field \"f\"\ndelete word 2 of field \"f\"\nput field \"f\"";
+    assert_eq!(run(script), vec!["a c"]);
+}
+
+#[test]
+fn only_fields_and_buttons_hold_text() {
+    let err = run_err("create graphic \"G\"\nput \"x\" into graphic 1");
+    assert!(err.message.contains("only put text into a field"));
+}
+
+#[test]
+fn rectangles() {
+    let script = r#"
+create button "B"
+set the rect of button 1 to "10,20,110,50"
+put the width of button 1
+put the height of button 1
+put the left of button 1
+set the left of button 1 to 50
+put the rect of button 1
+set the width of button 1 to 40
+put the rect of button 1
+set the loc of button 1 to "100,100"
+put the rect of button 1
+"#;
+    assert_eq!(
+        run(script),
+        vec![
+            "100",
+            "30",
+            "10",
+            "50,20,150,50",
+            "50,20,90,50",
+            "80,85,120,115"
+        ]
+    );
+}
+
+#[test]
+fn show_hide_and_boolean_properties() {
+    let script = "create button \"B\"\nput the visible of button 1\nhide button 1\nput the visible of button 1\nshow button 1\nput the visible of button 1";
+    assert_eq!(run(script), vec!["true", "false", "true"]);
+    let err = run_err("create button \"B\"\nset the visible of button 1 to maybe");
+    assert!(err.message.contains("true or false"));
+}
+
+#[test]
+fn custom_properties() {
+    let script = "create button \"B\"\nput the colour of button 1 & \"|\"\nset the colour of button 1 to red\nput the colour of button 1";
+    assert_eq!(run(script), vec!["|", "red"]);
+}
+
+#[test]
+fn some_properties_are_read_only() {
+    assert!(run_err("set the id of this card to 5")
+        .message
+        .contains("can't be changed"));
+    assert_eq!(
+        run("create button \"B\"\nput the id of button 1 > 0"),
+        vec!["true"]
+    );
+    assert_eq!(
+        run("create button \"B\"\nput the number of button 1"),
+        vec!["1"]
+    );
+}
+
+#[test]
+fn objects_inside_other_objects() {
+    let script = r#"
+create card
+create button "Two"
+go to card 1
+put the short name of button 1 of card 2
+put the number of buttons of card 2
+put the number of buttons
+"#;
+    assert_eq!(run(script), vec!["Two", "1", "0"]);
+}
+
+#[test]
+fn an_object_reference_can_be_kept_in_a_variable() {
+    let script =
+        "create button \"A\"\nput it into r\nset the name of r to \"Z\"\nput the short name of button 1";
+    assert_eq!(run(script), vec!["Z"]);
+}
+
+#[test]
+fn moving_between_cards() {
+    let script = r#"
+create card
+put the number of cards
+put the number of this card
+go to card 1
+put the number of this card
+go next
+put the number of this card
+go previous
+put the number of this card
+go last
+put the number of this card
+go first
+put the number of this card
+"#;
+    assert_eq!(run(script), vec!["2", "2", "1", "2", "1", "2", "1"]);
+}
+
+#[test]
+fn going_to_a_card_sends_close_and_open_messages() {
+    let script = r#"
+create card
+set the script of card 1 to "on closeCard; put leaving; end closeCard"
+set the script of card 2 to "on openCard; put arriving; end openCard"
+go to card 1
+go to card 2
+"#;
+    assert_eq!(run(script), vec!["leaving", "arriving"]);
+}
+
+#[test]
+fn several_stacks() {
+    let script = r#"
+create stack "Second"
+put the short name of this stack
+put the number of stacks
+go to stack "Untitled"
+put the short name of this stack
+put the number of this card
+"#;
+    assert_eq!(run(script), vec!["Second", "2", "Untitled", "1"]);
+}
+
+#[test]
+fn deleting_objects() {
+    let script = "create button \"A\"\ncreate button \"B\"\ndelete button 1\nput the number of buttons\nput the short name of button 1";
+    assert_eq!(run(script), vec!["1", "B"]);
+    assert!(run_err("delete card 1").message.contains("last card"));
+    assert_eq!(
+        run("create card\ndelete card 2\nput the number of this card"),
+        vec!["1"]
+    );
+    let err =
+        run_err("create button \"A\"\nput it into r\ndelete button 1\nput the short name of r");
+    assert!(err.message.contains("no longer exists"));
+}
+
+#[test]
+fn object_errors() {
+    assert!(run_err("put the short name of button 9")
+        .message
+        .contains("There is no button"));
+    assert!(run_err("put the short name of x")
+        .message
+        .contains("Expected an object"));
+    assert!(run_err("create button \"A\" in card 9")
+        .message
+        .contains("There is no card"));
+}
+
+// ----- the generic part kind and resource objects (OBJ-13, OBJ-14) ------------
+
+#[test]
+fn part_control_and_widget_mean_any_control() {
+    let script = r#"
+create graphic "OK"
+create field "Notes"
+put the number of parts
+put the number of controls
+put the number of widgets
+put the short name of part 2
+put part 1
+put "hello" into field "Notes"
+put control "Notes"
+"#;
+    // `part 1` is a graphic, so its value is its reference; `control "Notes"`
+    // is a field, so its value is its text, as for any field reference.
+    assert_eq!(
+        run(script),
+        vec![
+            "2",
+            "2",
+            "2",
+            "Notes",
+            "graphic id 3 of stack id 1",
+            "hello"
+        ]
+    );
+}
+
+#[test]
+fn a_part_reference_by_id_finds_any_control() {
+    let script = r#"
+create button "OK"
+put the short name of part id 3
+put the short name of button id 3
+"#;
+    assert_eq!(run(script), vec!["OK", "OK"]);
+    // A button id is not a field id, but it is a part id.
+    assert!(
+        run_err("create button \"OK\"\nput the short name of field id 3")
+            .message
+            .contains("There is no field id 3")
+    );
+}
+
+#[test]
+fn a_plain_part_can_be_created() {
+    let script = r#"
+create part "Spacer"
+put it
+put the rect of part "Spacer"
+set the width of part "Spacer" to 40
+put the rect of it
+"#;
+    assert_eq!(
+        run(script),
+        vec![
+            "part id 3 of card id 2 of stack \"Untitled\"",
+            "0,0,100,100",
+            "0,0,40,100"
+        ]
+    );
+}
+
+#[test]
+fn clips_belong_to_the_stack() {
+    let script = r#"
+create audioClip "beep"
+put it
+create videoClip "intro"
+put it
+put the number of audioClips
+put the number of videoClips
+put the loudness of audioClip "beep"
+put the owner of videoClip 1
+put the number of parts
+"#;
+    assert_eq!(
+        run(script),
+        vec![
+            "audioClip id 3 of stack \"Untitled\"",
+            "videoClip id 4 of stack \"Untitled\"",
+            "1",
+            "1",
+            "100",
+            "stack id 1",
+            "0"
+        ]
+    );
+}
+
+#[test]
+fn clips_have_no_rect_and_stay_with_their_stack() {
+    let script = r#"
+create audioClip "beep"
+put the width of audioClip 1
+create card
+put the number of audioClips
+delete audioClip "beep"
+put the number of audioClips
+"#;
+    assert_eq!(run(script), vec!["", "1", "0"]);
+    assert!(run_err("create audioClip \"beep\" in card 1")
+        .message
+        .contains("An audioClip can only be made in a stack"));
+}
+
+#[test]
+fn a_clip_script_handles_a_message_and_passes_to_the_stack() {
+    let script = r#"
+create videoClip "intro"
+set the script of videoClip 1 to "on play; put the short name of me; pass play; end play"
+set the script of this stack to "on play; put stack; end play"
+send play to videoClip "intro"
+"#;
+    assert_eq!(run(script), vec!["intro", "stack"]);
+}
+
+// ----- object scripts and messages -------------------------------------------
+
+#[test]
+fn a_button_script_handles_a_message() {
+    let script = r#"
+create button "OK"
+set the script of button 1 to "on mouseUp; put clicked; end mouseUp"
+send mouseUp to button 1
+"#;
+    assert_eq!(run(script), vec!["clicked"]);
+    assert_eq!(
+        run("create button \"OK\"\nset the script of button 1 to \"on mouseUp; put clicked; end mouseUp\"\nput the script of button 1"),
+        vec!["on mouseUp; put clicked; end mouseUp"]
+    );
+}
+
+#[test]
+fn a_message_travels_up_the_path() {
+    let script = r#"
+create button "OK"
+set the script of this card to "on mouseUp; put handledbycard; end mouseUp"
+send mouseUp to button 1
+"#;
+    assert_eq!(run(script), vec!["handledbycard"]);
+}
+
+#[test]
+fn pass_sends_the_message_on() {
+    let script = r#"
+create button "OK"
+set the script of this card to "on mouseUp; put second; end mouseUp"
+set the script of button 1 to "on mouseUp; put first; pass mouseUp; end mouseUp"
+send mouseUp to button 1
+"#;
+    assert_eq!(run(script), vec!["first", "second"]);
+    let script = r#"
+create button "OK"
+set the script of button 1 to "on mouseUp; put first; pass mouseUp; put never; end mouseUp"
+send mouseUp to button 1
+"#;
+    assert_eq!(run(script), vec!["first"]);
+}
+
+#[test]
+fn me_and_the_target() {
+    let script = r#"
+create button "OK"
+set the script of this card to "on mouseUp; put the short name of the target; end mouseUp"
+send mouseUp to button "OK"
+"#;
+    assert_eq!(run(script), vec!["OK"]);
+    let script = r#"
+create button "OK"
+set the script of button 1 to "on mouseUp; put the short name of me; end mouseUp"
+send mouseUp to button 1
+"#;
+    assert_eq!(run(script), vec!["OK"]);
+    assert!(run_err("put the short name of me").message.contains("'me'"));
+}
+
+#[test]
+fn engine_level_handlers_are_the_last_stop() {
+    let script = "on hello\n  put hi\nend hello\ncreate button \"OK\"\nsend hello to button 1";
+    assert_eq!(run(script), vec!["hi"]);
+}
+
+#[test]
+fn unhandled_messages() {
+    let script = "create button \"OK\"\nsend mouseUp to button 1\nput done";
+    assert_eq!(run(script), vec!["done"]);
+    let err = run_err("create button \"OK\"\nsend nosuchmessage to button 1");
+    assert!(err.message.contains("Can't understand"));
+}
+
+#[test]
+fn a_script_can_call_a_handler_further_up() {
+    let script = r#"
+create button "OK"
+set the script of this card to "on helper; put helped; end helper"
+set the script of button 1 to "on mouseUp; helper; end mouseUp"
+send mouseUp to button 1
+helper
+"#;
+    assert_eq!(run(script), vec!["helped", "helped"]);
+}
+
+#[test]
+fn an_object_script_can_define_a_function() {
+    let script = "set the script of this card to \"function double n; return n * 2; end double\"\nput double(4)";
+    assert_eq!(run(script), vec!["8"]);
+}
+
+#[test]
+fn script_errors_are_reported_when_the_script_is_set() {
+    let err = run_err("set the script of this card to \"on foo; put 1\"");
+    assert!(err.message.contains("script has an error"));
+    let err = run_err("set the script of this card to \"put 1\"");
+    assert!(err.message.contains("only contain handlers"));
+}
+
+// ----- ids are numbered per stack (OBJ-15, OBJ-16) ---------------------------
+
+#[test]
+fn each_stack_numbers_its_own_objects() {
+    let script = r#"
+create button "First"
+put it into a
+create stack "Two"
+create button "Second"
+put it into b
+put a
+put b
+put the short name of a
+put the short name of b
+put the short name of button id 3
+put the short name of button id 3 of stack "Untitled"
+put the id of this stack
+"#;
+    assert_eq!(
+        run(script),
+        vec![
+            "button id 3 of card id 2 of stack \"Untitled\"",
+            "button id 3 of card id 2 of stack \"Two\"",
+            "First",
+            "Second",
+            "Second",
+            "First",
+            "2"
+        ]
+    );
+}
+
+#[test]
+fn a_short_reference_means_the_current_stack() {
+    let script = r#"
+create button "First"
+create stack "Two"
+create button "Second"
+put the short name of "button id 3"
+go stack "Untitled"
+put the short name of "button id 3"
+"#;
+    assert_eq!(run(script), vec!["Second", "First"]);
+}
+
+#[test]
+fn a_reference_to_a_deleted_stack_says_so() {
+    let script = r#"
+create stack "Two"
+create button "B"
+put it into b
+delete stack "Two"
+put the short name of b
+"#;
+    assert!(run_err(script)
+        .message
+        .contains("button id 3 of card id 2 of stack \"Two\" no longer exists"));
+}
+
+// ----- arrays in properties and saved stacks (PRP-3, SFH-7) -------------------
+
+#[test]
+fn a_custom_property_can_hold_an_array() {
+    let script = r#"
+create button "OK"
+set the myData of button "OK" to {"name": "Ada", "langs": ["xTalk", "Rust"]}
+put the myData of button "OK" into d
+put d is an array
+put d["langs"][2]
+put "[" & the myData of button "OK" & "]"
+put the myData of button "OK" is an array
+"#;
+    // In a text position an array property is empty, like any array.
+    assert_eq!(run(script), vec!["true", "Rust", "[]", "true"]);
+}
+
+#[test]
+fn a_built_in_property_cannot_hold_an_array() {
+    for prop in ["rect", "name", "visible", "label", "width"] {
+        let script = format!("create button \"OK\"\nset the {prop} of button 1 to [1, 2]");
+        let err = run_err(&script);
+        assert!(
+            err.message.contains("can't be an array"),
+            "{prop}: {}",
+            err.message
+        );
+    }
+}
+
+#[test]
+fn array_properties_travel_with_the_properties_of() {
+    let script = r#"
+create button "A"
+create button "B"
+set the prefs of button "A" to {"theme": "dark", "sizes": [10, 12]}
+set the properties of button "B" to the properties of button "A"
+put the prefs of button 2 into p
+put p["sizes"][2]
+put the JSON of the prefs of button 2
+put the short name of button 2
+"#;
+    // The properties include the name, so button B is now named A too.
+    assert_eq!(
+        run(script),
+        vec!["12", r#"{"sizes":[10,12],"theme":"dark"}"#, "A"]
+    );
+}
+
+#[test]
+fn array_properties_survive_saving_and_opening() {
+    let host = run_twice(
+        r#"
+create stack "Data"
+create button "Store"
+set the records of button "Store" to [{"n": 1}, {"n": 2}]
+save this stack as "data.xtstack.html"
+"#,
+        r#"
+open stack "data.xtstack.html"
+put the records of button "Store" into r
+put the number of elements in r
+put r[2]["n"]
+"#,
+    );
+    assert_eq!(host.out, vec!["2", "2"]);
+}
+
+#[test]
+fn a_script_must_be_plain_text() {
+    // Directly, and through `set the properties of`: both refuse an array
+    // and leave the old script in place (PRP-4).
+    for set in [
+        "set the script of button 1 to [1, 2]",
+        "set the properties of button 1 to {\"script\": [1, 2]}",
+    ] {
+        let script = format!(
+            "create button \"OK\"\nset the script of button 1 to \"on mouseUp; put kept; end mouseUp\"\ntry\n  {set}\ncatch e\n  put e\nend try\nsend mouseUp to button 1"
+        );
+        let out = run(&script);
+        assert!(
+            out[0].contains("must be plain text, not an array"),
+            "{set}: {}",
+            out[0]
+        );
+        assert_eq!(out[1], "kept", "{set}");
+    }
+}
+
+// ----- finding parts by name in groups and backgrounds (OBJ-17) ---------------
+
+#[test]
+fn a_named_control_is_found_inside_groups_and_the_background() {
+    let script = r#"
+create background
+create group "Box"
+create button "Inside" in group "Box"
+create button "Behind" in this background
+create group "Bar" in this background
+create button "Deep" in group "Bar" of this background
+put the short name of button "Inside"
+put the short name of button "Behind"
+put the short name of button "Deep"
+put the short name of group "Bar"
+put the number of buttons
+"#;
+    // Counts and numbers include them all (OBJ-34).
+    assert_eq!(run(script), vec!["Inside", "Behind", "Deep", "Bar", "3"]);
+}
+
+#[test]
+fn the_first_control_with_a_name_is_meant() {
+    let script = r#"
+create group "Box"
+create button "Same" in group "Box"
+set the label of button "Same" of group "Box" to "nested"
+create button "Same"
+set the label of the last button to "on card"
+put the label of button "Same"
+"#;
+    assert_eq!(run(script), vec!["nested"]);
+}
+
+#[test]
+fn the_hypercard_menubar_group_is_found_by_name() {
+    let script = r#"
+create menu "Tools"
+put the short name of button "Tools" of group "Menubar"
+"#;
+    assert_eq!(run(script), vec!["Tools"]);
+}
+
+// ----- getProp and setProp handlers (PRP-5 to PRP-7) --------------------------
+
+#[test]
+fn a_getprop_handler_answers_for_a_custom_property() {
+    let script = r#"
+create button "B"
+set the score of button "B" to 7
+set the script of button "B" to "getProp doubled; return the score of me * 2; end doubled"
+put the doubled of button "B"
+put the score of button "B"
+"#;
+    assert_eq!(run(script), vec!["14", "7"]);
+}
+
+#[test]
+fn a_getprop_handler_that_passes_gives_the_stored_value() {
+    let script = r#"
+create button "B"
+set the mood of button "B" to "calm"
+set the script of button "B" to "getProp mood; put asked; pass mood; end mood"
+put the mood of button "B"
+"#;
+    assert_eq!(run(script), vec!["asked", "calm"]);
+}
+
+#[test]
+fn a_setprop_handler_decides_whether_the_property_is_stored() {
+    let script = r#"
+create button "B"
+set the script of button "B" to "setProp count pValue; if pValue < 0 then exit count; pass count; end count"
+set the count of button "B" to 5
+set the count of button "B" to -1
+put the count of button "B"
+"#;
+    assert_eq!(run(script), vec!["5"]);
+}
+
+#[test]
+fn a_property_handler_can_use_its_own_property_without_recursion() {
+    let script = r#"
+create button "B"
+set the script of button "B" to "setProp label2 v; set the label2 of me to toUpper(v); end label2" & return & "getProp label2; return (the label2 of me) && done; end label2"
+set the label2 of button "B" to "hi"
+put the label2 of button "B"
+"#;
+    assert_eq!(run(script), vec!["HI done"]);
+}
+
+#[test]
+fn property_handlers_follow_the_message_path() {
+    // The card holds the handler; the target is the button.
+    let script = r#"
+create button "B"
+set the script of this card to "setProp color2 v; put the short name of the target && v; pass color2; end color2"
+set the color2 of button "B" to "red"
+put the color2 of button "B"
+"#;
+    assert_eq!(run(script), vec!["B red", "red"]);
+}
+
+#[test]
+fn built_in_properties_never_go_to_property_handlers() {
+    let script = r#"
+create button "B"
+set the script of button "B" to "setProp rect v; put trapped; end rect" & return & "getProp name; return wrong; end name"
+set the rect of button "B" to "1,2,3,4"
+put the rect of button "B"
+put the short name of button "B"
+"#;
+    assert_eq!(run(script), vec!["1,2,3,4", "B"]);
+}
+
+#[test]
+fn getprop_and_a_function_of_the_same_name_live_side_by_side() {
+    let script = r#"
+create button "B"
+set the script of button "B" to "function size; return f; end size" & return & "getProp size; return g; end size" & return & "on mouseUp; put size() && the size of me; end mouseUp"
+send mouseUp to button "B"
+"#;
+    assert_eq!(run(script), vec!["f g"]);
+}
+
+#[test]
+fn global_properties_from_property_handlers() {
+    let script = r#"
+setProp speed v
+  global gSpeed
+  put v * 10 into gSpeed
+end speed
+getProp speed
+  global gSpeed
+  return gSpeed
+end speed
+set the speed to 3
+put the speed
+"#;
+    assert_eq!(run(script), vec!["30"]);
+}
+
+#[test]
+fn setting_an_unknown_global_property_is_still_an_error() {
+    let err = run_err("set the warpFactor to 9");
+    assert!(err.message.contains("Can't set"), "{}", err.message);
+}
+
+// ----- property synonyms (PRP-8) ----------------------------------------------
+
+#[test]
+fn color_properties_have_their_common_synonyms() {
+    let script = r#"
+create button "B"
+set the textColor of button "B" to "red"
+put the foreColor of button "B"
+set the foregroundColor of button "B" to "blue"
+put the textColor of button "B"
+set the backgroundColor of button "B" to "navy"
+put the backColor of button "B"
+set the highlightColor of button "B" to "gold"
+put the hiliteColor of button "B" && the highliteColor of button "B"
+set the focusColour of button "B" to "white"
+set the backgroundColour of button "B" to "black"
+put the focusColor of button "B" && the backColour of button "B"
+"#;
+    assert_eq!(
+        run(script),
+        vec!["red", "blue", "navy", "gold gold", "white black"]
+    );
+}
+
+#[test]
+fn synonyms_are_stored_under_one_name() {
+    let script = r#"
+create button "B"
+set the textColor of button "B" to "red"
+set the highlight of button "B" to true
+put the keys of the properties of button "B" contains "textcolor"
+put the hilite of button "B" && the hilited of button "B"
+set the myColour of button "B" to 5
+put the myColour of button "B" && ("[" & the myColor of button "B" & "]")
+"#;
+    // A custom property spelled with `colour` keeps its own name.
+    assert_eq!(run(script), vec!["false", "true true", "5 []"]);
+}
+
+// ----- the forms of names and ids (NAM-1) -------------------------------------
+
+#[test]
+fn names_and_ids_come_in_short_long_and_abbreviated_forms() {
+    let script = r#"
+set the name of this card to "Main"
+create group "G"
+create button "OK" in group "G"
+put the name of button "OK"
+put the short name of button "OK"
+put the abbreviated name of button "OK"
+put the long name of button "OK"
+put the id of button "OK"
+put the short id of button "OK"
+put the abbreviated id of button "OK"
+put the long id of button "OK"
+put the name of this stack
+create button
+-- "OK" is button 1, though it is in a group (OBJ-34).
+put the name of button 2
+put the short name of button 2
+"#;
+    assert_eq!(
+        run(script),
+        vec![
+            "button \"OK\"",
+            "OK",
+            "button \"OK\"",
+            "button \"OK\" of group \"G\" of card \"Main\" of stack \"Untitled\"",
+            "4",
+            "4",
+            "button id 4",
+            "button id 4 of group id 3 of card id 2 of stack \"Untitled\"",
+            "stack \"Untitled\"",
+            "button id 5",
+            "button id 5"
+        ]
+    );
+}
+
+#[test]
+fn the_long_id_works_as_a_reference() {
+    let script = r#"
+create button "B"
+put the long id of button "B" into tRef
+set the label of tRef to "Go"
+put the label of button "B"
+"#;
+    assert_eq!(run(script), vec!["Go"]);
+}
+
+#[test]
+fn a_saved_stack_s_long_name_uses_its_file() {
+    let script = r#"
+save this stack as "demo.xtstack.html"
+put the long name of this card
+"#;
+    assert_eq!(
+        run(script),
+        vec!["card id 2 of stack \"demo.xtstack.html\""]
+    );
+}
+
+// ----- part files (PRT-7, PRT-8) ----------------------------------------------
+
+#[test]
+fn moving_a_group_moves_its_parts_and_resizing_it_does_not() {
+    // OBJ-18
+    let src = "create group \"G\"\ncreate button \"B\" in group \"G\"\nset the rect of button \"B\" to \"10,10,50,30\"\nset the loc of group \"G\" to \"150,150\"\nput the rect of group \"G\"\nput the rect of button \"B\"\nset the width of group \"G\" to 300\nput the rect of button \"B\"";
+    assert_eq!(
+        run(src),
+        vec!["100,100,200,200", "110,110,150,130", "110,110,150,130"]
+    );
+}
+
+// ----- players and browsers (PRT-11) ------------------------------------------
+
+#[test]
+fn livecode_forms_bare_object_names_answer_icons_and_there_is() {
+    // OBJ-19: a bare word names an object (its own name when it isn't a
+    // variable, a variable's value when it is).
+    let src = "create stack \"revTools\"\nput the short name of stack revTools\nput \"revTools\" into tName\nput the short name of stack tName";
+    assert_eq!(run(src), vec!["revTools", "revTools"]);
+    // DLG-5: answer's icon word is read and set aside.
+    let mut host = Capture::default();
+    Interpreter::new()
+        .run_source("answer warning \"Careful\"\nput warning & \"!\"", &mut host)
+        .unwrap();
+    assert_eq!(host.prompts, vec!["Careful|OK"]);
+    assert_eq!(host.out, vec!["warning!"]);
+    // OBJ-20: there is a / there is no.
+    let src = "create button \"OK\"\nput there is a button \"OK\"\nput there is no button \"OK\"\nput there is a card 9\nput there is not a field 1 of card 9";
+    assert_eq!(run(src), vec!["true", "false", "false", "true"]);
+}
+
+#[test]
+fn livecode_forms_from_the_collection_survey() {
+    // SET-2: set without `the`; PRP-9: itemDel; SET-3: cursor hints.
+    assert_eq!(
+        run("set itemdel to \"/\"\nput item 2 of \"a/b\"\nset cursor to watch\nput the cursor\nset lockCursor to true\nput the lockcursor"),
+        vec!["b", "watch", "true"]
+    );
+    assert_eq!(
+        run("create button\nset loc of button 1 to 50,50\nput the loc of button 1"),
+        vec!["50,50"]
+    );
+    // CTL-12: exit to MetaCard; CTL-13: then on the next line.
+    assert_eq!(
+        run("on t\n  put 1\n  exit to MetaCard\n  put 2\nend t\nt"),
+        vec!["1"]
+    );
+    assert_eq!(run("if 1 = 1\nthen put \"yes\""), vec!["yes"]);
+    // HND-14: empty arguments; comma lists in put and return.
+    assert_eq!(
+        run("function f a, b, c\n  return a & \"|\" & b & \"|\" & c\nend f\nput f(,,3)\nput 1,2 into x\nput x"),
+        vec!["||3", "1,2"]
+    );
+    // grp and img; a `the` expression as an object's name.
+    assert_eq!(
+        run("create group \"G\"\ncreate image \"I\"\nput the short name of grp \"G\" & the short name of img 1\nput the short name of grp the short name of grp 1"),
+        vec!["GI", "G"]
+    );
+    // SEL-4: the selectedText of a field.
+    assert_eq!(
+        run("create field \"F\"\nput \"hello world\" into field \"F\"\nselect word 2 of field \"F\"\nput the selectedText of field \"F\"\ncreate field \"G\"\nput \"[\" & the selectedText of field \"G\" & \"]\""),
+        vec!["world", "[]"]
+    );
+    // OXT-9: create widget ... as; DSP-1: dispatch.
+    assert_eq!(
+        run("create widget \"Piano\" as \"org.example.piano\"\nput the widgetKind of widget \"Piano\""),
+        vec!["org.example.piano"]
+    );
+    assert_eq!(
+        run("on greet a, b\n  put a && b\nend greet\ndispatch \"greet\" with \"hi\", \"there\"\nput it\ndispatch \"nobody\"\nput it"),
+        vec!["hi there", "handled", "unhandled"]
+    );
+}
+
+#[test]
+fn livecode_forms_survey_batch_three() {
+    // PRP-10: keyed entries of array custom properties.
+    assert_eq!(
+        run("create image \"P\"\nset the moveCircular[\"centerY\"] of image \"P\" to 40\nset the moveCircular[\"r\"] of image \"P\" to 5\nput the moveCircular[\"centerY\"] of image \"P\"\nput the number of elements of the moveCircular of image \"P\""),
+        vec!["40", "2"]
+    );
+    // grc; (a, b) as one value; dotted names; go invisible.
+    assert_eq!(
+        run("create graphic \"G\"\nput the short name of grc 1\nput (1, 2)\non Lib.greet\n  put \"dotted\"\nend Lib.greet\nLib.greet\ngo invisible to card 1\nput \"went\""),
+        vec!["G", "1,2", "dotted", "went"]
+    );
+    // DLG-7: and between buttons, as sheet.
+    let mut host = Capture::default();
+    Interpreter::new()
+        .run_source(
+            "answer question \"Sure?\" with \"No\" and \"Yes\" as sheet",
+            &mut host,
+        )
+        .unwrap();
+    assert_eq!(host.prompts, vec!["Sure?|No/Yes"]);
+    // URL-4: a host that knows no files says none exist.
+    assert_eq!(
+        run("put there is a file \"nowhere.txt\"\nput there is no folder \"x\""),
+        vec!["false", "true"]
+    );
+}
+
+#[test]
+fn create_invisible_and_delete_global() {
+    // OBJ-22, ARR-3
+    let src = "create invisible button \"b\"
+put the visible of button \"b\"
+global gA
+put 1 into gA[\"x\"]
+put 2 into gA[\"y\"]
+delete global gA[\"x\"]
+put the keys of gA
+delete local tNone
+put \"ok\"";
+    assert_eq!(run(src), vec!["false", "y", "ok"]);
+}
+
+#[test]
+fn delete_through_a_variable_and_the_selection() {
+    // OBJ-23, SEL-6
+    let src = "create button \"b\"
+put it into tObj
+delete tObj
+put the number of buttons
+create field \"f\"
+put \"hello world\" into field \"f\"
+select word 1 of field \"f\"
+delete the selection
+put field \"f\"
+select line -1 of field \"f\"
+put the selectedText
+exit \"nothing\"";
+    assert_eq!(run(src), vec!["0", " world", " world"]);
+}
+
+#[test]
+fn smaller_gaps_from_real_stacks() {
+    // OBJ-24, CTL-13, CTL-17, CHK-14, LEX-10
+    let src = "create button \"c\"
+show button \"c\" at 50,60
+put the loc of button \"c\" && the visible of button \"c\"
+put 7 into n
+if n = 7
+then put \"next-line then\"
+repeat for each item i in 1,2,3
+  put i after tSum
+end repeat
+put tSum
+put number of codepoints of \"h\u{e9}llo\"
+put \"a\" & \\ -- a comment
+   \"b\"";
+    assert_eq!(
+        run(src),
+        vec!["50,60 true", "next-line then", "123", "5", "ab"]
+    );
+}
+
+// ----- substacks (SUB-1 to SUB-3) ------
+
+#[test]
+fn a_stack_becomes_a_substack_of_another() {
+    let out = run(r#"
+set the name of this stack to "Main"
+set the script of this stack to "on hello; put the short name of the target; end hello"
+create stack "Tools"
+put the mainStack of stack "Tools"
+set the mainStack of stack "Tools" to "Main"
+put the mainStack of stack "Tools"
+put the substacks of stack "Main"
+put the mainStack of stack "Main"
+put the short name of the owner of stack "Tools"
+-- Messages go on from the substack to its mainstack.
+send "hello" to card 1 of stack "Tools"
+create stack "Palette"
+set the mainStack of stack "Palette" to "Main"
+put the substacks of stack "Main"
+-- And a substack can be a mainstack again.
+set the mainStack of stack "Palette" to "Palette"
+put the substacks of stack "Main"
+"#);
+    assert_eq!(
+        out,
+        vec![
+            "Tools",
+            "Main",
+            "Tools",
+            "Main",
+            "Main",
+            "card id 2",
+            "Tools\nPalette",
+            "Tools"
+        ]
+    );
+}
+
+#[test]
+fn substacks_cant_have_substacks() {
+    let err = run_err(
+        r#"set the name of this stack to "Main"
+create stack "A"
+create stack "B"
+set the mainStack of stack "A" to "Main"
+set the mainStack of stack "B" to "A""#,
+    );
+    assert!(
+        err.message.contains("can't have substacks"),
+        "{}",
+        err.message
+    );
+    let err = run_err(
+        r#"set the name of this stack to "Main"
+create stack "A"
+set the mainStack of stack "A" to "Main"
+set the mainStack of stack "Main" to "A""#,
+    );
+    assert!(
+        err.message.contains("substacks of its own"),
+        "{}",
+        err.message
+    );
+    assert!(run_err("set the substacks of this stack to \"x\"")
+        .message
+        .contains("mainStack"));
+}
+
+#[test]
+fn substacks_are_saved_and_opened_with_their_mainstack() {
+    let mut host = Capture::default();
+    let mut first = Interpreter::new();
+    first
+        .run_source(
+            r#"set the name of this stack to "Main"
+create stack "Tools"
+create button "Hammer"
+set the script of button "Hammer" to "on mouseUp; put 1; end mouseUp"
+set the mainStack of stack "Tools" to "Main"
+-- Saving the substack saves its mainstack's file.
+save stack "Main" as "main.xtstack.html"
+save stack "Tools""#,
+            &mut host,
+        )
+        .unwrap();
+    let saved = &host.files["main.xtstack.html"];
+    assert_eq!(
+        saved.children.iter().filter(|c| c.kind == "stack").count(),
+        1
+    );
+    let mut second = Interpreter::new();
+    second
+        .run_source(
+            r#"open stack "main.xtstack.html"
+put the short name of this stack
+put the substacks of this stack
+put the short name of button 1 of card 1 of stack "Tools"
+put the number of cards of stack "Tools"
+put the openStacks
+-- Deleting the mainstack deletes its substacks.
+go stack "Untitled"
+delete stack "Main"
+put there is a stack "Tools""#,
+            &mut host,
+        )
+        .unwrap();
+    assert_eq!(
+        host.out[host.out.len() - 6..],
+        ["Main", "Tools", "Hammer", "1", "Main\nUntitled", "false"]
+    );
+}
+
+// ----- graphic shapes and points (GRC-1, GRC-2) ------
+
+#[test]
+fn a_graphics_points_fit_its_rect_and_follow_it() {
+    let out = run(r#"
+create graphic "Path"
+set the style of graphic "Path" to "line"
+set the lineSize of graphic "Path" to 2
+set the points of graphic "Path" to "10,20" & return & "50,80" & return & "90,20"
+put the rect of graphic "Path"
+-- Moving the graphic moves its points.
+set the left of graphic "Path" to 109
+put the points of graphic "Path"
+-- Resizing it stretches them.
+set the width of graphic "Path" to 162
+put line 3 of the points of graphic "Path"
+put the polySides of graphic "Path" && the roundRadius of graphic "Path" && the endArrow of graphic "Path"
+-- Moving a group moves its graphics' points too.
+create group "G"
+create graphic "Tri" in group "G"
+set the points of graphic "Tri" to "0,0" & return & "10,0" & return & "5,5"
+set the left of group "G" to (the left of group "G" + 100)
+put line 2 of the points of graphic "Tri"
+"#);
+    assert_eq!(
+        out,
+        vec![
+            "9,19,91,81",
+            "110,20\n150,80\n190,20",
+            "269,20",
+            "4 15 false",
+            "110,0",
+        ]
+    );
+}
+
+#[test]
+fn graphic_points_are_saved_and_opened_unchanged() {
+    let mut host = Capture::default();
+    let mut first = Interpreter::new();
+    first
+        .run_source(
+            r#"create graphic "P"
+set the style of graphic "P" to "polygon"
+set the points of graphic "P" to "5,5" & return & "45,5" & return & "" & return & "25,40"
+save this stack as "p.xtstack.html""#,
+            &mut host,
+        )
+        .unwrap();
+    let mut second = Interpreter::new();
+    second
+        .run_source(
+            "open stack \"p.xtstack.html\"\nput the points of graphic \"P\"\nput the rect of graphic \"P\"",
+            &mut host,
+        )
+        .unwrap();
+    assert_eq!(
+        host.out[host.out.len() - 2..],
+        ["5,5\n45,5\n\n25,40", "4,4,46,41"]
+    );
+}
+
+// ----- controls asked of a stack (OBJ-25) ------
+
+#[test]
+fn a_control_of_a_stack_is_on_its_current_card() {
+    let out = run(r#"
+create stack "Tools"
+create button "Hammer"
+create field "Note"
+put "hi" into field "Note"
+create card
+create button "Saw"
+go stack "Untitled"
+-- Tools shows its second card, so that is where its controls are found.
+put the short name of button 1 of stack "Tools"
+go card 1 of stack "Tools"
+go stack "Untitled"
+put the short name of button 1 of stack "Tools"
+put the short name of button "Hammer" of stack "Tools"
+put field "Note" of stack "Tools"
+put the number of buttons of stack "Tools"
+put the number of controls of stack "Tools"
+set the label of button 1 of stack "Tools" to "Hit"
+put the label of btn "Hammer" of stack "Tools"
+put "there" after field 1 of stack "Tools"
+put field 1 of stack "Tools"
+put there is a button "Hammer" of stack "Tools"
+put there is a button "Saw" of stack "Tools"
+put the short name of card 1 of stack "Tools"
+"#);
+    assert_eq!(
+        out,
+        vec![
+            "Saw",
+            "Hammer",
+            "Hammer",
+            "hi",
+            "1",
+            "2",
+            "Hit",
+            "hithere",
+            "true",
+            "false",
+            "card id 2"
+        ]
+    );
+}
+
+// ----- quick fixes from the collection survey ------
+
+#[test]
+fn objects_named_by_chunks_and_this_card_of_a_stack() {
+    // OBJ-26 to OBJ-28, SFM-7.
+    let out = run(r#"
+create button "a"
+put the id of btn 1 into tList
+set the width of btn id item 1 of tList to \
+  50
+put the width of btn 1
+put "a,b" into tNames
+put the short name of btn item 1 of tNames
+create stack "Other"
+create card
+create background
+go stack "Untitled"
+put the short id of this card of stack "Other"
+put the short id of this bg of stack "Other"
+put the short name of this stack
+open stack "Other" of this stack
+put the short name of this stack
+put item 2 of tNames
+"#);
+    assert_eq!(out, vec!["50", "a", "3", "4", "Untitled", "Other", "b"]);
+}
+
+// ----- styled text (STY-1 to STY-5) ------
+
+#[test]
+fn card_and_background_controls() {
+    // OBJ-30: the prefix says which layer, by number and by name.
+    let src = format!(
+        "{LAYERS}put the short name of card field 1 && the short name of bg field 1
+put the short name of last bg button && the short name of first card button
+put there is a bg field \"CardF\" && there is a card field \"BgF\" && there is a field \"BgF\"
+create field \"Second\"
+put the number of card fields && the number of bkgnd fields
+create card \"Two\"
+put the number of card fields && the number of card fields of card 1
+put the short name of bg field 1 of card 1"
+    );
+    assert_eq!(
+        run(&src),
+        [
+            "CardF BgF",
+            "BgB CardB",
+            "false false true",
+            "2 1",
+            "0 2",
+            "BgF"
+        ]
+    );
+    let e = run_err(&format!("{LAYERS}put bg field \"CardF\""));
+    assert!(e.message.contains("no background field"), "{}", e.message);
+}
+
+#[test]
+fn hc_addressing() {
+    // OBJ-31, as observed in OpenXTalk.
+    let src = format!(
+        "{LAYERS}put the HCAddressing of this stack && the name of field \"BgF\"
+set the HCAddressing of this stack to true
+put the short name of field 1 && the short name of button 1 && the number of fields
+put there is a field \"CardF\" && there is a field \"BgF\" && there is a button \"BgB\" && there is a button \"CardB\"
+put the name of bg field 1 & \",\" & the abbreviated name of button 1
+put the abbreviated id of card field 1
+put the short name of card field 1
+put the long id of bg field 1 into tRef
+put the short name of tRef
+put the long name of bg field 1 begins with \"bkgnd field\"
+set the style of button 1 to \"menu\"
+put the style of button 1
+set the style of button 1 to \"popup\"
+set the HCAddressing of this stack to false
+put the style of button \"CardB\""
+    );
+    assert_eq!(
+        run(&src),
+        [
+            "false field \"BgF\"",
+            "BgF CardB 1",
+            "false true false true",
+            "bkgnd field \"BgF\",card button \"CardB\"",
+            "card field id 4",
+            "CardF",
+            "BgF",
+            "true",
+            "popup",
+            "menu",
+        ]
+    );
+}
+
+#[test]
+fn each_card_has_its_own_background_text() {
+    // OBJ-32, as observed in OpenXTalk.
+    assert_eq!(
+        run("create background
+create field \"N\" in this background
+put \"one\" into field \"N\"
+create card \"Two\"
+put \"[\" & field \"N\" & \"]\"
+put \"two\" into field \"N\"
+put field \"N\" of card 1
+put \"uno\" into field \"N\" of card 1
+put \" dos\" after field \"N\" of card 1
+put \"X\" into char 1 of field \"N\" of card 1
+put field \"N\" of card 1 & \",\" & field \"N\" of card 2 & \",\" & the text of field \"N\" of card 1
+set the text of field \"N\" of card 1 to \"uno\"
+go card 1
+put field \"N\" & \",\" & field \"N\" of card 2
+go card 2
+set the sharedText of field \"N\" to true
+put field \"N\" of card 1 & \",\" & field \"N\" of card 2
+put \"both\" into field \"N\"
+go card 1
+put field \"N\"
+go card 2
+set the sharedText of field \"N\" to false
+put field \"N\" of card 1 & \",\" & field \"N\" of card 2"),
+        [
+            "[]",
+            "one",
+            "Xno dos,two,Xno dos",
+            "uno,two",
+            "two,two",
+            "both",
+            "uno,both",
+        ]
+    );
+}
+
+#[test]
+fn each_card_can_have_its_own_hilites_and_styles() {
+    // OBJ-32: hilites are shared unless sharedHilite is false.
+    assert_eq!(
+        run("create background
+create button \"C\" in this background
+create field \"N\" in this background
+put \"bold\" into field \"N\"
+set the textStyle of char 1 to 4 of field \"N\" to \"bold\"
+set the hilite of button \"C\" to true
+create card \"Two\"
+put the hilite of button \"C\"
+set the sharedHilite of button \"C\" to false
+set the hilite of button \"C\" to false
+go card 1
+set the hilite of button \"C\" to true
+put the textStyle of char 1 of field \"N\"
+go card 2
+put the hilite of button \"C\" && the hilite of button \"C\" of card 1
+put \"plain\" into field \"N\"
+put the textStyle of char 1 of field \"N\" is \"bold\"
+put the textStyle of char 1 of field \"N\" of card 1"),
+        ["true", "bold", "false true", "false", "bold"]
+    );
+}
+
+#[test]
+fn texts_for_each_card_are_found_saved_and_deleted() {
+    // OBJ-32
+    let mut host = Capture::default();
+    let mut vm = Interpreter::new();
+    vm.run_source(
+        "create background
+create field \"N\" in this background
+put \"apple\" into field \"N\"
+create card \"Two\"
+put \"pear\" into field \"N\"
+create card \"Three\"
+put \"apple pie\" into field \"N\"
+go card 1
+find \"pear\"
+put the short name of this card && the foundText
+find \"pie\"
+put the short name of this card && the foundText
+go card 2",
+        &mut host,
+    )
+    .unwrap();
+    assert_eq!(host.out, ["Two pear", "Three pie"]);
+
+    let tree = vm.export_stack("stack id 1").unwrap();
+    let texts: Vec<_> = tree
+        .children
+        .iter()
+        .flat_map(|c| c.own.iter().map(|(_, _, v)| v.text().to_string()))
+        .collect();
+    assert_eq!(texts, ["apple", "pear", "apple pie"]);
+
+    let mut host = Capture::default();
+    let mut other = Interpreter::new();
+    let opened = other.import_stack(&tree).unwrap();
+    let mut again = other.export_stack(&opened).unwrap();
+    again.id = tree.id;
+    assert_eq!(again, tree);
+    other
+        .run_source(
+            &format!(
+                "go card 1 of {opened}
+put field \"N\"
+go card 3
+put field \"N\"
+delete card 3
+put field \"N\" & \",\" & field \"N\" of card 1"
+            ),
+            &mut host,
+        )
+        .unwrap();
+    assert_eq!(host.out, ["apple", "apple pie", "pear,apple"]);
+
+    // A file from before had one text for all cards, and still has.
+    let mut old = tree.clone();
+    for c in &mut old.children {
+        c.own.clear();
+        for f in &mut c.children {
+            f.props.push(("text".to_string(), Value::from("same")));
+        }
+    }
+    let mut host = Capture::default();
+    let mut vm = Interpreter::new();
+    let opened = vm.import_stack(&old).unwrap();
+    vm.run_source(
+        &format!("go card 2 of {opened}\nput field \"N\" && the sharedText of field \"N\""),
+        &mut host,
+    )
+    .unwrap();
+    assert_eq!(host.out, ["same true"]);
+}
+
+#[test]
+fn a_background_is_a_group_several_cards_show() {
+    // OBJ-33, as observed in OpenXTalk, but a background goes to the back.
+    assert_eq!(
+        run("create button \"B\"
+create group \"Nav\"
+create button \"Home\" in group \"Nav\"
+put the backgroundBehavior of group \"Nav\" && the sharedBehavior of group \"Nav\"
+set the backgroundBehavior of group \"Nav\" to true
+put the backgroundBehavior of group \"Nav\" && the sharedBehavior of group \"Nav\"
+put the short name of this background && the number of backgrounds
+create card \"Two\"
+put there is a button \"Home\" && the short name of group 1
+create group \"Extra\"
+set the sharedBehavior of group \"Extra\" to true
+place group \"Extra\" onto card 1
+create card \"Three\"
+put there is a group \"Nav\" && there is a group \"Extra\"
+remove group \"Nav\" from card 3
+put there is a group \"Nav\" && there is a background \"Nav\"
+place background \"Nav\" onto card 3
+put there is a group \"Nav\"
+go card 1
+put there is a group \"Extra\"
+delete card 2
+put there is a button \"Home\" && there is a group \"Extra\"
+delete background \"Nav\"
+put there is a button \"Home\" && the number of backgrounds"),
+        [
+            "false false",
+            "true true",
+            "Nav 1",
+            "true Nav",
+            "true false",
+            "false true",
+            "true",
+            "true",
+            "true true",
+            "false 1",
+        ]
+    );
+    let e = run_err("put the short name of this background");
+    assert!(e.message.contains("no background"), "{}", e.message);
+    let e = run_err("create group \"A\"\ncreate group \"B\" in group \"A\"\nset the sharedBehavior of group \"B\" to true");
+    assert!(e.message.contains("inside another group"), "{}", e.message);
+    // Handlers of these names still work.
+    assert_eq!(run("on place x\nput x\nend place\nplace 3"), ["3"]);
+}
+
+#[test]
+fn messages_pass_through_every_background() {
+    // OBJ-33, in the order OpenXTalk sends them.
+    let script = "create button \"B\"
+create background \"G1\"
+create button \"In1\" in background \"G1\"
+create background \"G2\"
+repeat for each item tName in \"G1,G2\"
+put \"on ping\" & return & \"put\" && quote & tName & quote & return & \"pass ping\" & return & \"end ping\" into tScript
+set the script of background tName to tScript
+end repeat
+set the script of this card to \"on ping\" & return & \"put\" && quote & \"card\" & quote & return & \"pass ping\" & return & \"end ping\"
+set the script of this stack to \"on ping\" & return & \"put\" && quote & \"stack\" & quote & return & \"end ping\"
+";
+    let from = |name: &str| run(&format!("{script}send \"ping\" to button \"{name}\""));
+    assert_eq!(from("B"), ["card", "G2", "G1", "stack"]);
+    assert_eq!(from("In1"), ["G1", "card", "G2", "stack"]);
+}
+
+#[test]
+fn shared_groups_are_saved_and_keep_their_texts() {
+    // OBJ-33 with OBJ-32
+    let mut host = Capture::default();
+    let mut vm = Interpreter::new();
+    vm.run_source(
+        "create background \"A\"
+create field \"F\" in background \"A\"
+put \"one\" into field \"F\"
+create button \"Own\"
+create background \"B\"
+create group \"S\"
+create field \"G\" in group \"S\"
+put \"kept\" into field \"G\"
+set the sharedBehavior of group \"S\" to true
+create card \"Two\"
+put \"two\" into field \"F\"
+remove background \"A\" from card 2
+place background \"A\" onto card 2
+put field \"F\" && field \"F\" of card 1
+place group \"S\" of card 1 onto card 2
+put \"[\" & field \"G\" & \"]\" && field \"G\" of card 1",
+        &mut host,
+    )
+    .unwrap();
+    assert_eq!(host.out, ["two one", "[] kept"]);
+    let tree = vm.export_stack("stack id 1").unwrap();
+    let mut other = Interpreter::new();
+    let opened = other.import_stack(&tree).unwrap();
+    let mut again = other.export_stack(&opened).unwrap();
+    again.id = tree.id;
+    assert_eq!(again, tree);
+
+    // A background nothing uses, from a file of before, is left out.
+    let mut old = tree.clone();
+    old.children.push(PartNode {
+        kind: "background".into(),
+        id: 900,
+        ..PartNode::default()
+    });
+    let mut other = Interpreter::new();
+    let opened = other.import_stack(&old).unwrap();
+    let back = other.export_stack(&opened).unwrap();
+    assert!(back.children.iter().all(|c| c.id != 900));
+}
+
+#[test]
+fn controls_are_numbered_in_layer_order() {
+    // OBJ-34, as observed in OpenXTalk.
+    let make = "create button \"A\"
+create group \"G\"
+create button \"In\" in group \"G\"
+create group \"Deep\" in group \"G\"
+create button \"In2\" in group \"Deep\"
+create button \"Z\"
+create group \"Bg\"
+create button \"BgB\" in group \"Bg\"
+set the backgroundBehavior of group \"Bg\" to true
+";
+    let out = run(&format!(
+        "{make}put the number of buttons && the number of groups && the number of controls
+put the number of cd buttons && the number of bg buttons && the number of cd controls && the number of bg controls
+put the number of buttons of group 1 && the number of controls of group 1 && the number of backgrounds
+repeat with i = 1 to 8
+put the short name of control i & space after tNames
+end repeat
+put tNames
+put the short name of button 5 && the short name of last button && the short name of group 3
+put the short name of cd button 3 && the short name of bg button 1 && the short name of button 2 of group 1
+put the short name of this background && the short name of background 2
+put the number of button \"In2\" && the number of button \"BgB\""
+    ));
+    assert_eq!(
+        out,
+        [
+            "5 3 8",
+            "4 1 6 2",
+            "2 3 2",
+            "A G In Deep In2 Z Bg BgB ",
+            "BgB BgB Bg",
+            "In2 BgB In2",
+            "G Bg",
+            "3 5",
+        ]
+    );
+}
+
+#[test]
+fn the_current_card_is_this_card() {
+    // OBJ-35, from scripts of the MetaCard IDE.
+    let out = run("set the name of this card to \"One\"
+put the short name of the current card
+put the short name of current card of this stack && the short name of the current stack
+put 5 into current
+put current");
+    assert_eq!(out, ["One", "One Untitled", "5"]);
+}
+
+#[test]
+fn an_object_s_name_works_as_a_reference() {
+    // NAM-2: scripts keep names in variables.
+    let out = run("set the name of this card to \"Main\"
+create group \"G\"
+create button \"OK of it\" in group \"G\"
+put the long name of button 1 into tLong
+put the name of button 1 into tName
+set the label of tLong to \"Go\"
+put the label of tName && tLong
+create card \"Two\"
+put the label of tLong && there is a button \"OK of it\"
+put the short name of card 1 into tCard
+put the number of card tCard
+put \"button 1 of card 1\" into t
+put the short name of t");
+    assert_eq!(
+        out,
+        [
+            "Go button \"OK of it\" of group \"G\" of card \"Main\" of stack \"Untitled\"",
+            "Go false",
+            "1",
+            "OK of it",
+        ]
+    );
+    assert!(
+        run_err("put \"button \" & quote & \"X\" & quote into t\nput the label of t")
+            .message
+            .contains("Expected an object")
+    );
+}
+
+#[test]
+fn controls_and_cards_have_layers() {
+    // OBJ-36, as observed in OpenXTalk.
+    let out = run("create button \"A\"
+create button \"B\"
+create group \"G\"
+create button \"In\" in group \"G\"
+create button \"In2\" in group \"G\"
+create button \"C\"
+on move pWhat, pTo
+set the layer of button pWhat to pTo
+names
+end move
+on names
+repeat with i = 1 to the number of controls
+put the short name of control i & space after t
+end repeat
+put t
+end names
+move \"A\", 2
+move \"A\", 3
+move \"A\", 4
+move \"A\", 99
+move \"C\", 1
+move \"C\", 0
+move \"B\", \"top\"
+move \"B\", \"bottom\"
+move \"C\", 4
+set the layer of group \"G\" to top
+names
+put the layer of button \"In\"
+create card \"Two\"
+create card \"Three\"
+set the layer of card \"Three\" to 1
+put the short name of card 1 && the layer of card \"Two\" && the short name of this card
+set the layer of card \"Three\" to top
+put the short name of card 3");
+    assert_eq!(
+        out,
+        [
+            "B A G In In2 C ",
+            "B G In In2 A C ",
+            "B A G In In2 C ",
+            "B G In In2 C A ",
+            "C B G In In2 A ",
+            "C B G In In2 A ",
+            "C G In In2 A B ",
+            "B C G In In2 A ",
+            "B C G In In2 A ",
+            "B C A G In In2 ",
+            "5",
+            "Three 3 Three",
+            "Three",
+        ]
+    );
+    let e = run_err("create group \"G\"\ncreate button \"B\" in group \"G\"\nset the layer of button \"B\" to top");
+    assert!(e.message.contains("inside a group"), "{}", e.message);
+}
+
+#[test]
+fn cards_of_a_background() {
+    // OBJ-36
+    let out = run("create background \"A\"
+create card \"Two\"
+create card \"Three\"
+remove background \"A\" from card 3
+create background \"B\"
+put the number of cards of background \"A\" && the number of cards of background \"B\"
+put the short name of card 2 of background \"A\"
+go first card of background \"A\"
+go next card of background \"A\"
+put the short name of this card
+go background \"B\"
+put the short name of this card");
+    assert_eq!(out, ["2 1", "Two", "Two", "Three"]);
+}
+
+#[test]
+fn a_long_id_says_where_the_object_is() {
+    // NAM-1, as observed in OpenXTalk, for a background's controls too.
+    let out = run("create group \"G\"
+create field \"F\" in group \"G\"
+put it
+set the backgroundBehavior of group \"G\" to true
+put the long id of field \"F\" into tRef
+put tRef
+put the long id of group \"G\" && the long id of this card && the long id of this stack
+put \"one\" into field \"F\"
+create card \"Two\"
+put \"two\" into field \"F\"
+put the text of tRef && the text of the long id of field \"F\"");
+    let field = "field id 4 of group id 3 of card id 2 of stack \"Untitled\"";
+    let rest = "group id 3 of card id 2 of stack \"Untitled\" card id 2 of stack \"Untitled\" stack \"Untitled\"";
+    assert_eq!(out, [field, field, rest, "one two"]);
+}
+
+#[test]
+fn long_ids_work_whatever_the_stack_is_called() {
+    // NAM-1: a name of two words makes a reference of eleven.
+    for name in [
+        "A",
+        "Two Words",
+        "Of Three Words",
+        "id 3",
+        "a of b",
+        "stack id 1",
+    ] {
+        let out = run(&format!(
+            "set the name of this stack to \"{name}\"
+create button \"B\"
+put it into tButton
+create group \"G\"
+create button \"In\" in group \"G\"
+put the short name of tButton && the short name of it
+put the short name of the long id of this card is the short name of this card
+put the short name of the long name of button \"In\""
+        ));
+        assert_eq!(out, ["B In", "true", "In"], "{name}");
+    }
+}
+
+#[test]
+fn marked_cards_are_a_kind_of_card() {
+    // MRK-1, MRK-2
+    let out = run("create card \"Two\"
+create card \"Three\"
+create card \"Four\"
+put the number of marked cards
+mark card \"Two\"
+mark this card
+unmark card 1
+put the number of marked cards && the short name of first marked card && the short name of last marked card
+go to first marked card
+go next marked card
+put the short name of this card
+go card 3
+go next marked card
+put the short name of this card
+go card 3
+go previous marked card
+put the short name of this card && the short name of marked card 2
+unmark all cards
+put the number of marked cards
+mark all cards
+put the number of marked cards && the marked of card 1");
+    assert_eq!(
+        out,
+        ["0", "2 Two Four", "Four", "Four", "Two Four", "0", "4 true"]
+    );
+    let none = run_err("go next marked card");
+    assert!(
+        none.message.contains("There is no marked card"),
+        "{}",
+        none.message
+    );
+}
+
+#[test]
+fn every_object_with_a_rect_has_its_corners() {
+    // OBJ-40, as observed in OpenXTalk.
+    let out = run(r#"set the rect of this stack to "50,60,350,260"
+create button "b"
+set the rect of btn "b" to "10,20,111,61"
+put the topLeft of btn "b" && the topRight of btn "b" && the bottomLeft of btn "b" && the bottomRight of btn "b"
+set the topLeft of btn "b" to 50,60
+put the rect of btn "b"
+set the bottomRight of btn "b" to 200,200
+put the rect of btn "b"
+set the topRight of btn "b" to 101,0
+put the rect of btn "b"
+set the bottomLeft of btn "b" to 0,41
+put the rect of btn "b"
+set the topLeft of this stack to 0,10
+put the rect of this stack && the bottomRight of this stack
+put the rect of this card && the width of this card && the bottomRight of this card && the loc of this card
+try
+  set the width of this card to 10
+catch e
+  put e
+end try"#);
+    assert_eq!(
+        out,
+        [
+            "10,20 111,20 10,61 111,61",
+            "50,60,151,101",
+            "99,159,200,200",
+            "0,0,101,41",
+            "0,0,101,41",
+            "0,10,300,210 300,210",
+            "0,0,300,200 300 300,200 150,100",
+            "A card is as big as its stack: set the width of the stack instead",
+        ]
+    );
+}

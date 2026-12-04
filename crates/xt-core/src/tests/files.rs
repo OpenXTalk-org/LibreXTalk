@@ -1,0 +1,1516 @@
+//! Tests of stack files, urls, dialogs, processes, sockets, and sound.
+
+use super::*;
+
+#[cfg(unix)]
+mod shell_tests {
+    use super::*;
+    use crate::Status;
+
+    #[test]
+    fn the_shell_function_returns_standard_output() {
+        assert_eq!(run("put shell(\"printf hello\")"), vec!["hello"]);
+        assert_eq!(run("put shell(\"echo hi\")"), vec!["hi\n"]);
+        assert_eq!(run("put word 2 of shell(\"printf 'a b c'\")"), vec!["b"]);
+        assert_eq!(run("put the length of shell(\"uname\") > 0"), vec!["true"]);
+    }
+
+    #[test]
+    fn the_shell_function_sets_the_result_to_the_exit_status() {
+        assert_eq!(
+            run("put shell(\"exit 3\") & \"/\" & the result"),
+            vec!["/3"]
+        );
+        assert_eq!(run("put shell(\"true\") & the result"), vec!["0"]);
+    }
+
+    #[test]
+    fn standard_error_is_discarded() {
+        assert_eq!(run("put shell(\"printf out; echo err 1>&2\")"), vec!["out"]);
+        assert_eq!(
+            run("put shell(\"printf out; echo err 1>&2\") is \"out\""),
+            vec!["true"]
+        );
+    }
+
+    #[test]
+    fn do_as_shell_stores_output_in_it() {
+        assert_eq!(run("do \"printf hi\" as sh\nput it"), vec!["hi"]);
+        assert_eq!(run("do \"printf hi\" as shell\nput it"), vec!["hi"]);
+        assert_eq!(run("do \"exit 2\" as sh\nput the result"), vec!["2"]);
+    }
+
+    #[test]
+    fn do_as_shell_pauses_the_script_but_not_the_host() {
+        let mut interp = Interpreter::new();
+        let mut host = Capture::default();
+        interp
+            .load("put \"before\"\ndo \"sleep 0.2; printf done\" as sh\nput it")
+            .unwrap();
+        let status = interp.run(&mut host).unwrap();
+        assert!(matches!(status, Status::Sleeping(_)));
+        assert_eq!(host.out, vec!["before"]);
+        // Keep resuming, as a host's event loop would.
+        loop {
+            match interp.run(&mut host).unwrap() {
+                Status::Finished => break,
+                Status::Sleeping(_) => std::thread::sleep(Duration::from_millis(10)),
+                Status::Waiting => panic!("nothing here answers later"),
+                Status::Idle(_) => panic!("nothing here sends messages later"),
+            }
+        }
+        assert_eq!(host.out, vec!["before", "done"]);
+    }
+
+    #[test]
+    fn a_missing_command_is_an_exit_status_not_an_error() {
+        let script = "put shell(\"nosuchcommand_xyz 2>/dev/null\") & \"/\" & the result";
+        assert_eq!(run(script), vec!["/127"]);
+    }
+}
+
+/// Run a script with these dialog replies and return the host afterwards.
+fn run_choosing(src: &str, choices: Vec<Option<String>>) -> Capture {
+    let mut interp = Interpreter::new();
+    let mut host = Capture {
+        choices,
+        ..Capture::default()
+    };
+    interp
+        .run_source(src, &mut host)
+        .expect("script should run");
+    host
+}
+
+const BUILD_DEMO: &str = r#"
+create stack "Demo"
+set the script of this stack to "on hello; put stackGreeting; end hello"
+create button "OK"
+set the rect of button "OK" to "10,10,90,34"
+set the script of button "OK" to "on mouseUp; hello; end mouseUp"
+create field "Notes"
+put "line one" & return & "line two" into field "Notes"
+set the shoeSize of button "OK" to 42
+create card "Second"
+create audioClip "beep"
+save this stack as "demo.xtstack.html"
+"#;
+
+#[derive(Default)]
+struct Beeper(Capture, u32);
+
+impl Host for Beeper {
+    fn message(&mut self, text: &str) {
+        self.0.message(text);
+    }
+    fn beep(&mut self, times: u32) {
+        self.1 += times;
+    }
+}
+
+/// A host with an in-memory disk, a user-level ceiling, and a file dialog
+/// that answers `chosen`.
+#[derive(Default)]
+struct Disk {
+    out: Vec<String>,
+    files: HashMap<String, Vec<u8>>,
+    ceiling: u8,
+    chosen: Option<String>,
+    /// Processes (STR-3): each echoes back what is written to it.
+    procs: HashMap<String, Vec<u8>>,
+    /// What was written to standard output and error.
+    stdout: Vec<u8>,
+    calls: Vec<String>,
+    /// The current folder (FLD-1); the files' keys are paths.
+    folder: String,
+    /// Sounds played (SND-2); the last plays until `play stop`.
+    sounds: Vec<crate::Sound>,
+    playing: bool,
+}
+
+impl Host for Disk {
+    fn play(&mut self, sound: &crate::Sound) -> Result<(), XtError> {
+        if sound.name == "broken" {
+            return Err(XtError::new("can't play that"));
+        }
+        self.sounds.push(sound.clone());
+        self.playing = true;
+        Ok(())
+    }
+    fn stop_sound(&mut self) {
+        self.playing = false;
+    }
+    fn sound(&mut self) -> String {
+        match self.sounds.last() {
+            Some(s) if self.playing => s.name.clone(),
+            _ => "done".into(),
+        }
+    }
+    fn current_folder(&mut self) -> String {
+        self.folder.clone()
+    }
+    fn path_exists(&mut self, path: &str, folder: bool) -> bool {
+        let prefix = format!("{}/", path.trim_end_matches('/'));
+        if folder {
+            self.files.keys().any(|k| k.starts_with(&prefix))
+        } else {
+            self.files.contains_key(path)
+        }
+    }
+    fn list_folder(
+        &mut self,
+        path: &str,
+        folders: bool,
+        detailed: bool,
+    ) -> Pending<Result<Vec<u8>, XtError>> {
+        let prefix = format!("{}/", path.trim_end_matches('/'));
+        let mut names: Vec<String> = self
+            .files
+            .keys()
+            .filter_map(|k| k.strip_prefix(&prefix))
+            .filter_map(|rest| match rest.split_once('/') {
+                Some((dir, _)) if folders => Some(dir.to_string()),
+                None if !folders => Some(rest.to_string()),
+                _ => None,
+            })
+            .collect();
+        names.sort();
+        names.dedup();
+        if detailed {
+            for name in &mut names {
+                let size = self
+                    .files
+                    .get(&format!("{prefix}{name}"))
+                    .map(|d| d.len() as u64);
+                *name = crate::FileInfo {
+                    name: name.clone(),
+                    size,
+                    modified: Some(1_700_000_000),
+                    permissions: Some(0o100644),
+                    ..Default::default()
+                }
+                .line();
+            }
+        }
+        if names.is_empty() && !self.path_exists(path, true) {
+            return Pending::Ready(Err(XtError::new("can't open directory")));
+        }
+        Pending::Ready(Ok(names.join("\n").into_bytes()))
+    }
+    fn allow_shell(&mut self, _: &str, _: &str) -> bool {
+        true
+    }
+    fn process(&mut self, call: crate::ProcessCall) -> Result<crate::StreamReply, XtError> {
+        use crate::{ProcessRequest as P, StreamReply};
+        match call.request {
+            P::Open { name, mode } => {
+                self.calls.push(format!("open {name} {mode:?}"));
+                self.procs.insert(name, Vec::new());
+            }
+            P::Write { name, data } => self
+                .procs
+                .get_mut(&name)
+                .ok_or_else(|| XtError::new("Process is not open"))?
+                .extend(data),
+            P::Read { name, amount } => {
+                let buf = self.procs.get_mut(&name).unwrap();
+                let end = crate::take_amount(buf, &amount, true).unwrap();
+                let data: Vec<u8> = buf.drain(..end).collect();
+                return Ok(StreamReply {
+                    eof: buf.is_empty(),
+                    data,
+                });
+            }
+            P::Close { name } => {
+                self.procs.remove(&name);
+            }
+            P::Kill { name, signal } => self.calls.push(format!("kill {signal} {name}")),
+            P::Launch { what, kind, with } => {
+                self.calls.push(format!("launch {kind:?} {what} {with:?}"))
+            }
+            P::List => {
+                let mut names: Vec<&String> = self.procs.keys().collect();
+                names.sort();
+                let list: Vec<&str> = names.iter().map(|s| s.as_str()).collect();
+                return Ok(StreamReply {
+                    data: list.join("\n").into_bytes(),
+                    eof: false,
+                });
+            }
+            P::WriteStd { data, error } => {
+                if error {
+                    self.stdout.extend_from_slice(b"[err]");
+                }
+                self.stdout.extend(data);
+            }
+            P::ReadStdin { .. } => return Err(XtError::new("no input")),
+        }
+        Ok(StreamReply::default())
+    }
+    fn message(&mut self, text: &str) {
+        self.out.push(text.to_string());
+    }
+    fn user_level_ceiling(&self) -> u8 {
+        self.ceiling
+    }
+    fn choose(&mut self, _: &DialogRequest) -> Pending<Option<String>> {
+        Pending::Ready(self.chosen.clone())
+    }
+    fn read_url(&mut self, url: &str) -> Pending<Result<Vec<u8>, XtError>> {
+        let (_, path) = crate::url_parts(url).unwrap();
+        Pending::Ready(
+            self.files
+                .get(path)
+                .cloned()
+                .ok_or_else(|| XtError::new(format!("No file {path}"))),
+        )
+    }
+    fn write_url(&mut self, url: &str, data: &[u8], append: bool) -> Pending<Result<(), XtError>> {
+        let (_, path) = crate::url_parts(url).unwrap();
+        let file = self.files.entry(path.to_string()).or_default();
+        if !append {
+            file.clear();
+        }
+        file.extend_from_slice(data);
+        Pending::Ready(Ok(()))
+    }
+}
+
+fn run_disk(host: &mut Disk, src: &str) -> Result<(), XtError> {
+    Interpreter::new().run_source(src, host)
+}
+
+fn disk6() -> Disk {
+    Disk {
+        ceiling: 6,
+        ..Disk::default()
+    }
+}
+
+// ----- answer and ask --------------------------------------------------------
+
+#[test]
+fn answer_stores_the_chosen_button() {
+    let mut interp = Interpreter::new();
+    let mut host = Capture {
+        answers: vec![1],
+        ..Capture::default()
+    };
+    let script = "answer \"Continue?\" with \"Yes\" or \"No\" or \"Cancel\"\nput it";
+    interp.run_source(script, &mut host).unwrap();
+    assert_eq!(host.out, vec!["No"]);
+    assert_eq!(host.prompts, vec!["Continue?|Yes/No/Cancel"]);
+}
+
+#[test]
+fn answer_without_buttons_has_ok() {
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    interp
+        .run_source("answer \"Hi\"\nput it", &mut host)
+        .unwrap();
+    assert_eq!(host.out, vec!["OK"]);
+    assert_eq!(host.prompts, vec!["Hi|OK"]);
+}
+
+#[test]
+fn ask_stores_the_reply() {
+    let mut interp = Interpreter::new();
+    let mut host = Capture {
+        asks: vec![Some("Bob".to_string())],
+        ..Capture::default()
+    };
+    interp
+        .run_source("ask \"Name?\" with \"Anon\"\nput it", &mut host)
+        .unwrap();
+    assert_eq!(host.out, vec!["Bob"]);
+    assert_eq!(host.prompts, vec!["Name?|Anon"]);
+}
+
+#[test]
+fn cancelling_ask_sets_the_result() {
+    let mut interp = Interpreter::new();
+    let mut host = Capture {
+        asks: vec![None],
+        ..Capture::default()
+    };
+    interp
+        .run_source("ask \"Name?\"\nput it & \"/\" & the result", &mut host)
+        .unwrap();
+    assert_eq!(host.out, vec!["/Cancel"]);
+}
+
+// ----- shell access ----------------------------------------------------------
+
+#[test]
+fn shell_access_is_denied_unless_the_host_allows_it() {
+    let mut interp = Interpreter::new();
+    let mut host = Silent;
+    let err = interp
+        .run_source("put shell(\"echo hi\")", &mut host)
+        .unwrap_err();
+    assert!(err.message.contains("does not allow"));
+    let err = interp
+        .run_source("do \"echo hi\" as sh", &mut host)
+        .unwrap_err();
+    assert!(err.message.contains("does not allow"));
+}
+
+// ----- dialog forms of answer and ask (DLG-1 to DLG-3) -----------------------
+
+#[test]
+fn each_dialog_form_reaches_the_host() {
+    let script = r#"
+answer file "Open which?" of type "txt" or "md"
+ask file "Save as:" with "notes.txt"
+answer folder "Where?"
+answer color with "red"
+answer colour
+answer effect
+answer record
+"#;
+    let host = run_choosing(script, vec![]);
+    assert_eq!(
+        host.dialogs,
+        vec![
+            "AnswerFile|Open which?||txt/md",
+            "AskFile|Save as:|notes.txt|",
+            "AnswerFolder|Where?||",
+            "AnswerColor||red|",
+            "AnswerColor|||",
+            "AnswerEffect|||",
+            "AnswerRecord|||",
+        ]
+    );
+}
+
+#[test]
+fn a_dialog_choice_goes_in_it() {
+    let script = r#"
+answer file "Open:"
+put it
+put the result
+"#;
+    let host = run_choosing(script, vec![Some("/tmp/a.txt".to_string())]);
+    assert_eq!(host.out, vec!["/tmp/a.txt", ""]);
+}
+
+#[test]
+fn a_cancelled_dialog_empties_it_and_sets_the_result() {
+    let script = r#"
+put "old" into it
+answer folder "Where?"
+put "[" & it & "]"
+put the result
+"#;
+    let host = run_choosing(script, vec![None]);
+    assert_eq!(host.out, vec!["[]", "Cancel"]);
+}
+
+#[test]
+fn the_headless_default_accepts_the_suggestion_or_cancels() {
+    let script = r#"
+ask file "Save as:" with "notes.txt"
+put it
+answer file "Open:"
+put the result
+"#;
+    assert_eq!(run(script), vec!["notes.txt", "Cancel"]);
+}
+
+#[test]
+fn dialog_parts_can_be_expressions() {
+    let script = r#"
+put "notes" into tName
+ask file "Save" && tName & ":" with tName & ".txt"
+put it
+"#;
+    let host = run_choosing(script, vec![]);
+    assert_eq!(host.dialogs, vec!["AskFile|Save notes:|notes.txt|"]);
+    assert_eq!(host.out, vec!["notes.txt"]);
+}
+
+#[test]
+fn dialog_words_are_still_variables_elsewhere() {
+    // `file` and `color` are not reserved: these answer a variable's value.
+    let script = r#"
+put "a.txt" into file
+answer file & "!"
+put it
+put "blue" into color
+answer color & " sky"
+put it
+"#;
+    let host = run_full(script);
+    assert!(host.dialogs.is_empty());
+    assert_eq!(host.prompts, vec!["a.txt!|OK", "blue sky|OK"]);
+    assert_eq!(host.out, vec!["OK", "OK"]);
+}
+
+// ----- saving and opening stacks (SFM-1 to SFM-6) ----------------------------
+
+#[test]
+fn a_saved_stack_opens_again_with_its_parts_and_scripts() {
+    let host = run_twice(
+        BUILD_DEMO,
+        r#"
+open stack "demo.xtstack.html"
+put the short name of this stack
+put the number of cards
+put the short name of card 2
+put the rect of button "OK" of card 1
+put line 2 of field "Notes" of card 1
+put the shoeSize of button "OK" of card 1
+put the number of audioClips
+send mouseUp to button "OK" of card 1
+put the filename of this stack
+"#,
+    );
+    assert_eq!(
+        host.out,
+        vec![
+            "Demo",
+            "2",
+            "Second",
+            "10,10,90,34",
+            "line two",
+            "42",
+            "1",
+            "stackGreeting",
+            "demo.xtstack.html"
+        ]
+    );
+}
+
+#[test]
+fn a_saved_tree_holds_only_what_differs_from_the_defaults() {
+    let mut host = Capture::default();
+    Interpreter::new()
+        .run_source(
+            "create button \"OK\"\nset the hilite of button 1 to true\nsave this stack as \"a\"",
+            &mut host,
+        )
+        .expect("script should run");
+    let stack = &host.files["a"];
+    assert_eq!(stack.kind, "stack");
+    assert_eq!(
+        stack.props,
+        vec![("name".to_string(), Value::from("Untitled"))]
+    );
+    let card = &stack.children[0];
+    assert_eq!(card.kind, "card");
+    assert_eq!(card.background, None);
+    let button = &card.children[0];
+    assert_eq!(
+        button.props,
+        vec![
+            ("hilite".to_string(), Value::from("true")),
+            ("name".to_string(), Value::from("OK"))
+        ]
+    );
+}
+
+#[test]
+fn saving_again_uses_the_same_file() {
+    let host = run_twice(
+        r#"
+save this stack as "a.xtstack.html"
+create button "Later"
+save this stack
+"#,
+        r#"
+open stack "a.xtstack.html"
+put the number of buttons
+"#,
+    );
+    assert_eq!(host.out, vec!["1"]);
+}
+
+#[test]
+fn saving_needs_a_file_name_the_first_time() {
+    assert!(run_err("save this stack")
+        .message
+        .contains("This stack has no file yet"));
+    assert!(run_err("save stack \"Untitled\" as \"\"")
+        .message
+        .contains("empty"));
+}
+
+#[test]
+fn only_a_clashing_stack_id_changes() {
+    // Every new engine starts with stack id 1, so a saved copy of the
+    // default stack clashes when opened in a new engine. The stack gets a
+    // new id; the objects in it keep theirs (SFM-3, OBJ-15).
+    let host = run_twice(
+        r#"
+create button "OK"
+save this stack as "u"
+"#,
+        r#"
+open stack "u"
+put the number of stacks
+put the id of this stack
+put the id of button "OK"
+put the short name of button id 3
+"#,
+    );
+    assert_eq!(host.out, vec!["2", "2", "3", "OK"]);
+}
+
+#[test]
+fn ids_are_kept_when_they_are_free() {
+    let host = run_twice(
+        BUILD_DEMO,
+        r#"
+open stack "demo.xtstack.html"
+put the id of button "OK" of card 1
+"#,
+    );
+    // Background 1, card 2, button 3, as in the first engine.
+    assert_eq!(host.out, vec!["3"]);
+}
+
+#[test]
+fn opening_a_file_twice_does_not_load_it_twice() {
+    let host = run_twice(
+        BUILD_DEMO,
+        r#"
+open stack "demo.xtstack.html"
+open stack "demo.xtstack.html"
+put the number of stacks
+"#,
+    );
+    assert_eq!(host.out, vec!["2"]);
+}
+
+#[test]
+fn opening_a_stack_sends_open_card() {
+    let host = run_twice(
+        r#"
+create stack "Greeter"
+set the script of this stack to "on openCard; put welcome; end openCard"
+save this stack as "g"
+"#,
+        "open stack \"g\"",
+    );
+    assert_eq!(host.out, vec!["welcome"]);
+}
+
+#[test]
+fn a_broken_stack_is_not_opened_at_all() {
+    let mut host = Capture::default();
+    let mut tree = PartNode {
+        kind: "stack".to_string(),
+        id: 10,
+        ..PartNode::default()
+    };
+    tree.children.push(PartNode {
+        kind: "card".to_string(),
+        id: 11,
+        background: Some(99),
+        ..PartNode::default()
+    });
+    host.files.insert("bad".to_string(), tree.clone());
+    let mut interp = Interpreter::new();
+    let err = interp
+        .run_source("open stack \"bad\"", &mut host)
+        .expect_err("should fail");
+    assert!(err.message.contains("background id 99"));
+
+    // A script with an error also stops the whole stack from opening.
+    tree.children[0].background = None;
+    tree.children[0].script = "on mouseUp\nput (\nend mouseUp".to_string();
+    host.files.insert("bad".to_string(), tree);
+    let err = interp
+        .run_source("open stack \"bad\"", &mut host)
+        .expect_err("should fail");
+    assert!(err.message.contains("In the script of card"));
+    interp
+        .run_source("put the number of stacks", &mut host)
+        .expect("should run");
+    assert_eq!(host.out.last().map(String::as_str), Some("1"));
+}
+
+#[test]
+fn a_host_without_files_says_so() {
+    struct NoFiles;
+    impl Host for NoFiles {
+        fn message(&mut self, _text: &str) {}
+    }
+    let err = Interpreter::new()
+        .run_source("save this stack as \"x\"", &mut NoFiles)
+        .expect_err("should fail");
+    assert!(err.message.contains("can't save stacks"));
+}
+
+#[test]
+fn save_and_open_are_still_handler_names() {
+    let script = r#"
+on save
+  put "saving"
+end save
+on open what
+  put "opening" && what
+end open
+save
+open "door"
+"#;
+    assert_eq!(run(script), vec!["saving", "opening door"]);
+}
+
+// ----- host calls answered later (HST-1 to HST-3) ----------------------------
+
+#[test]
+fn a_dialog_answered_later_pauses_the_script() {
+    let mut interp = Interpreter::new();
+    let mut host = later_host();
+    interp
+        .load("put \"before\"\nanswer \"Sure?\" with \"Yes\" or \"No\"\nput it")
+        .unwrap();
+    assert_eq!(interp.run(&mut host).unwrap(), Status::Waiting);
+    assert!(interp.is_waiting());
+    assert_eq!(host.out, vec!["before"]);
+    // Running again without a reply just keeps waiting, and asks nothing new.
+    assert_eq!(interp.run(&mut host).unwrap(), Status::Waiting);
+    assert_eq!(host.prompts.len(), 1);
+
+    interp.reply(HostReply::Button(1)).unwrap();
+    assert!(!interp.is_waiting());
+    assert_eq!(interp.run(&mut host).unwrap(), Status::Finished);
+    assert_eq!(host.out, vec!["before", "No"]);
+}
+
+#[test]
+fn every_kind_of_host_call_can_be_answered_later() {
+    let mut interp = Interpreter::new();
+    let mut host = later_host();
+    interp
+        .load(
+            r#"
+ask "Name?"
+put "name: " & it
+answer file "Open:"
+put "file: " & it & " " & the result
+save this stack as "s"
+put "saved " & the filename of this stack
+open stack "other"
+put "opened " & the short name of this stack
+"#,
+        )
+        .unwrap();
+    let mut other = PartNode {
+        kind: "stack".to_string(),
+        id: 50,
+        props: vec![("name".to_string(), Value::from("Other"))],
+        ..PartNode::default()
+    };
+    other.children.push(PartNode {
+        kind: "card".to_string(),
+        id: 51,
+        ..PartNode::default()
+    });
+    let replies = vec![
+        HostReply::Text(Some("Ada".to_string())),
+        HostReply::Text(None),
+        HostReply::Saved(Ok(())),
+        HostReply::Opened(Ok(other)),
+    ];
+    for reply in replies {
+        assert_eq!(interp.run(&mut host).unwrap(), Status::Waiting);
+        interp.reply(reply).unwrap();
+    }
+    assert_eq!(interp.run(&mut host).unwrap(), Status::Finished);
+    assert_eq!(
+        host.out,
+        vec!["name: Ada", "file:  Cancel", "saved s", "opened Other"]
+    );
+}
+
+#[test]
+fn a_function_can_wait_in_the_middle_of_an_expression() {
+    // The VM keeps its own frames, so a dialog inside a function called
+    // from an expression pauses and resumes like any other.
+    let mut interp = Interpreter::new();
+    let mut host = later_host();
+    interp
+        .load(
+            r#"
+function pick
+  ask "Number?"
+  return it * 2
+end pick
+put pick() + 1
+"#,
+        )
+        .unwrap();
+    assert_eq!(interp.run(&mut host).unwrap(), Status::Waiting);
+    interp
+        .reply(HostReply::Text(Some("20".to_string())))
+        .unwrap();
+    assert_eq!(interp.run(&mut host).unwrap(), Status::Finished);
+    assert_eq!(host.out, vec!["41"]);
+}
+
+#[test]
+fn an_error_given_as_a_reply_can_be_caught() {
+    let mut interp = Interpreter::new();
+    let mut host = later_host();
+    interp
+        .load(
+            r#"
+try
+  open stack "missing"
+catch e
+  put "caught: " & e
+end try
+"#,
+        )
+        .unwrap();
+    assert_eq!(interp.run(&mut host).unwrap(), Status::Waiting);
+    interp
+        .reply(HostReply::Opened(Err(XtError::new("no such file"))))
+        .unwrap();
+    assert_eq!(interp.run(&mut host).unwrap(), Status::Finished);
+    assert_eq!(host.out, vec!["caught: no such file"]);
+}
+
+#[test]
+fn wrong_or_extra_replies_are_refused() {
+    let mut interp = Interpreter::new();
+    let mut host = later_host();
+    assert!(interp
+        .reply(HostReply::Button(0))
+        .unwrap_err()
+        .message
+        .contains("Nothing is waiting"));
+    interp.load("ask \"Name?\"").unwrap();
+    assert_eq!(interp.run(&mut host).unwrap(), Status::Waiting);
+    assert!(interp
+        .reply(HostReply::Button(0))
+        .unwrap_err()
+        .message
+        .contains("waiting for a text reply"));
+    interp.reply(HostReply::Text(None)).unwrap();
+    assert!(interp
+        .reply(HostReply::Text(None))
+        .unwrap_err()
+        .message
+        .contains("already been given"));
+    assert_eq!(interp.run(&mut host).unwrap(), Status::Finished);
+}
+
+#[test]
+fn run_to_end_cannot_wait_for_a_host() {
+    let mut interp = Interpreter::new();
+    let mut host = later_host();
+    let err = interp.run_source("answer \"Hi\"", &mut host).unwrap_err();
+    assert!(err.message.contains("use run and reply"));
+    // The engine is ready for the next script, with nothing left waiting.
+    assert!(!interp.is_waiting());
+    host.later = false;
+    interp.run_source("put 1", &mut host).unwrap();
+    assert_eq!(host.out, vec!["1"]);
+}
+
+// ----- beep, lock screen, value(expr, object) (SND-1, SCR-1, DO-3) ------------
+
+#[test]
+fn beep_asks_the_host() {
+    let mut interp = Interpreter::new();
+    let mut host = Beeper::default();
+    interp.run_source("beep\nbeep 3", &mut host).unwrap();
+    assert_eq!(host.1, 4);
+    // A host without sound stays quiet, and the script goes on.
+    assert_eq!(run("beep\nput \"still here\""), vec!["still here"]);
+}
+
+#[test]
+fn the_lock_screen_is_released_when_the_script_ends() {
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    interp
+        .run_source(
+            "lock screen\nput the lockScreen\nunlock screen\nput the lockScreen\nlock screen",
+            &mut host,
+        )
+        .unwrap();
+    interp.run_source("put the lockScreen", &mut host).unwrap();
+    assert_eq!(host.out, vec!["true", "false", "false"]);
+}
+
+#[test]
+fn value_can_be_worked_out_in_an_object_s_context() {
+    let script = r#"
+create button "B"
+set the script of button "B" to "local sCount = 41"
+put value("the short name of me", button "B")
+put value("sCount + 1", button "B")
+"#;
+    assert_eq!(run(script), vec!["B", "42"]);
+}
+
+// ----- files and urls (URL-1 to URL-3) ----------------------------------------
+
+#[test]
+fn files_are_read_and_written_as_text_or_bytes() {
+    let mut disk = Disk {
+        ceiling: 6,
+        ..Disk::default()
+    };
+    run_disk(
+        &mut disk,
+        r#"
+put "héllo" & return & "world" into url "file:notes.txt"
+put "!" after url "file:notes.txt"
+put url "file:notes.txt"
+put the number of bytes in url "binfile:notes.txt"
+put base64Decode("AP8=") into url "binfile:raw.bin"
+put byteToNum(byte 2 of url "binfile:raw.bin")
+"#,
+    )
+    .unwrap();
+    assert_eq!(disk.out, vec!["héllo\nworld!", "13", "255"]);
+    assert_eq!(disk.files["raw.bin"], vec![0, 255]);
+}
+
+#[test]
+fn files_not_chosen_need_level_6_and_chosen_ones_don_t() {
+    let mut disk = Disk {
+        ceiling: 5,
+        ..Disk::default()
+    };
+    disk.files.insert("secret.txt".into(), b"x".to_vec());
+    let err = run_disk(&mut disk, "put url \"file:secret.txt\"").unwrap_err();
+    assert!(
+        err.message
+            .contains("Files the person didn't choose in a dialog need user level 6"),
+        "{}",
+        err.message
+    );
+    // The person chooses it: then it may be read, at level 5.
+    disk.chosen = Some("secret.txt".into());
+    run_disk(
+        &mut disk,
+        "answer file \"Which?\"\nput url (\"file:\" & it)",
+    )
+    .unwrap();
+    assert_eq!(disk.out, vec!["x"]);
+}
+
+#[test]
+fn a_chosen_folder_opens_the_files_in_it() {
+    let mut disk = Disk {
+        ceiling: 5,
+        ..Disk::default()
+    };
+    disk.chosen = Some("docs".into());
+    run_disk(
+        &mut disk,
+        "answer folder \"Where?\"\nput \"made\" into url \"file:docs/new.txt\"\nput url \"file:docs/new.txt\"",
+    )
+    .unwrap();
+    assert_eq!(disk.out, vec!["made"]);
+    let err = run_disk(
+        &mut disk,
+        "answer folder \"Where?\"\nput url \"file:documents.txt\"",
+    )
+    .unwrap_err();
+    assert!(
+        err.message.contains("level 6"),
+        "a name that only starts like the folder is not in it"
+    );
+}
+
+#[test]
+fn url_needs_a_known_kind_and_a_variable_named_url_still_works() {
+    let err = run_err("put url \"ftp://x\"");
+    assert!(err.message.contains("isn't a url"), "{}", err.message);
+    assert_eq!(run("put 5 into url\nput url + 1"), vec!["6"]);
+}
+
+// ----- players and browsers (PRT-11) ------------------------------------------
+
+#[test]
+fn answer_file_takes_livecode_type_descriptions() {
+    // DLG-4: `with type "label|extensions|mac types"`, repeatable.
+    let mut host = Capture::default();
+    Interpreter::new()
+        .run_source(
+            "answer file \"Pick\" with type \"JSON Files|json|JSON\" with type \"Text|txt,md|TEXT\"",
+            &mut host,
+        )
+        .unwrap();
+    assert_eq!(host.dialogs, vec!["AnswerFile|Pick||json/txt/md"]);
+}
+
+#[test]
+fn answer_files_and_answer_directory() {
+    // DLG-9: `answer files` picks several, one path a line; every path
+    // picked may then be used (URL-3). `answer directory` is `answer folder`.
+    let mut host = Capture {
+        choices: vec![
+            Some("/tmp/a.txt\n/tmp/b.txt".to_string()),
+            Some("/tmp/d".to_string()),
+        ],
+        ..Capture::default()
+    };
+    Interpreter::new()
+        .run_source(
+            "answer files \"Pick some\" with type \"Text|txt|TEXT\"\nput the number of lines of it\nanswer directory \"Where?\"\nput it",
+            &mut host,
+        )
+        .unwrap();
+    assert_eq!(
+        host.dialogs,
+        vec!["AnswerFiles|Pick some||txt", "AnswerFolder|Where?||"]
+    );
+    assert_eq!(host.out, vec!["2", "/tmp/d"]);
+}
+
+// ----- files, processes, and standard streams (STR-1 to STR-6) ---------------
+
+#[test]
+fn files_open_read_write_and_close() {
+    // STR-1, STR-2.
+    let mut disk = disk6();
+    disk.files
+        .insert("in.txt".into(), b"one\r\ntwo\nthree four\n".to_vec());
+    run_disk(
+        &mut disk,
+        r#"
+open file "in.txt" for read
+put the openFiles
+read from file "in.txt" for 1 line
+put it
+read from file "in.txt" for 3 chars
+put it & "|" & the result
+read from file "in.txt" until space
+put it & "|"
+read from file "in.txt" until eof
+put it & "|" & the result
+read from file "in.txt" at 1 for 3
+put it
+write "x" to file "in.txt"
+put the result
+close file "in.txt"
+put "[" & the openFiles & "]"
+open file "out.txt" for write
+write "hello" & return to file "out.txt"
+write "J" to file "out.txt" at 1
+close file "out.txt"
+put url "file:out.txt"
+open file "out.txt" for append
+write "more" to file "out.txt"
+close file "out.txt"
+open file "out.txt" for update
+write "W" to file "out.txt" at -1
+close file "out.txt"
+put url "file:out.txt"
+read from file "nope.txt" for 1 line
+put the result
+open file "missing.txt" for read
+put the result
+"#,
+    )
+    .unwrap();
+    assert_eq!(
+        disk.out,
+        vec![
+            "in.txt",
+            "one\n",
+            "two|",
+            "\nthree |",
+            "four\n|eof",
+            "one",
+            "File is not open for write",
+            "[]",
+            "Jello\n",
+            "Jello\nmorW",
+            "File is not open",
+            "No file missing.txt"
+        ]
+    );
+}
+
+#[test]
+fn binary_files_and_callbacks() {
+    // STR-1: binary data as it is; STR-6: with message.
+    let mut disk = disk6();
+    disk.files.insert("raw.bin".into(), vec![0, 255, 7]);
+    let mut interp = Interpreter::new();
+    interp
+        .run_source(
+            r#"
+on gotData pName, pData
+  put pName && byteToNum(byte 2 of pData)
+end gotData
+on wrote pName
+  put "wrote" && pName
+end wrote
+open file "raw.bin" for binary update
+read from file "raw.bin" for 2 bytes with message "gotData"
+put "read started"
+write numToByte(9) to file "raw.bin" at end with message "wrote"
+close file "raw.bin"
+"#,
+            &mut disk,
+        )
+        .unwrap();
+    assert_eq!(
+        disk.out,
+        vec!["read started", "raw.bin 255", "wrote raw.bin"]
+    );
+    assert_eq!(disk.files["raw.bin"], vec![0, 255, 7, 9]);
+}
+
+#[test]
+fn processes_go_through_the_host_and_need_level_6() {
+    // STR-3 to STR-5.
+    let mut disk = disk6();
+    run_disk(
+        &mut disk,
+        r#"
+open process "cat" for update
+write "hi" & return & "there" & return to process "cat"
+read from process "cat" for 1 line
+put it
+put the openProcesses
+read from process "cat" until eof
+put it & "|" & the result
+kill 9 process "cat"
+close process "cat"
+put "[" & the openProcesses & "]"
+write "out" & return to stdout
+write "bad" to stderr
+launch document "a.txt" with "Editor"
+launch url "https://example.org"
+read from stdin for 1 line
+put the result
+write "x" to process "gone"
+put the result
+"#,
+    )
+    .unwrap();
+    assert_eq!(
+        disk.out,
+        vec![
+            "hi\n",
+            "cat",
+            "there\n|eof",
+            "[]",
+            "no input",
+            "Process is not open"
+        ]
+    );
+    assert_eq!(disk.stdout, b"out\n[err]bad".to_vec());
+    assert_eq!(
+        disk.calls,
+        vec![
+            "open cat Update",
+            "kill 9 cat",
+            "launch Document a.txt Some(\"Editor\")",
+            "launch Url https://example.org None"
+        ]
+    );
+    // Below level 6 a process is refused, as shell commands are.
+    let mut low = Disk {
+        ceiling: 5,
+        ..Disk::default()
+    };
+    let err = run_disk(&mut low, "open process \"ls\" for read").unwrap_err();
+    assert!(err.message.contains("need user level 6"), "{}", err.message);
+}
+
+#[test]
+fn stream_words_stay_usable_as_handler_names() {
+    // STR-1: each is a command only with the word that names a stream.
+    let mut host = Capture::default();
+    Interpreter::new()
+        .run_source(
+            "on open x\n put \"open\" && x\nend open\non launch\n put \"launched\"\nend launch\nopen 5\nlaunch\nput file",
+            &mut host,
+        )
+        .unwrap();
+    assert_eq!(host.out, vec!["open 5", "launched", "file"]);
+}
+
+#[test]
+fn files_open_with_an_encoding() {
+    // STR-1: `for "UTF-16" text write`, as LiveCode 7 has it, and the
+    // `-ing` slip real stacks hold.
+    let mut disk = disk6();
+    run_disk(
+        &mut disk,
+        r#"
+put "UTF-16" into tEncoding
+open file "u.txt" for tEncoding text write
+write "hé" to file "u.txt"
+close file "u.txt"
+open file "u.txt" for "UTF-16" text read
+read from file "u.txt" until eof
+put it
+close file "u.txt"
+open file "b.bin" for binary writing
+write numToByte(1) to file "b.bin"
+close file "b.bin"
+put the number of bytes in url "binfile:b.bin"
+"#,
+    )
+    .unwrap();
+    assert_eq!(disk.out, vec!["hé", "1"]);
+    assert_eq!(disk.files["u.txt"], vec![b'h', 0, 0xE9, 0]);
+    // A misspelled encoding is an error at once.
+    let err = run_disk(&mut disk, "open file \"x\" for \"UTF-99\" text read").unwrap_err();
+    assert!(err.message.contains("UTF-99"), "{}", err.message);
+}
+
+// ----- the default folder, files, and folders (FLD-1, FLD-2) ------------------
+
+#[test]
+fn the_default_folder_and_what_it_holds() {
+    let mut disk = Disk {
+        ceiling: 6,
+        folder: "/home/ada".into(),
+        ..Disk::default()
+    };
+    for path in [
+        "/home/ada/a.txt",
+        "/home/ada/B.txt",
+        "/home/ada/notes/n.txt",
+        "/home/ada/pics/p.png",
+        "/tmp/t.txt",
+    ] {
+        disk.files.insert(path.into(), b"x".to_vec());
+    }
+    run_disk(
+        &mut disk,
+        r#"
+put the defaultFolder
+put the files
+put the folders
+put files("notes") && folders("/home") && files("/tmp")
+put "hello" into url "file:new.txt"
+put there is a file "new.txt"
+set the defaultFolder to "notes"
+put the result & "|" & the defaultFolder
+open file "n.txt" for read
+read from file "n.txt" until eof
+put it
+close file "n.txt"
+set the defaultFolder to "/nowhere"
+put the result & "|" & the directory
+put files("/missing") & "|" & the result
+"#,
+    )
+    .unwrap();
+    assert_eq!(
+        disk.out,
+        vec![
+            "/home/ada",
+            "B.txt\na.txt",
+            "notes\npics",
+            "n.txt ada t.txt",
+            "true",
+            "|/home/ada/notes",
+            "x",
+            "can't open directory|/home/ada/notes",
+            "|can't open directory"
+        ]
+    );
+    assert_eq!(disk.files["/home/ada/new.txt"], b"hello".to_vec());
+    // Listing a folder needs what files need (URL-3).
+    let mut low = Disk {
+        ceiling: 5,
+        folder: "/home/ada".into(),
+        ..Disk::default()
+    };
+    let err = run_disk(&mut low, "put the files").unwrap_err();
+    assert!(err.message.contains("need user level 6"), "{}", err.message);
+}
+
+#[test]
+fn files_stays_a_variable_name() {
+    // FLD-2: only `the files` and `files(...)` list a folder.
+    let mut host = Capture::default();
+    Interpreter::new()
+        .run_source("put 3 into files\nput files + 1\nput folders", &mut host)
+        .unwrap();
+    assert_eq!(host.out, vec!["4", "folders"]);
+}
+
+#[test]
+fn the_detailed_files() {
+    // FLD-3: eleven comma-separated items, the name URL-encoded.
+    let mut disk = Disk {
+        ceiling: 6,
+        folder: "/d".into(),
+        ..Disk::default()
+    };
+    disk.files
+        .insert("/d/my notes, 2.txt".into(), b"hello".to_vec());
+    disk.files.insert("/d/sub/x".into(), Vec::new());
+    run_disk(
+        &mut disk,
+        "put the detailed files\nput the long folders\nput the number of items of the detailed files",
+    )
+    .unwrap();
+    assert_eq!(
+        disk.out,
+        vec![
+            "my+notes%2C+2.txt,5,,,1700000000,,,,,644,",
+            "sub,,,,1700000000,,,,,644,",
+            "11"
+        ]
+    );
+}
+
+#[test]
+fn url_encode_and_decode() {
+    // URL-6.
+    let mut host = Capture::default();
+    Interpreter::new()
+        .run_source(
+            r#"put urlEncode("a b&c/é-._*~")
+put urlDecode("a+b%26c%2f%E9%zz%")
+put textDecode(urlDecode(urlEncode(textEncode("€ ok", "UTF-8"))), "UTF-8")"#,
+            &mut host,
+        )
+        .unwrap();
+    assert_eq!(
+        host.out,
+        vec!["a+b%26c%2F%E9-._*%7E", "a b&c/é%zz%", "€ ok"]
+    );
+}
+
+// ----- play (SND-2 to SND-4) -----------------------------------------------
+
+#[test]
+fn play_clips_notes_and_files() {
+    let mut disk = Disk {
+        ceiling: 6,
+        folder: "/d".into(),
+        ..Disk::default()
+    };
+    disk.files
+        .insert("/d/ding.wav".into(), b"RIFF....WAVEfmt ".to_vec());
+    disk.files.insert("/d/broken".into(), b"x".to_vec());
+    run_disk(
+        &mut disk,
+        r#"
+put the sound
+create audioClip "chime"
+set the text of audioClip "chime" to numToByte(1) & numToByte(2)
+play "chime"
+put the sound
+play stop
+put the sound
+play "harpsichord" "c4q e g c5h"
+play "flute" looping
+play audioClip "chime" looping
+play "ding.wav"
+play "nothing here"
+put the result
+play audioClip "missing"
+put the result
+create audioClip "silent"
+play "silent"
+put the result
+play "broken"
+put the result
+"#,
+    )
+    .unwrap();
+    assert_eq!(
+        disk.out,
+        vec![
+            "done",
+            "chime",
+            "done",
+            "can't find sound \"nothing here\"",
+            "no such audioClip \"missing\"",
+            "audioClip \"silent\" has no sound yet",
+            "can't play that"
+        ]
+    );
+    let played: Vec<(&str, bool)> = disk
+        .sounds
+        .iter()
+        .map(|s| (s.name.as_str(), s.looping))
+        .collect();
+    assert_eq!(
+        played,
+        vec![
+            ("chime", false),
+            ("harpsichord", false),
+            ("flute", true),
+            ("chime", true),
+            ("ding.wav", false)
+        ]
+    );
+    assert_eq!(disk.sounds[0].data, vec![1, 2]);
+    // The notes became a WAV: 0.5 + 0.5 + 0.5 + 1 seconds at the default
+    // tempo, 120 (SND-3).
+    assert_eq!(crate::music::sound_type(&disk.sounds[1].data), "wav");
+    assert_eq!(disk.sounds[1].data.len(), 44 + (22_050 * 5 / 2) * 2);
+    // An unreadable note is skipped (SND-4); a tempo that isn't above 0 is
+    // an error a script can catch.
+    run_disk(&mut disk, r#"play "flute" "c4z e""#).unwrap();
+    let err = run_disk(&mut disk, r#"play "flute" tempo 0 "c""#).unwrap_err();
+    assert!(err.message.contains("tempo"), "{}", err.message);
+}
+
+#[test]
+fn play_stays_a_handler_name() {
+    // SND-2: `play` with nothing after it calls a handler.
+    let mut host = Capture::default();
+    Interpreter::new()
+        .run_source("on play\n  put \"played\"\nend play\nplay", &mut host)
+        .unwrap();
+    assert_eq!(host.out, vec!["played"]);
+}
+
+#[test]
+fn a_note_without_a_length_letter_warns_and_plays() {
+    // SND-4: `e.` is not a note HyperCard reads; it plays at the last
+    // note's length, and the host gets a warning, not an error.
+    let host = run_full("play \"flute\" \"c4q e. g zz\"\nput \"played\"");
+    assert_eq!(host.out, vec!["played"]);
+    assert_eq!(host.warnings.len(), 2, "{:?}", host.warnings);
+    assert!(host.warnings[0].contains("\"e.\""), "{:?}", host.warnings);
+    // An unreadable note is skipped, as HyperCard skipped it.
+    assert!(
+        host.warnings[1].contains("\"zz\", so it is skipped"),
+        "{:?}",
+        host.warnings
+    );
+}
+
+#[test]
+fn unquoted_play_sentences() {
+    // SND-5: an unquoted sentence runs to the end of the line; sharps and
+    // dots stay in their notes; `\` and `¬` continue it; a `#` after a
+    // space is still a comment; one word that isn't a note is a variable.
+    let mut disk = Disk {
+        ceiling: 6,
+        ..Disk::default()
+    };
+    run_disk(
+        &mut disk,
+        "play harpsichord c4q d#5e. 60q bb3 # a comment
+play \"flute\" tempo 60 c4w \\
+  e g ¬
+  c5
+put \"c d\" into tNotes
+play flute tNotes
+play \"flute\" c d; put \"after\"
+play boing
+play zither c e g",
+    )
+    .unwrap();
+    assert_eq!(disk.out, vec!["after"]);
+    let names: Vec<&str> = disk.sounds.iter().map(|s| s.name.as_str()).collect();
+    assert_eq!(
+        names,
+        vec!["harpsichord", "flute", "flute", "flute", "boing", "zither"]
+    );
+    // 4 notes at 120: c4q, d#5e. (dotted eighth), 60q, and bb3 carrying the
+    // quarter: 0.5 + 0.375 + 0.5 + 0.5 seconds.
+    let secs = |i: usize| (disk.sounds[i].data.len() - 44) as f64 / 2.0 / 22_050.0;
+    assert!((secs(0) - 1.875).abs() < 0.001, "{}", secs(0));
+    // Four whole notes at 60, carried: 16 seconds.
+    assert!((secs(1) - 16.0).abs() < 0.001, "{}", secs(1));
+    // From the variable: two quarter notes.
+    assert!((secs(2) - 1.0).abs() < 0.001, "{}", secs(2));
+    // An unknown voice plays the default, the harpsichord.
+    assert_eq!(
+        disk.sounds[5].data,
+        crate::music::render_wav(
+            "harpsichord",
+            &crate::music::parse_notes("c e g", 120.0).unwrap().0
+        )
+    );
+}
+
+#[test]
+fn hash_comments_still_work_outside_play() {
+    let mut host = Capture::default();
+    Interpreter::new()
+        .run_source("put \"a\"# a comment\nput \"b\" # another", &mut host)
+        .unwrap();
+    assert_eq!(host.out, vec!["a", "b"]);
+}
+
+// ----- controls asked of a stack (OBJ-25) ------
+
+#[test]
+fn stop_playing_stops_the_sound() {
+    // SND-6: LiveCode's `stop playing`, with or without a clip.
+    let mut disk = Disk {
+        ceiling: 6,
+        ..Disk::default()
+    };
+    run_disk(
+        &mut disk,
+        r#"create audioClip "chime"
+set the text of audioClip "chime" to numToByte(1) & numToByte(2)
+play audioClip "chime"
+put the sound
+stop playing audioClip "chime"
+put the sound
+play "chime"
+stop playing
+put the sound"#,
+    )
+    .unwrap();
+    assert_eq!(disk.out, vec!["chime", "done", "done"]);
+}
+
+// ----- styled text (STY-1 to STY-5) ------
+
+#[test]
+fn or_type_separates_the_types_of_a_file_dialog() {
+    // DLG-4, from scripts of the MetaCard IDE.
+    for more in [
+        "",
+        " or type \"All Files|*\"",
+        " or type \"B|b\" or type \"C|c\"",
+    ] {
+        run(&format!(
+            "on x\nanswer file \"Open\" with type \"Stacks|mc\"{more}\nput 1\nend x"
+        ));
+    }
+}
+
+#[test]
+fn more_forms_from_old_stacks() {
+    // Each compiles in OpenXTalk.
+    let out = run("create button \"B\"
+put short name of button 1 into x
+put 7 into a[short name of btn 1]
+put x && a[\"B\"] && \"<\" & short name of btn 1 & \">\"
+put \"a-b\" into t
+replace \"-\" with \"+\" on t
+put t
+set the loc of this wd to 100,100
+put the loc of window 1
+put 2 into k[1]
+put line k[1] of \"x\" & return & \"y\" into z
+put \"a,b\" into w
+put the number words in \"a b c\" && item k[1] of w
+set the wide of btn 1 to 30
+set the width of btn 1 to wide of btn 1
+put the width of btn 1");
+    assert_eq!(out, ["B 7 <B>", "a+b", "100,100", "3 b", "30"]);
+    // PRN-1: a script that prints compiles, and says so where it prints.
+    let out = run("on f x
+  if x then print this card from 1,2 to 3,4 else put \"ok\"
+  if x then answer page setup
+end f
+f false
+try
+  f true
+catch e
+  put e
+end try");
+    assert_eq!(out, ["ok", "libreXTalk can't print yet"]);
+}

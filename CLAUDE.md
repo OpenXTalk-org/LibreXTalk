@@ -7,8 +7,8 @@ This file is loaded in every session, so **keep it short**. Details, design, and
 ## Finding things
 
 - Sections keep their numbers; code comments cite them ("CLAUDE.md 5.18"). Find one with `grep -n "^### 5.18" docs/claude/*.md`.
-- Every rule has an ID (`CHK-15`, `OXT-12`): `grep -rn "CHK-15" crates web docs` finds its code, tests, and notes. Paragraphs in `docs/claude/` can be very long, so search them with `fold -s -w 400 docs/claude/*.md | grep -A1 "CHK-15"` rather than reading whole files.
-- What the language does today: `docs/dictionary/` (one file per word) and the tests in `crates/xt-core/src/tests.rs`.
+- Every rule has an ID (`CHK-15`, `OXT-12`): `grep -rn "CHK-15" crates web docs` finds its code, tests, and notes. In `docs/claude/` each sentence is on its own line, so `grep -n -A4` shows enough; don't read whole files.
+- What the language does today: `docs/dictionary/` (one file per word) and the tests in `crates/xt-core/src/tests/` (by topic).
 
 | File in `docs/claude/` | Sections |
 |---|---|
@@ -47,7 +47,7 @@ Designs for single features are in `docs/design/`.
 ## 3. Working with the maintainer
 
 - The maintainer is **new to Rust**, runs **macOS**, and wants readable code with comments that explain the why. Explain Rust ideas briefly when you introduce them.
-- Work in **small, testable steps**. Each step ends with `cargo test` passing. When a step changes behavior, also update the written spec (section 7 points to the spec documents) and add whole-script tests in `crates/xt-core/src/tests.rs`.
+- Work in **small, testable steps**. Each step ends with `cargo test` passing. When a step changes behavior, also update the written spec (section 7 points to the spec documents) and add whole-script tests in `crates/xt-core/src/tests/`.
 - The maintainer likes: a clear plan, explicit decisions with reasons, numbered rule IDs in the spec, tests for every rule, and short summaries of what changed and what is risky.
 - Prefer **one clear recommendation plus its trade-offs**. Do not bury decisions. Ask at most one or two questions at a time.
 - When the code does not compile, the maintainer pastes errors. Fix the root cause. Do not paper over errors with `unwrap` or `#[allow]`.
@@ -72,6 +72,6 @@ Designs for single features are in `docs/design/`.
 
 ## Keeping this guide short
 
-When something is built or decided, add it to the matching section in `docs/claude/` (with its rule ID and date), and to the dictionary. Change this file only when a rule here changes or a file moves.
+When something is built or decided, add it to the matching section in `docs/claude/`, one sentence per line (with its rule ID and date), and to the dictionary. Change this file only when a rule here changes or a file moves.
 
 @docs/claude/10-build-and-conventions.md

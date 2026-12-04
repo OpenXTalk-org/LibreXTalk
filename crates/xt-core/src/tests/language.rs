@@ -1,0 +1,2558 @@
+//! Tests of statements, handlers, variables, errors, timers, and the host.
+
+use super::*;
+
+/// A host that allows levels up to `ceiling` and allows shells.
+struct Ceiling(Capture, u8);
+
+impl Host for Ceiling {
+    fn message(&mut self, text: &str) {
+        self.0.message(text);
+    }
+    fn allow_shell(&mut self, _: &str, _: &str) -> bool {
+        true
+    }
+    fn user_level_ceiling(&self) -> u8 {
+        self.1
+    }
+}
+
+fn run_at(ceiling: u8, src: &str) -> Result<Vec<String>, XtError> {
+    let mut interp = Interpreter::new();
+    let mut host = Ceiling(Capture::default(), ceiling);
+    interp.run_source(src, &mut host)?;
+    Ok(host.0.out)
+}
+
+// ----- step 1 behavior still works -------------------------------------------
+
+#[test]
+fn hello_world() {
+    assert_eq!(run("put \"Hello World\""), vec!["Hello World"]);
+}
+
+#[test]
+fn concatenation_and_arithmetic() {
+    assert_eq!(run("put \"a\" & \"b\""), vec!["ab"]);
+    assert_eq!(run("put \"a\" && \"b\""), vec!["a b"]);
+    assert_eq!(run("put 2 + 3 * 4"), vec!["14"]);
+    assert_eq!(run("put (2 + 3) * 4"), vec!["20"]);
+    assert_eq!(run("put -5 + 2"), vec!["-3"]);
+    assert_eq!(run("put 2 - -3"), vec!["5"]);
+    assert_eq!(run("put 10 / 4"), vec!["2.5"]);
+    assert_eq!(run("put 7 div 2"), vec!["3"]);
+    assert_eq!(run("put 7 mod 2"), vec!["1"]);
+}
+
+#[test]
+fn variables() {
+    assert_eq!(run("PUT \"Hi\" INTO Greeting\nput greeting"), vec!["Hi"]);
+    assert_eq!(run("put banana"), vec!["banana"]);
+    assert_eq!(
+        run("put \"b\" into x\nput \"a\" before x\nput \"c\" after x\nput x"),
+        vec!["abc"]
+    );
+    assert_eq!(run("get 2 * 21\nput it"), vec!["42"]);
+}
+
+#[test]
+fn no_reserved_words() {
+    assert_eq!(run("put 3 into put\nput put"), vec!["3"]);
+}
+
+#[test]
+fn comments_blank_lines_and_continuation() {
+    assert_eq!(run("\n-- a comment\nput \"x\" -- trailing"), vec!["x"]);
+    assert_eq!(run("put \"a\" & ¬\n  \"b\""), vec!["ab"]);
+}
+
+// ----- comparisons and logic -------------------------------------------------
+
+#[test]
+fn comparisons_and_logic() {
+    assert_eq!(run("put 10 > 9"), vec!["true"]);
+    assert_eq!(run("put \"apple\" < \"banana\""), vec!["true"]);
+    assert_eq!(run("put 1 = 1.0"), vec!["true"]);
+    assert_eq!(run("put \"abc\" is \"ABC\""), vec!["true"]);
+    assert_eq!(run("put 1 is not 2"), vec!["true"]);
+    assert_eq!(run("put 1 <> 1"), vec!["false"]);
+    assert_eq!(run("put \"abc\" contains \"B\""), vec!["true"]);
+    assert_eq!(run("put \"b\" is in \"abc\""), vec!["true"]);
+    assert_eq!(run("put \"z\" is not in \"abc\""), vec!["true"]);
+    assert_eq!(run("put not (1 = 2)"), vec!["true"]);
+    assert_eq!(run("put 1 < 2 and 2 < 3"), vec!["true"]);
+    assert_eq!(run("put 1 > 2 or 2 < 3"), vec!["true"]);
+}
+
+// ----- if --------------------------------------------------------------------
+
+#[test]
+fn one_line_if() {
+    assert_eq!(
+        run("if 1 < 2 then put \"yes\" else put \"no\""),
+        vec!["yes"]
+    );
+    assert_eq!(run("if 1 > 2 then put \"yes\" else put \"no\""), vec!["no"]);
+    assert_eq!(
+        run("if 1 > 2 then put \"yes\"\nput \"after\""),
+        vec!["after"]
+    );
+}
+
+#[test]
+fn block_if_with_else_if_chain() {
+    let script = r#"
+put 5 into x
+if x < 3 then
+  put "small"
+else if x < 10 then
+  put "medium"
+else
+  put "large"
+end if
+"#;
+    assert_eq!(run(script), vec!["medium"]);
+}
+
+// ----- repeat ----------------------------------------------------------------
+
+#[test]
+fn repeat_times() {
+    assert_eq!(
+        run("repeat 3 times\n  put \"hi\"\nend repeat"),
+        vec!["hi", "hi", "hi"]
+    );
+    assert_eq!(
+        run("repeat for 2 times\n  put \"x\"\nend repeat"),
+        vec!["x", "x"]
+    );
+}
+
+#[test]
+fn repeat_with() {
+    assert_eq!(
+        run("repeat with i = 1 to 3\n  put i\nend repeat"),
+        vec!["1", "2", "3"]
+    );
+    assert_eq!(
+        run("repeat with i = 3 down to 1\n  put i\nend repeat"),
+        vec!["3", "2", "1"]
+    );
+}
+
+#[test]
+fn repeat_while_and_until() {
+    let while_loop = "put 0 into n\nrepeat while n < 3\n  put n\n  put n + 1 into n\nend repeat";
+    assert_eq!(run(while_loop), vec!["0", "1", "2"]);
+    let until_loop = "put 0 into n\nrepeat until n = 3\n  put n\n  put n + 1 into n\nend repeat";
+    assert_eq!(run(until_loop), vec!["0", "1", "2"]);
+}
+
+#[test]
+fn exit_and_next_repeat() {
+    let script = r#"
+repeat with i = 1 to 5
+  if i = 2 then next repeat
+  if i = 4 then exit repeat
+  put i
+end repeat
+"#;
+    assert_eq!(run(script), vec!["1", "3"]);
+
+    let counted = r#"
+put 0 into n
+repeat 5 times
+  put n + 1 into n
+  if n = 2 then next repeat
+  put n
+end repeat
+"#;
+    assert_eq!(run(counted), vec!["1", "3", "4", "5"]);
+}
+
+#[test]
+fn exit_repeat_leaves_only_the_inner_loop() {
+    let script = r#"
+repeat with i = 1 to 2
+  repeat with j = 1 to 3
+    if j = 2 then exit repeat
+    put i & j
+  end repeat
+end repeat
+"#;
+    assert_eq!(run(script), vec!["11", "21"]);
+}
+
+#[test]
+fn forever_with_exit() {
+    let script = r#"
+put 0 into n
+repeat forever
+  put n + 1 into n
+  if n = 3 then exit repeat
+end repeat
+put n
+"#;
+    assert_eq!(run(script), vec!["3"]);
+}
+
+// ----- handlers --------------------------------------------------------------
+
+#[test]
+fn command_handler() {
+    let script = r#"
+on greet name
+  put "Hello, " & name & "!"
+end greet
+
+greet "World"
+"#;
+    assert_eq!(run(script), vec!["Hello, World!"]);
+}
+
+#[test]
+fn handlers_can_be_defined_after_use() {
+    let script = "greet\non greet\n  put \"hi\"\nend greet";
+    assert_eq!(run(script), vec!["hi"]);
+}
+
+#[test]
+fn function_handler_and_recursion() {
+    let script = r#"
+function double n
+  return n * 2
+end double
+
+function fact n
+  if n <= 1 then return 1
+  return n * fact(n - 1)
+end fact
+
+put double(21)
+put fact(5)
+"#;
+    assert_eq!(run(script), vec!["42", "120"]);
+}
+
+#[test]
+fn the_result_holds_what_a_command_returned() {
+    let script = "on setx\n  return \"done\"\nend setx\nsetx\nput the result";
+    assert_eq!(run(script), vec!["done"]);
+}
+
+#[test]
+fn both_argument_styles() {
+    let script = r#"
+on captureArgs a b
+  put a && b
+end captureArgs
+
+captureArgs "x" "y"
+captureArgs 1, 2
+captureArgs (1 + 1) "go"
+"#;
+    assert_eq!(run(script), vec!["x y", "1 2", "2 go"]);
+}
+
+#[test]
+fn parameters_may_be_separated_by_commas_or_spaces() {
+    let script = "on captureArgs a b, c\n  put a & b & c\nend captureArgs\ncaptureArgs 1 2 3";
+    assert_eq!(run(script), vec!["123"]);
+}
+
+#[test]
+fn missing_arguments_are_empty() {
+    assert_eq!(
+        run("on captureArgs a b\n  put a && b\nend captureArgs\ncaptureArgs \"x\""),
+        vec!["x "]
+    );
+}
+
+#[test]
+fn globals_are_shared_between_handlers() {
+    let script = r#"
+on bump
+  global counter
+  put counter + 1 into counter
+end bump
+
+on start
+  global counter
+  put 0 into counter
+  bump
+  bump
+  put counter
+end start
+
+start
+"#;
+    assert_eq!(run(script), vec!["2"]);
+}
+
+#[test]
+fn exit_to_top_stops_everything() {
+    let script = r#"
+on inner
+  exit to top
+  put "not reached"
+end inner
+
+on outer
+  inner
+  put "not reached either"
+end outer
+
+outer
+put "not reached at all"
+"#;
+    assert!(run(script).is_empty());
+}
+
+#[test]
+fn exit_handler_leaves_only_that_handler() {
+    let script = "on early\n  put \"a\"\n  exit early\n  put \"b\"\nend early\nearly\nput \"c\"";
+    assert_eq!(run(script), vec!["a", "c"]);
+}
+
+#[test]
+fn runaway_recursion_is_an_error_not_a_crash() {
+    let err = run_err("on loopy\n  loopy\nend loopy\nloopy");
+    assert!(err.message.contains("Too many"));
+}
+
+// ----- wait ------------------------------------------------------------------
+
+#[test]
+fn wait_asks_the_host_to_sleep() {
+    let host = run_full("wait 2 seconds\nwait 30 ticks\nwait 1");
+    assert_eq!(
+        host.slept,
+        vec![
+            Duration::from_secs(2),
+            Duration::from_millis(500),
+            Duration::from_secs_f64(1.0 / 60.0),
+        ]
+    );
+}
+
+#[test]
+fn wait_inside_a_function_called_from_an_expression() {
+    let script = r#"
+function slow n
+  wait 1 second
+  return n + 1
+end slow
+
+put slow(1) + 10
+"#;
+    let host = run_full(script);
+    assert_eq!(host.out, vec!["12"]);
+    assert_eq!(host.slept, vec![Duration::from_secs(1)]);
+}
+
+#[test]
+fn wait_in_a_loop() {
+    let host = run_full("repeat 3 times\n  wait 1 tick\nend repeat");
+    assert_eq!(host.slept.len(), 3);
+}
+
+#[test]
+fn wait_until_and_while_with_conditions_already_decided() {
+    let host = run_full("wait until 1 = 1\nwait while 1 = 2\nput \"done\"");
+    assert_eq!(host.out, vec!["done"]);
+    assert!(host.slept.is_empty());
+}
+
+#[test]
+fn run_returns_sleeping_instead_of_blocking() {
+    use crate::Status;
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    interp
+        .load("put \"before\"\nwait 5 seconds\nput \"after\"")
+        .unwrap();
+    let status = interp.run(&mut host).unwrap();
+    assert_eq!(status, Status::Sleeping(Duration::from_secs(5)));
+    assert_eq!(host.out, vec!["before"]);
+    // The host decides when to resume.
+    assert_eq!(interp.run(&mut host).unwrap(), Status::Finished);
+    assert_eq!(host.out, vec!["before", "after"]);
+}
+
+// ----- the prompt's memory ---------------------------------------------------
+
+#[test]
+fn variables_and_handlers_persist_between_loads() {
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    interp.run_source("put 5 into x", &mut host).unwrap();
+    interp
+        .run_source("function addone n\n  return n + 1\nend addone", &mut host)
+        .unwrap();
+    interp.run_source("put addone(x)", &mut host).unwrap();
+    assert_eq!(host.out, vec!["6"]);
+}
+
+#[test]
+fn variables_survive_an_error() {
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    interp.run_source("put 5 into x", &mut host).unwrap();
+    assert!(interp.run_source("put 1 / 0", &mut host).is_err());
+    interp.run_source("put x", &mut host).unwrap();
+    assert_eq!(host.out, vec!["5"]);
+}
+
+// ----- errors ----------------------------------------------------------------
+
+#[test]
+fn runtime_errors_carry_a_line_number() {
+    let err = run_err("put 1\nput 1 / 0");
+    assert_eq!(err.message, "Can't divide by zero");
+    assert_eq!(err.line, Some(1));
+    assert!(run_err("put \"abc\" + 1")
+        .message
+        .contains("Expected a number"));
+    assert!(run_err("if 5 then put 1").message.contains("true or false"));
+}
+
+#[test]
+fn unknown_handler() {
+    assert_eq!(run_err("nosuch").message, "Can't understand \"nosuch\"");
+}
+
+#[test]
+fn syntax_errors_have_a_position() {
+    let err = run_err("put");
+    assert_eq!((err.line, err.col), (Some(0), Some(3)));
+    let err = run_err("put \"a\" into");
+    assert_eq!((err.line, err.col), (Some(0), Some(12)));
+    let err = run_err("put 1\nput \"oops");
+    assert_eq!((err.line, err.col), (Some(1), Some(4)));
+    assert!(err.message.contains("closing quote"));
+}
+
+#[test]
+fn mixing_argument_styles_is_an_error() {
+    let script = "on captureArgs a b\n  put a\nend captureArgs\ncaptureArgs 1 + 1 \"go\"";
+    assert!(run_err(script).message.contains("parentheses"));
+}
+
+#[test]
+fn unfinished_blocks_are_incomplete_not_wrong() {
+    assert!(run_err("repeat 3 times\n  put 1").incomplete);
+    assert!(run_err("if 1 = 1 then").incomplete);
+    assert!(run_err("on foo\n  put 1").incomplete);
+    assert!(!run_err("end repeat").incomplete);
+    assert!(!run_err("put 1 +").incomplete);
+}
+
+#[test]
+fn exit_repeat_outside_a_loop_is_a_syntax_error() {
+    assert!(run_err("exit repeat").message.contains("inside a repeat"));
+}
+
+// ----- chunk expressions -----------------------------------------------------
+
+#[test]
+fn two_handlers_with_the_same_name_warn_the_host() {
+    // HND-20: case doesn't matter, and the first one is used, as in OXT.
+    let host = run_full("on greet\n  put 1\nend greet\non GREET\n  put 2\nend GREET\ngreet");
+    assert_eq!(host.out, vec!["1"]);
+    assert_eq!(
+        host.warnings,
+        vec!["GREET|4|There is more than one command handler named GREET in this script; only the first, on line 1, is used"]
+    );
+    // A later load, as at the prompt, still replaces a handler quietly.
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    for n in [1, 2] {
+        let source = format!("on greet\n  put {n}\nend greet");
+        interp.run_source(&source, &mut host).unwrap();
+    }
+    interp.run_source("greet", &mut host).unwrap();
+    assert_eq!(host.out, vec!["2"]);
+    assert!(host.warnings.is_empty(), "{:?}", host.warnings);
+}
+
+#[test]
+fn each_kind_of_handler_has_its_own_names() {
+    // HND-21, as observed in OpenXTalk Beyond: one script can hold a
+    // command, a function, a getProp, and a setProp with one name.
+    let host = run_full(
+        r#"create button "b"
+put "on foo" & return & "put 1" & return & "end foo" & return into s
+put "function foo" & return & "return 2" & return & "end foo" & return after s
+put "getProp foo" & return & "return 3" & return & "end foo" & return after s
+put "setProp foo v" & return & "put v" & return & "end foo" & return after s
+put "on runIt" & return & "foo" & return & "put foo()" & return & "end runIt" after s
+set the script of button "b" to s
+send "runIt" to button "b"
+put the foo of button "b"
+set the foo of button "b" to 4"#,
+    );
+    assert_eq!(host.out, vec!["1", "2", "3", "4"]);
+    assert!(host.warnings.is_empty(), "{:?}", host.warnings);
+}
+
+#[test]
+fn commands_and_functions_take_separate_paths() {
+    // HND-21: the button's command doesn't hide the card's function, and
+    // `pass` goes on to the next handler of the same kind.
+    let script = r#"create button "b"
+put "on foo" & return & "put 1" & return & "end foo" & return into s
+put "function foo" & return & "return 2" & return & "end foo" after s
+set the script of this card to s
+put "on foo" & return & "put 0" & return & "pass foo" & return & "end foo" & return into s
+put "on runIt" & return & "put foo()" & return & "foo" & return & "end runIt" after s
+set the script of button "b" to s
+send "runIt" to button "b"
+put "function foo" & return & "pass foo" & return & "end foo" & return into s
+put "on runIt" & return & "put foo()" & return & "end runIt" after s
+set the script of button "b" to s
+send "runIt" to button "b""#;
+    assert_eq!(run(script), vec!["2", "0", "1", "2"]);
+    // Neither stands in for the other; the error says what was meant.
+    let fail = |script: &str| {
+        let mut host = Capture::default();
+        Interpreter::new()
+            .run_source(script, &mut host)
+            .unwrap_err()
+            .message
+    };
+    assert_eq!(
+        fail("function f\n  return 1\nend f\nf"),
+        "Can't understand \"f\": f is a function, so call it as f()"
+    );
+    assert_eq!(
+        fail("on f\nend f\nput f()"),
+        "Can't understand \"f\": f is a command, not a function"
+    );
+}
+
+#[test]
+fn same_name_handlers_in_objects_and_parts_warn_too() {
+    // HND-20: an object's script, set while a script runs.
+    let host = run_full(
+        r#"create button "OK"
+set the script of button "OK" to "on mouseUp" & return & "end mouseUp" & return & "on mouseup" & return & "end mouseup""#,
+    );
+    assert_eq!(host.warnings.len(), 1, "{:?}", host.warnings);
+    assert!(
+        host.warnings[0].starts_with("mouseup|3|")
+            && host.warnings[0].contains("in the script of button \"OK\""),
+        "{:?}",
+        host.warnings
+    );
+    // A part definition has its own handlers: the same name outside it, or
+    // in another part, is no clash.
+    let part = |name: &str, body: &str| format!("part {name}\n{body}end part\n");
+    let one = "on tick\nend tick\n";
+    let fine = format!("{}{}{one}", part("Aa", one), part("Bb", one));
+    assert!(run_full(&fine).warnings.is_empty());
+    let host = run_full(&part("Aa", &one.repeat(2)));
+    assert_eq!(host.warnings.len(), 1, "{:?}", host.warnings);
+    assert!(
+        host.warnings[0].starts_with("tick|4|") && host.warnings[0].contains("in the part Aa"),
+        "{:?}",
+        host.warnings
+    );
+}
+
+#[test]
+fn private_handlers_are_only_for_their_own_script() {
+    // HND-19, as observed in OpenXTalk Beyond.
+    let setup = r#"create button "b"
+put "private command foo" & return & "put 1" & return & "end foo" & return into s
+put "private function secret" & return & "return 2" & return & "end secret" & return after s
+"#;
+    // Its own script can call it, also from `do` and `value`.
+    let own = r#"put "on runIt" & return & "foo" & return & "put secret()" & return after s
+put "do " & quote & "foo" & quote & return & "put value(" & quote & "secret()" & quote & ")" & return & "end runIt" after s
+set the script of button "b" to s
+send "runIt" to button "b""#;
+    assert_eq!(run(&format!("{setup}{own}")), vec!["1", "2", "1", "2"]);
+    // `send` and `dispatch` don't find it, even to `me`.
+    let sent = r#"put "on runIt" & return & "dispatch " & quote & "foo" & quote & " to me" & return & "put it" & return after s
+put "send " & quote & "foo" & quote & " to me" & return & "end runIt" after s
+set the script of button "b" to s
+try
+send "runIt" to button "b"
+catch e
+put e
+end try"#;
+    assert_eq!(
+        run(&format!("{setup}{sent}")),
+        vec!["unhandled", "Can't understand \"foo\""]
+    );
+    // A call from further along skips the card's private one and finds the
+    // stack's.
+    let skipped = r#"set the script of this card to s
+set the script of this stack to "on foo" & return & "put 3" & return & "end foo"
+set the script of button "b" to "on runIt" & return & "foo" & return & "end runIt"
+send "runIt" to button "b""#;
+    assert_eq!(run(&format!("{setup}{skipped}")), vec!["3"]);
+}
+
+#[test]
+fn private_handlers_in_parts_and_loaded_source() {
+    // HND-19: a part definition is a script of its own.
+    let script = r#"part Counter
+  private command foo
+    put "part"
+  end foo
+  on runIt
+    foo
+  end runIt
+end part
+private command foo
+  put "loaded"
+end foo
+create Counter "c"
+set the script of Counter "c" to "on own" & return & "foo" & return & "end own"
+send "runIt" to Counter "c"
+foo
+try
+  send "own" to Counter "c"
+catch e
+  put e
+end try"#;
+    assert_eq!(
+        run(script),
+        vec!["part", "loaded", "Can't understand \"foo\""]
+    );
+}
+
+#[test]
+fn part_definitions_have_locals_and_constants() {
+    // VAR-5: each instance has its own values, as observed for behaviors in
+    // OpenXTalk Beyond, apart from the locals of its own script.
+    let script = r#"part Counter
+  local sN = 5, sName
+  constant kStep = 2
+  on bump
+    add kStep to sN
+    put sN & "[" & sName & "]"
+  end bump
+end part
+create Counter "a"
+create Counter "b"
+set the script of Counter "a" to "local sN = 100" & return & "on own" & return & "put sN" & return & "end own"
+send "bump" to Counter "a"
+send "bump" to Counter "a"
+send "bump" to Counter "b"
+send "own" to Counter "a"
+put kStep"#;
+    assert_eq!(run(script), vec!["7[]", "9[]", "7[]", "100", "kStep"]);
+}
+
+#[test]
+fn loaded_source_shares_its_locals_with_its_handlers() {
+    // VAR-6: `local` outside the handlers, in a script file.
+    let script = r#"local sN = 5
+put 1 into tOther
+on bump
+  add 1 to sN
+  put sN && tOther
+end bump
+on hides
+  local sN = "mine"
+  put sN
+end hides
+on viaDo
+  do "add 1 to sN"
+end viaDo
+bump
+do "bump"
+hides
+viaDo
+put sN"#;
+    assert_eq!(run(script), vec!["6 tOther", "7 tOther", "mine", "8"]);
+    // Between runs, as at the prompt; a parameter hides it too.
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    for source in [
+        "local sN = 5",
+        "on bump\n  add 1 to sN\nend bump\non tell sN\n  put sN\nend tell",
+        "bump",
+        "tell 1",
+        "put sN",
+    ] {
+        interp.run_source(source, &mut host).unwrap();
+    }
+    assert_eq!(host.out, vec!["1", "6"]);
+}
+
+#[test]
+fn out_of_range_reads_warn_the_host_and_leave_the_result_alone() {
+    // WRN-1: the warning goes to the host, never into `the result`.
+    let script = r#"
+on readIt
+  return "kept"
+end readIt
+readIt
+get word 9 of "a b"
+put "[" & the result & "]"
+put "[" & it & "]"
+"#;
+    let host = run_full(script);
+    assert_eq!(host.out, vec!["[kept]", "[]"]);
+    assert_eq!(host.warnings.len(), 1, "{:?}", host.warnings);
+    assert!(
+        host.warnings[0].starts_with("|6|Chunk expression out of range: word 9"),
+        "{:?}",
+        host.warnings
+    );
+    // In a handler, the warning names it and the line in the source.
+    let script = "on f
+  get char 10 of \"abc\"
+end f
+f";
+    let host = run_full(script);
+    assert!(host.warnings[0].starts_with("f|2|"), "{:?}", host.warnings);
+    // Reads that exist warn about nothing.
+    assert!(run_full(r#"get word 2 of "a b""#).warnings.is_empty());
+}
+
+// ----- built-in functions ----------------------------------------------------
+
+#[test]
+fn numeric_functions() {
+    assert_eq!(run("put abs(-3)"), vec!["3"]);
+    assert_eq!(run("put round(2.5)"), vec!["3"]);
+    assert_eq!(run("put round(-2.5)"), vec!["-3"]);
+    assert_eq!(run("put trunc(2.9)"), vec!["2"]);
+    assert_eq!(run("put sqrt(16)"), vec!["4"]);
+    assert_eq!(run("put min(3, 1, 2)"), vec!["1"]);
+    assert_eq!(run("put max(3, 1, 2)"), vec!["3"]);
+    assert_eq!(run("put mod(7, 2)"), vec!["1"]);
+    assert_eq!(run("put div(7, 2)"), vec!["3"]);
+    assert_eq!(run("put random(1)"), vec!["1"]);
+}
+
+#[test]
+fn random_stays_in_range() {
+    for _ in 0..20 {
+        let n: i64 = run("put random(6)")[0].parse().unwrap();
+        assert!((1..=6).contains(&n));
+    }
+}
+
+#[test]
+fn text_functions() {
+    assert_eq!(run("put length(\"héllo\")"), vec!["5"]);
+    assert_eq!(run("put the length of \"abc\""), vec!["3"]);
+    assert_eq!(run("put offset(\"lo\", \"hello\")"), vec!["4"]);
+    assert_eq!(run("put offset(\"z\", \"hello\")"), vec!["0"]);
+    assert_eq!(run("put toUpper(\"abc\")"), vec!["ABC"]);
+    assert_eq!(run("put toLower(\"ABC\")"), vec!["abc"]);
+    assert_eq!(run("put numToChar(65)"), vec!["A"]);
+    assert_eq!(run("put charToNum(\"A\")"), vec!["65"]);
+}
+
+#[test]
+fn time_functions() {
+    assert_eq!(run("put the seconds > 1700000000"), vec!["true"]);
+    assert_eq!(run("put seconds() > 1700000000"), vec!["true"]);
+    assert_eq!(run("put the milliseconds > the seconds"), vec!["true"]);
+}
+
+#[test]
+fn function_errors() {
+    assert!(run_err("put abs()").message.contains("expects"));
+    assert!(run_err("put abs(1, 2)").message.contains("expects"));
+    assert!(run_err("put sqrt(-1)").message.contains("square root"));
+    assert!(run_err("put abs(\"x\")")
+        .message
+        .contains("Expected a number"));
+}
+
+#[test]
+fn a_user_function_beats_a_built_in() {
+    let script = "function length x\n  return \"mine\"\nend length\nput length(\"abc\")";
+    assert_eq!(run(script), vec!["mine"]);
+}
+
+#[test]
+fn parameter_functions() {
+    let script = r#"
+on captureArgs a b
+  put paramCount() & ":" & param(1) & ":" & param(0) & ":" & params()
+end captureArgs
+captureArgs "x" "y" "z"
+"#;
+    assert_eq!(run(script), vec!["3:x:captureArgs:x,y,z"]);
+}
+
+// ----- arithmetic commands ---------------------------------------------------
+
+#[test]
+fn arithmetic_commands() {
+    let script = r#"
+put 5 into n
+add 3 to n
+subtract 1 from n
+multiply n by 2
+divide n by 4
+put n
+"#;
+    assert_eq!(run(script), vec!["3.5"]);
+}
+
+#[test]
+fn arithmetic_on_a_chunk() {
+    let script = "put \"1,2,3\" into s\nadd 1 to item 2 of s\nput s";
+    assert_eq!(run(script), vec!["1,3,3"]);
+}
+
+#[test]
+fn arithmetic_on_an_unassigned_variable_is_an_error() {
+    assert!(run_err("add 1 to total")
+        .message
+        .contains("Expected a number"));
+}
+
+// ----- delete ----------------------------------------------------------------
+
+#[test]
+fn deleting_chunks() {
+    assert_eq!(
+        run("put \"a b c\" into s\ndelete word 2 of s\nput s"),
+        vec!["a c"]
+    );
+    assert_eq!(
+        run("put \"a,b,c\" into s\ndelete last item of s\nput s"),
+        vec!["a,b"]
+    );
+    assert_eq!(
+        run("put \"a,b,c\" into s\ndelete item 1 of s\nput s"),
+        vec!["b,c"]
+    );
+    assert_eq!(
+        run("put \"x\" & return & \"y\" into s\ndelete line 1 of s\nput s"),
+        vec!["y"]
+    );
+    assert_eq!(
+        run("put \"hello\" into s\ndelete char 2 to 3 of s\nput s"),
+        vec!["hlo"]
+    );
+    assert_eq!(
+        run("put \"a b c\" into s\ndelete word 9 of s\nput s"),
+        vec!["a b c"]
+    );
+    assert_eq!(
+        run("put \"solo\" into s\ndelete word 1 of s\nput s"),
+        vec![""]
+    );
+}
+
+#[test]
+fn deleting_a_chunk_of_a_chunk() {
+    let script =
+        "put \"a b\" & return & \"c d\" into s\ndelete word 1 of line 2 of s\nput line 2 of s";
+    assert_eq!(run(script), vec!["d"]);
+}
+
+// ----- try, catch, throw -----------------------------------------------------
+
+#[test]
+fn catching_an_error() {
+    let script = r#"
+try
+  put 1 / 0
+catch e
+  put "caught:" && e
+end try
+put "after"
+"#;
+    assert_eq!(run(script), vec!["caught: Can't divide by zero", "after"]);
+}
+
+#[test]
+fn a_try_that_does_not_fail_skips_the_catch() {
+    let script = "try\n  put \"ok\"\ncatch e\n  put \"bad\"\nend try";
+    assert_eq!(run(script), vec!["ok"]);
+}
+
+#[test]
+fn throw_and_catch() {
+    let script = "try\n  throw \"boom\"\ncatch err\n  put err\nend try";
+    assert_eq!(run(script), vec!["boom"]);
+    assert_eq!(run_err("throw \"bad\"").message, "bad");
+}
+
+#[test]
+fn an_error_in_a_called_handler_is_caught_by_the_caller() {
+    let script = r#"
+on inner
+  put 1 / 0
+end inner
+
+on outer
+  inner
+  put "not reached"
+end outer
+
+try
+  outer
+catch e
+  put "caught"
+end try
+"#;
+    assert_eq!(run(script), vec!["caught"]);
+}
+
+#[test]
+fn runaway_recursion_can_be_caught() {
+    let script = "on loopy\n  loopy\nend loopy\ntry\n  loopy\ncatch e\n  put \"caught\"\nend try";
+    assert_eq!(run(script), vec!["caught"]);
+}
+
+#[test]
+fn leaving_a_loop_closes_its_try() {
+    // If `exit repeat` left the try open, the division error below would be
+    // caught by the stale catch block instead of escaping.
+    let script = r#"
+repeat 2 times
+  try
+    exit repeat
+  catch e
+    put "x"
+  end try
+end repeat
+put 1 / 0
+"#;
+    assert_eq!(run_err(script).message, "Can't divide by zero");
+}
+
+#[test]
+fn try_block_shape() {
+    // A catch is optional now (CTL-14); an unclosed try still asks for more.
+    assert_eq!(run("try\n  put 1\nend try"), vec!["1"]);
+    assert!(run_err("try\n  put 1").incomplete);
+    assert!(run_err("catch e").message.contains("Unexpected"));
+}
+
+// ----- semicolons ------------------------------------------------------------
+
+#[test]
+fn a_semicolon_separates_statements() {
+    assert_eq!(run("put \"a\"; put \"b\""), vec!["a", "b"]);
+    assert_eq!(run("put 1 into x; put x + 1"), vec!["2"]);
+    assert_eq!(run("put \"a\";; put \"b\";"), vec!["a", "b"]);
+}
+
+#[test]
+fn a_semicolon_inside_a_string_or_comment_is_not_a_separator() {
+    assert_eq!(run("put \"a;b\""), vec!["a;b"]);
+    assert_eq!(run("put \"a\" -- note; put \"b\""), vec!["a"]);
+    assert_eq!(
+        run("set the itemDelimiter to \";\"; put item 2 of \"a;b;c\""),
+        vec!["b"]
+    );
+}
+
+#[test]
+fn blocks_and_handlers_fit_on_one_line() {
+    assert_eq!(
+        run("repeat 3 times; put \"hi\"; end repeat"),
+        vec!["hi", "hi", "hi"]
+    );
+    assert_eq!(run("on greet; put \"hi\"; end greet; greet"), vec!["hi"]);
+    assert_eq!(
+        run("if 1 = 1 then; put \"yes\"; else; put \"no\"; end if"),
+        vec!["yes"]
+    );
+    assert_eq!(
+        run("repeat with i = 1 to 3; put i; end repeat"),
+        vec!["1", "2", "3"]
+    );
+}
+
+#[test]
+fn errors_after_a_semicolon_point_at_the_right_place() {
+    let err = run_err("put 1; put");
+    assert_eq!((err.line, err.col), (Some(0), Some(10)));
+    let err = run_err("put 1; put 1 / 0");
+    assert_eq!(err.line, Some(0));
+}
+
+// ----- shell access ----------------------------------------------------------
+
+#[test]
+fn do_needs_a_known_shell() {
+    assert!(run_err("do \"ls\" as klingon")
+        .message
+        .contains("Unknown language"));
+    // Without `as`, the text is xTalk (DO-1), and `ls` is no command.
+    assert!(run_err("do \"ls\"").message.contains("Can't understand"));
+}
+
+// ----- the platform, the processor, the environment (PLT-1 to PLT-3) ----------
+
+#[test]
+fn the_platform_is_what_the_engine_was_built_for() {
+    let expected = if cfg!(target_os = "wasi") {
+        "WASI"
+    } else if cfg!(target_os = "macos") {
+        "macOS"
+    } else if cfg!(target_os = "windows") {
+        "Windows"
+    } else if cfg!(target_os = "linux") {
+        "Linux"
+    } else {
+        "Unix"
+    };
+    assert_eq!(run("put the platform"), vec![expected]);
+    // Compared without regard to case, like all text.
+    let check = format!("put the platform is \"{}\"", expected.to_uppercase());
+    assert_eq!(run(&check), vec!["true"]);
+}
+
+#[test]
+fn the_processor_is_what_the_engine_was_built_for() {
+    let expected = if cfg!(target_arch = "x86_64") {
+        "X86_64"
+    } else if cfg!(target_arch = "aarch64") {
+        "Arm64"
+    } else if cfg!(target_arch = "wasm32") {
+        "JS"
+    } else {
+        std::env::consts::ARCH
+    };
+    assert_eq!(run("put the processor"), vec![expected]);
+}
+
+#[test]
+fn the_environment_comes_from_the_host() {
+    // The test host keeps the default: the headless engine.
+    assert_eq!(run("put the environment"), vec!["command line"]);
+
+    struct Page(Vec<String>);
+    impl Host for Page {
+        fn message(&mut self, text: &str) {
+            self.0.push(text.to_string());
+        }
+        fn environment(&self) -> String {
+            "browser".to_string()
+        }
+    }
+    let mut page = Page(Vec::new());
+    Interpreter::new()
+        .run_source(
+            "if the environment is \"browser\" then put \"in a page\"",
+            &mut page,
+        )
+        .unwrap();
+    assert_eq!(page.0, vec!["in a page"]);
+}
+
+#[test]
+fn platform_information_is_read_only() {
+    for name in ["platform", "processor", "environment"] {
+        let err = run_err(&format!("set the {name} to \"x\""));
+        assert!(err.message.contains("Can't set"), "{name}: {}", err.message);
+    }
+}
+
+#[test]
+fn a_library_can_choose_by_platform() {
+    let script = r#"
+function speakCommand
+  if the platform is "macOS" then return "say"
+  if the platform is "Linux" then return "espeak"
+  return empty
+end speakCommand
+put speakCommand()
+"#;
+    let expected = if cfg!(target_os = "macos") {
+        "say"
+    } else if cfg!(target_os = "linux") {
+        "espeak"
+    } else {
+        ""
+    };
+    assert_eq!(run(script), vec![expected]);
+}
+
+// ----- windows, step 2: resize, minimize, decorations, close requests ---------
+
+#[test]
+fn resizing_a_window_sends_resize_stack_with_sizes() {
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    interp
+        .run_source(
+            "set the rect of this stack to \"0,0,400,300\"\nset the script of this stack to \"on resizeStack w, h, ow, oh; put w & comma & h & comma & ow & comma & oh; end resizeStack\"",
+            &mut host,
+        )
+        .unwrap();
+    interp.resize_stack("stack id 1", "0,0,500,350").unwrap();
+    interp.run(&mut host).unwrap();
+    assert_eq!(host.out, vec!["500,350,400,300"]);
+}
+
+#[test]
+fn minimizing_and_restoring_a_window() {
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    interp
+        .run_source(
+            "set the script of this stack to \"on iconifyStack; put iconified; end iconifyStack; on unIconifyStack; put restored; end unIconifyStack\"",
+            &mut host,
+        )
+        .unwrap();
+    interp.iconify_stack("stack id 1", true).unwrap();
+    interp.run(&mut host).unwrap();
+    interp
+        .run_source("put the iconic of this stack", &mut host)
+        .unwrap();
+    // Minimizing twice does nothing more.
+    interp.iconify_stack("stack id 1", true).unwrap();
+    interp.run(&mut host).unwrap();
+    interp.iconify_stack("stack id 1", false).unwrap();
+    interp.run(&mut host).unwrap();
+    interp
+        .run_source("put the iconic of this stack", &mut host)
+        .unwrap();
+    assert_eq!(host.out, vec!["iconified", "true", "restored", "false"]);
+    interp
+        .run_source(
+            "set the iconic of this stack to true\nput the iconic of this stack",
+            &mut host,
+        )
+        .unwrap();
+    assert_eq!(host.out.last().map(String::as_str), Some("true"));
+}
+
+#[test]
+fn close_stack_request_can_refuse_to_close() {
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    interp
+        .run_source(
+            r#"
+create stack "Doc"
+set the script of stack "Doc" to "on closeStackRequest; put refused; end closeStackRequest; on closeStack; put closing; end closeStack"
+"#,
+            &mut host,
+        )
+        .unwrap();
+    interp.close_stack("stack id 2").unwrap();
+    interp.run(&mut host).unwrap();
+    interp.run_source("put the openStacks", &mut host).unwrap();
+    assert_eq!(host.out, vec!["refused", "Doc\nUntitled"]);
+}
+
+#[test]
+fn close_stack_request_passed_on_lets_the_window_close() {
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    interp
+        .run_source(
+            r#"
+create stack "Doc"
+set the script of stack "Doc" to "on closeStackRequest; put asked; pass closeStackRequest; end closeStackRequest; on closeStack; put closing; end closeStack"
+"#,
+            &mut host,
+        )
+        .unwrap();
+    interp.close_stack("stack id 2").unwrap();
+    interp.run(&mut host).unwrap();
+    interp.run_source("put the openStacks", &mut host).unwrap();
+    assert_eq!(host.out, vec!["asked", "closing", "Untitled"]);
+}
+
+#[test]
+fn without_a_close_request_handler_the_window_closes() {
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    interp
+        .run_source("create stack \"Doc\"", &mut host)
+        .unwrap();
+    interp.close_stack("stack id 2").unwrap();
+    interp.run(&mut host).unwrap();
+    interp.run_source("put the openStacks", &mut host).unwrap();
+    assert_eq!(host.out, vec!["Untitled"]);
+}
+
+#[test]
+fn decorations_default_and_can_be_set() {
+    let script = r#"
+put the decorations of this stack
+set the decorations of this stack to "title,close"
+put the decorations of this stack
+"#;
+    assert_eq!(run(script), vec!["default", "title,close"]);
+}
+
+// ----- if ... then ... with else on the next line (CTL-7) ---------------------
+
+#[test]
+fn else_may_follow_on_the_next_line() {
+    let script = r#"
+if 1 = 2 then put "a"
+else put "b"
+if 1 = 1 then put "c"
+else put "d"
+if 1 = 2 then put "e"
+else
+  put "f"
+  put "g"
+end if
+if 1 = 2 then put "h"
+else if 2 = 2 then put "i"
+else put "j"
+put "after"
+"#;
+    assert_eq!(run(script), vec!["b", "c", "f", "g", "i", "after"]);
+}
+
+#[test]
+fn else_on_the_next_line_works_in_scripts_with_semicolons() {
+    let script = r#"
+create button "Coin"
+set the script of button "Coin" to "on mouseUp; if 1 = 2 then put heads; else put tails; end mouseUp"
+send mouseUp to button "Coin"
+"#;
+    assert_eq!(run(script), vec!["tails"]);
+}
+
+// ----- the xTalk Standard Library (LIB-1 to LIB-5) ----------------------------
+
+#[test]
+fn library_functions_read_like_properties() {
+    let out = run_informed(
+        "put the systemAppearance\nput the sysAppearance\nput systemVersion()\nif the sysAppearance is \"DARK\" then put \"night\"",
+    )
+    .unwrap();
+    assert_eq!(out, vec!["dark", "dark", "15.1", "night"]);
+}
+
+#[test]
+fn a_host_that_does_not_know_gives_empty() {
+    assert_eq!(run("put \"[\" & the systemAppearance & \"]\""), vec!["[]"]);
+}
+
+#[test]
+fn a_script_s_own_handler_overrides_the_library() {
+    let out = run_informed(
+        "function systemAppearance\n  return \"blue gray\"\nend systemAppearance\nput the sysAppearance\nput the systemAppearance",
+    )
+    .unwrap();
+    // sysAppearance (library) calls systemAppearance, which finds ours.
+    assert_eq!(out, vec!["blue gray", "blue gray"]);
+}
+
+#[test]
+fn an_object_s_handler_overrides_the_library_too() {
+    let out = run_informed(
+        "set the script of this card to \"function systemVersion; return 99; end systemVersion\"\nput the systemVersion",
+    )
+    .unwrap();
+    assert_eq!(out, vec!["99"]);
+}
+
+#[test]
+fn only_the_library_may_call_host_info() {
+    let err = run_informed("put hostInfo(\"appearance\")").unwrap_err();
+    assert!(err.message.contains("standard library"), "{}", err.message);
+    let err =
+        run_informed("function peek\n  return hostInfo(\"appearance\")\nend peek\nput peek()")
+            .unwrap_err();
+    assert!(err.message.contains("standard library"), "{}", err.message);
+}
+
+#[test]
+fn loading_a_script_never_changes_the_library() {
+    let mut interp = Interpreter::new();
+    let mut host = Informed::default();
+    interp
+        .run_source(
+            "function systemVersion\n  return 1\nend systemVersion",
+            &mut host,
+        )
+        .unwrap();
+    // Ours shadows the library's, but the library still has its own.
+    assert!(interp
+        .library_handlers()
+        .iter()
+        .any(|n| n == "systemVersion"));
+    interp
+        .run_source("put the systemVersion", &mut host)
+        .unwrap();
+    assert_eq!(host.0.out, vec!["1"]);
+}
+
+#[test]
+fn a_bare_engine_has_no_library() {
+    let mut interp = Interpreter::bare();
+    let mut host = Informed::default();
+    assert!(interp.library_handlers().is_empty());
+    let err = interp
+        .run_source("put the systemAppearance", &mut host)
+        .unwrap_err();
+    assert!(err.message.contains("Can't understand"), "{}", err.message);
+    // The core language still works.
+    interp.run_source("put 1 + 1", &mut host).unwrap();
+    assert_eq!(host.0.out, vec!["2"]);
+}
+
+#[test]
+fn the_library_does_the_go_menu_items() {
+    let script = r#"
+create card "Two"
+create card "Three"
+go first card
+doMenu "Next"
+put the short name of this card
+doMenu "Last Card"
+put the short name of this card
+doMenu "Prev"
+put the short name of this card
+doMenu "New Card"
+put the number of cards
+doMenu "Nothing like this"
+put "still here"
+"#;
+    assert_eq!(run(script), vec!["Two", "Three", "Two", "4", "still here"]);
+}
+
+#[test]
+fn a_stack_s_own_do_menu_comes_before_the_library_s() {
+    let script = r#"
+create card "Two"
+go first card
+set the script of this stack to "on doMenu p; put mine && p; end doMenu"
+doMenu "Next"
+put the number of this card
+"#;
+    assert_eq!(run(script), vec!["mine Next", "1"]);
+}
+
+// ----- local and script locals (VAR-1, VAR-2) ---------------------------------
+
+#[test]
+fn a_declared_local_starts_empty_or_with_its_value() {
+    let script = r#"
+on demo
+  local tName, tCount = 3
+  put "[" & tName & "]" && tCount
+  put tName                       -- empty, not its own name
+end demo
+demo
+"#;
+    assert_eq!(run(script), vec!["[] 3", ""]);
+}
+
+#[test]
+fn locals_belong_to_one_call() {
+    let script = r#"
+on bump
+  local n = 0
+  add 1 to n
+  put n
+end bump
+bump
+bump
+"#;
+    assert_eq!(run(script), vec!["1", "1"]);
+}
+
+#[test]
+fn script_locals_are_shared_by_an_object_s_handlers() {
+    let script = r#"
+create button "Counter"
+set the script of button "Counter" to "local sCount = 10" & return & "on mouseUp; add 1 to sCount; put sCount; end mouseUp" & return & "on reset; put 0 into sCount; end reset"
+send mouseUp to button "Counter"
+send mouseUp to button "Counter"
+send reset to button "Counter"
+send mouseUp to button "Counter"
+"#;
+    assert_eq!(run(script), vec!["11", "12", "1"]);
+}
+
+#[test]
+fn a_handler_s_own_local_hides_a_script_local() {
+    let script = r#"
+create button "B"
+set the script of button "B" to "local sX = 1" & return & "on mouseUp; local sX = 5; put sX; end mouseUp" & return & "on peek; put sX; end peek"
+send mouseUp to button "B"
+send peek to button "B"
+"#;
+    assert_eq!(run(script), vec!["5", "1"]);
+}
+
+#[test]
+fn an_object_script_may_hold_only_handlers_and_locals() {
+    let err = run_err("create button \"B\"\nset the script of button \"B\" to \"put 1\"");
+    assert!(
+        err.message.contains("local and global declarations"),
+        "{}",
+        err.message
+    );
+    let err = run_err("create button \"B\"\nset the script of button \"B\" to \"local x = 1 + 1\"");
+    assert!(
+        err.message.contains("number or quoted text"),
+        "{}",
+        err.message
+    );
+}
+
+// ----- repeat for each over text (CTL-8) --------------------------------------
+
+#[test]
+fn repeat_for_each_walks_lines_words_items_and_chars() {
+    let script = r#"
+put "a b" & return & "c" into tText
+repeat for each line tLine in tText
+  put "line:" & tLine
+end repeat
+repeat for each word w in "one  two"
+  put w
+end repeat
+repeat for each item i in "x,y"
+  put i
+end repeat
+put empty into tOut
+repeat for each char c in "héllo"
+  put c & "." after tOut
+end repeat
+put tOut
+"#;
+    assert_eq!(
+        run(script),
+        vec!["line:a b", "line:c", "one", "two", "x", "y", "h.é.l.l.o."]
+    );
+}
+
+#[test]
+fn repeat_for_each_takes_the_text_once() {
+    let script = r#"
+put "a,b,c" into t
+set the itemDelimiter to ","
+repeat for each item i in t
+  put "z" into t
+  if i is "b" then next repeat
+  put i
+end repeat
+repeat for each line l in empty
+  put "never"
+end repeat
+"#;
+    assert_eq!(run(script), vec!["a", "c"]);
+}
+
+// ----- switch (CTL-9) ---------------------------------------------------------
+
+#[test]
+fn switch_picks_the_matching_case() {
+    let script = r#"
+on say pWord
+  switch pWord
+    case "hello"
+      put "greeting"
+      break
+    case 2
+      put "two"
+      break
+    default
+      put "other:" && pWord
+  end switch
+end say
+say "HELLO"
+say 2.0
+say "x"
+"#;
+    // Comparison is as `=`: case-insensitive text, numeric numbers.
+    assert_eq!(run(script), vec!["greeting", "two", "other: x"]);
+}
+
+#[test]
+fn cases_fall_through_until_break() {
+    let script = r#"
+on kind pDay
+  switch pDay
+    case "sat"
+    case "sun"
+      put "weekend"
+      break
+    case "fri"
+      put "almost"
+    default
+      put "weekday"
+  end switch
+end kind
+kind "sun"
+kind "fri"
+kind "mon"
+"#;
+    assert_eq!(run(script), vec!["weekend", "almost", "weekday", "weekday"]);
+}
+
+#[test]
+fn a_switch_with_no_subject_tests_conditions() {
+    let script = r#"
+repeat with n = 1 to 3
+  switch
+    case n < 2
+      put "small"
+      break
+    case n = 2
+      put "two"
+      exit repeat
+    default
+      put "big"
+  end switch
+end repeat
+put "after"
+"#;
+    assert_eq!(run(script), vec!["small", "two", "after"]);
+}
+
+#[test]
+fn break_leaves_a_switch_from_inside_try_and_nested_switches() {
+    let script = r#"
+switch "a"
+  case "a"
+    switch 1
+      case 1
+        put "inner"
+        break
+    end switch
+    try
+      put "in try"
+      break
+    catch e
+    end try
+    put "not reached"
+end switch
+try
+  throw "caught"
+catch e
+  put e
+end try
+"#;
+    assert_eq!(run(script), vec!["inner", "in try", "caught"]);
+}
+
+#[test]
+fn switch_syntax_errors() {
+    assert!(
+        run_err("switch 1\n  case 1\n    put 1\n  default\n  default\nend switch")
+            .message
+            .contains("one 'default'")
+    );
+    assert!(run_err("switch 1\n  put 1\nend switch")
+        .message
+        .contains("Expected 'case'"));
+    let err = run_err("switch 1\n  case 1\n");
+    assert!(err.incomplete, "an unfinished switch asks for more lines");
+}
+
+#[test]
+fn case_default_and_break_stay_ordinary_words_outside_a_switch() {
+    let script = "on break\n  put \"my break\"\nend break\nput case\nbreak";
+    assert_eq!(run(script), vec!["case", "my break"]);
+}
+
+// ----- messages sent later (TMR-1 to TMR-5) -----------------------------------
+
+#[test]
+fn send_in_delivers_the_message_later() {
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    interp
+        .run_source(
+            "set the script of this card to \"on ping; put pong; end ping\"\nsend ping to this card in 2 seconds\nput \"first\"",
+            &mut host,
+        )
+        .unwrap();
+    assert_eq!(host.out, vec!["first", "pong"]);
+    // The run slept until the message was due, about two seconds.
+    let slept: Duration = host.slept.iter().sum();
+    assert!(
+        slept > Duration::from_millis(1900) && slept <= Duration::from_secs(2),
+        "{slept:?}"
+    );
+}
+
+#[test]
+fn run_reports_idle_until_a_timer_is_due() {
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    interp
+        .load("set the script of this card to \"on ping; put pong; end ping\"\nsend ping to this card in 60 ticks")
+        .unwrap();
+    match interp.run(&mut host).unwrap() {
+        Status::Idle(d) => assert!(d > Duration::from_millis(900), "{d:?}"),
+        other => panic!("expected Idle, got {other:?}"),
+    }
+    // While idle, events and new scripts are welcome.
+    interp.load("put \"meanwhile\"").unwrap();
+    assert!(matches!(interp.run(&mut host).unwrap(), Status::Idle(_)));
+    assert_eq!(host.out, vec!["meanwhile"]);
+}
+
+#[test]
+fn timers_fire_in_order_and_can_repeat() {
+    let script = r#"
+set the script of this card to "on tick n; put tick && n; if n < 3 then send (tick && n + 1) to me in 1 second; end tick" & return & "on other; put other; end other"
+send "tick 1" to this card in 1 second
+send other to this card in 1500 milliseconds
+"#;
+    assert_eq!(run(script), vec!["tick 1", "other", "tick 2", "tick 3"]);
+}
+
+#[test]
+fn cancel_and_the_pending_messages() {
+    let script = r#"
+set the script of this card to "on ping; put pong; end ping"
+send ping to this card in 5 seconds
+put the result into tId
+send ping to this card in 1 second
+put the number of lines of the pendingMessages
+put item 1 of line 2 of the pendingMessages is tId
+put item 3 of line 1 of the pendingMessages
+cancel tId
+put the number of lines of the pendingMessages
+cancel 999
+"#;
+    assert_eq!(run(script), vec!["2", "true", "ping", "1", "pong"]);
+}
+
+#[test]
+fn send_passes_parameters_after_the_message_name() {
+    let script = r#"
+create button "B"
+set the script of button "B" to "on greet pWho, pHow; put pHow && pWho; end greet"
+send "greet Ada, warmly" to button "B"
+send "greet " & quote & "Grace Hopper" & quote & ", kindly" to button "B" in 1 tick
+"#;
+    assert_eq!(run(script), vec!["warmly Ada", "kindly Grace Hopper"]);
+}
+
+#[test]
+fn a_timer_for_a_deleted_object_is_dropped() {
+    let script = r#"
+create button "B"
+set the script of button "B" to "on ping; put pong; end ping"
+send ping to button "B" in 1 second
+delete button "B"
+put "done"
+"#;
+    assert_eq!(run(script), vec!["done"]);
+}
+
+// ----- do and value (DO-1, DO-2) ----------------------------------------------
+
+#[test]
+fn do_runs_statements_in_the_current_handler() {
+    let script = r#"
+on demo
+  put 2 into x
+  do "add 3 to x" & return & "put x * 10 into y"
+  put x && y
+end demo
+demo
+"#;
+    assert_eq!(run(script), vec!["5 50"]);
+}
+
+#[test]
+fn value_evaluates_an_expression_with_the_handler_s_variables() {
+    let script = r#"
+on demo n
+  put 4 into x
+  put value("x * n + 1")
+  put value("word 2 of " & quote & "a b c" & quote)
+end demo
+demo 3
+put value(1 + 1)
+"#;
+    assert_eq!(run(script), vec!["13", "b", "2"]);
+}
+
+#[test]
+fn do_sees_me_and_globals_in_an_object_script() {
+    let script = r#"
+global gCount
+put 1 into gCount
+create button "B"
+set the script of button "B" to "on mouseUp; global gCount; do " & quote & "add 1 to gCount; put the short name of me && gCount" & quote & "; end mouseUp"
+send mouseUp to button "B"
+put gCount
+"#;
+    assert_eq!(run(script), vec!["B 2", "2"]);
+}
+
+#[test]
+fn errors_in_do_are_caught_and_the_variables_survive() {
+    let script = r#"
+on demo
+  put "kept" into x
+  try
+    do "put 1 into y" & return & "throw boom"
+  catch e
+    put e && x && y
+  end try
+  try
+    do "put (1 +"
+  catch e
+    put e contains "do has an error"
+  end try
+  try
+    get value("1 2")
+  catch e
+    put e contains "value can't evaluate that"
+  end try
+end demo
+demo
+"#;
+    assert_eq!(run(script), vec!["boom kept 1", "true", "true",]);
+}
+
+#[test]
+fn do_can_t_define_handlers_and_return_ends_only_the_do() {
+    let err = run_err("do \"on x\" & return & \"end x\"");
+    assert!(
+        err.message.contains("can't define handlers"),
+        "{}",
+        err.message
+    );
+    let script = r#"
+on demo
+  do "return 5"
+  put "after:" && the result
+end demo
+demo
+"#;
+    assert_eq!(run(script), vec!["after: 5"]);
+}
+
+#[test]
+fn the_prompt_keeps_variables_set_by_do() {
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    interp.run_source("do \"put 7 into z\"", &mut host).unwrap();
+    interp.run_source("put z", &mut host).unwrap();
+    // Even after an error inside do, the prompt's variables are kept.
+    let _ = interp.run_source("put 8 into w\ndo \"throw oops\"", &mut host);
+    interp.run_source("put w", &mut host).unwrap();
+    assert_eq!(host.out, vec!["7", "8"]);
+}
+
+// ----- ^, block comments, and type checks (OPR-1, LEX-9, TYP-1) ---------------
+
+#[test]
+fn powers_bind_tighter_than_times_and_run_left_to_right() {
+    let script = "put 2 ^ 10\nput 2 * 3 ^ 2\nput -2 ^ 2\nput 2 ^ 3 ^ 2\nput 9 ^ 0.5\nput (2 ^ -1)";
+    assert_eq!(run(script), vec!["1024", "18", "4", "64", "3", "0.5"]);
+    let err = run_err("put -8 ^ 0.5");
+    assert!(err.message.contains("no number"), "{}", err.message);
+}
+
+#[test]
+fn block_comments_may_sit_inside_a_line_or_span_lines() {
+    let script = "put 1 /* one */ + 2\n/* a comment\nover lines */\nput \"a/*b\" -- not a comment in a string\nput 4";
+    assert_eq!(run(script), vec!["3", "a/*b", "4"]);
+    let err = crate::parse_script("put 1\n/* never closed\nput 2").unwrap_err();
+    assert!(err.incomplete, "the prompt asks for more lines");
+}
+
+#[test]
+fn values_can_be_checked_for_their_type() {
+    let script = r##"
+-- `&&` binds tighter than `is`, so each check is in parentheses.
+put (3.5 is a number) && ("x" is a number) && (empty is a number)
+put (3 is an integer) && (3.0 is an integer) && (3.5 is an integer)
+put ("10,20" is a point) && ("10,20,30,40" is a rect) && ("1,2,3" is a point)
+put ("TRUE" is a boolean) && ("yes" is a boolean)
+put ("navy" is a color) && ("#F00" is a colour) && ("blurple" is a color)
+put "x" is not a number
+put a is a
+"##;
+    assert_eq!(
+        run(script),
+        vec![
+            "true false false",
+            "true true false",
+            "true true false",
+            "true false",
+            "true true false",
+            "true",
+            "true"
+        ]
+    );
+}
+
+// ----- binary data (BIN-1 to BIN-7) -------------------------------------------
+
+#[test]
+fn text_encode_and_decode_choose_the_bytes() {
+    let script = r#"
+put textEncode("é", "UTF-8") into u
+put the number of bytes in u
+put textDecode(u, "UTF-8")
+put the number of bytes in textEncode("é", "ISO-8859-1")
+put the number of bytes in textEncode("hi", "UTF-16")
+put textDecode(textEncode("€", "utf-16be"), "UTF-16BE")
+"#;
+    assert_eq!(run(script), vec!["2", "é", "1", "4", "€"]);
+}
+
+// ----- native standard-library functions (LIB-6) ------------------------------
+
+#[test]
+fn a_native_function_is_called_like_any_other() {
+    let mut interp = Interpreter::new();
+    interp.register_native("shout", |args: &[Value]| {
+        Ok(Value::from(
+            args.first()
+                .map(|a| a.text().to_uppercase())
+                .unwrap_or_default(),
+        ))
+    });
+    let mut host = Capture::default();
+    interp
+        .run_source(
+            "put shout(\"hi\")\nshout \"cmd\"\nput the result",
+            &mut host,
+        )
+        .unwrap();
+    assert_eq!(host.out, vec!["HI", "CMD"]);
+    assert_eq!(interp.native_functions(), vec!["shout"]);
+}
+
+#[test]
+fn a_script_s_handler_overrides_a_native_function_and_errors_pass_through() {
+    let mut interp = Interpreter::new();
+    interp.register_native("check", |_: &[Value]| Err(XtError::new("native trouble")));
+    let mut host = Capture::default();
+    let err = interp.run_source("put check()", &mut host).unwrap_err();
+    assert!(err.message.contains("native trouble"));
+    interp
+        .run_source(
+            "function check\n  return \"mine\"\nend check\nput check()",
+            &mut host,
+        )
+        .unwrap();
+    assert_eq!(host.out, vec!["mine"]);
+}
+
+// ----- user levels (ULV-1 to ULV-4) -------------------------------------------
+
+#[test]
+fn the_user_level_starts_at_the_host_s_ceiling_and_can_go_down_and_back() {
+    assert_eq!(run_at(6, "put the userLevel").unwrap(), vec!["6"]);
+    assert_eq!(run_at(5, "put the userLevel").unwrap(), vec!["5"]);
+    let out = run_at(
+        5,
+        "set the userLevel to 2\nput the userLevel\nset the userLevel to 5\nput the userLevel",
+    )
+    .unwrap();
+    assert_eq!(out, vec!["2", "5"]);
+}
+
+#[test]
+fn a_script_can_t_raise_the_level_above_the_ceiling() {
+    let err = run_at(5, "set the userLevel to 6").unwrap_err();
+    assert!(
+        err.message.contains("can't go above 5 (Scripting)"),
+        "{}",
+        err.message
+    );
+    let err = run_at(6, "set the userLevel to 7").unwrap_err();
+    assert!(err.message.contains("1 to 6"), "{}", err.message);
+}
+
+#[cfg(unix)]
+#[test]
+fn shells_need_level_6_and_say_why() {
+    let err = run_at(5, "put shell(\"echo hi\")").unwrap_err();
+    assert!(
+        err.message.contains("Shell commands need user level 6 (Advanced), and this program allows only up to level 5 (Scripting)"),
+        "{}",
+        err.message
+    );
+    let err = run_at(6, "set the userLevel to 4\ndo \"echo hi\" as shell").unwrap_err();
+    assert!(
+        err.message.contains("the userLevel is 4 (Authoring); if this stack is to be trusted with that, set the userLevel to 6"),
+        "{}",
+        err.message
+    );
+    assert_eq!(run_at(6, "put shell(\"echo hi\")").unwrap(), vec!["hi\n"]);
+}
+
+#[test]
+fn the_view_tells_the_backend_the_level() {
+    let mut interp = Interpreter::new();
+    let mut host = Ceiling(Capture::default(), 5);
+    interp
+        .run_source("set the userLevel to 1", &mut host)
+        .unwrap();
+    let view = interp.view_with(&mut host).unwrap();
+    assert_eq!(
+        view.as_array()
+            .and_then(|a| a.get("userLevel"))
+            .map(|v| v.text().to_string())
+            .as_deref(),
+        Some("1")
+    );
+}
+
+// ----- JavaScript (JS-1) -------------------------------------------------------
+
+#[test]
+fn do_as_javascript_puts_the_value_in_the_result() {
+    let mut host = Js(Vec::new(), 6);
+    Interpreter::new()
+        .run_source(
+            "do \"1 + 1\" as javascript\nput the result\ndo \"x\" as js\nput the result\ntry\n  do \"bad\" as javascript\ncatch e\n  put e\nend try",
+            &mut host,
+        )
+        .unwrap();
+    assert_eq!(host.0, vec!["ran 1 + 1", "ran x", "JavaScript error: bad"]);
+}
+
+// ----- players and browsers (PRT-11) ------------------------------------------
+
+#[test]
+fn command_is_a_synonym_for_on() {
+    // HND-13, as in LiveCode and OpenXTalk.
+    let src = "command greet pName\n  put \"hi \" & pName\nend greet\ngreet \"Ada\"";
+    assert_eq!(run(src), vec!["hi Ada"]);
+    // A variable named command still works.
+    assert_eq!(run("put 3 into command\nput command + 1"), vec!["4"]);
+}
+
+#[test]
+fn livecode_line_continuation_and_wait_with_messages() {
+    // LEX-10 and CTL-10, as in LiveCode and OpenXTalk.
+    assert_eq!(run("put \"a\" & \\\n  \"b\""), vec!["ab"]);
+    assert_eq!(run("wait 0 ticks with messages\nput 1"), vec!["1"]);
+    // A backslash elsewhere is still not part of the language.
+    assert!(crate::parse_script("put 1 \\ 2").is_err());
+}
+
+#[test]
+fn an_imported_stack_keeps_scripts_it_cant_compile_and_notes_them() {
+    // OXT-6: the stack opens; the script's text is kept; the result says why.
+    let mut interp = Interpreter::new();
+    let mut tree = interp.export_stack("stack id 1").unwrap();
+    tree.imported = true;
+    tree.script = "on mouseUp\n  put (1 + ) into frobnicate\nend mouseUp".to_string();
+    tree.id = 77;
+    let reference = interp.import_stack(&tree).unwrap();
+    let mut host = Capture::default();
+    interp
+        .run_source(&format!("put the script of {reference}"), &mut host)
+        .unwrap();
+    assert!(host.out[0].contains("frobnicate"));
+    // Not imported: a stack with a broken script doesn't open.
+    tree.imported = false;
+    tree.id = 78;
+    assert!(interp.import_stack(&tree).is_err());
+}
+
+#[test]
+fn lines_outside_an_imported_script_s_handlers_are_ignored() {
+    // OXT-15, as in OpenXTalk: the handlers run, and the text is whole.
+    let mut interp = Interpreter::new();
+    let mut tree = interp.export_stack("stack id 1").unwrap();
+    tree.imported = true;
+    tree.id = 77;
+    tree.script =
+        "NULL VALUE\n#on closeWindow\n  save\nend closeWindow\non hello\n  put \"hi\"\nend hello"
+            .to_string();
+    let reference = interp.import_stack(&tree).unwrap();
+    let mut host = Capture::default();
+    let script = format!("send \"hello\" to {reference}\nput line 1 of the script of {reference}");
+    interp.run_source(&script, &mut host).unwrap();
+    assert_eq!(host.out, vec!["hi", "NULL VALUE"]);
+}
+
+#[test]
+fn more_livecode_forms_from_real_stacks() {
+    // OPR-2: begins with, ends with; FN-1: len.
+    assert_eq!(
+        run("put \"rgb(1,2,3)\" begins with \"RGB(\"\nput \"notes.txt\" ends with \".md\"\nput len(\"abc\")"),
+        vec!["true", "false", "3"]
+    );
+    // OPR-3: is [not] among the items|words|lines|chars of.
+    assert_eq!(
+        run("put \"b\" is among the items of \"a,b,c\"\nput \"x\" is not among the words of \"a x\"\nput \"Two\" is among the lines of (\"one\" & return & \"two\")"),
+        vec!["true", "false", "true"]
+    );
+    // CTL-11: a bare repeat repeats forever.
+    assert_eq!(
+        run("put 0 into n\nrepeat\n  add 1 to n\n  if n = 3 then exit repeat\nend repeat\nput n"),
+        vec!["3"]
+    );
+    // SET-1: a comma list as the value of set.
+    assert_eq!(
+        run("create button\nput 10 into r\nset the rect of button 1 to 0, 0, r, (r * 2)\nput the rect of button 1"),
+        vec!["0,0,10,20"]
+    );
+}
+
+#[test]
+fn start_using_stack_adds_a_library_to_the_message_path() {
+    // LIB-7: after the object chain, before the standard library.
+    let src = r#"
+create stack "Lib"
+set the script of stack "Lib" to "on libraryStack" & return & "put " & quote & "loaded" & quote & return & "end libraryStack" & return & "function greet p" & return & "return " & quote & "hi " & quote & " & p" & return & "end greet"
+create stack "Main"
+start using stack "Lib"
+put greet("Ada")
+put the stacksInUse
+stop using stack "Lib"
+try
+  put greet("Ada")
+catch e
+  put "gone"
+end try
+"#;
+    assert_eq!(run(src), vec!["loaded", "hi Ada", "Lib", "gone"]);
+    // TL-1: choose ... tool and the tool.
+    assert_eq!(
+        run("put the tool\nchoose pointer tool\nput the tool"),
+        vec!["browse tool", "pointer tool"]
+    );
+}
+
+#[test]
+fn double_slash_comments_are_like_double_dash() {
+    // LEX-11 (maintainer, 2026-11-29): `//` is a single-line comment,
+    // equivalent to `--`; `--` stays the canonical form.
+    assert_eq!(
+        run("put 6 / 2 // half\n// a whole-line comment\nput 1 -- also"),
+        vec!["3", "1"]
+    );
+    assert_eq!(run("put \"a//b\""), vec!["a//b"]);
+}
+
+#[test]
+fn livecode_forms_survey_batch_two() {
+    // OPR-4: is within.
+    assert_eq!(
+        run("put \"5,5\" is within \"0,0,10,10\"\nput \"10,5\" is not within \"0,0,10,10\""),
+        vec!["true", "true"]
+    );
+    // HND-15: a space before a call's parenthesis, outside space-style
+    // arguments; space-style arguments keep their meaning.
+    assert_eq!(
+        run("function twice x\n  return x * 2\nend twice\nget twice (21)\nput it\non show2 a, b\n  put a & \"/\" & b\nend show2\nshow2 x (1 + 1)"),
+        vec!["42", "x/2"]
+    );
+    // CHK-11: on as a preposition; EXP-7: a property without `the`.
+    assert_eq!(
+        run("create button \"B\"\nput the number of buttons on this card\nset the loc of button \"B\" to 40,40\nput loc of button \"B\"\nput number of words of \"a b c\""),
+        vec!["1", "40,40", "3"]
+    );
+    // OBJ-21: cd fld and bg btn; DLG-6: ask password.
+    let mut host = Capture::default();
+    Interpreter::new()
+        .run_source("create field \"F\"\nput \"hi\" into cd fld \"F\"\nput cd fld \"F\"\nask password clear \"Code?\" with \"x\"\nput it", &mut host)
+        .unwrap();
+    assert_eq!(host.out, vec!["hi", "x"]);
+}
+
+#[test]
+fn an_imported_stack_leaves_out_values_it_cant_keep() {
+    // OXT-10: an unknown color in another program's stack is noted, not
+    // fatal; in libreXTalk's own file it is still an error.
+    let mut interp = Interpreter::new();
+    let mut tree = interp.export_stack("stack id 1").unwrap();
+    tree.children[0]
+        .props
+        .push(("backcolor".into(), Value::from("Aquamarine3")));
+    tree.imported = true;
+    tree.id = 70;
+    let reference = interp.import_stack(&tree).unwrap();
+    let mut host = Capture::default();
+    interp
+        .run_source(&format!("put the short name of {reference}"), &mut host)
+        .unwrap();
+    tree.imported = false;
+    tree.id = 71;
+    assert!(interp
+        .import_stack(&tree)
+        .unwrap_err()
+        .message
+        .contains("Aquamarine3"));
+}
+
+#[test]
+fn reference_parameters_give_their_value_back() {
+    // HND-16: `@p` copies the caller's variable in and back out.
+    let src = "on addOne @pCount, pOther
+  add 1 to pCount
+  put 99 into pOther
+end addOne
+function grow @pList
+  put \"!\" after pList
+  return the length of pList
+end grow
+put 5 into n
+put 1 into m
+addOne n, m
+put n && m
+put \"ab\" into t
+put grow(t) && t
+addOne 7
+put \"no variable is fine\"";
+    assert_eq!(run(src), vec!["6 1", "3 ab!", "no variable is fine"]);
+}
+
+#[test]
+fn try_without_catch_and_finally() {
+    // CTL-14: catch and finally are optional.
+    let src = "try
+  throw \"ignored\"
+end try
+put \"after\"
+try
+  put 1
+finally
+  put \"cleanup\"
+end try
+try
+  throw \"bad\"
+catch e
+  put \"caught\" && e
+finally
+  put \"done\"
+end try";
+    assert_eq!(
+        run(src),
+        vec!["after", "1", "cleanup", "caught bad", "done"]
+    );
+}
+
+#[test]
+fn repeat_with_step() {
+    // CTL-15
+    let src = "put empty into a
+repeat with i = 1 to 9 step 2
+  put i & \",\" after a
+end repeat
+put a
+put empty into a
+repeat with i = 10 down to 0 step -5
+  put i & \",\" after a
+end repeat
+put a
+put empty into a
+repeat with i = 10 down to 4 step 3
+  put i & \",\" after a
+end repeat
+put a
+put empty into a
+repeat with i = 0 to 1 step 0.25
+  if i = 0.5 then next repeat
+  put i & \",\" after a
+end repeat
+put a";
+    assert_eq!(
+        run(src),
+        vec!["1,3,5,7,9,", "10,5,0,", "10,7,4,", "0,0.25,0.75,1,"]
+    );
+}
+
+#[test]
+fn a_command_with_a_negative_first_argument() {
+    // HND-17: a space, then a minus stuck to a number or name.
+    let src = "on setHome a, b
+  put a + b
+end setHome
+put 7 into L
+setHome -100,50
+setHome -L,1
+put L - 1
+put L -1";
+    assert_eq!(run(src), vec!["-50", "-6", "6", "6"]);
+}
+
+#[test]
+fn the_before_parentheses_and_a_property_without_of() {
+    // EXP-8, EXP-9
+    let src = "create button \"b\"
+set the rect of button \"b\" to \"10,20,110,60\"
+put the (top of button \"b\") + 5
+put the enabled btn \"b\"
+put the visible button \"b\" = false
+put the (word 2 of \"a b c\")";
+    assert_eq!(run(src), vec!["25", "true", "false", "b"]);
+}
+
+#[test]
+fn do_in_a_widget_and_create_folder_need_a_host() {
+    // JS-2, URL-5: the test host has neither.
+    assert!(!run_err("create button \"b\"\ndo \"1\" in widget \"b\"")
+        .message
+        .is_empty());
+    assert!(run_err("create folder \"x\"").message.contains("folder"));
+}
+
+#[test]
+fn a_block_if_closed_by_a_one_line_else() {
+    // CTL-16
+    let src = "put 0 into n
+repeat
+  if n < 3 then
+    add 1 to n
+  else exit repeat
+end repeat
+put n
+if n = 1 then
+  put \"one\"
+else if n = 3 then
+  put \"three\"
+else put \"other\"
+if n = 3 then
+  put \"a\"
+else if n = 4 then put \"b\"
+end if
+put \"done\"";
+    assert_eq!(run(src), vec!["3", "three", "a", "done"]);
+}
+
+#[test]
+fn slips_real_stacks_contain_are_read() {
+    // TOL-1 to TOL-10: lenient reading, the switch a strict mode would
+    // turn off (CLAUDE.md 5.7).
+    let src = "create card \"cd7\"
+go to card 1
+put 7 into n
+go to card \"cd\" & n
+put the short name of this card
+create button \"b\"
+put the short name the owner of button \"b\"
+put the the short name of button \"b\"
+set the cX of of button \"b\" to 3
+put the cX of button \"b\"
+put \"x\" to tY
+put tY
+create field \"f\"
+put \"abc\" into the field \"f\"
+put the field \"f\"
+put the max(1, 5)
+create button \"c\"
+put the long id of button \"c\" into tObj
+if there is a tObj then put \"there\"
+set the cDrop[\"color\"] of button \"c\" to \"red\"
+put cDrop[\"color\"] of button \"c\"
+visual effect open iris
+visual effect \"reveal right\"
+unlock screen with push right very fast
+answer info \"Done\"";
+    assert_eq!(
+        run(src),
+        vec!["cd7", "cd7", "b", "3", "x", "abc", "5", "there", "red"]
+    );
+}
+
+#[test]
+fn private_handlers_are_read() {
+    // HND-19: `private command` and `private function`, called as usual.
+    let src = "private command greet pName\n  put \"hi\" && pName\nend greet\nprivate function twice x\n  return x * 2\nend twice\ngreet \"Ada\"\nput twice(21)";
+    assert_eq!(run(src), vec!["hi Ada", "42"]);
+    // Inside an object's script too.
+    let src = "create button \"B\"\nset the script of button \"B\" to \"private function f\" & return & \"return 7\" & return & \"end f\" & return & \"on mouseUp\" & return & \"put f()\" & return & \"end mouseUp\"\nsend \"mouseUp\" to button \"B\"";
+    assert_eq!(run(src), vec!["7"]);
+    // `private` alone is still an ordinary word.
+    assert_eq!(run("put \"x\" into private\nput private"), vec!["x"]);
+}
+
+#[test]
+fn names_may_hold_symbols_and_question_marks() {
+    // LEX-13: `∆x`, `tDone?`, `isImage?()`.
+    let src = "function isImage?\n  return true\nend isImage?\nput 3 into ∆x\nput isImage?() into tDone?\nput ∆x && tDone?";
+    assert_eq!(run(src), vec!["3 true"]);
+    // `≠` is still not-equal, and `¬` still continues a line.
+    assert_eq!(run("put (1 ≠ 2) ¬\n  & \"!\""), vec!["true!"]);
+}
+
+#[test]
+fn local_lists_may_end_with_a_comma() {
+    // VAR-3: a comma left at the end of a `local` line.
+    let src = "on tryIt\n  local a, b,\n  put 1 into a\n  put a & b\nend tryIt\ntryIt";
+    assert_eq!(run(src), vec!["1"]);
+}
+
+#[test]
+fn num_counts_like_number() {
+    // EXP-11: `num` for `number` where it counts.
+    let src = "create button \"A\"\ncreate button \"B\"\nput the num of words of \"a b c\"\nput num of lines of (\"x\" & return & \"y\")\nput the num of buttons\nput \"7\" into num\nput num";
+    assert_eq!(run(src), vec!["3", "2", "2", "7"]);
+}
+
+#[test]
+fn any_property_reads_without_the_before_an_object() {
+    // EXP-10: a custom property without `the`, when an object follows `of`.
+    let src = "create button \"B\"\nset the thumbPos of button \"B\" to 12\nput thumbPos of button \"B\"\nput thumbPos of button \"B\" + 1";
+    assert_eq!(run(src), vec!["12", "13"]);
+    // An index is still an index, and `it` still a variable.
+    let src = "create field \"F\"\nput \"a b\" & return & \"c d\" into field \"F\"\nput 2 into i\nput line i of field \"F\"\nput word 1 to i of line 1 of field \"F\"\nput \"x,y\" into it\nput item 2 of it";
+    assert_eq!(run(src), vec!["c d", "a b", "y"]);
+    // `sb` and `sbs` for scrollbars.
+    let src = "create scrollbar \"S\"\nput the short name of sb 1\nput the number of sbs";
+    assert_eq!(run(src), vec!["S", "1"]);
+}
+
+#[test]
+fn if_conditions_compare_comma_lists() {
+    // OPR-5: in an `if` condition, a comma list is one value.
+    let src = "put \"0,0,0\" into tColor\nif tColor is 0,0,0 then put \"black\"\nif 5,5 is within 0,0,10,10 then put \"in\"\nif tColor is not 1,1,1 then put \"not white\"";
+    assert_eq!(run(src), vec!["black", "in", "not white"]);
+    // Inside parentheses and argument lists, commas still separate.
+    let src = "function two a, b\n  return a & \"+\" & b\nend two\nif two(1 is 1, 2) is \"true+2\" then put \"args\"\nif max(3, 9) is 9 then put \"max\"";
+    assert_eq!(run(src), vec!["args", "max"]);
+}
+
+#[test]
+fn filter_keeps_or_drops_matching_lines() {
+    // FLT-1: wildcard patterns over lines (or items), into the same or
+    // another container.
+    let src = "put \"apple\" & return & \"Banana\" & return & \"cherry\" & return & \"avocado\" into t\nfilter t with \"a*\"\nput t\nput \"apple,banana,cherry\" into u\nfilter items of u without \"*an*\" into v\nput v\nput u\nput \"cat\" & return & \"cut\" & return & \"coat\" into w\nfilter lines of w matching wildcard pattern \"c?t\"\nput w\nput \"x1\" & return & \"y2\" & return & \"x3\" into z\nfilter z not matching \"[xz]*\"\nput z";
+    assert_eq!(
+        run(src),
+        vec![
+            "apple\navocado",
+            "apple,cherry",
+            "apple,banana,cherry",
+            "cat\ncut",
+            "y2"
+        ]
+    );
+    // Case is ignored unless the caseSensitive is true; a handler named
+    // filter still works.
+    let src = "put \"Ant\" & return & \"bee\" into t\nfilter t with \"a*\"\nput t\nput \"Ant\" & return & \"ant\" into t\nset the caseSensitive to true\nfilter t with \"a*\"\nput t\non filter x\n  put \"handler\" && x\nend filter\nfilter 3";
+    assert_eq!(run(src), vec!["Ant", "ant", "handler 3"]);
+}
+
+#[test]
+fn constants_read_as_their_values() {
+    // CST-1: script-wide and per-handler constants.
+    let src = "constant kGreeting = \"Hello\", kMax = 3\non report\n  constant kLocal = -2\n  put kGreeting && kMax && kLocal\nend report\nreport\nput kLocal\nconstant kTab = tab\nput length(kTab)";
+    assert_eq!(run(src), vec!["Hello 3 -2", "kLocal", "1"]);
+    // In an object's script.
+    let src = "create button \"B\"\nset the script of button \"B\" to \"constant kWord = 7\" & return & \"on mouseUp\" & return & \"put kWord * 2\" & return & \"end mouseUp\"\nsend \"mouseUp\" to button \"B\"";
+    assert_eq!(run(src), vec!["14"]);
+    // A constant can't be changed.
+    let e = Interpreter::new()
+        .run_source(
+            "constant kMax = 3\nput 4 into kMax",
+            &mut Capture::default(),
+        )
+        .unwrap_err();
+    assert!(e.message.contains("constant"), "{}", e.message);
+}
+
+#[test]
+fn filter_with_regex_is_an_error_only_when_it_runs() {
+    // FLT-1: `regex pattern` compiles, and stops with a clear error when run.
+    assert_eq!(
+        run("if false then filter t with regex pattern \"^a\"\nput \"ok\""),
+        vec!["ok"]
+    );
+    let e = Interpreter::new()
+        .run_source(
+            "put \"a\" into t\nfilter t with regex pattern \"^a\"",
+            &mut Capture::default(),
+        )
+        .unwrap_err();
+    assert!(e.message.contains("regular expression"), "{}", e.message);
+}
+
+// ----- quick fixes from the collection survey ------
+
+#[test]
+fn a_language_can_be_named_in_quotes() {
+    // DO-4: `do x as "AppleScript"`; an unknown name is still an error.
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    let err = interp
+        .run_source("do \"x\" as \"VBScript\"", &mut host)
+        .unwrap_err();
+    assert!(err.message.contains("Unknown language"), "{}", err.message);
+    // Read as bash, then refused by a host that allows no shell.
+    let err = interp
+        .run_source("do \"echo hi\" as \"Bash\"", &mut Silent)
+        .unwrap_err();
+    assert!(!err.message.contains("Unknown language"), "{}", err.message);
+}
+
+#[test]
+fn among_the_keys_and_lenient_slips() {
+    // OPR-6, TOL-11, TOL-2 for set, OBJ-21 after an ordinal, TOL-7 for
+    // elements.
+    let out = run(r#"
+put {"a":1} into t
+put "a" is among the keys of t
+put "b" is not among the keys of t
+put empty into e
+if e not empty then put "full" else put "empty"
+create field "f"
+create field "h"
+set the scroll fld "f" to 10
+put the scroll of fld "f"
+set name of last cd field to "g"
+put the short name of fld 2
+put {} into s
+if there is not a s["x"] then put "none"
+put the long id of this card into s["x"]
+if there is a s["x"] then put "found"
+"#);
+    assert_eq!(
+        out,
+        vec!["true", "true", "empty", "10", "g", "none", "found"]
+    );
+}
+
+#[test]
+fn a_stray_comment_end_and_a_comma_list_after_do() {
+    // TOL-12, DO-5: both from a stack made in OpenXTalk Beyond.
+    let out = run(r#"
+*/
+put 6 * 2 / 3
+do "put " & quote & 1, 2, 3 & quote
+"#);
+    assert_eq!(out, vec!["4", "1,2,3"]);
+    // Between an object's handlers too, but not inside one.
+    let script = |text: &str| {
+        Interpreter::new().run_source(
+            &format!("create button \"b\"\nset the script of button 1 to \"{text}\""),
+            &mut Silent,
+        )
+    };
+    assert!(script("on a; end a; */; on b; end b").is_ok());
+    assert!(script("on a; */; end a").is_err());
+}
+
+#[test]
+fn a_global_outside_the_handlers_is_for_those_below() {
+    // VAR-4. A parameter or a handler's own local hides it.
+    let out = run(r#"
+put "on before; put gA; end before" & return into s
+put "global gA, gB" & return after s
+put "on a; put 5 into gA; end a" & return after s
+put "on b; add 1 to gA; put gA; end b" & return after s
+put "on c gA; put gA; end c" & return after s
+put "on d; local gA; put gA & 0; end d" after s
+create button "x"
+set the script of button 1 to s
+send "a" to button 1
+send "b" to button 1
+send "c 9" to button 1
+send "d" to button 1
+send "before" to button 1
+global gA
+put gA
+"#);
+    assert_eq!(out, vec!["6", "9", "0", "gA", "6"]);
+}
+
+// ----- styled text (STY-1 to STY-5) ------
+
+#[test]
+fn format_works_like_printf() {
+    // FMT-1, with the examples of OpenXTalk's dictionary.
+    for (args, want) in [
+        (
+            r#""%3s|%03s|%-3s|%s", "H", "H", "H", "Hello""#,
+            "  H|00H|H  |Hello",
+        ),
+        (r#""%2c%c", 65, 66"#, " AB"),
+        (
+            r#""%2d %d %d %05d %+d", 2.3, 2.5, -2.5, -42, 7"#,
+            " 2 3 -3 -0042 +7",
+        ),
+        (
+            r#""%3o %4x %X %u", 10.7, 30.3, 30.3, -1"#,
+            " 13   1e 1E 4294967295",
+        ),
+        (
+            r#""%.2f %f %7.1f", 2.345, 1, 3.14159"#,
+            "2.35 1.000000     3.1",
+        ),
+        (
+            r#""%1.3e %3.2e %.1E", 865.3, 232.4, 0.00012"#,
+            "8.653e+02 2.32e+02 1.2E-04",
+        ),
+        (r#""%g %g %g", 1.5, 1000000, 0.0001"#, "1.5 1e+06 0.0001"),
+        (r#""100%%\ta\\b\x41\101\n.""#, "100%\ta\\bAA\n."),
+        (r#""say \"%s\" now", "hi""#, "say \"hi\" now"),
+    ] {
+        assert_eq!(run(&format!("put format({args})")), [want], "{args}");
+    }
+    assert!(run_err("put format(\"%d\")").message.contains("no value"));
+    assert!(run_err("put format(\"%q\", 1)").message.contains("%"));
+    // A backslash is an ordinary character in other text.
+    assert_eq!(run("put \"a\\\" && \"b\""), ["a\\ b"]);
+}
+
+#[test]
+fn a_button_s_text_is_read_and_changed_like_a_field_s() {
+    // BTN-3, as observed in OpenXTalk.
+    let out = run("create button \"Edit\"
+set the text of button 1 to \"Cut\" & return & \"Copy\" & return & \"Paste\"
+put \"X\" into menuItem 2 of btn \"Edit\"
+put \"Y\" into line 3 of btn \"Edit\"
+put \"Z\" after btn \"Edit\"
+put btn 1
+put menuItem 1 of btn \"Edit\" && the number of lines of btn 1
+disable menuItem 1 of button \"Edit\"
+put line 1 of btn 1
+create stack \"Other\"
+put 1 into i
+enable menuItem i + 0 of btn \"Edit\" of stack \"Untitled\"
+put line 1 of btn 1 of stack \"Untitled\"");
+    assert_eq!(out, ["Cut\nX\nYZ", "Cut 3", "(Cut", "Cut"]);
+}
+
+#[test]
+fn an_else_if_on_one_line_may_end_the_if() {
+    // CTL-18: both ways work, OpenXTalk's without `end if` and ours with.
+    let out = run("function nuts x, u
+  if x < 0 then return \"NA\"
+  else
+    if u is \"points\" then
+      return x
+    else if u is \"cms\" then return x * 2
+  else if u is \"inches\" then return x * 3
+end if
+end nuts
+on ours x
+  if x is 1 then
+    put \"one\"
+  else if x is 2 then put \"two\"
+  end if
+  put \"after\"
+end ours x
+on theirs x
+  if x is 1 then
+    put \"one\"
+  else if x is 2 then put \"two\"
+  put \"after\"
+end theirs
+on nested x
+  if x is 1 then
+    put \"one\"
+  else if x is 2 then
+    if 1 is 2 then
+      put \"no\"
+    else put \"two\"
+  end if
+end nested
+put nuts(-1, \"cms\") && nuts(4, \"points\") && nuts(4, \"cms\") && nuts(4, \"inches\")
+ours 2
+theirs 2
+theirs 3
+nested 2");
+    assert_eq!(
+        out,
+        ["NA 4 8 12", "two", "after", "two", "after", "after", "two"]
+    );
+}
