@@ -26,9 +26,9 @@ put the topStack
 ```
 
 ```output
-stack id 1
+stack "Untitled"
 ```
 
 ## Related
 
-[`openStacks`](openStacks.function.md)
+[`openStacks`](openStacks.function.md), [`defaultStack`](defaultStack.property.md)

@@ -892,6 +892,9 @@ struct Frame {
     /// Reference parameters (HND-16): (parameter, caller's variable), whose
     /// values are written back into the caller when the handler returns.
     copy_back: Vec<(String, String)>,
+    /// The default stack to go back to when the handler ends, and the count
+    /// of cards shown when it began (WIN-14).
+    default_before: Option<(ObjId, u64)>,
 }
 
 /// Where a variable declared outside handlers lives (VAR-2).
@@ -971,6 +974,7 @@ impl Frame {
             number_format: NumberFormat::default(),
             text_rules: TextRules::default(),
             copy_back: Vec::new(),
+            default_before: None,
         }
     }
 }
@@ -1373,12 +1377,7 @@ impl Interpreter {
                         }
                         let timer = self.timers.remove(i);
                         if self.world.get(timer.target).is_some() {
-                            self.send_message_args(
-                                timer.target,
-                                &timer.message,
-                                timer.args,
-                                false,
-                            )?;
+                            self.send_in_stack(timer.target, &timer.message, timer.args, false)?;
                         }
                         continue;
                     }
@@ -1719,12 +1718,14 @@ impl Interpreter {
                     self.push(names.join("\n"));
                 }
                 "topstack" => {
-                    let top = self
-                        .world
-                        .open
-                        .first()
-                        .and_then(|s| self.world.ref_string(*s));
-                    self.push(top.unwrap_or_default());
+                    let top = self.world.open.first().copied();
+                    let text = top.map(|s| self.world.stack_text(s));
+                    self.push(text.unwrap_or_default());
+                }
+                "defaultstack" => {
+                    let stack = self.world.current_stack;
+                    let text = stack.map(|s| self.world.stack_text(s));
+                    self.push(text.unwrap_or_default());
                 }
                 "openstacks" => {
                     // Their names, one per line, front to back, as in LiveCode.
@@ -1758,6 +1759,17 @@ impl Interpreter {
                     self.item_delimiter = v;
                 } else if name == "userlevel" {
                     self.set_user_level(value.text(), host)?;
+                } else if name == "defaultstack" {
+                    // By name, or any reference (WIN-14).
+                    let text = value.text().trim();
+                    let is_stack =
+                        |id: &ObjId| self.world.get(*id).map(|o| o.kind) == Some(ObjKind::Stack);
+                    let stack = self
+                        .world
+                        .first_named(&self.world.stacks, text)
+                        .or_else(|| self.world.lookup_ref(text).ok().filter(is_stack))
+                        .ok_or_else(|| XtError::new(format!("There is no stack \"{text}\"")))?;
+                    self.world.set_default(stack);
                 } else if name == "acceptdrop" {
                     self.drag.accept = to_bool(value.text())?;
                 } else if name == "dragaction" {
@@ -3078,7 +3090,7 @@ impl Interpreter {
                 let message = self.pop()?;
                 let id = self.world.lookup_ref(&text)?;
                 let (name, args) = split_message(&message)?;
-                self.send_message_args(id, &name, args, false)?;
+                self.send_in_stack(id, &name, args, false)?;
             }
             Op::Dispatch { args } => {
                 let text = self.pop()?;
@@ -3103,7 +3115,7 @@ impl Interpreter {
                     if handled { "handled" } else { "unhandled" }.to_string(),
                 );
                 if handled {
-                    self.send_message_args(id, &message, values, true)?;
+                    self.send_in_stack(id, &message, values, true)?;
                 }
             }
             Op::SendLater(unit) => {
@@ -4247,8 +4259,11 @@ impl Interpreter {
             PropHandler::Get => (Vec::new(), true),
             PropHandler::Set => (vec![call.value.clone()], false),
         };
+        let depth = self.frames.len();
         self.push_handler_frame(handler, args, owner, call.obj, wants_value)?;
+        let stack = call.obj.and_then(|o| self.world.stack_of(o));
         self.frame_mut().prop_call = Some(call);
+        self.run_in_stack(stack, depth);
         Ok(())
     }
 
@@ -4354,8 +4369,10 @@ impl Interpreter {
             locals,
             prop_call,
             handler: passing,
+            default_before,
             ..
         } = frame;
+        let in_stack = default_before.is_some();
         if is_main {
             self.main_locals = locals;
         }
@@ -4374,7 +4391,11 @@ impl Interpreter {
             if let Some((new_owner, handler)) =
                 self.find_handler_from(target, &key, Some((owner, stop)))
             {
+                let depth = self.frames.len();
                 self.push_handler_frame(handler, args, new_owner, Some(target), wants_value)?;
+                if in_stack {
+                    self.run_in_stack(self.world.stack_of(target), depth);
+                }
                 self.frame_mut().prop_call = prop_call;
                 return Ok(());
             }
@@ -4480,6 +4501,19 @@ impl Interpreter {
         let in_stack = self.world.get(parent).map(|o| o.kind) == Some(ObjKind::Stack);
         match kind {
             ObjKind::Background if in_stack => self.world.stack_groups(parent),
+            // `card 2 of background 1`: of the cards that show it (OBJ-36).
+            ObjKind::Card if !in_stack => {
+                let stack = self.world.stack_of(parent);
+                let mut cards =
+                    stack.map_or_else(Vec::new, |s| self.world.children_of_kind(s, ObjKind::Card));
+                let shows = |c: &ObjId| {
+                    self.world
+                        .get(*c)
+                        .is_some_and(|o| o.children.contains(&parent))
+                };
+                cards.retain(shows);
+                cards
+            }
             _ if crate::objects::is_control(kind) => self.world.controls(parent, kind, layer),
             _ => self.world.children_of_kind(parent, kind),
         }
@@ -4563,14 +4597,22 @@ impl Interpreter {
                     describe = format!("\"{text}\"");
                     // The first in layer order, as in OpenXTalk (OBJ-34), and
                     // then inside scripted kinds too (OBJ-17).
-                    self.world.first_named(&list, &text).or_else(|| {
-                        // A card control isn't on the background (OBJ-30).
-                        let background = layer != Some(ObjKind::Card);
-                        holders.iter().find_map(|p| {
-                            self.world
-                                .find_named_within_part(*p, kind, &text, part, background)
+                    self.world
+                        .first_named(&list, &text)
+                        .or_else(|| {
+                            // A card control isn't on the background (OBJ-30).
+                            let background = layer != Some(ObjKind::Card);
+                            holders.iter().find_map(|p| {
+                                self.world
+                                    .find_named_within_part(*p, kind, &text, part, background)
+                            })
                         })
-                    })
+                        // `stack (the topStack)`: the text is a reference (NAM-2).
+                        .or_else(|| {
+                            let id = self.world.lookup_ref(&text).ok()?;
+                            let found = self.world.get(id)?.kind;
+                            (found == kind && part.is_none()).then_some(id)
+                        })
                 }
             }
             ObjShape::Ordinal(ordinal) => {
@@ -4770,6 +4812,11 @@ impl Interpreter {
                 .world
                 .shown_card(id)
                 .ok_or_else(|| XtError::new("That stack has no cards"))?,
+            // A background: a card that shows it, as in HyperCard (OBJ-36).
+            kind if crate::objects::is_group(kind) => self
+                .world
+                .card_with(id)
+                .ok_or_else(|| XtError::new("No card has that background"))?,
             _ => return Err(XtError::new("You can only go to a card or a stack")),
         };
         let old = self.world.current_card;
@@ -4781,7 +4828,7 @@ impl Interpreter {
             .and_then(|stack| self.world.shown_card(stack));
         // Showing it also opens its stack and brings it to the front.
         self.world.show(new_card);
-        if old == Some(new_card) {
+        if old == Some(new_card) && before.is_some() {
             return Ok(String::new());
         }
         // A queued visual effect plays on this change (VFX-2).
@@ -5167,7 +5214,11 @@ impl Interpreter {
         self.passed_out = None;
         self.last_event = Some((message.to_lowercase(), found));
         let args = args.into_iter().map(Value::from).collect();
-        self.send_message_args(target, message, args, true)
+        // `this card` in an event's handler is the one in front (WIN-14).
+        let depth = self.frames.len();
+        self.send_message_args(target, message, args, true)?;
+        self.run_in_stack(self.world.open.first().copied(), depth);
+        Ok(())
     }
 
     /// Was the last event left to the backend (EVT-1)? True when no
@@ -6055,9 +6106,11 @@ impl Interpreter {
     }
 
     fn view_in(&self, dark: &Look) -> Result<Value, XtError> {
-        let card = self
-            .world
-            .current_card
+        // The front stack's card, whichever stack is the default (WIN-14).
+        let front = self.world.open.first().copied();
+        let card = front
+            .and_then(|s| self.world.shown_card(s))
+            .or(self.world.current_card)
             .ok_or_else(|| XtError::new("There is no current card"))?;
         let stack = self
             .world
@@ -6458,10 +6511,44 @@ impl Interpreter {
         Ok(())
     }
 
+    /// Run the handlers above `depth` with this stack as the default, and go
+    /// back to the one before when they end (WIN-14).
+    fn run_in_stack(&mut self, stack: Option<ObjId>, depth: usize) {
+        let (Some(stack), Some(before)) = (stack, self.world.current_stack) else {
+            return;
+        };
+        let shows = self.world.shows;
+        if stack != before && self.frames.len() > depth {
+            self.frame_mut().default_before = Some((before, shows));
+            self.world.set_default(stack);
+        }
+    }
+
+    /// `send_message_args`, with the target's stack as the default, as a
+    /// script's own `send` and `dispatch` do (WIN-14).
+    fn send_in_stack(
+        &mut self,
+        target: ObjId,
+        name: &str,
+        args: Vec<Value>,
+        quiet: bool,
+    ) -> Result<(), XtError> {
+        let depth = self.frames.len();
+        self.send_message_args(target, name, args, quiet)?;
+        self.run_in_stack(self.world.stack_of(target), depth);
+        Ok(())
+    }
+
     /// Remove the top frame. A frame from `do` or `value` first gives the
     /// variables it borrowed back to the frame below, whichever way it ends.
     fn pop_frame(&mut self) -> Option<Frame> {
         let mut frame = self.frames.pop()?;
+        // If the handler went to a card, that stays (observed in OpenXTalk).
+        if let Some((stack, shows)) = frame.default_before {
+            if self.world.shows == shows && self.world.get(stack).is_some() {
+                self.world.set_default(stack);
+            }
+        }
         if frame.borrows {
             if let Some(below) = self.frames.last_mut() {
                 below.locals = std::mem::take(&mut frame.locals);
@@ -7340,7 +7427,7 @@ impl Interpreter {
         while self.frames.len() > 1 {
             self.pop_frame();
         }
-        if let Some(first) = self.frames.pop() {
+        if let Some(first) = self.pop_frame() {
             if first.is_main {
                 self.main_locals = first.locals;
             }
