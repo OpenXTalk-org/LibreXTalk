@@ -49,9 +49,19 @@ impl Toolkit for Desktop {
     fn placed(&self) -> Option<Placed> {
         let scale = self.window.scale_factor();
         let at = self.window.inner_position().ok()?.to_logical::<f64>(scale);
+        let size = self.window.inner_size().to_logical::<f64>(scale);
+        let outer = self.window.outer_position().ok()?.to_logical::<f64>(scale);
+        let outer_size = self.window.outer_size().to_logical::<f64>(scale);
+        let (left, top) = (at.x - outer.x, at.y - outer.y);
         Some(Placed {
             x: at.x,
             y: at.y,
+            frame: [
+                left,
+                top,
+                outer_size.width - size.width - left,
+                outer_size.height - size.height - top,
+            ],
             screens: screens::all(&self.window),
         })
     }

@@ -552,3 +552,14 @@ put the formattedWidth of button "Go" + 1 && the formattedHeight of button "Go"`
   const { out: estimate } = await engineWith(script);
   assert.deepEqual(estimate, ["21 24"]);
 });
+
+test("a scrolled window shows its card from that point (WIN-15), and frames are told (WIN-16)", async () => {
+  const { frameInfo } = await import("./screen.mjs");
+  const part = { ref: "button 1", kind: "button", props: { name: "b", rect: "20,130,180,160" } };
+  const w = { ref: "stack 1", rect: "100,200,300,300", mode: "toplevel", scroll: "5,50", card: { ref: "card 1" }, parts: { 1: part } };
+  const [drawn] = describeWindows({ windows: { 1: w } });
+  assert.deepEqual(drawn.parts[0].box, { left: 15, top: 80, width: 160, height: 30 });
+  assert.equal(drawn.card.scroll, "5,50");
+  assert.deepEqual(frameInfo({ windows: { 1: w } }), { "frame.stack 1": "1,31,1,1" });
+  assert.deepEqual(frameInfo({ windows: { 1: { ...w, decorations: "" } } }, "stack 1", { frame: "0,28,0,0" }), { "frame.stack 1": "0,28,0,0" });
+});

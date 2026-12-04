@@ -170,6 +170,7 @@ export class Screen {
       const json = JSON.stringify(view);
       if (json === this.drawn && this.view.firstChild) return;
       this.drawn = json;
+      this.host.setHostInfo(frameInfo(bare, this.nativeStack, this.place));
       renderScreen(this.view, view, this.events);
       this.onDraw(view);
       this.#fitNativeWindow(full);
@@ -538,6 +539,22 @@ export function screenInfo(screens, here = globalThis.screen) {
     screenRects: screens.map((s) => s.rect).join("\n"),
     workingScreenRects: screens.map(working).join("\n"),
   };
+}
+
+/**
+ * How far each window's frame reaches past its stack's rect, for `the
+ * effective rect` (WIN-16). The native app's own stack has the real window's.
+ */
+export function frameInfo(view, native, place) {
+  const info = {};
+  for (const { ref, box, content } of describeWindows(view)) {
+    const real = (ref === native && place?.frame ? place.frame : "0,0,0,0").split(",").map(Number);
+    const left = content.left - box.left;
+    const top = content.top - box.top;
+    const drawn = [left, top, box.width - content.width - left, box.height - content.height - top];
+    info[`frame.${ref}`] = drawn.map((n, i) => n + real[i]).join(",");
+  }
+  return info;
 }
 
 function shift(rect, dx, dy) {

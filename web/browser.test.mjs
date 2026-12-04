@@ -742,6 +742,25 @@ save this stack as "mover.xtstack.html"`,
   assert.deepEqual(await page.eval(`(() => { const f = document.querySelector(".xt-top"); return [f.offsetLeft, f.offsetTop]; })()`), [0, 0]);
 });
 
+test("a script scrolls a card in its window", { skip }, async () => {
+  // WIN-15: what was below the window is drawn, and clicks are on the card.
+  const page = await pageWith(`create stack "Scroller"
+set the rect of this stack to "40,60,240,160"
+create button "Go"
+set the rect of button "Go" to "10,10,190,40"
+set the script of button "Go" to "on mouseUp" & return & "set the scroll of card window to 0,60" & return & "end mouseUp"
+create button "Far"
+set the rect of button "Far" to "20,130,180,160"
+set the script of button "Far" to "on mouseUp" & return & "set the label of me to the clickLoc && the effective rect of this stack" & return & "end mouseUp"
+go stack "Scroller"`);
+  const far = `[...document.querySelectorAll(".xt-top .xt-button")].find((b) => /Far|,/.test(b.textContent))`;
+  await page.click(".xt-top .xt-button");
+  await page.waitFor(`${far}.offsetTop === 70`, { what: "the card to scroll" });
+  await page.eval(`${far}.id = "far"`);
+  await page.click("#far");
+  await page.waitFor(`${far}.textContent === "100,145 39,29,241,161"`, { what: "the click's place on the card" });
+});
+
 test("the page builds a saved stack as a standalone, which runs", { skip }, async () => {
   // STA-2: "Standalone" in the stack list, built in the page itself.
   const page = await pageWith(`create stack "Pocket"
