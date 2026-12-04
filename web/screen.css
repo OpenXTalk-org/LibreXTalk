@@ -115,6 +115,10 @@ button:disabled { opacity: .5; cursor: default; }
   --across: linear-gradient(90deg, #000 50%, #fff 50%); --down: linear-gradient(#000 50%, #fff 50%);
   background: var(--across) 0 0 / 8px 1px repeat-x, var(--across) 0 100% / 8px 1px repeat-x,
     var(--down) 0 0 / 1px 8px repeat-y, var(--down) 100% 0 / 1px 8px repeat-y; }
+/* Edit mode (EDM-4): the box a drag draws. */
+.xt-editing { user-select: none; -webkit-user-select: none; cursor: default; }
+.xt-edit-box { position: fixed; z-index: 2147483647; box-sizing: border-box; pointer-events: none;
+  border: 1px solid #2f6fde; background: rgb(47 111 222 / .12); }
 @keyframes xt-ants { to { background-position: 8px 0, -8px 100%, 0 -8px, 100% 8px; } }
 @media (prefers-reduced-motion: no-preference) { .xt-selected { animation: xt-ants .6s linear infinite; } }
 .xt-part { position: absolute; box-sizing: border-box; margin: 0; font: 13px system-ui, -apple-system, "Segoe UI", sans-serif; }

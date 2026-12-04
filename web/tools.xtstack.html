@@ -1,0 +1,53 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="generator" content="libreXTalk">
+<meta name="xt-format" content="1">
+<title>Tools</title>
+</head>
+<body>
+<xt-stack id="2" name="Tools" rect="20,60,108,132">
+<script type="text/x-xtalk">
+-- The Tools palette (docs/design/edit-mode.md): Browse uses a stack, Edit
+-- changes it.
+
+on openStack
+  -- A front script gets every message, so it is a button's own small script
+  -- and not this one.
+  insert the script of button "Watcher" of me into front
+  showTool
+end openStack
+
+on closeStack
+  remove the script of button "Watcher" of me from front
+  -- With no palette there would be no way back.
+  choose browse tool
+end closeStack
+
+on mouseUp
+  if the short name of the target is "Browse" then choose browse tool
+  if the short name of the target is "Edit" then choose pointer tool
+end mouseUp
+
+-- Scripts can choose a tool too, so the buttons follow the tool itself.
+on showTool
+  set the hilite of button "Browse" of me to (the tool is "browse tool")
+  set the hilite of button "Edit" of me to (the tool is "pointer tool")
+end showTool
+</script>
+  <xt-card id="2">
+    <xt-button id="3" name="Browse" rect="6,6,82,32"></xt-button>
+    <xt-button id="4" name="Edit" rect="6,38,82,64"></xt-button>
+    <xt-button id="5" name="Watcher" visible="false" rect="0,0,10,10">
+<script type="text/x-xtalk">
+on newTool
+  send "showTool" to stack "Tools"
+  pass newTool
+end newTool
+</script>
+    </xt-button>
+  </xt-card>
+</xt-stack>
+</body>
+</html>

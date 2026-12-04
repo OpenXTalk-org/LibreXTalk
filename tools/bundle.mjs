@@ -23,7 +23,9 @@ const player = await buildPage(
 );
 // The Tour stack the page opens when it starts.
 const tour = await readFile(at("web/tour.xtstack.html"), "utf8");
-let html = await buildPage("web/index.html", { XT_PLAYER_TEMPLATE: player, XT_TOUR_TEXT: tour });
+// The Tools palette its Tools button opens.
+const tools = await readFile(at("web/tools.xtstack.html"), "utf8");
+let html = await buildPage("web/index.html", { XT_PLAYER_TEMPLATE: player, XT_TOUR_TEXT: tour, XT_TOOLS_TEXT: tools });
 const label = process.env.XT_BUILD_LABEL?.trim();
 if (label) {
   const escaped = label.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");

@@ -2022,6 +2022,20 @@ end try
 }
 
 #[test]
+fn choosing_another_tool_sends_new_tool() {
+    // EDM-1: to the object whose script chose, and only for a change.
+    let src = r#"
+create button "B"
+set the script of button "B" to "on go; choose pointer tool; choose pointer tool; set the tool to browse; end go" & return & "on newTool pTool; put pTool && the short name of me; end newTool"
+send "go" to button "B"
+lock messages
+choose pointer tool
+put the tool
+"#;
+    assert_eq!(run(src), vec!["pointer B", "browse B", "pointer tool"]);
+}
+
+#[test]
 fn double_slash_comments_are_like_double_dash() {
     // LEX-11 (maintainer, 2026-11-29): `//` is a single-line comment,
     // equivalent to `--`; `--` stays the canonical form.

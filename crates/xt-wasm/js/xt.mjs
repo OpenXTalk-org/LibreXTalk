@@ -197,6 +197,17 @@ export class XtEngine {
     return this.#call("xt_pointer", JSON.stringify({ x, y, down, click, ...extra }));
   }
 
+  /**
+   * The person edits a card with the mouse (EDM-4): op "press" with x and y,
+   * or "box" with left, top, right, and bottom, and `extend` for Shift. Says
+   * whether something was there, after running any handler it set off.
+   */
+  async edit(op, ref, data, handlers = {}) {
+    const { hit } = this.#check(this.#call("xt_edit", JSON.stringify({ op, ref, ...data })), handlers);
+    await this.#runLoaded(handlers);
+    return hit === true;
+  }
+
   /** A click landed in a field's text, before character `index` (EVT-5). */
   setClickChar(ref, index) {
     return this.#call("xt_click_char", JSON.stringify({ ref, char: index }));

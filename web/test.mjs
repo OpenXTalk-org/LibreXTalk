@@ -243,6 +243,30 @@ put the number of lines in the selectedObjects`);
   ]);
 });
 
+test("the Tools palette chooses the tool, and follows it", async () => {
+  // EDM-1. Opened beside the Tour, as the page does, and opened again.
+  const { h, ui, library } = await host({});
+  for (const name of ["tour.xtstack.html", "tools.xtstack.html"]) {
+    library.addPicked(name, await readFile(fileURLToPath(new URL(`./${name}`, import.meta.url)), "utf8"));
+  }
+  await h.run('open stack "tour.xtstack.html"\nclose stack id 1');
+  for (let i = 0; i < 2; i++) await h.run('if there is no stack "Tools" then open stack "tools.xtstack.html"\npalette stack "Tools"');
+  await h.run(`function lights
+  return the hilite of button "Browse" of stack "Tools" && the hilite of button "Edit" of stack "Tools"
+end lights
+put the mode of stack "Tools" && lights()
+send "mouseUp" to button "Edit" of stack "Tools"
+put the tool && lights()
+choose browse tool
+put the tool && lights()
+choose pointer tool
+close stack "Tools"
+put the tool && the number of lines in the frontScripts`);
+  assert.deepEqual(ui.out, [
+    "palette true false", "pointer tool false true", "browse tool true false", "browse tool 0",
+  ]);
+});
+
 test("the page's demo script runs without errors", async () => {
   // The script in index.html's editor, with its HTML character references
   // decoded, as the browser shows it, run with the Tour open as the page

@@ -8,6 +8,8 @@
 //! `run` returns `Status::Sleeping` when the script waits, and the host
 //! calls `run` again when the time is up.
 
+mod edit;
+
 use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
@@ -34,6 +36,7 @@ use crate::parser::{default_plural, parse_script_with};
 use crate::shell;
 use crate::theme::Look;
 use crate::value::{Array, Value};
+pub use edit::EditEvent;
 
 /// The most handlers that may be running at once. This stops a handler that
 /// calls itself forever. The VM keeps its own stack, so it is a script error,
@@ -464,6 +467,8 @@ pub const USER_LEVELS: [&str; 6] = [
 /// What needs which user level (ULV-3).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Capability {
+    /// Tools that change a stack with the mouse (level 4, EDM-11).
+    Authoring,
     /// Shell commands: `shell()` and `do ... as <shell>` (level 6).
     Shell,
     /// Files the person didn't choose in a dialog (level 6).
@@ -477,6 +482,7 @@ pub enum Capability {
 impl Capability {
     fn level(self) -> u8 {
         match self {
+            Capability::Authoring => 4,
             Capability::Shell
             | Capability::Files
             | Capability::Network
@@ -486,6 +492,7 @@ impl Capability {
 
     fn what(self) -> &'static str {
         match self {
+            Capability::Authoring => "Tools other than Browse",
             Capability::Shell => "Shell commands",
             Capability::Files => "Files the person didn't choose in a dialog",
             Capability::Network => "Web addresses",
@@ -1543,6 +1550,16 @@ impl Interpreter {
                     let v = self.tool.clone();
                     self.push(v);
                 }
+                // How the mouse selects in edit mode (EDM-4).
+                "selectgroupedcontrols" | "selectionmode" => {
+                    let first = if name == "selectionmode" {
+                        "intersect"
+                    } else {
+                        "false"
+                    };
+                    let v = self.hints.get(name.as_str()).cloned();
+                    self.push(v.unwrap_or_else(|| first.to_string()));
+                }
                 // Drag and drop (DRG-1).
                 "dragdata" => {
                     let v = Value::from(self.drag.data.clone());
@@ -1909,11 +1926,21 @@ impl Interpreter {
                         self.hints.insert(name.clone(), bool_text(on));
                     }
                 } else if name == "tool" {
-                    let mut tool = value.text().trim().to_lowercase();
-                    if !tool.ends_with(" tool") {
-                        tool.push_str(" tool");
+                    self.choose_tool(value.text(), host)?;
+                } else if name == "selectgroupedcontrols" || name == "selectionmode" {
+                    let choices = if name == "selectionmode" {
+                        ["intersect", "surround"]
+                    } else {
+                        ["true", "false"]
+                    };
+                    let new = value.text().trim().to_lowercase();
+                    if !choices.contains(&new.as_str()) {
+                        return Err(XtError::new(format!(
+                            "The {name} is {} or {}, not \"{new}\"",
+                            choices[0], choices[1]
+                        )));
                     }
-                    self.tool = tool;
+                    self.hints.insert(name.clone(), new);
                 } else if name == "casesensitive" || name == "wholematches" {
                     let on = match value.text().trim().to_lowercase().as_str() {
                         "true" => true,
@@ -2229,7 +2256,7 @@ impl Interpreter {
                     self.send_message(id, "releaseStack", true)?;
                 }
             }
-            Op::Choose(tool) => self.tool = tool,
+            Op::Choose(tool) => self.choose_tool(&tool, host)?,
             Op::StartStop { start } => {
                 let text = self.pop()?;
                 let id = self.world.lookup_ref(&text)?;
@@ -4683,6 +4710,33 @@ impl Interpreter {
         Ok(clone)
     }
 
+    /// Choose a tool (TL-1) by name, with or without the word `tool`. The
+    /// object whose script chose a different one gets `newTool` (EDM-1).
+    fn choose_tool(&mut self, tool: &str, host: &mut dyn Host) -> Result<(), XtError> {
+        let tool = tool.trim().to_lowercase();
+        let name = tool.strip_suffix(" tool").unwrap_or(&tool);
+        let full = format!("{name} tool");
+        if self.tool == full {
+            return Ok(());
+        }
+        if name != "browse" {
+            self.require(Capability::Authoring, host)?;
+        }
+        // What was selected to edit isn't any more.
+        if self.tool == "pointer tool" {
+            self.select_objects(Vec::new())?;
+        }
+        self.tool = full;
+        // Statements outside any object's script count as the card's.
+        let me = self.frames.last().and_then(|f| f.me);
+        match me.or(self.world.current_card) {
+            Some(id) if !self.lock_messages => {
+                self.send_message_args(id, "newTool", vec![Value::from(name.to_string())], true)
+            }
+            _ => Ok(()),
+        }
+    }
+
     /// Select these objects and no others (SEL-8).
     fn select_objects(&mut self, objects: Vec<ObjId>) -> Result<(), XtError> {
         if self.world.selected == objects {
@@ -5656,11 +5710,15 @@ impl Interpreter {
             return Err(XtError::new("A script is still running"));
         }
         let target = self.world.lookup_ref(reference)?;
-        let found = self.find_handler(target, message, None).is_some();
+        let held_back = self.edit_holds_back(target, message);
+        let found = !held_back && self.find_handler(target, message, None).is_some();
         // `the mouseClick` counts clicks after the event's own (EVT-4).
         self.mouse_clicked = false;
         self.passed_out = None;
         self.last_event = Some((message.to_lowercase(), found));
+        if held_back {
+            return Ok(());
+        }
         let args = args.into_iter().map(Value::from).collect();
         // `this card` in an event's handler is the one in front (WIN-14).
         let depth = self.frames.len();
@@ -6671,6 +6729,9 @@ impl Interpreter {
             if (x, y) != (0.0, 0.0) {
                 window.set("scroll", Value::from(format!("{x},{y}")));
             }
+            if self.is_editing(stack) {
+                window.set("editing", Value::from("true"));
+            }
             window.set("top", Value::from(if i == 0 { "true" } else { "false" }));
             window.set(
                 "visible",
@@ -6820,6 +6881,10 @@ impl Interpreter {
         // Selected as an object (SEL-8): the backend draws its outline.
         if self.world.selected.contains(&id) {
             item.set("selected", Value::from("true"));
+        }
+        // It works as in Browse while its stack is edited (EDM-3).
+        if self.tool == "pointer tool" && self.cant_select(id) {
+            item.set("browse", Value::from("true"));
         }
         let mut props = self.world.properties(id)?;
         // An image's picture goes to the backend as a `data:` address, not
@@ -7176,6 +7241,9 @@ impl Interpreter {
             )));
         }
         self.user_level = n;
+        if n < Capability::Authoring.level() {
+            self.choose_tool("browse", host)?;
+        }
         Ok(())
     }
 

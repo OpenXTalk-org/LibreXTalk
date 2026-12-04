@@ -102,6 +102,8 @@ function describePart(part, originLeft, originTop) {
     toolTip: props.tooltip ?? "",
     style: {},
   };
+  // Usable while the rest of its card is edited (EDM-3).
+  if (isTrue(part.browse)) d.browse = true;
   // Selected as an object (SEL-8): its outline, in card coordinates.
   if (isTrue(part.selected) && d.visible) d.selected = r;
   const font = Number(props.textsize);
@@ -338,7 +340,7 @@ export function measurePart(container, part) {
 }
 
 /** A card element holding its parts' elements. */
-function buildCard(doc, card, parts, events) {
+function buildCard(doc, card, parts, events, editing = false) {
   const cardEl = doc.createElement("div");
   cardEl.className = "xt-card";
   cardEl.dataset.ref = card.ref;
@@ -348,12 +350,21 @@ function buildCard(doc, card, parts, events) {
   if (card.background) cardEl.style.background = card.background;
   if (card.color) cardEl.style.color = card.color;
   if (card.appearance) cardEl.style.colorScheme = card.appearance;
-  cardEl.addEventListener("click", (e) => {
-    if (e.target === cardEl) events.send(card.ref, "mouseUp");
-  });
-  mouseMessages(cardEl, card.ref, events);
-  dropMessages(cardEl, card.ref, events);
-  for (const part of parts) cardEl.append(build(doc, part, events));
+  if (editing) {
+    editWithMouse(cardEl, card.ref, events);
+  } else {
+    cardEl.addEventListener("click", (e) => {
+      if (e.target === cardEl) events.send(card.ref, "mouseUp");
+    });
+    mouseMessages(cardEl, card.ref, events);
+    dropMessages(cardEl, card.ref, events);
+  }
+  for (const part of parts) {
+    const el = build(doc, part, events);
+    // An inert element takes no clicks or keys: the card gets them.
+    if (editing && !part.browse) el.inert = true;
+    cardEl.append(el);
+  }
   const [sx, sy] = (card.scroll ?? "0,0").split(",").map(Number);
   for (const box of selectedBoxes(parts)) {
     const ants = doc.createElement("div");
@@ -368,6 +379,60 @@ function buildCard(doc, card, parts, events) {
     cardEl.append(ants);
   }
   return cardEl;
+}
+
+/**
+ * Editing a card with the mouse (EDM-4): the engine decides what a press
+ * selects. A drag that starts where nothing is draws a box, and what it
+ * touches is selected on release.
+ */
+function editWithMouse(cardEl, ref, events) {
+  const doc = cardEl.ownerDocument;
+  cardEl.classList.add("xt-editing");
+  cardEl.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0 || e.target !== cardEl) return;
+    const [x, y] = cardPoint(cardEl, e);
+    const extend = e.shiftKey;
+    let last = e;
+    let box = null;
+    // The press redraws the card, so the box is on the page, not on it.
+    const draw = () => {
+      box ??= doc.body.appendChild(Object.assign(doc.createElement("div"), { className: "xt-edit-box" }));
+      Object.assign(box.style, {
+        left: `${Math.min(e.clientX, last.clientX)}px`,
+        top: `${Math.min(e.clientY, last.clientY)}px`,
+        width: `${Math.abs(last.clientX - e.clientX)}px`,
+        height: `${Math.abs(last.clientY - e.clientY)}px`,
+      });
+    };
+    let nothing = false;
+    let down = true;
+    const pressed = events.edit("press", ref, { x, y, extend }).then((hit) => {
+      nothing = hit === false;
+      if (nothing && down && last !== e) draw();
+    });
+    const move = (m) => {
+      last = m;
+      if (nothing) draw();
+    };
+    const end = async (up) => {
+      down = false;
+      removeEventListener("pointermove", move);
+      removeEventListener("pointerup", end);
+      removeEventListener("pointercancel", end);
+      box?.remove();
+      await pressed;
+      const [dx, dy] = [up.clientX - e.clientX, up.clientY - e.clientY];
+      // A click that slips a little is still a click.
+      if (up.type !== "pointerup" || !nothing || Math.hypot(dx, dy) < 4) return;
+      const [x2, y2] = [x + dx, y + dy];
+      const rect = { left: Math.min(x, x2), top: Math.min(y, y2), right: Math.max(x, x2), bottom: Math.max(y, y2) };
+      events.edit("box", ref, { ...rect, extend });
+    };
+    addEventListener("pointermove", move);
+    addEventListener("pointerup", end);
+    addEventListener("pointercancel", end);
+  });
 }
 
 /** The outlines of selected objects (SEL-8), in groups too. They are drawn
@@ -424,6 +489,7 @@ export function describeWindows(view) {
         iconic: isTrue(w.iconic),
         title: w.title ?? "",
         top: isTrue(w.top),
+        ...(isTrue(w.editing) ? { editing: true } : {}),
         content,
         titleHeight: title,
         box: {
@@ -1470,7 +1536,7 @@ function buildWindow(doc, w, events, screenSize) {
 
   frame.append(bar);
   if (w.menubar.length) frame.append(buildMenubar(doc, w, events));
-  const card = buildCard(doc, w.card, w.parts, events);
+  const card = buildCard(doc, w.card, w.parts, events, w.editing);
   frame.append(card);
   if (w.resizable) frame.append(resizeGrip(doc, frame, card, w, events));
   return frame;
@@ -1968,7 +2034,8 @@ export function syncEmbeds(container, events) {
       // It isn't inside the window, so it is cut off at the card here.
       clipPath: clipTo(r, [slot.closest(".xt-card"), frame]),
     });
-    item.el.inert = Boolean(frame.inert);
+    // Behind a modal window, or while its card is edited (EDM-3).
+    item.el.inert = Boolean(slot.closest("[inert]"));
   }
   for (const [ref, item] of live) {
     if (seen.has(ref)) continue;

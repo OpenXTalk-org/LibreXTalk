@@ -5,10 +5,12 @@ use std::time::Duration;
 use std::collections::HashMap;
 
 use crate::{
-    Array, DialogRequest, Host, HostReply, Interpreter, PartNode, Pending, Status, Value, XtError,
+    Array, DialogRequest, EditEvent, Host, HostReply, Interpreter, PartNode, Pending, Status,
+    Value, XtError,
 };
 
 mod colors;
+mod edit;
 mod files;
 mod language;
 mod objects;

@@ -91,6 +91,11 @@ export class BrowserHost {
     return this.engine.setPointer(x, y, down, click, extra);
   }
 
+  /** The person edits a card with the mouse (EDM-4): see XtEngine.edit. */
+  edit(op, ref, data) {
+    return this.engine.edit(op, ref, data, this.handlers());
+  }
+
   /** A click in a field's text, before character `index` (EVT-5). */
   setClickChar(ref, index) {
     return this.engine.setClickChar(ref, index);

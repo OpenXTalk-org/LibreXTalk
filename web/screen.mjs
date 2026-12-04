@@ -387,6 +387,12 @@ export class Screen {
     };
     return {
       send: (ref, message, args = []) => this.enqueue(() => this.host.sendEvent(ref, message, args)),
+      // Edit mode (EDM-4): whether something was under the pointer.
+      edit: async (op, ref, data) => {
+        let hit = null;
+        await this.enqueue(async () => (hit = await this.host.edit(op, ref, data)));
+        return hit;
+      },
       // What a player plays (PRT-11): a picked or written file as a blob.
       mediaUrl: (name) => (this.native?.has(name) ? this.native.mediaUrl(name) : this.library.mediaUrl(name)),
       focus: (ref) => this.enqueue(() => this.host.focusWindow(ref)),

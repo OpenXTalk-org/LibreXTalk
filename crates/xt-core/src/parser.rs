@@ -5274,6 +5274,8 @@ impl Parser {
                 | "dragsource"
                 | "dragdestination"
                 | "tool"
+                | "selectgroupedcontrols"
+                | "selectionmode"
                 | "stacksinuse"
                 | "clipboard"
                 | "frontscripts"
