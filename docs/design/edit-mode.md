@@ -3,7 +3,7 @@
 Status: **draft, 2026-12-04**, waiting for the maintainer.
 This is step 1 of the new IDE: select, move, and resize controls with the mouse.
 Later steps are the Tools palette, the property inspector with the Geometry pane, and the script editor.
-Sources: OXT-Beyond's Dictionary (`choose`, `tool`, `newTool`, `cantSelect`, `cantModify`, `lockLocation`, `grid`, `gridSize`, `selectionMode`, `selectGroupedControls`, `moveControl`, `resizeControl`).
+Sources: OXT-Beyond's Dictionary (`choose`, `tool`, `newTool`, `cantSelect`, `cantModify`, `lockLocation`, `grid`, `gridSize`, `selectionMode`, `selectGroupedControls`, `moveControl`, `resizeControl`, `editMode`, `points`).
 
 ## 1. What the person sees
 
@@ -46,6 +46,7 @@ Scripts can still take part, through the messages and properties below.
 | EDM-9 | A moved or resized control's geometry is worked out again (GEO-4). Otherwise it would jump back when the window is next resized. |
 | EDM-10 | `undo` takes back the last move, resize, or delete made in edit mode. One step at first. |
 | EDM-11 | The pointer tool needs user level 4 (Authoring), as in HyperCard. Everyone is at 6 unless a host lowers it. |
+| EDM-12 | `set the editMode of <graphic> to polygon` shows a handle at each of `the points`, and dragging one changes them (maintainer, 2026-12-04). It doesn't depend on the tool: the handles work in Browse too, and take the place of the graphic's usual mouse messages. |
 
 ## 5. Building it
 
@@ -55,14 +56,21 @@ Each step is a pull request that works by itself.
 2. **Move** (EDM-5, EDM-7 to EDM-9), with the arrow keys.
 3. **Resize** (EDM-6).
 4. **Delete and undo** (EDM-10).
-5. **The Tools palette**, an ordinary stack (`web/tools.xtstack.html`) that people can change. The test page opens it from a button; standalones don't include it.
+5. **Points** (EDM-12), with the handles of step 3.
+6. **The Tools palette**, an ordinary stack (`web/tools.xtstack.html`) that people can change. The test page opens it from a button; standalones don't include it.
 
 ## 6. To observe in OXT first
 
 - Which messages a control gets while the pointer tool is chosen. The Dictionary doesn't say; EDM-3 assumes none.
 - What Shift and Option do while dragging or resizing.
 - Whether `moveControl` goes to every selected control or only the one dragged.
+- Whether `editMode` `polygon` also works on lines and curves, what turns it off, and whether a message is sent after a point moves. The Dictionary doesn't say.
 
 ## 7. Not in this step
 
 Making new controls, alignment guides, copy and paste of controls, paint tools, and editing inside a group on its own (`editBackground`).
+
+Also later:
+
+- **The other values of `editMode`,** `fillgradient` and `strokegradient`: handles for a graphic's gradients.
+- **SVG in graphics** (maintainer's idea, 2026-12-04): a graphic could take an SVG path, and so stand in for OpenXTalk's SVG Path widgets. Imported ones are gray boxes today (OXT-13), but keep their kind and saved state (OXT-7), so they could become such graphics. To design then: the property's name, and whether `editMode` edits a path's curves.
