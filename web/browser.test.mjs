@@ -1018,6 +1018,35 @@ put ready
   await page.waitFor(`document.querySelector(".xt-card img")?.naturalWidth === 12`, { what: "the drawn SVG" });
 });
 
+test("with the pointer tool, clicks and drags select instead of using", { skip }, async () => {
+  // EDM-3, EDM-4
+  const page = await pageWith(`
+create button "A"
+set the rect of button "A" to "20,20,120,50"
+set the script of button "A" to "on mouseUp; put clicked; end mouseUp"
+create button "B"
+set the rect of button "B" to "140,20,240,50"
+set the script of this card to "on selectedObjectChanged; put the number of lines in the selectedObjects; end selectedObjectChanged"
+choose pointer tool
+put ready
+`);
+  await waitForMessage(page, "ready");
+  await page.click({ selector: ".xt-button", text: "A" });
+  await waitForMessage(page, "1");
+  await page.waitFor(`document.querySelectorAll(".xt-selected").length === 1`, { what: "the outline" });
+  // From an empty place, around both. The moves are real pointer events.
+  await page.eval(`(() => {
+    const card = document.querySelector(".xt-card");
+    const c = card.getBoundingClientRect();
+    const at = (type, x, y) => new PointerEvent(type, { bubbles: true, button: 0, buttons: 1, clientX: c.left + x, clientY: c.top + y });
+    card.dispatchEvent(at("pointerdown", 5, 5));
+    window.dispatchEvent(at("pointermove", 200, 60));
+    window.dispatchEvent(at("pointerup", 200, 60));
+  })()`);
+  await waitForMessage(page, "2");
+  assert.equal((await messages(page)).includes("clicked"), false);
+});
+
 test("a window with no decorations shows no title", { skip }, async () => {
   // A native app's own stack is drawn this way (STA-4).
   const page = await pageWith(`

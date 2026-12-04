@@ -545,6 +545,35 @@ impl Engine {
         }
     }
 
+    /// The person edits a card with the mouse (EDM-4): `{"ref", "op":
+    /// "press", "x", "y"}` or `{"ref", "op": "box", "left", "top", "right",
+    /// "bottom"}`, with `"extend": true` for Shift. Call `run` afterwards.
+    /// Answers `{"hit": true|false}`: whether something was there.
+    pub fn edit(&mut self, request: &str) -> String {
+        let result = parse_request(request).and_then(|r| {
+            let num = |k: &str| -> Result<f64, XtError> {
+                let n = field(&r, k)?.parse::<f64>();
+                n.map_err(|_| XtError::new(format!("The edit's {k} must be a number")))
+            };
+            let event = match field(&r, "op")?.as_str() {
+                "press" => xt_core::EditEvent::Press {
+                    x: num("x")?,
+                    y: num("y")?,
+                },
+                "box" => xt_core::EditEvent::Box {
+                    rect: [num("left")?, num("top")?, num("right")?, num("bottom")?],
+                },
+                other => return Err(XtError::new(format!("Unknown edit op {other}"))),
+            };
+            let extend = r.get("extend").is_some_and(|v| v.text() == "true");
+            self.interp.edit_event(&field(&r, "ref")?, event, extend)
+        });
+        match result {
+            Ok(hit) => self.answer("edited", Some(("hit", Json::Raw(hit.to_string())))),
+            Err(e) => self.error(&e),
+        }
+    }
+
     /// A click landed in a field's text (EVT-5): `{"ref", "char"}`, the
     /// character it came before, counted from 0.
     pub fn click_char(&mut self, request: &str) -> String {
@@ -889,6 +918,12 @@ pub extern "C" fn xt_drag() -> i32 {
 #[no_mangle]
 pub extern "C" fn xt_pointer() -> i32 {
     call(|engine, text| engine.pointer(text))
+}
+
+/// Editing a card with the mouse (EDM-4): see `Engine::edit`.
+#[no_mangle]
+pub extern "C" fn xt_edit() -> i32 {
+    call(|engine, text| engine.edit(text))
 }
 
 /// A click in a field's text: the input is `{"ref", "char"}` (EVT-5).

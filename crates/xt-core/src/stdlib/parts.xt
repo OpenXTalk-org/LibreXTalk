@@ -23,6 +23,8 @@ part stack plural stacks, windows synonyms window, wd
   -- HyperCard's way to refer to controls (OBJ-31): `field 1` is on the
   -- background, and `button 1` on the card.
   property HCAddressing default false type boolean
+  -- The person can't change it with the mouse (EDM-2).
+  property cantModify default false type boolean
   property cantDelete default false type boolean
   -- The name of the group of menu buttons that is this stack's menubar.
   property menubar default ""
@@ -39,10 +41,13 @@ part background plural backgrounds, bkgnds, bgs synonyms bkgnd, bg
   property rect default "0,0,100,100"
   property visible default true type boolean
   property toolTip default ""
+  -- The pointer tool uses it instead of selecting it (EDM-3).
+  property cantSelect default false type boolean
   property cantDelete default false type boolean
 end part
 
 part card plural cards, cds synonyms cd
+  property cantSelect default false type boolean
   property cantDelete default false type boolean
   property marked default false type boolean
 end part
@@ -52,6 +57,7 @@ part group plural groups, grps synonyms grp
   property visible default true type boolean
   -- Shown when the pointer rests on it (TIP-1).
   property toolTip default ""
+  property cantSelect default false type boolean
 end part
 
 part button plural buttons, btns synonyms btn
@@ -59,6 +65,7 @@ part button plural buttons, btns synonyms btn
   property visible default true type boolean
   -- Shown when the pointer rests on it (TIP-1).
   property toolTip default ""
+  property cantSelect default false type boolean
   property enabled default true type boolean
   property label default ""
   property style default "standard"
@@ -88,6 +95,7 @@ part field plural fields, flds synonyms fld
   property visible default true type boolean
   -- Shown when the pointer rests on it (TIP-1).
   property toolTip default ""
+  property cantSelect default false type boolean
   property enabled default true type boolean
   property text default ""
   -- On a background: whether every card has the same text (OBJ-32).
@@ -107,6 +115,7 @@ part scrollbar plural scrollbars, sbs synonyms sb
   property visible default true type boolean
   -- Shown when the pointer rests on it (TIP-1).
   property toolTip default ""
+  property cantSelect default false type boolean
   property enabled default true type boolean
   property orientation default "vertical"
   property startValue default 0
@@ -119,6 +128,7 @@ part image plural images, imgs synonyms img
   property visible default true type boolean
   -- Shown when the pointer rests on it (TIP-1).
   property toolTip default ""
+  property cantSelect default false type boolean
   property filename default ""
   -- The picture's bytes (PNG, JPEG, GIF, WebP, or SVG), kept in the stack
   -- (BIN-8), as LiveCode keeps an image's text.
@@ -130,6 +140,7 @@ part graphic plural graphics, grcs synonyms grc
   property visible default true type boolean
   -- Shown when the pointer rests on it (TIP-1).
   property toolTip default ""
+  property cantSelect default false type boolean
   -- rectangle, roundRect, oval, line, polygon, curve, or regular (GRC-1).
   property style default "rectangle"
   property lineSize default 1
@@ -152,6 +163,7 @@ part part plural parts, widgets, controls synonyms widget, control
   property visible default true type boolean
   -- Shown when the pointer rests on it (TIP-1).
   property toolTip default ""
+  property cantSelect default false type boolean
 end part
 
 -- Clips hold only their settings until clip data arrives.
