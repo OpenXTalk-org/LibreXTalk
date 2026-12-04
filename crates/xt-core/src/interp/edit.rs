@@ -5,12 +5,34 @@
 use super::*;
 use crate::objects::is_group;
 
-/// A press or a dragged box, in card coordinates.
-#[derive(Clone, Copy, Debug)]
+/// What the person does with the mouse, in card coordinates.
+#[derive(Clone, Debug)]
 pub enum EditEvent {
-    Press { x: f64, y: f64 },
-    Box { rect: [f64; 4] },
+    Press {
+        x: f64,
+        y: f64,
+    },
+    /// A box dragged from an empty place.
+    Box {
+        rect: [f64; 4],
+    },
+    /// What was pressed is dragged this far, with all that is selected.
+    Move {
+        dx: f64,
+        dy: f64,
+    },
+    /// A selected control's handle is dragged this far. The handle is named
+    /// for its sides: `nw`, `n`, `ne`, `e`, `se`, `s`, `sw`, `w`.
+    Resize {
+        control: String,
+        handle: String,
+        dx: f64,
+        dy: f64,
+    },
 }
+
+/// A control, and its rect before and after a change.
+type Place = (ObjId, [f64; 4], [f64; 4]);
 
 impl Interpreter {
     /// Does the person edit this stack in its window (EDM-1, EDM-2)?
@@ -65,9 +87,166 @@ impl Interpreter {
             && !self.cant_select(target)
     }
 
-    /// The person pressed or dragged a box on a card they edit (EDM-4).
-    /// `extend` (Shift) adds to the selection or takes out of it. Gives
-    /// whether something was there; if not, a drag makes a box.
+    /// Where a drag would put things if it ended now (EDM-5 to EDM-8), for
+    /// the backend to show: each control with its rect before and after.
+    /// `shift` keeps a resized control's proportions. Nothing changes yet.
+    pub fn edit_preview(
+        &self,
+        card: &str,
+        event: &EditEvent,
+        shift: bool,
+    ) -> Result<Vec<(String, String, String)>, XtError> {
+        let card = self.world.lookup_ref(card)?;
+        let places = self.places(card, event, shift).into_iter();
+        Ok(places
+            .filter_map(|(id, from, to)| {
+                Some((self.world.ref_string(id)?, rect_text(from), rect_text(to)))
+            })
+            .collect())
+    }
+
+    fn places(&self, card: ObjId, event: &EditEvent, shift: bool) -> Vec<Place> {
+        // Multiples of the gridSize, unless the grid is off (EDM-7).
+        let grid = match self.hints.get("grid").map(String::as_str) {
+            Some("false") => 1.0,
+            _ => self
+                .hints
+                .get("gridsize")
+                .and_then(|n| n.parse().ok())
+                .unwrap_or(2.0),
+        };
+        let snap = |n: f64| (n / grid).round() * grid;
+        let stack = self.world.stack_of(card);
+        match event {
+            EditEvent::Move { dx, dy } => {
+                let dragged = self.edit_pressed.and_then(|id| self.rect_of(id));
+                let Some([left, top, ..]) = dragged else {
+                    return Vec::new();
+                };
+                // The grid counts for what is dragged; the rest keep their
+                // distance from it, as in OpenXTalk.
+                let (dx, dy) = (snap(left + dx) - left, snap(top + dy) - top);
+                let selected = self.world.selected.iter().copied();
+                selected
+                    .filter(|id| self.world.stack_of(*id) == stack)
+                    .filter(|id| !self.is_on(*id, "lockLocation"))
+                    .filter_map(|id| {
+                        let [l, t, r, b] = self.rect_of(id)?;
+                        Some((id, [l, t, r, b], [l + dx, t + dy, r + dx, b + dy]))
+                    })
+                    .collect()
+            }
+            EditEvent::Resize {
+                control,
+                handle,
+                dx,
+                dy,
+            } => {
+                let found = self.world.lookup_ref(control).ok();
+                let found = found.filter(|id| !self.is_on(*id, "lockLocation"));
+                let Some((id, from)) = found.and_then(|id| Some((id, self.rect_of(id)?))) else {
+                    return Vec::new();
+                };
+                let [l, t, r, b] = from;
+                let (width, height) = (r - l, b - t);
+                let across = handle.contains(['e', 'w']);
+                let down = handle.contains(['n', 's']);
+                let side = |towards: char| if handle.contains(towards) { -1.0 } else { 1.0 };
+                // A side can't go past the one across from it.
+                let mut w = (width + dx * side('w')).max(0.0);
+                let mut h = (height + dy * side('n')).max(0.0);
+                if shift && across && down && width > 0.0 && height > 0.0 {
+                    let scale = (w / width).min(h / height);
+                    (w, h) = ((width * scale).round(), (height * scale).round());
+                } else {
+                    (w, h) = (snap(w), snap(h));
+                }
+                let (w, h) = (
+                    if across { w } else { width },
+                    if down { h } else { height },
+                );
+                let (l, r) = if handle.contains('w') {
+                    (r - w, r)
+                } else {
+                    (l, l + w)
+                };
+                let (t, b) = if handle.contains('n') {
+                    (b - h, b)
+                } else {
+                    (t, t + h)
+                };
+                vec![(id, from, [l, t, r, b])]
+            }
+            EditEvent::Press { .. } | EditEvent::Box { .. } => Vec::new(),
+        }
+    }
+
+    /// Put controls in their new places. `message` goes to the one the
+    /// person dragged, and the rest only move, as in OpenXTalk. Then the
+    /// geometry settings take the places as they are now (EDM-9).
+    fn place(
+        &mut self,
+        card: ObjId,
+        places: Vec<Place>,
+        dragged: Option<ObjId>,
+        message: &str,
+    ) -> Result<(), XtError> {
+        let changed: Vec<Place> = places.into_iter().filter(|p| p.1 != p.2).collect();
+        let mut moved = Vec::new();
+        for (id, _, to) in &changed {
+            self.world.set_prop(*id, "rect", &rect_text(*to))?;
+            moved.extend(self.world.name_form(*id, "long id"));
+        }
+        if moved.is_empty() {
+            return Ok(());
+        }
+        // The last one sent runs first: the geometry comes after whatever a
+        // handler for the message does.
+        let depth = self.frames.len();
+        let moved = vec![Value::from(moved.join("\n"))];
+        self.send_message_args(card, "xtEdited", moved, true)?;
+        self.run_in_stack(self.world.stack_of(card), depth);
+        let dragged = dragged.filter(|id| changed.iter().any(|p| p.0 == *id));
+        if let Some(id) = dragged.filter(|_| !message.is_empty() && !self.lock_messages) {
+            let depth = self.frames.len();
+            self.send_message(id, message, true)?;
+            self.run_in_stack(self.world.stack_of(card), depth);
+        }
+        Ok(())
+    }
+
+    /// An arrow key moves what is selected by a pixel (EDM-7, EDM-8): off
+    /// the grid, locked or not, and with no message.
+    pub(super) fn nudge(&mut self, card: ObjId, arrow: &str) -> Result<(), XtError> {
+        let (dx, dy) = match arrow {
+            "left" => (-1.0, 0.0),
+            "right" => (1.0, 0.0),
+            "up" => (0.0, -1.0),
+            "down" => (0.0, 1.0),
+            _ => return Ok(()),
+        };
+        let stack = self.world.stack_of(card);
+        let selected = self.world.selected.iter().copied();
+        let places = selected
+            .filter(|id| self.world.stack_of(*id) == stack)
+            .filter_map(|id| {
+                let [l, t, r, b] = self.rect_of(id)?;
+                Some((id, [l, t, r, b], [l + dx, t + dy, r + dx, b + dy]))
+            })
+            .collect();
+        self.place(card, places, None, "")
+    }
+
+    fn rect_of(&self, id: ObjId) -> Option<[f64; 4]> {
+        let rect = self.world.get_prop(id, "rect").ok()?;
+        let sides: Vec<f64> = rect.split(',').flat_map(|n| n.trim().parse()).collect();
+        sides.try_into().ok()
+    }
+
+    /// The person did something with the mouse on a card they edit (EDM-4 to
+    /// EDM-6). `extend` (Shift) adds to the selection or takes out of it, or
+    /// keeps a resized control's proportions. Gives whether something was
+    /// there; if not, a drag makes a box.
     pub fn edit_event(
         &mut self,
         card: &str,
@@ -83,6 +262,18 @@ impl Interpreter {
         if !self.is_editing(stack) {
             return Ok(false);
         }
+        if let EditEvent::Move { .. } | EditEvent::Resize { .. } = event {
+            let places = self.places(card, &event, extend);
+            let (dragged, message) = match &event {
+                EditEvent::Resize { control, .. } => {
+                    (self.world.lookup_ref(control).ok(), "resizeControl")
+                }
+                _ => (self.edit_pressed, "moveControl"),
+            };
+            let found = !places.is_empty();
+            self.place(card, places, dragged, message)?;
+            return Ok(found);
+        }
         let before = self.world.selected.clone();
         let mut chosen = if extend { before.clone() } else { Vec::new() };
         let controls = self.selectable(stack, card);
@@ -92,6 +283,7 @@ impl Interpreter {
                     .into_iter()
                     .rev()
                     .find(|(_, [l, t, r, b])| (*l..*r).contains(&x) && (*t..*b).contains(&y));
+                self.edit_pressed = hit.map(|(id, _)| id);
                 match hit {
                     Some((id, _)) if extend && before.contains(&id) => {
                         chosen.retain(|c| *c != id);
@@ -119,6 +311,8 @@ impl Interpreter {
                 }
                 !chosen.is_empty()
             }
+            // Done above.
+            EditEvent::Move { .. } | EditEvent::Resize { .. } => false,
         };
         if chosen != before {
             self.selection = None;
@@ -166,11 +360,13 @@ impl Interpreter {
                 self.add_selectable(id, menubar, out);
                 continue;
             }
-            let rect = self.world.get_prop(id, "rect").unwrap_or_default();
-            let sides: Vec<f64> = rect.split(',').flat_map(|n| n.trim().parse()).collect();
-            if let Ok(sides) = <[f64; 4]>::try_from(sides) {
-                out.push((id, sides));
+            if let Some(rect) = self.rect_of(id) {
+                out.push((id, rect));
             }
         }
     }
+}
+
+fn rect_text(rect: [f64; 4]) -> String {
+    rect.map(format_number).join(",")
 }

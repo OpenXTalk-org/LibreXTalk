@@ -5274,6 +5274,8 @@ impl Parser {
                 | "dragsource"
                 | "dragdestination"
                 | "tool"
+                | "grid"
+                | "gridsize"
                 | "selectgroupedcontrols"
                 | "selectionmode"
                 | "stacksinuse"

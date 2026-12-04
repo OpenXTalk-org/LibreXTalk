@@ -96,6 +96,11 @@ export class BrowserHost {
     return this.engine.edit(op, ref, data, this.handlers());
   }
 
+  /** Where a drag would put things (EDM-5): see XtEngine.editPreview. */
+  editPreview(op, ref, data) {
+    return this.engine.editPreview(op, ref, data);
+  }
+
   /** A click in a field's text, before character `index` (EVT-5). */
   setClickChar(ref, index) {
     return this.engine.setClickChar(ref, index);

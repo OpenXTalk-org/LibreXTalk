@@ -48,6 +48,7 @@ libreXTalk is a clean-room implementation: it is written from published document
 | The same test stack resized in OpenXTalk Beyond with its other geometry settings changed, 2026-12-04 | What `dontClipText`, `showHScroll`, `showVScroll`, and the edge limits do | **Observation** (rule 1) (GEO-5, GEO-6) |
 | `the screenRect` and its forms, `the screenLoc`, and the corner properties run in OpenXTalk Beyond, and their Dictionary entries, 2026-12-04 | What they give, and what setting a corner does | **Observation** (rule 1) (WIN-4, OBJ-40) |
 | `the formattedRect` of cards and groups and `the effective rect` run in OpenXTalk Beyond, and their Dictionary entries, 2026-12-04 | What they give | **Observation** (rule 1) (MSR-2, WIN-16) |
+| Two buttons of a test stack dragged by script with the pointer tool in OpenXTalk Beyond, 2026-12-04 | Where they went, and which messages were sent | **Observation** (rule 1) (EDM-3 to EDM-8) |
 | OpenXTalk Beyond's Dictionary entries on tools, selecting, the grid, and a graphic's points and `editMode`, 2026-12-04 | How editing with the mouse behaves | Docs only (EDM) |
 | OpenXTalk Beyond's Dictionary entries on `mark`, `unmark`, and the scrollbar properties, 2026-12-04 | What they do | Docs only (MRK-3, MRK-4, SCL) |
 | OpenXTalk Beyond's Dictionary entries on `insert script`, `remove script`, `frontScripts`, `backScripts`, `start using`, 2026-12-04 | The order of the message path | Docs only (LIB-8) |

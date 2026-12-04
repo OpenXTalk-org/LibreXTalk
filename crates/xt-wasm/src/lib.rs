@@ -549,6 +549,11 @@ impl Engine {
     /// "press", "x", "y"}` or `{"ref", "op": "box", "left", "top", "right",
     /// "bottom"}`, with `"extend": true` for Shift. Call `run` afterwards.
     /// Answers `{"hit": true|false}`: whether something was there.
+    ///
+    /// Dragging (EDM-5, EDM-6): `"op": "move"` with `"dx", "dy"`, or
+    /// `"resize"` with those, `"control"`, and `"handle"`. With `"preview":
+    /// true` nothing changes, and the answer is `{"places": [[ref, rect
+    /// before, rect after], ...]}`.
     pub fn edit(&mut self, request: &str) -> String {
         let result = parse_request(request).and_then(|r| {
             let num = |k: &str| -> Result<f64, XtError> {
@@ -563,13 +568,38 @@ impl Engine {
                 "box" => xt_core::EditEvent::Box {
                     rect: [num("left")?, num("top")?, num("right")?, num("bottom")?],
                 },
+                "move" => xt_core::EditEvent::Move {
+                    dx: num("dx")?,
+                    dy: num("dy")?,
+                },
+                "resize" => xt_core::EditEvent::Resize {
+                    control: field(&r, "control")?,
+                    handle: field(&r, "handle")?,
+                    dx: num("dx")?,
+                    dy: num("dy")?,
+                },
                 other => return Err(XtError::new(format!("Unknown edit op {other}"))),
             };
-            let extend = r.get("extend").is_some_and(|v| v.text() == "true");
-            self.interp.edit_event(&field(&r, "ref")?, event, extend)
+            let yes = |k: &str| r.get(k).is_some_and(|v| v.text() == "true");
+            let card = field(&r, "ref")?;
+            if yes("preview") {
+                let places = self.interp.edit_preview(&card, &event, yes("extend"))?;
+                let places: Vec<Value> = places
+                    .into_iter()
+                    .map(|(control, from, to)| {
+                        let place = [control, from, to].map(Value::from);
+                        Value::from(xt_core::Array::from_list(place.to_vec()))
+                    })
+                    .collect();
+                let places = Value::from(xt_core::Array::from_list(places));
+                let json = xt_core::json::to_json(&places, xt_core::json::Layout::Minified, None);
+                return Ok(("places", json));
+            }
+            let hit = self.interp.edit_event(&card, event, yes("extend"))?;
+            Ok(("hit", hit.to_string()))
         });
         match result {
-            Ok(hit) => self.answer("edited", Some(("hit", Json::Raw(hit.to_string())))),
+            Ok((key, json)) => self.answer("edited", Some((key, Json::Raw(json)))),
             Err(e) => self.error(&e),
         }
     }

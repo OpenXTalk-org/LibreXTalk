@@ -1,6 +1,6 @@
 # Edit mode (design)
 
-Status: **agreed, 2026-12-04** (maintainer). Steps 1 and 2 of section 5 are built, without the handles, which come with resizing.
+Status: **agreed, 2026-12-04** (maintainer). Steps 1 to 4 of section 5 are built.
 This is step 1 of the new IDE: select, move, and resize controls with the mouse.
 Later steps are the Tools palette, the property inspector with the Geometry pane, and the script editor.
 Sources: OXT-Beyond's Dictionary (`choose`, `tool`, `newTool`, `cantSelect`, `cantModify`, `lockLocation`, `grid`, `gridSize`, `selectionMode`, `selectGroupedControls`, `moveControl`, `resizeControl`, `editMode`, `points`).
@@ -23,11 +23,11 @@ Sources: OXT-Beyond's Dictionary (`choose`, `tool`, `newTool`, `cantSelect`, `ca
 
 ## 3. Who does what (decided, maintainer 2026-12-04)
 
-The engine decides what a press, a drag, and a release do. While a control is dragged, the page only moves it on the screen; on release, the engine sets its final place.
+The engine decides what a press, a drag, and a release do. While a control is dragged, the page only moves it on the screen, where the engine says it would go (`edit_preview`); on release, the engine sets its final place.
 
 - **Why:** every backend gets edit mode, and `cargo test` can check what it does without a browser. Windows are already dragged this way.
 - **Why not redraw during the drag:** the page builds its windows again whenever the view changes. That would be slow, and would remove the control from under the pointer. Scripts lose nothing, since `moveControl` is sent only at the end.
-- **Cost:** each backend needs a small drag preview of its own, which snaps to the grid as the engine will.
+- **Cost:** each backend needs a small drag preview of its own. The grid and the other rules stay in the engine.
 
 Scripts can still take part, through the messages and properties below.
 
@@ -39,8 +39,8 @@ Scripts can still take part, through the messages and properties below.
 | EDM-2 | A window is editable when its mode is `toplevel` and its `cantModify` is false. Palettes and dialogs always browse, so the IDE's own palettes keep working. |
 | EDM-3 | In edit mode a control gets no mouse, key, or field messages from the person, and players and web pages don't react. A control whose `cantSelect` is true, or whose group's or card's is, acts as in Browse. |
 | EDM-4 | Selecting: click, Shift-click, and a dragged box, which follows `the selectionMode`. A click in a group selects the group, unless `the selectGroupedControls` is true. |
-| EDM-5 | Moving: all selected controls move together. `moveControl` is sent to each after the release. |
-| EDM-6 | Resizing with a handle. `resizeControl` is sent after the release. |
+| EDM-5 | Moving: all selected controls move together. `moveControl` is sent after the release, to the one dragged. |
+| EDM-6 | Resizing with a handle. Shift keeps the proportions. `resizeControl` is sent after the release. |
 | EDM-7 | `the grid` and `the gridSize` (true and 2 at first) apply to the mouse, not to the arrow keys or scripts. |
 | EDM-8 | `lockLocation` stops the mouse from moving or resizing a control. The arrow keys and scripts still can. |
 | EDM-9 | The geometry of a moved or resized control, and of controls attached to it, is worked out again. Otherwise they would jump back when the window is next resized. The other controls keep theirs: `revCacheGeometry` (GEO-4) does the whole card, and would save the wrong distances for a control that is at a limit. |
@@ -59,12 +59,18 @@ Each step is a pull request that works by itself.
 5. **Delete and undo** (EDM-10).
 6. **Points** (EDM-12), with the handles of step 4.
 
-## 6. To observe in OXT first
+## 6. Observed in OXT
 
-- Which messages a control gets while the pointer tool is chosen. The Dictionary doesn't say; EDM-3 assumes none.
-- What Shift and Option do while dragging or resizing.
-- Whether `moveControl` goes to every selected control or only the one dragged.
-- Whether `editMode` `polygon` also works on lines and curves, what turns it off, and whether a message is sent after a point moves. The Dictionary doesn't say.
+With scripted drags in OXT-Beyond, 2026-12-04:
+
+- No `mouseDown` or `mouseUp` while the pointer tool is chosen, and choosing Browse lets go of the selection.
+- Dragging moves all that is selected, by the same amount, snapped for the one dragged. Only that one gets `moveControl`.
+- A locked control stays, and the others still move, even when the locked one is dragged.
+- An arrow key moves by one pixel, with no message.
+- Shift while resizing keeps the proportions, and Option makes a square. Option while moving drags a copy. Option isn't built.
+- Resizing didn't snap to the grid there, though the Dictionary says it does. Ours follows the Dictionary.
+
+Still to observe: whether `editMode` `polygon` also works on lines and curves, what turns it off, and whether a message is sent after a point moves. The Dictionary doesn't say.
 
 ## 7. Not in this step
 

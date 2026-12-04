@@ -32,21 +32,45 @@ end revUpdateGeometry
 on revCacheGeometry
   put the long id of this card into tCard
   repeat for each line tLine in xtGeometryControls(tCard)
-    put item 2 to -1 of tLine into tObj
-    put the cREVGeometry of tObj into g
-    put the rect of tObj into r
-    repeat for each item tPiece in "moveH,moveV,scaleLeft,scaleTop,scaleRight,scaleBottom"
-      put xtGeometryFrom(g, tPiece, tCard) into tFrom
-      if tFrom is empty then next repeat
-      put xtGeometryPlace(r, tPiece) - tFrom into tDistance
-      if g["Master," & tPiece & "Absolute"] is not true then
-        put tDistance / xtGeometrySize(tPiece, tCard) into tDistance
-      end if
-      put tDistance into g["Master," & tPiece & "Distance"]
-    end repeat
-    set the cREVGeometry of tObj to g
+    xtGeometryKeep item 2 to -1 of tLine, tCard
   end repeat
 end revCacheGeometry
+
+-- The person moved or resized these controls (EDM-9), one long id a line.
+-- Only they and the controls attached to them are measured again: another may
+-- be at a limit now, which isn't where it belongs.
+on xtEdited pMoved
+  put the long id of this card into tCard
+  repeat for each line tObj in pMoved
+    put the cREVGeneral of tObj into tGeneral
+    if tGeneral is an array then put tGeneral["revUniqueID"] & return after tIds
+  end repeat
+  repeat for each line tLine in xtGeometryControls(tCard)
+    put item 2 to -1 of tLine into tObj
+    put tObj is among the lines of pMoved into tKeep
+    put the cREVGeometry of tObj into g
+    repeat for each item tPiece in "moveH,moveV,scaleLeft,scaleTop,scaleRight,scaleBottom"
+      put g["Master," & tPiece & "ObjectRef"] into tRef
+      if tRef is not empty and tRef is among the lines of tIds then put true into tKeep
+    end repeat
+    if tKeep then xtGeometryKeep tObj, tCard
+  end repeat
+end xtEdited
+
+on xtGeometryKeep pObj, pCard
+  put the cREVGeometry of pObj into g
+  put the rect of pObj into r
+  repeat for each item tPiece in "moveH,moveV,scaleLeft,scaleTop,scaleRight,scaleBottom"
+    put xtGeometryFrom(g, tPiece, pCard) into tFrom
+    if tFrom is empty then next repeat
+    put xtGeometryPlace(r, tPiece) - tFrom into tDistance
+    if g["Master," & tPiece & "Absolute"] is not true then
+      put tDistance / xtGeometrySize(tPiece, pCard) into tDistance
+    end if
+    put tDistance into g["Master," & tPiece & "Distance"]
+  end repeat
+  set the cREVGeometry of pObj to g
+end xtGeometryKeep
 
 -- The card a message was sent to, or the one showing.
 function xtGeometryCard pTarget

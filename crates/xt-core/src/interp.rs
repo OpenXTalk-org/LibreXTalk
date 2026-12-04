@@ -1125,6 +1125,8 @@ pub struct Interpreter {
     mouse_over: Option<ObjId>,
     /// A click since the running event began (`the mouseClick`, EVT-4).
     mouse_clicked: bool,
+    /// What the person pressed last in edit mode, to drag (EDM-5).
+    edit_pressed: Option<ObjId>,
     /// Where the last click landed in a field's text: the field and the
     /// character, counted from 0 (EVT-5).
     click_char: Option<(ObjId, usize)>,
@@ -1227,6 +1229,7 @@ impl Interpreter {
             screen_mouse_loc: (0, 0),
             mouse_over: None,
             mouse_clicked: false,
+            edit_pressed: None,
             click_char: None,
             selection: None,
             selection_seq: 0,
@@ -1549,6 +1552,12 @@ impl Interpreter {
                 "tool" => {
                     let v = self.tool.clone();
                     self.push(v);
+                }
+                // What dragged controls snap to (EDM-7).
+                "grid" | "gridsize" => {
+                    let first = if name == "grid" { "true" } else { "2" };
+                    let v = self.hints.get(name.as_str()).cloned();
+                    self.push(v.unwrap_or_else(|| first.to_string()));
                 }
                 // How the mouse selects in edit mode (EDM-4).
                 "selectgroupedcontrols" | "selectionmode" => {
@@ -1927,7 +1936,19 @@ impl Interpreter {
                     }
                 } else if name == "tool" {
                     self.choose_tool(value.text(), host)?;
-                } else if name == "selectgroupedcontrols" || name == "selectionmode" {
+                } else if name == "gridsize" {
+                    let size = value.text().trim().parse::<u32>().ok();
+                    let size = size.filter(|n| *n > 0).ok_or_else(|| {
+                        XtError::new(format!(
+                            "The gridSize is a whole number above 0, not \"{}\"",
+                            value.text()
+                        ))
+                    })?;
+                    self.hints.insert(name.clone(), size.to_string());
+                } else if matches!(
+                    name.as_str(),
+                    "grid" | "selectgroupedcontrols" | "selectionmode"
+                ) {
                     let choices = if name == "selectionmode" {
                         ["intersect", "surround"]
                     } else {
@@ -5717,6 +5738,10 @@ impl Interpreter {
         self.passed_out = None;
         self.last_event = Some((message.to_lowercase(), found));
         if held_back {
+            if message.eq_ignore_ascii_case("arrowKey") {
+                let arrow = args.first().map(|a| a.to_lowercase()).unwrap_or_default();
+                return self.nudge(target, &arrow);
+            }
             return Ok(());
         }
         let args = args.into_iter().map(Value::from).collect();

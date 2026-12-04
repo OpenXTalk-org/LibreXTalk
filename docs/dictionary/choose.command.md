@@ -4,7 +4,7 @@ type: command
 layer: engine
 status: partial
 synonyms: tool
-rules: TL-1, EDM-1 to EDM-4, EDM-11
+rules: TL-1, EDM-1 to EDM-9, EDM-11
 compat: HyperCard, LiveCode
 platforms: all
 ---
@@ -22,7 +22,7 @@ set the tool to <name>
 
 ## Description
 
-With the pointer tool, the mouse selects controls instead of using them: click one, Shift-click more, or drag a box around them. Palettes and dialogs still work as usual. Moving and resizing with the mouse come next. Other tools are only remembered. Choosing another tool sends `newTool`. Tools other than browse need user level 4.
+With the pointer tool, the mouse selects controls instead of using them: click one, Shift-click more, or drag a box around them. Drag what is selected to move it, or a handle to resize it (with Shift, in proportion); the arrow keys move it by a pixel. Palettes and dialogs still work as usual. Other tools are only remembered. Choosing another tool sends `newTool`. Tools other than browse need user level 4.
 
 ## Examples
 

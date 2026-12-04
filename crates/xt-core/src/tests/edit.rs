@@ -46,7 +46,7 @@ fn edit(setup: &str, events: &[(EditEvent, bool)]) -> (Vec<String>, Vec<bool>) {
         .unwrap();
     let mut hits = Vec::new();
     for (event, extend) in events {
-        hits.push(interp.edit_event(CARD_REF, *event, *extend).unwrap());
+        hits.push(interp.edit_event(CARD_REF, event.clone(), *extend).unwrap());
         interp.run_to_end(&mut host).unwrap();
     }
     (host.out, hits)
@@ -145,4 +145,173 @@ choose pointer tool
     let err = interp.run_source(src, &mut host).unwrap_err();
     assert!(err.message.contains("user level 4"), "{}", err.message);
     assert_eq!(host.out, vec!["0", "browse tool"]);
+}
+
+/// `A` is pressed, and then this happens with it; gives the rects of A and B,
+/// and what the script said.
+fn after(setup: &str, events: &[(EditEvent, bool)]) -> Vec<String> {
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    let tell = r#"
+set the script of this stack to "on moveControl; put moved && the short name of the target; end moveControl" & return & "on resizeControl; put resized && the short name of the target; end resizeControl"
+set the script of this card to empty
+"#;
+    interp
+        .run_source(&format!("{CARD}{tell}{setup}"), &mut host)
+        .unwrap();
+    for (event, shift) in events {
+        interp.edit_event(CARD_REF, event.clone(), *shift).unwrap();
+        interp.run_to_end(&mut host).unwrap();
+    }
+    let show = "put the rect of button \"A\"\nput the rect of button \"B\"";
+    interp.run_source(show, &mut host).unwrap();
+    host.out
+}
+
+fn moved(dx: f64, dy: f64) -> (EditEvent, bool) {
+    (EditEvent::Move { dx, dy }, false)
+}
+
+fn resized(handle: &str, dx: f64, dy: f64, shift: bool) -> (EditEvent, bool) {
+    let control = "button id 3 of stack id 1".to_string();
+    let handle = handle.to_string();
+    let event = EditEvent::Resize {
+        control,
+        handle,
+        dx,
+        dy,
+    };
+    (event, shift)
+}
+
+#[test]
+fn a_drag_moves_all_that_is_selected() {
+    // EDM-5, EDM-7: the grid counts for the one dragged, which alone gets
+    // moveControl, as observed in OpenXTalk.
+    let a = (press(20.0, 20.0), false);
+    let both = [a.clone(), (press(120.0, 20.0), true), a.clone()];
+    let mut events = both.to_vec();
+    events.push(moved(14.0, 3.0));
+    assert_eq!(
+        after("set the gridSize to 10", &events),
+        vec!["moved A", "20,10,70,40", "110,10,170,40"]
+    );
+    assert_eq!(
+        after("set the grid to false", &events),
+        vec!["moved A", "24,13,74,43", "114,13,174,43"]
+    );
+    // EDM-8: a locked one stays, and the others still move.
+    let locked = "set the grid to false\nset the lockLocation of button \"A\" to true";
+    assert_eq!(after(locked, &events), vec!["10,10,60,40", "114,13,174,43"]);
+    // Dragged nowhere: nothing happened.
+    assert_eq!(after("", &[a, moved(0.0, 0.0)]).len(), 2);
+}
+
+#[test]
+fn handles_resize_a_control() {
+    // EDM-6: A is 50 by 30.
+    let first = |setup: &str, event| after(setup, &[event])[..2].to_vec();
+    let free = "set the grid to false";
+    assert_eq!(
+        first(free, resized("se", 23.0, 11.0, false)),
+        vec!["resized A", "10,10,83,51"]
+    );
+    assert_eq!(
+        first(free, resized("nw", -5.0, 4.0, false))[1],
+        "5,14,60,40"
+    );
+    // A side handle changes only its side.
+    assert_eq!(first(free, resized("e", 7.0, 9.0, false))[1], "10,10,67,40");
+    // Never past the other side.
+    assert_eq!(
+        first(free, resized("se", -90.0, -90.0, false))[1],
+        "10,10,10,10"
+    );
+    // Shift keeps the proportions.
+    assert_eq!(
+        first(free, resized("se", 50.0, 15.0, true))[1],
+        "10,10,85,55"
+    );
+    // EDM-7: sizes are multiples of the gridSize.
+    assert_eq!(
+        first("set the gridSize to 10", resized("se", 14.0, 6.0, false))[1],
+        "10,10,70,50"
+    );
+}
+
+#[test]
+fn a_preview_changes_nothing() {
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    interp.run_source(CARD, &mut host).unwrap();
+    interp
+        .edit_event(CARD_REF, press(20.0, 20.0), false)
+        .unwrap();
+    interp.run_to_end(&mut host).unwrap();
+    let (event, _) = moved(30.0, 0.0);
+    let shown = interp.edit_preview(CARD_REF, &event, false).unwrap();
+    let place = |s: &str| s.to_string();
+    assert_eq!(
+        shown,
+        vec![(
+            place("button id 3 of stack id 1"),
+            place("10,10,60,40"),
+            place("40,10,90,40")
+        )]
+    );
+    host.out.clear();
+    interp
+        .run_source("put the rect of button \"A\"", &mut host)
+        .unwrap();
+    assert_eq!(host.out, vec!["10,10,60,40"]);
+}
+
+#[test]
+fn arrow_keys_move_by_a_pixel() {
+    // EDM-7, EDM-8: off the grid, and locked or not.
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    let setup = "select button \"A\"\nset the lockLocation of button \"A\" to true";
+    interp
+        .run_source(&format!("{CARD}{setup}"), &mut host)
+        .unwrap();
+    for arrow in ["right", "right", "down"] {
+        interp
+            .send_event_with(CARD_REF, "arrowKey", vec![arrow.to_string()])
+            .unwrap();
+        interp.run_to_end(&mut host).unwrap();
+    }
+    host.out.clear();
+    interp
+        .run_source("put the rect of button \"A\"", &mut host)
+        .unwrap();
+    assert_eq!(host.out, vec!["12,11,62,41"]);
+}
+
+#[test]
+fn a_moved_control_keeps_its_new_place_when_the_window_changes() {
+    // EDM-9: A keeps its distance from the right edge, wherever it is put.
+    let setup = r#"
+set the grid to false
+put true into g["Master"]
+put true into g["Master,moveH"]
+put true into g["Master,moveHAbsolute"]
+put "card" into g["Master,moveHObjectRef"]
+put "right" into g["Master,moveHObjectSide"]
+put 35 - the width of this stack into g["Master,moveHDistance"]
+set the cREVGeometry of button "A" to g
+"#;
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    interp
+        .run_source(&format!("{CARD}{setup}"), &mut host)
+        .unwrap();
+    for (event, _) in [(press(20.0, 20.0), false), moved(40.0, 0.0)] {
+        interp.edit_event(CARD_REF, event, false).unwrap();
+        interp.run_to_end(&mut host).unwrap();
+    }
+    host.out.clear();
+    let wider = "set the width of this stack to the width of this stack + 100\nput the rect of button \"A\"";
+    interp.run_source(wider, &mut host).unwrap();
+    assert_eq!(host.out, vec!["150,10,200,40"]);
 }

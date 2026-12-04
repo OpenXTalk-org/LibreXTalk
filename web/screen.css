@@ -115,7 +115,17 @@ button:disabled { opacity: .5; cursor: default; }
   --across: linear-gradient(90deg, #000 50%, #fff 50%); --down: linear-gradient(#000 50%, #fff 50%);
   background: var(--across) 0 0 / 8px 1px repeat-x, var(--across) 0 100% / 8px 1px repeat-x,
     var(--down) 0 0 / 1px 8px repeat-y, var(--down) 100% 0 / 1px 8px repeat-y; }
-/* Edit mode (EDM-4): the box a drag draws. */
+/* Edit mode: the handles (EDM-6), and the box a drag draws (EDM-4). */
+.xt-handle { position: absolute; width: 8px; height: 8px; box-sizing: border-box; pointer-events: auto;
+  background: #fff; border: 1px solid #2f6fde; transform: translate(-50%, -50%); }
+.xt-handle-nw { left: 0; top: 0; cursor: nwse-resize; }
+.xt-handle-n { left: 50%; top: 0; cursor: ns-resize; }
+.xt-handle-ne { left: 100%; top: 0; cursor: nesw-resize; }
+.xt-handle-e { left: 100%; top: 50%; cursor: ew-resize; }
+.xt-handle-se { left: 100%; top: 100%; cursor: nwse-resize; }
+.xt-handle-s { left: 50%; top: 100%; cursor: ns-resize; }
+.xt-handle-sw { left: 0; top: 100%; cursor: nesw-resize; }
+.xt-handle-w { left: 0; top: 50%; cursor: ew-resize; }
 .xt-editing { user-select: none; -webkit-user-select: none; cursor: default; }
 .xt-edit-box { position: fixed; z-index: 2147483647; box-sizing: border-box; pointer-events: none;
   border: 1px solid #2f6fde; background: rgb(47 111 222 / .12); }

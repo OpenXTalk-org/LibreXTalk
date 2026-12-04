@@ -208,6 +208,16 @@ export class XtEngine {
     return hit === true;
   }
 
+  /**
+   * Where a drag would put things now (EDM-5, EDM-6): op "move" with dx and
+   * dy, or "resize" with those, control, and handle. Changes nothing. Answers
+   * [reference, rect before, rect after] for each control.
+   */
+  editPreview(op, ref, data) {
+    const answer = this.#call("xt_edit", JSON.stringify({ op, ref, ...data, preview: true }));
+    return Object.values(answer.places ?? {}).map((p) => Object.values(p));
+  }
+
   /** A click landed in a field's text, before character `index` (EVT-5). */
   setClickChar(ref, index) {
     return this.#call("xt_click_char", JSON.stringify({ ref, char: index }));

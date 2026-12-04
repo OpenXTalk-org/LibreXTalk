@@ -4,7 +4,7 @@ type: command
 layer: standard library
 status: built
 synonyms:
-helpers: xtUpdateGeometry, xtGeometryCard, xtGeometryControls, xtGeometryTo, xtGeometryFrom, xtGeometryNamed, xtGeometrySize, xtGeometryPlace, xtGeometryLimit, xtGeometryFit, xtGeometryText, xtGeometryStay
+helpers: xtUpdateGeometry, xtGeometryCard, xtGeometryControls, xtGeometryTo, xtGeometryFrom, xtGeometryNamed, xtGeometrySize, xtGeometryPlace, xtGeometryLimit, xtGeometryFit, xtGeometryText, xtGeometryStay, xtGeometryKeep, xtEdited
 rules: GEO-1, GEO-2, GEO-3, GEO-4, GEO-5, GEO-6
 compat: LiveCode
 platforms: all
