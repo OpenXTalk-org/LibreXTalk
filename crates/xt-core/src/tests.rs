@@ -1619,7 +1619,7 @@ fn the_object_tree_can_be_listed() {
 fn creating_and_reading_controls() {
     assert_eq!(
         run("create button \"OK\"\nput it"),
-        vec!["button id 3 of stack id 1"]
+        vec!["button id 3 of card id 2 of stack \"Untitled\""]
     );
     let script = "create button \"OK\"\nput the short name of button 1\nput the number of buttons";
     assert_eq!(run(script), vec!["OK", "1"]);
@@ -1881,7 +1881,11 @@ put the rect of it
 "#;
     assert_eq!(
         run(script),
-        vec!["part id 3 of stack id 1", "0,0,100,100", "0,0,40,100"]
+        vec![
+            "part id 3 of card id 2 of stack \"Untitled\"",
+            "0,0,100,100",
+            "0,0,40,100"
+        ]
     );
 }
 
@@ -1901,8 +1905,8 @@ put the number of parts
     assert_eq!(
         run(script),
         vec![
-            "audioClip id 3 of stack id 1",
-            "videoClip id 4 of stack id 1",
+            "audioClip id 3 of stack \"Untitled\"",
+            "videoClip id 4 of stack \"Untitled\"",
             "1",
             "1",
             "100",
@@ -2566,8 +2570,8 @@ put the id of this stack
     assert_eq!(
         run(script),
         vec![
-            "button id 3 of stack id 1",
-            "button id 3 of stack id 2",
+            "button id 3 of card id 2 of stack \"Untitled\"",
+            "button id 3 of card id 2 of stack \"Two\"",
             "First",
             "Second",
             "Second",
@@ -2601,7 +2605,7 @@ put the short name of b
 "#;
     assert!(run_err(script)
         .message
-        .contains("button id 3 of stack id 2 no longer exists"));
+        .contains("button id 3 of card id 2 of stack \"Two\" no longer exists"));
 }
 
 // ----- the value type: text or array (VAL-10 to VAL-15) ----------------------
@@ -5768,7 +5772,7 @@ put the short name of button 2
             "4",
             "4",
             "button id 4",
-            "button id 4 of stack id 1",
+            "button id 4 of group id 3 of card id 2 of stack \"Untitled\"",
             "stack \"Untitled\"",
             "button id 5",
             "button id 5"
@@ -10293,4 +10297,23 @@ put the short name of this card
 go background \"B\"
 put the short name of this card");
     assert_eq!(out, ["2 1", "Two", "Two", "Three"]);
+}
+
+#[test]
+fn a_long_id_says_where_the_object_is() {
+    // NAM-1, as observed in OpenXTalk, for a background's controls too.
+    let out = run("create group \"G\"
+create field \"F\" in group \"G\"
+put it
+set the backgroundBehavior of group \"G\" to true
+put the long id of field \"F\" into tRef
+put tRef
+put the long id of group \"G\" && the long id of this card && the long id of this stack
+put \"one\" into field \"F\"
+create card \"Two\"
+put \"two\" into field \"F\"
+put the text of tRef && the text of the long id of field \"F\"");
+    let field = "field id 4 of group id 3 of card id 2 of stack \"Untitled\"";
+    let rest = "group id 3 of card id 2 of stack \"Untitled\" card id 2 of stack \"Untitled\" stack \"Untitled\"";
+    assert_eq!(out, [field, field, rest, "one two"]);
 }
