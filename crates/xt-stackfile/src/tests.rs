@@ -898,29 +898,32 @@ mod oxt_samples {
     }
 }
 
+/// A string of formats below 7000.
+fn legacy(b: &mut Vec<u8>, bytes: &[u8]) {
+    if bytes.is_empty() {
+        b.extend([0, 0]);
+        return;
+    }
+    b.extend(((bytes.len() + 1) as u16).to_be_bytes());
+    b.extend(bytes);
+    b.push(0);
+}
+/// An object's tag and header in formats below 7000.
+fn header(b: &mut Vec<u8>, tag: u8, id: u32, name: &[u8], flags: u32, af: u16) {
+    b.push(tag);
+    b.extend(id.to_be_bytes());
+    legacy(b, name);
+    b.extend(flags.to_be_bytes());
+    b.extend([0, 0, 0, 0]); // no colors
+    b.extend(af.to_be_bytes());
+    b.extend([0, 10, 0, 20, 0, 100, 0, 24]); // rect
+}
+
 #[test]
 fn an_older_format_stack_reads_8_bit_text_and_inline_properties() {
     // OXT-8: format 2700, built by hand from the document's layout:
     // legacy strings (u16 length counting a NUL), MacRoman text, and the
     // unnamed custom property set inline in the object header.
-    fn legacy(b: &mut Vec<u8>, bytes: &[u8]) {
-        if bytes.is_empty() {
-            b.extend([0, 0]);
-            return;
-        }
-        b.extend(((bytes.len() + 1) as u16).to_be_bytes());
-        b.extend(bytes);
-        b.push(0);
-    }
-    fn header(b: &mut Vec<u8>, tag: u8, id: u32, name: &[u8], flags: u32, af: u16) {
-        b.push(tag);
-        b.extend(id.to_be_bytes());
-        legacy(b, name);
-        b.extend(flags.to_be_bytes());
-        b.extend([0, 0, 0, 0]); // no colors
-        b.extend(af.to_be_bytes());
-        b.extend([0, 10, 0, 20, 0, 100, 0, 24]); // rect
-    }
     let mut b = b"REVO2700".to_vec();
     b.extend([1, 2, 0, 0]); // MacRoman, not a Home stack, legacy string
     header(&mut b, 3, 1005, b"Old", 0, 0);
@@ -970,6 +973,48 @@ fn an_older_format_stack_reads_8_bit_text_and_inline_properties() {
     assert_eq!(get("label").as_deref(), Some("Hi"));
     assert_eq!(get("score").as_deref(), Some("42"));
     assert_eq!(get("rect").as_deref(), Some("10,20,110,44"));
+}
+
+#[test]
+fn a_metacard_2_0_stack_reads_to_its_end() {
+    // OXT-14: what MetaCard 1.4 to 2.1 wrote differently, as seen in real
+    // stacks. Each difference left unread would lose the second button.
+    let mut b = b"#!/bin/sh\n# MetaCard 2.0 stack\n".to_vec();
+    b.resize(255, 0);
+    b.extend([0, 2, 0, 0]); // Latin-1, not a Home stack, legacy string
+    header(&mut b, 3, 1005, b"Old", 1 << 5, 0); // bit 5, and no link colors
+    legacy(&mut b, b"LTRLYTBT"); // not empty, as it is in newer files
+    legacy(&mut b, b"");
+    b.extend([0, 0, 0, 0]); // icon
+    legacy(&mut b, b""); // externals
+    b.extend([0, 0]); // no fonts
+    header(&mut b, 4, 1002, b"", 0, 0);
+    for id in [1003u32, 1004] {
+        b.push(7);
+        b.extend(id.to_be_bytes());
+    }
+    // An option menu: two icons, and the chosen item though it has no text.
+    header(&mut b, 8, 1003, b"A", (1 << 22) | (1 << 25), 0);
+    b.extend(1030u32.to_be_bytes());
+    b.extend(1031u32.to_be_bytes());
+    legacy(&mut b, b"Some Menu");
+    b.extend([1, 8, 0, 3]);
+    b.extend([0; 6]); // accelerator text, key, modifiers, mnemonic
+    header(&mut b, 8, 1004, b"B", 1 << 22, 0);
+    b.extend([0; 4]); // the icon's id is always there
+    legacy(&mut b, b"");
+    b.extend([1, 6]);
+    b.extend([0; 6]);
+    b.push(0); // the end
+    let stack = decode(&b).unwrap_or_else(|e| panic!("{}", e.message));
+    let card = stack.children.iter().find(|c| c.kind == "card").unwrap();
+    assert_eq!(card.children.len(), 2);
+    let props = &card.children[0].props;
+    for (name, value) in [("icon", "1030"), ("hiliteicon", "1031")] {
+        let found = props.iter().find(|(n, _)| n == name).unwrap();
+        assert_eq!(found.1.text(), value);
+    }
+    assert!(!stack.notes.iter().any(|n| n.contains("after the end")));
 }
 
 #[cfg(not(target_family = "wasm"))]

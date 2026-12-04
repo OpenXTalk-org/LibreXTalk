@@ -803,7 +803,12 @@ fn read_stack(r: &mut Reader, cx: &mut Cx) -> Result<PartNode, XtError> {
         return Err(corrupted());
     }
     let c = read_common(r, cx, 3)?;
-    r.take(4)?; // two empty legacy strings
+    // Two legacy strings: empty in new files, but MetaCard 2.1 and earlier
+    // wrote text in the first (observed), as `LTRLYTBT`.
+    for _ in 0..2 {
+        let n = r.u16()? as usize;
+        r.take(n)?;
+    }
     r.u32()?; // icon id
     let title = if !bit(c.flags, 25) {
         String::new()
@@ -850,7 +855,9 @@ fn read_stack(r: &mut Reader, cx: &mut Cx) -> Result<PartNode, XtError> {
     } else {
         String::new()
     };
-    if bit(c.flags, 5) {
+    // The three link colors came after MetaCard 2.1: before it, this bit is
+    // set in every stack and nothing follows (observed).
+    if cx.version > 2100 && bit(c.flags, 5) {
         for _ in 0..3 {
             r.take(6)?;
             text(r, cx)?;
@@ -1028,7 +1035,17 @@ fn read_control(r: &mut Reader, cx: &mut Cx) -> Result<(PartNode, bool), XtError
             // has the five icon ids; bit 17, set with it by `set the icon`,
             // adds no data).
             // The five ids are images, in the document's order (ICN-1).
-            if bit(f, 25) {
+            // MetaCard 2.1 and earlier: always the icon's id, and with bit 25
+            // the highlighted one's (observed).
+            if cx.version <= 2100 {
+                let icons = ["icon", "hiliteicon"];
+                for prop in &icons[..if bit(f, 25) { 2 } else { 1 }] {
+                    let n = r.u32()?;
+                    if n != 0 {
+                        set(&mut node, prop, n.to_string());
+                    }
+                }
+            } else if bit(f, 25) {
                 for prop in ["armedicon", "disabledicon", "hiliteicon", "icon", "visitedicon"] {
                     let n = r.u32()?;
                     if n != 0 {
@@ -1099,6 +1116,9 @@ fn read_control(r: &mut Reader, cx: &mut Cx) -> Result<(PartNode, bool), XtError
                 if matches!(mode, 1 | 8) && !menu.is_empty() {
                     set(&mut node, "menuhistory", r.u16()?.to_string());
                 }
+            } else if cx.version <= 2100 && mode == 8 {
+                // Old option menus keep their choice whatever their style.
+                set(&mut node, "menuhistory", r.u16()?.to_string());
             }
             set(&mut node, "text", menu);
             if bit(f, 26) {
