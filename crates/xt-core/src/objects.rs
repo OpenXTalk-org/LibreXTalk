@@ -26,9 +26,9 @@ pub struct Object {
     /// The id scripts see. Unique and never reused.
     pub id: i64,
     pub parent: Option<ObjId>,
+    /// What it holds, back to front. A card's list also has the shared groups
+    /// placed on it (OBJ-33), whose `parent` is the stack.
     pub children: Vec<ObjId>,
-    /// For a card: the background it uses.
-    pub background: Option<ObjId>,
     /// All properties except the computed ones, with lowercase keys. Built-in
     /// properties hold text; custom properties may hold arrays (PRP-3).
     pub props: HashMap<String, Value>,
@@ -243,7 +243,16 @@ pub fn is_resource(kind: ObjKind) -> bool {
 /// Does an object of kind `actual` answer to a reference of kind `wanted`?
 /// A reference to `part 2` finds a button as well as a plain part.
 pub fn kind_matches(wanted: ObjKind, actual: ObjKind) -> bool {
-    wanted == actual || (wanted == ObjKind::Part && is_control(actual))
+    wanted == actual
+        || (wanted == ObjKind::Part && (is_control(actual) || actual == ObjKind::Background))
+        // A background is a group too (OBJ-33).
+        || (wanted == ObjKind::Group && actual == ObjKind::Background)
+}
+
+/// A group, or a background, which is a group whose `backgroundBehavior` is
+/// true (OBJ-33).
+pub fn is_group(kind: ObjKind) -> bool {
+    matches!(kind, ObjKind::Group | ObjKind::Background)
 }
 
 /// Recognize a kind of object by its name. Returns the kind and whether the
@@ -393,10 +402,10 @@ fn is_color_prop(kind: ObjKind, key: &str) -> bool {
     has_colors(kind) && COLOR_PROPS.contains(&key)
 }
 
-/// Backgrounds and cards take their size from the stack, and resource
-/// objects are not drawn, so none of them has a rect.
+/// Cards take their size from the stack, and resource objects are not drawn,
+/// so neither has a rect.
 fn has_rect(kind: ObjKind) -> bool {
-    !matches!(kind, ObjKind::Background | ObjKind::Card) && !is_resource(kind)
+    kind != ObjKind::Card && !is_resource(kind)
 }
 
 // ----- rectangles -----------------------------------------------------------
@@ -538,7 +547,8 @@ pub struct PartNode {
     /// Built-in properties are text; a custom property may be an array.
     pub props: Vec<(String, Value)>,
     pub script: String,
-    /// For a card: the id of the background it uses.
+    /// For a card: the id of the background at its back. Other shared groups
+    /// on it are among its children, as nodes of the kind `PLACED`.
     pub background: Option<i64>,
     /// For a card: what it keeps for the controls of its background (OBJ-32),
     /// as (the control's id, `text`, `htmltext`, or `hilite`, the value),
@@ -564,9 +574,7 @@ pub struct PartNode {
 /// Can an object of kind `child` live directly inside one of kind `parent`?
 fn may_contain(parent: ObjKind, child: ObjKind) -> bool {
     match parent {
-        ObjKind::Stack => {
-            matches!(child, ObjKind::Background | ObjKind::Card) || is_resource(child)
-        }
+        ObjKind::Stack => is_group(child) || child == ObjKind::Card || is_resource(child),
         ObjKind::Card | ObjKind::Background | ObjKind::Group => is_control(child),
         _ => false,
     }
@@ -586,6 +594,8 @@ impl World {
                 key.as_str(),
                 "mode" | "iconic" | "properties" | "openstacks"
             )
+            && !(is_group(obj.kind)
+                && matches!(key.as_str(), "backgroundbehavior" | "sharedbehavior"))
             && !(key == "selected" && is_control(obj.kind))
     }
 }
@@ -685,7 +695,6 @@ impl World {
             id,
             parent,
             children: Vec::new(),
-            background: None,
             props,
             handlers: HashMap::new(),
             script_locals: HashMap::new(),
@@ -710,15 +719,12 @@ impl World {
         obj_id
     }
 
-    /// Make a stack with one background and one card.
+    /// Make a stack with one card. The card's id is 2, as it was when every
+    /// stack also had a background, so ids in scripts and examples still fit.
     pub fn create_stack(&mut self, name: &str) -> ObjId {
         let stack = self.create(ObjKind::Stack, name, None);
         self.stacks.push(stack);
-        let background = self.create(ObjKind::Background, "", Some(stack));
-        let card = self.create(ObjKind::Card, "", Some(stack));
-        if let Some(c) = self.get_mut(card) {
-            c.background = Some(background);
-        }
+        let card = self.create_with_id(ObjKind::Card, "", Some(stack), Some(2));
         self.bring_in(card);
         stack
     }
@@ -730,6 +736,7 @@ impl World {
         let parent = obj.parent;
         let object_id = obj.id;
         let is_stack = obj.kind == ObjKind::Stack;
+        let is_shared = self.is_shared(id);
         let stack = self.stack_of(id);
         // Its texts leave the background with it (OBJ-32).
         let was_live = stack.filter(|s| self.live.get(s) == Some(&id));
@@ -743,11 +750,22 @@ impl World {
                 self.delete(sub);
             }
         }
+        // A shared group on a card isn't the card's (OBJ-33).
         for child in children {
-            self.delete(child);
+            if self.get(child).is_some_and(|c| c.parent == Some(id)) {
+                self.delete(child);
+            }
         }
-        if let Some(parent) = parent {
-            if let Some(p) = self.get_mut(parent) {
+        let mut holders: Vec<ObjId> = parent.into_iter().collect();
+        if is_shared {
+            holders.extend(
+                parent
+                    .iter()
+                    .flat_map(|s| self.children_of_kind(*s, ObjKind::Card)),
+            );
+        }
+        for holder in holders {
+            if let Some(p) = self.get_mut(holder) {
                 p.children.retain(|c| *c != id);
             }
         }
@@ -975,16 +993,8 @@ impl World {
         if !is_control(kind) {
             return None;
         }
-        let mut holders = vec![holder];
-        if let Some(bg) = self
-            .get(holder)
-            .filter(|o| with_background && o.kind == ObjKind::Card)
-            .and_then(|o| o.background)
-        {
-            holders.push(bg);
-        }
         // Breadth first: nearer parts win over parts nested deeper.
-        let mut queue: std::collections::VecDeque<ObjId> = holders.into_iter().collect();
+        let mut queue = std::collections::VecDeque::from([holder]);
         while let Some(h) = queue.pop_front() {
             let children = self.get(h).map(|o| o.children.clone()).unwrap_or_default();
             let mut list = self.children_of_kind(h, kind);
@@ -995,7 +1005,11 @@ impl World {
                 return Some(found);
             }
             for child in children {
-                if self.get(child).is_some_and(|o| o.kind == ObjKind::Group) {
+                let into = |o: &Object| match o.kind {
+                    ObjKind::Background => with_background,
+                    kind => kind == ObjKind::Group,
+                };
+                if self.get(child).is_some_and(into) {
                     queue.push_back(child);
                 }
             }
@@ -1103,9 +1117,7 @@ impl World {
             let Some(obj) = self.get(c) else { break };
             chain.push(c);
             if obj.kind == ObjKind::Card {
-                if let Some(bg) = obj.background {
-                    chain.push(bg);
-                }
+                chain.extend(self.backgrounds(c));
             }
             current = obj.parent;
         }
@@ -1200,21 +1212,166 @@ impl World {
     }
 
     /// Where a message goes, in order: the object, its groups, its card, the
-    /// card's background, and the stack.
+    /// card's backgrounds from front to back, and the stack. From a control in
+    /// a shared group, the card is the one its stack shows (OBJ-33).
     pub fn path(&self, start: ObjId) -> Vec<ObjId> {
         let mut out = Vec::new();
         let mut current = Some(start);
         while let Some(id) = current {
             let Some(obj) = self.get(id) else { break };
-            out.push(id);
+            if !out.contains(&id) {
+                out.push(id);
+            }
             if obj.kind == ObjKind::Card {
-                if let Some(background) = obj.background {
-                    out.push(background);
+                for background in self.backgrounds(id).into_iter().rev() {
+                    if !out.contains(&background) {
+                        out.push(background);
+                    }
                 }
             }
             current = obj.parent;
+            if id != start && self.is_shared(id) {
+                let card = self.stack_of(id).and_then(|s| self.shown_card(s));
+                let on_it = |c: &ObjId| self.get(*c).is_some_and(|o| o.children.contains(&id));
+                current = card.filter(on_it).or(current);
+            }
         }
         out
+    }
+
+    // ----- shared groups and backgrounds (OBJ-33) ----------------------------
+
+    /// Whether this is a shared group: it belongs to the stack, and any number
+    /// of cards can show it.
+    pub fn is_shared(&self, id: ObjId) -> bool {
+        let Some(obj) = self.get(id).filter(|o| is_group(o.kind)) else {
+            return false;
+        };
+        let owner = obj.parent.and_then(|p| self.get(p));
+        owner.is_some_and(|o| o.kind == ObjKind::Stack)
+    }
+
+    /// The backgrounds on a card, back to front.
+    pub fn backgrounds(&self, card: ObjId) -> Vec<ObjId> {
+        self.children_of_kind(card, ObjKind::Background)
+    }
+
+    /// Put a shared group on a card: a background behind the card's own
+    /// controls (in front of other backgrounds), any other group in front.
+    pub fn place(&mut self, group: ObjId, card: ObjId) {
+        let shown = self.bring_in(card);
+        let is_background =
+            |w: &World, id: ObjId| w.get(id).is_some_and(|o| o.kind == ObjKind::Background);
+        let at = match self.get(card) {
+            Some(c) if c.children.contains(&group) => return,
+            Some(c) if is_background(self, group) => c
+                .children
+                .iter()
+                .take_while(|c| is_background(self, **c))
+                .count(),
+            Some(c) => c.children.len(),
+            None => return,
+        };
+        if let Some(c) = self.get_mut(card) {
+            c.children.insert(at, group);
+        }
+        self.restore(card);
+        if let Some(shown) = shown {
+            self.bring_in(shown);
+        }
+    }
+
+    /// Take a shared group off a card. It stays in the stack, and the card
+    /// keeps its own texts in it, for when it is placed again.
+    pub fn unplace(&mut self, group: ObjId, card: ObjId) {
+        let shown = self.bring_in(card);
+        self.put_away(card);
+        if let Some(c) = self.get_mut(card) {
+            c.children.retain(|c| *c != group);
+        }
+        self.restore(card);
+        if let Some(shown) = shown {
+            self.bring_in(shown);
+        }
+    }
+
+    /// `set the sharedBehavior of group "Nav" to true`: the group belongs to
+    /// the stack from now on, or to its one card again.
+    pub fn set_shared(&mut self, group: ObjId, shared: bool) -> Result<(), XtError> {
+        if self.is_shared(group) == shared {
+            return Ok(());
+        }
+        let stack = self.stack_of(group).ok_or_else(gone)?;
+        let (card, owner) = if shared {
+            let owner = self.get(group).and_then(|o| o.parent).ok_or_else(gone)?;
+            if self.get(owner).map(|o| o.kind) != Some(ObjKind::Card) {
+                return Err(XtError::new("A group inside another group can't be shared"));
+            }
+            (owner, stack)
+        } else {
+            let mut on = self.children_of_kind(stack, ObjKind::Card);
+            on.retain(|c| self.get(*c).is_some_and(|o| o.children.contains(&group)));
+            let [card] = on[..] else {
+                return Err(XtError::new(
+                    "A shared group must be on exactly one card to become that card's own",
+                ));
+            };
+            (card, card)
+        };
+        // The texts in its fields now are that card's.
+        let shown = self.bring_in(card);
+        if shared {
+            if let Some(s) = self.get_mut(stack) {
+                s.children.push(group);
+            }
+        } else if let Some(s) = self.get_mut(stack) {
+            s.children.retain(|c| *c != group);
+        }
+        if let Some(g) = self.get_mut(group) {
+            g.parent = Some(owner);
+            g.kind = ObjKind::Group;
+        }
+        if let Some(shown) = shown {
+            self.bring_in(shown);
+        }
+        Ok(())
+    }
+
+    /// `set the backgroundBehavior of group "Nav" to true`: it is a background
+    /// from now on, shared, and behind the controls of each card it is on.
+    pub fn set_background(&mut self, group: ObjId, background: bool) -> Result<(), XtError> {
+        if background {
+            self.set_shared(group, true)?;
+        }
+        let kind = if background {
+            ObjKind::Background
+        } else {
+            ObjKind::Group
+        };
+        let Some(g) = self.get_mut(group).filter(|g| g.kind != kind) else {
+            return Ok(());
+        };
+        g.kind = kind;
+        let stack = self.stack_of(group).ok_or_else(gone)?;
+        for card in self.children_of_kind(stack, ObjKind::Card) {
+            let others = |w: &World, c: ObjId| {
+                c != group && w.get(c).is_some_and(|o| o.kind == ObjKind::Background)
+            };
+            let Some(c) = self
+                .get(card)
+                .filter(|c| background && c.children.contains(&group))
+            else {
+                continue;
+            };
+            let mut children = c.children.clone();
+            children.retain(|c| *c != group);
+            let at = children.iter().take_while(|c| others(self, **c)).count();
+            children.insert(at, group);
+            if let Some(c) = self.get_mut(card) {
+                c.children = children;
+            }
+        }
+        Ok(())
     }
 
     // ----- windows (WIN-1 to WIN-3) -----------------------------------------
@@ -1258,14 +1415,14 @@ impl World {
         }
     }
 
-    /// The controls of a card's background, with those in groups.
+    /// The controls of the shared groups on a card, with those in groups.
     fn background_controls(&self, card: ObjId) -> Vec<ObjId> {
         let mut out = Vec::new();
-        let mut holders: Vec<ObjId> = self
+        let mut holders = self
             .get(card)
-            .and_then(|c| c.background)
-            .into_iter()
-            .collect();
+            .map(|c| c.children.clone())
+            .unwrap_or_default();
+        holders.retain(|c| self.is_shared(*c));
         while let Some(holder) = holders.pop() {
             for &child in self.get(holder).map_or(&[][..], |o| &o.children) {
                 out.push(child);
@@ -1308,6 +1465,12 @@ impl World {
             self.put_away(old);
         }
         self.live.insert(stack, card);
+        self.restore(card);
+        old
+    }
+
+    /// Put the values a card keeps for itself back in its controls.
+    fn restore(&mut self, card: ObjId) {
         for id in self.background_controls(card) {
             let Some((prop, _)) = self.own_prop(id) else {
                 continue;
@@ -1318,7 +1481,6 @@ impl World {
                 obj.styles = styles;
             }
         }
-        old
     }
 
     /// Whether `control` has a value of its own on `card`, and it isn't in
@@ -1520,10 +1682,25 @@ impl World {
             _ => Vec::new(),
         };
         props.sort_by(|a, b| a.0.cmp(&b.0));
-        let background = obj.background.and_then(|b| self.get(b)).map(|b| b.id);
+        // The background at the back of a card is written with the card, and
+        // any other shared group on it as a `placed` entry (OBJ-33).
+        let mut background = None;
         let mut children = Vec::with_capacity(obj.children.len());
-        for &child in &obj.children {
-            children.push(self.export(child)?);
+        for (i, &child) in obj.children.iter().enumerate() {
+            match self.get(child) {
+                Some(c) if obj.kind == ObjKind::Card && c.parent != Some(id) => {
+                    if i == 0 && c.kind == ObjKind::Background {
+                        background = Some(c.id);
+                    } else {
+                        children.push(PartNode {
+                            kind: PLACED.to_string(),
+                            id: c.id,
+                            ..PartNode::default()
+                        });
+                    }
+                }
+                _ => children.push(self.export(child)?),
+            }
         }
         // A mainstack's substacks are saved inside it, after its own
         // objects (SUB-3).
@@ -1628,29 +1805,36 @@ impl World {
             self.delete(stack);
             return Err(e);
         }
-        // Cards name their background by id, so link them once all exist.
-        let mut cards = Vec::new();
-        for child in tree.children.iter().filter(|c| !is_stack_node(c)) {
-            collect_cards(child, &mut cards);
-        }
-        for (card_id, background) in cards {
-            let card = new_of_old[&card_id];
-            let link = match background {
-                Some(b) => match new_of_old.get(&b) {
-                    Some(&bg) if self.get(bg).is_some_and(|o| o.kind == ObjKind::Background) => {
-                        Some(bg)
-                    }
+        // Cards name their shared groups by id, so link them once all exist.
+        for node in tree
+            .children
+            .iter()
+            .filter(|c| c.kind.eq_ignore_ascii_case("card"))
+        {
+            let placed = node.children.iter().map(|c| (c.id, c.kind == PLACED));
+            let mut children = Vec::new();
+            for (id, shared) in node.background.map(|b| (b, true)).into_iter().chain(placed) {
+                match new_of_old.get(&id) {
+                    Some(&child) if !shared || self.is_shared(child) => children.push(child),
                     _ => {
                         self.delete(stack);
                         return Err(XtError::new(format!(
-                            "Card id {card_id} uses background id {b}, which is not in the file"
+                            "Card id {} uses background id {id}, which is not in the file",
+                            node.id
                         )));
                     }
-                },
-                None => None,
-            };
-            if let Some(c) = self.get_mut(card) {
-                c.background = link;
+                }
+            }
+            if let Some(c) = self.get_mut(new_of_old[&node.id]) {
+                c.children = children;
+            }
+        }
+        // Every stack used to have a background, used or not. One with nothing
+        // in it, no name, and no script is left out.
+        for node in &tree.children {
+            let empty = node.children.is_empty() && node.props.is_empty() && node.script.is_empty();
+            if node.kind.eq_ignore_ascii_case("background") && empty {
+                self.delete(new_of_old[&node.id]);
             }
         }
         let Some(first) = self.first_card(stack) else {
@@ -1757,7 +1941,7 @@ impl World {
         if !node.script.is_empty() {
             scripts.push((created, node.script.clone()));
         }
-        for child in &node.children {
+        for child in node.children.iter().filter(|c| c.kind != PLACED) {
             self.import_node(child, created, new_of_old, scripts)?;
         }
         Ok(())
@@ -1796,6 +1980,10 @@ impl World {
                 }
                 return Ok(names.join("\n"));
             }
+            "backgroundbehavior" if is_group(obj.kind) => {
+                return Ok((obj.kind == ObjKind::Background).to_string())
+            }
+            "sharedbehavior" if is_group(obj.kind) => return Ok(self.is_shared(id).to_string()),
             "owner" => {
                 return Ok(obj
                     .parent
@@ -2001,6 +2189,18 @@ impl World {
                 "Make a substack by setting its mainStack to the name of a stack",
             ));
         }
+        if is_group(kind) && (key == "backgroundbehavior" || key == "sharedbehavior") {
+            let on = match value.trim().to_lowercase().as_str() {
+                "true" => true,
+                "false" => false,
+                _ => return Err(XtError::new(format!("The {key} must be true or false"))),
+            };
+            return if key == "sharedbehavior" {
+                self.set_shared(id, on)
+            } else {
+                self.set_background(id, on)
+            };
+        }
         if key == "mainstack" && kind == ObjKind::Stack {
             // SUB-2: by name, as LiveCode scripts write it.
             let main = self
@@ -2089,7 +2289,7 @@ impl World {
             // Moving a group moves what it holds (OBJ-18): its parts shift
             // by as much as its top left did. Resizing it moves nothing.
             let (dx, dy) = (updated[0] - current[0], updated[1] - current[1]);
-            if kind == ObjKind::Group && (dx != 0.0 || dy != 0.0) {
+            if is_group(kind) && (dx != 0.0 || dy != 0.0) {
                 self.shift_parts(id, dx, dy);
             }
             // A graphic's points follow its rect, moved and stretched (GRC-2).
@@ -2174,19 +2374,13 @@ fn is_stack_node(node: &PartNode) -> bool {
     kind_of_word(&node.kind) == Some((ObjKind::Stack, false))
 }
 
+/// The kind of an entry that stands for a shared group on a card (OBJ-33).
+pub const PLACED: &str = "placed";
+
 fn collect_ids(node: &PartNode, out: &mut Vec<i64>) {
     out.push(node.id);
-    for child in &node.children {
+    for child in node.children.iter().filter(|c| c.kind != PLACED) {
         collect_ids(child, out);
-    }
-}
-
-fn collect_cards(node: &PartNode, out: &mut Vec<(i64, Option<i64>)>) {
-    if node.kind.eq_ignore_ascii_case("card") {
-        out.push((node.id, node.background));
-    }
-    for child in &node.children {
-        collect_cards(child, out);
     }
 }
 

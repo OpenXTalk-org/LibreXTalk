@@ -34,7 +34,11 @@ part stack plural stacks
   property stackAppearance default "system"
 end part
 
+-- A group whose backgroundBehavior is true (OBJ-33).
 part background plural backgrounds, bkgnds, bgs synonyms bkgnd, bg
+  property rect default "0,0,100,100"
+  property visible default true type boolean
+  property toolTip default ""
   property cantDelete default false type boolean
 end part
 

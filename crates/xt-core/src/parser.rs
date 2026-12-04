@@ -2166,6 +2166,30 @@ impl Parser {
                 self.pos += 2;
                 Ok(StmtKind::CreateFolder(self.parse_expr()?))
             }
+            // `place group "Nav" onto card 3`, `remove group "Nav" from card 3`
+            // (OBJ-33). Only with a group next, so a handler named `place` or
+            // `remove` still works.
+            word @ ("place" | "remove") if matches!(self.object_kind_at(1), Some((k, _)) if crate::objects::is_group(k)) =>
+            {
+                let on = word == "place";
+                let joint = if on { "onto" } else { "from" };
+                self.pos += 1;
+                let group = self.parse_object_operand()?;
+                // `from` also means `of`, so the card was read as where the
+                // group is, which is right too.
+                if let ObjSpec::Find { of: Some(card), .. } = &group {
+                    if !on {
+                        let card = (**card).clone();
+                        return Ok(StmtKind::PlaceGroup(group, card, on));
+                    }
+                }
+                if !self.is_word(joint) {
+                    return Err(self.err_here(format!("Expected \"{joint}\" and a card")));
+                }
+                self.pos += 1;
+                let card = self.parse_object_operand()?;
+                Ok(StmtKind::PlaceGroup(group, card, on))
+            }
             "create" => {
                 self.pos += 1;
                 // `create invisible button "x"`: made hidden (OBJ-22).

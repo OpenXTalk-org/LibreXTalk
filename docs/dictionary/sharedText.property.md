@@ -27,6 +27,7 @@ set the sharedText of <object> to <value>
 ## Examples
 
 ```xtalk
+create background
 create field "F" in this background
 put the sharedText of field "F"
 ```

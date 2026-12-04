@@ -1602,7 +1602,7 @@ mod shell_tests {
 fn a_new_engine_has_one_stack_with_one_card() {
     assert_eq!(run("put the number of stacks"), vec!["1"]);
     assert_eq!(run("put the number of cards"), vec!["1"]);
-    assert_eq!(run("put the number of backgrounds"), vec!["1"]);
+    assert_eq!(run("put the number of backgrounds"), vec!["0"]);
     assert_eq!(run("put the short name of this stack"), vec!["Untitled"]);
     assert_eq!(run("put the number of this card"), vec!["1"]);
 }
@@ -2221,9 +2221,9 @@ fn a_saved_tree_holds_only_what_differs_from_the_defaults() {
         stack.props,
         vec![("name".to_string(), Value::from("Untitled"))]
     );
-    let card = &stack.children[1];
+    let card = &stack.children[0];
     assert_eq!(card.kind, "card");
-    assert_eq!(card.background, Some(stack.children[0].id));
+    assert_eq!(card.background, None);
     let button = &card.children[0];
     assert_eq!(
         button.props,
@@ -3625,6 +3625,7 @@ fn the_view_lists_what_to_show() {
     interp
         .run_source(
             r#"
+create background
 create button "Behind" in this background
 create button "Front"
 set the rect of button "Front" to "10,10,90,34"
@@ -3975,7 +3976,7 @@ create menu "Tools"
 put "Draw,Erase" into menu "Tools"
 put the menus
 put the menubar of this stack
-put the text of button "Tools" of group "Menubar" of this background
+put the text of button "Tools" of group "Menubar"
 "#;
     assert_eq!(run(script), vec!["Tools", "Menubar", "Draw\nErase"]);
     assert!(run_err("create menu \"Tools\"\ncreate menu \"tools\"")
@@ -4009,7 +4010,7 @@ end doMenu
 create menu "Edit"
 put "Copy,Paste" into menu "Edit"
 doMenu "Copy"
-set the script of button "Edit" of group "Menubar" of this background to "on menuPick p; put picked && p; end menuPick"
+set the script of button "Edit" of group "Menubar" to "on menuPick p; put picked && p; end menuPick"
 doMenu "Paste"
 doMenu "Undo"
 "#;
@@ -4030,7 +4031,7 @@ put "A" before menu "M"
 put "C,D" after menu "M"
 put "X" into menuItem 2 of menu "M"
 delete menuItem "D" of menu "M"
-put the text of button "M" of group "Menubar" of this background
+put the text of button "M" of group "Menubar"
 "#;
     assert_eq!(run(script), vec!["A\nX\nC"]);
 }
@@ -4041,11 +4042,11 @@ fn enable_and_disable_menus_and_items() {
 create menu "M"
 put "One,Two" into menu "M"
 disable menuItem "Two" of menu "M"
-put the text of button "M" of group "Menubar" of this background
+put the text of button "M" of group "Menubar"
 enable menuItem 2 of menu "M"
-put the text of button "M" of group "Menubar" of this background
+put the text of button "M" of group "Menubar"
 disable menu "M"
-put the enabled of button "M" of group "Menubar" of this background
+put the enabled of button "M" of group "Menubar"
 "#;
     assert_eq!(run(script), vec!["One\n(Two", "One\nTwo", "false"]);
 }
@@ -4211,6 +4212,7 @@ put the decorations of this stack
 #[test]
 fn a_named_control_is_found_inside_groups_and_the_background() {
     let script = r#"
+create background
 create group "Box"
 create button "Inside" in group "Box"
 create button "Behind" in this background
@@ -5293,6 +5295,7 @@ put the myColour of button "B" && ("[" & the myColor of button "B" & "]")
 #[test]
 fn an_unset_color_comes_from_the_nearest_owner() {
     let script = r##"
+create background
 create group "G"
 create button "B" in group "G"
 set the backColor of this stack to "white"
@@ -5324,6 +5327,7 @@ put "[" & the backColor of group "G" & "]" && "[" & the effective foreColor of b
 #[test]
 fn a_background_part_inherits_from_the_background_and_stack() {
     let script = r#"
+create background
 create button "Behind" in this background
 set the foreColor of this card to "red"
 set the foreColor of this stack to "blue"
@@ -6953,7 +6957,7 @@ fn parts_in_a_stack_s_script_are_saved_and_opened_with_it() {
         )
         .unwrap();
     let tree = &host.files["c.xtstack.html"];
-    let group = &tree.children[1].children[0];
+    let group = &tree.children[0].children[0];
     assert_eq!(group.kind, "group", "saved as the kind it extends");
     assert_eq!(group.part.as_deref(), Some("Counter"));
     // A fresh engine: opening the stack compiles its script, which
@@ -6989,11 +6993,11 @@ fn an_instance_whose_definition_is_missing_keeps_everything() {
     // its kind, and it is saved back with that kind.
     let stack_ref = interp.variable("x").unwrap().text().to_string();
     let mut tree = interp.export_stack(&stack_ref).unwrap();
-    tree.children[1].children = vec![node];
+    tree.children[0].children = vec![node];
     let mut fresh = Interpreter::new();
     let reference = fresh.import_stack(&tree).unwrap();
     let back = fresh.export_stack(&reference).unwrap();
-    assert_eq!(back.children[1].children[0].part.as_deref(), Some("Gadget"));
+    assert_eq!(back.children[0].children[0].part.as_deref(), Some("Gadget"));
 }
 
 #[test]
@@ -7608,7 +7612,7 @@ fn an_imported_stack_leaves_out_values_it_cant_keep() {
     // fatal; in libreXTalk's own file it is still an error.
     let mut interp = Interpreter::new();
     let mut tree = interp.export_stack("stack id 1").unwrap();
-    tree.children[1]
+    tree.children[0]
         .props
         .push(("backcolor".into(), Value::from("Aquamarine3")));
     tree.imported = true;
@@ -9227,6 +9231,7 @@ put "a,b" into tNames
 put the short name of btn item 1 of tNames
 create stack "Other"
 create card
+create background
 go stack "Untitled"
 put the short id of this card of stack "Other"
 put the short id of this bg of stack "Other"
@@ -9235,7 +9240,7 @@ open stack "Other" of this stack
 put the short name of this stack
 put item 2 of tNames
 "#);
-    assert_eq!(out, vec!["50", "a", "3", "1", "Untitled", "Other", "b"]);
+    assert_eq!(out, vec!["50", "a", "3", "4", "Untitled", "Other", "b"]);
 }
 
 #[test]
@@ -9678,13 +9683,14 @@ set the name of this stack to \"A\"
 set the script of this stack to tScript
 lock messages
 set the name of card 1 to \"One\"
+create background \"First\"
 create card \"Two\"
 create card \"Three\"
-create background \"Other\""
+create background \"Other\"
+remove background \"First\" from card 3"
     );
     interp.run_source(&make, &mut host).unwrap();
-    // Only an imported stack has cards on a second background so far.
-    let mut tree = interp.export_stack("stack id 1").unwrap();
+    let tree = interp.export_stack("stack id 1").unwrap();
     let ids: Vec<i64> = tree
         .children
         .iter()
@@ -9694,11 +9700,6 @@ create background \"Other\""
     let [first, other] = ids[..] else {
         panic!("two backgrounds: {ids:?}")
     };
-    tree.children
-        .iter_mut()
-        .rfind(|c| c.kind == "card")
-        .unwrap()
-        .background = Some(other);
     let mut interp = Interpreter::new();
     let stack = interp.import_stack(&tree).unwrap();
     let script = format!("go {stack}\ngo card \"Two\"\ngo card \"Three\"\nclose {stack}");
@@ -9731,7 +9732,8 @@ create background \"Other\""
     );
 }
 
-const LAYERS: &str = "create field \"CardF\"
+const LAYERS: &str = "create background
+create field \"CardF\"
 create button \"CardB\"
 create field \"BgF\" in this background
 create button \"BgB\" in this background
@@ -9792,7 +9794,7 @@ put the style of button 1"
             "BgF CardB 1",
             "false true false true",
             "bkgnd field \"BgF\",card button \"CardB\"",
-            "card field id 3",
+            "card field id 4",
             "CardF",
             "BgF",
             "true",
@@ -9806,7 +9808,8 @@ put the style of button 1"
 fn each_card_has_its_own_background_text() {
     // OBJ-32, as observed in OpenXTalk.
     assert_eq!(
-        run("create field \"N\" in this background
+        run("create background
+create field \"N\" in this background
 put \"one\" into field \"N\"
 create card \"Two\"
 put \"[\" & field \"N\" & \"]\"
@@ -9844,7 +9847,8 @@ put field \"N\" of card 1 & \",\" & field \"N\" of card 2"),
 fn each_card_can_have_its_own_hilites_and_styles() {
     // OBJ-32: hilites are shared unless sharedHilite is false.
     assert_eq!(
-        run("create button \"C\" in this background
+        run("create background
+create button \"C\" in this background
 create field \"N\" in this background
 put \"bold\" into field \"N\"
 set the textStyle of char 1 to 4 of field \"N\" to \"bold\"
@@ -9871,7 +9875,8 @@ fn texts_for_each_card_are_found_saved_and_deleted() {
     let mut host = Capture::default();
     let mut vm = Interpreter::new();
     vm.run_source(
-        "create field \"N\" in this background
+        "create background
+create field \"N\" in this background
 put \"apple\" into field \"N\"
 create card \"Two\"
 put \"pear\" into field \"N\"
@@ -9934,4 +9939,118 @@ put field \"N\" & \",\" & field \"N\" of card 1"
     )
     .unwrap();
     assert_eq!(host.out, ["same true"]);
+}
+
+#[test]
+fn a_background_is_a_group_several_cards_show() {
+    // OBJ-33, as observed in OpenXTalk, but a background goes to the back.
+    assert_eq!(
+        run("create button \"B\"
+create group \"Nav\"
+create button \"Home\" in group \"Nav\"
+put the backgroundBehavior of group \"Nav\" && the sharedBehavior of group \"Nav\"
+set the backgroundBehavior of group \"Nav\" to true
+put the backgroundBehavior of group \"Nav\" && the sharedBehavior of group \"Nav\"
+put the short name of this background && the number of backgrounds
+create card \"Two\"
+put there is a button \"Home\" && the short name of group 1
+create group \"Extra\"
+set the sharedBehavior of group \"Extra\" to true
+place group \"Extra\" onto card 1
+create card \"Three\"
+put there is a group \"Nav\" && there is a group \"Extra\"
+remove group \"Nav\" from card 3
+put there is a group \"Nav\" && there is a background \"Nav\"
+place background \"Nav\" onto card 3
+put there is a group \"Nav\"
+go card 1
+put there is a group \"Extra\"
+delete card 2
+put there is a button \"Home\" && there is a group \"Extra\"
+delete background \"Nav\"
+put there is a button \"Home\" && the number of backgrounds"),
+        [
+            "false false",
+            "true true",
+            "Nav 1",
+            "true Nav",
+            "true false",
+            "false true",
+            "true",
+            "true",
+            "true true",
+            "false 0",
+        ]
+    );
+    let e = run_err("put the short name of this background");
+    assert!(e.message.contains("no background"), "{}", e.message);
+    let e = run_err("create group \"A\"\ncreate group \"B\" in group \"A\"\nset the sharedBehavior of group \"B\" to true");
+    assert!(e.message.contains("inside another group"), "{}", e.message);
+    // Handlers of these names still work.
+    assert_eq!(run("on place x\nput x\nend place\nplace 3"), ["3"]);
+}
+
+#[test]
+fn messages_pass_through_every_background() {
+    // OBJ-33, in the order OpenXTalk sends them.
+    let script = "create button \"B\"
+create background \"G1\"
+create button \"In1\" in background \"G1\"
+create background \"G2\"
+repeat for each item tName in \"G1,G2\"
+put \"on ping\" & return & \"put\" && quote & tName & quote & return & \"pass ping\" & return & \"end ping\" into tScript
+set the script of background tName to tScript
+end repeat
+set the script of this card to \"on ping\" & return & \"put\" && quote & \"card\" & quote & return & \"pass ping\" & return & \"end ping\"
+set the script of this stack to \"on ping\" & return & \"put\" && quote & \"stack\" & quote & return & \"end ping\"
+";
+    let from = |name: &str| run(&format!("{script}send \"ping\" to button \"{name}\""));
+    assert_eq!(from("B"), ["card", "G2", "G1", "stack"]);
+    assert_eq!(from("In1"), ["G1", "card", "G2", "stack"]);
+}
+
+#[test]
+fn shared_groups_are_saved_and_keep_their_texts() {
+    // OBJ-33 with OBJ-32
+    let mut host = Capture::default();
+    let mut vm = Interpreter::new();
+    vm.run_source(
+        "create background \"A\"
+create field \"F\" in background \"A\"
+put \"one\" into field \"F\"
+create button \"Own\"
+create background \"B\"
+create group \"S\"
+create field \"G\" in group \"S\"
+put \"kept\" into field \"G\"
+set the sharedBehavior of group \"S\" to true
+create card \"Two\"
+put \"two\" into field \"F\"
+remove background \"A\" from card 2
+place background \"A\" onto card 2
+put field \"F\" && field \"F\" of card 1
+place group \"S\" of card 1 onto card 2
+put \"[\" & field \"G\" & \"]\" && field \"G\" of card 1",
+        &mut host,
+    )
+    .unwrap();
+    assert_eq!(host.out, ["two one", "[] kept"]);
+    let tree = vm.export_stack("stack id 1").unwrap();
+    let mut other = Interpreter::new();
+    let opened = other.import_stack(&tree).unwrap();
+    let mut again = other.export_stack(&opened).unwrap();
+    again.id = tree.id;
+    assert_eq!(again, tree);
+
+    // A background nothing uses, from a file of before, is left out.
+    let mut old = tree.clone();
+    old.children.push(PartNode {
+        kind: "background".into(),
+        id: 900,
+        ..PartNode::default()
+    });
+    let mut other = Interpreter::new();
+    let opened = other.import_stack(&old).unwrap();
+    let back = other.export_stack(&opened).unwrap();
+    assert!(back.children.iter().all(|c| c.id != 900));
 }

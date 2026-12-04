@@ -892,10 +892,9 @@ mod oxt_samples {
         let cards: Vec<_> = stack.children.iter().filter(|c| c.kind == "card").collect();
         assert_eq!(cards.len(), 3);
         assert!(cards.iter().all(|c| c.background == Some(nav.id)));
-        assert!(stack
-            .notes
-            .iter()
-            .any(|n| n.contains("more than one background")));
+        // "Extra" is on the third card too (OBJ-33).
+        assert!(cards[0].children.is_empty() && stack.notes.is_empty());
+        assert_eq!(cards[2].children[0].kind, xt_core::PLACED);
     }
 }
 

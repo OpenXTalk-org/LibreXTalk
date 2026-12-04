@@ -23,12 +23,13 @@ end preOpenBackground
 
 ## Description
 
-The parameter is the background's id. Use it to change how the background looks.
+Only cards with a background get it, once for each one that changes (OBJ-33). The parameter is the background's id. Use it to change how the background looks.
 
 ## Examples
 
 ```xtalk
 create stack "Other"
+create background "Frame"
 set the script of background 1 of stack "Other" to "on preOpenBackground; put soon; end preOpenBackground"
 close stack "Other"
 go stack "Other"

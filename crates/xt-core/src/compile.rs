@@ -144,6 +144,10 @@ pub enum Op {
     },
     /// Pop a reference and delete the object.
     DeleteObj,
+    /// Pop a card and a group, and put the group on the card or take it off.
+    PlaceGroup {
+        on: bool,
+    },
     /// Pop a reference, change the current card, and push the references of
     /// the new and then the old card (empty if nothing changed).
     GoTo,
@@ -902,6 +906,11 @@ impl Compiler {
                     }
                 }
                 self.emit(Op::Dispatch { args: args.len() });
+            }
+            StmtKind::PlaceGroup(group, card, on) => {
+                self.obj_spec(group);
+                self.obj_spec(card);
+                self.emit(Op::PlaceGroup { on: *on });
             }
             StmtKind::DeleteObj(spec) => {
                 self.obj_spec(spec);

@@ -47,8 +47,16 @@ use xt_core::Value;
 /// older versions still open it.
 pub const FORMAT_VERSION: u32 = 2;
 
-fn has_own(node: &PartNode) -> bool {
-    !node.own.is_empty() || node.children.iter().any(has_own)
+/// Whether an older version couldn't read the stack: cards that keep texts,
+/// or that show several shared groups (`<xt-placed>`, SFH-14).
+fn needs_version_2(node: &PartNode) -> bool {
+    let shared = |c: &PartNode| c.kind == "group" && node.kind == "stack";
+    !node.own.is_empty()
+        || node.kind == xt_core::PLACED
+        || node
+            .children
+            .iter()
+            .any(|c| shared(c) || needs_version_2(c))
 }
 
 /// The kinds of object, as the engine names them. Element names are the
@@ -57,6 +65,7 @@ const KINDS: &[&str] = &[
     "stack",
     "background",
     "card",
+    xt_core::PLACED,
     "group",
     "button",
     "field",
@@ -125,7 +134,11 @@ pub fn write(stack: &PartNode) -> String {
     out.push_str("<meta name=\"generator\" content=\"libreXTalk\">\n");
     out.push_str(&format!(
         "<meta name=\"xt-format\" content=\"{}\">\n",
-        if has_own(stack) { FORMAT_VERSION } else { 1 }
+        if needs_version_2(stack) {
+            FORMAT_VERSION
+        } else {
+            1
+        }
     ));
     out.push_str(&format!("<title>{}</title>\n", escape_text(name)));
     out.push_str("</head>\n<body>\n");
