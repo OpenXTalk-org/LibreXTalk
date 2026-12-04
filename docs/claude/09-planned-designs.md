@@ -64,3 +64,4 @@ Mixing native and drawn content is hard on every toolkit; text fields should pre
 
 ---
 
+**The IDE, from MetaCard's** (maintainer, 2026-12-04). The MetaCard IDE from 2.5.1 on has the X11 license, so our IDE can reuse its stacks and scripts, unlike LiveCode's and OpenXTalk's (GPL). Its license, its notice, and what isn't covered are in `CLEANROOM.md`. It is written in the same dialect we import, as ordinary stacks, so running it is also a good test of the engine. First step, before copying anything: import `mctools.mc` whole. Today the importer stops partway through version 4.0 (2026-12-04: several backgrounds on a card, and bytes left unread).
