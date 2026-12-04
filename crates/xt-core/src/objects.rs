@@ -99,6 +99,9 @@ pub struct World {
     next_stack_id: i64,
     pub stacks: Vec<ObjId>,
     pub current_stack: Option<ObjId>,
+    /// How many times a card was shown, which tells whether a handler went
+    /// anywhere (WIN-14).
+    pub shows: u64,
     pub current_card: Option<ObjId>,
     /// The file each stack was opened from or last saved to. This is kept
     /// out of the stack's properties so it is never written into the file
@@ -180,6 +183,7 @@ impl KindRegistry {
                 | "script"
                 | "id"
                 | "number"
+                | "layer"
                 | "owner"
                 | "mainstack"
                 | "substacks"
@@ -247,6 +251,11 @@ pub fn kind_matches(wanted: ObjKind, actual: ObjKind) -> bool {
         || (wanted == ObjKind::Part && (is_control(actual) || actual == ObjKind::Background))
         // A background is a group too (OBJ-33).
         || (wanted == ObjKind::Group && actual == ObjKind::Background)
+}
+
+/// Whether an object has a `layer` (OBJ-36).
+fn has_layer(kind: ObjKind) -> bool {
+    is_control(kind) || matches!(kind, ObjKind::Background | ObjKind::Card)
 }
 
 /// A group, or a background, which is a group whose `backgroundBehavior` is
@@ -365,6 +374,7 @@ pub fn property_names() -> Vec<String> {
         "name",
         "id",
         "number",
+        "layer",
         "owner",
         "mainstack",
         "substacks",
@@ -936,9 +946,90 @@ impl World {
                     .ok_or_else(|| XtError::new(format!("{text} no longer exists")));
             }
         }
-        Err(XtError::new(format!(
-            "Expected an object but found \"{text}\""
-        )))
+        self.lookup_name(text)
+            .ok_or_else(|| XtError::new(format!("Expected an object but found \"{text}\"")))
+    }
+
+    /// The object that text such as `button "OK" of card "Main"` names
+    /// (NAM-2): what `the name` and `the long name` give, which scripts keep
+    /// in variables and use as references.
+    fn lookup_name(&self, text: &str) -> Option<ObjId> {
+        // The words, and whether each was in quotes.
+        let mut words: Vec<(String, bool)> = Vec::new();
+        for (i, part) in text.split('"').enumerate() {
+            if i % 2 == 1 {
+                words.push((part.to_string(), true));
+            } else {
+                words.extend(part.split_whitespace().map(|w| (w.to_string(), false)));
+            }
+        }
+        // From the outermost owner in: `stack "S"`, then `card "Main"` ...
+        let mut owner = None;
+        let of = |w: &(String, bool)| !w.1 && w.0.eq_ignore_ascii_case("of");
+        for part in words.rsplit(of) {
+            owner = Some(self.lookup_name_in(part, owner)?);
+        }
+        owner
+    }
+
+    /// One part of such a text, in the owner found so far.
+    fn lookup_name_in(&self, part: &[(String, bool)], owner: Option<ObjId>) -> Option<ObjId> {
+        let kind_at = |i: usize| match part.get(i) {
+            Some((word, false)) => kind_of_word(word).filter(|k| !k.1).map(|k| k.0),
+            _ => None,
+        };
+        // `card button "OK"`, as names are given with HCAddressing (OBJ-31).
+        let layer = kind_at(0).filter(|k| {
+            matches!(k, ObjKind::Card | ObjKind::Background) && kind_at(1).is_some_and(is_control)
+        });
+        let part = &part[usize::from(layer.is_some())..];
+        let (word, quoted) = part.first()?;
+        let kind = kind_of_word(word).filter(|k| !k.1 && !quoted)?.0;
+        let stack = match owner {
+            Some(o) => self.stack_of(o),
+            None => self.current_stack,
+        };
+        let (name, quoted) = match part {
+            [_, (id, false), (n, false)] if id.eq_ignore_ascii_case("id") => {
+                return self.find_by_id(kind, n.parse().ok()?, stack);
+            }
+            [_, (name, quoted)] => (name, *quoted),
+            _ => return None,
+        };
+        let list = match kind {
+            ObjKind::Stack => self.stacks.clone(),
+            ObjKind::Background => self.stack_groups(stack?),
+            _ if is_control(kind) => {
+                let holder = match owner {
+                    Some(o) if Some(o) == stack => self.shown_card(o)?,
+                    Some(o) => o,
+                    None => self.current_card?,
+                };
+                self.controls(holder, kind, layer)
+            }
+            _ => self.children_of_kind(stack?, kind),
+        };
+        if !quoted {
+            if let Ok(n) = name.parse::<usize>() {
+                return list.get(n.checked_sub(1)?).copied();
+            }
+        }
+        // A saved stack's long name has its file.
+        let by_file = || {
+            let mut stacks = list.iter().filter(|_| kind == ObjKind::Stack);
+            stacks.find(|s| self.files.get(s) == Some(name)).copied()
+        };
+        self.first_named(&list, name).or_else(by_file)
+    }
+
+    /// A stack as `the topStack` and `the defaultStack` give it: by name, or
+    /// by id when the name wouldn't find it.
+    pub fn stack_text(&self, stack: ObjId) -> String {
+        let name = self.name_form(stack, "name").unwrap_or_default();
+        if self.lookup_name(&name) == Some(stack) {
+            return name;
+        }
+        self.ref_string(stack).unwrap_or_default()
     }
 
     /// The object of `kind` with id `n`: a stack by its engine-wide id, or
@@ -1006,7 +1097,7 @@ impl World {
 
     /// The card a control is on: for one in a shared group, the card its
     /// stack shows, or else the first card with that group.
-    fn card_with(&self, id: ObjId) -> Option<ObjId> {
+    pub fn card_with(&self, id: ObjId) -> Option<ObjId> {
         let mut at = id;
         while !self.is_shared(at) {
             let obj = self.get(at)?;
@@ -1162,6 +1253,71 @@ impl World {
         self.part_chain(id)
             .iter()
             .find_map(|d| d.props.iter().find(|p| p.name == key).cloned())
+    }
+
+    /// Where a control is among all those on its card, or a card in its
+    /// stack, from 1 at the back (OBJ-36).
+    fn layer_of(&self, id: ObjId) -> usize {
+        let list = match self.card_with(id) {
+            Some(card) if card != id => self.controls(card, ObjKind::Part, None),
+            _ => return self.number_of(id),
+        };
+        list.iter().position(|c| *c == id).map_or(0, |i| i + 1)
+    }
+
+    /// `set the layer of button 1 to 3`, or to `top` or `bottom` (OBJ-36). A
+    /// control goes around groups, never into one, and a shared group moves
+    /// on the card its stack shows only.
+    fn set_layer(&mut self, id: ObjId, value: &str) -> Result<(), XtError> {
+        let is_card = self.get(id).map(|o| o.kind) == Some(ObjKind::Card);
+        let holder = if is_card {
+            self.stack_of(id)
+        } else {
+            self.card_with(id)
+        };
+        let holder = holder.ok_or_else(gone)?;
+        let siblings = self
+            .get(holder)
+            .map(|o| o.children.clone())
+            .unwrap_or_default();
+        if !siblings.contains(&id) {
+            return Err(XtError::new(
+                "A control inside a group can't change its layer",
+            ));
+        }
+        let list = if is_card {
+            self.children_of_kind(holder, ObjKind::Card)
+        } else {
+            self.controls(holder, ObjKind::Part, None)
+        };
+        let to = match value.trim().to_lowercase().as_str() {
+            "top" => usize::MAX,
+            "bottom" => 1,
+            number => to_number(number)?.max(1.0) as usize,
+        };
+        let mut order = siblings;
+        if to > list.len() {
+            order.retain(|c| *c != id);
+            order.push(id);
+        } else {
+            let there = list[to - 1];
+            // What is there, or the group on the card that it is in.
+            let mut on_card = there;
+            while !order.contains(&on_card) {
+                on_card = self.get(on_card).and_then(|o| o.parent).ok_or_else(gone)?;
+            }
+            if on_card == id {
+                return Ok(());
+            }
+            let forward = there == on_card && to > self.layer_of(id);
+            order.retain(|c| *c != id);
+            let at = order.iter().position(|c| *c == on_card).unwrap_or(0);
+            order.insert(at + usize::from(forward), id);
+        }
+        if let Some(h) = self.get_mut(holder) {
+            h.children = order;
+        }
+        Ok(())
     }
 
     /// The number that finds an object, from 1: a control's on its card
@@ -1455,12 +1611,24 @@ impl World {
         let stack = self.stack_of(card);
         self.current_stack = stack;
         self.current_card = Some(card);
+        self.shows += 1;
         if let Some(stack) = stack {
             self.shown.insert(stack, card);
             self.open.retain(|s| *s != stack);
             self.open.insert(0, stack);
         }
         self.bring_in(card);
+    }
+
+    /// Make a stack the default one (WIN-14): what `this card` and
+    /// references without a stack mean. Its window doesn't open or move.
+    pub fn set_default(&mut self, stack: ObjId) {
+        let card = self.shown_card(stack);
+        if let (Some(old), Some(current)) = (self.current_stack, self.current_card) {
+            self.shown.insert(old, current);
+        }
+        self.current_stack = Some(stack);
+        self.current_card = card;
     }
 
     // ----- text for each card (OBJ-32) ---------------------------------------
@@ -2024,6 +2192,7 @@ impl World {
         match key.as_str() {
             "id" => return Ok(obj.id.to_string()),
             "number" => return Ok(self.number_of(id).to_string()),
+            "layer" if has_layer(obj.kind) => return Ok(self.layer_of(id).to_string()),
             form if obj.kind == ObjKind::Field && crate::styles::is_form(form) => {
                 return self.form_of(id, form, None)
             }
@@ -2247,6 +2416,9 @@ impl World {
             return Err(XtError::new(format!(
                 "The {key} of an object can't be changed"
             )));
+        }
+        if key == "layer" && has_layer(kind) {
+            return self.set_layer(id, value);
         }
         if key == "mode" && kind == ObjKind::Stack {
             return Err(XtError::new(

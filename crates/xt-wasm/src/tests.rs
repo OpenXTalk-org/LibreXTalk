@@ -214,7 +214,7 @@ fn the_page_sets_the_screen_and_moves_windows() {
     e.load("put the topStack");
     assert_eq!(
         e.run(NOW),
-        r#"{"status":"finished","messages":["stack id 1"]}"#
+        r#"{"status":"finished","messages":["stack \"Untitled\""]}"#
     );
     e.window(r#"{"action": "close", "ref": "stack id 2"}"#);
     e.run(NOW);

@@ -4899,6 +4899,7 @@ impl Parser {
                 | "processor"
                 | "environment"
                 | "topstack"
+                | "defaultstack"
                 | "menus"
                 | "openstacks"
                 | "screenrect"

@@ -3679,7 +3679,11 @@ put the openStacks
 "#;
     assert_eq!(
         run(script),
-        vec!["Three\nTwo\nUntitled", "stack id 3", "Untitled\nThree\nTwo"]
+        vec![
+            "Three\nTwo\nUntitled",
+            "stack \"Three\"",
+            "Untitled\nThree\nTwo"
+        ]
     );
 }
 
@@ -3712,7 +3716,13 @@ put the mode of stack "Main"
 "#;
     assert_eq!(
         run(script),
-        vec!["palette", "stack id 2", "modal", "modeless", "toplevel"]
+        vec![
+            "palette",
+            "stack \"Tools\"",
+            "modal",
+            "modeless",
+            "toplevel"
+        ]
     );
     assert!(run_err("set the mode of this stack to \"modal\"")
         .message
@@ -10119,4 +10129,168 @@ fn or_type_separates_the_types_of_a_file_dialog() {
             "on x\nanswer file \"Open\" with type \"Stacks|mc\"{more}\nput 1\nend x"
         ));
     }
+}
+
+#[test]
+fn the_default_stack_is_what_this_stack_means() {
+    // WIN-14, as observed in OpenXTalk.
+    let out = run("create stack \"B\"
+create stack \"A\"
+go stack \"Untitled\"
+set the defaultStack to \"A\"
+put the defaultStack && the short name of this stack && the topStack
+put the short name of this card of the defaultStack is the short name of card 1 of stack \"A\"
+set the script of stack \"B\" to \"on say; put the defaultStack; set the defaultStack to Untitled; end say; on away; go stack B; end away; setProp pp; put the defaultStack; end pp\"
+send \"say\" to stack \"B\"
+put the defaultStack
+dispatch \"say\" to stack \"B\"
+set the pp of stack \"B\" to 1
+put the defaultStack && there is a stack (the defaultStack)
+send \"away\" to stack \"B\"
+put the defaultStack && the topStack
+set the defaultStack to the name of stack \"A\"
+put the short name of the defaultStack");
+    assert_eq!(
+        out,
+        [
+            "stack \"A\" A stack \"Untitled\"",
+            "true",
+            "stack \"B\"",
+            "stack \"A\"",
+            "stack \"B\"",
+            "stack \"B\"",
+            "stack \"A\" true",
+            "stack \"B\" stack \"B\"",
+            "A",
+        ]
+    );
+    let e = run_err("set the defaultStack to \"Nope\"");
+    assert!(e.message.contains("no stack \"Nope\""), "{}", e.message);
+}
+
+#[test]
+fn the_default_stack_doesnt_change_what_is_shown() {
+    // WIN-14: the front stack is drawn, and its clicks are about it.
+    let mut vm = Interpreter::new();
+    let mut host = Capture::default();
+    vm.run_source(
+        "create stack \"A\"\ngo stack \"Untitled\"\ncreate button \"B\"\nset the script of button \"B\" to \"on mouseUp; put the short name of this stack; end mouseUp\"\nset the defaultStack to \"A\"",
+        &mut host,
+    )
+    .unwrap();
+    let view = vm.view().unwrap();
+    let stack = view.as_array().unwrap().get("stack").unwrap().clone();
+    assert_eq!(
+        stack.as_array().unwrap().get("ref"),
+        Some(&Value::from("stack id 1"))
+    );
+}
+
+#[test]
+fn an_object_s_name_works_as_a_reference() {
+    // NAM-2: scripts keep names in variables.
+    let out = run("set the name of this card to \"Main\"
+create group \"G\"
+create button \"OK of it\" in group \"G\"
+put the long name of button 1 into tLong
+put the name of button 1 into tName
+set the label of tLong to \"Go\"
+put the label of tName && tLong
+create card \"Two\"
+put the label of tLong && there is a button \"OK of it\"
+put the short name of card 1 into tCard
+put the number of card tCard
+put \"button 1 of card 1\" into t
+put the short name of t");
+    assert_eq!(
+        out,
+        [
+            "Go button \"OK of it\" of group \"G\" of card \"Main\" of stack \"Untitled\"",
+            "Go false",
+            "1",
+            "OK of it",
+        ]
+    );
+    assert!(
+        run_err("put \"button \" & quote & \"X\" & quote into t\nput the label of t")
+            .message
+            .contains("Expected an object")
+    );
+}
+
+#[test]
+fn controls_and_cards_have_layers() {
+    // OBJ-36, as observed in OpenXTalk.
+    let out = run("create button \"A\"
+create button \"B\"
+create group \"G\"
+create button \"In\" in group \"G\"
+create button \"In2\" in group \"G\"
+create button \"C\"
+on move pWhat, pTo
+set the layer of button pWhat to pTo
+names
+end move
+on names
+repeat with i = 1 to the number of controls
+put the short name of control i & space after t
+end repeat
+put t
+end names
+move \"A\", 2
+move \"A\", 3
+move \"A\", 4
+move \"A\", 99
+move \"C\", 1
+move \"C\", 0
+move \"B\", \"top\"
+move \"B\", \"bottom\"
+move \"C\", 4
+set the layer of group \"G\" to top
+names
+put the layer of button \"In\"
+create card \"Two\"
+create card \"Three\"
+set the layer of card \"Three\" to 1
+put the short name of card 1 && the layer of card \"Two\" && the short name of this card
+set the layer of card \"Three\" to top
+put the short name of card 3");
+    assert_eq!(
+        out,
+        [
+            "B A G In In2 C ",
+            "B G In In2 A C ",
+            "B A G In In2 C ",
+            "B G In In2 C A ",
+            "C B G In In2 A ",
+            "C B G In In2 A ",
+            "C G In In2 A B ",
+            "B C G In In2 A ",
+            "B C G In In2 A ",
+            "B C A G In In2 ",
+            "5",
+            "Three 3 Three",
+            "Three",
+        ]
+    );
+    let e = run_err("create group \"G\"\ncreate button \"B\" in group \"G\"\nset the layer of button \"B\" to top");
+    assert!(e.message.contains("inside a group"), "{}", e.message);
+}
+
+#[test]
+fn cards_of_a_background() {
+    // OBJ-36
+    let out = run("create background \"A\"
+create card \"Two\"
+create card \"Three\"
+remove background \"A\" from card 3
+create background \"B\"
+put the number of cards of background \"A\" && the number of cards of background \"B\"
+put the short name of card 2 of background \"A\"
+go first card of background \"A\"
+go next card of background \"A\"
+put the short name of this card
+go background \"B\"
+put the short name of this card");
+    assert_eq!(out, ["2 1", "Two", "Two", "Three"]);
 }
