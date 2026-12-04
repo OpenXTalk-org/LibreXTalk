@@ -79,6 +79,8 @@
   Not yet: drags that start inside the stack (`dragStart`, `dragEnd`), native backends.
 - **Libraries and tools (2026-11-29):**
   `start using stack "Lib"` / `stop using stack` put a stack's handlers in the message path after the objects, most recent first, with `me` the library, sending `libraryStack` and `releaseStack`; `the stacksInUse` (LIB-7).
+  `insert script of x into front` (or `back`) and `remove script` put any object's script before the objects, or after the libraries; `the frontScripts` and `the backScripts` (LIB-8, 2026-12-04).
+  A handler reached by `pass` remembers where on the path it was found, because an object can be there twice.
   `choose <name> tool` and `the tool`, only remembered for now (TL-1).
   Long operator chains compile without recursion (CMP-1).
 - **References**: `card 3`, `button "OK"`, `card id 12`, `first card`, `last button`, `next card`, `previous card`, `any card`, `this card`/`this stack`/`this background`, `button 1 of card 2`, `button 1 of stack "Tools"` (a control asked of a stack is on that stack's current card, as in LiveCode, OBJ-25), `this card of stack "Tools"` (the card it shows, OBJ-27), `btn id item 1 of tList` and `fld line 2 of tNames` (a chunk names the object without parentheses, OBJ-28), `me`, `the target`, a variable holding a reference.

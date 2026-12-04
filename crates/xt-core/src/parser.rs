@@ -2264,6 +2264,43 @@ impl Parser {
                 self.pos += 2;
                 Ok(StmtKind::CreateFolder(self.parse_expr()?))
             }
+            // `insert the script of me into front`, `remove script of me from
+            // back` (LIB-8).
+            word @ ("insert" | "remove")
+                if self.is_word_at(1, "script")
+                    || (self.is_word_at(1, "the") && self.is_word_at(2, "script")) =>
+            {
+                let insert = word == "insert";
+                self.pos += if self.is_word_at(1, "the") { 3 } else { 2 };
+                if !self.is_word("of") {
+                    return Err(self.err_here("Expected \"of\" and an object"));
+                }
+                self.pos += 1;
+                // `from` also means `of`, so the object would take `from back`
+                // for where it is. Read it as `into`, which ends the object.
+                let mut end = 0;
+                while !self.is_line_end_at(end) {
+                    end += 1;
+                }
+                if !insert && end > 2 && self.is_word_at(end - 2, "from") {
+                    let at = self.pos + end - 2;
+                    self.tokens[at].kind = TokenKind::Word("into".to_string());
+                }
+                let target = self.parse_object_operand()?;
+                let front = self.is_word_at(1, "front");
+                if !self.is_word("into") || !(front || self.is_word_at(1, "back")) {
+                    let joint = if insert { "into" } else { "from" };
+                    return Err(
+                        self.err_here(format!("Expected \"{joint} front\" or \"{joint} back\""))
+                    );
+                }
+                self.pos += 2;
+                Ok(StmtKind::PathScript {
+                    target,
+                    front,
+                    insert,
+                })
+            }
             // `place group "Nav" onto card 3`, `remove group "Nav" from card 3`
             // (OBJ-33). Only with a group next, so a handler named `place` or
             // `remove` still works.
@@ -5176,6 +5213,8 @@ impl Parser {
                 | "dragdestination"
                 | "tool"
                 | "stacksinuse"
+                | "frontscripts"
+                | "backscripts"
                 | "mouseloc"
                 | "shiftkey"
                 | "optionkey"

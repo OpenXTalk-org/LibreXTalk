@@ -916,6 +916,18 @@ struct Frame {
     /// `mark cards where` (MRK-3): the cards still to look at, last first, and
     /// the card to make current again, whichever way this ends.
     marking: Option<(Vec<ObjId>, ObjId)>,
+    /// Where on the message path a passed message found this handler. An
+    /// object can be there twice, as itself and in the front or back (LIB-8).
+    zone: Option<Zone>,
+}
+
+/// The parts of the message path, in order (LIB-7, LIB-8).
+#[derive(Clone, Copy, PartialEq)]
+enum Zone {
+    Front,
+    Objects,
+    Libraries,
+    Back,
 }
 
 /// Where a variable declared outside handlers lives (VAR-2).
@@ -997,6 +1009,7 @@ impl Frame {
             copy_back: Vec::new(),
             default_before: None,
             marking: None,
+            zone: None,
         }
     }
 }
@@ -1056,6 +1069,9 @@ pub struct Interpreter {
     probing: bool,
     /// Stacks in use as libraries (LIB-7), in the order they were added.
     using: Vec<ObjId>,
+    /// Scripts put before and after everything else on the path (LIB-8).
+    front_scripts: Vec<ObjId>,
+    back_scripts: Vec<ObjId>,
     /// `the tool` (TL-1): there are no editing tools yet, so it is only
     /// remembered.
     tool: String,
@@ -1181,6 +1197,8 @@ impl Interpreter {
             granted: Vec::new(),
             probing: false,
             using: Vec::new(),
+            front_scripts: Vec::new(),
+            back_scripts: Vec::new(),
             tool: "browse tool".to_string(),
             hints: HashMap::new(),
             drag: Drag::default(),
@@ -1611,6 +1629,19 @@ impl Interpreter {
                         }
                     });
                     self.push(v);
+                }
+                "frontscripts" | "backscripts" => {
+                    let scripts = if name == "frontscripts" {
+                        &self.front_scripts
+                    } else {
+                        &self.back_scripts
+                    };
+                    let ids: Vec<String> = scripts
+                        .iter()
+                        .rev()
+                        .filter_map(|s| self.world.name_form(*s, "long id"))
+                        .collect();
+                    self.push(ids.join("\n"));
                 }
                 "stacksinuse" => {
                     let names: Vec<String> = self
@@ -2156,6 +2187,19 @@ impl Interpreter {
                 let value = self.pop_value()?;
                 let n = value.as_array().map_or(0, |a| a.len());
                 self.push(n.to_string());
+            }
+            Op::PathScript { front, insert } => {
+                let text = self.pop()?;
+                let id = self.world.lookup_ref(&text)?;
+                let scripts = if front {
+                    &mut self.front_scripts
+                } else {
+                    &mut self.back_scripts
+                };
+                scripts.retain(|s| *s != id);
+                if insert {
+                    scripts.push(id);
+                }
             }
             Op::UsingStack { start } => {
                 let text = self.pop()?;
@@ -3976,56 +4020,69 @@ impl Interpreter {
         name: &str,
         after: Option<ObjId>,
     ) -> Option<(Option<ObjId>, Rc<Handler>)> {
-        self.find_handler_from(start, name, after.map(|a| (a, usize::MAX)))
+        self.find_handler_from(start, name, after.map(|a| (a, usize::MAX, None)))
+            .map(|(owner, handler, _)| (owner, handler))
     }
 
     /// The message path with part definitions (PRT-5): at each object, its
     /// own script (stop 0), then its part definition (stop 1), then the
     /// definitions that one extends (2, 3, ...), with `me` the object for
-    /// all of them. `after` is (object, first stop to look at there), for
-    /// `pass`; the objects before it are skipped.
+    /// all of them. Front scripts come before the objects, and libraries and
+    /// back scripts after them, the latest first in each (LIB-7, LIB-8).
+    /// `after` is (object, first stop to look at there, where on the path),
+    /// for `pass`; what comes before it is skipped.
     fn find_handler_from(
         &self,
         start: ObjId,
         name: &str,
-        after: Option<(ObjId, usize)>,
-    ) -> Option<(Option<ObjId>, Rc<Handler>)> {
+        after: Option<(ObjId, usize, Option<Zone>)>,
+    ) -> Option<(Option<ObjId>, Rc<Handler>, Option<Zone>)> {
         let lname = name.to_lowercase();
         // The handler in one table, unless it is private.
         let public = |table: Option<&HashMap<String, Rc<Handler>>>| {
             table?.get(&lname).filter(|h| !h.private).cloned()
         };
-        let path = self.world.path(start);
+        let latest_first = |scripts: &[ObjId]| scripts.iter().rev().copied().collect();
+        let path: Vec<(Zone, ObjId)> = [
+            (Zone::Front, latest_first(&self.front_scripts)),
+            (Zone::Objects, self.world.path(start)),
+            (Zone::Libraries, latest_first(&self.using)),
+            (Zone::Back, latest_first(&self.back_scripts)),
+        ]
+        .into_iter()
+        .flat_map(|(zone, objects): (Zone, Vec<ObjId>)| objects.into_iter().map(move |o| (zone, o)))
+        .collect();
         let (from, first_stop) = match after {
-            Some((a, stop)) => match path.iter().position(|o| *o == a) {
-                Some(at) => (at, stop),
-                None => (path.len(), 0),
-            },
+            Some((a, stop, zone)) => path
+                .iter()
+                .position(|(z, o)| *o == a && zone.is_none_or(|zone| zone == *z))
+                .map(|at| (at, stop))
+                // It left the path as it ran: go on after the objects.
+                .unwrap_or_else(|| {
+                    let before = path
+                        .iter()
+                        .take_while(|(z, _)| matches!(z, Zone::Front | Zone::Objects));
+                    (before.count(), 0)
+                }),
             None => (0, 0),
         };
-        for (n, &obj) in path.iter().enumerate().skip(from) {
+        for (n, &(zone, obj)) in path.iter().enumerate().skip(from) {
             let first = if n == from { first_stop } else { 0 };
             if first == 0 {
                 if let Some(handler) = public(self.world.get(obj).map(|o| &o.handlers)) {
-                    return Some((Some(obj), handler));
+                    return Some((Some(obj), handler, Some(zone)));
                 }
             }
             for (k, def) in self.world.part_chain(obj).iter().enumerate() {
                 if k + 1 >= first {
                     if let Some(handler) = public(Some(&def.handlers)) {
-                        return Some((Some(obj), handler));
+                        return Some((Some(obj), handler, Some(zone)));
                     }
                 }
             }
         }
-        // Stacks in use as libraries (LIB-7), most recent first, with
-        // `me` the library stack.
-        for &lib in self.using.iter().rev() {
-            if let Some(handler) = public(self.world.get(lib).map(|o| &o.handlers)) {
-                return Some((Some(lib), handler));
-            }
-        }
         self.loose_or_library(&lname)
+            .map(|(owner, handler)| (owner, handler, None))
     }
 
     /// Where a running handler sits on its object's stops (PRT-5): the
@@ -4505,6 +4562,7 @@ impl Interpreter {
             prop_call,
             handler: passing,
             default_before,
+            zone,
             ..
         } = frame;
         let in_stack = default_before.is_some();
@@ -4523,8 +4581,8 @@ impl Interpreter {
             // Go on from the stop after this handler: an instance's own
             // script passes to its part definition (PRT-5).
             let stop = self.stop_after(owner, &key, &passing);
-            if let Some((new_owner, handler)) =
-                self.find_handler_from(target, &key, Some((owner, stop)))
+            if let Some((new_owner, handler, zone)) =
+                self.find_handler_from(target, &key, Some((owner, stop, zone)))
             {
                 let depth = self.frames.len();
                 self.push_handler_frame(handler, args, new_owner, Some(target), wants_value)?;
@@ -4532,6 +4590,7 @@ impl Interpreter {
                     self.run_in_stack(self.world.stack_of(target), depth);
                 }
                 self.frame_mut().prop_call = prop_call;
+                self.frame_mut().zone = zone;
                 return Ok(());
             }
         }
