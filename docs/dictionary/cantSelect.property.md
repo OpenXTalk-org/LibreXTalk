@@ -4,7 +4,7 @@ type: property
 layer: object model
 status: built
 synonyms:
-rules: EDM-3
+rules: EDM-3, EDM-13
 compat: LiveCode
 platforms: all
 ---
@@ -21,7 +21,7 @@ set the cantSelect of <object> to <true or false>
 
 ## Description
 
-False at first. For a group or a card it counts for everything in it. Scripts can still select the object. Applies to: controls, cards.
+False at first. For a group or a card it counts for everything in it. With the pointer tool, such a control acts as in Browse: a click uses it. Option-click (Alt-click) selects it all the same, and scripts can still select it. Applies to: controls, cards.
 
 ## Examples
 

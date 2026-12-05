@@ -47,6 +47,7 @@ Scripts can still take part, through the messages and properties below.
 | EDM-10 | Delete or Backspace deletes what is selected; each control gets `deleteButton`, `deleteField`, and so on first. `undo` takes back moves, resizes, arrow keys, and deletes made in edit mode, up to 100 steps, and `redo` makes them again (maintainer, 2026-12-04; OXT has one step, and its `redo` is reserved). A deleted control comes back with the same id, layer, and text on each card, so scripts that name it by id still work (`paste` gives new ids). |
 | EDM-11 | The pointer tool needs user level 4 (Authoring), as in HyperCard. Everyone is at 6 unless a host lowers it. |
 | EDM-12 | `set the editMode of <graphic> to polygon` shows a handle at each of `the points`, and dragging one changes them (maintainer, 2026-12-04). It doesn't depend on the tool: the handles work in Browse too, and take the place of the graphic's usual mouse messages. Designed in full, with SVG paths, in `docs/design/graphic-paths.md`. |
+| EDM-13 | Option-click (Alt-click) selects a control even if it, its group, or its card can't be selected (`cantSelect`), so the controls that act as in Browse can still be reached with the mouse (maintainer, 2026-12-05). The control gets neither the press nor the click. Shift still adds to the selection. A stack that can't be modified is still left alone (EDM-2). |
 
 ## 5. Building it
 

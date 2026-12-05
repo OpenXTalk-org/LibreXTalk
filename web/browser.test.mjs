@@ -1150,6 +1150,26 @@ put ready
   assert.equal((await messages(page)).includes("clicked"), false);
 });
 
+test("Option-click selects a control that can't be selected, and doesn't use it", { skip }, async () => {
+  // EDM-13, and EDM-3: a plain click still uses it.
+  const page = await pageWith(`
+create button "A"
+set the rect of button "A" to "10,10,90,40"
+set the cantSelect of button "A" to true
+set the script of button "A" to "on mouseUp; put clicked; end mouseUp"
+set the script of this card to "on selectedObjectChanged; put the number of lines in the selectedObjects; end selectedObjectChanged"
+choose pointer tool
+put ready
+`);
+  await waitForMessage(page, "ready");
+  await page.click(".xt-button", { modifiers: 1 });
+  await page.waitFor(`document.querySelectorAll(".xt-selected").length === 1`, { what: "the outline" });
+  await waitForMessage(page, "1");
+  assert.equal((await messages(page)).includes("clicked"), false);
+  await page.click(".xt-button");
+  await waitForMessage(page, "clicked");
+});
+
 test("controls are moved and resized with the mouse", { skip }, async () => {
   // EDM-5, EDM-6
   const page = await pageWith(`

@@ -27,7 +27,7 @@ choose pointer tool
 const CARD_REF: &str = "card id 2 of stack id 1";
 
 fn press(x: f64, y: f64) -> EditEvent {
-    EditEvent::Press { x, y }
+    EditEvent::Press { x, y, any: false }
 }
 
 fn drag(left: f64, top: f64, right: f64, bottom: f64) -> EditEvent {
@@ -101,6 +101,21 @@ fn what_cant_be_selected_is_used_instead() {
     assert_eq!((said.len(), hits), (0, vec![false]));
     // EDM-2: nor anything in a stack that can't be modified.
     let (said, hits) = edit("set the cantModify of this stack to true", &a);
+    assert_eq!((said.len(), hits), (0, vec![false]));
+}
+
+#[test]
+fn option_click_selects_what_cant_be_selected() {
+    // EDM-13: Option-click (Alt-click) selects a control, or a card's
+    // control, all the same; and not in a stack that can't be modified.
+    let any = |x, y| EditEvent::Press { x, y, any: true };
+    let a = [(any(20.0, 20.0), true)];
+    let (said, hits) = edit("set the cantSelect of button \"A\" to true", &a);
+    assert_eq!((said, hits), (vec!["A".to_string()], vec![true]));
+    let (said, hits) = edit("set the cantSelect of this card to true", &a);
+    assert_eq!((said, hits), (vec!["A".to_string()], vec![true]));
+    let none = [(any(20.0, 20.0), false)];
+    let (said, hits) = edit("set the cantModify of this stack to true", &none);
     assert_eq!((said.len(), hits), (0, vec![false]));
 }
 

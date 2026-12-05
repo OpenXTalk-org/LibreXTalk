@@ -11,16 +11,14 @@ pub enum EditEvent {
     Press {
         x: f64,
         y: f64,
+        /// Option-click (Alt-click): a control that can't be selected
+        /// (`cantSelect`) is selected all the same (EDM-13).
+        any: bool,
     },
     /// A box dragged from an empty place.
-    Box {
-        rect: [f64; 4],
-    },
+    Box { rect: [f64; 4] },
     /// What was pressed is dragged this far, with all that is selected.
-    Move {
-        dx: f64,
-        dy: f64,
-    },
+    Move { dx: f64, dy: f64 },
     /// A selected control's handle is dragged this far. The handle is named
     /// for its sides: `nw`, `n`, `ne`, `e`, `se`, `s`, `sw`, `w`.
     Resize {
@@ -523,9 +521,10 @@ impl Interpreter {
         }
         let before = self.world.selected.clone();
         let mut chosen = if extend { before.clone() } else { Vec::new() };
-        let controls = self.selectable(stack, card);
+        let any = matches!(event, EditEvent::Press { any: true, .. });
+        let controls = self.selectable(stack, card, any);
         let found = match event {
-            EditEvent::Press { x, y } => {
+            EditEvent::Press { x, y, .. } => {
                 let hit = controls
                     .into_iter()
                     .rev()
@@ -575,11 +574,14 @@ impl Interpreter {
 
     /// What the mouse can select on a card, back to front, with each one's
     /// rect. A group counts as one unless `the selectGroupedControls`.
-    fn selectable(&self, stack: ObjId, card: ObjId) -> Vec<(ObjId, [f64; 4])> {
+    /// The controls a press or a box can select, back to front, with their
+    /// rects. With `any` (Option-click, EDM-13), `cantSelect` doesn't keep
+    /// a control or a card's controls out.
+    fn selectable(&self, stack: ObjId, card: ObjId, any: bool) -> Vec<(ObjId, [f64; 4])> {
         let mut out = Vec::new();
-        if !self.is_on(card, "cantSelect") {
+        if any || !self.is_on(card, "cantSelect") {
             let menubar = self.menubar_of(stack, card);
-            self.add_selectable(card, menubar, &mut out);
+            self.add_selectable(card, menubar, any, &mut out);
         }
         out
     }
@@ -588,6 +590,7 @@ impl Interpreter {
         &self,
         holder: ObjId,
         menubar: Option<ObjId>,
+        any: bool,
         out: &mut Vec<(ObjId, [f64; 4])>,
     ) {
         let inside_groups = self.hints.get("selectgroupedcontrols");
@@ -597,14 +600,17 @@ impl Interpreter {
                 continue;
             };
             // The menubar is drawn above the card, not on it (MNU-4).
-            if Some(id) == menubar || !self.is_on(id, "visible") || self.is_on(id, "cantSelect") {
+            if Some(id) == menubar
+                || !self.is_on(id, "visible")
+                || (!any && self.is_on(id, "cantSelect"))
+            {
                 continue;
             }
             // A background isn't a box of its own: its controls are.
             if object.kind == ObjKind::Background
                 || (inside_groups && is_group(object.kind) && object.part.is_none())
             {
-                self.add_selectable(id, menubar, out);
+                self.add_selectable(id, menubar, any, out);
                 continue;
             }
             if let Some(rect) = self.rect_of(id) {
