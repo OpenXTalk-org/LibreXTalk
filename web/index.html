@@ -295,7 +295,7 @@ function standaloneFor(name) {
 // For browser tests.
 globalThis.xtStandaloneFor = standaloneFor;
 
-/** Offer a file to save, as the page's Download buttons do. */
+/** Offer a file to save, as the File menu's Download items do. */
 function offerFile(fileName, text) {
   const blob = new Blob([text], { type: "text/html" });
   const a = document.createElement("a");
@@ -305,25 +305,31 @@ function offerFile(fileName, text) {
   setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
 }
 
-/** Download and Standalone buttons for a stack file named `name`. */
-function fileButtons(name) {
-  const download = document.createElement("button");
-  download.textContent = "Download";
-  download.addEventListener("click", () => offerFile(name, library.open(name)));
-  // A web app of this stack: one file that runs it by itself (STA-2).
-  const standalone = document.createElement("button");
-  standalone.textContent = "Standalone";
-  standalone.title = "Download this stack as a web app that runs by itself";
-  standalone.addEventListener("click", () => {
-    const html = standaloneFor(name);
-    if (html === null) {
-      note("Standalones are built by the single-file page (node tools/bundle.mjs), or with: node tools/standalone.mjs");
-      return;
-    }
-    offerFile(name.replace(/(\.xtstack)?\.html$/i, "") + ".html", html);
-  });
-  return [download, standalone];
+/**
+ * Download a stack file named `name` as saved (STA-10), or, with `standalone`, a web
+ * app of it that runs by itself (STA-2). The File menu's Download items
+ * call this (the Menubar stack, with `do ... as javascript`); the answer
+ * is empty, or why nothing was downloaded.
+ */
+function downloadStack(name, standalone = false) {
+  let text;
+  try {
+    text = library.open(name);
+  } catch {
+    return `There is no saved file named ${name} to download.`;
+  }
+  if (!standalone) {
+    offerFile(name, text);
+    return "";
+  }
+  const html = standaloneFor(name);
+  if (html === null) {
+    return "Standalones are built by the single-file page (node tools/bundle.mjs), or with: node tools/standalone.mjs";
+  }
+  offerFile(name.replace(/(\.xtstack)?\.html$/i, "") + ".html", html);
+  return "";
 }
+globalThis.xtDownloadStack = downloadStack;
 
 function showStacks() {
   const list = $("stacks");
@@ -333,7 +339,7 @@ function showStacks() {
     const label = document.createElement("span");
     label.className = "name";
     label.textContent = `${TOUR} (built in)`;
-    li.append(label, ...fileButtons(TOUR));
+    li.append(label);
     list.append(li);
   }
   const names = library.savedNames().filter((n) => n !== TOUR || tourText === null);
@@ -349,14 +355,13 @@ function showStacks() {
     const label = document.createElement("span");
     label.className = "name";
     label.textContent = name;
-    const [download, standalone] = fileButtons(name);
     const remove = document.createElement("button");
     remove.textContent = "Remove";
     remove.addEventListener("click", () => {
       library.remove(name);
       showStacks();
     });
-    li.append(label, download, standalone, remove);
+    li.append(label, remove);
     list.append(li);
   }
 }
