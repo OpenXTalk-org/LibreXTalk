@@ -3,21 +3,23 @@ name: selectedObject
 type: function
 layer: engine, backend
 status: built
-synonyms: selectedObjects
-rules: SEL-8
+synonyms: selectedObjects, selObj, selObjs, selectedGraphic
+rules: SEL-8, SEL-9, EXP-12
 compat: LiveCode
 platforms: all
 ---
 
 # selectedObject
 
-The selected objects, as references, one a line, in the order they were selected. Empty when no object is selected. Selected text is [`selectedText`](selectedText.function.md).
+The selected objects, as references, one a line, in the order they were selected. Empty when no object is selected. `selObj`, `selObjs`, and `selectedGraphic` are other names for it, and `selectedObject()` and `selObj()` call it (SEL-9, EXP-12), as in LiveCode. `the script of the selObj` is the selected object's script. Selected text is [`selectedText`](selectedText.function.md).
 
 ## Syntax
 
 ```syntax
 the selectedObject
 the selectedObjects
+the selObj
+selectedObject()
 ```
 
 ## Examples

@@ -2125,10 +2125,14 @@ impl Parser {
                     return Ok(StmtKind::DeleteObj(spec));
                 }
                 // `delete the selectedObjects`: each of them (SEL-8).
-                if self.is_word("the")
-                    && (self.is_word_at(1, "selectedobject")
-                        || self.is_word_at(1, "selectedobjects"))
-                {
+                let selected = [
+                    "selectedobject",
+                    "selectedobjects",
+                    "selobj",
+                    "selobjs",
+                    "selectedgraphic",
+                ];
+                if self.is_word("the") && selected.iter().any(|w| self.is_word_at(1, w)) {
                     let spec = self.parse_object_operand()?;
                     return Ok(StmtKind::DeleteObj(spec));
                 }
@@ -4029,6 +4033,11 @@ impl Parser {
                         return Err(self.err_here("Expected a closing parenthesis here"));
                     }
                     self.pos += 1;
+                    // `selectedObject()`, `selObj()`: as `the` reads them (EXP-12).
+                    let canonical = property_synonym(&w.to_lowercase());
+                    if args.is_empty() && CALL_FORMS.contains(&canonical.as_str()) {
+                        return Ok(Expr::The(canonical));
+                    }
                     return Ok(Expr::Call { name: w, args });
                 }
                 self.pos += 1;
@@ -5508,9 +5517,70 @@ fn is_identifier(word: &str) -> bool {
 fn property_synonym(name: &str) -> String {
     match name {
         "itemdel" => "itemdelimiter".to_string(),
+        // The selectedObject's other names (SEL-9), as LiveCode's are.
+        "selobj" | "selectedgraphic" => "selectedobject".to_string(),
+        "selobjs" => "selectedobjects".to_string(),
         other => other.to_string(),
     }
 }
+
+/// Functions read with `the` that can also be called with no arguments,
+/// `mouseH()` as `the mouseH` (EXP-12), as in LiveCode. Only functions:
+/// a property such as the lockScreen has no call form.
+const CALL_FORMS: &[&str] = &[
+    "platform",
+    "processor",
+    "environment",
+    "topstack",
+    "openstacks",
+    "screenrect",
+    "screenrects",
+    "screenloc",
+    "pendingmessages",
+    "colornames",
+    "opensockets",
+    "openfiles",
+    "sound",
+    "files",
+    "folders",
+    "openprocesses",
+    "menus",
+    "frontscripts",
+    "backscripts",
+    "mouseloc",
+    "shiftkey",
+    "optionkey",
+    "altkey",
+    "commandkey",
+    "controlkey",
+    "capslockkey",
+    "keysdown",
+    "screenmouseloc",
+    "mousecontrol",
+    "mousestack",
+    "mouseclick",
+    "clickline",
+    "clicktext",
+    "clickchunk",
+    "clickcharchunk",
+    "clickfield",
+    "mouseh",
+    "mousev",
+    "clickloc",
+    "clickh",
+    "clickv",
+    "mouse",
+    "selectedtext",
+    "selectedchunk",
+    "selectedline",
+    "selectedfield",
+    "selectedobject",
+    "selectedobjects",
+    "foundtext",
+    "foundchunk",
+    "foundline",
+    "foundfield",
+];
 
 /// Is this word a property every script knows, or a built-in function?
 /// Only those may be written without `the` before `of` (EXP-7), so a

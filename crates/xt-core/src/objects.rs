@@ -2822,6 +2822,14 @@ impl World {
                 return Ok(self.files.get(&id).cloned().unwrap_or_default())
             }
             "mode" if obj.kind == ObjKind::Stack => return Ok(self.mode_of(id).to_string()),
+            // The short name of the card a stack shows (OBJ-41), as in
+            // LiveCode: "card id 1002" for a card with no name.
+            "currentcard" if obj.kind == ObjKind::Stack => {
+                let card = self.shown_card(id);
+                return Ok(card
+                    .and_then(|c| self.name_form(c, "short name"))
+                    .unwrap_or_default());
+            }
             // An oval's startAngle is its angle (GRC-10).
             "startangle"
                 if obj.kind == ObjKind::Graphic

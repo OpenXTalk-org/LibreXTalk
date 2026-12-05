@@ -3157,6 +3157,16 @@ impl Interpreter {
                     }
                 } else if name == "script" {
                     self.set_script_value(id, &value)?;
+                } else if name == "currentcard" {
+                    // OBJ-41: as `go`, with closeCard and openCard, for the
+                    // messages the next op sends. A card the stack doesn't
+                    // have changes nothing, with no error, as in LiveCode.
+                    let card = self.card_in_stack(id, value.text())?;
+                    let messages = match card {
+                        Some(card) => self.go_to(card)?,
+                        None => String::new(),
+                    };
+                    self.push(messages);
                 } else if name == "menuhistory" && self.is_menu_button(id) {
                     // As in LiveCode, setting the menuHistory chooses that
                     // item: the label follows, and `menuPick` is sent (MNU-12).
@@ -5442,6 +5452,26 @@ impl Interpreter {
             _ => self.world.delete(id),
         }
         Ok(())
+    }
+
+    /// A card of a stack, by its number, its name, or a reference such as
+    /// `card id 1002` (OBJ-41). None when the stack has no such card.
+    fn card_in_stack(&self, stack: ObjId, which: &str) -> Result<Option<ObjId>, XtError> {
+        if self.world.get(stack).map(|o| o.kind) != Some(ObjKind::Stack) {
+            return Err(XtError::new("The currentCard is a property of a stack"));
+        }
+        let which = which.trim();
+        let cards = self.numbered(stack, ObjKind::Card, None);
+        if let Ok(n) = which.parse::<usize>() {
+            return Ok(n.checked_sub(1).and_then(|i| cards.get(i)).copied());
+        }
+        if let Some(card) = self.world.first_named(&cards, which) {
+            return Ok(Some(card));
+        }
+        // `card id 1002`, as the currentCard reads for a card with no
+        // name; only one in this stack.
+        let found = self.world.lookup_ref(which).ok();
+        Ok(found.filter(|c| cards.contains(c)))
     }
 
     /// Make `id` (a card, or a stack's first card) the current card. Returns

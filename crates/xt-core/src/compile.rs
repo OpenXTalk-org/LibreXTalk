@@ -908,6 +908,11 @@ impl Compiler {
                 self.expr(value);
                 self.obj_spec(target);
                 self.emit(Op::SetObjProp(prop.clone()));
+                // Setting a stack's currentCard goes there (OBJ-41): the
+                // setter leaves the messages `go` sends, maybe none.
+                if prop.eq_ignore_ascii_case("currentcard") {
+                    self.emit(Op::SendOpening);
+                }
             }
             StmtKind::Create {
                 invisible,
