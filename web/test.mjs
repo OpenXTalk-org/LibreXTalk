@@ -317,6 +317,28 @@ put the tool && the number of lines in the frontScripts`);
   ]);
 });
 
+test("the Tools palette's Undo and Redo go through what was changed", async () => {
+  // EDM-10: a button moved with the mouse, then back and forth.
+  const { h, ui, library } = await host({});
+  library.addPicked("tools.xtstack.html", await readFile(fileURLToPath(new URL("./tools.xtstack.html", import.meta.url)), "utf8"));
+  await h.run(`create button "A"
+set the rect of button "A" to "10,10,60,40"
+set the grid to false
+put "card id" && the short id of this card && "of stack id" && the short id of this stack
+open stack "tools.xtstack.html"
+palette stack "Tools"
+choose pointer tool`);
+  const card = ui.out.shift();
+  await h.edit("press", card, { x: 20, y: 20 });
+  await h.edit("move", card, { dx: 30, dy: 5 });
+  await h.run(`put the rect of button "A" of stack id 1
+send "mouseUp" to button "Undo" of stack "Tools"
+put the rect of button "A" of stack id 1
+send "mouseUp" to button "Redo" of stack "Tools"
+put the rect of button "A" of stack id 1`);
+  assert.deepEqual(ui.out, ["40,15,90,45", "10,10,60,40", "40,15,90,45"]);
+});
+
 test("the page's demo script runs without errors", async () => {
   // The script in index.html's editor, with its HTML character references
   // decoded, as the browser shows it, run with the Tour open as the page

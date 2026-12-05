@@ -70,7 +70,7 @@ With scripted drags in OXT-Beyond, 2026-12-04:
 - Shift while resizing keeps the proportions, and Option makes a square. Option while moving drags a copy. Option isn't built.
 - Resizing didn't snap to the grid there, though the Dictionary says it does. Ours follows the Dictionary.
 
-From OXT-Beyond's Dictionary: a second `undo` undoes the first there, and `redo` is reserved and not built. Here `undo` goes back step by step, and `redo` goes forward, as the maintainer asked (2026-12-04). Command-Z sends `undoKey`.
+From OXT-Beyond's Dictionary: a second `undo` undoes the first there, and `redo` is reserved and not built. Here `undo` goes back step by step, and `redo` goes forward, as the maintainer asked (2026-12-04). Command-Z sends `undoKey`. The Tools palette has Undo and Redo buttons (maintainer, 2026-12-05).
 
 Still to observe: whether `editMode` `polygon` also works on lines and curves, what turns it off, and whether a message is sent after a point moves. The Dictionary doesn't say.
 
