@@ -550,6 +550,58 @@ put the text of button "Tools" of group "Menubar"
 }
 
 #[test]
+fn hypercard_menu_forms() {
+    // MNU-17 to MNU-20, as real HyperCard stacks write them (MHC survey,
+    // 2026-12-05).
+    let script = r#"
+on doMenu what, which
+  put "doMenu:" && what & "|" & which
+end doMenu
+on doFind
+  put "finding"
+end doFind
+put there is a menu "Tools"
+if there is not a menu "Tools" then create menu "Tools"
+put "Draw,Erase" into menu "Tools"
+put menu "Tools"
+get menu "tools"
+put the number of lines of it
+put there is a menuItem "Erase" in menu "Tools"
+put there is a menuitem "Paint" in menu "Tools" or there is a menuItem 2 of menu "Tools"
+put there is no menu "Apple" and there is not a menuItem "X" in menu "Apple"
+put "Find...,About" after menu "Tools" with menuMsg "doFind,doAbout"
+doMenu Find...
+doMenu Copy Button
+if true then doMenu quit HyperCard else put "no"
+domenu Copy Text, Edit
+put "Search" into menuitem "Find..." of menu "Tools" with menumsg ¬
+  "doFind"
+put line 3 of menu "Tools"
+"#;
+    assert_eq!(
+        run(script),
+        vec![
+            "false",
+            "Draw\nErase",
+            "2",
+            "true",
+            "true",
+            "true",
+            "finding",
+            "doMenu: Copy Button|",
+            "doMenu: quit HyperCard|",
+            "doMenu: Copy Text|Edit",
+            "Search",
+        ]
+    );
+    // A variable named `menu` can still be read.
+    assert_eq!(
+        run("repeat with menu = 3 to 3\n  put menu + 1\nend repeat"),
+        vec!["4"]
+    );
+}
+
+#[test]
 fn menu_messages_are_sent_when_items_are_chosen() {
     let script = r#"
 on drawIt

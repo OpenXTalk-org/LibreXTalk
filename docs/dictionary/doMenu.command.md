@@ -4,7 +4,7 @@ type: command
 layer: object model, standard library
 status: built
 synonyms:
-rules: MNU-9, MNU-14
+rules: MNU-9, MNU-14, MNU-17
 compat: HyperCard
 platforms: all
 ---
@@ -17,11 +17,14 @@ Chooses a menu item from a script, as if the person had.
 
 ```syntax
 doMenu <item> [, <menu>]
+doMenu <words of the item's name> [, <menu>]
 ```
 
 ## Description
 
-If no menu has the item (or it is disabled), only the `doMenu` message is sent, so a stack's own `doMenu` handler can carry it out. The standard library's handler carries out HyperCard's Go-menu items (Next, Prev, First, Last, New Card).
+As HyperCard stacks write it, the item may be its name in plain words, up to the end of the line, a comma, or `else`, and may end in dots: `doMenu Copy Button`, `doMenu Find...` (MNU-17).
+
+If no menu has the item (or it is disabled), or the named menu doesn't exist, only the `doMenu` message is sent, so a stack's own `doMenu` handler can carry it out. The standard library's handler carries out HyperCard's Go-menu items (Next, Prev, First, Last, New Card).
 
 ## Examples
 

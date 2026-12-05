@@ -158,13 +158,17 @@ fn lex_line(
             // end or join one (`tSuccess?`), as old scripts write (LEX-13).
             // In a `play` statement, `#` (a sharp) and `.` (a dotted note)
             // belong to the word, so `c#4q.` is one note (SND-5).
+            // In a `doMenu` statement, dots end a word too, as menu items
+            // do in HyperCard stacks: `doMenu Find...` (MNU-17).
             let play = play_statement(tokens);
+            let menu = domenu_statement(tokens);
             while i < chars.len()
                 && (chars[i].is_alphanumeric()
                     || chars[i] == '_'
                     || chars[i] == '?'
                     || name_symbol(chars[i])
                     || (play && (chars[i] == '#' || chars[i] == '.'))
+                    || (menu && chars[i] == '.')
                     || (chars[i] == '.' && chars.get(i + 1).is_some_and(|c| c.is_alphabetic())))
             {
                 i += 1;
@@ -233,6 +237,18 @@ fn play_statement(tokens: &[Token]) -> bool {
         .rposition(|t| t.kind == TokenKind::Newline)
         .map_or(0, |i| i + 1);
     matches!(tokens.get(start), Some(Token { kind: TokenKind::Word(w), .. }) if w.eq_ignore_ascii_case("play"))
+}
+
+/// Is this line a `doMenu` statement so far, at its start or after `then`
+/// or `else`? Its words may end in dots (MNU-17).
+fn domenu_statement(tokens: &[Token]) -> bool {
+    let start = tokens
+        .iter()
+        .rposition(|t| t.kind == TokenKind::Newline)
+        .map_or(0, |i| i + 1);
+    tokens[start..]
+        .iter()
+        .any(|t| matches!(&t.kind, TokenKind::Word(w) if w.eq_ignore_ascii_case("domenu")))
 }
 
 /// Does the last token end right where `col` is on `line`, with no space

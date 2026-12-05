@@ -343,6 +343,14 @@ pub enum Op {
     /// A HyperCard menu command (MNU-5 to MNU-9); see `MenuOp` for what it
     /// pops.
     Menu(MenuOp),
+    /// `there is a menu ...` (MNU-19): pops the item (if any) and the
+    /// menu's name; pushes true or false.
+    MenuThere {
+        has_item: bool,
+        negate: bool,
+    },
+    /// `menu "Font"` (MNU-20): pops the name, pushes the menu's items.
+    MenuText,
     /// Pop a value and push it as JSON text (JSN-5).
     ToJson {
         pretty: bool,
@@ -2059,6 +2067,20 @@ impl Compiler {
                 self.obj_spec(spec);
                 self.emit(Op::Probe(false));
                 self.emit(Op::Exists { negate: *negate });
+            }
+            Expr::MenuThere { item, menu, negate } => {
+                self.expr(menu);
+                if let Some(i) = item {
+                    self.expr(i);
+                }
+                self.emit(Op::MenuThere {
+                    has_item: item.is_some(),
+                    negate: *negate,
+                });
+            }
+            Expr::MenuText(menu) => {
+                self.expr(menu);
+                self.emit(Op::MenuText);
             }
             Expr::Now(format) => {
                 self.emit(Op::Now(*format));

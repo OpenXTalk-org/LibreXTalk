@@ -207,6 +207,15 @@ pub enum Expr {
         spec: ObjSpec,
         negate: bool,
     },
+    /// `there is a menu "Font"`, `there is no menuItem "Copy" in menu
+    /// "Edit"` (MNU-19), as in HyperCard.
+    MenuThere {
+        item: Option<Box<Expr>>,
+        menu: Box<Expr>,
+        negate: bool,
+    },
+    /// `menu "Font"` as a value: its items, one per line (MNU-20).
+    MenuText(Box<Expr>),
     /// `url "file:notes.txt"`: what a file or URL holds (URL-1).
     Url(Box<Expr>),
     /// `the date`, `the long time`, `the internet date`, ... (DAT-1).

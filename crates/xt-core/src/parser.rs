@@ -1713,8 +1713,11 @@ impl Parser {
                     };
                     self.pos += 1;
                     let (item, menu) = self.parse_menu_target()?;
+                    // `with menuMsg`, as HyperCard writes it (MNU-18).
                     let messages = if self.is_word("with")
-                        && (self.is_word_at(1, "menumessages") || self.is_word_at(1, "menumessage"))
+                        && ["menumessages", "menumessage", "menumsgs", "menumsg"]
+                            .iter()
+                            .any(|w| self.is_word_at(1, w))
                     {
                         self.pos += 2;
                         Some(self.parse_expr()?)
@@ -1749,7 +1752,7 @@ impl Parser {
             // `doMenu "Copy"`, `doMenu "Copy", "Edit"` (MNU-9)
             "domenu" if !self.is_line_end_at(1) => {
                 self.pos += 1;
-                let item = self.parse_expr()?;
+                let item = self.parse_menu_item_name()?;
                 let menu = if self.is_op(",") {
                     self.pos += 1;
                     Some(self.parse_expr()?)
@@ -3945,6 +3948,18 @@ impl Parser {
                 // so a variable named `url` still works.
                 // `there is a|an|no <object>`, `there is not a <object>`
                 // (OBJ-20), as in HyperTalk and LiveCode.
+                // `menu "Font"` as a value (MNU-20): only with a string or
+                // a parenthesis next, so a variable named `menu` still works.
+                if w.eq_ignore_ascii_case("menu")
+                    && matches!(
+                        self.tokens.get(self.pos + 1).map(|t| &t.kind),
+                        Some(TokenKind::Str(_))
+                    )
+                {
+                    self.pos += 1;
+                    let menu = Box::new(self.parse_primary()?);
+                    return Ok(Expr::MenuText(menu));
+                }
                 if w.eq_ignore_ascii_case("there") && self.is_word_at(1, "is") {
                     let save = self.pos;
                     self.pos += 2;
@@ -3966,6 +3981,35 @@ impl Parser {
                         return Ok(Expr::PathExists {
                             path: Box::new(path),
                             folder,
+                            negate,
+                        });
+                    }
+                    // `there is a menu "Font"`, `there is a menuItem "Copy"
+                    // in menu "Edit"` (MNU-19).
+                    if self.is_word("menu") {
+                        self.pos += 1;
+                        let menu = Box::new(self.parse_primary()?);
+                        return Ok(Expr::MenuThere {
+                            item: None,
+                            menu,
+                            negate,
+                        });
+                    }
+                    if self.is_word("menuitem") {
+                        self.pos += 1;
+                        let item = Box::new(self.parse_primary()?);
+                        if !(self.is_word("in") || self.is_word("of"))
+                            || !self.is_word_at(1, "menu")
+                        {
+                            return Err(self.err_here(
+                                "Expected 'in menu' here, as in: there is a menuItem \"Copy\" in menu \"Edit\"",
+                            ));
+                        }
+                        self.pos += 2;
+                        let menu = Box::new(self.parse_primary()?);
+                        return Ok(Expr::MenuThere {
+                            item: Some(item),
+                            menu,
                             negate,
                         });
                     }
@@ -4229,6 +4273,37 @@ impl Parser {
                 return Err(self.err_here("Expected ',' or ']' here"));
             }
         }
+    }
+
+    /// The item after `doMenu`: an expression, or, as HyperCard stacks
+    /// write it, the item's name in plain words up to the end of the line
+    /// or a comma: `doMenu Copy Button`, `doMenu Find...` (MNU-17).
+    fn parse_menu_item_name(&mut self) -> Result<Expr, XtError> {
+        let save = self.pos;
+        let dotted = matches!(self.word_at(0), Some(w) if w.ends_with('.') || w.ends_with('…'));
+        if !dotted {
+            if let Ok(expr) = self.parse_expr() {
+                if self.is_line_end() || self.is_op(",") || self.is_word("else") {
+                    return Ok(expr);
+                }
+            }
+        }
+        self.pos = save;
+        let mut words = Vec::new();
+        while let Some(TokenKind::Word(w)) = self.peek().map(|t| &t.kind) {
+            if w.eq_ignore_ascii_case("else") {
+                break;
+            }
+            words.push(w.clone());
+            self.pos += 1;
+        }
+        if words.is_empty() || !(self.is_line_end() || self.is_op(",") || self.is_word("else")) {
+            // Not plain words either: report the expression's own error.
+            self.pos = save;
+            let expr = self.parse_expr()?;
+            return Ok(expr);
+        }
+        Ok(Expr::Literal(words.join(" ")))
     }
 
     /// `menu "Tools"` or `menuItem <item> of menu "Tools"`: returns the
@@ -5039,6 +5114,43 @@ impl Parser {
     }
 
     /// Positioned on `the`, which is followed by a word.
+    /// After `the`: one of the forms that ask about the interpreter
+    /// (VER-1 to VER-3), consumed, as `version` or `xionname`.
+    fn interpreter_form(&mut self) -> Option<&'static str> {
+        // `the interpreter`, `interpreter`, or HyperCard's `HyperCard`.
+        let program_at = |p: &Self, at: usize| -> Option<usize> {
+            let at = if p.is_word_at(at, "the") { at + 1 } else { at };
+            (p.is_word_at(at, "interpreter") || p.is_word_at(at, "hypercard")).then_some(at + 1)
+        };
+        // `the short version` is HyperCard's; the version is short already.
+        let start = usize::from(self.is_word("short"));
+        let name = self.word_at(start)?.to_lowercase();
+        let (form, len) = match name.as_str() {
+            "version" | "name" if self.is_word_at(start + 1, "of") => {
+                let end = program_at(self, start + 2)?;
+                // `the name of HyperCard` is not a form; only the interpreter.
+                if name == "name" && !self.is_word_at(end - 1, "interpreter") {
+                    return None;
+                }
+                (
+                    if name == "version" {
+                        "version"
+                    } else {
+                        "xionname"
+                    },
+                    end,
+                )
+            }
+            "version" | "xionversion" if start == 0 && !self.is_word_at(1, "of") => ("version", 1),
+            "xionname" | "interpreter" if start == 0 && !self.is_word_at(1, "of") => {
+                ("xionname", 1)
+            }
+            _ => return None,
+        };
+        self.pos += len;
+        Some(form)
+    }
+
     fn parse_the(&mut self) -> Result<Expr, XtError> {
         self.pos += 1;
         // `the (top of group "g") + 10`: a `the` before parentheses adds
@@ -5312,6 +5424,13 @@ impl Parser {
             self.pos += 2;
             let of = self.parse_object_operand()?;
             return Ok(Expr::Prop { name, of });
+        }
+        // What runs the script (VER-1 to VER-3): `the version`, `the
+        // interpreter` and its `name` and `version`, as in OpenXION, and
+        // HyperCard's `the [short] version of HyperCard`, where HyperCard
+        // names the program running the stack.
+        if let Some(form) = self.interpreter_form() {
+            return Ok(Expr::The(form.to_string()));
         }
         // Core forms (5.14): `the platform`, `the processor`, and `the
         // environment` tell a script where it runs.

@@ -19,6 +19,12 @@ Menu messages are kept per item in the button's `menuMessages` custom property, 
 **Choosing an item** (a click or `doMenu`) sends, in order of preference: the item's menu message (first word the message, the rest its parameters) to the current card; else `menuPick <path>` to the button if a handler on its path takes it; else `doMenu <item>, <menu>` to the current card (MNU-8).
 `doMenu "item" [, "menu"]` chooses by label from the named menu or any menu; a disabled item or one no menu has sends only the `doMenu` message, so a stack's own `on doMenu` handler can implement it (MNU-9).
 `the menus` lists the menubar's menus.
+**Built (2026-12-05): HyperCard forms from real stacks (MNU-17 to MNU-20).**
+`doMenu` takes an item's name in plain words, up to the end of the line, a comma, or `else`, when they don't read as one expression: `doMenu Copy Button`, `doMenu quit HyperCard`; in a `doMenu` statement a word may end in dots, `doMenu Find...`; a named menu the menubar lacks (HyperCard's own Edit, say) is like an item no menu has: only the `doMenu` message is sent (MNU-17).
+`with menuMsg` (and `menuMsgs`, `menuMessage`) for `with menuMessages` (MNU-18).
+`there is [not] a menu "x"`, `there is no menu "x"`, and `there is a menuItem <n or label> in|of menu "x"` ask about the menubar's menus only (MNU-19).
+`menu "x"` as a value (with a string after `menu`, so a variable named `menu` still reads) is its items, one per line, as the button's text; an error when there is no such menu (MNU-20).
+HyperCard's own menus (File, Edit, Go, Font, ...) don't exist unless a stack or the page makes them, so `there is a menu "Edit"` is false.
 The words stay contextual (`enable`, `doMenu`, and the rest are commands only in these forms).
 **Built (2026-11-28), menu polish (MNU-10 to MNU-13):** properties of one item, read and set as in HyperCard: `the checkMark`, `enabled`, `commandChar` (also `cmdChar`), `name` (also `label`, `text`), and `menuMessage of menuItem <n or label> of menu "x"`; they rewrite that item's line of markup (`menus::LineParts`), so the LiveCode view of the same menu agrees; a bad value (not true or false, a commandChar of more than one character) is an error and changes nothing; unchecking a check item leaves it a check item (`!n`) (MNU-10).
 `the number of menuItems of menu "x"` (MNU-11).

@@ -1818,6 +1818,9 @@ impl Interpreter {
                     let v = self.frame_mut().text_rules.whole_matches;
                     self.push(bool_text(v));
                 }
+                // The build's own version and name (VER-1, VER-2).
+                "version" => self.push(env!("CARGO_PKG_VERSION")),
+                "xionname" => self.push("libreXTalk"),
                 "platform" => self.push(platform()),
                 "processor" => self.push(processor()),
                 "environment" => {
@@ -2286,6 +2289,24 @@ impl Interpreter {
                 self.close_window(id);
             }
             Op::Menu(op) => self.menu_op(op)?,
+            Op::MenuThere { has_item, negate } => {
+                let item = if has_item { Some(self.pop()?) } else { None };
+                let name = self.pop()?;
+                // Only the menubar's menus count, not any button (MNU-19).
+                let menu = self.world.first_named(&self.menu_buttons(), &name);
+                let found = match (menu, item) {
+                    (Some(m), Some(i)) => self.menu_line_any(m, &i).is_ok(),
+                    (found, None) => found.is_some(),
+                    (None, Some(_)) => false,
+                };
+                self.push(bool_text(found != negate));
+            }
+            Op::MenuText => {
+                let name = self.pop()?;
+                let menu = self.menu_named(&name)?;
+                let text = self.world.get_prop(menu, "text")?;
+                self.push(text);
+            }
             Op::ToJson { pretty } => {
                 let value = self.pop_value()?;
                 let layout = if pretty {
@@ -6851,8 +6872,10 @@ impl Interpreter {
                 let menu_name = if has_menu { Some(self.pop()?) } else { None };
                 let item = self.pop()?;
                 // Find the item in the named menu, or in any menu.
+                // A menu the menubar lacks (HyperCard's own Edit or Font,
+                // say) is like an item no menu has (MNU-17).
                 let buttons = match &menu_name {
-                    Some(name) => vec![self.menu_named(name)?],
+                    Some(name) => self.menu_named(name).into_iter().collect(),
                     None => self.menu_buttons(),
                 };
                 for button in buttons {
