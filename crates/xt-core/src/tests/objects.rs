@@ -2585,3 +2585,30 @@ put the number of buttons
         ]
     );
 }
+
+#[test]
+fn exists_tells_whether_an_object_is_there() {
+    // OBJ-42, as OpenXTalk Beyond gives it: an object, or a value holding
+    // its reference; a chunk, other text, and an object since deleted are
+    // false, never an error. `existence` is the same.
+    let out = run(r#"create button "B"
+put the long id of button "B" into tRef
+put "x" into tVar
+put exists(button "B") & "," & exists(button "Nope") & "," & exists(btn 1) & "," & exists(image 1)
+put exists(tRef) & "," & existence(button "B") & "," & exists(this card) & "," & exists(stack "NoSuchStack")
+put exists(line 3 of tVar) & "," & exists(card 99)
+delete button "B"
+put exists(tRef) & "," & exists("garbage") & "," & exists(tVar)
+if not exists(grc "G") then put "none"
+"#);
+    assert_eq!(
+        out,
+        vec![
+            "true,false,true,false",
+            "true,true,true,false",
+            "false,false",
+            "false,false,false",
+            "none"
+        ]
+    );
+}
