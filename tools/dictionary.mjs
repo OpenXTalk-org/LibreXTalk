@@ -97,10 +97,22 @@ function body(md) {
   return html.join("\n");
 }
 
+/**
+ * The page's sections: the language's words by type, then the IDE's own
+ * handlers (DIC-4), the entries whose header says `category: ide`, in a
+ * section of their own, for people writing the IDE and its add-ons.
+ */
+function groups(entries) {
+  const ide = (e) => e.fields.category === "ide";
+  return [
+    ...TYPE_ORDER.map(([type, title]) => ({ type, title, list: entries.filter((e) => e.fields.type === type && !ide(e)) })),
+    { type: "ide", title: "IDE", list: entries.filter(ide) },
+  ];
+}
+
 /** The whole page. */
 export function buildPage(entries) {
-  const sections = TYPE_ORDER.map(([type, title]) => {
-    const list = entries.filter((e) => e.fields.type === type);
+  const sections = groups(entries).map(({ type, title, list }) => {
     if (!list.length) return "";
     const items = list
       .map((e) => {

@@ -22,7 +22,7 @@ node tools/bundle.mjs               # one file that runs from disk: target/web/l
 node --test web/bundle.test.mjs
 node --test web/backend.test.mjs
 node --test web/browser.test.mjs   # real clicks in headless Chrome (skipped without Chrome)
-cargo test -p xt-core --test dictionary   # the dictionary: headers, coverage, examples (DIC-1 to DIC-3)
+cargo test -p xt-core --test dictionary   # the dictionary: headers, coverage, examples, IDE (DIC-1 to DIC-4)
 node tools/dictionary.mjs           # the dictionary page: target/web/dictionary.html
 node --test web/dictionary.test.mjs
 ```

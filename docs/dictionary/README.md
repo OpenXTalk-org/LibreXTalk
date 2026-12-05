@@ -9,6 +9,7 @@ One file per entry: every command, function, property, message, keyword, control
 - **DIC-1:** every entry has the header below, and its file is named `<name>.<type>.md`. Symbols are spelled out in file names (`not-equals.operator.md` for `<>`), and spaces become hyphens (`next-repeat.control.md`).
 - **DIC-2:** everything the engine knows has an entry, by its name or a synonym: every built-in function, built-in property, standard-library handler, and statement word. New syntax without an entry fails the tests.
 - **DIC-3:** every ` ```xtalk ` example runs in a fresh engine, and when an ` ```output ` block follows it, `put` must show exactly those lines. Mark an example ` ```xtalk norun ` when it needs something the test host can't give (a shell, a file, a real platform).
+- **DIC-4:** the IDE's own handlers, those broadly useful to people writing the IDE and its add-ons, are in the IDE category: their header has `category: ide`, and the page shows them in an IDE section of their own, after the syntax types, each with its type as a tag. Every handler of the IDE's library modules (`ide`, `msgbox`, `edit`) is in such an entry, unless it handles a standard message with an entry of its own (maintainer, 2026-12-05).
 
 ## An entry
 
@@ -58,6 +59,7 @@ hello Ada
 - **status:** `built`, `partial`, or `planned`.
 - **synonyms:** other names that mean the same, comma-separated; the coverage check counts them.
 - **helpers:** optional. The standard library's own helper handlers that this entry covers, such as `xtMove` for `move`, comma-separated. The coverage check counts them; they are not synonyms.
+- **category:** optional. `ide` for the IDE's own handlers, shown in the IDE section of the page instead of their type's (DIC-4).
 - **rules:** the rule IDs in CLAUDE.md and the Dialect Spec.
 - **compat:** other xTalks with the same thing, as far as we know (from their documentation; check names against OXT's).
 

@@ -9,6 +9,10 @@
 //!   its synonyms).
 //! - DIC-3: every example runs. An example followed by an `output` block
 //!   must show exactly those lines; one marked `xtalk norun` is not run.
+//! - DIC-4: the IDE's own handlers are in the IDE category (`category:
+//!   ide`), shown in a section of their own: every handler of the IDE's
+//!   library modules is in such an entry, unless it handles a standard
+//!   message that has an entry of its own.
 //!
 //! The files are read from disk, so this test is skipped for WebAssembly.
 #![cfg(not(target_family = "wasm"))]
@@ -33,6 +37,10 @@ const LAYERS: &[&str] = &[
     "backend",
 ];
 const STATUSES: &[&str] = &["built", "partial", "planned"];
+/// The categories an entry may be in besides its type's (DIC-4).
+const CATEGORIES: &[&str] = &["ide"];
+/// The standard library's modules that belong to the IDE (DIC-4).
+const IDE_MODULES: &[&str] = &["ide", "msgbox", "edit"];
 
 /// Statement words the parser knows. Keep in step with `parse_simple` and
 /// `parse_statement` in `parser.rs`.
@@ -213,6 +221,11 @@ fn every_entry_is_well_formed() {
             "{f}: unknown status {}",
             e.get("status")
         );
+        let category = e.get("category");
+        assert!(
+            category.is_empty() || CATEGORIES.contains(&category),
+            "{f}: unknown category {category}"
+        );
         for layer in e.get("layer").split(',').map(str::trim) {
             assert!(LAYERS.contains(&layer), "{f}: unknown layer {layer}");
         }
@@ -259,6 +272,46 @@ fn everything_the_engine_knows_has_an_entry() {
     assert!(
         missing.is_empty(),
         "no dictionary entry for:\n{}",
+        missing.join("\n")
+    );
+}
+
+#[test]
+fn the_ide_s_handlers_are_in_the_ide_category() {
+    // DIC-4: read each IDE module's handlers from its source.
+    let entries = read_entries();
+    let covered = |name: &str, ide: bool| {
+        entries.iter().any(|e| {
+            let fits = if ide {
+                e.get("category") == "ide"
+            } else {
+                // A standard message the engine sends, such as
+                // returnInField, which the IDE handles too.
+                e.get("type") == "message"
+                    && e.get("category").is_empty()
+                    && !e.get("layer").contains("standard library")
+            };
+            fits && e.names().contains(&name.to_lowercase())
+        })
+    };
+    let mut missing = Vec::new();
+    for (module, source) in xt_core::stdlib::MODULES {
+        if !IDE_MODULES.contains(module) {
+            continue;
+        }
+        for line in source.lines() {
+            let mut words = line.split_whitespace();
+            let (Some("on" | "function"), Some(name)) = (words.next(), words.next()) else {
+                continue;
+            };
+            if !covered(name, true) && !covered(name, false) {
+                missing.push(format!("{module}: {name}"));
+            }
+        }
+    }
+    assert!(
+        missing.is_empty(),
+        "IDE handlers with no IDE entry:\n{}",
         missing.join("\n")
     );
 }
