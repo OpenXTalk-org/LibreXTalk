@@ -113,7 +113,13 @@ Names and signatures below are to be checked against OXT's documentation before 
   **Pixels (DRW-4):** whenever the SVG or the image's size changes, the `text` is emptied and the view asks for pixels (`draw`); the page draws a PNG of the image's size and gives it back (`set_pixels`), and it becomes the `text`.
   On the screen the page shows the SVG itself, so it is sharp on any screen.
   SVG data that isn't UTF-8 stays in the `text` as its bytes, and is shown from there.
-  Pictures already compiled in imported stacks aren't read: that waits for documentation of the format from the maintainer (2026-12-04). `drawingSvgCompileIcon` isn't built.
+  `drawingSvgCompileIcon` isn't built.
+  **Compiled drawings (DRW-5 to DRW-7, 2026-12-05):** LiveCode's compiled drawings ("LCD" data: a header, a table of floats, a stream of operations) are read from Seth Morrow's description of the format (`svgdraw-spec/`, CLEANROOM.md), never from its source.
+  An image whose `text` is a drawing keeps those bytes (so `the text` gives them back, as in LiveCode, and a stack saves them), and the view gives the page SVG made from them (`drawing::to_svg`), one element a shape with the whole state on it; the "current colour" paint is the image's inherited backColor, or gray 192 (DRW-5).
+  A conical gradient's stops are drawn reversed, as LiveCode draws them; a stroke width of 0 is a hairline.
+  A wrong header shows nothing; a fault further on stops the drawing there, and what came before is shown (DRW-6).
+  Import keeps an image's drawing (flags bit 22 with "LCD" data) instead of skipping it, and notes one that can't be shown whole (DRW-7).
+  Not yet: making drawings (our `drawingSvgCompile` still gives SVG), `the imageData` of a drawing, its natural size as the formatted size, and `the paintCompression`.
 Not yet: compression, `put` into a byte of wide text, putting a file's bytes into an image.
 
 **The proposal it came from:**

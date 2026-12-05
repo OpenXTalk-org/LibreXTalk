@@ -2612,3 +2612,39 @@ if not exists(grc "G") then put "none"
         ]
     );
 }
+
+#[test]
+fn an_image_holding_a_compiled_drawing_shows_it_as_svg() {
+    // DRW-5: the text gives the bytes back as they were set; the page gets
+    // SVG, with the "current colour" paint as the image's backColor.
+    let mut lcd = b"LCD\0".to_vec();
+    for n in [10f32, 10.0] {
+        lcd.extend(n.to_le_bytes());
+    }
+    lcd.extend(4u32.to_le_bytes());
+    for n in [1f32, 2.0, 3.0, 4.0] {
+        lcd.extend(n.to_le_bytes());
+    }
+    lcd.extend(4u32.to_le_bytes());
+    lcd.extend([0x02, 0x05, 0x0D, 0x00]); // fill with the current colour; rect; end
+    let coded: String = crate::base64::encode(&lcd).split_whitespace().collect();
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    let src = format!(
+        "create image \"D\"\nset the text of image \"D\" to base64Decode(\"{coded}\")\n\
+         set the backColor of image \"D\" to \"red\"\n\
+         put the text of image \"D\" is base64Decode(\"{coded}\")"
+    );
+    interp.run_source(&src, &mut host).unwrap();
+    assert_eq!(host.out, vec!["true"]);
+    let view = crate::json::to_json(&interp.view().unwrap(), crate::json::Layout::Minified, None);
+    let marker = "data:image/svg+xml;base64,";
+    let at = view.find(marker).expect("an SVG picture") + marker.len();
+    let end = at + view[at..].find('"').unwrap_or(0);
+    let svg = String::from_utf8(crate::base64::decode(&view[at..end]).unwrap()).unwrap();
+    assert!(svg.contains("color=\"#FF0000\""), "{svg}");
+    assert!(
+        svg.contains("<rect x=\"1\" y=\"2\" width=\"3\" height=\"4\" fill=\"currentColor\""),
+        "{svg}"
+    );
+}

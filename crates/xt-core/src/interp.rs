@@ -7166,7 +7166,30 @@ impl Interpreter {
         let Some(Value::Data(data)) = props.get("text") else {
             return None;
         };
+        // A compiled drawing, as LiveCode's images hold them (DRW-5): kept
+        // as its bytes, so `the text` gives them back, and shown as SVG.
+        if crate::drawing::is_drawing(data.as_bytes()) {
+            let color = self.drawing_color(image);
+            let drawn = crate::drawing::to_svg(data.as_bytes(), &color).ok()?;
+            return data_url(drawn.svg.as_bytes());
+        }
         data_url(data.as_bytes())
+    }
+
+    /// What a drawing's "current colour" paint draws with (DRW-5): the
+    /// image's background color, its own or inherited, fully opaque; gray
+    /// 192 when nothing sets one, as LiveCode draws it.
+    fn drawing_color(&self, image: ObjId) -> String {
+        let set = self
+            .world
+            .inherited_color(image, "backcolor")
+            .ok()
+            .flatten();
+        let color = set.and_then(|c| crate::color::parse(&c).ok().flatten());
+        match color {
+            Some(c) => c.to_hex().chars().take(7).collect(),
+            None => "#C0C0C0".to_string(),
+        }
     }
 
     /// The backend drew an image's SVG as a PNG (DRW-4): its pixels become
