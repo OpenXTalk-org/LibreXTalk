@@ -1016,6 +1016,25 @@ impl World {
             .is_some_and(|v| v == "true")
     }
 
+    /// The HyperCard id an imported button or field keeps (OBJ-43): in
+    /// HyperCard a part's id is unique only on its card or background, so
+    /// the import keeps it as `hcID` beside the stack-wide id. Scripts see
+    /// it only in a stack with HyperCard's addressing.
+    pub fn kept_id(&self, id: ObjId) -> Option<i64> {
+        let obj = self.get(id)?;
+        if !is_control(obj.kind) || !self.hc_addressing(id) {
+            return None;
+        }
+        obj.props.get("hcid")?.text().trim().parse().ok()
+    }
+
+    /// The id scripts see: the kept HyperCard id if there is one (OBJ-43),
+    /// else the object's own.
+    fn shown_id(&self, id: ObjId) -> Option<i64> {
+        let own = self.get(id)?.id;
+        Some(self.kept_id(id).unwrap_or(own))
+    }
+
     /// With HyperCard's addressing, the word a control's name and id start
     /// with: `card ` or `bkgnd ` (OBJ-31). Otherwise empty.
     fn layer_word(&self, id: ObjId) -> &'static str {
@@ -1065,7 +1084,8 @@ impl World {
         let kind = obj.part.as_deref().unwrap_or(kind_name(obj.kind));
         let layer = self.layer_word(id);
         let short = self.get_prop(id, "name").ok().unwrap_or_default();
-        let abbr_id = format!("{layer}{kind} id {}", obj.id);
+        let shown = self.shown_id(id)?;
+        let abbr_id = format!("{layer}{kind} id {shown}");
         let abbr_name = if short.is_empty() {
             abbr_id.clone()
         } else {
@@ -1103,7 +1123,7 @@ impl World {
                 }
                 parts.join(" of ")
             }
-            "short id" => obj.id.to_string(),
+            "short id" => shown.to_string(),
             "abbreviated id" => abbr_id,
             "long id" => {
                 // `button id 5 of group id 4 of card id 2 of stack "S"`, as
@@ -1148,12 +1168,15 @@ impl World {
         let mut words: Vec<&str> = text.split_whitespace().collect();
         let is_id = |w: &str| w.eq_ignore_ascii_case("id");
         // `card field id 3`, as ids are given with HCAddressing (OBJ-31).
+        let mut written_layer = None;
         if let [first, second, ..] = words[..] {
-            let layer = matches!(
-                kind_of_word(first),
-                Some((ObjKind::Card | ObjKind::Background, false))
-            );
-            if layer && matches!(kind_of_word(second), Some((k, false)) if is_control(k)) {
+            let layer = match kind_of_word(first) {
+                Some((k @ (ObjKind::Card | ObjKind::Background), false)) => Some(k),
+                _ => None,
+            };
+            if layer.is_some() && matches!(kind_of_word(second), Some((k, false)) if is_control(k))
+            {
+                written_layer = layer;
                 words.remove(0);
             }
         }
@@ -1179,6 +1202,13 @@ impl World {
         if shape_ok {
             if let (Some((kind, false)), Ok(n)) = (self.ref_kind(words[0]), words[2].parse::<i64>())
             {
+                // `card button id 7`, as names give it: a kept HyperCard id
+                // on the current card first (OBJ-43).
+                if words.len() == 3 {
+                    if let Some(found) = self.kept_on_current_card(kind, n, written_layer) {
+                        return Ok(found);
+                    }
+                }
                 let stack = if words.len() == 7 {
                     words[6]
                         .parse::<i64>()
@@ -1203,6 +1233,24 @@ impl World {
                 format!("Expected an object but found \"{text}\"")
             })
         })
+    }
+
+    /// The control with the kept HyperCard id `n` (OBJ-43) on the current
+    /// card, in the layer written or else the one HyperCard means: the
+    /// background for a field, the card for any other control (OBJ-31).
+    fn kept_on_current_card(&self, kind: ObjKind, n: i64, layer: Option<ObjKind>) -> Option<ObjId> {
+        let card = self.current_card?;
+        if !is_control(kind) || !self.hc_addressing(card) {
+            return None;
+        }
+        let layer = layer.or(match kind {
+            ObjKind::Part => None,
+            ObjKind::Field => Some(ObjKind::Background),
+            _ => Some(ObjKind::Card),
+        });
+        self.controls(card, kind, layer)
+            .into_iter()
+            .find(|c| self.kept_id(*c) == Some(n))
     }
 
     /// The object that text such as `button "OK" of card "Main"` names
@@ -2812,7 +2860,7 @@ impl World {
         let obj = self.get(id).ok_or_else(gone)?;
         let key = canonical_prop(&name.to_lowercase());
         match key.as_str() {
-            "id" => return Ok(obj.id.to_string()),
+            "id" => return Ok(self.shown_id(id).unwrap_or(obj.id).to_string()),
             "number" => return Ok(self.number_of(id).to_string()),
             "layer" if has_layer(obj.kind) => return Ok(self.layer_of(id).to_string()),
             form if obj.kind == ObjKind::Field && crate::styles::is_form(form) => {

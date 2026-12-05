@@ -5164,6 +5164,32 @@ impl Interpreter {
         }
     }
 
+    /// In a stack with HyperCard's addressing, the control with the kept
+    /// HyperCard id `n` (OBJ-43) on the card meant, in the layer meant:
+    /// `card button id 7`, `bg field id 3`, and `field id 3` (a background
+    /// field, OBJ-31). A part's HyperCard id is unique only on its card or
+    /// background, so it is looked for there, never in the whole stack.
+    fn find_kept_id(
+        &self,
+        kind: ObjKind,
+        n: i64,
+        container: &Option<String>,
+        layer: Option<ObjKind>,
+        part: Option<&str>,
+    ) -> Option<ObjId> {
+        if !crate::objects::is_control(kind) {
+            return None;
+        }
+        let parent = self.container_for(kind, container.clone()).ok()?;
+        if !self.world.hc_addressing(parent) {
+            return None;
+        }
+        let layer = self.layer_meant(kind, parent, layer);
+        self.numbered(parent, kind, layer).into_iter().find(|c| {
+            self.world.kept_id(*c) == Some(n) && part.is_none_or(|p| self.world.is_part(*c, p))
+        })
+    }
+
     /// Whether the object is a button in a stack with HyperCard's addressing,
     /// where the style `menu` is called `popup` (OBJ-31).
     fn has_popup_style(&self, id: ObjId) -> bool {
@@ -5195,6 +5221,10 @@ impl Interpreter {
                 }
                 None => self.world.current_stack,
             };
+            // A kept HyperCard id first (OBJ-43), on the layer meant.
+            if let Some(found) = self.find_kept_id(kind, n, &container, layer, part) {
+                return Ok(found);
+            }
             return self
                 .world
                 .find_by_id(kind, n, stack)

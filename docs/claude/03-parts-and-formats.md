@@ -81,8 +81,8 @@ Consequences: `ObjKind` and the prototype tables in `objects.rs` become data loa
   Not yet: MetaCard (below 2700), clips, paragraph styles, behaviors, export.
 - **Mac HyperCard stacks (2026-12-05, MHC-1 to MHC-13), crate `xt-mhc-stak`, design in `docs/design/mhc-import.md`:** HyperCard 2.x stacks open: the reader is ported from HC (MIT, notice in `crates/xt-mhc-stak/LICENSE-HC`), and `xt_stackfile::decode` uses it for files with a `STAK` block.
   Cards in their list's order, backgrounds, buttons and fields with their flags (four inverted, some meaning different things by kind), field text with each card's own text for background fields, fonts, and scripts in MacRoman; `hcAddressing` is on.
-  Parts get fresh ids, since HyperCard's are only unique on their card (MHC-11; how scripts find them by id is an open question for the maintainer).
-  Apple's *HyperCard 10th Anniversary* and *HyperCard Basics 1* and *2* open, and match HC's own reader line for line.
+  Parts get fresh ids, since HyperCard's are only unique on their card, and keep their HyperCard id as `hcID`, which scripts use with `hcAddressing` (MHC-11, OBJ-43, maintainer 2026-12-05).
+  Apple's *HyperCard 10th Anniversary* and *HyperCard Basics 1* and *2* open, and match HC's own reader line for line; of the 85 stacks in the maintainer's "HC Stuff" folder, all 76 HyperCard 2.x ones open.
   Decided (maintainer, 2026-12-05): card and background pictures become images layered as in HyperCard, which don't count as parts.
   Not yet: styled text, pictures, the resource fork (icons, sounds), HyperCard 1.x, and some HyperTalk forms their scripts use.
 
