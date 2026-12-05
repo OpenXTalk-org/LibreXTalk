@@ -550,6 +550,20 @@ put the text of button "Tools" of group "Menubar"
 }
 
 #[test]
+fn go_stack_in_a_new_window() {
+    // GO-4: as HyperCard stacks write it; each stack has its own window.
+    let src = "create stack \"A\"
+create stack \"B\"
+put \"A\" into it
+go stack it in a new window
+put the short name of this stack
+go stack \"B\" in new window
+if true then go stack \"A\" in a new window else beep
+put the short name of this stack && the number of lines of the openStacks";
+    assert_eq!(run(src), vec!["A", "A 3"]);
+}
+
+#[test]
 fn hypercard_palette_windows_only_warn() {
     // WIN-18: HyperCard's palettes don't exist here (maintainer, 2026-12-05:
     // no scroll palette; a navigator for stack windows is planned), so
