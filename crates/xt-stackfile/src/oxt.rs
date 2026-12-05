@@ -1510,15 +1510,36 @@ fn read_image_data(
             keep_picture(node, cx, w, h, pixels, &mask);
         }
         _ => {
-            // PICT or a metafile: the same layout as an embedded file.
+            // A compiled drawing (bit 22, DRW-7), or PICT or a metafile:
+            // the same layout as an embedded file.
             if bit(f, 20) {
                 r.u16()?;
             }
             let n = r.u32()? as usize;
-            r.take(n)?;
+            let bytes = r.take(n)?.to_vec();
             tail(r)?;
-            cx.notes
-                .push("A picture stored as PICT or a metafile wasn't kept".to_string());
+            if compression == 4 && xt_core::drawing::is_drawing(&bytes) {
+                // Kept as it is, as LiveCode keeps it; shown as SVG. One
+                // that can't be shown whole is noted (DRW-6).
+                match xt_core::drawing::to_svg(&bytes, "#C0C0C0") {
+                    Ok(drawn) => {
+                        if let Some(fault) = drawn.fault {
+                            cx.notes.push(format!(
+                                "The drawing in image id {} is shown only in part: {fault}",
+                                node.id
+                            ));
+                        }
+                    }
+                    Err(e) => cx.notes.push(format!(
+                        "The drawing in image id {} isn't shown: {}",
+                        node.id, e.message
+                    )),
+                }
+                node.props.push(("text".to_string(), Value::from(bytes)));
+            } else {
+                cx.notes
+                    .push("A picture stored as PICT or a metafile wasn't kept".to_string());
+            }
         }
     }
     Ok(())

@@ -21,7 +21,7 @@ drawingSvgCompile(<svg>)
 
 ## Description
 
-For scripts written for LiveCode: set an image's `text` to the result, and the SVG becomes the image's `svgXML`. New scripts can set the `svgXML` themselves. The result is the SVG as binary data, not a compiled drawing as in LiveCode. Text that isn't SVG is an error.
+For scripts written for LiveCode: set an image's `text` to the result, and the SVG becomes the image's `svgXML`. New scripts can set the `svgXML` themselves. The result is the SVG as binary data, not a compiled drawing as in LiveCode. A compiled drawing made by LiveCode, as in an imported stack, is still shown when an image's `text` holds it (DRW-5). Text that isn't SVG is an error.
 
 ## Examples
 

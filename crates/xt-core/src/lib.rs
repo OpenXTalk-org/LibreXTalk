@@ -14,6 +14,7 @@ mod chunk;
 pub mod color;
 mod compile;
 pub mod datetime;
+pub mod drawing;
 pub mod effects;
 mod error;
 pub mod icons;

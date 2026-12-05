@@ -655,6 +655,54 @@ mod oxt_samples {
     }
 
     #[test]
+    fn an_image_holding_a_compiled_drawing_keeps_it() {
+        // DRW-7: the stack saved with the samples of the drawing format
+        // (svgdraw-spec/samples): six images, each holding its drawing as
+        // it was, which the engine shows as SVG.
+        let path = format!(
+            "{}/../../svgdraw-spec/samples/drawing-samples.livecode",
+            env!("CARGO_MANIFEST_DIR")
+        );
+        let bytes = std::fs::read(&path).unwrap_or_else(|e| panic!("{path}: {e}"));
+        let stack = decode(&bytes).unwrap_or_else(|e| panic!("{}", e.message));
+        let card = stack
+            .children
+            .iter()
+            .find(|c| c.kind == "card")
+            .expect("a card");
+        let names: Vec<&str> = card
+            .children
+            .iter()
+            .filter_map(|c| prop(c, "name"))
+            .collect();
+        assert_eq!(
+            names,
+            [
+                "minimal",
+                "shapes",
+                "paths",
+                "gradients",
+                "clip",
+                "longpoly"
+            ]
+        );
+        for image in &card.children {
+            let text = image
+                .props
+                .iter()
+                .find(|(k, _)| k == "text")
+                .map(|(_, v)| v.bytes());
+            let text = text.expect("the drawing");
+            let name = prop(image, "name").unwrap_or_default();
+            let file = format!(
+                "{}/../../svgdraw-spec/samples/compiled/{name}.lcd",
+                env!("CARGO_MANIFEST_DIR")
+            );
+            assert_eq!(text, std::fs::read(&file).unwrap_or_default(), "{name}");
+        }
+    }
+
+    #[test]
     fn every_oxt_sample_opens_and_survives_the_text_form() {
         let dir = format!("{}/tests/oxt", env!("CARGO_MANIFEST_DIR"));
         let mut count = 0;

@@ -4,7 +4,7 @@ type: object
 layer: object model
 status: built
 synonyms: images
-rules:
+rules: DRW-5, DRW-6, DRW-7
 compat: HyperCard, LiveCode
 platforms: all
 ---
@@ -12,6 +12,8 @@ platforms: all
 # image
 
 An image, shown from a file.
+
+Its `text` is its picture's bytes: PNG, JPEG, GIF, WebP, or SVG (which becomes its [`svgXML`](svgXML.property.md)). It can also be a drawing compiled by LiveCode's `drawingSvgCompile`, as images in stacks made with LiveCode or OpenXTalk hold them: the image keeps those bytes, so `the text` gives them back, and shows the drawing as SVG. Its "current colour" is the image's backColor. A drawing that is damaged part of the way through shows what comes before the damage.
 
 ## Syntax
 
