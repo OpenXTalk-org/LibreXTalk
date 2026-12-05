@@ -7225,7 +7225,14 @@ impl Interpreter {
         if obj.kind == ObjKind::Graphic {
             let d = props.get("svgpath").map(|v| v.text().to_string());
             let commands = d.and_then(|d| crate::path::parse(&d).ok());
-            if let Some(b) = commands.as_deref().and_then(crate::path::path_box) {
+            // Turned as the backend draws it (GRC-9).
+            let flipped = props.get("flipped").is_some_and(|v| v.text() == "true");
+            let angle = props
+                .get("angle")
+                .and_then(|v| v.text().trim().parse::<f64>().ok())
+                .unwrap_or(0.0);
+            let turned = |c: &[crate::path::Command]| crate::path::turned_box(c, flipped, angle);
+            if let Some(b) = commands.as_deref().and_then(turned) {
                 item.set("pathBox", Value::from(b.map(format_number).join(",")));
             }
         }

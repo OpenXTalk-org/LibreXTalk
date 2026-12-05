@@ -3,7 +3,7 @@ name: svgIcon
 type: object
 layer: standard library, backend
 status: partial
-synonyms: svgIcons, iconPath, iconPresetName, flipped, angle
+synonyms: svgIcons, iconPath, iconPresetName
 rules: WID-1, WID-2, WID-3
 compat: LiveCode, OpenXTalk (the SVG Icon widget, com.livecode.widget.svgpath)
 platforms: all
@@ -31,7 +31,7 @@ It has the widget's properties:
 - `iconPresetName`: one of LiveCode's built-in icons. libreXTalk has no icon set yet, so setting a name empties the path, as a name LiveCode doesn't know does. A stack from LiveCode keeps its icons all the same, because the widget saves its path.
 - `hilite` (or `highlight`, `hilited`): while true, the icon is filled with its hiliteColor.
 - `fillRule`: `non-zero` and `even-odd`, as the widget writes them, or `nonzero` and `evenodd`.
-- `flipped` and `angle`: kept, but not drawn yet.
+- [`flipped`](flipped.property.md) and [`angle`](angle.property.md): upside down, then turned clockwise, as a graphic's path is (GRC-9).
 
 A LiveCode or OpenXTalk stack opens with its SVG Icon widgets as svgIcons (WID-3); `the result` says so.
 

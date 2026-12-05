@@ -661,4 +661,8 @@ test("a path with no line is filled with its foreColor, and may keep its shape",
   assert.equal(icon({}).keepRatio, true);
   assert.deepEqual(icon({}).box, { width: 40, height: 20 });
   assert.equal(icon({ backcolor: "blue" }).fill, "blue");
+  // GRC-9: upside down, then turned.
+  assert.equal(icon({}).flipped, false);
+  assert.equal(icon({ flipped: "true", angle: "90" }).flipped, true);
+  assert.equal(icon({ flipped: "true", angle: "90" }).angle, 90);
 });

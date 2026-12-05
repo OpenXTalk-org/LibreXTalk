@@ -188,12 +188,14 @@ create svgIcon "Play"
 set the rect of widget "Play" to "20,20,120,60"
 set the foreColor of widget "Play" to "red"
 set the iconPath of widget "Play" to "M0 0 L10 5 L0 10 Z"
+set the angle of widget "Play" to 90
+set the flipped of widget "Play" to true
 put ready
 `);
   await waitForMessage(page, "ready");
   await page.waitFor(
-    `(() => { const s = document.querySelector(".xt-shape[viewBox]"); const p = s && s.querySelector("path"); return p && s.getAttribute("preserveAspectRatio") === "xMidYMid meet" && p.getAttribute("stroke") === "none" && /red|255, 0, 0|#ff0000/i.test(p.getAttribute("fill")); })()`,
-    { what: "the icon, filled red, keeping its shape" },
+    `(() => { const s = document.querySelector(".xt-shape[viewBox]"); const p = s && s.querySelector("path"); return p && s.getAttribute("preserveAspectRatio") === "xMidYMid meet" && p.getAttribute("stroke") === "none" && /red|255, 0, 0|#ff0000/i.test(p.getAttribute("fill")) && p.getAttribute("transform") === "rotate(90) scale(1,-1)"; })()`,
+    { what: "the icon, filled red, keeping its shape, flipped and turned" },
   );
 });
 
