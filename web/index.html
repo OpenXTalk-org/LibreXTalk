@@ -32,9 +32,10 @@
   .script-section { display: flex; flex-direction: column; }
   #script { width: 100%; flex: 1 0 auto; min-height: 320px; resize: vertical; font: 13px/1.45 ui-monospace, "SF Mono", Menlo, Consolas, monospace; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 10px; }
   .row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; align-items: center; }
-  #messages { font: 13px/1.45 ui-monospace, "SF Mono", Menlo, Consolas, monospace; flex: 1 0 120px; height: 0; min-height: 120px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+  #console { font: 13px/1.45 ui-monospace, "SF Mono", Menlo, Consolas, monospace; flex: 1 0 120px; height: 0; min-height: 120px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
   .message { padding: 1px 0; }
   .message.error { color: var(--error); }
+  .message.warning { color: var(--muted); }
   #stacks { list-style: none; margin: 0; padding: 0; }
   #stacks li { display: flex; gap: 8px; align-items: center; padding: 4px 0; border-top: 1px solid var(--line); flex-wrap: wrap; }
   #stacks li:first-child { border-top: 0; }
@@ -42,7 +43,7 @@
   #stacks button { padding: 2px 10px; font-size: 13px; }
   .empty { color: var(--muted); font-size: 13px; }
   .side { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
-  .messages-section { flex: 1; display: flex; flex-direction: column; }
+  .console-section { flex: 1; display: flex; flex-direction: column; }
   .card-section { grid-column: 1 / -1; }
   /* The screen: in a web page there is no window manager, so stacks are
      drawn here as windows (CLAUDE.md 5.23). */
@@ -106,14 +107,14 @@ put "Today is " &amp; the long date &amp; ", " &amp; the time</textarea>
     <div class="row">
       <button id="run" class="default" disabled>Run</button>
       <button id="reset" disabled>New engine</button>
-      <button id="clear">Clear messages</button>
+      <button id="clear">Clear console</button>
       <button id="fonts" hidden title="Let the fontNames list every font on this computer">Use my fonts…</button>
     </div>
   </section>
   <div class="side">
-    <section class="messages-section">
-      <h2>Message box</h2>
-      <div id="messages" role="log" aria-live="polite"></div>
+    <section class="console-section">
+      <h2>Console</h2>
+      <div id="console" role="log" aria-live="polite"></div>
     </section>
     <section>
       <h2>Stack files</h2>
@@ -143,7 +144,16 @@ const MENUBAR = "menubar.xtstack.html";
 let menubarText = null;
 const $ = (id) => document.getElementById(id);
 
-const ui = new PageUi($("messages"));
+// The Console: the page's notes, errors, warnings, and the engine stopping.
+// What `put` shows goes to the Message Box palette on the screen (MSG-3).
+const ui = new PageUi($("console"));
+// For the browser tests and for debugging: what `put` showed, in order.
+window.xtUi = ui;
+// Exceptions the page itself didn't catch, in the Console as well as the
+// browser's own: a fault in the page or the engine's bridge shows where the
+// person can see it.
+window.addEventListener("error", (e) => ui.log(`Exception: ${e.message}`, "error"));
+window.addEventListener("unhandledrejection", (e) => ui.log(`Exception: ${e.reason?.message ?? e.reason}`, "error"));
 let storage = null;
 try {
   storage = window.localStorage;
@@ -215,12 +225,9 @@ try {
 const library = new StackLibrary(storage);
 let wasmBytes = null;
 
-/** A note from the page itself, in the messages. */
+/** A note from the page itself, in the Console. */
 function note(text) {
-  const line = document.createElement("div");
-  line.className = "message note";
-  line.textContent = text;
-  $("messages").append(line);
+  ui.log(text, "note");
 }
 
 /**
@@ -250,10 +257,7 @@ function stopped(why) {
 }
 
 function showError(e) {
-  const line = document.createElement("div");
-  line.className = "message error";
-  line.textContent = `Error: ${e.message}`;
-  $("messages").append(line);
+  ui.log(`Error: ${e.message}`, "error");
 }
 
 // The engine and the screen (screen.mjs), shared with standalone players.
@@ -262,7 +266,11 @@ const screen = new Screen({
   ui,
   library,
   onError: showError,
-  onEngineStop: stopped,
+  // Once, in the Console too, when the engine stops (WEB-1).
+  onEngineStop: (why) => {
+    ui.log(`The engine stopped: ${why}`, "error");
+    stopped(why);
+  },
   onDraw: (view) => {
     $("card-name").textContent = `the topStack: ${view.stack?.props?.name ?? ""}`;
   },
@@ -418,7 +426,7 @@ $("reset").addEventListener("click", async () => {
   note("New engine: variables and stacks start fresh.");
 });
 
-$("clear").addEventListener("click", () => $("messages").replaceChildren());
+$("clear").addEventListener("click", () => $("console").replaceChildren());
 
 // Chrome and Edge can list every installed font, once the person allows it.
 $("fonts").hidden = !screen.canAskForFonts;

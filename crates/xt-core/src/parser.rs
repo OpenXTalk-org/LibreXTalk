@@ -3038,6 +3038,30 @@ impl Parser {
             }
             "show" | "hide" => {
                 self.pos += 1;
+                // `show msg [at x,y]`, `hide the message box` (MSG-3): the
+                // library's message box stack.
+                if let Some(len) = self.message_box_at(0, true) {
+                    if self.is_line_end_at(len)
+                        || self.is_word_at(len, "at")
+                        || self.is_word_at(len, "else")
+                    {
+                        self.pos += len;
+                        let mut args = Vec::new();
+                        if word == "show" && self.is_word("at") {
+                            self.pos += 1;
+                            args.push(self.parse_value_list()?);
+                        }
+                        let name = if word == "show" {
+                            "showMessageBox"
+                        } else {
+                            "hideMessageBox"
+                        };
+                        return Ok(StmtKind::Call {
+                            name: name.to_string(),
+                            args,
+                        });
+                    }
+                }
                 if let Some(window) = self.hypercard_window() {
                     return Ok(StmtKind::Warn(format!(
                         "There is no {window} to {word}; this line does nothing"

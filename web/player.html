@@ -38,6 +38,9 @@ function showProblem(e) {
 const messages = document.createElement("div");
 const ui = new PageUi(messages);
 ui.message = (text) => console.log(text);
+// A standalone has no Console panel: its notes, errors, and warnings go to
+// the browser's console.
+ui.log = (text, kind) => (kind === "error" ? console.error : console.log)(text);
 let storage = null;
 try {
   storage = window.localStorage;

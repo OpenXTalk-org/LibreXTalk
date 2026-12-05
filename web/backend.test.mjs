@@ -210,7 +210,8 @@ set the script of stack "Two" to "on moveStack; put the rect of me; end moveStac
   await e.windowAction({ action: "move", ref: "stack id 2", rect: "10,40,210,140" }, handlers);
   assert.deepEqual(out, ["10,40,210,140"]);
   await e.windowAction({ action: "close", ref: "stack id 2" }, handlers);
-  assert.deepEqual(describeWindows(e.view()).map((w) => w.title), ["Untitled"]);
+  // The put above showed the Message Box palette (MSG-3), which stays open.
+  assert.deepEqual(describeWindows(e.view()).map((w) => w.title), ["Untitled", "Message Box"]);
 });
 
 test("the screen size reaches the screenRect", async () => {

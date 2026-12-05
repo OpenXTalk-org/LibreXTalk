@@ -3,9 +3,35 @@
 // person answers, so the script waits without blocking the page.
 
 export class PageUi {
-  /** `messages` is the element that shows text from `put`. */
-  constructor(messages) {
-    this.messages = messages;
+  /**
+   * `consoleElement` is the page's Console: notes, errors, warnings. What
+   * `put` shows goes to the Message Box palette on the screen (MSG-3);
+   * `puts` keeps it too, newest last, for tests and debugging.
+   */
+  constructor(consoleElement) {
+    this.console = consoleElement;
+    this.puts = [];
+  }
+
+  /** A line in the Console: `kind` is "note", "error", or "warning". */
+  log(text, kind = "note") {
+    if (!this.console) return;
+    const line = document.createElement("div");
+    line.className = `message ${kind}`;
+    line.textContent = text;
+    this.console.append(line);
+    // Scroll the Console itself to the new line, never the page:
+    // `scrollIntoView` would move the whole page on every line.
+    this.console.scrollTop = this.console.scrollHeight;
+  }
+
+  /**
+   * A warning from the engine (WRN-1), such as reading a chunk that
+   * doesn't exist: in the Console, with where it happened.
+   */
+  warn(w) {
+    const where = [w.handler && `in ${w.handler}`, w.line && `line ${w.line}`].filter(Boolean).join(", ");
+    this.log(`Warning: ${w.message}${where ? ` (${where})` : ""}`, "warning");
   }
 
   /**
@@ -70,14 +96,13 @@ export class PageUi {
     playing.finish();
   }
 
+  /**
+   * What `put` showed. The engine shows it in its Message Box palette
+   * (MSG-3), so the page only keeps it, for tests and debugging.
+   */
   message(text) {
-    const line = document.createElement("div");
-    line.className = "message";
-    line.textContent = text;
-    this.messages.append(line);
-    // Scroll the message box itself to the new line, never the page:
-    // `scrollIntoView` would move the whole page on every `put`.
-    this.messages.scrollTop = this.messages.scrollHeight;
+    this.puts.push(text);
+    if (this.puts.length > 1000) this.puts.shift();
   }
 
   answer(prompt, buttons) {

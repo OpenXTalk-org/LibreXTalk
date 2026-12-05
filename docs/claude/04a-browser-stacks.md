@@ -54,7 +54,7 @@ A `.xtstack.html` file should work as a self-contained, offline, interactive web
 - **Built (2026-11-28): the browser host page (`web/`).**
   `node tools/serve.mjs`, then open `http://127.0.0.1:8000/web/`.
   A grab bar under the Screen panel resizes it by dragging, the arrow keys (Shift for bigger steps), or a double-click to go back; the height is kept in `localStorage`, and `the screenRect` follows (2026-12-02).
-  A script editor, a message box, and in-page dialogs on the HTML `<dialog>` element.
+  A script editor, a Console (the page's notes, errors, and warnings; `put` shows in the Message Box palette on the screen, MSG-3), and in-page dialogs on the HTML `<dialog>` element.
   `host.mjs` maps each engine request to a "ui" object, so Node.js tests (`node --test web/test.mjs`) run it with the real engine and a fake page.
   Browser limits handled: no paths, so `answer file` opens the browser's file picker from a button in the dialog (it needs a click) and returns the file's name, which `open stack it` can then use; `ask file` and `answer folder` ask for a name; `save stack` keeps the stack in `localStorage` (or memory when storage is off) and the page lists saved stacks with Download and Remove; `answer color` uses `<input type="color">`; `answer effect` offers a list of effect names (no previews until effects exist); `answer record` says recording isn't available yet and cancels.
   Classic Mac file types in `of type` map to extensions (`TEXT` to `.txt`, `STAK` to no filter).
@@ -170,6 +170,6 @@ The Script area remembers the last 50 scripts run, also on the next visit (`web/
 **The page's menu bar (MNU-16, maintainer, 2026-12-05):** `the defaultMenubar`, as in LiveCode, is a group of menu buttons shown when the front window has no menubar of its own.
 The page draws it in a bar along the top of the stand-in screen, inside the Screen section, above the windows (`renderMenubar` in `backend.mjs`; maintainer, 2026-12-05), as a desktop's menu bar; a native app shows it as the system's menu bar when the front stack has none (`systemMenus` in `native.mjs`).
 The page's own menus come from a hidden stack, `web/menubar.xtstack.html` ("Menubar", opened before the Tour): File (Open Stack...), Edit (Undo, Redo), and Tools (Tools Palette, Browse, Edit).
-They replace the page's "Open a stack file" and "Tools" buttons; the saved stacks stay listed under the Message box.
+They replace the page's "Open a stack file" and "Tools" buttons; the saved stacks stay listed under the Console.
 Pages run with `#autorun` (the browser tests) don't open it, so a test's script has the engine to itself.
 Its names are plain, never `rev...` (maintainer, 2026-12-05: none of the new IDE's names begin with `rev`; MetaCard's are fine, and a name imported scripts need is asked about first).

@@ -1,0 +1,74 @@
+-- The xTalk Standard Library: the message box (MSG-3).
+--
+-- The message box is a palette stack of its own, "Message Box", as in
+-- HyperCard and the Community Engine (maintainer, 2026-12-05): a one-line
+-- Command field, whose line runs when Return is pressed, and a Results
+-- field showing what `put` showed last. The library makes it the first
+-- time it is needed. A stack may handle these messages itself to change
+-- how the message box works.
+--
+-- The engine sends messageBoxShowValue after every `put` with no
+-- container, where the host shows windows (the page, the desktop app);
+-- `show msg` and `hide msg` send showMessageBox and hideMessageBox.
+
+-- Show the message box, made if needed; at a location if one is given.
+on showMessageBox pLoc
+  messageBoxMake
+  if pLoc is not empty then set the loc of stack "Message Box" to pLoc
+  set the visible of stack "Message Box" to true
+end showMessageBox
+
+on hideMessageBox
+  if there is a stack "Message Box" then
+    set the visible of stack "Message Box" to false
+  end if
+end hideMessageBox
+
+-- After a `put`: the message box shows the value and comes into view, as
+-- HyperCard's did.
+on messageBoxShowValue
+  messageBoxMake
+  put msg into field "Results" of card 1 of stack "Message Box"
+  set the visible of stack "Message Box" to true
+end messageBoxShowValue
+
+-- Make the stack once. Making a stack makes it the current one, so the
+-- stack that was current becomes so again; messages are locked meanwhile,
+-- so making it sends nothing to other scripts.
+on messageBoxMake
+  if there is a stack "Message Box" then exit messageBoxMake
+  put empty into tWas
+  if the openStacks is not empty then put the long id of this stack into tWas
+  lock messages
+  create stack "Message Box"
+  set the rect of this stack to 40,40,460,170
+  create field "Command"
+  set the rect of field "Command" to 4,4,416,28
+  set the dontWrap of field "Command" to true
+  create field "Results"
+  set the rect of field "Results" to 4,32,416,126
+  set the lockText of field "Results" to true
+  set the vScrollbar of field "Results" to true
+  palette stack "Message Box"
+  if tWas is not empty then set the defaultStack to tWas
+  unlock messages
+end messageBoxMake
+
+-- Return in the Command field runs its line in the stack in front, not
+-- in the message box itself, as typing in HyperCard's message box did.
+-- Return in any other field goes on as usual.
+on returnInField
+  if there is not a stack "Message Box" then pass returnInField
+  if the long id of the target is not the long id of field "Command" of card 1 of stack "Message Box" then
+    pass returnInField
+  end if
+  put field "Command" of card 1 of stack "Message Box" into tLine
+  if tLine is empty then exit returnInField
+  repeat for each line tStack in the openStacks
+    if tStack is not "Message Box" and the mode of stack tStack is not "palette" then
+      set the defaultStack to tStack
+      exit repeat
+    end if
+  end repeat
+  do tLine
+end returnInField

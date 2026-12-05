@@ -46,10 +46,14 @@ async function pageWith(script) {
   return page;
 }
 
-const messages = (page) => page.eval(`[...document.querySelectorAll("#messages .message")].map((m) => m.textContent)`);
+// What `put` showed (MSG-3: the Message Box palette shows only the last;
+// the page keeps them all in `xtUi.puts`).
+const messages = (page) => page.eval(`[...(window.xtUi?.puts ?? [])]`);
+// The page's Console: notes, errors, warnings.
+const consoleLines = (page) => page.eval(`[...document.querySelectorAll("#console .message")].map((m) => m.textContent)`);
 async function waitForMessage(page, text, timeout = 5000) {
   await page.waitFor(
-    `[...document.querySelectorAll("#messages .message")].some((m) => m.textContent === ${JSON.stringify(text)})`,
+    `(window.xtUi?.puts ?? []).some((m) => m === ${JSON.stringify(text)})`,
     { what: `the message "${text}"`, timeout },
   );
 }
@@ -430,7 +434,7 @@ send "tick 1" to this card in 100 milliseconds
 
 test("the page gives the engine the browser's selection color", { skip }, async () => {
   const page = await pageWith(`create field "F"\nput the effective hiliteColor of field "F"`);
-  await page.waitFor(`document.querySelector("#messages .message")`);
+  await page.waitFor(`(window.xtUi?.puts ?? []).length > 0`);
   const [shown] = await messages(page);
   // The browser's Highlight color, as hex, whatever this browser uses.
   const highlight = await page.eval(`(() => {
@@ -462,7 +466,7 @@ set the rect of button "B" to "20,20,140,48"
 set the script of button "B" to "on mouseEnter; put enter; end mouseEnter" & return & "on mouseDown; put down && the mouse; end mouseDown" & return & "on mouseUp; put up && the clickLoc; end mouseUp"
 `);
   await page.click(".xt-button");
-  await page.waitFor(`[...document.querySelectorAll("#messages .message")].some((m) => m.textContent.startsWith("up "))`, {
+  await page.waitFor(`(window.xtUi?.puts ?? []).some((m) => m.startsWith("up "))`, {
     what: "mouseUp",
   });
   const shown = await messages(page);
@@ -1020,6 +1024,7 @@ go card 1
   assert.equal(await page.eval("window.framesAdded"), 0);
   assert.equal(await page.eval(`document.querySelectorAll("iframe.xt-browser-frame").length`), 0);
   assert.equal((await messages(page)).some((m) => m.includes("has no")), false);
+  assert.equal((await consoleLines(page)).some((m) => m.includes("has no")), false);
 });
 
 test("a shift-click and a click in a field's text reach the script", { skip }, async () => {
@@ -1315,7 +1320,7 @@ set the script of this card to "on resizeStack; put the rect of this stack; end 
 put the rect of this stack
 `);
   const rect = await page.waitFor(
-    `[...document.querySelectorAll("#messages .message")].map((m) => m.textContent).find((t) => t.split(",").length === 4) ?? null`,
+    `(window.xtUi?.puts ?? []).find((t) => t.split(",").length === 4) ?? null`,
     { what: "the stack's rect" },
   );
   const [left, top, right, bottom] = rect.split(",").map(Number);
