@@ -222,6 +222,9 @@ put ready
 `);
   await waitForMessage(page, "ready");
   await page.waitFor(`document.querySelectorAll(".xt-point").length === 3`, { what: "three handles" });
+  // The button works before anything is done.
+  await page.click({ selector: ".xt-button", text: "Show" });
+  await waitForMessage(page, "20,20 100,20 180,20 false");
   // Option-double-click on the line at 60,20 on the card.
   const at = await page.waitFor(
     `(() => { const r = document.querySelector(".xt-top .xt-card")?.getBoundingClientRect();
@@ -241,7 +244,9 @@ put ready
     what: `a point added on the line (${added})`,
   }).catch(async (err) => {
     const shown = await page.waitFor(`JSON.stringify(window.xtUi?.puts ?? [])`, { what: "the messages" });
-    throw new Error(`${err.message}; shown: ${shown}`);
+    const logged = await page.eval(`JSON.stringify([...document.querySelectorAll("#console .message")].map((m) => m.textContent))`);
+    const under = await page.eval(`(() => { const b = [...document.querySelectorAll(".xt-button")].find((e) => e.textContent.trim() === "Show"); if (!b) return "no button"; const r = b.getBoundingClientRect(); const at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return at ? at.className + " " + (at.closest("[data-ref]")?.dataset.ref ?? "") : "nothing"; })()`);
+    throw new Error(`${err.message}; shown: ${shown}; console: ${logged}; under the button: ${under}`);
   });
   // Double-click on the third point: it curves, and the points are empty.
   await page.click('.xt-point[data-index="3"]');
