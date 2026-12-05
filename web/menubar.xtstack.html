@@ -23,6 +23,8 @@ on menuPick pItem
   switch the short name of the target
     case "File"
       if pItem is "Open Stack..." then openStackFile
+      if pItem is "Download Stack" then downloadStack false
+      if pItem is "Download as Standalone" then downloadStack true
       break
     case "Edit"
       if pItem is "Undo" then undo
@@ -45,8 +47,24 @@ on openStackFile
   if it is empty then exit openStackFile
   open stack it
 end openStackFile
+
+-- Download the front stack's file, as saved, or a web app made of it that
+-- runs by itself (STA-2). The page does the downloading
+-- (xtDownloadStack); a stack never saved has no file to download yet.
+on downloadStack pStandalone
+  put the filename of the topStack into tFile
+  if tFile is empty then
+    answer "Save this stack first, with: save this stack as " & quote & "name.xtstack.html" & quote
+    exit downloadStack
+  end if
+  -- The name as a JavaScript string.
+  replace "\" with "\\" in tFile
+  replace quote with "\" & quote in tFile
+  do "xtDownloadStack(" & quote & tFile & quote & "," & pStandalone & ")" as javascript
+  if the result is not empty then answer the result
+end downloadStack
 </script>
-      <xt-button id="4" name="File" xt-style="menu" text="Open Stack..."></xt-button>
+      <xt-button id="4" name="File" xt-style="menu" text="Open Stack...&#10;-&#10;Download Stack&#10;Download as Standalone"></xt-button>
       <xt-button id="5" name="Edit" xt-style="menu" text="Undo&#10;Redo"></xt-button>
       <xt-button id="6" name="Tools" xt-style="menu" text="Tools Palette&#10;-&#10;Browse&#10;Edit"></xt-button>
     </xt-group>

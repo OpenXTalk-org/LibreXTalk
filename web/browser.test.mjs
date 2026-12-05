@@ -924,16 +924,13 @@ go stack "Scroller"`);
 });
 
 test("the page builds a saved stack as a standalone, which runs", { skip }, async () => {
-  // STA-2: "Standalone" in the stack list, built in the page itself.
+  // STA-2: a standalone, built in the page itself (the File menu's
+  // "Download as Standalone" calls this; the Tour test chooses it).
   const page = await pageWith(`create stack "Pocket"
 set the rect of this stack to "40,40,300,200"
 create button "Go"
 set the script of button "Go" to "on mouseUp" & return & "set the label of me to " & quote & "went" & quote & return & "end mouseUp"
 save this stack as "pocket.xtstack.html"`);
-  assert.equal(
-    await page.eval(`[...document.querySelectorAll("#stacks button")].some((b) => b.textContent === "Standalone")`),
-    true,
-  );
   const html = await page.eval(`xtStandaloneFor("pocket.xtstack.html")`);
   assert.ok(html.length > 500_000 && !html.includes("__XT_"), "a whole page, every placeholder filled");
   const file = join(dir, "Pocket.html");
@@ -988,7 +985,17 @@ test("the page opens the Tour, whose buttons work there and in a standalone", { 
     await page.eval(`[...document.querySelectorAll("#stacks .name")].some((n) => n.textContent === "tour.xtstack.html (built in)")`),
     true,
   );
-  const html = await page.eval(`xtStandaloneFor("tour.xtstack.html")`);
+  // File > Download as Standalone (STA-2, STA-10) offers the Tour as a web app:
+  // the download is caught here, and its file read back.
+  await page.eval(`(() => {
+    window.offered = [];
+    HTMLAnchorElement.prototype.click = function () { if (this.download) offered.push([this.download, this.href]); };
+  })()`);
+  await page.click({ selector: "#menubar .xt-menubar-item", text: "File" });
+  await page.click({ selector: ".xt-menu-item", text: "Download as Standalone" });
+  await page.waitFor(`window.offered.length === 1`, { what: "the standalone offered" });
+  assert.equal(await page.eval(`window.offered[0][0]`), "tour.html");
+  const html = await page.eval(`fetch(window.offered[0][1]).then((r) => r.text())`);
   const appFile = join(dir, "Tour.html");
   writeFileSync(appFile, html);
   const app = await browser.open(pathToFileURL(appFile).href);

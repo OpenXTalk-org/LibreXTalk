@@ -153,7 +153,7 @@ Menu buttons work as in LiveCode too: a button whose `style` is `menu` lists its
     cargo build -p xt-wasm --profile wasm-release --target wasm32-unknown-unknown
     node tools/standalone.mjs Game.xtstack.html     # writes Game.html
 
-`Game.html` is one file holding the stack, the engine, and a player page: open it in any current browser, offline, and the stack runs by itself. In the single-file page (`node tools/bundle.mjs`, or the public test build), the **Standalone** button next to a saved stack builds the same file in the browser.
+`Game.html` is one file holding the stack, the engine, and a player page: open it in any current browser, offline, and the stack runs by itself. In the single-file page (`node tools/bundle.mjs`, or the public test build), **File > Download as Standalone** builds the same file in the browser, from the front stack as saved.
 
 ## Standalone apps (native)
 
