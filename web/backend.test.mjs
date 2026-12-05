@@ -495,8 +495,26 @@ create graphic "Box"
   const hex = parts.find((p) => p.name === "Hex");
   assert.equal(hex.shape.sides, 6);
   assert.equal(shapePath(hex.shape).match(/[ML]/g).length, 6);
+  // GRC-10: the first corner at 3 o'clock, then clockwise, turned by the
+  // angle; as LiveCode draws a triangle in a rect 100 by 50.
+  const tri3 = { style: "regular", sides: 3, width: 1, angle: 0, box: { width: 100, height: 50 } };
+  assert.equal(shapePath(tri3), "M99.5,25L25.25,46.22L25.25,3.78Z");
+  assert.match(shapePath({ ...tri3, angle: 90 }), /^M50,49\.5L/);
   assert.equal(parts.find((p) => p.name === "Box").shape, undefined);
   assert.match(shapePath({ style: "curve", pieces: [[[0, 0], [10, 10], [20, 0]]] }), /^M0,0C/);
+});
+
+test("part of an oval is an arc, or with a fill a wedge", () => {
+  // GRC-10: counterclockwise from the angle, as in LiveCode: 0 to 90 runs
+  // from 3 o'clock up to 12.
+  const oval = (props) =>
+    describeView({ parts: [{ ref: "graphic id 3 of stack id 1", kind: "graphic", props: { rect: "0,0,100,100", style: "oval", ...props } }] }).parts[0];
+  assert.equal(oval({}).shape, undefined);
+  const arc = oval({ arcangle: "90" });
+  assert.equal(shapePath(arc.shape), "M99.5,50A49.5,49.5 0 0 0 50,0.5");
+  const wedge = oval({ arcangle: "270", angle: "45", backcolor: "red" });
+  // From 45 degrees, three quarters round, to 315; closed through the middle.
+  assert.equal(shapePath(wedge.shape), "M50,50L85,15A49.5,49.5 0 1 0 85,85Z");
 });
 
 test("a styled field's runs become styled spans", async () => {

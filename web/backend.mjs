@@ -196,6 +196,24 @@ function describePart(part, originLeft, originTop) {
       const fill = props.backcolor ? part.colors?.backcolor || cssColor(props.backcolor) : "";
       if (fill) d.style.background = fill;
       if (style === "oval") d.style.borderRadius = "50%";
+      // Part of an oval (GRC-10): an arc counterclockwise from its angle,
+      // or with a fill, a wedge with its edges drawn to the middle.
+      const arc = Number(props.arcangle ?? 360);
+      if (style === "oval" && Number.isFinite(arc) && arc < 360) {
+        d.style.border = "0";
+        d.style.background = "";
+        d.style.borderRadius = "";
+        d.style.overflow = "visible";
+        d.shape = {
+          style: "arc",
+          start: Number(props.angle) || 0,
+          arc: Math.max(0, arc),
+          width: Number.isFinite(line) ? line : 1,
+          stroke,
+          fill,
+          box: { width: r.width, height: r.height },
+        };
+      }
       if (style === "roundrect") d.style.borderRadius = `${Number(props.roundradius ?? 15) || 0}px`;
       // Lines, polygons, curves, and regular polygons are drawn as SVG
       // inside the graphic's box (GRC-1): points come in card coordinates
@@ -212,6 +230,8 @@ function describePart(part, originLeft, originTop) {
           stroke,
           fill,
           sides: Math.max(3, Math.round(Number(props.polysides ?? 4)) || 4),
+          // Clockwise from 3 o'clock (GRC-10).
+          angle: Number(props.angle) || 0,
           startArrow: isTrue(props.startarrow),
           endArrow: isTrue(props.endarrow),
           arrowSize: Number(props.arrowsize ?? 3) || 3,
@@ -1307,10 +1327,26 @@ export function parsePoints(text, left, top) {
  * The SVG path of a graphic's shape (GRC-1): a line or polygon joins its
  * points (a polygon closes itself back to its first point); a curve passes
  * smoothly through them (Catmull-Rom, as Bezier segments); a regular
- * polygon has its sides inside the box, a corner at the top.
+ * polygon has its corners inside the box, the first at 3 o'clock turned
+ * clockwise by its angle; part of an oval is an arc or a wedge (GRC-10).
  */
 export function shapePath(shape) {
   const f = (n) => Math.round(n * 100) / 100;
+  if (shape.style === "arc") {
+    // Angles go counterclockwise from 3 o'clock, as LiveCode's do; the
+    // screen's y goes down, so up is minus.
+    const { width, height } = shape.box;
+    const half = shape.width / 2;
+    const [cx, cy] = [width / 2, height / 2];
+    const rx = Math.max(0, width / 2 - half);
+    const ry = Math.max(0, height / 2 - half);
+    const at = (deg) => [cx + rx * Math.cos((deg * Math.PI) / 180), cy - ry * Math.sin((deg * Math.PI) / 180)];
+    const [x0, y0] = at(shape.start);
+    const [x1, y1] = at(shape.start + shape.arc);
+    // Sweep 0 is counterclockwise on the screen.
+    const curve = `A${f(rx)},${f(ry)} 0 ${shape.arc > 180 ? 1 : 0} 0 ${f(x1)},${f(y1)}`;
+    return shape.fill ? `M${f(cx)},${f(cy)}L${f(x0)},${f(y0)}${curve}Z` : `M${f(x0)},${f(y0)}${curve}`;
+  }
   if (shape.style === "regular") {
     const { width, height } = shape.box;
     const half = shape.width / 2;
@@ -1319,8 +1355,11 @@ export function shapePath(shape) {
     const rx = Math.max(0, width / 2 - half);
     const ry = Math.max(0, height / 2 - half);
     const corners = [];
+    // The first corner at 3 o'clock, the others clockwise, all turned
+    // clockwise by the angle (GRC-10), as in LiveCode.
+    const turn = ((shape.angle || 0) * Math.PI) / 180;
     for (let i = 0; i < shape.sides; i++) {
-      const a = -Math.PI / 2 + (2 * Math.PI * i) / shape.sides;
+      const a = turn + (2 * Math.PI * i) / shape.sides;
       corners.push(`${f(cx + rx * Math.cos(a))},${f(cy + ry * Math.sin(a))}`);
     }
     return `M${corners.join("L")}Z`;
@@ -1381,8 +1420,9 @@ function buildShape(doc, el, shape) {
   path.setAttribute("stroke-width", String(shape.width));
   path.setAttribute("stroke-linejoin", "round");
   path.setAttribute("stroke-linecap", "round");
-  // Only closed shapes fill; a line or a curve is only its stroke.
-  const closed = shape.style === "polygon" || shape.style === "regular";
+  // Only closed shapes fill; a line or a curve is only its stroke. An
+  // arc with a fill is a wedge, closed through the middle.
+  const closed = shape.style === "polygon" || shape.style === "regular" || shape.style === "arc";
   path.setAttribute("fill", closed && shape.fill ? shape.fill : "none");
   if (shape.startArrow || shape.endArrow) {
     const defs = doc.createElementNS(NS, "defs");

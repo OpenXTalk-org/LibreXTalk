@@ -171,9 +171,14 @@ part graphic plural graphics, grcs synonyms grc
   property maintainAspectRatio default false type boolean
   -- An SVG path upside down, then turned clockwise by degrees, before it
   -- is fitted to the rect (GRC-9), as the SVG Icon widget turns its icon.
-  -- (In LiveCode the angle also turns a regular polygon; not yet here.)
   property flipped default false type boolean
+  -- Degrees, from 0 to 359 (GRC-10): turns a path or a regular polygon
+  -- clockwise; on an oval it is where the arc starts, as startAngle is.
   property angle default 0 type number
+  -- Where a shape's arc starts (an oval's is its angle), and how many
+  -- degrees of it are drawn, counterclockwise, from 0 to 360 (GRC-10).
+  property startAngle default 0 type number
+  property arcAngle default 360 type number
   -- A regular polygon's number of sides, and a roundRect's corner radius.
   property polySides default 4
   property roundRadius default 15
@@ -301,6 +306,18 @@ part svgIcon extends graphic
     set the hilite of me to pHilited
     xtIconColors
   end hilite
+
+  -- The widget keeps its angle as it was set (370 stays 370); the
+  -- graphic's own, which is drawn, is from 0 to 359 (GRC-10).
+  setProp angle pDegrees
+    set the angle of me to pDegrees
+    set the xtAngleAsSet of me to pDegrees
+  end angle
+
+  getProp angle
+    if the xtAngleAsSet of me is a number then return the xtAngleAsSet of me
+    pass angle
+  end angle
 
   -- A built-in property, which only a definition sees (PRT-13).
   setProp hiliteColor pColor
