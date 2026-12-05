@@ -31,13 +31,13 @@ A graphic with a path can stand in for OpenXTalk's SVG Path widget and other wid
 | GRC-8 | A path with a `lineSize` of 0 is filled with its effective foreColor unless the graphic sets a backColor, and `maintainAspectRatio` draws it as large as fits, in the middle. Made for `svgIcon` (`docs/design/widget-stand-ins.md`). |
 | GRC-9 | `flipped`, then `angle`, turn a path before it is fitted to the rect (`docs/design/widget-stand-ins.md`). |
 | GRC-10 | Angles as LiveCode keeps them: `angle` and `startAngle` 0 to 359, `arcAngle` 0 to 360 (360 at first); an oval's `startAngle` is its `angle`. A regular polygon's first corner is at 3 o'clock, turned clockwise by the angle. An oval with an `arcAngle` under 360 is an arc counterclockwise from its angle, or, with a backColor, a wedge whose edges go to the middle. Observed in OpenXTalk Beyond, 2026-12-05. |
-| GRC-6 | With `editMode` `polygon`, a path has a handle at the end of each segment. A cubic curve (`C`, `S`) shows its control points, each joined by a handlebar to the point it belongs to; a quadratic one (`Q`, `T`) its one control point, joined to both ends. An arc (`A`) has only its end. Dragging a point moves the control points joined to it as well. On release the path is written again: each command keeps its letter, and relative ones stay relative. The path's box then follows the change, at the same scale, so the rest of the shape doesn't move. |
+| GRC-6 | With `editMode` `polygon`, a path has a handle at the end of each segment. A cubic curve (`C`) shows its two control points, each joined by a handlebar to the point it belongs to (the first to where the curve starts, the second to where it ends); `S` shows only its second, since its first mirrors the curve before; a quadratic one (`Q`) shows its one control point, joined to both ends. `T` and arcs (`A`) have only their ends. Control points are round, points square. While a handle is dragged the engine works out the path, and the page draws it (changing nothing until release). Undo and redo take back the path and the rect together. Built 2026-12-05. Dragging a point moves the control points joined to it as well. On release the path is written again: each command keeps its letter, and relative ones stay relative. The path's box then follows the change, at the same scale, so the rest of the shape doesn't move. |
 
 ## 4. Building it
 
 1. **Points** (EDM-12): the handles, dragging, and undo. The page shows the shape following the pointer; the engine sets the points on release.
 2. **SVG paths** (GRC-3 to GRC-5, GRC-7): reading path data in the engine (`path.rs`: the commands, the box around them), the property, and drawing.
-3. **Editing paths** (GRC-6): the handles and handlebars, and writing the path again.
+3. **Editing paths** (GRC-6): the handles and handlebars, and writing the path again. Built 2026-12-05: `path::handles`, `path::move_handle`, `path::Fit` (where the path's numbers are on the card, and back), and the view's `pathHandles`.
 
 ## 5. Observed in OXT
 

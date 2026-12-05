@@ -519,3 +519,76 @@ put the editMode of graphic "P"
     let err = run_err("create graphic \"G\"\nset the editMode of graphic \"G\" to \"bent\"");
     assert!(err.message.contains("none, polygon"), "{}", err.message);
 }
+
+#[test]
+fn a_graphic_s_path_has_handles_in_polygon_mode() {
+    // GRC-6: handles on the card where the path is drawn; dragging one
+    // writes the path again, the rect follows at the same scale, and undo
+    // and redo take both back.
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    let setup = r#"
+create graphic "P"
+set the svgPath of graphic "P" to "M0 0 L100 0 L100 100"
+set the rect of graphic "P" to "0,0,102,102"
+set the editMode of graphic "P" to "polygon"
+"#;
+    interp.run_source(setup, &mut host).unwrap();
+    let control = "graphic id 3 of stack id 1";
+    let shown = interp
+        .path_preview(control, 3, (101.0, 51.0))
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        shown,
+        [
+            "M0 0 L100 0 L100 50".to_string(),
+            "0,0,102,52".to_string(),
+            "0,0,100,50".to_string(),
+            "1,1,point,\n101,1,point,\n101,51,point,".to_string(),
+        ]
+    );
+    let point = |index, x, y| EditEvent::Point {
+        control: control.to_string(),
+        index,
+        x,
+        y,
+    };
+    let show = "put the svgPath of graphic \"P\" && \"|\" && the rect of graphic \"P\"";
+    let said = |interp: &mut Interpreter, host: &mut Capture, src: &str| {
+        host.out.clear();
+        interp.run_source(src, host).unwrap();
+        host.out.join(" | ")
+    };
+    // Nothing changed by the preview.
+    assert_eq!(
+        said(&mut interp, &mut host, show),
+        "M0 0 L100 0 L100 100 | 0,0,102,102"
+    );
+    assert!(interp
+        .edit_event(CARD_REF, point(3, 101.0, 51.0), false)
+        .unwrap());
+    interp.run_to_end(&mut host).unwrap();
+    let moved = "M0 0 L100 0 L100 50 | 0,0,102,52";
+    assert_eq!(said(&mut interp, &mut host, show), moved);
+    // No such handle.
+    assert!(!interp
+        .edit_event(CARD_REF, point(4, 0.0, 0.0), false)
+        .unwrap());
+    let undone = said(&mut interp, &mut host, &format!("undo\n{show}"));
+    assert_eq!(undone, "M0 0 L100 0 L100 100 | 0,0,102,102");
+    assert_eq!(
+        said(&mut interp, &mut host, &format!("redo\n{show}")),
+        moved
+    );
+    // Not while its editMode is none.
+    said(
+        &mut interp,
+        &mut host,
+        "set the editMode of graphic \"P\" to \"none\"",
+    );
+    assert!(interp
+        .path_preview(control, 3, (0.0, 0.0))
+        .unwrap()
+        .is_none());
+}

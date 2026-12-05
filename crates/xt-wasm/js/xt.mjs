@@ -218,6 +218,16 @@ export class XtEngine {
     return Object.values(answer.places ?? {}).map((p) => Object.values(p));
   }
 
+  /**
+   * What dragging a path's handle would make (GRC-6): data has control,
+   * index (from 1), x, and y on the card. Changes nothing. Answers
+   * { svgpath, rect, pathBox, pathHandles }, or {} if it isn't one.
+   */
+  pathPreview(ref, data) {
+    const answer = this.#call("xt_edit", JSON.stringify({ op: "point", ref, ...data, preview: true }));
+    return answer.path ?? {};
+  }
+
   /** An image's SVG drawn as a PNG (DRW-4): { src, width, height, png }. */
   setPixels(ref, data) {
     return this.#call("xt_pixels", JSON.stringify({ ref, ...data }));

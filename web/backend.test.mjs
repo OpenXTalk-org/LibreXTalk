@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { XtEngine } from "../crates/xt-wasm/js/xt.mjs";
-import { describe as describeView, describeWindows, findShortcut, menuTree, parseDecorations, parseRect, cssColor, parsePoints, shapePath, runCss, resizedRect } from "./backend.mjs";
+import { describe as describeView, describeWindows, findShortcut, menuTree, parseDecorations, parseRect, cssColor, parsePoints, parsePathHandles, shapePath, runCss, resizedRect } from "./backend.mjs";
 import { fontStack } from "./fonts.mjs";
 
 const wasmBytes = await readFile(
@@ -636,6 +636,26 @@ test("a graphic in polygon mode has its points to put handles on", () => {
   const [shown] = describeView({ parts: [part("polygon")] }).parts;
   assert.deepEqual(shown.editPoints, { points: [[10, 10], [60, 10], [30, 60]], left: 10, top: 10 });
   assert.equal(describeView({ parts: [part("none")] }).parts[0].editPoints, undefined);
+});
+
+test("a graphic's path in polygon mode has handles and handlebars", () => {
+  // GRC-6: as the engine places them; joined handles counted from 1.
+  const part = (editmode) => ({
+    ref: "graphic id 3 of stack id 1",
+    kind: "graphic",
+    pathBox: "0,0,100,10",
+    pathHandles: "1,1,point,\n1,11,control,1\n101,11,control,4\n101,1,point,",
+    props: { rect: "0,0,102,12", svgpath: "M0 0 C0 10 100 10 100 0", editmode },
+  });
+  const [shown] = describeView({ parts: [part("polygon")] }).parts;
+  assert.deepEqual(shown.editPath.handles, [
+    { at: [1, 1], control: false, joined: [] },
+    { at: [1, 11], control: true, joined: [0] },
+    { at: [101, 11], control: true, joined: [3] },
+    { at: [101, 1], control: false, joined: [] },
+  ]);
+  assert.equal(describeView({ parts: [part("none")] }).parts[0].editPath, undefined);
+  assert.deepEqual(parsePathHandles(""), []);
 });
 
 test("a graphic's SVG path fills its rect from the path's own box", () => {

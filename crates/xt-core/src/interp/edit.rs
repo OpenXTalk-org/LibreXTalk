@@ -40,6 +40,9 @@ pub enum EditEvent {
 /// A control, and its rect before and after a change.
 type Place = (ObjId, [f64; 4], [f64; 4]);
 
+/// A graphic's shape, as the properties to set, in order (EDM-12, GRC-6).
+pub(super) type Shape = Vec<(&'static str, String)>;
+
 /// How many steps `undo` can go back (EDM-10). A deleted control is kept
 /// until its step falls off the end.
 const UNDO_STEPS: usize = 100;
@@ -53,8 +56,10 @@ pub(super) enum Step {
     Deleted(Vec<crate::objects::SetAside>),
     /// Put back by `undo`: `redo` deletes them again.
     PutBack(Vec<ObjId>),
-    /// A graphic's points, before and after a point was dragged.
-    Points(ObjId, String, String),
+    /// A graphic's shape, before and after a handle was dragged: its
+    /// points (EDM-12), or its SVG path and rect (GRC-6), in the order
+    /// they are set.
+    Shape(ObjId, Shape, Shape),
 }
 
 impl Interpreter {
@@ -350,9 +355,9 @@ impl Interpreter {
                 }
                 Step::PutBack(ids)
             }
-            Step::Points(id, before, after) => {
-                self.set_points(id, &before)?;
-                Step::Points(id, before, after)
+            Step::Shape(id, before, after) => {
+                self.set_shape(id, &before)?;
+                Step::Shape(id, before, after)
             }
             Step::PutBack(_) => return Ok(false),
         };
@@ -380,9 +385,9 @@ impl Interpreter {
                 }
                 Step::Deleted(kept)
             }
-            Step::Points(id, before, after) => {
-                self.set_points(id, &after)?;
-                Step::Points(id, before, after)
+            Step::Shape(id, before, after) => {
+                self.set_shape(id, &after)?;
+                Step::Shape(id, before, after)
             }
             Step::Deleted(_) => return Ok(false),
         };
@@ -404,6 +409,19 @@ impl Interpreter {
         if !mode.eq_ignore_ascii_case("polygon") {
             return Ok(false);
         }
+        // A path's handles (GRC-6), counted from 1 as points are.
+        if let Some((commands, _)) = self.path_fit(id) {
+            if index == 0 || index > crate::path::handles(&commands).len() {
+                return Ok(false);
+            }
+        }
+        if let Some((before, after)) = self.path_moved(id, index, (x, y))? {
+            if after != before {
+                self.set_shape(id, &after)?;
+                self.record(Step::Shape(id, before, after));
+            }
+            return Ok(true);
+        }
         let before = self.world.get_prop(id, "points")?;
         let mut lines: Vec<String> = before.lines().map(str::to_string).collect();
         // Empty lines divide pieces, and aren't points.
@@ -419,19 +437,156 @@ impl Interpreter {
         lines[at] = format!("{},{}", format_number(x.round()), format_number(y.round()));
         let after = lines.join("\n");
         if after != before {
-            self.set_points(id, &after)?;
-            self.record(Step::Points(id, before, after));
+            let (before, after) = (vec![("points", before)], vec![("points", after)]);
+            self.set_shape(id, &after)?;
+            self.record(Step::Shape(id, before, after));
         }
         Ok(true)
     }
 
-    /// Set a graphic's points (the rect fits them, GRC-2), and tell the
-    /// geometry (EDM-9).
-    fn set_points(&mut self, id: ObjId, points: &str) -> Result<(), XtError> {
+    /// A graphic's path and how it sits on the card (GRC-6), if it has one.
+    pub(super) fn path_fit(
+        &self,
+        id: ObjId,
+    ) -> Option<(Vec<crate::path::Command>, crate::path::Fit)> {
+        let d = self.world.get_prop(id, "svgpath").ok()?;
+        self.path_fit_for(id, &d, self.rect_of(id)?)
+    }
+
+    /// `path_fit` for path data and a rect the graphic may not have yet.
+    fn path_fit_for(
+        &self,
+        id: ObjId,
+        d: &str,
+        rect: [f64; 4],
+    ) -> Option<(Vec<crate::path::Command>, crate::path::Fit)> {
+        let commands = crate::path::parse(d).ok().filter(|c| !c.is_empty())?;
+        let number = |p: &str| {
+            let v = self.world.get_prop(id, p).unwrap_or_default();
+            v.trim().parse::<f64>().ok()
+        };
+        let placing = crate::path::Placing {
+            rect,
+            line: number("linesize").unwrap_or(1.0),
+            keep_ratio: self.is_on(id, "maintainAspectRatio"),
+            flipped: self.is_on(id, "flipped"),
+            angle: number("angle").unwrap_or(0.0),
+        };
+        let fit = crate::path::Fit::new(&commands, &placing)?;
+        Some((commands, fit))
+    }
+
+    /// A path's handles on the card (GRC-6): where each is, whether it is a
+    /// control point, and the handles it is joined to, counted from 1.
+    pub(super) fn path_handles(&self, id: ObjId) -> Vec<((f64, f64), bool, Vec<usize>)> {
+        self.handles_of(self.path_fit(id))
+    }
+
+    fn handles_of(
+        &self,
+        fitted: Option<(Vec<crate::path::Command>, crate::path::Fit)>,
+    ) -> Vec<((f64, f64), bool, Vec<usize>)> {
+        let Some((commands, fit)) = fitted else {
+            return Vec::new();
+        };
+        crate::path::handles(&commands)
+            .into_iter()
+            .map(|h| {
+                (
+                    fit.to_card(h.at),
+                    h.control,
+                    h.joined.iter().map(|j| j + 1).collect(),
+                )
+            })
+            .collect()
+    }
+
+    /// A path with its handle `index` (from 1) moved to a place on the
+    /// card (GRC-6): its SVG path and rect as they are, and as they would
+    /// be. The rect follows the path at the same scale, so the rest of the
+    /// shape stays where it is. None for a graphic with no path; the same
+    /// twice when there is no such handle.
+    pub(super) fn path_moved(
+        &self,
+        id: ObjId,
+        index: usize,
+        to: (f64, f64),
+    ) -> Result<Option<(Shape, Shape)>, XtError> {
+        let Some((commands, fit)) = self.path_fit(id) else {
+            return Ok(None);
+        };
+        let before = vec![
+            ("svgpath", self.world.get_prop(id, "svgpath")?),
+            ("rect", self.world.get_prop(id, "rect")?),
+        ];
+        let moved = fit
+            .from_card(to)
+            .zip(index.checked_sub(1))
+            .and_then(|(at, i)| crate::path::move_handle(&commands, i, at));
+        let Some(moved) = moved else {
+            return Ok(Some((before.clone(), before)));
+        };
+        let Some(rect) = fit.rect_for(&moved) else {
+            return Ok(Some((before.clone(), before)));
+        };
+        let after = vec![
+            ("svgpath", crate::path::write(&moved)),
+            ("rect", rect_text(rect.map(|n| (n * 100.0).round() / 100.0))),
+        ];
+        Ok(Some((before, after)))
+    }
+
+    /// What dragging a path's handle (from 1) to a place on the card would
+    /// make, changing nothing (GRC-6), for the backend to draw while the
+    /// handle moves: the SVG path, the rect, the path's box as the view
+    /// gives it, and the handles, as the view's `pathHandles` lines.
+    pub fn path_preview(
+        &self,
+        control: &str,
+        index: usize,
+        to: (f64, f64),
+    ) -> Result<Option<[String; 4]>, XtError> {
+        let id = self.world.lookup_ref(control)?;
+        let mode = self.world.get_prop(id, "editmode").unwrap_or_default();
+        if !mode.eq_ignore_ascii_case("polygon") {
+            return Ok(None);
+        }
+        let Some((_, after)) = self.path_moved(id, index, to)? else {
+            return Ok(None);
+        };
+        let (path, rect) = (after[0].1.clone(), after[1].1.clone());
+        let numbers: Vec<f64> = rect
+            .split(',')
+            .filter_map(|n| n.trim().parse().ok())
+            .collect();
+        let [l, t, r, b] = numbers[..] else {
+            return Ok(None);
+        };
+        let fitted = self.path_fit_for(id, &path, [l, t, r, b]);
+        let flipped = self.is_on(id, "flipped");
+        let angle = self
+            .world
+            .get_prop(id, "angle")?
+            .trim()
+            .parse()
+            .unwrap_or(0.0);
+        let commands = crate::path::parse(&path)?;
+        let path_box = crate::path::turned_box(&commands, flipped, angle)
+            .map(|b| b.map(format_number).join(","))
+            .unwrap_or_default();
+        let handles = handle_lines(&self.handles_of(fitted));
+        Ok(Some([path, rect, path_box, handles]))
+    }
+
+    /// Set a graphic's shape, in order (the points fit the rect, GRC-2), and
+    /// tell the geometry (EDM-9).
+    fn set_shape(&mut self, id: ObjId, shape: &Shape) -> Result<(), XtError> {
         if self.world.get(id).is_none() {
             return Ok(());
         }
-        self.world.set_prop(id, "points", points)?;
+        for (prop, value) in shape {
+            self.world.set_prop(id, prop, value)?;
+        }
         let card = self.world.card_with(id).or(self.world.current_card);
         let moved = self.world.name_form(id, "long id");
         if let (Some(card), Some(moved)) = (card, moved) {
@@ -622,4 +777,19 @@ impl Interpreter {
 
 fn rect_text(rect: [f64; 4]) -> String {
     rect.map(format_number).join(",")
+}
+
+/// A path's handles as the view gives them (GRC-6): one line each,
+/// "x,y,point" or "x,y,control,joined handles", counted from 1.
+pub(super) fn handle_lines(handles: &[((f64, f64), bool, Vec<usize>)]) -> String {
+    let round = |n: f64| format_number((n * 100.0).round() / 100.0);
+    handles
+        .iter()
+        .map(|((x, y), control, joined)| {
+            let joined: Vec<String> = joined.iter().map(|j| j.to_string()).collect();
+            let kind = if *control { "control" } else { "point" };
+            format!("{},{},{kind},{}", round(*x), round(*y), joined.join(" "))
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
 }

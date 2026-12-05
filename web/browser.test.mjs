@@ -166,6 +166,28 @@ put ready
   await waitForMessage(page, "20,20 100,20 80,100");
 });
 
+test("a path's control point has a handle and a handlebar, and drags", { skip }, async () => {
+  // GRC-6: the curve follows; on release the path is set.
+  const page = await pageWith(`
+create graphic "Wave"
+set the svgPath of graphic "Wave" to "M0 0 C0 40 100 40 100 0"
+set the rect of graphic "Wave" to "20,20,122,52"
+set the editMode of graphic "Wave" to "polygon"
+create button "Show"
+set the rect of button "Show" to "200,100,300,130"
+set the script of button "Show" to "on mouseUp; put the svgPath of graphic 1; end mouseUp"
+put ready
+`);
+  await waitForMessage(page, "ready");
+  await page.waitFor(
+    `document.querySelectorAll(".xt-point").length === 4 && document.querySelectorAll(".xt-control-point").length === 2 && document.querySelectorAll(".xt-handlebars line").length === 2`,
+    { what: "two points, two control points, two handlebars" },
+  );
+  await page.drag('.xt-point[data-index="2"]', 0, 10);
+  await page.click({ selector: ".xt-button", text: "Show" });
+  await waitForMessage(page, "M0 0 C0 50 100 40 100 0");
+});
+
 test("a graphic's SVG path is drawn stretched into its rect", { skip }, async () => {
   // GRC-3, GRC-5.
   const page = await pageWith(`

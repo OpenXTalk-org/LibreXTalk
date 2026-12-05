@@ -2448,3 +2448,78 @@ put the startAngle of graphic "O"
     let err = run_err("create graphic \"G\"\nset the angle of graphic \"G\" to \"up\"");
     assert!(err.message.contains("number of degrees"), "{}", err.message);
 }
+
+// ----- handles on SVG paths (GRC-6) ------
+
+#[test]
+fn a_path_has_handles_on_its_points_and_its_curves_control_points() {
+    // GRC-6: C has two control points, the first joined to where it
+    // starts; S one; Q one joined to both ends; Z goes back to the start.
+    use crate::path::{handles, parse};
+    let h = handles(&parse("M0 0 C0 10 20 10 20 0 S40 -10 40 0 Q50 10 60 0 L60 20 Z").unwrap());
+    let summary: Vec<String> = h
+        .iter()
+        .map(|h| {
+            let kind = if h.control { "c" } else { "p" };
+            let joined: Vec<String> = h.joined.iter().map(|j| j.to_string()).collect();
+            format!("{kind}{},{}[{}]", h.at.0, h.at.1, joined.join(" "))
+        })
+        .collect();
+    assert_eq!(
+        summary,
+        vec![
+            "p0,0[]",
+            "c0,10[0]",
+            "c20,10[3]",
+            "p20,0[]",
+            "c40,-10[5]",
+            "p40,0[]",
+            "c50,10[5 7]",
+            "p60,0[]",
+            "p60,20[]",
+        ]
+    );
+}
+
+#[test]
+fn moving_a_handle_writes_the_path_again_and_moves_nothing_else() {
+    // GRC-6: letters kept, relative ones stay relative and are written
+    // again so what follows stays put; an end takes its handlebars along;
+    // a straight line across that no longer is one becomes a line.
+    use crate::path::{move_handle, parse, write};
+    let moved = |d: &str, i, to| write(&move_handle(&parse(d).unwrap(), i, to).unwrap());
+    // The second point of a relative path: the next one stays where it was.
+    assert_eq!(
+        moved("M0 0 l10 0 l0 10", 1, (12.0, 3.0)),
+        "M0 0 l12 3 l-2 7"
+    );
+    // A curve's end takes its second control point, and the next curve's
+    // first, along; the rest stays as it was written.
+    assert_eq!(
+        moved("M0 0 C0 10 20 10 20 0 C20 -10 40 -10 40 0", 3, (25.0, 5.0)),
+        "M0 0 C0 10 25 15 25 5 C25 -5 40 -10 40 0"
+    );
+    // A control point alone.
+    assert_eq!(moved("M0 0 Q5 10 10 0", 1, (5.0, 20.0)), "M0 0 Q5 20 10 0");
+    // H that no longer goes straight across.
+    assert_eq!(moved("M0 0 H10 V10", 1, (10.0, 2.0)), "M0 0 L10 2 V10");
+    // An arc keeps its radii and flags.
+    assert_eq!(
+        moved("M0 0 A5 5 0 0 1 10 0", 1, (10.0, 1.0)),
+        "M0 0 A5 5 0 0 1 10 1"
+    );
+    assert!(move_handle(&parse("M0 0 L1 1").unwrap(), 9, (0.0, 0.0)).is_none());
+}
+
+#[test]
+fn turning_a_point_and_back_gives_it_again() {
+    // GRC-9: unturn undoes turn.
+    use crate::path::{turn, unturn};
+    for (flipped, angle) in [(false, 0.0), (true, 0.0), (false, 90.0), (true, 33.0)] {
+        let back = unturn(turn((3.0, -7.0), flipped, angle), flipped, angle);
+        assert!(
+            (back.0 - 3.0).abs() < 1e-9 && (back.1 + 7.0).abs() < 1e-9,
+            "{flipped} {angle}"
+        );
+    }
+}

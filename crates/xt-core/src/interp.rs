@@ -7235,6 +7235,15 @@ impl Interpreter {
             if let Some(b) = commands.as_deref().and_then(turned) {
                 item.set("pathBox", Value::from(b.map(format_number).join(",")));
             }
+            // Its handles (GRC-6), on the card: one line each, "x,y,point"
+            // or "x,y,control,joined handles", counted from 1.
+            let mode = props.get("editmode").map(|v| v.text().to_lowercase());
+            if mode.as_deref() == Some("polygon") {
+                let lines = edit::handle_lines(&self.path_handles(id));
+                if !lines.is_empty() {
+                    item.set("pathHandles", Value::from(lines));
+                }
+            }
         }
         // A button's icons (ICN-1): each one's picture, found by image id.
         if obj.kind == ObjKind::Button {
