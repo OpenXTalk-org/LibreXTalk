@@ -249,7 +249,7 @@ end lookSystem
     <xt-field id="5" name="Intro" locktext="true" rect="16,16,484,206" textsize="15">
       <p><b><font size="22" style="font-size:22px">Welcome to libreXTalk</font></b></p>
       <p>An xTalk engine in Rust, running here as WebAssembly. Use Next, the arrow keys, the menus, or a link:</p>
-      <p>New: <a href="Pictures">Pictures</a> and icons, and <a href="Editing">Editing</a> with the mouse</p>
+      <p>New: <a href="Pictures">Pictures</a> and icons, <a href="Editing">Editing</a> with the mouse, and <a href="Paths">Paths</a> with curves</p>
       <p><a href="Parts">Parts</a> written in xTalk</p>
       <p><a href="Colors">Colors</a> in every form</p>
       <p><a href="Styled text">Styled text</a>, <a href="Music">Music</a>, and <a href="Motion">Motion</a></p>
@@ -443,6 +443,58 @@ end closeCard
     <xt-button id="37" name="Read" label="Read the page" rect="16,210,156,238"></xt-button>
     <xt-part id="38" xt-part="player" name="Media" rect="312,64,484,200"></xt-part>
     <xt-button id="39" name="Play" label="Play a file..." rect="312,210,484,238"></xt-button>
+  </xt-card>
+  <xt-card id="150" xt-background="1" name="Paths">
+    <script type="text/x-xtalk">
+-- A graphic's shape as SVG path data (its SVGPath), with curves, or as
+-- points. Both can be edited with the mouse (editMode). The shapes are set
+-- again each time the card opens, so the demo starts fresh.
+on openCard
+  set the SVGPath of graphic "Wave" to "M0 60 C30 0 70 0 100 60 S170 120 200 60"
+  set the editMode of graphic "Wave" to "polygon"
+  set the points of graphic "Star" to "310,72" & return & "322,104" & return & "356,106" & return & "330,128" & return & "340,164" & return & "310,144" & return & "280,164" & return & "290,128" & return & "264,106" & return & "298,104"
+  set the editMode of graphic "Star" to "polygon"
+  put "Drag the handles, then read the shapes back." into field "Path"
+  pass openCard
+end openCard
+
+on mouseUp
+  switch the short name of the target
+    case "Read path"
+      -- The path keeps its letters: a dragged point is written back in it.
+      put the SVGPath of graphic "Wave" into field "Path"
+      break
+    case "Read points"
+      put the points of graphic "Star" into tPoints
+      if tPoints is empty then put "(no points: the Star is a path now)" into tPoints
+      replace return with space in tPoints
+      put tPoints into field "Path"
+      break
+    case "Points as path"
+      -- The effective SVGPath: the path, or one made from the points.
+      put the effective SVGPath of graphic "Star" into field "Path"
+      break
+    case "Make it a path"
+      -- Points become a path where they are; points can't hold curves, so
+      -- there is no way back.
+      set the SVGPath of graphic "Star" to the effective SVGPath of graphic "Star"
+      put the SVGPath of graphic "Star" into field "Path"
+      break
+    default
+      pass mouseUp
+  end switch
+end mouseUp
+</script>
+    <xt-field id="151" name="About paths" locktext="true" rect="16,8,484,58">
+      <p>A graphic's shape can be SVG path data, curves and all (its SVGPath), or a list of points. Drag the round handles to bend the curve. A shape's points read back as a path with the effective SVGPath.</p>
+    </xt-field>
+    <xt-graphic id="152" name="Wave" forecolor="#2f6fde" linesize="3" rect="16,70,236,170"></xt-graphic>
+    <xt-graphic id="153" name="Star" backcolor="#f5b82e" xt-style="polygon" rect="260,70,360,170"></xt-graphic>
+    <xt-field id="154" name="Path" locktext="true" dontwrap="true" textsize="12" rect="16,180,484,208"></xt-field>
+    <xt-button id="155" name="Read path" rect="16,216,124,244"></xt-button>
+    <xt-button id="156" name="Read points" rect="130,216,238,244"></xt-button>
+    <xt-button id="157" name="Points as path" rect="244,216,352,244"></xt-button>
+    <xt-button id="158" name="Make it a path" rect="358,216,484,244"></xt-button>
   </xt-card>
   <xt-card id="140" xt-background="1" name="Try the language">
     <script type="text/x-xtalk">

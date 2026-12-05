@@ -165,6 +165,7 @@ A `.xtstack.html` file should work as a self-contained, offline, interactive web
 
 **The page, updated (2026-12-04):**
 The Tour has two new cards: Pictures (SVG and the built-in icons) and Editing (the pointer tool, clone and group, and geometry).
+**Paths (2026-12-05, maintainer's request):** a Tour card with a curved graphic made from an SVG path and a polygon made from points, both with handles to drag (editMode); its buttons read the `SVGPath`, the `points`, and the `effective SVGPath` (points as a path), and turn the polygon into a path; the shapes are set again on each `openCard`.
 The Script area remembered the last 50 scripts run (`web/history.mjs`, removed 2026-12-05 with the Script area itself: its place is the Message Box's Script tab, MSG-4).
 
 **The page's menu bar (MNU-16, maintainer, 2026-12-05):** `the defaultMenubar`, as in LiveCode, is a group of menu buttons shown when the front window has no menubar of its own.

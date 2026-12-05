@@ -207,7 +207,7 @@ send "mouseUp" to button "Next"
 put the short name of this card
 lookDark
 put the stackAppearance of this stack`);
-  assert.deepEqual(ui.out, ["Tour 11", "2", "Colors", "dark"]);
+  assert.deepEqual(ui.out, ["Tour 12", "2", "Colors", "dark"]);
 });
 
 test("the Tour's newer cards work: colors, styled text, music, and motion", async () => {
@@ -241,6 +241,29 @@ send "mouseUp" to button "Select"
 put the number of lines in the selectedObjects`);
   assert.deepEqual(ui.out, [
     "Styled text", "bold,italic", "italic", "cat italic", "0,128,255", "harpsichord", "done", "6", "2",
+  ]);
+});
+
+test("the Tour's Paths card reads curves, points, and points as a path", async () => {
+  const tour = await readFile(fileURLToPath(new URL("./tour.xtstack.html", import.meta.url)), "utf8");
+  const { h, ui, library } = await host({});
+  library.addPicked("tour.xtstack.html", tour);
+  await h.run(`open stack "tour.xtstack.html"
+go card "Paths"
+put the editMode of graphic "Wave"
+repeat for each item tB in "Read path,Read points,Points as path,Make it a path"
+  send "mouseUp" to button tB
+  put field "Path"
+end repeat
+put the points of graphic "Star" is empty`);
+  const star = "M310 72 L322 104 L356 106 L330 128 L340 164 L310 144 L280 164 L290 128 L264 106 L298 104 Z";
+  assert.deepEqual(ui.out, [
+    "polygon",
+    "M0 60 C30 0 70 0 100 60 S170 120 200 60",
+    "310,72 322,104 356,106 330,128 340,164 310,144 280,164 290,128 264,106 298,104",
+    star,
+    star,
+    "true",
   ]);
 });
 
@@ -375,7 +398,7 @@ send "mouseUp" to button "Run" of card 1 of stack "Message Box"`);
   const shown = (ui.out.at(-1) ?? "").split("\n");
   assert.equal(shown[0], "Fruit starting with a: apricot,apple", ui.out.join(" | "));
   assert.ok(shown.includes("Hello, libreXTalk!"), ui.out.join(" | "));
-  assert.ok(shown.includes("The Tour has 11 cards"), ui.out.join(" | "));
+  assert.ok(shown.includes("The Tour has 12 cards"), ui.out.join(" | "));
 });
 
 test("a picked file can be read as text and bytes, and a chosen name written", async () => {
