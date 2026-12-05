@@ -2116,7 +2116,15 @@ function resizeEdges(doc, frame, card, w, events) {
   return [...zones, grip];
 }
 
-/** Dragging `el` moves the sides of the window its `data-side` names. */
+/**
+ * Dragging `el` moves the sides of the window its `data-side` names. The
+ * engine is told as the window changes (WIN-21), not only on release, so
+ * resizeStack handlers (the geometry library's among them) lay the card out
+ * again while it is dragged: each new size goes once the one before is
+ * done. Each resize draws the screen again, grip and frame included, so
+ * the drag follows the pointer on the page, and draws on the frame shown
+ * now.
+ */
 function resizeFrom(el, frame, card, w, events) {
   const side = el.dataset.side;
   el.addEventListener("pointerdown", (start) => {
@@ -2124,29 +2132,50 @@ function resizeFrom(el, frame, card, w, events) {
     start.preventDefault();
     start.stopPropagation();
     if (!w.top) events.focus(w.ref);
-    el.setPointerCapture(start.pointerId);
+    const view = el.ownerDocument.defaultView;
     const c = w.content;
     let rect = { ...c };
+    let sent = { ...c };
+    let sending = null;
+    const text = (r) => `${r.left},${r.top},${r.left + r.width},${r.top + r.height}`;
+    const same = (a, b) => a.left === b.left && a.top === b.top && a.width === b.width && a.height === b.height;
+    // The newest size, unless it was sent last or one is on its way.
+    const send = () => {
+      if (sending || same(rect, sent)) return sending;
+      maximized.delete(w.ref);
+      sent = { ...rect };
+      sending = Promise.resolve(events.resize(w.ref, text(sent))).finally(() => {
+        sending = null;
+        send();
+      });
+      return sending;
+    };
     const onMove = (e) => {
       rect = resizedRect(c, side, Math.round(e.clientX - start.clientX), Math.round(e.clientY - start.clientY), w.limits);
-      frame.style.left = `${w.box.left + rect.left - c.left}px`;
-      frame.style.top = `${w.box.top + rect.top - c.top}px`;
-      frame.style.width = `${w.box.width + rect.width - c.width}px`;
-      card.style.width = `${rect.width}px`;
-      card.style.height = `${rect.height}px`;
-    };
-    const onUp = () => {
-      el.removeEventListener("pointermove", onMove);
-      el.removeEventListener("pointerup", onUp);
-      el.removeEventListener("pointercancel", onUp);
-      if (rect.left !== c.left || rect.top !== c.top || rect.width !== c.width || rect.height !== c.height) {
-        maximized.delete(w.ref);
-        events.resize(w.ref, `${rect.left},${rect.top},${rect.left + rect.width},${rect.top + rect.height}`);
+      const shown = frame.isConnected ? frame : el.ownerDocument.querySelector(`.xt-window[data-ref="${CSS.escape(w.ref)}"]`);
+      const shownCard = shown === frame ? card : shown?.querySelector(".xt-card");
+      if (shown) {
+        shown.style.left = `${w.box.left + rect.left - c.left}px`;
+        shown.style.top = `${w.box.top + rect.top - c.top}px`;
+        shown.style.width = `${w.box.width + rect.width - c.width}px`;
       }
+      if (shownCard) {
+        shownCard.style.width = `${rect.width}px`;
+        shownCard.style.height = `${rect.height}px`;
+      }
+      send();
     };
-    el.addEventListener("pointermove", onMove);
-    el.addEventListener("pointerup", onUp);
-    el.addEventListener("pointercancel", onUp);
+    const onUp = async () => {
+      view.removeEventListener("pointermove", onMove);
+      view.removeEventListener("pointerup", onUp);
+      view.removeEventListener("pointercancel", onUp);
+      // The last size, after any still on its way.
+      while (sending) await sending;
+      send();
+    };
+    view.addEventListener("pointermove", onMove);
+    view.addEventListener("pointerup", onUp);
+    view.addEventListener("pointercancel", onUp);
   });
 }
 

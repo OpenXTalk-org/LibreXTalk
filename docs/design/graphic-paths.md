@@ -53,6 +53,6 @@ With scripts in OXT-Beyond, 2026-12-05:
 ## 6. Later
 
 - Removing points.
-- **Known issue (GRC-12, maintainer 2026-12-05: left for now):** in CI's headless Chrome, the first click on a button after an Option-double-click on a line was lost twice (the point itself was added), when no button had been clicked on the page before. With a button clicked first, the later click works, so the test in `web/browser.test.mjs` clicks one first and the cause is still unknown. Look at the page's catch of the release's click in `addPointsOnLines` (`web/backend.mjs`) first.
+- **Known issue (GRC-12, maintainer 2026-12-05: left for now):** in CI's headless Chrome, the first click on a button after an Option-double-click on a line was lost twice (the point itself was added), when no button had been clicked on the page before. A button clicked first didn't help: on #221 the click after the Option-double-click was lost all the same, so it comes and goes. The test in `web/browser.test.mjs` reads the handles instead of clicking a button afterwards; the cause is still unknown. Look at the page's catch of the release's click in `addPointsOnLines` (`web/backend.mjs`) first.
 - Turning an SVG file's shapes, and rectangles and ovals, into paths.
 - Gradients, and the `strokeGradient` and `fillGradient` modes.
