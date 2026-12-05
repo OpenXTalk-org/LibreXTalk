@@ -619,9 +619,14 @@ function addPointsOnLines(cardEl, cardRef, parts, events) {
       lastOptionPress.delete(cardRef);
       e.stopImmediatePropagation();
       e.preventDefault();
+      // Its release's click goes no further either. When the card is drawn
+      // again before the release, the browser sends no click at all: the
+      // catch then ends with the release, so it can't take a later click.
+      const doc = cardEl.ownerDocument;
       const stopClick = (c) => c.stopPropagation();
-      cardEl.ownerDocument.addEventListener("click", stopClick, { capture: true, once: true });
-      setTimeout(() => cardEl.ownerDocument.removeEventListener("click", stopClick, { capture: true }), 1000);
+      doc.addEventListener("click", stopClick, { capture: true, once: true });
+      const release = () => setTimeout(() => doc.removeEventListener("click", stopClick, { capture: true }), 0);
+      doc.addEventListener("pointerup", release, { capture: true, once: true });
       events.edit("addPoint", cardRef, { x, y });
     },
     { capture: true },
