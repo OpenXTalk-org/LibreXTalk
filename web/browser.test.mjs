@@ -1293,18 +1293,19 @@ choose pointer tool
 put ready
 `);
   await waitForMessage(page, "ready");
-  await page.click(".xt-button");
+  // The stack's own window: the Message Box palette has buttons too (MSG-4).
+  await page.click(".xt-top .xt-button");
   await page.waitFor(`document.querySelectorAll(".xt-handle").length === 8`, { what: "the handles" });
   await page.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Backspace", code: "Backspace", windowsVirtualKeyCode: 8 });
   await page.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Backspace", code: "Backspace", windowsVirtualKeyCode: 8 });
-  await page.waitFor(`!document.querySelector(".xt-button")`, { what: "the button gone" });
+  await page.waitFor(`!document.querySelector(".xt-top .xt-button")`, { what: "the button gone" });
   // Command on macOS, Control elsewhere; the page takes either.
   for (const modifiers of [4, 2]) {
     await page.send("Input.dispatchKeyEvent", { type: "keyDown", key: "z", code: "KeyZ", windowsVirtualKeyCode: 90, modifiers });
     await page.send("Input.dispatchKeyEvent", { type: "keyUp", key: "z", code: "KeyZ", windowsVirtualKeyCode: 90, modifiers });
-    if (await page.eval(`!!document.querySelector(".xt-button")`)) break;
+    if (await page.eval(`!!document.querySelector(".xt-top .xt-button")`)) break;
   }
-  await page.waitFor(`!!document.querySelector(".xt-button")`, { what: "the button back" });
+  await page.waitFor(`!!document.querySelector(".xt-top .xt-button")`, { what: "the button back" });
 });
 
 test("a window resizes from its edges and corners, with resize cursors", { skip }, async () => {
