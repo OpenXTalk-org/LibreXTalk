@@ -2,6 +2,7 @@
 name: showMessageBox
 type: message
 layer: standard library
+category: ide
 status: built
 synonyms: hideMessageBox, messageBoxShowValue, messageBoxMake, messageBoxTab, messageBoxRun, messageBoxRunScript, messageBoxStick, messageBoxReopen, messageBoxLayoutScript, messageBoxDivide
 rules: MSG-3, MSG-4, MSG-5, MSG-6, MSG-7, MSG-8, MSG-9, WIN-22

@@ -26,3 +26,13 @@ test("names and examples are escaped", () => {
   assert.ok(page.includes("<h3>&lt;&gt;</h3>"), "the <> operator's name");
   assert.ok(!/<pre[^>]*>[^<]*<script/.test(page));
 });
+
+test("the IDE's handlers have a section of their own, after the language's", () => {
+  // DIC-4: an entry with `category: ide` is under IDE, not its type.
+  const ide = page.indexOf('<section data-type="ide">');
+  assert.ok(ide > page.indexOf('<section data-type="message">'), "after Messages");
+  const inIde = (file) => page.indexOf(`<article id="${file}"`) > ide;
+  assert.ok(inIde("xtDeleteSelected-message"));
+  assert.ok(inIde("xtKeepOnScreen-command"));
+  assert.ok(!inIde("put-command"));
+});

@@ -2,6 +2,7 @@
 name: xtKeepOnScreen
 type: command
 layer: standard library
+category: ide
 status: built
 synonyms: xtBelowScreenTop, xtScreenArea
 rules: WIN-22, MSG-9
