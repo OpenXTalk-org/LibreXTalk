@@ -604,13 +604,15 @@ function clickedPoint(handle, control, at) {
 }
 
 /**
- * Double-click on a point's handle (GRC-11): the engine makes a straight
- * point curved, or a curved one straight, and the point is selected
- * (GRC-13). A first click that doesn't move the point leaves the handle
- * where it is, so the browser sees both clicks.
+ * Option-double-click (Alt-double-click) on a point's handle (GRC-11): the
+ * engine makes a straight point curved, or a curved one straight, and the
+ * point is selected (GRC-13). A plain double-click changes nothing
+ * (maintainer, 2026-12-05). A first click that doesn't move the point
+ * leaves the handle where it is, so the browser sees both clicks.
  */
 function curveOnDoubleClick(handle, cardRef, control, index, at, events) {
   handle.addEventListener("dblclick", (e) => {
+    if (!e.altKey) return;
     e.stopPropagation();
     e.preventDefault();
     selectedPoint = { control, at: [...at] };

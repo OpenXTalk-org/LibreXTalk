@@ -208,7 +208,7 @@ put ready
   await waitForMessage(page, "M0 0 C0 50 100 40 100 0");
 });
 
-test("double-clicking a point curves it; Option-double-clicking a line adds one", { skip }, async () => {
+test("Option-double-clicking a point curves it, and a line gets a point", { skip }, async () => {
   // GRC-11, GRC-12: the points stay until a point is curved.
   const page = await pageWith(`
 create graphic "P"
@@ -265,9 +265,14 @@ put ready
       return Math.abs(x - 60) <= 2 && Math.abs(y - 20) <= 1; })()`,
     { what: "a fourth handle on the line near 60,20" },
   );
-  // Double-click on the third point: it curves.
+  // A plain double-click on the third point changes nothing; with Option
+  // held, it curves (GRC-11).
   await page.click('.xt-point[data-index="3"]');
   await page.click('.xt-point[data-index="3"]', { clickCount: 2 });
+  await new Promise((done) => setTimeout(done, 300));
+  assert.equal(await page.eval(`document.querySelectorAll(".xt-control-point, .xt-point-selected").length`), 0);
+  await page.click('.xt-point[data-index="3"]', { modifiers: 1 });
+  await page.click('.xt-point[data-index="3"]', { clickCount: 2, modifiers: 1 });
   await page
     // The segments on both sides are curves now, each with two control
     // points.
