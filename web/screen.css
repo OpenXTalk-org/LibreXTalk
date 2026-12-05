@@ -128,6 +128,9 @@ button:disabled { opacity: .5; cursor: default; }
   --across: linear-gradient(90deg, #000 50%, #fff 50%); --down: linear-gradient(#000 50%, #fff 50%);
   background: var(--across) 0 0 / 8px 1px repeat-x, var(--across) 0 100% / 8px 1px repeat-x,
     var(--down) 0 0 / 1px 8px repeat-y, var(--down) 100% 0 / 1px 8px repeat-y; }
+/* A graphic's points (EDM-12): a handle at each, above the card's parts. */
+.xt-point { position: absolute; z-index: 6; width: 8px; height: 8px; box-sizing: border-box; transform: translate(-50%, -50%);
+  background: #fff; border: 1px solid #2f6fde; cursor: move; touch-action: none; }
 /* Edit mode: the handles (EDM-6), and the box a drag draws (EDM-4). */
 .xt-handle { position: absolute; width: 8px; height: 8px; box-sizing: border-box; pointer-events: auto;
   background: #fff; border: 1px solid #2f6fde; transform: translate(-50%, -50%); }

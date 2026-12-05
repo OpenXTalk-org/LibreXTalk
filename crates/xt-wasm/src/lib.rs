@@ -572,6 +572,14 @@ impl Engine {
                     dx: num("dx")?,
                     dy: num("dy")?,
                 },
+                "point" => xt_core::EditEvent::Point {
+                    control: field(&r, "control")?,
+                    index: field(&r, "index")?
+                        .parse()
+                        .map_err(|_| XtError::new("A point's index must be a whole number"))?,
+                    x: num("x")?,
+                    y: num("y")?,
+                },
                 "resize" => xt_core::EditEvent::Resize {
                     control: field(&r, "control")?,
                     handle: field(&r, "handle")?,

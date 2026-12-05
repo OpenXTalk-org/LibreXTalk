@@ -158,6 +158,9 @@ part graphic plural graphics, grcs synonyms grc
   -- card coordinates; an empty line starts a new piece. Setting them fits
   -- the rect around them; moving or resizing the graphic moves them.
   property points default ""
+  -- Handles on the points (EDM-12): none, polygon, strokeGradient, or
+  -- fillGradient, as in LiveCode.
+  property editMode default "none"
   -- A regular polygon's number of sides, and a roundRect's corner radius.
   property polySides default 4
   property roundRadius default 15

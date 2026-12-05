@@ -218,6 +218,11 @@ function describePart(part, originLeft, originTop) {
           box: { width: r.width, height: r.height },
         };
       }
+      // Handles on its points (EDM-12), in card coordinates, and its own
+      // top left, to draw the shape again while one is dragged.
+      if (String(props.editmode ?? "").toLowerCase() === "polygon" && d.shape?.pieces) {
+        d.editPoints = { points: parsePoints(props.points, 0, 0).flat(), left: r.left, top: r.top };
+      }
       break;
     }
     case "part":
@@ -368,6 +373,7 @@ function buildCard(doc, card, parts, events, editing = false) {
     cardEl.append(el);
   }
   const [sx, sy] = (card.scroll ?? "0,0").split(",").map(Number);
+  pointHandles(cardEl, card.ref, parts, sx, sy, editing, events);
   for (const box of selectedBoxes(parts)) {
     const ants = doc.createElement("div");
     ants.className = "xt-selected";
@@ -389,6 +395,68 @@ function buildCard(doc, card, parts, events, editing = false) {
     cardEl.append(ants);
   }
   return cardEl;
+}
+
+/** The graphics with handles on their points (EDM-12), in groups too. */
+function withPoints(parts) {
+  return parts.flatMap((d) => [...(d.editPoints ? [d] : []), ...withPoints(d.children ?? [])]);
+}
+
+/**
+ * A handle at each point of a graphic whose editMode is polygon (EDM-12),
+ * whatever the tool. While one is dragged the shape follows it here; on
+ * release the engine sets the point.
+ */
+function pointHandles(cardEl, cardRef, parts, sx, sy, editing, events) {
+  const doc = cardEl.ownerDocument;
+  for (const d of withPoints(parts)) {
+    d.editPoints.points.forEach(([x, y], i) => {
+      const handle = doc.createElement("div");
+      handle.className = "xt-point";
+      handle.dataset.for = d.ref;
+      handle.dataset.index = String(i + 1);
+      Object.assign(handle.style, { left: `${x - sx}px`, top: `${y - sy}px` });
+      handle.setAttribute("aria-hidden", "true");
+      handle.addEventListener("click", (e) => e.stopPropagation());
+      handle.addEventListener("pointerdown", (start) => {
+        if (start.button !== 0) return;
+        start.preventDefault();
+        start.stopPropagation();
+        handle.setPointerCapture(start.pointerId);
+        let to = [x, y];
+        const onMove = (e) => {
+          to = [Math.round(x + e.clientX - start.clientX), Math.round(y + e.clientY - start.clientY)];
+          Object.assign(handle.style, { left: `${to[0] - sx}px`, top: `${to[1] - sy}px` });
+          redrawShape(cardEl, d, i, to, editing, events);
+        };
+        const onUp = (e) => {
+          handle.removeEventListener("pointermove", onMove);
+          handle.removeEventListener("pointerup", onUp);
+          handle.removeEventListener("pointercancel", onUp);
+          if (e.type === "pointerup" && (to[0] !== x || to[1] !== y)) {
+            events.edit("point", cardRef, { control: d.ref, index: i + 1, x: to[0], y: to[1] });
+          }
+        };
+        handle.addEventListener("pointermove", onMove);
+        handle.addEventListener("pointerup", onUp);
+        handle.addEventListener("pointercancel", onUp);
+      });
+      cardEl.append(handle);
+    });
+  }
+}
+
+/** Draw a graphic again with its point `index` (from 0) at `to`. */
+function redrawShape(cardEl, d, index, to, editing, events) {
+  const el = cardEl.querySelector(`[data-ref="${CSS.escape(d.ref)}"]`);
+  if (!el) return;
+  let n = 0;
+  const pieces = d.shape.pieces.map((piece) =>
+    piece.map((p) => (n++ === index ? [to[0] - d.editPoints.left, to[1] - d.editPoints.top] : p)),
+  );
+  const shown = build(cardEl.ownerDocument, { ...d, shape: { ...d.shape, pieces } }, events);
+  if (editing && !d.browse) shown.inert = true;
+  el.replaceWith(shown);
 }
 
 /** A selected control's handles, named for the sides they move. */

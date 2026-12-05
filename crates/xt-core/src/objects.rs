@@ -3287,6 +3287,24 @@ impl World {
             }
             return Ok(());
         }
+        // What handles a graphic shows (EDM-12), as LiveCode writes them.
+        if key == "editmode" && kind == ObjKind::Graphic {
+            let mode = match value.trim().to_lowercase().as_str() {
+                "none" | "" => "none",
+                "polygon" => "polygon",
+                "strokegradient" => "strokeGradient",
+                "fillgradient" => "fillGradient",
+                _ => {
+                    return Err(XtError::new(format!(
+                        "The editMode of a graphic is none, polygon, strokeGradient, or fillGradient, not \"{value}\""
+                    )))
+                }
+            };
+            if let Some(obj) = self.get_mut(id) {
+                obj.props.insert(key, Value::from(mode));
+            }
+            return Ok(());
+        }
         // Setting a graphic's points fits its rect around them (GRC-2).
         if key == "points" && kind == ObjKind::Graphic {
             let line = self
