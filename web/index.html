@@ -28,11 +28,8 @@
   @media (max-width: 760px) { main { grid-template-columns: minmax(0, 1fr); } }
   section { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px; min-width: 0; }
   h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 0 0 8px; }
-  /* The Script area and the column beside it end at the same place. */
-  .script-section { display: flex; flex-direction: column; }
-  #script { width: 100%; flex: 1 0 auto; min-height: 320px; resize: vertical; font: 13px/1.45 ui-monospace, "SF Mono", Menlo, Consolas, monospace; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 10px; }
   .row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; align-items: center; }
-  #console { font: 13px/1.45 ui-monospace, "SF Mono", Menlo, Consolas, monospace; flex: 1 0 120px; height: 0; min-height: 120px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+  #console { font: 13px/1.45 ui-monospace, "SF Mono", Menlo, Consolas, monospace; flex: 1 0 120px; height: 0; min-height: 160px; max-height: 320px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
   .message { padding: 1px 0; }
   .message.error { color: var(--error); }
   .message.warning { color: var(--muted); }
@@ -42,7 +39,6 @@
   #stacks .name { flex: 1; min-width: 8em; overflow-wrap: anywhere; }
   #stacks button { padding: 2px 10px; font-size: 13px; }
   .empty { color: var(--muted); font-size: 13px; }
-  .side { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
   .console-section { flex: 1; display: flex; flex-direction: column; }
   .card-section { grid-column: 1 / -1; }
   /* The screen: in a web page there is no window manager, so stacks are
@@ -74,57 +70,22 @@
     <div id="screen-grip" role="separator" aria-orientation="horizontal" aria-controls="screen-view"
       aria-label="Resize the screen" tabindex="0" title="Drag to resize the screen"></div>
   </section>
-  <section class="script-section">
-    <h2>Script</h2>
-    <textarea id="script" spellcheck="false" aria-label="Script">-- Try the language: press Run, then change anything and run it again.
--- The up and down arrows bring back scripts you ran before.
--- The Tour on the screen is a stack file (tour.xtstack.html); its
--- handlers live in its own scripts, as in HyperCard and LiveCode.
-
--- Chunks, and a few newer commands: constant, filter, sort.
-constant kFruit = "pear,apple,fig,apricot,banana"
-put kFruit into tFruit
-filter items of tFruit with "a*"
-sort items of tFruit descending
-put "Fruit starting with a: " &amp; tFruit
-put "The third fruit is " &amp; item 3 of kFruit
-put "and it has " &amp; the number of chars of item 3 of kFruit &amp; " letters"
-
--- Arrays and JSON.
-put {"name": "Ada", "languages": ["xTalk", "Rust"]} into tPerson
-put tPerson["name"] &amp;&amp; "knows" &amp;&amp; the number of elements in tPerson["languages"] &amp;&amp; "languages"
-put the JSON of tPerson
-
--- Handlers, and messages to the Tour's objects.
-function greeting pName
-  return "Hello," &amp;&amp; pName &amp; "!"
-end greeting
-put greeting("libreXTalk")
-put "The Tour has " &amp; the number of cards of stack "Tour" &amp; " cards"
-
--- Dates and times.
-put "Today is " &amp; the long date &amp; ", " &amp; the time</textarea>
+  <section class="console-section">
+    <h2>Console</h2>
+    <div id="console" role="log" aria-live="polite"></div>
     <div class="row">
-      <button id="run" class="default" disabled>Run</button>
       <button id="reset" disabled>New engine</button>
       <button id="clear">Clear console</button>
       <button id="fonts" hidden title="Let the fontNames list every font on this computer">Use my fonts…</button>
     </div>
   </section>
-  <div class="side">
-    <section class="console-section">
-      <h2>Console</h2>
-      <div id="console" role="log" aria-live="polite"></div>
-    </section>
-    <section>
-      <h2>Stack files</h2>
-      <ul id="stacks"></ul>
-    </section>
-  </div>
+  <section>
+    <h2>Stack files</h2>
+    <ul id="stacks"></ul>
+  </section>
 </main>
 <script type="module">
 import { StackLibrary } from "./library.mjs";
-import { ScriptHistory, recallWithArrows } from "./history.mjs";
 import { PageUi } from "./ui.mjs";
 import { Screen } from "./screen.mjs";
 
@@ -274,7 +235,6 @@ const screen = new Screen({
   onDraw: (view) => {
     $("card-name").textContent = `the topStack: ${view.stack?.props?.name ?? ""}`;
   },
-  ignoreKeysFrom: $("script"),
   menubar: $("menubar"),
 });
 
@@ -366,19 +326,19 @@ function showStacks() {
   }
 }
 
-const history = new ScriptHistory(storage);
-recallWithArrows($("script"), history);
-
-$("run").addEventListener("click", async () => {
-  history.add($("script").value);
-  $("run").disabled = true;
+/**
+ * Run a whole script, as the page's Script area did: for the browser tests
+ * (`#autorun`, below). People type lines in the Message Box palette
+ * (MSG-4) instead.
+ */
+async function runScript(script) {
   setRun("running a script");
   let failed = false;
   let outcome = "finished";
   try {
     await screen.enqueue(async () => {
       try {
-        outcome = await screen.host.run($("script").value);
+        outcome = await screen.host.run(script);
       } catch (e) {
         failed = true;
         throw e;
@@ -388,10 +348,9 @@ $("run").addEventListener("click", async () => {
     // the messages. `data-run` says how the script ended, for tests.
     setRun(failed ? "error" : outcome === "modal" ? "modal" : "finished");
   } finally {
-    $("run").disabled = false;
     showStacks();
   }
-});
+}
 
 /**
  * Open the Tour, and close the engine's own empty stack (stack id 1; an
@@ -455,16 +414,17 @@ try {
     wasmBytes = await response.arrayBuffer();
   }
   await screen.start(wasmBytes);
-  $("run").disabled = false;
   $("reset").disabled = false;
   toolsText = await loadStack(TOOLS, typeof XT_TOOLS_TEXT === "string" ? XT_TOOLS_TEXT : null);
   menubarText = await loadStack(MENUBAR, typeof XT_MENUBAR_TEXT === "string" ? XT_MENUBAR_TEXT : null);
   showState();
-  // `#autorun` in the address runs the script at once, on an engine with
-  // nothing else open (used by browser tests). Not `#run`: a browser
-  // scrolls to the element with that id.
-  if (location.hash === "#autorun") {
-    $("run").click();
+  // `#autorun` in the address runs the page's `<script type="text/x-xtalk"
+  // id="xt-autorun">` at once, on an engine with nothing else open: the
+  // browser tests add one. Not `#run`: a browser scrolls to the element
+  // with that id.
+  const autorun = document.getElementById("xt-autorun");
+  if (location.hash === "#autorun" && autorun) {
+    await runScript(autorun.textContent);
   } else {
     tourText = await loadStack(TOUR, typeof XT_TOUR_TEXT === "string" ? XT_TOUR_TEXT : null);
     await openTour();

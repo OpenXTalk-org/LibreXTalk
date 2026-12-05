@@ -50,11 +50,11 @@ A `.xtstack.html` file should work as a self-contained, offline, interactive web
   (It used to be built by the editor's script with loose handlers, which `save stack` never writes, so standalones made from it had buttons that did nothing.)
   The page opens it on load (the single-file build carries it as `XT_TOUR_TEXT`; served from source, the page fetches it) and closes the engine's empty stack; **New engine** opens it again; the stack list shows it as "tour.xtstack.html (built in)".
   `#autorun` (browser tests) leaves it closed.
-  The editor instead holds a short script for trying the language (chunks, `constant`, `filter`, `sort`, arrays and JSON, a function, a question to the Tour, dates), printing to the message box.
+  The editor instead held a short script for trying the language (chunks, `constant`, `filter`, `sort`, arrays and JSON, a function, a question to the Tour, dates); since 2026-12-05 it is the Tour's last card, "Try the language", which puts it in the Message Box's Script tab (MSG-4), with its function in the card's script.
 - **Built (2026-11-28): the browser host page (`web/`).**
   `node tools/serve.mjs`, then open `http://127.0.0.1:8000/web/`.
   A grab bar under the Screen panel resizes it by dragging, the arrow keys (Shift for bigger steps), or a double-click to go back; the height is kept in `localStorage`, and `the screenRect` follows (2026-12-02).
-  A script editor, a Console (the page's notes, errors, and warnings; `put` shows in the Message Box palette on the screen, MSG-3), and in-page dialogs on the HTML `<dialog>` element.
+  A Console (the page's notes, errors, and warnings; `put` shows in the Message Box palette on the screen, MSG-3), and in-page dialogs on the HTML `<dialog>` element; lines are typed in the Message Box (its Script tab replaced the page's script editor, MSG-4, 2026-12-05).
   `host.mjs` maps each engine request to a "ui" object, so Node.js tests (`node --test web/test.mjs`) run it with the real engine and a fake page.
   Browser limits handled: no paths, so `answer file` opens the browser's file picker from a button in the dialog (it needs a click) and returns the file's name, which `open stack it` can then use; `ask file` and `answer folder` ask for a name; `save stack` keeps the stack in `localStorage` (or memory when storage is off) and the page lists saved stacks with Remove (File > Download Stack downloads the front one); `answer color` uses `<input type="color">`; `answer effect` offers a list of effect names (no previews until effects exist); `answer record` says recording isn't available yet and cancels.
   Classic Mac file types in `of type` map to extensions (`TEXT` to `.txt`, `STAK` to no filter).
@@ -79,7 +79,7 @@ A `.xtstack.html` file should work as a self-contained, offline, interactive web
   Events: a click sends `mouseUp` through the message path (`Interpreter::send_event`, BKD-1; handlers can show dialogs and wait); typing sets a field's `text` (`Interpreter::set_property`, BKD-2); a checkbox's `autoHilite` toggles `hilite` first.
   Events run one at a time, and the card is redrawn after every run and event.
   The WebAssembly module exports `xt_send`, `xt_set_property`, and `xt_view`; `XtEngine` has `sendEvent`, `setProperty`, `view`.
-  Checked in headless Chrome from `file://` (the `#autorun` address runs the editor's script).
+  Checked in headless Chrome from `file://` (the `#autorun` address runs the page's `<script type="text/x-xtalk" id="xt-autorun">`, which only the browser tests add).
   Not yet: fonts beyond size and family, text styles, images from stack data, scrolling fields, `mouseWithin`, `enterInField`, `tabKey`, `arrowKey`, and keys outside fields, redrawing only what changed, and visual effects.
   **Built (2026-11-29), interaction (EVT-1 to EVT-3):**
   `Interpreter::send_event_with(ref, message, args)` sends an event with parameters, and `event_passed()` then tells the backend whether to do the default action: true when no handler took the message or it was passed off the end of the path (EVT-1).
@@ -90,7 +90,7 @@ A `.xtstack.html` file should work as a self-contained, offline, interactive web
   Checked with real clicks and key presses in headless Chrome.
   **Built (2026-11-29), keys (KEY-1 to KEY-3):**
   Tab in a field sends `tabKey`; unless a handler takes it, focus moves to the next field on the card (Shift-Tab the previous), wrapping (KEY-1).
-  Outside fields, the arrow keys send `arrowKey left|right|up|down`, Return `returnKey`, and a typed character `keyDown`, to the current card of the front window; not in the script editor, a dialog, or with Command or Control (menu shortcuts) (KEY-2).
+  Outside fields, the arrow keys send `arrowKey left|right|up|down`, Return `returnKey`, and a typed character `keyDown`, to the current card of the front window; not in a field, a dialog, or with Command or Control (menu shortcuts) (KEY-2).
   The standard library's `arrowKey` handler (`stdlib/keys.xt`) does HyperCard's default: left and right go to the previous and next card, wrapping; up and down are passed (KEY-3).
   **Built (2026-11-29), selection and find:**
   `select <chunk> [to n] of <field>`, `select text of`, `select before|after ...`, `select empty` (SEL-1); the engine keeps one selection (field and character range), set by `select`, `find`, and the backend (`Interpreter::set_selection`, WebAssembly `xt_selection`, `XtEngine.setSelection`); the view marks the selected field and a `selectionSeq` that rises with each selection a script makes, and the page shows each such selection once, converting between characters and UTF-16 units (SEL-2); `the selectedText`, `selectedChunk` (`char 5 to 7 of field 1`), `selectedLine`, `selectedField`, naming a field that is not the card's own by its id (SEL-3).
@@ -165,7 +165,7 @@ A `.xtstack.html` file should work as a self-contained, offline, interactive web
 
 **The page, updated (2026-12-04):**
 The Tour has two new cards: Pictures (SVG and the built-in icons) and Editing (the pointer tool, clone and group, and geometry).
-The Script area remembers the last 50 scripts run, also on the next visit (`web/history.mjs`): the up and down arrows bring them back when the cursor has no line to go to.
+The Script area remembered the last 50 scripts run (`web/history.mjs`, removed 2026-12-05 with the Script area itself: its place is the Message Box's Script tab, MSG-4).
 
 **The page's menu bar (MNU-16, maintainer, 2026-12-05):** `the defaultMenubar`, as in LiveCode, is a group of menu buttons shown when the front window has no menubar of its own.
 The page draws it in a bar along the top of the stand-in screen, inside the Screen section, above the windows (`renderMenubar` in `backend.mjs`; maintainer, 2026-12-05), as a desktop's menu bar; a native app shows it as the system's menu bar when the front stack has none (`systemMenus` in `native.mjs`).

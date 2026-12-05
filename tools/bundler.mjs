@@ -23,7 +23,6 @@ export const MODULES = [
   "crates/xt-wasm/js/xt.mjs",
   "web/library.mjs",
   "web/timer.mjs",
-  "web/history.mjs",
   "web/host.mjs",
   "web/ui.mjs",
   "web/fonts.mjs",
