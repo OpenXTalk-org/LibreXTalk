@@ -1590,48 +1590,89 @@ function buildWindow(doc, w, events, screenSize) {
   if (w.menubar.length) frame.append(buildMenubar(doc, w, events));
   const card = buildCard(doc, w.card, w.parts, events, w.editing);
   frame.append(card);
-  if (w.resizable) frame.append(resizeGrip(doc, frame, card, w, events));
+  if (w.resizable) frame.append(...resizeEdges(doc, frame, card, w, events));
   return frame;
 }
 
+/** The smallest a window's card can be made with the mouse. */
+const MIN_CARD = { width: 80, height: 40 };
+
 /**
- * The grip in a resizable window's bottom-right corner. The frame follows
- * the pointer; when the button is released the engine gets the new rect
- * (and `resizeStack`).
+ * What resizes a window with the mouse (WIN-17): its four edges and four
+ * corners, each with the system's cursor for that way, and a grip drawn in
+ * the bottom-right corner, so people can see that it resizes. The frame
+ * follows the pointer; the engine gets the new rect on release, as for the
+ * title bar. An edge at the left or top moves the window as well.
  */
-function resizeGrip(doc, frame, card, w, events) {
+function resizeEdges(doc, frame, card, w, events) {
+  const zones = ["n", "s", "e", "w", "nw", "ne", "sw", "se"].map((side) => {
+    const zone = doc.createElement("div");
+    zone.className = `xt-edge xt-edge-${side}`;
+    zone.dataset.side = side;
+    return zone;
+  });
   const grip = doc.createElement("div");
   grip.className = "xt-grip";
-  grip.setAttribute("aria-hidden", "true");
-  grip.addEventListener("pointerdown", (start) => {
+  grip.dataset.side = "se";
+  for (const el of [...zones, grip]) {
+    el.setAttribute("aria-hidden", "true");
+    resizeFrom(el, frame, card, w, events);
+  }
+  return [...zones, grip];
+}
+
+/** Dragging `el` moves the sides of the window its `data-side` names. */
+function resizeFrom(el, frame, card, w, events) {
+  const side = el.dataset.side;
+  el.addEventListener("pointerdown", (start) => {
     if (start.button !== 0) return;
     start.preventDefault();
     start.stopPropagation();
-    grip.setPointerCapture(start.pointerId);
-    const x0 = start.clientX;
-    const y0 = start.clientY;
-    let width = w.content.width;
-    let height = w.content.height;
+    if (!w.top) events.focus(w.ref);
+    el.setPointerCapture(start.pointerId);
+    const c = w.content;
+    let rect = { ...c };
     const onMove = (e) => {
-      width = Math.max(80, Math.round(w.content.width + e.clientX - x0));
-      height = Math.max(40, Math.round(w.content.height + e.clientY - y0));
-      frame.style.width = `${w.box.width + width - w.content.width}px`;
-      card.style.width = `${width}px`;
-      card.style.height = `${height}px`;
+      rect = resizedRect(c, side, Math.round(e.clientX - start.clientX), Math.round(e.clientY - start.clientY));
+      frame.style.left = `${w.box.left + rect.left - c.left}px`;
+      frame.style.top = `${w.box.top + rect.top - c.top}px`;
+      frame.style.width = `${w.box.width + rect.width - c.width}px`;
+      card.style.width = `${rect.width}px`;
+      card.style.height = `${rect.height}px`;
     };
     const onUp = () => {
-      grip.removeEventListener("pointermove", onMove);
-      grip.removeEventListener("pointerup", onUp);
-      if (width !== w.content.width || height !== w.content.height) {
+      el.removeEventListener("pointermove", onMove);
+      el.removeEventListener("pointerup", onUp);
+      el.removeEventListener("pointercancel", onUp);
+      if (rect.left !== c.left || rect.top !== c.top || rect.width !== c.width || rect.height !== c.height) {
         maximized.delete(w.ref);
-        const c = w.content;
-        events.resize(w.ref, `${c.left},${c.top},${c.left + width},${c.top + height}`);
+        events.resize(w.ref, `${rect.left},${rect.top},${rect.left + rect.width},${rect.top + rect.height}`);
       }
     };
-    grip.addEventListener("pointermove", onMove);
-    grip.addEventListener("pointerup", onUp);
+    el.addEventListener("pointermove", onMove);
+    el.addEventListener("pointerup", onUp);
+    el.addEventListener("pointercancel", onUp);
   });
-  return grip;
+}
+
+/**
+ * The card's rect after the sides named in `side` (some of n, s, e, w) are
+ * dragged by (dx, dy). It never gets smaller than MIN_CARD: the side across
+ * stays where it is.
+ */
+export function resizedRect(c, side, dx, dy) {
+  let { left, top, width, height } = c;
+  if (side.includes("e")) width = Math.max(MIN_CARD.width, c.width + dx);
+  if (side.includes("s")) height = Math.max(MIN_CARD.height, c.height + dy);
+  if (side.includes("w")) {
+    width = Math.max(MIN_CARD.width, c.width - dx);
+    left = c.left + c.width - width;
+  }
+  if (side.includes("n")) {
+    height = Math.max(MIN_CARD.height, c.height - dy);
+    top = c.top + c.height - height;
+  }
+  return { left, top, width, height };
 }
 
 /** A menu button on a card: pulldown, popup, option, comboBox, or tabbed. */

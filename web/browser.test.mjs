@@ -1140,6 +1140,26 @@ test("the Script area brings back scripts, and the columns end level", { skip },
   assert.deepEqual(bottoms, [inner, inner]);
 });
 
+test("a window resizes from its edges and corners, with resize cursors", { skip }, async () => {
+  // WIN-17: the left edge moves the window as well.
+  const page = await pageWith(`
+set the resizable of this stack to true
+set the script of this card to "on resizeStack; put the rect of this stack; end resizeStack"
+put the rect of this stack
+`);
+  const rect = await page.waitFor(
+    `[...document.querySelectorAll("#messages .message")].map((m) => m.textContent).find((t) => t.split(",").length === 4) ?? null`,
+    { what: "the stack's rect" },
+  );
+  const [left, top, right, bottom] = rect.split(",").map(Number);
+  assert.equal(await page.eval(`getComputedStyle(document.querySelector(".xt-top > .xt-edge-w")).cursor`), "ew-resize");
+  assert.equal(await page.eval(`getComputedStyle(document.querySelector(".xt-top > .xt-edge-ne")).cursor`), "nesw-resize");
+  await page.drag(".xt-top > .xt-edge-w", -30, 0);
+  await waitForMessage(page, `${left - 30},${top},${right},${bottom}`);
+  await page.drag(".xt-top > .xt-grip", 20, 10);
+  await waitForMessage(page, `${left - 30},${top},${right + 20},${bottom + 10}`);
+});
+
 test("a window with no decorations shows no title", { skip }, async () => {
   // A native app's own stack is drawn this way (STA-4).
   const page = await pageWith(`

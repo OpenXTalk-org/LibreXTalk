@@ -97,6 +97,10 @@ The same holds for any target with no window manager (the Wii, 5.15), so this be
   The default look is like common Linux desktop windows: a title bar with the stack's title (`the label` or `title`, else its name) centered, window buttons at the right (close, and minimize and maximize when the decorations allow), slightly rounded top corners, a thin border, and a soft shadow; the focused window has a stronger title bar than the others.
 - **Light or dark** follows the browser's preference (`prefers-color-scheme`), and later a stack or IDE setting. The frame is drawn with our own CSS: no theme assets are copied (themes such as Adwaita have their own licenses; section 4).
 - The card inside keeps its own colors; the frame does not restyle the stack.
+- **Resizing (WIN-17, maintainer, 2026-12-05):** a resizable window resizes from its four edges and four corners, each a few pixels wide and reaching a little past the frame, with the system's resize cursors (`ns-resize`, `ew-resize`, `nwse-resize`, `nesw-resize`).
+  A grip drawn in the bottom-right corner shows that it resizes.
+  The left and top edges move the window too; the card never gets smaller than 80 by 40 (`resizedRect` in `backend.mjs`).
+  As with the title bar, the frame follows the pointer, and the engine gets the new rect on release.
 
 **Modes (LiveCode's stack modes, as remembered; check OXT's docs)**
 
