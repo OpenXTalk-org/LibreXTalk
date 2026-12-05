@@ -34,17 +34,20 @@ export class Screen {
    * @param {object} options.library files and saved stacks (StackLibrary)
    * @param {(e: Error) => void} [options.onError] shows a script error
    * @param {(view: object) => void} [options.onDraw] after each redraw
+   * @param {(why: string) => void} [options.onEngineStop] the engine has
+   *   stopped, and why (WEB-1): a crash, never a script's error
    * @param {HTMLElement} [options.ignoreKeysFrom] an editor whose keys stay its own
    * @param {HTMLElement} [options.menubar] where the defaultMenubar is drawn
    *   (MNU-16), as a desktop's menu bar
    */
-  constructor({ view, ui, library, onError, onDraw, ignoreKeysFrom = null, menubar = null }) {
+  constructor({ view, ui, library, onError, onDraw, onEngineStop, ignoreKeysFrom = null, menubar = null }) {
     this.view = view;
     this.menubar = menubar;
     this.ui = ui;
     this.library = library;
     this.onError = onError ?? ((e) => console.error(e));
     this.onDraw = onDraw ?? (() => {});
+    this.onEngineStop = onEngineStop ?? (() => {});
     this.ignoreKeysFrom = ignoreKeysFrom;
     this.host = null;
     this.wasmBytes = null;
@@ -125,6 +128,7 @@ export class Screen {
   /** A fresh engine: variables and stacks start over. */
   async newEngine() {
     const engine = await XtEngine.instantiate(this.wasmBytes);
+    engine.onStop = (why) => this.onEngineStop(why);
     forgetScrolls();
     this.host = new BrowserHost(engine, this.ui, this.library);
     this.host.browserParts = runInBrowserPart;
@@ -141,8 +145,10 @@ export class Screen {
    * redraw. Returns the queue, which never rejects: errors go to onError.
    */
   enqueue(job) {
+    // A stopped engine (WEB-1) runs nothing more: its timers and events end
+    // here, rather than each giving the same error.
     this.queue = this.queue
-      .then(job)
+      .then(() => (this.host?.engine.stopped ? undefined : job()))
       .catch((e) => this.onError(e))
       .finally(() => this.#afterRun());
     return this.queue;
@@ -162,7 +168,8 @@ export class Screen {
    * middle of a wait, so a locked screen (SCR-1) stays as it is.
    */
   show({ waiting = false } = {}) {
-    if (!this.host) return;
+    // A stopped engine (WEB-1) leaves its last drawing as it was.
+    if (!this.host || this.host.engine.stopped) return;
     try {
       const full = this.host.view();
       if (waiting && (full.lockScreen === true || full.lockScreen === "true")) return;

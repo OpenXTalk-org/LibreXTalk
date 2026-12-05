@@ -39,3 +39,14 @@ test("the engine inside the page runs scripts", async () => {
   await engine.runScript('put "from the single file"\nput 6 * 7', { message: (t) => out.push(t) });
   assert.deepEqual(out, ["from the single file", "42"]);
 });
+
+test("the build's label goes in the screen's corner, escaped", () => {
+  // WEB-2: next to whether the engine runs.
+  const labelled = join(mkdtempSync(join(tmpdir(), "xt-bundle-")), "librextalk.html");
+  execFileSync(process.execPath, [bundler, labelled], {
+    stdio: "pipe",
+    env: { ...process.env, XT_BUILD_LABEL: "test build <abc1234>" },
+  });
+  const page = readFileSync(labelled, "utf8");
+  assert.match(page, /<div id="engine-state"[^>]*>libreXTalk<span id="build-label"> test build &lt;abc1234&gt;<\/span> <span id="status">/);
+});
