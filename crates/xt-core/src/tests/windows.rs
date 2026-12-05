@@ -669,7 +669,7 @@ send \"mouseUp\" to button \"Message\" of tBox",
         host.0.out[n - 3..],
         [
             "618 618",
-            "2,26,718,286 648,290,718,312 2,316,718,398",
+            "2,26,718,282 648,286,718,308 2,316,718,398",
             "400 720"
         ]
     );
@@ -729,6 +729,51 @@ put the hScrollbar of field \"Command\" of tBox && the vScrollbar of field \"Com
         .unwrap();
     let n = host.0.out.len();
     assert_eq!(host.0.out[n - 3..], ["3", "true true", "false false"]);
+}
+
+#[test]
+fn the_script_tab_has_a_divider_and_a_closed_message_box_comes_back() {
+    // MSG-8: the divider between the script and its results moves the line
+    // between them, and the results keep their room as the window is
+    // resized; the Message tab has no divider. MSG-7: a `put` opens the
+    // closed palette again, and `this stack` stays what it was.
+    let mut interp = Interpreter::new();
+    let mut host = Windowed::default();
+    interp
+        .run_source(
+            "create stack \"Work\"
+put \"ready\"
+put the long id of card 1 of stack \"Message Box\" into tBox
+put the visible of graphic \"Divider\" of tBox
+send \"mouseUp\" to button \"Script\" of tBox
+put item 4 of the rect of stack \"Message Box\" into b
+set the rect of stack \"Message Box\" to 8, b - 400, 728, b
+put the visible of graphic \"Divider\" of tBox
+messageBoxDivide 200
+put the rect of field \"Script\" of tBox && the rect of graphic \"Divider\" of tBox && the rect of field \"Results\" of tBox
+set the rect of stack \"Message Box\" to 8, b - 500, 728, b
+put item 4 of the rect of field \"Script\" of tBox && item 2 of the rect of field \"Results\" of tBox
+send \"mouseUp\" to button \"Message\" of tBox
+close stack \"Message Box\"
+put \"Message Box\" is among the lines of the openStacks
+put \"back\"
+put (\"Message Box\" is among the lines of the openStacks) && the short name of this stack",
+            &mut host,
+        )
+        .unwrap();
+    let n = host.0.out.len();
+    assert_eq!(
+        host.0.out[n - 7..],
+        [
+            "false",
+            "true",
+            "2,26,718,170 0,197,720,203 2,204,718,398",
+            "270 304",
+            "false",
+            "back",
+            "true Work"
+        ]
+    );
 }
 
 #[test]

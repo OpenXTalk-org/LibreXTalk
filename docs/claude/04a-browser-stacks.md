@@ -170,7 +170,7 @@ The Script area remembered the last 50 scripts run (`web/history.mjs`, removed 2
 
 **The page's menu bar (MNU-16, maintainer, 2026-12-05):** `the defaultMenubar`, as in LiveCode, is a group of menu buttons shown when the front window has no menubar of its own.
 The page draws it in a bar along the top of the stand-in screen, inside the Screen section, above the windows (`renderMenubar` in `backend.mjs`; maintainer, 2026-12-05), as a desktop's menu bar; a native app shows it as the system's menu bar when the front stack has none (`systemMenus` in `native.mjs`).
-The page's own menus come from a hidden stack, `web/menubar.xtstack.html` ("Menubar", opened before the Tour): File (Open Stack..., Download Stack, Download as Standalone), Edit (Undo, Redo), and Tools (Tools Palette, Browse, Edit).
+The page's own menus come from a hidden stack, `web/menubar.xtstack.html` ("Menubar", opened before the Tour): File (Open Stack..., Download Stack, Download as Standalone), Edit (Undo, Redo), and Tools (Tools Palette, Message Box, Browse, Edit).
   **Downloads (STA-10, maintainer, 2026-12-05):** the File menu's Download items replace the stack list's Download and Standalone buttons: they take the topStack's `filename` and call the page's `xtDownloadStack(name, standalone)` with `do ... as javascript`, which downloads the file as saved, or the standalone made of it; a stack never saved gets an answer saying to save it first.
 They replace the page's "Open a stack file" and "Tools" buttons; the saved stacks stay listed under the Console.
 Pages run with `#autorun` (the browser tests) don't open it, so a test's script has the engine to itself.

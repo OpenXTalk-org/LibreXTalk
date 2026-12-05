@@ -1373,21 +1373,21 @@ choose pointer tool
 put ready
 `);
   await waitForMessage(page, "ready");
-  const shape = () => page.eval(`document.querySelector(".xt-graphic path")?.getAttribute("d") ?? ""`);
-  await page.click(".xt-graphic");
+  const shape = () => page.eval(`document.querySelector(".xt-top .xt-graphic path")?.getAttribute("d") ?? ""`);
+  await page.click(".xt-top .xt-graphic");
   await page.waitFor(`document.querySelectorAll(".xt-handle").length === 8`, { what: "the handles" });
   const start = await shape();
   const { x, y } = await page.center(".xt-handle-se");
   await page.mouse("mousePressed", x, y);
   await page.mouse("mouseMoved", x + 40, y + 40);
   await page.waitFor(
-    `(document.querySelector(".xt-graphic path")?.getAttribute("d") ?? "") !== ${JSON.stringify(start)}`,
+    `(document.querySelector(".xt-top .xt-graphic path")?.getAttribute("d") ?? "") !== ${JSON.stringify(start)}`,
     { what: "the shape drawn at the new size" },
   );
   await page.mouse("mouseMoved", x, y);
   await page.mouse("mouseReleased", x, y);
   await page.waitFor(
-    `(document.querySelector(".xt-graphic path")?.getAttribute("d") ?? "") === ${JSON.stringify(start)}`,
+    `(document.querySelector(".xt-top .xt-graphic path")?.getAttribute("d") ?? "") === ${JSON.stringify(start)}`,
     { what: "the shape as it was" },
   );
 });
