@@ -623,7 +623,11 @@ on playStopped
 end playStopped
 create button "Go"
 set the rect of button "Go" to "10,150,110,174"
-set the script of button "Go" to "on mouseUp; start player 1; end mouseUp"`);
+set the script of button "Go" to "on mouseUp; start player 1; end mouseUp"
+put "ready"`);
+  // The click waits for the script, as the other tests' do: on a slow
+  // machine it could land before the button is there, and nothing played.
+  await waitForMessage(page, "ready");
   // Started from a real click: browsers play only after the person acts.
   await page.click(".xt-button");
   // Real playback: on a busy CI machine with no sound device it can start
