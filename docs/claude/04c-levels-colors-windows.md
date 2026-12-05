@@ -135,6 +135,8 @@ The same holds for any target with no window manager (the Wii, 5.15), so this be
   Scripts set any rect, even 0 by 0, still visible, as in HyperCard and LiveCode (maintainer).
 - **Live resizing (WIN-21, maintainer, 2026-12-05):** while the person drags a window's edge, the page tells the engine each new size as soon as the one before is done, so `resizeStack` (and the geometry library) lays the card out during the drag, not only on release.
   Each resize draws the screen again, so the drag follows the pointer on the page and draws on the frame shown now.
+- **The IDE's stacks stay reachable (WIN-22, maintainer, 2026-12-05):** the stacks that come with the IDE (the Message Box, the Tools palette) keep their title bars below the top of the working screenRect (the screenRect where the host gives none), so the system's menu bar, Dock, or taskbar never hides them: `stdlib/ide.xt` (`xtKeepOnScreen`, `xtBelowScreenTop`, `xtScreenArea`) moves them back, keeping their height unless given a least height.
+  A person's own stacks are never moved: they may put their windows anywhere (the maintainer: a user-centric ethos).
   The defaults, 0 and 65535, are no limit (assumed; LiveCode's own defaults weren't checked); the page keeps its floor of 80 by 40 (WIN-17) for taking hold of a window, and the view gives each window its limits so the drag outline stops at them.
   The Message Box sets them per tab: 240 wide at least; the Message tab keeps its height, and the Script tab is at least 180 high.
 - **The topStack (WIN-19, 2026-12-05):** the front open stack that isn't a palette, as LiveCode's dictionary describes it (the front window of the lowest mode); with only palettes open, the front one.

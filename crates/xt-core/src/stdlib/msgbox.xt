@@ -17,26 +17,10 @@ on showMessageBox pLoc
   messageBoxMake
   messageBoxReopen
   if pLoc is not empty then set the loc of stack "Message Box" to pLoc
-  messageBoxKeepOnScreen
+  -- Its title bar below the top of the screen (MSG-9, WIN-22).
+  xtKeepOnScreen "Message Box", the minHeight of stack "Message Box"
   set the visible of stack "Message Box" to true
 end showMessageBox
-
--- Its title bar back below the top of the screen, if it went above it
--- (MSG-9).
-on messageBoxKeepOnScreen
-  put the rect of stack "Message Box" into tRect
-  messageBoxOnScreen tRect, the minHeight of stack "Message Box"
-  if tRect is not the rect of stack "Message Box" then set the rect of stack "Message Box" to tRect
-end messageBoxKeepOnScreen
-
--- The part of the main screen windows may use (MSG-9): the working
--- screenRect leaves out what the system keeps for itself (a menu bar, the
--- Dock, the taskbar); the screenRect where the host doesn't say.
-function messageBoxScreen
-  put the working screenRect into tScreen
-  if tScreen is empty then put the screenRect into tScreen
-  return tScreen
-end messageBoxScreen
 
 -- The person may have closed the palette with its close box (MSG-7): the
 -- stack stays in memory, closed. Open it again as a palette, keeping the
@@ -63,7 +47,8 @@ end hideMessageBox
 on messageBoxShowValue
   messageBoxMake
   messageBoxReopen
-  messageBoxKeepOnScreen
+  -- Its title bar below the top of the screen (MSG-9, WIN-22).
+  xtKeepOnScreen "Message Box", the minHeight of stack "Message Box"
   put msg into field "Results" of card 1 of stack "Message Box"
   set the visible of stack "Message Box" to true
 end messageBoxShowValue
@@ -79,7 +64,7 @@ on messageBoxMake
   create stack "Message Box"
   -- A strip along the bottom of the screen, as HyperCard's message box
   -- was, so it covers as little of the card as it can.
-  put messageBoxScreen() into tScreen
+  put xtScreenArea() into tScreen
   if tScreen is empty then put 0,0,640,480 into tScreen
   put item 4 of tScreen - 8 into tBottom
   set the rect of this stack to item 1 of tScreen + 8, tBottom - 150, item 1 of tScreen + 428, tBottom
@@ -162,14 +147,15 @@ on messageBoxTab pTab
     put the uScriptHeight of stack "Message Box" into h
     if h is not a number then put 300 into h
     put item 4 of tRect - h into item 2 of tRect
-    messageBoxOnScreen tRect, 180
+    -- Growing upward, never above the top of the screen (MSG-9).
+    xtBelowScreenTop "Message Box", tRect, 180
     put item 4 of tRect - item 2 of tRect into h
     messageBoxLayoutScript w, h
   else
     put the uMessageHeight of stack "Message Box" into h
     if h is not a number then put 150 into h
     put item 4 of tRect - h into item 2 of tRect
-    messageBoxOnScreen tRect, 100
+    xtBelowScreenTop "Message Box", tRect, 100
     put item 4 of tRect - item 2 of tRect into h
     set the rect of field "Command" of tCard to 2, 26, w - 2, 48
     set the rect of field "Results" of tCard to 2, 52, w - 2, h - 2
@@ -182,21 +168,6 @@ on messageBoxTab pTab
   messageBoxStick the long id of field "Command" of tCard, "scaleRight -2"
   set the rect of stack "Message Box" to tRect
 end messageBoxTab
-
--- Keep a tab's window, growing upward, from going above the top of the
--- screen's working area, title bar and all (MSG-9): its top edge stops there and the
--- window is shorter; if that leaves less than pMin, it moves down to keep
--- pMin. Changes pRect, the stack's rect to be.
-on messageBoxOnScreen @pRect, pMin
-  put messageBoxScreen() into tScreen
-  if tScreen is empty then exit messageBoxOnScreen
-  -- The title bar: how far the window reaches above its stack's rect.
-  put item 2 of the rect of stack "Message Box" - item 2 of the effective rect of stack "Message Box" into tTitle
-  put item 2 of tScreen + tTitle into tTop
-  if item 2 of pRect >= tTop then exit messageBoxOnScreen
-  put tTop into item 2 of pRect
-  if item 4 of pRect - item 2 of pRect < pMin then put tTop + pMin into item 4 of pRect
-end messageBoxOnScreen
 
 -- Lay out the Script tab for a window w wide and h high (MSG-8): the
 -- script above, then Run, the divider, and the results, whose room (from

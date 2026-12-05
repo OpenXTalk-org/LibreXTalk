@@ -35,6 +35,8 @@ on menuPick pItem
         -- Closing the palette keeps its stack, so the file opens once.
         if there is no stack "Tools" then open stack "tools.xtstack.html"
         palette stack "Tools"
+        -- Back below the top of the screen if it went above (WIN-22).
+        xtKeepOnScreen "Tools"
       end if
       -- Shown again, opened again if its window was closed (MSG-7).
       if pItem is "Message Box" then show message box
