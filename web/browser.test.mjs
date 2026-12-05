@@ -128,7 +128,7 @@ put "fonts" && (the number of lines of the fontNames > 3)
   assert.match(look[1], /, monospace$/);
 });
 
-test("the defaultMenubar is drawn at the top of the page, outside every window", { skip }, async () => {
+test("the defaultMenubar is drawn along the top of the screen, outside every window", { skip }, async () => {
   // MNU-16
   const page = await pageWith(`
 create group "Menus"
@@ -144,7 +144,15 @@ put ready
   await page.click({ selector: "#menubar .xt-menubar-item", text: "Things" });
   await page.click({ selector: ".xt-menu-item", text: "Two" });
   await waitForMessage(page, "picked Two");
-  assert.equal(await page.eval(`document.querySelector("#menubar").getBoundingClientRect().top`), 0);
+  // In the Screen section, right above the screen where windows are drawn.
+  assert.equal(
+    await page.eval(`(() => {
+      const bar = document.querySelector("#menubar");
+      const screen = document.querySelector("#screen-view").getBoundingClientRect();
+      return Boolean(bar.closest(".card-section")) && Math.round(bar.getBoundingClientRect().bottom) === Math.round(screen.top);
+    })()`),
+    true,
+  );
 });
 
 test("a graphic's points have handles that drag them", { skip }, async () => {
@@ -943,7 +951,7 @@ test("the page opens the Tour, whose buttons work there and in a standalone", { 
     what: "the Tour to open",
     timeout: 10000,
   });
-  // The page's menus are at its top (MNU-16), and the Tools menu opens the
+  // The page's menus are along the screen's top (MNU-16), and the Tools menu opens the
   // Tools palette.
   await page.waitFor(`[...document.querySelectorAll("#menubar .xt-menubar-item")].map((b) => b.textContent).join() === "File,Edit,Tools"`, {
     what: "the page's menus",

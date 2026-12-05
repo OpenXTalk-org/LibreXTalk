@@ -168,7 +168,7 @@ The Tour has two new cards: Pictures (SVG and the built-in icons) and Editing (t
 The Script area remembers the last 50 scripts run, also on the next visit (`web/history.mjs`): the up and down arrows bring them back when the cursor has no line to go to.
 
 **The page's menu bar (MNU-16, maintainer, 2026-12-05):** `the defaultMenubar`, as in LiveCode, is a group of menu buttons shown when the front window has no menubar of its own.
-The page draws it in a bar at its top (`renderMenubar` in `backend.mjs`), as a desktop's menu bar; a native app shows it as the system's menu bar when the front stack has none (`systemMenus` in `native.mjs`).
+The page draws it in a bar along the top of the stand-in screen, inside the Screen section, above the windows (`renderMenubar` in `backend.mjs`; maintainer, 2026-12-05), as a desktop's menu bar; a native app shows it as the system's menu bar when the front stack has none (`systemMenus` in `native.mjs`).
 The page's own menus come from a hidden stack, `web/menubar.xtstack.html` ("Menubar", opened before the Tour): File (Open Stack...), Edit (Undo, Redo), and Tools (Tools Palette, Browse, Edit).
 They replace the page's "Open a stack file" and "Tools" buttons; the saved stacks stay listed under the Message box.
 Pages run with `#autorun` (the browser tests) don't open it, so a test's script has the engine to itself.
