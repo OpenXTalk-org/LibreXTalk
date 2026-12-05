@@ -988,6 +988,31 @@ fn do_needs_a_known_shell() {
     assert!(run_err("do \"ls\"").message.contains("Can't understand"));
 }
 
+// ----- the version and the interpreter (VER-1 to VER-3) -----------------------
+
+#[test]
+fn the_version_is_the_builds_own() {
+    // VER-1: `the version` and the interpreter's version are this build's
+    // (maintainer, 2026-12-05), also asked HyperCard's way (VER-3).
+    let v = env!("CARGO_PKG_VERSION");
+    let src = "put the version
+put the version of the interpreter
+put the version of HyperCard
+put the short version of hypercard
+put the xionVersion";
+    assert_eq!(run(src), vec![v, v, v, v, v]);
+    // VER-2: its name, as OpenXION gives its own.
+    let src = "put the name of the interpreter
+put the interpreter
+put the xionName";
+    assert_eq!(run(src), vec!["libreXTalk"; 3]);
+    // An object's own `version` property is untouched.
+    let src = "create button \"B\"
+set the version of button \"B\" to 7
+put the version of button \"B\"";
+    assert_eq!(run(src), vec!["7"]);
+}
+
 // ----- the platform, the processor, the environment (PLT-1 to PLT-3) ----------
 
 #[test]
