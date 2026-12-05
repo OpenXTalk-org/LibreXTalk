@@ -163,6 +163,7 @@ Not yet: compression, `put` into a byte of wide text, putting a file's bytes int
   **Step 3 (OXT-11, 2026-12-02):** imported OpenXTalk and LiveCode stacks keep their fields' style runs (fonts, sizes, styles, colors, shifts, links) and a field's own `textStyle`; a run that turns off its field's own style, pictures in text, metadata, and paragraph styles are noted as not kept.
   **The selection (STY-9, 2026-12-03):**
   `the textSize of the selection` (also `the selectedText`, `the selectedChunk`) and the other styles, read and set.
+  **A font name of more than one word needs quotes (FNT-3, maintainer, 2026-12-05):** `set the textFont to New York`, as some HyperCard stacks write it, is an error saying so, after any `set` of a property whose name ends in `font`, rather than reading the rest of the line as the name as HyperCard did; one bare word is still a variable's value.
   **Fonts (FNT-1, FNT-2, 2026-12-03):**
   `the fontNames` gives the generic names, then the installed fonts: `xt` and native apps ask the system (`crates/xt-cli/src/fonts.rs`), a web page measures common fonts, or lists them all through the Local Font Access API once the person allows it (`web/fonts.mjs`).
   The page draws a `textFont` with stand-ins of its kind after it.

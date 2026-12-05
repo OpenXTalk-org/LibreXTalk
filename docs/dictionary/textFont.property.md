@@ -4,7 +4,7 @@ type: property
 layer: object model
 status: built
 synonyms:
-rules:
+rules: FNT-3
 compat: HyperCard, LiveCode
 platforms: all
 ---
@@ -12,6 +12,8 @@ platforms: all
 # textFont
 
 The font family. Applies to: buttons, fields. A chunk of a field's text can have its own (STY-3): `set the textFont of word 2 of field 1 to ...`; reading a chunk gives empty when it doesn't set one and `mixed` when it varies.
+
+A font name of more than one word needs quotes: `set the textFont to New York` is an error that says so (FNT-3), as unquoted words would otherwise be read as variables. HyperCard read the rest of the line as the name; old stacks that rely on that keep the script as text, with a note, until it is quoted.
 
 ## Syntax
 

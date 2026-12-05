@@ -1348,8 +1348,42 @@ impl Parser {
             return Ok(Stmt { line, kind });
         }
         let kind = self.parse_simple()?;
+        self.check_unquoted_font(&kind)?;
         self.expect_line_end()?;
         Ok(Stmt { line, kind })
+    }
+
+    /// `set the textFont to New York`: a font name of more than one word
+    /// must be quoted, so say so instead of "Unexpected word" (FNT-3). Only
+    /// when a font property got one bare word and more words follow.
+    fn check_unquoted_font(&self, kind: &StmtKind) -> Result<(), XtError> {
+        let (prop, value) = match kind {
+            StmtKind::Set { prop, value } => (prop, value),
+            StmtKind::SetObjProp { prop, value, .. } => (prop, value),
+            StmtKind::SetChunkProp { prop, value, .. } => (prop, value),
+            _ => return Ok(()),
+        };
+        let Expr::Var(first) = value else {
+            return Ok(());
+        };
+        let font_prop = prop.to_lowercase().ends_with("font");
+        let more = matches!(self.peek().map(|t| &t.kind), Some(TokenKind::Word(w)) if !w.eq_ignore_ascii_case("else"));
+        if !(font_prop && more) {
+            return Ok(());
+        }
+        let mut words = vec![first.clone()];
+        let mut at = 0;
+        while let Some(w) = self.word_at(at) {
+            if w.eq_ignore_ascii_case("else") {
+                break;
+            }
+            words.push(w.to_string());
+            at += 1;
+        }
+        let name = words.join(" ");
+        Err(self.err_here(format!(
+            "A font name of more than one word needs quotes, as in \"{name}\""
+        )))
     }
 
     /// After `if`: the condition and either the one-line or the block form.
@@ -1529,7 +1563,9 @@ impl Parser {
         if self.is_word("try") {
             return Err(self.err_here("A 'try' block needs its own lines"));
         }
-        self.parse_simple()
+        let kind = self.parse_simple()?;
+        self.check_unquoted_font(&kind)?;
+        Ok(kind)
     }
 
     /// After `repeat`: the header, the body, and `end repeat`.
@@ -2561,6 +2597,16 @@ impl Parser {
                     }
                     other => other,
                 };
+                // `go stack "x" in a new window`, as HyperCard stacks write it
+                // (GO-4): each stack has its own window here already, so it
+                // means the same as `go stack "x"`.
+                if self.is_word("in") {
+                    let article = usize::from(self.is_word_at(1, "a"));
+                    if self.is_word_at(1 + article, "new") && self.is_word_at(2 + article, "window")
+                    {
+                        self.pos += 3 + article;
+                    }
+                }
                 // `go stack "x" as modal` (WIN-2)
                 if self.is_word("as") {
                     let mode = self.word_at(1).map(str::to_lowercase).unwrap_or_default();

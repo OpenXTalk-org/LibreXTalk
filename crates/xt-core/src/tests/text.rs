@@ -981,3 +981,27 @@ go card 4 - 1
 put the short name of this card");
     assert_eq!(out, ["3 1", "one!", "MetaCard", "Two", "Three"]);
 }
+
+#[test]
+fn an_unquoted_font_name_of_several_words_is_explained() {
+    // FNT-3 (maintainer, 2026-12-05): an error that says why.
+    for src in [
+        "set the textfont to New York",
+        "create field \"f\"\nset the textFont of field \"f\" to Times New Roman",
+        "if true then set the textFont to New York else beep",
+    ] {
+        let e = run_err(src);
+        assert!(e.message.contains("needs quotes"), "{src}: {}", e.message);
+    }
+    assert!(run_err("set the textfont to Times New Roman")
+        .message
+        .contains("\"Times New Roman\""));
+    // One bare word is still a variable's value, and quoted names work.
+    let src = "put \"Chicago\" into f
+create field \"g\"
+set the textFont of field \"g\" to f
+put the textFont of field \"g\"
+set the textFont of field \"g\" to \"New York\"
+put the textFont of field \"g\"";
+    assert_eq!(run(src), vec!["Chicago", "New York"]);
+}
