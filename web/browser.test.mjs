@@ -1404,6 +1404,12 @@ put the rect of this stack
   await waitForMessage(page, `${left - 30},${top},${right},${bottom}`);
   await page.drag(".xt-top > .xt-grip", 20, 10);
   await waitForMessage(page, `${left - 30},${top},${right + 20},${bottom + 10}`);
+  // WIN-21: resizeStack comes while the grip is still held.
+  const { x, y } = await page.center(".xt-top > .xt-grip");
+  await page.mouse("mousePressed", x, y);
+  await page.mouse("mouseMoved", x + 15, y + 5);
+  await waitForMessage(page, `${left - 30},${top},${right + 35},${bottom + 15}`);
+  await page.mouse("mouseReleased", x + 15, y + 5);
 });
 
 test("a window with no decorations shows no title", { skip }, async () => {

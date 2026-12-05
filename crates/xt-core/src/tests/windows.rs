@@ -637,7 +637,7 @@ put \"put 6 * 7\" & return & \"put the short name of this stack\" into field \"S
 send \"mouseUp\" to button \"Run\" of tBox
 put the height of stack \"Message Box\" > 200
 send \"mouseUp\" to button \"Message\" of tBox
-put (the height of stack \"Message Box\" < 100) && the visible of field \"Command\" of tBox",
+put (the height of stack \"Message Box\" is 150) && the visible of field \"Command\" of tBox",
             &mut host,
         )
         .unwrap();
@@ -673,8 +673,8 @@ send \"mouseUp\" to button \"Message\" of tBox",
             "400 720"
         ]
     );
-    // Dragged too small (WIN-20): no narrower than 240, and the Message
-    // tab keeps its height.
+    // Dragged too small (WIN-20): no narrower than 240, and no lower than
+    // 100 in the Message tab (MSG-6).
     interp
         .run_source("put the rect of stack \"Message Box\"", &mut host)
         .unwrap();
@@ -686,7 +686,7 @@ send \"mouseUp\" to button \"Message\" of tBox",
         .split(',')
         .map(|n| n.parse().unwrap())
         .collect();
-    let to = format!("{},{},{},{}", r[0], r[1] - 50, r[0] + 100, r[3]);
+    let to = format!("{},{},{},{}", r[0], r[3] - 30, r[0] + 100, r[3]);
     interp.resize_stack("stack \"Message Box\"", &to).unwrap();
     interp.run(&mut host).unwrap();
     interp
@@ -695,7 +695,7 @@ send \"mouseUp\" to button \"Message\" of tBox",
             &mut host,
         )
         .unwrap();
-    assert_eq!(host.0.out.last().map(String::as_str), Some("240 76"));
+    assert_eq!(host.0.out.last().map(String::as_str), Some("240 100"));
     // Return in any other field goes on as usual.
     interp
         .run_source(
@@ -707,6 +707,28 @@ send \"mouseUp\" to button \"Message\" of tBox",
     interp.send_event(&other, "returnInField").unwrap();
     interp.run(&mut host).unwrap();
     assert!(interp.event_passed());
+}
+
+#[test]
+fn the_message_box_shows_several_lines_and_types_one() {
+    // MSG-6: in the Message tab, Results holds what was put, every line,
+    // with room for several and a vertical scrollbar; Command is one line
+    // with no scrollbars.
+    let mut interp = Interpreter::new();
+    let mut host = Windowed::default();
+    interp
+        .run_source(
+            "create stack \"Work\"
+put \"one\" & return & \"two\" & return & \"three\"
+put the long id of card 1 of stack \"Message Box\" into tBox
+put the number of lines of field \"Results\" of tBox
+put (the height of field \"Results\" of tBox > 60) && the vScrollbar of field \"Results\" of tBox
+put the hScrollbar of field \"Command\" of tBox && the vScrollbar of field \"Command\" of tBox",
+            &mut host,
+        )
+        .unwrap();
+    let n = host.0.out.len();
+    assert_eq!(host.0.out[n - 3..], ["3", "true true", "false false"]);
 }
 
 #[test]

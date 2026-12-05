@@ -47,7 +47,7 @@ on messageBoxMake
   put the screenRect into tScreen
   if tScreen is empty then put 0,0,640,480 into tScreen
   put item 4 of tScreen - 8 into tBottom
-  set the rect of this stack to item 1 of tScreen + 8, tBottom - 76, item 1 of tScreen + 428, tBottom
+  set the rect of this stack to item 1 of tScreen + 8, tBottom - 150, item 1 of tScreen + 428, tBottom
   -- The tabs (MSG-4): the one shown is hilited.
   create button "Message"
   set the rect of button "Message" to 2,2,82,22
@@ -57,17 +57,22 @@ on messageBoxMake
     set the autoHilite of button tTab to false
     set the script of button tTab to "on mouseUp; messageBoxTab the short name of me; end mouseUp"
   end repeat
-  -- Message: the line to run.
+  -- Message: the line to run, one line with no scrollbars: a long line
+  -- scrolls along with the caret.
   create field "Command"
   set the dontWrap of field "Command" to true
+  set the hScrollbar of field "Command" to false
+  set the vScrollbar of field "Command" to false
   -- Script: several lines, and the button that runs them.
   create field "Script"
   set the vScrollbar of field "Script" to true
   create button "Run"
   set the script of button "Run" to "on mouseUp; messageBoxRunScript; end mouseUp"
-  -- Both: what `put` showed last.
+  -- Both: what `put` showed last, every line of it, with a scrollbar
+  -- when there are more than fit (MSG-6).
   create field "Results"
   set the dontWrap of field "Results" to true
+  set the vScrollbar of field "Results" to true
   set the lockText of field "Results" to true
   palette stack "Message Box"
   -- Its fields stretch with the window (MSG-5).
@@ -79,17 +84,20 @@ end messageBoxMake
 
 -- Show one tab (MSG-4): "Message" or "Script". The stack keeps its bottom
 -- edge and its width, and grows or shrinks upward, since it sits at the
--- bottom of the screen; the Script tab comes back at the height it was
--- given last.
+-- bottom of the screen; each tab comes back at the height it was given
+-- last (MSG-6).
 on messageBoxTab pTab
   messageBoxMake
   put the long id of card 1 of stack "Message Box" into tCard
   put pTab is "Script" into tScript
-  -- Leaving the Script tab: keep its height, perhaps resized, for next
-  -- time. (Not with a resizeStack handler of its own here: that would
-  -- take the place of the geometry library's.)
+  -- Leaving a tab: keep its height, perhaps resized, for next time. (Not
+  -- with a resizeStack handler of its own here: that would take the place
+  -- of the geometry library's.)
   if the hilite of button "Script" of tCard and not tScript then
     set the uScriptHeight of stack "Message Box" to the height of stack "Message Box"
+  end if
+  if the hilite of button "Message" of tCard and tScript then
+    set the uMessageHeight of stack "Message Box" to the height of stack "Message Box"
   end if
   set the hilite of button "Message" of tCard to not tScript
   set the hilite of button "Script" of tCard to tScript
@@ -98,17 +106,14 @@ on messageBoxTab pTab
   set the visible of button "Run" of tCard to tScript
   put the rect of stack "Message Box" into tRect
   put item 3 of tRect - item 1 of tRect into w
-  -- In the Script tab, Results has room for several lines.
-  set the vScrollbar of field "Results" of tCard to tScript
-  -- How small the person may make it (WIN-20): room for the tabs and the
-  -- Run button; the Message tab's lines keep their height.
+  -- How small the person may make it (WIN-20): room for the tabs, the
+  -- Run button, and a few lines of results.
   set the minWidth of stack "Message Box" to 240
+  set the maxHeight of stack "Message Box" to 65535
   if tScript then
     set the minHeight of stack "Message Box" to 180
-    set the maxHeight of stack "Message Box" to 65535
   else
-    set the minHeight of stack "Message Box" to 76
-    set the maxHeight of stack "Message Box" to 76
+    set the minHeight of stack "Message Box" to 100
   end if
   if tScript then
     put the uScriptHeight of stack "Message Box" into h
@@ -121,13 +126,15 @@ on messageBoxTab pTab
     messageBoxStick the long id of button "Run" of tCard, "moveH -37,moveV -99"
     messageBoxStick the long id of field "Results" of tCard, "scaleRight -2,scaleTop -84,scaleBottom -2"
   else
-    put item 4 of tRect - 76 into item 2 of tRect
+    put the uMessageHeight of stack "Message Box" into h
+    if h is not a number then put 150 into h
+    put item 4 of tRect - h into item 2 of tRect
     set the rect of field "Command" of tCard to 2, 26, w - 2, 48
-    set the rect of field "Results" of tCard to 2, 52, w - 2, 74
+    set the rect of field "Results" of tCard to 2, 52, w - 2, h - 2
     -- The Script tab's controls are hidden: they stay where they are.
     set the cREVGeometry of field "Script" of tCard to empty
     set the cREVGeometry of button "Run" of tCard to empty
-    messageBoxStick the long id of field "Results" of tCard, "scaleRight -2"
+    messageBoxStick the long id of field "Results" of tCard, "scaleRight -2,scaleBottom -2"
   end if
   messageBoxStick the long id of field "Command" of tCard, "scaleRight -2"
   set the rect of stack "Message Box" to tRect
