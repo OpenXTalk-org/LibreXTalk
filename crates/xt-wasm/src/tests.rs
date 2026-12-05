@@ -193,10 +193,14 @@ fn the_page_sets_a_field_s_text() {
 #[test]
 fn the_page_sets_the_screen_and_moves_windows() {
     let mut e = Engine::new();
+    // Stack "Two" first, so it is stack id 2: the first `put` makes the
+    // Message Box palette (MSG-3), the next stack.
+    e.load("create stack \"Two\"\nset the script of stack \"Two\" to \"on moveStack; put the rect of me; end moveStack\"\ngo stack \"Untitled\"");
+    e.run(NOW);
     e.load("put \"[\" & the screenRect & \"]\"");
     assert_eq!(e.run(NOW), r#"{"status":"finished","messages":["[]"]}"#);
     e.set_screen(1024, 600);
-    e.load("put the screenRect\ncreate stack \"Two\"\nset the script of stack \"Two\" to \"on moveStack; put the rect of me; end moveStack\"");
+    e.load("put the screenRect");
     assert_eq!(
         e.run(NOW),
         r#"{"status":"finished","messages":["0,0,1024,600"]}"#
@@ -219,9 +223,11 @@ fn the_page_sets_the_screen_and_moves_windows() {
     e.window(r#"{"action": "close", "ref": "stack id 2"}"#);
     e.run(NOW);
     e.load("put the openStacks");
+    // The Message Box palette, shown by the puts, stays open (the page
+    // draws palettes above other windows whatever this order).
     assert_eq!(
         e.run(NOW),
-        r#"{"status":"finished","messages":["Untitled"]}"#
+        r#"{"status":"finished","messages":["Untitled\nMessage Box"]}"#
     );
     assert!(e
         .window(r#"{"action": "fly", "ref": "stack id 1"}"#)

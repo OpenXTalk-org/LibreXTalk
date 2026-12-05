@@ -202,6 +202,9 @@ export class BrowserHost {
     const onDisk = (path) => this.native?.has(path);
     return {
       message: (text) => ui.message(text),
+      // Warnings (WRN-1) go to the page's Console when it has one, else
+      // to the browser's console.
+      warn: ui.warn ? (w) => ui.warn(w) : undefined,
       beep: (times) => ui.beep(times),
       // `put x into the clipboard` (CPY-4): onto the system's clipboard
       // too, where the browser allows it (it may need a click first); the

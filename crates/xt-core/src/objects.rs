@@ -2263,6 +2263,19 @@ impl World {
         }
     }
 
+    /// `the topStack` (WIN-19): the frontmost open stack that isn't a
+    /// palette, as LiveCode's dictionary describes it (the front window of
+    /// the lowest mode), so a palette such as the message box (MSG-3) in
+    /// front doesn't take the place of the stack the person works in. Only
+    /// palettes, or nothing, open: the frontmost.
+    pub fn top_stack(&self) -> Option<ObjId> {
+        self.open
+            .iter()
+            .copied()
+            .find(|&s| self.mode_of(s) != "palette")
+            .or_else(|| self.open.first().copied())
+    }
+
     pub fn mode_of(&self, stack: ObjId) -> &str {
         self.modes.get(&stack).map_or("toplevel", String::as_str)
     }

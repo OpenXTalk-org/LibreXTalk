@@ -251,7 +251,8 @@ put the mode of stack "Main"
         run(script),
         vec![
             "palette",
-            "stack \"Tools\"",
+            // A palette in front isn't the topStack (WIN-19).
+            "stack \"Main\"",
             "modal",
             "modeless",
             "toplevel"
@@ -380,9 +381,11 @@ create button "Pen"
         .collect();
     assert_eq!(
         summary,
+        // Back to front; the palette is in front, but the top window is
+        // the one the person works in (WIN-19).
         vec![
-            "Main window toplevel top=false parts=0",
-            "Tools palette top=true parts=1"
+            "Main window toplevel top=true parts=0",
+            "Tools palette top=false parts=1"
         ]
     );
 }
@@ -550,6 +553,93 @@ put the text of button "Tools" of group "Menubar"
 }
 
 #[test]
+fn the_message_box_is_a_palette_stack() {
+    // MSG-3: where windows are shown, `put` shows its value in the library's
+    // Message Box palette, made when first needed, without changing the
+    // current stack; Return in its Command field runs the line in the
+    // stack in front.
+    let mut interp = Interpreter::new();
+    let mut host = Windowed::default();
+    interp
+        .run_source(
+            "create stack \"Work\"
+create card \"Two\"
+go card 1
+put \"hello\"
+put 6 * 7
+put the short name of this stack && the mode of stack \"Message Box\"
+put \"!\" after msg
+put the short name of the topStack",
+            &mut host,
+        )
+        .unwrap();
+    // The palette in front doesn't take the topStack's place (WIN-19).
+    assert_eq!(
+        host.0.out,
+        vec!["hello", "42", "Work palette", "Work palette!", "Work"]
+    );
+    let results = |interp: &mut Interpreter, host: &mut Windowed| {
+        interp
+            .run_source(
+                "get field \"Results\" of card 1 of stack \"Message Box\"\nput it into tShown",
+                host,
+            )
+            .unwrap();
+        interp
+            .run_source("put the visible of stack \"Message Box\" && tShown", host)
+            .unwrap();
+        host.0.out.last().cloned().unwrap_or_default()
+    };
+    // Each put replaces what it shows, as in HyperCard and LiveCode.
+    assert_eq!(results(&mut interp, &mut host), "true Work");
+    // Typing a line and pressing Return runs it in the stack in front.
+    interp
+        .run_source(
+            "hide msg
+put \"go next card\" into field \"Command\" of card 1 of stack \"Message Box\"
+put the long id of field \"Command\" of card 1 of stack \"Message Box\"",
+            &mut host,
+        )
+        .unwrap();
+    let command = host.0.out.last().cloned().unwrap_or_default();
+    interp.send_event(&command, "returnInField").unwrap();
+    interp.run(&mut host).unwrap();
+    interp
+        .run_source(
+            "put the short name of this card && the visible of stack \"Message Box\"",
+            &mut host,
+        )
+        .unwrap();
+    assert_eq!(host.0.out.last().map(String::as_str), Some("Two true"));
+    // A click in the stack runs there, with the palette in front (WIN-14,
+    // WIN-19): `this card` is the stack's.
+    interp
+        .run_source(
+            "set the script of card 1 of stack \"Work\" to \"on mouseUp; put the short name of this card; end mouseUp\"
+show msg
+put the long id of card 1 of stack \"Work\"",
+            &mut host,
+        )
+        .unwrap();
+    let card = host.0.out.last().cloned().unwrap_or_default();
+    interp.send_event(&card, "mouseUp").unwrap();
+    interp.run(&mut host).unwrap();
+    // (The Command line above went to card "Two".)
+    assert_eq!(host.0.out.last().map(String::as_str), Some("Two"));
+    // Return in any other field goes on as usual.
+    interp
+        .run_source(
+            "create field \"Other\"\nput the long id of field \"Other\"",
+            &mut host,
+        )
+        .unwrap();
+    let other = host.0.out.last().cloned().unwrap_or_default();
+    interp.send_event(&other, "returnInField").unwrap();
+    interp.run(&mut host).unwrap();
+    assert!(interp.event_passed());
+}
+
+#[test]
 fn click_at_and_drag_act_as_the_person_would() {
     // EVT-7, EVT-8, as HyperCard stacks use them.
     let handlers = "on mouseDown
@@ -662,8 +752,9 @@ put \"after\"",
             "|5|There is no FatBits window to hide; this line does nothing",
         ]
     );
-    // The message box is not one of them: it will be a window of its own.
-    assert!(!run_err("hide message box").message.is_empty());
+    // The message box is not one of them: it is a stack of its own (MSG-3),
+    // and hiding it before it exists does nothing.
+    assert_eq!(run("hide message box\nput \"ok\""), vec!["ok"]);
     // A button named like a palette is still a button.
     assert_eq!(
         run("create button \"tools\"\nhide button \"tools\"\nput the visible of button \"tools\""),

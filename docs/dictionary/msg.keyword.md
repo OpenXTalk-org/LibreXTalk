@@ -4,7 +4,7 @@ type: keyword
 layer: core syntax, host
 status: partial
 synonyms: message, message box, message window, msg box, msg window
-rules: MSG-1, MSG-2
+rules: MSG-1, MSG-2, MSG-3
 compat: HyperCard, LiveCode
 platforms: all
 ---
@@ -20,6 +20,8 @@ msg
 [the] message box | message window | msg box | msg window
 the message | the msg
 put <value> into | before | after msg
+show msg [at <location>]
+hide msg
 ```
 
 ## Description
@@ -28,7 +30,9 @@ put <value> into | before | after msg
 
 As HyperCard stacks write it, `put x into message` puts into the message box too. A bare `message` read elsewhere is an ordinary variable, since scripts often name a parameter `message`; write `msg` or `the message` to read the box.
 
-Chunks of the message box (`put x into word 2 of msg`) are not built yet. The message box will be a palette stack of its own on the screen, which `show msg` and `hide msg` show and hide; not yet.
+Chunks of the message box (`put x into word 2 of msg`) are not built yet.
+
+Where windows are shown, the message box is a palette stack of its own, "Message Box", which shows the value and has a Command field for typing lines to run; `show msg [at x,y]` and `hide msg` show and hide it (MSG-3, [`showMessageBox`](showMessageBox.message.md)).
 
 ## Examples
 

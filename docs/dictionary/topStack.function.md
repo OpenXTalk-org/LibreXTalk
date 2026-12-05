@@ -4,20 +4,24 @@ type: function
 layer: engine
 status: built
 synonyms:
-rules: WIN-1
+rules: WIN-1, WIN-19
 compat: LiveCode
 platforms: all
 ---
 
 # topStack
 
-The front open stack.
+The front open stack that isn't a palette.
 
 ## Syntax
 
 ```syntax
 the topStack
 ```
+
+## Description
+
+A palette in front, such as the message box, doesn't count, as LiveCode's dictionary describes it (the front window of the lowest mode): the topStack is the stack the person works in. With only palettes open, it's the front one. The page shows this stack's card as the main view.
 
 ## Examples
 

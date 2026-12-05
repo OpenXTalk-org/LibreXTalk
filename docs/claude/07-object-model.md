@@ -141,7 +141,7 @@
   `go background "Nav"` goes to a card that shows it, as in HyperCard; OpenXTalk accepts it and stays.
 - **The default stack (WIN-14, built 2026-12-04, as observed in OpenXTalk):**
   `World::current_stack` is the default stack, and what is drawn is the front one (`World::open`).
-  `send`, `dispatch`, timers, and `getProp`/`setProp` handlers run with their object's stack as the default (`Frame::default_before`); events run with the front stack.
+  `send`, `dispatch`, timers, and `getProp`/`setProp` handlers run with their object's stack as the default (`Frame::default_before`); events run with the front stack, not counting palettes (the topStack, WIN-19, 2026-12-05).
 - **MetaCard's forms (built 2026-12-04, as observed in OpenXTalk):** a button's text reads and changes like a field's, and `menuItem 2 of button "Edit"` is a line of it (BTN-3); `the number of layers` counts controls; `go card tCard - 1 of stack "x"` takes arithmetic without parentheses, in `go` only (GO-3); `set label btn 1 to "x"` needs neither `the` nor `of`.
   Also `format()` (FMT-1, `printf.rs`) and the `token` chunk (CHK-17).
 - **Corners (OBJ-40, 2026-12-04):** every object with a rect has `topLeft`, `topRight`, `bottomLeft`, and `bottomRight`; setting one moves the object. A card's rect is `0,0` to its stack's size and can't be set.

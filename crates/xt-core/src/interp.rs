@@ -1885,7 +1885,7 @@ impl Interpreter {
                     self.push(names.join("\n"));
                 }
                 "topstack" => {
-                    let top = self.world.open.first().copied();
+                    let top = self.world.top_stack();
                     let text = top.map(|s| self.world.stack_text(s));
                     self.push(text.unwrap_or_default());
                 }
@@ -3913,6 +3913,14 @@ impl Interpreter {
                 host.message(&v);
                 // The message box holds what was put last (MSG-1).
                 self.message_box = v;
+                // Where windows are shown, the message box stack shows it
+                // too (MSG-3): the library's handler, through the message
+                // path of the current card, so a stack can change it.
+                if host.shows_windows() {
+                    if let Some(card) = self.world.current_card {
+                        self.send_message_args(card, "messageBoxShowValue", Vec::new(), true)?;
+                    }
+                }
             }
             Op::Jump(target) => self.frame_mut().pc = target,
             Op::JumpIfFalse(target) => {
@@ -6201,10 +6209,11 @@ impl Interpreter {
             return Ok(());
         }
         let args = args.into_iter().map(Value::from).collect();
-        // `this card` in an event's handler is the one in front (WIN-14).
+        // `this card` in an event's handler is the one in front (WIN-14);
+        // a palette in front, such as the message box, isn't (WIN-19).
         let depth = self.frames.len();
         self.send_message_args(target, message, args, true)?;
-        self.run_in_stack(self.world.open.first().copied(), depth);
+        self.run_in_stack(self.world.top_stack(), depth);
         Ok(())
     }
 
@@ -7303,8 +7312,9 @@ impl Interpreter {
     }
 
     fn view_in(&self, dark: &Look) -> Result<Value, XtError> {
-        // The front stack's card, whichever stack is the default (WIN-14).
-        let front = self.world.open.first().copied();
+        // The front stack's card, whichever stack is the default (WIN-14);
+        // a palette in front of it doesn't count (WIN-19).
+        let front = self.world.top_stack();
         let card = front
             .and_then(|s| self.world.shown_card(s))
             .or(self.world.current_card)
@@ -7346,7 +7356,7 @@ impl Interpreter {
     /// `parts`, as in the rest of the view.
     fn windows_view(&self, dark: &Look) -> Result<Value, XtError> {
         let mut windows = Vec::new();
-        for (i, &stack) in self.world.open.iter().enumerate().rev() {
+        for &stack in self.world.open.iter().rev() {
             let Some(card) = self.world.shown_card(stack) else {
                 continue;
             };
@@ -7375,7 +7385,10 @@ impl Interpreter {
             if self.is_editing(stack) {
                 window.set("editing", Value::from("true"));
             }
-            window.set("top", Value::from(if i == 0 { "true" } else { "false" }));
+            // The window the person works in: a palette in front isn't it
+            // (WIN-19), so effects and the native app follow the topStack.
+            let top = Some(stack) == self.world.top_stack();
+            window.set("top", Value::from(if top { "true" } else { "false" }));
             window.set(
                 "visible",
                 Value::from(self.world.get_prop(stack, "visible").unwrap_or_default()),
