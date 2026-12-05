@@ -2523,3 +2523,65 @@ fn turning_a_point_and_back_gives_it_again() {
         );
     }
 }
+
+#[test]
+fn a_stack_s_current_card_is_read_and_set_by_name_or_number() {
+    // OBJ-41, as observed in OpenXTalk Beyond: the short name, "card id
+    // N" for a card with no name; setting it goes there as `go` does, with
+    // closeCard and openCard; a card the stack doesn't have changes nothing.
+    let out = run(r#"create card "Two"
+put the currentCard of this stack
+set the script of card "Two" to "on openCard" & return & "put " & quote & "open 2" & quote & return & "end openCard"
+set the script of card 1 to "on closeCard" & return & "put " & quote & "close 1" & quote & return & "end closeCard"
+set the currentCard of this stack to 1
+put the currentCard of this stack is the short name of card 1
+set the currentCard of this stack to "Two"
+put the number of this card
+set the currentCard of this stack to "Nope"
+put the number of this card && "[" & the result & "]"
+set the currentCard of this stack to the short name of card 1
+put the number of this card
+"#);
+    assert_eq!(
+        out,
+        vec!["Two", "true", "close 1", "open 2", "2", "2 []", "1"]
+    );
+    let err = run_err("create button \"B\"\nset the currentCard of button \"B\" to 1");
+    assert!(
+        err.message.contains("property of a stack"),
+        "{}",
+        err.message
+    );
+}
+
+#[test]
+fn the_selected_object_has_short_names_and_a_call_form() {
+    // SEL-9: selObj, selObjs, and selectedGraphic are the selectedObject;
+    // EXP-12: a function read with `the` can be called with no arguments.
+    let out = run(r#"create button "B"
+set the script of button "B" to "on mouseUp" & return & "end mouseUp"
+select button "B"
+put the selObj is the selectedObject
+put the selObjs is the selectedObjects
+put the selectedGraphic is the selectedObject
+put selectedObject() is the selectedObject
+put selObj() is the selectedObject
+put line 1 of the script of the selObj
+put mouseH() is the mouseH
+delete the selObj
+put the number of buttons
+"#);
+    assert_eq!(
+        out,
+        vec![
+            "true",
+            "true",
+            "true",
+            "true",
+            "true",
+            "on mouseUp",
+            "true",
+            "0"
+        ]
+    );
+}

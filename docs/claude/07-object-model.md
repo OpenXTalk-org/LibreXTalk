@@ -68,6 +68,9 @@
 - **Selected objects (built 2026-12-03, SEL-8), as remembered from LiveCode:**
   `select <object> [and <object> ...]` (controls only; a script's own `on select` wins), `select empty`, `the selectedObject` / `the selectedObjects` (references, one a line), `the selected of <object>`, and `selectedObjectChanged` to the current card.
   `delete the selectedObjects` deletes each.
+  **Synonyms (SEL-9, 2026-12-05):** `selObj`, `selObjs`, and `selectedGraphic` are the selectedObject (parser `property_synonym`), and `selectedObject()` and `selObj()` call it, as OpenXTalk Beyond's Dictionary lists and its engine reads them.
+  **Call forms (EXP-12, 2026-12-05):** a built-in function read with `the` can be called with empty parentheses (`mouseH()`, `selectedText()`), from the parser's `CALL_FORMS` list; properties have no such form.
+  **currentCard (OBJ-41, 2026-12-05):** the short name of the card a stack shows (`card id N` with no name); setting it goes there as `go` does, by name, number, or that reading, and a card the stack doesn't have changes nothing, as observed in OpenXTalk Beyond.
   Selecting objects clears the text selection and the reverse (by script).
   Kept in `World::selected`, never saved.
   The view marks them (`selected`), and the page draws "marching ants" over the card.
