@@ -245,6 +245,8 @@ pub enum Op {
     },
     /// Beep, popping how many times if `true` (SND-1).
     Beep(bool),
+    /// Hand the host this warning and go on (WIN-18).
+    Warn(String),
     /// `play`: pops the sound, then the tempo and notes if there (SND-2).
     Play {
         kind: ClipKind,
@@ -1341,6 +1343,9 @@ impl Compiler {
                     has_tempo: tempo.is_some(),
                     has_notes: notes.is_some(),
                 });
+            }
+            StmtKind::Warn(message) => {
+                self.emit(Op::Warn(message.clone()));
             }
             StmtKind::Beep(times) => {
                 if let Some(t) = times {

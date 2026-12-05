@@ -550,6 +550,39 @@ put the text of button "Tools" of group "Menubar"
 }
 
 #[test]
+fn hypercard_palette_windows_only_warn() {
+    // WIN-18: HyperCard's palettes don't exist here (maintainer, 2026-12-05:
+    // no scroll palette; a navigator for stack windows is planned), so
+    // showing or hiding one does nothing but warn, and the script goes on.
+    let host = run_full(
+        "hide scroll window
+show the tool window at 10,20
+hide patterns
+hide variable watcher
+if true then hide fatbits else put 1
+put \"after\"",
+    );
+    assert_eq!(host.out, vec!["after"]);
+    assert_eq!(
+        host.warnings,
+        vec![
+            "|1|There is no scroll window to hide; this line does nothing",
+            "|2|There is no tool window to show; this line does nothing",
+            "|3|There is no pattern window to hide; this line does nothing",
+            "|4|There is no variable watcher to hide; this line does nothing",
+            "|5|There is no FatBits window to hide; this line does nothing",
+        ]
+    );
+    // The message box is not one of them: it will be a window of its own.
+    assert!(!run_err("hide message box").message.is_empty());
+    // A button named like a palette is still a button.
+    assert_eq!(
+        run("create button \"tools\"\nhide button \"tools\"\nput the visible of button \"tools\""),
+        vec!["false"]
+    );
+}
+
+#[test]
 fn hypercard_menu_forms() {
     // MNU-17 to MNU-20, as real HyperCard stacks write them (MHC survey,
     // 2026-12-05).
