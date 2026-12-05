@@ -381,9 +381,11 @@ create button "Pen"
         .collect();
     assert_eq!(
         summary,
+        // Back to front; the palette is in front, but the top window is
+        // the one the person works in (WIN-19).
         vec![
-            "Main window toplevel top=false parts=0",
-            "Tools palette top=true parts=1"
+            "Main window toplevel top=true parts=0",
+            "Tools palette top=false parts=1"
         ]
     );
 }

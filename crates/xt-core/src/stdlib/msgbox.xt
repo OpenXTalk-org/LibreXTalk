@@ -41,14 +41,20 @@ on messageBoxMake
   if the openStacks is not empty then put the long id of this stack into tWas
   lock messages
   create stack "Message Box"
-  set the rect of this stack to 40,40,460,170
+  -- A strip along the bottom of the screen, as HyperCard's message box
+  -- was, so it covers as little of the card as it can.
+  put the screenRect into tScreen
+  if tScreen is empty then put 0,0,640,480 into tScreen
+  put item 4 of tScreen - 8 into tBottom
+  set the rect of this stack to item 1 of tScreen + 8, tBottom - 52, item 1 of tScreen + 428, tBottom
+  -- One line each: the line to run, and what `put` showed last.
   create field "Command"
-  set the rect of field "Command" to 4,4,416,28
+  set the rect of field "Command" to 2,2,418,24
   set the dontWrap of field "Command" to true
   create field "Results"
-  set the rect of field "Results" to 4,32,416,126
+  set the rect of field "Results" to 2,27,418,49
+  set the dontWrap of field "Results" to true
   set the lockText of field "Results" to true
-  set the vScrollbar of field "Results" to true
   palette stack "Message Box"
   if tWas is not empty then set the defaultStack to tWas
   unlock messages

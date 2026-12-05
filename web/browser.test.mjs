@@ -339,7 +339,8 @@ set the script of this stack to "on closeStackRequest; put refused; end closeSta
 `);
   await page.click(".xt-close");
   await waitForMessage(page, "refused");
-  assert.equal(await page.eval(`document.querySelectorAll(".xt-window").length`), 1, "still open");
+  // The put showed the Message Box palette (MSG-3); the stack is still open.
+  assert.equal(await page.eval(`document.querySelectorAll(".xt-window:not(.xt-mode-palette)").length`), 1, "still open");
 });
 
 test("minimize sends a window to the taskbar and back", { skip }, async () => {

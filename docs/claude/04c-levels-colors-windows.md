@@ -113,7 +113,7 @@ The same holds for any target with no window manager (the Wii, 5.15), so this be
 - **The message box (MSG-1 to MSG-3, maintainer, 2026-12-05):** its own stack window, a palette, wherever one can be shown: on the web page's stand-in screen (in place of the page's "Message box" panel) and in desktop builds, as in HyperCard and the Community Engine.
   The stack is our own, written in xTalk in the standard library (not MetaCard's, not drawn by the host): a command field, whose line Return runs with `do`, and a results field; its name won't start with `rev`.
   **Built (step 1):** `msg`, `message box`, `message window`, `msg box`, `msg window`, `the message`, and `the msg` name one container the engine keeps, the last value `put` showed (MSG-1); `put x into|before|after` it shows the value as a plain `put` does; a bare `message` names it only as a `put` target, since scripts name parameters `message` (MSG-2).
-  **Built (MSG-3, 2026-12-05):** the library's `msgbox.xt` makes a palette stack "Message Box" the first time it's needed, with a one-line Command field and a locked Results field, without changing the current stack and with messages locked meanwhile.
+  **Built (MSG-3, 2026-12-05):** the library's `msgbox.xt` makes a palette stack "Message Box" the first time it's needed, a short strip along the bottom of the screen as HyperCard's was, with a one-line Command field and a one-line locked Results field, without changing the current stack and with messages locked meanwhile.
   Where the host shows windows, every `put` with no container also sends `messageBoxShowValue` through the current card's path; the library puts the value in Results, replacing what was there, and shows the stack, as HyperCard's message box did.
   `show msg [at x,y]` and `hide msg` (any name for the message box) send `showMessageBox` and `hideMessageBox`; a stack may handle any of these to change its message box.
   Return in the Command field runs its line with `do` in the front stack that isn't a palette; Return elsewhere passes on.
@@ -123,7 +123,7 @@ The same holds for any target with no window manager (the Wii, 5.15), so this be
   Later the Console may become a tab of the message box, so desktop builds show it too.
   **Next:** tabs: Command and a multi-line Script tab, then Pending Messages (the queue, refreshed while shown, with Cancel); later front and back scripts, stacks in use, global variables and properties; then command history and saved position.
 - **The topStack (WIN-19, 2026-12-05):** the front open stack that isn't a palette, as LiveCode's dictionary describes it (the front window of the lowest mode); with only palettes open, the front one.
-  The page's main view shows its card, so a palette such as the message box in front doesn't replace it.
+  The page's main view shows its card, and its window is the one marked `top` in the view's window list (for visual effects and the native app), so a palette such as the message box in front doesn't replace it.
   Events still go to the window they happened in.
 
 **Modes (LiveCode's stack modes, as remembered; check OXT's docs)**

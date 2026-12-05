@@ -7355,7 +7355,7 @@ impl Interpreter {
     /// `parts`, as in the rest of the view.
     fn windows_view(&self, dark: &Look) -> Result<Value, XtError> {
         let mut windows = Vec::new();
-        for (i, &stack) in self.world.open.iter().enumerate().rev() {
+        for &stack in self.world.open.iter().rev() {
             let Some(card) = self.world.shown_card(stack) else {
                 continue;
             };
@@ -7384,7 +7384,10 @@ impl Interpreter {
             if self.is_editing(stack) {
                 window.set("editing", Value::from("true"));
             }
-            window.set("top", Value::from(if i == 0 { "true" } else { "false" }));
+            // The window the person works in: a palette in front isn't it
+            // (WIN-19), so effects and the native app follow the topStack.
+            let top = Some(stack) == self.world.top_stack();
+            window.set("top", Value::from(if top { "true" } else { "false" }));
             window.set(
                 "visible",
                 Value::from(self.world.get_prop(stack, "visible").unwrap_or_default()),
