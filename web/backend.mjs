@@ -101,6 +101,9 @@ function describePart(part, originLeft, originTop) {
     // Shown when the pointer rests on it (TIP-1).
     toolTip: props.tooltip ?? "",
     style: {},
+    // What it was made from, to draw it again at another size while it is
+    // resized (EDM-6).
+    source: { part, originLeft, originTop },
   };
   // Usable while the rest of its card is edited (EDM-3).
   if (isTrue(part.browse)) d.browse = true;
@@ -747,7 +750,7 @@ function editWithMouse(cardEl, ref, events) {
       // A click that slips a little is still a click.
       dragging ||= Math.hypot(last.clientX - e.clientX, last.clientY - e.clientY) >= 4;
       if (!drag || !dragging) return;
-      if (drag.op !== "box") return showPlaces(doc, ref, events.editPreview(drag.op, ref, data()), before);
+      if (drag.op !== "box") return showPlaces(doc, ref, events.editPreview(drag.op, ref, data()), before, events);
       // The press redraws the card, so the box is on the page, not on it.
       box ??= doc.body.appendChild(Object.assign(doc.createElement("div"), { className: "xt-edit-box" }));
       Object.assign(box.style, {
@@ -782,8 +785,12 @@ function editWithMouse(cardEl, ref, events) {
         const rect = { left: Math.min(x, x2), top: Math.min(y, y2), right: Math.max(x, x2), bottom: Math.max(y, y2) };
         await events.edit(drag.op, ref, drag.op === "box" ? { ...rect, extend } : data());
       }
-      // Nothing is drawn again if all is where it was.
-      for (const [el, style] of before) Object.assign(el.style, style);
+      // Nothing is drawn again if all is where it was: the controls go back
+      // as they were, and one drawn at another size is put back.
+      for (const [el, saved] of before) {
+        if (saved.shown) saved.shown.isConnected && saved.shown.replaceWith(el);
+        else Object.assign(el.style, saved);
+      }
     };
     addEventListener("pointermove", move);
     addEventListener("pointerup", end);
@@ -791,17 +798,33 @@ function editWithMouse(cardEl, ref, events) {
   }
 }
 
+/** What each part's element was described from (EDM-6). */
+const sources = new WeakMap();
+/** A control drawn at another size while it is resized: the element it
+ *  stands in for. */
+const standsFor = new WeakMap();
+
 /**
  * Show controls and their outlines where the engine would put them. `before`
- * keeps their styles, to put back.
+ * keeps their styles, to put back. A control whose size changes is drawn
+ * again at that size (EDM-6), as it will be on release: text wraps, shapes
+ * and their points stretch, a group shows its controls. One that only
+ * moves is shifted, which is quicker.
  */
-function showPlaces(doc, card, places, before) {
+function showPlaces(doc, card, places, before, events) {
   // Found again each time: a script may have drawn the card anew.
   const cardEl = doc.querySelector(`.xt-card[data-ref="${CSS.escape(card)}"]`);
   for (const [ref, from, to] of cardEl ? places : []) {
     const [a, b] = [parseRect(from), parseRect(to)];
     const name = CSS.escape(ref);
+    const resized = a.width !== b.width || a.height !== b.height;
     for (const el of cardEl.querySelectorAll(`[data-ref="${name}"], .xt-selected[data-for="${name}"]`)) {
+      const original = standsFor.get(el) ?? el;
+      // A player or browser lives in a layer of its own: it is stretched.
+      if (sources.has(original) && (resized || original !== el) && !el.classList.contains("xt-embed-slot")) {
+        drawAtSize(doc, el, original, a, b, before, events);
+        continue;
+      }
       if (!before.has(el)) {
         const { translate, width, height } = el.style;
         before.set(el, { translate, width, height });
@@ -812,6 +835,43 @@ function showPlaces(doc, card, places, before) {
       el.style.height = `${parseFloat(old.height) + b.height - a.height}px`;
     }
   }
+}
+
+/**
+ * Draw a control again with the rect `to`, as the engine would draw it
+ * (EDM-6): from what it was described from, its points stretched from
+ * `from` to `to` as the engine stretches them (GRC-2). It takes the place
+ * of what is shown; `before` keeps the control as it was, to put back.
+ */
+function drawAtSize(doc, el, original, from, to, before, events) {
+  const source = sources.get(original);
+  const { part, originLeft, originTop } = source;
+  const props = { ...part.props, rect: `${to.left},${to.top},${to.left + to.width},${to.top + to.height}` };
+  if (props.points) props.points = stretchPoints(props.points, from, to);
+  // Its handles stay as they were until the engine sets the rect.
+  const again = describePart({ ...part, props, pathHandles: "" }, originLeft, originTop);
+  const shown = build(doc, again, events);
+  shown.inert = original.inert;
+  sources.set(shown, source);
+  standsFor.set(shown, original);
+  el.replaceWith(shown);
+  before.set(original, { shown });
+}
+
+/** Points moved and stretched from one rect to another, rounded, as the
+ *  engine maps them when a graphic's rect changes (GRC-2). */
+export function stretchPoints(text, from, to) {
+  const scale = (a0, size0, b0, size1, v) => (size0 === 0 ? v - a0 + b0 : b0 + ((v - a0) * size1) / size0);
+  return String(text)
+    .split("\n")
+    .map((line) => {
+      const m = /^\s*(-?[\d.]+)\s*,\s*(-?[\d.]+)\s*$/.exec(line);
+      if (!m) return line;
+      const x = Math.round(scale(from.left, from.width, to.left, to.width, Number(m[1])));
+      const y = Math.round(scale(from.top, from.height, to.top, to.height, Number(m[2])));
+      return `${x},${y}`;
+    })
+    .join("\n");
 }
 
 /** The outlines of selected objects (SEL-8), in groups too. They are drawn
@@ -2370,6 +2430,7 @@ function build(doc, d, events) {
   const el = doc.createElement(d.tag);
   el.className = `xt-part xt-${d.kind}`;
   el.dataset.ref = d.ref;
+  if (d.source) sources.set(el, d.source);
   // Its name, for finding it (tests, styles); never shown.
   if (d.name) el.dataset.name = d.name;
   if (d.toolTip) el.title = d.toolTip;

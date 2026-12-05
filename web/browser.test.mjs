@@ -1332,6 +1332,36 @@ put ready
   await page.waitFor(`Math.round(document.querySelector(".xt-button").getBoundingClientRect().left) === ${start}`, { what: "the button back" });
 });
 
+test("a control is drawn at its new size while it is resized", { skip }, async () => {
+  // EDM-6: the shape is drawn again as the handle moves, not only on
+  // release; a drag back to where it started leaves it as it was.
+  const page = await pageWith(`
+create graphic "P"
+set the style of graphic "P" to "polygon"
+set the points of graphic "P" to "20,20" & return & "100,20" & return & "60,80"
+choose pointer tool
+put ready
+`);
+  await waitForMessage(page, "ready");
+  const shape = () => page.eval(`document.querySelector(".xt-graphic path")?.getAttribute("d") ?? ""`);
+  await page.click(".xt-graphic");
+  await page.waitFor(`document.querySelectorAll(".xt-handle").length === 8`, { what: "the handles" });
+  const start = await shape();
+  const { x, y } = await page.center(".xt-handle-se");
+  await page.mouse("mousePressed", x, y);
+  await page.mouse("mouseMoved", x + 40, y + 40);
+  await page.waitFor(
+    `(document.querySelector(".xt-graphic path")?.getAttribute("d") ?? "") !== ${JSON.stringify(start)}`,
+    { what: "the shape drawn at the new size" },
+  );
+  await page.mouse("mouseMoved", x, y);
+  await page.mouse("mouseReleased", x, y);
+  await page.waitFor(
+    `(document.querySelector(".xt-graphic path")?.getAttribute("d") ?? "") === ${JSON.stringify(start)}`,
+    { what: "the shape as it was" },
+  );
+});
+
 test("the Delete key deletes what is selected, and Command-Z brings it back", { skip }, async () => {
   // EDM-10
   const page = await pageWith(`
