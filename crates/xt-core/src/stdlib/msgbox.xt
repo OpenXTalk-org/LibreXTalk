@@ -15,9 +15,24 @@
 -- Show the message box, made if needed; at a location if one is given.
 on showMessageBox pLoc
   messageBoxMake
+  messageBoxReopen
   if pLoc is not empty then set the loc of stack "Message Box" to pLoc
   set the visible of stack "Message Box" to true
 end showMessageBox
+
+-- The person may have closed the palette with its close box (MSG-7): the
+-- stack stays in memory, closed. Open it again as a palette, keeping the
+-- stack that was current: a `put` in the middle of a script must not
+-- change what `this stack` is.
+on messageBoxReopen
+  if "Message Box" is among the lines of the openStacks then exit messageBoxReopen
+  put empty into tWas
+  if the openStacks is not empty then put the long id of this stack into tWas
+  lock messages
+  palette stack "Message Box"
+  if tWas is not empty then set the defaultStack to tWas
+  unlock messages
+end messageBoxReopen
 
 on hideMessageBox
   if there is a stack "Message Box" then
@@ -29,6 +44,7 @@ end hideMessageBox
 -- HyperCard's did.
 on messageBoxShowValue
   messageBoxMake
+  messageBoxReopen
   put msg into field "Results" of card 1 of stack "Message Box"
   set the visible of stack "Message Box" to true
 end messageBoxShowValue
@@ -68,6 +84,13 @@ on messageBoxMake
   set the vScrollbar of field "Script" to true
   create button "Run"
   set the script of button "Run" to "on mouseUp; messageBoxRunScript; end mouseUp"
+  -- Between the script and its results, a bar that moves the line between
+  -- them (MSG-8); the Message tab needs none: the window's own height
+  -- gives its results room.
+  create graphic "Divider"
+  set the lineSize of graphic "Divider" to 0
+  set the backColor of graphic "Divider" to "#c8c8c8"
+  set the script of graphic "Divider" to "on mouseStillDown; messageBoxDivide the mouseV; end mouseStillDown" & return & "on mouseUp; messageBoxDivide the mouseV; end mouseUp"
   -- Both: what `put` showed last, every line of it, with a scrollbar
   -- when there are more than fit (MSG-6).
   create field "Results"
@@ -104,6 +127,7 @@ on messageBoxTab pTab
   set the visible of field "Command" of tCard to not tScript
   set the visible of field "Script" of tCard to tScript
   set the visible of button "Run" of tCard to tScript
+  set the visible of graphic "Divider" of tCard to tScript
   put the rect of stack "Message Box" into tRect
   put item 3 of tRect - item 1 of tRect into w
   -- How small the person may make it (WIN-20): room for the tabs, the
@@ -119,12 +143,7 @@ on messageBoxTab pTab
     put the uScriptHeight of stack "Message Box" into h
     if h is not a number then put 300 into h
     put item 4 of tRect - h into item 2 of tRect
-    set the rect of field "Script" of tCard to 2, 26, w - 2, h - 114
-    set the rect of button "Run" of tCard to w - 72, h - 110, w - 2, h - 88
-    set the rect of field "Results" of tCard to 2, h - 84, w - 2, h - 2
-    messageBoxStick the long id of field "Script" of tCard, "scaleRight -2,scaleBottom -114"
-    messageBoxStick the long id of button "Run" of tCard, "moveH -37,moveV -99"
-    messageBoxStick the long id of field "Results" of tCard, "scaleRight -2,scaleTop -84,scaleBottom -2"
+    messageBoxLayoutScript w, h
   else
     put the uMessageHeight of stack "Message Box" into h
     if h is not a number then put 150 into h
@@ -134,11 +153,42 @@ on messageBoxTab pTab
     -- The Script tab's controls are hidden: they stay where they are.
     set the cREVGeometry of field "Script" of tCard to empty
     set the cREVGeometry of button "Run" of tCard to empty
+    set the cREVGeometry of graphic "Divider" of tCard to empty
     messageBoxStick the long id of field "Results" of tCard, "scaleRight -2,scaleBottom -2"
   end if
   messageBoxStick the long id of field "Command" of tCard, "scaleRight -2"
   set the rect of stack "Message Box" to tRect
 end messageBoxTab
+
+-- Lay out the Script tab for a window w wide and h high (MSG-8): the
+-- script above, then Run, the divider, and the results, whose room (from
+-- the top of the results to the bottom of the window) the divider sets
+-- and the stack keeps in uResultsSpace. As the window is resized the
+-- script stretches and the results keep their room.
+on messageBoxLayoutScript w, h
+  put the long id of card 1 of stack "Message Box" into tCard
+  put the uResultsSpace of stack "Message Box" into d
+  if d is not a number then put 84 into d
+  -- Two lines of results at least, and room for a few lines of script.
+  put max(40, min(d, h - 100)) into d
+  set the rect of field "Script" of tCard to 2, 26, w - 2, h - d - 34
+  set the rect of button "Run" of tCard to w - 72, h - d - 30, w - 2, h - d - 8
+  set the rect of graphic "Divider" of tCard to 0, h - d - 7, w, h - d - 1
+  set the rect of field "Results" of tCard to 2, h - d, w - 2, h - 2
+  messageBoxStick the long id of field "Script" of tCard, "scaleRight -2,scaleBottom -" & (d + 34)
+  messageBoxStick the long id of button "Run" of tCard, "moveH -37,moveV -" & (d + 19)
+  messageBoxStick the long id of graphic "Divider" of tCard, "scaleRight 0,moveV -" & (d + 4)
+  messageBoxStick the long id of field "Results" of tCard, "scaleRight -2,scaleTop -" & d & ",scaleBottom -2"
+end messageBoxLayoutScript
+
+-- The divider dragged to pY on the card (MSG-8): the results' room is from
+-- there to the bottom of the window.
+on messageBoxDivide pY
+  if pY is not a number then exit messageBoxDivide
+  put the height of stack "Message Box" into h
+  set the uResultsSpace of stack "Message Box" to h - pY - 4
+  messageBoxLayoutScript the width of stack "Message Box", h
+end messageBoxDivide
 
 -- Fields and buttons follow the window's right or bottom edge as it is
 -- resized, by the geometry library's settings (GEO-1, MSG-5): each setting

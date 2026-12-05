@@ -341,6 +341,14 @@ test("the Menubar stack's menus open stacks and the Tools palette", async () => 
   await menu("File", "Open Stack...");
   await h.run("put the short name of this stack && the tool");
   assert.deepEqual(ui.out, ["Tour", "palette pointer tool", "Other browse tool"]);
+  // MSG-7: Tools > Message Box opens the palette again once it is closed.
+  // (`get` first: a `put` would open it too.)
+  const isOpen = 'get ("Message Box" is among the lines of the openStacks) && the visible of stack "Message Box"\nput it';
+  await h.run(`close stack "Message Box"\n${isOpen}`);
+  await h.run('close stack "Message Box"');
+  await menu("Tools", "Message Box");
+  await h.run(isOpen);
+  assert.deepEqual(ui.out.slice(-2), ["false true", "true true"]);
 });
 
 test("the Tools palette's Undo and Redo go through what was changed", async () => {

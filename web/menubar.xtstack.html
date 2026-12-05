@@ -36,6 +36,8 @@ on menuPick pItem
         if there is no stack "Tools" then open stack "tools.xtstack.html"
         palette stack "Tools"
       end if
+      -- Shown again, opened again if its window was closed (MSG-7).
+      if pItem is "Message Box" then show message box
       if pItem is "Browse" then choose browse tool
       if pItem is "Edit" then choose pointer tool
       break
@@ -66,7 +68,7 @@ end downloadStack
 </script>
       <xt-button id="4" name="File" xt-style="menu" text="Open Stack...&#10;-&#10;Download Stack&#10;Download as Standalone"></xt-button>
       <xt-button id="5" name="Edit" xt-style="menu" text="Undo&#10;Redo"></xt-button>
-      <xt-button id="6" name="Tools" xt-style="menu" text="Tools Palette&#10;-&#10;Browse&#10;Edit"></xt-button>
+      <xt-button id="6" name="Tools" xt-style="menu" text="Tools Palette&#10;Message Box&#10;-&#10;Browse&#10;Edit"></xt-button>
     </xt-group>
   </xt-card>
 </xt-stack>
