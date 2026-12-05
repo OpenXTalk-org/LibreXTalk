@@ -1149,6 +1149,61 @@ fn resizing_a_window_sends_resize_stack_with_sizes() {
 }
 
 #[test]
+fn a_window_is_dragged_only_within_its_stack_s_limits() {
+    // WIN-20: minWidth, maxWidth, minHeight, and maxHeight keep a person's
+    // resize within them; the dragged side gives way. Scripts set any rect.
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    interp
+        .run_source(
+            "put the minWidth of this stack && the minHeight of this stack && the maxWidth of this stack && the maxHeight of this stack
+set the rect of this stack to \"100,100,400,300\"
+set the minWidth of this stack to 200
+set the maxWidth of this stack to 350
+set the minHeight of this stack to 150",
+            &mut host,
+        )
+        .unwrap();
+    let rect = |interp: &mut Interpreter, host: &mut Capture| {
+        interp
+            .run_source("put the rect of this stack", host)
+            .unwrap();
+        host.out.last().cloned().unwrap_or_default()
+    };
+    // The person drags the window to `to`; resizeStack runs; its rect.
+    let drag = |interp: &mut Interpreter, host: &mut Capture, to: &str| {
+        interp.resize_stack("stack id 1", to).unwrap();
+        interp.run(host).unwrap();
+        rect(interp, host)
+    };
+    // The right edge dragged too far in, then too far out.
+    assert_eq!(
+        drag(&mut interp, &mut host, "100,100,150,300"),
+        "100,100,300,300"
+    );
+    assert_eq!(
+        drag(&mut interp, &mut host, "100,100,900,300"),
+        "100,100,450,300"
+    );
+    // The left and top edges: the right and bottom stay where they were.
+    assert_eq!(
+        drag(&mut interp, &mut host, "440,290,450,300"),
+        "250,150,450,300"
+    );
+    // A script isn't limited; nor is a minimum larger than the maximum an
+    // error: the maximum wins.
+    interp
+        .run_source(
+            "set the rect of this stack to \"0,0,10,10\"\nset the minWidth of this stack to 500",
+            &mut host,
+        )
+        .unwrap();
+    assert_eq!(rect(&mut interp, &mut host), "0,0,10,10");
+    assert_eq!(drag(&mut interp, &mut host, "0,0,20,200"), "0,0,350,200");
+    assert_eq!(host.out[0], "0 0 65535 65535");
+}
+
+#[test]
 fn minimizing_and_restoring_a_window() {
     let mut interp = Interpreter::new();
     let mut host = Capture::default();

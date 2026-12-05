@@ -127,6 +127,10 @@ The same holds for any target with no window manager (the Wii, 5.15), so this be
   **Resizing (MSG-5, maintainer, 2026-12-05):** the palette is resizable, and its fields follow its right and bottom edges through the geometry library (GEO-1): `messageBoxStick` writes each control's `cREVGeometry`, and `messageBoxTab` sets them per tab (in the Message tab only widths change); the Script tab's height is kept when leaving it (`uScriptHeight`).
   The library keeps one handler per name, so the message box has no `resizeStack` of its own: it would replace the geometry library's.
   **Next:** Pending Messages (the queue, refreshed while shown, with Cancel); later front and back scripts, stacks in use, global variables and properties, and the Console; then command history and saved position.
+- **Size limits (WIN-20, maintainer, 2026-12-05):** `minWidth`, `minHeight`, `maxWidth`, and `maxHeight` of a stack, with LiveCode's names, limit only what the person does by dragging a window's edges (`resize_stack`); the side dragged gives way, and a larger minimum than maximum lets the maximum win.
+  Scripts set any rect, even 0 by 0, still visible, as in HyperCard and LiveCode (maintainer).
+  The defaults, 0 and 65535, are no limit (assumed; LiveCode's own defaults weren't checked); the page keeps its floor of 80 by 40 (WIN-17) for taking hold of a window, and the view gives each window its limits so the drag outline stops at them.
+  The Message Box sets them per tab: 240 wide at least; the Message tab keeps its height, and the Script tab is at least 180 high.
 - **The topStack (WIN-19, 2026-12-05):** the front open stack that isn't a palette, as LiveCode's dictionary describes it (the front window of the lowest mode); with only palettes open, the front one.
   The page's main view shows its card, and its window is the one marked `top` in the view's window list (for visual effects and the native app), so a palette such as the message box in front doesn't replace it.
   Events still go to the window they happened in.

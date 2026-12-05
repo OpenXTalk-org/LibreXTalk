@@ -20,6 +20,13 @@ part stack plural stacks, windows synonyms window, wd
   property rect default "100,100,612,442"
   property visible default true type boolean
   property resizable default true type boolean
+  -- How small and how large the person may make the window by dragging
+  -- its edges (WIN-20), with LiveCode's names; a script may set any rect.
+  -- 0 and 65535: no limit of the stack's own.
+  property minWidth default 0 type integer
+  property minHeight default 0 type integer
+  property maxWidth default 65535 type integer
+  property maxHeight default 65535 type integer
   -- HyperCard's way to refer to controls (OBJ-31): `field 1` is on the
   -- background, and `button 1` on the card.
   property HCAddressing default false type boolean
