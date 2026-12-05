@@ -11,7 +11,7 @@
 import { XtEngine } from "../crates/xt-wasm/js/xt.mjs";
 import { BrowserHost } from "./host.mjs";
 import { canListFonts, detectFonts, listFonts, mayListFonts } from "./fonts.mjs";
-import { describeWindows, findShortcut, forgetScrolls, renderScreen, measurePart, runInBrowserPart } from "./backend.mjs";
+import { describeWindows, findShortcut, forgetScrolls, renderScreen, measurePart, runInBrowserPart, renderMenubar } from "./backend.mjs";
 import { NativeApp } from "./native.mjs";
 import { after } from "./timer.mjs";
 
@@ -35,9 +35,12 @@ export class Screen {
    * @param {(e: Error) => void} [options.onError] shows a script error
    * @param {(view: object) => void} [options.onDraw] after each redraw
    * @param {HTMLElement} [options.ignoreKeysFrom] an editor whose keys stay its own
+   * @param {HTMLElement} [options.menubar] where the defaultMenubar is drawn
+   *   (MNU-16), as a desktop's menu bar
    */
-  constructor({ view, ui, library, onError, onDraw, ignoreKeysFrom = null }) {
+  constructor({ view, ui, library, onError, onDraw, ignoreKeysFrom = null, menubar = null }) {
     this.view = view;
+    this.menubar = menubar;
     this.ui = ui;
     this.library = library;
     this.onError = onError ?? ((e) => console.error(e));
@@ -164,6 +167,7 @@ export class Screen {
       const full = this.host.view();
       if (waiting && (full.lockScreen === true || full.lockScreen === "true")) return;
       this.native?.showMenus(full, this.nativeStack);
+      if (this.menubar) renderMenubar(this.menubar, full, this.events);
       const bare = withoutNativeFrame(full, this.nativeStack, !!this.native?.menus);
       this.corner = cornerOf(bare, this.nativeStack) ?? this.corner;
       // Before the test for changes below: a stack that only moved looks the

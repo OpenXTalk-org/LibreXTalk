@@ -7,6 +7,10 @@
 <link rel="stylesheet" href="screen.css">
 <style>
   body { margin: 0; background: var(--bg); color: var(--text); }
+  /* The menus of the whole screen (MNU-16): where a desktop has its menu bar. */
+  #menubar { position: sticky; top: 0; z-index: 20; }
+  #menubar .xt-menubar { height: 26px; align-items: stretch; background: var(--panel); border-bottom: 1px solid var(--line); }
+  #menubar .xt-menubar-item { color: var(--text); }
   header { padding: 14px 20px; border-bottom: 1px solid var(--line); display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap; }
   header h1 { font-size: 18px; margin: 0; }
   header .status { color: var(--muted); font-size: 13px; }
@@ -45,6 +49,7 @@
 </style>
 </head>
 <body>
+<nav id="menubar" aria-label="Menus" hidden></nav>
 <header>
   <h1>libreXTalk</h1>
   <span class="status" id="status">Loading the engine…</span>
@@ -101,11 +106,6 @@ put "Today is " &amp; the long date &amp; ", " &amp; the time</textarea>
     <section>
       <h2>Stack files</h2>
       <ul id="stacks"></ul>
-      <div class="row">
-        <button id="open-file">Open a stack file…</button>
-        <button id="tools" hidden title="Choose Browse to use a stack, or Edit to change it">Tools</button>
-        <input id="file-input" type="file" accept=".html,.xtstack.html,.oxtstack,.livecode,.livecodescript,.rev,.mc" hidden>
-      </div>
     </section>
   </div>
 </main>
@@ -124,6 +124,11 @@ let tourText = null;
 // The Tools palette (EDM-1), the same way; carried as XT_TOOLS_TEXT.
 const TOOLS = "tools.xtstack.html";
 let toolsText = null;
+// The menus at the top of the page (MNU-16), the same way; carried as
+// XT_MENUBAR_TEXT. Its File menu opens stack files, and its Tools menu the
+// Tools palette.
+const MENUBAR = "menubar.xtstack.html";
+let menubarText = null;
 const $ = (id) => document.getElementById(id);
 
 const ui = new PageUi($("messages"));
@@ -215,6 +220,7 @@ const screen = new Screen({
     $("card-name").textContent = `the topStack: ${view.stack?.props?.name ?? ""}`;
   },
   ignoreKeysFrom: $("script"),
+  menubar: $("menubar"),
 });
 
 /**
@@ -335,16 +341,19 @@ $("run").addEventListener("click", async () => {
  * opened stack never takes an id already in use, SFM-3).
  */
 async function openTour() {
+  await openMenubar();
   if (tourText === null) return;
   library.addPicked(TOUR, tourText);
   await screen.enqueue(() => screen.host.run(`open stack "${TOUR}"\nclose stack id 1`));
 }
 
-$("tools").addEventListener("click", () => {
-  library.addPicked(TOOLS, toolsText);
-  // Closing the palette keeps its stack, so the file is opened once.
-  screen.enqueue(() => screen.host.run(`if there is no stack "Tools" then open stack "${TOOLS}"\npalette stack "Tools"`));
-});
+/** The Menubar stack, never shown: its menus go at the top (MNU-16). */
+async function openMenubar() {
+  if (toolsText !== null) library.addPicked(TOOLS, toolsText);
+  if (menubarText === null) return;
+  library.addPicked(MENUBAR, menubarText);
+  await screen.enqueue(() => screen.host.run(`open stack "${MENUBAR}"`));
+}
 
 /** A stack kept in the project: from the single-file build, or fetched. */
 async function loadStack(name, built) {
@@ -377,20 +386,6 @@ $("fonts").addEventListener("click", async () => {
   }
 });
 
-$("open-file").addEventListener("click", () => $("file-input").click());
-$("file-input").addEventListener("change", async () => {
-  const file = $("file-input").files?.[0];
-  if (!file) return;
-  // Bytes too: binary stacks (.oxtstack, .livecode, .rev) open from them.
-  const bytes = new Uint8Array(await file.arrayBuffer());
-  library.addPicked(file.name, new TextDecoder().decode(bytes), bytes);
-  // Opening it from a script makes it a stack in the engine, with its
-  // scripts compiled, and goes to its first card.
-  $("script").value = `open stack "${file.name.replaceAll('"', "")}"\nput "Opened " & the short name of this stack`;
-  $("status").textContent = `"${file.name}" is ready: press Run to open it.`;
-  $("file-input").value = "";
-});
-
 try {
   if (typeof XT_WASM_BASE64 === "string") {
     // The single-file build (tools/bundle.mjs) carries the engine inside the
@@ -405,7 +400,7 @@ try {
   $("run").disabled = false;
   $("reset").disabled = false;
   toolsText = await loadStack(TOOLS, typeof XT_TOOLS_TEXT === "string" ? XT_TOOLS_TEXT : null);
-  $("tools").hidden = toolsText === null;
+  menubarText = await loadStack(MENUBAR, typeof XT_MENUBAR_TEXT === "string" ? XT_MENUBAR_TEXT : null);
   $("status").textContent = "Ready.";
   // `#autorun` in the address runs the script at once, on an engine with
   // nothing else open (used by browser tests). Not `#run`: a browser

@@ -522,12 +522,7 @@ export function describeWindows(view) {
       const mode = String(w.mode ?? "toplevel").toLowerCase();
       const decorations = parseDecorations(w.decorations, mode);
       const title = decorations.title ? (TITLE_HEIGHT[mode] ?? TITLE_HEIGHT.default) : 0;
-      const menubar = (w.menubar ? Object.values(w.menubar) : []).map((m) => ({
-        ref: m.ref,
-        label: m.props?.label || m.props?.name || "",
-        enabled: m.props?.enabled === undefined || isTrue(m.props.enabled),
-        items: menuItems(m.menu),
-      }));
+      const menubar = describeMenus(w.menubar);
       // The rect is the card area: the title bar and a menubar sit above it.
       const above = title + (menubar.length ? MENUBAR_HEIGHT : 0);
       const border = decorations.frame ? BORDER : 0;
@@ -559,6 +554,29 @@ export function describeWindows(view) {
   const rank = (w) => (w.mode === "modal" ? 2 : w.mode === "palette" ? 1 : 0);
   // A stable sort keeps the engine's back-to-front order within each rank.
   return windows.map((w, i) => [w, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map(([w]) => w);
+}
+
+/** A menubar's menu buttons from the view, as the page draws them. */
+export function describeMenus(menubar) {
+  return (menubar ? Object.values(menubar) : []).map((m) => ({
+    ref: m.ref,
+    label: m.props?.label || m.props?.name || "",
+    enabled: m.props?.enabled === undefined || isTrue(m.props.enabled),
+    items: menuItems(m.menu),
+  }));
+}
+
+/**
+ * The menus of the whole screen (MNU-16), `the defaultMenubar`, in `bar`:
+ * as a desktop's menu bar, outside every window. Hidden when there are none.
+ */
+export function renderMenubar(bar, view, events) {
+  const menus = describeMenus(view?.menubar);
+  const drawn = JSON.stringify(menus);
+  if (bar.dataset.drawn === drawn) return;
+  bar.dataset.drawn = drawn;
+  bar.hidden = menus.length === 0;
+  bar.replaceChildren(...(menus.length ? [buildMenubar(bar.ownerDocument, { menubar: menus }, events)] : []));
 }
 
 /**

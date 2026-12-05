@@ -160,3 +160,10 @@ A `.xtstack.html` file should work as a self-contained, offline, interactive web
 **The page, updated (2026-12-04):**
 The Tour has two new cards: Pictures (SVG and the built-in icons) and Editing (the pointer tool, clone and group, and geometry).
 The Script area remembers the last 50 scripts run, also on the next visit (`web/history.mjs`): the up and down arrows bring them back when the cursor has no line to go to.
+
+**The page's menu bar (MNU-16, maintainer, 2026-12-05):** `the defaultMenubar`, as in LiveCode, is a group of menu buttons shown when the front window has no menubar of its own.
+The page draws it in a bar at its top (`renderMenubar` in `backend.mjs`), as a desktop's menu bar; a native app shows it as the system's menu bar when the front stack has none (`systemMenus` in `native.mjs`).
+The page's own menus come from a hidden stack, `web/menubar.xtstack.html` ("Menubar", opened before the Tour): File (Open Stack...), Edit (Undo, Redo), and Tools (Tools Palette, Browse, Edit).
+They replace the page's "Open a stack file" and "Tools" buttons; the saved stacks stay listed under the Message box.
+Pages run with `#autorun` (the browser tests) don't open it, so a test's script has the engine to itself.
+Its names are plain, never `rev...` (maintainer, 2026-12-05: none of the new IDE's names begin with `rev`; MetaCard's are fine, and a name imported scripts need is asked about first).

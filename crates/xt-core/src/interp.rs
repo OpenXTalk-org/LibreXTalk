@@ -1127,6 +1127,8 @@ pub struct Interpreter {
     mouse_clicked: bool,
     /// What the person pressed last in edit mode, to drag (EDM-5).
     edit_pressed: Option<ObjId>,
+    /// The menubar shown when the front window has none (MNU-16).
+    default_menubar: Option<ObjId>,
     /// What `undo` and `redo` take back and make again (EDM-10).
     undo_steps: Vec<edit::Step>,
     redo_steps: Vec<edit::Step>,
@@ -1233,6 +1235,7 @@ impl Interpreter {
             mouse_over: None,
             mouse_clicked: false,
             edit_pressed: None,
+            default_menubar: None,
             undo_steps: Vec::new(),
             redo_steps: Vec::new(),
             click_char: None,
@@ -1557,6 +1560,12 @@ impl Interpreter {
                 "tool" => {
                     let v = self.tool.clone();
                     self.push(v);
+                }
+                // MNU-16: its long id, as in LiveCode.
+                "defaultmenubar" => {
+                    let group = self.default_menubar;
+                    let v = group.and_then(|g| self.world.name_form(g, "long id"));
+                    self.push(v.unwrap_or_default());
                 }
                 // What dragged controls snap to (EDM-7).
                 "grid" | "gridsize" => {
@@ -1941,6 +1950,21 @@ impl Interpreter {
                     }
                 } else if name == "tool" {
                     self.choose_tool(value.text(), host)?;
+                } else if name == "defaultmenubar" {
+                    // MNU-16: a group, or empty for none.
+                    let text = value.text().trim().to_string();
+                    self.default_menubar = if text.is_empty() {
+                        None
+                    } else {
+                        let group = self.world.lookup_ref(&text)?;
+                        let kind = self.world.get(group).map(|o| o.kind);
+                        if !kind.is_some_and(crate::objects::is_group) {
+                            return Err(XtError::new(format!(
+                                "The defaultMenubar must be a group, not \"{text}\""
+                            )));
+                        }
+                        Some(group)
+                    };
                 } else if name == "gridsize" {
                     let size = value.text().trim().parse::<u32>().ok();
                     let size = size.filter(|n| *n > 0).ok_or_else(|| {
@@ -6745,6 +6769,14 @@ impl Interpreter {
         view.set("card", self.view_of(card, false, dark)?);
         view.set("parts", self.parts_on(card, dark)?);
         view.set("windows", self.windows_view(dark)?);
+        // The menus the page shows at its top, as a desktop's menu bar
+        // (MNU-16).
+        if let Some(group) = self
+            .default_menubar
+            .filter(|g| self.world.get(*g).is_some())
+        {
+            view.set("menubar", self.menus_in(group, dark)?);
+        }
         // Counts the selections scripts made, so a backend shows each once
         // and never overrides the person's own (SEL-2).
         view.set("selectionSeq", Value::from(self.selection_seq.to_string()));
@@ -6819,24 +6851,31 @@ impl Interpreter {
             // The menubar group is drawn as the window's menubar, not on the
             // card (MNU-4).
             let menubar = self.menubar_of(stack, card);
-            let mut menus = Vec::new();
-            if let Some(group) = menubar {
-                let buttons = self
-                    .world
-                    .get(group)
-                    .map(|o| o.children.clone())
-                    .unwrap_or_default();
-                for b in buttons {
-                    if self.world.get(b).map(|o| o.kind) == Some(ObjKind::Button) {
-                        menus.push(self.view_of(b, false, dark)?);
-                    }
-                }
-            }
-            window.set("menubar", Value::from(Array::from_list(menus)));
+            let menus = match menubar {
+                Some(group) => self.menus_in(group, dark)?,
+                None => Value::from(Array::new()),
+            };
+            window.set("menubar", menus);
             window.set("parts", self.parts_on_except(card, menubar, dark)?);
             windows.push(Value::from(window));
         }
         Ok(Value::from(Array::from_list(windows)))
+    }
+
+    /// The buttons of a menubar group, as views: one menu each.
+    fn menus_in(&self, group: ObjId, dark: &Look) -> Result<Value, XtError> {
+        let buttons = self
+            .world
+            .get(group)
+            .map(|o| o.children.clone())
+            .unwrap_or_default();
+        let mut menus = Vec::new();
+        for b in buttons {
+            if self.world.get(b).map(|o| o.kind) == Some(ObjKind::Button) {
+                menus.push(self.view_of(b, false, dark)?);
+            }
+        }
+        Ok(Value::from(Array::from_list(menus)))
     }
 
     /// The group a stack names as its menubar, found among the parts of the

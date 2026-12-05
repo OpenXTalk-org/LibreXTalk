@@ -25,7 +25,8 @@ const player = await buildPage(
 const tour = await readFile(at("web/tour.xtstack.html"), "utf8");
 // The Tools palette its Tools button opens.
 const tools = await readFile(at("web/tools.xtstack.html"), "utf8");
-let html = await buildPage("web/index.html", { XT_PLAYER_TEMPLATE: player, XT_TOUR_TEXT: tour, XT_TOOLS_TEXT: tools });
+const menubar = await readFile(at("web/menubar.xtstack.html"), "utf8");
+let html = await buildPage("web/index.html", { XT_PLAYER_TEMPLATE: player, XT_TOUR_TEXT: tour, XT_TOOLS_TEXT: tools, XT_MENUBAR_TEXT: menubar });
 const label = process.env.XT_BUILD_LABEL?.trim();
 if (label) {
   const escaped = label.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");

@@ -11,7 +11,7 @@
 // `xtNative.reply(id, {ok, value | error})` in the page. A menu choice
 // comes as `xtNative.menu(ref, line)`.
 
-import { describeWindows } from "./backend.mjs";
+import { describeWindows, describeMenus } from "./backend.mjs";
 
 export class NativeApp {
   /**
@@ -133,15 +133,16 @@ export class NativeApp {
 }
 
 /**
- * The menus the system shows (STA-6): the front window's, or else those of
- * the app's own stack, `home`. Behind a modal window those are there and
- * can't be used.
+ * The menus the system shows (STA-6): the front window's, or else the
+ * defaultMenubar (MNU-16), or else those of the app's own stack, `home`.
+ * Behind a modal window those are there and can't be used.
  */
 export function systemMenus(view, home) {
   const windows = describeWindows(view).filter((w) => !w.iconic);
   const front = windows.find((w) => w.top);
   if (front?.menubar.length) return front.menubar.map(asMenu);
-  const own = (windows.find((w) => w.ref === home)?.menubar ?? []).map(asMenu);
+  const fallback = describeMenus(view?.menubar);
+  const own = (fallback.length ? fallback : (windows.find((w) => w.ref === home)?.menubar ?? [])).map(asMenu);
   return front?.mode === "modal" ? own.map((m) => ({ ...m, enabled: false })) : own;
 }
 
