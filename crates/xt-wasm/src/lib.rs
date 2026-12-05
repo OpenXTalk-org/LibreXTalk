@@ -564,6 +564,8 @@ impl Engine {
                 "press" => xt_core::EditEvent::Press {
                     x: num("x")?,
                     y: num("y")?,
+                    // Option-click (EDM-13); an older page doesn't send it.
+                    any: field(&r, "any").is_ok_and(|v| v == "true"),
                 },
                 "box" => xt_core::EditEvent::Box {
                     rect: [num("left")?, num("top")?, num("right")?, num("bottom")?],

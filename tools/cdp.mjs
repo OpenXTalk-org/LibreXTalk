@@ -221,12 +221,13 @@ class Page {
 
   /** A real click: the mouse moves, presses, and releases. `selector`
    *  may be a CSS selector, or `{ selector, text }` for the first match
-   *  whose text is `text`. */
-  async click(selector, { clickCount = 1 } = {}) {
+   *  whose text is `text`. `modifiers` holds keys down, as CDP counts
+   *  them: 1 Alt (Option), 2 Control, 4 Command, 8 Shift. */
+  async click(selector, { clickCount = 1, modifiers = 0 } = {}) {
     const { x, y } = typeof selector === "string" ? await this.center(selector) : await this.centerWithText(selector);
-    await this.send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
-    await this.mouse("mousePressed", x, y, { clickCount });
-    await this.mouse("mouseReleased", x, y, { clickCount });
+    await this.send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y, modifiers });
+    await this.mouse("mousePressed", x, y, { clickCount, modifiers });
+    await this.mouse("mouseReleased", x, y, { clickCount, modifiers });
   }
 
   /** Press on `selector`, move by (dx, dy) in steps, and release. */

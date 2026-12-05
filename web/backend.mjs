@@ -507,9 +507,31 @@ const HANDLES = ["nw", "n", "ne", "e", "se", "s", "sw", "w"];
 function editWithMouse(cardEl, ref, events) {
   const doc = cardEl.ownerDocument;
   cardEl.classList.add("xt-editing");
+  // Option-click (Alt-click) selects a control that can't be selected
+  // (EDM-13), which otherwise acts as in Browse: caught on the way down,
+  // so the control gets neither the press nor the click.
+  cardEl.addEventListener(
+    "pointerdown",
+    (e) => {
+      const part = e.target.closest?.("[data-ref]");
+      if (e.button !== 0 || !e.altKey || e.target === cardEl || !part || part === cardEl || !cardEl.contains(part)) return;
+      if (e.target.closest(".xt-handle, .xt-point")) return;
+      e.stopPropagation();
+      e.preventDefault();
+      const stopClick = (c) => c.stopPropagation();
+      cardEl.addEventListener("click", stopClick, { capture: true, once: true });
+      setTimeout(() => cardEl.removeEventListener("click", stopClick, { capture: true }), 1000);
+      press(e, true);
+    },
+    { capture: true },
+  );
   cardEl.addEventListener("pointerdown", (e) => {
     const handle = e.target.closest?.(".xt-handle");
     if (e.button !== 0 || (e.target !== cardEl && !handle)) return;
+    press(e, false);
+  });
+  function press(e, any) {
+    const handle = e.target.closest?.(".xt-handle");
     const [x, y] = cardPoint(cardEl, e);
     const extend = e.shiftKey;
     // What a drag does: known at once for a handle, else after the press.
@@ -536,7 +558,7 @@ function editWithMouse(cardEl, ref, events) {
     };
     const pressed = handle
       ? null
-      : events.edit("press", ref, { x, y, extend }).then((hit) => {
+      : events.edit("press", ref, { x, y, extend, any }).then((hit) => {
           if (hit !== null) drag = { op: hit ? "move" : "box" };
           if (down) draw();
         });
@@ -565,7 +587,7 @@ function editWithMouse(cardEl, ref, events) {
     addEventListener("pointermove", move);
     addEventListener("pointerup", end);
     addEventListener("pointercancel", end);
-  });
+  }
 }
 
 /**

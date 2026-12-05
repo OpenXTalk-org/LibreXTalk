@@ -84,6 +84,7 @@
   A handler reached by `pass` remembers where on the path it was found, because an object can be there twice.
   `choose <name> tool` and `the tool` (TL-1).
   With the pointer tool the mouse selects, moves, and resizes controls, Delete deletes them, and `undo` and `redo` go through up to 100 steps (EDM-1 to EDM-11, 2026-12-04, `interp/edit.rs`, `stdlib/edit.xt`); other tools are only remembered.
+  Option-click (Alt-click) selects a control whose `cantSelect` would make it act as in Browse (EDM-13, 2026-12-05): `EditEvent::Press { any: true }`, caught by the page before the control sees the press or the click.
   The backend reports presses and boxes (`edit_event`), and the engine holds back the person's clicks and keys (`edit_holds_back`).
   Assumed: choosing another tool lets go of the selection, and a control whose `cantSelect` is true inside a selectable group isn't usable on the page.
   Choosing another tool sends `newTool` (EDM-1, 2026-12-04), and the page's Tools palette (`web/tools.xtstack.html`), opened from the page's Tools menu, chooses Browse or Edit.
