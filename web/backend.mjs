@@ -1729,6 +1729,16 @@ function mouseMessages(el, ref, events) {
       clearInterval(timer);
       const [ux, uy] = cardPoint(el, up);
       events.pointer(ux, uy, false);
+      // A handler that changed what is shown (a `put` showing in the
+      // message box, MSG-3) redraws the screen between press and release,
+      // and a browser sends "click" only when both land on the same
+      // element. So when the pressed element is gone, the release sends
+      // mouseUp itself, if it is over the same part, found again by
+      // reference. Locked fields send theirs on release already.
+      if (up.type === "pointerup" && !el.isConnected && !el.readOnly) {
+        const over = el.ownerDocument.elementFromPoint(up.clientX, up.clientY)?.closest("[data-ref]");
+        if (over?.dataset.ref === ref) events.send(ref, "mouseUp");
+      }
       removeEventListener("pointerup", done);
       removeEventListener("pointercancel", done);
     };

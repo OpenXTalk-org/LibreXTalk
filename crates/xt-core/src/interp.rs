@@ -6209,10 +6209,11 @@ impl Interpreter {
             return Ok(());
         }
         let args = args.into_iter().map(Value::from).collect();
-        // `this card` in an event's handler is the one in front (WIN-14).
+        // `this card` in an event's handler is the one in front (WIN-14);
+        // a palette in front, such as the message box, isn't (WIN-19).
         let depth = self.frames.len();
         self.send_message_args(target, message, args, true)?;
-        self.run_in_stack(self.world.open.first().copied(), depth);
+        self.run_in_stack(self.world.top_stack(), depth);
         Ok(())
     }
 

@@ -611,6 +611,21 @@ put the long id of field \"Command\" of card 1 of stack \"Message Box\"",
         )
         .unwrap();
     assert_eq!(host.0.out.last().map(String::as_str), Some("Two true"));
+    // A click in the stack runs there, with the palette in front (WIN-14,
+    // WIN-19): `this card` is the stack's.
+    interp
+        .run_source(
+            "set the script of card 1 of stack \"Work\" to \"on mouseUp; put the short name of this card; end mouseUp\"
+show msg
+put the long id of card 1 of stack \"Work\"",
+            &mut host,
+        )
+        .unwrap();
+    let card = host.0.out.last().cloned().unwrap_or_default();
+    interp.send_event(&card, "mouseUp").unwrap();
+    interp.run(&mut host).unwrap();
+    // (The Command line above went to card "Two".)
+    assert_eq!(host.0.out.last().map(String::as_str), Some("Two"));
     // Return in any other field goes on as usual.
     interp
         .run_source(
