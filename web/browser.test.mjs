@@ -1095,6 +1095,29 @@ put ready
   await page.waitFor(`Math.round(document.querySelector(".xt-button").getBoundingClientRect().left) === ${start}`, { what: "the button back" });
 });
 
+test("the Delete key deletes what is selected, and Command-Z brings it back", { skip }, async () => {
+  // EDM-10
+  const page = await pageWith(`
+create button "A"
+set the rect of button "A" to "20,20,120,50"
+choose pointer tool
+put ready
+`);
+  await waitForMessage(page, "ready");
+  await page.click(".xt-button");
+  await page.waitFor(`document.querySelectorAll(".xt-handle").length === 8`, { what: "the handles" });
+  await page.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Backspace", code: "Backspace", windowsVirtualKeyCode: 8 });
+  await page.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Backspace", code: "Backspace", windowsVirtualKeyCode: 8 });
+  await page.waitFor(`!document.querySelector(".xt-button")`, { what: "the button gone" });
+  // Command on macOS, Control elsewhere; the page takes either.
+  for (const modifiers of [4, 2]) {
+    await page.send("Input.dispatchKeyEvent", { type: "keyDown", key: "z", code: "KeyZ", windowsVirtualKeyCode: 90, modifiers });
+    await page.send("Input.dispatchKeyEvent", { type: "keyUp", key: "z", code: "KeyZ", windowsVirtualKeyCode: 90, modifiers });
+    if (await page.eval(`!!document.querySelector(".xt-button")`)) break;
+  }
+  await page.waitFor(`!!document.querySelector(".xt-button")`, { what: "the button back" });
+});
+
 test("the Script area brings back scripts, and the columns end level", { skip }, async () => {
   const page = await pageWith("put 1");
   await waitForMessage(page, "1");

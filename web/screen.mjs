@@ -499,8 +499,16 @@ export class Screen {
     let args = [];
     if (arrows[e.key]) [message, args] = ["arrowKey", [arrows[e.key]]];
     else if (e.key === "Enter") message = "returnKey";
+    // In edit mode they delete what is selected (EDM-10).
+    else if (e.key === "Backspace") message = "backspaceKey";
+    else if (e.key === "Delete") message = "deleteKey";
     else if (e.key.length === 1) [message, args] = ["keyDown", [e.key]];
     else return;
+    this.#toFrontCard(e, message, args);
+  }
+
+  /** Send a key's message to the current card of the front window. */
+  #toFrontCard(e, message, args = []) {
     let card;
     try {
       // `top` comes as true (the view's JSON turns "true" into a boolean).
@@ -528,9 +536,15 @@ export class Screen {
     } catch {
       return;
     }
-    if (!found) return;
-    e.preventDefault();
-    this.events.pick(found.ref, found.choice);
+    if (found) {
+      e.preventDefault();
+      this.events.pick(found.ref, found.choice);
+      return;
+    }
+    // Undo, when no menu item has the shortcut and no text is being typed:
+    // a field has its own undo (EDM-10).
+    const typing = e.target.closest?.("textarea, input, select, dialog, [contenteditable]");
+    if (e.key.toLowerCase() === "z" && !e.shiftKey && !typing) this.#toFrontCard(e, "undoKey");
   }
 }
 

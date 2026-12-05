@@ -1,0 +1,18 @@
+-- The xTalk Standard Library: edit mode (EDM-10).
+
+-- The person deleted these controls with the pointer tool. pList has a line
+-- for each: its reference, a tab, and the message it gets first, such as
+-- deleteButton, as in OpenXTalk. Then they are set aside, so undo can bring
+-- them back.
+on xtDeleteSelected pList
+  set the itemDelimiter to tab
+  repeat for each line tLine in pList
+    put item 1 of tLine into tObj
+    try
+      dispatch item 2 of tLine to tObj
+    catch tError
+      -- A handler before it deleted it.
+    end try
+  end repeat
+  xtSetAside pList
+end xtDeleteSelected

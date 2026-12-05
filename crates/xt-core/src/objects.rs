@@ -213,6 +213,16 @@ impl KindRegistry {
     }
 }
 
+/// A control taken out of its card, to be put back (EDM-10): where it was in
+/// each list that held it, and the ids of what it holds.
+#[derive(Debug)]
+pub struct SetAside {
+    pub id: ObjId,
+    stack: ObjId,
+    places: Vec<(ObjId, usize)>,
+    ids: Vec<(i64, ObjId)>,
+}
+
 /// The stack modes this engine knows (WIN-2).
 pub const MODES: &[&str] = &["toplevel", "modeless", "palette", "modal"];
 
@@ -889,6 +899,101 @@ impl World {
         if let Some(card) = was_live.and_then(|s| self.shown_card(s)) {
             self.bring_in(card);
         }
+    }
+
+    /// Take a control out of its card, but keep it, so `put_back` can return
+    /// it as it was (EDM-10): its id, its layer, and its texts on each card.
+    /// Until then nothing finds it. `delete` ends it for good.
+    pub fn set_aside(&mut self, id: ObjId) -> Option<SetAside> {
+        let obj = self.get(id).filter(|o| is_control(o.kind))?;
+        let mut holders: Vec<ObjId> = obj.parent.into_iter().collect();
+        if self.is_shared(id) {
+            let stack = obj.parent?;
+            holders.extend(self.children_of_kind(stack, ObjKind::Card));
+        }
+        let stack = self.stack_of(id)?;
+        // A background's texts go with the cards they belong to: the one
+        // shown now too, since another may be shown before it comes back.
+        let live = self.live.get(&stack).copied();
+        let on_card = live
+            .map(|c| self.background_controls(c))
+            .unwrap_or_default();
+        let mut mine = vec![id];
+        let mut i = 0;
+        while let Some(&next) = mine.get(i) {
+            mine.extend(
+                self.get(next)
+                    .map(|o| o.children.clone())
+                    .unwrap_or_default(),
+            );
+            i += 1;
+        }
+        if let Some(card) = live {
+            for each in mine.iter().filter(|c| on_card.contains(c)) {
+                self.put_away_one(card, *each);
+            }
+        }
+        let mut places = Vec::new();
+        for holder in holders {
+            let children = &mut self.get_mut(holder)?.children;
+            if let Some(at) = children.iter().position(|c| *c == id) {
+                children.remove(at);
+                places.push((holder, at));
+            }
+        }
+        // Not found by id, with all it holds.
+        let mut ids = Vec::new();
+        for each in mine {
+            let Some(obj) = self.get(each) else { continue };
+            if self.by_id.get(&(stack, obj.id)) == Some(&each) {
+                ids.push((obj.id, each));
+                self.by_id.remove(&(stack, obj.id));
+            }
+            self.selected.retain(|s| *s != each);
+        }
+        Some(SetAside {
+            id,
+            stack,
+            places,
+            ids,
+        })
+    }
+
+    /// Return a control `set_aside` kept. Gives false, and ends it, if what
+    /// held it is gone.
+    pub fn put_back(&mut self, aside: SetAside) -> bool {
+        if self.get(aside.id).is_none() {
+            return false;
+        }
+        if aside.places.iter().any(|(h, _)| self.get(*h).is_none()) {
+            self.end_aside(aside);
+            return false;
+        }
+        for (holder, at) in &aside.places {
+            if let Some(h) = self.get_mut(*holder) {
+                let at = (*at).min(h.children.len());
+                h.children.insert(at, aside.id);
+            }
+        }
+        let live = self.live.get(&aside.stack).copied();
+        for (n, each) in aside.ids {
+            self.by_id.insert((aside.stack, n), each);
+            if let Some(card) = live {
+                if self.background_controls(card).contains(&each) {
+                    self.restore_one(card, each);
+                }
+            }
+        }
+        true
+    }
+
+    /// End a control `set_aside` kept, for good.
+    pub fn end_aside(&mut self, aside: SetAside) {
+        // Put back in the arena's books first, so `delete` frees all of it.
+        for (n, each) in aside.ids {
+            self.by_id.insert((aside.stack, n), each);
+        }
+        self.delete(aside.id);
     }
 
     /// The text that stands for an object: `stack id 1`, or
@@ -1831,21 +1936,25 @@ impl World {
     /// Put a card's own texts and hilites away, with the card.
     fn put_away(&mut self, card: ObjId) {
         for id in self.background_controls(card) {
-            let Some((prop, default)) = self.own_prop(id) else {
-                continue;
+            self.put_away_one(card, id);
+        }
+    }
+
+    fn put_away_one(&mut self, card: ObjId, id: ObjId) {
+        let Some((prop, default)) = self.own_prop(id) else {
+            return;
+        };
+        let Some(obj) = self.get_mut(id) else {
+            return;
+        };
+        let value = obj.props.insert(prop.to_string(), Value::from(default));
+        let styles = std::mem::take(&mut obj.styles);
+        let value = value.filter(|v| v.text() != default);
+        if let Some(card) = self.get_mut(card) {
+            match value {
+                Some(v) => card.own.insert(id, (v, styles)),
+                None => card.own.remove(&id),
             };
-            let Some(obj) = self.get_mut(id) else {
-                continue;
-            };
-            let value = obj.props.insert(prop.to_string(), Value::from(default));
-            let styles = std::mem::take(&mut obj.styles);
-            let value = value.filter(|v| v.text() != default);
-            if let Some(card) = self.get_mut(card) {
-                match value {
-                    Some(v) => card.own.insert(id, (v, styles)),
-                    None => card.own.remove(&id),
-                };
-            }
         }
     }
 
@@ -1868,14 +1977,18 @@ impl World {
     /// Put the values a card keeps for itself back in its controls.
     fn restore(&mut self, card: ObjId) {
         for id in self.background_controls(card) {
-            let Some((prop, _)) = self.own_prop(id) else {
-                continue;
-            };
-            let kept = self.get_mut(card).and_then(|c| c.own.remove(&id));
-            if let (Some((value, styles)), Some(obj)) = (kept, self.get_mut(id)) {
-                obj.props.insert(prop.to_string(), value);
-                obj.styles = styles;
-            }
+            self.restore_one(card, id);
+        }
+    }
+
+    fn restore_one(&mut self, card: ObjId, id: ObjId) {
+        let Some((prop, _)) = self.own_prop(id) else {
+            return;
+        };
+        let kept = self.get_mut(card).and_then(|c| c.own.remove(&id));
+        if let (Some((value, styles)), Some(obj)) = (kept, self.get_mut(id)) {
+            obj.props.insert(prop.to_string(), value);
+            obj.styles = styles;
         }
     }
 

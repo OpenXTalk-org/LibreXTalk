@@ -34,6 +34,21 @@ pub enum EditEvent {
 /// A control, and its rect before and after a change.
 type Place = (ObjId, [f64; 4], [f64; 4]);
 
+/// How many steps `undo` can go back (EDM-10). A deleted control is kept
+/// until its step falls off the end.
+const UNDO_STEPS: usize = 100;
+
+/// A change the person made in edit mode, which `undo` takes back (EDM-10).
+#[derive(Debug)]
+pub(super) enum Step {
+    /// Moved or resized.
+    Placed(Vec<Place>),
+    /// Deleted, and kept aside.
+    Deleted(Vec<crate::objects::SetAside>),
+    /// Put back by `undo`: `redo` deletes them again.
+    PutBack(Vec<ObjId>),
+}
+
 impl Interpreter {
     /// Does the person edit this stack in its window (EDM-1, EDM-2)?
     /// Palettes and dialogs are always used, so the Tools palette works.
@@ -192,20 +207,12 @@ impl Interpreter {
         message: &str,
     ) -> Result<(), XtError> {
         let changed: Vec<Place> = places.into_iter().filter(|p| p.1 != p.2).collect();
-        let mut moved = Vec::new();
-        for (id, _, to) in &changed {
-            self.world.set_prop(*id, "rect", &rect_text(*to))?;
-            moved.extend(self.world.name_form(*id, "long id"));
-        }
-        if moved.is_empty() {
+        if changed.is_empty() {
             return Ok(());
         }
-        // The last one sent runs first: the geometry comes after whatever a
-        // handler for the message does.
-        let depth = self.frames.len();
-        let moved = vec![Value::from(moved.join("\n"))];
-        self.send_message_args(card, "xtEdited", moved, true)?;
-        self.run_in_stack(self.world.stack_of(card), depth);
+        let rects: Vec<_> = changed.iter().map(|(id, _, to)| (*id, *to)).collect();
+        self.put_rects(card, &rects)?;
+        self.record(Step::Placed(changed.clone()));
         let dragged = dragged.filter(|id| changed.iter().any(|p| p.0 == *id));
         if let Some(id) = dragged.filter(|_| !message.is_empty() && !self.lock_messages) {
             let depth = self.frames.len();
@@ -213,6 +220,167 @@ impl Interpreter {
             self.run_in_stack(self.world.stack_of(card), depth);
         }
         Ok(())
+    }
+
+    /// Give controls these rects, and tell the geometry (EDM-9).
+    fn put_rects(&mut self, card: ObjId, rects: &[(ObjId, [f64; 4])]) -> Result<(), XtError> {
+        let mut moved = Vec::new();
+        for (id, rect) in rects {
+            if self.world.get(*id).is_some() {
+                self.world.set_prop(*id, "rect", &rect_text(*rect))?;
+                moved.extend(self.world.name_form(*id, "long id"));
+            }
+        }
+        if moved.is_empty() {
+            return Ok(());
+        }
+        // The last one sent runs first: the geometry comes after whatever a
+        // handler for moveControl does.
+        let depth = self.frames.len();
+        let moved = vec![Value::from(moved.join("\n"))];
+        self.send_message_args(card, "xtEdited", moved, true)?;
+        self.run_in_stack(self.world.stack_of(card), depth);
+        Ok(())
+    }
+
+    /// Keep a step for `undo`. A new step means there is nothing to redo.
+    fn record(&mut self, step: Step) {
+        self.redo_steps.clear();
+        self.undo_steps.push(step);
+        if self.undo_steps.len() > UNDO_STEPS {
+            if let Step::Deleted(kept) = self.undo_steps.remove(0) {
+                for aside in kept {
+                    self.world.end_aside(aside);
+                }
+            }
+        }
+    }
+
+    /// Delete or Backspace deletes what is selected (EDM-10): each control
+    /// is sent `deleteButton`, `deleteField`, and so on first, then set
+    /// aside by the standard library's `xtDeleteSelected`.
+    pub(super) fn delete_selected(&mut self, card: ObjId) -> Result<(), XtError> {
+        let stack = self.world.stack_of(card);
+        let chosen: Vec<ObjId> = self
+            .world
+            .selected
+            .iter()
+            .copied()
+            .filter(|id| self.world.stack_of(*id) == stack)
+            .filter(|id| !self.is_on(*id, "cantDelete"))
+            .collect();
+        let mut list = Vec::new();
+        for id in &chosen {
+            // What a chosen group holds goes with it.
+            let mut owner = self.world.get(*id).and_then(|o| o.parent);
+            let mut inside = false;
+            while let Some(o) = owner {
+                inside |= chosen.contains(&o);
+                owner = self.world.get(o).and_then(|o| o.parent);
+            }
+            let (Some(obj), Some(reference)) = (self.world.get(*id), self.world.ref_string(*id))
+            else {
+                continue;
+            };
+            if inside {
+                continue;
+            }
+            let kind = obj.part.as_deref().unwrap_or(kind_name(obj.kind));
+            let mut letters = kind.chars();
+            let first = letters.next().map(|c| c.to_ascii_uppercase());
+            let message = first.into_iter().chain(letters).collect::<String>();
+            list.push(format!("{reference}\tdelete{message}"));
+        }
+        if list.is_empty() {
+            return Ok(());
+        }
+        let depth = self.frames.len();
+        let list = vec![Value::from(list.join("\n"))];
+        self.send_message_args(card, "xtDeleteSelected", list, true)?;
+        self.run_in_stack(stack, depth);
+        Ok(())
+    }
+
+    /// `xtSetAside` (EDM-10): only for the standard library. Each line
+    /// starts with a control's reference.
+    pub(super) fn set_aside_listed(&mut self, list: &str) -> Result<(), XtError> {
+        let before = self.world.selected.clone();
+        let mut kept = Vec::new();
+        for line in list.lines() {
+            let reference = line.split('\t').next().unwrap_or_default();
+            let found = self.world.lookup_ref(reference).ok();
+            if let Some(aside) = found.and_then(|id| self.world.set_aside(id)) {
+                kept.push(aside);
+            }
+        }
+        if !kept.is_empty() {
+            self.record(Step::Deleted(kept));
+        }
+        if self.world.selected != before {
+            self.selected_object_changed()?;
+        }
+        Ok(())
+    }
+
+    /// `undo` (EDM-10): take back the last step made in edit mode. Gives
+    /// whether there was one.
+    pub(super) fn undo(&mut self) -> Result<bool, XtError> {
+        let Some(step) = self.undo_steps.pop() else {
+            return Ok(false);
+        };
+        let back = match step {
+            Step::Placed(places) => {
+                let rects: Vec<_> = places.iter().map(|(id, from, _)| (*id, *from)).collect();
+                self.put_rects_where(&rects)?;
+                Step::Placed(places)
+            }
+            Step::Deleted(kept) => {
+                let ids: Vec<ObjId> = kept.iter().map(|a| a.id).collect();
+                // The last set aside first, so each goes back where it was.
+                for aside in kept.into_iter().rev() {
+                    self.world.put_back(aside);
+                }
+                Step::PutBack(ids)
+            }
+            Step::PutBack(_) => return Ok(false),
+        };
+        self.redo_steps.push(back);
+        Ok(true)
+    }
+
+    /// `redo` (EDM-10): make again the step `undo` took back.
+    pub(super) fn redo(&mut self) -> Result<bool, XtError> {
+        let Some(step) = self.redo_steps.pop() else {
+            return Ok(false);
+        };
+        let again = match step {
+            Step::Placed(places) => {
+                let rects: Vec<_> = places.iter().map(|(id, _, to)| (*id, *to)).collect();
+                self.put_rects_where(&rects)?;
+                Step::Placed(places)
+            }
+            Step::PutBack(ids) => {
+                let before = self.world.selected.clone();
+                let kept = ids.into_iter().filter_map(|id| self.world.set_aside(id));
+                let kept: Vec<_> = kept.collect();
+                if self.world.selected != before {
+                    self.selected_object_changed()?;
+                }
+                Step::Deleted(kept)
+            }
+            Step::Deleted(_) => return Ok(false),
+        };
+        self.undo_steps.push(again);
+        Ok(true)
+    }
+
+    /// `put_rects` on the card the controls are on.
+    fn put_rects_where(&mut self, rects: &[(ObjId, [f64; 4])]) -> Result<(), XtError> {
+        let card = rects.iter().find_map(|(id, _)| self.world.card_with(*id));
+        match card.or(self.world.current_card) {
+            Some(card) => self.put_rects(card, rects),
+            None => Ok(()),
+        }
     }
 
     /// An arrow key moves what is selected by a pixel (EDM-7, EDM-8): off

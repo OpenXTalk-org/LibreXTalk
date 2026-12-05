@@ -315,3 +315,132 @@ set the cREVGeometry of button "A" to g
     interp.run_source(wider, &mut host).unwrap();
     assert_eq!(host.out, vec!["150,10,200,40"]);
 }
+
+/// An engine with CARD and `setup` run, and its host.
+fn editing(setup: &str) -> (Interpreter, Capture) {
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    interp
+        .run_source(&format!("{CARD}{setup}"), &mut host)
+        .unwrap();
+    host.out.clear();
+    (interp, host)
+}
+
+/// A key the person pressed on the card, as the page sends it.
+fn key(interp: &mut Interpreter, host: &mut Capture, message: &str) {
+    interp
+        .send_event_with(CARD_REF, message, Vec::new())
+        .unwrap();
+    interp.run_to_end(host).unwrap();
+}
+
+fn said(interp: &mut Interpreter, host: &mut Capture, script: &str) -> Vec<String> {
+    host.out.clear();
+    interp.run_source(script, host).unwrap();
+    std::mem::take(&mut host.out)
+}
+
+#[test]
+fn delete_takes_out_what_is_selected_and_undo_brings_it_back() {
+    // EDM-10: deleteButton first, as in OpenXTalk; back with the same id
+    // and layer.
+    let (mut interp, mut host) = editing(
+        "set the script of button \"A\" to \"on deleteButton; put bye && the short name of me; end deleteButton\"\nselect button \"A\"",
+    );
+    key(&mut interp, &mut host, "backspaceKey");
+    assert_eq!(host.out, vec!["bye A", ""]);
+    let count = "put the number of buttons of this card && (there is a button id 3)";
+    assert_eq!(said(&mut interp, &mut host, count), vec!["2 false"]);
+
+    let back = "undo\nput the short name of button id 3 && the layer of button id 3 && the number of buttons of this card";
+    assert_eq!(said(&mut interp, &mut host, back), vec!["A 1 3"]);
+    // redo deletes it again, with no message; undo brings it back again.
+    assert_eq!(
+        said(&mut interp, &mut host, &format!("redo\n{count}")),
+        vec!["2 false"]
+    );
+    assert_eq!(said(&mut interp, &mut host, back), vec!["A 1 3"]);
+
+    // cantDelete keeps a group, and a deleted group takes what it holds.
+    let (mut interp, mut host) = editing("select group \"G\"\nselect button \"B\"");
+    key(&mut interp, &mut host, "deleteKey");
+    let which = "put there is a button \"B\" && there is a group \"G\" && there is a button id 6";
+    assert_eq!(said(&mut interp, &mut host, which), vec!["false true true"]);
+    let (mut interp, mut host) = editing("select group \"G\"");
+    key(&mut interp, &mut host, "deleteKey");
+    assert_eq!(
+        said(&mut interp, &mut host, which),
+        vec!["true false false"]
+    );
+    assert_eq!(
+        said(&mut interp, &mut host, &format!("undo\n{which}")),
+        vec!["true true true"]
+    );
+}
+
+#[test]
+fn undo_goes_back_step_by_step_and_redo_forward() {
+    // EDM-10: moves, resizes, and arrow keys, each a step.
+    let (mut interp, mut host) = editing("set the grid to false");
+    for (event, shift) in [
+        (press(20.0, 20.0), false),
+        (EditEvent::Move { dx: 5.0, dy: 0.0 }, false),
+        (EditEvent::Move { dx: 5.0, dy: 0.0 }, false),
+    ] {
+        interp.edit_event(CARD_REF, event, shift).unwrap();
+        interp.run_to_end(&mut host).unwrap();
+    }
+    interp
+        .send_event_with(CARD_REF, "arrowKey", vec!["down".to_string()])
+        .unwrap();
+    interp.run_to_end(&mut host).unwrap();
+    let rect = "put the rect of button \"A\"";
+    assert_eq!(said(&mut interp, &mut host, rect), vec!["20,11,70,41"]);
+    let steps = [
+        ("undo", "20,10,70,40"),
+        ("undo", "15,10,65,40"),
+        ("undo", "10,10,60,40"),
+        ("undo", "10,10,60,40"),
+        ("redo", "15,10,65,40"),
+        ("redo", "20,10,70,40"),
+    ];
+    for (command, expected) in steps {
+        let out = said(&mut interp, &mut host, &format!("{command}\n{rect}"));
+        assert_eq!(out, vec![expected], "after {command}");
+    }
+    // The undoKey does the same while editing; a new step ends redo.
+    key(&mut interp, &mut host, "undoKey");
+    assert_eq!(said(&mut interp, &mut host, rect), vec!["15,10,65,40"]);
+    interp
+        .send_event_with(CARD_REF, "arrowKey", vec!["up".to_string()])
+        .unwrap();
+    interp.run_to_end(&mut host).unwrap();
+    assert_eq!(
+        said(&mut interp, &mut host, &format!("redo\n{rect}")),
+        vec!["15,9,65,39"]
+    );
+}
+
+#[test]
+fn a_deleted_background_field_comes_back_with_each_card_s_text() {
+    // EDM-10
+    let setup = r#"
+create group "Bg"
+set the rect of group "Bg" to "200,10,300,60"
+create field "F" in group "Bg"
+set the backgroundBehavior of group "Bg" to true
+put "one" into field "F"
+create card
+put "two" into field "F"
+go to card 1
+select field "F"
+"#;
+    let (mut interp, mut host) = editing(setup);
+    key(&mut interp, &mut host, "deleteKey");
+    // Another card is shown while it is gone.
+    let gone = "put there is a field \"F\"\ngo to card 2\nput there is a field \"F\"";
+    assert_eq!(said(&mut interp, &mut host, gone), vec!["false", "false"]);
+    let back = "undo\nput field \"F\"\ngo to card 1\nput field \"F\"";
+    assert_eq!(said(&mut interp, &mut host, back), vec!["two", "one"]);
+}
