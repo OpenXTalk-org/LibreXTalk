@@ -2422,3 +2422,29 @@ put the flipped of widget "I"
     // and 20,10, as OpenXTalk Beyond drew it.
     assert!(view.contains("\"pathBox\":\"0,0,20,10\""), "{view}");
 }
+
+#[test]
+fn a_graphic_s_angles_are_kept_as_livecode_keeps_them() {
+    // GRC-10, as observed in OpenXTalk Beyond: angles 0 to 359, an arc of
+    // at most 360, and an oval's startAngle is its angle; a regular
+    // polygon's isn't.
+    let out = run(r#"create graphic "P"
+set the style of graphic "P" to "regular"
+set the angle of graphic "P" to 390
+put the angle of graphic "P"
+set the angle of graphic "P" to -30
+put the angle of graphic "P" && the startAngle of graphic "P"
+create graphic "O"
+set the style of graphic "O" to "oval"
+put the arcAngle of graphic "O"
+set the arcAngle of graphic "O" to 400
+put the arcAngle of graphic "O"
+set the startAngle of graphic "O" to 10
+put the angle of graphic "O" && the startAngle of graphic "O"
+set the angle of graphic "O" to 45
+put the startAngle of graphic "O"
+"#);
+    assert_eq!(out, vec!["30", "330 0", "360", "360", "10 10", "45"]);
+    let err = run_err("create graphic \"G\"\nset the angle of graphic \"G\" to \"up\"");
+    assert!(err.message.contains("number of degrees"), "{}", err.message);
+}

@@ -199,6 +199,22 @@ put ready
   );
 });
 
+test("part of an oval is drawn as an arc", { skip }, async () => {
+  // GRC-10.
+  const page = await pageWith(`
+create graphic "Quarter"
+set the style of graphic "Quarter" to "oval"
+set the rect of graphic "Quarter" to "20,20,120,120"
+set the arcAngle of graphic "Quarter" to 90
+put ready
+`);
+  await waitForMessage(page, "ready");
+  await page.waitFor(
+    `document.querySelector(".xt-shape path")?.getAttribute("d") === "M99.5,50A49.5,49.5 0 0 0 50,0.5"`,
+    { what: "a quarter arc from 3 o'clock up to 12" },
+  );
+});
+
 test("a menubar menu opens and its item sends menuPick", { skip }, async () => {
   const page = await pageWith(`
 create menu "Fun"

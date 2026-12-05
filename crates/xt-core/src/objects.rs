@@ -2822,6 +2822,16 @@ impl World {
                 return Ok(self.files.get(&id).cloned().unwrap_or_default())
             }
             "mode" if obj.kind == ObjKind::Stack => return Ok(self.mode_of(id).to_string()),
+            // An oval's startAngle is its angle (GRC-10).
+            "startangle"
+                if obj.kind == ObjKind::Graphic
+                    && obj
+                        .props
+                        .get("style")
+                        .is_some_and(|s| s.text().eq_ignore_ascii_case("oval")) =>
+            {
+                return self.get_prop(id, "angle");
+            }
             "selected" if is_control(obj.kind) => {
                 return Ok(self.selected.contains(&id).to_string());
             }
@@ -3340,6 +3350,25 @@ impl World {
                     obj.props.insert(key, Value::from(value));
                     obj.props.remove("points");
                 }
+            }
+            return Ok(());
+        }
+        // Angles (GRC-10), as LiveCode keeps them: 0 to 359, and an arc of
+        // at most a whole turn. An oval's startAngle is its angle.
+        if kind == ObjKind::Graphic && matches!(key.as_str(), "angle" | "startangle" | "arcangle") {
+            let n: f64 = value.trim().parse().map_err(|_| {
+                XtError::new(format!(
+                    "The {key} of a graphic is a number of degrees, not \"{value}\""
+                ))
+            })?;
+            let oval = self.get_prop(id, "style")?.eq_ignore_ascii_case("oval");
+            let (key, n) = match key.as_str() {
+                "arcangle" => (key, n.clamp(0.0, 360.0)),
+                "startangle" if oval => ("angle".to_string(), n.rem_euclid(360.0)),
+                _ => (key, n.rem_euclid(360.0)),
+            };
+            if let Some(obj) = self.get_mut(id) {
+                obj.props.insert(key, Value::from(format_number(n)));
             }
             return Ok(());
         }

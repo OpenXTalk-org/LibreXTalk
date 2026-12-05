@@ -11,7 +11,7 @@ platforms: all
 
 # polySides
 
-The number of sides of a regular polygon graphic (style `regular`), 3 or more; 4 by default. The polygon fills the graphic's rect, a corner at the top. Applies to: graphics.
+The number of sides of a regular polygon graphic (style `regular`), 3 or more; 4 by default. The polygon fills the graphic's rect, its first corner at 3 o'clock, turned clockwise by its [`angle`](angle.property.md). Applies to: graphics.
 
 ## Syntax
 
