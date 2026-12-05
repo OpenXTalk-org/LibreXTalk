@@ -349,6 +349,14 @@ test("the Menubar stack's menus open stacks and the Tools palette", async () => 
   await menu("Tools", "Message Box");
   await h.run(isOpen);
   assert.deepEqual(ui.out.slice(-2), ["false true", "true true"]);
+  // WIN-22: an IDE stack pushed above the screen's working area comes back
+  // below its top when it is chosen again; a person's own stack is left
+  // where it is.
+  h.setHostInfo({ screenRects: "0,0,800,600", workingScreenRects: "0,25,800,600" });
+  await h.run('set the rect of stack "Tools" to 20,-40,108,64\nset the top of stack "Tour" to -40');
+  await menu("Tools", "Tools Palette");
+  await h.run('put (item 2 of the effective rect of stack "Tools") && the height of stack "Tools" && the top of stack "Tour"');
+  assert.equal(ui.out.at(-1), "25 104 -40");
 });
 
 test("the Tools palette's Undo and Redo go through what was changed", async () => {

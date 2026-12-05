@@ -1,0 +1,43 @@
+-- The xTalk Standard Library: the IDE's own stacks (WIN-22).
+--
+-- The stacks that come with the IDE (the Message Box, the Tools palette)
+-- keep their title bars below the top of the working screenRect, where
+-- the system's menu bar, Dock, or taskbar can't hide them and the person
+-- can always reach them. A person's own stacks are never moved: they may
+-- put their windows anywhere (maintainer, 2026-12-05: a user-centric
+-- ethos).
+
+-- The part of the main screen windows may use: the working screenRect
+-- leaves out what the system keeps for itself; the screenRect where the
+-- host doesn't say. Empty where there is no screen (as under `xt`).
+function xtScreenArea
+  put the working screenRect into tScreen
+  if tScreen is empty then put the screenRect into tScreen
+  return tScreen
+end xtScreenArea
+
+-- Keep pRect, a rect to be for stack pStack, from putting its window's
+-- top, title bar and all, above the top of the screen area: the top edge
+-- stops there and the window is shorter; if that leaves less than pMin,
+-- the window moves down, pMin high. Changes pRect.
+on xtBelowScreenTop pStack, @pRect, pMin
+  put xtScreenArea() into tScreen
+  if tScreen is empty then exit xtBelowScreenTop
+  -- The title bar: how far the window reaches above its stack's rect.
+  put item 2 of the rect of stack pStack - item 2 of the effective rect of stack pStack into tTitle
+  put item 2 of tScreen + tTitle into tTop
+  if item 2 of pRect >= tTop then exit xtBelowScreenTop
+  put tTop into item 2 of pRect
+  if item 4 of pRect - item 2 of pRect < pMin then put tTop + pMin into item 4 of pRect
+end xtBelowScreenTop
+
+-- Bring stack pStack's window back below the top of the screen area if it
+-- went above. It keeps its height and moves down, unless pMin is given:
+-- then it is shorter, down to pMin, before it moves.
+on xtKeepOnScreen pStack, pMin
+  if there is not a stack pStack then exit xtKeepOnScreen
+  put the rect of stack pStack into tRect
+  if pMin is not a number then put item 4 of tRect - item 2 of tRect into pMin
+  xtBelowScreenTop pStack, tRect, pMin
+  if tRect is not the rect of stack pStack then set the rect of stack pStack to tRect
+end xtKeepOnScreen
