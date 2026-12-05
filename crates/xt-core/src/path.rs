@@ -187,9 +187,13 @@ pub fn parse(d: &str) -> Result<Vec<Command>, XtError> {
 /// A point.
 type Pt = (f64, f64);
 
-/// The places a path reaches, in its own numbers: its points, and where its
-/// curves bend furthest out. Their box is the path's box.
-fn reached(commands: &[Command]) -> Vec<Pt> {
+/// The places a path reaches once each point is moved by `t`: its points,
+/// and where its curves bend furthest out. Their box is the path's box.
+/// Moving the control points with the ends moves the whole curve, as long
+/// as `t` keeps lines straight (it turns, flips, or scales), so the bends
+/// are found after the move: a curve's widest place depends on which way
+/// it faces.
+fn reached(commands: &[Command], t: &dyn Fn(Pt) -> Pt) -> Vec<Pt> {
     let mut out = Vec::new();
     let mut pen: Pt = (0.0, 0.0);
     let mut start: Pt = (0.0, 0.0);
@@ -209,19 +213,19 @@ fn reached(commands: &[Command]) -> Vec<Pt> {
             'M' => {
                 pen = at(0);
                 start = pen;
-                out.push(pen);
+                out.push(t(pen));
             }
             'L' => {
                 pen = at(0);
-                out.push(pen);
+                out.push(t(pen));
             }
             'H' => {
                 pen.0 = base.0 + args[0];
-                out.push(pen);
+                out.push(t(pen));
             }
             'V' => {
                 pen.1 = base.1 + args[0];
-                out.push(pen);
+                out.push(t(pen));
             }
             'C' | 'S' => {
                 let (c1, c2, end) = if letter.eq_ignore_ascii_case(&'c') {
@@ -229,8 +233,8 @@ fn reached(commands: &[Command]) -> Vec<Pt> {
                 } else {
                     (mirror(cubic), at(0), at(2))
                 };
-                out.extend(cubic_extremes(pen, c1, c2, end));
-                out.push(end);
+                out.extend(cubic_extremes(t(pen), t(c1), t(c2), t(end)));
+                out.push(t(end));
                 next_cubic = Some(c2);
                 pen = end;
             }
@@ -240,16 +244,17 @@ fn reached(commands: &[Command]) -> Vec<Pt> {
                 } else {
                     (mirror(quad), at(0))
                 };
-                out.extend(quad_extremes(pen, c, end));
-                out.push(end);
+                out.extend(quad_extremes(t(pen), t(c), t(end)));
+                out.push(t(end));
                 next_quad = Some(c);
                 pen = end;
             }
             'A' => {
                 let end = at(5);
                 let flags = (args[3] != 0.0, args[4] != 0.0);
-                out.extend(arc_points(pen, (args[0], args[1]), args[2], flags, end));
-                out.push(end);
+                let along = arc_points(pen, (args[0], args[1]), args[2], flags, end);
+                out.extend(along.into_iter().map(t));
+                out.push(t(end));
                 pen = end;
             }
             'Z' => pen = start,
@@ -264,7 +269,20 @@ fn reached(commands: &[Command]) -> Vec<Pt> {
 /// The box around a path, in its own numbers: left, top, width, height.
 /// None for a path with no points.
 pub fn path_box(commands: &[Command]) -> Option<[f64; 4]> {
-    let points = reached(commands);
+    turned_box(commands, false, 0.0)
+}
+
+/// The box around a path turned upside down if `flipped`, then turned
+/// clockwise by `angle` degrees about its own (0, 0) (GRC-9), as the SVG
+/// Icon widget turns its icon; the backend draws it with the same turn.
+pub fn turned_box(commands: &[Command], flipped: bool, angle: f64) -> Option<[f64; 4]> {
+    let (sin, cos) = angle.to_radians().sin_cos();
+    let flip = if flipped { -1.0 } else { 1.0 };
+    let t = move |(x, y): Pt| {
+        let y = y * flip;
+        (x * cos - y * sin, x * sin + y * cos)
+    };
+    let points = reached(commands, &t);
     let (first, rest) = points.split_first()?;
     let mut b = [first.0, first.1, first.0, first.1];
     for (x, y) in rest {

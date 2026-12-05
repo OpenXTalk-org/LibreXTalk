@@ -169,6 +169,11 @@ part graphic plural graphics, grcs synonyms grc
   -- Whether the path keeps its shape when the rect doesn't (GRC-8):
   -- stretched to fill the rect, or as large as fits, in the middle.
   property maintainAspectRatio default false type boolean
+  -- An SVG path upside down, then turned clockwise by degrees, before it
+  -- is fitted to the rect (GRC-9), as the SVG Icon widget turns its icon.
+  -- (In LiveCode the angle also turns a regular polygon; not yet here.)
+  property flipped default false type boolean
+  property angle default 0 type number
   -- A regular polygon's number of sides, and a roundRect's corner radius.
   property polySides default 4
   property roundRadius default 15
@@ -244,9 +249,6 @@ part svgIcon extends graphic
   -- name gives an empty path (as a name LiveCode doesn't know does), but a
   -- stack from LiveCode keeps the path it saved.
   property iconPresetName default ""
-  -- Kept, not drawn yet: turned upside down, and turned by degrees.
-  property flipped default false type boolean
-  property angle default 0 type number
   -- The widget's highlight; highlight, highlighted, and hilited are the
   -- engine's other names for it.
   property hilite default false type boolean

@@ -245,6 +245,10 @@ function describePart(part, originLeft, originTop) {
           fill: fillWith,
           // As large as fits, in the middle, or stretched (GRC-8).
           keepRatio: isTrue(props.maintainaspectratio),
+          // Upside down, then turned clockwise (GRC-9); the engine's box is
+          // the turned path's.
+          flipped: isTrue(props.flipped),
+          angle: Number(props.angle) || 0,
           fillRule: rule === "evenodd" ? "evenodd" : "nonzero",
           inset: half,
           box: { width: Math.max(0, r.width - 2 * half), height: Math.max(0, r.height - 2 * half) },
@@ -1336,6 +1340,9 @@ function buildShape(doc, el, shape) {
     svg.style.left = `${shape.inset ?? 0}px`;
     svg.style.top = `${shape.inset ?? 0}px`;
     path.setAttribute("d", shape.path);
+    // SVG applies the last of these first: the flip, then the turn.
+    const turn = [shape.angle ? `rotate(${shape.angle})` : "", shape.flipped ? "scale(1,-1)" : ""].filter(Boolean).join(" ");
+    if (turn) path.setAttribute("transform", turn);
     path.setAttribute("vector-effect", "non-scaling-stroke");
     path.setAttribute("stroke", shape.stroke);
     path.setAttribute("stroke-width", String(shape.width));

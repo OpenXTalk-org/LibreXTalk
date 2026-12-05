@@ -2379,3 +2379,46 @@ send "mouseUp" to w
         ]
     );
 }
+
+#[test]
+fn a_path_is_flipped_then_turned_before_it_is_fitted() {
+    // GRC-9, as the SVG Icon widget does it (observed in OpenXTalk Beyond,
+    // 2026-12-05): a triangle 10 wide and 20 high, turned 90 degrees, is
+    // 20 wide and 10 high; at 45 degrees its box is about 14.14 by 21.21.
+    use crate::path::{parse, turned_box};
+    let triangle = parse("M0 0 L10 0 L10 20 Z").unwrap();
+    let b = |flipped, angle| {
+        turned_box(&triangle, flipped, angle).map(|b| b.map(|n| (n * 100.0).round() / 100.0))
+    };
+    assert_eq!(b(false, 0.0), Some([0.0, 0.0, 10.0, 20.0]));
+    assert_eq!(b(false, 90.0), Some([-20.0, 0.0, 20.0, 10.0]));
+    assert_eq!(b(true, 0.0), Some([0.0, -20.0, 10.0, 20.0]));
+    assert_eq!(b(false, 45.0), Some([-7.07, 0.0, 14.14, 21.21]));
+    // A curve's widest place is found after the turn: a half circle that
+    // bulges up bulges right when turned 90 degrees.
+    let arch = parse("M0 0 C0 -40 100 -40 100 0").unwrap();
+    let turned = turned_box(&arch, false, 90.0).unwrap();
+    assert_eq!(turned.map(|n| n.round()), [0.0, 0.0, 30.0, 100.0]);
+}
+
+#[test]
+fn an_svg_icon_keeps_its_angle_as_set_and_the_view_turns_its_box() {
+    // GRC-9, WID-1: the angle reads back as set (370 stays 370, as in the
+    // widget); flipped; the view's pathBox is the turned path's.
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    let src = r#"create svgIcon "I"
+set the iconPath of widget "I" to "M0 0 L10 0 L10 20 Z"
+set the angle of widget "I" to 370
+put the angle of widget "I"
+set the angle of widget "I" to 90
+set the flipped of widget "I" to true
+put the flipped of widget "I"
+"#;
+    interp.run_source(src, &mut host).unwrap();
+    assert_eq!(host.out, vec!["370", "true"]);
+    let view = crate::json::to_json(&interp.view().unwrap(), crate::json::Layout::Minified, None);
+    // Flipped, (x, -y), then turned, (-y, x): the corners at 0,0, 0,10,
+    // and 20,10, as OpenXTalk Beyond drew it.
+    assert!(view.contains("\"pathBox\":\"0,0,20,10\""), "{view}");
+}
