@@ -62,9 +62,9 @@ button:disabled { opacity: .5; cursor: default; }
   --win-title-bg-inactive: #2c2c2e; --win-title-fg-inactive: #8e8e93; --win-button: rgb(255 255 255 / .1);
   --win-button-hover: rgb(255 255 255 / .2); --xt-link: #7db0ff; color-scheme: dark; }
 .xt-window { position: absolute; display: flex; flex-direction: column; border: 1px solid var(--win-border);
-  border-radius: 9px 9px 3px 3px; background: var(--win-bg); box-shadow: 0 2px 12px rgb(0 0 0 / .22); overflow: hidden; }
+  border-radius: 9px 9px 3px 3px; background: var(--win-bg); box-shadow: 0 2px 12px rgb(0 0 0 / .22); }
 .xt-window.xt-top { box-shadow: 0 4px 22px rgb(0 0 0 / .34); }
-.xt-titlebar { position: relative; display: flex; align-items: center; justify-content: center; flex: none;
+.xt-titlebar { position: relative; border-radius: 8px 8px 0 0; display: flex; align-items: center; justify-content: center; flex: none;
   background: var(--win-title-bg-inactive); color: var(--win-title-fg-inactive); cursor: default; user-select: none; touch-action: none; }
 .xt-top > .xt-titlebar { background: var(--win-title-bg); color: var(--win-title-fg); }
 .xt-title { font: 600 13px system-ui, -apple-system, "Segoe UI", sans-serif; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: calc(100% - 64px); }
@@ -75,9 +75,22 @@ button:disabled { opacity: .5; cursor: default; }
 .xt-wbtn:hover { background: var(--win-button-hover); }
 .xt-mode-palette .xt-buttons { right: 4px; }
 .xt-mode-palette .xt-wbtn { width: 14px; height: 14px; font-size: 11px; line-height: 14px; }
-.xt-frameless { border: 0; border-radius: 0; }
-.xt-grip { position: absolute; right: 0; bottom: 0; width: 14px; height: 14px; cursor: nwse-resize; touch-action: none;
-  background: linear-gradient(135deg, transparent 50%, rgb(0 0 0 / .25) 50%, rgb(0 0 0 / .25) 58%, transparent 58%, transparent 70%, rgb(0 0 0 / .25) 70%, rgb(0 0 0 / .25) 78%, transparent 78%); }
+.xt-frameless, .xt-frameless > .xt-titlebar { border: 0; border-radius: 0; }
+/* Resizing (WIN-17): edges and corners that reach a little past the window,
+   with the system's cursors, and a grip that shows the window resizes. */
+.xt-window > .xt-card:last-child { border-radius: 0 0 2px 2px; }
+.xt-edge { position: absolute; z-index: 2; touch-action: none; }
+.xt-edge-n, .xt-edge-s { left: 6px; right: 6px; height: 8px; cursor: ns-resize; }
+.xt-edge-e, .xt-edge-w { top: 6px; bottom: 6px; width: 8px; cursor: ew-resize; }
+.xt-edge-n { top: -5px; } .xt-edge-s { bottom: -5px; } .xt-edge-e { right: -5px; } .xt-edge-w { left: -5px; }
+.xt-edge-nw, .xt-edge-ne, .xt-edge-sw, .xt-edge-se { width: 12px; height: 12px; }
+.xt-edge-nw { left: -5px; top: -5px; cursor: nwse-resize; } .xt-edge-se { right: -5px; bottom: -5px; cursor: nwse-resize; }
+.xt-edge-ne { right: -5px; top: -5px; cursor: nesw-resize; } .xt-edge-sw { left: -5px; bottom: -5px; cursor: nesw-resize; }
+.xt-grip { position: absolute; z-index: 3; right: 0; bottom: 0; width: 14px; height: 14px; cursor: nwse-resize; touch-action: none;
+  color: var(--win-title-fg); opacity: .5;
+  background: linear-gradient(135deg, transparent 45%, currentColor 45%, currentColor 53%, transparent 53%, transparent 63%,
+    currentColor 63%, currentColor 71%, transparent 71%, transparent 81%, currentColor 81%, currentColor 89%, transparent 89%); }
+.xt-grip:hover { opacity: .8; }
 .xt-taskbar { position: absolute; z-index: 10000; left: 0; right: 0; bottom: 0; height: 32px; display: flex; gap: 6px; align-items: center; padding: 0 8px;
   background: var(--win-title-bg); border-top: 1px solid var(--win-border); }
 .xt-task { border: 1px solid var(--win-border); border-radius: 6px; background: var(--win-title-bg-inactive); color: var(--win-title-fg);

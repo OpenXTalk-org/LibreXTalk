@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { XtEngine } from "../crates/xt-wasm/js/xt.mjs";
-import { describe as describeView, describeWindows, findShortcut, menuTree, parseDecorations, parseRect, cssColor, parsePoints, shapePath, runCss } from "./backend.mjs";
+import { describe as describeView, describeWindows, findShortcut, menuTree, parseDecorations, parseRect, cssColor, parsePoints, shapePath, runCss, resizedRect } from "./backend.mjs";
 import { fontStack } from "./fonts.mjs";
 
 const wasmBytes = await readFile(
@@ -553,7 +553,7 @@ put the formattedWidth of button "Go" + 1 && the formattedHeight of button "Go"`
   assert.deepEqual(estimate, ["21 24"]);
 });
 
-test("a scrolled window shows its card from that point (WIN-15), and frames are told (WIN-16)", async () => {
+test("a scrolled window shows its card from that point (WIN-15), and frames are told (WIN-17)", async () => {
   const { frameInfo } = await import("./screen.mjs");
   const part = { ref: "button 1", kind: "button", props: { name: "b", rect: "20,130,180,160" } };
   const w = { ref: "stack 1", rect: "100,200,300,300", mode: "toplevel", scroll: "5,50", card: { ref: "card 1" }, parts: { 1: part } };
@@ -596,4 +596,14 @@ test("a field's scrollbars show as its properties say (SCL-1)", async () => {
   assert.deepEqual(scrollbarCss({ style: "scrolling" }), { overflowY: "scroll", overflowX: "auto" });
   assert.deepEqual(scrollbarCss({ vscrollbar: "false" }), { overflow: "auto", scrollbarWidth: "none" });
   assert.deepEqual(scrollbarCss({ vscrollbar: "true", hscrollbar: "false" }), { overflowY: "scroll", overflowX: "hidden" });
+});
+
+test("a window's edges and corners resize it, never below the smallest", async () => {
+  // WIN-17: the side across stays where it is.
+  const c = { left: 100, top: 50, width: 200, height: 150 };
+  assert.deepEqual(resizedRect(c, "se", 10, 20), { left: 100, top: 50, width: 210, height: 170 });
+  assert.deepEqual(resizedRect(c, "w", 30, 99), { left: 130, top: 50, width: 170, height: 150 });
+  assert.deepEqual(resizedRect(c, "n", 99, -10), { left: 100, top: 40, width: 200, height: 160 });
+  assert.deepEqual(resizedRect(c, "nw", 500, 500), { left: 220, top: 160, width: 80, height: 40 });
+  assert.deepEqual(resizedRect(c, "e", -500, 0), { left: 100, top: 50, width: 80, height: 150 });
 });
