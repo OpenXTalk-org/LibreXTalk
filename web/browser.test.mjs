@@ -842,6 +842,9 @@ test("the page opens the Tour, whose buttons work there and in a standalone", { 
   await page.click({ selector: "#menubar .xt-menubar-item", text: "Tools" });
   await page.click({ selector: ".xt-menu-item", text: "Tools Palette" });
   await page.waitFor(`[...document.querySelectorAll(".xt-title")].some((t) => t.textContent === "Tools")`, { what: "the Tools palette" });
+  // Closed again, so the Tour is the front window for what follows.
+  await page.click('[aria-label="Close Tools"]');
+  await page.waitFor(`document.querySelector(".xt-top .xt-title")?.textContent === "Tour"`, { what: "the Tour in front" });
   const clickLabel = (target, label) =>
     target.eval(`(() => { const b = [...document.querySelectorAll(".xt-top button")].find((b) => b.textContent.trim() === ${JSON.stringify(label)}); b.dataset.t = "1"; })()`)
       .then(() => target.click(`[data-t="1"]`))
