@@ -2569,6 +2569,61 @@ fn a_path_has_handles_on_its_points_and_its_curves_control_points() {
 }
 
 #[test]
+fn a_point_is_curved_and_straightened_again() {
+    // GRC-11: two control points along the line from the point before to
+    // the one after, a sixth of it each side; straight again, a curve with
+    // its control points on its ends is a line.
+    use crate::path::{parse, toggle_curve, write};
+    let toggled = |d: &str, i| toggle_curve(&parse(d).unwrap(), i).map(|c| write(&c));
+    let curved = toggled("M0 0 L60 0 L120 0", 1).unwrap();
+    assert_eq!(curved, "M0 0 C0 0 40 0 60 0 C80 0 120 0 120 0");
+    assert_eq!(toggled(&curved, 3).unwrap(), "M0 0 L60 0 L120 0");
+    // Relative commands stay relative.
+    assert_eq!(
+        toggled("m0 0 l60 0 l60 0", 1).unwrap(),
+        "m0 0 c0 0 40 0 60 0 c20 0 60 0 60 0"
+    );
+    // A closed piece's start: the line the Z draws becomes a curve into it.
+    let start = toggled("M0 0 L100 0 L100 100 Z", 0).unwrap();
+    assert_eq!(
+        start,
+        "M0 0 C0 -16.667 100 0 100 0 L100 100 C100 100 0 16.667 0 0 Z"
+    );
+    // Its last point: the line the Z draws becomes a curve out of it.
+    assert_eq!(
+        toggled("M0 0 L100 0 L100 100 Z", 2).unwrap(),
+        "M0 0 L100 0 C100 0 116.667 100 100 100 C83.333 100 0 0 0 0 Z"
+    );
+    // Not a control point, nor next to an arc.
+    assert!(toggled(&curved, 1).is_none());
+    assert!(toggled("M0 0 A5 5 0 0 1 10 0", 1).is_none());
+}
+
+#[test]
+fn a_point_is_added_where_the_line_passes() {
+    // GRC-12: a straight segment becomes two lines; a curve, two curves of
+    // the same shape; the line a Z draws, a line before it. Too far: none.
+    use crate::path::{add_point, parse, write};
+    let same = |p: (f64, f64)| p;
+    let added =
+        |d: &str, x, y| add_point(&parse(d).unwrap(), (x, y), 4.0, &same).map(|c| write(&c));
+    assert_eq!(
+        added("M0 0 L100 0", 30.0, 2.0).unwrap(),
+        "M0 0 L30 0 L100 0"
+    );
+    assert_eq!(added("m0 0 l100 0", 30.0, 2.0).unwrap(), "m0 0 l30 0 l70 0");
+    assert_eq!(
+        added("M0 0 C0 100 100 100 100 0", 50.0, 75.0).unwrap(),
+        "M0 0 C0 50 25 75 50 75 C75 75 100 50 100 0"
+    );
+    assert_eq!(
+        added("M0 0 L100 0 L100 100 Z", 50.0, 50.0).unwrap(),
+        "M0 0 L100 0 L100 100 L50 50 Z"
+    );
+    assert!(added("M0 0 L100 0", 30.0, 20.0).is_none());
+}
+
+#[test]
 fn moving_a_handle_writes_the_path_again_and_moves_nothing_else() {
     // GRC-6: letters kept, relative ones stay relative and are written
     // again so what follows stays put; an end takes its handlebars along;

@@ -591,6 +591,18 @@ impl Engine {
                     x: num("x")?,
                     y: num("y")?,
                 },
+                // Double-click on a point (GRC-11).
+                "curve" => xt_core::EditEvent::Curve {
+                    control: field(&r, "control")?,
+                    index: field(&r, "index")?
+                        .parse()
+                        .map_err(|_| XtError::new("A point's index must be a whole number"))?,
+                },
+                // Option-double-click on a graphic's line (GRC-12).
+                "addPoint" => xt_core::EditEvent::AddPoint {
+                    x: num("x")?,
+                    y: num("y")?,
+                },
                 "resize" => xt_core::EditEvent::Resize {
                     control: field(&r, "control")?,
                     handle: field(&r, "handle")?,

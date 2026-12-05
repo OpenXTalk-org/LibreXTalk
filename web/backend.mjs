@@ -419,6 +419,8 @@ function buildCard(doc, card, parts, events, editing = false) {
   if (card.background) cardEl.style.background = card.background;
   if (card.color) cardEl.style.color = card.color;
   if (card.appearance) cardEl.style.colorScheme = card.appearance;
+  // Before edit mode's Option-press (EDM-13), which a double one replaces.
+  addPointsOnLines(cardEl, card.ref, parts, events);
   if (editing) {
     editWithMouse(cardEl, card.ref, events);
   } else {
@@ -525,6 +527,7 @@ function pathHandles(cardEl, cardRef, parts, sx, sy, editing, events) {
       handle.dataset.index = String(i + 1);
       handle.setAttribute("aria-hidden", "true");
       handle.addEventListener("click", (e) => e.stopPropagation());
+      if (!h.control) curveOnDoubleClick(handle, cardRef, d.ref, i + 1, events);
       handle.addEventListener("pointerdown", (start) => {
         if (start.button !== 0) return;
         start.preventDefault();
@@ -570,6 +573,61 @@ function redrawPath(cardEl, d, made, editing, events) {
   el.replaceWith(shown);
 }
 
+/**
+ * Double-click on a point's handle (GRC-11): the engine makes a straight
+ * point curved, or a curved one straight. A first click that doesn't move
+ * the point leaves the handle where it is, so the browser sees both clicks.
+ */
+function curveOnDoubleClick(handle, cardRef, control, index, events) {
+  handle.addEventListener("dblclick", (e) => {
+    e.stopPropagation();
+    e.preventDefault();
+    events.edit("curve", cardRef, { control, index });
+  });
+}
+
+/**
+ * Where and when the last Option-press on a card was (GRC-12), by card,
+ * kept outside the card's element: an Option-press in edit mode selects
+ * (EDM-13) and draws the card again, so the browser's own double-click,
+ * which needs both clicks on one element, never comes.
+ */
+const lastOptionPress = new Map();
+
+/**
+ * Option-double-click on a graphic's line while its editMode is polygon
+ * (GRC-12): the engine adds a point there. Only on a card showing such a
+ * graphic; the second press goes no further, whether or not a line was
+ * near.
+ */
+function addPointsOnLines(cardEl, cardRef, parts, events) {
+  if (!withPoints(parts).length && !withPaths(parts).length) return;
+  cardEl.addEventListener(
+    "pointerdown",
+    (e) => {
+      if (e.button !== 0 || !e.altKey || e.target.closest?.(".xt-handle, .xt-point")) {
+        lastOptionPress.delete(cardRef);
+        return;
+      }
+      const [x, y] = cardPoint(cardEl, e);
+      const last = lastOptionPress.get(cardRef);
+      const double = last && e.timeStamp - last.time < 500 && Math.hypot(x - last.x, y - last.y) < 5;
+      if (!double) {
+        lastOptionPress.set(cardRef, { time: e.timeStamp, x, y });
+        return;
+      }
+      lastOptionPress.delete(cardRef);
+      e.stopImmediatePropagation();
+      e.preventDefault();
+      const stopClick = (c) => c.stopPropagation();
+      cardEl.ownerDocument.addEventListener("click", stopClick, { capture: true, once: true });
+      setTimeout(() => cardEl.ownerDocument.removeEventListener("click", stopClick, { capture: true }), 1000);
+      events.edit("addPoint", cardRef, { x, y });
+    },
+    { capture: true },
+  );
+}
+
 /** The graphics with handles on their points (EDM-12), in groups too. */
 function withPoints(parts) {
   return parts.flatMap((d) => [...(d.editPoints ? [d] : []), ...withPoints(d.children ?? [])]);
@@ -591,6 +649,7 @@ function pointHandles(cardEl, cardRef, parts, sx, sy, editing, events) {
       Object.assign(handle.style, { left: `${x - sx}px`, top: `${y - sy}px` });
       handle.setAttribute("aria-hidden", "true");
       handle.addEventListener("click", (e) => e.stopPropagation());
+      curveOnDoubleClick(handle, cardRef, d.ref, i + 1, events);
       handle.addEventListener("pointerdown", (start) => {
         if (start.button !== 0) return;
         start.preventDefault();
