@@ -530,7 +530,10 @@ function pathHandles(cardEl, cardRef, parts, sx, sy, editing, events) {
       handle.dataset.index = String(i + 1);
       handle.setAttribute("aria-hidden", "true");
       handle.addEventListener("click", (e) => e.stopPropagation());
-      if (!h.control) curveOnDoubleClick(handle, cardRef, d.ref, i + 1, events);
+      if (!h.control) {
+        curveOnDoubleClick(handle, cardRef, d.ref, i + 1, h.at, events);
+        if (isSelectedPoint(d.ref, h.at)) handle.classList.add("xt-point-selected");
+      }
       handle.addEventListener("pointerdown", (start) => {
         if (start.button !== 0) return;
         start.preventDefault();
@@ -550,7 +553,10 @@ function pathHandles(cardEl, cardRef, parts, sx, sy, editing, events) {
           handle.removeEventListener("pointerup", onUp);
           handle.removeEventListener("pointercancel", onUp);
           if (e.type === "pointerup" && (to[0] !== x || to[1] !== y)) {
+            if (isSelectedPoint(d.ref, [x, y])) selectedPoint = { control: d.ref, at: to };
             events.edit("point", cardRef, { control: d.ref, index: i + 1, x: to[0], y: to[1] });
+          } else if (e.type === "pointerup") {
+            clickedPoint(handle, d.ref, [x, y]);
           }
         };
         handle.addEventListener("pointermove", onMove);
@@ -577,16 +583,129 @@ function redrawPath(cardEl, d, made, editing, events) {
 }
 
 /**
- * Double-click on a point's handle (GRC-11): the engine makes a straight
- * point curved, or a curved one straight. A first click that doesn't move
- * the point leaves the handle where it is, so the browser sees both clicks.
+ * The point a double-click switched (GRC-13): its graphic and its place on
+ * the card, where it stays when it is curved, so its handle, drawn anew,
+ * is found again. Only the page keeps it; one point at a time.
  */
-function curveOnDoubleClick(handle, cardRef, control, index, events) {
+let selectedPoint = null;
+
+function isSelectedPoint(control, at) {
+  return !!selectedPoint && selectedPoint.control === control
+    && Math.abs(selectedPoint.at[0] - at[0]) < 0.5 && Math.abs(selectedPoint.at[1] - at[1]) < 0.5;
+}
+
+/** A click that didn't move a point: a third click after the double-click
+ *  deselects it (GRC-13). The first two of a double-click find it not yet
+ *  selected, so they do nothing. */
+function clickedPoint(handle, control, at) {
+  if (!isSelectedPoint(control, at)) return;
+  selectedPoint = null;
+  handle.classList.remove("xt-point-selected");
+}
+
+/**
+ * Double-click on a point's handle (GRC-11): the engine makes a straight
+ * point curved, or a curved one straight, and the point is selected
+ * (GRC-13). A first click that doesn't move the point leaves the handle
+ * where it is, so the browser sees both clicks.
+ */
+function curveOnDoubleClick(handle, cardRef, control, index, at, events) {
   handle.addEventListener("dblclick", (e) => {
     e.stopPropagation();
     e.preventDefault();
+    selectedPoint = { control, at: [...at] };
+    handle.classList.add("xt-point-selected");
     events.edit("curve", cardRef, { control, index });
   });
+}
+
+/**
+ * Whether a place on the screen is within `reach` of a line through
+ * `points` (screen places, in order): the nearest place on any of its
+ * segments (GRC-14).
+ */
+export function nearLine(points, x, y, reach) {
+  for (let i = 1; i < points.length; i++) {
+    const [ax, ay] = points[i - 1];
+    const [bx, by] = points[i];
+    const [dx, dy] = [bx - ax, by - ay];
+    const length = dx * dx + dy * dy;
+    const t = length === 0 ? 0 : Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / length));
+    if (Math.hypot(ax + dx * t - x, ay + dy * t - y) <= reach) return true;
+  }
+  return false;
+}
+
+/** A drawn shape's line as places on the screen, every 2 pixels or so
+ *  along it, found again when the element is drawn anew. */
+const lineSamples = new WeakMap();
+
+function screenLine(path) {
+  const m = path.getScreenCTM?.();
+  if (!m || typeof path.getTotalLength !== "function") return [];
+  const key = `${m.a},${m.b},${m.c},${m.d},${m.e},${m.f}`;
+  const kept = lineSamples.get(path);
+  if (kept?.key === key) return kept.points;
+  const length = path.getTotalLength();
+  const steps = Math.max(8, Math.min(600, Math.ceil(length / 2)));
+  const points = [];
+  for (let i = 0; i <= steps; i++) {
+    const p = path.getPointAtLength((length * i) / steps);
+    // The point in the path's own numbers, placed on the screen.
+    points.push([m.a * p.x + m.c * p.y + m.e, m.b * p.x + m.d * p.y + m.f]);
+  }
+  lineSamples.set(path, { key, points });
+  return points;
+}
+
+/** Each card's Option-cursor check (GRC-14), for when Option goes down or
+ *  up with the pointer still: the last place the pointer was. */
+const optionCheck = new WeakMap();
+const lastPointer = { x: -1, y: -1 };
+const watchedDocs = new WeakSet();
+
+/**
+ * With Option (Alt) held (GRC-14), the cursor says what a double-click will
+ * do: over a point, switch it between curve and corner; near a graphic's
+ * line, within half its width and 4 pixels as the engine counts, add a
+ * point. The page marks its root `xt-option` while Option is down, and a
+ * card `xt-add-point` while the pointer is near such a line.
+ */
+function optionCursors(cardEl, parts) {
+  const doc = cardEl.ownerDocument;
+  const refs = [...withPoints(parts), ...withPaths(parts)].map((d) => d.ref);
+  const check = (x, y, alt) => {
+    let near = false;
+    const over = doc.elementFromPoint(x, y);
+    if (alt && cardEl.contains(over) && !over.closest(".xt-point")) {
+      near = refs.some((ref) => {
+        const path = cardEl.querySelector(`.xt-graphic[data-ref="${CSS.escape(ref)}"] path`);
+        if (!path) return false;
+        const width = Number(path.getAttribute("stroke-width")) || 1;
+        return nearLine(screenLine(path), x, y, width / 2 + 4);
+      });
+    }
+    cardEl.classList.toggle("xt-add-point", near);
+  };
+  optionCheck.set(cardEl, check);
+  cardEl.addEventListener("pointermove", (e) => check(e.clientX, e.clientY, e.altKey));
+  cardEl.addEventListener("pointerleave", () => cardEl.classList.remove("xt-add-point"));
+  if (watchedDocs.has(doc)) return;
+  watchedDocs.add(doc);
+  const view = doc.defaultView;
+  const option = (alt) => {
+    doc.documentElement.classList.toggle("xt-option", alt);
+    const card = doc.elementFromPoint(lastPointer.x, lastPointer.y)?.closest(".xt-card");
+    if (card) optionCheck.get(card)?.(lastPointer.x, lastPointer.y, alt);
+  };
+  view.addEventListener("pointermove", (e) => {
+    lastPointer.x = e.clientX;
+    lastPointer.y = e.clientY;
+    doc.documentElement.classList.toggle("xt-option", e.altKey);
+  }, { capture: true });
+  view.addEventListener("keydown", (e) => e.key === "Alt" && option(true), { capture: true });
+  view.addEventListener("keyup", (e) => e.key === "Alt" && option(false), { capture: true });
+  view.addEventListener("blur", () => option(false));
 }
 
 /**
@@ -605,9 +724,15 @@ const lastOptionPress = new Map();
  */
 function addPointsOnLines(cardEl, cardRef, parts, events) {
   if (!withPoints(parts).length && !withPaths(parts).length) return;
+  optionCursors(cardEl, parts);
   cardEl.addEventListener(
     "pointerdown",
     (e) => {
+      // A press anywhere but on a point deselects the point (GRC-13).
+      if (!e.target.closest?.(".xt-point")) {
+        selectedPoint = null;
+        for (const h of cardEl.querySelectorAll(".xt-point-selected")) h.classList.remove("xt-point-selected");
+      }
       if (e.button !== 0 || !e.altKey || e.target.closest?.(".xt-handle, .xt-point")) {
         lastOptionPress.delete(cardRef);
         return;
@@ -657,7 +782,8 @@ function pointHandles(cardEl, cardRef, parts, sx, sy, editing, events) {
       Object.assign(handle.style, { left: `${x - sx}px`, top: `${y - sy}px` });
       handle.setAttribute("aria-hidden", "true");
       handle.addEventListener("click", (e) => e.stopPropagation());
-      curveOnDoubleClick(handle, cardRef, d.ref, i + 1, events);
+      curveOnDoubleClick(handle, cardRef, d.ref, i + 1, [x, y], events);
+      if (isSelectedPoint(d.ref, [x, y])) handle.classList.add("xt-point-selected");
       handle.addEventListener("pointerdown", (start) => {
         if (start.button !== 0) return;
         start.preventDefault();
@@ -674,7 +800,10 @@ function pointHandles(cardEl, cardRef, parts, sx, sy, editing, events) {
           handle.removeEventListener("pointerup", onUp);
           handle.removeEventListener("pointercancel", onUp);
           if (e.type === "pointerup" && (to[0] !== x || to[1] !== y)) {
+            if (isSelectedPoint(d.ref, [x, y])) selectedPoint = { control: d.ref, at: to };
             events.edit("point", cardRef, { control: d.ref, index: i + 1, x: to[0], y: to[1] });
+          } else if (e.type === "pointerup") {
+            clickedPoint(handle, d.ref, [x, y]);
           }
         };
         handle.addEventListener("pointermove", onMove);
