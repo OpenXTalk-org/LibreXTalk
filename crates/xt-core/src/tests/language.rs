@@ -988,6 +988,37 @@ fn do_needs_a_known_shell() {
     assert!(run_err("do \"ls\"").message.contains("Can't understand"));
 }
 
+// ----- the message box (MSG-1, MSG-2) ------------------------------------------
+
+#[test]
+fn the_message_box_is_a_container() {
+    // MSG-1: `msg`, `message box`, `the message`, ... hold what was put
+    // last; MSG-2: putting into it shows the value, as a plain `put` does.
+    let src = "put 5 into msg
+put msg + 1
+put \"x\" into the message box
+put \" y\" after message box
+put \">\" before msg
+get the message
+put \"hc\" into message
+put it && the msg && msg window
+if true then put \"z\" into msg window else put 1";
+    assert_eq!(
+        run(src),
+        vec!["5", "6", "x", "x y", ">x y", "hc", ">x y hc hc", "z"]
+    );
+    // A bare `message` read is still a variable, so a parameter so named
+    // works; and a field named "msg" is still a field.
+    let src = "function f message
+  return message & \"!\"
+end f
+put f(\"param\")
+create field \"msg\"
+put \"in field\" into field \"msg\"
+put field \"msg\"";
+    assert_eq!(run(src), vec!["param!", "in field"]);
+}
+
 // ----- the version and the interpreter (VER-1 to VER-3) -----------------------
 
 #[test]

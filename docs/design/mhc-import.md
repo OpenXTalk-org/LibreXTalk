@@ -77,5 +77,6 @@ They stay outside the repository; `XT_MHC_STACKS=folder cargo test -p xt-mhc-sta
 2. Styled text from the runs and the STBL table.
 3. Card and background pictures: WOBA bitmaps to PNG images, layered as decided above.
 4. MacBinary and the resource fork: `ICON` resources as images with their numbers, so `icon 9831` finds its picture.
+   `PLTE` resources (HyperCard 2's custom palettes, as remembered: a `PICT` picture and rectangles that each send a message; check against documentation) become substacks of the imported stack in palette mode: the picture as an image, a transparent button over each rectangle sending its message, and the palette's name, so `palette "Navigator"` opens it (maintainer, 2026-12-05).
 5. The HyperTalk forms listed above (begun 2026-12-05: CTL-19 to CTL-21, CPY-4; the scripts that don't compile across the real stacks went from 138 to 118; then MNU-17 to MNU-20 and VER-1 to VER-3, to 99), and HyperCard 1.x (nine 1.x stacks in the maintainer's collection to test with).
 Later or never: XCMD/XFCN, color resources, `snd` sounds, patterns, print settings.

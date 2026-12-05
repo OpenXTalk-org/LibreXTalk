@@ -74,6 +74,7 @@ These came after the first version of this file and change or extend it. Details
 27. **Mac HyperCard stacks are imported with a reader ported from HC** (maintainer, 2026-12-05): HC (cleobuline/hc) is MIT, so its reader is ported with its notice, in its own crate `xt-mhc-stak` (`mhc` for Mac HyperCard, leaving room for Apple IIGS stacks).
     Card and background pictures become images layered as in HyperCard, which scripts don't count as parts (5.12, `docs/design/mhc-import.md`).
 28. **`the version` is this build's own** (maintainer, 2026-12-05): `the version`, `the version of the interpreter` (OpenXION), and `the version of HyperCard` give libreXTalk's own version number, not a number imitating HyperCard or LiveCode, even though old scripts comparing it then take their paths for old versions; `the name of the interpreter` is `libreXTalk` (VER-1 to VER-3, section 6).
+29. **The message box is a palette stack of our own** (maintainer, 2026-12-05): its own stack window wherever one can be shown, on the web page's stand-in screen as in desktop builds, as in HyperCard and the Community Engine; written in xTalk in the standard library, not ported or host-drawn; HyperCard's other palettes (scroll, tools, patterns) only warn, and a navigator for stack windows across screens is planned instead of a scroll palette (MSG-1 to MSG-3, WIN-18, 5.23).
 
 ---
 
