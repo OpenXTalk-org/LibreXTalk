@@ -104,6 +104,10 @@ The same holds for any target with no window manager (the Wii, 5.15), so this be
 - **HyperCard's palettes (WIN-18, maintainer, 2026-12-05):** `show` and `hide` of the `scroll window`, `tool window` (`tools`), `pattern window` (`patterns`), `fatbits`, `message watcher`, and `variable watcher`, optionally `the` before and `at x,y` after, compile and do nothing but hand the host a warning, so the rest of a script compiles and runs.
   No scroll palette will be built: the maintainer plans a navigator for moving around stack windows across screens instead.
   The message box is not one of them: it is to be its own stack window, a palette, on the web page's stand-in screen and in desktop builds, as in HyperCard and the Community Engine (maintainer, 2026-12-05; next step), and `show`/`hide message box` will act on it.
+- **The message box (MSG-1 to MSG-3, maintainer, 2026-12-05):** its own stack window, a palette, wherever one can be shown: on the web page's stand-in screen (in place of the page's "Message box" panel) and in desktop builds, as in HyperCard and the Community Engine.
+  The stack is our own, written in xTalk in the standard library (not MetaCard's, not drawn by the host): a command field, whose line Return runs with `do`, and a results field; its name won't start with `rev`.
+  **Built (step 1):** `msg`, `message box`, `message window`, `msg box`, `msg window`, `the message`, and `the msg` name one container the engine keeps, the last value `put` showed (MSG-1); `put x into|before|after` it shows the value as a plain `put` does; a bare `message` names it only as a `put` target, since scripts name parameters `message` (MSG-2).
+  **Next:** the stack itself, with `show`/`hide msg [at x,y]` showing and hiding it (MSG-3); then its command history and saved position.
 
 **Modes (LiveCode's stack modes, as remembered; check OXT's docs)**
 

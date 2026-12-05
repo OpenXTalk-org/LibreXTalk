@@ -1092,6 +1092,9 @@ pub struct Interpreter {
     /// The clipboard's data other than objects (CPY-4): `text` so far, as
     /// in LiveCode's `the clipboardData`.
     clipboard_data: Array,
+    /// What the message box holds: the last value put without a container,
+    /// or into `msg` (MSG-1).
+    message_box: String,
     front_scripts: Vec<ObjId>,
     back_scripts: Vec<ObjId>,
     /// `the tool` (TL-1): there are no editing tools yet, so it is only
@@ -1228,6 +1231,7 @@ impl Interpreter {
             using: Vec::new(),
             copied: Vec::new(),
             clipboard_data: Array::new(),
+            message_box: String::new(),
             front_scripts: Vec::new(),
             back_scripts: Vec::new(),
             tool: "browse tool".to_string(),
@@ -1710,6 +1714,10 @@ impl Interpreter {
                     } else {
                         "empty"
                     });
+                }
+                "messagebox" => {
+                    let v = self.message_box.clone();
+                    self.push(v);
                 }
                 "clipboarddata" => {
                     let v = Value::from(self.clipboard_data.clone());
@@ -3879,6 +3887,8 @@ impl Interpreter {
             Op::Message => {
                 let v = self.pop()?;
                 host.message(&v);
+                // The message box holds what was put last (MSG-1).
+                self.message_box = v;
             }
             Op::Jump(target) => self.frame_mut().pc = target,
             Op::JumpIfFalse(target) => {

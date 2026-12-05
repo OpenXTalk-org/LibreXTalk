@@ -1651,6 +1651,32 @@ impl Parser {
                     let url = self.parse_primary()?;
                     return Ok(StmtKind::PutUrl { value, url, append });
                 }
+                // `put x into msg`, `put x after the message box` (MSG-2): the
+                // message box, as a `put` with no container shows it.
+                if self.is_word("into") || self.is_word("before") || self.is_word("after") {
+                    if let Some(len) = self.message_box_at(1, true) {
+                        if self.is_line_end_at(1 + len) || self.is_word_at(1 + len, "else") {
+                            let current = Expr::The("messagebox".to_string());
+                            let concat = |left, right| Expr::Binary {
+                                op: BinOp::Concat,
+                                left: Box::new(left),
+                                right: Box::new(right),
+                            };
+                            let value = if self.is_word("after") {
+                                concat(current, value)
+                            } else if self.is_word("before") {
+                                concat(value, current)
+                            } else {
+                                value
+                            };
+                            self.pos += 1 + len;
+                            return Ok(StmtKind::Put {
+                                value,
+                                target: None,
+                            });
+                        }
+                    }
+                }
                 // `put x into the clipboard`, as HyperCard stacks write it
                 // (CPY-4): the clipboard's text, `the clipboardData["text"]`.
                 if (self.is_word("into") || self.is_word("before") || self.is_word("after"))
@@ -3953,6 +3979,13 @@ impl Parser {
                 // so a variable named `url` still works.
                 // `there is a|an|no <object>`, `there is not a <object>`
                 // (OBJ-20), as in HyperTalk and LiveCode.
+                // `msg`, `message box` (MSG-1).
+                if w.eq_ignore_ascii_case("msg") || w.eq_ignore_ascii_case("message") {
+                    if let Some(len) = self.message_box_at(0, false) {
+                        self.pos += len;
+                        return Ok(Expr::The("messagebox".to_string()));
+                    }
+                }
                 // `menu "Font"` as a value (MNU-20): only with a string or
                 // a parenthesis next, so a variable named `menu` still works.
                 if w.eq_ignore_ascii_case("menu")
@@ -4320,6 +4353,25 @@ impl Parser {
             }
         }
         Some(name)
+    }
+
+    /// How many words at `offset` name the message box (MSG-1): `msg`,
+    /// `message box`, `msg window`, `the message`, `the message box`, and
+    /// so on. A bare `message` is a variable name in many scripts, so it
+    /// names the box only where `bare` allows: as a `put` target, as
+    /// HyperCard stacks write `put x into message`.
+    fn message_box_at(&self, offset: usize, bare: bool) -> Option<usize> {
+        let the = usize::from(self.is_word_at(offset, "the"));
+        let at = offset + the;
+        let word = self.word_at(at)?.to_lowercase();
+        if word != "msg" && word != "message" {
+            return None;
+        }
+        let tail = usize::from(self.is_word_at(at + 1, "box") || self.is_word_at(at + 1, "window"));
+        if word == "message" && the == 0 && tail == 0 && !bare {
+            return None;
+        }
+        Some(the + 1 + tail)
     }
 
     /// The item after `doMenu`: an expression, or, as HyperCard stacks
@@ -5471,6 +5523,11 @@ impl Parser {
             self.pos += 2;
             let of = self.parse_object_operand()?;
             return Ok(Expr::Prop { name, of });
+        }
+        // `the message box`, `the msg` (MSG-1).
+        if let Some(len) = self.message_box_at(0, true) {
+            self.pos += len;
+            return Ok(Expr::The("messagebox".to_string()));
         }
         // What runs the script (VER-1 to VER-3): `the version`, `the
         // interpreter` and its `name` and `version`, as in OpenXION, and
