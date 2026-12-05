@@ -3,8 +3,8 @@ name: showMessageBox
 type: message
 layer: standard library
 status: built
-synonyms: hideMessageBox, messageBoxShowValue, messageBoxMake, messageBoxTab, messageBoxRun, messageBoxRunScript
-rules: MSG-3, MSG-4
+synonyms: hideMessageBox, messageBoxShowValue, messageBoxMake, messageBoxTab, messageBoxRun, messageBoxRunScript, messageBoxStick
+rules: MSG-3, MSG-4, MSG-5
 compat:
 platforms: all
 ---
@@ -23,13 +23,16 @@ messageBoxMake
 messageBoxTab "Message" | "Script"
 messageBoxRun <lines>
 messageBoxRunScript
+messageBoxStick <long id>, <settings>
 ```
 
 ## Description
 
 `show msg [at <location>]` sends `showMessageBox`, and `hide msg` sends `hideMessageBox`. Where windows are shown (the page, the desktop app), every `put` without a container also sends `messageBoxShowValue`, which puts the value in the stack's Results field, replacing what was there, and shows the stack, as HyperCard's message box did. `messageBoxMake` makes the stack the first time it's needed, without changing the current stack, and with messages locked meanwhile.
 
-The stack has two tabs (MSG-4), which `messageBoxTab` shows. **Message** has a one-line Command field: Return there runs its line. **Script** has a field for several lines, which its Run button runs (`messageBoxRunScript`); the stack grows upward to show it. Both run with `messageBoxRun`: `do` in the front stack that isn't a palette, not in the message box. As in HyperCard and LiveCode, the lines can't define handlers; those go in an object's script. Both tabs show the Results field. Return in any other field goes on as usual.
+The stack has two tabs (MSG-4), which `messageBoxTab` shows. **Message** has a one-line Command field: Return there runs its line. **Script** has a field for several lines, which its Run button runs (`messageBoxRunScript`); the stack grows upward to show it. Both run with `messageBoxRun`: `do` in the front stack that isn't a palette, not in the message box. As in HyperCard and LiveCode, the lines can't define handlers; those go in an object's script. Both tabs show the Results field.
+
+The window can be resized, and its fields follow it (MSG-5): `messageBoxStick` gives each control the geometry library's settings (`cREVGeometry`), as pieces and distances in pixels from the card's right or bottom edge (`"scaleRight -2,scaleBottom -114"`). The Script tab comes back at the height it was last given. Return in any other field goes on as usual.
 
 The messages go through the current card's message path, so a stack can handle them to change how its message box works. Where no windows are shown, as in `xt`, `put` goes to the terminal and no stack is made unless a script shows it.
 

@@ -646,6 +646,33 @@ put (the height of stack \"Message Box\" < 100) && the visible of field \"Comman
         host.0.out[n - 5..],
         ["true true", "42", "Work", "true", "true true"]
     );
+    // Its fields follow the window as it is resized (MSG-5), by the
+    // geometry library's settings; the Script tab keeps its height.
+    interp
+        .run_source(
+            "put the long id of card 1 of stack \"Message Box\" into tBox
+put item 4 of the rect of stack \"Message Box\" into b
+set the rect of stack \"Message Box\" to 8, b - 76, 628, b
+put item 3 of the rect of field \"Command\" of tBox && item 3 of the rect of field \"Results\" of tBox
+send \"mouseUp\" to button \"Script\" of tBox
+set the rect of stack \"Message Box\" to 8, b - 400, 728, b
+put the rect of field \"Script\" of tBox && the rect of button \"Run\" of tBox && the rect of field \"Results\" of tBox
+send \"mouseUp\" to button \"Message\" of tBox
+send \"mouseUp\" to button \"Script\" of tBox
+put the height of stack \"Message Box\" && the width of stack \"Message Box\"
+send \"mouseUp\" to button \"Message\" of tBox",
+            &mut host,
+        )
+        .unwrap();
+    let n = host.0.out.len();
+    assert_eq!(
+        host.0.out[n - 3..],
+        [
+            "618 618",
+            "2,26,718,286 648,290,718,312 2,316,718,398",
+            "400 720"
+        ]
+    );
     // Return in any other field goes on as usual.
     interp
         .run_source(

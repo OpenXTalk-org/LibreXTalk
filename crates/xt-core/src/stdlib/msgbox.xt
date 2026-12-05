@@ -70,38 +70,79 @@ on messageBoxMake
   set the dontWrap of field "Results" to true
   set the lockText of field "Results" to true
   palette stack "Message Box"
+  -- Its fields stretch with the window (MSG-5).
+  set the resizable of stack "Message Box" to true
   messageBoxTab "Message"
   if tWas is not empty then set the defaultStack to tWas
   unlock messages
 end messageBoxMake
 
 -- Show one tab (MSG-4): "Message" or "Script". The stack keeps its bottom
--- edge where it was and grows or shrinks upward, since it sits at the
--- bottom of the screen.
+-- edge and its width, and grows or shrinks upward, since it sits at the
+-- bottom of the screen; the Script tab comes back at the height it was
+-- given last.
 on messageBoxTab pTab
   messageBoxMake
   put the long id of card 1 of stack "Message Box" into tCard
   put pTab is "Script" into tScript
+  -- Leaving the Script tab: keep its height, perhaps resized, for next
+  -- time. (Not with a resizeStack handler of its own here: that would
+  -- take the place of the geometry library's.)
+  if the hilite of button "Script" of tCard and not tScript then
+    set the uScriptHeight of stack "Message Box" to the height of stack "Message Box"
+  end if
   set the hilite of button "Message" of tCard to not tScript
   set the hilite of button "Script" of tCard to tScript
   set the visible of field "Command" of tCard to not tScript
   set the visible of field "Script" of tCard to tScript
   set the visible of button "Run" of tCard to tScript
   put the rect of stack "Message Box" into tRect
+  put item 3 of tRect - item 1 of tRect into w
   -- In the Script tab, Results has room for several lines.
   set the vScrollbar of field "Results" of tCard to tScript
   if tScript then
-    put item 4 of tRect - 300 into item 2 of tRect
-    set the rect of field "Script" of tCard to 2,26,418,186
-    set the rect of button "Run" of tCard to 348,190,418,212
-    set the rect of field "Results" of tCard to 2,216,418,298
+    put the uScriptHeight of stack "Message Box" into h
+    if h is not a number then put 300 into h
+    put item 4 of tRect - h into item 2 of tRect
+    set the rect of field "Script" of tCard to 2, 26, w - 2, h - 114
+    set the rect of button "Run" of tCard to w - 72, h - 110, w - 2, h - 88
+    set the rect of field "Results" of tCard to 2, h - 84, w - 2, h - 2
+    messageBoxStick the long id of field "Script" of tCard, "scaleRight -2,scaleBottom -114"
+    messageBoxStick the long id of button "Run" of tCard, "moveH -37,moveV -99"
+    messageBoxStick the long id of field "Results" of tCard, "scaleRight -2,scaleTop -84,scaleBottom -2"
   else
     put item 4 of tRect - 76 into item 2 of tRect
-    set the rect of field "Command" of tCard to 2,26,418,48
-    set the rect of field "Results" of tCard to 2,52,418,74
+    set the rect of field "Command" of tCard to 2, 26, w - 2, 48
+    set the rect of field "Results" of tCard to 2, 52, w - 2, 74
+    -- The Script tab's controls are hidden: they stay where they are.
+    set the cREVGeometry of field "Script" of tCard to empty
+    set the cREVGeometry of button "Run" of tCard to empty
+    messageBoxStick the long id of field "Results" of tCard, "scaleRight -2"
   end if
+  messageBoxStick the long id of field "Command" of tCard, "scaleRight -2"
   set the rect of stack "Message Box" to tRect
 end messageBoxTab
+
+-- Fields and buttons follow the window's right or bottom edge as it is
+-- resized, by the geometry library's settings (GEO-1, MSG-5): each setting
+-- is a piece and its distance in pixels from the card's right edge
+-- (scaleRight, moveH) or bottom edge (scaleTop, scaleBottom, moveV).
+on messageBoxStick pObj, pSettings
+  put true into g["Master"]
+  repeat for each item tSetting in pSettings
+    put word 1 of tSetting into tPiece
+    put true into g["Master," & tPiece]
+    put true into g["Master," & tPiece & "Absolute"]
+    put "card" into g["Master," & tPiece & "ObjectRef"]
+    if tPiece is "scaleRight" or tPiece is "moveH" then
+      put "right" into g["Master," & tPiece & "ObjectSide"]
+    else
+      put "bottom" into g["Master," & tPiece & "ObjectSide"]
+    end if
+    put word 2 of tSetting into g["Master," & tPiece & "Distance"]
+  end repeat
+  set the cREVGeometry of pObj to g
+end messageBoxStick
 
 -- Return in the Command field runs its line in the stack in front, not
 -- in the message box itself, as typing in HyperCard's message box did.
