@@ -208,6 +208,54 @@ put ready
   await waitForMessage(page, "M0 0 C0 50 100 40 100 0");
 });
 
+test("double-clicking a point curves it; Option-double-clicking a line adds one", { skip }, async () => {
+  // GRC-11, GRC-12: the points stay until a point is curved.
+  const page = await pageWith(`
+create graphic "P"
+set the style of graphic "P" to "line"
+set the points of graphic "P" to "20,20" & return & "100,20" & return & "180,20"
+set the editMode of graphic "P" to "polygon"
+create button "Show"
+set the rect of button "Show" to "200,100,300,130"
+set the script of button "Show" to "on mouseUp; put the points of graphic 1 into t; replace return with space in t; put t && (the svgPath of graphic 1 contains numToChar(67)); end mouseUp"
+put ready
+`);
+  await waitForMessage(page, "ready");
+  await page.waitFor(`document.querySelectorAll(".xt-point").length === 3`, { what: "three handles" });
+  // The button works before anything is done.
+  await page.click({ selector: ".xt-button", text: "Show" });
+  await waitForMessage(page, "20,20 100,20 180,20 false");
+  // Option-double-click on the line at 60,20 on the card.
+  const at = await page.waitFor(
+    `(() => { const r = document.querySelector(".xt-top .xt-card")?.getBoundingClientRect();
+      return r ? { x: r.left + 60, y: r.top + 21 } : null; })()`,
+    { what: "the card" },
+  );
+  for (const clickCount of [1, 2]) {
+    await page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: at.x, y: at.y, modifiers: 1 });
+    await page.mouse("mousePressed", at.x, at.y, { clickCount, modifiers: 1 });
+    await page.mouse("mouseReleased", at.x, at.y, { clickCount, modifiers: 1 });
+  }
+  await page.waitFor(`document.querySelectorAll(".xt-point").length === 4`, { what: "four handles" });
+  await page.click({ selector: ".xt-button", text: "Show" });
+  // Near 60: where the card sits on the page may round the click by a pixel.
+  const added = /^20,20 (5[89]|6[012]),20 100,20 180,20 false$/;
+  await page.waitFor(`(window.xtUi?.puts ?? []).some((m) => ${added}.test(m))`, {
+    what: `a point added on the line (${added})`,
+  }).catch(async (err) => {
+    const shown = await page.waitFor(`JSON.stringify(window.xtUi?.puts ?? [])`, { what: "the messages" });
+    const logged = await page.eval(`JSON.stringify([...document.querySelectorAll("#console .message")].map((m) => m.textContent))`);
+    const under = await page.eval(`(() => { const b = [...document.querySelectorAll(".xt-button")].find((e) => e.textContent.trim() === "Show"); if (!b) return "no button"; const r = b.getBoundingClientRect(); const at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return at ? at.className + " " + (at.closest("[data-ref]")?.dataset.ref ?? "") : "nothing"; })()`);
+    throw new Error(`${err.message}; shown: ${shown}; console: ${logged}; under the button: ${under}`);
+  });
+  // Double-click on the third point: it curves, and the points are empty.
+  await page.click('.xt-point[data-index="3"]');
+  await page.click('.xt-point[data-index="3"]', { clickCount: 2 });
+  await page.waitFor(`document.querySelectorAll(".xt-control-point").length > 0`, { what: "control points" });
+  await page.click({ selector: ".xt-button", text: "Show" });
+  await waitForMessage(page, " true");
+});
+
 test("a graphic's SVG path is drawn stretched into its rect", { skip }, async () => {
   // GRC-3, GRC-5.
   const page = await pageWith(`

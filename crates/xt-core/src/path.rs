@@ -793,3 +793,371 @@ impl Fit {
         ])
     }
 }
+
+// ----- curving and adding points (GRC-11, GRC-12) ---------------------------
+
+/// Where the pen is before each command: at the end of the one before, or,
+/// after a Z, where its piece started.
+fn pens_of(placed: &[Placed]) -> Vec<Pt> {
+    let mut out = Vec::new();
+    let (mut pen, mut start): (Pt, Pt) = ((0.0, 0.0), (0.0, 0.0));
+    for p in placed {
+        out.push(pen);
+        pen = p.pairs.last().copied().unwrap_or(start);
+        if p.letter.eq_ignore_ascii_case(&'m') {
+            start = pen;
+        }
+    }
+    out
+}
+
+/// A straight segment's letters, and a cubic curve's.
+fn is_straight(letter: char) -> bool {
+    matches!(letter.to_ascii_uppercase(), 'L' | 'H' | 'V')
+}
+
+fn is_cubic(letter: char) -> bool {
+    letter.eq_ignore_ascii_case(&'c')
+}
+
+/// `letter`'s case, for a command of kind `upper`: a relative command
+/// stays relative.
+fn in_case_of(letter: char, upper: char) -> char {
+    if letter.is_ascii_lowercase() {
+        upper.to_ascii_lowercase()
+    } else {
+        upper
+    }
+}
+
+/// A segment next to a point: a command of the path, or the line a Z
+/// draws back to where its piece started, which a new command placed just
+/// before the Z can take over.
+#[derive(Clone, Copy, PartialEq)]
+enum Side {
+    Command(usize),
+    Closing(usize),
+}
+
+/// The commands and places, with a command placed before index `at`: in
+/// `before` it is a point where the pen already is, so the pens of what
+/// follows are worked out as they were, and `write_again` writes it out.
+fn insert_placed(
+    commands: &mut Vec<Command>,
+    before: &mut Vec<Placed>,
+    after: &mut Vec<Placed>,
+    at: usize,
+    new: Placed,
+    pen: Pt,
+) {
+    commands.insert(
+        at,
+        Command {
+            letter: new.letter,
+            args: vec![],
+        },
+    );
+    before.insert(
+        at,
+        Placed {
+            letter: new.letter,
+            pairs: vec![pen],
+            rest: vec![],
+        },
+    );
+    after.insert(at, new);
+}
+
+/// Switch a path's point between straight and curved (GRC-11): `index` is
+/// an end handle, counted from 0 as `handles` lists them. A straight point
+/// gets two control points along the line from the point before it to the
+/// one after, a sixth of that line's length each side, so the curve passes
+/// through it smoothly; its segments become cubic curves (C), each in its
+/// own case. A curved point's control points go back onto it, and a curve
+/// whose control points are both on its own ends becomes a line again.
+/// None for a control point, a point with no segment next to it, or one
+/// next to an S, Q, T, or arc segment, which aren't changed.
+pub fn toggle_curve(commands: &[Command], index: usize) -> Option<Vec<Command>> {
+    let before = place_all(commands);
+    let slots = handle_slots(&before);
+    let (cmd, pair) = *slots.get(index)?;
+    if pair + 1 != before[cmd].pairs.len() {
+        return None;
+    }
+    let pens = pens_of(&before);
+    let upper = |i: usize| before[i].letter.to_ascii_uppercase();
+    let p = before[cmd].pairs[pair];
+    // The piece the point is in: its M, its start, and its Z if it closes.
+    let first = (0..=cmd).rev().find(|&i| upper(i) == 'M')?;
+    let start = before[first].pairs[0];
+    let end = (cmd + 1..before.len())
+        .find(|&i| upper(i) == 'M')
+        .unwrap_or(before.len());
+    let closing = (cmd + 1..end).find(|&i| upper(i) == 'Z');
+    let last = closing.map(|z| z - 1);
+    // A closed piece's start is one point, written twice when the piece's
+    // last segment ends there: its M, and that segment's end.
+    let at_start = cmd == first || (Some(cmd) == last && p == start && closing.is_some());
+    let incoming = if cmd != first {
+        Some(Side::Command(cmd))
+    } else {
+        match (closing, last) {
+            (Some(_), Some(l)) if l > first && before[l].pairs.last() == Some(&start) => {
+                Some(Side::Command(l))
+            }
+            (Some(z), _) => Some(Side::Closing(z)),
+            _ => None,
+        }
+    };
+    let outgoing = if at_start && closing.is_some() && cmd != first {
+        // The last segment's end, at the piece's start: the next segment
+        // is the piece's first.
+        (first + 1 < end).then_some(Side::Command(first + 1))
+    } else {
+        match before.get(cmd + 1).map(|n| n.letter.to_ascii_uppercase()) {
+            Some('Z') if p != start => closing.map(Side::Closing),
+            Some(l) if l != 'M' && l != 'Z' => Some(Side::Command(cmd + 1)),
+            _ => None,
+        }
+    };
+    if incoming.is_none() && outgoing.is_none() {
+        return None;
+    }
+    // Only straight segments and cubic curves are changed.
+    for side in [incoming, outgoing].into_iter().flatten() {
+        if let Side::Command(i) = side {
+            if !is_straight(before[i].letter) && !is_cubic(before[i].letter) {
+                return None;
+            }
+        }
+    }
+    // Where the segments next to it start and end.
+    let from = incoming.map(|s| match s {
+        Side::Command(i) => pens[i],
+        Side::Closing(z) => pens[z],
+    });
+    let to = outgoing.map(|s| match s {
+        Side::Command(i) => *before[i].pairs.last().unwrap_or(&start),
+        Side::Closing(_) => start,
+    });
+    let curved = [incoming, outgoing].iter().any(|side| match side {
+        Some(Side::Command(i)) if is_cubic(before[*i].letter) => {
+            let pairs = &before[*i].pairs;
+            if Some(*side) == Some(incoming) {
+                pairs[1] != p
+            } else {
+                pairs[0] != p
+            }
+        }
+        _ => false,
+    });
+    let mut commands = commands.to_vec();
+    let mut before = before;
+    let mut after = before.clone();
+    if curved {
+        // Straight again: the control points go back onto the point, and a
+        // curve with both on its own ends is a line.
+        if let Some(Side::Command(i)) = incoming {
+            if is_cubic(after[i].letter) {
+                after[i].pairs[1] = p;
+            }
+        }
+        if let Some(Side::Command(i)) = outgoing {
+            if is_cubic(after[i].letter) {
+                after[i].pairs[0] = p;
+            }
+        }
+        for side in [incoming, outgoing].into_iter().flatten() {
+            if let Side::Command(i) = side {
+                let a = &after[i];
+                let pen = pens[i];
+                if is_cubic(a.letter) && a.pairs[0] == pen && a.pairs[1] == a.pairs[2] {
+                    let end = a.pairs[2];
+                    after[i] = Placed {
+                        letter: in_case_of(a.letter, 'L'),
+                        pairs: vec![end],
+                        rest: vec![],
+                    };
+                }
+            }
+        }
+        return Some(write_again(&commands, &before, &after));
+    }
+    // Curved: a sixth of the line from the point before to the point after.
+    let d = match (from, to) {
+        (Some(a), Some(b)) => ((b.0 - a.0) / 6.0, (b.1 - a.1) / 6.0),
+        (Some(a), None) => ((p.0 - a.0) / 3.0, (p.1 - a.1) / 3.0),
+        (None, Some(b)) => ((b.0 - p.0) / 3.0, (b.1 - p.1) / 3.0),
+        (None, None) => return None,
+    };
+    let back = (p.0 - d.0, p.1 - d.1);
+    let ahead = (p.0 + d.0, p.1 + d.1);
+    let cubic = |letter: char, pairs: Vec<Pt>| Placed {
+        letter: in_case_of(letter, 'C'),
+        pairs,
+        rest: vec![],
+    };
+    // The outgoing side first: a new command before a Z moves the indexes
+    // after it, never those before.
+    match outgoing {
+        Some(Side::Command(i)) if is_cubic(after[i].letter) => after[i].pairs[0] = ahead,
+        Some(Side::Command(i)) => {
+            let b = *after[i].pairs.last()?;
+            after[i] = cubic(after[i].letter, vec![ahead, b, b]);
+        }
+        Some(Side::Closing(z)) => {
+            let made = cubic(before[z].letter, vec![ahead, start, start]);
+            insert_placed(&mut commands, &mut before, &mut after, z, made, pens[z]);
+        }
+        None => {}
+    }
+    match incoming {
+        Some(Side::Command(i)) if is_cubic(after[i].letter) => after[i].pairs[1] = back,
+        Some(Side::Command(i)) => {
+            let a = pens[i];
+            let end = *after[i].pairs.last()?;
+            after[i] = cubic(after[i].letter, vec![a, back, end]);
+        }
+        Some(Side::Closing(z)) => {
+            // The point is the piece's start: the closing line, from the
+            // last point, becomes a curve into it.
+            let at = if matches!(outgoing, Some(Side::Closing(_))) {
+                z + 1
+            } else {
+                z
+            };
+            let made = cubic(before[at].letter, vec![pens[at], back, start]);
+            let pen = pens_of(&before)[at];
+            insert_placed(&mut commands, &mut before, &mut after, at, made, pen);
+        }
+        None => {}
+    }
+    Some(write_again(&commands, &before, &after))
+}
+
+/// The point at `t` (0 to 1) along a segment from `a`: a straight one to
+/// its end, or a cubic curve through its control points.
+fn along(a: Pt, seg: &Placed, t: f64) -> Pt {
+    let lerp = |p: Pt, q: Pt, t: f64| (p.0 + (q.0 - p.0) * t, p.1 + (q.1 - p.1) * t);
+    if is_cubic(seg.letter) {
+        let [c1, c2, b] = [seg.pairs[0], seg.pairs[1], seg.pairs[2]];
+        let (ab, bc, cd) = (lerp(a, c1, t), lerp(c1, c2, t), lerp(c2, b, t));
+        let (abc, bcd) = (lerp(ab, bc, t), lerp(bc, cd, t));
+        lerp(abc, bcd, t)
+    } else {
+        lerp(a, *seg.pairs.last().unwrap_or(&a), t)
+    }
+}
+
+/// Add a point to a path where its line passes nearest `near` (GRC-12),
+/// within `reach`, both measured by `measure` (the card's pixels, for a
+/// path drawn on a card): the segment there is split in two, a straight
+/// one into two lines, a cubic curve into two curves of the same shape.
+/// The new point keeps the letters' cases. None when no straight segment
+/// or cubic curve passes within reach (S, Q, T, and arc segments aren't
+/// split).
+pub fn add_point(
+    commands: &[Command],
+    near: Pt,
+    reach: f64,
+    measure: &dyn Fn(Pt) -> Pt,
+) -> Option<Vec<Command>> {
+    let mut before = place_all(commands);
+    let pens = pens_of(&before);
+    // Every segment: a command, or the line a Z draws back.
+    let mut segments: Vec<(Side, Pt, Placed)> = Vec::new();
+    let mut start: Pt = (0.0, 0.0);
+    for (i, p) in before.iter().enumerate() {
+        let upper = p.letter.to_ascii_uppercase();
+        if upper == 'M' {
+            start = p.pairs[0];
+        } else if upper == 'Z' {
+            if pens[i] != start {
+                let line = Placed {
+                    letter: 'L',
+                    pairs: vec![start],
+                    rest: vec![],
+                };
+                segments.push((Side::Closing(i), pens[i], line));
+            }
+        } else if is_straight(p.letter) || is_cubic(p.letter) {
+            segments.push((Side::Command(i), pens[i], p.clone()));
+        }
+    }
+    let distance = |q: Pt| {
+        let m = measure(q);
+        ((m.0 - near.0).powi(2) + (m.1 - near.1).powi(2)).sqrt()
+    };
+    // The nearest place: sampled, then narrowed down around the best.
+    let mut best: Option<(usize, f64, f64)> = None;
+    for (k, (_, a, seg)) in segments.iter().enumerate() {
+        for step in 1..64 {
+            let t = f64::from(step) / 64.0;
+            let d = distance(along(*a, seg, t));
+            if best.is_none_or(|(_, _, bd)| d < bd) {
+                best = Some((k, t, d));
+            }
+        }
+    }
+    let (k, mut t, _) = best?;
+    let (side, a, seg) = segments[k].clone();
+    let mut width = 1.0 / 64.0;
+    for _ in 0..30 {
+        let (lo, hi) = ((t - width).max(0.001), (t + width).min(0.999));
+        let (d1, d2) = (distance(along(a, &seg, lo)), distance(along(a, &seg, hi)));
+        t = if d1 < d2 {
+            (lo + t) / 2.0
+        } else {
+            (t + hi) / 2.0
+        };
+        width /= 2.0;
+    }
+    if distance(along(a, &seg, t)) > reach {
+        return None;
+    }
+    let mut commands = commands.to_vec();
+    let mut after = before.clone();
+    let round = |p: Pt| {
+        (
+            (p.0 * 1000.0).round() / 1000.0,
+            (p.1 * 1000.0).round() / 1000.0,
+        )
+    };
+    let lerp = |p: Pt, q: Pt| (p.0 + (q.0 - p.0) * t, p.1 + (q.1 - p.1) * t);
+    match side {
+        Side::Closing(z) => {
+            // A line to the new point, before the Z draws the rest.
+            let q = round(along(a, &seg, t));
+            let made = Placed {
+                letter: in_case_of(before[z].letter, 'L'),
+                pairs: vec![q],
+                rest: vec![],
+            };
+            insert_placed(&mut commands, &mut before, &mut after, z, made, pens[z]);
+        }
+        Side::Command(i) if is_cubic(seg.letter) => {
+            // De Casteljau's split: two curves along the same line.
+            let [c1, c2, b] = [seg.pairs[0], seg.pairs[1], seg.pairs[2]];
+            let (ab, bc, cd) = (lerp(a, c1), lerp(c1, c2), lerp(c2, b));
+            let (abc, bcd) = (lerp(ab, bc), lerp(bc, cd));
+            let q = round(lerp(abc, bcd));
+            after[i].pairs = vec![round(bcd), round(cd), b];
+            let made = Placed {
+                letter: seg.letter,
+                pairs: vec![round(ab), round(abc), q],
+                rest: vec![],
+            };
+            insert_placed(&mut commands, &mut before, &mut after, i, made, a);
+        }
+        Side::Command(i) => {
+            let q = round(along(a, &seg, t));
+            let made = Placed {
+                letter: in_case_of(seg.letter, 'L'),
+                pairs: vec![q],
+                rest: vec![],
+            };
+            insert_placed(&mut commands, &mut before, &mut after, i, made, a);
+        }
+    }
+    Some(write_again(&commands, &before, &after))
+}

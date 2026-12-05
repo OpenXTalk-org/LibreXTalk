@@ -32,12 +32,15 @@ A graphic with a path can stand in for OpenXTalk's SVG Path widget and other wid
 | GRC-9 | `flipped`, then `angle`, turn a path before it is fitted to the rect (`docs/design/widget-stand-ins.md`). |
 | GRC-10 | Angles as LiveCode keeps them: `angle` and `startAngle` 0 to 359, `arcAngle` 0 to 360 (360 at first); an oval's `startAngle` is its `angle`. A regular polygon's first corner is at 3 o'clock, turned clockwise by the angle. An oval with an `arcAngle` under 360 is an arc counterclockwise from its angle, or, with a backColor, a wedge whose edges go to the middle. Observed in OpenXTalk Beyond, 2026-12-05. |
 | GRC-6 | With `editMode` `polygon`, a path has a handle at the end of each segment. A cubic curve (`C`) shows its two control points, each joined by a handlebar to the point it belongs to (the first to where the curve starts, the second to where it ends); `S` shows only its second, since its first mirrors the curve before; a quadratic one (`Q`) shows its one control point, joined to both ends. `T` and arcs (`A`) have only their ends. Control points are round, points square. While a handle is dragged the engine works out the path, and the page draws it (changing nothing until release). Undo and redo take back the path and the rect together. Built 2026-12-05. Dragging a point moves the control points joined to it as well. On release the path is written again: each command keeps its letter, and relative ones stay relative. The path's box then follows the change, at the same scale, so the rest of the shape doesn't move. |
+| GRC-11 | With `editMode` `polygon`, double-clicking a point switches it between straight and curved. A straight point gets two control points on the line from the point before it to the point after it, a sixth of that line's length each side, so the curve passes through it smoothly; the segments next to it become cubic curves (`C`), each keeping its case. A closed piece's start counts as one point, and the line the `Z` draws becomes a curve when it reaches a curved point. Double-clicked again, the control points go back onto the point, and a curve whose control points are both on its own ends is a line again. A graphic with points keeps them, however its points are moved, until a point is curved: points can't hold curves, so its points become a path drawn where they were (the effective SVGPath, GRC-7) and the points are empty. Points next to `S`, `Q`, `T`, or arc segments aren't changed. Undo takes it back (maintainer, 2026-12-05). |
+| GRC-12 | With `editMode` `polygon`, Option-double-click (Alt-double-click) on a graphic's line adds a point where the line passes nearest, within half the line's width and 4 pixels. A graphic with points gets it between the two points it was clicked between, rounded to whole pixels, and keeps its points; a polygon's line back to its first point counts. A path has its segment split there: a straight one into two lines, a cubic curve into two curves of the same shape. The topmost such graphic gets it. Undo takes it back (maintainer, 2026-12-05). |
 
 ## 4. Building it
 
 1. **Points** (EDM-12): the handles, dragging, and undo. The page shows the shape following the pointer; the engine sets the points on release.
 2. **SVG paths** (GRC-3 to GRC-5, GRC-7): reading path data in the engine (`path.rs`: the commands, the box around them), the property, and drawing.
 3. **Editing paths** (GRC-6): the handles and handlebars, and writing the path again. Built 2026-12-05: `path::handles`, `path::move_handle`, `path::Fit` (where the path's numbers are on the card, and back), and the view's `pathHandles`.
+4. **Curving and adding points** (GRC-11, GRC-12). Built 2026-12-05: `path::toggle_curve`, `path::add_point`, the edit events `Curve` and `AddPoint` (`"curve"` and `"addPoint"` from the page).
 
 ## 5. Observed in OXT
 
@@ -49,6 +52,6 @@ With scripts in OXT-Beyond, 2026-12-05:
 
 ## 6. Later
 
-- Adding and removing points, turning a corner into a curve and back.
+- Removing points.
 - Turning an SVG file's shapes, and rectangles and ovals, into paths.
 - Gradients, and the `strokeGradient` and `fillGradient` modes.

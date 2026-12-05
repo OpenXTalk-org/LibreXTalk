@@ -384,6 +384,23 @@ put "card id" && the short id of this card && "of stack id" && the short id of t
   assert.deepEqual(ui.out, ["M0 0 L100 0 L100 100", "M0 0 L100 0 L100 50"]);
 });
 
+test("a point is curved, and one added on a line, through the host", async () => {
+  // GRC-11: double-click on a point; GRC-12: Option-double-click on a line.
+  const { h, ui } = await host({});
+  await h.run(`create graphic "P"
+set the style of graphic "P" to "line"
+set the points of graphic "P" to "10,10" & return & "60,10" & return & "110,10"
+set the editMode of graphic "P" to "polygon"
+put "card id" && the short id of this card && "of stack id" && the short id of this stack`);
+  const card = ui.out.shift();
+  assert.equal(await h.edit("addPoint", card, { x: 30, y: 11 }), true);
+  await h.run(`put the points of graphic "P"`);
+  assert.equal(ui.out.shift(), "10,10\n30,10\n60,10\n110,10");
+  assert.equal(await h.edit("curve", card, { control: "graphic id 3 of stack id 1", index: 2 }), true);
+  await h.run(`put (the points of graphic "P" is empty) && (the svgPath of graphic "P" contains "C")`);
+  assert.deepEqual(ui.out, ["true true"]);
+});
+
 test("the Tour's sample script runs in the Message Box without errors", async () => {
   // MSG-4: the Tour's "Try the language" card puts its sample in the
   // Message Box's Script tab, and Run runs it on that card, as a person

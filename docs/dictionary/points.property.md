@@ -4,14 +4,14 @@ type: property
 layer: object model
 status: built
 synonyms:
-rules: GRC-2
+rules: GRC-11, GRC-2
 compat: LiveCode
 platforms: all
 ---
 
 # points
 
-The points of a line, polygon, or curve graphic: one `x,y` a line, in card coordinates, joined in order; an empty line starts a new piece. Setting them fits the graphic's rect around them, with room for half the line on each side; moving or resizing the graphic moves and stretches them. Applies to: graphics.
+The points of a line, polygon, or curve graphic: one `x,y` a line, in card coordinates, joined in order; an empty line starts a new piece. Setting them fits the graphic's rect around them, with room for half the line on each side; moving or resizing the graphic moves and stretches them. A graphic keeps its points as they are dragged or added in [`editMode`](editMode.property.md) `polygon`; when one is made a curve, which points can't hold, they become the graphic's [`SVGPath`](SVGPath.property.md) and are empty. Applies to: graphics.
 
 ## Syntax
 

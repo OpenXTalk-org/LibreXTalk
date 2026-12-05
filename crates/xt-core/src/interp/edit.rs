@@ -35,6 +35,12 @@ pub enum EditEvent {
         x: f64,
         y: f64,
     },
+    /// A graphic's point, counted from 1 as for `Point`, is double-clicked:
+    /// straight becomes curved and curved straight (GRC-11).
+    Curve { control: String, index: usize },
+    /// A graphic's line is Option-double-clicked at (x, y): a point is added
+    /// there (GRC-12).
+    AddPoint { x: f64, y: f64 },
 }
 
 /// A control, and its rect before and after a change.
@@ -205,7 +211,11 @@ impl Interpreter {
                 };
                 vec![(id, from, [l, t, r, b])]
             }
-            EditEvent::Press { .. } | EditEvent::Box { .. } | EditEvent::Point { .. } => Vec::new(),
+            EditEvent::Press { .. }
+            | EditEvent::Box { .. }
+            | EditEvent::Point { .. }
+            | EditEvent::Curve { .. }
+            | EditEvent::AddPoint { .. } => Vec::new(),
         }
     }
 
@@ -444,6 +454,148 @@ impl Interpreter {
         Ok(true)
     }
 
+    /// Double-click on a graphic's point, counted from 1 (GRC-11), while
+    /// its editMode is polygon: a straight point becomes curved, a curved
+    /// one straight. A graphic with points keeps them until a point is
+    /// curved: then its points are written as a path where they are (the
+    /// effective SVGPath), the point is curved there, and the points are
+    /// empty, since points can't hold curves. Undo takes it back. Gives
+    /// whether the point was there and changed.
+    fn curve_point(&mut self, control: &str, index: usize) -> Result<bool, XtError> {
+        let id = self.world.lookup_ref(control)?;
+        let mode = self.world.get_prop(id, "editmode").unwrap_or_default();
+        if !mode.eq_ignore_ascii_case("polygon") || index == 0 {
+            return Ok(false);
+        }
+        let rect = self.world.get_prop(id, "rect")?;
+        let (commands, fit, handle, before) = if let Some((commands, fit)) = self.path_fit(id) {
+            let before = vec![
+                ("svgpath", self.world.get_prop(id, "svgpath")?),
+                ("rect", rect),
+            ];
+            (commands, fit, index - 1, before)
+        } else {
+            let points = self.world.get_prop(id, "points")?;
+            let style = self.world.get_prop(id, "style")?;
+            let Some(at) = points
+                .lines()
+                .filter(|l| !l.trim().is_empty())
+                .nth(index - 1)
+                .and_then(|l| point_of(l, "point").ok())
+            else {
+                return Ok(false);
+            };
+            let d = crate::path::from_points(&points, &style);
+            let Some(bounds) = self.rect_of(id) else {
+                return Ok(false);
+            };
+            let Some((commands, fit)) = self.path_fit_for(id, &d, bounds) else {
+                return Ok(false);
+            };
+            // The point's end handle on the path: the one nearest it.
+            let near = |h: &crate::path::Handle| {
+                let c = fit.to_card(h.at);
+                (c.0 - at.0 as f64).powi(2) + (c.1 - at.1 as f64).powi(2)
+            };
+            let handles = crate::path::handles(&commands);
+            let Some(handle) = (0..handles.len())
+                .filter(|&i| !handles[i].control)
+                .min_by(|&a, &b| near(&handles[a]).total_cmp(&near(&handles[b])))
+            else {
+                return Ok(false);
+            };
+            (
+                commands,
+                fit,
+                handle,
+                vec![("points", points), ("rect", rect)],
+            )
+        };
+        let Some(changed) = crate::path::toggle_curve(&commands, handle) else {
+            return Ok(false);
+        };
+        self.set_path_shape(id, &fit, &changed, before)
+    }
+
+    /// Option-double-click on a graphic's line (GRC-12), at a place on the
+    /// card: the topmost graphic whose editMode is polygon and whose line
+    /// passes within half its lineSize and 4 pixels gets a point there. A
+    /// graphic with points gets one between the two it was clicked between,
+    /// and keeps its points; one with a path has the segment split there,
+    /// a curve into two of the same shape. Undo takes it back.
+    fn add_point(&mut self, card: ObjId, at: (f64, f64)) -> Result<bool, XtError> {
+        let mut graphics = Vec::new();
+        self.graphics_editing_points(card, &mut graphics);
+        for &id in graphics.iter().rev() {
+            let line = self.world.get_prop(id, "linesize").unwrap_or_default();
+            let reach = line.trim().parse::<f64>().unwrap_or(1.0) / 2.0 + 4.0;
+            let rect = self.world.get_prop(id, "rect")?;
+            if let Some((commands, fit)) = self.path_fit(id) {
+                let measure = |p: (f64, f64)| fit.to_card(p);
+                if let Some(changed) = crate::path::add_point(&commands, at, reach, &measure) {
+                    let before = vec![
+                        ("svgpath", self.world.get_prop(id, "svgpath")?),
+                        ("rect", rect),
+                    ];
+                    return self.set_path_shape(id, &fit, &changed, before);
+                }
+                continue;
+            }
+            let before = self.world.get_prop(id, "points")?;
+            let closed = self
+                .world
+                .get_prop(id, "style")?
+                .eq_ignore_ascii_case("polygon");
+            if let Some(after) = point_added(&before, closed, at, reach) {
+                let (before, after) = (vec![("points", before)], vec![("points", after)]);
+                self.set_shape(id, &after)?;
+                self.record(Step::Shape(id, before, after));
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
+    /// The graphics on a card whose editMode is polygon, in groups and the
+    /// background too, from the bottom up.
+    fn graphics_editing_points(&self, holder: ObjId, out: &mut Vec<ObjId>) {
+        for &id in self.world.get(holder).map_or(&[][..], |o| &o.children) {
+            let Some(object) = self.world.get(id) else {
+                continue;
+            };
+            if object.kind == ObjKind::Graphic {
+                let mode = self.world.get_prop(id, "editmode").unwrap_or_default();
+                if mode.eq_ignore_ascii_case("polygon") && self.is_on(id, "visible") {
+                    out.push(id);
+                }
+            } else if is_group(object.kind) || object.kind == ObjKind::Background {
+                self.graphics_editing_points(id, out);
+            }
+        }
+    }
+
+    /// Give a graphic a path that changed in its own numbers: the rect
+    /// follows it at the same scale (as when a handle is dragged, GRC-6),
+    /// and undo goes back to `before`.
+    fn set_path_shape(
+        &mut self,
+        id: ObjId,
+        fit: &crate::path::Fit,
+        changed: &[crate::path::Command],
+        before: Shape,
+    ) -> Result<bool, XtError> {
+        let Some(rect) = fit.rect_for(changed) else {
+            return Ok(false);
+        };
+        let after = vec![
+            ("svgpath", crate::path::write(changed)),
+            ("rect", rect_text(rect.map(|n| (n * 100.0).round() / 100.0))),
+        ];
+        self.set_shape(id, &after)?;
+        self.record(Step::Shape(id, before, after));
+        Ok(true)
+    }
+
     /// A graphic's path and how it sits on the card (GRC-6), if it has one.
     pub(super) fn path_fit(
         &self,
@@ -657,6 +809,12 @@ impl Interpreter {
         {
             return self.move_point(control, *index, (*x, *y));
         }
+        if let EditEvent::Curve { control, index } = &event {
+            return self.curve_point(control, *index);
+        }
+        if let EditEvent::AddPoint { x, y } = &event {
+            return self.add_point(card, (*x, *y));
+        }
         let stack = self.world.stack_of(card).ok_or_else(object_gone)?;
         // A script may have chosen Browse since the press.
         if !self.is_editing(stack) {
@@ -713,7 +871,11 @@ impl Interpreter {
                 !chosen.is_empty()
             }
             // Done above.
-            EditEvent::Move { .. } | EditEvent::Resize { .. } | EditEvent::Point { .. } => false,
+            EditEvent::Move { .. }
+            | EditEvent::Resize { .. }
+            | EditEvent::Point { .. }
+            | EditEvent::Curve { .. }
+            | EditEvent::AddPoint { .. } => false,
         };
         if chosen != before {
             self.selection = None;
@@ -773,6 +935,71 @@ impl Interpreter {
             }
         }
     }
+}
+
+/// A graphic's points with one added where its line passes nearest `at`
+/// (GRC-12), within `reach`: between the two points of that line, rounded
+/// to whole pixels as the points are. A polygon's line back to its first
+/// point counts too. None when no line passes within reach.
+fn point_added(points: &str, closed: bool, at: (f64, f64), reach: f64) -> Option<String> {
+    let lines: Vec<&str> = points.lines().collect();
+    // Each line of the shape: the indexes of its two points, in `lines`.
+    let mut segments = Vec::new();
+    let mut piece: Vec<usize> = Vec::new();
+    let end_piece = |piece: &mut Vec<usize>, segments: &mut Vec<(usize, usize)>| {
+        for w in piece.windows(2) {
+            segments.push((w[0], w[1]));
+        }
+        if closed && piece.len() > 2 {
+            segments.push((piece[piece.len() - 1], piece[0]));
+        }
+        piece.clear();
+    };
+    for (i, line) in lines.iter().enumerate() {
+        if line.trim().is_empty() {
+            end_piece(&mut piece, &mut segments);
+        } else {
+            piece.push(i);
+        }
+    }
+    end_piece(&mut piece, &mut segments);
+    let place = |i: usize| {
+        let (x, y) = point_of(lines[i], "point").ok()?;
+        Some((x as f64, y as f64))
+    };
+    let mut best: Option<(usize, usize, (f64, f64), f64)> = None;
+    for (a, b) in segments {
+        let (Some(p), Some(q)) = (place(a), place(b)) else {
+            continue;
+        };
+        let (dx, dy) = (q.0 - p.0, q.1 - p.1);
+        let length = dx * dx + dy * dy;
+        let t = if length == 0.0 {
+            0.0
+        } else {
+            (((at.0 - p.0) * dx + (at.1 - p.1) * dy) / length).clamp(0.0, 1.0)
+        };
+        let near = (p.0 + dx * t, p.1 + dy * t);
+        let d = ((near.0 - at.0).powi(2) + (near.1 - at.1).powi(2)).sqrt();
+        if d <= reach && best.is_none_or(|(_, _, _, bd)| d < bd) {
+            best = Some((a, b, near, d));
+        }
+    }
+    let (a, b, near, _) = best?;
+    let new = format!(
+        "{},{}",
+        format_number(near.0.round()),
+        format_number(near.1.round())
+    );
+    let mut out: Vec<String> = lines.iter().map(|l| l.to_string()).collect();
+    // Between the two; the line back to a polygon's start goes at the end
+    // of its piece.
+    if b == a + 1 {
+        out.insert(b, new);
+    } else {
+        out.insert(a + 1, new);
+    }
+    Some(out.join("\n"))
 }
 
 fn rect_text(rect: [f64; 4]) -> String {

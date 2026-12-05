@@ -592,3 +592,113 @@ set the editMode of graphic "P" to "polygon"
         .unwrap()
         .is_none());
 }
+
+#[test]
+fn double_clicking_a_point_curves_it_and_a_graphic_keeps_its_points_till_then() {
+    // GRC-11: a graphic with points keeps them while its points are moved;
+    // a curved point needs a path, so the points become a path where they
+    // were drawn and the points are empty. Double-clicked again, the point
+    // is straight; undo goes back to the points.
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    let setup = r#"
+create graphic "P"
+set the style of graphic "P" to "line"
+set the points of graphic "P" to "10,10" & return & "60,10" & return & "110,10"
+set the editMode of graphic "P" to "polygon"
+"#;
+    interp.run_source(setup, &mut host).unwrap();
+    let control = "graphic id 3 of stack id 1";
+    let curve = |index| EditEvent::Curve {
+        control: control.to_string(),
+        index,
+    };
+    let said = |interp: &mut Interpreter, host: &mut Capture, src: &str| {
+        host.out.clear();
+        interp.run_source(src, host).unwrap();
+        host.out.join(" | ")
+    };
+    let click = |interp: &mut Interpreter, host: &mut Capture, index| {
+        let hit = interp.edit_event(CARD_REF, curve(index), false).unwrap();
+        interp.run_to_end(host).unwrap();
+        hit
+    };
+    let show = "put the points of graphic \"P\" && \"|\" && the svgPath of graphic \"P\"";
+    let points = said(&mut interp, &mut host, show);
+    let rect = said(&mut interp, &mut host, "put the rect of graphic \"P\"");
+    // No such point.
+    assert!(!click(&mut interp, &mut host, 4));
+    assert!(click(&mut interp, &mut host, 2));
+    let curved = said(&mut interp, &mut host, show);
+    assert!(curved.starts_with(" | M"), "{curved}");
+    assert!(curved.contains(" C"), "{curved}");
+    // Drawn where the points were: three in a row curve along their line.
+    assert_eq!(
+        said(&mut interp, &mut host, "put the rect of graphic \"P\""),
+        rect
+    );
+    // The middle point is handle 4 now (after its two control points); a
+    // control point isn't a point.
+    assert!(!click(&mut interp, &mut host, 2));
+    assert!(click(&mut interp, &mut host, 4));
+    let straight = said(&mut interp, &mut host, show);
+    assert!(!straight.contains('C'), "{straight}");
+    assert!(straight.contains(" L"), "{straight}");
+    // Undo twice: the points as they were.
+    assert_eq!(
+        said(&mut interp, &mut host, &format!("undo\nundo\n{show}")),
+        points
+    );
+    // Not while its editMode is none.
+    said(
+        &mut interp,
+        &mut host,
+        "set the editMode of graphic \"P\" to \"none\"",
+    );
+    assert!(!click(&mut interp, &mut host, 2));
+}
+
+#[test]
+fn option_double_clicking_a_line_adds_a_point() {
+    // GRC-12: between the two points it was clicked between, on the line
+    // within reach; a path's segment is split there. Undo takes it back.
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    let setup = r#"
+create graphic "P"
+set the style of graphic "P" to "polygon"
+set the points of graphic "P" to "10,10" & return & "110,10" & return & "110,110"
+set the editMode of graphic "P" to "polygon"
+create graphic "Q"
+set the svgPath of graphic "Q" to "M0 0 L100 0"
+set the rect of graphic "Q" to "200,0,302,2"
+set the editMode of graphic "Q" to "polygon"
+"#;
+    interp.run_source(setup, &mut host).unwrap();
+    let add = |x, y| EditEvent::AddPoint { x, y };
+    let said = |interp: &mut Interpreter, host: &mut Capture, src: &str| {
+        host.out.clear();
+        interp.run_source(src, host).unwrap();
+        host.out.join(" | ")
+    };
+    let mut hit = |interp: &mut Interpreter, x, y| {
+        let hit = interp.edit_event(CARD_REF, add(x, y), false).unwrap();
+        interp.run_to_end(&mut host).unwrap();
+        hit
+    };
+    assert!(hit(&mut interp, 40.0, 12.0));
+    // The polygon's line back to its first point.
+    assert!(hit(&mut interp, 58.0, 62.0));
+    // Nowhere near a line.
+    assert!(!hit(&mut interp, 80.0, 40.0));
+    assert!(hit(&mut interp, 231.0, 1.0));
+    let show = "put the points of graphic \"P\"\nput the svgPath of graphic \"Q\"";
+    assert_eq!(
+        said(&mut interp, &mut host, show),
+        "10,10\n40,10\n110,10\n110,110\n60,60 | M0 0 L30 0 L100 0"
+    );
+    assert_eq!(
+        said(&mut interp, &mut host, &format!("undo\nundo\n{show}")),
+        "10,10\n40,10\n110,10\n110,110 | M0 0 L100 0"
+    );
+}
