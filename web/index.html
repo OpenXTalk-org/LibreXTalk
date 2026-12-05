@@ -7,9 +7,13 @@
 <link rel="stylesheet" href="screen.css">
 <style>
   body { margin: 0; background: var(--bg); color: var(--text); }
-  /* The menus of the whole screen (MNU-16): where a desktop has its menu bar. */
-  #menubar { position: sticky; top: 0; z-index: 20; }
-  #menubar .xt-menubar { height: 26px; align-items: stretch; background: var(--panel); border-bottom: 1px solid var(--line); }
+  /* The menus of the whole screen (MNU-16): where a desktop has its menu
+     bar, along the top of the stand-in screen. Above the windows, so an
+     open menu covers them. */
+  #menubar { position: relative; z-index: 20; }
+  #menubar .xt-menubar { height: 26px; align-items: stretch; background: var(--panel); border: 1px solid var(--line);
+    border-bottom: 0; border-radius: 6px 6px 0 0; }
+  #menubar:not([hidden]) + #screen-view { border-top-left-radius: 0; border-top-right-radius: 0; }
   #menubar .xt-menubar-item { color: var(--text); }
   header { padding: 14px 20px; border-bottom: 1px solid var(--line); display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap; }
   header h1 { font-size: 18px; margin: 0; }
@@ -43,7 +47,7 @@
   /* The screen: in a web page there is no window manager, so stacks are
      drawn here as windows (CLAUDE.md 5.23). */
   #screen-view { position: relative; height: 480px; overflow: hidden; border-radius: 6px;
-    background: var(--desk); }
+    background: var(--desk); isolation: isolate; }
   /* The grab bar under the screen: drag it (or focus it and use the arrow
      keys) to make the screen taller or shorter; the height is remembered. */
   #screen-grip { height: 10px; margin: 2px 0 -6px; cursor: ns-resize; display: flex; align-items: center;
@@ -55,7 +59,6 @@
 </style>
 </head>
 <body>
-<nav id="menubar" aria-label="Menus" hidden></nav>
 <header>
   <h1>libreXTalk</h1>
 </header>
@@ -63,6 +66,7 @@
   <section class="card-section">
     <h2>Screen <span class="card-name" id="card-name"></span></h2>
     <div class="screen-frame">
+      <nav id="menubar" aria-label="Menus" hidden></nav>
       <div id="screen-view" aria-label="Screen: open stacks as windows"></div>
       <div id="engine-state" role="status" aria-live="polite">libreXTalk<span id="build-label"></span> <span id="status">loading</span></div>
     </div>
