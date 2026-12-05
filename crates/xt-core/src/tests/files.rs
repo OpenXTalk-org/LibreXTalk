@@ -632,6 +632,35 @@ fn a_broken_stack_is_not_opened_at_all() {
 }
 
 #[test]
+fn a_stack_file_without_a_name_takes_the_files() {
+    // SFM-8: a HyperCard stack's name is its file name, which the file
+    // doesn't hold. A ".stak" ending, added by archivers, is left out.
+    let mut host = Capture::default();
+    let nameless = |id| PartNode {
+        kind: "stack".to_string(),
+        id,
+        children: vec![PartNode {
+            kind: "card".to_string(),
+            id: id + 1,
+            ..PartNode::default()
+        }],
+        ..PartNode::default()
+    };
+    host.files
+        .insert("old/Home Stack.STAK".to_string(), nameless(10));
+    host.files
+        .insert("old\\Addresses".to_string(), nameless(20));
+    let mut interp = Interpreter::new();
+    interp
+        .run_source(
+            "open stack \"old/Home Stack.STAK\"\nput the short name of this stack\nopen stack \"old\\Addresses\"\nput the short name of this stack",
+            &mut host,
+        )
+        .expect("should run");
+    assert_eq!(host.out, ["Home Stack", "Addresses"]);
+}
+
+#[test]
 fn a_host_without_files_says_so() {
     struct NoFiles;
     impl Host for NoFiles {

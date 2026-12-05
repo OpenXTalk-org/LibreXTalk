@@ -8,8 +8,8 @@
 //!   can diff and a browser can open. See [`html`].
 //! - `.xtstack`, the binary form: planned, not built yet.
 //!
-//! It also reads other xTalks' stacks: OpenXTalk and LiveCode script-only
-//! stacks, and the headers of their binary stacks. See [`oxt`].
+//! It also reads other xTalks' stacks: OpenXTalk and LiveCode stacks (see
+//! [`oxt`]), and Mac HyperCard 2.x stacks through the `xt-mhc-stak` crate.
 //!
 //! The crate does no file access itself. A host reads or writes the bytes
 //! and calls [`encode`] or [`decode`].
@@ -62,13 +62,12 @@ pub fn decode(bytes: &[u8]) -> Result<PartNode, XtError> {
     if oxt::is_script_only(bytes) {
         return oxt::read_script_only(bytes);
     }
+    // Mac HyperCard stacks (MHC-1).
+    if xt_mhc_stak::is_stak(bytes) {
+        return xt_mhc_stak::read(bytes);
+    }
     // Files people try that hold no stack libreXTalk reads, named for what
     // they are.
-    if bytes.get(4..8) == Some(b"STAK") {
-        return Err(XtError::new(
-            "This is a HyperCard stack, which libreXTalk can't open yet",
-        ));
-    }
     if bytes.starts_with(b"\x00\x05\x16\x07") {
         return Err(XtError::new(
             "This file holds a Mac file's extra information (its name usually starts with \"._\"), not a stack: open the file it belongs to",

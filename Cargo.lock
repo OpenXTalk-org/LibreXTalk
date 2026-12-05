@@ -200,11 +200,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "xt-mhc-stak"
+version = "0.0.1"
+dependencies = [
+ "xt-core",
+]
+
+[[package]]
 name = "xt-stackfile"
 version = "0.0.1"
 dependencies = [
  "xt-compress",
  "xt-core",
+ "xt-mhc-stak",
 ]
 
 [[package]]

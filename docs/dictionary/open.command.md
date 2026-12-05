@@ -4,7 +4,7 @@ type: command
 layer: host, object model
 status: built
 synonyms:
-rules: SFM-1 to SFM-6, OXT-1 to OXT-4, STR-1, STR-3, STR-4
+rules: SFM-1 to SFM-8, OXT-1 to OXT-4, MHC-1, MHC-10, STR-1, STR-3, STR-4
 compat: LiveCode
 platforms: all
 ---
@@ -26,7 +26,7 @@ open process <command line> [for [text | binary] read | write | update | neither
 
 Opening a file that is already open goes to that stack, and so does the name of a stack already in memory, a substack included (`open stack "Prefs" of this stack`, the `of` read and set aside) (SFM-7, OBJ-26).
 
-The file's contents decide how it is read, not its name: libreXTalk's own `.xtstack.html`, and OpenXTalk and LiveCode **script-only stacks** (`.livecodescript`, `.oxtscript`), which open with their name and script. OpenXTalk and LiveCode **binary stacks** (`.livecode`, `.oxtstack`, `.rev`) are recognized with their file format version; their cards and controls are read, from format 2700 on (OXT-5, OXT-8). When a stack from another program has something libreXTalk can't keep (a behavior, for now), `the result` lists it after `open stack`; nothing is dropped without a word.
+The file's contents decide how it is read, not its name: libreXTalk's own `.xtstack.html`, and OpenXTalk and LiveCode **script-only stacks** (`.livecodescript`, `.oxtscript`), which open with their name and script. OpenXTalk and LiveCode **binary stacks** (`.livecode`, `.oxtstack`, `.rev`) are recognized with their file format version; their cards and controls are read, from format 2700 on (OXT-5, OXT-8). Mac **HyperCard 2.x stacks** open with their cards in order, backgrounds, buttons, fields and their text, and scripts, with `hcAddressing` on (MHC-1, MHC-10); their pictures and icons are not imported yet. A stack whose file holds no name, as a HyperCard stack's doesn't, takes the file's name, without a `.stak` ending (SFM-8). When a stack from another program has something libreXTalk can't keep (a behavior, for now), `the result` lists it after `open stack`; nothing is dropped without a word.
 
 `open socket to "example.org:80"` connects to a computer on the network (SCK-1); see [`read`](read.command.md).
 

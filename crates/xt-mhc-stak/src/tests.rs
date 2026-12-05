@@ -1,0 +1,735 @@
+//! Tests for the HyperCard import. Stacks are built here byte by byte by a
+//! small writer, ported from HC's test harness (`tests/harnais/origine.c`).
+//! A writer and a reader written together could agree on a wrong belief, so
+//! the writer must satisfy the format's own checksums, which come from
+//! HyperCard and not from us. Real stacks are tried by
+//! `real_stacks_open_when_given`, when a folder of them is named.
+
+use crate::format;
+use xt_core::{Host, Interpreter, PartNode, Pending, Value, XtError};
+
+// ----- the writer -------------------------------------------------------
+
+#[derive(Default)]
+struct W {
+    b: Vec<u8>,
+}
+
+impl W {
+    fn u8(&mut self, v: u8) {
+        self.b.push(v);
+    }
+    fn u16(&mut self, v: u16) {
+        self.b.extend(v.to_be_bytes());
+    }
+    fn u32(&mut self, v: u32) {
+        self.b.extend(v.to_be_bytes());
+    }
+    fn zeros(&mut self, n: usize) {
+        self.b.extend(std::iter::repeat_n(0, n));
+    }
+    fn cstr(&mut self, s: &[u8]) {
+        self.b.extend(s);
+        self.b.push(0);
+    }
+    fn patch32(&mut self, at: usize, v: u32) {
+        self.b[at..at + 4].copy_from_slice(&v.to_be_bytes());
+    }
+    /// Pad to an even length counted from `from`.
+    fn even(&mut self, from: usize) {
+        if (self.b.len() - from) % 2 == 1 {
+            self.u8(0);
+        }
+    }
+    /// A block: header, body, padding to 32 bytes, then its size.
+    fn block(&mut self, kind: &[u8; 4], id: u32, body: impl FnOnce(&mut W, usize)) {
+        let start = self.b.len();
+        self.u32(0);
+        self.b.extend(kind);
+        self.u32(id);
+        self.u32(0);
+        body(self, start);
+        while !(self.b.len() - start).is_multiple_of(32) {
+            self.u8(0);
+        }
+        let size = (self.b.len() - start) as u32;
+        self.patch32(start, size);
+    }
+}
+
+/// A part, as in HC's `pose_part`.
+struct P<'a> {
+    id: u16,
+    button: bool,
+    /// QuickDraw order: top, left, bottom, right.
+    rect: [u16; 4],
+    flags: u16,
+    flags2: u8,
+    style: u8,
+    font: u16,
+    name: &'a [u8],
+    script: Option<&'a [u8]>,
+}
+
+fn part(w: &mut W, p: &P) {
+    let start = w.b.len();
+    w.u16(0);
+    w.u16(p.id);
+    w.u16(if p.button { 0x0100 } else { 0 } | p.flags);
+    for side in p.rect {
+        w.u16(side);
+    }
+    w.u8(p.flags2);
+    w.u8(p.style);
+    w.u16(0); // 0x10 title width or last selected line
+    w.u16(0); // 0x12 icon or first selected line
+    w.u16(if p.button { 1 } else { 0 }); // 0x14 align: center or left
+    w.u16(p.font); // 0x16
+    w.u16(12); // 0x18 text size
+    w.u8(0x01); // 0x1A bold
+    w.u8(0);
+    w.u16(16); // 0x1C line height
+    w.cstr(p.name);
+    if let Some(script) = p.script {
+        w.u8(0);
+        w.cstr(script);
+    }
+    w.even(start);
+    let size = (w.b.len() - start) as u16;
+    w.b[start..start + 2].copy_from_slice(&size.to_be_bytes());
+}
+
+/// A part's plain text: id (negative for this layer's part), size, a zero,
+/// the text.
+fn content(w: &mut W, block: usize, id: i16, text: &[u8]) {
+    w.u16(id as u16);
+    w.u16(text.len() as u16 + 1);
+    w.u8(0);
+    w.b.extend(text);
+    w.even(block);
+}
+
+/// Styled text: the runs' size with its top bit set, the runs, the text.
+fn styled(w: &mut W, block: usize, id: i16, text: &[u8], runs: &[(u16, u16)]) {
+    let runs_size = 2 + 4 * runs.len();
+    w.u16(id as u16);
+    w.u16((runs_size + text.len()) as u16);
+    w.u16(0x8000 | runs_size as u16);
+    for (start, style) in runs {
+        w.u16(*start);
+        w.u16(*style);
+    }
+    w.b.extend(text);
+    w.even(block);
+}
+
+/// A card or background block with its parts and texts.
+fn layer(
+    w: &mut W,
+    card: Option<u32>,
+    id: u32,
+    parts: &[P],
+    contents: impl FnOnce(&mut W, usize) -> u16,
+    name: &[u8],
+    script: &[u8],
+) {
+    let kind = if card.is_some() { b"CARD" } else { b"BKGD" };
+    w.block(kind, id, |w, start| {
+        let mut list = W::default();
+        for p in parts {
+            part(&mut list, p);
+        }
+        w.u32(0); // 0x10 no picture
+        w.u16(0); // 0x14 flags
+        w.u16(0);
+        let counts_at;
+        if let Some(background) = card {
+            w.zeros(8); // 0x18
+            w.u32(0); // 0x20 its page
+            w.u32(background); // 0x24
+            counts_at = w.b.len();
+            w.u16(parts.len() as u16); // 0x28
+            w.u16(50); // 0x2A next part id
+            w.u32(list.b.len() as u32); // 0x2C
+            w.u16(0); // 0x30 contents count, patched
+            w.u32(0); // 0x32
+        } else {
+            w.u32(2); // 0x18 cards
+            w.u32(0);
+            w.u32(0);
+            counts_at = w.b.len();
+            w.u16(parts.len() as u16); // 0x24
+            w.u16(50);
+            w.u32(list.b.len() as u32); // 0x28
+            w.u16(0); // 0x2C contents count, patched
+            w.u32(0); // 0x2E
+        }
+        w.b.extend(&list.b);
+        let count = contents(w, start);
+        w.b[counts_at + 8..counts_at + 10].copy_from_slice(&count.to_be_bytes());
+        w.cstr(name);
+        w.cstr(script);
+    });
+}
+
+/// How a test stack is spoiled.
+#[derive(Default, Clone, Copy)]
+struct Spoil {
+    format: Option<u32>,
+    private: bool,
+    bad_checksum: bool,
+    bad_list: bool,
+}
+
+const LIST: u32 = 4803;
+const PAGE: u32 = 4804;
+/// The card list's order, which is the reverse of the file's, so a reader
+/// that kept the file's order would be seen. 3001 is marked and starts its
+/// background (bits 4 and 6); 3000 has a name (bit 7).
+const ORDER: [(u32, u8); 2] = [(3001, 0x10 | 0x40), (3000, 0x80)];
+
+fn stack_bytes(spoil: Spoil) -> Vec<u8> {
+    let mut w = W::default();
+    // STAK
+    w.block(b"STAK", 0xFFFF_FFFF, |w, _| {
+        w.u32(spoil.format.unwrap_or(10)); // 0x10
+        w.zeros(0x24 - 0x14);
+        w.u32(1); // 0x24 backgrounds
+        w.u32(2000);
+        w.u32(2); // 0x2C cards
+        w.u32(3000);
+        w.u32(LIST); // 0x34
+        w.zeros(0x4C - 0x38);
+        w.u16(if spoil.private { 0x2000 } else { 0 }); // 0x4C
+        w.zeros(0x1B8 - 0x4E);
+        w.u16(342); // 0x1B8 height first
+        w.u16(512);
+        w.zeros(0x600 - 0x1BC);
+        w.cstr(b"on openStack\r  put \"pr\x90t\"\rend openStack");
+    });
+    // The checksum: the 384 numbers up to 0x600 add up to zero; 0x70 is
+    // there for it.
+    let sum = (0..0x600)
+        .step_by(4)
+        .filter(|at| *at != 0x70)
+        .map(|at| u32::from_be_bytes(w.b[at..at + 4].try_into().unwrap()))
+        .fold(0u32, u32::wrapping_add);
+    let fix = 0u32.wrapping_sub(sum) ^ u32::from(spoil.bad_checksum);
+    w.patch32(0x70, fix);
+
+    // LIST and its PAGE, with HyperCard's checksums.
+    let ref_size = 4 + 4 * 4;
+    let page_sum = ORDER
+        .iter()
+        .fold(0u32, |s, (id, _)| s.wrapping_add(*id).rotate_right(3));
+    let list_sum =
+        PAGE.rotate_right(3).wrapping_add(ORDER.len() as u32) ^ u32::from(spoil.bad_list);
+    w.block(b"LIST", LIST, |w, _| {
+        w.u32(1); // 0x10 pages
+        w.u32(0);
+        w.u32(2); // 0x18 cards
+        w.u16(ref_size as u16); // 0x1C
+        w.u16(0);
+        w.u16(4); // 0x20 hash numbers
+        w.u16(0);
+        w.u32(list_sum); // 0x24
+        w.u32(2); // 0x28 cards again
+        w.u32(0);
+        w.u32(PAGE); // 0x30
+        w.u16(2);
+    });
+    w.block(b"PAGE", PAGE, |w, _| {
+        w.u32(LIST);
+        w.u32(page_sum);
+        for (id, flags) in ORDER {
+            w.u32(id);
+            w.u8(flags);
+            w.zeros(ref_size - 5);
+        }
+    });
+
+    // The background: a shared field, a field with each card's text, and
+    // two buttons whose flags differ in every bit that matters.
+    let bg_parts = [
+        P {
+            id: 1,
+            button: false,
+            rect: [10, 20, 30, 120],
+            flags: 0x0008, // sharedText
+            flags2: 0x40,  // showLines
+            style: 7,      // scrolling
+            font: 3,
+            name: b"Shared",
+            script: None,
+        },
+        P {
+            id: 2,
+            button: false,
+            rect: [40, 20, 60, 120],
+            flags: 0x0001 | 0x0004, // lockText; not fixed line height
+            flags2: 0,
+            style: 1,
+            font: 3,
+            name: b"Notes",
+            script: None,
+        },
+        P {
+            id: 3,
+            button: true,
+            rect: [300, 400, 320, 480],
+            flags: 0,
+            flags2: 0x80 | 0x20 | 0x10 | 0x02, // showName, autoHilite, not shared, family 2
+            style: 3,                          // roundRect
+            font: (-16384i16) as u16,          // a negative id: font 16383
+            name: b"Next",
+            script: Some(b"on mouseUp\r  go next\rend mouseUp"),
+        },
+        P {
+            id: 4,
+            button: true,
+            rect: [0, 0, 10, 10],
+            flags: 0x0080 | 0x0001, // not visible, not enabled
+            flags2: 0x40,           // hilite, no showName
+            style: 0,
+            font: 3,
+            name: b"Hidden",
+            script: None,
+        },
+    ];
+    layer(
+        &mut w,
+        None,
+        2000,
+        &bg_parts,
+        |w, block| {
+            content(w, block, -1, b"for all");
+            1
+        },
+        b"Main",
+        b"on openCard\r  pass openCard\rend openCard",
+    );
+
+    // Card 3000 first in the file: a field of its own with accented text,
+    // a button whose script has HyperTalk's MacRoman ≤, styled text, and
+    // its own text for the background's field 2.
+    let card_parts = [
+        P {
+            id: 1,
+            button: false,
+            rect: [100, 10, 140, 200],
+            flags: 0,
+            flags2: 0,
+            style: 0,
+            font: 3,
+            name: b"Title",
+            script: None,
+        },
+        P {
+            id: 2,
+            button: true,
+            rect: [150, 10, 170, 90],
+            flags: 0,
+            flags2: 0x80 | 0x20,
+            style: 6, // radioButton
+            font: 3,
+            name: b"Go",
+            script: Some(b"on mouseUp\r  if 1 \xB2 2 then put \"\x8El\x8Fve\"\rend mouseUp"),
+        },
+        P {
+            id: 3,
+            button: false,
+            rect: [180, 10, 220, 200],
+            flags: 0,
+            flags2: 0,
+            style: 0,
+            font: 3,
+            name: b"Styled",
+            script: None,
+        },
+    ];
+    layer(
+        &mut w,
+        Some(2000),
+        3000,
+        &card_parts,
+        |w, block| {
+            content(w, block, -1, b"\x8El\x8Fve");
+            content(w, block, 2, b"own notes 3000");
+            styled(
+                w,
+                block,
+                -3,
+                b"a\r\nbold",
+                &[(0, 4), (3, 4), (2, 4), (50, 4)],
+            );
+            content(w, block, -99, b"no part");
+            4
+        },
+        b"Atelier",
+        b"",
+    );
+    layer(
+        &mut w,
+        Some(2000),
+        3001,
+        &[],
+        |w, block| {
+            content(w, block, 2, b"own notes 3001");
+            1
+        },
+        b"",
+        b"on openCard\r  put 1\rend openCard",
+    );
+
+    // Fonts: 3 is Geneva, 16383 Chicago (a real stack's high id).
+    w.block(b"FTBL", 6000, |w, start| {
+        w.u32(2);
+        w.u32(0);
+        w.u16(3);
+        w.cstr(b"Geneva");
+        w.even(start);
+        w.u16(16383);
+        w.cstr(b"Chicago");
+        w.even(start);
+    });
+    w.block(b"STBL", 7000, |w, _| {
+        w.u32(1);
+        w.u32(100);
+        w.u32(4); // id
+        w.u32(1);
+        w.u32(0);
+        w.u16(3); // Geneva
+        w.u16(0x0100); // bold, in the high byte
+        w.u16(12);
+        w.zeros(6);
+    });
+    w.block(b"TAIL", 0xFFFF_FFFF, |_, _| {});
+    w.b
+}
+
+// ----- the reader -------------------------------------------------------
+
+fn prop<'a>(node: &'a PartNode, name: &str) -> Option<&'a str> {
+    node.props
+        .iter()
+        .find(|(k, _)| k == name)
+        .map(|(_, v)| v.text())
+}
+
+fn named<'a>(node: &'a PartNode, name: &str) -> &'a PartNode {
+    node.children
+        .iter()
+        .find(|c| prop(c, "name") == Some(name))
+        .unwrap_or_else(|| panic!("no {name}"))
+}
+
+#[test]
+fn mhc_1_the_built_stack_reads() {
+    let bytes = stack_bytes(Spoil::default());
+    assert!(crate::is_stak(&bytes));
+    let stak = format::read(&bytes).expect("reads");
+    // The one note is for the broken style run the stack holds on purpose.
+    assert_eq!(stak.notes, ["Some text style runs were damaged"]);
+    assert_eq!((stak.width, stak.height), (512, 342));
+    assert_eq!(stak.script, "on openStack\n  put \"prêt\"\nend openStack");
+    assert_eq!(
+        stak.fonts,
+        vec![(3, "Geneva".to_string()), (16383, "Chicago".to_string())]
+    );
+    assert_eq!(stak.styles[0].font.as_deref(), Some("Geneva"));
+    assert_eq!(stak.styles[0].style, Some(1));
+}
+
+#[test]
+fn mhc_5_cards_are_in_the_lists_order_and_keep_their_marks() {
+    let stak = format::read(&stack_bytes(Spoil::default())).expect("reads");
+    assert!(stak.order_read);
+    let ids: Vec<i32> = stak.cards.iter().map(|c| c.id).collect();
+    assert_eq!(ids, [3001, 3000]);
+    assert!(stak.cards[0].marked);
+    assert!(!stak.cards[1].marked);
+
+    // A card list whose checksum is wrong: the file's order, and a note.
+    let stak = format::read(&stack_bytes(Spoil {
+        bad_list: true,
+        ..Spoil::default()
+    }))
+    .expect("reads");
+    assert!(!stak.order_read);
+    let ids: Vec<i32> = stak.cards.iter().map(|c| c.id).collect();
+    assert_eq!(ids, [3000, 3001]);
+    assert!(stak.notes[0].contains("card list"));
+}
+
+#[test]
+fn mhc_4_the_header_is_checked() {
+    let stak = format::read(&stack_bytes(Spoil {
+        bad_checksum: true,
+        ..Spoil::default()
+    }))
+    .expect("still reads");
+    assert!(stak.notes[0].contains("checksum"));
+
+    let err = crate::read(&stack_bytes(Spoil {
+        private: true,
+        ..Spoil::default()
+    }))
+    .unwrap_err();
+    assert!(err.message.contains("private access"), "{}", err.message);
+
+    let err = crate::read(&stack_bytes(Spoil {
+        format: Some(8),
+        ..Spoil::default()
+    }))
+    .unwrap_err();
+    assert!(err.message.contains("HyperCard 1.x"), "{}", err.message);
+}
+
+#[test]
+fn mhc_6_flags_are_read_for_each_kind_with_the_inverted_ones_turned_round() {
+    let stak = format::read(&stack_bytes(Spoil::default())).expect("reads");
+    let bg = &stak.backgrounds[0];
+    let [shared, notes, next, hidden] = &bg.parts[..] else {
+        panic!("four parts")
+    };
+    assert!(shared.shared_text && shared.show_lines && shared.fixed_line_height);
+    assert!(notes.lock_text && !notes.fixed_line_height && notes.enabled);
+    assert!(next.show_name && next.auto_hilite && !next.shared_hilite && !next.hilite);
+    assert_eq!(next.family, 2);
+    assert_eq!(next.text_font.as_deref(), Some("Chicago"));
+    assert!(!hidden.visible && !hidden.enabled && hidden.hilite && !hidden.show_name);
+    assert!(hidden.shared_hilite);
+    assert_eq!(next.style, "roundRect");
+    assert_eq!(shared.style, "scrolling");
+}
+
+#[test]
+fn mhc_8_text_and_style_runs() {
+    let stak = format::read(&stack_bytes(Spoil::default())).expect("reads");
+    let card = stak.cards.iter().find(|c| c.id == 3000).unwrap();
+    assert_eq!(card.contents[0].text, "élève");
+    assert!(card.contents[1].of_background);
+    // "a\r\nbold": the run at byte 3 is at character 2; the one at byte 2,
+    // between the return and the line feed, is left out and noted.
+    assert_eq!(card.contents[2].text, "a\nbold");
+    assert_eq!(card.contents[2].runs, vec![(0, 4), (2, 4)]);
+    assert!(stak.notes.iter().any(|n| n.contains("style runs")));
+}
+
+#[test]
+fn mhc_2_damaged_files_are_refused_never_half_read() {
+    let bytes = stack_bytes(Spoil::default());
+    // Every shortened copy, and every byte spoiled in turn: an error or a
+    // stack, never a crash.
+    for n in 0..bytes.len() {
+        let _ = crate::read(&bytes[..n]);
+    }
+    for at in 0..bytes.len() {
+        let mut spoiled = bytes.clone();
+        spoiled[at] ^= 0xFF;
+        let _ = crate::read(&spoiled);
+    }
+    let err = crate::read(&bytes[..bytes.len() - 10]).unwrap_err();
+    assert!(err.message.contains("damaged"), "{}", err.message);
+}
+
+#[test]
+fn mhc_2_a_damaged_block_size_is_repaired_only_when_the_chain_holds() {
+    let mut bytes = stack_bytes(Spoil::default());
+    // The top byte of a block's size, as HC measured on a real stack.
+    let list = (u32::from_be_bytes(bytes[0..4].try_into().unwrap())) as usize;
+    bytes[list] = 0x40;
+    let stak = format::read(&bytes).expect("repaired");
+    assert!(stak.notes.iter().any(|n| n.contains("repaired")));
+    // The same with a byte missing at the end: the chain doesn't hold.
+    bytes.pop();
+    assert!(format::read(&bytes).is_err());
+}
+
+// ----- the stack tree ---------------------------------------------------
+
+#[test]
+fn mhc_10_the_tree_has_backgrounds_cards_and_their_parts() {
+    let tree = crate::read(&stack_bytes(Spoil::default())).expect("reads");
+    assert!(tree.imported);
+    assert_eq!(prop(&tree, "hcaddressing"), Some("true"));
+    assert_eq!(prop(&tree, "rect"), Some("0,0,512,342"));
+    let kinds: Vec<(&str, i64)> = tree
+        .children
+        .iter()
+        .map(|c| (c.kind.as_str(), c.id))
+        .collect();
+    assert_eq!(
+        kinds,
+        [("background", 2000), ("card", 3001), ("card", 3000)]
+    );
+    let bg = &tree.children[0];
+    assert_eq!(prop(bg, "name"), Some("Main"));
+    let shared = named(bg, "Shared");
+    assert_eq!(prop(shared, "text"), Some("for all"));
+    assert_eq!(prop(shared, "sharedtext"), Some("true"));
+    assert_eq!(prop(shared, "rect"), Some("20,10,120,30"));
+    assert_eq!(prop(named(bg, "Notes"), "text"), None);
+    let next = named(bg, "Next");
+    assert_eq!(prop(next, "style"), Some("roundRect"));
+    assert_eq!(prop(next, "sharedhilite"), Some("false"));
+    assert_eq!(prop(next, "family"), Some("2"));
+    assert_eq!(prop(next, "textfont"), Some("Chicago"));
+    assert_eq!(prop(next, "textstyle"), Some("bold"));
+    assert_eq!(next.script, "on mouseUp\n  go next\nend mouseUp");
+    let hidden = named(bg, "Hidden");
+    for (k, v) in [
+        ("visible", "false"),
+        ("enabled", "false"),
+        ("showname", "false"),
+    ] {
+        assert_eq!(prop(hidden, k), Some(v), "{k}");
+    }
+
+    let first = &tree.children[1];
+    assert_eq!(prop(first, "marked"), Some("true"));
+    assert_eq!(first.background, Some(2000));
+    let notes_id = named(bg, "Notes").id;
+    assert_eq!(
+        first.own,
+        vec![(notes_id, "text".to_string(), Value::from("own notes 3001"))]
+    );
+    let atelier = &tree.children[2];
+    assert_eq!(prop(atelier, "name"), Some("Atelier"));
+    assert_eq!(prop(named(atelier, "Title"), "text"), Some("élève"));
+    assert!(named(atelier, "Go").script.contains("1 ≤ 2"));
+}
+
+#[test]
+fn mhc_11_parts_get_ids_unique_in_the_stack_and_losses_are_noted() {
+    let tree = crate::read(&stack_bytes(Spoil::default())).expect("reads");
+    let mut ids = std::collections::HashSet::new();
+    for layer in &tree.children {
+        assert!(ids.insert(layer.id));
+        for part in &layer.children {
+            assert!(ids.insert(part.id), "{} twice", part.id);
+        }
+    }
+    let said = |what: &str| tree.notes.iter().any(|n| n.contains(what));
+    assert!(said("new ids"));
+    assert!(said("Text styles"));
+    assert!(said("no button or field"));
+    assert!(said("same highlight"));
+}
+
+// ----- in the engine ----------------------------------------------------
+
+/// A host that has one file, the stack, and keeps what scripts put.
+struct OneFile {
+    tree: PartNode,
+    out: Vec<String>,
+}
+
+impl Host for OneFile {
+    fn message(&mut self, text: &str) {
+        self.out.push(text.to_string());
+    }
+    fn open_stack(&mut self, _path: &str) -> Pending<Result<PartNode, XtError>> {
+        Pending::Ready(Ok(self.tree.clone()))
+    }
+}
+
+#[test]
+fn mhc_13_the_stack_opens_and_its_scripts_run() {
+    let tree = crate::read(&stack_bytes(Spoil::default())).expect("reads");
+    let mut host = OneFile {
+        tree,
+        out: Vec::new(),
+    };
+    let mut interp = Interpreter::new();
+    let script = r#"
+open stack "Atelier.stak"
+put the number of cards
+put the name of this stack
+put the marked of card 1
+put field "Notes"
+go card "Atelier"
+put field 1
+put card field 1
+put the textFont of bg button "Next"
+send "mouseUp" to card button "Go"
+"#;
+    interp.run_source(script, &mut host).expect("runs");
+    // The stack's openStack and card 3001's openCard, then the puts.
+    // Without a name in the file, the stack takes the file's (SFM-8). As
+    // in HyperCard, `field 1` is a background field (OBJ-30).
+    assert_eq!(
+        host.out,
+        vec![
+            "prêt",
+            "1",
+            "2",
+            "stack \"Atelier\"",
+            "true",
+            "own notes 3001",
+            "for all",
+            "élève",
+            "Chicago",
+            "élève"
+        ],
+        "{:?}",
+        host.out
+    );
+}
+
+/// Real stacks, when `XT_MHC_STACKS` names a folder of them: each must
+/// open with nothing refused. They stay outside the repository, since
+/// most are Apple's or other people's.
+#[test]
+fn real_stacks_open_when_given() {
+    let Ok(dir) = std::env::var("XT_MHC_STACKS") else {
+        return;
+    };
+    let mut count = 0;
+    for path in walk(std::path::Path::new(&dir)) {
+        let Ok(bytes) = std::fs::read(&path) else {
+            continue;
+        };
+        if !crate::is_stak(&bytes) {
+            continue;
+        }
+        let tree =
+            crate::read(&bytes).unwrap_or_else(|e| panic!("{}: {}", path.display(), e.message));
+        let mut host = OneFile {
+            tree: tree.clone(),
+            out: Vec::new(),
+        };
+        let mut interp = Interpreter::new();
+        // Opening runs no script here: open messages are only sent to the
+        // stack being opened, so check it opens and count its cards.
+        interp
+            .run_source(
+                "lock messages\nopen stack \"x\"\nput the number of cards",
+                &mut host,
+            )
+            .unwrap_or_else(|e| panic!("{}: {}", path.display(), e.message));
+        let cards = tree.children.iter().filter(|c| c.kind == "card").count();
+        assert_eq!(
+            host.out.last(),
+            Some(&cards.to_string()),
+            "{}",
+            path.display()
+        );
+        eprintln!("{}: {cards} cards; notes {:?}", path.display(), tree.notes);
+        count += 1;
+    }
+    assert!(count > 0, "no HyperCard stacks in {dir}");
+}
+
+fn walk(dir: &std::path::Path) -> Vec<std::path::PathBuf> {
+    let mut found = Vec::new();
+    for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            found.extend(walk(&path));
+        } else {
+            found.push(path);
+        }
+    }
+    found
+}

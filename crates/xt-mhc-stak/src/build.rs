@@ -1,0 +1,291 @@
+//! Turning what [`crate::format`] read into a libreXTalk stack tree, the
+//! same [`PartNode`] tree the OpenXTalk import makes (MHC-10 to MHC-13).
+//!
+//! HC's `hc_importe.c` does this for HC's own objects; this is written for
+//! libreXTalk's tree, following its choices.
+
+use crate::format::{Content, Layer, Part, Stak};
+use std::collections::HashMap;
+use xt_core::{PartNode, Value};
+
+/// Add a property when it has a value.
+fn set(node: &mut PartNode, name: &str, value: impl Into<String>) {
+    let value = value.into();
+    if !value.is_empty() {
+        node.props.push((name.to_string(), Value::from(value)));
+    }
+}
+
+fn set_true(node: &mut PartNode, name: &str, on: bool) {
+    if on {
+        set(node, name, "true");
+    }
+}
+
+/// QuickDraw's style bits as HyperTalk's text style words.
+pub fn style_words(bits: u8) -> String {
+    const WORDS: [&str; 8] = [
+        "bold",
+        "italic",
+        "underline",
+        "outline",
+        "shadow",
+        "condense",
+        "extend",
+        "group",
+    ];
+    let words: Vec<&str> = (0..8)
+        .filter(|k| bits >> k & 1 == 1)
+        .map(|k| WORDS[k])
+        .collect();
+    if words.is_empty() {
+        "plain".to_string()
+    } else {
+        words.join(",")
+    }
+}
+
+/// The whole stack (MHC-10).
+pub fn stack(stak: Stak) -> PartNode {
+    let mut notes = stak.notes.clone();
+    let mut node = PartNode {
+        kind: "stack".to_string(),
+        // HyperCard stacks have no id; the engine gives one.
+        id: 0,
+        script: stak.script.clone(),
+        imported: true,
+        ..PartNode::default()
+    };
+    // HyperCard's addressing: `field 1` is a card field (OBJ-30).
+    set(&mut node, "hcaddressing", "true");
+    set(
+        &mut node,
+        "rect",
+        format!("0,0,{},{}", stak.width, stak.height),
+    );
+
+    // Buttons and fields get fresh ids: in HyperCard a part's id is unique
+    // only on its card or background, and libreXTalk's ids are unique in
+    // the stack (MHC-11). Cards and backgrounds keep theirs.
+    let mut next_id = stak
+        .cards
+        .iter()
+        .chain(&stak.backgrounds)
+        .map(|layer| i64::from(layer.id))
+        .max()
+        .unwrap_or(0)
+        + 1;
+    // (background id, part id) → the new id, for the cards' own texts.
+    let mut background_parts: HashMap<(i32, i32), i64> = HashMap::new();
+    let mut any_parts = false;
+
+    for background in &stak.backgrounds {
+        let mut bg = layer_node("background", background);
+        for part in &background.parts {
+            let id = next_id;
+            next_id += 1;
+            background_parts.insert((background.id, part.id), id);
+            let mut control = part_node(part, id, true, &mut notes);
+            // A background field's own text is shown only when it is shared;
+            // otherwise each card has its own (OBJ-32).
+            if part.button || part.shared_text {
+                if let Some(text) = text_of(&background.contents, part.id, false) {
+                    set(&mut control, "text", text);
+                }
+            }
+            bg.children.push(control);
+            any_parts = true;
+        }
+        orphan_texts(&background.contents, &background.parts, false, &mut notes);
+        node.children.push(bg);
+    }
+
+    for card in &stak.cards {
+        let mut cd = layer_node("card", card);
+        set_true(&mut cd, "marked", card.marked);
+        if stak.backgrounds.iter().any(|b| b.id == card.background) {
+            cd.background = Some(i64::from(card.background));
+        } else {
+            notes.push("Some cards name a background the stack doesn't have".to_string());
+        }
+        for part in &card.parts {
+            let mut control = part_node(part, next_id, false, &mut notes);
+            next_id += 1;
+            if let Some(text) = text_of(&card.contents, part.id, false) {
+                set(&mut control, "text", text);
+            }
+            cd.children.push(control);
+            any_parts = true;
+        }
+        orphan_texts(&card.contents, &card.parts, false, &mut notes);
+        // The card's own text for its background's fields (OBJ-32).
+        for content in card.contents.iter().filter(|c| c.of_background) {
+            match background_parts.get(&(card.background, content.part)) {
+                Some(id) => {
+                    cd.own
+                        .push((*id, "text".to_string(), Value::from(content.text.clone())))
+                }
+                None => notes.push("Some text belongs to no button or field".to_string()),
+            }
+        }
+        cd.own.sort_by_key(|(id, _, _)| *id);
+        node.children.push(cd);
+    }
+
+    let layers = || stak.cards.iter().chain(&stak.backgrounds);
+    if any_parts {
+        notes.push(
+            "Buttons and fields got new ids, so scripts that find them by id (\"card button id 7\") don't find them yet"
+                .to_string(),
+        );
+    }
+    if layers().any(|l| l.bitmap != 0) {
+        notes.push("Card and background pictures aren't imported yet".to_string());
+    }
+    if layers()
+        .flat_map(|l| &l.contents)
+        .any(|c| !c.runs.is_empty())
+    {
+        notes.push("Text styles in fields aren't kept yet; the text is".to_string());
+    }
+    let mut seen = std::collections::HashSet::new();
+    notes.retain(|n| seen.insert(n.clone()));
+    node.notes = notes;
+    sort_props(&mut node);
+    node
+}
+
+/// A card or background, without its parts.
+fn layer_node(kind: &str, layer: &Layer) -> PartNode {
+    let mut node = PartNode {
+        kind: kind.to_string(),
+        id: i64::from(layer.id),
+        script: layer.script.clone(),
+        ..PartNode::default()
+    };
+    set(&mut node, "name", layer.name.clone());
+    set_true(&mut node, "dontsearch", layer.dont_search);
+    set_true(&mut node, "cantdelete", layer.cant_delete);
+    if !layer.show_pict {
+        set(&mut node, "showpict", "false");
+    }
+    node
+}
+
+/// A button or field (MHC-12). Only what differs from HyperCard's defaults
+/// for a new part is written.
+fn part_node(part: &Part, id: i64, on_background: bool, notes: &mut Vec<String>) -> PartNode {
+    let mut node = PartNode {
+        kind: if part.button { "button" } else { "field" }.to_string(),
+        id,
+        script: part.script.clone(),
+        ..PartNode::default()
+    };
+    set(&mut node, "name", part.name.clone());
+    let [top, left, bottom, right] = part.rect;
+    set(&mut node, "rect", format!("{left},{top},{right},{bottom}"));
+    set(&mut node, "style", part.style);
+    if !part.visible {
+        set(&mut node, "visible", "false");
+    }
+    // TextEdit's alignment: buttons center by default, fields go left.
+    let align = match part.text_align {
+        1 => "center",
+        -1 => "right",
+        _ => "left",
+    };
+    if align != if part.button { "center" } else { "left" } {
+        set(&mut node, "textalign", align);
+    }
+    if let Some(font) = &part.text_font {
+        set(&mut node, "textfont", font.clone());
+    }
+    if part.text_size > 0 {
+        set(&mut node, "textsize", part.text_size.to_string());
+    }
+    if part.text_style != 0 {
+        set(&mut node, "textstyle", style_words(part.text_style));
+    }
+    if part.button {
+        if !part.enabled {
+            set(&mut node, "enabled", "false");
+        }
+        if !part.show_name {
+            set(&mut node, "showname", "false");
+        }
+        set_true(&mut node, "hilite", part.hilite);
+        if !part.auto_hilite {
+            set(&mut node, "autohilite", "false");
+        }
+        // Only a background button can have a highlight for each card.
+        if on_background && !part.shared_hilite {
+            set(&mut node, "sharedhilite", "false");
+            notes.push(
+                "Background buttons that highlight on each card show the same highlight on every card"
+                    .to_string(),
+            );
+        }
+        if part.family != 0 {
+            set(&mut node, "family", part.family.to_string());
+        }
+        if part.icon != 0 {
+            set(&mut node, "icon", part.icon.to_string());
+            notes.push("Button icons aren't imported yet".to_string());
+        }
+        if part.style == "popup" && part.title_width != 0 {
+            set(&mut node, "titlewidth", part.title_width.to_string());
+        }
+    } else {
+        set_true(&mut node, "locktext", part.lock_text);
+        set_true(&mut node, "dontwrap", part.dont_wrap);
+        set_true(&mut node, "dontsearch", part.dont_search);
+        set_true(&mut node, "sharedtext", part.shared_text);
+        set_true(&mut node, "autotab", part.auto_tab);
+        set_true(&mut node, "showlines", part.show_lines);
+        set_true(&mut node, "widemargins", part.wide_margins);
+        set_true(&mut node, "autoselect", part.auto_select);
+        set_true(&mut node, "multiplelines", part.multiple_lines);
+        if part.fixed_line_height {
+            set(&mut node, "fixedlineheight", "true");
+            if part.text_height > 0 {
+                set(&mut node, "textheight", part.text_height.to_string());
+            }
+        }
+        if part.auto_select && part.selected_lines.0 > 0 {
+            notes.push("The selected lines of list fields aren't kept".to_string());
+        }
+    }
+    node
+}
+
+/// The text of a part on its own layer, if it has any.
+fn text_of(contents: &[Content], part: i32, of_background: bool) -> Option<String> {
+    contents
+        .iter()
+        .find(|c| c.part == part && c.of_background == of_background)
+        .map(|c| c.text.clone())
+}
+
+/// Text for a part the layer doesn't have: real stacks hold some (HC found
+/// five in one). Noted, since it can't be kept.
+fn orphan_texts(
+    contents: &[Content],
+    parts: &[Part],
+    of_background: bool,
+    notes: &mut Vec<String>,
+) {
+    let orphan = contents
+        .iter()
+        .filter(|c| c.of_background == of_background)
+        .any(|c| !parts.iter().any(|p| p.id == c.part) && !c.text.is_empty());
+    if orphan {
+        notes.push("Some text belongs to no button or field".to_string());
+    }
+}
+
+fn sort_props(node: &mut PartNode) {
+    node.props.sort_by(|a, b| a.0.cmp(&b.0));
+    for child in &mut node.children {
+        sort_props(child);
+    }
+}
