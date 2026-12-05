@@ -32,6 +32,18 @@ test("a script runs and its output comes back", async () => {
   assert.deepEqual(out, ["hello", "42", "b"]);
 });
 
+test("text put on the clipboard goes to the page for the system's clipboard (CPY-4)", async () => {
+  const { e, out, message } = await engine();
+  const copied = [];
+  await e.runScript('put "hi" into the clipboard\nput " there" after the clipboard\nput the clipboard', {
+    message,
+    copyText: (t) => copied.push(t),
+  });
+  // Only the newest text of a run reaches the page: what the clipboard holds.
+  assert.deepEqual(copied, ["hi there"]);
+  assert.deepEqual(out, ["text"]);
+});
+
 test("reading a chunk that doesn't exist is empty, with a warning (CHK-15, WRN-1)", async () => {
   const { e, out, message } = await engine();
   const warnings = [];

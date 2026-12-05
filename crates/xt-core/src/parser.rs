@@ -1360,11 +1360,20 @@ impl Parser {
         let cond = self.parse_expr();
         self.comma_values = saved;
         let cond = cond?;
-        // `then` may start the next line, as LiveCode allows (CTL-13).
-        if self.is_newline()
-            && matches!(self.tokens.get(self.pos + 1).map(|t| &t.kind), Some(TokenKind::Word(w)) if w.eq_ignore_ascii_case("then"))
-        {
-            self.pos += 1;
+        // `then` may start the next line, as LiveCode allows (CTL-13), even
+        // after comment or empty lines, as HyperCard allows (CTL-19).
+        if self.is_newline() {
+            let mut next = self.pos;
+            while matches!(
+                self.tokens.get(next).map(|t| &t.kind),
+                Some(TokenKind::Newline)
+            ) {
+                next += 1;
+            }
+            if matches!(self.tokens.get(next).map(|t| &t.kind), Some(TokenKind::Word(w)) if w.eq_ignore_ascii_case("then"))
+            {
+                self.pos = next;
+            }
         }
         if !self.is_word("then") {
             return Err(self.err_here("Expected 'then' here"));
@@ -1492,15 +1501,33 @@ impl Parser {
         if self.is_word("if") {
             self.pos += 1;
             let (kind, block) = self.parse_if_tail()?;
+            // `if a then if b then`, a block, and `end if`: the inner `if`
+            // is the block and owns the `end if`, as HyperCard reads it
+            // (CTL-20).
             if block {
-                return Err(
-                    self.err_here("Use the one-line form here, or put this 'if' on its own lines")
-                );
+                self.expect_end_word("if")?;
             }
             return Ok(kind);
         }
-        if self.is_word("repeat") || self.is_word("try") {
-            return Err(self.err_here("A 'repeat' or 'try' block needs its own lines"));
+        // `else repeat until ...`, its lines, and `end repeat`: a repeat
+        // block may start after `then` or `else`, as in HyperCard (CTL-21).
+        if self.is_word("repeat") {
+            self.pos += 1;
+            let kind = self.parse_repeat()?;
+            // `parse_repeat` takes the line break after `end repeat`; a
+            // statement here leaves it for the `if` that holds it.
+            if self.pos > 0
+                && matches!(
+                    self.tokens.get(self.pos - 1).map(|t| &t.kind),
+                    Some(TokenKind::Newline)
+                )
+            {
+                self.pos -= 1;
+            }
+            return Ok(kind);
+        }
+        if self.is_word("try") {
+            return Err(self.err_here("A 'try' block needs its own lines"));
         }
         self.parse_simple()
     }
@@ -1623,6 +1650,36 @@ impl Parser {
                     self.pos += 2;
                     let url = self.parse_primary()?;
                     return Ok(StmtKind::PutUrl { value, url, append });
+                }
+                // `put x into the clipboard`, as HyperCard stacks write it
+                // (CPY-4): the clipboard's text, `the clipboardData["text"]`.
+                if (self.is_word("into") || self.is_word("before") || self.is_word("after"))
+                    && self.is_word_at(1, "the")
+                    && self.is_word_at(2, "clipboard")
+                    && self.is_line_end_at(3)
+                {
+                    let current = || Expr::TheKey {
+                        name: "clipboardData".to_string(),
+                        key: Box::new(Expr::Literal("text".to_string())),
+                    };
+                    let concat = |left, right| Expr::Binary {
+                        op: BinOp::Concat,
+                        left: Box::new(left),
+                        right: Box::new(right),
+                    };
+                    let value = if self.is_word("after") {
+                        concat(current(), value)
+                    } else if self.is_word("before") {
+                        concat(value, current())
+                    } else {
+                        value
+                    };
+                    self.pos += 3;
+                    return Ok(StmtKind::SetTheKey {
+                        prop: "clipboardData".to_string(),
+                        key: Expr::Literal("text".to_string()),
+                        value,
+                    });
                 }
                 // `put tab into the selection`, `put x into the
                 // selectedText` (SEL-6): replaces what is selected.
@@ -5298,6 +5355,7 @@ impl Parser {
                 | "openprocesses"
                 | "sockettimeoutinterval"
                 | "dragdata"
+                | "clipboarddata"
                 | "acceptdrop"
                 | "dragaction"
                 | "dragsource"

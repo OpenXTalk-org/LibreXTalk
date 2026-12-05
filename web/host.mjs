@@ -203,6 +203,12 @@ export class BrowserHost {
     return {
       message: (text) => ui.message(text),
       beep: (times) => ui.beep(times),
+      // `put x into the clipboard` (CPY-4): onto the system's clipboard
+      // too, where the browser allows it (it may need a click first); the
+      // engine keeps its own copy either way.
+      copyText: (text) => {
+        navigator.clipboard?.writeText(text).catch(() => {});
+      },
       // `play` (SND-2): one sound at a time; `done` tells the engine it
       // ended, for `the sound`.
       play: (sound, done) => (ui.play ? ui.play(sound, done) : done()),

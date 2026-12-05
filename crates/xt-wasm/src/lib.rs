@@ -49,6 +49,9 @@ struct WebHost {
     messages: Vec<String>,
     /// How many beeps the script asked for since the last answer (SND-1).
     beeps: u32,
+    /// Text a script put on the clipboard since the last answer (CPY-4),
+    /// for the page to put on the system's clipboard.
+    clipboard_text: Option<String>,
     /// Sounds to start since the last answer (SND-2), as JSON with the
     /// data in base64, and whether to stop the one playing first.
     sounds: Vec<Json>,
@@ -131,6 +134,12 @@ impl Host for WebHost {
 
     fn beep(&mut self, times: u32) {
         self.beeps += times;
+    }
+
+    /// The page puts it on the system's clipboard (CPY-4): `clipboardText`
+    /// in the answer.
+    fn copy_text(&mut self, text: &str) {
+        self.clipboard_text = Some(text.to_string());
     }
 
     /// The page plays it (SND-2): `sounds` in the answer.
@@ -865,6 +874,10 @@ impl Engine {
         let beeps = std::mem::take(&mut self.host.beeps);
         if beeps > 0 {
             fields.push(("beeps", Json::Number(f64::from(beeps))));
+        }
+        // Text for the system's clipboard, if a script put some (CPY-4).
+        if let Some(text) = self.host.clipboard_text.take() {
+            fields.push(("clipboardText", Json::from(text.as_str())));
         }
         // Warnings for the page's console, if any (WRN-1).
         let warnings = std::mem::take(&mut self.host.warnings);

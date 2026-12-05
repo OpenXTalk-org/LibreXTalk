@@ -4,7 +4,7 @@ type: control
 layer: core syntax
 status: built
 synonyms:
-rules: CTL-7
+rules: CTL-7, CTL-13, CTL-19, CTL-20, CTL-21
 compat: HyperCard, LiveCode
 platforms: all
 ---
@@ -30,6 +30,8 @@ end if
 
 The one-line form may have its `else` on the next line, as in HyperTalk.
 
+`then` may start the next line, even after comment lines. As in HyperCard, the statement after `then` or `else` may also be a whole block: an `if` block, which then owns the `end if` (`if a then if b then`, its lines, `end if`), or a `repeat` block (`else repeat ... end repeat`).
+
 ## Examples
 
 ```xtalk
@@ -42,12 +44,22 @@ else
 end if
 if n < 0 then put "negative"
 else put "not negative"
+if n > 1 then if n < 9 then
+  put "one digit"
+end if
+if n is 0 then put "zero"
+else repeat 2 times
+  put "again"
+end repeat
 ```
 
 ```output
 big
 five
 not negative
+one digit
+again
+again
 ```
 
 ## Related

@@ -43,11 +43,17 @@ struct Capture {
     disk: HashMap<String, String>,
     /// Warnings (WRN-1), as `handler|line|message`.
     warnings: Vec<String>,
+    /// Text handed to the system's clipboard (CPY-4).
+    copied_text: Vec<String>,
 }
 
 impl Host for Capture {
     fn message(&mut self, text: &str) {
         self.out.push(text.to_string());
+    }
+
+    fn copy_text(&mut self, text: &str) {
+        self.copied_text.push(text.to_string());
     }
 
     fn warn(&mut self, w: &crate::Warning) {
