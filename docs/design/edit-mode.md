@@ -1,6 +1,6 @@
 # Edit mode (design)
 
-Status: **agreed, 2026-12-04** (maintainer). Steps 1 to 4 of section 5 are built.
+Status: **agreed, 2026-12-04** (maintainer). Steps 1 to 5 of section 5 are built.
 This is step 1 of the new IDE: select, move, and resize controls with the mouse.
 Later steps are the Tools palette, the property inspector with the Geometry pane, and the script editor.
 Sources: OXT-Beyond's Dictionary (`choose`, `tool`, `newTool`, `cantSelect`, `cantModify`, `lockLocation`, `grid`, `gridSize`, `selectionMode`, `selectGroupedControls`, `moveControl`, `resizeControl`, `editMode`, `points`).
@@ -44,7 +44,7 @@ Scripts can still take part, through the messages and properties below.
 | EDM-7 | `the grid` and `the gridSize` (true and 2 at first) apply to the mouse, not to the arrow keys or scripts. |
 | EDM-8 | `lockLocation` stops the mouse from moving or resizing a control. The arrow keys and scripts still can. |
 | EDM-9 | The geometry of a moved or resized control, and of controls attached to it, is worked out again. Otherwise they would jump back when the window is next resized. The other controls keep theirs: `revCacheGeometry` (GEO-4) does the whole card, and would save the wrong distances for a control that is at a limit. |
-| EDM-10 | `undo` takes back the last move, resize, or delete made in edit mode. One step at first. A deleted control comes back with the same id, layer, and text on each card, so scripts that name it by id still work (`paste` gives new ids). |
+| EDM-10 | Delete or Backspace deletes what is selected; each control gets `deleteButton`, `deleteField`, and so on first. `undo` takes back moves, resizes, arrow keys, and deletes made in edit mode, up to 100 steps, and `redo` makes them again (maintainer, 2026-12-04; OXT has one step, and its `redo` is reserved). A deleted control comes back with the same id, layer, and text on each card, so scripts that name it by id still work (`paste` gives new ids). |
 | EDM-11 | The pointer tool needs user level 4 (Authoring), as in HyperCard. Everyone is at 6 unless a host lowers it. |
 | EDM-12 | `set the editMode of <graphic> to polygon` shows a handle at each of `the points`, and dragging one changes them (maintainer, 2026-12-04). It doesn't depend on the tool: the handles work in Browse too, and take the place of the graphic's usual mouse messages. |
 
@@ -69,6 +69,8 @@ With scripted drags in OXT-Beyond, 2026-12-04:
 - An arrow key moves by one pixel, with no message.
 - Shift while resizing keeps the proportions, and Option makes a square. Option while moving drags a copy. Option isn't built.
 - Resizing didn't snap to the grid there, though the Dictionary says it does. Ours follows the Dictionary.
+
+From OXT-Beyond's Dictionary: a second `undo` undoes the first there, and `redo` is reserved and not built. Here `undo` goes back step by step, and `redo` goes forward, as the maintainer asked (2026-12-04). Command-Z sends `undoKey`.
 
 Still to observe: whether `editMode` `polygon` also works on lines and curves, what turns it off, and whether a message is sent after a point moves. The Dictionary doesn't say.
 

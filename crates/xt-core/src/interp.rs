@@ -1127,6 +1127,9 @@ pub struct Interpreter {
     mouse_clicked: bool,
     /// What the person pressed last in edit mode, to drag (EDM-5).
     edit_pressed: Option<ObjId>,
+    /// What `undo` and `redo` take back and make again (EDM-10).
+    undo_steps: Vec<edit::Step>,
+    redo_steps: Vec<edit::Step>,
     /// Where the last click landed in a field's text: the field and the
     /// character, counted from 0 (EVT-5).
     click_char: Option<(ObjId, usize)>,
@@ -1230,6 +1233,8 @@ impl Interpreter {
             mouse_over: None,
             mouse_clicked: false,
             edit_pressed: None,
+            undo_steps: Vec::new(),
+            redo_steps: Vec::new(),
             click_char: None,
             selection: None,
             selection_seq: 0,
@@ -4082,6 +4087,27 @@ impl Interpreter {
                     self.push(value);
                     return Ok(());
                 }
+                // `undo` and `redo` (EDM-10), when no script handles them.
+                if !wants_value && name.eq_ignore_ascii_case("undo") {
+                    self.undo()?;
+                    return Ok(());
+                }
+                if !wants_value && name.eq_ignore_ascii_case("redo") {
+                    self.redo()?;
+                    return Ok(());
+                }
+                if !wants_value && name.eq_ignore_ascii_case("xtSetAside") {
+                    if !self.frames.last().is_some_and(|f| f.handler.trusted) {
+                        return Err(XtError::new(
+                            "xtSetAside can only be used by the standard library",
+                        ));
+                    }
+                    let list = args
+                        .first()
+                        .map(|v| v.text().to_string())
+                        .unwrap_or_default();
+                    return self.set_aside_listed(&list);
+                }
                 // No handler of that name: try the built-in functions.
                 if wants_value && builtins::is_builtin(name) {
                     let rand = self.next_random();
@@ -5743,9 +5769,15 @@ impl Interpreter {
         self.passed_out = None;
         self.last_event = Some((message.to_lowercase(), found));
         if held_back {
-            if message.eq_ignore_ascii_case("arrowKey") {
-                let arrow = args.first().map(|a| a.to_lowercase()).unwrap_or_default();
-                return self.nudge(target, &arrow);
+            match message.to_lowercase().as_str() {
+                "arrowkey" => {
+                    let arrow = args.first().map(|a| a.to_lowercase()).unwrap_or_default();
+                    return self.nudge(target, &arrow);
+                }
+                // EDM-10
+                "backspacekey" | "deletekey" => return self.delete_selected(target),
+                "undokey" => return self.undo().map(|_| ()),
+                _ => {}
             }
             return Ok(());
         }
