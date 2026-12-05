@@ -1712,6 +1712,21 @@ function screenPoint(el, e) {
   return { sx: Math.round(e.clientX - r.left), sy: Math.round(e.clientY - r.top) };
 }
 
+/**
+ * The parts the pointer is in, by reference. A redraw (after a `put`
+ * shows in the message box, MSG-3) puts new elements under the pointer,
+ * and the browser then sends pointerenter again: keeping the parts by
+ * reference sends mouseEnter once per real entry, never in a loop.
+ */
+const pointerInside = new Set();
+
+/** The references of the part at `target` and the parts around it. */
+function refsAround(target) {
+  const refs = new Set();
+  for (let n = target?.closest?.("[data-ref]"); n; n = n.parentElement?.closest("[data-ref]")) refs.add(n.dataset.ref);
+  return refs;
+}
+
 function mouseMessages(el, ref, events) {
   if (!events.pointer) return;
   el.addEventListener("pointerdown", (e) => {
@@ -1727,8 +1742,10 @@ function mouseMessages(el, ref, events) {
     }, 100);
     const done = (up) => {
       clearInterval(timer);
-      const [ux, uy] = cardPoint(el, up);
-      events.pointer(ux, uy, false);
+      // A redraw may have replaced the element: measure the one shown now.
+      const shown = el.isConnected ? el : (el.ownerDocument.querySelector(`[data-ref="${CSS.escape(ref)}"]`) ?? el);
+      const [ux, uy] = cardPoint(shown, up);
+      events.pointer(ux, uy, false, false, screenPoint(shown, up));
       // A handler that changed what is shown (a `put` showing in the
       // message box, MSG-3) redraws the screen between press and release,
       // and a browser sends "click" only when both land on the same
@@ -1745,9 +1762,23 @@ function mouseMessages(el, ref, events) {
     addEventListener("pointerup", done);
     addEventListener("pointercancel", done);
   });
-  el.addEventListener("pointerenter", () => events.send(ref, "mouseEnter"));
-  el.addEventListener("pointerleave", () => events.send(ref, "mouseLeave"));
+  el.addEventListener("pointerenter", () => {
+    if (pointerInside.has(ref)) return;
+    pointerInside.add(ref);
+    events.send(ref, "mouseEnter");
+  });
+  el.addEventListener("pointerleave", () => {
+    if (pointerInside.delete(ref)) events.send(ref, "mouseLeave");
+  });
   el.addEventListener("pointermove", (e) => {
+    // A part left while the screen was redrawn got no pointerleave: its
+    // mouseLeave comes now.
+    const around = refsAround(e.target);
+    for (const left of [...pointerInside]) {
+      if (around.has(left)) continue;
+      pointerInside.delete(left);
+      events.send(left, "mouseLeave");
+    }
     // The innermost part under the pointer says where it is.
     if (e.target.closest("[data-ref]") !== el) return;
     const [x, y] = cardPoint(el, e);
