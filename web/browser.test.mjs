@@ -235,7 +235,14 @@ put ready
   }
   await page.waitFor(`document.querySelectorAll(".xt-point").length === 4`, { what: "four handles" });
   await page.click({ selector: ".xt-button", text: "Show" });
-  await waitForMessage(page, "20,20 60,20 100,20 180,20 false");
+  // Near 60: where the card sits on the page may round the click by a pixel.
+  const added = /^20,20 (5[89]|6[012]),20 100,20 180,20 false$/;
+  await page.waitFor(`(window.xtUi?.puts ?? []).some((m) => ${added}.test(m))`, {
+    what: `a point added on the line (${added})`,
+  }).catch(async (err) => {
+    const shown = await page.waitFor(`JSON.stringify(window.xtUi?.puts ?? [])`, { what: "the messages" });
+    throw new Error(`${err.message}; shown: ${shown}`);
+  });
   // Double-click on the third point: it curves, and the points are empty.
   await page.click('.xt-point[data-index="3"]');
   await page.click('.xt-point[data-index="3"]', { clickCount: 2 });
