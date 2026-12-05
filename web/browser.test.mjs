@@ -147,6 +147,25 @@ put ready
   assert.equal(await page.eval(`document.querySelector("#menubar").getBoundingClientRect().top`), 0);
 });
 
+test("a graphic's points have handles that drag them", { skip }, async () => {
+  // EDM-12: in Browse, whatever the tool; undo takes it back.
+  const page = await pageWith(`
+create graphic "P"
+set the style of graphic "P" to "polygon"
+set the points of graphic "P" to "20,20" & return & "100,20" & return & "60,90"
+set the editMode of graphic "P" to "polygon"
+create button "Show"
+set the rect of button "Show" to "200,20,300,50"
+set the script of button "Show" to "on mouseUp; put the points of graphic 1 into t; replace return with space in t; put t; end mouseUp"
+put ready
+`);
+  await waitForMessage(page, "ready");
+  await page.waitFor(`document.querySelectorAll(".xt-point").length === 3`, { what: "three handles" });
+  await page.drag('.xt-point[data-index="3"]', 20, 10);
+  await page.click({ selector: ".xt-button", text: "Show" });
+  await waitForMessage(page, "20,20 100,20 80,100");
+});
+
 test("a menubar menu opens and its item sends menuPick", { skip }, async () => {
   const page = await pageWith(`
 create menu "Fun"

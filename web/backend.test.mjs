@@ -607,3 +607,15 @@ test("a window's edges and corners resize it, never below the smallest", async (
   assert.deepEqual(resizedRect(c, "nw", 500, 500), { left: 220, top: 160, width: 80, height: 40 });
   assert.deepEqual(resizedRect(c, "e", -500, 0), { left: 100, top: 50, width: 80, height: 150 });
 });
+
+test("a graphic in polygon mode has its points to put handles on", () => {
+  // EDM-12: in card coordinates.
+  const part = (editmode) => ({
+    ref: "graphic id 3 of stack id 1",
+    kind: "graphic",
+    props: { rect: "10,10,60,60", style: "polygon", points: "10,10\n60,10\n\n30,60", editmode },
+  });
+  const [shown] = describeView({ parts: [part("polygon")] }).parts;
+  assert.deepEqual(shown.editPoints, { points: [[10, 10], [60, 10], [30, 60]], left: 10, top: 10 });
+  assert.equal(describeView({ parts: [part("none")] }).parts[0].editPoints, undefined);
+});

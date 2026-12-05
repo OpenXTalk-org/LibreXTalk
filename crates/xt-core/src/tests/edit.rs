@@ -444,3 +444,63 @@ select field "F"
     let back = "undo\nput field \"F\"\ngo to card 1\nput field \"F\"";
     assert_eq!(said(&mut interp, &mut host, back), vec!["two", "one"]);
 }
+
+#[test]
+fn a_graphic_s_points_have_handles_in_polygon_mode() {
+    // EDM-12: in Browse too; points counted from 1, past an empty line
+    // between pieces; the rect fits them; undo and redo.
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    let setup = r#"
+create graphic "P"
+set the style of graphic "P" to "polygon"
+set the points of graphic "P" to "10,10" & return & "50,10" & return & return & "30,40"
+put the editMode of graphic "P"
+"#;
+    interp.run_source(setup, &mut host).unwrap();
+    assert_eq!(host.out, vec!["none"]);
+    let point = |index, x, y| EditEvent::Point {
+        control: "graphic id 3 of stack id 1".to_string(),
+        index,
+        x,
+        y,
+    };
+    let show = "put the points of graphic \"P\"\nput the rect of graphic \"P\"";
+    let said = |interp: &mut Interpreter, host: &mut Capture, src: &str| {
+        host.out.clear();
+        interp.run_source(src, host).unwrap();
+        host.out.join(" | ")
+    };
+    let pull = |interp: &mut Interpreter, host: &mut Capture, event| {
+        let hit = interp.edit_event(CARD_REF, event, false).unwrap();
+        interp.run_to_end(host).unwrap();
+        hit
+    };
+    // Not while its editMode is none.
+    assert!(!pull(&mut interp, &mut host, point(3, 30.0, 60.0)));
+    said(
+        &mut interp,
+        &mut host,
+        "set the editMode of graphic \"P\" to \"Polygon\"",
+    );
+    assert!(pull(&mut interp, &mut host, point(3, 30.4, 60.0)));
+    let moved = "10,10\n50,10\n\n30,60 | 9,9,51,61";
+    assert_eq!(said(&mut interp, &mut host, show), moved);
+    // No such point.
+    assert!(!pull(&mut interp, &mut host, point(4, 0.0, 0.0)));
+    let at_first = "10,10\n50,10\n\n30,40 | 9,9,51,41";
+    assert_eq!(
+        said(&mut interp, &mut host, &format!("undo\n{show}")),
+        at_first
+    );
+    assert_eq!(
+        said(&mut interp, &mut host, &format!("redo\n{show}")),
+        moved
+    );
+    assert_eq!(
+        said(&mut interp, &mut host, "put the editMode of graphic \"P\""),
+        "polygon"
+    );
+    let err = run_err("create graphic \"G\"\nset the editMode of graphic \"G\" to \"bent\"");
+    assert!(err.message.contains("none, polygon"), "{}", err.message);
+}

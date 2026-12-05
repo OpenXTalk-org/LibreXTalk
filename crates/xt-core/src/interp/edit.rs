@@ -29,6 +29,14 @@ pub enum EditEvent {
         dx: f64,
         dy: f64,
     },
+    /// A graphic's point, counted from 1, is dragged to (x, y) (EDM-12).
+    /// It doesn't depend on the tool.
+    Point {
+        control: String,
+        index: usize,
+        x: f64,
+        y: f64,
+    },
 }
 
 /// A control, and its rect before and after a change.
@@ -47,6 +55,8 @@ pub(super) enum Step {
     Deleted(Vec<crate::objects::SetAside>),
     /// Put back by `undo`: `redo` deletes them again.
     PutBack(Vec<ObjId>),
+    /// A graphic's points, before and after a point was dragged.
+    Points(ObjId, String, String),
 }
 
 impl Interpreter {
@@ -192,7 +202,7 @@ impl Interpreter {
                 };
                 vec![(id, from, [l, t, r, b])]
             }
-            EditEvent::Press { .. } | EditEvent::Box { .. } => Vec::new(),
+            EditEvent::Press { .. } | EditEvent::Box { .. } | EditEvent::Point { .. } => Vec::new(),
         }
     }
 
@@ -342,6 +352,10 @@ impl Interpreter {
                 }
                 Step::PutBack(ids)
             }
+            Step::Points(id, before, after) => {
+                self.set_points(id, &before)?;
+                Step::Points(id, before, after)
+            }
             Step::PutBack(_) => return Ok(false),
         };
         self.redo_steps.push(back);
@@ -368,10 +382,66 @@ impl Interpreter {
                 }
                 Step::Deleted(kept)
             }
+            Step::Points(id, before, after) => {
+                self.set_points(id, &after)?;
+                Step::Points(id, before, after)
+            }
             Step::Deleted(_) => return Ok(false),
         };
         self.undo_steps.push(again);
         Ok(true)
+    }
+
+    /// Move a graphic's point, counted from 1, to a place on the card
+    /// (EDM-12). Only while its editMode is polygon. Gives whether it was
+    /// there.
+    fn move_point(
+        &mut self,
+        control: &str,
+        index: usize,
+        (x, y): (f64, f64),
+    ) -> Result<bool, XtError> {
+        let id = self.world.lookup_ref(control)?;
+        let mode = self.world.get_prop(id, "editmode").unwrap_or_default();
+        if !mode.eq_ignore_ascii_case("polygon") {
+            return Ok(false);
+        }
+        let before = self.world.get_prop(id, "points")?;
+        let mut lines: Vec<String> = before.lines().map(str::to_string).collect();
+        // Empty lines divide pieces, and aren't points.
+        let at = lines
+            .iter()
+            .enumerate()
+            .filter(|(_, l)| !l.trim().is_empty())
+            .nth(index.saturating_sub(1))
+            .map(|(i, _)| i);
+        let Some(at) = at.filter(|_| index > 0) else {
+            return Ok(false);
+        };
+        lines[at] = format!("{},{}", format_number(x.round()), format_number(y.round()));
+        let after = lines.join("\n");
+        if after != before {
+            self.set_points(id, &after)?;
+            self.record(Step::Points(id, before, after));
+        }
+        Ok(true)
+    }
+
+    /// Set a graphic's points (the rect fits them, GRC-2), and tell the
+    /// geometry (EDM-9).
+    fn set_points(&mut self, id: ObjId, points: &str) -> Result<(), XtError> {
+        if self.world.get(id).is_none() {
+            return Ok(());
+        }
+        self.world.set_prop(id, "points", points)?;
+        let card = self.world.card_with(id).or(self.world.current_card);
+        let moved = self.world.name_form(id, "long id");
+        if let (Some(card), Some(moved)) = (card, moved) {
+            let depth = self.frames.len();
+            self.send_message_args(card, "xtEdited", vec![Value::from(moved)], true)?;
+            self.run_in_stack(self.world.stack_of(card), depth);
+        }
+        Ok(())
     }
 
     /// `put_rects` on the card the controls are on.
@@ -425,6 +495,15 @@ impl Interpreter {
             return Err(XtError::new("A script is still running"));
         }
         let card = self.world.lookup_ref(card)?;
+        if let EditEvent::Point {
+            control,
+            index,
+            x,
+            y,
+        } = &event
+        {
+            return self.move_point(control, *index, (*x, *y));
+        }
         let stack = self.world.stack_of(card).ok_or_else(object_gone)?;
         // A script may have chosen Browse since the press.
         if !self.is_editing(stack) {
@@ -480,7 +559,7 @@ impl Interpreter {
                 !chosen.is_empty()
             }
             // Done above.
-            EditEvent::Move { .. } | EditEvent::Resize { .. } => false,
+            EditEvent::Move { .. } | EditEvent::Resize { .. } | EditEvent::Point { .. } => false,
         };
         if chosen != before {
             self.selection = None;

@@ -1,6 +1,6 @@
 # Edit mode (design)
 
-Status: **agreed, 2026-12-04** (maintainer). Steps 1 to 5 of section 5 are built.
+Status: **agreed, 2026-12-04** (maintainer). Steps 1 to 6 of section 5 are built (step 6, points, with `docs/design/graphic-paths.md`).
 This is step 1 of the new IDE: select, move, and resize controls with the mouse.
 Later steps are the Tools palette, the property inspector with the Geometry pane, and the script editor.
 Sources: OXT-Beyond's Dictionary (`choose`, `tool`, `newTool`, `cantSelect`, `cantModify`, `lockLocation`, `grid`, `gridSize`, `selectionMode`, `selectGroupedControls`, `moveControl`, `resizeControl`, `editMode`, `points`).
@@ -46,7 +46,7 @@ Scripts can still take part, through the messages and properties below.
 | EDM-9 | The geometry of a moved or resized control, and of controls attached to it, is worked out again. Otherwise they would jump back when the window is next resized. The other controls keep theirs: `revCacheGeometry` (GEO-4) does the whole card, and would save the wrong distances for a control that is at a limit. |
 | EDM-10 | Delete or Backspace deletes what is selected; each control gets `deleteButton`, `deleteField`, and so on first. `undo` takes back moves, resizes, arrow keys, and deletes made in edit mode, up to 100 steps, and `redo` makes them again (maintainer, 2026-12-04; OXT has one step, and its `redo` is reserved). A deleted control comes back with the same id, layer, and text on each card, so scripts that name it by id still work (`paste` gives new ids). |
 | EDM-11 | The pointer tool needs user level 4 (Authoring), as in HyperCard. Everyone is at 6 unless a host lowers it. |
-| EDM-12 | `set the editMode of <graphic> to polygon` shows a handle at each of `the points`, and dragging one changes them (maintainer, 2026-12-04). It doesn't depend on the tool: the handles work in Browse too, and take the place of the graphic's usual mouse messages. |
+| EDM-12 | `set the editMode of <graphic> to polygon` shows a handle at each of `the points`, and dragging one changes them (maintainer, 2026-12-04). It doesn't depend on the tool: the handles work in Browse too, and take the place of the graphic's usual mouse messages. Designed in full, with SVG paths, in `docs/design/graphic-paths.md`. |
 
 ## 5. Building it
 
