@@ -1,0 +1,78 @@
+# Importing Mac HyperCard stacks (MHC)
+
+Status: step 1 built (2026-12-05), in the `xt-mhc-stak` crate.
+Rules MHC-1 to MHC-13 and SFM-8.
+
+## Where it comes from
+
+- The reader is a port of `HC/hc_origine.c` from HC, by Patricia Benedetto and Claude (github.com/cleobuline/hc, commit 2410cab, read 2026-12-05).
+  HC is MIT; its notice, with both authors' names as it asks, is in `crates/xt-mhc-stak/LICENSE-HC`.
+- HC took the format from two independent descriptions: Pierre Lorenzi's HyperCardPreview `StackFormat.md` (MIT) and Andrew Plotkin's `stakread.py` (no license, so facts only).
+  HC checked its reader against the second, and its test writer has to satisfy the format's own checksums.
+- Not taken from HC: `HCicons.m` (Apple's icons, excluded by its license), its `sounds` folder (HyperCard-style names; our rule 3), and `hc_icons.c` (not checked yet).
+- The test writer in `src/tests.rs` is a port of the writer in HC's `tests/harnais/origine.c`.
+
+## The name (maintainer, 2026-12-05)
+
+`xt-mhc-stak`: `mhc` for Mac HyperCard, so Apple IIGS HyperCard (a different format) can come later beside it; `stak` for the Mac file type.
+"HyperCard" is Apple's trademark and stays out of crate names (CLAUDE.md 4, rule 6).
+
+## Rules
+
+- **MHC-1** `xt_stackfile::decode` gives a file whose bytes 4 to 8 are `STAK` to `xt_mhc_stak::read`, which returns the same `PartNode` tree as the other imports, with `imported` set and notes for what it couldn't keep (OXT-4, OXT-6).
+  Only the data fork is read; the resource fork (icons, sounds, color) comes in a later step.
+- **MHC-2** The file is a chain of blocks; each block's size must lead to the next, and the chain must end exactly at the end of the file.
+  A size whose top byte is damaged (HC measured 0x40000400 on a real MAST block) is repaired with its low three bytes only when the chain then ends exactly at the end of the file, and noted.
+  A damaged file is refused whole, never half read; every shortened copy and every spoiled byte of a test stack gives an error or a stack, never a crash.
+- **MHC-3** Text is MacRoman, turned into UTF-8; a return, or a return and line feed, becomes one line break.
+  0xDB is the euro sign, as Python's codec and HC give it (it was `¤` before Mac OS 8.5).
+- **MHC-4** The STAK block gives the card size (height first; zero means 512 by 342) and the stack script (at 0x600).
+  Its checksum (the 32-bit numbers up to 0x600 add up to zero) is checked; a wrong one is noted, not refused.
+  A stack with private access (encrypted) is refused, and so is HyperCard 1.x (format below 9), whose block headers lack four bytes of padding: documented, but not tried on a real 1.x stack yet.
+- **MHC-5** The card order comes from the LIST and PAGE blocks, whose checksums (a 3-bit rotation right between terms) and repeated counts are checked.
+  If they don't check out, the cards keep the file's order, with a note.
+  A card's marked flag is bit 4 of its list entry.
+- **MHC-6** Parts: four flags are inverted (a set bit means not visible, not enabled, not fixed line height, not shared highlight).
+  Bit 0 is "not enabled" for a button but "lock text" for a field, and the four high bits at 0x0E mean `showName`, `hilite`, `autoHilite`, `sharedHilite` for a button but `autoSelect`, `showLines`, `wideMargins`, `multipleLines` for a field; only the part's own kind's are kept.
+  A part's font id can be negative, meaning font -id - 1; names come from the FTBL block.
+- **MHC-7** In HyperCard a part's id is unique only on its card or background; libreXTalk's ids are unique in the stack.
+- **MHC-8** A part's text is plain or styled; styled text has runs (where each starts, and an entry of the STBL block).
+  Runs are kept as character positions; one that starts past the end of its text is dropped without a note (real stacks have them where text was made shorter), one that starts inside a return and line feed is noted.
+- **MHC-9** In a card, a text whose part id is positive belongs to a field of the card's background, and is this card's own text for it.
+- **MHC-10** The tree: backgrounds (kind `background`), then cards in the stack's order, each naming its background; parts in their layer order; `hcAddressing` on, so `field 1` is a background field and `button 1` a card button, as in HyperCard (OBJ-30); the stack's rect is `0,0,width,height`.
+- **MHC-11** Buttons and fields get fresh ids, numbered after the highest card or background id; cards and backgrounds keep theirs.
+  So `card button id 7` doesn't find its button yet; this is noted. See the open question below.
+- **MHC-12** Properties use HyperTalk's names and only what differs from a new HyperCard part is written: `style`, `rect`, `visible`, `enabled`, `showName`, `hilite`, `autoHilite`, `sharedHilite` (background buttons), `family`, `icon`, `titleWidth`, `textAlign`, `textFont`, `textSize`, `textStyle`, and for fields `lockText`, `dontWrap`, `dontSearch`, `sharedText`, `autoTab`, `showLines`, `wideMargins`, `autoSelect`, `multipleLines`, `fixedLineHeight` with `textHeight`.
+  Cards and backgrounds: `name`, `marked`, `dontSearch`, `cantDelete`, `showPict`.
+  Properties the engine doesn't know yet are kept as custom properties, so nothing is lost.
+- **MHC-13** The stack opens in the engine and its scripts run: `openStack` and `openCard` are sent, `field 1` finds a background field, and accented text survives.
+  Scripts that don't compile are kept as text and noted (OXT-6).
+- **SFM-8** (engine) A stack whose file holds no name takes the file's name, without a `.stak` ending; HyperCard stacks keep their name only as the file name.
+
+## Measured on real stacks (2026-12-05)
+
+The maintainer's copies of Apple's *HyperCard 10th Anniversary* (92 cards, 25 backgrounds), *HyperCard Basics 1* (45 cards) and *HyperCard Basics 2* (103 cards), all format 10.
+They stay outside the repository; `XT_MHC_STACKS=folder cargo test -p xt-mhc-stak real_stacks` opens every stack in a folder.
+
+- All three open, and our reading matched HC's own reader line for line (layers, parts, names, rects, styles, visibility, script and text lengths: 2,446 lines), compared with a small C program around `hc_origine.c` in the session's scratch space.
+- Style runs past the end of their text, in the 10th Anniversary stack (MHC-8).
+- The scripts that don't compile yet (about 20 in the 10th Anniversary stack, 4 in each Basics stack) wait on HyperTalk forms the engine lacks: `there is a menu`, `create menu`, `get menu`, `doMenu` with unquoted items, `click at x,y`, `send openCard` without `to`, `sort cards in bkgnd ...`, `speak ... with voice`, `the clipboard`, `find string international`, `else repeat` on one line, words after a handler's name.
+
+## Decided
+
+- **Card and background pictures** (maintainer, 2026-12-05): each becomes an image, layered as HyperCard did: a background's picture at the bottom of its background, shared by its cards, under the background's parts; a card's picture on the card above the background and under the card's parts.
+  Scripts must find them as HyperCard does: they don't count as parts when numbering, and `show card picture`, `hide background picture`, and `showPict` show and hide them.
+  Not built yet (step 3).
+
+## Open
+
+- **Part ids (MHC-11)**: recommended to the maintainer, not yet decided: the import keeps each part's HyperCard id beside its stack-wide id, and with `hcAddressing` on, `button id 7` and `the id of button 1` use the kept id on the current card or background.
+
+## Steps
+
+1. Built: blocks, header, card order, layers, parts, text, fonts, scripts (MHC-1 to MHC-13).
+2. Styled text from the runs and the STBL table.
+3. Card and background pictures: WOBA bitmaps to PNG images, layered as decided above.
+4. MacBinary and the resource fork: `ICON` resources as images with their numbers, so `icon 9831` finds its picture.
+5. Kept part ids (once decided), and the HyperTalk forms listed above.
+Later or never: XCMD/XFCN, color resources, `snd` sounds, patterns, print settings.

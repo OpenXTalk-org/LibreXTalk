@@ -1,0 +1,9 @@
+[package]
+name = "xt-mhc-stak"
+description = "Reads Mac HyperCard 2.x stacks (the STAK file format) into libreXTalk stacks; ported from HC (MIT, see LICENSE-HC)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+xt-core = { path = "../xt-core" }

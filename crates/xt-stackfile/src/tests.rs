@@ -552,7 +552,9 @@ fn repeated_ids_in_an_imported_stack_are_made_unique() {
 #[test]
 fn files_that_are_not_stacks_are_named_for_what_they_are() {
     let says = |bytes: &[u8]| decode(bytes).unwrap_err().message;
-    assert!(says(b"\0\0\x08\0STAK\xFF\xFF").contains("HyperCard"));
+    // A HyperCard stack is read by xt-mhc-stak (MHC-1); a cut-off one is
+    // named as damaged.
+    assert!(says(b"\0\0\x08\0STAK\xFF\xFF\xFF\xFF\0\0\0\0").contains("HyperCard stack is damaged"));
     assert!(says(b"\0\x05\x16\x07\0\x02").contains("extra information"));
     let mut lossy = small_binary_stack(0, &[], &[4]);
     lossy.extend("\u{FFFD}\u{FFFD}".bytes());

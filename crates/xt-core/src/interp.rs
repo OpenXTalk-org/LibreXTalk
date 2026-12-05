@@ -5726,7 +5726,22 @@ impl Interpreter {
         path: String,
         tree: Result<PartNode, XtError>,
     ) -> Result<(), XtError> {
-        let stack = self.add_stack(&tree?)?;
+        let mut tree = tree?;
+        // A stack whose file holds no name takes the file's (SFM-8), as a
+        // HyperCard stack does: its name is its file name.
+        if !tree.props.iter().any(|(k, _)| k == "name") {
+            let file = path.rsplit(['/', '\\']).next().unwrap_or(&path);
+            let cut = file.len().saturating_sub(5);
+            let name = match file.get(cut..) {
+                Some(end) if end.eq_ignore_ascii_case(".stak") => &file[..cut],
+                _ => file,
+            };
+            if !name.is_empty() {
+                tree.props.push(("name".to_string(), Value::from(name)));
+                tree.props.sort_by(|a, b| a.0.cmp(&b.0));
+            }
+        }
+        let stack = self.add_stack(&tree)?;
         self.world.files.insert(stack, path);
         let text = self.world.ref_string(stack).unwrap_or_default();
         self.push(text);

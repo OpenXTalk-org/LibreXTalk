@@ -79,6 +79,12 @@ Consequences: `ObjKind` and the prototype tables in `objects.rs` become data loa
   **Menu modes (MNU-15):** a popup opens at the click, a cascade shows ▸ and opens to its right.
   **More real stacks open (2026-12-03, OXT-12):** windows with a custom shape, palette pictures (kept as PNGs, masks as their transparency), password-protected substacks (left out, the mainstack opens), repeated ids (renumbered), and color palette objects (plain parts).
   Not yet: MetaCard (below 2700), clips, paragraph styles, behaviors, export.
+- **Mac HyperCard stacks (2026-12-05, MHC-1 to MHC-13), crate `xt-mhc-stak`, design in `docs/design/mhc-import.md`:** HyperCard 2.x stacks open: the reader is ported from HC (MIT, notice in `crates/xt-mhc-stak/LICENSE-HC`), and `xt_stackfile::decode` uses it for files with a `STAK` block.
+  Cards in their list's order, backgrounds, buttons and fields with their flags (four inverted, some meaning different things by kind), field text with each card's own text for background fields, fonts, and scripts in MacRoman; `hcAddressing` is on.
+  Parts get fresh ids, since HyperCard's are only unique on their card (MHC-11; how scripts find them by id is an open question for the maintainer).
+  Apple's *HyperCard 10th Anniversary* and *HyperCard Basics 1* and *2* open, and match HC's own reader line for line.
+  Decided (maintainer, 2026-12-05): card and background pictures become images layered as in HyperCard, which don't count as parts.
+  Not yet: styled text, pictures, the resource fork (icons, sounds), HyperCard 1.x, and some HyperTalk forms their scripts use.
 
 ### 5.13 Generic `part`, resource objects, and synonyms (Decided direction)
 
@@ -199,6 +205,7 @@ Details that are now fixed in code and tests:
 
 - Ids are numbered per stack (OBJ-15), so the objects in an opened stack always keep their ids. Only the stack's own id must be unique in the engine: if another open stack has it, the opened stack gets a fresh stack id (SFM-3). This matches HyperCard, LiveCode, and the OXT format.
 - A stack's `filename` is kept outside its properties, so it is not written into the file (SFM-6). `save this stack` reuses it. Opening a file that is already open goes to that stack instead of loading a second copy.
+- A stack whose file holds no name takes the file's name, without a `.stak` ending (SFM-8, 2026-12-05), as a HyperCard stack's name is its file name.
 - A stack opens completely or not at all: a missing background or a script with an error removes it again.
 - In the HTML: attributes in a fixed order (`id`, `xt-background` for a card, `name`, then the rest sorted); a property whose name means something in HTML (`style`, `title`, `hidden`, anything starting with `on`) is written with an `xt-` prefix, so it never becomes CSS or browser script, and a bare one in a hand-edited file is refused (SFH-4); scripts are written verbatim at the left margin inside `<script type="text/x-xtalk">`, or inside an escaped `<template data-xt="script">` if they contain `</script` or `<!--` (SFH-5); a field's text is one `<p>` per line (SFH-6); `<meta name="xt-format" content="1">` versions the form, and newer versions are refused (SFH-9).
   The reader accepts hand edits (any quoting, comments, other HTML elements around the `xt-` ones) and reports mistakes with a line number.

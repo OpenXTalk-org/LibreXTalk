@@ -71,6 +71,8 @@ These came after the first version of this file and change or extend it. Details
     The examples are tests, and a coverage test fails when the engine knows a name the dictionary doesn't (DIC-1 to DIC-3).
     `tools/dictionary.mjs` builds the searchable page published beside the test build.
     It is the start of the formal syntax dictionary; entries are written fresh, never copied from LiveCode's or OXT's dictionaries.
+27. **Mac HyperCard stacks are imported with a reader ported from HC** (maintainer, 2026-12-05): HC (cleobuline/hc) is MIT, so its reader is ported with its notice, in its own crate `xt-mhc-stak` (`mhc` for Mac HyperCard, leaving room for Apple IIGS stacks).
+    Card and background pictures become images layered as in HyperCard, which scripts don't count as parts (5.12, `docs/design/mhc-import.md`).
 
 ---
 

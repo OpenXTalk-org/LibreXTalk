@@ -31,7 +31,7 @@
 | R5 | Substacks (resource-fork-like containers for graphics, sounds, dialogs) and an extension package format. | Planned |
 | R6 | `do <script> as <language>` for foreign languages (JavaScript, Lua, AppleScript, shells). Shells are done; JavaScript in the page is done (JS-1). JavaScript runs in the hosting page in the browser, and `do ... as javascript in control <browser part>` runs it inside a browser part (5.19). | Partly done |
 | R7 | A fused-executable packager for many targets. | Web standalones (STA-1, STA-2) and native web-view apps (STA-3) built; native UI kits later |
-| R8 | Legacy import: HyperCard stacks, resources, WOBA bitmaps, and optionally 68K XCMD/XFCN through emulation. | Planned, later |
+| R8 | Legacy import: HyperCard stacks, resources, WOBA bitmaps, and optionally 68K XCMD/XFCN through emulation. | Started 2026-12-05: HyperCard 2.x stacks open (MHC); pictures, resources, and XCMDs later |
 | R9 | **xTalk Standard Library layer** (section 5.3): immutable but overridable, sitting in the message path just before the engine; may contain native Rust modules next to xTalk source modules. | Decided, not yet built |
 | R10 | Reducibility and separation of concerns as first-class design constraints (section 5.2). | Decided |
 | R11 | Strict and lenient interpreter modes, with protected names and reserved errors (5.7). | Open, under design |

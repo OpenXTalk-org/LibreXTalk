@@ -21,7 +21,7 @@ run() {
 
 if [ "$1" = quick ]; then
   cargo fmt --all
-  run "the tests" cargo test -p xt-core -p xt-stackfile --no-fail-fast
+  run "the tests" cargo test -p xt-core -p xt-stackfile -p xt-mhc-stak --no-fail-fast
   exit
 fi
 run "formatting (cargo fmt --all)" cargo fmt --all -- --check

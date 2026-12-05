@@ -1,0 +1,782 @@
+//! Reading the blocks of a Mac HyperCard 2.x stack file into plain Rust
+//! values (MHC-2 to MHC-9). [`crate::build`] then turns them into a
+//! libreXTalk stack.
+//!
+//! Ported from HC's `hc_origine.c` at commit 2410cab (Patricia Benedetto and
+//! Claude, MIT; see LICENSE-HC). HC took the offsets from two independent
+//! descriptions of the format, Pierre Lorenzi's HyperCardPreview
+//! `StackFormat.md` (MIT) and Andrew Plotkin's `stakread.py`, and checked
+//! its reader against the second. Comments here keep HC's reasons.
+//!
+//! **Never trust a size.** The format's own description warns that a
+//! block's size is sometimes corrupted. A reader that adds up sizes it
+//! hasn't checked reads, from a damaged file, bytes from anywhere, and makes
+//! believable scripts of them: the worst result for old stacks, wrong and
+//! credible. So every read is bounds-checked, and where the format gives a
+//! second way to know where a structure ends, the two are compared.
+//!
+//! The whole file is big-endian, like everything on the 68000 Mac.
+
+use crate::macroman;
+use xt_core::XtError;
+
+/// Every block starts with its size, its type, its id, and four bytes of
+/// padding (HyperCard 2.x; 1.x has no padding).
+const HEADER: usize = 0x10;
+
+/// What the stack's header and blocks hold.
+#[derive(Debug, Default)]
+pub struct Stak {
+    /// 9 or 10 for HyperCard 2.x; below 9 is HyperCard 1.x.
+    pub format: u32,
+    pub width: i32,
+    pub height: i32,
+    pub script: String,
+    /// The fonts the stack names, by their id on the Mac that saved it:
+    /// font ids differed from Mac to Mac, so HyperCard kept the names.
+    pub fonts: Vec<(i32, String)>,
+    /// The text styles field text refers to (the STBL block).
+    pub styles: Vec<TextStyle>,
+    pub backgrounds: Vec<Layer>,
+    /// In the stack's order when the card list could be read and checked.
+    pub cards: Vec<Layer>,
+    /// Whether the card list gave the order (MHC-5).
+    pub order_read: bool,
+    /// Things the reader noticed but read past, for the import's notes.
+    pub notes: Vec<String>,
+}
+
+/// One entry of the style table. `None` means "as the field".
+#[derive(Debug, Clone, PartialEq)]
+pub struct TextStyle {
+    pub id: u32,
+    pub font: Option<String>,
+    /// QuickDraw's style bits: 1 bold, 2 italic, 4 underline, 8 outline,
+    /// 16 shadow, 32 condense, 64 extend, 128 group.
+    pub style: Option<u8>,
+    pub size: Option<i32>,
+}
+
+/// A card or a background: the two blocks differ only in their header.
+#[derive(Debug, Default)]
+pub struct Layer {
+    pub id: i32,
+    /// For a card: the id of its background.
+    pub background: i32,
+    pub name: String,
+    pub script: String,
+    pub dont_search: bool,
+    pub cant_delete: bool,
+    pub show_pict: bool,
+    /// The id of its picture's BMAP block, or 0 when it has none.
+    pub bitmap: i32,
+    /// For a card, from the card list.
+    pub marked: bool,
+    /// Buttons and fields, back to front.
+    pub parts: Vec<Part>,
+    pub contents: Vec<Content>,
+}
+
+/// A button or field.
+#[derive(Debug, Default)]
+pub struct Part {
+    /// Unique only on its card or background (MHC-7).
+    pub id: i32,
+    pub button: bool,
+    /// QuickDraw order: top, left, bottom, right.
+    pub rect: [i32; 4],
+    pub name: String,
+    pub script: String,
+    /// The flags with the inverted ones already turned round (MHC-6).
+    pub visible: bool,
+    pub enabled: bool,
+    pub lock_text: bool,
+    pub dont_wrap: bool,
+    pub dont_search: bool,
+    pub shared_text: bool,
+    pub fixed_line_height: bool,
+    pub auto_tab: bool,
+    pub show_name: bool,
+    pub hilite: bool,
+    pub auto_hilite: bool,
+    pub shared_hilite: bool,
+    pub auto_select: bool,
+    pub show_lines: bool,
+    pub wide_margins: bool,
+    pub multiple_lines: bool,
+    /// The radio button family, 0 for none.
+    pub family: u8,
+    /// The style's name as HyperTalk writes it.
+    pub style: &'static str,
+    /// For a button: its pop-up title width and icon.
+    pub title_width: i32,
+    pub icon: i32,
+    /// For a field: its selected lines (first, last), for list fields.
+    pub selected_lines: (i32, i32),
+    /// TextEdit's values: 0 left, 1 center, -1 right.
+    pub text_align: i32,
+    pub text_font: Option<String>,
+    pub text_size: i32,
+    pub text_style: u8,
+    pub text_height: i32,
+}
+
+/// The text of a part on one card or background.
+#[derive(Debug, Default)]
+pub struct Content {
+    /// The part's id.
+    pub part: i32,
+    /// In a card: the text of a field of the card's background, which this
+    /// card holds for itself. Otherwise the part is on this layer.
+    pub of_background: bool,
+    pub text: String,
+    /// Style runs: where each starts in `text`, in characters, and its id in
+    /// the style table. A run whose start falls inside a character is left
+    /// out (MHC-8).
+    pub runs: Vec<(usize, u32)>,
+}
+
+/// The twelve part styles, in the format's order.
+const STYLES: [&str; 12] = [
+    "transparent",
+    "opaque",
+    "rectangle",
+    "roundRect",
+    "shadow",
+    "checkBox",
+    "radioButton",
+    "scrolling",
+    "standard",
+    "default",
+    "oval",
+    "popup",
+];
+
+/// A bounds-checked view of the file. A read past the end gives zero and
+/// remembers it, so a run of reads can be checked once at the end, without
+/// any doubtful value having been used to go further.
+struct View<'a> {
+    bytes: &'a [u8],
+    over: bool,
+}
+
+impl View<'_> {
+    fn u8(&mut self, at: usize) -> u8 {
+        match self.bytes.get(at) {
+            Some(b) => *b,
+            None => {
+                self.over = true;
+                0
+            }
+        }
+    }
+    fn u16(&mut self, at: usize) -> u16 {
+        u16::from(self.u8(at)) << 8 | u16::from(self.u8(at + 1))
+    }
+    fn i16(&mut self, at: usize) -> i32 {
+        i32::from(self.u16(at) as i16)
+    }
+    fn u32(&mut self, at: usize) -> u32 {
+        u32::from(self.u16(at)) << 16 | u32::from(self.u16(at + 2))
+    }
+    fn i32(&mut self, at: usize) -> i32 {
+        self.u32(at) as i32
+    }
+    /// The length of the zero-ended string at `at`, if its zero is before
+    /// `end`. A string with no end is a broken structure: everything after
+    /// it in the block (a card's script) can't be found.
+    fn c_len(&self, at: usize, end: usize) -> Option<usize> {
+        let end = end.min(self.bytes.len());
+        let slice = self.bytes.get(at..end)?;
+        slice.iter().position(|b| *b == 0)
+    }
+    /// MacRoman bytes from `at` to `end` as text.
+    fn text(&self, at: usize, end: usize) -> String {
+        self.bytes
+            .get(at..end)
+            .map(macroman::to_text)
+            .unwrap_or_default()
+    }
+    /// Text from `at` up to its first zero, or `end`. A script stops at its
+    /// first zero, since parts often end in padding.
+    fn text_to_zero(&self, at: usize, end: usize) -> String {
+        let end = end.min(self.bytes.len());
+        let stop = self
+            .bytes
+            .get(at..end)
+            .and_then(|s| s.iter().position(|b| *b == 0))
+            .map_or(end, |n| at + n);
+        self.text(at, stop)
+    }
+}
+
+/// One block of the file.
+#[derive(Debug, Clone)]
+struct Block {
+    kind: [u8; 4],
+    id: i32,
+    at: usize,
+    size: usize,
+}
+
+impl Block {
+    fn end(&self) -> usize {
+        self.at + self.size
+    }
+}
+
+fn broken(what: &str, at: usize) -> XtError {
+    XtError::new(format!(
+        "This HyperCard stack is damaged: {what} (at byte {at:#x}). Nothing was opened rather than open part of it"
+    ))
+}
+
+/// Does the file start with a STAK block?
+pub fn is_stak(bytes: &[u8]) -> bool {
+    bytes.len() >= HEADER && bytes.get(4..8) == Some(b"STAK")
+}
+
+/// Read a whole stack (MHC-2).
+pub fn read(bytes: &[u8]) -> Result<Stak, XtError> {
+    let mut v = View { bytes, over: false };
+    let mut stak = Stak::default();
+    let blocks = census(&mut v, &mut stak.notes)?;
+    let Some(first) = blocks.first().filter(|b| &b.kind == b"STAK") else {
+        return Err(broken("the first block is not STAK", 0));
+    };
+    read_header(&mut v, first, &mut stak)?;
+    read_fonts(&mut v, &blocks, &mut stak);
+    read_styles(&mut v, &blocks, &mut stak);
+    let card_count = v.u32(0x2C) as usize;
+    let background_count = v.u32(0x24) as usize;
+    // There can't be more cards than blocks: each card has its own. So a
+    // damaged count is bounded by the census, which comes from the whole
+    // file and not from one number.
+    if card_count > blocks.len() || background_count > blocks.len() {
+        return Err(broken("more cards or backgrounds than blocks", 0x24));
+    }
+    let order = card_order(&mut v, &blocks, card_count);
+    if order.is_none() && blocks.iter().any(|b| &b.kind == b"LIST") {
+        stak.notes.push(
+            "The stack's card list didn't check out, so its cards are in the order of the file"
+                .to_string(),
+        );
+    }
+    for block in &blocks {
+        let card = &block.kind == b"CARD";
+        if !card && &block.kind != b"BKGD" {
+            continue;
+        }
+        // Its notes go aside first: `stak` is lent to it for the fonts.
+        let mut notes = Vec::new();
+        let layer = read_layer(&mut v, block, card, &stak, &mut notes)?;
+        stak.notes.append(&mut notes);
+        if card {
+            stak.cards.push(layer);
+        } else {
+            stak.backgrounds.push(layer);
+        }
+    }
+    if stak.cards.len() != card_count || stak.backgrounds.len() != background_count {
+        stak.notes.push(format!(
+            "The stack says it has {card_count} cards and {background_count} backgrounds, but holds {} and {}",
+            stak.cards.len(),
+            stak.backgrounds.len()
+        ));
+    }
+    if let Some(order) = order {
+        place_cards(&mut stak, &order);
+    }
+    if v.over {
+        return Err(broken("a read went past the end of the file", bytes.len()));
+    }
+    Ok(stak)
+}
+
+/// List the blocks (MHC-2). Each block's size must lead to the next, and the
+/// chain must end exactly at the end of the file.
+fn census(v: &mut View, notes: &mut Vec<String>) -> Result<Vec<Block>, XtError> {
+    let n = v.bytes.len();
+    let mut blocks = Vec::new();
+    let mut at = 0;
+    let mut repaired = None;
+    while at + HEADER <= n {
+        let raw = v.u32(at) as usize;
+        let mut size = raw;
+        if size < HEADER || size > n - at {
+            // The size field is sometimes damaged, and the format's
+            // description says so. Measured by HC on a real stack: a MAST
+            // block's size was 0x40000400, whose low three bytes give a
+            // believable 1024. So the top byte is dropped, but only where
+            // the size is broken, and only believed if the chain then ends
+            // exactly at the end of the file (checked below).
+            let masked = raw & 0x00FF_FFFF;
+            if masked >= HEADER && masked <= n - at {
+                repaired.get_or_insert(at);
+                size = masked;
+            } else {
+                return Err(broken("a block's size is impossible", at));
+            }
+        }
+        let mut kind = [0; 4];
+        kind.copy_from_slice(&v.bytes[at + 4..at + 8]);
+        blocks.push(Block {
+            kind,
+            id: v.i32(at + 8),
+            at,
+            size,
+        });
+        at += size;
+    }
+    if let Some(first) = repaired {
+        if at != n {
+            return Err(broken(
+                "a block's size is impossible, and repairing it doesn't lead to the end of the file",
+                first,
+            ));
+        }
+        notes.push("A damaged block size in the stack was repaired".to_string());
+    }
+    Ok(blocks)
+}
+
+/// The STAK block: the stack's size, its checksum, and its script (MHC-4).
+fn read_header(v: &mut View, stak_block: &Block, stak: &mut Stak) -> Result<(), XtError> {
+    stak.format = v.u32(0x10);
+    // QuickDraw: height first. Zero means the classic 512 by 342.
+    let (height, width) = (v.u16(0x1B8), v.u16(0x1BA));
+    stak.height = if height == 0 { 342 } else { i32::from(height) };
+    stak.width = if width == 0 { 512 } else { i32::from(width) };
+    // The checksum: the 384 big-endian 32-bit numbers from 0 to 0x600 add
+    // up to zero. The one check that comes wholly from outside this reader.
+    if stak_block.size >= 0x600 {
+        let sum = (0..0x600)
+            .step_by(4)
+            .fold(0u32, |sum, at| sum.wrapping_add(v.u32(at)));
+        if sum != 0 {
+            stak.notes.push(
+                "The stack's header checksum is wrong, so the file may be damaged".to_string(),
+            );
+        }
+    }
+    // The stack's script is at a fixed place, after the patterns and the
+    // free block table.
+    if stak_block.size > 0x600 {
+        stak.script = v.text_to_zero(0x600, stak_block.end());
+    }
+    // A stack with private access has its blocks encrypted.
+    if v.u16(0x4C) & 0x2000 != 0 {
+        return Err(XtError::new(
+            "This HyperCard stack has private access: its contents are encrypted, so it can't be opened",
+        ));
+    }
+    // HyperCard 1.x block headers have no padding, so everything in its
+    // card and background blocks sits four bytes earlier. That is
+    // documented but not yet tried on a real 1.x stack (MHC-4).
+    if stak.format < 9 {
+        return Err(XtError::new(format!(
+            "This is a HyperCard 1.x stack (format {}), which libreXTalk can't open yet: open it in HyperCard 2 and save it to convert it",
+            stak.format
+        )));
+    }
+    Ok(())
+}
+
+/// The FTBL block: font names by id. Optional: a stack that never changed
+/// a font has none.
+fn read_fonts(v: &mut View, blocks: &[Block], stak: &mut Stak) {
+    let Some(block) = blocks.iter().find(|b| &b.kind == b"FTBL") else {
+        return;
+    };
+    let count = v.u32(block.at + 0x10) as usize;
+    // An entry is at least three bytes (an id and an empty name), so the
+    // block's size bounds their number without trusting the count.
+    if count > block.size / 3 {
+        stak.notes
+            .push("The stack's font table is damaged, so fonts weren't kept".to_string());
+        return;
+    }
+    let mut at = block.at + 0x18;
+    for _ in 0..count {
+        let Some(len) = v.c_len(at + 2, block.end()) else {
+            stak.notes
+                .push("Some of the stack's font names were damaged and weren't kept".to_string());
+            return;
+        };
+        let id = v.i16(at);
+        stak.fonts.push((id, v.text(at + 2, at + 2 + len)));
+        at += 2 + len + 1;
+        // Entries are aligned to two bytes from the block's start.
+        if (at - block.at) % 2 == 1 {
+            at += 1;
+        }
+    }
+}
+
+/// A font's name by its id in a part. A negative id in a part means the
+/// font -id - 1 (the format's description).
+fn font_name(stak: &Stak, id: i32) -> Option<String> {
+    let id = if id < 0 { -id - 1 } else { id };
+    stak.fonts
+        .iter()
+        .find(|(fid, _)| *fid == id)
+        .map(|(_, name)| name.clone())
+}
+
+/// The STBL block: the styles that style runs point to. Each is a Mac
+/// TextEdit record of 24 bytes, of which three fields are used: the font,
+/// the style, and the size; -1 means "as the field".
+fn read_styles(v: &mut View, blocks: &[Block], stak: &mut Stak) {
+    let Some(block) = blocks.iter().find(|b| &b.kind == b"STBL") else {
+        return;
+    };
+    let count = v.u32(block.at + 0x10) as usize;
+    if count > block.size / 24 {
+        stak.notes
+            .push("The stack's style table is damaged, so text styles weren't kept".to_string());
+        return;
+    }
+    for k in 0..count {
+        let at = block.at + 0x18 + 24 * k;
+        if at + 24 > block.end() {
+            break;
+        }
+        let font = v.i16(at + 0x0C);
+        let style = v.i16(at + 0x0E);
+        let size = v.i16(at + 0x10);
+        // Only the part rule turns a negative font id into another font;
+        // for a style, every negative means "as the field".
+        let font = if font < 0 {
+            None
+        } else {
+            font_name(stak, font)
+        };
+        stak.styles.push(TextStyle {
+            id: v.u32(at),
+            font,
+            // QuickDraw's style byte, in the high byte of the word.
+            style: (style != -1).then_some((style >> 8) as u8),
+            size: (size >= 0).then_some(size),
+        });
+    }
+}
+
+/// The card order from the LIST block and its PAGE blocks, with their
+/// checksums (MHC-5): (card id, its flags byte). `None` when there is no
+/// list or it doesn't check out; the file's order is used then.
+fn card_order(v: &mut View, blocks: &[Block], card_count: usize) -> Option<Vec<(i32, u8)>> {
+    let list = blocks.iter().find(|b| &b.kind == b"LIST")?.at;
+    let pages = v.u32(list + 0x10) as usize;
+    let total = v.u32(list + 0x18) as usize;
+    let ref_size = usize::from(v.u16(list + 0x1C));
+    let hashes = usize::from(v.u16(list + 0x20));
+    let expected = v.u32(list + 0x24);
+    // The card count is written twice, and must be the stack's.
+    let total_again = v.u32(list + 0x28) as usize;
+    if v.over || total != total_again || total != card_count {
+        return None;
+    }
+    if ref_size < 4 || ref_size != 4 + 4 * hashes || pages > blocks.len() {
+        return None;
+    }
+    // The checksums come from HyperCard's own code: a 3-bit rotation to the
+    // right between terms.
+    let mut sum = 0u32;
+    for p in 0..pages {
+        let at = list + 0x30 + 6 * p;
+        sum = sum.wrapping_add(v.u32(at)).rotate_right(3);
+        sum = sum.wrapping_add(u32::from(v.u16(at + 4)));
+    }
+    if v.over || sum != expected {
+        return None;
+    }
+    let mut order = Vec::with_capacity(total);
+    for p in 0..pages {
+        let at = list + 0x30 + 6 * p;
+        let page_id = v.i32(at);
+        let count = usize::from(v.u16(at + 4));
+        let page = blocks
+            .iter()
+            .find(|b| &b.kind == b"PAGE" && b.id == page_id)?
+            .at;
+        let expected = v.u32(page + 0x14);
+        let mut sum = 0u32;
+        for k in 0..count {
+            let at = page + 0x18 + k * ref_size;
+            sum = sum.wrapping_add(v.u32(at)).rotate_right(3);
+            order.push((v.i32(at), v.u8(at + 4)));
+        }
+        if v.over || sum != expected {
+            return None;
+        }
+    }
+    (order.len() == total).then_some(order)
+}
+
+/// Put the cards in the list's order, and mark the marked ones. A card the
+/// list doesn't name goes at the end, and is noted.
+fn place_cards(stak: &mut Stak, order: &[(i32, u8)]) {
+    let mut cards = std::mem::take(&mut stak.cards);
+    let mut placed = Vec::with_capacity(cards.len());
+    for (id, flags) in order {
+        if let Some(i) = cards.iter().position(|c| c.id == *id) {
+            let mut card = cards.remove(i);
+            // Measured by HC on a real stack: bit 7 is set for the one card
+            // with a name, bit 6 for the first card of each background.
+            // Bit 4, marked, follows the same numbering.
+            card.marked = flags & 0x10 != 0;
+            // Two sources for one fact: the list says whether the card has a
+            // name, and the card holds the name. If they disagree, the
+            // wrong reference was matched with the wrong card.
+            if (flags & 0x80 != 0) != !card.name.is_empty() {
+                stak.notes.push(
+                    "The card list and the cards disagree about which cards have names".to_string(),
+                );
+            }
+            placed.push(card);
+        }
+    }
+    if !cards.is_empty() {
+        stak.notes.push(format!(
+            "{} card(s) the card list doesn't name were put at the end",
+            cards.len()
+        ));
+        placed.append(&mut cards);
+    }
+    stak.order_read = true;
+    stak.cards = placed;
+}
+
+/// A CARD or BKGD block (MHC-6).
+fn read_layer(
+    v: &mut View,
+    block: &Block,
+    card: bool,
+    stak: &Stak,
+    notes: &mut Vec<String>,
+) -> Result<Layer, XtError> {
+    let at = block.at;
+    let flags = v.u16(at + 0x14);
+    let mut layer = Layer {
+        id: block.id,
+        bitmap: v.i32(at + 0x10),
+        dont_search: flags & 0x0800 != 0,
+        cant_delete: flags & 0x4000 != 0,
+        // Inverted in the file: "not show pict".
+        show_pict: flags & 0x2000 == 0,
+        ..Layer::default()
+    };
+    // Where the part list's count, size, and the contents' count are, and
+    // where the parts start. Only the header differs between the two.
+    let (count_at, size_at, contents_at, parts_at) = if card {
+        layer.background = v.i32(at + 0x24);
+        (0x28, 0x2C, 0x30, 0x36)
+    } else {
+        (0x24, 0x28, 0x2C, 0x32)
+    };
+    let part_count = usize::from(v.u16(at + count_at));
+    let list_size = v.u32(at + size_at) as usize;
+    let content_count = usize::from(v.u16(at + contents_at));
+    // Written so a huge damaged size can't overflow on a 32-bit machine.
+    if at + parts_at > block.end() || list_size > block.end() - at - parts_at {
+        return Err(broken("a part list is longer than its block", at));
+    }
+    let mut p = at + parts_at;
+    for _ in 0..part_count {
+        let (part, size) = read_part(v, p, block.end(), stak, notes)?;
+        layer.parts.push(part);
+        p += size;
+    }
+    // The check: going part by part must land exactly where the list's
+    // size says it ends. Two independent ways to the same boundary.
+    if p != at + parts_at + list_size {
+        return Err(broken("the part list doesn't end where its size says", p));
+    }
+    for _ in 0..content_count {
+        p = read_content(v, p, block, &mut layer.contents, notes)?;
+    }
+    let Some(len) = v.c_len(p, block.end()) else {
+        return Err(broken("a card or background name has no end", p));
+    };
+    layer.name = v.text(p, p + len);
+    layer.script = v.text_to_zero(p + len + 1, block.end());
+    if v.over {
+        return Err(broken("a read went past the end of its block", at));
+    }
+    Ok(layer)
+}
+
+/// One part, and its size in the file.
+fn read_part(
+    v: &mut View,
+    p: usize,
+    block_end: usize,
+    stak: &Stak,
+    notes: &mut Vec<String>,
+) -> Result<(Part, usize), XtError> {
+    let size = usize::from(v.u16(p));
+    // A part of size zero would loop for ever, and one shorter than its own
+    // header has no name.
+    if size < 0x1F || p + size > block_end {
+        return Err(broken("a part's size is impossible", p));
+    }
+    let flags = v.u16(p + 0x04);
+    let flags2 = v.u8(p + 0x0E);
+    let style_byte = v.u8(p + 0x0F);
+    let button = flags & 0x0100 != 0;
+    let mut part = Part {
+        id: i32::from(v.u16(p + 0x02)),
+        button,
+        // A QuickDraw rect: four signed numbers.
+        rect: [v.i16(p + 6), v.i16(p + 8), v.i16(p + 10), v.i16(p + 12)],
+        // The inverted flags: a set bit means false (MHC-6).
+        visible: flags & 0x0080 == 0,
+        fixed_line_height: flags & 0x0004 == 0,
+        dont_wrap: flags & 0x0020 != 0,
+        dont_search: flags & 0x0010 != 0,
+        shared_text: flags & 0x0008 != 0,
+        auto_tab: flags & 0x0002 != 0,
+        family: flags2 & 0x0F,
+        style: STYLES
+            .get(usize::from(style_byte))
+            .copied()
+            .unwrap_or("transparent"),
+        text_align: v.i16(p + 0x14),
+        text_font: font_name(stak, v.i16(p + 0x16)),
+        text_size: i32::from(v.u16(p + 0x18)),
+        text_style: v.u8(p + 0x1A),
+        text_height: i32::from(v.u16(p + 0x1C)),
+        ..Part::default()
+    };
+    if usize::from(style_byte) >= STYLES.len() || !style_fits(style_byte, button) {
+        notes.push("Some parts have a style that doesn't fit their kind".to_string());
+    }
+    // Bit 0 means "not enabled" for a button (inverted) but "lock text" for
+    // a field. And the four high bits at 0xE mean different things for the
+    // two kinds; only the right kind's are kept, since mixing them would
+    // give believable, wrong properties.
+    if button {
+        part.enabled = flags & 0x0001 == 0;
+        part.show_name = flags2 & 0x80 != 0;
+        part.hilite = flags2 & 0x40 != 0;
+        part.auto_hilite = flags2 & 0x20 != 0;
+        part.shared_hilite = flags2 & 0x10 == 0;
+        part.title_width = i32::from(v.u16(p + 0x10));
+        part.icon = v.i16(p + 0x12);
+    } else {
+        part.enabled = true;
+        part.lock_text = flags & 0x0001 != 0;
+        part.auto_select = flags2 & 0x80 != 0;
+        part.show_lines = flags2 & 0x40 != 0;
+        part.wide_margins = flags2 & 0x20 != 0;
+        part.multiple_lines = flags2 & 0x10 != 0;
+        part.selected_lines = (v.i16(p + 0x12), i32::from(v.u16(p + 0x10)));
+    }
+    let Some(len) = v.c_len(p + 0x1E, p + size) else {
+        return Err(broken("a part's name has no end", p + 0x1E));
+    };
+    part.name = v.text(p + 0x1E, p + 0x1E + len);
+    // After the name: nothing if the part has no script, else a zero and
+    // the script. A script whose first byte is zero is an AppleScript (OSA)
+    // script, run by the system and not by HyperCard: it reads as empty.
+    let after = p + 0x1E + len + 1;
+    if after < p + size {
+        if v.u8(after) == 0 {
+            part.script = v.text_to_zero(after + 1, p + size);
+        } else {
+            notes.push("Some part scripts couldn't be read".to_string());
+        }
+    }
+    Ok((part, size))
+}
+
+/// Some styles belong to one kind only: a scrolling button, or a checkbox
+/// field, would mean the wrong byte was read.
+fn style_fits(style: u8, button: bool) -> bool {
+    match style {
+        3 | 5 | 6 | 8 | 9 | 10 | 11 => button,
+        7 => !button,
+        _ => true,
+    }
+}
+
+/// One part's text, and where the next starts (MHC-8).
+fn read_content(
+    v: &mut View,
+    p: usize,
+    block: &Block,
+    contents: &mut Vec<Content>,
+    notes: &mut Vec<String>,
+) -> Result<usize, XtError> {
+    let id = v.i16(p);
+    let size = usize::from(v.u16(p + 2));
+    if p + 4 + size > block.end() {
+        return Err(broken("a part's text goes past its block", p));
+    }
+    // The id's sign says whose text it is: negative, a part of this layer;
+    // positive, in a card, a background field whose text this card holds.
+    let mut content = Content {
+        part: id.abs(),
+        of_background: id > 0,
+        ..Content::default()
+    };
+    if size >= 1 && v.u8(p + 4) == 0 {
+        // Plain text: a zero, then the text.
+        content.text = v.text(p + 5, p + 4 + size);
+    } else if size >= 2 {
+        // Styled text: a size whose top bit is always set (and dropped),
+        // counting itself and the runs of four bytes that follow, then the
+        // text. HC found the two descriptions of the format disagree here;
+        // it follows HyperCardPreview's, which is explicit and consistent,
+        // and checks the result fits.
+        let runs_size = usize::from(v.u16(p + 4) & 0x7FFF);
+        if (2..=size).contains(&runs_size) {
+            let text_at = p + 4 + runs_size;
+            let bytes = &v.bytes[text_at..p + 4 + size];
+            content.text = macroman::to_text(bytes);
+            for k in 0..(runs_size - 2) / 4 {
+                let at = p + 6 + 4 * k;
+                let start = usize::from(v.u16(at));
+                let style = u32::from(v.u16(at + 2));
+                // A run past the end of the text styles nothing: real stacks
+                // have them where a field's text was made shorter (measured
+                // on Apple's 10th Anniversary stack), so it is left out
+                // without a note, as HC does.
+                if start >= bytes.len() {
+                    continue;
+                }
+                match char_offset(bytes, start) {
+                    Some(start) => content.runs.push((start, style)),
+                    None => notes.push("Some text style runs were damaged".to_string()),
+                }
+            }
+        } else {
+            notes.push("Some field text was damaged and wasn't kept".to_string());
+        }
+    }
+    contents.push(content);
+    let mut next = p + 4 + size;
+    // Aligned to two bytes counted from the block's start, not the file's.
+    if (next - block.at) % 2 == 1 {
+        next += 1;
+    }
+    Ok(next)
+}
+
+/// Where byte `target` of MacRoman text falls in the text as characters.
+/// Each MacRoman byte is one character, except a return and line feed,
+/// which become one line break; a start between those two is refused.
+fn char_offset(bytes: &[u8], target: usize) -> Option<usize> {
+    if target > bytes.len() {
+        return None;
+    }
+    let (mut byte, mut chars) = (0, 0);
+    while byte < target {
+        if bytes[byte] == b'\r' && bytes.get(byte + 1) == Some(&b'\n') {
+            byte += 1;
+        }
+        byte += 1;
+        chars += 1;
+    }
+    (byte == target).then_some(chars)
+}

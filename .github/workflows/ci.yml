@@ -82,7 +82,7 @@ jobs:
       - run: node --test web/browser.test.mjs
         env:
           REQUIRE_CHROME: "1"
-      - run: cargo test -p xt-core -p xt-stackfile -p xt-wasm --target wasm32-wasip1
+      - run: cargo test -p xt-core -p xt-stackfile -p xt-mhc-stak -p xt-wasm --target wasm32-wasip1
 
   lint:
     runs-on: ubuntu-latest
