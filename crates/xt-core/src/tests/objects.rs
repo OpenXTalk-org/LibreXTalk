@@ -2092,3 +2092,145 @@ copy"#
     );
     assert!(run_err("copy").message.contains("No objects are selected"));
 }
+
+// ----- SVG paths in graphics (GRC-3 to GRC-5) ------
+
+#[test]
+fn path_data_is_read_as_svg_writes_it() {
+    // GRC-3: implicit lines after a move, numbers run together, exponents,
+    // and arc flags with nothing after them.
+    use crate::path::{parse, Command};
+    let c = |letter, args: &[f64]| Command {
+        letter,
+        args: args.to_vec(),
+    };
+    assert_eq!(
+        parse("M1,2 3 4l-5-6.5.5 1e1zA5 5 0 1010 10").unwrap(),
+        vec![
+            c('M', &[1.0, 2.0]),
+            c('L', &[3.0, 4.0]),
+            c('l', &[-5.0, -6.5]),
+            c('l', &[0.5, 10.0]),
+            c('z', &[]),
+            c('A', &[5.0, 5.0, 0.0, 1.0, 0.0, 10.0, 10.0]),
+        ]
+    );
+    assert_eq!(parse("  ").unwrap(), vec![]);
+    let error = |d: &str| parse(d).unwrap_err().message;
+    assert!(error("L1 2").contains("starts with M"), "{}", error("L1 2"));
+    assert!(
+        error("M1 2 L3").contains("character 8: expected a number"),
+        "{}",
+        error("M1 2 L3")
+    );
+    assert!(error("M1 2 X").contains("\"X\" isn't a path command"));
+    assert!(error("M0 0 A1 1 0 2 0 3 3").contains("expected 0 or 1"));
+}
+
+#[test]
+fn a_path_s_box_holds_its_curves() {
+    // GRC-3: where curves bend out, not only their ends and control points.
+    use crate::path::{parse, path_box};
+    let b = |d: &str| path_box(&parse(d).unwrap()).map(|b| b.map(|n| (n * 100.0).round() / 100.0));
+    assert_eq!(b("M10 20 h30 v40 Z"), Some([10.0, 20.0, 30.0, 40.0]));
+    // Its control points are at y 40, but the curve only reaches 30.
+    assert_eq!(b("M0 0 C0 40 100 40 100 0"), Some([0.0, 0.0, 100.0, 30.0]));
+    assert_eq!(b("M0 0 Q50 100 100 0"), Some([0.0, 0.0, 100.0, 50.0]));
+    // S reflects the last control point; relative commands follow the pen.
+    assert_eq!(
+        b("M0 0 c0 40 100 40 100 0 s100 -40 100 0"),
+        Some([0.0, -30.0, 200.0, 60.0])
+    );
+    // Half a circle of radius 50, bulging up.
+    let arc = b("M0 50 A50 50 0 0 1 100 50").unwrap();
+    assert_eq!([arc[0], arc[2], arc[3]], [0.0, 100.0, 50.0]);
+    assert!(arc[1].abs() < 0.1, "{arc:?}");
+    assert_eq!(b(""), None);
+}
+
+#[test]
+fn a_graphic_has_points_or_a_path_whichever_was_set_last() {
+    // GRC-4; and GRC-3: the path reads back as it was set, and the view
+    // gives its box.
+    let out = run(r#"create graphic "G"
+set the points of graphic "G" to "1,1" & return & "9,9"
+set the SVGPath of graphic "G" to "M0 0 C0 40 100 40 100 0"
+put the svgPath of graphic "G"
+put the points of graphic "G" is empty
+set the rect of graphic "G" to "10,10,60,30"
+put the SVGPath of graphic "G"
+set the points of graphic "G" to "1,1" & return & "9,9"
+put the SVGPath of graphic "G" is empty
+put the fillRule of graphic "G"
+set the fillRule of graphic "G" to "EvenOdd"
+put the fillRule of graphic "G"
+"#);
+    assert_eq!(
+        out,
+        vec![
+            "M0 0 C0 40 100 40 100 0",
+            "true",
+            "M0 0 C0 40 100 40 100 0",
+            "true",
+            "none",
+            "evenodd"
+        ]
+    );
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    let src = "create graphic \"G\"\nset the svgPath of graphic \"G\" to \"M0 0 Q50 100 100 0\"";
+    interp.run_source(src, &mut host).unwrap();
+    let view = crate::json::to_json(&interp.view().unwrap(), crate::json::Layout::Minified, None);
+    assert!(view.contains("\"pathBox\":\"0,0,100,50\""), "{view}");
+    let err = run_err("create graphic \"G\"\nset the SVGPath of graphic \"G\" to \"M0 0 L5\"");
+    assert!(
+        err.message.contains("can't be read at character 8"),
+        "{}",
+        err.message
+    );
+    let err = run_err("create graphic \"G\"\nset the fillRule of graphic \"G\" to \"odd\"");
+    assert!(
+        err.message.contains("none, nonzero, or evenodd"),
+        "{}",
+        err.message
+    );
+}
+
+#[test]
+fn a_graphic_s_points_make_an_svg_path_but_not_the_other_way() {
+    // GRC-7: each piece (after a blank line) starts with M; a polygon
+    // closes; a curve passes through its points; a path gives no points.
+    let out = run(r#"create graphic "G"
+set the style of graphic "G" to "line"
+set the points of graphic "G" to "10,10" & return & "50,10" & return & return & "10,30" & return & "50,30"
+put the effective SVGPath of graphic "G"
+put the SVGPath of graphic "G" is empty
+set the style of graphic "G" to "polygon"
+put the effective SVGPath of graphic "G"
+set the style of graphic "G" to "curve"
+set the points of graphic "G" to "0,0" & return & "60,60" & return & "120,0"
+put the effective SVGPath of graphic "G"
+put the rect of graphic "G"
+set the SVGPath of graphic "G" to the effective SVGPath of graphic "G"
+put the points of graphic "G" is empty
+put the rect of graphic "G"
+put the effective SVGPath of graphic "G" is the SVGPath of graphic "G"
+set the style of graphic "G" to "rectangle"
+set the SVGPath of graphic "G" to empty
+put the effective SVGPath of graphic "G" is empty
+"#);
+    assert_eq!(
+        out,
+        vec![
+            "M10 10 L50 10 M10 30 L50 30",
+            "true",
+            "M10 10 L50 10 Z M10 30 L50 30 Z",
+            "M0 0 C10 10 40 60 60 60 C80 60 110 10 120 0",
+            "-1,-1,121,61",
+            "true",
+            "-1,-1,121,61",
+            "true",
+            "true",
+        ]
+    );
+}

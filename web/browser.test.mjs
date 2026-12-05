@@ -166,6 +166,21 @@ put ready
   await waitForMessage(page, "20,20 100,20 80,100");
 });
 
+test("a graphic's SVG path is drawn stretched into its rect", { skip }, async () => {
+  // GRC-3, GRC-5.
+  const page = await pageWith(`
+create graphic "Wave"
+set the rect of graphic "Wave" to "20,20,220,70"
+set the SVGPath of graphic "Wave" to "M0 0 C0 40 100 40 100 0"
+put ready
+`);
+  await waitForMessage(page, "ready");
+  await page.waitFor(
+    `(() => { const s = document.querySelector(".xt-shape[viewBox]"); return s && s.getAttribute("viewBox") === "0 0 100 30" && s.getAttribute("width") === "198" && s.querySelector("path").getAttribute("d") === "M0 0 C0 40 100 40 100 0"; })()`,
+    { what: "the path, in a viewBox of its own box" },
+  );
+});
+
 test("a menubar menu opens and its item sends menuPick", { skip }, async () => {
   const page = await pageWith(`
 create menu "Fun"

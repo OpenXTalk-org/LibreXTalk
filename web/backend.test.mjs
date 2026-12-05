@@ -619,3 +619,25 @@ test("a graphic in polygon mode has its points to put handles on", () => {
   assert.deepEqual(shown.editPoints, { points: [[10, 10], [60, 10], [30, 60]], left: 10, top: 10 });
   assert.equal(describeView({ parts: [part("none")] }).parts[0].editPoints, undefined);
 });
+
+test("a graphic's SVG path fills its rect from the path's own box", () => {
+  // GRC-3, GRC-5: whatever the style; the fill rule.
+  const [shown] = describeView({
+    parts: [
+      {
+        ref: "graphic id 3 of stack id 1",
+        kind: "graphic",
+        pathBox: "0,0,100,0",
+        props: { rect: "10,10,60,60", style: "oval", svgpath: "M0 0 H100", fillrule: "evenodd", backcolor: "red" },
+      },
+    ],
+  }).parts;
+  assert.equal(shown.shape.style, "path");
+  assert.equal(shown.shape.path, "M0 0 H100");
+  assert.deepEqual(shown.shape.viewBox, [0, 0, 100, 1]);
+  assert.equal(shown.shape.fillRule, "evenodd");
+  assert.equal(shown.style.borderRadius, "");
+  // Inside the rect less half the line (GRC-7).
+  assert.equal(shown.shape.inset, 1);
+  assert.deepEqual(shown.shape.box, { width: 48, height: 48 });
+});

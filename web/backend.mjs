@@ -218,6 +218,32 @@ function describePart(part, originLeft, originTop) {
           box: { width: r.width, height: r.height },
         };
       }
+      // An SVG path (GRC-3, GRC-5), whatever the style: its own numbers,
+      // the box around them stretched to fill the graphic's rect.
+      if (props.svgpath && part.pathBox) {
+        const [bx, by, bw, bh] = String(part.pathBox).split(",").map(Number);
+        const rule = String(props.fillrule ?? "none").toLowerCase();
+        // Inside the rect less half the line, the room points leave (GRC-2),
+        // so a path made from points draws where they did (GRC-7).
+        const half = Math.max(0, Math.ceil((Number.isFinite(line) ? line : 1) / 2));
+        d.style.border = "0";
+        d.style.background = "";
+        d.style.borderRadius = "";
+        d.style.overflow = "visible";
+        d.shape = {
+          style: "path",
+          path: String(props.svgpath),
+          // A straight line across or down has no width or height: keep
+          // the box at least 1, so the scaling stays finite.
+          viewBox: [bx, by, bw || 1, bh || 1],
+          width: Number.isFinite(line) ? line : 1,
+          stroke,
+          fill,
+          fillRule: rule === "evenodd" ? "evenodd" : "nonzero",
+          inset: half,
+          box: { width: Math.max(0, r.width - 2 * half), height: Math.max(0, r.height - 2 * half) },
+        };
+      }
       // Handles on its points (EDM-12), in card coordinates, and its own
       // top left, to draw the shape again while one is dragged.
       if (String(props.editmode ?? "").toLowerCase() === "polygon" && d.shape?.pieces) {
@@ -1296,6 +1322,25 @@ function buildShape(doc, el, shape) {
   svg.setAttribute("height", String(shape.box.height));
   svg.setAttribute("aria-hidden", "true");
   const path = doc.createElementNS(NS, "path");
+  if (shape.style === "path") {
+    // GRC-3: stretched to fill, as an SVG viewBox does; the line keeps its
+    // width in pixels (GRC-5).
+    svg.setAttribute("viewBox", shape.viewBox.join(" "));
+    svg.setAttribute("preserveAspectRatio", "none");
+    svg.style.left = `${shape.inset ?? 0}px`;
+    svg.style.top = `${shape.inset ?? 0}px`;
+    path.setAttribute("d", shape.path);
+    path.setAttribute("vector-effect", "non-scaling-stroke");
+    path.setAttribute("stroke", shape.stroke);
+    path.setAttribute("stroke-width", String(shape.width));
+    path.setAttribute("stroke-linejoin", "round");
+    path.setAttribute("stroke-linecap", "round");
+    path.setAttribute("fill", shape.fill || "none");
+    path.setAttribute("fill-rule", shape.fillRule);
+    svg.append(path);
+    el.append(svg);
+    return;
+  }
   path.setAttribute("d", shapePath(shape));
   path.setAttribute("stroke", shape.stroke);
   path.setAttribute("stroke-width", String(shape.width));

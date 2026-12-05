@@ -1,6 +1,6 @@
 # Graphic points and SVG paths (design)
 
-Status: **agreed, 2026-12-05** (maintainer). Step 1 is built.
+Status: **agreed, 2026-12-05** (maintainer). Steps 1 and 2 are built.
 A graphic can hold `the points`, as in LiveCode, or an SVG path, `the SVGPath`, for real curves.
 A graphic with a path can stand in for OpenXTalk's SVG Path widget and other widgets that draw vector shapes.
 `editMode` puts handles on either, and curved points get Bézier handlebars.
@@ -15,7 +15,8 @@ A graphic with a path can stand in for OpenXTalk's SVG Path widget and other wid
 ## 2. Decisions
 
 - **A path keeps its own numbers** (maintainer, 2026-12-05): it is stretched to fill the graphic's rect, as an SVG `viewBox` is, or the SVG Path widget's `iconPath`. Moving or resizing the graphic never rewrites the path's text, and a path copied from an SVG file works as it is.
-- **The last one set wins** (maintainer, 2026-12-05): setting `the SVGPath` empties `the points`, and setting `the points` empties `the SVGPath`. An IDE may later warn before data is replaced.
+- **The last one set wins** (maintainer, 2026-12-05): setting `the SVGPath` empties `the points`, and setting `the points` empties `the SVGPath`. Setting either to empty empties only itself. An IDE may later warn before data is replaced.
+- **Points turn into a path, not back** (maintainer, 2026-12-05): a path is made from the same points (GRC-7), but points can't hold curves.
 - **Handles move only what they hold:** a point's handle moves that point (and, on a path, its handlebars). Messages: none, as nothing was seen to be sent when a point moved in OXT (section 5).
 
 ## 3. Rules
@@ -23,15 +24,16 @@ A graphic with a path can stand in for OpenXTalk's SVG Path widget and other wid
 | Rule | What |
 |---|---|
 | EDM-12 | `the editMode` of a graphic is `none` (at first), `polygon`, `strokeGradient`, or `fillGradient`, as in LiveCode. `polygon` shows a handle at each of `the points`, whatever the tool, and the handles take the press instead of the graphic. Dragging one moves that point; on release the points are set (the rect fits them, GRC-2), and `undo` takes it back (EDM-10). The gradient modes are kept but show nothing: graphics have no gradients yet. |
-| GRC-3 | `the SVGPath` of a graphic is the path data of SVG, what goes between the quotes of `d="..."`. It keeps its own numbers: the box around the path (its curves included) is stretched to fill the graphic's rect. It reads back as it was set. A path SVG can't read is an error that says where. |
+| GRC-3 | `the SVGPath` of a graphic is the path data of SVG, what goes between the quotes of `d="..."`. It keeps its own numbers: the box around the path (its curves included) is stretched to fill the graphic's rect, less half the line on each side. It reads back as it was set. A path SVG can't read is an error that says where. |
 | GRC-4 | Setting `the SVGPath` to something empties `the points`, and setting `the points` empties `the SVGPath`. The graphic is drawn from whichever it has, whatever its style. |
 | GRC-5 | A path is drawn with the graphic's foreColor and lineSize (the line's width stays in pixels when the path is stretched), and filled with its backColor if it sets one. `the fillRule` (`nonzero`, `evenodd`, or `none`, as in LiveCode) decides what is inside where pieces overlap. |
+| GRC-7 | `the effective SVGPath` of a graphic is its SVGPath, or one made from its points in the same numbers: each piece (after an empty line) starts with `M`, a line joins its points with `L`, a polygon closes with `Z`, and a curve passes through them as it is drawn. So `set the SVGPath of g to the effective SVGPath of g` turns points into a path without moving the shape: a path is drawn inside the rect less half the line, the room points leave (GRC-2). There is no way back: points can't hold curves, so setting the SVGPath leaves the points empty (maintainer, 2026-12-05). Rectangles, ovals, and the other styles without points give empty. |
 | GRC-6 | With `editMode` `polygon`, a path has a handle at the end of each segment. A cubic curve (`C`, `S`) shows its control points, each joined by a handlebar to the point it belongs to; a quadratic one (`Q`, `T`) its one control point, joined to both ends. An arc (`A`) has only its end. Dragging a point moves the control points joined to it as well. On release the path is written again: each command keeps its letter, and relative ones stay relative. The path's box then follows the change, at the same scale, so the rest of the shape doesn't move. |
 
 ## 4. Building it
 
 1. **Points** (EDM-12): the handles, dragging, and undo. The page shows the shape following the pointer; the engine sets the points on release.
-2. **SVG paths** (GRC-3 to GRC-5): reading path data in the engine (`svg.rs`: the commands, the box around them), the property, and drawing.
+2. **SVG paths** (GRC-3 to GRC-5, GRC-7): reading path data in the engine (`path.rs`: the commands, the box around them), the property, and drawing.
 3. **Editing paths** (GRC-6): the handles and handlebars, and writing the path again.
 
 ## 5. Observed in OXT
@@ -45,5 +47,5 @@ With scripts in OXT-Beyond, 2026-12-05:
 ## 6. Later
 
 - Adding and removing points, turning a corner into a curve and back.
-- Turning `the points` into a path, and an SVG file's shapes into paths.
+- Turning an SVG file's shapes, and rectangles and ovals, into paths.
 - Gradients, and the `strokeGradient` and `fillGradient` modes.

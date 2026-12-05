@@ -3305,6 +3305,32 @@ impl World {
             }
             return Ok(());
         }
+        // A graphic's SVG path (GRC-3, GRC-4): checked, kept as written, and
+        // the points are emptied.
+        if key == "svgpath" && kind == ObjKind::Graphic {
+            crate::path::parse(value)?;
+            if let Some(obj) = self.get_mut(id) {
+                if value.trim().is_empty() {
+                    obj.props.remove("svgpath");
+                } else {
+                    obj.props.insert(key, Value::from(value));
+                    obj.props.remove("points");
+                }
+            }
+            return Ok(());
+        }
+        if key == "fillrule" && kind == ObjKind::Graphic {
+            let rule = value.trim().to_lowercase();
+            if !matches!(rule.as_str(), "none" | "nonzero" | "evenodd") {
+                return Err(XtError::new(format!(
+                    "The fillRule is none, nonzero, or evenodd, not \"{value}\""
+                )));
+            }
+            if let Some(obj) = self.get_mut(id) {
+                obj.props.insert(key, Value::from(rule));
+            }
+            return Ok(());
+        }
         // Setting a graphic's points fits its rect around them (GRC-2).
         if key == "points" && kind == ObjKind::Graphic {
             let line = self
@@ -3318,6 +3344,8 @@ impl World {
                     return Ok(());
                 }
                 obj.props.insert(key, Value::from(value));
+                // The last one set wins (GRC-4).
+                obj.props.remove("svgpath");
                 if let Some(rect) = points_rect(value, line) {
                     obj.props
                         .insert("rect".to_string(), Value::from(format_rect(rect)));
