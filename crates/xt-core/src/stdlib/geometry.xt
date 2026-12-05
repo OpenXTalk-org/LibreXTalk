@@ -24,17 +24,15 @@ on preOpenCard
   return tResult
 end preOpenCard
 
-on revUpdateGeometry
-  xtUpdateGeometry the long id of this card
-end revUpdateGeometry
 
 -- Keep the controls' present places: the distances are worked out again.
-on revCacheGeometry
+-- LiveCode's revCacheGeometry comes here (LCN-1).
+on xtCacheGeometry
   put the long id of this card into tCard
   repeat for each line tLine in xtGeometryControls(tCard)
     xtGeometryKeep item 2 to -1 of tLine, tCard
   end repeat
-end revCacheGeometry
+end xtCacheGeometry
 
 -- The person moved or resized these controls (EDM-9), one long id a line.
 -- Only they and the controls attached to them are measured again: another may
@@ -78,7 +76,10 @@ function xtGeometryCard pTarget
   return the long id of this card
 end xtGeometryCard
 
+-- Scripts written for LiveCode call it revUpdateGeometry, and the engine
+-- sends that here (LCN-1). With no card, this card.
 on xtUpdateGeometry pCard
+  if pCard is empty then put the long id of this card into pCard
   repeat for each line tLine in xtGeometryControls(pCard)
     put item 2 to -1 of tLine into tObj
     put the cREVGeometry of tObj into g

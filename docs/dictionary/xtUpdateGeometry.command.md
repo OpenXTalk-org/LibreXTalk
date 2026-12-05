@@ -1,26 +1,29 @@
 ---
-name: revUpdateGeometry
+name: xtUpdateGeometry
 type: command
 layer: standard library
 status: built
-synonyms:
-helpers: xtUpdateGeometry, xtGeometryCard, xtGeometryControls, xtGeometryTo, xtGeometryFrom, xtGeometryNamed, xtGeometrySize, xtGeometryPlace, xtGeometryLimit, xtGeometryFit, xtGeometryText, xtGeometryStay, xtGeometryKeep, xtEdited
-rules: GEO-1, GEO-2, GEO-3, GEO-4, GEO-5, GEO-6
+synonyms: revUpdateGeometry
+helpers: xtGeometryCard, xtGeometryControls, xtGeometryTo, xtGeometryFrom, xtGeometryNamed, xtGeometrySize, xtGeometryPlace, xtGeometryLimit, xtGeometryFit, xtGeometryText, xtGeometryStay, xtGeometryKeep, xtEdited
+rules: GEO-1, GEO-2, GEO-3, GEO-4, GEO-5, GEO-6, LCN-1
 compat: LiveCode
 platforms: all
 ---
 
-# revUpdateGeometry
+# xtUpdateGeometry
 
 Moves and resizes the card's controls to fit the window, by their geometry settings.
 
 ## Syntax
 
 ```syntax
+xtUpdateGeometry
 revUpdateGeometry
 ```
 
 ## Description
+
+`revUpdateGeometry`, as scripts written for LiveCode call it, does the same: the engine sends it here.
 
 This happens by itself when the window is resized and when a card opens, so it is needed only where a script locks messages, or handles `resizeStack` without passing it.
 
@@ -44,7 +47,7 @@ put "Right" into g["Master,moveHObjectSide"]
 put -60 into g["Master,moveHDistance"]
 set the cREVGeometry of button "Close" to g
 set the left of button "Close" to 0
-revUpdateGeometry
+xtUpdateGeometry
 put (the width of this stack) - item 1 of the loc of button "Close"
 ```
 
@@ -54,4 +57,4 @@ put (the width of this stack) - item 1 of the loc of button "Close"
 
 ## Related
 
-[`revCacheGeometry`](revCacheGeometry.command.md)
+[`xtCacheGeometry`](xtCacheGeometry.command.md)
