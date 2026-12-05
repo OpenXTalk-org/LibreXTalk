@@ -107,6 +107,11 @@
   When true, as observed in OXT: `field` without a prefix is on the background and other controls are on the card; names and ids start with `card` or `bkgnd`; the style `menu` reads `popup`.
   Kept by OXT import (stack flag 22).
   Not as in OXT yet: without it, numbers and counts leave out background and grouped controls (`docs/design/backgrounds.md`, step 3).
+- **Kept HyperCard ids (OBJ-43, maintainer 2026-12-05):** in HyperCard a part's id is unique only on its card or background, so an imported button or field keeps it as the property `hcID` beside its stack-wide id (MHC-11).
+  With `HCAddressing` on, `the id` (and the short and abbreviated ids, and the name of an unnamed part) give the kept id, and `button id 7` looks for it on the card meant, in the layer meant (`card`, `bkgnd`, or as OBJ-31 says without one), before falling back to the stack-wide id; text references such as `card button id 7` do too, on the current card.
+  `the long id` stays the stack-wide reference, so it finds the part from anywhere.
+  Without `HCAddressing`, `hcID` is an ordinary stored property and ids are the stack-wide ones.
+  Not yet: a copied or new part doesn't get a HyperCard id of its own.
 - **Text and hilites for each card (OBJ-32, built 2026-12-04):** a background field has a text for each card unless its `sharedText` is true, and a background button a hilite for each card if its `sharedHilite` is false, as observed in OXT.
   The field holds the text of the card its stack shows; `World::bring_in` swaps it when another card is shown, and for one instruction when a script uses `field "N" of card 3`.
   `find` searches every card's text.

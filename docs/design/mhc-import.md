@@ -1,7 +1,7 @@
 # Importing Mac HyperCard stacks (MHC)
 
-Status: step 1 built (2026-12-05), in the `xt-mhc-stak` crate.
-Rules MHC-1 to MHC-13 and SFM-8.
+Status: step 1 built (2026-12-05), in the `xt-mhc-stak` crate, and kept part ids (OBJ-43).
+Rules MHC-1 to MHC-13, SFM-8, and OBJ-43.
 
 ## Where it comes from
 
@@ -41,7 +41,7 @@ Rules MHC-1 to MHC-13 and SFM-8.
 - **MHC-9** In a card, a text whose part id is positive belongs to a field of the card's background, and is this card's own text for it.
 - **MHC-10** The tree: backgrounds (kind `background`), then cards in the stack's order, each naming its background; parts in their layer order; `hcAddressing` on, so `field 1` is a background field and `button 1` a card button, as in HyperCard (OBJ-30); the stack's rect is `0,0,width,height`.
 - **MHC-11** Buttons and fields get fresh ids, numbered after the highest card or background id; cards and backgrounds keep theirs.
-  So `card button id 7` doesn't find its button yet; this is noted. See the open question below.
+  Each keeps its HyperCard id as `hcID`, which scripts see and use with `hcAddressing` (OBJ-43): `card button id 7` finds its button.
 - **MHC-12** Properties use HyperTalk's names and only what differs from a new HyperCard part is written: `style`, `rect`, `visible`, `enabled`, `showName`, `hilite`, `autoHilite`, `sharedHilite` (background buttons), `family`, `icon`, `titleWidth`, `textAlign`, `textFont`, `textSize`, `textStyle`, and for fields `lockText`, `dontWrap`, `dontSearch`, `sharedText`, `autoTab`, `showLines`, `wideMargins`, `autoSelect`, `multipleLines`, `fixedLineHeight` with `textHeight`.
   Cards and backgrounds: `name`, `marked`, `dontSearch`, `cantDelete`, `showPict`.
   Properties the engine doesn't know yet are kept as custom properties, so nothing is lost.
@@ -60,15 +60,16 @@ They stay outside the repository; `XT_MHC_STACKS=folder cargo test -p xt-mhc-sta
 - *HCtoWWW 2.00.03* (a HyperCard-to-web exporter, the maintainer's copy, 2026-12-05): 1 card of 512 by 688, 70 background buttons, 80 background fields, a 22 KB stack script; it opens, agreeing with HC's reader.
   Its 8 scripts that don't compile yet wait on `hide scroll window` (HyperCard's palette windows), `then` on the line after `if` (even after a comment line), `the first marked card`, `go stack ... in a new window`, and `there is a menu`.
 
+- *The maintainer's "HC Stuff" folder* (2026-12-05): 85 stacks, 81 of them inside StuffIt and BinHex archives (unpacked with `unar` outside the repository).
+  76 open, 1,198 cards, every one agreeing with HC's reader with no anomalies; the other 9 are HyperCard 1.x.
+  In 36 every script compiles; in the rest, 87 scripts wait on HyperTalk forms, most often `the clipboard`, `drag from ... to ...`, menus (`there is a menu`, `put menu "Font"`, `doMenu Copy Button`), `go stack ... in a new window`, `then` on the next line, visual effects named by a variable, `mark card it + 1`, `answer program`, and `CR` used as a variable.
+
 ## Decided
 
+- **Part ids** (maintainer, 2026-12-05): keep HyperCard's ids (OBJ-43, in `docs/claude/07-object-model.md`).
 - **Card and background pictures** (maintainer, 2026-12-05): each becomes an image, layered as HyperCard did: a background's picture at the bottom of its background, shared by its cards, under the background's parts; a card's picture on the card above the background and under the card's parts.
   Scripts must find them as HyperCard does: they don't count as parts when numbering, and `show card picture`, `hide background picture`, and `showPict` show and hide them.
   Not built yet (step 3).
-
-## Open
-
-- **Part ids (MHC-11)**: recommended to the maintainer, not yet decided: the import keeps each part's HyperCard id beside its stack-wide id, and with `hcAddressing` on, `button id 7` and `the id of button 1` use the kept id on the current card or background.
 
 ## Steps
 
@@ -76,5 +77,5 @@ They stay outside the repository; `XT_MHC_STACKS=folder cargo test -p xt-mhc-sta
 2. Styled text from the runs and the STBL table.
 3. Card and background pictures: WOBA bitmaps to PNG images, layered as decided above.
 4. MacBinary and the resource fork: `ICON` resources as images with their numbers, so `icon 9831` finds its picture.
-5. Kept part ids (once decided), and the HyperTalk forms listed above.
+5. The HyperTalk forms listed above, and HyperCard 1.x (nine 1.x stacks in the maintainer's collection to test with).
 Later or never: XCMD/XFCN, color resources, `snd` sounds, patterns, print settings.

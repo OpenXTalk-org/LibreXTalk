@@ -1345,6 +1345,50 @@ put the style of button \"CardB\""
 }
 
 #[test]
+fn kept_hypercard_ids() {
+    // OBJ-43: an imported part keeps its HyperCard id as hcID, unique only
+    // on its card or background; with HCAddressing, scripts see and use it.
+    let src = format!(
+        "{LAYERS}set the HCAddressing of this stack to true
+set the hcID of card field \"CardF\" to 5
+set the hcID of bg field \"BgF\" to 5
+set the hcID of button \"CardB\" to 2
+put the id of card field \"CardF\" && the id of bg field \"BgF\"
+put the short name of card field id 5 && the short name of field id 5 && the short name of bg field id 5
+put the short name of button id 2 && the abbreviated id of button \"CardB\"
+put the name of card field id 5 into r
+put the abbreviated id of card field \"CardF\" into r
+put the short name of r
+put the abbreviated id of bg field 1 into r
+put the short name of r
+put the long id of card field \"CardF\" into tLong
+create card \"Two\"
+create button \"Other\"
+set the hcID of button \"Other\" to 2
+put the short name of button id 2 && the short name of button id 2 of card 1
+put the short name of tLong
+create button \"New\"
+put the short name of button id (the id of button \"New\")
+set the HCAddressing of this stack to false
+put the id of card field \"CardF\" of card 1 is 5"
+    );
+    assert_eq!(
+        run(&src),
+        [
+            "5 5",
+            "CardF BgF BgF",
+            "CardB card button id 2",
+            "CardF",
+            "BgF",
+            "Other CardB",
+            "CardF",
+            "New",
+            "false",
+        ]
+    );
+}
+
+#[test]
 fn each_card_has_its_own_background_text() {
     // OBJ-32, as observed in OpenXTalk.
     assert_eq!(

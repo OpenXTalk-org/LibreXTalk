@@ -610,8 +610,12 @@ fn mhc_11_parts_get_ids_unique_in_the_stack_and_losses_are_noted() {
             assert!(ids.insert(part.id), "{} twice", part.id);
         }
     }
+    // Each keeps its HyperCard id (OBJ-43), which repeats across layers.
+    let bg = &tree.children[0];
+    assert_eq!(prop(named(bg, "Shared"), "hcid"), Some("1"));
+    assert_eq!(prop(named(&tree.children[2], "Title"), "hcid"), Some("1"));
     let said = |what: &str| tree.notes.iter().any(|n| n.contains(what));
-    assert!(said("new ids"));
+    assert!(!said("new ids"));
     assert!(said("Text styles"));
     assert!(said("no button or field"));
     assert!(said("same highlight"));
@@ -653,6 +657,7 @@ put field 1
 put card field 1
 put the textFont of bg button "Next"
 send "mouseUp" to card button "Go"
+put the short name of card field id 1 && the short name of field id 1 && the id of card button "Go"
 "#;
     interp.run_source(script, &mut host).expect("runs");
     // The stack's openStack and card 3001's openCard, then the puts.
@@ -670,7 +675,8 @@ send "mouseUp" to card button "Go"
             "for all",
             "élève",
             "Chicago",
-            "élève"
+            "élève",
+            "Title Shared 2"
         ],
         "{:?}",
         host.out

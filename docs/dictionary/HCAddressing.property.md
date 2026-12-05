@@ -4,7 +4,7 @@ type: property
 layer: object model
 status: built
 synonyms:
-rules: OBJ-31
+rules: OBJ-31, OBJ-43
 compat: LiveCode
 platforms: all
 ---

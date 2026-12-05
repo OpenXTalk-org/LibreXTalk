@@ -4,7 +4,7 @@ type: property
 layer: object model
 status: built
 synonyms: short id, long id, abbreviated id
-rules: OBJ-15, NAM-1
+rules: OBJ-15, NAM-1, OBJ-43
 compat: HyperCard, LiveCode
 platforms: all
 ---
@@ -28,6 +28,21 @@ the [short | long | abbreviated] id of <object>
 | `the long id` | `button id 3 of card id 2 of stack "Untitled"` |
 
 The long id is a full reference: keep it in a variable and use it anywhere an object is expected. (LiveCode's long id names the card and stack file instead; ours is the engine's own reference.)
+
+**HyperCard ids.** In HyperCard a button's or field's id is unique only on its card or background. An imported HyperCard stack keeps each part's id as its `hcID`, and has [`HCAddressing`](HCAddressing.property.md) on; then `the id`, the short and abbreviated ids, and `button id 7` use the kept id, looked for on the card (or, for `bkgnd` and for fields, its background), as in HyperCard (OBJ-43). The long id stays the stack-wide reference.
+
+```xtalk
+create button "B"
+set the HCAddressing of this stack to true
+set the hcID of button "B" to 7
+put the id of button "B"
+put the short name of card button id 7
+```
+
+```output
+7
+B
+```
 
 ## Examples
 

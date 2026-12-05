@@ -66,7 +66,8 @@ pub fn stack(stak: Stak) -> PartNode {
 
     // Buttons and fields get fresh ids: in HyperCard a part's id is unique
     // only on its card or background, and libreXTalk's ids are unique in
-    // the stack (MHC-11). Cards and backgrounds keep theirs.
+    // the stack (MHC-11). Each keeps its HyperCard id as `hcID`, which
+    // scripts use (OBJ-43). Cards and backgrounds keep theirs.
     let mut next_id = stak
         .cards
         .iter()
@@ -77,7 +78,6 @@ pub fn stack(stak: Stak) -> PartNode {
         + 1;
     // (background id, part id) → the new id, for the cards' own texts.
     let mut background_parts: HashMap<(i32, i32), i64> = HashMap::new();
-    let mut any_parts = false;
 
     for background in &stak.backgrounds {
         let mut bg = layer_node("background", background);
@@ -94,7 +94,6 @@ pub fn stack(stak: Stak) -> PartNode {
                 }
             }
             bg.children.push(control);
-            any_parts = true;
         }
         orphan_texts(&background.contents, &background.parts, false, &mut notes);
         node.children.push(bg);
@@ -115,7 +114,6 @@ pub fn stack(stak: Stak) -> PartNode {
                 set(&mut control, "text", text);
             }
             cd.children.push(control);
-            any_parts = true;
         }
         orphan_texts(&card.contents, &card.parts, false, &mut notes);
         // The card's own text for its background's fields (OBJ-32).
@@ -133,12 +131,6 @@ pub fn stack(stak: Stak) -> PartNode {
     }
 
     let layers = || stak.cards.iter().chain(&stak.backgrounds);
-    if any_parts {
-        notes.push(
-            "Buttons and fields got new ids, so scripts that find them by id (\"card button id 7\") don't find them yet"
-                .to_string(),
-        );
-    }
     if layers().any(|l| l.bitmap != 0) {
         notes.push("Card and background pictures aren't imported yet".to_string());
     }
@@ -182,6 +174,9 @@ fn part_node(part: &Part, id: i64, on_background: bool, notes: &mut Vec<String>)
         ..PartNode::default()
     };
     set(&mut node, "name", part.name.clone());
+    // Its HyperCard id, unique only on its card or background, which
+    // scripts use with HyperCard's addressing (MHC-11, OBJ-43).
+    set(&mut node, "hcid", part.id.to_string());
     let [top, left, bottom, right] = part.rect;
     set(&mut node, "rect", format!("{left},{top},{right},{bottom}"));
     set(&mut node, "style", part.style);
