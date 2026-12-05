@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { XtEngine } from "../crates/xt-wasm/js/xt.mjs";
-import { describe as describeView, describeWindows, findShortcut, menuTree, parseDecorations, parseRect, cssColor, parsePoints, parsePathHandles, shapePath, runCss, resizedRect } from "./backend.mjs";
+import { describe as describeView, describeWindows, findShortcut, menuTree, parseDecorations, parseRect, cssColor, parsePoints, parsePathHandles, shapePath, runCss, resizedRect, stretchPoints } from "./backend.mjs";
 import { fontStack } from "./fonts.mjs";
 
 const wasmBytes = await readFile(
@@ -83,6 +83,24 @@ set the autoHilite of button "Still" to false
   assert.equal(byName.Still.autoHilite, false);
   // The pressed color is the button's hilite color, from the theme.
   assert.match(byName.Plain.vars["--xt-pressed"], /^#[0-9A-F]{6}/i);
+});
+
+test("while a graphic is resized, its points stretch as the engine stretches them", async () => {
+  // EDM-6, GRC-2: the page draws a resized control again at its new size;
+  // a graphic's points must land where the engine puts them on release.
+  const { e } = await engineWith(`
+create graphic "P"
+set the style of graphic "P" to "polygon"
+set the points of graphic "P" to "10,10" & return & "61,10" & return & return & "33,47"
+put the rect of graphic "P" into tBefore
+set the rect of graphic "P" to "30,5,143,118"
+`);
+  const graphic = Object.values(e.view().parts)[0];
+  const engine = graphic.props.points;
+  const page = stretchPoints("10,10\n61,10\n\n33,47", parseRect("9,9,62,48"), parseRect("30,5,143,118"));
+  assert.equal(page, engine);
+  // A line straight across has no height: it moves, never divides by 0.
+  assert.equal(stretchPoints("0,5\n10,5", parseRect("0,5,10,5"), parseRect("20,7,40,7")), "20,7\n40,7");
 });
 
 test("a group holds its parts, placed relative to it", async () => {

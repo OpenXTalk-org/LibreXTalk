@@ -40,7 +40,7 @@ Scripts can still take part, through the messages and properties below.
 | EDM-3 | In edit mode a control gets no mouse, key, or field messages from the person, and players and web pages don't react. A control whose `cantSelect` is true, or whose group's or card's is, acts as in Browse. |
 | EDM-4 | Selecting: click, Shift-click, and a dragged box, which follows `the selectionMode`. A click in a group selects the group, unless `the selectGroupedControls` is true. |
 | EDM-5 | Moving: all selected controls move together. `moveControl` is sent after the release, to the one dragged. |
-| EDM-6 | Resizing with a handle. Shift keeps the proportions. `resizeControl` is sent after the release. |
+| EDM-6 | Resizing with a handle. Shift keeps the proportions. `resizeControl` is sent after the release. While the handle moves, the control is drawn again at its new size, as it will be after the release: text wraps again, shapes and their points stretch (as the engine stretches them, GRC-2), and a group shows its controls (maintainer, 2026-12-05). Nothing is set until the release; a player or browser is stretched instead. |
 | EDM-7 | `the grid` and `the gridSize` (true and 2 at first) apply to the mouse, not to the arrow keys or scripts. |
 | EDM-8 | `lockLocation` stops the mouse from moving or resizing a control. The arrow keys and scripts still can. |
 | EDM-9 | The geometry of a moved or resized control, and of controls attached to it, is worked out again. Otherwise they would jump back when the window is next resized. The other controls keep theirs: `revCacheGeometry` (GEO-4) does the whole card, and would save the wrong distances for a control that is at a limit. |

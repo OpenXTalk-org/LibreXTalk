@@ -21,7 +21,7 @@ on resizeControl
 
 ## Description
 
-It is sent after the resizing, and not when a script changes the size.
+It is sent after the resizing, and not when a script changes the size. While the handle is dragged, the control is drawn at its new size, so you see its text wrap and its shape stretch, but its rect changes only on release, and then this message is sent.
 
 ## Examples
 
