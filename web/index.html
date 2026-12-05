@@ -13,7 +13,13 @@
   #menubar .xt-menubar-item { color: var(--text); }
   header { padding: 14px 20px; border-bottom: 1px solid var(--line); display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap; }
   header h1 { font-size: 18px; margin: 0; }
-  header .status { color: var(--muted); font-size: 13px; }
+  /* The build and whether the engine runs (WEB-2): in the screen's
+     bottom right corner, over the windows but never in their way. */
+  .screen-frame { position: relative; }
+  #engine-state { position: absolute; right: 8px; bottom: 6px; z-index: 30; pointer-events: none;
+    max-width: 70%; padding: 2px 8px; border-radius: 6px; font-size: 12px; color: var(--muted);
+    background: color-mix(in srgb, var(--panel) 85%, transparent); white-space: pre-wrap; overflow-wrap: anywhere; text-align: right; }
+  #engine-state.stopped { color: var(--error); pointer-events: auto; user-select: text; }
   main { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 16px; padding: 16px 20px; }
   @media (max-width: 760px) { main { grid-template-columns: minmax(0, 1fr); } }
   section { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px; min-width: 0; }
@@ -52,12 +58,14 @@
 <nav id="menubar" aria-label="Menus" hidden></nav>
 <header>
   <h1>libreXTalk</h1>
-  <span class="status" id="status">Loading the engine…</span>
 </header>
 <main>
   <section class="card-section">
     <h2>Screen <span class="card-name" id="card-name"></span></h2>
-    <div id="screen-view" aria-label="Screen: open stacks as windows"></div>
+    <div class="screen-frame">
+      <div id="screen-view" aria-label="Screen: open stacks as windows"></div>
+      <div id="engine-state" role="status" aria-live="polite">libreXTalk<span id="build-label"></span> <span id="status">loading</span></div>
+    </div>
     <div id="screen-grip" role="separator" aria-orientation="horizontal" aria-controls="screen-view"
       aria-label="Resize the screen" tabindex="0" title="Drag to resize the screen"></div>
   </section>
@@ -203,6 +211,40 @@ try {
 const library = new StackLibrary(storage);
 let wasmBytes = null;
 
+/** A note from the page itself, in the messages. */
+function note(text) {
+  const line = document.createElement("div");
+  line.className = "message note";
+  line.textContent = text;
+  $("messages").append(line);
+}
+
+/**
+ * Whether the engine runs (WEB-2): "running" once the page has loaded it,
+ * and while a script waits for a modal window, says so. A stopped engine
+ * (WEB-1) says why, until New Engine starts another.
+ */
+function showState() {
+  const why = screen.host?.engine.stopped;
+  if (why) return stopped(why);
+  $("engine-state").classList.remove("stopped");
+  const run = $("status").dataset.run;
+  $("status").textContent =
+    run === "running a script" ? "running a script" : run === "modal" ? "running, waiting for the modal window to close" : "running";
+}
+
+/** How the last script run is going: running a script, finished, error, or modal. */
+function setRun(how) {
+  $("status").dataset.run = how;
+  showState();
+}
+
+/** The engine has stopped (WEB-1), and why. */
+function stopped(why) {
+  $("engine-state").classList.add("stopped");
+  $("status").textContent = `not running: ${why}`;
+}
+
 function showError(e) {
   const line = document.createElement("div");
   line.className = "message error";
@@ -216,6 +258,7 @@ const screen = new Screen({
   ui,
   library,
   onError: showError,
+  onEngineStop: stopped,
   onDraw: (view) => {
     $("card-name").textContent = `the topStack: ${view.stack?.props?.name ?? ""}`;
   },
@@ -262,8 +305,7 @@ function fileButtons(name) {
   standalone.addEventListener("click", () => {
     const html = standaloneFor(name);
     if (html === null) {
-      $("status").textContent =
-        "Standalones are built by the single-file page (node tools/bundle.mjs), or with: node tools/standalone.mjs";
+      note("Standalones are built by the single-file page (node tools/bundle.mjs), or with: node tools/standalone.mjs");
       return;
     }
     offerFile(name.replace(/(\.xtstack)?\.html$/i, "") + ".html", html);
@@ -313,7 +355,7 @@ recallWithArrows($("script"), history);
 $("run").addEventListener("click", async () => {
   history.add($("script").value);
   $("run").disabled = true;
-  $("status").textContent = "Running…";
+  setRun("running a script");
   let failed = false;
   let outcome = "finished";
   try {
@@ -325,11 +367,9 @@ $("run").addEventListener("click", async () => {
         throw e;
       }
     });
-    $("status").textContent = failed
-      ? "Stopped with an error."
-      : outcome === "modal"
-        ? "Waiting for the modal window to close."
-        : "Finished.";
+    // The engine still runs after a script's error; the error itself is in
+    // the messages. `data-run` says how the script ended, for tests.
+    setRun(failed ? "error" : outcome === "modal" ? "modal" : "finished");
   } finally {
     $("run").disabled = false;
     showStacks();
@@ -370,7 +410,8 @@ $("reset").addEventListener("click", async () => {
   await screen.newEngine();
   await openTour();
   screen.show();
-  $("status").textContent = "New engine: variables and stacks start fresh.";
+  showState();
+  note("New engine: variables and stacks start fresh.");
 });
 
 $("clear").addEventListener("click", () => $("messages").replaceChildren());
@@ -380,9 +421,9 @@ $("fonts").hidden = !screen.canAskForFonts;
 $("fonts").addEventListener("click", async () => {
   try {
     const n = await screen.useInstalledFonts();
-    $("status").textContent = n ? `The fontNames now lists your ${n} fonts.` : "The browser listed no fonts.";
+    note(n ? `The fontNames now lists your ${n} fonts.` : "The browser listed no fonts.");
   } catch (e) {
-    $("status").textContent = `The browser didn't list your fonts: ${e.message}`;
+    note(`The browser didn't list your fonts: ${e.message}`);
   }
 });
 
@@ -401,7 +442,7 @@ try {
   $("reset").disabled = false;
   toolsText = await loadStack(TOOLS, typeof XT_TOOLS_TEXT === "string" ? XT_TOOLS_TEXT : null);
   menubarText = await loadStack(MENUBAR, typeof XT_MENUBAR_TEXT === "string" ? XT_MENUBAR_TEXT : null);
-  $("status").textContent = "Ready.";
+  showState();
   // `#autorun` in the address runs the script at once, on an engine with
   // nothing else open (used by browser tests). Not `#run`: a browser
   // scrolls to the element with that id.
@@ -412,8 +453,12 @@ try {
     await openTour();
   }
 } catch (e) {
-  $("status").textContent =
-    `Couldn't load the engine (${e.message}). Build it with: cargo build -p xt-wasm --profile wasm-release --target wasm32-unknown-unknown, then serve the project with: node tools/serve.mjs`;
+  if (!screen.host) {
+    stopped(`couldn't load the engine (${e.message})`);
+    note("Build the engine with: cargo build -p xt-wasm --profile wasm-release --target wasm32-unknown-unknown, then serve the project with: node tools/serve.mjs");
+  } else {
+    showError(e);
+  }
 }
 showStacks();
 </script>

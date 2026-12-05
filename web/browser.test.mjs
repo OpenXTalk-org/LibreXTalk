@@ -40,7 +40,7 @@ async function pageWith(script) {
   const file = join(dir, `t${++count}.html`);
   writeFileSync(file, html);
   const page = await browser.open(`${pathToFileURL(file).href}#autorun`);
-  await page.waitFor(`/Finished|error|Waiting for the modal/.test(document.getElementById("status").textContent)`, {
+  await page.waitFor(`/finished|error|modal/.test(document.getElementById("status").dataset.run ?? "")`, {
     what: "the script to finish",
   });
   return page;
@@ -339,10 +339,25 @@ test("minimize sends a window to the taskbar and back", { skip }, async () => {
   });
 });
 
+test("the screen's corner says the engine runs", { skip }, async () => {
+  // WEB-2: in the bottom right of the screen, once the page has loaded.
+  const page = await pageWith(`put "ready"`);
+  await waitForMessage(page, "ready");
+  const at = JSON.parse(
+    await page.eval(`(() => {
+      const s = document.getElementById("screen-view").getBoundingClientRect();
+      const c = document.getElementById("engine-state").getBoundingClientRect();
+      return JSON.stringify({ text: document.getElementById("engine-state").textContent, right: s.right - c.right, bottom: s.bottom - c.bottom });
+    })()`),
+  );
+  assert.match(at.text, /^libreXTalk.* running$/);
+  assert.ok(at.right >= 0 && at.right < 20 && at.bottom >= 0 && at.bottom < 20, JSON.stringify(at));
+});
+
 test("an answer dialog is answered by clicking its button", { skip }, async () => {
   const page = await browser.open(
     (() => {
-      // This script waits for the dialog, so don't wait for "Finished".
+      // This script waits for the dialog, so don't wait for it to finish.
       const script = 'answer "Pick one" with "A" or "B"\nput it';
       const start = pageHtml.indexOf(">", pageHtml.indexOf('<textarea id="script"')) + 1;
       const end = pageHtml.indexOf("</textarea>", start);

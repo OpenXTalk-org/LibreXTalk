@@ -172,3 +172,38 @@ test("setHostInfo answers the standard library's hostInfo", async () => {
   await e.runScript("put the sysAppearance && the systemVersion", { message: (t) => out.push(t) });
   assert.deepEqual(out, ["dark web"]);
 });
+
+test("an engine that traps stops, says why, and is never called again", async () => {
+  // WEB-1: a trap leaves the engine half changed. Here one is made by hand:
+  // a Rust panic ends in the same WebAssembly.RuntimeError.
+  const { e, message } = await engine();
+  const why = [];
+  e.onStop = (reason) => why.push(reason);
+  const real = e.x;
+  let calls = 0;
+  e.x = {
+    ...real,
+    xt_run() {
+      calls++;
+      throw new WebAssembly.RuntimeError("unreachable");
+    },
+  };
+  e.load('put "hi"');
+  assert.throws(() => e.run(), (err) => err.name === "EngineStopped" && err.reason === "unreachable");
+  assert.equal(e.stopped, "unreachable");
+  assert.deepEqual(why, ["unreachable"]);
+  // Not called again: not even the load, which would still work.
+  assert.throws(() => e.load('put "again"'), /The engine has stopped: unreachable/);
+  assert.throws(() => e.run(), /stopped/);
+  assert.equal(calls, 1);
+  assert.equal(why.length, 1);
+  void message;
+});
+
+test("an error in a script doesn't stop the engine", async () => {
+  // WEB-1: only a trap does.
+  const { e } = await engine();
+  e.load("put 1 +");
+  assert.equal(e.stopped, "");
+  assert.equal(e.load('put "ok"').status !== undefined, true);
+});

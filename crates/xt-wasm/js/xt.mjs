@@ -28,6 +28,13 @@ export class XtEngine {
 
   constructor(exports) {
     this.x = exports;
+    /**
+     * Why the engine stopped, once it has (WEB-1): a trap leaves its state
+     * half changed, so it is never called again. Empty while it runs.
+     */
+    this.stopped = "";
+    /** Called once, with the reason, when the engine stops. */
+    this.onStop = null;
   }
 
   // ----- the raw calls: each returns the engine's JSON answer -------------
@@ -381,6 +388,33 @@ export class XtEngine {
   // ----- moving text across the boundary --------------------------------
 
   #call(name, text, ...args) {
+    if (this.stopped) throw new EngineStopped(this.stopped);
+    try {
+      return this.#callInside(name, text, ...args);
+    } catch (e) {
+      // Only a trap stops the engine: a WebAssembly.RuntimeError, from a
+      // panic or running out of memory or stack. JSON or other errors of
+      // the page's own leave it running.
+      if (!(e instanceof WebAssembly.RuntimeError)) throw e;
+      this.stopped = this.#whyStopped(e);
+      this.onStop?.(this.stopped);
+      throw new EngineStopped(this.stopped);
+    }
+  }
+
+  /** The panic's message the module kept, or what the trap says. */
+  #whyStopped(trap) {
+    let panic = "";
+    try {
+      const len = this.x.xt_panic_len?.() ?? 0;
+      if (len > 0) panic = decoder.decode(new Uint8Array(this.x.memory.buffer, this.x.xt_panic_ptr(), len));
+    } catch {
+      // The module can't say: the trap's own words will do.
+    }
+    return panic || trap.message || "the engine trapped";
+  }
+
+  #callInside(name, text, ...args) {
     if (text !== undefined) {
       const bytes = encoder.encode(text);
       const ptr = this.x.xt_input(bytes.length);
@@ -394,6 +428,15 @@ export class XtEngine {
       this.x.xt_output_len(),
     );
     return JSON.parse(decoder.decode(out));
+  }
+}
+
+/** A call to an engine that has stopped (WEB-1); `reason` says why. */
+export class EngineStopped extends Error {
+  constructor(reason) {
+    super(`The engine has stopped: ${reason}`);
+    this.name = "EngineStopped";
+    this.reason = reason;
   }
 }
 

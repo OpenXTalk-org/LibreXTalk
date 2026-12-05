@@ -896,11 +896,56 @@ struct Module {
 
 thread_local! {
     static MODULE: RefCell<Module> = RefCell::new(Module::default());
+    /// Why the engine stopped, if it panicked (WEB-1): kept apart from
+    /// `MODULE`, which a panic leaves borrowed, so the page can still read it.
+    static PANIC: RefCell<String> = const { RefCell::new(String::new()) };
+}
+
+/// Keep a panic's message and place before the module stops (WEB-1). A
+/// panic in WebAssembly ends in a trap that tells the page nothing more
+/// than "unreachable"; this is how the page can say why.
+fn keep_panics() {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| {
+        std::panic::set_hook(Box::new(|info| {
+            // The message, then where: "index out of bounds (at
+            // crates/xt-core/src/interp.rs:120)".
+            let payload = info.payload();
+            let message = payload
+                .downcast_ref::<&str>()
+                .map(|s| s.to_string())
+                .or_else(|| payload.downcast_ref::<String>().cloned())
+                .unwrap_or_else(|| "a panic".to_string());
+            let why = match info.location() {
+                Some(at) => format!("{message} (at {}:{})", at.file(), at.line()),
+                None => message,
+            };
+            // `try_with`: the hook mustn't panic again while the module ends.
+            let _ = PANIC.try_with(|p| {
+                if let Ok(mut p) = p.try_borrow_mut() {
+                    *p = why;
+                }
+            });
+        }));
+    });
+}
+
+/// Where the message of the panic that stopped the engine starts (WEB-1).
+#[no_mangle]
+pub extern "C" fn xt_panic_ptr() -> *const u8 {
+    PANIC.with(|p| p.borrow().as_ptr())
+}
+
+/// How many bytes that message has; 0 when there was none.
+#[no_mangle]
+pub extern "C" fn xt_panic_len() -> u32 {
+    PANIC.with(|p| p.borrow().len() as u32)
 }
 
 /// Run `f` on the engine with the input text, and keep its JSON answer as
 /// the output. Returns 0 when the answer's status is not `"error"`.
 fn call(f: impl FnOnce(&mut Engine, &str) -> String) -> i32 {
+    keep_panics();
     MODULE.with(|m| {
         let mut m = m.borrow_mut();
         let input = std::mem::take(&mut m.input);
@@ -920,6 +965,7 @@ fn call(f: impl FnOnce(&mut Engine, &str) -> String) -> i32 {
 /// Make room for `len` bytes of input and return where to write them.
 #[no_mangle]
 pub extern "C" fn xt_input(len: u32) -> *mut u8 {
+    keep_panics();
     MODULE.with(|m| {
         let mut m = m.borrow_mut();
         m.input.clear();

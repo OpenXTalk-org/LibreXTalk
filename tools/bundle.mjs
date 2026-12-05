@@ -30,7 +30,8 @@ let html = await buildPage("web/index.html", { XT_PLAYER_TEMPLATE: player, XT_TO
 const label = process.env.XT_BUILD_LABEL?.trim();
 if (label) {
   const escaped = label.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-  html = html.replace("<h1>libreXTalk</h1>", `<h1>libreXTalk</h1>\n  <span class="status build">${escaped}</span>`);
+  // In the screen's corner, with whether the engine runs (WEB-2).
+  html = html.replace('<span id="build-label"></span>', `<span id="build-label"> ${escaped}</span>`);
 }
 await mkdir(dirname(out), { recursive: true });
 await writeFile(out, html);
