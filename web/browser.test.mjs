@@ -231,6 +231,18 @@ put ready
       return r ? { x: r.left + 60, y: r.top + 21 } : null; })()`,
     { what: "the card" },
   );
+  // With Option held near the line, the cursor says a point will be
+  // added; over a point, that it will be switched (GRC-14).
+  await page.send("Input.dispatchKeyEvent", { type: "rawKeyDown", key: "Alt", code: "AltLeft", modifiers: 1 });
+  await page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: at.x, y: at.y, modifiers: 1 });
+  await page.waitFor(
+    `document.documentElement.classList.contains("xt-option") && !!document.querySelector(".xt-card.xt-add-point")`,
+    { what: "the add-point cursor" },
+  );
+  assert.match(await page.eval(`getComputedStyle(document.querySelector('.xt-point[data-index="2"]')).cursor`), /url\(/);
+  await page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: at.x, y: at.y + 30, modifiers: 1 });
+  await page.waitFor(`!document.querySelector(".xt-card.xt-add-point")`, { what: "no add-point cursor away from the line" });
+  await page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: at.x, y: at.y, modifiers: 1 });
   // Every press, release, and click the page gets, for a failure to show
   // where a lost click went (the known issue).
   await page.eval(`window.xtEvents = []; for (const type of ["pointerdown", "pointerup", "click", "dblclick"])
@@ -241,6 +253,7 @@ put ready
     await page.mouse("mousePressed", at.x, at.y, { clickCount, modifiers: 1 });
     await page.mouse("mouseReleased", at.x, at.y, { clickCount, modifiers: 1 });
   }
+  await page.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Alt", code: "AltLeft" });
   // The new handle is the second, on the line near 60,20 of the card. (A
   // click right after an Option-double-click is sometimes lost: a known
   // issue, docs/design/graphic-paths.md, so the handles are read here.)
@@ -262,6 +275,10 @@ put ready
     .catch(async (err) => {
       throw new Error(`${err.message}; events: ${await events()}`);
     });
+  // The point is selected; a third click deselects it (GRC-13).
+  await page.waitFor(`document.querySelectorAll(".xt-point-selected").length === 1`, { what: "the selected point" });
+  await page.click(".xt-point-selected");
+  await page.waitFor(`document.querySelectorAll(".xt-point-selected").length === 0`, { what: "no selected point" });
 });
 
 test("a graphic's SVG path is drawn stretched into its rect", { skip }, async () => {

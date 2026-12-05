@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { XtEngine } from "../crates/xt-wasm/js/xt.mjs";
-import { describe as describeView, describeWindows, findShortcut, menuTree, parseDecorations, parseRect, cssColor, parsePoints, parsePathHandles, shapePath, runCss, resizedRect, stretchPoints } from "./backend.mjs";
+import { describe as describeView, describeWindows, findShortcut, menuTree, parseDecorations, parseRect, cssColor, parsePoints, parsePathHandles, shapePath, runCss, resizedRect, stretchPoints, nearLine } from "./backend.mjs";
 import { fontStack } from "./fonts.mjs";
 
 const wasmBytes = await readFile(
@@ -101,6 +101,16 @@ set the rect of graphic "P" to "30,5,143,118"
   assert.equal(page, engine);
   // A line straight across has no height: it moves, never divides by 0.
   assert.equal(stretchPoints("0,5\n10,5", parseRect("0,5,10,5"), parseRect("20,7,40,7")), "20,7\n40,7");
+});
+
+test("Option's add-point cursor shows near a line, within its reach", () => {
+  // GRC-14: the nearest place on any segment, ends included.
+  const line = [[0, 0], [100, 0], [100, 100]];
+  assert.equal(nearLine(line, 50, 4, 4.5), true);
+  assert.equal(nearLine(line, 50, 6, 4.5), false);
+  assert.equal(nearLine(line, 103, 50, 4.5), true);
+  assert.equal(nearLine(line, -4, 0, 4.5), true);
+  assert.equal(nearLine([[5, 5]], 5, 5, 1), false);
 });
 
 test("a group holds its parts, placed relative to it", async () => {

@@ -4,7 +4,7 @@ type: property
 layer: object model
 status: built
 synonyms:
-rules: EDM-12, GRC-6, GRC-11, GRC-12
+rules: EDM-12, GRC-6, GRC-11, GRC-12, GRC-13, GRC-14
 compat: LiveCode
 platforms: all
 ---
@@ -26,7 +26,7 @@ set the editMode of <graphic> to {none | polygon | strokeGradient | fillGradient
 
 A graphic with an [`SVGPath`](SVGPath.property.md) has handles on its path instead: a square on the end of each segment, and a round one on each of a curve's control points, joined by a thin handlebar to the point it belongs to. Dragging a point takes its handlebars along. The path is written again, each command keeping its letter, and the graphic's rect follows it at the same scale, so the rest of the shape stays where it is.
 
-Double-click a point to make it curved, with two control points along the line through the points on either side, or straight again. A graphic keeps its `points` until one of them is curved: points can't hold curves, so the graphic then gets a path drawn where the points were, and its points are empty. Option-double-click (Alt-double-click) the line to add a point there; a curve is split into two curves of the same shape. `undo` takes either back.
+Double-click a point to make it curved, with two control points along the line through the points on either side, or straight again. A graphic keeps its `points` until one of them is curved: points can't hold curves, so the graphic then gets a path drawn where the points were, and its points are empty. Option-double-click (Alt-double-click) the line to add a point there; a curve is split into two curves of the same shape. `undo` takes either back. The point a double-click switched stays selected, its handle filled, until a third click or a click elsewhere. While Option is held, the cursor shows what a double-click will do: over a point, a corner-and-curve cursor; near the line, a pen with a plus.
 
 The gradient modes are kept, but show nothing yet: graphics have no gradients. Applies to: graphics.
 
