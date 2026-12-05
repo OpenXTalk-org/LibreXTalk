@@ -1,11 +1,12 @@
--- The xTalk Standard Library: the message box (MSG-3).
+-- The xTalk Standard Library: the message box (MSG-3, MSG-4).
 --
 -- The message box is a palette stack of its own, "Message Box", as in
--- HyperCard and the Community Engine (maintainer, 2026-12-05): a one-line
--- Command field, whose line runs when Return is pressed, and a Results
--- field showing what `put` showed last. The library makes it the first
--- time it is needed. A stack may handle these messages itself to change
--- how the message box works.
+-- HyperCard and the Community Engine (maintainer, 2026-12-05). Two tabs:
+-- Message, a one-line Command field whose line runs when Return is
+-- pressed; and Script, several lines that run when Run is clicked. Both
+-- show what `put` showed last in the Results field. The library makes
+-- the stack the first time it is needed. A stack may handle these
+-- messages itself to change how the message box works.
 --
 -- The engine sends messageBoxShowValue after every `put` with no
 -- container, where the host shows windows (the page, the desktop app);
@@ -46,35 +47,89 @@ on messageBoxMake
   put the screenRect into tScreen
   if tScreen is empty then put 0,0,640,480 into tScreen
   put item 4 of tScreen - 8 into tBottom
-  set the rect of this stack to item 1 of tScreen + 8, tBottom - 52, item 1 of tScreen + 428, tBottom
-  -- One line each: the line to run, and what `put` showed last.
+  set the rect of this stack to item 1 of tScreen + 8, tBottom - 76, item 1 of tScreen + 428, tBottom
+  -- The tabs (MSG-4): the one shown is hilited.
+  create button "Message"
+  set the rect of button "Message" to 2,2,82,22
+  create button "Script"
+  set the rect of button "Script" to 84,2,164,22
+  repeat for each item tTab in "Message,Script"
+    set the autoHilite of button tTab to false
+    set the script of button tTab to "on mouseUp; messageBoxTab the short name of me; end mouseUp"
+  end repeat
+  -- Message: the line to run.
   create field "Command"
-  set the rect of field "Command" to 2,2,418,24
   set the dontWrap of field "Command" to true
+  -- Script: several lines, and the button that runs them.
+  create field "Script"
+  set the vScrollbar of field "Script" to true
+  create button "Run"
+  set the script of button "Run" to "on mouseUp; messageBoxRunScript; end mouseUp"
+  -- Both: what `put` showed last.
   create field "Results"
-  set the rect of field "Results" to 2,27,418,49
   set the dontWrap of field "Results" to true
   set the lockText of field "Results" to true
   palette stack "Message Box"
+  messageBoxTab "Message"
   if tWas is not empty then set the defaultStack to tWas
   unlock messages
 end messageBoxMake
 
+-- Show one tab (MSG-4): "Message" or "Script". The stack keeps its bottom
+-- edge where it was and grows or shrinks upward, since it sits at the
+-- bottom of the screen.
+on messageBoxTab pTab
+  messageBoxMake
+  put the long id of card 1 of stack "Message Box" into tCard
+  put pTab is "Script" into tScript
+  set the hilite of button "Message" of tCard to not tScript
+  set the hilite of button "Script" of tCard to tScript
+  set the visible of field "Command" of tCard to not tScript
+  set the visible of field "Script" of tCard to tScript
+  set the visible of button "Run" of tCard to tScript
+  put the rect of stack "Message Box" into tRect
+  -- In the Script tab, Results has room for several lines.
+  set the vScrollbar of field "Results" of tCard to tScript
+  if tScript then
+    put item 4 of tRect - 300 into item 2 of tRect
+    set the rect of field "Script" of tCard to 2,26,418,186
+    set the rect of button "Run" of tCard to 348,190,418,212
+    set the rect of field "Results" of tCard to 2,216,418,298
+  else
+    put item 4 of tRect - 76 into item 2 of tRect
+    set the rect of field "Command" of tCard to 2,26,418,48
+    set the rect of field "Results" of tCard to 2,52,418,74
+  end if
+  set the rect of stack "Message Box" to tRect
+end messageBoxTab
+
 -- Return in the Command field runs its line in the stack in front, not
 -- in the message box itself, as typing in HyperCard's message box did.
--- Return in any other field goes on as usual.
+-- Return in any other field goes on as usual (in the Script field it
+-- starts a new line).
 on returnInField
   if there is not a stack "Message Box" then pass returnInField
   if the long id of the target is not the long id of field "Command" of card 1 of stack "Message Box" then
     pass returnInField
   end if
-  put field "Command" of card 1 of stack "Message Box" into tLine
-  if tLine is empty then exit returnInField
+  messageBoxRun field "Command" of card 1 of stack "Message Box"
+end returnInField
+
+-- The Script tab's Run button.
+on messageBoxRunScript
+  messageBoxRun field "Script" of card 1 of stack "Message Box"
+end messageBoxRunScript
+
+-- Run lines with `do`, in the front stack that isn't a palette, as if
+-- they were typed there. Like HyperCard's and LiveCode's message boxes,
+-- they can't define handlers: those go in an object's script.
+on messageBoxRun pLines
+  if pLines is empty then exit messageBoxRun
   repeat for each line tStack in the openStacks
     if tStack is not "Message Box" and the mode of stack tStack is not "palette" then
       set the defaultStack to tStack
       exit repeat
     end if
   end repeat
-  do tLine
-end returnInField
+  do pLines
+end messageBoxRun

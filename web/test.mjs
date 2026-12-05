@@ -11,7 +11,6 @@ import { fileURLToPath } from "node:url";
 import { XtEngine } from "../crates/xt-wasm/js/xt.mjs";
 import { BrowserHost, EFFECTS } from "./host.mjs";
 import { StackLibrary } from "./library.mjs";
-import { ScriptHistory } from "./history.mjs";
 import { acceptFor } from "./ui.mjs";
 import { NativeApp, systemMenus } from "./native.mjs";
 import { describeWindows } from "./backend.mjs";
@@ -208,7 +207,7 @@ send "mouseUp" to button "Next"
 put the short name of this card
 lookDark
 put the stackAppearance of this stack`);
-  assert.deepEqual(ui.out, ["Tour 10", "2", "Colors", "dark"]);
+  assert.deepEqual(ui.out, ["Tour 11", "2", "Colors", "dark"]);
 });
 
 test("the Tour's newer cards work: colors, styled text, music, and motion", async () => {
@@ -269,29 +268,6 @@ put tBefore && the right of field "Stretchy" && the right of button "Follows"
 go next card
 put the tool`);
   assert.deepEqual(ui.out, ["<svg", "pointer tool", "5", "group", "5", "374 484 474 584", "browse tool"]);
-});
-
-test("the Script area remembers what was run, like a prompt", () => {
-  const kept = new Map();
-  const storage = { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v) };
-  const first = new ScriptHistory(storage);
-  assert.equal(first.older("typed"), null);
-  for (const script of ["put 1", "put 2", "put 2", "  "]) first.add(script);
-  // On the next visit, and with a draft that isn't lost.
-  const h = new ScriptHistory(storage);
-  assert.equal(h.older("draft"), "put 2");
-  assert.equal(h.older("put 2"), "put 1");
-  assert.equal(h.older("put 1"), null);
-  assert.equal(h.newer(), "put 2");
-  assert.equal(h.newer(), "draft");
-  assert.equal(h.newer(), null);
-  // What was just run is still in the editor.
-  h.add("put 3");
-  assert.equal(h.older("put 3"), "put 2");
-  // Storage that fails or holds something else is no trouble.
-  kept.set("xt-script-history", "{oops");
-  assert.equal(new ScriptHistory(storage).older(""), null);
-  assert.equal(new ScriptHistory(null).newer(), null);
 });
 
 test("the Tools palette chooses the tool, and follows it", async () => {
@@ -385,24 +361,21 @@ put "card id" && the short id of this card && "of stack id" && the short id of t
   assert.deepEqual(ui.out, ["M0 0 L100 0 L100 100", "M0 0 L100 0 L100 50"]);
 });
 
-test("the page's demo script runs without errors", async () => {
-  // The script in index.html's editor, with its HTML character references
-  // decoded, as the browser shows it, run with the Tour open as the page
-  // opens it.
-  const page = await readFile(fileURLToPath(new URL("./index.html", import.meta.url)), "utf8");
-  const start = page.indexOf(">", page.indexOf('<textarea id="script"')) + 1;
-  const script = page
-    .slice(start, page.indexOf("</textarea>", start))
-    .replaceAll("&lt;", "<")
-    .replaceAll("&gt;", ">")
-    .replaceAll("&amp;", "&");
+test("the Tour's sample script runs in the Message Box without errors", async () => {
+  // MSG-4: the Tour's "Try the language" card puts its sample in the
+  // Message Box's Script tab, and Run runs it on that card, as a person
+  // clicking the two buttons would.
   const tour = await readFile(fileURLToPath(new URL("./tour.xtstack.html", import.meta.url)), "utf8");
   const { h, ui, library } = await host({});
   library.addPicked("tour.xtstack.html", tour);
   await h.run('open stack "tour.xtstack.html"\nclose stack id 1');
-  await h.run(script);
-  assert.equal(ui.out[0], "Fruit starting with a: apricot,apple", ui.out.join(" | "));
-  assert.ok(ui.out.includes("The Tour has 10 cards"), ui.out.join(" | "));
+  await h.run(`go card "Try the language" of stack "Tour"
+send "mouseUp" to button "Try"
+send "mouseUp" to button "Run" of card 1 of stack "Message Box"`);
+  const shown = (ui.out.at(-1) ?? "").split("\n");
+  assert.equal(shown[0], "Fruit starting with a: apricot,apple", ui.out.join(" | "));
+  assert.ok(shown.includes("Hello, libreXTalk!"), ui.out.join(" | "));
+  assert.ok(shown.includes("The Tour has 11 cards"), ui.out.join(" | "));
 });
 
 test("a picked file can be read as text and bytes, and a chosen name written", async () => {

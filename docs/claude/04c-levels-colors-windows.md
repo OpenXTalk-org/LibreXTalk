@@ -121,7 +121,10 @@ The same holds for any target with no window manager (the Wii, 5.15), so this be
   **The page's Console (maintainer, 2026-12-05):** the page's old "Message box" panel is now the Console: the page's notes, script and compile errors, engine warnings (WRN-1), exceptions the page didn't catch, and the engine stopping (WEB-1); `put` output goes only to the palette (the page keeps a list of it, `xtUi.puts`, for tests).
   A standalone page has no Console panel: those lines go to the browser's console.
   Later the Console may become a tab of the message box, so desktop builds show it too.
-  **Next:** tabs: Command and a multi-line Script tab, then Pending Messages (the queue, refreshed while shown, with Cancel); later front and back scripts, stacks in use, global variables and properties; then command history and saved position.
+  **Tabs (MSG-4, maintainer, 2026-12-05):** Message (the Command line) and Script (several lines and a Run button), as tab buttons along the top; the one shown is hilited, and the palette grows upward for the Script tab, whose Results field holds several lines.
+  Both run with `messageBoxRun`: `do` in the front stack that isn't a palette, so lines reach that card's handlers; as in HyperCard and LiveCode they can't define handlers.
+  The Script tab replaced the page's Script area and its Run button (the lXT Web IDE, maintainer, 2026-12-05); its sample script is the Tour's last card.
+  **Next:** Pending Messages (the queue, refreshed while shown, with Cancel); later front and back scripts, stacks in use, global variables and properties, and the Console; then command history and saved position.
 - **The topStack (WIN-19, 2026-12-05):** the front open stack that isn't a palette, as LiveCode's dictionary describes it (the front window of the lowest mode); with only palettes open, the front one.
   The page's main view shows its card, and its window is the one marked `top` in the view's window list (for visual effects and the native app), so a palette such as the message box in front doesn't replace it.
   Events still go to the window they happened in.

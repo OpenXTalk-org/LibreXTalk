@@ -626,6 +626,26 @@ put the long id of card 1 of stack \"Work\"",
     interp.run(&mut host).unwrap();
     // (The Command line above went to card "Two".)
     assert_eq!(host.0.out.last().map(String::as_str), Some("Two"));
+    // The Script tab (MSG-4): several lines, run by its Run button in the
+    // stack in front; the palette grows upward and shrinks back.
+    interp
+        .run_source(
+            "put the long id of card 1 of stack \"Message Box\" into tBox
+send \"mouseUp\" to button \"Script\" of tBox
+put the visible of field \"Script\" of tBox && the hilite of button \"Script\" of tBox
+put \"put 6 * 7\" & return & \"put the short name of this stack\" into field \"Script\" of tBox
+send \"mouseUp\" to button \"Run\" of tBox
+put the height of stack \"Message Box\" > 200
+send \"mouseUp\" to button \"Message\" of tBox
+put (the height of stack \"Message Box\" < 100) && the visible of field \"Command\" of tBox",
+            &mut host,
+        )
+        .unwrap();
+    let n = host.0.out.len();
+    assert_eq!(
+        host.0.out[n - 5..],
+        ["true true", "42", "Work", "true", "true true"]
+    );
     // Return in any other field goes on as usual.
     interp
         .run_source(

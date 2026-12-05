@@ -32,14 +32,22 @@ if (!skip) {
 after(() => browser?.close());
 
 let count = 0;
-/** Open the page with `script` in its editor, run it, and wait for it. */
-async function pageWith(script) {
-  const start = pageHtml.indexOf(">", pageHtml.indexOf('<textarea id="script"')) + 1;
-  const end = pageHtml.indexOf("</textarea>", start);
-  const html = pageHtml.slice(0, start) + script.replaceAll("&", "&amp;").replaceAll("<", "&lt;") + pageHtml.slice(end);
+/** A page file that runs `script` at once (`#autorun`), and its address. */
+function autorunPage(script) {
+  if (/<\/script/i.test(script)) throw new Error("a test script can't hold </script");
+  const end = pageHtml.lastIndexOf("</body>");
+  const html = `${pageHtml.slice(0, end)}<script type="text/x-xtalk" id="xt-autorun">${script}</script>\n${pageHtml.slice(end)}`;
   const file = join(dir, `t${++count}.html`);
   writeFileSync(file, html);
-  const page = await browser.open(`${pathToFileURL(file).href}#autorun`);
+  return `${pathToFileURL(file).href}#autorun`;
+}
+
+/**
+ * Open the page with `script` in a `<script type="text/x-xtalk"
+ * id="xt-autorun">`, which `#autorun` runs at once, and wait for it.
+ */
+async function pageWith(script) {
+  const page = await browser.open(autorunPage(script));
   await page.waitFor(`/finished|error|modal/.test(document.getElementById("status").dataset.run ?? "")`, {
     what: "the script to finish",
   });
@@ -368,17 +376,8 @@ test("the screen's corner says the engine runs", { skip }, async () => {
 });
 
 test("an answer dialog is answered by clicking its button", { skip }, async () => {
-  const page = await browser.open(
-    (() => {
-      // This script waits for the dialog, so don't wait for it to finish.
-      const script = 'answer "Pick one" with "A" or "B"\nput it';
-      const start = pageHtml.indexOf(">", pageHtml.indexOf('<textarea id="script"')) + 1;
-      const end = pageHtml.indexOf("</textarea>", start);
-      const file = join(dir, "dialog.html");
-      writeFileSync(file, pageHtml.slice(0, start) + script + pageHtml.slice(end));
-      return `${pathToFileURL(file).href}#autorun`;
-    })(),
-  );
+  // This script waits for the dialog, so don't wait for it to finish.
+  const page = await browser.open(autorunPage('answer "Pick one" with "A" or "B"\nput it'));
   await page.click({ selector: "dialog button", text: "B" });
   await waitForMessage(page, "B");
   assert.deepEqual(await messages(page), ["B"]);
@@ -618,14 +617,24 @@ put the userLevel
   assert.equal(await page.eval(`document.querySelector(".xt-field").value`), "from a script");
 });
 
-test("the Run button runs the editor's script when clicked", { skip }, async () => {
-  // A real mouse click on the button, not `#autorun`, so a Run button that
-  // doesn't respond is caught. The button is scrolled into view first.
-  const page = await pageWith('put "loaded"');
-  await page.eval(`document.getElementById("script").value = 'put "clicked"'`);
-  await page.eval(`document.getElementById("run").scrollIntoView({ block: "center" })`);
-  await page.click("#run");
-  await waitForMessage(page, "clicked");
+test("the Message Box's Script tab runs several lines when Run is clicked", { skip }, async () => {
+  // MSG-4: real clicks on the palette's tab and Run button, so ones that
+  // don't respond are caught. The lines run on the stack's card.
+  const page = await pageWith(`set the script of this card to "function twice p; return p * 2; end twice"
+put "loaded"`);
+  await waitForMessage(page, "loaded");
+  const box = `[...document.querySelectorAll(".xt-window")].find((w) => w.querySelector(".xt-title")?.textContent === "Message Box")`;
+  const mark = (selector, t) => page.eval(`${box}.querySelector(${JSON.stringify(selector)}).dataset.t = ${JSON.stringify(t)}`);
+  await mark('.xt-button[data-name="Script"]', "tab");
+  await page.click('[data-t="tab"]');
+  await page.waitFor(`!${box}.querySelector('.xt-field[data-name="Script"]').hidden`, { what: "the Script tab" });
+  await mark('.xt-field[data-name="Script"]', "script");
+  await page.click('[data-t="script"]');
+  await page.type("put 1 + 1 into x\nput twice(x)");
+  await mark('.xt-button[data-name="Run"]', "run");
+  await page.click('[data-t="run"]');
+  await waitForMessage(page, "4");
+  await page.waitFor(`${box}.querySelector('.xt-field[data-name="Results"]').value === "4"`, { what: "the result in the palette" });
 });
 
 test("a browser part shows its page, and JavaScript runs inside it", { skip }, async () => {
@@ -1296,28 +1305,6 @@ put ready
     if (await page.eval(`!!document.querySelector(".xt-button")`)) break;
   }
   await page.waitFor(`!!document.querySelector(".xt-button")`, { what: "the button back" });
-});
-
-test("the Script area brings back scripts, and the columns end level", { skip }, async () => {
-  const page = await pageWith("put 1");
-  await waitForMessage(page, "1");
-  await page.eval(`(() => {
-    const area = document.getElementById("script");
-    area.value = "put 2";
-    document.getElementById("run").click();
-    area.focus();
-    area.setSelectionRange(0, 0);
-  })()`);
-  await waitForMessage(page, "2");
-  const shows = (text) => page.waitFor(`document.getElementById("script").value === ${JSON.stringify(text)}`, { what: text });
-  await page.key("ArrowUp");
-  await shows("put 1");
-  await page.eval(`document.getElementById("script").setSelectionRange(5, 5)`);
-  await page.key("ArrowDown");
-  await shows("put 2");
-  const bottoms = await page.eval(`[".script-section", ".side"].map((s) => Math.round(document.querySelector(s).getBoundingClientRect().bottom))`);
-  const inner = await page.eval(`Math.round(document.querySelector(".side > section:last-child").getBoundingClientRect().bottom)`);
-  assert.deepEqual(bottoms, [inner, inner]);
 });
 
 test("a window resizes from its edges and corners, with resize cursors", { skip }, async () => {

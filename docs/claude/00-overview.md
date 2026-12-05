@@ -76,6 +76,7 @@ These came after the first version of this file and change or extend it. Details
 28. **`the version` is this build's own** (maintainer, 2026-12-05): `the version`, `the version of the interpreter` (OpenXION), and `the version of HyperCard` give libreXTalk's own version number, not a number imitating HyperCard or LiveCode, even though old scripts comparing it then take their paths for old versions; `the name of the interpreter` is `libreXTalk` (VER-1 to VER-3, section 6).
 29. **The message box is a palette stack of our own** (maintainer, 2026-12-05): its own stack window wherever one can be shown, on the web page's stand-in screen as in desktop builds, as in HyperCard and the Community Engine; written in xTalk in the standard library, not ported or host-drawn; HyperCard's other palettes (scroll, tools, patterns) only warn, and a navigator for stack windows across screens is planned instead of a scroll palette (MSG-1 to MSG-3, WIN-18, 5.23).
 30. **Painting happens in image parts** (maintainer, 2026-12-05): `the enablePainting` of an image (true by default) allows it; painting adds to the existing pixels and empties the `svgXML` that made them, and setting the `svgXML` redraws the pixels (PNT-1 to PNT-3, DRW-4, 5.20).
+31. **The web page is the lXT Web IDE** (maintainer, 2026-12-05): its controls move into stacks, as in HyperCard and LiveCode: Download and Standalone are in the File menu (STA-10), and the Script area is the Message Box's Script tab (MSG-4), its sample a Tour card; the Console and the stack list stay for now (5.18, 5.23).
 
 ---
 

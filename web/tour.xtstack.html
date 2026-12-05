@@ -253,7 +253,7 @@ end lookSystem
       <p><a href="Parts">Parts</a> written in xTalk</p>
       <p><a href="Colors">Colors</a> in every form</p>
       <p><a href="Styled text">Styled text</a>, <a href="Music">Music</a>, and <a href="Motion">Motion</a></p>
-      <p><a href="More">More</a>: dialogs, dates, and timers, and the <a href="Web">Web</a></p>
+      <p><a href="More">More</a>: dialogs, dates, and timers, the <a href="Web">Web</a>, and <a href="Try the language">scripts to try</a></p>
     </xt-field>
     <xt-button id="6" name="Effects" label="Show the visual effects" rect="16,216,236,244"></xt-button>
   </xt-card>
@@ -443,6 +443,53 @@ end closeCard
     <xt-button id="37" name="Read" label="Read the page" rect="16,210,156,238"></xt-button>
     <xt-part id="38" xt-part="player" name="Media" rect="312,64,484,200"></xt-part>
     <xt-button id="39" name="Play" label="Play a file..." rect="312,210,484,238"></xt-button>
+  </xt-card>
+  <xt-card id="140" xt-background="1" name="Try the language">
+    <script type="text/x-xtalk">
+-- The Message Box runs lines as if typed on this card, so they can call
+-- this card's handlers; they can't define their own (MSG-4).
+function greeting pName
+  return "Hello," && pName & "!"
+end greeting
+
+on mouseUp
+  if the short name of the target is not "Try" then pass mouseUp
+  show msg
+  messageBoxTab "Script"
+  put field "Sample" into field "Script" of card 1 of stack "Message Box"
+end mouseUp
+</script>
+    <xt-field id="141" name="About trying" locktext="true" rect="16,12,484,48">
+      <p>Scripts to try in the Message Box: put this one in its Script tab, press Run, then change anything and run it again.</p>
+    </xt-field>
+    <xt-field id="142" name="Sample" locktext="true" vscrollbar="true" dontwrap="true" textsize="12" rect="16,52,484,212">
+      <p>-- Try the language: press Run, then change anything and run it again.</p>
+      <p>-- These lines run on the Tour's card, as if typed there. Handlers can't</p>
+      <p>-- be made here; greeting() is in this card's script.</p>
+      <p></p>
+      <p>-- Chunks, and a few newer commands: constant, filter, sort.</p>
+      <p>constant kFruit = "pear,apple,fig,apricot,banana"</p>
+      <p>put kFruit into tFruit</p>
+      <p>filter items of tFruit with "a*"</p>
+      <p>sort items of tFruit descending</p>
+      <p>put "Fruit starting with a: " &amp; tFruit &amp; return into tOut</p>
+      <p>put "The third fruit is " &amp; item 3 of kFruit after tOut</p>
+      <p>put ", with " &amp; the number of chars of item 3 of kFruit &amp; " letters" &amp; return after tOut</p>
+      <p></p>
+      <p>-- Arrays and JSON.</p>
+      <p>put {"name": "Ada", "languages": ["xTalk", "Rust"]} into tPerson</p>
+      <p>put tPerson["name"] &amp;&amp; "knows" &amp;&amp; the number of elements in tPerson["languages"] &amp;&amp; "languages" &amp; return after tOut</p>
+      <p>put the JSON of tPerson &amp; return after tOut</p>
+      <p></p>
+      <p>-- A function in the card's script, and the Tour's objects.</p>
+      <p>put greeting("libreXTalk") &amp; return after tOut</p>
+      <p>put "The Tour has " &amp; the number of cards of stack "Tour" &amp; " cards" &amp; return after tOut</p>
+      <p></p>
+      <p>-- Dates and times.</p>
+      <p>put "Today is " &amp; the long date &amp; ", " &amp; the time after tOut</p>
+      <p>put tOut</p>
+    </xt-field>
+    <xt-button id="143" name="Try" label="Put it in the Message Box" rect="16,218,236,246"></xt-button>
   </xt-card>
 </xt-stack>
 </body>
