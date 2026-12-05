@@ -64,7 +64,16 @@ pub fn load() -> HashMap<String, Rc<Handler>> {
         for def in &script.handlers {
             let mut handler = compile_handler(&def.name, &def.params, &def.body);
             handler.trusted = true;
-            table.insert(def.key(), Rc::new(handler));
+            // One handler a name: a second would silently take the
+            // first's place (a message box `resizeStack` once hid the
+            // geometry library's), so it stops the engine, as a syntax
+            // error in the library does, and every test catches it.
+            if table.insert(def.key(), Rc::new(handler)).is_some() {
+                panic!(
+                    "standard library module {module}: {} is already a handler of another module",
+                    def.name
+                );
+            }
         }
     }
     table
