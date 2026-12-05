@@ -231,6 +231,11 @@ put ready
       return r ? { x: r.left + 60, y: r.top + 21 } : null; })()`,
     { what: "the card" },
   );
+  // Every press, release, and click the page gets, for a failure to show
+  // where a lost click went (the known issue).
+  await page.eval(`window.xtEvents = []; for (const type of ["pointerdown", "pointerup", "click", "dblclick"])
+    addEventListener(type, (e) => xtEvents.push(type + " " + (e.target.className?.baseVal ?? e.target.className ?? e.target.nodeName) + (e.altKey ? " alt" : "") + " " + e.detail), { capture: true });`);
+  const events = async () => page.eval(`JSON.stringify(window.xtEvents)`);
   for (const clickCount of [1, 2]) {
     await page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: at.x, y: at.y, modifiers: 1 });
     await page.mouse("mousePressed", at.x, at.y, { clickCount, modifiers: 1 });
@@ -250,7 +255,11 @@ put ready
   // Double-click on the third point: it gets two control points.
   await page.click('.xt-point[data-index="3"]');
   await page.click('.xt-point[data-index="3"]', { clickCount: 2 });
-  await page.waitFor(`document.querySelectorAll(".xt-control-point").length === 2`, { what: "the point's two control points" });
+  await page
+    .waitFor(`document.querySelectorAll(".xt-control-point").length === 2`, { what: "the point's two control points" })
+    .catch(async (err) => {
+      throw new Error(`${err.message}; events: ${await events()}`);
+    });
 });
 
 test("a graphic's SVG path is drawn stretched into its rect", { skip }, async () => {
