@@ -1100,6 +1100,9 @@ pub struct Interpreter {
     /// `the tool` (TL-1): there are no editing tools yet, so it is only
     /// remembered.
     tool: String,
+    /// While a `click at` or `drag` holds keys down: the frame depth of the
+    /// script that clicked, and the keys held before (EVT-7).
+    held_keys: Option<(usize, Modifiers)>,
     /// `the cursor`, `the lockCursor`: remembered only (SET-3).
     hints: HashMap<String, String>,
     /// The drag in progress (DRG-1).
@@ -1235,6 +1238,7 @@ impl Interpreter {
             front_scripts: Vec::new(),
             back_scripts: Vec::new(),
             tool: "browse tool".to_string(),
+            held_keys: None,
             hints: HashMap::new(),
             drag: Drag::default(),
             part_files: HashMap::new(),
@@ -1546,6 +1550,14 @@ impl Interpreter {
             .is_some_and(|(depth, _)| *depth == self.frames.len())
         {
             return self.resume_waiting(host);
+        }
+        // Keys a `click at` or `drag` held down come back up once its
+        // handlers have returned to the script that clicked (EVT-7).
+        if let Some((depth, saved)) = self.held_keys {
+            if self.frames.len() <= depth {
+                self.modifiers = saved;
+                self.held_keys = None;
+            }
         }
         match op {
             Op::Push(s) => self.push(s),
@@ -2297,6 +2309,18 @@ impl Interpreter {
                 self.close_window(id);
             }
             Op::Menu(op) => self.menu_op(op)?,
+            Op::ClickAt(keys) => {
+                let loc = self.pop()?;
+                let at = point_of(&loc, "click at")?;
+                self.click_at(at, &keys)?;
+            }
+            Op::Drag(keys) => {
+                let to = self.pop()?;
+                let from = self.pop()?;
+                let from = point_of(&from, "drag from")?;
+                let to = point_of(&to, "drag to")?;
+                self.drag(from, to, &keys, host)?;
+            }
             Op::Warn(message) => self.warn(message, host),
             Op::MenuThere { has_item, negate } => {
                 let item = if has_item { Some(self.pop()?) } else { None };
@@ -6903,6 +6927,158 @@ impl Interpreter {
         Ok(())
     }
 
+    /// The topmost visible part at a card-relative point, inside groups,
+    /// leaving out the menubar (EVT-7): what a click there lands on.
+    fn part_at(&self, card: ObjId, at: (i64, i64)) -> Option<ObjId> {
+        let menubar = self
+            .world
+            .current_stack
+            .and_then(|stack| self.menubar_of(stack, card));
+        let children = |id| {
+            self.world
+                .get(id)
+                .map(|o| o.children.clone())
+                .unwrap_or_default()
+        };
+        let shown = |id| {
+            self.world
+                .get_prop(id, "visible")
+                .map(|v| v != "false")
+                .unwrap_or(false)
+        };
+        let inside = |id| {
+            let [l, t, r, b] = rect_numbers(&self.world.get_prop(id, "rect").ok()?)?;
+            Some(at.0 >= l && at.0 < r && at.1 >= t && at.1 < b)
+        };
+        // Bottom to top, as the parts are drawn; the last one hit is on top.
+        let mut hit = None;
+        let mut pending: Vec<ObjId> = Vec::new();
+        for child in children(card) {
+            match self.world.get(child).map(|o| o.kind) {
+                Some(ObjKind::Background) if shown(child) => pending.extend(children(child)),
+                Some(ObjKind::Background) => {}
+                _ => pending.push(child),
+            }
+        }
+        // A group's own parts are above it, in order.
+        while !pending.is_empty() {
+            let part = pending.remove(0);
+            if Some(part) == menubar || !shown(part) {
+                continue;
+            }
+            if self.world.get(part).map(|o| o.kind) == Some(ObjKind::Group) {
+                let inner = children(part);
+                pending.splice(0..0, inner);
+                continue;
+            }
+            if inside(part) == Some(true) {
+                hit = Some(part);
+            }
+        }
+        hit
+    }
+
+    /// Hold the keys a `click at` or `drag` names until its handlers return
+    /// (EVT-7).
+    fn hold_keys(&mut self, keys: &[String]) {
+        if keys.is_empty() {
+            return;
+        }
+        let saved = self.held_keys.map_or(self.modifiers, |(_, saved)| saved);
+        self.held_keys = Some((self.frames.len(), saved));
+        for key in keys {
+            match key.as_str() {
+                "shiftkey" => self.modifiers.shift = true,
+                "optionkey" | "altkey" => self.modifiers.option = true,
+                "commandkey" | "cmdkey" => self.modifiers.command = true,
+                _ => self.modifiers.control = true,
+            }
+        }
+    }
+
+    /// Send these messages to the target, first to last, after the op that
+    /// asks: each handler's frame is pushed, the last message's first, so
+    /// the first runs first and the others follow as each returns.
+    fn send_in_order(&mut self, target: ObjId, messages: &[&str]) -> Result<(), XtError> {
+        for message in messages.iter().rev() {
+            self.send_message_args(target, message, Vec::new(), true)?;
+        }
+        Ok(())
+    }
+
+    /// `click at x,y` (EVT-7): with the browse tool, the part there (or the
+    /// card) gets `mouseDown` and `mouseUp`, as a person's click sends them;
+    /// an autoHilite checkbox or radio button changes its hilite first, as
+    /// on the page. An unlocked field gets none, as in HyperCard, where
+    /// the click places the insertion point. With other tools nothing is
+    /// clicked; the click is only recorded.
+    fn click_at(&mut self, at: (i64, i64), keys: &[String]) -> Result<(), XtError> {
+        let card = self.current_card_or_err()?;
+        self.set_pointer(at.0, at.1, false);
+        self.set_click(at.0, at.1);
+        if self.tool != "browse tool" {
+            return Ok(());
+        }
+        let target = self.part_at(card, at).unwrap_or(card);
+        let kind = self.world.get(target).map(|o| o.kind);
+        if kind == Some(ObjKind::Field) && self.world.get_prop(target, "locktext")? != "true" {
+            return Ok(());
+        }
+        if kind == Some(ObjKind::Button) && self.world.get_prop(target, "autohilite")? != "false" {
+            let style = self.world.get_prop(target, "style")?.to_lowercase();
+            if style == "checkbox" || style == "radiobutton" {
+                let on = style == "radiobutton" || self.world.get_prop(target, "hilite")? != "true";
+                self.world.set_prop(target, "hilite", &bool_text(on))?;
+            }
+        }
+        self.hold_keys(keys);
+        self.send_in_order(target, &["mouseDown", "mouseUp"])
+    }
+
+    /// `drag from a to b` (EVT-8): with the browse tool, the part at the
+    /// start gets `mouseDown`, then `mouseUp` if the end is still on it, or
+    /// `mouseRelease` if not; with the pointer tool, the control at the
+    /// start moves by the distance dragged, as dragging it does on the
+    /// page; with a paint tool it only warns, since painting isn't built.
+    fn drag(
+        &mut self,
+        from: (i64, i64),
+        to: (i64, i64),
+        keys: &[String],
+        host: &mut dyn Host,
+    ) -> Result<(), XtError> {
+        let card = self.current_card_or_err()?;
+        self.set_pointer(to.0, to.1, false);
+        match self.tool.as_str() {
+            "browse tool" => {
+                let target = self.part_at(card, from).unwrap_or(card);
+                let still_on = self.part_at(card, to).unwrap_or(card) == target;
+                self.set_click(from.0, from.1);
+                self.hold_keys(keys);
+                let last = if still_on { "mouseUp" } else { "mouseRelease" };
+                self.send_in_order(target, &["mouseDown", last])
+            }
+            "pointer tool" => {
+                let Some(part) = self.part_at(card, from) else {
+                    return Ok(());
+                };
+                if let Some([l, t, r, b]) = rect_numbers(&self.world.get_prop(part, "rect")?) {
+                    let (dx, dy) = (to.0 - from.0, to.1 - from.1);
+                    let moved = format!("{},{},{},{}", l + dx, t + dy, r + dx, b + dy);
+                    self.world.set_prop(part, "rect", &moved)?;
+                }
+                Ok(())
+            }
+            tool => {
+                self.warn(
+                    format!("Painting isn't built yet, so dragging with the {tool} does nothing"),
+                    host,
+                );
+                Ok(())
+            }
+        }
+    }
+
     /// The current stack's menubar group, made (in the current card's
     /// background) and set as its menubar if it has none.
     fn ensure_menubar(&mut self) -> Result<ObjId, XtError> {
@@ -9784,4 +9960,28 @@ fn is_system_message(name: &str) -> bool {
             | "returnkey"
             | "enterkey"
     )
+}
+
+/// "100,200" as a point, for `click at` and `drag` (EVT-7, EVT-8).
+fn point_of(text: &str, what: &str) -> Result<(i64, i64), XtError> {
+    let n: Vec<f64> = text
+        .split(',')
+        .filter_map(|v| v.trim().parse::<f64>().ok())
+        .collect();
+    match n[..] {
+        [x, y] if text.split(',').count() == 2 => Ok((x.round() as i64, y.round() as i64)),
+        _ => Err(XtError::new(format!(
+            "{what} needs a point, as in 100,200, not \"{text}\""
+        ))),
+    }
+}
+
+/// A rect, "left,top,right,bottom", as four whole numbers.
+fn rect_numbers(text: &str) -> Option<[i64; 4]> {
+    let n: Vec<i64> = text
+        .split(',')
+        .filter_map(|v| v.trim().parse::<f64>().ok())
+        .map(|v| v.round() as i64)
+        .collect();
+    n.try_into().ok()
 }

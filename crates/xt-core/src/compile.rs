@@ -245,6 +245,10 @@ pub enum Op {
     },
     /// Beep, popping how many times if `true` (SND-1).
     Beep(bool),
+    /// Pops a point; clicks there with these keys down (EVT-7).
+    ClickAt(Vec<String>),
+    /// Pops the end point and the start point; drags (EVT-8).
+    Drag(Vec<String>),
     /// Hand the host this warning and go on (WIN-18).
     Warn(String),
     /// `play`: pops the sound, then the tempo and notes if there (SND-2).
@@ -1346,6 +1350,15 @@ impl Compiler {
             }
             StmtKind::Warn(message) => {
                 self.emit(Op::Warn(message.clone()));
+            }
+            StmtKind::ClickAt { loc, keys } => {
+                self.expr(loc);
+                self.emit(Op::ClickAt(keys.clone()));
+            }
+            StmtKind::Drag { from, to, keys } => {
+                self.expr(from);
+                self.expr(to);
+                self.emit(Op::Drag(keys.clone()));
             }
             StmtKind::Beep(times) => {
                 if let Some(t) = times {
