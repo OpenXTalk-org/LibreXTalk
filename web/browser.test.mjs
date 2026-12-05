@@ -181,6 +181,22 @@ put ready
   );
 });
 
+test("an svgIcon is drawn filled with its foreColor, keeping its shape", { skip }, async () => {
+  // WID-1, GRC-8.
+  const page = await pageWith(`
+create svgIcon "Play"
+set the rect of widget "Play" to "20,20,120,60"
+set the foreColor of widget "Play" to "red"
+set the iconPath of widget "Play" to "M0 0 L10 5 L0 10 Z"
+put ready
+`);
+  await waitForMessage(page, "ready");
+  await page.waitFor(
+    `(() => { const s = document.querySelector(".xt-shape[viewBox]"); const p = s && s.querySelector("path"); return p && s.getAttribute("preserveAspectRatio") === "xMidYMid meet" && p.getAttribute("stroke") === "none" && /red|255, 0, 0|#ff0000/i.test(p.getAttribute("fill")); })()`,
+    { what: "the icon, filled red, keeping its shape" },
+  );
+});
+
 test("a menubar menu opens and its item sends menuPick", { skip }, async () => {
   const page = await pageWith(`
 create menu "Fun"

@@ -906,6 +906,10 @@ struct Frame {
     /// For a `getProp` or `setProp` handler: which property of which
     /// object it is for (PRP-5, PRP-6).
     prop_call: Option<PropCall>,
+    /// Sent by the engine, not called (WID-2): when it ends, `the result`
+    /// is put back as it was when it was sent, whatever the handlers it
+    /// called did to it, so an opened stack's notes aren't lost.
+    result_before: Option<Value>,
     /// For code run by `do` or `value`: it borrowed the variables of the
     /// frame below, and gives them back when it ends (DO-1, DO-2).
     borrows: bool,
@@ -1010,6 +1014,7 @@ impl Frame {
             me: None,
             target: None,
             prop_call: None,
+            result_before: None,
             borrows: false,
             number_format: NumberFormat::default(),
             text_rules: TextRules::default(),
@@ -3102,7 +3107,7 @@ impl Interpreter {
                     // is the property.
                     let call = PropCall {
                         obj: Some(id),
-                        prop: name.clone(),
+                        prop: crate::objects::canonical_prop(&name),
                         kind: PropHandler::Get,
                         value: Value::default(),
                     };
@@ -3163,7 +3168,7 @@ impl Interpreter {
                     // stored only if the handler passes the message.
                     let call = PropCall {
                         obj: Some(id),
-                        prop: name.clone(),
+                        prop: crate::objects::canonical_prop(&name),
                         kind: PropHandler::Set,
                         value,
                     };
@@ -3277,6 +3282,14 @@ impl Interpreter {
                 };
                 let text = self.world.name_form(created, "long id");
                 self.write_var("it", text.unwrap_or_default());
+                // After `it` is set, which a new handler's frame would take:
+                // each new instance, and the instances it contains, set
+                // themselves up (WID-2).
+                if part.is_some() {
+                    for obj in self.world_tree(created).into_iter().rev() {
+                        self.send_to_definition(obj, "OnCreate", Vec::new())?;
+                    }
+                }
             }
             // `place` and `remove` (OBJ-33)
             Op::PlaceGroup { on } => {
@@ -4655,7 +4668,14 @@ impl Interpreter {
         prop: &str,
         kind: PropHandler,
     ) -> Option<(Option<ObjId>, Rc<Handler>)> {
-        if !self.world.is_custom_prop(obj, prop) {
+        // A built-in property's other names (`highlight` for `hilite`)
+        // reach the handler for its own name.
+        let prop = crate::objects::canonical_prop(prop);
+        let prop = prop.as_str();
+        let custom = self.world.is_custom_prop(obj, prop);
+        // A built-in property goes only to the object's part definitions
+        // (PRT-13), and only an instance has those.
+        if !custom && self.world.get(obj).is_none_or(|o| o.part.is_none()) {
             return None;
         }
         let running = self.frames.iter().any(|f| {
@@ -4666,7 +4686,63 @@ impl Interpreter {
         if running {
             return None;
         }
-        self.find_handler(obj, &handler_key(prop, Some(kind)), None)
+        let key = handler_key(prop, Some(kind));
+        if custom {
+            self.find_handler(obj, &key, None)
+        } else {
+            self.definition_handler(obj, &key, 1)
+        }
+    }
+
+    /// An object and everything inside it, the object first.
+    fn world_tree(&self, id: ObjId) -> Vec<ObjId> {
+        let mut out = vec![id];
+        let mut at = 0;
+        while at < out.len() {
+            if let Some(obj) = self.world.get(out[at]) {
+                out.extend(obj.children.iter().copied());
+            }
+            at += 1;
+        }
+        out
+    }
+
+    /// Send a message only to an instance's part definitions, as LiveCode
+    /// Builder sends a widget's `OnCreate` and `OnLoad` to the widget alone
+    /// (WID-2): the instance's own script and its owners don't get it.
+    fn send_to_definition(
+        &mut self,
+        obj: ObjId,
+        name: &str,
+        args: Vec<Value>,
+    ) -> Result<(), XtError> {
+        if let Some((me, handler)) = self.definition_handler(obj, name, 1) {
+            let depth = self.frames.len();
+            self.push_handler_frame(handler, args, me, Some(obj), false)?;
+            let before = self.result.clone();
+            self.frame_mut().result_before = Some(before);
+            self.run_in_stack(self.world.stack_of(obj), depth);
+        }
+        Ok(())
+    }
+
+    /// The handler for `key` in an object's part definitions (PRT-13),
+    /// from `first_stop` on (1 is its own definition, 2 the one that
+    /// extends, as `stop_after` counts). `me` is the object.
+    fn definition_handler(
+        &self,
+        obj: ObjId,
+        key: &str,
+        first_stop: usize,
+    ) -> Option<(Option<ObjId>, Rc<Handler>)> {
+        let key = key.to_lowercase();
+        self.world
+            .part_chain(obj)
+            .iter()
+            .enumerate()
+            .filter(|(k, _)| k + 1 >= first_stop)
+            .find_map(|(_, def)| def.handlers.get(&key).filter(|h| !h.private).cloned())
+            .map(|handler| (Some(obj), handler))
     }
 
     /// Run a property handler: `me` is the object holding it, `the target`
@@ -4914,7 +4990,27 @@ impl Interpreter {
             None if wants_value => function_key(name),
             None => name.to_string(),
         };
-        if let (Some(owner), Some(target)) = (me, target) {
+        // A built-in property's handler passes only to the definitions an
+        // instance's kind extends, never to its owners' scripts, which
+        // don't see built-in properties (PRT-13), as in LiveCode.
+        let builtin = prop_call
+            .as_ref()
+            .and_then(|c| c.obj.map(|o| !self.world.is_custom_prop(o, &c.prop)))
+            .unwrap_or(false);
+        if let (true, Some(owner), Some(target)) = (builtin, me, target) {
+            let stop = self.stop_after(owner, &key, &passing);
+            if let Some((new_owner, handler)) = self.definition_handler(target, &key, stop) {
+                let depth = self.frames.len();
+                self.push_handler_frame(handler, args, new_owner, Some(target), wants_value)?;
+                if in_stack {
+                    self.run_in_stack(self.world.stack_of(target), depth);
+                }
+                self.frame_mut().prop_call = prop_call;
+                self.frame_mut().zone = zone;
+                return Ok(());
+            }
+        }
+        if let (false, Some(owner), Some(target)) = (builtin, me, target) {
             // Go on from the stop after this handler: an instance's own
             // script passes to its part definition (PRT-5).
             let stop = self.stop_after(owner, &key, &passing);
@@ -5646,6 +5742,11 @@ impl Interpreter {
                 None => self.load_part_file(name, source)?,
             }
         }
+        // LiveCode widgets with a stand-in become its instances (WID-3).
+        let mut tree = tree.clone();
+        let mut loads = Vec::new();
+        self.stand_in_widgets(&mut tree, &mut loads, &mut notes);
+        let tree = &tree;
         self.world.import_notes = tree.imported.then(Vec::new);
         let imported = self.world.import_stack(tree);
         notes.extend(self.world.import_notes.take().unwrap_or_default());
@@ -5685,7 +5786,76 @@ impl Interpreter {
         if !notes.is_empty() {
             self.result = Value::from(notes.join("\n"));
         }
+        // Each stand-in takes up what its widget saved (WID-3), after the
+        // notes, which its handler keeps.
+        for (id, state) in loads {
+            if let Some(obj) = self.world.find_by_id(ObjKind::Part, id, Some(stack)) {
+                self.send_to_definition(obj, "OnLoad", vec![state])?;
+            }
+        }
         Ok(stack)
+    }
+
+    /// The definition standing in for a LiveCode widget kind (WID-3): the
+    /// one whose `widgetKind` property's default is that kind.
+    fn stand_in_for(&self, widget_kind: &str) -> Option<Rc<PartDef>> {
+        let mut found: Vec<&Rc<PartDef>> = self
+            .world
+            .parts
+            .values()
+            .filter(|d| {
+                d.props.iter().any(|p| {
+                    p.name.eq_ignore_ascii_case("widgetkind")
+                        && p.default.eq_ignore_ascii_case(widget_kind)
+                })
+            })
+            .collect();
+        // The same answer every time, whatever order the registry keeps.
+        found.sort_by(|a, b| a.name.cmp(&b.name));
+        found.first().map(|d| Rc::clone(d))
+    }
+
+    /// Turn the widgets in a tree that have a stand-in into its instances
+    /// (WID-3): the base kind, the definition's name, and the saved state
+    /// taken out, to be given to `OnLoad` once the stack is built.
+    fn stand_in_widgets(
+        &self,
+        node: &mut PartNode,
+        loads: &mut Vec<(i64, Value)>,
+        notes: &mut Vec<String>,
+    ) {
+        if node.kind == "part" && node.part.is_none() {
+            let kind = node
+                .props
+                .iter()
+                .find(|(k, _)| k == "widgetkind")
+                .map(|(_, v)| v.text().to_string());
+            if let Some(def) = kind.as_deref().and_then(|k| self.stand_in_for(k)) {
+                let kind = kind.unwrap_or_default();
+                node.kind = crate::objects::kind_name(def.base).to_string();
+                node.part = Some(def.name.clone());
+                let state = node
+                    .props
+                    .iter()
+                    .position(|(k, _)| k == "widgetstate")
+                    .map(|at| node.props.remove(at).1)
+                    .unwrap_or_default();
+                loads.push((node.id, state));
+                // The importer's note said it would be a plain part.
+                let plain = format!("A widget ({kind}) became a plain part");
+                notes.retain(|n| !n.starts_with(&plain));
+                let note = format!(
+                    "A widget ({kind}) is drawn by libreXTalk's {} stand-in",
+                    def.name
+                );
+                if !notes.contains(&note) {
+                    notes.push(note);
+                }
+            }
+        }
+        for child in &mut node.children {
+            self.stand_in_widgets(child, loads, notes);
+        }
     }
 
     /// Set an object's script from a value (PRP-4). A script is plain text
@@ -7211,10 +7381,12 @@ impl Interpreter {
         if finished.is_main {
             self.main_locals = finished.locals;
         }
-        match self.frames.last_mut() {
-            Some(caller) if finished.wants_value => caller.stack.push(value),
-            Some(_) => self.result = value,
-            None => {}
+        match (self.frames.last_mut(), finished.result_before) {
+            // Sent by the engine (WID-2): the result as it was.
+            (_, Some(before)) => self.result = before,
+            (Some(caller), None) if finished.wants_value => caller.stack.push(value),
+            (Some(_), None) => self.result = value,
+            (None, None) => {}
         }
         Ok(())
     }

@@ -1129,6 +1129,21 @@ impl World {
 
     /// Find the object a reference stands for: `button id 12 of stack id 1`,
     /// or the short `button id 12`, which means the current stack.
+    /// A kind word in a reference: a built-in kind's, or a scripted kind's
+    /// name, which stands for the kind it extends (PRT-2), so the long id
+    /// of an instance, `svgIcon id 3 of card id 2 of stack id 1`, finds it.
+    fn ref_kind(&self, word: &str) -> Option<(ObjKind, bool)> {
+        kind_of_word(word).or_else(|| {
+            let word = word.to_lowercase();
+            self.parts.get(&word).map(|d| (d.base, false)).or_else(|| {
+                self.parts
+                    .values()
+                    .find(|d| d.plural.eq_ignore_ascii_case(&word))
+                    .map(|d| (d.base, true))
+            })
+        })
+    }
+
     pub fn lookup_ref(&self, text: &str) -> Result<ObjId, XtError> {
         let mut words: Vec<&str> = text.split_whitespace().collect();
         let is_id = |w: &str| w.eq_ignore_ascii_case("id");
@@ -1162,7 +1177,7 @@ impl World {
             _ => false,
         };
         if shape_ok {
-            if let (Some((kind, false)), Ok(n)) = (kind_of_word(words[0]), words[2].parse::<i64>())
+            if let (Some((kind, false)), Ok(n)) = (self.ref_kind(words[0]), words[2].parse::<i64>())
             {
                 let stack = if words.len() == 7 {
                     words[6]
@@ -1179,7 +1194,7 @@ impl World {
         }
         self.lookup_name(text).ok_or_else(|| {
             let mut words = text.split_whitespace();
-            let was_one = words.next().is_some_and(|w| kind_of_word(w).is_some())
+            let was_one = words.next().is_some_and(|w| self.ref_kind(w).is_some())
                 && words.next().is_some_and(is_id)
                 && words.next().is_some_and(|n| n.parse::<i64>().is_ok());
             XtError::new(if was_one {
@@ -1215,7 +1230,7 @@ impl World {
     /// One part of such a text, in the owner found so far.
     fn lookup_name_in(&self, part: &[(String, bool)], owner: Option<ObjId>) -> Option<ObjId> {
         let kind_at = |i: usize| match part.get(i) {
-            Some((word, false)) => kind_of_word(word).filter(|k| !k.1).map(|k| k.0),
+            Some((word, false)) => self.ref_kind(word).filter(|k| !k.1).map(|k| k.0),
             _ => None,
         };
         // `card button "OK"`, as names are given with HCAddressing (OBJ-31).
@@ -1224,7 +1239,9 @@ impl World {
         });
         let part = &part[usize::from(layer.is_some())..];
         let (word, quoted) = part.first()?;
-        let kind = kind_of_word(word).filter(|k| !k.1 && !quoted)?.0;
+        let kind = self.ref_kind(word).filter(|k| !k.1 && !quoted)?.0;
+        // A scripted kind's name counts only its instances (PRT-2).
+        let scripted = kind_of_word(word).is_none().then(|| word.clone());
         let stack = match owner {
             Some(o) => self.stack_of(o),
             None => self.current_stack,
@@ -1248,6 +1265,13 @@ impl World {
                 self.controls(holder, kind, layer)
             }
             _ => self.children_of_kind(stack?, kind),
+        };
+        let list: Vec<ObjId> = match &scripted {
+            Some(part) => list
+                .into_iter()
+                .filter(|c| self.is_part(*c, part))
+                .collect(),
+            None => list,
         };
         if !quoted {
             if let Ok(n) = name.parse::<usize>() {
@@ -3320,10 +3344,11 @@ impl World {
             return Ok(());
         }
         if key == "fillrule" && kind == ObjKind::Graphic {
-            let rule = value.trim().to_lowercase();
+            // LiveCode's SVG Icon widget writes non-zero and even-odd.
+            let rule = value.trim().to_lowercase().replace('-', "");
             if !matches!(rule.as_str(), "none" | "nonzero" | "evenodd") {
                 return Err(XtError::new(format!(
-                    "The fillRule is none, nonzero, or evenodd, not \"{value}\""
+                    "The fillRule is none, nonzero (non-zero), or evenodd (even-odd), not \"{value}\""
                 )));
             }
             if let Some(obj) = self.get_mut(id) {
