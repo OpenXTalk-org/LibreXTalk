@@ -1,6 +1,6 @@
 # Graphic points and SVG paths (design)
 
-Status: **agreed, 2026-12-05** (maintainer). Step 1 is built.
+Status: **agreed, 2026-12-05** (maintainer). Steps 1 and 2 are built.
 A graphic can hold `the points`, as in LiveCode, or an SVG path, `the SVGPath`, for real curves.
 A graphic with a path can stand in for OpenXTalk's SVG Path widget and other widgets that draw vector shapes.
 `editMode` puts handles on either, and curved points get Bézier handlebars.
@@ -31,7 +31,7 @@ A graphic with a path can stand in for OpenXTalk's SVG Path widget and other wid
 ## 4. Building it
 
 1. **Points** (EDM-12): the handles, dragging, and undo. The page shows the shape following the pointer; the engine sets the points on release.
-2. **SVG paths** (GRC-3 to GRC-5): reading path data in the engine (`svg.rs`: the commands, the box around them), the property, and drawing.
+2. **SVG paths** (GRC-3 to GRC-5): reading path data in the engine (`path.rs`: the commands, the box around them), the property, and drawing.
 3. **Editing paths** (GRC-6): the handles and handlebars, and writing the path again.
 
 ## 5. Observed in OXT

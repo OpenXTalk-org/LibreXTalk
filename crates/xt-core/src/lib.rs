@@ -25,6 +25,7 @@ pub mod menus;
 pub mod music;
 mod objects;
 mod parser;
+pub mod path;
 mod printf;
 pub mod rtf;
 mod shell;

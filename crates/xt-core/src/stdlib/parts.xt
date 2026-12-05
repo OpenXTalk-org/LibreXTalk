@@ -161,6 +161,11 @@ part graphic plural graphics, grcs synonyms grc
   -- Handles on the points (EDM-12): none, polygon, strokeGradient, or
   -- fillGradient, as in LiveCode.
   property editMode default "none"
+  -- SVG path data, in its own numbers, stretched to fill the rect (GRC-3).
+  -- Setting it empties the points, and setting the points empties it.
+  property SVGPath default ""
+  -- Inside, where pieces overlap: none, nonzero, or evenodd (GRC-5).
+  property fillRule default "none"
   -- A regular polygon's number of sides, and a roundRect's corner radius.
   property polySides default 4
   property roundRadius default 15

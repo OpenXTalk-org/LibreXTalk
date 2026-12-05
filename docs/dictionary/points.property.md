@@ -35,4 +35,4 @@ put the rect of graphic "Path"
 
 ## Related
 
-[`style`](style.property.md), [`editMode`](editMode.property.md), [`graphic`](graphic.object.md)
+[`style`](style.property.md), [`SVGPath`](SVGPath.property.md), [`editMode`](editMode.property.md), [`graphic`](graphic.object.md)
