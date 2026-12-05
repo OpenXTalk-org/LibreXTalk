@@ -26,6 +26,32 @@ impl Host for Windowed {
     }
 }
 
+/// A host that shows windows on one screen, 1024 by 768, of which the
+/// system keeps the top 25 and the bottom 68.
+#[derive(Default)]
+struct OnScreen(Windowed);
+
+impl Host for OnScreen {
+    fn message(&mut self, text: &str) {
+        self.0.message(text);
+    }
+    fn answer(&mut self, prompt: &str, buttons: &[String]) -> Pending<usize> {
+        self.0.answer(prompt, buttons)
+    }
+    fn shows_windows(&self) -> bool {
+        true
+    }
+    // The system keeps a menu bar at the top and a Dock at the bottom.
+    fn screen_rects(&self, working: bool) -> String {
+        if working {
+            "0,25,1024,700"
+        } else {
+            "0,0,1024,768"
+        }
+        .to_string()
+    }
+}
+
 const MODAL_SETUP: &str = r#"
 create stack "Ask"
 create button "OK"
@@ -774,6 +800,46 @@ put (\"Message Box\" is among the lines of the openStacks) && the short name of 
             "true Work"
         ]
     );
+}
+
+#[test]
+fn the_message_box_never_grows_above_the_screen() {
+    // MSG-9: near the top of the screen, the Script tab's window stops at
+    // the top of the screen's working area (below the system's menu bar),
+    // title bar and all, and is shorter; with too little room for its
+    // minimum, it moves down instead. It is made above the Dock.
+    let mut interp = Interpreter::new();
+    let mut host = OnScreen::default();
+    interp
+        .run_source(
+            "create stack \"Work\"
+put \"ready\"
+put item 4 of the effective rect of stack \"Message Box\" <= 700
+put the long id of card 1 of stack \"Message Box\" into tBox
+put item 2 of the working screenRect + item 2 of the rect of stack \"Message Box\" - item 2 of the effective rect of stack \"Message Box\" into tTop
+set the rect of stack \"Message Box\" to 8, tTop + 40, 428, tTop + 240
+send \"mouseUp\" to button \"Script\" of tBox
+put (item 2 of the rect of stack \"Message Box\" - tTop) && item 4 of the rect of stack \"Message Box\" - tTop
+send \"mouseUp\" to button \"Message\" of tBox
+set the rect of stack \"Message Box\" to 8, tTop + 20, 428, tTop + 120
+send \"mouseUp\" to button \"Script\" of tBox
+put (item 2 of the rect of stack \"Message Box\" - tTop) && item 4 of the rect of stack \"Message Box\" - tTop",
+            &mut host,
+        )
+        .unwrap();
+    let out = &host.0 .0.out;
+    assert_eq!(out[out.len() - 3..], ["true", "0 240", "0 180"]);
+    // Above the screen, `show message box` (the Tools menu's Message Box)
+    // brings its top back.
+    interp
+        .run_source(
+            "set the rect of stack \"Message Box\" to 8, -50, 428, 250
+show message box
+put item 2 of the rect of stack \"Message Box\" && item 4 of the rect of stack \"Message Box\"",
+            &mut host,
+        )
+        .unwrap();
+    assert_eq!(host.0 .0.out.last().map(String::as_str), Some("25 250"));
 }
 
 #[test]
