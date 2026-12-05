@@ -4026,6 +4026,26 @@ impl Parser {
                     self.pos -= 1;
                     return self.parse_the();
                 }
+                // `exists(button "OK")`, `existence(tRef)` (OBJ-42): `there
+                // is a`, as a function. An object, or a value holding its
+                // reference; anything else is false, never an error.
+                let exists =
+                    w.eq_ignore_ascii_case("exists") || w.eq_ignore_ascii_case("existence");
+                if exists && self.adjacent_paren() {
+                    self.pos += 2;
+                    let spec = match self.try_parse_object()? {
+                        Some(spec) => spec,
+                        None => ObjSpec::Value(Box::new(self.parse_expr()?)),
+                    };
+                    if !self.is_op(")") {
+                        return Err(self.err_here("Expected a closing parenthesis here"));
+                    }
+                    self.pos += 1;
+                    return Ok(Expr::ThereIs {
+                        spec,
+                        negate: false,
+                    });
+                }
                 if self.adjacent_paren() || self.spaced_call() {
                     self.pos += 2; // the name and the opening parenthesis
                     let args = self.parse_args(Some(")"))?;

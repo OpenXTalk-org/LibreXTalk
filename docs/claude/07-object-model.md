@@ -70,6 +70,7 @@
   `delete the selectedObjects` deletes each.
   **Synonyms (SEL-9, 2026-12-05):** `selObj`, `selObjs`, and `selectedGraphic` are the selectedObject (parser `property_synonym`), and `selectedObject()` and `selObj()` call it, as OpenXTalk Beyond's Dictionary lists and its engine reads them.
   **Call forms (EXP-12, 2026-12-05):** a built-in function read with `the` can be called with empty parentheses (`mouseH()`, `selectedText()`), from the parser's `CALL_FORMS` list; properties have no such form.
+  **exists (OBJ-42, 2026-12-05):** `exists(<object>)` and `existence(...)` are `there is a` as a function (parsed into `Expr::ThereIs`): an object, or a value holding its reference; a chunk, other text, or a deleted object is false, never an error, as observed in OpenXTalk Beyond (its Dictionary says a chunk is true, but its engine gives false).
   **currentCard (OBJ-41, 2026-12-05):** the short name of the card a stack shows (`card id N` with no name); setting it goes there as `go` does, by name, number, or that reading, and a card the stack doesn't have changes nothing, as observed in OpenXTalk Beyond.
   Selecting objects clears the text selection and the reverse (by script).
   Kept in `World::selected`, never saved.
