@@ -356,6 +356,8 @@ export class XtEngine {
   #check(answer, handlers) {
     for (const text of answer.messages ?? []) handlers.message?.(text);
     if (answer.beeps) handlers.beep?.(answer.beeps);
+    // Text a script put on the clipboard (CPY-4), for the system's.
+    if (typeof answer.clipboardText === "string") handlers.copyText?.(answer.clipboardText);
     // Sounds (SND-2): stop the one playing, then play the new one. The
     // handler calls `done` when it ends, which `soundDone` reports.
     if (answer.stopSound) handlers.stopSound?.();

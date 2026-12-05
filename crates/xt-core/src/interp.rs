@@ -304,6 +304,11 @@ pub trait Host {
         ))))
     }
 
+    /// Text a script put on the clipboard (CPY-4), for a host that shares
+    /// it with the system's clipboard. The engine keeps its own copy, so
+    /// the default does nothing.
+    fn copy_text(&mut self, _text: &str) {}
+
     /// Read the stack in a file (SFM-5). The default cannot open files.
     fn open_stack(&mut self, path: &str) -> Pending<Result<PartNode, XtError>> {
         Pending::Ready(Err(XtError::new(format!(
@@ -1084,6 +1089,9 @@ pub struct Interpreter {
     /// Scripts put before and after everything else on the path (LIB-8).
     /// What `copy` and `cut` put aside for `paste` (CPY-3).
     copied: Vec<crate::objects::Copied>,
+    /// The clipboard's data other than objects (CPY-4): `text` so far, as
+    /// in LiveCode's `the clipboardData`.
+    clipboard_data: Array,
     front_scripts: Vec<ObjId>,
     back_scripts: Vec<ObjId>,
     /// `the tool` (TL-1): there are no editing tools yet, so it is only
@@ -1219,6 +1227,7 @@ impl Interpreter {
             probing: false,
             using: Vec::new(),
             copied: Vec::new(),
+            clipboard_data: Array::new(),
             front_scripts: Vec::new(),
             back_scripts: Vec::new(),
             tool: "browse tool".to_string(),
@@ -1692,11 +1701,19 @@ impl Interpreter {
                     self.push(ids.join("\n"));
                 }
                 "clipboard" => {
-                    self.push(if self.copied.is_empty() {
-                        "empty"
-                    } else {
+                    // What `paste` would put on the card (CPY-3), or text
+                    // (CPY-4), as in LiveCode.
+                    self.push(if !self.copied.is_empty() {
                         "objects"
+                    } else if !self.clipboard_text().is_empty() {
+                        "text"
+                    } else {
+                        "empty"
                     });
+                }
+                "clipboarddata" => {
+                    let v = Value::from(self.clipboard_data.clone());
+                    self.push(v);
                 }
                 "stacksinuse" => {
                     let names: Vec<String> = self
@@ -1907,6 +1924,17 @@ impl Interpreter {
                         )));
                     }
                     self.drag.action = v;
+                } else if name == "clipboarddata" {
+                    // A whole array, or text for its `text` (CPY-4).
+                    match value {
+                        Value::Array(a) => {
+                            self.copied.clear();
+                            self.clipboard_data = (*a).clone();
+                            let text = self.clipboard_text();
+                            host.copy_text(&text);
+                        }
+                        other => self.set_clipboard("text", other, host)?,
+                    }
                 } else if name == "dragdata" {
                     self.drag.data = match value {
                         Value::Array(a) => (*a).clone(),
@@ -2350,19 +2378,27 @@ impl Interpreter {
             }
             Op::TheKey(name) => {
                 let key = self.pop()?;
-                if !name.eq_ignore_ascii_case("dragdata") {
+                let data = if name.eq_ignore_ascii_case("dragdata") {
+                    &self.drag.data
+                } else if name.eq_ignore_ascii_case("clipboarddata") {
+                    // CPY-4: the engine's own clipboard, `text` so far.
+                    &self.clipboard_data
+                } else {
                     return Err(XtError::new(format!("the {name} has no keys")));
-                }
-                let v = self.drag.data.get(&key).cloned().unwrap_or_default();
+                };
+                let v = data.get(&key.to_lowercase()).cloned().unwrap_or_default();
                 self.push(v);
             }
             Op::SetTheKey(name) => {
                 let key = self.pop()?;
                 let value = self.pop_value()?;
-                if !name.eq_ignore_ascii_case("dragdata") {
+                if name.eq_ignore_ascii_case("clipboarddata") {
+                    self.set_clipboard(&key, value, host)?;
+                } else if name.eq_ignore_ascii_case("dragdata") {
+                    self.drag.data.set(&key.to_lowercase(), value);
+                } else {
                     return Err(XtError::new(format!("the {name} has no keys")));
                 }
-                self.drag.data.set(&key.to_lowercase(), value);
             }
             Op::GetPropKey(name) => {
                 let key = self.pop()?;
@@ -3541,6 +3577,9 @@ impl Interpreter {
                         }
                     }
                     self.copied = copied;
+                    // Copied objects replace any text, as a clipboard holds
+                    // one thing (CPY-4).
+                    self.clipboard_data = Array::new();
                 }
             }
             Op::Paste => {
@@ -5188,6 +5227,38 @@ impl Interpreter {
         self.numbered(parent, kind, layer).into_iter().find(|c| {
             self.world.kept_id(*c) == Some(n) && part.is_none_or(|p| self.world.is_part(*c, p))
         })
+    }
+
+    /// The clipboard's text (CPY-4).
+    fn clipboard_text(&self) -> String {
+        self.clipboard_data
+            .get("text")
+            .map(|v| v.text().to_string())
+            .unwrap_or_default()
+    }
+
+    /// `set the clipboardData["text"] to x`, and `put x into the clipboard`
+    /// (CPY-4): the clipboard now holds that, not copied objects, and the
+    /// host may put text on the system's clipboard too.
+    fn set_clipboard(
+        &mut self,
+        key: &str,
+        value: Value,
+        host: &mut dyn Host,
+    ) -> Result<(), XtError> {
+        let key = key.to_lowercase();
+        if matches!(value, Value::Array(_)) {
+            return Err(XtError::new(format!(
+                "The clipboardData[\"{key}\"] can't be an array"
+            )));
+        }
+        self.copied.clear();
+        self.clipboard_data = Array::new();
+        if key == "text" {
+            host.copy_text(value.text());
+        }
+        self.clipboard_data.set(&key, value);
+        Ok(())
     }
 
     /// Whether the object is a button in a stack with HyperCard's addressing,

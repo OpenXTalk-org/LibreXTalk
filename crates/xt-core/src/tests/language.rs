@@ -2233,6 +2233,60 @@ put \"done\"";
 }
 
 #[test]
+fn hypercard_if_forms() {
+    // CTL-19: `then` after a comment line; CTL-20: `if a then if b then`
+    // with a block owning the `end if`; CTL-21: a repeat block after `then`
+    // or `else`. All from real HyperCard stacks (MHC survey, 2026-12-05).
+    let src = "function onNext x
+  if x
+  -- a comment line
+  then
+    return \"yes\"
+  end if
+  return \"no\"
+end onNext
+function both a, b
+  put \"none\" into r
+  if a then if b then
+    put \"both\" into r
+    put r & \"!\" into r
+  end if
+  return r
+end both
+function voice w
+  put empty into r
+  if w is \"k\" then put \"kathy\" into r
+  else if w is \"f\" then put \"fred\" into r
+  else repeat with i = 1 to 3
+    put i after r
+  end repeat
+  return r
+end voice
+put onNext(true) && onNext(false)
+put both(true, true) && both(true, false) && both(false, true)
+put voice(\"k\") && voice(\"f\") && voice(\"x\")
+if true then repeat 2 times
+  put \"rep\"
+end repeat
+put \"after\"";
+    assert_eq!(
+        run(src),
+        [
+            "yes no",
+            "both! none none",
+            "kathy fred 123",
+            "rep",
+            "rep",
+            "after"
+        ]
+    );
+    // A try block still needs its own lines.
+    assert!(run_err("if true then try")
+        .message
+        .contains("its own lines"));
+}
+
+#[test]
 fn slips_real_stacks_contain_are_read() {
     // TOL-1 to TOL-10: lenient reading, the switch a strict mode would
     // turn off (CLAUDE.md 5.7).

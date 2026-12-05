@@ -168,7 +168,7 @@
   `group`, `ungroup`, `clone`, `copy`, `cut`, `paste`, and `the clipboard`.
   A copy is the tree that saving makes (`World::copied`), put back with new ids (`World::add_copy`).
   A card copied within its stack shows the same shared groups; in another stack it gets copies of them.
-  The clipboard is the engine's own and holds objects only; text and the system's clipboard come next.
+  The clipboard is the engine's own and holds objects or text (CPY-4, 2026-12-05): `put x into the clipboard` (from HyperCard stacks, `before` and `after` too) and LiveCode's `the clipboardData["text"]` set its text, `the clipboard` then gives `text`, and copying objects replaces it; `Host::copy_text` hands the text to the host, which on the web page writes it to the system's clipboard where the browser allows. Reading the system's clipboard is not built yet.
   Assumed, not observed in OpenXTalk: where a cloned card goes, and that `group` and `ungroup` without an object select the result.
 - **Geometry, our own format (maintainer, 2026-12-04; planned):** libreXTalk will have one geometry property of its own, free to go beyond OpenXTalk's.
   Importing a stack turns `cREVGeometry` into it, and a later exporter for OpenXTalk, LiveCode, and Revolution turns what they can express back, with a note for what they can't.

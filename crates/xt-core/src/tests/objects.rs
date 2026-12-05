@@ -1345,6 +1345,49 @@ put the style of button \"CardB\""
 }
 
 #[test]
+fn text_on_the_clipboard() {
+    // CPY-4: `put ... into the clipboard`, as HyperCard stacks write it,
+    // and LiveCode's `the clipboardData`. The clipboard holds one thing:
+    // text or copied objects.
+    let mut host = Capture::default();
+    let mut interp = Interpreter::new();
+    interp
+        .run_source(
+            "put the clipboard
+put \"hello\" into the clipboard
+put the clipboard && the clipboardData[\"text\"]
+put \" world\" after the clipboard
+put \">\" before the clipboard
+put the clipboardData[\"text\"]
+set the clipboardData[\"text\"] to \"set\"
+put the keys of the clipboardData
+create button \"B\"
+copy button \"B\"
+put the clipboard && \"[\" & the clipboardData[\"text\"] & \"]\"
+set the clipboardData to \"whole\"
+put the clipboard && the clipboardData[\"text\"]",
+            &mut host,
+        )
+        .expect("runs");
+    assert_eq!(
+        host.out,
+        [
+            "empty",
+            "text hello",
+            ">hello world",
+            "text",
+            "objects []",
+            "text whole"
+        ]
+    );
+    // Each text is handed to the host for the system's clipboard.
+    assert_eq!(
+        host.copied_text,
+        ["hello", "hello world", ">hello world", "set", "whole"]
+    );
+}
+
+#[test]
 fn kept_hypercard_ids() {
     // OBJ-43: an imported part keeps its HyperCard id as hcID, unique only
     // on its card or background; with HCAddressing, scripts see and use it.
