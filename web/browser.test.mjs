@@ -252,11 +252,13 @@ put ready
       return Math.abs(x - 60) <= 2 && Math.abs(y - 20) <= 1; })()`,
     { what: "a fourth handle on the line near 60,20" },
   );
-  // Double-click on the third point: it gets two control points.
+  // Double-click on the third point: it curves.
   await page.click('.xt-point[data-index="3"]');
   await page.click('.xt-point[data-index="3"]', { clickCount: 2 });
   await page
-    .waitFor(`document.querySelectorAll(".xt-control-point").length === 2`, { what: "the point's two control points" })
+    // The segments on both sides are curves now, each with two control
+    // points.
+    .waitFor(`document.querySelectorAll(".xt-control-point").length === 4`, { what: "the curves' four control points" })
     .catch(async (err) => {
       throw new Error(`${err.message}; events: ${await events()}`);
     });
