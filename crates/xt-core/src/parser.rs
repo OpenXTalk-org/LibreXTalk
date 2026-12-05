@@ -2943,6 +2943,11 @@ impl Parser {
             }
             "show" | "hide" => {
                 self.pos += 1;
+                if let Some(window) = self.hypercard_window() {
+                    return Ok(StmtKind::Warn(format!(
+                        "There is no {window} to {word}; this line does nothing"
+                    )));
+                }
                 let target = self.parse_object_operand()?;
                 // `show button 1 at 100,200`: moved there and shown, as in
                 // HyperCard (OBJ-24).
@@ -4273,6 +4278,48 @@ impl Parser {
                 return Err(self.err_here("Expected ',' or ']' here"));
             }
         }
+    }
+
+    /// After `show` or `hide`: one of HyperCard's own windows, read to the
+    /// end of the statement and named for a warning (WIN-18). libreXTalk
+    /// has no such palettes (the maintainer plans a navigator for stack
+    /// windows instead, 2026-12-05), so these lines only warn, and the rest
+    /// of a script still compiles. `hide tool window at 10,10` too.
+    fn hypercard_window(&mut self) -> Option<&'static str> {
+        let start = usize::from(self.is_word("the"));
+        let first = self.word_at(start)?.to_lowercase();
+        let second = self.word_at(start + 1).map(str::to_lowercase);
+        let second = second.as_deref();
+        let (name, len) = match (first.as_str(), second) {
+            ("scroll", Some("window")) => ("scroll window", 2),
+            ("tool" | "tools", Some("window")) => ("tool window", 2),
+            ("tools", _) => ("tool window", 1),
+            ("pattern" | "patterns", Some("window")) => ("pattern window", 2),
+            ("patterns", _) => ("pattern window", 1),
+            ("fatbits", _) => ("FatBits window", 1),
+            ("message" | "msg", Some("watcher")) => ("message watcher", 2),
+            ("variable", Some("watcher")) => ("variable watcher", 2),
+            // Not the message box: it is libreXTalk's too, and showing and
+            // hiding it should work (maintainer, 2026-12-05).
+            _ => return None,
+        };
+        // Only as the whole statement, or with `at x,y`, which is set aside.
+        let end = start + len;
+        let at_end = |p: &Self| p.is_line_end_at(end) || p.is_word_at(end, "else");
+        if !(at_end(self) || self.is_word_at(end, "at")) {
+            return None;
+        }
+        let save = self.pos;
+        self.pos += end;
+        if self.is_word("at") {
+            self.pos += 1;
+            // The location is read so its syntax is checked, then dropped.
+            if self.parse_value_list().is_err() {
+                self.pos = save;
+                return None;
+            }
+        }
+        Some(name)
     }
 
     /// The item after `doMenu`: an expression, or, as HyperCard stacks

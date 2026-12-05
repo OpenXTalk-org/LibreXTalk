@@ -2289,6 +2289,7 @@ impl Interpreter {
                 self.close_window(id);
             }
             Op::Menu(op) => self.menu_op(op)?,
+            Op::Warn(message) => self.warn(message, host),
             Op::MenuThere { has_item, negate } => {
                 let item = if has_item { Some(self.pop()?) } else { None };
                 let name = self.pop()?;

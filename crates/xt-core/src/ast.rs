@@ -673,6 +673,10 @@ pub enum StmtKind {
     },
     /// `beep [n]` (SND-1)
     Beep(Option<Expr>),
+    /// A statement read and set aside: it does nothing but hand the host
+    /// this warning, so the rest of the script still compiles and runs
+    /// (WIN-18: HyperCard's palette windows).
+    Warn(String),
     /// `play stop [audioClip|videoClip]` and `play [audioClip|videoClip]
     /// <sound> [looping] [tempo <n>] [<notes>]` (SND-2).
     Play(PlayStmt),

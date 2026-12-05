@@ -58,7 +58,7 @@ They stay outside the repository; `XT_MHC_STACKS=folder cargo test -p xt-mhc-sta
 - Style runs past the end of their text, in the 10th Anniversary stack (MHC-8).
 - The scripts that don't compile yet (about 20 in the 10th Anniversary stack, 4 in each Basics stack) wait on HyperTalk forms the engine lacks: `there is a menu`, `create menu`, `get menu`, `doMenu` with unquoted items, `click at x,y`, `send openCard` without `to`, `sort cards in bkgnd ...`, `speak ... with voice`, `the clipboard`, `find string international`, `else repeat` on one line, words after a handler's name.
 - *HCtoWWW 2.00.03* (a HyperCard-to-web exporter, the maintainer's copy, 2026-12-05): 1 card of 512 by 688, 70 background buttons, 80 background fields, a 22 KB stack script; it opens, agreeing with HC's reader.
-  Its 8 scripts that don't compile yet wait on `hide scroll window` (HyperCard's palette windows), `then` on the line after `if` (even after a comment line), `the first marked card`, `go stack ... in a new window`, and `there is a menu`.
+  Its 8 scripts that don't compile yet wait on `hide scroll window` (HyperCard's palette windows; since WIN-18 it compiles and only warns, as no scroll palette will be built), `then` on the line after `if` (even after a comment line), `the first marked card`, `go stack ... in a new window`, and `there is a menu`.
 
 - *The maintainer's "HC Stuff" folder* (2026-12-05): 85 stacks, 81 of them inside StuffIt and BinHex archives (unpacked with `unar` outside the repository).
   76 open, 1,198 cards, every one agreeing with HC's reader with no anomalies; the other 9 are HyperCard 1.x.
