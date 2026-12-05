@@ -1526,6 +1526,30 @@ fn the_default_stack_doesnt_change_what_is_shown() {
 }
 
 #[test]
+fn livecode_names_reach_our_handlers() {
+    // LCN-1: called, sent, and dispatched; a script's own handler of the
+    // LiveCode name comes first, and passing goes on to ours.
+    let setup = format!(
+        r#"{GEOMETRY}set the width of this stack to 500
+set the left of btn "move" to 50
+"#
+    );
+    let left = "put the left of btn \"move\"";
+    let moved = |calls: &str| run(&format!("{setup}{calls}\n{left}"));
+    let first = moved("revUpdateGeometry");
+    assert_ne!(first, vec!["50"]);
+    assert_eq!(moved("send \"revUpdateGeometry\" to this card"), first);
+    assert_eq!(
+        moved("dispatch \"revUpdateGeometry\"\nput it"),
+        vec!["handled".to_string(), first[0].clone()]
+    );
+    let own = "set the script of this card to \"on revUpdateGeometry; put mine; end revUpdateGeometry\"\nrevUpdateGeometry";
+    assert_eq!(moved(own), vec!["mine", "50"]);
+    let passed = "set the script of this card to \"on revUpdateGeometry; put mine; pass revUpdateGeometry; end revUpdateGeometry\"\nrevUpdateGeometry";
+    assert_eq!(moved(passed), vec!["mine".to_string(), first[0].clone()]);
+}
+
+#[test]
 fn controls_follow_their_window_by_their_geometry_settings() {
     // GEO-1 to GEO-4, each place as observed in OpenXTalk.
     let out = run(&format!(

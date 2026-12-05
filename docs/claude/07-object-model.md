@@ -165,8 +165,11 @@
   Until that format is designed, the library reads `cREVGeometry` itself, and nothing of ours is added to it.
 - **Geometry (built 2026-12-04, `stdlib/geometry.xt`):** controls move and stretch with their window by the settings OpenXTalk's Geometry pane stores in `cREVGeometry`.
   It is in the standard library, not in the page's window manager, so every backend has it: a window only reports its size.
-  It runs on `resizeStack` (GEO-1), on `preOpenCard` (GEO-2, so a card that wasn't showing catches up), and for `revUpdateGeometry` (GEO-3); `revCacheGeometry` works the distances out again (GEO-4, as its dictionary entry says; in OpenXTalk 0.2.8 it was seen to change nothing).
+  It runs on `resizeStack` (GEO-1), on `preOpenCard` (GEO-2, so a card that wasn't showing catches up), and for `xtUpdateGeometry` (GEO-3); `xtCacheGeometry` works the distances out again (GEO-4, as its dictionary entry says; in OpenXTalk 0.2.8 it was seen to change nothing).
   A script that changes a stack's size now sends `resizeStack` too, to the card (WIN-10).
+  **LiveCode's names (LCN-1, maintainer, 2026-12-05):** our handlers never begin with `rev`, so scripts written for LiveCode reach them through a table in the engine (`COMPAT_NAMES` in `interp.rs`): `revUpdateGeometry` goes to `xtUpdateGeometry`, and `revCacheGeometry` to `xtCacheGeometry`.
+  The name is looked up as written first, so a script's own handler of the LiveCode name comes first, and `pass` goes on to ours; `send`, `do`, and `dispatch` work the same.
+  Scripts are never rewritten on import, so there is nothing to undo on export.
   In a native app the stack follows the real window's size (STA-7, `screen.mjs`), and the window follows the stack when a script resizes it (STA-8, 2026-12-04): each size is sent only if it isn't the one they last agreed on, so a person's dragging is never answered with an older size.
   If the system gives another size, the stack takes that.
   **Place (STA-9, 2026-12-04):** in a native app a stack's place is on the real screen.

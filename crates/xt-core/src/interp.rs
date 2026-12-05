@@ -4246,6 +4246,19 @@ impl Interpreter {
         name: &str,
         after: Option<(ObjId, usize, Option<Zone>)>,
     ) -> Option<(Option<ObjId>, Rc<Handler>, Option<Zone>)> {
+        self.find_handler_named(start, name, after).or_else(|| {
+            // A LiveCode name with no handler of its own goes to ours (LCN-1).
+            let ours = compat_name(name)?;
+            self.find_handler_named(start, ours, after)
+        })
+    }
+
+    fn find_handler_named(
+        &self,
+        start: ObjId,
+        name: &str,
+        after: Option<(ObjId, usize, Option<Zone>)>,
+    ) -> Option<(Option<ObjId>, Rc<Handler>, Option<Zone>)> {
         let lname = name.to_lowercase();
         // The handler in one table, unless it is private.
         let public = |table: Option<&HashMap<String, Rc<Handler>>>| {
@@ -8893,6 +8906,25 @@ fn url_value(bytes: Vec<u8>, binary: bool) -> Value {
 }
 
 /// A picture as a `data:` address, if it is in a format a page can show.
+/// Messages that scripts written for LiveCode send by its IDE's names, and
+/// the standard library's handlers for them (LCN-1). Our own names never
+/// begin with `rev` (maintainer, 2026-12-05); scripts are never rewritten,
+/// so `send`, `do`, and `dispatch` reach these too, and a script's own
+/// handler of the LiveCode name still comes first.
+const COMPAT_NAMES: &[(&str, &str)] = &[
+    ("revupdategeometry", "xtUpdateGeometry"),
+    ("revcachegeometry", "xtCacheGeometry"),
+];
+
+/// Our name for a LiveCode one, if it has one (LCN-1).
+fn compat_name(name: &str) -> Option<&'static str> {
+    let name = name.to_lowercase();
+    COMPAT_NAMES
+        .iter()
+        .find(|(theirs, _)| *theirs == name)
+        .map(|(_, ours)| *ours)
+}
+
 fn data_url(bytes: &[u8]) -> Option<String> {
     let mime = crate::base64::image_type(bytes)?;
     let coded: String = crate::base64::encode(bytes)
