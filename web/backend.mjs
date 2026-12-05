@@ -279,6 +279,12 @@ function describePart(part, originLeft, originTop) {
       if (String(props.editmode ?? "").toLowerCase() === "polygon" && d.shape?.pieces) {
         d.editPoints = { points: parsePoints(props.points, 0, 0).flat(), left: r.left, top: r.top };
       }
+      // Handles on its path (GRC-6), as the engine places them on the
+      // card, and what it was made from, to describe it again while one
+      // is dragged.
+      if (String(props.editmode ?? "").toLowerCase() === "polygon" && d.shape?.style === "path" && part.pathHandles) {
+        d.editPath = { handles: parsePathHandles(part.pathHandles), part, originLeft, originTop };
+      }
       break;
     }
     case "part":
@@ -430,6 +436,7 @@ function buildCard(doc, card, parts, events, editing = false) {
   }
   const [sx, sy] = (card.scroll ?? "0,0").split(",").map(Number);
   pointHandles(cardEl, card.ref, parts, sx, sy, editing, events);
+  pathHandles(cardEl, card.ref, parts, sx, sy, editing, events);
   for (const box of selectedBoxes(parts)) {
     const ants = doc.createElement("div");
     ants.className = "xt-selected";
@@ -451,6 +458,116 @@ function buildCard(doc, card, parts, events, editing = false) {
     cardEl.append(ants);
   }
   return cardEl;
+}
+
+/**
+ * A path's handles as the engine gives them (GRC-6): a line each,
+ * "x,y,point" or "x,y,control,joined", the joined handles counted from 1.
+ */
+export function parsePathHandles(text) {
+  return String(text ?? "")
+    .split("\n")
+    .filter((l) => l.trim())
+    .map((line) => {
+      const [x, y, kind, joined = ""] = line.split(",");
+      return {
+        at: [Number(x), Number(y)],
+        control: kind === "control",
+        joined: joined.split(" ").filter(Boolean).map((j) => Number(j) - 1),
+      };
+    });
+}
+
+/** The graphics with handles on their paths (GRC-6), in groups too. */
+function withPaths(parts) {
+  return parts.flatMap((d) => [...(d.editPath ? [d] : []), ...withPaths(d.children ?? [])]);
+}
+
+/**
+ * Handles on a path whose graphic's editMode is polygon (GRC-6): a square
+ * on each point, a circle on each control point, and a thin handlebar
+ * from a control point to the points it belongs to. While one is dragged
+ * the engine says what the path would be, and it is drawn here; on release
+ * the engine sets it.
+ */
+function pathHandles(cardEl, cardRef, parts, sx, sy, editing, events) {
+  const doc = cardEl.ownerDocument;
+  const svgNS = "http://www.w3.org/2000/svg";
+  for (const d of withPaths(parts)) {
+    // The handlebars: one SVG over the card, under the handles.
+    const bars = doc.createElementNS(svgNS, "svg");
+    bars.setAttribute("class", "xt-handlebars");
+    bars.dataset.for = d.ref;
+    bars.setAttribute("aria-hidden", "true");
+    cardEl.append(bars);
+    const els = [];
+    const place = (handles) => {
+      bars.replaceChildren();
+      handles.forEach((h, i) => {
+        for (const j of h.joined) {
+          const to = handles[j];
+          if (!to) continue;
+          const bar = doc.createElementNS(svgNS, "line");
+          bar.setAttribute("x1", String(h.at[0] - sx));
+          bar.setAttribute("y1", String(h.at[1] - sy));
+          bar.setAttribute("x2", String(to.at[0] - sx));
+          bar.setAttribute("y2", String(to.at[1] - sy));
+          bars.append(bar);
+        }
+        const el = els[i];
+        if (el) Object.assign(el.style, { left: `${h.at[0] - sx}px`, top: `${h.at[1] - sy}px` });
+      });
+    };
+    d.editPath.handles.forEach((h, i) => {
+      const handle = doc.createElement("div");
+      handle.className = h.control ? "xt-point xt-control-point" : "xt-point";
+      handle.dataset.for = d.ref;
+      handle.dataset.index = String(i + 1);
+      handle.setAttribute("aria-hidden", "true");
+      handle.addEventListener("click", (e) => e.stopPropagation());
+      handle.addEventListener("pointerdown", (start) => {
+        if (start.button !== 0) return;
+        start.preventDefault();
+        start.stopPropagation();
+        handle.setPointerCapture(start.pointerId);
+        const [x, y] = h.at;
+        let to = [x, y];
+        const onMove = (e) => {
+          to = [Math.round(x + e.clientX - start.clientX), Math.round(y + e.clientY - start.clientY)];
+          const made = events.pathPreview?.(cardRef, { control: d.ref, index: i + 1, x: to[0], y: to[1] }) ?? {};
+          if (!made.svgpath) return;
+          redrawPath(cardEl, d, made, editing, events);
+          place(parsePathHandles(made.pathHandles));
+        };
+        const onUp = (e) => {
+          handle.removeEventListener("pointermove", onMove);
+          handle.removeEventListener("pointerup", onUp);
+          handle.removeEventListener("pointercancel", onUp);
+          if (e.type === "pointerup" && (to[0] !== x || to[1] !== y)) {
+            events.edit("point", cardRef, { control: d.ref, index: i + 1, x: to[0], y: to[1] });
+          }
+        };
+        handle.addEventListener("pointermove", onMove);
+        handle.addEventListener("pointerup", onUp);
+        handle.addEventListener("pointercancel", onUp);
+      });
+      els.push(handle);
+      cardEl.append(handle);
+    });
+    place(d.editPath.handles);
+  }
+}
+
+/** Draw a path's graphic again as the engine says a drag would make it. */
+function redrawPath(cardEl, d, made, editing, events) {
+  const el = cardEl.querySelector(`[data-ref="${CSS.escape(d.ref)}"]`);
+  if (!el) return;
+  const { part, originLeft, originTop } = d.editPath;
+  const props = { ...part.props, svgpath: made.svgpath, rect: made.rect };
+  const again = describePart({ ...part, props, pathBox: made.pathBox, pathHandles: "" }, originLeft, originTop);
+  const shown = build(cardEl.ownerDocument, again, events);
+  if (editing && !again.browse) shown.inert = true;
+  el.replaceWith(shown);
 }
 
 /** The graphics with handles on their points (EDM-12), in groups too. */

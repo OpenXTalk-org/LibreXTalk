@@ -366,6 +366,25 @@ put the rect of button "A" of stack id 1`);
   assert.deepEqual(ui.out, ["40,15,90,45", "10,10,60,40", "40,15,90,45"]);
 });
 
+test("a path's handle is previewed through the host, then set", async () => {
+  // GRC-6: the preview changes nothing; the edit does.
+  const { h, ui } = await host({});
+  await h.run(`create graphic "P"
+set the svgPath of graphic "P" to "M0 0 L100 0 L100 100"
+set the rect of graphic "P" to "0,0,102,102"
+set the editMode of graphic "P" to "polygon"
+put "card id" && the short id of this card && "of stack id" && the short id of this stack`);
+  const card = ui.out.shift();
+  const data = { control: "graphic id 3 of stack id 1", index: 3, x: 101, y: 51 };
+  const made = h.pathPreview(card, data);
+  assert.equal(made.svgpath, "M0 0 L100 0 L100 50");
+  assert.equal(made.rect, "0,0,102,52");
+  await h.run(`put the svgPath of graphic "P"`);
+  await h.edit("point", card, data);
+  await h.run(`put the svgPath of graphic "P"`);
+  assert.deepEqual(ui.out, ["M0 0 L100 0 L100 100", "M0 0 L100 0 L100 50"]);
+});
+
 test("the page's demo script runs without errors", async () => {
   // The script in index.html's editor, with its HTML character references
   // decoded, as the browser shows it, run with the Tour open as the page

@@ -593,6 +593,29 @@ impl Engine {
             let yes = |k: &str| r.get(k).is_some_and(|v| v.text() == "true");
             let card = field(&r, "ref")?;
             if yes("preview") {
+                // A path's handle (GRC-6): the shape it would make.
+                if let xt_core::EditEvent::Point {
+                    control,
+                    index,
+                    x,
+                    y,
+                } = &event
+                {
+                    let made = self.interp.path_preview(control, *index, (*x, *y))?;
+                    let mut answer = xt_core::Array::new();
+                    if let Some([path, rect, path_box, handles]) = made {
+                        answer.set("svgpath", Value::from(path));
+                        answer.set("rect", Value::from(rect));
+                        answer.set("pathBox", Value::from(path_box));
+                        answer.set("pathHandles", Value::from(handles));
+                    }
+                    let json = xt_core::json::to_json(
+                        &Value::from(answer),
+                        xt_core::json::Layout::Minified,
+                        None,
+                    );
+                    return Ok(("path", json));
+                }
                 let places = self.interp.edit_preview(&card, &event, yes("extend"))?;
                 let places: Vec<Value> = places
                     .into_iter()

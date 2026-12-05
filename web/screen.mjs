@@ -398,6 +398,7 @@ export class Screen {
         return hit;
       },
       editPreview: (op, ref, data) => quietly(() => this.host.editPreview(op, ref, data)) ?? [],
+      pathPreview: (ref, data) => quietly(() => this.host.pathPreview(ref, data)) ?? {},
       // What a player plays (PRT-11): a picked or written file as a blob.
       mediaUrl: (name) => (this.native?.has(name) ? this.native.mediaUrl(name) : this.library.mediaUrl(name)),
       focus: (ref) => this.enqueue(() => this.host.focusWindow(ref)),

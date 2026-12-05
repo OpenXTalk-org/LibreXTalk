@@ -451,3 +451,345 @@ pub fn from_points(points: &str, style: &str) -> String {
         .collect::<Vec<_>>()
         .join(" ")
 }
+
+// ----- handles on a path (GRC-6) ---------------------------------------------
+
+/// A handle on a path, in its own numbers: an end of a segment (a point),
+/// or a curve's control point, which is joined by a handlebar to the
+/// points it belongs to (their places in the list of handles).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Handle {
+    pub at: (f64, f64),
+    pub control: bool,
+    pub joined: Vec<usize>,
+}
+
+/// A command with its places worked out: where each of its pairs of
+/// numbers is, whether it was written relative or not. `rest` holds an
+/// arc's radii, turn, and flags, which aren't places.
+#[derive(Clone, Debug, PartialEq)]
+struct Placed {
+    letter: char,
+    pairs: Vec<Pt>,
+    rest: Vec<f64>,
+}
+
+/// Every command's places (GRC-6), as SVG works them out: a lowercase
+/// command's numbers are from where the pen is; H and V keep the pen's
+/// other number; Z takes the pen back to where its piece started.
+fn place_all(commands: &[Command]) -> Vec<Placed> {
+    let mut out = Vec::new();
+    let mut pen: Pt = (0.0, 0.0);
+    let mut start: Pt = (0.0, 0.0);
+    for Command { letter, args } in commands {
+        let base = if letter.is_ascii_lowercase() {
+            pen
+        } else {
+            (0.0, 0.0)
+        };
+        let at = |i: usize| (base.0 + args[i], base.1 + args[i + 1]);
+        let (pairs, rest) = match letter.to_ascii_uppercase() {
+            'M' | 'L' | 'T' => (vec![at(0)], vec![]),
+            'H' => (vec![(base.0 + args[0], pen.1)], vec![]),
+            'V' => (vec![(pen.0, base.1 + args[0])], vec![]),
+            'C' => (vec![at(0), at(2), at(4)], vec![]),
+            'S' | 'Q' => (vec![at(0), at(2)], vec![]),
+            'A' => (vec![at(5)], args[..5].to_vec()),
+            _ => (vec![], vec![]),
+        };
+        match pairs.last() {
+            Some(end) => pen = *end,
+            None => pen = start,
+        }
+        if letter.eq_ignore_ascii_case(&'m') {
+            start = pen;
+        }
+        out.push(Placed {
+            letter: *letter,
+            pairs,
+            rest,
+        });
+    }
+    out
+}
+
+/// Which pair of which command each handle is, in order: a command's
+/// control points, then its end.
+fn handle_slots(placed: &[Placed]) -> Vec<(usize, usize)> {
+    let mut out = Vec::new();
+    for (i, p) in placed.iter().enumerate() {
+        for k in 0..p.pairs.len() {
+            out.push((i, k));
+        }
+    }
+    out
+}
+
+/// The handles of a path (GRC-6): an end for each segment, and a curve's
+/// control points, joined to the ends they belong to. A cubic curve (C)
+/// has two, the first joined to where it starts, the second to where it
+/// ends; S has its second only (its first mirrors the curve before); a
+/// quadratic one (Q) has one, joined to both ends; T and arcs have only
+/// their ends.
+pub fn handles(commands: &[Command]) -> Vec<Handle> {
+    let placed = place_all(commands);
+    let slots = handle_slots(&placed);
+    let index_of = |cmd: usize, pair: usize| slots.iter().position(|s| *s == (cmd, pair));
+    let mut out = Vec::new();
+    // The handle the next segment starts from, and where a piece started.
+    let mut from: Option<usize> = None;
+    let mut piece_start: Option<usize> = None;
+    for (i, p) in placed.iter().enumerate() {
+        let upper = p.letter.to_ascii_uppercase();
+        if upper == 'Z' {
+            from = piece_start;
+            continue;
+        }
+        let end = index_of(i, p.pairs.len() - 1);
+        for (k, at) in p.pairs.iter().enumerate() {
+            let is_end = k == p.pairs.len() - 1;
+            let joined: Vec<usize> = match (upper, k) {
+                _ if is_end => vec![],
+                ('C', 0) => from.into_iter().collect(),
+                ('C', _) | ('S', _) => end.into_iter().collect(),
+                ('Q', _) => from.into_iter().chain(end).collect(),
+                _ => vec![],
+            };
+            out.push(Handle {
+                at: *at,
+                control: !is_end,
+                joined,
+            });
+        }
+        if upper == 'M' {
+            piece_start = end;
+        }
+        from = end;
+    }
+    out
+}
+
+/// Move a path's handle, counted from 0 as `handles` lists them, to a
+/// place in the path's own numbers (GRC-6), and give the path written
+/// again: every command keeps its letter, so relative ones stay relative,
+/// and everything else stays where it was. Moving an end takes the
+/// control points joined only to it along: the curve's own handlebars.
+/// None when there is no such handle.
+pub fn move_handle(commands: &[Command], index: usize, to: Pt) -> Option<Vec<Command>> {
+    let before = place_all(commands);
+    let slots = handle_slots(&before);
+    let (cmd, pair) = *slots.get(index)?;
+    let mut after = before.clone();
+    let old = before[cmd].pairs[pair];
+    let (dx, dy) = (to.0 - old.0, to.1 - old.1);
+    after[cmd].pairs[pair] = to;
+    let is_end = pair == before[cmd].pairs.len() - 1;
+    if is_end {
+        let shift = |p: &mut Pt| *p = (p.0 + dx, p.1 + dy);
+        // Its own curve's second control point.
+        match before[cmd].letter.to_ascii_uppercase() {
+            'C' => shift(&mut after[cmd].pairs[1]),
+            'S' => shift(&mut after[cmd].pairs[0]),
+            _ => {}
+        }
+        // The next curve's first control point, if it starts here.
+        if let Some(next) = after.get_mut(cmd + 1) {
+            if next.letter.eq_ignore_ascii_case(&'c') {
+                shift(&mut next.pairs[0]);
+            }
+        }
+    }
+    Some(write_again(commands, &before, &after))
+}
+
+/// Commands for `after`'s places, with `commands`' letters: a command whose
+/// places, and for a relative one where the pen was, didn't change keeps
+/// its numbers as they were written.
+fn write_again(commands: &[Command], before: &[Placed], after: &[Placed]) -> Vec<Command> {
+    let round = |n: f64| (n * 1000.0).round() / 1000.0;
+    let mut out = Vec::new();
+    let (mut pen_before, mut pen, mut start) = ((0.0, 0.0), (0.0, 0.0), (0.0, 0.0));
+    let mut start_before = (0.0, 0.0);
+    for (i, (b, a)) in before.iter().zip(after).enumerate() {
+        let relative = a.letter.is_ascii_lowercase();
+        let same = b.pairs == a.pairs && (!relative || pen == pen_before);
+        let mut command = commands[i].clone();
+        if !same {
+            let base = if relative { pen } else { (0.0, 0.0) };
+            let rel = |p: &Pt| [round(p.0 - base.0), round(p.1 - base.1)];
+            let end = a.pairs.last().copied().unwrap_or(start);
+            command = match a.letter.to_ascii_uppercase() {
+                // A straight line across or down that no longer is one
+                // becomes a line.
+                'H' if end.1 != pen.1 => line(relative, rel(&end)),
+                'V' if end.0 != pen.0 => line(relative, rel(&end)),
+                'H' => Command {
+                    letter: a.letter,
+                    args: vec![rel(&end)[0]],
+                },
+                'V' => Command {
+                    letter: a.letter,
+                    args: vec![rel(&end)[1]],
+                },
+                'A' => {
+                    let mut args = a.rest.clone();
+                    args.extend(rel(&end));
+                    Command {
+                        letter: a.letter,
+                        args,
+                    }
+                }
+                _ => Command {
+                    letter: a.letter,
+                    args: a.pairs.iter().flat_map(rel).collect(),
+                },
+            };
+        }
+        out.push(command);
+        // Where the pen is next, before and after.
+        let next = |p: &Placed, s: Pt| p.pairs.last().copied().unwrap_or(s);
+        pen_before = next(b, start_before);
+        pen = next(a, start);
+        if a.letter.eq_ignore_ascii_case(&'m') {
+            start = pen;
+            start_before = pen_before;
+        }
+    }
+    out
+}
+
+fn line(relative: bool, args: [f64; 2]) -> Command {
+    Command {
+        letter: if relative { 'l' } else { 'L' },
+        args: args.to_vec(),
+    }
+}
+
+/// Path data for commands, as `parse` reads it: each command's letter and
+/// its numbers, with spaces between.
+pub fn write(commands: &[Command]) -> String {
+    commands
+        .iter()
+        .map(|c| {
+            let numbers: Vec<String> = c
+                .args
+                .iter()
+                .map(|n| crate::interp::format_number(*n))
+                .collect();
+            if numbers.is_empty() {
+                c.letter.to_string()
+            } else {
+                format!("{}{}", c.letter, numbers.join(" "))
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// A point in a path's own numbers turned as `turned_box` turns it (GRC-9),
+/// and back.
+pub fn turn(p: Pt, flipped: bool, angle: f64) -> Pt {
+    let (sin, cos) = angle.to_radians().sin_cos();
+    let y = if flipped { -p.1 } else { p.1 };
+    (p.0 * cos - y * sin, p.0 * sin + y * cos)
+}
+
+pub fn unturn(p: Pt, flipped: bool, angle: f64) -> Pt {
+    let (sin, cos) = angle.to_radians().sin_cos();
+    let (x, y) = (p.0 * cos + p.1 * sin, -p.0 * sin + p.1 * cos);
+    (x, if flipped { -y } else { y })
+}
+
+/// Where a path's own numbers are on the card (GRC-3, GRC-8, GRC-9), as
+/// the backend draws it: turned, then its box fitted into the graphic's
+/// rect less half the line, stretched or, keeping its shape, in the middle.
+#[derive(Clone, Debug)]
+pub struct Fit {
+    flipped: bool,
+    angle: f64,
+    /// The turned path's box's top left.
+    origin: Pt,
+    scale: Pt,
+    /// Where that top left is on the card.
+    offset: Pt,
+    /// Half the line: the room left around the path in the rect.
+    half: f64,
+}
+
+/// How a graphic's settings fit its path: `rect` on the card, its line's
+/// width, whether it keeps its shape, and how it is turned.
+pub struct Placing {
+    pub rect: [f64; 4],
+    pub line: f64,
+    pub keep_ratio: bool,
+    pub flipped: bool,
+    pub angle: f64,
+}
+
+impl Fit {
+    pub fn new(commands: &[Command], placing: &Placing) -> Option<Fit> {
+        let [bx, by, bw, bh] = turned_box(commands, placing.flipped, placing.angle)?;
+        // A box with no width or height counts as 1, as the backend's does.
+        let (bw, bh) = (
+            if bw == 0.0 { 1.0 } else { bw },
+            if bh == 0.0 { 1.0 } else { bh },
+        );
+        let [l, t, r, b] = placing.rect;
+        let half = (placing.line.max(0.0) / 2.0).ceil();
+        let (w, h) = ((r - l - 2.0 * half).max(0.0), (b - t - 2.0 * half).max(0.0));
+        let (scale, offset) = if placing.keep_ratio {
+            let s = (w / bw).min(h / bh);
+            (
+                (s, s),
+                (l + half + (w - s * bw) / 2.0, t + half + (h - s * bh) / 2.0),
+            )
+        } else {
+            ((w / bw, h / bh), (l + half, t + half))
+        };
+        Some(Fit {
+            flipped: placing.flipped,
+            angle: placing.angle,
+            origin: (bx, by),
+            scale,
+            offset,
+            half,
+        })
+    }
+
+    /// A place in the path's numbers, on the card.
+    pub fn to_card(&self, p: Pt) -> Pt {
+        let (x, y) = turn(p, self.flipped, self.angle);
+        (
+            self.offset.0 + (x - self.origin.0) * self.scale.0,
+            self.offset.1 + (y - self.origin.1) * self.scale.1,
+        )
+    }
+
+    /// A place on the card, in the path's numbers. None when the path is
+    /// drawn with no width or height, so the card has no place for it.
+    pub fn from_card(&self, p: Pt) -> Option<Pt> {
+        if self.scale.0 == 0.0 || self.scale.1 == 0.0 {
+            return None;
+        }
+        let turned = (
+            (p.0 - self.offset.0) / self.scale.0 + self.origin.0,
+            (p.1 - self.offset.1) / self.scale.1 + self.origin.1,
+        );
+        Some(unturn(turned, self.flipped, self.angle))
+    }
+
+    /// The rect that draws `commands` at this fit's scale, with its box's
+    /// top left where this fit puts it (GRC-6): after a handle moves, the
+    /// rest of the shape stays where it was on the card.
+    pub fn rect_for(&self, commands: &[Command]) -> Option<[f64; 4]> {
+        let [bx, by, bw, bh] = turned_box(commands, self.flipped, self.angle)?;
+        let left = self.offset.0 + (bx - self.origin.0) * self.scale.0 - self.half;
+        let top = self.offset.1 + (by - self.origin.1) * self.scale.1 - self.half;
+        Some([
+            left,
+            top,
+            left + bw * self.scale.0 + 2.0 * self.half,
+            top + bh * self.scale.1 + 2.0 * self.half,
+        ])
+    }
+}

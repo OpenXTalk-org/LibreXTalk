@@ -96,6 +96,11 @@ export class BrowserHost {
     return this.engine.edit(op, ref, data, this.handlers());
   }
 
+  /** A path's handle dragged (GRC-6): see XtEngine.pathPreview. */
+  pathPreview(ref, data) {
+    return this.engine.pathPreview(ref, data);
+  }
+
   /** Where a drag would put things (EDM-5): see XtEngine.editPreview. */
   editPreview(op, ref, data) {
     return this.engine.editPreview(op, ref, data);
