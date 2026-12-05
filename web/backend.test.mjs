@@ -625,6 +625,11 @@ test("a window's edges and corners resize it, never below the smallest", async (
   assert.deepEqual(resizedRect(c, "n", 99, -10), { left: 100, top: 40, width: 200, height: 160 });
   assert.deepEqual(resizedRect(c, "nw", 500, 500), { left: 220, top: 160, width: 80, height: 40 });
   assert.deepEqual(resizedRect(c, "e", -500, 0), { left: 100, top: 50, width: 80, height: 150 });
+  // The stack's own limits (WIN-20); the page's floor still holds.
+  const limits = { minWidth: 150, maxWidth: 260, minHeight: 10, maxHeight: 170 };
+  assert.deepEqual(resizedRect(c, "se", -100, 100, limits), { left: 100, top: 50, width: 150, height: 170 });
+  assert.deepEqual(resizedRect(c, "w", -200, 0, limits), { left: 40, top: 50, width: 260, height: 150 });
+  assert.deepEqual(resizedRect(c, "n", 0, 500, limits), { left: 100, top: 160, width: 200, height: 40 });
 });
 
 test("a graphic in polygon mode has its points to put handles on", () => {

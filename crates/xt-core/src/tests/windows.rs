@@ -673,6 +673,29 @@ send \"mouseUp\" to button \"Message\" of tBox",
             "400 720"
         ]
     );
+    // Dragged too small (WIN-20): no narrower than 240, and the Message
+    // tab keeps its height.
+    interp
+        .run_source("put the rect of stack \"Message Box\"", &mut host)
+        .unwrap();
+    let r: Vec<i64> = host
+        .0
+        .out
+        .last()
+        .unwrap()
+        .split(',')
+        .map(|n| n.parse().unwrap())
+        .collect();
+    let to = format!("{},{},{},{}", r[0], r[1] - 50, r[0] + 100, r[3]);
+    interp.resize_stack("stack \"Message Box\"", &to).unwrap();
+    interp.run(&mut host).unwrap();
+    interp
+        .run_source(
+            "put the width of stack \"Message Box\" && the height of stack \"Message Box\"",
+            &mut host,
+        )
+        .unwrap();
+    assert_eq!(host.0.out.last().map(String::as_str), Some("240 76"));
     // Return in any other field goes on as usual.
     interp
         .run_source(

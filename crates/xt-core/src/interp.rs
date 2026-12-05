@@ -7192,8 +7192,54 @@ impl Interpreter {
         }
         let stack = self.stack_ref(reference)?;
         let old = self.stack_size(stack)?;
-        self.world.set_prop(stack, "rect", rect)?;
+        let before = rect_numbers(&self.world.get_prop(stack, "rect")?);
+        let rect = match (before, rect_numbers(rect)) {
+            (Some(before), Some(wanted)) => {
+                let [l, t, r, b] = self.within_size_limits(stack, before, wanted);
+                format!("{l},{t},{r},{b}")
+            }
+            _ => rect.to_string(),
+        };
+        self.world.set_prop(stack, "rect", &rect)?;
         self.stack_resized(stack, old)
+    }
+
+    /// A rect the person dragged a window to, kept within the stack's
+    /// minWidth, maxWidth, minHeight, and maxHeight (WIN-20). The side
+    /// that was dragged gives way: when the left edge moved and the right
+    /// didn't, the right stays where it was, and so on.
+    fn within_size_limits(&self, stack: ObjId, before: [i64; 4], wanted: [i64; 4]) -> [i64; 4] {
+        let limit = |name: &str, default: i64| {
+            self.world
+                .get_prop(stack, name)
+                .ok()
+                .and_then(|v| v.trim().parse::<f64>().ok())
+                .map_or(default, |v| v.round() as i64)
+        };
+        let [mut l, mut t, mut r, mut b] = wanted;
+        // Not `clamp`, which panics when the minimum is the larger: the
+        // maximum wins then.
+        let width = (r - l)
+            .max(limit("minwidth", 0))
+            .min(limit("maxwidth", 65535))
+            .max(0);
+        if l != before[0] && r == before[2] {
+            l = r - width;
+        } else {
+            r = l + width;
+        }
+        // Not `clamp`, which panics when the minimum is the larger: the
+        // maximum wins then.
+        let height = (b - t)
+            .max(limit("minheight", 0))
+            .min(limit("maxheight", 65535))
+            .max(0);
+        if t != before[1] && b == before[3] {
+            t = b - height;
+        } else {
+            b = t + height;
+        }
+        [l, t, r, b]
     }
 
     fn stack_size(&self, stack: ObjId) -> Result<[String; 2], XtError> {
@@ -7402,6 +7448,11 @@ impl Interpreter {
                         .unwrap_or_default(),
                 ),
             );
+            // How small and large the person may drag it (WIN-20).
+            for name in ["minWidth", "minHeight", "maxWidth", "maxHeight"] {
+                let v = self.world.get_prop(stack, name).unwrap_or_default();
+                window.set(name, Value::from(v));
+            }
             window.set(
                 "resizable",
                 Value::from(self.world.get_prop(stack, "resizable").unwrap_or_default()),

@@ -796,6 +796,13 @@ export function describeWindows(view) {
         mode,
         decorations,
         resizable: isTrue(w.resizable) && mode !== "modal",
+        // How small and large the person may drag it (WIN-20).
+        limits: {
+          minWidth: Number(w.minWidth) || 0,
+          minHeight: Number(w.minHeight) || 0,
+          maxWidth: Number(w.maxWidth) || Infinity,
+          maxHeight: Number(w.maxHeight) || Infinity,
+        },
         iconic: isTrue(w.iconic),
         title: w.title ?? "",
         top: isTrue(w.top),
@@ -1997,7 +2004,7 @@ function resizeFrom(el, frame, card, w, events) {
     const c = w.content;
     let rect = { ...c };
     const onMove = (e) => {
-      rect = resizedRect(c, side, Math.round(e.clientX - start.clientX), Math.round(e.clientY - start.clientY));
+      rect = resizedRect(c, side, Math.round(e.clientX - start.clientX), Math.round(e.clientY - start.clientY), w.limits);
       frame.style.left = `${w.box.left + rect.left - c.left}px`;
       frame.style.top = `${w.box.top + rect.top - c.top}px`;
       frame.style.width = `${w.box.width + rect.width - c.width}px`;
@@ -2024,16 +2031,22 @@ function resizeFrom(el, frame, card, w, events) {
  * dragged by (dx, dy). It never gets smaller than MIN_CARD: the side across
  * stays where it is.
  */
-export function resizedRect(c, side, dx, dy) {
+export function resizedRect(c, side, dx, dy, limits = {}) {
+  // The stack's own limits (WIN-20), and never under MIN_CARD, so the
+  // window can still be taken hold of; the maximum wins over a larger
+  // minimum, as in the engine.
+  const fit = (size, least, min, max) => Math.max(least, Math.min(max ?? Infinity, Math.max(min ?? 0, size)));
+  const w = (size) => fit(size, MIN_CARD.width, limits.minWidth, limits.maxWidth);
+  const h = (size) => fit(size, MIN_CARD.height, limits.minHeight, limits.maxHeight);
   let { left, top, width, height } = c;
-  if (side.includes("e")) width = Math.max(MIN_CARD.width, c.width + dx);
-  if (side.includes("s")) height = Math.max(MIN_CARD.height, c.height + dy);
+  if (side.includes("e")) width = w(c.width + dx);
+  if (side.includes("s")) height = h(c.height + dy);
   if (side.includes("w")) {
-    width = Math.max(MIN_CARD.width, c.width - dx);
+    width = w(c.width - dx);
     left = c.left + c.width - width;
   }
   if (side.includes("n")) {
-    height = Math.max(MIN_CARD.height, c.height - dy);
+    height = h(c.height - dy);
     top = c.top + c.height - height;
   }
   return { left, top, width, height };
