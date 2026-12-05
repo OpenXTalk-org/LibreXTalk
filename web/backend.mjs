@@ -225,7 +225,11 @@ function describePart(part, originLeft, originTop) {
         const rule = String(props.fillrule ?? "none").toLowerCase();
         // Inside the rect less half the line, the room points leave (GRC-2),
         // so a path made from points draws where they did (GRC-7).
-        const half = Math.max(0, Math.ceil((Number.isFinite(line) ? line : 1) / 2));
+        const width = Number.isFinite(line) ? line : 1;
+        const half = Math.max(0, Math.ceil(width / 2));
+        // With no line, a path is a shape like an icon's: filled with the
+        // foreColor unless it sets a backColor (GRC-8).
+        const fillWith = fill || (width <= 0 ? stroke : "");
         d.style.border = "0";
         d.style.background = "";
         d.style.borderRadius = "";
@@ -236,9 +240,11 @@ function describePart(part, originLeft, originTop) {
           // A straight line across or down has no width or height: keep
           // the box at least 1, so the scaling stays finite.
           viewBox: [bx, by, bw || 1, bh || 1],
-          width: Number.isFinite(line) ? line : 1,
-          stroke,
-          fill,
+          width,
+          stroke: width > 0 ? stroke : "none",
+          fill: fillWith,
+          // As large as fits, in the middle, or stretched (GRC-8).
+          keepRatio: isTrue(props.maintainaspectratio),
           fillRule: rule === "evenodd" ? "evenodd" : "nonzero",
           inset: half,
           box: { width: Math.max(0, r.width - 2 * half), height: Math.max(0, r.height - 2 * half) },
@@ -1326,7 +1332,7 @@ function buildShape(doc, el, shape) {
     // GRC-3: stretched to fill, as an SVG viewBox does; the line keeps its
     // width in pixels (GRC-5).
     svg.setAttribute("viewBox", shape.viewBox.join(" "));
-    svg.setAttribute("preserveAspectRatio", "none");
+    svg.setAttribute("preserveAspectRatio", shape.keepRatio ? "xMidYMid meet" : "none");
     svg.style.left = `${shape.inset ?? 0}px`;
     svg.style.top = `${shape.inset ?? 0}px`;
     path.setAttribute("d", shape.path);

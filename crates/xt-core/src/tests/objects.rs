@@ -2190,7 +2190,7 @@ put the fillRule of graphic "G"
     );
     let err = run_err("create graphic \"G\"\nset the fillRule of graphic \"G\" to \"odd\"");
     assert!(
-        err.message.contains("none, nonzero, or evenodd"),
+        err.message.contains("none, nonzero (non-zero), or evenodd"),
         "{}",
         err.message
     );
@@ -2231,6 +2231,151 @@ put the effective SVGPath of graphic "G" is empty
             "-1,-1,121,61",
             "true",
             "true",
+        ]
+    );
+}
+
+// ----- part definitions and built-in properties (PRT-13) ------
+
+#[test]
+fn a_definition_sees_its_instances_built_in_properties() {
+    // PRT-13: an instance's definition gets setProp and getProp for
+    // built-in properties, under the property's own name; the owners'
+    // scripts don't, as in LiveCode.
+    let out = run(r#"part Probe extends graphic
+  setProp foreColor pColor
+    put "definition: " & pColor
+    pass foreColor
+  end foreColor
+  setProp hilite pValue
+    put "hilite: " & pValue
+    pass hilite
+  end hilite
+end part
+set the script of this card to "setProp foreColor c" & return & "put " & quote & "card" & quote & return & "pass foreColor" & return & "end foreColor"
+create Probe "P"
+set the foreColor of graphic "P" to "red"
+put the foreColor of graphic "P"
+set the highlight of graphic "P" to true
+create graphic "Plain"
+set the foreColor of graphic "Plain" to "blue"
+put the foreColor of graphic "Plain"
+"#);
+    assert_eq!(out, vec!["definition: red", "red", "hilite: true", "blue"]);
+}
+
+// ----- widget stand-ins (WID-1 to WID-3) ------
+
+#[test]
+fn a_new_instance_hears_oncreate_and_only_its_definition_does() {
+    // WID-2: after `it` is set; not the card's script.
+    let out = run(r#"part Dial extends graphic
+  on OnCreate
+    put "made " & the short name of me
+    set the lineSize of me to 4
+  end OnCreate
+end part
+set the script of this card to "on OnCreate" & return & "put " & quote & "card" & quote & return & "end OnCreate"
+create Dial "D"
+put word 1 of it
+put the lineSize of graphic "D"
+create graphic "G"
+"#);
+    assert_eq!(out, vec!["made D", "Dial", "4"]);
+}
+
+#[test]
+fn an_svg_icon_works_as_the_widget_does() {
+    // WID-1: iconPath is the SVGPath; it and iconPresetName replace each
+    // other; the highlight fills with the hiliteColor; LiveCode's fillRule
+    // names.
+    let out = run(r#"create svgIcon "I"
+put the lineSize of widget "I" && the maintainAspectRatio of widget "I" && the widgetKind of widget "I"
+set the iconPath of widget "I" to "M0 0 L10 0 L5 10 Z"
+put the SVGPath of widget "I"
+set the iconPresetName of widget "I" to "star"
+put "[" & the iconPath of widget "I" & "]" && the iconPresetName of widget "I"
+set the iconPath of widget "I" to "M0 0 L10 0 L5 10 Z"
+put "[" & the iconPresetName of widget "I" & "]"
+set the hiliteColor of widget "I" to "blue"
+set the highlight of widget "I" to true
+put the backColor of widget "I"
+set the hiliteColor of widget "I" to "red"
+put the backColor of widget "I"
+set the hilited of widget "I" to false
+put "[" & the backColor of widget "I" & "]"
+set the fillRule of widget "I" to "even-odd"
+put the fillRule of widget "I"
+put the number of svgIcons
+"#);
+    assert_eq!(
+        out,
+        vec![
+            "0 true com.livecode.widget.svgpath",
+            "M0 0 L10 0 L5 10 Z",
+            "[] star",
+            "[]",
+            "blue",
+            "red",
+            "[]",
+            "evenodd",
+            "1"
+        ]
+    );
+}
+
+#[test]
+fn a_livecode_svg_icon_opens_as_an_svg_icon() {
+    // WID-3: a widget the importer kept as a plain part, with its kind and
+    // saved state, opens as the stand-in, which takes up the state in
+    // OnLoad; the result says so.
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    let setup = r#"create widget "Star" as "com.livecode.widget.svgpath"
+put "M0 0 L10 0 L5 10 Z" into tState["svg path"]
+put "Star" into tState["iconPresetName"]
+put "even-odd" into tState["fillRule"]
+put "false" into tState["maintain aspect ratio"]
+put "true" into tState["flip vertically"]
+put "30" into tState["angle"]
+put "true" into tState["hilited"]
+set the widgetState of widget "Star" to tState
+set the hiliteColor of widget "Star" to "blue"
+set the script of widget "Star" to "on mouseUp" & return & "put the iconPath of me" & return & "end mouseUp"
+"#;
+    interp.run_source(setup, &mut host).unwrap();
+    let mut tree = interp.export_stack("stack id 1").unwrap();
+    tree.id = 77;
+    tree.imported = true;
+    tree.props.retain(|(k, _)| k != "name");
+    tree.notes = vec!["A widget (com.livecode.widget.svgpath) became a plain part, with its kind and saved state kept".to_string()];
+    let reference = interp.import_stack(&tree).unwrap();
+    interp.run_to_end(&mut host).unwrap();
+    host.out.clear();
+    let check = format!(
+        r#"put the result
+put the number of svgIcons of card 1 of {reference}
+put the long id of widget "Star" of card 1 of {reference} into w
+put word 1 of w
+put the iconPath of w
+put the iconPresetName of w && the fillRule of w && the maintainAspectRatio of w && the flipped of w && the angle of w && the hilite of w
+put the lineSize of w && the backColor of w
+put the widgetState of w is empty
+send "mouseUp" to w
+"#
+    );
+    interp.run_source(&check, &mut host).unwrap();
+    assert_eq!(
+        host.out,
+        vec![
+            "A widget (com.livecode.widget.svgpath) is drawn by libreXTalk's svgIcon stand-in",
+            "1",
+            "svgIcon",
+            "M0 0 L10 0 L5 10 Z",
+            "Star evenodd false true 30 true",
+            "0 blue",
+            "true",
+            "M0 0 L10 0 L5 10 Z",
         ]
     );
 }

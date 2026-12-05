@@ -640,4 +640,25 @@ test("a graphic's SVG path fills its rect from the path's own box", () => {
   // Inside the rect less half the line (GRC-7).
   assert.equal(shown.shape.inset, 1);
   assert.deepEqual(shown.shape.box, { width: 48, height: 48 });
+  assert.equal(shown.shape.keepRatio, false);
+});
+
+test("a path with no line is filled with its foreColor, and may keep its shape", () => {
+  // GRC-8: an icon (WID-1).
+  const icon = (more) =>
+    describeView({
+      parts: [
+        {
+          ref: "graphic id 3 of stack id 1",
+          kind: "graphic",
+          pathBox: "0,0,10,10",
+          props: { rect: "0,0,40,20", svgpath: "M0 0 H10 V10 Z", linesize: "0", forecolor: "red", maintainaspectratio: "true", ...more },
+        },
+      ],
+    }).parts[0].shape;
+  assert.equal(icon({}).fill, "red");
+  assert.equal(icon({}).stroke, "none");
+  assert.equal(icon({}).keepRatio, true);
+  assert.deepEqual(icon({}).box, { width: 40, height: 20 });
+  assert.equal(icon({ backcolor: "blue" }).fill, "blue");
 });

@@ -166,6 +166,9 @@ part graphic plural graphics, grcs synonyms grc
   property SVGPath default ""
   -- Inside, where pieces overlap: none, nonzero, or evenodd (GRC-5).
   property fillRule default "none"
+  -- Whether the path keeps its shape when the rect doesn't (GRC-8):
+  -- stretched to fill the rect, or as large as fits, in the middle.
+  property maintainAspectRatio default false type boolean
   -- A regular polygon's number of sides, and a roundRect's corner radius.
   property polySides default 4
   property roundRadius default 15
@@ -227,4 +230,89 @@ part browser extends part
   -- HTML to show instead of a web address. JavaScript can run in such a
   -- page with do ... as javascript in browser "name".
   property htmlText default ""
+end part
+
+-- A stand-in for LiveCode's SVG Icon widget (com.livecode.widget.svgpath,
+-- WID-1): a graphic drawing an SVG path (GRC-3) with no line, which fills
+-- it with the foreColor (GRC-8), or with the hiliteColor while it is
+-- highlighted. Scripts reach it as widget "Name", as they do the widget.
+part svgIcon extends graphic
+  -- LiveCode's name for the widget it stands in for (WID-3): a stack from
+  -- LiveCode or OpenXTalk opens with its SVG Icons as svgIcons.
+  property widgetKind default "com.livecode.widget.svgpath"
+  -- One of LiveCode's built-in icons. libreXTalk has no icon set yet, so a
+  -- name gives an empty path (as a name LiveCode doesn't know does), but a
+  -- stack from LiveCode keeps the path it saved.
+  property iconPresetName default ""
+  -- Kept, not drawn yet: turned upside down, and turned by degrees.
+  property flipped default false type boolean
+  property angle default 0 type number
+  -- The widget's highlight; highlight, highlighted, and hilited are the
+  -- engine's other names for it.
+  property hilite default false type boolean
+
+  -- A new icon has no line, which fills its path (GRC-8), and keeps its
+  -- shape, as the widget does (WID-2).
+  on OnCreate
+    set the lineSize of me to 0
+    set the maintainAspectRatio of me to true
+  end OnCreate
+
+  -- What the widget saved, with its own names for things (WID-3). It
+  -- saves its path even when it shows one of LiveCode's preset icons.
+  on OnLoad pState
+    OnCreate
+    -- The name first: a preset's name empties the path, the path doesn't.
+    set the iconPresetName of me to pState["iconPresetName"]
+    try
+      set the SVGPath of me to pState["svg path"]
+    catch tError
+      -- A path libreXTalk can't read shows nothing.
+    end try
+    if pState["fillRule"] is among the items of "non-zero,even-odd,nonzero,evenodd" then
+      set the fillRule of me to pState["fillRule"]
+    end if
+    if pState["maintain aspect ratio"] is false then
+      set the maintainAspectRatio of me to false
+    end if
+    set the flipped of me to (pState["flip vertically"] is true)
+    if pState["angle"] is a number then set the angle of me to pState["angle"]
+    set the hilite of me to (pState["hilited"] is true)
+  end OnLoad
+
+  -- The path is the graphic's SVGPath; setting it forgets the preset.
+  getProp iconPath
+    return the SVGPath of me
+  end iconPath
+
+  setProp iconPath pPath
+    set the SVGPath of me to pPath
+    set the iconPresetName of me to empty
+  end iconPath
+
+  setProp iconPresetName pName
+    if pName is not empty then set the SVGPath of me to empty
+    pass iconPresetName
+  end iconPresetName
+
+  setProp hilite pHilited
+    set the hilite of me to pHilited
+    xtIconColors
+  end hilite
+
+  -- A built-in property, which only a definition sees (PRT-13).
+  setProp hiliteColor pColor
+    set the hiliteColor of me to pColor
+    xtIconColors
+  end hiliteColor
+
+  -- While highlighted the icon is filled with the hiliteColor; otherwise
+  -- it has no backColor, and fills with its foreColor (GRC-8).
+  command xtIconColors
+    if the hilite of me then
+      set the backColor of me to the effective hiliteColor of me
+    else
+      set the backColor of me to empty
+    end if
+  end xtIconColors
 end part
