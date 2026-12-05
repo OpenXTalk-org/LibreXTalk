@@ -176,7 +176,7 @@ put ready
 `);
   await waitForMessage(page, "ready");
   await page.waitFor(
-    `(() => { const s = document.querySelector(".xt-shape[viewBox]"); return s && s.getAttribute("viewBox") === "0 0 100 30" && s.querySelector("path").getAttribute("d") === "M0 0 C0 40 100 40 100 0"; })()`,
+    `(() => { const s = document.querySelector(".xt-shape[viewBox]"); return s && s.getAttribute("viewBox") === "0 0 100 30" && s.getAttribute("width") === "198" && s.querySelector("path").getAttribute("d") === "M0 0 C0 40 100 40 100 0"; })()`,
     { what: "the path, in a viewBox of its own box" },
   );
 });

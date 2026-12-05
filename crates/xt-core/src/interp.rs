@@ -3079,6 +3079,16 @@ impl Interpreter {
                 } else if let Some(prop) = name.strip_prefix("effective ") {
                     let value = if prop == "stackappearance" {
                         self.effective_appearance(id, host)
+                    } else if prop == "svgpath" {
+                        // GRC-7: its path, or one made from its points.
+                        let own = self.world.get_prop(id, "svgpath")?;
+                        if own.trim().is_empty() {
+                            let points = self.world.get_prop(id, "points")?;
+                            let style = self.world.get_prop(id, "style")?;
+                            crate::path::from_points(&points, &style)
+                        } else {
+                            own
+                        }
                     } else if crate::objects::is_rect_key(prop) {
                         self.effective_rect(id, prop, host)?
                     } else {

@@ -637,4 +637,7 @@ test("a graphic's SVG path fills its rect from the path's own box", () => {
   assert.deepEqual(shown.shape.viewBox, [0, 0, 100, 1]);
   assert.equal(shown.shape.fillRule, "evenodd");
   assert.equal(shown.style.borderRadius, "");
+  // Inside the rect less half the line (GRC-7).
+  assert.equal(shown.shape.inset, 1);
+  assert.deepEqual(shown.shape.box, { width: 48, height: 48 });
 });

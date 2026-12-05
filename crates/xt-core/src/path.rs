@@ -380,3 +380,56 @@ fn arc_points(from: Pt, radii: Pt, rotation: f64, (large, sweep): (bool, bool), 
         })
         .collect()
 }
+
+/// Path data drawing what a graphic's points draw (GRC-7), in the same
+/// numbers: each piece (pieces are divided by an empty line) starts with
+/// `M`; a line joins its points with `L`; a polygon closes with `Z`; a
+/// curve passes through them as the page draws it (Catmull-Rom, as `C`
+/// segments). Empty when there are no points, or for a style that doesn't
+/// use them.
+pub fn from_points(points: &str, style: &str) -> String {
+    let style = style.trim().to_lowercase();
+    if !matches!(style.as_str(), "line" | "polygon" | "curve") {
+        return String::new();
+    }
+    let mut pieces: Vec<Vec<Pt>> = vec![Vec::new()];
+    for line in points.lines() {
+        let point = line
+            .split_once(',')
+            .and_then(|(x, y)| Some((x.trim().parse().ok()?, y.trim().parse().ok()?)));
+        match point {
+            Some(p) => pieces.last_mut().map_or((), |piece| piece.push(p)),
+            None if pieces.last().is_some_and(|p| !p.is_empty()) => pieces.push(Vec::new()),
+            None => {}
+        }
+    }
+    // Two decimals at most, as the page draws curves.
+    let n = |v: f64| crate::interp::format_number((v * 100.0).round() / 100.0);
+    let at = |(x, y): Pt| format!("{} {}", n(x), n(y));
+    pieces
+        .iter()
+        .filter(|p| !p.is_empty())
+        .map(|pts| {
+            let mut d = format!("M{}", at(pts[0]));
+            if style == "curve" && pts.len() > 2 {
+                for i in 0..pts.len() - 1 {
+                    let p0 = pts[i.saturating_sub(1)];
+                    let (p1, p2) = (pts[i], pts[i + 1]);
+                    let p3 = pts[(i + 2).min(pts.len() - 1)];
+                    let c1 = (p1.0 + (p2.0 - p0.0) / 6.0, p1.1 + (p2.1 - p0.1) / 6.0);
+                    let c2 = (p2.0 - (p3.0 - p1.0) / 6.0, p2.1 - (p3.1 - p1.1) / 6.0);
+                    d += &format!(" C{} {} {}", at(c1), at(c2), at(p2));
+                }
+            } else {
+                for p in &pts[1..] {
+                    d += &format!(" L{}", at(*p));
+                }
+                if style == "polygon" {
+                    d += " Z";
+                }
+            }
+            d
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}

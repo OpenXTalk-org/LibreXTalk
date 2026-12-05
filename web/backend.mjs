@@ -223,6 +223,9 @@ function describePart(part, originLeft, originTop) {
       if (props.svgpath && part.pathBox) {
         const [bx, by, bw, bh] = String(part.pathBox).split(",").map(Number);
         const rule = String(props.fillrule ?? "none").toLowerCase();
+        // Inside the rect less half the line, the room points leave (GRC-2),
+        // so a path made from points draws where they did (GRC-7).
+        const half = Math.max(0, Math.ceil((Number.isFinite(line) ? line : 1) / 2));
         d.style.border = "0";
         d.style.background = "";
         d.style.borderRadius = "";
@@ -237,7 +240,8 @@ function describePart(part, originLeft, originTop) {
           stroke,
           fill,
           fillRule: rule === "evenodd" ? "evenodd" : "nonzero",
-          box: { width: r.width, height: r.height },
+          inset: half,
+          box: { width: Math.max(0, r.width - 2 * half), height: Math.max(0, r.height - 2 * half) },
         };
       }
       // Handles on its points (EDM-12), in card coordinates, and its own
@@ -1323,6 +1327,8 @@ function buildShape(doc, el, shape) {
     // width in pixels (GRC-5).
     svg.setAttribute("viewBox", shape.viewBox.join(" "));
     svg.setAttribute("preserveAspectRatio", "none");
+    svg.style.left = `${shape.inset ?? 0}px`;
+    svg.style.top = `${shape.inset ?? 0}px`;
     path.setAttribute("d", shape.path);
     path.setAttribute("vector-effect", "non-scaling-stroke");
     path.setAttribute("stroke", shape.stroke);

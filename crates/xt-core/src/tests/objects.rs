@@ -2195,3 +2195,42 @@ put the fillRule of graphic "G"
         err.message
     );
 }
+
+#[test]
+fn a_graphic_s_points_make_an_svg_path_but_not_the_other_way() {
+    // GRC-7: each piece (after a blank line) starts with M; a polygon
+    // closes; a curve passes through its points; a path gives no points.
+    let out = run(r#"create graphic "G"
+set the style of graphic "G" to "line"
+set the points of graphic "G" to "10,10" & return & "50,10" & return & return & "10,30" & return & "50,30"
+put the effective SVGPath of graphic "G"
+put the SVGPath of graphic "G" is empty
+set the style of graphic "G" to "polygon"
+put the effective SVGPath of graphic "G"
+set the style of graphic "G" to "curve"
+set the points of graphic "G" to "0,0" & return & "60,60" & return & "120,0"
+put the effective SVGPath of graphic "G"
+put the rect of graphic "G"
+set the SVGPath of graphic "G" to the effective SVGPath of graphic "G"
+put the points of graphic "G" is empty
+put the rect of graphic "G"
+put the effective SVGPath of graphic "G" is the SVGPath of graphic "G"
+set the style of graphic "G" to "rectangle"
+set the SVGPath of graphic "G" to empty
+put the effective SVGPath of graphic "G" is empty
+"#);
+    assert_eq!(
+        out,
+        vec![
+            "M10 10 L50 10 M10 30 L50 30",
+            "true",
+            "M10 10 L50 10 Z M10 30 L50 30 Z",
+            "M0 0 C10 10 40 60 60 60 C80 60 110 10 120 0",
+            "-1,-1,121,61",
+            "true",
+            "-1,-1,121,61",
+            "true",
+            "true",
+        ]
+    );
+}
