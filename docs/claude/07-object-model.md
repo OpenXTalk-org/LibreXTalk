@@ -85,7 +85,7 @@
   With the pointer tool the mouse selects, moves, and resizes controls, Delete deletes them, and `undo` and `redo` go through up to 100 steps (EDM-1 to EDM-11, 2026-12-04, `interp/edit.rs`, `stdlib/edit.xt`); other tools are only remembered.
   The backend reports presses and boxes (`edit_event`), and the engine holds back the person's clicks and keys (`edit_holds_back`).
   Assumed: choosing another tool lets go of the selection, and a control whose `cantSelect` is true inside a selectable group isn't usable on the page.
-  Choosing another tool sends `newTool` (EDM-1, 2026-12-04), and the page's Tools palette (`web/tools.xtstack.html`) chooses Browse or Edit.
+  Choosing another tool sends `newTool` (EDM-1, 2026-12-04), and the page's Tools palette (`web/tools.xtstack.html`), opened from the page's Tools menu, chooses Browse or Edit.
   Assumed from the Dictionary's example: the name comes without the word `tool`.
   Long operator chains compile without recursion (CMP-1).
 - **References**: `card 3`, `button "OK"`, `card id 12`, `first card`, `last button`, `next card`, `previous card`, `any card`, `this card`/`this stack`/`this background`, `button 1 of card 2`, `button 1 of stack "Tools"` (a control asked of a stack is on that stack's current card, as in LiveCode, OBJ-25), `this card of stack "Tools"` (the card it shows, OBJ-27), `btn id item 1 of tList` and `fld line 2 of tNames` (a chunk names the object without parentheses, OBJ-28), `me`, `the target`, a variable holding a reference.

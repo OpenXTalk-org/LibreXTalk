@@ -5275,6 +5275,7 @@ impl Parser {
                 | "dragdestination"
                 | "tool"
                 | "grid"
+                | "defaultmenubar"
                 | "gridsize"
                 | "selectgroupedcontrols"
                 | "selectionmode"

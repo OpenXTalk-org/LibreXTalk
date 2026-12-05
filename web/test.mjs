@@ -14,6 +14,7 @@ import { StackLibrary } from "./library.mjs";
 import { ScriptHistory } from "./history.mjs";
 import { acceptFor } from "./ui.mjs";
 import { NativeApp, systemMenus } from "./native.mjs";
+import { describeWindows } from "./backend.mjs";
 import { withoutNativeFrame } from "./screen.mjs";
 
 const wasmBytes = await readFile(
@@ -315,6 +316,32 @@ put the tool && the number of lines in the frontScripts`);
   assert.deepEqual(ui.out, [
     "palette true false", "pointer tool false true", "browse tool true false", "browse tool 0",
   ]);
+});
+
+test("the Menubar stack's menus open stacks and the Tools palette", async () => {
+  // MNU-16: the page opens it, hidden, before the Tour; its menus become the
+  // defaultMenubar, which the page draws at its top.
+  const other = '<!doctype html><xt-stack id="9" name="Other" rect="0,0,200,100"><xt-card id="2"></xt-card></xt-stack>';
+  const { h, ui, library } = await host({ file: { name: "other.xtstack.html", text: other } });
+  for (const name of ["menubar.xtstack.html", "tools.xtstack.html", "tour.xtstack.html"]) {
+    library.addPicked(name, await readFile(fileURLToPath(new URL(`./${name}`, import.meta.url)), "utf8"));
+  }
+  await h.run('open stack "menubar.xtstack.html"\nopen stack "tour.xtstack.html"\nclose stack id 1');
+  const view = h.view();
+  assert.deepEqual(Object.values(view.menubar).map((m) => m.props.name), ["File", "Edit", "Tools"]);
+  assert.ok(!describeWindows(view).some((w) => w.title === "Menubar"), "the stack isn't drawn");
+  await h.run("put the short name of this stack");
+  const menu = async (name, item) => {
+    await h.run(`put "button id" && the short id of button "${name}" of stack "Menubar" && "of stack id" && the short id of stack "Menubar"`);
+    await h.chooseMenuItem(ui.out.pop(), item);
+  };
+  await menu("Tools", "Tools Palette");
+  await menu("Tools", "Edit");
+  await h.run('put the mode of stack "Tools" && the tool');
+  await menu("Tools", "Browse");
+  await menu("File", "Open Stack...");
+  await h.run("put the short name of this stack && the tool");
+  assert.deepEqual(ui.out, ["Tour", "palette pointer tool", "Other browse tool"]);
 });
 
 test("the Tools palette's Undo and Redo go through what was changed", async () => {

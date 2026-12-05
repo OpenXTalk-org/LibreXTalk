@@ -491,6 +491,47 @@ set the menubar of this stack to "Menus"
     assert_eq!(parts.len(), 1);
 }
 
+#[test]
+fn the_default_menubar_is_shown_for_the_whole_screen() {
+    // MNU-16: a group of menu buttons, in a stack that may be hidden; its
+    // long id, as in LiveCode.
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    interp
+        .run_source(
+            r#"
+create group "Menus"
+create button "File" in group "Menus"
+set the style of button "File" of group "Menus" to "menu"
+set the text of button "File" of group "Menus" to "Open Stack..."
+set the visible of this stack to false
+set the defaultMenubar to the long id of group "Menus"
+put the defaultMenubar is the long id of group "Menus"
+"#,
+            &mut host,
+        )
+        .unwrap();
+    assert_eq!(host.out, vec!["true"]);
+    let view = interp.view().unwrap();
+    let menubar = view
+        .as_array()
+        .unwrap()
+        .get("menubar")
+        .and_then(Value::as_array);
+    let file = menubar
+        .and_then(|m| m.get("1"))
+        .and_then(Value::as_array)
+        .unwrap();
+    let items = file.get("menu").and_then(Value::as_array).unwrap();
+    let open = items.get("1").and_then(Value::as_array).unwrap();
+    assert_eq!(open.get("label"), Some(&Value::from("Open Stack...")));
+
+    let out = run("set the defaultMenubar to empty\nput the defaultMenubar is empty");
+    assert_eq!(out, vec!["true"]);
+    let err = run_err("create button \"B\"\nset the defaultMenubar to the long id of button \"B\"");
+    assert!(err.message.contains("must be a group"), "{}", err.message);
+}
+
 // ----- menus, HyperCard style (MNU-5 to MNU-9) --------------------------------
 
 #[test]

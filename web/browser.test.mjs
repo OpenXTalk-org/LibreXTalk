@@ -128,6 +128,25 @@ put "fonts" && (the number of lines of the fontNames > 3)
   assert.match(look[1], /, monospace$/);
 });
 
+test("the defaultMenubar is drawn at the top of the page, outside every window", { skip }, async () => {
+  // MNU-16
+  const page = await pageWith(`
+create group "Menus"
+create button "Things" in group "Menus"
+set the style of button "Things" to "menu"
+set the text of button "Things" to "One" & return & "Two"
+set the script of group "Menus" to "on menuPick p; put picked && p; end menuPick"
+set the visible of group "Menus" to false
+set the defaultMenubar to the long id of group "Menus"
+put ready
+`);
+  await waitForMessage(page, "ready");
+  await page.click({ selector: "#menubar .xt-menubar-item", text: "Things" });
+  await page.click({ selector: ".xt-menu-item", text: "Two" });
+  await waitForMessage(page, "picked Two");
+  assert.equal(await page.eval(`document.querySelector("#menubar").getBoundingClientRect().top`), 0);
+});
+
 test("a menubar menu opens and its item sends menuPick", { skip }, async () => {
   const page = await pageWith(`
 create menu "Fun"
@@ -815,6 +834,14 @@ test("the page opens the Tour, whose buttons work there and in a standalone", { 
     what: "the Tour to open",
     timeout: 10000,
   });
+  // The page's menus are at its top (MNU-16), and the Tools menu opens the
+  // Tools palette.
+  await page.waitFor(`[...document.querySelectorAll("#menubar .xt-menubar-item")].map((b) => b.textContent).join() === "File,Edit,Tools"`, {
+    what: "the page's menus",
+  });
+  await page.click({ selector: "#menubar .xt-menubar-item", text: "Tools" });
+  await page.click({ selector: ".xt-menu-item", text: "Tools Palette" });
+  await page.waitFor(`[...document.querySelectorAll(".xt-title")].some((t) => t.textContent === "Tools")`, { what: "the Tools palette" });
   const clickLabel = (target, label) =>
     target.eval(`(() => { const b = [...document.querySelectorAll(".xt-top button")].find((b) => b.textContent.trim() === ${JSON.stringify(label)}); b.dataset.t = "1"; })()`)
       .then(() => target.click(`[data-t="1"]`))
