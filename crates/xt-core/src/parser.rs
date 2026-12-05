@@ -2851,6 +2851,29 @@ impl Parser {
                     placement: Placement::Into,
                 })
             }
+            // `click at 100,200`, `drag from 10,10 to 50,60`, with keys
+            // held down (EVT-7, EVT-8), as HyperCard and LiveCode scripts
+            // write them. Only with `at` or `from` next, so handlers named
+            // `click` or `drag` still work.
+            "click" if self.is_word_at(1, "at") => {
+                self.pos += 2;
+                let loc = self.parse_value_list()?;
+                let keys = self.parse_held_keys()?;
+                Ok(StmtKind::ClickAt { loc, keys })
+            }
+            "drag" if self.is_word_at(1, "from") => {
+                self.pos += 2;
+                let from = self.parse_value_list()?;
+                if !self.is_word("to") {
+                    return Err(
+                        self.err_here("Expected 'to' here, as in: drag from 10,10 to 50,60")
+                    );
+                }
+                self.pos += 1;
+                let to = self.parse_value_list()?;
+                let keys = self.parse_held_keys()?;
+                Ok(StmtKind::Drag { from, to, keys })
+            }
             "beep" => {
                 self.pos += 1;
                 if self.is_line_end() {
@@ -4356,6 +4379,40 @@ impl Parser {
                 }
                 return Err(self.err_here("Expected ',' or ']' here"));
             }
+        }
+    }
+
+    /// `with shiftKey, commandKey`: the keys a `click at` or `drag` holds
+    /// down (EVT-7), by their lowercase names.
+    fn parse_held_keys(&mut self) -> Result<Vec<String>, XtError> {
+        let mut keys = Vec::new();
+        if !self.is_word("with") {
+            return Ok(keys);
+        }
+        self.pos += 1;
+        loop {
+            let key = self.word_at(0).map(str::to_lowercase).unwrap_or_default();
+            if ![
+                "shiftkey",
+                "optionkey",
+                "altkey",
+                "commandkey",
+                "cmdkey",
+                "controlkey",
+                "ctrlkey",
+            ]
+            .contains(&key.as_str())
+            {
+                return Err(self.err_here(
+                    "Expected a key here: shiftKey, optionKey, commandKey, or controlKey",
+                ));
+            }
+            keys.push(key);
+            self.pos += 1;
+            if !(self.is_op(",") || self.is_word("and")) {
+                return Ok(keys);
+            }
+            self.pos += 1;
         }
     }
 

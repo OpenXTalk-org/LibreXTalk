@@ -673,6 +673,19 @@ pub enum StmtKind {
     },
     /// `beep [n]` (SND-1)
     Beep(Option<Expr>),
+    /// `click at 100,200 [with shiftKey]` (EVT-7): as if the person
+    /// clicked there.
+    ClickAt {
+        loc: Expr,
+        keys: Vec<String>,
+    },
+    /// `drag from 10,10 to 50,60 [with shiftKey]` (EVT-8): as if the person
+    /// pressed, moved, and let go.
+    Drag {
+        from: Expr,
+        to: Expr,
+        keys: Vec<String>,
+    },
     /// A statement read and set aside: it does nothing but hand the host
     /// this warning, so the rest of the script still compiles and runs
     /// (WIN-18: HyperCard's palette windows).

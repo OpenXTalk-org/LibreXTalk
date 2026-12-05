@@ -101,6 +101,11 @@ The same holds for any target with no window manager (the Wii, 5.15), so this be
   A grip drawn in the bottom-right corner shows that it resizes.
   The left and top edges move the window too; the card never gets smaller than 80 by 40 (`resizedRect` in `backend.mjs`).
   As with the title bar, the frame follows the pointer, and the engine gets the new rect on release.
+- **`click at` and `drag` (EVT-7, EVT-8, 2026-12-05):** as if the person did them, at card-relative points, as HyperCard stacks use them.
+  The engine finds the topmost visible part at a point itself (`part_at`: the card's and background's parts as drawn, inside groups, not the menubar).
+  `click at x,y [with keys]` with the browse tool sends `mouseDown` then `mouseUp` to that part or the card, toggling an autoHilite checkbox or radio button first; an unlocked field gets none (EVT-7).
+  `drag from a to b [with keys]`: browse, `mouseDown` then `mouseUp`, or `mouseRelease` when the end leaves the part; pointer, the control moves by the distance; a paint tool only warns, as painting isn't built (EVT-8).
+  Keys named after `with` are held down until the messages' handlers return to the script (the engine's frame depth, as for waits).
 - **`go stack "x" in [a] new window` (GO-4, maintainer, 2026-12-05):** as HyperCard stacks write it; every stack already has its own window and `go stack` leaves the others open (WIN-1), so it means the same as `go stack "x"`.
 - **HyperCard's palettes (WIN-18, maintainer, 2026-12-05):** `show` and `hide` of the `scroll window`, `tool window` (`tools`), `pattern window` (`patterns`), `fatbits`, `message watcher`, and `variable watcher`, optionally `the` before and `at x,y` after, compile and do nothing but hand the host a warning, so the rest of a script compiles and runs.
   No scroll palette will be built: the maintainer plans a navigator for moving around stack windows across screens instead.

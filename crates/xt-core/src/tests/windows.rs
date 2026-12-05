@@ -550,6 +550,81 @@ put the text of button "Tools" of group "Menubar"
 }
 
 #[test]
+fn click_at_and_drag_act_as_the_person_would() {
+    // EVT-7, EVT-8, as HyperCard stacks use them.
+    let handlers = "on mouseDown
+  put \"down\" && the short name of the target && the shiftKey
+end mouseDown
+on mouseUp
+  put \"up\" && the short name of the target && the clickLoc
+end mouseUp
+on mouseRelease
+  put \"release\" && the short name of the target
+end mouseRelease
+create button \"A\"
+set the rect of button \"A\" to 10,10,60,40
+create button \"C\"
+set the style of button \"C\" to checkbox
+set the rect of button \"C\" to 30,30,90,60
+create field \"F\"
+set the rect of field \"F\" to 100,100,200,150
+";
+    let src = format!(
+        "{handlers}click at 20,20
+-- C is on top of A where they overlap; shift is down only meanwhile.
+click at 40,35 with shiftKey
+put the hilite of button \"C\" && the shiftKey
+-- An unlocked field takes the click itself: no messages.
+click at 150,120
+-- Nothing there: the card.
+put 300 into x
+click at x,x
+get \"15,15,20,20\"
+drag from item 1 of it,item 2 of it to item 3 of it,item 4 of it
+drag from 15,15 to 250,250"
+    );
+    assert_eq!(
+        run(&src),
+        vec![
+            "down A up",
+            "up A 20,20",
+            "down C down",
+            "up C 40,35",
+            "true up",
+            "down card id 2 up",
+            "up card id 2 300,300",
+            "down A up",
+            "up A 15,15",
+            "down A up",
+            "release A",
+        ]
+    );
+    // The pointer tool moves what it drags; a paint tool only warns.
+    let host = run_full(&format!(
+        "{handlers}choose pointer tool
+drag from 15,15 to 25,35
+put the rect of button \"A\"
+choose select tool
+drag from 130,111 to 136,143
+put \"done\""
+    ));
+    assert_eq!(host.out, vec!["20,30,70,60", "done"]);
+    assert_eq!(
+        host.warnings,
+        vec!["|21|Painting isn't built yet, so dragging with the select tool does nothing"]
+    );
+    // A handler named `click` still works, and a bad point says why.
+    assert_eq!(
+        run("on click n\n  put n * 2\nend click\nclick 21"),
+        vec!["42"]
+    );
+    assert!(run_err("click at 5").message.contains("needs a point"));
+    assert!(run_err("click at 5,5 with spaceKey")
+        .message
+        .contains("Expected a key"));
+}
+
+#[test]
 fn go_stack_in_a_new_window() {
     // GO-4: as HyperCard stacks write it; each stack has its own window.
     let src = "create stack \"A\"
