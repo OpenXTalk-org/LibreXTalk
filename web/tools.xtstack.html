@@ -7,10 +7,10 @@
 <title>Tools</title>
 </head>
 <body>
-<xt-stack id="2" name="Tools" rect="20,60,108,132">
+<xt-stack id="2" name="Tools" rect="20,60,108,164">
 <script type="text/x-xtalk">
 -- The Tools palette (docs/design/edit-mode.md): Browse uses a stack, Edit
--- changes it.
+-- changes it, and Undo and Redo go through what was changed (EDM-10).
 
 on openStack
   -- A front script gets every message, so it is a button's own small script
@@ -28,6 +28,8 @@ end closeStack
 on mouseUp
   if the short name of the target is "Browse" then choose browse tool
   if the short name of the target is "Edit" then choose pointer tool
+  if the short name of the target is "Undo" then undo
+  if the short name of the target is "Redo" then redo
 end mouseUp
 
 -- Scripts can choose a tool too, so the buttons follow the tool itself.
@@ -39,6 +41,8 @@ end showTool
   <xt-card id="2">
     <xt-button id="3" name="Browse" rect="6,6,82,32"></xt-button>
     <xt-button id="4" name="Edit" rect="6,38,82,64"></xt-button>
+    <xt-button id="6" name="Undo" rect="6,70,42,96"></xt-button>
+    <xt-button id="7" name="Redo" rect="46,70,82,96"></xt-button>
     <xt-button id="5" name="Watcher" visible="false" rect="0,0,10,10">
 <script type="text/x-xtalk">
 on newTool
