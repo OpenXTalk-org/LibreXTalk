@@ -24,7 +24,7 @@ set the svgXML of <image> to <svg>
 
 The SVG is drawn at the image's size, and the pixels, a PNG, become the image's `text`. That happens again each time the image's size changes. The program that shows the stack draws them, so the `text` is empty until the image has been shown at its new size.
 
-An image has one picture: setting its `text` to a picture file's data empties the `svgXML`. Text that isn't SVG is an error. Applies to: images.
+An image has one picture: setting its `text` to a picture file's data empties the `svgXML`. Painting in the image, once painting is built, will empty it too, keeping the pixels (planned, PNT-3). Text that isn't SVG is an error. Applies to: images.
 
 ## Examples
 

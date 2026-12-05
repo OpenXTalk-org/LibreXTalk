@@ -120,6 +120,13 @@ Names and signatures below are to be checked against OXT's documentation before 
   A wrong header shows nothing; a fault further on stops the drawing there, and what came before is shown (DRW-6).
   Import keeps an image's drawing (flags bit 22 with "LCD" data) instead of skipping it, and notes one that can't be shown whole (DRW-7).
   Not yet: making drawings (our `drawingSvgCompile` still gives SVG), `the imageData` of a drawing, its natural size as the formatted size, and `the paintCompression`.
+**Painting in images (PNT-1 to PNT-3, maintainer, 2026-12-05; design, not built):** paint tools paint into image parts.
+  `the enablePainting of` an image says whether painting in it is allowed; true by default (PNT-1).
+  Painting adds its edits to the image's existing pixels: the result is those pixels plus the new strokes (PNT-2).
+  If the pixels were made from the image's `svgXML`, they no longer match it once painting starts, so the first edit empties the `svgXML` and the image keeps its pixels as plain pixels (PNT-3).
+  The reverse is DRW-4: setting the `svgXML` draws new pixels from it, replacing any pixels there, painted or not.
+  Assumed, to confirm when it is built: a compiled drawing (DRW-5) is treated the same way, its pixels becoming plain pixels on the first edit; painting with a paint tool needs user level 3 or more, as other tools do (choose).
+  HyperCard's card and background pictures (planned, MHC step 3) are images, so `drag` with a paint tool (EVT-8) will paint in them once this is built.
 Not yet: compression, `put` into a byte of wide text, putting a file's bytes into an image.
 
 **The proposal it came from:**
