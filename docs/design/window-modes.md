@@ -78,6 +78,7 @@ Among transients of the same windows the spec sets no order; libreXTalk keeps `m
 | WIN-27 (planned) | The synonyms of section 4, in the commands and after `go ... as`. |
 | WIN-28 (planned) | A native backend sets each window's `_NET_WM_WINDOW_TYPE`, `_NET_WM_STATE`, and `WM_TRANSIENT_FOR` as section 4 says, on X11 and on Wayland through its equivalents, and on other systems the nearest they have. |
 | WIN-29 | The page is the window manager (section 2): it stacks, draws, and moves windows as the spec's window manager does, from what each stack's mode and properties ask for; the engine only asks. Built for the modes section 3 lists (5.23); each new mode extends it. |
+| WIN-30 (planned) | Window shapes (maintainer, 2026-12-09): `the windowShape of stack` (OpenXTalk, LiveCode) names an image whose opaque pixels are the window's shape; the window has no frame, only that shape is drawn, and only it takes clicks; 0 or empty gives the rectangle back. The page draws it with a mask over the window; a native backend asks for a shaped window where the system has one (X11's SHAPE extension, an input region and a transparent surface on Wayland, a window with no background on macOS and Windows); with no screen (the command line) it is kept and does nothing. |
 
 ## 7. Later, from the same spec
 
