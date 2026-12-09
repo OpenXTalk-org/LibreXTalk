@@ -758,6 +758,97 @@ put the hScrollbar of field \"Command\" of tBox && the vScrollbar of field \"Com
 }
 
 #[test]
+fn up_and_down_in_the_command_line_go_through_what_was_typed() {
+    // MSG-10: each line run is remembered; up shows the one before (past
+    // what was just run), down the one after, then what was being typed.
+    // KEY-5: in any other field the arrow is passed, to move the caret.
+    let mut interp = Interpreter::new();
+    let mut host = Windowed::default();
+    interp
+        .run_source(
+            "create stack \"Work\"
+create field \"Notes\"
+show msg
+put the long id of field \"Command\" of card 1 of stack \"Message Box\"",
+            &mut host,
+        )
+        .unwrap();
+    let command = host.0.out.last().cloned().unwrap_or_default();
+    let type_line = |interp: &mut Interpreter, host: &mut Windowed, line: &str| {
+        interp
+            .run_source(
+                &format!(
+                    "put \"{line}\" into field \"Command\" of card 1 of stack \"Message Box\""
+                ),
+                host,
+            )
+            .unwrap();
+        interp.send_event(&command, "returnInField").unwrap();
+        interp.run(host).unwrap();
+    };
+    type_line(&mut interp, &mut host, "get 1");
+    type_line(&mut interp, &mut host, "get 2");
+    type_line(&mut interp, &mut host, "get 2");
+    type_line(&mut interp, &mut host, "get 3");
+    let arrow = |interp: &mut Interpreter, host: &mut Windowed, target: &str, way: &str| {
+        interp
+            .send_event_with(target, "arrowKey", vec![way.to_string()])
+            .unwrap();
+        interp.run(host).unwrap();
+        let passed = interp.event_passed();
+        interp
+            .run_source(
+                "put field \"Command\" of card 1 of stack \"Message Box\" into tLine
+put tLine",
+                host,
+            )
+            .unwrap();
+        format!(
+            "{} {passed}",
+            host.0.out.last().cloned().unwrap_or_default()
+        )
+    };
+    let cmd = command.clone();
+    let seen: Vec<String> = ["up", "up", "up", "up", "down", "down", "down", "down"]
+        .iter()
+        .map(|way| arrow(&mut interp, &mut host, &cmd, way))
+        .collect();
+    assert_eq!(
+        seen,
+        [
+            "get 2 false",
+            "get 1 false",
+            "get 1 false",
+            "get 1 false",
+            "get 2 false",
+            "get 3 false",
+            "get 3 false",
+            "get 3 false"
+        ]
+    );
+    // Something typed and not run comes back after the newest.
+    interp
+        .run_source(
+            "put \"draft\" into field \"Command\" of card 1 of stack \"Message Box\"",
+            &mut host,
+        )
+        .unwrap();
+    assert_eq!(arrow(&mut interp, &mut host, &cmd, "up"), "get 3 false");
+    assert_eq!(arrow(&mut interp, &mut host, &cmd, "down"), "draft false");
+    // Left and right, and arrows in other fields, are passed on.
+    assert_eq!(arrow(&mut interp, &mut host, &cmd, "left"), "draft true");
+    interp
+        .run_source(
+            "put the long id of field \"Notes\" of stack \"Work\"",
+            &mut host,
+        )
+        .unwrap();
+    let notes = host.0.out.last().cloned().unwrap_or_default();
+    assert_eq!(arrow(&mut interp, &mut host, &notes, "up"), "draft true");
+    assert_eq!(arrow(&mut interp, &mut host, &notes, "right"), "draft true");
+}
+
+#[test]
 fn the_script_tab_has_a_divider_and_a_closed_message_box_comes_back() {
     // MSG-8: the divider between the script and its results moves the line
     // between them, and the results keep their room as the window is

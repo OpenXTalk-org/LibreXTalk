@@ -6,8 +6,16 @@
 -- handler does what HyperCard did: the left and right arrows go to the
 -- previous and next card (wrapping around). A stack that wants arrows for
 -- itself handles arrowKey and doesn't pass it.
+--
+-- In a field (KEY-5) the arrows move the caret, so they are passed back
+-- to the page, except in the Message Box's Command line, where up and
+-- down go through the lines typed there (MSG-10).
 
 on arrowKey pWhich
+  if word 1 of the name of the target is "field" then
+    if messageBoxRecall(the long id of the target, pWhich) then exit arrowKey
+    pass arrowKey
+  end if
   if pWhich is "right" then
     go next card
   else if pWhich is "left" then
