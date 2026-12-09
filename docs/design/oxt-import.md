@@ -98,6 +98,8 @@ Formats 2700 and 5500, from the document's descriptions: legacy strings (a `u16`
 
 47 MetaCard files on the maintainer's Mac (from the internet; structure only). The header's legacy string ("once the stackFiles list") holds the stack files list in MetaCard 2.0 files, so it is read by its length. MetaCard 2.3 and 2.4 stacks read like 2700 ones (13 open; others wait on graphic styles and menu modes). **Versions 1.4 to 2.1** (OXT-14, 2026-12-04) differ in four places, worked out from the bytes of nine of the maintainer's stacks, which now all read to their last byte: the first of the two strings before the stack's icon id holds text (such as `LTRLYTBT`); stack flag 5 is set but no link colors follow; a button always has its icon's id, and with flag 25 the highlighted icon's, where newer files have five; and an option menu (mode 8) keeps its `menuHistory` whatever its style and menu text. No 2.2 stack was seen: it is read as 2.3.
 
+MetaCard 2.4 (the MC IDE 4.1 help stack, `mchelp.mc`, 2026-12-09): a style run may set bit 18 with no color (bit 14) and then has no color-name string; before format 2700 a color name is read only with its color (bits 18 and 20 with 14 and 17; OXT-11). With that the stack opens whole, and every script in the four MC IDE 4.1 stacks compiles.
+
 ## 3g. The second sample set (2026-11-29)
 
 28 more samples from `tools/oxt-samples-2.livecodescript` (OpenXTalk Beyond 0.2.8-dp.2, format 7000):

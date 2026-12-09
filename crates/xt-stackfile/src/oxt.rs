@@ -1816,17 +1816,20 @@ fn read_paragraph(r: &mut Reader, cx: &mut Cx, own_style: bool) -> Result<Pieces
         }
         // A color, then (bits 18 and 20) its old color-name string, which
         // the document says is read and thrown away; observed to sit right
-        // after its color.
+        // after its color. Before 2700 a name comes only with its color:
+        // MetaCard 2.4 sets bit 18 on runs with no color and writes no
+        // string (observed in its help stack, 2026-12-09).
+        let old = cx.version < 2700;
         if bit(flags, 14) {
             style.insert("forecolor".into(), color(r)?);
         }
-        if bit(flags, 18) {
+        if bit(flags, 18) && !(old && !bit(flags, 14)) {
             text(r, cx)?;
         }
         if bit(flags, 17) {
             style.insert("backcolor".into(), color(r)?);
         }
-        if bit(flags, 20) {
+        if bit(flags, 20) && !(old && !bit(flags, 17)) {
             text(r, cx)?;
         }
         if bit(flags, 16) {
@@ -2086,5 +2089,52 @@ mod scrollbar_tests {
         assert_eq!(left, [1, 4, 5]);
         let on = |i: usize, name: &str| controls[i].0.props.iter().any(|(k, _)| k == name);
         assert!(on(0, "vscrollbar") && on(0, "hscrollbar") && !on(1, "vscrollbar"));
+    }
+}
+
+#[cfg(test)]
+mod style_run_tests {
+    use super::*;
+
+    fn cx(version: u32) -> Cx {
+        Cx {
+            version,
+            mac_roman: true,
+            notes: Vec::new(),
+            fonts: vec![("Helvetica".to_string(), 12, 0, false)],
+            own: Vec::new(),
+            stopped_early: false,
+        }
+    }
+
+    // "merge" with one run of flags 0x0004_0008 (bit 3, a font, and bit
+    // 18), as MetaCard 2.4's help stack writes it: then the font index,
+    // offset and length, and no color name; then the next paragraph.
+    const MERGE: [u8; 23] = [
+        12, 0, 6, b'm', b'e', b'r', b'g', b'e', 0, // the text
+        13, 0, 4, 0, 8, 0, 0, 0, 0, 0, 5, // a run: flags, font 0, 0, 5
+        12, 0, 1, // the next paragraph starts
+    ];
+
+    #[test]
+    fn an_old_run_names_a_color_only_with_its_color() {
+        let mut c = cx(2400);
+        let mut r = Reader::new(&MERGE);
+        let pieces = read_paragraph(&mut r, &mut c, false).unwrap();
+        let text: String = pieces.iter().map(|p| p.0.as_str()).collect();
+        assert_eq!(text, "merge");
+        assert_eq!(r.peek(), Some(12), "the next paragraph follows");
+    }
+
+    #[test]
+    fn a_newer_run_s_bit_18_still_has_its_name() {
+        // From 2700 bit 18 is read as the document says: a string.
+        let mut bytes = MERGE[..20].to_vec();
+        bytes.splice(16..16, [0, 1, 0]); // after the font: an empty name, length 1 with its NUL
+        bytes.extend([12, 0, 1]);
+        let mut c = cx(2700);
+        let mut r = Reader::new(&bytes);
+        read_paragraph(&mut r, &mut c, false).unwrap();
+        assert_eq!(r.peek(), Some(12));
     }
 }
