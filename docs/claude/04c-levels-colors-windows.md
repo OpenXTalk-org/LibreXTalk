@@ -203,7 +203,7 @@ Commands as in LiveCode: `go stack "x" as modal`, `modal stack "x"`, `modeless s
   The VM's waits are now a stack, each with the frame depth it began at, and a wait is checked only when the frames are back at that depth; so while the opener is parked, the modal stack's own handlers run above it, and their dialogs nest their own waits.
   Events (clicks, menus, window actions) are taken while the only thing running is a parked opener (`Interpreter::is_waiting_for_modal`); starting a new script is not.
   The WebAssembly `run` answers `modal` then, and `XtEngine.runScript` resolves with `"modal"`; the page says it is waiting for the modal window.
-- **Not yet:** sheets; resizing from edges; keyboard moving of windows.
+- **Not yet:** sheets, drawers, `systemWindow`, and the layers between modes (designed in `docs/design/window-modes.md`, WIN-23 to WIN-29, 2026-12-09; the page plays the window manager, WIN-29, defined by freedesktop.org EWMH 1.5, the primary reference for window behavior, with OpenStep and the Toolbox as secondary); resizing from edges; keyboard moving of windows.
 - **Planned (maintainer, 2026-11-29): selection in edit mode.**
   When the person edits a stack (the authoring tools, not built), a selected object shows a temporary dotted border, "marching ants", while it is selected or being resized, with handles for resizing.
   The backend draws it as an overlay, never as a property of the object, so it is not saved, and it does not change the object's own border (BKD-4: a group shows an edge only with a borderWidth).
