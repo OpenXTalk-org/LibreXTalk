@@ -4,7 +4,7 @@ type: command
 layer: core syntax, engine
 status: built
 synonyms:
-rules:
+rules: OPR-7
 compat: HyperCard, LiveCode
 platforms: all
 ---
@@ -21,7 +21,7 @@ add <number> to <container>
 
 ## Description
 
-The container is a variable, field, chunk, or array element holding a number. A container that is not a number is an error.
+The container is a variable, field, chunk, or array element holding a number. An empty container counts as 0 (OPR-7), so `put empty into tCount` then `add 1 to tCount` gives 1; a container holding other text that is not a number is an error.
 
 ## Examples
 
