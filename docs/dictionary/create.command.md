@@ -4,7 +4,7 @@ type: command
 layer: object model
 status: built
 synonyms:
-rules: MNU-5, OBJ-22
+rules: MNU-5, OBJ-22, OXT-9, WID-3
 compat: HyperCard, LiveCode
 platforms: all
 ---
@@ -17,6 +17,7 @@ Makes a new object, or a menu. The reference to a new object goes in `it`.
 
 ```syntax
 create [invisible] <kind> [<name>] [in <object>]
+create widget [<name>] as <widget kind> [in <object>]
 create menu <name>
 create folder <path>
 ```
@@ -28,6 +29,8 @@ create folder <path>
 `create invisible button "x"` makes the object with its `visible` false (OBJ-22).
 
 `create card` and `create stack` make the new one current.
+
+`create widget as "com.livecode.widget.svgpath"` makes the widget kind's stand-in when libreXTalk has one (an `svgIcon` here, WID-3), as opening a stack does; otherwise a plain part that keeps the kind in its `widgetKind`. The name is optional, and `as` may come before or after `in <group>` (OXT-9).
 
 ## Examples
 
