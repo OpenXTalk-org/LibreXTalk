@@ -756,3 +756,24 @@ test("a path with no line is filled with its foreColor, and may keep its shape",
   assert.equal(icon({ flipped: "true", angle: "90" }).flipped, true);
   assert.equal(icon({ flipped: "true", angle: "90" }).angle, 90);
 });
+
+test("a scaled window is drawn larger and resizes in its stack's units", async () => {
+  // WIN-32: the rect stays in the stack's units; the window and card are
+  // drawn scaleFactor times as large from the card's top left.
+  const view = { windows: { 1: { ref: "stack id 1", rect: "100,100,300,200", decorations: "", scaleFactor: "2", card: { ref: "card id 2" } } } };
+  const [w] = describeWindows(view);
+  assert.equal(w.scale, 2);
+  assert.deepEqual([w.box.left, w.box.top, w.box.width, w.box.height], [100, 100, 400, 200]);
+  assert.deepEqual([w.card.width, w.card.height, w.card.scale], [200, 100, 2]);
+  // Empty, 0, or nonsense draws at 1.
+  for (const scaleFactor of ["", "0", "abc"]) {
+    const [plain] = describeWindows({ windows: { 1: { ...view.windows[1], scaleFactor } } });
+    assert.equal(plain.scale, 1);
+    assert.equal(plain.card.scale, undefined);
+  }
+  // Dragging 20 page pixels at 2 is 10 of the stack's; a left edge moves
+  // on the page by what the width lost, drawn at 2.
+  const c = { left: 100, top: 50, width: 200, height: 150 };
+  assert.deepEqual(resizedRect(c, "se", 20, 40, {}, 2), { left: 100, top: 50, width: 210, height: 170 });
+  assert.deepEqual(resizedRect(c, "w", 60, 0, {}, 2), { left: 160, top: 50, width: 170, height: 150 });
+});

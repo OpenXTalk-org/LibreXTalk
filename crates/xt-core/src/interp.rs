@@ -7498,6 +7498,15 @@ impl Interpreter {
                 "resizable",
                 Value::from(self.world.get_prop(stack, "resizable").unwrap_or_default()),
             );
+            // Drawn larger or smaller (WIN-32).
+            window.set(
+                "scaleFactor",
+                Value::from(
+                    self.world
+                        .get_prop(stack, "scalefactor")
+                        .unwrap_or_default(),
+                ),
+            );
             window.set(
                 "iconic",
                 Value::from(self.world.is_iconic(stack).to_string()),

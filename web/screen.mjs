@@ -591,11 +591,12 @@ export function screenInfo(screens, here = globalThis.screen) {
  */
 export function frameInfo(view, native, place) {
   const info = {};
-  for (const { ref, box, content } of describeWindows(view)) {
+  for (const { ref, box, content, scale = 1 } of describeWindows(view)) {
     const real = (ref === native && place?.frame ? place.frame : "0,0,0,0").split(",").map(Number);
     const left = content.left - box.left;
     const top = content.top - box.top;
-    const drawn = [left, top, box.width - content.width - left, box.height - content.height - top];
+    // A scaled card takes more or less of the page than its rect (WIN-32).
+    const drawn = [left, top, box.width - content.width * scale - left, box.height - content.height * scale - top];
     info[`frame.${ref}`] = drawn.map((n, i) => n + real[i]).join(",");
   }
   return info;
