@@ -222,7 +222,7 @@ send "mouseUp" to button "Next"
 put the short name of this card
 lookDark
 put the stackAppearance of this stack`);
-  assert.deepEqual(ui.out, ["Tour 12", "2", "Colors", "dark"]);
+  assert.deepEqual(ui.out, ["Tour 14", "2", "Colors", "dark"]);
 });
 
 test("the Tour's newer cards work: colors, styled text, music, and motion", async () => {
@@ -279,6 +279,37 @@ put the points of graphic "Star" is empty`);
     star,
     star,
     "true",
+  ]);
+});
+
+test("the Tour's Buttons and Windows cards work", async () => {
+  // BTN-4, WID-3, PRT-14; WIN-20, WIN-31 to WIN-33.
+  const tour = await readFile(fileURLToPath(new URL("./tour.xtstack.html", import.meta.url)), "utf8");
+  const { h, ui, library } = await host({});
+  library.addPicked("tour.xtstack.html", tour);
+  await h.setHostInfo({ screenRects: "0,0,800,600", workingScreenRects: "0,25,800,600", screenPixelScales: "2" });
+  await h.run(`open stack "tour.xtstack.html"
+go card "Buttons"
+put the style of button "Shadow" && the number of svgIcons
+send "mouseUp" to widget "Star"
+put the hilite of widget "Star"
+go card "Windows"
+repeat for each item tB in "Zoom card,Scale window,Screens,Size limits"
+  send "mouseUp" to button tB
+  put line 1 of field "Window info"
+end repeat
+put the scaleFactor of this card && the scaleFactor of this stack && the maxWidth of this stack
+go card "Buttons"
+put the number of svgIcons && the scaleFactor of this stack && the scaleFactor of card "Windows"`);
+  assert.deepEqual(ui.out, [
+    "shadow 3",
+    "true",
+    "This card's scaleFactor is 1.5. The window keeps its size, and scrolls when the card is larger.",
+    "The stack's scaleFactor is 0.75. Its rect is still 40,50,540,350.",
+    "Screens: 1",
+    "Drag the window's corner: it stays from 400 to 650 wide. Press again to lift the limits.",
+    "1.5 0.75 650",
+    "3 1 1",
   ]);
 });
 
@@ -450,7 +481,8 @@ send "mouseUp" to button "Run" of card 1 of stack "Message Box"`);
   const shown = (ui.out.at(-1) ?? "").split("\n");
   assert.equal(shown[0], "Fruit starting with a: apricot,apple", ui.out.join(" | "));
   assert.ok(shown.includes("Hello, libreXTalk!"), ui.out.join(" | "));
-  assert.ok(shown.includes("The Tour has 12 cards"), ui.out.join(" | "));
+  assert.ok(shown.includes("The Tour has 14 cards"), ui.out.join(" | "));
+  assert.ok(shown.includes("An empty item plus 5 is 5"), ui.out.join(" | "));
 });
 
 test("a picked file can be read as text and bytes, and a chosen name written", async () => {

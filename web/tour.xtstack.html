@@ -249,7 +249,8 @@ end lookSystem
     <xt-field id="5" name="Intro" locktext="true" rect="16,16,484,206" textsize="15">
       <p><b><font size="22" style="font-size:22px">Welcome to libreXTalk</font></b></p>
       <p>An xTalk engine in Rust, running here as WebAssembly. Use Next, the arrow keys, the menus, or a link:</p>
-      <p>New: <a href="Pictures">Pictures</a> and icons, <a href="Editing">Editing</a> with the mouse, and <a href="Paths">Paths</a> with curves</p>
+      <p>New: <a href="Buttons">Buttons</a> as HyperCard drew them, SVG icons, and <a href="Windows">Windows</a> that zoom and scale</p>
+      <p><a href="Pictures">Pictures</a> and icons, <a href="Editing">Editing</a> with the mouse, and <a href="Paths">Paths</a> with curves</p>
       <p><a href="Parts">Parts</a> written in xTalk</p>
       <p><a href="Colors">Colors</a> in every form</p>
       <p><a href="Styled text">Styled text</a>, <a href="Music">Music</a>, and <a href="Motion">Motion</a></p>
@@ -496,6 +497,120 @@ end mouseUp
     <xt-button id="157" name="Points as path" rect="244,216,352,244"></xt-button>
     <xt-button id="158" name="Make it a path" rect="358,216,484,244"></xt-button>
   </xt-card>
+  <xt-card id="160" xt-background="1" name="Buttons">
+    <script type="text/x-xtalk">
+-- Button styles as HyperCard drew them (BTN-4), and icons drawn from SVG
+-- path data. create widget ... as names a kind by its identifier: here the
+-- SVG Icon widget of OpenXTalk, which libreXTalk draws with its own svgIcon
+-- part (WID-3, PRT-14). The icons are made the first time the card opens.
+on openCard
+  if there is not a widget "Star" then
+    lock screen
+    makeIcon "Star", "M12 2 L15 9 L22 9 L16.5 13.5 L18.5 21 L12 16.5 L5.5 21 L7.5 13.5 L2 9 L9 9 Z", "300,144,340,184", "#f5b82e"
+    makeIcon "Heart", "M12 21 C5 15 2 11 2 7.5 C2 4.5 4.5 2 7.5 2 C9.5 2 11 3 12 4.5 C13 3 14.5 2 16.5 2 C19.5 2 22 4.5 22 7.5 C22 11 19 15 12 21 Z", "356,144,396,184", "#e0245e"
+    makeIcon "Play", "M6 4 L20 12 L6 20 Z", "412,144,452,184", "#2f6fde"
+    unlock screen
+  end if
+  pass openCard
+end openCard
+
+command makeIcon pName, pPath, pRect, pColor
+  create widget pName as "com.livecode.widget.svgpath"
+  set the iconPath of it to pPath
+  set the rect of it to pRect
+  set the hiliteColor of it to pColor
+end makeIcon
+
+-- A click on an icon fills it with its hiliteColor, or empties it again.
+on mouseUp
+  if the widgetKind of the target is not "com.livecode.widget.svgpath" then pass mouseUp
+  set the hilite of the target to not the hilite of the target
+  put "The" && the short name of the target && "icon is a" && word 1 of the long id of the target & ", made as a widget" into field "About buttons"
+end mouseUp
+</script>
+    <xt-field id="161" name="About buttons" locktext="true" rect="16,8,484,50">
+      <p>Button styles, drawn as HyperCard drew them. The icons are SVG path data, made with create widget as OpenXTalk writes it: click one.</p>
+    </xt-field>
+    <xt-button id="162" name="Standard" xt-style="standard" rect="16,64,136,92"></xt-button>
+    <xt-button id="163" name="Default" xt-style="default" rect="152,64,272,92"></xt-button>
+    <xt-button id="164" name="Round rect" xt-style="roundrect" rect="288,64,408,92"></xt-button>
+    <xt-button id="165" name="Rectangle" xt-style="rectangle" rect="16,104,136,132"></xt-button>
+    <xt-button id="166" name="Shadow" xt-style="shadow" rect="152,104,272,132"></xt-button>
+    <xt-button id="167" name="Opaque" xt-style="opaque" rect="288,104,408,132"></xt-button>
+    <xt-button id="168" name="Transparent" xt-style="transparent" rect="16,144,136,172"></xt-button>
+    <xt-button id="169" name="Oval" xt-style="oval" rect="152,144,272,184"></xt-button>
+  </xt-card>
+  <xt-card id="170" xt-background="1" name="Windows">
+    <script type="text/x-xtalk">
+-- Windows and screens: a card's own scaleFactor zooms it inside the window
+-- (WIN-33); the stack's draws the whole window larger or smaller (WIN-32);
+-- the rect stays in the stack's units either way. The screens and their
+-- pixel scales (WIN-4, WIN-31), and how small and large the window may be
+-- dragged (WIN-20).
+on openCard
+  put "Press a button." into field "Window info"
+  pass openCard
+end openCard
+
+-- The other cards look as they did.
+on closeCard
+  -- At closeCard, this card is already the next one: me is this one.
+  set the scaleFactor of me to 1
+  set the scaleFactor of this stack to 1
+  pass closeCard
+end closeCard
+
+on mouseUp
+  switch the short name of the target
+    case "Zoom card"
+      if the scaleFactor of this card is 1 then set the scaleFactor of this card to 1.5
+      else set the scaleFactor of this card to 1
+      put "This card's scaleFactor is" && the scaleFactor of this card & ". The window keeps its size, and scrolls when the card is larger." into field "Window info"
+      break
+    case "Scale window"
+      if the scaleFactor of this stack is 1 then set the scaleFactor of this stack to 0.75
+      else set the scaleFactor of this stack to 1
+      put "The stack's scaleFactor is" && the scaleFactor of this stack & ". Its rect is still" && the rect of this stack & "." into field "Window info"
+      break
+    case "Screens"
+      put the screenPixelScales into tScales
+      replace return with ", " in tScales
+      put "Screens:" && the number of lines of the screenRects & return & the screenRects & return & "Pixel scales:" && tScales & return & "Working screenRect:" && the working screenRect into field "Window info"
+      break
+    case "Size limits"
+      if the maxWidth of this stack is 65535 then
+        set the minWidth of this stack to the width of this stack - 100
+        set the minHeight of this stack to the height of this stack
+        set the maxWidth of this stack to the width of this stack + 150
+        set the maxHeight of this stack to the height of this stack + 100
+        put "Drag the window's corner: it stays from" && the minWidth of this stack && "to" && the maxWidth of this stack && "wide. Press again to lift the limits." into field "Window info"
+      else
+        set the minWidth of this stack to 0
+        set the minHeight of this stack to 0
+        set the maxWidth of this stack to 65535
+        set the maxHeight of this stack to 65535
+        put "No limits now." into field "Window info"
+      end if
+      break
+    case "Dictionary"
+      -- As Help > Dictionary does.
+      xtShowDictionary
+      break
+    default
+      pass mouseUp
+  end switch
+end mouseUp
+</script>
+    <xt-field id="171" name="About windows" locktext="true" rect="16,8,484,50">
+      <p>Zoom this card inside its window, or draw the whole window smaller; scripts see the same sizes either way. The screens, and how far the window may be resized.</p>
+    </xt-field>
+    <xt-button id="172" name="Zoom card" rect="16,60,166,88"></xt-button>
+    <xt-button id="173" name="Scale window" rect="176,60,326,88"></xt-button>
+    <xt-button id="174" name="Screens" rect="336,60,484,88"></xt-button>
+    <xt-button id="175" name="Size limits" rect="16,98,166,126"></xt-button>
+    <xt-button id="176" name="Dictionary" label="The dictionary" rect="176,98,326,126"></xt-button>
+    <xt-field id="177" name="Window info" locktext="true" textsize="12" rect="16,136,484,244"></xt-field>
+  </xt-card>
   <xt-card id="140" xt-background="1" name="Try the language">
     <script type="text/x-xtalk">
 -- The Message Box runs lines as if typed on this card, so they can call
@@ -536,6 +651,9 @@ end mouseUp
       <p>-- A function in the card's script, and the Tour's objects.</p>
       <p>put greeting("libreXTalk") &amp; return after tOut</p>
       <p>put "The Tour has " &amp; the number of cards of stack "Tour" &amp; " cards" &amp; return after tOut</p>
+      <p></p>
+      <p>-- Empty counts as 0 in arithmetic, as in OpenXTalk.</p>
+      <p>put "An empty item plus 5 is " &amp; (item 3 of empty + 5) &amp; return after tOut</p>
       <p></p>
       <p>-- Dates and times.</p>
       <p>put "Today is " &amp; the long date &amp; ", " &amp; the time after tOut</p>
