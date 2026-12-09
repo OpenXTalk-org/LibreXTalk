@@ -2388,9 +2388,11 @@ function buildMenuButton(doc, el, d, events) {
   el.type = "button";
   el.disabled = !d.enabled;
   el.setAttribute("aria-haspopup", "menu");
+  el.classList.add(`xt-menumode-${d.menuMode}`);
   // A popup shows no arrow and opens where it was clicked; a cascade
-  // points and opens to its right; the others open below (MNU-15).
-  const arrow = { popup: "", cascade: " \u25b8" }[d.menuMode] ?? " \u25be";
+  // points and opens to its right; a pulldown is a menubar's title, with
+  // none (MNU-21); the others open below with one (MNU-15).
+  const arrow = { popup: "", pulldown: "", cascade: " \u25b8" }[d.menuMode] ?? " \u25be";
   el.textContent = `${d.label}${arrow}`;
   el.addEventListener("click", (e) => {
     const place =

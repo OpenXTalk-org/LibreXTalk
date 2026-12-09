@@ -19,6 +19,8 @@ Menu messages are kept per item in the button's `menuMessages` custom property, 
 **Choosing an item** (a click or `doMenu`) sends, in order of preference: the item's menu message (first word the message, the rest its parameters) to the current card; else `menuPick <path>` to the button if a handler on its path takes it; else `doMenu <item>, <menu>` to the current card (MNU-8).
 `doMenu "item" [, "menu"]` chooses by label from the named menu or any menu; a disabled item or one no menu has sends only the `doMenu` message, so a stack's own `on doMenu` handler can implement it (MNU-9).
 `the menus` lists the menubar's menus.
+**Built (2026-12-09), menus look as on desktops (MNU-21, maintainer):** a menubar's titles, the screen's and a window's, are plain rectangles the height of the bar, highlighted square; a pulldown menu button on a card is drawn the same way, flat, with no arrow, so a row of them reads as a desktop menubar; option, comboBox, and cascade buttons keep their arrows (MNU-15).
+
 **Built (2026-12-05): HyperCard forms from real stacks (MNU-17 to MNU-20).**
 `doMenu` takes an item's name in plain words, up to the end of the line, a comma, or `else`, when they don't read as one expression: `doMenu Copy Button`, `doMenu quit HyperCard`; in a `doMenu` statement a word may end in dots, `doMenu Find...`; a named menu the menubar lacks (HyperCard's own Edit, say) is like an item no menu has: only the `doMenu` message is sent (MNU-17).
 `with menuMsg` (and `menuMsgs`, `menuMessage`) for `with menuMessages` (MNU-18).

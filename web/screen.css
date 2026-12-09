@@ -102,8 +102,10 @@ button:disabled { opacity: .5; cursor: default; }
 /* Menus (CLAUDE.md 5.24): window chrome, so they follow light and dark. */
 .xt-menubar { display: flex; height: 24px; flex: none; padding: 0 4px; background: var(--win-title-bg-inactive);
   border-bottom: 1px solid var(--win-border); }
+/* A menu's title is a plain rectangle the height of the bar, as desktop
+   menubars draw them (MNU-21). */
 .xt-menubar-item { border: 0; background: none; color: var(--win-title-fg); font: 13px system-ui, -apple-system, "Segoe UI", sans-serif;
-  padding: 0 10px; border-radius: 4px; cursor: default; }
+  padding: 0 10px; border-radius: 0; cursor: default; align-self: stretch; }
 .xt-menubar-item:hover, .xt-menubar-item:focus-visible { background: var(--win-button); outline: none; }
 .xt-menu { position: fixed; z-index: 1000; min-width: 160px; padding: 4px; border: 1px solid var(--win-border); border-radius: 8px;
   background: var(--panel); color: var(--text); box-shadow: 0 6px 24px rgb(0 0 0 / .28); display: flex; flex-direction: column; }
@@ -178,6 +180,12 @@ label.xt-button { display: flex; align-items: center; gap: 4px; }
 .xt-button.xt-bstyle-shadow { border-color: #1d1d1f; background: #ffffff; border-radius: 0; box-shadow: 2px 2px 0 #1d1d1f; }
 .xt-button.xt-bstyle-oval { border-color: #1d1d1f; background: transparent; border-radius: 50%; }
 .xt-button.xt-bstyle-default { box-shadow: 0 0 0 2px #1d1d1f; }
+/* A pulldown menu button on a card looks like a menubar's title (MNU-21):
+   flat and rectangular, highlighted under the pointer, so a row of
+   them reads as a desktop menubar. */
+.xt-button.xt-menumode-pulldown { border-color: transparent; background: transparent; border-radius: 0; padding: 0 8px; }
+.xt-button.xt-menumode-pulldown:hover:not(:disabled), .xt-button.xt-menumode-pulldown:active:not(:disabled) {
+  background: var(--accent); color: var(--accent-text); }
 .xt-field { border: 1px solid #b8b8be; border-radius: 3px; background: #ffffff; color: #1d1d1f; padding: 3px; resize: none; }
 .xt-field::selection { background: var(--xt-selection, Highlight); }
 .xt-image:not(img) { border: 1px dashed #b8b8be; }
