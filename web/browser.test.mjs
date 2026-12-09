@@ -1530,8 +1530,10 @@ test("a scaled window is drawn larger, and clicks and resizing keep the stack's 
   // WIN-32: at scaleFactor 2 a button 100 wide is drawn 200 wide; a click
   // on it gives the clickLoc in the stack's units; dragging the grip 20
   // page pixels makes the card 10 wider.
+  // Small, so the window drawn at 2 fits the test's screen, grip and all.
   const page = await pageWith(`
 set the resizable of this stack to true
+set the rect of this stack to "40,60,240,180"
 create button "B"
 set the rect of button "B" to "10,10,110,40"
 set the script of button "B" to "on mouseUp; put the clickLoc; end mouseUp"
