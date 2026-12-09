@@ -4,7 +4,7 @@ type: property
 layer: object model
 status: built
 synonyms:
-rules: MNU-2
+rules: MNU-2, MNU-21
 compat: LiveCode
 platforms: all
 ---
@@ -21,6 +21,8 @@ In a web page a pulldown, option, or comboBox menu opens below the button; a pop
 the menuMode of <object>
 set the menuMode of <object> to <value>
 ```
+
+A `pulldown` button is drawn as a desktop menubar's title: flat and rectangular, with no arrow, so a row of them looks like a menubar (MNU-21).
 
 ## Examples
 

@@ -392,6 +392,32 @@ set the rect of button "Pop" to "20,80,220,140"
   assert.ok(Math.abs(list.top - (pop.top + pop.height / 2)) < 3);
 });
 
+test("pulldown menu buttons and menubar titles are square, as on desktops", { skip }, async () => {
+  // MNU-21: a pulldown on a card is flat, with no arrow; a window's
+  // menubar titles have square corners.
+  const page = await pageWith(`
+create button "File"
+set the style of button "File" to "menu"
+set the text of button "File" to "Open" & return & "Close"
+set the rect of button "File" to "20,20,80,40"
+create group "Bar"
+create button "Edit" in group "Bar"
+set the style of button "Edit" to "menu"
+set the text of button "Edit" to "Undo"
+set the menubar of this stack to "Bar"
+`);
+  await page.waitFor(`document.querySelector(".xt-top .xt-menubar-item")`, { what: "the window's menubar" });
+  const look = JSON.parse(
+    await page.eval(`JSON.stringify((() => {
+      const b = document.querySelector('.xt-top .xt-button[data-name="File"]');
+      const t = document.querySelector(".xt-top .xt-menubar-item");
+      return [getComputedStyle(b).borderTopLeftRadius, b.textContent, getComputedStyle(t).borderTopLeftRadius,
+        getComputedStyle(b).borderTopColor, getComputedStyle(b).backgroundColor];
+    })())`),
+  );
+  assert.deepEqual(look, ["0px", "File", "0px", "rgba(0, 0, 0, 0)", "rgba(0, 0, 0, 0)"]);
+});
+
 test("dragging the title bar moves the window", { skip }, async () => {
   const page = await pageWith(`
 set the rect of this stack to "100,100,300,200"
