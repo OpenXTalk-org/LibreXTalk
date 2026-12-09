@@ -4,7 +4,7 @@ type: control
 layer: core syntax, object model
 status: partial
 synonyms: end part, property, contains
-rules: PRT-1 to PRT-6, VAR-5
+rules: PRT-1 to PRT-6, PRT-14, VAR-5
 compat: new in libreXTalk (like LiveCode behaviors and widgets)
 platforms: all
 ---
@@ -16,7 +16,7 @@ Defines a new kind of object, written in xTalk: its properties, the parts each n
 ## Syntax
 
 ```syntax
-part <Name> [plural <Plural>] [extends <kind>]
+part <Name> [plural <Plural>] [kind "<identifier>"] [extends <kind>]
   property <name> [default <value>] [type <type>]
   contains
     <kind> ["<name>"] [at <x>,<y>] [size <width>,<height>] [with <property> <value>, ...]
@@ -28,6 +28,8 @@ end part
 ```
 
 ## Description
+
+`kind "org.example.piano"` registers the kind by an identifier, in reverse-domain form (PRT-14): `create widget "p" as "org.example.piano"` makes one, a widget saved with that kind in a stack from OpenXTalk or LiveCode opens as one, and it is the instance's `widgetKind`. It is the same as a first property `property widgetKind default "org.example.piano"`; a `property widgetKind` line wins over it. The standard library's `svgIcon` is registered as `com.livecode.widget.svgpath`.
 
 A definition sits at the top of a script, beside its handlers: in a stack's script, or in a script `xt` or the page loads. Afterwards `create Counter "c1"` makes one, and `Counter "c1"`, `Counter 1`, `first Counter`, and `the number of Counters` find and count them, like the built-in kinds. The plural is the name plus `s` (`es`, `ies` where English wants them) unless `plural` gives one.
 

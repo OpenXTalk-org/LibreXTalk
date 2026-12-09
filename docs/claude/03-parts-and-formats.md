@@ -27,6 +27,7 @@ The prototype tables in `objects.rs` are gone; only the generic machinery is lef
 Only the library may define a built-in kind (a script gets the "built-in kind" error), and for now such a definition holds only properties.
 `Interpreter::bare()` has an empty registry: kinds exist with no properties of their own (5.10).
 **Kind words as data (built 2026-11-29, PRT-12):** each definition's first line gives the kind's words, `part card plural cards, cds synonyms cd`; `kind_of_word` reads them once from those lines (`stdlib::PARTS`, without the parser, which itself asks which words are kinds), and a test checks they match the old fixed list.
+**Kinds registered by identifier (built 2026-12-09, PRT-14, maintainer):** `part piano kind "org.oxt.lxt.part.piano" extends group` registers the kind by a reverse-domain identifier, the default of its `widgetKind`; `create widget "p" as "org.oxt.lxt.part.piano"` makes one, and a widget saved with that kind opens as one (WID-3); the standard `svgIcon` is registered as `com.livecode.widget.svgpath`.
 The `ObjKind` enum stays as the generic machinery.
 Script-defined kinds can't have synonyms yet.
 Definitions get setProp and getProp for their instances' built-in properties, and the messages `OnCreate` and `OnLoad` (PRT-13, WID-2, WID-3, 2026-12-05).
