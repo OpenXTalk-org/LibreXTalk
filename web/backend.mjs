@@ -2108,8 +2108,12 @@ function fieldMessages(el, ref, events) {
       const before = el.value;
       events.key(ref, "arrowKey", [arrow]).then((passed) => {
         if (passed) return;
-        const field = el.isConnected ? el : el.ownerDocument.querySelector(`[data-ref="${CSS.escape(ref)}"]`);
-        if (field?.setSelectionRange && field.value === before) field.setSelectionRange(start, end, way);
+        // A tick later: a quick handler can answer before the browser has
+        // moved the caret, which it does once this keydown is over.
+        setTimeout(() => {
+          const field = el.isConnected ? el : el.ownerDocument.querySelector(`[data-ref="${CSS.escape(ref)}"]`);
+          if (field?.setSelectionRange && field.value === before) field.setSelectionRange(start, end, way);
+        }, 0);
       });
       return;
     }
