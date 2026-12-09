@@ -2052,7 +2052,8 @@ function mouseMessages(el, ref, events) {
  * A field's messages (EVT-3): openField on focus; closeField on leaving if
  * the text changed, else exitField; and keyDown with the key, and
  * returnInField for Return, before the key is typed: the key is typed only
- * if no handler took the message or it was passed (EVT-1).
+ * if no handler took the message or it was passed (EVT-1); and arrowKey
+ * for the arrows (KEY-5).
  */
 function fieldMessages(el, ref, events) {
   if (!events.key) return;
@@ -2098,6 +2099,24 @@ function fieldMessages(el, ref, events) {
       return;
     }
     if (el.readOnly || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
+    const arrow = { ArrowLeft: "left", ArrowRight: "right", ArrowUp: "up", ArrowDown: "down" }[e.key];
+    if (arrow && !e.shiftKey) {
+      // arrowKey goes to the field (KEY-5). The caret moves at once, as the
+      // browser moves it (it knows where wrapped lines break); if a handler
+      // takes the message and leaves the text alone, the caret goes back.
+      const [start, end, way] = [el.selectionStart, el.selectionEnd, el.selectionDirection];
+      const before = el.value;
+      events.key(ref, "arrowKey", [arrow]).then((passed) => {
+        if (passed) return;
+        // A tick later: a quick handler can answer before the browser has
+        // moved the caret, which it does once this keydown is over.
+        setTimeout(() => {
+          const field = el.isConnected ? el : el.ownerDocument.querySelector(`[data-ref="${CSS.escape(ref)}"]`);
+          if (field?.setSelectionRange && field.value === before) field.setSelectionRange(start, end, way);
+        }, 0);
+      });
+      return;
+    }
     const typed = e.key === "Enter" ? "\n" : e.key.length === 1 ? e.key : null;
     if (typed === null) return;
     e.preventDefault();

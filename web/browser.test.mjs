@@ -623,6 +623,30 @@ set the script of field "B" to "on tabKey; put stay; end tabKey"
   assert.ok(await page.eval(`document.activeElement === document.querySelectorAll(".xt-field")[1]`), "B kept the focus");
 });
 
+test("arrows in a field send arrowKey; the caret moves unless a handler takes it", { skip }, async () => {
+  // KEY-5: a field's arrowKey; passed, the caret moves as usual; taken, it
+  // stays where it was.
+  const page = await pageWith(`
+create field "F"
+set the rect of field "F" to "20,20,260,50"
+put "abcdef" into field "F"
+set the script of field "F" to "on arrowKey k; put k; if k is not left then pass arrowKey; end arrowKey"
+`);
+  await page.eval(`(() => { const f = document.querySelector(".xt-top .xt-field"); f.focus(); f.setSelectionRange(2, 2); })()`);
+  // With its key code, or Chrome doesn't move the caret for it.
+  const arrow = async (key, code) => {
+    for (const type of ["keyDown", "keyUp"]) {
+      await page.send("Input.dispatchKeyEvent", { type, key, code: key, windowsVirtualKeyCode: code });
+    }
+  };
+  await arrow("ArrowRight", 39);
+  await waitForMessage(page, "right");
+  await page.waitFor(`document.querySelector(".xt-top .xt-field").selectionStart === 3`, { what: "the caret moved" });
+  await arrow("ArrowLeft", 37);
+  await waitForMessage(page, "left");
+  await page.waitFor(`document.querySelector(".xt-top .xt-field").selectionStart === 3`, { what: "the caret stayed" });
+});
+
 test("find selects the match in the page, and the page reports a selection", { skip }, async () => {
   const page = await pageWith(`
 create field "F"

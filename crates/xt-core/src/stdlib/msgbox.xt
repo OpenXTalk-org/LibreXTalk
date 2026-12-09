@@ -209,8 +209,72 @@ on returnInField
   if the long id of the target is not the long id of field "Command" of card 1 of stack "Message Box" then
     pass returnInField
   end if
+  messageBoxRemember line 1 of field "Command" of card 1 of stack "Message Box"
   messageBoxRun field "Command" of card 1 of stack "Message Box"
 end returnInField
+
+-- The Command line's memory (MSG-10), like a terminal prompt's: each line
+-- run is kept, the newest last, at most 50, and the same line twice in a
+-- row only once. It lasts while the page is open, in the Message Box
+-- stack's uHistory; uHistoryAt is the line being shown (one past the last
+-- when none), and uDraft what was being typed before going back.
+on messageBoxRemember pLine
+  put the uHistory of stack "Message Box" into tList
+  put the number of lines of tList into n
+  if pLine is not empty and pLine is not line n of tList then
+    if tList is empty then
+      put pLine into tList
+    else
+      put return & pLine after tList
+    end if
+    add 1 to n
+    if n > 50 then
+      delete line 1 to n - 50 of tList
+      put 50 into n
+    end if
+    set the uHistory of stack "Message Box" to tList
+  end if
+  set the uHistoryAt of stack "Message Box" to n + 1
+  set the uDraft of stack "Message Box" to empty
+end messageBoxRemember
+
+-- Up and down in the Command line (MSG-10): up shows the line before,
+-- down the line after, and past the newest, what was being typed. True
+-- when the arrow was used so; false for any other field or arrow, which
+-- then moves the caret as usual (KEY-5). At either end the arrow is still
+-- used, so the caret stays where it is.
+function messageBoxRecall pField, pWhich
+  if there is not a stack "Message Box" then return false
+  if pField is not the long id of field "Command" of card 1 of stack "Message Box" then return false
+  if pWhich is not "up" and pWhich is not "down" then return false
+  put the uHistory of stack "Message Box" into tList
+  put the number of lines of tList into n
+  put the uHistoryAt of stack "Message Box" into tAt
+  if tAt is empty or tAt > n + 1 then put n + 1 into tAt
+  put field "Command" of card 1 of stack "Message Box" into tNow
+  if pWhich is "up" then
+    if tAt is n + 1 then
+      set the uDraft of stack "Message Box" to tNow
+      -- What was just run is still in the line: go to the one before it.
+      if tNow is not empty and tNow is line n of tList then subtract 1 from tAt
+    end if
+    if tAt <= 1 then return true
+    subtract 1 from tAt
+    put line tAt of tList into tShow
+  else
+    if tAt > n then return true
+    add 1 to tAt
+    if tAt > n then
+      put the uDraft of stack "Message Box" into tShow
+    else
+      put line tAt of tList into tShow
+    end if
+  end if
+  set the uHistoryAt of stack "Message Box" to tAt
+  put tShow into field "Command" of card 1 of stack "Message Box"
+  select after field "Command" of card 1 of stack "Message Box"
+  return true
+end messageBoxRecall
 
 -- The Script tab's Run button.
 on messageBoxRunScript
