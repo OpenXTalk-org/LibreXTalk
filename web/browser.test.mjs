@@ -1142,6 +1142,40 @@ test("the page opens the Tour, whose buttons work there and in a standalone", { 
   await counterShows(app, "2");
 });
 
+test("File > Open Stack... opens the picked stack in a window", { skip }, async () => {
+  // STA-10: the menu item that replaced the page's Script area; a picked
+  // stack file opens, as typing open stack did.
+  const file = join(dir, "open-page.html");
+  writeFileSync(file, pageHtml);
+  const page = await browser.open(pathToFileURL(file).href);
+  await page.waitFor(`document.querySelector(".xt-top .xt-title")?.textContent === "Tour"`, { what: "the Tour", timeout: 10000 });
+  await page.click({ selector: "#menubar .xt-menubar-item", text: "File" });
+  await page.click({ selector: ".xt-menu-item", text: "Open Stack..." });
+  await page.waitFor(`document.querySelector("dialog[open] input[type=file]")`, { what: "the file dialog" });
+  const stack = [
+    "<!doctype html>",
+    '<html><head><meta charset="utf-8"><meta name="generator" content="libreXTalk"><meta name="xt-format" content="1"><title>Picked</title></head><body>',
+    '<xt-stack id="1" name="Picked" rect="40,60,340,260"><xt-card id="2"></xt-card></xt-stack>',
+    "</body></html>",
+  ].join("\n");
+  // What the browser's file picker gives: a file in the input.
+  await page.eval(`(() => {
+    const input = document.querySelector("dialog[open] input[type=file]");
+    const files = new DataTransfer();
+    files.items.add(new File([${JSON.stringify(stack)}], "picked.xtstack.html"));
+    input.files = files.files;
+    input.dispatchEvent(new Event("change"));
+  })()`);
+  await page.waitFor(`document.querySelector(".xt-top .xt-title")?.textContent === "Picked"`, {
+    what: "the picked stack's window in front",
+    timeout: 8000,
+  }).catch(async (e) => {
+    const lines = await consoleLines(page);
+    const titles = await page.eval(`[...document.querySelectorAll(".xt-window .xt-title")].map((t) => t.textContent)`);
+    throw new Error(`${e.message}; windows: ${JSON.stringify(titles)}; console: ${JSON.stringify(lines)}`);
+  });
+});
+
 test("leaving a card with a browser part by a visual effect makes no second browser", { skip }, async () => {
   // The effect's copy of the old card holds the part's placeholder too,
   // without a reference: "The request has no ref" came from it.
