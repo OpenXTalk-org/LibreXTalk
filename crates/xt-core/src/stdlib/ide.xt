@@ -41,3 +41,52 @@ on xtKeepOnScreen pStack, pMin
   xtBelowScreenTop pStack, tRect, pMin
   if tRect is not the rect of stack pStack then set the rect of stack pStack to tRect
 end xtKeepOnScreen
+
+-- A control follows its window's right or bottom edge as it is resized,
+-- by the geometry library's settings (GEO-1), for the IDE's stacks (the
+-- Message Box, MSG-5; the Dictionary, IDE-1): each setting is a piece and
+-- its distance in pixels from the card's right edge (scaleRight, moveH)
+-- or bottom edge (scaleTop, scaleBottom, moveV).
+on xtStick pObj, pSettings
+  put true into g["Master"]
+  repeat for each item tSetting in pSettings
+    put word 1 of tSetting into tPiece
+    put true into g["Master," & tPiece]
+    put true into g["Master," & tPiece & "Absolute"]
+    put "card" into g["Master," & tPiece & "ObjectRef"]
+    if tPiece is "scaleRight" or tPiece is "moveH" then
+      put "right" into g["Master," & tPiece & "ObjectSide"]
+    else
+      put "bottom" into g["Master," & tPiece & "ObjectSide"]
+    end if
+    put word 2 of tSetting into g["Master," & tPiece & "Distance"]
+  end repeat
+  set the cREVGeometry of pObj to g
+end xtStick
+
+-- The Dictionary (IDE-1): the dictionary's page, dictionary.html beside the
+-- IDE's own page, in a browser part filling a stack window of its own, an
+-- ordinary one the person can move, resize, and put behind others. Made
+-- the first time; opened again, and brought to the front, after that.
+on xtShowDictionary
+  if there is not a stack "Dictionary" then
+    lock messages
+    create stack "Dictionary"
+    put xtScreenArea() into tScreen
+    if tScreen is empty then put 0,0,800,600 into tScreen
+    -- As large as fits, up to 760 by 560, near the top left.
+    put min(760, item 3 of tScreen - item 1 of tScreen - 40) into w
+    put min(560, item 4 of tScreen - item 2 of tScreen - 60) into h
+    set the rect of this stack to item 1 of tScreen + 20, item 2 of tScreen + 40, item 1 of tScreen + 20 + w, item 2 of tScreen + 40 + h
+    set the resizable of this stack to true
+    set the minWidth of this stack to 320
+    set the minHeight of this stack to 240
+    create browser "Page"
+    set the rect of browser "Page" to 0, 0, w, h
+    xtStick the long id of browser "Page", "scaleRight 0,scaleBottom 0"
+    set the url of browser "Page" to "dictionary.html"
+    unlock messages
+  end if
+  go stack "Dictionary"
+  xtKeepOnScreen "Dictionary"
+end xtShowDictionary

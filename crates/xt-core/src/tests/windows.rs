@@ -843,6 +843,38 @@ put item 2 of the rect of stack \"Message Box\" && item 4 of the rect of stack \
 }
 
 #[test]
+fn the_dictionary_opens_in_a_browser_in_a_window_of_its_own() {
+    // IDE-1: a resizable stack with a browser part filling it, showing
+    // dictionary.html; made once, opened again after it is closed.
+    let mut interp = Interpreter::new();
+    let mut host = OnScreen::default();
+    interp
+        .run_source(
+            "create stack \"Work\"
+xtShowDictionary
+put the short name of this stack && the mode of this stack && the resizable of this stack
+put the url of browser \"Page\" && (the rect of browser \"Page\" is \"0,0,\" & the width of this stack & \",\" & the height of this stack)
+set the rect of this stack to 20, 60, 620, 460
+put the rect of browser \"Page\"
+close stack \"Dictionary\"
+xtShowDictionary
+put (\"Dictionary\" is among the lines of the openStacks) && the number of browsers of stack \"Dictionary\"",
+            &mut host,
+        )
+        .unwrap();
+    let out = &host.0 .0.out;
+    assert_eq!(
+        out[out.len() - 4..],
+        [
+            "Dictionary toplevel true",
+            "dictionary.html true",
+            "0,0,600,400",
+            "true 1"
+        ]
+    );
+}
+
+#[test]
 fn click_at_and_drag_act_as_the_person_would() {
     // EVT-7, EVT-8, as HyperCard stacks use them.
     let handlers = "on mouseDown

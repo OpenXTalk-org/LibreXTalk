@@ -327,7 +327,7 @@ test("the Menubar stack's menus open stacks and the Tools palette", async () => 
   }
   await h.run('open stack "menubar.xtstack.html"\nopen stack "tour.xtstack.html"\nclose stack id 1');
   const view = h.view();
-  assert.deepEqual(Object.values(view.menubar).map((m) => m.props.name), ["File", "Edit", "Tools"]);
+  assert.deepEqual(Object.values(view.menubar).map((m) => m.props.name), ["File", "Edit", "Tools", "Help"]);
   assert.ok(!describeWindows(view).some((w) => w.title === "Menubar"), "the stack isn't drawn");
   await h.run("put the short name of this stack");
   const menu = async (name, item) => {
@@ -357,6 +357,10 @@ test("the Menubar stack's menus open stacks and the Tools palette", async () => 
   await menu("Tools", "Tools Palette");
   await h.run('put (item 2 of the effective rect of stack "Tools") && the height of stack "Tools" && the top of stack "Tour"');
   assert.equal(ui.out.at(-1), "25 104 -40");
+  // IDE-1: Help > Dictionary shows the dictionary's page in a window.
+  await menu("Help", "Dictionary");
+  await h.run('put the short name of this stack && the url of browser "Page" of stack "Dictionary"');
+  assert.equal(ui.out.at(-1), "Dictionary dictionary.html");
 });
 
 test("the Tools palette's Undo and Redo go through what was changed", async () => {

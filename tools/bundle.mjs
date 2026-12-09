@@ -6,12 +6,15 @@
 //   node tools/bundle.mjs            writes target/web/librextalk.html
 //   node tools/bundle.mjs out.html   writes somewhere else
 //
+// It writes the dictionary's page, dictionary.html, beside it too.
+//
 // XT_BUILD_LABEL, if set, is shown next to the title, for example
 // "test build 5e6f168" on the public site (.github/workflows/pages.yml).
 
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { at, buildPage } from "./bundler.mjs";
+import { buildPage as dictionaryPage, readEntries } from "./dictionary.mjs";
 
 const out = resolve(process.argv[2] ?? at("target/web/librextalk.html"));
 // The standalone player, without its engine (the page fills in its own),
@@ -35,4 +38,6 @@ if (label) {
 }
 await mkdir(dirname(out), { recursive: true });
 await writeFile(out, html);
+// The dictionary's page beside it, which Help > Dictionary shows (IDE-1).
+await writeFile(resolve(dirname(out), "dictionary.html"), dictionaryPage(readEntries()));
 console.log(`Wrote ${out} (${Math.round(html.length / 1024)} KB). Open it from disk; no server needed.`);

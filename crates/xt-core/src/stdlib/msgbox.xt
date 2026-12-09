@@ -163,9 +163,9 @@ on messageBoxTab pTab
     set the cREVGeometry of field "Script" of tCard to empty
     set the cREVGeometry of button "Run" of tCard to empty
     set the cREVGeometry of graphic "Divider" of tCard to empty
-    messageBoxStick the long id of field "Results" of tCard, "scaleRight -2,scaleBottom -2"
+    xtStick the long id of field "Results" of tCard, "scaleRight -2,scaleBottom -2"
   end if
-  messageBoxStick the long id of field "Command" of tCard, "scaleRight -2"
+  xtStick the long id of field "Command" of tCard, "scaleRight -2"
   set the rect of stack "Message Box" to tRect
 end messageBoxTab
 
@@ -184,10 +184,10 @@ on messageBoxLayoutScript w, h
   set the rect of button "Run" of tCard to w - 72, h - d - 30, w - 2, h - d - 8
   set the rect of graphic "Divider" of tCard to 0, h - d - 7, w, h - d - 1
   set the rect of field "Results" of tCard to 2, h - d, w - 2, h - 2
-  messageBoxStick the long id of field "Script" of tCard, "scaleRight -2,scaleBottom -" & (d + 34)
-  messageBoxStick the long id of button "Run" of tCard, "moveH -37,moveV -" & (d + 19)
-  messageBoxStick the long id of graphic "Divider" of tCard, "scaleRight 0,moveV -" & (d + 4)
-  messageBoxStick the long id of field "Results" of tCard, "scaleRight -2,scaleTop -" & d & ",scaleBottom -2"
+  xtStick the long id of field "Script" of tCard, "scaleRight -2,scaleBottom -" & (d + 34)
+  xtStick the long id of button "Run" of tCard, "moveH -37,moveV -" & (d + 19)
+  xtStick the long id of graphic "Divider" of tCard, "scaleRight 0,moveV -" & (d + 4)
+  xtStick the long id of field "Results" of tCard, "scaleRight -2,scaleTop -" & d & ",scaleBottom -2"
 end messageBoxLayoutScript
 
 -- The divider dragged to pY on the card (MSG-8): the results' room is from
@@ -199,26 +199,6 @@ on messageBoxDivide pY
   messageBoxLayoutScript the width of stack "Message Box", h
 end messageBoxDivide
 
--- Fields and buttons follow the window's right or bottom edge as it is
--- resized, by the geometry library's settings (GEO-1, MSG-5): each setting
--- is a piece and its distance in pixels from the card's right edge
--- (scaleRight, moveH) or bottom edge (scaleTop, scaleBottom, moveV).
-on messageBoxStick pObj, pSettings
-  put true into g["Master"]
-  repeat for each item tSetting in pSettings
-    put word 1 of tSetting into tPiece
-    put true into g["Master," & tPiece]
-    put true into g["Master," & tPiece & "Absolute"]
-    put "card" into g["Master," & tPiece & "ObjectRef"]
-    if tPiece is "scaleRight" or tPiece is "moveH" then
-      put "right" into g["Master," & tPiece & "ObjectSide"]
-    else
-      put "bottom" into g["Master," & tPiece & "ObjectSide"]
-    end if
-    put word 2 of tSetting into g["Master," & tPiece & "Distance"]
-  end repeat
-  set the cREVGeometry of pObj to g
-end messageBoxStick
 
 -- Return in the Command field runs its line in the stack in front, not
 -- in the message box itself, as typing in HyperCard's message box did.

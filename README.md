@@ -4,7 +4,7 @@ A clean-room, permissively licensed xTalk interpreter and runtime written in Rus
 
 **Try it in a browser:** https://openxtalk-org.github.io/LibreXTalk/ (a test build of `main`; `librextalk.html` there is the same page as one file for offline use).
 
-**The dictionary:** every command, function, property, message, and keyword built so far, with the layer that implements it and examples that are tested: https://openxtalk-org.github.io/LibreXTalk/dictionary.html (source in [`docs/dictionary/`](docs/dictionary/)).
+**The dictionary:** every command, function, property, message, and keyword built so far, with the layer that implements it and examples that are tested: https://openxtalk-org.github.io/LibreXTalk/dictionary.html (source in [`docs/dictionary/`](docs/dictionary/)). In the web IDE, Help > Dictionary opens it in a window of its own.
 
     cargo run -p xt-cli                       # the prompt
     cargo run -p xt-cli -- run examples/countdown.xt
