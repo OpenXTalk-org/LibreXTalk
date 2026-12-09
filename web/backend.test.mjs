@@ -30,6 +30,24 @@ test("a LiveCode Builder widget is drawn as a gray box", async () => {
   assert.notEqual(parts[1].style.background, "#808080");
 });
 
+test("a button's style chooses how it is drawn", async () => {
+  // BTN-4: HyperCard's styles, in any case; one it doesn't know is standard.
+  const styles = ["transparent", "Opaque", "rectangle", "roundRect", "shadow", "oval", "default", "standard", "sparkly"];
+  const { e } = await engineWith(styles.map((s) => `create button "${s}"\nset the style of button "${s}" to "${s}"`).join("\n"));
+  const { parts } = describeView(e.view());
+  assert.deepEqual(
+    parts.map((p) => p.buttonStyle),
+    ["transparent", "opaque", "rectangle", "roundrect", "shadow", "oval", "default", "standard", "standard"],
+  );
+  // The theme's colors come inline; a style leaves out what it doesn't draw.
+  const [transparent, opaque, rectangle] = parts;
+  assert.equal(transparent.style.borderColor, "transparent");
+  assert.equal(transparent.style.background, "transparent");
+  assert.equal(opaque.style.borderColor, "transparent");
+  assert.notEqual(opaque.style.background, "transparent");
+  assert.notEqual(rectangle.style.borderColor, "transparent");
+});
+
 test("a card's parts become element descriptions", async () => {
   const { e } = await engineWith(`
 set the rect of this stack to "0,0,400,300"

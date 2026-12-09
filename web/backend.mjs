@@ -68,6 +68,9 @@ export function describe(view) {
   };
 }
 
+/** The button styles drawn (BTN-4), as HyperCard named them, lowercase. */
+const BUTTON_STYLES = new Set(["standard", "transparent", "opaque", "rectangle", "roundrect", "shadow", "oval", "default"]);
+
 /** A card's surface and text colors, and its light or dark look (THM-5). */
 function cardColors(card) {
   if (!card?.colors) return {};
@@ -136,6 +139,8 @@ function describePart(part, originLeft, originTop) {
         d.checked = isTrue(props.hilite);
       } else {
         d.tag = "button";
+        // How it is drawn (BTN-4); a style it doesn't know is standard.
+        d.buttonStyle = BUTTON_STYLES.has(style) ? style : "standard";
         d.pressed = isTrue(props.hilite);
         // Its icon (ICN-1): the disabled or hilite one when it has one for
         // that state, else the plain one; the armed one shows while it is
@@ -337,6 +342,12 @@ function applyColors(d, part) {
         d.style.borderColor = c.bordercolor;
         // What an autoHilite button shows while pressed (screen.css).
         d.vars["--xt-pressed"] = c.hilitecolor;
+        // Its style leaves out what it doesn't draw (BTN-4): no border on a
+        // transparent or opaque button, nothing behind a transparent or
+        // oval one unless it is highlighted or sets its own backColor.
+        const style = d.buttonStyle;
+        if (style === "transparent" || style === "opaque") d.style.borderColor = "transparent";
+        if ((style === "transparent" || style === "oval") && !d.pressed && !props.backcolor) d.style.background = "transparent";
       }
       break;
     case "field":
@@ -2675,6 +2686,7 @@ function build(doc, d, events) {
           el.textContent = d.label;
         }
         el.disabled = !d.enabled;
+        if (d.buttonStyle) el.classList.add(`xt-bstyle-${d.buttonStyle}`);
         if (d.pressed) el.classList.add("xt-hilite");
         // autoHilite (true unless set false, as in LiveCode and HyperCard):
         // the button shows itself pressed while the mouse is down on it.

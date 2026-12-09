@@ -169,6 +169,15 @@ button:disabled { opacity: .5; cursor: default; }
   color: var(--accent-text) !important;
 }
 label.xt-button { display: flex; align-items: center; gap: 4px; }
+/* Button styles (BTN-4), as HyperCard drew them. Colors the engine gives
+   are inline (THM-5) and win over these. */
+.xt-button.xt-bstyle-transparent { border-color: transparent; background: transparent; border-radius: 0; }
+.xt-button.xt-bstyle-opaque { border-color: transparent; background: #ffffff; border-radius: 0; }
+.xt-button.xt-bstyle-rectangle { border-color: #1d1d1f; background: #ffffff; border-radius: 0; }
+.xt-button.xt-bstyle-roundrect { border-color: #1d1d1f; background: #ffffff; border-radius: 8px; box-shadow: 1px 1px 0 #1d1d1f; }
+.xt-button.xt-bstyle-shadow { border-color: #1d1d1f; background: #ffffff; border-radius: 0; box-shadow: 2px 2px 0 #1d1d1f; }
+.xt-button.xt-bstyle-oval { border-color: #1d1d1f; background: transparent; border-radius: 50%; }
+.xt-button.xt-bstyle-default { box-shadow: 0 0 0 2px #1d1d1f; }
 .xt-field { border: 1px solid #b8b8be; border-radius: 3px; background: #ffffff; color: #1d1d1f; padding: 3px; resize: none; }
 .xt-field::selection { background: var(--xt-selection, Highlight); }
 .xt-image:not(img) { border: 1px dashed #b8b8be; }
