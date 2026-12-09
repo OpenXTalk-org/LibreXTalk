@@ -411,10 +411,11 @@ set the menubar of this stack to "Bar"
     await page.eval(`JSON.stringify((() => {
       const b = document.querySelector('.xt-top .xt-button[data-name="File"]');
       const t = document.querySelector(".xt-top .xt-menubar-item");
-      return [getComputedStyle(b).borderTopLeftRadius, b.textContent, getComputedStyle(t).borderTopLeftRadius];
+      return [getComputedStyle(b).borderTopLeftRadius, b.textContent, getComputedStyle(t).borderTopLeftRadius,
+        getComputedStyle(b).borderTopColor, getComputedStyle(b).backgroundColor];
     })())`),
   );
-  assert.deepEqual(look, ["0px", "File", "0px"]);
+  assert.deepEqual(look, ["0px", "File", "0px", "rgba(0, 0, 0, 0)", "rgba(0, 0, 0, 0)"]);
 });
 
 test("dragging the title bar moves the window", { skip }, async () => {

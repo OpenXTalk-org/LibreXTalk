@@ -184,8 +184,9 @@ label.xt-button { display: flex; align-items: center; gap: 4px; }
    flat and rectangular, highlighted under the pointer, so a row of
    them reads as a desktop menubar. */
 .xt-button.xt-menumode-pulldown { border-color: transparent; background: transparent; border-radius: 0; padding: 0 8px; }
+/* The engine's colors are inline (THM-5), so the highlight needs !important. */
 .xt-button.xt-menumode-pulldown:hover:not(:disabled), .xt-button.xt-menumode-pulldown:active:not(:disabled) {
-  background: var(--accent); color: var(--accent-text); }
+  background: var(--xt-pressed, var(--accent)) !important; color: var(--accent-text) !important; }
 .xt-field { border: 1px solid #b8b8be; border-radius: 3px; background: #ffffff; color: #1d1d1f; padding: 3px; resize: none; }
 .xt-field::selection { background: var(--xt-selection, Highlight); }
 .xt-image:not(img) { border: 1px dashed #b8b8be; }

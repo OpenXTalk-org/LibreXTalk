@@ -348,6 +348,11 @@ function applyColors(d, part) {
         const style = d.buttonStyle;
         if (style === "transparent" || style === "opaque") d.style.borderColor = "transparent";
         if ((style === "transparent" || style === "oval") && !d.pressed && !props.backcolor) d.style.background = "transparent";
+        // A pulldown is a menubar's title (MNU-21): flat, nothing behind it.
+        if (d.menuMode === "pulldown") {
+          d.style.borderColor = "transparent";
+          if (!d.pressed) d.style.background = "transparent";
+        }
       }
       break;
     case "field":
