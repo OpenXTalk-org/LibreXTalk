@@ -365,4 +365,10 @@ fn the_page_tells_of_several_screens() {
         e.run(NOW),
         r#"{"status":"finished","messages":["0,0,1512,982 756,491 1512,-98,3432,982","0,38,1512,982 0,38,1512,982 1512,-60,3432,982"]}"#
     );
+    // WIN-31: 1 a screen until the page says, then the page's.
+    e.load("put the screenPixelScales into t; put line 1 of t && line 2 of t");
+    assert_eq!(e.run(NOW), r#"{"status":"finished","messages":["1 1"]}"#);
+    e.set_host_info(r#"{"screenPixelScales": "2\n1.5"}"#);
+    e.load("put the screenPixelScale && line 2 of the screenPixelScales");
+    assert_eq!(e.run(NOW), r#"{"status":"finished","messages":["2 1.5"]}"#);
 }

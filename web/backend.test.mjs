@@ -478,6 +478,9 @@ test("the native app's own stack is drawn without a frame (STA-4)", async () => 
   const here = { availLeft: 0, availTop: 0, availWidth: 1400, availHeight: 860 };
   const two = [{ rect: "0,0,1400,900", working: null }, { rect: "1400,0,2400,800", working: null }];
   assert.equal(screenInfo(two, here).workingScreenRects, "0,0,1400,860\n1400,0,2400,800");
+  // Each screen's pixel scale, the program's or else the browser's (WIN-31).
+  const scaled = [{ rect: "0,0,1400,900", scale: 2 }, { rect: "1400,0,2400,800" }];
+  assert.equal(screenInfo(scaled, here).screenPixelScales, `2\n${globalThis.devicePixelRatio || 1}`);
   // Only what is drawn changes, never the engine's view.
   assert.equal(view.windows[2].decorations, "default");
   assert.equal(withoutNativeFrame(view, null), view);

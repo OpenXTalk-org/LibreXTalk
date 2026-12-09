@@ -73,7 +73,11 @@ fn js_placed(p: Placed) -> String {
         .iter()
         .map(|s| {
             let working = s.working.map_or("null".to_string(), rect);
-            format!("{{rect:{},working:{working}}}", rect(s.rect))
+            format!(
+                "{{rect:{},working:{working},scale:{}}}",
+                rect(s.rect),
+                s.scale
+            )
         })
         .collect();
     format!(
@@ -222,6 +226,7 @@ mod tests {
                 screens: vec![Screen {
                     rect: [0.0, 0.0, 1440.0, 900.0],
                     working: Some([0.0, 25.0, 1440.0, 830.0]),
+                    scale: 2.0,
                 }],
             })
         }
@@ -261,7 +266,7 @@ mod tests {
             scripts,
             [concat!(
                 r#"window.xtNative?.reply(5,{ok:true,value:{x:10,y:60,frame:"0,28,0,0","#,
-                r#"screens:[{rect:"0,0,1440,900",working:"0,25,1440,830"}]}})"#
+                r#"screens:[{rect:"0,0,1440,900",working:"0,25,1440,830",scale:2}]}})"#
             )]
         );
     }

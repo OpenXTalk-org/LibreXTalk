@@ -221,6 +221,20 @@ impl Host for WebHost {
         }
     }
 
+    /// The page's devicePixelRatio, or in a native app each screen's own
+    /// scale (WIN-31), given as host info; else 1 a screen.
+    fn screen_pixel_scales(&self) -> String {
+        match self.info.get("screenPixelScales").filter(|s| !s.is_empty()) {
+            Some(scales) => scales.clone(),
+            None => self
+                .screen_rects(false)
+                .lines()
+                .map(|_| "1")
+                .collect::<Vec<_>>()
+                .join("\n"),
+        }
+    }
+
     fn answer(&mut self, prompt: &str, buttons: &[String]) -> Pending<usize> {
         self.later(Json::object([
             ("kind", Json::from("answer")),
