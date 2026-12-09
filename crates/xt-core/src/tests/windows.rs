@@ -2361,3 +2361,35 @@ fn a_button_shows_a_built_in_icon() {
     }
     assert!(crate::icons::built_in(300).is_none() && crate::icons::built_in(335).is_none());
 }
+
+#[test]
+fn a_stack_has_a_scale_factor_that_leaves_its_rect_alone() {
+    // WIN-32, as observed in OpenXTalk Beyond (2026-12-09): 1 by default;
+    // the rect stays in the stack's coordinates; 0, below, and text that
+    // isn't a number are errors.
+    let out = run(r#"set the rect of this stack to "100,100,500,400"
+put the scaleFactor of this stack
+set the scaleFactor of this stack to 0.5
+put the scaleFactor of this stack && the rect of this stack
+try
+  set the scaleFactor of this stack to 0
+catch e
+  put "error" && e
+end try
+try
+  set the scaleFactor of this stack to "abc"
+catch e
+  put "error"
+end try
+put the scaleFactor of this stack"#);
+    assert_eq!(
+        out,
+        [
+            "1",
+            "0.5 100,100,500,400",
+            "error The scaleFactor must be a number above 0, so it can't be 0",
+            "error",
+            "0.5"
+        ]
+    );
+}

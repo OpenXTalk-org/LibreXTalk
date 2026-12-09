@@ -1525,3 +1525,33 @@ put ready
   await waitForMessage(page, "ready");
   assert.equal(await page.eval(`getComputedStyle(document.querySelector(".xt-top > .xt-titlebar")).display`), "none");
 });
+
+test("a scaled window is drawn larger, and clicks and resizing keep the stack's units", { skip }, async () => {
+  // WIN-32: at scaleFactor 2 a button 100 wide is drawn 200 wide; a click
+  // on it gives the clickLoc in the stack's units; dragging the grip 20
+  // page pixels makes the card 10 wider.
+  // Small, so the window drawn at 2 fits the test's screen, grip and all.
+  const page = await pageWith(`
+set the resizable of this stack to true
+set the rect of this stack to "40,60,240,180"
+create button "B"
+set the rect of button "B" to "10,10,110,40"
+set the script of button "B" to "on mouseUp; put the clickLoc; end mouseUp"
+set the script of this card to "on resizeStack; put the rect of this stack; end resizeStack"
+set the scaleFactor of this stack to 2
+put the rect of this stack
+`);
+  const rect = await page.waitFor(
+    `(window.xtUi?.puts ?? []).find((t) => t.split(",").length === 4) ?? null`,
+    { what: "the stack's rect" },
+  );
+  const [left, top, right, bottom] = rect.split(",").map(Number);
+  assert.equal(await page.eval(`Math.round(document.querySelector(".xt-top .xt-button").getBoundingClientRect().width)`), 200);
+  const card = await page.eval(`(() => { const r = document.querySelector(".xt-top .xt-card").getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width }; })()`);
+  assert.equal(Math.round(card.w), (right - left) * 2);
+  await page.mouse("mousePressed", card.x + 120, card.y + 50);
+  await page.mouse("mouseReleased", card.x + 120, card.y + 50);
+  await waitForMessage(page, "60,25");
+  await page.drag(".xt-top > .xt-grip", 20, 10);
+  await waitForMessage(page, `${left},${top},${right + 10},${bottom + 5}`);
+});

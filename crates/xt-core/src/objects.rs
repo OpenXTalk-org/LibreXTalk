@@ -3212,6 +3212,15 @@ impl World {
                 "Change a stack's mode with toplevel, modeless, palette, or modal stack, or go stack ... as modal",
             ));
         }
+        // A number above 0, or empty for 1 (WIN-32), as in OpenXTalk.
+        if key == "scalefactor" && kind == ObjKind::Stack {
+            let t = value.trim();
+            if !t.is_empty() && !to_number(t).is_ok_and(|n| n > 0.0) {
+                return Err(XtError::new(format!(
+                    "The scaleFactor must be a number above 0, so it can't be {t}"
+                )));
+            }
+        }
         if key == "substacks" && kind == ObjKind::Stack {
             return Err(XtError::new(
                 "Make a substack by setting its mainStack to the name of a stack",

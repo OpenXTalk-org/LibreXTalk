@@ -41,6 +41,11 @@ part stack plural stacks, windows synonyms window, wd
   -- Light or dark (THM-4): system follows the systemAppearance; light or
   -- dark keeps that look whatever the system uses.
   property stackAppearance default "system"
+  -- How much larger or smaller the window is drawn (WIN-32), as in
+  -- OpenXTalk: the rect stays in the stack's own coordinates, and the
+  -- window grows or shrinks from its card's top left. Empty is 1.
+  -- The engine refuses 0, below, and text that isn't a number.
+  property scaleFactor default 1 type number
 end part
 
 -- A group whose backgroundBehavior is true (OBJ-33).

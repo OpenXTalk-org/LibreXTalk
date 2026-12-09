@@ -435,6 +435,12 @@ function buildCard(doc, card, parts, events, editing = false) {
   if (card.scroll) cardEl.dataset.scroll = card.scroll;
   cardEl.style.width = `${card.width}px`;
   cardEl.style.height = `${card.height}px`;
+  // CSS zoom, unlike a transform, also makes the room the card takes up
+  // larger, so the frame fits it (WIN-32).
+  if (card.scale) {
+    cardEl.style.zoom = String(card.scale);
+    cardEl.dataset.scale = String(card.scale);
+  }
   if (card.background) cardEl.style.background = card.background;
   if (card.color) cardEl.style.color = card.color;
   if (card.appearance) cardEl.style.colorScheme = card.appearance;
@@ -556,9 +562,10 @@ function pathHandles(cardEl, cardRef, parts, sx, sy, editing, events) {
         start.stopPropagation();
         handle.setPointerCapture(start.pointerId);
         const [x, y] = h.at;
+        const z = zoomOf(handle);
         let to = [x, y];
         const onMove = (e) => {
-          to = [Math.round(x + e.clientX - start.clientX), Math.round(y + e.clientY - start.clientY)];
+          to = [Math.round(x + (e.clientX - start.clientX) / z), Math.round(y + (e.clientY - start.clientY) / z)];
           const made = events.pathPreview?.(cardRef, { control: d.ref, index: i + 1, x: to[0], y: to[1] }) ?? {};
           if (!made.svgpath) return;
           redrawPath(cardEl, d, made, editing, events);
@@ -807,9 +814,10 @@ function pointHandles(cardEl, cardRef, parts, sx, sy, editing, events) {
         start.preventDefault();
         start.stopPropagation();
         handle.setPointerCapture(start.pointerId);
+        const z = zoomOf(handle);
         let to = [x, y];
         const onMove = (e) => {
-          to = [Math.round(x + e.clientX - start.clientX), Math.round(y + e.clientY - start.clientY)];
+          to = [Math.round(x + (e.clientX - start.clientX) / z), Math.round(y + (e.clientY - start.clientY) / z)];
           Object.assign(handle.style, { left: `${to[0] - sx}px`, top: `${to[1] - sy}px` });
           redrawShape(cardEl, d, i, to, editing, events);
         };
@@ -892,7 +900,8 @@ function editWithMouse(cardEl, ref, events) {
     let dragging = false;
     let box = null;
     const before = new Map();
-    const data = () => ({ ...drag, dx: last.clientX - e.clientX, dy: last.clientY - e.clientY, extend: last.shiftKey });
+    const z = zoomOf(cardEl);
+    const data = () => ({ ...drag, dx: Math.round((last.clientX - e.clientX) / z), dy: Math.round((last.clientY - e.clientY) / z), extend: last.shiftKey });
     const draw = () => {
       // A click that slips a little is still a click.
       dragging ||= Math.hypot(last.clientX - e.clientX, last.clientY - e.clientY) >= 4;
@@ -1062,6 +1071,9 @@ export function describeWindows(view) {
       const border = decorations.frame ? BORDER : 0;
       // The card's point at the window's top left (WIN-15).
       const [scrollX, scrollY] = String(w.scroll ?? "0,0").split(",").map(Number);
+      // Drawn larger or smaller from the card's top left (WIN-32); the
+      // rect stays in the stack's own units. Empty or nonsense is 1.
+      const scale = Number(w.scaleFactor) > 0 ? Number(w.scaleFactor) : 1;
       return {
         ref: w.ref,
         mode,
@@ -1079,14 +1091,15 @@ export function describeWindows(view) {
         top: isTrue(w.top),
         ...(isTrue(w.editing) ? { editing: true } : {}),
         content,
+        scale,
         titleHeight: title,
         box: {
           left: content.left - border,
           top: content.top - above - border,
-          width: content.width + 2 * border,
-          height: content.height + above + 2 * border,
+          width: content.width * scale + 2 * border,
+          height: content.height * scale + above + 2 * border,
         },
-        card: { ref: w.card?.ref ?? "", width: content.width, height: content.height, name: w.card?.props?.name ?? "", ...(w.scroll ? { scroll: w.scroll } : {}), ...cardColors(w.card) },
+        card: { ref: w.card?.ref ?? "", width: content.width, height: content.height, name: w.card?.props?.name ?? "", ...(scale !== 1 ? { scale } : {}), ...(w.scroll ? { scroll: w.scroll } : {}), ...cardColors(w.card) },
         appearance: w.appearance === "dark" ? "dark" : "light",
         menubar,
         parts: (w.parts ? Object.values(w.parts) : []).map((p) => describePart(p, scrollX, scrollY)),
@@ -1909,13 +1922,23 @@ function fieldScrolled(el, ref, events) {
   Promise.resolve(events.send(ref, "scrollbarDrag")).finally(() => dragging.delete(ref));
 }
 
+/**
+ * How much larger a card is drawn than its own units (WIN-32): page
+ * distances over it are divided by this.
+ */
+function zoomOf(el) {
+  return Number(el?.closest?.(".xt-card")?.dataset.scale) || 1;
+}
+
 /** Where an event happened, relative to its card's top-left corner. */
 function cardPoint(el, e) {
   const card = el.closest(".xt-card");
   const r = card ? card.getBoundingClientRect() : { left: 0, top: 0 };
-  // A scrolled window shows the card from another point (WIN-15).
+  // A scrolled window shows the card from another point (WIN-15); a scaled
+  // one has more page pixels to a card's (WIN-32).
   const [sx, sy] = (card?.dataset.scroll ?? "0,0").split(",").map(Number);
-  return [Math.round(e.clientX - r.left + sx), Math.round(e.clientY - r.top + sy)];
+  const z = zoomOf(card);
+  return [Math.round((e.clientX - r.left) / z + sx), Math.round((e.clientY - r.top) / z + sy)];
 }
 
 /**
@@ -2228,9 +2251,13 @@ function buildWindow(doc, w, events, screenSize) {
     }
     const c = w.content;
     maximized.set(w.ref, `${c.left},${c.top},${c.left + c.width},${c.top + c.height}`);
-    const border = (w.box.width - w.content.width) / 2;
-    const above = w.box.height - w.content.height - border;
-    events.resize(w.ref, `${border},${above},${screenSize.width - border},${screenSize.height - border}`);
+    // A scaled window's rect is in its stack's units (WIN-32).
+    const s = w.scale ?? 1;
+    const border = (w.box.width - w.content.width * s) / 2;
+    const above = w.box.height - w.content.height * s - border;
+    const right = Math.round(border + (screenSize.width - 2 * border) / s);
+    const bottom = Math.round(above + (screenSize.height - above - border) / s);
+    events.resize(w.ref, `${border},${above},${right},${bottom}`);
   };
   if (w.decorations.minimize) windowButton("xt-minimize", "Minimize", "\u2013", () => events.minimize(w.ref));
   if (w.decorations.maximize) {
@@ -2317,13 +2344,13 @@ function resizeFrom(el, frame, card, w, events) {
       return sending;
     };
     const onMove = (e) => {
-      rect = resizedRect(c, side, Math.round(e.clientX - start.clientX), Math.round(e.clientY - start.clientY), w.limits);
+      rect = resizedRect(c, side, Math.round(e.clientX - start.clientX), Math.round(e.clientY - start.clientY), w.limits, w.scale);
       const shown = frame.isConnected ? frame : el.ownerDocument.querySelector(`.xt-window[data-ref="${CSS.escape(w.ref)}"]`);
       const shownCard = shown === frame ? card : shown?.querySelector(".xt-card");
       if (shown) {
         shown.style.left = `${w.box.left + rect.left - c.left}px`;
         shown.style.top = `${w.box.top + rect.top - c.top}px`;
-        shown.style.width = `${w.box.width + rect.width - c.width}px`;
+        shown.style.width = `${w.box.width + (rect.width - c.width) * (w.scale ?? 1)}px`;
       }
       if (shownCard) {
         shownCard.style.width = `${rect.width}px`;
@@ -2350,23 +2377,25 @@ function resizeFrom(el, frame, card, w, events) {
  * dragged by (dx, dy). It never gets smaller than MIN_CARD: the side across
  * stays where it is.
  */
-export function resizedRect(c, side, dx, dy, limits = {}) {
+export function resizedRect(c, side, dx, dy, limits = {}, scale = 1) {
   // The stack's own limits (WIN-20), and never under MIN_CARD, so the
   // window can still be taken hold of; the maximum wins over a larger
   // minimum, as in the engine.
   const fit = (size, least, min, max) => Math.max(least, Math.min(max ?? Infinity, Math.max(min ?? 0, size)));
   const w = (size) => fit(size, MIN_CARD.width, limits.minWidth, limits.maxWidth);
   const h = (size) => fit(size, MIN_CARD.height, limits.minHeight, limits.maxHeight);
+  // The pointer moves in page pixels; a scaled window's size is in its
+  // stack's units, its place in the page's (WIN-32).
   let { left, top, width, height } = c;
-  if (side.includes("e")) width = w(c.width + dx);
-  if (side.includes("s")) height = h(c.height + dy);
+  if (side.includes("e")) width = w(Math.round(c.width + dx / scale));
+  if (side.includes("s")) height = h(Math.round(c.height + dy / scale));
   if (side.includes("w")) {
-    width = w(c.width - dx);
-    left = c.left + c.width - width;
+    width = w(Math.round(c.width - dx / scale));
+    left = Math.round(c.left + (c.width - width) * scale);
   }
   if (side.includes("n")) {
-    height = h(c.height - dy);
-    top = c.top + c.height - height;
+    height = h(Math.round(c.height - dy / scale));
+    top = Math.round(c.top + (c.height - height) * scale);
   }
   return { left, top, width, height };
 }
