@@ -633,10 +633,16 @@ put "abcdef" into field "F"
 set the script of field "F" to "on arrowKey k; put k; if k is not left then pass arrowKey; end arrowKey"
 `);
   await page.eval(`(() => { const f = document.querySelector(".xt-top .xt-field"); f.focus(); f.setSelectionRange(2, 2); })()`);
-  await page.key("ArrowRight");
+  // With its key code, or Chrome doesn't move the caret for it.
+  const arrow = async (key, code) => {
+    for (const type of ["keyDown", "keyUp"]) {
+      await page.send("Input.dispatchKeyEvent", { type, key, code: key, windowsVirtualKeyCode: code });
+    }
+  };
+  await arrow("ArrowRight", 39);
   await waitForMessage(page, "right");
   await page.waitFor(`document.querySelector(".xt-top .xt-field").selectionStart === 3`, { what: "the caret moved" });
-  await page.key("ArrowLeft");
+  await arrow("ArrowLeft", 37);
   await waitForMessage(page, "left");
   await page.waitFor(`document.querySelector(".xt-top .xt-field").selectionStart === 3`, { what: "the caret stayed" });
 });
