@@ -421,6 +421,22 @@ fn the_screen_rect_comes_from_the_host() {
     assert_eq!(run("put \"[\" & the screenRect & \"]\""), vec!["[]"]);
 }
 
+#[test]
+fn each_screen_has_a_pixel_scale() {
+    // WIN-31: one a screen, in the order of the screenRects, from the host;
+    // by default 1 a screen, so nothing with no screen. A script that falls
+    // back from a missing line to the main screen's works either way.
+    let script = "put \"[\" & the screenPixelScales & \"]\" && \"[\" & the screenPixelScale & \"]\"
+put line 2 of the screenPixelScales into tScale
+if tScale is not a number then put the screenPixelScale into tScale
+put \"[\" & tScale & \"]\"";
+    assert_eq!(run(script), ["[] []", "[]"]);
+    let mut interp = Interpreter::new();
+    let mut host = OnScreen::default();
+    interp.run_source(script, &mut host).unwrap();
+    assert_eq!(host.0 .0.out, ["[1] [1]", "[1]"]);
+}
+
 // ----- menus, LiveCode style (MNU-1 to MNU-4) ---------------------------------
 
 #[test]

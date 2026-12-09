@@ -196,8 +196,10 @@ export class Screen {
 
   reportScreen() {
     this.host?.setScreen(this.view.clientWidth, this.view.clientHeight);
-    // In a native app, the real screens (STA-9).
+    // In a native app, the real screens (STA-9); in a browser, the one
+    // screen is the page, at the browser's pixel scale (WIN-31).
     if (this.place) this.host?.setHostInfo(screenInfo(this.place.screens));
+    else this.host?.setHostInfo({ screenPixelScales: String(globalThis.devicePixelRatio || 1) });
   }
 
   /**
@@ -579,9 +581,13 @@ export function screenInfo(screens, here = globalThis.screen) {
       ? [availLeft, availTop, availLeft + availWidth, availTop + availHeight].join(",")
       : rect;
   };
+  // Each screen's pixel scale (WIN-31); the browser's where the program
+  // didn't say.
+  const scale = (s) => String(s.scale || globalThis.devicePixelRatio || 1);
   return {
     screenRects: screens.map((s) => s.rect).join("\n"),
     workingScreenRects: screens.map(working).join("\n"),
+    screenPixelScales: screens.map(scale).join("\n"),
   };
 }
 

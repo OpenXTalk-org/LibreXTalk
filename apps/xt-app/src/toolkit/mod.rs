@@ -62,6 +62,9 @@ pub struct Screen {
     /// Without what the system keeps for itself (a menu bar, a dock), if it
     /// tells.
     pub working: Option<[f64; 4]>,
+    /// Device pixels to a script's pixel, for `the screenPixelScales`
+    /// (WIN-31): 2 on most Retina and HiDPI screens.
+    pub scale: f64,
 }
 
 /// Where the window's content is, and the screens, the main one first, in the

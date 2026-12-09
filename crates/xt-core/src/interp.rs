@@ -280,6 +280,18 @@ pub trait Host {
         String::new()
     }
 
+    /// How many device pixels each screen has to a script's pixel, for
+    /// `the screenPixelScales` (WIN-31): one number a line, in the order of
+    /// the screenRects (2 on most Retina and HiDPI screens). The default
+    /// says 1 for each screen there is, so nothing where there is none.
+    fn screen_pixel_scales(&self) -> String {
+        self.screen_rects(false)
+            .lines()
+            .map(|_| "1")
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+
     /// Show one of the dialog forms of `answer` and `ask`, such as a file
     /// chooser (DLG-1). `None` means the person cancelled. One method serves
     /// every form, so adding a form does not add a method to every host: a
@@ -1850,6 +1862,15 @@ impl Interpreter {
                 "screenrects" | "workingscreenrects" => {
                     let v = host.screen_rects(name.starts_with("working"));
                     self.push(v);
+                }
+                // WIN-31: each screen's, and the main screen's.
+                "screenpixelscales" => {
+                    let v = host.screen_pixel_scales();
+                    self.push(v);
+                }
+                "screenpixelscale" => {
+                    let all = host.screen_pixel_scales();
+                    self.push(all.lines().next().unwrap_or_default().to_string());
                 }
                 "screenrect" | "workingscreenrect" => {
                     let all = host.screen_rects(name.starts_with("working"));

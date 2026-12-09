@@ -36,6 +36,7 @@ pub fn all(_: &Window) -> Vec<Screen> {
         .map(|s| Screen {
             rect: rect(s.frame()),
             working: Some(rect(s.visibleFrame())),
+            scale: s.backingScaleFactor(),
         })
         .collect()
 }
@@ -61,6 +62,7 @@ pub fn all(window: &Window) -> Vec<Screen> {
         .map(|m| Screen {
             rect: rect(m.gdk_monitor().geometry()),
             working: Some(rect(m.gdk_monitor().workarea())),
+            scale: f64::from(m.gdk_monitor().scale_factor()),
         })
         .collect()
 }
@@ -81,6 +83,7 @@ pub fn all(window: &Window) -> Vec<Screen> {
             Screen {
                 rect: [at.x, at.y, at.x + size.width, at.y + size.height],
                 working: None,
+                scale,
             }
         })
         .collect()

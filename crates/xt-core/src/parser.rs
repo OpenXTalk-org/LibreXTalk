@@ -5699,6 +5699,8 @@ impl Parser {
                 | "openstacks"
                 | "screenrect"
                 | "screenrects"
+                | "screenpixelscale"
+                | "screenpixelscales"
                 | "screenloc"
                 | "pendingmessages"
                 | "colornames"

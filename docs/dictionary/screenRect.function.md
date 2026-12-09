@@ -40,4 +40,4 @@ put "[" & the screenRect & "]"
 
 ## Related
 
-[`screenLoc`](screenLoc.function.md)
+[`screenLoc`](screenLoc.function.md), [`screenPixelScale`](screenPixelScale.property.md)
