@@ -253,10 +253,10 @@ end part
 -- WID-1): a graphic drawing an SVG path (GRC-3) with no line, which fills
 -- it with the foreColor (GRC-8), or with the hiliteColor while it is
 -- highlighted. Scripts reach it as widget "Name", as they do the widget.
-part svgIcon extends graphic
-  -- LiveCode's name for the widget it stands in for (WID-3): a stack from
-  -- LiveCode or OpenXTalk opens with its SVG Icons as svgIcons.
-  property widgetKind default "com.livecode.widget.svgpath"
+-- Its kind is the widget's identifier (PRT-14, WID-3): a stack from
+-- LiveCode or OpenXTalk opens with its SVG Icons as svgIcons, and `create
+-- widget "x" as "com.livecode.widget.svgpath"` makes one.
+part svgIcon kind "com.livecode.widget.svgpath" extends graphic
   -- One of LiveCode's built-in icons. libreXTalk has no icon set yet, so a
   -- name gives an empty path (as a name LiveCode doesn't know does), but a
   -- stack from LiveCode keeps the path it saved.

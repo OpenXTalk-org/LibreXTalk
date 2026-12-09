@@ -386,9 +386,9 @@ impl Parser {
         Some((ObjKind::Part, *plural, Some(name.clone())))
     }
 
-    /// `part Counter [plural Counters] [extends group]`, then `property`
-    /// lines, a `contains ... end contains` block, and handlers, then `end
-    /// part` (PRT-1).
+    /// `part Counter [plural Counters] [kind "org.example.counter"]
+    /// [extends group]`, then `property` lines, a `contains ... end
+    /// contains` block, and handlers, then `end part` (PRT-1, PRT-14).
     fn parse_part_def(&mut self) -> Result<PartDefAst, XtError> {
         let line = self.current_line();
         self.pos += 1; // `part`
@@ -397,6 +397,7 @@ impl Parser {
         let mut plural_synonyms = Vec::new();
         let mut synonyms = Vec::new();
         let mut extends = "part".to_string();
+        let mut kind_id = None;
         while !self.is_line_end() {
             if self.is_word("plural") {
                 self.pos += 1;
@@ -415,10 +416,16 @@ impl Parser {
             } else if self.is_word("extends") {
                 self.pos += 1;
                 extends = self.take_word()?;
+            } else if self.is_word("kind") {
+                // The identifier it is registered by (PRT-14): `create
+                // widget "x" as "org.example.counter"` makes one, and a
+                // widget saved with that kind opens as one (WID-3).
+                self.pos += 1;
+                kind_id = Some(self.parse_decl_literal()?);
             } else {
-                return Err(
-                    self.err_here("After the part's name, expected plural, synonyms, or extends")
-                );
+                return Err(self.err_here(
+                    "After the part's name, expected plural, synonyms, kind, or extends",
+                ));
             }
         }
         let mut def = PartDefAst {
@@ -433,6 +440,15 @@ impl Parser {
             locals: Vec::new(),
             line,
         };
+        // The identifier is the widgetKind property's default, as a stand-in
+        // declares it (WID-3); a `property widgetKind` line below wins.
+        if let Some(id) = kind_id {
+            def.props.push(PropDecl {
+                name: "widgetkind".to_string(),
+                default: id,
+                ty: "text".to_string(),
+            });
+        }
         // The part's own constants end with it, as a handler's do (CST-1).
         let outer_constants = self.constants.clone();
         loop {

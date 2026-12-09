@@ -2470,6 +2470,34 @@ send "mouseUp" to w
 }
 
 #[test]
+fn a_part_is_registered_by_the_kind_in_its_first_line() {
+    // PRT-14: `part piano kind "org.oxt.lxt.part.piano" extends group`;
+    // `create widget ... as` that identifier makes one, and it is its
+    // widgetKind. An identifier nobody registered makes a plain part.
+    let out = run("part piano kind \"org.oxt.lxt.part.piano\" extends group
+  property octaves default 2
+end part
+create widget \"test\" as \"org.oxt.lxt.part.piano\"
+put word 1 of it && the octaves of widget \"test\" && the widgetKind of widget \"test\"
+create widget \"other\" as \"org.example.unknown\"
+put word 1 of the long id of widget \"other\" && the widgetKind of widget \"other\"");
+    assert_eq!(
+        out,
+        ["piano 2 org.oxt.lxt.part.piano", "part org.example.unknown"]
+    );
+}
+
+#[test]
+fn a_widget_kind_property_line_wins_over_the_first_line() {
+    let out = run("part harp kind \"org.example.one\"
+  property widgetKind default \"org.example.two\"
+end part
+create widget \"h\" as \"org.example.two\"
+put word 1 of it");
+    assert_eq!(out, ["harp"]);
+}
+
+#[test]
 fn a_widget_needs_no_name_and_as_may_come_before_in() {
     // OXT-9, as OpenXTalk writes it: `create widget [name] as kind [in
     // group]`; `as` after `in` still works.
