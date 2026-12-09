@@ -78,6 +78,7 @@ These came after the first version of this file and change or extend it. Details
 30. **Painting happens in image parts** (maintainer, 2026-12-05): `the enablePainting` of an image (true by default) allows it; painting adds to the existing pixels and empties the `svgXML` that made them, and setting the `svgXML` redraws the pixels (PNT-1 to PNT-3, DRW-4, 5.20).
 31. **The web page is the lXT Web IDE** (maintainer, 2026-12-05): its controls move into stacks, as in HyperCard and LiveCode: Download and Standalone are in the File menu (STA-10), and the Script area is the Message Box's Script tab (MSG-4), its sample a Tour card; the Console and the stack list stay for now (5.18, 5.23).
 32. **Only the IDE's own windows are kept on the screen** (maintainer, 2026-12-05): the Message Box and the Tools palette keep their title bars below the top of the working screenRect (WIN-22, MSG-9); a person's own stacks are never moved, whatever their windows do: a user-centric ethos.
+33. **A Home stack for the IDE, in the IDE's preferences folder** (maintainer, 2026-12-09): as HyperCard kept its settings in Home, a stack named `Home` in `xtFolder("preferences")` holds the engine's and the IDE's settings, is their editor, and keeps the recent-file lists and, for the session only, recent card pictures; it is for the IDE alone and never in the message path; a person's own libraries and additions go in the message path's library layer (`start using`), loaded from a folder beside it (`docs/design/home-stack.md`, IDE-2, HOM).
 
 ---
 

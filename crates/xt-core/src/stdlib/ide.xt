@@ -90,3 +90,23 @@ on xtShowDictionary
   go stack "Dictionary"
   xtKeepOnScreen "Dictionary"
 end xtShowDictionary
+
+-- The IDE's own folder of a kind (IDE-2): "preferences" for settings and
+-- what a person would miss (the Home stack), "support" for what can be
+-- made again (caches); the system's folder of that kind with libreXTalk
+-- inside it, made the first time. Empty where the host has no such
+-- folder. In a web page they are /preferences and /support, kept in the
+-- browser's storage, where folders needn't be made.
+function xtFolder pKind
+  put specialFolderPath(pKind) into tBase
+  if tBase is empty then return empty
+  put tBase & "/libreXTalk" into tFolder
+  if there is not a folder tFolder then
+    try
+      create folder tFolder
+    catch tError
+      -- A host that keeps files without folders (the page) has none to make.
+    end try
+  end if
+  return tFolder
+end xtFolder

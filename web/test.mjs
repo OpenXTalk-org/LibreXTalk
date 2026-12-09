@@ -161,6 +161,21 @@ test("saved stacks are kept in the browser's storage and open again", async () =
   assert.deepEqual(ui.out, ["Kept", "1"]);
 });
 
+test("files in the IDE's folders are kept between visits; others are not", async () => {
+  // IDE-2: /preferences and /support are kept in the browser's storage.
+  const storage = new FakeStorage();
+  const first = await host({}, new StackLibrary(storage));
+  await first.h.run(
+    'put "one" & numToChar(233) into url "file:/preferences/libreXTalk/Note.txt"\nput "two" into url "file:/support/libreXTalk/Cache.txt"\nput "gone" into url "file:loose.txt"',
+  );
+  // A reload: a new engine and a new library over the same storage.
+  const { h, ui } = await host({}, new StackLibrary(storage));
+  await h.run(
+    'put url "file:/preferences/libreXTalk/Note.txt"\nput url "file:/support/libreXTalk/Cache.txt"\ntry\n  get url "file:loose.txt"\ncatch e\n  put "no loose"\nend try',
+  );
+  assert.deepEqual(ui.out, ["oneé", "two", "no loose"]);
+});
+
 test("opening an unknown stack is an error a script can catch", async () => {
   const { h, ui } = await host({});
   await h.run('try\n  open stack "nope.xtstack.html"\ncatch e\n  put e\nend try');

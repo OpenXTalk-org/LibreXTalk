@@ -13,6 +13,27 @@
 // It has no DOM code, so Node.js tests can use it with a fake storage.
 
 const PREFIX = "librextalk:stack:";
+// Files written in the IDE's folders (IDE-2), kept in the browser's storage
+// as base64, so they are there on the next visit.
+const KEPT = "librextalk:file:";
+/** The folders `specialFolderPath` names in a page (IDE-2): what a script
+ *  writes under them outlives the page. */
+export const KEPT_FOLDERS = { preferences: "/preferences", support: "/support" };
+
+/** Whether a file is in one of the kept folders. */
+function kept(path) {
+  return Object.values(KEPT_FOLDERS).some((folder) => path.startsWith(folder + "/"));
+}
+
+function keptText(bytes) {
+  let text = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) text += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(text);
+}
+
+function keptBytes(text) {
+  return Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
+}
 
 export class StackLibrary {
   /**
@@ -27,6 +48,15 @@ export class StackLibrary {
     this.written = new Map(); // files scripts wrote: name -> bytes
     this.memory = new Map(); // used when there is no storage
     this.times = new Map(); // name -> seconds it was picked or written (FLD-3)
+    // What earlier visits wrote in the kept folders (IDE-2).
+    try {
+      for (let i = 0; i < (storage?.length ?? 0); i++) {
+        const key = storage.key(i);
+        if (key?.startsWith(KEPT)) this.written.set(key.slice(KEPT.length), keptBytes(storage.getItem(key)));
+      }
+    } catch {
+      // Storage is off or unreadable: start without them.
+    }
   }
 
   /** A file the person picked; returns the name scripts can use for it. */
@@ -66,8 +96,9 @@ export class StackLibrary {
   /**
    * A script writes a file (URL-2), with `put ... into url` or `close file`
    * (STR-1): kept in this page, in memory, so a page's scripts can open,
-   * read, and write files as on a disk. Planned: keeping them in the
-   * browser's own storage (OPFS or IndexedDB), so they outlive the page.
+   * read, and write files as on a disk. Files in the IDE's folders,
+   * /preferences and /support, are kept in the browser's storage too, so
+   * they outlive the page (IDE-2); other files last as long as the page.
    */
   writeFile(path, bytes, append) {
     const before = append && this.written.has(path) ? this.written.get(path) : new Uint8Array(0);
@@ -76,6 +107,14 @@ export class StackLibrary {
     all.set(bytes, before.length);
     this.written.set(path, all);
     this.times.set(path, Math.floor(Date.now() / 1000));
+    if (kept(path) && this.storage) {
+      try {
+        this.storage.setItem(KEPT + path, keptText(all));
+      } catch (e) {
+        // Full, or switched off (a private window): it lasts as long as the page.
+        throw new Error(`The browser would not keep "${path}": ${e?.message ?? e}`);
+      }
+    }
   }
 
   /** Keep a saved stack under `path`. */

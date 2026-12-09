@@ -83,6 +83,7 @@ libreXTalk is a clean-room implementation: it is written from published document
 | Microsoft's Rich Text Format specification | Published documentation, as remembered; its text is not ours | Docs only: the control words of `the RTFText` (STY-6). Checked against RTF written by macOS's `textutil`. |
 | GitHub Flavored Markdown specification | Published documentation (CC BY-SA 4.0), as remembered; its text is not ours | Docs only: the syntax of `the markdownText` (STY-7). |
 | Apache License 2.0 text (`LICENSE-APACHE`) | The license text itself, copied verbatim from the copy shipped with the Rust toolchain (`share/doc/rust/licenses/Apache-2.0.txt`) | The project's second license file (R1). |
+| Where installed xTalk IDEs keep their files on macOS: HyperXTalk 0.9.15, OpenXTalk, OXT-Beyond 0.2.8-dp.3, LiveCode (folder and file names under `~/Library/Preferences` and `~/Library/Application Support`), and HC 1.1.2 by labynet.fr (its `defaults` keys), observed 2026-12-09 | Observed behavior of running software; no IDE stacks, scripts, or settings files were opened | Docs only: splitting the IDE's files between a preferences folder and a support folder (IDE-2, `docs/design/home-stack.md` section 4). |
 
 ## Code written with an AI assistant
 
