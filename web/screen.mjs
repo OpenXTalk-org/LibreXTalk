@@ -10,6 +10,7 @@
 
 import { XtEngine } from "../crates/xt-wasm/js/xt.mjs";
 import { BrowserHost } from "./host.mjs";
+import { KEPT_FOLDERS } from "./library.mjs";
 import { canListFonts, detectFonts, listFonts, mayListFonts } from "./fonts.mjs";
 import { describeWindows, findShortcut, forgetScrolls, renderScreen, measurePart, runInBrowserPart, renderMenubar } from "./backend.mjs";
 import { NativeApp } from "./native.mjs";
@@ -331,6 +332,9 @@ export class Screen {
       // The browser's time zone, in seconds east of UTC (DAT-6).
       utcOffset: String(-new Date().getTimezoneOffset() * 60),
       fontNames: this.fonts.join("\n"),
+      // The IDE's folders (IDE-2): files written there are kept between visits.
+      "folder.preferences": KEPT_FOLDERS.preferences,
+      "folder.support": KEPT_FOLDERS.support,
       ...this.#systemColors(),
     };
   }

@@ -149,6 +149,17 @@ impl Host for Disk {
     fn current_folder(&mut self) -> String {
         self.folder.clone()
     }
+    // A preferences folder, and none for support (IDE-2).
+    fn host_info(&mut self, key: &str) -> Option<String> {
+        (key == "folder.preferences").then(|| "/home/me/.config".to_string())
+    }
+    // A folder is a file named for it with "/." after (only for this test
+    // host, whose files are a map of paths).
+    fn create_folder(&mut self, path: &str) -> Result<(), XtError> {
+        self.calls.push(format!("create folder {path}"));
+        self.files.insert(format!("{path}/."), Vec::new());
+        Ok(())
+    }
     fn path_exists(&mut self, path: &str, folder: bool) -> bool {
         let prefix = format!("{}/", path.trim_end_matches('/'));
         if folder {
@@ -1566,4 +1577,37 @@ catch e
   put e
 end try");
     assert_eq!(out, ["ok", "libreXTalk can't print yet"]);
+}
+
+#[test]
+fn the_ide_has_a_folder_of_its_own() {
+    // IDE-2: xtFolder is the system's folder of a kind with libreXTalk in
+    // it, made only the first time; empty when there is no such folder.
+    let mut interp = Interpreter::new();
+    let mut host = disk6();
+    interp
+        .run_source(
+            "put xtFolder(\"preferences\")
+put xtFolder(\"preferences\")
+put xtFolder(\"support\") is empty
+put \"hi\" into url (\"file:\" & xtFolder(\"preferences\") & \"/Note.txt\")
+put url (\"file:/home/me/.config/libreXTalk/Note.txt\")",
+            &mut host,
+        )
+        .unwrap();
+    assert_eq!(
+        host.out,
+        [
+            "/home/me/.config/libreXTalk",
+            "/home/me/.config/libreXTalk",
+            "true",
+            "hi"
+        ]
+    );
+    let made: Vec<_> = host
+        .calls
+        .iter()
+        .filter(|c| c.starts_with("create folder"))
+        .collect();
+    assert_eq!(made, ["create folder /home/me/.config/libreXTalk"]);
 }
