@@ -4,7 +4,7 @@ type: message
 layer: standard library
 category: ide
 status: built
-synonyms: hideMessageBox, messageBoxShowValue, messageBoxMake, messageBoxTab, messageBoxRun, messageBoxRunScript, messageBoxStick, messageBoxReopen, messageBoxLayoutScript, messageBoxDivide
+synonyms: hideMessageBox, messageBoxShowValue, messageBoxMake, messageBoxTab, messageBoxRun, messageBoxRunScript, messageBoxReopen, messageBoxLayoutScript, messageBoxDivide
 rules: MSG-3, MSG-4, MSG-5, MSG-6, MSG-7, MSG-8, MSG-9, WIN-22
 compat:
 platforms: all
@@ -24,7 +24,6 @@ messageBoxMake
 messageBoxTab "Message" | "Script"
 messageBoxRun <lines>
 messageBoxRunScript
-messageBoxStick <long id>, <settings>
 ```
 
 ## Description
@@ -33,7 +32,7 @@ messageBoxStick <long id>, <settings>
 
 The stack has two tabs (MSG-4), which `messageBoxTab` shows. **Message** has a one-line Command field: Return there runs its line. **Script** has a field for several lines, which its Run button runs (`messageBoxRunScript`); the stack grows upward to show it. Both run with `messageBoxRun`: `do` in the front stack that isn't a palette, not in the message box. As in HyperCard and LiveCode, the lines can't define handlers; those go in an object's script. Both tabs show the Results field.
 
-The window can be resized, and its fields follow it (MSG-5): `messageBoxStick` gives each control the geometry library's settings (`cREVGeometry`), as pieces and distances in pixels from the card's right or bottom edge (`"scaleRight -2,scaleBottom -114"`). In the Message tab, Command is one line with no scrollbars, and Results shows every line of what was put, with a scrollbar. In the Script tab, a bar between Run and Results can be dragged to give the script or its results more room; the Message tab has none, since its window's height gives Results its room. If the window was closed, a `put`, `show message box`, or Tools > Message Box in the page's menus opens it again (`messageBoxReopen`), without changing the current stack. Its title bar always stays below the top of the working screenRect, the part of the screen the system leaves to windows: a tab that makes the window taller makes it shorter instead, or moves it down, and showing it (or a `put`) brings back a window whose top went above ([`xtKeepOnScreen`](xtKeepOnScreen.command.md), WIN-22). Each tab comes back at the height it was last given. The window can't be dragged narrower than 240 pixels; the Message tab is at least 100 high, and the Script tab at least 180 ([`minWidth`](minWidth.property.md), WIN-20). Return in any other field goes on as usual.
+The window can be resized, and its fields follow it (MSG-5): [`xtStick`](xtStick.command.md) gives each control the geometry library's settings (`cREVGeometry`), as pieces and distances in pixels from the card's right or bottom edge (`"scaleRight -2,scaleBottom -114"`). In the Message tab, Command is one line with no scrollbars, and Results shows every line of what was put, with a scrollbar. In the Script tab, a bar between Run and Results can be dragged to give the script or its results more room; the Message tab has none, since its window's height gives Results its room. If the window was closed, a `put`, `show message box`, or Tools > Message Box in the page's menus opens it again (`messageBoxReopen`), without changing the current stack. Its title bar always stays below the top of the working screenRect, the part of the screen the system leaves to windows: a tab that makes the window taller makes it shorter instead, or moves it down, and showing it (or a `put`) brings back a window whose top went above ([`xtKeepOnScreen`](xtKeepOnScreen.command.md), WIN-22). Each tab comes back at the height it was last given. The window can't be dragged narrower than 240 pixels; the Message tab is at least 100 high, and the Script tab at least 180 ([`minWidth`](minWidth.property.md), WIN-20). Return in any other field goes on as usual.
 
 The messages go through the current card's message path, so a stack can handle them to change how its message box works. Where no windows are shown, as in `xt`, `put` goes to the terminal and no stack is made unless a script shows it.
 

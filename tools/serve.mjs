@@ -12,6 +12,7 @@ import { createServer } from "node:http";
 import { readFile, stat } from "node:fs/promises";
 import { extname, join, normalize, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { buildPage as dictionaryPage, readEntries } from "./dictionary.mjs";
 
 const root = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const port = Number(process.argv[2] ?? 8000);
@@ -30,6 +31,13 @@ const TYPES = {
 const server = createServer(async (req, res) => {
   try {
     const url = new URL(req.url ?? "/", "http://localhost");
+    // The dictionary's page beside the IDE's (IDE-1), made from the entries
+    // as they are now, as the published site has it beside its page.
+    if (url.pathname === "/web/dictionary.html") {
+      res.writeHead(200, { "Content-Type": TYPES[".html"], "Cache-Control": "no-store" });
+      res.end(dictionaryPage(readEntries()));
+      return;
+    }
     let path = normalize(join(root, decodeURIComponent(url.pathname)));
     // Never serve anything outside the project folder.
     if (path !== root && !path.startsWith(root + sep)) {

@@ -43,6 +43,10 @@ on menuPick pItem
       if pItem is "Browse" then choose browse tool
       if pItem is "Edit" then choose pointer tool
       break
+    case "Help"
+      -- The dictionary's page in a window of its own (IDE-1).
+      if pItem is "Dictionary" then xtShowDictionary
+      break
   end switch
 end menuPick
 
@@ -71,6 +75,7 @@ end downloadStack
       <xt-button id="4" name="File" xt-style="menu" text="Open Stack...&#10;-&#10;Download Stack&#10;Download as Standalone"></xt-button>
       <xt-button id="5" name="Edit" xt-style="menu" text="Undo&#10;Redo"></xt-button>
       <xt-button id="6" name="Tools" xt-style="menu" text="Tools Palette&#10;Message Box&#10;-&#10;Browse&#10;Edit"></xt-button>
+      <xt-button id="7" name="Help" xt-style="menu" text="Dictionary"></xt-button>
     </xt-group>
   </xt-card>
 </xt-stack>
