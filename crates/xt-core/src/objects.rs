@@ -3212,8 +3212,9 @@ impl World {
                 "Change a stack's mode with toplevel, modeless, palette, or modal stack, or go stack ... as modal",
             ));
         }
-        // A number above 0, or empty for 1 (WIN-32), as in OpenXTalk.
-        if key == "scalefactor" && kind == ObjKind::Stack {
+        // A number above 0, or empty for 1 (WIN-32), as in OpenXTalk; a
+        // card's the same (WIN-33).
+        if key == "scalefactor" && matches!(kind, ObjKind::Stack | ObjKind::Card) {
             let t = value.trim();
             if !t.is_empty() && !to_number(t).is_ok_and(|n| n > 0.0) {
                 return Err(XtError::new(format!(

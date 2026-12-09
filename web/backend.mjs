@@ -1074,6 +1074,10 @@ export function describeWindows(view) {
       // Drawn larger or smaller from the card's top left (WIN-32); the
       // rect stays in the stack's own units. Empty or nonsense is 1.
       const scale = Number(w.scaleFactor) > 0 ? Number(w.scaleFactor) : 1;
+      // The card's own zooms its surface inside the window, which keeps
+      // its size and scrolls (WIN-33).
+      const own = Number(w.card?.props?.scalefactor ?? w.card?.props?.scaleFactor);
+      const cardScale = own > 0 ? own : 1;
       return {
         ref: w.ref,
         mode,
@@ -1099,7 +1103,18 @@ export function describeWindows(view) {
           width: content.width * scale + 2 * border,
           height: content.height * scale + above + 2 * border,
         },
-        card: { ref: w.card?.ref ?? "", width: content.width, height: content.height, name: w.card?.props?.name ?? "", ...(scale !== 1 ? { scale } : {}), ...(w.scroll ? { scroll: w.scroll } : {}), ...cardColors(w.card) },
+        card: {
+          ref: w.card?.ref ?? "",
+          width: content.width,
+          height: content.height,
+          name: w.card?.props?.name ?? "",
+          // Drawn at both scales; a card with its own sits in a viewport
+          // the size of the window's content (WIN-32, WIN-33).
+          ...(scale * cardScale !== 1 ? { scale: scale * cardScale } : {}),
+          ...(cardScale !== 1 ? { viewport: { width: content.width * scale, height: content.height * scale } } : {}),
+          ...(w.scroll ? { scroll: w.scroll } : {}),
+          ...cardColors(w.card),
+        },
         appearance: w.appearance === "dark" ? "dark" : "light",
         menubar,
         parts: (w.parts ? Object.values(w.parts) : []).map((p) => describePart(p, scrollX, scrollY)),
@@ -2277,9 +2292,27 @@ function buildWindow(doc, w, events, screenSize) {
   frame.append(bar);
   if (w.menubar.length) frame.append(buildMenubar(doc, w, events));
   const card = buildCard(doc, w.card, w.parts, events, w.editing);
-  frame.append(card);
+  frame.append(w.card.viewport ? surfaceFor(doc, card, w.card) : card);
   if (w.resizable) frame.append(...resizeEdges(doc, frame, card, w, events));
   return frame;
+}
+
+/**
+ * The scrolling viewport a card with its own scaleFactor is drawn in
+ * (WIN-33): the window's content area, with the card's color around a card
+ * drawn smaller than it.
+ */
+function surfaceFor(doc, card, d) {
+  const surface = doc.createElement("div");
+  surface.className = "xt-surface";
+  Object.assign(surface.style, {
+    width: `${d.viewport.width}px`,
+    height: `${d.viewport.height}px`,
+    overflow: "auto",
+    ...(d.background ? { background: d.background } : {}),
+  });
+  surface.append(card);
+  return surface;
 }
 
 /** The smallest a window's card can be made with the mouse. */
@@ -2355,6 +2388,12 @@ function resizeFrom(el, frame, card, w, events) {
       if (shownCard) {
         shownCard.style.width = `${rect.width}px`;
         shownCard.style.height = `${rect.height}px`;
+        // A card with its own scale shows through a viewport (WIN-33).
+        const surface = shownCard.parentElement;
+        if (surface?.classList.contains("xt-surface")) {
+          surface.style.width = `${rect.width * (w.scale ?? 1)}px`;
+          surface.style.height = `${rect.height * (w.scale ?? 1)}px`;
+        }
       }
       send();
     };
