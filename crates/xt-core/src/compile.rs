@@ -149,13 +149,17 @@ pub enum Op {
         /// `card field 1` or `bg field 1` (OBJ-30): `Card` or `Background`.
         layer: Option<ObjKind>,
     },
-    /// Make an object. Pops the parent reference, then the name, if present.
+    /// Make an object. Pops the widget kind, the parent reference, then
+    /// the name, each if present.
     CreateObj {
         kind: ObjKind,
         has_name: bool,
         has_parent: bool,
         /// An instance of this scripted kind (PRT-2).
         part: Option<String>,
+        /// `create widget ... as <kind>` (OXT-9): the kind's stand-in if it
+        /// has one (WID-3), else a part that keeps the kind.
+        widget: bool,
     },
     /// Pop a reference and delete the object.
     DeleteObj,
@@ -942,17 +946,16 @@ impl Compiler {
                 if let Some(p) = parent {
                     self.obj_spec(p);
                 }
+                if let Some(k) = as_kind {
+                    self.expr(k);
+                }
                 self.emit(Op::CreateObj {
                     kind: *kind,
                     has_name: name.is_some(),
                     has_parent: parent.is_some(),
                     part: part.clone(),
+                    widget: as_kind.is_some(),
                 });
-                if let Some(k) = as_kind {
-                    self.expr(k);
-                    self.emit(Op::Load("it".to_string()));
-                    self.emit(Op::SetObjProp("widgetkind".to_string()));
-                }
                 if *invisible {
                     self.emit(Op::Push("false".to_string()));
                     self.emit(Op::Load("it".to_string()));

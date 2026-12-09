@@ -2418,7 +2418,9 @@ fn a_livecode_svg_icon_opens_as_an_svg_icon() {
     // OnLoad; the result says so.
     let mut interp = Interpreter::new();
     let mut host = Capture::default();
-    let setup = r#"create widget "Star" as "com.livecode.widget.svgpath"
+    // A plain part with the widget's kind, as the importer leaves it.
+    let setup = r#"create widget "Star"
+set the widgetKind of widget "Star" to "com.livecode.widget.svgpath"
 put "M0 0 L10 0 L5 10 Z" into tState["svg path"]
 put "Star" into tState["iconPresetName"]
 put "even-odd" into tState["fillRule"]
@@ -2465,6 +2467,57 @@ send "mouseUp" to w
             "M0 0 L10 0 L5 10 Z",
         ]
     );
+}
+
+#[test]
+fn a_widget_needs_no_name_and_as_may_come_before_in() {
+    // OXT-9, as OpenXTalk writes it: `create widget [name] as kind [in
+    // group]`; `as` after `in` still works.
+    let out = run("create group \"G\"
+put \"com.livecode.widget.svgpath\" into pKind
+create widget as pKind
+put word 1 of it && the number of svgIcons
+create widget \"Two\" as pKind in group \"G\"
+put the short name of the owner of widget \"Two\"
+create widget \"Three\" in group \"G\" as pKind
+put the number of svgIcons && the short name of the owner of widget \"Three\"");
+    assert_eq!(out, ["svgIcon 1", "G", "3 G"]);
+}
+
+#[test]
+fn a_script_opens_a_stack_whose_widgets_have_stand_ins() {
+    // WID-3 with `open stack` in a script: the stand-ins' OnLoad handlers
+    // run before the script goes on, and the script gets the stack's
+    // reference, with several widgets as with one (it once went to the
+    // last OnLoad handler, and the script stopped: "the value stack is
+    // empty").
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    let setup = r#"create stack "Icons"
+create widget "A"
+set the widgetKind of widget "A" to "com.livecode.widget.svgpath"
+create widget "B"
+set the widgetKind of widget "B" to "com.livecode.widget.svgpath"
+put "M0 0 L10 0 L5 10 Z" into tState["svg path"]
+set the widgetState of widget "A" to tState
+set the widgetState of widget "B" to tState
+"#;
+    interp.run_source(setup, &mut host).unwrap();
+    let mut tree = interp.export_stack("stack \"Icons\"").unwrap();
+    tree.id = 90;
+    tree.imported = true;
+    let mut interp = Interpreter::new();
+    host.files.insert("icons.oxtstack".to_string(), tree);
+    host.out.clear();
+    interp
+        .run_source(
+            "open stack \"icons.oxtstack\"
+put the short name of this stack
+put the number of svgIcons && the iconPath of widget \"B\"",
+            &mut host,
+        )
+        .unwrap();
+    assert_eq!(host.out, ["Icons", "2 M0 0 L10 0 L5 10 Z"]);
 }
 
 #[test]

@@ -3373,13 +3373,25 @@ impl Interpreter {
                 has_name,
                 has_parent,
                 part,
+                widget,
             } => {
+                let widget_kind = if widget { Some(self.pop()?) } else { None };
                 let parent = if has_parent { Some(self.pop()?) } else { None };
                 let name = if has_name { self.pop()? } else { String::new() };
+                // A widget kind with a stand-in makes an instance of it, as
+                // opening a stack does (WID-3, OXT-9).
+                let part = match widget_kind.as_deref().and_then(|k| self.stand_in_for(k)) {
+                    Some(def) => Some(def.name.clone()),
+                    None => part,
+                };
                 let created = match &part {
                     Some(p) => self.create_part(p, &name, parent, 0)?,
                     None => self.create_object(kind, &name, parent)?,
                 };
+                // One with none keeps its kind, for scripts and for saving.
+                if let (None, Some(k)) = (&part, &widget_kind) {
+                    self.world.set_prop(created, "widgetkind", k)?;
+                }
                 let text = self.world.name_form(created, "long id");
                 self.write_var("it", text.unwrap_or_default());
                 // After `it` is set, which a new handler's frame would take:
@@ -5906,10 +5918,17 @@ impl Interpreter {
                 tree.props.sort_by(|a, b| a.0.cmp(&b.0));
             }
         }
+        // The frame of the script that opens it: adding the stack may put
+        // its widgets' stand-ins' OnLoad handlers above it, to run first
+        // (WID-3), and the stack's reference is this script's, not theirs.
+        let opener = self.frames.len();
         let stack = self.add_stack(&tree)?;
         self.world.files.insert(stack, path);
         let text = self.world.ref_string(stack).unwrap_or_default();
-        self.push(text);
+        match opener.checked_sub(1).and_then(|i| self.frames.get_mut(i)) {
+            Some(frame) => frame.stack.push(Value::from(text)),
+            None => self.push(text),
+        }
         Ok(())
     }
 

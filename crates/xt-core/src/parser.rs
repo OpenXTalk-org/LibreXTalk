@@ -2478,25 +2478,30 @@ impl Parser {
                     }
                 };
                 self.pos += 1;
-                let name = if self.is_line_end() || self.is_prep() {
+                // The name is optional: `create widget as pKind` (OXT-9).
+                let name = if self.is_line_end() || self.is_prep() || self.is_word("as") {
                     None
                 } else {
                     Some(self.parse_primary()?)
                 };
+                // `create widget "x" as "com.livecode.widget.svgpath"`: a
+                // part that keeps the widget's kind (OXT-9), with `as`
+                // before `in group "g"`, as OpenXTalk writes it, or after.
+                let mut as_kind = None;
+                if self.is_word("as") {
+                    self.pos += 1;
+                    as_kind = Some(self.parse_expr()?);
+                }
                 let parent = if self.is_prep() {
                     self.pos += 1;
                     Some(self.parse_object_operand()?)
                 } else {
                     None
                 };
-                // `create widget "x" as "com.livecode.widget.svgpath"`: a
-                // part that keeps the widget's kind (OXT-9).
-                let as_kind = if self.is_word("as") {
+                if as_kind.is_none() && self.is_word("as") {
                     self.pos += 1;
-                    Some(self.parse_expr()?)
-                } else {
-                    None
-                };
+                    as_kind = Some(self.parse_expr()?);
+                }
                 Ok(StmtKind::Create {
                     invisible,
                     kind,
