@@ -342,6 +342,12 @@ function applyColors(d, part) {
         d.style.borderColor = c.bordercolor;
         // What an autoHilite button shows while pressed (screen.css).
         d.vars["--xt-pressed"] = c.hilitecolor;
+        // Its style leaves out what it doesn't draw (BTN-4): no border on a
+        // transparent or opaque button, nothing behind a transparent or
+        // oval one unless it is highlighted or sets its own backColor.
+        const style = d.buttonStyle;
+        if (style === "transparent" || style === "opaque") d.style.borderColor = "transparent";
+        if ((style === "transparent" || style === "oval") && !d.pressed && !props.backcolor) d.style.background = "transparent";
       }
       break;
     case "field":

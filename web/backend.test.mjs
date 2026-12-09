@@ -39,6 +39,13 @@ test("a button's style chooses how it is drawn", async () => {
     parts.map((p) => p.buttonStyle),
     ["transparent", "opaque", "rectangle", "roundrect", "shadow", "oval", "default", "standard", "standard"],
   );
+  // The theme's colors come inline; a style leaves out what it doesn't draw.
+  const [transparent, opaque, rectangle] = parts;
+  assert.equal(transparent.style.borderColor, "transparent");
+  assert.equal(transparent.style.background, "transparent");
+  assert.equal(opaque.style.borderColor, "transparent");
+  assert.notEqual(opaque.style.background, "transparent");
+  assert.notEqual(rectangle.style.borderColor, "transparent");
 });
 
 test("a card's parts become element descriptions", async () => {
