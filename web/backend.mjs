@@ -1334,6 +1334,16 @@ export function playEffect(effect, old, card) {
   // light line (VFX-3; seen in dark mode).
   const frame = card.parentElement;
   const frameBackground = frame.style.background;
+  // Moving, turning, or growing cards stay inside the stack's window
+  // (VFX-12): it clips them at its edges and rounded corners, and its title
+  // bar and menubar are drawn above them. Only while the effect plays, so
+  // the resize edges outside the frame come back after it.
+  const frameOverflow = frame.style.overflow;
+  frame.style.overflow = "clip";
+  const restore = () => {
+    frame.style.background = frameBackground;
+    frame.style.overflow = frameOverflow;
+  };
   // (Its color is known only once it is in the page.) A flip shows much of
   // the window, so there it is darker than the card.
   frame.append(old);
@@ -1446,12 +1456,12 @@ export function playEffect(effect, old, card) {
       break;
     default:
       old.remove();
-      frame.style.background = frameBackground;
+      restore();
       return;
   }
   const finish = () => {
     old.remove();
-    frame.style.background = frameBackground;
+    restore();
   };
   return done.finished.finally(finish);
 }

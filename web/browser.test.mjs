@@ -734,6 +734,31 @@ go first card
   }
 });
 
+test("moving cards stay inside the stack's window", { skip }, async () => {
+  // VFX-12: push up brings the new card in from below the window. Without a
+  // clip, a point just under the window would be on it.
+  const page = await pageWith(`
+set the rect of this stack to "40,60,340,220"
+create button "Next"
+set the rect of button "Next" to "20,20,140,48"
+set the script of button "Next" to "on mouseUp; go next card with visual effect push up very slowly; end mouseUp"
+create card "Two"
+set the backColor of this card to "gold"
+go first card
+`);
+  await page.click(".xt-button");
+  await page.waitFor(`document.querySelectorAll(".xt-window .xt-card").length === 2`, { what: "the effect to start" });
+  const seen = await page.eval(`(() => {
+    const frame = document.querySelector(".xt-window.xt-top");
+    const r = frame.getBoundingClientRect();
+    const below = document.elementFromPoint(r.left + r.width / 2, r.bottom + 10);
+    return { overflow: getComputedStyle(frame).overflow, onCard: !!below?.closest(".xt-card") };
+  })()`);
+  assert.deepEqual(seen, { overflow: "clip", onCard: false });
+  await page.waitFor(`document.querySelectorAll(".xt-window .xt-card").length === 1`, { what: "the effect to end", timeout: 6000 });
+  assert.equal(await page.eval(`getComputedStyle(document.querySelector(".xt-window.xt-top")).overflow`), "visible");
+});
+
 test("a visual effect animates the card change", { skip }, async () => {
   const page = await pageWith(`
 set the backColor of this card to "navy"
