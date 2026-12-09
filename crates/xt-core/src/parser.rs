@@ -2467,6 +2467,23 @@ impl Parser {
                 let card = self.parse_object_operand()?;
                 Ok(StmtKind::PlaceGroup(group, card, on))
             }
+            // `reset the templateButton` (TPL-2); any other reset is a
+            // handler's.
+            "reset"
+                if self.is_word_at(1, "the")
+                    && self
+                        .word_at(2)
+                        .and_then(crate::objects::template_kind)
+                        .is_some()
+                    && self.is_line_end_at(3) =>
+            {
+                let kind = self.word_at(2).and_then(crate::objects::template_kind);
+                self.pos += 3;
+                match kind {
+                    Some(kind) => Ok(StmtKind::ResetTemplate(kind)),
+                    None => Err(self.err_here("Expected a template, such as the templateButton")),
+                }
+            }
             "create" => {
                 self.pos += 1;
                 // `create invisible button "x"`: made hidden (OBJ-22).
@@ -5142,6 +5159,13 @@ impl Parser {
         if self.is_word("the") && self.is_word_at(1, "target") {
             self.pos += 2;
             return Ok(Some(ObjSpec::Target));
+        }
+        // `the templateButton` (TPL-1).
+        if self.is_word("the") {
+            if let Some(kind) = self.word_at(1).and_then(crate::objects::template_kind) {
+                self.pos += 2;
+                return Ok(Some(ObjSpec::Template(kind)));
+            }
         }
         // `the first card` is `first card`.
         if self.is_word("the")

@@ -2871,3 +2871,67 @@ fn an_image_holding_a_compiled_drawing_shows_it_as_svg() {
         "{svg}"
     );
 }
+
+#[test]
+fn every_built_in_kind_has_a_template() {
+    // TPL-1: named as written, in any case, in every name form.
+    let kinds =
+        "Stack,Background,Card,Group,Button,Field,Scrollbar,Graphic,Image,AudioClip,VideoClip";
+    let script = format!(
+        "repeat for each item k in \"{kinds}\"\n  do \"put the long id of the template\" & k & \" into t\"\n  put t\nend repeat\nput the name of the TEMPLATEFIELD"
+    );
+    let mut expected: Vec<String> = kinds
+        .split(',')
+        .map(|k| format!("the template{k}"))
+        .collect();
+    expected.push("the templateField".to_string());
+    assert_eq!(run(&script), expected);
+}
+
+#[test]
+fn create_gives_a_new_object_what_its_template_set() {
+    // TPL-2, TPL-3: the properties that differ from the kind's defaults,
+    // and the script, but not the name; reset goes back to the defaults.
+    let out = run(r#"set the style of the templateButton to "checkbox"
+set the menuMode of the templateButton to "pulldown"
+set the name of the templateButton to "Template"
+set the script of the templateButton to "on mouseUp" & return & "put 1" & return & "end mouseUp"
+create button "A"
+put the style of button "A" && the menuMode of button "A" && the short name of button "A"
+put the number of lines of the script of button "A"
+reset the templateButton
+create button "B"
+put the style of button "B" && "[" & the script of button "B" & "]"
+set the style of the templateGraphic to "oval"
+set the lineSize of the templateGraphic to 4
+create graphic "G"
+put the style of graphic "G" && the lineSize of graphic "G"
+set the vScrollbar of the templateField to true
+create field "F"
+put the vScrollbar of field "F"
+set the cantDelete of the templateCard to true
+create card "Two"
+put the cantDelete of this card
+set the resizable of the templateStack to false
+create stack "Other"
+put the resizable of stack "Other""#);
+    assert_eq!(
+        out,
+        [
+            "checkbox pulldown A",
+            "3",
+            "standard []",
+            "oval 4",
+            "true",
+            "true",
+            "false"
+        ]
+    );
+}
+
+#[test]
+fn reset_with_other_words_is_still_a_handler() {
+    // TPL-2: only `reset the template...` is the command.
+    let out = run("on reset pWhat\n  put \"reset\" && pWhat\nend reset\nreset 3");
+    assert_eq!(out, ["reset 3"]);
+}

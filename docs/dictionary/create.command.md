@@ -4,7 +4,7 @@ type: command
 layer: object model
 status: built
 synonyms:
-rules: MNU-5, OBJ-22, OXT-9, WID-3
+rules: MNU-5, OBJ-22, OXT-9, WID-3, TPL-3
 compat: HyperCard, LiveCode
 platforms: all
 ---
@@ -29,6 +29,8 @@ create folder <path>
 `create invisible button "x"` makes the object with its `visible` false (OBJ-22).
 
 `create card` and `create stack` make the new one current.
+
+A new object gets what its kind's template set: `set the style of the templateButton to "checkbox"` before `create button` makes a checkbox (TPL-3, [`templateButton`](templateButton.object.md)).
 
 `create widget as "com.livecode.widget.svgpath"` makes the widget kind's stand-in when libreXTalk has one (an `svgIcon` here, WID-3), as opening a stack does; otherwise a plain part that keeps the kind in its `widgetKind`. The name is optional, and `as` may come before or after `in <group>` (OXT-9).
 
