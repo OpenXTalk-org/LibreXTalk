@@ -68,6 +68,9 @@ export function describe(view) {
   };
 }
 
+/** The button styles drawn (BTN-4), as HyperCard named them, lowercase. */
+const BUTTON_STYLES = new Set(["standard", "transparent", "opaque", "rectangle", "roundrect", "shadow", "oval", "default"]);
+
 /** A card's surface and text colors, and its light or dark look (THM-5). */
 function cardColors(card) {
   if (!card?.colors) return {};
@@ -136,6 +139,8 @@ function describePart(part, originLeft, originTop) {
         d.checked = isTrue(props.hilite);
       } else {
         d.tag = "button";
+        // How it is drawn (BTN-4); a style it doesn't know is standard.
+        d.buttonStyle = BUTTON_STYLES.has(style) ? style : "standard";
         d.pressed = isTrue(props.hilite);
         // Its icon (ICN-1): the disabled or hilite one when it has one for
         // that state, else the plain one; the armed one shows while it is
@@ -2675,6 +2680,7 @@ function build(doc, d, events) {
           el.textContent = d.label;
         }
         el.disabled = !d.enabled;
+        if (d.buttonStyle) el.classList.add(`xt-bstyle-${d.buttonStyle}`);
         if (d.pressed) el.classList.add("xt-hilite");
         // autoHilite (true unless set false, as in LiveCode and HyperCard):
         // the button shows itself pressed while the mouse is down on it.

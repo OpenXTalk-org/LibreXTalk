@@ -623,6 +623,30 @@ set the script of field "B" to "on tabKey; put stay; end tabKey"
   assert.ok(await page.eval(`document.activeElement === document.querySelectorAll(".xt-field")[1]`), "B kept the focus");
 });
 
+test("button styles are drawn as HyperCard drew them", { skip }, async () => {
+  // BTN-4: a transparent button has no border; an oval one is round; a
+  // shadow button has a shadow.
+  const page = await pageWith(`
+create button "T"
+set the style of button "T" to "transparent"
+create button "O"
+set the style of button "O" to "oval"
+set the rect of button "O" to "20,60,120,100"
+create button "S"
+set the style of button "S" to "shadow"
+set the rect of button "S" to "20,110,120,140"
+`);
+  await page.waitFor(`document.querySelectorAll(".xt-top .xt-button").length === 3`, { what: "three buttons" });
+  const look = await page.eval(`JSON.stringify([...document.querySelectorAll(".xt-top .xt-button")].map((b) => {
+    const s = getComputedStyle(b);
+    return [s.borderTopColor, s.borderTopLeftRadius, s.boxShadow];
+  }))`);
+  const [t, o, sh] = JSON.parse(look);
+  assert.equal(t[0], "rgba(0, 0, 0, 0)", "transparent: no border");
+  assert.equal(o[1], "50%", "oval: round");
+  assert.notEqual(sh[2], "none", "shadow: a shadow");
+});
+
 test("arrows in a field send arrowKey; the caret moves unless a handler takes it", { skip }, async () => {
   // KEY-5: a field's arrowKey; passed, the caret moves as usual; taken, it
   // stays where it was.
