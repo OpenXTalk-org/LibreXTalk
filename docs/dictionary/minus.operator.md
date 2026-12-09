@@ -4,7 +4,7 @@ type: operator
 layer: core syntax, engine
 status: built
 synonyms:
-rules:
+rules: OPR-7
 compat: HyperCard, LiveCode
 platforms: all
 ---
@@ -12,6 +12,8 @@ platforms: all
 # -
 
 Subtracts, or with one operand makes it negative.
+
+Empty counts as 0, as in the other arithmetic operators (OPR-7): `put empty - 5` puts -5, and `-empty` is 0.
 
 ## Syntax
 

@@ -72,6 +72,7 @@ This section is the short version.
 **Operators (loosest to tightest)**: `or`; `and`; `=`, `<>`, `is`, `is not`, `is [not] among the items|words|lines|chars of` (OPR-3), and the checks `is [not] a number | integer | point | rect | boolean | color` and `is [not] an array` (TYP-1); `<`, `>`, `<=`, `>=`, `contains`, `begins with`, `ends with` (OPR-2), `is in`, `is not in`; `&`, `&&` (adds a space); `+`, `-`; `*`, `/`, `div`, `mod`; `^` (OPR-1); unary `-` and `not`.
 `and` and `or` evaluate both sides.
 Comparison is numeric when both sides are numbers, otherwise case-insensitive text.
+Empty counts as 0 in arithmetic, `+ - * / div mod ^`, unary minus, and so in `add`, `subtract`, `multiply` and `divide`, as in OpenXTalk; the host gets a warning; comparisons are unchanged, so `0 is empty` is false and `5 > empty` compares text (OPR-7, maintainer, 2026-12-09).
 Word operators are recognized only in operator position.
 
 **Chunk expressions**

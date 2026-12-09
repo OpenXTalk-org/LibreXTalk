@@ -3904,7 +3904,15 @@ impl Interpreter {
                 self.world.set_prop(id, "text", &updated)?;
             }
             Op::Neg => {
-                let v = self.pop()?;
+                let mut v = self.pop()?;
+                // As in arithmetic, empty counts as 0 (OPR-7).
+                if v.is_empty() {
+                    v = "0".to_string();
+                    self.warn(
+                        "Empty is used as a number here, so it counts as 0".to_string(),
+                        host,
+                    );
+                }
                 let n = to_number(&v)?;
                 self.push(format_number(-n));
             }
@@ -3914,8 +3922,22 @@ impl Interpreter {
                 self.push(bool_str(!b));
             }
             Op::Bin(op) => {
-                let right = self.pop()?;
-                let left = self.pop()?;
+                let mut right = self.pop()?;
+                let mut left = self.pop()?;
+                // Empty counts as 0 in arithmetic, as in OpenXTalk and
+                // LiveCode (OPR-7): `item 3 of tRect - 5` with no rect goes
+                // on. A development host hears of it, as of a missing chunk.
+                if is_arithmetic(op) {
+                    for side in [&mut left, &mut right] {
+                        if side.is_empty() {
+                            *side = "0".to_string();
+                            self.warn(
+                                "Empty is used as a number here, so it counts as 0".to_string(),
+                                host,
+                            );
+                        }
+                    }
+                }
                 let frame = self.frame_mut();
                 let v = binary(op, &left, &right, &frame.number_format, frame.text_rules)?;
                 self.push(v);
@@ -9853,6 +9875,14 @@ fn binary(
             Ok(bool_str(a || b))
         }
     }
+}
+
+/// The operators that work on numbers, where empty counts as 0 (OPR-7).
+fn is_arithmetic(op: BinOp) -> bool {
+    matches!(
+        op,
+        BinOp::Add | BinOp::Sub | BinOp::Mul | BinOp::Div | BinOp::IntDiv | BinOp::Mod | BinOp::Pow
+    )
 }
 
 fn arithmetic(op: BinOp, l: &str, r: &str, fmt: &NumberFormat) -> Result<String, XtError> {

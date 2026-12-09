@@ -1253,3 +1253,39 @@ put the keys of t
 put t[\"green\"]";
     assert_eq!(run(src), vec!["green\nred", "true"]);
 }
+
+#[test]
+fn empty_counts_as_zero_in_arithmetic() {
+    // OPR-7, as in OpenXTalk: empty is 0 to the arithmetic operators and
+    // to unary minus, and a development host hears of each use. `is`
+    // still tells empty from 0, and `<` and `>` compare it as text.
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    interp
+        .run_source(
+            "put empty + 1
+put item 3 of empty - 5
+put 4 * empty && empty div 2 && -empty
+put empty into t
+add 1 to t
+put t
+put (0 is empty) && (5 > empty)",
+            &mut host,
+        )
+        .unwrap();
+    assert_eq!(host.out, ["1", "-5", "0 0 0", "1", "false true"]);
+    let empties = host
+        .warnings
+        .iter()
+        .filter(|w| w.contains("Empty is used as a number"))
+        .count();
+    assert_eq!(empties, 6, "{:?}", host.warnings);
+}
+
+#[test]
+fn text_that_is_not_a_number_is_still_an_error_in_arithmetic() {
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    let err = interp.run_source("put \"abc\" + 1", &mut host).unwrap_err();
+    assert!(err.message.contains("Expected a number"), "{}", err.message);
+}
