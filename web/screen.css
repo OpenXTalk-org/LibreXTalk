@@ -99,6 +99,10 @@ button:disabled { opacity: .5; cursor: default; }
 /* Parts are cut off at the card's edges. */
 .xt-window .xt-card { border: 0; border-radius: 0; box-shadow: none; margin: 0; overflow: clip; }
 .xt-backdrop { position: absolute; inset: 0; }
+/* List fields (LFD-1): a row a line; the chosen ones hilited. */
+.xt-list { overflow: auto; cursor: default; user-select: none; }
+.xt-list-row { white-space: pre; overflow: hidden; text-overflow: clip; padding: 0 2px; }
+.xt-list-row.xt-hilited { background: var(--xt-selection, Highlight); color: HighlightText; }
 /* BDR-2: the hideBackdrop, while another program is in front. */
 .xt-away .xt-backdrop[data-hide] { display: none; }
 .xt-modal-shade { position: absolute; inset: 0; background: rgb(0 0 0 / .35); }

@@ -966,6 +966,27 @@ put "ready"`);
   assert.equal(await page.eval(`getComputedStyle(document.querySelector(".xt-backdrop")).display`), "block");
 });
 
+test("a click on a list field's line chooses it and sends mouseUp (LFD-4)", { skip }, async () => {
+  const page = await pageWith(`create field "L"
+put "one" & return & "two" & return & "three" into field "L"
+set the lockText of field "L" to true
+set the listBehavior of field "L" to true
+set the script of field "L" to "on mouseUp" & return & "put the hilitedLine of me && the selectedText of me" & return & "end mouseUp"
+put "ready"`);
+  await page.waitFor(`!!document.querySelector(".xt-list-row[data-line='2']")`, { what: "the list's rows" });
+  await page.eval(`(() => {
+    const row = document.querySelector(".xt-list-row[data-line='2']");
+    const r = row.getBoundingClientRect();
+    for (const type of ["pointerdown", "pointerup"]) {
+      row.dispatchEvent(new PointerEvent(type, { bubbles: true, button: 0, clientX: r.left + 4, clientY: r.top + 4 }));
+    }
+  })()`);
+  await page.waitFor(`(window.xtUi?.puts ?? []).includes("2 two")`, { what: "mouseUp with the chosen line" });
+  await page.waitFor(`document.querySelector(".xt-list-row[data-line='2']")?.classList.contains("xt-hilited")`, {
+    what: "the chosen line hilited",
+  });
+});
+
 test("measureText measures text alone in a control's font", { skip }, async () => {
   // MSR-2: wider text and a bigger font need more; no margins are counted.
   const page = await pageWith(`create button "B"

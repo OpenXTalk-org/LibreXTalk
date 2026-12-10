@@ -72,6 +72,11 @@ export class BrowserHost {
     return this.engine.sendEvent(ref, message, this.handlers(), args);
   }
 
+  /** A press in a list field (LFD-4): see XtEngine.listClick. */
+  listClick(ref, line, extend, toggle) {
+    return this.engine.listClick(ref, line, extend, toggle, this.handlers());
+  }
+
   /** After an event: should the page do the default action? (EVT-1) */
   eventPassed() {
     return this.engine.eventPassed();

@@ -716,3 +716,130 @@ choose (word 1 of "button maker") tool
 put the tool"#);
     assert_eq!(out, ["pointer tool", "browse tool", "button tool"]);
 }
+
+/// A list field of five lines, its script putting what each message sees.
+fn list_field(extra: &str) -> (Interpreter, Capture) {
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    let script = format!(
+        "create field \"L\"\n\
+         put \"a\" & return & \"b\" & return & \"c\" & return & \"d\" & return & \"e\" into field \"L\"\n\
+         set the lockText of field \"L\" to true\n\
+         set the listBehavior of field \"L\" to true\n{extra}\n\
+         set the script of field \"L\" to \"on selectionChanged\" & return & \"put the hilitedLine of me && the selectedText of me\" & return & \"end selectionChanged\""
+    );
+    interp.run_source(&script, &mut host).unwrap();
+    (interp, host)
+}
+
+/// Click line `line` of the list field, then run what that sent.
+fn click(interp: &mut Interpreter, host: &mut Capture, line: usize, extend: bool, toggle: bool) {
+    assert!(interp
+        .list_click("field \"L\"", line, extend, toggle)
+        .unwrap());
+    interp.run_to_end(host).unwrap();
+}
+
+#[test]
+fn a_list_field_s_lines_are_chosen_by_clicking() {
+    // LFD-1, LFD-4: one line at a time; Shift and Command do nothing more
+    // until multipleHilites and nonContiguousHilites allow them.
+    let (mut interp, mut host) = list_field("");
+    click(&mut interp, &mut host, 2, false, false);
+    click(&mut interp, &mut host, 4, true, false);
+    click(&mut interp, &mut host, 1, false, true);
+    assert_eq!(host.out, vec!["2 b", "4 d", "1 a"]);
+    // Below the last line: nothing changes and nothing is sent.
+    click(&mut interp, &mut host, 0, false, false);
+    assert_eq!(host.out.len(), 3);
+}
+
+#[test]
+fn shift_chooses_a_run_and_command_adds_lines() {
+    // LFD-4, with multipleHilites and nonContiguousHilites.
+    let (mut interp, mut host) = list_field(
+        "set the multipleHilites of field \"L\" to true\n\
+         set the nonContiguousHilites of field \"L\" to true",
+    );
+    click(&mut interp, &mut host, 2, false, false);
+    click(&mut interp, &mut host, 4, true, false);
+    click(&mut interp, &mut host, 3, false, true);
+    click(&mut interp, &mut host, 5, false, true);
+    assert_eq!(
+        host.out,
+        vec!["2 b", "2,3,4 b\nc\nd", "2,4 b\nd", "2,4,5 b\nd\ne"]
+    );
+}
+
+#[test]
+fn toggle_hilites_turns_lines_on_and_off_with_plain_clicks() {
+    // LFD-1: toggleHilites sets multipleHilites and nonContiguousHilites.
+    let (mut interp, mut host) = list_field("set the toggleHilites of field \"L\" to true");
+    click(&mut interp, &mut host, 1, false, false);
+    click(&mut interp, &mut host, 3, false, false);
+    click(&mut interp, &mut host, 1, false, false);
+    assert_eq!(host.out, vec!["1 a", "1,3 a\nc", "3 c"]);
+    interp
+        .run_source(
+            "put the multipleHilites of field \"L\" && the nonContiguousHilites of field \"L\"",
+            &mut host,
+        )
+        .unwrap();
+    assert_eq!(host.out.last().unwrap(), "true true");
+}
+
+#[test]
+fn a_list_field_s_properties_and_its_selection() {
+    // LFD-1 to LFD-3: synonyms, dontWrap, the hilitedLine set by a script,
+    // and the selected functions with and without `of`.
+    let out = run("create field \"L\"\n\
+         put \"a\" & return & \"b\" & return & \"c\" into field \"L\"\n\
+         set the autoSelect of field \"L\" to true\n\
+         put the listBehavior of field \"L\" && the dontWrap of field \"L\"\n\
+         set the dontWrap of field \"L\" to false\n\
+         put the dontWrap of field \"L\"\n\
+         set the hilitedLines of field \"L\" to \"3, 1,3\"\n\
+         put the hilitedLine of field \"L\"\n\
+         put the selectedLine of field \"L\"\n\
+         set the hilitedLine of field \"L\" to 2\n\
+         put the selectedLine of field \"L\" & \"|\" & the selectedText of field \"L\"\n\
+         set the hilitedLine of field \"L\" to empty\n\
+         put \"[\" & the selectedText of field \"L\" & \"]\"\n\
+         put the multipleLines of field \"L\"\n\
+         try\n  set the hilitedLine of field \"L\" to \"two\"\ncatch e\n  put e\nend try");
+    assert_eq!(
+        out,
+        vec![
+            "true true",
+            "true",
+            "1,3",
+            "line 1 to 3 of field 1",
+            "line 2 of field 1|b",
+            "[]",
+            "false",
+            "The hilitedLine is line numbers, such as 1,4, not \"two\""
+        ]
+    );
+}
+
+#[test]
+fn a_click_in_a_field_that_isn_t_a_list_is_left_to_the_page() {
+    // LFD-4: not a list field, not locked, or its autoHilite is false.
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    interp
+        .run_source("create field \"F\"\nput \"a\" into field \"F\"", &mut host)
+        .unwrap();
+    assert!(!interp.list_click("field \"F\"", 1, false, false).unwrap());
+    interp
+        .run_source("set the listBehavior of field \"F\" to true", &mut host)
+        .unwrap();
+    assert!(!interp.list_click("field \"F\"", 1, false, false).unwrap());
+    interp
+        .run_source(
+            "set the lockText of field \"F\" to true\nset the autoHilite of field \"F\" to false",
+            &mut host,
+        )
+        .unwrap();
+    assert!(!interp.list_click("field \"F\"", 1, false, false).unwrap());
+}

@@ -169,6 +169,13 @@ function describePart(part, originLeft, originTop) {
         });
       }
       d.readOnly = isTrue(props.locktext);
+      // A list field (LFD-1): its lines as rows, the chosen ones hilited.
+      if (isTrue(props.listbehavior) && d.readOnly) {
+        d.tag = "div";
+        d.runs = null;
+        const chosen = new Set(String(props.hilitedline ?? "").split(",").map((n) => Number(n.trim())));
+        d.list = d.text.split("\n").map((text, i) => ({ text, hilited: chosen.has(i + 1) }));
+      }
       if (props.textalign) d.style.textAlign = props.textalign;
       if (isTrue(props.dontwrap)) d.style.whiteSpace = "pre";
       Object.assign(d.style, scrollbarCss(props));
@@ -1938,6 +1945,8 @@ function selectedField(view) {
 
 /** The locked field the left button went down on, by reference. */
 let pressedField = null;
+// The list field pressed (LFD-4), its line, and whether it took the press.
+let pressedList = null;
 /** The link pressed in a locked field (STY-8), until the release. */
 let pressedLink = null;
 
@@ -2156,6 +2165,50 @@ function mouseMessages(el, ref, events) {
  * if no handler took the message or it was passed (EVT-1); and arrowKey
  * for the arrows (KEY-5).
  */
+/**
+ * A list field (LFD-1, LFD-4): a row for each line, hilited when chosen. A
+ * press chooses lines (the engine decides which, and sends
+ * selectionChanged); the release sends mouseUp, or mouseRelease when the
+ * press was below the lines, as LiveCode does. Up and Down move the choice.
+ */
+function listField(doc, el, d, events) {
+  el.classList.add("xt-list");
+  el.tabIndex = 0;
+  el.setAttribute("role", "listbox");
+  for (const [i, line] of d.list.entries()) {
+    const row = doc.createElement("div");
+    row.className = "xt-list-row";
+    row.dataset.line = String(i + 1);
+    row.setAttribute("role", "option");
+    row.setAttribute("aria-selected", String(line.hilited));
+    if (line.hilited) row.classList.add("xt-hilited");
+    // An empty line still has its height.
+    row.textContent = line.text || "\u200b";
+    el.append(row);
+  }
+  el.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0 || !events.listClick) return;
+    const line = Number(e.target.closest?.(".xt-list-row")?.dataset.line ?? 0);
+    pressedList = { ref: d.ref, line, taken: events.listClick(d.ref, line, e.shiftKey, e.metaKey || e.ctrlKey) };
+  });
+  el.addEventListener("pointerup", async (e) => {
+    const pressed = pressedList;
+    pressedList = null;
+    if (e.button !== 0 || !pressed || pressed.ref !== d.ref) return;
+    if (await pressed.taken) events.send(d.ref, pressed.line === 0 ? "mouseRelease" : "mouseUp");
+    else events.send(d.ref, "mouseUp");
+  });
+  el.addEventListener("keydown", (e) => {
+    const step = { ArrowUp: -1, ArrowDown: 1 }[e.key];
+    if (!step || !events.listClick) return;
+    e.preventDefault();
+    const chosen = d.list.flatMap((l, i) => (l.hilited ? [i + 1] : []));
+    const from = step < 0 ? (chosen[0] ?? d.list.length + 1) : (chosen.at(-1) ?? 0);
+    const to = Math.min(d.list.length, Math.max(1, from + step));
+    events.listClick(d.ref, to, false, false);
+  });
+}
+
 function fieldMessages(el, ref, events) {
   if (!events.key) return;
   // Tell the engine what the person selects, in characters (SEL-2).
@@ -2822,6 +2875,13 @@ function build(doc, d, events) {
       if (d.shape) buildShape(doc, el, d.shape);
       break;
     case "field":
+      if (d.list) {
+        listField(doc, el, d, events);
+        el.inert = !d.enabled;
+        el.addEventListener("scroll", () => fieldScrolled(el, d.ref, events));
+        el.xtScroll = d.scroll;
+        break;
+      }
       if (d.runs) {
         styledField(doc, el, d.runs);
         // Clicking link text in a locked field sends linkClicked with the

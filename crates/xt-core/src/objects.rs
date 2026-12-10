@@ -420,6 +420,29 @@ pub const COLOR_PROPS: [&str; 8] = [
     "focuscolor",
 ];
 
+/// A list field's chosen lines (LFD-2): line numbers by commas (or on
+/// lines), each 1 or more, in order and once each; empty for none.
+pub fn hilited_lines(text: &str) -> Result<Vec<usize>, XtError> {
+    let mut lines = Vec::new();
+    for item in text
+        .split([',', '\n'])
+        .map(str::trim)
+        .filter(|t| !t.is_empty())
+    {
+        match item.parse::<usize>() {
+            Ok(n) if n >= 1 => lines.push(n),
+            _ => {
+                return Err(XtError::new(format!(
+                    "The hilitedLine is line numbers, such as 1,4, not \"{item}\""
+                )))
+            }
+        }
+    }
+    lines.sort_unstable();
+    lines.dedup();
+    Ok(lines)
+}
+
 /// The canonical name of a property, from a lowercase name: synonyms that
 /// xTalk scripts commonly use become the one name the engine stores
 /// (PRP-8). As remembered from LiveCode's and HyperTalk's documentation;
@@ -434,6 +457,11 @@ pub fn canonical_prop(key: &str) -> String {
         "backgroundcolor" => "backcolor",
         "highlightcolor" | "highlitecolor" => "hilitecolor",
         "highlight" | "highlighted" | "hilited" => "hilite",
+        // List fields (LFD-1), HyperCard 2.2's names and LiveCode's.
+        "autoselect" => "listbehavior",
+        "multiplelines" => "multiplehilites",
+        "hilitedlines" => "hilitedline",
+        "autohilight" => "autohilite",
         k if COLOR_PROPS.contains(&k) => k,
         _ => return key.to_string(),
     };
@@ -3401,6 +3429,30 @@ impl World {
                 })?;
             return self.set_mainstack(id, main);
         }
+        // List fields (LFD-1, LFD-2), as LiveCode's dictionary describes
+        // them: a list can't wrap; toggling lines needs several of them.
+        let mut tidied = None;
+        if kind == ObjKind::Field {
+            let on = value.trim().eq_ignore_ascii_case("true");
+            match key.as_str() {
+                "listbehavior" if on => self.set_prop(id, "dontwrap", "true")?,
+                "dontwrap" if !on && self.get_prop(id, "listbehavior")? == "true" => {
+                    return Ok(());
+                }
+                "togglehilites" if on => {
+                    self.set_prop(id, "multiplehilites", "true")?;
+                    self.set_prop(id, "noncontiguoushilites", "true")?;
+                }
+                // Kept in order, once each: "1,4".
+                "hilitedline" => {
+                    let lines = hilited_lines(value)?;
+                    let text: Vec<String> = lines.iter().map(|n| n.to_string()).collect();
+                    tidied = Some(text.join(","));
+                }
+                _ => {}
+            }
+        }
+        let value = tidied.as_deref().unwrap_or(value);
         // SEL-8: one object, the others staying as they are.
         if key == "selected" && is_control(kind) {
             let on = match value.trim().to_lowercase().as_str() {

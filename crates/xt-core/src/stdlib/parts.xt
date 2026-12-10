@@ -131,6 +131,15 @@ part field plural fields, flds synonyms fld
   property textStyle default ""
   property textAlign default "left"
   property dontWrap default false type boolean
+  -- A list field (LFD-1): a locked field whose lines are chosen by
+  -- clicking, as in LiveCode (HyperCard 2.2's autoSelect and multipleLines).
+  property listBehavior default false type boolean
+  property autoHilite default true type boolean
+  property multipleHilites default false type boolean
+  property nonContiguousHilites default false type boolean
+  property toggleHilites default false type boolean
+  -- The chosen lines' numbers, by commas (LFD-2).
+  property hilitedLine default ""
 end part
 
 part scrollbar plural scrollbars, sbs synonyms sb

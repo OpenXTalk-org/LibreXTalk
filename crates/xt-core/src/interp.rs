@@ -1208,6 +1208,9 @@ pub struct Interpreter {
     /// by `select` and `find`; `selection_seq` counts the times a script
     /// set it, so the backend knows to show it.
     selection: Option<(ObjId, usize, usize)>,
+    /// The list field last clicked (LFD-3): `the selectedText` and the rest,
+    /// with no `of`, give its chosen lines when no text is selected.
+    list_focus: Option<ObjId>,
     selection_seq: u64,
     /// What the last `find` found (FND-1): field and range, for
     /// `the foundText` and to go on from there.
@@ -1319,6 +1322,7 @@ impl Interpreter {
             found: None,
             pending_effect: None,
             starting_up: false,
+            list_focus: None,
             transition: None,
             reply: None,
         }
@@ -1969,7 +1973,13 @@ impl Interpreter {
                 }
                 "selectedtext" | "selectedchunk" | "selectedline" | "selectedfield" => {
                     let what = &name["selected".len()..];
-                    let v = self.describe_range(self.selection, what);
+                    // A list field's chosen lines, when no text is selected
+                    // (LFD-3).
+                    let listed = match (self.selection, self.list_focus) {
+                        (None, Some(field)) => self.list_selection(field, what),
+                        _ => None,
+                    };
+                    let v = listed.unwrap_or_else(|| self.describe_range(self.selection, what));
                     self.push(v);
                 }
                 // SEL-8: one reference a line.
@@ -3449,7 +3459,10 @@ impl Interpreter {
                         return Ok(Flow::Continue);
                     }
                     let mine = self.selection.filter(|s| s.0 == id);
-                    let v = self.describe_range(mine, what);
+                    // A list field's chosen lines (LFD-3).
+                    let v = self
+                        .list_selection(id, what)
+                        .unwrap_or_else(|| self.describe_range(mine, what));
                     self.push(v);
                     return Ok(Flow::Continue);
                 }
@@ -6881,6 +6894,83 @@ impl Interpreter {
 
     /// `the selectedText` and the rest, or `the foundText` and the rest
     /// (SEL-3, FND-2), for a range in a field.
+    /// A list field's chosen lines (LFD-3): their text, a line on each, or
+    /// `line 2 of field 1` (`line 2 to 4`, first to last); `None` when it
+    /// isn't a list field or nothing is chosen.
+    fn list_selection(&self, field: ObjId, what: &str) -> Option<String> {
+        if self.world.get_prop(field, "listbehavior").ok()? != "true" {
+            return None;
+        }
+        let lines =
+            crate::objects::hilited_lines(&self.world.get_prop(field, "hilitedline").ok()?).ok()?;
+        let (first, last) = (*lines.first()?, *lines.last()?);
+        let text = self.world.get_prop(field, "text").unwrap_or_default();
+        let all: Vec<&str> = text.split('\n').collect();
+        let name = self.field_name(field);
+        Some(match what {
+            "text" => lines
+                .iter()
+                .filter_map(|n| all.get(n - 1).copied())
+                .collect::<Vec<_>>()
+                .join("\n"),
+            "line" | "chunk" if first == last => format!("line {first} of {name}"),
+            "line" | "chunk" => format!("line {first} to {last} of {name}"),
+            _ => name,
+        })
+    }
+
+    /// A click on line `line` of a list field (LFD-4), 0 below its last
+    /// line: choose lines as LiveCode does, then send `selectionChanged`.
+    /// `extend` is Shift (a run of lines, with multipleHilites); `toggle`
+    /// is Command or Control (one line more or less, with
+    /// nonContiguousHilites). With toggleHilites a plain click adds or
+    /// takes away its line. Returns whether the field is a list field
+    /// that took the click, so the page sends mouseUp (or mouseRelease
+    /// below the lines) on the release.
+    pub fn list_click(
+        &mut self,
+        reference: &str,
+        line: usize,
+        extend: bool,
+        toggle: bool,
+    ) -> Result<bool, XtError> {
+        let field = self.world.lookup_ref(reference)?;
+        let on = |p: &str| self.world.get_prop(field, p).is_ok_and(|v| v == "true");
+        // Only a locked field is a list, as LiveCode's dictionary says;
+        // an unlocked one is edited as text.
+        if !on("listbehavior") || !on("autohilite") || !on("locktext") {
+            return Ok(false);
+        }
+        let count = self
+            .world
+            .get_prop(field, "text")
+            .unwrap_or_default()
+            .split('\n')
+            .count();
+        if line == 0 || line > count {
+            return Ok(true);
+        }
+        let mut lines = crate::objects::hilited_lines(&self.world.get_prop(field, "hilitedline")?)?;
+        if toggle && on("noncontiguoushilites") || on("togglehilites") && !extend {
+            if let Some(at) = lines.iter().position(|n| *n == line) {
+                lines.remove(at);
+            } else {
+                lines.push(line);
+            }
+        } else if extend && on("multiplehilites") && !lines.is_empty() {
+            let anchor = lines[0];
+            lines = (anchor.min(line)..=anchor.max(line)).collect();
+        } else {
+            lines = vec![line];
+        }
+        let text: Vec<String> = lines.iter().map(|n| n.to_string()).collect();
+        self.world.set_prop(field, "hilitedline", &text.join(","))?;
+        self.list_focus = Some(field);
+        self.selection = None;
+        self.send_event(reference, "selectionChanged")?;
+        Ok(true)
+    }
+
     fn describe_range(&self, range: Option<(ObjId, usize, usize)>, what: &str) -> String {
         let Some((field, a, b)) = range else {
             return String::new();

@@ -457,6 +457,10 @@ export class Screen {
       },
       // An image's SVG as pixels (DRW-4): just told to the engine.
       pixels: (ref, data) => quietly(() => this.host.setPixels(ref, data)),
+      // A press in a list field (LFD-4): its lines are chosen and its
+      // selectionChanged runs; answers whether it was a list field's.
+      listClick: (ref, line, extend, toggle) =>
+        this.enqueue(() => this.host.listClick(ref, line, extend, toggle)),
       // A click in a field's text: just told to the engine (EVT-5).
       clickChar: (ref, index) => quietly(() => this.host.setClickChar(ref, index)),
       // The person's selection in a field: just told to the engine (SEL-2).
