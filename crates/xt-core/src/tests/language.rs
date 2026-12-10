@@ -2865,3 +2865,17 @@ end try"#,
         ]
     );
 }
+
+#[test]
+fn a_comma_list_is_one_value_for_get_put_and_set() {
+    // SET-1: expressions joined with commas, in `get` as in `put` and `set`.
+    let out = run(r#"get "1,2,3"
+put item 1 of it, item 2 of it, item 3 of it
+get 3 + 4, 5
+put it
+put 1, 2 into x
+put x
+set the loc of the templateButton to 10 + 5, 20
+put the loc of the templateButton"#);
+    assert_eq!(out, ["1,2,3", "7,5", "1,2", "15,20"]);
+}
