@@ -2424,3 +2424,18 @@ catch e
 end try"#);
     assert_eq!(out, ["1", "2 1 1", "error"]);
 }
+
+#[test]
+fn a_menu_buttons_selected_line_is_its_last_chosen_item() {
+    // SEL-10, as LiveCode and OpenXTalk scripts use it in menuPick:
+    // `get the selectedLine of me; put word 2 of it into tLineNum`.
+    let setup = r#"create button "Voices"
+set the style of button "Voices" to "menu"
+set the menuMode of button "Voices" to "option"
+put "Alex" & return & "Alice" & return & "Alva" into button "Voices"
+put "[" & the selectedLine of button "Voices" & "]"
+set the script of button "Voices" to "on menuPick pItem" & return & "get the selectedLine of me" & return & "put word 2 of it into tLineNum" & return & "put tLineNum && line tLineNum of me && the selectedText of me" & return & "end menuPick"
+"#;
+    let (_, out) = choose(setup, "button id 3 of stack id 1", "Alva");
+    assert_eq!(out, vec!["3 Alva Alva"]);
+}

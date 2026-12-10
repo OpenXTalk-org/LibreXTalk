@@ -4,8 +4,8 @@ type: function
 layer: engine, backend
 status: built
 synonyms: selectedChunk, selectedLine, selectedField
-rules: SEL-2, SEL-3
-compat: HyperCard, LiveCode
+rules: SEL-2, SEL-3, SEL-10
+compat: HyperCard, LiveCode, OpenXTalk
 platforms: all
 ---
 
@@ -20,9 +20,13 @@ the selectedText
 the selectedChunk
 the selectedLine
 the selectedField
+the selectedLine of <menu button>
+the selectedText of <menu button>
 ```
 
 ## Description
+
+Of a menu button, they tell its last chosen item (SEL-10), as in LiveCode and OpenXTalk: `the selectedLine of button "Voices"` is `line 3 of button id 12`, so `word 2` of it is the item's number, and `the selectedText` is the item. Both are empty before anything is chosen. A `menuPick` handler can use them as well as its parameter.
 
 | function | example |
 |---|---|

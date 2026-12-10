@@ -3156,6 +3156,36 @@ impl Interpreter {
                     .into_iter()
                     .find(|w| name.eq_ignore_ascii_case(&format!("selected{w}")))
                 {
+                    // A menu button's is its last chosen item (SEL-10), as
+                    // in LiveCode and OpenXTalk: `line 2 of button id 5`,
+                    // and its text.
+                    if self
+                        .world
+                        .get(id)
+                        .is_some_and(|o| o.kind == ObjKind::Button)
+                    {
+                        let n: usize = self
+                            .world
+                            .get_prop(id, "menuhistory")
+                            .ok()
+                            .and_then(|h| h.trim().parse().ok())
+                            .unwrap_or(0);
+                        let items = self.world.get_prop(id, "text").unwrap_or_default();
+                        let item = items.lines().nth(n.wrapping_sub(1)).map(str::to_string);
+                        let v = match (what, item) {
+                            (_, None) => String::new(),
+                            ("text", Some(item)) => item,
+                            (_, Some(_)) => {
+                                let name = self
+                                    .world
+                                    .name_form(id, "abbreviated id")
+                                    .unwrap_or_default();
+                                format!("line {n} of {name}")
+                            }
+                        };
+                        self.push(v);
+                        return Ok(Flow::Continue);
+                    }
                     let mine = self.selection.filter(|s| s.0 == id);
                     let v = self.describe_range(mine, what);
                     self.push(v);
