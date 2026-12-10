@@ -3026,3 +3026,22 @@ fn create_takes_any_expression_as_the_name() {
          put the short name of the owner of button \"ab\"");
     assert_eq!(out, vec!["Screen 3", "G"]);
 }
+
+#[test]
+fn lock_messages_leaves_a_parts_own_property_handlers() {
+    // PRP-13: an SVG icon's iconPath is a setProp of its part definition;
+    // to a script it is the widget's own property, so `lock messages`
+    // doesn't stop it, as the Tools palette's disclosure triangles need.
+    let script = r#"
+create widget "Tri" as "com.livecode.widget.svgpath"
+lock messages
+set the iconPath of widget "Tri" to "M8,5 L18,12 L8,19 Z"
+put the SVGPath of widget "Tri"
+put the iconPath of widget "Tri"
+unlock messages
+"#;
+    assert_eq!(
+        run(script),
+        vec!["M8,5 L18,12 L8,19 Z", "M8,5 L18,12 L8,19 Z"]
+    );
+}

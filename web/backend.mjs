@@ -419,6 +419,10 @@ function applyColors(d, part) {
         const style = d.buttonStyle;
         if (style === "transparent" || style === "opaque") d.style.borderColor = "transparent";
         if ((style === "transparent" || style === "oval") && !d.pressed && !props.backcolor) d.style.background = "transparent";
+        // A button whose opaque is false draws nothing behind it, whatever
+        // its backColor, as in OpenXTalk: a palette sets a hover color, then
+        // opaque to false to take it away (BTN-5).
+        if (props.opaque !== undefined && !isTrue(props.opaque) && !d.pressed) d.style.background = "transparent";
         // A pulldown is a menubar's title (MNU-21): flat, nothing behind it.
         if (d.menuMode === "pulldown") {
           d.style.borderColor = "transparent";
