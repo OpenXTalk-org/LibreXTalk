@@ -3,7 +3,7 @@ name: templateButton
 type: object
 layer: object model
 status: built
-synonyms: templateStack, templateBackground, templateCard, templateGroup, templateField, templateScrollbar, templateGraphic, templateImage, templateAudioClip, templateVideoClip
+synonyms: templateStack, templateBackground, templateCard, templateGroup, templateField, templateScrollbar, templateGraphic, templateImage, templateAudioClip, templateVideoClip, reset the templates
 rules: TPL-1, TPL-2, TPL-3
 compat: MetaCard, LiveCode, OpenXTalk
 platforms: all

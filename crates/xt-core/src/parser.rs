@@ -5746,7 +5746,20 @@ impl Parser {
         // The paint tools' settings (PNT-4) and `the loadedExtensions`
         // (PRT-14): global unless `of` follows, since `the lineSize of
         // graphic 1` and `the filled of graphic 1` are a graphic's own.
-        if (crate::interp::is_paint_setting(&name) || name == "loadedextensions")
+        // The lists of what the engine knows and holds (LST-1), and `the
+        // menubar` in use, which is also a stack's own `the menubar of`.
+        if (crate::interp::is_paint_setting(&name)
+            || matches!(
+                name.as_str(),
+                "loadedextensions"
+                    | "commandnames"
+                    | "functionnames"
+                    | "propertynames"
+                    | "globals"
+                    | "mainstacks"
+                    | "windows"
+                    | "menubar"
+            ))
             && !self.is_word_at(1, "of")
         {
             self.pos += 1;
@@ -6066,10 +6079,32 @@ fn property_synonym(name: &str) -> String {
     }
 }
 
+/// The commands the engine itself understands, as `the commandNames`
+/// lists them (LST-1): the words `parse_simple` starts a command with,
+/// plus `undo` and `redo`, which the interpreter runs by name. Not `print`,
+/// which isn't built yet (PRN-1), nor the control words (`if`, `repeat`,
+/// `exit`, `pass`, `return`) or the declarations (`global`, `local`,
+/// `constant`). The dictionary test checks that each has an entry (DIC-2).
+pub const COMMAND_NAMES: &[&str] = &[
+    "accept", "add", "answer", "ask", "beep", "cancel", "choose", "click", "clone", "close",
+    "combine", "convert", "create", "delete", "disable", "dispatch", "divide", "do", "doMenu",
+    "drag", "enable", "filter", "find", "focus", "get", "go", "group", "hide", "kill", "launch",
+    "lock", "mark", "modal", "modeless", "move", "multiply", "open", "palette", "paste", "play",
+    "put", "quit", "read", "redo", "replace", "reset", "save", "select", "send", "set", "show",
+    "sort", "split", "start", "stop", "subtract", "throw", "toplevel", "type", "undo", "ungroup",
+    "unlock", "unmark", "visual", "wait", "write",
+];
+
 /// Functions read with `the` that can also be called with no arguments,
 /// `mouseH()` as `the mouseH` (EXP-12), as in LiveCode. Only functions:
 /// a property such as the lockScreen has no call form.
-const CALL_FORMS: &[&str] = &[
+pub(crate) const CALL_FORMS: &[&str] = &[
+    "commandnames",
+    "functionnames",
+    "propertynames",
+    "globals",
+    "mainstacks",
+    "windows",
     "platform",
     "processor",
     "environment",

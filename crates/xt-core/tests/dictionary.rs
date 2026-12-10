@@ -255,6 +255,15 @@ fn everything_the_engine_knows_has_an_entry() {
     for name in xt_core::names::engine_functions() {
         want("function", name);
     }
+    // The commands `the commandNames` lists (LST-1).
+    // A command with several forms may have an entry for each: `lock` is
+    // in `lock screen` and `lock messages`.
+    for name in xt_core::names::commands() {
+        let word = format!("{} ", name.to_lowercase());
+        if !known.iter().any(|k| k.starts_with(&word)) {
+            want("command", name);
+        }
+    }
     for name in xt_core::names::properties() {
         want("property", &name);
     }

@@ -70,6 +70,10 @@ pub mod names {
             "urldecode",
         ]
     }
+    /// The commands the engine understands (LST-1).
+    pub fn commands() -> &'static [&'static str] {
+        crate::parser::COMMAND_NAMES
+    }
     /// The built-in object properties, lowercase.
     pub fn properties() -> Vec<String> {
         crate::objects::property_names()
