@@ -249,7 +249,7 @@ end lookSystem
     <xt-field id="5" name="Intro" locktext="true" rect="16,16,484,206" textsize="15">
       <p><b><font size="22" style="font-size:22px">Welcome to libreXTalk</font></b></p>
       <p>An xTalk engine in Rust, running here as WebAssembly. Use Next, the arrow keys, the menus, or a link:</p>
-      <p>New: <a href="Buttons">Buttons</a> as HyperCard drew them, SVG icons, and <a href="Windows">Windows</a> that zoom and scale</p>
+      <p>New: <a href="Tables">Tables</a> with cells to edit, <a href="Buttons">Buttons</a> as HyperCard drew them, and <a href="Windows">Windows</a> that zoom and scale</p>
       <p><a href="Pictures">Pictures</a> and icons, <a href="Editing">Editing</a> with the mouse, and <a href="Paths">Paths</a> with curves</p>
       <p><a href="Parts">Parts</a> written in xTalk</p>
       <p><a href="Colors">Colors</a> in every form</p>
@@ -610,6 +610,52 @@ end mouseUp
     <xt-button id="175" name="Size limits" rect="16,98,166,126"></xt-button>
     <xt-button id="176" name="Dictionary" label="The dictionary" rect="176,98,326,126"></xt-button>
     <xt-field id="177" name="Window info" locktext="true" textsize="12" rect="16,136,484,244"></xt-field>
+  </xt-card>
+  <xt-card id="180" xt-background="1" name="Tables">
+<script type="text/x-xtalk">
+-- Tables (TBL-1 to TBL-11): a dataSheet is a field with the table style,
+-- its columns set by tabStops and named by colNames. Its cells are chunks:
+-- cell row, column here, since a dataSheet counts rows first, as MediaTalk
+-- did (mediaTalkAddressing). pick (PCK-1) asks for lines in a dialog.
+on mouseUp
+  switch the short name of the target
+    case "Pick a fruit"
+      pick "Which fruit?" from column 1 of field "Sheet"
+      if it is a number then
+        if it > 0 then put "You picked" && cell it, 1 of field "Sheet" & "." into field "Answer"
+      end if
+      break
+    case "Total"
+      local tSum, tPrice
+      put 0 into tSum
+      repeat for each line tPrice in column 3 of field "Sheet"
+        if tPrice is a number then add tPrice to tSum
+      end repeat
+      put "The prices add up to" && format("%.2f", tSum) & "." into field "Answer"
+      break
+    default
+      pass mouseUp
+  end switch
+end mouseUp
+
+-- Sent when an edited cell's text changed; the field already has it.
+on closeCell pRow, pColumn
+  put "Row" && pRow & ", column" && pColumn && "is now" && quote & cell pRow, pColumn of field "Sheet" & quote & "." into field "Answer"
+end closeCell
+
+</script>
+    <xt-field id="181" name="About tables" locktext="true" rect="16,8,484,50">
+      <p>A table: click a cell to edit it, then Tab or Return to move on (Shift-Return breaks a line inside a cell). Data grids in OpenXTalk stacks open as tables like this.</p>
+    </xt-field>
+    <xt-field id="182" xt-part="dataSheet" name="Sheet" colnames="Fruit&#10;Color&#10;Price" dontwrap="true" hgrid="true" mediatalkaddressing="true" rect="16,60,316,200" xt-style="table" tabstops="100" textheight="17" vgrid="true">
+      <p>Apple	red	0.40</p>
+      <p>Banana	yellow	0.25</p>
+      <p>Cherry	dark red	3.00</p>
+      <p>Grape	green	2.50</p>
+    </xt-field>
+    <xt-button id="183" name="Pick a fruit" rect="332,60,484,88"></xt-button>
+    <xt-button id="184" name="Total" rect="332,98,484,126"></xt-button>
+    <xt-field id="185" name="Answer" locktext="true" rect="332,136,484,200"></xt-field>
   </xt-card>
   <xt-card id="140" xt-background="1" name="Try the language">
     <script type="text/x-xtalk">

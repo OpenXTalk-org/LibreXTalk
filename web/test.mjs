@@ -45,6 +45,11 @@ class FakeUi {
     this.seen.push(["answer", prompt, buttons]);
     return this.replies.answer ?? 0;
   }
+  // PCK-1: { button, lines }, the button counted from 0.
+  async pick(prompt, items, buttons, multiple) {
+    this.seen.push(["pick", prompt, items, buttons, multiple]);
+    return this.replies.pick ?? null;
+  }
   async ask(prompt, initial) {
     this.seen.push(["ask", prompt, initial]);
     return "ask" in this.replies ? this.replies.ask : initial;
@@ -222,7 +227,7 @@ send "mouseUp" to button "Next"
 put the short name of this card
 lookDark
 put the stackAppearance of this stack`);
-  assert.deepEqual(ui.out, ["Tour 14", "2", "Colors", "dark"]);
+  assert.deepEqual(ui.out, ["Tour 15", "2", "Colors", "dark"]);
 });
 
 test("the Tour's newer cards work: colors, styled text, music, and motion", async () => {
@@ -310,6 +315,32 @@ put the number of svgIcons && the scaleFactor of this stack && the scaleFactor o
     "Drag the window's corner: it stays from 400 to 650 wide. Press again to lift the limits.",
     "1.5 0.75 650",
     "3 1 1",
+  ]);
+});
+
+test("the Tour's Tables card works", async () => {
+  // TBL-1 to TBL-11, PCK-1: a dataSheet, a pick from its first column, a
+  // total of its third, and closeCell after a cell is edited.
+  const tour = await readFile(fileURLToPath(new URL("./tour.xtstack.html", import.meta.url)), "utf8");
+  const { h, ui, library } = await host({ pick: { button: 1, lines: [3] } });
+  library.addPicked("tour.xtstack.html", tour);
+  await h.run(`open stack "tour.xtstack.html"
+go card "Tables"
+send "mouseUp" to button "Pick a fruit"
+put field "Answer"
+send "mouseUp" to button "Total"
+put field "Answer"
+put "1.00" into cell 2, 3 of field "Sheet"
+send "closeCell 2, 3" to field "Sheet"
+put field "Answer"
+put the colNames of field "Sheet"`);
+  const picked = ui.seen.find((s) => s[0] === "pick");
+  assert.deepEqual(picked, ["pick", "Which fruit?", ["Apple", "Banana", "Cherry", "Grape"], ["Cancel", "OK"], false]);
+  assert.deepEqual(ui.out, [
+    "You picked Cherry.",
+    "The prices add up to 6.15.",
+    'Row 2, column 3 is now "1.00".',
+    "Fruit\nColor\nPrice",
   ]);
 });
 
@@ -496,7 +527,7 @@ send "mouseUp" to button "Run" of card 1 of stack "Message Box"`);
   const shown = (ui.out.at(-1) ?? "").split("\n");
   assert.equal(shown[0], "Fruit starting with a: apricot,apple", ui.out.join(" | "));
   assert.ok(shown.includes("Hello, libreXTalk!"), ui.out.join(" | "));
-  assert.ok(shown.includes("The Tour has 14 cards"), ui.out.join(" | "));
+  assert.ok(shown.includes("The Tour has 15 cards"), ui.out.join(" | "));
   assert.ok(shown.includes("An empty item plus 5 is 5"), ui.out.join(" | "));
 });
 
