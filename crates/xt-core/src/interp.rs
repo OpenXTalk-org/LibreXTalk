@@ -1609,6 +1609,28 @@ impl Interpreter {
                     let v = group.and_then(|g| self.world.name_form(g, "long id"));
                     self.push(v.unwrap_or_default());
                 }
+                // The paint tools' settings (PNT-4), remembered.
+                n if paint_setting(n).is_some() => {
+                    let v = self.hints.get(n).cloned();
+                    let first = paint_setting(n).map_or("", |s| s.1);
+                    self.push(v.unwrap_or_else(|| first.to_string()));
+                }
+                // The kinds registered by an identifier (PRT-14), one a
+                // line: libreXTalk's loaded extensions, as OpenXTalk lists
+                // its widgets and libraries.
+                "loadedextensions" => {
+                    let mut ids: Vec<String> = self
+                        .world
+                        .parts
+                        .values()
+                        .flat_map(|d| d.props.iter())
+                        .filter(|p| p.name == "widgetkind" && !p.default.is_empty())
+                        .map(|p| p.default.clone())
+                        .collect();
+                    ids.sort();
+                    ids.dedup();
+                    self.push(ids.join("\n"));
+                }
                 // What dragged controls snap to (EDM-7).
                 "grid" | "gridsize" => {
                     let first = if name == "grid" { "true" } else { "2" };
@@ -2042,6 +2064,10 @@ impl Interpreter {
                         }
                         Some(group)
                     };
+                } else if let Some((_, _, check)) = paint_setting(&name) {
+                    let v = value.text().trim().to_string();
+                    check_paint_setting(&name, check, &v)?;
+                    self.hints.insert(name.clone(), v);
                 } else if name == "gridsize" {
                     let size = value.text().trim().parse::<u32>().ok();
                     let size = size.filter(|n| *n > 0).ok_or_else(|| {
@@ -3048,6 +3074,12 @@ impl Interpreter {
                     }
                 }
             }
+            Op::TemplateRef(kind) => {
+                let id = self.world.template(kind);
+                let text = self.world.ref_string(id).ok_or_else(object_gone)?;
+                self.push(text);
+            }
+            Op::ResetTemplate(kind) => self.world.reset_template(kind),
             Op::MeRef => {
                 let me = self.frames.last().and_then(|f| f.me).ok_or_else(|| {
                     XtError::new("'me' can only be used inside an object's script")
@@ -3439,6 +3471,8 @@ impl Interpreter {
                     Some(p) => self.create_part(p, &name, parent, 0)?,
                     None => self.create_object(kind, &name, parent)?,
                 };
+                // What the kind's template set (TPL-3).
+                self.world.apply_template(created);
                 // One with none keeps its kind, for scripts and for saving.
                 if let (None, Some(k)) = (&part, &widget_kind) {
                     self.world.set_prop(created, "widgetkind", k)?;
@@ -9769,6 +9803,69 @@ fn chunk_of_field(text: &str) -> Option<(ChunkKind, Selector, String)> {
 }
 
 /// A string is numeric if it parses as a finite number (spec VAL-2).
+/// What a paint setting may be (PNT-4).
+#[derive(Clone, Copy)]
+enum PaintCheck {
+    /// A whole number from the first to the second.
+    Whole(i64, i64),
+    /// A number 0 or above.
+    Size,
+    Color,
+    Boolean,
+    /// Anything, such as a pattern's image id or empty.
+    Any,
+}
+
+/// The paint tools' settings (PNT-4): name, default (as observed in
+/// OpenXTalk Beyond, 2026-12-09), and what each may be. Kept until the
+/// paint tools use them.
+const PAINT_SETTINGS: &[(&str, &str, PaintCheck)] = &[
+    ("brush", "8", PaintCheck::Whole(1, i64::MAX)),
+    ("brushcolor", "255,255,255", PaintCheck::Color),
+    ("pencolor", "0,0,0", PaintCheck::Color),
+    ("linesize", "1", PaintCheck::Size),
+    ("eraser", "2", PaintCheck::Whole(1, i64::MAX)),
+    ("spray", "34", PaintCheck::Whole(1, i64::MAX)),
+    ("filled", "true", PaintCheck::Boolean),
+    ("polysides", "4", PaintCheck::Whole(3, 50)),
+    ("roundradius", "15", PaintCheck::Size),
+    ("centered", "false", PaintCheck::Boolean),
+    ("multiple", "false", PaintCheck::Boolean),
+    ("brushpattern", "", PaintCheck::Any),
+    ("penpattern", "", PaintCheck::Any),
+];
+
+/// Whether `the <name>` is one of the paint tools' settings (PNT-4).
+pub(crate) fn is_paint_setting(name: &str) -> bool {
+    paint_setting(name).is_some()
+}
+
+fn paint_setting(name: &str) -> Option<(&'static str, &'static str, PaintCheck)> {
+    PAINT_SETTINGS.iter().find(|s| s.0 == name).copied()
+}
+
+fn check_paint_setting(name: &str, check: PaintCheck, v: &str) -> Result<(), XtError> {
+    let ok = match check {
+        PaintCheck::Whole(lo, hi) => v.parse::<i64>().is_ok_and(|n| n >= lo && n <= hi),
+        PaintCheck::Size => parse_num(v).is_some_and(|n| n >= 0.0),
+        PaintCheck::Color => crate::color::parse(v).is_ok(),
+        PaintCheck::Boolean => v.eq_ignore_ascii_case("true") || v.eq_ignore_ascii_case("false"),
+        PaintCheck::Any => true,
+    };
+    if ok {
+        return Ok(());
+    }
+    let what = match check {
+        PaintCheck::Whole(lo, hi) if hi == i64::MAX => format!("a whole number from {lo} up"),
+        PaintCheck::Whole(lo, hi) => format!("a whole number from {lo} to {hi}"),
+        PaintCheck::Size => "a number 0 or above".to_string(),
+        PaintCheck::Color => "a color".to_string(),
+        PaintCheck::Boolean => "true or false".to_string(),
+        PaintCheck::Any => String::new(),
+    };
+    Err(XtError::new(format!("The {name} is {what}, not \"{v}\"")))
+}
+
 pub(crate) fn to_number(s: &str) -> Result<f64, XtError> {
     parse_num(s).ok_or_else(|| XtError::new(format!("Expected a number but found \"{s}\"")))
 }

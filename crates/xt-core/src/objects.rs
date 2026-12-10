@@ -137,6 +137,56 @@ pub struct World {
     /// While importing another program's stack: properties that couldn't
     /// be kept (OXT-10).
     pub import_notes: Option<Vec<String>>,
+    /// The template objects (TPL-1), by kind: `the templateButton` and its
+    /// relatives, made when a script first names one. They belong to no
+    /// stack; `create` gives a new object what its template set.
+    templates: HashMap<ObjKind, ObjId>,
+}
+
+/// The kinds that have a template object (TPL-1), by the word after
+/// `template`: one for each built-in kind, `the templateButton`, `the
+/// templateGraphic`, ... (`templateBackground` as well, for HyperCard's
+/// backgrounds). Kinds written in xTalk, such as player, have none yet.
+pub const TEMPLATE_KINDS: &[(&str, ObjKind)] = &[
+    ("stack", ObjKind::Stack),
+    ("background", ObjKind::Background),
+    ("card", ObjKind::Card),
+    ("group", ObjKind::Group),
+    ("button", ObjKind::Button),
+    ("field", ObjKind::Field),
+    ("scrollbar", ObjKind::Scrollbar),
+    ("graphic", ObjKind::Graphic),
+    ("image", ObjKind::Image),
+    ("audioClip", ObjKind::AudioClip),
+    ("videoClip", ObjKind::VideoClip),
+];
+
+/// The kind of `templateButton` and its relatives, by name, any case.
+pub fn template_kind(word: &str) -> Option<ObjKind> {
+    let rest = word
+        .get(..8)?
+        .eq_ignore_ascii_case("template")
+        .then(|| &word[8..])?;
+    TEMPLATE_KINDS
+        .iter()
+        .find(|(name, _)| name.eq_ignore_ascii_case(rest))
+        .map(|(_, kind)| *kind)
+}
+
+/// How a template is written: `the templateButton`.
+fn template_text(kind: ObjKind) -> String {
+    let name = TEMPLATE_KINDS
+        .iter()
+        .find(|(_, k)| *k == kind)
+        .map_or("", |(n, _)| n);
+    let mut chars = name.chars();
+    let cap: String = chars
+        .next()
+        .map(|c| c.to_ascii_uppercase())
+        .into_iter()
+        .chain(chars)
+        .collect();
+    format!("the template{cap}")
 }
 
 /// The properties of each built-in kind as data (PRT-9): name, default,
@@ -754,6 +804,92 @@ impl World {
         }
     }
 
+    /// The template object of a kind (TPL-1), made with the kind's defaults
+    /// the first time. It has no parent and no id, so no stack has it.
+    pub fn template(&mut self, kind: ObjKind) -> ObjId {
+        if let Some(id) = self
+            .templates
+            .get(&kind)
+            .copied()
+            .filter(|id| self.get(*id).is_some())
+        {
+            return id;
+        }
+        let mut props = HashMap::new();
+        props.insert("name".to_string(), Value::default());
+        props.insert("script".to_string(), Value::default());
+        for def in self.kinds.props(kind).iter() {
+            props.insert(def.name.clone(), Value::from(def.default.as_str()));
+        }
+        let id = self.insert(Object {
+            kind,
+            id: 0,
+            parent: None,
+            children: Vec::new(),
+            props,
+            handlers: HashMap::new(),
+            script_locals: HashMap::new(),
+            part_locals: HashMap::new(),
+            part: None,
+            styles: Default::default(),
+            own: HashMap::new(),
+        });
+        self.templates.insert(kind, id);
+        id
+    }
+
+    /// `reset the templateButton` (TPL-2): back to the kind's defaults.
+    pub fn reset_template(&mut self, kind: ObjKind) {
+        if let Some(id) = self.templates.remove(&kind) {
+            self.delete(id);
+        }
+    }
+
+    /// The kind whose template this is, if it is one.
+    fn template_of(&self, id: ObjId) -> Option<ObjKind> {
+        self.templates
+            .iter()
+            .find(|(_, t)| **t == id)
+            .map(|(k, _)| *k)
+    }
+
+    /// Give a new object what its kind's template set (TPL-3): every
+    /// property that differs from the kind's default, the script too, but
+    /// not the name, which `create` gives.
+    pub fn apply_template(&mut self, id: ObjId) {
+        let Some(kind) = self.get(id).map(|o| o.kind) else {
+            return;
+        };
+        let Some(template) = self.templates.get(&kind).copied() else {
+            return;
+        };
+        let Some(t) = self.get(template) else {
+            return;
+        };
+        let defaults: HashMap<String, String> = self
+            .kinds
+            .props(kind)
+            .iter()
+            .map(|d| (d.name.clone(), d.default.clone()))
+            .collect();
+        let changed: Vec<(String, Value)> = t
+            .props
+            .iter()
+            .filter(|(k, v)| {
+                k.as_str() != "name"
+                    && defaults
+                        .get(k.as_str())
+                        .map_or(!v.text().is_empty(), |d| v.text() != *d)
+            })
+            .map(|(k, v)| (k.clone(), v.clone()))
+            .collect();
+        if let Some(obj) = self.get_mut(id) {
+            for (k, v) in changed {
+                obj.props.insert(k, v);
+            }
+        }
+    }
+
     /// Make an object of `kind` with its prototype's default properties and
     /// add it to the end of its parent's children.
     pub fn create(&mut self, kind: ObjKind, name: &str, parent: Option<ObjId>) -> ObjId {
@@ -1001,6 +1137,9 @@ impl World {
     /// (OBJ-16).
     pub fn ref_string(&self, id: ObjId) -> Option<String> {
         let obj = self.get(id)?;
+        if let Some(kind) = self.template_of(id) {
+            return Some(template_text(kind));
+        }
         let kind = kind_name(obj.kind);
         if obj.kind == ObjKind::Stack {
             return Some(format!("{kind} id {}", obj.id));
@@ -1080,6 +1219,10 @@ impl World {
     /// reference does). An object with no name uses its abbreviated id.
     pub fn name_form(&self, id: ObjId, form: &str) -> Option<String> {
         let obj = self.get(id)?;
+        // A template is named as it is written, in every form (TPL-1).
+        if let Some(kind) = self.template_of(id) {
+            return Some(template_text(kind));
+        }
         // An instance of a scripted kind is named by it: `Counter "c1"`.
         let kind = obj.part.as_deref().unwrap_or(kind_name(obj.kind));
         let layer = self.layer_word(id);
@@ -1166,6 +1309,16 @@ impl World {
 
     pub fn lookup_ref(&self, text: &str) -> Result<ObjId, XtError> {
         let mut words: Vec<&str> = text.split_whitespace().collect();
+        // `the templateButton` (TPL-1), once a script has named it.
+        if let [the, word] = words[..] {
+            if let Some(kind) = template_kind(word).filter(|_| the.eq_ignore_ascii_case("the")) {
+                return self
+                    .templates
+                    .get(&kind)
+                    .copied()
+                    .ok_or_else(|| XtError::new(format!("No such object: {text}")));
+            }
+        }
         let is_id = |w: &str| w.eq_ignore_ascii_case("id");
         // `card field id 3`, as ids are given with HCAddressing (OBJ-31).
         let mut written_layer = None;
