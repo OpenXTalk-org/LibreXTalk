@@ -406,6 +406,13 @@ test("the Menubar stack's menus open stacks and the Tools palette", async () => 
   await menu("Tools", "Tools Palette");
   await h.run('put (item 2 of the effective rect of stack "Tools") && the height of stack "Tools" && the top of stack "Tour"');
   assert.equal(ui.out.at(-1), "25 104 -40");
+  // MNU-22: File > New Stack makes "Untitled 1", then "Untitled 2", each
+  // shown in a window and in front.
+  await menu("File", "New Stack");
+  await h.run("put the short name of the topStack && the visible of the topStack");
+  await menu("File", "New Stack");
+  await h.run("put the short name of the topStack");
+  assert.deepEqual(ui.out.slice(-2), ["Untitled 1 true", "Untitled 2"]);
   // IDE-1: Help > Dictionary shows the dictionary's page in a window.
   await menu("Help", "Dictionary");
   await h.run('put the short name of this stack && the url of browser "Page" of stack "Dictionary"');

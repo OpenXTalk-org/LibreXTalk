@@ -22,6 +22,7 @@ end openStack
 on menuPick pItem
   switch the short name of the target
     case "File"
+      if pItem is "New Stack" then newStack
       if pItem is "Open Stack..." then openStackFile
       if pItem is "Download Stack" then downloadStack false
       if pItem is "Download as Standalone" then downloadStack true
@@ -50,6 +51,16 @@ on menuPick pItem
   end switch
 end menuPick
 
+-- A new, empty stack in a window of its own, named as LiveCode names them:
+-- "Untitled 1", or the next number no open stack has (MNU-22).
+on newStack
+  put 1 into tNumber
+  repeat while there is a stack ("Untitled" && tNumber)
+    add 1 to tNumber
+  end repeat
+  create stack ("Untitled" && tNumber)
+end newStack
+
 on openStackFile
   answer file "Open which stack?"
   if it is empty then exit openStackFile
@@ -72,7 +83,7 @@ on downloadStack pStandalone
   if the result is not empty then answer the result
 end downloadStack
 </script>
-      <xt-button id="4" name="File" xt-style="menu" text="Open Stack...&#10;-&#10;Download Stack&#10;Download as Standalone"></xt-button>
+      <xt-button id="4" name="File" xt-style="menu" text="New Stack&#10;Open Stack...&#10;-&#10;Download Stack&#10;Download as Standalone"></xt-button>
       <xt-button id="5" name="Edit" xt-style="menu" text="Undo&#10;Redo"></xt-button>
       <xt-button id="6" name="Tools" xt-style="menu" text="Tools Palette&#10;Message Box&#10;-&#10;Browse&#10;Edit"></xt-button>
       <xt-button id="7" name="Help" xt-style="menu" text="Dictionary"></xt-button>
