@@ -2879,3 +2879,59 @@ set the loc of the templateButton to 10 + 5, 20
 put the loc of the templateButton"#);
     assert_eq!(out, ["1,2,3", "7,5", "1,2", "15,20"]);
 }
+
+#[test]
+fn the_lists_of_what_the_engine_knows_and_holds() {
+    // LST-1: commandNames, functionNames, propertyNames and the globals,
+    // as an IDE such as MetaCard reads them.
+    let out = run("global gOne, gTwo\n\
+         put the globals\n\
+         put \"doMenu\" is among the lines of the commandNames\n\
+         put \"if\" is among the lines of the commandNames\n\
+         put \"abs\" is among the lines of the functionNames\n\
+         put \"mouseH\" is among the lines of the functionNames\n\
+         put \"rect\" is among the lines of the propertyNames\n\
+         put line 1 of the commandNames\n\
+         put the commandNames = commandNames()");
+    assert_eq!(
+        out,
+        vec![
+            "gOne,gTwo",
+            "true",
+            "false",
+            "true",
+            "true",
+            "true",
+            "accept",
+            "true"
+        ]
+    );
+}
+
+#[test]
+fn the_main_stacks_the_windows_and_the_menubar() {
+    // LST-1: substacks aren't main stacks; windows are front to back; the
+    // menubar is the group in use, else empty.
+    let out = run("create stack \"Alpha\"\n\
+         create stack \"Beta\"\n\
+         set the mainstack of stack \"Beta\" to \"Alpha\"\n\
+         put \"Beta\" is among the lines of the mainStacks\n\
+         put \"Alpha\" is among the lines of the mainStacks\n\
+         put line 1 of the windows\n\
+         put \"[\" & the menubar & \"]\"\n\
+         create group \"Menus\"\n\
+         set the menubar of this stack to \"Menus\"\n\
+         put the menubar\n\
+         put the menubar of this stack");
+    assert_eq!(
+        out,
+        vec![
+            "false",
+            "true",
+            "Beta",
+            "[]",
+            "group \"Menus\" of card id 2 of stack \"Beta\"",
+            "Menus"
+        ]
+    );
+}

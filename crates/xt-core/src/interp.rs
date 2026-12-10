@@ -1071,6 +1071,9 @@ pub struct Interpreter {
     timers: Vec<Timer>,
     next_timer: u64,
     globals: HashMap<String, Value>,
+    /// Each global as it was first declared, by lowercase name, for `the
+    /// globals` (LST-1): the variable is found whatever its case.
+    global_names: HashMap<String, String>,
     /// Variables of loose statements, kept between loads so the prompt remembers them.
     main_locals: HashMap<String, Value>,
     /// Which of those were declared with `local`, so the handlers of loaded
@@ -1240,6 +1243,7 @@ impl Interpreter {
             timers: Vec::new(),
             next_timer: 1,
             globals: HashMap::new(),
+            global_names: HashMap::new(),
             main_locals: HashMap::new(),
             loose_locals: HashSet::new(),
             script_warnings: Vec::new(),
@@ -1636,6 +1640,85 @@ impl Interpreter {
                 // The kinds registered by an identifier (PRT-14), one a
                 // line: libreXTalk's loaded extensions, as OpenXTalk lists
                 // its widgets and libraries.
+                // What the engine knows and holds (LST-1), one per line,
+                // sorted, as an IDE's script editor and stack list read them.
+                "commandnames" | "functionnames" | "propertynames" => {
+                    let mut names: Vec<String> = match name.as_str() {
+                        "commandnames" => crate::names::commands()
+                            .iter()
+                            .map(|n| n.to_string())
+                            .collect(),
+                        "functionnames" => crate::names::builtin_functions()
+                            .iter()
+                            .chain(crate::names::engine_functions())
+                            .chain(crate::parser::CALL_FORMS)
+                            .map(|n| n.to_string())
+                            .chain(self.native_functions())
+                            // The library's own functions, leaving out its
+                            // helpers (`xt...`, the Message Box's).
+                            .chain(
+                                self.library
+                                    .iter()
+                                    .filter(|(k, h)| k.starts_with("function ") && !h.private)
+                                    .map(|(_, h)| h.name.clone())
+                                    .filter(|n| {
+                                        let l = n.to_lowercase();
+                                        !l.starts_with("xt") && !l.starts_with("messagebox")
+                                    }),
+                            )
+                            .collect(),
+                        _ => crate::names::properties(),
+                    };
+                    names.sort_by_key(|n| n.to_lowercase());
+                    names.dedup_by(|a, b| a.eq_ignore_ascii_case(b));
+                    self.push(names.join("\n"));
+                }
+                // The global variables declared so far, by commas, as in
+                // LiveCode.
+                "globals" => {
+                    let mut names: Vec<&String> = self.global_names.values().collect();
+                    names.sort_by_key(|n| n.to_lowercase());
+                    let names: Vec<&str> = names.iter().map(|n| n.as_str()).collect();
+                    self.push(names.join(","));
+                }
+                // Every stack in memory that is no other stack's substack,
+                // in the order they were made or loaded.
+                "mainstacks" => {
+                    let names: Vec<String> = self
+                        .world
+                        .stacks
+                        .iter()
+                        .filter(|s| self.world.mainstack(**s) == **s)
+                        .filter_map(|s| self.world.name_form(*s, "short name"))
+                        .collect();
+                    self.push(names.join("\n"));
+                }
+                // The open stacks' windows, front to back.
+                "windows" => {
+                    let names: Vec<String> = self
+                        .world
+                        .open
+                        .iter()
+                        .filter_map(|s| self.world.name_form(*s, "short name"))
+                        .collect();
+                    self.push(names.join("\n"));
+                }
+                // The group in use as the menu bar: the top stack's own,
+                // else the default menubar (MNU-16); empty when there is
+                // none.
+                "menubar" => {
+                    let own = self.world.top_stack().and_then(|s| {
+                        let card = self.world.shown_card(s)?;
+                        self.menubar_of(s, card)
+                    });
+                    let group = own.or(self
+                        .default_menubar
+                        .filter(|g| self.world.get(*g).is_some()));
+                    let text = group
+                        .and_then(|g| self.world.name_form(g, "long name"))
+                        .unwrap_or_default();
+                    self.push(text);
+                }
                 "loadedextensions" => {
                     let mut ids: Vec<String> = self
                         .world
@@ -2940,6 +3023,9 @@ impl Interpreter {
             Op::Global(name) => {
                 let key = name.to_lowercase();
                 self.frame_mut().globals.insert(key.clone());
+                self.global_names
+                    .entry(key.clone())
+                    .or_insert_with(|| name.to_string());
                 self.globals.entry(key).or_default();
             }
             Op::DeleteChunk { name, steps } => {
