@@ -2169,6 +2169,28 @@ impl Parser {
                     return self.parse_call_or_eval();
                 };
                 self.pos += 1;
+                // `split x by row`, `combine x with column` (DLM-2), as in
+                // OpenXTalk: by the rowDelimiter or columnDelimiter.
+                if (self.is_word("row") || self.is_word("column")) && self.is_line_end_at(1) {
+                    let column = self.is_word("column");
+                    self.pos += 1;
+                    let current = Box::new(target_to_expr(&target));
+                    let value = if word == "split" {
+                        Expr::SplitTable {
+                            text: current,
+                            column,
+                        }
+                    } else {
+                        Expr::CombineTable {
+                            array: current,
+                            column,
+                        }
+                    };
+                    return Ok(StmtKind::Put {
+                        value,
+                        target: Some((Placement::Into, target)),
+                    });
+                }
                 // Level 2 skips `and`, which separates the two delimiters.
                 let primary = Box::new(self.parse_binary(2)?);
                 let secondary = if self.is_word("and") {
@@ -5903,6 +5925,9 @@ impl Parser {
             name.as_str(),
             "result"
                 | "itemdelimiter"
+                | "linedelimiter"
+                | "columndelimiter"
+                | "rowdelimiter"
                 | "platform"
                 | "processor"
                 | "environment"
@@ -6090,7 +6115,7 @@ fn cell_chunk(a: Expr, b: Expr, of: Expr) -> Expr {
         kind: ChunkKind::Cell,
         sel: ChunkSel::At(Box::new(column)),
         of: Box::new(Expr::Chunk {
-            kind: ChunkKind::Line,
+            kind: ChunkKind::Row,
             sel: ChunkSel::At(Box::new(row)),
             of: Box::new(of),
         }),
@@ -6110,8 +6135,10 @@ fn chunk_kind_of(word: &str) -> Option<ChunkKind> {
         // LiveCode's trueWord also leaves out punctuation).
         "word" | "words" | "trueword" | "truewords" => Some(ChunkKind::Word),
         "item" | "items" => Some(ChunkKind::Item),
-        // A table's rows are its lines (TBL-6), as in MediaTalk.
-        "line" | "lines" | "row" | "rows" => Some(ChunkKind::Line),
+        "line" | "lines" => Some(ChunkKind::Line),
+        // A table's rows (TBL-6), as in MediaTalk: its lines, unless the
+        // rowDelimiter is set to something else (DLM-1).
+        "row" | "rows" => Some(ChunkKind::Row),
         // MediaTalk's `col` too (TBL-6).
         "column" | "columns" | "col" | "cols" => Some(ChunkKind::Column),
         _ => None,
@@ -6226,6 +6253,11 @@ fn is_identifier(word: &str) -> bool {
 fn property_synonym(name: &str) -> String {
     match name {
         "itemdel" => "itemdelimiter".to_string(),
+        // OpenXTalk's short forms (DLM-1): `lineDel` in its dictionary,
+        // `columnDel` and `rowDel` observed in OXT-Beyond (2026-12-10).
+        "linedel" => "linedelimiter".to_string(),
+        "columndel" => "columndelimiter".to_string(),
+        "rowdel" => "rowdelimiter".to_string(),
         // The selectedObject's other names (SEL-9), as LiveCode's are.
         "selobj" | "selectedgraphic" => "selectedobject".to_string(),
         "selobjs" => "selectedobjects".to_string(),

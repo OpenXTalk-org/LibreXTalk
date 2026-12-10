@@ -115,6 +115,17 @@ pub enum Expr {
         /// `as set`: each piece becomes a key whose value is `true` (ARR-12).
         as_set: bool,
     },
+    /// `split x by row` or `by column` (DLM-2): an array of the table's rows
+    /// or columns, by the rowDelimiter and columnDelimiter.
+    SplitTable {
+        text: Box<Expr>,
+        column: bool,
+    },
+    /// `combine x by row` or `by column` (DLM-2): the reverse.
+    CombineTable {
+        array: Box<Expr>,
+        column: bool,
+    },
     /// The new value of a `combine` (ARR-11): the reverse of `split`.
     Combine {
         array: Box<Expr>,
@@ -363,15 +374,19 @@ pub enum ChunkKind {
     Word,
     Item,
     Line,
+    /// A row of a table (TBL-6): split by the rowDelimiter (DLM-1), a
+    /// return unless set, so the same as a line by default.
+    Row,
     /// A byte (BIN-4): the same as a character in binary data, where every
     /// character is one byte.
     Byte,
     /// A word or symbol, as a script has them (CHK-17).
     Token,
-    /// One cell of a line of a table: the text between tabs (TBL-7). A
-    /// script names it with `cell a,b`, which is a cell of a line.
+    /// One cell of a row of a table: the text between columnDelimiters,
+    /// tabs unless set (TBL-7, DLM-1). A script names it with `cell a,b`,
+    /// which is a cell of a row.
     Cell,
-    /// A table's column (TBL-6): the same cell of every line, one a line.
+    /// A table's column (TBL-6): the same cell of every row, one a row.
     /// It isn't one run of the text, so reading, putting into, and deleting
     /// it go line by line.
     Column,

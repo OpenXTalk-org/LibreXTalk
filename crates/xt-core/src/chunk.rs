@@ -6,8 +6,9 @@
 //!
 //! Choices made here (see the spec's open questions):
 //! - A character is a Unicode scalar value, not a grapheme cluster (CHK-11).
-//! - Lines are separated by a line feed, items by the itemDelimiter, and
-//!   words by runs of whitespace.
+//! - Lines are separated by the lineDelimiter, items by the itemDelimiter,
+//!   a table's rows by the rowDelimiter and its cells by the
+//!   columnDelimiter (DLM-1), and words by runs of whitespace.
 //! - The empty string has no pieces at all.
 //! - Reading a chunk that does not exist gives empty, with a warning for
 //!   the host (CHK-15). Writing past the end of items or lines pads with
@@ -16,6 +17,42 @@
 
 use crate::ast::{ChunkKind, Ordinal, Placement};
 use crate::error::XtError;
+
+/// The delimiters chunks are split by (DLM-1): `the itemDelimiter`, `the
+/// lineDelimiter`, `the columnDelimiter`, and `the rowDelimiter`, as in
+/// OpenXTalk; columns and rows are the table's cells and rows.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Delims {
+    pub item: String,
+    pub line: String,
+    pub column: String,
+    pub row: String,
+}
+
+impl Default for Delims {
+    fn default() -> Self {
+        Delims {
+            item: ",".to_string(),
+            line: "\n".to_string(),
+            column: "\t".to_string(),
+            row: "\n".to_string(),
+        }
+    }
+}
+
+impl Delims {
+    /// The delimiter between pieces of this kind; none for characters,
+    /// words, bytes and tokens.
+    pub fn of(&self, kind: ChunkKind) -> Option<&str> {
+        match kind {
+            ChunkKind::Item => Some(&self.item),
+            ChunkKind::Line => Some(&self.line),
+            ChunkKind::Row => Some(&self.row),
+            ChunkKind::Cell | ChunkKind::Column => Some(&self.column),
+            _ => None,
+        }
+    }
+}
 
 /// Which piece or pieces to pick, with any index already evaluated.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -28,7 +65,7 @@ pub enum Selector {
 }
 
 /// The byte range of each piece of `text`.
-pub fn spans(text: &str, kind: ChunkKind, delim: &str) -> Vec<(usize, usize)> {
+pub fn spans(text: &str, kind: ChunkKind, delim: &Delims) -> Vec<(usize, usize)> {
     if text.is_empty() {
         return Vec::new();
     }
@@ -38,26 +75,29 @@ pub fn spans(text: &str, kind: ChunkKind, delim: &str) -> Vec<(usize, usize)> {
             .char_indices()
             .map(|(i, c)| (i, i + c.len_utf8()))
             .collect(),
-        ChunkKind::Line => split_spans(text, "\n"),
-        ChunkKind::Item => split_spans(text, delim),
+        ChunkKind::Line => split_spans(text, &delim.line),
+        ChunkKind::Row => split_spans(text, &delim.row),
+        ChunkKind::Item => split_spans(text, &delim.item),
         ChunkKind::Word => word_spans(text),
         ChunkKind::Token => token_spans(text),
-        // Cells are split by tabs (TBL-7). A column has no one span; the
-        // functions here that take one go line by line instead, and other
-        // callers see the cells of the whole text.
-        ChunkKind::Cell | ChunkKind::Column => split_spans(text, "\t"),
+        // Cells are split by the columnDelimiter, a tab unless set (TBL-7,
+        // DLM-1). A column has no one span; the functions here that take
+        // one go row by row instead, and other callers see the cells of
+        // the whole text.
+        ChunkKind::Cell | ChunkKind::Column => split_spans(text, &delim.column),
     }
 }
 
-/// The lines of `text` as a table has them (TBL-6): a return at the very
-/// end ends the last line rather than starting an empty one.
-fn table_lines(text: &str) -> Vec<&str> {
+/// The rows of `text` as a table has them (TBL-6), split by the
+/// rowDelimiter (DLM-1): one at the very end ends the last row rather than
+/// starting an empty one.
+fn table_lines<'t>(text: &'t str, delim: &Delims) -> Vec<&'t str> {
     if text.is_empty() {
         return Vec::new();
     }
-    text.strip_suffix('\n')
+    text.strip_suffix(delim.row.as_str())
         .unwrap_or(text)
-        .split('\n')
+        .split(delim.row.as_str())
         .collect()
 }
 
@@ -119,14 +159,10 @@ fn split_spans(text: &str, sep: &str) -> Vec<(usize, usize)> {
 
 /// Whether `text` ends with the delimiter of this kind, which ends its last
 /// piece (CHK-18).
-fn ends_with_delimiter(text: &str, kind: ChunkKind, delim: &str) -> bool {
-    let sep = match kind {
-        ChunkKind::Line => "\n",
-        ChunkKind::Item => delim,
-        ChunkKind::Cell | ChunkKind::Column => "\t",
-        _ => return false,
-    };
-    !sep.is_empty() && text.ends_with(sep)
+fn ends_with_delimiter(text: &str, kind: ChunkKind, delim: &Delims) -> bool {
+    delim
+        .of(kind)
+        .is_some_and(|sep| !sep.is_empty() && text.ends_with(sep))
 }
 
 fn word_spans(text: &str) -> Vec<(usize, usize)> {
@@ -148,13 +184,13 @@ fn word_spans(text: &str) -> Vec<(usize, usize)> {
 }
 
 /// How many pieces of this kind `text` has.
-pub fn count(text: &str, kind: ChunkKind, delim: &str) -> usize {
+pub fn count(text: &str, kind: ChunkKind, delim: &Delims) -> usize {
     if kind == ChunkKind::Byte {
         return crate::value::text_bytes(text).len();
     }
     // The widest line's cells (TBL-6).
     if kind == ChunkKind::Column {
-        return table_lines(text)
+        return table_lines(text, delim)
             .iter()
             .map(|l| spans(l, ChunkKind::Cell, delim).len())
             .max()
@@ -165,7 +201,7 @@ pub fn count(text: &str, kind: ChunkKind, delim: &str) -> usize {
 
 /// Every piece of `text` of this kind, in order: for a column (TBL-6), each
 /// column's text, one cell a line.
-pub fn pieces(text: &str, kind: ChunkKind, delim: &str) -> Vec<String> {
+pub fn pieces(text: &str, kind: ChunkKind, delim: &Delims) -> Vec<String> {
     if kind == ChunkKind::Column {
         return (1..=count(text, kind, delim) as i64)
             .map(|i| read(text, kind, delim, &Selector::Index(i), 0).0)
@@ -179,7 +215,7 @@ pub fn pieces(text: &str, kind: ChunkKind, delim: &str) -> Vec<String> {
 
 /// A column's selector as numbers (TBL-6): `last column`, `any column` and
 /// -1 count the table's columns (its widest line), not each line's cells.
-fn column_selector(text: &str, sel: &Selector, delim: &str, rand: u64) -> Selector {
+fn column_selector(text: &str, sel: &Selector, delim: &Delims, rand: u64) -> Selector {
     let (a, b) = resolve(sel, count(text, ChunkKind::Column, delim), rand);
     Selector::Range(a.max(1), b.max(1))
 }
@@ -232,7 +268,7 @@ fn resolve(sel: &Selector, n: usize, rand: u64) -> (i64, i64) {
 pub fn read(
     text: &str,
     kind: ChunkKind,
-    delim: &str,
+    delim: &Delims,
     sel: &Selector,
     rand: u64,
 ) -> (String, Option<String>) {
@@ -252,7 +288,7 @@ pub fn read(
     // any line has it.
     if kind == ChunkKind::Column {
         let sel = &column_selector(text, sel, delim, rand);
-        let lines = table_lines(text);
+        let lines = table_lines(text, delim);
         let mut missing = None;
         let mut found = false;
         let cells: Vec<String> = lines
@@ -269,7 +305,7 @@ pub fn read(
         } else {
             missing.map(|w| w.replace("cell", "column"))
         };
-        return (cells.join("\n"), warning);
+        return (cells.join(&delim.row), warning);
     }
     let sp = spans(text, kind, delim);
     let n = sp.len() as i64;
@@ -307,6 +343,7 @@ fn kind_name(kind: ChunkKind) -> &'static str {
         ChunkKind::Token => "token",
         ChunkKind::Item => "item",
         ChunkKind::Line => "line",
+        ChunkKind::Row => "row",
         ChunkKind::Cell => "cell",
         ChunkKind::Column => "column",
     }
@@ -317,7 +354,7 @@ fn kind_name(kind: ChunkKind) -> &'static str {
 fn locate(
     base: &str,
     kind: ChunkKind,
-    delim: &str,
+    delim: &Delims,
     sel: &Selector,
     rand: u64,
 ) -> Result<(String, usize, usize), XtError> {
@@ -349,12 +386,7 @@ fn locate(
         // Beyond the end. Items and lines grow by adding delimiters, so the
         // new text becomes piece `a`; characters, words, and bytes have no
         // empty pieces to add, so the text goes at the very end.
-        let pad_with = match kind {
-            ChunkKind::Item => Some(delim),
-            ChunkKind::Line => Some("\n"),
-            ChunkKind::Cell | ChunkKind::Column => Some("\t"),
-            _ => None,
-        };
+        let pad_with = delim.of(kind);
         let mut padded = base.to_string();
         if let Some(pad) = pad_with {
             let mut missing = if n == 0 { a - 1 } else { a - n as i64 };
@@ -389,7 +421,7 @@ fn locate(
 pub fn char_range(
     base: &str,
     path: &[(ChunkKind, Selector)],
-    delim: &str,
+    delim: &Delims,
     rand: u64,
 ) -> Option<(usize, usize)> {
     let (mut start, mut end) = (0usize, base.len());
@@ -418,7 +450,7 @@ pub fn put(
     path: &[(ChunkKind, Selector)],
     placement: Placement,
     value: &str,
-    delim: &str,
+    delim: &Delims,
     rand: u64,
 ) -> Result<String, XtError> {
     let Some((first, rest)) = path.split_first() else {
@@ -434,8 +466,11 @@ pub fn put(
     // value's get empty.
     if *kind == ChunkKind::Column {
         let sel = &column_selector(base, sel, delim, rand);
-        let mut lines: Vec<String> = table_lines(base).into_iter().map(String::from).collect();
-        let values = table_lines(value);
+        let mut lines: Vec<String> = table_lines(base, delim)
+            .into_iter()
+            .map(String::from)
+            .collect();
+        let values = table_lines(value, delim);
         if values.len() > lines.len() {
             lines.resize(values.len(), String::new());
         }
@@ -445,8 +480,12 @@ pub fn put(
             let v = values.get(k).copied().unwrap_or("");
             *line = put(line, &path, placement, v, delim, rand)?;
         }
-        let ends = if base.ends_with('\n') { "\n" } else { "" };
-        return Ok(format!("{}{ends}", lines.join("\n")));
+        let ends = if base.ends_with(delim.row.as_str()) {
+            delim.row.as_str()
+        } else {
+            ""
+        };
+        return Ok(format!("{}{ends}", lines.join(&delim.row)));
     }
     let (text, start, end) = locate(base, *kind, delim, sel, rand)?;
     let updated = put(&text[start..end], rest, placement, value, delim, rand)?;
@@ -459,7 +498,7 @@ pub fn put(
 fn removal_range(
     text: &str,
     kind: ChunkKind,
-    delim: &str,
+    delim: &Delims,
     sel: &Selector,
     rand: u64,
 ) -> Option<(usize, usize)> {
@@ -486,7 +525,7 @@ fn removal_range(
 
 /// Delete the chunk named by `path` from `base`. A chunk that does not exist
 /// is ignored. The path starts with the chunk nearest the variable.
-pub fn delete(base: &str, path: &[(ChunkKind, Selector)], delim: &str, rand: u64) -> String {
+pub fn delete(base: &str, path: &[(ChunkKind, Selector)], delim: &Delims, rand: u64) -> String {
     let Some((first, rest)) = path.split_first() else {
         return base.to_string();
     };
@@ -495,12 +534,16 @@ pub fn delete(base: &str, path: &[(ChunkKind, Selector)], delim: &str, rand: u64
     if *kind == ChunkKind::Column {
         let mut path = vec![(ChunkKind::Cell, column_selector(base, sel, delim, rand))];
         path.extend_from_slice(rest);
-        let lines: Vec<String> = table_lines(base)
+        let lines: Vec<String> = table_lines(base, delim)
             .into_iter()
             .map(|l| delete(l, &path, delim, rand))
             .collect();
-        let ends = if base.ends_with('\n') { "\n" } else { "" };
-        return format!("{}{ends}", lines.join("\n"));
+        let ends = if base.ends_with(delim.row.as_str()) {
+            delim.row.as_str()
+        } else {
+            ""
+        };
+        return format!("{}{ends}", lines.join(&delim.row));
     }
     if rest.is_empty() {
         return match removal_range(base, *kind, delim, sel, rand) {

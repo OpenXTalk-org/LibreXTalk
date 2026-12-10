@@ -91,6 +91,11 @@ Word operators are recognized only in operator position.
   Empty text has no chunks.
   Characters are Unicode code points.
 - `the itemDelimiter` is global, settable, may be several characters, must not be empty.
+- **The table delimiters (DLM-1, maintainer, 2026-12-10; from OXT-Beyond's dictionary and observed there the same day):** `the lineDelimiter` (`lineDel`, a return) splits lines; `the columnDelimiter` (`columnDel`, a tab) and `the rowDelimiter` (`rowDel`, a return) split a table's cells and rows: the `cell`, `column`, and `row` chunks follow them (`row` is its own chunk kind, the same as `line` until the two are set apart), as OpenXION's row and column chunks follow its delimiters (whose defaults, U+FFF1 and U+FFF0, aren't taken: OpenXTalk's come first).
+  Each is global and settable, any text but empty, as the itemDelimiter is; OpenXTalk resets them when the handler that set them ends, which libreXTalk doesn't yet (a later step for all four).
+  `columnDel` and `rowDel` work in OXT-Beyond though its dictionary doesn't list them; no new short forms were made (maintainer: use the names other xTalks have), so there is no `colDel`; MediaTalk's `colDelim` and `rowDelim` are a dataSheet's properties for importing data, which libreXTalk doesn't have, so they aren't mapped.
+  A field's own lines and cells (the page's table fields, cell editing, `the clickLine`) stay returns and tabs.
+- **split and combine by row and by column (DLM-2, 2026-12-10, as OXT-Beyond does, observed with the test's script):** `split x by|using|with row` makes an array of the rows; `by column`, element k is cell k of every row joined by the rowDelimiter; `combine` reverses them, taking numbered keys in number order (any other key is an error, as OpenXTalk allows only numbered keys there).
 
 **Handlers and calls**
 

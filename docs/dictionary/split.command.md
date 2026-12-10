@@ -4,8 +4,8 @@ type: command
 layer: engine
 status: built
 synonyms:
-rules: ARR-10, ARR-12
-compat: LiveCode
+rules: ARR-10, ARR-12, DLM-2
+compat: LiveCode, OpenXTalk
 platforms: all
 ---
 
@@ -19,11 +19,14 @@ Cuts text into an array: by one delimiter into a numbered list, or by two into k
 split <container> by | using | with <delimiter>
 split <container> by <delimiter> and <delimiter>
 split <container> by <delimiter> as set
+split <container> by | using | with row | column
 ```
 
 ## Description
 
 A delimiter at the very end makes no empty last element. With two delimiters, each piece is cut at its first second delimiter into a key and a value.
+
+`by row` and `by column` treat the text as a table, as in OpenXTalk (DLM-2): by row, each element is a row, split by [`the rowDelimiter`](rowDelimiter.property.md); by column, element k is the k-th cell of every row (cells split by [`the columnDelimiter`](columnDelimiter.property.md)), joined by the rowDelimiter. The keys are 1, 2, 3, and so on.
 
 ## Examples
 

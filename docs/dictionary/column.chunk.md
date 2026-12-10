@@ -4,7 +4,7 @@ type: chunk
 layer: engine
 status: built
 synonyms: columns, col, cols
-rules: TBL-6
+rules: TBL-6, DLM-1
 compat: MediaTalk
 platforms: all
 ---
@@ -30,7 +30,7 @@ The number of columns is the number of cells in the widest line, and `last colum
 
 Putting into a column goes line by line: line 1 of the value goes into row 1's cell, line 2 into row 2's, and so on. Rows are added when the value has more lines, short rows get tabs, and rows past the value's lines get an empty cell (with `before` or `after`, they are left alone). Deleting a column takes its cell, and one tab, from every line. `repeat for each column` walks the columns, and `is among the columns of` compares whole columns.
 
-A cell itself is [`cell`](cell.chunk.md). libreXTalk splits cells by tabs; OpenXTalk's `columnDelimiter` and `rowDelimiter` aren't built yet.
+A cell itself is [`cell`](cell.chunk.md). Cells are split by [`the columnDelimiter`](columnDelimiter.property.md), a tab unless set, and rows by [`the rowDelimiter`](rowDelimiter.property.md), a return unless set (DLM-1).
 
 ## Examples
 

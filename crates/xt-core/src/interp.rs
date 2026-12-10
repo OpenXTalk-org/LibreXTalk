@@ -1145,7 +1145,9 @@ pub struct Interpreter {
     /// `the result`
     result: Value,
     /// `the itemDelimiter`
-    item_delimiter: String,
+    /// `the itemDelimiter`, `the lineDelimiter`, `the columnDelimiter`, and
+    /// `the rowDelimiter` (DLM-1).
+    delims: chunk::Delims,
     /// `the twelveHourTime` (DAT-1): 3:05 PM, or 15:05 when false.
     twelve_hour: bool,
     /// `the lockScreen` (SCR-1): released when the script finishes.
@@ -1313,7 +1315,7 @@ impl Interpreter {
             script_warnings: Vec::new(),
             frames: Vec::new(),
             result: Value::default(),
-            item_delimiter: ",".to_string(),
+            delims: chunk::Delims::default(),
             twelve_hour: true,
             lock_screen: false,
             files: Vec::new(),
@@ -1671,10 +1673,10 @@ impl Interpreter {
                     let v = self.result.clone();
                     self.push(v);
                 }
-                "itemdelimiter" => {
-                    let v = self.item_delimiter.clone();
-                    self.push(v);
-                }
+                "itemdelimiter" => self.push(self.delims.item.clone()),
+                "linedelimiter" => self.push(self.delims.line.clone()),
+                "columndelimiter" => self.push(self.delims.column.clone()),
+                "rowdelimiter" => self.push(self.delims.row.clone()),
                 "twelvehourtime" => self.push(bool_text(self.twelve_hour)),
                 "lockscreen" => self.push(bool_text(self.lock_screen)),
                 "lockmessages" => self.push(bool_text(self.lock_messages)),
@@ -2170,12 +2172,18 @@ impl Interpreter {
                     Some(start) => self.find_handler(start, &key, None),
                     None => self.loose_or_library(&key),
                 };
-                if name == "itemdelimiter" {
+                if let Some(word) = delimiter_word(&name) {
+                    // DLM-1: any text but empty, as the itemDelimiter.
                     let v = value.into_text();
                     if v.is_empty() {
-                        return Err(XtError::new("The itemDelimiter can't be empty"));
+                        return Err(XtError::new(format!("The {word} can't be empty")));
                     }
-                    self.item_delimiter = v;
+                    match name.as_str() {
+                        "itemdelimiter" => self.delims.item = v,
+                        "linedelimiter" => self.delims.line = v,
+                        "columndelimiter" => self.delims.column = v,
+                        _ => self.delims.row = v,
+                    }
                 } else if name == "userlevel" {
                     self.set_user_level(value.text(), host)?;
                 } else if name == "defaultstack" {
@@ -2389,8 +2397,7 @@ impl Interpreter {
                 let selector = self.pop_selector(shape)?;
                 let text = self.pop()?;
                 let rand = self.next_random();
-                let (out, warning) =
-                    chunk::read(&text, kind, &self.item_delimiter, &selector, rand);
+                let (out, warning) = chunk::read(&text, kind, &self.delims, &selector, rand);
                 if let Some(message) = warning {
                     self.warn(message, host);
                 }
@@ -2436,7 +2443,7 @@ impl Interpreter {
             }
             Op::Count(kind) => {
                 let text = self.pop()?;
-                let n = chunk::count(&text, kind, &self.item_delimiter);
+                let n = chunk::count(&text, kind, &self.delims);
                 self.push(n.to_string());
             }
             Op::PutChunk {
@@ -2455,8 +2462,7 @@ impl Interpreter {
                 let rand = self.next_random();
                 let path: Vec<(ChunkKind, Selector)> =
                     steps.iter().map(|(kind, _)| *kind).zip(selectors).collect();
-                let updated =
-                    chunk::put(&base, &path, placement, &value, &self.item_delimiter, rand)?;
+                let updated = chunk::put(&base, &path, placement, &value, &self.delims, rand)?;
                 self.write_var(&name, updated);
             }
             Op::Store(name) => {
@@ -2537,6 +2543,24 @@ impl Interpreter {
                     array = set;
                 }
                 self.push(array);
+            }
+            Op::SplitTable { column } => {
+                let text = self.pop()?;
+                let kind = if column {
+                    ChunkKind::Column
+                } else {
+                    ChunkKind::Row
+                };
+                let pieces = chunk::pieces(&text, kind, &self.delims);
+                self.push(Array::from_list(pieces.into_iter().map(Value::from)));
+            }
+            Op::CombineTable { column } => {
+                let value = self.pop_value()?;
+                let combined = match value.as_array() {
+                    Some(array) => Value::from(combine_table(array, column, &self.delims)?),
+                    None => value,
+                };
+                self.push(combined);
             }
             Op::Combine { secondary } => {
                 let second = if secondary { Some(self.pop()?) } else { None };
@@ -2909,11 +2933,13 @@ impl Interpreter {
                 let want = folded(&needle, case).into_owned();
                 let is = |p: &str| *folded(p, case) == *want;
                 let found = match kind {
-                    ChunkKind::Item => haystack.split(self.item_delimiter.as_str()).any(is),
-                    ChunkKind::Line => haystack.split('\n').any(is),
                     ChunkKind::Word => haystack.split_whitespace().any(is),
-                    ChunkKind::Cell => haystack.split('\t').any(is),
-                    ChunkKind::Column => chunk::pieces(&haystack, kind, &self.item_delimiter)
+                    // The pieces as chunks see them (CHK-18, DLM-1).
+                    ChunkKind::Item
+                    | ChunkKind::Line
+                    | ChunkKind::Row
+                    | ChunkKind::Cell
+                    | ChunkKind::Column => chunk::pieces(&haystack, kind, &self.delims)
                         .iter()
                         .any(|p| is(p)),
                     _ => haystack.chars().any(|c| is(&c.to_string())),
@@ -3030,7 +3056,7 @@ impl Interpreter {
             }
             Op::SortSplit { kind, pieces } => {
                 let text = self.pop()?;
-                let list: Vec<Value> = chunk::pieces(&text, kind, &self.item_delimiter)
+                let list: Vec<Value> = chunk::pieces(&text, kind, &self.delims)
                     .into_iter()
                     .map(Value::from)
                     .collect();
@@ -3067,10 +3093,7 @@ impl Interpreter {
                 };
                 let case = self.frame_mut().text_rules.case_sensitive;
                 let sorted = sort_pieces(items, &sort_keys, by, descending, case)?;
-                let delimiter = match kind {
-                    ChunkKind::Item => self.item_delimiter.clone(),
-                    _ => "\n".to_string(),
-                };
+                let delimiter = self.delims.of(kind).unwrap_or("\n").to_string();
                 self.push(sorted.join(&delimiter));
             }
             Op::IsType { check, negate } => {
@@ -3091,12 +3114,10 @@ impl Interpreter {
                 let list: Vec<Value> = match (what, source.as_array()) {
                     // The pieces of the text, taken once, so changing the
                     // text inside the loop does not change the walk (CTL-8).
-                    (EachWhat::Chunk(kind), _) => {
-                        chunk::pieces(source.text(), kind, &self.item_delimiter)
-                            .into_iter()
-                            .map(Value::from)
-                            .collect()
-                    }
+                    (EachWhat::Chunk(kind), _) => chunk::pieces(source.text(), kind, &self.delims)
+                        .into_iter()
+                        .map(Value::from)
+                        .collect(),
                     (_, Some(a)) => a.keys().map(Value::from).collect(),
                     (_, None) => Vec::new(),
                 };
@@ -3157,7 +3178,7 @@ impl Interpreter {
                 let rand = self.next_random();
                 let path: Vec<(ChunkKind, Selector)> =
                     steps.iter().map(|(kind, _)| *kind).zip(selectors).collect();
-                let updated = chunk::delete(&base, &path, &self.item_delimiter, rand);
+                let updated = chunk::delete(&base, &path, &self.delims, rand);
                 self.write_var(&name, updated);
             }
             Op::TryBegin { catch_at, var } => {
@@ -4139,7 +4160,7 @@ impl Interpreter {
                             Some(t) => to_index(&t)?,
                             None => from,
                         };
-                        let spans = chunk::spans(&text, kind, &self.item_delimiter);
+                        let spans = chunk::spans(&text, kind, &self.delims);
                         // A negative number counts from the end (CHK-12).
                         let n = spans.len() as i64;
                         let pick = |i: i64| {
@@ -4309,11 +4330,7 @@ impl Interpreter {
                     ));
                 }
                 let case = self.frame_mut().text_rules.case_sensitive;
-                let delim = if kind == ChunkKind::Item {
-                    self.item_delimiter.clone()
-                } else {
-                    "\n".to_string()
-                };
+                let delim = self.delims.of(kind).unwrap_or("\n").to_string();
                 let kept: Vec<&str> = text
                     .split(delim.as_str())
                     .filter(|piece| wildcard_match(&pattern, piece, case) == keep)
@@ -4360,7 +4377,9 @@ impl Interpreter {
                     let id = self.world.lookup_ref(&field)?;
                     self.require_text(id)?;
                     let old = self.world.get_prop(id, "text")?;
-                    value = chunk::put(&old, &[(kind, sel)], placement, &value, ",", 0)?;
+                    // The field's own line, as the clickLine counts it.
+                    let field_delims = chunk::Delims::default();
+                    value = chunk::put(&old, &[(kind, sel)], placement, &value, &field_delims, 0)?;
                     placement = Placement::Into;
                     text = field;
                 }
@@ -4543,7 +4562,7 @@ impl Interpreter {
         let path: Vec<(ChunkKind, Selector)> =
             steps.iter().map(|(kind, _)| *kind).zip(selectors).collect();
         let rand = self.next_random();
-        Ok(chunk::char_range(&text, &path, &self.item_delimiter, rand).map(|(a, b)| (field, a, b)))
+        Ok(chunk::char_range(&text, &path, &self.delims, rand).map(|(a, b)| (field, a, b)))
     }
 
     /// Select characters `a` to `b` of a field, or only the place before
@@ -4794,7 +4813,7 @@ impl Interpreter {
                         args: &handler_args,
                         rand,
                         now: host.now(),
-                        item_delimiter: &self.item_delimiter,
+                        delims: &self.delims,
                         number_format: &number_format,
                         text_rules,
                     };
@@ -7218,12 +7237,15 @@ impl Interpreter {
             (ChunkKind::Line, chunk::Selector::Index(row as i64)),
             (ChunkKind::Cell, chunk::Selector::Index(column as i64)),
         ];
-        let (now, _) = chunk::read(&old, ChunkKind::Line, ",", &path[0].1, 0);
-        let (now, _) = chunk::read(&now, ChunkKind::Cell, ",", &path[1].1, 0);
+        // A table field's own rows and cells are returns and tabs, whatever
+        // a script set the delimiters to (DLM-1).
+        let field_delims = chunk::Delims::default();
+        let (now, _) = chunk::read(&old, ChunkKind::Line, &field_delims, &path[0].1, 0);
+        let (now, _) = chunk::read(&now, ChunkKind::Cell, &field_delims, &path[1].1, 0);
         if now == text {
             return Ok(false);
         }
-        let new = chunk::put(&old, &path, Placement::Into, &text, ",", 0)?;
+        let new = chunk::put(&old, &path, Placement::Into, &text, &field_delims, 0)?;
         self.world.set_prop(field, "text", &new)?;
         self.send_event_with(reference, "closeCell", args)?;
         Ok(true)
@@ -10114,6 +10136,54 @@ fn combine_array(array: &Array, primary: &str, secondary: Option<&str>) -> Resul
         })
         .collect();
     Ok(parts.join(primary))
+}
+
+/// The name of a delimiter property, as an error message writes it (DLM-1).
+fn delimiter_word(name: &str) -> Option<&'static str> {
+    Some(match name {
+        "itemdelimiter" => "itemDelimiter",
+        "linedelimiter" => "lineDelimiter",
+        "columndelimiter" => "columnDelimiter",
+        "rowdelimiter" => "rowDelimiter",
+        _ => return None,
+    })
+}
+
+/// `combine ... by row|column` (DLM-2), as in OpenXTalk, which allows only
+/// numbered keys: the elements in number order. By row they are the rows,
+/// joined by the rowDelimiter; by column each is a column, its cells one a
+/// row, and row k of the table is cell k of every column, joined by the
+/// columnDelimiter.
+fn combine_table(array: &Array, column: bool, d: &chunk::Delims) -> Result<String, XtError> {
+    let mut keyed = Vec::new();
+    for (key, value) in array.iter() {
+        let Ok(n) = key.trim().parse::<i64>() else {
+            return Err(XtError::new(
+                "combine by row or column needs an array whose keys are numbers",
+            ));
+        };
+        keyed.push((n, value.text().to_string()));
+    }
+    keyed.sort_by_key(|(n, _)| *n);
+    if !column {
+        let rows: Vec<String> = keyed.into_iter().map(|(_, v)| v).collect();
+        return Ok(rows.join(&d.row));
+    }
+    let columns: Vec<Vec<String>> = keyed
+        .iter()
+        .map(|(_, v)| chunk::pieces(v, ChunkKind::Row, d))
+        .collect();
+    let height = columns.iter().map(Vec::len).max().unwrap_or(0);
+    let rows: Vec<String> = (0..height)
+        .map(|r| {
+            columns
+                .iter()
+                .map(|c| c.get(r).map(String::as_str).unwrap_or(""))
+                .collect::<Vec<_>>()
+                .join(&d.column)
+        })
+        .collect();
+    Ok(rows.join(&d.row))
 }
 
 fn bool_text(b: bool) -> String {
