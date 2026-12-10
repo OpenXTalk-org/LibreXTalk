@@ -5624,6 +5624,15 @@ impl Parser {
         // `the working screenRect`, also `the effective working screenRects`
         // (WIN-4): effective leaves out a phone's keyboard, which no host has.
         let at = usize::from(self.is_word("effective"));
+        // `the effective screenRect`: the same as the screenRect here.
+        if at == 1 {
+            for which in ["screenrect", "screenrects"] {
+                if self.is_word_at(1, which) {
+                    self.pos += 2;
+                    return Ok(Expr::The(which.to_string()));
+                }
+            }
+        }
         if self.is_word_at(at, "working") {
             for which in ["screenrect", "screenrects"] {
                 if self.is_word_at(at + 1, which) {
@@ -5806,6 +5815,11 @@ impl Parser {
                 | "screenpixelscale"
                 | "screenpixelscales"
                 | "screenloc"
+                | "screendepth"
+                | "screencolors"
+                | "screentype"
+                | "screenname"
+                | "screenvendor"
                 | "pendingmessages"
                 | "colornames"
                 | "twelvehourtime"
@@ -6102,6 +6116,11 @@ pub const COMMAND_NAMES: &[&str] = &[
 /// `mouseH()` as `the mouseH` (EXP-12), as in LiveCode. Only functions:
 /// a property such as the lockScreen has no call form.
 pub(crate) const CALL_FORMS: &[&str] = &[
+    "screendepth",
+    "screencolors",
+    "screentype",
+    "screenname",
+    "screenvendor",
     "commandnames",
     "functionnames",
     "propertynames",

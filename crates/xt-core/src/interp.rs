@@ -290,6 +290,28 @@ pub trait Host {
     /// `the screenPixelScales` (WIN-31): one number a line, in the order of
     /// the screenRects (2 on most Retina and HiDPI screens). The default
     /// says 1 for each screen there is, so nothing where there is none.
+    /// The main screen's bits per pixel, for `the screenDepth` (SCN-1): 0
+    /// where there is no screen, as LiveCode gives on the command line.
+    /// The default says 32, what desktop screens use today, when there is
+    /// one.
+    fn screen_depth(&self) -> u32 {
+        if self.screen_rects(false).trim().is_empty() {
+            0
+        } else {
+            32
+        }
+    }
+
+    /// `the screenName` and `the screenVendor` (SCN-1): the display's name
+    /// and who made the windowing system ("local Mac" and "Mac OS" on a
+    /// Mac, the DISPLAY on X11), or empty.
+    fn screen_name(&self) -> String {
+        String::new()
+    }
+    fn screen_vendor(&self) -> String {
+        String::new()
+    }
+
     fn screen_pixel_scales(&self) -> String {
         self.screen_rects(false)
             .lines()
@@ -2008,6 +2030,24 @@ impl Interpreter {
                     self.push(v);
                 }
                 // WIN-31: each screen's, and the main screen's.
+                // The main screen's color (SCN-1), as LiveCode reports it.
+                "screendepth" => self.push(host.screen_depth().to_string()),
+                "screencolors" => {
+                    let depth = host.screen_depth().min(63);
+                    self.push((1u64 << depth).to_string());
+                }
+                "screentype" => {
+                    let kind = match host.screen_depth() {
+                        0 => "",
+                        1 => "StaticGray",
+                        2..=8 => "PseudoColor",
+                        9..=16 => "TrueColor",
+                        _ => "DirectColor",
+                    };
+                    self.push(kind.to_string());
+                }
+                "screenname" => self.push(host.screen_name()),
+                "screenvendor" => self.push(host.screen_vendor()),
                 "screenpixelscales" => {
                     let v = host.screen_pixel_scales();
                     self.push(v);
@@ -3364,6 +3404,15 @@ impl Interpreter {
             Op::GetProp(name) => {
                 let text = self.pop()?;
                 let id = self.world.lookup_ref(&text)?;
+                // `the screen of <stack>` (SCN-3): the line of the
+                // screenRects its window's center is on.
+                if name.eq_ignore_ascii_case("screen")
+                    && self.world.get(id).is_some_and(|o| o.kind == ObjKind::Stack)
+                {
+                    let v = self.screen_of(id, host);
+                    self.push(v);
+                    return Ok(Flow::Continue);
+                }
                 // The selection when it is in this field, else empty (SEL-4).
                 if let Some(what) = ["text", "chunk", "line"]
                     .into_iter()
@@ -5212,7 +5261,6 @@ impl Interpreter {
             .map(|h| (None, Rc::clone(h)))
     }
 
-    /// The names of the standard library's handlers, sorted (LIB-1).
     /// The program is starting (STU-1), as a standalone or a stack run from
     /// the command line: the next stack opened gets `startup`, sent to the
     /// card it opens on before `preOpenStack`, as in LiveCode. Stacks opened
@@ -5221,6 +5269,43 @@ impl Interpreter {
         self.starting_up = true;
     }
 
+    /// Which screen a stack is on (SCN-3): the line of the screenRects that
+    /// holds its window's center, else the screen nearest it; empty where
+    /// there are no screens.
+    fn screen_of(&self, stack: ObjId, host: &dyn Host) -> String {
+        let rects: Vec<Vec<f64>> = host
+            .screen_rects(false)
+            .lines()
+            .map(|l| l.split(',').filter_map(|n| n.trim().parse().ok()).collect())
+            .filter(|r: &Vec<f64>| r.len() == 4)
+            .collect();
+        if rects.is_empty() {
+            return String::new();
+        }
+        let rect: Vec<f64> = self
+            .world
+            .get_prop(stack, "rect")
+            .unwrap_or_default()
+            .split(',')
+            .filter_map(|n| n.trim().parse().ok())
+            .collect();
+        let (x, y) = match rect[..] {
+            [l, t, r, b] => ((l + r) / 2.0, (t + b) / 2.0),
+            _ => return "1".to_string(),
+        };
+        // How far the point is outside a screen: 0 inside it.
+        let away = |r: &[f64]| {
+            let dx = (r[0] - x).max(0.0).max(x - r[2]);
+            let dy = (r[1] - y).max(0.0).max(y - r[3]);
+            dx * dx + dy * dy
+        };
+        let best = (0..rects.len())
+            .min_by(|a, b| away(&rects[*a]).total_cmp(&away(&rects[*b])))
+            .unwrap_or(0);
+        (best + 1).to_string()
+    }
+
+    /// The names of the standard library's handlers, sorted (LIB-1).
     pub fn library_handlers(&self) -> Vec<String> {
         let mut names: Vec<String> = self.library.values().map(|h| h.name.clone()).collect();
         names.sort_by_key(|n| n.to_lowercase());
@@ -10143,6 +10228,10 @@ const IDE_SETTINGS: &[(&str, &str, SettingCheck)] = &[
     ("showInvisibles", "false", SettingCheck::Boolean),
     ("backdrop", "none", SettingCheck::Backdrop),
     ("hideBackdrop", "false", SettingCheck::Boolean),
+    // How the screen is drawn (SCN-2): remembered; the backend decides.
+    ("screenGamma", "2.2", SettingCheck::Size),
+    ("screenNoPixmaps", "false", SettingCheck::Boolean),
+    ("screenSharedMemory", "false", SettingCheck::Boolean),
     (
         "stackFileVersion",
         "8.1",
