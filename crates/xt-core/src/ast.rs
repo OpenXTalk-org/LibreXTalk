@@ -368,7 +368,20 @@ pub enum ChunkKind {
     Byte,
     /// A word or symbol, as a script has them (CHK-17).
     Token,
+    /// One cell of a line of a table: the text between tabs (TBL-7). A
+    /// script names it with `cell a,b`, which is a cell of a line.
+    Cell,
+    /// A table's column (TBL-6): the same cell of every line, one a line.
+    /// It isn't one run of the text, so reading, putting into, and deleting
+    /// it go line by line.
+    Column,
 }
+
+/// The name of an expression that chooses between two values: `args` are
+/// the condition, the value when true, and the value when false. It has a
+/// space, so no script can call it; the parser makes it for `cell a,b`,
+/// whose order depends on the field (TBL-8).
+pub const CHOOSE: &str = "choose between";
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Ordinal {

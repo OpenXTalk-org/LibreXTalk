@@ -2884,6 +2884,10 @@ impl Interpreter {
                     ChunkKind::Item => haystack.split(self.item_delimiter.as_str()).any(is),
                     ChunkKind::Line => haystack.split('\n').any(is),
                     ChunkKind::Word => haystack.split_whitespace().any(is),
+                    ChunkKind::Cell => haystack.split('\t').any(is),
+                    ChunkKind::Column => chunk::pieces(&haystack, kind, &self.item_delimiter)
+                        .iter()
+                        .any(|p| is(p)),
                     _ => haystack.chars().any(|c| is(&c.to_string())),
                 };
                 self.push(bool_str(found != negate));
@@ -2998,9 +3002,9 @@ impl Interpreter {
             }
             Op::SortSplit { kind, pieces } => {
                 let text = self.pop()?;
-                let list: Vec<Value> = chunk::spans(&text, kind, &self.item_delimiter)
+                let list: Vec<Value> = chunk::pieces(&text, kind, &self.item_delimiter)
                     .into_iter()
-                    .map(|(a, b)| Value::from(&text[a..b]))
+                    .map(Value::from)
                     .collect();
                 self.write_var(&pieces, Array::from_list(list));
             }
@@ -3060,10 +3064,9 @@ impl Interpreter {
                     // The pieces of the text, taken once, so changing the
                     // text inside the loop does not change the walk (CTL-8).
                     (EachWhat::Chunk(kind), _) => {
-                        let text = source.text();
-                        chunk::spans(text, kind, &self.item_delimiter)
+                        chunk::pieces(source.text(), kind, &self.item_delimiter)
                             .into_iter()
-                            .map(|(a, b)| Value::from(&text[a..b]))
+                            .map(Value::from)
                             .collect()
                     }
                     (_, Some(a)) => a.keys().map(Value::from).collect(),

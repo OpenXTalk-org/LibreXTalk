@@ -2007,6 +2007,19 @@ impl Compiler {
             {
                 self.emit(Op::The(name.to_lowercase()));
             }
+            // One of two values (TBL-8): the condition, then a jump past
+            // the value it doesn't take.
+            Expr::Call { name, args } if name == CHOOSE && args.len() == 3 => {
+                self.expr(&args[0]);
+                let to_no = self.emit(Op::JumpIfFalse(0));
+                self.expr(&args[1]);
+                let to_end = self.emit(Op::Jump(0));
+                let here = self.here();
+                self.patch(to_no, here);
+                self.expr(&args[2]);
+                let here = self.here();
+                self.patch(to_end, here);
+            }
             Expr::Call { name, args }
                 if name.eq_ignore_ascii_case("binarydecode")
                     && args.len() >= 3

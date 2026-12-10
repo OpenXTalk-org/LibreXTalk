@@ -42,7 +42,23 @@ pub fn spans(text: &str, kind: ChunkKind, delim: &str) -> Vec<(usize, usize)> {
         ChunkKind::Item => split_spans(text, delim),
         ChunkKind::Word => word_spans(text),
         ChunkKind::Token => token_spans(text),
+        // Cells are split by tabs (TBL-7). A column has no one span; the
+        // functions here that take one go line by line instead, and other
+        // callers see the cells of the whole text.
+        ChunkKind::Cell | ChunkKind::Column => split_spans(text, "\t"),
     }
+}
+
+/// The lines of `text` as a table has them (TBL-6): a return at the very
+/// end ends the last line rather than starting an empty one.
+fn table_lines(text: &str) -> Vec<&str> {
+    if text.is_empty() {
+        return Vec::new();
+    }
+    text.strip_suffix('\n')
+        .unwrap_or(text)
+        .split('\n')
+        .collect()
 }
 
 /// The tokens of a line of script (CHK-17), as observed in OpenXTalk: words,
@@ -118,7 +134,36 @@ pub fn count(text: &str, kind: ChunkKind, delim: &str) -> usize {
     if kind == ChunkKind::Byte {
         return crate::value::text_bytes(text).len();
     }
+    // The widest line's cells (TBL-6).
+    if kind == ChunkKind::Column {
+        return table_lines(text)
+            .iter()
+            .map(|l| spans(l, ChunkKind::Cell, delim).len())
+            .max()
+            .unwrap_or(0);
+    }
     spans(text, kind, delim).len()
+}
+
+/// Every piece of `text` of this kind, in order: for a column (TBL-6), each
+/// column's text, one cell a line.
+pub fn pieces(text: &str, kind: ChunkKind, delim: &str) -> Vec<String> {
+    if kind == ChunkKind::Column {
+        return (1..=count(text, kind, delim) as i64)
+            .map(|i| read(text, kind, delim, &Selector::Index(i), 0).0)
+            .collect();
+    }
+    spans(text, kind, delim)
+        .into_iter()
+        .map(|(a, b)| text[a..b].to_string())
+        .collect()
+}
+
+/// A column's selector as numbers (TBL-6): `last column`, `any column` and
+/// -1 count the table's columns (its widest line), not each line's cells.
+fn column_selector(text: &str, sel: &Selector, delim: &str, rand: u64) -> Selector {
+    let (a, b) = resolve(sel, count(text, ChunkKind::Column, delim), rand);
+    Selector::Range(a.max(1), b.max(1))
 }
 
 /// Is every character of `text` one byte (0 to 255), as in binary data?
@@ -185,6 +230,29 @@ pub fn read(
         let piece = crate::value::latin1_text(&bytes[(a - 1) as usize..b as usize]);
         return (piece, None);
     }
+    // A column (TBL-6): that cell of each line, one a line; it exists if
+    // any line has it.
+    if kind == ChunkKind::Column {
+        let sel = &column_selector(text, sel, delim, rand);
+        let lines = table_lines(text);
+        let mut missing = None;
+        let mut found = false;
+        let cells: Vec<String> = lines
+            .iter()
+            .map(|l| {
+                let (cell, warning) = read(l, ChunkKind::Cell, delim, sel, rand);
+                found |= warning.is_none();
+                missing = missing.take().or(warning);
+                cell
+            })
+            .collect();
+        let warning = if found || lines.is_empty() && missing.is_none() {
+            None
+        } else {
+            missing.map(|w| w.replace("cell", "column"))
+        };
+        return (cells.join("\n"), warning);
+    }
     let sp = spans(text, kind, delim);
     let n = sp.len() as i64;
     let (a, b) = resolve(sel, sp.len(), rand);
@@ -221,6 +289,8 @@ fn kind_name(kind: ChunkKind) -> &'static str {
         ChunkKind::Token => "token",
         ChunkKind::Item => "item",
         ChunkKind::Line => "line",
+        ChunkKind::Cell => "cell",
+        ChunkKind::Column => "column",
     }
 }
 
@@ -264,6 +334,7 @@ fn locate(
         let pad_with = match kind {
             ChunkKind::Item => Some(delim),
             ChunkKind::Line => Some("\n"),
+            ChunkKind::Cell | ChunkKind::Column => Some("\t"),
             _ => None,
         };
         let mut padded = base.to_string();
@@ -336,6 +407,25 @@ pub fn put(
         });
     };
     let (kind, sel) = first;
+    // A column (TBL-6): line k of the value goes in that cell of line k;
+    // lines are added for a longer value, and the cells of lines past the
+    // value's get empty.
+    if *kind == ChunkKind::Column {
+        let sel = &column_selector(base, sel, delim, rand);
+        let mut lines: Vec<String> = table_lines(base).into_iter().map(String::from).collect();
+        let values = table_lines(value);
+        if values.len() > lines.len() {
+            lines.resize(values.len(), String::new());
+        }
+        let mut path = vec![(ChunkKind::Cell, *sel)];
+        path.extend_from_slice(rest);
+        for (k, line) in lines.iter_mut().enumerate() {
+            let v = values.get(k).copied().unwrap_or("");
+            *line = put(line, &path, placement, v, delim, rand)?;
+        }
+        let ends = if base.ends_with('\n') { "\n" } else { "" };
+        return Ok(format!("{}{ends}", lines.join("\n")));
+    }
     let (text, start, end) = locate(base, *kind, delim, sel, rand)?;
     let updated = put(&text[start..end], rest, placement, value, delim, rand)?;
     Ok(format!("{}{}{}", &text[..start], updated, &text[end..]))
@@ -379,6 +469,17 @@ pub fn delete(base: &str, path: &[(ChunkKind, Selector)], delim: &str, rand: u64
         return base.to_string();
     };
     let (kind, sel) = first;
+    // A column (TBL-6): that cell, and its tab, from every line.
+    if *kind == ChunkKind::Column {
+        let mut path = vec![(ChunkKind::Cell, column_selector(base, sel, delim, rand))];
+        path.extend_from_slice(rest);
+        let lines: Vec<String> = table_lines(base)
+            .into_iter()
+            .map(|l| delete(l, &path, delim, rand))
+            .collect();
+        let ends = if base.ends_with('\n') { "\n" } else { "" };
+        return format!("{}{ends}", lines.join("\n"));
+    }
     if rest.is_empty() {
         return match removal_range(base, *kind, delim, sel, rand) {
             Some((s, e)) => format!("{}{}", &base[..s], &base[e..]),

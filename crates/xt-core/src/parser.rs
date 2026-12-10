@@ -5435,6 +5435,26 @@ impl Parser {
             self.pos += 2;
             return self.parse_count().map(Some);
         }
+        // `cell a,b of x` (TBL-8): a cell of a line. In a field whose
+        // mediaTalkAddressing is true, a is the row, as in MediaTalk;
+        // otherwise a is the column, as OpenXTalk names a table's cells.
+        if self.is_word("cell") {
+            let start = self.pos;
+            self.pos += 1;
+            if let Ok(a) = self.parse_expr() {
+                if self.is_op_at(0, ",") {
+                    self.pos += 1;
+                    if let Ok(b) = self.parse_expr() {
+                        if self.is_prep() {
+                            self.pos += 1;
+                            let of = self.parse_primary()?;
+                            return Ok(Some(cell_chunk(a, b, of)));
+                        }
+                    }
+                }
+            }
+            self.pos = start;
+        }
         // `word 3 of x`, `item 2 to 4 of x`. If no `of` follows the index,
         // the word was just a variable, so back up.
         if let Some(kind) = self.chunk_kind_at(0) {
@@ -6025,6 +6045,42 @@ fn describe(kind: &TokenKind) -> String {
     }
 }
 
+/// `cell a,b of x` as a cell of a line (TBL-8): column a of row b, or,
+/// when `x` is a field whose mediaTalkAddressing is true, row a and column
+/// b. That is known only when the script runs, so for a field both
+/// numbers are chosen then.
+fn cell_chunk(a: Expr, b: Expr, of: Expr) -> Expr {
+    let (row, column) = match &of {
+        Expr::Object(spec) => {
+            // `is true`, so a part without the property (a button) reads
+            // as false.
+            let flag = Expr::Binary {
+                op: BinOp::Eq,
+                left: Box::new(Expr::Prop {
+                    name: "mediaTalkAddressing".into(),
+                    of: spec.clone(),
+                }),
+                right: Box::new(Expr::Literal("true".into())),
+            };
+            let choose = |yes: &Expr, no: &Expr| Expr::Call {
+                name: CHOOSE.into(),
+                args: vec![flag.clone(), yes.clone(), no.clone()],
+            };
+            (choose(&a, &b), choose(&b, &a))
+        }
+        _ => (b, a),
+    };
+    Expr::Chunk {
+        kind: ChunkKind::Cell,
+        sel: ChunkSel::At(Box::new(column)),
+        of: Box::new(Expr::Chunk {
+            kind: ChunkKind::Line,
+            sel: ChunkSel::At(Box::new(row)),
+            of: Box::new(of),
+        }),
+    }
+}
+
 fn chunk_kind_of(word: &str) -> Option<ChunkKind> {
     match word.to_lowercase().as_str() {
         // A character is a Unicode code point here, so `codepoint` is the
@@ -6038,7 +6094,10 @@ fn chunk_kind_of(word: &str) -> Option<ChunkKind> {
         // LiveCode's trueWord also leaves out punctuation).
         "word" | "words" | "trueword" | "truewords" => Some(ChunkKind::Word),
         "item" | "items" => Some(ChunkKind::Item),
-        "line" | "lines" => Some(ChunkKind::Line),
+        // A table's rows are its lines (TBL-6), as in MediaTalk.
+        "line" | "lines" | "row" | "rows" => Some(ChunkKind::Line),
+        // MediaTalk's `col` too (TBL-6).
+        "column" | "columns" | "col" | "cols" => Some(ChunkKind::Column),
         _ => None,
     }
 }
