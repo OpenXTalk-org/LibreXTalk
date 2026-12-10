@@ -23,7 +23,7 @@ end preOpenStack
 
 ## Description
 
-Opening a stack sends `preOpenStack`, `preOpenCard`, `openStack`, and `openCard`, in that order. A stack that is open already and only comes to the front gets none of them. Use it to set the stack's size and place.
+Opening a stack sends `preOpenStack`, `preOpenCard`, `openStack`, and `openCard`, in that order. The program's first stack gets [`startup`](startup.message.md) before them. A stack that is open already and only comes to the front gets none of them. Use it to set the stack's size and place.
 
 ## Examples
 

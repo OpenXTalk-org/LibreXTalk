@@ -2534,3 +2534,36 @@ fn the_backdrop_is_in_the_view_as_a_color() {
     assert_eq!(backdrop(&interp), None);
     assert!(!hides(&interp));
 }
+
+#[test]
+fn startup_goes_to_the_first_stack_opened_and_only_once() {
+    // STU-1: before preOpenStack, only when the host says the program is
+    // starting, and only to the first stack opened after that.
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    let script = "\"on startup\" & return & \"put\" && quote & \"startup\" & quote && \"&& word 1 of the target\" & return & \"end startup\" & return & \"on preOpenStack\" & return & \"put\" && quote & \"preOpenStack\" & quote & return & \"end preOpenStack\"";
+    interp
+        .run_source(
+            &format!(
+                "create stack \"A\"\nset the script of stack \"A\" to {script}\n\
+                 create stack \"B\"\nset the script of stack \"B\" to {script}\n\
+                 close stack \"A\"\nclose stack \"B\""
+            ),
+            &mut host,
+        )
+        .unwrap();
+    // Opened before the program starts: no startup.
+    interp
+        .run_source("open stack \"A\"\nclose stack \"A\"", &mut host)
+        .unwrap();
+    assert_eq!(host.out, vec!["preOpenStack"]);
+    host.out.clear();
+    interp.start_up();
+    interp
+        .run_source("open stack \"A\"\nopen stack \"B\"", &mut host)
+        .unwrap();
+    assert_eq!(
+        host.out,
+        vec!["startup card", "preOpenStack", "preOpenStack"]
+    );
+}

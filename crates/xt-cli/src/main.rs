@@ -519,7 +519,7 @@ fn system_version() -> Option<String> {
 fn print_usage() {
     println!("Usage:");
     println!("  xt               start the prompt");
-    println!("  xt run <file>    run a script file");
+    println!("  xt run <file>    run a script file, or open a stack file (it gets startup)");
     println!("  xt run --allow-shell <file>");
     println!("                   run a script that may use shell commands");
     println!("  xt run --warnings <file>");
@@ -597,14 +597,30 @@ fn report_error(source: &str, err: &XtError, show_line: bool) {
 }
 
 fn run_file(path: &str, allow_shell: bool, warnings: bool, max_level: u8) {
-    let source = match std::fs::read_to_string(path) {
-        Ok(s) => s,
+    let mut interp = Interpreter::new();
+    // A stack file is opened as the program's first stack, so it hears
+    // `startup` (STU-1); anything else is a script.
+    let bytes = match std::fs::read(path) {
+        Ok(b) => b,
         Err(e) => {
             eprintln!("Could not read {path}: {e}");
             process::exit(1);
         }
     };
-    let mut interp = Interpreter::new();
+    let source = if xt_stackfile::is_stack(&bytes) {
+        interp.start_up();
+        // As an xTalk string: it has no escapes, so quotes are joined in.
+        let quoted = path.replace('"', "\" & quote & \"");
+        format!("open stack \"{quoted}\"")
+    } else {
+        match String::from_utf8(bytes) {
+            Ok(s) => s,
+            Err(_) => {
+                eprintln!("Could not read {path}: it is neither a script nor a stack");
+                process::exit(1);
+            }
+        }
+    };
     // Native standard-library modules (LIB-6).
     xt_compress::register(&mut interp);
     let mut host = StdoutHost {

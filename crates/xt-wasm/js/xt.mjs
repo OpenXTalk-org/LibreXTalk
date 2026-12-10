@@ -177,6 +177,11 @@ export class XtEngine {
    * handler took it or it was passed on, so the page does the default
    * (types the key, starts a new line).
    */
+  /** The program is starting: the next stack opened gets `startup` (STU-1). */
+  startUp() {
+    this.#call("xt_start_up");
+  }
+
   eventPassed() {
     return this.#call("xt_event_passed").passed === true;
   }

@@ -1,6 +1,6 @@
 //! Tests for the stack file formats.
 
-use crate::{decode, encode, format_for_path, html, Format, PartNode};
+use crate::{decode, encode, format_for_path, html, is_stack, Format, PartNode};
 use xt_core::{Array, Value};
 
 fn node(kind: &str, id: i64, props: &[(&str, &str)]) -> PartNode {
@@ -1169,4 +1169,14 @@ fn an_imported_stack_sees_the_version_that_saved_its_format() {
         .props
         .iter()
         .any(|(n, v)| n == "compatibleversion" && v.text() == "7.1"));
+}
+
+#[test]
+fn a_stack_is_told_from_a_script_by_its_contents() {
+    // STU-1: `xt run` opens stacks and runs scripts.
+    assert!(is_stack(b"<!doctype html>\n<xt-stack id=\"1\"></xt-stack>"));
+    assert!(is_stack(b"\xef\xbb\xbf  <html>"));
+    assert!(is_stack(b"script \"Lib\"\non mouseUp\nend mouseUp\n"));
+    assert!(!is_stack(b"put 1 + 1\n"));
+    assert!(!is_stack(b"-- a script\nput \"<b>\"\n"));
 }

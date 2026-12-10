@@ -85,6 +85,21 @@ pub fn decode(bytes: &[u8]) -> Result<PartNode, XtError> {
     }
 }
 
+/// Whether a file's bytes hold a stack rather than a script, by their
+/// contents as `decode` reads them: what `xt run` opens as a stack (STU-1).
+/// A script never starts with `<`, nor with `script "name"`, which is how a
+/// script-only stack starts.
+pub fn is_stack(bytes: &[u8]) -> bool {
+    if oxt::is_binary(bytes) || oxt::is_script_only(bytes) || xt_mhc_stak::is_stak(bytes) {
+        return true;
+    }
+    std::str::from_utf8(bytes).is_ok_and(|t| {
+        t.trim_start_matches('\u{feff}')
+            .trim_start()
+            .starts_with('<')
+    })
+}
+
 fn binary_not_built() -> XtError {
     XtError::new("The binary .xtstack format is not built yet. Save as .xtstack.html instead")
 }
