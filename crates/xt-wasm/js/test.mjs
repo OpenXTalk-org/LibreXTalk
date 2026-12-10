@@ -124,6 +124,39 @@ test("dialogs are answered by async handlers", async () => {
   assert.deepEqual(seen[0], { kind: "answer", prompt: "Sure?", buttons: ["Yes", "No"] });
 });
 
+test("pick is answered with a button and line numbers (PCK-1)", async () => {
+  const { e, out, message } = await engine();
+  const seen = [];
+  await e.runScript(
+    [
+      'pick multiple "Which?" from "Ace" & return & "King" & return & "Queen" at 10,20',
+      "put it",
+      'pick "One?" from "a" with "Quit" or "Skip" or "Go"',
+      "put it",
+    ].join("\n"),
+    {
+      message,
+      pick: async (req) => {
+        seen.push(req);
+        return seen.length === 1 ? { button: 1, lines: [3, 1] } : { button: 0, lines: [] };
+      },
+    },
+  );
+  assert.deepEqual(out, ["1,3", "-1"]);
+  assert.deepEqual(seen[0], {
+    kind: "pick",
+    prompt: "Which?",
+    items: ["Ace", "King", "Queen"],
+    buttons: ["Cancel", "OK"],
+    multiple: true,
+    at: "10,20",
+  });
+  // With no handler: the last button, nothing chosen.
+  out.length = 0;
+  await e.runScript('pick "Any?" from "a"\nput "[" & it & "]"', { message });
+  assert.deepEqual(out, ["[]"]);
+});
+
 test("a stack saved by the page opens again", async () => {
   const disk = new Map();
   const files = {

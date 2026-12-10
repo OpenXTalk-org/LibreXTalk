@@ -20,7 +20,8 @@ use rustyline::error::ReadlineError;
 use rustyline::DefaultEditor;
 
 use xt_core::{
-    parse_script, DialogForm, DialogRequest, Host, Interpreter, PartNode, Pending, XtError,
+    parse_script, DialogForm, DialogRequest, Host, Interpreter, PartNode, Pending, PickRequest,
+    XtError,
 };
 
 /// The host for a terminal: the message box is standard output, and a wait
@@ -99,6 +100,54 @@ impl StdoutHost {
             }
             if let Some(i) = buttons.iter().position(|b| b.eq_ignore_ascii_case(reply)) {
                 return i;
+            }
+        }
+    }
+
+    /// `pick` in the terminal (PCK-3): the lines numbered; numbers typed
+    /// (by commas or spaces) choose them with the last button; Return alone,
+    /// or the end of input, presses the first button.
+    fn pick_now(&mut self, request: &PickRequest) -> (usize, Vec<usize>) {
+        println!("{}", request.prompt);
+        for (i, item) in request.items.iter().enumerate() {
+            println!("  {}: {item}", i + 1);
+        }
+        let last = request.buttons.len().saturating_sub(1);
+        let how = if request.multiple {
+            "numbers, such as 1,3"
+        } else {
+            "a number"
+        };
+        loop {
+            match request.buttons.first() {
+                Some(first) if last > 0 => print!(
+                    "Type {how} to {}, or Return to {first}: ",
+                    request.buttons[last]
+                ),
+                _ => print!("Type {how}: "),
+            }
+            io::stdout().flush().ok();
+            let mut line = String::new();
+            match io::stdin().read_line(&mut line) {
+                Ok(0) | Err(_) => return (0, Vec::new()),
+                Ok(_) => {}
+            }
+            let reply = line.trim();
+            if reply.is_empty() {
+                return (0, Vec::new());
+            }
+            let numbers: Option<Vec<usize>> = reply
+                .split(|c: char| c == ',' || c.is_whitespace())
+                .filter(|t| !t.is_empty())
+                .map(|t| {
+                    t.parse::<usize>()
+                        .ok()
+                        .filter(|n| (1..=request.items.len()).contains(n))
+                })
+                .collect();
+            match numbers {
+                Some(n) if !n.is_empty() && (request.multiple || n.len() == 1) => return (last, n),
+                _ => println!("Choose from 1 to {}.", request.items.len()),
             }
         }
     }
@@ -271,6 +320,10 @@ impl Host for StdoutHost {
 
     fn answer(&mut self, prompt: &str, buttons: &[String]) -> Pending<usize> {
         self.answer_now(prompt, buttons).into()
+    }
+
+    fn pick(&mut self, request: &PickRequest) -> Pending<(usize, Vec<usize>)> {
+        self.pick_now(request).into()
     }
 
     fn ask(&mut self, prompt: &str, default: &str) -> Pending<Option<String>> {

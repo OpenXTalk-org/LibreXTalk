@@ -116,6 +116,35 @@ export class PageUi {
     });
   }
 
+  /**
+   * `pick` (PCK-1): a list to choose lines from, one at a time or several
+   * (Shift and Command or Control, as a list field does); the last button
+   * is the default and gives the chosen lines; Escape presses the first.
+   * Double-clicking a line chooses it with the last button.
+   */
+  pick(prompt, items, buttons, multiple) {
+    return this.#dialog(prompt, (form, done) => {
+      const list = document.createElement("select");
+      list.className = "pick-list";
+      list.multiple = multiple;
+      list.size = Math.max(2, Math.min(items.length, 12));
+      items.forEach((item, i) => list.append(new Option(item || "\u00a0", String(i + 1))));
+      if (items.length) list.selectedIndex = 0;
+      const chosen = () => [...list.selectedOptions].map((o) => Number(o.value));
+      const last = buttons.length - 1;
+      list.addEventListener("dblclick", () => done({ button: last, lines: chosen() }));
+      form.body.append(list);
+      buttons.forEach((label, i) => {
+        const b = button(label, () => done({ button: i, lines: i === last ? chosen() : [] }));
+        if (i === last) b.classList.add("default");
+        form.actions.append(b);
+      });
+      form.onSubmit = () => done({ button: last, lines: chosen() });
+      form.focus = list;
+      return { button: 0, lines: [] };
+    });
+  }
+
   ask(prompt, initial) {
     return this.#dialog(prompt, (form, done) => {
       const input = document.createElement("input");
@@ -224,7 +253,7 @@ export class PageUi {
         done(onEscape);
       });
       dialog.addEventListener("keydown", (e) => {
-        if (e.key === "Enter" && form.onSubmit && e.target.tagName === "INPUT") {
+        if (e.key === "Enter" && form.onSubmit && (e.target.tagName === "INPUT" || e.target.tagName === "SELECT")) {
           e.preventDefault();
           form.onSubmit();
         }

@@ -31,8 +31,8 @@
 use std::cell::RefCell;
 
 use xt_core::{
-    DialogForm, DialogRequest, Host, HostReply, Interpreter, PartNode, Pending, Status, Value,
-    XtError,
+    DialogForm, DialogRequest, Host, HostReply, Interpreter, PartNode, Pending, PickRequest,
+    Status, Value, XtError,
 };
 
 mod json;
@@ -246,6 +246,18 @@ impl Host for WebHost {
             ("kind", Json::from("answer")),
             ("prompt", Json::from(prompt)),
             ("buttons", Json::strings(buttons)),
+        ]))
+    }
+
+    /// `pick` (PCK-1): the page shows a list; `xt_reply_picked` answers.
+    fn pick(&mut self, request: &PickRequest) -> Pending<(usize, Vec<usize>)> {
+        self.later(Json::object([
+            ("kind", Json::from("pick")),
+            ("prompt", Json::from(request.prompt)),
+            ("items", Json::strings(request.items)),
+            ("buttons", Json::strings(request.buttons)),
+            ("multiple", Json::Raw(request.multiple.to_string())),
+            ("at", Json::from(request.at)),
         ]))
     }
 
@@ -1176,6 +1188,20 @@ pub extern "C" fn xt_menu() -> i32 {
 #[no_mangle]
 pub extern "C" fn xt_view() -> i32 {
     call(|engine, _| engine.view())
+}
+
+/// `pick` (PCK-1): the input is the button pressed (from 0), a return, and
+/// the chosen line numbers by commas.
+#[no_mangle]
+pub extern "C" fn xt_reply_picked() -> i32 {
+    call(|engine, text| {
+        let (button, lines) = text.split_once('\n').unwrap_or((text, ""));
+        let lines = lines
+            .split(',')
+            .filter_map(|n| n.trim().parse::<usize>().ok())
+            .collect();
+        engine.reply(HostReply::Picked(button.trim().parse().unwrap_or(0), lines))
+    })
 }
 
 /// `answer`: the person chose button number `index` (counting from 0).

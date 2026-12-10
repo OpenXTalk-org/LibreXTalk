@@ -196,6 +196,10 @@ Effects are drawn by the toolkit backend; a headless host has no previews, and t
 (The `visual effect` command and the page's animations are built: VFX-1 to VFX-3, section 5.18.)
 
 `answer files` (DLG-9, built 2026-12-02) gives the paths one a line; the page and the terminal give one file for now.
+`pick` (PCK-1 to PCK-3, built 2026-12-10, from the MediaTalk Reference's Pick entry; maintainer: MediaTalk forms where they don't clash with OpenXTalk, which has no `pick`) is MediaTalk's list dialog: `pick [multiple] prompt from lines [with b1 [or b2 [or b3]]] [at x,y]`, through its own `Host::pick(&PickRequest)` (prompt, items, buttons, multiple, at) answered with `HostReply::Picked(button, lines)`, since its reply is a button and line numbers, unlike the dialog forms' text.
+PCK-1: the list is lines (a trailing return makes no empty last line); one line, or several with `multiple`; it is parsed as `pick` only when the line has `from`, so a script's own `pick` handler still runs.
+PCK-2: the last of one to three buttons is the default and puts the chosen line numbers in `it` (by commas, sorted, once each, those past the list dropped, one kept without `multiple`); with two buttons the first gives 0; with three the second gives 0 and the first -1; no `with` gives Cancel and OK (the Reference is silent; chosen so a person can decline); more than three is an error.
+PCK-3: the default host presses the last button with nothing chosen; the terminal numbers the lines and reads numbers, Return alone pressing the first button; the page shows a list box (`select`, Shift and Command as a list field) with double-click and Return choosing; `at` is passed to the host but not used yet.
 Open: LiveCode's `with type`, the list of effect names and options, the exact recording command and property names, how paths are written on each platform, and whether these move into the standard library once syntax declarations exist (5.9).
 Paths returned by a dialog should count as permission to touch that file (5.13).
 

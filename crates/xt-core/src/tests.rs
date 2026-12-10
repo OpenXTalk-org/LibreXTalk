@@ -27,6 +27,8 @@ struct Capture {
     prompts: Vec<String>,
     /// Button choices for `answer`, used in order. Empty means the first button.
     answers: Vec<usize>,
+    /// Replies for `pick` (PCK-1): a button and line numbers, used in order.
+    picks: Vec<(usize, Vec<usize>)>,
     /// Replies for `ask`, used in order. Empty means accept the default.
     asks: Vec<Option<String>>,
     /// Dialog forms shown, as `form|prompt|default|types`.
@@ -85,6 +87,32 @@ impl Host for Capture {
             Pending::Ready(0)
         } else {
             Pending::Ready(self.answers.remove(0))
+        }
+    }
+
+    /// `pick` (PCK-1): records the prompt, lines and buttons; the scripted
+    /// picks are a button and line numbers, the last button and nothing
+    /// chosen when there are none.
+    fn pick(&mut self, request: &crate::PickRequest) -> Pending<(usize, Vec<usize>)> {
+        self.prompts.push(format!(
+            "{}|{}|{}|{}{}",
+            request.prompt,
+            request.items.join("/"),
+            request.buttons.join("/"),
+            if request.multiple { "multiple" } else { "one" },
+            if request.at.is_empty() {
+                String::new()
+            } else {
+                format!("|at {}", request.at)
+            }
+        ));
+        if self.later {
+            return Pending::Later;
+        }
+        if self.picks.is_empty() {
+            Pending::Ready((request.buttons.len() - 1, Vec::new()))
+        } else {
+            Pending::Ready(self.picks.remove(0))
         }
     }
 
