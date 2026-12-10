@@ -9820,7 +9820,7 @@ enum PaintCheck {
 /// OpenXTalk Beyond, 2026-12-09), and what each may be. Kept until the
 /// paint tools use them.
 const PAINT_SETTINGS: &[(&str, &str, PaintCheck)] = &[
-    ("brush", "8", PaintCheck::Whole(1, 35)),
+    ("brush", "8", PaintCheck::Whole(1, i64::MAX)),
     ("brushcolor", "255,255,255", PaintCheck::Color),
     ("pencolor", "0,0,0", PaintCheck::Color),
     ("linesize", "1", PaintCheck::Size),

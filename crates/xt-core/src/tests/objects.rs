@@ -2949,7 +2949,7 @@ create graphic "G"
 set the lineSize of graphic "G" to 7
 put the brush && the penColor && the lineSize && the lineSize of graphic "G"
 try
-  set the brush to 99
+  set the brush to 0
 catch e
   put e
 end try
@@ -2960,7 +2960,7 @@ put the brush"#,
         [
             "8 255,255,255 0,0,0 1 true 4",
             "12 blue 3 7",
-            "The brush is a whole number from 1 to 35, not \"99\"",
+            "The brush is a whole number from 1 up, not \"0\"",
             "12"
         ]
     );

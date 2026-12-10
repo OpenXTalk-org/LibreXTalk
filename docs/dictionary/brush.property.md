@@ -28,12 +28,12 @@ These belong to no object: they are the settings of the program. `the lineSize`,
 
 | setting | default | what it may be |
 |---|---|---|
-| `brush` | 8 | a whole number from 1 to 35 |
+| `brush` | 8 | a built-in brush, 1 to 35, or an image's id |
 | `brushColor` | 255,255,255 | a color |
 | `penColor` | 0,0,0 | a color |
 | `lineSize` | 1 | a number 0 or above |
-| `eraser` | 2 | a whole number from 1 up |
-| `spray` | 34 | a whole number from 1 up |
+| `eraser` | 2 | a built-in brush or an image's id |
+| `spray` | 34 | a built-in brush or an image's id |
 | `filled` | true | true or false |
 | `polySides` | 4 | a whole number from 3 to 50 |
 | `roundRadius` | 15 | a number 0 or above |
