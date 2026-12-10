@@ -9835,6 +9835,11 @@ const PAINT_SETTINGS: &[(&str, &str, PaintCheck)] = &[
     ("penpattern", "", PaintCheck::Any),
 ];
 
+/// Whether `the <name>` is one of the paint tools' settings (PNT-4).
+pub(crate) fn is_paint_setting(name: &str) -> bool {
+    paint_setting(name).is_some()
+}
+
 fn paint_setting(name: &str) -> Option<(&'static str, &'static str, PaintCheck)> {
     PAINT_SETTINGS.iter().find(|s| s.0 == name).copied()
 }

@@ -2935,3 +2935,41 @@ fn reset_with_other_words_is_still_a_handler() {
     let out = run("on reset pWhat\n  put \"reset\" && pWhat\nend reset\nreset 3");
     assert_eq!(out, ["reset 3"]);
 }
+
+#[test]
+fn the_paint_settings_are_remembered_and_checked() {
+    // PNT-4: global settings with OpenXTalk's defaults; `of` makes
+    // `lineSize` and `filled` a graphic's own again.
+    let out = run(
+        r#"put the brush && the brushColor && the penColor && the lineSize && the filled && the polySides
+set the brush to 12
+set the penColor to "blue"
+set the lineSize to 3
+create graphic "G"
+set the lineSize of graphic "G" to 7
+put the brush && the penColor && the lineSize && the lineSize of graphic "G"
+try
+  set the brush to 99
+catch e
+  put e
+end try
+put the brush"#,
+    );
+    assert_eq!(
+        out,
+        [
+            "8 255,255,255 0,0,0 1 true 4",
+            "12 blue 3 7",
+            "The brush is a whole number from 1 to 35, not \"99\"",
+            "12"
+        ]
+    );
+}
+
+#[test]
+fn the_loaded_extensions_are_the_registered_kinds() {
+    // PRT-14: the identifiers of kinds declared with `kind "..."`.
+    let out =
+        run(r#"put "com.livecode.widget.svgpath" is among the lines of the loadedExtensions"#);
+    assert_eq!(out, ["true"]);
+}

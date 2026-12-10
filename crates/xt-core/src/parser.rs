@@ -5686,6 +5686,15 @@ impl Parser {
             }
             self.pos = save;
         }
+        // The paint tools' settings (PNT-4) and `the loadedExtensions`
+        // (PRT-14): global unless `of` follows, since `the lineSize of
+        // graphic 1` and `the filled of graphic 1` are a graphic's own.
+        if (crate::interp::is_paint_setting(&name) || name == "loadedextensions")
+            && !self.is_word_at(1, "of")
+        {
+            self.pos += 1;
+            return Ok(Expr::The(name));
+        }
         // `the selectedText of field "x"` (SEL-4): that field's selection.
         if matches!(
             name.as_str(),
