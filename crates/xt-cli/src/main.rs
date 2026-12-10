@@ -5,6 +5,7 @@
 
 mod fonts;
 mod processes;
+mod screens;
 mod sockets;
 mod sound;
 mod system_colors;
@@ -43,6 +44,8 @@ struct StdoutHost {
     processes: processes::Processes,
     /// `play` (SND-2).
     speaker: sound::Speaker,
+    /// The computer's screens (SCN-4), asked for when a script reads them.
+    screens: screens::Screens,
     /// Show warnings (WRN-1) on standard error? `xt run --warnings`, or
     /// `:warnings` at the prompt.
     warnings: bool,
@@ -192,6 +195,52 @@ impl StdoutHost {
 impl Host for StdoutHost {
     fn message(&mut self, text: &str) {
         println!("{text}");
+    }
+
+    /// The real screens, though `xt` draws no windows (SCN-4): a script may
+    /// draw in a way of its own, or place other programs' windows.
+    fn screen_rects(&self, working: bool) -> String {
+        self.screens
+            .get()
+            .iter()
+            .map(|s| screens::rect_text(if working { &s.working } else { &s.rect }))
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+
+    fn screen_pixel_scales(&self) -> String {
+        self.screens
+            .get()
+            .iter()
+            .map(|s| s.scale.to_string())
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+
+    fn screen_depth(&self) -> u32 {
+        self.screens.get().first().map_or(0, |s| s.depth)
+    }
+
+    /// As LiveCode names them: on a Mac "local Mac" and "Mac OS"; on X11
+    /// the DISPLAY. Empty where there is no screen.
+    fn screen_name(&self) -> String {
+        if self.screens.get().is_empty() {
+            String::new()
+        } else if cfg!(target_os = "macos") {
+            "local Mac".to_string()
+        } else if cfg!(windows) {
+            String::new()
+        } else {
+            std::env::var("DISPLAY").unwrap_or_default()
+        }
+    }
+
+    fn screen_vendor(&self) -> String {
+        if cfg!(target_os = "macos") && !self.screens.get().is_empty() {
+            "Mac OS".to_string()
+        } else {
+            String::new()
+        }
     }
 
     /// Warnings (WRN-1) go to standard error, only when asked for, so a
@@ -632,6 +681,7 @@ fn run_file(path: &str, allow_shell: bool, warnings: bool, max_level: u8) {
         sockets: sockets::Sockets::default(),
         processes: processes::Processes::default(),
         speaker: sound::Speaker::default(),
+        screens: screens::Screens::default(),
         warnings,
     };
     if let Err(err) = interp.load(&source) {
@@ -732,6 +782,7 @@ fn repl(max_level: u8) {
         sockets: sockets::Sockets::default(),
         processes: processes::Processes::default(),
         speaker: sound::Speaker::default(),
+        screens: screens::Screens::default(),
         warnings: false,
     };
 
@@ -958,6 +1009,7 @@ mod tests {
             sockets: sockets::Sockets::default(),
             processes: processes::Processes::default(),
             speaker: sound::Speaker::default(),
+            screens: screens::Screens::default(),
             warnings: false,
         }
     }

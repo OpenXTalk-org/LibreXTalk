@@ -2567,3 +2567,78 @@ fn startup_goes_to_the_first_stack_opened_and_only_once() {
         vec!["startup card", "preOpenStack", "preOpenStack"]
     );
 }
+
+/// Two screens: the main one, and one to its left and a little higher.
+#[derive(Default)]
+struct TwoScreens(Windowed);
+
+impl Host for TwoScreens {
+    fn message(&mut self, text: &str) {
+        self.0.message(text);
+    }
+    fn shows_windows(&self) -> bool {
+        true
+    }
+    fn screen_rects(&self, working: bool) -> String {
+        if working {
+            "0,25,1024,700\n-1280,-100,0,924"
+        } else {
+            "0,0,1024,768\n-1280,-100,0,924"
+        }
+        .to_string()
+    }
+    fn screen_name(&self) -> String {
+        "local Mac".to_string()
+    }
+}
+
+#[test]
+fn the_screen_s_depth_colors_type_and_name() {
+    // SCN-1: 32 bits by default where there is a screen, none without.
+    let mut interp = Interpreter::new();
+    let mut host = TwoScreens::default();
+    let script = "put the screenDepth && the screenColors && the screenType\n\
+                  put the screenName & \"|\" & the screenVendor\n\
+                  put screenDepth()";
+    interp.run_source(script, &mut host).unwrap();
+    assert_eq!(
+        host.0 .0.out,
+        vec!["32 4294967296 DirectColor", "local Mac|", "32"]
+    );
+    let mut none = Capture::default();
+    Interpreter::new()
+        .run_source(
+            "put the screenDepth && the screenColors & \"[\" & the screenType & \"]\"",
+            &mut none,
+        )
+        .unwrap();
+    assert_eq!(none.out, vec!["0 1[]"]);
+}
+
+#[test]
+fn the_screen_settings_are_kept() {
+    // SCN-2: the screenGamma, screenNoPixmaps and screenSharedMemory.
+    let out = run(
+        "put the screenGamma && the screenNoPixmaps && the screenSharedMemory\n\
+         set the screenGamma to 1.8\n\
+         set the screenNoPixmaps to true\n\
+         put the screenGamma && the screenNoPixmaps",
+    );
+    assert_eq!(out, vec!["2.2 false false", "1.8 true"]);
+}
+
+#[test]
+fn the_screen_of_a_stack_is_the_screen_its_center_is_on() {
+    // SCN-3: a line number of the screenRects, else the nearest screen.
+    let mut interp = Interpreter::new();
+    let mut host = TwoScreens::default();
+    let script = "create stack \"S\"\n\
+                  put the screen of stack \"S\"\n\
+                  set the rect of stack \"S\" to -900,100,-500,400\n\
+                  put the screen of stack \"S\"\n\
+                  set the rect of stack \"S\" to 3000,100,3400,400\n\
+                  put the screen of stack \"S\"\n\
+                  put line (the screen of stack \"S\") of the screenRects";
+    interp.run_source(script, &mut host).unwrap();
+    assert_eq!(host.0 .0.out, vec!["1", "2", "1", "0,0,1024,768"]);
+}
