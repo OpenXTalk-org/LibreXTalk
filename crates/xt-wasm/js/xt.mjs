@@ -198,6 +198,21 @@ export class XtEngine {
   }
 
   /**
+   * A cell of an unlocked table entered (`text` null: openCell) or left
+   * with `text` (it goes in the cell; closeCell if it changed) (TBL-9,
+   * TBL-10). Answers whether a message ran.
+   */
+  async cellEvent(ref, row, column, text, handlers = {}) {
+    const request = { ref, row, column };
+    if (text !== null && text !== undefined) request.text = String(text);
+    const answer = this.#call("xt_cell_event", JSON.stringify(request));
+    this.#check(answer, handlers);
+    if (answer.sent !== true) return false;
+    await this.#runLoaded(handlers);
+    return true;
+  }
+
+  /**
    * After an event has run: was it left to the page (EVT-1)? True when no
    * handler took it or it was passed on, so the page does the default
    * (types the key, starts a new line).

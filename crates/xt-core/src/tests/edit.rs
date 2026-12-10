@@ -933,3 +933,74 @@ fn mediatalk_s_table_objects_and_names() {
         ]
     );
 }
+
+/// A table field "T" whose openCell and closeCell put what they got.
+fn table(mediatalk: bool) -> (Interpreter, Capture) {
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    let script = format!(
+        "create field \"T\"\n\
+         set the style of field \"T\" to \"table\"\n\
+         set the mediaTalkAddressing of field \"T\" to {mediatalk}\n\
+         put \"a\" & tab & \"b\" & return & \"c\" & tab & \"d\" into field \"T\"\n\
+         set the script of field \"T\" to \"on openCell a, b\" & return & \"put \" & quote & \"open \" & quote & \" & a & comma & b\" & return & \"end openCell\" & return & \"on closeCell a, b\" & return & \"put \" & quote & \"close \" & quote & \" & a & comma & b && cell a, b of me\" & return & \"end closeCell\""
+    );
+    interp.run_source(&script, &mut host).unwrap();
+    (interp, host)
+}
+
+#[test]
+fn editing_a_table_cell_sends_open_cell_and_close_cell() {
+    // TBL-9, TBL-10: entering a cell sends openCell; leaving it with new
+    // text puts the text in the cell and sends closeCell; with the same
+    // text, nothing. The numbers come as `cell a,b` names the cell: column
+    // and row, here.
+    let (mut interp, mut host) = table(false);
+    assert!(interp.cell_event("field \"T\"", 2, 1, None).unwrap());
+    interp.run_to_end(&mut host).unwrap();
+    assert!(!interp.cell_event("field \"T\"", 2, 1, Some("c")).unwrap());
+    assert!(interp
+        .cell_event("field \"T\"", 2, 1, Some("new\tone\ntwo"))
+        .unwrap());
+    interp.run_to_end(&mut host).unwrap();
+    // A cell past the end adds the row and tabs.
+    assert!(interp.cell_event("field \"T\"", 3, 3, Some("z")).unwrap());
+    interp.run_to_end(&mut host).unwrap();
+    // TBL-11: a return typed in a cell is a soft return, numToChar(11),
+    // so the rows stay as they were.
+    assert_eq!(
+        host.out,
+        vec!["open 1,2", "close 1,2 new one\u{0B}two", "close 3,3 z"]
+    );
+    interp
+        .run_source(
+            "put field \"T\"\nput the number of rows of field \"T\"",
+            &mut host,
+        )
+        .unwrap();
+    assert_eq!(host.out[3..], ["a\tb\nnew one\u{0B}two\td\n\t\tz", "3"]);
+}
+
+#[test]
+fn a_mediatalk_table_s_cell_messages_get_row_then_column() {
+    // TBL-10: with mediaTalkAddressing, row then column, as in MediaTalk.
+    let (mut interp, mut host) = table(true);
+    assert!(interp.cell_event("field \"T\"", 1, 2, Some("B")).unwrap());
+    interp.run_to_end(&mut host).unwrap();
+    assert_eq!(host.out, vec!["close 1,2 B"]);
+}
+
+#[test]
+fn only_an_unlocked_table_s_cells_are_edited() {
+    // TBL-9: a locked table, or a field that isn't a table, is left alone.
+    let (mut interp, mut host) = table(false);
+    interp
+        .run_source("set the lockText of field \"T\" to true", &mut host)
+        .unwrap();
+    assert!(!interp.cell_event("field \"T\"", 1, 1, Some("x")).unwrap());
+    interp
+        .run_source("set the lockText of field \"T\" to false\nset the style of field \"T\" to \"rectangle\"", &mut host)
+        .unwrap();
+    assert!(!interp.cell_event("field \"T\"", 1, 1, None).unwrap());
+    assert!(!interp.cell_event("field \"T\"", 0, 1, None).unwrap());
+}

@@ -213,13 +213,18 @@ function describePart(part, originLeft, originTop) {
         const hGrid = isTrue(props.hgrid);
         const vGrid = isTrue(props.vgrid);
         const isList = isTrue(props.listbehavior) && d.readOnly;
-        if (isList || (d.readOnly && (stops.length || hGrid || vGrid || table))) {
+        // An unlocked table's cells are edited one at a time (TBL-9).
+        const editable = table && !d.readOnly;
+        if (isList || editable || (d.readOnly && (stops.length || hGrid || vGrid || table))) {
           d.tag = "div";
           d.runs = null;
           const chosen = new Set(String(props.hilitedline ?? "").split(",").map((n) => Number(n.trim())));
           d.list = d.text.split("\n").map((text, i) => ({ text, hilited: chosen.has(i + 1) }));
+          // An empty text has no rows; an editable table shows one to type in.
+          if (d.text === "") d.list = editable ? [{ text: "", hilited: false }] : [];
           d.rows = {
             isList,
+            editable,
             columns: stops.length ? tabColumns(stops, r.width) : null,
             align: String(props.tabalign ?? "").split(",").map((a) => a.trim().toLowerCase()),
             hGrid,
@@ -2007,6 +2012,10 @@ function selectedField(view) {
 let pressedField = null;
 // The list field pressed (LFD-4), its line, and whether it took the press.
 let pressedList = null;
+// The cell being edited in an unlocked table (TBL-9): `{ ref, row,
+// column }`. Kept here because the field is drawn again after the engine
+// runs, and the editor must open again on the same cell.
+let editingCell = null;
 /** The link pressed in a locked field (STY-8), until the release. */
 let pressedLink = null;
 
@@ -2227,7 +2236,7 @@ function mouseMessages(el, ref, events) {
  * move the choice.
  */
 function listField(doc, el, d, events) {
-  const { isList, columns, align, hGrid, vGrid, header } = d.rows;
+  const { isList, editable, columns, align, hGrid, vGrid, header } = d.rows;
   el.classList.add("xt-list");
   if (hGrid) el.classList.add("xt-hgrid");
   if (vGrid) el.classList.add("xt-vgrid");
@@ -2242,7 +2251,8 @@ function listField(doc, el, d, events) {
       return;
     }
     const cells = text.split("\t");
-    const count = Math.max(cells.length, vGrid ? columns.length : 0);
+    const count = Math.max(cells.length, vGrid || editable ? columns.length : 0);
+    let tallest = 1;
     for (let c = 0; c < Math.min(count, columns.length); c++) {
       const cell = doc.createElement("span");
       cell.className = "xt-cell";
@@ -2250,10 +2260,16 @@ function listField(doc, el, d, events) {
       cell.style.left = `${columns[c].left}px`;
       cell.style.width = `${columns[c].width}px`;
       if (align[c]) cell.style.textAlign = align[c];
-      cell.textContent = (c === columns.length - 1 ? cells.slice(c).join("\t") : cells[c]) ?? "";
+      // A soft return, numToChar(11), breaks a line inside its cell
+      // without starting a row (TBL-11); so does Unicode's line separator,
+      // numToCodepoint(0x2028), which other programs use.
+      const shown = ((c === columns.length - 1 ? cells.slice(c).join("\t") : cells[c]) ?? "").replace(/[\v\u2028]/g, "\n");
+      tallest = Math.max(tallest, shown.split("\n").length);
+      cell.textContent = shown;
       row.append(cell);
     }
-    row.append("\u200b");
+    // The row is as tall as its tallest cell.
+    row.append(Array(tallest).fill("\u200b").join("\n"));
   };
   if (header) {
     const row = doc.createElement("div");
@@ -2271,6 +2287,10 @@ function listField(doc, el, d, events) {
     if (line.hilited) row.classList.add("xt-hilited");
     fill(row, line.text);
     el.append(row);
+  }
+  if (editable && columns) {
+    cellEditing(doc, el, d, events);
+    return;
   }
   if (!isList) return;
   el.addEventListener("pointerdown", (e) => {
@@ -2294,6 +2314,135 @@ function listField(doc, el, d, events) {
     const to = Math.min(d.list.length, Math.max(1, from + step));
     events.listClick(d.ref, to, false, false);
   });
+}
+
+/**
+ * Editing an unlocked table's cells (TBL-9 to TBL-11). A click on a cell
+ * opens an editor over it, and the engine sends openCell. Leaving the cell
+ * puts its text in and sends closeCell if it changed: Return moves down,
+ * Tab and Shift-Tab across (to the next or the row before at the ends),
+ * a click elsewhere just leaves; Escape leaves without changing it.
+ * Shift-Return and Option-Return type a soft return, which the cell keeps
+ * as numToChar(11).
+ */
+function cellEditing(doc, el, d, events) {
+  const { columns } = d.rows;
+  // Tab goes through the columns the field shows.
+  const across = columns.length;
+  const rowsShown = d.list.length;
+  const cellAt = (row, column) =>
+    el.querySelector(`.xt-list-row[data-line="${row}"] .xt-cell[data-column="${column}"]`);
+  const textOf = (row, column) =>
+    (d.list[row - 1]?.text.split("\t")[column - 1] ?? "").replaceAll("\v", "\n");
+  const open = (row, column, announce, was = null) => {
+    let cell = cellAt(row, column);
+    if (!cell) {
+      // A row past the last: draw an empty one to type in.
+      if (row !== rowsShown + 1) return;
+      d.list.push({ text: "", hilited: false });
+      const blank = doc.createElement("div");
+      blank.className = "xt-list-row";
+      blank.dataset.line = String(row);
+      blank.setAttribute("role", "row");
+      for (const [c, col] of columns.entries()) {
+        const span = doc.createElement("span");
+        span.className = "xt-cell";
+        span.dataset.column = String(c + 1);
+        span.style.left = `${col.left}px`;
+        span.style.width = `${col.width}px`;
+        blank.append(span);
+      }
+      blank.append("\u200b");
+      el.append(blank);
+      cell = cellAt(row, column);
+      if (!cell) return;
+    }
+    // What was typed and selected, kept across a redraw; a cell opens
+    // with all its text selected, so typing replaces it.
+    const typed = was?.typed ?? textOf(row, column);
+    editingCell = { ref: d.ref, row, column, typed, chosen: was?.chosen ?? [0, typed.length] };
+    if (announce) events.cellEvent?.(d.ref, row, column, null);
+    const editor = doc.createElement("textarea");
+    editor.className = "xt-cell-editor";
+    editor.value = editingCell.typed;
+    editor.spellcheck = false;
+    cell.textContent = "";
+    cell.append(editor);
+    const remember = () => {
+      if (editingCell?.ref !== d.ref || !editor.isConnected) return;
+      editingCell.typed = editor.value;
+      editingCell.chosen = [editor.selectionStart, editor.selectionEnd];
+    };
+    for (const type of ["input", "select", "keyup", "pointerup"]) editor.addEventListener(type, remember);
+    const [from, to] = editingCell.chosen;
+    const focus = () => {
+      editor.focus();
+      editor.setSelectionRange(from, to);
+    };
+    // Drawn again, the editor isn't on the page yet: focus it once it is,
+    // after the redraw has put the focus back on the field.
+    if (editor.isConnected) focus();
+    else setTimeout(() => editor.isConnected && focus(), 0);
+    let left = false;
+    // Leave the cell: keep (or not) its text, then perhaps open another.
+    const leave = (keep, next) => {
+      if (left) return;
+      left = true;
+      const text = editor.value.replaceAll("\n", "\v");
+      editingCell = next ? { ref: d.ref, ...next } : null;
+      if (keep) events.cellEvent?.(d.ref, row, column, text);
+      editor.remove();
+      cell.textContent = (keep ? text : textOf(row, column).replaceAll("\n", "\v")).replaceAll("\v", "\n");
+      if (next) open(next.row, next.column, true);
+    };
+    editor.addEventListener("keydown", (e) => {
+      e.stopPropagation();
+      if (e.key === "Escape") {
+        e.preventDefault();
+        leave(false, null);
+        el.focus();
+      } else if (e.key === "Enter" && (e.shiftKey || e.altKey)) {
+        // A soft return, typed here so every browser types the same.
+        e.preventDefault();
+        editor.setRangeText("\n", editor.selectionStart, editor.selectionEnd, "end");
+      } else if (e.key === "Enter") {
+        e.preventDefault();
+        leave(true, { row: row + 1, column });
+      } else if (e.key === "Tab") {
+        e.preventDefault();
+        const step = e.shiftKey ? -1 : 1;
+        let [r, c] = [row, column + step];
+        if (c > across) [r, c] = [row + 1, 1];
+        if (c < 1) [r, c] = [row - 1, across];
+        leave(true, r >= 1 ? { row: r, column: c } : null);
+      }
+    });
+    // A click elsewhere leaves the cell. The field being drawn again also
+    // takes the editor away, which some browsers report as a blur: then
+    // the editor is gone, and the new drawing opens it again.
+    editor.addEventListener("blur", () => {
+      setTimeout(() => {
+        if (editor.isConnected && doc.activeElement !== editor) leave(true, null);
+      }, 0);
+    });
+  };
+  el.tabIndex = 0;
+  el.setAttribute("role", "grid");
+  // A press on a cell mustn't focus the field itself: the editor takes it.
+  el.addEventListener("mousedown", (e) => {
+    if (!e.target.closest(".xt-cell-editor") && e.target.closest?.(".xt-cell")) e.preventDefault();
+  });
+  el.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0 || e.target.closest(".xt-cell-editor")) return;
+    const cell = e.target.closest?.(".xt-cell");
+    const row = Number(cell?.closest(".xt-list-row")?.dataset.line ?? 0);
+    if (!cell || !row) return;
+    e.preventDefault();
+    open(row, Number(cell.dataset.column), true);
+  });
+  // Drawn again after the engine ran: the editor opens where it was,
+  // without a second openCell.
+  if (editingCell?.ref === d.ref) open(editingCell.row, editingCell.column, false, editingCell);
 }
 
 /**

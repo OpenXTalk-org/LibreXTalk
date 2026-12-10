@@ -5441,10 +5441,12 @@ impl Parser {
         if self.is_word("cell") {
             let start = self.pos;
             self.pos += 1;
-            if let Ok(a) = self.parse_expr() {
+            // As selectors, so `cell a, b of me` doesn't read `b of me` as
+            // a property of me.
+            if let Ok(a) = self.selector(Self::parse_expr) {
                 if self.is_op_at(0, ",") {
                     self.pos += 1;
-                    if let Ok(b) = self.parse_expr() {
+                    if let Ok(b) = self.selector(Self::parse_expr) {
                         if self.is_prep() {
                             self.pos += 1;
                             let of = self.parse_primary()?;
