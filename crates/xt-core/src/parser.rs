@@ -5455,16 +5455,20 @@ impl Parser {
                 if name == "name" && !self.is_word_at(end - 1, "interpreter") {
                     return None;
                 }
+                // `the version of the interpreter` is always this build's;
+                // `the version of HyperCard` is `the version` (VER-4).
+                let of_interpreter = self.is_word_at(end - 1, "interpreter");
                 (
-                    if name == "version" {
-                        "version"
-                    } else {
-                        "xionname"
+                    match (name.as_str(), of_interpreter) {
+                        ("version", true) => "xionversion",
+                        ("version", false) => "version",
+                        _ => "xionname",
                     },
                     end,
                 )
             }
-            "version" | "xionversion" if start == 0 && !self.is_word_at(1, "of") => ("version", 1),
+            "version" if start == 0 && !self.is_word_at(1, "of") => ("version", 1),
+            "xionversion" if start == 0 && !self.is_word_at(1, "of") => ("xionversion", 1),
             "xionname" | "interpreter" if start == 0 && !self.is_word_at(1, "of") => {
                 ("xionname", 1)
             }

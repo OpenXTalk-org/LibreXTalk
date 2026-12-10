@@ -1024,8 +1024,19 @@ put field \"msg\"";
 #[test]
 fn the_version_is_the_builds_own() {
     // VER-1: `the version` and the interpreter's version are this build's
-    // (maintainer, 2026-12-05), also asked HyperCard's way (VER-3).
-    let v = env!("CARGO_PKG_VERSION");
+    // (maintainer, 2026-12-05), also asked HyperCard's way (VER-3): the
+    // year's two digits first (maintainer, 2026-12-10), with no ".0" fix
+    // number, so 26.0.0-alpha.1 is 26.0-alpha.1.
+    let full = env!("CARGO_PKG_VERSION");
+    let (numbers, label) = full.split_once('-').unwrap_or((full, ""));
+    let numbers = numbers.strip_suffix(".0").unwrap_or(numbers);
+    let v = if label.is_empty() {
+        numbers.to_string()
+    } else {
+        format!("{numbers}-{label}")
+    };
+    assert!(v.starts_with("26."), "{v}");
+    let v = v.as_str();
     let src = "put the version
 put the version of the interpreter
 put the version of HyperCard
@@ -2800,4 +2811,21 @@ put "after, in the caller""#);
         out,
         ["quit takes a whole number as its exit code, not \"soon\""]
     );
+}
+
+#[test]
+fn a_stack_can_have_a_version_of_its_own() {
+    // VER-4: its scripts, and its substacks', see its compatibleVersion as
+    // `the version`, and as `the version of HyperCard`; the interpreter's
+    // stays this build's, and so does a script outside the stack.
+    let out = run(r#"set the compatibleVersion of this stack to "5.0"
+create button "B"
+set the script of button "B" to "on mouseUp" & return & "put the version && the version of HyperCard && (the version of the interpreter is the xionVersion)" & return & "end mouseUp"
+send "mouseUp" to button "B"
+put the version is the xionVersion
+set the compatibleVersion of this stack to empty
+send "mouseUp" to button "B""#);
+    assert_eq!(out[0], "5.0 5.0 true");
+    assert_eq!(out[1], "true");
+    assert!(out[2].starts_with("26."), "{}", out[2]);
 }

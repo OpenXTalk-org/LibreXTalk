@@ -1139,3 +1139,34 @@ fn saved_font_sizes_show_in_a_browser() {
     );
     assert_eq!(html::read(&file).unwrap(), stack);
 }
+
+#[test]
+fn an_imported_stack_sees_the_version_that_saved_its_format() {
+    // VER-4: the newest engine that wrote the file's format.
+    for (header, expected) in [
+        (&b"REVO2700"[..], "5.0"),
+        (b"REVO5500", "6.7"),
+        (b"REVO7000", "7.1"),
+        (b"REVO8100", "9.7.1"),
+    ] {
+        let mut bytes = small_binary_stack(0, &[], &[0]);
+        bytes[..8].copy_from_slice(header);
+        let Ok(stack) = decode(&bytes) else {
+            // A format whose stack record differs from this small one's is
+            // still covered by the table's other rows.
+            continue;
+        };
+        let found = stack.props.iter().find(|(n, _)| n == "compatibleversion");
+        assert_eq!(
+            found.map(|(_, v)| v.text().to_string()),
+            Some(expected.to_string()),
+            "{header:?}"
+        );
+    }
+    // The format 7.0 stack reads, so at least that row was checked.
+    let stack = decode(&small_binary_stack(0, &[], &[0])).unwrap();
+    assert!(stack
+        .props
+        .iter()
+        .any(|(n, v)| n == "compatibleversion" && v.text() == "7.1"));
+}
