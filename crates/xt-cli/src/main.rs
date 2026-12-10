@@ -372,6 +372,13 @@ impl Host for StdoutHost {
     }
 
     /// The terminal's bell (SND-1).
+    /// `quit` (QIT-1): the program ends here, with the script's exit code.
+    fn quit(&mut self, code: i32) {
+        use std::io::Write;
+        let _ = std::io::stdout().flush();
+        std::process::exit(code);
+    }
+
     fn beep(&mut self, times: u32) {
         for _ in 0..times {
             eprint!("\x07");

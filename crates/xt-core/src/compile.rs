@@ -256,6 +256,8 @@ pub enum Op {
     },
     /// Beep, popping how many times if `true` (SND-1).
     Beep(bool),
+    /// `quit`, popping the exit code if `true` (QIT-1).
+    Quit(bool),
     /// Pops a point; clicks there with these keys down (EVT-7).
     ClickAt(Vec<String>),
     /// Pops the end point and the start point; drags (EVT-8).
@@ -396,6 +398,8 @@ pub enum Op {
     },
     /// Set the tool (TL-1).
     Choose(String),
+    /// Pops a tool's name, with or without `tool` (TL-2), and chooses it.
+    ChooseValue,
     /// Pop a reference; start or stop that player (PRT-11).
     StartStop {
         start: bool,
@@ -1321,6 +1325,10 @@ impl Compiler {
                 self.obj_spec(target);
                 self.emit(Op::UsingStack { start: *start });
             }
+            StmtKind::ChooseValue(name) => {
+                self.expr(name);
+                self.emit(Op::ChooseValue);
+            }
             StmtKind::Choose(tool) => {
                 self.emit(Op::Choose(tool.clone()));
             }
@@ -1372,6 +1380,12 @@ impl Compiler {
                 self.expr(from);
                 self.expr(to);
                 self.emit(Op::Drag(keys.clone()));
+            }
+            StmtKind::Quit(code) => {
+                if let Some(c) = code {
+                    self.expr(c);
+                }
+                self.emit(Op::Quit(code.is_some()));
             }
             StmtKind::Beep(times) => {
                 if let Some(t) = times {

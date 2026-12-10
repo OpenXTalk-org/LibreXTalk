@@ -206,6 +206,9 @@ export class BrowserHost {
       // to the browser's console.
       warn: ui.warn ? (w) => ui.warn(w) : undefined,
       beep: (times) => ui.beep(times),
+      // `quit` (QIT-1): every script has stopped, but a web page can't
+      // close itself, so the stacks stay open.
+      quit: (code) => ui.log(`A script quit${code ? ` (exit code ${code})` : ""}: its scripts stopped, and the page stays open.`),
       // `put x into the clipboard` (CPY-4): onto the system's clipboard
       // too, where the browser allows it (it may need a click first); the
       // engine keeps its own copy either way.

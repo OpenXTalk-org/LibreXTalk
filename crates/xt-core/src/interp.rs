@@ -228,6 +228,12 @@ pub trait Host {
         let _ = times;
     }
 
+    /// `quit` (QIT-1): end the program, with this exit code, once the
+    /// engine has stopped every script. The default has no program to end.
+    fn quit(&mut self, code: i32) {
+        let _ = code;
+    }
+
     /// The local time zone's offset from UTC, in seconds east (DAT-6), for
     /// `the date`, `the time`, and `convert`. The default is 0 (UTC): the
     /// engine has no time zone of its own.
@@ -2452,6 +2458,16 @@ impl Interpreter {
                 }
             }
             Op::Choose(tool) => self.choose_tool(&tool, host)?,
+            Op::ChooseValue => {
+                // "browse", "browse tool", "Pointer": the words before `tool`.
+                let name = self.pop()?.trim().to_lowercase();
+                let name = name
+                    .strip_suffix(" tool")
+                    .unwrap_or(&name)
+                    .trim()
+                    .to_string();
+                self.choose_tool(&format!("{name} tool"), host)?;
+            }
             Op::StartStop { start } => {
                 let text = self.pop()?;
                 let id = self.world.lookup_ref(&text)?;
@@ -3931,6 +3947,27 @@ impl Interpreter {
                 if let Some(flow) = self.play(kind, looping, has_tempo, has_notes, host)? {
                     return Ok(flow);
                 }
+            }
+            Op::Quit(coded) => {
+                // QIT-1: every running script stops, and the host ends the
+                // program if it can (a web page can't close itself).
+                let code = if coded {
+                    let v = self.pop()?;
+                    let text = v.trim();
+                    match text.parse::<i32>() {
+                        Ok(n) => n,
+                        Err(_) if text.is_empty() => 0,
+                        Err(_) => {
+                            return Err(XtError::new(format!(
+                                "quit takes a whole number as its exit code, not \"{text}\""
+                            )))
+                        }
+                    }
+                } else {
+                    0
+                };
+                host.quit(code);
+                self.abort();
             }
             Op::Beep(counted) => {
                 let times = if counted {

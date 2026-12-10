@@ -32,6 +32,17 @@ test("a script runs and its output comes back", async () => {
   assert.deepEqual(out, ["hello", "42", "b"]);
 });
 
+test("quit stops the scripts and tells the page its exit code (QIT-1)", async () => {
+  const { e, out, message } = await engine();
+  const quits = [];
+  await e.runScript("put 1\nquit 4\nput 2", { message, quit: (code) => quits.push(code) });
+  assert.deepEqual(out, ["1"]);
+  assert.deepEqual(quits, [4]);
+  await e.runScript("put 3", { message, quit: (code) => quits.push(code) });
+  assert.deepEqual(out, ["1", "3"]);
+  assert.deepEqual(quits, [4]);
+});
+
 test("text put on the clipboard goes to the page for the system's clipboard (CPY-4)", async () => {
   const { e, out, message } = await engine();
   const copied = [];

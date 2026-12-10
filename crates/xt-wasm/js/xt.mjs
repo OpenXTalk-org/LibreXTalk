@@ -356,6 +356,8 @@ export class XtEngine {
   #check(answer, handlers) {
     for (const text of answer.messages ?? []) handlers.message?.(text);
     if (answer.beeps) handlers.beep?.(answer.beeps);
+    // `quit` (QIT-1): the scripts have stopped; the page says so.
+    if (typeof answer.quit === "number") handlers.quit?.(answer.quit);
     // Text a script put on the clipboard (CPY-4), for the system's.
     if (typeof answer.clipboardText === "string") handlers.copyText?.(answer.clipboardText);
     // Sounds (SND-2): stop the one playing, then play the new one. The

@@ -702,3 +702,17 @@ set the editMode of graphic "Q" to "polygon"
         "10,10\n40,10\n110,10\n110,110 | M0 0 L100 0"
     );
 }
+
+#[test]
+fn a_tools_name_can_be_worked_out() {
+    // TL-2: MetaCard's `choose (the short name of the target) tool`, with
+    // or without `tool` in the name.
+    let out = run(r#"put "pointer" into tName
+choose (tName) tool
+put the tool
+choose ("Browse tool") tool
+put the tool
+choose (word 1 of "button maker") tool
+put the tool"#);
+    assert_eq!(out, ["pointer tool", "browse tool", "button tool"]);
+}
