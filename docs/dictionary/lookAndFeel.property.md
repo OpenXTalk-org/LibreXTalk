@@ -35,6 +35,7 @@ They belong to no object. A script can set and read them, and an IDE saved for a
 | `selectionHandleColor` | 0,0,0 | a color |
 | `showInvisibles` | false | true or false |
 | `backdrop` | none | none, a color, or a pattern; see [`backdrop`](backdrop.property.md), which is drawn |
+| `hideBackdrop` | false | true or false; see [`backdrop`](backdrop.property.md) |
 | `stackFileVersion` | 8.1 | 2.4, 2.7, 5.5, 7.0, 8.0, 8.1 |
 | `explicitVariables` | false | true or false |
 | `preserveVariables` | false | true or false |

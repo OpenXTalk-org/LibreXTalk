@@ -99,6 +99,8 @@ button:disabled { opacity: .5; cursor: default; }
 /* Parts are cut off at the card's edges. */
 .xt-window .xt-card { border: 0; border-radius: 0; box-shadow: none; margin: 0; overflow: clip; }
 .xt-backdrop { position: absolute; inset: 0; }
+/* BDR-2: the hideBackdrop, while another program is in front. */
+.xt-away .xt-backdrop[data-hide] { display: none; }
 .xt-modal-shade { position: absolute; inset: 0; background: rgb(0 0 0 / .35); }
 /* Menus (CLAUDE.md 5.24): window chrome, so they follow light and dark. */
 .xt-menubar { display: flex; height: 24px; flex: none; padding: 0 4px; background: var(--win-title-bg-inactive);

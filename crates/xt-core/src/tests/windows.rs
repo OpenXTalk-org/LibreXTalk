@@ -2517,8 +2517,20 @@ fn the_backdrop_is_in_the_view_as_a_color() {
         .run_source("set the backdrop to 12", &mut host)
         .unwrap();
     assert_eq!(backdrop(&interp).as_deref(), Some("0,0,0"));
+    // BDR-2: the hideBackdrop goes with it, when it is true.
+    let hides = |interp: &Interpreter| {
+        let view = interp.view().unwrap();
+        crate::json::to_json(&view, crate::json::Layout::Minified, None)
+            .contains("\"hideBackdrop\":true")
+    };
+    assert!(!hides(&interp));
+    interp
+        .run_source("set the hideBackdrop to true", &mut host)
+        .unwrap();
+    assert!(hides(&interp));
     interp
         .run_source("set the backdrop to none", &mut host)
         .unwrap();
     assert_eq!(backdrop(&interp), None);
+    assert!(!hides(&interp));
 }

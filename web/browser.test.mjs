@@ -937,6 +937,7 @@ test("the backdrop covers the screen behind every window and hears clicks", { sk
   // BDR-1: a borderless layer under the windows; a click goes to the card.
   const page = await pageWith(`set the script of this card to "on mouseUpInBackdrop" & return & "put" && quote & "backdrop clicked" & quote & return & "end mouseUpInBackdrop"
 set the backdrop to "red"
+set the hideBackdrop to true
 put "ready"`);
   await page.waitFor(`!!document.querySelector(".xt-backdrop")`, { what: "the backdrop" });
   const look = await page.eval(`(() => {
@@ -956,6 +957,13 @@ put "ready"`);
     }
   })()`);
   await page.waitFor(`(window.xtUi?.puts ?? []).includes("backdrop clicked")`, { what: "mouseUpInBackdrop" });
+  // BDR-2: with the hideBackdrop, it is hidden while another program is in
+  // front, and back when the page is.
+  assert.equal(await page.eval(`document.querySelector(".xt-backdrop").dataset.hide`), "true");
+  await page.eval(`window.dispatchEvent(new Event("blur"))`);
+  assert.equal(await page.eval(`getComputedStyle(document.querySelector(".xt-backdrop")).display`), "none");
+  await page.eval(`window.dispatchEvent(new Event("focus"))`);
+  assert.equal(await page.eval(`getComputedStyle(document.querySelector(".xt-backdrop")).display`), "block");
 });
 
 test("measureText measures text alone in a control's font", { skip }, async () => {

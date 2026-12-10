@@ -7680,6 +7680,10 @@ impl Interpreter {
                 _ => "0,0,0".to_string(),
             };
             view.set("backdrop", Value::from(rgb));
+            // BDR-2: hidden while another program is in front.
+            if self.hints.get("hidebackdrop").is_some_and(|v| v == "true") {
+                view.set("hideBackdrop", Value::from("true"));
+            }
         }
         // Counts the selections scripts made, so a backend shows each once
         // and never overrides the person's own (SEL-2).
@@ -10036,6 +10040,7 @@ const IDE_SETTINGS: &[(&str, &str, SettingCheck)] = &[
     ("selectionHandleColor", "0,0,0", SettingCheck::Color),
     ("showInvisibles", "false", SettingCheck::Boolean),
     ("backdrop", "none", SettingCheck::Backdrop),
+    ("hideBackdrop", "false", SettingCheck::Boolean),
     (
         "stackFileVersion",
         "8.1",

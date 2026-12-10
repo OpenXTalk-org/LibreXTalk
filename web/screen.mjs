@@ -44,6 +44,14 @@ export class Screen {
   constructor({ view, ui, library, onError, onDraw, onEngineStop, ignoreKeysFrom = null, menubar = null }) {
     this.view = view;
     this.menubar = menubar;
+    // The hideBackdrop (BDR-2): the page is marked while another program is
+    // in front, so a backdrop that hides then does.
+    const win = view.ownerDocument?.defaultView;
+    const root = view.ownerDocument?.documentElement;
+    if (win && root) {
+      win.addEventListener("blur", () => root.classList.add("xt-away"));
+      win.addEventListener("focus", () => root.classList.remove("xt-away"));
+    }
     this.ui = ui;
     this.library = library;
     this.onError = onError ?? ((e) => console.error(e));

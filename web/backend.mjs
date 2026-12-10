@@ -1190,6 +1190,9 @@ export function renderScreen(container, view, events) {
     back.className = "xt-backdrop";
     back.style.background = cssColor(view.backdrop);
     back.style.zIndex = "0";
+    // BDR-2: hidden while another program is in front (the page is marked
+    // `xt-away` then).
+    if (isTrue(view.hideBackdrop)) back.dataset.hide = "true";
     const card = view.card?.ref;
     if (card) {
       back.addEventListener("mousedown", () => events.send(card, "mouseDownInBackdrop", ["1"]));
