@@ -6575,9 +6575,12 @@ impl Interpreter {
                 continue;
             }
             let StmtKind::Local(names) = &stmt.kind else {
-                return Err(XtError::new(
-                    "An object's script can only contain handlers, local and global declarations, and constants",
-                ));
+                // Where, so a statement left outside its handler (often by
+                // a line the handler couldn't read) can be found.
+                return Err(XtError::new(format!(
+                    "The script has an error (script line {}): an object's script can only contain handlers, local and global declarations, and constants",
+                    stmt.line + 1
+                )));
             };
             script_locals.extend(first_values(names)?);
         }

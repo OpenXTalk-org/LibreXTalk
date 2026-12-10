@@ -113,6 +113,7 @@
   Kept by OXT import (stack flag 22).
   Not as in OXT yet: without it, numbers and counts leave out background and grouped controls (`docs/design/backgrounds.md`, step 3).
 - **Kept HyperCard ids (OBJ-43, maintainer 2026-12-05):** in HyperCard a part's id is unique only on its card or background, so an imported button or field keeps it as the property `hcID` beside its stack-wide id (MHC-11).
+- **`create`'s name is an expression (OBJ-44, 2026-12-10, as in LiveCode; found in the maintainer's Window Manager stack, `create graphic "Screen " & tN`):** it ends at `in` or `as`. A statement outside an object's handlers now names its script line.
   With `HCAddressing` on, `the id` (and the short and abbreviated ids, and the name of an unnamed part) give the kept id, and `button id 7` looks for it on the card meant, in the layer meant (`card`, `bkgnd`, or as OBJ-31 says without one), before falling back to the stack-wide id; text references such as `card button id 7` do too, on the current card.
   `the long id` stays the stack-wide reference, so it finds the part from anywhere.
   Without `HCAddressing`, `hcID` is an ordinary stored property and ids are the stack-wide ones.

@@ -2524,10 +2524,12 @@ impl Parser {
                 };
                 self.pos += 1;
                 // The name is optional: `create widget as pKind` (OXT-9).
+                // It is any expression, `create graphic "Screen " & tN`
+                // (OBJ-44), as in LiveCode; it ends at `in` or `as`.
                 let name = if self.is_line_end() || self.is_prep() || self.is_word("as") {
                     None
                 } else {
-                    Some(self.parse_primary()?)
+                    Some(self.parse_expr()?)
                 };
                 // `create widget "x" as "com.livecode.widget.svgpath"`: a
                 // part that keeps the widget's kind (OXT-9), with `as`

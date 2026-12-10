@@ -4,7 +4,7 @@ type: command
 layer: object model
 status: built
 synonyms:
-rules: MNU-5, OBJ-22, OXT-9, WID-3, TPL-3
+rules: MNU-5, OBJ-22, OBJ-44, OXT-9, WID-3, TPL-3
 compat: HyperCard, LiveCode
 platforms: all
 ---
@@ -27,6 +27,8 @@ create folder <path>
 `create folder tPath` makes a folder and any missing folders above it, through the program (URL-5): `xt` uses the disk, and a web page can't. It needs the same permission as writing a file.
 
 `create invisible button "x"` makes the object with its `visible` false (OBJ-22).
+
+The name may be any expression: `create graphic "Screen " & tN` (OBJ-44). It ends at `in` or `as`.
 
 `create card` and `create stack` make the new one current.
 

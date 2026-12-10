@@ -2973,3 +2973,15 @@ fn the_loaded_extensions_are_the_registered_kinds() {
         run(r#"put "com.livecode.widget.svgpath" is among the lines of the loadedExtensions"#);
     assert_eq!(out, ["true"]);
 }
+
+#[test]
+fn create_takes_any_expression_as_the_name() {
+    // OBJ-44: as in LiveCode; the name ends at `in` or `as`.
+    let out = run("put 3 into tN\n\
+         create graphic \"Screen \" & tN\n\
+         put the short name of it\n\
+         create group \"G\"\n\
+         create button \"a\" & \"b\" in group \"G\"\n\
+         put the short name of the owner of button \"ab\"");
+    assert_eq!(out, vec!["Screen 3", "G"]);
+}
