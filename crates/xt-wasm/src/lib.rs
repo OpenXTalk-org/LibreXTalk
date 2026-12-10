@@ -536,6 +536,33 @@ impl Engine {
         }
     }
 
+    /// A cell of an unlocked table entered or left (TBL-9, TBL-10):
+    /// `{"ref", "row", "column"}`, and `"text"` when it was left. Answers
+    /// `{"sent": true|false}`; call `run` afterwards for openCell or
+    /// closeCell.
+    pub fn cell_event(&mut self, request: &str) -> String {
+        let result = parse_request(request).and_then(|r| {
+            let number = |k: &str| {
+                r.get(k)
+                    .map(|v| v.text().trim().to_string())
+                    .unwrap_or_default()
+                    .parse::<usize>()
+                    .map_err(|_| XtError::new(format!("The cell's {k} must be a whole number")))
+            };
+            let text = r.get("text").map(|v| v.text().to_string());
+            self.interp.cell_event(
+                &field(&r, "ref")?,
+                number("row")?,
+                number("column")?,
+                text.as_deref(),
+            )
+        });
+        match result {
+            Ok(sent) => self.answer("cell", Some(("sent", Json::Raw(sent.to_string())))),
+            Err(e) => self.error(&e),
+        }
+    }
+
     /// After an event has run: was it left to the page (EVT-1)? Answers
     /// `{"status":"passed","passed":true|false}`.
     pub fn event_passed(&mut self) -> String {
@@ -1132,6 +1159,12 @@ pub extern "C" fn xt_event_passed() -> i32 {
 #[no_mangle]
 pub extern "C" fn xt_start_up() -> i32 {
     call(|engine, _| engine.start_up())
+}
+
+/// A cell of a table entered or left (TBL-9).
+#[no_mangle]
+pub extern "C" fn xt_cell_event() -> i32 {
+    call(|engine, text| engine.cell_event(text))
 }
 
 /// A press in a list field (LFD-4).

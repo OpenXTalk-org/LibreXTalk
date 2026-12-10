@@ -7103,6 +7103,65 @@ impl Interpreter {
         Ok(true)
     }
 
+    /// A person entering or leaving a cell of an unlocked table field (TBL-9,
+    /// TBL-10). With no text, the cell was entered: openCell. With text, it
+    /// was left: the text goes into the cell, and closeCell is sent if it
+    /// changed. Both get the cell's numbers in the order `cell a,b` names
+    /// it in this field (TBL-8): column and row, or row and column when
+    /// its mediaTalkAddressing is true. Answers whether a message was sent,
+    /// so the page runs it; false for a field that isn't an unlocked table.
+    pub fn cell_event(
+        &mut self,
+        reference: &str,
+        row: usize,
+        column: usize,
+        text: Option<&str>,
+    ) -> Result<bool, XtError> {
+        let field = self.world.lookup_ref(reference)?;
+        let prop = |p: &str| self.world.get_prop(field, p).unwrap_or_default();
+        if !prop("style").eq_ignore_ascii_case("table")
+            || prop("locktext") == "true"
+            || row == 0
+            || column == 0
+        {
+            return Ok(false);
+        }
+        let args = if prop("mediatalkaddressing") == "true" {
+            vec![row.to_string(), column.to_string()]
+        } else {
+            vec![column.to_string(), row.to_string()]
+        };
+        let Some(text) = text else {
+            self.send_event_with(reference, "openCell", args)?;
+            return Ok(true);
+        };
+        // One cell is in one row and one column: a tab in it becomes a
+        // space, and a return a soft return, numToChar(11) (TBL-11).
+        let text: String = text
+            .replace("\r\n", "\n")
+            .chars()
+            .map(|c| match c {
+                '\t' => ' ',
+                '\n' | '\r' => '\u{0B}',
+                c => c,
+            })
+            .collect();
+        let old = prop("text");
+        let path = [
+            (ChunkKind::Line, chunk::Selector::Index(row as i64)),
+            (ChunkKind::Cell, chunk::Selector::Index(column as i64)),
+        ];
+        let (now, _) = chunk::read(&old, ChunkKind::Line, ",", &path[0].1, 0);
+        let (now, _) = chunk::read(&now, ChunkKind::Cell, ",", &path[1].1, 0);
+        if now == text {
+            return Ok(false);
+        }
+        let new = chunk::put(&old, &path, Placement::Into, &text, ",", 0)?;
+        self.world.set_prop(field, "text", &new)?;
+        self.send_event_with(reference, "closeCell", args)?;
+        Ok(true)
+    }
+
     fn describe_range(&self, range: Option<(ObjId, usize, usize)>, what: &str) -> String {
         let Some((field, a, b)) = range else {
             return String::new();
@@ -10047,6 +10106,9 @@ pub(crate) fn constant(name: &str) -> Option<String> {
         "return" | "cr" | "linefeed" | "lf" => "\n".to_string(),
         "crlf" => "\r\n".to_string(),
         "formfeed" => "\u{c}".to_string(),
+        // A line break inside a table's cell, which doesn't start a row
+        // (TBL-11): the vertical tab, as FileMaker exports one.
+        "softreturn" => "\u{b}".to_string(),
         "eof" => "\u{4}".to_string(),
         "null" => "\u{0}".to_string(),
         "backslash" => "\\".to_string(),

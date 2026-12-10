@@ -893,3 +893,23 @@ create pickList "P"
   // MediaTalk's pickList: a locked table whose rows are chosen.
   assert.equal(parts.find((p) => p.name === "P").rows.isList, true);
 });
+
+test("an unlocked table is drawn as cells to edit, with a row to type in when empty (TBL-9)", async () => {
+  const { e } = await engineWith(`
+create field "T"
+set the rect of field "T" to 0,0,200,100
+set the style of field "T" to "table"
+put "a" & tab & "b" & softReturn & "c" into field "T"
+create dataSheet "D"
+`);
+  const parts = describeView(e.view()).parts;
+  const t = parts.find((p) => p.name === "T");
+  assert.equal(t.tag, "div");
+  assert.equal(t.rows.editable, true);
+  assert.equal(t.rows.isList, false);
+  assert.deepEqual(t.list.map((l) => l.text), ["a\tb\vc"]);
+  // MediaTalk's dataSheet: an editable table, one empty row to start.
+  const sheet = parts.find((p) => p.name === "D");
+  assert.equal(sheet.rows.editable, true);
+  assert.deepEqual(sheet.list.map((l) => l.text), [""]);
+});

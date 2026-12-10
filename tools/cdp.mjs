@@ -246,8 +246,11 @@ class Page {
     await this.send("Input.insertText", { text });
   }
 
-  async key(key) {
-    await this.send("Input.dispatchKeyEvent", { type: "keyDown", key, code: key });
-    await this.send("Input.dispatchKeyEvent", { type: "keyUp", key, code: key });
+  /** Press and release a key, with `{ shift, alt, ctrl, meta }` held. */
+  async key(key, held = {}) {
+    // The DevTools Protocol's bits: Alt 1, Control 2, Meta 4, Shift 8.
+    const modifiers = (held.alt ? 1 : 0) | (held.ctrl ? 2 : 0) | (held.meta ? 4 : 0) | (held.shift ? 8 : 0);
+    await this.send("Input.dispatchKeyEvent", { type: "keyDown", key, code: key, modifiers });
+    await this.send("Input.dispatchKeyEvent", { type: "keyUp", key, code: key, modifiers });
   }
 }

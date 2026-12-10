@@ -73,6 +73,11 @@ export class BrowserHost {
     return this.engine.sendEvent(ref, message, this.handlers(), args);
   }
 
+  /** A table's cell entered or left (TBL-9): see XtEngine.cellEvent. */
+  cellEvent(ref, row, column, text) {
+    return this.engine.cellEvent(ref, row, column, text, this.handlers());
+  }
+
   /** A press in a list field (LFD-4): see XtEngine.listClick. */
   listClick(ref, line, extend, toggle) {
     return this.engine.listClick(ref, line, extend, toggle, this.handlers());

@@ -1704,3 +1704,43 @@ put it`),
   await page.click("dialog[open] .actions .default");
   await waitForMessage(page, "1,3");
 });
+
+test("a table's cells are edited in place: openCell, closeCell, Tab, Return, and soft returns (TBL-9 to TBL-11)", { skip }, async () => {
+  const page = await pageWith(`
+create field "T"
+set the rect of field "T" to "20,20,320,120"
+set the style of field "T" to "table"
+set the tabStops of field "T" to 100
+put "a" & tab & "b" & return & "c" & tab & "d" into field "T"
+put "on openCell c, r" & return & "put " & quote & "open " & quote & " & c & comma & r" & return & "end openCell" & return into s
+put "on closeCell c, r" & return & "put cell c, r of me into x" & return after s
+put "replace softReturn with " & quote & "/" & quote & " in x" & return after s
+put "put " & quote & "close " & quote & " & c & comma & r && x" & return & "end closeCell" after s
+set the script of field "T" to s
+`);
+  await page.click('.xt-list-row[data-line="1"] .xt-cell[data-column="2"]');
+  await waitForMessage(page, "open 2,1");
+  await page.waitFor(`document.activeElement?.classList.contains("xt-cell-editor")`, { what: "the cell editor" });
+  await page.type("B1");
+  await page.key("Tab");
+  await waitForMessage(page, "close 2,1 B1");
+  // Tab went on to the next column of the same row.
+  await waitForMessage(page, "open 3,1");
+  await page.key("Escape");
+  // A soft return with Shift-Return; Return then moves down a row.
+  await page.click('.xt-list-row[data-line="2"] .xt-cell[data-column="1"]');
+  await waitForMessage(page, "open 1,2");
+  await page.waitFor(`document.activeElement?.classList.contains("xt-cell-editor")`, { what: "the cell editor" });
+  await page.type("x");
+  await page.key("Enter", { shift: true });
+  await page.type("y");
+  await page.key("Enter");
+  await waitForMessage(page, "close 1,2 x/y");
+  await waitForMessage(page, "open 1,3");
+  await page.key("Escape");
+  // The row with the soft return is drawn taller.
+  await page.waitFor(`(() => {
+    const rows = document.querySelectorAll(".xt-list-row");
+    return rows.length >= 2 && rows[1].getBoundingClientRect().height > rows[0].getBoundingClientRect().height * 1.5;
+  })()`, { what: "the second row to be two lines tall" });
+});

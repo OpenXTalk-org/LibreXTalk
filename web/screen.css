@@ -110,6 +110,10 @@ button:disabled { opacity: .5; cursor: default; }
 .xt-hgrid .xt-list-row { border-bottom: 1px solid var(--xt-grid, currentColor); }
 .xt-vgrid .xt-cell { border-left: 1px solid var(--xt-grid, currentColor); }
 .xt-vgrid .xt-cell[data-column="1"] { border-left: none; }
+/* A table's row grows with soft returns in its cells (TBL-11); the cell
+   being edited (TBL-9). */
+.xt-list-row { white-space: pre; }
+.xt-cell-editor { position: absolute; inset: 0; width: 100%; height: 100%; box-sizing: border-box; margin: 0; border: 2px solid var(--xt-selection, Highlight); padding: 0 2px; font: inherit; line-height: inherit; text-align: inherit; resize: none; overflow: hidden; background: Field; color: FieldText; outline: none; }
 .xt-list-row.xt-header { font-weight: bold; background: rgb(0 0 0 / .06); position: sticky; top: 0; z-index: 1; }
 /* BDR-2: the hideBackdrop, while another program is in front. */
 .xt-away .xt-backdrop[data-hide] { display: none; }

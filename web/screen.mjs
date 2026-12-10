@@ -461,6 +461,10 @@ export class Screen {
       // selectionChanged runs; answers whether it was a list field's.
       listClick: (ref, line, extend, toggle) =>
         this.enqueue(() => this.host.listClick(ref, line, extend, toggle)),
+      // A table's cell entered or left (TBL-9): openCell, or its text put
+      // in and closeCell.
+      cellEvent: (ref, row, column, text) =>
+        this.enqueue(() => this.host.cellEvent(ref, row, column, text)),
       // A click in a field's text: just told to the engine (EVT-5).
       clickChar: (ref, index) => quietly(() => this.host.setClickChar(ref, index)),
       // The person's selection in a field: just told to the engine (SEL-2).
