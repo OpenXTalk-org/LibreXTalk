@@ -301,6 +301,9 @@ part dataSheet plural dataSheets extends field
   on OnCreate
     set the style of me to "table"
     set the mediaTalkAddressing of me to true
+    -- MediaTalk's sizes: columns 100 wide, rows 17 high.
+    set the colWidth of me to 100
+    set the rowHeight of me to 17
   end OnCreate
 end part
 
@@ -311,6 +314,9 @@ part pickList plural pickLists extends field
     set the listBehavior of me to true
     set the multipleHilites of me to true
     set the mediaTalkAddressing of me to true
+    -- MediaTalk's sizes: columns 150 wide, rows 17 high.
+    set the colWidth of me to 150
+    set the rowHeight of me to 17
   end OnCreate
 end part
 

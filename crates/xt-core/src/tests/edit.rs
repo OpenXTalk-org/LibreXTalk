@@ -917,7 +917,9 @@ fn mediatalk_s_table_objects_and_names() {
          set the hilitedRows of pickList 1 to 2\n\
          put the hilitedLine of pickList 1\n\
          create dataSheet \"D\"\n\
-         put the lockText of dataSheet \"D\" && the vGrid of dataSheet \"D\" && the mediaTalkAddressing of dataSheet \"D\"");
+         put the lockText of dataSheet \"D\" && the vGrid of dataSheet \"D\" && the mediaTalkAddressing of dataSheet \"D\"\n\
+         create pickList \"Q\"\n\
+         put the colWidth of pickList \"Q\" && the rowHeight of pickList \"Q\" && the colWidth of dataSheet \"D\"");
     assert_eq!(
         out,
         vec![
@@ -926,7 +928,8 @@ fn mediatalk_s_table_objects_and_names() {
             "120 120",
             "20",
             "2",
-            "false true true"
+            "false true true",
+            "150 17 100"
         ]
     );
 }

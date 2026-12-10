@@ -22,7 +22,7 @@ create pickList <name>
 
 ## Description
 
-A new dataSheet is a field with the `table` style and [`mediaTalkAddressing`](mediaTalkAddressing.property.md) true. A new pickList is the same, locked, a [list](listBehavior.property.md) with `multipleHilites` true (MediaTalk's `multiHilite`). MediaTalk's other names work on any field: `multiHilite` for multipleHilites, `hilitedRows` for the hilitedLine, `rowHeight` for the [`textHeight`](textHeight.property.md), `colWidth` (see [`tabStops`](tabStops.property.md)), and [`colNames`](colNames.property.md). MediaTalk's short `lst` isn't understood yet. Editing a dataSheet's cells in place is planned.
+A pickList is what a list field with columns is, so it is one: `pickList` is not a second kind of control but a field made ready as a list, and every field rule applies to it. A new dataSheet is a field with the `table` style, [`mediaTalkAddressing`](mediaTalkAddressing.property.md) true, columns 100 pixels wide and rows 17 high, as in MediaTalk. A new pickList is the same with columns 150 wide, locked, a [list](listBehavior.property.md) with `multipleHilites` true (MediaTalk's `multiHilite`). MediaTalk's other names work on any field: `multiHilite` for multipleHilites, `hilitedRows` for the hilitedLine, `rowHeight` for the [`textHeight`](textHeight.property.md), `colWidth` (see [`tabStops`](tabStops.property.md)), and [`colNames`](colNames.property.md). MediaTalk's short `lst` isn't understood yet. Editing a dataSheet's cells in place is planned.
 
 ## Examples
 
