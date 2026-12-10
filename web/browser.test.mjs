@@ -1657,3 +1657,29 @@ put the rect of this stack
   await page.mouse("mouseReleased", card.x + 120, card.y + 50);
   await waitForMessage(page, "60,25");
 });
+
+test("pick shows a list; three buttons stack, the default on top, and it chooses lines (PCK-1, PCK-4)", { skip }, async () => {
+  const page = await browser.open(
+    autorunPage(`pick multiple "Which?" from "Ace" & return & "King" & return & "Queen" with "Quit" or "Skip" or "Go"
+put it`),
+  );
+  await page.waitFor(`!!document.querySelector("dialog[open] .pick-list")`, { what: "the pick dialog" });
+  const shown = await page.eval(`(() => {
+    const d = document.querySelector("dialog[open]");
+    const tops = [...d.querySelectorAll(".actions button")]
+      .map((b) => [b.textContent, b.getBoundingClientRect().top])
+      .sort((a, b) => a[1] - b[1]);
+    return {
+      items: [...d.querySelectorAll(".pick-list option")].map((o) => o.textContent),
+      multiple: d.querySelector(".pick-list").multiple,
+      order: tops.map((t) => t[0]),
+    };
+  })()`);
+  assert.deepEqual(shown, { items: ["Ace", "King", "Queen"], multiple: true, order: ["Go", "Skip", "Quit"] });
+  await page.eval(`(() => {
+    const options = document.querySelectorAll("dialog[open] .pick-list option");
+    options.forEach((o, i) => (o.selected = i !== 1));
+  })()`);
+  await page.click("dialog[open] .actions .default");
+  await waitForMessage(page, "1,3");
+});

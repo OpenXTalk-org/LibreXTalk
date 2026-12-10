@@ -298,6 +298,13 @@ pub enum Op {
     Answer {
         buttons: usize,
     },
+    /// Pop a place (if there is one), `buttons` labels, a list and a prompt;
+    /// ask the host to have lines chosen (PCK-1).
+    Pick {
+        multiple: bool,
+        buttons: usize,
+        has_at: bool,
+    },
     /// Pop a default (if there is one) and a prompt, ask the host for text,
     /// and store the reply in `it`.
     Ask {
@@ -1464,6 +1471,27 @@ impl Compiler {
                 }
                 self.emit(Op::Answer {
                     buttons: buttons.len(),
+                });
+            }
+            StmtKind::Pick {
+                multiple,
+                prompt,
+                list,
+                buttons,
+                at,
+            } => {
+                self.expr(prompt);
+                self.expr(list);
+                for b in buttons {
+                    self.expr(b);
+                }
+                if let Some(at) = at {
+                    self.expr(at);
+                }
+                self.emit(Op::Pick {
+                    multiple: *multiple,
+                    buttons: buttons.len(),
+                    has_at: at.is_some(),
                 });
             }
             StmtKind::Dialog {

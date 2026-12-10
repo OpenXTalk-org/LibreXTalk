@@ -776,6 +776,16 @@ pub enum StmtKind {
         prompt: Expr,
         buttons: Vec<Expr>,
     },
+    /// `pick multiple "Cards:" from field 1 with "Cancel" or "OK"`, MediaTalk's
+    /// list dialog (PCK-1).
+    Pick {
+        multiple: bool,
+        prompt: Expr,
+        list: Expr,
+        buttons: Vec<Expr>,
+        /// `at x,y`: where to show it.
+        at: Option<Expr>,
+    },
     /// `ask "Name?" with "Anon"`
     Ask {
         prompt: Expr,

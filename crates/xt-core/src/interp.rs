@@ -181,6 +181,14 @@ pub trait Host {
         Pending::Ready(0)
     }
 
+    /// Show a list to choose lines from (PCK-1) and return the button
+    /// pressed (counting from 0) and the chosen line numbers (from 1). The
+    /// default, for a headless host, presses the last button with nothing
+    /// chosen.
+    fn pick(&mut self, request: &PickRequest) -> Pending<(usize, Vec<usize>)> {
+        Pending::Ready((request.buttons.len().saturating_sub(1), Vec::new()))
+    }
+
     /// Ask for a line of text. `None` means the person cancelled.
     /// The default accepts the suggested text.
     fn ask(&mut self, _prompt: &str, default: &str) -> Pending<Option<String>> {
@@ -559,6 +567,21 @@ pub struct DialogRequest<'a> {
     pub types: &'a [String],
 }
 
+/// What a script asked the host to show with `pick` (PCK-1): a list to
+/// choose lines from, and buttons; the last button is the one that chooses.
+#[derive(Debug)]
+pub struct PickRequest<'a> {
+    pub prompt: &'a str,
+    /// The lines to choose from.
+    pub items: &'a [String],
+    /// One to six; the last is the default.
+    pub buttons: &'a [String],
+    /// Whether several lines may be chosen.
+    pub multiple: bool,
+    /// `at x,y` as the script gave it, or empty.
+    pub at: &'a str,
+}
+
 /// The modifier keys a backend reports held down (KEY-4).
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct Modifiers {
@@ -799,6 +822,8 @@ pub enum HostReply {
     Button(usize),
     /// For `ask` and the dialog forms: the reply, or `None` if cancelled.
     Text(Option<String>),
+    /// For `pick`: the button pressed and the chosen line numbers (PCK-1).
+    Picked(usize, Vec<usize>),
     /// For `save stack`: whether the stack was saved.
     Saved(Result<(), XtError>),
     /// For `open stack`: the stack read from the file.
@@ -813,6 +838,13 @@ pub enum HostReply {
 enum Waiting {
     Answer {
         labels: Vec<String>,
+    },
+    /// `pick` (PCK-1): how many buttons and lines it showed, and whether
+    /// several lines could be chosen.
+    Pick {
+        buttons: usize,
+        lines: usize,
+        multiple: bool,
     },
     /// `ask` and the dialogs; `grants` for the file dialogs, whose
     /// answer becomes a path scripts may use (URL-3).
@@ -875,6 +907,7 @@ impl Waiting {
     fn describe(&self) -> &'static str {
         match self {
             Waiting::Answer { .. } => "a button choice (HostReply::Button)",
+            Waiting::Pick { .. } => "the chosen lines (HostReply::Picked)",
             Waiting::Text { .. } => "a text reply (HostReply::Text)",
             Waiting::ReadUrl { .. } => "what was read (HostReply::Read)",
             Waiting::WriteUrl => "whether it was written (HostReply::Saved)",
@@ -895,6 +928,7 @@ impl Waiting {
         matches!(
             (self, reply),
             (Waiting::Answer { .. }, HostReply::Button(_))
+                | (Waiting::Pick { .. }, HostReply::Picked(..))
                 | (Waiting::Text { .. }, HostReply::Text(_))
                 | (Waiting::Measure { .. }, HostReply::Text(_))
                 | (Waiting::MeasureText { .. }, HostReply::Text(_))
@@ -3114,6 +3148,61 @@ impl Interpreter {
                 match host.answer(&prompt, &labels) {
                     Pending::Ready(choice) => self.finish_answer(&labels, choice),
                     Pending::Later => return Ok(self.wait_for(Waiting::Answer { labels })),
+                }
+            }
+            Op::Pick {
+                multiple,
+                buttons,
+                has_at,
+            } => {
+                let at = if has_at { self.pop()? } else { String::new() };
+                let mut labels = Vec::with_capacity(buttons);
+                for _ in 0..buttons {
+                    labels.push(self.pop()?);
+                }
+                labels.reverse();
+                let list = self.pop()?;
+                let prompt = self.pop()?;
+                // MediaTalk's page doesn't say; Cancel and OK, so a person
+                // can always decline (PCK-2).
+                if labels.is_empty() {
+                    labels = vec!["Cancel".to_string(), "OK".to_string()];
+                }
+                // MediaTalk allows three; six, stacked as macOS stacks them
+                // (maintainer, 2026-12-10, PCK-4).
+                if labels.len() > 6 {
+                    return Err(XtError::new(
+                        "pick shows at most six buttons: with \"Cancel\" or \"OK\"",
+                    ));
+                }
+                let items: Vec<String> = if list.is_empty() {
+                    Vec::new()
+                } else {
+                    list.strip_suffix('\n')
+                        .unwrap_or(&list)
+                        .split('\n')
+                        .map(String::from)
+                        .collect()
+                };
+                let request = PickRequest {
+                    prompt: &prompt,
+                    items: &items,
+                    buttons: &labels,
+                    multiple,
+                    at: &at,
+                };
+                let count = labels.len();
+                match host.pick(&request) {
+                    Pending::Ready((button, chosen)) => {
+                        self.finish_pick(count, items.len(), multiple, button, chosen)
+                    }
+                    Pending::Later => {
+                        return Ok(self.wait_for(Waiting::Pick {
+                            buttons: count,
+                            lines: items.len(),
+                            multiple,
+                        }))
+                    }
                 }
             }
             Op::Ask { has_default } => {
@@ -6173,6 +6262,14 @@ impl Interpreter {
             (Waiting::Answer { labels }, HostReply::Button(choice)) => {
                 self.finish_answer(&labels, choice)
             }
+            (
+                Waiting::Pick {
+                    buttons,
+                    lines,
+                    multiple,
+                },
+                HostReply::Picked(button, chosen),
+            ) => self.finish_pick(buttons, lines, multiple, button, chosen),
             (Waiting::Text { grants }, HostReply::Text(text)) => {
                 if grants {
                     self.grant(text.as_deref());
@@ -6317,6 +6414,38 @@ impl Interpreter {
     fn finish_answer(&mut self, labels: &[String], choice: usize) {
         let picked = labels[choice.min(labels.len() - 1)].clone();
         self.write_var("it", picked);
+    }
+
+    /// `pick` (PCK-2): the last button gives the chosen line numbers, by
+    /// commas, in order; the one before it gives 0, the one before that -1,
+    /// and so on (PCK-4): with three, as MediaTalk has it, the second gives
+    /// 0 and the first -1. Numbers past the list are dropped, and a single
+    /// choice keeps only the first.
+    fn finish_pick(
+        &mut self,
+        buttons: usize,
+        lines: usize,
+        multiple: bool,
+        button: usize,
+        mut chosen: Vec<usize>,
+    ) {
+        let last = buttons.saturating_sub(1);
+        let value = if button >= last {
+            chosen.retain(|n| (1..=lines).contains(n));
+            chosen.sort_unstable();
+            chosen.dedup();
+            if !multiple {
+                chosen.truncate(1);
+            }
+            chosen
+                .iter()
+                .map(usize::to_string)
+                .collect::<Vec<_>>()
+                .join(",")
+        } else {
+            (button as i64 - (last as i64 - 1)).to_string()
+        };
+        self.write_var("it", value);
     }
 
     /// `ask` and the dialog forms: the reply goes in `it`; a cancel leaves

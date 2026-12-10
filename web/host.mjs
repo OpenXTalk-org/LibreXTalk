@@ -7,6 +7,7 @@
 //
 //   message(text)                       show text from `put`
 //   answer(prompt, buttons) -> index    buttons to choose from
+//   pick(prompt, items, buttons, multiple) -> { button, lines }   PCK-1
 //   ask(prompt, default) -> text|null   a line of text
 //   pickFile(prompt, types) -> {name, text}|null
 //                                       a file from the person's computer
@@ -228,6 +229,7 @@ export class BrowserHost {
         return new Promise((r) => after(ms, r));
       },
       answer: (req) => ui.answer(req.prompt, req.buttons),
+      pick: (req) => ui.pick(req.prompt, req.items, req.buttons, req.multiple),
       ask: (req) => ui.ask(req.prompt, req.default),
       dialog: (req) => this.#dialog(req),
       save: async (req) => (onDisk(req.path) ? this.native.save(req.path, req.text) : library.save(req.path, req.text)),

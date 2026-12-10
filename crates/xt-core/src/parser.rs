@@ -3189,6 +3189,69 @@ impl Parser {
                 let sorry = "libreXTalk can't print yet".to_string();
                 Ok(StmtKind::Throw(Expr::Literal(sorry)))
             }
+            // MediaTalk's list dialog (PCK-1). Only with `from` on the line,
+            // so a script's own `pick` handler is still called.
+            "pick"
+                if (1..)
+                    .take_while(|&n| !self.is_line_end_at(n))
+                    .any(|n| self.is_word_at(n, "from")) =>
+            {
+                self.pos += 1;
+                let multiple = self.is_word("multiple") && !self.is_word_at(1, "from");
+                if multiple {
+                    self.pos += 1;
+                }
+                let prompt = self.parse_expr()?;
+                if !self.is_word("from") {
+                    return Err(self
+                        .err_here("Expected `from` and the list: pick \"Choose:\" from field 1"));
+                }
+                self.pos += 1;
+                let list = self.parse_expr()?;
+                let mut buttons = Vec::new();
+                if self.is_word("with") {
+                    self.pos += 1;
+                    loop {
+                        // Level 2 skips `or`, which separates the buttons.
+                        buttons.push(self.parse_binary(2)?);
+                        if self.is_word("or") {
+                            self.pos += 1;
+                        } else {
+                            break;
+                        }
+                    }
+                }
+                let at = if self.is_word("at") {
+                    self.pos += 1;
+                    let x = self.parse_expr()?;
+                    // `at 10,20` is two numbers; `at thePoint` one value.
+                    if self.is_op_at(0, ",") {
+                        self.pos += 1;
+                        let y = self.parse_expr()?;
+                        let comma = Expr::Binary {
+                            op: BinOp::Concat,
+                            left: Box::new(x),
+                            right: Box::new(Expr::Literal(",".into())),
+                        };
+                        Some(Expr::Binary {
+                            op: BinOp::Concat,
+                            left: Box::new(comma),
+                            right: Box::new(y),
+                        })
+                    } else {
+                        Some(x)
+                    }
+                } else {
+                    None
+                };
+                Ok(StmtKind::Pick {
+                    multiple,
+                    prompt,
+                    list,
+                    buttons,
+                    at,
+                })
+            }
             "answer" => {
                 self.pos += 1;
                 // LiveCode's icon word: `answer warning "Careful"`. The
@@ -6107,8 +6170,8 @@ pub const COMMAND_NAMES: &[&str] = &[
     "close", "combine", "constant", "convert", "create", "delete", "disable", "dispatch", "divide",
     "do", "domenu", "drag", "enable", "exit", "filter", "find", "focus", "function", "get",
     "global", "go", "group", "hide", "if", "kill", "launch", "local", "lock", "mark", "modal",
-    "modeless", "move", "multiply", "next", "on", "open", "palette", "pass", "paste", "play",
-    "print", "put", "quit", "read", "redo", "repeat", "replace", "reset", "return", "save",
+    "modeless", "move", "multiply", "next", "on", "open", "palette", "pass", "paste", "pick",
+    "play", "print", "put", "quit", "read", "redo", "repeat", "replace", "reset", "return", "save",
     "select", "send", "set", "show", "sort", "split", "start", "stop", "subtract", "switch",
     "throw", "toplevel", "try", "type", "undo", "ungroup", "unlock", "unmark", "visual", "wait",
     "write",

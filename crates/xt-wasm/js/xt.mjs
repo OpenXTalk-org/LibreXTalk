@@ -50,6 +50,12 @@ export class XtEngine {
     return this.#call("xt_run", undefined, Date.now());
   }
 
+  /** `pick` (PCK-1): the button pressed (from 0) and the chosen line
+   *  numbers (from 1). */
+  replyPicked(button, lines) {
+    return this.#call("xt_reply_picked", `${button}\n${(lines ?? []).join(",")}`);
+  }
+
   /** `answer`: the chosen button, counting from 0. */
   replyButton(index) {
     return this.#call("xt_reply_button", undefined, index);
@@ -301,6 +307,12 @@ export class XtEngine {
     switch (req.kind) {
       case "answer":
         return this.replyButton(handler ? await handler(req) : 0);
+      case "pick": {
+        // `{ button, lines }`; with no handler, like a headless host: the
+        // last button, nothing chosen.
+        const picked = handler ? await handler(req) : null;
+        return this.replyPicked(picked?.button ?? req.buttons.length - 1, picked?.lines ?? []);
+      }
       case "ask":
       case "dialog":
         // Without a handler, behave like a headless host: accept the

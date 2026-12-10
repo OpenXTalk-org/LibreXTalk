@@ -324,6 +324,99 @@ fn answer_without_buttons_has_ok() {
     assert_eq!(host.prompts, vec!["Hi|OK"]);
 }
 
+// ----- pick (PCK-1, PCK-2) ---------------------------------------------------
+
+/// Run `script` with scripted picks; what it put, and what the dialogs showed.
+fn picked(script: &str, picks: Vec<(usize, Vec<usize>)>) -> (Vec<String>, Vec<String>) {
+    let mut host = Capture {
+        picks,
+        ..Capture::default()
+    };
+    Interpreter::new().run_source(script, &mut host).unwrap();
+    (host.out, host.prompts)
+}
+
+#[test]
+fn pick_puts_the_chosen_line_numbers_in_it() {
+    // PCK-1: the list is lines; the last button chooses; `it` is the line
+    // number, or numbers by commas with `multiple`, in order, once each.
+    let (out, prompts) = picked(
+        "put \"Ace\" & return & \"King\" & return & \"Queen\" into cards\n\
+         pick \"Which card?\" from cards\nput it\n\
+         pick multiple \"Which cards?\" from cards with \"OK\" at 10,20\nput it",
+        vec![(1, vec![2]), (0, vec![3, 1, 3])],
+    );
+    assert_eq!(out, vec!["2", "1,3"]);
+    assert_eq!(
+        prompts,
+        vec![
+            "Which card?|Ace/King/Queen|Cancel/OK|one",
+            "Which cards?|Ace/King/Queen|OK|multiple|at 10,20"
+        ]
+    );
+}
+
+#[test]
+fn pick_s_other_buttons_give_0_and_minus_1() {
+    // PCK-2: with two buttons the first gives 0; with three the second
+    // gives 0 and the first -1; a single choice keeps one line; numbers
+    // past the list are dropped.
+    let (out, _) = picked(
+        "pick \"One\" from \"a\" & return & \"b\" with \"No\" or \"Yes\"\nput it\n\
+         pick \"Two\" from \"a\" with \"Quit\" or \"Skip\" or \"Go\"\nput it\n\
+         pick \"Three\" from \"a\" with \"Quit\" or \"Skip\" or \"Go\"\nput it\n\
+         pick \"Four\" from \"a\" & return & \"b\"\nput it\n\
+         pick \"Six\" from \"a\" with 1 or 2 or 3 or 4 or 5 or 6\nput it\n\
+         pick \"Six\" from \"a\" with 1 or 2 or 3 or 4 or 5 or 6\nput it",
+        vec![
+            (0, vec![1]),
+            (1, vec![1]),
+            (0, vec![1]),
+            (1, vec![2, 1, 9]),
+            (0, vec![1]),
+            (5, vec![1]),
+        ],
+    );
+    // PCK-4: counting back from the button before the last.
+    assert_eq!(out, vec!["0", "0", "-1", "1", "-4", "1"]);
+}
+
+#[test]
+fn pick_without_a_person_chooses_nothing_and_a_pick_handler_still_runs() {
+    // PCK-1: a headless host presses the last button with nothing chosen;
+    // more than six buttons is an error (PCK-4); `pick` without `from` calls a
+    // script's own handler.
+    let (out, _) = picked("pick \"Any?\" from \"a\"\nput \"[\" & it & \"]\"", vec![]);
+    assert_eq!(out, vec!["[]"]);
+    let mut host = Capture::default();
+    let err = Interpreter::new()
+        .run_source(
+            "pick \"x\" from \"a\" with 1 or 2 or 3 or 4 or 5 or 6 or 7",
+            &mut host,
+        )
+        .unwrap_err();
+    assert!(err.to_string().contains("at most six buttons"), "{err}");
+    let (out, _) = picked(
+        "on pick what\n  put \"mine: \" & what\nend pick\non tryIt\n  pick \"apples\"\nend tryIt\ntryIt",
+        vec![],
+    );
+    assert_eq!(out, vec!["mine: apples"]);
+}
+
+#[test]
+fn pick_can_wait_for_the_page() {
+    let mut interp = Interpreter::new();
+    let mut host = later_host();
+    interp
+        .load("pick multiple \"Which?\" from \"a\" & return & \"b\" & return\nput it")
+        .unwrap();
+    assert_eq!(interp.run(&mut host).unwrap(), Status::Waiting);
+    assert_eq!(host.prompts, vec!["Which?|a/b|Cancel/OK|multiple"]);
+    interp.reply(HostReply::Picked(1, vec![2, 1])).unwrap();
+    interp.run(&mut host).unwrap();
+    assert_eq!(host.out, vec!["1,2"]);
+}
+
 #[test]
 fn ask_stores_the_reply() {
     let mut interp = Interpreter::new();
