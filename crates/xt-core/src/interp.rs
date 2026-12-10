@@ -574,7 +574,7 @@ pub struct PickRequest<'a> {
     pub prompt: &'a str,
     /// The lines to choose from.
     pub items: &'a [String],
-    /// One to three; the last is the default.
+    /// One to six; the last is the default.
     pub buttons: &'a [String],
     /// Whether several lines may be chosen.
     pub multiple: bool,
@@ -3168,9 +3168,11 @@ impl Interpreter {
                 if labels.is_empty() {
                     labels = vec!["Cancel".to_string(), "OK".to_string()];
                 }
-                if labels.len() > 3 {
+                // MediaTalk allows three; six, stacked as macOS stacks them
+                // (maintainer, 2026-12-10, PCK-4).
+                if labels.len() > 6 {
                     return Err(XtError::new(
-                        "pick shows at most three buttons: with \"Cancel\" or \"OK\"",
+                        "pick shows at most six buttons: with \"Cancel\" or \"OK\"",
                     ));
                 }
                 let items: Vec<String> = if list.is_empty() {
@@ -6415,9 +6417,10 @@ impl Interpreter {
     }
 
     /// `pick` (PCK-2): the last button gives the chosen line numbers, by
-    /// commas, in order; with two buttons the first gives 0; with three the
-    /// second gives 0 and the first -1. Numbers past the list are dropped,
-    /// and a single choice keeps only the first.
+    /// commas, in order; the one before it gives 0, the one before that -1,
+    /// and so on (PCK-4): with three, as MediaTalk has it, the second gives
+    /// 0 and the first -1. Numbers past the list are dropped, and a single
+    /// choice keeps only the first.
     fn finish_pick(
         &mut self,
         buttons: usize,
@@ -6439,10 +6442,8 @@ impl Interpreter {
                 .map(usize::to_string)
                 .collect::<Vec<_>>()
                 .join(",")
-        } else if buttons == 3 && button == 0 {
-            "-1".to_string()
         } else {
-            "0".to_string()
+            (button as i64 - (last as i64 - 1)).to_string()
         };
         self.write_var("it", value);
     }

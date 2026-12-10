@@ -200,6 +200,10 @@ dialog::backdrop { background: rgb(0 0 0 / .35); }
 dialog .prompt { margin: 0 0 12px; white-space: pre-wrap; }
 dialog .body input[type="text"], dialog .body select { width: 100%; font: inherit; padding: 6px 8px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg); color: var(--text); }
 dialog .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
+/* Many buttons (PCK-4): one a row, full width, the default on top, as
+   recent macOS alerts show them. */
+dialog .actions.stacked { flex-direction: column; align-items: stretch; flex-wrap: nowrap; }
+dialog .actions.stacked.default-last { flex-direction: column-reverse; }
 /* A card moving in a visual effect (VFX-3) passes under the title bar and
    menubar, never over them. */
 /* `display` above would win over the hidden attribute. */

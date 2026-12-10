@@ -105,23 +105,27 @@ impl StdoutHost {
     }
 
     /// `pick` in the terminal (PCK-3): the lines numbered; numbers typed
-    /// (by commas or spaces) choose them with the last button; Return alone,
-    /// or the end of input, presses the first button.
+    /// (by commas or spaces) choose them with the last button; another
+    /// button's name presses it; Return alone, or the end of input, presses
+    /// the first button.
     fn pick_now(&mut self, request: &PickRequest) -> (usize, Vec<usize>) {
         println!("{}", request.prompt);
         for (i, item) in request.items.iter().enumerate() {
             println!("  {}: {item}", i + 1);
         }
         let last = request.buttons.len().saturating_sub(1);
+        if request.buttons.len() > 2 {
+            println!("  Buttons: {}", request.buttons.join(", "));
+        }
         let how = if request.multiple {
-            "numbers, such as 1,3"
+            "numbers (such as 1,3)"
         } else {
             "a number"
         };
         loop {
             match request.buttons.first() {
                 Some(first) if last > 0 => print!(
-                    "Type {how} to {}, or Return to {first}: ",
+                    "Type {how} for {}, or Return for {first}: ",
                     request.buttons[last]
                 ),
                 _ => print!("Type {how}: "),
@@ -135,6 +139,12 @@ impl StdoutHost {
             let reply = line.trim();
             if reply.is_empty() {
                 return (0, Vec::new());
+            }
+            if let Some(i) = request.buttons[..last]
+                .iter()
+                .position(|b| b.eq_ignore_ascii_case(reply))
+            {
+                return (i, Vec::new());
             }
             let numbers: Option<Vec<usize>> = reply
                 .split(|c: char| c == ',' || c.is_whitespace())

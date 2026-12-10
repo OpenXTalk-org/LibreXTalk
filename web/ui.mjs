@@ -112,6 +112,8 @@ export class PageUi {
         if (i === 0) b.classList.add("default");
         form.actions.append(b);
       });
+      // Three or more stack in a column, the default on top (PCK-4).
+      if (buttons.length >= 3) form.actions.classList.add("stacked");
       return 0; // Escape picks the first button, like Return in the terminal
     });
   }
@@ -139,6 +141,9 @@ export class PageUi {
         if (i === last) b.classList.add("default");
         form.actions.append(b);
       });
+      // Three or more stack in a column, the default on top, as macOS's
+      // alerts do (PCK-4).
+      if (buttons.length >= 3) form.actions.classList.add("stacked", "default-last");
       form.onSubmit = () => done({ button: last, lines: chosen() });
       form.focus = list;
       return { button: 0, lines: [] };

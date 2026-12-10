@@ -365,24 +365,37 @@ fn pick_s_other_buttons_give_0_and_minus_1() {
         "pick \"One\" from \"a\" & return & \"b\" with \"No\" or \"Yes\"\nput it\n\
          pick \"Two\" from \"a\" with \"Quit\" or \"Skip\" or \"Go\"\nput it\n\
          pick \"Three\" from \"a\" with \"Quit\" or \"Skip\" or \"Go\"\nput it\n\
-         pick \"Four\" from \"a\" & return & \"b\"\nput it",
-        vec![(0, vec![1]), (1, vec![1]), (0, vec![1]), (1, vec![2, 1, 9])],
+         pick \"Four\" from \"a\" & return & \"b\"\nput it\n\
+         pick \"Six\" from \"a\" with 1 or 2 or 3 or 4 or 5 or 6\nput it\n\
+         pick \"Six\" from \"a\" with 1 or 2 or 3 or 4 or 5 or 6\nput it",
+        vec![
+            (0, vec![1]),
+            (1, vec![1]),
+            (0, vec![1]),
+            (1, vec![2, 1, 9]),
+            (0, vec![1]),
+            (5, vec![1]),
+        ],
     );
-    assert_eq!(out, vec!["0", "0", "-1", "1"]);
+    // PCK-4: counting back from the button before the last.
+    assert_eq!(out, vec!["0", "0", "-1", "1", "-4", "1"]);
 }
 
 #[test]
 fn pick_without_a_person_chooses_nothing_and_a_pick_handler_still_runs() {
     // PCK-1: a headless host presses the last button with nothing chosen;
-    // more than three buttons is an error; `pick` without `from` calls a
+    // more than six buttons is an error (PCK-4); `pick` without `from` calls a
     // script's own handler.
     let (out, _) = picked("pick \"Any?\" from \"a\"\nput \"[\" & it & \"]\"", vec![]);
     assert_eq!(out, vec!["[]"]);
     let mut host = Capture::default();
     let err = Interpreter::new()
-        .run_source("pick \"x\" from \"a\" with 1 or 2 or 3 or 4", &mut host)
+        .run_source(
+            "pick \"x\" from \"a\" with 1 or 2 or 3 or 4 or 5 or 6 or 7",
+            &mut host,
+        )
         .unwrap_err();
-    assert!(err.to_string().contains("at most three buttons"), "{err}");
+    assert!(err.to_string().contains("at most six buttons"), "{err}");
     let (out, _) = picked(
         "on pick what\n  put \"mine: \" & what\nend pick\non tryIt\n  pick \"apples\"\nend tryIt\ntryIt",
         vec![],
