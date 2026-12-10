@@ -93,3 +93,4 @@ libreXTalk is a clean-room implementation: it is written from published document
 ## Code written with an AI assistant
 
 Most of the code was written by an AI assistant (Claude) working with the maintainer. The assistant worked from the sources above and general knowledge of xTalk languages, and did not read the source code of any other xTalk engine. Where it relied on remembered behaviour of LiveCode or OpenXTalk, CLAUDE.md marks the rule as provisional until it is checked against their documentation.
+| Material Icons (https://github.com/google/material-design-icons, `src/*/*/materialicons/24px.svg` at master 469cd83a0b7e, 2026-12-10): language, palette, web_asset, show_chart, menu, view_week, autorenew, image, toggle_on, dashboard, account_tree | Apache-2.0 | Port: their SVG paths are the widget icons in the page's Tools palette (`web/tools.xtstack.html`, `cExtraDefs` and the `icon x_...` parts), in place of icons from other projects' widget packages. |

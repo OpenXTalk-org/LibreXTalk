@@ -105,6 +105,9 @@ pub enum Op {
     TemplateRef(ObjKind),
     /// `reset the templateButton` (TPL-2).
     ResetTemplate(ObjKind),
+    /// `measureText(text, object, mode)` (MSR-2): pops the object's
+    /// reference, the mode, and the text; pushes the measure.
+    MeasureText,
     /// Push the reference to `this card`, `this stack`, or `this background`.
     ThisRef(ObjKind),
     /// `this card of <object>`: pops the object reference (OBJ-27).
@@ -2270,6 +2273,17 @@ impl Compiler {
             Expr::Prop { name, of } => {
                 self.obj_spec(of);
                 self.emit(Op::GetProp(name.clone()));
+            }
+            Expr::MeasureText { text, of, mode } => {
+                self.expr(text);
+                match mode {
+                    Some(m) => self.expr(m),
+                    None => {
+                        self.emit(Op::Push(String::new()));
+                    }
+                }
+                self.obj_spec(of);
+                self.emit(Op::MeasureText);
             }
             Expr::ObjCount {
                 kind,

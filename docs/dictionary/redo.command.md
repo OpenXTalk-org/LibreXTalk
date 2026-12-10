@@ -21,7 +21,7 @@ redo
 
 ## Description
 
-After `undo`, `redo` makes the change again, step by step. A new change made with the pointer tool ends what can be made again. With nothing to make again, it does nothing. The Tools palette's Redo button does it. OpenXTalk reserves the word and doesn't do anything with it.
+After `undo`, `redo` makes the change again, step by step. A new change made with the pointer tool ends what can be made again. With nothing to make again, it does nothing. The Edit menu's Redo does it. OpenXTalk reserves the word and doesn't do anything with it.
 
 ## Examples
 

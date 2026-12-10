@@ -202,6 +202,13 @@ pub enum Expr {
         haystack: Box<Expr>,
         negate: bool,
     },
+    /// `measureText(tText, button "OK", "size")` (MSR-2): the room text
+    /// needs in an object's font.
+    MeasureText {
+        text: Box<Expr>,
+        of: ObjSpec,
+        mode: Option<Box<Expr>>,
+    },
     /// `there is a button "OK"`, `there is no card 9` (OBJ-20).
     ThereIs {
         spec: ObjSpec,

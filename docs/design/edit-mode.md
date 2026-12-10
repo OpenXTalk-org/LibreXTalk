@@ -7,7 +7,7 @@ Sources: OXT-Beyond's Dictionary (`choose`, `tool`, `newTool`, `cantSelect`, `ca
 
 ## 1. What the person sees
 
-- A small **Tools palette** with two buttons, Browse and Edit. Browse uses the stack; Edit changes it.
+- A small **Tools palette** with two buttons, Browse and Edit. Browse uses the stack; Edit changes it. (Since 2026-12-10 the page's palette is the maintainer's fuller one, with every tool: 07-object-model, EDM-1.)
 - In Edit, a click selects a control and shows eight handles. Drag the control to move it, or a handle to resize it.
 - Shift-click adds a control to the selection or takes it out. Dragging from an empty place selects what the dragged box touches.
 - The arrow keys move the selection by one pixel. Delete removes it. Undo takes back the last change.

@@ -621,6 +621,20 @@ put the formattedWidth of button "Go" + 1 && the formattedHeight of button "Go"`
   assert.deepEqual(estimate, ["21 24"]);
 });
 
+test("measureText waits for the page to measure the text in the control's font (MSR-2)", async () => {
+  const e = await XtEngine.instantiate(wasmBytes);
+  const out = [];
+  const asked = [];
+  const measure = async ({ part }) => {
+    asked.push(part.kind, part.measuretext);
+    return "37,15";
+  };
+  await e.runScript(`create button "Go"
+put measureText("Hi there", button "Go") && measureText("Hi there", button "Go", "size")`, { message: (t) => out.push(t), measure });
+  assert.deepEqual(out, ["37 37,15"]);
+  assert.deepEqual(asked, ["button", "Hi there", "button", "Hi there"]);
+});
+
 test("a scrolled window shows its card from that point (WIN-15), and frames are told (WIN-17)", async () => {
   const { frameInfo } = await import("./screen.mjs");
   const part = { ref: "button 1", kind: "button", props: { name: "b", rect: "20,130,180,160" } };
