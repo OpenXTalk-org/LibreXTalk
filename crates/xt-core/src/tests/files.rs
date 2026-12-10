@@ -1397,7 +1397,9 @@ fn files_stays_a_variable_name() {
 
 #[test]
 fn the_detailed_files() {
-    // FLD-3: eleven comma-separated items, the name URL-encoded.
+    // FLD-3: eleven comma-separated items, the name URL-encoded. The last
+    // is empty, so the line's trailing comma ends the tenth and the count
+    // is 10, as in OpenXTalk (CHK-18).
     let mut disk = Disk {
         ceiling: 6,
         folder: "/d".into(),
@@ -1416,7 +1418,7 @@ fn the_detailed_files() {
         vec![
             "my+notes%2C+2.txt,5,,,1700000000,,,,,644,",
             "sub,,,,1700000000,,,,,644,",
-            "11"
+            "10"
         ]
     );
 }
