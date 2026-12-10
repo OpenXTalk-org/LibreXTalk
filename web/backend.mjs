@@ -33,6 +33,41 @@ export function parseRect(text) {
  * (CLAUDE.md 5.22): `#rrggbb`, color names (CSS knows the X11 names), and
  * `r,g,b` or `r,g,b,a` with 0 to 255 values. Anything else gives "".
  */
+/**
+ * A field's tab stops (TBL-1) as positions: whole numbers by commas, a stop
+ * less than the one before measured from it ("20,100,30" is 20, 100, 130).
+ */
+export function tabStops(text) {
+  const stops = [];
+  for (const item of String(text ?? "").split(",")) {
+    const n = Math.round(Number(item.trim()));
+    if (!item.trim() || !Number.isFinite(n) || n < 1) continue;
+    const last = stops.at(-1) ?? 0;
+    stops.push(n <= last ? last + n : n);
+  }
+  return stops;
+}
+
+/**
+ * The columns the tab stops make across `width` pixels (TBL-1), each
+ * `{ left, width }`: one before each stop, then the last column's width
+ * repeated to the field's edge, as OpenXTalk does.
+ */
+export function tabColumns(stops, width) {
+  const columns = [];
+  let left = 0;
+  for (const stop of stops) {
+    columns.push({ left, width: stop - left });
+    left = stop;
+  }
+  const step = columns.at(-1)?.width ?? 0;
+  while (step > 0 && left < width && columns.length < 1000) {
+    columns.push({ left, width: step });
+    left += step;
+  }
+  return columns;
+}
+
 export function cssColor(text) {
   const t = String(text ?? "").trim();
   if (t === "") return "";
@@ -169,12 +204,36 @@ function describePart(part, originLeft, originTop) {
         });
       }
       d.readOnly = isTrue(props.locktext);
-      // A list field (LFD-1): its lines as rows, the chosen ones hilited.
-      if (isTrue(props.listbehavior) && d.readOnly) {
-        d.tag = "div";
-        d.runs = null;
-        const chosen = new Set(String(props.hilitedline ?? "").split(",").map((n) => Number(n.trim())));
-        d.list = d.text.split("\n").map((text, i) => ({ text, hilited: chosen.has(i + 1) }));
+      {
+        // A list field (LFD-1) and a locked table (TBL-1, TBL-2): its lines
+        // as rows, the chosen ones hilited, cut into cells at the tab
+        // stops, with grid lines and a header row.
+        const stops = tabStops(props.tabstops);
+        const table = String(props.style ?? "").toLowerCase() === "table";
+        const hGrid = isTrue(props.hgrid);
+        const vGrid = isTrue(props.vgrid);
+        const isList = isTrue(props.listbehavior) && d.readOnly;
+        if (isList || (d.readOnly && (stops.length || hGrid || vGrid || table))) {
+          d.tag = "div";
+          d.runs = null;
+          const chosen = new Set(String(props.hilitedline ?? "").split(",").map((n) => Number(n.trim())));
+          d.list = d.text.split("\n").map((text, i) => ({ text, hilited: chosen.has(i + 1) }));
+          d.rows = {
+            isList,
+            columns: stops.length ? tabColumns(stops, r.width) : null,
+            align: String(props.tabalign ?? "").split(",").map((a) => a.trim().toLowerCase()),
+            hGrid,
+            vGrid,
+            header: String(props.colnames ?? "") === "" ? null : String(props.colnames).split("\n"),
+          };
+        } else if (stops.length) {
+          // An unlocked field keeps its textarea: tabs every first stop.
+          d.style.tabSize = `${stops[0]}px`;
+        }
+      }
+      // The line height while it is fixed (TBL-4).
+      if (props.textheight && props.fixedlineheight !== "false" && props.fixedlineheight !== false) {
+        d.style.lineHeight = `${Number(props.textheight)}px`;
       }
       if (props.textalign) d.style.textAlign = props.textalign;
       if (isTrue(props.dontwrap)) d.style.whiteSpace = "pre";
@@ -368,6 +427,7 @@ function applyColors(d, part) {
       d.style.borderColor = c.bordercolor;
       d.style.caretColor = c.forecolor;
       d.vars["--xt-selection"] = c.hilitecolor;
+      d.vars["--xt-grid"] = c.bordercolor;
       break;
     case "scrollbar":
       d.style.accentColor = c.hilitecolor;
@@ -2159,33 +2219,60 @@ function mouseMessages(el, ref, events) {
 }
 
 /**
- * A field's messages (EVT-3): openField on focus; closeField on leaving if
- * the text changed, else exitField; and keyDown with the key, and
- * returnInField for Return, before the key is typed: the key is typed only
- * if no handler took the message or it was passed (EVT-1); and arrowKey
- * for the arrows (KEY-5).
- */
-/**
- * A list field (LFD-1, LFD-4): a row for each line, hilited when chosen. A
- * press chooses lines (the engine decides which, and sends
- * selectionChanged); the release sends mouseUp, or mouseRelease when the
- * press was below the lines, as LiveCode does. Up and Down move the choice.
+ * A list field (LFD-1, LFD-4) or a locked table (TBL-1, TBL-2): a row for
+ * each line, hilited when chosen, cut into cells at the tab stops, with
+ * grid lines and a header row. In a list, a press chooses lines (the
+ * engine decides which, and sends selectionChanged); the release sends
+ * mouseUp, or mouseRelease when the press was below the lines. Up and Down
+ * move the choice.
  */
 function listField(doc, el, d, events) {
+  const { isList, columns, align, hGrid, vGrid, header } = d.rows;
   el.classList.add("xt-list");
+  if (hGrid) el.classList.add("xt-hgrid");
+  if (vGrid) el.classList.add("xt-vgrid");
   el.tabIndex = 0;
-  el.setAttribute("role", "listbox");
+  el.setAttribute("role", isList ? "listbox" : "table");
+  // A line's cells, one at each column (the rest of a line past the last
+  // column goes in that one), or the whole line where there are none.
+  const fill = (row, text) => {
+    if (!columns) {
+      // An empty line still has its height.
+      row.textContent = text || "\u200b";
+      return;
+    }
+    const cells = text.split("\t");
+    const count = Math.max(cells.length, vGrid ? columns.length : 0);
+    for (let c = 0; c < Math.min(count, columns.length); c++) {
+      const cell = doc.createElement("span");
+      cell.className = "xt-cell";
+      cell.dataset.column = String(c + 1);
+      cell.style.left = `${columns[c].left}px`;
+      cell.style.width = `${columns[c].width}px`;
+      if (align[c]) cell.style.textAlign = align[c];
+      cell.textContent = (c === columns.length - 1 ? cells.slice(c).join("\t") : cells[c]) ?? "";
+      row.append(cell);
+    }
+    row.append("\u200b");
+  };
+  if (header) {
+    const row = doc.createElement("div");
+    row.className = "xt-list-row xt-header";
+    row.setAttribute("role", "row");
+    fill(row, header.join("\t"));
+    el.append(row);
+  }
   for (const [i, line] of d.list.entries()) {
     const row = doc.createElement("div");
     row.className = "xt-list-row";
     row.dataset.line = String(i + 1);
-    row.setAttribute("role", "option");
-    row.setAttribute("aria-selected", String(line.hilited));
+    row.setAttribute("role", isList ? "option" : "row");
+    if (isList) row.setAttribute("aria-selected", String(line.hilited));
     if (line.hilited) row.classList.add("xt-hilited");
-    // An empty line still has its height.
-    row.textContent = line.text || "\u200b";
+    fill(row, line.text);
     el.append(row);
   }
+  if (!isList) return;
   el.addEventListener("pointerdown", (e) => {
     if (e.button !== 0 || !events.listClick) return;
     const line = Number(e.target.closest?.(".xt-list-row")?.dataset.line ?? 0);
@@ -2209,6 +2296,13 @@ function listField(doc, el, d, events) {
   });
 }
 
+/**
+ * A field's messages (EVT-3): openField on focus; closeField on leaving if
+ * the text changed, else exitField; and keyDown with the key, and
+ * returnInField for Return, before the key is typed: the key is typed only
+ * if no handler took the message or it was passed (EVT-1); and arrowKey
+ * for the arrows (KEY-5).
+ */
 function fieldMessages(el, ref, events) {
   if (!events.key) return;
   // Tell the engine what the person selects, in characters (SEL-2).

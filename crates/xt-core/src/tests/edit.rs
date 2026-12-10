@@ -843,3 +843,90 @@ fn a_click_in_a_field_that_isn_t_a_list_is_left_to_the_page() {
         .unwrap();
     assert!(!interp.list_click("field \"F\"", 1, false, false).unwrap());
 }
+
+#[test]
+fn a_field_s_tab_stops_widths_and_alignment() {
+    // TBL-1: a stop less than the one before is measured from it; the
+    // tabWidths are the columns' widths; bad values are errors.
+    let out = run("create field \"T\"\n\
+         set the tabStops of field \"T\" to \"20,100,30\"\n\
+         put the tabStops of field \"T\" && the tabWidths of field \"T\"\n\
+         set the tabWidths of field \"T\" to \"50,50,80\"\n\
+         put the tabStops of field \"T\"\n\
+         set the tabAlign of field \"T\" to \"left,Center,right\"\n\
+         try\n  set the tabStops of field \"T\" to \"wide\"\ncatch e\n  put e\nend try\n\
+         try\n  set the tabAlign of field \"T\" to \"middle\"\ncatch e\n  put e\nend try");
+    assert_eq!(
+        out,
+        vec![
+            "20,100,30 20,80,30",
+            "50,100,180",
+            "The tabStops are pixels from the field's left, such as 100,200, not \"wide\"",
+            "The tabAlign is left, center or right for each column, not \"middle\""
+        ]
+    );
+}
+
+#[test]
+fn the_table_style_turns_on_grid_lines_and_columns() {
+    // TBL-2: the grid, no wrapping, and a column every 75 pixels if the
+    // field had no tab stops; its own tab stops stay.
+    let out = run("create field \"T\"\n\
+         set the style of field \"T\" to \"table\"\n\
+         put the style of field \"T\" && the hGrid of field \"T\" && the vGrid of field \"T\" && the dontWrap of field \"T\" && the tabStops of field \"T\"\n\
+         create field \"U\"\n\
+         set the tabStops of field \"U\" to 40\n\
+         set the style of field \"U\" to \"table\"\n\
+         put the tabStops of field \"U\"");
+    assert_eq!(out, vec!["table true true true 75", "40"]);
+}
+
+#[test]
+fn the_text_height_follows_the_text_size_until_set() {
+    // TBL-4: as OpenXTalk gives it, 4/3 of the textSize rounded down; a
+    // new textSize brings it back.
+    let out = run("create field \"F\"\n\
+         put the textHeight of field \"F\" && the fixedLineHeight of field \"F\"\n\
+         set the textHeight of field \"F\" to 30\n\
+         put the textHeight of field \"F\"\n\
+         set the textSize of field \"F\" to 14\n\
+         put the textHeight of field \"F\"\n\
+         try\n  set the textHeight of field \"F\" to 2\ncatch e\n  put e\nend try");
+    assert_eq!(
+        out,
+        vec![
+            "16 true",
+            "30",
+            "18",
+            "The textHeight is 4 pixels or more, or empty for the textSize's, not \"2\""
+        ]
+    );
+}
+
+#[test]
+fn mediatalk_s_table_objects_and_names() {
+    // TBL-5: pickList and dataSheet are fields made as tables; MediaTalk's
+    // property names are the field's.
+    let out = run("create pickList \"Movies\"\n\
+         put the style of pickList 1 && the lockText of pickList 1 && the listBehavior of pickList 1 && the multiHilite of pickList 1 && the mediaTalkAddressing of pickList 1\n\
+         put the number of fields && the number of pickLists\n\
+         set the colWidth of pickList 1 to 120\n\
+         put the tabStops of pickList 1 && the colWidth of pickList 1\n\
+         set the rowHeight of pickList 1 to 20\n\
+         put the textHeight of pickList 1\n\
+         set the hilitedRows of pickList 1 to 2\n\
+         put the hilitedLine of pickList 1\n\
+         create dataSheet \"D\"\n\
+         put the lockText of dataSheet \"D\" && the vGrid of dataSheet \"D\" && the mediaTalkAddressing of dataSheet \"D\"");
+    assert_eq!(
+        out,
+        vec![
+            "table true true true true",
+            "1 1",
+            "120 120",
+            "20",
+            "2",
+            "false true true"
+        ]
+    );
+}

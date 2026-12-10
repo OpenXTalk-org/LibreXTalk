@@ -420,6 +420,27 @@ pub const COLOR_PROPS: [&str; 8] = [
     "focuscolor",
 ];
 
+/// A field's tab stops (TBL-1), as positions from its left edge: whole
+/// numbers 1 or more, by commas. A stop less than the one before is
+/// measured from it, so "20,100,30" is 20, 100 and 130, as OpenXTalk
+/// reads them. Empty for none.
+pub fn tab_stops(text: &str) -> Result<Vec<i64>, XtError> {
+    let mut stops: Vec<i64> = Vec::new();
+    for item in text.split(',').map(str::trim).filter(|t| !t.is_empty()) {
+        let n = match item.parse::<f64>() {
+            Ok(n) if n >= 1.0 => n.round() as i64,
+            _ => {
+                return Err(XtError::new(format!(
+                    "The tabStops are pixels from the field's left, such as 100,200, not \"{item}\""
+                )))
+            }
+        };
+        let last = stops.last().copied().unwrap_or(0);
+        stops.push(if n <= last { last + n } else { n });
+    }
+    Ok(stops)
+}
+
 /// A list field's chosen lines (LFD-2): line numbers by commas (or on
 /// lines), each 1 or more, in order and once each; empty for none.
 pub fn hilited_lines(text: &str) -> Result<Vec<usize>, XtError> {
@@ -461,6 +482,10 @@ pub fn canonical_prop(key: &str) -> String {
         "autoselect" => "listbehavior",
         "multiplelines" => "multiplehilites",
         "hilitedlines" => "hilitedline",
+        // MediaTalk's names for table fields (TBL-5).
+        "multihilite" => "multiplehilites",
+        "hilitedrows" => "hilitedline",
+        "rowheight" => "textheight",
         "autohilight" => "autohilite",
         k if COLOR_PROPS.contains(&k) => k,
         _ => return key.to_string(),
@@ -3064,6 +3089,39 @@ impl World {
                 return Ok(self.files.get(&id).cloned().unwrap_or_default())
             }
             "mode" if obj.kind == ObjKind::Stack => return Ok(self.mode_of(id).to_string()),
+            // As OpenXTalk gives it (TBL-4): 4/3 of the textSize, rounded
+            // down, unless a script set one.
+            "textheight" if obj.kind == ObjKind::Field => {
+                let own = obj.props.get("textheight").map(|v| v.text().to_string());
+                if let Some(own) = own.filter(|t| !t.trim().is_empty()) {
+                    return Ok(own);
+                }
+                let size = self
+                    .get_prop(id, "textsize")
+                    .ok()
+                    .and_then(|s| s.trim().parse::<f64>().ok())
+                    .filter(|n| *n > 0.0)
+                    .unwrap_or(12.0);
+                return Ok(((size * 4.0 / 3.0).floor() as i64).to_string());
+            }
+            // MediaTalk's width of every column (TBL-5): the first.
+            "colwidth" if obj.kind == ObjKind::Field => {
+                let widths = self.get_prop(id, "tabwidths")?;
+                return Ok(widths.split(',').next().unwrap_or_default().to_string());
+            }
+            // Each column's width, from the tab stops (TBL-1).
+            "tabwidths" if obj.kind == ObjKind::Field => {
+                let stops = tab_stops(&self.get_prop(id, "tabstops")?)?;
+                let widths: Vec<String> = stops
+                    .iter()
+                    .scan(0, |last, s| {
+                        let w = s - *last;
+                        *last = *s;
+                        Some(w.to_string())
+                    })
+                    .collect();
+                return Ok(widths.join(","));
+            }
             // The short name of the card a stack shows (OBJ-41), as in
             // LiveCode: "card id 1002" for a card with no name.
             "currentcard" if obj.kind == ObjKind::Stack => {
@@ -3442,6 +3500,61 @@ impl World {
                 "togglehilites" if on => {
                     self.set_prop(id, "multiplehilites", "true")?;
                     self.set_prop(id, "noncontiguoushilites", "true")?;
+                }
+                // Each column's width: the stops add them up (TBL-1).
+                "tabwidths" => {
+                    let mut at = 0;
+                    let mut stops = Vec::new();
+                    for w in value.split(',').map(str::trim).filter(|t| !t.is_empty()) {
+                        match w.parse::<f64>() {
+                            Ok(n) if n >= 0.0 => at += n.round() as i64,
+                            _ => {
+                                return Err(XtError::new(format!(
+                                    "The tabWidths are column widths in pixels, such as 100,80, not \"{w}\""
+                                )))
+                            }
+                        }
+                        stops.push(at.to_string());
+                    }
+                    return self.set_prop(id, "tabstops", &stops.join(","));
+                }
+                "tabstops" => {
+                    tab_stops(value)?;
+                }
+                // A new textSize brings the textHeight back to 4/3 of it, as
+                // in OpenXTalk (TBL-4).
+                "textsize" => {
+                    if let Some(o) = self.get_mut(id) {
+                        o.props.remove("textheight");
+                    }
+                }
+                // Every column this wide (TBL-5): one stop, which repeats.
+                "colwidth" => return self.set_prop(id, "tabstops", value),
+                "textheight" => {
+                    let t = value.trim();
+                    if !t.is_empty() && !t.parse::<f64>().is_ok_and(|n| n >= 4.0) {
+                        return Err(XtError::new(format!(
+                            "The textHeight is 4 pixels or more, or empty for the textSize's, not \"{t}\""
+                        )));
+                    }
+                }
+                "tabalign" => {
+                    for a in value.split(',').map(str::trim).filter(|t| !t.is_empty()) {
+                        if !["left", "center", "right"].contains(&a.to_lowercase().as_str()) {
+                            return Err(XtError::new(format!(
+                                "The tabAlign is left, center or right for each column, not \"{a}\""
+                            )));
+                        }
+                    }
+                }
+                // A table (TBL-2): grid lines, columns and a header row.
+                "style" if value.trim().eq_ignore_ascii_case("table") => {
+                    self.set_prop(id, "hgrid", "true")?;
+                    self.set_prop(id, "vgrid", "true")?;
+                    self.set_prop(id, "dontwrap", "true")?;
+                    if self.get_prop(id, "tabstops")?.is_empty() {
+                        self.set_prop(id, "tabstops", "75")?;
+                    }
                 }
                 // Kept in order, once each: "1,4".
                 "hilitedline" => {
