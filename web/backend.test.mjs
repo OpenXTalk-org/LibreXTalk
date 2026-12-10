@@ -780,3 +780,21 @@ test("a scaled window is drawn larger and resizes in its stack's units", async (
   assert.deepEqual(resizedRect(c, "se", 20, 40, {}, 2), { left: 100, top: 50, width: 210, height: 170 });
   assert.deepEqual(resizedRect(c, "w", 60, 0, {}, 2), { left: 160, top: 50, width: 170, height: 150 });
 });
+
+test("a card with its own scale is zoomed inside a window of the same size", async () => {
+  // WIN-33: the window keeps the stack's size (times the stack's scale);
+  // the card is drawn at both scales in a viewport that size.
+  const win = (stackScale, cardScale) => ({ windows: { 1: { ref: "stack id 1", rect: "0,0,200,100", decorations: "", scaleFactor: stackScale, card: { ref: "card id 2", props: { scalefactor: cardScale } } } } });
+  const [w] = describeWindows(win("1", "2"));
+  assert.deepEqual([w.box.width, w.box.height], [200, 100]);
+  assert.equal(w.card.scale, 2);
+  assert.deepEqual(w.card.viewport, { width: 200, height: 100 });
+  const [both] = describeWindows(win("2", "1.5"));
+  assert.deepEqual([both.box.width, both.box.height], [400, 200]);
+  assert.equal(both.card.scale, 3);
+  assert.deepEqual(both.card.viewport, { width: 400, height: 200 });
+  // At 1 there is no viewport, and nothing changes.
+  const [plain] = describeWindows(win("1", "1"));
+  assert.equal(plain.card.scale, undefined);
+  assert.equal(plain.card.viewport, undefined);
+});

@@ -2409,3 +2409,18 @@ put the scaleFactor of this stack"#);
         ]
     );
 }
+
+#[test]
+fn a_card_has_a_scale_factor_of_its_own() {
+    // WIN-33: as the stack's, the same name and rules; each card its own.
+    let out = run(r#"create card
+put the scaleFactor of this card
+set the scaleFactor of card 1 to 2
+put the scaleFactor of card 1 && the scaleFactor of card 2 && the scaleFactor of this stack
+try
+  set the scaleFactor of this card to -1
+catch e
+  put "error"
+end try"#);
+    assert_eq!(out, ["1", "2 1 1", "error"]);
+}

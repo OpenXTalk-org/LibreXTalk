@@ -1555,3 +1555,28 @@ put the rect of this stack
   await page.drag(".xt-top > .xt-grip", 20, 10);
   await waitForMessage(page, `${left},${top},${right + 10},${bottom + 5}`);
 });
+
+test("a card with its own scale is zoomed inside its window, which scrolls", { skip }, async () => {
+  // WIN-33: the window keeps its size; a button 100 wide is drawn 200
+  // wide; a click gives the clickLoc in the card's units.
+  const page = await pageWith(`
+create button "B"
+set the rect of button "B" to "10,10,110,40"
+set the script of button "B" to "on mouseUp; put the clickLoc; end mouseUp"
+set the scaleFactor of this card to 2
+put the rect of this stack
+`);
+  const rect = await page.waitFor(
+    `(window.xtUi?.puts ?? []).find((t) => t.split(",").length === 4) ?? null`,
+    { what: "the stack's rect" },
+  );
+  const [left, , right] = rect.split(",").map(Number);
+  const surface = await page.eval(`(() => { const s = document.querySelector(".xt-top .xt-surface"); return s ? { w: Math.round(s.getBoundingClientRect().width), scrolls: s.scrollWidth > s.clientWidth } : null; })()`);
+  assert.equal(surface.w, right - left);
+  assert.equal(surface.scrolls, true);
+  assert.equal(await page.eval(`Math.round(document.querySelector(".xt-top .xt-button").getBoundingClientRect().width)`), 200);
+  const card = await page.eval(`(() => { const r = document.querySelector(".xt-top .xt-card").getBoundingClientRect(); return { x: r.left, y: r.top }; })()`);
+  await page.mouse("mousePressed", card.x + 120, card.y + 50);
+  await page.mouse("mouseReleased", card.x + 120, card.y + 50);
+  await waitForMessage(page, "60,25");
+});

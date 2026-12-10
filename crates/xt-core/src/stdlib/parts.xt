@@ -64,6 +64,9 @@ part card plural cards, cds synonyms cd
   property cantSelect default false type boolean
   property cantDelete default false type boolean
   property marked default false type boolean
+  -- The card's surface drawn larger or smaller inside its window, which
+  -- keeps its size and scrolls (WIN-33); times the stack's scaleFactor.
+  property scaleFactor default 1 type number
 end part
 
 part group plural groups, grps synonyms grp
