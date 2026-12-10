@@ -638,13 +638,12 @@ on mouseUp
     case "As CSV"
       local tData
       -- The table as an array of its columns, then back, its cells now
-      -- joined by commas. The columnDelimiter stays set, so it goes back
-      -- to a tab after.
+      -- joined by commas. The columnDelimiter is this handler's own: when
+      -- it ends, it is a tab again (DLM-3).
       put field "Sheet" into tData
       split tData by column
       set the columnDel to comma
       combine tData by column
-      set the columnDel to tab
       put tData into field "Answer"
       break
     case "Syntax"

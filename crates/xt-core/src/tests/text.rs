@@ -1210,3 +1210,29 @@ put the number of elements of d && d[2]
     let err = run_err("put \"p\" into b[\"x\"]\ncombine b by row");
     assert!(err.message.contains("keys are numbers"), "{}", err.message);
 }
+
+#[test]
+fn the_delimiters_belong_to_the_handler_that_sets_them() {
+    // DLM-3: as observed in OXT-Beyond (2026-12-10) with this script: a
+    // called handler starts with the defaults, and its settings end with it.
+    let script = r##"
+function showDelims
+  return the itemDel & the columnDel & "/"
+end showDelims
+on setDelims
+  set the itemDel to "#"
+  set the columnDel to "#"
+end setDelims
+set the itemDel to ";"
+set the columnDel to "|"
+put the itemDel & the columnDel & "/" into out
+put showDelims() after out
+put the itemDel & the columnDel & "/" after out
+setDelims
+put the itemDel & the columnDel after out
+put out
+do "set the rowDel to " & quote & "#" & quote
+put the rowDelimiter
+"##;
+    assert_eq!(run(script), vec![";|/,\t/;|/;|", "#"]);
+}
