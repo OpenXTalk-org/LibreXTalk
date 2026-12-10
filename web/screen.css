@@ -103,6 +103,14 @@ button:disabled { opacity: .5; cursor: default; }
 .xt-list { overflow: auto; cursor: default; user-select: none; }
 .xt-list-row { white-space: pre; overflow: hidden; text-overflow: clip; padding: 0 2px; }
 .xt-list-row.xt-hilited { background: var(--xt-selection, Highlight); color: HighlightText; }
+/* Tables (TBL-1, TBL-2): cells at the tab stops; grid lines in the border
+   color, as OpenXTalk draws them; a header row from the colNames. */
+.xt-list-row { position: relative; }
+.xt-cell { position: absolute; top: 0; bottom: 0; overflow: hidden; white-space: pre; padding: 0 3px; box-sizing: border-box; }
+.xt-hgrid .xt-list-row { border-bottom: 1px solid var(--xt-grid, currentColor); }
+.xt-vgrid .xt-cell { border-left: 1px solid var(--xt-grid, currentColor); }
+.xt-vgrid .xt-cell[data-column="1"] { border-left: none; }
+.xt-list-row.xt-header { font-weight: bold; background: rgb(0 0 0 / .06); position: sticky; top: 0; z-index: 1; }
 /* BDR-2: the hideBackdrop, while another program is in front. */
 .xt-away .xt-backdrop[data-hide] { display: none; }
 .xt-modal-shade { position: absolute; inset: 0; background: rgb(0 0 0 / .35); }

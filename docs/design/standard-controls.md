@@ -10,6 +10,7 @@ libreXTalk's parts get the controls other xTalks offer, so their scripts and sta
 - **Controls that were objects of their own become stand-ins** (2026-12-09): part definitions in the standard library (`part ... end part`, PRT-1), made of libreXTalk's parts, as the SVG Icon widget's stand-in is (WID-1): a tree view, a grid, a timer. A new stand-in needs no Rust.
 - **The order** (maintainer, 2026-12-09): 1. button styles, 2. list fields, 3. table fields, 4. tree views, 5. grids, 6. timers.
 - **Table fields are LiveCode's properties plus a `table` style** (maintainer, 2026-12-10): `tabStops`, `hGrid`, `vGrid` and cell editing as LiveCode has them, so its stacks and scripts work; and `set the style of field to "table"`, a shorthand that turns them on, with a header row. The Tools palette offers a ready-made Table Field. List fields come first, since a table's rows are chosen as a list's lines.
+- **`mediaTalkAddressing`** (maintainer, 2026-12-10): OpenXTalk's glossary names a table's cell by column then row, MediaTalk's `cell r,c` row first; a field property, false by default (OpenXTalk's order), true for MediaTalk's order. **MediaTalk's names become synonyms where they mean the same** (maintainer, 2026-12-10): its dataSheet and pickList are kinds that extend field.
 - **The grid is the biggest to match** (maintainer, 2026-12-10): LiveCode's and OpenXTalk's data grid is the one stacks use most, so its scripting comes first; Oracle Media Objects' dataSheet and pickList (section 5) are a second source for what a spreadsheet-like control offers.
 
 ## 2. The controls
@@ -31,7 +32,7 @@ Later: HyperCard 2.x's `popup` buttons (a menu in a button, with a title beside 
 |---|---|
 | BTN-4 (built) | A button's `style` draws it: `standard` (the system's push button), `transparent` (no border, nothing behind: what is under it shows), `opaque` (filled, no border), `rectangle` (filled, a square border), `roundRect` (filled, a rounded border, a one-pixel shadow under its right and bottom edges), `shadow` (filled, a square border, a shadow under its right and bottom edges), `oval` (an oval border, nothing behind), `default` (a standard button with a heavier ring, for the button Return chooses). The colors a button or its owners set are used (THM-5); a style libreXTalk doesn't know is drawn as `standard`. Style names are matched without regard to case. |
 | LFD-1 to LFD-4 (built) | List fields: see spec section 8. (Planned as LST-1; renumbered, since LST-1 became `the commandNames` and the other lists.) |
-| TBL-1 (planned) | Table fields. |
+| TBL-1 to TBL-5 (step 1 built) | Table fields: columns, grid lines, the `table` style, header row, line height, MediaTalk's dataSheet and pickList: see spec section 8. Step 2: the `cell`, `row` and `column` chunks; step 3: editing cells. |
 | TRV-1 (planned) | Tree views. |
 | GRD-1 (planned) | Grids. |
 | TMR-7 (planned) | Timers. |

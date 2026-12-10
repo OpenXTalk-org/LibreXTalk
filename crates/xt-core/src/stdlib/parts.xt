@@ -140,6 +140,23 @@ part field plural fields, flds synonyms fld
   property toggleHilites default false type boolean
   -- The chosen lines' numbers, by commas (LFD-2).
   property hilitedLine default ""
+  -- Columns (TBL-1): tab stops in pixels from the left, by commas, and
+  -- each column's alignment; grid lines under the lines and at the stops.
+  property tabStops default ""
+  property tabAlign default ""
+  property hGrid default false type boolean
+  property vGrid default false type boolean
+  -- `cell a,b` is row a, column b, as in MediaTalk, instead of column a,
+  -- row b (TBL-3).
+  property mediaTalkAddressing default false type boolean
+  -- A table's column headers, one a line (TBL-2), MediaTalk's colNames:
+  -- drawn above the first line, apart from the text.
+  property colNames default ""
+  -- The height of each line in pixels while fixedLineHeight is true, as
+  -- in OpenXTalk (TBL-4); empty follows the textSize, 4/3 of it.
+  -- MediaTalk's rowHeight.
+  property fixedLineHeight default true type boolean
+  property textHeight default ""
 end part
 
 part scrollbar plural scrollbars, sbs synonyms sb
@@ -276,6 +293,33 @@ end part
 -- Its kind is the widget's identifier (PRT-14, WID-3): a stack from
 -- LiveCode or OpenXTalk opens with its SVG Icons as svgIcons, and `create
 -- widget "x" as "com.livecode.widget.svgpath"` makes one.
+-- Oracle Media Objects' table objects (TBL-5), as table fields: a
+-- dataSheet's cells are edited, a pickList's rows are chosen. Scripts made
+-- for MediaTalk name them as it did (`pickList 1`; its `lst` waits until
+-- scripted kinds can have synonyms).
+part dataSheet plural dataSheets extends field
+  on OnCreate
+    set the style of me to "table"
+    set the mediaTalkAddressing of me to true
+    -- MediaTalk's sizes: columns 100 wide, rows 17 high.
+    set the colWidth of me to 100
+    set the rowHeight of me to 17
+  end OnCreate
+end part
+
+part pickList plural pickLists extends field
+  on OnCreate
+    set the style of me to "table"
+    set the lockText of me to true
+    set the listBehavior of me to true
+    set the multipleHilites of me to true
+    set the mediaTalkAddressing of me to true
+    -- MediaTalk's sizes: columns 150 wide, rows 17 high.
+    set the colWidth of me to 150
+    set the rowHeight of me to 17
+  end OnCreate
+end part
+
 part svgIcon kind "com.livecode.widget.svgpath" extends graphic
   -- One of LiveCode's built-in icons. libreXTalk has no icon set yet, so a
   -- name gives an empty path (as a name LiveCode doesn't know does), but a

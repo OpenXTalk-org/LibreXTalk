@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { XtEngine } from "../crates/xt-wasm/js/xt.mjs";
-import { describe as describeView, describeWindows, findShortcut, menuTree, parseDecorations, parseRect, cssColor, parsePoints, parsePathHandles, shapePath, runCss, resizedRect, stretchPoints, nearLine } from "./backend.mjs";
+import { tabStops, tabColumns, describe as describeView, describeWindows, findShortcut, menuTree, parseDecorations, parseRect, cssColor, parsePoints, parsePathHandles, shapePath, runCss, resizedRect, stretchPoints, nearLine } from "./backend.mjs";
 import { fontStack } from "./fonts.mjs";
 
 const wasmBytes = await readFile(
@@ -842,4 +842,54 @@ create field "Plain"
   assert.deepEqual(parts.find((p) => p.name === "L").list.map((l) => l.hilited), [false, false, true]);
   // Not a list field: left to the page.
   assert.equal(await e.listClick(parts.find((p) => p.name === "Plain").ref, 1, false, false, handlers), false);
+});
+
+test("tab stops make columns, the last one's width repeating (TBL-1)", () => {
+  assert.deepEqual(tabStops("20,100,30"), [20, 100, 130]);
+  assert.deepEqual(tabStops(""), []);
+  assert.deepEqual(tabColumns([50], 160), [
+    { left: 0, width: 50 },
+    { left: 50, width: 50 },
+    { left: 100, width: 50 },
+    { left: 150, width: 50 },
+  ]);
+  assert.deepEqual(
+    tabColumns([20, 100, 130], 150).map((c) => c.left),
+    [0, 20, 100, 130],
+  );
+});
+
+test("a locked table is drawn as rows of cells, with grid lines and a header (TBL-1, TBL-2, TBL-5)", async () => {
+  const { e } = await engineWith(`
+create field "T"
+set the rect of field "T" to 0,0,200,100
+put "a" & tab & "b" & return & "c" & tab & "d" into field "T"
+set the style of field "T" to "table"
+set the lockText of field "T" to true
+set the tabStops of field "T" to 100
+set the tabAlign of field "T" to "left,right"
+set the colNames of field "T" to "Name" & return & "Size"
+set the textHeight of field "T" to 22
+create field "Open"
+set the tabStops of field "Open" to 40
+create pickList "P"
+`);
+  const parts = describeView(e.view()).parts;
+  const t = parts.find((p) => p.name === "T");
+  assert.equal(t.tag, "div");
+  assert.equal(t.rows.isList, false);
+  assert.deepEqual(t.rows.columns, [
+    { left: 0, width: 100 },
+    { left: 100, width: 100 },
+  ]);
+  assert.deepEqual(t.rows.align.slice(0, 2), ["left", "right"]);
+  assert.equal(t.rows.hGrid, true);
+  assert.deepEqual(t.rows.header, ["Name", "Size"]);
+  assert.equal(t.style.lineHeight, "22px");
+  // Unlocked: still a textarea, its tabs at the first stop.
+  const open = parts.find((p) => p.name === "Open");
+  assert.equal(open.tag, "textarea");
+  assert.equal(open.style.tabSize, "40px");
+  // MediaTalk's pickList: a locked table whose rows are chosen.
+  assert.equal(parts.find((p) => p.name === "P").rows.isList, true);
 });
