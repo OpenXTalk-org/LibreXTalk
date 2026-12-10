@@ -1889,8 +1889,13 @@ impl Interpreter {
                     let v = self.frame_mut().text_rules.whole_matches;
                     self.push(bool_text(v));
                 }
-                // The build's own version and name (VER-1, VER-2).
-                "version" => self.push(env!("CARGO_PKG_VERSION")),
+                // The build's own version and name (VER-1, VER-2); a script
+                // in a stack with a compatibleVersion sees that (VER-4).
+                "version" => {
+                    let v = self.compatible_version().unwrap_or_else(own_version);
+                    self.push(v);
+                }
+                "xionversion" => self.push(own_version()),
                 "xionname" => self.push("libreXTalk"),
                 "platform" => self.push(platform()),
                 "processor" => self.push(processor()),
@@ -6017,6 +6022,17 @@ impl Interpreter {
     /// The half of a measured `width,height` that was asked for (MSR-1). With
     /// no measure, as under `xt`, where nothing is drawn, an estimate: letters
     /// half as wide as their size, on lines a third taller than it.
+    /// The compatibleVersion of the stack whose script runs (VER-4), from
+    /// its mainstack, if it has one.
+    fn compatible_version(&self) -> Option<String> {
+        let me = self.frames.last().and_then(|f| f.me)?;
+        let stack = self.world.stack_of(me)?;
+        let main = self.world.mainstack(stack);
+        let v = self.world.get_prop(main, "compatibleversion").ok()?;
+        let v = v.trim();
+        (!v.is_empty()).then(|| v.to_string())
+    }
+
     /// `measureText` (MSR-2): the width, or `width,height` for "size", of
     /// text in a control's font, as the page measured it; without a page,
     /// an estimate from the text size, as `formatted_size` makes.
@@ -9970,6 +9986,20 @@ fn check_paint_setting(name: &str, check: PaintCheck, v: &str) -> Result<(), XtE
         PaintCheck::Any => String::new(),
     };
     Err(XtError::new(format!("The {name} is {what}, not \"{v}\"")))
+}
+
+/// This build's own version (VER-1): the year's two digits, the release,
+/// and a fix's number when there is one: 26.0, then 26.0.1. A testing
+/// build's label follows: 26.0-alpha.1.
+fn own_version() -> String {
+    let full = env!("CARGO_PKG_VERSION");
+    let (numbers, label) = full.split_once('-').unwrap_or((full, ""));
+    let numbers = numbers.strip_suffix(".0").unwrap_or(numbers);
+    if label.is_empty() {
+        numbers.to_string()
+    } else {
+        format!("{numbers}-{label}")
+    }
 }
 
 pub(crate) fn to_number(s: &str) -> Result<f64, XtError> {

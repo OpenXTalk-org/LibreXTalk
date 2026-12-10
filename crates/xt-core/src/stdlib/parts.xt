@@ -27,6 +27,9 @@ part stack plural stacks, windows synonyms window, wd
   property minHeight default 0 type integer
   property maxWidth default 65535 type integer
   property maxHeight default 65535 type integer
+  -- The version its scripts see as `the version` (VER-4); empty for this
+  -- build's own. An imported stack's is the engine's that saved it.
+  property compatibleVersion
   -- HyperCard's way to refer to controls (OBJ-31): `field 1` is on the
   -- background, and `button 1` on the card.
   property HCAddressing default false type boolean

@@ -203,6 +203,25 @@ pub fn read_binary(bytes: &[u8]) -> Result<PartNode, XtError> {
     })
 }
 
+/// The version an imported stack's scripts see as `the version` (VER-4):
+/// the newest engine that saved this file format. A file records only its
+/// format, and each format was written by a range of versions (OpenXTalk's
+/// Dictionary, "stack version": 2.4 before 2.6.1, 2.7 to 5.5, 5.5 to 7.0,
+/// 7.0 to 8.0, 8.0 to 8.1, 8.1 from then on). The newest of each range is
+/// the last version before the next format; for 8.1, what OpenXTalk Beyond
+/// reports (observed 2026-12-10). Scripts checking for a version then take
+/// the paths written for the engine they were saved with.
+fn compatible_version(format: u32) -> &'static str {
+    match format {
+        0..=2699 => "2.6",
+        2700..=5499 => "5.0",
+        5500..=6999 => "6.7",
+        7000..=7999 => "7.1",
+        8000..=8099 => "8.0",
+        _ => "9.7.1",
+    }
+}
+
 fn read_stacks(bytes: &[u8]) -> Result<PartNode, XtError> {
     let header = read_header(bytes)?;
     let mut r = Reader::new(bytes);
@@ -216,6 +235,12 @@ fn read_stacks(bytes: &[u8]) -> Result<PartNode, XtError> {
         stopped_early: false,
     };
     let mut stack = read_stack(&mut r, &mut cx)?;
+    // VER-4: its scripts see the version of the engine that saved it.
+    set(
+        &mut stack,
+        "compatibleversion",
+        compatible_version(header.version),
+    );
     // Substacks follow the mainstack, each a whole stack record (SUB-3).
     // They have no substacks of their own. Not when reading stopped early
     // (at clips), since the stack record wasn't read to its end.
