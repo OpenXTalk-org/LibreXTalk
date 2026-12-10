@@ -11,7 +11,8 @@ libreXTalk's parts get the controls other xTalks offer, so their scripts and sta
 - **The order** (maintainer, 2026-12-09): 1. button styles, 2. list fields, 3. table fields, 4. tree views, 5. grids, 6. timers.
 - **Table fields are LiveCode's properties plus a `table` style** (maintainer, 2026-12-10): `tabStops`, `hGrid`, `vGrid` and cell editing as LiveCode has them, so its stacks and scripts work; and `set the style of field to "table"`, a shorthand that turns them on, with a header row. The Tools palette offers a ready-made Table Field. List fields come first, since a table's rows are chosen as a list's lines.
 - **`mediaTalkAddressing`** (maintainer, 2026-12-10): OpenXTalk's glossary names a table's cell by column then row, MediaTalk's `cell r,c` row first; a field property, false by default (OpenXTalk's order), true for MediaTalk's order. **MediaTalk's names become synonyms where they mean the same** (maintainer, 2026-12-10): its dataSheet and pickList are kinds that extend field.
-- **The grid is the biggest to match** (maintainer, 2026-12-10): LiveCode's and OpenXTalk's data grid is the one stacks use most, so its scripting comes first; Oracle Media Objects' dataSheet and pickList (section 5) are a second source for what a spreadsheet-like control offers.
+- **Data grids are imported for their data, not recreated** (maintainer, 2026-12-10, replacing the line below): LiveCode's data grid was a separate project later folded into the IDE, with libraries and a templates substack; recreating its API and templates isn't worth it. An imported data grid keeps its group (name, custom properties) and gets a locked table field inside with its rows, columns, labels and widths, plus an import note; its "Data Grid Templates" substack comes in as an ordinary stack.
+- **The grid is the biggest to match** (maintainer, 2026-12-10; superseded by the line above): LiveCode's and OpenXTalk's data grid is the one stacks use most, so its scripting comes first; Oracle Media Objects' dataSheet and pickList (section 5) are a second source for what a spreadsheet-like control offers.
 
 ## 2. The controls
 
@@ -34,7 +35,7 @@ Later: HyperCard 2.x's `popup` buttons (a menu in a button, with a title beside 
 | LFD-1 to LFD-4 (built) | List fields: see spec section 8. (Planned as LST-1; renumbered, since LST-1 became `the commandNames` and the other lists.) |
 | TBL-1 to TBL-5 (step 1 built) | Table fields: columns, grid lines, the `table` style, header row, line height, MediaTalk's dataSheet and pickList: see spec section 8. Step 2 (TBL-6 to TBL-8, built): the `row`, `column` and `cell` chunks; step 3 (TBL-9 to TBL-11, built): editing cells, `openCell`/`closeCell`, soft returns. |
 | TRV-1 (planned) | Tree views. |
-| GRD-1 (planned) | Grids. |
+| GRD-1 (planned) | Importing data grids as table fields with their data (see the decision above). |
 | TMR-7 (planned) | Timers. |
 
 ## 4. To check before each step

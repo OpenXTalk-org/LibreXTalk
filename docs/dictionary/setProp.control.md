@@ -4,8 +4,8 @@ type: control
 layer: core syntax, object model
 status: built
 synonyms:
-rules: PRP-6, PRP-7
-compat: LiveCode
+rules: PRP-6, PRP-7, PRP-11, PRP-12
+compat: LiveCode, OpenXTalk
 platforms: all
 ---
 
@@ -20,11 +20,14 @@ setProp <property> <newValue>
   <statements>
   [pass <property>]
 end <property>
+setProp <propertySet>[<key>] <newValue>
 ```
 
 ## Description
 
 The value is stored only if the handler passes the message or no handler takes it, so a handler can check, change, or refuse a value.
+
+For a property set's keys, `set the mySet["size"] of button 1 to 5` goes to `setProp mySet[pKey] pValue`, the key named in brackets: the handler gets the key, then the value, and passing stores only that element (PRP-11). A plain `setProp mySet pValue` gets the value alone. While `the lockMessages` is true, no setProp handler runs for a custom property (PRP-12).
 
 ## Examples
 

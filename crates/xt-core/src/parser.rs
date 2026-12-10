@@ -1012,6 +1012,19 @@ impl Parser {
 
         // Parameter names may be separated by commas, spaces, or both (spec HND-11).
         let mut params = Vec::new();
+        // `setProp mySet[pKey] pValue` (PRP-11): a property handler for the
+        // keys of a property set names the key in brackets.
+        let keyed = prop.is_some() && self.is_op("[");
+        if keyed {
+            self.pos += 1;
+            params.push(self.take_word()?);
+            if !self.is_op("]") {
+                return Err(
+                    self.err_here("Expected ']' after the key's name: setProp mySet[pKey] pValue")
+                );
+            }
+            self.pos += 1;
+        }
         loop {
             if self.is_op(",") {
                 self.pos += 1;
@@ -1059,6 +1072,7 @@ impl Parser {
             is_function,
             prop,
             params,
+            keyed,
             body,
             line,
         })
