@@ -1062,6 +1062,8 @@ struct PropCall {
     obj: Option<ObjId>,
     /// The property's name, lowercase.
     prop: String,
+    /// `the mySet[key] of ...` (PRP-11): the key, for one element of it.
+    key: Option<String>,
     kind: PropHandler,
     /// For `setProp`: the value being set.
     value: Value,
@@ -1378,6 +1380,7 @@ impl Interpreter {
         for def in script.handlers.iter().rev() {
             let mut handler = compile_handler(&def.name, &def.params, &def.body);
             handler.private = def.private;
+            handler.keyed = def.keyed;
             self.handlers.insert(def.key(), Rc::new(handler));
         }
         self.check_duplicates(&script, "this script");
@@ -2371,6 +2374,7 @@ impl Interpreter {
                     let call = PropCall {
                         obj: None,
                         prop: name.clone(),
+                        key: None,
                         kind: PropHandler::Set,
                         value,
                     };
@@ -2741,6 +2745,18 @@ impl Interpreter {
                 let key = self.pop()?;
                 let text = self.pop()?;
                 let id = self.world.lookup_ref(&text)?;
+                // A getProp handler for the set answers (PRP-11).
+                if let Some((owner, handler)) = self.prop_handler(id, &name, PropHandler::Get) {
+                    let call = PropCall {
+                        obj: Some(id),
+                        prop: crate::objects::canonical_prop(&name),
+                        key: Some(key),
+                        kind: PropHandler::Get,
+                        value: Value::default(),
+                    };
+                    self.push_prop_frame(handler, owner, call)?;
+                    return Ok(Flow::Continue);
+                }
                 let v = match self.world.get_prop_value(id, &name)? {
                     Value::Array(a) => a.get(&key).cloned().unwrap_or_default(),
                     _ => Value::default(),
@@ -2752,6 +2768,18 @@ impl Interpreter {
                 let key = self.pop()?;
                 let value = self.pop_value()?;
                 let id = self.world.lookup_ref(&text)?;
+                // A setProp handler for the set decides (PRP-11).
+                if let Some((owner, handler)) = self.prop_handler(id, &name, PropHandler::Set) {
+                    let call = PropCall {
+                        obj: Some(id),
+                        prop: crate::objects::canonical_prop(&name),
+                        key: Some(key),
+                        kind: PropHandler::Set,
+                        value,
+                    };
+                    self.push_prop_frame(handler, owner, call)?;
+                    return Ok(Flow::Continue);
+                }
                 let mut array = match self.world.get_prop_value(id, &name)? {
                     Value::Array(a) => (*a).clone(),
                     _ => Array::new(),
@@ -3616,6 +3644,7 @@ impl Interpreter {
                     let call = PropCall {
                         obj: Some(id),
                         prop: crate::objects::canonical_prop(&name),
+                        key: None,
                         kind: PropHandler::Get,
                         value: Value::default(),
                     };
@@ -3687,6 +3716,7 @@ impl Interpreter {
                     let call = PropCall {
                         obj: Some(id),
                         prop: crate::objects::canonical_prop(&name),
+                        key: None,
                         kind: PropHandler::Set,
                         value,
                     };
@@ -4597,6 +4627,7 @@ impl Interpreter {
                 let call = PropCall {
                     obj: None,
                     prop: name.to_lowercase(),
+                    key: None,
                     kind: PropHandler::Get,
                     value: Value::default(),
                 };
@@ -5060,6 +5091,7 @@ impl Interpreter {
             for h in def.handlers.iter().rev() {
                 let mut handler = compile_handler(&h.name, &h.params, &h.body);
                 handler.private = h.private;
+                handler.keyed = h.keyed;
                 handler.part = Some(Rc::from(lower.as_str()));
                 handlers.insert(h.key(), Rc::new(handler));
             }
@@ -5261,6 +5293,13 @@ impl Interpreter {
         let prop = crate::objects::canonical_prop(prop);
         let prop = prop.as_str();
         let custom = self.world.is_custom_prop(obj, prop);
+        // `lock messages` stops getProp and setProp for custom properties
+        // (PRP-12), as in LiveCode and OpenXTalk, so a script can read and
+        // set one without its handlers. A part definition's handlers for
+        // its own declared properties still run: they are the property.
+        if custom && self.lock_messages {
+            return None;
+        }
         // A built-in property goes only to the object's part definitions
         // (PRT-13), and only an instance has those.
         if !custom && self.world.get(obj).is_none_or(|o| o.part.is_none()) {
@@ -5343,9 +5382,15 @@ impl Interpreter {
         owner: Option<ObjId>,
         call: PropCall,
     ) -> Result<(), XtError> {
-        let (args, wants_value) = match call.kind {
-            PropHandler::Get => (Vec::new(), true),
-            PropHandler::Set => (vec![call.value.clone()], false),
+        // A key (PRP-11) comes first: `getProp mySet[pKey]` and LiveCode's
+        // plain `getProp mySet pKey` both get it; `setProp mySet[pKey]
+        // pValue` gets the key, then the value; a plain setProp, the value.
+        let key = call.key.clone().map(Value::from);
+        let (args, wants_value) = match (call.kind, key) {
+            (PropHandler::Get, None) => (Vec::new(), true),
+            (PropHandler::Get, Some(k)) => (vec![k], true),
+            (PropHandler::Set, Some(k)) if handler.keyed => (vec![k, call.value.clone()], false),
+            (PropHandler::Set, _) => (vec![call.value.clone()], false),
         };
         let depth = self.frames.len();
         self.push_handler_frame(handler, args, owner, call.obj, wants_value)?;
@@ -5661,6 +5706,27 @@ impl Interpreter {
         }
         // Nobody else takes it: the engine reads or stores the property.
         if let Some(call) = prop_call {
+            // One key of a property set (PRP-11): that element alone.
+            if let (Some(key), Some(obj)) = (&call.key, call.obj) {
+                let mut array = match self.world.get_prop_value(obj, &call.prop)? {
+                    Value::Array(a) => (*a).clone(),
+                    _ => Array::new(),
+                };
+                match call.kind {
+                    PropHandler::Get => {
+                        let value = array.get(key).cloned().unwrap_or_default();
+                        if let Some(caller) = self.frames.last_mut() {
+                            caller.stack.push(value);
+                        }
+                    }
+                    PropHandler::Set => {
+                        array.set(key, call.value);
+                        self.world
+                            .set_prop_value(obj, &call.prop, Value::from(array))?;
+                    }
+                }
+                return Ok(());
+            }
             match (call.kind, call.obj) {
                 (PropHandler::Get, Some(obj)) => {
                     let value = self.world.get_prop_value(obj, &call.prop)?;
@@ -6765,6 +6831,7 @@ impl Interpreter {
                 compile_handler(&def.name, &def.params, &body)
             };
             handler.private = def.private;
+            handler.keyed = def.keyed;
             table.insert(def.key(), Rc::new(handler));
         }
         let which = self.world.name_form(id, "name").unwrap_or_default();

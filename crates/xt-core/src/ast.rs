@@ -878,6 +878,9 @@ pub struct HandlerDef {
     /// `getProp` or `setProp` (PRP-5), else `None` for `on` and `function`.
     pub prop: Option<PropHandler>,
     pub params: Vec<String>,
+    /// `getProp mySet[pKey]`, `setProp mySet[pKey] pValue` (PRP-11): the key
+    /// is named in brackets, and is the first of the params.
+    pub keyed: bool,
     pub body: Vec<Stmt>,
     pub line: usize,
 }

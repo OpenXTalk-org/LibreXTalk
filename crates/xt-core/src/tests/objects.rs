@@ -667,6 +667,47 @@ put the short name of button "Tools" of group "Menubar"
 // ----- getProp and setProp handlers (PRP-5 to PRP-7) --------------------------
 
 #[test]
+fn keyed_property_handlers_get_the_key() {
+    // PRP-11: `getProp mySet[pKey]` and LiveCode's plain `getProp mySet
+    // pKey` get the key; `setProp mySet[pKey] pValue` the key, then the
+    // value, and stores only that element when it passes.
+    let script = r#"
+create button "B"
+set the script of button "B" to "setProp mySet[pKey] pValue; put pKey && pValue; if pKey is keep then pass mySet; end mySet; getProp mySet[pKey]; return got && pKey; end mySet; getProp plain pKey; return plain && pKey; end plain"
+put the mySet["a"] of button "B"
+set the mySet["keep"] of button "B" to 5
+set the mySet["drop"] of button "B" to 6
+put the plain[true] of button "B"
+lock messages
+put the mySet["keep"] of button "B" & "/" & the mySet["drop"] of button "B"
+"#;
+    assert_eq!(
+        run(script),
+        vec!["got a", "keep 5", "drop 6", "plain true", "5/"]
+    );
+}
+
+#[test]
+fn lock_messages_stops_custom_property_handlers() {
+    // PRP-12: as in LiveCode and OpenXTalk; a part definition's handlers
+    // for its declared properties still run.
+    let script = r#"
+create button "B"
+set the script of button "B" to "getProp mood; return asked; end mood; setProp mood v; put no; end mood"
+lock messages
+set the mood of button "B" to "calm"
+put the mood of button "B"
+unlock messages
+put the mood of button "B"
+lock messages
+create svgIcon "I"
+set the iconPath of svgIcon "I" to "M0 0 L10 10"
+put the iconPath of svgIcon "I"
+"#;
+    assert_eq!(run(script), vec!["calm", "asked", "M0 0 L10 10"]);
+}
+
+#[test]
 fn a_getprop_handler_answers_for_a_custom_property() {
     let script = r#"
 create button "B"

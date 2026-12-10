@@ -576,6 +576,8 @@ pub struct Handler {
     /// The part definition it belongs to (PRT-5), by lowercase name; `None`
     /// for a handler in an object's script or in loaded source.
     pub part: Option<Rc<str>>,
+    /// A property handler declared with its key in brackets (PRP-11).
+    pub keyed: bool,
 }
 
 /// The variable each argument names, if any (HND-16).
@@ -611,6 +613,7 @@ pub fn compile_handler(name: &str, params: &[String], body: &[Stmt]) -> Handler 
         trusted: false,
         private: false,
         part: None,
+        keyed: false,
     }
 }
 
