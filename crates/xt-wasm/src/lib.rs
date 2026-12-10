@@ -49,6 +49,8 @@ struct WebHost {
     messages: Vec<String>,
     /// How many beeps the script asked for since the last answer (SND-1).
     beeps: u32,
+    /// `quit` (QIT-1): its exit code, for the page to say.
+    quit: Option<i32>,
     /// Text a script put on the clipboard since the last answer (CPY-4),
     /// for the page to put on the system's clipboard.
     clipboard_text: Option<String>,
@@ -134,6 +136,10 @@ impl Host for WebHost {
 
     fn beep(&mut self, times: u32) {
         self.beeps += times;
+    }
+
+    fn quit(&mut self, code: i32) {
+        self.quit = Some(code);
     }
 
     /// The page puts it on the system's clipboard (CPY-4): `clipboardText`
@@ -897,6 +903,9 @@ impl Engine {
             fields.push(("sounds", Json::Array(sounds)));
         }
         // Beeps for the page to sound, if any (SND-1).
+        if let Some(code) = self.host.quit.take() {
+            fields.push(("quit", Json::Number(f64::from(code))));
+        }
         let beeps = std::mem::take(&mut self.host.beeps);
         if beeps > 0 {
             fields.push(("beeps", Json::Number(f64::from(beeps))));

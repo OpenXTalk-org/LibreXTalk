@@ -2363,6 +2363,17 @@ impl Parser {
                 }
                 Ok(StmtKind::Nothing)
             }
+            // `choose (the short name of the target) tool` (TL-2), as
+            // MetaCard's tools palette writes it: the tool's name worked out.
+            "choose" if self.is_op_at(1, "(") => {
+                self.pos += 1;
+                let name = self.parse_primary()?;
+                if !self.is_word("tool") {
+                    return Err(self.err_here("Expected the word 'tool' after the tool's name"));
+                }
+                self.pos += 1;
+                Ok(StmtKind::ChooseValue(name))
+            }
             // `choose browse tool`, `choose pointer tool` (TL-1)
             "choose" if (1..4).any(|k| self.is_word_at(k, "tool")) => {
                 self.pos += 1;
@@ -2911,6 +2922,16 @@ impl Parser {
                 let to = self.parse_value_list()?;
                 let keys = self.parse_held_keys()?;
                 Ok(StmtKind::Drag { from, to, keys })
+            }
+            // `quit [exitCode]` (QIT-1): HyperCard's, MetaCard's, and
+            // LiveCode's.
+            "quit" => {
+                self.pos += 1;
+                if self.is_line_end() {
+                    Ok(StmtKind::Quit(None))
+                } else {
+                    Ok(StmtKind::Quit(Some(self.parse_expr()?)))
+                }
             }
             "beep" => {
                 self.pos += 1;

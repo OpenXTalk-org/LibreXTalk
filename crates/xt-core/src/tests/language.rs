@@ -2782,3 +2782,22 @@ put the number of lines of the frontScripts"#);
         ["1 B", "2", "4", "true", "2", "0 0", "1 B", "3", "2", "3", "4", "1"]
     );
 }
+
+#[test]
+fn quit_stops_every_script() {
+    // QIT-1: nothing after it runs, in the handler or in its caller; the
+    // host is asked to end the program. An exit code must be a number.
+    let out = run(r#"on stopHere
+  put "before"
+  quit 3
+  put "after, in the handler"
+end stopHere
+stopHere
+put "after, in the caller""#);
+    assert_eq!(out, ["before"]);
+    let out = run("try\n  quit \"soon\"\ncatch e\n  put e\nend try");
+    assert_eq!(
+        out,
+        ["quit takes a whole number as its exit code, not \"soon\""]
+    );
+}

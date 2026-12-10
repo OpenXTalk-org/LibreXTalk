@@ -672,6 +672,8 @@ pub enum StmtKind {
     },
     /// `choose browse tool` (TL-1).
     Choose(String),
+    /// `choose (tName) tool` (TL-2).
+    ChooseValue(Expr),
     /// `start player "x"`, `stop player "x"` (PRT-11).
     StartStop {
         target: ObjSpec,
@@ -684,6 +686,8 @@ pub enum StmtKind {
     },
     /// `beep [n]` (SND-1)
     Beep(Option<Expr>),
+    /// `quit [exitCode]` (QIT-1).
+    Quit(Option<Expr>),
     /// `click at 100,200 [with shiftKey]` (EVT-7): as if the person
     /// clicked there.
     ClickAt {

@@ -98,6 +98,8 @@ Word operators are recognized only in operator position.
 - Missing arguments are empty, extra ones are ignored. `return` in a command handler sets `the result`.
 - Nesting limit 1000. Handler names may be any word.
 - `exit to top` stops everything (`exit to HyperCard` is accepted as an alias).
+- **`quit [exitCode]` (QIT-1, 2026-12-10, from HyperCard, MetaCard, and LiveCode; needed by MetaCard's IDE):** stops every script, as `exit to top` does, then asks the host to end the program (`Host::quit`): `xt run` exits with the code (0 by default); the page can't close itself, so it says so in the Console and stays open. A code that isn't a whole number is an error. `shutdownRequest` and `shutdown` aren't sent yet.
+- **`choose (<expression>) tool` (TL-2, 2026-12-10, from MetaCard's tools palette):** the tool's name worked out, with or without ` tool`.
 - `wait n [ticks|seconds]` (ticks by default; `tick`, `second`, `secs`, `sec` accepted), `wait until cond`, `wait while cond`, each optionally followed by LiveCode's `with messages`, which changes nothing here (CTL-10). The handler pauses, the host keeps running.
 
 **Other rules worth knowing**

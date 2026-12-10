@@ -1,0 +1,46 @@
+---
+name: quit
+type: command
+layer: engine, host
+status: partial
+synonyms:
+rules: QIT-1
+compat: HyperCard, MetaCard, LiveCode, OpenXTalk
+platforms: all
+---
+
+# quit
+
+Ends the program: every running script stops, and the program closes.
+
+## Syntax
+
+```syntax
+quit
+quit <exitCode>
+```
+
+## Description
+
+Nothing after `quit` runs, in the handler or in the ones that called it. Run with `xt run`, the program ends with the exit code (0 when none is given), so a shell script can tell what happened. A web page can't close itself, so in the page the scripts stop, the Console says so, and the stacks stay open.
+
+The exit code must be a whole number. The `shutdownRequest` and `shutdown` messages that LiveCode sends first aren't sent yet.
+
+## Examples
+
+```xtalk
+on finish
+  put "done"
+  quit
+  put "never shown"
+end finish
+finish
+```
+
+```output
+done
+```
+
+## Related
+
+[`exit`](exit.command.md)
