@@ -356,6 +356,14 @@ pub enum Op {
     },
     /// Pop the delimiters and an array, and push its elements joined into
     /// text (ARR-11). A value that is not an array comes back unchanged.
+    /// `split ... by row|column` (DLM-2).
+    SplitTable {
+        column: bool,
+    },
+    /// `combine ... by row|column` (DLM-2).
+    CombineTable {
+        column: bool,
+    },
     Combine {
         secondary: bool,
     },
@@ -2128,6 +2136,14 @@ impl Compiler {
                         secondary: has_second,
                     }
                 });
+            }
+            Expr::SplitTable { text, column } => {
+                self.expr(text);
+                self.emit(Op::SplitTable { column: *column });
+            }
+            Expr::CombineTable { array, column } => {
+                self.expr(array);
+                self.emit(Op::CombineTable { column: *column });
             }
             Expr::Json { of, pretty } => {
                 self.expr(of);

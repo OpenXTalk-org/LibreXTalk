@@ -18,8 +18,8 @@ pub struct CallContext<'a> {
     pub rand: u64,
     /// The time now, since 1970, from the host (`Host::now`).
     pub now: std::time::Duration,
-    /// `the itemDelimiter`, for `itemOffset`.
-    pub item_delimiter: &'a str,
+    /// The delimiters (DLM-1), for `itemOffset` and `lineOffset`.
+    pub delims: &'a crate::chunk::Delims,
     /// `the numberFormat` of the calling handler (NUM-1).
     pub number_format: &'a crate::interp::NumberFormat,
     /// `the caseSensitive` and `the wholeMatches` of the calling handler.
@@ -262,7 +262,7 @@ pub fn call(name: &str, args: &[String], ctx: &CallContext) -> Result<String, Xt
             // With the wholeMatches, the piece must be the text; otherwise
             // it need only contain it (TXT-4).
             let whole = ctx.text_rules.whole_matches;
-            let found = crate::chunk::spans(text, kind, ctx.item_delimiter)
+            let found = crate::chunk::spans(text, kind, ctx.delims)
                 .into_iter()
                 .skip(skip)
                 .position(|(a, b)| {

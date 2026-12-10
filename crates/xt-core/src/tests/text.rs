@@ -1150,3 +1150,63 @@ other
 "#;
     assert_eq!(run(script), vec!["11 true", "search result", "5", "11"]);
 }
+
+#[test]
+fn the_table_delimiters_split_rows_cells_and_lines() {
+    // DLM-1: OpenXTalk's lineDelimiter, columnDelimiter and rowDelimiter,
+    // with its short forms; rows and cells follow the last two.
+    let script = r##"
+put (the columnDelimiter is tab) && (the rowDelimiter is return) && (the lineDelimiter is return)
+set the columnDel to ";"
+set the rowDel to "#"
+put "a;b#c;d#" into t
+put cell 2,1 of t && the number of rows of t && column 2 of t
+put "x" into cell 3,2 of t
+put t
+set the lineDel to "|"
+put the number of lines of "p|q|" && line 2 of "p|q|" && the lineDelimiter
+put "q" is among the lines of "p|q"
+"##;
+    assert_eq!(
+        run(script),
+        vec!["true true true", "b 2 b#d", "a;b#c;d;x#", "2 q |", "true"]
+    );
+}
+
+#[test]
+fn split_and_combine_by_row_and_by_column() {
+    // DLM-2: as observed in OXT-Beyond (2026-12-10), with the same script.
+    let script = r##"
+set the columnDel to ";"
+set the rowDel to "#"
+put "a;b#c;d" into t
+split t by column
+put t[1] & "/" & t[2]
+put "x" into a[1]
+put "y" into a[2]
+combine a with row
+put a
+set the columnDel to ";;"
+set the rowDel to return
+put "one;;two;;three" & return & "ben;;fraser;;elanor" into d
+split d by column
+put d[2]
+combine d by column
+put d
+split d using row
+put the number of elements of d && d[2]
+"##;
+    assert_eq!(
+        run(script),
+        vec![
+            "a#c/b#d",
+            "x#y",
+            "two\nfraser",
+            "one;;two;;three\nben;;fraser;;elanor",
+            "2 ben;;fraser;;elanor"
+        ]
+    );
+    // OpenXTalk allows only numbered keys here.
+    let err = run_err("put \"p\" into b[\"x\"]\ncombine b by row");
+    assert!(err.message.contains("keys are numbers"), "{}", err.message);
+}
