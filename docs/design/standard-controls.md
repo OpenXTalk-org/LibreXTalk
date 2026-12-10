@@ -1,6 +1,6 @@
 # More standard controls (design)
 
-Status: **agreed, 2026-12-09** (maintainer: the controls and their order). Step 1 is built.
+Status: **agreed, 2026-12-09** (maintainer: the controls and their order). Steps 1 and 2 are built.
 libreXTalk's parts get the controls other xTalks offer, so their scripts and stacks work unchanged: more button styles, list fields, table fields, tree views, grids, and timers.
 
 ## 1. Decisions
@@ -9,6 +9,8 @@ libreXTalk's parts get the controls other xTalks offer, so their scripts and sta
   The Tools palette can offer them ready-made ("List Field", "Rectangle Button"): an ordinary field or button with those properties set.
 - **Controls that were objects of their own become stand-ins** (2026-12-09): part definitions in the standard library (`part ... end part`, PRT-1), made of libreXTalk's parts, as the SVG Icon widget's stand-in is (WID-1): a tree view, a grid, a timer. A new stand-in needs no Rust.
 - **The order** (maintainer, 2026-12-09): 1. button styles, 2. list fields, 3. table fields, 4. tree views, 5. grids, 6. timers.
+- **Table fields are LiveCode's properties plus a `table` style** (maintainer, 2026-12-10): `tabStops`, `hGrid`, `vGrid` and cell editing as LiveCode has them, so its stacks and scripts work; and `set the style of field to "table"`, a shorthand that turns them on, with a header row. The Tools palette offers a ready-made Table Field. List fields come first, since a table's rows are chosen as a list's lines.
+- **The grid is the biggest to match** (maintainer, 2026-12-10): LiveCode's and OpenXTalk's data grid is the one stacks use most, so its scripting comes first; Oracle Media Objects' dataSheet and pickList (section 5) are a second source for what a spreadsheet-like control offers.
 
 ## 2. The controls
 
@@ -28,7 +30,7 @@ Later: HyperCard 2.x's `popup` buttons (a menu in a button, with a title beside 
 | Rule | What |
 |---|---|
 | BTN-4 (built) | A button's `style` draws it: `standard` (the system's push button), `transparent` (no border, nothing behind: what is under it shows), `opaque` (filled, no border), `rectangle` (filled, a square border), `roundRect` (filled, a rounded border, a one-pixel shadow under its right and bottom edges), `shadow` (filled, a square border, a shadow under its right and bottom edges), `oval` (an oval border, nothing behind), `default` (a standard button with a heavier ring, for the button Return chooses). The colors a button or its owners set are used (THM-5); a style libreXTalk doesn't know is drawn as `standard`. Style names are matched without regard to case. |
-| LST-1 (planned) | List fields. |
+| LFD-1 to LFD-4 (built) | List fields: see spec section 8. (Planned as LST-1; renumbered, since LST-1 became `the commandNames` and the other lists.) |
 | TBL-1 (planned) | Table fields. |
 | TRV-1 (planned) | Tree views. |
 | GRD-1 (planned) | Grids. |
@@ -39,3 +41,14 @@ Later: HyperCard 2.x's `popup` buttons (a menu in a button, with a title beside 
 - Oracle Media Objects: its grid and timer objects' properties and messages, from its documentation (not at hand on 2026-12-09).
 - Which HyperCard version brought the `default` and `oval` styles, and whether LiveCode and OpenXTalk draw `oval`.
 - OXT-Beyond: how each control looks and what it sends, observed (it wasn't running on 2026-12-09).
+
+## 5. Oracle Media Objects' tables (read 2026-12-10)
+
+From the MediaTalk Reference (Oracle Media Objects 1.0.4.9), as mirrored at hypercard.org: facts in our own words, for design only.
+
+- Two objects: the **pickList**, a scrolling list of rows and columns for choosing rows, and the **dataSheet**, a spreadsheet-like grid with row and column labels, its cells edited in place unless its `lockText` is true (then it acts as a pickList).
+- **Cells as chunks:** `cell r,c of`, `cell r1,c1 to r2,c2 of`, `row n [to m] of`, `col n [to m] of`, nested (`row 1 of col 1 of`); several cells come back as tab-separated columns and return-separated rows; `put ... into cell r,c of`.
+- **Properties:** `colDelim` and `rowDelim` (tab and return) for data put or imported; `colNames` (the headers, one a line; default `col 1`, `col 2`); `colWidth` (all columns: 150 in a pickList, 100 in a dataSheet); `rowHeight` (17); `colResize`; `multiHilite` (true); `horizontal`/`vertical scrolling` and `scrollPosition`; `lockText`.
+- **Commands and functions:** `insert row|col n [to m] into`, `delete row|col|cell`, `sort <dataSheet> by row|column n [ascending|descending] [as number]`, `hilite`/`unhilite row n of`, `the hilitedRows` (by commas), `the matchedRows`/`matchedCols of <dataSheet> where "<condition>"`, `the visibleRows`/`visibleCols`, `import <file> into`.
+- **Messages:** `mouseDown`, `mouseUp`, `mouseStillDown` and `doubleClick` get the row and column clicked (row 0 is a column label, column 0 a row label); `openCell` and `closeCell` (row, column) when a cell is entered and left after a change; `scroll` (H or V).
+- For libreXTalk: the cell chunks and the click parameters fit a table field and the grid as well; they are kept in mind for steps 3 and 5, not yet decided.

@@ -812,3 +812,34 @@ test("a card with its own scale is zoomed inside a window of the same size", asy
   assert.equal(plain.card.scale, undefined);
   assert.equal(plain.card.viewport, undefined);
 });
+
+test("a list field is drawn as rows, the chosen ones hilited, and a press chooses lines (LFD-1, LFD-4)", async () => {
+  const { e, out } = await engineWith(`
+create field "L"
+put "a" & return & "b" & return & "c" into field "L"
+set the lockText of field "L" to true
+set the listBehavior of field "L" to true
+set the hilitedLine of field "L" to 2
+set the script of field "L" to "on selectionChanged" & return & "put the selectedText of me" & return & "end selectionChanged"
+create field "Plain"
+`);
+  let parts = describeView(e.view()).parts;
+  const list = parts.find((p) => p.name === "L");
+  assert.equal(list.tag, "div");
+  assert.deepEqual(list.list, [
+    { text: "a", hilited: false },
+    { text: "b", hilited: true },
+    { text: "c", hilited: false },
+  ]);
+  assert.equal(parts.find((p) => p.name === "Plain").list, undefined);
+  // A press on line 3 chooses it and runs selectionChanged; below the lines,
+  // the list keeps its choice but still takes the press (for mouseRelease).
+  const handlers = { message: (t) => out.push(t) };
+  assert.equal(await e.listClick(list.ref, 3, false, false, handlers), true);
+  assert.equal(await e.listClick(list.ref, 0, false, false, handlers), true);
+  assert.deepEqual(out, ["c"]);
+  parts = describeView(e.view()).parts;
+  assert.deepEqual(parts.find((p) => p.name === "L").list.map((l) => l.hilited), [false, false, true]);
+  // Not a list field: left to the page.
+  assert.equal(await e.listClick(parts.find((p) => p.name === "Plain").ref, 1, false, false, handlers), false);
+});

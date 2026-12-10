@@ -4,7 +4,7 @@ type: property
 layer: object model
 status: built
 synonyms:
-rules:
+rules: LFD-4
 compat: HyperCard, LiveCode
 platforms: all
 ---
@@ -21,6 +21,8 @@ A push button (any style but checkbox, radio button, or menu) shows itself press
 the autoHilite of <object>
 set the autoHilite of <object> to <value>
 ```
+
+Of a [list field](listBehavior.property.md), false means clicks choose no lines.
 
 ## Examples
 

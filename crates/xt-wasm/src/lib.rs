@@ -513,6 +513,29 @@ impl Engine {
         self.answer("ok", None)
     }
 
+    /// A press in a list field (LFD-4): `{"ref", "line", "extend",
+    /// "toggle"}`, line 0 below the field's lines. Answers `{"taken":
+    /// true|false}`; call `run` afterwards for its selectionChanged.
+    pub fn list_click(&mut self, request: &str) -> String {
+        let result = parse_request(request).and_then(|r| {
+            let line = r
+                .get("line")
+                .map(|v| v.text().to_string())
+                .unwrap_or_default();
+            let line = line
+                .trim()
+                .parse::<usize>()
+                .map_err(|_| XtError::new("The list click's line must be a whole number"))?;
+            let on = |k: &str| r.get(k).is_some_and(|v| v.text() == "true");
+            self.interp
+                .list_click(&field(&r, "ref")?, line, on("extend"), on("toggle"))
+        });
+        match result {
+            Ok(taken) => self.answer("listed", Some(("taken", Json::Raw(taken.to_string())))),
+            Err(e) => self.error(&e),
+        }
+    }
+
     /// After an event has run: was it left to the page (EVT-1)? Answers
     /// `{"status":"passed","passed":true|false}`.
     pub fn event_passed(&mut self) -> String {
@@ -1109,6 +1132,12 @@ pub extern "C" fn xt_event_passed() -> i32 {
 #[no_mangle]
 pub extern "C" fn xt_start_up() -> i32 {
     call(|engine, _| engine.start_up())
+}
+
+/// A press in a list field (LFD-4).
+#[no_mangle]
+pub extern "C" fn xt_list_click() -> i32 {
+    call(|engine, text| engine.list_click(text))
 }
 
 #[no_mangle]

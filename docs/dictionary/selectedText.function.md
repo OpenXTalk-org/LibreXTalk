@@ -4,7 +4,7 @@ type: function
 layer: engine, backend
 status: built
 synonyms: selectedChunk, selectedLine, selectedField
-rules: SEL-2, SEL-3, SEL-10
+rules: SEL-2, SEL-3, SEL-10, LFD-3
 compat: HyperCard, LiveCode, OpenXTalk
 platforms: all
 ---
@@ -25,6 +25,8 @@ the selectedText of <menu button>
 ```
 
 ## Description
+
+Of a [list field](listBehavior.property.md), they tell its chosen lines (LFD-3): the lines' text, and `line 2 to 4 of field 1`. With no `of`, the list field clicked last, when no text is selected.
 
 Of a menu button, they tell its last chosen item (SEL-10), as in LiveCode and OpenXTalk: `the selectedLine of button "Voices"` is `line 3 of button id 12`, so `word 2` of it is the item's number, and `the selectedText` is the item. Both are empty before anything is chosen. A `menuPick` handler can use them as well as its parameter.
 

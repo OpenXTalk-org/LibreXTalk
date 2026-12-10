@@ -178,15 +178,30 @@ export class XtEngine {
     return this.#runLoaded(handlers);
   }
 
+  /** The program is starting: the next stack opened gets `startup` (STU-1). */
+  startUp() {
+    this.#call("xt_start_up");
+  }
+
+  /**
+   * A press on line `line` of a field (0 below its lines): if it is a list
+   * field, its lines are chosen and selectionChanged runs (LFD-4). Answers
+   * whether it was a list field's, so the release sends mouseUp, or
+   * mouseRelease below the lines.
+   */
+  async listClick(ref, line, extend, toggle, handlers = {}) {
+    const answer = this.#call("xt_list_click", JSON.stringify({ ref, line, extend, toggle }));
+    this.#check(answer, handlers);
+    if (answer.taken !== true) return false;
+    await this.#runLoaded(handlers);
+    return true;
+  }
+
   /**
    * After an event has run: was it left to the page (EVT-1)? True when no
    * handler took it or it was passed on, so the page does the default
    * (types the key, starts a new line).
    */
-  /** The program is starting: the next stack opened gets `startup` (STU-1). */
-  startUp() {
-    this.#call("xt_start_up");
-  }
 
   eventPassed() {
     return this.#call("xt_event_passed").passed === true;
