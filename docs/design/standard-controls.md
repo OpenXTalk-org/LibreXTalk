@@ -32,7 +32,7 @@ Later: HyperCard 2.x's `popup` buttons (a menu in a button, with a title beside 
 |---|---|
 | BTN-4 (built) | A button's `style` draws it: `standard` (the system's push button), `transparent` (no border, nothing behind: what is under it shows), `opaque` (filled, no border), `rectangle` (filled, a square border), `roundRect` (filled, a rounded border, a one-pixel shadow under its right and bottom edges), `shadow` (filled, a square border, a shadow under its right and bottom edges), `oval` (an oval border, nothing behind), `default` (a standard button with a heavier ring, for the button Return chooses). The colors a button or its owners set are used (THM-5); a style libreXTalk doesn't know is drawn as `standard`. Style names are matched without regard to case. |
 | LFD-1 to LFD-4 (built) | List fields: see spec section 8. (Planned as LST-1; renumbered, since LST-1 became `the commandNames` and the other lists.) |
-| TBL-1 to TBL-5 (step 1 built) | Table fields: columns, grid lines, the `table` style, header row, line height, MediaTalk's dataSheet and pickList: see spec section 8. Step 2: the `cell`, `row` and `column` chunks; step 3: editing cells. |
+| TBL-1 to TBL-5 (step 1 built) | Table fields: columns, grid lines, the `table` style, header row, line height, MediaTalk's dataSheet and pickList: see spec section 8. Step 2 (TBL-6 to TBL-8, built): the `row`, `column` and `cell` chunks; step 3: editing cells. |
 | TRV-1 (planned) | Tree views. |
 | GRD-1 (planned) | Grids. |
 | TMR-7 (planned) | Timers. |

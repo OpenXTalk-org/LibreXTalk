@@ -247,6 +247,84 @@ end repeat
     assert_eq!(run(script), vec!["red", "green", "blue"]);
 }
 
+// ----- table chunks: row, column, cell (TBL-6 to TBL-8) ------------------------
+
+/// A table in `t`: three rows, the second one cell short.
+const TABLE: &str = "put \"a\" & tab & \"b\" & tab & \"c\" & return & \"d\" & tab & \"e\" & return & \"f\" & tab & \"g\" & tab & \"h\" into t\n";
+
+/// Tabs shown as `|` and returns as `/`, to compare tables on one line.
+fn shown(lines: Vec<String>) -> Vec<String> {
+    lines
+        .into_iter()
+        .map(|l| l.replace('\t', "|").replace('\n', "/"))
+        .collect()
+}
+
+#[test]
+fn rows_are_lines_and_columns_are_a_cell_of_every_line() {
+    // TBL-6: `row` is `line`; a column is that cell of each line, one a
+    // line; `col` is MediaTalk's; the number of columns is the widest
+    // line's; `last column` counts the table, not each line.
+    let out = run(&format!(
+        "{TABLE}put row 2 of t\nput column 2 of t\nput col 3 of t\n\
+         put the number of columns of t && the number of rows of t\n\
+         put last column of t\nput column 9 of t\n\
+         repeat for each column c in t\n  put c\nend repeat\n\
+         put \"e\" & return & \"x\" is among the columns of t"
+    ));
+    assert_eq!(
+        shown(out),
+        vec!["d|e", "b/e/g", "c//h", "3 3", "c//h", "//", "a/d/f", "b/e/g", "c//h", "false"]
+    );
+}
+
+#[test]
+fn putting_into_and_deleting_a_column_goes_line_by_line() {
+    // TBL-6: line k of the value goes in row k's cell, short rows get
+    // tabs, rows past the value's lines get an empty cell (or, before or
+    // after, nothing); deleting takes
+    // the cell and its tab from each line.
+    let out = run(&format!(
+        "{TABLE}put \"1\" & return & \"2\" & return & \"3\" & return & \"4\" into column 3 of t\nput t\n\
+         put \"x\" before column 1 of t\nput t\n\
+         delete column 2 of t\nput t\n\
+         put empty into column 1 of t\nput t"
+    ));
+    assert_eq!(
+        shown(out),
+        vec![
+            "a|b|1/d|e|2/f|g|3/||4",
+            "xa|b|1/d|e|2/f|g|3/||4",
+            "xa|1/d|2/f|3/|4",
+            "|1/|2/|3/|4"
+        ]
+    );
+}
+
+#[test]
+fn a_cell_is_column_then_row_unless_the_field_uses_mediatalk_s_order() {
+    // TBL-8: `cell a,b` is column a of row b, as OpenXTalk names a table's
+    // cells; in a field whose mediaTalkAddressing is true, row a and column
+    // b, as in MediaTalk; putting into a cell past the end adds rows and
+    // tabs.
+    let out = run(&format!(
+        "{TABLE}put cell 3,1 of t\nput \"X\" into cell 3,2 of t\nput row 2 of t\n\
+         put \"Y\" into cell 2,5 of t\nput line 4 to 5 of t\n\
+         create field \"F\"\nput \"a\" & tab & \"b\" & return & \"c\" & tab & \"d\" into field \"F\"\n\
+         put cell 1,2 of field \"F\"\n\
+         set the mediaTalkAddressing of field \"F\" to true\n\
+         put cell 1,2 of field \"F\"\n\
+         put \"Z\" into cell 2,1 of field \"F\"\nput field \"F\"\n\
+         create pickList \"P\"\nput \"m\" & tab & \"n\" into pickList \"P\"\nput cell 1,2 of pickList \"P\"\n\
+         put 2 into cell\nput cell\n\
+         create button \"B\"\nset the text of button \"B\" to \"p\" & tab & \"q\"\nput cell 2,1 of button \"B\""
+    ));
+    assert_eq!(
+        shown(out),
+        vec!["c", "d|e|X", "/|Y", "c", "b", "a|b/Z|d", "n", "2", "q"]
+    );
+}
+
 // ----- the cr constant -------------------------------------------------------
 
 #[test]

@@ -21,7 +21,7 @@ pick [multiple] <prompt> from <lines> [with <button> [or <button> ...]] [at <x>,
 
 ## Description
 
-`<lines>` is the list, one choice a line, so a field or a variable holding lines works directly. With `multiple` the person can choose several lines, with Shift for a run and Command (Control on Windows and Linux) for separate lines, as in a list field; without it, one.
+`<lines>` is the list, one choice a line, so a field or a variable holding lines works directly. With `multiple` the person can choose several lines, with Shift for a run and Command (Control on Windows and Linux) for separate lines, as in a [list field](listBehavior.property.md); without it, one.
 
 There are one to six buttons; the last is the default and chooses (PCK-2, PCK-4):
 
@@ -48,4 +48,4 @@ put "[" & it & "]"
 
 ## Related
 
-[`answer`](answer.command.md), [`ask`](ask.command.md)
+[`answer`](answer.command.md), [`ask`](ask.command.md), [`listBehavior`](listBehavior.property.md)

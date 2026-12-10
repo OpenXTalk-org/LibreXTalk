@@ -2,9 +2,9 @@
 name: mediaTalkAddressing
 type: property
 layer: object model
-status: partial
+status: built
 synonyms:
-rules: TBL-3
+rules: TBL-3, TBL-8
 compat: MediaTalk
 platforms: all
 ---
@@ -21,7 +21,7 @@ set the mediaTalkAddressing of <field> to {true | false}
 
 ## Description
 
-The `cell` chunk itself is planned; the property is kept already, so stacks can be made ready for it.
+It is read when the script runs, for `cell a,b of <field>` (TBL-8). A part without it, such as a button, uses column then row. See [`cell`](cell.chunk.md).
 
 ## Examples
 
