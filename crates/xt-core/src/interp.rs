@@ -1193,6 +1193,9 @@ pub struct Interpreter {
     /// A visual effect waiting for the next card change (VFX-2), and the
     /// last one to draw, numbered so a backend draws each once (VFX-3).
     pending_effect: Option<String>,
+    /// The program is starting (STU-1): the next stack opened is its first,
+    /// and its first card gets `startup` before `preOpenStack`.
+    starting_up: bool,
     transition: Option<(String, u64)>,
     reply: Option<HostReply>,
 }
@@ -1293,6 +1296,7 @@ impl Interpreter {
             selection_seq: 0,
             found: None,
             pending_effect: None,
+            starting_up: false,
             transition: None,
             reply: None,
         }
@@ -5209,6 +5213,14 @@ impl Interpreter {
     }
 
     /// The names of the standard library's handlers, sorted (LIB-1).
+    /// The program is starting (STU-1), as a standalone or a stack run from
+    /// the command line: the next stack opened gets `startup`, sent to the
+    /// card it opens on before `preOpenStack`, as in LiveCode. Stacks opened
+    /// after it never do.
+    pub fn start_up(&mut self) {
+        self.starting_up = true;
+    }
+
     pub fn library_handlers(&self) -> Vec<String> {
         let mut names: Vec<String> = self.library.values().map(|h| h.name.clone()).collect();
         names.sort_by_key(|n| n.to_lowercase());
@@ -6023,6 +6035,10 @@ impl Interpreter {
             for id in closing {
                 add("closeBackground", old, Some(id));
             }
+        }
+        // STU-1: the program's first stack hears `startup` first.
+        if opens && std::mem::take(&mut self.starting_up) {
+            add("startup", new_card, None);
         }
         for prefix in ["preOpen", "open"] {
             if opens {

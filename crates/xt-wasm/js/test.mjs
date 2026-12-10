@@ -43,6 +43,15 @@ test("quit stops the scripts and tells the page its exit code (QIT-1)", async ()
   assert.deepEqual(quits, [4]);
 });
 
+test("startUp: the next stack opened hears startup, once (STU-1)", async () => {
+  const { e, out, message } = await engine();
+  const handler = 'set the script of stack "S" to "on startup" & return & "put" && quote & "started" & quote & return & "end startup"';
+  await e.runScript(`create stack "S"\n${handler}\nclose stack "S"`, { message });
+  e.startUp();
+  await e.runScript('open stack "S"\nclose stack "S"\nopen stack "S"', { message });
+  assert.deepEqual(out, ["started"]);
+});
+
 test("text put on the clipboard goes to the page for the system's clipboard (CPY-4)", async () => {
   const { e, out, message } = await engine();
   const copied = [];

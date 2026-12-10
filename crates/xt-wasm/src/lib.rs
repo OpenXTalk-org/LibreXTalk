@@ -494,6 +494,13 @@ impl Engine {
         }
     }
 
+    /// The program is starting (STU-1): the next stack opened gets
+    /// `startup`. A standalone says so before opening its stack.
+    pub fn start_up(&mut self) -> String {
+        self.interp.start_up();
+        self.answer("ok", None)
+    }
+
     /// After an event has run: was it left to the page (EVT-1)? Answers
     /// `{"status":"passed","passed":true|false}`.
     pub fn event_passed(&mut self) -> String {
@@ -1086,6 +1093,12 @@ pub extern "C" fn xt_event_passed() -> i32 {
 
 /// Drag and drop: the input is `{"op", "ref", "text", "files", "html"}`
 /// (DRG-2).
+/// The program is starting (STU-1).
+#[no_mangle]
+pub extern "C" fn xt_start_up() -> i32 {
+    call(|engine, _| engine.start_up())
+}
+
 #[no_mangle]
 pub extern "C" fn xt_drag() -> i32 {
     call(|engine, text| engine.drag(text))
