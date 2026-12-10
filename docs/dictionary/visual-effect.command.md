@@ -4,7 +4,7 @@ type: command
 layer: core syntax, engine, backend
 status: built
 synonyms: visual
-rules: VFX-1, VFX-2, VFX-3, VFX-7, VFX-8, VFX-9, VFX-10, VFX-11
+rules: VFX-1, VFX-2, VFX-3, VFX-7, VFX-8, VFX-9, VFX-10, VFX-11, VFX-12
 compat: HyperCard, LiveCode
 platforms: all
 ---
@@ -22,6 +22,8 @@ unlock screen with visual [effect] <effect> [<direction>] [<speed>]
 ```
 
 ## Description
+
+Every effect stays inside the stack's window: cards that slide, turn, or grow are clipped at its edges, under its title bar and menubar (VFX-12).
 
 | effect | directions |
 |---|---|

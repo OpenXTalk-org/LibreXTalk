@@ -107,6 +107,7 @@ A `.xtstack.html` file should work as a self-contained, offline, interactive web
   `curl left|right` (the maintainer's choice: like the pages of a book; `left` is the default), `curl up|down` and `flip left|right` (OpenXTalk's names, iOS only there).
   The curl is a fold crossing the page with the paper's back mirrored over it (`curlPage`).
   **Final images and queues (VFX-10, 2026-12-03):** an effect ends on the card or `to black|white|gray|inverse`; several queued before a card change play in order, divided by `; ` in the view's `transition`.
+  **Effects stay in the window (VFX-12, 2026-12-09, maintainer):** while an effect plays the stack's window clips its cards (`overflow: clip` on the frame, restored after), so push, scroll, reveal, zoom, flip, and the curl never draw outside it; the title bar and menubar are above the cards.
   **Computed effects (VFX-11, 2026-12-03):**
   `visual effect tEffect [words]`, `"wipe" && tWay`, `it`: worked out when the script runs; unknown then is `plain` and a warning.
   A bare word is a variable only if the script uses it earlier, so typos stay syntax errors.
