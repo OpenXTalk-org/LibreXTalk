@@ -437,6 +437,14 @@ function applyColors(d, part) {
       d.style.caretColor = c.forecolor;
       d.vars["--xt-selection"] = c.hilitecolor;
       d.vars["--xt-grid"] = c.bordercolor;
+      // A field whose showBorder is false has no border, and its text has
+      // the whole rect; one whose opaque is false shows what is behind it
+      // (FDR-1), as a label in a palette needs.
+      if (props.showborder !== undefined && !isTrue(props.showborder)) {
+        d.style.border = "none";
+        d.style.padding = "0";
+      }
+      if (props.opaque !== undefined && !isTrue(props.opaque)) d.style.background = "transparent";
       break;
     case "scrollbar":
       d.style.accentColor = c.hilitecolor;

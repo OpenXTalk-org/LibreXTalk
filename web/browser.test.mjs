@@ -693,6 +693,27 @@ set the opaque of button "P" to true
   assert.equal(p, "rgb(70, 70, 78)", "opaque: its backColor");
 });
 
+test("a field without a border has its whole rect for its text", { skip }, async () => {
+  // FDR-1: showBorder false takes the border and the inset away; opaque
+  // false shows what is behind the field.
+  const page = await pageWith(`
+create field "L"
+set the rect of field "L" to "20,20,60,32"
+set the showBorder of field "L" to false
+set the opaque of field "L" to false
+create field "F"
+set the rect of field "F" to "20,60,120,90"
+`);
+  await page.waitFor(`document.querySelectorAll(".xt-top .xt-field").length === 2`, { what: "two fields" });
+  const look = await page.eval(`JSON.stringify([...document.querySelectorAll(".xt-top .xt-field")].map((f) => {
+    const s = getComputedStyle(f);
+    return [s.borderTopStyle, s.paddingTop, s.backgroundColor];
+  }))`);
+  const [l, f] = JSON.parse(look);
+  assert.deepEqual(l, ["none", "0px", "rgba(0, 0, 0, 0)"], "no border, no inset, see-through");
+  assert.equal(f[0], "solid", "a field shows its border by default");
+});
+
 test("arrows in a field send arrowKey; the caret moves unless a handler takes it", { skip }, async () => {
   // KEY-5: a field's arrowKey; passed, the caret moves as usual; taken, it
   // stays where it was.
