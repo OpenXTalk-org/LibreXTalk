@@ -2829,3 +2829,39 @@ send "mouseUp" to button "B""#);
     assert_eq!(out[1], "true");
     assert!(out[2].starts_with("26."), "{}", out[2]);
 }
+
+#[test]
+fn the_ides_settings_are_remembered_and_checked() {
+    // SET-5: MetaCard's and LiveCode's settings, with their defaults; a
+    // choice is kept as the Dictionary writes it; `do` sets them as
+    // MetaCard's preferences do.
+    let out = run(
+        r#"put the lookAndFeel && "|" && the raisePalettes && the pointerFocus && the stackFileVersion && the backdrop && the selectionHandleColor
+set the lookAndFeel to "motif"
+set the raisePalettes to FALSE
+set the backdrop to "black"
+put the lookAndFeel && the raisePalettes && the backdrop
+do "set the" && "emacsKeyBindings" && "to true"
+put the emacsKeyBindings
+try
+  set the lookAndFeel to "Aqua"
+catch e
+  put e
+end try
+try
+  set the stackFileVersion to 9
+catch e
+  put e
+end try"#,
+    );
+    assert_eq!(
+        out,
+        [
+            "Appearance Manager | true true 8.1 none 0,0,0",
+            "Motif false black",
+            "true",
+            "The lookAndFeel is one of Appearance Manager, Macintosh, Motif, Windows 95, not \"Aqua\"",
+            "The stackFileVersion is one of 2.4, 2.7, 5.5, 7.0, 8.0, 8.1, not \"9\""
+        ]
+    );
+}

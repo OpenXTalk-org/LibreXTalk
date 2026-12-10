@@ -1626,7 +1626,8 @@ impl Interpreter {
                     let v = group.and_then(|g| self.world.name_form(g, "long id"));
                     self.push(v.unwrap_or_default());
                 }
-                // The paint tools' settings (PNT-4), remembered.
+                // The paint tools' settings (PNT-4) and the IDE's (SET-5),
+                // remembered.
                 n if paint_setting(n).is_some() => {
                     let v = self.hints.get(n).cloned();
                     let first = paint_setting(n).map_or("", |s| s.1);
@@ -2098,9 +2099,9 @@ impl Interpreter {
                         }
                         Some(group)
                     };
-                } else if let Some((_, _, check)) = paint_setting(&name) {
+                } else if let Some((written, _, check)) = paint_setting(&name) {
                     let v = value.text().trim().to_string();
-                    check_paint_setting(&name, check, &v)?;
+                    let v = check_paint_setting(written, check, &v)?;
                     self.hints.insert(name.clone(), v);
                 } else if name == "windowboundingrect" {
                     // WIN-34: four whole numbers, or empty for the screen's
@@ -9956,10 +9957,9 @@ fn chunk_of_field(text: &str) -> Option<(ChunkKind, Selector, String)> {
     Some((kind, sel, field.to_string()))
 }
 
-/// A string is numeric if it parses as a finite number (spec VAL-2).
-/// What a paint setting may be (PNT-4).
+/// What a setting may be (PNT-4, SET-5).
 #[derive(Clone, Copy)]
-enum PaintCheck {
+enum SettingCheck {
     /// A whole number from the first to the second.
     Whole(i64, i64),
     /// A number 0 or above.
@@ -9968,54 +9968,112 @@ enum PaintCheck {
     Boolean,
     /// Anything, such as a pattern's image id or empty.
     Any,
+    /// One of these words, in any case, kept as written here.
+    Choice(&'static [&'static str]),
+    /// `none`, a color, or a pattern's number or image id (the backdrop).
+    Backdrop,
 }
 
-/// The paint tools' settings (PNT-4): name, default (as observed in
+/// The paint tools' settings (PNT-4): name (as written, found in any case), default (as observed in
 /// OpenXTalk Beyond, 2026-12-09), and what each may be. Kept until the
 /// paint tools use them.
-const PAINT_SETTINGS: &[(&str, &str, PaintCheck)] = &[
-    ("brush", "8", PaintCheck::Whole(1, i64::MAX)),
-    ("brushcolor", "255,255,255", PaintCheck::Color),
-    ("pencolor", "0,0,0", PaintCheck::Color),
-    ("linesize", "1", PaintCheck::Size),
-    ("eraser", "2", PaintCheck::Whole(1, i64::MAX)),
-    ("spray", "34", PaintCheck::Whole(1, i64::MAX)),
-    ("filled", "true", PaintCheck::Boolean),
-    ("polysides", "4", PaintCheck::Whole(3, 50)),
-    ("roundradius", "15", PaintCheck::Size),
-    ("centered", "false", PaintCheck::Boolean),
-    ("multiple", "false", PaintCheck::Boolean),
-    ("brushpattern", "", PaintCheck::Any),
-    ("penpattern", "", PaintCheck::Any),
+const PAINT_SETTINGS: &[(&str, &str, SettingCheck)] = &[
+    ("brush", "8", SettingCheck::Whole(1, i64::MAX)),
+    ("brushColor", "255,255,255", SettingCheck::Color),
+    ("penColor", "0,0,0", SettingCheck::Color),
+    ("lineSize", "1", SettingCheck::Size),
+    ("eraser", "2", SettingCheck::Whole(1, i64::MAX)),
+    ("spray", "34", SettingCheck::Whole(1, i64::MAX)),
+    ("filled", "true", SettingCheck::Boolean),
+    ("polySides", "4", SettingCheck::Whole(3, 50)),
+    ("roundRadius", "15", SettingCheck::Size),
+    ("centered", "false", SettingCheck::Boolean),
+    ("multiple", "false", SettingCheck::Boolean),
+    ("brushPattern", "", SettingCheck::Any),
+    ("penPattern", "", SettingCheck::Any),
 ];
 
-/// Whether `the <name>` is one of the paint tools' settings (PNT-4).
+/// Whether `the <name>` is one of the paint tools' settings (PNT-4) or the
+/// IDE's (SET-5).
 pub(crate) fn is_paint_setting(name: &str) -> bool {
     paint_setting(name).is_some()
 }
 
-fn paint_setting(name: &str) -> Option<(&'static str, &'static str, PaintCheck)> {
-    PAINT_SETTINGS.iter().find(|s| s.0 == name).copied()
+/// MetaCard's and LiveCode's settings for the IDE and the program (SET-5):
+/// name, default, and what each may be. The defaults are the Dictionary's
+/// where it gives one (raisePalettes, selectionHandleColor), else as
+/// observed in OpenXTalk Beyond (2026-12-10). Remembered: libreXTalk
+/// doesn't act on them yet, so scripts that set and read them run.
+const IDE_SETTINGS: &[(&str, &str, SettingCheck)] = &[
+    (
+        "lookAndFeel",
+        "Appearance Manager",
+        SettingCheck::Choice(&["Appearance Manager", "Macintosh", "Motif", "Windows 95"]),
+    ),
+    ("emacsKeyBindings", "false", SettingCheck::Boolean),
+    ("pointerFocus", "true", SettingCheck::Boolean),
+    ("raiseMenus", "true", SettingCheck::Boolean),
+    ("raisePalettes", "true", SettingCheck::Boolean),
+    ("systemFileSelector", "true", SettingCheck::Boolean),
+    ("selectionHandleColor", "0,0,0", SettingCheck::Color),
+    ("showInvisibles", "false", SettingCheck::Boolean),
+    ("backdrop", "none", SettingCheck::Backdrop),
+    (
+        "stackFileVersion",
+        "8.1",
+        SettingCheck::Choice(&["2.4", "2.7", "5.5", "7.0", "8.0", "8.1"]),
+    ),
+    ("explicitVariables", "false", SettingCheck::Boolean),
+    ("preserveVariables", "false", SettingCheck::Boolean),
+];
+
+fn paint_setting(name: &str) -> Option<(&'static str, &'static str, SettingCheck)> {
+    PAINT_SETTINGS
+        .iter()
+        .chain(IDE_SETTINGS)
+        .find(|s| s.0.eq_ignore_ascii_case(name))
+        .copied()
 }
 
-fn check_paint_setting(name: &str, check: PaintCheck, v: &str) -> Result<(), XtError> {
+fn check_paint_setting(name: &str, check: SettingCheck, v: &str) -> Result<String, XtError> {
+    if let SettingCheck::Choice(words) = check {
+        if let Some(w) = words.iter().find(|w| w.eq_ignore_ascii_case(v)) {
+            return Ok((*w).to_string());
+        }
+        let list = words.join(", ");
+        return Err(XtError::new(format!(
+            "The {name} is one of {list}, not \"{v}\""
+        )));
+    }
+    if matches!(check, SettingCheck::Boolean)
+        && (v.eq_ignore_ascii_case("true") || v.eq_ignore_ascii_case("false"))
+    {
+        return Ok(v.to_lowercase());
+    }
     let ok = match check {
-        PaintCheck::Whole(lo, hi) => v.parse::<i64>().is_ok_and(|n| n >= lo && n <= hi),
-        PaintCheck::Size => parse_num(v).is_some_and(|n| n >= 0.0),
-        PaintCheck::Color => crate::color::parse(v).is_ok(),
-        PaintCheck::Boolean => v.eq_ignore_ascii_case("true") || v.eq_ignore_ascii_case("false"),
-        PaintCheck::Any => true,
+        SettingCheck::Whole(lo, hi) => v.parse::<i64>().is_ok_and(|n| n >= lo && n <= hi),
+        SettingCheck::Size => parse_num(v).is_some_and(|n| n >= 0.0),
+        SettingCheck::Color => crate::color::parse(v).is_ok(),
+        SettingCheck::Boolean => v.eq_ignore_ascii_case("true") || v.eq_ignore_ascii_case("false"),
+        SettingCheck::Any => true,
+        SettingCheck::Backdrop => {
+            v.eq_ignore_ascii_case("none")
+                || v.parse::<i64>().is_ok_and(|n| n >= 1)
+                || crate::color::parse(v).is_ok()
+        }
+        SettingCheck::Choice(_) => false,
     };
     if ok {
-        return Ok(());
+        return Ok(v.to_string());
     }
     let what = match check {
-        PaintCheck::Whole(lo, hi) if hi == i64::MAX => format!("a whole number from {lo} up"),
-        PaintCheck::Whole(lo, hi) => format!("a whole number from {lo} to {hi}"),
-        PaintCheck::Size => "a number 0 or above".to_string(),
-        PaintCheck::Color => "a color".to_string(),
-        PaintCheck::Boolean => "true or false".to_string(),
-        PaintCheck::Any => String::new(),
+        SettingCheck::Whole(lo, hi) if hi == i64::MAX => format!("a whole number from {lo} up"),
+        SettingCheck::Whole(lo, hi) => format!("a whole number from {lo} to {hi}"),
+        SettingCheck::Size => "a number 0 or above".to_string(),
+        SettingCheck::Color => "a color".to_string(),
+        SettingCheck::Boolean => "true or false".to_string(),
+        SettingCheck::Any | SettingCheck::Choice(_) => String::new(),
+        SettingCheck::Backdrop => "none, a color, or a pattern".to_string(),
     };
     Err(XtError::new(format!("The {name} is {what}, not \"{v}\"")))
 }
@@ -10034,6 +10092,7 @@ fn own_version() -> String {
     }
 }
 
+/// A string is numeric if it parses as a finite number (spec VAL-2).
 pub(crate) fn to_number(s: &str) -> Result<f64, XtError> {
     parse_num(s).ok_or_else(|| XtError::new(format!("Expected a number but found \"{s}\"")))
 }
