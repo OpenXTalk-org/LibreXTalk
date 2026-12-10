@@ -180,3 +180,5 @@ It is made once and opened again and brought forward after that; as an IDE stack
 They replace the page's "Open a stack file" and "Tools" buttons; the saved stacks stay listed under the Console.
 Pages run with `#autorun` (the browser tests) don't open it, so a test's script has the engine to itself.
 Its names are plain, never `rev...` (maintainer, 2026-12-05: none of the new IDE's names begin with `rev`; MetaCard's are fine, and a name imported scripts need is asked about first).
+
+**New Stack (MNU-22, maintainer, 2026-12-10):** the page's File menu starts with New Stack, which makes an empty stack in a window of its own, named as LiveCode names them: "Untitled 1", or the next number no open stack has.
