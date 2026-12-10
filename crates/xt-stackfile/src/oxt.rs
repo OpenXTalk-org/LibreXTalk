@@ -298,6 +298,7 @@ fn read_stacks(bytes: &[u8]) -> Result<PartNode, XtError> {
             .push("The stack's substacks weren't read, because reading stopped early".to_string());
     }
     fix_ids(&mut stack, &mut cx.notes);
+    data_grids(&mut stack, &mut cx.notes);
     missing_icons(&stack, &mut cx.notes);
     dedup(&mut cx.notes);
     stack.notes = cx.notes;
@@ -353,6 +354,206 @@ fn fix_ids(stack: &mut PartNode, notes: &mut Vec<String>) {
     for sub in subs {
         fix_ids(sub, notes);
     }
+}
+
+/// Data grids keep their data as a table field (GRD-1, maintainer
+/// 2026-12-10): LiveCode's data grid is a group run by the IDE's library,
+/// which libreXTalk doesn't recreate. Its settings and rows are custom
+/// property sets of the group (observed in a grid saved by OXT-Beyond
+/// 0.2.7, 2026-12-10): `dgProps["columns"]` names the columns a line each,
+/// `dgProps["column properties"][column]` has its `label`, `width`,
+/// `alignment` and `visible`, `dgProps["row height"]` the rows' height,
+/// `dgCache["data"][row][column]` the cells, in the order of
+/// `dgCache["sequencing"]` (a comma list of row keys). The group keeps
+/// everything it had, its parts hidden, and gets a locked table field
+/// named "Data Grid Table" on top, the size of the group.
+fn data_grids(stack: &mut PartNode, notes: &mut Vec<String>) {
+    fn largest(node: &PartNode) -> i64 {
+        let inner = node.children.iter().map(largest).max().unwrap_or(0);
+        node.id.max(inner)
+    }
+    fn walk(node: &mut PartNode, next: &mut i64, count: &mut usize, forms: &mut usize) {
+        // A substack has its own ids.
+        for child in node.children.iter_mut().filter(|c| c.kind != "stack") {
+            walk(child, next, count, forms);
+        }
+        if node.kind != "group" {
+            return;
+        }
+        let Some(table) = grid_table(node, forms) else {
+            return;
+        };
+        for child in &mut node.children {
+            child.props.retain(|(k, _)| k != "visible");
+            child
+                .props
+                .push(("visible".to_string(), Value::from("false")));
+        }
+        let mut field = table;
+        field.id = *next;
+        *next += 1;
+        node.children.push(field);
+        *count += 1;
+    }
+    let mut next = largest(stack) + 1;
+    let (mut count, mut forms) = (0, 0);
+    walk(stack, &mut next, &mut count, &mut forms);
+    if count > 0 {
+        notes.push(format!(
+            "{count} data grid(s) became a table field with their data, named \"Data Grid Table\" in the grid's group: the data grid itself isn't recreated, and its own parts are hidden"
+        ));
+    }
+    if forms > 0 {
+        notes.push(format!(
+            "{forms} data grid form(s) had no columns, so their table has a column a key, in sorted order"
+        ));
+    }
+    for sub in stack.children.iter_mut().filter(|c| c.kind == "stack") {
+        data_grids(sub, notes);
+    }
+}
+
+/// The table field for a data grid group, or `None` when the group isn't
+/// one (GRD-1).
+fn grid_table(group: &PartNode, forms: &mut usize) -> Option<PartNode> {
+    let get = |name: &str| group.props.iter().find(|(k, _)| k == name).map(|(_, v)| v);
+    let props = get("dgprops")?.as_array()?;
+    let text_of =
+        |a: &Array, key: &str| a.get(key).map(|v| v.text().to_string()).unwrap_or_default();
+    if !text_of(props, "control type").eq_ignore_ascii_case("data grid") {
+        return None;
+    }
+    let empty = Array::new();
+    let cache = get("dgcache").and_then(Value::as_array).unwrap_or(&empty);
+    let data = cache
+        .get("data")
+        .and_then(Value::as_array)
+        .unwrap_or(&empty);
+    // Rows in the grid's order; any it doesn't list come after, by number.
+    let mut rows: Vec<String> = text_of(cache, "sequencing")
+        .split(',')
+        .map(|k| k.trim().to_string())
+        .filter(|k| data.get(k).is_some())
+        .collect();
+    let mut rest: Vec<&str> = data
+        .keys()
+        .filter(|k| !rows.iter().any(|r| r == k))
+        .collect();
+    rest.sort_by(|a, b| match (a.parse::<f64>(), b.parse::<f64>()) {
+        (Ok(x), Ok(y)) => x.total_cmp(&y),
+        _ => a.cmp(b),
+    });
+    rows.extend(rest.into_iter().map(str::to_string));
+    let columns_prop = props.get("column properties").and_then(Value::as_array);
+    let column = |name: &str| {
+        columns_prop
+            .and_then(|c| c.get(name))
+            .and_then(Value::as_array)
+    };
+    let mut columns: Vec<String> = text_of(props, "columns")
+        .lines()
+        .filter(|c| !c.is_empty())
+        .filter(|c| column(c).map(|p| text_of(p, "visible")) != Some("false".to_string()))
+        .map(str::to_string)
+        .collect();
+    // A form grid names no columns: every key of its rows is one.
+    if columns.is_empty() && !rows.is_empty() {
+        let mut keys: Vec<String> = Vec::new();
+        for row in rows
+            .iter()
+            .filter_map(|r| data.get(r).and_then(Value::as_array))
+        {
+            for key in row.keys() {
+                if !keys.iter().any(|k| k.eq_ignore_ascii_case(key)) {
+                    keys.push(key.to_string());
+                }
+            }
+        }
+        keys.sort_by_key(|k| k.to_lowercase());
+        columns = keys;
+        *forms += 1;
+    }
+    // A cell's tab would start another column and its return another
+    // row: they become a space and a soft return (TBL-10).
+    let cell = |v: &Value| v.text().replace('\t', " ").replace(['\r', '\n'], "\u{0B}");
+    let text = rows
+        .iter()
+        .map(|r| {
+            let row = data.get(r).and_then(Value::as_array);
+            columns
+                .iter()
+                .map(|c| row.and_then(|row| row.get(c)).map(cell).unwrap_or_default())
+                .collect::<Vec<_>>()
+                .join("\t")
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    let labels: Vec<String> = columns
+        .iter()
+        .map(|c| match column(c).map(|p| text_of(p, "label")) {
+            Some(label) if !label.is_empty() => label,
+            _ => c.clone(),
+        })
+        .collect();
+    let mut stop = 0;
+    let stops: Vec<String> = columns
+        .iter()
+        .map(|c| {
+            let width = column(c)
+                .and_then(|p| text_of(p, "width").trim().parse::<i64>().ok())
+                .filter(|w| *w > 0)
+                .unwrap_or(100);
+            stop += width;
+            stop.to_string()
+        })
+        .collect();
+    let aligns: Vec<String> = columns
+        .iter()
+        .map(
+            |c| match column(c).map(|p| text_of(p, "alignment").to_lowercase()) {
+                Some(a) if a == "center" || a == "right" => a,
+                _ => "left".to_string(),
+            },
+        )
+        .collect();
+    let mut field = PartNode {
+        kind: "field".to_string(),
+        ..PartNode::default()
+    };
+    set(&mut field, "name", "Data Grid Table");
+    if let Some((_, rect)) = group.props.iter().find(|(k, _)| k == "rect") {
+        field.props.push(("rect".to_string(), rect.clone()));
+    }
+    for (prop, value) in [
+        ("locktext", "true"),
+        ("dontwrap", "true"),
+        ("hgrid", "true"),
+        ("vgrid", "true"),
+    ] {
+        set(&mut field, prop, value);
+    }
+    set(&mut field, "tabstops", stops.join(","));
+    if aligns.iter().any(|a| a != "left") {
+        set(&mut field, "tabalign", aligns.join(","));
+    }
+    set(&mut field, "colnames", labels.join("\n"));
+    if let Ok(height) = text_of(props, "row height").trim().parse::<i64>() {
+        if height > 0 {
+            set(&mut field, "textheight", height.to_string());
+            set(&mut field, "fixedlineheight", "true");
+        }
+    }
+    // The grid's own scrollbars, as it showed them.
+    for (shown, prop) in [
+        ("show vscrollbar", "vscrollbar"),
+        ("show hscrollbar", "hscrollbar"),
+    ] {
+        if text_of(props, shown) == "true" {
+            set(&mut field, prop, "true");
+        }
+    }
+    set(&mut field, "text", text);
+    Some(field)
 }
 
 /// Icons whose image isn't in the stack (ICN-1): usually LiveCode's own
@@ -2088,6 +2289,145 @@ mod picture_tests {
 #[cfg(test)]
 mod scrollbar_tests {
     use super::*;
+
+    #[test]
+    fn a_data_grid_becomes_a_table_field_with_its_data() {
+        // GRD-1: as OXT-Beyond 0.2.7 stores a table grid (2026-12-10).
+        let arr = |pairs: &[(&str, Value)]| {
+            let mut a = Array::new();
+            for (k, v) in pairs {
+                a.set(k, v.clone());
+            }
+            Value::from(a)
+        };
+        let t = |s: &str| Value::from(s);
+        let column = |label: &str, width: &str, align: &str, visible: &str| {
+            arr(&[
+                ("label", t(label)),
+                ("width", t(width)),
+                ("alignment", t(align)),
+                ("visible", t(visible)),
+            ])
+        };
+        let props = arr(&[
+            ("control type", t("Data Grid")),
+            ("columns", t("Name\nAge\nSecret\nCity")),
+            ("row height", t("21")),
+            ("show vscrollbar", t("true")),
+            (
+                "column properties",
+                arr(&[
+                    ("Name", column("", "90", "left", "true")),
+                    ("Age", column("", "50", "right", "true")),
+                    ("Secret", column("", "50", "left", "false")),
+                    ("City", column("Home city", "", "left", "true")),
+                ]),
+            ),
+        ]);
+        let row = |name: &str, age: &str, city: &str| {
+            arr(&[("Name", t(name)), ("Age", t(age)), ("City", t(city))])
+        };
+        let cache = arr(&[
+            ("sequencing", t("2,1")),
+            (
+                "data",
+                arr(&[
+                    ("1", row("Ann", "34", "Oslo\tNorth")),
+                    ("2", row("Bob", "27", "Lima\nPeru")),
+                    ("10", row("Cy", "5", "")),
+                ]),
+            ),
+        ]);
+        let part = PartNode {
+            kind: "graphic".to_string(),
+            id: 4,
+            ..PartNode::default()
+        };
+        let mut group = PartNode {
+            kind: "group".to_string(),
+            id: 3,
+            props: vec![
+                ("dgprops".to_string(), props),
+                ("dgcache".to_string(), cache),
+                ("rect".to_string(), t("0,0,200,100")),
+            ],
+            children: vec![part],
+            ..PartNode::default()
+        };
+        let plain = group.clone();
+        let mut card = PartNode {
+            kind: "card".to_string(),
+            id: 2,
+            children: vec![
+                group.clone(),
+                PartNode {
+                    kind: "group".to_string(),
+                    id: 5,
+                    ..PartNode::default()
+                },
+            ],
+            ..PartNode::default()
+        };
+        let mut stack = PartNode {
+            kind: "stack".to_string(),
+            id: 1,
+            children: vec![card.clone()],
+            ..PartNode::default()
+        };
+        let mut notes = Vec::new();
+        data_grids(&mut stack, &mut notes);
+        card = stack.children[0].clone();
+        group = card.children[0].clone();
+        let prop = |n: &PartNode, name: &str| {
+            n.props
+                .iter()
+                .find(|(k, _)| k == name)
+                .map(|(_, v)| v.text().to_string())
+        };
+        // The grid's own parts are hidden; the field is on top, new id.
+        assert_eq!(
+            prop(&group.children[0], "visible").as_deref(),
+            Some("false")
+        );
+        let field = &group.children[1];
+        assert_eq!((field.kind.as_str(), field.id), ("field", 6));
+        assert_eq!(prop(field, "name").as_deref(), Some("Data Grid Table"));
+        // Rows in the sequencing order, then the rest; hidden columns left
+        // out; a cell's tab a space, its return a soft return.
+        assert_eq!(
+            prop(field, "text").as_deref(),
+            Some("Bob\t27\tLima\u{0B}Peru\nAnn\t34\tOslo North\nCy\t5\t")
+        );
+        assert_eq!(
+            prop(field, "colnames").as_deref(),
+            Some("Name\nAge\nHome city")
+        );
+        assert_eq!(prop(field, "tabstops").as_deref(), Some("90,140,240"));
+        assert_eq!(prop(field, "tabalign").as_deref(), Some("left,right,left"));
+        assert_eq!(prop(field, "textheight").as_deref(), Some("21"));
+        assert_eq!(prop(field, "rect").as_deref(), Some("0,0,200,100"));
+        assert_eq!(prop(field, "vscrollbar").as_deref(), Some("true"));
+        assert_eq!(prop(field, "hscrollbar"), None);
+        assert_eq!(prop(field, "locktext").as_deref(), Some("true"));
+        // A group that isn't a grid is left alone; a note says what happened.
+        assert!(card.children[1].children.is_empty());
+        assert!(
+            notes[0].starts_with("1 data grid(s) became a table field"),
+            "{notes:?}"
+        );
+        // A form grid, with no columns, gets a column a key.
+        let mut form = plain;
+        if let Some((_, Value::Array(p))) = form.props.iter_mut().find(|(k, _)| k == "dgprops") {
+            let mut p2 = (**p).clone();
+            p2.set("columns", t(""));
+            p2.remove("column properties");
+            *p = std::rc::Rc::new(p2);
+        }
+        let mut forms = 0;
+        let table = grid_table(&form, &mut forms).expect("a form grid is a grid");
+        assert_eq!(forms, 1);
+        assert_eq!(prop(&table, "colnames").as_deref(), Some("Age\nCity\nName"));
+    }
 
     #[test]
     fn a_field_s_own_scrollbars_become_its_properties() {

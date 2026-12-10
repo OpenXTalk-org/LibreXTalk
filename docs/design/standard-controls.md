@@ -35,7 +35,7 @@ Later: HyperCard 2.x's `popup` buttons (a menu in a button, with a title beside 
 | LFD-1 to LFD-4 (built) | List fields: see spec section 8. (Planned as LST-1; renumbered, since LST-1 became `the commandNames` and the other lists.) |
 | TBL-1 to TBL-5 (step 1 built) | Table fields: columns, grid lines, the `table` style, header row, line height, MediaTalk's dataSheet and pickList: see spec section 8. Step 2 (TBL-6 to TBL-8, built): the `row`, `column` and `cell` chunks; step 3 (TBL-9 to TBL-11, built): editing cells, `openCell`/`closeCell`, soft returns. |
 | TRV-1 (planned) | Tree views. |
-| GRD-1 (planned) | Importing data grids as table fields with their data (see the decision above). |
+| GRD-1 (built) | Importing data grids as table fields with their data (see the decision above): spec section 8. |
 | TMR-7 (planned) | Timers. |
 
 ## 4. To check before each step
