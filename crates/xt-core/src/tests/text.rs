@@ -1127,3 +1127,26 @@ put the number of items of z
         ]
     );
 }
+
+#[test]
+fn sr_is_short_for_softreturn_and_both_give_way_to_variables() {
+    // TBL-12: `sr` as `cr` and `lf` are; libreXTalk's own constants give way
+    // to a variable of that name, so scripts from OpenXTalk that use one
+    // as a variable run unchanged.
+    let script = r#"
+on useIt
+  local sr
+  put "search result" into sr
+  put sr
+end useIt
+on other
+  put charToNum(sr)
+end other
+put charToNum(sr) && (sr is softReturn)
+useIt
+put 5 into softReturn
+put softReturn
+other
+"#;
+    assert_eq!(run(script), vec!["11 true", "search result", "5", "11"]);
+}
