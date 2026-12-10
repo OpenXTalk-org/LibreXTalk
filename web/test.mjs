@@ -330,6 +330,11 @@ send "mouseUp" to button "Pick a fruit"
 put field "Answer"
 send "mouseUp" to button "Total"
 put field "Answer"
+send "mouseUp" to button "As CSV"
+put field "Answer"
+put the columnDelimiter is tab
+send "mouseUp" to button "Syntax"
+put line 5 of field "Answer"
 put "1.00" into cell 2, 3 of field "Sheet"
 send "closeCell 2, 3" to field "Sheet"
 put field "Answer"
@@ -339,6 +344,9 @@ put the colNames of field "Sheet"`);
   assert.deepEqual(ui.out, [
     "You picked Cherry.",
     "The prices add up to 6.15.",
+    "Apple,red,0.40\nBanana,yellow,0.25\nCherry,dark red,3.00\nGrape,green,2.50",
+    "true",
+    "split t by column, combine t by column (or by row): a table to an array and back",
     'Row 2, column 3 is now "1.00".',
     "Fruit\nColor\nPrice",
   ]);
