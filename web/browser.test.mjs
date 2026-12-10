@@ -933,6 +933,31 @@ save this stack as "hello.xtstack.html"`,
   assert.equal(await page.eval(`document.getElementById("problem").hidden`), true);
 });
 
+test("the backdrop covers the screen behind every window and hears clicks", { skip }, async () => {
+  // BDR-1: a borderless layer under the windows; a click goes to the card.
+  const page = await pageWith(`set the script of this card to "on mouseUpInBackdrop" & return & "put" && quote & "backdrop clicked" & quote & return & "end mouseUpInBackdrop"
+set the backdrop to "red"
+put "ready"`);
+  await page.waitFor(`!!document.querySelector(".xt-backdrop")`, { what: "the backdrop" });
+  const look = await page.eval(`(() => {
+    const b = document.querySelector(".xt-backdrop");
+    const w = document.querySelector(".xt-window");
+    const s = getComputedStyle(b);
+    return { color: s.backgroundColor, below: Number(s.zIndex) < Number(getComputedStyle(w).zIndex) };
+  })()`);
+  assert.equal(look.color, "rgb(255, 0, 0)");
+  assert.ok(look.below, "under the windows");
+  // A corner of the screen, away from the stack's window.
+  await page.eval(`(() => {
+    const b = document.querySelector(".xt-backdrop");
+    const r = b.getBoundingClientRect();
+    for (const type of ["mousedown", "mouseup"]) {
+      b.dispatchEvent(new MouseEvent(type, { bubbles: true, clientX: r.right - 2, clientY: r.bottom - 2 }));
+    }
+  })()`);
+  await page.waitFor(`(window.xtUi?.puts ?? []).includes("backdrop clicked")`, { what: "mouseUpInBackdrop" });
+});
+
 test("measureText measures text alone in a control's font", { skip }, async () => {
   // MSR-2: wider text and a bigger font need more; no margins are counted.
   const page = await pageWith(`create button "B"

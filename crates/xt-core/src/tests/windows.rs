@@ -2493,3 +2493,32 @@ end try"#;
     );
     assert_eq!(run(r#"put "[" & the windowBoundingRect & "]""#), ["[]"]);
 }
+
+#[test]
+fn the_backdrop_is_in_the_view_as_a_color() {
+    // BDR-1: none leaves it out; a color is "r,g,b"; a pattern, not drawn
+    // yet, is black.
+    let mut interp = Interpreter::new();
+    let mut host = OnScreen::default();
+    let backdrop = |interp: &Interpreter| {
+        let view = interp.view().unwrap();
+        let text = crate::json::to_json(&view, crate::json::Layout::Minified, None);
+        text.split("\"backdrop\":\"")
+            .nth(1)
+            .map(|rest| rest.split('"').next().unwrap_or_default().to_string())
+    };
+    interp.run_source("create button \"B\"", &mut host).unwrap();
+    assert_eq!(backdrop(&interp), None);
+    interp
+        .run_source("set the backdrop to \"red\"", &mut host)
+        .unwrap();
+    assert_eq!(backdrop(&interp).as_deref(), Some("255,0,0"));
+    interp
+        .run_source("set the backdrop to 12", &mut host)
+        .unwrap();
+    assert_eq!(backdrop(&interp).as_deref(), Some("0,0,0"));
+    interp
+        .run_source("set the backdrop to none", &mut host)
+        .unwrap();
+    assert_eq!(backdrop(&interp), None);
+}

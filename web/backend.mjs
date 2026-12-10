@@ -1181,6 +1181,22 @@ export function renderScreen(container, view, events) {
   const screen = doc.createElement("div");
   screen.className = "xt-screen";
   const size = { width: container.clientWidth, height: container.clientHeight - (minimized.length ? TASKBAR_HEIGHT : 0) };
+  // The backdrop (BDR-1): a borderless layer behind every window, covering
+  // what is behind the program, for a presentation or a kiosk. A click on
+  // it goes to the current card as mouseDownInBackdrop and
+  // mouseUpInBackdrop, as LiveCode sends them.
+  if (view?.backdrop) {
+    const back = doc.createElement("div");
+    back.className = "xt-backdrop";
+    back.style.background = cssColor(view.backdrop);
+    back.style.zIndex = "0";
+    const card = view.card?.ref;
+    if (card) {
+      back.addEventListener("mousedown", () => events.send(card, "mouseDownInBackdrop", ["1"]));
+      back.addEventListener("mouseup", () => events.send(card, "mouseUpInBackdrop", ["1"]));
+    }
+    screen.append(back);
+  }
   for (const [i, w] of windows.entries()) {
     if (w === modal) {
       // Dim everything behind a modal window; it takes no clicks.

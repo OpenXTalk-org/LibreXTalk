@@ -3,7 +3,7 @@ name: lookAndFeel
 type: property
 layer: engine
 status: partial
-synonyms: emacsKeyBindings, pointerFocus, raiseMenus, raisePalettes, systemFileSelector, selectionHandleColor, showInvisibles, backdrop, stackFileVersion, explicitVariables, preserveVariables
+synonyms: emacsKeyBindings, pointerFocus, raiseMenus, raisePalettes, systemFileSelector, selectionHandleColor, showInvisibles, stackFileVersion, explicitVariables, preserveVariables
 rules: SET-5
 compat: MetaCard, LiveCode, OpenXTalk
 platforms: all
@@ -22,7 +22,7 @@ set the lookAndFeel to "Motif"
 
 ## Description
 
-They belong to no object. A script can set and read them, and an IDE saved for another engine sets them as it did there. libreXTalk remembers them but doesn't act on them yet: the page's controls follow its themes, not the lookAndFeel.
+They belong to no object. A script can set and read them, and an IDE saved for another engine sets them as it did there. libreXTalk remembers them but, apart from the backdrop, doesn't act on them yet: the page's controls follow its themes, not the lookAndFeel.
 
 | setting | default | what it may be |
 |---|---|---|
@@ -34,7 +34,7 @@ They belong to no object. A script can set and read them, and an IDE saved for a
 | `systemFileSelector` | true | true or false |
 | `selectionHandleColor` | 0,0,0 | a color |
 | `showInvisibles` | false | true or false |
-| `backdrop` | none | none, a color, or a pattern's number or image id |
+| `backdrop` | none | none, a color, or a pattern; see [`backdrop`](backdrop.property.md), which is drawn |
 | `stackFileVersion` | 8.1 | 2.4, 2.7, 5.5, 7.0, 8.0, 8.1 |
 | `explicitVariables` | false | true or false |
 | `preserveVariables` | false | true or false |
