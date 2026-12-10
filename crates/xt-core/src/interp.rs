@@ -9773,10 +9773,14 @@ impl Interpreter {
     /// first; a name that is neither evaluates to itself, as in classic
     /// HyperTalk.
     fn read_value(&self, name: &str) -> Value {
-        if let Some(c) = constant(name) {
+        let value = constant(name);
+        if let Some(c) = value.clone().filter(|_| !gives_way(name)) {
             return Value::Text(c);
         }
+        // A constant that gives way to a variable (TBL-12) is read only
+        // when no variable of that name has a value.
         self.lookup_var(&name.to_lowercase())
+            .or_else(|| value.map(Value::Text))
             .unwrap_or_else(|| Value::Text(name.to_string()))
     }
 
@@ -10175,7 +10179,8 @@ pub(crate) fn constant(name: &str) -> Option<String> {
         "formfeed" => "\u{c}".to_string(),
         // A line break inside a table's cell, which doesn't start a row
         // (TBL-11): the vertical tab, as FileMaker exports one.
-        "softreturn" => "\u{b}".to_string(),
+        // `sr` is its short form, as `cr` and `lf` are (TBL-12).
+        "softreturn" | "sr" => "\u{b}".to_string(),
         "eof" => "\u{4}".to_string(),
         "null" => "\u{0}".to_string(),
         "backslash" => "\\".to_string(),
@@ -10192,8 +10197,18 @@ pub(crate) fn constant(name: &str) -> Option<String> {
 }
 
 /// Is this the name of a constant? Scripts cannot assign to constants.
+/// libreXTalk's own constants, which OpenXTalk doesn't have, aren't counted:
+/// they give way to variables (TBL-12).
 pub(crate) fn is_constant(name: &str) -> bool {
-    constant(name).is_some()
+    constant(name).is_some() && !gives_way(name)
+}
+
+/// libreXTalk's own constants (TBL-12): a script from OpenXTalk or LiveCode
+/// may already use `sr` or `softReturn` as a variable, and must run
+/// unchanged, so such a name is the variable wherever the script declares
+/// or sets one, and the constant where no variable of that name has a value.
+fn gives_way(name: &str) -> bool {
+    matches!(name.to_lowercase().as_str(), "sr" | "softreturn")
 }
 
 /// Does `text` match a wildcard `pattern` (FLT-1)? `*` is any run of
