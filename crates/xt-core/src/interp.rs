@@ -825,6 +825,11 @@ enum Waiting {
         id: ObjId,
         width: bool,
     },
+    MeasureText {
+        id: ObjId,
+        text: String,
+        mode: String,
+    },
     Save {
         stack: ObjId,
         path: String,
@@ -851,7 +856,7 @@ impl Waiting {
             Waiting::PlayFile { .. } => "the sound file (HostReply::Read)",
             Waiting::UsingFile { .. } => "the part file (HostReply::Read)",
             Waiting::JavaScript => "the script's value (HostReply::Script)",
-            Waiting::Measure { .. } => "a size (HostReply::Text)",
+            Waiting::Measure { .. } | Waiting::MeasureText { .. } => "a size (HostReply::Text)",
             Waiting::Save { .. } => "a save result (HostReply::Saved)",
             Waiting::Open { .. } => "an opened stack (HostReply::Opened)",
             Waiting::Modal { .. } => "a modal stack to close (it takes no reply)",
@@ -864,6 +869,7 @@ impl Waiting {
             (Waiting::Answer { .. }, HostReply::Button(_))
                 | (Waiting::Text { .. }, HostReply::Text(_))
                 | (Waiting::Measure { .. }, HostReply::Text(_))
+                | (Waiting::MeasureText { .. }, HostReply::Text(_))
                 | (Waiting::ReadUrl { .. }, HostReply::Read(_))
                 | (Waiting::WriteUrl, HostReply::Saved(_))
                 | (Waiting::OpenFile { .. }, HostReply::Read(_))
@@ -1540,7 +1546,12 @@ impl Interpreter {
     fn card_meant(&self, op: &Op) -> Option<ObjId> {
         // How far down the reference can be: a chunk's numbers are above it.
         let depth = match op {
-            Op::ObjValue | Op::ObjText | Op::GetProp(_) | Op::SetObjProp(_) | Op::PutObject(_) => 1,
+            Op::ObjValue
+            | Op::ObjText
+            | Op::GetProp(_)
+            | Op::SetObjProp(_)
+            | Op::PutObject(_)
+            | Op::MeasureText => 1,
             Op::ChunkProp { steps, .. } | Op::SetChunkProp { steps, .. } => 1 + 2 * steps.len(),
             _ => return None,
         };
@@ -3080,6 +3091,32 @@ impl Interpreter {
                 self.push(text);
             }
             Op::ResetTemplate(kind) => self.world.reset_template(kind),
+            Op::MeasureText => {
+                let reference = self.pop()?;
+                let mode = self.pop()?.trim().to_lowercase();
+                let text = self.pop()?;
+                if !matches!(mode.as_str(), "" | "width" | "size") {
+                    return Err(XtError::new(format!(
+                        "measureText gives the width or the size, not \"{mode}\""
+                    )));
+                }
+                let id = self.world.lookup_ref(&reference)?;
+                // The page measures the text alone in the control's font:
+                // the control's view, with the text to measure in it.
+                let mut control = self.view_of(id, false, &look_of(host))?;
+                if let Value::Array(a) = &mut control {
+                    Rc::make_mut(a).set("measuretext", Value::from(text.clone()));
+                }
+                match host.measure(&control) {
+                    Pending::Ready(size) => {
+                        let value = self.text_measure(id, &text, &mode, size);
+                        self.push(value);
+                    }
+                    Pending::Later => {
+                        return Ok(self.wait_for(Waiting::MeasureText { id, text, mode }))
+                    }
+                }
+            }
             Op::MeRef => {
                 let me = self.frames.last().and_then(|f| f.me).ok_or_else(|| {
                     XtError::new("'me' can only be used inside an object's script")
@@ -5884,6 +5921,10 @@ impl Interpreter {
                 let value = self.formatted_size(id, width, size);
                 self.push(value);
             }
+            (Waiting::MeasureText { id, text, mode }, HostReply::Text(size)) => {
+                let value = self.text_measure(id, &text, &mode, size);
+                self.push(value);
+            }
             (Waiting::ReadUrl { binary }, HostReply::Read(read)) => {
                 let value = url_value(read?, binary);
                 self.push(value);
@@ -5939,6 +5980,34 @@ impl Interpreter {
     /// The half of a measured `width,height` that was asked for (MSR-1). With
     /// no measure, as under `xt`, where nothing is drawn, an estimate: letters
     /// half as wide as their size, on lines a third taller than it.
+    /// `measureText` (MSR-2): the width, or `width,height` for "size", of
+    /// text in a control's font, as the page measured it; without a page,
+    /// an estimate from the text size, as `formatted_size` makes.
+    fn text_measure(&self, id: ObjId, text: &str, mode: &str, measured: Option<String>) -> Value {
+        let (w, h) = match measured.as_deref().and_then(|s| s.split_once(',')) {
+            Some((w, h)) => (w.trim().to_string(), h.trim().to_string()),
+            None => {
+                let size = self
+                    .world
+                    .get_prop(id, "textsize")
+                    .ok()
+                    .and_then(|s| s.parse::<f64>().ok())
+                    .filter(|s| *s > 0.0)
+                    .unwrap_or(12.0);
+                let lines: Vec<&str> = text.split('\n').collect();
+                let widest = lines.iter().map(|l| l.chars().count()).max().unwrap_or(0);
+                let w = (widest as f64 * size / 2.0).ceil();
+                let h = (lines.len() as f64 * size * 4.0 / 3.0).ceil();
+                (w.to_string(), h.to_string())
+            }
+        };
+        Value::from(if mode == "size" {
+            format!("{w},{h}")
+        } else {
+            w
+        })
+    }
+
     fn formatted_size(&self, id: ObjId, width: bool, measured: Option<String>) -> Value {
         if let Some((w, h)) = measured.as_deref().and_then(|s| s.split_once(',')) {
             return Value::from(if width { w } else { h });

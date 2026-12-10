@@ -933,6 +933,25 @@ save this stack as "hello.xtstack.html"`,
   assert.equal(await page.eval(`document.getElementById("problem").hidden`), true);
 });
 
+test("measureText measures text alone in a control's font", { skip }, async () => {
+  // MSR-2: wider text and a bigger font need more; no margins are counted.
+  const page = await pageWith(`create button "B"
+set the textSize of button "B" to 12
+put measureText("Mm", button "B") into a
+put measureText("MmMmMmMm", button "B") into b
+set the textSize of button "B" to 24
+put measureText("Mm", button "B") into c
+put item 2 of measureText("Mm", button "B", "size") into h
+put a && b && c && h`);
+  const shown = (await messages(page)).at(-1) ?? "";
+  const [a, b, c, h] = shown.split(" ").map(Number);
+  const say = `sizes ${shown}`;
+  assert.ok(a > 8 && a < 40, `two letters at 12: ${say}`);
+  assert.ok(b > a * 3, `eight letters: ${say}`);
+  assert.ok(c > a * 1.5, `the bigger font: ${say}`);
+  assert.ok(h > 20 && h < 50, `one line at 24: ${say}`);
+});
+
 test("the page measures the room a control's text needs", { skip }, async () => {
   // MSR-1: what is drawn decides, so a longer text needs more.
   const page = await pageWith(`create button "B"

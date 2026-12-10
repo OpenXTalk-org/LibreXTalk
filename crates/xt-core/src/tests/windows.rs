@@ -2439,3 +2439,29 @@ set the script of button "Voices" to "on menuPick pItem" & return & "get the sel
     let (_, out) = choose(setup, "button id 3 of stack id 1", "Alva");
     assert_eq!(out, vec!["3 Alva Alva"]);
 }
+
+#[test]
+fn measure_text_gives_the_room_text_needs_in_an_objects_font() {
+    // MSR-2: estimated here, from the text size; a host that draws text
+    // measures it. The object is a reference, not its contents.
+    let out = run(r#"create button "B"
+set the textSize of button "B" to 20
+put "ignored" into button "B"
+put measureText("Hello", button "B")
+put measureText("Hello" & return & "there", button "B", "size")
+put measureText(empty, button "B", "Width")
+try
+  get measureText("x", button "B", "bounds")
+catch e
+  put e
+end try"#);
+    assert_eq!(
+        out,
+        [
+            "50",
+            "50,54",
+            "0",
+            "measureText gives the width or the size, not \"bounds\""
+        ]
+    );
+}

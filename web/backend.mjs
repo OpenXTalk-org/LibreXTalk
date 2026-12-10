@@ -408,6 +408,24 @@ export function measurePart(container, part) {
   if (d.kind !== "field") el.style.width = "max-content";
   (container.querySelector(".xt-card") ?? container).append(el);
   try {
+    // `measureText` (MSR-2): the text alone, in the control's font, with no
+    // margins or border.
+    if (typeof part.measuretext === "string") {
+      const s = doc.defaultView.getComputedStyle(el);
+      const span = doc.createElement("span");
+      Object.assign(span.style, {
+        position: "absolute", visibility: "hidden", whiteSpace: "pre",
+        font: s.font, letterSpacing: s.letterSpacing,
+      });
+      span.textContent = part.measuretext;
+      el.after(span);
+      try {
+        // Layout pixels, as offsetWidth is: a zoomed card (WIN-33) doesn't change them.
+        return `${span.offsetWidth},${span.offsetHeight}`;
+      } finally {
+        span.remove();
+      }
+    }
     if (d.kind !== "field") return `${el.offsetWidth},${el.offsetHeight}`;
     const range = doc.createRange();
     range.selectNodeContents(el);

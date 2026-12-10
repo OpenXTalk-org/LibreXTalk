@@ -4301,6 +4301,37 @@ impl Parser {
                 // reference; anything else is false, never an error.
                 let exists =
                     w.eq_ignore_ascii_case("exists") || w.eq_ignore_ascii_case("existence");
+                // `measureText(tText, button "OK" [, "size"])` (MSR-2): the
+                // object is a reference, as in `exists`, not its contents.
+                if w.eq_ignore_ascii_case("measuretext") && self.adjacent_paren() {
+                    self.pos += 2;
+                    let text = self.parse_expr()?;
+                    if !self.is_op(",") {
+                        return Err(self.err_here(
+                            "measureText takes the text, then the object whose font it is in",
+                        ));
+                    }
+                    self.pos += 1;
+                    let of = match self.try_parse_object()? {
+                        Some(spec) => spec,
+                        None => ObjSpec::Value(Box::new(self.parse_expr()?)),
+                    };
+                    let mode = if self.is_op(",") {
+                        self.pos += 1;
+                        Some(Box::new(self.parse_expr()?))
+                    } else {
+                        None
+                    };
+                    if !self.is_op(")") {
+                        return Err(self.err_here("Expected a closing parenthesis here"));
+                    }
+                    self.pos += 1;
+                    return Ok(Expr::MeasureText {
+                        text: Box::new(text),
+                        of,
+                        mode,
+                    });
+                }
                 if exists && self.adjacent_paren() {
                     self.pos += 2;
                     let spec = match self.try_parse_object()? {

@@ -340,7 +340,9 @@ put the tool`);
 });
 
 test("the Tools palette chooses the tool, and follows it", async () => {
-  // EDM-1. Opened beside the Tour, as the page does, and opened again.
+  // EDM-1. Opened beside the Tour, as the page does, and opened again. The
+  // palette follows the tool every half second (its toolsSync), sent here
+  // by hand.
   const { h, ui, library } = await host({});
   for (const name of ["tour.xtstack.html", "tools.xtstack.html"]) {
     library.addPicked(name, await readFile(fileURLToPath(new URL(`./${name}`, import.meta.url)), "utf8"));
@@ -348,12 +350,13 @@ test("the Tools palette chooses the tool, and follows it", async () => {
   await h.run('open stack "tour.xtstack.html"\nclose stack id 1');
   for (let i = 0; i < 2; i++) await h.run('if there is no stack "Tools" then open stack "tools.xtstack.html"\npalette stack "Tools"');
   await h.run(`function lights
-  return the hilite of button "Browse" of stack "Tools" && the hilite of button "Edit" of stack "Tools"
+  return the hilite of button "browse" of stack "Tools" && the hilite of button "pointer" of stack "Tools"
 end lights
 put the mode of stack "Tools" && lights()
-send "mouseUp" to button "Edit" of stack "Tools"
+send "mouseUp" to button "pointer" of stack "Tools"
 put the tool && lights()
 choose browse tool
+send "toolsSync" to card 1 of stack "Tools"
 put the tool && lights()
 choose pointer tool
 close stack "Tools"
@@ -409,10 +412,12 @@ test("the Menubar stack's menus open stacks and the Tools palette", async () => 
   assert.equal(ui.out.at(-1), "Dictionary dictionary.html");
 });
 
-test("the Tools palette's Undo and Redo go through what was changed", async () => {
+test("the Edit menu's Undo and Redo go through what was changed", async () => {
   // EDM-10: a button moved with the mouse, then back and forth.
   const { h, ui, library } = await host({});
-  library.addPicked("tools.xtstack.html", await readFile(fileURLToPath(new URL("./tools.xtstack.html", import.meta.url)), "utf8"));
+  for (const name of ["menubar.xtstack.html", "tools.xtstack.html"]) {
+    library.addPicked(name, await readFile(fileURLToPath(new URL(`./${name}`, import.meta.url)), "utf8"));
+  }
   await h.run(`create button "A"
 set the rect of button "A" to "10,10,60,40"
 set the grid to false
@@ -421,13 +426,16 @@ open stack "tools.xtstack.html"
 palette stack "Tools"
 choose pointer tool`);
   const card = ui.out.shift();
+  await h.run(`open stack "menubar.xtstack.html"
+put "button id" && the short id of button "Edit" of stack "Menubar" && "of stack id" && the short id of stack "Menubar"`);
+  const edit = ui.out.shift();
   await h.edit("press", card, { x: 20, y: 20 });
   await h.edit("move", card, { dx: 30, dy: 5 });
-  await h.run(`put the rect of button "A" of stack id 1
-send "mouseUp" to button "Undo" of stack "Tools"
-put the rect of button "A" of stack id 1
-send "mouseUp" to button "Redo" of stack "Tools"
-put the rect of button "A" of stack id 1`);
+  await h.run('put the rect of button "A" of stack id 1');
+  await h.chooseMenuItem(edit, "Undo");
+  await h.run('put the rect of button "A" of stack id 1');
+  await h.chooseMenuItem(edit, "Redo");
+  await h.run('put the rect of button "A" of stack id 1');
   assert.deepEqual(ui.out, ["40,15,90,45", "10,10,60,40", "40,15,90,45"]);
 });
 
