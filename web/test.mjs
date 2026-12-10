@@ -407,7 +407,7 @@ test("the Menubar stack's menus open stacks and the Tools palette", async () => 
   }
   await h.run('open stack "menubar.xtstack.html"\nopen stack "tour.xtstack.html"\nclose stack id 1');
   const view = h.view();
-  assert.deepEqual(Object.values(view.menubar).map((m) => m.props.name), ["File", "Edit", "Tools", "Help"]);
+  assert.deepEqual(Object.values(view.menubar).map((m) => m.props.name), ["File", "Edit", "Tools", "Windows", "Help"]);
   assert.ok(!describeWindows(view).some((w) => w.title === "Menubar"), "the stack isn't drawn");
   await h.run("put the short name of this stack");
   const menu = async (name, item) => {
@@ -448,6 +448,29 @@ test("the Menubar stack's menus open stacks and the Tools palette", async () => 
   await menu("Help", "Dictionary");
   await h.run('put the short name of this stack && the url of browser "Page" of stack "Dictionary"');
   assert.equal(ui.out.at(-1), "Dictionary dictionary.html");
+  // WIN-35, MNU-23: the Windows menu is filled when it gets mouseDown: a
+  // person's windows, then the IDE's, front to back, the front one checked.
+  await h.run(`send "mouseDown" to button "Windows" of stack "Menubar"
+put the text of button "Windows" of stack "Menubar"`);
+  assert.equal(
+    ui.out.at(-1),
+    "Gather All Windows\n-\nUntitled 2\nUntitled 1\nOther\nTour\n-\n!cDictionary\nTools\nMessage Box",
+  );
+  await menu("Windows", "Tour");
+  await h.run("put the short name of the topStack");
+  assert.equal(ui.out.at(-1), "Tour");
+  // WIN-36: Gather All Windows steps the title bars down and right from
+  // the working screenRect's top left, the front window last, and the
+  // palettes, which float above, after the ordinary windows.
+  await menu("Windows", "Gather All Windows");
+  await h.run(`repeat for each line t in the windows
+  if the visible of stack t then put t && item 1 to 2 of the effective rect of stack t & return after r
+end repeat
+put r`);
+  assert.equal(
+    ui.out.at(-1),
+    "Tour 104,129\nDictionary 80,105\nUntitled 2 56,81\nUntitled 1 32,57\nTools 152,177\nMessage Box 128,153\nOther 8,33\n",
+  );
 });
 
 test("the Edit menu's Undo and Redo go through what was changed", async () => {

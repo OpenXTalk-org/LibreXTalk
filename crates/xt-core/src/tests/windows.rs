@@ -2642,3 +2642,52 @@ fn the_screen_of_a_stack_is_the_screen_its_center_is_on() {
     interp.run_source(script, &mut host).unwrap();
     assert_eq!(host.0 .0.out, vec!["1", "2", "1", "0,0,1024,768"]);
 }
+
+#[test]
+fn the_windows_menu_lists_a_person_s_windows_then_the_ide_s() {
+    // WIN-35: front to back, hidden stacks left out, the front one checked,
+    // `&` doubled; choosing one brings it forward, restored if minimized.
+    let script = r#"
+create stack "Dictionary"
+create stack "A & B"
+create stack "C"
+create stack "Hidden"
+hide stack "Hidden"
+set the iconic of stack "A & B" to true
+go stack "C"
+put xtWindowMenu()
+xtShowWindow "A & B"
+put the short name of the topStack && the iconic of stack "A & B"
+"#;
+    let out = run(script);
+    assert_eq!(
+        out[0],
+        "Gather All Windows\n-\n!cC\nA && B\nUntitled\n-\nDictionary"
+    );
+    assert_eq!(out[1], "A & B false");
+}
+
+#[test]
+fn gather_all_windows_steps_them_down_from_the_top_left() {
+    // WIN-36: back to front, 24 pixels apart from 8 inside the screen's top
+    // left (no screen here: 0,0), keeping their sizes; minimized ones stay.
+    // The backmost is the test's own "Untitled", at 8,8.
+    let script = r#"
+create stack "A"
+set the rect of stack "A" to 300,300,400,350
+create stack "B"
+set the rect of stack "B" to 10,400,110,500
+create stack "M"
+set the rect of stack "M" to 500,500,600,600
+set the iconic of stack "M" to true
+go stack "A"
+xtGatherWindows
+put the rect of stack "A"
+put the rect of stack "B"
+put the rect of stack "M"
+"#;
+    assert_eq!(
+        run(script),
+        vec!["56,56,156,106", "32,32,132,132", "500,500,600,600"]
+    );
+}
