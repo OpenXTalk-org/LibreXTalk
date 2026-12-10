@@ -7663,6 +7663,28 @@ impl Interpreter {
         {
             view.set("menubar", self.menus_in(group, dark)?);
         }
+        // The backdrop (BDR-1): a layer behind every window, hiding what is
+        // behind the program, as "r,g,b". A pattern isn't drawn yet, so it
+        // is black.
+        if let Some(text) = self
+            .hints
+            .get("backdrop")
+            .filter(|t| !t.eq_ignore_ascii_case("none"))
+        {
+            let rgb = match crate::color::parse(text) {
+                Ok(Some(c)) if text.parse::<i64>().is_err() => {
+                    // The engine keeps colors from 0 to 1.
+                    let byte = |v: f64| (v * 255.0).round().clamp(0.0, 255.0);
+                    format!("{},{},{}", byte(c.r), byte(c.g), byte(c.b))
+                }
+                _ => "0,0,0".to_string(),
+            };
+            view.set("backdrop", Value::from(rgb));
+            // BDR-2: hidden while another program is in front.
+            if self.hints.get("hidebackdrop").is_some_and(|v| v == "true") {
+                view.set("hideBackdrop", Value::from("true"));
+            }
+        }
         // Counts the selections scripts made, so a backend shows each once
         // and never overrides the person's own (SEL-2).
         view.set("selectionSeq", Value::from(self.selection_seq.to_string()));
@@ -10018,6 +10040,7 @@ const IDE_SETTINGS: &[(&str, &str, SettingCheck)] = &[
     ("selectionHandleColor", "0,0,0", SettingCheck::Color),
     ("showInvisibles", "false", SettingCheck::Boolean),
     ("backdrop", "none", SettingCheck::Backdrop),
+    ("hideBackdrop", "false", SettingCheck::Boolean),
     (
         "stackFileVersion",
         "8.1",
