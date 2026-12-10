@@ -4,7 +4,7 @@ type: command
 layer: core syntax, engine
 status: built
 synonyms:
-rules:
+rules: SET-1
 compat: HyperCard, LiveCode
 platforms: all
 ---
@@ -21,7 +21,7 @@ get <expression>
 
 ## Description
 
-`get x` is the same as `put x into it`.
+`get x` is the same as `put x into it`. Expressions joined with commas are one value, joined with commas, as in `put` and `set`: `get the left of me, the top of me` (SET-1).
 
 ## Examples
 

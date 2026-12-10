@@ -1841,7 +1841,8 @@ impl Parser {
             }
             "get" => {
                 self.pos += 1;
-                Ok(StmtKind::Get(self.parse_expr()?))
+                // A comma list is one value, as `put` takes it (SET-1).
+                Ok(StmtKind::Get(self.parse_value_list()?))
             }
             "return" => {
                 self.pos += 1;
