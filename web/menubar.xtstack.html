@@ -44,12 +44,24 @@ on menuPick pItem
       if pItem is "Browse" then choose browse tool
       if pItem is "Edit" then choose pointer tool
       break
+    case "Windows"
+      -- WIN-35, WIN-36: the rest of the items are the open windows.
+      if pItem is "Gather All Windows" then xtGatherWindows
+      else xtShowWindow pItem
+      break
     case "Help"
       -- The dictionary's page in a window of its own (IDE-1).
       if pItem is "Dictionary" then xtShowDictionary
       break
   end switch
 end menuPick
+
+-- A menu gets mouseDown just before it opens (MNU-23): the Windows menu
+-- lists the windows open now (WIN-35).
+on mouseDown
+  if the short name of the target is "Windows" then set the text of the target to xtWindowMenu()
+  pass mouseDown
+end mouseDown
 
 -- A new, empty stack in a window of its own, named as LiveCode names them:
 -- "Untitled 1", or the next number no open stack has (MNU-22).
@@ -86,6 +98,7 @@ end downloadStack
       <xt-button id="4" name="File" xt-style="menu" text="New Stack&#10;Open Stack...&#10;-&#10;Download Stack&#10;Download as Standalone"></xt-button>
       <xt-button id="5" name="Edit" xt-style="menu" text="Undo&#10;Redo"></xt-button>
       <xt-button id="6" name="Tools" xt-style="menu" text="Tools Palette&#10;Message Box&#10;-&#10;Browse&#10;Edit"></xt-button>
+      <xt-button id="8" name="Windows" xt-style="menu" text="Gather All Windows"></xt-button>
       <xt-button id="7" name="Help" xt-style="menu" text="Dictionary"></xt-button>
     </xt-group>
   </xt-card>

@@ -2834,7 +2834,18 @@ function buildMenubar(doc, w, events) {
     title.setAttribute("aria-haspopup", "menu");
     title.textContent = menu.label;
     title.disabled = !menu.enabled;
-    title.addEventListener("click", () => openMenu(doc, title, menuTree(menu.items), (path) => events.pick(menu.ref, path)));
+    title.dataset.ref = menu.ref;
+    title.menuItems = menu.items;
+    title.addEventListener("click", async () => {
+      // MNU-23: the menu gets mouseDown first, as in OpenXTalk, so a script
+      // can fill it (the Windows menu, WIN-35). It opens with its items as
+      // they are then, below its button as drawn now: the redraw after the
+      // script may have made a new one.
+      await events.send?.(menu.ref, "mouseDown");
+      const now = [...doc.querySelectorAll(".xt-menubar-item")].find((b) => b.dataset.ref === menu.ref) ?? title;
+      if (!now.isConnected) return;
+      openMenu(doc, now, menuTree(now.menuItems), (path) => events.pick(menu.ref, path));
+    });
     bar.append(title);
   }
   return bar;

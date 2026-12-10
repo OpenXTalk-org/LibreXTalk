@@ -1214,7 +1214,7 @@ test("the page opens the Tour, whose buttons work there and in a standalone", { 
   });
   // The page's menus are along the screen's top (MNU-16), and the Tools menu opens the
   // Tools palette.
-  await page.waitFor(`[...document.querySelectorAll("#menubar .xt-menubar-item")].map((b) => b.textContent).join() === "File,Edit,Tools,Help"`, {
+  await page.waitFor(`[...document.querySelectorAll("#menubar .xt-menubar-item")].map((b) => b.textContent).join() === "File,Edit,Tools,Windows,Help"`, {
     what: "the page's menus",
   });
   await page.click({ selector: "#menubar .xt-menubar-item", text: "Tools" });
@@ -1223,6 +1223,14 @@ test("the page opens the Tour, whose buttons work there and in a standalone", { 
   // Closed again, so the Tour is the front window for what follows.
   await page.click('[aria-label="Close Tools"]');
   await page.waitFor(`document.querySelector(".xt-top .xt-title")?.textContent === "Tour"`, { what: "the Tour in front" });
+  // WIN-35, MNU-23: the Windows menu gets mouseDown and opens with the
+  // windows open then.
+  await page.click({ selector: "#menubar .xt-menubar-item", text: "Windows" });
+  await page.waitFor(`[...document.querySelectorAll(".xt-menu-item")].some((i) => i.textContent.includes("Tour"))`, {
+    what: "the Tour in the Windows menu",
+  });
+  await page.key("Escape");
+  await page.waitFor(`!document.querySelector(".xt-menu-item")`, { what: "the menu to close" });
   const clickLabel = (target, label) =>
     target.eval(`(() => { const b = [...document.querySelectorAll(".xt-top button")].find((b) => b.textContent.trim() === ${JSON.stringify(label)}); b.dataset.t = "1"; })()`)
       .then(() => target.click(`[data-t="1"]`))

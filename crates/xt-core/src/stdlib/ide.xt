@@ -110,3 +110,98 @@ function xtFolder pKind
   end if
   return tFolder
 end xtFolder
+
+-- The IDE's own stacks, by name: they get a section of their own in the
+-- Windows menu (WIN-35).
+function xtIdeStack pName
+  return pName is among the items of "Message Box,Tools,Dictionary"
+end xtIdeStack
+
+-- The windows a person can see or bring back, front to back: open stacks
+-- that aren't hidden (a minimized one counts).
+function xtShownWindows
+  put empty into tList
+  repeat for each line tName in the windows
+    if there is a stack tName then
+      if the visible of stack tName then put tName & return after tList
+    end if
+  end repeat
+  delete the last char of tList
+  return tList
+end xtShownWindows
+
+-- The Windows menu's text (WIN-35): Gather All Windows; then a person's
+-- windows, front to back; then the IDE's, after a line of their own. The
+-- front window is checked. A name's & is doubled, so it isn't read as a
+-- mnemonic.
+function xtWindowMenu
+  put empty into tOwn
+  put empty into tIde
+  put xtShownWindows() into tList
+  repeat for each line tName in tList
+    put tName into tLabel
+    replace "&" with "&&" in tLabel
+    if tName is line 1 of tList then put "!c" before tLabel
+    if xtIdeStack(tName) then
+      put tLabel & return after tIde
+    else
+      put tLabel & return after tOwn
+    end if
+  end repeat
+  delete the last char of tOwn
+  delete the last char of tIde
+  put "Gather All Windows" into tMenu
+  if tOwn is not empty then put return & "-" & return & tOwn after tMenu
+  if tIde is not empty then put return & "-" & return & tIde after tMenu
+  return tMenu
+end xtWindowMenu
+
+-- A window chosen in the Windows menu comes to the front, brought back
+-- first if it was minimized.
+on xtShowWindow pName
+  if there is not a stack pName then exit xtShowWindow
+  if the iconic of stack pName then set the iconic of stack pName to false
+  go stack pName
+end xtShowWindow
+
+-- Gather All Windows (WIN-36): every window shown, minimized ones left
+-- where they are, keeps its size and its place front to back, and moves
+-- so the title bars step down and right from just inside the top left of
+-- the working screenRect, 24 pixels a window, the front one last.
+-- Palettes and modal dialogs float above the others, so they come after
+-- them, where they cover no other title bar. A window whose title bar
+-- would pass the bottom starts a new run at the top.
+on xtGatherWindows
+  put xtScreenArea() into tScreen
+  if tScreen is empty then put "0,0,800,600" into tScreen
+  put xtShownWindows() into tList
+  put empty into tOrder
+  put empty into tFloating
+  repeat with i = the number of lines of tList down to 1
+    put line i of tList into tName
+    if the mode of stack tName is among the items of "palette,modal" then
+      put tName & return after tFloating
+    else
+      put tName & return after tOrder
+    end if
+  end repeat
+  put 0 into n
+  repeat for each line tName in tOrder & tFloating
+    if tName is empty then next repeat
+    if the iconic of stack tName then next repeat
+    put the rect of stack tName into tRect
+    put the effective rect of stack tName into tOuter
+    put item 1 of tScreen + 8 + 24 * n into x
+    put item 2 of tScreen + 8 + 24 * n into y
+    if y + 24 > item 4 of tScreen then
+      put 0 into n
+      put item 1 of tScreen + 8 into x
+      put item 2 of tScreen + 8 into y
+    end if
+    -- The outer frame's top left goes there; the stack's rect is inside it.
+    add item 1 of tRect - item 1 of tOuter to x
+    add item 2 of tRect - item 2 of tOuter to y
+    set the rect of stack tName to x, y, x + item 3 of tRect - item 1 of tRect, y + item 4 of tRect - item 2 of tRect
+    add 1 to n
+  end repeat
+end xtGatherWindows
