@@ -2886,7 +2886,7 @@ fn the_lists_of_what_the_engine_knows_and_holds() {
     // as an IDE such as MetaCard reads them.
     let out = run("global gOne, gTwo\n\
          put the globals\n\
-         put \"doMenu\" is among the lines of the commandNames\n\
+         put \"domenu\" is among the lines of the commandNames\n\
          put \"if\" is among the lines of the commandNames\n\
          put \"abs\" is among the lines of the functionNames\n\
          put \"mouseH\" is among the lines of the functionNames\n\
@@ -2898,7 +2898,7 @@ fn the_lists_of_what_the_engine_knows_and_holds() {
         vec![
             "gOne,gTwo",
             "true",
-            "false",
+            "true",
             "true",
             "true",
             "true",

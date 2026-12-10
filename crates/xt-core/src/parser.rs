@@ -6081,18 +6081,21 @@ fn property_synonym(name: &str) -> String {
 
 /// The commands the engine itself understands, as `the commandNames`
 /// lists them (LST-1): the words `parse_simple` starts a command with,
-/// plus `undo` and `redo`, which the interpreter runs by name. Not `print`,
-/// which isn't built yet (PRN-1), nor the control words (`if`, `repeat`,
-/// `exit`, `pass`, `return`) or the declarations (`global`, `local`,
-/// `constant`). The dictionary test checks that each has an entry (DIC-2).
+/// `undo` and `redo`, which the interpreter runs by name, and, as in
+/// OXT-Beyond (observed 2026-12-10), the control words and declarations
+/// too, and `print`, which compiles but can't print yet (PRN-1). Lowercase,
+/// as OXT-Beyond gives them. The dictionary test checks that each has an
+/// entry (DIC-2).
 pub const COMMAND_NAMES: &[&str] = &[
-    "accept", "add", "answer", "ask", "beep", "cancel", "choose", "click", "clone", "close",
-    "combine", "convert", "create", "delete", "disable", "dispatch", "divide", "do", "doMenu",
-    "drag", "enable", "filter", "find", "focus", "get", "go", "group", "hide", "kill", "launch",
-    "lock", "mark", "modal", "modeless", "move", "multiply", "open", "palette", "paste", "play",
-    "put", "quit", "read", "redo", "replace", "reset", "save", "select", "send", "set", "show",
-    "sort", "split", "start", "stop", "subtract", "throw", "toplevel", "type", "undo", "ungroup",
-    "unlock", "unmark", "visual", "wait", "write",
+    "accept", "add", "answer", "ask", "beep", "break", "cancel", "choose", "click", "clone",
+    "close", "combine", "constant", "convert", "create", "delete", "disable", "dispatch", "divide",
+    "do", "domenu", "drag", "enable", "exit", "filter", "find", "focus", "function", "get",
+    "global", "go", "group", "hide", "if", "kill", "launch", "local", "lock", "mark", "modal",
+    "modeless", "move", "multiply", "next", "on", "open", "palette", "pass", "paste", "play",
+    "print", "put", "quit", "read", "redo", "repeat", "replace", "reset", "return", "save",
+    "select", "send", "set", "show", "sort", "split", "start", "stop", "subtract", "switch",
+    "throw", "toplevel", "try", "type", "undo", "ungroup", "unlock", "unmark", "visual", "wait",
+    "write",
 ];
 
 /// Functions read with `the` that can also be called with no arguments,

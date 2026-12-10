@@ -23,7 +23,7 @@ the propertyNames
 
 ## Description
 
-- `the commandNames`: the built-in commands, such as `put` and `go`. Not the control words (`if`, `repeat`, `exit`) or the declarations (`global`, `local`).
+- `the commandNames`: the built-in commands, such as `put` and `go`, with the control words (`if`, `repeat`, `exit`) and declarations (`global`, `local`), in lowercase, as OXT-Beyond lists them.
 - `the functionNames`: the built-in functions, including those read with `the`, such as `the mouseH`, and the standard library's.
 - `the propertyNames`: the properties of the built-in kinds of object.
 
