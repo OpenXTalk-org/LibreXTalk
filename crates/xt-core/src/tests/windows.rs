@@ -2691,3 +2691,38 @@ put the rect of stack "M"
         vec!["56,56,156,106", "32,32,132,132", "500,500,600,600"]
     );
 }
+
+#[test]
+fn a_click_in_a_palette_runs_in_the_palette() {
+    // WIN-37: a palette made in OpenXTalk names its own buttons `of this
+    // card`, so a click in it runs with the palette as the default stack.
+    // The topStack is still the stack behind it (WIN-19).
+    let mut interp = Interpreter::new();
+    let mut host = Windowed::default();
+    interp
+        .run_source(
+            "create stack \"Work\"
+set the name of card 1 of stack \"Work\" to \"Desk\"
+create stack \"Tools\"
+set the name of card 1 of stack \"Tools\" to \"Palette card\"
+create button \"Browse\" in card 1 of stack \"Tools\"
+set the script of button \"Browse\" of card 1 of stack \"Tools\" to \"on mouseUp; put the short name of this card && the short name of the topStack; end mouseUp\"
+palette stack \"Tools\"
+set the defaultStack to \"Work\"
+put the long id of button \"Browse\" of card 1 of stack \"Tools\"",
+            &mut host,
+        )
+        .unwrap();
+    let button = host.0.out.last().cloned().unwrap_or_default();
+    interp.send_event(&button, "mouseUp").unwrap();
+    interp.run(&mut host).unwrap();
+    assert_eq!(
+        host.0.out.last().map(String::as_str),
+        Some("Palette card Work")
+    );
+    // And after it, the default stack is the one in front again.
+    interp
+        .run_source("put the short name of this card", &mut host)
+        .unwrap();
+    assert_eq!(host.0.out.last().map(String::as_str), Some("Desk"));
+}

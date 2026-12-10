@@ -673,6 +673,26 @@ set the rect of button "S" to "20,110,120,140"
   assert.notEqual(sh[2], "none", "shadow: a shadow");
 });
 
+test("a button that isn't opaque draws no background", { skip }, async () => {
+  // BTN-5: as in OpenXTalk, whatever its backColor; opaque again, it does.
+  const page = await pageWith(`
+create button "H"
+set the style of button "H" to "transparent"
+set the backgroundColor of button "H" to "70,70,78"
+set the opaque of button "H" to false
+create button "P"
+set the style of button "P" to "transparent"
+set the rect of button "P" to "20,60,120,100"
+set the backgroundColor of button "P" to "70,70,78"
+set the opaque of button "P" to true
+`);
+  await page.waitFor(`document.querySelectorAll(".xt-top .xt-button").length === 2`, { what: "two buttons" });
+  const look = await page.eval(`JSON.stringify([...document.querySelectorAll(".xt-top .xt-button")].map((b) => getComputedStyle(b).backgroundColor))`);
+  const [h, p] = JSON.parse(look);
+  assert.equal(h, "rgba(0, 0, 0, 0)", "not opaque: nothing behind it");
+  assert.equal(p, "rgb(70, 70, 78)", "opaque: its backColor");
+});
+
 test("arrows in a field send arrowKey; the caret moves unless a handler takes it", { skip }, async () => {
   // KEY-5: a field's arrowKey; passed, the caret moves as usual; taken, it
   // stays where it was.

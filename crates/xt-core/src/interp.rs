@@ -5320,10 +5320,10 @@ impl Interpreter {
         // `lock messages` stops getProp and setProp for custom properties
         // (PRP-12), as in LiveCode and OpenXTalk, so a script can read and
         // set one without its handlers. A part definition's handlers for
-        // its own declared properties still run: they are the property.
-        if custom && self.lock_messages {
-            return None;
-        }
+        // its own declared properties still run: they are the property. So
+        // do its getProp and setProp handlers (an SVG icon's iconPath): to a
+        // script they are the part's own properties, as a widget's are
+        // (PRP-13).
         // A built-in property goes only to the object's part definitions
         // (PRT-13), and only an instance has those.
         if !custom && self.world.get(obj).is_none_or(|o| o.part.is_none()) {
@@ -5338,7 +5338,9 @@ impl Interpreter {
             return None;
         }
         let key = handler_key(prop, Some(kind));
-        if custom {
+        if custom && self.lock_messages {
+            self.definition_handler(obj, &key, 1)
+        } else if custom {
             self.find_handler(obj, &key, None)
         } else {
             self.definition_handler(obj, &key, 1)
@@ -6917,10 +6919,16 @@ impl Interpreter {
         }
         let args = args.into_iter().map(Value::from).collect();
         // `this card` in an event's handler is the one in front (WIN-14);
-        // a palette in front, such as the message box, isn't (WIN-19).
+        // a palette in front, such as the message box, isn't (WIN-19). But a
+        // click in a palette runs in the palette, so its own scripts' `this
+        // card` is its card, as a palette made in OpenXTalk expects (WIN-37).
         let depth = self.frames.len();
+        let palette = self
+            .world
+            .stack_of(target)
+            .filter(|&s| self.world.mode_of(s) == "palette");
         self.send_message_args(target, message, args, true)?;
-        self.run_in_stack(self.world.top_stack(), depth);
+        self.run_in_stack(palette.or(self.world.top_stack()), depth);
         Ok(())
     }
 
