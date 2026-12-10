@@ -1003,6 +1003,10 @@ struct Frame {
     number_format: NumberFormat,
     /// `the caseSensitive` and `the wholeMatches` for this handler (TXT-4).
     text_rules: TextRules,
+    /// The itemDelimiter, lineDelimiter, columnDelimiter and rowDelimiter
+    /// for this handler (DLM-3): each handler starts with the defaults, and
+    /// what it sets lasts until it ends, as in OpenXTalk.
+    delims: chunk::Delims,
     /// Reference parameters (HND-16): (parameter, caller's variable), whose
     /// values are written back into the caller when the handler returns.
     copy_back: Vec<(String, String)>,
@@ -1105,6 +1109,7 @@ impl Frame {
             borrows: false,
             number_format: NumberFormat::default(),
             text_rules: TextRules::default(),
+            delims: chunk::Delims::default(),
             copy_back: Vec::new(),
             default_before: None,
             marking: None,
@@ -1145,9 +1150,9 @@ pub struct Interpreter {
     /// `the result`
     result: Value,
     /// `the itemDelimiter`
-    /// `the itemDelimiter`, `the lineDelimiter`, `the columnDelimiter`, and
-    /// `the rowDelimiter` (DLM-1).
-    delims: chunk::Delims,
+    /// The delimiters' defaults (DLM-1), for when no handler runs; each
+    /// handler has its own (DLM-3).
+    default_delims: chunk::Delims,
     /// `the twelveHourTime` (DAT-1): 3:05 PM, or 15:05 when false.
     twelve_hour: bool,
     /// `the lockScreen` (SCR-1): released when the script finishes.
@@ -1315,7 +1320,7 @@ impl Interpreter {
             script_warnings: Vec::new(),
             frames: Vec::new(),
             result: Value::default(),
-            delims: chunk::Delims::default(),
+            default_delims: chunk::Delims::default(),
             twelve_hour: true,
             lock_screen: false,
             files: Vec::new(),
@@ -1673,10 +1678,10 @@ impl Interpreter {
                     let v = self.result.clone();
                     self.push(v);
                 }
-                "itemdelimiter" => self.push(self.delims.item.clone()),
-                "linedelimiter" => self.push(self.delims.line.clone()),
-                "columndelimiter" => self.push(self.delims.column.clone()),
-                "rowdelimiter" => self.push(self.delims.row.clone()),
+                "itemdelimiter" => self.push(self.delims().item.clone()),
+                "linedelimiter" => self.push(self.delims().line.clone()),
+                "columndelimiter" => self.push(self.delims().column.clone()),
+                "rowdelimiter" => self.push(self.delims().row.clone()),
                 "twelvehourtime" => self.push(bool_text(self.twelve_hour)),
                 "lockscreen" => self.push(bool_text(self.lock_screen)),
                 "lockmessages" => self.push(bool_text(self.lock_messages)),
@@ -2179,10 +2184,10 @@ impl Interpreter {
                         return Err(XtError::new(format!("The {word} can't be empty")));
                     }
                     match name.as_str() {
-                        "itemdelimiter" => self.delims.item = v,
-                        "linedelimiter" => self.delims.line = v,
-                        "columndelimiter" => self.delims.column = v,
-                        _ => self.delims.row = v,
+                        "itemdelimiter" => self.frame_mut().delims.item = v,
+                        "linedelimiter" => self.frame_mut().delims.line = v,
+                        "columndelimiter" => self.frame_mut().delims.column = v,
+                        _ => self.frame_mut().delims.row = v,
                     }
                 } else if name == "userlevel" {
                     self.set_user_level(value.text(), host)?;
@@ -2397,7 +2402,7 @@ impl Interpreter {
                 let selector = self.pop_selector(shape)?;
                 let text = self.pop()?;
                 let rand = self.next_random();
-                let (out, warning) = chunk::read(&text, kind, &self.delims, &selector, rand);
+                let (out, warning) = chunk::read(&text, kind, self.delims(), &selector, rand);
                 if let Some(message) = warning {
                     self.warn(message, host);
                 }
@@ -2443,7 +2448,7 @@ impl Interpreter {
             }
             Op::Count(kind) => {
                 let text = self.pop()?;
-                let n = chunk::count(&text, kind, &self.delims);
+                let n = chunk::count(&text, kind, self.delims());
                 self.push(n.to_string());
             }
             Op::PutChunk {
@@ -2462,7 +2467,7 @@ impl Interpreter {
                 let rand = self.next_random();
                 let path: Vec<(ChunkKind, Selector)> =
                     steps.iter().map(|(kind, _)| *kind).zip(selectors).collect();
-                let updated = chunk::put(&base, &path, placement, &value, &self.delims, rand)?;
+                let updated = chunk::put(&base, &path, placement, &value, self.delims(), rand)?;
                 self.write_var(&name, updated);
             }
             Op::Store(name) => {
@@ -2551,13 +2556,13 @@ impl Interpreter {
                 } else {
                     ChunkKind::Row
                 };
-                let pieces = chunk::pieces(&text, kind, &self.delims);
+                let pieces = chunk::pieces(&text, kind, self.delims());
                 self.push(Array::from_list(pieces.into_iter().map(Value::from)));
             }
             Op::CombineTable { column } => {
                 let value = self.pop_value()?;
                 let combined = match value.as_array() {
-                    Some(array) => Value::from(combine_table(array, column, &self.delims)?),
+                    Some(array) => Value::from(combine_table(array, column, self.delims())?),
                     None => value,
                 };
                 self.push(combined);
@@ -2939,7 +2944,7 @@ impl Interpreter {
                     | ChunkKind::Line
                     | ChunkKind::Row
                     | ChunkKind::Cell
-                    | ChunkKind::Column => chunk::pieces(&haystack, kind, &self.delims)
+                    | ChunkKind::Column => chunk::pieces(&haystack, kind, self.delims())
                         .iter()
                         .any(|p| is(p)),
                     _ => haystack.chars().any(|c| is(&c.to_string())),
@@ -3056,7 +3061,7 @@ impl Interpreter {
             }
             Op::SortSplit { kind, pieces } => {
                 let text = self.pop()?;
-                let list: Vec<Value> = chunk::pieces(&text, kind, &self.delims)
+                let list: Vec<Value> = chunk::pieces(&text, kind, self.delims())
                     .into_iter()
                     .map(Value::from)
                     .collect();
@@ -3093,7 +3098,7 @@ impl Interpreter {
                 };
                 let case = self.frame_mut().text_rules.case_sensitive;
                 let sorted = sort_pieces(items, &sort_keys, by, descending, case)?;
-                let delimiter = self.delims.of(kind).unwrap_or("\n").to_string();
+                let delimiter = self.delims().of(kind).unwrap_or("\n").to_string();
                 self.push(sorted.join(&delimiter));
             }
             Op::IsType { check, negate } => {
@@ -3114,7 +3119,7 @@ impl Interpreter {
                 let list: Vec<Value> = match (what, source.as_array()) {
                     // The pieces of the text, taken once, so changing the
                     // text inside the loop does not change the walk (CTL-8).
-                    (EachWhat::Chunk(kind), _) => chunk::pieces(source.text(), kind, &self.delims)
+                    (EachWhat::Chunk(kind), _) => chunk::pieces(source.text(), kind, self.delims())
                         .into_iter()
                         .map(Value::from)
                         .collect(),
@@ -3178,7 +3183,7 @@ impl Interpreter {
                 let rand = self.next_random();
                 let path: Vec<(ChunkKind, Selector)> =
                     steps.iter().map(|(kind, _)| *kind).zip(selectors).collect();
-                let updated = chunk::delete(&base, &path, &self.delims, rand);
+                let updated = chunk::delete(&base, &path, self.delims(), rand);
                 self.write_var(&name, updated);
             }
             Op::TryBegin { catch_at, var } => {
@@ -4160,7 +4165,7 @@ impl Interpreter {
                             Some(t) => to_index(&t)?,
                             None => from,
                         };
-                        let spans = chunk::spans(&text, kind, &self.delims);
+                        let spans = chunk::spans(&text, kind, self.delims());
                         // A negative number counts from the end (CHK-12).
                         let n = spans.len() as i64;
                         let pick = |i: i64| {
@@ -4330,7 +4335,7 @@ impl Interpreter {
                     ));
                 }
                 let case = self.frame_mut().text_rules.case_sensitive;
-                let delim = self.delims.of(kind).unwrap_or("\n").to_string();
+                let delim = self.delims().of(kind).unwrap_or("\n").to_string();
                 let kept: Vec<&str> = text
                     .split(delim.as_str())
                     .filter(|piece| wildcard_match(&pattern, piece, case) == keep)
@@ -4562,7 +4567,7 @@ impl Interpreter {
         let path: Vec<(ChunkKind, Selector)> =
             steps.iter().map(|(kind, _)| *kind).zip(selectors).collect();
         let rand = self.next_random();
-        Ok(chunk::char_range(&text, &path, &self.delims, rand).map(|(a, b)| (field, a, b)))
+        Ok(chunk::char_range(&text, &path, self.delims(), rand).map(|(a, b)| (field, a, b)))
     }
 
     /// Select characters `a` to `b` of a field, or only the place before
@@ -4813,7 +4818,7 @@ impl Interpreter {
                         args: &handler_args,
                         rand,
                         now: host.now(),
-                        delims: &self.delims,
+                        delims: self.delims(),
                         number_format: &number_format,
                         text_rules,
                     };
@@ -8744,6 +8749,7 @@ impl Interpreter {
         frame.borrows = true;
         frame.number_format = self.frame_mut().number_format.clone();
         frame.text_rules = self.frame_mut().text_rules;
+        frame.delims = self.delims().clone();
         self.frames.push(frame);
         Ok(())
     }
@@ -8794,6 +8800,7 @@ impl Interpreter {
                 below.globals = std::mem::take(&mut frame.globals);
                 below.number_format = frame.number_format.clone();
                 below.text_rules = frame.text_rules;
+                below.delims = std::mem::take(&mut frame.delims);
             }
         }
         Some(frame)
@@ -9776,6 +9783,14 @@ impl Interpreter {
                 locals.entry(key).or_default()
             }
         })
+    }
+
+    /// The delimiters of the running handler (DLM-3), or the defaults.
+    fn delims(&self) -> &chunk::Delims {
+        self.frames
+            .last()
+            .map(|f| &f.delims)
+            .unwrap_or(&self.default_delims)
     }
 
     /// The frame holding the loose statements' variables while they run:
