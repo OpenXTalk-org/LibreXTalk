@@ -101,6 +101,10 @@ pub enum Op {
     MeRef,
     /// Push the reference to `the target`.
     TargetRef,
+    /// Push the reference to a template object, making it if need be (TPL-1).
+    TemplateRef(ObjKind),
+    /// `reset the templateButton` (TPL-2).
+    ResetTemplate(ObjKind),
     /// Push the reference to `this card`, `this stack`, or `this background`.
     ThisRef(ObjKind),
     /// `this card of <object>`: pops the object reference (OBJ-27).
@@ -932,6 +936,9 @@ impl Compiler {
                     self.emit(Op::SendOpening);
                 }
             }
+            StmtKind::ResetTemplate(kind) => {
+                self.emit(Op::ResetTemplate(*kind));
+            }
             StmtKind::Create {
                 invisible,
                 kind,
@@ -1596,6 +1603,9 @@ impl Compiler {
             }
             ObjSpec::Target => {
                 self.emit(Op::TargetRef);
+            }
+            ObjSpec::Template(kind) => {
+                self.emit(Op::TemplateRef(*kind));
             }
             ObjSpec::This(kind, None) => {
                 self.emit(Op::ThisRef(*kind));

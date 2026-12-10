@@ -346,6 +346,8 @@ pub enum ObjSpec {
     },
     /// Any other expression that holds a reference, such as a variable.
     Value(Box<Expr>),
+    /// `the templateButton` and its relatives (TPL-1).
+    Template(ObjKind),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -529,6 +531,8 @@ pub struct Stmt {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum StmtKind {
+    /// `reset the templateButton` (TPL-2).
+    ResetTemplate(ObjKind),
     /// `put <expr> [into|before|after <variable or chunk>]`
     Put {
         value: Expr,
