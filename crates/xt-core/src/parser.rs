@@ -5784,6 +5784,7 @@ impl Parser {
                 | "openstacks"
                 | "screenrect"
                 | "screenrects"
+                | "windowboundingrect"
                 | "screenpixelscale"
                 | "screenpixelscales"
                 | "screenloc"

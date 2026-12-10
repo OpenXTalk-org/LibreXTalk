@@ -2465,3 +2465,31 @@ end try"#);
         ]
     );
 }
+
+#[test]
+fn the_window_bounding_rect_is_the_screens_working_area_or_what_was_set() {
+    // WIN-34: as MetaCard and LiveCode name it; empty with no screen.
+    let script = r#"put "[" & the windowBoundingRect & "]"
+set the windowBoundingRect to "10,30,800.4,600"
+put the windowBoundingRect
+set the windowBoundingRect to empty
+put "[" & the windowBoundingRect & "]"
+try
+  set the windowBoundingRect to "1,2,3"
+catch e
+  put e
+end try"#;
+    let mut interp = Interpreter::new();
+    let mut host = OnScreen::default();
+    interp.run_source(script, &mut host).unwrap();
+    assert_eq!(
+        host.0 .0.out,
+        [
+            "[0,25,1024,700]",
+            "10,30,800,600",
+            "[0,25,1024,700]",
+            "The windowBoundingRect is a rectangle, like 0,25,1024,768, not \"1,2,3\""
+        ]
+    );
+    assert_eq!(run(r#"put "[" & the windowBoundingRect & "]""#), ["[]"]);
+}

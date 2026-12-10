@@ -1902,6 +1902,18 @@ impl Interpreter {
                     let v = host.screen_rects(name.starts_with("working"));
                     self.push(v);
                 }
+                // WIN-34: where windows go, as MetaCard and LiveCode name
+                // it: what a script set, or the main screen's working area.
+                "windowboundingrect" => {
+                    let v = match self.hints.get("windowboundingrect") {
+                        Some(set) => set.clone(),
+                        None => {
+                            let working = host.screen_rects(true);
+                            working.lines().next().unwrap_or_default().to_string()
+                        }
+                    };
+                    self.push(v);
+                }
                 // WIN-31: each screen's, and the main screen's.
                 "screenpixelscales" => {
                     let v = host.screen_pixel_scales();
@@ -2085,6 +2097,26 @@ impl Interpreter {
                     let v = value.text().trim().to_string();
                     check_paint_setting(&name, check, &v)?;
                     self.hints.insert(name.clone(), v);
+                } else if name == "windowboundingrect" {
+                    // WIN-34: four whole numbers, or empty for the screen's
+                    // working area again.
+                    let text = value.text().trim().to_string();
+                    if text.is_empty() {
+                        self.hints.remove("windowboundingrect");
+                    } else {
+                        let numbers: Vec<i64> = text
+                            .split(',')
+                            .filter_map(|n| n.trim().parse::<f64>().ok())
+                            .map(|n| n.round() as i64)
+                            .collect();
+                        if numbers.len() != 4 || text.split(',').count() != 4 {
+                            return Err(XtError::new(format!(
+                                "The windowBoundingRect is a rectangle, like 0,25,1024,768, not \"{text}\""
+                            )));
+                        }
+                        let rect: Vec<String> = numbers.iter().map(i64::to_string).collect();
+                        self.hints.insert(name.clone(), rect.join(","));
+                    }
                 } else if name == "gridsize" {
                     let size = value.text().trim().parse::<u32>().ok();
                     let size = size.filter(|n| *n > 0).ok_or_else(|| {
