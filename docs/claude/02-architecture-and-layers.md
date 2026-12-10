@@ -307,3 +307,11 @@ end syntax
 
 Questions: the pattern language; optional phrases (as in `speak`); precedence and ambiguity rules; error messages that name the pattern; by-reference targets such as containers and chunks; whether ordinary scripts or only libraries may declare syntax; interaction with reserved words and protected names.
 
+**Forms to consider when this is designed (maintainer, 2026-12-10; not decided):**
+- **`to get <functionName>` (SenseTalk, ToolBook OpenScript):** a function handler declared with `to get`, as SenseTalk's `to handle` and ToolBook's `to get` and `to handle` declare handlers; `to get` read as `function`, `to handle` as `on`.
+  A library's new function could be written this way beside `function`.
+- **Possessive `my` (AppleScript):** `my name`, `my rect`, `get my foo` as `the name of me`; AppleScript uses `my` for the script's own properties and handlers.
+  A declared property or function could then be named possessively without `the ... of me`.
+- **Apostrophe possessives (Dan Gelder's SerfTalk betas, as the maintainer recalls them):** `button 1's name` for `the name of button 1`.
+  Probably not (maintainer, 2026-12-10): possessives would come from `my` and `of`, not `'s`. An apostrophe outside quotes stays an error ("Unexpected character").
+
