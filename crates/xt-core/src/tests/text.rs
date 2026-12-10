@@ -1083,3 +1083,47 @@ set the textFont of field \"g\" to \"New York\"
 put the textFont of field \"g\"";
     assert_eq!(run(src), vec!["Chicago", "New York"]);
 }
+
+#[test]
+fn one_trailing_delimiter_ends_the_last_piece() {
+    // CHK-18: as in HyperCard and OpenXTalk (observed in OXT-Beyond,
+    // 2026-12-10, with this script).
+    let script = r#"
+put "a" & return & "b" & return into t
+put the number of lines of t && the number of items of "a,b," && the number of items of "," && the number of items of "a,b,," && the number of lines of return
+put "[" & line -1 of t & "][" & the last line of t & "][" & line 3 of t & "]"
+put 0 into n
+repeat for each line x in t
+  add 1 to n
+end repeat
+put n
+put t into u
+put "c" into line 3 of u
+put u & "|"
+put "a,b," into v
+put "d" into item 4 of v
+put v
+put "a,b," into v
+put "c" into item 3 of v
+put v
+put t into w
+delete line 2 of w
+put "[" & w & "]"
+put "x;;y;;" into z
+set the itemDelimiter to ";;"
+put the number of items of z
+"#;
+    assert_eq!(
+        run(script),
+        vec![
+            "2 2 1 3 1",
+            "[b][b][]",
+            "2",
+            "a\nb\nc|",
+            "a,b,,d",
+            "a,b,c",
+            "[a\n]",
+            "2"
+        ]
+    );
+}

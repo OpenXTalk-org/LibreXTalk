@@ -100,6 +100,10 @@ fn token_spans(text: &str) -> Vec<(usize, usize)> {
     out
 }
 
+/// The pieces between delimiters. One delimiter at the very end ends the
+/// last piece rather than starting an empty one (CHK-18), as in HyperCard
+/// and OpenXTalk: "a,b," has two items, "a" & return one line, "," one
+/// empty item, and "a,b,," three, the last empty.
 fn split_spans(text: &str, sep: &str) -> Vec<(usize, usize)> {
     let mut out = Vec::new();
     let mut start = 0;
@@ -107,8 +111,22 @@ fn split_spans(text: &str, sep: &str) -> Vec<(usize, usize)> {
         out.push((start, idx));
         start = idx + sep.len();
     }
-    out.push((start, text.len()));
+    if start < text.len() || out.is_empty() {
+        out.push((start, text.len()));
+    }
     out
+}
+
+/// Whether `text` ends with the delimiter of this kind, which ends its last
+/// piece (CHK-18).
+fn ends_with_delimiter(text: &str, kind: ChunkKind, delim: &str) -> bool {
+    let sep = match kind {
+        ChunkKind::Line => "\n",
+        ChunkKind::Item => delim,
+        ChunkKind::Cell | ChunkKind::Column => "\t",
+        _ => return false,
+    };
+    !sep.is_empty() && text.ends_with(sep)
 }
 
 fn word_spans(text: &str) -> Vec<(usize, usize)> {
@@ -339,7 +357,11 @@ fn locate(
         };
         let mut padded = base.to_string();
         if let Some(pad) = pad_with {
-            let missing = if n == 0 { a - 1 } else { a - n as i64 };
+            let mut missing = if n == 0 { a - 1 } else { a - n as i64 };
+            // A delimiter already at the end starts the next piece (CHK-18).
+            if n > 0 && ends_with_delimiter(base, kind, delim) {
+                missing -= 1;
+            }
             padded.push_str(&pad.repeat(missing.max(0) as usize));
         }
         let end = padded.len();
