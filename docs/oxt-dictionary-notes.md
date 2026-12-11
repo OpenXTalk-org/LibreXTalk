@@ -100,6 +100,7 @@ Observed in OXT-Beyond 9.7.1, 2026-12-11. The maintainer pressed the keys by han
   - Return in a field types a new line there, as the note about returnInField says.
   - `send "returnKey" to this card` and `type return` don't press the default button, so the behavior belongs to the real key, not to the returnKey message. The entry doesn't say so.
   - `send "enterKey" to this card` stops with "can't find handler", while `send "returnKey"` runs.
+- **Enter crashed OXT-Beyond 9.7.1 (2026-12-11, once, not repeated).** With the browse tool, a button whose default was true, and nothing focused, the maintainer pressed Enter (Fn+Return on a Mac laptop) and OXT-Beyond quit. The Claude bridge was on. So whether Enter presses the default button, as the entry says, is not known. libreXTalk treats Enter as Return. To report it, first check whether it also happens with the bridge off. Steps: a new stack; a button with `set the default of it to true`; the browse tool; click an empty spot on the card; press Enter.
 - **The cross-platform note** says the default button "throbs rhythmically" on OS X. macOS stopped animating default buttons years ago (not checked on screen).
 - **Suggested fix:**
   - drop the size change, or say which engines did it;
