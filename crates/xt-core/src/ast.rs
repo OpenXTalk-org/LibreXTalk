@@ -679,6 +679,12 @@ pub enum StmtKind {
         /// `send ... in 2 seconds` (TMR-1): when, from now.
         delay: Option<(Expr, WaitUnit)>,
     },
+    /// `call "handler args" [of <object>]` (CAL-1): the object's handler,
+    /// with `the target` and the default stack left as they are.
+    CallHandler {
+        message: Expr,
+        target: Option<ObjSpec>,
+    },
     /// `cancel <message id>` (TMR-3)
     Cancel(Expr),
     /// `put <value> into|after url <url>` (URL-2): `append` for `after`.

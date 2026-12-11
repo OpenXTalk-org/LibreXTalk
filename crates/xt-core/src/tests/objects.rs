@@ -988,6 +988,51 @@ fn livecode_forms_from_the_collection_survey() {
 }
 
 #[test]
+fn call_runs_a_handler_of_another_object_as_the_callers() {
+    // CAL-1, as OXT-Beyond 9.7.1 runs `call` (observed 2026-12-11): `me`
+    // is the object called, `the target` stays the caller's, the value
+    // goes to the result, a handler that passes ends quietly, and a
+    // missing handler is an error.
+    assert_eq!(
+        run("create button \"B\"
+create button \"Caller\"
+put \"on hello p|put the short name of me && the short name of the target && p|return 7|end hello|on shrug|pass shrug|end shrug\" into tS
+replace \"|\" with return in tS
+set the script of button \"B\" to tS
+set the script of button \"Caller\" to \"on mouseUp\" & return & \"call \" & quote & \"hello 5\" & quote & \" of button \" & quote & \"B\" & quote & return & \"put the result\" & return & \"end mouseUp\"
+send \"mouseUp\" to button \"Caller\"
+get \"x\"
+call \"shrug\" of button \"B\"
+put it
+try
+  call \"nothing\" of button \"B\"
+catch tError
+  put tError
+end try"),
+        vec!["B Caller 5", "7", "x", "There is no handler for \"nothing\" to call"]
+    );
+}
+
+#[test]
+fn dispatch_says_whether_the_message_was_handled_or_passed() {
+    // DSP-2: `it` is "passed" when the handlers pass the message off the
+    // end of the path, as in LiveCode; "handled" when one further on takes
+    // it; "unhandled" when none is there. A handler's own `it` is its own.
+    assert_eq!(
+        run("create button \"B\"
+set the script of button \"B\" to \"on ping\" & return & \"get 99\" & return & \"pass ping\" & return & \"end ping\" & return & \"on pong\" & return & \"pass pong\" & return & \"end pong\"
+set the script of this card to \"on pong\" & return & \"put \" & quote & \"card has it\" & quote & return & \"end pong\"
+dispatch \"ping\" to button \"B\"
+put it
+dispatch \"pong\" to button \"B\"
+put it
+dispatch \"pang\" to button \"B\"
+put it"),
+        vec!["passed", "card has it", "handled", "unhandled"]
+    );
+}
+
+#[test]
 fn livecode_forms_survey_batch_three() {
     // PRP-10: keyed entries of array custom properties.
     assert_eq!(

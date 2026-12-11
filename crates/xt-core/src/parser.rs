@@ -2739,6 +2739,19 @@ impl Parser {
                     args,
                 })
             }
+            // `call "handler args" [of <object>]` (CAL-1), as OpenXTalk
+            // writes it.
+            "call" => {
+                self.pos += 1;
+                let message = self.parse_expr()?;
+                let target = if self.is_word("of") {
+                    self.pos += 1;
+                    Some(self.parse_object_operand()?)
+                } else {
+                    None
+                };
+                Ok(StmtKind::CallHandler { message, target })
+            }
             "send" => {
                 self.pos += 1;
                 let message = self.parse_expr()?;
@@ -6273,15 +6286,15 @@ fn property_synonym(name: &str) -> String {
 /// as OXT-Beyond gives them. The dictionary test checks that each has an
 /// entry (DIC-2).
 pub const COMMAND_NAMES: &[&str] = &[
-    "accept", "add", "answer", "ask", "beep", "break", "cancel", "choose", "click", "clone",
-    "close", "combine", "constant", "convert", "create", "delete", "disable", "dispatch", "divide",
-    "do", "domenu", "drag", "enable", "exit", "filter", "find", "focus", "function", "get",
-    "global", "go", "group", "hide", "if", "kill", "launch", "local", "lock", "mark", "modal",
-    "modeless", "move", "multiply", "next", "on", "open", "palette", "pass", "paste", "pick",
-    "play", "print", "put", "quit", "read", "redo", "repeat", "replace", "reset", "return", "save",
-    "select", "send", "set", "show", "sort", "split", "start", "stop", "subtract", "switch",
-    "throw", "toplevel", "try", "type", "undo", "ungroup", "unlock", "unmark", "visual", "wait",
-    "write",
+    "accept", "add", "answer", "ask", "beep", "break", "call", "cancel", "choose", "click",
+    "clone", "close", "combine", "constant", "convert", "create", "delete", "disable", "dispatch",
+    "divide", "do", "domenu", "drag", "enable", "exit", "filter", "find", "focus", "function",
+    "get", "global", "go", "group", "hide", "if", "kill", "launch", "local", "lock", "mark",
+    "modal", "modeless", "move", "multiply", "next", "on", "open", "palette", "pass", "paste",
+    "pick", "play", "print", "put", "quit", "read", "redo", "repeat", "replace", "reset", "return",
+    "save", "select", "send", "set", "show", "sort", "split", "start", "stop", "subtract",
+    "switch", "throw", "toplevel", "try", "type", "undo", "ungroup", "unlock", "unmark", "visual",
+    "wait", "write",
 ];
 
 /// Functions read with `the` that can also be called with no arguments,

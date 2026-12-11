@@ -1021,6 +1021,9 @@ struct Frame {
     /// Where on the message path a passed message found this handler. An
     /// object can be there twice, as itself and in the front or back (LIB-8).
     zone: Option<Zone>,
+    /// A handler `dispatch` started, or one it was passed on to: passed off
+    /// the end of the path, it makes the dispatcher's `it` "passed" (DSP-2).
+    dispatched: bool,
 }
 
 /// The parts of the message path, in order (LIB-7, LIB-8).
@@ -1116,6 +1119,7 @@ impl Frame {
             default_before: None,
             marking: None,
             zone: None,
+            dispatched: false,
         }
     }
 }
@@ -3988,6 +3992,34 @@ impl Interpreter {
                 let (name, args) = split_message(&message)?;
                 self.send_in_stack(id, &name, args, false)?;
             }
+            Op::CallHandler => {
+                // CAL-1, as OXT-Beyond 9.7.1 runs `call` (observed
+                // 2026-12-11): `me` is the object called, `the target` the
+                // caller's, the default stack unchanged, the handler's
+                // value in the result, and an error when none is there.
+                let text = self.pop()?;
+                let message = self.pop()?;
+                let caller = self.frames.last().and_then(|f| f.me);
+                let id = if text.is_empty() {
+                    caller
+                        .or(self.world.current_card)
+                        .ok_or_else(|| XtError::new("There is no current card"))?
+                } else {
+                    self.world.lookup_ref(&text)?
+                };
+                let (name, args) = split_message(&message)?;
+                let target = self.frames.last().and_then(|f| f.target).or(caller);
+                match self.find_handler(id, &name, None) {
+                    Some((owner, handler)) => {
+                        self.push_handler_frame(handler, args, owner, target, false)?;
+                    }
+                    None => {
+                        return Err(XtError::new(format!(
+                            "There is no handler for \"{name}\" to call"
+                        )))
+                    }
+                }
+            }
             Op::Dispatch { args } => {
                 let text = self.pop()?;
                 let mut values = Vec::with_capacity(args);
@@ -4005,13 +4037,20 @@ impl Interpreter {
                 } else {
                     self.world.lookup_ref(&text)?
                 };
+                // DSP-1, DSP-2: "handled", or "unhandled" when no handler
+                // is on the path; a handler that passes it off the end of
+                // the path makes it "passed", as in LiveCode.
                 let handled = self.find_handler(id, &message, None).is_some();
                 self.write_var(
                     "it",
                     if handled { "handled" } else { "unhandled" }.to_string(),
                 );
                 if handled {
+                    let depth = self.frames.len();
                     self.send_in_stack(id, &message, values, true)?;
+                    if self.frames.len() > depth {
+                        self.frame_mut().dispatched = true;
+                    }
                 }
             }
             Op::SendLater(unit) => {
@@ -5715,6 +5754,7 @@ impl Interpreter {
             handler: passing,
             default_before,
             zone,
+            dispatched,
             ..
         } = frame;
         let in_stack = default_before.is_some();
@@ -5746,6 +5786,7 @@ impl Interpreter {
                 }
                 self.frame_mut().prop_call = prop_call;
                 self.frame_mut().zone = zone;
+                self.frame_mut().dispatched = dispatched;
                 return Ok(());
             }
         }
@@ -5763,6 +5804,7 @@ impl Interpreter {
                 }
                 self.frame_mut().prop_call = prop_call;
                 self.frame_mut().zone = zone;
+                self.frame_mut().dispatched = dispatched;
                 return Ok(());
             }
         }
@@ -5811,6 +5853,10 @@ impl Interpreter {
         }
         // Nobody else handles it. A function that passed has no value.
         self.passed_out = Some(name.to_lowercase());
+        // The frame below is the one that dispatched it (DSP-2).
+        if dispatched {
+            self.write_var("it", "passed".to_string());
+        }
         if wants_value {
             if let Some(caller) = self.frames.last_mut() {
                 caller.stack.push(Value::default());
