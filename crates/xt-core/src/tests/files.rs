@@ -1007,6 +1007,47 @@ put byteToNum(byte 2 of url "binfile:raw.bin")
 }
 
 #[test]
+fn a_byte_order_mark_names_a_text_files_encoding() {
+    // UNI-2: open file with no encoding, and url "file:", read the text in
+    // the encoding the mark names, without the mark; later reads go on in
+    // it. Without a mark, UTF-8.
+    let mut disk = Disk {
+        ceiling: 6,
+        ..Disk::default()
+    };
+    let utf16be: Vec<u8> = [0xFE, 0xFF, 0, b'A', 0, b'B', 0, b'C'].to_vec();
+    let utf32le: Vec<u8> = [0xFF, 0xFE, 0, 0, b'A', 0, 0, 0, b'B', 0, 0, 0].to_vec();
+    disk.files.insert("be.txt".to_string(), utf16be);
+    disk.files.insert("le32.txt".to_string(), utf32le);
+    disk.files.insert(
+        "bom8.txt".to_string(),
+        [0xEF, 0xBB, 0xBF, b'h', b'i'].to_vec(),
+    );
+    disk.files.insert("plain.txt".to_string(), b"hi".to_vec());
+    run_disk(
+        &mut disk,
+        r#"
+open file "be.txt" for read
+read from file "be.txt" for 2 bytes
+put it
+read from file "be.txt" until eof
+put it
+close file "be.txt"
+put url "file:le32.txt"
+put the number of chars of url "file:bom8.txt"
+open file "bom8.txt" for read
+read from file "bom8.txt" until eof
+put it
+close file "bom8.txt"
+put url "file:plain.txt"
+put the number of bytes in url "binfile:be.txt"
+"#,
+    )
+    .unwrap();
+    assert_eq!(disk.out, vec!["A", "BC", "AB", "2", "hi", "hi", "8"]);
+}
+
+#[test]
 fn an_svg_file_goes_into_an_image() {
     // DRW-2: the file's own bytes, so accented letters stay right.
     let mut disk = Disk {

@@ -2965,7 +2965,7 @@ impl Interpreter {
                 let binary = scheme != "file";
                 match host.read_url(&url) {
                     Pending::Ready(read) => {
-                        let value = url_value(read?, binary);
+                        let value = whole_url_value(read?, binary);
                         self.push(value);
                     }
                     Pending::Later => return Ok(self.wait_for(Waiting::ReadUrl { binary })),
@@ -6393,7 +6393,7 @@ impl Interpreter {
                 self.push(value);
             }
             (Waiting::ReadUrl { binary }, HostReply::Read(read)) => {
-                let value = url_value(read?, binary);
+                let value = whole_url_value(read?, binary);
                 self.push(value);
             }
             (Waiting::WriteUrl, HostReply::Saved(done)) => {
@@ -9550,11 +9550,22 @@ impl Interpreter {
                 return;
             }
         };
+        // Text with no encoding given takes the one its byte order mark
+        // names, and starts after the mark (UNI-2), as OXT-Beyond's
+        // dictionary says (OXT-Beyond itself keeps the mark as a character).
+        let mut pos = 0;
+        let mut encoding = encoding;
+        if !binary && encoding.is_none() {
+            if let Some((name, len)) = crate::base64::byte_order_mark(&data) {
+                encoding = Some(name.to_string());
+                pos = len;
+            }
+        }
         self.files.push(OpenFile {
             name,
             path,
             data,
-            pos: 0,
+            pos,
             mode,
             binary,
             encoding,
@@ -10506,13 +10517,24 @@ pub fn url_parts(url: &str) -> Result<(&'static str, &str), XtError> {
     )))
 }
 
-/// What a url holds, as a value: text for `file:` (UTF-8), binary data
-/// for `binfile:` and web addresses (URL-1).
+/// Bytes read in a stream (a file, a process) as a value: UTF-8 text, or
+/// binary data.
 fn url_value(bytes: Vec<u8>, binary: bool) -> Value {
     if binary {
         Value::from(bytes)
     } else {
         Value::from(String::from_utf8_lossy(&bytes).replace("\r\n", "\n"))
+    }
+}
+
+/// What a url holds, as a value: text for `file:` (UTF-8, or what its byte
+/// order mark names, without the mark, as in OXT-Beyond, UNI-2), binary
+/// data for `binfile:` and web addresses (URL-1).
+fn whole_url_value(bytes: Vec<u8>, binary: bool) -> Value {
+    if binary {
+        Value::from(bytes)
+    } else {
+        Value::from(crate::base64::file_text(&bytes).replace("\r\n", "\n"))
     }
 }
 
