@@ -365,6 +365,23 @@ pub enum Op {
     MakeArray {
         count: usize,
     },
+    /// Pop the selection's operands and an array, and push the element in
+    /// that position, or a sequence of the elements in that range (ARR-17).
+    ElementOf(SelShape),
+    /// Pop the operands, the list (unless `var` names the variable holding
+    /// it), and a value; put the value into, before, or after that position
+    /// (ARR-17); then push the list, or store it back into `var`.
+    PutElement {
+        shape: SelShape,
+        placement: Placement,
+        var: Option<String>,
+    },
+    /// Pop the operands and the list (unless `var` names it); remove the
+    /// elements in that position (ARR-17); push it or store it back.
+    DeleteElement {
+        shape: SelShape,
+        var: Option<String>,
+    },
     /// Pop `count` values (the first deepest) and push an array with keys
     /// 1 to `count` (ARR-9).
     MakeList {
@@ -864,6 +881,9 @@ impl Compiler {
             StmtKind::Set { prop, value } => {
                 self.expr(value);
                 self.emit(Op::SetProp(prop.clone()));
+            }
+            StmtKind::Delete(Target::Position { sel, of }) => {
+                self.change_position(sel, of, |shape, var| Op::DeleteElement { shape, var });
             }
             StmtKind::Delete(target) => {
                 let (base, steps) = flatten_target(target);
@@ -1585,6 +1605,50 @@ impl Compiler {
 
     /// Emit the operand expressions of each chunk step, innermost first, and
     /// return the shape of each step.
+    /// Push a selection's operands, and say what they are.
+    fn selection(&mut self, sel: &ChunkSel) -> SelShape {
+        match sel {
+            ChunkSel::Ordinal(o) => SelShape::Ordinal(*o),
+            ChunkSel::At(e) => {
+                self.expr(e);
+                SelShape::At
+            }
+            ChunkSel::Range(a, b) => {
+                self.expr(a);
+                self.expr(b);
+                SelShape::Range
+            }
+        }
+    }
+
+    /// Change an element of a list by position (ARR-17): read the list (a
+    /// variable, or an element of an array variable), push the selection,
+    /// run `op`, and store the list back. A value to put, if any, is
+    /// already on the stack.
+    fn change_position(
+        &mut self,
+        sel: &ChunkSel,
+        of: &Target,
+        op: impl FnOnce(SelShape, Option<String>) -> Op,
+    ) {
+        match of {
+            Target::Element { var, keys } => {
+                let key_vars = self.store_keys(keys);
+                self.load_element(var, &key_vars);
+                let shape = self.selection(sel);
+                self.emit(op(shape, None));
+                self.store_element(var, &key_vars);
+            }
+            // A variable's list is changed where it is, not copied.
+            Target::Var(name) => {
+                let shape = self.selection(sel);
+                self.emit(op(shape, Some(name.clone())));
+            }
+            // The parser makes `of` a variable or an element only.
+            Target::Object(_) | Target::Chunk { .. } | Target::Position { .. } => {}
+        }
+    }
+
     fn chunk_operands(&mut self, steps: &[(ChunkKind, &ChunkSel)]) -> Vec<(ChunkKind, SelShape)> {
         let mut shapes = Vec::new();
         for (kind, sel) in steps {
@@ -1607,6 +1671,14 @@ impl Compiler {
     /// Store the value on top of the stack into a variable, a field, or a
     /// chunk of one of them.
     fn put_target(&mut self, placement: Placement, target: &Target) {
+        if let Target::Position { sel, of } = target {
+            self.change_position(sel, of, |shape, var| Op::PutElement {
+                shape,
+                placement,
+                var,
+            });
+            return;
+        }
         let (base, steps) = flatten_target(target);
         match base {
             Base::Var(name) => {
@@ -2108,19 +2180,13 @@ impl Compiler {
             }
             Expr::Chunk { kind, sel, of } => {
                 self.expr(of);
-                let shape = match sel {
-                    ChunkSel::Ordinal(o) => SelShape::Ordinal(*o),
-                    ChunkSel::At(e) => {
-                        self.expr(e);
-                        SelShape::At
-                    }
-                    ChunkSel::Range(a, b) => {
-                        self.expr(a);
-                        self.expr(b);
-                        SelShape::Range
-                    }
-                };
+                let shape = self.selection(sel);
                 self.emit(Op::Chunk { kind: *kind, shape });
+            }
+            Expr::Position { sel, of } => {
+                self.expr(of);
+                let shape = self.selection(sel);
+                self.emit(Op::ElementOf(shape));
             }
             Expr::Count { kind, of } => {
                 self.expr(of);
@@ -2457,6 +2523,9 @@ fn flatten_target(target: &Target) -> (Base<'_>, Vec<(ChunkKind, &ChunkSel)>) {
                 steps.push((*kind, sel));
                 current = &**of;
             }
+            // Never reached: `put_target` and `delete` take positions first,
+            // and the parser makes no chunk of one (ARR-17).
+            Target::Position { of, .. } => current = &**of,
         }
     };
     steps.reverse();

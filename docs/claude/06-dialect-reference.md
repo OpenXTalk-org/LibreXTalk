@@ -47,6 +47,12 @@ This section is the short version.
   `is strictly a sequence`: marked as one and still keyed 1 to N (or empty), or unmarked and keyed 1 to N; `is strictly a dictionary`: marked as one, or with elements and not a sequence.
   `is a sequence | dictionary | numeric sequence` (ARR-16) ask about the keys; the mark counts only for an empty array.
   JSON: a marked dictionary is an object even keyed 1 to n, a marked empty sequence is `[]`, and a list is written by number whatever order its elements were added in.
+- **Elements by position, and `list` (ARR-17, maintainer 2026-12-11: "add list and element", from xTalk Builder's `element 1 of tMyList`, for the foreign function interface).**
+  `element <n> of <array>`, `elements <n> to <m> of`, `the first|last|middle|any element of` (`Expr::Position`): in a list (keys 1 to N) by key number, otherwise the n-th added; negative from the end; not there is empty; a range is a marked sequence; text has no elements (empty).
+  `put <v> into|before|after element <n> of <variable or element>` and `delete element <n> of ...` (`Target::Position`, ops `PutElement`, `DeleteElement`): a list is renumbered and padded with empty elements past its end (as SenseTalk pads; xTalk Builder's documentation of this wasn't readable); a variable that is empty or never set starts a list; text is an error that leaves it unchanged; an array that isn't a list can have an element replaced or deleted, not inserted; after the last element of an empty list starts it.
+  A list in a variable is taken out and changed in place (`take_list`), with in-place paths for replacing, appending, and removing the last element, so 100,000 puts and reads take 348 ms, as with `tList[i]` (release build, 2026-12-11).
+  Not yet: a chunk of an element as a target (`put "x" into char 1 of element 2 of t`).
+  `list` is a synonym of `sequence` in `is a`, `is strictly a`, and `as a`, as SenseTalk's `is a list` / `as a list` (Eggplant Functional 26.4 reference, read 2026-12-11) and xTalk Builder's `List` type (its Language Reference, read 2026-12-11) name one; SenseTalk's `propertyList` / `as a property list` not taken.
   Not taken: `the sequencesAsLists`, which only matters for xTalk Builder widgets (paused).
   Rule IDs are provisional; check them against the spec document.
 - **Array syntax (built 2026-11-28, step 2 of 5).**

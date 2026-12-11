@@ -15,7 +15,8 @@ Two ways of using it have names, as in LiveCode 11 and OXT-Beyond:
 | Keys | 1, 2, 3, ... N | anything |
 | Literal | `["red", "green"]` | `{"name": "Ada", "age": 36}` |
 | Made with | `[...]`, `split`, `as a sequence`, a JSON array | `{...}`, `as a dictionary`, a JSON object |
-| Read | `tList[2]` | `tDict["name"]` |
+| Read | `tList[2]`, `element 2 of tList`, `element -1 of tList` | `tDict["name"]` |
+| Other name | a **list** (`is a list`, `as a list`) | |
 | As JSON | `[...]` | `{...}` |
 
 Rules every array follows:
@@ -79,7 +80,9 @@ Finding line 1,000 means counting 999 line breaks first, so the time grows with 
   The OXT-Beyond 9.7.1 engine installed here takes the checks and conversions, but not yet the literals (observed 2026-12-11).
   libreXTalk follows this design, and matches all 15 cases tried in OXT-Beyond.
 - **SenseTalk** (Eggplant) has two types: lists `[a, b, c]` and property lists `{name: "Alice"}`.
-  *From the maintainer's comparison, not checked:* both chunk and index forms reach into them (`item 2 of myList`, `myList[2]`, `myRecord's name`, `myRecord.name`), property lists keep their insertion order, and `each` expressions filter them (`each item of myList where it > 5`).
+  Its reference (read 2026-12-11) checks them with `is a list` and `is a propertyList`, converts with `as a list` and `as a property list`, and reaches into a list by position with `item` (`item 2 of myList`, `item -1`, `items 2 to 4`, `the last item`), not with brackets; `put 99 into item 5 of numbers` pads the list with empty items, and `insert`, `delete item`, `push` and `pop` change it.
+  *From the maintainer's comparison, not checked:* property lists keep their insertion order, and `each` expressions filter lists (`each item of myList where it > 5`).
+- **xTalk Builder** (LiveCode Builder, for widgets and libraries) has two types, `List` ("a sequence of any values") and `Array` ("a mapping from strings to values"), and `[...]` list literals, per its Language Reference (read 2026-12-11). A list's members are reached with `element <n> of <list>`; that guide doesn't describe the list operations, which are documented only in its source files, so libreXTalk's `element` follows its own chunk rules.
 - **Lingo** (Director) has linear lists `[10, 20, 30]` and property lists `[#name: "Box", #x: 100]`.
   *From the maintainer's comparison, not checked:* the keys are usually symbols (`#name`), stored once and compared quickly; property lists keep their order and can be read by key or by position (`getPropAt`).
 - **OpenXION** *(from the maintainer's comparison, not checked)* has separate lists and dictionaries with literals.
@@ -93,11 +96,12 @@ Finding line 1,000 means counting 999 line breaks first, so the time grows with 
 | HyperNext* | text and numbered arrays | yes (`ArrayCreate`) | `ArrayValueFN(a, 1)` | by number |
 | LiveCode 9, OpenXTalk | one associative array | no | `t["key"][1]` | none promised |
 | LiveCode 11, OXT-Beyond | one array, marked as sequence or dictionary | no | `t["key"]`, `[...]`, `{...}` | none promised |
-| SenseTalk | lists and property lists | no | `item 1 of x`, `x[1]`, `x.key` | kept* |
+| xTalk Builder | `List` and `Array` | yes (typed variables) | `element 1 of x`, `x["key"]` | none promised* |
+| SenseTalk | lists and property lists | no | `item 1 of x`, `x.key` | kept* |
 | Lingo | linear and property lists | no | `x[1]`, `x[#key]` | kept* |
-| **libreXTalk** | one array, marked as sequence or dictionary | no | `t["key"]`, `[...]`, `{...}` | the order added |
+| **libreXTalk** | one array, marked as sequence (list) or dictionary | no | `t["key"]`, `element 1 of t`, `[...]`, `{...}` | the order added |
 
-\* from the maintainer's comparison, not checked.
+\* from the maintainer's comparison, or not described in the documentation read.
 
 ### Where libreXTalk stands
 
@@ -107,11 +111,14 @@ Finding line 1,000 means counting 999 line breaks first, so the time grows with 
 
 ## Not built yet
 
-- **`element 2 of tList` as a chunk**, as xTalk Builder (LiveCode Builder) writes it, along with the other ways to reach into a list by position. Planned with the foreign function interface, which passes lists to and from C.
+- **A chunk of an element as a target:** `put "x" into char 1 of element 2 of tList` (reading it works).
+- **SenseTalk's `property list`** as another name for a dictionary.
 - **`the sequencesAsLists`**, which only matters for xTalk Builder widgets.
 
 ## Sources
 
 - The maintainer's comparison of array handling across dialects, "xTalk Arrays" (2026), the basis of the *not checked* claims above.
+- SenseTalk reference, Eggplant Functional 26.4 (docs.eggplantsoftware.com: Lists, Property Lists, Chunk Syntax, Miscellaneous Operators), read 2026-12-11.
+- LiveCode Builder Language Reference (the guide in LiveCode's `docs/guides`, documentation only), read 2026-12-11.
 - The OXT-Beyond 0.2.8-dp.3 dictionary (`is strictly`, `as`, `is a`, array literals), read 2026-12-11.
 - OXT-Beyond 9.7.1, observed 2026-12-11 (`docs/oxt-quirks.md`).

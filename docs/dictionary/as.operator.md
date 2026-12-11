@@ -4,7 +4,7 @@ type: operator
 layer: engine
 status: built
 synonyms:
-rules: TYP-4, ARR-15
+rules: TYP-4, ARR-15, ARR-17
 compat: LiveCode
 platforms: all
 ---
@@ -16,7 +16,7 @@ Converts a value to a kind, or stops with an error if it can't be one.
 ## Syntax
 
 ```syntax
-<value> as a | an integer | number | boolean | string | name | binary string | array | sequence | dictionary
+<value> as a | an integer | number | boolean | string | name | binary string | array | sequence | list | dictionary
 ```
 
 ## Description
@@ -29,7 +29,7 @@ Converts the value just before it, as a function takes its parameter: `1 + 2 as 
 - **as a string, as a name:** the value as text, strictly a string. An array with elements is an error.
 - **as a binary string:** the text as bytes, one per character.
 - **as an array:** the array without its mark of a sequence or a dictionary; empty becomes an empty array; anything else is an error.
-- **as a sequence:** the array marked as a sequence (ARR-15); its keys must be 1 to N; empty becomes an empty sequence.
+- **as a sequence** (or **as a list**, ARR-17): the array marked as a sequence (ARR-15); its keys must be 1 to N; empty becomes an empty sequence.
 - **as a dictionary:** the array marked as a dictionary, even with keys 1 to N, so it is written to JSON as an object; empty becomes an empty dictionary.
 
 `as` keeps its other meanings where no kind follows it: `go stack "Tools" as palette`, `save this stack as tPath`, `do tScript as appleScript`.

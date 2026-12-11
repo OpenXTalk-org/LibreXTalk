@@ -1396,3 +1396,107 @@ put o is strictly a dictionary";
         ]
     );
 }
+
+// ----- element by position, and `list` (ARR-17) ------------------------------
+// As xTalk Builder writes them, with the chunks' rules for positions.
+
+#[test]
+fn element_reads_by_position() {
+    // ARR-17: negative positions count from the end; one not there is
+    // empty; a range is a list.
+    let src = "put [\"a\", \"b\", \"c\", \"d\"] into tList
+put element 2 of tList && element -1 of tList
+put the first element of tList && the last element of tList
+put \"[\" & element 9 of tList & element 1 of \"text\" & \"]\"
+put elements 2 to 3 of tList into tPart
+put (tPart is a list) && element 1 of tPart && the number of elements in tPart
+put element 2 of {\"x\": 1, \"y\": 2}
+put \"second\" into r[2]
+put \"first\" into r[1]
+put element 1 of r";
+    assert_eq!(run(src), vec!["b d", "a d", "[]", "true b 2", "2", "first"]);
+}
+
+#[test]
+fn put_into_before_and_after_an_element() {
+    // ARR-17: a position past the end is reached with empty elements.
+    let src = "put [\"a\", \"b\", \"c\"] into tList
+put \"B\" into element 2 of tList
+put \"x\" before element 1 of tList
+put \"z\" after element -1 of tList
+put \"e\" into element 8 of tList
+combine tList with comma
+put tList
+put \"first\" into element 1 of tNew
+put (tNew is strictly a list) && tNew[1]
+put 3 into element 1 of tCount
+add 1 to element 1 of tCount
+put element 1 of tCount
+put \"p\" after element -1 of tAppend
+put \"q\" after element -1 of tAppend
+put the number of elements of tAppend && element 2 of tAppend
+put [] into tGrid[\"row\"]
+put \"cell\" into element 1 of tGrid[\"row\"]
+put tGrid[\"row\"][1]";
+    assert_eq!(
+        run(src),
+        vec!["x,a,B,c,z,,,e", "true first", "4", "2 q", "cell"]
+    );
+}
+
+#[test]
+fn delete_element_renumbers_a_list() {
+    // ARR-17.
+    let src = "put [\"a\", \"b\", \"c\", \"d\"] into tList
+delete element 1 of tList
+put tList[1] && tList[3] && the number of elements of tList
+delete elements -2 to -1 of tList
+put tList[1] && the number of elements of tList
+delete element 5 of tList
+put the number of elements of tList
+put {\"x\": 1, \"y\": 2} into tDict
+delete element 1 of tDict
+put the keys of tDict";
+    assert_eq!(run(src), vec!["b d 3", "b 1", "1", "y"]);
+}
+
+#[test]
+fn element_of_text_or_between_keys_is_an_error() {
+    // ARR-17: text has items and lines, not elements, and a dictionary has
+    // no number for an element put between two others. Neither change
+    // loses the variable's value.
+    let src = "put \"abc\" into t
+try
+  put \"x\" into element 1 of t
+catch e
+  put \"text: \" & t
+end try
+put {\"x\": 1} into d
+try
+  put 0 before element 1 of d
+catch e
+  put \"dict: \" & d[\"x\"]
+end try";
+    assert_eq!(run(src), vec!["text: abc", "dict: 1"]);
+}
+
+#[test]
+fn list_is_another_name_for_sequence() {
+    // ARR-17: `list`, as SenseTalk and xTalk Builder call one.
+    let src = "put ([1, 2] is a list) && ([1, 2] is strictly a list) && ({\"a\": 1} is a list)
+put (empty as a list) is strictly a sequence
+put \"a\" into t[1]
+put (t as a list) is strictly a list";
+    assert_eq!(run(src), vec!["true true false", "true", "true"]);
+}
+
+#[test]
+fn element_is_still_a_variable_name() {
+    // ARR-17: with no `of` after it, `element` is a word like any other.
+    let src = "put 5 into element
+put element + 1
+repeat for each element e in [\"p\", \"q\"]
+  put e
+end repeat";
+    assert_eq!(run(src), vec!["6", "p", "q"]);
+}

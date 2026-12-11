@@ -424,6 +424,116 @@ impl Array {
                 .all(|(key, _)| position_key(key).is_some_and(|k| k <= n))
     }
 
+    /// The values in position order (ARR-17): by number when the keys are
+    /// 1 to N, whatever order they were added in; otherwise in the order
+    /// added.
+    pub fn values_in_position_order(&self) -> Vec<&Value> {
+        if self.keys_are_one_to_n() && !self.numbered {
+            let mut by_number: Vec<(usize, &Value)> = self
+                .entries
+                .iter()
+                .filter_map(|(key, value)| position_key(key).map(|n| (n, value)))
+                .collect();
+            by_number.sort_unstable_by_key(|(n, _)| *n);
+            by_number.into_iter().map(|(_, value)| value).collect()
+        } else {
+            self.entries.iter().map(|(_, value)| value).collect()
+        }
+    }
+
+    /// The value in position `p`, counted from 1 (ARR-17).
+    pub fn at_position(&self, p: usize) -> Option<&Value> {
+        if self.keys_are_one_to_n() {
+            self.get(&p.to_string())
+        } else {
+            p.checked_sub(1)
+                .and_then(|i| self.entries.get(i))
+                .map(|(_, value)| value)
+        }
+    }
+
+    /// Replace positions `from` to `to` (from 1; `to` may be `from - 1` to
+    /// replace none) with `with`, if given (ARR-17). A list (keys 1 to N, or
+    /// empty) is renumbered, and a position past its end is reached by
+    /// adding empty elements, as SenseTalk does; it keeps its mark. Any
+    /// other array can only have an element's value replaced, or elements
+    /// removed: there is no number to give an element added in between.
+    pub fn splice(&mut self, from: usize, to: usize, with: Option<Value>) -> Result<(), String> {
+        let from = from.max(1);
+        let n = self.entries.len();
+        // The common changes, made in place: replacing one element of a
+        // list kept in order, adding one at its end, removing its last.
+        if self.numbered {
+            return match with {
+                Some(value) if from == to && to <= n => {
+                    self.entries[from - 1].1 = value;
+                    Ok(())
+                }
+                Some(value) if from == n + 1 && (to == n || to == n + 1) => {
+                    self.set(&from.to_string(), value);
+                    Ok(())
+                }
+                None if from == n && to >= n => {
+                    self.entries.pop();
+                    Ok(())
+                }
+                with => {
+                    self.splice_list(from, to, with);
+                    Ok(())
+                }
+            };
+        }
+        if self.keys_are_one_to_n() {
+            self.splice_list(from, to, with);
+            return Ok(());
+        }
+        match with {
+            Some(value) if from == to => match self.entries.get_mut(from - 1) {
+                Some((_, slot)) => {
+                    *slot = value;
+                    Ok(())
+                }
+                None => Err(format!("This array has no element {from}")),
+            },
+            Some(_) => Err(
+                "Only a list (an array keyed 1 to N) can have elements put before or after others"
+                    .to_string(),
+            ),
+            None => {
+                let keys: Vec<String> = self
+                    .entries
+                    .iter()
+                    .skip(from - 1)
+                    .take((to + 1).saturating_sub(from))
+                    .map(|(key, _)| key.clone())
+                    .collect();
+                for key in keys {
+                    self.remove(&key);
+                }
+                Ok(())
+            }
+        }
+    }
+
+    /// `splice` for a list (keys 1 to N, or none): rebuilt in position
+    /// order and renumbered, keeping its mark.
+    fn splice_list(&mut self, from: usize, to: usize, with: Option<Value>) {
+        let mut values: Vec<Value> = self
+            .values_in_position_order()
+            .into_iter()
+            .cloned()
+            .collect();
+        while values.len() < from - 1 {
+            values.push(Value::default());
+        }
+        let end = to.min(values.len());
+        let removed = end.saturating_sub(from - 1);
+        values.splice(from - 1..from - 1 + removed, with);
+        let mark = self.mark;
+        *self = Array::from_list(values);
+        self.mark = mark;
+    }
+
     /// Are the keys whole numbers with none missing between the smallest and
     /// the largest, from any start (`is a numeric sequence`, ARR-16)?
     pub fn keys_are_numeric_run(&self) -> bool {

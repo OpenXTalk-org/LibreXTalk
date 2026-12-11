@@ -297,6 +297,13 @@ pub enum Expr {
         sel: ChunkSel,
         of: Box<Expr>,
     },
+    /// An element of a list by its position (ARR-17), as xTalk Builder
+    /// writes it: `element 2 of tList`, `element -1 of tList`, `the last
+    /// element of tList`, `elements 2 to 4 of tList`.
+    Position {
+        sel: ChunkSel,
+        of: Box<Expr>,
+    },
     /// `the number of words in x`
     Count {
         kind: ChunkKind,
@@ -470,6 +477,12 @@ pub enum Target {
     Object(ObjSpec),
     Chunk {
         kind: ChunkKind,
+        sel: ChunkSel,
+        of: Box<Target>,
+    },
+    /// `put x into element 2 of tList`, `delete element 1 of tList`
+    /// (ARR-17): `of` is a variable or an element of an array variable.
+    Position {
         sel: ChunkSel,
         of: Box<Target>,
     },

@@ -2314,7 +2314,7 @@ impl Parser {
                     return Ok(StmtKind::DeleteObj(spec));
                 }
                 let (target, line, col) = self.parse_container()?;
-                if matches!(target, Target::Chunk { .. }) {
+                if matches!(target, Target::Chunk { .. } | Target::Position { .. }) {
                     Ok(StmtKind::Delete(target))
                 } else if let Target::Var(name) = target {
                     // `delete tObject`: the object the variable refers to,
@@ -4306,7 +4306,8 @@ impl Parser {
             "array" => ValueKind::Array,
             "name" | "string" => ValueKind::String,
             "binary" if self.is_word_at(3, "string") => return Some((ValueKind::BinaryString, 4)),
-            "sequence" => ValueKind::Sequence,
+            // `list`, as SenseTalk and xTalk Builder name one (ARR-17).
+            "sequence" | "list" => ValueKind::Sequence,
             "dictionary" => ValueKind::Dictionary,
             "number" => ValueKind::Number,
             "integer" => ValueKind::Integer,
@@ -4339,7 +4340,8 @@ impl Parser {
             "real" => ValueKind::Real,
             "string" => ValueKind::String,
             "array" => ValueKind::Array,
-            "sequence" => ValueKind::Sequence,
+            // `list`, as SenseTalk and xTalk Builder name one (ARR-17).
+            "sequence" | "list" => ValueKind::Sequence,
             "dictionary" => ValueKind::Dictionary,
             "binary" if self.is_word_at(at + 3, "string") => {
                 return Some((ValueKind::BinaryString, negate, at + 4));
@@ -5049,7 +5051,7 @@ impl Parser {
                 return Some((TypeCheck::Ascii, negate, at + 3));
             }
             // LiveCode 11's kinds of array (ARR-16).
-            "sequence" => TypeCheck::Sequence,
+            "sequence" | "list" => TypeCheck::Sequence,
             "dictionary" => TypeCheck::Dictionary,
             "numeric" if self.is_word_at(at + 2, "sequence") => {
                 return Some((TypeCheck::NumericSequence, negate, at + 3));
@@ -5647,6 +5649,37 @@ impl Parser {
         if self.ordinal_at(0).is_some() && self.chunk_kind_at(1).is_some() {
             return self.parse_ordinal_chunk().map(Some);
         }
+        // `the last element of tList` (ARR-17).
+        if self.ordinal_at(0).is_some()
+            && self.is_element_at(1)
+            && (self.is_word_at(2, "of") || self.is_word_at(2, "in"))
+        {
+            let ordinal = self.ordinal_at(0).unwrap_or(Ordinal::Last);
+            self.pos += 3;
+            let of = self.parse_primary()?;
+            return Ok(Some(Expr::Position {
+                sel: ChunkSel::Ordinal(ordinal),
+                of: Box::new(of),
+            }));
+        }
+        // `element 2 of tList`, `elements 2 to 4 of tList` (ARR-17), read
+        // as the chunks are; with no `of` after the index, `element` was a
+        // variable, so back up.
+        if self.is_element_at(0) {
+            let start = self.pos;
+            self.pos += 1;
+            if let Some(sel) = self.chunk_selector() {
+                if self.is_prep() {
+                    self.pos += 1;
+                    let of = self.parse_primary()?;
+                    return Ok(Some(Expr::Position {
+                        sel,
+                        of: Box::new(of),
+                    }));
+                }
+            }
+            self.pos = start;
+        }
         // `number of words in x`
         if self.is_word("number") && self.is_word_at(1, "of") && self.chunk_kind_at(2).is_some() {
             self.pos += 2;
@@ -5679,21 +5712,7 @@ impl Parser {
         if let Some(kind) = self.chunk_kind_at(0) {
             let start = self.pos;
             self.pos += 1;
-            let sel = match self.selector(Self::parse_expr) {
-                Ok(first) => {
-                    if self.is_word("to") {
-                        self.pos += 1;
-                        match self.selector(Self::parse_expr) {
-                            Ok(last) => Some(ChunkSel::Range(Box::new(first), Box::new(last))),
-                            Err(_) => None,
-                        }
-                    } else {
-                        Some(ChunkSel::At(Box::new(first)))
-                    }
-                }
-                Err(_) => None,
-            };
-            if let Some(sel) = sel {
+            if let Some(sel) = self.chunk_selector() {
                 if self.is_prep() {
                     self.pos += 1;
                     let of = self.parse_primary()?;
@@ -5707,6 +5726,23 @@ impl Parser {
             self.pos = start;
         }
         Ok(None)
+    }
+
+    /// `3` or `2 to 4`, after a chunk's name; None if there is none.
+    fn chunk_selector(&mut self) -> Option<ChunkSel> {
+        let first = self.selector(Self::parse_expr).ok()?;
+        if self.is_word("to") {
+            self.pos += 1;
+            let last = self.selector(Self::parse_expr).ok()?;
+            Some(ChunkSel::Range(Box::new(first), Box::new(last)))
+        } else {
+            Some(ChunkSel::At(Box::new(first)))
+        }
+    }
+
+    /// `element` or `elements` (ARR-17).
+    fn is_element_at(&self, offset: usize) -> bool {
+        self.is_word_at(offset, "element") || self.is_word_at(offset, "elements")
     }
 
     /// Positioned on an ordinal that is followed by a chunk type.
@@ -5813,6 +5849,12 @@ impl Parser {
         }
         if self.ordinal_at(0).is_some() && self.chunk_kind_at(1).is_some() {
             return self.parse_ordinal_chunk();
+        }
+        // `the last element of tList` (ARR-17).
+        if self.ordinal_at(0).is_some() && self.is_element_at(1) {
+            if let Some(e) = self.try_parse_chunk()? {
+                return Ok(e);
+            }
         }
         if self.is_word("number") && self.is_word_at(1, "of") && self.chunk_kind_at(2).is_some() {
             self.pos += 2;
@@ -6363,11 +6405,21 @@ fn expr_to_target(e: Expr) -> Option<Target> {
         {
             Some(Target::Object(ObjSpec::Value(Box::new(Expr::The(name)))))
         }
+        // A chunk of an element can't be changed yet (ARR-17).
+        Expr::Chunk { of, .. } if matches!(*of, Expr::Position { .. }) => None,
         Expr::Chunk { kind, sel, of } => Some(Target::Chunk {
             kind,
             sel,
             of: Box::new(expr_to_target(*of)?),
         }),
+        // An element of a list variable, or of an array's element (ARR-17).
+        Expr::Position { sel, of } => match expr_to_target(*of)? {
+            of @ (Target::Var(_) | Target::Element { .. }) => Some(Target::Position {
+                sel,
+                of: Box::new(of),
+            }),
+            _ => None,
+        },
         _ => None,
     }
 }
@@ -6383,6 +6435,10 @@ fn target_to_expr(target: &Target) -> Expr {
         Target::Object(spec) => Expr::Object(spec.clone()),
         Target::Chunk { kind, sel, of } => Expr::Chunk {
             kind: *kind,
+            sel: sel.clone(),
+            of: Box::new(target_to_expr(of)),
+        },
+        Target::Position { sel, of } => Expr::Position {
             sel: sel.clone(),
             of: Box::new(target_to_expr(of)),
         },
@@ -6418,7 +6474,7 @@ fn check_not_constant(target: &Target, line: usize, col: usize) -> Result<(), Xt
                 }
                 return Ok(());
             }
-            Target::Chunk { of, .. } => current = &**of,
+            Target::Chunk { of, .. } | Target::Position { of, .. } => current = &**of,
         }
     }
 }
