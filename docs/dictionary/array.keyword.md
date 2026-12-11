@@ -4,7 +4,7 @@ type: keyword
 layer: core syntax, engine
 status: built
 synonyms:
-rules: VAL-10 to VAL-14, ARR-1 to ARR-9
+rules: VAL-10 to VAL-14, ARR-1 to ARR-9, ARR-14, ARR-15
 compat: LiveCode 10
 platforms: all
 ---
@@ -23,7 +23,9 @@ Arrays: values that map keys to values, written as literals and read with subscr
 
 ## Description
 
-A list literal makes keys 1, 2, 3. Keys ignore case, and `a[1]` is the same element as `a["1"]`. An array used as text is empty. Arrays are copied when put into another variable or passed to a handler. Subscripts apply to variables only.
+A list literal `[...]` makes keys 1, 2, 3 and is a **sequence**; a literal `{...}` is a **dictionary**, even with keys 1, 2, 3 (ARR-15, LiveCode 11's kinds of array; see [`is strictly`](is-strictly.operator.md) and [`as`](as.operator.md)). Keys ignore case, and `a[1]` is the same element as `a["1"]`. Keys come back in the order they were added (ARR-14). An array used as text is empty. Arrays are copied when put into another variable or passed to a handler. Subscripts apply to variables only.
+
+A sequence is stored as a plain list, so `tList[5]` is found straight from its number; a dictionary keeps a hash index, so finding a key takes the same time however big it is.
 
 ## Examples
 

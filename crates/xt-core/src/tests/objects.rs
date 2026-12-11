@@ -577,7 +577,7 @@ put the short name of button 2
     // The properties include the name, so button B is now named A too.
     assert_eq!(
         run(script),
-        vec!["12", r#"{"sizes":[10,12],"theme":"dark"}"#, "A"]
+        vec!["12", r#"{"theme":"dark","sizes":[10,12]}"#, "A"]
     );
 }
 

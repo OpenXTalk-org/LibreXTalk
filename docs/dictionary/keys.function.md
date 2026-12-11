@@ -4,14 +4,14 @@ type: function
 layer: engine
 status: built
 synonyms:
-rules: ARR-4
+rules: ARR-4, ARR-14
 compat: LiveCode
 platforms: all
 ---
 
 # keys
 
-The keys of an array, one per line, in natural order.
+The keys of an array, one per line, in the order they were added.
 
 ## Syntax
 
@@ -21,7 +21,7 @@ the keys of <array>
 
 ## Description
 
-Whole-number keys come first, by value; then the rest alphabetically without regard to case.
+Keys come back in the order they were added to the array (ARR-14), as SenseTalk and Lingo keep them, so a list made with `[...]` or `split` comes back 1, 2, 3, ... and a dictionary in the order it was written. OpenXTalk promises no order; to sort the keys, use `sort lines of tKeys`.
 
 ## Examples
 
@@ -31,10 +31,10 @@ put the keys of t
 ```
 
 ```output
-2
-10
-a
 b
+a
+10
+2
 ```
 
 ## Related

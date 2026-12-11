@@ -36,6 +36,17 @@ Observed 2026-12-11.
 - **A chunk of a variable never exists.** `exists(line 1 of tVar)` is false even when the line is there, and so is `there is a line 1 of tVar`.
 - **A chunk of a field stands for the field.** `exists(line 1 of field 1)` is true even for an empty field.
 
+## Sequences and dictionaries (ARR-15, ARR-16)
+
+Observed in OXT-Beyond 9.7.1, 2026-12-11, with arrays built element by element (its engine doesn't take `[...]` or `{...}` yet, though its dictionary documents them).
+
+- **An array with no mark and keys 1 to N is strictly a sequence,** even though nobody made it as one.
+- **`as a dictionary` keeps keys 1 to N a sequence for `is a`:** `tDict is a sequence` is true, while `tDict is strictly a sequence` is false.
+- **Deleting element 1 of a sequence makes it strictly a dictionary,** but still `is a numeric sequence` (keys 2 to N have no gap).
+- **An empty sequence is also a dictionary for `is a`, but not the other way round:** `empty as a sequence` passes `is a sequence`, `is a dictionary` and `is a numeric sequence`; `empty as a dictionary` passes only `is a dictionary`.
+
 ## Differences: where libreXTalk does not follow OXT
+
+- **Keys come back in the order they were added** (ARR-14). OXT gives them in its hash table's order (`z, a, 10, 2, m` for keys added as `z, a, m, 10, 2`), which no script can depend on, so any order is compatible.
 
 - **`"inf"` is not a number** (VAL-16). OXT counts it as one, which lets infinity into arithmetic through `is a number` checks.

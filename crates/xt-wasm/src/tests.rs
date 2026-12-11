@@ -157,9 +157,10 @@ fn the_page_sends_events_and_reads_the_view() {
     e.run(NOW);
     let view = e.view();
     assert!(
-        view.starts_with(r#"{"status":"view","messages":[],"view":{"card":"#),
+        view.starts_with(r#"{"status":"view","messages":[],"view":{"#),
         "{view}"
     );
+    assert!(view.contains(r#""card":{"ref":"card id 2"#), "{view}");
     assert!(view.contains(r#""kind":"button""#), "{view}");
     assert!(
         view.contains(r#""ref":"button id 3 of stack id 1""#),

@@ -197,7 +197,8 @@ put "[" & capitals["Spain"]["missing"]["deeper"] & "]"
 }
 
 #[test]
-fn the_keys_come_one_per_line_sorted() {
+fn the_keys_come_one_per_line_in_the_order_added() {
+    // ARR-14: in the order they were added.
     let script = r#"
 put 1 into a["banana"]
 put 2 into a["Apple"]
@@ -206,7 +207,7 @@ put the keys of a
 put the number of lines of the keys of a
 put "[" & the keys of "plain text" & "]"
 "#;
-    assert_eq!(run(script), vec!["Apple\nbanana\ncherry", "3", "[]"]);
+    assert_eq!(run(script), vec!["banana\nApple\ncherry", "3", "[]"]);
 }
 
 #[test]
@@ -250,7 +251,7 @@ repeat for each key k in "not an array"
   put "never"
 end repeat
 "#;
-    assert_eq!(run(script), vec!["a=2", "b=1", "c=3", "2", "1", "3"]);
+    assert_eq!(run(script), vec!["b=1", "a=2", "c=3", "1", "2", "3"]);
 }
 
 #[test]
@@ -387,7 +388,7 @@ put tUser is an array
 "#;
     assert_eq!(
         run(script),
-        vec!["Alice", "true", "active\nname\nrole", "true"]
+        vec!["Alice", "true", "name\nrole\nactive", "true"]
     );
 }
 
@@ -550,7 +551,7 @@ put the keys of tData
     // Only the first colon divides; a piece with none is a key, empty value.
     assert_eq!(
         run(script),
-        vec!["Ada", "Rust:2018", "[]", "flag\nlang\nname"]
+        vec!["Ada", "Rust:2018", "[]", "name\nlang\nflag"]
     );
 }
 
@@ -599,7 +600,7 @@ put x
 "#;
     assert_eq!(
         run(script),
-        vec!["a-b-c-d-e-f-g-h-i-j-k", "a:1,b:2", "plain"]
+        vec!["a-b-c-d-e-f-g-h-i-j-k", "b:2,a:1", "plain"]
     );
 }
 
@@ -663,8 +664,8 @@ put ArrayToJSON(a, "", true)
     assert_eq!(
         run(script),
         vec![
-            r#"{"age":36,"langs":["xTalk","Rust"],"name":"Ada"}"#,
-            "{\n  \"age\": 36,\n  \"langs\": [\n    \"xTalk\",\n    \"Rust\"\n  ],\n  \"name\": \"Ada\"\n}"
+            r#"{"name":"Ada","langs":["xTalk","Rust"],"age":36}"#,
+            "{\n  \"name\": \"Ada\",\n  \"langs\": [\n    \"xTalk\",\n    \"Rust\"\n  ],\n  \"age\": 36\n}"
         ]
     );
 }
@@ -1251,7 +1252,7 @@ fn split_as_set() {
 split t by comma as set
 put the keys of t
 put t[\"green\"]";
-    assert_eq!(run(src), vec!["green\nred", "true"]);
+    assert_eq!(run(src), vec!["red\ngreen", "true"]);
 }
 
 #[test]
@@ -1288,4 +1289,110 @@ fn text_that_is_not_a_number_is_still_an_error_in_arithmetic() {
     let mut host = Capture::default();
     let err = interp.run_source("put \"abc\" + 1", &mut host).unwrap_err();
     assert!(err.message.contains("Expected a number"), "{}", err.message);
+}
+
+// ----- sequences and dictionaries (ARR-14 to ARR-16) -------------------------
+// As OXT-Beyond 9.7.1 marks arrays (observed 2026-12-11, 15 cases), and as
+// its dictionary describes the literals, which its engine doesn't take yet.
+
+#[test]
+fn literals_are_marked_and_marks_follow_the_keys() {
+    // ARR-15: `[...]` is a sequence, `{...}` a dictionary even keyed 1 to n;
+    // adding the next number keeps a sequence, any other key ends it.
+    let src = "put [\"a\", \"b\"] into tList
+put {\"1\": \"a\", \"2\": \"b\"} into tDict
+put (tList is strictly a sequence) && (tDict is strictly a dictionary) && (tDict is a sequence)
+put \"c\" into tList[3]
+put (tList is strictly a sequence) && tList[3]
+put \"x\" into tList[\"k\"]
+put (tList is strictly a sequence) && (tList is strictly a dictionary)
+put ([] is strictly a sequence) && ({} is strictly a dictionary) && ([] is a dictionary)";
+    assert_eq!(
+        run(src),
+        vec!["true true true", "true c", "false true", "true true true"]
+    );
+}
+
+#[test]
+fn as_marks_and_unmarks_arrays() {
+    // ARR-15.
+    let src = "put \"a\" into t[1]
+put \"b\" into t[2]
+put (t is strictly a sequence) && (t as a dictionary is strictly a dictionary)
+put (t as a dictionary as an array) is strictly a sequence
+put (empty as a sequence is strictly a sequence) && (empty as a dictionary is strictly a dictionary)
+put 1 into tText[\"name\"]
+try
+  put tText as a sequence into x
+catch e
+  put \"not a sequence\"
+end try
+put t is t as a dictionary";
+    assert_eq!(
+        run(src),
+        vec!["true true", "true", "true true", "not a sequence", "true"]
+    );
+}
+
+#[test]
+fn is_a_sequence_asks_about_the_keys() {
+    // ARR-16: `is a` looks at the keys; the mark counts only when empty.
+    let src = "put \"a\" into t[0]
+put \"b\" into t[1]
+put (t is a sequence) && (t is a numeric sequence) && (t is a dictionary)
+put ({\"1\": 1} is a sequence) && (\"text\" is a sequence) && (empty is a dictionary)
+put ([] is a sequence) && ([] is a numeric sequence) && ({} is a sequence)";
+    assert_eq!(
+        run(src),
+        vec!["false true true", "true false false", "true true false"]
+    );
+}
+
+#[test]
+fn keys_keep_the_order_they_were_added() {
+    // ARR-14, through `the keys`, `repeat for each`, `combine` and JSON.
+    let src = "put 1 into t[\"zebra\"]
+put 2 into t[\"Apple\"]
+put 3 into t[\"10\"]
+put 4 into t[\"2\"]
+put the keys of t
+repeat for each element e in t
+  put e after tAll
+end repeat
+put tAll
+put ArrayToJSON(t)";
+    assert_eq!(
+        run(src),
+        vec![
+            "zebra\nApple\n10\n2",
+            "1234",
+            r#"{"zebra":1,"Apple":2,"10":3,"2":4}"#
+        ]
+    );
+}
+
+#[test]
+fn json_keeps_lists_and_objects_apart() {
+    // ARR-15: a JSON object keyed 1 to n stays an object, an empty list
+    // stays a list, and a list built out of order is written by number.
+    let src = "put \"{~1~:~a~,~2~:~b~}\" into j
+replace \"~\" with quote in j
+put JSONToArray(j) into o
+put ArrayToJSON(o)
+put \"{~l~:[],~o~:{}}\" into j
+replace \"~\" with quote in j
+put ArrayToJSON(JSONToArray(j))
+put \"second\" into r[2]
+put \"first\" into r[1]
+put ArrayToJSON(r)
+put o is strictly a dictionary";
+    assert_eq!(
+        run(src),
+        vec![
+            r#"{"1":"a","2":"b"}"#,
+            r#"{"l":[],"o":{}}"#,
+            r#"["first","second"]"#,
+            "true"
+        ]
+    );
 }
