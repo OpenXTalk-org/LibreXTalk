@@ -60,6 +60,21 @@ pub enum SortType {
     DateTime,
 }
 
+/// A kind of value, as `is strictly` asks about it and `as` makes it
+/// (TYP-3, TYP-4), with LiveCode 11's words (observed in OXT-Beyond 9.7.1).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ValueKind {
+    Nothing,
+    Boolean,
+    Integer,
+    Real,
+    /// `as a number`: a real (only `as` takes it).
+    Number,
+    String,
+    BinaryString,
+    Array,
+}
+
 /// What `x is a <type>` checks (TYP-1).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum TypeCheck {
@@ -156,6 +171,17 @@ pub enum Expr {
     IsArray {
         value: Box<Expr>,
         negate: bool,
+    },
+    /// `x is [not] strictly a boolean` (TYP-3): how the value was made.
+    IsStrictly {
+        value: Box<Expr>,
+        kind: ValueKind,
+        negate: bool,
+    },
+    /// `x as an integer` (TYP-4): the value converted, or an error.
+    As {
+        value: Box<Expr>,
+        kind: ValueKind,
     },
     /// The text of a container with every `old` replaced by `new`,
     /// ignoring case (TXT-1). `replace` puts it back.

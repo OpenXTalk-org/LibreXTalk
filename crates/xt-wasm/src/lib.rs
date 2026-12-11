@@ -1423,7 +1423,9 @@ pub extern "C" fn xt_reply_failed() -> i32 {
 fn parse_request(text: &str) -> Result<xt_core::Array, XtError> {
     match xt_core::json::from_json(text)? {
         Value::Array(array) => Ok((*array).clone()),
-        Value::Text(_) | Value::Data(_) => Err(XtError::new("The request must be a JSON object")),
+        Value::Text(_) | Value::Data(_) | Value::Typed(..) => {
+            Err(XtError::new("The request must be a JSON object"))
+        }
     }
 }
 

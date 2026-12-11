@@ -3103,3 +3103,125 @@ catch e
 end try";
     assert_eq!(run(src), vec!["8364", "62 FF 0 1295", "error", "error"]);
 }
+
+// ----- is strictly and as (TYP-3, TYP-4, TYP-5) ------------------------------
+// Each matches OXT-Beyond 9.7.1, observed 2026-12-11 (103 cases compared).
+
+/// The kind `is strictly` sees in a value, as one word.
+const KIND_OF: &str = "function kindOf pV
+  if pV is strictly nothing then return \"nothing\"
+  if pV is strictly a boolean then return \"boolean\"
+  if pV is strictly an integer then return \"integer\"
+  if pV is strictly a real then return \"real\"
+  if pV is strictly a string then return \"string\"
+  if pV is strictly a binary string then return \"binary\"
+  if pV is strictly an array then return \"array\"
+  return \"none\"
+end kindOf
+";
+
+#[test]
+fn is_strictly_sees_how_a_value_was_made() {
+    // TYP-3, with OXT's quirks: literals are strings, even `5`; all
+    // arithmetic is real, even `2 + 3`, `trunc` and `random`; counts and
+    // positions are integers; comparisons and `true` are booleans.
+    let src = format!(
+        "{KIND_OF}global gNever
+function noReturn
+end noReturn
+put kindOf(5) && kindOf(\"true\") && kindOf(empty) && kindOf(1 & 2)
+put kindOf(2 + 3) && kindOf(-5) && kindOf(trunc(5.5)) && kindOf(random(5)) && kindOf(the ticks)
+put kindOf(the length of \"abc\") && kindOf(the number of lines of \"a\") && kindOf(offset(\"b\", \"abc\")) && kindOf(charToNum(\"A\"))
+put kindOf(1 < 2) && kindOf(true) && kindOf(not true) && kindOf(5 is a number) && kindOf(isNumber(5))
+put kindOf(gNever) && kindOf(noReturn()) && kindOf(numToByte(65)) && kindOf([1, 2])
+put 2 + 3 into tSum
+put (tSum is strictly a real) && (tSum is not strictly a string) && (\"x\" is not strictly nothing)"
+    );
+    assert_eq!(
+        run(&src),
+        vec![
+            "string string string string",
+            "real real real real real",
+            "integer integer integer integer",
+            "boolean boolean boolean boolean boolean",
+            "nothing nothing binary array",
+            "true true true",
+        ]
+    );
+}
+
+#[test]
+fn kinds_never_change_what_a_value_reads_as() {
+    // TYP-3: a value's kind matters only to `is strictly`.
+    let src = "put 2 + 3 into a
+put \"5\" into b
+put (a = b) && (a is b) && (a & \"!\") && (a is among the items of \"4,5\")
+put true into t
+put (t = \"true\") && (t and true)";
+    assert_eq!(run(src), vec!["true true 5! true", "true true"]);
+}
+
+#[test]
+fn as_converts_or_stops() {
+    // TYP-4: `as` takes the value just before it, so `1 + 2 as a string`
+    // converts the 2.
+    let src = format!(
+        "{KIND_OF}put (\"5\" as an integer) && kindOf(\"5\" as an integer)
+put (\" 0x10 \" as a number) && kindOf(\"7\" as a number) && (empty as a number)
+put (\"TRUE\" as a boolean) && kindOf(\"false\" as a boolean)
+put kindOf((2 + 3) as a string) && kindOf(1 + 2 as a string) && kindOf(5 as an integer as a string)
+put kindOf(\"ab\" as a binary string) && kindOf(numToByte(65) as a string) && kindOf(empty as an array)
+put (\"1e2\" as an integer) && (5.0 as an integer) && kindOf(-2147483647 as an integer)
+put \"done\""
+    );
+    assert_eq!(
+        run(&src),
+        vec![
+            "5 integer",
+            "16 real 0",
+            "true boolean",
+            "string real string",
+            "binary string array",
+            "100 5 real",
+            "done",
+        ]
+    );
+}
+
+#[test]
+fn as_refuses_what_cannot_be_that_kind() {
+    // TYP-4: each of these is an error in OXT too.
+    for case in [
+        "5.5 as an integer",
+        "2147483648 as an integer",
+        "\"abc\" as a number",
+        "1 as a boolean",
+        "empty as a boolean",
+        "5 as an array",
+        "(1 < 2) as an integer",
+    ] {
+        let src =
+            format!("try\n  put {case}\n  put \"no error\"\ncatch e\n  put \"error\"\nend try");
+        assert_eq!(run(&src), vec!["error"], "{case}");
+    }
+    // `as` keeps its old meaning where no kind follows.
+    assert_eq!(run("put \"x\" into palette\nput palette"), vec!["x"]);
+}
+
+#[test]
+fn is_number_is_a_function() {
+    // TYP-5.
+    assert_eq!(
+        run("put isNumber(5) && isNumber(\"x\") && isNumber(empty) && isNumber(\" 0x1F \")"),
+        vec!["true false false true"]
+    );
+}
+
+#[test]
+fn not_starts_one_argument_not_two() {
+    // HND-12: `f(not x)` is one argument, the negation; a space-separated
+    // list of arguments can't start with the `not` operator. Also `as`
+    // (TYP-4) keeps an argument whole.
+    let src = "function k p, q\n  return p & \"|\" & q\nend k\nput k(not true)\nput k(\"5\" as an integer)";
+    assert_eq!(run(src), vec!["false|", "5|"]);
+}

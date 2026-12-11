@@ -46,4 +46,4 @@ true false false
 
 ## Related
 
-[`is an array`](is-an-array.operator.md), [`=`](equals.operator.md)
+[`is an array`](is-an-array.operator.md), [`is strictly`](is-strictly.operator.md), [`as`](as.operator.md), [`isNumber`](isNumber.function.md), [`=`](equals.operator.md)

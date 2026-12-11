@@ -60,6 +60,7 @@ const NAMES: &[&str] = &[
     "numtocodepoint",
     "codepointtonum",
     "baseconvert",
+    "isnumber",
     "seconds",
     "ticks",
     "milliseconds",
@@ -76,6 +77,24 @@ pub fn names() -> &'static [&'static str] {
 
 pub fn is_builtin(name: &str) -> bool {
     NAMES.contains(&name.to_lowercase().as_str())
+}
+
+/// What kind of value a built-in function gives, for `is strictly`
+/// (TYP-3), as OpenXTalk tags them (observed in OXT-Beyond 9.7.1,
+/// 2026-12-11): math and time are reals, even `trunc`, `round`, `random`
+/// and `the ticks`; counts and positions are integers; the rest give
+/// strings (`None`).
+pub fn kind(name: &str) -> Option<crate::value::Kind> {
+    use crate::value::Kind;
+    match name.to_lowercase().as_str() {
+        "abs" | "round" | "trunc" | "sqrt" | "sin" | "cos" | "tan" | "atan" | "ln" | "exp"
+        | "exp2" | "exp10" | "log2" | "log10" | "min" | "max" | "random" | "mod" | "div"
+        | "seconds" | "ticks" | "milliseconds" => Some(Kind::Real),
+        "length" | "len" | "offset" | "wordoffset" | "itemoffset" | "lineoffset" | "chartonum"
+        | "codepointtonum" | "paramcount" => Some(Kind::Integer),
+        "isnumber" => Some(Kind::Boolean),
+        _ => None,
+    }
 }
 
 /// Functions that can be written as `the name` with no arguments.
@@ -330,6 +349,11 @@ pub fn call(name: &str, args: &[String], ctx: &CallContext) -> Result<String, Xt
                 n /= u64::from(to);
             }
             Ok(out.into_iter().rev().collect())
+        }
+        // `isNumber(x)` (TYP-5): `x is a number` as a function.
+        "isnumber" => {
+            arity(name, args, 1, 1)?;
+            Ok(crate::interp::parse_num(&args[0]).is_some().to_string())
         }
         "chartonum" | "codepointtonum" => {
             arity(name, args, 1, 1)?;

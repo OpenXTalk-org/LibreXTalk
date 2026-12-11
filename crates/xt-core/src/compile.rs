@@ -12,6 +12,16 @@ use std::rc::Rc;
 pub enum Op {
     /// Push a literal.
     Push(String),
+    /// `is [not] strictly <kind>` (TYP-3).
+    IsStrictly {
+        kind: ValueKind,
+        negate: bool,
+    },
+    /// `as <kind>` (TYP-4).
+    As(ValueKind),
+    /// No value (TYP-3): what a handler gives back with no `return`, and a
+    /// local declared without a value. Empty text that is strictly nothing.
+    PushNothing,
     /// Push the value of a variable or constant.
     Load(String),
     /// Push `the result`.
@@ -623,7 +633,7 @@ pub fn compile_handler(name: &str, params: &[String], body: &[Stmt]) -> Handler 
         try_depth: 0,
     };
     c.stmts(body);
-    c.emit(Op::Push(String::new()));
+    c.emit(Op::PushNothing);
     c.emit(Op::Return);
     Handler {
         name: name.to_string(),
@@ -797,13 +807,13 @@ impl Compiler {
                 match value {
                     Some(e) => self.expr(e),
                     None => {
-                        self.emit(Op::Push(String::new()));
+                        self.emit(Op::PushNothing);
                     }
                 }
                 self.emit(Op::Return);
             }
             StmtKind::Exit(ExitKind::Handler) => {
-                self.emit(Op::Push(String::new()));
+                self.emit(Op::PushNothing);
                 self.emit(Op::Return);
             }
             StmtKind::Exit(ExitKind::ToTop) => {
@@ -845,7 +855,7 @@ impl Compiler {
                     match init {
                         Some(e) => self.expr(e),
                         None => {
-                            self.emit(Op::Push(String::new()));
+                            self.emit(Op::PushNothing);
                         }
                     }
                     self.emit(Op::Local(name.clone()));
@@ -2200,6 +2210,21 @@ impl Compiler {
             Expr::Url(url) => {
                 self.expr(url);
                 self.emit(Op::ReadUrl);
+            }
+            Expr::IsStrictly {
+                value,
+                kind,
+                negate,
+            } => {
+                self.expr(value);
+                self.emit(Op::IsStrictly {
+                    kind: *kind,
+                    negate: *negate,
+                });
+            }
+            Expr::As { value, kind } => {
+                self.expr(value);
+                self.emit(Op::As(*kind));
             }
             Expr::ThereIs { spec, negate } => {
                 self.emit(Op::Probe(true));
