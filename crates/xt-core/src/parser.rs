@@ -1994,10 +1994,12 @@ impl Parser {
                     let unit = self.parse_time_unit();
                     WaitKind::For(amount, unit)
                 };
-                // `with messages` (LiveCode): events are always handled
-                // while a script waits here, so it changes nothing (CTL-10).
+                // `with messages` (LiveCode, CTL-14): the person's clicks
+                // and other events are handled while the script waits;
+                // without it they wait for the script, as in LiveCode.
                 if self.is_word("with") && self.is_word_at(1, "messages") {
                     self.pos += 2;
+                    return Ok(StmtKind::WaitWithMessages(kind));
                 }
                 Ok(StmtKind::Wait(kind))
             }

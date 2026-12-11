@@ -1024,6 +1024,9 @@ struct Frame {
     /// A handler `dispatch` started, or one it was passed on to: passed off
     /// the end of the path, it makes the dispatcher's `it` "passed" (DSP-2).
     dispatched: bool,
+    /// Paused in `wait ... with messages` (CTL-14): events may run on top
+    /// of this handler until it goes on.
+    with_messages: bool,
 }
 
 /// The parts of the message path, in order (LIB-7, LIB-8).
@@ -1120,6 +1123,7 @@ impl Frame {
             marking: None,
             zone: None,
             dispatched: false,
+            with_messages: false,
         }
     }
 }
@@ -1485,10 +1489,20 @@ impl Interpreter {
         matches!(self.waits.last(), Some((depth, Waiting::Modal { .. })) if *depth == self.frames.len())
     }
 
-    /// May an event from the host run now? Yes when nothing is running, or
-    /// when the only thing running is a script parked on a modal stack.
+    /// Is the running script paused in `wait ... with messages` (CTL-14)?
+    /// Then events may run before it goes on, so a host that can should
+    /// handle them meanwhile rather than sleep.
+    pub fn is_waiting_with_messages(&self) -> bool {
+        self.frames.last().is_some_and(|f| f.with_messages)
+    }
+
+    /// May an event from the host run now? Yes when nothing is running,
+    /// when the only thing running is a script parked on a modal stack, or
+    /// one paused in `wait ... with messages` (CTL-14).
     fn can_take_events(&self) -> bool {
-        self.frames.is_empty() || self.is_waiting_for_modal()
+        self.frames.is_empty()
+            || self.is_waiting_for_modal()
+            || self.frames.last().is_some_and(|f| f.with_messages)
     }
 
     /// Load and run source text from start to finish.
@@ -1604,7 +1618,10 @@ impl Interpreter {
                 .last()
                 .is_some_and(|f| f.me.is_some() || f.handler.trusted || f.borrows);
             // Move on before running the op, so jumps and waits resume correctly.
-            self.frame_mut().pc += 1;
+            // A handler that goes on is no longer taking events (CTL-14).
+            let frame = self.frame_mut();
+            frame.pc += 1;
+            frame.with_messages = false;
             match self.step(op, host) {
                 Ok(Flow::Continue) => {}
                 Ok(Flow::Sleep(duration)) => return Ok(Status::Sleeping(duration)),
@@ -4550,7 +4567,35 @@ impl Interpreter {
                     return Ok(Flow::Sleep(Duration::from_secs_f64(capped)));
                 }
             }
-            Op::Yield => return Ok(Flow::Sleep(Duration::from_millis(16))),
+            Op::Yield { messages } => {
+                self.frame_mut().with_messages = messages;
+                return Ok(Flow::Sleep(Duration::from_millis(16)));
+            }
+            Op::Deadline(unit) => {
+                let n = to_number(&self.pop()?)?;
+                let seconds = unit_seconds(unit, n).clamp(0.0, 1.0e9);
+                let deadline = host.now().as_secs_f64() + seconds;
+                self.push(Value::from(deadline.to_string()));
+            }
+            Op::WaitDeadline => {
+                let deadline = self
+                    .frames
+                    .last()
+                    .and_then(|f| f.stack.last())
+                    .map(|v| v.text().parse::<f64>().unwrap_or(0.0))
+                    .unwrap_or(0.0);
+                let left = deadline - host.now().as_secs_f64();
+                if left <= 0.0 {
+                    self.pop()?;
+                } else {
+                    // Here again when the handler goes on: events that ran
+                    // meanwhile don't shorten or end the wait.
+                    let frame = self.frame_mut();
+                    frame.pc -= 1;
+                    frame.with_messages = true;
+                    return Ok(Flow::Sleep(Duration::from_secs_f64(left)));
+                }
+            }
         }
         Ok(Flow::Continue)
     }

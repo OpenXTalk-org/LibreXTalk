@@ -49,8 +49,17 @@ pub enum Op {
     ExitToTop,
     /// Pop a number and pause for that long.
     Wait(WaitUnit),
-    /// Pause for one tick and let the host run.
-    Yield,
+    /// Pause for one tick and let the host run; with `messages`, its
+    /// events may run meanwhile (CTL-14).
+    Yield {
+        messages: bool,
+    },
+    /// Pop a number and push the time that long from now, in seconds
+    /// (CTL-14).
+    Deadline(WaitUnit),
+    /// Until the time on top of the stack, pause with events taken
+    /// meanwhile, coming back here after each; then pop it (CTL-14).
+    WaitDeadline,
     /// Pop the selector operands (see `SelShape`), then the source text, and
     /// push the chunk.
     Chunk {
@@ -773,8 +782,17 @@ impl Compiler {
                 self.expr(amount);
                 self.emit(Op::Wait(*unit));
             }
-            StmtKind::Wait(WaitKind::Until(cond)) => self.wait_loop(cond, true),
-            StmtKind::Wait(WaitKind::While(cond)) => self.wait_loop(cond, false),
+            StmtKind::Wait(WaitKind::Until(cond)) => self.wait_loop(cond, true, false),
+            StmtKind::Wait(WaitKind::While(cond)) => self.wait_loop(cond, false, false),
+            // CTL-14: a deadline, checked each time the handler comes back
+            // to it, since events may run in between.
+            StmtKind::WaitWithMessages(WaitKind::For(amount, unit)) => {
+                self.expr(amount);
+                self.emit(Op::Deadline(*unit));
+                self.emit(Op::WaitDeadline);
+            }
+            StmtKind::WaitWithMessages(WaitKind::Until(cond)) => self.wait_loop(cond, true, true),
+            StmtKind::WaitWithMessages(WaitKind::While(cond)) => self.wait_loop(cond, false, true),
             StmtKind::Return(value) => {
                 match value {
                     Some(e) => self.expr(e),
@@ -1774,14 +1792,14 @@ impl Compiler {
     }
 
     /// `wait until cond` (until = true) or `wait while cond` (until = false).
-    fn wait_loop(&mut self, cond: &Expr, until: bool) {
+    fn wait_loop(&mut self, cond: &Expr, until: bool, messages: bool) {
         let top = self.here();
         self.expr(cond);
         if until {
             self.emit(Op::Not);
         }
         let leave = self.emit(Op::JumpIfFalse(0));
-        self.emit(Op::Yield);
+        self.emit(Op::Yield { messages });
         self.emit(Op::Jump(top));
         let end = self.here();
         self.patch(leave, end);

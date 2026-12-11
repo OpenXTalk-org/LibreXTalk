@@ -113,7 +113,9 @@ Word operators are recognized only in operator position.
 - **The Tools palette's Browser, Table Field, and Data Sheet (TL-5, maintainer, 2026-12-11: the browser is one of libreXTalk's standard parts):** the Controls section has a Browser, which makes a browser part, 320 by 240, in the middle of the card in front; the browser part answers to OpenXTalk's widget kind `com.livecode.widget.browser`, so `create widget as "com.livecode.widget.browser"` makes one too (OXT-Beyond 9.7.1 makes a widget 128 by 32, observed 2026-12-11).
   Table Field makes a field with the table style; Data Sheet one set up as `create dataSheet` makes it (the table style, mediaTalkAddressing, colWidth 100, rowHeight 17); both are placed 300 by 136 by a double-click.
   `table field` and `datagrid` aren't tool names in OpenXTalk, so both use the field tool with a template.
-- `wait n [ticks|seconds]` (ticks by default; `tick`, `second`, `secs`, `sec` accepted), `wait until cond`, `wait while cond`, each optionally followed by LiveCode's `with messages`, which changes nothing here (CTL-10). The handler pauses, the host keeps running.
+- `wait n [ticks|seconds]` (ticks by default; `tick`, `second`, `secs`, `sec` accepted), `wait until cond`, `wait while cond`, each optionally followed by LiveCode's `with messages` (CTL-10). The handler pauses, the host keeps running.
+- **`wait ... with messages` (CTL-14, maintainer, 2026-12-11: non-blocking forms wherever they make sense):** events run their handlers on top of the waiting one, and it goes on when they are done: `wait n with messages` keeps a deadline and checks it each time it comes back, and `wait until` and `wait while` check their condition again; a plain `wait` holds events back until the script ends, as in LiveCode.
+  The engine takes events while the running handler is marked as waiting with messages (`Interpreter::is_waiting_with_messages`); the web engine answers `idle` for such a sleep, so the page's job ends and its timer carries the script on.
 
 **Other rules worth knowing**
 
