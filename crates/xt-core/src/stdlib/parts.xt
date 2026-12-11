@@ -287,7 +287,10 @@ part player extends part
   property callbacks default ""
 end part
 
-part browser extends part
+-- OpenXTalk's and LiveCode's browser widget (PRT-14): a stack from them
+-- opens with its browser widgets as browsers, and `create widget as
+-- "com.livecode.widget.browser"` makes one (TL-5).
+part browser kind "com.livecode.widget.browser" extends part
   -- A web address to show; setting it loads the page.
   property url default ""
   -- HTML to show instead of a web address. JavaScript can run in such a

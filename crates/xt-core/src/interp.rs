@@ -7944,6 +7944,10 @@ impl Interpreter {
     /// start moves by the distance dragged, as dragging it does on the
     /// page; with a paint tool it paints (PNT-8), the mouse going through
     /// every pixel on the way, so Draw Multiple leaves its copies.
+    ///
+    /// A paint drag leaves the person's mouse as it is (PNT-14): a script
+    /// that paints while the button is held, following `the mouseLoc`,
+    /// still sees `the mouse` down. The others end with it up at `to`.
     fn drag(
         &mut self,
         from: (i64, i64),
@@ -7952,7 +7956,9 @@ impl Interpreter {
         host: &mut dyn Host,
     ) -> Result<(), XtError> {
         let card = self.current_card_or_err()?;
-        self.set_pointer(to.0, to.1, false);
+        if self.paint_tool().is_none() {
+            self.set_pointer(to.0, to.1, false);
+        }
         match self.tool.as_str() {
             "browse tool" => {
                 let target = self.part_at(card, from).unwrap_or(card);

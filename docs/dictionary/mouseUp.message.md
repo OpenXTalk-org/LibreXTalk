@@ -4,7 +4,7 @@ type: message
 layer: object model, backend
 status: built
 synonyms:
-rules: BKD-1
+rules: BKD-1, EVT-10
 compat: HyperCard, LiveCode
 platforms: all
 ---
@@ -23,7 +23,7 @@ end mouseUp
 
 ## Description
 
-Backends send it on a click (BKD-1).
+Backends send it on a click (BKD-1), on a graphic too (EVT-10), so a graphic used as a button's picture can pass the click on.
 
 ## Examples
 
