@@ -181,6 +181,7 @@ dependencies = [
  "rustyline",
  "xt-compress",
  "xt-core",
+ "xt-image",
  "xt-stackfile",
 ]
 
@@ -197,6 +198,15 @@ name = "xt-core"
 version = "26.0.0-alpha.1"
 dependencies = [
  "xt-compress",
+ "xt-image",
+]
+
+[[package]]
+name = "xt-image"
+version = "26.0.0-alpha.1"
+dependencies = [
+ "miniz_oxide",
+ "xt-core",
 ]
 
 [[package]]
@@ -221,5 +231,6 @@ version = "26.0.0-alpha.1"
 dependencies = [
  "xt-compress",
  "xt-core",
+ "xt-image",
  "xt-stackfile",
 ]

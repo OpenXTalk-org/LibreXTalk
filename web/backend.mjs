@@ -530,7 +530,7 @@ export function measurePart(container, part) {
 }
 
 /** A card element holding its parts' elements. */
-function buildCard(doc, card, parts, events, editing = false, creating = "") {
+function buildCard(doc, card, parts, events, editing = false, creating = "", painting = "") {
   const cardEl = doc.createElement("div");
   cardEl.className = "xt-card";
   cardEl.dataset.ref = card.ref;
@@ -548,7 +548,9 @@ function buildCard(doc, card, parts, events, editing = false, creating = "") {
   if (card.appearance) cardEl.style.colorScheme = card.appearance;
   // Before edit mode's Option-press (EDM-13), which a double one replaces.
   addPointsOnLines(cardEl, card.ref, parts, events);
-  if (creating) {
+  if (painting) {
+    paintWithMouse(cardEl, card.ref, painting, events);
+  } else if (creating) {
     createWithMouse(cardEl, card.ref, events);
   } else if (editing) {
     editWithMouse(cardEl, card.ref, events);
@@ -562,7 +564,7 @@ function buildCard(doc, card, parts, events, editing = false, creating = "") {
   for (const part of parts) {
     const el = build(doc, part, events);
     // An inert element takes no clicks or keys: the card gets them.
-    if ((editing || creating) && !part.browse) el.inert = true;
+    if ((editing || creating || painting) && !part.browse) el.inert = true;
     cardEl.append(el);
   }
   const [sx, sy] = (card.scroll ?? "0,0").split(",").map(Number);
@@ -1106,6 +1108,56 @@ function createWithMouse(cardEl, ref, events) {
   );
 }
 
+/**
+ * With a paint tool (PNT-8), a press, the mouse's path, and its release
+ * paint a stroke: the engine paints it, and the page shows where it goes
+ * meanwhile, as a thin line along the path for the pencil, brush, eraser,
+ * and spray, or from the press to the mouse for the shapes.
+ */
+function paintWithMouse(cardEl, ref, tool, events) {
+  const doc = cardEl.ownerDocument;
+  const freehand = /^(pencil|brush|eraser|spray) tool$/.test(tool);
+  cardEl.classList.add("xt-creating");
+  cardEl.addEventListener(
+    "pointerdown",
+    (e) => {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const points = [cardPoint(cardEl, e)];
+      const ns = "http://www.w3.org/2000/svg";
+      const svg = doc.createElementNS(ns, "svg");
+      svg.setAttribute("class", "xt-paint-preview");
+      const mark = doc.createElementNS(ns, "polyline");
+      svg.append(mark);
+      cardEl.append(svg);
+      const show = () => {
+        const shown = freehand ? points : [points[0], points.at(-1)];
+        mark.setAttribute("points", shown.map(([x, y]) => `${x + 0.5},${y + 0.5}`).join(" "));
+      };
+      show();
+      const move = (m) => {
+        const p = cardPoint(cardEl, m);
+        const last = points.at(-1);
+        if (p[0] !== last[0] || p[1] !== last[1]) points.push(p);
+        show();
+      };
+      const end = (up) => {
+        removeEventListener("pointermove", move);
+        removeEventListener("pointerup", end);
+        removeEventListener("pointercancel", end);
+        svg.remove();
+        if (up.type !== "pointerup") return;
+        events.edit("paint", ref, { points: points.map((p) => p.join(",")).join(" ") });
+      };
+      addEventListener("pointermove", move);
+      addEventListener("pointerup", end);
+      addEventListener("pointercancel", end);
+    },
+    { capture: true },
+  );
+}
+
 /** What each part's element was described from (EDM-6). */
 const sources = new WeakMap();
 /** A control drawn at another size while it is resized: the element it
@@ -1247,6 +1299,7 @@ export function describeWindows(view) {
         top: isTrue(w.top),
         ...(isTrue(w.editing) ? { editing: true } : {}),
         ...(w.creating ? { creating: w.creating } : {}),
+        ...(w.painting ? { painting: w.painting } : {}),
         content,
         scale,
         titleHeight: title,
@@ -2697,7 +2750,7 @@ function buildWindow(doc, w, events, screenSize) {
 
   frame.append(bar);
   if (w.menubar.length) frame.append(buildMenubar(doc, w, events));
-  const card = buildCard(doc, w.card, w.parts, events, w.editing, w.creating);
+  const card = buildCard(doc, w.card, w.parts, events, w.editing, w.creating, w.painting);
   frame.append(w.card.viewport ? surfaceFor(doc, card, w.card) : card);
   if (w.resizable) frame.append(...resizeEdges(doc, frame, card, w, events));
   return frame;

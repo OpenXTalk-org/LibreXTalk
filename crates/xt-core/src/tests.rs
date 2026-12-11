@@ -14,6 +14,7 @@ mod edit;
 mod files;
 mod language;
 mod objects;
+mod paint;
 mod parts;
 mod text;
 mod values;

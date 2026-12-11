@@ -186,6 +186,15 @@ part image plural images, imgs synonyms img
   property text default ""
   -- An SVG picture, as text (DRW-3). Its pixels go into the text.
   property svgXML default ""
+  -- Whether the paint tools paint in it (PNT-1).
+  property enablePainting default true type boolean
+  -- Shapes drawn from their center, as HyperCard's Draw Centered (PNT-7).
+  property drawCentered default false type boolean
+  -- Shapes left again as the mouse moves, as HyperCard's Draw Multiple
+  -- (PNT-5), every multiSpace pixels.
+  property brushMultiples default false type boolean
+  -- Mirrors through the center that paint each stroke again, 0 to 8 (PNT-6).
+  property brushMirrors default 0 type integer
 end part
 
 part graphic plural graphics, grcs synonyms grc

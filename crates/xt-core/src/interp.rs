@@ -9,6 +9,7 @@
 //! calls `run` again when the time is up.
 
 mod edit;
+mod paint;
 
 use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
@@ -1130,6 +1131,8 @@ pub struct Interpreter {
     /// Native functions added to the standard library by Rust modules
     /// (LIB-6), by lowercase name, with the name as registered.
     natives: HashMap<String, (String, NativeFn)>,
+    /// Reads and writes picture files (IMG-1), when a program gives one.
+    codec: Option<Box<dyn crate::paint::ImageCodec>>,
     /// Messages sent `in` some time, not yet due (TMR-1).
     timers: Vec<Timer>,
     next_timer: u64,
@@ -1311,6 +1314,7 @@ impl Interpreter {
             handlers: HashMap::new(),
             library,
             natives: HashMap::new(),
+            codec: None,
             timers: Vec::new(),
             next_timer: 1,
             globals: HashMap::new(),
@@ -3630,6 +3634,12 @@ impl Interpreter {
                 } else if name.eq_ignore_ascii_case("properties") {
                     let array = self.world.properties(id)?;
                     self.push(array);
+                } else if matches!(name.as_str(), "imagedata" | "alphadata" | "maskdata")
+                    && self.world.get(id).map(|o| o.kind) == Some(ObjKind::Image)
+                {
+                    // IMG-3: the pixels as shown, read from the picture.
+                    let v = self.pixel_data(id, &name)?;
+                    self.push(v);
                 } else if matches!(
                     name.as_str(),
                     "name"
@@ -3730,6 +3740,19 @@ impl Interpreter {
                         None => String::new(),
                     };
                     self.push(messages);
+                } else if matches!(name.as_str(), "imagedata" | "alphadata" | "maskdata")
+                    && self.world.get(id).map(|o| o.kind) == Some(ObjKind::Image)
+                {
+                    self.set_pixel_data(id, &name, &value)?;
+                } else if name == "brushmirrors"
+                    && self.world.get(id).map(|o| o.kind) == Some(ObjKind::Image)
+                    && !value.text().trim().parse::<u8>().is_ok_and(|n| n <= 8)
+                {
+                    // PNT-6: how many mirrors, 0 to 8.
+                    return Err(XtError::new(format!(
+                        "The brushMirrors is a whole number from 0 to 8, not \"{}\"",
+                        value.text()
+                    )));
                 } else if name == "menuhistory" && self.is_menu_button(id) {
                     // As in LiveCode, setting the menuHistory chooses that
                     // item: the label follows, and `menuPick` is sent (MNU-12).
@@ -5593,6 +5616,15 @@ impl Interpreter {
     fn choose_tool(&mut self, tool: &str, host: &mut dyn Host) -> Result<(), XtError> {
         let tool = tool.trim().to_lowercase();
         let name = tool.strip_suffix(" tool").unwrap_or(&tool);
+        // HyperCard's other names for some tools, given OpenXTalk's names,
+        // as `the tool` reports them there (observed in OXT-Beyond,
+        // 2026-12-11).
+        let name = match name {
+            "round rect" | "roundrect" | "round rectangle" => "rounded rectangle",
+            "reg polygon" => "regular polygon",
+            "spray can" => "spray",
+            other => other,
+        };
         let full = format!("{name} tool");
         if self.tool == full {
             return Ok(());
@@ -7910,7 +7942,8 @@ impl Interpreter {
     /// start gets `mouseDown`, then `mouseUp` if the end is still on it, or
     /// `mouseRelease` if not; with the pointer tool, the control at the
     /// start moves by the distance dragged, as dragging it does on the
-    /// page; with a paint tool it only warns, since painting isn't built.
+    /// page; with a paint tool it paints (PNT-8), the mouse going through
+    /// every pixel on the way, so Draw Multiple leaves its copies.
     fn drag(
         &mut self,
         from: (i64, i64),
@@ -7940,9 +7973,20 @@ impl Interpreter {
                 }
                 Ok(())
             }
+            _ if self.paint_tool().is_some() => {
+                let steps = (to.0 - from.0).abs().max((to.1 - from.1).abs()).max(1);
+                let path: Vec<(f64, f64)> = (0..=steps)
+                    .map(|i| {
+                        let along = |a: i64, b: i64| (a + (b - a) * i / steps) as f64;
+                        (along(from.0, to.0), along(from.1, to.1))
+                    })
+                    .collect();
+                self.paint_with_tool(card, &path, host)?;
+                Ok(())
+            }
             tool => {
                 self.warn(
-                    format!("Painting isn't built yet, so dragging with the {tool} does nothing"),
+                    format!("Painting with the {tool} isn't built yet, so dragging with it does nothing"),
                     host,
                 );
                 Ok(())
@@ -8314,6 +8358,10 @@ impl Interpreter {
             }
             if self.is_editing(stack) {
                 window.set("editing", Value::from("true"));
+            }
+            // The mouse paints here (PNT-8).
+            if self.is_painting(stack) {
+                window.set("painting", Value::from(self.tool.clone()));
             }
             // The kind an object tool draws (TL-3).
             if self.is_creating(stack) {
@@ -10696,6 +10744,8 @@ const PAINT_SETTINGS: &[(&str, &str, SettingCheck)] = &[
     ("roundRadius", "15", SettingCheck::Size),
     ("centered", "false", SettingCheck::Boolean),
     ("multiple", "false", SettingCheck::Boolean),
+    // HyperCard's: the pixels between Draw Multiple's copies (PNT-5).
+    ("multiSpace", "1", SettingCheck::Whole(1, i64::MAX)),
     ("brushPattern", "", SettingCheck::Any),
     ("penPattern", "", SettingCheck::Any),
 ];

@@ -1,0 +1,281 @@
+//! Painting in images (PNT-1 to PNT-12) and an image's pixels (IMG-3).
+
+use super::*;
+use crate::paint::{ImageCodec, Pixels};
+
+/// A stand-in for `xt-image`'s codec, which these tests can't use (it
+/// depends on this crate): "XTPX", the width and height, then the pixels.
+struct RawCodec;
+
+impl ImageCodec for RawCodec {
+    fn decode(&self, bytes: &[u8]) -> Result<Pixels, String> {
+        let rest = bytes.strip_prefix(b"XTPX").ok_or("not raw pixels")?;
+        let num = |i: usize| u32::from_be_bytes(rest[i..i + 4].try_into().unwrap()) as usize;
+        let (width, height) = (num(0), num(4));
+        Ok(Pixels {
+            width,
+            height,
+            rgba: rest[8..].to_vec(),
+        })
+    }
+
+    fn encode_png(&self, p: &Pixels) -> Vec<u8> {
+        let mut out = b"XTPX".to_vec();
+        out.extend((p.width as u32).to_be_bytes());
+        out.extend((p.height as u32).to_be_bytes());
+        out.extend(&p.rgba);
+        out
+    }
+}
+
+fn painter() -> (Interpreter, Capture) {
+    let mut interp = Interpreter::new();
+    interp.set_image_codec(Box::new(RawCodec));
+    (interp, Capture::default())
+}
+
+fn paint(src: &str) -> Capture {
+    let (mut interp, mut host) = painter();
+    interp
+        .run_source(src, &mut host)
+        .expect("script should run");
+    host
+}
+
+/// Which pixels of a row are painted: `#` where the alpha isn't 0.
+const ROW: &str = r##"
+function paintedRow pImage, pRow
+  put the alphaData of image pImage into tAlpha
+  put the width of image pImage into tWidth
+  put empty into tOut
+  repeat with x = 1 to tWidth
+    if byteToNum(byte (pRow * tWidth + x) of tAlpha) > 0 then put "#" after tOut else put "." after tOut
+  end repeat
+  return tOut
+end paintedRow
+"##;
+
+#[test]
+fn a_paint_tool_paints_a_new_image_as_large_as_the_card() {
+    // PNT-8: with no image under the press, OpenXTalk makes one the size of
+    // the card (observed in OXT-Beyond, 2026-12-11); a second stroke paints
+    // in it. The pencil paints the penColor.
+    let host = paint(&format!(
+        "{ROW}
+set the width of this stack to 20
+set the height of this stack to 10
+choose pencil tool
+drag from 2,3 to 5,3
+put the number of images && the rect of image 1
+drag from 2,5 to 2,5
+put the number of images
+put paintedRow(1, 3)
+put paintedRow(1, 5)
+put byteToNum(byte 4 * (3 * 20 + 2) + 2 of the imageData of image 1)
+put the length of the imageData of image 1 && the length of the maskData of image 1"
+    ));
+    assert_eq!(
+        host.out,
+        [
+            "1 0,0,20,10",
+            "1",
+            "..####..............",
+            "..#.................",
+            "0",
+            "800 200",
+        ]
+    );
+}
+
+#[test]
+fn draw_multiple_and_draw_centered_are_the_images_own() {
+    // PNT-5, PNT-7: brushMultiples leaves a rectangle every multiSpace
+    // pixels; drawCentered draws one out from its center. HyperCard's
+    // global `the multiple` works too.
+    let host = paint(&format!(
+        "{ROW}
+create image \"I\"
+set the rect of image \"I\" to 0,0,12,8
+set the filled to false
+choose rectangle tool
+set the brushMultiples of image \"I\" to true
+set the multiSpace to 3
+drag from 0,0 to 9,0
+put paintedRow(\"I\", 0)
+put the brushMultiples of image \"I\" && the multiple
+create image \"J\"
+set the rect of image \"J\" to 20,0,32,8
+set the drawCentered of image \"J\" to true
+drag from 25,3 to 27,5
+put paintedRow(\"J\", 1)
+put paintedRow(\"J\", 3)"
+    ));
+    assert_eq!(
+        host.out,
+        ["##########..", "true false", "...#####....", "...#...#....",]
+    );
+}
+
+#[test]
+fn brush_mirrors_paint_each_stroke_again() {
+    // PNT-6: 2 mirrors, down and across the middle of an 8 by 6 image.
+    let host = paint(&format!(
+        "{ROW}
+create image \"I\"
+set the rect of image \"I\" to 0,0,8,6
+set the brushMirrors of image \"I\" to 2
+choose pencil tool
+drag from 1,1 to 2,1
+put paintedRow(\"I\", 1)
+put paintedRow(\"I\", 4)
+put paintedRow(\"I\", 2)
+try
+  set the brushMirrors of image \"I\" to 9
+catch tError
+  put tError
+end try"
+    ));
+    assert_eq!(
+        host.out,
+        [
+            ".##..##.",
+            ".##..##.",
+            "........",
+            "The brushMirrors is a whole number from 0 to 8, not \"9\"",
+        ]
+    );
+}
+
+#[test]
+fn image_data_alpha_data_and_mask_data() {
+    // IMG-3, as OpenXTalk gives them (observed in OXT-Beyond, 2026-12-11):
+    // a new image is transparent; the imageData is a zero byte and then
+    // red, green, and blue; setting it keeps the alpha.
+    let host = paint(
+        "create image \"I\"
+set the rect of image \"I\" to 0,0,2,1
+put the length of the imageData of image \"I\" && byteToNum(byte 1 of the alphaData of image \"I\")
+put numToByte(0) & numToByte(255) & numToByte(0) & numToByte(0) & numToByte(0) & numToByte(0) & numToByte(0) & numToByte(255) into tData
+set the imageData of image \"I\" to tData
+put byteToNum(byte 2 of the imageData of image \"I\") && byteToNum(byte 1 of the alphaData of image \"I\")
+set the alphaData of image \"I\" to numToByte(255) & numToByte(128)
+put byteToNum(byte 2 of the alphaData of image \"I\") && byteToNum(byte 2 of the maskData of image \"I\")
+set the maskData of image \"I\" to numToByte(0) & numToByte(1)
+put byteToNum(byte 1 of the alphaData of image \"I\") && byteToNum(byte 2 of the alphaData of image \"I\")",
+    );
+    assert_eq!(host.out, ["8 0", "255 0", "128 255", "0 255"]);
+}
+
+#[test]
+fn undo_takes_back_a_stroke() {
+    // PNT-8, EDM-10: a stroke in an image gets its picture back; a stroke
+    // that made the image takes the image away.
+    let host = paint(&format!(
+        "{ROW}
+create image \"I\"
+set the rect of image \"I\" to 0,0,6,2
+choose pencil tool
+drag from 0,0 to 5,0
+put paintedRow(\"I\", 0)
+undo
+put paintedRow(\"I\", 0)
+redo
+put paintedRow(\"I\", 0)
+drag from 10,10 to 12,10
+put the number of images
+undo
+put the number of images"
+    ));
+    assert_eq!(host.out, ["######", "......", "######", "2", "1"]);
+}
+
+#[test]
+fn hypercards_tool_names_are_openxtalks() {
+    // PNT-8: as `the tool` reports them in OXT-Beyond (2026-12-11).
+    let host = paint(
+        "choose round rect tool
+put the tool
+choose reg polygon tool
+put the tool
+choose spray can tool
+put the tool",
+    );
+    assert_eq!(
+        host.out,
+        [
+            "rounded rectangle tool",
+            "regular polygon tool",
+            "spray tool"
+        ]
+    );
+}
+
+#[test]
+fn without_a_codec_painting_warns_and_makes_nothing() {
+    // IMG-1: a program may leave the codec out.
+    let host = run_full(
+        "choose brush tool
+drag from 1,1 to 5,5
+put the number of images",
+    );
+    assert_eq!(host.out, ["0"]);
+    assert!(host.warnings.iter().any(|w| w.contains("picture codec")));
+}
+
+#[test]
+fn painting_empties_the_svg_the_pixels_came_from() {
+    // PNT-3: once painted, the pixels no longer match the SVG, so the
+    // svgXML goes and the painted pixels stay. On the page the SVG was
+    // drawn as pixels first (DRW-4); here they are put there by hand.
+    let (mut interp, mut host) = painter();
+    let svg = r#"<svg xmlns="http://www.w3.org/2000/svg" width="4" height="2"><rect width="4" height="2"/></svg>"#;
+    interp
+        .run_source(
+            &format!("create image \"I\"\nset the rect of image \"I\" to 0,0,4,2\nset the svgXML of image \"I\" to \"{}\"", svg.replace('"', "\" & quote & \"")),
+            &mut host,
+        )
+        .unwrap();
+    let image = interp.world.lookup_ref("image 1").unwrap();
+    let mut drawn = Pixels::new(4, 2);
+    drawn.rgba.iter_mut().for_each(|b| *b = 255);
+    let bytes = RawCodec.encode_png(&drawn);
+    interp
+        .world
+        .get_mut(image)
+        .unwrap()
+        .props
+        .insert("text".to_string(), Value::from(bytes));
+    interp
+        .run_source(
+            "put the svgXML of image \"I\" is not empty
+choose eraser tool
+set the eraser to 13
+drag from 0,0 to 0,0
+put the svgXML of image \"I\" is empty
+put byteToNum(byte 1 of the alphaData of image \"I\") && byteToNum(byte 2 of the alphaData of image \"I\")
+undo
+put the svgXML of image \"I\" is not empty",
+            &mut host,
+        )
+        .unwrap();
+    assert_eq!(host.out, ["true", "true", "0 255", "true"]);
+}
+
+#[test]
+fn an_svg_not_yet_drawn_as_pixels_is_left_alone() {
+    // PNT-3: with no pixels to paint on, the SVG is kept and a warning
+    // says why, rather than painting over a picture that isn't there.
+    let host = paint(
+        "create image \"I\"
+set the rect of image \"I\" to 0,0,4,2
+set the svgXML of image \"I\" to \"<svg xmlns='http://www.w3.org/2000/svg' width='4' height='2'/>\"
+choose pencil tool
+drag from 1,1 to 1,1
+put the svgXML of image \"I\" is not empty",
+    );
+    assert_eq!(host.out, ["true"]);
+    assert!(host
+        .warnings
+        .iter()
+        .any(|w| w.contains("SVG hasn't been drawn")));
+}

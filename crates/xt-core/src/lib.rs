@@ -25,6 +25,7 @@ pub mod markdown;
 pub mod menus;
 pub mod music;
 mod objects;
+pub mod paint;
 mod parser;
 pub mod path;
 mod printf;
@@ -48,6 +49,7 @@ pub use interp::{
     SocketRequest, Sound, Status, StreamReply, Warning,
 };
 pub use objects::{PartNode, PLACED};
+pub use paint::{ImageCodec, Pixels};
 
 /// The names the engine knows, for documentation checks (DIC-2).
 pub mod names {

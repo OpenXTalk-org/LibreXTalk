@@ -1,0 +1,745 @@
+//! Painting in images (CLAUDE.md 5.20, rules PNT-1 to PNT-12): the pixels
+//! of a picture, the codec that reads and writes picture files, and what
+//! each paint tool paints.
+//!
+//! The paint tools are hard-edged, as HyperCard's and MacPaint's were: a
+//! pixel is painted or it isn't. HyperCard 1.0's Options menu (HyperCard
+//! User's Guide, 1987, pp. 172-181) gives Draw Multiple and Draw Centered;
+//! MacPaint gave Brush Mirrors. Here they are an image's own
+//! `brushMultiples`, `drawCentered`, and `brushMirrors`, with HyperCard's
+//! global `the multiple`, `the centered`, and `the multiSpace` working as
+//! well. The brush shapes are libreXTalk's own set (PNT-12), since
+//! HyperCard's and LiveCode's aren't ours to copy.
+//!
+//! No I/O and no dependencies: reading and writing files is the codec's job
+//! (`xt-image`), registered with `Interpreter::set_image_codec`.
+
+/// A picture's pixels: 4 bytes each, red, green, blue, and alpha, from the
+/// top left, a row at a time.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Pixels {
+    pub width: usize,
+    pub height: usize,
+    pub rgba: Vec<u8>,
+}
+
+impl Pixels {
+    /// A picture of this size, every pixel transparent, as a new image is
+    /// in OpenXTalk (observed in OXT-Beyond, 2026-12-11).
+    pub fn new(width: usize, height: usize) -> Self {
+        Pixels {
+            width,
+            height,
+            rgba: vec![0; width * height * 4],
+        }
+    }
+
+    pub fn get(&self, x: usize, y: usize) -> [u8; 4] {
+        let i = (y * self.width + x) * 4;
+        [
+            self.rgba[i],
+            self.rgba[i + 1],
+            self.rgba[i + 2],
+            self.rgba[i + 3],
+        ]
+    }
+
+    pub fn set(&mut self, x: usize, y: usize, rgba: [u8; 4]) {
+        if x < self.width && y < self.height {
+            let i = (y * self.width + x) * 4;
+            self.rgba[i..i + 4].copy_from_slice(&rgba);
+        }
+    }
+
+    /// Paint one pixel, if it is in the picture: anywhere else is outside
+    /// the image, and nothing happens there.
+    fn put(&mut self, x: i64, y: i64, rgba: [u8; 4]) {
+        if x >= 0 && y >= 0 {
+            self.set(x as usize, y as usize, rgba);
+        }
+    }
+
+    /// The picture at another size, each pixel taken from the nearest one,
+    /// so hard edges stay hard. An image shows its picture at the size of
+    /// its rect, and `the imageData` is what it shows (OpenXTalk's
+    /// Dictionary, imageData).
+    pub fn resized(&self, width: usize, height: usize) -> Pixels {
+        if (width, height) == (self.width, self.height) {
+            return self.clone();
+        }
+        let mut out = Pixels::new(width, height);
+        if self.width == 0 || self.height == 0 {
+            return out;
+        }
+        for y in 0..height {
+            let sy = y * self.height / height;
+            for x in 0..width {
+                out.set(x, y, self.get(x * self.width / width, sy));
+            }
+        }
+        out
+    }
+}
+
+/// Reads and writes picture files. `xt-image` gives one; an engine without
+/// one shows its images but can't paint in them or read their pixels.
+pub trait ImageCodec {
+    /// The pixels of a picture file (PNG, and later GIF, JPEG, WebP).
+    fn decode(&self, bytes: &[u8]) -> Result<Pixels, String>;
+    /// Pixels as a PNG file, the form painted pictures are kept in, as
+    /// OpenXTalk keeps them (its paintCompression is png).
+    fn encode_png(&self, pixels: &Pixels) -> Vec<u8>;
+}
+
+/// The paint tools built so far (PNT-8).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Tool {
+    Pencil,
+    Brush,
+    Eraser,
+    Spray,
+    Line,
+    Rectangle,
+    RoundRect,
+    Oval,
+    RegularPolygon,
+}
+
+impl Tool {
+    /// The tool `the tool` names, as `choose` leaves it.
+    pub fn named(tool: &str) -> Option<Tool> {
+        Some(match tool {
+            "pencil tool" => Tool::Pencil,
+            "brush tool" => Tool::Brush,
+            "eraser tool" => Tool::Eraser,
+            "spray tool" => Tool::Spray,
+            "line tool" => Tool::Line,
+            "rectangle tool" => Tool::Rectangle,
+            "rounded rectangle tool" => Tool::RoundRect,
+            "oval tool" => Tool::Oval,
+            "regular polygon tool" => Tool::RegularPolygon,
+            _ => return None,
+        })
+    }
+
+    /// The pencil, brush, eraser, and spray paint where the mouse goes,
+    /// and their strokes are mirrored (PNT-6); the others draw a shape
+    /// from where the drag starts, and Draw Multiple repeats it (PNT-5).
+    fn is_freehand(self) -> bool {
+        matches!(
+            self,
+            Tool::Pencil | Tool::Brush | Tool::Eraser | Tool::Spray
+        )
+    }
+}
+
+/// What a stroke is painted with: the paint settings (PNT-4) and the
+/// image's own (PNT-5 to PNT-7).
+#[derive(Debug, Clone)]
+pub struct Settings {
+    /// Lines, outlines, and the pencil.
+    pub pen: [u8; 4],
+    /// The brush, the spray, and the inside of filled shapes.
+    pub brush_color: [u8; 4],
+    pub line_size: i64,
+    pub brush: i64,
+    pub eraser: i64,
+    pub spray: i64,
+    pub filled: bool,
+    pub poly_sides: usize,
+    pub round_radius: f64,
+    pub centered: bool,
+    pub multiple: bool,
+    pub multi_space: f64,
+    pub mirrors: usize,
+}
+
+/// Paint a stroke: the mouse's path, in the picture's own pixels, from
+/// where it was pressed to where it was let go. `random` gives the spray's
+/// dots.
+pub fn paint(
+    p: &mut Pixels,
+    tool: Tool,
+    path: &[(f64, f64)],
+    s: &Settings,
+    random: &mut dyn FnMut() -> u64,
+) {
+    let Some(&first) = path.first() else {
+        return;
+    };
+    if tool.is_freehand() {
+        let mirrors = mirrors(s.mirrors, (p.width as f64 / 2.0, p.height as f64 / 2.0));
+        for m in &mirrors {
+            // Each pixel is reflected about its center, so pixel 1 of 8
+            // lands on pixel 6.
+            let path: Vec<(f64, f64)> = path
+                .iter()
+                .map(|&(x, y)| {
+                    let (x, y) = m.apply((x.floor() + 0.5, y.floor() + 0.5));
+                    (x - 0.5, y - 0.5)
+                })
+                .collect();
+            freehand(p, tool, &path, s, random);
+        }
+        return;
+    }
+    for end in shape_ends(first, path, s) {
+        shape(p, tool, first, end, s);
+    }
+}
+
+/// Where each copy of a shape ends (PNT-5). Without Draw Multiple, one
+/// shape, to where the mouse was let go. With it, a shape is left each
+/// time the mouse has moved `multiSpace` pixels or more since the last one,
+/// as HyperCard's Draw Multiple left copies as the mouse moved, and the
+/// last where it was let go.
+fn shape_ends(first: (f64, f64), path: &[(f64, f64)], s: &Settings) -> Vec<(f64, f64)> {
+    let last = *path.last().unwrap_or(&first);
+    if !s.multiple {
+        return vec![last];
+    }
+    let space = s.multi_space.max(1.0);
+    let mut ends = Vec::new();
+    let mut from = first;
+    for &q in &path[1..] {
+        if (q.0 - from.0).hypot(q.1 - from.1) >= space {
+            ends.push(q);
+            from = q;
+        }
+    }
+    if ends.last() != Some(&last) && last != first {
+        ends.push(last);
+    }
+    if ends.is_empty() {
+        ends.push(last);
+    }
+    ends
+}
+
+/// One shape from `a`, where the mouse was pressed, to `b` (PNT-7): from
+/// its corner, or, with Draw Centered, from its center, as HyperCard drew
+/// them. A regular polygon is always drawn from its center, turned to
+/// point at the mouse.
+fn shape(p: &mut Pixels, tool: Tool, a: (f64, f64), b: (f64, f64), s: &Settings) {
+    let from = if s.centered {
+        (2.0 * a.0 - b.0, 2.0 * a.1 - b.1)
+    } else {
+        a
+    };
+    match tool {
+        Tool::Line => line(p, from, b, s.line_size.max(1), Some(s.pen)),
+        Tool::RegularPolygon => {
+            let radius = (b.0 - a.0).hypot(b.1 - a.1);
+            let turn = (b.1 - a.1).atan2(b.0 - a.0);
+            let n = s.poly_sides.max(3);
+            let corners: Vec<(f64, f64)> = (0..n)
+                .map(|i| {
+                    let t = turn + std::f64::consts::TAU * i as f64 / n as f64;
+                    (a.0 + radius * t.cos(), a.1 + radius * t.sin())
+                })
+                .collect();
+            if s.filled {
+                fill_polygon(p, &corners, s.brush_color);
+            }
+            if s.line_size > 0 {
+                for i in 0..n {
+                    line(
+                        p,
+                        corners[i],
+                        corners[(i + 1) % n],
+                        s.line_size,
+                        Some(s.pen),
+                    );
+                }
+            }
+        }
+        _ => {
+            // The pixels the drag covers, both ends included.
+            let left = from.0.min(b.0).floor();
+            let top = from.1.min(b.1).floor();
+            let right = from.0.max(b.0).floor() + 1.0;
+            let bottom = from.1.max(b.1).floor() + 1.0;
+            let box_ = [left, top, right, bottom];
+            let inside = |x: f64, y: f64, inset: f64| match tool {
+                Tool::Oval => in_oval(box_, x, y, inset),
+                Tool::RoundRect => in_round_rect(box_, s.round_radius, x, y, inset),
+                _ => in_rect(box_, x, y, inset),
+            };
+            let line_size = s.line_size.max(0) as f64;
+            for y in top as i64..bottom as i64 {
+                for x in left as i64..right as i64 {
+                    let (cx, cy) = (x as f64 + 0.5, y as f64 + 0.5);
+                    if !inside(cx, cy, 0.0) {
+                        continue;
+                    }
+                    if !inside(cx, cy, line_size) {
+                        p.put(x, y, s.pen);
+                    } else if s.filled {
+                        p.put(x, y, s.brush_color);
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn in_rect([l, t, r, b]: [f64; 4], x: f64, y: f64, inset: f64) -> bool {
+    x >= l + inset && x < r - inset && y >= t + inset && y < b - inset
+}
+
+fn in_oval([l, t, r, b]: [f64; 4], x: f64, y: f64, inset: f64) -> bool {
+    let (rx, ry) = ((r - l) / 2.0 - inset, (b - t) / 2.0 - inset);
+    if rx <= 0.0 || ry <= 0.0 {
+        return false;
+    }
+    let (dx, dy) = ((x - (l + r) / 2.0) / rx, (y - (t + b) / 2.0) / ry);
+    dx * dx + dy * dy <= 1.0
+}
+
+fn in_round_rect([l, t, r, b]: [f64; 4], radius: f64, x: f64, y: f64, inset: f64) -> bool {
+    let (l, t, r, b) = (l + inset, t + inset, r - inset, b - inset);
+    if r <= l || b <= t {
+        return false;
+    }
+    let radius = (radius - inset).clamp(0.0, ((r - l) / 2.0).min((b - t) / 2.0));
+    // The nearest point of the rect inside the corners' circles.
+    let nx = x.clamp(l + radius, r - radius);
+    let ny = y.clamp(t + radius, b - radius);
+    x >= l && x < r && y >= t && y < b && (x - nx).hypot(y - ny) <= radius
+}
+
+/// Fill a polygon: each pixel whose center is inside (even-odd).
+fn fill_polygon(p: &mut Pixels, corners: &[(f64, f64)], rgba: [u8; 4]) {
+    let (mut top, mut bottom) = (f64::MAX, f64::MIN);
+    let (mut left, mut right) = (f64::MAX, f64::MIN);
+    for &(x, y) in corners {
+        top = top.min(y);
+        bottom = bottom.max(y);
+        left = left.min(x);
+        right = right.max(x);
+    }
+    for y in top.floor() as i64..=bottom.ceil() as i64 {
+        for x in left.floor() as i64..=right.ceil() as i64 {
+            let (cx, cy) = (x as f64 + 0.5, y as f64 + 0.5);
+            let mut inside = false;
+            let mut j = corners.len() - 1;
+            for i in 0..corners.len() {
+                let ((xi, yi), (xj, yj)) = (corners[i], corners[j]);
+                if (yi > cy) != (yj > cy) && cx < (xj - xi) * (cy - yi) / (yj - yi) + xi {
+                    inside = !inside;
+                }
+                j = i;
+            }
+            if inside {
+                p.put(x, y, rgba);
+            }
+        }
+    }
+}
+
+/// A brush's shape (PNT-12): libreXTalk's own set, numbered 1 to 35 as the
+/// brush settings are. The defaults land on useful ones: the brush (8) is
+/// round, 8 pixels across; the eraser (2) is a square, 16 pixels; the
+/// spray (34) covers a circle 28 pixels across.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum BrushShape {
+    Square(i64),
+    Round(i64),
+    /// A line from bottom left to top right, as a calligraphy pen.
+    Slash(i64),
+    Backslash(i64),
+    Across(i64),
+}
+
+fn brush_shape(n: i64) -> BrushShape {
+    use BrushShape::*;
+    const SIZES: [i64; 6] = [4, 8, 12, 16, 24, 32];
+    let n = n.clamp(1, 35) as usize;
+    match n {
+        1..=4 => Square([8, 16, 24, 32][n - 1]),
+        5..=12 => Round([2, 4, 6, 8, 12, 16, 24, 32][n - 5]),
+        13..=16 => Square([1, 2, 4, 6][n - 13]),
+        17..=22 => Slash(SIZES[n - 17]),
+        23..=28 => Backslash(SIZES[n - 23]),
+        29..=32 => Across([4, 8, 16, 32][n - 29]),
+        _ => Round([20, 28, 40][n - 33]),
+    }
+}
+
+impl BrushShape {
+    /// The pixels it covers around a point, as offsets.
+    fn offsets(self) -> Vec<(i64, i64)> {
+        let span = |size: i64| -(size - 1) / 2..=size / 2;
+        match self {
+            BrushShape::Square(s) => span(s).flat_map(|y| span(s).map(move |x| (x, y))).collect(),
+            BrushShape::Round(d) => {
+                let r = d as f64 / 2.0;
+                let c = if d % 2 == 0 { 0.0 } else { 0.5 };
+                span(d)
+                    .flat_map(|y| span(d).map(move |x| (x, y)))
+                    .filter(|&(x, y)| {
+                        let (dx, dy) = (x as f64 + 0.5 - c, y as f64 + 0.5 - c);
+                        dx * dx + dy * dy <= r * r
+                    })
+                    .collect()
+            }
+            BrushShape::Slash(n) => span(n).map(|i| (i, -i)).collect(),
+            BrushShape::Backslash(n) => span(n).map(|i| (i, i)).collect(),
+            BrushShape::Across(n) => span(n).map(|i| (i, 0)).collect(),
+        }
+    }
+
+    fn size(self) -> i64 {
+        match self {
+            BrushShape::Square(n)
+            | BrushShape::Round(n)
+            | BrushShape::Slash(n)
+            | BrushShape::Backslash(n)
+            | BrushShape::Across(n) => n,
+        }
+    }
+}
+
+/// The pencil, brush, eraser, or spray along one path.
+fn freehand(
+    p: &mut Pixels,
+    tool: Tool,
+    path: &[(f64, f64)],
+    s: &Settings,
+    random: &mut dyn FnMut() -> u64,
+) {
+    const CLEAR: [u8; 4] = [0, 0, 0, 0];
+    match tool {
+        Tool::Spray => {
+            // Dots scattered over the spray's area at each place the mouse
+            // was, a few at a time, as a spray can's.
+            let size = brush_shape(s.spray).size().max(2);
+            let r = size as f64 / 2.0;
+            for &(x, y) in path {
+                for _ in 0..size.max(8) / 4 {
+                    let (dx, dy) = loop {
+                        let dx = (random() % size as u64) as f64 - r + 0.5;
+                        let dy = (random() % size as u64) as f64 - r + 0.5;
+                        if dx * dx + dy * dy <= r * r {
+                            break (dx, dy);
+                        }
+                    };
+                    p.put(
+                        (x + dx).floor() as i64,
+                        (y + dy).floor() as i64,
+                        s.brush_color,
+                    );
+                }
+            }
+        }
+        _ => {
+            let (shape, color) = match tool {
+                Tool::Pencil => (BrushShape::Square(1), Some(s.pen)),
+                Tool::Brush => (brush_shape(s.brush), Some(s.brush_color)),
+                _ => (brush_shape(s.eraser), None),
+            };
+            let offsets = shape.offsets();
+            let stamp = |p: &mut Pixels, x: i64, y: i64| {
+                for &(dx, dy) in &offsets {
+                    p.put(x + dx, y + dy, color.unwrap_or(CLEAR));
+                }
+            };
+            let first = path[0];
+            stamp(p, first.0.floor() as i64, first.1.floor() as i64);
+            for pair in path.windows(2) {
+                for (x, y) in bresenham(pair[0], pair[1]) {
+                    stamp(p, x, y);
+                }
+            }
+        }
+    }
+}
+
+/// A line `size` pixels thick, a square pen's, as HyperCard's lines are;
+/// `None` erases.
+fn line(p: &mut Pixels, a: (f64, f64), b: (f64, f64), size: i64, rgba: Option<[u8; 4]>) {
+    let offsets = BrushShape::Square(size.max(1)).offsets();
+    for (x, y) in bresenham(a, b) {
+        for &(dx, dy) in &offsets {
+            p.put(x + dx, y + dy, rgba.unwrap_or([0, 0, 0, 0]));
+        }
+    }
+}
+
+/// The pixels from `a` to `b`, both ends included (Bresenham's line).
+fn bresenham(a: (f64, f64), b: (f64, f64)) -> Vec<(i64, i64)> {
+    let (mut x, mut y) = (a.0.floor() as i64, a.1.floor() as i64);
+    let (x1, y1) = (b.0.floor() as i64, b.1.floor() as i64);
+    let (dx, dy) = ((x1 - x).abs(), -(y1 - y).abs());
+    let (sx, sy) = (if x < x1 { 1 } else { -1 }, if y < y1 { 1 } else { -1 });
+    let mut err = dx + dy;
+    let mut out = Vec::new();
+    loop {
+        out.push((x, y));
+        if x == x1 && y == y1 {
+            return out;
+        }
+        let e2 = 2 * err;
+        if e2 >= dy {
+            err += dy;
+            x += sx;
+        }
+        if e2 <= dx {
+            err += dx;
+            y += sy;
+        }
+    }
+}
+
+/// A turn or a reflection about a center point.
+struct Mirror {
+    center: (f64, f64),
+    m: [f64; 4],
+}
+
+impl Mirror {
+    fn apply(&self, (x, y): (f64, f64)) -> (f64, f64) {
+        let (dx, dy) = (x - self.center.0, y - self.center.1);
+        let [a, b, c, d] = self.m;
+        (
+            self.center.0 + a * dx + b * dy,
+            self.center.1 + c * dx + d * dy,
+        )
+    }
+}
+
+/// Every copy `brushMirrors` makes (PNT-6): with `n` mirrors, `n` lines
+/// through the picture's center, the first straight down and the others
+/// evenly turned from it, as a kaleidoscope's. A stroke is painted once
+/// for each way the mirrors reflect it, 2n times in all: 1 mirrors left
+/// and right; 2 also top and bottom; 4 the diagonals too, as MacPaint's
+/// Brush Mirrors could; 8 makes 16 copies. 0 paints the stroke alone.
+fn mirrors(n: usize, center: (f64, f64)) -> Vec<Mirror> {
+    let mut out = vec![Mirror {
+        center,
+        m: [1.0, 0.0, 0.0, 1.0],
+    }];
+    if n == 0 {
+        return out;
+    }
+    let pi = std::f64::consts::PI;
+    for k in 0..n {
+        // Turned by 2πk/n (the first, by nothing, is already there).
+        if k > 0 {
+            let t = 2.0 * pi * k as f64 / n as f64;
+            let (sin, cos) = t.sin_cos();
+            out.push(Mirror {
+                center,
+                m: [cos, -sin, sin, cos],
+            });
+        }
+        // Reflected in the mirror at angle θ: (cos 2θ, sin 2θ; sin 2θ, -cos 2θ).
+        let theta = pi / 2.0 + pi * k as f64 / n as f64;
+        let (sin, cos) = (2.0 * theta).sin_cos();
+        out.push(Mirror {
+            center,
+            m: [cos, sin, sin, -cos],
+        });
+    }
+    // Round away floating-point dust, so a reflection lands on whole pixels.
+    for m in &mut out {
+        for v in &mut m.m {
+            *v = (*v * 1e9).round() / 1e9;
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn settings() -> Settings {
+        Settings {
+            pen: [0, 0, 0, 255],
+            brush_color: [255, 0, 0, 255],
+            line_size: 1,
+            brush: 13,
+            eraser: 2,
+            spray: 34,
+            filled: false,
+            poly_sides: 4,
+            round_radius: 15.0,
+            centered: false,
+            multiple: false,
+            multi_space: 1.0,
+            mirrors: 0,
+        }
+    }
+
+    /// The picture as rows of `#` (painted) and `.` (clear).
+    fn rows(p: &Pixels) -> Vec<String> {
+        (0..p.height)
+            .map(|y| {
+                (0..p.width)
+                    .map(|x| if p.get(x, y)[3] > 0 { '#' } else { '.' })
+                    .collect()
+            })
+            .collect()
+    }
+
+    fn painted(w: usize, h: usize, tool: Tool, path: &[(f64, f64)], s: &Settings) -> Vec<String> {
+        let mut p = Pixels::new(w, h);
+        let mut n = 1u64;
+        paint(&mut p, tool, path, s, &mut || {
+            n = n.wrapping_mul(6364136223846793005).wrapping_add(1);
+            n >> 33
+        });
+        rows(&p)
+    }
+
+    #[test]
+    fn a_rectangle_is_drawn_from_its_corner_or_its_center() {
+        // PNT-7: from (1,1) to (4,3); centered on (3,2), to (5,3).
+        let s = settings();
+        assert_eq!(
+            painted(7, 5, Tool::Rectangle, &[(1.0, 1.0), (4.0, 3.0)], &s),
+            [".......", ".####..", ".#..#..", ".####..", "......."]
+        );
+        let s = Settings {
+            centered: true,
+            ..settings()
+        };
+        assert_eq!(
+            painted(7, 5, Tool::Rectangle, &[(3.0, 2.0), (5.0, 3.0)], &s),
+            [".......", ".#####.", ".#...#.", ".#####.", "......."]
+        );
+    }
+
+    #[test]
+    fn draw_multiple_leaves_a_copy_as_the_mouse_moves() {
+        // PNT-5: a line from (0,0), dragged to (6,0) then on to (6,4), with
+        // multiSpace 3: copies end at (3,0), (6,0), (6,3), and (6,4).
+        let path: Vec<(f64, f64)> = (0..=6)
+            .map(|x| (x as f64, 0.0))
+            .chain((1..=4).map(|y| (6.0, y as f64)))
+            .collect();
+        let s = Settings {
+            multiple: true,
+            multi_space: 3.0,
+            ..settings()
+        };
+        assert_eq!(
+            shape_ends((0.0, 0.0), &path, &s),
+            [(3.0, 0.0), (6.0, 0.0), (6.0, 3.0), (6.0, 4.0)]
+        );
+        let s = Settings {
+            multiple: false,
+            ..s
+        };
+        assert_eq!(shape_ends((0.0, 0.0), &path, &s), [(6.0, 4.0)]);
+        // Rectangles, one for each, all from the same corner.
+        let s = Settings {
+            multiple: true,
+            multi_space: 3.0,
+            ..settings()
+        };
+        let drawn = painted(8, 6, Tool::Rectangle, &path, &s);
+        assert_eq!(drawn[0], "#######.");
+        assert_eq!(drawn[4], "#######.");
+        assert_eq!(drawn[2], "#.....#.", "the sides of the copies 3 and 4 high");
+        assert_eq!(
+            (drawn[3].as_str(), drawn[4].as_str()),
+            ("#######.", "#######."),
+            "their bottoms"
+        );
+    }
+
+    #[test]
+    fn brush_mirrors_paint_the_stroke_again_reflected() {
+        // PNT-6: a dot near the top left of an 8 by 8 picture.
+        let s = Settings {
+            mirrors: 1,
+            ..settings()
+        };
+        assert_eq!(
+            painted(8, 8, Tool::Pencil, &[(1.0, 2.0)], &s)[2],
+            ".#....#.",
+            "left and right"
+        );
+        let s = Settings {
+            mirrors: 2,
+            ..settings()
+        };
+        let drawn = painted(8, 8, Tool::Pencil, &[(1.0, 2.0)], &s);
+        assert_eq!(
+            (drawn[2].as_str(), drawn[5].as_str()),
+            (".#....#.", ".#....#."),
+            "and top and bottom"
+        );
+        let s = Settings {
+            mirrors: 4,
+            ..settings()
+        };
+        let drawn = painted(8, 8, Tool::Pencil, &[(1.0, 2.0)], &s);
+        assert_eq!(
+            drawn,
+            [
+                "........", "..#..#..", ".#....#.", "........", "........", ".#....#.", "..#..#..",
+                "........"
+            ],
+            "and the diagonals: 8 dots"
+        );
+        assert_eq!(mirrors(8, (0.0, 0.0)).len(), 16);
+        assert_eq!(mirrors(0, (0.0, 0.0)).len(), 1);
+    }
+
+    #[test]
+    fn shapes_and_brushes_paint_their_pixels() {
+        // An oval 7 by 5, filled red inside a black outline.
+        let s = Settings {
+            filled: true,
+            ..settings()
+        };
+        let mut p = Pixels::new(7, 5);
+        paint(&mut p, Tool::Oval, &[(0.0, 0.0), (6.0, 4.0)], &s, &mut || 0);
+        assert_eq!(
+            rows(&p),
+            [".#####.", "#######", "#######", "#######", ".#####."]
+        );
+        assert_eq!(p.get(3, 2), [255, 0, 0, 255], "filled with the brush color");
+        assert_eq!(p.get(0, 2), [0, 0, 0, 255], "outlined with the pen color");
+        // The eraser clears: brush 2 is a 16 pixel square.
+        let mut p = Pixels::new(20, 20);
+        p.rgba.iter_mut().for_each(|b| *b = 255);
+        paint(
+            &mut p,
+            Tool::Eraser,
+            &[(10.0, 10.0)],
+            &settings(),
+            &mut || 0,
+        );
+        assert_eq!(p.get(10, 10), [0, 0, 0, 0]);
+        assert_eq!(
+            (p.get(3, 10)[3], p.get(18, 10)[3]),
+            (0, 0),
+            "16 pixels, 3 to 18"
+        );
+        assert_eq!((p.get(2, 10)[3], p.get(19, 10)[3]), (255, 255));
+        // A thick line, and a square regular polygon from its center.
+        let s = Settings {
+            line_size: 3,
+            ..settings()
+        };
+        assert_eq!(
+            painted(6, 5, Tool::Line, &[(1.0, 2.0), (4.0, 2.0)], &s)[1..4],
+            ["######", "######", "######"]
+        );
+        let drawn = painted(
+            9,
+            9,
+            Tool::RegularPolygon,
+            &[(4.0, 4.0), (8.0, 4.0)],
+            &settings(),
+        );
+        assert_eq!(
+            drawn[4], "#.......#",
+            "corners left and right of the center"
+        );
+    }
+}
