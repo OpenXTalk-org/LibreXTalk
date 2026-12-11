@@ -543,6 +543,7 @@ pub fn property_names() -> Vec<String> {
     // The kinds' own properties, from the standard library (PRT-10).
     names.extend(crate::stdlib::kinds().all_names());
     names.extend(COLOR_PROPS.iter().map(|n| n.to_string()));
+    names.push("colors".to_string());
     names.sort_unstable();
     names.dedup();
     names
@@ -3120,6 +3121,21 @@ impl World {
                 return Ok(self.files.get(&id).cloned().unwrap_or_default())
             }
             "mode" if obj.kind == ObjKind::Stack => return Ok(self.mode_of(id).to_string()),
+            // All eight colors, one a line, in COLOR_PROPS order (CLR-6), as
+            // OpenXTalk's dictionary describes; a line is empty when the
+            // object doesn't set that color.
+            "colors" if has_colors(obj.kind) => {
+                let lines: Vec<String> = COLOR_PROPS
+                    .iter()
+                    .map(|p| {
+                        obj.props
+                            .get(*p)
+                            .map(|v| v.text().to_string())
+                            .unwrap_or_default()
+                    })
+                    .collect();
+                return Ok(lines.join("\n"));
+            }
             "defaultbutton" if obj.kind == ObjKind::Card => {
                 return Ok(self
                     .default_button(id)
@@ -3487,6 +3503,30 @@ impl World {
         }
         if key == "layer" && has_layer(kind) {
             return self.set_layer(id, value);
+        }
+        // Each line sets the color in its place (CLR-6); an empty line
+        // leaves that color as it is. Checked before any is set, so a bad
+        // line changes nothing.
+        if key == "colors" && has_colors(kind) {
+            let lines: Vec<&str> = value.lines().collect();
+            if lines.len() > COLOR_PROPS.len() {
+                return Err(XtError::new(format!(
+                    "The colors are {} lines, one for each color, so they can't be {} lines",
+                    COLOR_PROPS.len(),
+                    lines.len()
+                )));
+            }
+            for line in &lines {
+                if !line.trim().is_empty() && crate::color::parse(line.trim())?.is_none() {
+                    return Err(XtError::new(format!("\"{}\" isn't a color", line.trim())));
+                }
+            }
+            for (line, prop) in lines.iter().zip(COLOR_PROPS) {
+                if !line.trim().is_empty() {
+                    self.set_prop(id, prop, line.trim())?;
+                }
+            }
+            return Ok(());
         }
         // Remember when a button became the default (BTN-8). Setting it to
         // true again changes nothing: in OXT-Beyond 9.7.1, A, then C, then A
