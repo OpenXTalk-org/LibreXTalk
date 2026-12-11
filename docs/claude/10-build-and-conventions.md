@@ -41,6 +41,7 @@ node --test web/dictionary.test.mjs
   The CLI depends on `rustyline` (MIT); `xt-compress` on `miniz_oxide` (MIT OR Zlib OR Apache-2.0) and its `adler2`.
   `deny.toml` lists every third-party crate by name and version (`[bans] allow`): add new ones there, with their licenses in a comment.
 - When behavior changes, update the spec document, the tests, `README.md`, the examples, and **the dictionary** (`docs/dictionary/`) together. New syntax needs a dictionary entry, or `cargo test` fails (DIC-2).
+- **The user guide** (`docs/guide/`, GDE-1, maintainer 2026-12-11) is short, task-based chapters for people using libreXTalk, linking to the dictionary for details. When a user-visible feature lands, add a paragraph and an example to its chapter. Its examples run as tests and its links are checked (`cargo test -p xt-core --test dictionary`). No chapters for unsettled areas.
 
 **Known fragile spots to check first if compilation fails**: nested constant tables and lifetimes in `parser.rs` (`LEVELS`), the `Base<'_>` and borrowed `&ChunkSel` lists in `compile.rs` (`flatten_target`), borrow-checker interactions in `interp.rs` (`try_catch`, `call`, `find_object`, `pass_message`, the `DoShell` polling), the `try_parse_object` and `try_parse_chunk` backtracking in `parser.rs`, and the `rustyline` version in `crates/xt-cli/Cargo.toml` (written as `"18"`; run `cargo add rustyline` if the API moved).
 

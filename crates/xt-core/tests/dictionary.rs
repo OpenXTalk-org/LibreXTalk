@@ -401,3 +401,66 @@ fn every_example_runs_and_shows_what_it_says() {
     assert!(ran > 100, "only {ran} examples ran");
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
+
+/// The user guide (`docs/guide/`, GDE-1, maintainer 2026-12-11): short
+/// chapters for people using libreXTalk. Its examples run like the
+/// dictionary's, so the guide can't drift from the engine, and its links to
+/// other documents must lead somewhere.
+#[test]
+fn the_guide_s_examples_run_and_its_links_work() {
+    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../docs/guide");
+    let mut failures = Vec::new();
+    let mut ran = 0;
+    let mut chapters: Vec<PathBuf> = fs::read_dir(&dir)
+        .expect("docs/guide exists")
+        .map(|item| item.expect("a directory entry").path())
+        .filter(|p| p.extension().is_some_and(|e| e == "md"))
+        .collect();
+    chapters.sort();
+    for path in chapters {
+        let file = path
+            .file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .to_string();
+        let text = fs::read_to_string(&path)
+            .expect("a chapter can be read")
+            .replace("\r\n", "\n");
+        // Links: `](target.md)` or `](../dictionary/x.md#part)`.
+        for piece in text.split("](").skip(1) {
+            let target = piece.split(')').next().unwrap_or_default();
+            if target.starts_with("http") || target.starts_with('#') {
+                continue;
+            }
+            let target = target.split('#').next().unwrap_or_default();
+            if !dir.join(target).exists() {
+                failures.push(format!("{file}: the link to {target} leads nowhere"));
+            }
+        }
+        let all = blocks(&text);
+        for (i, (info, script)) in all.iter().enumerate() {
+            if info != "xtalk" {
+                continue;
+            }
+            ran += 1;
+            let mut interp = Interpreter::new();
+            let mut host = Examples::default();
+            if let Err(err) = interp.run_source(script, &mut host) {
+                failures.push(format!("{file}: example failed: {}", err.message));
+                continue;
+            }
+            if let Some((next, expected)) = all.get(i + 1) {
+                if next == "output" {
+                    let shown = host.out.join("\n");
+                    let got: Vec<&str> = shown.lines().collect();
+                    let want: Vec<&str> = expected.lines().collect();
+                    if got != want {
+                        failures.push(format!("{file}: expected {want:?}, got {got:?}"));
+                    }
+                }
+            }
+        }
+    }
+    assert!(ran > 0, "the guide has no examples");
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
