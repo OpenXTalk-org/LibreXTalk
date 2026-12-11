@@ -733,6 +733,33 @@ choose button tool
   await page.waitFor(`document.querySelectorAll(".xt-top .xt-card .xt-button").length === 2`, { what: "two buttons" });
 });
 
+test("the pencil paints in an image, mirrored", { skip }, async () => {
+  // PNT-8, PNT-6: a stroke paints in the image under it, and with 2
+  // mirrors again across the middle. The card reports the two pixels
+  // every fifth of a second.
+  const page = await pageWith(`
+set the width of this stack to 200
+set the height of this stack to 100
+create image "I"
+set the rect of image "I" to 0,0,200,100
+set the brushMirrors of image "I" to 2
+set the script of this card to "on report" & return & ¬
+  "put byteToNum(byte 20 * 200 + 31 of the alphaData of image 1) && byteToNum(byte 79 * 200 + 31 of the alphaData of image 1)" & return & ¬
+  "send report to me in 200 milliseconds" & return & "end report"
+choose pencil tool
+send report to this card in 200 milliseconds
+`);
+  await page.waitFor(`!!document.querySelector(".xt-top .xt-creating")`, { what: "painting mode" });
+  await waitForMessage(page, "0 0");
+  const box = JSON.parse(await page.eval(`JSON.stringify(document.querySelector(".xt-top .xt-card").getBoundingClientRect())`));
+  const [x1, y1, x2, y2] = [10, 20, 50, 20];
+  await page.send("Input.dispatchMouseEvent", { type: "mousePressed", x: box.x + x1, y: box.y + y1, button: "left", clickCount: 1 });
+  for (let i = 1; i <= 4; i++) await page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: box.x + x1 + ((x2 - x1) * i) / 4, y: box.y + y1, button: "left", buttons: 1 });
+  await page.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: box.x + x2, y: box.y + y2, button: "left", clickCount: 1 });
+  await waitForMessage(page, "255 255");
+  assert.equal(await page.eval(`document.querySelectorAll(".xt-top .xt-card img").length`), 1);
+});
+
 test("a field without a border has its whole rect for its text", { skip }, async () => {
   // FDR-1: showBorder false takes the border and the inset away; opaque
   // false shows what is behind the field.

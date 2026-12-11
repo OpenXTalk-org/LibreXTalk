@@ -73,7 +73,13 @@ pub(super) enum Step {
     /// points (EDM-12), or its SVG path and rect (GRC-6), in the order
     /// they are set.
     Shape(ObjId, Shape, Shape),
+    /// An image's picture file and SVG, before and after a paint tool
+    /// painted in it (PNT-8).
+    Painted(ObjId, Picture, Picture),
 }
+
+/// An image's `text` and `svgXML`, as stored.
+pub(super) type Picture = (Option<Value>, Option<Value>);
 
 impl Interpreter {
     /// Does the person edit this stack in its window (EDM-1, EDM-2)?
@@ -404,7 +410,7 @@ impl Interpreter {
     }
 
     /// Keep a step for `undo`. A new step means there is nothing to redo.
-    fn record(&mut self, step: Step) {
+    pub(super) fn record(&mut self, step: Step) {
         // What undo set aside and redo would bring back is gone for good.
         for step in self.redo_steps.drain(..) {
             if let Step::Uncreated(kept) = step {
@@ -513,6 +519,10 @@ impl Interpreter {
                 self.set_shape(id, &before)?;
                 Step::Shape(id, before, after)
             }
+            Step::Painted(id, before, after) => {
+                self.set_picture(id, &before);
+                Step::Painted(id, before, after)
+            }
             Step::Created(ids) => {
                 let before = self.world.selected.clone();
                 let kept: Vec<_> = ids
@@ -553,6 +563,10 @@ impl Interpreter {
             Step::Shape(id, before, after) => {
                 self.set_shape(id, &after)?;
                 Step::Shape(id, before, after)
+            }
+            Step::Painted(id, before, after) => {
+                self.set_picture(id, &after);
+                Step::Painted(id, before, after)
             }
             Step::Uncreated(kept) => {
                 let ids: Vec<ObjId> = kept.iter().map(|a| a.id).collect();

@@ -12,4 +12,5 @@ path = "src/main.rs"
 xt-core = { path = "../xt-core" }
 xt-stackfile = { path = "../xt-stackfile" }
 xt-compress = { path = "../xt-compress" }
+xt-image = { path = "../xt-image" }
 rustyline = "18"

@@ -8,3 +8,4 @@ license.workspace = true
 # example in an engine with the standard native modules, as `xt` has.
 [dev-dependencies]
 xt-compress = { path = "../xt-compress" }
+xt-image = { path = "../xt-image" }

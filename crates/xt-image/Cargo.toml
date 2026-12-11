@@ -1,0 +1,11 @@
+[package]
+name = "xt-image"
+description = "Picture files for libreXTalk: PNG read and written, so images can be painted in and their pixels read"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+xt-core = { path = "../xt-core" }
+# Pure-Rust deflate, MIT OR Zlib OR Apache-2.0, already used by xt-compress.
+miniz_oxide = "0.8"

@@ -1043,7 +1043,7 @@ put \"done\""
     assert_eq!(host.out, vec!["20,30,70,60", "done"]);
     assert_eq!(
         host.warnings,
-        vec!["|21|Painting isn't built yet, so dragging with the select tool does nothing"]
+        vec!["|21|Painting with the select tool isn't built yet, so dragging with it does nothing"]
     );
     // A handler named `click` still works, and a bad point says why.
     assert_eq!(

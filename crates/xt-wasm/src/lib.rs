@@ -398,6 +398,7 @@ impl Default for Engine {
         let mut interp = Interpreter::new();
         // Native standard-library modules (LIB-6).
         xt_compress::register(&mut interp);
+        xt_image::register(&mut interp);
         Engine {
             interp,
             host: WebHost::default(),
@@ -658,6 +659,20 @@ impl Engine {
                 let n = field(&r, k)?.parse::<f64>();
                 n.map_err(|_| XtError::new(format!("The edit's {k} must be a number")))
             };
+            // With a paint tool (PNT-8): the mouse's path, "x,y x,y ...".
+            if field(&r, "op")? == "paint" {
+                let mut path = Vec::new();
+                for point in field(&r, "points")?.split_whitespace() {
+                    let (x, y) = point.split_once(',').unwrap_or((point, ""));
+                    match (x.parse::<f64>(), y.parse::<f64>()) {
+                        (Ok(x), Ok(y)) => path.push((x, y)),
+                        _ => return Err(XtError::new("A paint stroke's points must be numbers")),
+                    }
+                }
+                let card = field(&r, "ref")?;
+                let hit = self.interp.paint_stroke(&card, &path, &mut self.host)?;
+                return Ok(("hit", hit.to_string()));
+            }
             let event = match field(&r, "op")?.as_str() {
                 "press" => xt_core::EditEvent::Press {
                     x: num("x")?,
