@@ -258,9 +258,24 @@ go card "Motion"
 send "mouseUp" to button "Sides"
 put the polySides of graphic "Shape"
 send "mouseUp" to button "Select"
-put the number of lines in the selectedObjects`);
+put the number of lines in the selectedObjects
+send "mouseUp" to button "Move"
+put field "Motion status"
+send "mouseUp" to button "Stop moving"
+put word 1 to 2 of field "Motion status"
+send "mouseUp" to button "Move"
+wait 4 seconds with messages
+put field "Motion status"`);
+  // The wait hands the script on to the page's timer (CTL-14), as the
+  // screen does: tick until nothing is left to run.
+  for (let i = 0; i < 400 && h.idleMs !== null; i++) {
+    await new Promise((r) => setTimeout(r, Math.min(h.idleMs, 50)));
+    await h.tick();
+  }
   assert.deepEqual(ui.out, [
     "Styled text", "bold,italic", "italic", "cat italic", "0,128,255", "harpsichord", "done", "6", "2",
+    // MOV-2: the ball moves without waiting, stops, and says it arrived.
+    "Moving...", "Stopped at", "Arrived at 330,180",
   ]);
 });
 

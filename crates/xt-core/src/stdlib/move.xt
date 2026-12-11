@@ -5,10 +5,11 @@
 -- starts (empty: where it is now), where it goes (one point, or several,
 -- one per line, as `the points of graphic "path"` gives), whether those
 -- are relative to the start, the time in ticks (empty: at 200 pixels a
--- second), and whether to wait. The object's loc is set about thirty
--- times a second along the way, so a backend shows it moving.
+-- second), whether to wait, and whether other messages run meanwhile.
+-- The object's loc is set about thirty times a second along the way, so a
+-- backend shows it moving.
 
-on xtMove pObj, pFrom, pTo, pRelative, pTicks, pWait
+on xtMove pObj, pFrom, pTo, pRelative, pTicks, pWait, pMessages
   if pFrom is empty then put the loc of pObj into pFrom
   put pFrom into tPath
   repeat for each line tPoint in pTo
@@ -20,25 +21,72 @@ on xtMove pObj, pFrom, pTo, pRelative, pTicks, pWait
   end repeat
   put xtMovePathLength(tPath) into tLength
   if pTicks is empty then put tLength / 200 * 60 into pTicks
-  -- One step every two ticks: about thirty a second.
+  -- A new move of an object replaces one it is making.
+  xtStopMoving pObj
+  if not pWait then
+    -- Without waiting (MOV-2): one step at a time, each a message that
+    -- sends the next, so the queue holds one per moving object, and each
+    -- step's place comes from the clock, so a busy screen can't slow the
+    -- move down. moveStopped tells the object it has arrived.
+    set the loc of pObj to line 1 of tPath
+    send "xtMoveStep" && the milliseconds & "," & round(pTicks * 1000 / 60) & "," & xtMovePacked(tPath) to pObj in 2 ticks
+    exit xtMove
+  end if
+  -- One step every two ticks: about thirty a second. Other messages are
+  -- handled meanwhile, unless `without messages` (MOV-2, CTL-14).
   put max(1, round(pTicks / 2)) into tSteps
   if pTicks <= 0 or tLength = 0 then put 1 into tSteps
   repeat with i = 1 to tSteps
     put xtMovePointAt(tPath, tLength * i / tSteps) into tLoc
-    if pWait then
-      if i > 1 then wait pTicks / tSteps ticks
-      set the loc of pObj to tLoc
-    else
-      -- Without waiting: each step is a message sent later (TMR-1).
-      send "xtMoveTo" && tLoc to pObj in round(pTicks * (i - 1) / tSteps) ticks
+    if i > 1 then
+      if pMessages is false then
+        wait pTicks / tSteps ticks
+      else
+        wait pTicks / tSteps ticks with messages
+      end if
     end if
+    set the loc of pObj to tLoc
   end repeat
 end xtMove
 
--- One step of a move without waiting: the object is the target.
-on xtMoveTo pX, pY
-  set the loc of the target to round(pX) & "," & round(pY)
-end xtMoveTo
+-- One step of a move without waiting (MOV-2): the object is the target.
+-- pStart is when it began (the milliseconds), pMs how long it takes, and
+-- pPath its points packed as x:y;x:y, without commas, as a message's
+-- arguments are split at them.
+on xtMoveStep pStart, pMs, pPath
+  put xtMoveUnpacked(pPath) into tPath
+  put the milliseconds - pStart into tDone
+  if pMs <= 0 or tDone >= pMs then
+    set the loc of the target to line -1 of tPath
+    dispatch "moveStopped" to the target
+  else
+    set the loc of the target to xtMovePointAt(tPath, xtMovePathLength(tPath) * tDone / pMs)
+    send "xtMoveStep" && pStart & "," & pMs & "," & pPath to the target in 2 ticks
+  end if
+end xtMoveStep
+
+-- `stop moving <object>` (MOV-2): it stays where it is, and gets no
+-- moveStopped, as in OpenXTalk.
+on xtStopMoving pObj
+  put the long id of pObj into tId
+  repeat for each line tLine in the pendingMessages
+    if item 3 of tLine is "xtMoveStep" then
+      if the long id of (item 4 to -1 of tLine) is tId then cancel item 1 of tLine
+    end if
+  end repeat
+end xtStopMoving
+
+function xtMovePacked pPath
+  replace "," with ":" in pPath
+  replace return with ";" in pPath
+  return pPath
+end xtMovePacked
+
+function xtMoveUnpacked pPath
+  replace ";" with return in pPath
+  replace ":" with "," in pPath
+  return pPath
+end xtMoveUnpacked
 
 function xtMovePathLength pPath
   put 0 into tLength

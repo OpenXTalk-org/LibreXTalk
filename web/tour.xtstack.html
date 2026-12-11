@@ -95,7 +95,14 @@ on mouseUp
       play stop
       break
     case "Move"
-      move graphic "Ball" to the points of graphic "Path" in 2 seconds
+      -- Without waiting, the script goes on at once: the ball moves by
+      -- itself, and moveStopped (below) says when it has arrived.
+      put "Moving..." into field "Motion status"
+      move graphic "Ball" to the points of graphic "Path" in 3 seconds without waiting
+      break
+    case "Stop moving"
+      stop moving graphic "Ball"
+      put "Stopped at" && the loc of graphic "Ball" into field "Motion status"
       break
     case "Sides"
       put the polySides of graphic "Shape" + 1 into tSides
@@ -167,6 +174,13 @@ on mouseUp
       break
   end switch
 end mouseUp
+
+-- Sent to the ball when a move without waiting brings it to the end.
+on moveStopped
+  if the short name of the target is "Ball" then
+    put "Arrived at" && the loc of the target into field "Motion status"
+  end if
+end moveStopped
 
 -- The piano's keys are named for their notes, as in "key c#4".
 on mouseDown
@@ -347,14 +361,16 @@ end lookSystem
   </xt-card>
   <xt-card id="84" xt-background="1" name="Motion">
     <xt-field id="85" name="About motion" locktext="true" rect="16,12,484,38">
-      <p>move follows a path, graphics are shapes, and select marks objects.</p>
+      <p>move follows a path without waiting, and moveStopped says when it arrives. Graphics are shapes, and select marks objects.</p>
     </xt-field>
     <xt-graphic id="86" name="Path" points="40,200&#10;110,80&#10;190,190&#10;270,80&#10;330,180" forecolor="#2f6fde" rect="40,80,330,200" xt-style="curve"></xt-graphic>
     <xt-graphic id="87" name="Ball" backcolor="#e94b3c" rect="28,188,52,212" xt-style="oval"></xt-graphic>
     <xt-graphic id="88" name="Shape" backcolor="#2ecc71" polysides="5" rect="370,80,470,180" xt-style="regular"></xt-graphic>
-    <xt-button id="89" name="Move" label="Follow the path" rect="16,220,156,248"></xt-button>
-    <xt-button id="90" name="Select" label="Select the objects" rect="162,220,322,248"></xt-button>
-    <xt-button id="91" name="Sides" label="Add a side" rect="328,220,484,248"></xt-button>
+    <xt-button id="89" name="Move" label="Follow the path" rect="16,220,128,248"></xt-button>
+    <xt-button id="92" name="Stop moving" label="Stop" rect="134,220,246,248"></xt-button>
+    <xt-button id="90" name="Select" label="Select objects" rect="252,220,364,248"></xt-button>
+    <xt-button id="91" name="Sides" label="Add a side" rect="370,220,484,248"></xt-button>
+    <xt-field id="93" name="Motion status" locktext="true" rect="122,258,378,284"></xt-field>
   </xt-card>
   <xt-card id="100" xt-background="1" name="Pictures">
     <xt-field id="101" name="About pictures" locktext="true" rect="16,12,484,52">

@@ -1782,6 +1782,58 @@ put the loc of button \"b\"";
 }
 
 #[test]
+fn move_without_waiting_ends_with_move_stopped() {
+    // MOV-2 (observed in OXT-Beyond 9.7.1, 2026-12-11): the script goes on
+    // at once, the object is among the movingControls, steps run during
+    // `wait ... with messages`, and moveStopped comes when it arrives.
+    let src = "create button \"M\"
+set the rect of button \"M\" to 10,10,50,30
+set the script of button \"M\" to \"on moveStopped\" & return & \"put \" & quote & \"stopped \" & quote & \" & the loc of me\" & return & \"end moveStopped\"
+move button \"M\" to 200,20 in 20 ticks without waiting
+put the loc of button \"M\"
+put the movingControls is the long id of button \"M\"
+wait 40 ticks with messages
+put the loc of button \"M\" && \"[\" & the movingControls & \"]\"";
+    assert_eq!(
+        run(src),
+        vec!["30,20", "true", "stopped 200,20", "200,20 []"]
+    );
+}
+
+#[test]
+fn stop_moving_leaves_an_object_where_it_is() {
+    // MOV-2: no moveStopped after `stop moving`, as in OpenXTalk; a waiting
+    // move sends none either.
+    let src = "create button \"M\"
+set the rect of button \"M\" to 10,10,50,30
+set the script of button \"M\" to \"on moveStopped\" & return & \"put \" & quote & \"stopped\" & quote & return & \"end moveStopped\"
+move button \"M\" to 300,20 in 60 ticks without waiting
+wait 10 ticks with messages
+stop moving button \"M\"
+put (the loc of button \"M\" is not \"300,20\") && \"[\" & the movingControls & \"]\"
+wait 10 ticks with messages
+move button \"M\" to 10,20 in 5 ticks
+put the loc of button \"M\"";
+    assert_eq!(run(src), vec!["true []", "10,20"]);
+}
+
+#[test]
+fn a_waiting_move_handles_messages_unless_told_not_to() {
+    // MOV-2: during a move that waits, messages sent `in` some time run,
+    // unless `without messages`.
+    let src = "create button \"M\"
+set the rect of button \"M\" to 10,10,50,30
+set the script of button \"M\" to \"on ping\" & return & \"put \" & quote & \"ping\" & quote & return & \"end ping\"
+send \"ping\" to button \"M\" in 2 ticks
+move button \"M\" to 100,20 in 20 ticks
+put \"moved\"
+send \"ping\" to button \"M\" in 2 ticks
+move button \"M\" to 10,20 in 20 ticks without messages
+put \"moved again\"";
+    assert_eq!(run(src), vec!["ping", "moved", "moved again", "ping"]);
+}
+
+#[test]
 fn lock_messages_stops_system_messages() {
     // LCK-1: while messages are locked, `go` sends no closeCard or
     // openCard; `send` still delivers; unlocking or the script's end
