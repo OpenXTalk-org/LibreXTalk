@@ -179,6 +179,9 @@ pub enum Op {
     GoTo,
     /// Pop a reference and a message name, and send the message.
     Send,
+    /// Pop a reference (empty for `me`) and a message; run its handler in
+    /// that object, as the caller's (CAL-1).
+    CallHandler,
     /// Pop the object (if any) and the code; run JavaScript (JS-1).
     DoJavaScript {
         in_object: bool,
@@ -1164,6 +1167,16 @@ impl Compiler {
                         self.emit(Op::SendLater(*unit));
                     }
                 }
+            }
+            StmtKind::CallHandler { message, target } => {
+                self.expr(message);
+                match target {
+                    Some(spec) => self.obj_spec(spec),
+                    None => {
+                        self.emit(Op::Push(String::new()));
+                    }
+                }
+                self.emit(Op::CallHandler);
             }
             StmtKind::Group(objects) => {
                 for object in objects {
