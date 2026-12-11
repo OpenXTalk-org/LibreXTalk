@@ -75,3 +75,13 @@ The entries were read through OXT-Beyond's dictionary lookup, and the behavior w
   - say that `pict` now means an image holding a drawing;
   - move the note out of "Returns";
   - add the missing spaces.
+
+## is strictly (operator)
+
+- **Says, in an example:** `1 + 200 is strictly an integer` evaluates to true.
+- **Observed (2026-12-11):** every arithmetic result is strictly a real, never an integer. `(1 + 200) is strictly an integer` is false and `(1 + 200) is strictly a real` is true. Written without parentheses, the comparison binds first, so the example doesn't read as intended either.
+- **It also says** an integer is "a number with no fractional part" and a real "a number with a fractional part". In practice the kind depends on how the value was made, not on its digits: `trunc(5.5)` is a real, and `the length of "abc"` is an integer.
+- **Suggested fix:**
+  - use an example that really is an integer, such as `the length of "abc" is strictly an integer`;
+  - say that arithmetic gives reals;
+  - say that a number written in a script is a string.

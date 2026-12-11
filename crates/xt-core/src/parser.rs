@@ -4015,6 +4015,10 @@ impl Parser {
     /// parenthesized expression. None (position unspecified) if the
     /// arguments aren't written that way.
     fn parse_space_args(&mut self, closer: Option<&str>) -> Option<Vec<Expr>> {
+        // `f(not tDone)` is one argument: `not` there is the operator.
+        if self.is_word("not") && self.starts_operand(1) {
+            return None;
+        }
         let mut args = Vec::new();
         let first = self.parse_primary().ok()?;
         if self.args_done(closer) || !self.starts_plain_operand(0) || self.operator_at(0) {
@@ -4045,13 +4049,16 @@ impl Parser {
             return Ok(args);
         }
 
-        // Try the space style first.
+        // Try the space style first, unless `as a <kind>` (TYP-4) is among
+        // the arguments: `f("5" as a number)` is one argument, not four.
         let start = self.pos;
-        self.space_args += 1;
-        let attempt = self.parse_space_args(closer);
-        self.space_args -= 1;
-        if let Some(args) = attempt {
-            return Ok(args);
+        if !self.as_kind_before(closer) {
+            self.space_args += 1;
+            let attempt = self.parse_space_args(closer);
+            self.space_args -= 1;
+            if let Some(args) = attempt {
+                return Ok(args);
+            }
         }
         self.pos = start;
 
@@ -4183,6 +4190,15 @@ impl Parser {
                     };
                     continue;
                 }
+                if let Some((kind, negate, width)) = self.is_strictly_at() {
+                    self.pos += width;
+                    left = Expr::IsStrictly {
+                        value: Box::new(left),
+                        kind,
+                        negate,
+                    };
+                    continue;
+                }
                 if let Some((check, negate, width)) = self.is_a_type_at() {
                     self.pos += width;
                     left = Expr::IsType {
@@ -4242,7 +4258,91 @@ impl Parser {
             self.pos += 1;
             return Ok(Expr::Not(Box::new(self.parse_unary()?)));
         }
-        self.parse_primary()
+        let mut value = self.parse_primary()?;
+        // `x as an integer` (TYP-4) takes the value just before it, as a
+        // function takes its parameter: `1 + 2 as a string` converts the 2.
+        // Only with `a`/`an` and a kind next, so `go stack "x" as palette`
+        // and `save stack "x" as tPath` keep their meaning.
+        while let Some((kind, width)) = self.as_kind_at() {
+            self.pos += width;
+            value = Expr::As {
+                value: Box::new(value),
+                kind,
+            };
+        }
+        Ok(value)
+    }
+
+    /// Is there an `as a|an <kind>` (TYP-4) before the arguments end, at
+    /// the arguments' own depth of parentheses?
+    fn as_kind_before(&mut self, closer: Option<&str>) -> bool {
+        let start = self.pos;
+        let mut depth = 0usize;
+        let mut found = false;
+        while let Some(tok) = self.peek() {
+            match &tok.kind {
+                TokenKind::Op(o) if o == "(" || o == "[" => depth += 1,
+                TokenKind::Op(o) if (o == ")" || o == "]") && depth > 0 => depth -= 1,
+                TokenKind::Op(o) if depth == 0 && closer == Some(o.as_str()) => break,
+                TokenKind::Newline => break,
+                _ => {}
+            }
+            if depth == 0 && self.as_kind_at().is_some() {
+                found = true;
+                break;
+            }
+            self.pos += 1;
+        }
+        self.pos = start;
+        found
+    }
+
+    /// At `as a|an <kind>` (TYP-4)? The kind and how many tokens it takes.
+    fn as_kind_at(&self) -> Option<(ValueKind, usize)> {
+        if !self.is_word("as") || !(self.is_word_at(1, "a") || self.is_word_at(1, "an")) {
+            return None;
+        }
+        let kind = match self.word_at(2)?.to_lowercase().as_str() {
+            "array" => ValueKind::Array,
+            "name" | "string" => ValueKind::String,
+            "binary" if self.is_word_at(3, "string") => return Some((ValueKind::BinaryString, 4)),
+            "number" => ValueKind::Number,
+            "integer" => ValueKind::Integer,
+            "boolean" => ValueKind::Boolean,
+            _ => return None,
+        };
+        Some((kind, 3))
+    }
+
+    /// At `is [not] strictly <kind>` (TYP-3)? The kind, whether it is
+    /// negated, and how many tokens it takes: `nothing` has no article.
+    fn is_strictly_at(&self) -> Option<(ValueKind, bool, usize)> {
+        if !self.is_word("is") {
+            return None;
+        }
+        let negate = self.is_word_at(1, "not");
+        let at = if negate { 2 } else { 1 };
+        if !self.is_word_at(at, "strictly") {
+            return None;
+        }
+        if self.is_word_at(at + 1, "nothing") {
+            return Some((ValueKind::Nothing, negate, at + 2));
+        }
+        if !(self.is_word_at(at + 1, "a") || self.is_word_at(at + 1, "an")) {
+            return None;
+        }
+        let kind = match self.word_at(at + 2)?.to_lowercase().as_str() {
+            "boolean" => ValueKind::Boolean,
+            "integer" => ValueKind::Integer,
+            "real" => ValueKind::Real,
+            "string" => ValueKind::String,
+            "array" => ValueKind::Array,
+            "binary" if self.is_word_at(at + 3, "string") => {
+                return Some((ValueKind::BinaryString, negate, at + 4));
+            }
+            _ => return None,
+        };
+        Some((kind, negate, at + 3))
     }
 
     fn parse_primary(&mut self) -> Result<Expr, XtError> {

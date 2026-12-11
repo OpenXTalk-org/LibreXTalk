@@ -20,7 +20,7 @@ use crate::ast::PartDefAst;
 use crate::ast::{
     function_key, handler_key, BinOp, ChunkKind, ClipKind, DialogForm, EachWhat, Expr, FindMode,
     ItemProp, ObjKind, Ordinal, Placement, PropHandler, SortType, Stmt, StmtKind, TypeCheck,
-    WaitUnit,
+    ValueKind, WaitUnit,
 };
 pub use crate::ast::{CountUnit, LaunchKind, OpenMode};
 use crate::builtins;
@@ -36,7 +36,7 @@ use crate::objects::{kind_name, kind_of_word, ObjId, PartDef, PartNode, World};
 use crate::parser::{default_plural, parse_script_with};
 use crate::shell;
 use crate::theme::Look;
-use crate::value::{Array, Value};
+use crate::value::{Array, Kind, Value};
 pub use edit::EditEvent;
 pub use paint::PreviewFrame;
 
@@ -1697,6 +1697,7 @@ impl Interpreter {
         }
         match op {
             Op::Push(s) => self.push(s),
+            Op::PushNothing => self.push(Value::nothing()),
             Op::Load(name) => {
                 // The whole value, so an array survives `put a into b`.
                 let v = self.read_value(&name);
@@ -2493,7 +2494,7 @@ impl Interpreter {
             Op::Count(kind) => {
                 let text = self.pop()?;
                 let n = chunk::count(&text, kind, self.delims());
-                self.push(n.to_string());
+                self.push(Value::typed(n.to_string(), Kind::Integer));
             }
             Op::PutChunk {
                 name,
@@ -2710,7 +2711,7 @@ impl Interpreter {
             Op::ElementCount => {
                 let value = self.pop_value()?;
                 let n = value.as_array().map_or(0, |a| a.len());
-                self.push(n.to_string());
+                self.push(Value::typed(n.to_string(), Kind::Integer));
             }
             Op::PathScript { front, insert } => {
                 let text = self.pop()?;
@@ -2952,7 +2953,7 @@ impl Interpreter {
                 let path = self.resolve_path(&path, host);
                 self.require_url("file", &path, host)?;
                 let exists = host.path_exists(&path, folder);
-                self.push(bool_str(exists != negate));
+                self.push(boolean(exists != negate));
             }
             Op::Within { negate } => {
                 let rect = self.pop()?;
@@ -2973,7 +2974,7 @@ impl Interpreter {
                 let (p, r) = (nums(&point, 2)?, nums(&rect, 4)?);
                 // Left and top edges are in, right and bottom out.
                 let inside = p[0] >= r[0] && p[0] < r[2] && p[1] >= r[1] && p[1] < r[3];
-                self.push(bool_str(inside != negate));
+                self.push(boolean(inside != negate));
             }
             Op::Among { kind, negate } => {
                 let haystack = self.pop()?;
@@ -2993,13 +2994,13 @@ impl Interpreter {
                         .any(|p| is(p)),
                     _ => haystack.chars().any(|c| is(&c.to_string())),
                 };
-                self.push(bool_str(found != negate));
+                self.push(boolean(found != negate));
             }
             Op::Probe(on) => self.probing = on,
             Op::Exists { negate } => {
                 let text = self.pop()?;
                 let found = !text.is_empty() && self.world.lookup_ref(&text).is_ok();
-                self.push((found != negate).to_string());
+                self.push(boolean(found != negate));
             }
             Op::ReadUrl => {
                 let url = self.pop()?;
@@ -3147,11 +3148,19 @@ impl Interpreter {
             }
             Op::IsType { check, negate } => {
                 let value = self.pop()?;
-                self.push(bool_text(passes_type(check, &value) != negate));
+                self.push(boolean(passes_type(check, &value) != negate));
+            }
+            Op::IsStrictly { kind, negate } => {
+                let value = self.pop_value()?;
+                self.push(boolean(is_strictly(&value, kind) != negate));
+            }
+            Op::As(kind) => {
+                let value = self.pop_value()?;
+                self.push(convert_as(value, kind)?);
             }
             Op::IsArray { negate } => {
                 let value = self.pop_value()?;
-                self.push(bool_text(value.is_array() != negate));
+                self.push(boolean(value.is_array() != negate));
             }
             Op::EachStart {
                 array,
@@ -3215,7 +3224,8 @@ impl Interpreter {
                 self.global_names
                     .entry(key.clone())
                     .or_insert_with(|| name.to_string());
-                self.globals.entry(key).or_default();
+                // Never set: strictly nothing (TYP-3).
+                self.globals.entry(key).or_insert_with(Value::nothing);
             }
             Op::DeleteChunk { name, steps } => {
                 let mut selectors = Vec::with_capacity(steps.len());
@@ -3903,7 +3913,7 @@ impl Interpreter {
                     }
                     list.len()
                 };
-                self.push(n.to_string());
+                self.push(Value::typed(n.to_string(), Kind::Integer));
             }
             Op::CreateObj {
                 kind,
@@ -4507,12 +4517,12 @@ impl Interpreter {
                     );
                 }
                 let n = to_number(&v)?;
-                self.push(format_number(-n));
+                self.push(Value::typed(format_number(-n), Kind::Real));
             }
             Op::Not => {
                 let v = self.pop()?;
                 let b = to_bool(&v)?;
-                self.push(bool_str(!b));
+                self.push(boolean(!b));
             }
             Op::Bin(op) => {
                 let mut right = self.pop()?;
@@ -4533,7 +4543,12 @@ impl Interpreter {
                 }
                 let frame = self.frame_mut();
                 let v = binary(op, &left, &right, &frame.number_format, frame.text_rules)?;
-                self.push(v);
+                // How the result was made, for `is strictly` (TYP-3).
+                self.push(match op {
+                    BinOp::Concat | BinOp::ConcatSpace => Value::from(v),
+                    op if is_arithmetic(op) => Value::typed(v, Kind::Real),
+                    _ => Value::typed(v, Kind::Boolean),
+                });
             }
             Op::Message => {
                 let v = self.pop()?;
@@ -4986,7 +5001,10 @@ impl Interpreter {
                         text_rules,
                     };
                     let value = builtins::call(name, &args, &ctx)?;
-                    self.push(value);
+                    match builtins::kind(name) {
+                        Some(kind) => self.push(Value::typed(value, kind)),
+                        None => self.push(value),
+                    }
                     return Ok(());
                 }
                 // A handler of the other kind is probably what was meant.
@@ -6957,7 +6975,7 @@ impl Interpreter {
     /// quietly turned into empty text, which would wipe the script.
     fn set_script_value(&mut self, id: ObjId, value: &Value) -> Result<(), XtError> {
         match value {
-            Value::Text(text) => self.set_script(id, text),
+            Value::Text(text) | Value::Typed(text, _) => self.set_script(id, text),
             Value::Array(_) => Err(XtError::new(
                 "The script of an object must be plain text, not an array",
             )),
@@ -10071,6 +10089,10 @@ impl Interpreter {
     fn read_value(&self, name: &str) -> Value {
         let value = constant(name);
         if let Some(c) = value.clone().filter(|_| !gives_way(name)) {
+            // `true` and `false` are strictly booleans (TYP-3).
+            if matches!(c.as_str(), "true" | "false") {
+                return Value::typed(c, Kind::Boolean);
+            }
             return Value::Text(c);
         }
         // A constant that gives way to a variable (TBL-12) is read only
@@ -10281,8 +10303,9 @@ fn binary_function(name: &str, args: &[Value]) -> Result<Option<Value>, XtError>
         }
         "bytetonum" => {
             want(1)?;
+            // Strictly an integer, as in OpenXTalk (TYP-3).
             match args[0].bytes().first() {
-                Some(b) => Value::from(b.to_string()),
+                Some(b) => Value::typed(b.to_string(), Kind::Integer),
                 None => Value::default(),
             }
         }
@@ -10502,7 +10525,7 @@ fn texts(values: &[Value]) -> Vec<String> {
 /// A value as `:vars` shows it: the text, or a note that it is an array.
 fn describe_value(value: &Value) -> String {
     match value {
-        Value::Text(text) => text.clone(),
+        Value::Text(text) | Value::Typed(text, _) => text.clone(),
         Value::Array(array) => format!("(an array of {} entries)", array.len()),
         Value::Data(data) => format!("(binary data, {} bytes)", data.as_bytes().len()),
     }
@@ -10824,6 +10847,74 @@ fn matches_at(text: &[char], at: usize, len: usize, mode: FindMode) -> bool {
 /// integer a number with no fraction (`3.0` is one); a point two integers
 /// and a rect four, separated by commas; a boolean `true` or `false`; a
 /// color any form `color.rs` reads.
+/// `x is strictly <kind>` (TYP-3): how the value was made, not what it
+/// reads as. Plain text, even `5` or empty, is a string.
+fn is_strictly(value: &Value, kind: ValueKind) -> bool {
+    match (kind, value) {
+        (ValueKind::Array, Value::Array(_)) => true,
+        (ValueKind::BinaryString, Value::Data(_)) => true,
+        (ValueKind::String, Value::Text(_)) => true,
+        (ValueKind::Nothing, v) => v.kind() == Some(Kind::Nothing),
+        (ValueKind::Boolean, v) => v.kind() == Some(Kind::Boolean),
+        (ValueKind::Integer, v) => v.kind() == Some(Kind::Integer),
+        (ValueKind::Real | ValueKind::Number, v) => v.kind() == Some(Kind::Real),
+        _ => false,
+    }
+}
+
+/// `x as <kind>` (TYP-4), as OXT-Beyond 9.7.1 converts (observed
+/// 2026-12-11): the value made that kind, or an error if it can't be.
+fn convert_as(value: Value, kind: ValueKind) -> Result<Value, XtError> {
+    let has_elements = value.as_array().is_some_and(|a| !a.is_empty());
+    match kind {
+        ValueKind::Array => match value {
+            Value::Array(_) => Ok(value),
+            v if v.text().is_empty() && !v.is_data() => Ok(Value::from(Array::new())),
+            v => Err(XtError::new(format!("\"{}\" can't be an array", v.text()))),
+        },
+        ValueKind::String | ValueKind::BinaryString if has_elements => {
+            Err(XtError::new("An array with elements can't be text"))
+        }
+        ValueKind::String => Ok(Value::from(value.into_text())),
+        ValueKind::BinaryString => match value {
+            Value::Data(_) => Ok(value),
+            v => Ok(Value::from(crate::value::text_bytes(v.text()).into_owned())),
+        },
+        ValueKind::Number | ValueKind::Real => {
+            let text = value.text().trim();
+            // Empty counts as 0, as in arithmetic (OPR-7).
+            let n = if text.is_empty() {
+                0.0
+            } else {
+                parse_num(text)
+                    .ok_or_else(|| XtError::new(format!("\"{text}\" can't be a number")))?
+            };
+            Ok(Value::typed(format_number(n), Kind::Real))
+        }
+        ValueKind::Integer => {
+            let text = value.text().trim();
+            let whole = parse_num(text).filter(|n| n.fract() == 0.0 && n.abs() <= 2147483647.0);
+            match whole {
+                Some(n) => Ok(Value::typed((n as i64).to_string(), Kind::Integer)),
+                None => Err(XtError::new(format!(
+                    "\"{text}\" can't be an integer: it must be a whole number up to 2147483647 either way"
+                ))),
+            }
+        }
+        ValueKind::Boolean => match value.text().trim().to_lowercase().as_str() {
+            "true" => Ok(boolean(true)),
+            "false" => Ok(boolean(false)),
+            text => Err(XtError::new(format!("\"{text}\" can't be a boolean"))),
+        },
+        ValueKind::Nothing => Ok(Value::nothing()),
+    }
+}
+
+/// `true` or `false` as a comparison gives it: strictly a boolean (TYP-3).
+fn boolean(b: bool) -> Value {
+    Value::typed(bool_str(b), Kind::Boolean)
+}
+
 fn passes_type(check: TypeCheck, text: &str) -> bool {
     let integer = |s: &str| parse_num(s).is_some_and(|n| n.fract() == 0.0);
     let integers = |n: usize| {
@@ -10842,7 +10933,7 @@ fn passes_type(check: TypeCheck, text: &str) -> bool {
     }
 }
 
-fn parse_num(s: &str) -> Option<f64> {
+pub(crate) fn parse_num(s: &str) -> Option<f64> {
     let s = s.trim();
     // Hexadecimal, `0x1F` or `-0x10` (VAL-16), as OpenXTalk reads it.
     let (sign, unsigned) = match s.strip_prefix('-') {

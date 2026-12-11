@@ -17,11 +17,42 @@ use std::collections::BTreeMap;
 use std::rc::Rc;
 
 /// A value: text, an array, or binary data (BIN-1).
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone)]
 pub enum Value {
     Text(String),
     Array(Rc<Array>),
     Data(Rc<Bytes>),
+    /// Text that remembers how it was made (TYP-3): what `is strictly`
+    /// asks. Everywhere else it is plain text.
+    Typed(String, Kind),
+}
+
+/// How a value was made, as `is strictly` sees it (TYP-3), as OpenXTalk
+/// tags its values (observed in OXT-Beyond 9.7.1, 2026-12-11). Plain text,
+/// even `5`, is a string; arrays and binary data are their own variants.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    /// A variable never set, or a handler that returned nothing.
+    Nothing,
+    /// `true`, `false`, and what comparisons and `and`/`or`/`not` give.
+    Boolean,
+    /// Counts and positions: `the length`, `the number of`, `offset`.
+    Integer,
+    /// Arithmetic and the math functions, even `2 + 3`.
+    Real,
+}
+
+/// Values are equal when they read the same: how a value was made doesn't
+/// matter here, only to `is strictly`.
+impl PartialEq for Value {
+    fn eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Value::Array(a), Value::Array(b)) => a == b,
+            (Value::Data(a), Value::Data(b)) => a == b,
+            (Value::Array(_) | Value::Data(_), _) | (_, Value::Array(_) | Value::Data(_)) => false,
+            _ => self.text() == other.text(),
+        }
+    }
 }
 
 /// Binary data: bytes (BIN-1). Used where text is expected, each byte is
@@ -112,7 +143,7 @@ impl Value {
     /// in LiveCode (VAL-12): `put tArray & "x"` shows `x`.
     pub fn text(&self) -> &str {
         match self {
-            Value::Text(text) => text,
+            Value::Text(text) | Value::Typed(text, _) => text,
             Value::Array(_) => "",
             Value::Data(data) => data.text(),
         }
@@ -121,7 +152,7 @@ impl Value {
     /// Like `text`, but takes the value and so can avoid a copy.
     pub fn into_text(self) -> String {
         match self {
-            Value::Text(text) => text,
+            Value::Text(text) | Value::Typed(text, _) => text,
             Value::Array(_) => String::new(),
             Value::Data(data) => data.text().to_string(),
         }
@@ -136,7 +167,7 @@ impl Value {
     pub fn bytes(&self) -> Cow<'_, [u8]> {
         match self {
             Value::Data(data) => Cow::Borrowed(data.as_bytes()),
-            Value::Text(text) => text_bytes(text),
+            Value::Text(text) | Value::Typed(text, _) => text_bytes(text),
             Value::Array(_) => Cow::Borrowed(&[]),
         }
     }
@@ -149,7 +180,25 @@ impl Value {
     pub fn as_array(&self) -> Option<&Array> {
         match self {
             Value::Array(array) => Some(array),
-            Value::Text(_) | Value::Data(_) => None,
+            Value::Text(_) | Value::Data(_) | Value::Typed(..) => None,
+        }
+    }
+
+    /// Text made a particular way (TYP-3).
+    pub fn typed(text: impl Into<String>, kind: Kind) -> Value {
+        Value::Typed(text.into(), kind)
+    }
+
+    /// A variable never set, or a handler's missing return value.
+    pub fn nothing() -> Value {
+        Value::Typed(String::new(), Kind::Nothing)
+    }
+
+    /// How it was made, for `is strictly` (TYP-3): `None` for plain text.
+    pub fn kind(&self) -> Option<Kind> {
+        match self {
+            Value::Typed(_, kind) => Some(*kind),
+            _ => None,
         }
     }
 }
