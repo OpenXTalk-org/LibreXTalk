@@ -457,6 +457,9 @@ function applyColors(d, part) {
       {
         const width = Number(props.borderwidth);
         if (Number.isFinite(width) && width > 0) d.style.border = `${width}px solid ${c.bordercolor}`;
+        // A see-through group takes no clicks in its empty space: they go
+        // to what is beneath, as in OpenXTalk (GRP-3).
+        d.clear = !props.backcolor && !(Number.isFinite(width) && width > 0);
       }
       break;
   }
@@ -2349,12 +2352,17 @@ function mouseMessages(el, ref, events) {
     const [x, y] = cardPoint(el, e);
     events.pointer(x, y, true, true, { ...screenPoint(el, e), over: ref });
     events.send(ref, "mouseDown");
+    // mouseStillDown only for a script that hears it (EVT-12): otherwise
+    // no timer at all while the button is held.
     let busy = false;
-    const timer = setInterval(() => {
-      if (busy) return;
-      busy = true;
-      Promise.resolve(events.send(ref, "mouseStillDown")).finally(() => (busy = false));
-    }, 100);
+    const stillHeard = events.heard?.(ref, "mouseStillDown") ?? true;
+    const timer = stillHeard
+      ? setInterval(() => {
+          if (busy) return;
+          busy = true;
+          Promise.resolve(events.send(ref, "mouseStillDown")).finally(() => (busy = false));
+        }, 100)
+      : null;
     const done = (up) => {
       clearInterval(timer);
       // A redraw may have replaced the element: measure the one shown now.
@@ -3376,6 +3384,7 @@ function build(doc, d, events) {
       el.addEventListener("click", () => events.send(d.ref, "mouseUp"));
       break;
     case "group":
+      if (d.clear) el.classList.add("xt-group-clear");
       for (const child of d.children) el.append(build(doc, child, events));
       el.addEventListener("click", (e) => {
         if (e.target === el) events.send(d.ref, "mouseUp");

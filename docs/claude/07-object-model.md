@@ -178,6 +178,9 @@
   A card copied within its stack shows the same shared groups; in another stack it gets copies of them.
   The clipboard is the engine's own and holds objects or text (CPY-4, 2026-12-05): `put x into the clipboard` (from HyperCard stacks, `before` and `after` too) and LiveCode's `the clipboardData["text"]` set its text, `the clipboard` then gives `text`, and copying objects replaces it; `Host::copy_text` hands the text to the host, which on the web page writes it to the system's clipboard where the browser allows. Reading the system's clipboard is not built yet.
   Assumed, not observed in OpenXTalk: where a cloned card goes, and that `group` and `ungroup` without an object select the result.
+- **A see-through group's empty space lets clicks through (GRP-3, 2026-12-11; observed in OXT-Beyond 9.7.1 with `click at` the same day):** a group with no backColor and no border takes no clicks where none of its parts are; they go to the part or card beneath, though the group is above it.
+  Found when the Tools palette's group of Graphics swatches, spanning the Controls section between its swatches, took the Button tool's clicks.
+  OXT-Beyond let the click through an opaque group as well; libreXTalk's page keeps an opaque or bordered group's clicks, as it visibly covers what is beneath.
 - **Geometry, our own format (maintainer, 2026-12-04; planned):** libreXTalk will have one geometry property of its own, free to go beyond OpenXTalk's.
   Importing a stack turns `cREVGeometry` into it, and a later exporter for OpenXTalk, LiveCode, and Revolution turns what they can express back, with a note for what they can't.
   Scripts that read or set `cREVGeometry` must still work, and settings ours doesn't know are kept for the way back.

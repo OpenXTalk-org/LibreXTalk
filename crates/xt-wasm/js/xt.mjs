@@ -277,6 +277,14 @@ export class XtEngine {
   }
 
   /**
+   * Would anything hear `message` sent to `ref` (EVT-12): a handler on its
+   * message path, or edit mode taking it. Runs nothing.
+   */
+  heard(ref, message) {
+    return this.#call("xt_heard", JSON.stringify({ ref, message })).heard === true;
+  }
+
+  /**
    * What a paint stroke so far paints (PNT-15), while the mouse is down:
    * `points` is "x,y x,y ..." on the card. Changes nothing. Answers null
    * when nothing would be painted, else { image (its reference, or "" for

@@ -217,6 +217,10 @@ label.xt-button { display: flex; align-items: center; gap: 4px; }
 .xt-field::selection { background: var(--xt-selection, Highlight); }
 .xt-image:not(img) { border: 1px dashed #b8b8be; }
 .xt-group { border: 0; }
+/* GRP-3: a see-through group's empty space lets clicks through; its parts
+   still take theirs. */
+.xt-group-clear { pointer-events: none; }
+.xt-group-clear > * { pointer-events: auto; }
 .card-name { color: var(--muted); font-size: 13px; margin-left: 8px; font-weight: normal; text-transform: none; letter-spacing: 0; }
 
 dialog::backdrop { background: rgb(0 0 0 / .35); }

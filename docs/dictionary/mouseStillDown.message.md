@@ -4,7 +4,7 @@ type: message
 layer: object model, backend
 status: built
 synonyms:
-rules: EVT-1, EVT-3
+rules: EVT-1, EVT-3, EVT-12
 compat: HyperCard, LiveCode
 platforms: all
 ---
@@ -23,7 +23,7 @@ end mouseStillDown
 
 ## Description
 
-The web page sends it as the person uses the stack (CLAUDE.md 5.18). A script can send it too, with `send`.
+The web page sends it as the person uses the stack (CLAUDE.md 5.18). It is sent only when a handler on the message path takes it, so a stack that doesn't use it costs nothing (EVT-12). A script can send it too, with `send`.
 
 ## Examples
 

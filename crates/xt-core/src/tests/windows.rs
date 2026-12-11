@@ -1472,6 +1472,42 @@ fn a_key_event_says_whether_the_backend_should_type_it() {
 }
 
 #[test]
+fn a_backend_can_ask_whether_a_message_is_heard() {
+    // EVT-12: heard looks along the whole message path, a double message
+    // is heard when the plain one is, and nothing runs.
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    interp
+        .run_source(
+            "create button \"A\"
+create button \"B\"
+set the script of button \"A\" to \"on mouseEnter\" & return & \"put 1\" & return & \"end mouseEnter\"
+set the script of this stack to \"on mouseUp\" & return & \"put 2\" & return & \"end mouseUp\"
+put the long id of button \"A\"
+put the long id of button \"B\"",
+            &mut host,
+        )
+        .unwrap();
+    let (a, b) = (host.out[0].clone(), host.out[1].clone());
+    assert!(interp.heard(&a, "mouseEnter"));
+    assert!(!interp.heard(&b, "mouseEnter"), "only A's script has it");
+    assert!(
+        interp.heard(&b, "mouseUp"),
+        "the stack's script is on B's path"
+    );
+    assert!(
+        interp.heard(&b, "mouseDoubleUp"),
+        "a double-click comes as mouseUp"
+    );
+    assert!(!interp.heard(&b, "mouseStillDown"));
+    assert!(
+        interp.heard("button \"nothing\"", "mouseUp"),
+        "the send reports a bad reference"
+    );
+    assert_eq!(host.out.len(), 2, "nothing ran");
+}
+
+#[test]
 fn the_pointer_functions_report_what_the_backend_says() {
     let mut interp = Interpreter::new();
     let mut host = Capture::default();

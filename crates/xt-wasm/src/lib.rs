@@ -765,6 +765,20 @@ impl Engine {
         }
     }
 
+    /// Would anything hear a message (EVT-12): `{"ref", "message"}`.
+    /// Answers `{"heard": true}` or false. Runs nothing.
+    pub fn heard(&mut self, request: &str) -> String {
+        let result = parse_request(request).and_then(|r| {
+            Ok(self
+                .interp
+                .heard(&field(&r, "ref")?, &field(&r, "message")?))
+        });
+        match result {
+            Ok(heard) => self.answer("heard", Some(("heard", Json::Raw(heard.to_string())))),
+            Err(e) => self.error(&e),
+        }
+    }
+
     /// What a stroke so far paints (PNT-15): `{"ref", "points"}`, the card
     /// and the mouse's path "x,y x,y ...". Answers `{"frame": {"image",
     /// "rect", "width", "height", "changed"}}`, or no frame when nothing
@@ -1142,6 +1156,12 @@ pub extern "C" fn xt_input(len: u32) -> *mut u8 {
         m.input.resize(len as usize, 0);
         m.input.as_mut_ptr()
     })
+}
+
+/// Would anything hear a message (EVT-12): see `Engine::heard`.
+#[no_mangle]
+pub extern "C" fn xt_heard() -> i32 {
+    call(|engine, text| engine.heard(text))
 }
 
 /// A stroke so far, shown while the mouse is down (PNT-15): see

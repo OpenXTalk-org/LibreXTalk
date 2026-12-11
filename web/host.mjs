@@ -117,6 +117,11 @@ export class BrowserHost {
     return this.engine.editPreview(op, ref, data);
   }
 
+  /** Would anything hear a message (EVT-12): see XtEngine.heard. */
+  heard(ref, message) {
+    return this.engine.heard(ref, message);
+  }
+
   /** A paint stroke so far (PNT-15): see XtEngine.paintPreview. */
   paintPreview(ref, points) {
     return this.engine.paintPreview(ref, points);
