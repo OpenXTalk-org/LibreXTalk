@@ -162,7 +162,9 @@
   Also `format()` (FMT-1, `printf.rs`) and the `token` chunk (CHK-17).
 - **The default button (BTN-6, maintainer 2026-12-11: "they need some indicator that they are the default choice button, like a special outline around them").**
   A button whose style is `default`, or whose `default` property is true (OpenXTalk's, per its dictionary), is drawn with a 3-pixel rounded ring 2 pixels outside it, in its text color, as classic Mac OS drew one (`xt-default` in `screen.css`); an outline takes no room, so the rect is kept.
-  Not yet: Return sending `mouseUp` to it when no field has the focus, as OpenXTalk's dictionary describes.
+- **Return presses the default button (BTN-8, maintainer 2026-12-11: "make return key press the default button").**
+  `the defaultButton of <card>` (read only, as OpenXTalk's dictionary describes it): the long id of the card's button, its backgrounds' included, whose `default` is true or whose style is `default`; of several, the one whose default was set to true most recently (OpenXTalk's rule; `World::default_set`, not saved), else the first in layer order (the maintainer's suggestion); empty with none.
+  The standard library's `on returnKey` (`keys.xt`) sends it `mouseUp`, or passes with none; the page sends `returnKey` only when no field, dialog, or editor has the keyboard (KEY-2), so Return in a field still types.
 - **3D bevels (BTN-7, 2026-12-11, from a button the maintainer made in OXT-Beyond 9.7.1: style rectangle, threeD true, borderWidth 9).**
   A `rectangle` button whose `threeD` is true has its top and left edges in its topColor and its bottom and right edges in its bottomColor, `borderWidth` wide (2 unless set), with angled corners (CSS borders); pressed, the colors swap; `showBorder` false or a borderWidth of 0 shows none.
   Our threeD is false unless set, so new rectangle buttons stay flat as in HyperCard; OpenXTalk's is true unless set, so the importer writes `threed` true for a rectangle button whose flag 8 is on (fixture `button-style-rectangle`).

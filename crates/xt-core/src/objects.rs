@@ -141,6 +141,11 @@ pub struct World {
     /// relatives, made when a script first names one. They belong to no
     /// stack; `create` gives a new object what its template set.
     templates: HashMap<ObjKind, ObjId>,
+    /// When each button's default was last set to true (BTN-8): the one set
+    /// most recently is a card's defaultButton, as in OpenXTalk. Not saved:
+    /// a stack just opened goes by layer.
+    default_set: HashMap<ObjId, u64>,
+    default_seq: u64,
 }
 
 /// The kinds that have a template object (TPL-1), by the word after
@@ -1591,6 +1596,32 @@ impl World {
             }
         }
         out
+    }
+
+    /// A card's default button (BTN-8), the one Return presses: of its
+    /// buttons (its backgrounds' too) whose default is true or whose style
+    /// is default, the one whose default was set most recently, as in
+    /// OpenXTalk; otherwise the first in layer order.
+    pub fn default_button(&self, card: ObjId) -> Option<ObjId> {
+        let says = |o: &Object, key: &str, word: &str| {
+            o.props
+                .get(key)
+                .is_some_and(|v| v.text().trim().eq_ignore_ascii_case(word))
+        };
+        let is_default = |b: &ObjId| {
+            self.get(*b)
+                .is_some_and(|o| says(o, "default", "true") || says(o, "style", "default"))
+        };
+        let buttons: Vec<ObjId> = self
+            .controls(card, ObjKind::Button, None)
+            .into_iter()
+            .filter(is_default)
+            .collect();
+        let latest = buttons
+            .iter()
+            .filter_map(|b| self.default_set.get(b).map(|n| (*n, *b)))
+            .max_by_key(|(n, _)| *n);
+        latest.map(|(_, b)| b).or_else(|| buttons.first().copied())
     }
 
     /// What `background 1` counts in a stack: every group that isn't inside
@@ -3089,6 +3120,12 @@ impl World {
                 return Ok(self.files.get(&id).cloned().unwrap_or_default())
             }
             "mode" if obj.kind == ObjKind::Stack => return Ok(self.mode_of(id).to_string()),
+            "defaultbutton" if obj.kind == ObjKind::Card => {
+                return Ok(self
+                    .default_button(id)
+                    .and_then(|b| self.name_form(b, "long id"))
+                    .unwrap_or_default())
+            }
             // As OpenXTalk gives it (TBL-4): 4/3 of the textSize, rounded
             // down, unless a script set one.
             "textheight" if obj.kind == ObjKind::Field => {
@@ -3439,7 +3476,7 @@ impl World {
         let kind = self.get(id).ok_or_else(gone)?.kind;
         if matches!(
             key.as_str(),
-            "id" | "number" | "owner" | "formattedwidth" | "formattedheight"
+            "id" | "number" | "owner" | "formattedwidth" | "formattedheight" | "defaultbutton"
         ) {
             return Err(XtError::new(format!(
                 "The {key} of an object can't be changed"
@@ -3450,6 +3487,15 @@ impl World {
         }
         if key == "layer" && has_layer(kind) {
             return self.set_layer(id, value);
+        }
+        // Remember when a button became the default (BTN-8).
+        if key == "default" && kind == ObjKind::Button {
+            if value.trim().eq_ignore_ascii_case("true") {
+                self.default_seq += 1;
+                self.default_set.insert(id, self.default_seq);
+            } else {
+                self.default_set.remove(&id);
+            }
         }
         if key == "mode" && kind == ObjKind::Stack {
             return Err(XtError::new(
