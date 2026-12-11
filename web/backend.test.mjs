@@ -48,6 +48,54 @@ test("a button's style chooses how it is drawn", async () => {
   assert.notEqual(rectangle.style.borderColor, "transparent");
 });
 
+test("the default button is marked, by its style or its default property", async () => {
+  // BTN-6: either way gets the ring; others don't.
+  const { e } = await engineWith(`create button "OK"
+set the style of button "OK" to "default"
+create button "Save"
+set the default of button "Save" to true
+create button "Cancel"
+create button "No"
+set the default of button "No" to false`);
+  const { parts } = describeView(e.view());
+  assert.deepEqual(parts.map((p) => p.isDefault), [true, true, false, false]);
+});
+
+test("a rectangle button with threeD is beveled in its top and bottom colors", async () => {
+  // BTN-7, as OpenXTalk draws one (OXT-Beyond 9.7.1, 2026-12-11): top and
+  // left in the topColor, bottom and right in the bottomColor, borderWidth
+  // wide (2 unless set); swapped while pressed; none without a border.
+  const { e } = await engineWith(`create button "Bevel"
+set the style of it to "rectangle"
+set the threeD of it to true
+set the borderWidth of it to 9
+set the topColor of it to "#4BA62F"
+set the bottomColor of it to "#7F0000"
+create button "Pressed"
+set the style of it to "rectangle"
+set the threeD of it to true
+set the topColor of it to "#4BA62F"
+set the bottomColor of it to "#7F0000"
+set the hilite of it to true
+create button "Flat"
+set the style of it to "rectangle"
+create button "No border"
+set the style of it to "rectangle"
+set the threeD of it to true
+set the showBorder of it to false
+create button "Standard 3D"
+set the threeD of it to true`);
+  const [bevel, pressed, flat, none, standard] = describeView(e.view()).parts;
+  assert.equal(bevel.style.borderWidth, "9px");
+  assert.equal(bevel.style.borderColor, "#4BA62F #7F0000 #7F0000 #4BA62F");
+  assert.equal(bevel.bevel, true);
+  assert.equal(pressed.style.borderWidth, "2px");
+  assert.equal(pressed.style.borderColor, "#7F0000 #4BA62F #4BA62F #7F0000");
+  assert.ok(!flat.bevel && flat.style.borderWidth === undefined);
+  assert.equal(none.style.borderColor, "transparent");
+  assert.ok(!none.bevel && !standard.bevel);
+});
+
 test("a card's parts become element descriptions", async () => {
   const { e } = await engineWith(`
 set the rect of this stack to "0,0,400,300"

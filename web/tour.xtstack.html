@@ -263,7 +263,7 @@ end lookSystem
     <xt-field id="5" name="Intro" locktext="true" rect="16,16,484,206" textsize="15">
       <p><b><font size="22" style="font-size:22px">Welcome to libreXTalk</font></b></p>
       <p>An xTalk engine in Rust, running here as WebAssembly. Use Next, the arrow keys, the menus, or a link:</p>
-      <p>New: <a href="Painting">Painting</a> with mirrors, <a href="Tables">Tables</a> with cells to edit, <a href="Buttons">Buttons</a> as HyperCard drew them, and <a href="Windows">Windows</a> that zoom and scale</p>
+      <p>New: <a href="Lists and dictionaries">Lists and dictionaries</a>, <a href="Painting">Painting</a> with mirrors, <a href="Tables">Tables</a> with cells to edit, <a href="Buttons">Buttons</a> as HyperCard drew them, and <a href="Windows">Windows</a> that zoom and scale</p>
       <p><a href="Pictures">Pictures</a> and icons, <a href="Editing">Editing</a> with the mouse, and <a href="Paths">Paths</a> with curves</p>
       <p><a href="Parts">Parts</a> written in xTalk</p>
       <p><a href="Colors">Colors</a> in every form</p>
@@ -657,19 +657,20 @@ on mouseUp
 end mouseUp
 </script>
     <xt-field id="151" name="About paths" locktext="true" rect="16,8,484,58">
-      <p>A graphic's shape can be SVG path data, curves and all (its SVGPath), or a list of points. Drag the round handles to bend the curve. A shape's points read back as a path with the effective SVGPath.</p>
+      <p>A graphic's shape is SVG path data with curves (its SVGPath), or a list of points. Drag the round handles to bend the curve.</p>
     </xt-field>
     <xt-graphic id="152" name="Wave" forecolor="#2f6fde" linesize="3" rect="16,70,236,170"></xt-graphic>
     <xt-graphic id="153" name="Star" backcolor="#f5b82e" xt-style="polygon" rect="260,70,360,170"></xt-graphic>
-    <xt-field id="154" name="Path" locktext="true" dontwrap="true" textsize="12" rect="16,180,484,208"></xt-field>
-    <xt-button id="155" name="Read path" rect="16,216,124,244"></xt-button>
-    <xt-button id="156" name="Read points" rect="130,216,238,244"></xt-button>
-    <xt-button id="157" name="Points as path" rect="244,216,352,244"></xt-button>
-    <xt-button id="158" name="Make it a path" rect="358,216,484,244"></xt-button>
+    <xt-button id="155" name="Read path" rect="376,66,484,90"></xt-button>
+    <xt-button id="156" name="Read points" rect="376,94,484,118"></xt-button>
+    <xt-button id="157" name="Points as path" rect="376,122,484,146"></xt-button>
+    <xt-button id="158" name="Make it a path" rect="376,150,484,174"></xt-button>
+    <xt-field id="154" name="Path" locktext="true" vscrollbar="true" textsize="12" rect="16,182,484,250"></xt-field>
   </xt-card>
   <xt-card id="160" xt-background="1" name="Buttons">
     <script type="text/x-xtalk">
--- Button styles as HyperCard drew them (BTN-4), and icons drawn from SVG
+-- Button styles as HyperCard drew them (BTN-4), the default button's ring
+-- (BTN-6), OpenXTalk's 3D bevels (BTN-7), and icons drawn from SVG
 -- path data. create widget ... as names a kind by its identifier: here the
 -- SVG Icon widget of OpenXTalk, which libreXTalk draws with its own svgIcon
 -- part (WID-3, PRT-14). The icons are made the first time the card opens.
@@ -699,7 +700,7 @@ on mouseUp
 end mouseUp
 </script>
     <xt-field id="161" name="About buttons" locktext="true" rect="16,8,484,50">
-      <p>Button styles, drawn as HyperCard drew them. The icons are SVG path data, made with create widget as OpenXTalk writes it: click one.</p>
+      <p>Button styles as HyperCard drew them, OpenXTalk's 3D bevels (threeD), and SVG icons made with create widget: click an icon.</p>
     </xt-field>
     <xt-button id="162" name="Standard" xt-style="standard" rect="16,64,136,92"></xt-button>
     <xt-button id="163" name="Default" xt-style="default" rect="152,64,272,92"></xt-button>
@@ -709,6 +710,8 @@ end mouseUp
     <xt-button id="167" name="Opaque" xt-style="opaque" rect="288,104,408,132"></xt-button>
     <xt-button id="168" name="Transparent" xt-style="transparent" rect="16,144,136,172"></xt-button>
     <xt-button id="169" name="Oval" xt-style="oval" rect="152,144,272,184"></xt-button>
+    <xt-button id="221" name="3D bevel" xt-style="rectangle" threed="true" rect="16,196,136,224"></xt-button>
+    <xt-button id="222" name="Thick bevel" xt-style="rectangle" threed="true" borderwidth="6" topcolor="#4ba62f" bottomcolor="#7f0000" backcolor="#2075da" forecolor="#ffffff" rect="152,196,272,232"></xt-button>
   </xt-card>
   <xt-card id="170" xt-background="1" name="Windows">
     <script type="text/x-xtalk">
@@ -861,6 +864,107 @@ end closeCell
       <p>the columnDel and the rowDel: tab and return unless a script sets them</p>
       <p>sr or softReturn: a line break inside a cell (Shift-Return types one)</p>
       <p>on closeCell pRow, pColumn: sent when an edited cell changed</p>
+    </xt-field>
+  </xt-card>
+  <xt-card id="210" xt-background="1" name="Lists and dictionaries">
+    <script type="text/x-xtalk">
+-- Arrays (ARR-1 to ARR-17): one kind of value, keys to values. A list,
+-- also called a sequence, is keyed 1, 2, 3 and made with [...]; a
+-- dictionary is keyed by names and made with {...}. Keys come back in the
+-- order they were added (ARR-14), and element reads and changes a list by
+-- position (ARR-17).
+local sBasket
+
+on openCard
+  put ["apple", "pear"] into sBasket
+  showBasket
+end openCard
+
+-- One line an element: its position and its value.
+on showBasket
+  local tOut, i
+  repeat with i = 1 to the number of elements in sBasket
+    put "element" && i & ":" && element i of sBasket & return after tOut
+  end repeat
+  put tOut into field "Basket"
+end showBasket
+
+on mouseUp
+  local tFruit, tPerson, tOut, tKeys
+  switch the short name of the target
+    case "Add a fruit"
+      put item (the number of elements in sBasket) mod 5 + 1 of "fig,plum,kiwi,lime,date" into tFruit
+      put tFruit after element -1 of sBasket
+      showBasket
+      put "put" && quote & tFruit & quote && "after element -1 of tBasket" & return & "adds to the end of the list." into field "Answer"
+      break
+    case "Take the first"
+      -- An array read as text is empty, so count its elements instead.
+      if the number of elements in sBasket is 0 then
+        put "The list is empty: add a fruit." into field "Answer"
+        break
+      end if
+      put element 1 of sBasket into tFruit
+      delete element 1 of sBasket
+      showBasket
+      put "Took" && tFruit & ". delete element 1 of tBasket renumbers the rest:" && "element 1 is now" && quote & element 1 of sBasket & quote & "." into field "Answer"
+      break
+    case "A dictionary"
+      put {"name": "Ada", "born": 1815, "languages": ["English", "French"]} into tPerson
+      put "put {" & quote & "name" & quote & ": " & quote & "Ada" & quote & ", ...} into tPerson" & return into tOut
+      put "tPerson[" & quote & "NAME" & quote & "] is" && tPerson["NAME"] && "(keys ignore case)" & return after tOut
+      put the keys of tPerson into tKeys
+      replace return with ", " in tKeys
+      put "the keys, in the order added:" && tKeys & return after tOut
+      put "tPerson[" & quote & "languages" & quote & "][2] is" && tPerson["languages"][2] & return after tOut
+      put "element 2 of tPerson is" && element 2 of tPerson && "(the second added)" after tOut
+      put tOut into field "Answer"
+      break
+    case "Which kind?"
+      put "[1, 2] is strictly a list:" && ([1, 2] is strictly a list) & return into tOut
+      put "{" & quote & "1" & quote & ": 1} is strictly a dictionary:" && ({"1": 1} is strictly a dictionary) & return after tOut
+      put "{" & quote & "1" & quote & ": 1} is a sequence:" && ({"1": 1} is a sequence) && "(is a looks at the keys)" & return after tOut
+      put "tBasket is a list:" && (sBasket is a list) & return after tOut
+      put "a list as a dictionary is strictly a list:" && (sBasket as a dictionary is strictly a list) after tOut
+      put tOut into field "Answer"
+      break
+    case "As JSON"
+      put "the JSON of tBasket:" && the JSON of sBasket & return into tOut
+      put "{" & quote & "1" & quote & ": " & quote & "a" & quote & "} stays an object:" && ArrayToJSON({"1": "a"}) & return after tOut
+      put "[] stays a list:" && ArrayToJSON([]) after tOut
+      put tOut into field "Answer"
+      break
+    case "Synonyms"
+      put field "Cheat sheet" into field "Answer"
+      break
+    default
+      pass mouseUp
+  end switch
+end mouseUp
+</script>
+    <xt-field id="211" name="About lists" locktext="true" rect="16,8,484,50">
+      <p>An array holds values under keys. A list (or sequence) is keyed 1, 2, 3; a dictionary is keyed by names. Both are arrays, as in OpenXTalk.</p>
+    </xt-field>
+    <xt-field id="212" name="Basket" locktext="true" vscrollbar="true" rect="16,58,236,140">
+    </xt-field>
+    <xt-button id="213" name="Add a fruit" rect="252,58,364,82"></xt-button>
+    <xt-button id="214" name="Take the first" rect="372,58,484,82"></xt-button>
+    <xt-button id="215" name="A dictionary" rect="252,87,364,111"></xt-button>
+    <xt-button id="216" name="Which kind?" rect="372,87,484,111"></xt-button>
+    <xt-button id="217" name="As JSON" rect="252,116,364,140"></xt-button>
+    <xt-button id="218" name="Synonyms" rect="372,116,484,140"></xt-button>
+    <xt-field id="219" name="Answer" locktext="true" vscrollbar="true" rect="16,148,484,250">
+      <p>Add a fruit, take the first, or try the other buttons. Synonyms shows the names other xTalks use.</p>
+    </xt-field>
+    <xt-field id="220" name="Cheat sheet" locktext="true" visible="false" rect="16,148,484,250">
+      <p>array: any keys (LiveCode, OpenXTalk); a list and a dictionary are both arrays</p>
+      <p>list = sequence: keys 1 to N, [...] (sequence in LiveCode 11, list in SenseTalk and xTalk Builder)</p>
+      <p>dictionary: keys by name, {...} (LiveCode 11; a property list in SenseTalk, an Array in xTalk Builder)</p>
+      <p>is a list, is strictly a list, as a list: the same as with sequence</p>
+      <p>element 2 of, elements 2 to 3 of, the last element of, element -1 of (xTalk Builder's element)</p>
+      <p>tList[2] is element 2 of a list; tDict["name"] ignores case</p>
+      <p>the number of elements in t, the keys of t, repeat for each element e in t</p>
+      <p>of, in, and from mean the same: element 1 in tList</p>
     </xt-field>
   </xt-card>
   <xt-card id="140" xt-background="1" name="Try the language">

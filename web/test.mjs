@@ -227,7 +227,7 @@ send "mouseUp" to button "Next"
 put the short name of this card
 lookDark
 put the stackAppearance of this stack`);
-  assert.deepEqual(ui.out, ["Tour 16", "2", "Colors", "dark"]);
+  assert.deepEqual(ui.out, ["Tour 17", "2", "Colors", "dark"]);
 });
 
 test("the Tour's newer cards work: colors, styled text, music, and motion", async () => {
@@ -386,6 +386,36 @@ put the colNames of field "Sheet"`);
     "split t by column, combine t by column (or by row): a table to an array and back",
     'Row 2, column 3 is now "1.00".',
     "Fruit\nColor\nPrice",
+  ]);
+});
+
+test("the Tour's Lists and dictionaries card works", async () => {
+  // ARR-14 to ARR-17: a list changed by element, a dictionary's keys in the
+  // order added, the kinds, JSON, and the synonyms.
+  const tour = await readFile(fileURLToPath(new URL("./tour.xtstack.html", import.meta.url)), "utf8");
+  const { h, ui, library } = await host({});
+  library.addPicked("tour.xtstack.html", tour);
+  await h.run(`open stack "tour.xtstack.html"
+go card "Lists and dictionaries"
+send "mouseUp" to button "Add a fruit"
+put field "Basket"
+send "mouseUp" to button "Take the first"
+put line 1 of field "Basket"
+send "mouseUp" to button "A dictionary"
+put line 3 of field "Answer"
+send "mouseUp" to button "Which kind?"
+put line 3 of field "Answer"
+send "mouseUp" to button "As JSON"
+put line 1 of field "Answer"
+send "mouseUp" to button "Synonyms"
+put line 4 of field "Answer"`);
+  assert.deepEqual(ui.out, [
+    "element 1: apple\nelement 2: pear\nelement 3: kiwi\n",
+    "element 1: pear",
+    "the keys, in the order added: name, born, languages",
+    '{"1": 1} is a sequence: true (is a looks at the keys)',
+    'the JSON of tBasket: ["pear","kiwi"]',
+    "is a list, is strictly a list, as a list: the same as with sequence",
   ]);
 });
 
@@ -627,7 +657,7 @@ send "mouseUp" to button "Run" of card 1 of stack "Message Box"`);
   const shown = (ui.out.at(-1) ?? "").split("\n");
   assert.equal(shown[0], "Fruit starting with a: apricot,apple", ui.out.join(" | "));
   assert.ok(shown.includes("Hello, libreXTalk!"), ui.out.join(" | "));
-  assert.ok(shown.includes("The Tour has 16 cards"), ui.out.join(" | "));
+  assert.ok(shown.includes("The Tour has 17 cards"), ui.out.join(" | "));
   assert.ok(shown.includes("An empty item plus 5 is 5"), ui.out.join(" | "));
 });
 

@@ -176,6 +176,9 @@ function describePart(part, originLeft, originTop) {
         d.tag = "button";
         // How it is drawn (BTN-4); a style it doesn't know is standard.
         d.buttonStyle = BUTTON_STYLES.has(style) ? style : "standard";
+        // The default button, the one Return chooses (BTN-6): its style is
+        // default, or its default property is true, as OpenXTalk sets it.
+        d.isDefault = d.buttonStyle === "default" || isTrue(props.default);
         d.pressed = isTrue(props.hilite);
         // Its icon (ICN-1): the disabled or hilite one when it has one for
         // that state, else the plain one; the armed one shows while it is
@@ -423,6 +426,23 @@ function applyColors(d, part) {
         // its backColor, as in OpenXTalk: a palette sets a hover color, then
         // opaque to false to take it away (BTN-5).
         if (props.opaque !== undefined && !isTrue(props.opaque) && !d.pressed) d.style.background = "transparent";
+        // A rectangle button's border (BTN-7), as OpenXTalk draws it: its
+        // borderWidth (2 unless set), and with threeD a bevel, the top and
+        // left edges in its topColor and the bottom and right in its
+        // bottomColor, swapped while it is pressed; none if showBorder is
+        // false.
+        if (style === "rectangle") {
+          const set = Number(props.borderwidth);
+          const width = props.borderwidth !== undefined && Number.isFinite(set) && set >= 0 ? set : 2;
+          if (props.showborder !== undefined && !isTrue(props.showborder)) d.style.borderColor = "transparent";
+          else if (isTrue(props.threed) && width > 0) {
+            const [out, inner] = d.pressed ? [c.bottomcolor, c.topcolor] : [c.topcolor, c.bottomcolor];
+            d.style.borderWidth = `${width}px`;
+            d.style.borderColor = `${out} ${inner} ${inner} ${out}`;
+            d.bevel = true;
+            d.vars["--xt-bevel-pressed"] = `${c.bottomcolor} ${c.topcolor} ${c.topcolor} ${c.bottomcolor}`;
+          } else if (props.borderwidth !== undefined) d.style.borderWidth = `${width}px`;
+        }
         // A pulldown is a menubar's title (MNU-21): flat, nothing behind it.
         if (d.menuMode === "pulldown") {
           d.style.borderColor = "transparent";
@@ -3298,6 +3318,8 @@ function build(doc, d, events) {
         }
         el.disabled = !d.enabled;
         if (d.buttonStyle) el.classList.add(`xt-bstyle-${d.buttonStyle}`);
+        if (d.isDefault) el.classList.add("xt-default");
+        if (d.bevel) el.classList.add("xt-bevel");
         if (d.pressed) el.classList.add("xt-hilite");
         // autoHilite (true unless set false, as in LiveCode and HyperCard):
         // the button shows itself pressed while the mouse is down on it.
