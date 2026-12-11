@@ -57,8 +57,13 @@ The entries were read through OXT-Beyond's dictionary lookup, and the behavior w
 - **Says:** for a chunk of a container, `exists` always returns true.
 - **Observed (2026-12-05):** `exists(line 3 of tVar)`, with `tVar` holding `x` (one line), gave **false**.
   The same run, all as the entry says: `exists(button "B")` true, `exists(button "Nope")` false, `exists(image 1)` false (no images), `exists(this card)` true, `exists(stack "NoSuchStack")` false, `exists(card 99)` false. A long id held in a variable was true, and false again once the button was deleted. Neither `exists("garbage")` nor a variable holding plain text was an error: both were false.
-- **Not checked yet:** a chunk that does exist, such as `exists(line 1 of tVar)`. The claim "always true" is wrong at least for a missing chunk.
-- **Suggested fix:** say what a chunk really gives (false for a missing chunk; to be confirmed for one that exists), or say that `exists` is meant for objects only.
+- **Checked again (2026-12-11):** a chunk of a variable is false even when it is there: `exists(line 1 of tVar)` with two lines in `tVar`, and `exists(word 1 of tVar)`, both gave false. A chunk of a field was **true**, even for an empty field: `exists(line 1 of field 1)`. That seems to ask whether the field exists. `there is a line 1 of tVar` gave false as well.
+- **Suggested fix:** "A chunk of a variable gives false, even when the chunk is there; a chunk of a field gives whether the field exists. To check for a chunk's contents, compare it with empty."
+
+## the "is a number" family (no entry problem, a note)
+
+- **Observed (2026-12-11):** `"inf" is a number` is true. Nothing in the dictionary says that infinity counts, so a script that checks input with `is a number` will accept "inf". That's worth saying in the entry, or changing.
+- Bare hex digits (`"3E"`) aren't a number, while `"0x3E"` and `"-0x10"` are. That's sensible, but neither entry mentions hex at all.
 
 ## paintCompression (property)
 

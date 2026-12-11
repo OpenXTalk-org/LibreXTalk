@@ -123,11 +123,44 @@ fn lex_line(
             break;
         } else if c.is_ascii_digit() || (c == '.' && next.is_some_and(|d| d.is_ascii_digit())) {
             let mut seen_dot = false;
-            while i < chars.len() && (chars[i].is_ascii_digit() || (chars[i] == '.' && !seen_dot)) {
+            let hex = c == '0'
+                && matches!(next, Some('x' | 'X'))
+                && chars.get(i + 2).is_some_and(|d| d.is_ascii_hexdigit());
+            if hex {
+                // `0x1F` (VAL-16): hexadecimal, as in LiveCode.
+                i += 2;
+                while i < chars.len() && chars[i].is_ascii_hexdigit() {
+                    i += 1;
+                }
+            }
+            while !hex
+                && i < chars.len()
+                && (chars[i].is_ascii_digit() || (chars[i] == '.' && !seen_dot))
+            {
                 if chars[i] == '.' {
                     seen_dot = true;
                 }
                 i += 1;
+            }
+            // `1e3`, `2.5E-4` (VAL-16): an exponent, only when digits follow,
+            // so a word that starts with `e` after a number stays a word.
+            if !hex && matches!(chars.get(i), Some('e' | 'E')) {
+                let sign = usize::from(matches!(chars.get(i + 1), Some('+' | '-')));
+                let digits_at = i + 1 + sign;
+                let ends = |j: usize| {
+                    !chars
+                        .get(j)
+                        .is_some_and(|d| d.is_alphanumeric() || *d == '_')
+                };
+                if chars.get(digits_at).is_some_and(|d| d.is_ascii_digit()) {
+                    let mut j = digits_at;
+                    while j < chars.len() && chars[j].is_ascii_digit() {
+                        j += 1;
+                    }
+                    if ends(j) {
+                        i = j;
+                    }
+                }
             }
             let text: String = chars[start..i].iter().collect();
             push(tokens, TokenKind::Number(text), line, start, i);

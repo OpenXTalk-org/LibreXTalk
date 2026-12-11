@@ -3,8 +3,8 @@ name: numToChar
 type: function
 layer: engine
 status: built
-synonyms:
-rules:
+synonyms: numToCodepoint
+rules: VAL-17
 compat: HyperCard, LiveCode
 platforms: all
 ---
@@ -17,7 +17,12 @@ The character with a Unicode code point.
 
 ```syntax
 numToChar(<number>)
+numToCodepoint(<number>)
 ```
+
+## Description
+
+Characters are Unicode, so any code point works, and `numToCodepoint`, LiveCode 7's name, is the same function (VAL-17).
 
 ## Examples
 

@@ -3,8 +3,8 @@ name: charToNum
 type: function
 layer: engine
 status: built
-synonyms:
-rules:
+synonyms: codepointToNum
+rules: VAL-17
 compat: HyperCard, LiveCode
 platforms: all
 ---
@@ -17,7 +17,12 @@ The Unicode code point of a character.
 
 ```syntax
 charToNum(<char>)
+codepointToNum(<char>)
 ```
+
+## Description
+
+`codepointToNum`, LiveCode 7's name, is the same function (VAL-17).
 
 ## Examples
 
@@ -31,4 +36,4 @@ put charToNum("A")
 
 ## Related
 
-[`numToChar`](numToChar.function.md)
+[`numToChar`](numToChar.function.md), [`baseConvert`](baseConvert.function.md)

@@ -57,6 +57,9 @@ const NAMES: &[&str] = &[
     "tolower",
     "numtochar",
     "chartonum",
+    "numtocodepoint",
+    "codepointtonum",
+    "baseconvert",
     "seconds",
     "ticks",
     "milliseconds",
@@ -283,7 +286,9 @@ pub fn call(name: &str, args: &[String], ctx: &CallContext) -> Result<String, Xt
             arity(name, args, 1, 1)?;
             Ok(args[0].to_lowercase())
         }
-        "numtochar" => {
+        // Characters are Unicode already, so `numToCodepoint` and
+        // `codepointToNum` (VAL-17), LiveCode 7's names, are the same.
+        "numtochar" | "numtocodepoint" => {
             let n = one_number(name, args)?.trunc();
             match u32::try_from(n as i64).ok().and_then(char::from_u32) {
                 Some(c) => Ok(c.to_string()),
@@ -293,7 +298,40 @@ pub fn call(name: &str, args: &[String], ctx: &CallContext) -> Result<String, Xt
                 ))),
             }
         }
-        "chartonum" => {
+        // `baseConvert("3E", 16, 10)` (VAL-18): a whole number from one base
+        // to another, 2 to 36, with capital letters, as in OpenXTalk.
+        "baseconvert" => {
+            arity(name, args, 3, 3)?;
+            let base = |i: usize| -> Result<u32, XtError> {
+                let n: f64 = args[i].trim().parse().unwrap_or(0.0);
+                if n.fract() == 0.0 && (2.0..=36.0).contains(&n) {
+                    Ok(n as u32)
+                } else {
+                    Err(XtError::new(format!(
+                        "baseConvert: {} is not a base from 2 to 36",
+                        args[i]
+                    )))
+                }
+            };
+            let (from, to) = (base(1)?, base(2)?);
+            let digits = args[0].trim();
+            let mut n = u64::from_str_radix(digits, from).map_err(|_| {
+                XtError::new(format!(
+                    "baseConvert: \"{digits}\" is not a number in base {from}"
+                ))
+            })?;
+            if n == 0 {
+                return Ok("0".to_string());
+            }
+            let mut out = Vec::new();
+            while n > 0 {
+                let d = (n % u64::from(to)) as u32;
+                out.push(char::from_digit(d, to).unwrap_or('0').to_ascii_uppercase());
+                n /= u64::from(to);
+            }
+            Ok(out.into_iter().rev().collect())
+        }
+        "chartonum" | "codepointtonum" => {
             arity(name, args, 1, 1)?;
             match args[0].chars().next() {
                 Some(c) => Ok((c as u32).to_string()),
