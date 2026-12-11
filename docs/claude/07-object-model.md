@@ -95,6 +95,7 @@
   `start using stack "Lib"` / `stop using stack` put a stack's handlers in the message path after the objects, most recent first, with `me` the library, sending `libraryStack` and `releaseStack`; `the stacksInUse` (LIB-7).
   `insert script of x into front` (or `back`) and `remove script` put any object's script before the objects, or after the libraries; `the frontScripts` and `the backScripts` (LIB-8, 2026-12-04).
   A handler reached by `pass` remembers where on the path it was found, because an object can be there twice.
+  The whole order, from front scripts to the built-ins, what each way of sending reports, and where foreign code (an FFI) will join, is in `docs/design/message-path.md` (2026-12-11, maintainer).
   `choose <name> tool` and `the tool` (TL-1).
   With the pointer tool the mouse selects, moves, and resizes controls, Delete deletes them, and `undo` and `redo` go through up to 100 steps (EDM-1 to EDM-11, 2026-12-04, `interp/edit.rs`, `stdlib/edit.xt`); other tools are only remembered.
   Option-click (Alt-click) selects a control whose `cantSelect` would make it act as in Browse (EDM-13, 2026-12-05): `EditEvent::Press { any: true }`, caught by the page before the control sees the press or the click.
