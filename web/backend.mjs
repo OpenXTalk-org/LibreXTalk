@@ -176,9 +176,15 @@ function describePart(part, originLeft, originTop) {
         d.tag = "button";
         // How it is drawn (BTN-4); a style it doesn't know is standard.
         d.buttonStyle = BUTTON_STYLES.has(style) ? style : "standard";
-        // The default button, the one Return chooses (BTN-6): its style is
-        // default, or its default property is true, as OpenXTalk sets it.
+        // The default button (BTN-6): HyperCard's default style, or the
+        // default property, as OpenXTalk sets it. HyperCard's style always
+        // has HyperCard's ring; the property gets the ring in a HyperCard
+        // stack (HCAddressing true, `hcLook`), else the accent fill that
+        // GNOME and macOS give the default button.
         d.isDefault = d.buttonStyle === "default" || isTrue(props.default);
+        d.defaultRing = d.buttonStyle === "default" || (d.isDefault && isTrue(part.hcLook));
+        // One that sets its own backColor keeps it.
+        d.defaultFill = d.isDefault && !d.defaultRing && !props.backcolor;
         d.pressed = isTrue(props.hilite);
         // Its icon (ICN-1): the disabled or hilite one when it has one for
         // that state, else the plain one; the armed one shows while it is
@@ -3318,7 +3324,8 @@ function build(doc, d, events) {
         }
         el.disabled = !d.enabled;
         if (d.buttonStyle) el.classList.add(`xt-bstyle-${d.buttonStyle}`);
-        if (d.isDefault) el.classList.add("xt-default");
+        if (d.defaultRing) el.classList.add("xt-default");
+        else if (d.defaultFill) el.classList.add("xt-default-fill");
         if (d.bevel) el.classList.add("xt-bevel");
         if (d.pressed) el.classList.add("xt-hilite");
         // autoHilite (true unless set false, as in LiveCode and HyperCard):

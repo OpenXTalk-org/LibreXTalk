@@ -214,6 +214,10 @@ label.xt-button { display: flex; align-items: center; gap: 4px; }
    keeps its rect; the focus ring, when it shows, is drawn as a shadow. */
 .xt-button.xt-default { outline: 3px solid currentColor; outline-offset: 2px; border-radius: 8px; }
 .xt-button.xt-default:focus-visible { outline: 3px solid currentColor; box-shadow: 0 0 0 2px var(--accent); }
+/* Elsewhere the default button is filled with the accent color, as GNOME
+   and macOS mark it. The engine's colors are inline (THM-5), so this needs
+   !important; a button that sets its own backColor isn't given this. */
+.xt-button.xt-default-fill:not(.xt-hilite) { background: var(--accent) !important; color: var(--accent-text) !important; border-color: var(--accent) !important; }
 /* A pulldown menu button on a card looks like a menubar's title (MNU-21):
    flat and rectangular, highlighted under the pointer, so a row of
    them reads as a desktop menubar. */

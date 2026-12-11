@@ -4,7 +4,7 @@ type: property
 layer: object model
 status: built
 synonyms:
-rules: OBJ-31, OBJ-43
+rules: BTN-6, OBJ-31, OBJ-43
 compat: LiveCode
 platforms: all
 ---
@@ -19,8 +19,9 @@ When it is true:
 - `the number of fields` counts the background's fields.
 - The name and id of a control start with `card` or `bkgnd`, except the short forms.
 - The style of a menu button is `popup`.
+- A default button is drawn with HyperCard's ring rather than the accent fill (BTN-6; libreXTalk's own use of it, maintainer 2026-12-11).
 
-It is false for new stacks. An imported OpenXTalk or LiveCode stack keeps its setting.
+It is false for new stacks, and true for stacks imported from HyperCard. An imported OpenXTalk or LiveCode stack keeps its setting.
 
 ## Syntax
 

@@ -55,6 +55,7 @@ Observed in OXT-Beyond 9.7.1, 2026-12-11.
 ## Differences: where libreXTalk does not follow OXT
 
 - **HyperCard's `default` button style** is an error in OXT (`set the style of button 1 to "default"`). libreXTalk keeps it for HyperCard stacks and draws it with the default ring, but it doesn't make the button the defaultButton: only the `default` property does.
+- **HCAddressing also chooses HyperCard's look for default buttons** (BTN-6): a stack with it true draws them with HyperCard's ring, elsewhere with the accent fill. In OXT it is only about addressing controls. A stack where it is true was made by or for HyperCard, so the ring fits it.
 - **`send "returnKey"` presses the default button here,** because the standard library's returnKey handler does it. In OXT only a real Return key does. That lets a script or a test press it the same way a person does.
 
 - **Keys come back in the order they were added** (ARR-14). OXT gives them in its hash table's order (`z, a, 10, 2, m` for keys added as `z, a, m, 10, 2`), which no script can depend on, so any order is compatible.
