@@ -2432,6 +2432,23 @@ impl Parser {
             // `stop playing [audioClip "x"]`, LiveCode's form of `play stop`
             // (SND-6). One sound plays at a time, so naming a clip stops
             // the sound that is playing.
+            // `stop moving <object>` (MOV-2): the standard library's
+            // xtStopMoving cancels its next step.
+            "stop" if self.is_word_at(1, "moving") => {
+                self.pos += 2;
+                let Some(spec) = self.try_parse_object()? else {
+                    return Err(
+                        self.err_here("Expected an object here, as in: stop moving button 1")
+                    );
+                };
+                Ok(StmtKind::Call {
+                    name: "xtStopMoving".to_string(),
+                    args: vec![Expr::Prop {
+                        name: "long id".to_string(),
+                        of: spec,
+                    }],
+                })
+            }
             "stop" if self.is_word_at(1, "playing") => {
                 self.pos += 2;
                 if !self.is_line_end() {
@@ -3098,12 +3115,19 @@ impl Parser {
                 } else {
                     empty()
                 };
-                let wait = if self.is_word("without") && self.is_word_at(1, "waiting") {
+                // `without waiting` and `without messages` (MOV-2), in
+                // either order.
+                let (mut wait, mut messages) = ("true", "true");
+                while self.is_word("without")
+                    && (self.is_word_at(1, "waiting") || self.is_word_at(1, "messages"))
+                {
+                    if self.is_word_at(1, "waiting") {
+                        wait = "false";
+                    } else {
+                        messages = "false";
+                    }
                     self.pos += 2;
-                    "false"
-                } else {
-                    "true"
-                };
+                }
                 Ok(StmtKind::Call {
                     name: "xtMove".to_string(),
                     args: vec![
@@ -3113,6 +3137,7 @@ impl Parser {
                         Expr::Literal(relative.to_string()),
                         ticks,
                         Expr::Literal(wait.to_string()),
+                        Expr::Literal(messages.to_string()),
                     ],
                 })
             }
@@ -5962,6 +5987,7 @@ impl Parser {
                 | "screenname"
                 | "screenvendor"
                 | "pendingmessages"
+                | "movingcontrols"
                 | "colornames"
                 | "twelvehourtime"
                 | "numberformat"
@@ -6323,6 +6349,7 @@ pub(crate) const CALL_FORMS: &[&str] = &[
     "screenrects",
     "screenloc",
     "pendingmessages",
+    "movingcontrols",
     "colornames",
     "opensockets",
     "openfiles",

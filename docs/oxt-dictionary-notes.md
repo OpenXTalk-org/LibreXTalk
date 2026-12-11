@@ -1,0 +1,72 @@
+# Notes on the OpenXTalk dictionary
+
+Problems found in the OpenXTalk (OXT) dictionary while checking libreXTalk against OXT's behavior: places where an entry disagrees with what OXT does, or leaves out something a script writer needs. The maintainer passes them on to the OXT project.
+
+Each note gives:
+- the entry;
+- what it says, in our words (we don't copy its text);
+- what OXT actually did, with the version, the date and a script to repeat it;
+- a suggested fix.
+
+The entries were read through OXT-Beyond's dictionary lookup, and the behavior was observed in OXT-Beyond 9.7.1.
+
+## moveStopped (message)
+
+- **Says:** it is sent when the `move` command's actions end, *or* when `stop moving` ends a movement.
+- **Observed (2026-12-11):**
+  - after `stop moving`, the object stays where it is and gets **no** `moveStopped`;
+  - after a `move` that waits (no `without waiting`), it got **no** `moveStopped` either;
+  - it came only when a `move ... without waiting` reached its end.
+- **To repeat:** give a button an `on moveStopped` handler that logs its loc. Then:
+  1. `move button "M" to 200,20 in 20 ticks without waiting`, then `wait 40 ticks with messages`. This logs "stopped@200,20".
+  2. `move button "M" to 10,20 in 20 ticks`. Nothing is logged.
+  3. `move button "M" to 300,20 in 60 ticks without waiting`, `wait 10 ticks with messages`, `stop moving button "M"`, then `wait 10 ticks with messages`. Nothing is logged.
+- **Suggested fix:** "Sent when a move made `without waiting` reaches the end of its path. It isn't sent after a move that waited (the script goes on then anyway), or when `stop moving` stops the object."
+
+## stop moving (command)
+
+- **Says:** halts an object before its move completes. It doesn't say whether `moveStopped` follows, and the `moveStopped` entry says it does.
+- **Observed (2026-12-11):** no `moveStopped` follows (see above).
+- **Suggested fix:** add "The object gets no `moveStopped` message." The same goes for a move that a new `move` of the same object replaces, if confirmed.
+
+## dispatch (command)
+
+- **Says:** `it` is set "to indicate how the message was processed", but it never lists the values.
+- **The values:** `handled`, `unhandled` and `passed`. A script needs them to use `dispatch` at all.
+- **Suggested fix:** list them, as in: "`it` is `handled` if a handler took the message, `unhandled` if none did, or `passed` if every handler that took it passed it on."
+
+## call (command)
+
+- **Says:** a message the object's script doesn't trap goes on along the message path. It doesn't say what happens when nothing on the path handles it, what `the result` and `the target` are, or what `pass` does.
+- **Observed (2026-12-11), `call "h 5" of button "B"`:**
+  - inside the handler, `me` is B, but `the target` is still the caller's;
+  - the handler's return value goes into `the result`;
+  - a handler that passes ends quietly, with `it` and `the result` unchanged;
+  - with no handler anywhere on the path, it stops with error 573, "can't find handler".
+  - `call "h" in button "B"` compiles, but finds no handler. Only `of` works.
+- **Suggested fix:** add these points to the description, and perhaps note that `in` isn't a form of `call`.
+
+## wait (command)
+
+- **Says:** the `with messages` example "DOES NOT block". That can read as though the handler goes on at once.
+- **Observed:** the handler does wait the full time; only other handlers can run meanwhile. The description itself says this correctly ("the current handler is frozen").
+- **Suggested fix:** make the example comment say "waits 10 milliseconds, handling other messages meanwhile".
+
+## exists (function)
+
+- **Says:** for a chunk of a container, `exists` always returns true.
+- **Observed (2026-12-05):** `exists(line 3 of tVar)`, with `tVar` holding `x` (one line), gave **false**.
+  The same run, all as the entry says: `exists(button "B")` true, `exists(button "Nope")` false, `exists(image 1)` false (no images), `exists(this card)` true, `exists(stack "NoSuchStack")` false, `exists(card 99)` false. A long id held in a variable was true, and false again once the button was deleted. Neither `exists("garbage")` nor a variable holding plain text was an error: both were false.
+- **Not checked yet:** a chunk that does exist, such as `exists(line 1 of tVar)`. The claim "always true" is wrong at least for a missing chunk.
+- **Suggested fix:** say what a chunk really gives (false for a missing chunk; to be confirmed for one that exists), or say that `exists` is meant for objects only.
+
+## paintCompression (property)
+
+- **Says, in a cross-platform note:** on Mac OS and OS X, PICT files can be imported, and the image's paintCompression is then `pict`; such images can't be shown on Unix or Windows unless converted.
+- **Likely out of date (not confirmed by a run):** the note is left over from the Revolution and early LiveCode engines. Today's 64-bit macOS engines show no sign of reading PICT. The `pict` value is still reported for a different reason: an image holding a compiled drawing.
+- **Formatting:** the cross-platform note sits under "Returns: The result:", though the property sets no result. Two sentences in the description run together with no space ("development environment.The", "picture file.For images").
+- **Suggested fix:**
+  - drop the PICT import note, or mark it as old engines only;
+  - say that `pict` now means an image holding a drawing;
+  - move the note out of "Returns";
+  - add the missing spaces.

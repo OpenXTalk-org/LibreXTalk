@@ -2163,6 +2163,21 @@ impl Interpreter {
                     let v = self.pending_messages(host.now());
                     self.push(v);
                 }
+                // The objects moving without waiting (MOV-2): those with a
+                // step of the standard library's move still to come.
+                "movingcontrols" => {
+                    let mut ids: Vec<String> = Vec::new();
+                    for t in &self.timers {
+                        if t.message.eq_ignore_ascii_case("xtMoveStep") {
+                            if let Some(id) = self.world.name_form(t.target, "long id") {
+                                if !ids.contains(&id) {
+                                    ids.push(id);
+                                }
+                            }
+                        }
+                    }
+                    self.push(ids.join("\n"));
+                }
                 "menus" => {
                     // The menus of the topStack's menubar, one per line.
                     let names: Vec<String> = self
@@ -4568,8 +4583,17 @@ impl Interpreter {
                 }
             }
             Op::Yield { messages } => {
-                self.frame_mut().with_messages = messages;
-                return Ok(Flow::Sleep(Duration::from_millis(16)));
+                let mut pause = Duration::from_millis(16);
+                if messages {
+                    self.frame_mut().with_messages = true;
+                    // A message sent `in` some time that is due runs now,
+                    // and the condition is looked at again after it.
+                    match self.timer_while_waiting(host)? {
+                        None => return Ok(Flow::Continue),
+                        Some(next) => pause = pause.min(next),
+                    }
+                }
+                return Ok(Flow::Sleep(pause));
             }
             Op::Deadline(unit) => {
                 let n = to_number(&self.pop()?)?;
@@ -4585,7 +4609,11 @@ impl Interpreter {
                     .map(|v| v.text().parse::<f64>().unwrap_or(0.0))
                     .unwrap_or(0.0);
                 let left = deadline - host.now().as_secs_f64();
-                if left <= 0.0 {
+                // Under a millisecond counts as done: the deadline is an
+                // f64 of the clock, so what's left can be too small to
+                // sleep (it rounds to nothing), and a clock that moves
+                // only when the host sleeps would never get there.
+                if left < 0.001 {
                     self.pop()?;
                 } else {
                     // Here again when the handler goes on: events that ran
@@ -4593,11 +4621,35 @@ impl Interpreter {
                     let frame = self.frame_mut();
                     frame.pc -= 1;
                     frame.with_messages = true;
-                    return Ok(Flow::Sleep(Duration::from_secs_f64(left)));
+                    // Messages sent `in` some time run meanwhile too, such
+                    // as the steps of a move without waiting.
+                    let pause = match self.timer_while_waiting(host)? {
+                        None => return Ok(Flow::Continue),
+                        Some(next) => next.min(Duration::from_secs_f64(left)),
+                    };
+                    return Ok(Flow::Sleep(pause));
                 }
             }
         }
         Ok(Flow::Continue)
+    }
+
+    /// In `wait ... with messages` (CTL-14): send the earliest message sent
+    /// `in` some time, if it is due, on top of the waiting handler, and
+    /// answer `None`; else how long until one is due (a long time if none).
+    fn timer_while_waiting(&mut self, host: &mut dyn Host) -> Result<Option<Duration>, XtError> {
+        let Some(i) = self.earliest_timer() else {
+            return Ok(Some(Duration::from_secs(3600)));
+        };
+        let now = host.now();
+        if self.timers[i].due > now {
+            return Ok(Some(self.timers[i].due - now));
+        }
+        let timer = self.timers.remove(i);
+        if self.world.get(timer.target).is_some() {
+            self.send_in_stack(timer.target, &timer.message, timer.args, false)?;
+        }
+        Ok(None)
     }
 
     // ----- frames and calls ------------------------------------------------
