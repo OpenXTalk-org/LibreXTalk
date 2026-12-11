@@ -403,7 +403,7 @@ on openCard
 end openCard
 
 on mouseDown
-  local tStart, tLast, tNow
+  local tStart, tLast, tNow, tPicture
   if the short name of the target is not "Canvas" then pass mouseDown
   put the mouseLoc into tStart
   put tStart into tLast
@@ -418,10 +418,18 @@ on mouseDown
       wait 15 milliseconds with messages
     end repeat
   else
+    -- A shape: drawn again from the picture as it was at the press each
+    -- time the mouse moves, so it follows the mouse.
+    put the text of image "Canvas" into tPicture
     repeat while the mouse is down
+      put the mouseLoc into tNow
+      if tNow is not tLast then
+        set the text of image "Canvas" to tPicture
+        paintStroke tStart, tNow
+        put tNow into tLast
+      end if
       wait 15 milliseconds with messages
     end repeat
-    paintStroke tStart, the mouseLoc
   end if
 end mouseDown
 

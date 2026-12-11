@@ -447,6 +447,8 @@ export class Screen {
         await this.enqueue(async () => (hit = await this.host.edit(op, ref, data)));
         return hit;
       },
+      // What a paint stroke so far paints (PNT-15): just asked, nothing runs.
+      paintPreview: (ref, points) => quietly(() => this.host.paintPreview(ref, points)) ?? null,
       editPreview: (op, ref, data) => quietly(() => this.host.editPreview(op, ref, data)) ?? [],
       pathPreview: (ref, data) => quietly(() => this.host.pathPreview(ref, data)) ?? {},
       // What a player plays (PRT-11): a picked or written file as a blob.

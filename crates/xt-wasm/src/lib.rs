@@ -391,6 +391,10 @@ impl Host for WebHost {
 pub struct Engine {
     interp: Interpreter,
     host: WebHost,
+    /// The pixels of the last paint preview (PNT-15), which the page reads
+    /// straight from memory (`xt_bytes_ptr`, `xt_bytes_len`), as text or
+    /// base64 would make every frame larger and slower.
+    bytes: Vec<u8>,
 }
 
 impl Default for Engine {
@@ -402,6 +406,7 @@ impl Default for Engine {
         Engine {
             interp,
             host: WebHost::default(),
+            bytes: Vec::new(),
         }
     }
 }
@@ -661,14 +666,7 @@ impl Engine {
             };
             // With a paint tool (PNT-8): the mouse's path, "x,y x,y ...".
             if field(&r, "op")? == "paint" {
-                let mut path = Vec::new();
-                for point in field(&r, "points")?.split_whitespace() {
-                    let (x, y) = point.split_once(',').unwrap_or((point, ""));
-                    match (x.parse::<f64>(), y.parse::<f64>()) {
-                        (Ok(x), Ok(y)) => path.push((x, y)),
-                        _ => return Err(XtError::new("A paint stroke's points must be numbers")),
-                    }
-                }
+                let path = parse_points(&field(&r, "points")?)?;
                 let card = field(&r, "ref")?;
                 let hit = self.interp.paint_stroke(&card, &path, &mut self.host)?;
                 return Ok(("hit", hit.to_string()));
@@ -763,6 +761,41 @@ impl Engine {
         });
         match result {
             Ok((key, json)) => self.answer("edited", Some((key, Json::Raw(json)))),
+            Err(e) => self.error(&e),
+        }
+    }
+
+    /// What a stroke so far paints (PNT-15): `{"ref", "points"}`, the card
+    /// and the mouse's path "x,y x,y ...". Answers `{"frame": {"image",
+    /// "rect", "width", "height", "changed"}}`, or no frame when nothing
+    /// would be painted; the changed box's pixels are left in `bytes`.
+    pub fn paint_preview(&mut self, request: &str) -> String {
+        let result = parse_request(request).and_then(|r| {
+            let path = parse_points(&field(&r, "points")?)?;
+            self.interp.paint_preview(&field(&r, "ref")?, &path)
+        });
+        match result {
+            Ok(Some(frame)) => {
+                let list = |n: &[String]| format!("[{}]", n.join(","));
+                let rect: Vec<String> = frame.rect.iter().map(|v| v.to_string()).collect();
+                let changed: Vec<String> = frame.changed.iter().map(|v| v.to_string()).collect();
+                let json = Json::object([
+                    (
+                        "image",
+                        Json::from(frame.image.unwrap_or_default().as_str()),
+                    ),
+                    ("rect", Json::Raw(list(&rect))),
+                    ("width", Json::Raw(frame.width.to_string())),
+                    ("height", Json::Raw(frame.height.to_string())),
+                    ("changed", Json::Raw(list(&changed))),
+                ]);
+                self.bytes = frame.rgba;
+                self.answer("painted", Some(("frame", json)))
+            }
+            Ok(None) => {
+                self.bytes.clear();
+                self.answer("painted", None)
+            }
             Err(e) => self.error(&e),
         }
     }
@@ -1111,6 +1144,25 @@ pub extern "C" fn xt_input(len: u32) -> *mut u8 {
     })
 }
 
+/// A stroke so far, shown while the mouse is down (PNT-15): see
+/// `Engine::paint_preview`.
+#[no_mangle]
+pub extern "C" fn xt_paint_preview() -> i32 {
+    call(|engine, text| engine.paint_preview(text))
+}
+
+/// Where the last paint preview's pixels start (PNT-15).
+#[no_mangle]
+pub extern "C" fn xt_bytes_ptr() -> *const u8 {
+    MODULE.with(|m| m.borrow().engine.bytes.as_ptr())
+}
+
+/// How many bytes of pixels the last paint preview left.
+#[no_mangle]
+pub extern "C" fn xt_bytes_len() -> u32 {
+    MODULE.with(|m| m.borrow().engine.bytes.len() as u32)
+}
+
 /// Where the last JSON answer starts.
 #[no_mangle]
 pub extern "C" fn xt_output_ptr() -> *const u8 {
@@ -1372,3 +1424,16 @@ impl Engine {
 
 #[cfg(test)]
 mod tests;
+
+/// A paint stroke's points, "x,y x,y ...", in card coordinates (PNT-8).
+fn parse_points(text: &str) -> Result<Vec<(f64, f64)>, XtError> {
+    text.split_whitespace()
+        .map(|point| {
+            let (x, y) = point.split_once(',').unwrap_or((point, ""));
+            match (x.parse::<f64>(), y.parse::<f64>()) {
+                (Ok(x), Ok(y)) => Ok((x, y)),
+                _ => Err(XtError::new("A paint stroke's points must be numbers")),
+            }
+        })
+        .collect()
+}

@@ -301,3 +301,93 @@ put the mouse && the mouseLoc",
         .unwrap();
     assert_eq!(host.out, ["down 30,40", "up 5,1"]);
 }
+
+/// The page's reference for the current card, as the backend gives it.
+fn this_card(interp: &mut Interpreter, host: &mut Capture) -> String {
+    interp
+        .run_source("put the long id of this card", host)
+        .unwrap();
+    host.out.pop().unwrap()
+}
+
+#[test]
+fn a_stroke_is_shown_while_the_mouse_is_down_and_kept_on_release() {
+    // PNT-15: an oval follows the mouse, larger then smaller, and nothing
+    // is kept until the release paints it.
+    let (mut interp, mut host) = painter();
+    interp
+        .run_source(
+            "create image \"I\"
+set the rect of image \"I\" to 10,10,30,30
+set the filled to false
+choose oval tool",
+            &mut host,
+        )
+        .unwrap();
+    let card = this_card(&mut interp, &mut host);
+    let first = interp
+        .paint_preview(&card, &[(12.0, 12.0), (28.0, 28.0)])
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        (first.width, first.height, first.rect),
+        (20, 20, [10.0, 10.0, 20.0, 20.0])
+    );
+    assert_eq!(first.changed, [0, 0, 20, 20], "the whole picture first");
+    assert!(first.image.as_deref().is_some_and(|r| r.contains("image")));
+    let painted = |rgba: &[u8]| rgba.chunks(4).filter(|p| p[3] > 0).count();
+    let big = painted(&first.rgba);
+    assert!(big > 0);
+    // Smaller: only the box the larger oval covered changes.
+    let second = interp
+        .paint_preview(&card, &[(12.0, 12.0), (18.0, 18.0)])
+        .unwrap()
+        .unwrap();
+    assert_eq!(second.changed, [2, 2, 17, 17]);
+    // Nothing kept yet.
+    interp
+        .run_source("put the text of image \"I\" is empty", &mut host)
+        .unwrap();
+    assert_eq!(host.out.pop().as_deref(), Some("true"));
+    assert!(interp
+        .paint_stroke(&card, &[(12.0, 12.0), (18.0, 18.0)], &mut host)
+        .unwrap());
+    interp
+        .run_source("put the text of image \"I\" is empty", &mut host)
+        .unwrap();
+    assert_eq!(host.out.pop().as_deref(), Some("false"));
+}
+
+#[test]
+fn a_sprayed_stroke_keeps_the_dots_it_showed() {
+    // PNT-15: the release paints with the preview's random numbers.
+    let (mut interp, mut host) = painter();
+    interp
+        .run_source(
+            "create image \"I\"
+set the rect of image \"I\" to 0,0,40,40
+choose spray tool",
+            &mut host,
+        )
+        .unwrap();
+    let card = this_card(&mut interp, &mut host);
+    let path = [(10.0, 10.0), (20.0, 15.0), (30.0, 30.0)];
+    let shown = interp.paint_preview(&card, &path).unwrap().unwrap();
+    assert!(interp.paint_stroke(&card, &path, &mut host).unwrap());
+    interp
+        .run_source("put the alphaData of image \"I\"", &mut host)
+        .unwrap();
+    let kept = host.out.pop().unwrap();
+    let shown_alpha: Vec<u8> = shown.rgba.chunks(4).map(|p| p[3]).collect();
+    // The output is text: each byte is one character.
+    let kept: Vec<u8> = kept.chars().map(|c| c as u32 as u8).collect();
+    assert!(shown_alpha.iter().any(|&a| a > 0));
+    assert_eq!(kept, shown_alpha);
+}
+
+#[test]
+fn no_preview_without_a_paint_tool() {
+    let (mut interp, mut host) = painter();
+    let card = this_card(&mut interp, &mut host);
+    assert_eq!(interp.paint_preview(&card, &[(1.0, 1.0)]).unwrap(), None);
+}
