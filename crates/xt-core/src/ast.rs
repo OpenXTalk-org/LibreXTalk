@@ -71,6 +71,8 @@ pub enum TypeCheck {
     Color,
     /// Any date or time `convert` can read (DAT-5).
     Date,
+    /// `is an ascii string` (TYP-2): every character below 128.
+    Ascii,
 }
 
 #[derive(Debug, Clone, PartialEq)]

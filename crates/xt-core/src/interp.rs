@@ -10838,11 +10838,28 @@ fn passes_type(check: TypeCheck, text: &str) -> bool {
         TypeCheck::Boolean => matches!(text.trim().to_lowercase().as_str(), "true" | "false"),
         TypeCheck::Color => matches!(crate::color::parse(text), Ok(Some(_))),
         TypeCheck::Date => crate::datetime::parse(text, 0, 0).is_some(),
+        TypeCheck::Ascii => text.is_ascii(),
     }
 }
 
 fn parse_num(s: &str) -> Option<f64> {
-    s.trim().parse::<f64>().ok().filter(|n| n.is_finite())
+    let s = s.trim();
+    // Hexadecimal, `0x1F` or `-0x10` (VAL-16), as OpenXTalk reads it.
+    let (sign, unsigned) = match s.strip_prefix('-') {
+        Some(rest) => (-1.0, rest),
+        None => (1.0, s.strip_prefix('+').unwrap_or(s)),
+    };
+    if let Some(hex) = unsigned
+        .strip_prefix("0x")
+        .or_else(|| unsigned.strip_prefix("0X"))
+    {
+        return u64::from_str_radix(hex, 16).ok().map(|n| sign * n as f64);
+    }
+    // Rust also reads "inf" and "NaN", which aren't xTalk numbers.
+    if !s.starts_with(|c: char| c.is_ascii_digit() || matches!(c, '.' | '-' | '+')) {
+        return None;
+    }
+    s.parse::<f64>().ok().filter(|n| n.is_finite())
 }
 
 /// A script with the lines outside its handlers emptied, so that the others

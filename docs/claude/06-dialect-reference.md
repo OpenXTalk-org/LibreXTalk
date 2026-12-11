@@ -32,6 +32,10 @@ This section is the short version.
   (VAL-14).
   Whole values (arrays included) pass through `put ... into` a variable, `get`/`it`, globals, handler parameters, `return`, and `the result`; `put ... before/after` makes text.
   Hosts can set and read variables with `Interpreter::set_variable` and `Interpreter::variable` (VAL-15); `:vars` shows an array as "(an array of N entries)".
+- **Numbers written in hex or with an exponent (VAL-16, maintainer, 2026-12-11; observed in OXT-Beyond 9.7.1 the same day):** `0x1F` and `1e3` are number literals, kept as written until used as numbers, as in OXT (`put 0x1F` shows `0x1F`; `0x1F + 0` is 31); text reads the same way (`"-0x10" + 0` is -16); bare hex digits (`"3E"`) aren't a number, and `3e` with no digits is `3` and a word.
+  OXT also counts `"inf"` as a number; libreXTalk doesn't, so infinity never enters arithmetic (a known difference).
+  `numToCodepoint` and `codepointToNum` are `numToChar` and `charToNum` (VAL-17); `baseConvert(n, from, to)` converts whole numbers between bases 2 to 36, with capitals (VAL-18).
+- **Existence and kinds (OBJ-45, TYP-2, 2026-12-11, observed in OXT-Beyond 9.7.1):** `there is a process <name>` is whether it is among `the openProcesses`; a chunk is not an object, so `exists(line 1 of x)` and `there is a line 1 of x` are false even when the line is there, but a chunk of a field stands for the field; `is [not] an ascii string` is whether no character is above 127.
   Rule IDs are provisional; check them against the spec document.
 - **Array syntax (built 2026-11-28, step 2 of 5).**
   `a["k"]`, `a["k"]["j"]`, `a[i + 1]`: each key is any expression, and its text is the key, so `a[1]` and `a["1"]` are one element (ARR-1).

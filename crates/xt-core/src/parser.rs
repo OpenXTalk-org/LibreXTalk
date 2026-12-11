@@ -4345,9 +4345,28 @@ impl Parser {
                             negate,
                         });
                     }
+                    // `there is a process "x"` (OBJ-45): one of the
+                    // openProcesses, as in OpenXTalk.
+                    if self.is_word("process") && self.tokens.get(self.pos + 1).is_some() {
+                        self.pos += 1;
+                        let name = self.parse_primary()?;
+                        return Ok(Expr::Among {
+                            needle: Box::new(name),
+                            kind: ChunkKind::Line,
+                            haystack: Box::new(Expr::The("openprocesses".to_string())),
+                            negate,
+                        });
+                    }
                     if let Some(spec) = self.try_parse_object()? {
                         return Ok(Expr::ThereIs { spec, negate });
                     }
+                    // `there is a line 1 of x` (OBJ-45): a chunk is not an
+                    // object; a chunk of a field stands for the field.
+                    let at_chunk = self.pos;
+                    if let Some(chunk) = self.try_parse_chunk()? {
+                        return Ok(chunk_exists(chunk, negate));
+                    }
+                    self.pos = at_chunk;
                     // `there is a tObj`: the object whose reference a
                     // variable holds (TOL-7).
                     if self.lenient
@@ -4497,18 +4516,26 @@ impl Parser {
                 }
                 if exists && self.adjacent_paren() {
                     self.pos += 2;
-                    let spec = match self.try_parse_object()? {
-                        Some(spec) => spec,
-                        None => ObjSpec::Value(Box::new(self.parse_expr()?)),
+                    let found = match self.try_parse_object()? {
+                        Some(spec) => Expr::ThereIs {
+                            spec,
+                            negate: false,
+                        },
+                        // A chunk (OBJ-45): false, unless it is of a field,
+                        // when it is whether the field exists.
+                        None => match self.parse_expr()? {
+                            chunk @ Expr::Chunk { .. } => chunk_exists(chunk, false),
+                            value => Expr::ThereIs {
+                                spec: ObjSpec::Value(Box::new(value)),
+                                negate: false,
+                            },
+                        },
                     };
                     if !self.is_op(")") {
                         return Err(self.err_here("Expected a closing parenthesis here"));
                     }
                     self.pos += 1;
-                    return Ok(Expr::ThereIs {
-                        spec,
-                        negate: false,
-                    });
+                    return Ok(found);
                 }
                 if self.adjacent_paren() || self.spaced_call() {
                     self.pos += 2; // the name and the opening parenthesis
@@ -4913,6 +4940,10 @@ impl Parser {
             "boolean" => TypeCheck::Boolean,
             "date" => TypeCheck::Date,
             "color" | "colour" => TypeCheck::Color,
+            // `is an ascii string` (TYP-2): two words.
+            "ascii" if self.is_word_at(at + 2, "string") => {
+                return Some((TypeCheck::Ascii, negate, at + 3));
+            }
             _ => return None,
         };
         Some((check, negate, at + 2))
@@ -6422,3 +6453,21 @@ const OPEN_MODES: [(&str, OpenMode); 9] = [
     ("appending", OpenMode::Append),
     ("updating", OpenMode::Update),
 ];
+
+/// `exists(line 1 of x)` and `there is a line 1 of x` (OBJ-45, observed in
+/// OXT-Beyond 9.7.1, 2026-12-11): a chunk of a variable or of text is false,
+/// even when the chunk is there; a chunk of a field is whether the field
+/// exists, even an empty one.
+fn chunk_exists(chunk: Expr, negate: bool) -> Expr {
+    let mut inner = &chunk;
+    while let Expr::Chunk { of, .. } = inner {
+        inner = of;
+    }
+    match inner {
+        Expr::Object(spec) => Expr::ThereIs {
+            spec: spec.clone(),
+            negate,
+        },
+        _ => Expr::Literal((negate).to_string()),
+    }
+}

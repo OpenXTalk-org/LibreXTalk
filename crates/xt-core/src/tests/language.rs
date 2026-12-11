@@ -3022,3 +3022,84 @@ put textDecode(numToByte(0) & numToByte(17) & numToByte(0) & numToByte(0), "UTF-
         vec!["4 65", "65", "é😀", "é😀", "65279", "true"]
     );
 }
+
+// ----- existence, kinds, and number literals (OBJ-45, TYP-2, VAL-16 to 18) --
+// Each matches OXT-Beyond 9.7.1, observed 2026-12-11.
+
+#[test]
+fn a_chunk_is_not_an_object_but_a_field_chunk_is_its_field() {
+    // OBJ-45: false even when the line is there; a field's chunk is the field.
+    let src = "put \"x\" & return & \"y\" into t
+create field \"F\"
+put exists(line 1 of t) && exists(line 3 of t) && exists(word 1 of \"a b\")
+put exists(line 1 of field \"F\") && exists(line 1 of field \"Nope\")
+put (there is a line 1 of t) && (there is no line 3 of t)
+put there is a line 2 of field \"F\"";
+    assert_eq!(
+        run(src),
+        vec!["false false false", "true false", "false true", "true"]
+    );
+}
+
+#[test]
+fn there_is_a_process_looks_in_the_open_processes() {
+    // OBJ-45: no process by that name is open.
+    assert_eq!(
+        run("put there is a process \"nope\"\nput there is no process \"nope\""),
+        vec!["false", "true"]
+    );
+}
+
+#[test]
+fn ascii_strings() {
+    // TYP-2: no character above 127.
+    let src = "put \"abc\" is an ascii string
+put numToCodepoint(233) is an ascii string
+put empty is an ascii string
+put \"é\" is not an ascii string";
+    assert_eq!(run(src), vec!["true", "false", "true", "true"]);
+}
+
+#[test]
+fn hex_and_exponent_numbers() {
+    // VAL-16: literals keep their spelling until used as numbers; text
+    // reads the same way; bare hex digits are not a number.
+    let src = "put 0x1F && 1e3 && 2.5E-2
+put (0x1F + 0) && (1e3 + 1) && (\"0xff\" + 1) && (\"-0x10\" + 0) && (\"3e2\" + 0)
+put (\"0x3E\" is a number) && (\"3E\" is a number) && (\"inf\" is a number) && (\"0x\" is a number)
+put 3 + 1e2";
+    assert_eq!(
+        run(src),
+        vec![
+            "0x1F 1e3 2.5E-2",
+            "31 1001 256 -16 300",
+            "true false false false",
+            "103"
+        ]
+    );
+}
+
+#[test]
+fn a_word_after_a_number_stays_a_word() {
+    // VAL-16: `e` with no digits after it isn't an exponent.
+    let src = "put 3 into e\nput 2*e\nput item 1 of \"1e,2\"";
+    assert_eq!(run(src), vec!["6", "1e"]);
+}
+
+#[test]
+fn code_points_and_bases() {
+    // VAL-17, VAL-18.
+    let src = "put codepointToNum(numToCodepoint(8364))
+put baseConvert(\"3E\", 16, 10) && baseConvert(255, 10, 16) && baseConvert(0, 10, 2) && baseConvert(\"zz\", 36, 10)
+try
+  put baseConvert(\"G\", 16, 10)
+catch e
+  put \"error\"
+end try
+try
+  put baseConvert(5, 10, 37)
+catch e
+  put \"error\"
+end try";
+    assert_eq!(run(src), vec!["8364", "62 FF 0 1295", "error", "error"]);
+}
