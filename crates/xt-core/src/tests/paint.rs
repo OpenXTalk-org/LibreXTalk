@@ -279,3 +279,25 @@ put the svgXML of image \"I\" is not empty",
         .iter()
         .any(|w| w.contains("SVG hasn't been drawn")));
 }
+
+#[test]
+fn a_paint_drag_leaves_the_persons_mouse_as_it_is() {
+    // PNT-14: a script painting while the button is held still sees it
+    // down, where the person has it; a browse drag ends with it up.
+    let (mut interp, mut host) = painter();
+    interp.set_pointer(30, 40, true);
+    interp
+        .run_source(
+            "create image \"I\"
+set the rect of image \"I\" to 0,0,8,8
+choose pencil tool
+drag from 1,1 to 5,1
+put the mouse && the mouseLoc
+choose browse tool
+drag from 1,1 to 5,1
+put the mouse && the mouseLoc",
+            &mut host,
+        )
+        .unwrap();
+    assert_eq!(host.out, ["down 30,40", "up 5,1"]);
+}

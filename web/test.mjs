@@ -227,7 +227,7 @@ send "mouseUp" to button "Next"
 put the short name of this card
 lookDark
 put the stackAppearance of this stack`);
-  assert.deepEqual(ui.out, ["Tour 15", "2", "Colors", "dark"]);
+  assert.deepEqual(ui.out, ["Tour 16", "2", "Colors", "dark"]);
 });
 
 test("the Tour's newer cards work: colors, styled text, music, and motion", async () => {
@@ -318,6 +318,28 @@ put the number of svgIcons && the scaleFactor of this stack && the scaleFactor o
   ]);
 });
 
+test("the Tour's Painting card paints with mirrors and a script", async () => {
+  // PNT-1 to PNT-7: the card's tools and the image's own settings.
+  const tour = await readFile(fileURLToPath(new URL("./tour.xtstack.html", import.meta.url)), "utf8");
+  const { h, ui, library } = await host();
+  library.addPicked("tour.xtstack.html", tour);
+  await h.run(`open stack "tour.xtstack.html"
+go card "Painting"
+put the label of button "Mirrors"
+send "mouseUp" to button "Mirrors"
+put the brushMirrors of image "Canvas" && the label of button "Mirrors"
+set the hilite of button "Draw Multiple" to true
+send "mouseUp" to button "Draw Multiple"
+put the brushMultiples of image "Canvas"
+send "mouseUp" to button "Kaleidoscope"
+put the tool && (the number of bytes of the imageData of image "Canvas") && (the imageData of image "Canvas" is not binaryEncode("x", 240 * 186 * 4)) && the number of images
+send "mouseUp" to button "Clear"
+put the text of image "Canvas" is empty
+go next card
+put the tool`);
+  assert.deepEqual(ui.out, ["Mirrors: 4", "5 Mirrors: 5", "true", "browse tool 178560 true 1", "true", "browse tool"]);
+});
+
 test("the Tour's Tables card works", async () => {
   // TBL-1 to TBL-11, PCK-1: a dataSheet, a pick from its first column, a
   // total of its third, and closeCell after a cell is edited.
@@ -402,14 +424,35 @@ send "mouseUp" to button "field" of stack "Tools"
 send "mouseDoubleUp" to button "field" of stack "Tools"
 put the tool && (the number of fields of card 1 of stack "Tour" - tBefore) && word 1 of the selectedObject
 put the rect of last field of card 1 of stack "Tour" && (the width of stack "Tour" div 2)
+send "mouseUp" to button "datasheet" of stack "Tools"
+put the tool && the style of the templateField && the mediaTalkAddressing of the templateField && the colWidth of the templateField
+send "mouseUp" to button "browser" of stack "Tools"
+put the number of browsers of card 1 of stack "Tour" && the width of last browser of card 1 of stack "Tour" && the tool
+put the cClosed of stack "Tools" into tClosed
+send "mouseUp" to graphic "tri controls" of stack "Tools"
+put (the cClosed of stack "Tools" is not tClosed) && ("controls" is among the items of the cClosed of stack "Tools")
+send "mouseUp" to graphic "tri controls" of stack "Tools"
+set the cCols of stack "Tools" to 1
+send "toolsLayout" to card 1 of stack "Tools"
+set the width of stack "Tools" to 8 + 3 * 117
+put the cCols of stack "Tools"
 choose pointer tool
 close stack "Tools"
 put the tool && the number of lines in the frontScripts`);
   assert.deepEqual(ui.out, [
     "palette true false", "pointer tool false true", "browse tool true false",
     // TL-4: a double-click on an object tool puts one in the card's middle.
-    "field tool 1 field", ui.out[4], "browse tool 0",
+    "field tool 1 field", ui.out[4],
+    // TL-5: a table field made ready as a dataSheet, and a browser part
+    // from the browser widget's item.
+    "field tool table true 100", "1 320 pointer tool",
+    // A triangle icon opens and closes its section as its header does.
+    "true true",
+    // Dragging the window's corner wider reflows the tools into columns.
+    ui.out[8],
+    "browse tool 0",
   ]);
+  assert.ok(Number(ui.out[8]) >= 2, `more columns, not ${ui.out[8]}`);
   const [rect, middle] = ui.out[4].split(" ");
   const [l, , r] = rect.split(",").map(Number);
   assert.equal((l + r) / 2, Number(middle), "in the middle of the card");
@@ -569,7 +612,7 @@ send "mouseUp" to button "Run" of card 1 of stack "Message Box"`);
   const shown = (ui.out.at(-1) ?? "").split("\n");
   assert.equal(shown[0], "Fruit starting with a: apricot,apple", ui.out.join(" | "));
   assert.ok(shown.includes("Hello, libreXTalk!"), ui.out.join(" | "));
-  assert.ok(shown.includes("The Tour has 15 cards"), ui.out.join(" | "));
+  assert.ok(shown.includes("The Tour has 16 cards"), ui.out.join(" | "));
   assert.ok(shown.includes("An empty item plus 5 is 5"), ui.out.join(" | "));
 });
 

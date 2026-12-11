@@ -249,7 +249,7 @@ end lookSystem
     <xt-field id="5" name="Intro" locktext="true" rect="16,16,484,206" textsize="15">
       <p><b><font size="22" style="font-size:22px">Welcome to libreXTalk</font></b></p>
       <p>An xTalk engine in Rust, running here as WebAssembly. Use Next, the arrow keys, the menus, or a link:</p>
-      <p>New: <a href="Tables">Tables</a> with cells to edit, <a href="Buttons">Buttons</a> as HyperCard drew them, and <a href="Windows">Windows</a> that zoom and scale</p>
+      <p>New: <a href="Painting">Painting</a> with mirrors, <a href="Tables">Tables</a> with cells to edit, <a href="Buttons">Buttons</a> as HyperCard drew them, and <a href="Windows">Windows</a> that zoom and scale</p>
       <p><a href="Pictures">Pictures</a> and icons, <a href="Editing">Editing</a> with the mouse, and <a href="Paths">Paths</a> with curves</p>
       <p><a href="Parts">Parts</a> written in xTalk</p>
       <p><a href="Colors">Colors</a> in every form</p>
@@ -380,6 +380,152 @@ on openCard
   pass openCard
 end openCard
 </script>
+  </xt-card>
+  <xt-card id="190" xt-background="1" name="Painting">
+    <script type="text/x-xtalk">
+-- Painting (PNT-1 to PNT-12): the paint tools draw in an image's pixels.
+-- An image's own brushMirrors (0 to 8) paints each stroke again, turned
+-- and reflected about its middle; brushMultiples leaves a copy of a shape
+-- at every step of the drag (multiSpace apart), and drawCentered draws a
+-- shape out from where the drag starts. A script paints with drag: here
+-- the card stays in the browse tool, so its buttons work, and paints with
+-- the tool chosen below while the mouse is down in the picture.
+local sTool
+
+on openCard
+  if sTool is empty then put "brush" into sTool
+  if the brushMirrors of image "Canvas" is empty then set the brushMirrors of image "Canvas" to 4
+  set the label of button "Mirrors" to "Mirrors:" && the brushMirrors of image "Canvas"
+  set the hilite of button "Draw Multiple" to (the brushMultiples of image "Canvas" is true)
+  set the hilite of button "Draw Centered" to (the drawCentered of image "Canvas" is true)
+  markTool
+  pass openCard
+end openCard
+
+on mouseDown
+  local tStart, tLast, tNow
+  if the short name of the target is not "Canvas" then pass mouseDown
+  put the mouseLoc into tStart
+  put tStart into tLast
+  if sTool is among the items of "brush,spray,pencil" then
+    -- Freehand: a stroke from where the mouse was to where it is now.
+    repeat while the mouse is down
+      put the mouseLoc into tNow
+      if tNow is not tLast then
+        paintStroke tLast, tNow
+        put tNow into tLast
+      end if
+      wait 15 milliseconds with messages
+    end repeat
+  else
+    repeat while the mouse is down
+      wait 15 milliseconds with messages
+    end repeat
+    paintStroke tStart, the mouseLoc
+  end if
+end mouseDown
+
+-- One stroke with the card's tool. The tool is chosen only for the drag,
+-- so the card stays in the browse tool and its buttons can be pressed.
+command paintStroke pFrom, pTo
+  do "choose" && sTool && "tool"
+  drag from pFrom to pTo
+  choose browse tool
+end paintStroke
+
+on mouseUp
+  local tMirrors
+  switch the short name of the target
+    case "Brush"
+    case "Spray"
+    case "Oval"
+    case "Pencil"
+      put toLower(the short name of the target) into sTool
+      markTool
+      break
+    case "Draw Multiple"
+      set the brushMultiples of image "Canvas" to the hilite of the target
+      break
+    case "Draw Centered"
+      set the drawCentered of image "Canvas" to the hilite of the target
+      break
+    case "Mirrors"
+      put (the brushMirrors of image "Canvas" + 1) mod 9 into tMirrors
+      set the brushMirrors of image "Canvas" to tMirrors
+      set the label of the target to "Mirrors:" && tMirrors
+      break
+    case "Kaleidoscope"
+      paintPattern
+      break
+    case "Clear"
+      set the text of image "Canvas" to empty
+      break
+    default
+      pass mouseUp
+  end switch
+end mouseUp
+
+-- The tool's button is lit, and the settings it paints with are set: the
+-- brush and the spray paint in the brushColor, as OpenXTalk's do.
+command markTool
+  local tName
+  repeat for each item tName in "Brush,Spray,Oval,Pencil"
+    set the hilite of button tName to (tName is sTool)
+  end repeat
+  switch sTool
+    case "brush"
+      set the brush to 7
+      set the brushColor to "#2050C0"
+      break
+    case "spray"
+      set the brushColor to "#C03060"
+      break
+    case "oval"
+      set the filled to false
+      set the multiSpace to 6
+      set the penColor to "#208040"
+      break
+    case "pencil"
+      set the penColor to "black"
+      break
+  end switch
+end markTool
+
+-- A script paints too: each drag is a stroke, mirrored like the mouse's.
+command paintPattern
+  local tR, tCx, tCy, tK, tA, tX1, tY1, tX2, tY2
+  put the rect of image "Canvas" into tR
+  put (item 1 of tR + item 3 of tR) div 2 into tCx
+  put (item 2 of tR + item 4 of tR) div 2 into tCy
+  set the brush to 6
+  choose brush tool
+  repeat with tK = 1 to 6
+    set the brushColor to random(200) & "," & random(200) & "," & random(200)
+    put tK * 0.9 into tA
+    put tCx + round(cos(tA) * 12 * tK) into tX1
+    put tCy + round(sin(tA) * 12 * tK) into tY1
+    put tCx + round(cos(tA + 1) * 14 * tK) into tX2
+    put tCy + round(sin(tA + 1) * 14 * tK) into tY2
+    drag from tX1, tY1 to tX2, tY2
+  end repeat
+  choose browse tool
+  markTool
+end paintPattern
+</script>
+    <xt-field id="191" name="About painting" locktext="true" rect="16,6,484,44">
+      <p>Paint here, or let a script paint. Mirrors repeat each stroke; Draw Multiple leaves copies; Draw Centered grows shapes from the middle.</p>
+    </xt-field>
+    <xt-graphic id="203" name="Frame" xt-style="rectangle" filled="true" backcolor="white" rect="15,49,257,237"></xt-graphic>
+    <xt-image id="192" name="Canvas" rect="16,50,256,236" brushmirrors="4"></xt-image>
+    <xt-button id="193" name="Brush" rect="268,50,372,72"></xt-button>
+    <xt-button id="194" name="Spray" rect="380,50,484,72"></xt-button>
+    <xt-button id="195" name="Oval" rect="268,78,372,100"></xt-button>
+    <xt-button id="196" name="Pencil" rect="380,78,484,100"></xt-button>
+    <xt-button id="197" name="Draw Multiple" xt-style="checkbox" rect="268,106,484,126"></xt-button>
+    <xt-button id="198" name="Draw Centered" xt-style="checkbox" rect="268,128,484,148"></xt-button>
+    <xt-button id="199" name="Mirrors" label="Mirrors: 4" rect="268,154,484,176"></xt-button>
+    <xt-button id="200" name="Kaleidoscope" rect="268,184,372,208"></xt-button>
+    <xt-button id="201" name="Clear" rect="380,184,484,208"></xt-button>
   </xt-card>
   <xt-card id="120" xt-background="1" name="Editing">
     <script type="text/x-xtalk">

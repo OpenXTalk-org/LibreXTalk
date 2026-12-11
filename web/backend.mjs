@@ -3243,6 +3243,9 @@ function build(doc, d, events) {
       break;
     case "graphic":
       if (d.shape) buildShape(doc, el, d.shape);
+      // A click sends mouseUp, as to the other parts (EVT-10): an SVG
+      // Icon (a graphic) is often a button's picture.
+      el.addEventListener("click", () => events.send(d.ref, "mouseUp"));
       break;
     case "field":
       if (d.list) {
@@ -3308,6 +3311,9 @@ function build(doc, d, events) {
         el.src = d.src;
         el.alt = d.name;
       }
+      // Not the browser's own drag of a picture (EVT-11): it would cancel
+      // the press, so `the mouse` went up while a script followed a drag.
+      el.draggable = false;
       if (d.draw && events.pixels) drawPixels(doc, d.ref, d.draw, events);
       el.addEventListener("click", () => events.send(d.ref, "mouseUp"));
       break;
