@@ -43,4 +43,4 @@ navy
 
 ## Related
 
-[`effective`](effective.keyword.md), [`colorNames`](colorNames.function.md)
+[`effective`](effective.keyword.md), [`colorNames`](colorNames.function.md), [`colors`](colors.property.md)

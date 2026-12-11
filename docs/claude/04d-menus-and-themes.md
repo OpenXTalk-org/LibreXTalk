@@ -99,6 +99,9 @@ Channels scale by the output range and round down with a small tolerance, so 0.5
 `the colorNames` lists the names (CLR-4).
 Every kind except the clips has the eight colors, empty by default; a color property is checked when set, kept as written, removed when set to empty (so it inherits and is not saved), is a built-in property (no getProp, no arrays), and graphics lost their old empty `foreColor`/`backColor` defaults (CLR-5).
 Stacks have `stackAppearance` (`system`, `light`, `dark`; saved with the stack).
+**`the colors of <object>` (CLR-6, built 2026-12-11, as OpenXTalk's dictionary describes it):** the eight colors, one a line, in the order foreColor, backColor, hiliteColor, borderColor, topColor, bottomColor, shadowColor, focusColor (`COLOR_PROPS`); a line is empty when the object doesn't set that color.
+Setting it sets each color whose line isn't empty and leaves the others; every line is checked first, so a bad color or more than eight lines is an error and changes nothing; `the effective colors` gives the eight colors used, set or inherited.
+Not yet: an image's colors (OXT gives the colors the picture uses, one a line).
 **Property synonyms (PRP-8, maintainer 2026-11-29):**
 `foreColor` and `backColor` are the canonical, stored names (Decided: the shorter names are cheaper to store); `textColor` and `foregroundColor` are synonyms for `foreColor`; `backgroundColor` for `backColor`; `highlightColor` and `highliteColor` for `hiliteColor`; British `colour` for every color name and synonym (`backgroundColour`, `focusColour`); and `highlight`, `highlighted`, `hilited` for `hilite`.
 `objects::canonical_prop` maps them at every place a property is read or set, so a synonym is stored, saved, and listed under the one canonical name; a custom property spelled with `colour` keeps its own name.

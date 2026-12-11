@@ -3796,6 +3796,13 @@ impl Interpreter {
                         }
                     } else if crate::objects::is_rect_key(prop) {
                         self.effective_rect(id, prop, host)?
+                    } else if prop == "colors" {
+                        // CLR-6: the eight colors used, set or inherited.
+                        let mut lines = Vec::new();
+                        for color in crate::objects::COLOR_PROPS {
+                            lines.push(self.effective_color(id, color, host)?);
+                        }
+                        lines.join("\n")
                     } else {
                         self.effective_color(id, prop, host)?
                     };

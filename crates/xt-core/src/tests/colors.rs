@@ -263,3 +263,61 @@ fn a_change_of_appearance_sends_a_message_to_the_current_card() {
     quiet.system_appearance_changed().unwrap();
     quiet.run_to_end(&mut host).unwrap();
 }
+
+#[test]
+fn the_colors_are_the_eight_colors_one_a_line() {
+    // CLR-6, as OpenXTalk's dictionary describes: lines 1 to 8 are the
+    // foreColor, backColor, hiliteColor, borderColor, topColor,
+    // bottomColor, shadowColor, and focusColor; an unset one is empty.
+    let script = r##"
+create button "B"
+set the foreColor of button "B" to "red"
+set the focusColor of button "B" to "#00FF00"
+put the number of lines of the colors of button "B"
+put line 1 of the colors of button "B"
+put "[" & line 2 of the colors of button "B" & "]"
+put line 8 of the colors of button "B"
+put the number of lines of the effective colors of button "B"
+put "[" & line 2 of the effective colors of button "B" & "]" is not "[]"
+"##;
+    assert_eq!(run(script), vec!["8", "red", "[]", "#00FF00", "8", "true"]);
+}
+
+#[test]
+fn setting_the_colors_leaves_empty_lines_alone() {
+    // CLR-6: an empty line leaves that color as it is; the colors of one
+    // object copy to another; a bad line is an error and changes nothing;
+    // more than eight lines is an error.
+    let script = r#"
+create button "A"
+set the hiliteColor of button "A" to "gray"
+set the colors of button "A" to "blue" & return & return & "yellow"
+put the foreColor of button "A" && the hiliteColor of button "A"
+set the backColor of button "A" to "white"
+set the colors of button "A" to return & "black"
+put the foreColor of button "A" && the backColor of button "A"
+create button "C"
+set the colors of button "C" to the colors of button "A"
+put the colors of button "C" is the colors of button "A"
+try
+  set the colors of button "C" to "green" & return & "nonsense"
+catch e
+  put "refused" && the foreColor of button "C"
+end try
+try
+  set the colors of button "C" to "red" & return & "1" & return & "2" & return & "3" & return & "4" & return & "5" & return & "6" & return & "7" & return & "8"
+catch e
+  put "refused" && the foreColor of button "C"
+end try
+"#;
+    assert_eq!(
+        run(script),
+        vec![
+            "blue yellow",
+            "blue black",
+            "true",
+            "refused blue",
+            "refused blue"
+        ]
+    );
+}
