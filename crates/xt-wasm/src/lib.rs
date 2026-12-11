@@ -687,6 +687,11 @@ impl Engine {
                         .parse()
                         .map_err(|_| XtError::new("A point's index must be a whole number"))?,
                 },
+                // With an object tool, a press and its release (TL-3).
+                "create" => xt_core::EditEvent::Create {
+                    from: (num("x1")?, num("y1")?),
+                    to: (num("x2")?, num("y2")?),
+                },
                 // Option-double-click on a graphic's line (GRC-12).
                 "addPoint" => xt_core::EditEvent::AddPoint {
                     x: num("x")?,

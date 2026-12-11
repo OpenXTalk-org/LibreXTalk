@@ -693,6 +693,46 @@ set the opaque of button "P" to true
   assert.equal(p, "rgb(70, 70, 78)", "opaque: its backColor");
 });
 
+test("a double-click sends mouseDoubleDown and mouseDoubleUp", { skip }, async () => {
+  // EVT-9: the second press and release of a double-click, in place of
+  // mouseDown and mouseUp.
+  const page = await pageWith(`
+create button "B"
+set the rect of button "B" to "20,20,120,50"
+set the script of button "B" to "on mouseDown; put down; end mouseDown" & return & "on mouseUp; put up; end mouseUp" & return & "on mouseDoubleDown; put dbldown; end mouseDoubleDown" & return & "on mouseDoubleUp; put dblup; end mouseDoubleUp"
+`);
+  const b = JSON.parse(await page.eval(`JSON.stringify(document.querySelector(".xt-top .xt-button").getBoundingClientRect())`));
+  for (const n of [1, 2]) {
+    await page.send("Input.dispatchMouseEvent", { type: "mousePressed", x: b.x + 30, y: b.y + 10, button: "left", clickCount: n });
+    await page.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: b.x + 30, y: b.y + 10, button: "left", clickCount: n });
+  }
+  await waitForMessage(page, "dblup");
+  const said = JSON.parse(await page.eval(`JSON.stringify(window.xtUi.puts)`));
+  assert.deepEqual(said.slice(-4), ["down", "up", "dbldown", "dblup"]);
+});
+
+test("the button tool draws a new button", { skip }, async () => {
+  // TL-3: a drag makes one with the rect it covered; a click one of the
+  // kind's size; the tool stays.
+  const page = await pageWith(`
+set the grid to false
+set the script of this card to "on newButton; put the rect of the target; end newButton"
+choose button tool
+`);
+  await page.waitFor(`!!document.querySelector(".xt-top .xt-creating")`, { what: "drawing mode" });
+  const box = JSON.parse(await page.eval(`JSON.stringify(document.querySelector(".xt-top .xt-card").getBoundingClientRect())`));
+  const drag = async (x1, y1, x2, y2) => {
+    await page.send("Input.dispatchMouseEvent", { type: "mousePressed", x: box.x + x1, y: box.y + y1, button: "left", clickCount: 1 });
+    for (let i = 1; i <= 4; i++) await page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: box.x + x1 + ((x2 - x1) * i) / 4, y: box.y + y1 + ((y2 - y1) * i) / 4, button: "left", buttons: 1 });
+    await page.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: box.x + x2, y: box.y + y2, button: "left", clickCount: 1 });
+  };
+  await drag(20, 30, 120, 60);
+  await waitForMessage(page, "20,30,121,61");
+  await drag(200, 100, 200, 100);
+  await waitForMessage(page, "149,89,251,111");
+  await page.waitFor(`document.querySelectorAll(".xt-top .xt-card .xt-button").length === 2`, { what: "two buttons" });
+});
+
 test("a field without a border has its whole rect for its text", { skip }, async () => {
   // FDR-1: showBorder false takes the border and the inset away; opaque
   // false shows what is behind the field.

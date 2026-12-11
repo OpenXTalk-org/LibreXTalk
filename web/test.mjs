@@ -397,12 +397,23 @@ put the tool && lights()
 choose browse tool
 send "toolsSync" to card 1 of stack "Tools"
 put the tool && lights()
+put the number of fields of card 1 of stack "Tour" into tBefore
+send "mouseUp" to button "field" of stack "Tools"
+send "mouseDoubleUp" to button "field" of stack "Tools"
+put the tool && (the number of fields of card 1 of stack "Tour" - tBefore) && word 1 of the selectedObject
+put the rect of last field of card 1 of stack "Tour" && (the width of stack "Tour" div 2)
 choose pointer tool
 close stack "Tools"
 put the tool && the number of lines in the frontScripts`);
   assert.deepEqual(ui.out, [
-    "palette true false", "pointer tool false true", "browse tool true false", "browse tool 0",
+    "palette true false", "pointer tool false true", "browse tool true false",
+    // TL-4: a double-click on an object tool puts one in the card's middle.
+    "field tool 1 field", ui.out[4], "browse tool 0",
   ]);
+  const [rect, middle] = ui.out[4].split(" ");
+  const [l, , r] = rect.split(",").map(Number);
+  assert.equal((l + r) / 2, Number(middle), "in the middle of the card");
+  assert.equal(r - l, 250, "a field 250 wide");
 });
 
 test("the Menubar stack's menus open stacks and the Tools palette", async () => {

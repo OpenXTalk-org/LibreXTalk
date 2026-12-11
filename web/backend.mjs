@@ -530,7 +530,7 @@ export function measurePart(container, part) {
 }
 
 /** A card element holding its parts' elements. */
-function buildCard(doc, card, parts, events, editing = false) {
+function buildCard(doc, card, parts, events, editing = false, creating = "") {
   const cardEl = doc.createElement("div");
   cardEl.className = "xt-card";
   cardEl.dataset.ref = card.ref;
@@ -548,7 +548,9 @@ function buildCard(doc, card, parts, events, editing = false) {
   if (card.appearance) cardEl.style.colorScheme = card.appearance;
   // Before edit mode's Option-press (EDM-13), which a double one replaces.
   addPointsOnLines(cardEl, card.ref, parts, events);
-  if (editing) {
+  if (creating) {
+    createWithMouse(cardEl, card.ref, events);
+  } else if (editing) {
     editWithMouse(cardEl, card.ref, events);
   } else {
     cardEl.addEventListener("click", (e) => {
@@ -560,7 +562,7 @@ function buildCard(doc, card, parts, events, editing = false) {
   for (const part of parts) {
     const el = build(doc, part, events);
     // An inert element takes no clicks or keys: the card gets them.
-    if (editing && !part.browse) el.inert = true;
+    if ((editing || creating) && !part.browse) el.inert = true;
     cardEl.append(el);
   }
   const [sx, sy] = (card.scroll ?? "0,0").split(",").map(Number);
@@ -1056,6 +1058,54 @@ function editWithMouse(cardEl, ref, events) {
   }
 }
 
+/**
+ * Drawing a new control with an object tool (TL-3), as in MetaCard and
+ * OpenXTalk: press anywhere on the card, drag out its rect, and let go; a
+ * click makes one of the kind's own size. The engine makes it; here a box
+ * only follows the pointer.
+ */
+function createWithMouse(cardEl, ref, events) {
+  const doc = cardEl.ownerDocument;
+  cardEl.classList.add("xt-creating");
+  cardEl.addEventListener(
+    "pointerdown",
+    (e) => {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const [x1, y1] = cardPoint(cardEl, e);
+      const z = zoomOf(cardEl);
+      let last = e;
+      let box = null;
+      const move = (m) => {
+        last = m;
+        box ??= doc.body.appendChild(Object.assign(doc.createElement("div"), { className: "xt-edit-box" }));
+        Object.assign(box.style, {
+          left: `${Math.min(e.clientX, m.clientX)}px`,
+          top: `${Math.min(e.clientY, m.clientY)}px`,
+          width: `${Math.abs(m.clientX - e.clientX)}px`,
+          height: `${Math.abs(m.clientY - e.clientY)}px`,
+        });
+      };
+      const end = (up) => {
+        removeEventListener("pointermove", move);
+        removeEventListener("pointerup", end);
+        removeEventListener("pointercancel", end);
+        box?.remove();
+        if (up.type !== "pointerup") return;
+        // A press that slips a little is still a click.
+        const still = Math.hypot(last.clientX - e.clientX, last.clientY - e.clientY) < 4;
+        const [x2, y2] = still ? [x1, y1] : [x1 + Math.round((last.clientX - e.clientX) / z), y1 + Math.round((last.clientY - e.clientY) / z)];
+        events.edit("create", ref, { x1, y1, x2, y2 });
+      };
+      addEventListener("pointermove", move);
+      addEventListener("pointerup", end);
+      addEventListener("pointercancel", end);
+    },
+    { capture: true },
+  );
+}
+
 /** What each part's element was described from (EDM-6). */
 const sources = new WeakMap();
 /** A control drawn at another size while it is resized: the element it
@@ -1196,6 +1246,7 @@ export function describeWindows(view) {
         title: w.title ?? "",
         top: isTrue(w.top),
         ...(isTrue(w.editing) ? { editing: true } : {}),
+        ...(w.creating ? { creating: w.creating } : {}),
         content,
         scale,
         titleHeight: title,
@@ -2646,7 +2697,7 @@ function buildWindow(doc, w, events, screenSize) {
 
   frame.append(bar);
   if (w.menubar.length) frame.append(buildMenubar(doc, w, events));
-  const card = buildCard(doc, w.card, w.parts, events, w.editing);
+  const card = buildCard(doc, w.card, w.parts, events, w.editing, w.creating);
   frame.append(w.card.viewport ? surfaceFor(doc, card, w.card) : card);
   if (w.resizable) frame.append(...resizeEdges(doc, frame, card, w, events));
   return frame;
