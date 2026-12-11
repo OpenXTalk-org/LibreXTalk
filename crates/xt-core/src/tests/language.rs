@@ -2935,3 +2935,22 @@ fn the_main_stacks_the_windows_and_the_menubar() {
         ]
     );
 }
+
+#[test]
+fn utf_32_text_is_encoded_and_decoded() {
+    // UNI-1: as observed in OXT-Beyond 9.7.1 (2026-12-10): "UTF-32" is
+    // little-endian; textDecode keeps a byte order mark as U+FEFF.
+    let script = r#"
+put textEncode("A", "UTF-32") into t
+put the number of bytes in t && byteToNum(byte 1 of t)
+put byteToNum(byte 4 of textEncode("A", "UTF-32BE"))
+put textDecode(textEncode("é😀", "UTF-32BE"), "utf-32be")
+put textDecode(textEncode("é😀", "UTF-32LE"), "UTF-32")
+put charToNum(char 1 of textDecode(numToByte(255) & numToByte(254) & "A" & numToByte(0), "UTF-16"))
+put textDecode(numToByte(0) & numToByte(17) & numToByte(0) & numToByte(0), "UTF-32BE") is numToChar(65533)
+"#;
+    assert_eq!(
+        run(script),
+        vec!["4 65", "65", "é😀", "é😀", "65279", "true"]
+    );
+}

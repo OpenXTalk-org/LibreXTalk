@@ -83,8 +83,10 @@ pub fn image_type(bytes: &[u8]) -> Option<&'static str> {
 }
 
 /// Text as bytes in an encoding (BIN-6): UTF-8 (the default), UTF-16 (as
-/// little-endian; also UTF-16LE and UTF-16BE), or ISO-8859-1 (Latin-1;
-/// also `native`, where a character above 255 is an error).
+/// little-endian; also UTF-16LE and UTF-16BE), UTF-32 (little-endian, as
+/// OXT-Beyond writes it on a Mac; also UTF-32LE and UTF-32BE, UNI-1), or
+/// ISO-8859-1 (Latin-1; also `native`, where a character above 255 is an
+/// error).
 pub fn text_encode(text: &str, encoding: &str) -> Result<Vec<u8>, XtError> {
     Ok(match encoding_of(encoding)? {
         Encoding::Utf8 => text.as_bytes().to_vec(),
@@ -95,6 +97,17 @@ pub fn text_encode(text: &str, encoding: &str) -> Result<Vec<u8>, XtError> {
                     u.to_le_bytes()
                 } else {
                     u.to_be_bytes()
+                }
+            })
+            .collect(),
+        Encoding::Utf32(little) => text
+            .chars()
+            .flat_map(|c| {
+                let n = c as u32;
+                if little {
+                    n.to_le_bytes()
+                } else {
+                    n.to_be_bytes()
                 }
             })
             .collect(),
@@ -109,7 +122,8 @@ pub fn text_encode(text: &str, encoding: &str) -> Result<Vec<u8>, XtError> {
 }
 
 /// Bytes in an encoding back to text (BIN-6). Bytes that are not valid
-/// UTF-8 or UTF-16 become the replacement character.
+/// UTF-8, UTF-16, or UTF-32 become the replacement character. A byte order
+/// mark is kept, as U+FEFF, as in OXT-Beyond (UNI-1).
 pub fn text_decode(bytes: &[u8], encoding: &str) -> Result<String, XtError> {
     Ok(match encoding_of(encoding)? {
         Encoding::Utf8 => String::from_utf8_lossy(bytes).into_owned(),
@@ -129,14 +143,61 @@ pub fn text_decode(bytes: &[u8], encoding: &str) -> Result<String, XtError> {
                 .collect();
             String::from_utf16_lossy(&units)
         }
+        Encoding::Utf32(little) => {
+            // Groups of four bytes; a number that isn't a character (a
+            // surrogate, or past U+10FFFF) is the replacement character,
+            // and a short last group is dropped.
+            bytes
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .map(|&four| {
+                    let n = if little {
+                        u32::from_le_bytes(four)
+                    } else {
+                        u32::from_be_bytes(four)
+                    };
+                    char::from_u32(n).unwrap_or(char::REPLACEMENT_CHARACTER)
+                })
+                .collect()
+        }
         Encoding::Latin1 => crate::value::latin1_text(bytes),
     })
+}
+
+/// The encoding a byte order mark at the start of a file names, and the
+/// mark's length (UNI-2): UTF-32 is tried before UTF-16, whose little-endian
+/// mark begins the same way.
+pub fn byte_order_mark(bytes: &[u8]) -> Option<(&'static str, usize)> {
+    const MARKS: [(&[u8], &str); 5] = [
+        (&[0xFF, 0xFE, 0, 0], "UTF-32LE"),
+        (&[0, 0, 0xFE, 0xFF], "UTF-32BE"),
+        (&[0xEF, 0xBB, 0xBF], "UTF-8"),
+        (&[0xFF, 0xFE], "UTF-16LE"),
+        (&[0xFE, 0xFF], "UTF-16BE"),
+    ];
+    MARKS
+        .iter()
+        .find(|(mark, _)| bytes.starts_with(mark))
+        .map(|(mark, name)| (*name, mark.len()))
+}
+
+/// A file's text (UNI-2): in the encoding its byte order mark names, the
+/// mark left out, as OXT-Beyond's `url "file:"` reads it; UTF-8 without one.
+pub fn file_text(bytes: &[u8]) -> String {
+    match byte_order_mark(bytes) {
+        Some((name, len)) => text_decode(&bytes[len..], name)
+            .unwrap_or_else(|_| String::from_utf8_lossy(bytes).into_owned()),
+        None => String::from_utf8_lossy(bytes).into_owned(),
+    }
 }
 
 enum Encoding {
     Utf8,
     /// True for little-endian.
     Utf16(bool),
+    /// True for little-endian.
+    Utf32(bool),
     Latin1,
 }
 
@@ -150,10 +211,12 @@ fn encoding_of(name: &str) -> Result<Encoding, XtError> {
         "utf8" => Encoding::Utf8,
         "utf16" | "utf16le" => Encoding::Utf16(true),
         "utf16be" => Encoding::Utf16(false),
+        "utf32" | "utf32le" => Encoding::Utf32(true),
+        "utf32be" => Encoding::Utf32(false),
         "iso88591" | "latin1" | "native" => Encoding::Latin1,
         _ => {
             return Err(XtError::new(format!(
-                "Unknown text encoding \"{name}\". Use UTF-8, UTF-16, UTF-16BE, or ISO-8859-1"
+                "Unknown text encoding \"{name}\". Use UTF-8, UTF-16, UTF-16BE, UTF-32, UTF-32BE, or ISO-8859-1"
             )))
         }
     })
