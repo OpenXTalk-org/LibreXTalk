@@ -17,6 +17,9 @@ pub enum EditEvent {
     },
     /// A box dragged from an empty place.
     Box { rect: [f64; 4] },
+    /// With an object tool (TL-3), a press at `from` let go at `to`: a
+    /// new control there. The same point is a click.
+    Create { from: (f64, f64), to: (f64, f64) },
     /// What was pressed is dragged this far, with all that is selected.
     Move { dx: f64, dy: f64 },
     /// A selected control's handle is dragged this far. The handle is named
@@ -62,6 +65,10 @@ pub(super) enum Step {
     Deleted(Vec<crate::objects::SetAside>),
     /// Put back by `undo`: `redo` deletes them again.
     PutBack(Vec<ObjId>),
+    /// Made with an object tool (TL-3): `undo` sets them aside.
+    Created(Vec<ObjId>),
+    /// Made, then set aside by `undo`: `redo` puts them back.
+    Uncreated(Vec<crate::objects::SetAside>),
     /// A graphic's shape, before and after a handle was dragged: its
     /// points (EDM-12), or its SVG path and rect (GRC-6), in the order
     /// they are set.
@@ -71,6 +78,143 @@ pub(super) enum Step {
 impl Interpreter {
     /// Does the person edit this stack in its window (EDM-1, EDM-2)?
     /// Palettes and dialogs are always used, so the Tools palette works.
+    /// The kind of control the tool makes (TL-3), as MetaCard's and
+    /// OpenXTalk's object tools do; the paint tools aren't these.
+    pub(super) fn object_tool(&self) -> Option<&'static str> {
+        Some(match self.tool.as_str() {
+            "button tool" => "button",
+            "field tool" => "field",
+            "scrollbar tool" => "scrollbar",
+            "graphic tool" => "graphic",
+            "image tool" => "image",
+            "player tool" => "player",
+            _ => return None,
+        })
+    }
+
+    /// Does the person draw new controls in this stack's window (TL-3)?
+    /// As for edit mode, not in palettes and dialogs, so the Tools palette
+    /// still works.
+    pub(super) fn is_creating(&self, stack: ObjId) -> bool {
+        self.object_tool().is_some()
+            && self.world.mode_of(stack) == "toplevel"
+            && !self.is_on(stack, "cantModify")
+    }
+
+    /// Multiples of the gridSize, unless the grid is off (EDM-7).
+    fn grid(&self) -> f64 {
+        match self.hints.get("grid").map(String::as_str) {
+            Some("false") => 1.0,
+            _ => self
+                .hints
+                .get("gridsize")
+                .and_then(|n| n.parse().ok())
+                .unwrap_or(2.0),
+        }
+    }
+
+    /// Make a control with the object tool (TL-3), as observed in
+    /// OXT-Beyond 9.7.1 (2026-12-11). A drag's corners snap to the grid,
+    /// the far one a pixel past where the mouse was let go; a line goes from
+    /// the press to the release. A click makes a button 102 by 22, a field
+    /// 250 by 56, or a player 155 by 118 around it, and anything else 1 by 1
+    /// at it. The kind's template comes first, the control gets `newButton`
+    /// (and so on), and it is selected; the tool stays.
+    fn create_with_tool(
+        &mut self,
+        card: ObjId,
+        from: (f64, f64),
+        to: (f64, f64),
+    ) -> Result<bool, XtError> {
+        let Some(stack) = self.world.stack_of(card) else {
+            return Ok(false);
+        };
+        let Some(kind) = self.object_tool().filter(|_| self.is_creating(stack)) else {
+            return Ok(false);
+        };
+        // A press on a control selects it and makes nothing, as in
+        // OXT-Beyond, where a second click on a new button made no other.
+        let hit = self
+            .selectable(stack, card, false)
+            .into_iter()
+            .rev()
+            .find(|(_, [l, t, r, b])| (*l..*r).contains(&from.0) && (*t..*b).contains(&from.1));
+        if let Some((id, _)) = hit {
+            if self.world.selected != [id] {
+                self.world.selected = vec![id];
+                self.selection = None;
+                if !self.lock_messages {
+                    let depth = self.frames.len();
+                    self.send_message(card, "selectedObjectChanged", true)?;
+                    self.run_in_stack(Some(stack), depth);
+                }
+            }
+            return Ok(false);
+        }
+        let grid = self.grid();
+        let snap = |n: f64| (n / grid).round() * grid;
+        let parent = self.world.ref_string(card);
+        let id = match kind {
+            "button" => self.create_object(ObjKind::Button, "", parent)?,
+            "field" => self.create_object(ObjKind::Field, "", parent)?,
+            "scrollbar" => self.create_object(ObjKind::Scrollbar, "", parent)?,
+            "graphic" => self.create_object(ObjKind::Graphic, "", parent)?,
+            "image" => self.create_object(ObjKind::Image, "", parent)?,
+            _ => self.create_part(kind, "", parent, 0)?,
+        };
+        self.world.apply_template(id);
+        let style = self.world.get_prop(id, "style").unwrap_or_default();
+        let line = kind == "graphic" && matches!(style.as_str(), "line" | "polygon" | "curve");
+        if from != to && line {
+            // Not yet: polygons click by click, freehand curves.
+            let points = format!(
+                "{},{}\n{},{}",
+                snap(from.0),
+                snap(from.1),
+                snap(to.0),
+                snap(to.1)
+            );
+            self.world.set_prop(id, "points", &points)?;
+        } else {
+            let rect = if from == to {
+                let (w, h) = match kind {
+                    "button" => (102.0, 22.0),
+                    "field" => (250.0, 56.0),
+                    "player" => (155.0, 118.0),
+                    _ => (1.0, 1.0),
+                };
+                if w > 1.0 {
+                    let (l, t) = ((from.0 - w / 2.0).round(), (from.1 - h / 2.0).round());
+                    [l, t, l + w, t + h]
+                } else {
+                    [from.0, from.1, from.0 + 1.0, from.1 + 1.0]
+                }
+            } else {
+                [
+                    snap(from.0.min(to.0)),
+                    snap(from.1.min(to.1)),
+                    snap(from.0.max(to.0) + 1.0),
+                    snap(from.1.max(to.1) + 1.0),
+                ]
+            };
+            let text = rect.map(|n| n.to_string()).join(",");
+            self.world.set_prop(id, "rect", &text)?;
+        }
+        self.record(Step::Created(vec![id]));
+        let mut letters = kind.chars();
+        let first = letters.next().map(|c| c.to_ascii_uppercase());
+        let message: String = first.into_iter().chain(letters).collect();
+        let depth = self.frames.len();
+        self.world.selected = vec![id];
+        self.selection = None;
+        if !self.lock_messages {
+            self.send_message(card, "selectedObjectChanged", true)?;
+            self.send_message(id, &format!("new{message}"), true)?;
+        }
+        self.run_in_stack(Some(stack), depth);
+        Ok(true)
+    }
+
     pub(super) fn is_editing(&self, stack: ObjId) -> bool {
         self.tool == "pointer tool"
             && self.world.mode_of(stack) == "toplevel"
@@ -140,15 +284,7 @@ impl Interpreter {
     }
 
     fn places(&self, card: ObjId, event: &EditEvent, shift: bool) -> Vec<Place> {
-        // Multiples of the gridSize, unless the grid is off (EDM-7).
-        let grid = match self.hints.get("grid").map(String::as_str) {
-            Some("false") => 1.0,
-            _ => self
-                .hints
-                .get("gridsize")
-                .and_then(|n| n.parse().ok())
-                .unwrap_or(2.0),
-        };
+        let grid = self.grid();
         let snap = |n: f64| (n / grid).round() * grid;
         let stack = self.world.stack_of(card);
         match event {
@@ -215,7 +351,8 @@ impl Interpreter {
             | EditEvent::Box { .. }
             | EditEvent::Point { .. }
             | EditEvent::Curve { .. }
-            | EditEvent::AddPoint { .. } => Vec::new(),
+            | EditEvent::AddPoint { .. }
+            | EditEvent::Create { .. } => Vec::new(),
         }
     }
 
@@ -268,10 +405,17 @@ impl Interpreter {
 
     /// Keep a step for `undo`. A new step means there is nothing to redo.
     fn record(&mut self, step: Step) {
-        self.redo_steps.clear();
+        // What undo set aside and redo would bring back is gone for good.
+        for step in self.redo_steps.drain(..) {
+            if let Step::Uncreated(kept) = step {
+                for aside in kept {
+                    self.world.end_aside(aside);
+                }
+            }
+        }
         self.undo_steps.push(step);
         if self.undo_steps.len() > UNDO_STEPS {
-            if let Step::Deleted(kept) = self.undo_steps.remove(0) {
+            if let Step::Deleted(kept) | Step::Uncreated(kept) = self.undo_steps.remove(0) {
                 for aside in kept {
                     self.world.end_aside(aside);
                 }
@@ -369,7 +513,18 @@ impl Interpreter {
                 self.set_shape(id, &before)?;
                 Step::Shape(id, before, after)
             }
-            Step::PutBack(_) => return Ok(false),
+            Step::Created(ids) => {
+                let before = self.world.selected.clone();
+                let kept: Vec<_> = ids
+                    .into_iter()
+                    .filter_map(|id| self.world.set_aside(id))
+                    .collect();
+                if self.world.selected != before {
+                    self.selected_object_changed()?;
+                }
+                Step::Uncreated(kept)
+            }
+            Step::PutBack(_) | Step::Uncreated(_) => return Ok(false),
         };
         self.redo_steps.push(back);
         Ok(true)
@@ -399,7 +554,14 @@ impl Interpreter {
                 self.set_shape(id, &after)?;
                 Step::Shape(id, before, after)
             }
-            Step::Deleted(_) => return Ok(false),
+            Step::Uncreated(kept) => {
+                let ids: Vec<ObjId> = kept.iter().map(|a| a.id).collect();
+                for aside in kept.into_iter().rev() {
+                    self.world.put_back(aside);
+                }
+                Step::Created(ids)
+            }
+            Step::Deleted(_) | Step::Created(_) => return Ok(false),
         };
         self.undo_steps.push(again);
         Ok(true)
@@ -815,6 +977,9 @@ impl Interpreter {
         if let EditEvent::AddPoint { x, y } = &event {
             return self.add_point(card, (*x, *y));
         }
+        if let EditEvent::Create { from, to } = event {
+            return self.create_with_tool(card, from, to);
+        }
         let stack = self.world.stack_of(card).ok_or_else(object_gone)?;
         // A script may have chosen Browse since the press.
         if !self.is_editing(stack) {
@@ -875,7 +1040,8 @@ impl Interpreter {
             | EditEvent::Resize { .. }
             | EditEvent::Point { .. }
             | EditEvent::Curve { .. }
-            | EditEvent::AddPoint { .. } => false,
+            | EditEvent::AddPoint { .. }
+            | EditEvent::Create { .. } => false,
         };
         if chosen != before {
             self.selection = None;

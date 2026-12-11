@@ -1004,3 +1004,130 @@ fn only_an_unlocked_table_s_cells_are_edited() {
     assert!(!interp.cell_event("field \"T\"", 1, 1, None).unwrap());
     assert!(!interp.cell_event("field \"T\"", 0, 1, None).unwrap());
 }
+
+/// A press at `from` let go at `to` with an object tool (TL-3).
+fn draw(interp: &mut Interpreter, host: &mut Capture, from: (f64, f64), to: (f64, f64)) -> bool {
+    let made = interp
+        .edit_event(CARD_REF, EditEvent::Create { from, to }, false)
+        .unwrap();
+    interp.run_to_end(host).unwrap();
+    made
+}
+
+#[test]
+fn an_object_tool_draws_a_new_control() {
+    // TL-3: as observed in OXT-Beyond 9.7.1 (2026-12-11), with the grid off.
+    let (mut interp, mut host) = editing(
+        "set the grid to false\nset the script of this card to \"on newButton; put the short name of the target && the rect of the target; end newButton\" & return & \"on newGraphic; put the style of the target && the points of the target; end newGraphic\"\nchoose button tool",
+    );
+    // A drag: from the press to a pixel past the release, whichever way.
+    assert!(draw(&mut interp, &mut host, (50.0, 300.0), (250.0, 380.0)));
+    assert!(draw(&mut interp, &mut host, (300.0, 200.0), (200.0, 120.0)));
+    // A click: a button 102 by 22 around it.
+    assert!(draw(&mut interp, &mut host, (100.0, 100.0), (100.0, 100.0)));
+    assert_eq!(
+        host.out,
+        vec![
+            "button id 7 50,300,251,381",
+            "button id 8 200,120,301,201",
+            "button id 9 49,89,151,111"
+        ]
+    );
+    // A click on one of them selects it and makes none (OXT-Beyond's second
+    // click on a new button made no other).
+    assert!(!draw(
+        &mut interp,
+        &mut host,
+        (100.0, 100.0),
+        (100.0, 100.0)
+    ));
+    let after = "put the tool && the number of buttons && word 1 to 3 of the selectedObject";
+    assert_eq!(
+        said(&mut interp, &mut host, after),
+        vec!["button tool 6 button id 9"]
+    );
+    // A line graphic goes from the press to the release.
+    host.out.clear();
+    said(
+        &mut interp,
+        &mut host,
+        "choose graphic tool\nset the style of the templateGraphic to \"line\"",
+    );
+    draw(&mut interp, &mut host, (30.0, 300.0), (130.0, 330.0));
+    assert_eq!(
+        host.out.last().map(String::as_str),
+        Some("line 30,300\n130,330")
+    );
+    // A field click: 250 by 56; the grid snaps a drag's corners.
+    let field = "put the rect of last field";
+    said(&mut interp, &mut host, "choose field tool");
+    draw(&mut interp, &mut host, (200.0, 250.0), (200.0, 250.0));
+    assert_eq!(said(&mut interp, &mut host, field), vec!["75,222,325,278"]);
+    said(
+        &mut interp,
+        &mut host,
+        "set the grid to true\nset the gridSize to 4",
+    );
+    draw(&mut interp, &mut host, (50.0, 50.0), (150.0, 90.0));
+    assert_eq!(said(&mut interp, &mut host, field), vec!["52,52,152,92"]);
+}
+
+#[test]
+fn undo_takes_back_a_drawn_control_and_redo_makes_it_again() {
+    // TL-3 with EDM-10.
+    let (mut interp, mut host) = editing("set the grid to false\nchoose button tool");
+    draw(&mut interp, &mut host, (10.0, 200.0), (60.0, 230.0));
+    let count = "put the number of buttons && (there is a button id 7)";
+    assert_eq!(said(&mut interp, &mut host, count), vec!["4 true"]);
+    assert_eq!(
+        said(&mut interp, &mut host, &format!("undo\n{count}")),
+        vec!["", "3 false"]
+    );
+    assert_eq!(
+        said(&mut interp, &mut host, &format!("redo\n{count}")),
+        vec!["4 true"]
+    );
+}
+
+#[test]
+fn paint_tools_and_palettes_draw_nothing() {
+    // TL-3: the rectangle tool paints (not yet), and it is the browse
+    // tool's work in a palette.
+    let (mut interp, mut host) = editing("choose rectangle tool");
+    assert!(!draw(&mut interp, &mut host, (10.0, 200.0), (60.0, 230.0)));
+    let (mut interp, mut host) = editing("palette this stack\nchoose button tool");
+    assert!(!draw(&mut interp, &mut host, (10.0, 200.0), (60.0, 230.0)));
+    assert_eq!(
+        said(&mut interp, &mut host, "put the number of buttons"),
+        vec!["3"]
+    );
+}
+
+#[test]
+fn a_double_click_nothing_handles_is_a_plain_click() {
+    // EVT-9: HyperCard stacks have no mouseDoubleUp; theirs is mouseUp.
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    interp
+        .run_source(
+            "create button \"A\"\nset the script of button \"A\" to \"on mouseUp; put up; end mouseUp\"\ncreate button \"B\"\nset the script of button \"B\" to \"on mouseUp; put up; end mouseUp\" & return & \"on mouseDoubleUp; put twice; end mouseDoubleUp\"",
+            &mut host,
+        )
+        .unwrap();
+    for (button, message) in [
+        ("A", "mouseDoubleUp"),
+        ("B", "mouseDoubleUp"),
+        ("B", "mouseUp"),
+    ] {
+        interp
+            .run_source(
+                &format!("put the long id of button \"{button}\""),
+                &mut host,
+            )
+            .unwrap();
+        let reference = host.out.pop().unwrap();
+        interp.send_event(&reference, message).unwrap();
+        interp.run_to_end(&mut host).unwrap();
+    }
+    assert_eq!(host.out, vec!["up", "twice", "up"]);
+}

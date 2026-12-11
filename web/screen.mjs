@@ -27,6 +27,9 @@ const SYSTEM_COLORS = {
   focusRing: "AccentColor",
 };
 
+/** How soon a second click makes a double-click (EVT-9), as most systems. */
+const DOUBLE_CLICK_MS = 500;
+
 export class Screen {
   /**
    * @param {object} options
@@ -153,6 +156,29 @@ export class Screen {
    * Run a job after the ones before it (events, scripts, timers), then
    * redraw. Returns the queue, which never rejects: errors go to onError.
    */
+  /**
+   * A double-click (EVT-9): a press on the same part soon after its click
+   * sends mouseDoubleDown, and its release mouseDoubleUp, in place of
+   * mouseDown and mouseUp, as xTalk engines do. A third click starts over.
+   */
+  doubled(ref, message) {
+    const now = performance.now();
+    if (message === "mouseDown") {
+      const last = this.lastClick;
+      this.lastClick = null;
+      this.doubleOn = last && last.ref === ref && now - last.at < DOUBLE_CLICK_MS ? ref : null;
+      return this.doubleOn ? "mouseDoubleDown" : message;
+    }
+    if (message === "mouseUp") {
+      if (this.doubleOn === ref) {
+        this.doubleOn = null;
+        return "mouseDoubleUp";
+      }
+      this.lastClick = { ref, at: now };
+    }
+    return message;
+  }
+
   enqueue(job) {
     // A stopped engine (WEB-1) runs nothing more: its timers and events end
     // here, rather than each giving the same error.
@@ -411,7 +437,10 @@ export class Screen {
       }
     };
     return {
-      send: (ref, message, args = []) => this.enqueue(() => this.host.sendEvent(ref, message, args)),
+      send: (ref, message, args = []) => {
+        const sent = this.doubled(ref, message);
+        return this.enqueue(() => this.host.sendEvent(ref, sent, args));
+      },
       // Edit mode (EDM-4): whether something was under the pointer.
       edit: async (op, ref, data) => {
         let hit = null;

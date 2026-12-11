@@ -1189,8 +1189,8 @@ pub struct Interpreter {
     message_box: String,
     front_scripts: Vec<ObjId>,
     back_scripts: Vec<ObjId>,
-    /// `the tool` (TL-1): there are no editing tools yet, so it is only
-    /// remembered.
+    /// `the tool` (TL-1): the pointer tool edits (EDM-1), the object tools
+    /// draw new controls (TL-3), and the others are only remembered.
     tool: String,
     /// While a `click at` or `drag` holds keys down: the frame depth of the
     /// script that clicked, and the keys held before (EVT-7).
@@ -6898,6 +6898,14 @@ impl Interpreter {
             return Err(XtError::new("A script is still running"));
         }
         let target = self.world.lookup_ref(reference)?;
+        // A double-click's second press and release (EVT-9) that nothing on
+        // the message path handles arrive as a plain mouseDown and mouseUp,
+        // so a HyperCard stack, which has no double messages, loses no click.
+        let message = match message.to_lowercase().as_str() {
+            "mousedoubledown" if self.find_handler(target, message, None).is_none() => "mouseDown",
+            "mousedoubleup" if self.find_handler(target, message, None).is_none() => "mouseUp",
+            _ => message,
+        };
         let held_back = self.edit_holds_back(target, message);
         let found = !held_back && self.find_handler(target, message, None).is_some();
         // `the mouseClick` counts clicks after the event's own (EVT-4).
@@ -8306,6 +8314,12 @@ impl Interpreter {
             }
             if self.is_editing(stack) {
                 window.set("editing", Value::from("true"));
+            }
+            // The kind an object tool draws (TL-3).
+            if self.is_creating(stack) {
+                if let Some(kind) = self.object_tool() {
+                    window.set("creating", Value::from(kind));
+                }
             }
             // The window the person works in: a palette in front isn't it
             // (WIN-19), so effects and the native app follow the topStack.

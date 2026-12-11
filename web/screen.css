@@ -176,6 +176,8 @@ button:disabled { opacity: .5; cursor: default; }
 .xt-handle-sw { left: 0; top: 100%; cursor: nesw-resize; }
 .xt-handle-w { left: 0; top: 50%; cursor: ew-resize; }
 .xt-editing { user-select: none; -webkit-user-select: none; cursor: default; }
+/* Drawing a new control with an object tool (TL-3). */
+.xt-creating { user-select: none; -webkit-user-select: none; cursor: crosshair; }
 .xt-edit-box { position: fixed; z-index: 2147483647; box-sizing: border-box; pointer-events: none;
   border: 1px solid #2f6fde; background: rgb(47 111 222 / .12); }
 @keyframes xt-ants { to { background-position: 8px 0, -8px 100%, 0 -8px, 100% 8px; } }

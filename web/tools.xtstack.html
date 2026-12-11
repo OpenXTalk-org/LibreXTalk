@@ -67,6 +67,77 @@ on mouseUp
    end if
 end mouseUp
 
+-- A click chooses the tool to draw with; a double-click on an object tool
+-- also puts a new one in the middle of the card in front, made from the
+-- template the click set, and selects it (TL-4).
+on mouseDoubleUp
+   local tTool
+   put the cTool of the target into tTool
+   if tTool is among the items of "button tool,field tool,scrollbar tool,graphic tool,image tool,player tool" then
+      toolsPlace word 1 of tTool
+   else
+      pass mouseDoubleUp
+   end if
+end mouseDoubleUp
+
+command toolsPlace pKind
+   local tW, tH, tX, tY, tLeft, tTop
+   -- The size a click with the tool makes (TL-3); a scrollbar, a graphic,
+   -- or an image gets one that can be seen.
+   switch pKind
+      case "button"
+         put 102 into tW
+         put 22 into tH
+         break
+      case "field"
+         put 250 into tW
+         put 56 into tH
+         break
+      case "player"
+         put 155 into tW
+         put 118 into tH
+         break
+      case "scrollbar"
+         put 128 into tW
+         put 20 into tH
+         break
+      default
+         put 100 into tW
+         put 100 into tH
+   end switch
+   -- The palette is never the topStack (WIN-19): the card in front is.
+   set the defaultStack to the topStack
+   put the width of this stack div 2 into tX
+   put the height of this stack div 2 into tY
+   put tX - tW div 2 into tLeft
+   put tY - tH div 2 into tTop
+   switch pKind
+      case "button"
+         create button
+         break
+      case "field"
+         create field
+         break
+      case "scrollbar"
+         create scrollbar
+         break
+      case "graphic"
+         create graphic
+         break
+      case "image"
+         create image
+         break
+      case "player"
+         create player
+         break
+   end switch
+   set the rect of it to tLeft, tTop, tLeft + tW, tTop + tH
+   if pKind is "graphic" and the style of it is "line" then
+      set the points of it to tLeft & comma & tTop + tH & return & tLeft + tW & comma & tTop
+   end if
+   select it
+end toolsPlace
+
 command toolsApplyTemplates pKey
    local tItems, tTabs
    put "Item 1" & return & "Item 2" & return & "Item 3" into tItems
