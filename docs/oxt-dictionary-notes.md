@@ -85,3 +85,24 @@ The entries were read through OXT-Beyond's dictionary lookup, and the behavior w
   - use an example that really is an integer, such as `the length of "abc" is strictly an integer`;
   - say that arithmetic gives reals;
   - say that a number written in a script is a string.
+
+## default (property) and defaultButton (property)
+
+Observed in OXT-Beyond 9.7.1, 2026-12-11. The maintainer pressed the keys by hand in a test stack.
+
+- **Says:** "Changing a button's default property increases its size, so it also changes its rectangle."
+- **Observed:** the rect stays the same. A button at `20,20,120,44` is still at `20,20,120,44` after its default is set to true, and again after it is set back to false.
+- **Says:** if more than one button's default is true, Return goes to the one "set to true most recently".
+- **Observed:** it is the one whose default *changed* to true most recently. Setting a button that is already default to true again doesn't count: after A, then C, then A again, the defaultButton is still C.
+- **Says:** Return or Enter sends mouseUp to the default button "when there is no active control".
+- **Observed:**
+  - A real Return with nothing focused sends mouseUp to the default button.
+  - Return in a field types a new line there, as the note about returnInField says.
+  - `send "returnKey" to this card` and `type return` don't press the default button, so the behavior belongs to the real key, not to the returnKey message. The entry doesn't say so.
+  - `send "enterKey" to this card` stops with "can't find handler", while `send "returnKey"` runs.
+- **The cross-platform note** says the default button "throbs rhythmically" on OS X. macOS stopped animating default buttons years ago (not checked on screen).
+- **Suggested fix:**
+  - drop the size change, or say which engines did it;
+  - say "changed to true most recently";
+  - say that sending returnKey doesn't press the default button;
+  - update or drop the OS X note.
