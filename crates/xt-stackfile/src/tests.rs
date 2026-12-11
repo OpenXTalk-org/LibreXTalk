@@ -721,7 +721,7 @@ mod oxt_samples {
             assert_eq!(html::read(&html::write(&kept)).unwrap(), kept, "{name}");
             count += 1;
         }
-        assert_eq!(count, 43);
+        assert_eq!(count, 57);
     }
 
     #[test]
@@ -753,6 +753,44 @@ mod oxt_samples {
             prop(control(&sample("button-noshowname")), "showname"),
             Some("false")
         );
+        // OXT-15: the look flags and margins (samples made in OXT-Beyond
+        // 9.7.1, 2026-12-10), and nothing extra for the plain ones.
+        let has = |name: &str, key: &str| prop(control(&sample(name)), key).map(str::to_string);
+        for (name, key, value) in [
+            ("button-showBorderfalse", "showborder", "false"),
+            ("button-opaquefalse", "opaque", "false"),
+            ("button-threeDfalse", "threed", "false"),
+            ("button-textAlignleft", "textalign", "left"),
+            ("button-textAlignright", "textalign", "right"),
+            ("button-autoHilitefalse", "autohilite", "false"),
+            ("button-tlrb", "leftmargin", "1"),
+            ("button-tlrb", "topmargin", "2"),
+            ("button-tlrb", "rightmargin", "3"),
+            ("button-tlrb", "bottommargin", "5"),
+            ("field-showBorderfalse", "showborder", "false"),
+            ("field-opaquefalse", "opaque", "false"),
+            ("field-threeDfalse", "threed", "false"),
+            ("field-textAligncenter", "textalign", "center"),
+            ("field-textAlignright", "textalign", "right"),
+            ("field-leftMargin20", "leftmargin", "20"),
+            ("graphic-filledtrue", "filled", "true"),
+        ] {
+            assert_eq!(has(name, key).as_deref(), Some(value), "{name} {key}");
+        }
+        for name in ["button-plain", "field-plain", "graphic-plain"] {
+            for key in [
+                "showborder",
+                "opaque",
+                "threed",
+                "textalign",
+                "autohilite",
+                "leftmargin",
+                "topmargin",
+                "filled",
+            ] {
+                assert_eq!(has(name, key), None, "{name} {key}");
+            }
+        }
         assert_eq!(
             prop(control(&sample("button-color")), "backcolor"),
             Some("#FF0000")

@@ -112,6 +112,17 @@ MetaCard 2.4 (the MC IDE 4.1 help stack, `mchelp.mc`, 2026-12-09): a style run m
 
 With these, 289 of the 343 stack files on the maintainer's Mac open; most of the rest open and then stop on a command or function their startup scripts use that libreXTalk lacks.
 
+## 3h. The look flags (2026-12-10), OXT-15
+
+22 samples made in **OXT-Beyond 9.7.1-BeyondEngine** on macOS, format 7000, each a plain button, field, or graphic with one property changed (kept in `crates/xt-stackfile/tests/oxt/` under the names OXT-Beyond saved them with):
+
+- **Bits 5, 6, and 8** of a button's or field's flags are `showBorder`, `opaque`, and `threeD`; all three are set by default.
+- **Bits 9-10** are `textAlign`: 0 left, 1 center, 2 right; a new button is centered, a new field left.
+- **Bit 15** of a button is `autoHilite` (set by default).
+- **A graphic's bit 6** is `filled`; setting its `opaque` sets the same bit. A graphic's `showBorder` changes no byte.
+- **Margins** are four `u16` in the order left, right, top, bottom (a button with margins 1, 2, 3, 5 by left, top, right, bottom stores 1, 3, 2, 5); a button's default is 4, a field's 8, as OXT-Beyond's dictionary says.
+- A byte near the end of the header also changes with the border, opaque, and threeD; it isn't needed to read them.
+
 ## 4. Next steps
 
 1. With the bits known: read the stack, cards (`OT_PTR` lists), groups and backgrounds, buttons, fields (plain text first, style runs noted as not kept), scrollbars, images (embedded PNG, GIF, and JPEG kept as they are), graphics, players, audio and video clips, custom property sets, and the font table. Each with notes for what isn't kept: EPS, magnify and color palettes, widgets without a libreXTalk kind, behaviors, styled text, substacks (until libreXTalk has them).

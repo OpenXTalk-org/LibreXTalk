@@ -655,6 +655,44 @@ fn bit(flags: u32, n: u32) -> bool {
     flags & (1 << n) != 0
 }
 
+/// A button's or field's look from its flags (OXT-15, observed in
+/// OXT-Beyond 9.7.1, 2026-12-10, one property a sample): bit 5 is
+/// showBorder, 6 opaque, 8 threeD, and bits 9-10 the textAlign (0 left, 1
+/// center, 2 right). Each is written only when it isn't the default: all
+/// three true, and center for a button, left for a field.
+fn look(node: &mut PartNode, flags: u32, kind: &str) {
+    for (b, prop) in [(5, "showborder"), (6, "opaque"), (8, "threed")] {
+        if !bit(flags, b) {
+            set(node, prop, "false");
+        }
+    }
+    let align = match (flags >> 9) & 3 {
+        1 => "center",
+        2 => "right",
+        _ => "left",
+    };
+    let default = if kind == "button" { "center" } else { "left" };
+    if align != default {
+        set(node, "textalign", align);
+    }
+}
+
+/// The margins, as the file keeps them (observed, OXT-15): left, right,
+/// top, bottom, each a `u16` (never negative); written when they aren't the kind's default
+/// (4 for a button, 8 for a field).
+fn margins(r: &mut Reader, node: &mut PartNode, default: u16) -> Result<(), XtError> {
+    let m = [r.u16()?, r.u16()?, r.u16()?, r.u16()?];
+    for (value, prop) in m
+        .iter()
+        .zip(["leftmargin", "rightmargin", "topmargin", "bottommargin"])
+    {
+        if *value != default {
+            set(node, prop, value.to_string());
+        }
+    }
+    Ok(())
+}
+
 fn read_common(r: &mut Reader, cx: &mut Cx, tag: u8) -> Result<Common, XtError> {
     let id = r.u32()?;
     let name = text(r, cx)?;
@@ -1291,6 +1329,11 @@ fn read_control(r: &mut Reader, cx: &mut Cx) -> Result<(PartNode, bool), XtError
     match tag {
         8 => {
             let mut node = node_of("button", &c, cx);
+            look(&mut node, f, "button");
+            // Bit 15 is a button's autoHilite (OXT-15, observed).
+            if !bit(f, 15) {
+                set(&mut node, "autohilite", "false");
+            }
             // Bit 25 is F_HAS_ICONS (observed: an OXT stack with it alone
             // has the five icon ids; bit 17, set with it by `set the icon`,
             // adds no data).
@@ -1322,7 +1365,7 @@ fn read_control(r: &mut Reader, cx: &mut Cx) -> Result<(PartNode, bool), XtError
             }
             // Bit 22 is F_NO_MARGINS (observed): then no margins follow.
             if !bit(f, 22) {
-                r.take(8)?;
+                margins(r, &mut node, 4)?;
             }
             text(r, cx)?; // menuName
             let menu = if bit(f, 23) { label_text(r, cx, wide)? } else { String::new() };
@@ -1408,7 +1451,9 @@ fn read_control(r: &mut Reader, cx: &mut Cx) -> Result<(PartNode, bool), XtError
         }
         10 => {
             let mut node = node_of("field", &c, cx);
-            r.take(10)?; // margins and firstIndent
+            look(&mut node, f, "field");
+            margins(r, &mut node, 8)?;
+            r.take(2)?; // firstIndent
             if bit(f, 26) {
                 let n = r.u16()?;
                 r.take(2 * n as usize)?;
@@ -1509,6 +1554,11 @@ fn read_control(r: &mut Reader, cx: &mut Cx) -> Result<(PartNode, bool), XtError
         }
         18 => {
             let mut node = node_of("graphic", &c, cx);
+            // A graphic's bit 6 is filled, which its opaque also sets
+            // (OXT-15, observed).
+            if bit(f, 6) {
+                set(&mut node, "filled", "true");
+            }
             r.u16()?; // angle
             let line = r.u16()?;
             if line != 1 {
