@@ -1914,3 +1914,27 @@ set the script of field "T" to s
     return rows.length >= 2 && rows[1].getBoundingClientRect().height > rows[0].getBoundingClientRect().height * 1.5;
   })()`, { what: "the second row to be two lines tall" });
 });
+
+test("a click is handled during wait with messages", { skip }, async () => {
+  // CTL-14: the click's handler runs while the script waits, and the wait
+  // still ends after its time.
+  const page = await pageWith(`
+create button "Go"
+set the rect of button "Go" to "20,20,140,48"
+set the script of button "Go" to "on mouseUp; put clicked; end mouseUp"
+set the script of this card to "on waiter" & return & "put start" & return & "wait 2 seconds with messages" & return & "put done" & return & "end waiter"
+send "waiter" to this card in 10 milliseconds
+`);
+  await waitForMessage(page, "start");
+  const r = JSON.parse(await page.eval(`JSON.stringify(document.querySelector('.xt-top [data-name="Go"]').getBoundingClientRect())`));
+  const [x, y] = [r.x + r.width / 2, r.y + r.height / 2];
+  const click = async () => {
+    await page.send("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "left", clickCount: 1 });
+    await page.send("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "left", clickCount: 1 });
+  };
+  await click();
+  await waitForMessage(page, "clicked");
+  assert.deepEqual(await messages(page), ["start", "clicked"], "while still waiting");
+  await waitForMessage(page, "done");
+  assert.deepEqual(await messages(page), ["start", "clicked", "done"]);
+});

@@ -379,6 +379,74 @@ fn run_returns_sleeping_instead_of_blocking() {
     assert_eq!(host.out, vec!["before", "after"]);
 }
 
+#[test]
+fn wait_with_messages_handles_events_meanwhile() {
+    // CTL-14: during `wait ... with messages` an event's handler runs, and
+    // the wait still lasts its time; a plain wait holds events back.
+    use crate::Status;
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    interp
+        .run_source(
+            "create button \"B\"\nset the script of button \"B\" to \"on mouseUp\" & return & \"put clicked\" & return & \"end mouseUp\"\nput the long id of button \"B\"",
+            &mut host,
+        )
+        .unwrap();
+    let button = host.out.pop().unwrap();
+    interp
+        .load("put \"before\"\nwait 5 seconds with messages\nput \"after\"")
+        .unwrap();
+    assert!(matches!(
+        interp.run(&mut host).unwrap(),
+        Status::Sleeping(_)
+    ));
+    assert!(interp.is_waiting_with_messages());
+    interp.send_event(&button, "mouseUp").unwrap();
+    // The handler runs, then the script waits for the rest of its time.
+    assert!(matches!(
+        interp.run(&mut host).unwrap(),
+        Status::Sleeping(_)
+    ));
+    assert_eq!(host.out, vec!["before", "clicked"]);
+    host.slept.push(Duration::from_secs(5));
+    assert_eq!(interp.run(&mut host).unwrap(), Status::Finished);
+    assert_eq!(host.out, vec!["before", "clicked", "after"]);
+
+    // Without `with messages`, the event waits for the script.
+    interp.load("wait 5 seconds\nput \"plain\"").unwrap();
+    assert!(matches!(
+        interp.run(&mut host).unwrap(),
+        Status::Sleeping(_)
+    ));
+    assert!(!interp.is_waiting_with_messages());
+    assert!(interp.send_event(&button, "mouseUp").is_err());
+}
+
+#[test]
+fn wait_until_with_messages_handles_events_meanwhile() {
+    // CTL-14: the condition is checked again after each event's handler.
+    use crate::Status;
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    interp
+        .run_source(
+            "global gDone\ncreate button \"B\"\nset the script of button \"B\" to \"on mouseUp\" & return & \"global gDone\" & return & \"put true into gDone\" & return & \"end mouseUp\"\nput the long id of button \"B\"",
+            &mut host,
+        )
+        .unwrap();
+    let button = host.out.pop().unwrap();
+    interp
+        .load("global gDone\nwait until gDone is true with messages\nput \"done\"")
+        .unwrap();
+    assert!(matches!(
+        interp.run(&mut host).unwrap(),
+        Status::Sleeping(_)
+    ));
+    interp.send_event(&button, "mouseUp").unwrap();
+    assert_eq!(interp.run(&mut host).unwrap(), Status::Finished);
+    assert_eq!(host.out, vec!["done"]);
+}
+
 // ----- the prompt's memory ---------------------------------------------------
 
 #[test]

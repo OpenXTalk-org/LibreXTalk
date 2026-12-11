@@ -873,6 +873,8 @@ pub enum StmtKind {
         body: Vec<Stmt>,
     },
     Wait(WaitKind),
+    /// `wait ... with messages` (CTL-14): events are handled meanwhile.
+    WaitWithMessages(WaitKind),
     Return(Option<Expr>),
     Exit(ExitKind),
     NextRepeat,

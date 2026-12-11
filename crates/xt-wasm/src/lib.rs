@@ -433,6 +433,12 @@ impl Engine {
         }
         match self.interp.run(&mut self.host) {
             Ok(Status::Finished) => self.answer("finished", None),
+            // `wait ... with messages` (CTL-14): as idle, so the page's
+            // job ends and events run; the timer carries the script on.
+            Ok(Status::Sleeping(duration)) if self.interp.is_waiting_with_messages() => {
+                let ms = duration.as_secs_f64() * 1000.0;
+                self.answer("idle", Some(("ms", Json::Number(ms))))
+            }
             Ok(Status::Sleeping(duration)) => {
                 let ms = duration.as_secs_f64() * 1000.0;
                 self.answer("sleeping", Some(("ms", Json::Number(ms))))
