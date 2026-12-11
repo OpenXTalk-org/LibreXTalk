@@ -59,6 +59,22 @@ create button "No"
 set the default of button "No" to false`);
   const { parts } = describeView(e.view());
   assert.deepEqual(parts.map((p) => p.isDefault), [true, true, false, false]);
+  // HyperCard's default style has the ring; the default property gets the
+  // accent fill, unless the stack is a HyperCard one (HCAddressing).
+  assert.deepEqual(parts.map((p) => [!!p.defaultRing, !!p.defaultFill]), [[true, false], [false, true], [false, false], [false, false]]);
+  const hc = await engineWith(`set the HCAddressing of this stack to true
+create button "Save"
+set the default of button "Save" to true
+create button "Own"
+set the default of button "Own" to true
+set the backColor of button "Own" to "red"`);
+  const [save, own] = describeView(hc.e.view()).parts;
+  assert.deepEqual([save.defaultRing, save.defaultFill], [true, false]);
+  assert.equal(own.defaultRing, true);
+  const plain = await engineWith(`create button "Own"
+set the default of button "Own" to true
+set the backColor of button "Own" to "red"`);
+  assert.equal(describeView(plain.e.view()).parts[0].defaultFill, false);
 });
 
 test("a rectangle button with threeD is beveled in its top and bottom colors", async () => {

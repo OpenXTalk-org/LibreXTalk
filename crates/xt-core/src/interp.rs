@@ -8933,6 +8933,12 @@ impl Interpreter {
             item.set("browse", Value::from("true"));
         }
         let mut props = self.world.properties(id)?;
+        // A default button in a HyperCard stack (HCAddressing true, as the
+        // HyperCard importer sets it) is drawn with HyperCard's ring rather
+        // than the accent fill (BTN-6, maintainer 2026-12-11).
+        if obj.kind == ObjKind::Button && self.world.hc_addressing(id) {
+            item.set("hcLook", Value::from("true"));
+        }
         // An image's picture goes to the backend as a `data:` address, not
         // as bytes in the view (BIN-9).
         if obj.kind == ObjKind::Image {
