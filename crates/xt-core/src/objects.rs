@@ -1599,18 +1599,18 @@ impl World {
     }
 
     /// A card's default button (BTN-8), the one Return presses: of its
-    /// buttons (its backgrounds' too) whose default is true or whose style
-    /// is default, the one whose default was set most recently, as in
-    /// OpenXTalk; otherwise the first in layer order.
+    /// buttons (its backgrounds' too) whose default property is true, the
+    /// one whose default became true most recently, as OpenXTalk's
+    /// dictionary says and OXT-Beyond does; otherwise the first in layer
+    /// order. HyperCard's `default` style only draws the ring (BTN-6):
+    /// OpenXTalk has no such style.
     pub fn default_button(&self, card: ObjId) -> Option<ObjId> {
-        let says = |o: &Object, key: &str, word: &str| {
-            o.props
-                .get(key)
-                .is_some_and(|v| v.text().trim().eq_ignore_ascii_case(word))
-        };
         let is_default = |b: &ObjId| {
-            self.get(*b)
-                .is_some_and(|o| says(o, "default", "true") || says(o, "style", "default"))
+            self.get(*b).is_some_and(|o| {
+                o.props
+                    .get("default")
+                    .is_some_and(|v| v.text().trim().eq_ignore_ascii_case("true"))
+            })
         };
         let buttons: Vec<ObjId> = self
             .controls(card, ObjKind::Button, None)
@@ -3488,11 +3488,15 @@ impl World {
         if key == "layer" && has_layer(kind) {
             return self.set_layer(id, value);
         }
-        // Remember when a button became the default (BTN-8).
+        // Remember when a button became the default (BTN-8). Setting it to
+        // true again changes nothing: in OXT-Beyond 9.7.1, A, then C, then A
+        // again leaves C the defaultButton (observed 2026-12-11).
         if key == "default" && kind == ObjKind::Button {
             if value.trim().eq_ignore_ascii_case("true") {
-                self.default_seq += 1;
-                self.default_set.insert(id, self.default_seq);
+                if !self.default_set.contains_key(&id) {
+                    self.default_seq += 1;
+                    self.default_set.insert(id, self.default_seq);
+                }
             } else {
                 self.default_set.remove(&id);
             }

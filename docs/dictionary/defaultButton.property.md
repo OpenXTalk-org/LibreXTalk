@@ -21,7 +21,7 @@ the defaultButton of <card>
 
 ## Description
 
-Of the card's buttons, its backgrounds' included, whose [`default`](default.property.md) is true or whose [`style`](style.property.md) is `default`: the one whose default was set most recently, as in OpenXTalk, or else the first in layer order. Pressing Return when no field has the keyboard sends it `mouseUp` (BTN-8).
+Of the card's buttons, its backgrounds' included, whose [`default`](default.property.md) is true: the one whose default became true most recently, as in OXT-Beyond (setting it true again doesn't count), or else the first in layer order. HyperCard's `default` [`style`](style.property.md) doesn't count: it only draws the ring. Pressing Return when no field has the keyboard sends it `mouseUp` (BTN-8).
 
 ## Examples
 

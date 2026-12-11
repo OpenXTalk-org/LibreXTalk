@@ -3093,9 +3093,11 @@ unlock messages
 
 #[test]
 fn return_presses_the_default_button() {
-    // BTN-8: the defaultButton is the button whose default was set most
-    // recently, else the first default one in layer order; returnKey sends
-    // it mouseUp, as OpenXTalk does. With none, Return does nothing.
+    // BTN-8, as OXT-Beyond 9.7.1 does (observed 2026-12-11): the
+    // defaultButton is the button whose default became true most recently
+    // (setting it true again doesn't count), else the first in layer order;
+    // HyperCard's default style doesn't make one. returnKey sends it
+    // mouseUp; with none, Return does nothing.
     let script = r#"
 create button "Cancel"
 create button "OK"
@@ -3104,21 +3106,18 @@ repeat with i = 1 to 3
   set the script of button i to "on mouseUp; put the short name of me; end mouseUp"
 end repeat
 put "[" & the defaultButton of this card & "]"
-send "returnKey" to this card
 set the style of button "OK" to "default"
-put the short name of the defaultButton of this card
+put "[" & the defaultButton of this card & "]"
 send "returnKey" to this card
+set the default of button "OK" to true
 set the default of button "Save" to true
 send "returnKey" to this card
-set the default of button "Cancel" to true
-send "returnKey" to this card
-set the default of button "Cancel" to false
+set the default of button "OK" to true
+put the short name of the defaultButton of this card
+set the default of button "Save" to false
 send "returnKey" to this card
 "#;
-    assert_eq!(
-        run(script),
-        vec!["[]", "OK", "OK", "Save", "Cancel", "Save"]
-    );
+    assert_eq!(run(script), vec!["[]", "[]", "Save", "Save", "OK"]);
 }
 
 #[test]
