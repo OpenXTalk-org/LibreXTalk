@@ -205,7 +205,15 @@ label.xt-button { display: flex; align-items: center; gap: 4px; }
 .xt-button.xt-bstyle-roundrect { border-color: #1d1d1f; background: #ffffff; border-radius: 8px; box-shadow: 1px 1px 0 #1d1d1f; }
 .xt-button.xt-bstyle-shadow { border-color: #1d1d1f; background: #ffffff; border-radius: 0; box-shadow: 2px 2px 0 #1d1d1f; }
 .xt-button.xt-bstyle-oval { border-color: #1d1d1f; background: transparent; border-radius: 50%; }
-.xt-button.xt-bstyle-default { box-shadow: 0 0 0 2px #1d1d1f; }
+/* A beveled button (BTN-7) looks pressed in while the mouse is down: its
+   edges' colors swap. They are inline, so this needs !important. */
+.xt-button.xt-bevel.xt-autohilite:not(:disabled):active { border-color: var(--xt-bevel-pressed) !important; }
+/* The default button (BTN-6): a heavy rounded ring outside it, with a gap,
+   as classic Mac OS and HyperCard drew one, in the button's text color so
+   it shows in dark mode too. An outline takes no room, so the button
+   keeps its rect; the focus ring, when it shows, is drawn as a shadow. */
+.xt-button.xt-default { outline: 3px solid currentColor; outline-offset: 2px; border-radius: 8px; }
+.xt-button.xt-default:focus-visible { outline: 3px solid currentColor; box-shadow: 0 0 0 2px var(--accent); }
 /* A pulldown menu button on a card looks like a menubar's title (MNU-21):
    flat and rectangular, highlighted under the pointer, so a row of
    them reads as a desktop menubar. */

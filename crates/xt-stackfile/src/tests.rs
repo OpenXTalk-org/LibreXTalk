@@ -1129,6 +1129,10 @@ fn the_second_samples_map_styles_modes_and_shapes() {
             .find(|(k, _)| k == key)
             .map(|(_, v)| v.text().to_string())
     };
+    // BTN-7: a rectangle button keeps OpenXTalk's threeD, true unless off.
+    let rectangle = first(&read("button-style-rectangle"));
+    assert_eq!(get(&rectangle, "style").as_deref(), Some("rectangle"));
+    assert_eq!(get(&rectangle, "threed").as_deref(), Some("true"));
     let radio = first(&read("button-style-radioButton"));
     assert_eq!(get(&radio, "style").as_deref(), Some("radioButton"));
     let option = first(&read("menu-mode-option"));

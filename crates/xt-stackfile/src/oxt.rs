@@ -1395,6 +1395,12 @@ fn read_control(r: &mut Reader, cx: &mut Cx) -> Result<(PartNode, bool), XtError
             if style_name != "standard" {
                 set(&mut node, "style", style_name);
             }
+            // A rectangle button with threeD is beveled (BTN-7). OpenXTalk's
+            // threeD is true unless turned off, and the flag says so; ours
+            // is false unless set, so say it here, where it shows.
+            if style_name == "rectangle" && bit(f, 8) {
+                set(&mut node, "threed", "true");
+            }
             // Menu modes on disk (observed): 1 tabbed, 6 pulldown, 7 popup,
             // 8 option, 9 cascade, 10 comboBox; 0 for buttons that aren't
             // menus. An option or tabbed menu with items stores its
