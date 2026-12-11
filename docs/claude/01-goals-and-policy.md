@@ -11,6 +11,7 @@
 7. Extensible in xTalk itself: libraries and extensions can add handlers, syntax, and parts, and can be compiled to cached bytecode, with no secondary language (5.9, 5.11).
 8. Interoperable with other xTalk environments, past and present, including importing and exporting their stack files (5.12).
 9. A small core: a small to medium set of reserved words, with the rest of the everyday syntax provided by the standard library (5.8).
+10. **HyperCard 1.0 is the baseline xTalk** (maintainer, 2026-12-11): every later dialect took HyperTalk as its model, so what HyperCard 1.0 did, as its 1987 User's Guide documents it, is the base level that libreXTalk supports; where a later dialect differs, OpenXTalk comes first.
 
 **Non-goals**
 
