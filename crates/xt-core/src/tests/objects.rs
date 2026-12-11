@@ -3090,3 +3090,46 @@ unlock messages
         vec!["M8,5 L18,12 L8,19 Z", "M8,5 L18,12 L8,19 Z"]
     );
 }
+
+#[test]
+fn return_presses_the_default_button() {
+    // BTN-8: the defaultButton is the button whose default was set most
+    // recently, else the first default one in layer order; returnKey sends
+    // it mouseUp, as OpenXTalk does. With none, Return does nothing.
+    let script = r#"
+create button "Cancel"
+create button "OK"
+create button "Save"
+repeat with i = 1 to 3
+  set the script of button i to "on mouseUp; put the short name of me; end mouseUp"
+end repeat
+put "[" & the defaultButton of this card & "]"
+send "returnKey" to this card
+set the style of button "OK" to "default"
+put the short name of the defaultButton of this card
+send "returnKey" to this card
+set the default of button "Save" to true
+send "returnKey" to this card
+set the default of button "Cancel" to true
+send "returnKey" to this card
+set the default of button "Cancel" to false
+send "returnKey" to this card
+"#;
+    assert_eq!(
+        run(script),
+        vec!["[]", "OK", "OK", "Save", "Cancel", "Save"]
+    );
+}
+
+#[test]
+fn the_default_button_is_read_only() {
+    // BTN-8.
+    let script = r#"
+try
+  set the defaultButton of this card to "x"
+catch e
+  put "refused"
+end try
+"#;
+    assert_eq!(run(script), vec!["refused"]);
+}

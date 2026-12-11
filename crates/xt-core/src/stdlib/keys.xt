@@ -24,3 +24,13 @@ on arrowKey pWhich
     pass arrowKey
   end if
 end arrowKey
+
+-- Return outside fields (BTN-8): mouseUp to the card's default button, as
+-- OpenXTalk does; with none, Return does nothing more. The page sends
+-- returnKey only when no field or dialog has the keyboard.
+on returnKey
+  local tButton
+  put the defaultButton of this card into tButton
+  if tButton is empty then pass returnKey
+  send "mouseUp" to tButton
+end returnKey
