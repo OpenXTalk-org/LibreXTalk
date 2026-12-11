@@ -1,0 +1,115 @@
+# Messages and time
+
+Everything in libreXTalk happens because of a **message**. When you click a button, the button gets a `mouseUp` message. A script tells an object what to do with a message by having a **handler** for it.
+
+## Handlers
+
+A handler starts with `on` and the message's name, and ends with `end` and the name:
+
+```xtalk
+create button "Hello"
+set the script of button "Hello" to "on mouseUp; put " & quote & "Hello there" & quote & "; end mouseUp"
+send "mouseUp" to button "Hello"
+```
+
+```output
+Hello there
+```
+
+In a real stack you would type the script into the button's script editor, and click the button instead of using `send`.
+
+If the button has no `mouseUp` handler, the message travels on: to the card, then the stack. That way, one handler in the card's or stack's script can serve every button on it. Inside the handler, `the target` says which object the message was first sent to.
+
+```xtalk
+create button "Red"
+create button "Blue"
+set the script of this card to "on mouseUp; put the short name of the target; end mouseUp"
+send "mouseUp" to button "Red"
+send "mouseUp" to button "Blue"
+```
+
+```output
+Red
+Blue
+```
+
+A handler can let a message carry on along the way with [`pass`](../dictionary/pass.command.md), and [`dispatch`](../dictionary/dispatch.command.md) sends a message and then tells you, in `it`, whether anything handled it.
+
+```xtalk
+dispatch "somethingNobodyHandles" to this card
+put it
+```
+
+```output
+unhandled
+```
+
+## Doing something later
+
+`send ... in` sends a message after a while, and your script carries on at once:
+
+```xtalk
+set the script of this card to "on remind; put " & quote & "Time's up" & quote & "; end remind"
+send "remind" to this card in 2 seconds
+put "Timer set"
+wait 3 seconds with messages
+```
+
+```output
+Timer set
+Time's up
+```
+
+The `pendingMessages` lists the messages still waiting to be sent, and `cancel` takes one back. See [`send`](../dictionary/send.command.md), [`pendingMessages`](../dictionary/pendingMessages.function.md) and [`cancel`](../dictionary/cancel.command.md).
+
+## Waiting
+
+[`wait`](../dictionary/wait.command.md) pauses your handler: `wait 2 seconds`, `wait until the mouse is up`. While a plain `wait` runs, clicks and other messages wait too.
+
+Add `with messages` to keep the stack working while your handler waits: clicks run their handlers, and messages sent with `send ... in` arrive. Your handler goes on when its time is up.
+
+```xtalk
+global gStep
+put "waiting" into gStep
+set the script of this card to "on stepAlong; global gStep; put " & quote & "step" & quote & " into gStep; end stepAlong"
+send "stepAlong" to this card in 1 second
+wait until gStep is "step" with messages
+put "The handler ran while we waited"
+```
+
+```output
+The handler ran while we waited
+```
+
+## Moving things
+
+[`move`](../dictionary/move.command.md) slides an object to a point, or along a list of points, over a time:
+
+```xtalk
+create button "Ball"
+set the rect of button "Ball" to "0,0,20,20"
+move button "Ball" to 110,10 in 10 ticks
+put the loc of button "Ball"
+```
+
+```output
+110,10
+```
+
+That waits until the move is done. Add `without waiting` and your script carries on at once, while the object moves by itself. When it gets there, it is sent [`moveStopped`](../dictionary/moveStopped.message.md), so a handler can carry on from there. [`stop moving`](../dictionary/stop-moving.command.md) stops it where it is.
+
+```xtalk
+create button "Ball"
+set the rect of button "Ball" to "0,0,20,20"
+set the script of button "Ball" to "on moveStopped; put " & quote & "Arrived at " & quote & " & the loc of me; end moveStopped"
+move button "Ball" to 100,10 in 10 ticks without waiting
+put "On its way"
+wait 20 ticks with messages
+```
+
+```output
+On its way
+Arrived at 100,10
+```
+
+The Tour's Motion card does the same with a ball that follows a path, and a button to stop it.
