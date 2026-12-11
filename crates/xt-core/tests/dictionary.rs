@@ -418,7 +418,11 @@ fn the_guide_s_examples_run_and_its_links_work() {
         .collect();
     chapters.sort();
     for path in chapters {
-        let file = path.file_name().unwrap_or_default().to_string_lossy().to_string();
+        let file = path
+            .file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .to_string();
         let text = fs::read_to_string(&path)
             .expect("a chapter can be read")
             .replace("\r\n", "\n");
