@@ -301,14 +301,15 @@ fn array_properties_are_written_as_json_and_read_back() {
     stack.children.push(card);
 
     let text = html::write(&stack);
+    // Keys in the order they were added (ARR-14).
     let expected = r#"    <xt-button id="3" name="OK">
       <xt-prop name="profile" type="array">
         {
+          "name": "Ada",
           "langs": [
             "xTalk",
             "Rust &amp; &lt;Wasm&gt;"
           ],
-          "name": "Ada",
           "year": 1843
         }
       </xt-prop>

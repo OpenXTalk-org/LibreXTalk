@@ -73,6 +73,10 @@ pub enum ValueKind {
     String,
     BinaryString,
     Array,
+    /// An array made as a list, keyed 1 to N (ARR-15).
+    Sequence,
+    /// An array made as a dictionary, or keyed otherwise (ARR-15).
+    Dictionary,
 }
 
 /// What `x is a <type>` checks (TYP-1).
@@ -88,6 +92,15 @@ pub enum TypeCheck {
     Date,
     /// `is an ascii string` (TYP-2): every character below 128.
     Ascii,
+    /// `is a sequence` (ARR-16): an array keyed 1 to N, or an empty one
+    /// made as a sequence.
+    Sequence,
+    /// `is a dictionary` (ARR-16): an array with elements, or an empty one
+    /// made as a sequence or a dictionary.
+    Dictionary,
+    /// `is a numeric sequence` (ARR-16): keyed by whole numbers with none
+    /// missing, from any start, or an empty one made as a sequence.
+    NumericSequence,
 }
 
 #[derive(Debug, Clone, PartialEq)]

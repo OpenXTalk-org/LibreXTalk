@@ -13,7 +13,7 @@
 
 use std::borrow::Cow;
 use std::cell::OnceCell;
-use std::collections::BTreeMap;
+use std::collections::HashMap;
 use std::rc::Rc;
 
 /// A value: text, an array, or binary data (BIN-1).
@@ -207,51 +207,80 @@ impl Value {
 ///
 /// **Keys ignore case** (Provisional, as in LiveCode by default): `a["Name"]`
 /// and `a["NAME"]` are the same entry, and the key keeps the spelling it was
-/// first stored with. Keys are kept in a sorted map, so `keys` comes back in
-/// the same order every time (Provisional; LiveCode promises no order), in
-/// **natural order**: whole-number keys first, by value, so a sequence
-/// `[a, b, ..., j, k]` walks 1, 2, ..., 10, 11 and not 1, 10, 11, 2; then
-/// every other key, alphabetically without regard to case (VAL-11).
-#[derive(Debug, Clone, PartialEq, Default)]
+/// first stored with.
+///
+/// **Keys come back in the order they were added** (ARR-14, maintainer
+/// 2026-12-11), as SenseTalk and Lingo keep them; OpenXTalk promises no
+/// order, so no script written for it can depend on another one.
+///
+/// **Storage, for fast lookups:** the entries are one list, in order. While
+/// the keys are exactly 1 to N (a sequence, LiveCode 11's list), a key is
+/// found by its number, straight from the list, with no hashing and no extra
+/// memory. The first other key builds a hash index of folded keys to
+/// positions, so a dictionary's lookups take constant time too.
+///
+/// **A mark** (LiveCode 11's, ARR-15) says whether the array was made as a
+/// sequence (`[...]`, `as a sequence`) or a dictionary (`{...}`, `as a
+/// dictionary`), for `is strictly` and JSON; it doesn't change lookups.
+#[derive(Debug, Clone)]
 pub struct Array {
-    /// By folded key: the key as first written, and its value.
-    entries: BTreeMap<Folded, (String, Value)>,
+    /// The key as first written, and its value, in the order added.
+    entries: Vec<(String, Value)>,
+    /// Folded key to position in `entries`. Empty while `numbered` holds.
+    index: HashMap<String, usize>,
+    /// True while the keys are exactly "1" to "N", in order: then a key is
+    /// found by its number and `index` isn't needed. An empty array is.
+    numbered: bool,
+    mark: Mark,
 }
 
-/// A key as it is looked up: lowercase, and ordered naturally.
-#[derive(Debug, Clone, PartialEq, Eq)]
-struct Folded(String);
-
-impl Folded {
-    /// The key's value if it is a whole number written the usual way
-    /// ("12", "-3"; not "012" or "1.0", which stay text keys).
-    fn number(&self) -> Option<i64> {
-        let n: i64 = self.0.parse().ok()?;
-        (n.to_string() == self.0).then_some(n)
-    }
-}
-
-impl Ord for Folded {
-    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
-        use std::cmp::Ordering;
-        match (self.number(), other.number()) {
-            (Some(a), Some(b)) => a.cmp(&b),
-            (Some(_), None) => Ordering::Less,
-            (None, Some(_)) => Ordering::Greater,
-            (None, None) => self.0.cmp(&other.0),
+/// An empty array: numbered, so its first key 1 starts a sequence.
+impl Default for Array {
+    fn default() -> Self {
+        Array {
+            entries: Vec::new(),
+            index: HashMap::new(),
+            numbered: true,
+            mark: Mark::None,
         }
     }
 }
 
-impl PartialOrd for Folded {
-    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
-        Some(self.cmp(other))
+/// How an array was made (ARR-15), as LiveCode 11 marks it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Mark {
+    #[default]
+    None,
+    Sequence,
+    Dictionary,
+}
+
+/// Arrays are equal when they hold the same keys with equal values, in any
+/// order and whatever their marks, as comparing with `is` does in LiveCode.
+impl PartialEq for Array {
+    fn eq(&self, other: &Self) -> bool {
+        self.len() == other.len()
+            && self
+                .iter()
+                .all(|(key, value)| other.get(key).is_some_and(|v| v == value))
     }
 }
 
-/// The form of a key used to find it: keys ignore case.
-fn fold(key: &str) -> Folded {
-    Folded(key.to_lowercase())
+/// The form of a key used to find it: keys ignore case. Most keys have no
+/// capitals, so they aren't copied.
+fn fold(key: &str) -> Cow<'_, str> {
+    if key.chars().any(char::is_uppercase) {
+        Cow::Owned(key.to_lowercase())
+    } else {
+        Cow::Borrowed(key)
+    }
+}
+
+/// The key's number if it is a whole number from 1 written the usual way
+/// ("12"; not "012", "1.0" or "+1", which are text keys).
+fn position_key(key: &str) -> Option<usize> {
+    let n: usize = key.parse().ok()?;
+    (n >= 1 && !key.starts_with(['0', '+'])).then_some(n)
 }
 
 impl Array {
@@ -261,56 +290,108 @@ impl Array {
 
     /// A numbered list: keys 1, 2, 3, ... (VAL-14).
     pub fn from_list(values: impl IntoIterator<Item = Value>) -> Self {
-        let mut array = Array::new();
-        for (i, value) in values.into_iter().enumerate() {
-            array.set(&(i + 1).to_string(), value);
+        let entries: Vec<(String, Value)> = values
+            .into_iter()
+            .enumerate()
+            .map(|(i, value)| ((i + 1).to_string(), value))
+            .collect();
+        Array {
+            entries,
+            ..Array::default()
         }
-        array
+    }
+
+    /// Where `key` is in `entries`, if it is there.
+    fn position(&self, key: &str) -> Option<usize> {
+        if self.numbered {
+            position_key(key)
+                .filter(|&n| n <= self.entries.len())
+                .map(|n| n - 1)
+        } else {
+            self.index.get(fold(key).as_ref()).copied()
+        }
+    }
+
+    /// Stop finding keys by number: build the hash index.
+    fn unnumber(&mut self) {
+        if self.numbered {
+            self.numbered = false;
+            self.reindex(0);
+        }
+    }
+
+    /// Point the index at the entries from `from` on, after they moved.
+    fn reindex(&mut self, from: usize) {
+        for (i, (key, _)) in self.entries.iter().enumerate().skip(from) {
+            self.index.insert(fold(key).into_owned(), i);
+        }
     }
 
     pub fn get(&self, key: &str) -> Option<&Value> {
-        self.entries.get(&fold(key)).map(|(_, value)| value)
+        self.position(key).map(|i| &self.entries[i].1)
     }
 
     /// Store `value` under `key`, replacing any value already there. An
-    /// existing key keeps its first spelling.
+    /// existing key keeps its first spelling; a new one goes at the end.
     pub fn set(&mut self, key: &str, value: Value) {
-        match self.entries.get_mut(&fold(key)) {
-            Some(entry) => entry.1 = value,
-            None => {
-                self.entries.insert(fold(key), (key.to_string(), value));
-            }
-        }
+        *self.entry_mut(key) = value;
     }
 
     pub fn get_mut(&mut self, key: &str) -> Option<&mut Value> {
-        self.entries.get_mut(&fold(key)).map(|(_, value)| value)
+        self.position(key).map(|i| &mut self.entries[i].1)
     }
 
     /// The value under `key`, made empty first if there is none, for
     /// storing into nested elements without looking them up twice.
     pub fn entry_mut(&mut self, key: &str) -> &mut Value {
-        &mut self
-            .entries
-            .entry(fold(key))
-            .or_insert_with(|| (key.to_string(), Value::default()))
-            .1
+        let i = match self.position(key) {
+            Some(i) => i,
+            None => {
+                // The next number keeps a sequence numbered; any other key
+                // needs the index.
+                if self.numbered && position_key(key) != Some(self.entries.len() + 1) {
+                    self.unnumber();
+                }
+                if !self.numbered {
+                    self.index
+                        .insert(fold(key).into_owned(), self.entries.len());
+                }
+                self.entries.push((key.to_string(), Value::default()));
+                self.entries.len() - 1
+            }
+        };
+        &mut self.entries[i].1
     }
 
-    /// Remove an entry. Returns the value it held, if there was one.
+    /// Remove an entry. Returns the value it held, if there was one. The
+    /// entries after it keep their order.
     pub fn remove(&mut self, key: &str) -> Option<Value> {
-        self.entries.remove(&fold(key)).map(|(_, value)| value)
+        let i = self.position(key)?;
+        if self.numbered && i + 1 != self.entries.len() {
+            // A gap in the numbers: no longer found by number.
+            self.unnumber();
+        }
+        let (_, value) = self.entries.remove(i);
+        if !self.numbered {
+            self.index.remove(fold(key).as_ref());
+            self.reindex(i);
+        }
+        if self.entries.is_empty() {
+            self.index.clear();
+            self.numbered = true;
+        }
+        Some(value)
     }
 
-    /// The keys, as first written, in natural order (see `Array`).
+    /// The keys, as first written, in the order they were added.
     pub fn keys(&self) -> impl Iterator<Item = &str> {
-        self.entries.values().map(|(key, _)| key.as_str())
+        self.entries.iter().map(|(key, _)| key.as_str())
     }
 
     /// The entries, in the order of `keys`.
     pub fn iter(&self) -> impl Iterator<Item = (&str, &Value)> {
         self.entries
-            .values()
+            .iter()
             .map(|(key, value)| (key.as_str(), value))
     }
 
@@ -320,6 +401,44 @@ impl Array {
 
     pub fn is_empty(&self) -> bool {
         self.entries.is_empty()
+    }
+
+    pub fn mark(&self) -> Mark {
+        self.mark
+    }
+
+    pub fn set_mark(&mut self, mark: Mark) {
+        self.mark = mark;
+    }
+
+    /// Are the keys exactly 1 to N, in any order, with at least one?
+    pub fn keys_are_one_to_n(&self) -> bool {
+        if self.numbered {
+            return !self.entries.is_empty();
+        }
+        let n = self.entries.len();
+        n > 0
+            && self
+                .entries
+                .iter()
+                .all(|(key, _)| position_key(key).is_some_and(|k| k <= n))
+    }
+
+    /// Are the keys whole numbers with none missing between the smallest and
+    /// the largest, from any start (`is a numeric sequence`, ARR-16)?
+    pub fn keys_are_numeric_run(&self) -> bool {
+        if self.keys_are_one_to_n() {
+            return true;
+        }
+        let mut numbers: Vec<i64> = Vec::with_capacity(self.entries.len());
+        for (key, _) in &self.entries {
+            match key.parse::<i64>() {
+                Ok(n) if n.to_string() == *key => numbers.push(n),
+                _ => return false,
+            }
+        }
+        numbers.sort_unstable();
+        !numbers.is_empty() && numbers.windows(2).all(|w| w[1] == w[0] + 1)
     }
 }
 
@@ -338,31 +457,87 @@ mod tests {
     }
 
     #[test]
-    fn keys_come_back_sorted_without_regard_to_case() {
+    fn keys_come_back_in_the_order_added() {
+        // ARR-14.
         let mut a = Array::new();
         for key in ["b", "C", "a"] {
             a.set(key, Value::from(key));
         }
-        assert_eq!(a.keys().collect::<Vec<_>>(), vec!["a", "b", "C"]);
-    }
-
-    #[test]
-    fn number_keys_come_first_in_numeric_order() {
-        let a = Array::from_list((1..=11).map(|n| Value::from(n.to_string())));
-        let keys: Vec<&str> = a.keys().collect();
+        assert_eq!(a.keys().collect::<Vec<_>>(), vec!["b", "C", "a"]);
+        let b = Array::from_list((1..=11).map(|n| Value::from(n.to_string())));
+        let keys: Vec<&str> = b.keys().collect();
         assert_eq!(
             keys,
             vec!["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11"]
         );
-        let mut b = Array::new();
-        for key in ["b", "10", "A", "-1", "2", "01"] {
-            b.set(key, Value::default());
-        }
-        // "01" is not written the usual way, so it is a text key.
-        assert_eq!(
-            b.keys().collect::<Vec<_>>(),
-            vec!["-1", "2", "10", "01", "A", "b"]
+    }
+
+    #[test]
+    fn a_sequence_is_found_by_number_until_another_key_comes() {
+        // ARR-14: keys 1 to N need no index; the first other key builds one,
+        // and every key is still found, ignoring case.
+        let mut a = Array::from_list(["x", "y", "z"].map(Value::from));
+        assert!(a.numbered && a.index.is_empty());
+        a.set("4", Value::from("w"));
+        assert!(a.numbered, "the next number keeps it numbered");
+        assert!(a.keys_are_one_to_n());
+        a.set("Name", Value::from("n"));
+        assert!(!a.numbered);
+        assert_eq!(a.get("2"), Some(&Value::from("y")));
+        assert_eq!(a.get("NAME"), Some(&Value::from("n")));
+        assert!(!a.keys_are_one_to_n());
+        assert_eq!(a.get("01"), None, "01 is a text key, not 1");
+    }
+
+    #[test]
+    fn removing_keeps_the_order_and_the_index_right() {
+        // ARR-14.
+        let mut a = Array::from_list(["a", "b", "c", "d"].map(Value::from));
+        assert_eq!(a.remove("4"), Some(Value::from("d")));
+        assert!(a.numbered, "removing the last number keeps it numbered");
+        assert_eq!(a.remove("2"), Some(Value::from("b")));
+        assert!(!a.numbered);
+        assert_eq!(a.keys().collect::<Vec<_>>(), vec!["1", "3"]);
+        assert_eq!(a.get("3"), Some(&Value::from("c")));
+        assert_eq!(a.get("2"), None);
+        a.set("k", Value::from("v"));
+        assert_eq!(a.remove("1"), Some(Value::from("a")));
+        assert_eq!(a.get("3"), Some(&Value::from("c")));
+        assert_eq!(a.get("K"), Some(&Value::from("v")));
+        assert!(!a.keys_are_numeric_run());
+        a.remove("3");
+        a.remove("k");
+        assert!(
+            a.is_empty() && a.numbered,
+            "empty starts over as a sequence"
         );
+        a.set("1", Value::from("again"));
+        assert!(a.numbered);
+    }
+
+    #[test]
+    fn numeric_runs_can_start_anywhere() {
+        // ARR-16.
+        let mut a = Array::new();
+        for key in ["0", "1", "-1"] {
+            a.set(key, Value::default());
+        }
+        assert!(a.keys_are_numeric_run());
+        assert!(!a.keys_are_one_to_n());
+        a.set("3", Value::default());
+        assert!(!a.keys_are_numeric_run());
+    }
+
+    #[test]
+    fn arrays_are_equal_whatever_their_order_and_mark() {
+        let mut a = Array::new();
+        a.set("x", Value::from("1"));
+        a.set("y", Value::from("2"));
+        let mut b = Array::new();
+        b.set("Y", Value::from("2"));
+        b.set("x", Value::from("1"));
+        b.set_mark(Mark::Dictionary);
+        assert_eq!(a, b);
     }
 
     #[test]

@@ -4306,6 +4306,8 @@ impl Parser {
             "array" => ValueKind::Array,
             "name" | "string" => ValueKind::String,
             "binary" if self.is_word_at(3, "string") => return Some((ValueKind::BinaryString, 4)),
+            "sequence" => ValueKind::Sequence,
+            "dictionary" => ValueKind::Dictionary,
             "number" => ValueKind::Number,
             "integer" => ValueKind::Integer,
             "boolean" => ValueKind::Boolean,
@@ -4337,6 +4339,8 @@ impl Parser {
             "real" => ValueKind::Real,
             "string" => ValueKind::String,
             "array" => ValueKind::Array,
+            "sequence" => ValueKind::Sequence,
+            "dictionary" => ValueKind::Dictionary,
             "binary" if self.is_word_at(at + 3, "string") => {
                 return Some((ValueKind::BinaryString, negate, at + 4));
             }
@@ -5043,6 +5047,12 @@ impl Parser {
             // `is an ascii string` (TYP-2): two words.
             "ascii" if self.is_word_at(at + 2, "string") => {
                 return Some((TypeCheck::Ascii, negate, at + 3));
+            }
+            // LiveCode 11's kinds of array (ARR-16).
+            "sequence" => TypeCheck::Sequence,
+            "dictionary" => TypeCheck::Dictionary,
+            "numeric" if self.is_word_at(at + 2, "sequence") => {
+                return Some((TypeCheck::NumericSequence, negate, at + 3));
             }
             _ => return None,
         };

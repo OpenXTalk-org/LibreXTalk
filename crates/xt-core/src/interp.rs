@@ -36,7 +36,7 @@ use crate::objects::{kind_name, kind_of_word, ObjId, PartDef, PartNode, World};
 use crate::parser::{default_plural, parse_script_with};
 use crate::shell;
 use crate::theme::Look;
-use crate::value::{Array, Kind, Value};
+use crate::value::{Array, Kind, Mark, Value};
 pub use edit::EditEvent;
 pub use paint::PreviewFrame;
 
@@ -2569,6 +2569,8 @@ impl Interpreter {
                 for (key, value) in pairs.into_iter().rev() {
                     array.set(&key, value);
                 }
+                // `{...}` is a dictionary, even with keys 1 to n (ARR-15).
+                array.set_mark(Mark::Dictionary);
                 self.push(array);
             }
             Op::MakeList { count } => {
@@ -2577,7 +2579,10 @@ impl Interpreter {
                     items.push(self.pop_value()?);
                 }
                 items.reverse();
-                self.push(Array::from_list(items));
+                // `[...]` is a sequence (ARR-15).
+                let mut array = Array::from_list(items);
+                array.set_mark(Mark::Sequence);
+                self.push(array);
             }
             Op::Split { secondary, as_set } => {
                 let second = if secondary { Some(self.pop()?) } else { None };
@@ -3147,8 +3152,14 @@ impl Interpreter {
                 self.push(sorted.join(&delimiter));
             }
             Op::IsType { check, negate } => {
-                let value = self.pop()?;
-                self.push(boolean(passes_type(check, &value) != negate));
+                let value = self.pop_value()?;
+                let passes = match check {
+                    TypeCheck::Sequence | TypeCheck::Dictionary | TypeCheck::NumericSequence => {
+                        array_passes(check, &value)
+                    }
+                    _ => passes_type(check, value.text()),
+                };
+                self.push(boolean(passes != negate));
             }
             Op::IsStrictly { kind, negate } => {
                 let value = self.pop_value()?;
@@ -10852,6 +10863,10 @@ fn matches_at(text: &[char], at: usize, len: usize, mode: FindMode) -> bool {
 fn is_strictly(value: &Value, kind: ValueKind) -> bool {
     match (kind, value) {
         (ValueKind::Array, Value::Array(_)) => true,
+        (ValueKind::Sequence, Value::Array(a)) => strictly_sequence(a),
+        (ValueKind::Dictionary, Value::Array(a)) => {
+            a.mark() == Mark::Dictionary || (!a.is_empty() && !strictly_sequence(a))
+        }
         (ValueKind::BinaryString, Value::Data(_)) => true,
         (ValueKind::String, Value::Text(_)) => true,
         (ValueKind::Nothing, v) => v.kind() == Some(Kind::Nothing),
@@ -10862,16 +10877,57 @@ fn is_strictly(value: &Value, kind: ValueKind) -> bool {
     }
 }
 
+/// `is a sequence`, `is a dictionary`, `is a numeric sequence` (ARR-16):
+/// what the keys are, as OXT-Beyond's dictionary describes them and its
+/// engine gives (observed 2026-12-11); the mark counts only when empty.
+fn array_passes(check: TypeCheck, value: &Value) -> bool {
+    let Some(a) = value.as_array() else {
+        return false;
+    };
+    let empty_as = |marks: &[Mark]| a.is_empty() && marks.contains(&a.mark());
+    match check {
+        TypeCheck::Sequence => a.keys_are_one_to_n() || empty_as(&[Mark::Sequence]),
+        TypeCheck::Dictionary => !a.is_empty() || empty_as(&[Mark::Sequence, Mark::Dictionary]),
+        TypeCheck::NumericSequence => a.keys_are_numeric_run() || empty_as(&[Mark::Sequence]),
+        _ => false,
+    }
+}
+
+/// `is strictly a sequence` (ARR-15): made as one and still keyed 1 to N
+/// (or empty), or keyed 1 to N with no mark; never one made as a dictionary.
+fn strictly_sequence(a: &Array) -> bool {
+    match a.mark() {
+        Mark::Dictionary => false,
+        Mark::Sequence => a.is_empty() || a.keys_are_one_to_n(),
+        Mark::None => a.keys_are_one_to_n(),
+    }
+}
+
 /// `x as <kind>` (TYP-4), as OXT-Beyond 9.7.1 converts (observed
 /// 2026-12-11): the value made that kind, or an error if it can't be.
 fn convert_as(value: Value, kind: ValueKind) -> Result<Value, XtError> {
     let has_elements = value.as_array().is_some_and(|a| !a.is_empty());
     match kind {
-        ValueKind::Array => match value {
-            Value::Array(_) => Ok(value),
-            v if v.text().is_empty() && !v.is_data() => Ok(Value::from(Array::new())),
-            v => Err(XtError::new(format!("\"{}\" can't be an array", v.text()))),
-        },
+        // An array with a mark, or none (ARR-15); empty is an empty array.
+        ValueKind::Array | ValueKind::Sequence | ValueKind::Dictionary => {
+            let mut array = match value {
+                Value::Array(a) => Rc::unwrap_or_clone(a),
+                v if v.text().is_empty() && !v.is_data() => Array::new(),
+                v => return Err(XtError::new(format!("\"{}\" can't be an array", v.text()))),
+            };
+            let mark = match kind {
+                ValueKind::Sequence if !array.is_empty() && !array.keys_are_one_to_n() => {
+                    return Err(XtError::new(
+                        "This array can't be a sequence: its keys must be 1 to N",
+                    ))
+                }
+                ValueKind::Sequence => Mark::Sequence,
+                ValueKind::Dictionary => Mark::Dictionary,
+                _ => Mark::None,
+            };
+            array.set_mark(mark);
+            Ok(Value::from(array))
+        }
         ValueKind::String | ValueKind::BinaryString if has_elements => {
             Err(XtError::new("An array with elements can't be text"))
         }
@@ -10930,6 +10986,8 @@ fn passes_type(check: TypeCheck, text: &str) -> bool {
         TypeCheck::Color => matches!(crate::color::parse(text), Ok(Some(_))),
         TypeCheck::Date => crate::datetime::parse(text, 0, 0).is_some(),
         TypeCheck::Ascii => text.is_ascii(),
+        // Arrays only (`array_passes`): text is none of these.
+        TypeCheck::Sequence | TypeCheck::Dictionary | TypeCheck::NumericSequence => false,
     }
 }
 

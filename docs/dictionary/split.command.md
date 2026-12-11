@@ -57,6 +57,6 @@ put the keys of t
 ```
 
 ```output
-green
 red
+green
 ```

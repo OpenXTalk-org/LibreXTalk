@@ -3338,7 +3338,12 @@ impl World {
                 array.set(&decl.name, decl.default.as_str().into());
             }
         }
-        for (key, value) in &obj.props {
+        // The stored ones in name order: `props` is a hash table, whose
+        // order changes from run to run, and arrays keep the order keys
+        // were added in (ARR-14).
+        let mut stored: Vec<(&String, &Value)> = obj.props.iter().collect();
+        stored.sort_by(|a, b| a.0.cmp(b.0));
+        for (key, value) in stored {
             if key != "script" {
                 array.set(key, value.clone());
             }

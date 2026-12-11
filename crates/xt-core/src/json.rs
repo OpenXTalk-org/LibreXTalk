@@ -3,9 +3,10 @@
 //!
 //! The mapping (Provisional; check against OXT's JSON library):
 //!
-//! - An array whose keys are exactly 1 to n (n at least 1) is a JSON array;
-//!   any other array, the empty one included, is a JSON object, its keys in
-//!   the array's natural order, so the same array always gives the same text.
+//! - An array marked as a sequence, or unmarked with keys exactly 1 to n
+//!   (n at least 1), is a JSON array, written by number; any other array,
+//!   an unmarked empty one included, is a JSON object, its keys in the order
+//!   they were added (ARR-14, ARR-15).
 //! - Text that is a valid JSON number is written as that number, and `true`
 //!   and `false` as booleans; all other text is a JSON string.
 //! - Reading: objects and arrays become arrays (JSON arrays get keys 1 to n),
@@ -18,7 +19,7 @@
 //! Hand-written, so the core keeps no third-party dependencies.
 
 use crate::error::XtError;
-use crate::value::{Array, Value};
+use crate::value::{Array, Mark, Value};
 
 /// How to lay out the JSON text.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -49,13 +50,15 @@ pub fn to_json(value: &Value, layout: Layout, root: Option<Root>) -> String {
     out
 }
 
-/// Does this array number its elements 1 to n, so that it is a JSON array?
+/// Is this array a JSON array? Its mark decides (ARR-15): one made as a
+/// dictionary is an object even with keys 1 to n, and an empty one made as a
+/// sequence is `[]`; with no mark, keys 1 to n (n at least 1) make a list.
 fn is_sequence(array: &Array) -> bool {
-    !array.is_empty()
-        && array
-            .keys()
-            .enumerate()
-            .all(|(i, key)| key == (i + 1).to_string())
+    match array.mark() {
+        Mark::Dictionary => false,
+        Mark::Sequence => array.is_empty() || array.keys_are_one_to_n(),
+        Mark::None => array.keys_are_one_to_n(),
+    }
 }
 
 fn write_value(value: &Value, layout: Layout, root: Option<Root>, depth: usize, out: &mut String) {
@@ -75,7 +78,18 @@ fn write_value(value: &Value, layout: Layout, root: Option<Root>, depth: usize, 
                 out.push(close);
                 return;
             }
-            for (i, (key, item)) in array.iter().enumerate() {
+            // A list's elements go by number, whatever order they were
+            // added in (ARR-14); an object's keys go in the order added.
+            let entries: Vec<(String, &Value)> = if as_list && array.keys_are_one_to_n() {
+                (1..=array.len())
+                    .map(|n| n.to_string())
+                    .filter_map(|k| array.get(&k).map(|v| (k, v)))
+                    .collect()
+            } else {
+                array.iter().map(|(k, v)| (k.to_string(), v)).collect()
+            };
+            for (i, (key, item)) in entries.iter().enumerate() {
+                let (key, item) = (key.as_str(), *item);
                 if i > 0 {
                     out.push(',');
                 }
@@ -99,6 +113,14 @@ fn write_value(value: &Value, layout: Layout, root: Option<Root>, depth: usize, 
             out.push(close);
         }
     }
+}
+
+/// A JSON array as an xTalk array: keys 1 to n, marked as a sequence so it
+/// writes back as a list, even empty (ARR-15).
+fn sequence(items: Vec<Value>) -> Array {
+    let mut array = Array::from_list(items);
+    array.set_mark(Mark::Sequence);
+    array
 }
 
 fn indent(depth: usize, out: &mut String) {
@@ -345,7 +367,9 @@ impl<'a> Reader<'a> {
     fn object(&mut self) -> Result<Value, XtError> {
         self.enter()?;
         self.expect('{')?;
+        // Marked, so it writes back as an object (ARR-15).
         let mut array = Array::new();
+        array.set_mark(Mark::Dictionary);
         self.skip_space();
         if self.peek() == Some('}') {
             self.pos += 1;
@@ -384,7 +408,7 @@ impl<'a> Reader<'a> {
         if self.peek() == Some(']') {
             self.pos += 1;
             self.depth -= 1;
-            return Ok(Value::from(Array::new()));
+            return Ok(Value::from(sequence(Vec::new())));
         }
         loop {
             self.skip_space();
@@ -395,7 +419,7 @@ impl<'a> Reader<'a> {
                 Some(']') => {
                     self.pos += 1;
                     self.depth -= 1;
-                    return Ok(Value::from(Array::from_list(items)));
+                    return Ok(Value::from(sequence(items)));
                 }
                 _ => return Err(self.error("expected ',' or ']'")),
             }
@@ -468,7 +492,7 @@ mod tests {
         a.set("name", Value::from("Ada"));
         a.set("langs", list(&["xTalk", "Rust"]));
         a.set("empty", Value::from(Array::new()));
-        let expected = "{\n  \"empty\": {},\n  \"langs\": [\n    \"xTalk\",\n    \"Rust\"\n  ],\n  \"name\": \"Ada\"\n}";
+        let expected = "{\n  \"name\": \"Ada\",\n  \"langs\": [\n    \"xTalk\",\n    \"Rust\"\n  ],\n  \"empty\": {}\n}";
         assert_eq!(to_json(&Value::from(a), Layout::Prettified, None), expected);
     }
 

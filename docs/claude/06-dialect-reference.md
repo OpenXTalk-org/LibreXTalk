@@ -25,7 +25,7 @@ This section is the short version.
 - **A value is text or an array (VAL-10, built 2026-11-28).**
   Most of the engine works on text: numbers are parsed when needed and formatted back with up to ten decimals, trailing zeros dropped; booleans are the strings `true` and `false`.
   An **array** (`value.rs`) maps text keys to values, nested freely (VAL-11).
-  Keys ignore case and keep their first spelling, and come back in natural order: whole-number keys first by value (so a sequence of 11 walks 1, 2, ..., 10, 11), then the rest alphabetically without regard to case; a number not written the usual way (`01`, `1.0`) is a text key (both rules Provisional).
+  Keys ignore case and keep their first spelling (Provisional), and come back in the order they were added (ARR-14, 2026-12-11; was natural order); a number not written the usual way (`01`, `1.0`) is a text key.
   **An array where text is expected is empty**, as in LiveCode (VAL-12): `put tArray & "x"` shows `x`, and built-in functions see empty text.
   Arrays are values, not shared objects: copies are independent (VAL-13), and cheap, because the entries sit behind an `Rc` that is copied only when changed.
   A numbered list is an array with keys 1, 2, 3, ...
@@ -40,14 +40,21 @@ This section is the short version.
   The kind travels with the value through variables, parameters and returns, and matters only to `is [not] strictly <kind>`; equality and everything else read the text.
   `x as an integer|a number|a boolean|a string|a name|a binary string|an array` converts the value just before it, or stops with an error (an integer is whole and within 2147483647 either way; empty as a number is 0); `as` is the operator only with `a`/`an` and one of these kinds after it, and keeps an argument whole in a space-separated argument list, as `not` now does too (HND-12).
   `isNumber(x)` is `x is a number` as a function (TYP-5).
-  Not yet: `as a sequence`, `as a dictionary`, `is strictly a sequence|dictionary`, LiveCode 11's marks on arrays, documented in OXT-Beyond 0.2.8-dp.3.
+- **Sequences and dictionaries (ARR-14, ARR-15, ARR-16, maintainer 2026-12-11: "lists the way they do, and dictionaries stored as efficiently as possible for speedy element lookups"; LiveCode 11's design, documented in OXT-Beyond 0.2.8-dp.3, and observed in OXT-Beyond 9.7.1 for everything but the literals, which its installed engine doesn't take yet: 15 cases the same).**
+  Keys come back in the order they were added (ARR-14; was natural order); OXT promises no order (it gave `z,a,10,2,m`).
+  Storage (`value.rs`): the entries are one list in order; while the keys are exactly 1 to N, a key is found by its number with no index; the first other key builds a hash index of folded keys to positions; removing an entry keeps the order. Measured in a release build, 100,000 sets and reads of a list took 355 ms instead of 675.
+  An array can carry a mark (ARR-15): `[...]` and `JSONToArray`'s lists are sequences, `{...}` and JSON objects dictionaries; `as a sequence` (keys must be 1 to N), `as a dictionary`, `as an array` (no mark) set it; changing elements keeps it; it never changes lookups or equality.
+  `is strictly a sequence`: marked as one and still keyed 1 to N (or empty), or unmarked and keyed 1 to N; `is strictly a dictionary`: marked as one, or with elements and not a sequence.
+  `is a sequence | dictionary | numeric sequence` (ARR-16) ask about the keys; the mark counts only for an empty array.
+  JSON: a marked dictionary is an object even keyed 1 to n, a marked empty sequence is `[]`, and a list is written by number whatever order its elements were added in.
+  Not taken: `the sequencesAsLists`, which only matters for xTalk Builder widgets (paused).
   Rule IDs are provisional; check them against the spec document.
 - **Array syntax (built 2026-11-28, step 2 of 5).**
   `a["k"]`, `a["k"]["j"]`, `a[i + 1]`: each key is any expression, and its text is the key, so `a[1]` and `a["1"]` are one element (ARR-1).
   Reading a missing element, or an element of text, gives empty.
   `put v into a["k"]` stores, turning the variable and every array on the way into arrays where they are not (ARR-2); `before`/`after` join text to the element; `add`, `subtract`, `multiply`, `divide`, and chunks (`put "x" into word 2 of a["k"]`, `delete word 1 of a["k"]`) work on elements.
   `delete variable a["k"]` (or `delete a["k"]`) removes an element, nested ones too; `delete variable a` unsets the variable (ARR-3).
-  `the keys of a` gives the keys one per line, sorted without regard to case; empty for text (ARR-4).
+  `the keys of a` gives the keys one per line, in the order they were added (ARR-14); empty for text (ARR-4).
   `the number of elements in a` (or `of a`) (ARR-5).
   `x is an array`, `x is not an array`, also `is a array` (ARR-6).
   `repeat for each key k in a` and `repeat for each element e in a` walk a snapshot taken when the loop starts, so changing the array inside the loop does not change the walk; `next repeat` and `exit repeat` work; text has no elements, so the loop runs zero times (ARR-7).
