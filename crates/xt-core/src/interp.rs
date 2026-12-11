@@ -2573,6 +2573,73 @@ impl Interpreter {
                 array.set_mark(Mark::Dictionary);
                 self.push(array);
             }
+            Op::ElementOf(shape) => {
+                let sel = self.pop_selector(shape)?;
+                let value = self.pop_value()?;
+                let empty = Array::new();
+                let array = value.as_array().unwrap_or(&empty);
+                let n = array.len();
+                let (a, b) = self.position_span(&sel, n);
+                // A position that isn't there gives empty, as a chunk does;
+                // a range gives a sequence (ARR-17).
+                let got = if matches!(shape, SelShape::Range) {
+                    let items = (a.max(1)..=b.min(n as i64))
+                        .filter_map(|p| array.at_position(p as usize).cloned());
+                    let mut list = Array::from_list(items);
+                    list.set_mark(Mark::Sequence);
+                    Value::from(list)
+                } else {
+                    usize::try_from(a)
+                        .ok()
+                        .and_then(|p| array.at_position(p))
+                        .cloned()
+                        .unwrap_or_default()
+                };
+                self.push(got);
+            }
+            Op::PutElement {
+                shape,
+                placement,
+                var,
+            } => {
+                let sel = self.pop_selector(shape)?;
+                let mut array = self.take_list(var.as_deref())?;
+                let value = self.pop_value()?;
+                let (a, b) = self.position_span(&sel, array.len());
+                // After the last element of an empty list is its start.
+                let empty_end =
+                    placement == Placement::After && array.is_empty() && (a, b) == (0, 0);
+                let done = if empty_end {
+                    array.splice(1, 0, Some(value))
+                } else if a < 1 || b < a {
+                    Err("There is no element in that position to put into".to_string())
+                } else {
+                    let (a, b) = (a as usize, b as usize);
+                    match placement {
+                        Placement::Into => array.splice(a, b, Some(value)),
+                        Placement::Before => array.splice(a, a - 1, Some(value)),
+                        Placement::After => array.splice(b + 1, b, Some(value)),
+                    }
+                };
+                // Back where it was, changed or not, before any error.
+                self.give_list(var.as_deref(), array);
+                done.map_err(XtError::new)?;
+            }
+            Op::DeleteElement { shape, var } => {
+                let sel = self.pop_selector(shape)?;
+                let mut array = self.take_list(var.as_deref())?;
+                let n = array.len();
+                let (a, b) = self.position_span(&sel, n);
+                let b = b.min(n as i64);
+                // Deleting what isn't there changes nothing.
+                let done = if a >= 1 && b >= a {
+                    array.splice(a as usize, b as usize, None)
+                } else {
+                    Ok(())
+                };
+                self.give_list(var.as_deref(), array);
+                done.map_err(XtError::new)?;
+            }
             Op::MakeList { count } => {
                 let mut items = Vec::with_capacity(count);
                 for _ in 0..count {
@@ -4792,6 +4859,67 @@ impl Interpreter {
                 Selector::Range(first, last)
             }
         })
+    }
+
+    /// The first and last positions a selection names among `n` elements
+    /// (ARR-17), counted from 1; negative numbers count from the end, and
+    /// the ordinals mean what they do for chunks (CHK-4).
+    fn position_span(&mut self, sel: &Selector, n: usize) -> (i64, i64) {
+        let n = n as i64;
+        let from_end = |p: i64| if p < 0 { n + 1 + p } else { p };
+        match sel {
+            Selector::Index(i) => (from_end(*i), from_end(*i)),
+            Selector::Range(a, b) => (from_end(*a), from_end(*b)),
+            Selector::Ordinal(o) => {
+                let p = match o {
+                    Ordinal::Nth(k) => *k as i64,
+                    Ordinal::Last => n,
+                    Ordinal::Middle if n == 0 => 0,
+                    Ordinal::Middle => n / 2 + 1,
+                    Ordinal::Any if n == 0 => 0,
+                    Ordinal::Any => (self.next_random() % n as u64) as i64 + 1,
+                };
+                (p, p)
+            }
+        }
+    }
+
+    /// The list to change by position (ARR-17): taken out of the variable
+    /// `var`, so it has one owner and changes in place, or popped. Empty,
+    /// or a variable never set, starts a list; text is refused and left as
+    /// it is.
+    fn take_list(&mut self, var: Option<&str>) -> Result<Array, XtError> {
+        let is_text = |v: &Value| !v.is_array() && (v.is_data() || !v.text().is_empty());
+        let value = match var {
+            Some(name) => {
+                if self
+                    .lookup_var(&name.to_lowercase())
+                    .is_some_and(|v| is_text(&v))
+                {
+                    return Err(not_a_list());
+                }
+                self.take_var(name)
+            }
+            None => {
+                let value = self.pop_value()?;
+                if is_text(&value) {
+                    return Err(not_a_list());
+                }
+                value
+            }
+        };
+        Ok(match value {
+            Value::Array(a) => Rc::unwrap_or_clone(a),
+            _ => Array::new(),
+        })
+    }
+
+    /// Put a list changed by position back: into `var`, or on the stack.
+    fn give_list(&mut self, var: Option<&str>, array: Array) {
+        match var {
+            Some(name) => self.write_var(name, Value::from(array)),
+            None => self.push(array),
+        }
     }
 
     fn next_random(&mut self) -> u64 {
@@ -10891,6 +11019,11 @@ fn array_passes(check: TypeCheck, value: &Value) -> bool {
         TypeCheck::NumericSequence => a.keys_are_numeric_run() || empty_as(&[Mark::Sequence]),
         _ => false,
     }
+}
+
+/// Elements by position are in arrays only (ARR-17).
+fn not_a_list() -> XtError {
+    XtError::new("Elements are in arrays: this is text (use item, line, or word for text)")
 }
 
 /// `is strictly a sequence` (ARR-15): made as one and still keyed 1 to N

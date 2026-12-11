@@ -4,7 +4,7 @@ type: operator
 layer: engine
 status: built
 synonyms: is not strictly
-rules: TYP-3, ARR-15
+rules: TYP-3, ARR-15, ARR-17
 compat: LiveCode
 platforms: all
 ---
@@ -17,7 +17,7 @@ Whether a value was made as a particular kind: a boolean, integer, real, string,
 
 ```syntax
 <value> is [not] strictly nothing
-<value> is [not] strictly a | an boolean | integer | real | string | binary string | array | sequence | dictionary
+<value> is [not] strictly a | an boolean | integer | real | string | binary string | array | sequence | list | dictionary
 ```
 
 ## Description
@@ -31,7 +31,7 @@ Where [`is a`](is-a.operator.md) asks what a value can be read as, `is strictly`
 - **string:** everything else: text written in a script (even `5`), `&` results, an array's elements, `empty`.
 - **binary string:** binary data, such as `numToByte` gives.
 - **array:** an array.
-- **sequence:** an array keyed 1 to N, or an empty one made as a sequence (`[]`, `empty as a sequence`), unless it was made as a dictionary (ARR-15).
+- **sequence** (or **list**, ARR-17): an array keyed 1 to N, or an empty one made as a sequence (`[]`, `empty as a sequence`), unless it was made as a dictionary (ARR-15).
 - **dictionary:** an array made as a dictionary (`{...}`, `as a dictionary`), or one with elements that isn't a sequence.
 
 A value keeps its kind when it is put into a variable, passed to a handler, or returned. Its kind changes nothing else: `2 + 3` and `"5"` are still equal. To give a value a kind, use [`as`](as.operator.md).
