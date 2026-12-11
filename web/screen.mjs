@@ -30,6 +30,25 @@ const SYSTEM_COLORS = {
 /** How soon a second click makes a double-click (EVT-9), as most systems. */
 const DOUBLE_CLICK_MS = 500;
 
+
+/**
+ * The mouse messages sent only when something on the message path handles
+ * them (EVT-12): the frequent ones, whose sending does nothing else. Keys
+ * (whose default needs to know if they were passed), drags, and a field's
+ * messages are always sent.
+ */
+const QUIET_UNHEARD = new Set([
+  "mouseDown",
+  "mouseUp",
+  "mouseStillDown",
+  "mouseEnter",
+  "mouseLeave",
+  "mouseRelease",
+  "mouseDoubleDown",
+  "mouseDoubleUp",
+  "mouseDownInBackdrop",
+  "mouseUpInBackdrop",
+]);
 export class Screen {
   /**
    * @param {object} options
@@ -439,8 +458,13 @@ export class Screen {
     return {
       send: (ref, message, args = []) => {
         const sent = this.doubled(ref, message);
+        // A mouse message nothing on the message path handles isn't sent
+        // (EVT-12): no job in the queue, and no redraw after it.
+        if (QUIET_UNHEARD.has(sent) && quietly(() => this.host.heard(ref, sent)) === false) return Promise.resolve();
         return this.enqueue(() => this.host.sendEvent(ref, sent, args));
       },
+      // Would anything hear the message (EVT-12)? True if it can't tell.
+      heard: (ref, message) => quietly(() => this.host.heard(ref, message)) !== false,
       // Edit mode (EDM-4): whether something was under the pointer.
       edit: async (op, ref, data) => {
         let hit = null;

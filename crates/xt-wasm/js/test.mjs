@@ -32,6 +32,16 @@ test("a script runs and its output comes back", async () => {
   assert.deepEqual(out, ["hello", "42", "b"]);
 });
 
+test("the page can ask whether a message is heard (EVT-12)", async () => {
+  const { e, out, message } = await engine();
+  await e.runScript(
+    'create button "A"\nset the script of button "A" to "on mouseUp" & return & "end mouseUp"\nput the long id of button "A"',
+    { message },
+  );
+  assert.equal(e.heard(out[0], "mouseUp"), true);
+  assert.equal(e.heard(out[0], "mouseStillDown"), false);
+});
+
 test("quit stops the scripts and tells the page its exit code (QIT-1)", async () => {
   const { e, out, message } = await engine();
   const quits = [];

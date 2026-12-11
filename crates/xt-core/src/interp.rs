@@ -6921,6 +6921,31 @@ impl Interpreter {
         self.send_event_with(reference, message, Vec::new())
     }
 
+    /// Would anything hear `message` sent to the object at `reference`
+    /// (EVT-12)? True when a handler for it is on the message path (front
+    /// scripts, the object and its owners, part definitions, libraries,
+    /// back scripts, the standard library), or edit mode takes the event.
+    /// A double-click's message counts as heard when the plain one is,
+    /// as it arrives as that one (EVT-9). A backend asks before sending a
+    /// frequent message, so one nobody handles costs nothing: no handler
+    /// run and no redraw. Changes nothing; an unknown reference answers
+    /// true, so the send itself reports it.
+    pub fn heard(&self, reference: &str, message: &str) -> bool {
+        let Ok(target) = self.world.lookup_ref(reference) else {
+            return true;
+        };
+        if self.edit_holds_back(target, message)
+            || self.find_handler(target, message, None).is_some()
+        {
+            return true;
+        }
+        match message.to_lowercase().as_str() {
+            "mousedoubledown" => self.find_handler(target, "mouseDown", None).is_some(),
+            "mousedoubleup" => self.find_handler(target, "mouseUp", None).is_some(),
+            _ => false,
+        }
+    }
+
     /// Send an event with parameters, such as `keyDown` with its key
     /// (EVT-1). Afterwards, once `run` has finished, `event_passed` tells
     /// whether the backend should do the default action.

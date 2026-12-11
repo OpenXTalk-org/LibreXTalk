@@ -792,6 +792,28 @@ choose oval tool
   assert.equal(await page.eval(`document.querySelector(".xt-top .xt-image").style.visibility`), "");
 });
 
+test("a click in a see-through group's empty space reaches what is beneath", { skip }, async () => {
+  // GRP-3: the group is above the button, but only its parts take clicks,
+  // as in OpenXTalk (OXT-Beyond 9.7.1, click at, 2026-12-11).
+  const page = await pageWith(`
+create button "Under"
+set the rect of button "Under" to 20,100,80,120
+set the script of button "Under" to "on mouseUp" & return & "put the short name of me" & return & "end mouseUp"
+create group "G"
+create button "A" in group "G"
+set the rect of button "A" to 20,20,80,40
+create button "B" in group "G"
+set the rect of button "B" to 20,200,80,220
+`);
+  await page.waitFor(`!!document.querySelector('.xt-top [data-name="Under"]')`, { what: "the button" });
+  const r = JSON.parse(await page.eval(`JSON.stringify(document.querySelector('.xt-top [data-name="Under"]').getBoundingClientRect())`));
+  const [x, y] = [r.x + r.width / 2, r.y + r.height / 2];
+  assert.equal(await page.eval(`document.elementFromPoint(${x}, ${y})?.dataset.name`), "Under");
+  await page.send("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "left", clickCount: 1 });
+  await page.send("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "left", clickCount: 1 });
+  await waitForMessage(page, "Under");
+});
+
 test("a field without a border has its whole rect for its text", { skip }, async () => {
   // FDR-1: showBorder false takes the border and the inset away; opaque
   // false shows what is behind the field.
