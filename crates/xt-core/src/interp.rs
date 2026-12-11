@@ -38,6 +38,7 @@ use crate::shell;
 use crate::theme::Look;
 use crate::value::{Array, Value};
 pub use edit::EditEvent;
+pub use paint::PreviewFrame;
 
 /// The most handlers that may be running at once. This stops a handler that
 /// calls itself forever. The VM keeps its own stack, so it is a script error,
@@ -1133,6 +1134,8 @@ pub struct Interpreter {
     natives: HashMap<String, (String, NativeFn)>,
     /// Reads and writes picture files (IMG-1), when a program gives one.
     codec: Option<Box<dyn crate::paint::ImageCodec>>,
+    /// The stroke the page is showing while the mouse is down (PNT-15).
+    paint_preview: Option<paint::PaintPreview>,
     /// Messages sent `in` some time, not yet due (TMR-1).
     timers: Vec<Timer>,
     next_timer: u64,
@@ -1315,6 +1318,7 @@ impl Interpreter {
             library,
             natives: HashMap::new(),
             codec: None,
+            paint_preview: None,
             timers: Vec::new(),
             next_timer: 1,
             globals: HashMap::new(),
@@ -7987,7 +7991,7 @@ impl Interpreter {
                         (along(from.0, to.0), along(from.1, to.1))
                     })
                     .collect();
-                self.paint_with_tool(card, &path, host)?;
+                self.paint_with_tool(card, &path, None, host)?;
                 Ok(())
             }
             tool => {

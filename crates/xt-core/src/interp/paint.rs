@@ -31,10 +31,130 @@ impl Interpreter {
         let Some(stack) = self.world.stack_of(card) else {
             return Ok(false);
         };
+        // The stroke shown while the mouse was down is the one kept: the
+        // same image and the same spray (PNT-15).
+        let seed = self.paint_preview.take().map(|p| p.seed);
         if !self.is_painting(stack) {
             return Ok(false);
         }
-        self.paint_with_tool(card, path, host)
+        self.paint_with_tool(card, path, seed, host)
+    }
+
+    /// What the stroke so far would paint (PNT-15), for the page to show
+    /// while the mouse is down: nothing is kept, and nothing is sent. The
+    /// first call of a stroke takes the image's pixels; each one after
+    /// paints the whole path again on them, so a shape follows the mouse
+    /// and a freehand stroke grows, and answers only the part of the
+    /// picture that changed since the last. `None` when nothing would be
+    /// painted (no paint tool, no codec, a picture that can't be read).
+    pub fn paint_preview(
+        &mut self,
+        card: &str,
+        path: &[(f64, f64)],
+    ) -> Result<Option<PreviewFrame>, XtError> {
+        let (Some(tool), Some(&start)) = (self.paint_tool(), path.first()) else {
+            return Ok(None);
+        };
+        if self.codec.is_none() || !self.can_take_events() {
+            return Ok(None);
+        }
+        let card_id = self.world.lookup_ref(card)?;
+        let Some(stack) = self.world.stack_of(card_id) else {
+            return Ok(None);
+        };
+        if !self.is_painting(stack) {
+            return Ok(None);
+        }
+        // A new stroke: a press somewhere else, or on another card.
+        let fresh = self
+            .paint_preview
+            .as_ref()
+            .is_none_or(|p| p.card != card_id || p.start != start);
+        if fresh {
+            let at = (start.0.floor() as i64, start.1.floor() as i64);
+            let image = self.paintable_at(card_id, at);
+            let (rect, base) = match image {
+                Some(id) => {
+                    let [l, t, r, b] = self.rect_of(id).unwrap_or_default();
+                    let Ok(pixels) = self.image_pixels(id) else {
+                        self.paint_preview = None;
+                        return Ok(None);
+                    };
+                    ([l, t, r - l, b - t], pixels)
+                }
+                // A new image as large as the card, as the stroke will make.
+                None => {
+                    let [w, h] = self.stack_size(stack)?;
+                    let (w, h) = (
+                        w.parse::<f64>().unwrap_or(0.0),
+                        h.parse::<f64>().unwrap_or(0.0),
+                    );
+                    (
+                        [0.0, 0.0, w, h],
+                        Pixels::new(w.max(0.0) as usize, h.max(0.0) as usize),
+                    )
+                }
+            };
+            let last = base.clone();
+            self.paint_preview = Some(PaintPreview {
+                card: card_id,
+                start,
+                image,
+                rect,
+                base,
+                last,
+                seed: self.next_random() | 1,
+            });
+        }
+        let settings = {
+            let p = self.paint_preview.as_ref().expect("made above");
+            self.paint_settings(p.image)
+        };
+        let Some(p) = self.paint_preview.as_mut() else {
+            return Ok(None);
+        };
+        let [left, top, _, _] = p.rect;
+        let local: Vec<(f64, f64)> = path.iter().map(|&(x, y)| (x - left, y - top)).collect();
+        let mut pixels = p.base.clone();
+        let mut random = xorshift(p.seed);
+        crate::paint::paint(&mut pixels, tool, &local, &settings, &mut random);
+        // Only what changed since the last frame crosses to the page; on
+        // the first, the whole picture, so the page has all of it.
+        let changed = if fresh {
+            Some([0, 0, pixels.width, pixels.height])
+        } else {
+            changed_box(&p.last, &pixels)
+        };
+        let mut rgba = Vec::new();
+        if let Some([x, y, w, h]) = changed {
+            for row in y..y + h {
+                let i = (row * pixels.width + x) * 4;
+                rgba.extend_from_slice(&pixels.rgba[i..i + w * 4]);
+            }
+        }
+        p.last = pixels;
+        let image = p.image.and_then(|id| self.world.ref_string(id));
+        let p = self.paint_preview.as_ref().expect("still there");
+        Ok(Some(PreviewFrame {
+            image,
+            rect: p.rect,
+            width: p.base.width,
+            height: p.base.height,
+            changed: changed.unwrap_or([0, 0, 0, 0]),
+            rgba,
+        }))
+    }
+
+    /// The image under a point whose `enablePainting` is true (PNT-1), if
+    /// there is one.
+    fn paintable_at(&self, card: ObjId, at: (i64, i64)) -> Option<ObjId> {
+        self.part_at(card, at).filter(|id| {
+            self.world.get(*id).map(|o| o.kind) == Some(ObjKind::Image)
+                && self
+                    .world
+                    .get_prop(*id, "enablePainting")
+                    .map_or(true, |v| v != "false")
+        })
     }
 
     /// The paint tool chosen, if one that paints is (PNT-8).
@@ -64,6 +184,7 @@ impl Interpreter {
         &mut self,
         card: ObjId,
         path: &[(f64, f64)],
+        seed: Option<u64>,
         host: &mut dyn Host,
     ) -> Result<bool, XtError> {
         let (Some(tool), Some(&start)) = (self.paint_tool(), path.first()) else {
@@ -77,14 +198,7 @@ impl Interpreter {
             return Ok(false);
         }
         let at = (start.0.floor() as i64, start.1.floor() as i64);
-        let under = self.part_at(card, at).filter(|id| {
-            self.world.get(*id).map(|o| o.kind) == Some(ObjKind::Image)
-                && self
-                    .world
-                    .get_prop(*id, "enablePainting")
-                    .map_or(true, |v| v != "false")
-        });
-        let (image, made) = match under {
+        let (image, made) = match self.paintable_at(card, at) {
             Some(id) => (id, false),
             None => {
                 let Some(stack) = self.world.stack_of(card) else {
@@ -109,14 +223,9 @@ impl Interpreter {
         };
         let [left, top, _, _] = self.rect_of(image).unwrap_or_default();
         let local: Vec<(f64, f64)> = path.iter().map(|&(x, y)| (x - left, y - top)).collect();
-        let settings = self.paint_settings(image);
-        let mut seed = self.next_random() | 1;
-        let mut random = move || {
-            seed ^= seed << 13;
-            seed ^= seed >> 7;
-            seed ^= seed << 17;
-            seed
-        };
+        let settings = self.paint_settings(Some(image));
+        let seed = seed.unwrap_or_else(|| self.next_random() | 1);
+        let mut random = xorshift(seed);
         crate::paint::paint(&mut pixels, tool, &local, &settings, &mut random);
         let before = self.picture_of(image);
         self.store_pixels(image, &pixels);
@@ -135,7 +244,7 @@ impl Interpreter {
     /// global ones, and the image's own `drawCentered`, `brushMultiples`,
     /// and `brushMirrors`. Draw Centered and Draw Multiple are on when
     /// either the image's or the global one is.
-    fn paint_settings(&self, image: ObjId) -> Settings {
+    fn paint_settings(&self, image: Option<ObjId>) -> Settings {
         let global = |name: &str| {
             let written = paint_setting(name).map_or("", |s| s.1);
             self.hints
@@ -143,7 +252,12 @@ impl Interpreter {
                 .cloned()
                 .unwrap_or_else(|| written.to_string())
         };
-        let own = |name: &str| self.world.get_prop(image, name).unwrap_or_default();
+        // A stroke that will make a new image has none of its own yet.
+        let own = |name: &str| {
+            image
+                .and_then(|id| self.world.get_prop(id, name).ok())
+                .unwrap_or_default()
+        };
         let color = |name: &str| {
             let c = crate::color::parse(&global(name)).ok().flatten();
             c.map_or([0, 0, 0, 255], |c| {
@@ -312,4 +426,71 @@ impl Interpreter {
         self.store_pixels(image, &p);
         Ok(())
     }
+}
+
+/// A stroke the page shows while the mouse is down (PNT-15).
+pub(crate) struct PaintPreview {
+    card: ObjId,
+    /// Where the press was, in card coordinates: a press elsewhere starts
+    /// another stroke.
+    start: (f64, f64),
+    /// The image painted in; `None` for the new one the stroke will make.
+    image: Option<ObjId>,
+    /// Its left, top, width, and height on the card.
+    rect: [f64; 4],
+    /// Its pixels at the press, and as the last frame showed them.
+    base: Pixels,
+    last: Pixels,
+    /// The spray's random numbers, the same on release as on the screen.
+    seed: u64,
+}
+
+/// What a stroke so far paints (PNT-15): the image (`None` for a new one),
+/// its rect on the card (left, top, width, height), its size in pixels,
+/// and the box of it that changed (x, y, width, height) with that box's
+/// pixels, 4 bytes each, a row at a time.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PreviewFrame {
+    pub image: Option<String>,
+    pub rect: [f64; 4],
+    pub width: usize,
+    pub height: usize,
+    pub changed: [usize; 4],
+    pub rgba: Vec<u8>,
+}
+
+/// The numbers the spray scatters its dots by: a xorshift from a seed, so
+/// a stroke painted again with the same seed has the same dots.
+fn xorshift(mut seed: u64) -> impl FnMut() -> u64 {
+    move || {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        seed
+    }
+}
+
+/// The smallest box holding every pixel that differs between two pictures
+/// of the same size: x, y, width, height. `None` when none does.
+fn changed_box(a: &Pixels, b: &Pixels) -> Option<[usize; 4]> {
+    let (mut x0, mut y0, mut x1, mut y1) = (usize::MAX, usize::MAX, 0, 0);
+    let row_bytes = a.width * 4;
+    for y in 0..a.height {
+        let (ra, rb) = (
+            &a.rgba[y * row_bytes..][..row_bytes],
+            &b.rgba[y * row_bytes..][..row_bytes],
+        );
+        if ra == rb {
+            continue;
+        }
+        let first = (0..a.width).find(|&x| ra[x * 4..x * 4 + 4] != rb[x * 4..x * 4 + 4])?;
+        let last = (0..a.width)
+            .rev()
+            .find(|&x| ra[x * 4..x * 4 + 4] != rb[x * 4..x * 4 + 4])?;
+        x0 = x0.min(first);
+        x1 = x1.max(last);
+        y0 = y0.min(y);
+        y1 = y1.max(y);
+    }
+    (x0 != usize::MAX).then(|| [x0, y0, x1 - x0 + 1, y1 - y0 + 1])
 }

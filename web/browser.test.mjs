@@ -760,6 +760,38 @@ send report to this card in 200 milliseconds
   assert.equal(await page.eval(`document.querySelectorAll(".xt-top .xt-card img").length`), 1);
 });
 
+test("an oval shows as it is dragged, before the release keeps it", { skip }, async () => {
+  // PNT-15: while the mouse is down, a canvas in the image's place shows
+  // the oval so far, larger then smaller; the picture is kept on release.
+  const page = await pageWith(`
+set the width of this stack to 200
+set the height of this stack to 100
+create image "I"
+set the rect of image "I" to 0,0,200,100
+set the filled to false
+choose oval tool
+`);
+  await page.waitFor(`!!document.querySelector(".xt-top .xt-creating")`, { what: "painting mode" });
+  const box = JSON.parse(await page.eval(`JSON.stringify(document.querySelector(".xt-top .xt-card").getBoundingClientRect())`));
+  const at = (x, y, type, buttons = 1) =>
+    page.send("Input.dispatchMouseEvent", { type, x: box.x + x, y: box.y + y, button: "left", buttons, clickCount: 1 });
+  // Opaque pixels on the live canvas.
+  const inked = `(() => { const c = document.querySelector(".xt-top .xt-paint-live"); if (!c) return -1;
+    const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; let n = 0;
+    for (let i = 3; i < d.length; i += 4) if (d[i]) n++; return n; })()`;
+  await at(20, 20, "mousePressed");
+  await at(120, 80, "mouseMoved");
+  await page.waitFor(`${inked} > 0`, { what: "the oval on the live canvas" });
+  const big = await page.eval(inked);
+  assert.equal(await page.eval(`document.querySelector(".xt-top .xt-image").style.visibility`), "hidden");
+  await at(50, 40, "mouseMoved");
+  await page.waitFor(`${inked} > 0 && ${inked} < ${big}`, { what: "a smaller oval" });
+  await at(50, 40, "mouseReleased", 0);
+  await page.waitFor(`!document.querySelector(".xt-top .xt-paint-live")`, { what: "the live canvas gone" });
+  assert.equal(await page.eval(`document.querySelectorAll(".xt-top .xt-card img").length`), 1);
+  assert.equal(await page.eval(`document.querySelector(".xt-top .xt-image").style.visibility`), "");
+});
+
 test("a field without a border has its whole rect for its text", { skip }, async () => {
   // FDR-1: showBorder false takes the border and the inset away; opaque
   // false shows what is behind the field.

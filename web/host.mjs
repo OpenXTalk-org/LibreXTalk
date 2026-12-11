@@ -117,6 +117,11 @@ export class BrowserHost {
     return this.engine.editPreview(op, ref, data);
   }
 
+  /** A paint stroke so far (PNT-15): see XtEngine.paintPreview. */
+  paintPreview(ref, points) {
+    return this.engine.paintPreview(ref, points);
+  }
+
   /** An image's SVG drawn as a PNG (DRW-4). */
   setPixels(ref, data) {
     return this.engine.setPixels(ref, data);

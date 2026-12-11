@@ -1110,9 +1110,13 @@ function createWithMouse(cardEl, ref, events) {
 
 /**
  * With a paint tool (PNT-8), a press, the mouse's path, and its release
- * paint a stroke: the engine paints it, and the page shows where it goes
- * meanwhile, as a thin line along the path for the pencil, brush, eraser,
- * and spray, or from the press to the mouse for the shapes.
+ * paint a stroke. While the mouse is down the picture changes as it will
+ * (PNT-15): the engine paints the stroke so far without keeping it, and
+ * the page draws the pixels that changed on a canvas in the image's place,
+ * at most once a display frame, however fast the mouse moves. A shape
+ * follows the mouse, and each frame starts from the picture at the press.
+ * The release sends the whole stroke, kept as one step to undo. Without a
+ * preview (a program with no picture codec), a thin line shows the path.
  */
 function paintWithMouse(cardEl, ref, tool, events) {
   const doc = cardEl.ownerDocument;
@@ -1135,20 +1139,74 @@ function paintWithMouse(cardEl, ref, tool, events) {
         const shown = freehand ? points : [points[0], points.at(-1)];
         mark.setAttribute("points", shown.map(([x, y]) => `${x + 0.5},${y + 0.5}`).join(" "));
       };
+      const path = () => points.map((p) => p.join(",")).join(" ");
+      // The live picture: a canvas over the image (hidden meanwhile), or
+      // where the new image the stroke makes will be.
+      let canvas = null;
+      let image = null;
+      let waiting = false;
+      let ended = false;
+      const paintFrame = () => {
+        waiting = false;
+        if (ended) return;
+        const frame = events.paintPreview?.(ref, path());
+        if (!frame) return;
+        if (!canvas) {
+          canvas = doc.createElement("canvas");
+          canvas.className = "xt-paint-live";
+          canvas.width = frame.width;
+          canvas.height = frame.height;
+          image = frame.image ? cardEl.querySelector(`[data-ref="${CSS.escape(frame.image)}"]`) : null;
+          if (image) {
+            // In the image's own place, so what is drawn over it still is.
+            const { left, top, width, height } = image.style;
+            Object.assign(canvas.style, { left, top, width, height });
+            image.after(canvas);
+            image.style.visibility = "hidden";
+          } else {
+            const [left, top, width, height] = frame.rect;
+            Object.assign(canvas.style, { left: `${left}px`, top: `${top}px`, width: `${width}px`, height: `${height}px` });
+            cardEl.append(canvas);
+          }
+          svg.style.display = "none";
+        }
+        const [x, y, w, h] = frame.changed;
+        if (w > 0 && h > 0) canvas.getContext("2d").putImageData(new ImageData(frame.rgba, w, h), x, y);
+      };
+      const later = () => {
+        if (waiting) return;
+        waiting = true;
+        requestAnimationFrame(paintFrame);
+      };
       show();
+      paintFrame();
       const move = (m) => {
         const p = cardPoint(cardEl, m);
         const last = points.at(-1);
         if (p[0] !== last[0] || p[1] !== last[1]) points.push(p);
         show();
+        later();
       };
-      const end = (up) => {
+      const clear = () => {
+        svg.remove();
+        canvas?.remove();
+        if (image) image.style.visibility = "";
+      };
+      const end = async (up) => {
+        ended = true;
         removeEventListener("pointermove", move);
         removeEventListener("pointerup", end);
         removeEventListener("pointercancel", end);
-        svg.remove();
-        if (up.type !== "pointerup") return;
-        events.edit("paint", ref, { points: points.map((p) => p.join(",")).join(" ") });
+        if (up.type !== "pointerup") {
+          clear();
+          return;
+        }
+        // The live picture stays until the kept one is drawn.
+        try {
+          await events.edit("paint", ref, { points: path() });
+        } finally {
+          clear();
+        }
       };
       addEventListener("pointermove", move);
       addEventListener("pointerup", end);

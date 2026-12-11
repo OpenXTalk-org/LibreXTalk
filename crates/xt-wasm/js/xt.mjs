@@ -276,6 +276,25 @@ export class XtEngine {
     return answer.path ?? {};
   }
 
+  /**
+   * What a paint stroke so far paints (PNT-15), while the mouse is down:
+   * `points` is "x,y x,y ..." on the card. Changes nothing. Answers null
+   * when nothing would be painted, else { image (its reference, or "" for
+   * the new image the stroke makes), rect [left, top, width, height] on
+   * the card, width, height (its pixels), changed [x, y, width, height],
+   * rgba } with the changed box's pixels, read straight from the module's
+   * memory.
+   */
+  paintPreview(ref, points) {
+    const answer = this.#call("xt_paint_preview", JSON.stringify({ ref, points }));
+    const frame = answer.frame;
+    if (!frame) return null;
+    const len = this.x.xt_bytes_len();
+    // A copy: the memory may move on the next call.
+    frame.rgba = new Uint8ClampedArray(this.x.memory.buffer, this.x.xt_bytes_ptr(), len).slice();
+    return frame;
+  }
+
   /** An image's SVG drawn as a PNG (DRW-4): { src, width, height, png }. */
   setPixels(ref, data) {
     return this.#call("xt_pixels", JSON.stringify({ ref, ...data }));
