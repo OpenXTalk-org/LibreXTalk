@@ -49,7 +49,9 @@ end openStack
 
 -- Dragging the window's lower right corner reflows the tools into as many
 -- columns as its new width holds, 1 to 6; the layout then fits the window
--- to them.
+-- to them, so the window's corner is where the palette's resize triangle
+-- is, even when the columns stay the same. It takes no fewer columns than
+-- fit on the screen, so that corner can still be reached.
 on resizeStack pNewWidth, pNewHeight
    local tNew, tOld
    -- Its handlers mean the palette by `this stack`: a resize, unlike a
@@ -57,7 +59,12 @@ on resizeStack pNewWidth, pNewHeight
    put the defaultStack into tOld
    set the defaultStack to the short name of me
    put max(1, min(6, round((pNewWidth - 8) / toolsPitch()))) into tNew
-   if tNew is not toolsCols() then toolsSetCols tNew
+   if tNew is not toolsCols() then
+      toolsSetCols tNew
+   else
+      toolsLayout
+   end if
+   toolsFitScreen
    toolsKeepOnScreen
    set the defaultStack to tOld
 end resizeStack

@@ -417,6 +417,22 @@ export class Screen {
           }
         }
       }
+      // The window's frame, for `the effective rect` (WIN-16): its title bar
+      // and edges, and a menubar drawn above the card. The app's windows
+      // have the same title bar as its own (`place.frame`); a browser's are
+      // what its outer size has past its inner one.
+      let real = [0, 0, 0, 0];
+      if (owned) {
+        real = (this.place?.frame ?? "0,0,0,0").split(",").map(Number);
+      } else {
+        const { outerWidth: ow, outerHeight: oh, innerWidth: iw, innerHeight: ih } = sys.win;
+        real = [0, Math.max(0, oh - ih), Math.max(0, ow - iw), 0];
+      }
+      const frame = [real[0], real[1] + sys.above, real[2], real[3]].join(",");
+      if (frame !== sys.frame) {
+        sys.frame = frame;
+        this.host.setHostInfo({ [`frame.${w.ref}`]: frame });
+      }
       if (sys.win.document.title !== w.title) sys.win.document.title = w.title;
       sys.win.document.documentElement.className = document.documentElement.className;
       const inside = insideWindow(one, w.ref);
@@ -548,6 +564,11 @@ export class Screen {
     if (now === sys.rect) return;
     const [, , ew, eh] = sys.rect.split(",").map(Number);
     sys.rect = now;
+    // The app's window is here now: the page tells the app again where the
+    // stack is, even when that is where it told it last (the Tools palette
+    // fitting itself back to its tools). The app doesn't move a window to
+    // a place it just reported (STA-16).
+    sys.told = "";
     // The stack's rect is its card: below any menubar in the window.
     const above = sys.above ?? 0;
     const rect = `${l},${t + above},${l + w},${t + h}`;

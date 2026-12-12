@@ -1559,6 +1559,7 @@ set the script of stack "Main" to "on closeStackRequest" & return & "end closeSt
 go stack "Main"
 create stack "Tools"
 set the rect of stack "Tools" to 500,120,700,220
+set the script of stack "Tools" to "on resizeStack" & return & "set the rect of me to 500,120,700,220" & return & "put the effective rect of me" & return & "end resizeStack"
 palette stack "Tools"
 create stack "Other"
 set the rect of stack "Other" to 150,400,350,500
@@ -1581,7 +1582,7 @@ put "set up"`);
       try { req = JSON.parse(text); } catch { return; }
       sent.push(req);
       if (req.op === "window") queueMicrotask(() => xtNative.reply(req.id, { ok: true, value: {
-        x: 0, y: 0, frame: "0,0,0,0", screens: [{ rect: "0,0,1400,900", working: "0,25,1400,860", scale: 2 }],
+        x: 0, y: 0, frame: "0,28,0,0", screens: [{ rect: "0,0,1400,900", working: "0,25,1400,860", scale: 2 }],
       } }));
     } };
     window.opened = [];
@@ -1616,6 +1617,15 @@ put "set up"`);
   // engine needn't work out every step (GEO-1).
   await page.eval(`for (let w = 301; w <= 340; w++) xtNative.windowMoved(${await page.eval(seq("Main"))}, "130,150," + w + ",200")`);
   await page.waitFor(`${told("Main")}.content === "130,150,340,200"`, { what: "Main to take the last size" });
+  // A stack that puts its size back on a resize (the Tools palette fitting
+  // itself to its tools) tells the app again, though it told it that size
+  // before.
+  const toolsSent = `sent.filter((m) => m.op === "stackWindow" && m.title === "Tools").length`;
+  const before = await page.eval(toolsSent);
+  await page.eval(`xtNative.windowMoved(${await page.eval(seq("Tools"))}, "500,120,260,180")`);
+  await page.waitFor(`${toolsSent} > ${before} && ${told("Tools")}.content === "500,120,200,100"`, { what: "Tools to put its size back" });
+  // WIN-16: its effective rect has the app's title bar above it.
+  await waitForMessage(page, "500,92,700,220");
   // A close box only asks: Main's script keeps it open; Other closes.
   await page.eval(`xtNative.windowCloseAsked(${await page.eval(seq("Main"))})`);
   await page.eval(`xtNative.windowCloseAsked(${await page.eval(seq("Other"))})`);
