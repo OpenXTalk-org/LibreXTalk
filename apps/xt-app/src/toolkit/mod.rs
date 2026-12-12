@@ -12,6 +12,8 @@ use crate::menu::Menu;
 
 #[cfg(target_os = "macos")]
 mod alerts;
+#[cfg(target_os = "macos")]
+mod children;
 mod dialogs;
 #[cfg(not(target_os = "windows"))]
 mod menus;
@@ -35,6 +37,11 @@ pub const MENUS: &str = if cfg!(target_os = "macos") {
 /// (STA-20): on macOS. Elsewhere the page draws them, in the front stack's
 /// window (STA-17).
 pub const ALERTS: bool = cfg!(target_os = "macos");
+
+/// Whether the app makes the stacks' system windows itself and sets their
+/// kind, place, and size (STA-17): on macOS. Elsewhere `wry` makes them and
+/// the page moves them.
+pub const WINDOWS: bool = cfg!(target_os = "macos");
 
 /// Runs JavaScript in the stack's page. It can be copied and called from any
 /// thread, so slow work (reading a file) never holds up the window.
@@ -80,6 +87,30 @@ pub struct Answered {
     pub text: Option<String>,
 }
 
+/// What kind of system window a stack's is (STA-17, BDR-1).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum WindowKind {
+    Normal,
+    Palette,
+    Modal,
+    Backdrop,
+}
+
+/// What the page says about one of the stacks' system windows.
+#[derive(Debug, PartialEq)]
+pub struct StackWindow {
+    /// The page's number for it.
+    pub seq: u64,
+    /// Where the page opened it: left, top, width, height.
+    pub asked: [f64; 4],
+    pub kind: WindowKind,
+    /// For the backdrop: hidden while another program is in front (BDR-2).
+    pub hides: bool,
+    pub title: String,
+    /// Where its content goes: left, top, width, height.
+    pub content: [f64; 4],
+}
+
 /// One of the computer's screens: left, top, right, and bottom.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Screen {
@@ -122,6 +153,16 @@ pub trait Toolkit {
     /// Show an alert and wait for the person (STA-20), or `None` if this
     /// toolkit has none, so the page shows its own.
     fn show_alert(&mut self, alert: Alert) -> Option<Answered>;
+    /// Set one of the stacks' system windows as the page says (STA-17).
+    /// Only where the app makes them (macOS); elsewhere the page does.
+    fn stack_window(&mut self, window: StackWindow);
+    /// Close one of the stacks' system windows.
+    fn close_stack_window(&mut self, seq: u64);
+    /// Show or hide the engine's own window: a standalone whose stacks all
+    /// have windows of their own hides it.
+    fn show_engine_window(&mut self, visible: bool);
+    /// End the program: the standalone's last stack has closed.
+    fn quit(&mut self);
 }
 
 /// What the toolkit tells the program.
@@ -130,6 +171,16 @@ pub trait Events {
     fn message(&mut self, body: &str, toolkit: &mut dyn Toolkit, page: &Page);
     /// The window is in another place.
     fn moved(&mut self, placed: Placed, page: &Page);
+    /// The person moved or resized one of the stacks' windows: its content
+    /// is now at "left,top,width,height".
+    #[cfg(target_os = "macos")]
+    fn stack_window_moved(&mut self, seq: u64, content: &str, page: &Page);
+    /// One of the stacks' windows came to the front.
+    #[cfg(target_os = "macos")]
+    fn stack_window_focused(&mut self, seq: u64, page: &Page);
+    /// The person pressed a stack window's close box.
+    #[cfg(target_os = "macos")]
+    fn stack_window_close_asked(&mut self, seq: u64, page: &Page);
     /// A menu item was chosen: its `Item::id`. (On Windows the page has the
     /// menus, see `MENUS`.)
     #[cfg(not(target_os = "windows"))]

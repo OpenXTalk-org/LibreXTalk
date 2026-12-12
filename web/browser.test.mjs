@@ -1422,6 +1422,70 @@ put "closed"`);
   assert.equal(await page.eval(inert("Untitled")), false);
 });
 
+test("in a native app that makes the windows, the page tells it each window's kind, and the backdrop gets one", { skip }, async () => {
+  // STA-16, STA-17, BDR-1. The stand-in app makes the windows itself
+  // (windows: true, as on macOS): the page sends what each is, and hears of
+  // close boxes and moves from the app.
+  const url = autorunPage(`create stack "Main"
+set the rect of stack "Main" to 100,120,400,320
+set the script of stack "Main" to "on closeStackRequest" & return & "end closeStackRequest"
+go stack "Main"
+create stack "Tools"
+set the rect of stack "Tools" to 500,120,700,220
+palette stack "Tools"
+create stack "Other"
+set the rect of stack "Other" to 150,400,350,500
+go stack "Other"
+set the backdrop to "0,0,0"
+put "set up"`);
+  const file = fileURLToPath(url.replace(/#.*/, ""));
+  writeFileSync(
+    file,
+    readFileSync(file, "utf8").replace(
+      "<head>",
+      `<head><script>
+    window.xtNativeApp = { key: "k", menus: "", windows: true };
+    window.sent = [];
+    window.ipc = { postMessage(text) {
+      let req;
+      try { req = JSON.parse(text); } catch { return; }
+      sent.push(req);
+      if (req.op === "window") queueMicrotask(() => xtNative.reply(req.id, { ok: true, value: {
+        x: 0, y: 0, frame: "0,0,0,0", screens: [{ rect: "0,0,1400,900", working: "0,25,1400,860", scale: 2 }],
+      } }));
+    } };
+    window.opened = [];
+    const open = window.open.bind(window);
+    window.open = (...args) => { const w = open(...args); opened.push(w); return w; };
+  </script>`,
+    ),
+  );
+  const page = await browser.open(url);
+  await waitForMessage(page, "set up");
+  const told = (title) => `sent.findLast((m) => m.op === "stackWindow" && m.title === ${JSON.stringify(title)})`;
+  await page.waitFor(`${told("Tools")} && ${told("Main")}`, { what: "the app to hear of the windows" });
+  assert.equal(await page.eval(`${told("Tools")}.kind`), "palette");
+  assert.equal(await page.eval(`${told("Main")}.kind`), "normal");
+  assert.equal(await page.eval(`${told("Main")}.content`), "100,120,300,200");
+  // The stand-in screen isn't shown: every stack has a window.
+  assert.equal(await page.eval(`getComputedStyle(document.querySelector(".card-section")).display`), "none");
+  // The backdrop: its own window, under the menu bar, which the app keeps behind.
+  await page.waitFor(`sent.some((m) => m.op === "stackWindow" && m.kind === "backdrop")`, { what: "the backdrop's window" });
+  assert.equal(await page.eval(`sent.findLast((m) => m.kind === "backdrop").content`), "0,25,1400,875");
+  // The person moves Main's window: the stack follows.
+  const seq = (title) => `${told(title)}.seq`;
+  await page.eval(`xtNative.windowMoved(${await page.eval(seq("Main"))}, "130,150,300,200")`);
+  await page.eval(`xtNative.windowFocused(${await page.eval(seq("Other"))})`);
+  await page.waitFor(`${told("Main")}.content === "130,150,300,200"`, { what: "Main to move" });
+  // A close box only asks: Main's script keeps it open; Other closes.
+  await page.eval(`xtNative.windowCloseAsked(${await page.eval(seq("Main"))})`);
+  await page.eval(`xtNative.windowCloseAsked(${await page.eval(seq("Other"))})`);
+  const other = await page.eval(seq("Other"));
+  await page.waitFor(`sent.some((m) => m.op === "closeStackWindow" && m.seq === ${other})`, { what: "Other's window to close" });
+  const main = await page.eval(seq("Main"));
+  assert.ok(!(await page.eval(`sent.some((m) => m.op === "closeStackWindow" && m.seq === ${main})`)), "Main's window stays");
+});
+
 test("a script scrolls a field, and hears the person scroll it", { skip }, async () => {
   // SCL-2: the place is kept when the card is drawn again.
   const page = await pageWith(`create stack "Long"

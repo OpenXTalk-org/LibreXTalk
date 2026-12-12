@@ -33,13 +33,26 @@ export class NativeApp {
   #shown = "";
   #media = new Map();
 
-  constructor({ key, menus, alerts = false }, page) {
+  constructor({ key, menus, alerts = false, windows = false }, page) {
     this.#key = key;
     this.#page = page;
     /** Where the system shows menus: "screen", "window", or "" (it doesn't). */
     this.menus = menus;
     /** Whether `answer` and `ask` are the system's alerts (STA-20). */
     this.alerts = alerts === true;
+    /**
+     * Whether the app makes the stacks' system windows itself, and sets
+     * their kind, place, and size as the page says (STA-17, macOS); if not,
+     * the page moves them itself.
+     */
+    this.windows = windows === true;
+    /** Called when the person moved or resized a stack's window, with the
+     *  page's number for it and its content's "left,top,width,height". */
+    this.onWindowMoved = () => {};
+    /** Called when a stack's window came to the front. */
+    this.onWindowFocused = () => {};
+    /** Called when the person pressed a stack window's close box. */
+    this.onWindowCloseAsked = () => {};
     /** Called with a menu's reference and a line when an item is chosen. */
     this.onMenu = () => {};
     /** Called when the real window moved, with its place (STA-9). */
@@ -47,6 +60,9 @@ export class NativeApp {
     page.xtNative = {
       reply: (id, answer) => this.#reply(id, answer),
       placed: (place) => this.onPlace(place),
+      windowMoved: (seq, content) => this.onWindowMoved(seq, content),
+      windowFocused: (seq) => this.onWindowFocused(seq),
+      windowCloseAsked: (seq) => this.onWindowCloseAsked(seq),
       menu: (ref, line) => {
         // The system may have changed the item's check mark by itself, so
         // the menus are sent again after the stack's script has run.
@@ -97,6 +113,31 @@ export class NativeApp {
    */
   alert({ prompt, buttons, field }) {
     return this.#ask("alert", { prompt, buttons, ...(field === undefined ? {} : { field }) });
+  }
+
+  /**
+   * Set one of the stacks' system windows (STA-17): `seq`, the page's
+   * number for it; `asked`, where `window.open` put it; `kind`: normal,
+   * palette, modal, or backdrop; `hides`, for a backdrop that hides while
+   * another program is in front (BDR-2); its `title`; and its `content`'s
+   * place and size, each rect "left,top,width,height".
+   */
+  stackWindow(window) {
+    this.#send({ op: "stackWindow", ...window });
+  }
+
+  closeStackWindow(seq) {
+    this.#send({ op: "closeStackWindow", seq });
+  }
+
+  /** Show or hide the engine's own window. */
+  showEngineWindow(visible) {
+    this.#send({ op: "engineWindow", visible });
+  }
+
+  /** End the program. */
+  quit() {
+    this.#send({ op: "quit" });
   }
 
   /** The system's file dialog: the paths chosen, one a line, or null. */

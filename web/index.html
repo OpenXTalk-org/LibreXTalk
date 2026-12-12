@@ -41,6 +41,9 @@
   .empty { color: var(--muted); font-size: 13px; }
   .console-section { flex: 1; display: flex; flex-direction: column; }
   .card-section { grid-column: 1 / -1; }
+  /* In a native app every stack has a system window of its own and the
+     system's menu bar has the menus (STA-11, STA-18): no stand-in screen. */
+  .xt-system-windows .card-section { display: none; }
   /* The screen: in a web page there is no window manager, so stacks are
      drawn here as windows (CLAUDE.md 5.23). */
   #screen-view { position: relative; height: 480px; overflow: hidden; border-radius: 6px;
@@ -227,6 +230,9 @@ const screen = new Screen({
   // In a native app, every stack in a system window of its own (STA-11,
   // STA-19); the page keeps the tools, the editor, and the console.
   allInSystemWindows: true,
+  // This window stays as the Console, a tool window for debugging, and its
+  // menus are the system's (STA-18).
+  developing: true,
   ui,
   library,
   onError: showError,
@@ -417,6 +423,9 @@ try {
     wasmBytes = await response.arrayBuffer();
   }
   await screen.start(wasmBytes);
+  // In a native app, the real screens, where the stacks' windows go (STA-9);
+  // not waited for, since the page needs nothing from it to start.
+  if (screen.native) screen.findNativeWindow();
   $("reset").disabled = false;
   toolsText = await loadStack(TOOLS, typeof XT_TOOLS_TEXT === "string" ? XT_TOOLS_TEXT : null);
   menubarText = await loadStack(MENUBAR, typeof XT_MENUBAR_TEXT === "string" ? XT_MENUBAR_TEXT : null);

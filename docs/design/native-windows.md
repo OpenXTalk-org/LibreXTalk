@@ -1,7 +1,7 @@
 # One native window per stack (design)
 
 Status: **decided, 2026-12-11** (maintainer: "this could serve as a baseline 'native' deploy for apps, then we will do the native UI Toolkit APIs later and we can still test syntax this way").
-Steps 1 and 2 are built, and step 3 for modal windows and alerts (section 6); the rest is not.
+Steps 1 to 3 are built, step 3's window kinds on macOS only (section 6); the rest is not.
 
 ## 1. The decision
 
@@ -49,6 +49,9 @@ Everything else (the engine, the drawing, the message path) is the same code.
 | STA-18 | In a standalone, the front stack's menubar is the system's menu bar (STA-6); while developing, the development environment's menus are, and a stack's own are drawn in its window. |
 | STA-19 | The development environment's stacks get their own windows too. |
 | STA-20 | Where the system has alerts (macOS), `answer` and `ask` are the system's app-modal alerts; elsewhere the page's dialog shows in the front stack's window. |
+| STA-21 | Where the app makes the stacks' windows itself (macOS), it sets each one's kind: a palette floats above the stacks and hides while another program is in front; a modal window is above those; a close box only asks, so a stack that won't close keeps its window. |
+| STA-22 | A standalone whose stacks all have windows the app made hides the engine's window and ends when its last stack closes; the development page keeps its window as the Console, a tool window for debugging, with no stand-in screen. |
+| BDR-3 | In a native app that makes the windows, the backdrop is a frameless system window of its own covering the main screen below the menu bar, kept behind every other window, hidden while another program is in front if the hideBackdrop is true. |
 
 ## 6. Steps
 
@@ -56,7 +59,7 @@ Everything else (the engine, the drawing, the message path) is the same code.
 2. **The player and the development page in system windows (built 2026-12-11):** in a native app, `screen.mjs` draws each stack into a system window of its own (`#drawSystemWindows`), frameless, with the drawing code a browser uses and the page's styles copied in.
    The player's own stack keeps the app's first window (STA-4), and the other stacks get windows once it has it; the development page (`allInSystemWindows`) gives every stack one, the Message Box included, and keeps its tools, editor, and console in the first window.
    While developing, the development environment's menus stay in the system's menu bar and a stack's own are drawn in its window (STA-18).
-   Known limit: closing a window can't be refused; a stack whose `closeStackRequest` doesn't pass gets a new window, until the app asks the page before closing.
+   Known limit: closing a window can't be refused; a stack whose `closeStackRequest` doesn't pass gets a new window, until the app asks the page before closing (done on macOS in step 3, STA-21).
    The front system window is the topStack (STA-15); a move or resize the person makes is seen twice a second, once the window keeps still, and sent as `moveStack` or `resizeStack`; closing a window sends `closeStackRequest`, and a stack a script won't let close gets a new window (STA-16); a script that moves or resizes a stack moves its window, allowing for the system's frame.
    If the app won't open a window (or a browser blocks it), every stack is drawn in the page as before.
    Tested in Chrome, standing in for the app (`web/browser.test.mjs`, with Chrome's pop-up blocker off in `tools/cdp.mjs`).
@@ -65,7 +68,13 @@ Everything else (the engine, the drawing, the message path) is the same code.
    The page's dialogs show in the front stack's window, not in the first window behind it.
    On macOS `answer` and `ask` are the system's alerts (STA-20, maintainer, 2026-12-11): `NSAlert`, app-modal, the first button the default as on the page, `ask` with a text field; the app answers the page's `alert` request, and if it can't, the page shows its own dialog.
    Tested: the page side in Chrome (`web/browser.test.mjs`), the request in `web/test.mjs` and `apps/xt-app` tests, the alerts by hand on macOS.
-   **Not yet:** palettes and modal windows floating above the app's other windows.
-   That needs the app to make the windows itself (`NewWindowResponse::Create`, a `tao` window it keeps) instead of letting `wry` make them, so it can set their levels; a palette then floats while the app is in front and drops back when another program is, as Mac palettes do.
+   **Built 2026-12-11, macOS (STA-21, STA-22, BDR-3; maintainer, 2026-12-11: "the sand in screen, we don't need that on desktop ... can we hide the window, we will probably want a 'backDrop' window for presentations which always stays behind all other stack windows", and "keep the console as like a tool bar window for debugging"):**
+   the app makes each stack's window itself (`NewWindowResponse::Create`, a `tao` window and a web view on the page's configuration, `apps/xt-app/src/toolkit/children.rs`) and keeps it.
+   The page numbers its windows (`seq`) and says where it asked for each, so the app finds the one it made; then it sends each window's kind, title, and content rect whenever they change (`stackWindow`), and closes it with `closeStackWindow`.
+   The app sets the kind with `NSWindow` levels: a palette at the floating level and hidden while the app is in the background (`hidesOnDeactivate`), as Mac palettes are; a modal window at the modal-panel level; the backdrop below the normal level, frameless, without a shadow, and not movable.
+   The app tells the page of moves and resizes (`windowMoved`), the front (`windowFocused`), and close boxes (`windowCloseAsked`); a close box sends `closeStackRequest`, and the window closes only if the stack does, which ends step 2's known limit there.
+   A standalone puts its own stack in a system window too, hides the engine's window, and quits when its last stack closes; the development page hides its stand-in screen and keeps its window as the Console.
+   Elsewhere (Windows, Linux) `wry` still makes the windows and the page moves them, as in step 2.
+   Tested: the page in Chrome standing in for the app (`web/browser.test.mjs`), the requests in `apps/xt-app` tests; by hand on macOS: see the pull request.
 4. **The development environment in windows** (STA-19).
 5. **Windows and Linux,** checked in CI.
