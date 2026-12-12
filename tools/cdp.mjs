@@ -68,6 +68,9 @@ export class Browser {
         // Sounds play without a click first, and silently (SND-2 tests).
         "--autoplay-policy=no-user-gesture-required",
         "--mute-audio",
+        // A page standing in for the native app opens a window per stack
+        // without a click first (STA-11 tests).
+        "--disable-popup-blocking",
         // Play to no sound device: GitHub's machines have none, and playback
         // sometimes never started there.
         "--disable-audio-output",

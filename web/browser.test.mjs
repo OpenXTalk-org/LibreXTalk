@@ -1304,6 +1304,69 @@ save this stack as "mover.xtstack.html"`,
   assert.deepEqual(await page.eval(`(() => { const f = document.querySelector(".xt-top"); return [f.offsetLeft, f.offsetTop]; })()`), [0, 0]);
 });
 
+test("in a native app, each stack gets a system window of its own, with one engine", { skip }, async () => {
+  // STA-11 to STA-16. The page stands in for the app as above; Chrome's
+  // window.open gives the real windows. A click in one stack's window
+  // reaches the one engine, whose handler changes the other's window, and
+  // closing a window closes its stack.
+  const url = autorunPage(`create stack "Main"
+set the rect of stack "Main" to 100,120,400,320
+set the script of stack "Main" to "on greet pWho" & return & "set the label of button 1 of stack " & quote & "Main" & quote & " to pWho" & return & "end greet"
+go stack "Main"
+create button "Main button"
+set the script of it to "on mouseUp" & return & "set the label of me to the number of lines of the openStacks" & return & "end mouseUp"
+create stack "Palette"
+set the rect of stack "Palette" to 500,120,700,220
+go stack "Palette"
+create button "Ping"
+set the script of it to "on mouseUp" & return & "send " & quote & "greet Ping" & quote & " to stack " & quote & "Main" & quote & return & "end mouseUp"
+put "set up"`);
+  const file = fileURLToPath(url.replace(/#.*/, ""));
+  writeFileSync(
+    file,
+    readFileSync(file, "utf8").replace(
+      "<head>",
+      `<head><script>
+    window.xtNativeApp = { key: "k", menus: "" };
+    window.ipc = { postMessage() {} };
+    window.opened = [];
+    const open = window.open.bind(window);
+    window.open = (...args) => { const w = open(...args); opened.push(w); return w; };
+  </script>`,
+    ),
+  );
+  const page = await browser.open(url);
+  await waitForMessage(page, "set up");
+  // The engine's first stack (Untitled), Main, Palette, and the Message
+  // Box, which is a stack too (STA-19).
+  await page.waitFor(`opened.length >= 4`, { what: "a system window for each stack" });
+  const titles = await page.eval(`opened.filter((w) => !w.closed).map((w) => w.document.title).sort()`);
+  assert.deepEqual(titles, ["Main", "Message Box", "Palette", "Untitled"]);
+  // The page itself draws none of them.
+  assert.equal(await page.eval(`document.querySelectorAll("#screen-view .xt-window").length`), 0);
+  const win = (title) => `opened.find((w) => !w.closed && w.document.title === ${JSON.stringify(title)})`;
+  // Drawn without a frame of their own: the system's is around them.
+  assert.equal(await page.eval(`${win("Palette")}.document.querySelectorAll(".xt-titlebar:not([hidden])").length`), 0);
+  // A click in Palette's window: its handler sends to Main, whose window
+  // shows the change.
+  await page.eval(`${win("Palette")}.document.querySelector(".xt-button").click()`);
+  await page.waitFor(`${win("Main")}.document.querySelector(".xt-button").textContent === "Ping"`, {
+    what: "Main's window to show what Palette's handler did",
+  });
+  // Closing Palette's window closes the stack.
+  await page.eval(`${win("Palette")}.close()`);
+  await page.waitFor(`!${win("Palette")}`, { what: "Palette's window to close" });
+  await page.eval(`${win("Main")}.document.querySelector(".xt-button").click()`);
+  await page.waitFor(`${win("Main")}.document.querySelector(".xt-button").textContent !== "Ping"`, {
+    what: "Main's button to count the open stacks",
+    timeout: 5000,
+  });
+  const left = await page.eval(`${win("Main")}.document.querySelector(".xt-button").textContent`);
+  // Untitled and Main, plus the Message Box stack the page keeps.
+  const still = await page.eval(`opened.filter((w) => !w.closed).map((w) => w.document.title).sort()`);
+  assert.deepEqual(still, ["Main", "Message Box", "Untitled"], `open stacks: ${left}`);
+});
+
 test("a script scrolls a field, and hears the person scroll it", { skip }, async () => {
   // SCL-2: the place is kept when the card is drawn again.
   const page = await pageWith(`create stack "Long"

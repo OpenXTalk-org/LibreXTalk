@@ -1,7 +1,7 @@
 # One native window per stack (design)
 
 Status: **decided, 2026-12-11** (maintainer: "this could serve as a baseline 'native' deploy for apps, then we will do the native UI Toolkit APIs later and we can still test syntax this way").
-A proof of concept works on macOS (section 6); the rest is not built.
+Steps 1 and 2 are built (section 6); the rest is not.
 
 ## 1. The decision
 
@@ -52,7 +52,11 @@ Everything else (the engine, the drawing, the message path) is the same code.
 ## 6. Steps
 
 1. **Proof of concept (done 2026-12-11, macOS):** `web/poc-windows.html` with `apps/xt-app` allowing blank windows; two stacks in two system windows, one engine. Checked: `send` to another stack, a handler found through `start using`, `pass` to the stack script, one stack's handler changing another window's field, and `this stack` following the front window.
-2. **The player in system windows:** `screen.mjs` draws each stack into its own window when it runs in the app (STA-11 to STA-16), with moves, resizes, and closes wired to the engine, and the app's first window hidden or used for the first stack.
+2. **The player and the development page in system windows (built 2026-12-11):** in a native app, `screen.mjs` draws each stack into a system window of its own (`#drawSystemWindows`), frameless, with the drawing code a browser uses and the page's styles copied in.
+   The player's own stack keeps the app's first window (STA-4), and the other stacks get windows once it has it; the development page (`allInSystemWindows`) gives every stack one, the Message Box included, and keeps its tools, editor, and console in the first window.
+   The front system window is the topStack (STA-15); a move or resize the person makes is seen twice a second, once the window keeps still, and sent as `moveStack` or `resizeStack`; closing a window sends `closeStackRequest`, and a stack a script won't let close gets a new window (STA-16); a script that moves or resizes a stack moves its window, allowing for the system's frame.
+   If the app won't open a window (or a browser blocks it), every stack is drawn in the page as before.
+   Tested in Chrome, standing in for the app (`web/browser.test.mjs`, with Chrome's pop-up blocker off in `tools/cdp.mjs`).
 3. **Modes:** palettes, modal dialogs, and `answer` and `ask` (STA-17).
 4. **The development environment in windows** (STA-19).
 5. **Windows and Linux,** checked in CI.
