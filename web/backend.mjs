@@ -138,6 +138,10 @@ function describePart(part, originLeft, originTop) {
     enabled: props.enabled === undefined ? true : isTrue(props.enabled),
     // Shown when the pointer rests on it (TIP-1).
     toolTip: props.tooltip ?? "",
+    // FOC-1, FOC-2: false when Tab is to pass it by; whether a ring shows
+    // while it has the focus. Unset, the browser's own way.
+    traversal: props.traversalon === undefined ? null : isTrue(props.traversalon),
+    focusRing: props.showfocusborder === undefined ? true : isTrue(props.showfocusborder),
     style: {},
     // What it was made from, to draw it again at another size while it is
     // resized (EDM-6).
@@ -160,6 +164,8 @@ function describePart(part, originLeft, originTop) {
         d.menu = menuItems(part.menu);
         d.menuMode = String(props.menumode ?? "pulldown").toLowerCase();
         d.menuHistory = Number(props.menuhistory ?? 0);
+        // BTN-13: how many items show before the list scrolls, once set.
+        d.menuLines = props.menulines === undefined ? 0 : Number(props.menulines) || 0;
         d.tag = d.menuMode === "tabbed" ? "div" : "button";
         if ((d.menuMode === "option" || d.menuMode === "combobox") && !props.label) {
           // An option menu shows its choice, or its first item.
@@ -193,7 +199,24 @@ function describePart(part, originLeft, originTop) {
         d.icon =
           (!d.enabled && icons.disabledicon) || (d.pressed && icons.hiliteicon) || icons.icon || "";
         d.armedIcon = d.icon && icons.armedicon ? icons.armedicon : "";
+        // BTN-9: the icon while the pointer is over it; none at all once
+        // showIcon is set false.
+        d.hoverIcon = d.icon && icons.hovericon ? icons.hovericon : "";
+        if (props.showicon !== undefined && !isTrue(props.showicon)) d.icon = d.armedIcon = d.hoverIcon = "";
+        // BTN-10: where the icon sits against the label.
+        const gravity = String(props.icongravity ?? "").toLowerCase();
+        d.iconGravity = ["left", "right", "top", "bottom"].includes(gravity) ? gravity : "";
+        // BTN-14: a menu item's armed look.
+        d.armed = isTrue(props.armed);
+        d.autoArm = isTrue(props.autoarm);
+        d.armFill = isTrue(props.armfill);
+        d.armBorder = props.armborder === undefined ? true : isTrue(props.armborder);
       }
+      // BTN-11: a button of a family stays hilited when clicked.
+      d.family = Number(props.family ?? 0) || 0;
+      // BTN-12: the key that clicks it, and the modifiers it needs.
+      d.accelKey = String(props.accelkey ?? "");
+      d.accelMods = String(props.accelmods ?? "");
       d.autoHilite = props.autohilite === undefined ? true : isTrue(props.autohilite);
       break;
     }
@@ -213,6 +236,24 @@ function describePart(part, originLeft, originTop) {
         });
       }
       d.readOnly = isTrue(props.locktext);
+      // FLP-2: a line under each line of text, a line's height apart: the
+      // textHeight while it is fixed, else 4/3 of the textSize, as the
+      // engine gives it (TBL-4).
+      d.showLines = isTrue(props.showlines);
+      if (d.showLines) {
+        const fixed = props.fixedlineheight === undefined || isTrue(props.fixedlineheight);
+        const size = Number(props.textsize) || 12;
+        d.lineHeight = (fixed && Number(props.textheight)) || Math.floor((size * 4) / 3);
+        d.style.lineHeight = `${d.lineHeight}px`;
+      }
+      // FLP-3, FLP-4: Return on the last line goes on to the next field;
+      // which way the text runs.
+      d.autoTab = isTrue(props.autotab);
+      d.textDirection = ["ltr", "rtl"].includes(String(props.textdirection ?? "").toLowerCase())
+        ? String(props.textdirection).toLowerCase()
+        : "auto";
+      // FLP-1: the scrollbars' thickness, once set (an imported stack has it).
+      d.scrollbarWidth = props.scrollbarwidth === undefined ? 0 : Number(props.scrollbarwidth) || 0;
       {
         // A list field (LFD-1) and a locked table (TBL-1, TBL-2): its lines
         // as rows, the chosen ones hilited, cut into cells at the tab
@@ -586,8 +627,14 @@ function buildCard(doc, card, parts, events, editing = false, creating = "", pai
   } else if (editing) {
     editWithMouse(cardEl, card.ref, events);
   } else {
+    // The card's surface (EVT-13): a click on it, or on anything of it that
+    // isn't a part (its picture), is the card's, as on an image.
     cardEl.addEventListener("click", (e) => {
-      if (e.target === cardEl) events.send(card.ref, "mouseUp");
+      if (e.target.closest?.("[data-ref]") === cardEl) events.send(card.ref, "mouseUp");
+    });
+    // Dragging an image or link of the card lifts nothing out of it.
+    cardEl.addEventListener("dragstart", (e) => {
+      if (!e.target.closest?.(".xt-field")) e.preventDefault();
     });
     mouseMessages(cardEl, card.ref, events);
     dropMessages(cardEl, card.ref, events);
@@ -3039,7 +3086,13 @@ function buildMenuButton(doc, el, d, events) {
         : d.menuMode === "popup" && e.detail > 0
           ? { x: e.clientX, y: e.clientY }
           : null;
-    openMenu(doc, el, menuTree(d.menu), pick, false, place);
+    const list = openMenu(doc, el, menuTree(d.menu), pick, false, place);
+    // BTN-13: as many items as menuLines, then it scrolls.
+    const item = list?.querySelector(".xt-menu-item");
+    if (d.menuLines > 0 && item) {
+      list.style.maxHeight = `${d.menuLines * item.offsetHeight + (list.offsetHeight - list.clientHeight) + 8}px`;
+      list.style.overflowY = "auto";
+    }
   });
 }
 
@@ -3306,7 +3359,7 @@ function build(doc, d, events) {
           // The engine owns the hilite: change it there, then send the click.
           if (d.autoHilite) {
             const on = d.input === "radio" ? true : !d.checked;
-            await events.set(d.ref, "hilite", on ? "true" : "false");
+            await events.set(d.ref, "hilite", on ? "true" : "false", true);
           }
           events.send(d.ref, "mouseUp");
         });
@@ -3347,7 +3400,25 @@ function build(doc, d, events) {
         // CSS does it, so the press shows at once, whatever the engine is
         // doing; `the hilite` itself is left alone.
         if (d.autoHilite) el.classList.add("xt-autohilite");
-        el.addEventListener("click", () => events.send(d.ref, "mouseUp"));
+        if (d.hoverIcon) {
+          el.classList.add("xt-has-hover");
+          const img = doc.createElement("img");
+          img.className = "xt-icon xt-icon-hover";
+          img.src = d.hoverIcon;
+          img.alt = "";
+          img.draggable = false;
+          el.querySelector(".xt-icon-main")?.after(img);
+        }
+        if (d.iconGravity) el.classList.add(`xt-icon-${d.iconGravity}`);
+        if (d.armed) el.classList.add("xt-armed");
+        if (d.autoArm) el.classList.add("xt-autoarm");
+        if (d.armFill) el.classList.add("xt-arm-fill");
+        if (!d.armBorder) el.classList.add("xt-arm-noborder");
+        el.addEventListener("click", async () => {
+          // BTN-11: the engine turns the rest of the family off.
+          if (d.family && d.autoHilite) await events.set(d.ref, "hilite", "true", true);
+          events.send(d.ref, "mouseUp");
+        });
       }
       break;
     case "graphic":
@@ -3436,7 +3507,72 @@ function build(doc, d, events) {
     default:
       el.addEventListener("click", () => events.send(d.ref, "mouseUp"));
   }
+  // FOC-1: Tab passes it by; FOC-2: no ring while it has the focus.
+  if (d.traversal === false) {
+    for (const f of [el, ...el.querySelectorAll("input, textarea, button, [tabindex]")]) f.tabIndex = -1;
+  }
+  if (!d.focusRing) el.classList.add("xt-no-focus-ring");
+  // BTN-12: found by its key (findAccelButton).
+  if (d.accelKey) {
+    el.dataset.accelKey = d.accelKey;
+    el.dataset.accelMods = d.accelMods;
+  }
+  if (d.kind === "field") fieldExtras(doc, el, d);
   return el;
+}
+
+/** A field's lines, text direction, scrollbars, and autoTab (FLP-1 to FLP-4). */
+function fieldExtras(doc, el, d) {
+  if (d.showLines) {
+    el.classList.add("xt-showlines");
+    el.style.setProperty("--xt-line-h", `${d.lineHeight}px`);
+  }
+  if (d.textDirection !== "auto" || el.tagName === "TEXTAREA") el.dir = d.textDirection;
+  if (d.scrollbarWidth > 0) {
+    el.classList.add("xt-sbw");
+    el.style.setProperty("--xt-sbw", `${d.scrollbarWidth}px`);
+  }
+  if (d.autoTab && !d.readOnly) {
+    el.addEventListener("keydown", (e) => {
+      if (e.key !== "Enter" || e.shiftKey || e.altKey || e.ctrlKey || e.metaKey) return;
+      const text = el.value ?? el.textContent ?? "";
+      if (text.indexOf("\n", el.selectionEnd ?? text.length) !== -1) return;
+      // On the last line: on to the next field Tab would reach.
+      const card = el.closest(".xt-card") ?? doc;
+      const fields = [...card.querySelectorAll(".xt-field")].filter((f) => f.tabIndex >= 0 && !f.hidden);
+      const next = fields[(fields.indexOf(el) + 1) % fields.length];
+      if (!next || next === el) return;
+      e.preventDefault();
+      next.focus();
+    });
+  }
+}
+
+/**
+ * BTN-12: the button on a card whose accelKey is this key, with exactly
+ * its accelMods held (command, control, option or alt, shift; Command is
+ * Control off a Mac, as for menu shortcuts), or null.
+ */
+export function findAccelButton(root, e) {
+  const mac = /Mac|iPhone|iPad/.test(globalThis.navigator?.platform ?? "");
+  const held = new Set();
+  if (mac ? e.metaKey : e.ctrlKey) held.add("command");
+  if (mac && e.ctrlKey) held.add("control");
+  if (e.altKey) held.add("option");
+  if (e.shiftKey) held.add("shift");
+  const key = String(e.key ?? "").toLowerCase();
+  for (const b of root.querySelectorAll("[data-accel-key]")) {
+    if (b.hidden || b.disabled || b.dataset.accelKey.toLowerCase() !== key) continue;
+    const mods = new Set(
+      b.dataset.accelMods
+        .toLowerCase()
+        .split(",")
+        .map((m) => m.trim().replace(/^alt$/, "option").replace(/key$/, ""))
+        .filter(Boolean),
+    );
+    if (mods.size === held.size && [...mods].every((m) => held.has(m))) return b;
+  }
+  return null;
 }
 
 // ----- SVG as pixels (DRW-4) ------------------------------------------------

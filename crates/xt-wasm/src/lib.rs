@@ -649,15 +649,15 @@ impl Engine {
             let (x, y) = (num("x")?, num("y")?);
             let yes = |k: &str| r.get(k).is_some_and(|v| v.text() == "true");
             self.interp.set_pointer(x, y, yes("down"));
-            if yes("click") {
-                self.interp.set_click(x, y);
-            }
             // Optional (EVT-4): the pointer on the screen and the part or
-            // card under it.
+            // card under it; before the click, which notes its stack.
             if r.get("sx").is_some() {
                 let over = r.get("over").map(|v| v.text().to_string());
                 self.interp
                     .set_screen_pointer(num("sx")?, num("sy")?, over.as_deref());
+            }
+            if yes("click") {
+                self.interp.set_click(x, y);
             }
             Ok(())
         });

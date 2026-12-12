@@ -1243,6 +1243,8 @@ pub struct Interpreter {
     /// whether its button is down (EVT-2), as the backend reports them.
     mouse_loc: (i64, i64),
     click_loc: (i64, i64),
+    /// The stack last clicked in (EVT-14).
+    click_stack: Option<ObjId>,
     mouse_down: bool,
     /// The modifier keys held down, and the codes of every key held down
     /// (KEY-4), as the backend reports them.
@@ -1380,6 +1382,7 @@ impl Interpreter {
             last_event: None,
             mouse_loc: (0, 0),
             click_loc: (0, 0),
+            click_stack: None,
             mouse_down: false,
             modifiers: Modifiers::default(),
             keys_down: Vec::new(),
@@ -2048,6 +2051,15 @@ impl Interpreter {
                         .mouse_over
                         .and_then(|id| self.world.stack_of(id))
                         .map(|s| self.world.get_prop(s, "name").unwrap_or_default())
+                        .unwrap_or_default();
+                    self.push(v);
+                }
+                // EVT-14: the long name of the stack last clicked in, as
+                // OpenXTalk's dictionary describes; empty before any click.
+                "clickstack" => {
+                    let v = self
+                        .click_stack
+                        .and_then(|s| self.world.name_form(s, "long name"))
                         .unwrap_or_default();
                     self.push(v);
                 }
@@ -5121,6 +5133,29 @@ impl Interpreter {
                     self.push(value);
                     return Ok(());
                 }
+                // EVT-15: `controlAtLoc(point)`, the control there on the
+                // current card, as "control N", or empty; OpenXTalk's way to
+                // ask what was clicked: controlAtLoc(the clickLoc).
+                if wants_value && name.eq_ignore_ascii_case("controlatloc") {
+                    let point = args
+                        .first()
+                        .map(|v| v.text().to_string())
+                        .unwrap_or_default();
+                    let mut xy = point.split(',').map(|n| n.trim().parse::<f64>());
+                    let (Some(Ok(x)), Some(Ok(y)), None) = (xy.next(), xy.next(), xy.next()) else {
+                        return Err(XtError::new(format!(
+                            "controlAtLoc needs a point, such as 10,20, not \"{point}\""
+                        )));
+                    };
+                    let card = self.current_card_or_err()?;
+                    let found = self
+                        .part_at(card, (x.round() as i64, y.round() as i64))
+                        .filter(|id| *id != card)
+                        .map(|id| format!("control {}", self.world.layer_of(id)))
+                        .unwrap_or_default();
+                    self.push(found);
+                    return Ok(());
+                }
                 // `undo` and `redo` (EDM-10), when no script handles them.
                 if !wants_value && name.eq_ignore_ascii_case("undo") {
                     self.undo()?;
@@ -7436,6 +7471,15 @@ impl Interpreter {
     pub fn set_click(&mut self, x: i64, y: i64) {
         self.click_loc = (x, y);
         self.mouse_clicked = true;
+        // EVT-14: the stack under the pointer, else the one shown in front.
+        self.click_stack = self
+            .mouse_over
+            .and_then(|id| self.world.stack_of(id))
+            .or_else(|| {
+                self.current_card_or_err()
+                    .ok()
+                    .and_then(|c| self.world.stack_of(c))
+            });
         self.click_char = None;
     }
 
@@ -7720,6 +7764,13 @@ impl Interpreter {
     /// around once (FND-1). A repeated `find` starts just after the last
     /// match and ends with the text before it. Returns the card, the field,
     /// and the character range found.
+    /// FLP-5: is this field left out of `find`?
+    fn dont_search(&self, field: ObjId) -> bool {
+        self.world
+            .get_prop(field, "dontsearch")
+            .is_ok_and(|v| v == "true")
+    }
+
     fn find_text(
         &self,
         needle: &str,
@@ -7742,6 +7793,9 @@ impl Interpreter {
             .chain(&cards[..start])
             .flat_map(|&c| self.fields_of(c).into_iter().map(move |f| (c, f)))
             .filter(|(_, f)| only.is_none_or(|o| o == *f))
+            // FLP-5: a field whose dontSearch is true is left out, unless
+            // the search names it.
+            .filter(|(_, f)| only.is_some() || !self.dont_search(*f))
             .collect();
         // Where to begin: after the last match, if it is among them.
         let (first, offset) = match self.found {
@@ -7785,6 +7839,7 @@ impl Interpreter {
             .fields_of(card)
             .into_iter()
             .filter(|f| only.is_none_or(|o| o == *f))
+            .filter(|f| only.is_some() || !self.dont_search(*f))
             .map(|f| self.world.text_on(f, card).to_lowercase().chars().collect())
             .collect();
         let found = |needle: &Vec<char>| {
@@ -8330,8 +8385,11 @@ impl Interpreter {
         }
         if kind == Some(ObjKind::Button) && self.world.get_prop(target, "autohilite")? != "false" {
             let style = self.world.get_prop(target, "style")?.to_lowercase();
-            if style == "checkbox" || style == "radiobutton" {
-                let on = style == "radiobutton" || self.world.get_prop(target, "hilite")? != "true";
+            // A button of a family stays hilited when clicked (BTN-11), as
+            // a radio button does; the others of the family go off.
+            let family = !matches!(self.world.get_prop(target, "family")?.trim(), "" | "0");
+            if style == "checkbox" || style == "radiobutton" || family {
+                let on = style != "checkbox" || self.world.get_prop(target, "hilite")? != "true";
                 self.world.set_prop(target, "hilite", &bool_text(on))?;
             }
         }
@@ -9057,6 +9115,8 @@ impl Interpreter {
                 "hiliteicon",
                 "disabledicon",
                 "visitedicon",
+                // BTN-9: shown while the pointer is over it.
+                "hovericon",
             ] {
                 let n = self.world.get_prop(id, prop)?;
                 let n = n.trim().parse::<i64>().ok().filter(|n| *n > 0);

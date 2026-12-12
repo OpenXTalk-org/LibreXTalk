@@ -1,0 +1,42 @@
+---
+name: controlAtLoc
+type: function
+layer: engine
+status: built
+synonyms:
+rules: EVT-15
+compat: LiveCode, OpenXTalk
+platforms: all
+---
+
+# controlAtLoc
+
+The control at a point on the current card, as `control 3`, or empty when there is none.
+
+## Syntax
+
+```syntax
+controlAtLoc(<point>)
+```
+
+## Description
+
+The point is in the card's own coordinates, as `the clickLoc` and `the mouseLoc` are. The number is the control's layer among the card's controls, so `the name of controlAtLoc(the clickLoc)` names what was clicked; the innermost control counts, not the group around it.
+
+## Examples
+
+```xtalk
+create stack "Where"
+go stack "Where"
+create button "Here"
+set the rect of button "Here" to 10,10,90,40
+put the short name of controlAtLoc("20,20")
+```
+
+```output
+Here
+```
+
+## Related
+
+[`mouseControl`](mouseControl.function.md), [`clickStack`](clickStack.function.md)

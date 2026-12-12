@@ -492,6 +492,9 @@ pub fn canonical_prop(key: &str) -> String {
         "hilitedrows" => "hilitedline",
         "rowheight" => "textheight",
         "autohilight" => "autohilite",
+        // OpenXTalk's short forms.
+        "lockloc" => "locklocation",
+        "mark" => "marked",
         k if COLOR_PROPS.contains(&k) => k,
         _ => return key.to_string(),
     };
@@ -503,6 +506,8 @@ pub fn canonical_prop(key: &str) -> String {
 /// rect-derived ones, the colors, and the computed ones.
 pub fn property_names() -> Vec<String> {
     let mut names: Vec<String> = [
+        "cardnames",
+        "cardids",
         "name",
         "id",
         "number",
@@ -1810,7 +1815,7 @@ impl World {
 
     /// Where a control is among all those on its card, or a card in its
     /// stack, from 1 at the back (OBJ-36).
-    fn layer_of(&self, id: ObjId) -> usize {
+    pub fn layer_of(&self, id: ObjId) -> usize {
         let list = match self.card_with(id) {
             Some(card) if card != id => self.controls(card, ObjKind::Part, None),
             _ => return self.number_of(id),
@@ -3177,11 +3182,45 @@ impl World {
             }
             // The short name of the card a stack shows (OBJ-41), as in
             // LiveCode: "card id 1002" for a card with no name.
+            // BTN-9: until set, whether it has an icon.
+            "showicon" if obj.kind == ObjKind::Button && !obj.props.contains_key("showicon") => {
+                let icon = self.get_prop(id, "icon").unwrap_or_default();
+                return Ok((!matches!(icon.trim(), "" | "0")).to_string());
+            }
             "currentcard" if obj.kind == ObjKind::Stack => {
                 let card = self.shown_card(id);
                 return Ok(card
                     .and_then(|c| self.name_form(c, "short name"))
                     .unwrap_or_default());
+            }
+            // OBJ-46: every card of a stack, or every card a background is
+            // on, in card order, one a line: short names (an unnamed card's
+            // is "card id 1004") or ids, as in OpenXTalk (OXT-Beyond,
+            // observed 2026-12-12).
+            "cardnames" | "cardids" if obj.kind == ObjKind::Stack || self.is_shared(id) => {
+                let stack = if obj.kind == ObjKind::Stack {
+                    Some(id)
+                } else {
+                    self.stack_of(id)
+                };
+                let cards = stack
+                    .map(|s| self.children_of_kind(s, ObjKind::Card))
+                    .unwrap_or_default()
+                    .into_iter()
+                    .filter(|c| {
+                        obj.kind == ObjKind::Stack
+                            || self.get(*c).is_some_and(|o| o.children.contains(&id))
+                    });
+                let lines: Vec<String> = if key == "cardnames" {
+                    cards
+                        .filter_map(|c| self.name_form(c, "short name"))
+                        .collect()
+                } else {
+                    cards
+                        .map(|c| self.shown_id(c).unwrap_or_default().to_string())
+                        .collect()
+                };
+                return Ok(lines.join("\n"));
             }
             // An oval's startAngle is its angle (GRC-10).
             "startangle"
@@ -3498,6 +3537,8 @@ impl World {
                 | "formattedheight"
                 | "defaultbutton"
                 | "xtchanged"
+                | "cardnames"
+                | "cardids"
         ) {
             return Err(XtError::new(format!(
                 "The {key} of an object can't be changed"
@@ -3544,6 +3585,39 @@ impl World {
                 }
             } else {
                 self.default_set.remove(&id);
+            }
+        }
+        // BTN-11: buttons with the same family number act as one set, as
+        // in OpenXTalk (OXT-Beyond, observed 2026-12-12): setting one's
+        // hilite to true sets the others' on the same card or background
+        // to false.
+        if key == "hilite" && kind == ObjKind::Button && value.trim().eq_ignore_ascii_case("true") {
+            let family = self.get_prop(id, "family").unwrap_or_default();
+            if !matches!(family.trim(), "" | "0") {
+                let parent = self.get(id).and_then(|o| o.parent);
+                let others: Vec<ObjId> = parent
+                    .and_then(|p| self.get(p))
+                    .map(|p| p.children.clone())
+                    .unwrap_or_default()
+                    .into_iter()
+                    .filter(|o| *o != id)
+                    .filter(|o| self.get(*o).is_some_and(|b| b.kind == ObjKind::Button))
+                    .filter(|o| {
+                        self.get_prop(*o, "family")
+                            .is_ok_and(|f| f.trim() == family.trim())
+                    })
+                    .collect();
+                for other in others {
+                    self.set_prop(other, "hilite", "false")?;
+                }
+            }
+        }
+        // showIcon (BTN-9) is worked out from the icon until set; setting an
+        // icon shows it, as in OpenXTalk.
+        if key == "icon" && kind == ObjKind::Button && !matches!(value.trim(), "" | "0") {
+            if let Some(obj) = self.get_mut(id) {
+                obj.props
+                    .insert("showicon".to_string(), Value::from("true"));
             }
         }
         if key == "mode" && kind == ObjKind::Stack {
