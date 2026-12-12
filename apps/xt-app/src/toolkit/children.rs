@@ -46,12 +46,20 @@ pub struct Child {
     reported: Vec<String>,
     resizable: bool,
     limits: ([f64; 2], [f64; 2]),
-    /// Where the app is putting the window for the page, and since when.
-    /// The system moves a window at once but sizes it a moment later, so
-    /// the moves seen on the way are the app's own, not the person's, and
-    /// aren't reported: one with the new place and the old size would set
-    /// the stack back to its old size (STA-16).
-    placing: Option<(String, Instant)>,
+    /// Where the app is putting the window for the page (STA-16).
+    placing: Option<Placing>,
+}
+
+/// The app putting a window somewhere for the page. The system moves a
+/// window at once but sizes it a moment later, so on the way it is at the
+/// new place with the old size (or the other way round). That is the app's
+/// own doing, not the person's, and isn't reported: it would set the stack
+/// back to its old size. Anything else is the person's, and is.
+struct Placing {
+    /// Where it was and where it goes, as "left,top,width,height".
+    from: String,
+    to: String,
+    since: Instant,
 }
 
 /// The windows the app made for the page, shared with the handler `wry`
@@ -151,7 +159,11 @@ pub fn update(children: &Children, w: StackWindow) {
         return;
     }
     if content != child.content {
-        child.placing = Some((content.clone(), Instant::now()));
+        child.placing = Some(Placing {
+            from: child.content.clone(),
+            to: content.clone(),
+            since: Instant::now(),
+        });
         child.content = content;
         place(&child.window, w.content);
     }
@@ -174,15 +186,29 @@ fn caught_up(reported: &mut Vec<String>, content: &str) -> bool {
 /// must be heard again.
 const SETTLE: Duration = Duration::from_millis(500);
 
-/// Whether the window at `now` is still on its way to where the app is
-/// putting it (`placing`), so the move is the app's own and isn't reported.
-/// Arriving, or waiting too long, ends the placing.
-fn settling(placing: &mut Option<(String, Instant)>, now: &str, at: Instant) -> bool {
-    let Some((target, since)) = placing else {
+/// Whether the window at `now` is on its way to where the app is putting
+/// it (`placing`): the new place with the old size, or the old place with
+/// the new size. Then the move is the app's own and isn't reported.
+/// Arriving, anything else (the person moving it), or waiting too long ends
+/// the placing.
+fn settling(placing: &mut Option<Placing>, now: &str, at: Instant) -> bool {
+    let Some(p) = placing else {
         return false;
     };
-    let on_the_way = target != now && at.duration_since(*since) < SETTLE;
-    let arrived = target == now;
+    // "left,top" and "width,height" of a rounded rect.
+    let halves = |r: &str| {
+        let parts: Vec<&str> = r.split(',').collect();
+        (
+            parts.get(..2).map(|p| p.join(",")),
+            parts.get(2..).map(|p| p.join(",")),
+        )
+    };
+    let ((now_at, now_size), (from_at, from_size), (to_at, to_size)) =
+        (halves(now), halves(&p.from), halves(&p.to));
+    let half_way =
+        (now_at == to_at && now_size == from_size) || (now_at == from_at && now_size == to_size);
+    let on_the_way = half_way && at.duration_since(p.since) < SETTLE;
+    let arrived = now == p.to;
     if !on_the_way {
         *placing = None;
     }
@@ -280,26 +306,45 @@ pub fn close(children: &Children, seq: u64) {
 
 #[cfg(test)]
 mod tests {
-    use super::{caught_up, settling, SETTLE};
+    use super::{caught_up, settling, Placing, SETTLE};
     use std::time::Instant;
+
+    fn placing(from: &str, to: &str, since: Instant) -> Option<Placing> {
+        Some(Placing {
+            from: from.into(),
+            to: to.into(),
+            since,
+        })
+    }
 
     #[test]
     fn the_apps_own_moves_on_the_way_to_a_new_place_arent_reported() {
-        // STA-16: the app puts the window at 10,10,400,240; the system moves
-        // it first and sizes it after, so a move with the old size is seen.
+        // STA-16: the app moves the window from 100,100,512,342 to
+        // 820,560,400,240; the system moves it first and sizes it after, so
+        // the new place with the old size is seen on the way.
         let start = Instant::now();
-        let mut placing = Some(("10,10,400,240".to_string(), start));
-        assert!(settling(&mut placing, "10,10,512,342", start));
-        assert!(settling(&mut placing, "10,10,400,240", start), "arrived");
-        assert!(placing.is_none());
+        let mut p = placing("100,100,512,342", "820,560,400,240", start);
+        assert!(settling(&mut p, "820,560,512,342", start));
+        assert!(settling(&mut p, "820,560,400,240", start), "arrived");
+        assert!(p.is_none());
         assert!(
-            !settling(&mut placing, "20,10,400,240", start),
+            !settling(&mut p, "830,560,400,240", start),
             "the person's move"
         );
         // A place the system won't allow: after a while, moves count again.
-        let mut placing = Some(("10,10,9999,240".to_string(), start));
-        assert!(!settling(&mut placing, "10,10,1500,240", start + SETTLE));
-        assert!(placing.is_none());
+        let mut p = placing("10,10,400,240", "10,10,9999,240", start);
+        assert!(!settling(&mut p, "10,10,1500,240", start + SETTLE));
+        assert!(p.is_none());
+    }
+
+    #[test]
+    fn the_person_dragging_while_the_app_places_the_window_is_heard() {
+        // The Tools palette sets its own width while the person drags it
+        // wider: the person's next sizes are reported at once, not lost.
+        let start = Instant::now();
+        let mut p = placing("0,25,300,682", "0,25,242,682", start);
+        assert!(!settling(&mut p, "0,25,320,682", start));
+        assert!(p.is_none());
     }
 
     #[test]

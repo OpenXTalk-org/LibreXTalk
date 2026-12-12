@@ -513,6 +513,10 @@ test("the Menubar stack's menus open stacks and the Tools palette", async () => 
     library.addPicked(name, await readFile(fileURLToPath(new URL(`./${name}`, import.meta.url)), "utf8"));
   }
   await h.run('open stack "menubar.xtstack.html"\nopen stack "tour.xtstack.html"\nclose stack id 1');
+  // The Tour keeps its size: its cards are laid out for it (maintainer,
+  // 2026-12-12).
+  await h.run('put the resizable of stack "Tour"');
+  assert.equal(ui.out.pop(), "false");
   const view = h.view();
   assert.deepEqual(Object.values(view.menubar).map((m) => m.props.name), ["File", "Edit", "Tools", "Windows", "Help"]);
   assert.ok(!describeWindows(view).some((w) => w.title === "Menubar"), "the stack isn't drawn");
