@@ -109,6 +109,12 @@ pub struct StackWindow {
     pub title: String,
     /// Where its content goes: left, top, width, height.
     pub content: [f64; 4],
+    /// Whether the person may resize it (WIN-20).
+    pub resizable: bool,
+    /// How small and how large its content may be dragged: width and
+    /// height, 0 for no limit (WIN-20).
+    pub min: [f64; 2],
+    pub max: [f64; 2],
 }
 
 /// One of the computer's screens: left, top, right, and bottom.

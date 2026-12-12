@@ -237,7 +237,7 @@ export class Screen {
     forgetScrolls();
     this.host = new BrowserHost(engine, this.ui, this.library);
     this.host.browserParts = runInBrowserPart;
-    this.host.measure = (part) => measurePart(this.view, part);
+    this.host.measure = (part) => measurePart(this.#measuringBox(), part);
     this.host.native = this.native;
     this.host.onSleep = () => this.show({ waiting: true });
     this.drawn = "";
@@ -390,7 +390,17 @@ export class Screen {
       if (owned) {
         sys.rect = rect;
         const kind = w.mode === "palette" || w.mode === "modal" ? w.mode : "normal";
-        this.#tellApp(sys, { kind, hides: false, title: w.title, content: rect });
+        // How the person may resize it (WIN-20): the system stops the drag
+        // at the stack's limits. They are the card's; a menubar drawn in
+        // the window adds to its height.
+        // The stack's own, not the frameless copy's, which has no resize
+        // edges of its own to draw.
+        const { minWidth, minHeight, maxWidth, maxHeight } = w.limits;
+        // 0 is no limit; so is the engine's largest size, 65535.
+        const wide = (n) => (n > 0 && n < 65535 ? n : 0);
+        const tall = (n) => (wide(n) ? n + sys.above : 0);
+        const limits = [wide(minWidth), tall(minHeight), wide(maxWidth), tall(maxHeight)].join(",");
+        this.#tellApp(sys, { kind, hides: false, title: w.title, content: rect, resizable: !!w.resizable, limits });
       } else if (rect !== sys.rect) {
         // The window was just opened there; later, a script moved it.
         const moved = sys.rect !== "";
@@ -406,6 +416,22 @@ export class Screen {
             // Not every system lets a page move its windows.
           }
         }
+      }
+      // The window's frame, for `the effective rect` (WIN-16): its title bar
+      // and edges, and a menubar drawn above the card. The app's windows
+      // have the same title bar as its own (`place.frame`); a browser's are
+      // what its outer size has past its inner one.
+      let real = [0, 0, 0, 0];
+      if (owned) {
+        real = (this.place?.frame ?? "0,0,0,0").split(",").map(Number);
+      } else {
+        const { outerWidth: ow, outerHeight: oh, innerWidth: iw, innerHeight: ih } = sys.win;
+        real = [0, Math.max(0, oh - ih), Math.max(0, ow - iw), 0];
+      }
+      const frame = [real[0], real[1] + sys.above, real[2], real[3]].join(",");
+      if (frame !== sys.frame) {
+        sys.frame = frame;
+        this.host.setHostInfo({ [`frame.${w.ref}`]: frame });
       }
       if (sys.win.document.title !== w.title) sys.win.document.title = w.title;
       sys.win.document.documentElement.className = document.documentElement.className;
@@ -440,6 +466,28 @@ export class Screen {
     // A standalone whose last stack has closed has ended (a hidden or
     // minimized stack is still open).
     if (this.quitWithLastWindow && !Object.keys(view?.windows ?? {}).length) this.native?.quit();
+  }
+
+  /**
+   * Where text is measured (MSR-1): the page's screen, or, while it isn't
+   * shown (every stack in a system window of its own, STA-19), a hidden
+   * card of the page's that is still laid out: in a box with no layout,
+   * text has no width.
+   */
+  #measuringBox() {
+    if (this.view.getClientRects().length) return this.view;
+    let box = document.getElementById("xt-measuring");
+    if (!box) {
+      box = document.createElement("div");
+      box.id = "xt-measuring";
+      box.setAttribute("aria-hidden", "true");
+      box.style.cssText = "position: fixed; left: 0; top: 0; visibility: hidden; pointer-events: none;";
+      const card = document.createElement("div");
+      card.className = "xt-card";
+      box.append(card);
+      document.body.append(box);
+    }
+    return box;
   }
 
   /** Tell the app what one of its windows is now, if that changed. */
@@ -498,6 +546,9 @@ export class Screen {
    * modal window keeps the others waiting (STA-17).
    */
   #systemWindowFocused(ref, win) {
+    // A window the page has closed, or one opened again since, can still
+    // report its focus late: its stack may be closed by now.
+    if (this.systemWindows.get(ref)?.win !== win) return;
     if (this.#toBlocker(win)) return;
     this.frontSystemWindow = ref;
     this.events.focus(ref);
@@ -513,11 +564,25 @@ export class Screen {
     if (now === sys.rect) return;
     const [, , ew, eh] = sys.rect.split(",").map(Number);
     sys.rect = now;
+    // The app's window is here now: the page tells the app again where the
+    // stack is, even when that is where it told it last (the Tools palette
+    // fitting itself back to its tools). The app doesn't move a window to
+    // a place it just reported (STA-16).
+    sys.told = "";
     // The stack's rect is its card: below any menubar in the window.
     const above = sys.above ?? 0;
     const rect = `${l},${t + above},${l + w},${t + h}`;
-    if (ew !== w || eh !== h) this.enqueue(() => this.host.resizeWindow(ref, rect));
-    else this.enqueue(() => this.host.moveWindow(ref, rect));
+    // A drag reports many places: the engine takes only the latest one
+    // waiting, so its geometry (GEO-1) isn't worked out for each step and
+    // the window doesn't lag behind the drag.
+    const waiting = sys.pending;
+    sys.pending = { rect, resized: (sys.pending?.resized ?? false) || ew !== w || eh !== h };
+    if (waiting) return;
+    this.enqueue(() => {
+      const { rect: latest, resized } = sys.pending;
+      sys.pending = null;
+      return resized ? this.host.resizeWindow(ref, latest) : this.host.moveWindow(ref, latest);
+    });
   }
 
   /**

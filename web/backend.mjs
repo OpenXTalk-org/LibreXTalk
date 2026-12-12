@@ -1025,6 +1025,9 @@ function editWithMouse(cardEl, ref, events) {
     press(e, false);
   });
   function press(e, any) {
+    // The release comes to the window pressed in: a stack's own system
+    // window, not always this page's (STA-11).
+    const pressedIn = e.view ?? globalThis;
     const handle = e.target.closest?.(".xt-handle");
     const [x, y] = cardPoint(cardEl, e);
     const extend = e.shiftKey;
@@ -1064,9 +1067,9 @@ function editWithMouse(cardEl, ref, events) {
     const end = async (up) => {
       last = up;
       down = false;
-      removeEventListener("pointermove", move);
-      removeEventListener("pointerup", end);
-      removeEventListener("pointercancel", end);
+      pressedIn.removeEventListener("pointermove", move);
+      pressedIn.removeEventListener("pointerup", end);
+      pressedIn.removeEventListener("pointercancel", end);
       box?.remove();
       await pressed;
       dragging ||= Math.hypot(up.clientX - e.clientX, up.clientY - e.clientY) >= 4;
@@ -1083,9 +1086,9 @@ function editWithMouse(cardEl, ref, events) {
         else Object.assign(el.style, saved);
       }
     };
-    addEventListener("pointermove", move);
-    addEventListener("pointerup", end);
-    addEventListener("pointercancel", end);
+    pressedIn.addEventListener("pointermove", move);
+    pressedIn.addEventListener("pointerup", end);
+    pressedIn.addEventListener("pointercancel", end);
   }
 }
 
@@ -1104,6 +1107,9 @@ function createWithMouse(cardEl, ref, events) {
       if (e.button !== 0) return;
       e.preventDefault();
       e.stopPropagation();
+      // The release comes to the window pressed in: a stack's own system
+      // window, not always this page's (STA-11).
+      const pressedIn = e.view ?? globalThis;
       const [x1, y1] = cardPoint(cardEl, e);
       const z = zoomOf(cardEl);
       let last = e;
@@ -1119,9 +1125,9 @@ function createWithMouse(cardEl, ref, events) {
         });
       };
       const end = (up) => {
-        removeEventListener("pointermove", move);
-        removeEventListener("pointerup", end);
-        removeEventListener("pointercancel", end);
+        pressedIn.removeEventListener("pointermove", move);
+        pressedIn.removeEventListener("pointerup", end);
+        pressedIn.removeEventListener("pointercancel", end);
         box?.remove();
         if (up.type !== "pointerup") return;
         // A press that slips a little is still a click.
@@ -1129,9 +1135,9 @@ function createWithMouse(cardEl, ref, events) {
         const [x2, y2] = still ? [x1, y1] : [x1 + Math.round((last.clientX - e.clientX) / z), y1 + Math.round((last.clientY - e.clientY) / z)];
         events.edit("create", ref, { x1, y1, x2, y2 });
       };
-      addEventListener("pointermove", move);
-      addEventListener("pointerup", end);
-      addEventListener("pointercancel", end);
+      pressedIn.addEventListener("pointermove", move);
+      pressedIn.addEventListener("pointerup", end);
+      pressedIn.addEventListener("pointercancel", end);
     },
     { capture: true },
   );
@@ -1157,6 +1163,9 @@ function paintWithMouse(cardEl, ref, tool, events) {
       if (e.button !== 0) return;
       e.preventDefault();
       e.stopPropagation();
+      // The release comes to the window pressed in: a stack's own system
+      // window, not always this page's (STA-11).
+      const pressedIn = e.view ?? globalThis;
       const points = [cardPoint(cardEl, e)];
       const ns = "http://www.w3.org/2000/svg";
       const svg = doc.createElementNS(ns, "svg");
@@ -1223,9 +1232,9 @@ function paintWithMouse(cardEl, ref, tool, events) {
       };
       const end = async (up) => {
         ended = true;
-        removeEventListener("pointermove", move);
-        removeEventListener("pointerup", end);
-        removeEventListener("pointercancel", end);
+        pressedIn.removeEventListener("pointermove", move);
+        pressedIn.removeEventListener("pointerup", end);
+        pressedIn.removeEventListener("pointercancel", end);
         if (up.type !== "pointerup") {
           clear();
           return;
@@ -1237,9 +1246,9 @@ function paintWithMouse(cardEl, ref, tool, events) {
           clear();
         }
       };
-      addEventListener("pointermove", move);
-      addEventListener("pointerup", end);
-      addEventListener("pointercancel", end);
+      pressedIn.addEventListener("pointermove", move);
+      pressedIn.addEventListener("pointerup", end);
+      pressedIn.addEventListener("pointercancel", end);
     },
     { capture: true },
   );
@@ -2375,6 +2384,9 @@ function mouseMessages(el, ref, events) {
   if (!events.pointer) return;
   el.addEventListener("pointerdown", (e) => {
     if (e.button !== 0 || e.target.closest("[data-ref]") !== el) return;
+    // The release comes to the window pressed in: a stack's own system
+    // window, not always this page's (STA-11).
+    const pressedIn = e.view ?? globalThis;
     const [x, y] = cardPoint(el, e);
     events.pointer(x, y, true, true, { ...screenPoint(el, e), over: ref });
     events.send(ref, "mouseDown");
@@ -2405,11 +2417,11 @@ function mouseMessages(el, ref, events) {
         const over = el.ownerDocument.elementFromPoint(up.clientX, up.clientY)?.closest("[data-ref]");
         if (over?.dataset.ref === ref) events.send(ref, "mouseUp");
       }
-      removeEventListener("pointerup", done);
-      removeEventListener("pointercancel", done);
+      pressedIn.removeEventListener("pointerup", done);
+      pressedIn.removeEventListener("pointercancel", done);
     };
-    addEventListener("pointerup", done);
-    addEventListener("pointercancel", done);
+    pressedIn.addEventListener("pointerup", done);
+    pressedIn.addEventListener("pointercancel", done);
   });
   el.addEventListener("pointerenter", () => {
     if (pointerInside.has(ref)) return;
@@ -3725,7 +3737,13 @@ const RECEIVER =
   // A field's htmlText gives sizes in pixels, but HTML's own <font size>
   // stops at 7, so larger ones become CSS sizes (STY-4).
   "addEventListener('DOMContentLoaded',()=>{for(const f of document.querySelectorAll('font[size]')){" +
-  "const n=Number(f.getAttribute('size'));if(n>7)f.style.fontSize=n+'px'}});<" +
+  "const n=Number(f.getAttribute('size'));if(n>7)f.style.fontSize=n+'px'}});" +
+  // A link to a place in the page (#name) would go to the part's
+  // surrounding page's address, as a page given as text has none of its
+  // own, and leave the part blank: it scrolls to the place instead (PRT-15).
+  "addEventListener('click',(e)=>{const a=e.target.closest&&e.target.closest('a[href^=\"#\"]');if(!a)return;" +
+  "e.preventDefault();const n=decodeURIComponent(a.getAttribute('href').slice(1));" +
+  "const to=n?document.getElementById(n)||document.getElementsByName(n)[0]:document.body;to&&to.scrollIntoView()});<" +
   "/script>";
 
 let nextRun = 1;

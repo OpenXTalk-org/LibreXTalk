@@ -481,6 +481,9 @@ set the cCols of stack "Tools" to 1
 send "toolsLayout" to card 1 of stack "Tools"
 set the width of stack "Tools" to 8 + 3 * 117
 put the cCols of stack "Tools"
+put the width of stack "Tools" & "," & the height of stack "Tools" into tSize
+set the rect of stack "Tools" to (item 1 to 2 of the rect of stack "Tools") & "," & (item 3 of the rect of stack "Tools" - 5) & "," & (item 4 of the rect of stack "Tools" - 90)
+put (the width of stack "Tools" & "," & the height of stack "Tools" is tSize) && (item 3 to 4 of the rect of button "grip hit" of stack "Tools" is tSize)
 choose pointer tool
 close stack "Tools"
 put the tool && the number of lines in the frontScripts`);
@@ -495,6 +498,9 @@ put the tool && the number of lines in the frontScripts`);
     "true true",
     // Dragging the window's corner wider reflows the tools into columns.
     ui.out[8],
+    // A resize that keeps the columns gives the window back the tools' size,
+    // so its corner stays at the palette's resize triangle.
+    "true true",
     "browse tool 0",
   ]);
   assert.ok(Number(ui.out[8]) >= 2, `more columns, not ${ui.out[8]}`);
@@ -513,6 +519,10 @@ test("the Menubar stack's menus open stacks and the Tools palette", async () => 
     library.addPicked(name, await readFile(fileURLToPath(new URL(`./${name}`, import.meta.url)), "utf8"));
   }
   await h.run('open stack "menubar.xtstack.html"\nopen stack "tour.xtstack.html"\nclose stack id 1');
+  // The Tour keeps its size: its cards are laid out for it (maintainer,
+  // 2026-12-12).
+  await h.run('put the resizable of stack "Tour"');
+  assert.equal(ui.out.pop(), "false");
   const view = h.view();
   assert.deepEqual(Object.values(view.menubar).map((m) => m.props.name), ["File", "Edit", "Tools", "Windows", "Help"]);
   assert.ok(!describeWindows(view).some((w) => w.title === "Menubar"), "the stack isn't drawn");
@@ -542,8 +552,14 @@ test("the Menubar stack's menus open stacks and the Tools palette", async () => 
   h.setHostInfo({ screenRects: "0,0,800,600", workingScreenRects: "0,25,800,600" });
   await h.run('set the rect of stack "Tools" to 20,-40,108,64\nset the top of stack "Tour" to -40');
   await menu("Tools", "Tools Palette");
+  // Its height is the tools' again: a resize fits it back to them.
   await h.run('put (item 2 of the effective rect of stack "Tools") && the height of stack "Tools" && the top of stack "Tour"');
-  assert.equal(ui.out.at(-1), "25 104 -40");
+  assert.equal(ui.out.at(-1), "25 524 -40");
+  // Dragged to one column, it takes no fewer columns than fit on the
+  // screen, so its resize triangle can be reached.
+  await h.run('set the width of stack "Tools" to 60\nput the cCols of stack "Tools" && the bottom of stack "Tools"');
+  const [cols, bottom] = ui.out.at(-1).split(" ").map(Number);
+  assert.ok(cols > 1 && bottom <= 600, `${cols} columns, bottom at ${bottom}`);
   // MNU-22: File > New Stack makes "Untitled 1", then "Untitled 2", each
   // shown in a window and in front.
   await menu("File", "New Stack");
@@ -770,6 +786,19 @@ put the userLevel`);
   // An educator's ceiling below 6 turns it off (ULV-3).
   h.setHostInfo({ maxUserLevel: "5" });
   await assert.rejects(h.run('do "1" as javascript'), /JavaScript commands need user level 6/);
+});
+
+test("the native IDE's Dictionary shows the page it carries (IDE-1, STA-19)", async () => {
+  // The native IDE has no dictionary.html beside it: the page hands over
+  // the copy it carries, and the browser part shows it as its htmlText.
+  const { h, ui } = await host({});
+  globalThis.xtDictionaryPage = () => "<p>Every word</p>";
+  try {
+    await h.run('xtShowDictionary\nput the url of browser "Page" of stack "Dictionary" & "|" & the htmlText of browser "Page" of stack "Dictionary"');
+  } finally {
+    delete globalThis.xtDictionaryPage;
+  }
+  assert.equal(ui.out.at(-1), "|<p>Every word</p>");
 });
 
 test("a part file written by a script can be loaded with start using file", async () => {

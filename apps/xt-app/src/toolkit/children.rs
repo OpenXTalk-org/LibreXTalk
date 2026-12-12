@@ -13,6 +13,7 @@
 
 use std::cell::RefCell;
 use std::rc::Rc;
+use std::time::{Duration, Instant};
 
 use objc2::rc::Retained;
 use objc2_app_kit::{NSFloatingWindowLevel, NSModalPanelWindowLevel, NSNormalWindowLevel};
@@ -38,6 +39,27 @@ pub struct Child {
     /// The content's place and size last set or seen, rounded, so a place
     /// the person dragged it to isn't sent back to it.
     content: String,
+    /// The places and sizes the person dragged it through and the app told
+    /// the page of, oldest first. While a drag goes on, the page answers
+    /// each one late; setting the window to one of those would pull it back
+    /// against the drag, so they are only remembered as seen (STA-16).
+    reported: Vec<String>,
+    resizable: bool,
+    limits: ([f64; 2], [f64; 2]),
+    /// Where the app is putting the window for the page (STA-16).
+    placing: Option<Placing>,
+}
+
+/// The app putting a window somewhere for the page. The system moves a
+/// window at once but sizes it a moment later, so on the way it is at the
+/// new place with the old size (or the other way round). That is the app's
+/// own doing, not the person's, and isn't reported: it would set the stack
+/// back to its old size. Anything else is the person's, and is.
+struct Placing {
+    /// Where it was and where it goes, as "left,top,width,height".
+    from: String,
+    to: String,
+    since: Instant,
 }
 
 /// The windows the app made for the page, shared with the handler `wry`
@@ -71,9 +93,12 @@ pub fn open<T: 'static>(
         }
     };
     // It must share the page's configuration, so the page can draw in it.
+    // The first click on a window behind another presses what it is on, as
+    // on a Mac palette, instead of only bringing the window forward.
     let built = WebViewBuilder::new()
         .with_webview_configuration(features.opener.target_configuration)
         .with_background_throttling(BackgroundThrottlingPolicy::Disabled)
+        .with_accept_first_mouse(true)
         .build(&window);
     let webview = match built {
         Ok(webview) => webview,
@@ -91,6 +116,10 @@ pub fn open<T: 'static>(
         kind: WindowKind::Normal,
         hides: false,
         content: String::new(),
+        reported: Vec::new(),
+        resizable: true,
+        limits: ([0.0; 2], [0.0; 2]),
+        placing: None,
     });
     NewWindowResponse::Create { webview: answer }
 }
@@ -120,11 +149,91 @@ pub fn update(children: &Children, w: StackWindow) {
         child.hides = w.hides;
         set_kind(child);
     }
+    if child.resizable != w.resizable || child.limits != (w.min, w.max) {
+        child.resizable = w.resizable;
+        child.limits = (w.min, w.max);
+        set_limits(child);
+    }
     let content = rounded(w.content);
+    if caught_up(&mut child.reported, &content) {
+        return;
+    }
     if content != child.content {
+        child.placing = Some(Placing {
+            from: child.content.clone(),
+            to: content.clone(),
+            since: Instant::now(),
+        });
         child.content = content;
         place(&child.window, w.content);
     }
+}
+
+/// Whether `content`, from the page, is a place the person dragged the
+/// window through, which the page has only now caught up with: then it is
+/// not sent back to the window, and the places before it are forgotten.
+/// Once the page has the last one, the drag is over (STA-16).
+fn caught_up(reported: &mut Vec<String>, content: &str) -> bool {
+    let Some(at) = reported.iter().position(|r| r == content) else {
+        return false;
+    };
+    reported.drain(..=at);
+    true
+}
+
+/// How long the app waits for a window it placed to get there. The system
+/// may not let it (a size past the screen), and then the person's own moves
+/// must be heard again.
+const SETTLE: Duration = Duration::from_millis(500);
+
+/// Whether the window at `now` is on its way to where the app is putting
+/// it (`placing`): the new place with the old size, or the old place with
+/// the new size. Then the move is the app's own and isn't reported.
+/// Arriving, anything else (the person moving it), or waiting too long ends
+/// the placing.
+fn settling(placing: &mut Option<Placing>, now: &str, at: Instant) -> bool {
+    let Some(p) = placing else {
+        return false;
+    };
+    // "left,top" and "width,height" of a rounded rect.
+    let halves = |r: &str| {
+        let parts: Vec<&str> = r.split(',').collect();
+        (
+            parts.get(..2).map(|p| p.join(",")),
+            parts.get(2..).map(|p| p.join(",")),
+        )
+    };
+    let ((now_at, now_size), (from_at, from_size), (to_at, to_size)) =
+        (halves(now), halves(&p.from), halves(&p.to));
+    // Where it was is never on the way: when only the size (or only the
+    // place) changes, "the new place with the old size" is where it was,
+    // and the window back there is the person's doing (a drag on an edge
+    // the system goes on with), which must be heard.
+    let half_way = now != p.from
+        && ((now_at == to_at && now_size == from_size)
+            || (now_at == from_at && now_size == to_size));
+    let on_the_way = half_way && at.duration_since(p.since) < SETTLE;
+    let arrived = now == p.to;
+    if !on_the_way {
+        *placing = None;
+    }
+    // Arriving is the app's own move too: the page already has that place.
+    on_the_way || arrived
+}
+
+/// Whether the person may resize the window, and how far (WIN-20): the
+/// system stops the drag there, so the stack's geometry never has to undo
+/// it.
+fn set_limits(child: &Child) {
+    let backdrop = child.kind == WindowKind::Backdrop;
+    child.window.set_resizable(child.resizable && !backdrop);
+    let ([min_w, min_h], [max_w, max_h]) = child.limits;
+    let min = (min_w > 0.0 || min_h > 0.0).then(|| LogicalSize::new(min_w, min_h));
+    child.window.set_min_inner_size(min);
+    // A limit on one side only: the other is as large as any screen.
+    let most = |n: f64| if n > 0.0 { n } else { 100_000.0 };
+    let max = (max_w > 0.0 || max_h > 0.0).then(|| LogicalSize::new(most(max_w), most(max_h)));
+    child.window.set_max_inner_size(max);
 }
 
 /// The system's side of each kind (STA-17, BDR-1).
@@ -132,7 +241,7 @@ fn set_kind(child: &Child) {
     let ns = child.webview.ns_window();
     let backdrop = child.kind == WindowKind::Backdrop;
     child.window.set_decorations(!backdrop);
-    child.window.set_resizable(!backdrop);
+    set_limits(child);
     ns.setHasShadow(!backdrop);
     ns.setMovable(!backdrop);
     let (level, hides) = match child.kind {
@@ -179,8 +288,19 @@ pub fn moved(children: &Children, id: WindowId) -> Option<String> {
     let child = children.iter_mut().find(|c| c.window.id() == id)?;
     let scale = child.window.scale_factor();
     let at = child.window.inner_position().ok()?.to_logical::<f64>(scale);
-    let size = child.window.inner_size().to_logical::<f64>(scale);
-    child.content = rounded([at.x, at.y, size.width, size.height]);
+    // The web view's size, not tao's inner size: wry puts its own view in
+    // the window in place of tao's, which then never changes size.
+    let size = child.webview.bounds().ok()?.size.to_logical::<f64>(scale);
+    let now = rounded([at.x, at.y, size.width, size.height]);
+    if settling(&mut child.placing, &now, Instant::now()) {
+        return None;
+    }
+    child.content = now;
+    // A drag is many reports; a long one keeps only its latest few.
+    if child.reported.len() >= 64 {
+        child.reported.remove(0);
+    }
+    child.reported.push(child.content.clone());
     Some(child.content.clone())
 }
 
@@ -189,4 +309,66 @@ pub fn moved(children: &Children, id: WindowId) -> Option<String> {
 /// `closeStackRequest` doesn't pass keeps its window.
 pub fn close(children: &Children, seq: u64) {
     children.borrow_mut().retain(|c| c.seq != Some(seq));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{caught_up, settling, Placing, SETTLE};
+    use std::time::Instant;
+
+    fn placing(from: &str, to: &str, since: Instant) -> Option<Placing> {
+        Some(Placing {
+            from: from.into(),
+            to: to.into(),
+            since,
+        })
+    }
+
+    #[test]
+    fn the_apps_own_moves_on_the_way_to_a_new_place_arent_reported() {
+        // STA-16: the app moves the window from 100,100,512,342 to
+        // 820,560,400,240; the system moves it first and sizes it after, so
+        // the new place with the old size is seen on the way.
+        let start = Instant::now();
+        let mut p = placing("100,100,512,342", "820,560,400,240", start);
+        assert!(settling(&mut p, "820,560,512,342", start));
+        assert!(settling(&mut p, "820,560,400,240", start), "arrived");
+        assert!(p.is_none());
+        assert!(
+            !settling(&mut p, "830,560,400,240", start),
+            "the person's move"
+        );
+        // A place the system won't allow: after a while, moves count again.
+        let mut p = placing("10,10,400,240", "10,10,9999,240", start);
+        assert!(!settling(&mut p, "10,10,1500,240", start + SETTLE));
+        assert!(p.is_none());
+    }
+
+    #[test]
+    fn the_person_dragging_while_the_app_places_the_window_is_heard() {
+        // The Tools palette sets its own width while the person drags it
+        // wider: the person's next sizes are reported at once, not lost.
+        let start = Instant::now();
+        let mut p = placing("0,25,300,682", "0,25,242,682", start);
+        assert!(!settling(&mut p, "0,25,320,682", start));
+        assert!(p.is_none());
+        // The palette fits itself back to its tools while the person drags
+        // its left or top edge; the system puts the window back where the
+        // person has it: that is heard, not taken for a step on the way.
+        let mut p = placing("120,66,122,682", "120,66,242,682", start);
+        assert!(!settling(&mut p, "120,66,122,682", start));
+        assert!(p.is_none());
+    }
+
+    #[test]
+    fn the_page_catching_up_with_a_drag_doesnt_pull_the_window_back() {
+        // STA-16: the person dragged through a, b, c; the page answers a,
+        // then c, late. Neither moves the window; a script's new place does.
+        let mut reported = vec!["a".to_string(), "b".into(), "c".into()];
+        assert!(caught_up(&mut reported, "a"));
+        assert_eq!(reported, ["b", "c"]);
+        assert!(caught_up(&mut reported, "c"));
+        assert!(reported.is_empty());
+        assert!(!caught_up(&mut reported, "a"), "a script moving it back");
+    }
 }

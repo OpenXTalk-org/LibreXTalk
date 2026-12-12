@@ -221,7 +221,10 @@ end returnInField
 on messageBoxRemember pLine
   put the uHistory of stack "Message Box" into tList
   put the number of lines of tList into n
-  if pLine is not empty and pLine is not line n of tList then
+  -- The last line run; none yet the first time, with no line 0 to read.
+  put empty into tLast
+  if n > 0 then put line n of tList into tLast
+  if pLine is not empty and pLine is not tLast then
     if tList is empty then
       put pLine into tList
     else

@@ -300,6 +300,12 @@ function downloadStack(name, standalone = false) {
 }
 globalThis.xtDownloadStack = downloadStack;
 
+// The dictionary's page, where this page carries it: the native IDE does
+// (`node tools/standalone.mjs --ide`), as it has no dictionary.html beside
+// it. Help > Dictionary shows it (IDE-1, STA-19); empty means "use
+// dictionary.html".
+globalThis.xtDictionaryPage = () => (typeof XT_DICTIONARY_TEXT === "string" ? XT_DICTIONARY_TEXT : "");
+
 function showStacks() {
   const list = $("stacks");
   list.replaceChildren();

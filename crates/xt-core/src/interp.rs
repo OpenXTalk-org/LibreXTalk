@@ -7782,12 +7782,18 @@ impl Interpreter {
     /// Bring a stack's window to the front, as a click on it does (WIN-5):
     /// it becomes `the topStack` and the current stack. The stack that was
     /// in front gets `suspendStack`, then this one `resumeStack`; their
-    /// handlers run on the next `run`.
+    /// handlers run on the next `run`. A stack that isn't open has no
+    /// window to bring forward, so nothing happens: a system window's
+    /// focus can arrive after its stack closed (STA-15), and must not open
+    /// the stack again.
     pub fn focus_stack(&mut self, reference: &str) -> Result<(), XtError> {
         if !self.can_take_events() {
             return Err(XtError::new("A script is still running"));
         }
         let stack = self.stack_ref(reference)?;
+        if !self.world.open.contains(&stack) {
+            return Ok(());
+        }
         let old = self.world.open.first().copied();
         if old == Some(stack) {
             return Ok(());

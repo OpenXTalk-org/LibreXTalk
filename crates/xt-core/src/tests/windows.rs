@@ -18,6 +18,9 @@ impl Host for Windowed {
     fn message(&mut self, text: &str) {
         self.0.message(text);
     }
+    fn warn(&mut self, w: &crate::Warning) {
+        self.0.warn(w);
+    }
     fn answer(&mut self, prompt: &str, buttons: &[String]) -> Pending<usize> {
         self.0.answer(prompt, buttons)
     }
@@ -350,6 +353,25 @@ go stack "Untitled"
     // Focusing the window already in front does nothing.
     interp.focus_stack("stack id 2").unwrap();
     assert_eq!(interp.run(&mut host).unwrap(), Status::Finished);
+}
+
+#[test]
+fn focusing_a_closed_stack_leaves_it_closed() {
+    // STA-15: a system window's focus can come after its stack closed.
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    interp
+        .run_source(
+            "create stack \"Two\"\nset the script of stack \"Two\" to \"on resumeStack; put resumed; end resumeStack\"\nclose stack \"Two\"",
+            &mut host,
+        )
+        .unwrap();
+    host.out.clear();
+    interp.focus_stack("stack id 2").unwrap();
+    assert_eq!(interp.run(&mut host).unwrap(), Status::Finished);
+    assert!(host.out.is_empty());
+    interp.run_source("put the openStacks", &mut host).unwrap();
+    assert_eq!(host.out.last().map(String::as_str), Some("Untitled"));
 }
 
 #[test]
@@ -803,6 +825,17 @@ put the long id of field \"Command\" of card 1 of stack \"Message Box\"",
         interp.run(host).unwrap();
     };
     type_line(&mut interp, &mut host, "get 1");
+    // The first line run has no line before it to compare with: no warning
+    // about reading line 0 of the empty memory.
+    assert!(
+        !host
+            .0
+            .warnings
+            .iter()
+            .any(|w| w.starts_with("messageBoxRemember")),
+        "{:?}",
+        host.0.warnings
+    );
     type_line(&mut interp, &mut host, "get 2");
     type_line(&mut interp, &mut host, "get 2");
     type_line(&mut interp, &mut host, "get 3");

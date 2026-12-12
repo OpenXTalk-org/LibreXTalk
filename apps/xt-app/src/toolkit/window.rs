@@ -136,8 +136,11 @@ pub fn run(html: String, mut events: impl Events + 'static) -> Result<(), String
         .map_err(|e| format!("can't open a window: {e}"))?;
 
     // A covered window's scripts keep their speed (TMR-6).
-    let mut builder =
-        WebViewBuilder::new().with_background_throttling(BackgroundThrottlingPolicy::Disabled);
+    // A click on a window that isn't in front reaches the page at once, not
+    // only bringing the window forward: one click presses a button.
+    let mut builder = WebViewBuilder::new()
+        .with_background_throttling(BackgroundThrottlingPolicy::Disabled)
+        .with_accept_first_mouse(true);
     // XT_APP_DEBUG=1 also passes the page's script errors here, for
     // checking a build where no browser console is at hand.
     if debug {
@@ -230,7 +233,13 @@ pub fn run(html: String, mut events: impl Events + 'static) -> Result<(), String
                 match event {
                     WindowEvent::CloseRequested => events.stack_window_close_asked(seq, &page),
                     WindowEvent::Moved(_) | WindowEvent::Resized(_) => {
-                        if let Some(content) = super::children::moved(children, window_id) {
+                        let content = super::children::moved(children, window_id);
+                        // XT_APP_DEBUG=1: what the person's moves tell the
+                        // page, and which the app keeps to itself.
+                        if debug {
+                            eprintln!("xt-app: window {seq} moved, told: {content:?}");
+                        }
+                        if let Some(content) = content {
                             events.stack_window_moved(seq, &content, &page);
                         }
                     }

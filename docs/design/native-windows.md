@@ -1,7 +1,7 @@
 # One native window per stack (design)
 
 Status: **decided, 2026-12-11** (maintainer: "this could serve as a baseline 'native' deploy for apps, then we will do the native UI Toolkit APIs later and we can still test syntax this way").
-Steps 1 to 3 are built, step 3's window kinds on macOS only (section 6); the rest is not.
+Steps 1 to 4 are built, step 3's window kinds on macOS only (section 6); step 5 is not.
 
 ## 1. The decision
 
@@ -76,5 +76,20 @@ Everything else (the engine, the drawing, the message path) is the same code.
    A standalone puts its own stack in a system window too, hides the engine's window, and quits when its last stack closes; the development page hides its stand-in screen and keeps its window as the Console.
    Elsewhere (Windows, Linux) `wry` still makes the windows and the page moves them, as in step 2.
    Tested: the page in Chrome standing in for the app (`web/browser.test.mjs`), the requests in `apps/xt-app` tests; by hand on macOS: see the pull request.
-4. **The development environment in windows** (STA-19).
+4. **The development environment in windows (STA-19), built 2026-12-11:**
+   the IDE's stacks (the Tools palette, the Message Box, the Dictionary, a person's stacks) each have a system window, the palettes at the palette level; the development page's own window stays as the Console, with the stack files.
+   `node tools/standalone.mjs --ide` builds the IDE itself as a native app (`libreXTalk.app` on macOS, id `org.librextalk.ide`): the development page as one file, with the dictionary's page carried inside, since the app has no `dictionary.html` beside it; Help > Dictionary shows that copy as the browser part's `htmlText` (IDE-1), and links to places in a page given as `htmlText` scroll there instead of leaving the part blank (PRT-15).
+   Found and fixed by trying it: a system window's focus can be reported after its stack closed, and it opened the stack again (the first stack and the Tour's windows took turns at startup); the engine's `focus_stack` now leaves a closed stack closed, and the page ignores a window it no longer keeps (STA-15).
+   Text is measured (MSR-1) in a hidden card that is still laid out while the page's own screen isn't shown, so the Tools palette's columns fit their labels.
+   Tested: the startup, measuring with the screen hidden, and in-page links in Chrome (`web/browser.test.mjs`); the carried dictionary in `web/test.mjs`; the closed stack in `crates/xt-core/src/tests/windows.rs`; by hand on macOS: the Dictionary, its links, the Tools palette's layout, the Message Box.
+   Found by the maintainer trying it (2026-12-12: "every button ... takes two clicks", "the geometry management doesn't work well", "the stack windows are always resizable"), and fixed on macOS:
+   a click on a window that isn't in front presses what it is on, not only bringing the window forward (`with_accept_first_mouse`, as on Mac palettes);
+   the page sends each window's `resizable` and its `minWidth`, `minHeight`, `maxWidth`, and `maxHeight` (WIN-20), and the app sets them, so the system's own resize stops at the stack's limits;
+   the real cause of the two clicks was the page's: a press in a stack's own window listened for its release on the engine page's window, where it never came, so when bringing the window forward redrew the button (and the browser sent no click) no `mouseUp` was sent, and drawing a control with a tool, moving one, or dragging a selection box never ended; the release is now heard on the window pressed in;
+   the system moves a window at once but sizes it a moment later, so placing a window for a script was reported back as a move with the old size, which set the stack back to it: the app's own moves on the way to a place aren't reported (half a second at most);
+   during a drag the app remembers the places and sizes it reported and doesn't set the window back to one when the page answers late, which pulled the window against the drag, and the page gives the engine only the latest move or resize waiting, so the stack's geometry (GEO-1) runs once per step it can keep up with.
+   Checked by hand on macOS: one click on a button in a window behind runs its `mouseUp`; one click chooses a tool in the Tools palette and one drag draws the control; a script's new rect for a stack stays.
+   The Tour is not resizable; the Message Box and the Dictionary follow a resize with their geometry, and the Tools palette reflows its columns (maintainer, 2026-12-12: "message box, Tools and Dictionary should have geometry so the contents adjust when resized"); the app measures a stack's window by its web view, as the view tao measures stays at its first size once wry puts its own in the window's place (so no resize by hand was heard before; checked by hand on macOS 2026-12-12 with the Message Box, the Dictionary, and the Tools palette); while the app places a window it ignores only the system's in-between states, so a drag on a window that resizes itself, the Tools palette, isn't lost.
+   The Tools palette's window corner stays at its resize triangle: it fits itself back to its tools after every resize, the page tells the app again when a stack puts its size back, and a stack's effective rect in such a window has the app's title bar (WIN-16).
+   Still open: a click on a field in a window that isn't in front brings the window forward but doesn't put the text cursor in the field; the app's Edit menu has only Undo and Redo, so Cmd+A (and likely Cut, Copy, Paste) doesn't reach a field.
 5. **Windows and Linux,** checked in CI.

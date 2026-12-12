@@ -35,6 +35,7 @@ Property and message names below are proposals, written to match what OpenXTalk 
   It can reach xTalk only through the handlers named in `javaScriptHandlers`, and the stack reaches it only through `do ... in browser` and its properties.
   Loading a URL is network access, so it goes through the same permission layer as `url` (5.13).
   A page set through `htmlText` gets a unique origin, never the stack's.
+  **PRT-15 (2026-12-11):** a link to a place in such a page (`#name`) scrolls there; left to the browser it would load the surrounding page's address, as a page given as text has none of its own, and leave the part blank.
 - Backends: the HTML5 backend uses a sandboxed `<iframe>` (`srcdoc` for `htmlText`, `src` for `url`, `sandbox` to keep it separate, `postMessage` for the bridge); native backends use the system web view (WKWebView on macOS and iOS, WebView2 on Windows, WebKitGTK on Linux).
   Embedding a whole browser engine (for example CEF) is possible but heavy; check licenses first.
 - **Browser limits:** a page from another site cannot be read from the hosting page (the same-origin rule), so in the HTML5 backend `htmlText` of a remote page reads as empty unless that site's CORS headers let the host fetch it, and `do ... as javascript in control` works for pages given through `htmlText`, from the same site, or from another site that allows it (see "JavaScript" above).
