@@ -3132,3 +3132,160 @@ end try
 "#;
     assert_eq!(run(script), vec!["refused"]);
 }
+
+#[test]
+fn a_stack_lists_its_cards_names_and_ids() {
+    // OBJ-46: in card order, one a line; an unnamed card's short name is
+    // "card id N". A background lists the cards it is on. Neither can be set.
+    let out = run(r#"
+create stack "S"
+go stack "S"
+set the name of card 1 to "One"
+create card
+create background "Bg"
+create card "Three"
+put the cardNames of this stack
+put the number of lines of the cardIDs of this stack && (line 1 of the cardIDs of this stack is the short id of card 1)
+put the cardNames of background "Bg"
+try
+  set the cardNames of this stack to "x"
+catch tError
+  put tError
+end try
+"#);
+    assert_eq!(
+        out[0],
+        format!(
+            "One\ncard id {}\nThree",
+            out[0]
+                .lines()
+                .nth(1)
+                .unwrap_or("")
+                .trim_start_matches("card id ")
+        )
+    );
+    assert_eq!(out[1], "3 true");
+    assert!(out[2].ends_with("Three"), "{out:?}");
+    assert_eq!(out[3], "The cardnames of an object can't be changed");
+}
+
+#[test]
+fn buttons_and_fields_have_openxtalks_control_properties() {
+    // Defaults as OXT-Beyond gives them (observed 2026-12-12): FOC-1,
+    // FOC-2, BTN-9 to BTN-14, FLP-1 to FLP-5; lockLoc and mark are short
+    // forms (PRP-8).
+    let out = run(r#"
+create stack "S"
+go stack "S"
+create button "B"
+create field "F"
+create graphic "G"
+create image "I"
+put the traversalOn of button "B" && the traversalOn of field "F" && the traversalOn of graphic "G" && the traversalOn of image "I"
+put the showFocusBorder of button "B" && the family of button "B" && the menuLines of button "B" && the autoArm of button "B" && the armBorder of button "B"
+put the scrollbarWidth of field "F" && the showLines of field "F" && the autoTab of field "F" && the textDirection of field "F" && the dontSearch of field "F"
+set the lockLoc of button "B" to true
+put the lockLocation of button "B"
+set the mark of this card to true
+put the marked of this card
+"#);
+    assert_eq!(
+        out,
+        [
+            "true true false false",
+            "true 0 5 false true",
+            "20 false false auto false",
+            "true",
+            "true"
+        ]
+    );
+}
+
+#[test]
+fn a_button_shows_its_icon_once_it_has_one() {
+    // BTN-9: showIcon follows the icon until a script sets it.
+    let out = run(r#"
+create stack "S"
+go stack "S"
+create button "B"
+put the showIcon of button "B"
+set the icon of button "B" to 1
+put the showIcon of button "B"
+set the showIcon of button "B" to false
+put the showIcon of button "B"
+"#);
+    assert_eq!(out, ["false", "true", "false"]);
+}
+
+#[test]
+fn buttons_of_one_family_act_as_a_set() {
+    // BTN-11: setting one's hilite on turns the others' off, as in
+    // OXT-Beyond (observed 2026-12-12); a button of another family, or of
+    // none, is left alone. A click on one hilites it.
+    let out = run(r#"
+create stack "S"
+go stack "S"
+create button "A"
+set the family of button "A" to 1
+set the rect of button "A" to 10,10,60,30
+create button "B"
+set the family of button "B" to 1
+set the rect of button "B" to 10,40,60,60
+create button "C"
+set the family of button "C" to 2
+set the rect of button "C" to 100,10,150,30
+create button "D"
+set the rect of button "D" to 100,40,150,60
+set the hilite of button "C" to true
+set the hilite of button "D" to true
+set the hilite of button "A" to true
+put the hilite of button "A" && the hilite of button "B" && the hilite of button "C" && the hilite of button "D"
+set the hilite of button "B" to true
+put the hilite of button "A" && the hilite of button "B"
+click at the loc of button "A"
+put the hilite of button "A" && the hilite of button "B"
+"#);
+    assert_eq!(out, ["true false true true", "false true", "true false"]);
+}
+
+#[test]
+fn find_leaves_out_fields_that_say_so() {
+    // FLP-5: find skips a field whose dontSearch is true, unless it names it.
+    let out = run(r#"
+create stack "S"
+go stack "S"
+create field "Secret"
+put "needle" into field "Secret"
+set the dontSearch of field "Secret" to true
+create card
+create field "Open"
+put "needle" into field "Open"
+go card 1
+find "needle"
+put the short name of field (word 2 of the foundField) of this card
+go card 1
+find "needle" in field "Secret"
+put the number of this card
+"#);
+    assert_eq!(out, ["Open", "1"]);
+}
+
+#[test]
+fn a_script_can_ask_what_control_is_at_a_point_and_which_stack_was_clicked() {
+    // EVT-15: controlAtLoc gives "control N", N its layer among the card's
+    // controls, or empty; EVT-14: the clickStack is the long name of the
+    // stack last clicked in, empty before any click.
+    let out = run(r#"
+create stack "S"
+go stack "S"
+put "[" & the clickStack & "]"
+create button "A"
+set the rect of button "A" to 10,10,60,30
+create field "F"
+set the rect of field "F" to 100,100,200,200
+put controlAtLoc("20,20") && the short name of controlAtLoc("150,150") & "|" & controlAtLoc("300,300") & "|"
+click at 20,20
+put the clickStack
+"#);
+    assert_eq!(out, ["[]", "control 1 F||", "stack \"S\""]);
+}

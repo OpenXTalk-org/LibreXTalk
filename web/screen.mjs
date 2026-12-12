@@ -12,7 +12,7 @@ import { XtEngine } from "../crates/xt-wasm/js/xt.mjs";
 import { BrowserHost } from "./host.mjs";
 import { KEPT_FOLDERS } from "./library.mjs";
 import { canListFonts, detectFonts, listFonts, mayListFonts } from "./fonts.mjs";
-import { cssColor, describeWindows, findShortcut, forgetScrolls, renderScreen, measurePart, runInBrowserPart, renderMenubar } from "./backend.mjs";
+import { cssColor, describeWindows, findAccelButton, findShortcut, forgetScrolls, renderScreen, measurePart, runInBrowserPart, renderMenubar } from "./backend.mjs";
 import { NativeApp } from "./native.mjs";
 import { after } from "./timer.mjs";
 
@@ -1018,7 +1018,12 @@ export class Screen {
           await this.host.sendEvent(ref, message, args);
           return this.host.eventPassed();
         }),
-      set: (ref, name, value) => {
+      // With `show`, in the queue, which draws the change after it: a
+      // click's hilite must show even when no script hears the click
+      // (EVT-12 skips the send, and the redraw with it). Text typed into a
+      // field is set at once, without a redraw.
+      set: (ref, name, value, show = false) => {
+        if (show) return this.enqueue(() => this.host.setProperty(ref, name, value));
         try {
           this.host.setProperty(ref, name, value);
         } catch (e) {
@@ -1101,6 +1106,19 @@ export class Screen {
    * item's letter, chooses it from the front window's menubar.
    */
   #menuShortcut(e) {
+    // BTN-12: a button's own key clicks it, in the window the key is in,
+    // before any menu's shortcut.
+    if (this.host && !e.repeat && !(this.ignoreKeysFrom && e.target === this.ignoreKeysFrom)) {
+      const doc = e.target?.ownerDocument ?? document;
+      const typing = e.target.closest?.("textarea, input, [contenteditable]");
+      const card = e.target.closest?.(".xt-card") ?? doc.querySelector(".xt-top .xt-card");
+      const button = card && !(typing && !(e.metaKey || e.ctrlKey)) ? findAccelButton(card, e) : null;
+      if (button) {
+        e.preventDefault();
+        button.click();
+        return;
+      }
+    }
     // The system's own menus have their shortcuts (STA-6).
     if (!this.host || this.native?.menus || e.altKey || !(e.metaKey || e.ctrlKey)) return;
     if (this.ignoreKeysFrom && e.target === this.ignoreKeysFrom) return;

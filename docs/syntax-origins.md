@@ -1,0 +1,67 @@
+# Where xTalk words come from
+
+Where each word of the dialect came from, what it does, and where libreXTalk stands with it (maintainer, 2026-12-12).
+The dictionary (`docs/dictionary/`) is the full reference for the words we have; this list also holds the ones we don't have yet, and says which dialect and version each first appeared in, as far as our sources show.
+Add or update a row whenever a word is checked against a dialect, added, or found missing; the sources are in `CLEANROOM.md`.
+
+**Status:** *built* (in libreXTalk, with a dictionary entry), *planned* (to build), *stored* (kept and read back, not acted on yet), *not planned* (with the reason).
+
+**Sources, by short name:**
+- **HC 1.0**: HyperCard 1.0, the 1987 User's Guide and 1987-88 books (the dialect's base level).
+- **HC 2.2**: Apple, *HyperCard Script Language Guide*, 1993.
+- **HC 2.3**: Beekman, *HyperCard 2.3 in a Hurry*, 1996 (a tutorial, not a full reference).
+- **HC 2.4**: *HyperTalk Reference 2.4*, also for 2.4.1, a bug-fix release. Nothing yet for 2.3.5.
+- **OXT**: OpenXTalk, as OXT-Beyond's dictionary documents it or as observed in OXT-Beyond (dated).
+- **LC**: LiveCode, from its documentation. **MC**: MetaCard.
+
+## Mouse and click
+
+| Word | First seen in | What it does | libreXTalk | Rule |
+|---|---|---|---|---|
+| `clickH`, `clickV`, `clickLoc` | HC 1.0; HC 2.2, HC 2.4 | Where the last click was | built | EVT-2 |
+| `clickChunk`, `clickLine`, `clickText` | HC 2.x; LC, OXT | Where in a field's text the last click was | built | EVT-5 |
+| `clickField` | LC, OXT; not in HC 2.2 to 2.4 | The field last clicked | built | EVT-5 |
+| `mouseEnter`, `mouseLeave` | HC 1.0; HC 2.2 to 2.4 | Sent as the pointer comes onto and leaves a part; with `the target`, HyperCard's way to know what is under the pointer | built | EVT-3 |
+| `mouseWithin` | HC 1.0; HC 2.2 to 2.4 | Sent again and again while the pointer is over a part | planned (sent only to scripts that handle it, without flooding) | |
+| `mouseControl`, `mouseStack` | MC, LC, OXT; not in HC 2.2, 2.3, 2.4 | The control or stack under the pointer | built | EVT-4 |
+| `clickStack` | MC, LC, OXT; not in HC 2.2 to 2.4 | The long name of the stack last clicked in | built | EVT-14 |
+| `controlAtLoc(point)` | LC 6.0, OXT; not in HC | The control at a point on the card, as `control N` | built | EVT-15 |
+| `controlAtScreenLoc(point)` | LC 6.0, OXT | The same at a point on the screen | planned | |
+| `clickControl`, `clickObject`, `cardImage` | in no dialect we have checked (OXT, HC 2.2 to 2.4) | — | not planned: use `controlAtLoc(the clickLoc)`, `the target`, or `export snapshot` | |
+
+## Cards and stacks
+
+| Word | First seen in | What it does | libreXTalk | Rule |
+|---|---|---|---|---|
+| `the currentCard` | LC, OXT | The short name of the card a stack shows | built | OBJ-41 |
+| `the cardNames`, `the cardIDs` | MC, LC, OXT; not in HC 2.2 to 2.4 | A stack's cards (or a background's), one a line | built | OBJ-46 |
+| `mark` (of a card) | HC 2.x, OXT | `marked` | built, as a synonym | PRP-8 |
+
+## Controls (gaps found 2026-12-12)
+
+From `the properties` of a new control of each kind in OXT-Beyond, less what libreXTalk already has.
+
+| Word | First seen in | What it does | libreXTalk | Rule |
+|---|---|---|---|---|
+| `lockLoc` | HC 2.x, OXT | `lockLocation` | built, as a synonym | PRP-8 |
+| `traversalOn` | MC, LC, OXT; not in HC 2.2 to 2.4 | Whether Tab stops at a control | built | FOC-1 |
+| `showFocusBorder` | LC, OXT | A ring while it has the focus | built | FOC-2 |
+| `showIcon`, `hoverIcon` | LC, OXT (`showIcon` from HC 2.x) | Whether the icon shows; the icon under the pointer | built | BTN-9 |
+| `iconGravity` | LC, OXT | Where the icon sits against the label | built (top, bottom, left, right) | BTN-10 |
+| `family` | HC 2.x; LC, OXT | Buttons that act as one set | built | BTN-11 |
+| `accelKey`, `accelMods`, `accelText` | MC, LC, OXT | A key that clicks a button | built (`accelText` stored) | BTN-12 |
+| `menuLines` | MC, LC, OXT | Items a menu shows before it scrolls | built | BTN-13 |
+| `armed`, `autoArm`, `armBorder`, `armFill` | MC, LC, OXT | A menu item's armed look | built | BTN-14 |
+| `scrollbarWidth` | MC, LC, OXT | A field's scrollbar thickness | built (fields; groups planned) | FLP-1 |
+| `showLines` | HC 2.x; LC, OXT | A line under each line of text | built | FLP-2 |
+| `autoTab` | HC 2.x; LC, OXT | Return on the last line goes to the next field | built | FLP-3 |
+| `textDirection` | LC, OXT | Which way text runs | built | FLP-4 |
+| `dontSearch` | HC 2.x; LC, OXT | `find` leaves the field out | built (fields; cards and groups planned) | FLP-5 |
+| `labelWidth`, `titleWidth`, `menuName`, `menuMouseButton`, `showHilite`, `hiliteBorder`, `hiliteFill` | MC, LC, OXT | More of a button's look and menus | planned | |
+| `firstIndent`, `cursorMovement`, `threeDHilite`, `autoTab` in a scrolling field | LC, OXT | More of a field's text | planned | |
+| `radioBehavior`, `hilitedButton`, `tabGroupBehavior`, `clipsToRect`, `boundingRect`, `unboundedHScroll`, `unboundedVScroll` | LC, OXT | Groups | planned | |
+| `lineInc`, `pageInc`, `thumbSize`, `showValue` | MC, LC, OXT | Scrollbar controls | planned | |
+| `startTime`, `endTime`, `playSelection`, `showSelection`, `showBadge` | LC, OXT | Players | planned | |
+| link colors, `fullscreen`, `fullscreenMode`, `systemWindow`, `windowShape`, `liveResizing`, `destroyStack`, `destroyWindow`, `stackFiles`, `cantAbort` | MC, LC, OXT | Stacks | planned | |
+| the eight patterns, `ink`, `blendLevel`, `dropShadow`, `innerShadow`, `outerGlow`, `innerGlow`, `colorOverlay`, `capStyle`, `joinStyle`, `miterLimit`, image animation, `hotSpot`, `centerRect` | MC, LC, OXT (patterns from HC) | Appearance | planned | |
+| `altId`, `layerMode`, `alwaysBuffer`, `dontDither`, `constantMask`, `metal`, `externals`, `dynamicPaths`, `formatForPrinting`, `windowManagerPlace` | MC, LC, OXT | Rarely needed | not planned yet | |

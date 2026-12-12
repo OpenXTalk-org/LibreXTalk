@@ -3,7 +3,7 @@ name: lockLocation
 type: property
 layer: object model
 status: built
-synonyms:
+synonyms: lockLoc
 rules: EDM-8
 compat: LiveCode
 platforms: all

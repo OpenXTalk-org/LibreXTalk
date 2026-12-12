@@ -6222,6 +6222,7 @@ impl Parser {
                 | "screenmouseloc"
                 | "mousecontrol"
                 | "mousestack"
+                | "clickstack"
                 | "mouseclick"
                 | "clickline"
                 | "clicktext"
@@ -6568,6 +6569,7 @@ pub(crate) const CALL_FORMS: &[&str] = &[
     "screenmouseloc",
     "mousecontrol",
     "mousestack",
+    "clickstack",
     "mouseclick",
     "clickline",
     "clicktext",

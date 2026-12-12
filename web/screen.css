@@ -175,6 +175,11 @@ button:disabled { opacity: .5; cursor: default; }
 .xt-handle-s { left: 50%; top: 100%; cursor: ns-resize; }
 .xt-handle-sw { left: 0; top: 100%; cursor: nesw-resize; }
 .xt-handle-w { left: 0; top: 50%; cursor: ew-resize; }
+/* EVT-13: a click or drag on the card selects no text of it, as on a
+   picture; only fields hold text to select. */
+.xt-card { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.xt-card .xt-field { user-select: text; -webkit-user-select: text; }
+.xt-card img { -webkit-user-drag: none; }
 .xt-editing { user-select: none; -webkit-user-select: none; cursor: default; }
 /* Drawing a new control with an object tool (TL-3). */
 .xt-creating { user-select: none; -webkit-user-select: none; cursor: crosshair; }
@@ -254,6 +259,30 @@ dialog .actions.stacked.default-last { flex-direction: column-reverse; }
   gap: 2px; padding: 2px; overflow: hidden; }
 .xt-icon { min-height: 0; max-width: 100%; flex: 0 1 auto; object-fit: contain; pointer-events: none; }
 .xt-icon-armed { display: none; }
+/* BTN-9: the hover icon instead of the plain one while the pointer is over it. */
+.xt-icon-hover { display: none; }
+.xt-has-hover:hover:not(:active) .xt-icon-hover { display: block; }
+.xt-has-hover:hover:not(:active) .xt-icon-main { display: none; }
+/* BTN-10: where the icon sits against the label. */
+.xt-button.xt-has-icon.xt-icon-left { flex-direction: row; gap: 4px; }
+.xt-button.xt-has-icon.xt-icon-right { flex-direction: row-reverse; gap: 4px; }
+.xt-button.xt-has-icon.xt-icon-bottom { flex-direction: column-reverse; }
+/* BTN-14: a menu item's armed look: a fill, a border, or both. */
+.xt-armed.xt-arm-fill, .xt-autoarm.xt-arm-fill:hover { background: Highlight; color: HighlightText; }
+.xt-armed:not(.xt-arm-noborder), .xt-autoarm:hover:not(.xt-arm-noborder) { outline: 1px solid currentColor; outline-offset: -1px; }
+/* FOC-2: no focus ring. */
+.xt-no-focus-ring:focus, .xt-no-focus-ring:focus-within, .xt-no-focus-ring *:focus { outline: none; box-shadow: none; }
+/* FLP-2: a line under each line of text, moving with the text. */
+.xt-field.xt-showlines {
+  background-image: repeating-linear-gradient(to bottom, transparent 0 calc(var(--xt-line-h) - 1px), var(--xt-grid, #c4c4ca) calc(var(--xt-line-h) - 1px) var(--xt-line-h));
+  background-attachment: local; background-origin: content-box; background-clip: content-box;
+}
+/* FLP-1: scrollbars this thick, drawn by the page in the theme's colors
+   (a browser's own can't be sized). */
+.xt-sbw::-webkit-scrollbar { width: var(--xt-sbw); height: var(--xt-sbw); }
+.xt-sbw::-webkit-scrollbar-track { background: color-mix(in srgb, currentColor 8%, transparent); }
+.xt-sbw::-webkit-scrollbar-thumb { background: color-mix(in srgb, currentColor 35%, transparent); border-radius: calc(var(--xt-sbw) / 2); border: 3px solid transparent; background-clip: padding-box; }
+.xt-sbw::-webkit-scrollbar-corner { background: transparent; }
 .xt-has-armed:active .xt-icon-armed { display: block; }
 .xt-has-armed:active .xt-icon-main { display: none; }
 /* A graphic drawn as SVG (GRC-1): the shape may reach past its box by half

@@ -1,0 +1,44 @@
+---
+name: accelKey
+type: property
+layer: object model, backend
+status: built
+synonyms: accelMods, accelText
+rules: BTN-12
+compat: LiveCode, OpenXTalk
+platforms: all
+---
+
+# accelKey
+
+A key that clicks a button; `accelMods` are the modifier keys it needs, and `accelText` is text to show for it. Applies to: buttons.
+
+## Syntax
+
+```syntax
+set the accelKey of <object> to <value>
+get the accelKey of <object>
+```
+
+## Description
+
+Pressing the key with exactly the modifiers in `accelMods` (by commas: `command`, `control`, `option` or `alt`, `shift`; Command is Control off a Mac, as for menu shortcuts) clicks the button in the front window, before any menu's shortcut. Without modifiers it isn't taken while you type in a field. `accelText` is only kept, for a script to show.
+
+## Examples
+
+```xtalk
+create stack "Try accelKey"
+go stack "Try accelKey"
+create button "One"
+set the accelKey of button "One" to "k"
+set the accelMods of button "One" to "command"
+put the accelKey of button "One" && the accelMods of button "One"
+```
+
+```output
+k command
+```
+
+## Related
+
+[`commandChar`](commandChar.property.md)

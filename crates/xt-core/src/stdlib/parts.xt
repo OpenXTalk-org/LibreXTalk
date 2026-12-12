@@ -53,6 +53,10 @@ end part
 
 -- A group whose backgroundBehavior is true (OBJ-33).
 part background plural backgrounds, bkgnds, bgs synonyms bkgnd, bg
+  -- Whether Tab stops at it (FOC-1), and whether it shows a ring while it
+  -- has the focus (FOC-2), as in OpenXTalk.
+  property traversalOn default true type boolean
+  property showFocusBorder default true type boolean
   property rect default "0,0,100,100"
   property visible default true type boolean
   property toolTip default ""
@@ -73,6 +77,10 @@ part card plural cards, cds synonyms cd
 end part
 
 part group plural groups, grps synonyms grp
+  -- Whether Tab stops at it (FOC-1), and whether it shows a ring while it
+  -- has the focus (FOC-2), as in OpenXTalk.
+  property traversalOn default true type boolean
+  property showFocusBorder default true type boolean
   property rect default "0,0,100,100"
   property visible default true type boolean
   -- Shown when the pointer rests on it (TIP-1).
@@ -82,6 +90,10 @@ part group plural groups, grps synonyms grp
 end part
 
 part button plural buttons, btns synonyms btn
+  -- Whether Tab stops at it (FOC-1), and whether it shows a ring while it
+  -- has the focus (FOC-2), as in OpenXTalk.
+  property traversalOn default true type boolean
+  property showFocusBorder default true type boolean
   property rect default "0,0,100,24"
   property visible default true type boolean
   -- Shown when the pointer rests on it (TIP-1).
@@ -110,9 +122,34 @@ part button plural buttons, btns synonyms btn
   property hiliteIcon default 0
   property disabledIcon default 0
   property visitedIcon default 0
+  -- Shown instead while the pointer is over it (BTN-9); where the icon
+  -- sits against the label: empty (above it), left, right, top, bottom,
+  -- or center (BTN-10). showIcon is worked out from the icon until set.
+  property hoverIcon default 0
+  property iconGravity default ""
+  -- Buttons with the same family number act as one set (BTN-11): turning
+  -- one's hilite on turns the others' off.
+  property family default 0 type integer
+  -- A key that clicks it (BTN-12): the key, the modifiers needed (command,
+  -- control, option, shift, by commas), and text to show for it.
+  property accelKey default ""
+  property accelMods default ""
+  property accelText default ""
+  -- How many items a menu shows before it scrolls (BTN-13).
+  property menuLines default 5 type integer
+  -- A menu item's look (BTN-14): armed while the pointer is over it when
+  -- autoArm is true; armed shows a fill if armFill, a border if armBorder.
+  property autoArm default false type boolean
+  property armed default false type boolean
+  property armBorder default true type boolean
+  property armFill default false type boolean
 end part
 
 part field plural fields, flds synonyms fld
+  -- Whether Tab stops at it (FOC-1), and whether it shows a ring while it
+  -- has the focus (FOC-2), as in OpenXTalk.
+  property traversalOn default true type boolean
+  property showFocusBorder default true type boolean
   property rect default "0,0,200,100"
   property visible default true type boolean
   -- Shown when the pointer rests on it (TIP-1).
@@ -157,9 +194,23 @@ part field plural fields, flds synonyms fld
   -- MediaTalk's rowHeight.
   property fixedLineHeight default true type boolean
   property textHeight default ""
+  -- How thick its scrollbars are, in pixels (FLP-1), as in OpenXTalk.
+  property scrollbarWidth default 20 type integer
+  -- A line under each line of text (FLP-2), as a ruled page.
+  property showLines default false type boolean
+  -- Return on the last line goes to the next field (FLP-3).
+  property autoTab default false type boolean
+  -- Which way its text runs (FLP-4): auto, ltr, or rtl.
+  property textDirection default "auto"
+  -- Left out by find (FLP-5).
+  property dontSearch default false type boolean
 end part
 
 part scrollbar plural scrollbars, sbs synonyms sb
+  -- Whether Tab stops at it (FOC-1), and whether it shows a ring while it
+  -- has the focus (FOC-2), as in OpenXTalk.
+  property traversalOn default true type boolean
+  property showFocusBorder default true type boolean
   property rect default "0,0,16,100"
   property visible default true type boolean
   -- Shown when the pointer rests on it (TIP-1).
@@ -174,6 +225,10 @@ part scrollbar plural scrollbars, sbs synonyms sb
 end part
 
 part image plural images, imgs synonyms img
+  -- Whether Tab stops at it (FOC-1), and whether it shows a ring while it
+  -- has the focus (FOC-2), as in OpenXTalk.
+  property traversalOn default false type boolean
+  property showFocusBorder default true type boolean
   property rect default "0,0,100,100"
   property visible default true type boolean
   -- Shown when the pointer rests on it (TIP-1).
@@ -198,6 +253,10 @@ part image plural images, imgs synonyms img
 end part
 
 part graphic plural graphics, grcs synonyms grc
+  -- Whether Tab stops at it (FOC-1), and whether it shows a ring while it
+  -- has the focus (FOC-2), as in OpenXTalk.
+  property traversalOn default false type boolean
+  property showFocusBorder default true type boolean
   property rect default "0,0,100,100"
   property visible default true type boolean
   -- Shown when the pointer rests on it (TIP-1).
@@ -267,6 +326,10 @@ end part
 -- remembered from LiveCode; to check against OXT's documentation.
 
 part player extends part
+  -- Whether Tab stops at it (FOC-1), and whether it shows a ring while it
+  -- has the focus (FOC-2), as in OpenXTalk.
+  property traversalOn default true type boolean
+  property showFocusBorder default true type boolean
   -- Its filename (a property every object has) is the path or web
   -- address to play; the media is not stored in the stack.
   -- start player and stop player set this, and send playStarted and

@@ -1182,6 +1182,72 @@ put a && b && c && h`);
   assert.ok(h > 20 && h < 50, `one line at 24: ${say}`);
 });
 
+test("the card's surface selects no text, and a click on it is the card's", { skip }, async () => {
+  // EVT-13: dragging over the card selects nothing but a field's text; a
+  // click on anything of the card's that isn't a part reaches the card.
+  const page = await pageWith(`create button "B"
+create field "F"
+set the script of this card to "on mouseUp" & return & "put the name of the target" & return & "end mouseUp"
+put "set up"`);
+  await waitForMessage(page, "set up");
+  const style = (sel) => `getComputedStyle(document.querySelector(${JSON.stringify(sel)})).userSelect`;
+  assert.equal(await page.eval(style(".xt-top .xt-card")), "none");
+  assert.equal(await page.eval(style(".xt-top .xt-button")), "none");
+  assert.equal(await page.eval(style(".xt-top .xt-field")), "text");
+  await page.eval(`(() => {
+    const extra = document.createElement("div");
+    document.querySelector(".xt-top .xt-card").append(extra);
+    extra.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  })()`);
+  await page.waitFor(`xtUi.puts.some((m) => m.startsWith("card id"))`, { what: "the card's mouseUp" });
+  // A card never takes the keyboard focus (no traversalOn, as in OXT).
+  assert.equal(await page.eval(`document.querySelector(".xt-top .xt-card").tabIndex`), -1);
+});
+
+test("the page honors buttons' and fields' control properties", { skip }, async () => {
+  // FOC-1, FOC-2, BTN-11, BTN-12, FLP-2, FLP-4, FLP-1, FLP-3.
+  const page = await pageWith(`create button "Skip"
+set the traversalOn of button "Skip" to false
+set the showFocusBorder of button "Skip" to false
+create button "A"
+set the rect of button "A" to 10,40,80,60
+set the family of button "A" to 1
+create button "B"
+set the rect of button "B" to 10,70,80,90
+set the family of button "B" to 1
+set the hilite of button "B" to true
+create button "Key"
+set the rect of button "Key" to 100,40,180,60
+set the accelKey of button "Key" to "k"
+set the script of button "Key" to "on mouseUp" & return & "put " & quote & "key clicked" & quote & return & "end mouseUp"
+create field "Ruled"
+set the rect of field "Ruled" to 10,100,200,160
+set the showLines of field "Ruled" to true
+set the textDirection of field "Ruled" to "rtl"
+set the scrollbarWidth of field "Ruled" to 14
+set the autoTab of field "Ruled" to true
+put "one" into field "Ruled"
+create field "Next"
+set the rect of field "Next" to 10,170,200,200
+put "set up"`);
+  await waitForMessage(page, "set up");
+  const el = (name) => `document.querySelector('.xt-top [data-name="${name}"]')`;
+  assert.equal(await page.eval(`${el("Skip")}.tabIndex`), -1);
+  assert.equal(await page.eval(`${el("Skip")}.classList.contains("xt-no-focus-ring")`), true);
+  // A click on A hilites it; the engine turns B off.
+  await page.eval(`${el("A")}.click()`);
+  await page.waitFor(`${el("A")}?.classList.contains("xt-hilite") && !${el("B")}?.classList.contains("xt-hilite")`, { what: "A on, B off" });
+  // The k key clicks Key.
+  await page.eval(`document.dispatchEvent(new KeyboardEvent("keydown", { key: "k", bubbles: true }))`);
+  await waitForMessage(page, "key clicked");
+  const ruled = el("Ruled");
+  assert.equal(await page.eval(`${ruled}.classList.contains("xt-showlines") && ${ruled}.dir === "rtl"`), true);
+  assert.equal(await page.eval(`${ruled}.style.getPropertyValue("--xt-sbw")`), "14px");
+  // Return on its last line goes on to the next field.
+  await page.eval(`(() => { const f = ${ruled}; f.focus(); f.setSelectionRange(3, 3); f.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })); })()`);
+  assert.equal(await page.eval(`document.activeElement === ${el("Next")}`), true);
+});
+
 test("the page measures the room a control's text needs", { skip }, async () => {
   // MSR-1: what is drawn decides, so a longer text needs more.
   const page = await pageWith(`create button "B"

@@ -3,7 +3,7 @@ name: marked
 type: property
 layer: object model
 status: built
-synonyms:
+synonyms: mark
 rules: MRK-1
 compat: HyperCard, LiveCode
 platforms: all
