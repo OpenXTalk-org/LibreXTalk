@@ -283,7 +283,9 @@ pub fn moved(children: &Children, id: WindowId) -> Option<String> {
     let child = children.iter_mut().find(|c| c.window.id() == id)?;
     let scale = child.window.scale_factor();
     let at = child.window.inner_position().ok()?.to_logical::<f64>(scale);
-    let size = child.window.inner_size().to_logical::<f64>(scale);
+    // The web view's size, not tao's inner size: wry puts its own view in
+    // the window in place of tao's, which then never changes size.
+    let size = child.webview.bounds().ok()?.size.to_logical::<f64>(scale);
     let now = rounded([at.x, at.y, size.width, size.height]);
     if settling(&mut child.placing, &now, Instant::now()) {
         return None;

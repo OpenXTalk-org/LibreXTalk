@@ -233,7 +233,13 @@ pub fn run(html: String, mut events: impl Events + 'static) -> Result<(), String
                 match event {
                     WindowEvent::CloseRequested => events.stack_window_close_asked(seq, &page),
                     WindowEvent::Moved(_) | WindowEvent::Resized(_) => {
-                        if let Some(content) = super::children::moved(children, window_id) {
+                        let content = super::children::moved(children, window_id);
+                        // XT_APP_DEBUG=1: what the person's moves tell the
+                        // page, and which the app keeps to itself.
+                        if debug {
+                            eprintln!("xt-app: window {seq} moved, told: {content:?}");
+                        }
+                        if let Some(content) = content {
                             events.stack_window_moved(seq, &content, &page);
                         }
                     }
