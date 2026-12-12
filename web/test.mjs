@@ -544,6 +544,9 @@ test("the Menubar stack's menus open stacks and the Tools palette", async () => 
   await h.run(`close stack "Message Box"\n${isOpen}`);
   await h.run('close stack "Message Box"');
   await menu("Tools", "Message Box");
+  // MNU-24: the Edit menu's items, and Select All with the Pointer tool.
+  await h.run('put the text of button "Edit" of stack "Menubar"');
+  assert.equal(ui.out.pop(), "Undo\nRedo\n-\nCut/X\nCopy/C\nPaste/V\nClear\n-\nSelect All/A\nDeselect All");
   // IDE-4: File > Warn About Unsaved Stacks is checked while the warning
   // is on, and choosing it turns it off and on.
   let warns = true;

@@ -21,7 +21,28 @@ fn plain(label: &str) -> String {
     label.replace('&', "&&")
 }
 
-fn fill(submenu: &Submenu, items: &[Item]) -> muda::Result<()> {
+/// In a stack's Edit menu, the items the system does itself on a Mac
+/// (MNU-24): AppKit's own Cut, Copy, Paste, Delete (as Clear), and Select
+/// All, which act on whatever has the keyboard focus, a field in any
+/// window included, with the standard keys. Undo and Redo stay the stack's.
+#[cfg(target_os = "macos")]
+fn system_edit_item(label: &str) -> Option<PredefinedMenuItem> {
+    match label {
+        "Cut" => Some(PredefinedMenuItem::cut(None)),
+        "Copy" => Some(PredefinedMenuItem::copy(None)),
+        "Paste" => Some(PredefinedMenuItem::paste(None)),
+        "Clear" | "Delete" => Some(PredefinedMenuItem::delete(Some(label))),
+        "Select All" => Some(PredefinedMenuItem::select_all(None)),
+        _ => None,
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn system_edit_item(_: &str) -> Option<PredefinedMenuItem> {
+    None
+}
+
+fn fill(submenu: &Submenu, items: &[Item], edit: bool) -> muda::Result<()> {
     for item in items {
         let label = plain(&item.label);
         let id = item.id.as_str();
@@ -31,11 +52,14 @@ fn fill(submenu: &Submenu, items: &[Item]) -> muda::Result<()> {
             "" => None,
             key => format!("CmdOrCtrl+{key}").parse().ok(),
         };
+        let system = edit.then(|| system_edit_item(&item.label)).flatten();
         let made: Box<dyn IsMenuItem> = if item.separator {
             Box::new(PredefinedMenuItem::separator())
+        } else if let Some(system) = system {
+            Box::new(system)
         } else if !item.items.is_empty() {
             let inner = Submenu::new(label, item.enabled);
-            fill(&inner, &item.items)?;
+            fill(&inner, &item.items, false)?;
             Box::new(inner)
         } else if let Some(on) = item.checked {
             Box::new(CheckMenuItem::with_id(id, label, item.enabled, on, keys))
@@ -91,6 +115,8 @@ fn edit_menu() -> muda::Result<Submenu> {
         &PredefinedMenuItem::cut(None),
         &PredefinedMenuItem::copy(None),
         &PredefinedMenuItem::paste(None),
+        &PredefinedMenuItem::delete(Some("Clear")),
+        &PredefinedMenuItem::separator(),
         &PredefinedMenuItem::select_all(None),
     ])?;
     Ok(menu)
@@ -100,7 +126,11 @@ fn build(menus: &[Menu]) -> muda::Result<muda::Menu> {
     let bar = muda::Menu::new();
     for menu in menus {
         let submenu = Submenu::new(plain(&menu.title), menu.enabled);
-        fill(&submenu, &menu.items)?;
+        fill(
+            &submenu,
+            &menu.items,
+            plain(&menu.title).eq_ignore_ascii_case("Edit"),
+        )?;
         bar.append(&submenu)?;
     }
     #[cfg(target_os = "macos")]
@@ -143,5 +173,31 @@ impl MenuBar {
             self.shown = Some(bar);
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::system_edit_item;
+
+    #[test]
+    fn the_system_does_the_standard_edit_items_on_a_mac() {
+        // MNU-24: AppKit's own Cut, Copy, Paste, Clear, and Select All;
+        // Undo and the rest stay the stack's. Elsewhere none are taken.
+        let taken: Vec<bool> = [
+            "Cut",
+            "Copy",
+            "Paste",
+            "Clear",
+            "Delete",
+            "Select All",
+            "Undo",
+            "Deselect All",
+        ]
+        .iter()
+        .map(|label| system_edit_item(label).is_some())
+        .collect();
+        let mac = cfg!(target_os = "macos");
+        assert_eq!(taken, [mac, mac, mac, mac, mac, mac, false, false]);
     }
 }
