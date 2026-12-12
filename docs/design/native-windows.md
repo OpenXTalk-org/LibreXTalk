@@ -1,7 +1,7 @@
 # One native window per stack (design)
 
 Status: **decided, 2026-12-11** (maintainer: "this could serve as a baseline 'native' deploy for apps, then we will do the native UI Toolkit APIs later and we can still test syntax this way").
-Steps 1 and 2 are built (section 6); the rest is not.
+Steps 1 and 2 are built, and step 3 for modal windows and alerts (section 6); the rest is not.
 
 ## 1. The decision
 
@@ -48,6 +48,7 @@ Everything else (the engine, the drawing, the message path) is the same code.
 | STA-17 | A stack's mode maps to the system's window kinds and levels (WIN-28). |
 | STA-18 | In a standalone, the front stack's menubar is the system's menu bar (STA-6); while developing, the development environment's menus are, and a stack's own are drawn in its window. |
 | STA-19 | The development environment's stacks get their own windows too. |
+| STA-20 | Where the system has alerts (macOS), `answer` and `ask` are the system's app-modal alerts; elsewhere the page's dialog shows in the front stack's window. |
 
 ## 6. Steps
 
@@ -59,6 +60,12 @@ Everything else (the engine, the drawing, the message path) is the same code.
    The front system window is the topStack (STA-15); a move or resize the person makes is seen twice a second, once the window keeps still, and sent as `moveStack` or `resizeStack`; closing a window sends `closeStackRequest`, and a stack a script won't let close gets a new window (STA-16); a script that moves or resizes a stack moves its window, allowing for the system's frame.
    If the app won't open a window (or a browser blocks it), every stack is drawn in the page as before.
    Tested in Chrome, standing in for the app (`web/browser.test.mjs`, with Chrome's pop-up blocker off in `tools/cdp.mjs`).
-3. **Modes:** palettes, modal dialogs, and `answer` and `ask` (STA-17).
+3. **Modes (STA-17):**
+   **Built 2026-12-11:** a `modal` stack's window, or the window an `answer` or `ask` shows in, leaves the other stacks' windows inert (no clicks or keys) until it closes, and comes back to the front when another window does; the player's own stack waits too, but the development page's tools, editor, and console stay usable, so a stuck dialog can be looked into.
+   The page's dialogs show in the front stack's window, not in the first window behind it.
+   On macOS `answer` and `ask` are the system's alerts (STA-20, maintainer, 2026-12-11): `NSAlert`, app-modal, the first button the default as on the page, `ask` with a text field; the app answers the page's `alert` request, and if it can't, the page shows its own dialog.
+   Tested: the page side in Chrome (`web/browser.test.mjs`), the request in `web/test.mjs` and `apps/xt-app` tests, the alerts by hand on macOS.
+   **Not yet:** palettes and modal windows floating above the app's other windows.
+   That needs the app to make the windows itself (`NewWindowResponse::Create`, a `tao` window it keeps) instead of letting `wry` make them, so it can set their levels; a palette then floats while the app is in front and drops back when another program is, as Mac palettes do.
 4. **The development environment in windows** (STA-19).
 5. **Windows and Linux,** checked in CI.

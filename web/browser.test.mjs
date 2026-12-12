@@ -1367,6 +1367,61 @@ put "set up"`);
   assert.deepEqual(still, ["Main", "Message Box", "Untitled"], `open stacks: ${left}`);
 });
 
+test("in a native app, a modal stack and an answer dialog keep the other system windows waiting", { skip }, async () => {
+  // STA-17. As above, the page stands in for the app. A modal stack's
+  // window leaves the others inert until it closes; `answer` shows in the
+  // front stack's window, not in the page behind it, and the others wait
+  // for it too.
+  const url = autorunPage(`create stack "Main"
+set the rect of stack "Main" to 100,120,400,320
+go stack "Main"
+create button "Ask"
+set the script of it to "on mouseUp" & return & "answer " & quote & "Hello" & quote & " with " & quote & "No" & quote & " or " & quote & "Yes" & quote & return & "set the label of me to it" & return & "end mouseUp"
+create stack "Dialog"
+set the rect of stack "Dialog" to 150,150,350,250
+go stack "Dialog"
+create button "Done"
+set the script of it to "on mouseUp" & return & "close this stack" & return & "end mouseUp"
+put "set up"
+modal stack "Dialog"
+put "closed"`);
+  const file = fileURLToPath(url.replace(/#.*/, ""));
+  writeFileSync(
+    file,
+    readFileSync(file, "utf8").replace(
+      "<head>",
+      `<head><script>
+    window.xtNativeApp = { key: "k", menus: "" };
+    window.ipc = { postMessage() {} };
+    window.opened = [];
+    const open = window.open.bind(window);
+    window.open = (...args) => { const w = open(...args); opened.push(w); return w; };
+  </script>`,
+    ),
+  );
+  const page = await browser.open(url);
+  await waitForMessage(page, "set up");
+  const win = (title) => `opened.find((w) => !w.closed && w.document.title === ${JSON.stringify(title)})`;
+  const inert = (title) => `${win(title)}?.document.querySelector("body > div").inert`;
+  await page.waitFor(`${win("Dialog")} && ${inert("Main")} === true`, { what: "Main to wait for the modal stack" });
+  assert.equal(await page.eval(inert("Dialog")), false);
+  assert.equal(await page.eval(inert("Untitled")), true);
+  // Closing the modal stack lets the script go on, and the others work again.
+  await page.eval(`${win("Dialog")}.document.querySelector(".xt-button").click()`);
+  await waitForMessage(page, "closed");
+  await page.waitFor(`${inert("Main")} === false`, { what: "Main to work again" });
+  assert.equal(await page.eval(inert("Untitled")), false);
+  // `answer` shows in the window of the stack in front, Main.
+  await page.eval(`${win("Main")}.focus()`);
+  await page.eval(`${win("Main")}.document.querySelector(".xt-button").click()`);
+  await page.waitFor(`${win("Main")}.document.querySelector("dialog[open]")`, { what: "the answer dialog in Main's window" });
+  assert.equal(await page.eval(`document.querySelectorAll("dialog[open]").length`), 0);
+  assert.equal(await page.eval(inert("Untitled")), true);
+  await page.eval(`[...${win("Main")}.document.querySelectorAll("dialog[open] button")].find((b) => b.textContent === "Yes").click()`);
+  await page.waitFor(`${win("Main")}.document.querySelector(".xt-button").textContent === "Yes"`, { what: "the answer to reach the script" });
+  assert.equal(await page.eval(inert("Untitled")), false);
+});
+
 test("a script scrolls a field, and hears the person scroll it", { skip }, async () => {
   // SCL-2: the place is kept when the card is drawn again.
   const page = await pageWith(`create stack "Long"

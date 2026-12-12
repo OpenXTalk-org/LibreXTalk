@@ -18,7 +18,7 @@ use std::thread;
 use xt_core::Value;
 
 use crate::json::{field, js_array, js_string, list};
-use crate::toolkit::{Dialog, DialogKind, Events, Page, Placed, Toolkit, MENUS};
+use crate::toolkit::{Alert, Dialog, DialogKind, Events, Page, Placed, Toolkit, ALERTS, MENUS};
 use crate::{files, fonts, menu};
 
 /// A key nobody can guess. Rust seeds its hash maps from the system's random
@@ -34,8 +34,9 @@ pub fn new_key() -> String {
 
 /// Write the key into the stack's page, before any of its own scripts.
 pub fn give_key(page: &str, key: &str) -> String {
-    let script =
-        format!("<head><script>window.xtNativeApp={{key:\"{key}\",menus:\"{MENUS}\"}};</script>");
+    let script = format!(
+        "<head><script>window.xtNativeApp={{key:\"{key}\",menus:\"{MENUS}\",alerts:{ALERTS}}};</script>"
+    );
     page.replacen("<head>", &script, 1)
 }
 
@@ -87,6 +88,38 @@ fn js_placed(p: Placed) -> String {
         rect(p.frame),
         screens.join(",")
     )
+}
+
+/// The alert a request describes (STA-20): `answer` with its buttons, or
+/// `ask` with the text its field starts with.
+fn read_alert(request: &Value) -> Option<Alert> {
+    let array = request.as_array()?;
+    let buttons: Vec<String> = list(array.get("buttons"))
+        .iter()
+        .map(|b| b.text().to_string())
+        .collect();
+    let text = array.get("field").map(|f| f.text().to_string());
+    // `ask` has OK, the default, and Cancel; `answer` always a button.
+    let buttons = match (&text, buttons.is_empty()) {
+        (Some(_), _) => vec!["OK".to_string(), "Cancel".to_string()],
+        (None, true) => vec!["OK".to_string()],
+        (None, false) => buttons,
+    };
+    Some(Alert {
+        prompt: field(request, "prompt").to_string(),
+        buttons,
+        field: text,
+    })
+}
+
+/// The page's value for an answered alert: the button's number for
+/// `answer`, the text for `ask`, or null when it was cancelled.
+fn js_answered(alert_had_field: bool, answered: crate::toolkit::Answered) -> String {
+    match answered.text {
+        Some(text) if alert_had_field && answered.button == 0 => js_string(&text),
+        _ if alert_had_field => "null".to_string(),
+        _ => answered.button.to_string(),
+    }
 }
 
 /// The dialog a request describes: `answer file` and its relatives (DLG-1).
@@ -151,6 +184,14 @@ impl App {
                     }),
                 ),
                 None => page(reply(id, Err("This app can't show that dialog".into()))),
+            },
+            "alert" => match read_alert(&request) {
+                Some(alert) => {
+                    let asking = alert.field.is_some();
+                    let answer = toolkit.show_alert(alert).map(|a| js_answered(asking, a));
+                    page(reply(id, answer.ok_or("This app has no alerts".into())));
+                }
+                None => page(reply(id, Err("This app can't show that alert".into()))),
             },
             // On another thread, so a slow disk doesn't hold up the window.
             // The engine's values can't move between threads, so that thread
@@ -237,6 +278,17 @@ mod tests {
             self.0.push(format!("dialog {:?}", dialog.kind));
             chosen(Some(vec!["/a".into(), "/b".into()]));
         }
+        fn show_alert(&mut self, alert: Alert) -> Option<crate::toolkit::Answered> {
+            self.0.push(format!(
+                "alert {} {:?} {:?}",
+                alert.prompt, alert.buttons, alert.field
+            ));
+            // The second button, with the field's text changed.
+            Some(crate::toolkit::Answered {
+                button: if alert.field.is_some() { 0 } else { 1 },
+                text: alert.field.map(|t| format!("{t}!")),
+            })
+        }
     }
 
     /// What the toolkit was asked, and the scripts run in the page.
@@ -293,6 +345,34 @@ mod tests {
         assert_eq!(send(menus).0, ["menus 1"]);
         let (_, scripts) = send(r#"{"key":"k","id":4,"op":"explode"}"#);
         assert!(scripts[0].contains("reply(4,{ok:false"));
+    }
+
+    #[test]
+    fn answer_and_ask_as_the_systems_alerts() {
+        // STA-20: `answer` gives the button's number, `ask` the text.
+        let (asked, scripts) =
+            send(r#"{"key":"k","id":6,"op":"alert","prompt":"Sure?","buttons":["No","Yes"]}"#);
+        assert_eq!(asked, [r#"alert Sure? ["No", "Yes"] None"#]);
+        assert_eq!(scripts, ["window.xtNative?.reply(6,{ok:true,value:1})"]);
+        let (asked, scripts) =
+            send(r#"{"key":"k","id":7,"op":"alert","prompt":"Name?","field":"Ann"}"#);
+        assert_eq!(asked, [r#"alert Name? ["OK", "Cancel"] Some("Ann")"#]);
+        assert_eq!(
+            scripts,
+            [r#"window.xtNative?.reply(7,{ok:true,value:"Ann!"})"#]
+        );
+        // No buttons: OK.
+        let (asked, _) = send(r#"{"key":"k","id":8,"op":"alert","prompt":"Hi"}"#);
+        assert_eq!(asked, [r#"alert Hi ["OK"] None"#]);
+    }
+
+    #[test]
+    fn cancelling_ask_gives_null() {
+        let answered = crate::toolkit::Answered {
+            button: 1,
+            text: Some("x".into()),
+        };
+        assert_eq!(js_answered(true, answered), "null");
     }
 
     #[test]

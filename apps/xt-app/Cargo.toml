@@ -30,12 +30,16 @@ rfd = { version = "=0.17.2", default-features = false, features = ["gtk3"] }
 [target.'cfg(not(target_os = "windows"))'.dependencies]
 muda = { version = "=0.21.2", default-features = false, features = ["gtk3"] }
 
-# What a menu bar, dock, or panel takes of the screen (STA-9). The versions
-# `tao` uses, which already has them.
+# What a menu bar, dock, or panel takes of the screen (STA-9), and `answer`
+# and `ask` as the system's alerts (STA-20). The versions `tao` uses, which
+# already has them.
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "=0.6.5"
-objc2-app-kit = { version = "=0.3.2", default-features = false, features = ["std", "NSScreen"] }
-objc2-foundation = { version = "=0.3.2", default-features = false, features = ["std", "NSArray", "NSGeometry", "NSEnumerator"] }
+objc2-app-kit = { version = "=0.3.2", default-features = false, features = [
+  "std", "NSScreen", "NSAlert", "NSApplication", "NSButton", "NSControl",
+  "NSResponder", "NSTextField", "NSView", "NSWindow",
+] }
+objc2-foundation = { version = "=0.3.2", default-features = false, features = ["std", "NSArray", "NSGeometry", "NSEnumerator", "NSString"] }
 
 [target.'cfg(not(any(target_os = "macos", target_os = "windows")))'.dependencies]
 gtk = "=0.18.2"

@@ -832,6 +832,30 @@ open stack "/docs/Saved.xtstack.html"
   await assert.rejects(h.run('get url "file:/docs/none.txt"\nput the result\nopen stack "/docs/none.txt"'), /Can't read/);
 });
 
+test("in a native app on macOS, answer and ask are the system's alerts (STA-20)", async () => {
+  const page = fakeProgram({ alert: (r) => (r.field === undefined ? 1 : `${r.field}!`) });
+  page.xtNativeApp.alerts = true;
+  const { h, ui } = await host();
+  h.native = NativeApp.find(page);
+  await h.run('answer "Sure?" with "Yes" or "No"\nput it\nask "Name?" with "Ann"\nput it');
+  assert.deepEqual(ui.out, ["No", "Ann!"]);
+  assert.deepEqual(ui.seen, [], "the page showed no dialog");
+  assert.deepEqual(
+    page.asked.map(({ op, prompt, buttons, field }) => [op, prompt, buttons, field]),
+    [
+      ["alert", "Sure?", ["Yes", "No"], undefined],
+      ["alert", "Name?", undefined, "Ann"],
+    ],
+  );
+  // An app that can't show one: the page's dialog.
+  const other = fakeProgram({});
+  other.xtNativeApp.alerts = true;
+  const second = await host({ answer: 0 });
+  second.h.native = NativeApp.find(other);
+  await second.h.run('answer "Hi"\nput it');
+  assert.deepEqual(second.ui.seen, [["answer", "Hi", ["OK"]]]);
+});
+
 test("a native app shows the front stack's menus (STA-6)", async () => {
   const page = fakeProgram({});
   const app = NativeApp.find(page);

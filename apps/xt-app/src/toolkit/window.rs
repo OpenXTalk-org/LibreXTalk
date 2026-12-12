@@ -80,6 +80,17 @@ impl Toolkit for Desktop {
     fn show_dialog(&mut self, dialog: Dialog, chosen: Chosen) {
         dialogs::show(dialog, &self.window, chosen);
     }
+
+    #[cfg(target_os = "macos")]
+    fn show_alert(&mut self, alert: super::Alert) -> Option<super::Answered> {
+        super::alerts::show(alert)
+    }
+
+    /// The page draws them (`ALERTS`).
+    #[cfg(not(target_os = "macos"))]
+    fn show_alert(&mut self, _: super::Alert) -> Option<super::Answered> {
+        None
+    }
 }
 
 /// Open a window showing `html`, and pass on what happens until it closes.
