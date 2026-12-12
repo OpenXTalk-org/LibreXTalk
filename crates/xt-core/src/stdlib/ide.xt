@@ -324,3 +324,132 @@ on xtGatherWindows
     add 1 to n
   end repeat
 end xtGatherWindows
+
+-- The Property Inspector (IDE-5): a palette with a table of the selected
+-- objects' properties, one a row: its name, and its value, or "(mixed)"
+-- where the objects differ. With several objects only the properties all
+-- of them have are shown. Editing a value sets it on every one; a
+-- read-only one can't be changed. It follows the selection.
+on xtShowInspector
+  if there is not a stack "Inspector" then
+    lock messages
+    put the defaultStack into tWas
+    create stack "Inspector"
+    put xtScreenArea() into tScreen
+    if tScreen is empty then put 0,0,800,600 into tScreen
+    -- At the right of the screen, below the menu bar.
+    put min(520, item 4 of tScreen - item 2 of tScreen - 80) into h
+    set the rect of this stack to item 3 of tScreen - 300, item 2 of tScreen + 60, item 3 of tScreen - 20, item 2 of tScreen + 60 + h
+    set the resizable of this stack to true
+    set the minWidth of this stack to 200
+    set the minHeight of this stack to 160
+    create field "Props"
+    set the style of field "Props" to "table"
+    set the colNames of field "Props" to "Property" & return & "Value"
+    set the tabStops of field "Props" to 120
+    set the vScrollbar of field "Props" to true
+    set the rect of field "Props" to 0, 0, 280, h
+    xtStick the long id of field "Props", "scaleRight 0,scaleBottom 0"
+    set the defaultStack to tWas
+    unlock messages
+  end if
+  palette stack "Inspector"
+  xtKeepOnScreen "Inspector"
+  xtInspect
+end xtShowInspector
+
+-- Fill the table from the selection (IDE-5).
+on xtInspect
+  if there is not a stack "Inspector" then exit xtInspect
+  put the selectedObject into tObjects
+  put empty into tRows
+  put empty into tReadOnly
+  put empty into tText
+  put the number of lines of tObjects into tCount
+  if tCount > 0 then
+    -- The properties every selected object has, in the first one's order.
+    repeat for each line tObj in tObjects
+      put the xtPropertyInfo of tObj into tInfo
+      repeat for each line tLine in tInfo
+        set the itemDelimiter to tab
+        put item 1 of tLine into tName
+        add 1 to tHas[tName]
+        if item 3 of tLine is "readonly" then put true into tRO[tName]
+        if tOrder is empty or tName is not among the lines of tOrder then
+          put tName & return after tOrder
+        end if
+      end repeat
+    end repeat
+    repeat for each line tName in tOrder
+      if tHas[tName] is not tCount then next repeat
+      put empty into tValue
+      put true into tFirst
+      repeat for each line tObj in tObjects
+        do "put the " & tName & " of " & tObj & " into tOne"
+        -- One line a value: a property that holds lines shows its first.
+        put line 1 of tOne into tOne
+        replace tab with space in tOne
+        if tFirst then
+          put tOne into tValue
+          put false into tFirst
+        else if tOne is not tValue then
+          put "(mixed)" into tValue
+          exit repeat
+        end if
+      end repeat
+      put tName & return after tRows
+      if tRO[tName] is true then put tName & return after tReadOnly
+      put tName & tab & tValue & return after tText
+    end repeat
+  end if
+  lock messages
+  put the defaultStack into tWas
+  set the defaultStack to "Inspector"
+  put char 1 to -2 of tText into field "Props"
+  set the cObjects of field "Props" to tObjects
+  set the cRows of field "Props" to char 1 to -2 of tRows
+  set the cReadOnly of field "Props" to tReadOnly
+  if tCount is 0 then set the title of this stack to "Inspector"
+  else if tCount is 1 then
+    put line 1 of tObjects into tOnly
+    set the title of this stack to "Inspector:" && the name of tOnly
+  else set the title of this stack to "Inspector:" && tCount && "objects"
+  set the defaultStack to tWas
+  unlock messages
+end xtInspect
+
+-- An edited cell (IDE-5): a value sets the property on every object; any
+-- other change is put back.
+on xtInspectorCell pColumn, pRow
+  put the cObjects of field "Props" of stack "Inspector" into tObjects
+  put line pRow of the cRows of field "Props" of stack "Inspector" into tName
+  set the itemDelimiter to tab
+  put item 2 of line pRow of field "Props" of stack "Inspector" into tValue
+  if pColumn is 2 and tName is not empty and tName is not among the lines of the cReadOnly of field "Props" of stack "Inspector" and tValue is not "(mixed)" then
+    repeat for each line tObj in tObjects
+      try
+        do "set the " & tName & " of " & tObj & " to tValue"
+      catch tError
+        beep
+      end try
+    end repeat
+  end if
+  xtInspect
+end xtInspectorCell
+
+on selectedObjectChanged
+  -- Nested: both sides of `and` are worked out.
+  if there is a stack "Inspector" then
+    if the visible of stack "Inspector" then xtInspect
+  end if
+  pass selectedObjectChanged
+end selectedObjectChanged
+
+on closeCell pA, pB
+  if the short name of the target is "Props" and there is a stack "Inspector" then
+    if the long id of the target is the long id of field "Props" of stack "Inspector" then
+      xtInspectorCell pA, pB
+    end if
+  end if
+  pass closeCell
+end closeCell

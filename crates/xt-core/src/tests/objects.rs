@@ -3289,3 +3289,40 @@ put the clickStack
 "#);
     assert_eq!(out, ["[]", "control 1 F||", "stack \"S\""]);
 }
+
+#[test]
+fn the_inspector_shows_what_the_selected_objects_share_and_sets_them_all() {
+    // IDE-5: xtPropertyInfo lists an object's properties by name as
+    // written, type, and settable or not; the Inspector shows those all the
+    // selected objects have, "(mixed)" where they differ, and an edited
+    // value goes to every one. A read-only one stays as it is.
+    let out = run(r#"
+create stack "S"
+go stack "S"
+create button "B"
+create field "F"
+set the itemDelimiter to tab
+put line 1 of the xtPropertyInfo of button "B" && line 2 of the xtPropertyInfo of button "B"
+put "family" is among the items of the xtPropertyInfo of button "B"
+choose pointer tool
+select button "B" and field "F"
+xtShowInspector
+put the title of stack "Inspector"
+put (line 1 of field "Props" of stack "Inspector") && ("family" is among the lines of the cRows of field "Props" of stack "Inspector")
+put "rect" & tab & "10,10,90,40" into line 3 of field "Props" of stack "Inspector"
+xtInspectorCell 2, 3
+put the rect of button "B" of stack "S" && the rect of field "F" of stack "S"
+put "id" & tab & "5" into line 2 of field "Props" of stack "Inspector"
+xtInspectorCell 2, 2
+put line 2 of field "Props" of stack "Inspector"
+select empty
+put the number of lines of field "Props" of stack "Inspector"
+choose browse tool
+"#);
+    assert_eq!(out[0], "name\ttext\tsettable id\tinteger\treadonly");
+    assert_eq!(out[2], "Inspector: 2 objects");
+    assert_eq!(out[3], "name\t(mixed) false");
+    assert_eq!(out[4], "10,10,90,40 10,10,90,40");
+    assert_eq!(out[5], "id\t(mixed)");
+    assert_eq!(out[6], "0");
+}
