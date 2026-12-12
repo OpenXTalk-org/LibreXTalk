@@ -1131,3 +1131,30 @@ fn a_double_click_nothing_handles_is_a_plain_click() {
     }
     assert_eq!(host.out, vec!["up", "twice", "up"]);
 }
+
+#[test]
+fn the_edit_menu_works_on_the_selection_where_the_system_does_not() {
+    // MNU-24: xtEditMenu does Edit > Select All, Clear, and the rest in a
+    // web page. With the Pointer tool, Select All selects the visible
+    // controls on the card the topStack shows (maintainer, 2026-12-12),
+    // whatever the defaultStack, which it leaves as it was; Clear deletes
+    // them. With the Browse tool it selects the focused field's text.
+    let out = run(r#"
+create stack "Back"
+create button "X"
+create stack "Front"
+create button "A"
+create button "B"
+create button "Hidden"
+hide button "Hidden"
+go stack "Front"
+choose pointer tool
+set the defaultStack to "Back"
+xtEditMenu "Select All"
+put the number of lines of the selectedObject
+put the short name of the defaultStack
+xtEditMenu "Clear"
+put the number of controls of card 1 of stack "Front" && the number of controls of card 1 of stack "Back"
+"#);
+    assert_eq!(out, ["2", "Back", "1 1"]);
+}

@@ -53,6 +53,9 @@ export class NativeApp {
     this.onWindowFocused = () => {};
     /** Called when the person pressed a stack window's close box. */
     this.onWindowCloseAsked = () => {};
+    /** Called when the person asks to quit (IDE-4): the program ends unless
+     *  this holds the quit (`holdQuit`) at once; then it quits itself. */
+    this.onQuitAsked = () => this.quit();
     /** Called with a menu's reference and a line when an item is chosen. */
     this.onMenu = () => {};
     /** Called when the real window moved, with its place (STA-9). */
@@ -63,6 +66,7 @@ export class NativeApp {
       windowMoved: (seq, content) => this.onWindowMoved(seq, content),
       windowFocused: (seq) => this.onWindowFocused(seq),
       windowCloseAsked: (seq) => this.onWindowCloseAsked(seq),
+      quitAsked: () => this.onQuitAsked(),
       menu: (ref, line) => {
         // The system may have changed the item's check mark by itself, so
         // the menus are sent again after the stack's script has run.
@@ -130,14 +134,20 @@ export class NativeApp {
     this.#send({ op: "closeStackWindow", seq });
   }
 
-  /** Show or hide the engine's own window. */
-  showEngineWindow(visible) {
-    this.#send({ op: "engineWindow", visible });
+  /** Show or hide the engine's own window; with `closeHides`, its close
+   *  box hides it instead of ending the program (IDE-3). */
+  showEngineWindow(visible, closeHides = false) {
+    this.#send({ op: "engineWindow", visible, closeHides });
   }
 
   /** End the program. */
   quit() {
     this.#send({ op: "quit" });
+  }
+
+  /** Keep the program from ending while the page asks the person (IDE-4). */
+  holdQuit() {
+    this.#send({ op: "quitHeld" });
   }
 
   /** The system's file dialog: the paths chosen, one a line, or null. */

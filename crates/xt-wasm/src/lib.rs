@@ -575,6 +575,18 @@ impl Engine {
         }
     }
 
+    /// The mainstacks with changes not saved (IDE-4): `{"stacks": [names]}`.
+    pub fn changed_stacks(&mut self) -> String {
+        // Not `answer`, which hands over what waits for the page (messages,
+        // sounds, warnings): this may be asked in the middle of a run.
+        let names = self.interp.changed_stacks();
+        Json::object([
+            ("status", Json::from("changed")),
+            ("stacks", Json::strings(&names)),
+        ])
+        .to_string()
+    }
+
     /// After an event has run: was it left to the page (EVT-1)? Answers
     /// `{"status":"passed","passed":true|false}`.
     pub fn event_passed(&mut self) -> String {
@@ -1243,6 +1255,12 @@ pub extern "C" fn xt_selection() -> i32 {
 #[no_mangle]
 pub extern "C" fn xt_scrolled() -> i32 {
     call(|engine, text| engine.scrolled(text))
+}
+
+/// The mainstacks with changes not saved (IDE-4).
+#[no_mangle]
+pub extern "C" fn xt_changed_stacks() -> i32 {
+    call(|engine, _| engine.changed_stacks())
 }
 
 /// After an event: was it left to the page? (EVT-1)

@@ -30,6 +30,13 @@ struct Desktop {
     children: super::children::Children,
     /// The page asked to end the program.
     quit: bool,
+    /// The close box hides the window instead of ending the program: the
+    /// IDE's Console (IDE-3).
+    close_hides: bool,
+    /// When the person asked to quit, until the page holds it (IDE-4): a
+    /// page that doesn't answer in a second (gone, or stuck) can't keep
+    /// the program from ending.
+    quit_asked: Option<std::time::Instant>,
 }
 
 impl Toolkit for Desktop {
@@ -116,8 +123,16 @@ impl Toolkit for Desktop {
     #[cfg(not(target_os = "macos"))]
     fn close_stack_window(&mut self, _: u64) {}
 
-    fn show_engine_window(&mut self, visible: bool) {
+    fn show_engine_window(&mut self, visible: bool, close_hides: bool) {
+        self.close_hides = close_hides;
         self.window.set_visible(visible);
+        if visible {
+            self.window.set_focus();
+        }
+    }
+
+    fn quit_held(&mut self) {
+        self.quit_asked = None;
     }
 
     fn quit(&mut self) {
@@ -136,8 +151,11 @@ pub fn run(html: String, mut events: impl Events + 'static) -> Result<(), String
         .map_err(|e| format!("can't open a window: {e}"))?;
 
     // A covered window's scripts keep their speed (TMR-6).
-    let mut builder =
-        WebViewBuilder::new().with_background_throttling(BackgroundThrottlingPolicy::Disabled);
+    // A click on a window that isn't in front reaches the page at once, not
+    // only bringing the window forward: one click presses a button.
+    let mut builder = WebViewBuilder::new()
+        .with_background_throttling(BackgroundThrottlingPolicy::Disabled)
+        .with_accept_first_mouse(true);
     // XT_APP_DEBUG=1 also passes the page's script errors here, for
     // checking a build where no browser console is at hand.
     if debug {
@@ -211,12 +229,35 @@ pub fn run(html: String, mut events: impl Events + 'static) -> Result<(), String
         #[cfg(target_os = "macos")]
         children,
         quit: false,
+        close_hides: false,
+        quit_asked: None,
     };
     // The standard menus (on a Mac), until the page sends the stack's.
     desktop.show_menus(&[]);
 
     event_loop.run(move |event, _, control_flow| {
         *control_flow = ControlFlow::Wait;
+        // A stack's window held still while the person resized it: placed
+        // when they let go, which is looked for every 50 ms (STA-16).
+        #[cfg(target_os = "macos")]
+        if super::children::release_held(&desktop.children) {
+            *control_flow = ControlFlow::WaitUntil(
+                std::time::Instant::now() + std::time::Duration::from_millis(50),
+            );
+        }
+        // IDE-4: a Quit the page didn't hold within a second ends the program.
+        if let Some(asked) = desktop.quit_asked {
+            let by = asked + std::time::Duration::from_secs(1);
+            if std::time::Instant::now() >= by {
+                *control_flow = ControlFlow::Exit;
+                return;
+            }
+            let sooner = match *control_flow {
+                ControlFlow::WaitUntil(t) if t < by => t,
+                _ => by,
+            };
+            *control_flow = ControlFlow::WaitUntil(sooner);
+        }
         match event {
             // One of the stacks' own windows (STA-16).
             #[cfg(target_os = "macos")]
@@ -230,7 +271,13 @@ pub fn run(html: String, mut events: impl Events + 'static) -> Result<(), String
                 match event {
                     WindowEvent::CloseRequested => events.stack_window_close_asked(seq, &page),
                     WindowEvent::Moved(_) | WindowEvent::Resized(_) => {
-                        if let Some(content) = super::children::moved(children, window_id) {
+                        let content = super::children::moved(children, window_id);
+                        // XT_APP_DEBUG=1: what the person's moves tell the
+                        // page, and which the app keeps to itself.
+                        if debug {
+                            eprintln!("xt-app: window {seq} moved, told: {content:?}");
+                        }
+                        if let Some(content) = content {
                             events.stack_window_moved(seq, &content, &page);
                         }
                     }
@@ -238,10 +285,19 @@ pub fn run(html: String, mut events: impl Events + 'static) -> Result<(), String
                     _ => {}
                 }
             }
+            // The IDE's Console only hides (IDE-3); Quit still ends it.
             Event::WindowEvent {
                 event: WindowEvent::CloseRequested,
                 ..
-            } => *control_flow = ControlFlow::Exit,
+            } if desktop.close_hides => desktop.window.set_visible(false),
+            // The page decides, as for Quit (IDE-4).
+            Event::WindowEvent {
+                event: WindowEvent::CloseRequested,
+                ..
+            } => {
+                desktop.quit_asked = Some(std::time::Instant::now());
+                events.quit_asked(&page);
+            }
             // A new size can move the window too, and the screens may have
             // changed while another program was in front.
             Event::WindowEvent {
@@ -257,6 +313,11 @@ pub fn run(html: String, mut events: impl Events + 'static) -> Result<(), String
                 if desktop.quit {
                     *control_flow = ControlFlow::Exit;
                 }
+            }
+            #[cfg(not(target_os = "windows"))]
+            Event::UserEvent(Wake::Menu(id)) if id == super::menus::QUIT => {
+                desktop.quit_asked = Some(std::time::Instant::now());
+                events.quit_asked(&page);
             }
             #[cfg(not(target_os = "windows"))]
             Event::UserEvent(Wake::Menu(id)) => events.menu_chosen(&id, &page),

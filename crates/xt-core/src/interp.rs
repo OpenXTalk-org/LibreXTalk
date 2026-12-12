@@ -1216,6 +1216,9 @@ pub struct Interpreter {
     /// Part files loaded with `start using file` or carried by an opened
     /// stack (PRT-7, PRT-8): lowercase file name -> (name, source).
     part_files: HashMap<String, (String, Rc<str>)>,
+    /// Each mainstack as it was when it was opened, saved, or made, for
+    /// `the xtChanged` (IDE-4): what it would save now is compared with it.
+    saved_trees: HashMap<ObjId, PartNode>,
     /// State for `any`, a simple xorshift generator.
     rng: u64,
     /// The stacks, cards, and controls.
@@ -1299,13 +1302,24 @@ impl Interpreter {
         for def in defs {
             interp.world.parts.insert(def.name.to_lowercase(), def);
         }
+        interp.remember_first_stack();
         interp
+    }
+
+    /// The engine's own first stack starts with nothing to lose (IDE-4).
+    fn remember_first_stack(&mut self) {
+        for stack in self.world.stacks.clone() {
+            self.remember_saved(stack);
+        }
     }
 
     /// An engine without the standard library: only the core language and
     /// the native built-ins (reducibility, 5.2).
     pub fn bare() -> Self {
-        Self::with_library(HashMap::new(), crate::objects::KindRegistry::default())
+        let mut interp =
+            Self::with_library(HashMap::new(), crate::objects::KindRegistry::default());
+        interp.remember_first_stack();
+        interp
     }
 
     fn with_library(
@@ -1357,6 +1371,7 @@ impl Interpreter {
             hints: HashMap::new(),
             drag: Drag::default(),
             part_files: HashMap::new(),
+            saved_trees: HashMap::new(),
             // Seeded from the host's clock on the first `run`.
             rng: 0,
             waits: Vec::new(),
@@ -3762,6 +3777,11 @@ impl Interpreter {
                 } else if name.eq_ignore_ascii_case("properties") {
                     let array = self.world.properties(id)?;
                     self.push(array);
+                } else if name == "xtchanged"
+                    && self.world.get(id).map(|o| o.kind) == Some(ObjKind::Stack)
+                {
+                    let changed = self.stack_changed(id);
+                    self.push(Value::from(if changed { "true" } else { "false" }));
                 } else if matches!(name.as_str(), "imagedata" | "alphadata" | "maskdata")
                     && self.world.get(id).map(|o| o.kind) == Some(ObjKind::Image)
                 {
@@ -6467,6 +6487,8 @@ impl Interpreter {
                 if let Some(card) = self.world.first_card(stack) {
                     self.world.show(card);
                 }
+                // A new, untouched stack has nothing to lose (IDE-4).
+                self.remember_saved(stack);
                 Ok(stack)
             }
             ObjKind::Card | ObjKind::Background | ObjKind::AudioClip | ObjKind::VideoClip => {
@@ -6923,8 +6945,30 @@ impl Interpreter {
         done?;
         if self.world.get(stack).is_some() {
             self.world.files.insert(stack, path);
+            self.remember_saved(stack);
         }
         Ok(())
+    }
+
+    /// Keep a stack's mainstack as it is now: saved, opened, or just made,
+    /// it has no changes (IDE-4).
+    fn remember_saved(&mut self, stack: ObjId) {
+        let main = self.world.mainstack(stack);
+        if let Ok(tree) = self.world.export(main) {
+            self.saved_trees.insert(main, unchanged_form(tree));
+        }
+    }
+
+    /// `the xtChanged of stack` (IDE-4): whether its mainstack would save
+    /// differently from when it was opened, saved, or made. Where its
+    /// window is and which card it shows don't count: they change as it is
+    /// used, not made.
+    fn stack_changed(&self, stack: ObjId) -> bool {
+        let main = self.world.mainstack(stack);
+        let Ok(now) = self.world.export(main) else {
+            return false;
+        };
+        self.saved_trees.get(&main) != Some(&unchanged_form(now))
     }
 
     fn finish_open(
@@ -6953,6 +6997,7 @@ impl Interpreter {
         let opener = self.frames.len();
         let stack = self.add_stack(&tree)?;
         self.world.files.insert(stack, path);
+        self.remember_saved(stack);
         let text = self.world.ref_string(stack).unwrap_or_default();
         match opener.checked_sub(1).and_then(|i| self.frames.get_mut(i)) {
             Some(frame) => frame.stack.push(Value::from(text)),
@@ -6976,6 +7021,8 @@ impl Interpreter {
     /// return its reference (SFM-2).
     pub fn import_stack(&mut self, tree: &PartNode) -> Result<String, XtError> {
         let stack = self.add_stack(tree)?;
+        // Handed over whole, as from a file: nothing to lose yet (IDE-4).
+        self.remember_saved(stack);
         Ok(self.world.ref_string(stack).unwrap_or_default())
     }
 
@@ -7355,6 +7402,18 @@ impl Interpreter {
     /// The drag is over: forget it (DRG-2).
     pub fn end_drag(&mut self) {
         self.drag = Drag::default();
+    }
+
+    /// The short names of the mainstacks in memory whose `xtChanged` is
+    /// true (IDE-4), for a host that must decide at once, without running
+    /// a script, whether to warn before the page or program ends.
+    pub fn changed_stacks(&self) -> Vec<String> {
+        self.world
+            .stacks
+            .iter()
+            .filter(|&&id| self.world.mainstack(id) == id && self.stack_changed(id))
+            .filter_map(|&id| self.world.name_form(id, "short name"))
+            .collect()
     }
 
     pub fn event_passed(&self) -> bool {
@@ -7782,12 +7841,18 @@ impl Interpreter {
     /// Bring a stack's window to the front, as a click on it does (WIN-5):
     /// it becomes `the topStack` and the current stack. The stack that was
     /// in front gets `suspendStack`, then this one `resumeStack`; their
-    /// handlers run on the next `run`.
+    /// handlers run on the next `run`. A stack that isn't open has no
+    /// window to bring forward, so nothing happens: a system window's
+    /// focus can arrive after its stack closed (STA-15), and must not open
+    /// the stack again.
     pub fn focus_stack(&mut self, reference: &str) -> Result<(), XtError> {
         if !self.can_take_events() {
             return Err(XtError::new("A script is still running"));
         }
         let stack = self.stack_ref(reference)?;
+        if !self.world.open.contains(&stack) {
+            return Ok(());
+        }
         let old = self.world.open.first().copied();
         if old == Some(stack) {
             return Ok(());
@@ -11733,4 +11798,12 @@ fn rect_numbers(text: &str) -> Option<[i64; 4]> {
         .map(|v| v.round() as i64)
         .collect();
     n.try_into().ok()
+}
+
+/// A stack's tree without what changes as it is used rather than made
+/// (IDE-4): its window's place and size, and the card it shows.
+fn unchanged_form(mut tree: PartNode) -> PartNode {
+    tree.props
+        .retain(|(k, _)| !matches!(k.as_str(), "rect" | "left" | "top" | "loc" | "currentcard"));
+    tree
 }

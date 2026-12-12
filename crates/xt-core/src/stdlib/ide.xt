@@ -65,7 +65,7 @@ on xtStick pObj, pSettings
 end xtStick
 
 -- The Dictionary (IDE-1): the dictionary's page, dictionary.html beside the
--- IDE's own page, in a browser part filling a stack window of its own, an
+-- IDE's own page (or carried in it, in the native IDE), in a browser part filling a stack window of its own, an
 -- ordinary one the person can move, resize, and put behind others. Made
 -- the first time; opened again, and brought to the front, after that.
 on xtShowDictionary
@@ -84,12 +84,131 @@ on xtShowDictionary
     create browser "Page"
     set the rect of browser "Page" to 0, 0, w, h
     xtStick the long id of browser "Page", "scaleRight 0,scaleBottom 0"
-    set the url of browser "Page" to "dictionary.html"
+    -- The native IDE carries the page itself (STA-19): it has no file
+    -- beside it to load. Elsewhere, and where there is no JavaScript, the
+    -- file beside the IDE's page.
+    put empty into tPage
+    try
+      do "globalThis.xtDictionaryPage ? xtDictionaryPage() : ''" as javascript
+      put the result into tPage
+    catch tError
+    end try
+    if tPage is empty then set the url of browser "Page" to "dictionary.html"
+    else set the htmlText of browser "Page" to tPage
     unlock messages
   end if
   go stack "Dictionary"
   xtKeepOnScreen "Dictionary"
 end xtShowDictionary
+
+-- The Console (IDE-3): the IDE page's own window, with the engine's
+-- warnings and errors. In the native IDE, where every stack has a window
+-- of its own, it starts hidden and its close box only hides it; this shows
+-- it and brings it to the front. Elsewhere it is already in view.
+on xtShowConsole
+  try
+    do "globalThis.xtShowConsole ? xtShowConsole() : ''" as javascript
+  catch tError
+  end try
+end xtShowConsole
+
+-- Before the IDE ends (IDE-4): the person's stacks with changes not saved
+-- (`the xtChanged`), as the page lists them, leaving out the IDE's own,
+-- and nothing when File > Warn About Unsaved Stacks is off. With none it
+-- quits; otherwise it asks first.
+on xtConfirmQuit
+  put empty into tNames
+  try
+    do "globalThis.xtUnsavedStacks ? xtUnsavedStacks() : ''" as javascript
+    put the result into tNames
+  catch tError
+  end try
+  if tNames is not empty then
+    if the number of lines of tNames is 1 then
+      put "The stack" && quote & tNames & quote && "has changes that aren't saved." into tPrompt
+    else
+      put "These stacks have changes that aren't saved:" & return & tNames into tPrompt
+    end if
+    answer warning tPrompt & return & "Quit anyway?" with "Cancel" or "Quit"
+    if it is not "Quit" then exit xtConfirmQuit
+  end if
+  xtQuitNow
+end xtConfirmQuit
+
+-- End the native IDE (IDE-4); in a web page, nothing: the page stays.
+on xtQuitNow
+  try
+    do "globalThis.xtQuitNow ? xtQuitNow() : ''" as javascript
+  catch tError
+  end try
+end xtQuitNow
+
+-- Whether the IDE warns of unsaved stacks before it ends (IDE-4): File >
+-- Warn About Unsaved Stacks. Given true or false, it sets it first; the
+-- page keeps it between visits.
+function xtWarnAboutUnsaved pOn
+  put "true" into tOn
+  try
+    if pOn is "true" or pOn is "false" then
+      do "globalThis.xtWarnAboutUnsaved ? xtWarnAboutUnsaved(" & pOn & ") : 'true'" as javascript
+    else
+      do "globalThis.xtWarnAboutUnsaved ? xtWarnAboutUnsaved() : 'true'" as javascript
+    end if
+    put the result into tOn
+  catch tError
+  end try
+  return tOn
+end xtWarnAboutUnsaved
+
+-- Edit > Cut, Copy, Paste, Clear, and Select All where the system doesn't
+-- do them itself (MNU-24): in a web page. With the Pointer tool and objects
+-- selected they act on the objects; otherwise on the text selected. Select
+-- All with the Pointer tool selects the visible controls on the card the
+-- topStack shows.
+on xtEditMenu pItem
+  try
+    switch pItem
+      case "Cut"
+        cut
+        break
+      case "Copy"
+        copy
+        break
+      case "Paste"
+        paste
+        break
+      case "Clear"
+        if the tool is "pointer tool" and the selectedObject is not empty then
+          delete the selectedObject
+        else
+          delete the selection
+        end if
+        break
+      case "Select All"
+        if the tool is "pointer tool" then
+          -- The visible controls on the card the topStack shows
+          -- (maintainer, 2026-12-12): select one and the next and ...
+          put the defaultStack into tWas
+          set the defaultStack to the topStack
+          put empty into tLine
+          repeat with i = 1 to the number of controls of this card
+            if the visible of control i of this card then
+              if tLine is not empty then put " and " after tLine
+              put the long id of control i of this card after tLine
+            end if
+          end repeat
+          set the defaultStack to tWas
+          if tLine is not empty then
+            do "select " & tLine
+          end if
+        else if the selectedField is not empty then
+          select text of the selectedField
+        end if
+        break
+    end switch
+  catch tError
+  end try
+end xtEditMenu
 
 -- The IDE's own folder of a kind (IDE-2): "preferences" for settings and
 -- what a person would miss (the Home stack), "support" for what can be

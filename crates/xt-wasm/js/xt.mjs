@@ -222,6 +222,14 @@ export class XtEngine {
     return this.#call("xt_event_passed").passed === true;
   }
 
+  /**
+   * The short names of the mainstacks with changes not saved (IDE-4): at
+   * once, without running a script, as a page about to close must decide.
+   */
+  changedStacks() {
+    return this.#call("xt_changed_stacks").stacks ?? [];
+  }
+
   /** The person's selection in a field, in characters from 0 (SEL-2). */
   setFieldScroll(ref, x, y) {
     return this.#call("xt_scrolled", JSON.stringify({ ref, x, y }));

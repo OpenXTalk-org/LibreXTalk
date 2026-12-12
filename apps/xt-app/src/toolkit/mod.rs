@@ -109,6 +109,12 @@ pub struct StackWindow {
     pub title: String,
     /// Where its content goes: left, top, width, height.
     pub content: [f64; 4],
+    /// Whether the person may resize it (WIN-20).
+    pub resizable: bool,
+    /// How small and how large its content may be dragged: width and
+    /// height, 0 for no limit (WIN-20).
+    pub min: [f64; 2],
+    pub max: [f64; 2],
 }
 
 /// One of the computer's screens: left, top, right, and bottom.
@@ -160,7 +166,13 @@ pub trait Toolkit {
     fn close_stack_window(&mut self, seq: u64);
     /// Show or hide the engine's own window: a standalone whose stacks all
     /// have windows of their own hides it.
-    fn show_engine_window(&mut self, visible: bool);
+    /// Show or hide the engine's own window. With `close_hides`, its close
+    /// box hides it instead of ending the program: the IDE's Console, shown
+    /// again from its menus (IDE-3).
+    fn show_engine_window(&mut self, visible: bool, close_hides: bool);
+    /// The page has the person's wish to quit in hand (IDE-4): it may ask
+    /// them first, and ends the program itself if they agree.
+    fn quit_held(&mut self);
     /// End the program: the standalone's last stack has closed.
     fn quit(&mut self);
 }
@@ -185,4 +197,7 @@ pub trait Events {
     /// menus, see `MENUS`.)
     #[cfg(not(target_os = "windows"))]
     fn menu_chosen(&mut self, id: &str, page: &Page);
+    /// The person asked to quit (Quit, or the engine window's close box):
+    /// the page decides, and says so at once, or the program ends (IDE-4).
+    fn quit_asked(&mut self, page: &Page);
 }

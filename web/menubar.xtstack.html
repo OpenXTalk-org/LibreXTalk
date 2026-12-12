@@ -26,10 +26,17 @@ on menuPick pItem
       if pItem is "Open Stack..." then openStackFile
       if pItem is "Download Stack" then downloadStack false
       if pItem is "Download as Standalone" then downloadStack true
+      -- On by default; the check mark shows it (IDE-4).
+      if pItem contains "Warn About Unsaved Stacks" then get xtWarnAboutUnsaved(not (xtWarnAboutUnsaved() is "true"))
       break
     case "Edit"
       if pItem is "Undo" then undo
       if pItem is "Redo" then redo
+      -- MNU-24: in the Mac app the system does Cut, Copy, Paste, Clear,
+      -- and Select All itself, in whatever has the focus; in a web page
+      -- these do them, on what is selected: text, or objects while editing.
+      if pItem is among the items of "Cut,Copy,Paste,Clear,Select All" then xtEditMenu pItem
+      if pItem is "Deselect All" then select empty
       break
     case "Tools"
       if pItem is "Tools Palette" then
@@ -41,6 +48,8 @@ on menuPick pItem
       end if
       -- Shown again, opened again if its window was closed (MSG-7).
       if pItem is "Message Box" then show message box
+      -- The page's own window, with the warnings and errors (IDE-3).
+      if pItem is "Console" then xtShowConsole
       if pItem is "Browse" then choose browse tool
       if pItem is "Edit" then choose pointer tool
       break
@@ -60,6 +69,14 @@ end menuPick
 -- lists the windows open now (WIN-35).
 on mouseDown
   if the short name of the target is "Windows" then set the text of the target to xtWindowMenu()
+  -- File > Warn About Unsaved Stacks, checked while it is on (IDE-4).
+  if the short name of the target is "File" then
+    put the text of the target into tItems
+    put "Warn About Unsaved Stacks" into tWarn
+    if xtWarnAboutUnsaved() is "true" then put "!c" before tWarn
+    put tWarn into the last line of tItems
+    set the text of the target to tItems
+  end if
   pass mouseDown
 end mouseDown
 
@@ -95,9 +112,9 @@ on downloadStack pStandalone
   if the result is not empty then answer the result
 end downloadStack
 </script>
-      <xt-button id="4" name="File" xt-style="menu" text="New Stack&#10;Open Stack...&#10;-&#10;Download Stack&#10;Download as Standalone"></xt-button>
-      <xt-button id="5" name="Edit" xt-style="menu" text="Undo&#10;Redo"></xt-button>
-      <xt-button id="6" name="Tools" xt-style="menu" text="Tools Palette&#10;Message Box&#10;-&#10;Browse&#10;Edit"></xt-button>
+      <xt-button id="4" name="File" xt-style="menu" text="New Stack&#10;Open Stack...&#10;-&#10;Download Stack&#10;Download as Standalone&#10;-&#10;Warn About Unsaved Stacks"></xt-button>
+      <xt-button id="5" name="Edit" xt-style="menu" text="Undo&#10;Redo&#10;-&#10;Cut/X&#10;Copy/C&#10;Paste/V&#10;Clear&#10;-&#10;Select All/A&#10;Deselect All"></xt-button>
+      <xt-button id="6" name="Tools" xt-style="menu" text="Tools Palette&#10;Message Box&#10;Console&#10;-&#10;Browse&#10;Edit"></xt-button>
       <xt-button id="8" name="Windows" xt-style="menu" text="Gather All Windows"></xt-button>
       <xt-button id="7" name="Help" xt-style="menu" text="Dictionary"></xt-button>
     </xt-group>

@@ -4,6 +4,9 @@ name: Test Release Build
 # pull requests). It always builds Linux, Windows, and macOS binaries, so
 # each can be tried by hand; if one fails or no runner takes it (macOS
 # runners are scarce), the pre-release goes out with the others.
+# With them go the IDE as a native app, zipped (STA-25): on macOS one build
+# with a window for each stack and one with every stack in one window; on
+# Windows and Linux one program. They aren't signed.
 on:
   push:
     branches: [main]
@@ -12,6 +15,10 @@ on:
       - "Cargo.toml"
       - "crates/**/Cargo.toml"
       - "Cargo.lock"
+      - "web/**"
+      - "apps/xt-app/**"
+      - "tools/standalone.mjs"
+      - "tools/bundle.mjs"
       - ".github/workflows/test-release.yml"
   workflow_dispatch:
 
@@ -61,13 +68,77 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+  # The IDE as a native app (STA-25): the wrapper (apps/xt-app) with the
+  # IDE page fused in, zipped for the release.
+  ide:
+    name: IDE (${{ matrix.platform }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux
+            runner: ubuntu-latest
+          - platform: windows
+            runner: windows-latest
+          - platform: macos
+            runner: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            . -> target
+            apps/xt-app -> target
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Linux libraries for the web view
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libsoup-3.0-dev libjavascriptcoregtk-4.1-dev
+      - run: cargo build --locked --release --manifest-path apps/xt-app/Cargo.toml
+      - run: cargo build --locked -p xt-wasm --profile wasm-release --target wasm32-unknown-unknown
+      - name: Build and zip the IDE
+        shell: bash
+        run: |
+          mkdir -p build dist
+          case "$RUNNER_OS" in
+            macOS)
+              node tools/standalone.mjs --ide "build/libreXTalk.app"
+              node tools/standalone.mjs --ide --one-window "build/libreXTalk One Window.app"
+              # ditto keeps the bundle as the Finder would zip it.
+              ditto -c -k --keepParent "build/libreXTalk.app" dist/librextalk-ide-macos.zip
+              ditto -c -k --keepParent "build/libreXTalk One Window.app" dist/librextalk-ide-one-window-macos.zip
+              ;;
+            Windows)
+              node tools/standalone.mjs --ide build/libreXTalk.exe
+              (cd build && 7z a ../dist/librextalk-ide-windows-x86_64.zip libreXTalk.exe)
+              ;;
+            Linux)
+              node tools/standalone.mjs --ide build/librextalk
+              chmod +x build/librextalk
+              (cd build && zip ../dist/librextalk-ide-linux-x86_64.zip librextalk)
+              ;;
+          esac
+      - uses: actions/upload-artifact@v4
+        with:
+          name: xt-ide-${{ matrix.platform }}
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 1
+
   release:
     name: Publish test pre-release
     # Publish whatever was built, even if a build failed or got no runner
     # (macOS runners are scarce), so the other binaries still go out; a
     # run with no binaries at all publishes nothing.
     if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
-    needs: build
+    needs: [build, ide]
     runs-on: ubuntu-latest
     permissions:
       contents: write

@@ -228,8 +228,10 @@ function showError(e) {
 const screen = new Screen({
   view: $("screen-view"),
   // In a native app, every stack in a system window of its own (STA-11,
-  // STA-19); the page keeps the tools, the editor, and the console.
-  allInSystemWindows: true,
+  // STA-19); the page keeps the tools, the editor, and the console. An IDE
+  // built with --one-window keeps them all in this one, as the browser does
+  // (STA-23).
+  allInSystemWindows: !(typeof XT_ONE_WINDOW === "boolean" && XT_ONE_WINDOW),
   // This window stays as the Console, a tool window for debugging, and its
   // menus are the system's (STA-18).
   developing: true,
@@ -299,6 +301,72 @@ function downloadStack(name, standalone = false) {
   return "";
 }
 globalThis.xtDownloadStack = downloadStack;
+
+// The dictionary's page, where this page carries it: the native IDE does
+// (`node tools/standalone.mjs --ide`), as it has no dictionary.html beside
+// it. Help > Dictionary shows it (IDE-1, STA-19); empty means "use
+// dictionary.html".
+globalThis.xtDictionaryPage = () => (typeof XT_DICTIONARY_TEXT === "string" ? XT_DICTIONARY_TEXT : "");
+// IDE-3: Tools > Console shows this window, the Console, where every stack
+// has a window of its own and it starts hidden; its close box hides it
+// again. Elsewhere it is the page itself, already in view.
+globalThis.xtShowConsole = () => {
+  if (screen.inOwnWindows()) screen.native.showEngineWindow(true, true);
+  return "";
+};
+
+// IDE-4: before the IDE ends, a warning of the person's stacks with
+// changes not saved (`the xtChanged`), unless File > Warn About Unsaved
+// Stacks is off. The IDE's own stacks don't count.
+const IDE_STACKS = new Set(["Tour", "Tools", "Menubar", "Message Box", "Dictionary"]);
+const WARN_KEY = "xtWarnAboutUnsaved";
+function warnsAboutUnsaved() {
+  try {
+    return localStorage.getItem(WARN_KEY) !== "false";
+  } catch {
+    return true;
+  }
+}
+/** The person's stacks with changes not saved, if the IDE is to warn. */
+function unsavedStacks() {
+  if (!warnsAboutUnsaved() || !screen.host) return [];
+  try {
+    return screen.host.engine.changedStacks().filter((name) => !IDE_STACKS.has(name));
+  } catch {
+    return [];
+  }
+}
+globalThis.xtUnsavedStacks = () => unsavedStacks().join("\n");
+/** Whether the IDE warns; given true or false, it sets it first. */
+globalThis.xtWarnAboutUnsaved = (on) => {
+  if (on === true || on === false) {
+    try {
+      localStorage.setItem(WARN_KEY, String(on));
+    } catch {
+      // Storage refused (a private window): the setting lasts this visit.
+    }
+  }
+  return String(warnsAboutUnsaved());
+};
+globalThis.xtQuitNow = () => {
+  screen.native?.quit();
+  return "";
+};
+// Closing or reloading the page: the browser's own question.
+window.addEventListener("beforeunload", (e) => {
+  if (!unsavedStacks().length) return;
+  e.preventDefault();
+  e.returnValue = "";
+});
+// Quit, or the close box of the one window: the IDE asks, in an alert.
+if (screen.native) {
+  screen.native.onQuitAsked = () => {
+    if (!unsavedStacks().length) return screen.native.quit();
+    screen.native.holdQuit();
+    // Should asking fail (the engine stopped), the program still ends.
+    screen.enqueue(() => screen.host.run("xtConfirmQuit")).catch(() => screen.native.quit());
+  };
+}
 
 function showStacks() {
   const list = $("stacks");
@@ -440,6 +508,9 @@ try {
   } else {
     tourText = await loadStack(TOUR, typeof XT_TOUR_TEXT === "string" ? XT_TOUR_TEXT : null);
     await openTour();
+    // IDE-3: with every stack in a window of its own, this window, the
+    // Console, is out of the way until Tools > Console asks for it.
+    if (screen.inOwnWindows()) screen.native.showEngineWindow(false, true);
   }
 } catch (e) {
   if (!screen.host) {

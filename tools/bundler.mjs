@@ -114,3 +114,27 @@ export async function buildPage(pagePath, globals = {}, { engine = true } = {}) 
   if (/<\/script/i.test(script)) throw new Error("The inlined code contains </script");
   return page.slice(0, open) + '<script type="module">\n' + script + "\n" + page.slice(close);
 }
+
+/**
+ * The development page (web/index.html) as one file, with what it opens
+ * carried inside: the standalone player template (STA-2), the Tour, the
+ * Tools palette, and the Menubar stack. `extra` adds more globals, such as
+ * the dictionary's page for the native IDE (IDE-1, STA-19).
+ */
+export async function idePage(extra = {}) {
+  // The standalone player, without its engine (the page fills in its own),
+  // so the File menu can build one offline (STA-2).
+  const player = await buildPage(
+    "web/player.html",
+    { XT_STACK_NAME: "__XT_STACK_NAME__", XT_STACK_TEXT: "__XT_STACK_TEXT__" },
+    { engine: false },
+  );
+  const text = (path) => readFile(at(path), "utf8");
+  return buildPage("web/index.html", {
+    XT_PLAYER_TEMPLATE: player,
+    XT_TOUR_TEXT: await text("web/tour.xtstack.html"),
+    XT_TOOLS_TEXT: await text("web/tools.xtstack.html"),
+    XT_MENUBAR_TEXT: await text("web/menubar.xtstack.html"),
+    ...extra,
+  });
+}
