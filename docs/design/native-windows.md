@@ -95,5 +95,6 @@ Everything else (the engine, the drawing, the message path) is the same code.
    The Tools palette's window corner stays at its resize triangle: it fits itself back to its tools after every resize, the page tells the app again when a stack puts its size back, and a stack's effective rect in such a window has the app's title bar (WIN-16).
    While the person resizes a window the app holds the page's wishes for it until they let go, so a stack that fits itself to its contents doesn't flicker; an IDE built with `--one-window` keeps every stack in one window, a separate app (STA-23).
    The IDE's Console window starts hidden and Tools > Console shows it; its close box hides it, and Quit ends the program (IDE-3, maintainer 2026-12-12).
+   Quit and the engine window's close box ask the page first, so the IDE can warn of unsaved stacks (IDE-4); a page that doesn't answer within a second can't keep the program from ending.
    Still open: a click on a field in a window that isn't in front brings the window forward but doesn't put the text cursor in the field; the app's Edit menu has only Undo and Redo, so Cmd+A (and likely Cut, Copy, Paste) doesn't reach a field.
 5. **Windows and Linux,** checked in CI.

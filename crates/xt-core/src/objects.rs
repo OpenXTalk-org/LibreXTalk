@@ -3492,7 +3492,12 @@ impl World {
         let kind = self.get(id).ok_or_else(gone)?.kind;
         if matches!(
             key.as_str(),
-            "id" | "number" | "owner" | "formattedwidth" | "formattedheight" | "defaultbutton"
+            "id" | "number"
+                | "owner"
+                | "formattedwidth"
+                | "formattedheight"
+                | "defaultbutton"
+                | "xtchanged"
         ) {
             return Err(XtError::new(format!(
                 "The {key} of an object can't be changed"

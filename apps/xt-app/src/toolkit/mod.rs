@@ -170,6 +170,9 @@ pub trait Toolkit {
     /// box hides it instead of ending the program: the IDE's Console, shown
     /// again from its menus (IDE-3).
     fn show_engine_window(&mut self, visible: bool, close_hides: bool);
+    /// The page has the person's wish to quit in hand (IDE-4): it may ask
+    /// them first, and ends the program itself if they agree.
+    fn quit_held(&mut self);
     /// End the program: the standalone's last stack has closed.
     fn quit(&mut self);
 }
@@ -194,4 +197,7 @@ pub trait Events {
     /// menus, see `MENUS`.)
     #[cfg(not(target_os = "windows"))]
     fn menu_chosen(&mut self, id: &str, page: &Page);
+    /// The person asked to quit (Quit, or the engine window's close box):
+    /// the page decides, and says so at once, or the program ends (IDE-4).
+    fn quit_asked(&mut self, page: &Page);
 }

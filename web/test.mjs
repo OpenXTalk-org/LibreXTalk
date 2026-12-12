@@ -544,6 +544,27 @@ test("the Menubar stack's menus open stacks and the Tools palette", async () => 
   await h.run(`close stack "Message Box"\n${isOpen}`);
   await h.run('close stack "Message Box"');
   await menu("Tools", "Message Box");
+  // IDE-4: File > Warn About Unsaved Stacks is checked while the warning
+  // is on, and choosing it turns it off and on.
+  let warns = true;
+  globalThis.xtWarnAboutUnsaved = (on) => {
+    if (on === true || on === false) warns = on;
+    return String(warns);
+  };
+  const fileMenu = async () => {
+    await h.run('send "mouseDown" to button "File" of stack "Menubar"\nput the last line of the text of button "File" of stack "Menubar"');
+    return ui.out.pop();
+  };
+  try {
+    assert.equal(await fileMenu(), "!cWarn About Unsaved Stacks");
+    await menu("File", "Warn About Unsaved Stacks");
+    assert.equal(warns, false);
+    assert.equal(await fileMenu(), "Warn About Unsaved Stacks");
+    await menu("File", "Warn About Unsaved Stacks");
+    assert.equal(warns, true);
+  } finally {
+    delete globalThis.xtWarnAboutUnsaved;
+  }
   // IDE-3: Tools > Console asks the page to show its own window.
   let consoles = 0;
   globalThis.xtShowConsole = () => {

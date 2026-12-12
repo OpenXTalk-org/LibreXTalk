@@ -1747,3 +1747,53 @@ put url (\"file:/home/me/.config/libreXTalk/Note.txt\")",
         .collect();
     assert_eq!(made, ["create folder /home/me/.config/libreXTalk"]);
 }
+
+#[test]
+fn a_stack_says_whether_it_has_changes_not_saved() {
+    // IDE-4: `the xtChanged` of a stack is true after a change in it or a
+    // substack, and false once it is saved, opened, or just made; moving
+    // its window and going to another card aren't changes. It can't be set.
+    let host = run_choosing(
+        r#"
+create stack "Work"
+put the xtChanged of stack "Work"
+create card
+put the xtChanged of stack "Work"
+save stack "Work" as "work.xtstack.html"
+put the xtChanged of stack "Work"
+set the rect of stack "Work" to 100,100,500,400
+go card 2 of stack "Work"
+put the xtChanged of stack "Work"
+create stack "Part"
+set the mainStack of stack "Part" to "Work"
+put the xtChanged of stack "Work"
+save stack "Work"
+set the script of stack "Part" to "on mouseUp" & return & "end mouseUp"
+put the xtChanged of stack "Work" && the xtChanged of stack "Part"
+try
+  set the xtChanged of stack "Work" to false
+catch tError
+  put tError
+end try
+"#,
+        vec![],
+    );
+    assert_eq!(
+        host.out,
+        [
+            "false",
+            "true",
+            "false",
+            "false",
+            "true",
+            "true true",
+            "The xtchanged of an object can't be changed"
+        ]
+    );
+    // Opened again, it has nothing to lose.
+    let host = run_twice(
+        BUILD_DEMO,
+        "open stack \"demo.xtstack.html\"\nput the xtChanged of this stack\nset the label of this stack to \"Changed\"\nput the xtChanged of this stack",
+    );
+    assert_eq!(host.out[host.out.len() - 2..], ["false", "true"]);
+}

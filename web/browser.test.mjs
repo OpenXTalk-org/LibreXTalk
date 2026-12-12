@@ -1426,6 +1426,55 @@ put "set up"`);
   await waitForMessage(page, "up");
 });
 
+test("the IDE warns before it ends with the person's stacks not saved, unless told not to", { skip }, async () => {
+  // IDE-4: the page lists the person's stacks whose xtChanged is true,
+  // leaving out the IDE's own; closing the page asks the browser's
+  // question; the app's Quit is held while xtConfirmQuit asks, and Quit
+  // in the alert ends the program. With the warning off, Quit goes ahead.
+  const url = autorunPage(`create stack "Mine"
+create button "One"
+put "set up"`);
+  const file = fileURLToPath(url.replace(/#.*/, ""));
+  writeFileSync(
+    file,
+    readFileSync(file, "utf8").replace(
+      "<head>",
+      `<head><script>
+    window.xtNativeApp = { key: "k", menus: "" };
+    window.sent = [];
+    window.ipc = { postMessage(text) {
+      let req;
+      try { req = JSON.parse(text); } catch { return; }
+      sent.push(req.op);
+    } };
+    try { localStorage.removeItem("xtWarnAboutUnsaved"); } catch {}
+    window.opened = [];
+    const open = window.open.bind(window);
+    window.open = (...args) => { const w = open(...args); opened.push(w); return w; };
+  </script>`,
+    ),
+  );
+  const page = await browser.open(url);
+  await waitForMessage(page, "set up");
+  assert.equal(await page.eval("xtUnsavedStacks()"), "Mine");
+  const leaving = `(() => { const e = new Event("beforeunload", { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; })()`;
+  assert.equal(await page.eval(leaving), true);
+  // The alert shows in the front stack's window.
+  const alert = `[document, ...opened.filter((w) => !w.closed).map((w) => w.document)].map((d) => d.querySelector("dialog[open]")).find(Boolean)`;
+  await page.eval("xtNative.quitAsked()");
+  await page.waitFor(`!!${alert}`, { what: "the alert" });
+  assert.ok(await page.eval(`sent.includes("quitHeld") && !sent.includes("quit")`), "held while it asks");
+  assert.match(await page.eval(`${alert}.textContent`), /Mine/);
+  await page.eval(`[...${alert}.querySelectorAll("button")].find((b) => b.textContent === "Quit").click()`);
+  await page.waitFor(`sent.includes("quit")`, { what: "the quit" });
+  // Off: no question, from the browser or the IDE.
+  await page.eval("xtWarnAboutUnsaved(false)");
+  assert.equal(await page.eval(leaving), false);
+  await page.eval("sent.length = 0; xtNative.quitAsked()");
+  assert.deepEqual(await page.eval("sent"), ["quit"]);
+  await page.eval("xtWarnAboutUnsaved(true)");
+});
+
 test("in a native app, a modal stack and an answer dialog keep the other system windows waiting", { skip }, async () => {
   // STA-17. As above, the page stands in for the app. A modal stack's
   // window leaves the others inert until it closes; `answer` shows in the

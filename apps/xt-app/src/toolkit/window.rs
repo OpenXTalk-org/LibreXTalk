@@ -33,6 +33,10 @@ struct Desktop {
     /// The close box hides the window instead of ending the program: the
     /// IDE's Console (IDE-3).
     close_hides: bool,
+    /// When the person asked to quit, until the page holds it (IDE-4): a
+    /// page that doesn't answer in a second (gone, or stuck) can't keep
+    /// the program from ending.
+    quit_asked: Option<std::time::Instant>,
 }
 
 impl Toolkit for Desktop {
@@ -125,6 +129,10 @@ impl Toolkit for Desktop {
         if visible {
             self.window.set_focus();
         }
+    }
+
+    fn quit_held(&mut self) {
+        self.quit_asked = None;
     }
 
     fn quit(&mut self) {
@@ -222,6 +230,7 @@ pub fn run(html: String, mut events: impl Events + 'static) -> Result<(), String
         children,
         quit: false,
         close_hides: false,
+        quit_asked: None,
     };
     // The standard menus (on a Mac), until the page sends the stack's.
     desktop.show_menus(&[]);
@@ -235,6 +244,19 @@ pub fn run(html: String, mut events: impl Events + 'static) -> Result<(), String
             *control_flow = ControlFlow::WaitUntil(
                 std::time::Instant::now() + std::time::Duration::from_millis(50),
             );
+        }
+        // IDE-4: a Quit the page didn't hold within a second ends the program.
+        if let Some(asked) = desktop.quit_asked {
+            let by = asked + std::time::Duration::from_secs(1);
+            if std::time::Instant::now() >= by {
+                *control_flow = ControlFlow::Exit;
+                return;
+            }
+            let sooner = match *control_flow {
+                ControlFlow::WaitUntil(t) if t < by => t,
+                _ => by,
+            };
+            *control_flow = ControlFlow::WaitUntil(sooner);
         }
         match event {
             // One of the stacks' own windows (STA-16).
@@ -268,10 +290,14 @@ pub fn run(html: String, mut events: impl Events + 'static) -> Result<(), String
                 event: WindowEvent::CloseRequested,
                 ..
             } if desktop.close_hides => desktop.window.set_visible(false),
+            // The page decides, as for Quit (IDE-4).
             Event::WindowEvent {
                 event: WindowEvent::CloseRequested,
                 ..
-            } => *control_flow = ControlFlow::Exit,
+            } => {
+                desktop.quit_asked = Some(std::time::Instant::now());
+                events.quit_asked(&page);
+            }
             // A new size can move the window too, and the screens may have
             // changed while another program was in front.
             Event::WindowEvent {
@@ -287,6 +313,11 @@ pub fn run(html: String, mut events: impl Events + 'static) -> Result<(), String
                 if desktop.quit {
                     *control_flow = ControlFlow::Exit;
                 }
+            }
+            #[cfg(not(target_os = "windows"))]
+            Event::UserEvent(Wake::Menu(id)) if id == super::menus::QUIT => {
+                desktop.quit_asked = Some(std::time::Instant::now());
+                events.quit_asked(&page);
             }
             #[cfg(not(target_os = "windows"))]
             Event::UserEvent(Wake::Menu(id)) => events.menu_chosen(&id, &page),

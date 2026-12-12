@@ -112,6 +112,54 @@ on xtShowConsole
   end try
 end xtShowConsole
 
+-- Before the IDE ends (IDE-4): the person's stacks with changes not saved
+-- (`the xtChanged`), as the page lists them, leaving out the IDE's own,
+-- and nothing when File > Warn About Unsaved Stacks is off. With none it
+-- quits; otherwise it asks first.
+on xtConfirmQuit
+  put empty into tNames
+  try
+    do "globalThis.xtUnsavedStacks ? xtUnsavedStacks() : ''" as javascript
+    put the result into tNames
+  catch tError
+  end try
+  if tNames is not empty then
+    if the number of lines of tNames is 1 then
+      put "The stack" && quote & tNames & quote && "has changes that aren't saved." into tPrompt
+    else
+      put "These stacks have changes that aren't saved:" & return & tNames into tPrompt
+    end if
+    answer warning tPrompt & return & "Quit anyway?" with "Cancel" or "Quit"
+    if it is not "Quit" then exit xtConfirmQuit
+  end if
+  xtQuitNow
+end xtConfirmQuit
+
+-- End the native IDE (IDE-4); in a web page, nothing: the page stays.
+on xtQuitNow
+  try
+    do "globalThis.xtQuitNow ? xtQuitNow() : ''" as javascript
+  catch tError
+  end try
+end xtQuitNow
+
+-- Whether the IDE warns of unsaved stacks before it ends (IDE-4): File >
+-- Warn About Unsaved Stacks. Given true or false, it sets it first; the
+-- page keeps it between visits.
+function xtWarnAboutUnsaved pOn
+  put "true" into tOn
+  try
+    if pOn is "true" or pOn is "false" then
+      do "globalThis.xtWarnAboutUnsaved ? xtWarnAboutUnsaved(" & pOn & ") : 'true'" as javascript
+    else
+      do "globalThis.xtWarnAboutUnsaved ? xtWarnAboutUnsaved() : 'true'" as javascript
+    end if
+    put the result into tOn
+  catch tError
+  end try
+  return tOn
+end xtWarnAboutUnsaved
+
 -- The IDE's own folder of a kind (IDE-2): "preferences" for settings and
 -- what a person would miss (the Home stack), "support" for what can be
 -- made again (caches); the system's folder of that kind with libreXTalk

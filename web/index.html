@@ -315,6 +315,59 @@ globalThis.xtShowConsole = () => {
   return "";
 };
 
+// IDE-4: before the IDE ends, a warning of the person's stacks with
+// changes not saved (`the xtChanged`), unless File > Warn About Unsaved
+// Stacks is off. The IDE's own stacks don't count.
+const IDE_STACKS = new Set(["Tour", "Tools", "Menubar", "Message Box", "Dictionary"]);
+const WARN_KEY = "xtWarnAboutUnsaved";
+function warnsAboutUnsaved() {
+  try {
+    return localStorage.getItem(WARN_KEY) !== "false";
+  } catch {
+    return true;
+  }
+}
+/** The person's stacks with changes not saved, if the IDE is to warn. */
+function unsavedStacks() {
+  if (!warnsAboutUnsaved() || !screen.host) return [];
+  try {
+    return screen.host.engine.changedStacks().filter((name) => !IDE_STACKS.has(name));
+  } catch {
+    return [];
+  }
+}
+globalThis.xtUnsavedStacks = () => unsavedStacks().join("\n");
+/** Whether the IDE warns; given true or false, it sets it first. */
+globalThis.xtWarnAboutUnsaved = (on) => {
+  if (on === true || on === false) {
+    try {
+      localStorage.setItem(WARN_KEY, String(on));
+    } catch {
+      // Storage refused (a private window): the setting lasts this visit.
+    }
+  }
+  return String(warnsAboutUnsaved());
+};
+globalThis.xtQuitNow = () => {
+  screen.native?.quit();
+  return "";
+};
+// Closing or reloading the page: the browser's own question.
+window.addEventListener("beforeunload", (e) => {
+  if (!unsavedStacks().length) return;
+  e.preventDefault();
+  e.returnValue = "";
+});
+// Quit, or the close box of the one window: the IDE asks, in an alert.
+if (screen.native) {
+  screen.native.onQuitAsked = () => {
+    if (!unsavedStacks().length) return screen.native.quit();
+    screen.native.holdQuit();
+    // Should asking fail (the engine stopped), the program still ends.
+    screen.enqueue(() => screen.host.run("xtConfirmQuit")).catch(() => screen.native.quit());
+  };
+}
+
 function showStacks() {
   const list = $("stacks");
   list.replaceChildren();

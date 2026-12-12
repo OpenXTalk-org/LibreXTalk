@@ -26,6 +26,8 @@ on menuPick pItem
       if pItem is "Open Stack..." then openStackFile
       if pItem is "Download Stack" then downloadStack false
       if pItem is "Download as Standalone" then downloadStack true
+      -- On by default; the check mark shows it (IDE-4).
+      if pItem contains "Warn About Unsaved Stacks" then get xtWarnAboutUnsaved(not (xtWarnAboutUnsaved() is "true"))
       break
     case "Edit"
       if pItem is "Undo" then undo
@@ -62,6 +64,14 @@ end menuPick
 -- lists the windows open now (WIN-35).
 on mouseDown
   if the short name of the target is "Windows" then set the text of the target to xtWindowMenu()
+  -- File > Warn About Unsaved Stacks, checked while it is on (IDE-4).
+  if the short name of the target is "File" then
+    put the text of the target into tItems
+    put "Warn About Unsaved Stacks" into tWarn
+    if xtWarnAboutUnsaved() is "true" then put "!c" before tWarn
+    put tWarn into the last line of tItems
+    set the text of the target to tItems
+  end if
   pass mouseDown
 end mouseDown
 
@@ -97,7 +107,7 @@ on downloadStack pStandalone
   if the result is not empty then answer the result
 end downloadStack
 </script>
-      <xt-button id="4" name="File" xt-style="menu" text="New Stack&#10;Open Stack...&#10;-&#10;Download Stack&#10;Download as Standalone"></xt-button>
+      <xt-button id="4" name="File" xt-style="menu" text="New Stack&#10;Open Stack...&#10;-&#10;Download Stack&#10;Download as Standalone&#10;-&#10;Warn About Unsaved Stacks"></xt-button>
       <xt-button id="5" name="Edit" xt-style="menu" text="Undo&#10;Redo"></xt-button>
       <xt-button id="6" name="Tools" xt-style="menu" text="Tools Palette&#10;Message Box&#10;Console&#10;-&#10;Browse&#10;Edit"></xt-button>
       <xt-button id="8" name="Windows" xt-style="menu" text="Gather All Windows"></xt-button>

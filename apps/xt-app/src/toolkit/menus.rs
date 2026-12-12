@@ -7,6 +7,10 @@ use tao::window::Window;
 
 use crate::menu::{Item, Menu};
 
+/// The id of the app menu's Quit, which asks the page first (IDE-4). A
+/// stack's items have a newline in theirs, so they never clash.
+pub const QUIT: &str = "xt-app-quit";
+
 /// Call `chosen` with an item's id whenever the person chooses one.
 pub fn on_choice(chosen: impl Fn(String) + Send + Sync + 'static) {
     MenuEvent::set_event_handler(Some(move |e: MenuEvent| chosen(e.id().0.clone())));
@@ -54,9 +58,25 @@ fn app_menu() -> muda::Result<Submenu> {
         &PredefinedMenuItem::hide_others(None),
         &PredefinedMenuItem::show_all(None),
         &PredefinedMenuItem::separator(),
-        &PredefinedMenuItem::quit(None),
+        // Not the system's own Quit, which ends the program at once: this
+        // one asks the page, so the IDE can warn of unsaved stacks (IDE-4).
+        &MenuItem::with_id(
+            QUIT,
+            format!("Quit {}", app_name()),
+            true,
+            "CmdOrCtrl+Q".parse().ok(),
+        ),
     ])?;
     Ok(menu)
+}
+
+/// The program's name, as its file is named (the app bundle's executable).
+#[cfg(target_os = "macos")]
+fn app_name() -> String {
+    std::env::current_exe()
+        .ok()
+        .and_then(|p| p.file_stem().map(|s| s.to_string_lossy().into_owned()))
+        .unwrap_or_else(|| "libreXTalk".into())
 }
 
 /// On a Mac, Command-C and the rest work in a field only through a menu that
