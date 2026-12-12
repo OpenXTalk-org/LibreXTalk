@@ -691,7 +691,7 @@ put the long id of card 1 of stack \"Work\"",
     // (The Command line above went to card "Two".)
     assert_eq!(host.0.out.last().map(String::as_str), Some("Two"));
     // The Script tab (MSG-4): several lines, run by its Run button in the
-    // stack in front; the palette grows upward and shrinks back.
+    // stack in front; the palette grows downward and shrinks back (MSG-11).
     interp
         .run_source(
             "put the long id of card 1 of stack \"Message Box\" into tBox
@@ -919,7 +919,9 @@ messageBoxDivide 200
 put the rect of field \"Script\" of tBox && the rect of graphic \"Divider\" of tBox && the rect of field \"Results\" of tBox
 set the rect of stack \"Message Box\" to 8, b - 500, 728, b
 put item 4 of the rect of field \"Script\" of tBox && item 2 of the rect of field \"Results\" of tBox
+put the rect of graphic \"Divider Line\" of tBox && (the backColor of graphic \"Divider\" of tBox is empty) && the lineSize of graphic \"Divider\" of tBox
 send \"mouseUp\" to button \"Message\" of tBox
+put the visible of graphic \"Divider Line\" of tBox
 close stack \"Message Box\"
 put \"Message Box\" is among the lines of the openStacks
 put \"back\"
@@ -929,12 +931,16 @@ put (\"Message Box\" is among the lines of the openStacks) && the short name of 
         .unwrap();
     let n = host.0.out.len();
     assert_eq!(
-        host.0.out[n - 7..],
+        host.0.out[n - 9..],
         [
             "false",
             "true",
             "2,26,718,170 0,197,720,203 2,204,718,398",
             "270 304",
+            // What shows is a 1-point line in the middle of the bar, which
+            // has no fill of its own and takes the drag.
+            "0,300,720,301 true 0",
+            "false",
             "false",
             "back",
             "true Work"
@@ -944,10 +950,11 @@ put (\"Message Box\" is among the lines of the openStacks) && the short name of 
 
 #[test]
 fn the_message_box_never_grows_above_the_screen() {
-    // MSG-9: near the top of the screen, the Script tab's window stops at
-    // the top of the screen's working area (below the system's menu bar),
-    // title bar and all, and is shorter; with too little room for its
-    // minimum, it moves down instead. It is made above the Dock.
+    // MSG-11: a tab keeps the window's top left corner and grows it
+    // downward; near the bottom of the screen's working area (above the
+    // Dock) it moves up instead, as far as it went past. MSG-9: never with
+    // its title bar above the top of that area: a Script tab taller than
+    // the area is shorter. It is made above the Dock.
     let mut interp = Interpreter::new();
     let mut host = OnScreen::default();
     interp
@@ -957,18 +964,36 @@ put \"ready\"
 put item 4 of the effective rect of stack \"Message Box\" <= 700
 put the long id of card 1 of stack \"Message Box\" into tBox
 put item 2 of the working screenRect + item 2 of the rect of stack \"Message Box\" - item 2 of the effective rect of stack \"Message Box\" into tTop
-set the rect of stack \"Message Box\" to 8, tTop + 40, 428, tTop + 240
+set the rect of stack \"Message Box\" to 8, tTop + 40, 428, tTop + 190
 send \"mouseUp\" to button \"Script\" of tBox
-put (item 2 of the rect of stack \"Message Box\" - tTop) && item 4 of the rect of stack \"Message Box\" - tTop
+put the topLeft of stack \"Message Box\" && (item 4 of the rect of stack \"Message Box\" - tTop)
 send \"mouseUp\" to button \"Message\" of tBox
-set the rect of stack \"Message Box\" to 8, tTop + 20, 428, tTop + 120
+put the topLeft of stack \"Message Box\" && the height of stack \"Message Box\"
+set the rect of stack \"Message Box\" to 8, 500, 428, 650
 send \"mouseUp\" to button \"Script\" of tBox
-put (item 2 of the rect of stack \"Message Box\" - tTop) && item 4 of the rect of stack \"Message Box\" - tTop",
+put the rect of stack \"Message Box\"
+set the rect of stack \"Message Box\" to 8, tTop + 20, 428, tTop + 900
+send \"mouseUp\" to button \"Message\" of tBox
+send \"mouseUp\" to button \"Script\" of tBox
+put (item 2 of the rect of stack \"Message Box\" - tTop) && item 4 of the rect of stack \"Message Box\"",
             &mut host,
         )
         .unwrap();
     let out = &host.0 .0.out;
-    assert_eq!(out[out.len() - 3..], ["true", "0 240", "0 180"]);
+    assert_eq!(
+        out[out.len() - 5..],
+        [
+            "true",
+            // The Script tab, 300 high, from the same top left; the Message
+            // tab back at 150, from there too.
+            "8,65 340",
+            "8,65 150",
+            // Near the bottom of the working area (700), it moves up.
+            "8,400,428,700",
+            // Taller than the area: from its top to its bottom.
+            "0 700",
+        ]
+    );
     // Above the screen, `show message box` (the Tools menu's Message Box)
     // brings its top back.
     interp

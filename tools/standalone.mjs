@@ -17,11 +17,15 @@
 // page in its Resources folder; on Windows and Linux one executable with the
 // page appended. Build it on the system it is for.
 //
-//   node tools/standalone.mjs --ide [out]   writes libreXTalk.app (or .exe)
+//   node tools/standalone.mjs --ide [--one-window] [out]
+//                                            writes libreXTalk.app (or .exe)
 //
 // --ide wraps the development page instead of a stack: the IDE as a native
 // program, each stack in a window of its own (STA-19), with the
 // dictionary's page carried inside for Help > Dictionary (IDE-1).
+// --one-window keeps every stack in the IDE's one window instead, as the
+// browser page does, for those who prefer it (STA-20): a separate app,
+// "libreXTalk One Window", with an id of its own, beside the other.
 //
 // The stack is a libreXTalk stack file (.xtstack.html) or a script-only
 // stack (.livecodescript, .oxtscript); a binary OpenXTalk stack can be
@@ -36,17 +40,20 @@ import { buildPage as dictionaryPage, readEntries } from "./dictionary.mjs";
 
 const args = process.argv.slice(2);
 const ide = args.includes("--ide");
+const oneWindow = args.includes("--one-window");
 const native = ide || args.includes("--native");
-const [input, output] = ide ? [null, args.find((a) => a !== "--ide")] : args.filter((a) => a !== "--native");
-if (!input && !ide) {
-  console.error("Usage: node tools/standalone.mjs [--native] <stack.xtstack.html> [out]\n       node tools/standalone.mjs --ide [out]");
+const flags = ["--ide", "--native", "--one-window"];
+const [input, output] = ide ? [null, args.find((a) => !flags.includes(a))] : args.filter((a) => !flags.includes(a));
+if ((!input && !ide) || (oneWindow && !ide)) {
+  console.error("Usage: node tools/standalone.mjs [--native] <stack.xtstack.html> [out]\n       node tools/standalone.mjs --ide [--one-window] [out]");
   process.exit(2);
 }
 let name, stem, html;
 if (ide) {
-  name = "the IDE";
-  stem = "libreXTalk";
-  html = await idePage({ XT_DICTIONARY_TEXT: dictionaryPage(readEntries()) });
+  // The one-window build is an app of its own, so both can be installed.
+  name = oneWindow ? "the IDE in one window" : "the IDE";
+  stem = oneWindow ? "libreXTalk One Window" : "libreXTalk";
+  html = await idePage({ XT_DICTIONARY_TEXT: dictionaryPage(readEntries()), XT_ONE_WINDOW: oneWindow });
 } else {
   const bytes = await readFile(resolve(input));
   let text;
@@ -101,7 +108,9 @@ async function macApp(out, program, html) {
   await writeFile(join(out, "Contents", "Resources", "stack.html"), html);
   // The IDE has an id of its own; a standalone's comes from its name.
   const id = ide
-    ? "org.librextalk.ide"
+    ? oneWindow
+      ? "org.librextalk.ide.one-window"
+      : "org.librextalk.ide"
     : `org.librextalk.standalone.${exeName.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "stack"}`;
   const plist = `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

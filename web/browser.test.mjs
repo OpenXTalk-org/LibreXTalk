@@ -1515,6 +1515,34 @@ put measureText("A label of some length", button "B") && the formattedWidth of b
   assert.ok(button > text, `the button's width: ${button}`);
 });
 
+test("an IDE built with --one-window keeps the stacks in its one window", { skip }, async () => {
+  // STA-20: the same app that could make the windows (windows: true), but
+  // the IDE was built to keep every stack in its page, as the browser does.
+  const file = join(dir, `ide${++count}.html`);
+  writeFileSync(
+    file,
+    pageHtml.replace(
+      "<head>",
+      `<head><script>
+    window.XT_ONE_WINDOW = true;
+    window.xtNativeApp = { key: "k", menus: "", windows: true };
+    window.sent = [];
+    window.ipc = { postMessage(text) {
+      let req;
+      try { req = JSON.parse(text); } catch { return; }
+      sent.push(req);
+      if (req.op === "window") queueMicrotask(() => xtNative.reply(req.id, { ok: true, value: {
+        x: 0, y: 0, frame: "0,0,0,0", screens: [{ rect: "0,0,1400,900", working: "0,25,1400,860", scale: 2 }],
+      } }));
+    } };
+  </script>`,
+    ),
+  );
+  const page = await browser.open(pathToFileURL(file).href);
+  await page.waitFor(`[...document.querySelectorAll(".xt-title")].some((t) => t.textContent === "Tour")`, { what: "the Tour in the page" });
+  assert.ok(!(await page.eval(`sent.some((m) => m.op === "stackWindow")`)), "no stack has a window of its own");
+});
+
 test("in the native IDE, the Tour's window replaces the first stack's, which stays closed", { skip }, async () => {
   // STA-15, STA-19: the development page opens the Tour and closes the
   // engine's first stack; that window's focus, reported after it closed,

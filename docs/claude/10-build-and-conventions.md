@@ -20,6 +20,7 @@ cargo test -p xt-core -p xt-stackfile -p xt-wasm --target wasm32-wasip1
 node tools/serve.mjs                # then open http://127.0.0.1:8000/web/
 node tools/bundle.mjs               # one file that runs from disk: target/web/librextalk.html
 node tools/standalone.mjs --ide      # the IDE as a native app: libreXTalk.app (after the xt-app release build)
+node tools/standalone.mjs --ide --one-window   # the same IDE with every stack in one window: libreXTalk One Window.app
 node --test web/bundle.test.mjs
 node --test web/backend.test.mjs
 node --test web/browser.test.mjs   # real clicks in headless Chrome (skipped without Chrome)

@@ -220,6 +220,14 @@ pub fn run(html: String, mut events: impl Events + 'static) -> Result<(), String
 
     event_loop.run(move |event, _, control_flow| {
         *control_flow = ControlFlow::Wait;
+        // A stack's window held still while the person resized it: placed
+        // when they let go, which is looked for every 50 ms (STA-16).
+        #[cfg(target_os = "macos")]
+        if super::children::release_held(&desktop.children) {
+            *control_flow = ControlFlow::WaitUntil(
+                std::time::Instant::now() + std::time::Duration::from_millis(50),
+            );
+        }
         match event {
             // One of the stacks' own windows (STA-16).
             #[cfg(target_os = "macos")]

@@ -228,8 +228,10 @@ function showError(e) {
 const screen = new Screen({
   view: $("screen-view"),
   // In a native app, every stack in a system window of its own (STA-11,
-  // STA-19); the page keeps the tools, the editor, and the console.
-  allInSystemWindows: true,
+  // STA-19); the page keeps the tools, the editor, and the console. An IDE
+  // built with --one-window keeps them all in this one, as the browser does
+  // (STA-20).
+  allInSystemWindows: !(typeof XT_ONE_WINDOW === "boolean" && XT_ONE_WINDOW),
   // This window stays as the Console, a tool window for debugging, and its
   // menus are the system's (STA-18).
   developing: true,

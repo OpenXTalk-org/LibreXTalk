@@ -91,9 +91,15 @@ on messageBoxMake
   -- Between the script and its results, a bar that moves the line between
   -- them (MSG-8); the Message tab needs none: the window's own height
   -- gives its results room.
+  -- What shows is a thin line, a see-through gray that is quiet on a
+  -- light window and a dark one alike; the bar over it, which takes the
+  -- drag, has no fill and doesn't show (maintainer, 2026-12-12: the solid
+  -- light bar stood out too much).
+  create graphic "Divider Line"
+  set the lineSize of graphic "Divider Line" to 0
+  set the backColor of graphic "Divider Line" to "#8080806b"
   create graphic "Divider"
   set the lineSize of graphic "Divider" to 0
-  set the backColor of graphic "Divider" to "#c8c8c8"
   set the script of graphic "Divider" to "on mouseStillDown; messageBoxDivide the mouseV; end mouseStillDown" & return & "on mouseUp; messageBoxDivide the mouseV; end mouseUp"
   -- Both: what `put` showed last, every line of it, with a scrollbar
   -- when there are more than fit (MSG-6).
@@ -109,10 +115,11 @@ on messageBoxMake
   unlock messages
 end messageBoxMake
 
--- Show one tab (MSG-4): "Message" or "Script". The stack keeps its bottom
--- edge and its width, and grows or shrinks upward, since it sits at the
--- bottom of the screen; each tab comes back at the height it was given
--- last (MSG-6).
+-- Show one tab (MSG-4): "Message" or "Script". The stack keeps its top
+-- left corner and its width, and grows or shrinks downward, so its title
+-- bar stays where the person put it (MSG-11, maintainer 2026-12-12); only
+-- where that would take its bottom past the screen does it move up. Each
+-- tab comes back at the height it was given last (MSG-6).
 on messageBoxTab pTab
   messageBoxMake
   put the long id of card 1 of stack "Message Box" into tCard
@@ -132,6 +139,7 @@ on messageBoxTab pTab
   set the visible of field "Script" of tCard to tScript
   set the visible of button "Run" of tCard to tScript
   set the visible of graphic "Divider" of tCard to tScript
+  set the visible of graphic "Divider Line" of tCard to tScript
   put the rect of stack "Message Box" into tRect
   put item 3 of tRect - item 1 of tRect into w
   -- How small the person may make it (WIN-20): room for the tabs, the
@@ -146,15 +154,17 @@ on messageBoxTab pTab
   if tScript then
     put the uScriptHeight of stack "Message Box" into h
     if h is not a number then put 300 into h
-    put item 4 of tRect - h into item 2 of tRect
-    -- Growing upward, never above the top of the screen (MSG-9).
+    put item 2 of tRect + h into item 4 of tRect
+    -- On the screen: up from its bottom, never above its top (MSG-9).
+    messageBoxAboveScreenBottom tRect
     xtBelowScreenTop "Message Box", tRect, 180
     put item 4 of tRect - item 2 of tRect into h
     messageBoxLayoutScript w, h
   else
     put the uMessageHeight of stack "Message Box" into h
     if h is not a number then put 150 into h
-    put item 4 of tRect - h into item 2 of tRect
+    put item 2 of tRect + h into item 4 of tRect
+    messageBoxAboveScreenBottom tRect
     xtBelowScreenTop "Message Box", tRect, 100
     put item 4 of tRect - item 2 of tRect into h
     set the rect of field "Command" of tCard to 2, 26, w - 2, 48
@@ -163,11 +173,23 @@ on messageBoxTab pTab
     set the cREVGeometry of field "Script" of tCard to empty
     set the cREVGeometry of button "Run" of tCard to empty
     set the cREVGeometry of graphic "Divider" of tCard to empty
+    set the cREVGeometry of graphic "Divider Line" of tCard to empty
     xtStick the long id of field "Results" of tCard, "scaleRight -2,scaleBottom -2"
   end if
   xtStick the long id of field "Command" of tCard, "scaleRight -2"
   set the rect of stack "Message Box" to tRect
 end messageBoxTab
+
+-- A tab that grows the window downward past the bottom of the screen area
+-- moves it up, as far as it went past (MSG-11). Changes pRect.
+on messageBoxAboveScreenBottom @pRect
+  put xtScreenArea() into tScreen
+  if tScreen is empty then exit messageBoxAboveScreenBottom
+  put item 4 of pRect - item 4 of tScreen into tOver
+  if tOver <= 0 then exit messageBoxAboveScreenBottom
+  put item 2 of pRect - tOver into item 2 of pRect
+  put item 4 of pRect - tOver into item 4 of pRect
+end messageBoxAboveScreenBottom
 
 -- Lay out the Script tab for a window w wide and h high (MSG-8): the
 -- script above, then Run, the divider, and the results, whose room (from
@@ -183,10 +205,12 @@ on messageBoxLayoutScript w, h
   set the rect of field "Script" of tCard to 2, 26, w - 2, h - d - 34
   set the rect of button "Run" of tCard to w - 72, h - d - 30, w - 2, h - d - 8
   set the rect of graphic "Divider" of tCard to 0, h - d - 7, w, h - d - 1
+  set the rect of graphic "Divider Line" of tCard to 0, h - d - 4, w, h - d - 3
   set the rect of field "Results" of tCard to 2, h - d, w - 2, h - 2
   xtStick the long id of field "Script" of tCard, "scaleRight -2,scaleBottom -" & (d + 34)
   xtStick the long id of button "Run" of tCard, "moveH -37,moveV -" & (d + 19)
   xtStick the long id of graphic "Divider" of tCard, "scaleRight 0,moveV -" & (d + 4)
+  xtStick the long id of graphic "Divider Line" of tCard, "scaleRight 0,moveV -" & (d + 4)
   xtStick the long id of field "Results" of tCard, "scaleRight -2,scaleTop -" & d & ",scaleBottom -2"
 end messageBoxLayoutScript
 

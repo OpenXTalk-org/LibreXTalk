@@ -48,6 +48,11 @@ pub struct Child {
     limits: ([f64; 2], [f64; 2]),
     /// Where the app is putting the window for the page (STA-16).
     placing: Option<Placing>,
+    /// Where the page asked for the window while the person was resizing
+    /// it: placed once they let go. Placed at once, it fought the drag,
+    /// and a stack that fits itself to its contents (the Tools palette)
+    /// flickered between its size and the drag's (STA-16).
+    held: Option<[f64; 4]>,
 }
 
 /// The app putting a window somewhere for the page. The system moves a
@@ -120,6 +125,7 @@ pub fn open<T: 'static>(
         resizable: true,
         limits: ([0.0; 2], [0.0; 2]),
         placing: None,
+        held: None,
     });
     NewWindowResponse::Create { webview: answer }
 }
@@ -155,9 +161,21 @@ pub fn update(children: &Children, w: StackWindow) {
         set_limits(child);
     }
     let content = rounded(w.content);
+    // The page's latest wish replaces one held during a resize.
+    child.held = None;
     if caught_up(&mut child.reported, &content) {
         return;
     }
+    if child.webview.ns_window().inLiveResize() {
+        child.held = Some(w.content);
+        return;
+    }
+    put(child, w.content);
+}
+
+/// Put the window where the page wants it, unless it is there.
+fn put(child: &mut Child, rect: [f64; 4]) {
+    let content = rounded(rect);
     if content != child.content {
         child.placing = Some(Placing {
             from: child.content.clone(),
@@ -165,8 +183,26 @@ pub fn update(children: &Children, w: StackWindow) {
             since: Instant::now(),
         });
         child.content = content;
-        place(&child.window, w.content);
+        place(&child.window, rect);
     }
+}
+
+/// Places the windows held during a resize whose person has let go
+/// (STA-16). Whether any is still held, so the event loop looks again soon:
+/// letting go of a resize sends no event of its own.
+pub fn release_held(children: &Children) -> bool {
+    let mut children = children.borrow_mut();
+    let mut still = false;
+    for child in children.iter_mut() {
+        let Some(rect) = child.held else { continue };
+        if child.webview.ns_window().inLiveResize() {
+            still = true;
+        } else {
+            child.held = None;
+            put(child, rect);
+        }
+    }
+    still
 }
 
 /// Whether `content`, from the page, is a place the person dragged the
