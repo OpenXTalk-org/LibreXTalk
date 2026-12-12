@@ -1248,6 +1248,28 @@ put "set up"`);
   assert.equal(await page.eval(`document.activeElement === ${el("Next")}`), true);
 });
 
+test("the Inspector sets a value on every selected object, with the Pointer tool chosen", { skip }, async () => {
+  // IDE-5: the palette's table is edited while objects are selected.
+  const page = await pageWith(`create button "B"
+set the rect of button "B" to 20,200,100,230
+create field "F"
+set the rect of field "F" to 120,200,220,260
+choose pointer tool
+select button "B" and field "F"
+xtShowInspector
+put "set up"`);
+  await waitForMessage(page, "set up");
+  const cell = '[data-name="Props"] .xt-list-row[data-line="3"] .xt-cell[data-column="2"]';
+  await page.waitFor(`document.querySelector(${JSON.stringify(cell)})?.textContent === "(mixed)"`, { what: "the rect row" });
+  await page.click(cell);
+  await page.waitFor(`document.activeElement?.classList.contains("xt-cell-editor")`, { what: "the cell editor" });
+  await page.eval(`document.execCommand("selectAll")`);
+  await page.type("30,40,90,70");
+  await page.key("Enter");
+  await page.waitFor(`document.querySelector(${JSON.stringify(cell)})?.textContent === "30,40,90,70"`, { what: "the rect set on both" });
+  await page.key("Escape");
+});
+
 test("the page measures the room a control's text needs", { skip }, async () => {
   // MSR-1: what is drawn decides, so a longer text needs more.
   const page = await pageWith(`create button "B"

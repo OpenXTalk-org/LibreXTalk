@@ -1041,6 +1041,8 @@ pub struct PartDefAst {
 pub struct PropDecl {
     /// Lowercase.
     pub name: String,
+    /// As the declaration wrote it (`foreColor`), for an IDE to show (IDE-5).
+    pub shown: String,
     pub default: String,
     /// Lowercase; `text` if none was given.
     pub ty: String,

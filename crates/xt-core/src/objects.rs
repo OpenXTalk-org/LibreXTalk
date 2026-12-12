@@ -425,6 +425,18 @@ pub const COLOR_PROPS: [&str; 8] = [
     "focuscolor",
 ];
 
+/// The same colors as an IDE shows their names (IDE-5).
+const COLOR_NAMES: [&str; 8] = [
+    "foreColor",
+    "backColor",
+    "hiliteColor",
+    "borderColor",
+    "topColor",
+    "bottomColor",
+    "shadowColor",
+    "focusColor",
+];
+
 /// A field's tab stops (TBL-1), as positions from its left edge: whole
 /// numbers 1 or more, by commas. A stop less than the one before is
 /// measured from it, so "20,100,30" is 20, 100 and 130, as OpenXTalk
@@ -506,6 +518,7 @@ pub fn canonical_prop(key: &str) -> String {
 /// rect-derived ones, the colors, and the computed ones.
 pub fn property_names() -> Vec<String> {
     let mut names: Vec<String> = [
+        "xtpropertyinfo",
         "cardnames",
         "cardids",
         "name",
@@ -1643,6 +1656,44 @@ impl World {
         }
         out.sort_by_key(|id| self.get(*id).map(|o| o.id));
         out
+    }
+
+    /// IDE-5: an object's properties for the Property Inspector: its name and
+    /// id, its rect (not cards'), the properties its kind declares
+    /// (`parts.xt`) and those of its scripted kind's chain, then its colors.
+    fn property_info(&self, id: ObjId) -> String {
+        let Some(obj) = self.get(id) else {
+            return String::new();
+        };
+        let mut lines: Vec<String> = vec![
+            "name\ttext\tsettable".into(),
+            "id\tinteger\treadonly".into(),
+        ];
+        let mut seen: Vec<String> = vec!["name".into(), "id".into()];
+        let mut add = |lines: &mut Vec<String>, shown: &str, ty: &str| {
+            let key = shown.to_lowercase();
+            if !seen.contains(&key) {
+                seen.push(key);
+                lines.push(format!("{shown}\t{ty}\tsettable"));
+            }
+        };
+        if obj.kind != ObjKind::Card {
+            add(&mut lines, "rect", "rect");
+        }
+        for decl in self.kinds.props(obj.kind).iter() {
+            add(&mut lines, &decl.shown, &decl.ty);
+        }
+        for def in self.part_chain(id) {
+            for decl in def.props.iter() {
+                add(&mut lines, &decl.shown, &decl.ty);
+            }
+        }
+        if has_colors(obj.kind) {
+            for shown in COLOR_NAMES {
+                add(&mut lines, shown, "color");
+            }
+        }
+        lines.join("\n")
     }
 
     /// `this background`: the group furthest back on a card (OBJ-34).
@@ -3193,6 +3244,10 @@ impl World {
                     .and_then(|c| self.name_form(c, "short name"))
                     .unwrap_or_default());
             }
+            // IDE-5: what the Property Inspector shows of an object: its
+            // properties, one a line, each its name as written, its type, and
+            // "readonly" or "settable", tab between.
+            "xtpropertyinfo" => return Ok(self.property_info(id)),
             // OBJ-46: every card of a stack, or every card a background is
             // on, in card order, one a line: short names (an unnamed card's
             // is "card id 1004") or ids, as in OpenXTalk (OXT-Beyond,
@@ -3539,6 +3594,7 @@ impl World {
                 | "xtchanged"
                 | "cardnames"
                 | "cardids"
+                | "xtpropertyinfo"
         ) {
             return Err(XtError::new(format!(
                 "The {key} of an object can't be changed"

@@ -445,6 +445,7 @@ impl Parser {
         if let Some(id) = kind_id {
             def.props.push(PropDecl {
                 name: "widgetkind".to_string(),
+                shown: "widgetKind".to_string(),
                 default: id,
                 ty: "text".to_string(),
             });
@@ -526,9 +527,10 @@ impl Parser {
 
     /// `property <name> [default <value>] [type <type>]` (PRT-3).
     fn parse_prop_decl(&mut self) -> Result<PropDecl, XtError> {
-        let name = self.take_word()?.to_lowercase();
+        let shown = self.take_word()?;
         let mut decl = PropDecl {
-            name,
+            name: shown.to_lowercase(),
+            shown,
             default: String::new(),
             ty: "text".to_string(),
         };
