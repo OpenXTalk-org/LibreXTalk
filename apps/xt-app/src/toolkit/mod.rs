@@ -173,10 +173,13 @@ pub trait Events {
     fn moved(&mut self, placed: Placed, page: &Page);
     /// The person moved or resized one of the stacks' windows: its content
     /// is now at "left,top,width,height".
+    #[cfg(target_os = "macos")]
     fn stack_window_moved(&mut self, seq: u64, content: &str, page: &Page);
     /// One of the stacks' windows came to the front.
+    #[cfg(target_os = "macos")]
     fn stack_window_focused(&mut self, seq: u64, page: &Page);
     /// The person pressed a stack window's close box.
+    #[cfg(target_os = "macos")]
     fn stack_window_close_asked(&mut self, seq: u64, page: &Page);
     /// A menu item was chosen: its `Item::id`. (On Windows the page has the
     /// menus, see `MENUS`.)

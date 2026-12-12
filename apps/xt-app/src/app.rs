@@ -275,6 +275,7 @@ impl Events for App {
         page(format!("window.xtNative?.placed({})", js_placed(placed)));
     }
 
+    #[cfg(target_os = "macos")]
     fn stack_window_moved(&mut self, seq: u64, content: &str, page: &Page) {
         page(format!(
             "window.xtNative?.windowMoved({seq},{})",
@@ -282,10 +283,12 @@ impl Events for App {
         ));
     }
 
+    #[cfg(target_os = "macos")]
     fn stack_window_focused(&mut self, seq: u64, page: &Page) {
         page(format!("window.xtNative?.windowFocused({seq})"));
     }
 
+    #[cfg(target_os = "macos")]
     fn stack_window_close_asked(&mut self, seq: u64, page: &Page) {
         page(format!("window.xtNative?.windowCloseAsked({seq})"));
     }
