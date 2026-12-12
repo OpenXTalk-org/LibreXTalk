@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>libreXTalk: one native window per stack (proof of concept)</title>
+<link rel="stylesheet" href="screen.css">
+<style>
+  /* This window is the engine's: it shows what reaches the engine from
+     every stack window, so the message passing can be followed. */
+  body { margin: 0; padding: 12px; font: 13px/1.4 system-ui, -apple-system, sans-serif; background: var(--panel); color: var(--text); }
+  h1 { font-size: 15px; margin: 0 0 8px; }
+  #log { white-space: pre-wrap; font: 12px/1.45 ui-monospace, Menlo, monospace; }
+</style>
+</head>
+<body>
+<h1>Engine window: what each stack window sends the one engine</h1>
+<div id="log"></div>
+<script type="module">
+import { XtEngine } from "../crates/xt-wasm/js/xt.mjs";
+import { render, parseRect } from "./backend.mjs";
+
+// Proof of concept, not the page's real window manager (screen.mjs).
+// One engine runs in this window. Every open stack gets a real native
+// window (window.open; the app answers with an NSWindow and a web view
+// that shares this page's scripts), and the real drawing code (`render`)
+// draws the stack's card into that window's document. Clicks and typing
+// in any window come back here, to the one engine, and every window is
+// drawn again after each event.
+
+const logEl = document.getElementById("log");
+const log = (text) => {
+  logEl.textContent += text + "\n";
+};
+
+const bytes = Uint8Array.from(atob(XT_WASM_BASE64), (c) => c.charCodeAt(0));
+const engine = await XtEngine.instantiate(bytes);
+const handlers = { message: (text) => log(`  put: ${text}`) };
+
+// The stack windows: ref to { win, title }.
+const open = new Map();
+
+// What the drawing code may ask for; anything this sketch doesn't wire up
+// does nothing.
+function eventsFor(stackRef) {
+  const wired = {
+    send: (ref, message, args = []) => {
+      log(`${shortName(stackRef)} window -> ${message} to ${ref}`);
+      return run(() => engine.sendEvent(ref, message, handlers, args));
+    },
+    set: (ref, name, value) => {
+      engine.setProperty(ref, name, value);
+    },
+    focus: () => {},
+  };
+  return new Proxy(wired, { get: (t, name) => t[name] ?? (() => {}) });
+}
+
+function shortName(ref) {
+  return open.get(ref)?.title ?? ref;
+}
+
+let busy = Promise.resolve();
+function run(step) {
+  busy = busy
+    .then(step)
+    .catch((e) => log(`  error: ${e.message}`))
+    .then(draw);
+  return busy;
+}
+
+/** Open, close, and draw the native windows to match the engine. */
+function draw() {
+  const view = engine.view();
+  const windows = Object.values(view.windows ?? {}).filter(
+    (w) => w.visible !== "false" && w.title !== "Message Box" && w.title !== "Untitled",
+  );
+  const seen = new Set();
+  for (const w of windows) {
+    seen.add(w.ref);
+    const rect = parseRect(w.rect);
+    let entry = open.get(w.ref);
+    if (!entry || entry.win.closed) {
+      const features = `left=${rect.left},top=${rect.top},width=${rect.width},height=${rect.height}`;
+      const win = window.open("about:blank", "", features);
+      if (!win) {
+        log(`couldn't open a window for ${w.title}`);
+        continue;
+      }
+      // The page's styles go with it.
+      for (const style of document.querySelectorAll("style")) {
+        win.document.head.append(win.document.importNode(style, true));
+      }
+      win.document.body.style.margin = "0";
+      win.document.body.innerHTML = '<div class="screen"></div>';
+      entry = { win, title: w.title };
+      open.set(w.ref, entry);
+      const ref = w.ref;
+      // The front native window is the engine's front stack (topStack,
+      // and with it `this stack`), as a desktop's window manager says.
+      win.addEventListener("focus", () => {
+        log(`${shortName(ref)} window came to the front`);
+        run(() => engine.windowAction({ action: "focus", ref }, handlers));
+      });
+      // Closing the native window closes the stack (closeStack and so on
+      // are sent as usual).
+      win.addEventListener("pagehide", () => {
+        if (!open.has(ref)) return;
+        open.delete(ref);
+        log(`${shortName(ref)} window closed`);
+        run(() => engine.windowAction({ action: "close", ref }, handlers));
+      });
+      log(`opened a native window for stack "${w.title}"`);
+    }
+    entry.title = w.title;
+    entry.win.document.title = w.title;
+    const container = entry.win.document.body.firstElementChild;
+    render(container, { stack: { props: { rect: w.rect } }, card: w.card, parts: w.parts }, eventsFor(w.ref));
+  }
+  for (const [ref, entry] of open) {
+    if (!seen.has(ref)) {
+      open.delete(ref);
+      entry.win.close();
+    }
+  }
+}
+
+// A script as an xTalk expression: its lines joined by return, its
+// quotes as `quote`.
+const xt = (text) =>
+  text
+    .trim()
+    .split("\n")
+    .map((line) => '"' + line.trim().replaceAll('"', '" & quote & "') + '"')
+    .join(" & return & ");
+
+const mainScript = xt(`
+on greet pWho
+  put pWho && "reached Main's stack script; this stack is" && the short name of this stack & return after field "Log" of stack "Main"
+end greet
+on mouseUp
+  put the short name of the target && "was passed to Main's stack script" & return after field "Log" of stack "Main"
+end mouseUp
+`);
+
+// Two stacks whose scripts talk across windows.
+const setup = `
+create stack "Main"
+set the rect of stack "Main" to 120,140,480,400
+set the script of stack "Main" to ${mainScript}
+go stack "Main"
+create field "Log"
+set the rect of field "Log" to 10,10,350,200
+create button "Pass to stack"
+set the rect of it to 10,215,170,240
+set the script of it to ${xt(`
+on mouseUp
+  pass mouseUp
+end mouseUp`)}
+create button "Set palette clock"
+set the rect of it to 180,215,350,240
+set the script of it to ${xt(`
+on mouseUp
+  put the long time into field "Clock" of stack "Palette"
+end mouseUp`)}
+create stack "Palette"
+set the rect of stack "Palette" to 540,140,780,300
+go stack "Palette"
+create button "send greet"
+set the rect of it to 10,10,230,35
+set the script of it to ${xt(`
+on mouseUp
+  send "greet Send" to stack "Main"
+end mouseUp`)}
+create button "call greet (start using)"
+set the rect of it to 10,45,230,70
+set the script of it to ${xt(`
+on mouseUp
+  greet "Call"
+end mouseUp`)}
+create field "Clock"
+set the rect of it to 10,80,230,110
+start using stack "Main"
+put "set up: " & the openStacks
+`;
+run(() => engine.runScript(setup, handlers));
+</script>
+</body>
+</html>

@@ -152,7 +152,9 @@ A `.xtstack.html` file should work as a self-contained, offline, interactive web
   **The bridge:**
   `web/native.mjs` and `apps/xt-app/src/app.rs`, JSON requests over `window.ipc.postMessage`, each with a key made when the app starts, so a web site in a browser part can't reach the disk.
   **The toolkit is replaceable (TLK-1, the maintainer's wish):** only `apps/xt-app/src/toolkit/` names the GUI crates; the rest uses the `Toolkit` and `Events` traits there.
-  Not yet: downloads from inside the web view, icons, signing and notarizing, one window per stack.
+  Not yet: downloads from inside the web view, icons, signing and notarizing.
+  **One system window per stack (STA-11 to STA-19, decided 2026-12-11, design in `docs/design/native-windows.md`):** the baseline native deploy; one engine in the app's first web view draws each stack into its own system window opened with `window.open` (only `about:blank`, STA-13); the message path is unchanged; the front window is the topStack.
+  A proof of concept works on macOS (`web/poc-windows.html`); the player isn't changed yet.
 - **The page's files are one virtual file store (2026-12-02):** files the person picked or dropped, files scripts wrote (`put ... into url`, `close file`, STR-1), and saved stacks are one namespace in `web/library.mjs`, so `url`, `open file`, and `open stack` all see the same files, as on a disk; a stack a script wrote opens like any other.
   It has no folders: `the defaultFolder` is empty and `the files` lists every file in it (FLD-2).
   **Planned (maintainer, 2026-12-02):** keep written files in the browser's own storage (OPFS or IndexedDB) so they outlive the page, as saved stacks do in `localStorage` now, and import stacks the same way.

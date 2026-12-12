@@ -104,6 +104,17 @@ pub fn run(html: String, mut events: impl Events + 'static) -> Result<(), String
              { const before = console.error; console.error = (...a) => { window.ipc.postMessage('log\\n' + a.join(' ')); before(...a); }; }",
         );
     }
+    // Proof of concept (one native window per stack): the page may open
+    // blank windows with `window.open`, which wry gives a real window and a
+    // web view sharing the page's scripts, so the page draws a stack into
+    // it. Nothing else may open a window (a site in a browser part, say).
+    let builder = builder.with_new_window_req_handler(|url, _| {
+        if url == "about:blank" {
+            wry::NewWindowResponse::Allow
+        } else {
+            wry::NewWindowResponse::Deny
+        }
+    });
     let proxy = event_loop.create_proxy();
     let builder = builder.with_html(html).with_ipc_handler(move |request| {
         // XT_APP_DEBUG=1 shows what the page says, for checking a build.
