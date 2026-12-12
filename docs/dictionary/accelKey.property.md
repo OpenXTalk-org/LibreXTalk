@@ -41,4 +41,4 @@ k command
 
 ## Related
 
-[`commandChar`](commandChar.property.md)
+[`menuMode`](menuMode.property.md)
