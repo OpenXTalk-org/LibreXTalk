@@ -307,6 +307,13 @@ globalThis.xtDownloadStack = downloadStack;
 // it. Help > Dictionary shows it (IDE-1, STA-19); empty means "use
 // dictionary.html".
 globalThis.xtDictionaryPage = () => (typeof XT_DICTIONARY_TEXT === "string" ? XT_DICTIONARY_TEXT : "");
+// IDE-3: Tools > Console shows this window, the Console, where every stack
+// has a window of its own and it starts hidden; its close box hides it
+// again. Elsewhere it is the page itself, already in view.
+globalThis.xtShowConsole = () => {
+  if (screen.inOwnWindows()) screen.native.showEngineWindow(true, true);
+  return "";
+};
 
 function showStacks() {
   const list = $("stacks");
@@ -448,6 +455,9 @@ try {
   } else {
     tourText = await loadStack(TOUR, typeof XT_TOUR_TEXT === "string" ? XT_TOUR_TEXT : null);
     await openTour();
+    // IDE-3: with every stack in a window of its own, this window, the
+    // Console, is out of the way until Tools > Console asks for it.
+    if (screen.inOwnWindows()) screen.native.showEngineWindow(false, true);
   }
 } catch (e) {
   if (!screen.host) {

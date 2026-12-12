@@ -30,6 +30,9 @@ struct Desktop {
     children: super::children::Children,
     /// The page asked to end the program.
     quit: bool,
+    /// The close box hides the window instead of ending the program: the
+    /// IDE's Console (IDE-3).
+    close_hides: bool,
 }
 
 impl Toolkit for Desktop {
@@ -116,8 +119,12 @@ impl Toolkit for Desktop {
     #[cfg(not(target_os = "macos"))]
     fn close_stack_window(&mut self, _: u64) {}
 
-    fn show_engine_window(&mut self, visible: bool) {
+    fn show_engine_window(&mut self, visible: bool, close_hides: bool) {
+        self.close_hides = close_hides;
         self.window.set_visible(visible);
+        if visible {
+            self.window.set_focus();
+        }
     }
 
     fn quit(&mut self) {
@@ -214,6 +221,7 @@ pub fn run(html: String, mut events: impl Events + 'static) -> Result<(), String
         #[cfg(target_os = "macos")]
         children,
         quit: false,
+        close_hides: false,
     };
     // The standard menus (on a Mac), until the page sends the stack's.
     desktop.show_menus(&[]);
@@ -255,6 +263,11 @@ pub fn run(html: String, mut events: impl Events + 'static) -> Result<(), String
                     _ => {}
                 }
             }
+            // The IDE's Console only hides (IDE-3); Quit still ends it.
+            Event::WindowEvent {
+                event: WindowEvent::CloseRequested,
+                ..
+            } if desktop.close_hides => desktop.window.set_visible(false),
             Event::WindowEvent {
                 event: WindowEvent::CloseRequested,
                 ..

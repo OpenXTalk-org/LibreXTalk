@@ -166,7 +166,10 @@ pub trait Toolkit {
     fn close_stack_window(&mut self, seq: u64);
     /// Show or hide the engine's own window: a standalone whose stacks all
     /// have windows of their own hides it.
-    fn show_engine_window(&mut self, visible: bool);
+    /// Show or hide the engine's own window. With `close_hides`, its close
+    /// box hides it instead of ending the program: the IDE's Console, shown
+    /// again from its menus (IDE-3).
+    fn show_engine_window(&mut self, visible: bool, close_hides: bool);
     /// End the program: the standalone's last stack has closed.
     fn quit(&mut self);
 }

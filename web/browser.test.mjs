@@ -1541,6 +1541,8 @@ test("an IDE built with --one-window keeps the stacks in its one window", { skip
   const page = await browser.open(pathToFileURL(file).href);
   await page.waitFor(`[...document.querySelectorAll(".xt-title")].some((t) => t.textContent === "Tour")`, { what: "the Tour in the page" });
   assert.ok(!(await page.eval(`sent.some((m) => m.op === "stackWindow")`)), "no stack has a window of its own");
+  // IDE-3: the window holds the stacks, so it is never hidden.
+  assert.ok(!(await page.eval(`sent.some((m) => m.op === "engineWindow")`)), "the window stays");
   // STA-24: no web view menu (Reload would start the whole page over).
   const menu = `(() => { const e = new MouseEvent("contextmenu", { bubbles: true, cancelable: true }); document.querySelector(".xt-card").dispatchEvent(e); return e.defaultPrevented; })()`;
   assert.equal(await page.eval(menu), true);
@@ -1578,6 +1580,12 @@ test("in the native IDE, the Tour's window replaces the first stack's, which sta
   const told = await page.eval(windows);
   assert.deepEqual(told.filter((t) => /Untitled|closeStackWindow/.test(t)), ["stackWindow Untitled", "closeStackWindow 1"]);
   assert.equal(told.filter((t) => t === "stackWindow Tour").length, 1);
+  // IDE-3: this window, the Console, is hidden, and its close box only
+  // hides it; Tools > Console (xtShowConsole) shows it again.
+  const engine = `JSON.stringify(sent.filter((m) => m.op === "engineWindow").map((m) => [m.visible, m.closeHides]))`;
+  assert.equal(await page.eval(engine), "[[false,true]]");
+  await page.eval("xtShowConsole()");
+  assert.equal(await page.eval(engine), "[[false,true],[true,true]]");
 });
 
 test("in a native app that makes the windows, the page tells it each window's kind, and the backdrop gets one", { skip }, async () => {

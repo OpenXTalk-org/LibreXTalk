@@ -130,9 +130,10 @@ export class NativeApp {
     this.#send({ op: "closeStackWindow", seq });
   }
 
-  /** Show or hide the engine's own window. */
-  showEngineWindow(visible) {
-    this.#send({ op: "engineWindow", visible });
+  /** Show or hide the engine's own window; with `closeHides`, its close
+   *  box hides it instead of ending the program (IDE-3). */
+  showEngineWindow(visible, closeHides = false) {
+    this.#send({ op: "engineWindow", visible, closeHides });
   }
 
   /** End the program. */

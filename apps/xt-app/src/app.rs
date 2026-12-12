@@ -209,7 +209,10 @@ impl App {
                     toolkit.close_stack_window(seq);
                 }
             }
-            "engineWindow" => toolkit.show_engine_window(field(&request, "visible") == "true"),
+            "engineWindow" => toolkit.show_engine_window(
+                field(&request, "visible") == "true",
+                field(&request, "closeHides") == "true",
+            ),
             "quit" => toolkit.quit(),
             "window" => {
                 let placed = toolkit.placed().map(js_placed);
@@ -353,8 +356,9 @@ mod tests {
         fn close_stack_window(&mut self, seq: u64) {
             self.0.push(format!("close {seq}"));
         }
-        fn show_engine_window(&mut self, visible: bool) {
-            self.0.push(format!("engine window {visible}"));
+        fn show_engine_window(&mut self, visible: bool, close_hides: bool) {
+            self.0
+                .push(format!("engine window {visible} close hides {close_hides}"));
         }
         fn quit(&mut self) {
             self.0.push("quit".into());
@@ -476,7 +480,12 @@ mod tests {
         );
         assert_eq!(
             send(r#"{"key":"k","op":"engineWindow","visible":false}"#).0,
-            ["engine window false"]
+            ["engine window false close hides false"]
+        );
+        // IDE-3: the IDE's Console hides when closed, and comes back.
+        assert_eq!(
+            send(r#"{"key":"k","op":"engineWindow","visible":true,"closeHides":true}"#).0,
+            ["engine window true close hides true"]
         );
         assert_eq!(send(r#"{"key":"k","op":"quit"}"#).0, ["quit"]);
     }

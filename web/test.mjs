@@ -544,6 +544,18 @@ test("the Menubar stack's menus open stacks and the Tools palette", async () => 
   await h.run(`close stack "Message Box"\n${isOpen}`);
   await h.run('close stack "Message Box"');
   await menu("Tools", "Message Box");
+  // IDE-3: Tools > Console asks the page to show its own window.
+  let consoles = 0;
+  globalThis.xtShowConsole = () => {
+    consoles += 1;
+    return "";
+  };
+  try {
+    await menu("Tools", "Console");
+  } finally {
+    delete globalThis.xtShowConsole;
+  }
+  assert.equal(consoles, 1);
   await h.run(isOpen);
   assert.deepEqual(ui.out.slice(-2), ["false true", "true true"]);
   // WIN-22: an IDE stack pushed above the screen's working area comes back

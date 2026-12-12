@@ -101,6 +101,17 @@ on xtShowDictionary
   xtKeepOnScreen "Dictionary"
 end xtShowDictionary
 
+-- The Console (IDE-3): the IDE page's own window, with the engine's
+-- warnings and errors. In the native IDE, where every stack has a window
+-- of its own, it starts hidden and its close box only hides it; this shows
+-- it and brings it to the front. Elsewhere it is already in view.
+on xtShowConsole
+  try
+    do "globalThis.xtShowConsole ? xtShowConsole() : ''" as javascript
+  catch tError
+  end try
+end xtShowConsole
+
 -- The IDE's own folder of a kind (IDE-2): "preferences" for settings and
 -- what a person would miss (the Home stack), "support" for what can be
 -- made again (caches); the system's folder of that kind with libreXTalk
