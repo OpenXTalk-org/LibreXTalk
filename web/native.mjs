@@ -122,9 +122,9 @@ export class NativeApp {
   }
 
   /** Show the menus for this view, if they changed. */
-  showMenus(view, home) {
+  showMenus(view, home, developing = false) {
     if (!this.menus) return;
-    const menus = systemMenus(view, home);
+    const menus = systemMenus(view, home, developing);
     const text = JSON.stringify(menus);
     if (text === this.#shown) return;
     this.#shown = text;
@@ -135,13 +135,16 @@ export class NativeApp {
 /**
  * The menus the system shows (STA-6): the front window's, or else the
  * defaultMenubar (MNU-16), or else those of the app's own stack, `home`.
- * Behind a modal window those are there and can't be used.
+ * Behind a modal window those are there and can't be used. `developing`:
+ * the development environment's menus (its defaultMenubar) stay, whatever
+ * stack is in front, and a stack's own menus are drawn in its window, as
+ * OpenXTalk's IDE does with `the editMenus` (STA-18).
  */
-export function systemMenus(view, home) {
+export function systemMenus(view, home, developing = false) {
   const windows = describeWindows(view).filter((w) => !w.iconic);
   const front = windows.find((w) => w.top);
-  if (front?.menubar.length) return front.menubar.map(asMenu);
   const fallback = describeMenus(view?.menubar);
+  if (front?.menubar.length && !(developing && fallback.length)) return front.menubar.map(asMenu);
   const own = (fallback.length ? fallback : (windows.find((w) => w.ref === home)?.menubar ?? [])).map(asMenu);
   return front?.mode === "modal" ? own.map((m) => ({ ...m, enabled: false })) : own;
 }

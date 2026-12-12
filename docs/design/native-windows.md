@@ -1,7 +1,7 @@
 # One native window per stack (design)
 
 Status: **decided, 2026-12-11** (maintainer: "this could serve as a baseline 'native' deploy for apps, then we will do the native UI Toolkit APIs later and we can still test syntax this way").
-A proof of concept works on macOS (section 6); the rest is not built.
+Steps 1 and 2 are built (section 6); the rest is not.
 
 ## 1. The decision
 
@@ -18,7 +18,7 @@ Native toolkit backends (real AppKit, Win32, GTK controls; roadmap D) come later
 - **The front window is the topStack (STA-15):** when a system window comes to the front, the page tells the engine (`windowAction` `focus`), so `the topStack`, `the defaultStack`, and `this stack` follow it, and `resumeStack` and `suspendStack` are sent as now.
 - **The system's window manager moves, sizes, and closes (STA-16):** moving or resizing a window sends `moveStack` and `resizeStack` and sets the stack's rect; the close button sends `closeStackRequest` and closes the stack as now; a script that sets a stack's rect, title, or visibility moves, renames, or shows its window. Minimizing is the system's (`iconifyStack`, `unIconifyStack`).
 - **Modes (STA-17):** the window-manager side of each mode (`docs/design/window-modes.md`, WIN-28) maps to the system's: a palette floats above the app's other windows, a modal dialog is an app-modal window (a sheet where the system has them, later), and `systemWindow` floats above other programs' windows where the system allows it.
-- **Menus (STA-18):** the front stack's menubar is the system's menu bar (STA-6, unchanged).
+- **Menus (STA-18):** in a standalone, the front stack's menubar is the system's menu bar (STA-6, unchanged). While developing (maintainer, 2026-12-11: "can the IDE global menubar be the mainStack?"), the development environment's menus (its Menubar stack, the defaultMenubar) stay the system's menu bar whatever stack is in front, and a stack's own menubar is drawn at the top of its window, as OpenXTalk's IDE shows it with `the editMenus` true on a Mac.
 - **The IDE (STA-19):** the development environment's parts (Message Box, Script Editor, tools, inspectors) are stacks, so each gets its own window too; the test page's panel layout stays for browsers.
 
 ## 3. Browsers
@@ -46,13 +46,19 @@ Everything else (the engine, the drawing, the message path) is the same code.
 | STA-15 | The system's front window is the topStack and the defaultStack. |
 | STA-16 | Moving, resizing, minimizing, and closing a system window reach the engine as the same messages as in a browser, and the stack's properties move its window. |
 | STA-17 | A stack's mode maps to the system's window kinds and levels (WIN-28). |
-| STA-18 | The front stack's menubar is the system's menu bar (STA-6). |
+| STA-18 | In a standalone, the front stack's menubar is the system's menu bar (STA-6); while developing, the development environment's menus are, and a stack's own are drawn in its window. |
 | STA-19 | The development environment's stacks get their own windows too. |
 
 ## 6. Steps
 
 1. **Proof of concept (done 2026-12-11, macOS):** `web/poc-windows.html` with `apps/xt-app` allowing blank windows; two stacks in two system windows, one engine. Checked: `send` to another stack, a handler found through `start using`, `pass` to the stack script, one stack's handler changing another window's field, and `this stack` following the front window.
-2. **The player in system windows:** `screen.mjs` draws each stack into its own window when it runs in the app (STA-11 to STA-16), with moves, resizes, and closes wired to the engine, and the app's first window hidden or used for the first stack.
+2. **The player and the development page in system windows (built 2026-12-11):** in a native app, `screen.mjs` draws each stack into a system window of its own (`#drawSystemWindows`), frameless, with the drawing code a browser uses and the page's styles copied in.
+   The player's own stack keeps the app's first window (STA-4), and the other stacks get windows once it has it; the development page (`allInSystemWindows`) gives every stack one, the Message Box included, and keeps its tools, editor, and console in the first window.
+   While developing, the development environment's menus stay in the system's menu bar and a stack's own are drawn in its window (STA-18).
+   Known limit: closing a window can't be refused; a stack whose `closeStackRequest` doesn't pass gets a new window, until the app asks the page before closing.
+   The front system window is the topStack (STA-15); a move or resize the person makes is seen twice a second, once the window keeps still, and sent as `moveStack` or `resizeStack`; closing a window sends `closeStackRequest`, and a stack a script won't let close gets a new window (STA-16); a script that moves or resizes a stack moves its window, allowing for the system's frame.
+   If the app won't open a window (or a browser blocks it), every stack is drawn in the page as before.
+   Tested in Chrome, standing in for the app (`web/browser.test.mjs`, with Chrome's pop-up blocker off in `tools/cdp.mjs`).
 3. **Modes:** palettes, modal dialogs, and `answer` and `ask` (STA-17).
 4. **The development environment in windows** (STA-19).
 5. **Windows and Linux,** checked in CI.

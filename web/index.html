@@ -224,6 +224,9 @@ function showError(e) {
 // The engine and the screen (screen.mjs), shared with standalone players.
 const screen = new Screen({
   view: $("screen-view"),
+  // In a native app, every stack in a system window of its own (STA-11,
+  // STA-19); the page keeps the tools, the editor, and the console.
+  allInSystemWindows: true,
   ui,
   library,
   onError: showError,

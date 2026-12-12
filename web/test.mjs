@@ -843,6 +843,17 @@ test("a native app shows the front stack's menus (STA-6)", async () => {
   assert.deepEqual(titles({ menubar: { 1: menu("button id 4", "Tools") } }), [["Tools", true]]);
   assert.deepEqual(titles({}), [["File", true]], "or the app's own");
   assert.deepEqual(titles({ mode: "modal" }), [["File", false]], "not usable behind a modal window");
+  // While developing, the development environment's menus (the
+  // defaultMenubar) stay in front of a stack's own (STA-18).
+  const ide = { 1: menu("button id 9", "Tools") };
+  const developing = (front) =>
+    systemMenus({ menubar: ide, windows: { 2: { ...other, ...front } } }, null, true).map((m) => m.title);
+  assert.deepEqual(developing({ menubar: { 1: menu("button id 4", "Game") } }), ["Tools"]);
+  assert.deepEqual(
+    systemMenus({ menubar: ide, windows: { 2: { ...other, menubar: { 1: menu("button id 4", "Game") } } } }, null).map((m) => m.title),
+    ["Game"],
+    "a player shows the front stack's",
+  );
   // Sent when they change, and again after a choice.
   const view = { windows: { 1: { ...own, top: "true" } } };
   app.showMenus(view, "stack id 1");
