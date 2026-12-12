@@ -24,7 +24,7 @@
 // program, each stack in a window of its own (STA-19), with the
 // dictionary's page carried inside for Help > Dictionary (IDE-1).
 // --one-window keeps every stack in the IDE's one window instead, as the
-// browser page does, for those who prefer it (STA-20): a separate app,
+// browser page does, for those who prefer it (STA-23): a separate app,
 // "libreXTalk One Window", with an id of its own, beside the other.
 //
 // The stack is a libreXTalk stack file (.xtstack.html) or a script-only

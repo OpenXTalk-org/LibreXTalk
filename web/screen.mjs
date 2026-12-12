@@ -181,6 +181,8 @@ export class Screen {
         this.#followNativePlace();
       };
     }
+    // No web view menu over the stacks drawn in this page either (STA-24).
+    this.view?.addEventListener?.("contextmenu", noWebMenu);
     this.queue = Promise.resolve();
     this.timer = null;
     // The view last drawn: when an event changes nothing visible, the
@@ -678,6 +680,8 @@ export class Screen {
     win.addEventListener("blur", () => this.#trackKeys(null));
     doc.addEventListener("keydown", (e) => this.#keyOutsideFields(e));
     doc.addEventListener("keydown", (e) => this.#menuShortcut(e));
+    // No web view menu (Reload, Inspect) over a stack (STA-24).
+    doc.addEventListener("contextmenu", noWebMenu);
     this.systemWindows.set(ref, sys);
     return sys;
   }
@@ -1158,6 +1162,17 @@ export function frameInfo(view, native, place) {
     info[`frame.${ref}`] = drawn.map((n, i) => n + real[i]).join(",");
   }
   return info;
+}
+
+/**
+ * The web view's own context menu (Reload, Back, Inspect Element) has no
+ * place over a stack (STA-24, maintainer 2026-12-12): Reload doesn't bring
+ * a stack's window back, and in one window it starts the whole page over.
+ * A right click or Control-click there is the stack's, for menus scripts
+ * will show. A browser part's page keeps its own menu.
+ */
+function noWebMenu(e) {
+  e.preventDefault();
 }
 
 function shift(rect, dx, dy) {

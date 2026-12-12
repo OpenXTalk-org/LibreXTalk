@@ -1516,7 +1516,7 @@ put measureText("A label of some length", button "B") && the formattedWidth of b
 });
 
 test("an IDE built with --one-window keeps the stacks in its one window", { skip }, async () => {
-  // STA-20: the same app that could make the windows (windows: true), but
+  // STA-23: the same app that could make the windows (windows: true), but
   // the IDE was built to keep every stack in its page, as the browser does.
   const file = join(dir, `ide${++count}.html`);
   writeFileSync(
@@ -1541,6 +1541,9 @@ test("an IDE built with --one-window keeps the stacks in its one window", { skip
   const page = await browser.open(pathToFileURL(file).href);
   await page.waitFor(`[...document.querySelectorAll(".xt-title")].some((t) => t.textContent === "Tour")`, { what: "the Tour in the page" });
   assert.ok(!(await page.eval(`sent.some((m) => m.op === "stackWindow")`)), "no stack has a window of its own");
+  // STA-24: no web view menu (Reload would start the whole page over).
+  const menu = `(() => { const e = new MouseEvent("contextmenu", { bubbles: true, cancelable: true }); document.querySelector(".xt-card").dispatchEvent(e); return e.defaultPrevented; })()`;
+  assert.equal(await page.eval(menu), true);
 });
 
 test("in the native IDE, the Tour's window replaces the first stack's, which stays closed", { skip }, async () => {
@@ -1654,6 +1657,9 @@ put "set up"`);
   await page.waitFor(`${toolsSent} > ${before} && ${told("Tools")}.content === "500,120,200,100"`, { what: "Tools to put its size back" });
   // WIN-16: its effective rect has the app's title bar above it.
   await waitForMessage(page, "500,92,700,220");
+  // STA-24: no web view menu over a stack in its own window.
+  const menu = `(() => { const w = opened.find((w) => !w.closed && w.document.title === "Main"); const e = new w.MouseEvent("contextmenu", { bubbles: true, cancelable: true }); w.document.querySelector(".xt-card").dispatchEvent(e); return e.defaultPrevented; })()`;
+  assert.equal(await page.eval(menu), true);
   // A close box only asks: Main's script keeps it open; Other closes.
   await page.eval(`xtNative.windowCloseAsked(${await page.eval(seq("Main"))})`);
   await page.eval(`xtNative.windowCloseAsked(${await page.eval(seq("Other"))})`);
