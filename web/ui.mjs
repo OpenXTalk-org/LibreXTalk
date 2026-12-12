@@ -11,6 +11,13 @@ export class PageUi {
   constructor(consoleElement) {
     this.console = consoleElement;
     this.puts = [];
+    // In a native app with a system window per stack (STA-17), dialogs
+    // show in the front stack's window, not in this page's, which may be
+    // hidden behind it: `home` gives that window's document. `onModal` is
+    // told the window a dialog opens in, and null when it closes, so the
+    // other windows wait for it, as an app-modal dialog makes them.
+    this.home = null;
+    this.onModal = null;
   }
 
   /** A line in the Console: `kind` is "note", "error", or "warning". */
@@ -232,8 +239,11 @@ export class PageUi {
    * value for Escape (closing the dialog without a choice).
    */
   #dialog(prompt, build) {
+    const doc = this.home?.() ?? document;
     return new Promise((resolve) => {
-      const dialog = document.createElement("dialog");
+      // Made in the window it shows in; the controls made with this page's
+      // `document` move there when appended.
+      const dialog = doc.createElement("dialog");
       const p = document.createElement("p");
       p.className = "prompt";
       p.textContent = prompt;
@@ -250,6 +260,7 @@ export class PageUi {
         settled = true;
         dialog.close();
         dialog.remove();
+        this.onModal?.(null);
         resolve(value);
       };
       const onEscape = build(form, done);
@@ -263,8 +274,9 @@ export class PageUi {
           form.onSubmit();
         }
       });
-      document.body.append(dialog);
+      doc.body.append(dialog);
       dialog.showModal();
+      this.onModal?.(doc.defaultView);
       (form.focus ?? actions.querySelector(".default"))?.focus();
     });
   }

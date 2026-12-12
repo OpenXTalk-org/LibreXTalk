@@ -4,7 +4,7 @@ type: command
 layer: host
 status: built
 synonyms:
-rules: DLG-1, DLG-2, DLG-9, HST-1 to HST-3
+rules: DLG-1, DLG-2, DLG-9, HST-1 to HST-3, STA-20
 compat: HyperCard, LiveCode
 platforms: all
 ---
@@ -28,7 +28,7 @@ answer record
 
 ## Description
 
-`answer files` lets the person pick several files and puts their paths in `it`, one a line; a host that can pick only one gives a list of one, as the browser page does for now (DLG-9). A native app shows the system's dialogs and gives full paths (STA-5). Every file picked may then be read and written by the script (URL-3). `answer directory` is the same as `answer folder`.
+`answer files` lets the person pick several files and puts their paths in `it`, one a line; a host that can pick only one gives a list of one, as the browser page does for now (DLG-9). A native app shows the system's dialogs and gives full paths (STA-5). On macOS a native app shows the message itself as the system's alert, the first button the default (STA-20). Every file picked may then be read and written by the script (URL-3). `answer directory` is the same as `answer folder`.
 
 `titled <title>` and `as sheet` are read and set aside: the host shows the dialog its own way (DLG-7, DLG-8). The icon word (`warning`, `information`, `question`, or `error`) is set aside too (DLG-5).
 

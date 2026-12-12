@@ -248,9 +248,12 @@ export class BrowserHost {
         this.onSleep?.();
         return new Promise((r) => after(ms, r));
       },
-      answer: (req) => ui.answer(req.prompt, req.buttons),
+      // In a native app on macOS, the system's alerts (STA-20); if it
+      // can't show one, the page's dialog.
+      answer: (req) =>
+        this.#alert({ prompt: req.prompt, buttons: req.buttons }, () => ui.answer(req.prompt, req.buttons)),
       pick: (req) => ui.pick(req.prompt, req.items, req.buttons, req.multiple),
-      ask: (req) => ui.ask(req.prompt, req.default),
+      ask: (req) => this.#alert({ prompt: req.prompt, field: req.default ?? "" }, () => ui.ask(req.prompt, req.default)),
       dialog: (req) => this.#dialog(req),
       save: async (req) => (onDisk(req.path) ? this.native.save(req.path, req.text) : library.save(req.path, req.text)),
       open: async (req) => (onDisk(req.path) ? this.native.read(req.path) : library.openBytes(req.path)),
@@ -288,6 +291,16 @@ export class BrowserHost {
         return onDisk(path) ? this.native.write(path, req.data, append) : library.writeFile(path, req.data, req.append);
       },
     };
+  }
+
+  /** The system's alert if the app has them (STA-20), else `page()`. */
+  async #alert(alert, page) {
+    if (!this.native?.alerts) return page();
+    try {
+      return await this.native.alert(alert);
+    } catch {
+      return page();
+    }
   }
 
   async #dialog(req) {

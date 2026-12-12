@@ -122,6 +122,23 @@ export class Screen {
     this.allInSystemWindows = allInSystemWindows;
     this.canOpenWindows = !!this.native && typeof window.open === "function";
     this.windowWatch = null;
+    // STA-17: a modal stack's window, or the window an `answer` or `ask`
+    // dialog shows in, keeps the others waiting until it closes: they take
+    // no clicks or keys, and coming to the front gives the front back to it.
+    this.modalRef = null;
+    this.dialogWindow = null;
+    this.blocker = null;
+    if (this.canOpenWindows && ui) {
+      ui.home = () => (this.#usingSystemWindows() ? this.#frontSystemDocument() : null);
+      ui.onModal = (win) => {
+        this.dialogWindow = win;
+        this.#block();
+      };
+      // The player's own stack is drawn in this page, and waits too; the
+      // development page's tools, editor, and console stay usable, so a
+      // stuck dialog can be looked into.
+      if (!allInSystemWindows) window.addEventListener("focus", () => this.#toBlocker(window));
+    }
     if (this.native) {
       this.native.onMenu = (ref, line) => this.events.pick(ref, line);
       this.native.onPlace = (place) => {
@@ -361,6 +378,9 @@ export class Screen {
       }
     }
     if (!front) this.frontSystemWindow = null;
+    // The modal stack in front of the others, if any (describeWindows puts
+    // it last).
+    this.modalRef = shown.findLast((w) => w.mode === "modal" && seen.has(w.ref))?.ref ?? null;
     // Stacks closed or hidden: their windows go.
     for (const [ref, sys] of this.systemWindows) {
       if (seen.has(ref)) continue;
@@ -368,7 +388,43 @@ export class Screen {
       sys.closing = true;
       sys.win.close();
     }
+    this.#block();
     this.#watchSystemWindows();
+  }
+
+  /**
+   * The document of the front stack's system window, where a dialog shows
+   * (STA-17), or this page's when the front stack is drawn here.
+   */
+  #frontSystemDocument() {
+    const sys = this.systemWindows.get(this.frontSystemWindow);
+    return sys && !sys.win.closed ? sys.win.document : document;
+  }
+
+  /**
+   * While a dialog or a modal stack is open, every other window waits for
+   * it (STA-17), as the drawn windows behind a modal one do (WIN-11): the
+   * system windows and the page's own stack take no clicks or keys. The
+   * system's frames still move them, as an app-modal dialog allows.
+   */
+  #block() {
+    const modal = this.dialogWindow ?? this.systemWindows.get(this.modalRef)?.win ?? null;
+    this.blocker = modal && !modal.closed ? modal : null;
+    for (const sys of this.systemWindows.values()) {
+      sys.container.inert = !!this.blocker && sys.win !== this.blocker;
+    }
+    // The app's own stack, drawn in this page (the player's).
+    this.view.inert = !!this.blocker && this.blocker !== window;
+  }
+
+  /**
+   * A window that waits for a modal one came to the front: the modal one
+   * goes in front again (STA-17). Returns whether it did.
+   */
+  #toBlocker(win) {
+    if (!this.blocker || this.blocker === win || this.blocker.closed) return false;
+    this.blocker.focus();
+    return true;
   }
 
   /**
@@ -409,6 +465,8 @@ export class Screen {
     };
     // The front system window is the front stack (STA-15).
     win.addEventListener("focus", () => {
+      // Not while a modal window keeps the others waiting (STA-17).
+      if (this.#toBlocker(win)) return;
       this.frontSystemWindow = ref;
       this.events.focus(ref);
     });

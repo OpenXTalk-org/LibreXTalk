@@ -33,11 +33,13 @@ export class NativeApp {
   #shown = "";
   #media = new Map();
 
-  constructor({ key, menus }, page) {
+  constructor({ key, menus, alerts = false }, page) {
     this.#key = key;
     this.#page = page;
     /** Where the system shows menus: "screen", "window", or "" (it doesn't). */
     this.menus = menus;
+    /** Whether `answer` and `ask` are the system's alerts (STA-20). */
+    this.alerts = alerts === true;
     /** Called with a menu's reference and a line when an item is chosen. */
     this.onMenu = () => {};
     /** Called when the real window moved, with its place (STA-9). */
@@ -86,6 +88,15 @@ export class NativeApp {
    *  with its `rect` and `working` rect (STA-9). */
   window() {
     return this.#ask("window");
+  }
+
+  /**
+   * The system's alert (STA-20): for `answer`, the number of the button
+   * pressed, from 0; for `ask` (a `field` to start with), its text, or null
+   * when cancelled.
+   */
+  alert({ prompt, buttons, field }) {
+    return this.#ask("alert", { prompt, buttons, ...(field === undefined ? {} : { field }) });
   }
 
   /** The system's file dialog: the paths chosen, one a line, or null. */

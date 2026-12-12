@@ -10,6 +10,8 @@ use std::sync::Arc;
 
 use crate::menu::Menu;
 
+#[cfg(target_os = "macos")]
+mod alerts;
 mod dialogs;
 #[cfg(not(target_os = "windows"))]
 mod menus;
@@ -28,6 +30,11 @@ pub const MENUS: &str = if cfg!(target_os = "macos") {
 } else {
     "window"
 };
+
+/// Whether the toolkit shows `answer` and `ask` as the system's own alerts
+/// (STA-20): on macOS. Elsewhere the page draws them, in the front stack's
+/// window (STA-17).
+pub const ALERTS: bool = cfg!(target_os = "macos");
 
 /// Runs JavaScript in the stack's page. It can be copied and called from any
 /// thread, so slow work (reading a file) never holds up the window.
@@ -53,6 +60,24 @@ pub struct Dialog {
     pub name: Option<String>,
     /// File extensions, without dots; none means any file.
     pub types: Vec<String>,
+}
+
+/// An `answer` or `ask` to show as the system's alert (STA-20).
+#[derive(Debug, PartialEq)]
+pub struct Alert {
+    pub prompt: String,
+    /// The first is the default, as the page's dialog has it (DLG-1).
+    pub buttons: Vec<String>,
+    /// For `ask`: the text the field starts with.
+    pub field: Option<String>,
+}
+
+/// What the person did in an alert: the button pressed, counted from 0, and
+/// for `ask`, the text in the field.
+#[derive(Debug, PartialEq)]
+pub struct Answered {
+    pub button: usize,
+    pub text: Option<String>,
 }
 
 /// One of the computer's screens: left, top, right, and bottom.
@@ -94,6 +119,9 @@ pub trait Toolkit {
     fn show_menus(&mut self, menus: &[Menu]);
     /// Show a dialog. This returns at once; `chosen` is called later.
     fn show_dialog(&mut self, dialog: Dialog, chosen: Chosen);
+    /// Show an alert and wait for the person (STA-20), or `None` if this
+    /// toolkit has none, so the page shows its own.
+    fn show_alert(&mut self, alert: Alert) -> Option<Answered>;
 }
 
 /// What the toolkit tells the program.
