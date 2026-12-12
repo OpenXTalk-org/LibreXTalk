@@ -250,7 +250,7 @@ export class Screen {
     try {
       const full = this.host.view();
       if (waiting && (full.lockScreen === true || full.lockScreen === "true")) return;
-      this.native?.showMenus(full, this.nativeStack);
+      this.native?.showMenus(full, this.nativeStack, this.#usingSystemWindows() && this.allInSystemWindows);
       if (this.menubar) renderMenubar(this.menubar, full, this.events);
       let bare = withoutNativeFrame(full, this.nativeStack, !!this.native?.menus);
       // STA-11: the other stacks go to system windows of their own, and the
@@ -291,7 +291,10 @@ export class Screen {
    * frameless, with the drawing code a browser uses.
    */
   #drawSystemWindows(view) {
-    const menus = !!this.native?.menus;
+    // A stack's menus are the system's (STA-6), except while developing,
+    // when the development environment's are, and a stack's are drawn in
+    // its window (STA-18).
+    const menus = !!this.native?.menus && !this.allInSystemWindows;
     const shown = describeWindows(view).filter((w) => w.ref !== this.nativeStack && !w.iconic);
     const front = shown.find((w) => w.top);
     const seen = new Set();
@@ -321,6 +324,8 @@ export class Screen {
       }
       seen.add(w.ref);
       sys.corner = { left: drawn.box.left, top: drawn.box.top };
+      // A menubar drawn in the window sits above the card.
+      sys.above = drawn.box.height - drawn.content.height;
       // A script moved or resized the stack: the window follows, as far
       // as the system lets it.
       const rect = `${drawn.box.left},${drawn.box.top},${drawn.box.width},${drawn.box.height}`;
@@ -451,7 +456,9 @@ export class Screen {
         if (!still || now === sys.rect) continue;
         const [, , ew, eh] = sys.rect.split(",").map(Number);
         sys.rect = now;
-        const rect = `${l},${t},${l + w},${t + h}`;
+        // The stack's rect is its card: below any menubar in the window.
+        const above = sys.above ?? 0;
+        const rect = `${l},${t + above},${l + w},${t + h}`;
         if (ew !== w || eh !== h) this.enqueue(() => this.host.resizeWindow(ref, rect));
         else this.enqueue(() => this.host.moveWindow(ref, rect));
       }
