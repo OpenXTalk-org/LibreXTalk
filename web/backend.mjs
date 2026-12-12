@@ -517,7 +517,9 @@ export function measurePart(container, part) {
     d.tag = "div";
   }
   const el = build(doc, d, {});
-  Object.assign(el.style, { visibility: "hidden", height: d.kind === "field" ? "auto" : "max-content" });
+  // No scrollbars: a line too long for an unwrapped field would otherwise
+  // get one, and where scrollbars take room its height would be counted.
+  Object.assign(el.style, { visibility: "hidden", height: d.kind === "field" ? "auto" : "max-content", overflow: "hidden" });
   if (d.kind !== "field") el.style.width = "max-content";
   (container.querySelector(".xt-card") ?? container).append(el);
   try {

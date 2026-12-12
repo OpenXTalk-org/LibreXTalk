@@ -1209,6 +1209,26 @@ put w && f && h && long && one`);
   assert.equal(await page.eval(`document.querySelectorAll(".xt-top .xt-field").length`), 1, "nothing left behind");
 });
 
+test("with fixedLineHeight, every measured line is textHeight tall", { skip }, async () => {
+  // MSR-1 with TBL-4: one line is textHeight plus the field's edges, and
+  // wrapped into two lines, twice textHeight plus the same edges, whatever
+  // the font. No scrollbar is counted for a line too long to show.
+  const page = await pageWith(`create field "F"
+set the rect of field "F" to "0,40,120,80"
+set the textHeight of field "F" to 20
+set the fixedLineHeight of field "F" to true
+put "several words that take up some room" into field "F"
+set the dontWrap of field "F" to true
+put the formattedHeight of field "F" into one
+put "several words" & return & "that take" into field "F"
+put the formattedHeight of field "F" into two
+put one && two`);
+  const shown = (await messages(page)).at(-1) ?? "";
+  const [one, two] = shown.split(" ").map(Number);
+  assert.equal(two - one, 20, `one more line is 20 more: ${shown}`);
+  assert.ok(one >= 20 && one < 32, `one line and the edges: ${shown}`);
+});
+
 test("in a native app, the stack and the real window follow each other", { skip }, async () => {
   // STA-7, STA-8, and GEO-1. The page is given the message port the app
   // would, and its view changes size as a real window does.
