@@ -205,8 +205,13 @@ fn settling(placing: &mut Option<Placing>, now: &str, at: Instant) -> bool {
     };
     let ((now_at, now_size), (from_at, from_size), (to_at, to_size)) =
         (halves(now), halves(&p.from), halves(&p.to));
-    let half_way =
-        (now_at == to_at && now_size == from_size) || (now_at == from_at && now_size == to_size);
+    // Where it was is never on the way: when only the size (or only the
+    // place) changes, "the new place with the old size" is where it was,
+    // and the window back there is the person's doing (a drag on an edge
+    // the system goes on with), which must be heard.
+    let half_way = now != p.from
+        && ((now_at == to_at && now_size == from_size)
+            || (now_at == from_at && now_size == to_size));
     let on_the_way = half_way && at.duration_since(p.since) < SETTLE;
     let arrived = now == p.to;
     if !on_the_way {
@@ -346,6 +351,12 @@ mod tests {
         let start = Instant::now();
         let mut p = placing("0,25,300,682", "0,25,242,682", start);
         assert!(!settling(&mut p, "0,25,320,682", start));
+        assert!(p.is_none());
+        // The palette fits itself back to its tools while the person drags
+        // its left or top edge; the system puts the window back where the
+        // person has it: that is heard, not taken for a step on the way.
+        let mut p = placing("120,66,122,682", "120,66,242,682", start);
+        assert!(!settling(&mut p, "120,66,122,682", start));
         assert!(p.is_none());
     }
 
