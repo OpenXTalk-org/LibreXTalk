@@ -1381,6 +1381,51 @@ put "set up"`);
   assert.deepEqual(still, ["Main", "Message Box", "Untitled"], `open stacks: ${left}`);
 });
 
+test("in a native app, a press and release in a stack's window send mouseUp, even when it was redrawn between", { skip }, async () => {
+  // STA-11: the release comes to the stack's own system window, not the
+  // page's. A press that brings the window forward redraws it, so the
+  // browser sends no "click"; the release must still send mouseUp (it once
+  // took a second click).
+  const url = autorunPage(`create stack "Main"
+set the rect of stack "Main" to 100,120,400,320
+go stack "Main"
+create button "Press"
+set the script of it to "on mouseDown" & return & "set the label of me to pressed" & return & "end mouseDown" & return & "on mouseUp" & return & "put up" & return & "end mouseUp"
+put "set up"`);
+  const file = fileURLToPath(url.replace(/#.*/, ""));
+  writeFileSync(
+    file,
+    readFileSync(file, "utf8").replace(
+      "<head>",
+      `<head><script>
+    window.xtNativeApp = { key: "k", menus: "" };
+    window.ipc = { postMessage() {} };
+    window.opened = [];
+    const open = window.open.bind(window);
+    window.open = (...args) => { const w = open(...args); opened.push(w); return w; };
+  </script>`,
+    ),
+  );
+  const page = await browser.open(url);
+  await waitForMessage(page, "set up");
+  const main = `opened.find((w) => !w.closed && w.document.title === "Main")`;
+  await page.waitFor(`${main}?.document.querySelector(".xt-button")`, { what: "Main's button" });
+  // Pressed: mouseDown changes the label, which draws a new button.
+  await page.eval(`(() => {
+    const w = ${main};
+    const b = w.document.querySelector(".xt-button");
+    const r = b.getBoundingClientRect();
+    window.at = { clientX: r.left + 5, clientY: r.top + 5, button: 0, bubbles: true, view: w };
+    b.dispatchEvent(new w.PointerEvent("pointerdown", { ...at, buttons: 1 }));
+  })()`);
+  await page.waitFor(`${main}.document.querySelector(".xt-button").textContent === "pressed"`, { what: "the redraw" });
+  await page.eval(`(() => {
+    const w = ${main};
+    w.document.querySelector(".xt-button").dispatchEvent(new w.PointerEvent("pointerup", window.at));
+  })()`);
+  await waitForMessage(page, "up");
+});
+
 test("in a native app, a modal stack and an answer dialog keep the other system windows waiting", { skip }, async () => {
   // STA-17. As above, the page stands in for the app. A modal stack's
   // window leaves the others inert until it closes; `answer` shows in the
@@ -1517,6 +1562,9 @@ set the rect of stack "Tools" to 500,120,700,220
 palette stack "Tools"
 create stack "Other"
 set the rect of stack "Other" to 150,400,350,500
+set the resizable of stack "Other" to false
+set the minWidth of stack "Main" to 250
+set the maxHeight of stack "Main" to 600
 go stack "Other"
 set the backdrop to "0,0,0"
 put "set up"`);
@@ -1549,6 +1597,11 @@ put "set up"`);
   assert.equal(await page.eval(`${told("Tools")}.kind`), "palette");
   assert.equal(await page.eval(`${told("Main")}.kind`), "normal");
   assert.equal(await page.eval(`${told("Main")}.content`), "100,120,300,200");
+  // WIN-20: the system resizes within the stack's limits, or not at all.
+  await page.waitFor(`${told("Other")}`, { what: "Other's window" });
+  assert.equal(await page.eval(`${told("Main")}.resizable`), true);
+  assert.equal(await page.eval(`${told("Main")}.limits`), "250,0,0,600");
+  assert.equal(await page.eval(`${told("Other")}.resizable`), false);
   // The stand-in screen isn't shown: every stack has a window.
   assert.equal(await page.eval(`getComputedStyle(document.querySelector(".card-section")).display`), "none");
   // The backdrop: its own window, under the menu bar, which the app keeps behind.
@@ -1559,6 +1612,10 @@ put "set up"`);
   await page.eval(`xtNative.windowMoved(${await page.eval(seq("Main"))}, "130,150,300,200")`);
   await page.eval(`xtNative.windowFocused(${await page.eval(seq("Other"))})`);
   await page.waitFor(`${told("Main")}.content === "130,150,300,200"`, { what: "Main to move" });
+  // A fast drag reports many sizes; the stack ends at the last one, and the
+  // engine needn't work out every step (GEO-1).
+  await page.eval(`for (let w = 301; w <= 340; w++) xtNative.windowMoved(${await page.eval(seq("Main"))}, "130,150," + w + ",200")`);
+  await page.waitFor(`${told("Main")}.content === "130,150,340,200"`, { what: "Main to take the last size" });
   // A close box only asks: Main's script keeps it open; Other closes.
   await page.eval(`xtNative.windowCloseAsked(${await page.eval(seq("Main"))})`);
   await page.eval(`xtNative.windowCloseAsked(${await page.eval(seq("Other"))})`);

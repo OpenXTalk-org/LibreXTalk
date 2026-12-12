@@ -126,6 +126,8 @@ fn read_rect(text: &str) -> Option<[f64; 4]> {
 
 /// One of the stacks' system windows, as the page describes it (STA-17).
 fn read_stack_window(request: &Value) -> Option<StackWindow> {
+    // "minWidth,minHeight,maxWidth,maxHeight", 0 where there is none.
+    let limits = read_rect(field(request, "limits"));
     let kind = match field(request, "kind") {
         "palette" => WindowKind::Palette,
         "modal" => WindowKind::Modal,
@@ -139,6 +141,10 @@ fn read_stack_window(request: &Value) -> Option<StackWindow> {
         hides: field(request, "hides") == "true",
         title: field(request, "title").to_string(),
         content: read_rect(field(request, "content"))?,
+        // Resizable unless the page says not; no limits unless it gives them.
+        resizable: field(request, "resizable") != "false",
+        min: limits.map_or([0.0; 2], |l| [l[0], l[1]]),
+        max: limits.map_or([0.0; 2], |l| [l[2], l[3]]),
     })
 }
 
@@ -340,8 +346,8 @@ mod tests {
         }
         fn stack_window(&mut self, w: StackWindow) {
             self.0.push(format!(
-                "window {} {:?} {} {:?}",
-                w.seq, w.kind, w.title, w.content
+                "window {} {:?} {} {:?} resizable {} {:?} {:?}",
+                w.seq, w.kind, w.title, w.content, w.resizable, w.min, w.max
             ));
         }
         fn close_stack_window(&mut self, seq: u64) {
@@ -448,7 +454,19 @@ mod tests {
             r#"{"key":"k","op":"stackWindow","seq":2,"asked":"10,20,300,200","#,
             r#""kind":"palette","title":"Tools","content":"10,48,300,200"}"#
         ));
-        assert_eq!(asked, ["window 2 Palette Tools [10.0, 48.0, 300.0, 200.0]"]);
+        assert_eq!(
+            asked,
+            ["window 2 Palette Tools [10.0, 48.0, 300.0, 200.0] resizable true [0.0, 0.0] [0.0, 0.0]"]
+        );
+        // WIN-20: a stack that isn't resizable, or only within limits.
+        let (asked, _) = send(concat!(
+            r#"{"key":"k","op":"stackWindow","seq":3,"asked":"0,0,100,100","#,
+            r#""title":"Fixed","content":"0,0,100,100","resizable":false,"limits":"80,60,0,400"}"#
+        ));
+        assert_eq!(
+            asked,
+            ["window 3 Normal Fixed [0.0, 0.0, 100.0, 100.0] resizable false [80.0, 60.0] [0.0, 400.0]"]
+        );
         let (asked, _) =
             send(r#"{"key":"k","op":"stackWindow","seq":2,"asked":"x","content":"1,2,3,4"}"#);
         assert!(asked.is_empty(), "a window without its place is left alone");

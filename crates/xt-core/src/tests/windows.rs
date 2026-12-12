@@ -18,6 +18,9 @@ impl Host for Windowed {
     fn message(&mut self, text: &str) {
         self.0.message(text);
     }
+    fn warn(&mut self, w: &crate::Warning) {
+        self.0.warn(w);
+    }
     fn answer(&mut self, prompt: &str, buttons: &[String]) -> Pending<usize> {
         self.0.answer(prompt, buttons)
     }
@@ -822,6 +825,17 @@ put the long id of field \"Command\" of card 1 of stack \"Message Box\"",
         interp.run(host).unwrap();
     };
     type_line(&mut interp, &mut host, "get 1");
+    // The first line run has no line before it to compare with: no warning
+    // about reading line 0 of the empty memory.
+    assert!(
+        !host
+            .0
+            .warnings
+            .iter()
+            .any(|w| w.starts_with("messageBoxRemember")),
+        "{:?}",
+        host.0.warnings
+    );
     type_line(&mut interp, &mut host, "get 2");
     type_line(&mut interp, &mut host, "get 2");
     type_line(&mut interp, &mut host, "get 3");

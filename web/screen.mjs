@@ -390,7 +390,17 @@ export class Screen {
       if (owned) {
         sys.rect = rect;
         const kind = w.mode === "palette" || w.mode === "modal" ? w.mode : "normal";
-        this.#tellApp(sys, { kind, hides: false, title: w.title, content: rect });
+        // How the person may resize it (WIN-20): the system stops the drag
+        // at the stack's limits. They are the card's; a menubar drawn in
+        // the window adds to its height.
+        // The stack's own, not the frameless copy's, which has no resize
+        // edges of its own to draw.
+        const { minWidth, minHeight, maxWidth, maxHeight } = w.limits;
+        // 0 is no limit; so is the engine's largest size, 65535.
+        const wide = (n) => (n > 0 && n < 65535 ? n : 0);
+        const tall = (n) => (wide(n) ? n + sys.above : 0);
+        const limits = [wide(minWidth), tall(minHeight), wide(maxWidth), tall(maxHeight)].join(",");
+        this.#tellApp(sys, { kind, hides: false, title: w.title, content: rect, resizable: !!w.resizable, limits });
       } else if (rect !== sys.rect) {
         // The window was just opened there; later, a script moved it.
         const moved = sys.rect !== "";
@@ -541,8 +551,17 @@ export class Screen {
     // The stack's rect is its card: below any menubar in the window.
     const above = sys.above ?? 0;
     const rect = `${l},${t + above},${l + w},${t + h}`;
-    if (ew !== w || eh !== h) this.enqueue(() => this.host.resizeWindow(ref, rect));
-    else this.enqueue(() => this.host.moveWindow(ref, rect));
+    // A drag reports many places: the engine takes only the latest one
+    // waiting, so its geometry (GEO-1) isn't worked out for each step and
+    // the window doesn't lag behind the drag.
+    const waiting = sys.pending;
+    sys.pending = { rect, resized: (sys.pending?.resized ?? false) || ew !== w || eh !== h };
+    if (waiting) return;
+    this.enqueue(() => {
+      const { rect: latest, resized } = sys.pending;
+      sys.pending = null;
+      return resized ? this.host.resizeWindow(ref, latest) : this.host.moveWindow(ref, latest);
+    });
   }
 
   /**
