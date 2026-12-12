@@ -17,6 +17,12 @@
 // page in its Resources folder; on Windows and Linux one executable with the
 // page appended. Build it on the system it is for.
 //
+//   node tools/standalone.mjs --ide [out]   writes libreXTalk.app (or .exe)
+//
+// --ide wraps the development page instead of a stack: the IDE as a native
+// program, each stack in a window of its own (STA-19), with the
+// dictionary's page carried inside for Help > Dictionary (IDE-1).
+//
 // The stack is a libreXTalk stack file (.xtstack.html) or a script-only
 // stack (.livecodescript, .oxtscript); a binary OpenXTalk stack can be
 // opened in libreXTalk and saved as .xtstack.html first.
@@ -25,26 +31,35 @@ import { execFileSync } from "node:child_process";
 import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
-import { at, buildPage } from "./bundler.mjs";
+import { at, buildPage, idePage } from "./bundler.mjs";
+import { buildPage as dictionaryPage, readEntries } from "./dictionary.mjs";
 
 const args = process.argv.slice(2);
-const native = args.includes("--native");
-const [input, output] = args.filter((a) => a !== "--native");
-if (!input) {
-  console.error("Usage: node tools/standalone.mjs [--native] <stack.xtstack.html> [out]");
+const ide = args.includes("--ide");
+const native = ide || args.includes("--native");
+const [input, output] = ide ? [null, args.find((a) => a !== "--ide")] : args.filter((a) => a !== "--native");
+if (!input && !ide) {
+  console.error("Usage: node tools/standalone.mjs [--native] <stack.xtstack.html> [out]\n       node tools/standalone.mjs --ide [out]");
   process.exit(2);
 }
-const bytes = await readFile(resolve(input));
-let text;
-try {
-  text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-} catch {
-  console.error(`${input} isn't a text stack file. Open it in libreXTalk and save it as .xtstack.html first.`);
-  process.exit(1);
+let name, stem, html;
+if (ide) {
+  name = "the IDE";
+  stem = "libreXTalk";
+  html = await idePage({ XT_DICTIONARY_TEXT: dictionaryPage(readEntries()) });
+} else {
+  const bytes = await readFile(resolve(input));
+  let text;
+  try {
+    text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    console.error(`${input} isn't a text stack file. Open it in libreXTalk and save it as .xtstack.html first.`);
+    process.exit(1);
+  }
+  name = basename(input);
+  stem = name.replace(/(\.xtstack)?\.html$|\.(livecodescript|oxtscript)$/i, "");
+  html = await buildPage("web/player.html", { XT_STACK_NAME: name, XT_STACK_TEXT: text });
 }
-const name = basename(input);
-const stem = name.replace(/(\.xtstack)?\.html$|\.(livecodescript|oxtscript)$/i, "");
-const html = await buildPage("web/player.html", { XT_STACK_NAME: name, XT_STACK_TEXT: text });
 
 if (!native) {
   const out = resolve(output ?? stem + ".html");
@@ -84,7 +99,10 @@ async function macApp(out, program, html) {
   const exeName = stem.replace(/[^A-Za-z0-9 _.-]/g, "") || "Stack";
   await copyFile(program, join(out, "Contents", "MacOS", exeName));
   await writeFile(join(out, "Contents", "Resources", "stack.html"), html);
-  const id = exeName.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "stack";
+  // The IDE has an id of its own; a standalone's comes from its name.
+  const id = ide
+    ? "org.librextalk.ide"
+    : `org.librextalk.standalone.${exeName.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "stack"}`;
   const plist = `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -92,7 +110,7 @@ async function macApp(out, program, html) {
   <key>CFBundleName</key><string>${escapeXml(stem)}</string>
   <key>CFBundleDisplayName</key><string>${escapeXml(stem)}</string>
   <key>CFBundleExecutable</key><string>${escapeXml(exeName)}</string>
-  <key>CFBundleIdentifier</key><string>org.librextalk.standalone.${id}</string>
+  <key>CFBundleIdentifier</key><string>${id}</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleVersion</key><string>1</string>
   <key>CFBundleShortVersionString</key><string>1.0</string>

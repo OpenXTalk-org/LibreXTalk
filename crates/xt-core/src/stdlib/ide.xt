@@ -65,7 +65,7 @@ on xtStick pObj, pSettings
 end xtStick
 
 -- The Dictionary (IDE-1): the dictionary's page, dictionary.html beside the
--- IDE's own page, in a browser part filling a stack window of its own, an
+-- IDE's own page (or carried in it, in the native IDE), in a browser part filling a stack window of its own, an
 -- ordinary one the person can move, resize, and put behind others. Made
 -- the first time; opened again, and brought to the front, after that.
 on xtShowDictionary
@@ -84,7 +84,17 @@ on xtShowDictionary
     create browser "Page"
     set the rect of browser "Page" to 0, 0, w, h
     xtStick the long id of browser "Page", "scaleRight 0,scaleBottom 0"
-    set the url of browser "Page" to "dictionary.html"
+    -- The native IDE carries the page itself (STA-19): it has no file
+    -- beside it to load. Elsewhere, and where there is no JavaScript, the
+    -- file beside the IDE's page.
+    put empty into tPage
+    try
+      do "globalThis.xtDictionaryPage ? xtDictionaryPage() : ''" as javascript
+      put the result into tPage
+    catch tError
+    end try
+    if tPage is empty then set the url of browser "Page" to "dictionary.html"
+    else set the htmlText of browser "Page" to tPage
     unlock messages
   end if
   go stack "Dictionary"

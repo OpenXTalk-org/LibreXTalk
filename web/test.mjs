@@ -772,6 +772,19 @@ put the userLevel`);
   await assert.rejects(h.run('do "1" as javascript'), /JavaScript commands need user level 6/);
 });
 
+test("the native IDE's Dictionary shows the page it carries (IDE-1, STA-19)", async () => {
+  // The native IDE has no dictionary.html beside it: the page hands over
+  // the copy it carries, and the browser part shows it as its htmlText.
+  const { h, ui } = await host({});
+  globalThis.xtDictionaryPage = () => "<p>Every word</p>";
+  try {
+    await h.run('xtShowDictionary\nput the url of browser "Page" of stack "Dictionary" & "|" & the htmlText of browser "Page" of stack "Dictionary"');
+  } finally {
+    delete globalThis.xtDictionaryPage;
+  }
+  assert.equal(ui.out.at(-1), "|<p>Every word</p>");
+});
+
 test("a part file written by a script can be loaded with start using file", async () => {
   const { h, ui } = await host({});
   await h.run(`put "part Badge extends button" & return & "end part" into url "file:badge.xtpart"

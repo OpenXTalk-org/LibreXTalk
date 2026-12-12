@@ -1,7 +1,7 @@
 # One native window per stack (design)
 
 Status: **decided, 2026-12-11** (maintainer: "this could serve as a baseline 'native' deploy for apps, then we will do the native UI Toolkit APIs later and we can still test syntax this way").
-Steps 1 to 3 are built, step 3's window kinds on macOS only (section 6); the rest is not.
+Steps 1 to 4 are built, step 3's window kinds on macOS only (section 6); step 5 is not.
 
 ## 1. The decision
 
@@ -76,5 +76,11 @@ Everything else (the engine, the drawing, the message path) is the same code.
    A standalone puts its own stack in a system window too, hides the engine's window, and quits when its last stack closes; the development page hides its stand-in screen and keeps its window as the Console.
    Elsewhere (Windows, Linux) `wry` still makes the windows and the page moves them, as in step 2.
    Tested: the page in Chrome standing in for the app (`web/browser.test.mjs`), the requests in `apps/xt-app` tests; by hand on macOS: see the pull request.
-4. **The development environment in windows** (STA-19).
+4. **The development environment in windows (STA-19), built 2026-12-11:**
+   the IDE's stacks (the Tools palette, the Message Box, the Dictionary, a person's stacks) each have a system window, the palettes at the palette level; the development page's own window stays as the Console, with the stack files.
+   `node tools/standalone.mjs --ide` builds the IDE itself as a native app (`libreXTalk.app` on macOS, id `org.librextalk.ide`): the development page as one file, with the dictionary's page carried inside, since the app has no `dictionary.html` beside it; Help > Dictionary shows that copy as the browser part's `htmlText` (IDE-1), and links to places in a page given as `htmlText` scroll there instead of leaving the part blank (PRT-15).
+   Found and fixed by trying it: a system window's focus can be reported after its stack closed, and it opened the stack again (the first stack and the Tour's windows took turns at startup); the engine's `focus_stack` now leaves a closed stack closed, and the page ignores a window it no longer keeps (STA-15).
+   Text is measured (MSR-1) in a hidden card that is still laid out while the page's own screen isn't shown, so the Tools palette's columns fit their labels.
+   Tested: the startup, measuring with the screen hidden, and in-page links in Chrome (`web/browser.test.mjs`); the carried dictionary in `web/test.mjs`; the closed stack in `crates/xt-core/src/tests/windows.rs`; by hand on macOS: the Dictionary, its links, the Tools palette's layout, the Message Box.
+   Not checked yet: a click on a tool in the Tools palette didn't choose it when the app was driven in the background, as it does in Chrome; to try by hand.
 5. **Windows and Linux,** checked in CI.

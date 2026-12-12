@@ -991,6 +991,20 @@ end browserDocumentLoadComplete`);
   assert.equal(frames, 1);
 });
 
+test("a link to a place in a browser part's htmlText scrolls there and keeps the page", { skip }, async () => {
+  // PRT-15: a page given as text has no address of its own, so "#end"
+  // would load the surrounding page's address and leave the part blank.
+  const page = await pageWith(`create browser "Web"
+set the rect of browser "Web" to "10,10,300,120"
+set the htmlText of browser "Web" to "<a id=go href='#end'>down</a><div style='height:2000px'></div><p id=end>here</p>"
+on browserDocumentLoadComplete
+  do "document.getElementById('go').click(); 'clicked'" as javascript in browser "Web"
+  do "document.getElementById('end') ? (scrollY > 0) : 'gone'" as javascript in browser "Web"
+  put "scrolled: " & the result
+end browserDocumentLoadComplete`);
+  await waitForMessage(page, "scrolled: true");
+});
+
 test("a player is a video element that stays across redraws", { skip }, async () => {
   const page = await pageWith(`create player "Song"
 set the rect of player "Song" to "10,10,210,130"
@@ -1420,6 +1434,74 @@ put "closed"`);
   await page.eval(`[...${win("Main")}.document.querySelectorAll("dialog[open] button")].find((b) => b.textContent === "Yes").click()`);
   await page.waitFor(`${win("Main")}.document.querySelector(".xt-button").textContent === "Yes"`, { what: "the answer to reach the script" });
   assert.equal(await page.eval(inert("Untitled")), false);
+});
+
+test("with every stack in a window of its own, the page still measures text", { skip }, async () => {
+  // MSR-1, STA-19: the page's own screen is hidden then, and text in a
+  // hidden box has no width; the Tools palette's columns are measured so.
+  const url = autorunPage(`create stack "M"
+go stack "M"
+create button "B"
+set the label of button "B" to "A label of some length"
+wait 2 ticks
+put measureText("A label of some length", button "B") && the formattedWidth of button "B"`);
+  const file = fileURLToPath(url.replace(/#.*/, ""));
+  writeFileSync(
+    file,
+    readFileSync(file, "utf8").replace(
+      "<head>",
+      `<head><script>
+    window.xtNativeApp = { key: "k", menus: "", windows: true };
+    window.ipc = { postMessage(text) {
+      let req;
+      try { req = JSON.parse(text); } catch { return; }
+      if (req.op === "window") queueMicrotask(() => xtNative.reply(req.id, { ok: true, value: {
+        x: 0, y: 0, frame: "0,0,0,0", screens: [{ rect: "0,0,1400,900", working: "0,25,1400,860", scale: 2 }],
+      } }));
+    } };
+  </script>`,
+    ),
+  );
+  const page = await browser.open(url);
+  await page.waitFor(`(window.xtUi?.puts ?? []).length > 0`, { what: "the sizes" });
+  assert.equal(await page.eval(`getComputedStyle(document.querySelector(".card-section")).display`), "none");
+  const [text, button] = (await messages(page)).at(-1).split(" ").map(Number);
+  assert.ok(text > 80, `the text's width: ${text}`);
+  assert.ok(button > text, `the button's width: ${button}`);
+});
+
+test("in the native IDE, the Tour's window replaces the first stack's, which stays closed", { skip }, async () => {
+  // STA-15, STA-19: the development page opens the Tour and closes the
+  // engine's first stack; that window's focus, reported after it closed,
+  // must not open the stack again (it once did, back and forth with the
+  // Tour's window).
+  const file = join(dir, `ide${++count}.html`);
+  writeFileSync(
+    file,
+    pageHtml.replace(
+      "<head>",
+      `<head><script>
+    window.xtNativeApp = { key: "k", menus: "", windows: true };
+    window.sent = [];
+    window.ipc = { postMessage(text) {
+      let req;
+      try { req = JSON.parse(text); } catch { return; }
+      sent.push(req);
+      if (req.op === "window") queueMicrotask(() => xtNative.reply(req.id, { ok: true, value: {
+        x: 0, y: 0, frame: "0,0,0,0", screens: [{ rect: "0,0,1400,900", working: "0,25,1400,860", scale: 2 }],
+      } }));
+    } };
+  </script>`,
+    ),
+  );
+  const page = await browser.open(pathToFileURL(file).href);
+  const windows = `sent.filter((m) => m.op === "stackWindow" || m.op === "closeStackWindow").map((m) => m.op + " " + (m.title ?? m.seq))`;
+  await page.waitFor(`${windows}.includes("stackWindow Tour")`, { what: "the Tour's window" });
+  // Long enough for a late focus to have done its harm.
+  await new Promise((r) => setTimeout(r, 1500));
+  const told = await page.eval(windows);
+  assert.deepEqual(told.filter((t) => /Untitled|closeStackWindow/.test(t)), ["stackWindow Untitled", "closeStackWindow 1"]);
+  assert.equal(told.filter((t) => t === "stackWindow Tour").length, 1);
 });
 
 test("in a native app that makes the windows, the page tells it each window's kind, and the backdrop gets one", { skip }, async () => {

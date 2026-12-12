@@ -353,6 +353,25 @@ go stack "Untitled"
 }
 
 #[test]
+fn focusing_a_closed_stack_leaves_it_closed() {
+    // STA-15: a system window's focus can come after its stack closed.
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    interp
+        .run_source(
+            "create stack \"Two\"\nset the script of stack \"Two\" to \"on resumeStack; put resumed; end resumeStack\"\nclose stack \"Two\"",
+            &mut host,
+        )
+        .unwrap();
+    host.out.clear();
+    interp.focus_stack("stack id 2").unwrap();
+    assert_eq!(interp.run(&mut host).unwrap(), Status::Finished);
+    assert!(host.out.is_empty());
+    interp.run_source("put the openStacks", &mut host).unwrap();
+    assert_eq!(host.out.last().map(String::as_str), Some("Untitled"));
+}
+
+#[test]
 fn moving_a_window_sets_its_rect_and_sends_move_stack() {
     let mut interp = Interpreter::new();
     let mut host = Capture::default();

@@ -237,7 +237,7 @@ export class Screen {
     forgetScrolls();
     this.host = new BrowserHost(engine, this.ui, this.library);
     this.host.browserParts = runInBrowserPart;
-    this.host.measure = (part) => measurePart(this.view, part);
+    this.host.measure = (part) => measurePart(this.#measuringBox(), part);
     this.host.native = this.native;
     this.host.onSleep = () => this.show({ waiting: true });
     this.drawn = "";
@@ -442,6 +442,28 @@ export class Screen {
     if (this.quitWithLastWindow && !Object.keys(view?.windows ?? {}).length) this.native?.quit();
   }
 
+  /**
+   * Where text is measured (MSR-1): the page's screen, or, while it isn't
+   * shown (every stack in a system window of its own, STA-19), a hidden
+   * card of the page's that is still laid out: in a box with no layout,
+   * text has no width.
+   */
+  #measuringBox() {
+    if (this.view.getClientRects().length) return this.view;
+    let box = document.getElementById("xt-measuring");
+    if (!box) {
+      box = document.createElement("div");
+      box.id = "xt-measuring";
+      box.setAttribute("aria-hidden", "true");
+      box.style.cssText = "position: fixed; left: 0; top: 0; visibility: hidden; pointer-events: none;";
+      const card = document.createElement("div");
+      card.className = "xt-card";
+      box.append(card);
+      document.body.append(box);
+    }
+    return box;
+  }
+
   /** Tell the app what one of its windows is now, if that changed. */
   #tellApp(sys, about) {
     const text = JSON.stringify(about);
@@ -498,6 +520,9 @@ export class Screen {
    * modal window keeps the others waiting (STA-17).
    */
   #systemWindowFocused(ref, win) {
+    // A window the page has closed, or one opened again since, can still
+    // report its focus late: its stack may be closed by now.
+    if (this.systemWindows.get(ref)?.win !== win) return;
     if (this.#toBlocker(win)) return;
     this.frontSystemWindow = ref;
     this.events.focus(ref);

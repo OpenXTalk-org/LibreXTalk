@@ -3725,7 +3725,13 @@ const RECEIVER =
   // A field's htmlText gives sizes in pixels, but HTML's own <font size>
   // stops at 7, so larger ones become CSS sizes (STY-4).
   "addEventListener('DOMContentLoaded',()=>{for(const f of document.querySelectorAll('font[size]')){" +
-  "const n=Number(f.getAttribute('size'));if(n>7)f.style.fontSize=n+'px'}});<" +
+  "const n=Number(f.getAttribute('size'));if(n>7)f.style.fontSize=n+'px'}});" +
+  // A link to a place in the page (#name) would go to the part's
+  // surrounding page's address, as a page given as text has none of its
+  // own, and leave the part blank: it scrolls to the place instead (PRT-15).
+  "addEventListener('click',(e)=>{const a=e.target.closest&&e.target.closest('a[href^=\"#\"]');if(!a)return;" +
+  "e.preventDefault();const n=decodeURIComponent(a.getAttribute('href').slice(1));" +
+  "const to=n?document.getElementById(n)||document.getElementsByName(n)[0]:document.body;to&&to.scrollIntoView()});<" +
   "/script>";
 
 let nextRun = 1;
