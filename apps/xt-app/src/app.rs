@@ -18,7 +18,10 @@ use std::thread;
 use xt_core::Value;
 
 use crate::json::{field, js_array, js_string, list};
-use crate::toolkit::{Alert, Dialog, DialogKind, Events, Page, Placed, Toolkit, ALERTS, MENUS};
+use crate::toolkit::{
+    Alert, Dialog, DialogKind, Events, Page, Placed, StackWindow, Toolkit, WindowKind, ALERTS,
+    MENUS, WINDOWS,
+};
 use crate::{files, fonts, menu};
 
 /// A key nobody can guess. Rust seeds its hash maps from the system's random
@@ -35,7 +38,7 @@ pub fn new_key() -> String {
 /// Write the key into the stack's page, before any of its own scripts.
 pub fn give_key(page: &str, key: &str) -> String {
     let script = format!(
-        "<head><script>window.xtNativeApp={{key:\"{key}\",menus:\"{MENUS}\",alerts:{ALERTS}}};</script>"
+        "<head><script>window.xtNativeApp={{key:\"{key}\",menus:\"{MENUS}\",alerts:{ALERTS},windows:{WINDOWS}}};</script>"
     );
     page.replacen("<head>", &script, 1)
 }
@@ -112,6 +115,33 @@ fn read_alert(request: &Value) -> Option<Alert> {
     })
 }
 
+/// Four numbers from "a,b,c,d".
+fn read_rect(text: &str) -> Option<[f64; 4]> {
+    let numbers: Vec<f64> = text
+        .split(',')
+        .map(|n| n.trim().parse().ok())
+        .collect::<Option<_>>()?;
+    numbers.try_into().ok()
+}
+
+/// One of the stacks' system windows, as the page describes it (STA-17).
+fn read_stack_window(request: &Value) -> Option<StackWindow> {
+    let kind = match field(request, "kind") {
+        "palette" => WindowKind::Palette,
+        "modal" => WindowKind::Modal,
+        "backdrop" => WindowKind::Backdrop,
+        _ => WindowKind::Normal,
+    };
+    Some(StackWindow {
+        seq: field(request, "seq").parse().ok()?,
+        asked: read_rect(field(request, "asked"))?,
+        kind,
+        hides: field(request, "hides") == "true",
+        title: field(request, "title").to_string(),
+        content: read_rect(field(request, "content"))?,
+    })
+}
+
 /// The page's value for an answered alert: the button's number for
 /// `answer`, the text for `ask`, or null when it was cancelled.
 fn js_answered(alert_had_field: bool, answered: crate::toolkit::Answered) -> String {
@@ -163,6 +193,18 @@ impl App {
                 let menus = list(request.as_array().and_then(|a| a.get("menus")));
                 toolkit.show_menus(&menu::read(&menus));
             }
+            "stackWindow" => {
+                if let Some(window) = read_stack_window(&request) {
+                    toolkit.stack_window(window);
+                }
+            }
+            "closeStackWindow" => {
+                if let Ok(seq) = field(&request, "seq").parse() {
+                    toolkit.close_stack_window(seq);
+                }
+            }
+            "engineWindow" => toolkit.show_engine_window(field(&request, "visible") == "true"),
+            "quit" => toolkit.quit(),
             "window" => {
                 let placed = toolkit.placed().map(js_placed);
                 page(reply(id, placed.ok_or("The system doesn't say".into())));
@@ -233,6 +275,21 @@ impl Events for App {
         page(format!("window.xtNative?.placed({})", js_placed(placed)));
     }
 
+    fn stack_window_moved(&mut self, seq: u64, content: &str, page: &Page) {
+        page(format!(
+            "window.xtNative?.windowMoved({seq},{})",
+            js_string(content)
+        ));
+    }
+
+    fn stack_window_focused(&mut self, seq: u64, page: &Page) {
+        page(format!("window.xtNative?.windowFocused({seq})"));
+    }
+
+    fn stack_window_close_asked(&mut self, seq: u64, page: &Page) {
+        page(format!("window.xtNative?.windowCloseAsked({seq})"));
+    }
+
     #[cfg(not(target_os = "windows"))]
     fn menu_chosen(&mut self, id: &str, page: &Page) {
         if let Some((menu, line)) = menu::chosen(id) {
@@ -277,6 +334,21 @@ mod tests {
         fn show_dialog(&mut self, dialog: Dialog, chosen: Chosen) {
             self.0.push(format!("dialog {:?}", dialog.kind));
             chosen(Some(vec!["/a".into(), "/b".into()]));
+        }
+        fn stack_window(&mut self, w: StackWindow) {
+            self.0.push(format!(
+                "window {} {:?} {} {:?}",
+                w.seq, w.kind, w.title, w.content
+            ));
+        }
+        fn close_stack_window(&mut self, seq: u64) {
+            self.0.push(format!("close {seq}"));
+        }
+        fn show_engine_window(&mut self, visible: bool) {
+            self.0.push(format!("engine window {visible}"));
+        }
+        fn quit(&mut self) {
+            self.0.push("quit".into());
         }
         fn show_alert(&mut self, alert: Alert) -> Option<crate::toolkit::Answered> {
             self.0.push(format!(
@@ -364,6 +436,28 @@ mod tests {
         // No buttons: OK.
         let (asked, _) = send(r#"{"key":"k","id":8,"op":"alert","prompt":"Hi"}"#);
         assert_eq!(asked, [r#"alert Hi ["OK"] None"#]);
+    }
+
+    #[test]
+    fn the_page_sets_the_stacks_windows() {
+        // STA-17, BDR-1.
+        let (asked, _) = send(concat!(
+            r#"{"key":"k","op":"stackWindow","seq":2,"asked":"10,20,300,200","#,
+            r#""kind":"palette","title":"Tools","content":"10,48,300,200"}"#
+        ));
+        assert_eq!(asked, ["window 2 Palette Tools [10.0, 48.0, 300.0, 200.0]"]);
+        let (asked, _) =
+            send(r#"{"key":"k","op":"stackWindow","seq":2,"asked":"x","content":"1,2,3,4"}"#);
+        assert!(asked.is_empty(), "a window without its place is left alone");
+        assert_eq!(
+            send(r#"{"key":"k","op":"closeStackWindow","seq":2}"#).0,
+            ["close 2"]
+        );
+        assert_eq!(
+            send(r#"{"key":"k","op":"engineWindow","visible":false}"#).0,
+            ["engine window false"]
+        );
+        assert_eq!(send(r#"{"key":"k","op":"quit"}"#).0, ["quit"]);
     }
 
     #[test]

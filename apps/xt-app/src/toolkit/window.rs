@@ -12,6 +12,8 @@ use super::{dialogs, screens, Chosen, Dialog, Events, Page, Placed, Toolkit};
 use crate::menu::Menu;
 
 /// What reaches the main thread, where the window, menus, and page live.
+/// `Clone` only because `tao` copies a handle to the event loop with it.
+#[derive(Clone)]
 enum Wake {
     Message(String),
     #[cfg(not(target_os = "windows"))]
@@ -23,6 +25,11 @@ struct Desktop {
     window: Window,
     #[cfg(not(target_os = "windows"))]
     menus: super::menus::MenuBar,
+    /// The stacks' own windows, where the app makes them (STA-17).
+    #[cfg(target_os = "macos")]
+    children: super::children::Children,
+    /// The page asked to end the program.
+    quit: bool,
 }
 
 impl Toolkit for Desktop {
@@ -91,6 +98,31 @@ impl Toolkit for Desktop {
     fn show_alert(&mut self, _: super::Alert) -> Option<super::Answered> {
         None
     }
+
+    #[cfg(target_os = "macos")]
+    fn stack_window(&mut self, window: super::StackWindow) {
+        super::children::update(&self.children, window);
+    }
+
+    #[cfg(target_os = "macos")]
+    fn close_stack_window(&mut self, seq: u64) {
+        super::children::close(&self.children, seq);
+    }
+
+    /// `wry` makes the windows here, and the page sets them itself.
+    #[cfg(not(target_os = "macos"))]
+    fn stack_window(&mut self, _: super::StackWindow) {}
+
+    #[cfg(not(target_os = "macos"))]
+    fn close_stack_window(&mut self, _: u64) {}
+
+    fn show_engine_window(&mut self, visible: bool) {
+        self.window.set_visible(visible);
+    }
+
+    fn quit(&mut self) {
+        self.quit = true;
+    }
 }
 
 /// Open a window showing `html`, and pass on what happens until it closes.
@@ -115,10 +147,23 @@ pub fn run(html: String, mut events: impl Events + 'static) -> Result<(), String
              { const before = console.error; console.error = (...a) => { window.ipc.postMessage('log\\n' + a.join(' ')); before(...a); }; }",
         );
     }
-    // Proof of concept (one native window per stack): the page may open
-    // blank windows with `window.open`, which wry gives a real window and a
-    // web view sharing the page's scripts, so the page draws a stack into
-    // it. Nothing else may open a window (a site in a browser part, say).
+    // One system window per stack (STA-11): the page may open blank windows
+    // with `window.open`, each a real window with a web view sharing the
+    // page's scripts, so the page draws a stack into it. Nothing else may
+    // open a window (a site in a browser part, say; STA-13). On macOS the
+    // app makes the window itself, to set its kind (STA-17); elsewhere wry
+    // does, for now.
+    #[cfg(target_os = "macos")]
+    let children = super::children::Children::default();
+    #[cfg(target_os = "macos")]
+    let builder = {
+        let target = (*event_loop).clone();
+        let children = children.clone();
+        builder.with_new_window_req_handler(move |url, features| {
+            super::children::open(&target, &children, &url, features)
+        })
+    };
+    #[cfg(not(target_os = "macos"))]
     let builder = builder.with_new_window_req_handler(|url, _| {
         if url == "about:blank" {
             wry::NewWindowResponse::Allow
@@ -163,6 +208,9 @@ pub fn run(html: String, mut events: impl Events + 'static) -> Result<(), String
         window,
         #[cfg(not(target_os = "windows"))]
         menus: Default::default(),
+        #[cfg(target_os = "macos")]
+        children,
+        quit: false,
     };
     // The standard menus (on a Mac), until the page sends the stack's.
     desktop.show_menus(&[]);
@@ -170,6 +218,26 @@ pub fn run(html: String, mut events: impl Events + 'static) -> Result<(), String
     event_loop.run(move |event, _, control_flow| {
         *control_flow = ControlFlow::Wait;
         match event {
+            // One of the stacks' own windows (STA-16).
+            #[cfg(target_os = "macos")]
+            Event::WindowEvent {
+                window_id, event, ..
+            } if window_id != desktop.window.id() => {
+                let children = &desktop.children;
+                let Some(seq) = super::children::seq_of(children, window_id) else {
+                    return;
+                };
+                match event {
+                    WindowEvent::CloseRequested => events.stack_window_close_asked(seq, &page),
+                    WindowEvent::Moved(_) | WindowEvent::Resized(_) => {
+                        if let Some(content) = super::children::moved(children, window_id) {
+                            events.stack_window_moved(seq, &content, &page);
+                        }
+                    }
+                    WindowEvent::Focused(true) => events.stack_window_focused(seq, &page),
+                    _ => {}
+                }
+            }
             Event::WindowEvent {
                 event: WindowEvent::CloseRequested,
                 ..
@@ -184,7 +252,12 @@ pub fn run(html: String, mut events: impl Events + 'static) -> Result<(), String
                     events.moved(placed, &page);
                 }
             }
-            Event::UserEvent(Wake::Message(body)) => events.message(&body, &mut desktop, &page),
+            Event::UserEvent(Wake::Message(body)) => {
+                events.message(&body, &mut desktop, &page);
+                if desktop.quit {
+                    *control_flow = ControlFlow::Exit;
+                }
+            }
             #[cfg(not(target_os = "windows"))]
             Event::UserEvent(Wake::Menu(id)) => events.menu_chosen(&id, &page),
             Event::UserEvent(Wake::Script(script)) => {

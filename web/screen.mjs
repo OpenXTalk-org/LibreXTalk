@@ -12,7 +12,7 @@ import { XtEngine } from "../crates/xt-wasm/js/xt.mjs";
 import { BrowserHost } from "./host.mjs";
 import { KEPT_FOLDERS } from "./library.mjs";
 import { canListFonts, detectFonts, listFonts, mayListFonts } from "./fonts.mjs";
-import { describeWindows, findShortcut, forgetScrolls, renderScreen, measurePart, runInBrowserPart, renderMenubar } from "./backend.mjs";
+import { cssColor, describeWindows, findShortcut, forgetScrolls, renderScreen, measurePart, runInBrowserPart, renderMenubar } from "./backend.mjs";
 import { NativeApp } from "./native.mjs";
 import { after } from "./timer.mjs";
 
@@ -66,6 +66,12 @@ export class Screen {
    *   stack gets a system window of its own (STA-11), as the development
    *   page wants; otherwise only stacks other than the app's own do, once
    *   the app's window has one (`useNativeWindow`), as the player wants
+   * @param {boolean} [options.allInOwnWindows] the same, but only where the
+   *   app makes the windows itself and sets their kinds (STA-17, macOS), so
+   *   the engine's own window can be hidden: the player's choice
+   * @param {boolean} [options.developing] the development page: its menus
+   *   stay the system's (STA-18), and its own window, the Console, stays
+   *   usable behind a modal window
    */
   constructor({
     view,
@@ -77,6 +83,8 @@ export class Screen {
     ignoreKeysFrom = null,
     menubar = null,
     allInSystemWindows = false,
+    allInOwnWindows = false,
+    developing = false,
   }) {
     this.view = view;
     this.menubar = menubar;
@@ -119,7 +127,18 @@ export class Screen {
     // { win, container, events, corner, drawn, rect, seen }. Without the
     // app, or if it won't open one, stacks are drawn in the page.
     this.systemWindows = new Map();
-    this.allInSystemWindows = allInSystemWindows;
+    this.developing = developing;
+    this.allInSystemWindows = allInSystemWindows || (allInOwnWindows && !!this.native?.windows);
+    // The page's numbers for its system windows, which the app knows them
+    // by (STA-17).
+    this.windowSeq = 0;
+    // The backdrop's own system window (BDR-1), where the app makes them.
+    this.backdropWindow = null;
+    // A standalone whose engine window is hidden ends with its last stack.
+    this.quitWithLastWindow = false;
+    // Set while a standalone opens its stack, so the engine's empty first
+    // stack never flashes up in a window of its own.
+    this.holdSystemWindows = false;
     this.canOpenWindows = !!this.native && typeof window.open === "function";
     this.windowWatch = null;
     // STA-17: a modal stack's window, or the window an `answer` or `ask`
@@ -137,9 +156,24 @@ export class Screen {
       // The player's own stack is drawn in this page, and waits too; the
       // development page's tools, editor, and console stay usable, so a
       // stuck dialog can be looked into.
-      if (!allInSystemWindows) window.addEventListener("focus", () => this.#toBlocker(window));
+      if (!developing) window.addEventListener("focus", () => this.#toBlocker(window));
     }
     if (this.native) {
+      // The app's own windows tell of moves, the front, and close boxes
+      // (STA-16, STA-17).
+      const bySeq = (seq) => [...this.systemWindows].find(([, sys]) => sys.seq === seq);
+      this.native.onWindowMoved = (seq, content) => {
+        const [ref, sys] = bySeq(seq) ?? [];
+        if (ref) this.#systemWindowMoved(ref, sys, content.split(",").map(Number));
+      };
+      this.native.onWindowFocused = (seq) => {
+        const [ref, sys] = bySeq(seq) ?? [];
+        if (ref) this.#systemWindowFocused(ref, sys.win);
+      };
+      this.native.onWindowCloseAsked = (seq) => {
+        const [ref] = bySeq(seq) ?? [];
+        if (ref) this.events.close(ref);
+      };
       this.native.onMenu = (ref, line) => this.events.pick(ref, line);
       this.native.onPlace = (place) => {
         this.place = place;
@@ -267,7 +301,12 @@ export class Screen {
     try {
       const full = this.host.view();
       if (waiting && (full.lockScreen === true || full.lockScreen === "true")) return;
-      this.native?.showMenus(full, this.nativeStack, this.#usingSystemWindows() && this.allInSystemWindows);
+      this.native?.showMenus(full, this.nativeStack, this.#usingSystemWindows() && this.developing);
+      // The page's own screen isn't needed while every stack has a system
+      // window (the development page hides it), and a standalone shows
+      // nothing until its stack is open.
+      document.documentElement.classList.toggle("xt-system-windows", this.#usingSystemWindows() && this.allInSystemWindows);
+      if (this.holdSystemWindows && this.#usingSystemWindows()) return;
       if (this.menubar) renderMenubar(this.menubar, full, this.events);
       let bare = withoutNativeFrame(full, this.nativeStack, !!this.native?.menus);
       // STA-11: the other stacks go to system windows of their own, and the
@@ -311,7 +350,9 @@ export class Screen {
     // A stack's menus are the system's (STA-6), except while developing,
     // when the development environment's are, and a stack's are drawn in
     // its window (STA-18).
-    const menus = !!this.native?.menus && !this.allInSystemWindows;
+    const menus = !!this.native?.menus && !this.developing;
+    // The app makes the windows and sets them (STA-17), or the page moves them.
+    const owned = !!this.native?.windows;
     const shown = describeWindows(view).filter((w) => w.ref !== this.nativeStack && !w.iconic);
     const front = shown.find((w) => w.top);
     const seen = new Set();
@@ -346,7 +387,11 @@ export class Screen {
       // A script moved or resized the stack: the window follows, as far
       // as the system lets it.
       const rect = `${drawn.box.left},${drawn.box.top},${drawn.box.width},${drawn.box.height}`;
-      if (rect !== sys.rect) {
+      if (owned) {
+        sys.rect = rect;
+        const kind = w.mode === "palette" || w.mode === "modal" ? w.mode : "normal";
+        this.#tellApp(sys, { kind, hides: false, title: w.title, content: rect });
+      } else if (rect !== sys.rect) {
         // The window was just opened there; later, a script moved it.
         const moved = sys.rect !== "";
         sys.rect = rect;
@@ -386,10 +431,93 @@ export class Screen {
       if (seen.has(ref)) continue;
       this.systemWindows.delete(ref);
       sys.closing = true;
+      if (owned) this.native.closeStackWindow(sys.seq);
       sys.win.close();
     }
+    if (owned) this.#drawBackdrop(view);
     this.#block();
-    this.#watchSystemWindows();
+    if (!owned) this.#watchSystemWindows();
+    // A standalone whose last stack has closed has ended (a hidden or
+    // minimized stack is still open).
+    if (this.quitWithLastWindow && !Object.keys(view?.windows ?? {}).length) this.native?.quit();
+  }
+
+  /** Tell the app what one of its windows is now, if that changed. */
+  #tellApp(sys, about) {
+    const text = JSON.stringify(about);
+    if (text === sys.told) return;
+    sys.told = text;
+    this.native.stackWindow({ seq: sys.seq, asked: sys.asked, ...about });
+  }
+
+  /**
+   * The backdrop (BDR-1) in a system window of its own, covering the main
+   * screen below the menu bar, which the app keeps behind every other
+   * window. A click on it is sent to the current card as
+   * `mouseDownInBackdrop` and `mouseUpInBackdrop`. BDR-2: the app hides it
+   * while another program is in front, if the hideBackdrop says so.
+   */
+  #drawBackdrop(view) {
+    const screen = this.place?.screens?.[0];
+    const back = this.backdropWindow;
+    if (!view?.backdrop || !screen) {
+      if (back) {
+        this.backdropWindow = null;
+        this.native.closeStackWindow(back.seq);
+        back.win.close();
+      }
+      return;
+    }
+    const [l, t, r, b] = screen.rect.split(",").map(Number);
+    const top = Math.max(t, Number((screen.working ?? screen.rect).split(",")[1]) || t);
+    const box = { left: l, top, width: r - l, height: b - top };
+    let sys = back;
+    if (!sys || sys.win.closed) {
+      let win = null;
+      try {
+        win = window.open("about:blank", "", `left=${box.left},top=${box.top},width=${box.width},height=${box.height}`);
+      } catch {
+        win = null;
+      }
+      if (!win) return;
+      win.document.body.style.cssText = "margin: 0; height: 100vh;";
+      sys = { win, seq: ++this.windowSeq, asked: `${box.left},${box.top},${box.width},${box.height}`, told: "", card: "" };
+      const send = (message) => () => sys.card && this.events.send(sys.card, message, ["1"]);
+      win.document.addEventListener("mousedown", send("mouseDownInBackdrop"));
+      win.document.addEventListener("mouseup", send("mouseUpInBackdrop"));
+      this.backdropWindow = sys;
+    }
+    sys.card = view.card?.ref ?? this.host?.view()?.card?.ref ?? "";
+    sys.win.document.body.style.background = cssColor(view.backdrop);
+    const hides = view.hideBackdrop === true || view.hideBackdrop === "true";
+    this.#tellApp(sys, { kind: "backdrop", hides, title: "", content: sys.asked });
+  }
+
+  /**
+   * The front system window is the front stack (STA-15), but not while a
+   * modal window keeps the others waiting (STA-17).
+   */
+  #systemWindowFocused(ref, win) {
+    if (this.#toBlocker(win)) return;
+    this.frontSystemWindow = ref;
+    this.events.focus(ref);
+  }
+
+  /**
+   * The person moved or resized a stack's system window (STA-16): the
+   * stack follows, with `moveStack` or `resizeStack`. `content` is where
+   * the window's content is now: left, top, width, height.
+   */
+  #systemWindowMoved(ref, sys, [l, t, w, h]) {
+    const now = `${l},${t},${w},${h}`;
+    if (now === sys.rect) return;
+    const [, , ew, eh] = sys.rect.split(",").map(Number);
+    sys.rect = now;
+    // The stack's rect is its card: below any menubar in the window.
+    const above = sys.above ?? 0;
+    const rect = `${l},${t + above},${l + w},${t + h}`;
+    if (ew !== w || eh !== h) this.enqueue(() => this.host.resizeWindow(ref, rect));
+    else this.enqueue(() => this.host.moveWindow(ref, rect));
   }
 
   /**
@@ -450,7 +578,20 @@ export class Screen {
     const container = doc.createElement("div");
     container.style.cssText = "position: fixed; inset: 0; overflow: hidden;";
     doc.body.append(container);
-    const sys = { win, container, corner: { left, top }, drawn: "", rect: "", seen: "", closing: false };
+    const sys = {
+      win,
+      container,
+      corner: { left, top },
+      drawn: "",
+      rect: "",
+      seen: "",
+      closing: false,
+      // How the app knows it (STA-17): the page's number for it, and where
+      // it was asked for.
+      seq: ++this.windowSeq,
+      asked: `${left},${top},${width},${height}`,
+      told: "",
+    };
     // The page's events, but the pointer's place is on this window.
     sys.events = {
       ...this.events,
@@ -464,12 +605,7 @@ export class Screen {
       },
     };
     // The front system window is the front stack (STA-15).
-    win.addEventListener("focus", () => {
-      // Not while a modal window keeps the others waiting (STA-17).
-      if (this.#toBlocker(win)) return;
-      this.frontSystemWindow = ref;
-      this.events.focus(ref);
-    });
+    win.addEventListener("focus", () => this.#systemWindowFocused(ref, win));
     // Keys, as in the page (KEY-2, KEY-4, MNU-13).
     for (const name of ["keydown", "keyup", "pointerdown", "pointermove"]) {
       doc.addEventListener(name, (e) => this.#trackKeys(e), true);
@@ -511,20 +647,24 @@ export class Screen {
         // drag), and only if it isn't where the engine put it.
         const still = now === sys.seen;
         sys.seen = now;
-        if (!still || now === sys.rect) continue;
-        const [, , ew, eh] = sys.rect.split(",").map(Number);
-        sys.rect = now;
-        // The stack's rect is its card: below any menubar in the window.
-        const above = sys.above ?? 0;
-        const rect = `${l},${t + above},${l + w},${t + h}`;
-        if (ew !== w || eh !== h) this.enqueue(() => this.host.resizeWindow(ref, rect));
-        else this.enqueue(() => this.host.moveWindow(ref, rect));
+        if (still) this.#systemWindowMoved(ref, sys, [l, t, w, h]);
       }
     }, 500);
   }
 
+  /** Whether every stack is in a window the app made (STA-17): then the
+   *  engine's own window can be hidden. */
+  inOwnWindows() {
+    return !!this.native?.windows && this.#usingSystemWindows() && this.systemWindows.size > 0;
+  }
+
   reportScreen() {
-    this.host?.setScreen(this.view.clientWidth, this.view.clientHeight);
+    // With every stack in a system window the page's screen is hidden:
+    // the main screen's size, then.
+    const [l, t, r, b] = (this.place?.screens?.[0]?.rect ?? "").split(",").map(Number);
+    const hidden = !this.view.clientWidth && this.place && r > l;
+    if (hidden) this.host?.setScreen(r - l, b - t);
+    else this.host?.setScreen(this.view.clientWidth, this.view.clientHeight);
     // In a native app, the real screens (STA-9); in a browser, the one
     // screen is the page, at the browser's pixel scale (WIN-31).
     if (this.place) this.host?.setHostInfo(screenInfo(this.place.screens));
