@@ -208,6 +208,16 @@ on xtEditMenu pItem
           repeat for each line tObject in tSelected
             clone tObject
           end repeat
+        else if the selectedObject is empty then
+          -- MNU-26: nothing selected: the topStack's current card, after
+          -- asking, unless the stack can't be changed (maintainer, 2026-12-13).
+          if the cantModify of the topStack is not "true" then
+            answer "Duplicate this card?" with "Cancel" or "Duplicate"
+            if it is "Duplicate" then
+              set the defaultStack to the topStack
+              clone this card
+            end if
+          end if
         end if
         break
       case "Select All"

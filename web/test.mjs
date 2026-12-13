@@ -550,8 +550,23 @@ test("the Menubar stack's menus open stacks and the Tools palette", async () => 
   // MNU-25: Edit > Duplicate copies each selected object.
   await h.run('create stack "Dup"\nset the defaultStack to "Dup"\ncreate button "A"\ncreate field "B"\nchoose pointer tool\nselect button "A" and field "B"');
   await menu("Edit", "Duplicate");
-  await h.run('put the number of controls of card 1 of stack "Dup"\nchoose browse tool\ndelete stack "Dup"');
+  await h.run('put the number of controls of card 1 of stack "Dup"');
   assert.equal(ui.out.pop(), "4");
+  // MNU-26: nothing selected: it asks about the card; Cancel, then
+  // Duplicate; and a stack that can't be changed isn't asked about.
+  await h.run('select empty\ngo stack "Dup"');
+  await menu("Edit", "Duplicate");
+  assert.deepEqual(ui.seen.at(-1), ["answer", "Duplicate this card?", ["Cancel", "Duplicate"]]);
+  ui.replies.answer = 1;
+  await menu("Edit", "Duplicate");
+  await h.run('put the number of cards of stack "Dup"');
+  assert.equal(ui.out.pop(), "2");
+  const asked = ui.seen.length;
+  await h.run('set the cantModify of stack "Dup" to true');
+  await menu("Edit", "Duplicate");
+  assert.equal(ui.seen.length, asked, "not asked");
+  delete ui.replies.answer;
+  await h.run('set the cantModify of stack "Dup" to false\nchoose browse tool\ndelete stack "Dup"');
   // IDE-4: File > Warn About Unsaved Stacks is checked while the warning
   // is on, and choosing it turns it off and on.
   let warns = true;
