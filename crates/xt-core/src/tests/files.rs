@@ -1870,6 +1870,20 @@ mod host_runs_shell {
     }
 
     #[test]
+    fn do_as_shell_puts_the_output_in_it() {
+        // SHL-3: the host runs it, the output goes in `it`.
+        let (mut interp, mut host, status) =
+            start("do \"pwd\" as bash\nput it & \"|\" & the result", true);
+        assert!(matches!(status, Status::Waiting));
+        assert_eq!(host.asked, ["pwd"]);
+        interp
+            .reply(HostReply::Script(Ok("0\n/home\n".into())))
+            .unwrap();
+        assert!(matches!(interp.run(&mut host).unwrap(), Status::Finished));
+        assert_eq!(host.out, ["/home\n|0"]);
+    }
+
+    #[test]
     fn nothing_is_asked_while_the_host_refuses() {
         let mut interp = Interpreter::new();
         let mut host = AppShell::default();

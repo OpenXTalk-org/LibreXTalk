@@ -292,8 +292,13 @@ impl App {
                     page(reply(id, Err("Shell commands aren't allowed: turn them on with File > Allow Shell Commands".into())));
                 } else {
                     let command = field(&request, "command").to_string();
+                    // SHL-3: `do ... as bash` names its shell; `shell()` doesn't.
+                    let shell = match field(&request, "shell") {
+                        "" => "shell".to_string(),
+                        name => name.to_string(),
+                    };
                     thread::spawn(move || {
-                        let answer = xt_core::run_shell_command("shell", &command)
+                        let answer = xt_core::run_shell_command(&shell, &command)
                             .map(|out| js_string(&format!("{}\n{}", out.status, out.stdout)))
                             .map_err(|e| e.message);
                         page(reply(id, answer));

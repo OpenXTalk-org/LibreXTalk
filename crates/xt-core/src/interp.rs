@@ -896,6 +896,8 @@ enum Waiting {
     JavaScript,
     /// A shell command the host runs (SHL-1).
     Shell,
+    /// `do ... as shell` the host runs (SHL-3): the output goes in `it`.
+    DoShell,
     /// Measuring a control's text (MSR-1): its width, or its height.
     Measure {
         id: ObjId,
@@ -933,7 +935,9 @@ impl Waiting {
             Waiting::PlayFile { .. } => "the sound file (HostReply::Read)",
             Waiting::UsingFile { .. } => "the part file (HostReply::Read)",
             Waiting::JavaScript => "the script's value (HostReply::Script)",
-            Waiting::Shell => "the command's status and output (HostReply::Script)",
+            Waiting::Shell | Waiting::DoShell => {
+                "the command's status and output (HostReply::Script)"
+            }
             Waiting::Measure { .. } | Waiting::MeasureText { .. } => "a size (HostReply::Text)",
             Waiting::Save { .. } => "a save result (HostReply::Saved)",
             Waiting::Open { .. } => "an opened stack (HostReply::Opened)",
@@ -958,6 +962,7 @@ impl Waiting {
                 | (Waiting::UsingFile { .. }, HostReply::Read(_))
                 | (Waiting::JavaScript, HostReply::Script(_))
                 | (Waiting::Shell, HostReply::Script(_))
+                | (Waiting::DoShell, HostReply::Script(_))
                 | (Waiting::Save { .. }, HostReply::Saved(_))
                 | (Waiting::Open { .. }, HostReply::Opened(_))
         )
@@ -3579,6 +3584,14 @@ impl Interpreter {
                     self.require(Capability::Shell, host)?;
                     if !host.allow_shell(&shell, &script) {
                         return Err(XtError::new("The host does not allow shell commands"));
+                    }
+                    // SHL-3: a host that runs it itself (the native app).
+                    if let Some(pending) = host.run_shell(&shell, &script) {
+                        match pending {
+                            Pending::Ready(done) => self.finish_do_shell(done)?,
+                            Pending::Later => return Ok(self.wait_for(Waiting::DoShell)),
+                        }
+                        return Ok(Flow::Continue);
                     }
                     let job = shell::spawn(&shell, &script)?;
                     self.frame_mut().job = Some(job);
@@ -6838,6 +6851,7 @@ impl Interpreter {
             }
             (Waiting::ListFolder, HostReply::Read(read)) => self.finish_list(read),
             (Waiting::Shell, HostReply::Script(done)) => self.finish_shell(done),
+            (Waiting::DoShell, HostReply::Script(done)) => self.finish_do_shell(done)?,
             (Waiting::PlayFile { name, looping }, HostReply::Read(read)) => match read {
                 Ok(data) => self.start_sound(
                     Sound {
@@ -10041,6 +10055,16 @@ impl Interpreter {
                 self.push(String::new());
             }
         }
+    }
+
+    /// SHL-3: as `do ... as shell` ends when the engine runs it: the output
+    /// in `it`, the status in `the result`; a failure is an error.
+    fn finish_do_shell(&mut self, done: Result<String, XtError>) -> Result<(), XtError> {
+        let text = done?;
+        let (status, output) = text.split_once('\n').unwrap_or((text.as_str(), ""));
+        self.result = Value::from(status.trim().to_string());
+        self.write_var("it", output.to_string());
+        Ok(())
     }
 
     fn finish_list(&mut self, read: Result<Vec<u8>, XtError>) {
