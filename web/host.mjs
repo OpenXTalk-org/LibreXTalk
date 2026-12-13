@@ -273,7 +273,7 @@ export class BrowserHost {
       // is allowed: its status, a line break, and its output.
       shell: async (req) => {
         if (!this.native) throw new Error("Shell commands need the libreXTalk app");
-        return this.native.shell(req.command);
+        return this.native.shell(req.command, req.shell);
       },
       // The room a control's text needs (MSR-1); the screen measures it.
       measure: async (req) => this.measure?.(req.part) ?? null,

@@ -323,11 +323,12 @@ impl Host for WebHost {
     /// break, the output) or `xt_reply_failed`.
     fn run_shell(
         &mut self,
-        _shell: &str,
+        shell: &str,
         command: &str,
     ) -> Option<Pending<Result<String, XtError>>> {
         Some(self.later(Json::object([
             ("kind", Json::from("shell")),
+            ("shell", Json::from(shell)),
             ("command", Json::from(command)),
         ])))
     }

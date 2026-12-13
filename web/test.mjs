@@ -924,7 +924,11 @@ test("in a native app, shell commands run in the app while allowed (SHL-1, SHL-2
   h.setHostInfo({ allowShell: String(h.native.shellAllowed) });
   await h.run('put shell("ls -l") & "|" & the result');
   assert.deepEqual(ui.out, ["ran ls -l\n|0"]);
-  assert.deepEqual(page.asked.at(-1), { key: "k", id: 2, op: "shell", command: "ls -l" });
+  assert.deepEqual(page.asked.at(-1), { key: "k", id: 2, op: "shell", command: "ls -l", shell: "shell" });
+  // SHL-3: `do ... as <shell>`, its output in it.
+  await h.run('do "pwd" as bash\nput it & "|" & the result');
+  assert.equal(ui.out.at(-1), "ran pwd\n|0");
+  assert.equal(page.asked.at(-1).shell, "bash");
 });
 
 test("in a native app on macOS, answer and ask are the system's alerts (STA-20)", async () => {

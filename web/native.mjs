@@ -107,8 +107,8 @@ export class NativeApp {
 
   /** SHL-1: run a shell command in the app; the status, a line break, and
    *  what it wrote. */
-  shell(command) {
-    return this.#ask("shell", { command });
+  shell(command, shell = "shell") {
+    return this.#ask("shell", { command, shell });
   }
 
   /** SHL-2: turn shell commands on (the app asks the person in the
