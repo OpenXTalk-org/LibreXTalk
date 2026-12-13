@@ -6,7 +6,8 @@ name: Test Release Build
 # runners are scarce), the pre-release goes out with the others.
 # With them go the IDE as a native app, zipped (STA-25): on macOS one build
 # with a window for each stack and one with every stack in one window; on
-# Windows and Linux one program. They aren't signed.
+# Windows and Linux one program. They aren't signed. Each comes for x86_64
+# and arm64, and on macOS also universal (STA-26).
 on:
   push:
     branches: [main]
@@ -29,6 +30,9 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  # The xt program (STA-26): one per system and processor; on macOS also a
+  # universal one for both. Arm runners are GitHub's own (free for public
+  # repositories); macOS builds Intel on its Apple Silicon runner.
   build:
     name: Build (${{ matrix.platform }})
     runs-on: ${{ matrix.runner }}
@@ -36,31 +40,48 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - platform: linux
+          - platform: linux-x86_64
             runner: ubuntu-latest
-            binary: xt
-            asset: librextalk-xt-linux-x86_64
-          - platform: windows
+          - platform: linux-arm64
+            runner: ubuntu-24.04-arm
+          - platform: windows-x86_64
             runner: windows-latest
-            binary: xt.exe
-            asset: librextalk-xt-windows-x86_64.exe
+          - platform: windows-arm64
+            runner: windows-11-arm
           - platform: macos
             runner: macos-latest
-            binary: xt
-            asset: librextalk-xt-macos
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.platform == 'macos' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
       - uses: Swatinem/rust-cache@v2
-      - run: cargo build --locked --release --package xt-cli --bin xt
-      - name: Stage binary
+        with:
+          key: ${{ matrix.platform }}
+      - name: Build and stage
         shell: bash
         env:
-          BINARY: ${{ matrix.binary }}
-          ASSET: ${{ matrix.asset }}
+          PLATFORM: ${{ matrix.platform }}
         run: |
           mkdir -p dist
-          cp "target/release/$BINARY" "dist/$ASSET"
+          case "$PLATFORM" in
+            macos)
+              for t in aarch64-apple-darwin x86_64-apple-darwin; do
+                cargo build --locked --release --package xt-cli --bin xt --target $t
+              done
+              cp target/aarch64-apple-darwin/release/xt dist/librextalk-xt-macos-arm64
+              cp target/x86_64-apple-darwin/release/xt dist/librextalk-xt-macos-x86_64
+              lipo -create -output dist/librextalk-xt-macos-universal dist/librextalk-xt-macos-arm64 dist/librextalk-xt-macos-x86_64
+              ;;
+            windows-*)
+              cargo build --locked --release --package xt-cli --bin xt
+              cp target/release/xt.exe "dist/librextalk-xt-$PLATFORM.exe"
+              ;;
+            *)
+              cargo build --locked --release --package xt-cli --bin xt
+              cp target/release/xt "dist/librextalk-xt-$PLATFORM"
+              ;;
+          esac
       - uses: actions/upload-artifact@v4
         with:
           name: xt-${{ matrix.platform }}
@@ -68,8 +89,8 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-  # The IDE as a native app (STA-25): the wrapper (apps/xt-app) with the
-  # IDE page fused in, zipped for the release.
+  # The IDE as a native app (STA-25, STA-26): the wrapper (apps/xt-app) with
+  # the IDE page fused in, zipped for the release, for the same systems.
   ide:
     name: IDE (${{ matrix.platform }})
     runs-on: ${{ matrix.runner }}
@@ -77,19 +98,24 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - platform: linux
+          - platform: linux-x86_64
             runner: ubuntu-latest
-          - platform: windows
+          - platform: linux-arm64
+            runner: ubuntu-24.04-arm
+          - platform: windows-x86_64
             runner: windows-latest
+          - platform: windows-arm64
+            runner: windows-11-arm
           - platform: macos
             runner: macos-latest
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: wasm32-unknown-unknown
+          targets: ${{ matrix.platform == 'macos' && 'wasm32-unknown-unknown,aarch64-apple-darwin,x86_64-apple-darwin' || 'wasm32-unknown-unknown' }}
       - uses: Swatinem/rust-cache@v2
         with:
+          key: ide-${{ matrix.platform }}
           workspaces: |
             . -> target
             apps/xt-app -> target
@@ -101,28 +127,45 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libsoup-3.0-dev libjavascriptcoregtk-4.1-dev
-      - run: cargo build --locked --release --manifest-path apps/xt-app/Cargo.toml
       - run: cargo build --locked -p xt-wasm --profile wasm-release --target wasm32-unknown-unknown
       - name: Build and zip the IDE
         shell: bash
+        env:
+          PLATFORM: ${{ matrix.platform }}
         run: |
           mkdir -p build dist
-          case "$RUNNER_OS" in
-            macOS)
-              node tools/standalone.mjs --ide "build/libreXTalk.app"
-              node tools/standalone.mjs --ide --one-window "build/libreXTalk One Window.app"
-              # ditto keeps the bundle as the Finder would zip it.
-              ditto -c -k --keepParent "build/libreXTalk.app" dist/librextalk-ide-macos.zip
-              ditto -c -k --keepParent "build/libreXTalk One Window.app" dist/librextalk-ide-one-window-macos.zip
+          app=apps/xt-app
+          case "$PLATFORM" in
+            macos)
+              for t in aarch64-apple-darwin x86_64-apple-darwin; do
+                cargo build --locked --release --manifest-path $app/Cargo.toml --target $t
+              done
+              mkdir -p $app/target/release
+              # standalone.mjs wraps target/release/xt-app: put each build there in turn.
+              for arch in arm64 x86_64 universal; do
+                case $arch in
+                  arm64) cp $app/target/aarch64-apple-darwin/release/xt-app $app/target/release/xt-app ;;
+                  x86_64) cp $app/target/x86_64-apple-darwin/release/xt-app $app/target/release/xt-app ;;
+                  universal) lipo -create -output $app/target/release/xt-app $app/target/aarch64-apple-darwin/release/xt-app $app/target/x86_64-apple-darwin/release/xt-app ;;
+                esac
+                rm -rf build/*
+                node tools/standalone.mjs --ide "build/libreXTalk.app"
+                node tools/standalone.mjs --ide --one-window "build/libreXTalk One Window.app"
+                # ditto keeps the bundle as the Finder would zip it.
+                ditto -c -k --keepParent "build/libreXTalk.app" "dist/librextalk-ide-macos-$arch.zip"
+                ditto -c -k --keepParent "build/libreXTalk One Window.app" "dist/librextalk-ide-one-window-macos-$arch.zip"
+              done
               ;;
-            Windows)
+            windows-*)
+              cargo build --locked --release --manifest-path $app/Cargo.toml
               node tools/standalone.mjs --ide build/libreXTalk.exe
-              (cd build && 7z a ../dist/librextalk-ide-windows-x86_64.zip libreXTalk.exe)
+              (cd build && 7z a "../dist/librextalk-ide-$PLATFORM.zip" libreXTalk.exe)
               ;;
-            Linux)
+            *)
+              cargo build --locked --release --manifest-path $app/Cargo.toml
               node tools/standalone.mjs --ide build/librextalk
               chmod +x build/librextalk
-              (cd build && zip ../dist/librextalk-ide-linux-x86_64.zip librextalk)
+              (cd build && zip "../dist/librextalk-ide-$PLATFORM.zip" librextalk)
               ;;
           esac
       - uses: actions/upload-artifact@v4
@@ -155,7 +198,7 @@ jobs:
         run: echo "sha_short=${GITHUB_SHA:0:7}" >> "$GITHUB_OUTPUT"
       - name: Set Unix binary permissions
         # Only those that were built are there.
-        run: chmod +x $(ls dist/librextalk-xt-linux-x86_64 dist/librextalk-xt-macos 2>/dev/null)
+        run: chmod +x $(ls dist/librextalk-xt-linux-* dist/librextalk-xt-macos-* 2>/dev/null)
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: test-${{ steps.meta.outputs.sha_short }}
