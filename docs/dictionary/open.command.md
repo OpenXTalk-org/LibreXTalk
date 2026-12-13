@@ -19,7 +19,7 @@ Opens a stack file and goes to its first card.
 open stack <path or name> [of <stack>]
 open socket [to] <host:port> [with message <message>]
 open file <path> [for [text | binary] read | write | append | update]
-open process <command line> [for [text | binary] read | write | update | neither]
+open process <command line> [for [text | binary] read | write | update | neither] [with callback <handler>]
 ```
 
 ## Description
@@ -33,6 +33,16 @@ The file's contents decide how it is read, not its name: libreXTalk's own `.xtst
 `open file` opens a file to [`read`](read.command.md) from and [`write`](write.command.md) to (STR-1), until [`close`](close.command.md) `file`. Its name stays as written: later commands name the file the same way. `read` and `update` start with what the file holds (a file to update that doesn't exist starts empty); `write` starts empty, replacing the file when it closes; `append` adds to its end. Without `for`, it is `update`. `text` (the default) reads as text, with Windows line endings read as line breaks, and writes text as UTF-8, or in the encoding named before `text` (`for "UTF-16" text read`, any of [`textEncode`](textEncode.function.md)'s); with none named, a file that starts with a byte order mark is read and written in the encoding the mark names, and reading starts after the mark (UNI-2, as OpenXTalk's dictionary says; OpenXTalk itself was seen to keep the mark as a character); `binary` reads and writes binary data as it is. The engine holds the file's contents while it is open and writes them back when it closes, through the program it runs in, so `open file` works wherever `url "file:..."` does: real files in `xt`, and in a web page the files the person picked and the ones scripts wrote. A file that can't be opened puts the reason in `the result`, as in LiveCode; files need the same permission as `url` (URL-3).
 
 `open process` runs a command line, through the system's shell, with pipes to write to it and read what it prints (STR-3): `read` to read its output, `write` to write to its input, `update` both, `neither` just to start it. Processes need user level 6 and the program's permission for shell commands (`xt --allow-shell`); a web page has none.
+
+**Streaming (STR-8).** With `with callback <handler>` (or `with message`), the process's output is sent to the handler as it arrives, with no `read` and no polling loop: `on gotOutput pProcess, pData, pEnd`. `pData` is whatever has arrived since the last message, in chunks of any size, not whole lines. When the output ends, a last message comes with `eof` in `pEnd`. This is libreXTalk's own form, built in `xt` only so far; OpenXTalk's dictionary has `with message` only for sockets.
+
+```xtalk norun
+open process "ping -c 3 localhost" for read with callback "gotOutput"
+
+on gotOutput pProcess, pData, pEnd
+  put pData after field "Log"
+end gotOutput
+```
 
 ## Examples
 

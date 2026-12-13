@@ -2562,6 +2562,7 @@ pub enum StreamOp {
         mode: OpenMode,
         binary: bool,
         has_encoding: bool,
+        has_callback: bool,
     },
     Close(TargetKind),
     Read {
@@ -2622,16 +2623,21 @@ impl Compiler {
                 mode,
                 binary,
                 encoding,
+                callback,
             } => {
                 let target = self.stream_target(target);
                 if let Some(e) = encoding {
                     self.expr(e);
+                }
+                if let Some(c) = callback {
+                    self.expr(c);
                 }
                 StreamOp::Open {
                     target,
                     mode: *mode,
                     binary: *binary,
                     has_encoding: encoding.is_some(),
+                    has_callback: callback.is_some(),
                 }
             }
             StreamStmt::Close(target) => StreamOp::Close(self.stream_target(target)),

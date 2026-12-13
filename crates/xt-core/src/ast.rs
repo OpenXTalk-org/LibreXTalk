@@ -1151,6 +1151,8 @@ pub enum StreamStmt {
         binary: bool,
         /// `for "UTF-8" text read`: how its text is stored (STR-1).
         encoding: Option<Expr>,
+        /// `with callback <handler>` on a process (STR-8).
+        callback: Option<Expr>,
     },
     /// `close file|process x`
     Close(StreamTarget),
