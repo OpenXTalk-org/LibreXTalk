@@ -201,6 +201,15 @@ on xtEditMenu pItem
           delete the selection
         end if
         break
+      case "Duplicate"
+        -- MNU-25: a copy of each selected object, while editing.
+        if the tool is "pointer tool" and the selectedObject is not empty then
+          put the selectedObject into tSelected
+          repeat for each line tObject in tSelected
+            clone tObject
+          end repeat
+        end if
+        break
       case "Select All"
         if the tool is "pointer tool" then
           -- The visible controls on the card the topStack shows

@@ -21,6 +21,7 @@ Menu messages are kept per item in the button's `menuMessages` custom property, 
 `the menus` lists the menubar's menus.
 **Built (2026-12-09), menus look as on desktops (MNU-21, maintainer):** a menubar's titles, the screen's and a window's, are plain rectangles the height of the bar, highlighted square; a pulldown menu button on a card is drawn the same way, flat, with no arrow, so a row of them reads as a desktop menubar; option, comboBox, and cascade buttons keep their arrows (MNU-15).
 **The Edit menu (MNU-24, maintainer, 2026-12-12):** the IDE's Edit menu has Undo, Redo, Cut, Copy, Paste, Clear, Select All, and Deselect All.
+**Duplicate (MNU-25, maintainer, 2026-12-13):** Edit > Duplicate, Command-D (Control-D elsewhere), clones each selected object while the Pointer tool is chosen; it does nothing to text.
   In the Mac app the items named Cut, Copy, Paste, Clear (or Delete), and Select All in a stack's Edit menu are AppKit's own (muda's predefined items): the system does them in whatever has the keyboard focus, a field in any window included, with the standard keys, and the stack doesn't hear them; the app's own fallback Edit menu has them too.
   In a web page, and the one-window IDE, the Menubar stack calls `xtEditMenu` (ide.xt): with the Pointer tool they act on the selected objects, Select All taking the visible controls on the card the topStack shows (maintainer, 2026-12-12); otherwise on the selected text.
   Deselect All is `select empty`.
