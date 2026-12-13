@@ -9637,7 +9637,14 @@ impl Interpreter {
                 mode,
                 binary,
                 has_encoding,
+                has_callback,
             } => {
+                // STR-8: pushed last, so taken first.
+                let callback = if has_callback {
+                    Some(self.pop()?)
+                } else {
+                    None
+                };
                 let encoding = if has_encoding {
                     let e = self.pop()?;
                     // Checked now, so a misspelled one is found at once.
@@ -9650,7 +9657,7 @@ impl Interpreter {
                 self.result = Value::default();
                 if target == TargetKind::Process {
                     self.require_process(&name, host)?;
-                    return self.process_call(host, ProcessRequest::Open { name, mode }, None);
+                    return self.process_call(host, ProcessRequest::Open { name, mode }, callback);
                 }
                 if mode == OpenMode::Neither {
                     return Err(XtError::new(

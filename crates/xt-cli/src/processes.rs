@@ -36,6 +36,10 @@ struct Proc {
     buffer: Vec<u8>,
     /// Its output has ended.
     ended: bool,
+    /// STR-8: opened `with callback`: the object and handler its output is
+    /// sent to as it arrives, and whether the last message (its end) went.
+    stream: Option<(String, String)>,
+    told_end: bool,
 }
 
 /// A `read ... with message` waiting for its data.
@@ -107,7 +111,9 @@ impl Processes {
             callback,
         } = call;
         match request {
-            ProcessRequest::Open { name, mode } => self.open(name, mode),
+            ProcessRequest::Open { name, mode } => {
+                self.open(name, mode, callback.map(|message| (owner, message)))
+            }
             ProcessRequest::Read { name, amount } => match callback {
                 Some(message) => {
                     if !self.proc(&name)?.reads {
@@ -216,7 +222,12 @@ impl Processes {
             .ok_or_else(|| XtError::new("Process is not open"))
     }
 
-    fn open(&mut self, name: String, mode: OpenMode) -> Result<StreamReply, XtError> {
+    fn open(
+        &mut self,
+        name: String,
+        mode: OpenMode,
+        stream: Option<(String, String)>,
+    ) -> Result<StreamReply, XtError> {
         if self.procs.contains_key(&name) {
             return Ok(StreamReply::default());
         }
@@ -267,6 +278,8 @@ impl Processes {
                 reads,
                 buffer: Vec::new(),
                 ended: !reads,
+                stream,
+                told_end: false,
             },
         );
         Ok(StreamReply::default())
@@ -353,13 +366,54 @@ impl Processes {
             }
         }
         self.waiting = still;
+        // STR-8: what each streamed process has printed since the last
+        // message, as one message; when its output ends, a last one with
+        // "eof" as the third value.
+        let mut names: Vec<&String> = self.procs.keys().collect();
+        names.sort_unstable();
+        let mut events = Vec::new();
+        for name in names {
+            let p = &self.procs[name];
+            let Some((owner, message)) = &p.stream else {
+                continue;
+            };
+            let ending = p.ended && !p.told_end;
+            if p.buffer.is_empty() && !ending {
+                continue;
+            }
+            let mut args = vec![Value::from(name.clone()), Value::from(p.buffer.clone())];
+            if ending {
+                args.push(Value::from("eof"));
+            }
+            events.push((
+                name.clone(),
+                ending,
+                HostEvent {
+                    target: owner.clone(),
+                    message: message.clone(),
+                    args,
+                },
+            ));
+        }
+        for (name, ending, event) in events {
+            if let Some(p) = self.procs.get_mut(&name) {
+                p.buffer.clear();
+                p.told_end |= ending;
+            }
+            self.ready.push(event);
+        }
         std::mem::take(&mut self.ready)
     }
 
     /// Something is still to come: a read with a message, or an event not
     /// yet handed over.
     pub fn expects_events(&self) -> bool {
-        !self.waiting.is_empty() || !self.ready.is_empty()
+        !self.waiting.is_empty()
+            || !self.ready.is_empty()
+            || self
+                .procs
+                .values()
+                .any(|p| p.stream.is_some() && !p.told_end)
     }
 }
 

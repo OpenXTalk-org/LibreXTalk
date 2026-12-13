@@ -46,6 +46,9 @@
 33. **Callback syntax** (maintainer, 2026-12-02: "we will want some syntax for callbacks, since there's likely to be a lot more multithreading").
     Today every background operation uses LiveCode's `with message <name>` (sockets, SCK-1; file and process reads and writes, STR-6), and the message arrives through the host-events queue.
     Open: whether that stays the one form, or grows a handler reference, an `await`-like form that pauses only the handler, or a way to wait for several at once; and how timeouts and errors reach the callback (sockets use `socketError` and `socketTimeout`).
+    Correction (2026-12-13): OpenXTalk's dictionary (via OXT-Beyond) has `with message` only on `read from socket`; on file and process reads it is libreXTalk's own extension (STR-6), and OXT's `open process` entry polls with `send ... in 50 millisecs`.
+    STR-8 (built 2026-12-13, `xt` only): `open process <p> for ... with callback <handler>` (also `with message`) sends `<handler> pProcess, pData, pEnd` as output arrives, in chunks of any size, and a last one with `eof` in `pEnd`; no re-arming, unlike a `read ... with message`, which reads one amount once.
+    To plan (maintainer, 2026-12-13): `open process` in the native app (the app keeps each process: its input, output, and end); whether text mode sends whole lines; a callback for standard error and the exit status; whether `with callback` spreads to sockets and files; and how it compares to `read ... with message` (one read, its amount chosen by the script) and to OXT's polling.
 
 **Decided in the conversation (do not reopen without asking)**
 

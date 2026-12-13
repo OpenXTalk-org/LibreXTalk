@@ -3605,11 +3605,23 @@ impl Parser {
                 self.pos += 1;
                 let target = self.parse_stream_target()?;
                 let (mode, binary, encoding) = self.parse_open_mode()?;
+                // STR-8: `with callback <handler>` (or `with message`) on a
+                // process: its output is sent as it arrives.
+                let callback = if matches!(target, StreamTarget::Process(_))
+                    && self.is_word("with")
+                    && (self.is_word_at(1, "callback") || self.is_word_at(1, "message"))
+                {
+                    self.pos += 2;
+                    Some(self.parse_expr()?)
+                } else {
+                    None
+                };
                 Ok(StmtKind::Stream(StreamStmt::Open {
                     target,
                     mode,
                     binary,
                     encoding,
+                    callback,
                 }))
             }
             "close" if self.stream_word_at(1, false) => {

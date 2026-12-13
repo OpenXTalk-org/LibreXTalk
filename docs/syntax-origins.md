@@ -65,3 +65,12 @@ From `the properties` of a new control of each kind in OXT-Beyond, less what lib
 | link colors, `fullscreen`, `fullscreenMode`, `systemWindow`, `windowShape`, `liveResizing`, `destroyStack`, `destroyWindow`, `stackFiles`, `cantAbort` | MC, LC, OXT | Stacks | planned | |
 | the eight patterns, `ink`, `blendLevel`, `dropShadow`, `innerShadow`, `outerGlow`, `innerGlow`, `colorOverlay`, `capStyle`, `joinStyle`, `miterLimit`, image animation, `hotSpot`, `centerRect` | MC, LC, OXT (patterns from HC) | Appearance | planned | |
 | `altId`, `layerMode`, `alwaysBuffer`, `dontDither`, `constantMask`, `metal`, `externals`, `dynamicPaths`, `formatForPrinting`, `windowManagerPlace` | MC, LC, OXT | Rarely needed | not planned yet | |
+
+## Processes and callbacks
+
+| Word | First seen in | What it does | libreXTalk | Rule |
+|---|---|---|---|---|
+| `open process`, `read from process`, `write to process` | MetaCard 1.0 (OXT dictionary: "Introduced in 1.0") | Run a program with pipes; read waits, or times out with `in <time>` | built in `xt`; planned in the native app | STR-3 |
+| `read from socket ... with message` | LiveCode (OXT dictionary) | A background read whose data is sent to a handler | built | SCK-2 |
+| `read from file/process ... with message` | libreXTalk (by analogy with sockets; not in the OXT dictionary) | One background read, sent to a handler | built in `xt` | STR-6 |
+| `open process ... with callback` (or `with message`) | libreXTalk, 2026-12-13 | Output sent to a handler as it arrives, then `eof` | built in `xt` | STR-8 |

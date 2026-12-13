@@ -1164,4 +1164,33 @@ read from process "echo later" for 1 line with message "gotLine"
         assert_eq!(interp.variable("tEnd").unwrap().text(), "eof");
         assert_eq!(interp.variable("gLines").unwrap().text(), "later\n");
     }
+
+    /// STR-8: a process opened `with callback` sends its output as it
+    /// arrives, with no read, and "eof" last.
+    #[cfg(unix)]
+    #[test]
+    fn a_process_streams_to_its_callback() {
+        let mut interp = Interpreter::new();
+        let mut host = test_host();
+        host.allow_shell = true;
+        interp
+            .load(
+                r#"
+global gGot, gEnd
+on gotOutput pName, pData, pEnd
+  global gGot, gEnd
+  put pData after gGot
+  if pEnd is "eof" then put pName into gEnd
+end gotOutput
+open process "printf one; sleep 0.1; printf two" for binary read with callback "gotOutput"
+"#,
+            )
+            .unwrap();
+        interp.run_to_end(&mut host).unwrap();
+        assert_eq!(interp.variable("gGot").unwrap().text(), "onetwo");
+        assert_eq!(
+            interp.variable("gEnd").unwrap().text(),
+            "printf one; sleep 0.1; printf two"
+        );
+    }
 }
