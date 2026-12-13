@@ -49,6 +49,9 @@
     Correction (2026-12-13): OpenXTalk's dictionary (via OXT-Beyond) has `with message` only on `read from socket`; on file and process reads it is libreXTalk's own extension (STR-6), and OXT's `open process` entry polls with `send ... in 50 millisecs`.
     STR-8 (built 2026-12-13, `xt` only): `open process <p> for ... with callback <handler>` (also `with message`) sends `<handler> pProcess, pData, pEnd` as output arrives, in chunks of any size, and a last one with `eof` in `pEnd`; no re-arming, unlike a `read ... with message`, which reads one amount once.
     To plan (maintainer, 2026-12-13): `open process` in the native app (the app keeps each process: its input, output, and end); whether text mode sends whole lines; a callback for standard error and the exit status; whether `with callback` spreads to sockets and files; and how it compares to `read ... with message` (one read, its amount chosen by the script) and to OXT's polling.
+    Design principle (maintainer, 2026-12-13): one standard for callback handlers across the engine, the same form and parameter order wherever a callback is given: processes, sockets, files, and later libFFI calls and foreign objects (pointers, NSObjects, and similar).
+    It must keep streaming possible and guard against "run ahead" concurrency: data handed to a callback in order, a callback not entered again while it runs (a lock or queue per source), and nothing changing under a handler while it works.
+    Next (maintainer, 2026-12-13): the rest of the process and socket management syntax: `kill`, `the openProcessIDs`, `the openProcesses`, and a new list joining the two (name and PID on one line); keeping the engine's own sub-processes apart from the system's other processes; and what a callback's parameters hold, such as the sending sub-process's PID.
 
 **Decided in the conversation (do not reopen without asking)**
 
