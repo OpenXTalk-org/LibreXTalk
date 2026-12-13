@@ -373,6 +373,18 @@ pub trait Host {
         false
     }
 
+    /// Run a shell command for `shell()` where the engine can't start
+    /// processes itself (SHL-1): in WebAssembly the page asks the native app
+    /// to. The answer is the exit status, a line break, then what the command
+    /// wrote. `None`, as here, means the engine runs it.
+    fn run_shell(
+        &mut self,
+        _shell: &str,
+        _command: &str,
+    ) -> Option<Pending<Result<String, XtError>>> {
+        None
+    }
+
     /// Read a url (URL-1): `file:` and `binfile:` files, or a web address.
     /// The engine has already checked the user level. The default can't.
     fn read_url(&mut self, url: &str) -> Pending<Result<Vec<u8>, XtError>> {
@@ -882,6 +894,8 @@ enum Waiting {
     },
     /// Running JavaScript (JS-1).
     JavaScript,
+    /// A shell command the host runs (SHL-1).
+    Shell,
     /// Measuring a control's text (MSR-1): its width, or its height.
     Measure {
         id: ObjId,
@@ -919,6 +933,7 @@ impl Waiting {
             Waiting::PlayFile { .. } => "the sound file (HostReply::Read)",
             Waiting::UsingFile { .. } => "the part file (HostReply::Read)",
             Waiting::JavaScript => "the script's value (HostReply::Script)",
+            Waiting::Shell => "the command's status and output (HostReply::Script)",
             Waiting::Measure { .. } | Waiting::MeasureText { .. } => "a size (HostReply::Text)",
             Waiting::Save { .. } => "a save result (HostReply::Saved)",
             Waiting::Open { .. } => "an opened stack (HostReply::Opened)",
@@ -942,6 +957,7 @@ impl Waiting {
                 | (Waiting::PlayFile { .. }, HostReply::Read(_))
                 | (Waiting::UsingFile { .. }, HostReply::Read(_))
                 | (Waiting::JavaScript, HostReply::Script(_))
+                | (Waiting::Shell, HostReply::Script(_))
                 | (Waiting::Save { .. }, HostReply::Saved(_))
                 | (Waiting::Open { .. }, HostReply::Opened(_))
         )
@@ -5112,6 +5128,14 @@ impl Interpreter {
                     if !host.allow_shell("shell", command) {
                         return Err(XtError::new("The host does not allow shell commands"));
                     }
+                    // SHL-1: a host that runs it itself (the native app).
+                    if let Some(pending) = host.run_shell("shell", command) {
+                        match pending {
+                            Pending::Ready(done) => self.finish_shell(done),
+                            Pending::Later => self.call_wait = Some(self.wait_for(Waiting::Shell)),
+                        }
+                        return Ok(());
+                    }
                     let output = shell::run_blocking("shell", command)?;
                     self.result = output.status.to_string().into();
                     self.push(output.stdout);
@@ -6813,6 +6837,7 @@ impl Interpreter {
                 self.finish_open_file((name, path), mode, binary, encoding, read);
             }
             (Waiting::ListFolder, HostReply::Read(read)) => self.finish_list(read),
+            (Waiting::Shell, HostReply::Script(done)) => self.finish_shell(done),
             (Waiting::PlayFile { name, looping }, HostReply::Read(read)) => match read {
                 Ok(data) => self.start_sound(
                     Sound {
@@ -9998,6 +10023,23 @@ impl Interpreter {
                 Ok(None)
             }
             Pending::Later => Ok(Some(self.wait_for(Waiting::ListFolder))),
+        }
+    }
+
+    /// SHL-1: the host's answer, "status" then a line break then the
+    /// output: the output is the value and the status `the result`, as
+    /// when the engine runs it; a failure is an error the script can catch.
+    fn finish_shell(&mut self, done: Result<String, XtError>) {
+        match done {
+            Ok(text) => {
+                let (status, output) = text.split_once('\n').unwrap_or((text.as_str(), ""));
+                self.result = Value::from(status.trim().to_string());
+                self.push(output.to_string());
+            }
+            Err(e) => {
+                self.result = Value::from(e.message);
+                self.push(String::new());
+            }
         }
     }
 

@@ -868,6 +868,9 @@ export class Screen {
   systemInfo() {
     return {
       ...(this.maxUserLevel ? { maxUserLevel: this.maxUserLevel } : {}),
+      // SHL-2: the engine allows shell commands only in a native app that
+      // runs them, and only while it says they are allowed.
+      allowShell: this.native?.shellAllowed ? "true" : "false",
       appearance: this.darkQuery.matches ? "dark" : "light",
       // The browser's time zone, in seconds east of UTC (DAT-6).
       utcOffset: String(-new Date().getTimezoneOffset() * 60),

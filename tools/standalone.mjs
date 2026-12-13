@@ -27,6 +27,10 @@
 // browser page does, for those who prefer it (STA-23): a separate app,
 // "libreXTalk One Window", with an id of its own, beside the other.
 //
+// --allow-shell, with --native, lets the stack's scripts run shell commands
+// (SHL-2) without asking whoever runs it. The IDE never starts with them:
+// the person turns them on, with File > Allow Shell Commands.
+//
 // The stack is a libreXTalk stack file (.xtstack.html) or a script-only
 // stack (.livecodescript, .oxtscript); a binary OpenXTalk stack can be
 // opened in libreXTalk and saved as .xtstack.html first.
@@ -42,10 +46,11 @@ const args = process.argv.slice(2);
 const ide = args.includes("--ide");
 const oneWindow = args.includes("--one-window");
 const native = ide || args.includes("--native");
-const flags = ["--ide", "--native", "--one-window"];
+const allowShell = args.includes("--allow-shell");
+const flags = ["--ide", "--native", "--one-window", "--allow-shell"];
 const [input, output] = ide ? [null, args.find((a) => !flags.includes(a))] : args.filter((a) => !flags.includes(a));
-if ((!input && !ide) || (oneWindow && !ide)) {
-  console.error("Usage: node tools/standalone.mjs [--native] <stack.xtstack.html> [out]\n       node tools/standalone.mjs --ide [--one-window] [out]");
+if ((!input && !ide) || (oneWindow && !ide) || (allowShell && (!native || ide))) {
+  console.error("Usage: node tools/standalone.mjs [--native [--allow-shell]] <stack.xtstack.html> [out]\n       node tools/standalone.mjs --ide [--one-window] [out]");
   process.exit(2);
 }
 let name, stem, html;
@@ -66,6 +71,9 @@ if (ide) {
   name = basename(input);
   stem = name.replace(/(\.xtstack)?\.html$|\.(livecodescript|oxtscript)$/i, "");
   html = await buildPage("web/player.html", { XT_STACK_NAME: name, XT_STACK_TEXT: text });
+  // SHL-2: the app runs shell commands for this stack's scripts, with no
+  // asking; the mark must open the page, where a stack's text can't be.
+  if (allowShell) html = "<!-- xt-allow-shell -->\n" + html;
 }
 
 if (!native) {

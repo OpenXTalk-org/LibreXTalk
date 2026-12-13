@@ -6,10 +6,26 @@ use std::sync::Arc;
 use std::task::{Context, Poll, Wake};
 use std::thread::{self, Thread};
 
-use rfd::{AsyncFileDialog, FileHandle};
+use rfd::{
+    AsyncFileDialog, AsyncMessageDialog, FileHandle, MessageButtons, MessageDialogResult,
+    MessageLevel,
+};
 use tao::window::Window;
 
 use super::{Chosen, Dialog, DialogKind};
+
+/// SHL-2: a warning with Yes and No, in the system's own dialog, waited
+/// for on another thread as the file dialogs are. Only Yes gives true.
+pub fn confirm(title: &str, text: &str, window: &Window, done: Box<dyn FnOnce(bool) + Send>) {
+    let answer = AsyncMessageDialog::new()
+        .set_level(MessageLevel::Warning)
+        .set_title(title)
+        .set_description(text)
+        .set_buttons(MessageButtons::YesNo)
+        .set_parent(window)
+        .show();
+    thread::spawn(move || done(wait_for(answer) == MessageDialogResult::Yes));
+}
 
 /// Called on the main thread, as the systems require, but it doesn't wait
 /// there: the window has to keep drawing while its dialog is open. `rfd`

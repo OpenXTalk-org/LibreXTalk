@@ -312,6 +312,26 @@ impl Host for WebHost {
         ]))
     }
 
+    /// SHL-1: shell commands only while the page says the native app allows
+    /// them (`allowShell` in the host info); the app checks again.
+    fn allow_shell(&mut self, _shell: &str, _script: &str) -> bool {
+        self.info.get("allowShell").is_some_and(|v| v == "true")
+    }
+
+    /// SHL-1: the page asks the native app to run it: `{"kind": "shell",
+    /// "command"}`, answered with `xt_reply_script` (the status, a line
+    /// break, the output) or `xt_reply_failed`.
+    fn run_shell(
+        &mut self,
+        _shell: &str,
+        command: &str,
+    ) -> Option<Pending<Result<String, XtError>>> {
+        Some(self.later(Json::object([
+            ("kind", Json::from("shell")),
+            ("command", Json::from(command)),
+        ])))
+    }
+
     /// The page runs JavaScript (JS-1): `{"kind": "javascript", "code"}`,
     /// answered with `xt_reply_script` (the value as text) or
     /// `xt_reply_failed`.
@@ -1428,7 +1448,7 @@ pub extern "C" fn xt_reply_failed() -> i32 {
             HostReply::Opened(Err(error))
         } else if engine.waiting_for("readUrl") || engine.waiting_for("listFolder") {
             HostReply::Read(Err(error))
-        } else if engine.waiting_for("javascript") {
+        } else if engine.waiting_for("javascript") || engine.waiting_for("shell") {
             HostReply::Script(Err(error))
         } else {
             HostReply::Saved(Err(error))

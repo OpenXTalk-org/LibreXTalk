@@ -160,6 +160,23 @@ function xtWarnAboutUnsaved pOn
   return tOn
 end xtWarnAboutUnsaved
 
+-- File > Allow Shell Commands (SHL-2): whether scripts may run shell
+-- commands; given true or false, it sets it first. Only the libreXTalk app
+-- runs them, and it asks the person before turning them on; elsewhere false.
+function xtAllowShell pOn
+  put "false" into tOn
+  try
+    if pOn is "true" or pOn is "false" then
+      do "globalThis.xtAllowShell ? xtAllowShell(" & pOn & ") : 'false'" as javascript
+    else
+      do "globalThis.xtAllowShell ? xtAllowShell() : 'false'" as javascript
+    end if
+    put the result into tOn
+  catch tError
+  end try
+  return tOn
+end xtAllowShell
+
 -- Edit > Cut, Copy, Paste, Clear, and Select All where the system doesn't
 -- do them itself (MNU-24): in a web page. With the Pointer tool and objects
 -- selected they act on the objects; otherwise on the text selected. Select

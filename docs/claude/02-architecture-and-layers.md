@@ -182,6 +182,12 @@ pub trait Host {
 }
 ```
 
+**Shell commands in the native app (built 2026-12-13, SHL-1, SHL-2).**
+SHL-1: `Host::run_shell(shell, command)` lets a host run `shell()` itself, answering later with "status, a line break, the output"; the default `None` means the engine runs it.
+The web engine sends `{"kind": "shell", "command"}`, and the page asks the native app, which runs it with the system shell on another thread; `do ... as shell` and `open process` still need an engine that starts processes.
+SHL-2: the app runs them only while they are allowed: the IDE's File > Allow Shell Commands asks in the system's own dialog (`rfd`), which no script can answer, and keeps the choice in the app's settings folder; a standalone built with `--allow-shell` starts with them on, marked by a comment that must open the page, where a stack's text can't be.
+The web engine's `allow_shell` follows the page's `allowShell` host info, and the app checks again.
+
 **Warnings (built 2026-12-02, WRN-1).**
 `Host::warn(&Warning)` hears about things that are probably mistakes but not errors, so the script goes on: so far, reading a chunk that does not exist (CHK-15).
 A `Warning` has the message, the handler (empty for loose statements), and the line within that handler's own script, counted from 1.

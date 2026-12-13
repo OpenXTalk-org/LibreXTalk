@@ -1797,3 +1797,89 @@ end try
     );
     assert_eq!(host.out[host.out.len() - 2..], ["false", "true"]);
 }
+
+/// SHL-1: a host that runs shell commands itself, answering later, as the
+/// native app does for the engine in its web view.
+mod host_runs_shell {
+    use super::*;
+    use crate::{HostReply, Status};
+
+    #[derive(Default)]
+    struct AppShell {
+        out: Vec<String>,
+        asked: Vec<String>,
+        allowed: bool,
+    }
+
+    impl Host for AppShell {
+        fn message(&mut self, text: &str) {
+            self.out.push(text.to_string());
+        }
+        fn allow_shell(&mut self, _: &str, _: &str) -> bool {
+            self.allowed
+        }
+        fn run_shell(
+            &mut self,
+            _: &str,
+            command: &str,
+        ) -> Option<Pending<Result<String, XtError>>> {
+            self.asked.push(command.to_string());
+            Some(Pending::Later)
+        }
+    }
+
+    fn start(script: &str, allowed: bool) -> (Interpreter, AppShell, Status) {
+        let mut interp = Interpreter::new();
+        let mut host = AppShell {
+            allowed,
+            ..Default::default()
+        };
+        interp.load(script).unwrap();
+        let status = interp.run(&mut host).unwrap();
+        (interp, host, status)
+    }
+
+    #[test]
+    fn the_host_runs_the_command_and_the_script_waits_for_it() {
+        let (mut interp, mut host, status) = start(
+            "put shell(\"ls -l\") into t\nput t & \"|\" & the result",
+            true,
+        );
+        assert!(matches!(status, Status::Waiting));
+        assert_eq!(host.asked, ["ls -l"]);
+        interp
+            .reply(HostReply::Script(Ok("3\nsome output\n".into())))
+            .unwrap();
+        assert!(matches!(interp.run(&mut host).unwrap(), Status::Finished));
+        assert_eq!(host.out, ["some output\n|3"]);
+    }
+
+    #[test]
+    fn a_failure_goes_in_the_result() {
+        let (mut interp, mut host, _) = start(
+            "put shell(\"x\") into t\nput \"[\" & t & \"]\" & the result",
+            true,
+        );
+        interp
+            .reply(HostReply::Script(Err(XtError::new(
+                "Shell commands aren't allowed",
+            ))))
+            .unwrap();
+        interp.run(&mut host).unwrap();
+        assert_eq!(host.out, ["[]Shell commands aren't allowed"]);
+    }
+
+    #[test]
+    fn nothing_is_asked_while_the_host_refuses() {
+        let mut interp = Interpreter::new();
+        let mut host = AppShell::default();
+        interp.load("put shell(\"ls\")").unwrap();
+        let err = interp.run(&mut host).unwrap_err();
+        assert!(
+            err.message.contains("does not allow shell"),
+            "{}",
+            err.message
+        );
+        assert!(host.asked.is_empty());
+    }
+}

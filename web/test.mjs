@@ -554,8 +554,14 @@ test("the Menubar stack's menus open stacks and the Tools palette", async () => 
     if (on === true || on === false) warns = on;
     return String(warns);
   };
-  const fileMenu = async () => {
-    await h.run('send "mouseDown" to button "File" of stack "Menubar"\nput the last line of the text of button "File" of stack "Menubar"');
+  // SHL-2: File > Allow Shell Commands, checked while shell commands are on.
+  let shell = false;
+  globalThis.xtAllowShell = (on) => {
+    if (on === true || on === false) shell = on;
+    return String(shell);
+  };
+  const fileMenu = async (n = -2) => {
+    await h.run(`send "mouseDown" to button "File" of stack "Menubar"\nput line ${n} of the text of button "File" of stack "Menubar"`);
     return ui.out.pop();
   };
   try {
@@ -565,8 +571,14 @@ test("the Menubar stack's menus open stacks and the Tools palette", async () => 
     assert.equal(await fileMenu(), "Warn About Unsaved Stacks");
     await menu("File", "Warn About Unsaved Stacks");
     assert.equal(warns, true);
+    assert.equal(await fileMenu(-1), "Allow Shell Commands");
+    await menu("File", "Allow Shell Commands");
+    assert.equal(shell, true);
+    assert.equal(await fileMenu(-1), "!cAllow Shell Commands");
+    assert.equal(await fileMenu(), "!cWarn About Unsaved Stacks", "the other item stays");
   } finally {
     delete globalThis.xtWarnAboutUnsaved;
+    delete globalThis.xtAllowShell;
   }
   // IDE-3: Tools > Console asks the page to show its own window.
   let consoles = 0;
@@ -895,6 +907,24 @@ open stack "/docs/Saved.xtstack.html"
     key: "k", id: 1, op: "dialog", form: "answer file", prompt: "Which?", default: "", types: ["txt"],
   });
   await assert.rejects(h.run('get url "file:/docs/none.txt"\nput the result\nopen stack "/docs/none.txt"'), /Can't read/);
+});
+
+test("in a native app, shell commands run in the app while allowed (SHL-1, SHL-2)", async () => {
+  const page = fakeProgram({
+    shell: (r) => `0\nran ${r.command}\n`,
+    allowShell: (r) => r.on === "true",
+  });
+  const { h, ui } = await host();
+  h.native = NativeApp.find(page);
+  // Off at first: the engine refuses, and the app isn't asked.
+  await assert.rejects(h.run('put shell("ls")'), /does not allow shell/);
+  assert.deepEqual(page.asked.filter((r) => r.op === "shell"), []);
+  // On, as File > Allow Shell Commands does.
+  assert.equal(await h.native.allowShell(true), true);
+  h.setHostInfo({ allowShell: String(h.native.shellAllowed) });
+  await h.run('put shell("ls -l") & "|" & the result');
+  assert.deepEqual(ui.out, ["ran ls -l\n|0"]);
+  assert.deepEqual(page.asked.at(-1), { key: "k", id: 2, op: "shell", command: "ls -l" });
 });
 
 test("in a native app on macOS, answer and ask are the system's alerts (STA-20)", async () => {

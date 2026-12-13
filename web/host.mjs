@@ -24,7 +24,8 @@
 // - `save stack` keeps the stack in the browser's storage under its name;
 //   the page offers it as a download from there.
 // - `answer record` has no recording yet; it says so and cancels.
-// - Shell commands are never allowed (the engine already refuses them).
+// - Shell commands only in the native app, which runs them while the person
+//   allows it (SHL-1, SHL-2); in a browser the engine refuses them.
 //
 // In a native app (STA-5) there are real files: `native` (native.mjs) shows
 // the system's file dialogs, and full paths are on the disk.
@@ -267,6 +268,12 @@ export class BrowserHost {
           return this.browserParts(req.in, req.code);
         }
         return await (0, eval)(req.code);
+      },
+      // SHL-1: a shell command, run by the native app, which checks it
+      // is allowed: its status, a line break, and its output.
+      shell: async (req) => {
+        if (!this.native) throw new Error("Shell commands need the libreXTalk app");
+        return this.native.shell(req.command);
       },
       // The room a control's text needs (MSR-1); the screen measures it.
       measure: async (req) => this.measure?.(req.part) ?? null,

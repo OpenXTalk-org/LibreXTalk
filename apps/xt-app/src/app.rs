@@ -13,6 +13,8 @@
 
 use std::hash::{BuildHasher, Hasher};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 use std::thread;
 
 use xt_core::Value;
@@ -22,7 +24,7 @@ use crate::toolkit::{
     Alert, Dialog, DialogKind, Events, Page, Placed, StackWindow, Toolkit, WindowKind, ALERTS,
     MENUS, WINDOWS,
 };
-use crate::{files, fonts, menu};
+use crate::{files, fonts, menu, settings};
 
 /// A key nobody can guess. Rust seeds its hash maps from the system's random
 /// numbers, so two of those hashers give it without another crate.
@@ -36,9 +38,11 @@ pub fn new_key() -> String {
 }
 
 /// Write the key into the stack's page, before any of its own scripts.
-pub fn give_key(page: &str, key: &str) -> String {
+pub fn give_key(page: &str, key: &str, shell: bool) -> String {
+    // SHL-2: whether shell commands start allowed, for the page to tell
+    // its engine; the app still checks every one.
     let script = format!(
-        "<head><script>window.xtNativeApp={{key:\"{key}\",menus:\"{MENUS}\",alerts:{ALERTS},windows:{WINDOWS}}};</script>"
+        "<head><script>window.xtNativeApp={{key:\"{key}\",menus:\"{MENUS}\",alerts:{ALERTS},windows:{WINDOWS},shell:{shell}}};</script>"
     );
     page.replacen("<head>", &script, 1)
 }
@@ -188,6 +192,22 @@ fn read_dialog(request: &Value, is_folder: impl Fn(&Path) -> bool) -> Option<Dia
 
 pub struct App {
     pub key: String,
+    /// SHL-2: whether this app runs shell commands for its scripts. Only
+    /// the person turns it on, in the system's own dialog; or the stack's
+    /// author, by building it with `--allow-shell`.
+    /// Shared with the dialog's thread, which sets it: an `Arc` (a value
+    /// several threads own together) holding an `AtomicBool` (a bool they
+    /// can all read and set safely).
+    pub shell: Arc<AtomicBool>,
+}
+
+/// SHL-2: a standalone built with `--allow-shell` starts with this. Only at
+/// the very start: a stack's own text, further in, can't turn it on.
+const ALLOW_SHELL_MARK: &str = "<!-- xt-allow-shell -->";
+
+/// Was this page built with `--allow-shell` (SHL-2)?
+pub fn page_allows_shell(page: &str) -> bool {
+    page.starts_with(ALLOW_SHELL_MARK)
 }
 
 impl App {
@@ -245,6 +265,41 @@ impl App {
                 }
                 None => page(reply(id, Err("This app can't show that alert".into()))),
             },
+            // SHL-2: on asks in the system's dialog, which no script can
+            // answer; off needs no asking. The answer is whether it is on.
+            "allowShell" => {
+                let on = field(&request, "on") == "true";
+                let shell = self.shell.clone();
+                let done = move |on: bool| {
+                    shell.store(on, Ordering::SeqCst);
+                    settings::set_shell_allowed(on);
+                    page(reply(id, Ok(on.to_string())));
+                };
+                if !on || self.shell.load(Ordering::SeqCst) {
+                    done(on);
+                } else {
+                    toolkit.confirm(
+                        "Allow shell commands?",
+                        "Scripts in the stacks you open will be able to run any command on this computer, with your permissions. Allow this only if you trust them.",
+                        Box::new(done),
+                    );
+                }
+            }
+            // SHL-1: a command for `shell()`, on another thread: the status,
+            // a line break, and what it wrote.
+            "shell" => {
+                if !self.shell.load(Ordering::SeqCst) {
+                    page(reply(id, Err("Shell commands aren't allowed: turn them on with File > Allow Shell Commands".into())));
+                } else {
+                    let command = field(&request, "command").to_string();
+                    thread::spawn(move || {
+                        let answer = xt_core::run_shell_command("shell", &command)
+                            .map(|out| js_string(&format!("{}\n{}", out.status, out.stdout)))
+                            .map_err(|e| e.message);
+                        page(reply(id, answer));
+                    });
+                }
+            }
             // On another thread, so a slow disk doesn't hold up the window.
             // The engine's values can't move between threads, so that thread
             // gets the text and reads it again.
@@ -371,6 +426,10 @@ mod tests {
         fn quit(&mut self) {
             self.0.push("quit".into());
         }
+        fn confirm(&mut self, title: &str, _: &str, done: Box<dyn FnOnce(bool) + Send>) {
+            self.0.push(format!("confirm {title}"));
+            done(true);
+        }
         fn show_alert(&mut self, alert: Alert) -> Option<crate::toolkit::Answered> {
             self.0.push(format!(
                 "alert {} {:?} {:?}",
@@ -390,7 +449,11 @@ mod tests {
         let seen = scripts.clone();
         let page: Page = Arc::new(move |s| seen.lock().unwrap().push(s));
         let mut fake = Fake::default();
-        App { key: "k".into() }.message(body, &mut fake, &page);
+        App {
+            key: "k".into(),
+            shell: Arc::new(AtomicBool::new(false)),
+        }
+        .message(body, &mut fake, &page);
         let scripts = scripts.lock().unwrap().clone();
         (fake.0, scripts)
     }
@@ -511,8 +574,40 @@ mod tests {
 
     #[test]
     fn the_page_gets_the_key_before_its_scripts() {
-        let page = give_key("<html><head><script>x</script></head></html>", "abc");
+        let page = give_key("<html><head><script>x</script></head></html>", "abc", false);
         assert!(page.starts_with("<html><head><script>window.xtNativeApp={key:\"abc\""));
+        assert!(page.contains("shell:false}"));
+    }
+
+    #[test]
+    fn shell_commands_wait_for_the_person_to_allow_them() {
+        // SHL-1: off, a command is refused and nothing runs.
+        let (_, scripts) = send(r#"{"key":"k","id":4,"op":"shell","command":"ls"}"#);
+        assert_eq!(scripts.len(), 1);
+        assert!(
+            scripts[0].starts_with("window.xtNative?.reply(4,{ok:false"),
+            "{}",
+            scripts[0]
+        );
+        // SHL-2: turning it on asks in the system's dialog; off doesn't ask.
+        let (asked, scripts) = send(r#"{"key":"k","id":5,"op":"allowShell","on":"true"}"#);
+        assert_eq!(asked, ["confirm Allow shell commands?"]);
+        assert_eq!(scripts, ["window.xtNative?.reply(5,{ok:true,value:true})"]);
+        let (asked, scripts) = send(r#"{"key":"k","id":6,"op":"allowShell","on":"false"}"#);
+        assert!(asked.is_empty());
+        assert_eq!(scripts, ["window.xtNative?.reply(6,{ok:true,value:false})"]);
+    }
+
+    #[test]
+    fn only_a_mark_at_the_start_allows_shell_commands() {
+        // SHL-2: a stack's text, inside the page, can't turn it on.
+        assert!(page_allows_shell(
+            "<!-- xt-allow-shell -->\n<html><head></head></html>"
+        ));
+        assert!(!page_allows_shell(
+            "<html><head></head><body><!-- xt-allow-shell --></body></html>"
+        ));
+        assert!(!page_allows_shell("<html></html>"));
     }
 
     #[test]

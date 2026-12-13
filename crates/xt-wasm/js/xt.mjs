@@ -396,6 +396,15 @@ export class XtEngine {
           return this.replyFailed(`JavaScript error: ${e?.message ?? String(e)}`);
         }
       }
+      // SHL-1: the app ran the command: its status, a line break, and output.
+      case "shell": {
+        if (!handler) return this.replyFailed("Shell commands aren't available here");
+        try {
+          return this.replyScript(String(await handler(req)));
+        } catch (e) {
+          return this.replyFailed(e?.message ?? String(e));
+        }
+      }
       case "listFolder": {
         // The names in a folder, one a line (FLD-2): a handler gives an
         // array of names, or, for `the detailed files` (FLD-3), of

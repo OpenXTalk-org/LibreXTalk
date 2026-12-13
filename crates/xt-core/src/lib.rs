@@ -31,6 +31,9 @@ pub mod path;
 mod printf;
 pub mod rtf;
 mod shell;
+/// Running a shell command, for a host that runs them on the engine's
+/// behalf (SHL-1): the native app, for the engine in its web view.
+pub use shell::{run_blocking as run_shell_command, Output as ShellOutput};
 pub mod stdlib;
 pub mod styles;
 mod svg;

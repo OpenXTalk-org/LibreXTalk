@@ -106,6 +106,10 @@ impl Toolkit for Desktop {
         None
     }
 
+    fn confirm(&mut self, title: &str, text: &str, done: Box<dyn FnOnce(bool) + Send>) {
+        dialogs::confirm(title, text, &self.window, done);
+    }
+
     #[cfg(target_os = "macos")]
     fn stack_window(&mut self, window: super::StackWindow) {
         super::children::update(&self.children, window);

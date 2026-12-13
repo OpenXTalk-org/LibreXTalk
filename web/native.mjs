@@ -33,7 +33,7 @@ export class NativeApp {
   #shown = "";
   #media = new Map();
 
-  constructor({ key, menus, alerts = false, windows = false }, page) {
+  constructor({ key, menus, alerts = false, windows = false, shell = false }, page) {
     this.#key = key;
     this.#page = page;
     /** Where the system shows menus: "screen", "window", or "" (it doesn't). */
@@ -46,6 +46,8 @@ export class NativeApp {
      * the page moves them itself.
      */
     this.windows = windows === true;
+    // SHL-2: whether the app runs shell commands; it checks each one too.
+    this.shellAllowed = shell === true;
     /** Called when the person moved or resized a stack's window, with the
      *  page's number for it and its content's "left,top,width,height". */
     this.onWindowMoved = () => {};
@@ -101,6 +103,19 @@ export class NativeApp {
    */
   has(path) {
     return /^([/\\~]|[a-z]:[/\\])/i.test(path);
+  }
+
+  /** SHL-1: run a shell command in the app; the status, a line break, and
+   *  what it wrote. */
+  shell(command) {
+    return this.#ask("shell", { command });
+  }
+
+  /** SHL-2: turn shell commands on (the app asks the person in the
+   *  system's own dialog) or off; answers whether they are on. */
+  async allowShell(on) {
+    this.shellAllowed = (await this.#ask("allowShell", { on: on ? "true" : "false" })) === true;
+    return this.shellAllowed;
   }
 
   /** Where the real window's content is, `x` and `y`, how far its `frame`
