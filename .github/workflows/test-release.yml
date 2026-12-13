@@ -4,9 +4,8 @@ name: Test Release Build
 # pull requests). It always builds Linux, Windows, and macOS binaries, so
 # each can be tried by hand; if one fails or no runner takes it (macOS
 # runners are scarce), the pre-release goes out with the others.
-# With them go the IDE as a native app, zipped (STA-25): on macOS one build
-# with a window for each stack and one with every stack in one window; on
-# Windows and Linux one program. They aren't signed. Each comes for x86_64
+# With them go the IDE as a native app, zipped (STA-25): one build with a
+# window for each stack and one with every stack in one window. They aren't signed. Each comes for x86_64
 # and arm64, and on macOS also universal (STA-26).
 on:
   push:
@@ -159,13 +158,17 @@ jobs:
             windows-*)
               cargo build --locked --release --manifest-path $app/Cargo.toml
               node tools/standalone.mjs --ide build/libreXTalk.exe
+              node tools/standalone.mjs --ide --one-window "build/libreXTalk One Window.exe"
               (cd build && 7z a "../dist/librextalk-ide-$PLATFORM.zip" libreXTalk.exe)
+              (cd build && 7z a "../dist/librextalk-ide-one-window-$PLATFORM.zip" "libreXTalk One Window.exe")
               ;;
             *)
               cargo build --locked --release --manifest-path $app/Cargo.toml
               node tools/standalone.mjs --ide build/librextalk
-              chmod +x build/librextalk
+              node tools/standalone.mjs --ide --one-window build/librextalk-one-window
+              chmod +x build/librextalk build/librextalk-one-window
               (cd build && zip "../dist/librextalk-ide-$PLATFORM.zip" librextalk)
+              (cd build && zip "../dist/librextalk-ide-one-window-$PLATFORM.zip" librextalk-one-window)
               ;;
           esac
       - uses: actions/upload-artifact@v4
