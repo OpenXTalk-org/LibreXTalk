@@ -34,7 +34,8 @@ node --test web/dictionary.test.mjs
   Otherwise CI runs on Linux and Windows.
   The test release on main always builds a macOS binary too (maintainer, 2026-12-02: for trying by hand); if that build fails or gets no runner, the release goes out with the others.
   Such failures are not retried.
-  The test release also carries the IDE as a native app, zipped (STA-25, maintainer, 2026-12-12): `librextalk-ide-macos.zip` (a window for each stack), `librextalk-ide-one-window-macos.zip`, and one program each for Windows and Linux; they aren't signed, so macOS asks before opening one (Control-click, Open).
+  The test release also carries the IDE as a native app, zipped (STA-25, maintainer, 2026-12-12): for each system, `librextalk-ide-<system>-<arch>.zip` (a window for each stack), `librextalk-ide-one-window-<system>-<arch>.zip`, and `librextalk-xt-<system>-<arch>`; they aren't signed, so macOS asks before opening one (Control-click, Open).
+  Architectures (STA-26, maintainer, 2026-12-13): Linux and Windows `x86_64` and `arm64`, on GitHub's own runners for each (free for public repositories); macOS `arm64`, `x86_64` (built on the Apple Silicon runner), and `universal` (joined with `lipo`).
   When code may behave differently on macOS without saying so, add the `macos` label.
 - Tests are whole-script tests in `crates/xt-core/src/tests/`, by topic; `tests.rs` has what they share. They use a `Capture` host that records messages, sleeps, prompts, and scripted answers. Wait tests do not really sleep. A `Silent` host checks the default-deny shell rule. Add a test for every rule.
 - **Tests that use the network don't run by default** (maintainer, 2026-12-03): mark them `#[ignore]` with the reason, and let CI run them by name. The Chrome that `tools/cdp.mjs` starts is kept off the network. On the maintainer's Mac, run network tests only with their approval.
