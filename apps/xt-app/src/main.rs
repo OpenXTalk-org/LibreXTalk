@@ -19,6 +19,7 @@ mod fonts;
 mod json;
 mod menu;
 mod payload;
+mod settings;
 mod toolkit;
 
 /// `xt-app --fuse page.html out`: write a copy of this program with the
@@ -57,8 +58,16 @@ fn main() {
         return;
     }
     let key = app::new_key();
-    let started =
-        payload::find().and_then(|page| toolkit::run(app::give_key(&page, &key), app::App { key }));
+    let started = payload::find().and_then(|page| {
+        // SHL-2: on if the person turned it on before, or the author built
+        // the stack with it on.
+        let shell = settings::shell_allowed() || app::page_allows_shell(&page);
+        let app = app::App {
+            key: key.clone(),
+            shell: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(shell)),
+        };
+        toolkit::run(app::give_key(&page, &key, shell), app)
+    });
     if let Err(e) = started {
         eprintln!("xt-app: {e}");
         std::process::exit(1);

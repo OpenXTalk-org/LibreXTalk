@@ -348,6 +348,16 @@ globalThis.xtWarnAboutUnsaved = (on) => {
   }
   return String(warnsAboutUnsaved());
 };
+// SHL-2: File > Allow Shell Commands, only in the native app. Turning it
+// on, the app asks in the system's own dialog; then the engine is told.
+globalThis.xtAllowShell = async (on) => {
+  if (!screen.native) return "false";
+  if (on === true || on === false) {
+    const now = await screen.native.allowShell(on);
+    screen.host?.setHostInfo({ allowShell: String(now) });
+  }
+  return String(screen.native.shellAllowed);
+};
 globalThis.xtQuitNow = () => {
   screen.native?.quit();
   return "";

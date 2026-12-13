@@ -831,7 +831,11 @@ fn parse_load_path(command: &str) -> Result<String, &'static str> {
 }
 
 fn repl(max_level: u8) {
-    println!("xt 0.0.7. Type :help for help, :quit to leave.");
+    // The version from Cargo.toml, so it can't fall behind.
+    println!(
+        "xt {}. Type :help for help, :quit to leave.",
+        env!("CARGO_PKG_VERSION")
+    );
 
     let mut interp = Interpreter::new();
     // Native standard-library modules (LIB-6).

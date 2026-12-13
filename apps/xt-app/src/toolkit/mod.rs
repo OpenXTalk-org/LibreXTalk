@@ -159,6 +159,10 @@ pub trait Toolkit {
     /// Show an alert and wait for the person (STA-20), or `None` if this
     /// toolkit has none, so the page shows its own.
     fn show_alert(&mut self, alert: Alert) -> Option<Answered>;
+    /// Ask the person a yes-or-no question in the system's own dialog, which
+    /// no script can answer (SHL-2). This returns at once; `done` is called
+    /// later, with true for Yes.
+    fn confirm(&mut self, title: &str, text: &str, done: Box<dyn FnOnce(bool) + Send>);
     /// Set one of the stacks' system windows as the page says (STA-17).
     /// Only where the app makes them (macOS); elsewhere the page does.
     fn stack_window(&mut self, window: StackWindow);
