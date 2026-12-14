@@ -1,0 +1,25 @@
+# Audits
+
+Outside reviews of libreXTalk, kept as they were sent, with what became of each finding.
+
+## 2026-12-13: security, crashes, dependencies, build (commit 916faac)
+
+[The report (PDF)](2026-12-13-librextalk-audit.pdf), read 2026-12-14. Fix order planned with the maintainer: W-1, W-2, B-2; C-1, C-2; S-2, S-3; S-1 with S-4 (the trust model for stacks from others, a maintainer decision); B-1, B-3, B-4; the rest.
+
+| ID | Severity | Finding | Status |
+|---|---|---|---|
+| W-1 | High | Windows app: the page is over WebView2's 2 MB string limit, so it can't start | confirmed in the code, open |
+| W-2 | Low | Windows app opens a console window | confirmed in the code, open |
+| S-1 | High | Shell off is no real gate while files and sockets are open; one file turns the app's shell setting on | open |
+| S-2 | Medium | `..` escapes a granted folder at restricted levels | open |
+| S-3 | Medium | `save stack ... as` and `open stack` skip the file check | open |
+| S-4 | Medium | Stack JavaScript in the app can take the bridge key | open |
+| S-5 | Medium | Web IDE: every stack shares one origin and its storage | open |
+| S-6 to S-9 | Low | Sockets on every interface; temporary sound file; unkeyed messages; `javascript:` links | open |
+| C-1 | Medium | JSON reader panics on a backslash before a non-ASCII character | confirmed in the code, open |
+| C-2 | Medium | No depth limit in the parser | open |
+| C-3 to C-5 | Low | Unbounded allocation; deeply nested arrays; quadratic Markdown and RTF cases | open |
+| D-1, D-2 | Low, Info | Native app crates: one unsound, one unmaintained, four yanked; engine clean | open |
+| B-1 | Medium | Test release publishes without tests | open |
+| B-2 | Medium | The app is started in CI only on Linux | open |
+| B-3 to B-5 | Low | Actions not pinned to commits; token permissions and `--locked`; unsigned releases, no checksums | open |
