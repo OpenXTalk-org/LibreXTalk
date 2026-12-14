@@ -14,6 +14,8 @@ Dictionary today: 496 entries built, 25 partial, 1 planned.
 
 ## Missing, noted during work
 
+- The `idle` message is never sent; `the idleRate` and `the idleTicks` are missing (FN-3).
+
 - LiveCode 7 chunks: `sentence`, `paragraph`, `segment`, `codepoint`, `codeunit`.
 - Clipboard: reading the system's clipboard; objects on the system's clipboard (between windows and programs); `the rawClipboardData`, `the fullClipboardData`. In the macOS app, Edit > Cut, Copy, Paste and Clear are the system's items, so objects selected with the Pointer tool aren't copied.
 - Native app: `open process` (and so STR-8 callbacks) runs only in `xt`.
