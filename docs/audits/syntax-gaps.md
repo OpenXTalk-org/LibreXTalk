@@ -14,6 +14,7 @@ Dictionary today: 496 entries built, 25 partial, 1 planned.
 
 ## Missing, noted during work
 
+- Animated GIFs: `currentFrame`, `frameCount`, playing an image's frames (FN-4).
 - Keyboard messages (FN-4): `rawKeyDown`, `rawKeyUp`, `escapeKey`, `functionKey`, `enterKey`, `enterInField`, `commandKeyDown`, `controlKeyDown`, `optionKeyDown`.
 - The `idle` message is never sent; `the idleRate` and `the idleTicks` are missing (FN-3).
 
