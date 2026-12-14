@@ -3209,6 +3209,15 @@ export function menuTree(items) {
 
 let closeOpenMenu = null;
 
+/** Close the submenu a menu opened, and those it opened in turn (FN-2). */
+function closeSub(list) {
+  const sub = list.xtSub;
+  if (!sub) return;
+  closeSub(sub);
+  sub.remove();
+  list.xtSub = null;
+}
+
 /**
  * Open a menu below `anchor` (or at the side, for a submenu). Choosing an
  * item calls `onPick(path)`. Only one menu tree is open at a time; Escape
@@ -3227,6 +3236,7 @@ function openMenu(doc, anchor, nodes, onPick, side = false, place = null) {
   doc.body.append(list);
   if (side) return list;
   const close = () => {
+    closeSub(list);
     list.remove();
     doc.removeEventListener("pointerdown", outside, true);
     doc.removeEventListener("keydown", keys, true);
@@ -3286,10 +3296,13 @@ function buildMenuList(doc, nodes, onPick) {
       let sub = null;
       const show = () => {
         if (!sub || !sub.isConnected) {
-          list.querySelectorAll(":scope > .xt-menu").forEach((m) => m.remove());
+          // FN-2: a submenu goes beside its menu, not inside it, so a menu
+          // that scrolls (menuLines, BTN-13) doesn't clip it. One open
+          // submenu per menu; closing one closes those it opened.
+          closeSub(list);
           sub = openMenu(doc, item, node.children, (path) => onPick(path), true);
           sub.addEventListener("xt-picked", () => list.dispatchEvent(new Event("xt-picked")));
-          list.append(sub);
+          list.xtSub = sub;
         }
       };
       item.addEventListener("pointerenter", show);
