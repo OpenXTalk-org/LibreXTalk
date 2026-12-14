@@ -1,6 +1,6 @@
 # Audits
 
-Outside reviews of libreXTalk, kept as they were sent, with what became of each finding.
+Outside reviews of libreXTalk, kept as they were sent, with what became of each finding. Also here: [field notes](field-notes.md), problems found in use, and [syntax gaps](syntax-gaps.md), what isn't built yet.
 
 ## 2026-12-13: security, crashes, dependencies, build (commit 916faac)
 
