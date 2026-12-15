@@ -43,6 +43,18 @@ use framework "Foundation"
 put NSString's stringWithUTF8String:"hi" into tString
 ```
 
+- **A block per library** (maintainer, 2026-12-15), for wrapping many functions without repeating the library on every line, after ToolBook OpenScript's `linkDLL ... end linkDLL` (a block declaring one DLL's functions), but with libreXTalk's English type names:
+
+  ```
+  foreign library "sqlite3"
+     function sqliteVersion named "sqlite3_libversion" returns text
+     function openDatabase named "sqlite3_open" with tPath as text, tDB as a handle to a database returns an integer
+  end foreign library
+  ```
+
+  Not a bare `library ... end library`: in OpenXTalk and LiveCode a library stack is a stack of shared handlers put in the message path with `start using`, which gets `libraryStack` and `releaseStack` (LIB-7), and the same word for foreign code would confuse readers.
+- **Library stacks deliver bindings.** Generated bindings, and hand-written ones, are library stacks holding `foreign library` blocks; `start using stack "Foundation"` loads them (the stack gets `libraryStack` as usual), and the stack's handlers can wrap the raw calls in friendlier commands.
+- **Common needs as ready-made libraries**, so most people never write a binding: a database library (SQLite first) with readable commands (`open database`, `query`), as LiveCode's revDB and, by the notes, Gain Momentum's built-in database access did.
 - Records are declared like `part ... end part` and used with `the x of tPoint`; pointers are engine-owned handles (`a handle to a Point`); raw memory is read with the binary chunks (`bytes 1 to 4 of tBuffer`).
 - **C declarations as an option** (maintainer, 2026-12-15): for someone wrapping a new API who can't work out the English form, a C prototype may be passed as text to a function, the way `do ... as javascript` passes JavaScript, for example `declare from C "int strlen(const char *s);"`. It keeps one language: the C is data in a string, not a second syntax.
 - **Generated bindings**, so few have to be written by hand: a tool reads what the systems already publish (macOS BridgeSupport files and the Objective-C runtime, GObject Introspection for GTK, Windows' Win32 metadata) and writes library stacks of the English declarations, so `start using "Foundation"` gives a script the API. macOS first, as the maintainer works there.

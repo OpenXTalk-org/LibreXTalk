@@ -1,6 +1,6 @@
 # Syntax gaps
 
-What libreXTalk doesn't do yet, from its own records: the dictionary's `status:` lines, `docs/syntax-origins.md`, the spec's "not yet" and "Provisional" notes, and gaps found while building. A first pass, 2026-12-14; the audit against other dialects' references (OpenXTalk Community, HyperTalk 2.4.1 by way of OpenXION, MetaCard, MediaTalk, SenseTalk, Lingo) comes next and adds to it.
+What libreXTalk doesn't do yet, from its own records: the dictionary's `status:` lines, `docs/syntax-origins.md`, the spec's "not yet" and "Provisional" notes, and gaps found while building. A first pass, 2026-12-14; the audit against other dialects' references (OpenXTalk Community, HyperTalk 2.4.1 by way of OpenXION, MetaCard, MediaTalk, SenseTalk, Lingo, and ToolBook's OpenScript) comes next and adds to it. Gain Momentum's GEL is also of the family, but too little of its documentation survives to audit it (2026-12-15).
 
 Dictionary today: 496 entries built, 25 partial, 1 planned.
 
