@@ -8,11 +8,17 @@ Dictionary today: 496 entries built, 25 partial, 1 planned.
 
 - `trueWord`: read as `word` (CHK-13, provisional); LiveCode's leaves out punctuation.
 - Partial in the dictionary (each entry says what is missing): `backdrop`, `borderWidth`, `browser` parts, `brush`, `choose`, `clipboardData`, `colors`, `dataSheet`, `drag`, `dragData`, `interpreter` parts, `lookAndFeel`, `measureText`, `msg`, `part`, `player`, `print`, `quit`, `screenGamma`, `selectionChanged`, `start using`, `svgIcon`, `tabStops`, `threeD`, `url`, `userLevel`.
-- `show`/`hide scroll window`: compile and warn (no scroll palette, by decision).
+- `show`/`hide scroll window`: compile and warn until there is a navigator palette. Not a separate HyperCard-style scroll palette: scrolling a card larger than its window is to go into a navigator based on MetaCard's Card Navigator, with moving between stack windows and screens (maintainer, 2026-12-05 and 2026-12-14).
 - Paint tools: select, lasso, and bucket not built.
 - Mouse buttons: the page passes only the main button to scripts.
 
 ## Missing, noted during work
+
+- `the behavior` (parent scripts), widely used in OXT stacks: `docs/design/behaviors.md`.
+
+- Animated GIFs: `currentFrame`, `frameCount`, playing an image's frames (FN-4).
+- Keyboard messages (FN-4): `rawKeyDown`, `rawKeyUp`, `escapeKey`, `functionKey`, `enterKey`, `enterInField`, `commandKeyDown`, `controlKeyDown`, `optionKeyDown`.
+- The `idle` message is never sent; `the idleRate` and `the idleTicks` are missing (FN-3).
 
 - LiveCode 7 chunks: `sentence`, `paragraph`, `segment`, `codepoint`, `codeunit`.
 - Clipboard: reading the system's clipboard; objects on the system's clipboard (between windows and programs); `the rawClipboardData`, `the fullClipboardData`. In the macOS app, Edit > Cut, Copy, Paste and Clear are the system's items, so objects selected with the Pointer tool aren't copied.
@@ -30,7 +36,8 @@ Dictionary today: 496 entries built, 25 partial, 1 planned.
 - Players: `startTime`, `endTime`, `playSelection`, `showSelection`, `showBadge`.
 - Stacks and windows: link colors, `fullscreen`, `fullscreenMode`, `systemWindow`, `windowShape`, `liveResizing`, `destroyStack`, `destroyWindow`, `stackFiles`, `cantAbort`.
 - Graphics: the eight patterns, `ink`, `blendLevel`, the graphic effects (`dropShadow`, `innerShadow`, `outerGlow`, `innerGlow`, `colorOverlay`), `capStyle`, `joinStyle`, `miterLimit`, image animation, `hotSpot`, `centerRect`.
-- Not planned yet: `altId`, `layerMode`, `alwaysBuffer`, `dontDither`, `constantMask`, `metal`, `externals`, `dynamicPaths`, `formatForPrinting`, `windowManagerPlace`.
+- Not planned yet: `altId`, `layerMode`, `alwaysBuffer`, `dontDither`, `constantMask`, `metal`, `dynamicPaths`, `formatForPrinting`, `windowManagerPlace`.
+- Planned with the FFI (`docs/design/foreign-code.md`): `externals`, `the externalCommands`, `the externalFunctions`.
 - Not planned: `clickControl`, `clickObject`, `cardImage` (other words do their work).
 
 ## Provisional behavior to check against OpenXTalk
