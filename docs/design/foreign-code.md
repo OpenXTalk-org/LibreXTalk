@@ -13,11 +13,40 @@ The maintainer wants every kind of binding in time: `c:`, `objc:`, `builtin:`, a
 
 - **One dispatcher, an adapter per binding kind.**
   A binding is parsed once, when its definition loads, then routed by its prefix: `builtin:` to the engine's own host calls (the `Host` trait), `c:` to a C adapter, `objc:` to an Objective-C adapter, later `java:`.
-- **Declared from xTalk**, with binding strings in the form LiveCode Builder documents publicly (`c:sqlite3>sqlite3_open`, `objc:Foundation>NSString.+stringWithUTF8String:`); whether to accept that syntax exactly is open (section 7).
+- **Declared from xTalk, in English-like words** (maintainer, 2026-12-15: "maximum English-like human readability"); see section 2a. LiveCode Builder's binding strings (`c:sqlite3>sqlite3_open`, `objc:Foundation>NSString.+stringWithUTF8String:`) are accepted only for compatibility, where imported code uses them.
 - **Resolved once, called by number.** Loading checks the trust policy (section 5), finds the symbol, prepares the call (libffi's call interface), and caches it, so calls in `mouseMove` or `paint` handlers repeat no work.
 - **Load at once, fail clearly.** Revolution's externals bound only at the next launch, which was their users' main pain (Alex Tweedly, use-livecode, 2005-06-22); here a library loads when asked, and a missing library or symbol is an error naming it that `try` can catch.
 - **"Not on this system" is an ordinary error.** The web build answers `objc:` and OS-only `c:` bindings with it; a few common libraries may get JavaScript stand-ins later.
 - **What loaded is listable**, as Revolution's `the externalCommands` and `the externalFunctions` were, for scripts and the IDE.
+
+## 2a. How bindings read (maintainer, 2026-12-15)
+
+Decided: bindings read as English as far as possible, in the tradition of Visual Basic's and Xojo's `Declare ... Lib` and AppleScriptObjC's `NSString's stringWithString:`, not LiveCode Builder's terse binding strings, Python's ctypes, or Ruby's `attach_function`.
+A sketch, to be settled when built:
+
+```
+declare function sqliteVersion from library "sqlite3" named "sqlite3_libversion" returns text
+
+declare command showAlert from library "user32" named "MessageBoxW" ¬
+   with tWindow as a handle, tText as wide text, tTitle as wide text, tFlags as an integer ¬
+   returns an integer
+
+record Point
+   x as a number
+   y as a number
+end record
+
+put a new Point into tPoint
+put 10 into the x of tPoint
+
+use framework "Foundation"
+put NSString's stringWithUTF8String:"hi" into tString
+```
+
+- Records are declared like `part ... end part` and used with `the x of tPoint`; pointers are engine-owned handles (`a handle to a Point`); raw memory is read with the binary chunks (`bytes 1 to 4 of tBuffer`).
+- **C declarations as an option** (maintainer, 2026-12-15): for someone wrapping a new API who can't work out the English form, a C prototype may be passed as text to a function, the way `do ... as javascript` passes JavaScript, for example `declare from C "int strlen(const char *s);"`. It keeps one language: the C is data in a string, not a second syntax.
+- **Generated bindings**, so few have to be written by hand: a tool reads what the systems already publish (macOS BridgeSupport files and the Objective-C runtime, GObject Introspection for GTK, Windows' Win32 metadata) and writes library stacks of the English declarations, so `start using "Foundation"` gives a script the API. macOS first, as the maintainer works there.
+- Unions, function-pointer types and bit fields don't fit plain records; they get a few more record keywords, or come from generated bindings or the C option.
 
 ## 3. Values at the boundary
 
@@ -62,5 +91,5 @@ This is the native-code half of the audit's S-1 (`docs/audits/README.md`), and i
 
 1. An exception to the no-`unsafe` rule for `xt-ffi`.
 2. The trust model (S-1 with section 5).
-3. LCB's `binds to` syntax, exactly or adapted.
+3. The English declaration syntax in detail (section 2a is a sketch); LCB's binding strings for compatibility only (decided).
 4. Whether foreign functions come before natives (`message-path.md` 5).
