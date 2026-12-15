@@ -14,6 +14,8 @@ Dictionary today: 496 entries built, 25 partial, 1 planned.
 
 ## Missing, noted during work
 
+- `the behavior` (parent scripts), widely used in OXT stacks: `docs/design/behaviors.md`.
+
 - Animated GIFs: `currentFrame`, `frameCount`, playing an image's frames (FN-4).
 - Keyboard messages (FN-4): `rawKeyDown`, `rawKeyUp`, `escapeKey`, `functionKey`, `enterKey`, `enterInField`, `commandKeyDown`, `controlKeyDown`, `optionKeyDown`.
 - The `idle` message is never sent; `the idleRate` and `the idleTicks` are missing (FN-3).
@@ -34,7 +36,8 @@ Dictionary today: 496 entries built, 25 partial, 1 planned.
 - Players: `startTime`, `endTime`, `playSelection`, `showSelection`, `showBadge`.
 - Stacks and windows: link colors, `fullscreen`, `fullscreenMode`, `systemWindow`, `windowShape`, `liveResizing`, `destroyStack`, `destroyWindow`, `stackFiles`, `cantAbort`.
 - Graphics: the eight patterns, `ink`, `blendLevel`, the graphic effects (`dropShadow`, `innerShadow`, `outerGlow`, `innerGlow`, `colorOverlay`), `capStyle`, `joinStyle`, `miterLimit`, image animation, `hotSpot`, `centerRect`.
-- Not planned yet: `altId`, `layerMode`, `alwaysBuffer`, `dontDither`, `constantMask`, `metal`, `externals`, `dynamicPaths`, `formatForPrinting`, `windowManagerPlace`.
+- Not planned yet: `altId`, `layerMode`, `alwaysBuffer`, `dontDither`, `constantMask`, `metal`, `dynamicPaths`, `formatForPrinting`, `windowManagerPlace`.
+- Planned with the FFI (`docs/design/foreign-code.md`): `externals`, `the externalCommands`, `the externalFunctions`.
 - Not planned: `clickControl`, `clickObject`, `cardImage` (other words do their work).
 
 ## Provisional behavior to check against OpenXTalk

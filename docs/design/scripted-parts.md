@@ -118,6 +118,18 @@ Recommendation: step 1 first, as its own pull request; steps 2 and 3 after the m
 - Opening a stack whose instances use a kind no loaded definition provides: the instances open as plain `part`s with their properties and children kept, and a warning names the missing kind (never silently dropped; 5.12).
 - OXT and LiveCode widgets map to definitions where one exists (`com.livecode.widget.browser` to `browser`), else to such a placeholder.
 
+## 8a. Planned additions (maintainer's research notes, 2026-12-15)
+
+Kept from notes on how other systems did custom parts (Oracle Media Objects, LiveCode widgets, Director), where they fit:
+
+- **A stable kind identifier beside the script name.** Today a kind is known by its name (`dataSheet`), so two libraries that both define `chart` clash, and a saved stack can't say which it meant. Proposed: each kind has a reverse-DNS identifier (`org.librextalk.button`, `com.acme.chart`), saved with each instance; scripts keep the short nouns (`chart 1`, `the number of charts`); LiveCode's widget kinds already look like this (`com.livecode.widget.clock`), and Oracle Media Objects, by the notes, saved a type code with each part for the same reason. To decide before the stack file format settles.
+- **A fallback chain** when a kind isn't available: a backend's own drawing of it, then an xTalk version of it, then the placeholder of section 8; its data is kept and saved back unchanged.
+- **`part id 5` always works**, whatever the kind, so scripts don't break when a library is missing.
+- **One driver interface for parts** (create, load, save, get and set properties, events, paint), whoever implements it: xTalk definitions now, web components, later compiled parts.
+- **The later drawing design (section 6) as a list of drawing commands** (paths, fills, strokes, text, images, transforms, save and restore) that each backend plays back: a `<canvas>` on the web, Rust natively. It would serve scripted parts and, later, LCB widgets, whose canvas library maps onto it; check first what the engine's SVG support already gives.
+- **LiveCode Builder bytecode (`.lcm`) later** (maintainer, 2026-12-15), clean-room by observation only: compile tiny `.lcb` fixtures with `lc-compile` and work the format out from the bytes, in separate crates. Claimed details of its VM found in AI answers (opcode names, a register machine) are not to be relied on.
+- Compiled parts as WebAssembly modules would need a WebAssembly runtime in the native app; not unless xTalk parts prove too slow.
+
 ## 9. What this does not include
 
 - No second language: definitions are xTalk (5.11).
