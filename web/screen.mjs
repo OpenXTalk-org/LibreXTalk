@@ -12,7 +12,7 @@ import { XtEngine } from "../crates/xt-wasm/js/xt.mjs";
 import { BrowserHost } from "./host.mjs";
 import { KEPT_FOLDERS } from "./library.mjs";
 import { canListFonts, detectFonts, listFonts, mayListFonts } from "./fonts.mjs";
-import { cssColor, describeWindows, findAccelButton, findShortcut, forgetScrolls, insertSnippet, isMenuMode, closeStackMenus, renderScreen, measurePart, runInBrowserPart, popupMenu, renderMenubar, keyCode, keyMessage, keyUpMessages, QUIET_KEYS } from "./backend.mjs";
+import { changeText, cssColor, describeWindows, findAccelButton, findShortcut, forgetScrolls, insertSnippet, isMenuMode, closeStackMenus, renderScreen, measurePart, runInBrowserPart, popupMenu, renderMenubar, keyCode, keyMessage, keyUpMessages, QUIET_KEYS } from "./backend.mjs";
 import { NativeApp } from "./native.mjs";
 import { after } from "./timer.mjs";
 
@@ -252,10 +252,7 @@ export class Screen {
     this.host.native = this.native;
     this.host.onSleep = () => this.show({ waiting: true });
     // `popup button` (MNU-30), over the stacks wherever they are drawn.
-    this.host.onMenu = (menu) => {
-      const docs = [this.view?.ownerDocument, ...[...this.systemWindows.values()].map((sys) => sys.container.ownerDocument)];
-      popupMenu(docs.filter(Boolean), menu, this.events);
-    };
+    this.host.onMenu = (menu) => popupMenu(this.#documents(), menu, this.events);
     this.drawn = "";
     this.reportScreen();
     this.host.setHostInfo(this.systemInfo());
@@ -303,6 +300,17 @@ export class Screen {
   insertSnippet(name) {
     const asked = this.enqueue(() => {});
     asked.then(() => insertSnippet(name));
+  }
+
+  /** Every document stacks are drawn in: this page's and system windows'. */
+  #documents() {
+    return [this.view?.ownerDocument, ...[...this.systemWindows.values()].map((sys) => sys.container.ownerDocument)].filter(Boolean);
+  }
+
+  /** Change a script's text so that it can be undone (IDE-13), once the
+   * script that asks has finished. */
+  changeText(ref, text, before, selected) {
+    this.enqueue(() => {}).then(() => changeText(this.#documents(), ref, this.events, text, before, selected));
   }
 
   /** After every run: redraw, and wake up for the next timer (TMR-2). */
@@ -1261,9 +1269,10 @@ export class Screen {
     // The system's own menus have their shortcuts (STA-6).
     if (!this.host || this.native?.menus || e.altKey || !(e.metaKey || e.ctrlKey)) return;
     if (this.ignoreKeysFrom && e.target === this.ignoreKeysFrom) return;
+    const typing = Boolean(e.target.closest?.("textarea, input, select, dialog, [contenteditable]"));
     let found = null;
     try {
-      found = findShortcut(this.host.view(), e.key);
+      found = findShortcut(this.host.view(), e.key, typing);
     } catch {
       return;
     }
@@ -1274,7 +1283,6 @@ export class Screen {
     }
     // Undo, when no menu item has the shortcut and no text is being typed:
     // a field has its own undo (EDM-10).
-    const typing = e.target.closest?.("textarea, input, select, dialog, [contenteditable]");
     if (e.key.toLowerCase() === "z" && !e.shiftKey && !typing) this.#toFrontCard(e, "undoKey");
   }
 }

@@ -23,7 +23,7 @@ set the tearOff of <stack> to <value>
 
 ## Description
 
-False at first. What is chosen in the palette still goes to the button whose menu it was, so the button's `menuPick` handler needs no change. HyperCard's Tools menu worked this way.
+False at first. It is only for a stack menu opened by a button or a script: the menus of a menubar can't be torn off, on any platform. What is chosen in the palette still goes to the button whose menu it was, so the button's `menuPick` handler needs no change. HyperCard's Tools menu worked this way.
 
 ## Examples
 

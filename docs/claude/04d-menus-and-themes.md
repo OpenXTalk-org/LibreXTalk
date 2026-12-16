@@ -32,6 +32,7 @@ Menu messages are kept per item in the button's `menuMessages` custom property, 
   The placing and the choice are library handlers (`menus.xt`: `xtOpenMenu`, `xtPlaceMenu`, `xtMenuPicked`), each called once; nothing polls.
 **Tearing a menu off (MNU-29, maintainer, 2026-12-16):** HyperCard's Tools menu did this; a stack whose `tearOff` is true has a strip at its top, and dragged by it stays open as a palette, whose items still report to the button.
   The menus of the system's own menu bar can't be torn off: macOS no longer offers it.
+  Only a stack menu opened by a button or a script can have the strip, and only if its stack asks for it; the menus of any menubar are lists of text and can't be torn off, on every platform, so a stack works the same everywhere (maintainer, 2026-12-16).
 **Which button opened it (MNU-31, maintainer, 2026-12-16):** `the menuButton` (`the menuObject`) is the name of the button that opened the last stack menu, set before that menu's opening messages.
 **Sliders (SLD-1, SLD-2, maintainer, 2026-12-16):** drawn as today's systems draw theirs, a thin track filled to a round thumb, in the accent color (the theme's focusColor) unless the slider sets a `hiliteColor`.
   Dragging sends `scrollbarDrag` with the value as it moves, one at a time, only if something hears it; the page follows the pointer itself, so a redraw during the drag doesn't end it.
@@ -50,7 +51,7 @@ The words stay contextual (`enable`, `doMenu`, and the rest are commands only in
 `the number of menuItems of menu "x"` (MNU-11).
 Setting `the menuHistory` of a menu button chooses that line as LiveCode does: the label follows for option and comboBox menus, and `menuPick` is sent if handled (MNU-12).
 While messages are locked, no `menuPick` is sent (fixed 2026-12-17), so a script can show a choice without acting on it.
-In the page, Command (macOS) or Control plus an item's shortcut letter chooses it from the front window's menubar (`findShortcut` in `backend.mjs`), except while typing in the script editor (MNU-13).
+In the page, Command (macOS) or Control plus an item's shortcut letter chooses it from the front window's menubar, or else the screen's (MNU-16; but Cut, Copy, Paste, Select All, and Undo stay the browser's while text has the focus) (`findShortcut` in `backend.mjs`), except while typing in the script editor (MNU-13).
 Not yet: `markChar`, `textStyle`, the standard library's default `doMenu` items, and finding the background's menubar group with a plain `group "Menubar"` (lookup, see section 8).
 (A plain `group "Menubar"` now finds the background's menubar group, OBJ-17.)
 Also not yet for LiveCode menus: mnemonics (Alt plus the letter), comboBox typing, and shortcuts for menu buttons on the card.

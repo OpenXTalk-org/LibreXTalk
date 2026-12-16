@@ -546,7 +546,7 @@ test("the Menubar stack's menus open stacks and the Tools palette", async () => 
   await menu("Tools", "Message Box");
   // MNU-24: the Edit menu's items, and Select All with the Pointer tool.
   await h.run('put the text of button "Edit" of stack "Menubar"');
-  assert.equal(ui.out.pop(), "Undo\nRedo\n-\nCut/X\nCopy/C\nPaste/V\nClear\nDuplicate/D\n-\nSelect All/A\nDeselect All");
+  assert.equal(ui.out.pop(), "Undo\nRedo\n-\nCut/X\nCopy/C\nPaste/V\nClear\nDuplicate/D\n-\nSelect All/A\nDeselect All\n-\nFind.../F\nFind Next/G\nFind Previous\nGo to Line...");
   // MNU-25: Edit > Duplicate copies each selected object.
   await h.run('create stack "Dup"\nset the defaultStack to "Dup"\ncreate button "A"\ncreate field "B"\nchoose pointer tool\nselect button "A" and field "B"');
   await menu("Edit", "Duplicate");
