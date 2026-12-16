@@ -1539,6 +1539,7 @@ fn list_functions_need_a_number_and_ln1_needs_more_than_minus_one() {
         .to_string()
         .contains("at least one number"));
     assert!(run_err("put ln1(-1)").to_string().contains("above -1"));
+}
 
 // ----- inputs that once stopped the engine (audit C-1, C-2) -------------------
 
