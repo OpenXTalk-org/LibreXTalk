@@ -3081,6 +3081,8 @@ function fieldMessages(el, ref, events) {
 function insertAsTyped(field, text) {
   const doc = field.ownerDocument;
   if (doc.activeElement !== field || !doc.execCommand) return false;
+  // No beforeinput event comes for this (KEY-12).
+  if (field.tagName === "TEXTAREA" && field.dataset.ref) noteText(field, field.dataset.ref);
   const before = field.value;
   const selected = field.selectionStart !== field.selectionEnd;
   return doc.execCommand("insertText", false, text) && (selected || field.value !== before);
@@ -3829,6 +3831,7 @@ function build(doc, d, events) {
       } else el.value = d.text;
       el.readOnly = d.readOnly;
       el.disabled = !d.enabled;
+      if (el.tagName === "TEXTAREA" && !d.readOnly) textUndo(el, d.ref, events);
       el.addEventListener("input", () => {
         typedInto(el, d.ref);
         events.set(d.ref, "text", el.value);
@@ -4254,8 +4257,131 @@ function placeOf(el, at) {
   return null;
 }
 
+// ----- undo in text fields (KEY-12) --------------------------------------------
+// A browser forgets what could be undone in a field once the field is drawn
+// again, or even moved, and a click on a button draws the window again. So
+// the page keeps each field's changes itself, by the field's reference.
+
+/** The fields' changes: ref to { now, past, next, from, kind }. `now` is the
+ *  text after the last one, so a text a script has set is noticed. */
+const textHistories = new Map();
+/** The most changes kept for a field. */
+const MOST_UNDOS = 500;
+/** True while undo or redo puts text in, which is no new change. */
+let undoing = false;
+
+/** Before a change: where the selection is, and the text if it isn't known. */
+function noteText(el, ref) {
+  let h = textHistories.get(ref);
+  if (!h || h.now !== el.value) {
+    h = { now: el.value, past: [], next: [], kind: "" };
+    textHistories.set(ref, h);
+  }
+  h.from = [el.selectionStart, el.selectionEnd];
+}
+
+/** After a change: what went out, and what came in, where. */
+function recordText(el, ref, inputType = "") {
+  const h = textHistories.get(ref);
+  const [old, text] = [h?.now, el.value];
+  if (!h || undoing || old === text) return;
+  // Up to the caret, so a letter typed beside its like is found in place.
+  const most = Math.min(old.length, text.length, h.from[0]);
+  let at = 0;
+  while (at < most && old[at] === text[at]) at += 1;
+  let end = 0;
+  while (end < Math.min(old.length, text.length) - at && old.at(-1 - end) === text.at(-1 - end)) end += 1;
+  const step = {
+    at,
+    out: old.slice(at, old.length - end),
+    in: text.slice(at, text.length - end),
+    before: h.from,
+    after: [el.selectionStart, el.selectionEnd],
+  };
+  h.now = text;
+  h.next = [];
+  // A word typed, or a run of letters deleted, is one change.
+  const last = h.past.at(-1);
+  const typed = inputType === "insertText" && !step.out && step.in.length === 1 && step.in !== "\n";
+  const erased = inputType === "deleteContentBackward" && !step.in && step.out.length === 1;
+  const kind = typed ? "typed" : erased ? "erased" : "";
+  if (kind && kind === h.kind) {
+    const newWord = /\s$/.test(last.in) && !/\s/.test(step.in);
+    if (typed && last.at + last.in.length === at && !newWord) {
+      last.in += step.in;
+      last.after = step.after;
+      return;
+    }
+    if (erased && at + 1 === last.at) {
+      Object.assign(last, { at, out: step.out + last.out, after: step.after });
+      return;
+    }
+  }
+  h.kind = kind;
+  h.past.push(step);
+  if (h.past.length > MOST_UNDOS) h.past.shift();
+}
+
+/** Take back the last change in a field, or make it again. False for none. */
+function undoInField(el, ref, events, redo) {
+  const h = textHistories.get(ref);
+  if (!h || h.now !== el.value) return false;
+  const step = (redo ? h.next : h.past).pop();
+  if (!step) return false;
+  (redo ? h.past : h.next).push(step);
+  h.kind = "";
+  const [gone, back] = redo ? [step.out, step.in] : [step.in, step.out];
+  closeChoices();
+  filling = null;
+  undoing = inserting = true;
+  try {
+    el.setRangeText(back, step.at, step.at + gone.length, "end");
+    h.now = el.value;
+    el.dispatchEvent(new (el.ownerDocument.defaultView.Event)("input", { bubbles: true }));
+  } finally {
+    undoing = inserting = false;
+  }
+  choose(el, ref, events, ...(redo ? step.after : step.before));
+  showCaretLine(el);
+  return true;
+}
+
+/** Keep a field's changes, and undo them with the usual keys. */
+function textUndo(el, ref, events) {
+  el.addEventListener("beforeinput", (e) => {
+    // The browser's own Undo, as from its menus.
+    if (e.inputType === "historyUndo" || e.inputType === "historyRedo") {
+      e.preventDefault();
+      undoInField(el, ref, events, e.inputType === "historyRedo");
+    } else if (!e.isComposing) noteText(el, ref);
+  });
+  // What an input method composes is one change, once it is done.
+  el.addEventListener("compositionstart", () => noteText(el, ref));
+  el.addEventListener("compositionend", () => recordText(el, ref));
+  el.addEventListener("input", (e) => {
+    if (!e.isComposing) recordText(el, ref, e.inputType);
+  });
+  el.addEventListener("keydown", (e) => {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+    const key = e.key.toLowerCase();
+    const redo = (key === "z" && e.shiftKey) || (key === "y" && e.ctrlKey);
+    if (key !== "z" && !redo) return;
+    e.preventDefault();
+    if (undoInField(el, ref, events, redo)) e.stopPropagation();
+  });
+}
+
+/** Undo or redo in a field, for a menu item. Call it when no script runs. */
+export function undoText(docs, ref, events, redo) {
+  const el = docs.flatMap((d) => [...d.querySelectorAll("textarea")]).find((f) => f.dataset.ref === ref);
+  if (!el || el.readOnly || el.disabled) return false;
+  el.focus();
+  return undoInField(el, ref, events, redo);
+}
+
 /** Put text in place of a range, so undo takes it back. */
 function replaceRange(el, ref, events, start, end, text) {
+  noteText(el, ref);
   inserting = true;
   try {
     el.setSelectionRange(start, end);

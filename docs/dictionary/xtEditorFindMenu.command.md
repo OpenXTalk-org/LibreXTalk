@@ -4,7 +4,7 @@ type: command
 layer: standard library
 category: ide
 status: built
-synonyms: xtEditorFindBar, xtEditorFindNext, xtEditorFindPrevious, xtEditorReplace, xtEditorReplaceAll, xtEditorGoToLine, xtEditorChangeText, xtEditorFound, xtEditorLooksFor, xtEditorSelection, xtFindAfter, xtOpenEditor, xtCodedText
+synonyms: xtEditorFindBar, xtEditorFindNext, xtEditorFindPrevious, xtEditorReplace, xtEditorReplaceAll, xtEditorGoToLine, xtEditorChangeText, xtEditorFound, xtEditorLooksFor, xtEditorSelection, xtFindAfter, xtOpenEditor, xtCodedText, xtEditorUndo
 rules: IDE-13
 compat:
 platforms: all

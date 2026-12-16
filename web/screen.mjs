@@ -12,7 +12,7 @@ import { XtEngine } from "../crates/xt-wasm/js/xt.mjs";
 import { BrowserHost } from "./host.mjs";
 import { KEPT_FOLDERS } from "./library.mjs";
 import { canListFonts, detectFonts, listFonts, mayListFonts } from "./fonts.mjs";
-import { changeText, cssColor, describeWindows, findAccelButton, findShortcut, forgetScrolls, insertSnippet, isMenuMode, closeStackMenus, renderScreen, measurePart, runInBrowserPart, popupMenu, renderMenubar, keyCode, keyMessage, keyUpMessages, QUIET_KEYS } from "./backend.mjs";
+import { changeText, cssColor, describeWindows, findAccelButton, findShortcut, forgetScrolls, insertSnippet, isMenuMode, closeStackMenus, renderScreen, measurePart, runInBrowserPart, popupMenu, undoText, renderMenubar, keyCode, keyMessage, keyUpMessages, QUIET_KEYS } from "./backend.mjs";
 import { NativeApp } from "./native.mjs";
 import { after } from "./timer.mjs";
 
@@ -305,6 +305,11 @@ export class Screen {
   /** Every document stacks are drawn in: this page's and system windows'. */
   #documents() {
     return [this.view?.ownerDocument, ...[...this.systemWindows.values()].map((sys) => sys.container.ownerDocument)].filter(Boolean);
+  }
+
+  /** Undo or redo in a field, once the script that asks has finished. */
+  undoText(ref, redo) {
+    this.enqueue(() => {}).then(() => undoText(this.#documents(), ref, this.events, redo));
   }
 
   /** Change a script's text so that it can be undone (IDE-13), once the

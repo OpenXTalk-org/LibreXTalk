@@ -1223,6 +1223,20 @@ on xtEditorReplaceAll
   xtEditorChangeText tEd, tText, min(item 1 of xtEditorSelection(tEd), the length of tText + 1), 0
 end xtEditorReplaceAll
 
+-- Undo or redo in the script, if the Script Editor is in front; false if it
+-- isn't. The page keeps the changes (KEY-12).
+function xtEditorUndo pRedo
+  put xtOpenEditor() into tEd
+  if tEd is empty then return false
+  if the short name of the topStack is not tEd then return false
+  put "field id" && the id of field "Script" of stack tEd && "of stack id" && the id of stack tEd into tRef
+  try
+    do "globalThis.xtUndoText?.('" & tRef & "'," & (pRedo is true) & "); ''" as javascript
+  catch tError
+  end try
+  return true
+end xtEditorUndo
+
 -- Give the script's field a new text, and select pLength characters from
 -- pAt on. With no page to do it, the field is simply set.
 on xtEditorChangeText pEd, pText, pAt, pLength
