@@ -318,7 +318,7 @@ globalThis.xtShowConsole = () => {
 // IDE-4: before the IDE ends, a warning of the person's stacks with
 // changes not saved (`the xtChanged`), unless File > Warn About Unsaved
 // Stacks is off. The IDE's own stacks don't count.
-const IDE_STACKS = new Set(["Tour", "Tools", "Menubar", "Message Box", "Dictionary", "Inspector", "Script Editor"]);
+const IDE_STACKS = new Set(["Tour", "Tools", "Menubar", "Message Box", "Dictionary", "Inspector", "Script Editor", "My Snippets"]);
 const WARN_KEY = "xtWarnAboutUnsaved";
 function warnsAboutUnsaved() {
   try {
@@ -348,6 +348,8 @@ globalThis.xtWarnAboutUnsaved = (on) => {
   }
   return String(warnsAboutUnsaved());
 };
+/** A snippet from the Script Editor's menu (IDE-9), by its name. */
+globalThis.xtInsertSnippet = (name) => screen.insertSnippet(name);
 /** What the IDE keeps between visits under a name (IDE-7, IDE-8), in base
  * 64 as its xtPageKept sends it; given some, it keeps it first. */
 globalThis.xtKept = (name, coded) => {

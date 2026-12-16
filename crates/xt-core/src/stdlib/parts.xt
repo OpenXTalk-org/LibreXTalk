@@ -177,6 +177,11 @@ part field plural fields, flds synonyms fld
   property dontWrap default false type boolean
   -- Its text is a script, drawn in the xtScriptColors (IDE-8).
   property xtColorScript default false type boolean
+  -- Words and snippets are offered as a script is typed (IDE-9): the kind
+  -- of object the script is for, such as button, or empty for none; and
+  -- other text to take words from.
+  property xtCompleteFor default ""
+  property xtCompletionText default ""
   -- A list field (LFD-1): a locked field whose lines are chosen by
   -- clicking, as in LiveCode (HyperCard 2.2's autoSelect and multipleLines).
   property listBehavior default false type boolean

@@ -10,6 +10,7 @@ use crate::{
 };
 
 mod colors;
+mod completion;
 mod edit;
 mod files;
 mod language;

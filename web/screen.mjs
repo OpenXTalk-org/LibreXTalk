@@ -12,7 +12,7 @@ import { XtEngine } from "../crates/xt-wasm/js/xt.mjs";
 import { BrowserHost } from "./host.mjs";
 import { KEPT_FOLDERS } from "./library.mjs";
 import { canListFonts, detectFonts, listFonts, mayListFonts } from "./fonts.mjs";
-import { cssColor, describeWindows, findAccelButton, findShortcut, forgetScrolls, renderScreen, measurePart, runInBrowserPart, renderMenubar, keyCode, keyMessage, keyUpMessages, QUIET_KEYS } from "./backend.mjs";
+import { cssColor, describeWindows, findAccelButton, findShortcut, forgetScrolls, insertSnippet, renderScreen, measurePart, runInBrowserPart, renderMenubar, keyCode, keyMessage, keyUpMessages, QUIET_KEYS } from "./backend.mjs";
 import { NativeApp } from "./native.mjs";
 import { after } from "./timer.mjs";
 
@@ -283,6 +283,13 @@ export class Screen {
       .catch((e) => this.onError(e))
       .finally(() => this.#afterRun());
     return this.queue;
+  }
+
+  /** Put a snippet in the script last typed in (IDE-9), once the script
+   *  that asks is over and the screen is drawn. */
+  insertSnippet(name) {
+    const asked = this.enqueue(() => {});
+    asked.then(() => insertSnippet(name));
   }
 
   /** After every run: redraw, and wake up for the next timer (TMR-2). */
@@ -955,6 +962,8 @@ export class Screen {
       },
       // Would anything hear the message (EVT-12)? True if it can't tell.
       heard: (ref, message) => quietly(() => this.host.heard(ref, message)) !== false,
+      // What can complete the word being typed (IDE-9).
+      complete: (ref, text, at, snippet) => quietly(() => this.host.complete(ref, text, at, snippet)),
       // What each piece of a script is (IDE-8); undefined if it can't tell.
       scriptWords: (script) => quietly(() => this.host.scriptWords(script)),
       // Edit mode (EDM-4): whether something was under the pointer.

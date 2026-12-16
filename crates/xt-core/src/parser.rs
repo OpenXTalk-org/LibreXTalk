@@ -6278,6 +6278,7 @@ impl Parser {
                 | "scripttextfont"
                 | "scripttextsize"
                 | "xtscriptcolors"
+                | "xtsnippets"
                 | "idleticks"
                 | "numberformat"
                 | "casesensitive"

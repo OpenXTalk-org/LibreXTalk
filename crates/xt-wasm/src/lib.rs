@@ -849,6 +849,60 @@ impl Engine {
         )
     }
 
+    /// What can complete the word being typed in a script (IDE-9):
+    /// `{"ref", "text", "at", "snippet"}`, the caret counted in UTF-16 units
+    /// as a page counts; with `snippet`, only the one with that name.
+    /// Answers `{"from", "choices": [{"label", "kind", "note", "insert",
+    /// "stops": "number start length,..."}]}`, in the same units. Runs
+    /// nothing.
+    pub fn complete(&mut self, request: &str) -> String {
+        let units = |text: &str, chars: usize| -> usize {
+            text.chars().take(chars).map(char::len_utf16).sum()
+        };
+        let result = parse_request(request).and_then(|r| {
+            let text = field(&r, "text")?;
+            let at: usize = field(&r, "at")?.parse().unwrap_or(0);
+            let mut seen = 0;
+            let caret = text
+                .chars()
+                .take_while(|c| {
+                    seen += c.len_utf16();
+                    seen <= at
+                })
+                .count();
+            let snippet = field(&r, "snippet").unwrap_or_default();
+            let offer = self
+                .interp
+                .complete(&field(&r, "ref")?, &text, caret, &snippet)?;
+            let choices = offer.choices.iter().map(|c| {
+                let stops: Vec<String> = c
+                    .stops
+                    .iter()
+                    .map(|s| {
+                        let start = units(&c.insert, s.start);
+                        let len = units(&c.insert, s.start + s.len) - start;
+                        format!("{} {start} {len}", s.number)
+                    })
+                    .collect();
+                Json::object([
+                    ("label", Json::from(c.label.as_str())),
+                    ("kind", Json::from(c.kind.as_str())),
+                    ("note", Json::from(c.note.as_str())),
+                    ("insert", Json::from(c.insert.as_str())),
+                    ("stops", Json::from(stops.join(",").as_str())),
+                ])
+            });
+            Ok(Json::object([
+                ("from", Json::Number(units(&text, offer.from) as f64)),
+                ("choices", Json::Array(choices.collect())),
+            ]))
+        });
+        match result {
+            Ok(offer) => self.answer("completed", Some(("offer", offer))),
+            Err(e) => self.error(&e),
+        }
+    }
+
     /// What a stroke so far paints (PNT-15): `{"ref", "points"}`, the card
     /// and the mouse's path "x,y x,y ...". Answers `{"frame": {"image",
     /// "rect", "width", "height", "changed"}}`, or no frame when nothing
@@ -1238,6 +1292,12 @@ pub extern "C" fn xt_heard() -> i32 {
 #[no_mangle]
 pub extern "C" fn xt_script_words() -> i32 {
     call(|engine, text| engine.script_words(text))
+}
+
+/// What can complete the word being typed (IDE-9): see `Engine::complete`.
+#[no_mangle]
+pub extern "C" fn xt_complete() -> i32 {
+    call(|engine, text| engine.complete(text))
 }
 
 /// A stroke so far, shown while the mouse is down (PNT-15): see
