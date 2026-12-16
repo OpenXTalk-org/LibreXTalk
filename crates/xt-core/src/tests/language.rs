@@ -3314,3 +3314,31 @@ fn not_starts_one_argument_not_two() {
     let src = "function k p, q\n  return p & \"|\" & q\nend k\nput k(not true)\nput k(\"5\" as an integer)";
     assert_eq!(run(src), vec!["false|", "5|"]);
 }
+
+// ----- the microseconds (DAT-8) ----------------------------------------------
+
+#[test]
+fn the_microseconds_and_the_long_microseconds() {
+    let out = run(
+        "put the long microseconds into a\nput the microsecs into b\nput the milliseconds into c\nput b >= trunc(a) and b - trunc(a) < 1000000\nput c - (b div 1000) < 1000\nput b is an integer\nput 5 into microseconds\nput microseconds\nput \"microseconds\" is among the lines of the functionNames\nput \"long microseconds\" is among the lines of the functionNames",
+    );
+    assert_eq!(out, ["true", "true", "true", "5", "true", "false"]);
+}
+
+#[test]
+fn the_long_microseconds_keeps_the_clocks_fraction() {
+    use crate::builtins::long_microseconds;
+    use std::time::Duration;
+    assert_eq!(
+        long_microseconds(Duration::new(1_000, 123_456_789)),
+        "1000123456.789"
+    );
+    assert_eq!(
+        long_microseconds(Duration::new(1_000, 123_456_700)),
+        "1000123456.7"
+    );
+    assert_eq!(
+        long_microseconds(Duration::new(1_000, 123_456_000)),
+        "1000123456"
+    );
+}

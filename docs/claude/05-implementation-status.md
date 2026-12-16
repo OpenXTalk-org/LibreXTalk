@@ -42,6 +42,7 @@
   `is a date` and `sort ... datetime` use the same reading (DAT-5).
   The host gives the time and the local offset from UTC: `xt` runs `date +%z` once (macOS and Linux; Windows UTC for now), the web page sends `utcOffset` (DAT-6).
   Pure calendar arithmetic (Hinnant's day-number algorithms), no dependencies.
+  `the microseconds` (also `the microsecond`, `microsec`, `microsecs`) gives whole microseconds since 1970, and `the long microseconds` adds the clock's fraction of one (DAT-8, built 2026-12-16, maintainer's request; from HyperXTalk, as OXT-Beyond 9.7.1 documents it); only after `the`, so a variable named `microseconds` still works; the browser's clock counts in milliseconds or coarser.
 - **Text commands (built 2026-11-29, TXT-1 to TXT-3).**
   `replace <old> with <new> in <container>` replaces every match, ignoring case; it is a command only when `with` follows the first expression (TXT-1).
   `sort [lines | items of] <container> [ascending | descending] [text | numeric | international | datetime] [by <key>]`: lines by default; text ignores case (`international` the same for now); numeric puts text that is not a number after the numbers in either direction; `by` works out a key per piece with the piece in the variable `each`; the sort is stable (TXT-2).

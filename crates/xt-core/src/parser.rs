@@ -6062,6 +6062,16 @@ impl Parser {
                 right: Box::new(Expr::Literal("1000".to_string())),
             });
         }
+        // `the long microseconds`: the microseconds with their fraction,
+        // where the clock counts finer (DAT-8, from HyperXTalk by way of
+        // OXT-Beyond 9.7.1).
+        if self.is_word("long") && self.word_at(1).is_some_and(is_microseconds_word) {
+            self.pos += 2;
+            return Ok(Expr::Call {
+                name: "long microseconds".to_string(),
+                args: Vec::new(),
+            });
+        }
         // `the short name of me`, `the long id of button 1` (NAM-1).
         {
             let adjective = match self.word_at(0).map(str::to_lowercase).as_deref() {
@@ -6100,7 +6110,11 @@ impl Parser {
                 }
             }
         }
-        let name = self.word_at(0).unwrap_or("").to_lowercase();
+        let mut name = self.word_at(0).unwrap_or("").to_lowercase();
+        // DAT-8: `the microsecond`, `the microsec`, `the microsecs`.
+        if is_microseconds_word(&name) {
+            name = "microseconds".to_string();
+        }
         // `the textSize of the selection` (STY-9)
         if self.is_word_at(1, "of") && self.selection_at(2) {
             let key = crate::objects::canonical_prop(&name);
@@ -6691,4 +6705,13 @@ fn chunk_exists(chunk: Expr, negate: bool) -> Expr {
         },
         _ => Expr::Literal((negate).to_string()),
     }
+}
+
+/// DAT-8: the names of `the microseconds` (OXT-Beyond's synonyms). Only
+/// after `the`: as a variable or handler name the word is a plain name.
+fn is_microseconds_word(word: &str) -> bool {
+    matches!(
+        word.to_lowercase().as_str(),
+        "microseconds" | "microsecond" | "microsec" | "microsecs"
+    )
 }

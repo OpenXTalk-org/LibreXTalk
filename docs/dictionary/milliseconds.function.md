@@ -32,4 +32,4 @@ true
 
 ## Related
 
-[`seconds`](seconds.function.md)
+[`seconds`](seconds.function.md), [`microseconds`](microseconds.function.md)

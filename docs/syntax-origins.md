@@ -114,6 +114,12 @@ Found by trying each word in `xt`; each is to be checked against the HyperCard r
 | `rawKeyDown`, `rawKeyUp`, `keyUp` | MC, LC, OXT | Every key, with X11 key codes; letting go | built | KEY-6, KEY-7 |
 | `commandKeyDown`, `controlKeyDown`, `optionKeyDown` | HC 2.x (`commandKeyDown`, to check); LC, OXT | Keys with a modifier held | planned (with the menu shortcuts) | |
 
+## Time (checked 2026-12-16)
+
+| Word | First seen in | What it does | libreXTalk | Rule |
+|---|---|---|---|---|
+| `the microseconds`, `the long microseconds` (`microsecond`, `microsec`, `microsecs`) | HyperXTalk; OXT-Beyond 9.7.1 (not LiveCode, no nanoseconds in any dialect found) | Microseconds since 1970; the long form keeps the clock's fraction | built | DAT-8 |
+
 ## Handlers (checked 2026-12-16)
 
 | Word | First seen in | What it does | libreXTalk | Rule |

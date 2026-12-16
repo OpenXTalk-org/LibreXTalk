@@ -1834,6 +1834,8 @@ impl Interpreter {
                             .collect(),
                         "functionnames" => crate::names::builtin_functions()
                             .iter()
+                            // Inner names (`long microseconds`) have a space.
+                            .filter(|n| !n.contains(' '))
                             .chain(crate::names::engine_functions())
                             .chain(crate::parser::CALL_FORMS)
                             .map(|n| n.to_string())

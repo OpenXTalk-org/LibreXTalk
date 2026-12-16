@@ -72,6 +72,8 @@ const NAMES: &[&str] = &[
     "seconds",
     "ticks",
     "milliseconds",
+    "microseconds",
+    "long microseconds",
     "param",
     "paramcount",
     "params",
@@ -98,7 +100,7 @@ pub fn kind(name: &str) -> Option<crate::value::Kind> {
         "abs" | "round" | "trunc" | "sqrt" | "sin" | "cos" | "tan" | "atan" | "ln" | "exp"
         | "exp2" | "exp10" | "log2" | "log10" | "min" | "max" | "random" | "mod" | "div"
         | "average" | "avg" | "annuity" | "compound" | "exp1" | "ln1" | "seconds" | "ticks"
-        | "milliseconds" => Some(Kind::Real),
+        | "milliseconds" | "microseconds" | "long microseconds" => Some(Kind::Real),
         "length" | "len" | "offset" | "wordoffset" | "itemoffset" | "lineoffset" | "chartonum"
         | "codepointtonum" | "paramcount" => Some(Kind::Integer),
         "isnumber" => Some(Kind::Boolean),
@@ -106,11 +108,24 @@ pub fn kind(name: &str) -> Option<crate::value::Kind> {
     }
 }
 
+/// DAT-8: `the long microseconds` of a time since 1970: whole
+/// microseconds, then the clock's fraction of one, trailing zeros left off.
+pub(crate) fn long_microseconds(now: std::time::Duration) -> String {
+    let micros = now.as_micros();
+    let nanos = now.subsec_nanos() % 1000;
+    if nanos == 0 {
+        micros.to_string()
+    } else {
+        let frac = format!("{nanos:03}");
+        format!("{micros}.{}", frac.trim_end_matches('0'))
+    }
+}
+
 /// Functions that can be written as `the name` with no arguments.
 pub fn takes_no_args(name: &str) -> bool {
     matches!(
         name.to_lowercase().as_str(),
-        "seconds" | "ticks" | "milliseconds" | "paramcount" | "params"
+        "seconds" | "ticks" | "milliseconds" | "microseconds" | "paramcount" | "params"
     )
 }
 
@@ -433,6 +448,19 @@ pub fn call(name: &str, args: &[String], ctx: &CallContext) -> Result<String, Xt
         "milliseconds" => {
             arity(name, args, 0, 0)?;
             Ok(ctx.now.as_millis().to_string())
+        }
+        // DAT-8: whole microseconds since 1970, as HyperXTalk and
+        // OXT-Beyond give them. The host's clock decides how fine they
+        // are: a browser counts in whole milliseconds, or coarser.
+        "microseconds" => {
+            arity(name, args, 0, 0)?;
+            Ok(ctx.now.as_micros().to_string())
+        }
+        // `the long microseconds`: with the fraction of a microsecond the
+        // clock has (nanoseconds / 1000), trailing zeros left off.
+        "long microseconds" => {
+            arity(name, args, 0, 0)?;
+            Ok(long_microseconds(ctx.now))
         }
         "param" => {
             let n = one_number(name, args)?.trunc() as i64;
