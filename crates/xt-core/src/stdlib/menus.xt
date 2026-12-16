@@ -32,6 +32,9 @@ end doMenu
 -- the label (or else the name) of the item chosen, or empty for none.
 on xtStackMenu pMode, pStack, pAt
   put xtControlRect(the long id of the target) into tBy
+  -- The button whose script opens it is the menuButton (MNU-31).
+  if word 1 of the long id of the target is "button" then set the xtMenuButton of pStack to the name of the target
+  else set the xtMenuButton of pStack to empty
   if pAt is not empty then
     -- A point on this card, as a point on the screen.
     put the rect of this stack into tRect
@@ -57,6 +60,7 @@ on xtOpenStackMenu
   else
     throw "There is no stack" && quote & tName & quote && "to open as the menu of" && the name of tButton
   end if
+  set the xtMenuButton of tStack to the name of tButton
   xtOpenMenu tMode, tStack, tButton, empty, xtControlRect(tButton)
 end xtOpenStackMenu
 

@@ -6430,6 +6430,8 @@ impl Parser {
                 | "capslockkey"
                 | "keysdown"
                 | "screenmouseloc"
+                | "menubutton"
+                | "menuobject"
                 | "mousecontrol"
                 | "mousestack"
                 | "clickstack"
@@ -6857,6 +6859,8 @@ pub(crate) const CALL_FORMS: &[&str] = &[
     "capslockkey",
     "keysdown",
     "screenmouseloc",
+    "menubutton",
+    "menuobject",
     "mousecontrol",
     "mousestack",
     "clickstack",

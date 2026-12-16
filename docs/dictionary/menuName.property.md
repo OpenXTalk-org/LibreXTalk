@@ -4,7 +4,7 @@ type: property
 layer: object model, backend
 status: built
 synonyms:
-helpers: xtStackMenu, xtOpenStackMenu, xtOpenMenu, xtPlaceMenu, xtMenuPicked, xtControlRect, xtMenuOpener, xtMenuPlace
+helpers: xtStackMenu, xtOpenStackMenu, xtOpenMenu, xtPlaceMenu, xtMenuPicked, xtControlRect, xtMenuOpener, xtMenuButton, xtMenuPlace
 rules: MNU-28
 compat: MetaCard, LiveCode, OpenXTalk
 platforms: all

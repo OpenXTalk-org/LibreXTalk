@@ -59,6 +59,7 @@ part stack plural stacks, windows synonyms window, wd
   -- Shown as a menu (MNU-28): the button that opened it, and where it goes.
   -- tearOff (MNU-29): it can be dragged off to stay open as a palette.
   property xtMenuOpener default ""
+  property xtMenuButton default ""
   property xtMenuPlace default ""
   property tearOff default false type boolean
 end part

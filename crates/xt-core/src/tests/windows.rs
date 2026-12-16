@@ -3270,3 +3270,32 @@ subscribe stack "Watcher" to "pen" with message "heard""#,
     assert_eq!(m.shown(), ["pen5"]);
     assert!(m.interp.is_waiting_for_modal());
 }
+
+#[test]
+fn the_menu_button_tells_a_shared_menu_which_button_opened_it() {
+    // MNU-31: one menu for two buttons, and one opened by a script.
+    let mut m = Menus::new(
+        "create button \"Pen\"
+set the style of button \"Pen\" to \"menu\"
+set the menuName of button \"Pen\" to \"Brushes\"
+create button \"Plain\"
+set the script of button \"Plain\" to \"on mouseDown; popup stack \" & quote & \"Brushes\" & quote & \"; end mouseDown\"
+set the script of stack \"Brushes\" to \"on openStack; put opened && the menuButton; end openStack\"
+set the script of button \"Square\" of stack \"Brushes\" to \"on mouseUp; put the menuButton; hide the menuButton; end mouseUp\"",
+    );
+    m.shown();
+    let square = m.id("button \"Square\" of stack \"Brushes\"");
+    for (name, message) in [("Pen", "xtOpenStackMenu"), ("Plain", "mouseDown")] {
+        let button = m.id(&format!("button \"{name}\""));
+        m.send(&button, message);
+        assert_eq!(m.shown(), [format!("opened button \"{name}\"")]);
+        m.send(&square, "mouseUp");
+        assert_eq!(m.shown()[0], format!("button \"{name}\""));
+        assert_eq!(
+            m.script(&format!(
+                "put the visible of button \"{name}\" && menuButton()"
+            )),
+            [format!("false button \"{name}\"")]
+        );
+    }
+}

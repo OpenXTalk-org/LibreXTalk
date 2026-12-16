@@ -63,7 +63,8 @@ From `the properties` of a new control of each kind in OXT-Beyond, less what lib
 | `scrollbarDrag` | MC, LC, OXT; not in HC, whose scrollbars are only in fields | Sent as a slider is moved or a field scrolled | built | SLD-2, SCL-2 |
 | `menuName` | MC, LC, OXT | A button's menu is a stack, opened as the menu: brushes, line sizes, colors | built | MNU-28 |
 | `popup stack`, `pulldown stack`, `option stack` | MC, LC, OXT | Opens a stack as a menu; `at` a point, and the choice in `the result`, are libreXTalk's | built | MNU-28 |
-| `cascade stack`, `the menuButton` | MC, LC, OXT | Opens a stack as a submenu; the button whose menu is open | planned | |
+| `cascade stack` | MC, LC, OXT | Opens a stack as a submenu | planned | |
+| `the menuButton`, `the menuObject` | MC, LC, OXT | The button that opened a stack menu | built | MNU-31 |
 | `popup button` | LC, OXT | Opens a button's text as a menu from a script | built | MNU-30 |
 | `tearOff` | libreXTalk, after HyperCard's tear-off Tools menu | A stack's menu can be dragged off to stay as a palette | built | MNU-29 |
 | `labelWidth`, `titleWidth`, `menuMouseButton`, `showHilite`, `hiliteBorder`, `hiliteFill` | MC, LC, OXT | More of a button's look and menus | planned | |
