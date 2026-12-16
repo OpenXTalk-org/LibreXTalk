@@ -1065,6 +1065,53 @@ fn an_older_format_stack_reads_8_bit_text_and_inline_properties() {
 }
 
 #[test]
+fn an_option_menu_that_opens_a_stack_keeps_its_choice_and_menu_name() {
+    // FN-6: its own items are empty and its menuName is set. The choice
+    // left unread put the rest one byte off, which ended the import early
+    // without an error, losing the second button (and whole substacks).
+    let mut b = b"REVO2700".to_vec();
+    b.extend([1, 2, 0, 0]);
+    header(&mut b, 3, 1005, b"Old", 0, 0);
+    b.push(0); // restrictions
+    b.extend([0; 8]); // two empty legacy strings, icon
+    legacy(&mut b, b""); // externals
+    b.extend([0, 0]); // no fonts
+    header(&mut b, 4, 1002, b"", 0, 0);
+    b.push(0);
+    for id in [1003u32, 1004] {
+        b.push(7);
+        b.extend(id.to_be_bytes());
+    }
+    for (id, menu_name, mode) in [
+        (1003, &b"Stack Menu"[..], &[1, 8, 0, 4][..]),
+        (1004, b"", &[1, 8]), // neither items nor a menu: no choice
+    ] {
+        header(&mut b, 8, id, b"Pick", (1 << 22) | 5, 0);
+        b.push(0); // restrictions
+        legacy(&mut b, menu_name);
+        b.extend(mode); // family, menuMode, and the first one's choice
+        b.extend([0; 6]); // accelerator text, key, modifiers, mnemonic
+        b.push(9); // highlighted on card 1002: no
+        b.extend([0, 0, 3, 0xEA, 0]);
+    }
+    b.push(0); // the end
+    let stack = decode(&b).unwrap_or_else(|e| panic!("{}", e.message));
+    let card = stack.children.iter().find(|c| c.kind == "card").unwrap();
+    assert_eq!(card.children.len(), 2);
+    let history = |i: usize| {
+        let props = &card.children[i].props;
+        let found = props.iter().find(|(n, _)| n == "menuhistory");
+        found.map(|(_, v)| v.text().to_string())
+    };
+    assert_eq!(history(0).as_deref(), Some("4"));
+    assert_eq!(history(1), None);
+    let named = |(k, v): &(String, xt_core::Value)| k == "menuname" && v.text() == "Stack Menu";
+    assert!(card.children[0].props.iter().any(named));
+    assert!(stack.notes.iter().any(|n| n.contains("\"Stack Menu\"")));
+    assert!(!stack.notes.iter().any(|n| n.contains("after the end")));
+}
+
+#[test]
 fn a_metacard_2_0_stack_reads_to_its_end() {
     // OXT-14: what MetaCard 1.4 to 2.1 wrote differently, as seen in real
     // stacks. Each difference left unread would lose the second button.
