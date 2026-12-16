@@ -23,7 +23,10 @@ Add or update a row whenever a word is checked against a dialect, added, or foun
 | `clickChunk`, `clickLine`, `clickText` | HC 2.x; LC, OXT | Where in a field's text the last click was | built | EVT-5 |
 | `clickField` | LC, OXT; not in HC 2.2 to 2.4 | The field last clicked | built | EVT-5 |
 | `mouseEnter`, `mouseLeave` | HC 1.0; HC 2.2 to 2.4 | Sent as the pointer comes onto and leaves a part; with `the target`, HyperCard's way to know what is under the pointer | built | EVT-3 |
-| `mouseWithin` | HC 1.0; HC 2.2 to 2.4 | Sent again and again while the pointer is over a part | planned (sent only to scripts that handle it, without flooding) | |
+| `mouseWithin` | HC 1.0; HC 2.2 to 2.4 | Sent again and again while the pointer is over a part | built (sent only to scripts that handle it, without flooding) | EVT-18 |
+| `mouseMove` | MC, LC 1.0, OXT; not in HC | Sent as the pointer moves, with its place on the card | built | EVT-18 |
+| `mouseRelease` | MC, LC 1.0, OXT; not in HC | The button let go away from the part pressed | built | EVT-17 |
+| the button's number (`mouseDown pButton`), `mouse(3)` | MC, LC 1.0, OXT; not in HC | Which mouse button: 1, 2 the middle, 3 the right | built | EVT-16 |
 | `mouseControl`, `mouseStack` | MC, LC, OXT; not in HC 2.2, 2.3, 2.4 | The control or stack under the pointer | built | EVT-4 |
 | `clickStack` | MC, LC, OXT; not in HC 2.2 to 2.4 | The long name of the stack last clicked in | built | EVT-14 |
 | `controlAtLoc(point)` | LC 6.0, OXT; not in HC | The control at a point on the card, as `control N` | built | EVT-15 |

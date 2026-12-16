@@ -1315,6 +1315,8 @@ pub struct Interpreter {
     /// The stack last clicked in (EVT-14).
     click_stack: Option<ObjId>,
     mouse_down: bool,
+    /// The mouse button held (EVT-16): 1, 2 the middle, 3 the right, or 0.
+    held_button: u8,
     /// The modifier keys held down, and the codes of every key held down
     /// (KEY-4), as the backend reports them.
     modifiers: Modifiers,
@@ -1466,6 +1468,7 @@ impl Interpreter {
             click_loc: (0, 0),
             click_stack: None,
             mouse_down: false,
+            held_button: 0,
             modifiers: Modifiers::default(),
             keys_down: Vec::new(),
             screen_mouse_loc: (0, 0),
@@ -5401,6 +5404,24 @@ impl Interpreter {
                     self.push(value);
                     return Ok(());
                 }
+                // EVT-16: `mouse(3)`, whether that button is down; 1 is the
+                // main one, as in `the mouse`.
+                if wants_value && name.eq_ignore_ascii_case("mouse") {
+                    let button = match args.first().map(|v| v.text().trim().to_string()) {
+                        None => 1,
+                        Some(n) => n.parse::<u8>().map_err(|_| {
+                            XtError::new(format!(
+                                "mouse needs a button's number (1, 2, or 3), not \"{n}\""
+                            ))
+                        })?,
+                    };
+                    let down = match button {
+                        1 => self.mouse_down,
+                        n => n > 0 && self.held_button == n,
+                    };
+                    self.push(if down { "down" } else { "up" });
+                    return Ok(());
+                }
                 // EVT-15: `controlAtLoc(point)`, the control there on the
                 // current card, as "control N", or empty; OpenXTalk's way to
                 // ask what was clicked: controlAtLoc(the clickLoc).
@@ -7830,6 +7851,11 @@ impl Interpreter {
         self.mouse_down = down;
     }
 
+    /// Which mouse button is held (EVT-16), for `mouse(3)`; 0 for none.
+    pub fn set_held_button(&mut self, button: u8) {
+        self.held_button = button;
+    }
+
     /// Where the last click was, card-relative (EVT-2). It also counts
     /// for `the mouseClick` and forgets the last click in a field's text
     /// until `set_click_char` says where it landed (EVT-4, EVT-5).
@@ -8736,7 +8762,7 @@ impl Interpreter {
     /// the first runs first and the others follow as each returns.
     fn send_in_order(&mut self, target: ObjId, messages: &[&str]) -> Result<(), XtError> {
         for message in messages.iter().rev() {
-            self.send_message_args(target, message, Vec::new(), true)?;
+            self.send_message_args(target, message, vec![Value::from("1")], true)?;
         }
         Ok(())
     }

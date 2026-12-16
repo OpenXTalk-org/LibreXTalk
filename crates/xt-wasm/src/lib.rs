@@ -691,6 +691,9 @@ impl Engine {
             let (x, y) = (num("x")?, num("y")?);
             let yes = |k: &str| r.get(k).is_some_and(|v| v.text() == "true");
             self.interp.set_pointer(x, y, yes("down"));
+            // EVT-16: the button held, for `mouse(3)`.
+            let held = r.get("held").and_then(|v| v.text().parse().ok());
+            self.interp.set_held_button(held.unwrap_or(0));
             // Optional (EVT-4): the pointer on the screen and the part or
             // card under it; before the click, which notes its stack.
             if r.get("sx").is_some() {

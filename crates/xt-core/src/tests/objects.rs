@@ -3391,3 +3391,23 @@ fn nothing_on_the_unbuilt_list_is_built() {
         .collect();
     assert!(built.is_empty(), "built now, take off the list: {built:?}");
 }
+
+#[test]
+fn mouse_messages_carry_the_buttons_number() {
+    // EVT-16: `click at` is the main button, 1; `mouse(3)` asks of the right.
+    let out = run("create button \"B\"
+set the rect of button \"B\" to 10,10,90,40
+set the script of button \"B\" to \"on mouseDown n; put down && n; end mouseDown\" & return & \"on mouseUp n; put up && n; end mouseUp\" & return & \"on mouseRelease n; put released && n; end mouseRelease\"
+click at 20,20
+drag from 20,20 to 200,200
+put mouse() && mouse(1) && mouse(3)");
+    assert_eq!(out, ["down 1", "up 1", "down 1", "released 1", "up up up"]);
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    interp.set_pointer(5, 5, false);
+    interp.set_held_button(3);
+    interp
+        .run_source("put the mouse && mouse(2) && mouse(3)", &mut host)
+        .unwrap();
+    assert_eq!(host.out, ["up up down"]);
+}
