@@ -393,6 +393,37 @@ set the rect of button "Pop" to "20,80,220,140"
   assert.ok(Math.abs(list.top - (pop.top + pop.height / 2)) < 3);
 });
 
+test("a menu with more items than it shows has arrows that scroll it", { skip }, async () => {
+  // MNU-33, BTN-13.
+  const page = await pageWith(`create button "Many"
+set the style of button "Many" to "menu"
+set the menuMode of button "Many" to "option"
+repeat with i = 1 to 30
+put "Item " & i & return after t
+end repeat
+delete the last char of t
+set the text of button "Many" to t
+set the menuLines of button "Many" to 5
+set the rect of button "Many" to "20,20,140,44"
+hide message box`);
+  await page.click(".xt-button");
+  const shown = (side) => page.eval(`!document.querySelector(".xt-menu-more-${side}").hidden`);
+  await page.waitFor(`document.querySelector(".xt-menu-more-down")`, { what: "the arrow" });
+  assert.deepEqual([await shown("up"), await shown("down")], [false, true]);
+  // The mouse on the lower arrow: it scrolls by itself, to the end.
+  const at = JSON.parse(await page.eval(`JSON.stringify((({ left, top, width, height }) => [left + width / 2, top + height / 2])(document.querySelector(".xt-menu-more-down > div").getBoundingClientRect()))`));
+  await page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: at[0], y: at[1] });
+  await page.waitFor(`document.querySelector(".xt-menu-more-down").hidden`, { what: "the end of the menu" });
+  assert.equal(await shown("up"), true);
+  // The keys keep the item chosen clear of the arrows.
+  await page.eval(`[...document.querySelectorAll(".xt-menu-item")].at(-1).focus()`);
+  for (let i = 0; i < 12; i++) await page.key("ArrowUp");
+  const clear = `(() => { const r = document.activeElement.getBoundingClientRect(); const a = document.querySelector(".xt-menu-more-up > div").getBoundingClientRect(); return document.activeElement.textContent.includes("Item 18") && r.top >= a.bottom - 1; })()`;
+  await page.waitFor(clear, { what: "item 18, below the upper arrow" });
+  await page.click({ selector: ".xt-menu-item", text: "Item 18" });
+  await page.waitFor(`document.querySelector(".xt-button").textContent.startsWith("Item 18")`, { what: "the choice" });
+});
+
 test("pulldown menu buttons and menubar titles are square, as on desktops", { skip }, async () => {
   // MNU-21: a pulldown on a card is flat, with no arrow; a window's
   // menubar titles have square corners.
@@ -2068,6 +2099,45 @@ put "set up"`);
   assert.equal(await page.eval(`${main}.document.querySelectorAll(".xt-menu").length`), 0);
   await page.eval(`xtNative.menu(${JSON.stringify(menus[0].ref)}, "1")`);
   await page.waitFor(`opened.some((w) => !w.closed && w.document.title.includes("Script"))`, { what: "the Script Editor's window" });
+});
+
+test("in a Mac app, a menu button's menu is the system's", { skip }, async () => {
+  // MNU-32: asked for where the page would have drawn it.
+  const url = autorunPage(`create stack "Main"
+set the rect of stack "Main" to 100,120,300,240
+go stack "Main"
+create button "Size"
+set the style of button "Size" to "menu"
+set the menuMode of button "Size" to "option"
+set the text of button "Size" to "Small" & return & "Large"
+set the rect of button "Size" to "20,20,140,44"
+put "set up"`);
+  const file = fileURLToPath(url.replace(/#.*/, ""));
+  writeFileSync(
+    file,
+    readFileSync(file, "utf8").replace(
+      "<head>",
+      `<head><script>
+    window.xtNativeApp = { key: "k", menus: "", popups: true };
+    window.sent = [];
+    window.ipc = { postMessage(m) { try { sent.push(JSON.parse(m)); } catch { /* not a request */ } } };
+    window.opened = [];
+    const open = window.open.bind(window);
+    window.open = (...args) => { const w = open(...args); opened.push(w); return w; };
+  </script>`,
+    ),
+  );
+  const page = await browser.open(url);
+  await waitForMessage(page, "set up");
+  const button = `opened.find((w) => !w.closed && w.document.title === "Main")?.document.querySelector(".xt-button")`;
+  await page.waitFor(button, { what: "the button" });
+  await page.eval(`${button}.click()`);
+  const asked = `sent.find((m) => m.op === "popupMenu")`;
+  await page.waitFor(asked, { what: "the app to be asked for the menu" });
+  const { x, y, menus } = await page.eval(asked);
+  assert.deepEqual([x, y, menus[0].items.map((i) => i.label)], [20, 46, ["Small", "Large"]]);
+  await page.eval(`xtNative.menu(${JSON.stringify(menus[0].ref)}, "2")`);
+  await page.waitFor(`${button}.textContent.startsWith("Large")`, { what: "the choice as its label" });
 });
 
 test("in a native app, a press and release in a stack's window send mouseUp, even when it was redrawn between", { skip }, async () => {

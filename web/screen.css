@@ -135,6 +135,15 @@ button:disabled { opacity: .5; cursor: default; }
 .xt-menu-shortcut { color: var(--muted); font-size: 12px; }
 .xt-menu-item:hover:not(:disabled) .xt-menu-shortcut { color: inherit; }
 .xt-menu-separator { height: 1px; margin: 4px 6px; background: var(--line); }
+.xt-menu > * { flex-shrink: 0; }
+.xt-menu-scrolls { scrollbar-width: none; scroll-padding-block: 22px; }
+.xt-menu-scrolls::-webkit-scrollbar { display: none; }
+.xt-menu-more { position: sticky; height: 0; z-index: 1; }
+.xt-menu-more-up { top: 0; }
+.xt-menu-more-down { bottom: 0; }
+.xt-menu-more > div { position: absolute; left: 0; right: 0; height: 20px; line-height: 20px; text-align: center; font-size: 12px; background: var(--panel); cursor: default; }
+.xt-menu-more-up > div { top: 0; }
+.xt-menu-more-down > div { bottom: 0; }
 .xt-part[role=tablist] { display: flex; gap: 2px; align-items: end; border: 0; border-bottom: 1px solid var(--xt-border, #b8b8be);
   border-radius: 0; background: none; padding: 0; }
 .xt-tab { border: 1px solid var(--xt-border, #b8b8be); border-bottom: 0; border-radius: 6px 6px 0 0;
