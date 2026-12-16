@@ -6243,6 +6243,7 @@ impl Parser {
                 | "sound"
                 | "defaultfolder"
                 | "directory"
+                | "folder"
                 | "files"
                 | "folders"
                 | "openprocesses"

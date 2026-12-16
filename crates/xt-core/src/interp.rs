@@ -1950,7 +1950,9 @@ impl Interpreter {
                     self.push(s);
                 }
                 // The default folder and what it holds (FLD-1, FLD-2).
-                "defaultfolder" | "directory" => {
+                // `the folder` and `the directory`: OXT's synonyms (its
+                // Dictionary, checked 2026-12-16).
+                "defaultfolder" | "directory" | "folder" => {
                     let v = self.default_folder(host);
                     self.push(v);
                 }
@@ -2476,12 +2478,16 @@ impl Interpreter {
                     } else {
                         rules.whole_matches = on;
                     }
-                } else if name == "defaultfolder" || name == "directory" {
+                } else if name == "defaultfolder" || name == "directory" || name == "folder" {
                     // FLD-1: only to a folder that is there; otherwise `the
                     // result` says so and it stays as it was, as in
                     // LiveCode.
                     let path = self.resolve_path(value.text().trim(), host);
                     self.require_url("file", &path, host)?;
+                    // FLD-4: `..` and `.` worked out first, so `set the folder
+                    // to ".."` gives the parent's own path, also in hosts
+                    // whose file stores don't know `..` (the web page's).
+                    let path = normal_path(&path).unwrap_or(path);
                     if host.path_exists(&path, true) {
                         let path = match path.trim_end_matches('/') {
                             "" => "/".to_string(),
