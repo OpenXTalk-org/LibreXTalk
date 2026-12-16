@@ -307,7 +307,11 @@ impl<'a> Reader<'a> {
                     let Some(e) = self.peek() else {
                         return Err(self.error("a string is never closed"));
                     };
-                    self.pos += 1;
+                    // C-1 (audit 2026-12-13): step over the whole character,
+                    // not one byte, or a backslash before `é` leaves the
+                    // reader inside a character and the next slice stops
+                    // the program; now it is the "unknown escape" error.
+                    self.pos += e.len_utf8();
                     match e {
                         '"' => out.push('"'),
                         '\\' => out.push('\\'),

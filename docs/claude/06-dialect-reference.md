@@ -164,3 +164,7 @@ NUM-10: `average(list)` (and `avg`) is the mean of its numbers.
 NUM-11: `annuity(rate, periods)` is (1 - (1 + rate) ^ -periods) / rate, or the number of periods at a rate of 0; `compound(rate, periods)` is (1 + rate) ^ periods.
 NUM-12: `exp1(x)` is e ^ x - 1 and `ln1(x)` is ln(1 + x), computed so they stay exact near 0; `ln1` needs a number above -1.
 NUM-13: in `min`, `max`, and `average` each argument may be a list of numbers separated by commas (`max(tScores)`), as in HyperCard; empty items are skipped, and at least one number is needed.
+
+### Limits (2026-12-16)
+
+LIM-1: a script may nest parentheses, unary `not` and `-`, and blocks (`if`, `repeat`, `try`, `switch`, handlers) at most 64 levels deep together; deeper is a syntax error naming the limit, never a stack overflow (audit C-2).

@@ -37,6 +37,7 @@ pub fn parse_script_with(src: &str, known: &[(String, String)]) -> Result<Script
         loop_depth: 0,
         switch_depth: 0,
         try_depth: 0,
+        nesting: 0,
         closed_by_else: false,
         else_if_ends: false,
         from_ends_object: false,
@@ -122,6 +123,11 @@ const LEVELS: &[&[(&str, BinOp)]] = &[
     &[("^", BinOp::Pow)],
 ];
 
+/// C-2, LIM-1: the deepest nesting of parentheses, unary operators, and blocks a
+/// script may have. Real scripts stay far below it; it is set well under
+/// what the browser engine's stack holds (about 180 parentheses overflowed it).
+const MAX_NESTING: usize = 64;
+
 /// The level of `LEVELS` that holds `is` and `=`.
 const EQUALITY_LEVEL: usize = 2;
 
@@ -135,6 +141,8 @@ struct Parser {
     switch_depth: usize,
     /// Open `try` blocks, so `finally` ends a block only inside one (CTL-14).
     try_depth: usize,
+    /// How deeply expressions and blocks are nested right now (C-2).
+    nesting: usize,
     /// Set when a block `if` ended at a one-line `else` (CTL-16), so an
     /// `else if` chain knows no `end if` follows.
     closed_by_else: bool,
@@ -1279,7 +1287,31 @@ impl Parser {
     }
 
     /// Parse statements until a line starts with `end` or `else`.
+    /// C-2 (audit 2026-12-13), LIM-1: run `inner` one level deeper, or say the
+    /// script is nested too deeply. The parser calls itself for each
+    /// parenthesis, `not`, `-`, and block, and with no limit about 180
+    /// parentheses used up the browser engine's stack and stopped it,
+    /// losing unsaved work; an error the script's author can read is better.
+    fn nested<T>(
+        &mut self,
+        inner: impl FnOnce(&mut Self) -> Result<T, XtError>,
+    ) -> Result<T, XtError> {
+        if self.nesting >= MAX_NESTING {
+            return Err(self.err_here(format!(
+                "This is nested too deeply (more than {MAX_NESTING} levels of parentheses or blocks)"
+            )));
+        }
+        self.nesting += 1;
+        let result = inner(self);
+        self.nesting -= 1;
+        result
+    }
+
     fn parse_block(&mut self) -> Result<Vec<Stmt>, XtError> {
+        self.nested(Self::parse_block_inner)
+    }
+
+    fn parse_block_inner(&mut self) -> Result<Vec<Stmt>, XtError> {
         let mut stmts = Vec::new();
         loop {
             self.skip_newlines();
@@ -4263,6 +4295,10 @@ impl Parser {
     }
 
     fn parse_unary(&mut self) -> Result<Expr, XtError> {
+        self.nested(Self::parse_unary_inner)
+    }
+
+    fn parse_unary_inner(&mut self) -> Result<Expr, XtError> {
         if self.is_op("-") {
             self.pos += 1;
             return Ok(Expr::Neg(Box::new(self.parse_unary()?)));

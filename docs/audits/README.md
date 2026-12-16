@@ -16,8 +16,8 @@ Outside reviews of libreXTalk, kept as they were sent, with what became of each 
 | S-4 | Medium | Stack JavaScript in the app can take the bridge key | open |
 | S-5 | Medium | Web IDE: every stack shares one origin and its storage | open |
 | S-6 to S-9 | Low | Sockets on every interface; temporary sound file; unkeyed messages; `javascript:` links | open |
-| C-1 | Medium | JSON reader panics on a backslash before a non-ASCII character | confirmed in the code, open |
-| C-2 | Medium | No depth limit in the parser | open |
+| C-1 | Medium | JSON reader panics on a backslash before a non-ASCII character | fixed 2026-12-16: an "unknown escape" error |
+| C-2 | Medium | No depth limit in the parser | fixed 2026-12-16: more than 64 levels of parentheses, `not`, `-`, or blocks is an error (63 measured to fit the browser engine's stack, which overflowed at about 180) |
 | C-3 to C-5 | Low | Unbounded allocation; deeply nested arrays; quadratic Markdown and RTF cases | open |
 | D-1, D-2 | Low, Info | Native app crates: one unsound, one unmaintained, four yanked; engine clean | open |
 | B-1 | Medium | Test release publishes without tests | open |
