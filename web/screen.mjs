@@ -583,6 +583,9 @@ export class Screen {
   /** A menu's window lost the focus, to no other menu: the menus close. */
   #leftMenu(ref) {
     if (!this.#isMenuWindow(ref)) return;
+    // A new window loses the focus for an instant as the app takes its
+    // title bar away: that isn't the person leaving.
+    if (performance.now() - this.systemWindows.get(ref).openedAt < 500) return;
     const inMenu = this.openMenus.some((w) => this.systemWindows.get(w.ref)?.win.document.hasFocus());
     if (inMenu) return;
     this.menusLeft = performance.now();
@@ -714,6 +717,7 @@ export class Screen {
       // How the app knows it (STA-17): the page's number for it, and where
       // it was asked for.
       seq: ++this.windowSeq,
+      openedAt: performance.now(),
       asked: `${left},${top},${width},${height}`,
       told: "",
     };

@@ -107,20 +107,23 @@ on xtPlaceMenu
   put item 3 of the rect of tStack - item 1 of the rect of tStack into w
   put item 4 of the rect of tStack - item 2 of the rect of tStack into h
   put xtScreenArea() into tScreen
+  -- The strip it is torn off by (MNU-29), drawn above the card.
+  put 0 into tStrip
+  if the tearOff of tStack then put 10 into tStrip
   if tAt is not empty then
     put item 1 of tAt into x
-    put item 2 of tAt into y
+    put item 2 of tAt + tStrip into y
   else if tMode is "option" then
     put round((item 1 of tBy + item 3 of tBy - w) / 2) into x
     put round((item 2 of tBy + item 4 of tBy - h) / 2) into y
   else
     put item 1 of tBy into x
-    put item 4 of tBy + 2 into y
-    if tScreen is not empty and y + h > item 4 of tScreen and item 2 of tBy - 2 - h >= item 2 of tScreen then put item 2 of tBy - 2 - h into y
+    put item 4 of tBy + 2 + tStrip into y
+    if tScreen is not empty and y + h > item 4 of tScreen and item 2 of tBy - 2 - h >= item 2 of tScreen + tStrip then put item 2 of tBy - 2 - h into y
   end if
   if tScreen is not empty then
     put max(item 1 of tScreen, min(x, item 3 of tScreen - w)) into x
-    put max(item 2 of tScreen, min(y, item 4 of tScreen - h)) into y
+    put max(item 2 of tScreen + tStrip, min(y, item 4 of tScreen - h)) into y
   end if
   set the rect of tStack to round(x), round(y), round(x) + w, round(y) + h
 end xtPlaceMenu

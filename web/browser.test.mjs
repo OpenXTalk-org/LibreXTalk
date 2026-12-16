@@ -2207,7 +2207,7 @@ put "set up"`);
   await shown();
   // Below the button, with room for the strip it is torn off by.
   assert.equal(await page.eval(`${told("Picks")}.kind`), "menu");
-  assert.equal(await page.eval(`${told("Picks")}.content`), "110,142,80,70");
+  assert.equal(await page.eval(`${told("Picks")}.content`), "110,152,80,70");
   await page.eval(`press("Picks", '[data-name="One"]')`);
   await waitForMessage(page, "picked One");
   await page.waitFor(`${count} === 1`, { what: "the menu to close" });
@@ -2221,7 +2221,7 @@ put "set up"`);
   await shown();
   await page.eval(`press("Picks", ".xt-titlebar", 200, 50)`);
   await page.waitFor(`${told("Picks")}.kind === "palette"`, { what: "the palette" });
-  assert.equal(await page.eval(`${told("Picks")}.content`), "310,202,80,60");
+  assert.equal(await page.eval(`${told("Picks")}.content`), "310,212,80,60");
   await page.eval(`press("Picks", '[data-name="One"]')`);
   await page.waitFor(`window.xtUi.puts.filter((p) => p === "picked One").length === 2`, { what: "the palette's choice" });
 });
