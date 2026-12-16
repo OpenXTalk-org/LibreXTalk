@@ -113,3 +113,22 @@ Arrived at 100,10
 ```
 
 The Tour's Motion card does the same with a ball that follows a path, and a button to stop it.
+
+## Hearing about changes
+
+A palette often shows something about another stack: which brush is chosen, or which object is selected. It needn't keep asking. It [subscribes](../dictionary/subscribe.command.md) to a topic, and whatever makes the change [publishes](../dictionary/publish.command.md) it, without knowing who listens:
+
+```xtalk
+create stack "Status"
+set the script of this stack to "on showBrush pTopic, pBrush; put pTopic && pBrush; end showBrush"
+palette stack "Status"
+subscribe stack "Status" to "brush" with message "showBrush"
+publish "brush" with "Round"
+publish "brush" with "Square"
+```
+
+```output
+brush Square
+```
+
+The palette is told once, when your script has finished, so however much the script changes, the palette is drawn again only once. The engine publishes some topics itself, such as `selection` and `stacks`.

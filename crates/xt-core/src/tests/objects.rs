@@ -3315,16 +3315,27 @@ put the rect of button "B" of stack "S" && the rect of field "F" of stack "S"
 put "id" & tab & "5" into line 2 of field "Props" of stack "Inspector"
 xtInspectorCell 2, 2
 put line 2 of field "Props" of stack "Inspector"
-select empty
-put the number of lines of field "Props" of stack "Inspector"
-choose browse tool
+on later
+  put line 3 of field "Props" of stack "Inspector"
+  select empty
+  send "last" to this card in 1 tick
+end later
+on last
+  put the number of lines of field "Props" of stack "Inspector"
+end last
+set the rect of button "B" of stack "S" to 1, 2, 30, 40
+set the rect of field "F" of stack "S" to 1, 2, 30, 40
+send "later" to this card in 1 tick
 "#);
     assert_eq!(out[0], "name\ttext\tsettable id\tinteger\treadonly");
     assert_eq!(out[2], "Inspector: 2 objects");
     assert_eq!(out[3], "name\t(mixed) false");
     assert_eq!(out[4], "10,10,90,40 10,10,90,40");
     assert_eq!(out[5], "id\t(mixed)");
-    assert_eq!(out[6], "0");
+    // Told once the script is over, of a property and of the selection
+    // (PUB-1): it doesn't ask.
+    assert_eq!(out[6], "rect\t1,2,30,40");
+    assert_eq!(out[7], "0");
 }
 
 // ----- standard properties not built yet warn (WRN-2, FN-5) -------------------

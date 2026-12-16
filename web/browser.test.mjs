@@ -1306,6 +1306,9 @@ put "set up"`);
   await page.key("Enter");
   await page.waitFor(`document.querySelector(${JSON.stringify(cell)})?.textContent === "30,40,90,70"`, { what: "the rect set on both" });
   await page.key("Escape");
+  // PUB-1: it hears of what the person does to them on the card, too.
+  await page.drag('[data-name="F"]', 50, 20);
+  await page.waitFor(`document.querySelector(${JSON.stringify(cell)})?.textContent === "80,60,140,90"`, { what: "the rect after the drag" });
 });
 
 test("the Script Editor: typing, Apply, tabs, and the window's title", { skip }, async () => {

@@ -900,6 +900,18 @@ pub enum StmtKind {
     DeleteVar(Target),
     /// `modal stack "x"`, `palette stack "x"`, `go stack "x" as modeless`:
     /// give a stack a mode and open it (WIN-2).
+    /// `subscribe [<object>] to <topics> with message <name>` (PUB-1), or
+    /// with no message, `unsubscribe [<object>] from <topics>`.
+    Subscribe {
+        who: ObjSpec,
+        topics: Expr,
+        message: Option<Expr>,
+    },
+    /// `publish <topic> with <value>` (PUB-3).
+    Publish {
+        topic: Expr,
+        value: Expr,
+    },
     StackMode {
         target: ObjSpec,
         mode: String,

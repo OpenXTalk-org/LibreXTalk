@@ -89,4 +89,3 @@ It is written in the same dialect we import, as ordinary stacks, so running it i
 First step, before copying anything: import `mctools.mc` whole.
 Today the importer stops partway through version 4.0 (2026-12-04: several backgrounds on a card, and bytes left unread).
 
-**Keeping IDE stacks up to date** by publish and subscribe, in place of polling or handlers that name each palette: proposal in `docs/design/ide-updates.md` (maintainer asked for it 2026-12-16).
