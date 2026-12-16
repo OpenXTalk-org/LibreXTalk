@@ -1158,3 +1158,200 @@ put the number of controls of card 1 of stack "Front" && the number of controls 
 "#);
     assert_eq!(out, ["2", "Back", "1 1"]);
 }
+
+// ----- the Script Editor (IDE-6) ----------------------------------------------
+
+const GO_BUTTON: &str = r#"
+create button "Go"
+set the script of button "Go" to "on mouseUp" & return & "beep" & return & "end mouseUp"
+"#;
+
+#[test]
+fn edit_the_script_of_opens_it_in_a_tab() {
+    let out = run(&format!(
+        "{GO_BUTTON}
+edit the script of button \"Go\"
+put field \"Script\" of stack \"Script Editor\"
+edit script of this card
+put the text of button \"Tabs\" of stack \"Script Editor\"
+put the menuHistory of button \"Tabs\" of stack \"Script Editor\"
+-- Opened again, its tab is shown, not a second one.
+edit the script of button \"Go\"
+put the menuHistory of button \"Tabs\" of stack \"Script Editor\"
+put the number of lines of the cObjects of stack \"Script Editor\"
+-- The script that asked goes on with its own stack.
+put the short name of button \"Go\""
+    ));
+    assert_eq!(
+        out,
+        [
+            "on mouseUp\nbeep\nend mouseUp",
+            "button \"Go\"\ncard id 2",
+            "2",
+            "1",
+            "2",
+            "Go"
+        ]
+    );
+}
+
+#[test]
+fn apply_keeps_the_old_script_until_the_new_one_compiles() {
+    let out = run(&format!(
+        "{GO_BUTTON}
+edit the script of button \"Go\"
+put \"on mouseUp\" & return & \"put (1\" & return & \"end mouseUp\" into field \"Script\" of stack \"Script Editor\"
+xtEditorApply
+put field \"Status\" of stack \"Script Editor\"
+put the script of button \"Go\"
+put \"on mouseUp\" & return & \"put 2\" & return & \"end mouseUp\" into field \"Script\" of stack \"Script Editor\"
+xtEditorApply
+put field \"Status\" of stack \"Script Editor\"
+put the script of button \"Go\""
+    ));
+    assert_eq!(out.len(), 4, "{out:?}");
+    assert!(out[0].contains("(script line 2)"), "{}", out[0]);
+    assert_eq!(out[1], "on mouseUp\nbeep\nend mouseUp");
+    assert_eq!(out[2], "Applied.");
+    assert_eq!(out[3], "on mouseUp\nput 2\nend mouseUp");
+}
+
+#[test]
+fn switching_tabs_keeps_each_scripts_edits() {
+    let out = run(&format!(
+        "{GO_BUTTON}
+edit the script of button \"Go\"
+put \"-- edited\" into field \"Script\" of stack \"Script Editor\"
+edit the script of this card
+set the menuHistory of button \"Tabs\" of stack \"Script Editor\" to 1
+put field \"Script\" of stack \"Script Editor\"
+put the script of button \"Go\" is \"-- edited\""
+    ));
+    assert_eq!(out, ["-- edited", "false"]);
+}
+
+#[test]
+fn closing_a_changed_tab_asks_first() {
+    let mut interp = Interpreter::new();
+    // Buttons: Cancel (0), Don't Apply (1), Apply (2).
+    let mut host = Capture {
+        answers: vec![0, 2],
+        ..Capture::default()
+    };
+    interp
+        .run_source(
+            &format!(
+                "{GO_BUTTON}
+edit the script of button \"Go\"
+put \"on mouseUp\" & return & \"put 3\" & return & \"end mouseUp\" into field \"Script\" of stack \"Script Editor\"
+xtEditorClose
+put the number of lines of the cObjects of stack \"Script Editor\"
+xtEditorClose
+put the script of button \"Go\"
+put the cObjects of stack \"Script Editor\" is empty"
+            ),
+            &mut host,
+        )
+        .unwrap();
+    assert_eq!(host.out, ["1", "on mouseUp\nput 3\nend mouseUp", "true"]);
+    assert_eq!(host.prompts.len(), 2, "{:?}", host.prompts);
+    assert!(
+        host.prompts[0].contains("button \"Go\""),
+        "{}",
+        host.prompts[0]
+    );
+}
+
+#[test]
+fn closing_the_window_with_changes_asks_and_cancel_keeps_it_open() {
+    let mut interp = Interpreter::new();
+    let mut host = Capture {
+        answers: vec![0],
+        ..Capture::default()
+    };
+    interp
+        .run_source(
+            &format!(
+                "{GO_BUTTON}
+edit the script of button \"Go\"
+put \"-- changed\" into field \"Script\" of stack \"Script Editor\"
+put the long id of stack \"Script Editor\" into tEditor
+put tEditor"
+            ),
+            &mut host,
+        )
+        .unwrap();
+    let editor = host.out.pop().unwrap();
+    interp.close_stack(&editor).unwrap();
+    interp.run(&mut host).unwrap();
+    interp
+        .run_source(
+            "put \"Script Editor\" is among the lines of the openStacks",
+            &mut host,
+        )
+        .unwrap();
+    assert_eq!(host.out, ["true"]);
+    assert!(
+        host.prompts[0].contains("1 script has changes"),
+        "{:?}",
+        host.prompts
+    );
+}
+
+#[test]
+fn scripts_use_the_script_text_font_and_size() {
+    // IDE-7: the global ones, a stack's own first, and open editors follow.
+    let out = run(&format!(
+        "{GO_BUTTON}
+put the scriptTextFont && the scriptTextSize
+edit the script of button \"Go\"
+put the long id of field \"Script\" of stack \"Script Editor\" into f
+put the textFont of f && the textSize of f
+set the scriptTextFont to \"Courier\"
+set the scriptTextSize to 15
+put the textFont of f && the textSize of f
+set the scriptTextSize of stack \"Script Editor\" to 20
+set the scriptTextSize to 10
+put the textFont of f && the textSize of f
+set the scriptTextSize of stack \"Script Editor\" to empty
+put the textSize of f
+show message box
+put the textSize of field \"Script\" of stack \"Message Box\""
+    ));
+    assert_eq!(
+        out,
+        [
+            "Menlo 12",
+            "Menlo 12",
+            "Courier 15",
+            "Courier 20",
+            "10",
+            "10"
+        ]
+    );
+    let e = run_err("set the scriptTextSize to \"big\"");
+    assert!(e.message.contains("a number above 0"), "{}", e.message);
+}
+
+#[test]
+fn the_script_editors_controls_follow_its_window() {
+    let out = run(&format!(
+        "{GO_BUTTON}
+edit the script of button \"Go\"
+put the label of stack \"Script Editor\"
+set the rect of stack \"Script Editor\" to 100,100,900,700
+repeat for each item tName in \"Apply,Close Tab\"
+  put the rect of button tName of stack \"Script Editor\"
+end repeat
+put the rect of field \"Script\" of stack \"Script Editor\""
+    ));
+    assert_eq!(
+        out,
+        [
+            "Script of button \"Go\"",
+            "716,570,796,594",
+            "630,570,710,594",
+            "4,30,796,566"
+        ]
+    );
+}

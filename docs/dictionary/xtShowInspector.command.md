@@ -35,7 +35,7 @@ create button "One"
 choose pointer tool
 select button "One"
 xtShowInspector
-put the title of stack "Inspector"
+put the label of stack "Inspector"
 choose browse tool
 ```
 

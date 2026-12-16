@@ -1308,6 +1308,53 @@ put "set up"`);
   await page.key("Escape");
 });
 
+test("the Script Editor: typing, Apply, tabs, and the window's title", { skip }, async () => {
+  // IDE-6, IDE-7.
+  const page = await pageWith(`create button "Go"
+set the script of button "Go" to "-- old"
+edit the script of button "Go"
+edit the script of this card
+put "set up"`);
+  await waitForMessage(page, "set up");
+  const field = `document.querySelector('[data-name="Script"]')`;
+  const tab = (n) => `document.querySelectorAll('[data-name="Tabs"] .xt-tab')[${n}]`;
+  await page.waitFor(`${tab(1)}?.getAttribute("aria-selected") === "true"`, { what: "two tabs, the card's shown" });
+  await page.click({ selector: '[data-name="Tabs"] .xt-tab', text: 'button "Go"' });
+  const text = `(${field}.value ?? ${field}.innerText)`;
+  await page.waitFor(`${text}.includes("-- old")`, { what: "the button's script" });
+  assert.match(await page.eval(`getComputedStyle(${field}).fontFamily`), /Menlo|mono/i);
+  await page.click('[data-name="Script"]');
+  await page.eval(`document.execCommand("selectAll")`);
+  await page.type("on mouseUp");
+  await page.click('[data-name="Apply"]');
+  const status = `document.querySelector('[data-name="Status"]').textContent + (document.querySelector('[data-name="Status"]').value ?? "")`;
+  await page.waitFor(`(${status}).includes("The script has an error")`, { what: "the error" });
+  await page.click('[data-name="Script"]');
+  await page.eval(`document.execCommand("selectAll")`);
+  await page.type("-- new");
+  await page.click('[data-name="Apply"]');
+  await page.waitFor(`(${status}).includes("Applied.")`, { what: "the script applied" });
+  const titles = await page.eval(`[...document.querySelectorAll(".xt-title")].map((t) => t.textContent)`);
+  assert.ok(titles.includes('Script of button "Go"'), titles.join());
+  if (process.env.XT_SHOT) {
+    const { data } = await page.send("Page.captureScreenshot", { format: "png" });
+    writeFileSync(process.env.XT_SHOT, Buffer.from(data, "base64"));
+  }
+});
+
+test("the IDE keeps the scriptTextFont and scriptTextSize in its page", { skip }, async () => {
+  // IDE-7.
+  const page = await pageWith(`set the scriptTextFont to "It's Mono"
+set the scriptTextSize to 17
+xtKeepScriptText
+set the scriptTextFont to "Courier"
+set the scriptTextSize to 9
+xtReadScriptText
+put the scriptTextFont && the scriptTextSize`);
+  await waitForMessage(page, "It's Mono 17");
+  await page.eval(`localStorage.removeItem("xtScriptText")`);
+});
+
 test("the page measures the room a control's text needs", { skip }, async () => {
   // MSR-1: what is drawn decides, so a longer text needs more.
   const page = await pageWith(`create button "B"

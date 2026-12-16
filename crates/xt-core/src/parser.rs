@@ -1875,6 +1875,32 @@ impl Parser {
                     menu,
                 }))
             }
+            // `edit [the] script of <object>` (IDE-6, HyperCard 1.0 and
+            // OpenXTalk): opens the object's script in the Script Editor,
+            // the IDE library's `xtEditScript`, which can be overridden. A
+            // handler of a script's own named `edit` is still called when
+            // `script of` doesn't follow.
+            "edit"
+                if self.is_word_at(1, "script") && self.is_word_at(2, "of")
+                    || self.is_word_at(1, "the")
+                        && self.is_word_at(2, "script")
+                        && self.is_word_at(3, "of") =>
+            {
+                self.pos += if self.is_word_at(1, "the") { 4 } else { 3 };
+                // An object, or a value holding a reference to one (`edit
+                // the script of tObj`): xtEditScript takes its long id.
+                let target = match self.try_parse_object()? {
+                    Some(spec) => Expr::Prop {
+                        name: "long id".to_string(),
+                        of: spec,
+                    },
+                    None => self.parse_expr()?,
+                };
+                Ok(StmtKind::Call {
+                    name: "xtEditScript".to_string(),
+                    args: vec![target],
+                })
+            }
             // `doMenu "Copy"`, `doMenu "Copy", "Edit"` (MNU-9)
             "domenu" if !self.is_line_end_at(1) => {
                 self.pos += 1;
@@ -6194,6 +6220,14 @@ impl Parser {
             let of = self.parse_object_operand()?;
             return Ok(Expr::Prop { name, of });
         }
+        // `the scriptTextFont of <stack>` (IDE-7): the stack's own; without
+        // `of`, the global one.
+        if matches!(name.as_str(), "scripttextfont" | "scripttextsize") && self.is_word_at(1, "of")
+        {
+            self.pos += 2;
+            let of = self.parse_object_operand()?;
+            return Ok(Expr::Prop { name, of });
+        }
         // `the message box`, `the msg` (MSG-1).
         if let Some(len) = self.message_box_at(0, true) {
             self.pos += len;
@@ -6238,6 +6272,8 @@ impl Parser {
                 | "colornames"
                 | "twelvehourtime"
                 | "idlerate"
+                | "scripttextfont"
+                | "scripttextsize"
                 | "idleticks"
                 | "numberformat"
                 | "casesensitive"

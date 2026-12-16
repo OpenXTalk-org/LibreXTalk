@@ -1516,6 +1516,23 @@ put the label of button "Size"
     assert_eq!(run(script), vec!["picked Large", "Large"]);
 }
 
+#[test]
+fn with_messages_locked_setting_the_menu_history_sends_no_menu_pick() {
+    // MNU-12: as in LiveCode and OpenXTalk, to show a choice without acting.
+    let script = r#"
+create button "Size"
+set the style of button "Size" to "menu"
+set the menuMode of button "Size" to "option"
+set the text of button "Size" to "Small" & return & "Large"
+set the script of button "Size" to "on menuPick p; put picked && p; end menuPick"
+lock messages
+set the menuHistory of button "Size" to 2
+unlock messages
+put the label of button "Size"
+"#;
+    assert_eq!(run(script), vec!["Large"]);
+}
+
 // ----- events from a backend: arguments, passing, the pointer (EVT-1, EVT-2) ---
 
 #[test]

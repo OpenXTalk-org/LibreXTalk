@@ -318,7 +318,7 @@ globalThis.xtShowConsole = () => {
 // IDE-4: before the IDE ends, a warning of the person's stacks with
 // changes not saved (`the xtChanged`), unless File > Warn About Unsaved
 // Stacks is off. The IDE's own stacks don't count.
-const IDE_STACKS = new Set(["Tour", "Tools", "Menubar", "Message Box", "Dictionary", "Inspector"]);
+const IDE_STACKS = new Set(["Tour", "Tools", "Menubar", "Message Box", "Dictionary", "Inspector", "Script Editor"]);
 const WARN_KEY = "xtWarnAboutUnsaved";
 function warnsAboutUnsaved() {
   try {
@@ -347,6 +347,16 @@ globalThis.xtWarnAboutUnsaved = (on) => {
     }
   }
   return String(warnsAboutUnsaved());
+};
+/** The scriptTextFont and scriptTextSize the IDE keeps (IDE-7), in base 64
+ * as the IDE's xtPageScriptText sends them; given some, it keeps it first. */
+globalThis.xtScriptText = (coded) => {
+  try {
+    if (coded) localStorage.setItem("xtScriptText", coded);
+    return localStorage.getItem("xtScriptText") ?? "";
+  } catch {
+    return ""; // Storage refused (a private window): nothing is kept.
+  }
 };
 // SHL-2: File > Allow Shell Commands, only in the native app. Turning it
 // on, the app asks in the system's own dialog; then the engine is told.
