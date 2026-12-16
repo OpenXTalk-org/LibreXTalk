@@ -3560,6 +3560,8 @@ export function popupMenu(docs, { ref, menu, card, x, y }, events) {
     at = { doc: cardEl.ownerDocument, x: r.left + (x - sx) * z, y: r.top + (y - sy) * z };
   }
   const doc = at?.doc.defaultView ? at.doc : (cardEl?.ownerDocument ?? docs[0]);
+  // The system's own menu, where the app has them (MNU-32).
+  if (events.systemPopup?.(doc, at?.x ?? 0, at?.y ?? 0, ref, menuItems(menu))) return;
   openMenu(doc, cardEl?.ownerDocument === doc ? cardEl : doc.body, menuTree(menuItems(menu)), (path) => events.pick(ref, path), false, at ?? { x: 0, y: 0 });
 }
 

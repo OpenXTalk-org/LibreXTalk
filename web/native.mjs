@@ -33,7 +33,7 @@ export class NativeApp {
   #shown = "";
   #media = new Map();
 
-  constructor({ key, menus, alerts = false, windows = false, shell = false }, page) {
+  constructor({ key, menus, alerts = false, windows = false, popups = false, shell = false }, page) {
     this.#key = key;
     this.#page = page;
     /** Where the system shows menus: "screen", "window", or "" (it doesn't). */
@@ -46,6 +46,8 @@ export class NativeApp {
      * the page moves them itself.
      */
     this.windows = windows === true;
+    /** Whether the system opens context menus and popups (MNU-32). */
+    this.popups = popups === true;
     // SHL-2: whether the app runs shell commands; it checks each one too.
     this.shellAllowed = shell === true;
     /** Called when the person moved or resized a stack's window, with the
@@ -196,6 +198,13 @@ export class NativeApp {
       this.#media.set(path, url);
     }
     return this.#media.get(path);
+  }
+
+  /** Open a menu at a point of a window's content (MNU-32): the page's
+   *  number for a stack's window, or undefined for the app's own. A choice
+   *  comes as one from the menu bar does (`onMenu`). */
+  popupMenu(seq, x, y, ref, items) {
+    this.#send({ op: "popupMenu", seq, x, y, menus: [{ ref, title: "", enabled: true, items }] });
   }
 
   /** Show the menus for this view, if they changed. */

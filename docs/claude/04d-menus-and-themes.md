@@ -34,6 +34,10 @@ Menu messages are kept per item in the button's `menuMessages` custom property, 
   The menus of the system's own menu bar can't be torn off: macOS no longer offers it.
   Only a stack menu opened by a button or a script can have the strip, and only if its stack asks for it; the menus of any menubar are lists of text and can't be torn off, on every platform, so a stack works the same everywhere (maintainer, 2026-12-16).
 **Which button opened it (MNU-31, maintainer, 2026-12-16):** `the menuButton` (`the menuObject`) is the name of the button that opened the last stack menu, set before that menu's opening messages.
+**The system's own context menus (MNU-32, maintainer, 2026-12-16):** in the Mac app, the objects' menu and `popup button` open as an `NSMenu` (`popups` in `xtNativeApp`, op `popupMenu`, `MenuBar::popup`), which may reach past the stack's window and scrolls when it is longer than the screen; drawn in a small stack's window, the menu was cut to that window.
+  A choice comes back as one from the menu bar does.
+  `muda` opens a menu only through an `unsafe` call, so the menu is made in a menu bar, taken out with AppKit's safe calls, and the old bar put back.
+  Elsewhere, and for the menus of popup, pulldown, and option buttons everywhere, the page still draws them, scrolling within the window (MNU-27).
 **Sliders (SLD-1, SLD-2, maintainer, 2026-12-16):** drawn as today's systems draw theirs, a thin track filled to a round thumb, in the accent color (the theme's focusColor) unless the slider sets a `hiliteColor`.
   Dragging sends `scrollbarDrag` with the value as it moves, one at a time, only if something hears it; the page follows the pointer itself, so a redraw during the drag doesn't end it.
   In the Mac app the items named Cut, Copy, Paste, Clear (or Delete), and Select All in a stack's Edit menu are AppKit's own (muda's predefined items): the system does them in whatever has the keyboard focus, a field in any window included, with the standard keys, and the stack doesn't hear them; the app's own fallback Edit menu has them too.

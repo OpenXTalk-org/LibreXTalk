@@ -333,6 +333,15 @@ pub fn seq_of(children: &Children, id: WindowId) -> Option<u64> {
     children.iter().find(|c| c.window.id() == id)?.seq
 }
 
+/// The top left corner of a window's content on the screen (MNU-32).
+pub fn corner(children: &Children, seq: u64) -> Option<[f64; 2]> {
+    let children = children.borrow();
+    let child = children.iter().find(|c| c.seq == Some(seq))?;
+    let at = child.window.inner_position().ok()?;
+    let at = at.to_logical::<f64>(child.window.scale_factor());
+    Some([at.x, at.y])
+}
+
 /// Where a window's content is now, after the person moved or resized it:
 /// remembered, so it isn't sent back, and given as "left,top,width,height".
 pub fn moved(children: &Children, id: WindowId) -> Option<String> {

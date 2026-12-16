@@ -22,7 +22,7 @@ use xt_core::Value;
 use crate::json::{field, js_array, js_string, list};
 use crate::toolkit::{
     Alert, Dialog, DialogKind, Events, Page, Placed, StackWindow, Toolkit, WindowKind, ALERTS,
-    MENUS, WINDOWS,
+    MENUS, POPUPS, WINDOWS,
 };
 use crate::{files, fonts, menu, settings};
 
@@ -42,7 +42,7 @@ pub fn give_key(page: &str, key: &str, shell: bool) -> String {
     // SHL-2: whether shell commands start allowed, for the page to tell
     // its engine; the app still checks every one.
     let script = format!(
-        "<head><script>window.xtNativeApp={{key:\"{key}\",menus:\"{MENUS}\",alerts:{ALERTS},windows:{WINDOWS},shell:{shell}}};</script>"
+        "<head><script>window.xtNativeApp={{key:\"{key}\",menus:\"{MENUS}\",alerts:{ALERTS},windows:{WINDOWS},popups:{POPUPS},shell:{shell}}};</script>"
     );
     page.replacen("<head>", &script, 1)
 }
@@ -219,6 +219,13 @@ impl App {
             "menubar" => {
                 let menus = list(request.as_array().and_then(|a| a.get("menus")));
                 toolkit.show_menus(&menu::read(&menus));
+            }
+            "popupMenu" => {
+                let menus = list(request.as_array().and_then(|a| a.get("menus")));
+                let at = ["x", "y"].map(|n| field(&request, n).parse().unwrap_or(0.0));
+                if let Some(menu) = menu::read(&menus).first() {
+                    toolkit.popup_menu(menu, field(&request, "seq").parse().ok(), at);
+                }
             }
             "stackWindow" => {
                 if let Some(window) = read_stack_window(&request) {
@@ -409,6 +416,10 @@ mod tests {
         fn show_menus(&mut self, menus: &[menu::Menu]) {
             self.0.push(format!("menus {}", menus.len()));
         }
+        fn popup_menu(&mut self, menu: &menu::Menu, window: Option<u64>, at: [f64; 2]) {
+            let n = menu.items.len();
+            self.0.push(format!("popup {n} in {window:?} at {at:?}"));
+        }
         fn show_dialog(&mut self, dialog: Dialog, chosen: Chosen) {
             self.0.push(format!("dialog {:?}", dialog.kind));
             chosen(Some(vec!["/a".into(), "/b".into()]));
@@ -505,6 +516,11 @@ mod tests {
     fn menus_and_unknown_requests() {
         let menus = r#"{"key":"k","op":"menubar","menus":[{"title":"File","items":[]}]}"#;
         assert_eq!(send(menus).0, ["menus 1"]);
+        // MNU-32: a menu opened in a stack's window, or the engine's own.
+        let popup = r#"{"key":"k","op":"popupMenu","seq":2,"x":10.5,"y":20,"menus":[{"ref":"b","title":"","items":[{"label":"One","line":1}]}]}"#;
+        assert_eq!(send(popup).0, ["popup 1 in Some(2) at [10.5, 20.0]"]);
+        let own = popup.replace("\"seq\":2,", "");
+        assert_eq!(send(&own).0, ["popup 1 in None at [10.5, 20.0]"]);
         let (_, scripts) = send(r#"{"key":"k","id":4,"op":"explode"}"#);
         assert!(scripts[0].contains("reply(4,{ok:false"));
     }
