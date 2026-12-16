@@ -21,7 +21,7 @@ set the cantModify of <stack> to <true or false>
 
 ## Description
 
-False at first. The pointer tool then uses the stack, as the browse tool does. Scripts can still change it.
+False at first. The pointer tool then uses the stack, as the browse tool does. So do the tools that draw controls and paint. Scripts can still change it. The IDE's own windows, such as the Script Editor, have it true, so they can be used while you edit your stack; set it to false to change one of them by hand.
 
 ## Examples
 

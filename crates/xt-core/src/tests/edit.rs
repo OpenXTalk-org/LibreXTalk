@@ -1568,3 +1568,46 @@ select char a + 2 of field \"F\"
 put the selectedText");
     assert_eq!(out, ["bc", "d"]);
 }
+
+#[test]
+fn the_ides_own_windows_stay_in_browse_with_the_pointer_tool() {
+    // IDE-14: nothing in the Script Editor can be selected, moved, or
+    // deleted by hand, and its messages still reach it.
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    interp
+        .run_source(
+            &format!(
+                "{GO_BUTTON}
+choose pointer tool
+select button \"Go\"
+edit the script of button \"Go\"
+xtEditSnippets
+go stack \"Script Editor\"
+put the id of this card && the id of this stack && the rect of button \"Apply\""
+            ),
+            &mut host,
+        )
+        .unwrap();
+    let said = host.out.remove(0);
+    let ids: Vec<&str> = said.split(' ').collect();
+    let card = format!("card id {} of stack id {}", ids[0], ids[1]);
+    let at: Vec<f64> = ids[2].split(',').map(|n| n.parse().unwrap()).collect();
+    let hit = interp
+        .edit_event(&card, press(at[0] + 2.0, at[1] + 2.0), false)
+        .unwrap();
+    assert!(!hit);
+    interp.send_event(&card, "deleteKey").unwrap();
+    interp.run_to_end(&mut host).unwrap();
+    // The button is still selected in its own stack, and left alone.
+    let check = "xtEditMenu \"Clear\"
+xtEditMenu \"Cut\"
+xtEditMenu \"Duplicate\"
+put the selectedObject && there is a button \"Apply\" && the number of buttons of card 1 of stack \"Untitled\"
+put the cantModify of stack \"Script Editor\" && the cantModify of stack \"My Snippets\"";
+    interp.run_source(check, &mut host).unwrap();
+    assert_eq!(host.out, ["button id 3 of stack id 1 true 1", "true true"]);
+    let view = crate::json::to_json(&interp.view().unwrap(), crate::json::Layout::Minified, None);
+    // Only the stack being made is in edit mode.
+    assert_eq!(view.matches("\"editing\":").count(), 1, "{view}");
+}

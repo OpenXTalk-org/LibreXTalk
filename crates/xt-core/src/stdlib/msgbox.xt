@@ -62,6 +62,7 @@ on messageBoxMake
   if the openStacks is not empty then put the long id of this stack into tWas
   lock messages
   create stack "Message Box"
+  set the cantModify of this stack to true
   -- A strip along the bottom of the screen, as HyperCard's message box
   -- was, so it covers as little of the card as it can.
   put xtScreenArea() into tScreen
