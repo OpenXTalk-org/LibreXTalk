@@ -393,6 +393,25 @@ set the rect of button "Pop" to "20,80,220,140"
   assert.ok(Math.abs(list.top - (pop.top + pop.height / 2)) < 3);
 });
 
+test("submenus open beside their items, and a choice gives its path", { skip }, async () => {
+  const page = await pageWith(`create button "B"
+set the style of button "B" to "menu"
+set the menuMode of button "B" to "option"
+set the text of button "B" to "One" & return & "More" & return & tab & "Two" & return & tab & "Deep" & return & tab & tab & "Three"
+set the script of button "B" to "on menuPick w; put w; end menuPick"
+set the rect of button "B" to "20,20,140,44"`);
+  await page.click('[data-name="B"]');
+  const menus = `document.querySelectorAll(".xt-menu").length`;
+  for (const [item, open] of [["More", 2], ["Deep", 3]]) {
+    const at = JSON.parse(await page.eval(`JSON.stringify((({ left, top, width, height }) => [left + width / 2, top + height / 2])([...document.querySelectorAll(".xt-menu-item")].find((i) => i.textContent.includes("${item}")).getBoundingClientRect()))`));
+    await page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: at[0], y: at[1] });
+    await page.waitFor(`${menus} === ${open}`, { what: `${item}'s submenu` });
+  }
+  await page.click({ selector: ".xt-menu-item", text: "Three" });
+  await waitForMessage(page, "More|Deep|Three");
+  assert.equal(await page.eval(menus), 0);
+});
+
 test("a menu with more items than it shows has arrows that scroll it", { skip }, async () => {
   // MNU-33, BTN-13.
   const page = await pageWith(`create button "Many"
@@ -2109,7 +2128,7 @@ go stack "Main"
 create button "Size"
 set the style of button "Size" to "menu"
 set the menuMode of button "Size" to "option"
-set the text of button "Size" to "Small" & return & "Large"
+set the text of button "Size" to "Small" & return & "Large" & return & "More" & return & tab & "Huge"
 set the rect of button "Size" to "20,20,140,44"
 put "set up"`);
   const file = fileURLToPath(url.replace(/#.*/, ""));
@@ -2135,9 +2154,13 @@ put "set up"`);
   const asked = `sent.find((m) => m.op === "popupMenu")`;
   await page.waitFor(asked, { what: "the app to be asked for the menu" });
   const { x, y, menus } = await page.eval(asked);
-  assert.deepEqual([x, y, menus[0].items.map((i) => i.label)], [20, 46, ["Small", "Large"]]);
+  assert.deepEqual([x, y, menus[0].items.map((i) => i.label)], [20, 46, ["Small", "Large", "More", "Huge"]]);
+  assert.deepEqual(menus[0].items.map((i) => i.depth), [0, 0, 0, 1]);
   await page.eval(`xtNative.menu(${JSON.stringify(menus[0].ref)}, "2")`);
   await page.waitFor(`${button}.textContent.startsWith("Large")`, { what: "the choice as its label" });
+  // One in a submenu, by its line.
+  await page.eval(`xtNative.menu(${JSON.stringify(menus[0].ref)}, "4")`);
+  await page.waitFor(`${button}.textContent.startsWith("Huge")`, { what: "the submenu's choice" });
 });
 
 test("in a native app, a press and release in a stack's window send mouseUp, even when it was redrawn between", { skip }, async () => {
