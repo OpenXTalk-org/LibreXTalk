@@ -516,6 +516,9 @@ hide message box`);
   for (let i = 0; i < 12; i++) await page.key("ArrowUp");
   const clear = `(() => { const r = document.activeElement.getBoundingClientRect(); const a = document.querySelector(".xt-menu-more-up > div").getBoundingClientRect(); return document.activeElement.textContent.includes("Item 18") && r.top >= a.bottom - 1; })()`;
   await page.waitFor(clear, { what: "item 18, below the upper arrow" });
+  // The lower arrow is back under the mouse, which hasn't moved: it stays.
+  await new Promise((r) => setTimeout(r, 600));
+  assert.equal(await page.eval(clear), true, "scrolled away from the item chosen with the keys");
   await page.click({ selector: ".xt-menu-item", text: "Item 18" });
   await page.waitFor(`document.querySelector(".xt-button").textContent.startsWith("Item 18")`, { what: "the choice" });
 });

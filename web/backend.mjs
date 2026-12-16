@@ -3885,7 +3885,9 @@ function scrollArrows(list) {
       over = true;
       view.requestAnimationFrame((now) => scroll(now)(now));
     };
-    face.addEventListener("pointerenter", start);
+    // When the mouse moves, not when an arrow comes up under one that is
+    // still, as it does while the keys go through the menu.
+    face.addEventListener("pointermove", start);
     face.addEventListener("pointerdown", start);
     for (const name of ["pointerleave", "pointercancel"]) face.addEventListener(name, () => (over = false));
     return { el, stop: () => (over = false) };
