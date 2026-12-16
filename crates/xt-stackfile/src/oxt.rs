@@ -1372,7 +1372,7 @@ fn read_control(r: &mut Reader, cx: &mut Cx) -> Result<(PartNode, bool), XtError
             if !bit(f, 22) {
                 margins(r, &mut node, 4)?;
             }
-            text(r, cx)?; // menuName
+            let menu_name = text(r, cx)?;
             let menu = if bit(f, 23) { label_text(r, cx, wide)? } else { String::new() };
             r.u8()?; // family and menuButton
             let mode = r.u8()?;
@@ -1427,7 +1427,9 @@ fn read_control(r: &mut Reader, cx: &mut Cx) -> Result<(PartNode, bool), XtError
                 if name != "pulldown" {
                     set(&mut node, "menumode", name);
                 }
-                if matches!(mode, 1 | 8) && !menu.is_empty() {
+                // With items of its own, or with another button's menu
+                // (FN-6): its menuName is set then, and its items empty.
+                if matches!(mode, 1 | 8) && !(menu.is_empty() && menu_name.is_empty()) {
                     set(&mut node, "menuhistory", r.u16()?.to_string());
                 }
             } else if cx.version <= 2100 && mode == 8 {

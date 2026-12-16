@@ -106,6 +106,7 @@ MetaCard 2.4 (the MC IDE 4.1 help stack, `mchelp.mc`, 2026-12-09): a style run m
 
 - **Button styles**, flag bits 0-2: 1 roundRect, 3 checkbox, 4 radioButton, 5 menu, 7 rectangle; 0 is standard (border and opaque, bits 5 and 6), opaque (6 only), shadow (7), or transparent (neither 5 nor 6).
 - **Menu modes**, the byte after the menu text: 1 tabbed, 6 pulldown, 7 popup, 8 option, 9 cascade, 10 comboBox (0 for buttons that aren't menus). Option and tabbed menus with items store a `u16` menuHistory after it. (3c's "8 is tabbed" was a misreading: that stack's button was an option menu.)
+- **A menu from another button** (FN-6, 2026-12-17): an option or tabbed menu with no items of its own but a menu name also stores its `u16` menuHistory. The same in every such button seen, formats 2400 to 8100.
 - **Graphic styles**, bits 0-2: 0 rectangle, 1 roundRect (`u16` radius), 2 polygon (`u16` marker line size, markers, then `u16` arrow size and points), 3 curve and 6 line (`u16` arrow size, then points), 4 oval (start and arc angles), 5 regular (`u16` sides). Points are `u16` count and `i16` x, y pairs; they are kept as the graphic's `points`.
 - **Field scrollbars:** bit 23 is a field's vertical scrollbar and bit 22 its horizontal one; the field's own scrollbar records follow it, and no card points at them.
 - A group with controls inside, an embedded PNG, and a second card read as expected.
