@@ -1372,7 +1372,15 @@ fn read_control(r: &mut Reader, cx: &mut Cx) -> Result<(PartNode, bool), XtError
             if !bit(f, 22) {
                 margins(r, &mut node, 4)?;
             }
+            // The stack (or button) whose menu this one opens. Kept, though
+            // opening a stack as a menu isn't built yet.
             let menu_name = text(r, cx)?;
+            if !menu_name.is_empty() {
+                set(&mut node, "menuname", menu_name.clone());
+                cx.notes.push(format!(
+                    "A button opens the menu \"{menu_name}\" by its menuName, which libreXTalk keeps but can't open yet"
+                ));
+            }
             let menu = if bit(f, 23) { label_text(r, cx, wide)? } else { String::new() };
             r.u8()?; // family and menuButton
             let mode = r.u8()?;
@@ -1427,8 +1435,8 @@ fn read_control(r: &mut Reader, cx: &mut Cx) -> Result<(PartNode, bool), XtError
                 if name != "pulldown" {
                     set(&mut node, "menumode", name);
                 }
-                // With items of its own, or with another button's menu
-                // (FN-6): its menuName is set then, and its items empty.
+                // With items of its own, or with a menuName (FN-6): a menu
+                // made as a stack, so its own items are empty.
                 if matches!(mode, 1 | 8) && !(menu.is_empty() && menu_name.is_empty()) {
                     set(&mut node, "menuhistory", r.u16()?.to_string());
                 }

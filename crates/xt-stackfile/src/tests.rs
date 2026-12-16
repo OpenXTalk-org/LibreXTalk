@@ -1065,7 +1065,7 @@ fn an_older_format_stack_reads_8_bit_text_and_inline_properties() {
 }
 
 #[test]
-fn an_option_menu_with_another_buttons_menu_keeps_its_choice() {
+fn an_option_menu_that_opens_a_stack_keeps_its_choice_and_menu_name() {
     // FN-6: its own items are empty and its menuName is set. The choice
     // left unread put the rest one byte off, which ended the import early
     // without an error, losing the second button (and whole substacks).
@@ -1105,6 +1105,9 @@ fn an_option_menu_with_another_buttons_menu_keeps_its_choice() {
     };
     assert_eq!(history(0).as_deref(), Some("4"));
     assert_eq!(history(1), None);
+    let named = |(k, v): &(String, xt_core::Value)| k == "menuname" && v.text() == "Stack Menu";
+    assert!(card.children[0].props.iter().any(named));
+    assert!(stack.notes.iter().any(|n| n.contains("\"Stack Menu\"")));
     assert!(!stack.notes.iter().any(|n| n.contains("after the end")));
 }
 
