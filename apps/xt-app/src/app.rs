@@ -136,6 +136,7 @@ fn read_stack_window(request: &Value) -> Option<StackWindow> {
         "palette" => WindowKind::Palette,
         "modal" => WindowKind::Modal,
         "backdrop" => WindowKind::Backdrop,
+        "menu" => WindowKind::Menu,
         _ => WindowKind::Normal,
     };
     Some(StackWindow {

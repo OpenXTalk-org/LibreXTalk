@@ -16,7 +16,9 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use objc2::rc::Retained;
-use objc2_app_kit::{NSFloatingWindowLevel, NSModalPanelWindowLevel, NSNormalWindowLevel};
+use objc2_app_kit::{
+    NSFloatingWindowLevel, NSModalPanelWindowLevel, NSNormalWindowLevel, NSPopUpMenuWindowLevel,
+};
 use tao::dpi::{LogicalPosition, LogicalSize};
 use tao::event_loop::EventLoopWindowTarget;
 use tao::window::{Window, WindowBuilder, WindowId};
@@ -276,7 +278,9 @@ fn set_limits(child: &Child) {
 fn set_kind(child: &Child) {
     let ns = child.webview.ns_window();
     let backdrop = child.kind == WindowKind::Backdrop;
-    child.window.set_decorations(!backdrop);
+    child
+        .window
+        .set_decorations(!backdrop && child.kind != WindowKind::Menu);
     set_limits(child);
     ns.setHasShadow(!backdrop);
     ns.setMovable(!backdrop);
@@ -286,6 +290,7 @@ fn set_kind(child: &Child) {
         // program is, so it never covers that program's windows.
         WindowKind::Palette => (NSFloatingWindowLevel, true),
         WindowKind::Modal => (NSModalPanelWindowLevel, true),
+        WindowKind::Menu => (NSPopUpMenuWindowLevel, true),
         // Behind every other window; hidden while another program is in
         // front if the hideBackdrop says so (BDR-2).
         WindowKind::Backdrop => (NSNormalWindowLevel - 1, child.hides),

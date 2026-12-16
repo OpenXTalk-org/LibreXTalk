@@ -12,7 +12,7 @@ import { XtEngine } from "../crates/xt-wasm/js/xt.mjs";
 import { BrowserHost } from "./host.mjs";
 import { KEPT_FOLDERS } from "./library.mjs";
 import { canListFonts, detectFonts, listFonts, mayListFonts } from "./fonts.mjs";
-import { cssColor, describeWindows, findAccelButton, findShortcut, forgetScrolls, insertSnippet, renderScreen, measurePart, runInBrowserPart, renderMenubar, keyCode, keyMessage, keyUpMessages, QUIET_KEYS } from "./backend.mjs";
+import { cssColor, describeWindows, findAccelButton, findShortcut, forgetScrolls, insertSnippet, isMenuMode, closeStackMenus, renderScreen, measurePart, runInBrowserPart, renderMenubar, keyCode, keyMessage, keyUpMessages, QUIET_KEYS } from "./backend.mjs";
 import { NativeApp } from "./native.mjs";
 import { after } from "./timer.mjs";
 
@@ -185,6 +185,11 @@ export class Screen {
     this.view?.addEventListener?.("contextmenu", noWebMenu);
     this.queue = Promise.resolve();
     this.timer = null;
+    // The stacks shown as menus in system windows of their own, and when
+    // they last closed for losing the focus (MNU-28).
+    this.openMenus = [];
+    this.menusLeft = -Infinity;
+    if (this.canOpenWindows) this.#menusTakePress(document);
     // The view last drawn: when an event changes nothing visible, the
     // screen isn't rebuilt, so focus and a click in progress are kept.
     this.drawn = "";
@@ -364,6 +369,7 @@ export class Screen {
     // The app makes the windows and sets them (STA-17), or the page moves them.
     const owned = !!this.native?.windows;
     const shown = describeWindows(view).filter((w) => w.ref !== this.nativeStack && !w.iconic);
+    this.openMenus = shown.filter((w) => isMenuMode(w.mode));
     const front = shown.find((w) => w.top);
     const seen = new Set();
     for (const w of shown) {
@@ -399,7 +405,8 @@ export class Screen {
       const rect = `${drawn.box.left},${drawn.box.top},${drawn.box.width},${drawn.box.height}`;
       if (owned) {
         sys.rect = rect;
-        const kind = w.mode === "palette" || w.mode === "modal" ? w.mode : "normal";
+        // A menu has no title bar and is above the others (MNU-28).
+        const kind = isMenuMode(w.mode) ? "menu" : w.mode === "palette" || w.mode === "modal" ? w.mode : "normal";
         // How the person may resize it (WIN-20): the system stops the drag
         // at the stack's limits. They are the card's; a menubar drawn in
         // the window adds to its height.
@@ -432,7 +439,9 @@ export class Screen {
       // have the same title bar as its own (`place.frame`); a browser's are
       // what its outer size has past its inner one.
       let real = [0, 0, 0, 0];
-      if (owned) {
+      if (isMenuMode(w.mode)) {
+        real = [0, 0, 0, 0];
+      } else if (owned) {
         real = (this.place?.frame ?? "0,0,0,0").split(",").map(Number);
       } else {
         const { outerWidth: ow, outerHeight: oh, innerWidth: iw, innerHeight: ih } = sys.win;
@@ -559,9 +568,50 @@ export class Screen {
     // A window the page has closed, or one opened again since, can still
     // report its focus late: its stack may be closed by now.
     if (this.systemWindows.get(ref)?.win !== win) return;
+    // A menu in front isn't the stack being worked on (MNU-28).
+    if (this.openMenus.some((w) => w.ref === ref)) return;
     if (this.#toBlocker(win)) return;
     this.frontSystemWindow = ref;
     this.events.focus(ref);
+  }
+
+  /** Is this stack, in a system window, shown as a menu (MNU-28)? */
+  #isMenuWindow(ref) {
+    return this.openMenus.some((w) => w.ref === ref) && this.systemWindows.has(ref);
+  }
+
+  /** A menu's window lost the focus, to no other menu: the menus close. */
+  #leftMenu(ref) {
+    if (!this.#isMenuWindow(ref)) return;
+    const inMenu = this.openMenus.some((w) => this.systemWindows.get(w.ref)?.win.document.hasFocus());
+    if (inMenu) return;
+    this.menusLeft = performance.now();
+    closeStackMenus(this.openMenus, this.events);
+  }
+
+  /**
+   * A press in a window that isn't a menu, with menus open in windows of
+   * their own, only closes them: what it is on isn't pressed (MNU-28), as
+   * the page's shade does where the menus are drawn in it. The menu may
+   * have closed an instant before, as it lost the focus to this press.
+   */
+  #menusTakePress(doc, ref = null) {
+    let taken = false;
+    const take = (e) => {
+      if (e.type === "pointerdown") {
+        const open = this.openMenus.some((w) => this.systemWindows.has(w.ref));
+        const justLeft = performance.now() - this.menusLeft < 250;
+        taken = (open || justLeft) && !this.#isMenuWindow(ref);
+        this.menusLeft = -Infinity;
+        if (taken) closeStackMenus(this.openMenus, this.events);
+      }
+      if (!taken) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    };
+    for (const name of ["pointerdown", "mousedown", "pointerup", "mouseup", "click"]) {
+      doc.addEventListener(name, take, true);
+    }
   }
 
   /**
@@ -670,6 +720,13 @@ export class Screen {
     // The page's events, but the pointer's place is on this window.
     sys.events = {
       ...this.events,
+      // A menu's window follows its strip as it is torn off (MNU-29).
+      dragWindow: (dragged, dx, dy, done) => {
+        sys.dragFrom ??= sys.rect.split(",").map(Number);
+        const [l, t, w, h] = sys.dragFrom;
+        if (done) sys.dragFrom = null;
+        this.#systemWindowMoved(dragged, sys, [l + dx, t + dy, w, h]);
+      },
       pointer: (x, y, down, click, extra) => {
         const at = { ...extra, sx: extra.sx + sys.corner.left, sy: extra.sy + sys.corner.top };
         try {
@@ -681,6 +738,9 @@ export class Screen {
     };
     // The front system window is the front stack (STA-15).
     win.addEventListener("focus", () => this.#systemWindowFocused(ref, win));
+    // A menu closes when the person goes elsewhere (MNU-28).
+    win.addEventListener("blur", () => setTimeout(() => this.#leftMenu(ref)));
+    this.#menusTakePress(doc, ref);
     // Keys, as in the page (KEY-2, KEY-4, MNU-13).
     for (const name of ["keydown", "keyup", "pointerdown", "pointermove"]) {
       doc.addEventListener(name, (e) => this.#trackKeys(e), true);

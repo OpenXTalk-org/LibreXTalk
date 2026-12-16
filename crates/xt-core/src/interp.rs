@@ -924,6 +924,7 @@ enum Waiting {
         path: String,
     },
     /// A script that opened a modal stack waits for it to close (WIN-11).
+    /// So does one that opened a stack as a menu (MNU-28).
     Modal {
         stack: ObjId,
     },
@@ -1204,6 +1205,9 @@ pub struct Interpreter {
     /// look wherever they are edited.
     script_text_font: String,
     script_text_size: String,
+    /// What was chosen from a stack shown as a menu (MNU-28), until the
+    /// script that opened it goes on.
+    menu_choice: Option<(ObjId, String)>,
     /// `the xtScriptColors` (IDE-8), a color set's text; empty for the
     /// standard one.
     script_colors: String,
@@ -1404,6 +1408,7 @@ impl Interpreter {
             idle_rate: 200,
             script_text_font: "Menlo".to_string(),
             script_text_size: "12".to_string(),
+            menu_choice: None,
             script_colors: String::new(),
             snippets: String::new(),
             last_idle: Duration::ZERO,
@@ -2862,10 +2867,17 @@ impl Interpreter {
                 // until the modal stack closes (WIN-11).
                 if host.shows_windows() {
                     if let Some(stack) = self.world.current_stack {
-                        if self.world.mode_of(stack) == "modal" {
+                        if waits_to_close(self.world.mode_of(stack)) {
                             return Ok(self.wait_for(Waiting::Modal { stack }));
                         }
                     }
+                }
+            }
+            Op::PlaceMenu => {
+                self.result = Value::default();
+                self.menu_choice = None;
+                if let Some(stack) = self.world.current_stack {
+                    self.send_message(stack, "xtPlaceMenu", true)?;
                 }
             }
             Op::CloseStack => {
@@ -6918,12 +6930,16 @@ impl Interpreter {
         if let Some((_, Waiting::Modal { stack })) = self.waits.last() {
             let stack = *stack;
             let still_modal =
-                self.world.open.contains(&stack) && self.world.mode_of(stack) == "modal";
+                self.world.open.contains(&stack) && waits_to_close(self.world.mode_of(stack));
             if still_modal {
                 self.frame_mut().pc -= 1;
                 return Ok(Flow::Wait);
             }
             self.waits.pop();
+            // What was chosen from a stack shown as a menu (MNU-28).
+            if let Some((_, choice)) = self.menu_choice.take_if(|(from, _)| *from == stack) {
+                self.result = Value::from(choice);
+            }
             return Ok(Flow::Continue);
         }
         let Some(reply) = self.reply.take() else {
@@ -7483,6 +7499,57 @@ impl Interpreter {
         self.send_event_with(reference, message, Vec::new())
     }
 
+    /// Does a click on this object choose it from a stack shown as a menu,
+    /// or from one torn off as a palette (MNU-28, MNU-29)? A button that
+    /// opens a menu of its own, a field, or a scrollbar is used in place.
+    fn is_menu_item(&self, target: ObjId) -> bool {
+        let Some(stack) = self.world.stack_of(target) else {
+            return false;
+        };
+        let prop = |id, name| self.world.get_prop(id, name).unwrap_or_default();
+        let shown = crate::objects::is_menu_mode(self.world.mode_of(stack))
+            || (self.world.mode_of(stack) == "palette" && !prop(stack, "xtmenuopener").is_empty());
+        shown
+            && match self.world.get(target).map(|o| o.kind) {
+                Some(ObjKind::Button) => !prop(target, "style").eq_ignore_ascii_case("menu"),
+                Some(ObjKind::Image | ObjKind::Graphic) => true,
+                _ => false,
+            }
+    }
+
+    /// An item of a stack shown as a menu was clicked (MNU-28): the menu
+    /// closes (one torn off stays), the item gets `mouseUp`, and then the
+    /// button whose menu it is hears of the choice (`xtMenuPicked`).
+    fn choose_from_stack(&mut self, item: ObjId) -> Result<(), XtError> {
+        let Some(stack) = self.world.stack_of(item) else {
+            return Ok(());
+        };
+        let label = match self.world.get_prop(item, "label").unwrap_or_default() {
+            label if label.is_empty() => self.world.get_prop(item, "name").unwrap_or_default(),
+            label => label,
+        };
+        let opener = self
+            .world
+            .get_prop(stack, "xtmenuopener")
+            .ok()
+            .filter(|o| !o.is_empty())
+            .and_then(|o| self.world.lookup_ref(&o).ok());
+        // Frames run last-pushed first, and each in the front stack, so an
+        // item's script works on what the person was working on.
+        let depth = self.frames.len();
+        if let Some(opener) = opener {
+            let picked = vec![Value::from(label.as_str())];
+            self.send_message_args(opener, "xtMenuPicked", picked, true)?;
+        }
+        self.send_message_args(item, "mouseUp", vec![Value::from("1")], true)?;
+        if crate::objects::is_menu_mode(self.world.mode_of(stack)) {
+            self.close_window(stack);
+            self.menu_choice = Some((stack, label));
+        }
+        self.run_in_stack(self.world.top_stack(), depth);
+        Ok(())
+    }
+
     /// Would anything hear `message` sent to the object at `reference`
     /// (EVT-12)? True when a handler for it is on the message path (front
     /// scripts, the object and its owners, part definitions, libraries,
@@ -7498,6 +7565,12 @@ impl Interpreter {
         };
         if self.edit_holds_back(target, message)
             || self.find_handler(target, message, None).is_some()
+        {
+            return true;
+        }
+        // An item of a stack shown as a menu needs no handler (MNU-28).
+        if ["mouseup", "mousedoubleup"].contains(&message.to_lowercase().as_str())
+            && self.is_menu_item(target)
         {
             return true;
         }
@@ -7554,6 +7627,9 @@ impl Interpreter {
         // click in a palette runs in the palette, so its own scripts' `this
         // card` is its card, as a palette made in OpenXTalk expects (WIN-37).
         let depth = self.frames.len();
+        if message.eq_ignore_ascii_case("mouseUp") && self.is_menu_item(target) {
+            return self.choose_from_stack(target);
+        }
         let palette = self
             .world
             .stack_of(target)
@@ -8860,6 +8936,10 @@ impl Interpreter {
     fn close_window(&mut self, stack: ObjId) {
         let card = self.world.shown_card(stack).unwrap_or(stack);
         self.world.close(stack);
+        // Shown as a menu only until it closes (MNU-28).
+        if crate::objects::is_menu_mode(self.world.mode_of(stack)) {
+            self.world.set_mode(stack, "toplevel");
+        }
         if self.lock_messages {
             return;
         }
@@ -9027,14 +9107,20 @@ impl Interpreter {
                 Value::from(self.world.get_prop(stack, "visible").unwrap_or_default()),
             );
             window.set("card", self.view_of(card, false, dark)?);
-            window.set(
-                "decorations",
-                Value::from(
-                    self.world
-                        .get_prop(stack, "decorations")
-                        .unwrap_or_default(),
-                ),
-            );
+            // A menu has no frame (MNU-28), only a strip to tear it off by,
+            // if it may be (MNU-29).
+            let is_menu = crate::objects::is_menu_mode(self.world.mode_of(stack));
+            let decorations = match is_menu {
+                true => String::new(),
+                false => self
+                    .world
+                    .get_prop(stack, "decorations")
+                    .unwrap_or_default(),
+            };
+            window.set("decorations", Value::from(decorations));
+            if is_menu && self.world.get_prop(stack, "tearoff")? == "true" {
+                window.set("tearOff", Value::from("true"));
+            }
             // How small and large the person may drag it (WIN-20).
             for name in ["minWidth", "minHeight", "maxWidth", "maxHeight"] {
                 let v = self.world.get_prop(stack, name).unwrap_or_default();
@@ -12179,6 +12265,12 @@ fn system_is_dark(host: &mut dyn Host) -> bool {
 
 fn object_gone() -> XtError {
     XtError::new("That object no longer exists")
+}
+
+/// Does a script that opens a stack in this mode wait for it to close: a
+/// dialog (WIN-11) or a menu (MNU-28)?
+fn waits_to_close(mode: &str) -> bool {
+    mode == "modal" || crate::objects::is_menu_mode(mode)
 }
 
 /// Messages the engine and backends send on their own. One that nobody

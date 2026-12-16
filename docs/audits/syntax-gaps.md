@@ -31,7 +31,7 @@ Dictionary today: 496 entries built, 25 partial, 1 planned.
 ## Planned in `docs/syntax-origins.md`
 
 - `mouseWithin`, `controlAtScreenLoc`.
-- Buttons: `labelWidth`, `titleWidth`, `menuName`, `menuMouseButton`, `showHilite`, `hiliteBorder`, `hiliteFill`; `radioBehavior`, `hilitedButton`, `tabGroupBehavior`.
+- Buttons: `labelWidth`, `titleWidth`, `menuMouseButton`, `showHilite`, `hiliteBorder`, `hiliteFill`; `radioBehavior`, `hilitedButton`, `tabGroupBehavior`.
 - Fields: `firstIndent`, `cursorMovement`, `threeDHilite`, `autoTab` in a scrolling field.
 - Groups: `clipsToRect`, `boundingRect`, `unboundedHScroll`, `unboundedVScroll`.
 - Scrollbars: `lineInc`, `pageInc`, `thumbSize`, `showValue`.

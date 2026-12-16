@@ -56,6 +56,11 @@ part stack plural stacks, windows synonyms window, wd
   -- The colors of scripts edited in this stack (IDE-8), a color set's
   -- text, over the global one.
   property xtScriptColors default ""
+  -- Shown as a menu (MNU-28): the button that opened it, and where it goes.
+  -- tearOff (MNU-29): it can be dragged off to stay open as a palette.
+  property xtMenuOpener default ""
+  property xtMenuPlace default ""
+  property tearOff default false type boolean
 end part
 
 -- A group whose backgroundBehavior is true (OBJ-33).
@@ -120,6 +125,8 @@ part button plural buttons, btns synonyms btn
   -- For a menu button (style menu), MNU-2: how it shows its menu, and the
   -- line number of the item chosen last.
   property menuMode default "pulldown"
+  -- A stack to open as its menu, in place of its text (MNU-28).
+  property menuName default ""
   property menuHistory default 0
   -- Images shown in the button, by id (ICN-1): the icon, and the ones
   -- shown instead while it is pressed (armed), hilited, disabled, or

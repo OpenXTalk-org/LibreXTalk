@@ -163,6 +163,8 @@ function describePart(part, originLeft, originTop) {
         // A menu button (CLAUDE.md 5.24): its items come parsed from the engine.
         d.menu = menuItems(part.menu);
         d.menuMode = String(props.menumode ?? "pulldown").toLowerCase();
+        // Its menu is a stack (MNU-28), which the library opens.
+        d.stackMenu = d.menuMode !== "tabbed" && Boolean(props.menuname);
         d.menuHistory = Number(props.menuhistory ?? 0);
         // BTN-13: how many items show before the list scrolls, for an
         // option menu or a combo box, as in OpenXTalk; others show all.
@@ -1413,6 +1415,14 @@ const BORDER = 1;
  * frame's place on the screen; the stack's rect is its content area (the
  * card), as in LiveCode, so the frame sits around it.
  */
+/** The strip a menu is torn off by, in pixels (MNU-29). */
+const TEAR_HEIGHT = 10;
+
+/** Is a stack in this mode shown as a menu (MNU-28)? */
+export function isMenuMode(mode) {
+  return mode === "pulldown" || mode === "popup" || mode === "option";
+}
+
 export function describeWindows(view) {
   const windows = (view?.windows ? Object.values(view.windows) : [])
     .filter((w) => w.visible === undefined || isTrue(w.visible))
@@ -1420,7 +1430,10 @@ export function describeWindows(view) {
       const content = parseRect(w.rect);
       const mode = String(w.mode ?? "toplevel").toLowerCase();
       const decorations = parseDecorations(w.decorations, mode);
-      const title = decorations.title ? (TITLE_HEIGHT[mode] ?? TITLE_HEIGHT.default) : 0;
+      // A menu that can be torn off has a strip in place of a title
+      // (MNU-29).
+      const tearOff = isMenuMode(mode) && isTrue(w.tearOff);
+      const title = decorations.title ? (TITLE_HEIGHT[mode] ?? TITLE_HEIGHT.default) : tearOff ? TEAR_HEIGHT : 0;
       const menubar = describeMenus(w.menubar);
       // The rect is the card area: the title bar and a menubar sit above it.
       const above = title + (menubar.length ? MENUBAR_HEIGHT : 0);
@@ -1438,7 +1451,8 @@ export function describeWindows(view) {
         ref: w.ref,
         mode,
         decorations,
-        resizable: isTrue(w.resizable) && mode !== "modal",
+        resizable: isTrue(w.resizable) && mode !== "modal" && !isMenuMode(mode),
+        ...(tearOff ? { tearOff } : {}),
         // How small and large the person may drag it (WIN-20).
         limits: {
           minWidth: Number(w.minWidth) || 0,
@@ -1478,7 +1492,7 @@ export function describeWindows(view) {
         parts: (w.parts ? Object.values(w.parts) : []).map((p) => describePart(p, scrollX, scrollY)),
       };
     });
-  const rank = (w) => (w.mode === "modal" ? 2 : w.mode === "palette" ? 1 : 0);
+  const rank = (w) => (isMenuMode(w.mode) ? 3 : w.mode === "modal" ? 2 : w.mode === "palette" ? 1 : 0);
   // A stable sort keeps the engine's back-to-front order within each rank.
   return windows.map((w, i) => [w, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map(([w]) => w);
 }
@@ -1504,6 +1518,27 @@ export function renderMenubar(bar, view, events) {
   bar.dataset.drawn = drawn;
   bar.hidden = menus.length === 0;
   bar.replaceChildren(...(menus.length ? [buildMenubar(bar.ownerDocument, { menubar: menus }, events)] : []));
+}
+
+/** Close the stacks shown as menus, the front one first (MNU-28). */
+export function closeStackMenus(windows, events) {
+  for (const w of windows.filter((w) => isMenuMode(w.mode)).reverse()) events.close(w.ref);
+}
+
+/** For each document, what closes the stack menus open in it, if any. */
+const stackMenus = new WeakMap();
+
+/** Escape closes them, whatever has the focus, and goes no further. */
+function escapeClosesMenus(doc) {
+  if (stackMenus.has(doc) || !doc.addEventListener) return;
+  const keys = (e) => {
+    const close = e.key === "Escape" && stackMenus.get(doc);
+    if (!close) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    close();
+  };
+  doc.addEventListener("keydown", keys, true);
 }
 
 /** What each container last drew, and its size then (KEY-10). */
@@ -1561,6 +1596,11 @@ export function renderScreen(container, view, events) {
   const windows = all.filter((w) => !w.iconic);
   const minimized = all.filter((w) => w.iconic);
   const modal = windows.findLast((w) => w.mode === "modal");
+  const firstMenu = windows.find((w) => isMenuMode(w.mode));
+  if (firstMenu) escapeClosesMenus(doc);
+  if (firstMenu || stackMenus.has(doc)) {
+    stackMenus.set(doc, firstMenu ? () => closeStackMenus(windows, events) : null);
+  }
   const screen = doc.createElement("div");
   screen.className = "xt-screen";
   const size = { width: container.clientWidth, height: container.clientHeight - (minimized.length ? TASKBAR_HEIGHT : 0) };
@@ -1584,6 +1624,18 @@ export function renderScreen(container, view, events) {
     screen.append(back);
   }
   for (const [i, w] of windows.entries()) {
+    if (w === firstMenu) {
+      // A press anywhere but in the menus closes them, choosing nothing
+      // (MNU-28), and does nothing else.
+      const shade = doc.createElement("div");
+      shade.className = "xt-menu-shade";
+      shade.style.zIndex = String(3 * i + 1);
+      shade.addEventListener("pointerdown", (e) => {
+        e.preventDefault();
+        closeStackMenus(windows, events);
+      });
+      screen.append(shade);
+    }
     if (w === modal) {
       // Dim everything behind a modal window; it takes no clicks.
       const shade = doc.createElement("div");
@@ -1596,7 +1648,7 @@ export function renderScreen(container, view, events) {
     // just above their window and below the windows in front (PRT-11).
     frame.style.zIndex = String(3 * i + 2);
     // Behind a modal window, windows can't be used until it closes.
-    if (modal && w !== modal) frame.inert = true;
+    if (modal && w !== modal && !isMenuMode(w.mode)) frame.inert = true;
     screen.append(frame);
   }
   if (minimized.length) {
@@ -2961,10 +3013,12 @@ function buildWindow(doc, w, events, screenSize) {
   const bar = doc.createElement("div");
   bar.className = "xt-titlebar";
   bar.style.height = `${w.titleHeight}px`;
-  bar.hidden = !w.decorations.title;
+  bar.hidden = !w.titleHeight;
+  if (w.tearOff) frame.classList.add("xt-tear-off");
+  if (isMenuMode(w.mode)) frame.classList.add("xt-stack-menu");
   const title = doc.createElement("span");
   title.className = "xt-title";
-  title.textContent = w.title;
+  title.textContent = w.tearOff ? "" : w.title;
   const buttons = doc.createElement("span");
   buttons.className = "xt-buttons";
   const windowButton = (cls, label, text, action) => {
@@ -3006,7 +3060,7 @@ function buildWindow(doc, w, events, screenSize) {
 
   // A click anywhere on a window that is not in front brings it forward.
   frame.addEventListener("pointerdown", () => {
-    if (!w.top) events.focus(w.ref);
+    if (!w.top && !isMenuMode(w.mode)) events.focus(w.ref);
   });
   dragByTitleBar(bar, frame, w, events);
 
@@ -3202,6 +3256,7 @@ function buildMenuButton(doc, el, d, events) {
   });
   el.addEventListener("click", (e) => open(e, e.detail > 0));
   function open(e, byMouse) {
+    if (d.stackMenu) return events.send(d.ref, "xtOpenStackMenu");
     const place =
       d.menuMode === "cascade"
         ? "right"
@@ -3261,7 +3316,13 @@ function dragByTitleBar(bar, frame, w, events) {
     const y0 = start.clientY;
     let dx = 0;
     let dy = 0;
+    const [sx0, sy0] = [start.screenX, start.screenY];
     const onMove = (e) => {
+      if (events.dragWindow) {
+        // In a system window of its own, which moves under the pointer.
+        [dx, dy] = [e.screenX - sx0, e.screenY - sy0];
+        return events.dragWindow(w.ref, dx, dy);
+      }
       dx = Math.round(e.clientX - x0);
       dy = Math.round(e.clientY - y0);
       frame.style.left = `${w.box.left + dx}px`;
@@ -3272,7 +3333,10 @@ function dragByTitleBar(bar, frame, w, events) {
       bar.removeEventListener("pointerup", onUp);
       if (dx !== 0 || dy !== 0) {
         const c = w.content;
-        events.move(w.ref, `${c.left + dx},${c.top + dy},${c.left + dx + c.width},${c.top + dy + c.height}`);
+        if (events.dragWindow) events.dragWindow(w.ref, dx, dy, true);
+        else events.move(w.ref, `${c.left + dx},${c.top + dy},${c.left + dx + c.width},${c.top + dy + c.height}`);
+        // MNU-29: a menu dragged off by its strip stays, as a palette.
+        if (w.tearOff) events.send(w.ref, "xtTearOffMenu");
       }
     };
     bar.addEventListener("pointermove", onMove);

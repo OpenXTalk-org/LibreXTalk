@@ -320,7 +320,6 @@ maximizebox
 mediatypes
 menumessage
 menumousebutton
-menuname
 messagemessages
 metadata
 metal

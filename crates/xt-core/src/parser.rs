@@ -2779,7 +2779,7 @@ impl Parser {
                     let mode = self.word_at(1).map(str::to_lowercase).unwrap_or_default();
                     if !crate::objects::MODES.contains(&mode.as_str()) {
                         return Err(self.err_here(
-                            "Expected a mode after 'as': toplevel, modeless, palette, or modal",
+                            "Expected a mode after 'as': toplevel, modeless, palette, modal, popup, pulldown, or option",
                         ));
                     }
                     self.pos += 2;
@@ -3647,6 +3647,33 @@ impl Parser {
                 self.pos += 1;
                 let target = self.parse_object_operand()?;
                 Ok(StmtKind::StackMode { target, mode: word })
+            }
+            // `popup stack "x" [at <point>]`, and `pulldown` and `option`
+            // (MNU-28): the library's xtStackMenu shows it as a menu. Only
+            // with a stack next, so handlers with these names still work.
+            "popup" | "pulldown" | "option"
+                if self.is_word_at(1, "stack")
+                    || (self.is_word_at(1, "this") && self.is_word_at(2, "stack")) =>
+            {
+                self.pos += 1;
+                let target = self.parse_object_operand()?;
+                let at = if self.is_word("at") {
+                    self.pos += 1;
+                    self.parse_value_list()?
+                } else {
+                    Expr::Literal(String::new())
+                };
+                Ok(StmtKind::Call {
+                    name: "xtStackMenu".to_string(),
+                    args: vec![
+                        Expr::Literal(word),
+                        Expr::Prop {
+                            name: "long id".to_string(),
+                            of: target,
+                        },
+                        at,
+                    ],
+                })
             }
             // `close stack "x"` (WIN-3)
             "close"

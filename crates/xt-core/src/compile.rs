@@ -411,6 +411,8 @@ pub enum Op {
     SetStackMode(String),
     /// Wait until the current stack, opened as modal, closes (WIN-11).
     WaitModal,
+    /// Send the stack just opened as a menu xtPlaceMenu (MNU-28).
+    PlaceMenu,
     /// Pop a reference to a stack and close its window (WIN-3).
     CloseStack,
     /// A HyperCard menu command (MNU-5 to MNU-9); see `MenuOp` for what it
@@ -1180,7 +1182,12 @@ impl Compiler {
                 self.emit(Op::SetStackMode(mode.clone()));
                 self.emit(Op::GoTo);
                 self.emit(Op::SendOpening);
-                if mode == "modal" {
+                // A menu goes to its place once its stack has had its opening
+                // messages, which may change its size (MNU-28).
+                if crate::objects::is_menu_mode(mode) {
+                    self.emit(Op::PlaceMenu);
+                }
+                if mode == "modal" || crate::objects::is_menu_mode(mode) {
                     self.emit(Op::WaitModal);
                 }
             }
