@@ -43,6 +43,8 @@ on menuPick pItem
       -- these do them, on what is selected: text, or objects while editing.
       if pItem is among the items of "Cut,Copy,Paste,Clear,Duplicate,Select All" then xtEditMenu pItem
       if pItem is "Deselect All" then select empty
+      -- In the Script Editor (IDE-13).
+      if pItem is among the items of "Find...,Find Next,Find Previous,Go to Line..." then xtEditorFindMenu pItem
       break
     case "Tools"
       if pItem is "Tools Palette" then
@@ -126,7 +128,7 @@ on downloadStack pStandalone
 end downloadStack
 </script>
       <xt-button id="4" name="File" xt-style="menu" text="New Stack&#10;Open Stack...&#10;-&#10;Download Stack&#10;Download as Standalone&#10;-&#10;Warn About Unsaved Stacks&#10;Allow Shell Commands"></xt-button>
-      <xt-button id="5" name="Edit" xt-style="menu" text="Undo&#10;Redo&#10;-&#10;Cut/X&#10;Copy/C&#10;Paste/V&#10;Clear&#10;Duplicate/D&#10;-&#10;Select All/A&#10;Deselect All"></xt-button>
+      <xt-button id="5" name="Edit" xt-style="menu" text="Undo&#10;Redo&#10;-&#10;Cut/X&#10;Copy/C&#10;Paste/V&#10;Clear&#10;Duplicate/D&#10;-&#10;Select All/A&#10;Deselect All&#10;-&#10;Find.../F&#10;Find Next/G&#10;Find Previous&#10;Go to Line..."></xt-button>
       <xt-button id="6" name="Tools" xt-style="menu" text="Tools Palette&#10;Message Box&#10;Inspector&#10;Script Editor&#10;Console&#10;-&#10;Browse&#10;Edit"></xt-button>
       <xt-button id="8" name="Windows" xt-style="menu" text="Gather All Windows"></xt-button>
       <xt-button id="7" name="Help" xt-style="menu" text="Dictionary"></xt-button>

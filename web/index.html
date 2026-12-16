@@ -352,6 +352,13 @@ globalThis.xtWarnAboutUnsaved = (on) => {
 };
 /** A snippet from the Script Editor's menu (IDE-9), by its name. */
 globalThis.xtInsertSnippet = (name) => screen.insertSnippet(name);
+/** Find and Replace in the Script Editor (IDE-13): the field, and in base 64
+ * its new text, what comes before the selection, and the selection. */
+globalThis.xtChangeText = (ref, ...coded) => {
+  const plain = (c) => new TextDecoder().decode(Uint8Array.from(atob(c), (b) => b.charCodeAt(0)));
+  screen.changeText(ref, ...coded.map(plain));
+  return "changed";
+};
 /** What the IDE keeps between visits under a name (IDE-7, IDE-8), in base
  * 64 as its xtPageKept sends it; given some, it keeps it first. */
 globalThis.xtKept = (name, coded) => {

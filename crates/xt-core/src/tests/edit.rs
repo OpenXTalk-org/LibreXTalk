@@ -1484,3 +1484,87 @@ put the short name of this stack && the number of lines of the openStacks",
         ]
     );
 }
+
+#[test]
+fn find_and_replace_in_the_script_editor() {
+    // IDE-13, with no page: the field is set by the script.
+    let out = run(&format!(
+        "{GO_BUTTON}
+edit the script of button \"Go\"
+put \"put Cat\" & return & \"put cat\" & return & \"put dog\" into field \"Script\" of stack \"Script Editor\"
+select before char 1 of field \"Script\" of stack \"Script Editor\"
+xtEditorFindMenu \"Find...\"
+put the visible of field \"Find\" of stack \"Script Editor\" && the top of field \"Script\" of stack \"Script Editor\"
+put \"cat\" into field \"Find\" of stack \"Script Editor\"
+put \"bird\" into field \"Replace With\" of stack \"Script Editor\"
+xtEditorFindMenu \"Find Next\"
+put word 2 to 4 of the selectedChunk
+xtEditorFindMenu \"Find Next\"
+put word 2 to 4 of the selectedChunk
+xtEditorFindMenu \"Find Next\"
+put word 2 to 4 of the selectedChunk && field \"Status\" of stack \"Script Editor\"
+xtEditorFindMenu \"Find Previous\"
+put word 2 to 4 of the selectedChunk && field \"Status\" of stack \"Script Editor\"
+xtEditorReplace
+put field \"Script\" of stack \"Script Editor\" && word 2 to 4 of the selectedChunk
+put \"put\" into field \"Find\" of stack \"Script Editor\"
+xtEditorReplaceAll
+put field \"Script\" of stack \"Script Editor\" && field \"Status\" of stack \"Script Editor\"
+put \"none\" into field \"Find\" of stack \"Script Editor\"
+xtEditorFindNext
+put field \"Status\" of stack \"Script Editor\"
+xtEditorFindBar false
+put the visible of button \"Next\" of stack \"Script Editor\" && the top of field \"Script\" of stack \"Script Editor\""
+    ));
+    assert_eq!(
+        out,
+        [
+            "true 60",
+            "5 to 7",
+            "13 to 15",
+            "5 to 7 From the top again",
+            "13 to 15 From the bottom again",
+            "put Cat\nput bird\nput dog 5 to 7",
+            "bird Cat\nbird bird\nbird dog Replaced 3",
+            "Not found",
+            "false 30"
+        ]
+    );
+}
+
+#[test]
+fn go_to_line_keeps_to_the_lines_there_are() {
+    let mut interp = Interpreter::new();
+    let mut host = Capture {
+        asks: ["2", "99", "x"].map(|a| Some(a.to_string())).to_vec(),
+        ..Capture::default()
+    };
+    interp
+        .run_source(
+            &format!(
+                "{GO_BUTTON}
+edit the script of button \"Go\"
+put \"a\" & return & \"b\" & return & \"c\" into field \"Script\" of stack \"Script Editor\"
+repeat 3
+  xtEditorFindMenu \"Go to Line...\"
+  put word 2 of the selectedLine
+end repeat"
+            ),
+            &mut host,
+        )
+        .unwrap();
+    assert_eq!(host.out, ["2", "3", "3"]);
+}
+
+#[test]
+fn select_takes_sums_in_its_chunk() {
+    // SEL-1: as any chunk does (`char a to a + 1 of x`).
+    let out = run("create field \"F\"
+put \"abcdef\" into field \"F\"
+put 2 into a
+select char a to a + 1 of field \"F\"
+put the selectedText
+select char a + 2 of field \"F\"
+put the selectedText");
+    assert_eq!(out, ["bc", "d"]);
+}

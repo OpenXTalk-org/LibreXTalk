@@ -1442,6 +1442,49 @@ put "set up"`);
   assert.ok(await page.eval(`${field}.scrollTop > 100`), "scrolled to it");
 });
 
+test("Find and Replace in the Script Editor, and undo after it", { skip }, async () => {
+  // IDE-13: with an emoji before the match, which the page counts as two.
+  const page = await pageWith(`create group "Menus"
+create button "Edit" in group "Menus"
+set the style of button "Edit" to "menu"
+set the text of button "Edit" to "Find.../F" & return & "Find Next/G"
+set the script of button "Edit" to "on menuPick pItem; xtEditorFindMenu pItem; end menuPick"
+set the visible of group "Menus" to false
+set the defaultMenubar to the long id of group "Menus"
+create button "Go"
+set the script of button "Go" to "on x -- 😀 cat" & return & "put cat" & return & "put dog" & return & "end x"
+edit the script of button "Go"
+hide message box
+put "set up"`);
+  await waitForMessage(page, "set up");
+  const field = `document.querySelector('[data-name="Script"]')`;
+  const selected = `${field}.value.slice(${field}.selectionStart, ${field}.selectionEnd)`;
+  const shows = (text) => `${field}.value === ${JSON.stringify(text)}`;
+  await page.click('[data-name="Script"]');
+  await page.eval(`${field}.setSelectionRange(0, 0)`);
+  await page.key("f", { ctrl: true });
+  await page.waitFor(`document.activeElement?.dataset.name === "Find"`, { what: "the bar, ready to type in" });
+  await page.press("cat\n");
+  await page.waitFor(`${selected} === "cat"`, { what: "the first one" });
+  const first = await page.eval(`${field}.selectionStart`);
+  await page.key("g", { ctrl: true });
+  await page.waitFor(`${selected} === "cat" && ${field}.selectionStart > ${first}`, { what: "the next one" });
+  await page.click('[data-name="Replace With"]');
+  await page.press("bird");
+  if (process.env.XT_SHOT) {
+    const { data } = await page.send("Page.captureScreenshot", { format: "png" });
+    writeFileSync(`${process.env.XT_SHOT}-find.png`, Buffer.from(data, "base64"));
+  }
+  // One at a time: the one selected, then the next is found.
+  await page.click('[data-name="Replace"]');
+  await page.waitFor(`${shows("on x -- 😀 cat\nput bird\nput dog\nend x")} && ${selected} === "cat"`, { what: "one replaced" });
+  await page.click('[data-name="Replace All"]');
+  await page.waitFor(shows("on x -- 😀 bird\nput bird\nput dog\nend x"), { what: "all replaced" });
+  // Undo takes it back, though a script did it.
+  await page.eval(`${field}.focus(); document.execCommand("undo")`);
+  await page.waitFor(shows("on x -- 😀 cat\nput bird\nput dog\nend x"), { what: "the undo" });
+});
+
 test("a right click while editing selects the object and opens its menu", { skip }, async () => {
   // IDE-12, MNU-30: with an item a stack added.
   const page = await pageWith(`create button "Go"

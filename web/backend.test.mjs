@@ -454,6 +454,20 @@ set the enabled of menuItem "Copy" of menu "Edit" to false
   assert.equal(findShortcut(view, "x"), null);
 });
 
+test("a shortcut key finds its item in the screen's menubar, but leaves typing its own keys", async () => {
+  const { e } = await engineWith(`
+create group "Menus"
+create button "Edit" in group "Menus"
+set the style of button "Edit" to "menu"
+set the text of button "Edit" to "Copy/C" & return & "Find.../F"
+set the defaultMenubar to the long id of group "Menus"
+`);
+  const view = e.view();
+  assert.equal(findShortcut(view, "c")?.choice, "1");
+  assert.equal(findShortcut(view, "c", true), null);
+  assert.equal(findShortcut(view, "f", true)?.choice, "2");
+});
+
 test("cards and parts are drawn with the engine's light theme colors", async () => {
   const { e } = await engineWith(`
 create button "B"

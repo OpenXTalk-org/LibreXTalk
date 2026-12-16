@@ -687,6 +687,24 @@ on xtMakeScriptEditor pEd
   set the dontWrap of field "Handlers" to true
   set the vScrollbar of field "Handlers" to true
   set the script of field "Handlers" to "on selectionChanged; xtGoToHandler; end selectionChanged"
+  -- The bar for Find and Replace (IDE-13), hidden until it is asked for.
+  repeat for each item tName in "Find,Replace With"
+    create field tName
+    set the dontWrap of field tName to true
+    set the visible of field tName to false
+    set the script of field tName to "on escapeKey; xtEditorFindBar false; end escapeKey" & return & "on returnInField; xtEditorFindNext; end returnInField" & return & "on enterInField; xtEditorFindNext; end enterInField"
+  end repeat
+  set the toolTip of field "Find" to "Find"
+  set the toolTip of field "Replace With" to "Replace with"
+  repeat for each item tPair in "Previous:xtEditorFindPrevious,Next:xtEditorFindNext,Replace:xtEditorReplace,Replace All:xtEditorReplaceAll,Close Find:xtEditorFindBar false"
+    put offset(":", tPair) into p
+    put char 1 to p - 1 of tPair into tName
+    create button tName
+    set the visible of button tName to false
+    set the script of button tName to "on mouseUp; " & char p + 1 to -1 of tPair & "; end mouseUp"
+  end repeat
+  set the label of button "Close Find" to "x"
+  set the toolTip of button "Close Find" to "Close"
   -- What Apply said: an error, with its line, or that it was applied.
   create field "Status"
   set the lockText of field "Status" to true
@@ -734,6 +752,28 @@ on xtEditorLayout pEd
   put xtHandlerList() into tShown
   put 4 into t
   if tTabs then put 30 into t
+  put the cFinding of this stack is true into tFinding
+  repeat for each item tName in "Find,Replace With"
+    set the visible of field tName to tFinding
+  end repeat
+  repeat for each item tName in "Previous,Next,Replace,Replace All,Close Find"
+    set the visible of button tName to tFinding
+  end repeat
+  if tFinding then
+    put t + 24 into b
+    set the rect of field "Find" to 4, t, 130, b
+    set the rect of button "Previous" to 134, t, 200, b
+    set the rect of button "Next" to 204, t, 252, b
+    set the rect of field "Replace With" to 262, t, w - 182, b
+    xtStick the long id of field "Replace With", "scaleRight -182"
+    set the rect of button "Replace" to w - 178, t, w - 116, b
+    xtStick the long id of button "Replace", "moveH -147"
+    set the rect of button "Replace All" to w - 112, t, w - 30, b
+    xtStick the long id of button "Replace All", "moveH -71"
+    set the rect of button "Close Find" to w - 26, t, w - 4, b
+    xtStick the long id of button "Close Find", "moveH -15"
+    put b + 6 into t
+  end if
   put 4 into x
   if tShown then put 158 into x
   set the visible of button "Tabs" to tTabs
@@ -775,6 +815,7 @@ on xtEditorShow n, pEd
   put empty into field "Status"
   set the defaultStack to tWas
   unlock messages
+  set the cFound of stack pEd to empty
   xtEditorCompletes pEd
   xtListHandlers pEd
 end xtEditorShow
@@ -1006,6 +1047,211 @@ on xtEditSelectedScript
   if tObj is empty then put the long id of this card into tObj
   edit the script of tObj
 end xtEditSelectedScript
+
+-- ----- Find and Replace, and Go to Line (IDE-13) --------------------------------
+-- The Edit menu's items work on the front editor. Changes are put in by the
+-- page as typing is, so Undo takes them back, Replace All in one step.
+
+-- The front editor, if one is open.
+function xtOpenEditor
+  put xtEditor() into tEd
+  if tEd is among the lines of the openStacks then return tEd
+  return empty
+end xtOpenEditor
+
+on xtEditorFindMenu pItem
+  put xtOpenEditor() into tEd
+  if tEd is empty then
+    beep
+    exit xtEditorFindMenu
+  end if
+  if tEd is not the short name of this stack then go stack tEd
+  switch pItem
+    case "Find..."
+      xtEditorFindBar true
+      break
+    case "Find Next"
+      xtEditorFindNext
+      break
+    case "Find Previous"
+      xtEditorFindPrevious
+      break
+    case "Go to Line..."
+      xtEditorGoToLine
+      break
+  end switch
+end xtEditorFindMenu
+
+-- Show or hide the bar. Shown, it starts with the words selected.
+on xtEditorFindBar pShow
+  put xtEditor() into tEd
+  if pShow then
+    get xtEditorSelection(tEd)
+    put the selectedText of field "Script" of stack tEd into tText
+    if tText is not empty and the number of lines of tText is 1 and return is not in tText then put tText into field "Find" of stack tEd
+  end if
+  if the cFinding of stack tEd is not pShow then
+    set the cFinding of stack tEd to pShow
+    xtEditorLayout tEd
+  end if
+  if pShow then select text of field "Find" of stack tEd
+  else focus on field "Script" of stack tEd
+end xtEditorFindBar
+
+-- Where the selection in the script is: its first and last characters.
+-- With only a caret, the last is one less than the first. While the bar's
+-- own fields are typed in, it is where it was last (cFound).
+function xtEditorSelection pEd
+  put the selectedChunk of field "Script" of stack pEd into tChunk
+  if tChunk is not empty then set the cFound of stack pEd to word 2 of tChunk & comma & word 4 of tChunk
+  if the cFound of stack pEd is empty then return "1,0"
+  return the cFound of stack pEd
+end xtEditorSelection
+
+-- Where pFind is in pText, after the first pSkip characters; 0 for nowhere.
+function xtFindAfter pFind, pText, pSkip
+  put offset(pFind, pText, pSkip) into n
+  if n > 0 then add pSkip to n
+  return n
+end xtFindAfter
+
+-- What to look for; empty, with the bar opened, if nothing was typed yet.
+function xtEditorLooksFor pEd
+  put field "Find" of stack pEd into tFind
+  if tFind is empty then xtEditorFindBar true
+  return tFind
+end xtEditorLooksFor
+
+on xtEditorFindNext
+  put xtEditor() into tEd
+  put xtEditorLooksFor(tEd) into tFind
+  if tFind is empty then exit xtEditorFindNext
+  put field "Script" of stack tEd into tText
+  put xtFindAfter(tFind, tText, item 2 of xtEditorSelection(tEd)) into n
+  put empty into tSaid
+  if n is 0 then
+    put xtFindAfter(tFind, tText, 0) into n
+    put "From the top again" into tSaid
+  end if
+  xtEditorFound tEd, n, the length of tFind, tSaid
+end xtEditorFindNext
+
+on xtEditorFindPrevious
+  put xtEditor() into tEd
+  put xtEditorLooksFor(tEd) into tFind
+  if tFind is empty then exit xtEditorFindPrevious
+  put field "Script" of stack tEd into tText
+  put item 1 of xtEditorSelection(tEd) into tStart
+  put 0 into tBefore
+  put 0 into tLast
+  put 0 into n
+  repeat
+    put xtFindAfter(tFind, tText, n) into n
+    if n is 0 then exit repeat
+    if n < tStart then put n into tBefore
+    put n into tLast
+  end repeat
+  put empty into tSaid
+  if tBefore is 0 then
+    put tLast into tBefore
+    put "From the bottom again" into tSaid
+  end if
+  xtEditorFound tEd, tBefore, the length of tFind, tSaid
+end xtEditorFindPrevious
+
+on xtEditorFound pEd, pAt, pLength, pSaid
+  if pAt is 0 then
+    put "Not found" into field "Status" of stack pEd
+    beep
+    exit xtEditorFound
+  end if
+  put pSaid into field "Status" of stack pEd
+  set the cFound of stack pEd to pAt & comma & pAt + pLength - 1
+  select char pAt to pAt + pLength - 1 of field "Script" of stack pEd
+end xtEditorFound
+
+-- Replace what is selected, if it is what was looked for, and find the next.
+on xtEditorReplace
+  put xtEditor() into tEd
+  put xtEditorLooksFor(tEd) into tFind
+  if tFind is empty then exit xtEditorReplace
+  put field "Script" of stack tEd into tText
+  put xtEditorSelection(tEd) into tAt
+  put empty into tFound
+  if item 2 of tAt <= the length of tText and item 1 of tAt <= item 2 of tAt then put char item 1 of tAt to item 2 of tAt of tText into tFound
+  if tFound is not tFind then
+    xtEditorFindNext
+    exit xtEditorReplace
+  end if
+  put field "Replace With" of stack tEd into tNew
+  put item 1 of tAt - 1 + the length of tNew into tSkip
+  put tNew into char item 1 of tAt to item 2 of tAt of tText
+  put xtFindAfter(tFind, tText, tSkip) into n
+  if n is 0 then put xtFindAfter(tFind, tText, 0) into n
+  if n is 0 then
+    put "Replaced the last one" into field "Status" of stack tEd
+    xtEditorChangeText tEd, tText, item 1 of tAt, the length of tNew
+  else
+    put "Replaced" into field "Status" of stack tEd
+    xtEditorChangeText tEd, tText, n, the length of tFind
+  end if
+end xtEditorReplace
+
+on xtEditorReplaceAll
+  put xtEditor() into tEd
+  put xtEditorLooksFor(tEd) into tFind
+  if tFind is empty then exit xtEditorReplaceAll
+  put field "Script" of stack tEd into tText
+  put tText into tRest
+  replace tFind with empty in tRest
+  put (the length of tText - the length of tRest) / the length of tFind into tCount
+  if tCount is 0 then
+    xtEditorFound tEd, 0
+    exit xtEditorReplaceAll
+  end if
+  put field "Replace With" of stack tEd into tNew
+  replace tFind with tNew in tText
+  put "Replaced" && tCount into field "Status" of stack tEd
+  -- The caret stays about where it was.
+  xtEditorChangeText tEd, tText, min(item 1 of xtEditorSelection(tEd), the length of tText + 1), 0
+end xtEditorReplaceAll
+
+-- Give the script's field a new text, and select pLength characters from
+-- pAt on. With no page to do it, the field is simply set.
+on xtEditorChangeText pEd, pText, pAt, pLength
+  set the cFound of stack pEd to pAt & comma & pAt + pLength - 1
+  put empty into tBefore
+  if pAt > 1 then put char 1 to pAt - 1 of pText into tBefore
+  put empty into tSelected
+  if pLength > 0 then put char pAt to pAt + pLength - 1 of pText into tSelected
+  put "field id" && the id of field "Script" of stack pEd && "of stack id" && the id of stack pEd into tCall
+  put "globalThis.xtChangeText ? xtChangeText('" & tCall & "'" into tCall
+  put tCall & xtCodedText(pText) & xtCodedText(tBefore) & xtCodedText(tSelected) & ") : ''" into tCall
+  try
+    do tCall as javascript
+    if the result is "changed" then exit xtEditorChangeText
+  catch tError
+  end try
+  put pText into field "Script" of stack pEd
+  xtListHandlers pEd
+  if pLength > 0 then select char pAt to pAt + pLength - 1 of field "Script" of stack pEd
+  else select before char pAt of field "Script" of stack pEd
+end xtEditorChangeText
+
+-- Text as one more JavaScript argument, in base 64, so it isn't read as code.
+function xtCodedText pText
+  put base64Encode(textEncode(pText, "UTF-8")) into tCode
+  replace return with empty in tCode
+  return ",'" & tCode & "'"
+end xtCodedText
+
+on xtEditorGoToLine
+  put xtEditor() into tEd
+  ask "Go to which line?"
+  if it is not an integer then exit xtEditorGoToLine
+  put max(1, min(it, the number of lines of field "Script" of stack tEd)) into n
+  select line n of field "Script" of stack tEd
+end xtEditorGoToLine
 
 -- ----- the objects' menu (IDE-12) ---------------------------------------------
 -- While editing, a right click (or Control-click) on an object selects it,

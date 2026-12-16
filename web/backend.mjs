@@ -3469,19 +3469,19 @@ function dragByTitleBar(bar, frame, w, events) {
 /**
  * The menu item a keyboard shortcut chooses (MNU-13): Command (on macOS) or
  * Control plus `key` picks the enabled item with that shortcut letter in
- * the front window's menubar. Returns `{ ref, choice }` for the engine's
- * chooseMenuItem, or null when no item has it.
+ * the front window's menubar, or else the screen's (MNU-16). `typing`: text
+ * has the focus, and the browser's own editing keys stay with it, as the
+ * screen's Edit menu is for objects then. Returns `{ ref, choice }` for the
+ * engine's chooseMenuItem, or null when no item has it.
  */
-export function findShortcut(view, key) {
+export function findShortcut(view, key, typing = false) {
   if (typeof key !== "string" || [...key].length !== 1) return null;
+  const wanted = key.toLowerCase();
   const front = describeWindows(view).filter((w) => !w.iconic && w.top);
-  for (const w of front) {
-    for (const menu of w.menubar) {
-      const item = menu.items.find(
-        (i) => i.enabled && !i.separator && i.shortcut && i.shortcut.toLowerCase() === key.toLowerCase(),
-      );
-      if (item) return { ref: menu.ref, choice: String(item.line) };
-    }
+  const screen = typing && "xcvaz".includes(wanted) ? [] : describeMenus(view?.menubar);
+  for (const menu of [...front.flatMap((w) => w.menubar), ...screen]) {
+    const item = menu.items.find((i) => i.enabled && !i.separator && i.shortcut && i.shortcut.toLowerCase() === wanted);
+    if (item) return { ref: menu.ref, choice: String(item.line) };
   }
   return null;
 }
@@ -4348,6 +4348,26 @@ export function insertSnippet(name) {
   el.focus();
   el.setSelectionRange(start, end);
   acceptChoice(el, ref, events, start, offer.choices[0]);
+  return true;
+}
+
+/**
+ * Change a field's text as typing would, so undo takes it back (IDE-13):
+ * only the part that differs is put in. Then select what comes after the
+ * text `before`. Call it when no script is running.
+ */
+export function changeText(docs, ref, events, text, before, selected) {
+  const el = docs.flatMap((d) => [...d.querySelectorAll("textarea")]).find((f) => f.dataset.ref === ref);
+  if (!el || el.readOnly || el.disabled) return false;
+  const old = el.value;
+  let start = 0;
+  while (start < old.length && start < text.length && old[start] === text[start]) start += 1;
+  let end = 0;
+  while (end < old.length - start && end < text.length - start && old.at(-1 - end) === text.at(-1 - end)) end += 1;
+  el.focus();
+  if (old !== text) replaceRange(el, ref, events, start, old.length - end, text.slice(start, text.length - end));
+  choose(el, ref, events, before.length, before.length + selected.length);
+  showCaretLine(el);
   return true;
 }
 

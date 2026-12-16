@@ -2909,10 +2909,11 @@ impl Parser {
                     })?;
                     self.pos += 1;
                     // `select line -1 of field 1`: from the end (CHK-12).
-                    let from = self.parse_unary()?;
+                    // A sum is fine, as in any chunk: `char a to a + 1 of`.
+                    let from = self.selector(Self::parse_expr)?;
                     let to = if self.is_word("to") {
                         self.pos += 1;
-                        Some(self.parse_unary()?)
+                        Some(self.selector(Self::parse_expr)?)
                     } else {
                         None
                     };
