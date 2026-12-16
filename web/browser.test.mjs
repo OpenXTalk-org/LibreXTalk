@@ -1377,6 +1377,28 @@ put "set up"`);
   assert.ok(Math.abs(sizes[0] - sizes[1]) <= 4 && Math.abs(sizes[2] - sizes[3]) <= 2, `sizes ${sizes}`);
 });
 
+test("typed keys can be undone, and a script's colors follow each one", { skip }, async () => {
+  // KEY-1, IDE-8: with real key presses, which the page types itself.
+  const page = await pageWith(`create button "Go"
+edit the script of button "Go"
+put "set up"`);
+  await waitForMessage(page, "set up");
+  const field = `document.querySelector('[data-name="Script"]')`;
+  const value = () => page.eval(`${field}.value`);
+  await page.click('[data-name="Script"]');
+  await page.press("beep 2\nput 34");
+  await page.waitFor(`${field}.value === "beep 2\\nput 34"`, { what: "the typed text" });
+  assert.equal(await page.eval(`[...${field}.nextElementSibling.firstChild.children].map((r) => r.textContent).join("\\n")`), await value());
+  assert.equal(await page.eval(`[...${field}.nextElementSibling.querySelectorAll(".xt-word-number")].at(-1).textContent`), "34");
+  await page.eval(`document.execCommand("undo")`);
+  assert.notEqual(await value(), "beep 2\nput 34");
+  for (let i = 0; i < 20 && (await value()) !== ""; i++) await page.eval(`document.execCommand("undo")`);
+  assert.equal(await value(), "");
+  // The engine has what the field has.
+  await page.press("x");
+  await page.waitFor(`${field}.value === "x"`, { what: "the x" });
+});
+
 test("a person's own script color set is added, used, and there at the next visit", { skip }, async () => {
   // IDE-8: from a file the page has, as one chosen in a dialog is.
   const page = await pageWith(`set the stackAppearance of this stack to "dark"
