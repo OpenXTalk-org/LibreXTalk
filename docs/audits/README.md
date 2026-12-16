@@ -20,6 +20,8 @@ Outside reviews of libreXTalk, kept as they were sent, with what became of each 
 | C-2 | Medium | No depth limit in the parser | fixed 2026-12-16: more than 64 levels of parentheses, `not`, `-`, or blocks is an error (63 measured to fit the browser engine's stack, which overflowed at about 180) |
 | C-3 to C-5 | Low | Unbounded allocation; deeply nested arrays; quadratic Markdown and RTF cases | open |
 | D-1, D-2 | Low, Info | Native app crates: one unsound, one unmaintained, four yanked; engine clean | open |
-| B-1 | Medium | Test release publishes without tests | open |
+| B-1 | Medium | Test release publishes without tests | fixed 2026-12-16: the test release waits for CI on the same commit and publishes only if it passed |
 | B-2 | Medium | The app is started in CI only on Linux | fixed 2026-12-16: CI starts it on Windows too |
-| B-3 to B-5 | Low | Actions not pinned to commits; token permissions and `--locked`; unsigned releases, no checksums | open |
+| B-3 | Low | Actions not pinned to commits | fixed 2026-12-16: pinned to commit hashes, the tag in a comment; Dependabot not added (asked) |
+| B-4 | Low | Token permissions and `--locked` | fixed 2026-12-16: CI's token is read-only; its cargo commands pass `--locked` |
+| B-5 | Low | Unsigned releases, no checksums | open |

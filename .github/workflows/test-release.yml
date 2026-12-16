@@ -29,11 +29,41 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  # B-1 (audit 2026-12-13): publish only what passed CI. Wait for CI's run
+  # on this same commit and stop here unless it succeeded; a run started
+  # by hand skips the wait. The builds below start once this is done.
+  ci-passed:
+    name: CI passed for this commit
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+    steps:
+      - name: Wait for CI
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          # Up to 90 minutes, looking every 30 seconds.
+          for i in $(seq 1 180); do
+            state=$(gh run list --workflow ci.yml --commit "$GITHUB_SHA" --event push \
+              --json status,conclusion --jq '.[0] | "\(.status) \(.conclusion)"')
+            echo "CI: ${state:-not started}"
+            case "$state" in
+              "completed success") exit 0 ;;
+              completed*) echo "CI didn't pass for this commit: not publishing."; exit 1 ;;
+            esac
+            sleep 30
+          done
+          echo "CI didn't finish in time: not publishing."
+          exit 1
+
   # The xt program (STA-26): one per system and processor; on macOS also a
   # universal one for both. Arm runners are GitHub's own (free for public
   # repositories); macOS builds Intel on its Apple Silicon runner.
   build:
     name: Build (${{ matrix.platform }})
+    needs: ci-passed
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
@@ -50,11 +80,12 @@ jobs:
           - platform: macos
             runner: macos-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable branch
         with:
+          toolchain: stable
           targets: ${{ matrix.platform == 'macos' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           key: ${{ matrix.platform }}
       - name: Build and stage
@@ -81,7 +112,7 @@ jobs:
               cp target/release/xt "dist/librextalk-xt-$PLATFORM"
               ;;
           esac
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: xt-${{ matrix.platform }}
           path: dist/*
@@ -92,6 +123,7 @@ jobs:
   # the IDE page fused in, zipped for the release, for the same systems.
   ide:
     name: IDE (${{ matrix.platform }})
+    needs: ci-passed
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
@@ -108,17 +140,18 @@ jobs:
           - platform: macos
             runner: macos-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable branch
         with:
+          toolchain: stable
           targets: ${{ matrix.platform == 'macos' && 'wasm32-unknown-unknown,aarch64-apple-darwin,x86_64-apple-darwin' || 'wasm32-unknown-unknown' }}
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           key: ide-${{ matrix.platform }}
           workspaces: |
             . -> target
             apps/xt-app -> target
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
       - name: Linux libraries for the web view
@@ -171,7 +204,7 @@ jobs:
               (cd build && zip "../dist/librextalk-ide-one-window-$PLATFORM.zip" librextalk-one-window)
               ;;
           esac
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: xt-ide-${{ matrix.platform }}
           path: dist/*
@@ -183,13 +216,15 @@ jobs:
     # Publish whatever was built, even if a build failed or got no runner
     # (macOS runners are scarce), so the other binaries still go out; a
     # run with no binaries at all publishes nothing.
-    if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
-    needs: [build, ide]
+    # Publish even if some builds failed (macOS runners are scarce), but
+    # never when CI didn't pass for this commit (B-1).
+    if: ${{ !cancelled() && needs.ci-passed.result == 'success' && github.ref == 'refs/heads/main' }}
+    needs: [ci-passed, build, ide]
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           pattern: xt-*
           path: dist
@@ -202,7 +237,7 @@ jobs:
       - name: Set Unix binary permissions
         # Only those that were built are there.
         run: chmod +x $(ls dist/librextalk-xt-linux-* dist/librextalk-xt-macos-* 2>/dev/null)
-      - uses: softprops/action-gh-release@v2
+      - uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
           tag_name: test-${{ steps.meta.outputs.sha_short }}
           name: TEST build ${{ steps.meta.outputs.sha_short }}

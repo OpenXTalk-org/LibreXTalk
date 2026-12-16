@@ -14,6 +14,10 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+# B-4 (audit 2026-12-13): the token can only read; no job here writes.
+permissions:
+  contents: read
+
 env:
   CARGO_TERM_COLOR: always
 
@@ -27,7 +31,7 @@ jobs:
     outputs:
       os: ${{ steps.pick.outputs.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
       - id: pick
@@ -52,13 +56,15 @@ jobs:
       matrix:
         os: ${{ fromJSON(needs.platforms.outputs.os) }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-      - run: cargo build --workspace --all-targets
-      - run: cargo test --workspace
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable branch
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+      - run: cargo build --locked --workspace --all-targets
+      - run: cargo test --locked --workspace
       # The test that uses the network, which only runs when asked for.
-      - run: cargo test -p xt-cli -- --ignored on_this_machine
+      - run: cargo test --locked -p xt-cli -- --ignored on_this_machine
 
   # The browser is a main target (CLAUDE.md 5.18): build the WebAssembly
   # engine, run its JavaScript tests in Node.js, and run the Rust test
@@ -66,15 +72,16 @@ jobs:
   wasm:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable branch
         with:
+          toolchain: stable
           targets: wasm32-unknown-unknown, wasm32-wasip1
-      - uses: Swatinem/rust-cache@v2
-      - uses: actions/setup-node@v4
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
-      - run: cargo build -p xt-wasm --profile wasm-release --target wasm32-unknown-unknown
+      - run: cargo build --locked -p xt-wasm --profile wasm-release --target wasm32-unknown-unknown
       - run: node --test crates/xt-wasm/js/test.mjs
       - run: node --test web/test.mjs
       - run: node --test web/bundle.test.mjs web/backend.test.mjs web/dictionary.test.mjs
@@ -82,25 +89,25 @@ jobs:
       - run: node --test web/browser.test.mjs
         env:
           REQUIRE_CHROME: "1"
-      - run: cargo test -p xt-core -p xt-stackfile -p xt-mhc-stak -p xt-wasm --target wasm32-wasip1
+      - run: cargo test --locked -p xt-core -p xt-stackfile -p xt-mhc-stak -p xt-wasm --target wasm32-wasip1
 
   lint:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable branch
         with:
+          toolchain: stable
           components: rustfmt, clippy
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
       - run: cargo fmt --all -- --check
-      - run: cargo clippy --workspace --all-targets -- -D warnings
+      - run: cargo clippy --locked --workspace --all-targets -- -D warnings
 
   deny:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: EmbarkStudios/cargo-deny-action@v2
-
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2
   # The native wrapper (apps/xt-app, STA-3): its own Cargo project and
   # deny list. Build it on each system, package the sample stack as a
   # native app, and on Linux start it under a virtual display to see the
@@ -114,17 +121,18 @@ jobs:
       matrix:
         os: ${{ fromJSON(needs.platforms.outputs.os) }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable branch
         with:
+          toolchain: stable
           targets: wasm32-unknown-unknown
           components: rustfmt, clippy
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           workspaces: |
             . -> target
             apps/xt-app -> target
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
       - name: Linux libraries for the web view
@@ -133,10 +141,10 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libsoup-3.0-dev libjavascriptcoregtk-4.1-dev xvfb
       - run: cargo fmt --manifest-path apps/xt-app/Cargo.toml -- --check
-      - run: cargo clippy --manifest-path apps/xt-app/Cargo.toml --all-targets -- -D warnings
-      - run: cargo test --manifest-path apps/xt-app/Cargo.toml
-      - run: cargo build --release --manifest-path apps/xt-app/Cargo.toml
-      - run: cargo build -p xt-wasm --profile wasm-release --target wasm32-unknown-unknown
+      - run: cargo clippy --locked --manifest-path apps/xt-app/Cargo.toml --all-targets -- -D warnings
+      - run: cargo test --locked --manifest-path apps/xt-app/Cargo.toml
+      - run: cargo build --locked --release --manifest-path apps/xt-app/Cargo.toml
+      - run: cargo build --locked -p xt-wasm --profile wasm-release --target wasm32-unknown-unknown
       - run: node tools/standalone.mjs --native apps/xt-app/tests/hello.xtstack.html
       - name: The app starts and its page reports back
         if: runner.os == 'Linux'
@@ -161,7 +169,7 @@ jobs:
   native-app-deny:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: EmbarkStudios/cargo-deny-action@v2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2
         with:
           manifest-path: apps/xt-app/Cargo.toml
