@@ -4,7 +4,7 @@ type: command
 layer: object model
 status: built
 synonyms:
-rules: MNU-5, OBJ-22, OBJ-44, OXT-9, WID-3, TPL-3
+rules: MNU-5, OBJ-22, OBJ-44, OXT-9, WID-3, TPL-3, WIN-38
 compat: HyperCard, LiveCode
 platforms: all
 ---
@@ -31,6 +31,8 @@ create folder <path>
 The name may be any expression: `create graphic "Screen " & tN` (OBJ-44). It ends at `in` or `as`.
 
 `create card` and `create stack` make the new one current.
+
+A new stack opens centered in the screen's working area, or at its top left if it doesn't fit (WIN-38); set its `rect` or `loc` right after to put it elsewhere.
 
 A new object gets what its kind's template set: `set the style of the templateButton to "checkbox"` before `create button` makes a checkbox (TPL-3, [`templateButton`](templateButton.object.md)).
 

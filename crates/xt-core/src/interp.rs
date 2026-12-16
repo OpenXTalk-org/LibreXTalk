@@ -1202,6 +1202,9 @@ pub struct Interpreter {
     idle_rate: u64,
     /// When the last `idle` was sent, by the host's clock (IDL-1).
     last_idle: Duration,
+    /// Stacks just created or opened with no place of their own, to be
+    /// placed on the screen before the next step runs (WIN-38).
+    to_place: Vec<ObjId>,
     /// `the lockScreen` (SCR-1): released when the script finishes.
     lock_screen: bool,
     /// Files opened with `open file`, in the order opened (STR-1).
@@ -1389,6 +1392,7 @@ impl Interpreter {
             twelve_hour: true,
             idle_rate: 200,
             last_idle: Duration::ZERO,
+            to_place: Vec::new(),
             lock_screen: false,
             files: Vec::new(),
             default_folder: None,
@@ -1608,6 +1612,9 @@ impl Interpreter {
 
     fn run_inner(&mut self, host: &mut dyn Host) -> Result<Status, XtError> {
         loop {
+            if !self.to_place.is_empty() {
+                self.place_new_stacks(host);
+            }
             let (op, line) = match self.frames.last() {
                 None => {
                     // A close request waits for its handlers to finish:
@@ -6619,6 +6626,7 @@ impl Interpreter {
                 if let Some(card) = self.world.first_card(stack) {
                     self.world.show(card);
                 }
+                self.to_place.push(stack);
                 // A new, untouched stack has nothing to lose (IDE-4).
                 self.remember_saved(stack);
                 Ok(stack)
@@ -7131,6 +7139,10 @@ impl Interpreter {
         let opener = self.frames.len();
         let stack = self.add_stack(&tree)?;
         self.world.files.insert(stack, path);
+        // WIN-38: a stack saved without a place of its own gets one.
+        if !tree.props.iter().any(|(k, _)| k == "rect") {
+            self.to_place.push(stack);
+        }
         self.remember_saved(stack);
         let text = self.world.ref_string(stack).unwrap_or_default();
         match opener.checked_sub(1).and_then(|i| self.frames.get_mut(i)) {
@@ -10353,6 +10365,49 @@ impl Interpreter {
             return self.require(Capability::Files, host);
         }
         self.require(Capability::Network, host)
+    }
+
+    /// WIN-38 (field note FN-1, maintainer 2026-12-14): a stack with no
+    /// place of its own (a new one, or one saved without a rect) opens with
+    /// its center at the main screen's working center; if it doesn't fit in
+    /// the working screen, its top left goes at the working screen's top
+    /// left instead. Where the host has no screen (`xt`), it stays as it is.
+    fn place_new_stacks(&mut self, host: &mut dyn Host) {
+        let screens = host.screen_rects(true);
+        let screen: Vec<i64> = screens
+            .lines()
+            .next()
+            .unwrap_or_default()
+            .split(',')
+            .filter_map(|n| n.trim().parse().ok())
+            .collect();
+        let stacks = std::mem::take(&mut self.to_place);
+        let [sl, st, sr, sb] = screen[..] else {
+            return;
+        };
+        for stack in stacks {
+            // This runs before the script's next statement, so a script's own
+            // `set the rect` right after `create stack` still wins.
+            if self.world.get(stack).is_none() {
+                continue;
+            }
+            let rect: Vec<i64> = self
+                .world
+                .get_prop(stack, "rect")
+                .unwrap_or_default()
+                .split(',')
+                .filter_map(|n| n.trim().parse::<f64>().ok().map(|f| f.round() as i64))
+                .collect();
+            let [l, t, r, b] = rect[..] else { continue };
+            let (w, h) = (r - l, b - t);
+            let (left, top) = if w <= sr - sl && h <= sb - st {
+                (sl + (sr - sl - w) / 2, st + (sb - st - h) / 2)
+            } else {
+                (sl, st)
+            };
+            let placed = format!("{left},{top},{},{}", left + w, top + h);
+            let _ = self.world.set_prop(stack, "rect", &placed);
+        }
     }
 
     /// IDL-1: with nothing running, send `idle` to the current card if it

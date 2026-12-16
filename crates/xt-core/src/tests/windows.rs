@@ -459,6 +459,27 @@ put \"[\" & tScale & \"]\"";
     assert_eq!(host.0 .0.out, ["[1] [1]", "[1]"]);
 }
 
+// ----- where a stack with no place of its own opens (WIN-38, FN-1) ------------
+
+#[test]
+fn a_new_stack_opens_centered_in_the_working_screen() {
+    // The working screen is 0,25,1024,700; a new stack is 512 by 342.
+    let mut interp = Interpreter::new();
+    let mut host = OnScreen::default();
+    interp
+        .run_source(
+            "create stack \"New\"\nput the rect of stack \"New\"\ncreate stack \"Mine\"\nset the rect of stack \"Mine\" to 10,40,210,240\nput the rect of stack \"Mine\"",
+            &mut host,
+        )
+        .unwrap();
+    assert_eq!(host.0 .0.out, ["256,191,768,533", "10,40,210,240"]);
+    // With no screen (`xt`), it stays where it was.
+    assert_eq!(
+        run("create stack \"New\"\nput the rect of stack \"New\""),
+        ["100,100,612,442"]
+    );
+}
+
 // ----- menus, LiveCode style (MNU-1 to MNU-4) ---------------------------------
 
 #[test]
