@@ -146,6 +146,17 @@ jobs:
           XT_APP_DEBUG=1 timeout 45 xvfb-run -a ./hello > app.log 2>&1 || true
           cat app.log
           grep -q 'page says "fit\\nHello App' app.log
+      # B-2 (audit 2026-12-13): start it on Windows too, where WebView2
+      # needs no virtual display; this is how W-1 would have been caught.
+      # The page reports its stack's window once it has loaded.
+      - name: The app starts on Windows and its page reports back
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          XT_APP_DEBUG=1 timeout 60 ./hello.exe > app.log 2>&1 || true
+          cat app.log
+          grep -q 'page says' app.log
+          grep -q 'Hello App' app.log
 
   native-app-deny:
     runs-on: ubuntu-latest

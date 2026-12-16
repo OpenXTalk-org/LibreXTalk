@@ -20,6 +20,7 @@ mod menus;
 mod screens;
 mod window;
 
+pub use dialogs::fatal;
 pub use window::run;
 
 /// Where the toolkit shows a stack's menubar (STA-6): at the top of the

@@ -14,6 +14,17 @@ use tao::window::Window;
 
 use super::{Chosen, Dialog, DialogKind};
 
+/// W-2: a program that can't start says why in the system's own dialog,
+/// before any window exists; it waits for OK, then the program ends.
+pub fn fatal(text: &str) {
+    rfd::MessageDialog::new()
+        .set_level(MessageLevel::Error)
+        .set_title("libreXTalk")
+        .set_description(text)
+        .set_buttons(MessageButtons::Ok)
+        .show();
+}
+
 /// SHL-2: a warning with Yes and No, in the system's own dialog, waited
 /// for on another thread as the file dialogs are. Only Yes gives true.
 pub fn confirm(title: &str, text: &str, window: &Window, done: Box<dyn FnOnce(bool) + Send>) {

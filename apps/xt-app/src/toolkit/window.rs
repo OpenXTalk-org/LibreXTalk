@@ -144,6 +144,38 @@ impl Toolkit for Desktop {
     }
 }
 
+/// The app's own address scheme for its page (W-1).
+const PAGE_SCHEME: &str = "xtapp";
+
+/// Where the page is: wry gives a custom scheme the form `xtapp://localhost/`
+/// on macOS and Linux, and `http://xtapp.localhost/` on Windows.
+fn page_url() -> String {
+    if cfg!(windows) {
+        format!("http://{PAGE_SCHEME}.localhost/")
+    } else {
+        format!("{PAGE_SCHEME}://localhost/")
+    }
+}
+
+/// The answer for a request to the app's address: the page itself at `/`,
+/// nothing anywhere else (the page is one file, with everything inside it).
+fn serve_page(
+    path: &str,
+    page: &'static [u8],
+) -> wry::http::Response<std::borrow::Cow<'static, [u8]>> {
+    let (status, kind, body): (u16, &str, &'static [u8]) = match path {
+        "" | "/" | "/index.html" => (200, "text/html; charset=utf-8", page),
+        _ => (404, "text/plain", b"not found"),
+    };
+    wry::http::Response::builder()
+        .status(status)
+        .header("Content-Type", kind)
+        .body(std::borrow::Cow::Borrowed(body))
+        // The parts above are always valid, so building can't fail; an
+        // empty answer is still better than stopping the app.
+        .unwrap_or_else(|_| wry::http::Response::new(std::borrow::Cow::Borrowed(&[][..])))
+}
+
 /// Open a window showing `html`, and pass on what happens until it closes.
 pub fn run(html: String, mut events: impl Events + 'static) -> Result<(), String> {
     let debug = std::env::var_os("XT_APP_DEBUG").is_some();
@@ -193,8 +225,21 @@ pub fn run(html: String, mut events: impl Events + 'static) -> Result<(), String
             wry::NewWindowResponse::Deny
         }
     });
+    // W-1 (audit 2026-12-13): the page is served from an address of the
+    // app's own, not handed over as a string. WebView2 on Windows takes a
+    // string of at most 2 MB, and every page carries the engine (over 3 MB),
+    // so a string stopped the app from starting there. Served, it has no
+    // limit, and the page gets a real origin instead of about:blank.
+    // The page lives as long as the program, so it is leaked once into a
+    // `'static` slice that every request can borrow without copying.
+    let page_bytes: &'static [u8] = Box::leak(html.into_bytes().into_boxed_slice());
+    let builder = builder
+        .with_custom_protocol(PAGE_SCHEME.to_string(), move |_, request| {
+            serve_page(request.uri().path(), page_bytes)
+        })
+        .with_url(page_url());
     let proxy = event_loop.create_proxy();
-    let builder = builder.with_html(html).with_ipc_handler(move |request| {
+    let builder = builder.with_ipc_handler(move |request| {
         // XT_APP_DEBUG=1 shows what the page says, for checking a build.
         if debug {
             eprintln!("xt-app: page says {:?}", request.body());
@@ -331,4 +376,24 @@ pub fn run(html: String, mut events: impl Events + 'static) -> Result<(), String
             _ => {}
         }
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_page_is_served_at_its_address_and_nothing_else() {
+        // W-1: the whole page, whatever its size, at `/`.
+        let page: &'static [u8] = b"<!DOCTYPE html><p>hi</p>";
+        let answer = serve_page("/", page);
+        assert_eq!(answer.status(), 200);
+        assert_eq!(answer.body().as_ref(), page);
+        assert!(answer.headers()["Content-Type"]
+            .to_str()
+            .unwrap()
+            .starts_with("text/html"));
+        assert_eq!(serve_page("/other.js", page).status(), 404);
+        assert!(page_url().contains(PAGE_SCHEME));
+    }
 }

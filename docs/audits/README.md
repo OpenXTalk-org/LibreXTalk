@@ -8,8 +8,8 @@ Outside reviews of libreXTalk, kept as they were sent, with what became of each 
 
 | ID | Severity | Finding | Status |
 |---|---|---|---|
-| W-1 | High | Windows app: the page is over WebView2's 2 MB string limit, so it can't start | confirmed in the code, open |
-| W-2 | Low | Windows app opens a console window | confirmed in the code, open |
+| W-1 | High | Windows app: the page is over WebView2's 2 MB string limit, so it can't start | fixed 2026-12-16: the page is served from the app's own address (`xtapp://`); started on macOS by hand, on Windows in CI |
+| W-2 | Low | Windows app opens a console window | fixed 2026-12-16: a windowed program in release builds; a start failure shows a dialog |
 | S-1 | High | Shell off is no real gate while files and sockets are open; one file turns the app's shell setting on | open |
 | S-2 | Medium | `..` escapes a granted folder at restricted levels | open |
 | S-3 | Medium | `save stack ... as` and `open stack` skip the file check | open |
@@ -21,5 +21,5 @@ Outside reviews of libreXTalk, kept as they were sent, with what became of each 
 | C-3 to C-5 | Low | Unbounded allocation; deeply nested arrays; quadratic Markdown and RTF cases | open |
 | D-1, D-2 | Low, Info | Native app crates: one unsound, one unmaintained, four yanked; engine clean | open |
 | B-1 | Medium | Test release publishes without tests | open |
-| B-2 | Medium | The app is started in CI only on Linux | open |
+| B-2 | Medium | The app is started in CI only on Linux | fixed 2026-12-16: CI starts it on Windows too |
 | B-3 to B-5 | Low | Actions not pinned to commits; token permissions and `--locked`; unsigned releases, no checksums | open |
