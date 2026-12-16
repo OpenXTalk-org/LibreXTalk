@@ -1520,6 +1520,14 @@ put "set up"`);
   await page.waitFor(`${items}.endsWith("Send to Back")`, { what: "the field's menu" });
   await page.click({ selector: ".xt-menu-item", text: "Edit Script" });
   await page.waitFor(`document.querySelector('[data-name="Tabs"]')?.textContent.includes('field "Note"')`, { what: "its script" });
+  // IDE-14: the editor is for typing in, though the Pointer tool is chosen.
+  const place = `(() => { const r = document.querySelector('[data-name="Apply"]').getBoundingClientRect(); return r.left + "," + r.top; })()`;
+  const before = await page.eval(place);
+  await page.drag('[data-name="Apply"]', -60, -40);
+  assert.equal(await page.eval(place), before);
+  await page.click('[data-name="Script"]');
+  await page.press("beep");
+  await page.waitFor(`document.querySelector('[data-name="Script"]').value.includes("beep")`, { what: "the typing" });
 });
 
 test("words and snippets are offered as a script is typed", { skip }, async () => {

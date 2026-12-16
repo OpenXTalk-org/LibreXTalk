@@ -72,6 +72,7 @@ on xtShowDictionary
   if there is not a stack "Dictionary" then
     lock messages
     create stack "Dictionary"
+    set the cantModify of this stack to true
     put xtScreenArea() into tScreen
     if tScreen is empty then put 0,0,800,600 into tScreen
     -- As large as fits, up to 760 by 560, near the top left.
@@ -183,6 +184,10 @@ end xtAllowShell
 -- All with the Pointer tool selects the visible controls on the card the
 -- topStack shows.
 on xtEditMenu pItem
+  -- A window that can't be edited is in front, such as the Script Editor
+  -- (IDE-14): the objects still selected in another stack are left alone.
+  if the cantModify of the topStack is true and pItem is among the items of "Cut,Copy,Paste,Duplicate" then exit xtEditMenu
+  put the tool is "pointer tool" and the cantModify of the topStack is not true into tObjects
   try
     switch pItem
       case "Cut"
@@ -195,7 +200,7 @@ on xtEditMenu pItem
         paste
         break
       case "Clear"
-        if the tool is "pointer tool" and the selectedObject is not empty then
+        if tObjects and the selectedObject is not empty then
           delete the selectedObject
         else
           delete the selection
@@ -203,7 +208,7 @@ on xtEditMenu pItem
         break
       case "Duplicate"
         -- MNU-25: a copy of each selected object, while editing.
-        if the tool is "pointer tool" and the selectedObject is not empty then
+        if tObjects and the selectedObject is not empty then
           put the selectedObject into tSelected
           repeat for each line tObject in tSelected
             clone tObject
@@ -221,7 +226,7 @@ on xtEditMenu pItem
         end if
         break
       case "Select All"
-        if the tool is "pointer tool" then
+        if tObjects then
           -- The visible controls on the card the topStack shows
           -- (maintainer, 2026-12-12): select one and the next and ...
           put the defaultStack into tWas
@@ -372,6 +377,7 @@ on xtShowInspector
     lock messages
     put the defaultStack into tWas
     create stack "Inspector"
+    set the cantModify of this stack to true
     put xtScreenArea() into tScreen
     if tScreen is empty then put 0,0,800,600 into tScreen
     -- At the right of the screen, below the menu bar.
@@ -653,6 +659,7 @@ on xtMakeScriptEditor pEd
   lock messages
   put the defaultStack into tWas
   create stack pEd
+  set the cantModify of this stack to true
   put xtScreenArea() into tScreen
   if tScreen is empty then put 0,0,800,600 into tScreen
   -- Up to 640 by 480, near the top left, below the menu bar.
@@ -1353,6 +1360,7 @@ on xtObjectMenu
   if there is not a stack "Object Menu" then
     lock messages
     create stack "Object Menu"
+    set the cantModify of this stack to true
     set the visible of this stack to false
     create button "Items"
     set the style of button "Items" to "menu"
@@ -1775,6 +1783,7 @@ on xtEditSnippets
     lock messages
     put the defaultStack into tWas
     create stack "My Snippets"
+    set the cantModify of this stack to true
     put xtScreenArea() into tScreen
     if tScreen is empty then put 0,0,800,600 into tScreen
     put min(520, item 3 of tScreen - item 1 of tScreen - 80) into w
