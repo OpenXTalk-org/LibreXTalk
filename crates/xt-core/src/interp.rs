@@ -386,6 +386,12 @@ pub trait Host {
         None
     }
 
+    /// Objects copied in OpenXTalk or LiveCode (CPY-9), for a host that
+    /// reads their stack files.
+    fn read_objects(&mut self, _data: &[u8]) -> Result<Vec<PartNode>, XtError> {
+        Err(XtError::new("This program can't read OpenXTalk's objects"))
+    }
+
     /// Read the stack in a file (SFM-5). The default cannot open files.
     fn open_stack(&mut self, path: &str) -> Pending<Result<PartNode, XtError>> {
         Pending::Ready(Err(XtError::new(format!(
@@ -6810,7 +6816,7 @@ impl Interpreter {
         }
         match host.read_clipboard()? {
             Pending::Ready(read) => {
-                self.take_in_clipboard(read);
+                self.take_in_clipboard(read, host);
                 None
             }
             Pending::Later => Some(self.wait_for(Waiting::Clipboard)),
@@ -6819,7 +6825,7 @@ impl Interpreter {
 
     /// What the host read from the system's clipboard. If it couldn't (a
     /// browser may refuse), the engine's own copy stands.
-    fn take_in_clipboard(&mut self, read: Result<Vec<u8>, XtError>) {
+    fn take_in_clipboard(&mut self, read: Result<Vec<u8>, XtError>, host: &mut dyn Host) {
         let read = read.and_then(|r| crate::clipboard::read(&String::from_utf8_lossy(&r)));
         let Ok(mut raw) = read else { return };
         let marks = raw.iter().any(|(name, _)| name == "marks");
@@ -6833,6 +6839,24 @@ impl Interpreter {
         }
         self.copied.clear();
         raw.retain(|(name, _)| name != "marks" && name != crate::clipboard::OBJECTS);
+        // CPY-9: objects copied in OpenXTalk or LiveCode.
+        if let Some((_, data)) = raw.iter().find(|(n, _)| n == crate::clipboard::OXT_OBJECTS) {
+            match host.read_objects(data) {
+                Ok(objects) => {
+                    for note in objects.iter().flat_map(|o| &o.notes) {
+                        self.warn(format!("Copied objects: {note}"), host);
+                    }
+                    let objects = objects.into_iter();
+                    self.copied = objects
+                        .map(crate::objects::Copied::from_elsewhere)
+                        .collect();
+                }
+                Err(e) => self.warn(
+                    format!("The objects on the clipboard can't be read: {}", e.message),
+                    host,
+                ),
+            }
+        }
         let mut kinds = crate::clipboard::by_kind(&raw);
         // Kinds the system can't hold stay beside the text they came with.
         let text = |a: &Array| a.get("text").map(|v| v.text().to_string());
@@ -7430,7 +7454,7 @@ impl Interpreter {
             (Waiting::ListFolder, HostReply::Read(read)) => self.finish_list(read),
             // The op that asked runs now, with the clipboard as it is.
             (Waiting::Clipboard, HostReply::Read(read)) => {
-                self.take_in_clipboard(read);
+                self.take_in_clipboard(read, host);
                 self.clip.looked = true;
                 self.frame_mut().pc -= 1;
             }

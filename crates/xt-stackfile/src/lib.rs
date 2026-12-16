@@ -52,6 +52,12 @@ pub fn encode(path: &str, stack: &PartNode) -> Result<Vec<u8>, XtError> {
     }
 }
 
+/// Objects copied in OpenXTalk or LiveCode, as on the system's clipboard
+/// (CPY-9).
+pub fn decode_objects(bytes: &[u8]) -> Result<Vec<PartNode>, XtError> {
+    oxt::read_objects(bytes)
+}
+
 /// Read the stack in a file's bytes. The contents decide the format, not the
 /// name, so a renamed file still opens.
 pub fn decode(bytes: &[u8]) -> Result<PartNode, XtError> {

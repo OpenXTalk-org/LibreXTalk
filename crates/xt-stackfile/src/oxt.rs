@@ -208,6 +208,87 @@ pub fn read_binary(bytes: &[u8]) -> Result<PartNode, XtError> {
     })
 }
 
+/// Objects copied in OpenXTalk or LiveCode (CPY-9), as they are on the
+/// system's clipboard (observed, `docs/design/oxt-import.md` 3i): a block
+/// for each, `REVO2700`, the length of the rest, and the object three
+/// times over, for older and newer engines. Each time it is a character
+/// set, a font table, the records of a stack file, and an end byte. The
+/// newest, the last, is the one that keeps the most.
+pub fn read_objects(bytes: &[u8]) -> Result<Vec<PartNode>, XtError> {
+    let mut blocks = Reader::new(bytes);
+    let mut objects = Vec::new();
+    while blocks.peek().is_some() {
+        if blocks.take(4)? != b"REVO" {
+            return Err(corrupted());
+        }
+        blocks.take(4)?;
+        let length = blocks.u32()? as usize;
+        let mut r = Reader::new(blocks.take(length)?);
+        let mut newest = None;
+        for version in [2700, 5500, 7000] {
+            newest = Some(read_copied(&mut r, version)?);
+        }
+        if r.peek().is_some() {
+            return Err(corrupted());
+        }
+        objects.extend(newest);
+    }
+    Ok(objects)
+}
+
+/// One copied object, in one version of the format.
+fn read_copied(r: &mut Reader, version: u32) -> Result<PartNode, XtError> {
+    let mut cx = Cx {
+        version,
+        mac_roman: r.u8()? == 1,
+        notes: Vec::new(),
+        fonts: Vec::new(),
+        own: Vec::new(),
+        stopped_early: false,
+    };
+    read_fonts(r, &mut cx)?;
+    let mut object = if r.peek() == Some(4) {
+        // A card's controls follow it, in its order: their ids are gone.
+        read_card(r, &mut cx)?.0
+    } else {
+        let mut object = read_control(r, &mut cx)?.0;
+        object.kind = object.kind.replace("background", "group");
+        object
+    };
+    let mut controls = Vec::new();
+    while r.peek().is_some_and(is_control_tag) {
+        controls.push(read_control(r, &mut cx)?);
+    }
+    if r.u8()? != 0 {
+        return Err(corrupted());
+    }
+    if object.kind == "card" {
+        own_scrollbars(&[], &mut controls);
+        object.children.extend(controls.into_iter().map(|(c, _)| c));
+    } else if !controls.is_empty() {
+        // A field's own scrollbars.
+        controls.insert(0, (object, false));
+        own_scrollbars(&[], &mut controls);
+        object = controls.swap_remove(0).0;
+    }
+    number(&mut object, &mut 0);
+    dedup(&mut cx.notes);
+    object.notes = cx.notes;
+    Ok(object)
+}
+
+/// Ids that differ within one copied object, which all come as 0. Pasting
+/// gives them new ones.
+fn number(node: &mut PartNode, last: &mut i64) {
+    *last += 1;
+    node.id = *last;
+    // Not a shared field of a background any more.
+    node.props.retain(|(k, _)| k != "sharedtext");
+    for child in &mut node.children {
+        number(child, last);
+    }
+}
+
 /// The version an imported stack's scripts see as `the version` (VER-4):
 /// the newest engine that saved this file format. A file records only its
 /// format, and each format was written by a range of versions (OpenXTalk's
@@ -1071,6 +1152,36 @@ fn read_props(r: &mut Reader, node: &mut PartNode, cx: &mut Cx) -> Result<(), Xt
     Ok(())
 }
 
+fn read_fonts(r: &mut Reader, cx: &mut Cx) -> Result<(), XtError> {
+    let fonts = r.u16()?;
+    for _ in 0..fonts {
+        let raw = r.u16()?;
+        let style = r.u16()?;
+        let mut font = text(r, cx)?;
+        let mut unicode = raw & 0x8000 != 0;
+        if let Some(stripped) = font.strip_suffix(",unicode") {
+            font = stripped.to_string();
+            unicode = true;
+        }
+        cx.fonts.push((font, raw & 0x7FFF, style, unicode));
+    }
+    Ok(())
+}
+
+/// A card, and the ids of the controls on it.
+fn read_card(r: &mut Reader, cx: &mut Cx) -> Result<(PartNode, Vec<u32>), XtError> {
+    r.u8()?;
+    let cc = read_common(r, cx, 4)?;
+    let mut card = node_of("card", &cc, cx);
+    read_props(r, &mut card, cx)?;
+    let mut on = Vec::new();
+    while r.peek() == Some(7) {
+        r.u8()?;
+        on.push(r.u32()?);
+    }
+    Ok((card, on))
+}
+
 fn read_stack(r: &mut Reader, cx: &mut Cx) -> Result<PartNode, XtError> {
     if r.u8()? != 3 {
         return Err(corrupted());
@@ -1108,18 +1219,7 @@ fn read_stack(r: &mut Reader, cx: &mut Cx) -> Result<PartNode, XtError> {
         cx.notes
             .push("Externals aren't kept: libreXTalk loads extensions its own way".to_string());
     }
-    let fonts = r.u16()?;
-    for _ in 0..fonts {
-        let raw = r.u16()?;
-        let style = r.u16()?;
-        let mut font = text(r, cx)?;
-        let mut unicode = raw & 0x8000 != 0;
-        if let Some(stripped) = font.strip_suffix(",unicode") {
-            font = stripped.to_string();
-            unicode = true;
-        }
-        cx.fonts.push((font, raw & 0x7FFF, style, unicode));
-    }
+    read_fonts(r, cx)?;
     if bit(c.flags, 31) {
         text(r, cx)?; // stackFiles
     }
@@ -1154,21 +1254,7 @@ fn read_stack(r: &mut Reader, cx: &mut Cx) -> Result<PartNode, XtError> {
     let mut controls: Vec<(PartNode, bool)> = Vec::new();
     loop {
         match r.peek() {
-            Some(4) => {
-                r.u8()?;
-                let cc = read_common(r, cx, 4)?;
-                let mut card = node_of("card", &cc, cx);
-                if bit(cc.flags, 13) {
-                    // traversalOn is meaningless for a card; nothing to keep
-                }
-                read_props(r, &mut card, cx)?;
-                let mut on = Vec::new();
-                while r.peek() == Some(7) {
-                    r.u8()?;
-                    on.push(r.u32()?);
-                }
-                cards.push((card, on));
-            }
+            Some(4) => cards.push(read_card(r, cx)?),
             Some(tag) if is_control_tag(tag) => {
                 controls.push(read_control(r, cx)?);
             }

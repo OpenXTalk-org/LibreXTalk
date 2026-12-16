@@ -76,6 +76,24 @@ test("the clipboard goes to the page, and comes from it (CPY-4, CPY-5)", async (
   assert.deepEqual(out, ["text", "theirs", "theirs"]);
 });
 
+test("objects copied in OpenXTalk are pasted (CPY-9)", async () => {
+  const { e, out, message } = await engine();
+  const warnings = [];
+  const copied = async (name) => {
+    const data = await readFile(new URL(`../../xt-stackfile/tests/clipboard/${name}.bin`, import.meta.url));
+    const clipboard = async () => `marks\t\ncom.runrev.livecode.objects-1\t${data.toString("base64")}`;
+    return { message, clipboard, warn: (w) => warnings.push(w.message) };
+  };
+  await e.runScript(
+    'put the clipboard\npaste\nput the number of controls && word 1 of line 2 of field "ClipTwo" && the number of controls of group "ClipThree"\nput the uNote of field "ClipTwo" && line 2 of the script of button "ClipOne"',
+    await copied("controls"),
+  );
+  assert.deepEqual(out, ["objects", "6 two 2", "kept beep"]);
+  await e.runScript('paste\nput the number of cards && the number of this card && the number of controls', await copied("card"));
+  assert.equal(out.at(-1), "2 2 6");
+  assert.deepEqual(warnings, []);
+});
+
 test("reading a chunk that doesn't exist is empty, with a warning (CHK-15, WRN-1)", async () => {
   const { e, out, message } = await engine();
   const warnings = [];

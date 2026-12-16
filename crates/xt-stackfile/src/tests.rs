@@ -1269,3 +1269,43 @@ fn a_stack_is_told_from_a_script_by_its_contents() {
     assert!(!is_stack(b"put 1 + 1\n"));
     assert!(!is_stack(b"-- a script\nput \"<b>\"\n"));
 }
+
+#[test]
+fn objects_copied_in_openxtalk_are_read() {
+    // CPY-9: samples copied in OXT-Beyond on 2026-12-16.
+    let prop = |n: &PartNode, k: &str| {
+        let found = n.props.iter().find(|(p, _)| p == k);
+        found.map(|(_, v)| v.text().to_string()).unwrap_or_default()
+    };
+    let check = |c: &[PartNode]| {
+        let kinds: Vec<_> = c
+            .iter()
+            .map(|o| (o.kind.as_str(), prop(o, "name")))
+            .collect();
+        let expected = [
+            ("button", "ClipOne"),
+            ("field", "ClipTwo"),
+            ("group", "ClipThree"),
+            ("image", "ClipFour"),
+        ];
+        assert_eq!(kinds, expected.map(|(k, n)| (k, n.to_string())));
+        assert_eq!(c[0].script.trim_end(), "on mouseUp\nbeep\nend mouseUp");
+        assert_eq!(prop(&c[0], "rect"), "20,30,120,60");
+        assert_eq!(prop(&c[1], "unote"), "kept");
+        let text = prop(&c[1], "text") + &prop(&c[1], "htmltext");
+        assert!(text.contains("llo") && text.contains("two lines"), "{text}");
+        assert_eq!(c[2].children.len(), 2);
+    };
+    let controls = include_bytes!("../tests/clipboard/controls.bin");
+    check(&crate::oxt::read_objects(controls).expect("reads"));
+    let card = include_bytes!("../tests/clipboard/card.bin");
+    let card = crate::oxt::read_objects(card).expect("reads");
+    assert_eq!((card.len(), card[0].kind.as_str()), (1, "card"));
+    check(&card[0].children);
+    // Cut short or damaged, it is refused, and never panics.
+    for n in 1..controls.len() {
+        let _ = crate::oxt::read_objects(&controls[..n]);
+    }
+    assert!(crate::oxt::read_objects(&controls[..900]).is_err());
+    assert!(crate::oxt::read_objects(b"not objects").is_err());
+}

@@ -131,10 +131,11 @@ OXT's Dictionary says the data of `the clipboardData["objects"]` can be saved an
 Observed with a copied button, then with a button and a field:
 
 - Each object is a block, and several follow one another with nothing around them: `REVO2700` (that number even in a current engine), a big-endian u32 with the length of the rest, and the rest.
-- The rest holds the object's record three times, with the script, text, and custom properties in each: two with strings ending in a zero byte (as before format 7000), then one with length-counted UTF-8 strings (as in format 7000 and later).
-- The records have the tags and fields of stack files (8 is a button, 11 a field's text record), with id 0. A field has a font table before each record.
+- The rest holds the object three times, for formats 2700, 5500, and 7000: each time a character set byte (1), a font table (a u16 count, then as in a stack file), the object's records as in a stack file of that format, and a zero byte.
+- Ids are 0. A group's controls are inside it; a card's follow it, in its order (the ids the card lists don't match anything).
 
-So `read_control` can read the third record once the bytes before it are worked out; copying to OXT means writing the other two as well, or finding that it accepts fewer. Not built.
+**Built (CPY-9, 2026-12-16):** `oxt::read_objects` reads these on the Mac, the last of the three; `paste` then works as with objects copied here. The samples are in `crates/xt-stackfile/tests/clipboard/`.
+Not built: copying to OXT, which means writing all three or finding that it accepts fewer; the type's name on Windows and Linux; a card's shared groups stay plain groups.
 In OXT `copy` puts objects on the system's clipboard even between `lock` and `unlock`.
 
 ## 4. Next steps

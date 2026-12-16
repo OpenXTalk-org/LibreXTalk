@@ -807,10 +807,20 @@ pub struct PartNode {
 pub struct Copied {
     node: PartNode,
     groups: Vec<PartNode>,
-    from: ObjId,
+    /// None for one copied in another program.
+    from: Option<ObjId>,
 }
 
 impl Copied {
+    /// An object another program copied (CPY-9), from no stack here.
+    pub fn from_elsewhere(node: PartNode) -> Copied {
+        Copied {
+            node,
+            groups: Vec::new(),
+            from: None,
+        }
+    }
+
     pub fn is_card(&self) -> bool {
         self.node.kind.eq_ignore_ascii_case("card")
     }
@@ -2947,7 +2957,7 @@ impl World {
         Ok(Copied {
             node,
             groups,
-            from: stack,
+            from: Some(stack),
         })
     }
 
@@ -2993,7 +3003,7 @@ impl World {
         let mut shared = HashMap::new();
         for group in &copied.groups {
             let here = self.by_id.get(&(place, group.id)).copied();
-            if copied.from == place && here.is_some_and(|g| self.is_shared(g)) {
+            if copied.from == Some(place) && here.is_some_and(|g| self.is_shared(g)) {
                 let mut ids = Vec::new();
                 collect_ids(group, &mut ids);
                 let known = ids
