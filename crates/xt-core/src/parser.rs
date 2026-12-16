@@ -6223,6 +6223,8 @@ impl Parser {
                 | "movingcontrols"
                 | "colornames"
                 | "twelvehourtime"
+                | "idlerate"
+                | "idleticks"
                 | "numberformat"
                 | "casesensitive"
                 | "wholematches"

@@ -1795,6 +1795,67 @@ fn send_in_delivers_the_message_later() {
     );
 }
 
+// ----- idle and the idleRate (IDL-1, IDL-2) -----------------------------------
+
+#[test]
+fn idle_goes_to_the_current_card_every_idle_rate_when_handled() {
+    let mut interp = Interpreter::new();
+    let mut host = Capture {
+        idle: true,
+        ..Capture::default()
+    };
+    interp
+        .load("set the idleRate to 50\nset the script of this card to \"on idle; put idling; end idle\"")
+        .unwrap();
+    // Sent at once, then the run waits the idleRate for the next.
+    match interp.run(&mut host).unwrap() {
+        // About the idleRate: the test's clock is real time, so a little
+        // of it has passed.
+        Status::Idle(d) => assert!(
+            d > Duration::from_millis(40) && d <= Duration::from_millis(50),
+            "{d:?}"
+        ),
+        other => panic!("expected Idle, got {other:?}"),
+    }
+    assert_eq!(host.out, vec!["idling"]);
+    // Too soon: nothing more.
+    assert!(matches!(interp.run(&mut host).unwrap(), Status::Idle(_)));
+    assert_eq!(host.out.len(), 1);
+    // Once the time has passed, again.
+    host.slept.push(Duration::from_millis(50));
+    assert!(matches!(interp.run(&mut host).unwrap(), Status::Idle(_)));
+    assert_eq!(host.out, vec!["idling", "idling"]);
+}
+
+#[test]
+fn idle_is_not_sent_unheard_or_where_the_host_does_not_ask() {
+    // Nothing handles it: the run finishes (no message flooding).
+    let mut interp = Interpreter::new();
+    let mut host = Capture {
+        idle: true,
+        ..Capture::default()
+    };
+    interp.load("put 1").unwrap();
+    assert!(matches!(interp.run(&mut host).unwrap(), Status::Finished));
+    // A host that doesn't ask (xt run): a handler doesn't keep it running.
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    interp
+        .load("set the script of this card to \"on idle; put idling; end idle\"")
+        .unwrap();
+    assert!(matches!(interp.run(&mut host).unwrap(), Status::Finished));
+    assert!(host.out.is_empty());
+}
+
+#[test]
+fn the_idle_rate_and_the_idle_ticks() {
+    let script = "put the idleRate\nput the idleTicks\nset the idleTicks to 30\nput the idleRate\nset the idleRate to 0\nput the idleRate";
+    assert_eq!(run(script), vec!["200", "12", "500", "1"]);
+    assert!(run_err("set the idleRate to \"soon\"")
+        .message
+        .contains("is a number"));
+}
+
 #[test]
 fn run_reports_idle_until_a_timer_is_due() {
     let mut interp = Interpreter::new();

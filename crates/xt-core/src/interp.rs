@@ -463,6 +463,14 @@ pub trait Host {
         false
     }
 
+    /// Should the engine send `idle` while nothing runs (IDL-1)? Only a
+    /// host that keeps running after scripts end (the web page, the native
+    /// app) says yes; for `xt run` an `on idle` handler would keep the run
+    /// from ever finishing.
+    fn sends_idle(&self) -> bool {
+        false
+    }
+
     /// An environment variable of the program, for `$NAME` (ENV-1). The
     /// default knows none, so it is empty.
     fn env_var(&mut self, name: &str) -> Option<String> {
@@ -1190,6 +1198,10 @@ pub struct Interpreter {
     default_delims: chunk::Delims,
     /// `the twelveHourTime` (DAT-1): 3:05 PM, or 15:05 when false.
     twelve_hour: bool,
+    /// `the idleRate` (IDL-2): milliseconds between `idle` messages.
+    idle_rate: u64,
+    /// When the last `idle` was sent, by the host's clock (IDL-1).
+    last_idle: Duration,
     /// `the lockScreen` (SCR-1): released when the script finishes.
     lock_screen: bool,
     /// Files opened with `open file`, in the order opened (STR-1).
@@ -1375,6 +1387,8 @@ impl Interpreter {
             result: Value::default(),
             default_delims: chunk::Delims::default(),
             twelve_hour: true,
+            idle_rate: 200,
+            last_idle: Duration::ZERO,
             lock_screen: false,
             files: Vec::new(),
             default_folder: None,
@@ -1631,6 +1645,19 @@ impl Interpreter {
                         }
                         continue;
                     }
+                    // IDL-1: `idle` to the current card while nothing runs,
+                    // every idleRate milliseconds, and only if something on
+                    // its message path handles it (no message flooding).
+                    if let Some(wait) = self.idle_turn(host)? {
+                        // Just sent: run its handler now.
+                        if wait.is_zero() {
+                            continue;
+                        }
+                        let until_timer = self
+                            .earliest_timer()
+                            .map(|i| self.timers[i].due.saturating_sub(host.now()));
+                        return Ok(Status::Idle(until_timer.map_or(wait, |t| t.min(wait))));
+                    }
                     // The host still expects events (SCK-2): look again soon.
                     if host.expects_events() {
                         return Ok(Status::Idle(Duration::from_millis(20)));
@@ -1752,6 +1779,10 @@ impl Interpreter {
                 "columndelimiter" => self.push(self.delims().column.clone()),
                 "rowdelimiter" => self.push(self.delims().row.clone()),
                 "twelvehourtime" => self.push(bool_text(self.twelve_hour)),
+                // IDL-2: milliseconds; the idleTicks is the same in ticks
+                // (sixtieths of a second), as in LiveCode.
+                "idlerate" => self.push(self.idle_rate.to_string()),
+                "idleticks" => self.push(((self.idle_rate * 60 + 500) / 1000).to_string()),
                 "lockscreen" => self.push(bool_text(self.lock_screen)),
                 "lockmessages" => self.push(bool_text(self.lock_messages)),
                 "lockmoves" | "lockrecent" | "lockmenus" | "lockcolormap" | "lockclipboard"
@@ -2463,6 +2494,17 @@ impl Interpreter {
                     }
                 } else if name == "numberformat" {
                     self.frame_mut().number_format = NumberFormat::parse(value.text().trim())?;
+                } else if name == "idlerate" || name == "idleticks" {
+                    let n: f64 = value.text().trim().parse().map_err(|_| {
+                        XtError::new(format!("The {name} is a number, not \"{}\"", value.text()))
+                    })?;
+                    let ms = if name == "idleticks" {
+                        n * 1000.0 / 60.0
+                    } else {
+                        n
+                    };
+                    // At least 1 ms between idles, so they can't take every turn.
+                    self.idle_rate = ms.round().max(1.0) as u64;
                 } else if name == "twelvehourtime" {
                     self.twelve_hour = match value.text().trim().to_lowercase().as_str() {
                         "true" => true,
@@ -10305,6 +10347,32 @@ impl Interpreter {
             return self.require(Capability::Files, host);
         }
         self.require(Capability::Network, host)
+    }
+
+    /// IDL-1: with nothing running, send `idle` to the current card if it
+    /// is time and something there handles it. `None` when idle isn't sent
+    /// at all (the host doesn't ask for it, no card, nothing handles it, or
+    /// messages are locked); zero when it was just sent, so its handler
+    /// runs; else how long until the next one.
+    fn idle_turn(&mut self, host: &mut dyn Host) -> Result<Option<Duration>, XtError> {
+        if !host.sends_idle() || self.lock_messages {
+            return Ok(None);
+        }
+        let Some(card) = self.world.current_card else {
+            return Ok(None);
+        };
+        if self.find_handler(card, "idle", None).is_none() {
+            return Ok(None);
+        }
+        let rate = Duration::from_millis(self.idle_rate);
+        let now = host.now();
+        let due = self.last_idle + rate;
+        if now < due {
+            return Ok(Some(due - now));
+        }
+        self.last_idle = now;
+        self.send_in_stack(card, "idle", Vec::new(), false)?;
+        Ok(Some(Duration::ZERO))
     }
 
     /// The timer due first, if any.
