@@ -1202,6 +1202,8 @@ pub struct Interpreter {
     idle_rate: u64,
     /// When the last `idle` was sent, by the host's clock (IDL-1).
     last_idle: Duration,
+    /// Standard properties already warned about as unbuilt (WRN-2).
+    warned_props: HashSet<String>,
     /// Stacks just created or opened with no place of their own, to be
     /// placed on the screen before the next step runs (WIN-38).
     to_place: Vec<ObjId>,
@@ -1392,6 +1394,7 @@ impl Interpreter {
             twelve_hour: true,
             idle_rate: 200,
             last_idle: Duration::ZERO,
+            warned_props: HashSet::new(),
             to_place: Vec::new(),
             lock_screen: false,
             files: Vec::new(),
@@ -3959,6 +3962,7 @@ impl Interpreter {
                 let text = self.pop()?;
                 let mut value = self.pop_value()?;
                 let id = self.world.lookup_ref(&text)?;
+                self.warn_if_unbuilt(id, &name, host);
                 // So a style read from one button can be set on another.
                 if name == "style"
                     && value.text().eq_ignore_ascii_case("popup")
@@ -9629,6 +9633,34 @@ impl Interpreter {
         }
     }
 
+    /// WRN-2 (field note FN-5, maintainer 2026-12-14): setting a property
+    /// of OpenXTalk's that libreXTalk hasn't built still makes a custom
+    /// property, as before (and as LiveCode does for unknown names), but
+    /// the host is warned, once per name, so a stack that relies on it
+    /// (`the currentFrame` of an animated image) shows why nothing happens.
+    /// Custom properties with other names stay silent.
+    fn warn_if_unbuilt(&mut self, id: ObjId, name: &str, host: &mut dyn Host) {
+        // The standard library's own sets (the Message Box's scrollbars)
+        // aren't the person's to fix: no warning for them.
+        if self.frames.last().is_some_and(|f| f.handler.trusted) {
+            return;
+        }
+        let key = crate::objects::canonical_prop(&name.to_lowercase());
+        if !is_unbuilt_standard(&key)
+            || !self.world.is_custom_prop(id, &key)
+            || self.warned_props.contains(&key)
+        {
+            return;
+        }
+        self.warned_props.insert(key);
+        self.warn(
+            format!(
+                "The {name} is a standard OpenXTalk property that libreXTalk hasn't built yet: it is kept as a custom property and does nothing"
+            ),
+            host,
+        );
+    }
+
     /// Hand a warning to the host (WRN-1), naming the handler and line of
     /// the op running now. `run_inner` moves the program counter on before
     /// running an op, so the op's own line is the one before it.
@@ -12064,6 +12096,17 @@ fn is_system_message(name: &str) -> bool {
             | "rawkeyup"
     )
 }
+
+/// WRN-2: is this (lowercase) name a standard OpenXTalk property that
+/// libreXTalk hasn't built? The list is kept in `unbuilt-properties.txt`.
+fn is_unbuilt_standard(key: &str) -> bool {
+    UNBUILT_PROPERTIES
+        .lines()
+        .any(|line| !line.starts_with('#') && line == key)
+}
+
+/// The list WRN-2 checks: one name a line, `#` lines are comments.
+pub(crate) const UNBUILT_PROPERTIES: &str = include_str!("unbuilt-properties.txt");
 
 /// S-2: a file path with `.` and `..` worked out and `\\` read as `/`,
 /// for comparing it with the folders the person chose; `None` if it climbs

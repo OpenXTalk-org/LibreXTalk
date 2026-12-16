@@ -14,6 +14,8 @@ Dictionary today: 496 entries built, 25 partial, 1 planned.
 
 ## Missing, noted during work
 
+- Properties: the 630 standard OpenXTalk properties libreXTalk hasn't built are listed in `crates/xt-core/src/unbuilt-properties.txt` (from OXT-Beyond's `the propertyNames`, 2026-12-16); setting one warns (WRN-2).
+
 - `the behavior` (parent scripts), widely used in OXT stacks: `docs/design/behaviors.md`.
 
 - Animated GIFs: `currentFrame`, `frameCount`, playing an image's frames (FN-4).

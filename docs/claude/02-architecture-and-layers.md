@@ -194,6 +194,11 @@ A `Warning` has the message, the handler (empty for loose statements), and the l
 The default does nothing, so behavior matches other xTalks; warnings never touch `the result`.
 `xt run --warnings` and `:warnings` at the prompt print them to standard error; the WebAssembly answer carries a `warnings` list, which `xt.mjs` gives to a `warn` handler or `console.warn`.
 
+**Unbuilt standard properties (WRN-2, field note FN-5, maintainer 2026-12-14, built 2026-12-16).**
+Setting a property on an object still makes a custom property when libreXTalk doesn't have it, as LiveCode does for unknown names.
+If the name is a standard OpenXTalk property that libreXTalk hasn't built, the host also gets a warning (WRN-1), once per name per session: the list is `crates/xt-core/src/unbuilt-properties.txt`, made from OXT-Beyond's `the propertyNames` (observed 2026-12-16), keeping the names that become custom on every kind.
+A test fails when a listed property gets built, so the list stays true; custom properties with other names stay silent.
+
 **Two handlers with the same name (built 2026-12-03, HND-20).**
 When a script or a `part` definition has more than one handler of the same kind and name (ignoring case), the first one is used, as observed in OpenXTalk Beyond, and the host gets a warning with the unused handler's name and line.
 (Until later that day the last one was used.)
