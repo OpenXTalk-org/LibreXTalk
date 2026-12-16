@@ -4,8 +4,8 @@ type: command
 layer: standard library
 category: ide
 status: built
-synonyms: xtEditorFindBar, xtEditorFindNext, xtEditorFindPrevious, xtEditorReplace, xtEditorReplaceAll, xtEditorGoToLine, xtEditorChangeText, xtEditorFound, xtEditorLooksFor, xtEditorSelection, xtFindAfter, xtOpenEditor, xtCodedText, xtEditorUndo
-rules: IDE-13
+synonyms: xtEditorFindBar, xtEditorFindNext, xtEditorFindPrevious, xtEditorReplace, xtEditorReplaceAll, xtEditorGoToLine, xtEditorChangeText, xtEditorFound, xtEditorLooksFor, xtEditorSelection, xtFindAfter, xtOpenEditor, xtCodedText, xtEditorUndo, xtEditorLookUp, xtWordAt, xtEditorIndent, xtIndentOf, xtIndentScript, xtCodeOf, xtBlocksAfter, xtCloseBlock
+rules: IDE-13, IDE-15, IDE-16
 compat:
 platforms: all
 ---
@@ -22,9 +22,11 @@ xtEditorFindMenu <menu item>
 
 ## Description
 
-The menu items are `Find...`, `Find Next`, `Find Previous`, and `Go to Line...`. They work on the Script Editor in front, and only beep when none is open.
+The menu items are `Find...`, `Find Next`, `Find Previous`, `Go to Line...`, and `Look Up in Dictionary`. They work on the Script Editor in front, and only beep when none is open.
 
-**Find...** shows a bar above the script, with the selected text in it. Return finds the next match, and goes on from the top after the last one. Escape hides the bar. **Replace** replaces the match and finds the next; **Replace All** replaces every one, and Undo takes that back in one step. Upper and lower case are the same. The other handlers are the bar's own parts.
+**Find...** shows a bar above the script, with the selected text in it. Return finds the next match, and goes on from the top after the last one. Escape hides the bar. **Replace** replaces the match and finds the next; **Replace All** replaces every one, and Undo takes that back in one step. Upper and lower case are the same. **Look Up in Dictionary** shows the entries for the word selected, or the one the caret is in.
+
+Tab in the script puts every line's indentation right (`xtEditorIndent`): two spaces for each block a line is in. When words are offered, or a snippet is being filled in, Tab does that instead. The other handlers are the editor's own parts.
 
 ## Examples
 

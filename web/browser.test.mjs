@@ -15,6 +15,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { Browser, findChrome } from "../tools/cdp.mjs";
+import { buildPage, readEntries } from "../tools/dictionary.mjs";
 
 const chrome = findChrome();
 if (!chrome && process.env.REQUIRE_CHROME) throw new Error("Chrome is required (REQUIRE_CHROME is set)");
@@ -1529,6 +1530,40 @@ put "set up"`);
   await page.eval(`document.querySelector('[data-name="Note"]').focus()`);
   await undo();
   await is("1");
+});
+
+test("Tab puts a script's indentation right, and undo takes it back", { skip }, async () => {
+  // IDE-15
+  const page = await pageWith(`create button "Go"
+set the script of button "Go" to "on x" & return & "if a then" & return & "beep" & return & "end if" & return & "end x"
+edit the script of button "Go"
+hide message box
+put "set up"`);
+  await waitForMessage(page, "set up");
+  const field = `document.querySelector('[data-name="Script"]')`;
+  const shows = (text) => page.waitFor(`${field}.value === ${JSON.stringify(text)}`, { what: JSON.stringify(text) });
+  await page.click('[data-name="Script"]');
+  // After `be` of `beep`.
+  await page.eval(`${field}.setSelectionRange(18, 18)`);
+  for (const type of ["keyDown", "keyUp"]) {
+    await page.send("Input.dispatchKeyEvent", { type, key: "ArrowLeft", code: "ArrowLeft", windowsVirtualKeyCode: 37 });
+  }
+  await page.key("Tab");
+  await shows("on x\n  if a then\n    beep\n  end if\nend x");
+  await page.waitFor(`${field}.selectionStart === 23 && document.activeElement === ${field}`, { what: "the caret in its place" });
+  await page.key("z", { ctrl: true });
+  await shows("on x\nif a then\nbeep\nend if\nend x");
+});
+
+test("the dictionary's page opens at a word", { skip }, async () => {
+  // IDE-16: the word itself, not every entry with it in a name.
+  const file = join(dir, "dictionary.html");
+  writeFileSync(file, buildPage(readEntries()));
+  const page = await browser.open(`${pathToFileURL(file).href}#word=beep`);
+  const shown = `[...document.querySelectorAll("article:not(.hidden) h3")].map((h) => h.textContent).join()`;
+  await page.waitFor(`${shown} === "beep"`, { what: "only beep" });
+  await page.eval(`location.hash = "#word=menuPick"`);
+  await page.waitFor(`${shown} === "menuPick"`, { what: "the next word" });
 });
 
 test("a right click while editing selects the object and opens its menu", { skip }, async () => {

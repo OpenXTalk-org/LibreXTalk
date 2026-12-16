@@ -68,7 +68,10 @@ end xtStick
 -- IDE's own page (or carried in it, in the native IDE), in a browser part filling a stack window of its own, an
 -- ordinary one the person can move, resize, and put behind others. Made
 -- the first time; opened again, and brought to the front, after that.
-on xtShowDictionary
+-- Given a word, the Dictionary shows its entries (IDE-16).
+on xtShowDictionary pWord
+  -- A name only: it goes into an address, or into the page itself.
+  if xtWordAt(pWord & space, 1) is not pWord then put empty into pWord
   if there is not a stack "Dictionary" then
     lock messages
     create stack "Dictionary"
@@ -97,6 +100,19 @@ on xtShowDictionary
     if tPage is empty then set the url of browser "Page" to "dictionary.html"
     else set the htmlText of browser "Page" to tPage
     unlock messages
+  end if
+  if pWord is not empty then
+    put empty into tPage
+    try
+      do "globalThis.xtDictionaryPage ? xtDictionaryPage() : ''" as javascript
+      put the result into tPage
+    catch tError
+    end try
+    if tPage is empty then
+      set the url of browser "Page" of stack "Dictionary" to "dictionary.html#word=" & pWord
+    else
+      set the htmlText of browser "Page" of stack "Dictionary" to tPage & "<script>lookUp('" & pWord & "')</script>"
+    end if
   end if
   go stack "Dictionary"
   xtKeepOnScreen "Dictionary"
@@ -684,7 +700,7 @@ on xtMakeScriptEditor pEd
   set the hScrollbar of field "Script" to true
   xtUseScriptText the long id of field "Script", pEd
   set the xtColorScript of field "Script" to true
-  set the script of field "Script" to "on textChanged; xtListHandlers; end textChanged" & return & "on selectionChanged; xtMarkHandler; end selectionChanged"
+  set the script of field "Script" to "on textChanged; xtListHandlers; end textChanged" & return & "on selectionChanged; xtMarkHandler; end selectionChanged" & return & "on tabKey; xtEditorIndent; end tabKey"
   xtStick the long id of field "Script", "scaleRight -4,scaleBottom -34"
   -- The script's handlers (IDE-11): a click goes to one, and the one the
   -- caret is in is chosen. The script's own messages keep it up to date.
@@ -1086,6 +1102,9 @@ on xtEditorFindMenu pItem
     case "Go to Line..."
       xtEditorGoToLine
       break
+    case "Look Up in Dictionary"
+      xtEditorLookUp
+      break
   end switch
 end xtEditorFindMenu
 
@@ -1273,6 +1292,234 @@ on xtEditorGoToLine
   put max(1, min(it, the number of lines of field "Script" of stack tEd)) into n
   select line n of field "Script" of stack tEd
 end xtEditorGoToLine
+
+-- ----- the word looked up, and indentation (IDE-15, IDE-16) ----------------------
+
+-- The dictionary's entry for the word selected, or the one the caret is in.
+on xtEditorLookUp
+  put xtEditor() into tEd
+  xtShowDictionary xtWordAt(field "Script" of stack tEd, item 1 of xtEditorSelection(tEd))
+end xtEditorLookUp
+
+-- The name with character pAt in it, or that ends just before it.
+function xtWordAt pText, pAt
+  put "abcdefghijklmnopqrstuvwxyz0123456789_" into tNames
+  put pAt into a
+  repeat while a > 1
+    if char a - 1 of pText is not in tNames then exit repeat
+    subtract 1 from a
+  end repeat
+  put pAt - 1 into b
+  repeat while b < the length of pText
+    if char b + 1 of pText is not in tNames then exit repeat
+    add 1 to b
+  end repeat
+  if b < a then return empty
+  return char a to b of pText
+end xtWordAt
+
+-- Tab in the script puts every line's indentation right (IDE-15), and the
+-- caret stays in its place in its line.
+on xtEditorIndent
+  put xtEditor() into tEd
+  put field "Script" of stack tEd into tText
+  put item 1 of xtEditorSelection(tEd) into tAt
+  put 1 into tLine
+  if tAt > 1 then
+    put char 1 to tAt - 1 of tText into tBefore
+    put the number of lines of (tBefore & "x") into tLine
+    if tLine > 1 then put the length of tBefore - the length of line 1 to tLine - 1 of tBefore - 1 into tIn
+    else put the length of tBefore into tIn
+  else
+    put 0 into tIn
+  end if
+  put xtIndentScript(tText, tLine) into tNew
+  put empty into tOldLine
+  if tLine <= the number of lines of tText then put line tLine of tText into tOldLine
+  put empty into tNewLine
+  if tLine <= the number of lines of tNew then put line tLine of tNew into tNewLine
+  put xtIndentOf(tNewLine) + max(0, tIn - xtIndentOf(tOldLine)) into tIn
+  if tLine > 1 then add the length of line 1 to tLine - 1 of tNew + 1 to tIn
+  xtEditorChangeText tEd, tNew, tIn + 1, 0
+end xtEditorIndent
+
+-- How many spaces and tabs a line starts with.
+function xtIndentOf pLine
+  put 0 into n
+  repeat for each char c in pLine
+    if c is not space and c is not tab then exit repeat
+    add 1 to n
+  end repeat
+  return n
+end xtIndentOf
+
+-- A script with each line indented two spaces for each block it is in. Only
+-- the spaces a line starts with change. Empty lines stay empty, but for
+-- line pCaret, which gets its spaces for what is typed next.
+function xtIndentScript pText, pCaret
+  -- The blocks open, a letter each, the innermost last: Handler, If,
+  -- Repeat, Switch, Case, Try, Part.
+  put empty into tOpen
+  put empty into tNew
+  put empty into tGoesOn
+  put false into tNote
+  put 0 into n
+  repeat for each line tLine in pText
+    add 1 to n
+    if tNote then
+      -- Inside /* ... */ nothing is touched.
+      put tLine & return after tNew
+      if "*/" is in tLine then put false into tNote
+      next repeat
+    end if
+    put xtIndentOf(tLine) into tSpaces
+    if tSpaces > 0 then delete char 1 to tSpaces of tLine
+    put xtCodeOf(tLine) into tCode
+    if char 1 to 2 of (tLine & "  ") is "/*" and "*/" is not in tLine then put true into tNote
+    if tGoesOn is not empty then
+      -- The rest of a statement that began on a line above.
+      put the length of tOpen * 2 + 4 into tDepth
+      if tCode ends with "\" or tCode ends with "¬" then
+        put space & char 1 to -2 of (tCode & space) after tGoesOn
+      else
+        get xtBlocksAfter(tGoesOn && tCode, tOpen)
+        put line 2 of it into tOpen
+        put empty into tGoesOn
+      end if
+    else if tCode ends with "\" or tCode ends with "¬" then
+      put line 1 of xtBlocksAfter(tCode, tOpen) * 2 into tDepth
+      delete the last char of tCode
+      put tCode & space into tGoesOn
+    else if tCode is empty then
+      put the length of tOpen * 2 into tDepth
+    else
+      get xtBlocksAfter(tCode, tOpen)
+      put line 1 of it * 2 into tDepth
+      put line 2 of it into tOpen
+    end if
+    if tLine is empty and n is not pCaret then put 0 into tDepth
+    repeat tDepth
+      put space after tNew
+    end repeat
+    put tLine & return after tNew
+  end repeat
+  if n < pCaret then
+    repeat the length of tOpen * 2
+      put space after tNew
+    end repeat
+    put return after tNew
+  end if
+  if tNew is not empty and (not (pText ends with return) or n < pCaret) then delete the last char of tNew
+  return tNew
+end xtIndentScript
+
+-- A line without its comment, and with its texts in quotes left empty, so
+-- what is in either isn't taken for code.
+function xtCodeOf pLine
+  set the itemDelimiter to quote
+  put empty into tCode
+  put true into tOutside
+  repeat for each item tPiece in pLine
+    if tOutside then
+      put 0 into tEnd
+      repeat for each word tMark in "-- // # /*"
+        put offset(tMark, tPiece) into p
+        if p > 0 and (tEnd is 0 or p < tEnd) then put p into tEnd
+      end repeat
+      if tEnd > 0 then
+        if tEnd > 1 then put char 1 to tEnd - 1 of tPiece after tCode
+        exit repeat
+      end if
+      put tPiece after tCode
+    else
+      put quote & quote after tCode
+    end if
+    put not tOutside into tOutside
+  end repeat
+  if the number of words of tCode is 0 then return empty
+  return word 1 to -1 of tCode
+end xtCodeOf
+
+-- What a line's statements do to the blocks open. Line 1: how many blocks
+-- the line itself is in. Line 2: the blocks open after it.
+function xtBlocksAfter pCode, pOpen
+  put empty into tHere
+  set the itemDelimiter to ";"
+  repeat for each item tStatement in pCode
+    put the number of words of tStatement into tWords
+    if tWords is 0 then next repeat
+    put word 1 of tStatement into tFirst
+    put empty into tSecond
+    if tWords > 1 then put word 2 of tStatement into tSecond
+    put word tWords of tStatement into tLast
+    put the last char of (" " & pOpen) into tIn
+    put empty into tAdd
+    switch tFirst
+      case "end"
+        put xtCloseBlock(tSecond, pOpen) into pOpen
+        break
+      case "else"
+        -- `else` with a statement after it is the end of its `if`.
+        if tIn is "I" then delete the last char of pOpen
+        if tWords is 1 or tLast is "then" then put "I" into tAdd
+        break
+      case "if"
+        if tLast is "then" then put "I" into tAdd
+        break
+      case "then"
+        if tWords is 1 then put "I" into tAdd
+        break
+      case "repeat"
+        put "R" into tAdd
+        break
+      case "switch"
+        put "S" into tAdd
+        break
+      case "case"
+      case "default"
+        if tIn is "C" then delete the last char of pOpen
+        if pOpen ends with "S" then put "C" into tAdd
+        break
+      case "try"
+        put "T" into tAdd
+        break
+      case "catch"
+      case "finally"
+        if tIn is "T" then
+          delete the last char of pOpen
+          put "T" into tAdd
+        end if
+        break
+      default
+        -- These begin a handler only where no other is open.
+        if pOpen is empty or pOpen is "P" then
+          if tFirst is "part" then put "P" into tAdd
+          else if tSecond is not empty and tFirst is among the items of "on;command;function;getProp;setProp;before;after;private" then put "H" into tAdd
+        end if
+    end switch
+    if tHere is empty then put the length of pOpen into tHere
+    put tAdd after pOpen
+  end repeat
+  if tHere is empty then put the length of pOpen into tHere
+  return tHere & return & pOpen
+end xtBlocksAfter
+
+-- The blocks left open after `end <pWhat>`. The end of a handler closes
+-- whatever was left open in it, so one mistake goes no further.
+function xtCloseBlock pWhat, pOpen
+  put "H" into tKind
+  if pWhat is "if" then put "I" into tKind
+  if pWhat is "repeat" then put "R" into tKind
+  if pWhat is "switch" then put "S" into tKind
+  if pWhat is "try" then put "T" into tKind
+  if pWhat is "part" then put "P" into tKind
+  if tKind is not in pOpen then return pOpen
+  repeat until pOpen ends with tKind
+    delete the last char of pOpen
+  end repeat
+  delete the last char of pOpen
+  return pOpen
+end xtCloseBlock
 
 -- ----- the objects' menu (IDE-12) ---------------------------------------------
 -- While editing, a right click (or Control-click) on an object selects it,
