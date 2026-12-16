@@ -849,7 +849,35 @@ on captureArgs a b
 end captureArgs
 captureArgs "x" "y" "z"
 "#;
-    assert_eq!(run(script), vec!["3:x:captureArgs:x,y,z"]);
+    assert_eq!(
+        run(script),
+        vec![r#"3:x:captureArgs:captureArgs "x","y","z""#]
+    );
+}
+
+#[test]
+fn the_params_is_the_handler_name_and_quoted_arguments_as_in_oxt() {
+    // HND-22: a message handler's after a space, a function's in
+    // parentheses; arguments are evaluated first (OXT-Beyond's Dictionary).
+    let script = r#"
+on demo
+  put the params
+end demo
+function f a, b
+  return the params
+end f
+demo
+demo 1+1, "A", "Hello" && "world"
+put f("red", "green")
+"#;
+    assert_eq!(
+        run(script),
+        vec![
+            "demo",
+            r#"demo "2","A","Hello world""#,
+            r#"f("red","green")"#
+        ]
+    );
 }
 
 // ----- arithmetic commands ---------------------------------------------------
