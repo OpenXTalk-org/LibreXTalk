@@ -249,6 +249,18 @@ class Page {
     await this.send("Input.insertText", { text });
   }
 
+  /** Press a character's key, as a person does: the page gets keydown, and
+   *  types it or not (`type` only puts text in). */
+  async press(text) {
+    for (const c of text) {
+      const up = c.toUpperCase();
+      const code = { " ": "Space", "\n": "Enter" }[c] ?? (/[A-Z]/.test(up) ? `Key${up}` : /[0-9]/.test(c) ? `Digit${c}` : "");
+      const k = { key: c === "\n" ? "Enter" : c, code, windowsVirtualKeyCode: c === "\n" ? 13 : up.charCodeAt(0) };
+      await this.send("Input.dispatchKeyEvent", { type: "keyDown", text: c === "\n" ? "\r" : c, ...k });
+      await this.send("Input.dispatchKeyEvent", { type: "keyUp", ...k });
+    }
+  }
+
   /** Press and release a key, with `{ shift, alt, ctrl, meta }` held. */
   async key(key, held = {}) {
     // The DevTools Protocol's bits: Alt 1, Control 2, Meta 4, Shift 8.

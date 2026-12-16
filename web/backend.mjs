@@ -1502,6 +1502,45 @@ export function renderMenubar(bar, view, events) {
   bar.replaceChildren(...(menus.length ? [buildMenubar(bar.ownerDocument, { menubar: menus }, events)] : []));
 }
 
+/** What each container last drew, and its size then (KEY-10). */
+const drawnViews = new WeakMap();
+
+/** The field typed into last, by reference, until the mouse is pressed. */
+let typedField = null;
+const typedDocs = new WeakSet();
+function typedInto(el, ref) {
+  typedField = ref;
+  const doc = el.ownerDocument;
+  if (typedDocs.has(doc)) return;
+  typedDocs.add(doc);
+  doc.addEventListener("pointerdown", () => (typedField = null), true);
+}
+
+/**
+ * Is the text being typed all that a redraw would change (KEY-10)? The
+ * field shows it already, and keeping its element keeps what the browser
+ * remembers for undo (and saves a redraw for each key). Only just after
+ * typing: a click may have changed a control the engine then put back, and
+ * only a redraw shows that.
+ */
+function onlyTyped(container, last, now) {
+  const el = container.ownerDocument.activeElement;
+  const ref = typedField;
+  if (!ref || el?.tagName !== "TEXTAREA" || el.dataset.ref !== ref || !container.contains(el)) return false;
+  if (last.width !== now.width || last.height !== now.height) return false;
+  let text = null;
+  const key = (view) =>
+    JSON.stringify(view, (name, value) => {
+      // Where the selection is, as the person moved it (SEL-2); one a
+      // script makes changes the view's selectionSeq too.
+      if (name === "selection") return undefined;
+      if (value?.ref !== ref || !value.props) return value;
+      text = value.props.text;
+      return { ...value, ref: undefined, props: { ...value.props, text: undefined } };
+    });
+  return key(last.view) === key(now.view) && text === el.value;
+}
+
 /**
  * Draw every open stack as a window in `container`, the screen. `events`
  * has `send` and `set` (as for `render`), and `focus(ref)`, `move(ref,
@@ -1509,6 +1548,10 @@ export function renderMenubar(bar, view, events) {
  */
 export function renderScreen(container, view, events) {
   const doc = container.ownerDocument;
+  const last = drawnViews.get(container);
+  const now = { view, width: container.clientWidth, height: container.clientHeight };
+  drawnViews.set(container, now);
+  if (last && onlyTyped(container, last, now)) return;
   const all = describeWindows(view);
   // Minimized windows are not drawn; they wait in the taskbar.
   const windows = all.filter((w) => !w.iconic);
@@ -2837,6 +2880,8 @@ function fieldMessages(el, ref, events) {
     if (!field) return;
     if (field.insertTyped) {
       field.insertTyped(typed);
+    } else if (insertAsTyped(field, typed)) {
+      return; // Its input event told the engine.
     } else {
       const [a, b] = [field.selectionStart, field.selectionEnd];
       field.value = field.value.slice(0, a) + typed + field.value.slice(b);
@@ -2844,6 +2889,20 @@ function fieldMessages(el, ref, events) {
     }
     events.set(ref, "text", field.value);
   }
+}
+
+/**
+ * Put text at a field's selection as the browser does when a person types:
+ * undo takes it back, and the field's input event is sent. Setting `value`
+ * does neither, and forgets what could be undone before. False where the
+ * browser can't, or the field hasn't the focus.
+ */
+function insertAsTyped(field, text) {
+  const doc = field.ownerDocument;
+  if (doc.activeElement !== field || !doc.execCommand) return false;
+  const before = field.value;
+  const selected = field.selectionStart !== field.selectionEnd;
+  return doc.execCommand("insertText", false, text) && (selected || field.value !== before);
 }
 
 /**
@@ -3512,7 +3571,10 @@ function build(doc, d, events) {
       } else el.value = d.text;
       el.readOnly = d.readOnly;
       el.disabled = !d.enabled;
-      el.addEventListener("input", () => events.set(d.ref, "text", el.value));
+      el.addEventListener("input", () => {
+        typedInto(el, d.ref);
+        events.set(d.ref, "text", el.value);
+      });
       fieldMessages(el, d.ref, events);
       if (d.scriptColors) scriptLayer(doc, el, d, events);
       el.xtScroll = d.scroll;
