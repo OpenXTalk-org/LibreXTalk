@@ -18,6 +18,7 @@ const KINDS: &[(&str, &[&str])] = &[
     ),
     ("html", &["public.html", "text/html"]),
     ("rtf", &["public.rtf", "text/rtf", "application/rtf"]),
+    ("svg", &["public.svg-image", "image/svg+xml"]),
     ("png", &["public.png", "image/png"]),
     ("jpeg", &["public.jpeg", "image/jpeg"]),
     ("gif", &["com.compuserve.gif", "image/gif"]),
@@ -63,7 +64,7 @@ pub fn by_kind(raw: &[(String, Vec<u8>)]) -> Array {
             .find_map(|n| raw.iter().find(|(name, _)| name.eq_ignore_ascii_case(n)));
         let Some((_, data)) = found else { continue };
         let value = match *kind {
-            "text" | "html" => Value::from(String::from_utf8_lossy(data).into_owned()),
+            "text" | "html" | "svg" => Value::from(String::from_utf8_lossy(data).into_owned()),
             "files" => Value::from(file_paths(&String::from_utf8_lossy(data))),
             _ => Value::from(data.clone()),
         };

@@ -2987,14 +2987,18 @@ impl Parser {
                 if self.is_word("text") || self.word_at(0).and_then(chunk_kind_of).is_some() {
                     return Err(self.err_here("libreXTalk can't copy text yet, only objects"));
                 }
-                let object = self.parse_object_if_any()?;
+                let objects = if self.is_line_end() {
+                    Vec::new()
+                } else {
+                    self.parse_objects()?
+                };
                 let to = if !cut && self.is_word("to") {
                     self.pos += 1;
                     Some(self.parse_object_operand()?)
                 } else {
                     None
                 };
-                Ok(StmtKind::CopyObj { object, to, cut })
+                Ok(StmtKind::CopyObj { objects, to, cut })
             }
             "paste" if self.is_line_end_at(1) && !defines_command(&self.tokens, "paste") => {
                 self.pos += 1;

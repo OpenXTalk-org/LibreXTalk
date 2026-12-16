@@ -227,7 +227,7 @@ impl Interpreter {
             && !self.is_on(stack, "cantModify")
     }
 
-    fn is_on(&self, id: ObjId, property: &str) -> bool {
+    pub(super) fn is_on(&self, id: ObjId, property: &str) -> bool {
         let value = self.world.get_prop(id, property);
         value.is_ok_and(|v| v.eq_ignore_ascii_case("true"))
     }

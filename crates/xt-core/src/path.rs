@@ -347,56 +347,206 @@ fn quad_extremes(p0: Pt, p1: Pt, p2: Pt) -> Vec<Pt> {
     out
 }
 
-/// Points along an elliptical arc, close enough together for its box. The
-/// arc is turned into its center and angles as the SVG specification says
-/// (its appendix on implementation notes, "Conversion from endpoint to
-/// center parameterization").
-fn arc_points(from: Pt, radii: Pt, rotation: f64, (large, sweep): (bool, bool), to: Pt) -> Vec<Pt> {
-    let (mut rx, mut ry) = (radii.0.abs(), radii.1.abs());
-    if rx == 0.0 || ry == 0.0 || from == to {
-        // A straight line, as SVG draws it.
-        return Vec::new();
-    }
-    let phi = rotation.to_radians();
-    let (sin, cos) = phi.sin_cos();
-    let dx = (from.0 - to.0) / 2.0;
-    let dy = (from.1 - to.1) / 2.0;
-    let x1 = cos * dx + sin * dy;
-    let y1 = -sin * dx + cos * dy;
-    // Radii too small to reach are made just big enough.
-    let grow = (x1 * x1) / (rx * rx) + (y1 * y1) / (ry * ry);
-    if grow > 1.0 {
-        rx *= grow.sqrt();
-        ry *= grow.sqrt();
-    }
-    let num = rx * rx * ry * ry - rx * rx * y1 * y1 - ry * ry * x1 * x1;
-    let den = rx * rx * y1 * y1 + ry * ry * x1 * x1;
-    let mut k = (num / den).max(0.0).sqrt();
-    if large == sweep {
-        k = -k;
-    }
-    let cx1 = k * rx * y1 / ry;
-    let cy1 = -k * ry * x1 / rx;
-    let cx = cos * cx1 - sin * cy1 + (from.0 + to.0) / 2.0;
-    let cy = sin * cx1 + cos * cy1 + (from.1 + to.1) / 2.0;
-    let angle = |ux: f64, uy: f64| uy.atan2(ux);
-    let start = angle((x1 - cx1) / rx, (y1 - cy1) / ry);
-    let end = angle((-x1 - cx1) / rx, (-y1 - cy1) / ry);
-    let mut span = end - start;
-    let full = 2.0 * std::f64::consts::PI;
-    if sweep && span < 0.0 {
-        span += full;
-    } else if !sweep && span > 0.0 {
-        span -= full;
-    }
+/// Points along an elliptical arc, close enough together for its box.
+fn arc_points(from: Pt, radii: Pt, rotation: f64, flags: (bool, bool), to: Pt) -> Vec<Pt> {
     const STEPS: usize = 64;
+    let Some(arc) = Arc::new(from, radii, rotation, flags, to) else {
+        return Vec::new();
+    };
     (1..STEPS)
-        .map(|i| {
-            let a = start + span * i as f64 / STEPS as f64;
-            let (x, y) = (rx * a.cos(), ry * a.sin());
-            (cos * x - sin * y + cx, sin * x + cos * y + cy)
-        })
+        .map(|i| arc.at(arc.start + arc.span * i as f64 / STEPS as f64, 0.0))
         .collect()
+}
+
+/// An elliptical arc by its center and angles.
+struct Arc {
+    center: Pt,
+    radii: Pt,
+    /// The sine and cosine of how far it is turned.
+    turn: Pt,
+    start: f64,
+    span: f64,
+}
+
+impl Arc {
+    /// The place at an angle, and `along` times the curve's direction there
+    /// further on.
+    fn at(&self, angle: f64, along: f64) -> Pt {
+        let (sin, cos) = angle.sin_cos();
+        let x = self.radii.0 * (cos - along * sin);
+        let y = self.radii.1 * (sin + along * cos);
+        let (turn_sin, turn_cos) = self.turn;
+        (
+            turn_cos * x - turn_sin * y + self.center.0,
+            turn_sin * x + turn_cos * y + self.center.1,
+        )
+    }
+
+    /// The arc as curves of at most a quarter turn: two control points and
+    /// an end for each. The length of the handles is the usual one for a
+    /// circle's part.
+    fn curves(&self) -> Vec<[Pt; 3]> {
+        let parts = (self.span.abs() / std::f64::consts::FRAC_PI_2)
+            .ceil()
+            .max(1.0);
+        let step = self.span / parts;
+        let handle = 4.0 / 3.0 * (step / 4.0).tan();
+        (0..parts as usize)
+            .map(|i| {
+                let a = self.start + step * i as f64;
+                let b = a + step;
+                [self.at(a, handle), self.at(b, -handle), self.at(b, 0.0)]
+            })
+            .collect()
+    }
+
+    /// From its ends, as the SVG specification says (its appendix on
+    /// implementation notes, "Conversion from endpoint to center
+    /// parameterization"). None for a straight line.
+    fn new(
+        from: Pt,
+        radii: Pt,
+        rotation: f64,
+        (large, sweep): (bool, bool),
+        to: Pt,
+    ) -> Option<Arc> {
+        let (mut rx, mut ry) = (radii.0.abs(), radii.1.abs());
+        if rx == 0.0 || ry == 0.0 || from == to {
+            // A straight line, as SVG draws it.
+            return None;
+        }
+        let phi = rotation.to_radians();
+        let (sin, cos) = phi.sin_cos();
+        let dx = (from.0 - to.0) / 2.0;
+        let dy = (from.1 - to.1) / 2.0;
+        let x1 = cos * dx + sin * dy;
+        let y1 = -sin * dx + cos * dy;
+        // Radii too small to reach are made just big enough.
+        let grow = (x1 * x1) / (rx * rx) + (y1 * y1) / (ry * ry);
+        if grow > 1.0 {
+            rx *= grow.sqrt();
+            ry *= grow.sqrt();
+        }
+        let num = rx * rx * ry * ry - rx * rx * y1 * y1 - ry * ry * x1 * x1;
+        let den = rx * rx * y1 * y1 + ry * ry * x1 * x1;
+        let mut k = (num / den).max(0.0).sqrt();
+        if large == sweep {
+            k = -k;
+        }
+        let cx1 = k * rx * y1 / ry;
+        let cy1 = -k * ry * x1 / rx;
+        let cx = cos * cx1 - sin * cy1 + (from.0 + to.0) / 2.0;
+        let cy = sin * cx1 + cos * cy1 + (from.1 + to.1) / 2.0;
+        let angle = |ux: f64, uy: f64| uy.atan2(ux);
+        let start = angle((x1 - cx1) / rx, (y1 - cy1) / ry);
+        let end = angle((-x1 - cx1) / rx, (-y1 - cy1) / ry);
+        let mut span = end - start;
+        let full = 2.0 * std::f64::consts::PI;
+        if sweep && span < 0.0 {
+            span += full;
+        } else if !sweep && span > 0.0 {
+            span -= full;
+        }
+        Some(Arc {
+            center: (cx, cy),
+            radii: (rx, ry),
+            turn: (sin, cos),
+            start,
+            span,
+        })
+    }
+}
+
+/// The same path with every place moved by `to`, such as `Fit::to_card`,
+/// which may turn and stretch it. Only `M`, `L`, `C`, `Q`, and `Z` are left:
+/// an arc stretched sideways isn't one SVG can write, but its curves are.
+pub fn mapped(commands: &[Command], to: impl Fn(Pt) -> Pt) -> Vec<Command> {
+    let mut out = Vec::new();
+    let mut add = |letter: char, points: &[Pt]| {
+        let args = points.iter().flat_map(|p| {
+            let (x, y) = to(*p);
+            [(x * 100.0).round() / 100.0, (y * 100.0).round() / 100.0]
+        });
+        out.push(Command {
+            letter,
+            args: args.collect(),
+        });
+    };
+    let (mut pen, mut began): (Pt, Pt) = ((0.0, 0.0), (0.0, 0.0));
+    // The last curve's control point, which S and T mirror.
+    let mut control: Option<(char, Pt)> = None;
+    for c in commands {
+        let upper = c.letter.to_ascii_uppercase();
+        let base = if c.letter.is_ascii_lowercase() {
+            pen
+        } else {
+            (0.0, 0.0)
+        };
+        let a = &c.args;
+        let pt = |i: usize| (a[i] + base.0, a[i + 1] + base.1);
+        let mirror = |kind: char| match control {
+            Some((k, p)) if k == kind => (2.0 * pen.0 - p.0, 2.0 * pen.1 - p.1),
+            _ => pen,
+        };
+        let mut next = None;
+        pen = match upper {
+            'M' => {
+                began = pt(0);
+                add('M', &[began]);
+                began
+            }
+            'L' => {
+                add('L', &[pt(0)]);
+                pt(0)
+            }
+            'H' => {
+                let p = (a[0] + base.0, pen.1);
+                add('L', &[p]);
+                p
+            }
+            'V' => {
+                let p = (pen.0, a[0] + base.1);
+                add('L', &[p]);
+                p
+            }
+            'C' => {
+                add('C', &[pt(0), pt(2), pt(4)]);
+                next = Some(('C', pt(2)));
+                pt(4)
+            }
+            'S' => {
+                add('C', &[mirror('C'), pt(0), pt(2)]);
+                next = Some(('C', pt(0)));
+                pt(2)
+            }
+            'Q' => {
+                add('Q', &[pt(0), pt(2)]);
+                next = Some(('Q', pt(0)));
+                pt(2)
+            }
+            'T' => {
+                let m = mirror('Q');
+                add('Q', &[m, pt(0)]);
+                next = Some(('Q', m));
+                pt(0)
+            }
+            'A' => {
+                let end = pt(5);
+                let flags = (a[3] != 0.0, a[4] != 0.0);
+                match Arc::new(pen, (a[0], a[1]), a[2], flags, end) {
+                    Some(arc) => arc.curves().iter().for_each(|c| add('C', c)),
+                    None => add('L', &[end]),
+                }
+                end
+            }
+            _ => {
+                add('Z', &[]);
+                began
+            }
+        };
+        control = next;
+    }
+    out
 }
 
 /// Path data drawing what a graphic's points draw (GRC-7), in the same

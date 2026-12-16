@@ -10,6 +10,7 @@
 
 mod edit;
 mod paint;
+mod picture;
 
 use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
@@ -1058,6 +1059,9 @@ struct Clip {
     looked: bool,
     /// Emptied or set by a script since: `the rawClipboardData` takes more.
     ours: bool,
+    /// The graphics and images among the copied objects, as an SVG picture
+    /// for other programs (CPY-10).
+    svg: Option<String>,
     /// Changed while locked: handed to the system when unlocked.
     changed: bool,
 }
@@ -4742,12 +4746,11 @@ impl Interpreter {
                 };
                 self.push(messages);
             }
-            Op::CopyObj { given, to, cut } => {
+            Op::CopyObj { count, to, cut } => {
                 let to = if to { Some(self.pop()?) } else { None };
-                let objects = if given {
-                    self.pop_objects(1)?
-                } else {
-                    self.world.selected.clone()
+                let objects = match count {
+                    0 => self.world.selected.clone(),
+                    _ => self.pop_objects(count)?,
                 };
                 if objects.is_empty() {
                     // CPY-7: else the text selected in a field.
@@ -4775,6 +4778,7 @@ impl Interpreter {
                     }
                     self.write_var("it", made.join("\n"));
                 } else {
+                    let svg = self.svg_of(&objects, host);
                     for id in objects {
                         // A group cut before it takes its controls with it.
                         if cut && self.world.get(id).is_some() {
@@ -4785,6 +4789,7 @@ impl Interpreter {
                     // Copied objects replace any text, as a clipboard holds
                     // one thing (CPY-4).
                     self.clipboard_data = Array::new();
+                    self.clip.svg = svg;
                     self.clipboard_changed(host);
                 }
             }
@@ -6838,6 +6843,7 @@ impl Interpreter {
             return;
         }
         self.copied.clear();
+        self.clip.svg = None;
         raw.retain(|(name, _)| name != "marks" && name != crate::clipboard::OBJECTS);
         // CPY-9: objects copied in OpenXTalk or LiveCode.
         if let Some((_, data)) = raw.iter().find(|(n, _)| n == crate::clipboard::OXT_OBJECTS) {
@@ -6900,6 +6906,7 @@ impl Interpreter {
         self.copied.clear();
         self.clipboard_data = Array::new();
         self.clip.raw.clear();
+        self.clip.svg = None;
         self.clip.ours = true;
     }
 
@@ -6913,10 +6920,17 @@ impl Interpreter {
         let mut kinds: Vec<(String, Vec<u8>)> = Vec::new();
         if !self.copied.is_empty() {
             kinds.push(("objects".to_string(), Vec::new()));
+            // CPY-10: for drawing programs, as a picture, and as text for
+            // those that read SVG from that.
+            for kind in ["svg", "text"] {
+                if let Some(svg) = &self.clip.svg {
+                    kinds.push((kind.to_string(), svg.as_bytes().to_vec()));
+                }
+            }
         }
         for (kind, value) in self.clipboard_data.iter() {
             let data = match kind {
-                "text" | "html" | "files" => value.text().as_bytes().to_vec(),
+                "text" | "html" | "svg" | "files" => value.text().as_bytes().to_vec(),
                 _ => value.bytes().into_owned(),
             };
             let kind = match kind {

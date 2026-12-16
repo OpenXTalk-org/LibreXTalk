@@ -386,13 +386,15 @@ async function fetchBytes(url) {
 }
 
 /** The kinds a browser's clipboard takes (CPY-5). */
-const WEB_KINDS = { text: "text/plain", html: "text/html", png: "image/png" };
+const WEB_KINDS = { text: "text/plain", html: "text/html", png: "image/png", svg: "image/svg+xml" };
 
 async function webClipboardWrite(kinds) {
   if (!kinds.length) return navigator.clipboard.writeText("");
   const data = {};
   for (const [kind, coded] of kinds) {
     const type = WEB_KINDS[kind] ?? Object.values(WEB_KINDS).find((t) => t === kind);
+    // Not every browser takes SVG as a kind of its own.
+    if (type === "image/svg+xml" && !globalThis.ClipboardItem?.supports?.(type)) continue;
     if (type) data[type] = new Blob([Uint8Array.from(atob(coded), (c) => c.charCodeAt(0))], { type });
   }
   // Only for the engine, such as copied objects.

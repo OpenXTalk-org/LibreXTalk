@@ -3576,3 +3576,74 @@ doMenu \"Clear Button\"
 put the number of buttons");
     assert_eq!(out, [" two one", " twoone", "objects", "2", "1"]);
 }
+
+/// What copying everything on a card hands to other programs as text.
+fn copied_svg(script: &str) -> String {
+    let mut host = Capture::default();
+    Interpreter::new()
+        .run_source(script, &mut host)
+        .expect("runs");
+    host.copied_text.pop().unwrap_or_default()
+}
+
+#[test]
+fn copied_graphics_are_an_svg_picture_too() {
+    // CPY-10
+    let svg = copied_svg(
+        "create graphic \"R\"
+set the rect of graphic \"R\" to \"10,10,50,40\"
+set the lineSize of graphic \"R\" to 2
+set the foreColor of graphic \"R\" to \"red\"
+set the backColor of graphic \"R\" to \"#00FF0080\"
+copy graphic \"R\"",
+    );
+    assert!(svg.starts_with("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"40\" height=\"30\" viewBox=\"10 10 40 30\">"), "{svg}");
+    assert!(svg.contains("<rect x=\"11\" y=\"11\" width=\"38\" height=\"28\" fill=\"#00FF00\" fill-opacity=\"0.5\" stroke=\"#FF0000\" stroke-width=\"2\""), "{svg}");
+    // A path, fitted to its rect with plain numbers: an icon with no line
+    // is filled with its foreColor, and arcs become curves.
+    let svg = copied_svg(
+        "create graphic \"P\"
+set the SVGPath of graphic \"P\" to \"M0 0h10v10a5 5 0 0 1 -10 0z\"
+set the lineSize of graphic \"P\" to 0
+set the foreColor of graphic \"P\" to \"blue\"
+set the rect of graphic \"P\" to \"0,0,20,60\"
+copy graphic \"P\"",
+    );
+    assert!(svg.contains("<path d=\"M0 0 L20 0 L20 40 C20 "), "{svg}");
+    assert!(svg.contains(" 0 40 Z\" fill=\"#0000FF\"/>"), "{svg}");
+    // In a group, with what isn't a picture left out; only a button, none.
+    let svg = copied_svg(
+        "create graphic \"L\"
+set the style of graphic \"L\" to \"line\"
+set the points of graphic \"L\" to \"0,0\" & return & \"30,0\"
+set the endArrow of graphic \"L\" to true
+create button \"B\"
+group graphic \"L\" and button \"B\"
+copy group 1",
+    );
+    assert!(
+        svg.contains("<g>\n<path d=\"M0 0 L30 0\" fill=\"none\""),
+        "{svg}"
+    );
+    assert!(
+        svg.contains("<path d=\"M25.2 -3 L31.2 0 L25.2 3 Z\" fill="),
+        "{svg}"
+    );
+    assert_eq!(copied_svg("create button \"B\"\ncopy button \"B\""), "");
+}
+
+#[test]
+fn several_objects_are_copied_and_cut_at_once() {
+    // CPY-2
+    let out = run("create button \"A\"
+create field \"F\"
+create graphic \"G\"
+copy button \"A\" and field \"F\"
+paste
+put the number of buttons && the number of fields && the number of graphics
+cut button \"A\" and graphic \"G\"
+put the number of buttons && the number of graphics
+paste
+put the number of buttons && the number of graphics");
+    assert_eq!(out, ["2 2 1", "1 0", "2 1"]);
+}
