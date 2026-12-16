@@ -54,6 +54,7 @@ pub fn write(kinds: &Kinds) {
             "text" => "public.utf8-plain-text",
             "html" => "public.html",
             "rtf" => "public.rtf",
+            "svg" => "public.svg-image",
             "png" => "public.png",
             "jpeg" => "public.jpeg",
             "gif" => "com.compuserve.gif",

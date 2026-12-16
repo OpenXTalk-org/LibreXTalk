@@ -235,9 +235,9 @@ pub enum Op {
         invisible: bool,
         named: bool,
     },
-    /// Pop the place, if any, and the object, if any.
+    /// Pop the place, if any, and the objects; none for the selected ones.
     CopyObj {
-        given: bool,
+        count: usize,
         to: bool,
         cut: bool,
     },
@@ -1296,12 +1296,12 @@ impl Compiler {
                 });
                 self.emit(Op::SendOpening);
             }
-            StmtKind::CopyObj { object, to, cut } => {
-                for spec in object.iter().chain(to) {
+            StmtKind::CopyObj { objects, to, cut } => {
+                for spec in objects.iter().chain(to) {
                     self.obj_spec(spec);
                 }
                 self.emit(Op::CopyObj {
-                    given: object.is_some(),
+                    count: objects.len(),
                     to: to.is_some(),
                     cut: *cut,
                 });

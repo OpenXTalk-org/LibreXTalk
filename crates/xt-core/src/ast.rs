@@ -816,7 +816,7 @@ pub enum StmtKind {
     },
     /// `copy button 1`, `copy button 1 to card 2`, `cut button 1` (CPY-2, CPY-3)
     CopyObj {
-        object: Option<ObjSpec>,
+        objects: Vec<ObjSpec>,
         to: Option<ObjSpec>,
         cut: bool,
     },
