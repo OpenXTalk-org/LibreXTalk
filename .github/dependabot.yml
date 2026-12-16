@@ -1,0 +1,18 @@
+# Dependabot keeps the commit-pinned GitHub Actions current (audit B-3,
+# maintainer 2026-12-16). Once a month it opens one pull request moving
+# every pin that has a newer release, with the tag comment updated too.
+# CI runs on it like any other pull request. Cargo crates are left out:
+# Cargo.lock and deny.toml's list already pin them, and bumps there need
+# a license check.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns:
+          - "*"
+    commit-message:
+      prefix: "Workflows"

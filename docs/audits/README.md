@@ -22,6 +22,6 @@ Outside reviews of libreXTalk, kept as they were sent, with what became of each 
 | D-1, D-2 | Low, Info | Native app crates: one unsound, one unmaintained, four yanked; engine clean | open |
 | B-1 | Medium | Test release publishes without tests | fixed 2026-12-16: the test release waits for CI on the same commit and publishes only if it passed |
 | B-2 | Medium | The app is started in CI only on Linux | fixed 2026-12-16: CI starts it on Windows too |
-| B-3 | Low | Actions not pinned to commits | fixed 2026-12-16: pinned to commit hashes, the tag in a comment; Dependabot not added (asked) |
+| B-3 | Low | Actions not pinned to commits | fixed 2026-12-16: pinned to commit hashes, the tag in a comment; Dependabot added 2026-12-16 for the actions, monthly (maintainer) |
 | B-4 | Low | Token permissions and `--locked` | fixed 2026-12-16: CI's token is read-only; its cargo commands pass `--locked` |
 | B-5 | Low | Unsigned releases, no checksums | open |
