@@ -523,7 +523,9 @@ function applyColors(d, part) {
       if (props.opaque !== undefined && !isTrue(props.opaque)) d.style.background = "transparent";
       break;
     case "scrollbar":
-      d.style.accentColor = c.hilitecolor;
+      // The system's accent color, as its own sliders have, unless the
+      // slider sets a hiliteColor: the theme's is for selected text.
+      d.accent = props.hilitecolor ? c.hilitecolor : c.focuscolor || c.hilitecolor;
       break;
     case "group":
       // A group is see-through unless it sets its own backColor, and has
@@ -1672,7 +1674,9 @@ export function renderScreen(container, view, events) {
   // is sent for this: the person never left the field.
   const active = doc.activeElement?.closest?.("[data-ref]");
   const ref = active && container.contains(active) ? active.dataset.ref : null;
-  const selection = ref && "selectionStart" in active ? [active.selectionStart, active.selectionEnd] : null;
+  // Only in what has text: a slider's selectionStart is null, and setting
+  // a selection there is an error.
+  const selection = ref && typeof active.selectionStart === "number" ? [active.selectionStart, active.selectionEnd] : null;
   // Each window's card as it was, for a visual effect (VFX-3).
   const before = new Map();
   for (const frame of container.querySelectorAll(".xt-window")) {
@@ -3705,13 +3709,7 @@ function build(doc, d, events) {
       }
       break;
     case "scrollbar":
-      el.type = "range";
-      el.min = String(d.min);
-      el.max = String(d.max);
-      el.value = String(d.value);
-      el.disabled = !d.enabled;
-      if (d.vertical) el.style.writingMode = "vertical-lr";
-      el.addEventListener("change", () => events.set(d.ref, "thumbPosition", el.value));
+      buildSlider(el, d, events);
       break;
     case "image":
       if (d.src) {
@@ -3746,6 +3744,119 @@ function build(doc, d, events) {
   }
   if (d.kind === "field") fieldExtras(doc, el, d);
   return el;
+}
+
+/** The slider's thumb is this wide at most, in pixels (SLD-1). */
+const THUMB = 18;
+
+/**
+ * A slider drawn as today's systems draw theirs (SLD-1): a thin rounded
+ * track, filled up to a round thumb. It is still the browser's own range
+ * input, so keys and screen readers work as they do everywhere.
+ */
+function buildSlider(el, d, events) {
+  const thumb = Math.min(THUMB, d.vertical ? d.box.width : d.box.height);
+  el.type = "range";
+  el.classList.add("xt-slider");
+  el.min = String(d.min);
+  el.max = String(d.max);
+  el.value = String(d.value);
+  el.disabled = !d.enabled;
+  if (d.vertical) {
+    el.classList.add("xt-vertical");
+    el.style.writingMode = "vertical-lr";
+  }
+  el.style.setProperty("--xt-thumb", `${thumb}px`);
+  if (d.accent) el.style.setProperty("--xt-accent", d.accent);
+  fillSlider(el);
+  el.addEventListener("input", () => sliderMoved(el, d.ref, events));
+  // The browser's own drag ends when a script that shows the value redraws
+  // the card, and its thumb with it. So the page follows the pointer, and
+  // finds the slider shown now by its reference.
+  el.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0 || el.disabled) return;
+    el.focus();
+    dragSlider(el, d, thumb, e, events);
+  });
+}
+
+/** How far along its slider's value is, from 0 to 1. */
+function sliderPart(el) {
+  const [min, max, value] = [el.min, el.max, el.value].map(Number);
+  return max > min ? (value - min) / (max - min) : 0;
+}
+
+/** Fill the track up to the thumb. */
+function fillSlider(el) {
+  el.style.setProperty("--xt-at", String(sliderPart(el)));
+}
+
+/** Follow the pointer from a press on a slider to its release (SLD-2). */
+function dragSlider(el, d, thumb, start, events) {
+  const doc = el.ownerDocument;
+  const shown = () => (el.isConnected ? el : doc.querySelector(`[data-ref="${CSS.escape(d.ref)}"]`));
+  // How far along the track the pointer is, in pixels, and how far the
+  // thumb can go: measured as drawn, as a card may be scaled (WIN-32).
+  const along = (now, e) => {
+    const r = now.getBoundingClientRect();
+    const size = thumb * zoomOf(now);
+    return d.vertical ? [e.clientY - r.top - size / 2, r.height - size] : [e.clientX - r.left - size / 2, r.width - size];
+  };
+  // A press on the thumb keeps hold of it where it is; one on the track
+  // brings the thumb there.
+  const [at, room] = along(el, start);
+  const off = at - sliderPart(el) * room;
+  const held = Math.abs(off) <= (thumb * zoomOf(el)) / 2 ? off : 0;
+  const follow = (e) => {
+    const now = shown();
+    if (!now) return;
+    const [place, length] = along(now, e);
+    const part = length > 0 ? Math.min(1, Math.max(0, (place - held) / length)) : 0;
+    const value = String(Math.round(d.min + part * (d.max - d.min)));
+    if (value === now.value) return;
+    now.value = value;
+    sliderMoved(now, d.ref, events);
+  };
+  // The browser's mousedown comes after pointerdown, perhaps once the card
+  // is redrawn: wherever it lands, it starts no drag and takes no focus.
+  const still = (e) => e.preventDefault();
+  doc.addEventListener("mousedown", still, true);
+  const done = () => {
+    doc.removeEventListener("mousedown", still, true);
+    doc.removeEventListener("pointermove", follow);
+    doc.removeEventListener("pointerup", done);
+    doc.removeEventListener("pointercancel", done);
+  };
+  doc.addEventListener("pointermove", follow);
+  doc.addEventListener("pointerup", done);
+  doc.addEventListener("pointercancel", done);
+  follow(start);
+}
+
+/** Sliders whose `scrollbarDrag` is running, with the value to send next. */
+const sliding = new Map();
+
+/**
+ * The person moved a slider: its thumbPosition follows at once, and its
+ * script gets `scrollbarDrag` with the value (SLD-2). While a handler runs
+ * only the newest value waits, so a fast drag never piles up messages.
+ */
+function sliderMoved(el, ref, events) {
+  fillSlider(el);
+  if (sliding.has(ref)) {
+    sliding.set(ref, el.value);
+    return;
+  }
+  const tell = (value) => {
+    sliding.set(ref, null);
+    events.set(ref, "thumbPosition", value);
+    Promise.resolve(events.send(ref, "scrollbarDrag", [value])).finally(() => {
+      const next = sliding.get(ref);
+      sliding.delete(ref);
+      if (next !== null && next !== undefined && next !== value) tell(next);
+    });
+  };
+  tell(el.value);
 }
 
 /**

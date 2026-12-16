@@ -38,6 +38,7 @@ const DOUBLE_CLICK_MS = 500;
  * messages are always sent.
  */
 const QUIET_UNHEARD = new Set([
+  "scrollbarDrag",
   "mouseDown",
   "mouseUp",
   "mouseStillDown",

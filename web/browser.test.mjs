@@ -2226,6 +2226,49 @@ put "set up"`);
   await page.waitFor(`window.xtUi.puts.filter((p) => p === "picked One").length === 2`, { what: "the palette's choice" });
 });
 
+test("a slider tells its script as it is dragged, though the card is redrawn", { skip }, async () => {
+  // SLD-1, SLD-2
+  const page = await pageWith(`create scrollbar "Volume"
+set the orientation of scrollbar "Volume" to "horizontal"
+set the rect of scrollbar "Volume" to 20, 20, 238, 44
+set the script of scrollbar "Volume" to "on scrollbarDrag pValue; put pValue into field 1; end scrollbarDrag"
+create field "Shown"
+set the rect of field 1 to 260, 20, 320, 44
+create scrollbar "Tall"
+set the rect of scrollbar "Tall" to 30, 60, 54, 260
+set the thumbPosition of scrollbar "Tall" to 40
+create scrollbar "Off"
+set the orientation of scrollbar "Off" to "horizontal"
+set the rect of scrollbar "Off" to 80, 80, 238, 104
+set the thumbPosition of scrollbar "Off" to 60
+set the enabled of scrollbar "Off" to false
+create stack "Night"
+set the stackAppearance of this stack to "dark"
+set the rect of this stack to 560, 120, 800, 260
+create scrollbar "Dim"
+set the orientation of scrollbar "Dim" to "horizontal"
+set the rect of scrollbar "Dim" to 20, 20, 200, 44
+set the thumbPosition of scrollbar "Dim" to 70
+go stack "Untitled"
+hide message box`);
+  const slider = `document.querySelector('[data-name="Volume"]')`;
+  const shown = `document.querySelector('[data-name="Shown"]')`;
+  await page.waitFor(slider, { what: "the slider" });
+  // The track's middle is value 50, 100 pixels of travel from the start.
+  await page.drag('[data-name="Volume"]', 60, 0);
+  await page.waitFor(`(${shown}.value ?? ${shown}.textContent) === "80"`, { what: "the last value" });
+  assert.equal(await page.eval(`${slider}.value`), "80");
+  // The keys still work, as the focus stays with it through the redraws.
+  assert.equal(await page.eval(`document.activeElement.dataset.name`), "Volume");
+  await page.send("Input.dispatchKeyEvent", { type: "keyDown", key: "ArrowLeft", code: "ArrowLeft", windowsVirtualKeyCode: 37 });
+  await page.send("Input.dispatchKeyEvent", { type: "keyUp", key: "ArrowLeft", code: "ArrowLeft", windowsVirtualKeyCode: 37 });
+  await page.waitFor(`(${shown}.value ?? ${shown}.textContent) === "79"`, { what: "a key to move it" });
+  if (process.env.XT_SHOT) {
+    const { data } = await page.send("Page.captureScreenshot", { format: "png" });
+    writeFileSync(`${process.env.XT_SHOT}-sliders.png`, Buffer.from(data, "base64"));
+  }
+});
+
 test("a script scrolls a field, and hears the person scroll it", { skip }, async () => {
   // SCL-2: the place is kept when the card is drawn again.
   const page = await pageWith(`create stack "Long"
