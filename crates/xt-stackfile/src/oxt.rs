@@ -28,7 +28,12 @@ pub const NEWEST_VERSION: u32 = 8100;
 pub fn is_script_only(bytes: &[u8]) -> bool {
     let text = decode_text(bytes);
     let start = text.trim_start();
-    start.len() >= 8 && start[..8].eq_ignore_ascii_case("script \"")
+    // `get` rather than `[..8]`: the eighth byte may fall inside a
+    // character (a script starting `put 1 ≠ 2`), which slicing would
+    // stop the program for; such text simply isn't a script-only stack.
+    start
+        .get(..8)
+        .is_some_and(|head| head.eq_ignore_ascii_case("script \""))
 }
 
 /// Is this a binary OXT or LiveCode stack? `REVO` and a version, or the
@@ -2557,5 +2562,13 @@ mod style_run_tests {
         let mut r = Reader::new(&bytes);
         read_paragraph(&mut r, &mut c, false).unwrap();
         assert_eq!(r.peek(), Some(12));
+    }
+
+    #[test]
+    fn text_with_a_wide_character_early_is_not_a_script_only_stack() {
+        // The eighth byte falls inside `≠`: no stop, just "no".
+        assert!(!is_script_only("put 1 ≠ 2".as_bytes()));
+        assert!(!is_script_only("é".as_bytes()));
+        assert!(is_script_only(b"script \"Lib\"\non x\nend x"));
     }
 }

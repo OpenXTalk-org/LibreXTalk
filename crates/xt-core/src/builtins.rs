@@ -43,6 +43,12 @@ const NAMES: &[&str] = &[
     "log10",
     "min",
     "max",
+    "average",
+    "avg",
+    "annuity",
+    "compound",
+    "exp1",
+    "ln1",
     "random",
     "mod",
     "div",
@@ -89,7 +95,8 @@ pub fn kind(name: &str) -> Option<crate::value::Kind> {
     match name.to_lowercase().as_str() {
         "abs" | "round" | "trunc" | "sqrt" | "sin" | "cos" | "tan" | "atan" | "ln" | "exp"
         | "exp2" | "exp10" | "log2" | "log10" | "min" | "max" | "random" | "mod" | "div"
-        | "seconds" | "ticks" | "milliseconds" => Some(Kind::Real),
+        | "average" | "avg" | "annuity" | "compound" | "exp1" | "ln1" | "seconds" | "ticks"
+        | "milliseconds" => Some(Kind::Real),
         "length" | "len" | "offset" | "wordoffset" | "itemoffset" | "lineoffset" | "chartonum"
         | "codepointtonum" | "paramcount" => Some(Kind::Integer),
         "isnumber" => Some(Kind::Boolean),
@@ -103,6 +110,25 @@ pub fn takes_no_args(name: &str) -> bool {
         name.to_lowercase().as_str(),
         "seconds" | "ticks" | "milliseconds" | "paramcount" | "params"
     )
+}
+
+/// NUM-13: the numbers given to a list function (`min`, `max`, `average`):
+/// each argument may itself be a list of numbers separated by commas, as
+/// in HyperCard, so `max(tScores)` works as well as `max(3, 1, 2)`.
+/// Empty items are skipped; there must be at least one number.
+fn number_list(name: &str, args: &[String]) -> Result<Vec<f64>, XtError> {
+    let mut numbers = Vec::new();
+    for arg in args {
+        for item in arg.split(',') {
+            if !item.trim().is_empty() {
+                numbers.push(to_number(item)?);
+            }
+        }
+    }
+    if numbers.is_empty() {
+        return Err(XtError::new(format!("{name} needs at least one number")));
+    }
+    Ok(numbers)
 }
 
 fn arity(name: &str, args: &[String], min: usize, max: usize) -> Result<(), XtError> {
@@ -194,10 +220,9 @@ pub fn call(name: &str, args: &[String], ctx: &CallContext) -> Result<String, Xt
             Ok(ctx.number_format.format(n.ln()))
         }
         "min" | "max" => {
-            arity(name, args, 1, usize::MAX)?;
-            let mut best = to_number(&args[0])?;
-            for arg in &args[1..] {
-                let n = to_number(arg)?;
+            let numbers = number_list(name, args)?;
+            let mut best = numbers[0];
+            for &n in &numbers[1..] {
                 if name.eq_ignore_ascii_case("min") {
                     best = best.min(n);
                 } else {
@@ -205,6 +230,39 @@ pub fn call(name: &str, args: &[String], ctx: &CallContext) -> Result<String, Xt
                 }
             }
             Ok(ctx.number_format.format(best))
+        }
+        // NUM-10: HyperCard 1.0's average, and `avg` as OpenXION and
+        // LiveCode spell it.
+        "average" | "avg" => {
+            let numbers = number_list(name, args)?;
+            let total: f64 = numbers.iter().sum();
+            Ok(ctx.number_format.format(total / numbers.len() as f64))
+        }
+        // NUM-11: HyperCard 1.0's money functions. `annuity(rate, periods)`
+        // is the present value of one payment a period, (1 - (1+rate)^-n) / rate;
+        // `compound(rate, periods)` is what one unit grows to, (1+rate)^n.
+        "annuity" => {
+            let (rate, periods) = two_numbers(name, args)?;
+            let value = if rate == 0.0 {
+                // The limit as the rate goes to 0: one payment per period.
+                periods
+            } else {
+                (1.0 - (1.0 + rate).powf(-periods)) / rate
+            };
+            Ok(ctx.number_format.format(value))
+        }
+        "compound" => {
+            let (rate, periods) = two_numbers(name, args)?;
+            Ok(ctx.number_format.format((1.0 + rate).powf(periods)))
+        }
+        // NUM-12: e^x - 1 and ln(1 + x), exact for small x (HyperCard 1.0).
+        "exp1" => Ok(ctx.number_format.format(one_number(name, args)?.exp_m1())),
+        "ln1" => {
+            let n = one_number(name, args)?;
+            if n <= -1.0 {
+                return Err(XtError::new("ln1 needs a number above -1"));
+            }
+            Ok(ctx.number_format.format(n.ln_1p()))
         }
         "random" => {
             let limit = one_number(name, args)?.trunc();

@@ -13,6 +13,7 @@ Add or update a row whenever a word is checked against a dialect, added, or foun
 - **HC 2.4**: *HyperTalk Reference 2.4*, also for 2.4.1, a bug-fix release. Nothing yet for 2.3.5.
 - **OXT**: OpenXTalk, as OXT-Beyond's dictionary documents it or as observed in OXT-Beyond (dated).
 - **LC**: LiveCode, from its documentation. **MC**: MetaCard.
+- **OX**: the OpenXION dictionary's "Supported By" lists (GFDL; facts only). Where it says HyperTalk 2.2 and no HyperCard book is cited, the claim is still to check.
 
 ## Mouse and click
 
@@ -74,3 +75,30 @@ From `the properties` of a new control of each kind in OXT-Beyond, less what lib
 | `read from socket ... with message` | LiveCode (OXT dictionary) | A background read whose data is sent to a handler | built | SCK-2 |
 | `read from file/process ... with message` | libreXTalk (by analogy with sockets; not in the OXT dictionary) | One background read, sent to a handler | built in `xt` | STR-6 |
 | `open process ... with callback` (or `with message`) | libreXTalk, 2026-12-13 | Output sent to a handler as it arrives, then `eof` | built in `xt` | STR-8 |
+
+## Math and money (checked 2026-12-16)
+
+| Word | First seen in | What it does | libreXTalk | Rule |
+|---|---|---|---|---|
+| `abs`, `atan`, `cos`, `exp`, `exp2`, `ln`, `log2`, `max`, `min`, `random`, `round`, `sin`, `sqrt`, `tan`, `trunc` | HC 1.0 | Math functions | built | |
+| `average` | HC 1.0; OX (with `avg`) | The mean of a list of numbers | built (with `avg`) | NUM-10 |
+| `annuity`, `compound` | HC 1.0 | Present value of payments; growth at interest | built | NUM-11 |
+| `exp1`, `ln1` | HC 1.0 | e^x - 1 and ln(1 + x), exact near 0 | built | NUM-12 |
+| A list of numbers in one argument (`max(tScores)`) | HC 1.0 | Each argument may be a comma list | built | NUM-13 |
+| `sum` | OX (says HC 2.2); LC | The total of a list of numbers | to check | |
+
+## HyperTalk words OpenXION lists as HyperTalk 2.2, missing here (first pass, 2026-12-16)
+
+Found by trying each word in `xt`; each is to be checked against the HyperCard references before it is built.
+
+| Word | First seen in | What it does | libreXTalk | Rule |
+|---|---|---|---|---|
+| `dial`, `the dialingTime`, `the dialingVolume`, `the dialingPort` | HC 1.0 (`dial`); OX | Dial a telephone number with tones or a modem | to check | |
+| `speak`, `the speech`, `the voices` | OX (says HC 2.2) | Speak text aloud | to check (the web has speech synthesis) | |
+| `the heapSpace`, `the serialPorts`, `the soundChannel` | OX (says HC 2.2) | Memory and hardware details of a Mac | to check | |
+| `the secs` | OX (says HC 2.2) | Short for `the seconds` | to check | |
+| `the English date` | OX (says HC 2.2) | The date in English whatever the system's language | to check | |
+| `is equal to`, `does not equal`, `is greater than`, `is less than`, `is more than`, `is bigger than`, `is smaller than`, `is fewer than` (and their `not` forms) | OX (says HC 2.2) | Comparisons in words | to check | |
+| `comes before`, `comes after`, `is before`, `is after` | OX (says HC 2.2) | Text ordering in words | to check | |
+| `is of`, `isa`, `are` | OX (says HC 2.2) | Type and plural comparisons | to check | |
+| `one` to `ten` in arithmetic (`eight + ten`) | OX (says HC 2.2) | Number words as numbers; today they are text | to check | |

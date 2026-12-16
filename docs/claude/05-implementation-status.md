@@ -54,7 +54,7 @@
 - `repeat for each line|word|item|char x in tText` (CTL-8): the pieces are taken once when the loop starts, as for arrays; items use `the itemDelimiter`.
 - Handlers: `on` (also `command`, as in LiveCode and OpenXTalk, HND-13, 2026-11-29) and `function`, parameters separated by spaces or commas or both, calls in either comma style or space style, `the result`, recursion, `global`.
 - Chunk expressions (section 7).
-- Built-in functions: `abs`, `round`, `trunc`, `sqrt`, `sin`, `cos`, `tan`, `atan`, `ln`, `exp`, `min`, `max`, `random`, `mod`, `div`, `length`, `offset`, `toUpper`, `toLower`, `numToChar`, `charToNum`, `seconds`, `ticks`, `milliseconds`, `param`, `paramCount`, `params`, plus `shell(cmd)`.
+- Built-in functions: `abs`, `round`, `trunc`, `sqrt`, `sin`, `cos`, `tan`, `atan`, `ln`, `exp`, `min`, `max`, `average` (`avg`), `annuity`, `compound`, `exp1`, `ln1` (NUM-10 to NUM-13, 2026-12-16; list functions take comma lists), `random`, `mod`, `div`, `length`, `offset`, `toUpper`, `toLower`, `numToChar`, `charToNum`, `seconds`, `ticks`, `milliseconds`, `param`, `paramCount`, `params`, plus `shell(cmd)`.
 - Stack files: `save stack`, `open stack`, and the `.xtstack.html` text form (5.17).
 - Object model, headless (section 8), including the generic `part` kind (synonyms `widget`, `control`) and the resource kinds `audioClip` and `videoClip` (5.13).
 - CLI: history with arrow keys (stored in `~/.xt_history`), multi-line blocks with a `...` prompt, `:vars`, `:objects`, `:ast <line>`, `:load <file>`, `:help`, `:quit`, Ctrl-C cancels a line, Ctrl-D exits.
