@@ -1500,3 +1500,43 @@ repeat for each element e in [\"p\", \"q\"]
 end repeat";
     assert_eq!(run(src), vec!["6", "p", "q"]);
 }
+
+// ----- HyperCard 1.0's other math functions (NUM-10 to NUM-13) ---------------
+
+#[test]
+fn hypercards_money_and_list_functions_work() {
+    let script = r##"
+put "1,2,6" into tScores
+put max(tScores) -- NUM-13: one comma list
+put min("5,,3", 4)
+put average(tScores) -- NUM-10
+put avg(2, 4)
+put annuity(0.1, 10) -- NUM-11
+put annuity(0, 10)
+put compound(0.1, 10)
+put exp1(0.001) -- NUM-12
+put ln1(0.001)
+"##;
+    assert_eq!(
+        run(script),
+        vec![
+            "6",
+            "3",
+            "3",
+            "3",
+            "6.1445671057",
+            "10",
+            "2.5937424601",
+            "0.0010005002",
+            "0.0009995003"
+        ]
+    );
+}
+
+#[test]
+fn list_functions_need_a_number_and_ln1_needs_more_than_minus_one() {
+    assert!(run_err("put average(\"\")")
+        .to_string()
+        .contains("at least one number"));
+    assert!(run_err("put ln1(-1)").to_string().contains("above -1"));
+}

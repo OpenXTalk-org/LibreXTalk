@@ -4,19 +4,19 @@ type: function
 layer: engine
 status: built
 synonyms:
-rules:
+rules: NUM-13
 compat: HyperCard, LiveCode
 platforms: all
 ---
 
 # max
 
-The largest of its arguments.
+The largest of its arguments. Each argument may be one number or a list of numbers separated by commas, as in HyperCard (`max(tScores)`).
 
 ## Syntax
 
 ```syntax
-max(<number>, <number> [, ...])
+max(<number list> [, <number list> ...])
 ```
 
 ## Examples
@@ -31,4 +31,4 @@ put max(3, 1, 2)
 
 ## Related
 
-[`min`](min.function.md)
+[`average`](average.function.md), [`min`](min.function.md)
