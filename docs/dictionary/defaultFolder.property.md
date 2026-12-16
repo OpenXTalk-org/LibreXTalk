@@ -3,8 +3,8 @@ name: defaultFolder
 type: property
 layer: engine, host
 status: built
-synonyms: directory
-rules: FLD-1
+synonyms: directory, folder
+rules: FLD-1, FLD-4
 compat: HyperCard, LiveCode
 platforms: all
 ---
@@ -27,6 +27,8 @@ A path that doesn't start at the top (with `/`, `~`, or a Windows drive such as 
 It starts as the folder the program started in: where `xt` was run. Setting it to a folder that isn't there leaves it as it was and puts `can't open directory` in `the result`, as in LiveCode. A relative path given when setting it starts in the current default folder. Like other files, it needs user level 6, unless it is a folder the person chose with `answer folder` (URL-3).
 
 A web page has no folders: its default folder is empty, and every file the page knows is in it. `the directory` is the older name, from HyperCard and MetaCard.
+
+`the folder` and `the directory` are the same property, as in OpenXTalk. A path with `.` or `..` is worked out before it is stored, so `set the folder to ".."` gives the parent folder (FLD-4). In the web page, folders are those of its own file store; in `xt` and the native app they are the computer's real folders, subject to the user level.
 
 ## Examples
 

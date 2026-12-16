@@ -1409,6 +1409,25 @@ put the number of bytes in url "binfile:b.bin"
 // ----- the default folder, files, and folders (FLD-1, FLD-2) ------------------
 
 #[test]
+fn the_folder_is_the_default_folder_and_dot_dot_gives_the_parent() {
+    // FLD-4: `the folder` and `the directory` are OXT's synonyms; a path
+    // with `..` is stored worked out.
+    let mut disk = Disk {
+        ceiling: 6,
+        folder: "/home/ada".into(),
+        ..Disk::default()
+    };
+    disk.files
+        .insert("/home/ada/notes/n.txt".into(), b"x".to_vec());
+    run_disk(
+        &mut disk,
+        "set the folder to \"notes\"\nput the folder\nset the directory to \"..\"\nput the defaultFolder\nput 1 into folder\nput folder",
+    )
+    .unwrap();
+    assert_eq!(disk.out, vec!["/home/ada/notes", "/home/ada", "1"]);
+}
+
+#[test]
 fn the_default_folder_and_what_it_holds() {
     let mut disk = Disk {
         ceiling: 6,
