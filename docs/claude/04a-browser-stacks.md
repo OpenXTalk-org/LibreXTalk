@@ -225,6 +225,13 @@ What comes next (colors, completion, snippets, window mode): `docs/design/script
 **The font and size of scripts (IDE-7, maintainer, 2026-12-17):** the global `the scriptTextFont` (Menlo) and `the scriptTextSize` (12), HyperCard's names, decide how scripts look wherever they are edited: the Script Editor and the Message Box.
 A stack's own `scriptTextFont` and `scriptTextSize`, when not empty, come first (our addition).
 Setting either calls the library's `xtScriptTextChanged`, so open editors follow; `xtKeepScriptText` keeps the global ones in the page's storage for later sessions, and nothing else does, so an imported stack can't change them for good.
+**The colors of scripts (IDE-8, maintainer, 2026-12-17: wherever scripts are edited, in light and dark, with sets people can add):** a field whose `xtColorScript` is true is drawn in the colors of `the xtScriptColors`, the global set or its stack's own; the Script Editor and the Message Box use it.
+`script_colors.rs` says what each word is, with the engine's own lexer (`lex_line`), and never fails on a script half typed; the view carries the colors for the stack's look, and the page asks `script_words` again as the person types.
+Only the drawing changes: the field stays a plain textarea with see-through text, and a layer over it draws the colors (`scriptLayer` in `backend.mjs`), so undo, the caret, and what is applied are untouched.
+A set is plain text (`kind, light, dark`); the standard one is `crates/xt-core/src/script-colors.txt`, its colors at least 4.5 to 1 against the field in both looks (tested).
+Colors only, no bold or italic, which could move the colored text off the field's own.
+A person's sets are files in `Script Colors` in the support folder; the one in use is kept with its text in the page's storage (`xtKept`), so starting reads no file.
+In the page, `files()` of a folder under `/preferences` or `/support` now lists that folder's own files.
 Pages run with `#autorun` (the browser tests) don't open it, so a test's script has the engine to itself.
 Its names are plain, never `rev...` (maintainer, 2026-12-05: none of the new IDE's names begin with `rev`; MetaCard's are fine, and a name imported scripts need is asked about first).
 

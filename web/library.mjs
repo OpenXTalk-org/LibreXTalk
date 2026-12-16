@@ -25,6 +25,12 @@ function kept(path) {
   return Object.values(KEPT_FOLDERS).some((folder) => path.startsWith(folder + "/"));
 }
 
+/** A kept folder's path with its last slash, or null for another folder. */
+function keptFolder(folder) {
+  const path = `${String(folder ?? "").replace(/\/+$/, "")}/`;
+  return kept(path) || Object.values(KEPT_FOLDERS).includes(path.slice(0, -1)) ? path : null;
+}
+
 function keptText(bytes) {
   let text = "";
   for (let i = 0; i < bytes.length; i += 0x8000) text += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
@@ -159,9 +165,13 @@ export class StackLibrary {
    * Every file the page knows, sorted (FLD-2): picked, written, and saved,
    * each name once.
    */
-  fileNames() {
-    const names = new Set([...this.picked.keys(), ...this.written.keys(), ...this.savedNames()]);
-    return [...names].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }));
+  fileNames(folder = null) {
+    let names = [...new Set([...this.picked.keys(), ...this.written.keys(), ...this.savedNames()])];
+    // A folder under /preferences or /support (IDE-2) lists its own files,
+    // by their names in it, as on a disk.
+    const inside = keptFolder(folder);
+    if (inside) names = names.filter((n) => n.startsWith(inside)).map((n) => n.slice(inside.length)).filter((n) => !n.includes("/"));
+    return names.sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }));
   }
 
   /**
@@ -169,15 +179,16 @@ export class StackLibrary {
    * for files this page picked or wrote, when (a saved stack's time isn't
    * kept).
    */
-  fileDetails() {
-    return this.fileNames().map((name) => {
+  fileDetails(folder = null) {
+    const inside = keptFolder(folder) ?? "";
+    return this.fileNames(folder).map((name) => {
       let size;
       try {
-        size = this.readFile(name).length;
+        size = this.readFile(inside + name).length;
       } catch {
         size = undefined;
       }
-      return { name, size, modified: this.times.get(name) };
+      return { name, size, modified: this.times.get(inside + name) };
     });
   }
 

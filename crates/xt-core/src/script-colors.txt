@@ -1,0 +1,17 @@
+-- The script colors libreXTalk starts with (IDE-8). A color set is plain
+-- text: a line for each kind of word, its color in light mode, and its
+-- color in dark mode. Colors are names or #RRGGBB; `none` leaves the kind
+-- in the field's own color. One color alone is used in both modes, and a
+-- kind that isn't listed keeps the color given here.
+name, Standard
+keyword, #7A1FA2, #D69CF0
+command, #0B57B0, #7FB8F5
+function, #00696B, #5FD0CB
+property, #8A4600, #EDB072
+message, #A3195B, #F58BB8
+object, #3F5570, #A9BDD6
+constant, #9C3A00, #F0A070
+variable, none, none
+string, #1C6B2A, #93D28B
+number, #9C3A00, #F0A070
+comment, #66666E, #9C9CA6

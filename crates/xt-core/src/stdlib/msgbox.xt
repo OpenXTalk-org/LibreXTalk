@@ -110,6 +110,8 @@ on messageBoxMake
   -- What is typed here is script: in the scriptTextFont and size (IDE-7).
   xtUseScriptText the long id of field "Command", "Message Box"
   xtUseScriptText the long id of field "Script", "Message Box"
+  set the xtColorScript of field "Command" to true
+  set the xtColorScript of field "Script" to true
   palette stack "Message Box"
   -- Its fields stretch with the window (MSG-5).
   set the resizable of stack "Message Box" to true

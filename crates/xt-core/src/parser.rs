@@ -6220,9 +6220,12 @@ impl Parser {
             let of = self.parse_object_operand()?;
             return Ok(Expr::Prop { name, of });
         }
-        // `the scriptTextFont of <stack>` (IDE-7): the stack's own; without
+        // `the scriptTextFont of <stack>` (IDE-7, IDE-8): the stack's own; without
         // `of`, the global one.
-        if matches!(name.as_str(), "scripttextfont" | "scripttextsize") && self.is_word_at(1, "of")
+        if matches!(
+            name.as_str(),
+            "scripttextfont" | "scripttextsize" | "xtscriptcolors"
+        ) && self.is_word_at(1, "of")
         {
             self.pos += 2;
             let of = self.parse_object_operand()?;
@@ -6274,6 +6277,7 @@ impl Parser {
                 | "idlerate"
                 | "scripttextfont"
                 | "scripttextsize"
+                | "xtscriptcolors"
                 | "idleticks"
                 | "numberformat"
                 | "casesensitive"
@@ -6700,7 +6704,7 @@ pub(crate) const CALL_FORMS: &[&str] = &[
 /// Is this word a property every script knows, or a built-in function?
 /// Only those may be written without `the` before `of` (EXP-7), so a
 /// variable such as `i` in `word i of x` stays a variable.
-fn known_property_or_function(word: &str) -> bool {
+pub(crate) fn known_property_or_function(word: &str) -> bool {
     static NAMES: std::sync::OnceLock<std::collections::HashSet<String>> =
         std::sync::OnceLock::new();
     let lower = word.to_lowercase();

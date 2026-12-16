@@ -123,6 +123,11 @@ export class BrowserHost {
     return this.engine.heard(ref, message);
   }
 
+  /** What each piece of a script is (IDE-8): see XtEngine.scriptWords. */
+  scriptWords(script) {
+    return this.engine.scriptWords(script);
+  }
+
   /** A paint stroke so far (PNT-15): see XtEngine.paintPreview. */
   paintPreview(ref, points) {
     return this.engine.paintPreview(ref, points);
@@ -279,13 +284,14 @@ export class BrowserHost {
       measure: async (req) => this.measure?.(req.part) ?? null,
       // Files by url (URL-1, URL-2): the engine has checked permission.
       // `the files` (FLD-2): the page's file store has no folders, so it is
-      // one folder, holding every file the page knows (STR-1).
+      // one folder, holding every file the page knows (STR-1); only the
+      // IDE's kept folders (IDE-2) list their own.
       listFolder: async (req) => {
         const folders = req.folders === true || req.folders === "true";
         const detailed = req.detailed === true || req.detailed === "true";
         if (onDisk(req.path)) return this.native.list(req.path, folders, detailed);
         if (folders) return [];
-        return detailed ? library.fileDetails() : library.fileNames();
+        return detailed ? library.fileDetails(req.path) : library.fileNames(req.path);
       },
       readUrl: async (req) => {
         if (/^https?:/i.test(req.url)) return fetchBytes(req.url);

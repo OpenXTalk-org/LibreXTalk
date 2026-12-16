@@ -80,7 +80,7 @@ fn two_char_op(c: char, next: Option<char>) -> Option<&'static str> {
 }
 
 /// Lex one line. Returns true if the line continues on the next one.
-fn lex_line(
+pub(crate) fn lex_line(
     chars: &[char],
     line: usize,
     tokens: &mut Vec<Token>,

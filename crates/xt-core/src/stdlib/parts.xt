@@ -53,6 +53,9 @@ part stack plural stacks, windows synonyms window, wd
   -- global ones; empty uses those.
   property scriptTextFont default ""
   property scriptTextSize default ""
+  -- The colors of scripts edited in this stack (IDE-8), a color set's
+  -- text, over the global one.
+  property xtScriptColors default ""
 end part
 
 -- A group whose backgroundBehavior is true (OBJ-33).
@@ -172,6 +175,8 @@ part field plural fields, flds synonyms fld
   property textStyle default ""
   property textAlign default "left"
   property dontWrap default false type boolean
+  -- Its text is a script, drawn in the xtScriptColors (IDE-8).
+  property xtColorScript default false type boolean
   -- A list field (LFD-1): a locked field whose lines are chosen by
   -- clicking, as in LiveCode (HyperCard 2.2's autoSelect and multipleLines).
   property listBehavior default false type boolean

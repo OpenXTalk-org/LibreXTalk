@@ -955,6 +955,8 @@ export class Screen {
       },
       // Would anything hear the message (EVT-12)? True if it can't tell.
       heard: (ref, message) => quietly(() => this.host.heard(ref, message)) !== false,
+      // What each piece of a script is (IDE-8); undefined if it can't tell.
+      scriptWords: (script) => quietly(() => this.host.scriptWords(script)),
       // Edit mode (EDM-4): whether something was under the pointer.
       edit: async (op, ref, data) => {
         let hit = null;

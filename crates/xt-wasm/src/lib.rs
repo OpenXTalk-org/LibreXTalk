@@ -823,6 +823,32 @@ impl Engine {
         }
     }
 
+    /// What each piece of a script is (IDE-8), to color it as it is typed:
+    /// the script itself, no JSON. Answers `{"words": "0 2 keyword,..."}`:
+    /// each piece's start and length in UTF-16 units, as a page counts, and
+    /// its kind. Runs nothing.
+    pub fn script_words(&mut self, script: &str) -> String {
+        // Where each character is, in UTF-16 units; one more for the end.
+        let mut at = Vec::with_capacity(script.len() + 1);
+        let mut n = 0;
+        for c in script.chars() {
+            at.push(n);
+            n += c.len_utf16();
+        }
+        at.push(n);
+        let words: Vec<String> = xt_core::script_colors::words(script)
+            .iter()
+            .map(|p| {
+                let (a, b) = (at[p.start], at[p.start + p.len]);
+                format!("{a} {} {}", b - a, p.kind.name())
+            })
+            .collect();
+        self.answer(
+            "words",
+            Some(("words", Json::from(words.join(",").as_str()))),
+        )
+    }
+
     /// What a stroke so far paints (PNT-15): `{"ref", "points"}`, the card
     /// and the mouse's path "x,y x,y ...". Answers `{"frame": {"image",
     /// "rect", "width", "height", "changed"}}`, or no frame when nothing
@@ -1206,6 +1232,12 @@ pub extern "C" fn xt_input(len: u32) -> *mut u8 {
 #[no_mangle]
 pub extern "C" fn xt_heard() -> i32 {
     call(|engine, text| engine.heard(text))
+}
+
+/// What each piece of a script is (IDE-8): see `Engine::script_words`.
+#[no_mangle]
+pub extern "C" fn xt_script_words() -> i32 {
+    call(|engine, text| engine.script_words(text))
 }
 
 /// A stroke so far, shown while the mouse is down (PNT-15): see

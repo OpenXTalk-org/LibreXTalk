@@ -321,3 +321,167 @@ end try
         ]
     );
 }
+
+// ----- the colors of scripts (IDE-8) ------------------------------------------
+
+/// Each colored piece of a script, as `kind:text`.
+fn colored(script: &str) -> Vec<String> {
+    let chars: Vec<char> = script.chars().collect();
+    crate::script_colors::words(script)
+        .iter()
+        .map(|p| {
+            let text: String = chars[p.start..p.start + p.len].iter().collect();
+            format!("{}:{text}", p.kind.name())
+        })
+        .collect()
+}
+
+#[test]
+fn a_scripts_words_are_told_apart() {
+    assert_eq!(
+        colored("on mouseUp pWhich -- go\n  put the width of me & \"é\" into tWide\n  if tWide > 3.5 then doIt round(tWide), empty\nend mouseUp"),
+        [
+            "keyword:on", "message:mouseUp", "variable:pWhich", "comment:-- go",
+            "command:put", "property:width", "object:me", "string:\"é\"", "variable:tWide",
+            "keyword:if", "variable:tWide", "number:3.5", "keyword:then", "message:doIt",
+            "function:round", "variable:tWide", "constant:empty",
+            "keyword:end", "message:mouseUp",
+        ]
+    );
+}
+
+#[test]
+fn comments_of_every_form_are_found() {
+    assert_eq!(
+        colored("put 1 /* a\nb */ + 2 # c\nput \\ -- d\n 3 // e"),
+        [
+            "command:put",
+            "number:1",
+            "comment:/* a",
+            "comment:b */",
+            "number:2",
+            "comment:# c",
+            "command:put",
+            "comment:-- d",
+            "number:3",
+            "comment:// e",
+        ]
+    );
+}
+
+#[test]
+fn a_script_half_typed_still_has_its_colors() {
+    assert_eq!(
+        colored("put \"no end\nbeep ' 2\n/* open"),
+        [
+            "command:put",
+            "string:\"no end",
+            "command:beep",
+            "number:2",
+            "comment:/* open"
+        ]
+    );
+    assert!(colored("").is_empty());
+}
+
+#[test]
+fn the_standard_script_colors_can_be_read_in_light_and_dark() {
+    // At least 4.5 to 1 against a field's surface, the usual measure (WCAG)
+    // for text.
+    fn light_of(hex: &str) -> f64 {
+        let part = |i: usize| {
+            let v = f64::from(u8::from_str_radix(&hex[i..i + 2], 16).unwrap()) / 255.0;
+            if v <= 0.04045 {
+                v / 12.92
+            } else {
+                ((v + 0.055) / 1.055).powf(2.4)
+            }
+        };
+        0.2126 * part(1) + 0.7152 * part(3) + 0.0722 * part(5)
+    }
+    let set = crate::script_colors::ColorSet::parse("").unwrap();
+    let look = crate::theme::Look::builtin(false);
+    for dark in [false, true] {
+        let surface = light_of(look.color(crate::theme::Role::FieldSurface, dark));
+        for (kind, color) in set.colors(dark).filter(|(_, c)| !c.is_empty()) {
+            let c = light_of(color);
+            let ratio = (c.max(surface) + 0.05) / (c.min(surface) + 0.05);
+            assert!(ratio >= 4.5, "{kind} dark={dark}: {ratio:.1}");
+        }
+    }
+}
+
+#[test]
+fn a_color_set_is_plain_text_and_says_what_is_wrong_with_it() {
+    use crate::script_colors::ColorSet;
+    let set = ColorSet::parse("-- mine\nname, Mine\ncomment, red\nstring, #00ff00, none").unwrap();
+    let get = |dark, kind| {
+        set.colors(dark)
+            .find(|(k, _)| *k == kind)
+            .unwrap()
+            .1
+            .to_string()
+    };
+    assert_eq!(get(false, "comment"), get(true, "comment"));
+    assert_eq!(get(false, "string"), "#00FF00");
+    assert_eq!(get(true, "string"), "");
+    // Left out: the standard one's.
+    assert_eq!(get(false, "keyword"), "#7A1FA2");
+    let e = run_err("set the xtScriptColors to \"comment, red\" & return & \"words, blue\"");
+    assert!(
+        e.message.contains("Line 2") && e.message.contains("words"),
+        "{}",
+        e.message
+    );
+    let e = run_err("set the xtScriptColors of this stack to \"comment, reddish\"");
+    assert!(e.message.contains("isn't a color"), "{}", e.message);
+}
+
+#[test]
+fn a_field_of_script_is_drawn_with_its_stacks_color_set() {
+    let colors = |more: &str| {
+        let mut interp = Interpreter::new();
+        let mut host = Capture::default();
+        let script =
+            format!("create field \"F\"\nset the xtColorScript of field \"F\" to true\n{more}");
+        interp.run_source(&script, &mut host).unwrap();
+        let view = interp.view().unwrap();
+        crate::json::to_json(&view, crate::json::Layout::Minified, None)
+    };
+    assert!(colors("").contains("\"keyword\":\"#7A1FA2\""));
+    assert!(colors("set the stackAppearance of this stack to \"dark\"")
+        .contains("\"keyword\":\"#D69CF0\""));
+    assert!(colors("set the xtScriptColors to \"keyword, #010203\"")
+        .contains("\"keyword\":\"#010203\""));
+    assert!(colors("set the xtScriptColors to \"keyword, #010203\"\nset the xtScriptColors of this stack to \"keyword, #040506\"").contains("\"keyword\":\"#040506\""));
+    // The text itself is untouched, and the standard set is there to copy.
+    assert_eq!(
+        run("put word 1 to 2 of line 6 of the xtScriptColors"),
+        ["name, Standard"]
+    );
+}
+
+#[test]
+fn the_ides_color_sets_can_be_used_and_listed() {
+    // IDE-8: each of the IDE's own reads without a mistake, and the Script
+    // Editor's menu checks the one in use.
+    let out = run("edit the script of this card
+put line 1 to 3 of the text of button \"Colors\" of stack \"Script Editor\"
+xtUseScriptColors \"High Contrast\"
+put line 1 to 3 of the text of button \"Colors\" of stack \"Script Editor\"
+put line 1 of the xtScriptColors
+xtUseScriptColors \"Plain\"
+put the number of lines of the xtScriptColors
+xtPickScriptColors \"Standard\"
+put line 1 of the text of button \"Colors\" of stack \"Script Editor\"");
+    assert_eq!(
+        out,
+        [
+            "!cStandard\nHigh Contrast\nPlain",
+            "Standard\n!cHigh Contrast\nPlain",
+            "name, High Contrast",
+            "11",
+            "!cStandard"
+        ]
+    );
+}

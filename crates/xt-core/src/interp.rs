@@ -1204,6 +1204,9 @@ pub struct Interpreter {
     /// look wherever they are edited.
     script_text_font: String,
     script_text_size: String,
+    /// `the xtScriptColors` (IDE-8), a color set's text; empty for the
+    /// standard one.
+    script_colors: String,
     /// When the last `idle` was sent, by the host's clock (IDL-1).
     last_idle: Duration,
     /// Standard properties already warned about as unbuilt (WRN-2).
@@ -1399,6 +1402,7 @@ impl Interpreter {
             idle_rate: 200,
             script_text_font: "Menlo".to_string(),
             script_text_size: "12".to_string(),
+            script_colors: String::new(),
             last_idle: Duration::ZERO,
             warned_props: HashSet::new(),
             to_place: Vec::new(),
@@ -1800,6 +1804,15 @@ impl Interpreter {
                 "idlerate" => self.push(self.idle_rate.to_string()),
                 "scripttextfont" => self.push(self.script_text_font.clone()),
                 "scripttextsize" => self.push(self.script_text_size.clone()),
+                "xtscriptcolors" => {
+                    // The standard set's text when none is chosen, so it
+                    // can be a start for a set of one's own.
+                    let text = match self.script_colors.as_str() {
+                        "" => crate::script_colors::STANDARD.trim_end().to_string(),
+                        chosen => chosen.to_string(),
+                    };
+                    self.push(text);
+                }
                 "idleticks" => self.push(((self.idle_rate * 60 + 500) / 1000).to_string()),
                 "lockscreen" => self.push(bool_text(self.lock_screen)),
                 "lockmessages" => self.push(bool_text(self.lock_messages)),
@@ -2526,6 +2539,9 @@ impl Interpreter {
                 } else if name == "scripttextsize" {
                     self.script_text_size = script_text_size(value.text())?;
                     self.script_text_changed()?;
+                } else if name == "xtscriptcolors" {
+                    crate::script_colors::ColorSet::parse(value.text())?;
+                    self.script_colors = value.text().trim().to_string();
                 } else if name == "idlerate" || name == "idleticks" {
                     let n: f64 = value.text().trim().parse().map_err(|_| {
                         XtError::new(format!("The {name} is a number, not \"{}\"", value.text()))
@@ -4048,6 +4064,12 @@ impl Interpreter {
                     };
                     self.world.set_prop(id, &name, &text)?;
                     self.script_text_changed()?;
+                } else if name == "xtscriptcolors"
+                    && self.world.get(id).map(|o| o.kind) == Some(ObjKind::Stack)
+                {
+                    // IDE-8: a stack's own color set, checked as it is set.
+                    crate::script_colors::ColorSet::parse(value.text())?;
+                    self.world.set_prop(id, &name, value.text().trim())?;
                 } else if name == "menuhistory" && self.is_menu_button(id) {
                     // As in LiveCode, setting the menuHistory chooses that
                     // item: the label follows, and `menuPick` is sent (MNU-12).
@@ -9314,6 +9336,26 @@ impl Interpreter {
                 runs.set(&(n + 1).to_string(), Value::from(run));
             }
             item.set("runs", Value::from(runs));
+        }
+        // A field that shows a script (IDE-8): the color of each kind of
+        // word, for its stack's look. The backend asks `script_words` which
+        // word is which, again as the person types.
+        if obj.kind == ObjKind::Field && self.world.get_prop(id, "xtcolorscript")? == "true" {
+            let is_dark = self.appearance_for(id, dark) == "dark";
+            let own = match self.world.stack_of(id) {
+                Some(stack) => self.world.get_prop(stack, "xtscriptcolors")?,
+                None => String::new(),
+            };
+            let text = if own.is_empty() {
+                &self.script_colors
+            } else {
+                &own
+            };
+            let mut colors = Array::new();
+            for (kind, color) in crate::script_colors::ColorSet::parse(text)?.colors(is_dark) {
+                colors.set(kind, Value::from(color.to_string()));
+            }
+            item.set("scriptColors", Value::from(colors));
         }
         item.set("props", Value::from(props));
         // The colors to draw with, resolved here so no backend repeats the
