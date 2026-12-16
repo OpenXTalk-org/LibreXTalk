@@ -288,6 +288,13 @@ dialog .actions.stacked.default-last { flex-direction: column-reverse; }
 /* A graphic drawn as SVG (GRC-1): the shape may reach past its box by half
    a line, and clicks still go to the graphic. */
 .xt-shape { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
+/* A script in colors (IDE-8): the field's own text is see-through, and a
+   layer over it draws the same text in colors. */
+.xt-field.xt-script { caret-color: currentColor; -webkit-text-fill-color: transparent; }
+/* Thinner than elsewhere, so every color can still be read on it. */
+.xt-field.xt-script::selection { -webkit-text-fill-color: transparent; background: color-mix(in srgb, var(--xt-selection, Highlight) 40%, transparent); }
+.xt-script-layer { position: absolute; overflow: hidden; pointer-events: none; user-select: none; }
+.xt-script-layer > div { box-sizing: border-box; min-width: 100%; transform-origin: 0 0; }
 /* A styled field (STY-8): runs as spans in an editable block. */
 .xt-field.xt-styled { white-space: pre-wrap; overflow: auto; overflow-wrap: anywhere; outline: none; cursor: text; }
 .xt-field.xt-styled[contenteditable="false"] { cursor: default; }

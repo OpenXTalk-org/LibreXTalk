@@ -293,6 +293,19 @@ export class XtEngine {
   }
 
   /**
+   * What each piece of a script is (IDE-8): [{ start, length, kind }], in
+   * order, counted as JavaScript counts. Runs nothing.
+   */
+  scriptWords(script) {
+    const { words } = this.#call("xt_script_words", script);
+    if (!words) return [];
+    return words.split(",").map((w) => {
+      const [start, length, kind] = w.split(" ");
+      return { start: Number(start), length: Number(length), kind };
+    });
+  }
+
+  /**
    * What a paint stroke so far paints (PNT-15), while the mouse is down:
    * `points` is "x,y x,y ..." on the card. Changes nothing. Answers null
    * when nothing would be painted, else { image (its reference, or "" for

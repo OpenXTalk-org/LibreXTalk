@@ -348,12 +348,13 @@ globalThis.xtWarnAboutUnsaved = (on) => {
   }
   return String(warnsAboutUnsaved());
 };
-/** The scriptTextFont and scriptTextSize the IDE keeps (IDE-7), in base 64
- * as the IDE's xtPageScriptText sends them; given some, it keeps it first. */
-globalThis.xtScriptText = (coded) => {
+/** What the IDE keeps between visits under a name (IDE-7, IDE-8), in base
+ * 64 as its xtPageKept sends it; given some, it keeps it first. */
+globalThis.xtKept = (name, coded) => {
+  const key = `librextalk:kept:${name}`;
   try {
-    if (coded) localStorage.setItem("xtScriptText", coded);
-    return localStorage.getItem("xtScriptText") ?? "";
+    if (coded) localStorage.setItem(key, coded);
+    return localStorage.getItem(key) ?? "";
   } catch {
     return ""; // Storage refused (a private window): nothing is kept.
   }

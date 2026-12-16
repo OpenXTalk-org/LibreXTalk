@@ -1342,6 +1342,56 @@ put "set up"`);
   }
 });
 
+test("scripts are colored as they are typed, exactly over the field's text", { skip }, async () => {
+  // IDE-8.
+  const page = await pageWith(`create button "Go"
+set the script of button "Go" to "on mouseUp" & return & "  put 1 into x -- one" & return & return & "end mouseUp"
+edit the script of button "Go"
+put "set up"`);
+  await waitForMessage(page, "set up");
+  const field = `document.querySelector('[data-name="Script"]')`;
+  const layer = `${field}.nextElementSibling`;
+  const rows = `[...${layer}.firstChild.children].map((r) => r.textContent.replace("\\u200b", ""))`;
+  await page.waitFor(`${layer}?.className === "xt-script-layer"`, { what: "the colored layer" });
+  assert.deepEqual(await page.eval(rows), ["on mouseUp", "  put 1 into x -- one", "", "end mouseUp"]);
+  const color = (kind) => page.eval(`getComputedStyle(${layer}.querySelector(".xt-word-${kind}")).color`);
+  assert.equal(await color("keyword"), "rgb(122, 31, 162)");
+  assert.equal(await color("comment"), "rgb(102, 102, 110)");
+  // Typing goes into the field, and its colors follow.
+  await page.click('[data-name="Script"]');
+  await page.eval(`${field}.setSelectionRange(10, 10)`);
+  await page.type(" pKey");
+  await page.key("Enter");
+  await page.type("beep");
+  await page.waitFor(`${layer}.querySelectorAll(".xt-word-command").length === 2`, { what: "the new line colored" });
+  assert.equal(await page.eval(`${field}.value`), "on mouseUp pKey\nbeep\n  put 1 into x -- one\n\nend mouseUp");
+  assert.equal(await page.eval(`${rows}.join("\\n")`), await page.eval(`${field}.value`));
+  // Undo is still the browser's own.
+  await page.eval(`document.execCommand("undo")`);
+  assert.ok(!(await page.eval(`${field}.value`)).includes("beep"));
+  // Long enough to scroll both ways: the layer's text is as large as the
+  // field's, and moves with it.
+  await page.eval(`(() => { const f = ${field}; f.value = Array.from({ length: 200 }, (_, i) => "put " + "x".repeat(i) + " into y" + i).join("\\n"); f.dispatchEvent(new Event("input", { bubbles: true })); f.scrollTop = 500; f.scrollLeft = 120; })()`);
+  await page.waitFor(`${layer}.firstChild.style.transform.includes("-120px")`, { what: "the layer to scroll" });
+  const sizes = await page.eval(`[${field}.scrollWidth, ${layer}.firstChild.scrollWidth, ${field}.scrollHeight, ${layer}.firstChild.offsetHeight]`);
+  assert.ok(Math.abs(sizes[0] - sizes[1]) <= 4 && Math.abs(sizes[2] - sizes[3]) <= 2, `sizes ${sizes}`);
+});
+
+test("a person's own script color set is added, used, and there at the next visit", { skip }, async () => {
+  // IDE-8: from a file the page has, as one chosen in a dialog is.
+  const page = await pageWith(`set the stackAppearance of this stack to "dark"
+put "name, Ocean" & return & "keyword, #010203, #0A0B0C" into url "file:mine.txt"
+edit the script of this card
+set the stackAppearance of stack "Script Editor" to "dark"
+put "on mouseUp" into field "Script" of stack "Script Editor"
+xtAddScriptColors "mine.txt"
+put the text of button "Colors" of stack "Script Editor"`);
+  await waitForMessage(page, "Standard\nHigh Contrast\nPlain\n-\n!cOcean\n-\nAdd Color Set...\nSave This Set As...");
+  await page.waitFor(`getComputedStyle(document.querySelector('[data-name="Script"] + .xt-script-layer .xt-word-keyword')).color === "rgb(10, 11, 12)"`, { what: "the set's dark color" });
+  assert.match(await page.eval(`atob(xtKept("scriptColors", ""))`), /^Ocean\nname, Ocean/);
+  await page.eval(`Object.keys(localStorage).filter((k) => k.startsWith("librextalk:")).forEach((k) => localStorage.removeItem(k))`);
+});
+
 test("the IDE keeps the scriptTextFont and scriptTextSize in its page", { skip }, async () => {
   // IDE-7.
   const page = await pageWith(`set the scriptTextFont to "It's Mono"
@@ -1352,7 +1402,7 @@ set the scriptTextSize to 9
 xtReadScriptText
 put the scriptTextFont && the scriptTextSize`);
   await waitForMessage(page, "It's Mono 17");
-  await page.eval(`localStorage.removeItem("xtScriptText")`);
+  await page.eval(`localStorage.removeItem("librextalk:kept:scriptText")`);
 });
 
 test("the page measures the room a control's text needs", { skip }, async () => {

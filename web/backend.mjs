@@ -235,6 +235,8 @@ function describePart(part, originLeft, originTop) {
           return { text, css: runCss(style), link: isLink ? String(style.linktext || text) : null };
         });
       }
+      // A script, drawn in colors (IDE-8): the color of each kind of word.
+      d.scriptColors = d.tag === "textarea" ? (part.scriptColors ?? null) : null;
       d.readOnly = isTrue(props.locktext);
       // FLP-2: a line under each line of text, a line's height apart: the
       // textHeight while it is fixed, else 4/3 of the textSize, as the
@@ -268,6 +270,7 @@ function describePart(part, originLeft, originTop) {
         if (isList || editable || (d.readOnly && (stops.length || hGrid || vGrid || table))) {
           d.tag = "div";
           d.runs = null;
+          d.scriptColors = null;
           const chosen = new Set(String(props.hilitedline ?? "").split(",").map((n) => Number(n.trim())));
           d.list = d.text.split("\n").map((text, i) => ({ text, hilited: chosen.has(i + 1) }));
           // An empty text has no rows; an editable table shows one to type in.
@@ -3511,6 +3514,7 @@ function build(doc, d, events) {
       el.disabled = !d.enabled;
       el.addEventListener("input", () => events.set(d.ref, "text", el.value));
       fieldMessages(el, d.ref, events);
+      if (d.scriptColors) scriptLayer(doc, el, d, events);
       el.xtScroll = d.scroll;
       el.addEventListener("scroll", () => fieldScrolled(el, d.ref, events));
       // A locked field's mouseUp comes on the button's release, not on
@@ -3573,6 +3577,92 @@ function build(doc, d, events) {
   if (d.kind === "field") fieldExtras(doc, el, d);
   return el;
 }
+
+/**
+ * The colors of a script (IDE-8). The field stays a plain textarea, so
+ * typing, undo, and the caret are the browser's own; its text is made
+ * see-through, and a layer over it, which takes no clicks, draws the same
+ * text in colors, in the same font at the same place, and scrolls with it.
+ * If the engine can't say what the words are, the plain text shows.
+ */
+function scriptLayer(doc, el, d, events) {
+  const layer = doc.createElement("div");
+  layer.className = "xt-script-layer";
+  layer.setAttribute("aria-hidden", "true");
+  const text = doc.createElement("div");
+  layer.append(text);
+  // One element a line, so a change redraws only the lines it touched.
+  let lines = [];
+  const drawn = (line) => {
+    const row = doc.createElement("div");
+    let at = 0;
+    for (const { start, length, kind } of line.words) {
+      row.append(line.text.slice(at, start));
+      const span = doc.createElement("span");
+      span.className = `xt-word-${kind}`;
+      if (d.scriptColors[kind]) span.style.color = d.scriptColors[kind];
+      span.textContent = line.text.slice(start, start + length);
+      row.append(span);
+      at = start + length;
+    }
+    // An empty line is as high as any other.
+    row.append(line.text.slice(at) || (at ? "" : "\u200b"));
+    return row;
+  };
+  const place = () => {
+    // The part of the field inside its border and scrollbars.
+    layer.style.left = `${d.box.left + el.clientLeft}px`;
+    layer.style.top = `${d.box.top + el.clientTop}px`;
+    layer.style.width = `${el.clientWidth}px`;
+    layer.style.height = `${el.clientHeight}px`;
+    text.style.transform = `translate(${-el.scrollLeft}px, ${-el.scrollTop}px)`;
+  };
+  const draw = () => {
+    const words = events.scriptWords?.(el.value);
+    el.classList.toggle("xt-script", Boolean(words));
+    layer.hidden = !words || el.hidden;
+    if (!words) return;
+    let w = 0;
+    let start = 0;
+    const now = el.value.split("\n").map((line) => {
+      const end = start + line.length;
+      const own = [];
+      for (; w < words.length && words[w].start < end; w++) own.push({ ...words[w], start: words[w].start - start });
+      start = end + 1;
+      return { text: line, words: own, key: `${line}\n${own.map((o) => `${o.start} ${o.kind}`)}` };
+    });
+    let top = 0;
+    while (top < now.length && top < lines.length && now[top].key === lines[top].key) top++;
+    let same = 0;
+    while (same < now.length - top && same < lines.length - top && now.at(-1 - same).key === lines.at(-1 - same).key) same++;
+    for (let i = lines.length - same - 1; i >= top; i--) text.children[i].remove();
+    const next = text.children[top] ?? null;
+    for (const line of now.slice(top, now.length - same)) text.insertBefore(drawn(line), next);
+    lines = now;
+    place();
+  };
+  el.addEventListener("input", draw);
+  el.addEventListener("scroll", place);
+  // Once the card is in the page, which is when the field has its size and
+  // its styles, and before anything is painted.
+  queueMicrotask(() => {
+    if (!el.isConnected) return;
+    for (const old of el.parentNode.querySelectorAll(":scope > .xt-script-layer")) if (old.dataset.for === d.ref) old.remove();
+    layer.dataset.for = d.ref;
+    const css = doc.defaultView.getComputedStyle(el);
+    for (const name of SCRIPT_LAYER_STYLES) text.style[name] = css[name];
+    layer.style.color = css.color;
+    el.after(layer);
+    draw();
+  });
+}
+
+/** What the layer's text takes from its field, to lie exactly over it. */
+const SCRIPT_LAYER_STYLES = [
+  "fontFamily", "fontSize", "fontWeight", "fontStyle", "fontStretch", "fontKerning", "fontFeatureSettings",
+  "fontVariantLigatures", "lineHeight", "letterSpacing", "wordSpacing", "textAlign", "textIndent", "tabSize", "whiteSpace",
+  "overflowWrap", "wordBreak", "direction", "paddingTop", "paddingRight", "paddingBottom", "paddingLeft",
+];
 
 /** A field's lines, text direction, scrollbars, and autoTab (FLP-1 to FLP-4). */
 function fieldExtras(doc, el, d) {

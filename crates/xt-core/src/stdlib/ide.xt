@@ -566,14 +566,23 @@ on xtMakeScriptEditor
   set the vScrollbar of field "Script" to true
   set the hScrollbar of field "Script" to true
   xtUseScriptText the long id of field "Script", "Script Editor"
+  set the xtColorScript of field "Script" to true
   set the rect of field "Script" to 4, 30, w - 4, h - 34
   xtStick the long id of field "Script", "scaleRight -4,scaleBottom -34"
   -- What Apply said: an error, with its line, or that it was applied.
   create field "Status"
   set the lockText of field "Status" to true
   set the dontWrap of field "Status" to true
-  set the rect of field "Status" to 4, h - 30, w - 176, h - 6
-  xtStick the long id of field "Status", "scaleRight -176,moveV -18"
+  set the rect of field "Status" to 4, h - 30, w - 262, h - 6
+  xtStick the long id of field "Status", "scaleRight -262,moveV -18"
+  -- The color sets (IDE-8), listed as the menu opens.
+  create button "Colors"
+  set the style of button "Colors" to "menu"
+  set the menuMode of button "Colors" to "popup"
+  set the rect of button "Colors" to w - 256, h - 30, w - 176, h - 6
+  set the script of button "Colors" to "on menuPick pItem; xtPickScriptColors pItem; end menuPick"
+  xtStick the long id of button "Colors", "moveH -216,moveV -18"
+  xtListScriptColors
   create button "Close Tab"
   set the rect of button "Close Tab" to w - 170, h - 30, w - 90, h - 6
   set the script of button "Close Tab" to "on mouseUp; xtEditorClose; end mouseUp"
@@ -769,29 +778,168 @@ end xtUseScriptText
 -- menubar reads them back. Elsewhere, with no page, nothing is kept. Only
 -- this keeps them: a stack that sets them changes this session only.
 on xtKeepScriptText
-  xtPageScriptText the scriptTextFont & return & the scriptTextSize
+  get xtPageKept("scriptText", the scriptTextFont & return & the scriptTextSize)
 end xtKeepScriptText
 
 on xtReadScriptText
-  xtPageScriptText empty
-  put the result into tKept
+  put xtPageKept("scriptText", empty) into tKept
+  if tKept is empty then exit xtReadScriptText
   if line 1 of tKept is not empty then set the scriptTextFont to line 1 of tKept
   if line 2 of tKept is a number then
     if line 2 of tKept > 0 then set the scriptTextSize to line 2 of tKept
   end if
 end xtReadScriptText
 
--- What the page keeps, in the result; given text, it keeps that first. The
--- text goes over in base 64, so nothing in a font's name is read as code.
-on xtPageScriptText pText
+-- What the page keeps under a name; given text, it keeps that first. The
+-- text goes over in base 64, so nothing in it is read as code.
+function xtPageKept pName, pText
   put empty into tKept
   put base64Encode(pText) into tCode
   replace return with empty in tCode
   try
-    do "globalThis.xtScriptText ? xtScriptText('" & tCode & "') : ''" as javascript
+    do "globalThis.xtKept ? xtKept('" & pName & "','" & tCode & "') : ''" as javascript
     put the result into tKept
   catch tError
   end try
-  if tKept is not empty then return base64Decode(tKept)
-  return empty
-end xtPageScriptText
+  if tKept is empty then return empty
+  return base64Decode(tKept)
+end xtPageKept
+
+-- ----- the colors of scripts (IDE-8) ------------------------------------------
+-- A color set is plain text: `the xtScriptColors` holds the one in use. The
+-- IDE has a few; a person's own are text files in the folder "Script
+-- Colors" of its support folder (IDE-2), each named for its set.
+
+function xtScriptColorsFolder
+  return xtFolder("support") & "/Script Colors"
+end xtScriptColorsFolder
+
+-- The names of the sets: the IDE's own, then the person's after a "-".
+function xtScriptColorSets
+  put "Standard" & return & "High Contrast" & return & "Plain" into tSets
+  put empty into tOwn
+  try
+    put files(xtScriptColorsFolder()) into tFiles
+    repeat for each line tFile in tFiles
+      if tFile ends with ".txt" and char 1 of tFile is not "." then put return & char 1 to -5 of tFile after tOwn
+    end repeat
+  catch tError
+    -- No folder: none were added.
+  end try
+  if tOwn is not empty then put return & "-" & tOwn after tSets
+  return tSets
+end xtScriptColorSets
+
+-- A set's text. The IDE's own sets come first, so a file can't take their
+-- names.
+function xtScriptColorSet pName
+  if pName is "Standard" then return empty
+  if pName is "High Contrast" then
+    return "name, High Contrast" & return & "keyword, #5B0090, #F0B8FF" & return & "command, #003C9E, #A8D4FF" & return & "function, #00504F, #7FF0E8" & return & "property, #6B3000, #FFC890" & return & "message, #8A0046, #FFB0D0" & return & "object, #1F3550, #D0E0F5" & return & "constant, #7A2600, #FFC09A" & return & "string, #005010, #A8F09A" & return & "number, #7A2600, #FFC09A" & return & "comment, #45454C, #C8C8D0"
+  end if
+  if pName is "Plain" then
+    put "name, Plain" into tSet
+    repeat for each item tKind in "keyword,command,function,property,message,object,constant,variable,string,number"
+      put return & tKind & ", none" after tSet
+    end repeat
+    return tSet
+  end if
+  return url ("file:" & xtScriptColorsFolder() & "/" & pName & ".txt")
+end xtScriptColorSet
+
+-- Use a set from now on. Its text is kept with its name, so the IDE has it
+-- at its next start without reading a file.
+on xtUseScriptColors pName
+  put xtScriptColorSet(pName) into tSet
+  set the xtScriptColors to tSet
+  get xtPageKept("scriptColors", pName & return & tSet)
+  if there is a stack "Script Editor" then
+    set the cColors of stack "Script Editor" to pName
+    xtListScriptColors
+  end if
+end xtUseScriptColors
+
+-- The set kept from last time (the IDE's menubar asks).
+on xtReadScriptColors
+  put xtPageKept("scriptColors", empty) into tKept
+  if tKept is empty then exit xtReadScriptColors
+  try
+    set the xtScriptColors to line 2 to -1 of tKept
+  catch tError
+  end try
+end xtReadScriptColors
+
+-- The Colors menu: the sets, the one in use checked, and what can be done.
+on xtListScriptColors
+  if there is not a button "Colors" of stack "Script Editor" then exit xtListScriptColors
+  put the cColors of stack "Script Editor" into tNow
+  if tNow is empty then
+    put xtPageKept("scriptColors", empty) into tKept
+    if tKept is not empty then put line 1 of tKept into tNow
+  end if
+  if tNow is empty then put "Standard" into tNow
+  put empty into tMenu
+  repeat for each line tName in xtScriptColorSets()
+    if tName is tNow then put "!c" before tName
+    put tName & return after tMenu
+  end repeat
+  lock messages
+  set the text of button "Colors" of stack "Script Editor" to tMenu & "-" & return & "Add Color Set..." & return & "Save This Set As..."
+  unlock messages
+end xtListScriptColors
+
+on xtPickScriptColors pItem
+  if pItem is "Add Color Set..." then
+    answer file "Choose a color set (a text file):"
+    if it is not empty then
+      xtAddScriptColors it
+    end if
+  else if pItem is "Save This Set As..." then
+    ask file "Save the color set as:" with "My Colors.txt"
+    if it is not empty then
+      put the xtScriptColors into url ("file:" & it)
+    end if
+  else
+    try
+      xtUseScriptColors pItem
+    catch tError
+      answer "The color set" && quote & pItem & quote && "can't be used." & return & tError
+    end try
+  end if
+end xtPickScriptColors
+
+-- Add a person's set from a file, and use it. It is named by its `name`
+-- line, or else by its file.
+on xtAddScriptColors pFile
+  put url ("file:" & pFile) into tSet
+  replace numToChar(13) & numToChar(10) with return in tSet
+  replace numToChar(13) with return in tSet
+  set the itemDelimiter to "/"
+  put the last item of pFile into tName
+  if tName ends with ".txt" then put char 1 to -5 of tName into tName
+  set the itemDelimiter to ","
+  repeat for each line tLine in tSet
+    if item 1 of tLine is "name" and word 1 to -1 of item 2 of tLine is not empty then put word 1 to -1 of item 2 of tLine into tName
+  end repeat
+  -- A name is also a file's and a menu item's.
+  repeat for each char tChar in "/\:*?<>|&!" & quote
+    replace tChar with "-" in tName
+  end repeat
+  if tName is among the lines of "Standard" & return & "High Contrast" & return & "Plain" then put " (mine)" after tName
+  -- Tried before it is kept, so one with a mistake isn't added.
+  put the xtScriptColors into tWas
+  try
+    set the xtScriptColors to tSet
+  catch tError
+    answer "This color set can't be used." & return & tError
+    exit xtAddScriptColors
+  end try
+  set the xtScriptColors to tWas
+  try
+    if there is not a folder xtScriptColorsFolder() then create folder xtScriptColorsFolder()
+  catch tError
+    -- A web page has no folders to make: its files are kept by their paths.
+  end try
+  put tSet into url ("file:" & xtScriptColorsFolder() & "/" & tName & ".txt")
+  xtUseScriptColors tName
+end xtAddScriptColors

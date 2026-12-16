@@ -4,7 +4,7 @@ type: command
 layer: standard library
 category: ide
 status: built
-synonyms: xtReadScriptText, xtPageScriptText, xtScriptTextChanged, xtUseScriptText
+synonyms: xtReadScriptText, xtPageKept, xtScriptTextChanged, xtUseScriptText
 rules: IDE-7
 compat:
 platforms: all
