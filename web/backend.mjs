@@ -2884,7 +2884,11 @@ function mouseMessages(el, ref, events) {
       if (dragged) {
         // The end of a drag is no click, and no mouseRelease.
         el.addEventListener("click", stopClick, { capture: true, once: true });
-        setTimeout(() => el.removeEventListener("click", stopClick, { capture: true }), 0);
+        const clicksAgain = () => el.removeEventListener("click", stopClick, { capture: true });
+        setTimeout(clicksAgain, 0);
+        // A browser may keep the timer waiting while the mouse is used: a
+        // click that starts with a new press is always one.
+        pressedIn.addEventListener("pointerdown", clicksAgain, { capture: true, once: true });
         drag.end?.(up, up.type === "pointerup");
       } else if (up.type === "pointerup") {
         const at = el.ownerDocument.elementFromPoint(up.clientX, up.clientY);
