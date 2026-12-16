@@ -1247,6 +1247,65 @@ test("dropping text on a card sends dragEnter and dragDrop with the dragData", {
   await waitForMessage(page, "dropped: hello there");
 });
 
+test("a drag that starts in a stack sends its messages, in order, and a field takes its text", { skip }, async () => {
+  // DRG-3 to DRG-5.
+  const page = await pageWith(`global gLog
+create button "From"
+set the rect of button "From" to "20,20,120,50"
+set the script of button "From" to "global gLog" & return & "on dragStart; put start & space after gLog; set the dragData[text] to hello; end dragStart" & return & "on dragEnd; put end & space & the dragAction & space after gLog; end dragEnd" & return & "on mouseUp; put up & space after gLog; end mouseUp" & return & "on mouseRelease; put released & space after gLog; end mouseRelease"
+create button "To"
+set the rect of button "To" to "20,80,120,110"
+set the script of button "To" to "global gLog" & return & "on dragEnter; put enter & space after gLog; set the acceptDrop to true; end dragEnter" & return & "on dragLeave; put leave & space after gLog; end dragLeave" & return & "on dragDrop; put drop & space & the dragData[text] & space & the short name of the dragSource & space after gLog; end dragDrop"
+create field "F"
+set the rect of field "F" to "160,20,300,110"
+put "abc" into field "F"
+create button "Log"
+set the rect of button "Log" to "20,200,300,230"
+set the script of button "Log" to "global gLog" & return & "on mouseUp; set the label of me to gLog; put empty into gLog; end mouseUp"
+hide message box`);
+  const middle = async (name) => JSON.parse(await page.eval(`JSON.stringify((({ left, top, width, height }) => [left + width / 2, top + height / 2])(document.querySelector('[data-name="${name}"]').getBoundingClientRect()))`));
+  const mouse = (type, [x, y], buttons) => page.send("Input.dispatchMouseEvent", { type, x, y, button: "left", buttons, clickCount: 1 });
+  const logged = async (text) => {
+    await page.click('[data-name="Log"]');
+    await page.waitFor(`document.querySelector('[data-name="Log"]').textContent.trim() === ${JSON.stringify(text)}`, { what: text });
+  };
+  const ghost = `document.querySelector(".xt-drag-ghost")`;
+  const from = await middle("From");
+  const drag = async () => {
+    await mouse("mousePressed", from, 1);
+    await mouse("mouseMoved", [from[0] + 2, from[1]], 1);
+    assert.equal(await page.eval(`!!${ghost}`), false); // under the dragDelta
+    await mouse("mouseMoved", [from[0] + 8, from[1]], 1);
+    await page.waitFor(`${ghost}?.textContent === "hello"`, { what: "what is dragged, by the pointer" });
+  };
+  await drag();
+  await mouse("mouseMoved", await middle("To"), 1);
+  await mouse("mouseReleased", await middle("To"), 0);
+  await page.waitFor(`!${ghost}`, { what: "the end" });
+  await logged("start enter drop hello From end copy");
+  // Over it and away; nothing takes the drop.
+  await drag();
+  await mouse("mouseMoved", await middle("To"), 1);
+  const nowhere = await middle("Log");
+  await mouse("mouseMoved", nowhere, 1);
+  await mouse("mouseReleased", nowhere, 0);
+  await logged("start enter leave end none");
+  // Given up with Escape.
+  await drag();
+  await mouse("mouseMoved", await middle("To"), 1);
+  await page.key("Escape");
+  await page.waitFor(`!${ghost}`, { what: "the drag given up" });
+  await mouse("mouseReleased", await middle("To"), 0);
+  await logged("start enter end none");
+  // An unlocked field takes the text, with no script; a click is a click.
+  await drag();
+  await mouse("mouseMoved", await middle("F"), 1);
+  await mouse("mouseReleased", await middle("F"), 0);
+  await page.waitFor(`["abchello", "helloabc"].includes(document.querySelector('[data-name="F"]').value)`, { what: "the text dropped" });
+  await page.click('[data-name="From"]');
+  await logged("start end copy up");
+});
+
 test("a stack built as a standalone opens by itself and runs", { skip }, async () => {
   // R7, 5.18: tools/standalone.mjs's page with one stack, opened from disk.
   const { XtEngine } = await import("../crates/xt-wasm/js/xt.mjs");

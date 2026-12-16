@@ -658,6 +658,15 @@ impl Engine {
                 }
                 "end" => self.interp.end_drag(),
                 "state" => {}
+                // A drag from inside a stack (DRG-3).
+                "press" => self.interp.press_before_drag(&field(&r, "ref")?),
+                "over" => {
+                    let dest = r.get("ref").map(|v| v.text().to_string());
+                    let at = r.get("at").and_then(|v| v.text().parse().ok());
+                    self.interp
+                        .drag_over(dest.as_deref().filter(|d| !d.is_empty()), at);
+                }
+                "refuse" => self.interp.refuse_drag(),
                 other => return Err(XtError::new(format!("Unknown drag op {other}"))),
             }
             Ok(())
@@ -665,6 +674,8 @@ impl Engine {
         match result {
             Ok(()) => {
                 let (accept, action) = self.interp.drag_state();
+                let offered = self.interp.drag_offered();
+                let (text, image) = self.interp.drag_looks();
                 self.answer(
                     "drag",
                     Some((
@@ -672,6 +683,10 @@ impl Engine {
                         Json::object([
                             ("accept", Json::Raw(accept.to_string())),
                             ("action", Json::from(action.as_str())),
+                            ("offered", Json::Raw(offered.to_string())),
+                            ("text", Json::from(text.as_str())),
+                            ("image", Json::from(image.as_str())),
+                            ("delta", Json::Raw(self.interp.drag_delta().to_string())),
                         ]),
                     )),
                 )

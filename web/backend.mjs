@@ -2567,6 +2567,88 @@ function cardPoint(el, e) {
  * may only see what kinds of data are coming (files, text, html), so the
  * data's contents arrive with the drop.
  */
+/**
+ * A drag that starts in a stack (DRG-3): the page follows the pointer
+ * itself, as a browser's own drag must have its data before a script could
+ * give it. The messages go out one at a time, in order; dragMove only when
+ * the one before has finished. It can't leave for another program yet.
+ */
+function dragFrom(source, text, image, start, events) {
+  const doc = start.target?.ownerDocument ?? start.view.document;
+  const ghost = doc.createElement("div");
+  ghost.className = "xt-drag-ghost";
+  // DRG-4: the dragImage, if it is shown somewhere to copy it from.
+  const picture = image && [...doc.querySelectorAll("img.xt-part")].find((i) => i.dataset.ref?.startsWith(`image id ${image} `));
+  if (picture) ghost.append(picture.cloneNode());
+  else ghost.textContent = text.split("\n")[0].slice(0, 40) || "\u2026";
+  doc.body.append(ghost);
+  let over = "";
+  let place = null;
+  let queue = Promise.resolve();
+  let idle = true;
+  const then = (job) => (queue = queue.then(job).catch(() => {}));
+  const tell = (ref, message) => (events.heard?.(ref, message) === false ? null : events.send(ref, message));
+  const under = (e) => {
+    const at = events.dropPlace?.(doc, e.clientX, e.clientY) ?? { doc, x: e.clientX, y: e.clientY };
+    const el = at.doc.elementFromPoint(at.x, at.y)?.closest("[data-ref]");
+    return el && !el.closest(".xt-editing") ? { el, ref: el.dataset.ref, at: textPlace(el, at.x, at.y) } : null;
+  };
+  const follow = (e) => {
+    Object.assign(ghost.style, { left: `${e.clientX + 10}px`, top: `${e.clientY + 10}px` });
+    place = under(e);
+    const ref = place?.ref ?? "";
+    if (ref !== over) {
+      const left = over;
+      over = ref;
+      then(async () => {
+        if (left) await tell(left, "dragLeave");
+        events.drag(ref, "over");
+        if (ref) await tell(ref, "dragEnter");
+      });
+    } else if (ref && idle) {
+      idle = false;
+      then(() => tell(ref, "dragMove")).then(() => (idle = true));
+    }
+  };
+  follow(start);
+  return {
+    follow,
+    /** The button came up, or (`dropped` false) the drag was given up. */
+    async end(e, dropped) {
+      ghost.remove();
+      if (dropped) follow(e);
+      await queue;
+      const to = place;
+      if (dropped && to && events.drag(to.ref, "over", to.at === null ? {} : { at: toChars(to.el.value, to.at) }).accept) {
+        // Read before the script runs, which may change it.
+        const carried = events.drag(to.ref, "state").text;
+        const passed = await events.key(to.ref, "dragDrop", []);
+        if (passed) dropText(to, carried, events);
+      } else events.drag("", "refuse");
+      await tell(source, "dragEnd");
+      events.drag("", "end");
+    },
+  };
+}
+
+/** Where in an unlocked field's text a point is, or null (DRG-5). */
+function textPlace(el, x, y) {
+  if (el.tagName !== "TEXTAREA" || el.readOnly) return null;
+  const found = el.ownerDocument.caretPositionFromPoint?.(x, y);
+  return found?.offsetNode === el ? found.offset : el.selectionEnd;
+}
+
+/** Text dropped on an unlocked field goes in where it landed (DRG-5). */
+function dropText({ ref, at, el }, text, events) {
+  if (at === null || !text) return;
+  const field = [...el.ownerDocument.querySelectorAll("textarea")].find((f) => f.dataset.ref === ref);
+  if (!field || field.readOnly || field.disabled) return;
+  const start = Math.min(at, field.value.length);
+  field.focus();
+  replaceRange(field, ref, events, start, start, text);
+  choose(field, ref, events, start, start + text.length);
+}
+
 function dropMessages(el, ref, events) {
   if (!events.drag) return;
   let accepting = false;
@@ -2611,7 +2693,11 @@ function dropMessages(el, ref, events) {
     if (!accepting) return;
     const data = await events.dropData(e.dataTransfer);
     events.drag(ref, "begin", data);
-    await events.send(ref, "dragDrop");
+    // DRG-5: a field takes the text itself, unless a handler keeps it.
+    const to = { el, ref, at: textPlace(el, e.clientX, e.clientY) };
+    if (to.at !== null) events.drag(ref, "over", { at: toChars(el.value, to.at) });
+    const passed = await events.key(ref, "dragDrop", []);
+    if (passed) dropText(to, data.text, events);
     events.drag(ref, "end");
     accepting = false;
   });
@@ -2719,6 +2805,31 @@ function mouseMessages(el, ref, events) {
     if (typedIn && button === 2) return;
     const number = [String(button)];
     pressing = { ref, button };
+    // DRG-3: data a script sets from here on starts a drag, once the mouse
+    // has moved far enough. A field being typed in has the browser's own.
+    const mayDrag = button === 1 && !typedIn && events.drag;
+    const delta = mayDrag ? (events.drag(ref, "press").delta ?? 4) : 0;
+    let drag = null; // "asking", then the drag, or "none"
+    let dragged = false;
+    let over = false;
+    const giveUp = (k) => {
+      if (k.key !== "Escape" || !drag?.end) return;
+      k.preventDefault();
+      k.stopImmediatePropagation();
+      const was = drag;
+      drag = "none";
+      was.end(null, false);
+    };
+    const startDrag = async (m) => {
+      drag = "asking";
+      if (events.heard?.(ref, "dragStart")) await events.send(ref, "dragStart");
+      const { offered, text, image } = events.drag(ref, "state");
+      if (!offered || over) return (drag = "none");
+      clearInterval(timer);
+      el.ownerDocument.addEventListener("keydown", giveUp, true);
+      dragged = true;
+      drag = dragFrom(ref, text, image, m, events);
+    };
     // The release comes to the window pressed in: a stack's own system
     // window, not always this page's (STA-11).
     const pressedIn = e.view ?? globalThis;
@@ -2746,12 +2857,16 @@ function mouseMessages(el, ref, events) {
     const move = (m) => {
       // A menu of the system's took the release (MNU-32): it is over.
       if (m.buttons === 0) return done(m);
+      if (drag?.follow) return drag.follow(m);
+      if (mayDrag && !drag && Math.hypot(m.clientX - e.clientX, m.clientY - e.clientY) >= delta) startDrag(m);
       const [mx, my] = cardPoint(shownNow(), m);
       sendMove(ref, mx, my, events);
     };
     const done = (up) => {
       clearInterval(timer);
+      over = true;
       pressing = null;
+      el.ownerDocument.removeEventListener("keydown", giveUp, true);
       // A redraw may have replaced the element: measure the one shown now.
       const shown = shownNow();
       const [ux, uy] = cardPoint(shown, up);
@@ -2766,7 +2881,12 @@ function mouseMessages(el, ref, events) {
       // Only the main button clicks: the others' mouseUp is always sent
       // here. Let go elsewhere, it is mouseRelease (EVT-17), but not over a
       // menu the press opened.
-      if (up.type === "pointerup") {
+      if (dragged) {
+        // The end of a drag is no click, and no mouseRelease.
+        el.addEventListener("click", stopClick, { capture: true, once: true });
+        setTimeout(() => el.removeEventListener("click", stopClick, { capture: true }), 0);
+        drag.end?.(up, up.type === "pointerup");
+      } else if (up.type === "pointerup") {
         const at = el.ownerDocument.elementFromPoint(up.clientX, up.clientY);
         const over = at?.closest("[data-ref]")?.dataset.ref === ref;
         if (over) {

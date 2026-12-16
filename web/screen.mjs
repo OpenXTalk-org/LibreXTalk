@@ -1086,6 +1086,17 @@ export class Screen {
       pick: (ref, item) => this.enqueue(() => this.host.chooseMenuItem(ref, item)),
       // Drag and drop (DRG-2).
       drag: (ref, op, data) => quietly(() => this.host.drag(op, ref, data)) ?? { accept: false, action: "copy" },
+      // Where a point of one window is in the stack's window there (DRG-3):
+      // with a system window for each stack, a drag goes from one to another.
+      dropPlace: (doc, x, y) => {
+        const all = [...this.systemWindows.values()];
+        const from = all.find((s) => s.container.ownerDocument === doc);
+        if (!from) return { doc, x, y };
+        const [sx, sy] = [from.corner.left + x, from.corner.top + y];
+        const holds = ({ corner, win }) => !win.closed && sx >= corner.left && sy >= corner.top && sx < corner.left + win.innerWidth && sy < corner.top + win.innerHeight;
+        const to = holds(from) ? from : (all.find((s) => holds(s)) ?? from);
+        return { doc: to.container.ownerDocument, x: sx - to.corner.left, y: sy - to.corner.top };
+      },
       // What was dropped: files go into the page's file list (as if
       // picked, so url "file:..." reads them), text and HTML as they are.
       dropData: async (transfer) => {

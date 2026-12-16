@@ -135,6 +135,9 @@ button:disabled { opacity: .5; cursor: default; }
 .xt-menu-shortcut { color: var(--muted); font-size: 12px; }
 .xt-menu-item:hover:not(:disabled) .xt-menu-shortcut { color: inherit; }
 .xt-menu-separator { height: 1px; margin: 4px 6px; background: var(--line); }
+.xt-drag-ghost { position: fixed; z-index: 2000; pointer-events: none; max-width: 240px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+  padding: 2px 8px; border-radius: 5px; background: var(--panel); color: var(--text); border: 1px solid var(--win-border); font: 12px system-ui, -apple-system, "Segoe UI", sans-serif; opacity: .85; }
+.xt-drag-ghost img { position: static; display: block; max-width: 240px; }
 .xt-menu > * { flex-shrink: 0; }
 .xt-menu-scrolls { scrollbar-width: none; scroll-padding-block: 22px; }
 .xt-menu-scrolls::-webkit-scrollbar { display: none; }
