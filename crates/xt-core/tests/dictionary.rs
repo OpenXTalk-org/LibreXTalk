@@ -249,7 +249,13 @@ fn everything_the_engine_knows_has_an_entry() {
             missing.push(format!("{what} {name}"));
         }
     };
-    for name in xt_core::names::builtin_functions() {
+    // Inner names with a space (`long microseconds`, the parser's name for
+    // `the long microseconds`) can't be written as calls: their entry is
+    // the plain word's.
+    for name in xt_core::names::builtin_functions()
+        .iter()
+        .filter(|n| !n.contains(' '))
+    {
         want("function", name);
     }
     for name in xt_core::names::engine_functions() {
