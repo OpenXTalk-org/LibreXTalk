@@ -4,7 +4,7 @@ type: message
 layer: object model, backend
 status: built
 synonyms:
-rules: EVT-1, EVT-3, EVT-12
+rules: EVT-1, EVT-3, EVT-12, EVT-16
 compat: HyperCard, LiveCode
 platforms: all
 ---
@@ -16,12 +16,14 @@ Sent again and again, about ten times a second, while the mouse button is held d
 ## Syntax
 
 ```syntax
-on mouseStillDown
+on mouseStillDown [pButton]
   <statements>
 end mouseStillDown
 ```
 
 ## Description
+
+`pButton` is the mouse button's number: 1 the main one, 2 the middle, 3 the right, which Control-click is on a Mac (EVT-16).
 
 The web page sends it as the person uses the stack (CLAUDE.md 5.18). It is sent only when a handler on the message path takes it, so a stack that doesn't use it costs nothing (EVT-12). A script can send it too, with `send`.
 

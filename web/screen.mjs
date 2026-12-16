@@ -12,7 +12,7 @@ import { XtEngine } from "../crates/xt-wasm/js/xt.mjs";
 import { BrowserHost } from "./host.mjs";
 import { KEPT_FOLDERS } from "./library.mjs";
 import { canListFonts, detectFonts, listFonts, mayListFonts } from "./fonts.mjs";
-import { changeText, cssColor, describeWindows, findAccelButton, findShortcut, forgetScrolls, insertSnippet, isMenuMode, closeStackMenus, renderScreen, measurePart, runInBrowserPart, popupMenu, undoText, renderMenubar, keyCode, keyMessage, keyUpMessages, QUIET_KEYS } from "./backend.mjs";
+import { changeText, cssColor, describeWindows, findAccelButton, findShortcut, forgetScrolls, insertSnippet, isMenuMode, mouseButton, closeStackMenus, renderScreen, measurePart, runInBrowserPart, popupMenu, undoText, renderMenubar, keyCode, keyMessage, keyUpMessages, QUIET_KEYS } from "./backend.mjs";
 import { NativeApp } from "./native.mjs";
 import { after } from "./timer.mjs";
 
@@ -47,11 +47,15 @@ const QUIET_UNHEARD = new Set([
   "mouseEnter",
   "mouseLeave",
   "mouseRelease",
+  "mouseMove",
+  "mouseWithin",
   "mouseDoubleDown",
   "mouseDoubleUp",
   "mouseDownInBackdrop",
   "mouseUpInBackdrop",
 ]);
+/** The messages with the mouse button's number (EVT-16): 1 if not given. */
+const WITH_BUTTON = new Set(["mouseDown", "mouseUp", "mouseStillDown", "mouseRelease"]);
 export class Screen {
   /**
    * @param {object} options
@@ -267,20 +271,21 @@ export class Screen {
    * sends mouseDoubleDown, and its release mouseDoubleUp, in place of
    * mouseDown and mouseUp, as xTalk engines do. A third click starts over.
    */
-  doubled(ref, message) {
+  doubled(ref, message, button = "1") {
     const now = performance.now();
     if (message === "mouseDown") {
       const last = this.lastClick;
       this.lastClick = null;
-      this.doubleOn = last && last.ref === ref && now - last.at < DOUBLE_CLICK_MS ? ref : null;
+      this.doubleOn = last && last.ref === ref && last.button === button && now - last.at < DOUBLE_CLICK_MS ? ref : null;
       return this.doubleOn ? "mouseDoubleDown" : message;
     }
+    if (message === "mouseRelease") this.doubleOn = null;
     if (message === "mouseUp") {
       if (this.doubleOn === ref) {
         this.doubleOn = null;
         return "mouseDoubleUp";
       }
-      this.lastClick = { ref, at: now };
+      this.lastClick = { ref, button, at: now };
     }
     return message;
   }
@@ -570,7 +575,7 @@ export class Screen {
       if (!win) return;
       win.document.body.style.cssText = "margin: 0; height: 100vh;";
       sys = { win, seq: ++this.windowSeq, asked: `${box.left},${box.top},${box.width},${box.height}`, told: "", card: "" };
-      const send = (message) => () => sys.card && this.events.send(sys.card, message, ["1"]);
+      const send = (message) => (e) => sys.card && this.events.send(sys.card, message, [String(mouseButton(e))]);
       win.document.addEventListener("mousedown", send("mouseDownInBackdrop"));
       win.document.addEventListener("mouseup", send("mouseUpInBackdrop"));
       this.backdropWindow = sys;
@@ -1039,7 +1044,8 @@ export class Screen {
     };
     return {
       send: (ref, message, args = []) => {
-        const sent = this.doubled(ref, message);
+        if (!args.length && WITH_BUTTON.has(message)) args = ["1"];
+        const sent = this.doubled(ref, message, args[0]);
         // A mouse message nothing on the message path handles isn't sent
         // (EVT-12): no job in the queue, and no redraw after it.
         if (QUIET_UNHEARD.has(sent) && quietly(() => this.host.heard(ref, sent)) === false) return Promise.resolve();

@@ -412,6 +412,83 @@ set the rect of button "B" to "20,20,140,44"`);
   assert.equal(await page.eval(menus), 0);
 });
 
+test("mouse messages carry the button, and mouseRelease, mouseMove, and mouseWithin are sent", { skip }, async () => {
+  // EVT-16 to EVT-18.
+  const page = await pageWith(`global gLog
+create button "B"
+set the rect of button "B" to "20,20,140,60"
+set the script of button "B" to "global gLog" & return & "on mouseDown n; put d & n & space after gLog; end mouseDown" & return & "on mouseUp n; put u & n & space after gLog; end mouseUp" & return & "on mouseRelease n; put r & n & space after gLog; end mouseRelease" & return & "on mouseDoubleDown n; put dd & n & space after gLog; end mouseDoubleDown"
+create button "M"
+set the rect of button "M" to "20,80,140,120"
+set the script of button "M" to "on mouseMove x, y; set the label of me to x & comma & y; end mouseMove"
+create button "W"
+set the rect of button "W" to "20,140,140,180"
+set the script of button "W" to "local n" & return & "on mouseWithin; add 1 to n; set the label of me to within && n; end mouseWithin"
+create button "Log"
+set the rect of button "Log" to "20,200,300,230"
+set the script of button "Log" to "global gLog" & return & "on mouseUp; set the label of me to gLog; put empty into gLog; end mouseUp"
+hide message box`);
+  const at = async (name) => JSON.parse(await page.eval(`JSON.stringify((({ left, top }) => [left, top])(document.querySelector('[data-name="${name}"]').getBoundingClientRect()))`));
+  const mouse = (type, [x, y], button = "none", buttons = 0) => page.send("Input.dispatchMouseEvent", { type, x, y, button, buttons, clickCount: button === "none" ? 0 : 1 });
+  const [bx, by] = await at("B");
+  const on = [bx + 30, by + 15];
+  const off = [bx + 200, by + 15];
+  const logged = async (text) => {
+    await page.click('[data-name="Log"]');
+    await page.waitFor(`document.querySelector('[data-name="Log"]').textContent.trim() === ${JSON.stringify(text)}`, { what: text });
+  };
+  for (const [button, bit] of [["right", 2], ["middle", 4], ["left", 1]]) {
+    await mouse("mousePressed", on, button, bit);
+    await mouse("mouseReleased", on, button);
+  }
+  await logged("d3 u3 d2 u2 d1 u1");
+  // Let go elsewhere; a press of another button isn't a double-click.
+  await mouse("mousePressed", on, "right", 2);
+  await mouse("mouseMoved", off, "right", 2);
+  await mouse("mouseReleased", off, "right");
+  await mouse("mousePressed", on, "left", 1);
+  await mouse("mouseMoved", off, "left", 1);
+  await mouse("mouseReleased", off, "left");
+  await logged("d3 r3 d1 r1");
+  // mouseMove has the pointer's place on the card, over the part, and goes
+  // on to the part pressed when the pointer leaves it.
+  const [mx, my] = await at("M");
+  const label = (name) => `document.querySelector('[data-name="${name}"]').textContent.trim()`;
+  await mouse("mouseMoved", [mx + 10, my + 10]);
+  await page.waitFor(`${label("M")} === "30,90"`, { what: "mouseMove" });
+  await mouse("mousePressed", [mx + 10, my + 10], "left", 1);
+  await mouse("mouseMoved", [mx + 200, my + 5], "left", 1);
+  await page.waitFor(`${label("M")} === "220,85"`, { what: "mouseMove outside it" });
+  await mouse("mouseReleased", [mx + 200, my + 5], "left");
+  // mouseWithin goes on with the pointer still, and ends as it leaves.
+  const [wx, wy] = await at("W");
+  await mouse("mouseMoved", [wx + 10, wy + 10]);
+  await page.waitFor(`Number(${label("W")}.split(" ")[1]) >= 3`, { what: "mouseWithin" });
+  await mouse("mouseMoved", [wx + 250, wy + 10]);
+  await new Promise((r) => setTimeout(r, 300));
+  const then = await page.eval(label("W"));
+  await new Promise((r) => setTimeout(r, 400));
+  assert.equal(await page.eval(label("W")), then);
+});
+
+test("a right click can open a menu from a script", { skip }, async () => {
+  // EVT-16, MNU-30: OpenXTalk's way to a context menu.
+  const page = await pageWith(`create button "Menu"
+set the style of button "Menu" to "menu"
+set the text of button "Menu" to "One" & return & "Two"
+set the visible of button "Menu" to false
+set the script of button "Menu" to "on menuPick w; set the label of button Target to w; end menuPick"
+create button "Target"
+set the rect of button "Target" to "20,20,140,60"
+set the script of button "Target" to "on mouseDown n; if n is 3 then popup button Menu; end mouseDown" & return & "on mouseUp n; set the label of me to wrong; end mouseUp"`);
+  const [x, y] = JSON.parse(await page.eval(`JSON.stringify((({ left, top }) => [left + 9, top + 9])(document.querySelector('[data-name="Target"]').getBoundingClientRect()))`));
+  await page.send("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "right", buttons: 2, clickCount: 1 });
+  await page.waitFor(`document.querySelector(".xt-menu-item")`, { what: "the menu" });
+  await page.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: x + 8, y: y + 8, button: "right", buttons: 0, clickCount: 1 });
+  await page.click({ selector: ".xt-menu-item", text: "Two" });
+  await page.waitFor(`document.querySelector('[data-name="Target"]').textContent.trim() === "Two"`, { what: "the choice" });
+});
+
 test("a menu with more items than it shows has arrows that scroll it", { skip }, async () => {
   // MNU-33, BTN-13.
   const page = await pageWith(`create button "Many"

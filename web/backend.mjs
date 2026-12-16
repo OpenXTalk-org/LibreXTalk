@@ -1684,8 +1684,8 @@ export function renderScreen(container, view, events) {
     if (isTrue(view.hideBackdrop)) back.dataset.hide = "true";
     const card = view.card?.ref;
     if (card) {
-      back.addEventListener("mousedown", () => events.send(card, "mouseDownInBackdrop", ["1"]));
-      back.addEventListener("mouseup", () => events.send(card, "mouseUpInBackdrop", ["1"]));
+      back.addEventListener("mousedown", (e) => events.send(card, "mouseDownInBackdrop", [String(mouseButton(e))]));
+      back.addEventListener("mouseup", (e) => events.send(card, "mouseUpInBackdrop", [String(mouseButton(e))]));
     }
     screen.append(back);
   }
@@ -2642,16 +2642,89 @@ function refsAround(target) {
   return refs;
 }
 
+/**
+ * Which mouse button, as scripts number them (EVT-16): 1 the main one, 2
+ * the middle, 3 the right, which Control-click is on a Mac. 0: another.
+ */
+export function mouseButton(e) {
+  if (e.button === 0 && e.ctrlKey && /Mac/.test(globalThis.navigator?.platform ?? "")) return 3;
+  return { 0: 1, 1: 2, 2: 3 }[e.button] ?? 0;
+}
+
+/** The press going on: the part pressed and the button, or null. */
+let pressing = null;
+
+/** The button held, for `the mouse` and `mouse(3)`. */
+function heldButton(e) {
+  if (pressing) return pressing.button;
+  return e.buttons & 1 ? 1 : e.buttons & 2 ? 3 : e.buttons & 4 ? 2 : 0;
+}
+
+/**
+ * mouseMove (EVT-18), to the part pressed while a button is down, else to
+ * the one under the pointer: only if a script hears it, never two at once,
+ * and where the pointer is by then, not every place it went through. A
+ * redraw can send a pointermove with no move: that isn't one.
+ */
+let moved = { ref: "", at: "" };
+let moving = false;
+function sendMove(ref, x, y, events) {
+  const at = `${x},${y}`;
+  if (moved.ref === ref && moved.at === at) return;
+  moved = { ref, at };
+  if (moving || !(events.heard?.(ref, "mouseMove") ?? false)) return;
+  moving = true;
+  Promise.resolve(events.send(ref, "mouseMove", [String(x), String(y)])).finally(() => {
+    moving = false;
+    const last = moved;
+    if (last.ref === ref && last.at === at) return;
+    moved = { ref: "", at: "" };
+    sendMove(last.ref, ...last.at.split(","), events);
+  });
+}
+
+/**
+ * mouseWithin (EVT-18), ten times a second to the part under the pointer,
+ * with a timer only while a script hears it.
+ */
+let within = null;
+function stayWithin(el, ref, events) {
+  if (within?.ref === ref || !(events.heard?.(ref, "mouseWithin") ?? false)) return;
+  leaveWithin();
+  const doc = el.ownerDocument;
+  let busy = false;
+  const timer = setInterval(() => {
+    // Gone, or its card is being edited now.
+    const shown = doc.querySelector(`[data-ref="${CSS.escape(ref)}"]`);
+    if (!shown || shown.closest(".xt-editing")) return leaveWithin();
+    if (busy) return;
+    busy = true;
+    Promise.resolve(events.send(ref, "mouseWithin")).finally(() => (busy = false));
+  }, 100);
+  within = { ref, timer };
+}
+function leaveWithin() {
+  clearInterval(within?.timer);
+  within = null;
+}
+
 function mouseMessages(el, ref, events) {
   if (!events.pointer) return;
   el.addEventListener("pointerdown", (e) => {
-    if (e.button !== 0 || e.target.closest("[data-ref]") !== el) return;
+    const button = mouseButton(e);
+    if (!button || e.target.closest("[data-ref]") !== el) return;
+    // A field being typed in hears only the right button (EVT-16), but for
+    // the main one's mouseDown.
+    const typedIn = (el.matches("textarea, input") && !el.readOnly) || el.isContentEditable;
+    if (typedIn && button === 2) return;
+    const number = [String(button)];
+    pressing = { ref, button };
     // The release comes to the window pressed in: a stack's own system
     // window, not always this page's (STA-11).
     const pressedIn = e.view ?? globalThis;
     const [x, y] = cardPoint(el, e);
-    events.pointer(x, y, true, true, { ...screenPoint(el, e), over: ref });
-    events.send(ref, "mouseDown");
+    events.pointer(x, y, button === 1, true, { ...screenPoint(el, e), over: ref, held: button });
+    events.send(ref, "mouseDown", number);
     // mouseStillDown only for a script that hears it (EVT-12): otherwise
     // no timer at all while the button is held.
     let busy = false;
@@ -2660,13 +2733,27 @@ function mouseMessages(el, ref, events) {
       ? setInterval(() => {
           if (busy) return;
           busy = true;
-          Promise.resolve(events.send(ref, "mouseStillDown")).finally(() => (busy = false));
+          Promise.resolve(events.send(ref, "mouseStillDown", number)).finally(() => (busy = false));
         }, 100)
       : null;
+    // Control-click is the right button: not a click of the main one too.
+    const stopClick = (c) => c.stopImmediatePropagation();
+    if (button === 3 && e.button === 0) {
+      el.addEventListener("click", stopClick, { capture: true });
+      setTimeout(() => el.removeEventListener("click", stopClick, { capture: true }), 1000);
+    }
+    const shownNow = () => (el.isConnected ? el : (el.ownerDocument.querySelector(`[data-ref="${CSS.escape(ref)}"]`) ?? el));
+    const move = (m) => {
+      // A menu of the system's took the release (MNU-32): it is over.
+      if (m.buttons === 0) return done(m);
+      const [mx, my] = cardPoint(shownNow(), m);
+      sendMove(ref, mx, my, events);
+    };
     const done = (up) => {
       clearInterval(timer);
+      pressing = null;
       // A redraw may have replaced the element: measure the one shown now.
-      const shown = el.isConnected ? el : (el.ownerDocument.querySelector(`[data-ref="${CSS.escape(ref)}"]`) ?? el);
+      const shown = shownNow();
       const [ux, uy] = cardPoint(shown, up);
       events.pointer(ux, uy, false, false, screenPoint(shown, up));
       // A handler that changed what is shown (a `put` showing in the
@@ -2675,13 +2762,24 @@ function mouseMessages(el, ref, events) {
       // element. So when the pressed element is gone, the release sends
       // mouseUp itself, if it is over the same part, found again by
       // reference. Locked fields send theirs on release already.
-      if (up.type === "pointerup" && !el.isConnected && !el.readOnly) {
-        const over = el.ownerDocument.elementFromPoint(up.clientX, up.clientY)?.closest("[data-ref]");
-        if (over?.dataset.ref === ref) events.send(ref, "mouseUp");
+      //
+      // Only the main button clicks: the others' mouseUp is always sent
+      // here. Let go elsewhere, it is mouseRelease (EVT-17), but not over a
+      // menu the press opened.
+      if (up.type === "pointerup") {
+        const at = el.ownerDocument.elementFromPoint(up.clientX, up.clientY);
+        const over = at?.closest("[data-ref]")?.dataset.ref === ref;
+        if (over) {
+          if (button !== 1 || (!el.isConnected && !el.readOnly)) events.send(ref, "mouseUp", number);
+        } else if (!at?.closest(".xt-menu") && !(typedIn && button === 1)) {
+          events.send(ref, "mouseRelease", number);
+        }
       }
+      pressedIn.removeEventListener("pointermove", move);
       pressedIn.removeEventListener("pointerup", done);
       pressedIn.removeEventListener("pointercancel", done);
     };
+    pressedIn.addEventListener("pointermove", move);
     pressedIn.addEventListener("pointerup", done);
     pressedIn.addEventListener("pointercancel", done);
   });
@@ -2691,6 +2789,7 @@ function mouseMessages(el, ref, events) {
     events.send(ref, "mouseEnter");
   });
   el.addEventListener("pointerleave", () => {
+    if (within?.ref === ref) leaveWithin();
     if (pointerInside.delete(ref)) events.send(ref, "mouseLeave");
   });
   el.addEventListener("pointermove", (e) => {
@@ -2705,7 +2804,12 @@ function mouseMessages(el, ref, events) {
     // The innermost part under the pointer says where it is.
     if (e.target.closest("[data-ref]") !== el) return;
     const [x, y] = cardPoint(el, e);
-    events.pointer(x, y, e.buttons !== 0, false, { ...screenPoint(el, e), over: ref });
+    const held = heldButton(e);
+    events.pointer(x, y, held === 1, false, { ...screenPoint(el, e), over: ref, held });
+    // One entered with a button down hears nothing until it is let go.
+    if (held) return;
+    sendMove(ref, x, y, events);
+    stayWithin(el, ref, events);
   });
 }
 
@@ -2776,7 +2880,7 @@ function listField(doc, el, d, events) {
   }
   if (!isList) return;
   el.addEventListener("pointerdown", (e) => {
-    if (e.button !== 0 || !events.listClick) return;
+    if (mouseButton(e) !== 1 || !events.listClick) return;
     const line = Number(e.target.closest?.(".xt-list-row")?.dataset.line ?? 0);
     pressedList = { ref: d.ref, line, taken: events.listClick(d.ref, line, e.shiftKey, e.metaKey || e.ctrlKey) };
   });
