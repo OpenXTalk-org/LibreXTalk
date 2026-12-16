@@ -102,3 +102,14 @@ Found by trying each word in `xt`; each is to be checked against the HyperCard r
 | `comes before`, `comes after`, `is before`, `is after` | OX (says HC 2.2) | Text ordering in words | to check | |
 | `is of`, `isa`, `are` | OX (says HC 2.2) | Type and plural comparisons | to check | |
 | `one` to `ten` in arithmetic (`eight + ten`) | OX (says HC 2.2) | Number words as numbers; today they are text | to check | |
+
+## Keys (checked 2026-12-16)
+
+| Word | First seen in | What it does | libreXTalk | Rule |
+|---|---|---|---|---|
+| `arrowKey`, `returnKey`, `tabKey`, `keyDown`, `returnInField` | HC 1.x (version to check); HC 2.0 (`keyDown`) | Keys outside and inside fields | built | KEY-1 to KEY-5 |
+| `enterKey`, `enterInField` | HC 1.x (version to check) | The keypad's Enter | built | KEY-8 |
+| `functionKey` | HC (version to check) | F1 to F15 | built | KEY-9 |
+| `escapeKey` | LC, OXT | Escape | built | KEY-8 |
+| `rawKeyDown`, `rawKeyUp`, `keyUp` | MC, LC, OXT | Every key, with X11 key codes; letting go | built | KEY-6, KEY-7 |
+| `commandKeyDown`, `controlKeyDown`, `optionKeyDown` | HC 2.x (`commandKeyDown`, to check); LC, OXT | Keys with a modifier held | planned (with the menu shortcuts) | |

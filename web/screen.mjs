@@ -12,7 +12,7 @@ import { XtEngine } from "../crates/xt-wasm/js/xt.mjs";
 import { BrowserHost } from "./host.mjs";
 import { KEPT_FOLDERS } from "./library.mjs";
 import { canListFonts, detectFonts, listFonts, mayListFonts } from "./fonts.mjs";
-import { cssColor, describeWindows, findAccelButton, findShortcut, forgetScrolls, renderScreen, measurePart, runInBrowserPart, renderMenubar } from "./backend.mjs";
+import { cssColor, describeWindows, findAccelButton, findShortcut, forgetScrolls, renderScreen, measurePart, runInBrowserPart, renderMenubar, keyCode, keyMessage, keyUpMessages, QUIET_KEYS } from "./backend.mjs";
 import { NativeApp } from "./native.mjs";
 import { after } from "./timer.mjs";
 
@@ -222,6 +222,7 @@ export class Screen {
     }
     addEventListener("blur", () => this.#trackKeys(null));
     document.addEventListener("keydown", (e) => this.#keyOutsideFields(e));
+    document.addEventListener("keyup", (e) => this.#keyUpOutsideFields(e));
     document.addEventListener("keydown", (e) => this.#menuShortcut(e));
   }
 
@@ -679,6 +680,7 @@ export class Screen {
     }
     win.addEventListener("blur", () => this.#trackKeys(null));
     doc.addEventListener("keydown", (e) => this.#keyOutsideFields(e));
+    doc.addEventListener("keyup", (e) => this.#keyUpOutsideFields(e));
     doc.addEventListener("keydown", (e) => this.#menuShortcut(e));
     // No web view menu (Reload, Inspect) over a stack (STA-24).
     doc.addEventListener("contextmenu", noWebMenu);
@@ -1074,19 +1076,70 @@ export class Screen {
   }
 
   #keyOutsideFields(e) {
-    if (!this.host || e.altKey || e.metaKey || e.ctrlKey || e.isComposing) return;
+    if (!this.host || e.metaKey || e.ctrlKey || e.isComposing) return;
     if (e.target.closest?.("textarea, input, select, dialog, [contenteditable]")) return;
-    const arrows = { ArrowLeft: "left", ArrowRight: "right", ArrowUp: "up", ArrowDown: "down" };
-    let message;
-    let args = [];
-    if (arrows[e.key]) [message, args] = ["arrowKey", [arrows[e.key]]];
-    else if (e.key === "Enter") message = "returnKey";
-    // In edit mode they delete what is selected (EDM-10).
-    else if (e.key === "Backspace") message = "backspaceKey";
-    else if (e.key === "Delete") message = "deleteKey";
-    else if (e.key.length === 1) [message, args] = ["keyDown", [e.key]];
-    else return;
-    this.#toFrontCard(e, message, args);
+    const own = keyMessage(e, false);
+    // Option-typed characters stay out of keyDown, as before.
+    this.#keyToFrontCard(e, own && !(e.altKey && own[0] === "keyDown") ? own : null);
+  }
+
+  /**
+   * A key's messages to the front card: rawKeyDown with its key code
+   * first, if something hears it (KEY-6); then, unless a handler took
+   * rawKeyDown, the key's own message. Messages added for FN-4 are sent
+   * only to a card whose message path handles them (EVT-12), so a key
+   * with nothing listening keeps doing what the browser does.
+   */
+  #keyToFrontCard(e, own) {
+    const card = this.#frontCardRef();
+    if (!card) return;
+    const heard = (m) => {
+      try {
+        return this.host.heard(card, m) !== false;
+      } catch {
+        return true;
+      }
+    };
+    const code = keyCode(e);
+    const raw = code > 0 && heard("rawKeyDown");
+    if (own && QUIET_KEYS.has(own[0]) && !heard(own[0])) own = null;
+    if (!raw && !own) return;
+    e.preventDefault();
+    this.enqueue(async () => {
+      if (raw) {
+        await this.host.sendEvent(card, "rawKeyDown", [String(code)]);
+        if (!this.host.eventPassed()) return;
+      }
+      if (own) await this.host.sendEvent(card, own[0], own[1]);
+    });
+  }
+
+  /** Letting go of a key: rawKeyUp, then keyUp for a character (KEY-7). */
+  #keyUpOutsideFields(e) {
+    if (!this.host || e.metaKey || e.ctrlKey || e.isComposing) return;
+    if (e.target.closest?.("textarea, input, select, dialog, [contenteditable]")) return;
+    const card = this.#frontCardRef();
+    if (!card) return;
+    for (const [message, args] of keyUpMessages(e)) {
+      let heard = true;
+      try {
+        heard = this.host.heard(card, message) !== false;
+      } catch {
+        // The engine can't tell: send it.
+      }
+      if (heard) this.enqueue(() => this.host.sendEvent(card, message, args));
+    }
+  }
+
+  /** The current card of the front window, or null. */
+  #frontCardRef() {
+    try {
+      // `top` comes as true (the view's JSON turns "true" into a boolean).
+      const front = Object.values(this.host.view().windows ?? {}).find((w) => w.top === true || w.top === "true");
+      return front?.card?.ref ?? null;
+    } catch {
+      return null;
+    }
   }
 
   /** Send a key's message to the current card of the front window. */
@@ -1274,23 +1327,3 @@ export function withoutNativeFrame(view, ref, menus = false) {
   return { ...view, windows };
 }
 
-/**
- * A key's code for `the keysDown` (KEY-4): a character key gives its
- * character's number (lowercase), other keys the X11 key numbers LiveCode
- * reports, as remembered (Provisional: check against OXT).
- */
-const SPECIAL_KEYS = {
-  ShiftLeft: 65505, ShiftRight: 65506, ControlLeft: 65507, ControlRight: 65508,
-  MetaLeft: 65511, MetaRight: 65512, AltLeft: 65513, AltRight: 65514, CapsLock: 65509,
-  Enter: 65293, NumpadEnter: 65421, Escape: 65307, Backspace: 65288, Tab: 65289, Delete: 65535,
-  ArrowLeft: 65361, ArrowUp: 65362, ArrowRight: 65363, ArrowDown: 65364,
-  Home: 65360, End: 65367, PageUp: 65365, PageDown: 65366, Insert: 65379,
-  F1: 65470, F2: 65471, F3: 65472, F4: 65473, F5: 65474, F6: 65475,
-  F7: 65476, F8: 65477, F9: 65478, F10: 65479, F11: 65480, F12: 65481,
-};
-
-export function keyCode(e) {
-  if (SPECIAL_KEYS[e.code]) return SPECIAL_KEYS[e.code];
-  if (e.key?.length === 1) return e.key.toLowerCase().codePointAt(0);
-  return 0;
-}

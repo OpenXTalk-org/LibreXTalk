@@ -859,6 +859,35 @@ set the script of field "F" to "on arrowKey k; put k; if k is not left then pass
   await page.waitFor(`document.querySelector(".xt-top .xt-field").selectionStart === 3`, { what: "the caret stayed" });
 });
 
+test("keys send rawKeyDown, escapeKey, functionKey, enterKey, keyUp, and enterInField (FN-4)", { skip }, async () => {
+  // KEY-6 to KEY-9: X11 key codes (Escape 65307, F5 65474), as LiveCode and
+  // OpenXTalk use; a field's keypad Enter sends enterInField. Each handler
+  // puts a number of its own: 27 escape, 100 + n function key, 3 Enter.
+  const page = await pageWith(`
+create field "F"
+set the rect of field "F" to "20,20,260,50"
+set the script of field "F" to "on enterInField; put 13; end enterInField"
+set the script of this card to "on rawKeyDown k; put k; pass rawKeyDown; end rawKeyDown" & return & "on escapeKey; put 27; end escapeKey" & return & "on functionKey n; put 100 + n; end functionKey" & return & "on enterKey; put 3; end enterKey" & return & "on keyUp k; put k; end keyUp"
+`);
+  const press = async (key, code, vk, text) => {
+    await page.send("Input.dispatchKeyEvent", { type: "keyDown", key, code, windowsVirtualKeyCode: vk, ...(text ? { text } : {}) });
+    await page.send("Input.dispatchKeyEvent", { type: "keyUp", key, code, windowsVirtualKeyCode: vk });
+  };
+  await page.eval(`document.activeElement?.blur()`);
+  await press("Escape", "Escape", 27);
+  await waitForMessage(page, "65307");
+  await waitForMessage(page, "27");
+  await press("F5", "F5", 116);
+  await waitForMessage(page, "105");
+  await press("Enter", "NumpadEnter", 13, "\r");
+  await waitForMessage(page, "3");
+  await press("q", "KeyQ", 81, "q");
+  await waitForMessage(page, "q");
+  await page.eval(`document.querySelector(".xt-top .xt-field").focus()`);
+  await press("Enter", "NumpadEnter", 13, "\r");
+  await waitForMessage(page, "13");
+});
+
 test("find selects the match in the page, and the page reports a selection", { skip }, async () => {
   const page = await pageWith(`
 create field "F"

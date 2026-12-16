@@ -11906,6 +11906,12 @@ fn is_system_message(name: &str) -> bool {
             | "arrowkey"
             | "returnkey"
             | "enterkey"
+            // KEY-6 to KEY-9 (FN-4)
+            | "enterinfield"
+            | "escapekey"
+            | "functionkey"
+            | "rawkeydown"
+            | "rawkeyup"
     )
 }
 
