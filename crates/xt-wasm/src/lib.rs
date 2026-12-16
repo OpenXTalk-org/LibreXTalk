@@ -344,6 +344,13 @@ impl Host for WebHost {
         xt_stackfile::decode_objects(data)
     }
 
+    /// Only in a native app: a browser takes no such kind of data.
+    fn write_objects(&mut self, objects: &[PartNode]) -> Option<Vec<u8>> {
+        self.info.get("appClipboard").filter(|v| *v == "true")?;
+        let data = xt_stackfile::encode_objects(objects).ok()?;
+        Some(data).filter(|d| !d.is_empty())
+    }
+
     /// SHL-1: shell commands only while the page says the native app allows
     /// them (`allowShell` in the host info); the app checks again.
     fn allow_shell(&mut self, _shell: &str, _script: &str) -> bool {

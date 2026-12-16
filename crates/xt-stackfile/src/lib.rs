@@ -16,6 +16,7 @@
 
 pub mod html;
 pub mod oxt;
+pub mod oxt_write;
 
 pub use xt_core::{PartNode, XtError};
 
@@ -56,6 +57,12 @@ pub fn encode(path: &str, stack: &PartNode) -> Result<Vec<u8>, XtError> {
 /// (CPY-9).
 pub fn decode_objects(bytes: &[u8]) -> Result<Vec<PartNode>, XtError> {
     oxt::read_objects(bytes)
+}
+
+/// Objects as OpenXTalk and LiveCode read them from the system's clipboard
+/// (CPY-11).
+pub fn encode_objects(objects: &[PartNode]) -> Result<Vec<u8>, XtError> {
+    oxt_write::write_objects(objects)
 }
 
 /// Read the stack in a file's bytes. The contents decide the format, not the

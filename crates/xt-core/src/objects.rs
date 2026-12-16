@@ -800,7 +800,19 @@ pub struct PartNode {
     pub children: Vec<PartNode>,
 }
 
-/// Can an object of kind `child` live directly inside one of kind `parent`?
+impl PartNode {
+    /// Give the object with this id, this one or one in it, a property.
+    pub(crate) fn put_inside(&mut self, id: i64, name: &str, value: Value) {
+        if self.id == id {
+            self.props.push((name.to_string(), value));
+            return;
+        }
+        for child in &mut self.children {
+            child.put_inside(id, name, value.clone());
+        }
+    }
+}
+
 /// What `copy` keeps of an object (CPY-2): its tree, the shared groups a card
 /// shows, and the stack it is from.
 #[derive(Clone)]
@@ -824,8 +836,44 @@ impl Copied {
     pub fn is_card(&self) -> bool {
         self.node.kind.eq_ignore_ascii_case("card")
     }
+
+    /// The object on its own, for another program (CPY-11): a card with the
+    /// shared groups it shows in their places, holding what it keeps for
+    /// their controls.
+    fn whole(&self) -> PartNode {
+        let mut node = self.node.clone();
+        let shared = |id: i64| self.groups.iter().find(|g| g.id == id).cloned();
+        for child in &mut node.children {
+            if child.kind == PLACED {
+                *child = shared(child.id).unwrap_or_default();
+            }
+        }
+        if let Some(back) = node.background.take().and_then(shared) {
+            node.children.insert(0, back);
+        }
+        for (id, prop, value) in std::mem::take(&mut node.own) {
+            for child in &mut node.children {
+                keep_own(child, id, &prop, &value);
+            }
+        }
+        node
+    }
 }
 
+/// Give the control with this id what a card keeps for it (OBJ-32).
+fn keep_own(node: &mut PartNode, id: i64, prop: &str, value: &Value) {
+    if node.id == id {
+        node.props.retain(|(k, _)| {
+            k != prop && (prop == "hilite" || !matches!(k.as_str(), "text" | "htmltext"))
+        });
+        node.props.push((prop.to_string(), value.clone()));
+    }
+    for child in &mut node.children {
+        keep_own(child, id, prop, value);
+    }
+}
+
+/// Can an object of kind `child` live directly inside one of kind `parent`?
 fn may_contain(parent: ObjKind, child: ObjKind) -> bool {
     match parent {
         ObjKind::Stack => is_group(child) || child == ObjKind::Card || is_resource(child),
@@ -2933,6 +2981,35 @@ impl World {
     // ----- copies (CPY) -------------------------------------------------------
 
     /// An object as it is now, ready to be put somewhere else.
+    /// What was copied, for another program's clipboard form (CPY-11): each
+    /// object on its own, the script's custom properties apart from the
+    /// engine's (`Host::write_objects`).
+    pub fn for_elsewhere(&self, copied: &[Copied]) -> Vec<PartNode> {
+        let mut nodes: Vec<PartNode> = copied.iter().map(Copied::whole).collect();
+        for node in &mut nodes {
+            self.custom_apart(node);
+        }
+        nodes
+    }
+
+    fn custom_apart(&self, node: &mut PartNode) {
+        let kind = kind_of_word(&node.kind).map(|(kind, _)| kind);
+        let mut custom = crate::Array::new();
+        node.props.retain(|(name, value)| {
+            let own = !value.is_array() && kind.is_some_and(|k| !self.kinds.is_builtin(k, name));
+            if own {
+                custom.set(name, value.clone());
+            }
+            !own
+        });
+        if !custom.is_empty() {
+            node.props.push((String::new(), Value::from(custom)));
+        }
+        for child in &mut node.children {
+            self.custom_apart(child);
+        }
+    }
+
     pub fn copied(&self, id: ObjId) -> Result<Copied, XtError> {
         let stack = self.stack_of(id).ok_or_else(gone)?;
         let kind = self.get(id).map(|o| o.kind).ok_or_else(gone)?;

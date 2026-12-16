@@ -1309,3 +1309,271 @@ fn objects_copied_in_openxtalk_are_read() {
     assert!(crate::oxt::read_objects(&controls[..900]).is_err());
     assert!(crate::oxt::read_objects(b"not objects").is_err());
 }
+
+/// Runs a script and keeps what it put on the system's clipboard for
+/// OpenXTalk.
+#[derive(Default)]
+struct Board {
+    objects: Vec<u8>,
+}
+
+impl xt_core::Host for Board {
+    fn message(&mut self, _text: &str) {}
+    fn write_objects(&mut self, objects: &[PartNode]) -> Option<Vec<u8>> {
+        crate::encode_objects(objects).ok()
+    }
+    fn write_clipboard(&mut self, kinds: &[(String, Vec<u8>)]) {
+        for (kind, data) in kinds {
+            if kind == xt_core::clipboard::OXT_OBJECTS {
+                self.objects.clone_from(data);
+            }
+        }
+    }
+}
+
+fn copied_for_oxt(script: &str) -> Vec<u8> {
+    let mut board = Board::default();
+    let mut engine = xt_core::Interpreter::new();
+    engine
+        .run_source(script, &mut board)
+        .expect("the script runs");
+    if let Some(dir) = std::env::var_os("XT_OXT_OUT") {
+        // To paste in OpenXTalk by hand.
+        let name = std::thread::current()
+            .name()
+            .unwrap_or("x")
+            .replace("::", "-");
+        std::fs::write(
+            std::path::Path::new(&dir).join(name + ".bin"),
+            &board.objects,
+        )
+        .unwrap();
+    }
+    board.objects
+}
+
+fn prop(n: &PartNode, k: &str) -> String {
+    let found = n.props.iter().find(|(p, _)| p == k);
+    found.map(|(_, v)| v.text().to_string()).unwrap_or_default()
+}
+
+#[test]
+fn objects_are_copied_for_openxtalk() {
+    // CPY-11: read back as objects copied in OpenXTalk are. The same bytes
+    // were pasted in OXT-Beyond on 2026-12-16.
+    let data = copied_for_oxt(
+        r##"create stack "S"
+go stack "S"
+create button "Press é"
+set the rect of it to "20,30,140,60"
+set the script of button 1 to "on mouseUp" & return & "beep" & return & "end mouseUp"
+set the style of button 1 to "checkbox"
+set the hilite of button 1 to true
+set the foreColor of button 1 to "red"
+set the uNote of button 1 to "kept ☃"
+set the textSize of button 1 to 18
+set the toolTip of button 1 to "Tip"
+create button "Pick"
+set the rect of it to "150,30,260,52"
+set the style of button 2 to "menu"
+set the menuMode of button 2 to "option"
+set the text of button 2 to "One" & return & "Two"
+set the menuHistory of button 2 to 2
+create field "F"
+set the rect of it to "20,70,220,170"
+set the text of field 1 to "Plain bold snow☃man" & return & return & "last"
+set the textStyle of word 2 of field 1 to "bold,italic"
+set the foreColor of word 3 of field 1 to "#336699"
+set the vScrollbar of field 1 to true
+set the tabStops of field 1 to "50,120"
+set the dontWrap of field 1 to true
+create field "List"
+set the rect of it to "230,70,330,170"
+set the listBehavior of field 2 to true
+set the multipleHilites of field 2 to true
+set the text of field 2 to "a" & return & "b"
+create graphic "Line"
+set the style of it to "line"
+set the points of graphic 1 to "20,180" & return & "100,200"
+set the lineSize of graphic 1 to 3
+set the endArrow of graphic 1 to true
+create graphic "Round"
+set the style of it to "roundRect"
+set the rect of graphic 2 to "120,180,200,220"
+set the backColor of graphic 2 to "yellow"
+create graphic "Path"
+set the rect of it to "210,180,250,220"
+set the SVGPath of graphic 3 to "M0,0L10,0L10,10Z"
+create scrollbar "Slide"
+set the rect of it to "20,230,220,246"
+set the endValue of scrollbar 1 to 50
+set the thumbPosition of scrollbar 1 to 25
+create button "In"
+set the rect of it to "20,260,120,284"
+create field "Too"
+set the rect of it to "130,260,230,284"
+group button "In" and field "Too"
+set the name of group 1 to "G"
+copy button 1 and button 2 and field 1 and field 2 and graphic 1 and graphic 2 and graphic 3 and scrollbar 1 and group 1"##,
+    );
+    let o = crate::oxt::read_objects(&data).expect("reads");
+    let kinds: Vec<_> = o.iter().map(|o| o.kind.as_str()).collect();
+    assert_eq!(
+        kinds,
+        [
+            "button",
+            "button",
+            "field",
+            "field",
+            "graphic",
+            "graphic",
+            "part",
+            "scrollbar",
+            "group"
+        ]
+    );
+    assert_eq!(prop(&o[0], "name"), "Press é");
+    assert_eq!(prop(&o[0], "rect"), "20,30,140,60");
+    assert_eq!(o[0].script.trim_end(), "on mouseUp\nbeep\nend mouseUp");
+    assert_eq!(prop(&o[0], "style"), "checkbox");
+    assert_eq!(prop(&o[0], "hilite"), "true");
+    assert_eq!(prop(&o[0], "forecolor"), "red");
+    assert_eq!(prop(&o[0], "unote"), "kept ☃");
+    assert_eq!(prop(&o[0], "textsize"), "18");
+    assert_eq!(prop(&o[0], "tooltip"), "Tip");
+    assert_eq!(prop(&o[1], "menumode"), "option");
+    assert_eq!(prop(&o[1], "text"), "One\nTwo");
+    assert_eq!(prop(&o[1], "menuhistory"), "2");
+    let html = prop(&o[2], "htmltext");
+    let (text, runs) = xt_core::styles::from_form("htmltext", &html).expect("html");
+    assert_eq!(text, "Plain bold snow☃man\n\nlast");
+    let style = |i: usize, k: &str| runs.get(text.chars().count(), i, i + 1, k);
+    assert_eq!(style(6, "textstyle"), "bold,italic");
+    assert_eq!(style(0, "textstyle"), "");
+    assert_eq!(style(16, "forecolor"), "#336699");
+    assert_eq!(prop(&o[2], "vscrollbar"), "true");
+    assert_eq!(prop(&o[2], "tabstops"), "50,120");
+    assert_eq!(prop(&o[2], "dontwrap"), "true");
+    assert_eq!(prop(&o[3], "listbehavior"), "true");
+    assert_eq!(prop(&o[3], "multiplehilites"), "true");
+    assert_eq!(prop(&o[4], "points"), "20,180\n100,200");
+    assert_eq!(prop(&o[4], "linesize"), "3");
+    assert_eq!(prop(&o[5], "filled"), "true");
+    assert_eq!(prop(&o[5], "roundradius"), "15");
+    // A path is OXT's SVG icon widget.
+    assert_eq!(prop(&o[6], "widgetkind"), "com.livecode.widget.svgpath");
+    assert_eq!(prop(&o[7], "endvalue"), "50");
+    assert_eq!(prop(&o[7], "thumbposition"), "25");
+    assert_eq!(prop(&o[7], "orientation"), "horizontal");
+    let inside: Vec<_> = o[8].children.iter().map(|c| prop(c, "name")).collect();
+    assert_eq!(inside, ["In", "Too"]);
+    // None of the engine's own properties became a script's.
+    for object in &o {
+        for (name, _) in &object.props {
+            assert!(name == "unote" || !name.starts_with("xt"), "{name}");
+        }
+    }
+}
+
+#[test]
+fn a_card_is_copied_for_openxtalk() {
+    // CPY-11: its shared groups come with it, and what it keeps for their
+    // controls.
+    let data = copied_for_oxt(
+        r##"create stack "S"
+go stack "S"
+create field "Head"
+set the rect of it to "20,20,220,44"
+group field "Head"
+set the name of group 1 to "Shared"
+set the backgroundBehavior of group 1 to true
+create button "Own"
+set the rect of it to "20,60,120,84"
+put "this card's" into field "Head"
+set the name of this card to "One"
+copy this card"##,
+    );
+    let o = crate::oxt::read_objects(&data).expect("reads");
+    assert_eq!((o.len(), o[0].kind.as_str()), (1, "card"));
+    assert_eq!(prop(&o[0], "name"), "One");
+    let names: Vec<_> = o[0].children.iter().map(|c| prop(c, "name")).collect();
+    assert_eq!(names, ["Shared", "Own"]);
+    assert_eq!(prop(&o[0].children[0].children[0], "text"), "this card's");
+}
+
+/// Another copy of libreXTalk, with these objects on the system's
+/// clipboard.
+struct Other(Vec<u8>, Vec<String>);
+
+impl xt_core::Host for Other {
+    fn message(&mut self, text: &str) {
+        self.1.push(text.to_string());
+    }
+    fn read_clipboard(&mut self) -> Option<xt_core::Pending<Result<Vec<u8>, xt_core::XtError>>> {
+        let data = xt_core::base64::encode(&self.0).replace('\n', "");
+        let line = format!("{}\t{data}", xt_core::clipboard::OXT_OBJECTS);
+        Some(xt_core::Pending::Ready(Ok(line.into_bytes())))
+    }
+    fn read_objects(&mut self, data: &[u8]) -> Result<Vec<PartNode>, xt_core::XtError> {
+        crate::decode_objects(data)
+    }
+}
+
+fn pasted(data: Vec<u8>, script: &str) -> Vec<String> {
+    let mut host = Other(data, Vec::new());
+    let script = format!("create stack \"T\"\ngo stack \"T\"\npaste\n{script}");
+    xt_core::Interpreter::new()
+        .run_source(&script, &mut host)
+        .expect("the script runs");
+    host.1
+}
+
+#[test]
+fn objects_go_from_one_copy_of_librextalk_to_another() {
+    // CPY-11: by the form OpenXTalk reads.
+    let data = copied_for_oxt(
+        r##"create stack "S"
+go stack "S"
+create image "Dot"
+set the text of it to base64Decode("iVBORw0KGgoAAAANSUhEUgAAAAYAAAAECAIAAAAiZtkUAAAAH0lEQVR4nGM4wWCDhhhOyNmgIYYTNjZoiOFElA0aAgAJbByZBD2N2QAAAABJRU5ErkJggg==")
+set the rect of image 1 to "10,10,40,30"
+create player "Film"
+set the rect of it to "50,10,150,90"
+set the filename of player "Film" to "movie.mp4"
+create svgIcon "Star"
+set the rect of it to "160,10,200,50"
+set the iconPath of svgIcon "Star" to "M0,0L10,0L10,10Z"
+set the foreColor of svgIcon "Star" to "red"
+create browser "Web"
+copy image 1 and player "Film" and svgIcon "Star" and browser "Web""##,
+    );
+    let out = pasted(
+        data,
+        r##"put the number of controls of this card
+put the rect of image "Dot" && length(the text of image "Dot")
+put the filename of player "Film" && the rect of player "Film"
+put the iconPath of svgIcon "Star" && the foreColor of svgIcon "Star""##,
+    );
+    // OpenXTalk's browser widget isn't written yet.
+    assert_eq!(
+        out,
+        [
+            "3",
+            "10,10,40,30 88",
+            "movie.mp4 50,10,150,90",
+            "M0,0L10,0L10,10Z red"
+        ]
+    );
+}
+
+#[test]
+fn a_widget_copied_in_openxtalk_is_pasted() {
+    // CPY-9: a block in the newest format alone, copied in OXT-Beyond on
+    // 2026-12-16.
+    let data = include_bytes!("../tests/clipboard/widget.bin");
+    let out = pasted(
+        data.to_vec(),
+        r##"put the iconPath of svgIcon "ClipOne" && the foreColor of svgIcon "ClipOne""##,
+    );
+    assert_eq!(out, ["M0,0L10,0L10,10Z red"]);
+}

@@ -213,7 +213,8 @@ pub fn read_binary(bytes: &[u8]) -> Result<PartNode, XtError> {
 /// for each, `REVO2700`, the length of the rest, and the object three
 /// times over, for older and newer engines. Each time it is a character
 /// set, a font table, the records of a stack file, and an end byte. The
-/// newest, the last, is the one that keeps the most.
+/// newest, the last, is the one that keeps the most. An object only newer
+/// engines have is there once, after the number of its format.
 pub fn read_objects(bytes: &[u8]) -> Result<Vec<PartNode>, XtError> {
     let mut blocks = Reader::new(bytes);
     let mut objects = Vec::new();
@@ -221,11 +222,19 @@ pub fn read_objects(bytes: &[u8]) -> Result<Vec<PartNode>, XtError> {
         if blocks.take(4)? != b"REVO" {
             return Err(corrupted());
         }
-        blocks.take(4)?;
+        // 2700 is written before the object in three formats, and a newer one
+        // before the object in that format alone (a widget, or an object
+        // copied in libreXTalk).
+        let format = std::str::from_utf8(blocks.take(4)?).ok();
+        let format: u32 = format.and_then(|f| f.parse().ok()).ok_or_else(corrupted)?;
+        let versions = match format {
+            7000.. => vec![format],
+            _ => vec![2700, 5500, 7000],
+        };
         let length = blocks.u32()? as usize;
         let mut r = Reader::new(blocks.take(length)?);
         let mut newest = None;
-        for version in [2700, 5500, 7000] {
+        for version in versions {
             newest = Some(read_copied(&mut r, version)?);
         }
         if r.peek().is_some() {
@@ -762,6 +771,24 @@ fn look(node: &mut PartNode, flags: u32, kind: &str) {
         set(node, "textalign", align);
     }
 }
+
+/// A field's flags that are properties of their own, false in a new field
+/// (OXT-16, observed in OXT-Beyond 9.7.1, 2026-12-16, one property a
+/// sample).
+const FIELD_FLAGS: [(u32, &str); 12] = [
+    (0, "vgrid"),
+    (1, "hgrid"),
+    (14, "autotab"),
+    (15, "dontsearch"),
+    (16, "dontwrap"),
+    (18, "locktext"),
+    (19, "showlines"),
+    (21, "listbehavior"),
+    (24, "multiplehilites"),
+    (25, "noncontiguoushilites"),
+    (29, "togglehilites"),
+    (7, "shadow"),
+];
 
 /// The margins, as the file keeps them (observed, OXT-15): left, right,
 /// top, bottom, each a `u16` (never negative); written when they aren't the kind's default
@@ -1558,11 +1585,19 @@ fn read_control(r: &mut Reader, cx: &mut Cx) -> Result<(PartNode, bool), XtError
             margins(r, &mut node, 8)?;
             r.take(2)?; // firstIndent
             if bit(f, 26) {
-                let n = r.u16()?;
-                r.take(2 * n as usize)?;
+                let tabs: Vec<String> = (0..r.u16()?)
+                    .map(|_| Ok(r.u16()?.to_string()))
+                    .collect::<Result<_, XtError>>()?;
+                set(&mut node, "tabstops", tabs.join(","));
             }
-            if bit(f, 18) {
-                set(&mut node, "locktext", "true");
+            for (b, prop) in FIELD_FLAGS {
+                if bit(f, b) {
+                    set(&mut node, prop, "true");
+                }
+            }
+            // Bit 28 is set when the autoHilite is false.
+            if bit(f, 28) {
+                set(&mut node, "autohilite", "false");
             }
             read_props(r, &mut node, cx)?;
             let own_style = node.props.iter().any(|(k, _)| k == "textstyle");

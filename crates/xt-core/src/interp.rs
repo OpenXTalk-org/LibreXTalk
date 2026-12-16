@@ -393,6 +393,14 @@ pub trait Host {
         Err(XtError::new("This program can't read OpenXTalk's objects"))
     }
 
+    /// The same, the other way (CPY-11): copied objects as OpenXTalk and
+    /// LiveCode read them, where `write_clipboard` can give them to other
+    /// programs. None where it can't. An object's own custom properties are
+    /// together in an array without a name, apart from the engine's.
+    fn write_objects(&mut self, _objects: &[PartNode]) -> Option<Vec<u8>> {
+        None
+    }
+
     /// Read the stack in a file (SFM-5). The default cannot open files.
     fn open_stack(&mut self, path: &str) -> Pending<Result<PartNode, XtError>> {
         Pending::Ready(Err(XtError::new(format!(
@@ -4804,6 +4812,7 @@ impl Interpreter {
             }
             Op::Paste => {
                 let (mut controls, mut messages) = (Vec::new(), String::new());
+                let mut pasted = Vec::new();
                 for c in self.copied.clone() {
                     let place = if c.is_card() {
                         self.world.current_stack
@@ -4812,6 +4821,7 @@ impl Interpreter {
                     };
                     let place = place.ok_or_else(|| XtError::new("There is no current card"))?;
                     let id = self.add_copy(&c, place)?;
+                    pasted.push(id);
                     if c.is_card() {
                         messages = self.go_to(id)?;
                     } else {
@@ -4822,6 +4832,7 @@ impl Interpreter {
                 if !controls.is_empty() {
                     self.select_objects(controls)?;
                 }
+                self.load_stand_ins(pasted)?;
             }
             Op::Select(what) => {
                 let Some((kind, has_to, point)) = what else {
@@ -6403,6 +6414,22 @@ impl Interpreter {
         Ok(id)
     }
 
+    /// What pasted widgets' stand-ins take up (WID-3): each its saved
+    /// state. Their handlers run next, so this comes last in its step.
+    fn load_stand_ins(&mut self, mut inside: Vec<ObjId>) -> Result<(), XtError> {
+        while let Some(object) = inside.pop() {
+            let Some(o) = self.world.get_mut(object) else {
+                continue;
+            };
+            inside.extend(o.children.iter().copied());
+            let state = o.part.is_some().then(|| o.props.remove("widgetstate"));
+            if let Some(state) = state.flatten() {
+                self.send_to_definition(object, "OnLoad", vec![state])?;
+            }
+        }
+        Ok(())
+    }
+
     /// `clone` (CPY-1). A control's copy is 32 pixels down and to the right.
     fn clone_object(&mut self, id: ObjId) -> Result<ObjId, XtError> {
         let (kind, parent) = match self.world.get(id) {
@@ -6848,7 +6875,21 @@ impl Interpreter {
         // CPY-9: objects copied in OpenXTalk or LiveCode.
         if let Some((_, data)) = raw.iter().find(|(n, _)| n == crate::clipboard::OXT_OBJECTS) {
             match host.read_objects(data) {
-                Ok(objects) => {
+                Ok(mut objects) => {
+                    // A widget with a stand-in is one here too (WID-3). Its
+                    // saved state stays with it until it is pasted.
+                    for object in &mut objects {
+                        let (mut states, mut notes) = (Vec::new(), Vec::new());
+                        self.stand_in_widgets(object, &mut states, &mut notes);
+                        for (id, state) in states {
+                            object.put_inside(id, "widgetstate", state);
+                        }
+                        if !notes.is_empty() {
+                            object.notes.retain(|n| {
+                                !n.starts_with("A widget (") || !n.contains(") became a plain part")
+                            });
+                        }
+                    }
                     for note in objects.iter().flat_map(|o| &o.notes) {
                         self.warn(format!("Copied objects: {note}"), host);
                     }
@@ -6920,6 +6961,11 @@ impl Interpreter {
         let mut kinds: Vec<(String, Vec<u8>)> = Vec::new();
         if !self.copied.is_empty() {
             kinds.push(("objects".to_string(), Vec::new()));
+            // CPY-11: for OpenXTalk, and other copies of libreXTalk.
+            let objects = self.world.for_elsewhere(&self.copied);
+            if let Some(data) = host.write_objects(&objects) {
+                kinds.push((crate::clipboard::OXT_OBJECTS.to_string(), data));
+            }
             // CPY-10: for drawing programs, as a picture, and as text for
             // those that read SVG from that.
             for kind in ["svg", "text"] {
