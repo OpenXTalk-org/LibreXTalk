@@ -4,7 +4,7 @@ type: property
 layer: object model, backend
 status: built
 synonyms: 
-rules: BTN-13
+rules: BTN-13, MNU-32, MNU-33
 compat: LiveCode, OpenXTalk
 platforms: all
 ---
@@ -22,7 +22,9 @@ get the menuLines of <object>
 
 ## Description
 
-Only a button whose [`menuMode`](menuMode.property.md) is `option` or `comboBox` uses it, as in OpenXTalk; other menus show all their items, and scroll only when they are taller than the window.
+Only a button whose [`menuMode`](menuMode.property.md) is `option` or `comboBox` uses it, as in OpenXTalk; other menus show all their items, and scroll only when they are taller than the window. A menu that scrolls has an arrow at the edge there are more items past; hold the mouse on it to scroll.
+
+In the Mac app, menus are the system's own, as long as the screen allows, and `menuLines` changes nothing there.
 
 ## Examples
 

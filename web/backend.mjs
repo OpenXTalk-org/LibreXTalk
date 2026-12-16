@@ -3381,6 +3381,12 @@ function buildMenuButton(doc, el, d, events) {
   el.addEventListener("click", (e) => open(e, e.detail > 0));
   function open(e, byMouse) {
     if (d.stackMenu) return events.send(d.ref, "xtOpenStackMenu");
+    // The system's own, where the app has them (MNU-32): not cut to this
+    // window, and as long as the screen, so menuLines has no part in it.
+    const r = el.getBoundingClientRect();
+    const [x, y] =
+      d.menuMode === "cascade" ? [r.right, r.top] : d.menuMode === "popup" && byMouse ? [e.clientX, e.clientY] : [r.left, r.bottom + 2];
+    if (events.systemPopup?.(doc, x, y, d.ref, d.menu)) return;
     const place =
       d.menuMode === "cascade"
         ? "right"
@@ -3393,6 +3399,7 @@ function buildMenuButton(doc, el, d, events) {
     if (d.menuLines > 0 && item) {
       list.style.maxHeight = `${d.menuLines * item.offsetHeight + (list.offsetHeight - list.clientHeight) + 8}px`;
       list.style.overflowY = "auto";
+      scrollArrows(list);
     }
   }
 }
@@ -3420,6 +3427,8 @@ function buildMenubar(doc, w, events) {
       await events.send?.(menu.ref, "mouseDown");
       const now = [...doc.querySelectorAll(".xt-menubar-item")].find((b) => b.dataset.ref === menu.ref) ?? title;
       if (!now.isConnected) return;
+      const r = now.getBoundingClientRect();
+      if (events.systemPopup?.(doc, r.left, r.bottom, menu.ref, now.menuItems)) return;
       openMenu(doc, now, menuTree(now.menuItems), (path) => events.pick(menu.ref, path));
     });
     bar.append(title);
@@ -3577,6 +3586,7 @@ function openMenu(doc, anchor, nodes, onPick, side = false, place = null) {
   Object.assign(list.style, at);
   doc.body.append(list);
   keepMenuInside(list, side || place ? null : r);
+  scrollArrows(list);
   if (side) return list;
   const close = () => {
     closeSub(list);
@@ -3622,6 +3632,59 @@ function keepMenuInside(list, button) {
     list.style.top = `${above >= edge ? above : Math.max(edge, view.innerHeight - edge - r.height)}px`;
   }
   if (r.right > view.innerWidth - edge) list.style.left = `${Math.max(edge, view.innerWidth - edge - r.width)}px`;
+}
+
+/**
+ * A menu with more items than it can show gets an arrow at the edge there
+ * are more past, which scrolls it while the mouse is on it (MNU-33). Some
+ * systems hide the scroll bar, so nothing else says there are more.
+ */
+function scrollArrows(list) {
+  const view = list.ownerDocument.defaultView;
+  if (!view?.requestAnimationFrame || list.xtArrows || list.scrollHeight <= list.clientHeight + 1) return;
+  const arrow = (side, text, step) => {
+    const el = list.ownerDocument.createElement("div");
+    el.className = `xt-menu-more xt-menu-more-${side}`;
+    el.setAttribute("aria-hidden", "true");
+    const face = list.ownerDocument.createElement("div");
+    face.textContent = text;
+    el.append(face);
+    let over = false;
+    // About 12 items a second, however often the screen is drawn.
+    const scroll = (last) => (now) => {
+      if (!over || !list.isConnected) return;
+      list.scrollTop += step * Math.max(1, Math.round((now - last) * 0.3));
+      view.requestAnimationFrame(scroll(now));
+    };
+    const start = () => {
+      if (over) return;
+      over = true;
+      view.requestAnimationFrame((now) => scroll(now)(now));
+    };
+    face.addEventListener("pointerenter", start);
+    face.addEventListener("pointerdown", start);
+    for (const name of ["pointerleave", "pointercancel"]) face.addEventListener(name, () => (over = false));
+    return { el, stop: () => (over = false) };
+  };
+  const up = arrow("up", "\u25b4", -1);
+  const down = arrow("down", "\u25be", 1);
+  list.xtArrows = true;
+  list.classList.add("xt-menu-scrolls");
+  list.prepend(up.el);
+  list.append(down.el);
+  const show = () => {
+    const more = { up: list.scrollTop > 1, down: list.scrollTop + list.clientHeight < list.scrollHeight - 1 };
+    up.el.hidden = !more.up;
+    down.el.hidden = !more.down;
+    // A hidden arrow hears no pointerleave.
+    if (!more.up) up.stop();
+    if (!more.down) down.stop();
+  };
+  list.addEventListener("scroll", () => {
+    closeSub(list); // its item has moved away
+    show();
+  });
+  show();
 }
 
 function buildMenuList(doc, nodes, onPick) {
