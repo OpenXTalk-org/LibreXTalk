@@ -14,6 +14,8 @@ pub struct CallContext<'a> {
     pub handler_name: &'a str,
     /// The arguments that handler was called with.
     pub args: &'a [String],
+    /// Whether that handler was called as a function (for `the params`).
+    pub in_function: bool,
     /// A random number for `random`.
     pub rand: u64,
     /// The time now, since 1970, from the host (`Host::now`).
@@ -446,9 +448,22 @@ pub fn call(name: &str, args: &[String], ctx: &CallContext) -> Result<String, Xt
             arity(name, args, 0, 0)?;
             Ok(ctx.args.len().to_string())
         }
+        // HND-22: as OpenXTalk documents it (OXT-Beyond's Dictionary,
+        // 2026-12-16): the handler's name, then each argument in quotes,
+        // separated by commas; after a space in a message handler
+        // (`myHandler "2","A"`), in parentheses in a function handler
+        // (`myFunction("red","green")`). Before this, only the arguments.
         "params" => {
             arity(name, args, 0, 0)?;
-            Ok(ctx.args.join(","))
+            let quoted: Vec<String> = ctx.args.iter().map(|a| format!("\"{a}\"")).collect();
+            let list = quoted.join(",");
+            Ok(if ctx.in_function {
+                format!("{}({list})", ctx.handler_name)
+            } else if list.is_empty() {
+                ctx.handler_name.to_string()
+            } else {
+                format!("{} {list}", ctx.handler_name)
+            })
         }
         _ => Err(XtError::new(format!("Unknown function '{name}'"))),
     }

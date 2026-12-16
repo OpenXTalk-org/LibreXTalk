@@ -168,3 +168,7 @@ NUM-13: in `min`, `max`, and `average` each argument may be a list of numbers se
 ### Limits (2026-12-16)
 
 LIM-1: a script may nest parentheses, unary `not` and `-`, and blocks (`if`, `repeat`, `try`, `switch`, handlers) at most 64 levels deep together; deeper is a syntax error naming the limit, never a stack overflow (audit C-2).
+
+### The params (2026-12-16)
+
+HND-22: `the params` is the handler's name, then its arguments, each in double quotes and separated by commas: after a space in a message handler (`demo "2","A"`), in parentheses in a function handler (`f("red","green")`), as OXT-Beyond's Dictionary documents; before 2026-12-16 it was only the arguments joined by commas.

@@ -5218,9 +5218,9 @@ impl Interpreter {
                 if wants_value && builtins::is_builtin(name) {
                     let rand = self.next_random();
                     // Built-in functions work on text.
-                    let (handler_name, handler_args) = match self.frames.last() {
-                        Some(f) => (f.handler.name.clone(), texts(&f.args)),
-                        None => (String::new(), Vec::new()),
+                    let (handler_name, handler_args, in_function) = match self.frames.last() {
+                        Some(f) => (f.handler.name.clone(), texts(&f.args), f.wants_value),
+                        None => (String::new(), Vec::new(), false),
                     };
                     let args = texts(&args);
                     let number_format = self
@@ -5232,6 +5232,7 @@ impl Interpreter {
                     let ctx = builtins::CallContext {
                         handler_name: &handler_name,
                         args: &handler_args,
+                        in_function,
                         rand,
                         now: host.now(),
                         delims: self.delims(),

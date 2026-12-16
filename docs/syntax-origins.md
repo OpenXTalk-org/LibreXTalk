@@ -113,3 +113,10 @@ Found by trying each word in `xt`; each is to be checked against the HyperCard r
 | `escapeKey` | LC, OXT | Escape | built | KEY-8 |
 | `rawKeyDown`, `rawKeyUp`, `keyUp` | MC, LC, OXT | Every key, with X11 key codes; letting go | built | KEY-6, KEY-7 |
 | `commandKeyDown`, `controlKeyDown`, `optionKeyDown` | HC 2.x (`commandKeyDown`, to check); LC, OXT | Keys with a modifier held | planned (with the menu shortcuts) | |
+
+## Handlers (checked 2026-12-16)
+
+| Word | First seen in | What it does | libreXTalk | Rule |
+|---|---|---|---|---|
+| `@` before a parameter | OXT (Dictionary: keyword `@`, "Introduced in 1.0"); LC | Pass a variable by reference, so the handler can change it | built (copy in, copy out) | HND-16 |
+| `the params` | HC; OXT (name, a space or parentheses, quoted arguments) | The handler's name and arguments | built, OXT's form | HND-22 |
