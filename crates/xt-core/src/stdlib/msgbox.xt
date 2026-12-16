@@ -112,6 +112,7 @@ on messageBoxMake
   xtUseScriptText the long id of field "Script", "Message Box"
   set the xtColorScript of field "Command" to true
   set the xtColorScript of field "Script" to true
+  set the xtCompleteFor of field "Script" to "card"
   palette stack "Message Box"
   -- Its fields stretch with the window (MSG-5).
   set the resizable of stack "Message Box" to true

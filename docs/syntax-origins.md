@@ -128,6 +128,7 @@ Found by trying each word in `xt`; each is to be checked against the HyperCard r
 | `edit script of` | HC (version to check in the books), LC, OXT | Opens an object's script in the script editor | built | IDE-6 |
 | `the scriptTextFont`, `the scriptTextSize` | HC (2.x, to check in the books); OXT keeps them, deprecated, for imported stacks | The font and size of scripts in the script editor | built; also for one stack (ours) | IDE-7 |
 | `the xtScriptColors`, `the xtColorScript` of a field | libreXTalk | The colors of scripts where they are edited | built | IDE-8 |
+| `the xtSnippets`, `the xtCompleteFor` and `xtCompletionText` of a field | libreXTalk | Words and snippets offered as a script is typed | built | IDE-9 |
 
 ## Handlers (checked 2026-12-16)
 

@@ -164,8 +164,9 @@ function describePart(part, originLeft, originTop) {
         d.menu = menuItems(part.menu);
         d.menuMode = String(props.menumode ?? "pulldown").toLowerCase();
         d.menuHistory = Number(props.menuhistory ?? 0);
-        // BTN-13: how many items show before the list scrolls, once set.
-        d.menuLines = props.menulines === undefined ? 0 : Number(props.menulines) || 0;
+        // BTN-13: how many items show before the list scrolls, for an
+        // option menu or a combo box, as in OpenXTalk; others show all.
+        d.menuLines = ["option", "combobox"].includes(d.menuMode) ? Number(props.menulines) || 0 : 0;
         d.tag = d.menuMode === "tabbed" ? "div" : "button";
         if ((d.menuMode === "option" || d.menuMode === "combobox") && !props.label) {
           // An option menu shows its choice, or its first item.
@@ -237,6 +238,9 @@ function describePart(part, originLeft, originTop) {
       }
       // A script, drawn in colors (IDE-8): the color of each kind of word.
       d.scriptColors = d.tag === "textarea" ? (part.scriptColors ?? null) : null;
+      // Words and snippets are offered as it is typed (IDE-9); the colored
+      // layer says where the caret is, so only with colors.
+      d.completes = Boolean(d.scriptColors && props.xtcompletefor);
       d.readOnly = isTrue(props.locktext);
       // FLP-2: a line under each line of text, a line's height apart: the
       // textHeight while it is fixed, else 4/3 of the textSize, as the
@@ -1651,6 +1655,7 @@ export function renderScreen(container, view, events) {
       if (old && card) playEffects(String(view.transition), old, card);
     }
     for (const field of screen.querySelectorAll(".xt-field")) placeScroll(field, events);
+    if (completing && doc.activeElement?.dataset?.ref !== completing.ref) closeChoices();
     // After any effect has started, so its animation is seen and players
     // and browsers wait for it (PRT-11).
     syncEmbeds(container, events);
@@ -2315,6 +2320,8 @@ function selectedField(view) {
   return null;
 }
 
+/** The menu button the left button went down on: its reference and element. */
+let pressedMenu = null;
 /** The locked field the left button went down on, by reference. */
 let pressedField = null;
 // The list field pressed (LFD-4), its line, and whether it took the press.
@@ -3181,11 +3188,24 @@ function buildMenuButton(doc, el, d, events) {
   // none (MNU-21); the others open below with one (MNU-15).
   const arrow = { popup: "", pulldown: "", cascade: " \u25b8" }[d.menuMode] ?? " \u25be";
   el.textContent = `${d.label}${arrow}`;
-  el.addEventListener("click", (e) => {
+  // Leaving a field that was typed in can redraw the card between the
+  // press and the release, and a browser sends "click" only when both land
+  // on the same element. The press is remembered by reference, as for a
+  // field, and the new element opens the menu on the release.
+  el.addEventListener("pointerdown", (e) => {
+    if (e.button === 0) pressedMenu = { ref: d.ref, el };
+  });
+  el.addEventListener("pointerup", (e) => {
+    const pressed = pressedMenu;
+    pressedMenu = null;
+    if (e.button === 0 && pressed?.ref === d.ref && pressed.el !== el) open(e, true);
+  });
+  el.addEventListener("click", (e) => open(e, e.detail > 0));
+  function open(e, byMouse) {
     const place =
       d.menuMode === "cascade"
         ? "right"
-        : d.menuMode === "popup" && e.detail > 0
+        : d.menuMode === "popup" && byMouse
           ? { x: e.clientX, y: e.clientY }
           : null;
     const list = openMenu(doc, el, menuTree(d.menu), pick, false, place);
@@ -3195,7 +3215,7 @@ function buildMenuButton(doc, el, d, events) {
       list.style.maxHeight = `${d.menuLines * item.offsetHeight + (list.offsetHeight - list.clientHeight) + 8}px`;
       list.style.overflowY = "auto";
     }
-  });
+  }
 }
 
 /** A window's menubar: its stack's menubar group, as a row of menus. */
@@ -3336,6 +3356,7 @@ function openMenu(doc, anchor, nodes, onPick, side = false, place = null) {
   else if (place && typeof place === "object") at = { left: `${place.x}px`, top: `${place.y}px` };
   Object.assign(list.style, at);
   doc.body.append(list);
+  keepMenuInside(list, side || place ? null : r);
   if (side) return list;
   const close = () => {
     closeSub(list);
@@ -3360,6 +3381,27 @@ function openMenu(doc, anchor, nodes, onPick, side = false, place = null) {
   // The chosen item closes the whole menu tree.
   list.addEventListener("xt-picked", close);
   return list;
+}
+
+/**
+ * Keep a menu inside the window (MNU-27): one with no room below its button
+ * opens above it, if it fits there, and any other moves up and left as far
+ * as it must. One taller than the window scrolls.
+ */
+function keepMenuInside(list, button) {
+  const view = list.ownerDocument.defaultView;
+  if (!view || !list.getBoundingClientRect) return;
+  const edge = 4;
+  let r = list.getBoundingClientRect();
+  if (r.height > view.innerHeight - 2 * edge) {
+    Object.assign(list.style, { boxSizing: "border-box", maxHeight: `${view.innerHeight - 2 * edge}px`, overflowY: "auto" });
+    r = list.getBoundingClientRect();
+  }
+  if (r.bottom > view.innerHeight - edge) {
+    const above = button ? button.top - 2 - r.height : -1;
+    list.style.top = `${above >= edge ? above : Math.max(edge, view.innerHeight - edge - r.height)}px`;
+  }
+  if (r.right > view.innerWidth - edge) list.style.left = `${Math.max(edge, view.innerWidth - edge - r.width)}px`;
 }
 
 function buildMenuList(doc, nodes, onPick) {
@@ -3575,8 +3617,10 @@ function build(doc, d, events) {
         typedInto(el, d.ref);
         events.set(d.ref, "text", el.value);
       });
+      if (d.completes) completionKeys(el, d.ref, events);
       fieldMessages(el, d.ref, events);
       if (d.scriptColors) scriptLayer(doc, el, d, events);
+      if (d.completes) completionOffers(el, d.ref, events);
       el.xtScroll = d.scroll;
       el.addEventListener("scroll", () => fieldScrolled(el, d.ref, events));
       // A locked field's mouseUp comes on the button's release, not on
@@ -3725,6 +3769,264 @@ const SCRIPT_LAYER_STYLES = [
   "fontVariantLigatures", "lineHeight", "letterSpacing", "wordSpacing", "textAlign", "textIndent", "tabSize", "whiteSpace",
   "overflowWrap", "wordBreak", "direction", "paddingTop", "paddingRight", "paddingBottom", "paddingLeft",
 ];
+
+// ----- completing words and snippets (IDE-9) ----------------------------------
+// Kept here, not on the element, since a redraw replaces the element.
+
+/** The choices shown: { ref, list, from, choices, at, moved }, or null. */
+let completing = null;
+/** The snippet being filled in: { ref, stops: [{ number, start, end }], now,
+ *  value }, or null. `now` is the stop the caret is in. */
+let filling = null;
+/** The script field last used, for a snippet chosen from a menu. */
+let lastScript = null;
+/** True while text goes in from here, so it isn't taken for typing. */
+let inserting = false;
+
+function closeChoices() {
+  completing?.list.remove();
+  completing = null;
+}
+
+/** Keys for the choices and a snippet's stops, before the field's own. */
+function completionKeys(el, ref, events) {
+  el.addEventListener("keydown", (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
+    const take = () => {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    };
+    if (completing?.ref === ref) {
+      const way = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+      if (way && !e.shiftKey) {
+        take();
+        const n = completing.choices.length;
+        completing.at = (completing.at + way + n) % n;
+        completing.moved = true;
+        return showChosen();
+      }
+      // Return types a new line, as ever, unless a choice was picked out
+      // with the arrow keys.
+      if ((e.key === "Tab" && !e.shiftKey) || (e.key === "Enter" && completing.moved)) {
+        take();
+        const { from, choices, at } = completing;
+        return acceptChoice(el, ref, events, from, choices[at]);
+      }
+      if (e.key === "Escape") {
+        take();
+        return closeChoices();
+      }
+      if (["ArrowLeft", "ArrowRight", "Home", "End", "PageUp", "PageDown", "ArrowUp", "ArrowDown"].includes(e.key)) closeChoices();
+    }
+    if (filling?.ref === ref) {
+      const start = filling.stops[filling.now].start;
+      const end = filling.stops[filling.now].end;
+      const here = el.value === filling.value && el.selectionStart >= start && el.selectionEnd <= end;
+      if (!here) filling = null;
+      else if (e.key === "Tab") {
+        take();
+        nextStop(el, ref, events, e.shiftKey ? -1 : 1);
+      } else if (e.key === "Escape") {
+        take();
+        filling = null;
+      }
+    }
+  });
+}
+
+/** Offer choices as a word is typed, once its colors are drawn. */
+function completionOffers(el, ref, events) {
+  const remember = () => (lastScript = { ref, events, doc: el.ownerDocument, start: el.selectionStart, end: el.selectionEnd });
+  el.addEventListener("input", (e) => {
+    if (inserting) return;
+    followStops(el, ref);
+    // Not while a snippet's stop is filled in: Tab goes to the next one.
+    if (filling?.ref === ref) return closeChoices();
+    const typed = e.inputType === "insertText" || e.inputType === "insertCompositionText";
+    if (typed || (completing && e.inputType === "deleteContentBackward")) offerChoices(el, ref, events);
+    else closeChoices();
+  });
+  for (const name of ["focus", "blur", "keyup", "mouseup", "select"]) {
+    el.addEventListener(name, () => {
+      if (!restoring) remember();
+    });
+  }
+  el.addEventListener("blur", () => {
+    if (!restoring) closeChoices();
+  });
+  el.addEventListener("pointerdown", closeChoices);
+  el.addEventListener("scroll", closeChoices);
+}
+
+function offerChoices(el, ref, events) {
+  closeChoices();
+  const caret = el.selectionStart;
+  if (caret !== el.selectionEnd) return;
+  const offer = events.complete?.(ref, el.value, caret);
+  if (!offer?.choices.length) return;
+  const place = placeOf(el, offer.from);
+  if (!place) return;
+  const doc = el.ownerDocument;
+  const list = doc.createElement("div");
+  const dark = el.closest(".xt-window")?.classList.contains("xt-dark");
+  list.className = `xt-choices ${dark ? "xt-dark" : "xt-light"}`;
+  list.setAttribute("role", "listbox");
+  for (const [i, choice] of offer.choices.entries()) {
+    const row = doc.createElement("div");
+    row.className = "xt-choice";
+    row.setAttribute("role", "option");
+    const part = (cls, text) => {
+      const span = doc.createElement("span");
+      span.className = cls;
+      span.textContent = text;
+      row.append(span);
+    };
+    part("xt-choice-label", choice.label);
+    part("xt-choice-note", choice.note);
+    part("xt-choice-kind", choice.kind);
+    // On the press, and the field keeps the focus.
+    row.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      acceptChoice(el, ref, events, offer.from, offer.choices[i]);
+    });
+    list.append(row);
+  }
+  doc.body.append(list);
+  completing = { ref, list, from: offer.from, choices: offer.choices, at: 0, moved: false };
+  showChosen();
+  // Below the word, or above it where there is no room.
+  const view = doc.defaultView;
+  const height = list.offsetHeight;
+  const below = place.bottom + 2 + height <= view.innerHeight;
+  list.style.top = `${below ? place.bottom + 2 : Math.max(0, place.top - 2 - height)}px`;
+  list.style.left = `${Math.max(0, Math.min(place.left, view.innerWidth - list.offsetWidth))}px`;
+}
+
+function showChosen() {
+  for (const [i, row] of [...completing.list.children].entries()) {
+    row.setAttribute("aria-selected", String(i === completing.at));
+    if (i === completing.at) row.scrollIntoView?.({ block: "nearest" });
+  }
+}
+
+/** Where a character of a script is in the window, from its colored layer. */
+function placeOf(el, at) {
+  const layer = el.nextElementSibling;
+  if (!layer?.classList.contains("xt-script-layer") || layer.hidden) return null;
+  const before = el.value.slice(0, at).split("\n");
+  const row = layer.firstChild.children[before.length - 1];
+  if (!row) return null;
+  let left = before.at(-1).length;
+  const doc = el.ownerDocument;
+  const walk = doc.createTreeWalker(row, 4); // text only
+  for (let node = walk.nextNode(); node; node = walk.nextNode()) {
+    if (left < node.length) {
+      const range = doc.createRange();
+      range.setStart(node, left);
+      range.setEnd(node, left + 1);
+      return range.getBoundingClientRect();
+    }
+    left -= node.length;
+  }
+  return null;
+}
+
+/** Put text in place of a range, so undo takes it back. */
+function replaceRange(el, ref, events, start, end, text) {
+  inserting = true;
+  try {
+    el.setSelectionRange(start, end);
+    if (text === "") {
+      if (start !== end) el.ownerDocument.execCommand?.("delete");
+    } else if (!insertAsTyped(el, text)) {
+      el.setRangeText(text, start, end, "end");
+      el.dispatchEvent(new (el.ownerDocument.defaultView.Event)("input", { bubbles: true }));
+    }
+  } finally {
+    inserting = false;
+  }
+}
+
+/** Tell the engine where the caret is (SEL-2): no event says so here. */
+function choose(el, ref, events, start, end) {
+  el.setSelectionRange(start, end);
+  events.selection?.(ref, toChars(el.value, start), toChars(el.value, end));
+}
+
+function acceptChoice(el, ref, events, from, choice) {
+  closeChoices();
+  replaceRange(el, ref, events, from, Math.max(from, el.selectionEnd), choice.insert);
+  // Inside another snippet, the new one's stops take over.
+  filling = null;
+  if (!choice.stops.length) return;
+  const stops = choice.stops.map((s) => ({ number: s.number, start: from + s.start, end: from + s.start + s.length }));
+  filling = { ref, stops, now: 0, value: el.value };
+  if (stops[0].number === 0) filling = null;
+  choose(el, ref, events, stops[0].start, stops[0].end);
+}
+
+/** Keep a snippet's stops in place as its current one is typed in. */
+function followStops(el, ref) {
+  if (filling?.ref !== ref) return;
+  const old = filling.value;
+  const now = el.value;
+  const here = filling.stops[filling.now];
+  // What changed: it ends at the caret, and all after it is as it was.
+  const oldEnd = old.length - (now.length - el.selectionStart);
+  let start = 0;
+  const most = Math.min(el.selectionStart, oldEnd);
+  while (start < most && old[start] === now[start]) start++;
+  if (oldEnd < start || start < here.start || oldEnd > here.end || old.slice(oldEnd) !== now.slice(el.selectionStart)) {
+    filling = null; // Typed somewhere else: the snippet is done.
+    return;
+  }
+  moveStops(here, now.length - old.length);
+  filling.value = now;
+}
+
+/** A stop's text grew or shrank by `by`: it and all after it move. */
+function moveStops(changed, by) {
+  for (const s of filling.stops) if (s !== changed && s.start >= changed.end) [s.start, s.end] = [s.start + by, s.end + by];
+  changed.end += by;
+}
+
+/** Leave a stop: its text goes to the others with its number, and the caret
+ *  to the next number (`way` -1: the one before). 0, the last, ends it. */
+function nextStop(el, ref, events, way) {
+  const here = filling.stops[filling.now];
+  const text = el.value.slice(here.start, here.end);
+  for (const s of filling.stops.filter((s) => s !== here && s.number === here.number)) {
+    if (el.value.slice(s.start, s.end) === text) continue;
+    const by = text.length - (s.end - s.start);
+    replaceRange(el, ref, events, s.start, s.end, text);
+    moveStops(s, by);
+  }
+  filling.value = el.value;
+  const numbers = [...new Set(filling.stops.map((s) => s.number))];
+  const next = numbers[Math.max(0, numbers.indexOf(here.number) + way)];
+  filling.now = filling.stops.findIndex((s) => s.number === next);
+  const stop = filling.stops[filling.now];
+  if (next === 0) filling = null;
+  choose(el, ref, events, stop.start, stop.end);
+}
+
+/**
+ * Put a snippet, by its name, where the caret last was in a script: for a
+ * menu of them. Call it when no script is running. False if there is no
+ * such field or snippet.
+ */
+export function insertSnippet(name) {
+  if (!lastScript) return false;
+  const { ref, events, doc, start, end } = lastScript;
+  const el = doc.querySelector(`[data-ref="${CSS.escape(ref)}"]`);
+  if (!el || el.readOnly || el.disabled) return false;
+  const offer = events.complete?.(ref, el.value, start, name);
+  if (!offer?.choices.length) return false;
+  el.focus();
+  el.setSelectionRange(start, end);
+  acceptChoice(el, ref, events, start, offer.choices[0]);
+  return true;
+}
 
 /** A field's lines, text direction, scrollbars, and autoTab (FLP-1 to FLP-4). */
 function fieldExtras(doc, el, d) {

@@ -269,7 +269,7 @@ end xtFolder
 -- The IDE's own stacks, by name: they get a section of their own in the
 -- Windows menu (WIN-35).
 function xtIdeStack pName
-  return pName is among the items of "Message Box,Tools,Dictionary,Inspector,Script Editor"
+  return pName is among the items of "Message Box,Tools,Dictionary,Inspector,Script Editor,My Snippets"
 end xtIdeStack
 
 -- The windows a person can see or bring back, front to back: open stacks
@@ -550,7 +550,7 @@ on xtMakeScriptEditor
   put min(480, item 4 of tScreen - item 2 of tScreen - 80) into h
   set the rect of this stack to item 1 of tScreen + 40, item 2 of tScreen + 60, item 1 of tScreen + 40 + w, item 2 of tScreen + 60 + h
   set the resizable of this stack to true
-  set the minWidth of this stack to 320
+  set the minWidth of this stack to 440
   set the minHeight of this stack to 200
   set the script of this stack to "on closeStackRequest; if xtEditorMayClose() then pass closeStackRequest; end closeStackRequest"
   -- The tabs, one for each open script.
@@ -573,8 +573,15 @@ on xtMakeScriptEditor
   create field "Status"
   set the lockText of field "Status" to true
   set the dontWrap of field "Status" to true
-  set the rect of field "Status" to 4, h - 30, w - 262, h - 6
-  xtStick the long id of field "Status", "scaleRight -262,moveV -18"
+  set the rect of field "Status" to 4, h - 30, w - 348, h - 6
+  xtStick the long id of field "Status", "scaleRight -348,moveV -18"
+  -- The snippets for the script's object (IDE-9).
+  create button "Snippets"
+  set the style of button "Snippets" to "menu"
+  set the menuMode of button "Snippets" to "popup"
+  set the rect of button "Snippets" to w - 342, h - 30, w - 262, h - 6
+  set the script of button "Snippets" to "on menuPick pItem; xtPickSnippet pItem; end menuPick"
+  xtStick the long id of button "Snippets", "moveH -302,moveV -18"
   -- The color sets (IDE-8), listed as the menu opens.
   create button "Colors"
   set the style of button "Colors" to "menu"
@@ -593,6 +600,7 @@ on xtMakeScriptEditor
   xtStick the long id of button "Apply", "moveH -44,moveV -18"
   set the defaultStack to tWas
   unlock messages
+  xtReadSnippets
 end xtMakeScriptEditor
 
 -- Keep the text of the script shown, before another is shown.
@@ -622,6 +630,7 @@ on xtEditorShow n
   put empty into field "Status"
   set the defaultStack to tWas
   unlock messages
+  xtEditorCompletes
 end xtEditorShow
 
 -- A tab's label: the object's name, as `button "Go"`, or its id when it
@@ -943,3 +952,187 @@ on xtAddScriptColors pFile
   put tSet into url ("file:" & xtScriptColorsFolder() & "/" & tName & ".txt")
   xtUseScriptColors tName
 end xtAddScriptColors
+
+-- ----- completion and snippets (IDE-9) ----------------------------------------
+-- The page offers words and snippets as a script is typed; the engine finds
+-- them. The editor says what the script is for, and gives the other text to
+-- take words from: the other open scripts, as they are in the editor, and
+-- the handlers the object can call.
+
+on xtEditorCompletes
+  put the cCurrent of stack "Script Editor" into tObj
+  put empty into tText
+  repeat for each line tOther in the cObjects of stack "Script Editor"
+    if tOther is not tObj then put return & the cTexts[tOther] of stack "Script Editor" after tText
+  end repeat
+  if there is a tObj then
+    put return & xtCallableHandlers(tObj) after tText
+    put return & xtCompletions(tObj) after tText
+  end if
+  set the xtCompletionText of field "Script" of stack "Script Editor" to tText
+  set the xtCompleteFor of field "Script" of stack "Script Editor" to word 1 of tObj
+  xtListSnippets
+end xtEditorCompletes
+
+-- The first lines of the handlers in the scripts of what owns an object,
+-- its stack's mainstack, and the stacks in use.
+function xtCallableHandlers pObj
+  put empty into tScripts
+  put pObj into tAt
+  try
+    repeat until tAt begins with "stack"
+      put the long id of the owner of tAt into tAt
+      put return & the script of tAt after tScripts
+    end repeat
+  catch tError
+    -- No owner: that was the last.
+  end try
+  repeat for each line tStack in the stacksInUse
+    if there is a stack tStack then put return & the script of stack tStack after tScripts
+  end repeat
+  put empty into tHandlers
+  repeat for each line tLine in tScripts
+    if the number of words of tLine < 2 then next repeat
+    if word 1 of tLine is among the items of "on,command,function" then put word 1 to 2 of tLine & return after tHandlers
+  end repeat
+  return tHandlers
+end xtCallableHandlers
+
+-- More text to take words from, for the script of pObj. A library stack or
+-- a plugin in use can have its own xtCompletions.
+function xtCompletions pObj
+  return empty
+end xtCompletions
+
+function xtSnippetsFile
+  return xtFolder("support") & "/Snippets.txt"
+end xtSnippetsFile
+
+-- A person's own snippets, read as the Script Editor is made.
+on xtReadSnippets
+  try
+    put url ("file:" & xtSnippetsFile()) into tText
+  catch tError
+    -- No file yet: none of their own.
+    exit xtReadSnippets
+  end try
+  if tText is empty then exit xtReadSnippets
+  try
+    set the xtSnippets to tText
+  catch tError
+    answer "Your snippets can't be used." & return & tError
+  end try
+end xtReadSnippets
+
+-- The Snippets menu: those for the object whose script is shown.
+on xtListSnippets
+  if there is not a button "Snippets" of stack "Script Editor" then exit xtListSnippets
+  put word 1 of the cCurrent of stack "Script Editor" into tKind
+  put empty into tMenu
+  put empty into tNames
+  repeat for each line tLine in the xtSnippets
+    if not (tLine begins with "snippet ") then next repeat
+    put word 2 of item 1 of tLine into tName
+    if tName is among the lines of tNames then next repeat
+    put tName & return after tNames
+    put tName into tItem
+    if the number of items of tLine > 2 then
+      if tKind is not among the words of item 3 of tLine then next repeat
+    end if
+    if the number of items of tLine > 1 then put ":" && word 1 to -1 of item 2 of tLine after tItem
+    -- What menus give a meaning.
+    replace "/" with "-" in tItem
+    replace "&" with "&&" in tItem
+    put tItem & return after tMenu
+  end repeat
+  lock messages
+  set the text of button "Snippets" of stack "Script Editor" to tMenu & "-" & return & "Edit My Snippets..."
+  unlock messages
+end xtListSnippets
+
+on xtPickSnippet pItem
+  if pItem is "Edit My Snippets..." then
+    xtEditSnippets
+    exit xtPickSnippet
+  end if
+  set the itemDelimiter to ":"
+  xtInsertSnippet item 1 of pItem
+end xtPickSnippet
+
+-- Put a snippet where the caret was in the script. The page does it, so it
+-- can be undone and Tab goes through its stops.
+on xtInsertSnippet pName
+  put base64Encode(pName) into tCode
+  try
+    do "globalThis.xtInsertSnippet?.(atob('" & tCode & "')); ''" as javascript
+  catch tError
+    -- No page: nothing is typed in here either.
+  end try
+end xtInsertSnippet
+
+-- A person's own snippets, to edit (IDE-9): a window with their text.
+on xtEditSnippets
+  put empty into tText
+  try
+    put url ("file:" & xtSnippetsFile()) into tText
+  catch tError
+    put empty into tText
+  end try
+  if tText is empty then
+    put "-- Your snippets. Type a name in a script and press Tab to insert one." & return into tText
+    put "-- $1 and ${2:text} are where Tab goes next; $0 is the last stop." & return after tText
+    put "-- After the description, you can name the kinds of object it is for." & return & return after tText
+    put "snippet hello, Say hello, button card" & return & "answer " & quote & "Hello, ${1:world}!" & quote & return & "end snippet" & return after tText
+  end if
+  if there is not a stack "My Snippets" then
+    lock messages
+    put the defaultStack into tWas
+    create stack "My Snippets"
+    put xtScreenArea() into tScreen
+    if tScreen is empty then put 0,0,800,600 into tScreen
+    put min(520, item 3 of tScreen - item 1 of tScreen - 80) into w
+    put min(380, item 4 of tScreen - item 2 of tScreen - 100) into h
+    set the rect of this stack to item 1 of tScreen + 70, item 2 of tScreen + 90, item 1 of tScreen + 70 + w, item 2 of tScreen + 90 + h
+    set the resizable of this stack to true
+    set the minWidth of this stack to 240
+    set the minHeight of this stack to 140
+    create field "Text"
+    set the dontWrap of field "Text" to true
+    set the vScrollbar of field "Text" to true
+    set the hScrollbar of field "Text" to true
+    set the rect of field "Text" to 4, 4, w - 4, h - 34
+    xtStick the long id of field "Text", "scaleRight -4,scaleBottom -34"
+    xtUseScriptText the long id of field "Text", "My Snippets"
+    create field "Status"
+    set the lockText of field "Status" to true
+    set the dontWrap of field "Status" to true
+    set the rect of field "Status" to 4, h - 30, w - 90, h - 6
+    xtStick the long id of field "Status", "scaleRight -90,moveV -18"
+    create button "Save"
+    set the rect of button "Save" to w - 84, h - 30, w - 4, h - 6
+    set the script of button "Save" to "on mouseUp; xtSaveSnippets; end mouseUp"
+    xtStick the long id of button "Save", "moveH -44,moveV -18"
+    set the defaultStack to tWas
+    unlock messages
+  end if
+  -- Text that was typed and not saved stays.
+  if field "Text" of stack "My Snippets" is empty then put tText into field "Text" of stack "My Snippets"
+  put the defaultStack into tWas
+  go stack "My Snippets"
+  xtKeepOnScreen "My Snippets"
+  if there is a stack tWas then set the defaultStack to tWas
+end xtEditSnippets
+
+-- Use and keep the snippets as edited; with a mistake, say which line.
+on xtSaveSnippets
+  put field "Text" of stack "My Snippets" into tText
+  try
+    set the xtSnippets to tText
+    put tText into url ("file:" & xtSnippetsFile())
+  catch tError
+    put tError into field "Status" of stack "My Snippets"
+    exit xtSaveSnippets
+  end try
+  put "Saved." into field "Status" of stack "My Snippets"
+  if there is a stack "Script Editor" then xtListSnippets
+end xtSaveSnippets

@@ -268,7 +268,7 @@ BTN-9: `hoverIcon`, shown while the pointer is over the button; `showIcon` follo
 BTN-10: `iconGravity`: empty or top (icon above the label), bottom, left, right.
 BTN-11: `family`: setting one family button's hilite true sets the others' on the same card or background false (OXT-Beyond, observed 2026-12-12); a click on one with autoHilite hilites it, in `click at` and on the page.
 BTN-12: `accelKey` and `accelMods` click a button from the keyboard, in the front window, before menu shortcuts; `accelText` is stored.
-BTN-13: `menuLines` (5 at first): once set, a menu shows that many items and scrolls.
+BTN-13: `menuLines` (5 at first): an option menu or combo box shows that many items and scrolls; other menus show all (OpenXTalk's Dictionary; corrected 2026-12-17).
 BTN-14: `armed`, `autoArm`, `armBorder`, `armFill`: a menu item's armed look.
 FLP-1: a field's `scrollbarWidth` (20 at first): once set, the page draws the field's scrollbars that thick (WebKit scrollbar styling).
 FLP-2: `showLines`: a line under each line of text, a line's height apart.

@@ -233,6 +233,11 @@ A set is plain text (`kind, light, dark`); the standard one is `crates/xt-core/s
 Colors only, no bold or italic, which could move the colored text off the field's own.
 A person's sets are files in `Script Colors` in the support folder; the one in use is kept with its text in the page's storage (`xtKept`), so starting reads no file.
 In the page, `files()` of a folder under `/preferences` or `/support` now lists that folder's own files.
+**Completion and snippets (IDE-9, maintainer, 2026-12-17: as the Pulsar editor's autocomplete):** a field with `xtColorScript` and an `xtCompleteFor` (the kind of object the script is for) offers words and snippets by the caret after two letters.
+`completion.rs` finds them and runs nothing: snippets, the script's words (nearest first), the words of the field's `xtCompletionText`, then the language's from `completion-words.txt`, which a test keeps the same as the dictionary (DIC-5: `XT_UPDATE=1 cargo test -p xt-core --test dictionary completion` writes it).
+Tab takes the one marked; Return only after an arrow key, so it never replaces a word by surprise; nothing is offered in comments, strings, or a snippet's stops.
+Snippets are plain text (`the xtSnippets`; the standard ones are `snippets.txt`, each tested to compile); a person's own are in `Snippets.txt` in the support folder and take the place of standard ones with the same name.
+The page keeps the list and the stops (`completionKeys`, `completionOffers` in `backend.mjs`); text goes in as if typed, so it can be undone.
 Pages run with `#autorun` (the browser tests) don't open it, so a test's script has the engine to itself.
 Its names are plain, never `rev...` (maintainer, 2026-12-05: none of the new IDE's names begin with `rev`; MetaCard's are fine, and a name imported scripts need is asked about first).
 

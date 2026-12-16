@@ -470,3 +470,36 @@ fn the_guide_s_examples_run_and_its_links_work() {
     assert!(ran > 0, "the guide has no examples");
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
+
+#[test]
+fn the_words_for_completion_are_the_dictionarys() {
+    // DIC-5: the Script Editor completes words from this file (IDE-9). Run
+    // with XT_UPDATE=1 to write it again after the dictionary changed.
+    let mut kinds: BTreeMap<String, std::collections::BTreeSet<String>> = BTreeMap::new();
+    for e in read_entries() {
+        if e.get("category") == "ide" || e.get("status") == "planned" {
+            continue;
+        }
+        let names = std::iter::once(e.get("name")).chain(e.get("synonyms").split(','));
+        for word in names.flat_map(str::split_whitespace) {
+            if word.chars().count() > 2 && word.chars().all(|c| c.is_ascii_alphanumeric()) {
+                let kind = kinds.entry(e.get("type").to_string()).or_default();
+                kind.insert(word.to_string());
+            }
+        }
+    }
+    let mut text = String::new();
+    for (kind, words) in kinds {
+        let words: Vec<String> = words.into_iter().collect();
+        text.push_str(&format!("{kind} {}\n", words.join(" ")));
+    }
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src/completion-words.txt");
+    if std::env::var("XT_UPDATE").is_ok() {
+        fs::write(&path, &text).expect("the file can be written");
+    }
+    let now = fs::read_to_string(&path).unwrap_or_default();
+    assert!(
+        now.replace("\r\n", "\n") == text,
+        "completion-words.txt is out of date: run\n  XT_UPDATE=1 cargo test -p xt-core --test dictionary completion"
+    );
+}

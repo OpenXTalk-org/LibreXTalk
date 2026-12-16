@@ -11,7 +11,7 @@ platforms: all
 
 # menuLines
 
-How many items a menu button's menu shows before it scrolls. Applies to: menu buttons (5 at first).
+How many items an option menu or a combo box shows before it scrolls. Applies to: menu buttons (5 at first).
 
 ## Syntax
 
@@ -22,7 +22,7 @@ get the menuLines of <object>
 
 ## Description
 
-Once set, the menu shows that many items and scrolls for the rest; until then it shows them all, as before.
+Only a button whose [`menuMode`](menuMode.property.md) is `option` or `comboBox` uses it, as in OpenXTalk; other menus show all their items, and scroll only when they are taller than the window.
 
 ## Examples
 

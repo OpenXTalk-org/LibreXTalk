@@ -1207,6 +1207,8 @@ pub struct Interpreter {
     /// `the xtScriptColors` (IDE-8), a color set's text; empty for the
     /// standard one.
     script_colors: String,
+    /// The person's own snippets (IDE-9), over the standard ones.
+    snippets: String,
     /// When the last `idle` was sent, by the host's clock (IDL-1).
     last_idle: Duration,
     /// Standard properties already warned about as unbuilt (WRN-2).
@@ -1403,6 +1405,7 @@ impl Interpreter {
             script_text_font: "Menlo".to_string(),
             script_text_size: "12".to_string(),
             script_colors: String::new(),
+            snippets: String::new(),
             last_idle: Duration::ZERO,
             warned_props: HashSet::new(),
             to_place: Vec::new(),
@@ -1804,6 +1807,7 @@ impl Interpreter {
                 "idlerate" => self.push(self.idle_rate.to_string()),
                 "scripttextfont" => self.push(self.script_text_font.clone()),
                 "scripttextsize" => self.push(self.script_text_size.clone()),
+                "xtsnippets" => self.push(self.all_snippets()),
                 "xtscriptcolors" => {
                     // The standard set's text when none is chosen, so it
                     // can be a start for a set of one's own.
@@ -2539,6 +2543,9 @@ impl Interpreter {
                 } else if name == "scripttextsize" {
                     self.script_text_size = script_text_size(value.text())?;
                     self.script_text_changed()?;
+                } else if name == "xtsnippets" {
+                    crate::completion::parse_snippets(value.text())?;
+                    self.snippets = value.text().trim().to_string();
                 } else if name == "xtscriptcolors" {
                     crate::script_colors::ColorSet::parse(value.text())?;
                     self.script_colors = value.text().trim().to_string();
@@ -9207,6 +9214,47 @@ impl Interpreter {
                     .filter(|s| Some(*s) != home),
             )
             .find_map(|stack| self.world.find_by_id(ObjKind::Image, n, Some(stack)))
+    }
+
+    /// The snippets in use (IDE-9): the person's, then the standard ones.
+    fn all_snippets(&self) -> String {
+        let standard = crate::completion::STANDARD_SNIPPETS.trim_end();
+        match self.snippets.as_str() {
+            "" => standard.to_string(),
+            own => format!("{own}\n{standard}"),
+        }
+    }
+
+    /// What can complete the word before the caret in a field that holds a
+    /// script (IDE-9): `caret` counts characters of `script`, the text as
+    /// typed so far. Given a snippet's name, only that snippet. Nothing for
+    /// a field with no `xtCompleteFor`. Runs nothing.
+    pub fn complete(
+        &self,
+        reference: &str,
+        script: &str,
+        caret: usize,
+        snippet: &str,
+    ) -> Result<crate::completion::Offer, XtError> {
+        use crate::completion;
+        let field = self.world.lookup_ref(reference)?;
+        let kind = self.world.get_prop(field, "xtcompletefor")?;
+        let mut offer = completion::Offer {
+            from: caret,
+            choices: Vec::new(),
+        };
+        if kind.is_empty() {
+            return Ok(offer);
+        }
+        let snippets = completion::snippets_for(&self.all_snippets(), &kind);
+        if !snippet.is_empty() {
+            offer
+                .choices
+                .extend(completion::snippet_named(script, caret, &snippets, snippet));
+            return Ok(offer);
+        }
+        let others = self.world.get_prop(field, "xtcompletiontext")?;
+        Ok(completion::offer(script, caret, &others, &snippets))
     }
 
     fn view_of(&self, id: ObjId, with_parts: bool, dark: &Look) -> Result<Value, XtError> {

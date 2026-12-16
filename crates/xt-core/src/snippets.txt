@@ -1,0 +1,167 @@
+-- The snippets libreXTalk starts with (IDE-9): the handlers objects are
+-- sent, then common blocks. A person's own, with the same name, come first.
+
+snippet mouseUp, When it is clicked, button field graphic image card group
+on mouseUp
+  $0
+end mouseUp
+end snippet
+snippet mouseDown, When the mouse button goes down on it, button field graphic image card group
+on mouseDown
+  $0
+end mouseDown
+end snippet
+snippet mouseEnter, When the mouse comes over it, button field graphic image group
+on mouseEnter
+  $0
+end mouseEnter
+end snippet
+snippet mouseLeave, When the mouse leaves it, button field graphic image group
+on mouseLeave
+  $0
+end mouseLeave
+end snippet
+snippet menuPick, When a menu item is chosen, button
+on menuPick pItem
+  switch pItem
+    case "${1:Item}"
+      $0
+      break
+  end switch
+end menuPick
+end snippet
+snippet openField, When the person comes into it to type, field
+on openField
+  $0
+end openField
+end snippet
+snippet closeField, When the person leaves it with its text changed, field
+on closeField
+  $0
+end closeField
+end snippet
+snippet exitField, When the person leaves it with its text unchanged, field
+on exitField
+  $0
+end exitField
+end snippet
+snippet returnInField, When Return is pressed in it, field
+on returnInField
+  $0
+end returnInField
+end snippet
+snippet keyDown, When a character is typed, field card stack
+on keyDown pKey
+  $0
+  pass keyDown
+end keyDown
+end snippet
+snippet scrollbarDrag, When its thumb moves, scrollbar
+on scrollbarDrag pValue
+  $0
+end scrollbarDrag
+end snippet
+snippet openCard, When the card is shown, card background stack
+on openCard
+  $0
+end openCard
+end snippet
+snippet closeCard, When the card is left, card background stack
+on closeCard
+  $0
+end closeCard
+end snippet
+snippet openStack, When the stack opens, card stack
+on openStack
+  $0
+end openStack
+end snippet
+snippet closeStack, When the stack closes, card stack
+on closeStack
+  $0
+end closeStack
+end snippet
+snippet closeStackRequest, Before the person closes the window, card stack
+on closeStackRequest
+  $0
+  pass closeStackRequest
+end closeStackRequest
+end snippet
+
+snippet on, A handler
+on ${1:name} ${2:pValue}
+  $0
+end $1
+end snippet
+snippet function, A function
+function ${1:name} ${2:pValue}
+  $0
+  return empty
+end $1
+end snippet
+snippet getProp, When a custom property is read
+getProp ${1:name}
+  return $0
+end $1
+end snippet
+snippet setProp, When a custom property is set
+setProp ${1:name} pValue
+  $0
+  pass $1
+end $1
+end snippet
+snippet if, If
+if ${1:condition} then
+  $0
+end if
+end snippet
+snippet ifelse, If with else
+if ${1:condition} then
+  $0
+else
+  
+end if
+end snippet
+snippet repeat, Repeat with a counter
+repeat with ${1:i} = 1 to ${2:10}
+  $0
+end repeat
+end snippet
+snippet foreach, Repeat for each line
+repeat for each line ${1:tLine} in ${2:tList}
+  $0
+end repeat
+end snippet
+snippet while, Repeat while
+repeat while ${1:condition}
+  $0
+end repeat
+end snippet
+snippet switch, Choose by a value
+switch ${1:tValue}
+  case ${2:"one"}
+    $0
+    break
+  default
+    
+end switch
+end snippet
+snippet try, Try and catch an error
+try
+  $0
+catch tError
+  answer tError
+end try
+end snippet
+snippet ask, Ask and use the answer
+ask "${1:Question}"
+if it is not empty then
+  $0
+end if
+end snippet
+snippet answer, Ask with buttons
+answer "${1:Question}" with "Cancel" or "${2:OK}"
+if it is "$2" then
+  $0
+end if
+end snippet

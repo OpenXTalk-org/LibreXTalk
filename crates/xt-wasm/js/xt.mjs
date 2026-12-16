@@ -293,6 +293,24 @@ export class XtEngine {
   }
 
   /**
+   * What can complete the word before `at` in a field's script (IDE-9):
+   * { from, choices: [{ label, kind, note, insert, stops }] }, each stop
+   * { number, start, length } in `insert`. With `snippet`, a snippet's
+   * name, only that one. Runs nothing.
+   */
+  complete(ref, text, at, snippet = "") {
+    const { offer } = this.#call("xt_complete", JSON.stringify({ ref, text, at: String(at), snippet }));
+    for (const choice of offer.choices) {
+      const stops = choice.stops ? choice.stops.split(",") : [];
+      choice.stops = stops.map((s) => {
+        const [number, start, length] = s.split(" ").map(Number);
+        return { number, start, length };
+      });
+    }
+    return offer;
+  }
+
+  /**
    * What each piece of a script is (IDE-8): [{ start, length, kind }], in
    * order, counted as JavaScript counts. Runs nothing.
    */

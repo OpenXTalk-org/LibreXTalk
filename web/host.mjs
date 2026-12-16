@@ -123,6 +123,11 @@ export class BrowserHost {
     return this.engine.heard(ref, message);
   }
 
+  /** What can complete the word being typed (IDE-9): see XtEngine.complete. */
+  complete(ref, text, at, snippet) {
+    return this.engine.complete(ref, text, at, snippet);
+  }
+
   /** What each piece of a script is (IDE-8): see XtEngine.scriptWords. */
   scriptWords(script) {
     return this.engine.scriptWords(script);

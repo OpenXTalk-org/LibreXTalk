@@ -1399,6 +1399,100 @@ put "set up"`);
   await page.waitFor(`${field}.value === "x"`, { what: "the x" });
 });
 
+test("words and snippets are offered as a script is typed", { skip }, async () => {
+  // IDE-9, with real key presses.
+  const page = await pageWith(`create button "Go"
+edit the script of button "Go"
+put "set up"`);
+  await waitForMessage(page, "set up");
+  const field = `document.querySelector('[data-name="Script"]')`;
+  const value = () => page.eval(`${field}.value`);
+  const chosen = `document.querySelector('.xt-choice[aria-selected=true] .xt-choice-label')?.textContent`;
+  const selected = () => page.eval(`${field}.value.slice(${field}.selectionStart, ${field}.selectionEnd)`);
+  await page.click('[data-name="Script"]');
+  // A snippet: Tab puts it in, with the caret inside it.
+  await page.press("mouseU");
+  await page.waitFor(`${chosen} === "mouseUp"`, { what: "the mouseUp snippet" });
+  await page.key("Tab");
+  assert.equal(await value(), "on mouseUp\n  \nend mouseUp");
+  // Tab goes through the stops, and the lines are indented to match.
+  await page.press("repeat");
+  await page.waitFor(`${chosen} === "repeat"`, { what: "the repeat snippet" });
+  await page.key("Tab");
+  assert.equal(await selected(), "i");
+  await page.press("widgetNumber");
+  await page.key("Tab");
+  assert.equal(await selected(), "10");
+  await page.press("3");
+  await page.key("Tab");
+  // A word of this script, found by some of its letters; Return alone
+  // doesn't take it, an arrow and Return do.
+  await page.press("put wdn");
+  await page.waitFor(`${chosen} === "widgetNumber"`, { what: "the variable" });
+  const place = await page.eval(`(() => { const a = document.querySelector(".xt-choices").getBoundingClientRect(), b = ${field}.getBoundingClientRect(); return a.left > b.left && a.top > b.top && a.top < b.bottom; })()`);
+  assert.ok(place, "the choices are by the caret");
+  await page.key("ArrowDown");
+  await page.key("ArrowUp");
+  await page.press("\n");
+  const done = "on mouseUp\n  repeat with widgetNumber = 1 to 3\n    put widgetNumber\n  end repeat\nend mouseUp";
+  assert.equal(await value(), done);
+  await page.press("\nbeep");
+  assert.equal(await value(), done.replace("put widgetNumber", "put widgetNumber\nbeep"));
+  assert.equal(await page.eval(`document.querySelectorAll(".xt-choices").length`), 0);
+  // All of it can be undone.
+  for (let i = 0; i < 80 && (await value()) !== ""; i++) await page.eval(`document.execCommand("undo")`);
+  assert.equal(await value(), "");
+  // The engine has the field's text: it is what Apply sets.
+  await page.press("fun");
+  await page.waitFor(`${chosen} === "function"`, { what: "the function snippet" });
+  await page.key("Tab");
+  await page.press("twice");
+  await page.key("Tab");
+  assert.equal(await value(), "function twice pValue\n  \n  return empty\nend twice");
+  await page.click('[data-name="Apply"]');
+  await page.waitFor(`document.querySelector('[data-name="Status"]').value === "Applied."`, { what: "it to be applied" });
+});
+
+test("a snippet is put in from the Snippets menu, and a person's own can be added", { skip }, async () => {
+  // IDE-9.
+  const page = await pageWith(`create button "Go"
+edit the script of button "Go"
+put "set up"
+hide message box`);
+  await waitForMessage(page, "set up");
+  const field = `document.querySelector('[data-name="Script"]')`;
+  await page.click('[data-name="Script"]');
+  await page.press("-- top\n");
+  const pick = async (text) => {
+    await page.click('[data-name="Snippets"]');
+    await page.waitFor(`[...document.querySelectorAll(".xt-menu-label")].some((l) => l.textContent === ${JSON.stringify(text)})`, { what: text });
+    await page.click({ selector: ".xt-menu-label", text });
+  };
+  await pick("mouseDown: When the mouse button goes down on it");
+  await page.waitFor(`${field}.value === "-- top\\non mouseDown\\n  \\nend mouseDown"`, { what: "the snippet" });
+  await page.press("beep");
+  assert.equal(await page.eval(`${field}.value`), "-- top\non mouseDown\n  beep\nend mouseDown");
+  await pick("Edit My Snippets...");
+  await page.waitFor(`document.querySelector('[data-name="Text"]')?.value.includes("snippet hello")`, { what: "the snippets window" });
+  await page.click('[data-name="Save"]');
+  await page.waitFor(`[...document.querySelectorAll('[data-name="Status"]')].some((s) => s.value === "Saved.")`, { what: "them to be saved" });
+  assert.ok(await page.eval(`Object.keys(localStorage).some((k) => k.endsWith("/Snippets.txt"))`));
+  // Its window covers the Script Editor's here: close it.
+  await page.eval(`[...document.querySelectorAll(".xt-window")].find((w) => w.querySelector('[data-name="Text"]')).querySelector("[aria-label^=Close]").click()`);
+  await page.waitFor(`!document.querySelector('[data-name="Text"]')`, { what: "the snippets window to close" });
+  await pick("hello: Say hello");
+  await page.waitFor(`${field}.value.includes('answer "Hello, world!"')`, { what: "the person's own snippet" });
+  // Building the menus warns of nothing.
+  assert.deepEqual((await consoleLines(page)).filter((l) => l.includes("Warning")), []);
+  if (process.env.XT_SHOT) {
+    await page.click('[data-name="Script"]');
+    await page.press("\nput mou");
+    const { data } = await page.send("Page.captureScreenshot", { format: "png" });
+    writeFileSync(`${process.env.XT_SHOT}-choices.png`, Buffer.from(data, "base64"));
+  }
+  await page.eval(`Object.keys(localStorage).filter((k) => k.startsWith("librextalk:")).forEach((k) => localStorage.removeItem(k))`);
+});
+
 test("a person's own script color set is added, used, and there at the next visit", { skip }, async () => {
   // IDE-8: from a file the page has, as one chosen in a dialog is.
   const page = await pageWith(`set the stackAppearance of this stack to "dark"
