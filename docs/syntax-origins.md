@@ -32,6 +32,10 @@ Add or update a row whenever a word is checked against a dialect, added, or foun
 | `controlAtLoc(point)` | LC 6.0, OXT; not in HC | The control at a point on the card, as `control N` | built | EVT-15 |
 | `controlAtScreenLoc(point)` | LC 6.0, OXT | The same at a point on the screen | planned | |
 | `clickControl`, `clickObject`, `cardImage` | in no dialect we have checked (OXT, HC 2.2 to 2.4) | — | not planned: use `controlAtLoc(the clickLoc)`, `the target`, or `export snapshot` | |
+| `dragStart`, `dragEnd`, `dragEnter`, `dragMove`, `dragLeave`, `dragDrop`, `the dragData`, `dragSource`, `dragDestination`, `dropChunk` | LC 2.0, OXT; not in HC | Drag and drop, out of and onto controls | built | DRG-1 to DRG-5 |
+| `dragAction`, `allowableDragActions`, `dragImage`, `dragDelta` | LC 2.9, OXT | What a drag does, how it looks, and how far it takes to start | built | DRG-4 |
+| `dragImageOffset` | LC 2.9, OXT | Where the image is beside the pointer | stored | |
+| `rawDragData`, `fullDragData` | LC 8.0, OXT | The same data by the system's types | planned | |
 
 ## Cards and stacks
 

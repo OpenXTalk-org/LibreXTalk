@@ -3411,3 +3411,58 @@ put mouse() && mouse(1) && mouse(3)");
         .unwrap();
     assert_eq!(host.out, ["up up down"]);
 }
+
+#[test]
+fn a_drag_from_a_stack_carries_what_its_handler_gave_it() {
+    // DRG-3 to DRG-5, as a backend runs one.
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    interp
+        .run_source(
+            "create button \"B\"\ncreate field \"F\"\nput abcdef into field \"F\"",
+            &mut host,
+        )
+        .unwrap();
+    let mut ask = |interp: &mut Interpreter, script: &str| {
+        host.out.clear();
+        interp.run_source(script, &mut host).unwrap();
+        host.out.remove(0)
+    };
+    let button = ask(
+        &mut interp,
+        "put \"button id\" && the id of button \"B\" && \"of stack id\" && the id of this stack",
+    );
+    let field = ask(
+        &mut interp,
+        "put \"field id\" && the id of field \"F\" && \"of stack id\" && the id of this stack",
+    );
+    interp.press_before_drag(&button);
+    assert!(!interp.drag_offered());
+    ask(
+        &mut interp,
+        "set the allowableDragActions to \"move,copy\"; set the dragData[\"text\"] to \"hi\"; put 1",
+    );
+    assert!(interp.drag_offered());
+    interp.drag_over(Some(&field), Some(3));
+    assert_eq!(interp.drag_state(), (true, "move".to_string()));
+    let chunk = ask(&mut interp, "put the dropChunk");
+    assert!(chunk.starts_with("char 4 to 3 of field id "), "{chunk}");
+    // A button takes nothing until a handler says so.
+    interp.drag_over(Some(&button), None);
+    assert!(!interp.drag_state().0);
+    ask(&mut interp, "set the dragAction to \"copy\"; put 1");
+    assert!(interp.drag_state().0);
+    interp.refuse_drag();
+    assert_eq!(
+        ask(&mut interp, "put the dragAction && the dragDelta"),
+        "none 4"
+    );
+    interp.end_drag();
+    assert_eq!(
+        ask(
+            &mut interp,
+            "put the dragSource & \"|\" & the dragData[\"text\"]"
+        ),
+        "|"
+    );
+}

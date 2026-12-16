@@ -1002,6 +1002,23 @@ struct Drag {
     action: String,
     source: Option<ObjId>,
     destination: Option<ObjId>,
+    /// `the allowableDragActions` (DRG-4): what the source lets be done
+    /// with the data. Empty: copy.
+    allowed: String,
+    /// Where in a field's text the drop is (DRG-5), in characters.
+    drop_at: Option<usize>,
+}
+
+impl Drag {
+    /// What a drop does until a handler says otherwise: the first action
+    /// the source allows.
+    fn first_action(&self) -> &str {
+        self.allowed
+            .split(',')
+            .next()
+            .filter(|a| !a.is_empty())
+            .unwrap_or("copy")
+    }
 }
 
 /// One running handler.
@@ -2004,6 +2021,32 @@ impl Interpreter {
                     let v = self.drag.action.clone();
                     self.push(v);
                 }
+                "allowabledragactions" => {
+                    let v = match self.drag.allowed.as_str() {
+                        "" => "copy".to_string(),
+                        allowed => allowed.to_string(),
+                    };
+                    self.push(v);
+                }
+                // DRG-4: the image dragged along, and how far to drag first.
+                "dragimage" | "dragimageoffset" => {
+                    let v = self.hints.get(name.as_str()).cloned();
+                    self.push(v.unwrap_or_default());
+                }
+                "dragdelta" => {
+                    let v = self.hints.get("dragdelta").cloned();
+                    self.push(v.unwrap_or_else(|| "4".to_string()));
+                }
+                // DRG-5: `char 4 to 3 of field id 5 of ...`, an insertion
+                // point, as `the selectedChunk` gives one.
+                "dropchunk" => {
+                    let field = self.drag.destination.and_then(|f| self.world.ref_string(f));
+                    let v = match (self.drag.drop_at, field) {
+                        (Some(at), Some(field)) => format!("char {} to {at} of {field}", at + 1),
+                        _ => String::new(),
+                    };
+                    self.push(v);
+                }
                 "dragsource" | "dragdestination" => {
                     let id = if name == "dragsource" {
                         self.drag.source
@@ -2402,7 +2445,11 @@ impl Interpreter {
                         .ok_or_else(|| XtError::new(format!("There is no stack \"{text}\"")))?;
                     self.world.set_default(stack);
                 } else if name == "acceptdrop" {
+                    // The same as setting the dragAction (DRG-3).
                     self.drag.accept = to_bool(value.text())?;
+                    if self.drag.accept && matches!(self.drag.action.as_str(), "" | "none") {
+                        self.drag.action = self.drag.first_action().to_string();
+                    }
                 } else if name == "dragaction" {
                     let v = value.text().trim().to_lowercase();
                     if !matches!(v.as_str(), "copy" | "move" | "link" | "none") {
@@ -2410,7 +2457,31 @@ impl Interpreter {
                             "The dragAction is copy, move, link, or none, not \"{v}\""
                         )));
                     }
+                    self.drag.accept = v != "none";
                     self.drag.action = v;
+                } else if name == "allowabledragactions" {
+                    let list = value.text().to_lowercase().replace([' ', '\n'], "");
+                    if let Some(other) = list
+                        .split(',')
+                        .find(|a| !matches!(*a, "copy" | "move" | "link" | "none" | ""))
+                    {
+                        return Err(XtError::new(format!(
+                            "The allowableDragActions are copy, move, and link, not \"{other}\""
+                        )));
+                    }
+                    self.drag.allowed = list;
+                    self.drag.action = self.drag.first_action().to_string();
+                } else if name == "dragdelta" {
+                    let n = value.text().trim().to_string();
+                    if n.parse::<u32>().map_or(true, |n| n == 0) {
+                        return Err(XtError::new(format!(
+                            "The dragDelta is a number of pixels, 1 or more, not \"{n}\""
+                        )));
+                    }
+                    self.hints.insert(name.clone(), n);
+                } else if name == "dragimage" || name == "dragimageoffset" {
+                    self.hints
+                        .insert(name.clone(), value.text().trim().to_string());
                 } else if name == "clipboarddata" {
                     // A whole array, or text for its `text` (CPY-4).
                     match value {
@@ -7808,6 +7879,65 @@ impl Interpreter {
         if !same_place {
             self.drag.accept = field && self.drag.data.get("text").is_some();
         }
+    }
+
+    /// The mouse went down on a control a drag may start from (DRG-3): what
+    /// an earlier drag left is forgotten, so that data set from here on, in
+    /// `mouseDown` or `dragStart`, starts one.
+    pub fn press_before_drag(&mut self, source: &str) {
+        self.drag = Drag {
+            source: self.world.lookup_ref(source).ok(),
+            action: "copy".to_string(),
+            ..Drag::default()
+        };
+    }
+
+    /// Has a handler given the drag something to carry (DRG-3)?
+    pub fn drag_offered(&self) -> bool {
+        self.drag.source.is_some() && !self.drag.data.is_empty()
+    }
+
+    /// The drag's text (or its first file), to show beside the pointer, and
+    /// `the dragImage`.
+    pub fn drag_looks(&self) -> (String, String) {
+        let text = ["text", "files"].iter().find_map(|k| self.drag.data.get(k));
+        let text = text.map(|v| v.text().to_string()).unwrap_or_default();
+        let image = self.hints.get("dragimage").cloned();
+        (text, image.unwrap_or_default())
+    }
+
+    /// `the dragDelta` (DRG-4): how far the mouse moves before a drag.
+    pub fn drag_delta(&self) -> u32 {
+        let set = self.hints.get("dragdelta").and_then(|n| n.parse().ok());
+        set.unwrap_or(4)
+    }
+
+    /// A drag from inside a stack is over another object now, or over none
+    /// (DRG-3), and `at` a place in its text.
+    pub fn drag_over(&mut self, destination: Option<&str>, at: Option<usize>) {
+        let dest = destination.and_then(|r| self.world.lookup_ref(r).ok());
+        self.drag.drop_at = at;
+        if dest == self.drag.destination {
+            return;
+        }
+        self.drag.destination = dest;
+        // An unlocked field takes text unless a handler says otherwise.
+        let takes = dest.is_some_and(|id| {
+            self.world.get(id).is_some_and(|o| o.kind == ObjKind::Field)
+                && self
+                    .world
+                    .get_prop(id, "locktext")
+                    .is_ok_and(|v| v != "true")
+        });
+        self.drag.accept = takes && self.drag.data.get("text").is_some();
+        self.drag.action = self.drag.first_action().to_string();
+    }
+
+    /// Nothing took the drop (DRG-3): `the dragAction` is none in `dragEnd`.
+    pub fn refuse_drag(&mut self) {
+        self.drag.accept = false;
+        self.drag.action = "none".to_string();
+        self.drag.drop_at = None;
     }
 
     /// Whether the drop is accepted, and the drag action (DRG-2).

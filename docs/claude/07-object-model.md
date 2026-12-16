@@ -92,6 +92,9 @@
 - **Drag and drop (built 2026-11-29, DRG-1, DRG-2), names as remembered from LiveCode:**
   `the dragData` (an array by type: `text`, `files` one per line, `html`), read whole or as `the dragData["files"]`, and settable, also by key (`the NAME[key]` for a global array property); `the acceptDrop`, `the dragAction` (`copy`, `move`, `link`, `none`), `the dragSource`, `the dragDestination` (DRG-1).
   A backend calls `Interpreter::set_drag` (data, destination), sends `dragEnter`, reads `drag_state` (accepted, action), sends `dragMove`, `dragLeave`, and on a drop `dragDrop`, then `end_drag`; a field accepts dropped text unless a handler says otherwise; dropped files count as chosen by the person (URL-3) (DRG-2).
+  **Drags that start in a stack (DRG-3 to DRG-5, maintainer, 2026-12-16):** the page follows the pointer itself, since a browser's own drag must have its data before a script could give it; `press_before_drag`, `drag_over`, `refuse_drag`, and `end_drag` are the engine's side, and a drag goes between stacks' system windows too.
+  `dragStart` after `the dragDelta`; data set there or in `mouseDown` starts the drag; then `dragEnter`, `dragMove`, `dragLeave`, `dragDrop`, and `dragEnd` (DRG-3); `the allowableDragActions`, `the dragImage` (DRG-4); dropped text goes into an unlocked field unless `dragDrop` is kept, at `the dropChunk` (DRG-5; where the browser can't say where in the text, WebKit, at the caret).
+  Not yet: out to another program (an `NSDraggingSession` in the Mac app).
   The web page does this for files and text dropped from outside, reading dropped files into its file list; a browser shows only the kinds of data during the drag, so the contents arrive at the drop.
   WebAssembly `xt_drag`, `XtEngine.drag`.
   Not yet: drags that start inside the stack (`dragStart`, `dragEnd`), native backends.
