@@ -163,7 +163,8 @@ The same holds for any target with no window manager (the Wii, 5.15), so this be
 | palette | a small utility window with a slim title bar, always above ordinary windows |
 | modal | in front of everything; the rest of the screen is dimmed and does not take clicks until it closes; the script that opened it waits (the waiting status, 5.5, fits this) |
 | sheet | a modal window attached to its parent window, sliding down from the parent's title bar |
-| drawer, pulldown, popup, option (menus) | later |
+| pulldown, popup, option | shown as a menu: no frame, in front, closed by a choice or a press elsewhere; the script that opened it waits (MNU-28) |
+| drawer | later |
 
 Commands as in LiveCode: `go stack "x" as modal`, `modal stack "x"`, `modeless stack "x"`, `palette stack "x"`, `topLevel stack "x"`, `sheet stack "x"`; `the mode of stack`.
 

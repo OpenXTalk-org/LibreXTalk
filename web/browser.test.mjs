@@ -1508,6 +1508,65 @@ put the text of button "Colors" of stack "Script Editor"`);
   await page.eval(`Object.keys(localStorage).filter((k) => k.startsWith("librextalk:")).forEach((k) => localStorage.removeItem(k))`);
 });
 
+test("a button opens a stack as its menu, which can be torn off as a palette", { skip }, async () => {
+  // MNU-28, MNU-29: a picker of shapes, four across.
+  const page = await pageWith(`put the long id of this stack into tMain
+create stack "Shapes"
+set the tearOff of this stack to true
+set the backColor of this stack to "white"
+repeat with i = 1 to 8
+  create graphic ("Shape" && i)
+  set the style of graphic ("Shape" && i) to item (i mod 2 + 1) of "oval,rectangle"
+  set the backColor of graphic ("Shape" && i) to item i of "red,orange,gold,green,teal,blue,purple,black"
+  put ((i - 1) mod 4) * 30 + 5 into x
+  put ((i - 1) div 4) * 30 + 5 into y
+  set the rect of graphic ("Shape" && i) to x, y, x + 24, y + 24
+end repeat
+set the rect of this stack to 0, 0, 125, 65
+close this stack
+set the defaultStack to tMain
+create button "Shape"
+set the style of button "Shape" to "menu"
+set the menuMode of button "Shape" to "popup"
+set the menuName of button "Shape" to "Shapes"
+set the rect of button "Shape" to 20, 20, 120, 44
+set the script of button "Shape" to "on menuPick pItem; put picked && pItem; end menuPick"
+hide message box`);
+  const menu = `document.querySelector(".xt-stack-menu")`;
+  const open = async () => {
+    await page.click('[data-name="Shape"]');
+    await page.waitFor(menu, { what: "the menu" });
+  };
+  await open();
+  if (process.env.XT_SHOT) {
+    const { data } = await page.send("Page.captureScreenshot", { format: "png" });
+    writeFileSync(`${process.env.XT_SHOT}-shapes.png`, Buffer.from(data, "base64"));
+  }
+  // It has no title or buttons, and opens on the page's screen.
+  assert.equal(await page.eval(`${menu}.querySelector(".xt-close")`), null);
+  await page.click('[data-name="Shape 6"]');
+  await waitForMessage(page, "picked Shape 6");
+  await page.waitFor(`!${menu}`, { what: "the menu to close" });
+  // Escape and a click elsewhere choose nothing; the click does nothing else.
+  await open();
+  await page.key("Escape");
+  await page.waitFor(`!${menu}`, { what: "Escape to close it" });
+  await open();
+  await page.click(".xt-menu-shade");
+  await page.waitFor(`!${menu}`, { what: "a click elsewhere to close it" });
+  assert.equal((await messages(page)).filter((m) => m.startsWith("picked")).length, 1);
+  // Dragged off by its strip, it stays, and still reports to its button.
+  await open();
+  await page.drag(".xt-tear-off > .xt-titlebar", 150, 60);
+  await page.waitFor(`document.querySelector(".xt-mode-palette [data-name='Shape 3']")`, { what: "the palette" });
+  assert.equal(await page.eval(`document.querySelector(".xt-menu-shade")`), null);
+  await page.click('[data-name="Shape 3"]');
+  await waitForMessage(page, "picked Shape 3");
+  await page.click('[data-name="Shape 4"]');
+  await waitForMessage(page, "picked Shape 4");
+  assert.ok(await page.eval(`!!document.querySelector(".xt-mode-palette [data-name='Shape 3']")`));
+});
+
 test("the IDE keeps the scriptTextFont and scriptTextSize in its page", { skip }, async () => {
   // IDE-7.
   const page = await pageWith(`set the scriptTextFont to "It's Mono"
@@ -2083,6 +2142,88 @@ put "set up"`);
   await page.waitFor(`sent.some((m) => m.op === "closeStackWindow" && m.seq === ${other})`, { what: "Other's window to close" });
   const main = await page.eval(seq("Main"));
   assert.ok(!(await page.eval(`sent.some((m) => m.op === "closeStackWindow" && m.seq === ${main})`)), "Main's window stays");
+});
+
+test("in a native app, a stack shown as a menu has a window of its own", { skip }, async () => {
+  // MNU-28, MNU-29, STA-17: with no title bar, closed by a press elsewhere.
+  const url = autorunPage(`create stack "Picks"
+set the rect of this stack to 0,0,80,60
+set the tearOff of this stack to true
+create button "One"
+set the rect of button "One" to 0,0,80,30
+close stack "Picks"
+create stack "Main"
+set the rect of stack "Main" to 100,120,400,320
+create button "Pick"
+set the rect of button "Pick" to 10,10,100,30
+set the style of button "Pick" to "menu"
+set the menuName of button "Pick" to "Picks"
+set the script of button "Pick" to "on menuPick x; put picked && x; end menuPick"
+go stack "Main"
+put "set up"`);
+  const file = fileURLToPath(url.replace(/#.*/, ""));
+  writeFileSync(
+    file,
+    readFileSync(file, "utf8").replace(
+      "<head>",
+      `<head><script>
+    window.xtNativeApp = { key: "k", menus: "", windows: true };
+    window.sent = [];
+    window.ipc = { postMessage(text) {
+      let req;
+      try { req = JSON.parse(text); } catch { return; }
+      sent.push(req);
+      if (req.op === "window") queueMicrotask(() => xtNative.reply(req.id, { ok: true, value: {
+        x: 0, y: 0, frame: "0,28,0,0", screens: [{ rect: "0,0,1400,900", working: "0,25,1400,860", scale: 2 }],
+      } }));
+    } };
+    window.opened = [];
+    const open = window.open.bind(window);
+    window.open = (...args) => { const w = open(...args); opened.push(w); return w; };
+    // A press and release on a part, or from one screen point to another.
+    window.press = (title, selector, dx = 0, dy = 0) => {
+      const w = opened.findLast((w) => !w.closed && w.document.title === title);
+      const el = w.document.querySelector(selector);
+      el.setPointerCapture = () => {};
+      const send = (type, x, y, K = w.PointerEvent) =>
+        el.dispatchEvent(new K(type, { bubbles: true, cancelable: true, button: 0, pointerId: 1, screenX: x, screenY: y }));
+      send("pointerdown", 0, 0);
+      if (dx || dy) { send("pointermove", dx / 2, dy / 2); send("pointermove", dx, dy); }
+      send("pointerup", dx, dy);
+      send("click", dx, dy, w.MouseEvent);
+    };
+  </script>`,
+    ),
+  );
+  const page = await browser.open(url);
+  await waitForMessage(page, "set up");
+  const told = (title) => `sent.findLast((m) => m.op === "stackWindow" && m.title === ${JSON.stringify(title)})`;
+  await page.waitFor(told("Main"), { what: "Main's window" });
+  const count = `sent.filter((m) => m.op === "closeStackWindow").length`;
+  const shown = async () => {
+    await page.eval(`press("Main", '[data-name="Pick"]')`);
+    await page.waitFor(`opened.some((w) => !w.closed && w.document.title === "Picks" && w.document.querySelector(".xt-tear-off"))`, { what: "the menu" });
+  };
+  await shown();
+  // Below the button, with room for the strip it is torn off by.
+  assert.equal(await page.eval(`${told("Picks")}.kind`), "menu");
+  assert.equal(await page.eval(`${told("Picks")}.content`), "110,152,80,70");
+  await page.eval(`press("Picks", '[data-name="One"]')`);
+  await waitForMessage(page, "picked One");
+  await page.waitFor(`${count} === 1`, { what: "the menu to close" });
+  // A press on the button closes its menu, and doesn't open it again.
+  await shown();
+  await page.eval(`press("Main", '[data-name="Pick"]')`);
+  await page.waitFor(`${count} === 2`, { what: "the press to close the menu" });
+  await page.eval(`new Promise((done) => setTimeout(done, 400))`);
+  assert.equal(await page.eval(`opened.filter((w) => !w.closed && w.document.title === "Picks").length`), 0);
+  // Dragged by its strip, its window follows, and stays as a palette.
+  await shown();
+  await page.eval(`press("Picks", ".xt-titlebar", 200, 50)`);
+  await page.waitFor(`${told("Picks")}.kind === "palette"`, { what: "the palette" });
+  assert.equal(await page.eval(`${told("Picks")}.content`), "310,212,80,60");
+  await page.eval(`press("Picks", '[data-name="One"]')`);
+  await page.waitFor(`window.xtUi.puts.filter((p) => p === "picked One").length === 2`, { what: "the palette's choice" });
 });
 
 test("a script scrolls a field, and hears the person scroll it", { skip }, async () => {

@@ -21,3 +21,126 @@ on doMenu pItem, pMenu
     pass doMenu
   end if
 end doMenu
+
+-- ----- stacks as menus (MNU-28, MNU-29) ----------------------------------------
+-- A stack can be a menu: what is on its card are the items, so it can be
+-- brushes, line sizes, or colors as well as words. A menu button opens the
+-- stack its menuName names; `popup stack`, `pulldown stack`, and `option
+-- stack` open one from a script.
+
+-- The statements: the script waits until the menu closes, and the result is
+-- the label (or else the name) of the item chosen, or empty for none.
+on xtStackMenu pMode, pStack, pAt
+  put xtControlRect(the long id of the target) into tBy
+  if pAt is not empty then
+    -- A point on this card, as a point on the screen.
+    put the rect of this stack into tRect
+    put item 1 of pAt + item 1 of tRect & comma & item 2 of pAt + item 2 of tRect into pAt
+  end if
+  xtOpenMenu pMode, pStack, empty, pAt, tBy
+  return the result
+end xtStackMenu
+
+-- The page sends this to a menu button with a menuName as it is clicked.
+on xtOpenStackMenu
+  put the long id of the target into tButton
+  put the menuName of tButton into tName
+  put the menuMode of tButton into tMode
+  if tMode is not among the items of "popup,option" then
+    if tMode is "comboBox" then put "option" into tMode
+    else put "pulldown" into tMode
+  end if
+  if there is a stack tName then
+    put the long id of stack tName into tStack
+  else if there is a tName then
+    put the long id of tName into tStack
+  else
+    throw "There is no stack" && quote & tName & quote && "to open as the menu of" && the name of tButton
+  end if
+  xtOpenMenu tMode, tStack, tButton, empty, xtControlRect(tButton)
+end xtOpenStackMenu
+
+on xtOpenMenu pMode, pStack, pOpener, pAt, pBy
+  set the xtMenuOpener of pStack to pOpener
+  if pAt is empty and (pMode is "popup" or pBy is empty) then put the screenMouseLoc into pAt
+  set the xtMenuPlace of pStack to pMode & return & pAt & return & pBy
+  set the visible of pStack to true
+  put the defaultStack into tWas
+  if pMode is "popup" then
+    go pStack as popup
+  else if pMode is "option" then
+    go pStack as option
+  else
+    go pStack as pulldown
+  end if
+  put the result into tChoice
+  -- The script goes on in the stack it had.
+  if there is a stack tWas then set the defaultStack to tWas
+  return tChoice
+end xtOpenMenu
+
+-- A control's rect on the screen; empty for anything else.
+function xtControlRect pObj
+  if word 1 of pObj is among the items of "stack,card,background,bkgnd" then return empty
+  put pObj into tStack
+  repeat until word 1 of tStack is "stack"
+    put the long id of the owner of tStack into tStack
+  end repeat
+  put the rect of tStack into tAt
+  put the scaleFactor of tStack into tScale
+  if tScale is empty then put 1 into tScale
+  put the rect of pObj into tRect
+  return item 1 of tAt + tScale * item 1 of tRect & comma & item 2 of tAt + tScale * item 2 of tRect & comma & item 1 of tAt + tScale * item 3 of tRect & comma & item 2 of tAt + tScale * item 4 of tRect
+end xtControlRect
+
+-- The engine sends this once the stack has opened, since its opening
+-- handlers may have changed its size. A pulldown goes below its button, or
+-- above where there is no room; an option menu over the button's middle; a
+-- popup at the mouse. All stay on the screen.
+on xtPlaceMenu
+  put the long id of the target into tStack
+  put the xtMenuPlace of tStack into tPlace
+  if tPlace is empty then exit xtPlaceMenu
+  put line 1 of tPlace into tMode
+  put line 2 of tPlace into tAt
+  put line 3 of tPlace into tBy
+  put item 3 of the rect of tStack - item 1 of the rect of tStack into w
+  put item 4 of the rect of tStack - item 2 of the rect of tStack into h
+  put xtScreenArea() into tScreen
+  -- The strip it is torn off by (MNU-29), drawn above the card.
+  put 0 into tStrip
+  if the tearOff of tStack then put 10 into tStrip
+  if tAt is not empty then
+    put item 1 of tAt into x
+    put item 2 of tAt + tStrip into y
+  else if tMode is "option" then
+    put round((item 1 of tBy + item 3 of tBy - w) / 2) into x
+    put round((item 2 of tBy + item 4 of tBy - h) / 2) into y
+  else
+    put item 1 of tBy into x
+    put item 4 of tBy + 2 + tStrip into y
+    if tScreen is not empty and y + h > item 4 of tScreen and item 2 of tBy - 2 - h >= item 2 of tScreen + tStrip then put item 2 of tBy - 2 - h into y
+  end if
+  if tScreen is not empty then
+    put max(item 1 of tScreen, min(x, item 3 of tScreen - w)) into x
+    put max(item 2 of tScreen + tStrip, min(y, item 4 of tScreen - h)) into y
+  end if
+  set the rect of tStack to round(x), round(y), round(x) + w, round(y) + h
+end xtPlaceMenu
+
+-- An item was chosen from the stack that is the target's menu. As in
+-- OpenXTalk the button gets menuPick; a MetaCard button has only a mouseUp,
+-- and reads its own label, so that is sent when nothing takes menuPick.
+on xtMenuPicked pItem
+  put the long id of the target into tButton
+  if the menuMode of tButton is among the items of "option,comboBox" then set the label of tButton to pItem
+  dispatch "menuPick" to tButton with pItem
+  if it is "unhandled" then dispatch "mouseUp" to tButton with 1
+end xtMenuPicked
+
+-- The menu was dragged off by its strip (MNU-29): it stays open as a
+-- palette, and what is chosen there still goes to its button.
+on xtTearOffMenu
+  put the long id of the target into tStack
+  go tStack as palette
+end xtTearOffMenu

@@ -95,6 +95,8 @@ pub enum WindowKind {
     Palette,
     Modal,
     Backdrop,
+    /// A stack shown as a menu (MNU-28): no title bar, above the others.
+    Menu,
 }
 
 /// What the page says about one of the stacks' system windows.

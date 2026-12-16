@@ -1107,7 +1107,6 @@ fn an_option_menu_that_opens_a_stack_keeps_its_choice_and_menu_name() {
     assert_eq!(history(1), None);
     let named = |(k, v): &(String, xt_core::Value)| k == "menuname" && v.text() == "Stack Menu";
     assert!(card.children[0].props.iter().any(named));
-    assert!(stack.notes.iter().any(|n| n.contains("\"Stack Menu\"")));
     assert!(!stack.notes.iter().any(|n| n.contains("after the end")));
 }
 

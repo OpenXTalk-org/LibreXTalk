@@ -16,7 +16,12 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use objc2::rc::Retained;
-use objc2_app_kit::{NSFloatingWindowLevel, NSModalPanelWindowLevel, NSNormalWindowLevel};
+use objc2::MainThreadOnly;
+use objc2_app_kit::{
+    NSFloatingWindowLevel, NSModalPanelWindowLevel, NSNormalWindowLevel, NSPopUpMenuWindowLevel,
+};
+use objc2_app_kit::{NSWindow, NSWindowStyleMask};
+use objc2_foundation::{NSPoint, NSRect, NSSize};
 use tao::dpi::{LogicalPosition, LogicalSize};
 use tao::event_loop::EventLoopWindowTarget;
 use tao::window::{Window, WindowBuilder, WindowId};
@@ -183,7 +188,7 @@ fn put(child: &mut Child, rect: [f64; 4]) {
             since: Instant::now(),
         });
         child.content = content;
-        place(&child.window, rect);
+        place(child, rect);
     }
 }
 
@@ -276,7 +281,9 @@ fn set_limits(child: &Child) {
 fn set_kind(child: &Child) {
     let ns = child.webview.ns_window();
     let backdrop = child.kind == WindowKind::Backdrop;
-    child.window.set_decorations(!backdrop);
+    child
+        .window
+        .set_decorations(!backdrop && child.kind != WindowKind::Menu);
     set_limits(child);
     ns.setHasShadow(!backdrop);
     ns.setMovable(!backdrop);
@@ -286,6 +293,7 @@ fn set_kind(child: &Child) {
         // program is, so it never covers that program's windows.
         WindowKind::Palette => (NSFloatingWindowLevel, true),
         WindowKind::Modal => (NSModalPanelWindowLevel, true),
+        WindowKind::Menu => (NSPopUpMenuWindowLevel, true),
         // Behind every other window; hidden while another program is in
         // front if the hideBackdrop says so (BDR-2).
         WindowKind::Backdrop => (NSNormalWindowLevel - 1, child.hides),
@@ -295,16 +303,24 @@ fn set_kind(child: &Child) {
 }
 
 /// Put the window's content at `[left, top, width, height]`: the system
-/// places the whole window, with its title bar.
-fn place(window: &Window, [x, y, width, height]: [f64; 4]) {
+/// places the whole window, with its title bar. The bar's height is worked
+/// out from the window's kind, not measured: a window just made a menu
+/// (MNU-28), or a palette once torn off, still has its old frame for a
+/// moment.
+fn place(child: &Child, [x, y, width, height]: [f64; 4]) {
+    let window = &child.window;
     window.set_inner_size(LogicalSize::new(width, height));
-    let scale = window.scale_factor();
-    let (Ok(inner), Ok(outer)) = (window.inner_position(), window.outer_position()) else {
-        return;
+    let above = match child.kind {
+        WindowKind::Menu | WindowKind::Backdrop => 0.0,
+        _ => {
+            let content = NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(width, height));
+            let mtm = child.webview.ns_window().mtm();
+            let style = NSWindowStyleMask::Titled;
+            let frame = NSWindow::frameRectForContentRect_styleMask(content, style, mtm);
+            frame.size.height - height
+        }
     };
-    let left = f64::from(inner.x - outer.x) / scale;
-    let above = f64::from(inner.y - outer.y) / scale;
-    window.set_outer_position(LogicalPosition::new(x - left, y - above));
+    window.set_outer_position(LogicalPosition::new(x, y - above));
 }
 
 fn rounded(r: [f64; 4]) -> String {

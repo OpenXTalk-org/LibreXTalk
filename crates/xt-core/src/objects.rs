@@ -278,8 +278,16 @@ pub struct SetAside {
     ids: Vec<(i64, ObjId)>,
 }
 
-/// The stack modes this engine knows (WIN-2).
-pub const MODES: &[&str] = &["toplevel", "modeless", "palette", "modal"];
+/// The stack modes this engine knows (WIN-2); the last three show a stack
+/// as a menu (MNU-28).
+pub const MODES: &[&str] = &[
+    "toplevel", "modeless", "palette", "modal", "pulldown", "popup", "option",
+];
+
+/// Is a stack in this mode shown as a menu (MNU-28)?
+pub fn is_menu_mode(mode: &str) -> bool {
+    matches!(mode, "pulldown" | "popup" | "option")
+}
 
 // ----- kinds and prototypes -------------------------------------------------
 
@@ -2566,7 +2574,7 @@ impl World {
         self.open
             .iter()
             .copied()
-            .find(|&s| self.mode_of(s) != "palette")
+            .find(|&s| self.mode_of(s) != "palette" && !is_menu_mode(self.mode_of(s)))
             .or_else(|| self.open.first().copied())
     }
 

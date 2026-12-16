@@ -2910,3 +2910,191 @@ put the long id of button \"Browse\" of card 1 of stack \"Tools\"",
         .unwrap();
     assert_eq!(host.0.out.last().map(String::as_str), Some("Desk"));
 }
+
+// ----- stacks as menus (MNU-28, MNU-29) ----------------------------------------
+
+/// A picker of brushes, and a button that opens it as its menu.
+const STACK_MENU: &str = r#"
+create stack "Brushes"
+set the rect of this stack to 0, 0, 90, 60
+create button "Round"
+set the label of button "Round" to "Round Brush"
+create button "Square"
+set the script of button "Square" to "on mouseUp; put the short name of me && the short name of this stack; end mouseUp"
+create field "Size"
+close stack "Brushes"
+create stack "Main"
+set the rect of this stack to 200, 200, 500, 400
+create button "Brush"
+set the rect of button "Brush" to 10, 20, 110, 40
+set the style of button "Brush" to "menu"
+set the menuName of button "Brush" to "Brushes"
+set the script of button "Brush" to "on menuPick pItem; put picked && pItem; end menuPick"
+"#;
+
+struct Menus {
+    interp: Interpreter,
+    host: OnScreen,
+}
+
+impl Menus {
+    fn new(more: &str) -> Self {
+        let mut menus = Menus {
+            interp: Interpreter::new(),
+            host: OnScreen::default(),
+        };
+        menus.script(&format!("{STACK_MENU}{more}"));
+        menus
+    }
+    fn script(&mut self, script: &str) -> Vec<String> {
+        self.interp.run_source(script, &mut self.host).unwrap();
+        self.shown()
+    }
+    /// What was put since last asked.
+    fn shown(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.host.0 .0.out)
+    }
+    /// An object's reference. Ask before a menu opens: a script waits then.
+    fn id(&mut self, object: &str) -> String {
+        let long = self.script(&format!("put the long id of {object}"));
+        let world = &self.interp.world;
+        world
+            .ref_string(world.lookup_ref(&long[0]).unwrap())
+            .unwrap()
+    }
+    /// A message to an object, as the page sends one.
+    fn send(&mut self, at: &str, message: &str) -> Status {
+        self.interp.send_event(at, message).unwrap();
+        self.interp.run(&mut self.host).unwrap()
+    }
+}
+
+#[test]
+fn a_menu_buttons_stack_opens_as_its_menu_and_reports_the_choice() {
+    let mut m = Menus::new("");
+    let brush = m.id("button \"Brush\" of stack \"Main\"");
+    let round = m.id("button \"Round\" of stack \"Brushes\"");
+    let square = m.id("button \"Square\" of stack \"Brushes\"");
+    let field = m.id("field \"Size\" of stack \"Brushes\"");
+    // It opens below the button, with no frame, and isn't the topStack.
+    assert_eq!(m.send(&brush, "xtOpenStackMenu"), Status::Waiting);
+    let view = crate::json::to_json(
+        &m.interp.view().unwrap(),
+        crate::json::Layout::Minified,
+        None,
+    );
+    assert!(view.contains("\"mode\":\"pulldown\""), "{view}");
+    assert!(view.contains("\"rect\":\"210,242,300,302\""), "{view}");
+    // A click in a field is for the field.
+    m.send(&field, "mouseUp");
+    assert!(m.interp.is_waiting_for_modal());
+    // A choice closes it; its button gets the item's label.
+    assert_eq!(m.send(&round, "mouseUp"), Status::Finished);
+    assert_eq!(m.shown(), ["picked Round Brush"]);
+    assert_eq!(
+        m.script("put the mode of stack \"Brushes\" && (\"Brushes\" is among the lines of the openStacks) && the short name of the topStack"),
+        ["toplevel false Main"]
+    );
+    // An item's own script runs first, in the stack being worked on.
+    m.send(&brush, "xtOpenStackMenu");
+    m.send(&square, "mouseUp");
+    assert_eq!(m.shown(), ["Square Main", "picked Square"]);
+}
+
+#[test]
+fn an_option_menu_shows_the_choice_and_a_metacard_button_gets_mouse_up() {
+    let mut m = Menus::new(
+        "set the menuMode of button \"Brush\" to \"option\"
+set the script of button \"Brush\" to \"on mouseUp; put now && the label of me; end mouseUp\"",
+    );
+    let brush = m.id("button \"Brush\"");
+    let round = m.id("button \"Round\" of stack \"Brushes\"");
+    m.send(&brush, "xtOpenStackMenu");
+    m.send(&round, "mouseUp");
+    assert_eq!(m.shown(), ["now Round Brush"]);
+    // Its middle was over the button's.
+    assert_eq!(m.script("put the loc of stack \"Brushes\""), ["260,230"]);
+}
+
+#[test]
+fn closing_a_stack_menu_chooses_nothing() {
+    let mut m = Menus::new("");
+    let brush = m.id("button \"Brush\"");
+    let brushes = m.id("stack \"Brushes\"");
+    m.send(&brush, "xtOpenStackMenu");
+    m.interp.close_stack(&brushes).unwrap();
+    assert_eq!(m.interp.run(&mut m.host).unwrap(), Status::Finished);
+    assert!(m.shown().is_empty());
+}
+
+#[test]
+fn popup_stack_waits_and_gives_the_choice_in_the_result() {
+    // At a point of the card, moved to stay on the screen.
+    let mut m = Menus::new("");
+    let round = m.id("button \"Round\" of stack \"Brushes\"");
+    let brushes = m.id("stack \"Brushes\"");
+    let ask = "popup stack \"Brushes\" at 900, 30\nput the result & \",\" & the rect of stack \"Brushes\"";
+    m.interp.load(ask).unwrap();
+    assert_eq!(m.interp.run(&mut m.host).unwrap(), Status::Waiting);
+    assert_eq!(m.send(&round, "mouseUp"), Status::Finished);
+    assert_eq!(m.shown(), ["Round Brush,934,230,1024,290"]);
+    m.interp.load(ask).unwrap();
+    m.interp.run(&mut m.host).unwrap();
+    m.interp.close_stack(&brushes).unwrap();
+    m.interp.run(&mut m.host).unwrap();
+    assert_eq!(m.shown(), [",934,230,1024,290"]);
+    // Handlers with these names still work.
+    assert_eq!(m.script("on popup x\nput x\nend popup\npopup 3"), ["3"]);
+}
+
+#[test]
+fn a_menu_stack_may_change_its_size_as_it_opens() {
+    // As MetaCard's stack menu does, with an item for each open stack.
+    let mut m = Menus::new(
+        "set the rect of stack \"Main\" to 200, 500, 500, 690
+set the script of stack \"Brushes\" to \"on preOpenStack; set the height of this stack to 200; end preOpenStack\"",
+    );
+    let brush = m.id("button \"Brush\"");
+    let round = m.id("button \"Round\" of stack \"Brushes\"");
+    m.send(&brush, "xtOpenStackMenu");
+    m.send(&round, "mouseUp");
+    m.shown();
+    // No room below the button, so above it.
+    assert_eq!(
+        m.script("put the rect of stack \"Brushes\""),
+        ["210,318,300,518"]
+    );
+}
+
+#[test]
+fn a_menu_torn_off_is_a_palette_that_still_reports_to_its_button() {
+    let mut m = Menus::new("set the tearOff of stack \"Brushes\" to true");
+    let brush = m.id("button \"Brush\"");
+    let round = m.id("button \"Round\" of stack \"Brushes\"");
+    let brushes = m.id("stack \"Brushes\"");
+    m.send(&brush, "xtOpenStackMenu");
+    let view = crate::json::to_json(
+        &m.interp.view().unwrap(),
+        crate::json::Layout::Minified,
+        None,
+    );
+    assert!(view.contains("\"tearOff\":"), "{view}");
+    assert_eq!(m.send(&brushes, "xtTearOffMenu"), Status::Finished);
+    for _ in 0..2 {
+        m.send(&round, "mouseUp");
+        assert_eq!(m.shown(), ["picked Round Brush"]);
+    }
+    assert_eq!(
+        m.script("put the mode of stack \"Brushes\" && the short name of the topStack"),
+        ["palette Main"]
+    );
+}
+
+#[test]
+fn a_menu_name_with_no_stack_says_so() {
+    let mut m = Menus::new("set the menuName of button \"Brush\" to \"Nowhere\"");
+    let brush = m.id("button \"Brush\"");
+    m.interp.send_event(&brush, "xtOpenStackMenu").unwrap();
+    let e = m.interp.run(&mut m.host).unwrap_err();
+    assert!(e.message.contains("\"Nowhere\""), "{}", e.message);
+}

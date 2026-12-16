@@ -24,6 +24,14 @@ Menu messages are kept per item in the button's `menuMessages` custom property, 
 **Duplicate (MNU-25, maintainer, 2026-12-13):** Edit > Duplicate, Command-D (Control-D elsewhere), clones each selected object while the Pointer tool is chosen; it does nothing to text.
 **Duplicating the card (MNU-26, maintainer, 2026-12-13):** with nothing selected, Duplicate asks "Duplicate this card?" and clones the topStack's current card; if the stack's `cantModify` is true it does nothing and doesn't ask.
 **Menus stay in the window (MNU-27, 2026-12-17):** a menu with no room below its button opens above it; any other moves as far as it must, and one taller than the window scrolls. A menu button redrawn between the press and the release (leaving a field can do that) still opens.
+**Stacks as menus (MNU-28, maintainer, 2026-12-16):** for pickers of brushes, line sizes, and colors, as in MetaCard and OpenXTalk.
+  A menu button whose `menuName` names a stack opens it by its `menuMode`: below the button, over it (`option`), or at the mouse (`popup`); `popup stack`, `pulldown stack`, and `option stack`, with `at <point>`, do so from a script, which waits and gets the choice in `the result`.
+  A click on a button, image, or graphic there chooses it: the menu closes, the item gets `mouseUp`, and the opening button `menuPick` with the item's label or name, or `mouseUp` if nothing handles `menuPick` (MetaCard's way); an `option` button shows the choice.
+  Fields, scrollbars, and buttons with menus of their own are used in place; Escape or a press elsewhere closes it, choosing nothing.
+  Such a stack has no frame and is never the topStack; in the Mac app it has a borderless window.
+  The placing and the choice are library handlers (`menus.xt`: `xtOpenMenu`, `xtPlaceMenu`, `xtMenuPicked`), each called once; nothing polls.
+**Tearing a menu off (MNU-29, maintainer, 2026-12-16):** HyperCard's Tools menu did this; a stack whose `tearOff` is true has a strip at its top, and dragged by it stays open as a palette, whose items still report to the button.
+  The menus of the system's own menu bar can't be torn off: macOS no longer offers it.
   In the Mac app the items named Cut, Copy, Paste, Clear (or Delete), and Select All in a stack's Edit menu are AppKit's own (muda's predefined items): the system does them in whatever has the keyboard focus, a field in any window included, with the standard keys, and the stack doesn't hear them; the app's own fallback Edit menu has them too.
   In a web page, and the one-window IDE, the Menubar stack calls `xtEditMenu` (ide.xt): with the Pointer tool they act on the selected objects, Select All taking the visible controls on the card the topStack shows (maintainer, 2026-12-12); otherwise on the selected text.
   Deselect All is `select empty`.

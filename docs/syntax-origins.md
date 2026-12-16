@@ -58,7 +58,11 @@ From `the properties` of a new control of each kind in OXT-Beyond, less what lib
 | `autoTab` | HC 2.x; LC, OXT | Return on the last line goes to the next field | built | FLP-3 |
 | `textDirection` | LC, OXT | Which way text runs | built | FLP-4 |
 | `dontSearch` | HC 2.x; LC, OXT | `find` leaves the field out | built (fields; cards and groups planned) | FLP-5 |
-| `menuName` | MC, LC, OXT | A button's menu is a stack, opened as the menu: brushes, line sizes, colors | planned; kept on import | FN-6 |
+| `menuName` | MC, LC, OXT | A button's menu is a stack, opened as the menu: brushes, line sizes, colors | built | MNU-28 |
+| `popup stack`, `pulldown stack`, `option stack` | MC, LC, OXT | Opens a stack as a menu; `at` a point, and the choice in `the result`, are libreXTalk's | built | MNU-28 |
+| `cascade stack`, `the menuButton` | MC, LC, OXT | Opens a stack as a submenu; the button whose menu is open | planned | |
+| `popup button` | LC, OXT | Opens a button's text menu from a script | planned | |
+| `tearOff` | libreXTalk, after HyperCard's tear-off Tools menu | A stack's menu can be dragged off to stay as a palette | built | MNU-29 |
 | `labelWidth`, `titleWidth`, `menuMouseButton`, `showHilite`, `hiliteBorder`, `hiliteFill` | MC, LC, OXT | More of a button's look and menus | planned | |
 | `firstIndent`, `cursorMovement`, `threeDHilite`, `autoTab` in a scrolling field | LC, OXT | More of a field's text | planned | |
 | `radioBehavior`, `hilitedButton`, `tabGroupBehavior`, `clipsToRect`, `boundingRect`, `unboundedHScroll`, `unboundedVScroll` | LC, OXT | Groups | planned | |
