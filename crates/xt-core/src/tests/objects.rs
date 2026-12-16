@@ -3326,3 +3326,57 @@ choose browse tool
     assert_eq!(out[5], "id\t(mixed)");
     assert_eq!(out[6], "0");
 }
+
+// ----- standard properties not built yet warn (WRN-2, FN-5) -------------------
+
+#[test]
+fn setting_an_unbuilt_standard_property_warns_once_and_still_sets_it() {
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    interp
+        .run_source(
+            "create image \"Car\"\nset the currentFrame of image \"Car\" to 2\nset the currentFrame of image \"Car\" to 3\nput the currentFrame of image \"Car\"\nset the myOwnThing of image \"Car\" to 1",
+            &mut host,
+        )
+        .unwrap();
+    assert_eq!(host.out, ["3"]);
+    let about: Vec<&String> = host
+        .warnings
+        .iter()
+        .filter(|w| w.contains("libreXTalk hasn't built"))
+        .collect();
+    assert_eq!(about.len(), 1, "{:?}", host.warnings);
+    assert!(
+        about[0].to_lowercase().contains("currentframe"),
+        "{}",
+        about[0]
+    );
+}
+
+#[test]
+fn nothing_on_the_unbuilt_list_is_built() {
+    // WRN-2: when a property is built, it comes off the list.
+    use crate::ast::ObjKind;
+    let mut interp = Interpreter::new();
+    let w = &mut interp.world;
+    let stack = w.create_stack("S");
+    let card = w.first_card(stack).unwrap();
+    let mut ids = vec![stack, card];
+    for k in [
+        ObjKind::Button,
+        ObjKind::Field,
+        ObjKind::Graphic,
+        ObjKind::Image,
+        ObjKind::Scrollbar,
+        ObjKind::Group,
+        ObjKind::Part,
+    ] {
+        ids.push(w.create(k, "x", Some(card)));
+    }
+    let built: Vec<&str> = crate::interp::UNBUILT_PROPERTIES
+        .lines()
+        .filter(|l| !l.is_empty() && !l.starts_with('#'))
+        .filter(|name| ids.iter().any(|&id| !w.is_custom_prop(id, name)))
+        .collect();
+    assert!(built.is_empty(), "built now, take off the list: {built:?}");
+}
