@@ -1480,9 +1480,55 @@ put "set up"`);
   await page.waitFor(`${shows("on x -- 😀 cat\nput bird\nput dog\nend x")} && ${selected} === "cat"`, { what: "one replaced" });
   await page.click('[data-name="Replace All"]');
   await page.waitFor(shows("on x -- 😀 bird\nput bird\nput dog\nend x"), { what: "all replaced" });
-  // Undo takes it back, though a script did it.
-  await page.eval(`${field}.focus(); document.execCommand("undo")`);
-  await page.waitFor(shows("on x -- 😀 cat\nput bird\nput dog\nend x"), { what: "the undo" });
+  // Each is taken back by itself, though a script did it and the clicks drew
+  // the window again; and made again.
+  await page.eval(`${field}.focus()`);
+  await page.key("z", { ctrl: true });
+  await page.waitFor(shows("on x -- 😀 cat\nput bird\nput dog\nend x"), { what: "the first undo" });
+  await page.key("z", { ctrl: true });
+  await page.waitFor(shows("on x -- 😀 cat\nput cat\nput dog\nend x"), { what: "the second undo" });
+  await page.key("z", { ctrl: true, shift: true });
+  await page.waitFor(shows("on x -- 😀 cat\nput bird\nput dog\nend x"), { what: "the redo" });
+});
+
+test("undo in a text field goes by words, and outlasts a redraw but not a script's change", { skip }, async () => {
+  // KEY-12
+  const page = await pageWith(`create field "Note"
+set the rect of field "Note" to 10, 10, 210, 60
+create button "Hi"
+set the rect of button "Hi" to 10, 80, 110, 104
+set the script of button "Hi" to "on mouseUp; set the label of me to the ticks; end mouseUp"
+create button "Set"
+set the rect of button "Set" to 120, 80, 220, 104
+set the script of button "Set" to "on mouseUp; put 1 into field 1; end mouseUp"
+hide message box
+put "set up"`);
+  await waitForMessage(page, "set up");
+  const value = `document.querySelector('[data-name="Note"]').value`;
+  const is = (text) => page.waitFor(`${value} === ${JSON.stringify(text)}`, { what: JSON.stringify(text) });
+  const undo = (held = {}) => page.key("z", { ctrl: true, ...held });
+  await page.click('[data-name="Note"]');
+  await page.press("hello good world");
+  await page.eval(`window.kept = document.querySelector('[data-name="Note"]')`);
+  await page.click('[data-name="Hi"]');
+  await page.waitFor(`document.querySelector('[data-name="Note"]') !== window.kept`, { what: "the redraw" });
+  await page.eval(`document.querySelector('[data-name="Note"]').focus()`);
+  await undo();
+  await is("hello good ");
+  await undo();
+  await is("hello ");
+  await undo({ shift: true });
+  await is("hello good ");
+  // Typing after an undo: there is nothing to redo.
+  await page.press("bye");
+  await undo({ shift: true });
+  await is("hello good bye");
+  // The engine has the text too, and a script's text is a fresh start.
+  await page.click('[data-name="Set"]');
+  await is("1");
+  await page.eval(`document.querySelector('[data-name="Note"]').focus()`);
+  await undo();
+  await is("1");
 });
 
 test("a right click while editing selects the object and opens its menu", { skip }, async () => {

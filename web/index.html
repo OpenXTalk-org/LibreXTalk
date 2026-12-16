@@ -359,6 +359,8 @@ globalThis.xtChangeText = (ref, ...coded) => {
   screen.changeText(ref, ...coded.map(plain));
   return "changed";
 };
+/** Edit > Undo and Redo in the Script Editor (KEY-12). */
+globalThis.xtUndoText = (ref, redo) => screen.undoText(ref, redo);
 /** What the IDE keeps between visits under a name (IDE-7, IDE-8), in base
  * 64 as its xtPageKept sends it; given some, it keeps it first. */
 globalThis.xtKept = (name, coded) => {

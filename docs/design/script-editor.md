@@ -5,7 +5,6 @@ Built: the editor (IDE-6), the font and size of scripts (IDE-7), their colors wi
 ## Next steps, in order
 
 1. Tab puts the indentation right; the selected word looked up in the dictionary.
-2. Undo that lasts: a click on a button redraws the window, and the script's field forgets what was typed before it.
 
 ## From MetaCard's script editor
 

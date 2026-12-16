@@ -36,8 +36,13 @@ on menuPick pItem
       if pItem contains "Allow Shell Commands" then get xtAllowShell(not (xtAllowShell() is "true"))
       break
     case "Edit"
-      if pItem is "Undo" then undo
-      if pItem is "Redo" then redo
+      -- Of the script, with the Script Editor in front (KEY-12).
+      if pItem is "Undo" or pItem is "Redo" then
+        if not xtEditorUndo(pItem is "Redo") then
+          if pItem is "Undo" then undo
+          else redo
+        end if
+      end if
       -- MNU-24: in the Mac app the system does Cut, Copy, Paste, Clear,
       -- and Select All itself, in whatever has the focus; in a web page
       -- these do them, on what is selected: text, or objects while editing.

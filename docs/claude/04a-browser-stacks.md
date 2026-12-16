@@ -243,6 +243,8 @@ In the page, `files()` of a folder under `/preferences` or `/support` now lists 
 **Find and Replace, Go to Line (IDE-13, 2026-12-16):** the Edit menu's items, on the front Script Editor, with a bar above the script.
   The page puts changes in as typing is (`changeText` in `backend.mjs`), so Undo takes them back.
 **The IDE's windows can't be edited by hand (IDE-14, maintainer, 2026-12-16):** each is made with `cantModify` true, so with any tool its controls are used, not selected or moved, and the Edit menu leaves objects selected in another stack alone while one is in front.
+**Undo in text fields (KEY-12, 2026-12-16):** the page keeps each field's changes itself (`textUndo` in `backend.mjs`), since Chrome forgets a field's own when it is drawn again or moved (tried 2026-12-16).
+  A word typed is one step, up to 500 are kept, and a text a script sets starts afresh; the Edit menu's Undo and Redo do it in the Script Editor when it is in front.
 `completion.rs` finds them and runs nothing: snippets, the script's words (nearest first), the words of the field's `xtCompletionText`, then the language's from `completion-words.txt`, which a test keeps the same as the dictionary (DIC-5: `XT_UPDATE=1 cargo test -p xt-core --test dictionary completion` writes it).
 Tab takes the one marked; Return only after an arrow key, so it never replaces a word by surprise; nothing is offered in comments, strings, or a snippet's stops.
 Snippets are plain text (`the xtSnippets`; the standard ones are `snippets.txt`, each tested to compile); a person's own are in `Snippets.txt` in the support folder and take the place of standard ones with the same name.
