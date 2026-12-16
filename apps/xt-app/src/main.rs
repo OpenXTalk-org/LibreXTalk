@@ -10,6 +10,9 @@
 //! toolkit backend (roadmap D).
 //!
 //! Only the `toolkit` folder knows which GUI toolkit this is (TLK-1).
+// W-2: on Windows a release build is a windowed program, so no console
+// window opens with it; a debug build keeps its console for XT_APP_DEBUG.
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 mod app;
 mod files;
@@ -70,6 +73,9 @@ fn main() {
     });
     if let Err(e) = started {
         eprintln!("xt-app: {e}");
+        // W-2: a windowed program has no console to read, so say it in a
+        // dialog too (a standalone's person never sees standard error).
+        toolkit::fatal(&format!("This program can't start: {e}"));
         std::process::exit(1);
     }
 }
