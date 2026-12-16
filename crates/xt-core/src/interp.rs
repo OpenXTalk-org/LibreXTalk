@@ -1217,6 +1217,9 @@ pub struct Interpreter {
     /// What was chosen from a stack shown as a menu (MNU-28), until the
     /// script that opened it goes on.
     menu_choice: Option<(ObjId, String)>,
+    /// `the menuButton` (MNU-31): the name of the button that opened the
+    /// last stack menu.
+    menu_button: String,
     /// Who wants to hear of which changes (PUB-1).
     topics: topics::Topics,
     /// Goes up with each script set, for the topic `scripts`.
@@ -1424,6 +1427,7 @@ impl Interpreter {
             script_text_font: "Menlo".to_string(),
             script_text_size: "12".to_string(),
             menu_choice: None,
+            menu_button: String::new(),
             topics: topics::Topics::default(),
             script_count: 0,
             passed_kept: None,
@@ -2149,6 +2153,7 @@ impl Interpreter {
                     self.push(codes.join(","));
                 }
                 // The pointer on the screen, and what is under it (EVT-4).
+                "menubutton" | "menuobject" => self.push(self.menu_button.clone()),
                 "screenmouseloc" => self.push(format!(
                     "{},{}",
                     self.screen_mouse_loc.0, self.screen_mouse_loc.1
@@ -2942,6 +2947,10 @@ impl Interpreter {
                         XtError::new("Only a stack (or one of its cards) can have a mode")
                     })?;
                 self.world.set_mode(stack, &mode);
+                // Known before the menu's own opening messages run (MNU-31).
+                if crate::objects::is_menu_mode(&mode) {
+                    self.menu_button = self.world.get_prop(stack, "xtmenubutton")?;
+                }
                 self.push(text);
             }
             Op::WaitModal => {

@@ -32,6 +32,7 @@ Menu messages are kept per item in the button's `menuMessages` custom property, 
   The placing and the choice are library handlers (`menus.xt`: `xtOpenMenu`, `xtPlaceMenu`, `xtMenuPicked`), each called once; nothing polls.
 **Tearing a menu off (MNU-29, maintainer, 2026-12-16):** HyperCard's Tools menu did this; a stack whose `tearOff` is true has a strip at its top, and dragged by it stays open as a palette, whose items still report to the button.
   The menus of the system's own menu bar can't be torn off: macOS no longer offers it.
+**Which button opened it (MNU-31, maintainer, 2026-12-16):** `the menuButton` (`the menuObject`) is the name of the button that opened the last stack menu, set before that menu's opening messages.
 **Sliders (SLD-1, SLD-2, maintainer, 2026-12-16):** drawn as today's systems draw theirs, a thin track filled to a round thumb, in the accent color (the theme's focusColor) unless the slider sets a `hiliteColor`.
   Dragging sends `scrollbarDrag` with the value as it moves, one at a time, only if something hears it; the page follows the pointer itself, so a redraw during the drag doesn't end it.
   In the Mac app the items named Cut, Copy, Paste, Clear (or Delete), and Select All in a stack's Edit menu are AppKit's own (muda's predefined items): the system does them in whatever has the keyboard focus, a field in any window included, with the standard keys, and the stack doesn't hear them; the app's own fallback Edit menu has them too.
