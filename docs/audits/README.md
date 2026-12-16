@@ -11,8 +11,8 @@ Outside reviews of libreXTalk, kept as they were sent, with what became of each 
 | W-1 | High | Windows app: the page is over WebView2's 2 MB string limit, so it can't start | fixed 2026-12-16: the page is served from the app's own address (`xtapp://`); started on macOS by hand, on Windows in CI |
 | W-2 | Low | Windows app opens a console window | fixed 2026-12-16: a windowed program in release builds; a start failure shows a dialog |
 | S-1 | High | Shell off is no real gate while files and sockets are open; one file turns the app's shell setting on | open |
-| S-2 | Medium | `..` escapes a granted folder at restricted levels | open |
-| S-3 | Medium | `save stack ... as` and `open stack` skip the file check | open |
+| S-2 | Medium | `..` escapes a granted folder at restricted levels | fixed 2026-12-16 (URL-7): paths compared with `..` resolved; links on disk are left to the hosts, which do the I/O |
+| S-3 | Medium | `save stack ... as` and `open stack` skip the file check | fixed 2026-12-16 (URL-8) |
 | S-4 | Medium | Stack JavaScript in the app can take the bridge key | open |
 | S-5 | Medium | Web IDE: every stack shares one origin and its storage | open |
 | S-6 to S-9 | Low | Sockets on every interface; temporary sound file; unkeyed messages; `javascript:` links | open |

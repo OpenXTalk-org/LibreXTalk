@@ -1120,6 +1120,50 @@ fn a_chosen_folder_opens_the_files_in_it() {
 }
 
 #[test]
+fn dot_dot_does_not_leave_a_chosen_folder() {
+    // S-2 (audit 2026-12-13), URL-7: the paths are compared with `..` worked out.
+    let mut disk = Disk {
+        ceiling: 5,
+        ..Disk::default()
+    };
+    disk.files.insert("/tmp/t/secret.txt".into(), b"x".to_vec());
+    disk.chosen = Some("/tmp/t/ok".into());
+    for script in [
+        "answer folder \"Where?\"\nput url (\"file:\" & it & \"/../secret.txt\")",
+        "answer folder \"Where?\"\nput \"pwned\" into url (\"file:\" & it & \"/../../t/written.txt\")",
+        "answer folder \"Where?\"\nput url (\"file:\" & it & \"\\..\\secret.txt\")",
+    ] {
+        let err = run_disk(&mut disk, script).unwrap_err();
+        assert!(err.message.contains("level 6"), "{script}: {}", err.message);
+    }
+    // Inside the folder, `.` and `..` that stay in it are fine (the test's
+    // disk keeps paths as written, so it is read back the same way).
+    run_disk(
+        &mut disk,
+        "answer folder \"Where?\"\nput \"in\" into url (\"file:\" & it & \"/a/../b/./c.txt\")\nput url (\"file:\" & it & \"/a/../b/./c.txt\")",
+    )
+    .unwrap();
+    assert_eq!(disk.out.last().map(String::as_str), Some("in"));
+}
+
+#[test]
+fn saving_a_stack_to_a_new_file_and_opening_one_need_level_6() {
+    // S-3 (audit 2026-12-13), URL-8: `save stack ... as` and `open stack` once
+    // skipped the file check, so a restricted stack could overwrite others.
+    let mut disk = Disk {
+        ceiling: 5,
+        ..Disk::default()
+    };
+    for script in [
+        "create stack \"zz\"\nsave stack \"zz\" as \"/tmp/t/zz.xtstack.html\"",
+        "open stack \"/tmp/t/other.xtstack.html\"",
+    ] {
+        let err = run_disk(&mut disk, script).unwrap_err();
+        assert!(err.message.contains("level 6"), "{script}: {}", err.message);
+    }
+}
+
+#[test]
 fn url_needs_a_known_kind_and_a_variable_named_url_still_works() {
     let err = run_err("put url \"ftp://x\"");
     assert!(err.message.contains("isn't a url"), "{}", err.message);
