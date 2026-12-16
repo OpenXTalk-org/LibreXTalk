@@ -236,6 +236,7 @@ export class Screen {
     document.addEventListener("keydown", (e) => this.#keyOutsideFields(e));
     document.addEventListener("keyup", (e) => this.#keyUpOutsideFields(e));
     document.addEventListener("keydown", (e) => this.#menuShortcut(e));
+    this.#menusFollowFocus(document);
   }
 
   /** Start with the engine's WebAssembly bytes. */
@@ -332,6 +333,21 @@ export class Screen {
     if (ms != null) this.timer = after(Math.max(0, ms), () => this.enqueue(() => this.host.tick()));
   }
 
+  /** The system's menus for the last view, and for what has the keyboard
+   *  (MNU-34). */
+  #showSystemMenus() {
+    if (!this.native || !this.menuView) return;
+    const typing = this.#documents().some((doc) => doc.hasFocus() && isTextField(doc.activeElement));
+    this.native.showMenus(this.menuView, this.nativeStack, this.#usingSystemWindows() && this.developing, typing);
+  }
+
+  /** Whether the keyboard goes to a field changes with the focus, in any
+   *  window. */
+  #menusFollowFocus(doc) {
+    for (const name of ["focusin", "focusout"]) doc.addEventListener(name, () => setTimeout(() => this.#showSystemMenus()));
+    doc.defaultView?.addEventListener("focus", () => setTimeout(() => this.#showSystemMenus()));
+  }
+
   /**
    * Draw the screen if the view changed. `waiting`: a script is in the
    * middle of a wait, so a locked screen (SCR-1) stays as it is.
@@ -342,7 +358,8 @@ export class Screen {
     try {
       const full = this.host.view();
       if (waiting && (full.lockScreen === true || full.lockScreen === "true")) return;
-      this.native?.showMenus(full, this.nativeStack, this.#usingSystemWindows() && this.developing);
+      this.menuView = full;
+      this.#showSystemMenus();
       // The page's own screen isn't needed while every stack has a system
       // window (the development page hides it), and a standalone shows
       // nothing until its stack is open.
@@ -779,6 +796,7 @@ export class Screen {
     doc.addEventListener("keydown", (e) => this.#keyOutsideFields(e));
     doc.addEventListener("keyup", (e) => this.#keyUpOutsideFields(e));
     doc.addEventListener("keydown", (e) => this.#menuShortcut(e));
+    this.#menusFollowFocus(doc);
     // No web view menu (Reload, Inspect) over a stack (STA-24).
     doc.addEventListener("contextmenu", noWebMenu);
     this.systemWindows.set(ref, sys);
@@ -1447,3 +1465,9 @@ export function withoutNativeFrame(view, ref, menus = false) {
   return { ...view, windows };
 }
 
+/** Can a person type here: a field, the cell of a table, a dialog's box. */
+function isTextField(el) {
+  if (!el) return false;
+  if (el.isContentEditable || el.tagName === "TEXTAREA") return true;
+  return el.tagName === "INPUT" && !["button", "checkbox", "radio", "range", "color", "file"].includes(el.type);
+}

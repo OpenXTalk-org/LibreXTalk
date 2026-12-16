@@ -220,9 +220,9 @@ export class NativeApp {
   }
 
   /** Show the menus for this view, if they changed. */
-  showMenus(view, home, developing = false) {
+  showMenus(view, home, developing = false, typing = false) {
     if (!this.menus) return;
-    const menus = systemMenus(view, home, developing);
+    const menus = systemMenus(view, home, developing, typing);
     const text = JSON.stringify(menus);
     if (text === this.#shown) return;
     this.#shown = text;
@@ -237,8 +237,18 @@ export class NativeApp {
  * the development environment's menus (its defaultMenubar) stay, whatever
  * stack is in front, and a stack's own menus are drawn in its window, as
  * OpenXTalk's IDE does with `the editMenus` (STA-18).
+ *
+ * While objects are edited, and nobody is `typing` in a field, the Edit
+ * menu is marked `objects`: its Copy, Paste, and so on are the menu's own,
+ * since the system's act only on text (MNU-34).
  */
-export function systemMenus(view, home, developing = false) {
+export function systemMenus(view, home, developing = false, typing = false) {
+  const menus = menusShown(view, home, developing);
+  const editing = Object.values(view?.windows ?? {}).some((w) => String(w.editing) === "true");
+  return editing && !typing ? menus.map((m) => (m.title === "Edit" ? { ...m, objects: true } : m)) : menus;
+}
+
+function menusShown(view, home, developing) {
   const windows = describeWindows(view).filter((w) => !w.iconic);
   const front = windows.find((w) => w.top);
   const fallback = describeMenus(view?.menubar);

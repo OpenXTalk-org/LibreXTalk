@@ -39,6 +39,8 @@ Menu messages are kept per item in the button's `menuMessages` custom property, 
   `muda` opens a menu only through an `unsafe` call, so the menu is made in a menu bar, taken out with AppKit's safe calls, and the old bar put back.
   So do the menus of menu buttons and of a menubar drawn in a window (maintainer, 2026-12-16); `menuLines` (BTN-13) has no part in them, as they may be as long as the screen.
   Elsewhere the page still draws them, scrolling within the window (MNU-27).
+**Edit for objects in the Mac app (MNU-34, maintainer, 2026-12-16):** AppKit's own Copy, Paste, and so on act only on text, so in the app with a window for each stack they did nothing to objects.
+While a window is being edited and no field has the keyboard, the page marks the Edit menu `objects`, and the app makes those items the menu's own (`xtEditMenu`); it follows the tool and the focus.
 **Scroll arrows (MNU-33, maintainer, 2026-12-16):** a drawn menu with more items than it shows has an arrow at the edge there are more past, which scrolls it while the mouse is on it; its scroll bar is hidden, and the keys keep the chosen item clear of the arrows.
 **Sliders (SLD-1, SLD-2, maintainer, 2026-12-16):** drawn as today's systems draw theirs, a thin track filled to a round thumb, in the accent color (the theme's focusColor) unless the slider sets a `hiliteColor`.
   Dragging sends `scrollbarDrag` with the value as it moves, one at a time, only if something hears it; the page follows the pointer itself, so a redraw during the drag doesn't end it.

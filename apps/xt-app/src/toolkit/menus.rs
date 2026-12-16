@@ -129,7 +129,7 @@ fn build(menus: &[Menu]) -> muda::Result<muda::Menu> {
         fill(
             &submenu,
             &menu.items,
-            plain(&menu.title).eq_ignore_ascii_case("Edit"),
+            plain(&menu.title).eq_ignore_ascii_case("Edit") && !menu.objects,
         )?;
         bar.append(&submenu)?;
     }
