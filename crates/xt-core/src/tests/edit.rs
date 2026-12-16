@@ -1611,3 +1611,79 @@ put the cantModify of stack \"Script Editor\" && the cantModify of stack \"My Sn
     // Only the stack being made is in edit mode.
     assert_eq!(view.matches("\"editing\":").count(), 1, "{view}");
 }
+
+/// A script as `xtIndentScript` leaves it, from one with no indentation.
+fn indented(script: &str) -> String {
+    let flat: Vec<&str> = script.lines().map(str::trim_start).collect();
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    host.disk.insert("s.txt".into(), flat.join("\n"));
+    interp
+        .run_source(
+            "put url \"file:s.txt\" into t\nput xtIndentScript(t, 0)",
+            &mut host,
+        )
+        .unwrap();
+    host.out.remove(0)
+}
+
+#[test]
+fn tab_puts_each_kind_of_block_s_indentation_right() {
+    // IDE-15. Each is as it should be; its indentation is taken away first.
+    for script in [
+        "on mouseUp\n  if a then\n    beep\n  else if b then\n    beep 2\n  else\n    beep 3\n  end if\nend mouseUp\n\nfunction f x\n  return x\nend f",
+        "on x\n  if a then beep\n  else beep 2\n  if a then\n    beep\n  else beep 2\n  if a\n  then\n    beep\n  end if\n  put 1\nend x",
+        "on x\n  repeat with i = 1 to 3\n    try\n      beep\n    catch e\n      put e\n    finally\n      put 1\n    end try\n  end repeat\nend x",
+        "on x\n  switch a\n    case 1\n    case 2\n      beep\n      break\n    default\n      put 1\n  end switch\nend x",
+        "local a\non x -- if then\n  put \"if x then\" -- repeat\n  put \"a -- b\" into \\\n      c\n  if a and \\\n      b then\n    beep\n  end if\nend x",
+        "on x; beep; end x\nprivate command y\n  if a then; beep; end if\n  beep\nend y",
+        "part dial\n  property value default 1\n  on mouseUp\n    beep\n  end mouseUp\nend part",
+        // A forgotten `end if` spoils only its own handler.
+        "on x\n  if a then\n    beep\nend x\non y\n  beep\nend y",
+    ] {
+        assert_eq!(indented(script), script);
+    }
+}
+
+#[test]
+fn tab_in_the_script_keeps_the_caret_in_its_place() {
+    let out = run(&format!(
+        "{GO_BUTTON}
+edit the script of button \"Go\"
+put \"on x\" & return & \"beep\" & return & return & \"end x\" into field \"Script\" of stack \"Script Editor\"
+select after char 2 of line 2 of field \"Script\" of stack \"Script Editor\"
+send \"tabKey\" to field \"Script\" of stack \"Script Editor\"
+put field \"Script\" of stack \"Script Editor\"
+put word 2 to 4 of the selectedChunk
+select before char 13 of field \"Script\" of stack \"Script Editor\"
+send \"tabKey\" to field \"Script\" of stack \"Script Editor\"
+put the length of line 3 of field \"Script\" of stack \"Script Editor\" && word 2 to 4 of the selectedChunk
+put xtWordAt(\"put mouseLoc\", 7) && xtWordAt(\"put mouseLoc\", 13) & xtWordAt(\"a + b\", 4)"
+    ));
+    assert_eq!(
+        out,
+        [
+            "on x\n  beep\n\nend x",
+            "10 to 9",
+            "2 15 to 14",
+            "mouseLoc mouseLoc"
+        ]
+    );
+}
+
+#[test]
+fn the_word_at_the_caret_is_looked_up_in_the_dictionary() {
+    // IDE-16: only a name goes into the page's address.
+    let out = run(&format!(
+        "{GO_BUTTON}
+edit the script of button \"Go\"
+put \"put the mouseLoc\" into field \"Script\" of stack \"Script Editor\"
+select before char 12 of field \"Script\" of stack \"Script Editor\"
+xtEditorFindMenu \"Look Up in Dictionary\"
+put the url of browser \"Page\" of stack \"Dictionary\"
+xtShowDictionary \"a') + b\"
+put the url of browser \"Page\" of stack \"Dictionary\""
+    ));
+    let page = "dictionary.html#word=mouseLoc";
+    assert_eq!(out, [page, page]);
+}

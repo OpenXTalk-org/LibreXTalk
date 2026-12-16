@@ -197,15 +197,33 @@ ${sections.map((s) => `<section data-type="${s.type}"><h2>${esc(s.title)} <span 
 </div>
 <script>
   const search = document.getElementById("search");
-  search.addEventListener("input", () => {
-    const q = search.value.trim().toLowerCase();
-    for (const el of document.querySelectorAll("[data-words]")) {
-      el.classList.toggle("hidden", q !== "" && !el.dataset.words.includes(q));
-    }
+  const show = (fits) => {
+    for (const el of document.querySelectorAll("[data-words]")) el.classList.toggle("hidden", !fits(el));
     for (const s of document.querySelectorAll("main section")) {
       s.classList.toggle("hidden", !s.querySelector("article:not(.hidden)"));
     }
-  });
+  };
+  const find = () => {
+    const q = search.value.trim().toLowerCase();
+    show((el) => q === "" || el.dataset.words.includes(q));
+  };
+  search.addEventListener("input", find);
+  // A word looked up from a script (IDE-16): the entries with
+  // that whole word in a name or synonym, or else with it in part of one.
+  const lookUp = (word) => {
+    const q = word.toLowerCase();
+    const named = (el) => el.dataset.words.split(/[\\s,]+/).includes(q);
+    search.value = word;
+    if ([...document.querySelectorAll("article[data-words]")].some(named)) show(named);
+    else find();
+    scrollTo(0, 0);
+  };
+  const fromAddress = () => {
+    const word = /^#word=(\\w+)$/.exec(location.hash)?.[1];
+    if (word) lookUp(word);
+  };
+  addEventListener("hashchange", fromAddress);
+  fromAddress();
 </script>
 </body>
 </html>
