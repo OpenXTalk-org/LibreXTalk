@@ -853,6 +853,10 @@ impl Parser {
     /// it (LCK-1, LCK-2).
     fn lock_what_at(&self, offset: usize) -> Option<(String, usize)> {
         let word = self.word_at(offset)?.to_lowercase();
+        // `lock the clipboard` (CPY-6).
+        if word == "the" && self.is_word_at(offset + 1, "clipboard") {
+            return Some(("clipboard".to_string(), 2));
+        }
         if word == "error" && self.is_word_at(offset + 1, "dialogs") {
             return Some(("errordialogs".to_string(), 2));
         }
@@ -1596,6 +1600,14 @@ impl Parser {
 
     /// The statement after `then` or `else` on the same line.
     fn parse_inline_statement(&mut self) -> Result<StmtKind, XtError> {
+        // `if it is empty then break`, also before `else` (CTL-9).
+        if self.is_word("break")
+            && self.switch_depth > 0
+            && (self.is_line_end_at(1) || self.is_word_at(1, "else"))
+        {
+            self.pos += 1;
+            return Ok(StmtKind::Break);
+        }
         if self.is_word("if") {
             self.pos += 1;
             let (kind, block) = self.parse_if_tail()?;
@@ -6408,6 +6420,8 @@ impl Parser {
                 | "sockettimeoutinterval"
                 | "dragdata"
                 | "clipboarddata"
+                | "rawclipboarddata"
+                | "fullclipboarddata"
                 | "acceptdrop"
                 | "dragaction"
                 | "allowabledragactions"

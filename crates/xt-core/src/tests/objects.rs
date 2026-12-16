@@ -2263,7 +2263,7 @@ copy"#
             "Copy of Other 2"
         ]
     );
-    assert!(run_err("copy").message.contains("No objects are selected"));
+    assert!(run_err("copy").message.contains("Nothing is selected"));
 }
 
 // ----- SVG paths in graphics (GRC-3 to GRC-5) ------
@@ -3465,4 +3465,114 @@ fn a_drag_from_a_stack_carries_what_its_handler_gave_it() {
         ),
         "|"
     );
+}
+
+#[test]
+fn the_systems_clipboard_is_read_and_locked() {
+    // CPY-5, CPY-6: "hi" in base64 is aGk=, "<b>" PGI+.
+    let mut interp = Interpreter::new();
+    let mut host = Capture {
+        system_clipboard: Some("public.utf8-plain-text\taGk=\npublic.html\tPGI+".into()),
+        ..Capture::default()
+    };
+    let run = |interp: &mut Interpreter, host: &mut Capture, script: &str| {
+        host.out.clear();
+        match interp.run_source(script, host) {
+            Ok(_) => host.out.join("|"),
+            Err(e) => e.message,
+        }
+    };
+    let out = run(
+        &mut interp,
+        &mut host,
+        "put the clipboard && the clipboardData[\"text\"] && the fullClipboardData[\"html\"]",
+    );
+    assert_eq!(out, "text hi <b>");
+    assert!(run(&mut interp, &mut host, "put the rawClipboardData").contains("lock the clipboard"));
+    let set =
+        "set the rawClipboardData[\"public.utf8-plain-text\"] to textEncode(\"new\", \"UTF-8\")";
+    let locked = format!("lock the clipboard\n{set}");
+    assert!(run(&mut interp, &mut host, &locked).contains("Empty the clipboard first"));
+    let out = run(
+        &mut interp,
+        &mut host,
+        &format!(
+            "lock the clipboard
+put the number of lines of the keys of the rawClipboardData && the rawClipboardData[\"public.html\"]
+set the rawClipboardData to empty
+{set}
+put the clipboardData[\"text\"]
+unlock the clipboard"
+        ),
+    );
+    assert_eq!(out, "2 <b>|new");
+    assert_eq!(host.copied_text, ["new"]);
+    // A script that ends with it locked doesn't leave it so.
+    run(
+        &mut interp,
+        &mut host,
+        "lock the clipboard\nset the clipboardData[\"text\"] to \"end\"",
+    );
+    assert_eq!(host.copied_text, ["new", "end"]);
+    assert_eq!(
+        run(&mut interp, &mut host, "put the lockClipboard"),
+        "false"
+    );
+    // Nor does one that stops at an error.
+    run(&mut interp, &mut host, "lock the clipboard\nthrow \"x\"");
+    assert_eq!(
+        run(&mut interp, &mut host, "put the lockClipboard"),
+        "false"
+    );
+    // CPY-6: objects copied stay while the host says nothing was copied
+    // since, and go when it does.
+    let out = run(
+        &mut interp,
+        &mut host,
+        "create button \"B\"\ncopy button \"B\"\nput the clipboard",
+    );
+    assert_eq!(out, "objects");
+    host.system_clipboard = Some("marks\t\npublic.utf8-plain-text\taGk=".into());
+    assert_eq!(run(&mut interp, &mut host, "put the clipboard"), "text");
+}
+
+#[test]
+fn text_selected_in_a_field_is_copied_cut_and_pasted() {
+    // CPY-7
+    let out = run("create field \"F\"
+put \"one two\" into field \"F\"
+select word 1 of field \"F\"
+copy
+put the clipboardData[\"text\"]
+select after field \"F\"
+paste
+put field \"F\"
+select word 1 of field \"F\"
+cut
+put field \"F\" && \"[\" & the clipboardData[\"text\"] & \"]\"");
+    assert_eq!(out, ["one", "one twoone", " twoone [one]"]);
+}
+
+#[test]
+fn hypercards_edit_menu_items_use_the_clipboard() {
+    // CPY-8
+    let out = run("create field \"F\"
+put \"one two\" into field \"F\"
+doMenu \"Copy Text\"
+select word 1 of field \"F\"
+doMenu \"Cut Text\"
+put field \"F\" && the clipboardData[\"text\"]
+select after field \"F\"
+doMenu \"Paste Button\"
+doMenu Paste Text
+put field \"F\"
+create button \"B\"
+select button \"B\"
+doMenu \"Copy Button\"
+put the clipboard
+doMenu \"Paste Button\"
+put the number of buttons
+doMenu \"Clear Button\"
+put the number of buttons");
+    assert_eq!(out, [" two one", " twoone", "objects", "2", "1"]);
 }

@@ -49,6 +49,8 @@ struct Capture {
     warnings: Vec<String>,
     /// Text handed to the system's clipboard (CPY-4).
     copied_text: Vec<String>,
+    /// What `read_clipboard` finds on the system's clipboard (CPY-5).
+    system_clipboard: Option<String>,
     /// Menus opened by `popup button` (MNU-30): the button, and where.
     menus: Vec<(String, Option<(f64, f64)>)>,
     /// Whether the engine should send `idle` (IDL-1), as the page does.
@@ -70,6 +72,11 @@ impl Host for Capture {
 
     fn copy_text(&mut self, text: &str) {
         self.copied_text.push(text.to_string());
+    }
+
+    fn read_clipboard(&mut self) -> Option<Pending<Result<Vec<u8>, XtError>>> {
+        let read = self.system_clipboard.clone()?;
+        Some(Pending::Ready(Ok(read.into_bytes())))
     }
 
     fn warn(&mut self, w: &crate::Warning) {

@@ -200,7 +200,14 @@
   `group`, `ungroup`, `clone`, `copy`, `cut`, `paste`, and `the clipboard`.
   A copy is the tree that saving makes (`World::copied`), put back with new ids (`World::add_copy`).
   A card copied within its stack shows the same shared groups; in another stack it gets copies of them.
-  The clipboard is the engine's own and holds objects or text (CPY-4, 2026-12-05): `put x into the clipboard` (from HyperCard stacks, `before` and `after` too) and LiveCode's `the clipboardData["text"]` set its text, `the clipboard` then gives `text`, and copying objects replaces it; `Host::copy_text` hands the text to the host, which on the web page writes it to the system's clipboard where the browser allows. Reading the system's clipboard is not built yet.
+  The clipboard is the engine's own and holds objects or text (CPY-4, 2026-12-05): `put x into the clipboard` (from HyperCard stacks, `before` and `after` too) and LiveCode's `the clipboardData["text"]` set its text, `the clipboard` then gives `text`, and copying objects replaces it; `Host::copy_text` hands the text to the host, which on the web page writes it to the system's clipboard where the browser allows.
+  **The system's clipboard (CPY-5 to CPY-7, 2026-12-16):** before an op that reads the clipboard, the engine asks `Host::read_clipboard` and may wait; `Host::write_clipboard` hands over what a script put there.
+  The Mac app uses NSPasteboard (`toolkit/pasteboard.rs`) and marks copied objects with its process's number, so the engine knows when another program copied something since; the page uses `navigator.clipboard`, and where that refuses, the engine's own copy stands.
+  CPY-6: `lock the clipboard`, `the rawClipboardData` (the system's names; emptied before it is set, as OXT's Dictionary says), and `the fullClipboardData`.
+  CPY-7: `copy`, `cut`, and `paste` act on the text selected in a field when no objects are selected or copied.
+  SEL-11: the page says which of a script's selections it had shown when it reports the person's; the engine ignores an older one, which could arrive while a script waited after `select`.
+  CPY-8: `doMenu "Copy Text"`, `"Paste Button"`, and HyperCard's other Edit-menu items, in `stdlib/menus.xt`; HyperCard's scripts had no clipboard functions (its 1990s Script Language Guide and the 2.4 reference name none), only these, the Command keys, and `clipboard` as the `picture` command's source (not built).
+  Not built: making one text format from another (`html` from `rtf`), and objects from OpenXTalk (`docs/design/oxt-import.md` 3i).
   Assumed, not observed in OpenXTalk: where a cloned card goes, and that `group` and `ungroup` without an object select the result.
 - **A see-through group's empty space lets clicks through (GRP-3, 2026-12-11; observed in OXT-Beyond 9.7.1 with `click at` the same day):** a group with no backColor and no border takes no clicks where none of its parts are; they go to the part or card beneath, though the group is above it.
   Found when the Tools palette's group of Graphics swatches, spanning the Controls section between its swatches, took the Button tool's clicks.

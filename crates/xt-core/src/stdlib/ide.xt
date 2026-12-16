@@ -202,7 +202,18 @@ end xtAllowShell
 on xtEditMenu pItem
   -- A window that can't be edited is in front, such as the Script Editor
   -- (IDE-14): the objects still selected in another stack are left alone.
-  if the cantModify of the topStack is true and pItem is among the items of "Cut,Copy,Paste,Duplicate" then exit xtEditMenu
+  if the cantModify of the topStack is true and pItem is among the items of "Cut,Copy,Paste,Duplicate" then
+    -- Its text can still be, as in the Script Editor (CPY-7).
+    if the selectedField is not empty then
+      if pItem is "Paste" then
+        put the clipboardData["text"] into the selection
+      else if pItem is not "Duplicate" and the selectedText is not empty then
+        set the clipboardData["text"] to the selectedText
+        if pItem is "Cut" then put empty into the selection
+      end if
+    end if
+    exit xtEditMenu
+  end if
   put the tool is "pointer tool" and the cantModify of the topStack is not true into tObjects
   try
     switch pItem

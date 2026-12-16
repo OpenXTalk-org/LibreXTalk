@@ -3403,3 +3403,38 @@ send "waiter" to this card in 10 milliseconds
   await waitForMessage(page, "done");
   assert.deepEqual(await messages(page), ["start", "clicked", "done"]);
 });
+
+test("the system's clipboard is read and written, by the browser's own (CPY-5, CPY-7)", { skip }, async () => {
+  // A stand-in clipboard, so the test leaves the computer's alone.
+  const page = await pageWith(`
+create field "F"
+set the rect of field "F" to "20,20,200,60"
+put "one two" into field "F"
+create button "Go"
+set the rect of button "Go" to "20,80,140,108"
+set the script of button "Go" to "on mouseUp; select word 1 of field 1; copy; put the clipboardData[" & quote & "text" & quote & "]; end mouseUp"
+create button "Paste"
+set the rect of button "Paste" to "20,120,140,148"
+set the script of button "Paste" to "on mouseUp; select after field 1; paste; put field 1; end mouseUp"
+`);
+  await page.eval(`(() => {
+    const own = { items: [], refuse: false };
+    window.ownClipboard = own;
+    Object.defineProperty(navigator, "clipboard", { value: {
+      read: async () => own.items,
+      write: async (items) => { if (own.refuse) throw new Error("no"); own.items = items; },
+      writeText: async (text) => { own.items = [new ClipboardItem({ "text/plain": new Blob([text], { type: "text/plain" }) })]; },
+    } });
+  })()`);
+  await page.click('.xt-top [data-name="Go"]');
+  await waitForMessage(page, "one");
+  assert.equal(await page.eval(`window.ownClipboard.items[0].getType("text/plain").then((b) => b.text())`), "one");
+  // Another program copies something.
+  await page.eval(`window.ownClipboard.items = [new ClipboardItem({ "text/plain": new Blob(["theirs"], { type: "text/plain" }) })]; 0`);
+  await page.click('.xt-top [data-name="Paste"]');
+  await waitForMessage(page, "one twotheirs");
+  // Refused by the browser: the engine's own copy stands.
+  await page.eval(`window.ownClipboard.refuse = true; window.xtUi.puts.length = 0; 0`);
+  await page.click('.xt-top [data-name="Go"]');
+  await waitForMessage(page, "one");
+});

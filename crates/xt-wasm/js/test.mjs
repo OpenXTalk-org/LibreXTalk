@@ -62,16 +62,18 @@ test("startUp: the next stack opened hears startup, once (STU-1)", async () => {
   assert.deepEqual(out, ["started"]);
 });
 
-test("text put on the clipboard goes to the page for the system's clipboard (CPY-4)", async () => {
+test("the clipboard goes to the page, and comes from it (CPY-4, CPY-5)", async () => {
   const { e, out, message } = await engine();
   const copied = [];
   await e.runScript('put "hi" into the clipboard\nput " there" after the clipboard\nput the clipboard', {
     message,
-    copyText: (t) => copied.push(t),
+    writeClipboard: (kinds) => copied.push(kinds),
   });
-  // Only the newest text of a run reaches the page: what the clipboard holds.
-  assert.deepEqual(copied, ["hi there"]);
-  assert.deepEqual(out, ["text"]);
+  assert.deepEqual(copied.at(-1), [["text", btoa("hi there")]]);
+  // Another program's text; and when it can't be read, the engine's own.
+  await e.runScript('put the clipboardData["text"]', { message, clipboard: async () => `text/plain\t${btoa("theirs")}` });
+  await e.runScript('put the clipboardData["text"]', { message });
+  assert.deepEqual(out, ["text", "theirs", "theirs"]);
 });
 
 test("reading a chunk that doesn't exist is empty, with a warning (CHK-15, WRN-1)", async () => {

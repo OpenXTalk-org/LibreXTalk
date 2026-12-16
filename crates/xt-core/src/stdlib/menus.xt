@@ -17,10 +17,46 @@ on doMenu pItem, pMenu
     go last card
   else if pItem is "New Card" then
     create card
+  else if pItem is "Delete Card" then
+    delete this card
+  else if word 1 of pItem is among the items of "Cut,Copy,Paste,Clear" and word 2 of pItem is among the items of "Text,Button,Field,Card" and the number of words of pItem is 2 then
+    xtEditItem word 1 of pItem, word 2 of pItem
   else
     pass doMenu
   end if
 end doMenu
+
+-- HyperCard's Edit menu, whose items name what is selected or on the
+-- clipboard (CPY-8): `doMenu "Copy Text"`, `doMenu "Paste Button"`. With
+-- nothing of the kind there, they do nothing, as a dimmed item.
+on xtEditItem pVerb, pWhat
+  put the clipboard into tHolds
+  switch pWhat
+    case "Text"
+      if pVerb is "Paste" then
+        if tHolds is "text" then paste
+        break
+      end if
+      if the selectedText is empty then break
+      if pVerb is not "Clear" then set the clipboardData["text"] to the selectedText
+      if pVerb is not "Copy" then put empty into the selection
+      break
+    case "Card"
+      if pVerb is "Copy" then copy this card
+      if pVerb is "Cut" then cut this card
+      if pVerb is "Paste" and tHolds is "objects" then paste
+      break
+    default
+      if pVerb is "Paste" then
+        if tHolds is "objects" then paste
+        break
+      end if
+      if the selectedObject is empty then break
+      if pVerb is "Copy" then copy
+      if pVerb is "Cut" then cut
+      if pVerb is "Clear" then delete the selectedObject
+  end switch
+end xtEditItem
 
 -- ----- stacks as menus (MNU-28, MNU-29) ----------------------------------------
 -- A stack can be a menu: what is on its card are the items, so it can be
