@@ -4,7 +4,7 @@ type: command
 layer: object model
 status: built
 synonyms:
-rules: CPY-2, CPY-3, CPY-7, CPY-10
+rules: CPY-2, CPY-3, CPY-7, CPY-10, CPY-11
 compat: LiveCode
 platforms: all
 ---
@@ -24,7 +24,9 @@ copy <card> to <stack>
 
 ## Description
 
-Without an object, it copies what is selected. With a place, the clipboard stays as it was, and `it` is the new object. A card copied to another stack takes its backgrounds along. With no object selected, the text selected in a field is copied (CPY-7). Other programs don't see the objects themselves.
+Without an object, it copies what is selected. With a place, the clipboard stays as it was, and `it` is the new object. A card copied to another stack takes its backgrounds along. With no object selected, the text selected in a field is copied (CPY-7).
+
+In the Mac app, copied objects can also be pasted in OpenXTalk or LiveCode 9 (CPY-11), and in another copy of libreXTalk, with their scripts, custom properties, styled text, and pictures. Icons, and graphics drawn by a path, become its SVG icon widgets, which have one color and no line. Browser parts, clips, and kinds written in a script that extend none of OpenXTalk's aren't given to it. A script using words only libreXTalk has won't run there.
 
 Graphics and icons, and the images among them, are also put on the system's clipboard as an SVG picture, as a picture and as text, for drawing programs such as Adobe Illustrator to paste (CPY-10). Shapes stay shapes, grouped as they are here; buttons and fields are left out. A web page can give it as text only, in browsers that don't take SVG.
 

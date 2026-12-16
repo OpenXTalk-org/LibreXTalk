@@ -135,8 +135,34 @@ Observed with a copied button, then with a button and a field:
 - Ids are 0. A group's controls are inside it; a card's follow it, in its order (the ids the card lists don't match anything).
 
 **Built (CPY-9, 2026-12-16):** `oxt::read_objects` reads these on the Mac, the last of the three; `paste` then works as with objects copied here. The samples are in `crates/xt-stackfile/tests/clipboard/`.
-Not built: copying to OXT, which means writing all three or finding that it accepts fewer; the type's name on Windows and Linux; a card's shared groups stay plain groups.
+Not built: the type's name on Windows and Linux; a card's shared groups stay plain groups.
 In OXT `copy` puts objects on the system's clipboard even between `lock` and `unlock`.
+
+## 3j. Copying to OXT, and more flags (observed in OXT-Beyond, 2026-12-16)
+
+**What OXT accepts:** a block with only the oldest form pastes; one with only the newest after `REVO2700` doesn't; one with only the newest after `REVO7000` or `REVO8100` does.
+OXT writes such a block itself, `REVO8100` and the object once, for a widget, whose record older engines don't have.
+A run's offset and length are then u32, as in a format 8100 stack.
+
+**More flags**, from 75 objects copied with one property changed each:
+
+| Kind | Bits |
+|---|---|
+| field | 0 vGrid (with 16), 1 hGrid, 7 shadow, 14 autoTab, 15 dontSearch, 16 dontWrap, 17 fixedLineHeight, 19 showLines, 20 sharedText, 21 listBehavior (with 16 and 18), 24 multipleHilites, 25 nonContiguousHilites, 28 autoHilite is false, 29 toggleHilites |
+| button | 13 traversalOn, 14 autoArm, 16 sharedHilite, 29 armBorder, 31 hiliteBorder; the family is the high half of the byte before the menu mode |
+| graphic | 21 startArrow, 22 endArrow, 24 antialiased |
+| scrollbar | 15 scale, 18 progress |
+| group | 5 showBorder, 6 opaque, 18 showName, 22 and 23 its scrollbars |
+| image | 17 GIF, 18 JPEG, both PNG |
+| every control | 27 lockLocation; in the word after the colors, bit 6 is showFocusBorder false, 9 cantSelect, 12 a toolTip, 13 a blendLevel (one byte, before the toolTip) |
+
+**A font of its own:** bit 3, and the extended block ends with a byte saying which parts are the object's: 1 the font, 2 the style, 4 the size.
+The font table's entry for text with no font is `(Text)`.
+**The SVG icon widget** saves an array: `hilited`, `flip vertically`, `maintain aspect ratio`, `angle`, `svg path`, `fillRule`, `iconPresetName`.
+
+**Built (CPY-11, OXT-16):** `oxt_write::write_objects` writes the newest form alone; `read_objects` reads it; the field flags are kept when stacks and objects are imported.
+Pasted in OXT-Beyond by test: buttons, fields, graphics, an icon, a scrollbar, a group, and a card with a shared group.
+Not written: the browser widget, clips, accelerator keys.
 
 ## 4. Next steps
 
