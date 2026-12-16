@@ -49,6 +49,8 @@ struct WebHost {
     messages: Vec<String>,
     /// How many beeps the script asked for since the last answer (SND-1).
     beeps: u32,
+    /// A menu for the page to open (`popup button`, MNU-30).
+    menu: Option<Json>,
     /// `quit` (QIT-1): its exit code, for the page to say.
     quit: Option<i32>,
     /// Text a script put on the clipboard since the last answer (CPY-4),
@@ -137,6 +139,20 @@ impl Host for WebHost {
     /// wait until it closes (WIN-11).
     fn shows_windows(&self) -> bool {
         true
+    }
+
+    fn open_menu(&mut self, button: &str, items: &Value, card: &str, at: Option<(f64, f64)>) {
+        let items = xt_core::json::to_json(items, xt_core::json::Layout::Minified, None);
+        let mut fields = vec![
+            ("ref", Json::from(button)),
+            ("menu", Json::Raw(items)),
+            ("card", Json::from(card)),
+        ];
+        if let Some((x, y)) = at {
+            fields.push(("x", Json::Number(x)));
+            fields.push(("y", Json::Number(y)));
+        }
+        self.menu = Some(Json::object(fields));
     }
 
     fn beep(&mut self, times: u32) {
@@ -1165,6 +1181,9 @@ impl Engine {
         // Beeps for the page to sound, if any (SND-1).
         if let Some(code) = self.host.quit.take() {
             fields.push(("quit", Json::Number(f64::from(code))));
+        }
+        if let Some(menu) = self.host.menu.take() {
+            fields.push(("openMenu", menu));
         }
         let beeps = std::mem::take(&mut self.host.beeps);
         if beeps > 0 {

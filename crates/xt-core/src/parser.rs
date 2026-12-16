@@ -3684,6 +3684,18 @@ impl Parser {
                 let value = self.parse_expr()?;
                 Ok(StmtKind::Publish { topic, value })
             }
+            // `popup button "x" [at <point>]` (MNU-30): its text as a menu.
+            "popup" if self.is_word_at(1, "button") || self.is_word_at(1, "btn") => {
+                self.pos += 1;
+                let button = self.parse_object_operand()?;
+                let at = if self.is_word("at") {
+                    self.pos += 1;
+                    self.parse_value_list()?
+                } else {
+                    Expr::Literal(String::new())
+                };
+                Ok(StmtKind::PopupButton { button, at })
+            }
             // `popup stack "x" [at <point>]`, and `pulldown` and `option`
             // (MNU-28): the library's xtStackMenu shows it as a menu. Only
             // with a stack next, so handlers with these names still work.

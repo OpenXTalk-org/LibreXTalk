@@ -49,11 +49,17 @@ struct Capture {
     warnings: Vec<String>,
     /// Text handed to the system's clipboard (CPY-4).
     copied_text: Vec<String>,
+    /// Menus opened by `popup button` (MNU-30): the button, and where.
+    menus: Vec<(String, Option<(f64, f64)>)>,
     /// Whether the engine should send `idle` (IDL-1), as the page does.
     idle: bool,
 }
 
 impl Host for Capture {
+    fn open_menu(&mut self, button: &str, _items: &Value, _card: &str, at: Option<(f64, f64)>) {
+        self.menus.push((button.to_string(), at));
+    }
+
     fn sends_idle(&self) -> bool {
         self.idle
     }

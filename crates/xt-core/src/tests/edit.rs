@@ -1415,3 +1415,72 @@ put xtEditorChanged(the long id of button \"Go\")"
         ]
     );
 }
+
+#[test]
+fn popup_button_opens_its_menu_at_a_point_or_the_mouse() {
+    // MNU-30: the host shows it, and the choice comes back as a menuPick.
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    interp
+        .run_source(
+            "create button \"Sizes\"
+set the script of button \"Sizes\" to \"on menuPick x; put x; end menuPick\"
+set the text of button \"Sizes\" to \"Thin\" & return & \"Thick\"
+popup button \"Sizes\"
+popup button \"Sizes\" at 40, 60
+put \"on\"",
+            &mut host,
+        )
+        .unwrap();
+    let button = "button id 3 of stack id 1".to_string();
+    assert_eq!(
+        host.menus,
+        [(button.clone(), None), (button.clone(), Some((40.0, 60.0)))]
+    );
+    interp.choose_menu_item(&button, "Thick").unwrap();
+    interp.run_to_end(&mut host).unwrap();
+    assert_eq!(host.out, ["on", "Thick"]);
+    let err = run_err("create button \"A\"\npopup button \"A\" at 5");
+    assert!(err.message.contains("at a point"), "{}", err.message);
+}
+
+#[test]
+fn the_objects_menu_fits_what_is_selected_and_takes_more_items() {
+    // IDE-12: a stack's own item sends its message to what added it, with
+    // the objects selected.
+    let out = run(
+        "create button \"Go\"
+create field \"Note\"
+set the script of this card to \"on addItem; xtAddObjectMenuItem \" & quote & \"Say Names\" & quote & \", \" & quote & \"sayNames\" & quote & \", \" & quote & \"button\" & quote & \"; end addItem\" & return & \"on sayNames pObjects; put the name of pObjects; end sayNames\"
+send \"addItem\" to this card
+choose pointer tool
+select button \"Go\"
+xtObjectMenu
+put the text of button \"Items\" of stack \"Object Menu\"
+xtPickObjectMenu \"Say Names\"
+xtPickObjectMenu \"Bring to Front\"
+put the layer of button \"Go\"
+select button \"Go\" and field \"Note\"
+xtObjectMenu
+put the last line of the text of button \"Items\" of stack \"Object Menu\"
+xtPickObjectMenu \"Edit Script\"
+put the number of lines of the cObjects of stack \"Script Editor\"
+select empty
+xtRemoveObjectMenuItem \"Paste\"
+xtObjectMenu
+put the text of button \"Items\" of stack \"Object Menu\"
+put the short name of this stack && the number of lines of the openStacks",
+    );
+    assert_eq!(
+        out,
+        [
+            "Edit Script\nEdit Card Script\nEdit Stack Script\nInspector\n-\nCut\nCopy\nPaste\nDuplicate\nClear\n-\nBring to Front\nSend to Back\nSay Names",
+            "button \"Go\"",
+            "2",
+            "Send to Back",
+            "2",
+            "Edit Script\nEdit Stack Script\nInspector",
+            "Untitled 2"
+        ]
+    );
+}

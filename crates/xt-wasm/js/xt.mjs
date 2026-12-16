@@ -478,6 +478,9 @@ export class XtEngine {
   #check(answer, handlers) {
     for (const text of answer.messages ?? []) handlers.message?.(text);
     if (answer.beeps) handlers.beep?.(answer.beeps);
+    // `popup button` (MNU-30): `{ref, menu, card, x, y}`, to open at that
+    // point of the card, or at the mouse; chooseMenuItem tells the choice.
+    if (answer.openMenu) handlers.openMenu?.(answer.openMenu);
     // `quit` (QIT-1): the scripts have stopped; the page says so.
     if (typeof answer.quit === "number") handlers.quit?.(answer.quit);
     // Text a script put on the clipboard (CPY-4), for the system's.

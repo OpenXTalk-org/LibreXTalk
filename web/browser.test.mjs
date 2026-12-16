@@ -1442,6 +1442,43 @@ put "set up"`);
   assert.ok(await page.eval(`${field}.scrollTop > 100`), "scrolled to it");
 });
 
+test("a right click while editing selects the object and opens its menu", { skip }, async () => {
+  // IDE-12, MNU-30: with an item a stack added.
+  const page = await pageWith(`create button "Go"
+set the rect of button "Go" to 20, 20, 120, 44
+create field "Note"
+set the rect of field "Note" to 20, 60, 120, 100
+set the script of this card to "on addItem; xtAddObjectMenuItem " & quote & "Say Name" & quote & ", " & quote & "sayName" & quote & ", " & quote & "button" & quote & "; end addItem" & return & "on sayName pObjects; put the name of pObjects; end sayName"
+send "addItem" to this card
+choose pointer tool
+hide message box
+put "set up"`);
+  await waitForMessage(page, "set up");
+  const rightClick = async (selector) => {
+    const { x, y } = await page.eval(`(() => { const r = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+    for (const type of ["mousePressed", "mouseReleased"]) {
+      await page.send("Input.dispatchMouseEvent", { type, x, y, button: "right", clickCount: 1 });
+    }
+    return { x, y };
+  };
+  const items = `[...document.querySelectorAll(".xt-menu .xt-menu-label")].map((i) => i.textContent).join()`;
+  const at = await rightClick('[data-name="Go"]');
+  await page.waitFor(`${items}.startsWith("Edit Script,") && ${items}.endsWith("Say Name")`, { what: "the button's menu" });
+  const menu = await page.eval(`(() => { const r = document.querySelector(".xt-menu").getBoundingClientRect(); return [r.left, r.top]; })()`);
+  assert.ok(Math.abs(menu[0] - at.x) < 3 && Math.abs(menu[1] - at.y) < 3, `${menu} at ${at.x},${at.y}`);
+  if (process.env.XT_SHOT) {
+    const { data } = await page.send("Page.captureScreenshot", { format: "png" });
+    writeFileSync(`${process.env.XT_SHOT}-objectmenu.png`, Buffer.from(data, "base64"));
+  }
+  await page.click({ selector: ".xt-menu-item", text: "Say Name" });
+  await waitForMessage(page, 'button "Go"');
+  // The field has no such item; Edit Script opens its script.
+  await rightClick('[data-name="Note"]');
+  await page.waitFor(`${items}.endsWith("Send to Back")`, { what: "the field's menu" });
+  await page.click({ selector: ".xt-menu-item", text: "Edit Script" });
+  await page.waitFor(`document.querySelector('[data-name="Tabs"]')?.textContent.includes('field "Note"')`, { what: "its script" });
+});
+
 test("words and snippets are offered as a script is typed", { skip }, async () => {
   // IDE-9, with real key presses.
   const page = await pageWith(`create button "Go"

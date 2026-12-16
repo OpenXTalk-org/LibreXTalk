@@ -411,6 +411,9 @@ pub enum Op {
     Subscribe {
         with_message: bool,
     },
+    /// Pop a point and a button's reference, and have the host open the
+    /// button's menu there (MNU-30).
+    PopupButton,
     /// Pop a value and a topic, and publish it (PUB-3).
     Publish,
     /// Pop a reference to a stack (or a card of one), give that stack a
@@ -1196,6 +1199,11 @@ impl Compiler {
                 self.emit(Op::Subscribe {
                     with_message: message.is_some(),
                 });
+            }
+            StmtKind::PopupButton { button, at } => {
+                self.obj_spec(button);
+                self.expr(at);
+                self.emit(Op::PopupButton);
             }
             StmtKind::Publish { topic, value } => {
                 self.expr(topic);

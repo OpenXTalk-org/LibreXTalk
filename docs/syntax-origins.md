@@ -64,7 +64,7 @@ From `the properties` of a new control of each kind in OXT-Beyond, less what lib
 | `menuName` | MC, LC, OXT | A button's menu is a stack, opened as the menu: brushes, line sizes, colors | built | MNU-28 |
 | `popup stack`, `pulldown stack`, `option stack` | MC, LC, OXT | Opens a stack as a menu; `at` a point, and the choice in `the result`, are libreXTalk's | built | MNU-28 |
 | `cascade stack`, `the menuButton` | MC, LC, OXT | Opens a stack as a submenu; the button whose menu is open | planned | |
-| `popup button` | LC, OXT | Opens a button's text menu from a script | planned | |
+| `popup button` | LC, OXT | Opens a button's text as a menu from a script | built | MNU-30 |
 | `tearOff` | libreXTalk, after HyperCard's tear-off Tools menu | A stack's menu can be dragged off to stay as a palette | built | MNU-29 |
 | `labelWidth`, `titleWidth`, `menuMouseButton`, `showHilite`, `hiliteBorder`, `hiliteFill` | MC, LC, OXT | More of a button's look and menus | planned | |
 | `firstIndent`, `cursorMovement`, `threeDHilite`, `autoTab` in a scrolling field | LC, OXT | More of a field's text | planned | |

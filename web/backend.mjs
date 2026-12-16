@@ -1059,6 +1059,8 @@ const HANDLES = ["nw", "n", "ne", "e", "se", "s", "sw", "w"];
  * touches is selected on release.
  */
 function editWithMouse(cardEl, ref, events) {
+  // Control-click asks for a menu on a Mac, as the right button does.
+  const asksForMenu = (e) => e.ctrlKey && /Mac/.test(globalThis.navigator?.platform ?? "");
   const doc = cardEl.ownerDocument;
   cardEl.classList.add("xt-editing");
   // Option-click (Alt-click) selects a control that can't be selected
@@ -1081,8 +1083,16 @@ function editWithMouse(cardEl, ref, events) {
   );
   cardEl.addEventListener("pointerdown", (e) => {
     const handle = e.target.closest?.(".xt-handle");
-    if (e.button !== 0 || (e.target !== cardEl && !handle)) return;
+    if (e.button !== 0 || asksForMenu(e) || (e.target !== cardEl && !handle)) return;
     press(e, false);
+  });
+  // The objects' menu (IDE-12): what is under the mouse is selected first,
+  // unless it is already, with others; the library opens the menu.
+  cardEl.addEventListener("contextmenu", async (e) => {
+    if (e.target !== cardEl && !e.target.closest?.(".xt-handle")) return;
+    const [x, y] = cardPoint(cardEl, e);
+    await events.edit("press", ref, { x, y, extend: false, any: false });
+    events.send(ref, "xtObjectMenu");
   });
   function press(e, any) {
     // The release comes to the window pressed in: a stack's own system
@@ -1641,6 +1651,7 @@ function drawnBeside(container, last, now, events) {
  * rect)`, and `close(ref)` for window actions.
  */
 export function renderScreen(container, view, events) {
+  notePresses(container.ownerDocument);
   const doc = container.ownerDocument;
   const last = drawnViews.get(container);
   const now = { view, width: container.clientWidth, height: container.clientHeight };
@@ -3520,6 +3531,36 @@ function closeSub(list) {
  * item calls `onPick(path)`. Only one menu tree is open at a time; Escape
  * or a click elsewhere closes it.
  */
+/** Where the mouse was last pressed, for a menu that opens there (MNU-30). */
+let lastPress = null;
+const pressDocs = new WeakSet();
+function notePresses(doc) {
+  if (!doc?.addEventListener || pressDocs.has(doc)) return;
+  pressDocs.add(doc);
+  const note = (e) => (lastPress = { doc, x: e.clientX, y: e.clientY });
+  doc.addEventListener("pointerdown", note, true);
+  doc.addEventListener("contextmenu", note, true);
+}
+
+/**
+ * `popup button` (MNU-30): open a button's menu at a point of its card, or
+ * at the mouse. The card is looked for in `docs`, the documents stacks are
+ * drawn in.
+ */
+export function popupMenu(docs, { ref, menu, card, x, y }, events) {
+  const cards = docs.flatMap((d) => [...d.querySelectorAll(".xt-card")]);
+  const cardEl = cards.find((c) => c.dataset.ref === card);
+  let at = lastPress;
+  if (x !== undefined && cardEl) {
+    const r = cardEl.getBoundingClientRect();
+    const [sx, sy] = (cardEl.dataset.scroll ?? "0,0").split(",").map(Number);
+    const z = zoomOf(cardEl);
+    at = { doc: cardEl.ownerDocument, x: r.left + (x - sx) * z, y: r.top + (y - sy) * z };
+  }
+  const doc = at?.doc.defaultView ? at.doc : (cardEl?.ownerDocument ?? docs[0]);
+  openMenu(doc, cardEl?.ownerDocument === doc ? cardEl : doc.body, menuTree(menuItems(menu)), (path) => events.pick(ref, path), false, at ?? { x: 0, y: 0 });
+}
+
 function openMenu(doc, anchor, nodes, onPick, side = false, place = null) {
   if (!side) closeOpenMenu?.();
   const list = buildMenuList(doc, nodes, onPick);

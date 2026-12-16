@@ -12,7 +12,7 @@ import { XtEngine } from "../crates/xt-wasm/js/xt.mjs";
 import { BrowserHost } from "./host.mjs";
 import { KEPT_FOLDERS } from "./library.mjs";
 import { canListFonts, detectFonts, listFonts, mayListFonts } from "./fonts.mjs";
-import { cssColor, describeWindows, findAccelButton, findShortcut, forgetScrolls, insertSnippet, isMenuMode, closeStackMenus, renderScreen, measurePart, runInBrowserPart, renderMenubar, keyCode, keyMessage, keyUpMessages, QUIET_KEYS } from "./backend.mjs";
+import { cssColor, describeWindows, findAccelButton, findShortcut, forgetScrolls, insertSnippet, isMenuMode, closeStackMenus, renderScreen, measurePart, runInBrowserPart, popupMenu, renderMenubar, keyCode, keyMessage, keyUpMessages, QUIET_KEYS } from "./backend.mjs";
 import { NativeApp } from "./native.mjs";
 import { after } from "./timer.mjs";
 
@@ -251,6 +251,11 @@ export class Screen {
     this.host.measure = (part) => measurePart(this.#measuringBox(), part);
     this.host.native = this.native;
     this.host.onSleep = () => this.show({ waiting: true });
+    // `popup button` (MNU-30), over the stacks wherever they are drawn.
+    this.host.onMenu = (menu) => {
+      const docs = [this.view?.ownerDocument, ...[...this.systemWindows.values()].map((sys) => sys.container.ownerDocument)];
+      popupMenu(docs.filter(Boolean), menu, this.events);
+    };
     this.drawn = "";
     this.reportScreen();
     this.host.setHostInfo(this.systemInfo());

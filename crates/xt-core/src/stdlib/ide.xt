@@ -269,7 +269,7 @@ end xtFolder
 -- The IDE's own stacks, by name: they get a section of their own in the
 -- Windows menu (WIN-35).
 function xtIdeStack pName
-  if pName is among the items of "Message Box,Tools,Dictionary,Inspector,My Snippets" then return true
+  if pName is among the items of "Message Box,Tools,Dictionary,Inspector,My Snippets,Object Menu" then return true
   return pName is among the lines of xtEditors()
 end xtIdeStack
 
@@ -1006,6 +1006,185 @@ on xtEditSelectedScript
   if tObj is empty then put the long id of this card into tObj
   edit the script of tObj
 end xtEditSelectedScript
+
+-- ----- the objects' menu (IDE-12) ---------------------------------------------
+-- While editing, a right click (or Control-click) on an object selects it,
+-- and the page sends xtObjectMenu to the card. The menu is a list any stack
+-- can add to: each item has a label, the message it sends, what it is for,
+-- and the object the message goes to, which gets the objects selected, one
+-- a line. The IDE's own items are made the same way, so a stack can replace
+-- or remove one of them too.
+
+-- The items, one a line: label, message, kinds, and object, with tabs.
+-- With no object, the message goes to the library.
+function xtObjectMenuItems
+  global gXtObjectItems
+  if gXtObjectItems is empty then
+    put "Edit Script,xtEditScripts" & return & "Edit Card Script,xtEditCardScript,control" & return & "Edit Stack Script,xtEditStackScript" & return & "Inspector,xtShowInspector" into tOwn
+    put return & "-,-,control" & return & "Cut,xtObjectCut,control" & return & "Copy,xtObjectCopy,control" after tOwn
+    put return & "Paste,xtObjectPaste" & return & "Duplicate,xtObjectDuplicate,control" & return & "Clear,xtObjectClear,control" after tOwn
+    put return & "-,-,control" & return & "Bring to Front,xtBringToFront,control" & return & "Send to Back,xtSendToBack,control" after tOwn
+    repeat for each line tItem in tOwn
+      put item 1 of tItem & tab & item 2 of tItem & tab after gXtObjectItems
+      if the number of items of tItem > 2 then put item 3 of tItem after gXtObjectItems
+      put tab & return after gXtObjectItems
+    end repeat
+  end if
+  return gXtObjectItems
+end xtObjectMenuItems
+
+-- Add an item, or change the one with this label. pKinds says what must be
+-- selected: kinds of objects ("button,field"), "control" for any control,
+-- or empty for anything. The message goes to the object that called this.
+on xtAddObjectMenuItem pLabel, pMessage, pKinds
+  global gXtObjectItems
+  put xtObjectMenuItems() into tItems
+  put pLabel & tab & pMessage & tab & pKinds & tab & the long id of the target into tNew
+  set the itemDelimiter to tab
+  put 0 into n
+  repeat for each line tItem in tItems
+    add 1 to n
+    if item 1 of tItem is pLabel and pLabel is not "-" then
+      put tNew into line n of tItems
+      put tItems into gXtObjectItems
+      exit xtAddObjectMenuItem
+    end if
+  end repeat
+  put tItems & tNew & return into gXtObjectItems
+end xtAddObjectMenuItem
+
+on xtRemoveObjectMenuItem pLabel
+  global gXtObjectItems
+  put xtObjectMenuItems() into tItems
+  put empty into tKept
+  set the itemDelimiter to tab
+  repeat for each line tItem in tItems
+    if item 1 of tItem is not pLabel then put tItem & return after tKept
+  end repeat
+  put tKept into gXtObjectItems
+end xtRemoveObjectMenuItem
+
+-- The objects the menu is for: those selected, else the card.
+function xtMenuObjects
+  put the selectedObject into tObjects
+  if tObjects is empty then put the long id of this card into tObjects
+  return tObjects
+end xtMenuObjects
+
+-- Whether an item is for all of these objects.
+function xtItemIsFor pKinds, pObjects
+  if pKinds is empty then return true
+  repeat for each line tObject in pObjects
+    put word 1 of tObject into tKind
+    if tKind is among the items of pKinds then next repeat
+    if "control" is among the items of pKinds and tKind is not among the items of "card,stack,background,bkgnd" then next repeat
+    return false
+  end repeat
+  return true
+end xtItemIsFor
+
+on xtObjectMenu
+  put the defaultStack into tWas
+  put xtMenuObjects() into tObjects
+  put empty into tMenu
+  put true into tLined
+  set the itemDelimiter to tab
+  repeat for each line tItem in xtObjectMenuItems()
+    if not xtItemIsFor(item 3 of tItem, tObjects) then next repeat
+    if the number of items of tItem > 3 then
+      -- What added it may be gone.
+      put item 4 of tItem into tTo
+      if there is not a tTo then next repeat
+    end if
+    -- One separator between items, and none first.
+    if item 1 of tItem is "-" and tLined then next repeat
+    put item 1 of tItem is "-" into tLined
+    put item 1 of tItem & return after tMenu
+  end repeat
+  if tLined and tMenu is not empty then delete the last line of tMenu
+  if tMenu is empty then exit xtObjectMenu
+  if tMenu ends with return then delete the last char of tMenu
+  if there is not a stack "Object Menu" then
+    lock messages
+    create stack "Object Menu"
+    set the visible of this stack to false
+    create button "Items"
+    set the style of button "Items" to "menu"
+    set the menuMode of button "Items" to "popup"
+    set the script of button "Items" to "on menuPick pItem; xtPickObjectMenu pItem; end menuPick"
+    -- Closed, it is still there for its button, and never in front.
+    close stack "Object Menu"
+    set the defaultStack to tWas
+    unlock messages
+  end if
+  set the cObjects of stack "Object Menu" to tObjects
+  set the cStack of stack "Object Menu" to tWas
+  set the text of button "Items" of stack "Object Menu" to tMenu
+  popup button "Items" of stack "Object Menu"
+end xtObjectMenu
+
+on xtPickObjectMenu pLabel
+  put the cObjects of stack "Object Menu" into tObjects
+  put the cStack of stack "Object Menu" into tStack
+  if there is a stack tStack then set the defaultStack to tStack
+  set the itemDelimiter to tab
+  repeat for each line tItem in xtObjectMenuItems()
+    if item 1 of tItem is not pLabel then next repeat
+    put the long id of this card into tTo
+    if the number of items of tItem > 3 then put item 4 of tItem into tTo
+    put item 2 of tItem into tMessage
+    set the itemDelimiter to comma
+    dispatch tMessage to tTo with tObjects
+    exit repeat
+  end repeat
+end xtPickObjectMenu
+
+on xtEditScripts pObjects
+  repeat for each line tObject in pObjects
+    edit the script of tObject
+  end repeat
+end xtEditScripts
+
+on xtEditCardScript
+  edit the script of this card
+end xtEditCardScript
+
+on xtEditStackScript
+  edit the script of this stack
+end xtEditStackScript
+
+on xtObjectCut
+  xtEditMenu "Cut"
+end xtObjectCut
+
+on xtObjectCopy
+  xtEditMenu "Copy"
+end xtObjectCopy
+
+on xtObjectPaste
+  xtEditMenu "Paste"
+end xtObjectPaste
+
+on xtObjectDuplicate
+  xtEditMenu "Duplicate"
+end xtObjectDuplicate
+
+on xtObjectClear
+  xtEditMenu "Clear"
+end xtObjectClear
+
+on xtBringToFront pObjects
+  repeat for each line tObject in pObjects
+    set the layer of tObject to top
+  end repeat
+end xtBringToFront
+
+-- The last goes first, so they keep their order.
+on xtSendToBack pObjects
+  repeat with i = the number of lines of pObjects down to 1
+    set the layer of (line i of pObjects) to bottom
+  end repeat
+end xtSendToBack
 
 -- ----- the font and size of scripts (IDE-7) -----------------------------------
 -- HyperCard's global `the scriptTextFont` and `the scriptTextSize` decide

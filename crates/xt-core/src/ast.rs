@@ -907,6 +907,11 @@ pub enum StmtKind {
         topics: Expr,
         message: Option<Expr>,
     },
+    /// `popup button "x" [at <point>]` (MNU-30).
+    PopupButton {
+        button: ObjSpec,
+        at: Expr,
+    },
     /// `publish <topic> with <value>` (PUB-3).
     Publish {
         topic: Expr,
