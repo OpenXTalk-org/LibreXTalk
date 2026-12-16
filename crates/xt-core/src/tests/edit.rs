@@ -1351,7 +1351,136 @@ put the rect of field \"Script\" of stack \"Script Editor\""
             "Script of button \"Go\"",
             "716,570,796,594",
             "630,570,710,594",
-            "4,30,796,566"
+            "158,30,796,566"
+        ]
+    );
+}
+
+#[test]
+fn the_handler_list_follows_the_script_and_the_caret() {
+    // IDE-11: the script's textChanged and selectionChanged keep it up to
+    // date; a click in it goes to a handler.
+    let out = run(&format!(
+        "{GO_BUTTON}
+edit the script of button \"Go\"
+put \"-- on no\" & return & \"on mouseUp\" & return & \"on\" & return & \"end mouseUp\" & return & \"private function twice(x)\" & return & \"end twice\" into field \"Script\" of stack \"Script Editor\"
+send \"textChanged\" to field \"Script\" of stack \"Script Editor\"
+put field \"Handlers\" of stack \"Script Editor\"
+select line 6 of field \"Script\" of stack \"Script Editor\"
+send \"selectionChanged\" to field \"Script\" of stack \"Script Editor\"
+put the hilitedLine of field \"Handlers\" of stack \"Script Editor\"
+set the hilitedLine of field \"Handlers\" of stack \"Script Editor\" to 1
+send \"selectionChanged\" to field \"Handlers\" of stack \"Script Editor\"
+put word 2 of the selectedLine
+xtPickEditorView \"Handler List\"
+put the visible of field \"Handlers\" of stack \"Script Editor\" && the left of field \"Script\" of stack \"Script Editor\""
+    ));
+    assert_eq!(out, ["mouseUp\ntwice()", "2", "2", "false 4"]);
+}
+
+#[test]
+fn each_script_can_have_a_window_and_switching_keeps_the_edits() {
+    // IDE-10
+    let out = run(&format!(
+        "{GO_BUTTON}
+edit the script of button \"Go\"
+put \"-- typed\" into field \"Script\" of stack \"Script Editor\"
+edit the script of this card
+xtPickEditorView \"A Window for Each Script\"
+put the openStacks
+put the label of stack \"Script Editor\" & return & the label of stack \"Script Editor 2\"
+put field \"Script\" of stack \"Script Editor 2\" && the visible of button \"Tabs\" of stack \"Script Editor 2\"
+edit the script of this stack
+edit the script of button \"Go\"
+put the number of lines of xtEditors() && the short name of the topStack
+put xtIdeStack(\"Script Editor 3\") && xtIdeStack(\"Script Editor 9\")
+xtPickEditorView \"A Window for Each Script\"
+put the openStacks
+put the text of button \"Tabs\" of stack \"Script Editor\"
+put field \"Script\" of stack \"Script Editor\" && the script of button \"Go\" is \"-- typed\"
+put xtEditorChanged(the long id of button \"Go\")"
+    ));
+    assert_eq!(
+        out,
+        [
+            "Script Editor\nScript Editor 2\nUntitled",
+            "Script of card id 2\nScript of button \"Go\"",
+            "-- typed false",
+            "3 Script Editor 2",
+            "true false",
+            "Script Editor\nUntitled",
+            "card id 2\nbutton \"Go\"\nstack \"Untitled\"",
+            "false",
+            "true"
+        ]
+    );
+}
+
+#[test]
+fn popup_button_opens_its_menu_at_a_point_or_the_mouse() {
+    // MNU-30: the host shows it, and the choice comes back as a menuPick.
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    interp
+        .run_source(
+            "create button \"Sizes\"
+set the script of button \"Sizes\" to \"on menuPick x; put x; end menuPick\"
+set the text of button \"Sizes\" to \"Thin\" & return & \"Thick\"
+popup button \"Sizes\"
+popup button \"Sizes\" at 40, 60
+put \"on\"",
+            &mut host,
+        )
+        .unwrap();
+    let button = "button id 3 of stack id 1".to_string();
+    assert_eq!(
+        host.menus,
+        [(button.clone(), None), (button.clone(), Some((40.0, 60.0)))]
+    );
+    interp.choose_menu_item(&button, "Thick").unwrap();
+    interp.run_to_end(&mut host).unwrap();
+    assert_eq!(host.out, ["on", "Thick"]);
+    let err = run_err("create button \"A\"\npopup button \"A\" at 5");
+    assert!(err.message.contains("at a point"), "{}", err.message);
+}
+
+#[test]
+fn the_objects_menu_fits_what_is_selected_and_takes_more_items() {
+    // IDE-12: a stack's own item sends its message to what added it, with
+    // the objects selected.
+    let out = run(
+        "create button \"Go\"
+create field \"Note\"
+set the script of this card to \"on addItem; xtAddObjectMenuItem \" & quote & \"Say Names\" & quote & \", \" & quote & \"sayNames\" & quote & \", \" & quote & \"button\" & quote & \"; end addItem\" & return & \"on sayNames pObjects; put the name of pObjects; end sayNames\"
+send \"addItem\" to this card
+choose pointer tool
+select button \"Go\"
+xtObjectMenu
+put the text of button \"Items\" of stack \"Object Menu\"
+xtPickObjectMenu \"Say Names\"
+xtPickObjectMenu \"Bring to Front\"
+put the layer of button \"Go\"
+select button \"Go\" and field \"Note\"
+xtObjectMenu
+put the last line of the text of button \"Items\" of stack \"Object Menu\"
+xtPickObjectMenu \"Edit Script\"
+put the number of lines of the cObjects of stack \"Script Editor\"
+select empty
+xtRemoveObjectMenuItem \"Paste\"
+xtObjectMenu
+put the text of button \"Items\" of stack \"Object Menu\"
+put the short name of this stack && the number of lines of the openStacks",
+    );
+    assert_eq!(
+        out,
+        [
+            "Edit Script\nEdit Card Script\nEdit Stack Script\nInspector\n-\nCut\nCopy\nPaste\nDuplicate\nClear\n-\nBring to Front\nSend to Back\nSay Names",
+            "button \"Go\"",
+            "2",
+            "Send to Back",
+            "2",
+            "Edit Script\nEdit Stack Script\nInspector",
+            "Untitled 2"
         ]
     );
 }

@@ -269,7 +269,8 @@ end xtFolder
 -- The IDE's own stacks, by name: they get a section of their own in the
 -- Windows menu (WIN-35).
 function xtIdeStack pName
-  return pName is among the items of "Message Box,Tools,Dictionary,Inspector,Script Editor,My Snippets"
+  if pName is among the items of "Message Box,Tools,Dictionary,Inspector,My Snippets,Object Menu" then return true
+  return pName is among the lines of xtEditors()
 end xtIdeStack
 
 -- The windows a person can see or bring back, front to back: open stacks
@@ -485,10 +486,12 @@ on closeCell pA, pB
 end closeCell
 
 -- ----- the Script Editor (IDE-6) ---------------------------------------------
--- One window, "Script Editor", with a tab for each script open in it
--- (maintainer, 2026-12-16: tabs by default; a window for each script is a
--- preference, to come). `edit the script of <object>` calls xtEditScript
--- with the object's long id. The stack keeps, as custom properties:
+-- One window, "Script Editor", with a tab for each script open in it, or
+-- as a preference (IDE-10) a window for each script: "Script Editor",
+-- "Script Editor 2", and so on. Each window is an editor of its own, and
+-- the handlers here work on the one in use, xtEditor(). `edit the script of
+-- <object>` calls xtEditScript with the object's long id. An editor keeps,
+-- as custom properties:
 --   cObjects: the long ids of the open scripts, a line each, in tab order;
 --   cCurrent: the one shown;
 --   cTexts[<long id>]: each one's text as edited, while another is shown;
@@ -498,28 +501,141 @@ end closeCell
 -- an editor per object, brought forward when it is already open; Apply as
 -- its own step, keeping the old script when the new one doesn't compile.
 
+-- The names of the editors made so far, one a line.
+function xtEditors
+  put empty into tList
+  put 1 into n
+  put "Script Editor" into tName
+  repeat while there is a stack tName
+    put tName & return after tList
+    add 1 to n
+    put "Script Editor" && n into tName
+  end repeat
+  if tList is not empty then delete the last char of tList
+  return tList
+end xtEditors
+
+-- The editor in use: this stack if it is one, else the front one.
+function xtEditor
+  put xtEditors() into tEditors
+  if the short name of this stack is among the lines of tEditors then return the short name of this stack
+  repeat for each line tName in the openStacks
+    if tName is among the lines of tEditors then return tName
+  end repeat
+  return "Script Editor"
+end xtEditor
+
+-- The editor a script is open in; empty for none.
+function xtEditorOf pObj
+  repeat for each line tEd in xtEditors()
+    if xtLineNumber(pObj, the cObjects of stack tEd) > 0 then return tEd
+  end repeat
+  return empty
+end xtEditorOf
+
+-- An editor with no script open, made if there is none.
+function xtFreeEditor
+  put xtEditors() into tEditors
+  repeat for each line tEd in tEditors
+    if the cObjects of stack tEd is empty then return tEd
+  end repeat
+  put "Script Editor" into tName
+  if tEditors is not empty then put " " & the number of lines of tEditors + 1 after tName
+  return tName
+end xtFreeEditor
+
 on xtEditScript pObj
   put the long id of pObj into tObj
-  xtMakeScriptEditor
-  put the cObjects of stack "Script Editor" into tList
-  put xtLineNumber(tObj, tList) into n
-  if n is 0 then
-    if tList is empty then put tObj into tList
-    else put return & tObj after tList
-    xtEditorKeep
-    set the cObjects of stack "Script Editor" to tList
-    set the cTexts[tObj] of stack "Script Editor" to the script of tObj
-    set the cApplied[tObj] of stack "Script Editor" to the script of tObj
-    put the number of lines of tList into n
-  end if
-  xtEditorShow n
   -- The script that asked goes on with the stack it had (`button "Go"`
   -- still means the one on its card).
   put the defaultStack into tWas
-  go stack "Script Editor"
-  xtKeepOnScreen "Script Editor"
+  put xtEditorOf(tObj) into tEd
+  if tEd is empty then
+    if xtScriptWindows() then put xtFreeEditor() into tEd
+    else put "Script Editor" into tEd
+    xtMakeScriptEditor tEd
+    xtEditorAdd tEd, tObj, the script of tObj, the script of tObj
+  end if
+  xtEditorShow xtLineNumber(tObj, the cObjects of stack tEd), tEd
+  go stack tEd
+  xtKeepOnScreen tEd
   if there is a stack tWas then set the defaultStack to tWas
 end xtEditScript
+
+-- Open a script in an editor, as a tab after its others.
+on xtEditorAdd pEd, pObj, pText, pApplied
+  put the cObjects of stack pEd into tList
+  if tList is empty then put pObj into tList
+  else put return & pObj after tList
+  xtEditorKeep pEd
+  set the cObjects of stack pEd to tList
+  set the cTexts[pObj] of stack pEd to pText
+  set the cApplied[pObj] of stack pEd to pApplied
+end xtEditorAdd
+
+-- Whether each script has a window of its own (IDE-10); given true or
+-- false, it sets it first, and the page keeps it for the next session. The
+-- scripts open now move, with what was typed and not applied.
+function xtScriptWindows pOn
+  global gXtScriptWindows
+  if pOn is "true" or pOn is "false" then
+    put pOn into gXtScriptWindows
+    get xtPageKept("scriptWindows", pOn)
+  end if
+  if gXtScriptWindows is empty then put xtPageKept("scriptWindows", empty) is "true" into gXtScriptWindows
+  return gXtScriptWindows
+end xtScriptWindows
+
+on xtArrangeScripts
+  put the defaultStack into tWas
+  put xtEditor() into tFront
+  put the cCurrent of stack tFront into tFrontObj
+  repeat for each line tEd in xtEditors()
+    xtEditorKeep tEd
+  end repeat
+  if xtScriptWindows() then
+    repeat for each line tEd in xtEditors()
+      put the cCurrent of stack tEd into tKeep
+      repeat for each line tObj in the cObjects of stack tEd
+        if tObj is tKeep then next repeat
+        put xtFreeEditor() into tTo
+        xtMakeScriptEditor tTo
+        xtEditorMove tObj, tEd, tTo
+        xtEditorShow 1, tTo
+        -- A step down and right of the one it came from.
+        put the rect of stack tEd into tRect
+        put 24 * word 3 of tTo - 24 into tStep
+        set the rect of stack tTo to item 1 of tRect + tStep, item 2 of tRect + tStep, item 3 of tRect + tStep, item 4 of tRect + tStep
+        go stack tTo
+        xtKeepOnScreen tTo
+      end repeat
+      if tKeep is not empty then xtEditorShow 1, tEd
+    end repeat
+  else
+    repeat for each line tEd in xtEditors()
+      if tEd is "Script Editor" then next repeat
+      repeat for each line tObj in the cObjects of stack tEd
+        xtEditorMove tObj, tEd, "Script Editor"
+      end repeat
+      set the cCurrent of stack tEd to empty
+      close stack tEd
+    end repeat
+  end if
+  put xtEditorOf(tFrontObj) into tEd
+  if tEd is not empty then
+    xtEditorShow xtLineNumber(tFrontObj, the cObjects of stack tEd), tEd
+    go stack tEd
+  end if
+  if there is a stack tWas then set the defaultStack to tWas
+end xtArrangeScripts
+
+on xtEditorMove pObj, pFrom, pTo
+  xtEditorAdd pTo, pObj, the cTexts[pObj] of stack pFrom, the cApplied[pObj] of stack pFrom
+  put the cObjects of stack pFrom into tList
+  delete line xtLineNumber(pObj, tList) of tList
+  if tList ends with return then delete the last char of tList
+  set the cObjects of stack pFrom to tList
+end xtEditorMove
 
 -- The number of the line that is exactly pLine (0 for none): lineOffset
 -- would also find it inside a longer line (`button id 1` in `button id 12`).
@@ -532,11 +648,11 @@ function xtLineNumber pLine, pList
   return 0
 end xtLineNumber
 
-on xtMakeScriptEditor
-  if there is a stack "Script Editor" then exit xtMakeScriptEditor
+on xtMakeScriptEditor pEd
+  if there is a stack pEd then exit xtMakeScriptEditor
   lock messages
   put the defaultStack into tWas
-  create stack "Script Editor"
+  create stack pEd
   put xtScreenArea() into tScreen
   if tScreen is empty then put 0,0,800,600 into tScreen
   -- Up to 640 by 480, near the top left, below the menu bar.
@@ -544,9 +660,9 @@ on xtMakeScriptEditor
   put min(480, item 4 of tScreen - item 2 of tScreen - 80) into h
   set the rect of this stack to item 1 of tScreen + 40, item 2 of tScreen + 60, item 1 of tScreen + 40 + w, item 2 of tScreen + 60 + h
   set the resizable of this stack to true
-  set the minWidth of this stack to 440
+  set the minWidth of this stack to 480
   set the minHeight of this stack to 200
-  set the script of this stack to "on closeStackRequest; if xtEditorMayClose() then pass closeStackRequest; end closeStackRequest"
+  set the script of this stack to "on closeStackRequest; if xtEditorMayClose(the short name of me) then pass closeStackRequest; end closeStackRequest"
   -- The tabs, one for each open script.
   create button "Tabs"
   set the style of button "Tabs" to "menu"
@@ -559,10 +675,18 @@ on xtMakeScriptEditor
   set the dontWrap of field "Script" to true
   set the vScrollbar of field "Script" to true
   set the hScrollbar of field "Script" to true
-  xtUseScriptText the long id of field "Script", "Script Editor"
+  xtUseScriptText the long id of field "Script", pEd
   set the xtColorScript of field "Script" to true
-  set the rect of field "Script" to 4, 30, w - 4, h - 34
+  set the script of field "Script" to "on textChanged; xtListHandlers; end textChanged" & return & "on selectionChanged; xtMarkHandler; end selectionChanged"
   xtStick the long id of field "Script", "scaleRight -4,scaleBottom -34"
+  -- The script's handlers (IDE-11): a click goes to one, and the one the
+  -- caret is in is chosen. The script's own messages keep it up to date.
+  create field "Handlers"
+  set the listBehavior of field "Handlers" to true
+  set the lockText of field "Handlers" to true
+  set the dontWrap of field "Handlers" to true
+  set the vScrollbar of field "Handlers" to true
+  set the script of field "Handlers" to "on selectionChanged; xtGoToHandler; end selectionChanged"
   -- What Apply said: an error, with its line, or that it was applied.
   create field "Status"
   set the lockText of field "Status" to true
@@ -576,13 +700,13 @@ on xtMakeScriptEditor
   set the rect of button "Snippets" to w - 342, h - 30, w - 262, h - 6
   set the script of button "Snippets" to "on menuPick pItem; xtPickSnippet pItem; end menuPick"
   xtStick the long id of button "Snippets", "moveH -302,moveV -18"
-  -- The color sets (IDE-8), listed as the menu opens.
-  create button "Colors"
-  set the style of button "Colors" to "menu"
-  set the menuMode of button "Colors" to "popup"
-  set the rect of button "Colors" to w - 256, h - 30, w - 176, h - 6
-  set the script of button "Colors" to "on menuPick pItem; xtPickScriptColors pItem; end menuPick"
-  xtStick the long id of button "Colors", "moveH -216,moveV -18"
+  -- How the editor looks: its parts, and the color sets (IDE-8).
+  create button "View"
+  set the style of button "View" to "menu"
+  set the menuMode of button "View" to "popup"
+  set the rect of button "View" to w - 256, h - 30, w - 176, h - 6
+  set the script of button "View" to "on menuPick pItem; xtPickEditorView pItem; end menuPick"
+  xtStick the long id of button "View", "moveH -216,moveV -18"
   xtListScriptColors
   create button "Close Tab"
   set the rect of button "Close Tab" to w - 170, h - 30, w - 90, h - 6
@@ -594,23 +718,50 @@ on xtMakeScriptEditor
   xtStick the long id of button "Apply", "moveH -44,moveV -18"
   set the defaultStack to tWas
   unlock messages
-  xtReadSnippets
+  xtEditorLayout pEd
+  if pEd is "Script Editor" then xtReadSnippets
 end xtMakeScriptEditor
 
+-- Place what depends on the preferences: no tabs with a window for each
+-- script, and the list of handlers unless it is hidden.
+on xtEditorLayout pEd
+  lock messages
+  put the defaultStack into tWas
+  set the defaultStack to pEd
+  put item 3 of the rect of this stack - item 1 of the rect of this stack into w
+  put item 4 of the rect of this stack - item 2 of the rect of this stack into h
+  put not xtScriptWindows() into tTabs
+  put xtHandlerList() into tShown
+  put 4 into t
+  if tTabs then put 30 into t
+  put 4 into x
+  if tShown then put 158 into x
+  set the visible of button "Tabs" to tTabs
+  set the visible of field "Handlers" to tShown
+  set the rect of field "Handlers" to 4, t, 154, h - 34
+  xtStick the long id of field "Handlers", "scaleBottom -34"
+  set the rect of field "Script" to x, t, w - 4, h - 34
+  xtStick the long id of field "Script", "scaleRight -4,scaleBottom -34"
+  set the defaultStack to tWas
+  unlock messages
+end xtEditorLayout
+
 -- Keep the text of the script shown, before another is shown.
-on xtEditorKeep
-  put the cCurrent of stack "Script Editor" into tObj
+on xtEditorKeep pEd
+  if pEd is empty then put xtEditor() into pEd
+  put the cCurrent of stack pEd into tObj
   if tObj is empty then exit xtEditorKeep
-  set the cTexts[tObj] of stack "Script Editor" to field "Script" of stack "Script Editor"
+  set the cTexts[tObj] of stack pEd to field "Script" of stack pEd
 end xtEditorKeep
 
 -- Show the script of tab n.
-on xtEditorShow n
-  put the cObjects of stack "Script Editor" into tList
+on xtEditorShow n, pEd
+  if pEd is empty then put xtEditor() into pEd
+  put the cObjects of stack pEd into tList
   put line n of tList into tObj
   lock messages
   put the defaultStack into tWas
-  set the defaultStack to "Script Editor"
+  set the defaultStack to pEd
   set the cCurrent of this stack to tObj
   put the cTexts[tObj] of this stack into field "Script"
   put empty into tLabels
@@ -624,7 +775,8 @@ on xtEditorShow n
   put empty into field "Status"
   set the defaultStack to tWas
   unlock messages
-  xtEditorCompletes
+  xtEditorCompletes pEd
+  xtListHandlers pEd
 end xtEditorShow
 
 -- A tab's label: the object's name, as `button "Go"`, or its id when it
@@ -636,76 +788,83 @@ end xtEditorLabel
 
 on xtEditorPick
   xtEditorKeep
-  xtEditorShow the menuHistory of button "Tabs" of stack "Script Editor"
+  xtEditorShow the menuHistory of button "Tabs" of stack xtEditor()
 end xtEditorPick
 
 -- Apply: the script compiles and goes on its object, or the error shows
 -- with its line selected, and the object keeps its old script.
-on xtEditorApply
-  put the cCurrent of stack "Script Editor" into tObj
+on xtEditorApply pEd
+  put pEd into tEd
+  if tEd is empty then put xtEditor() into tEd
+  put the cCurrent of stack tEd into tObj
   if tObj is empty then exit xtEditorApply
-  put field "Script" of stack "Script Editor" into tText
+  put field "Script" of stack tEd into tText
   put xtApplyScript(tObj, tText) into tError
   if tError is empty then
-    put "Applied." into field "Status" of stack "Script Editor"
+    put "Applied." into field "Status" of stack tEd
     exit xtEditorApply
   end if
-  put tError into field "Status" of stack "Script Editor"
+  put tError into field "Status" of stack tEd
   put offset("(script line ", tError) into p
   if p > 0 then
     put word 1 of char p + 13 to p + 30 of tError into tLine
     replace ")" with empty in tLine
     replace ":" with empty in tLine
-    if tLine is a number then select line tLine of field "Script" of stack "Script Editor"
+    if tLine is a number then select line tLine of field "Script" of stack tEd
   end if
 end xtEditorApply
 
 -- Set an object's script from the editor: empty when it worked, else what
 -- was wrong.
 function xtApplyScript pObj, pText
+  put xtEditorOf(pObj) into tEd
+  if tEd is empty then put xtEditor() into tEd
   if there is not a pObj then return "The object of this script no longer exists"
   try
     set the script of pObj to pText
   catch tError
     return tError
   end try
-  set the cApplied[pObj] of stack "Script Editor" to pText
-  set the cTexts[pObj] of stack "Script Editor" to pText
+  set the cApplied[pObj] of stack tEd to pText
+  set the cTexts[pObj] of stack tEd to pText
   return empty
 end xtApplyScript
 
 -- Does the script of pObj have changes that weren't applied?
 function xtEditorChanged pObj
-  if pObj is the cCurrent of stack "Script Editor" then
-    put field "Script" of stack "Script Editor" into tText
+  put xtEditorOf(pObj) into tEd
+  if tEd is empty then put xtEditor() into tEd
+  if pObj is the cCurrent of stack tEd then
+    put field "Script" of stack tEd into tText
   else
-    put the cTexts[pObj] of stack "Script Editor" into tText
+    put the cTexts[pObj] of stack tEd into tText
   end if
-  return tText is not the cApplied[pObj] of stack "Script Editor"
+  return tText is not the cApplied[pObj] of stack tEd
 end xtEditorChanged
 
 -- Close the tab shown, asking first when its changes weren't applied.
 on xtEditorClose
-  put the cCurrent of stack "Script Editor" into tObj
+  put xtEditor() into tEd
+  put the cCurrent of stack tEd into tObj
   if tObj is empty then exit xtEditorClose
   if xtEditorChanged(tObj) and there is a tObj then
     answer "Apply the changes to the script of" && xtEditorLabel(tObj) & "?" with "Cancel" or "Don't Apply" or "Apply"
     if it is "Cancel" then exit xtEditorClose
     if it is "Apply" then
-      xtEditorApply
+      xtEditorApply tEd
       if xtEditorChanged(tObj) then exit xtEditorClose
     end if
   end if
-  put the cObjects of stack "Script Editor" into tList
+  put the cObjects of stack tEd into tList
   put xtLineNumber(tObj, tList) into n
   delete line n of tList
-  set the cObjects of stack "Script Editor" to tList
-  set the cCurrent of stack "Script Editor" to empty
+  set the cObjects of stack tEd to tList
+  set the cCurrent of stack tEd to empty
   if tList is empty then
-    xtEditorShow 1
-    close stack "Script Editor"
+    xtEditorShow 1, tEd
+    close stack tEd
   else
-    xtEditorShow min(n, the number of lines of tList)
+    xtEditorShow min(n, the number of lines of tList), tEd
   end if
 end xtEditorClose
 
@@ -714,9 +873,11 @@ end xtEditorClose
 -- keeps the window open with that script shown and its error. The
 -- editor's stack script asks this from its own closeStackRequest, so other
 -- stacks' windows close as before.
-function xtEditorMayClose
+function xtEditorMayClose pEd
+  put pEd into tEd
+  if tEd is empty then put xtEditor() into tEd
   put empty into tChanged
-  repeat for each line tObj in the cObjects of stack "Script Editor"
+  repeat for each line tObj in the cObjects of stack tEd
     if there is a tObj then
       if xtEditorChanged(tObj) then put tObj & return after tChanged
     end if
@@ -729,18 +890,114 @@ function xtEditorMayClose
     if it is "Cancel" then return false
     if it is "Apply All" then
       repeat for each line tObj in tChanged
-        xtEditorKeep
-        xtEditorShow xtLineNumber(tObj, the cObjects of stack "Script Editor")
-        xtEditorApply
+        xtEditorKeep tEd
+        xtEditorShow xtLineNumber(tObj, the cObjects of stack tEd), tEd
+        xtEditorApply tEd
         if xtEditorChanged(tObj) then return false
       end repeat
     end if
   end if
   -- Closed, its scripts are closed too: the next edit starts afresh.
-  set the cObjects of stack "Script Editor" to empty
-  set the cCurrent of stack "Script Editor" to empty
+  set the cObjects of stack tEd to empty
+  set the cCurrent of stack tEd to empty
   return true
 end xtEditorMayClose
+
+-- ----- the list of handlers (IDE-11) ------------------------------------------
+-- The field "Handlers" beside the script has a line for each handler, in
+-- the script's order; its cLines has the line each starts on.
+
+on xtListHandlers pEd
+  if pEd is empty then put xtEditor() into pEd
+  put empty into tNames
+  put empty into tLines
+  if the visible of field "Handlers" of stack pEd then
+    put 0 into n
+    repeat for each line tLine in field "Script" of stack pEd
+      add 1 to n
+      put the number of words of tLine into tWords
+      if tWords < 2 then next repeat
+      put word 1 of tLine into tWord
+      put word 2 of tLine into tName
+      if tWord is "private" and tWords > 2 then
+        put word 2 of tLine into tWord
+        put word 3 of tLine into tName
+      end if
+      if tName is empty or tWord is not among the items of "on,command,function,getProp,setProp,before,after" then next repeat
+      put offset("(", tName) into p
+      if p > 1 then put char 1 to p - 1 of tName into tName
+      if tWord is "function" then put "()" after tName
+      put tName & return after tNames
+      put n & return after tLines
+    end repeat
+  end if
+  if tNames is not empty then delete the last char of tNames
+  if tLines is not the cLines of field "Handlers" of stack pEd or field "Handlers" of stack pEd is not tNames then
+    lock messages
+    put tNames into field "Handlers" of stack pEd
+    set the cLines of field "Handlers" of stack pEd to tLines
+    unlock messages
+  end if
+  xtMarkHandler pEd
+end xtListHandlers
+
+-- Choose the handler the caret is in; none above the first.
+on xtMarkHandler pEd
+  if pEd is empty then put xtEditor() into pEd
+  -- Empty when the selection is elsewhere.
+  put the selectedLine of field "Script" of stack pEd into tAt
+  put empty into tChosen
+  if tAt is not empty then
+    put 0 into n
+    repeat for each line tStart in the cLines of field "Handlers" of stack pEd
+      if tStart > word 2 of tAt then exit repeat
+      add 1 to n
+    end repeat
+    if n > 0 then put n into tChosen
+  end if
+  if the hilitedLine of field "Handlers" of stack pEd is not tChosen then
+    lock messages
+    set the hilitedLine of field "Handlers" of stack pEd to tChosen
+    unlock messages
+  end if
+end xtMarkHandler
+
+-- A handler was clicked in the list: its first line is selected.
+on xtGoToHandler
+  put xtEditor() into tEd
+  put line (the hilitedLine of field "Handlers" of stack tEd) of the cLines of field "Handlers" of stack tEd into n
+  if n is a number then select line n of field "Script" of stack tEd
+end xtGoToHandler
+
+-- Whether the list shows; given true or false, it sets it first.
+function xtHandlerList pOn
+  global gXtHandlerList
+  if pOn is "true" or pOn is "false" then
+    put pOn into gXtHandlerList
+    get xtPageKept("handlerList", pOn)
+  end if
+  if gXtHandlerList is empty then put xtPageKept("handlerList", empty) is not "false" into gXtHandlerList
+  return gXtHandlerList
+end xtHandlerList
+
+-- The View menu: the editor's own parts, then the color sets.
+on xtPickEditorView pItem
+  put xtEditor() into tFront
+  if pItem is "Handler List" then
+    get xtHandlerList(not xtHandlerList())
+  else if pItem is "A Window for Each Script" then
+    get xtScriptWindows(not xtScriptWindows())
+    xtArrangeScripts
+  else
+    xtPickScriptColors pItem
+    exit xtPickEditorView
+  end if
+  repeat for each line tEd in xtEditors()
+    xtEditorLayout tEd
+    xtListHandlers tEd
+  end repeat
+  xtListScriptColors
+end xtPickEditorView
 
 -- Tools > Script Editor: the script of the selected object, or else of
 -- the card shown.
@@ -750,15 +1007,194 @@ on xtEditSelectedScript
   edit the script of tObj
 end xtEditSelectedScript
 
+-- ----- the objects' menu (IDE-12) ---------------------------------------------
+-- While editing, a right click (or Control-click) on an object selects it,
+-- and the page sends xtObjectMenu to the card. The menu is a list any stack
+-- can add to: each item has a label, the message it sends, what it is for,
+-- and the object the message goes to, which gets the objects selected, one
+-- a line. The IDE's own items are made the same way, so a stack can replace
+-- or remove one of them too.
+
+-- The items, one a line: label, message, kinds, and object, with tabs.
+-- With no object, the message goes to the library.
+function xtObjectMenuItems
+  global gXtObjectItems
+  if gXtObjectItems is empty then
+    put "Edit Script,xtEditScripts" & return & "Edit Card Script,xtEditCardScript,control" & return & "Edit Stack Script,xtEditStackScript" & return & "Inspector,xtShowInspector" into tOwn
+    put return & "-,-,control" & return & "Cut,xtObjectCut,control" & return & "Copy,xtObjectCopy,control" after tOwn
+    put return & "Paste,xtObjectPaste" & return & "Duplicate,xtObjectDuplicate,control" & return & "Clear,xtObjectClear,control" after tOwn
+    put return & "-,-,control" & return & "Bring to Front,xtBringToFront,control" & return & "Send to Back,xtSendToBack,control" after tOwn
+    repeat for each line tItem in tOwn
+      put item 1 of tItem & tab & item 2 of tItem & tab after gXtObjectItems
+      if the number of items of tItem > 2 then put item 3 of tItem after gXtObjectItems
+      put tab & return after gXtObjectItems
+    end repeat
+  end if
+  return gXtObjectItems
+end xtObjectMenuItems
+
+-- Add an item, or change the one with this label. pKinds says what must be
+-- selected: kinds of objects ("button,field"), "control" for any control,
+-- or empty for anything. The message goes to the object that called this.
+on xtAddObjectMenuItem pLabel, pMessage, pKinds
+  global gXtObjectItems
+  put xtObjectMenuItems() into tItems
+  put pLabel & tab & pMessage & tab & pKinds & tab & the long id of the target into tNew
+  set the itemDelimiter to tab
+  put 0 into n
+  repeat for each line tItem in tItems
+    add 1 to n
+    if item 1 of tItem is pLabel and pLabel is not "-" then
+      put tNew into line n of tItems
+      put tItems into gXtObjectItems
+      exit xtAddObjectMenuItem
+    end if
+  end repeat
+  put tItems & tNew & return into gXtObjectItems
+end xtAddObjectMenuItem
+
+on xtRemoveObjectMenuItem pLabel
+  global gXtObjectItems
+  put xtObjectMenuItems() into tItems
+  put empty into tKept
+  set the itemDelimiter to tab
+  repeat for each line tItem in tItems
+    if item 1 of tItem is not pLabel then put tItem & return after tKept
+  end repeat
+  put tKept into gXtObjectItems
+end xtRemoveObjectMenuItem
+
+-- The objects the menu is for: those selected, else the card.
+function xtMenuObjects
+  put the selectedObject into tObjects
+  if tObjects is empty then put the long id of this card into tObjects
+  return tObjects
+end xtMenuObjects
+
+-- Whether an item is for all of these objects.
+function xtItemIsFor pKinds, pObjects
+  if pKinds is empty then return true
+  repeat for each line tObject in pObjects
+    put word 1 of tObject into tKind
+    if tKind is among the items of pKinds then next repeat
+    if "control" is among the items of pKinds and tKind is not among the items of "card,stack,background,bkgnd" then next repeat
+    return false
+  end repeat
+  return true
+end xtItemIsFor
+
+on xtObjectMenu
+  put the defaultStack into tWas
+  put xtMenuObjects() into tObjects
+  put empty into tMenu
+  put true into tLined
+  set the itemDelimiter to tab
+  repeat for each line tItem in xtObjectMenuItems()
+    if not xtItemIsFor(item 3 of tItem, tObjects) then next repeat
+    if the number of items of tItem > 3 then
+      -- What added it may be gone.
+      put item 4 of tItem into tTo
+      if there is not a tTo then next repeat
+    end if
+    -- One separator between items, and none first.
+    if item 1 of tItem is "-" and tLined then next repeat
+    put item 1 of tItem is "-" into tLined
+    put item 1 of tItem & return after tMenu
+  end repeat
+  if tLined and tMenu is not empty then delete the last line of tMenu
+  if tMenu is empty then exit xtObjectMenu
+  if tMenu ends with return then delete the last char of tMenu
+  if there is not a stack "Object Menu" then
+    lock messages
+    create stack "Object Menu"
+    set the visible of this stack to false
+    create button "Items"
+    set the style of button "Items" to "menu"
+    set the menuMode of button "Items" to "popup"
+    set the script of button "Items" to "on menuPick pItem; xtPickObjectMenu pItem; end menuPick"
+    -- Closed, it is still there for its button, and never in front.
+    close stack "Object Menu"
+    set the defaultStack to tWas
+    unlock messages
+  end if
+  set the cObjects of stack "Object Menu" to tObjects
+  set the cStack of stack "Object Menu" to tWas
+  set the text of button "Items" of stack "Object Menu" to tMenu
+  popup button "Items" of stack "Object Menu"
+end xtObjectMenu
+
+on xtPickObjectMenu pLabel
+  put the cObjects of stack "Object Menu" into tObjects
+  put the cStack of stack "Object Menu" into tStack
+  if there is a stack tStack then set the defaultStack to tStack
+  set the itemDelimiter to tab
+  repeat for each line tItem in xtObjectMenuItems()
+    if item 1 of tItem is not pLabel then next repeat
+    put the long id of this card into tTo
+    if the number of items of tItem > 3 then put item 4 of tItem into tTo
+    put item 2 of tItem into tMessage
+    set the itemDelimiter to comma
+    dispatch tMessage to tTo with tObjects
+    exit repeat
+  end repeat
+end xtPickObjectMenu
+
+on xtEditScripts pObjects
+  repeat for each line tObject in pObjects
+    edit the script of tObject
+  end repeat
+end xtEditScripts
+
+on xtEditCardScript
+  edit the script of this card
+end xtEditCardScript
+
+on xtEditStackScript
+  edit the script of this stack
+end xtEditStackScript
+
+on xtObjectCut
+  xtEditMenu "Cut"
+end xtObjectCut
+
+on xtObjectCopy
+  xtEditMenu "Copy"
+end xtObjectCopy
+
+on xtObjectPaste
+  xtEditMenu "Paste"
+end xtObjectPaste
+
+on xtObjectDuplicate
+  xtEditMenu "Duplicate"
+end xtObjectDuplicate
+
+on xtObjectClear
+  xtEditMenu "Clear"
+end xtObjectClear
+
+on xtBringToFront pObjects
+  repeat for each line tObject in pObjects
+    set the layer of tObject to top
+  end repeat
+end xtBringToFront
+
+-- The last goes first, so they keep their order.
+on xtSendToBack pObjects
+  repeat with i = the number of lines of pObjects down to 1
+    set the layer of (line i of pObjects) to bottom
+  end repeat
+end xtSendToBack
+
 -- ----- the font and size of scripts (IDE-7) -----------------------------------
 -- HyperCard's global `the scriptTextFont` and `the scriptTextSize` decide
 -- how scripts look wherever they are edited; a stack's own, when not
 -- empty, come first. The engine sends xtScriptTextChanged when either is set.
 
 on xtScriptTextChanged
-  if there is a stack "Script Editor" then
-    if there is a field "Script" of stack "Script Editor" then xtUseScriptText the long id of field "Script" of stack "Script Editor", "Script Editor"
-  end if
+  repeat for each line tEd in xtEditors()
+    if there is a field "Script" of stack tEd then xtUseScriptText the long id of field "Script" of stack tEd, tEd
+  end repeat
   if there is a stack "Message Box" then
     repeat for each item tField in "Command,Script"
       if there is a field tField of stack "Message Box" then xtUseScriptText the long id of field tField of stack "Message Box", "Message Box"
@@ -872,9 +1308,10 @@ on xtReadScriptColors
   end try
 end xtReadScriptColors
 
--- The Colors menu: the sets, the one in use checked, and what can be done.
+-- The View menu: the editor's own parts, then the sets, the one in use
+-- checked, and what can be done with them.
 on xtListScriptColors
-  if there is not a button "Colors" of stack "Script Editor" then exit xtListScriptColors
+  if there is not a button "View" of stack "Script Editor" then exit xtListScriptColors
   put the cColors of stack "Script Editor" into tNow
   if tNow is empty then
     put xtPageKept("scriptColors", empty) into tKept
@@ -882,12 +1319,18 @@ on xtListScriptColors
   end if
   if tNow is empty then put "Standard" into tNow
   put empty into tMenu
+  if xtHandlerList() then put "!c" after tMenu
+  put "Handler List" & return after tMenu
+  if xtScriptWindows() then put "!c" after tMenu
+  put "A Window for Each Script" & return & "-" & return after tMenu
   repeat for each line tName in xtScriptColorSets()
     if tName is tNow then put "!c" before tName
     put tName & return after tMenu
   end repeat
   lock messages
-  set the text of button "Colors" of stack "Script Editor" to tMenu & "-" & return & "Add Color Set..." & return & "Save This Set As..."
+  repeat for each line tEd in xtEditors()
+    set the text of button "View" of stack tEd to tMenu & "-" & return & "Add Color Set..." & return & "Save This Set As..."
+  end repeat
   unlock messages
 end xtListScriptColors
 
@@ -953,19 +1396,22 @@ end xtAddScriptColors
 -- take words from: the other open scripts, as they are in the editor, and
 -- the handlers the object can call.
 
-on xtEditorCompletes
-  put the cCurrent of stack "Script Editor" into tObj
+on xtEditorCompletes pEd
+  if pEd is empty then put xtEditor() into pEd
+  put the cCurrent of stack pEd into tObj
   put empty into tText
-  repeat for each line tOther in the cObjects of stack "Script Editor"
-    if tOther is not tObj then put return & the cTexts[tOther] of stack "Script Editor" after tText
+  repeat for each line tEd in xtEditors()
+    repeat for each line tOther in the cObjects of stack tEd
+      if tOther is not tObj then put return & the cTexts[tOther] of stack tEd after tText
+    end repeat
   end repeat
   if there is a tObj then
     put return & xtCallableHandlers(tObj) after tText
     put return & xtCompletions(tObj) after tText
   end if
-  set the xtCompletionText of field "Script" of stack "Script Editor" to tText
-  set the xtCompleteFor of field "Script" of stack "Script Editor" to word 1 of tObj
-  xtListSnippets
+  set the xtCompletionText of field "Script" of stack pEd to tText
+  set the xtCompleteFor of field "Script" of stack pEd to word 1 of tObj
+  xtListSnippets pEd
 end xtEditorCompletes
 
 -- The first lines of the handlers in the scripts of what owns an object,
@@ -1019,9 +1465,10 @@ on xtReadSnippets
 end xtReadSnippets
 
 -- The Snippets menu: those for the object whose script is shown.
-on xtListSnippets
-  if there is not a button "Snippets" of stack "Script Editor" then exit xtListSnippets
-  put word 1 of the cCurrent of stack "Script Editor" into tKind
+on xtListSnippets pEd
+  if pEd is empty then put xtEditor() into pEd
+  if there is not a button "Snippets" of stack pEd then exit xtListSnippets
+  put word 1 of the cCurrent of stack pEd into tKind
   put empty into tMenu
   put empty into tNames
   repeat for each line tLine in the xtSnippets
@@ -1040,7 +1487,7 @@ on xtListSnippets
     put tItem & return after tMenu
   end repeat
   lock messages
-  set the text of button "Snippets" of stack "Script Editor" to tMenu & "-" & return & "Edit My Snippets..."
+  set the text of button "Snippets" of stack pEd to tMenu & "-" & return & "Edit My Snippets..."
   unlock messages
 end xtListSnippets
 
@@ -1128,5 +1575,7 @@ on xtSaveSnippets
     exit xtSaveSnippets
   end try
   put "Saved." into field "Status" of stack "My Snippets"
-  if there is a stack "Script Editor" then xtListSnippets
+  repeat for each line tEd in xtEditors()
+    xtListSnippets tEd
+  end repeat
 end xtSaveSnippets

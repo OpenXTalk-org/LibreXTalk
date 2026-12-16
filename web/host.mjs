@@ -238,6 +238,8 @@ export class BrowserHost {
       // to the browser's console.
       warn: ui.warn ? (w) => ui.warn(w) : undefined,
       beep: (times) => ui.beep(times),
+      // `popup button` (MNU-30): the screen opens it, over what it draws.
+      openMenu: (menu) => this.onMenu?.(menu),
       // `quit` (QIT-1): every script has stopped, but a web page can't
       // close itself, so the stacks stay open.
       quit: (code) => ui.log(`A script quit${code ? ` (exit code ${code})` : ""}: its scripts stopped, and the page stays open.`),

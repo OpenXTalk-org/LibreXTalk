@@ -1,11 +1,11 @@
 # The Script Editor
 
-Built: the editor (IDE-6), the font and size of scripts (IDE-7), their colors with sets people can add (IDE-8), and completion and snippets (IDE-9; `docs/claude/04a-browser-stacks.md`). The rest is planned, from the maintainer's requests of 2026-12-16 and 17.
+Built: the editor (IDE-6), the font and size of scripts (IDE-7), their colors with sets people can add (IDE-8), completion and snippets (IDE-9), a window for each script as a preference (IDE-10), and the list of handlers (IDE-11; `docs/claude/04a-browser-stacks.md`). The rest is planned, from the maintainer's requests of 2026-12-16 and 17.
 
 ## Next steps, in order
 
-1. **Window mode.** A preference: a window for each script in place of tabs. Switching keeps the edits.
-2. **Finding the way.** A list of the script's handlers beside it, the one with the caret marked; Go to line; Find and Replace; the selected word looked up in the dictionary; Tab puts the indentation right.
+1. Find and Replace; Go to line.
+2. Tab puts the indentation right; the selected word looked up in the dictionary.
 
 ## From MetaCard's script editor
 

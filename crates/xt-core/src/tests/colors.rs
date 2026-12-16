@@ -466,14 +466,14 @@ fn the_ides_color_sets_can_be_used_and_listed() {
     // IDE-8: each of the IDE's own reads without a mistake, and the Script
     // Editor's menu checks the one in use.
     let out = run("edit the script of this card
-put line 1 to 3 of the text of button \"Colors\" of stack \"Script Editor\"
+put line 4 to 6 of the text of button \"View\" of stack \"Script Editor\"
 xtUseScriptColors \"High Contrast\"
-put line 1 to 3 of the text of button \"Colors\" of stack \"Script Editor\"
+put line 4 to 6 of the text of button \"View\" of stack \"Script Editor\"
 put line 1 of the xtScriptColors
 xtUseScriptColors \"Plain\"
 put the number of lines of the xtScriptColors
 xtPickScriptColors \"Standard\"
-put line 1 of the text of button \"Colors\" of stack \"Script Editor\"");
+put line 4 of the text of button \"View\" of stack \"Script Editor\"");
     assert_eq!(
         out,
         [

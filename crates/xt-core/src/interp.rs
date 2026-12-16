@@ -239,6 +239,14 @@ pub trait Host {
         let _ = times;
     }
 
+    /// `popup button` (MNU-30): show this button's menu, `items` as the
+    /// view describes a menu, at a point of the card, or at the mouse. What is
+    /// chosen comes back through `choose_menu_item`, so the script doesn't
+    /// wait. A host with no windows shows nothing.
+    fn open_menu(&mut self, button: &str, items: &Value, card: &str, at: Option<(f64, f64)>) {
+        let _ = (button, items, card, at);
+    }
+
     /// `quit` (QIT-1): end the program, with this exit code, once the
     /// engine has stopped every script. The default has no program to end.
     fn quit(&mut self, code: i32) {
@@ -2877,6 +2885,32 @@ impl Interpreter {
                         None => self.topics.unsubscribe(who, topic),
                     }
                 }
+            }
+            Op::PopupButton => {
+                let at = self.pop()?;
+                let text = self.pop()?;
+                let button = self.world.lookup_ref(&text)?;
+                if self.world.get(button).map(|o| o.kind) != Some(ObjKind::Button) {
+                    return Err(XtError::new("Only a button or a stack can be a popup menu"));
+                }
+                let at = match at.trim() {
+                    "" => None,
+                    point => {
+                        let mut n = point.split(',').map(|n| n.trim().parse::<f64>().ok());
+                        match (n.next().flatten(), n.next().flatten(), n.next()) {
+                            (Some(x), Some(y), None) => Some((x, y)),
+                            _ => {
+                                return Err(XtError::new(format!(
+                                    "A menu opens at a point, such as 40,60, not \"{point}\""
+                                )))
+                            }
+                        }
+                    }
+                };
+                let items = menu_view(&self.world.get_prop(button, "text")?);
+                let card = self.current_card_or_err()?;
+                let name = |id| self.world.ref_string(id).unwrap_or_default();
+                host.open_menu(&name(button), &items, &name(card), at);
             }
             Op::Publish => {
                 let value = self.pop_value()?;
