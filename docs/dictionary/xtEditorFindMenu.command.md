@@ -38,7 +38,7 @@ put the selectedLine && the selectedText
 ```
 
 ```output
-line 2 of field "Script" beep
+line 2 of field 1 beep
 ```
 
 ## Related
