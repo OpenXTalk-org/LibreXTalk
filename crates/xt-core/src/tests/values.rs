@@ -1551,6 +1551,10 @@ fn json_with_a_backslash_before_a_wide_character_is_an_error() {
     assert!(err.contains("unknown escape"), "{err}");
 }
 
+// Not on the WASI test target: it has no threads, and its debug build's
+// stack is far smaller than the release build the browser runs, where the
+// limit was measured (see the comment below).
+#[cfg(not(target_family = "wasm"))]
 #[test]
 fn deep_nesting_is_an_error_and_the_deepest_allowed_still_runs() {
     // C-2, LIM-1: the deepest nesting allowed runs (inside a handler and a block,
@@ -1566,6 +1570,7 @@ fn deep_nesting_is_an_error_and_the_deepest_allowed_still_runs() {
         .expect("the nesting checks");
 }
 
+#[cfg(not(target_family = "wasm"))]
 fn deep_nesting_checks() {
     let deep = |n: usize| format!("{}1{}", "(".repeat(n), ")".repeat(n));
     let ok = format!(
