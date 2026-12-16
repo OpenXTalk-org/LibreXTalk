@@ -2723,6 +2723,8 @@ function cellEditing(doc, el, d, events) {
  */
 function fieldMessages(el, ref, events) {
   if (!events.key) return;
+  // Would a handler hear this message (EVT-12)? No, if it can't be asked.
+  const hears = (message) => !!events.heard?.(ref, message);
   // Tell the engine what the person selects, in characters (SEL-2).
   const report = () => {
     if (restoring || !events.selection) return;
@@ -2765,6 +2767,30 @@ function fieldMessages(el, ref, events) {
       return;
     }
     if (el.readOnly || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
+    // KEY-6: rawKeyDown first, if something hears it. Keys the page types
+    // itself (characters, Return, Enter) wait for it and are typed only if
+    // it was passed; keys the browser edits with (arrows, Backspace) can't
+    // be held back, so for them rawKeyDown is only a notice.
+    const code = keyCode(e);
+    const own = keyMessage(e, true);
+    const typedHere = e.key === "Enter" || e.key.length === 1;
+    if (code > 0 && hears("rawKeyDown")) {
+      if (typedHere) {
+        e.preventDefault();
+        const passed = await events.key(ref, "rawKeyDown", [String(code)]);
+        if (!passed) return;
+        return typeKey(e.key === "Enter" ? "\n" : e.key, own);
+      }
+      events.key(ref, "rawKeyDown", [String(code)]);
+    }
+    // KEY-8, KEY-9: Escape and the function keys, to a field that hears them.
+    if (own && (own[0] === "escapeKey" || own[0] === "functionKey")) {
+      if (hears(own[0])) {
+        e.preventDefault();
+        events.key(ref, own[0], own[1]);
+      }
+      return;
+    }
     const arrow = { ArrowLeft: "left", ArrowRight: "right", ArrowUp: "up", ArrowDown: "down" }[e.key];
     if (arrow && !e.shiftKey) {
       // arrowKey goes to the field (KEY-5). The caret moves at once, as the
@@ -2786,7 +2812,21 @@ function fieldMessages(el, ref, events) {
     const typed = e.key === "Enter" ? "\n" : e.key.length === 1 ? e.key : null;
     if (typed === null) return;
     e.preventDefault();
-    const message = typed === "\n" ? "returnInField" : "keyDown";
+    await typeKey(typed, own);
+  });
+  // Letting go of a key: rawKeyUp and keyUp, to a field that hears them (KEY-7).
+  el.addEventListener("keyup", (e) => {
+    if (e.ctrlKey || e.metaKey || e.isComposing) return;
+    for (const [message, args] of keyUpMessages(e)) {
+      if (hears(message)) events.key(ref, message, args);
+    }
+  });
+  /**
+   * Send a typed key's message (keyDown, returnInField, or for the keypad's
+   * Enter enterInField, KEY-8) and type it unless a handler took it.
+   */
+  async function typeKey(typed, own) {
+    const message = own?.[0] === "enterInField" ? "enterInField" : typed === "\n" ? "returnInField" : "keyDown";
     const passed = await events.key(ref, message, typed === "\n" ? [] : [typed]);
     if (!passed) return;
     // Type it into the field as it is now (a redraw may have replaced it).
@@ -2800,7 +2840,7 @@ function fieldMessages(el, ref, events) {
       field.setSelectionRange(a + typed.length, a + typed.length);
     }
     events.set(ref, "text", field.value);
-  });
+  }
 }
 
 /**
@@ -3931,4 +3971,67 @@ export function runInBrowserPart(ref, code) {
       }
     }, 3000);
   });
+}
+
+// ----- keys (KEY-4, KEY-6 to KEY-9) ------------------------------------------
+
+/**
+ * A key's code for `the keysDown` (KEY-4) and rawKeyDown (KEY-6): a
+ * character key gives its character's number (lowercase), other keys the
+ * X11 keysyms LiveCode and OpenXTalk report (Escape 65307, F1 65470).
+ */
+const SPECIAL_KEYS = {
+  ShiftLeft: 65505, ShiftRight: 65506, ControlLeft: 65507, ControlRight: 65508,
+  MetaLeft: 65511, MetaRight: 65512, AltLeft: 65513, AltRight: 65514, CapsLock: 65509,
+  Enter: 65293, NumpadEnter: 65421, Escape: 65307, Backspace: 65288, Tab: 65289, Delete: 65535,
+  ArrowLeft: 65361, ArrowUp: 65362, ArrowRight: 65363, ArrowDown: 65364,
+  Home: 65360, End: 65367, PageUp: 65365, PageDown: 65366, Insert: 65379,
+  F1: 65470, F2: 65471, F3: 65472, F4: 65473, F5: 65474, F6: 65475,
+  F7: 65476, F8: 65477, F9: 65478, F10: 65479, F11: 65480, F12: 65481,
+  F13: 65482, F14: 65483, F15: 65484,
+};
+
+/**
+ * Messages added for FN-4: sent only when something on the message path
+ * handles them (EVT-12, and no flooding), so a stack without them keeps
+ * the browser's own behavior for the key.
+ */
+export const QUIET_KEYS = new Set(["escapeKey", "functionKey", "enterKey", "enterInField", "keyUp", "rawKeyUp"]);
+
+/**
+ * The message a key sends, besides rawKeyDown, as [message, args], or null
+ * (KEY-2, KEY-8, KEY-9). `inField`: Return and Enter in a field send
+ * returnInField and enterInField; Enter is the keypad's Enter key.
+ */
+export function keyMessage(e, inField) {
+  const arrows = { ArrowLeft: "left", ArrowRight: "right", ArrowUp: "up", ArrowDown: "down" };
+  if (arrows[e.key]) return ["arrowKey", [arrows[e.key]]];
+  if (e.key === "Enter") {
+    const enter = e.code === "NumpadEnter";
+    if (inField) return [enter ? "enterInField" : "returnInField", []];
+    return [enter ? "enterKey" : "returnKey", []];
+  }
+  if (e.key === "Escape") return ["escapeKey", []];
+  const fn = /^F([1-9]|1[0-5])$/.exec(e.key);
+  if (fn) return ["functionKey", [fn[1]]];
+  // In edit mode they delete what is selected (EDM-10).
+  if (e.key === "Backspace") return ["backspaceKey", []];
+  if (e.key === "Delete") return ["deleteKey", []];
+  if (e.key.length === 1) return ["keyDown", [e.key]];
+  return null;
+}
+
+/** What letting go of a key sends: rawKeyUp, and keyUp for a character (KEY-7). */
+export function keyUpMessages(e) {
+  const out = [];
+  const code = keyCode(e);
+  if (code > 0) out.push(["rawKeyUp", [String(code)]]);
+  if (e.key?.length === 1) out.push(["keyUp", [e.key]]);
+  return out;
+}
+
+export function keyCode(e) {
+  if (SPECIAL_KEYS[e.code]) return SPECIAL_KEYS[e.code];
+  if (e.key?.length === 1) return e.key.toLowerCase().codePointAt(0);
+  return 0;
 }
