@@ -83,6 +83,11 @@ impl WebHost {
 }
 
 impl Host for WebHost {
+    /// The page keeps running after scripts end, so it gets `idle` (IDL-1).
+    fn sends_idle(&self) -> bool {
+        true
+    }
+
     fn message(&mut self, text: &str) {
         self.messages.push(text.to_string());
     }

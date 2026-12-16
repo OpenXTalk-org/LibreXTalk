@@ -888,6 +888,15 @@ set the script of this card to "on rawKeyDown k; put k; pass rawKeyDown; end raw
   await waitForMessage(page, "13");
 });
 
+test("idle reaches a card that handles it, every idleRate (FN-3)", { skip }, async () => {
+  // IDL-1, IDL-2: sent while nothing runs; the handler stops it after 3.
+  const page = await pageWith(`
+set the idleRate to 50
+set the script of this card to "on idle; global gIdles; add 1 to gIdles; put gIdles; if gIdles is 3 then set the script of me to empty; end idle"
+`);
+  await waitForMessage(page, "3");
+});
+
 test("find selects the match in the page, and the page reports a selection", { skip }, async () => {
   const page = await pageWith(`
 create field "F"

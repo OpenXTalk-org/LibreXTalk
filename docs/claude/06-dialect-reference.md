@@ -172,3 +172,8 @@ LIM-1: a script may nest parentheses, unary `not` and `-`, and blocks (`if`, `re
 ### The params (2026-12-16)
 
 HND-22: `the params` is the handler's name, then its arguments, each in double quotes and separated by commas: after a space in a message handler (`demo "2","A"`), in parentheses in a function handler (`f("red","green")`), as OXT-Beyond's Dictionary documents; before 2026-12-16 it was only the arguments joined by commas.
+
+### Idle (2026-12-16, field note FN-3)
+
+IDL-1: while no script runs, the engine sends `idle` to the current card every `the idleRate` milliseconds, only when a handler on its message path would receive it, not while `the lockMessages` is true, and only in hosts that ask for it (`Host::sends_idle`: the web page and the native app, not `xt run`, where an `idle` handler would keep the run from finishing).
+IDL-2: `the idleRate` is 200 at first and at least 1; `the idleTicks` is the same in sixtieths of a second (12 at first), and setting either sets both.

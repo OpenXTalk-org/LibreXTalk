@@ -48,9 +48,15 @@ struct Capture {
     warnings: Vec<String>,
     /// Text handed to the system's clipboard (CPY-4).
     copied_text: Vec<String>,
+    /// Whether the engine should send `idle` (IDL-1), as the page does.
+    idle: bool,
 }
 
 impl Host for Capture {
+    fn sends_idle(&self) -> bool {
+        self.idle
+    }
+
     fn message(&mut self, text: &str) {
         self.out.push(text.to_string());
     }

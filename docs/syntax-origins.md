@@ -120,3 +120,5 @@ Found by trying each word in `xt`; each is to be checked against the HyperCard r
 |---|---|---|---|---|
 | `@` before a parameter | OXT (Dictionary: keyword `@`, "Introduced in 1.0"); LC | Pass a variable by reference, so the handler can change it | built (copy in, copy out) | HND-16 |
 | `the params` | HC; OXT (name, a space or parentheses, quoted arguments) | The handler's name and arguments | built, OXT's form | HND-22 |
+| `idle` | HC 1.0 | Sent while nothing runs | built | IDL-1 |
+| `the idleRate`, `the idleTicks` | LC, OXT | Time between `idle` messages | built | IDL-2 |
