@@ -1135,7 +1135,7 @@ export class Screen {
       // The person's selection in a field: just told to the engine (SEL-2).
       // The person scrolled a field: just told to the engine (SCL-2).
       scrolled: (ref, x, y) => quietly(() => this.host.setFieldScroll(ref, x, y)),
-      selection: (ref, start, end) => quietly(() => this.host.setSelection(ref, start, end)),
+      selection: (ref, start, end, seq) => quietly(() => this.host.setSelection(ref, start, end, seq)),
       // A key in a field: run its handlers, then say whether to type it
       // (EVT-1).
       key: (ref, message, args) =>

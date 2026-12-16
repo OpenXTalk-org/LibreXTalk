@@ -17,6 +17,8 @@ mod children;
 mod dialogs;
 #[cfg(not(target_os = "windows"))]
 mod menus;
+#[cfg(target_os = "macos")]
+mod pasteboard;
 mod screens;
 mod window;
 
@@ -42,6 +44,13 @@ pub const ALERTS: bool = cfg!(target_os = "macos");
 /// Whether the toolkit opens a stack's context menus and popups as the
 /// system's own (MNU-32): on macOS. Elsewhere the page draws them.
 pub const POPUPS: bool = cfg!(target_os = "macos");
+
+/// Whether the toolkit reads and writes the system's clipboard (CPY-5): on
+/// macOS. Elsewhere the web view does, as a browser.
+pub const CLIPBOARD: bool = cfg!(target_os = "macos");
+
+/// Kinds of data on the clipboard: each one's name and its bytes.
+pub type Kinds = Vec<(String, Vec<u8>)>;
 
 /// Whether the app makes the stacks' system windows itself and sets their
 /// kind, place, and size (STA-17): on macOS. Elsewhere `wry` makes them and
@@ -165,6 +174,11 @@ pub trait Toolkit {
     /// windows, or of the engine's own (`None`), and wait for the person
     /// (MNU-32). A choice comes as one from the menu bar does.
     fn popup_menu(&mut self, menu: &Menu, window: Option<u64>, at: [f64; 2]);
+    /// What is on the system's clipboard (CPY-5), by the system's names.
+    fn read_clipboard(&self) -> Kinds;
+    /// Put these on it, in place of what is there: by the engine's short
+    /// names, or the system's own.
+    fn write_clipboard(&mut self, kinds: Kinds);
     /// Show a dialog. This returns at once; `chosen` is called later.
     fn show_dialog(&mut self, dialog: Dialog, chosen: Chosen);
     /// Show an alert and wait for the person (STA-20), or `None` if this

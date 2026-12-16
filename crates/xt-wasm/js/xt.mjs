@@ -235,8 +235,9 @@ export class XtEngine {
     return this.#call("xt_scrolled", JSON.stringify({ ref, x, y }));
   }
 
-  setSelection(ref, start, end) {
-    return this.#call("xt_selection", JSON.stringify({ ref, start, end }));
+  /** `seq`: the view's selectionSeq the page had shown (SEL-11). */
+  setSelection(ref, start, end, seq) {
+    return this.#call("xt_selection", JSON.stringify({ ref, start, end, seq }));
   }
 
   /**
@@ -449,6 +450,16 @@ export class XtEngine {
           return this.replyFailed(e?.message ?? String(e));
         }
       }
+      // CPY-5: lines of a kind's name, a tab, and its data in base64. If it
+      // can't be read, the engine's own clipboard stands.
+      case "clipboard": {
+        if (!handler) return this.replyFailed("This page can't read the clipboard");
+        try {
+          return this.replyData(new TextEncoder().encode(await handler(req)));
+        } catch (e) {
+          return this.replyFailed(e?.message ?? String(e));
+        }
+      }
       case "readUrl":
       case "writeUrl": {
         if (!handler) return this.replyFailed(`This page can't ${req.kind === "readUrl" ? "read" : "write"} "${req.url}"`);
@@ -483,8 +494,9 @@ export class XtEngine {
     if (answer.openMenu) handlers.openMenu?.(answer.openMenu);
     // `quit` (QIT-1): the scripts have stopped; the page says so.
     if (typeof answer.quit === "number") handlers.quit?.(answer.quit);
-    // Text a script put on the clipboard (CPY-4), for the system's.
-    if (typeof answer.clipboardText === "string") handlers.copyText?.(answer.clipboardText);
+    // What a script put on the clipboard (CPY-5), for the system's: each
+    // kind's name and data (base64).
+    if (answer.clipboard) handlers.writeClipboard?.(answer.clipboard);
     // Sounds (SND-2): stop the one playing, then play the new one. The
     // handler calls `done` when it ends, which `soundDone` reports.
     if (answer.stopSound) handlers.stopSound?.();

@@ -3166,7 +3166,7 @@ function fieldMessages(el, ref, events) {
   const report = () => {
     if (restoring || !events.selection) return;
     const [start, end] = [toChars(el.value, el.selectionStart), toChars(el.value, el.selectionEnd)];
-    events.selection(ref, start, end);
+    events.selection(ref, start, end, shownSelection);
     // selectionChanged as the person moves the caret or selects (KEY-11);
     // typing moves it too, but is textChanged's.
     const at = `${start},${end}`;
@@ -4688,7 +4688,7 @@ function replaceRange(el, ref, events, start, end, text) {
 /** Tell the engine where the caret is (SEL-2): no event says so here. */
 function choose(el, ref, events, start, end) {
   el.setSelectionRange(start, end);
-  events.selection?.(ref, toChars(el.value, start), toChars(el.value, end));
+  events.selection?.(ref, toChars(el.value, start), toChars(el.value, end), shownSelection);
 }
 
 function acceptChoice(el, ref, events, from, choice) {

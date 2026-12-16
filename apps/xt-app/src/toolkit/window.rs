@@ -103,6 +103,25 @@ impl Toolkit for Desktop {
         }
     }
 
+    #[cfg(target_os = "macos")]
+    fn read_clipboard(&self) -> super::Kinds {
+        super::pasteboard::read()
+    }
+
+    #[cfg(target_os = "macos")]
+    fn write_clipboard(&mut self, kinds: super::Kinds) {
+        super::pasteboard::write(&kinds);
+    }
+
+    /// The web view does (`CLIPBOARD`).
+    #[cfg(not(target_os = "macos"))]
+    fn read_clipboard(&self) -> super::Kinds {
+        Vec::new()
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    fn write_clipboard(&mut self, _: super::Kinds) {}
+
     /// The page draws them (`POPUPS`).
     #[cfg(not(target_os = "macos"))]
     fn popup_menu(&mut self, _: &Menu, _: Option<u64>, _: [f64; 2]) {}

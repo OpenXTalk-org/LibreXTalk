@@ -36,6 +36,8 @@ Add or update a row whenever a word is checked against a dialect, added, or foun
 | `dragAction`, `allowableDragActions`, `dragImage`, `dragDelta` | LC 2.9, OXT | What a drag does, how it looks, and how far it takes to start | built | DRG-4 |
 | `dragImageOffset` | LC 2.9, OXT | Where the image is beside the pointer | stored | |
 | `rawDragData`, `fullDragData` | LC 8.0, OXT | The same data by the system's types | planned | |
+| `the clipboardData` | LC 2.0, OXT; not in HC | The clipboard by kind | partial: formats aren't made from one another | CPY-4, CPY-5 |
+| `the rawClipboardData`, `the fullClipboardData`, `lock clipboard`, `unlock clipboard` | LC 8.0, OXT | The clipboard by the system's types; each kind apart; kept still meanwhile | built | CPY-6 |
 
 ## Cards and stacks
 

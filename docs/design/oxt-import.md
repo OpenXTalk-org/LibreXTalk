@@ -124,6 +124,19 @@ With these, 289 of the 343 stack files on the maintainer's Mac open; most of the
 - **Margins** are four `u16` in the order left, right, top, bottom (a button with margins 1, 2, 3, 5 by left, top, right, bottom stores 1, 3, 2, 5); a button's default is 4, a field's 8, as OXT-Beyond's dictionary says.
 - A byte near the end of the header also changes with the border, opaque, and threeD; it isn't needed to read them.
 
+## 3i. Objects on the clipboard (observed in OXT-Beyond, 2026-12-16)
+
+Copied objects are one system type: `com.runrev.livecode.objects-1` in `the rawClipboardData` on macOS, also seen there as the class `RSTK`.
+OXT's Dictionary says the data of `the clipboardData["objects"]` can be saved and read back by another copy.
+Observed with a copied button, then with a button and a field:
+
+- Each object is a block, and several follow one another with nothing around them: `REVO2700` (that number even in a current engine), a big-endian u32 with the length of the rest, and the rest.
+- The rest holds the object's record three times, with the script, text, and custom properties in each: two with strings ending in a zero byte (as before format 7000), then one with length-counted UTF-8 strings (as in format 7000 and later).
+- The records have the tags and fields of stack files (8 is a button, 11 a field's text record), with id 0. A field has a font table before each record.
+
+So `read_control` can read the third record once the bytes before it are worked out; copying to OXT means writing the other two as well, or finding that it accepts fewer. Not built.
+In OXT `copy` puts objects on the system's clipboard even between `lock` and `unlock`.
+
 ## 4. Next steps
 
 1. With the bits known: read the stack, cards (`OT_PTR` lists), groups and backgrounds, buttons, fields (plain text first, style runs noted as not kept), scrollbars, images (embedded PNG, GIF, and JPEG kept as they are), graphics, players, audio and video clips, custom property sets, and the font table. Each with notes for what isn't kept: EPS, magnify and color palettes, widgets without a libreXTalk kind, behaviors, styled text, substacks (until libreXTalk has them).

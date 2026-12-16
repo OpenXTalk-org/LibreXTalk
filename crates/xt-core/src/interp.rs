@@ -368,6 +368,24 @@ pub trait Host {
     /// the default does nothing.
     fn copy_text(&mut self, _text: &str) {}
 
+    /// Put these kinds of data on the system's clipboard, in place of what
+    /// is there (CPY-5): by their short names (`text`, `html`, `png`, ...),
+    /// `objects` for ones copied in the engine, or the system's own names.
+    /// The default shares the text alone.
+    fn write_clipboard(&mut self, kinds: &[(String, Vec<u8>)]) {
+        if let Some((_, text)) = kinds.iter().find(|(name, _)| name == "text") {
+            self.copy_text(&String::from_utf8_lossy(text));
+        }
+    }
+
+    /// What is on the system's clipboard (CPY-5), as `clipboard::read`
+    /// reads it: a line for each kind, by the system's name for it. A
+    /// `marks` line says the host marks copied objects (CPY-6). None: the
+    /// engine's own clipboard is the only one.
+    fn read_clipboard(&mut self) -> Option<Pending<Result<Vec<u8>, XtError>>> {
+        None
+    }
+
     /// Read the stack in a file (SFM-5). The default cannot open files.
     fn open_stack(&mut self, path: &str) -> Pending<Result<PartNode, XtError>> {
         Pending::Ready(Err(XtError::new(format!(
@@ -900,6 +918,8 @@ enum Waiting {
     CloseFile,
     /// Listing a folder for `the files` or `files(path)` (FLD-2).
     ListFolder,
+    /// Reading the system's clipboard (CPY-5), before the op that needs it.
+    Clipboard,
     /// Reading a sound file for `play` (SND-2).
     PlayFile {
         name: String,
@@ -950,6 +970,7 @@ impl Waiting {
             Waiting::OpenFile { .. } => "the file's contents (HostReply::Read)",
             Waiting::CloseFile => "whether it was written (HostReply::Saved)",
             Waiting::ListFolder => "the folder's names (HostReply::Read)",
+            Waiting::Clipboard => "what is on the clipboard (HostReply::Read)",
             Waiting::PlayFile { .. } => "the sound file (HostReply::Read)",
             Waiting::UsingFile { .. } => "the part file (HostReply::Read)",
             Waiting::JavaScript => "the script's value (HostReply::Script)",
@@ -976,6 +997,7 @@ impl Waiting {
                 | (Waiting::OpenFile { .. }, HostReply::Read(_))
                 | (Waiting::CloseFile, HostReply::Saved(_))
                 | (Waiting::ListFolder, HostReply::Read(_))
+                | (Waiting::Clipboard, HostReply::Read(_))
                 | (Waiting::PlayFile { .. }, HostReply::Read(_))
                 | (Waiting::UsingFile { .. }, HostReply::Read(_))
                 | (Waiting::JavaScript, HostReply::Script(_))
@@ -1019,6 +1041,19 @@ impl Drag {
             .filter(|a| !a.is_empty())
             .unwrap_or("copy")
     }
+}
+
+/// The system's clipboard, as last looked at (CPY-5, CPY-6).
+#[derive(Default)]
+struct Clip {
+    /// Each kind by the system's name for it, for `the rawClipboardData`.
+    raw: Vec<(String, Vec<u8>)>,
+    /// Just looked at, for the op that runs next.
+    looked: bool,
+    /// Emptied or set by a script since: `the rawClipboardData` takes more.
+    ours: bool,
+    /// Changed while locked: handed to the system when unlocked.
+    changed: bool,
 }
 
 /// One running handler.
@@ -1284,6 +1319,7 @@ pub struct Interpreter {
     /// The clipboard's data other than objects (CPY-4): `text` so far, as
     /// in LiveCode's `the clipboardData`.
     clipboard_data: Array,
+    clip: Clip,
     /// What the message box holds: the last value put without a container,
     /// or into `msg` (MSG-1).
     message_box: String,
@@ -1466,6 +1502,7 @@ impl Interpreter {
             using: Vec::new(),
             copied: Vec::new(),
             clipboard_data: Array::new(),
+            clip: Clip::default(),
             message_box: String::new(),
             front_scripts: Vec::new(),
             back_scripts: Vec::new(),
@@ -1554,6 +1591,7 @@ impl Interpreter {
         self.send_script_warnings(host);
         if outcome.is_err() {
             self.abort();
+            self.unlock_clipboard(host);
         }
         outcome
     }
@@ -1741,6 +1779,7 @@ impl Interpreter {
                     // and an effect no card change used is dropped.
                     self.lock_screen = false;
                     self.lock_messages = false;
+                    self.unlock_clipboard(host);
                     self.pending_effect = None;
                     return Ok(Status::Finished);
                 }
@@ -1827,6 +1866,11 @@ impl Interpreter {
             .is_some_and(|(depth, _)| *depth == self.frames.len())
         {
             return self.resume_waiting(host);
+        }
+        if looks_at_clipboard(&op) {
+            if let Some(flow) = self.look_at_clipboard(host) {
+                return Ok(flow);
+            }
         }
         // Keys a `click at` or `drag` held down come back up once its
         // handlers have returned to the script that clicked (EVT-7).
@@ -2149,6 +2193,8 @@ impl Interpreter {
                         "objects"
                     } else if !self.clipboard_text().is_empty() {
                         "text"
+                    } else if self.clipboard_data.get("image").is_some() {
+                        "image"
                     } else {
                         "empty"
                     });
@@ -2157,7 +2203,15 @@ impl Interpreter {
                     let v = self.message_box.clone();
                     self.push(v);
                 }
-                "clipboarddata" => {
+                "rawclipboarddata" => {
+                    self.require_clipboard_lock()?;
+                    let mut all = Array::new();
+                    for (name, data) in &self.clip.raw {
+                        all.set(name, Value::from(data.clone()));
+                    }
+                    self.push(all);
+                }
+                "clipboarddata" | "fullclipboarddata" => {
                     let v = Value::from(self.clipboard_data.clone());
                     self.push(v);
                 }
@@ -2482,14 +2536,28 @@ impl Interpreter {
                 } else if name == "dragimage" || name == "dragimageoffset" {
                     self.hints
                         .insert(name.clone(), value.text().trim().to_string());
-                } else if name == "clipboarddata" {
+                } else if name == "rawclipboarddata" {
+                    self.require_clipboard_lock()?;
+                    if !value.text().is_empty() || value.is_array() {
+                        return Err(XtError::new(
+                            "The rawClipboardData can only be set to empty, or one key at a time",
+                        ));
+                    }
+                    self.empty_clipboard();
+                    self.clipboard_changed(host);
+                } else if name == "fullclipboarddata"
+                    && value.text().is_empty()
+                    && !value.is_array()
+                {
+                    self.empty_clipboard();
+                    self.clipboard_changed(host);
+                } else if name == "clipboarddata" || name == "fullclipboarddata" {
                     // A whole array, or text for its `text` (CPY-4).
                     match value {
                         Value::Array(a) => {
-                            self.copied.clear();
+                            self.empty_clipboard();
                             self.clipboard_data = (*a).clone();
-                            let text = self.clipboard_text();
-                            host.copy_text(&text);
+                            self.clipboard_changed(host);
                         }
                         other => self.set_clipboard("text", other, host)?,
                     }
@@ -3187,10 +3255,16 @@ impl Interpreter {
             }
             Op::TheKey(name) => {
                 let key = self.pop()?;
-                let data = if name.eq_ignore_ascii_case("dragdata") {
+                let data = if name.eq_ignore_ascii_case("rawclipboarddata") {
+                    self.require_clipboard_lock()?;
+                    let mut kinds = self.clip.raw.iter();
+                    let found = kinds.find(|(n, _)| n.eq_ignore_ascii_case(&key));
+                    let v = found.map(|(_, data)| Value::from(data.clone()));
+                    self.push(v.unwrap_or_default());
+                    return Ok(Flow::Continue);
+                } else if name.eq_ignore_ascii_case("dragdata") {
                     &self.drag.data
-                } else if name.eq_ignore_ascii_case("clipboarddata") {
-                    // CPY-4: the engine's own clipboard, `text` so far.
+                } else if is_clipboard_data(&name) {
                     &self.clipboard_data
                 } else {
                     return Err(XtError::new(format!("the {name} has no keys")));
@@ -3203,6 +3277,22 @@ impl Interpreter {
                 let value = self.pop_value()?;
                 if name.eq_ignore_ascii_case("clipboarddata") {
                     self.set_clipboard(&key, value, host)?;
+                } else if name.eq_ignore_ascii_case("fullclipboarddata") {
+                    // Beside the kinds there (CPY-6).
+                    self.copied.clear();
+                    self.clipboard_data.set(&key.to_lowercase(), value);
+                    self.clipboard_changed(host);
+                } else if name.eq_ignore_ascii_case("rawclipboarddata") {
+                    self.require_clipboard_lock()?;
+                    if !self.clip.ours {
+                        return Err(XtError::new(
+                            "Empty the clipboard first: set the rawClipboardData to empty",
+                        ));
+                    }
+                    self.clip.raw.retain(|(n, _)| !n.eq_ignore_ascii_case(&key));
+                    self.clip.raw.push((key, value.bytes().into_owned()));
+                    self.clipboard_data = crate::clipboard::by_kind(&self.clip.raw);
+                    self.clipboard_changed(host);
                 } else if name.eq_ignore_ascii_case("dragdata") {
                     self.drag.data.set(&key.to_lowercase(), value);
                 } else {
@@ -4654,9 +4744,17 @@ impl Interpreter {
                     self.world.selected.clone()
                 };
                 if objects.is_empty() {
-                    return Err(XtError::new(
-                        "No objects are selected, and libreXTalk can't copy text yet",
-                    ));
+                    // CPY-7: else the text selected in a field.
+                    let Some((field, a, b)) = self.selection.filter(|(_, a, b)| a < b) else {
+                        return Err(XtError::new("Nothing is selected to copy"));
+                    };
+                    let text = self.world.get_prop(field, "text")?;
+                    let chosen: String = text.chars().skip(a).take(b - a).collect();
+                    self.set_clipboard("text", Value::from(chosen), host)?;
+                    if cut {
+                        self.replace_selection("", Placement::Into)?;
+                    }
+                    return Ok(Flow::Continue);
                 }
                 let mut copied = Vec::new();
                 for &id in &objects {
@@ -4681,7 +4779,17 @@ impl Interpreter {
                     // Copied objects replace any text, as a clipboard holds
                     // one thing (CPY-4).
                     self.clipboard_data = Array::new();
+                    self.clipboard_changed(host);
                 }
+            }
+            // CPY-7: text goes where the insertion point is, in place of
+            // what is selected.
+            Op::Paste if self.copied.is_empty() => {
+                let text = self.clipboard_text();
+                if !text.is_empty() {
+                    self.replace_selection(&text, Placement::Into)?;
+                }
+                self.push(String::new());
             }
             Op::Paste => {
                 let (mut controls, mut messages) = (Vec::new(), String::new());
@@ -4756,20 +4864,7 @@ impl Interpreter {
                 // ends up after the new text, as when typing (SEL-6). With
                 // nothing selected, nothing happens.
                 let value = self.pop()?;
-                if let Some((field, a, b)) = self.selection {
-                    let text = self.world.get_prop(field, "text")?;
-                    let at = |n: usize| text.char_indices().nth(n).map_or(text.len(), |(i, _)| i);
-                    let (start, end) = match placement {
-                        Placement::Into => (a, b),
-                        Placement::Before => (a, a),
-                        Placement::After => (b, b),
-                    };
-                    let new = format!("{}{}{}", &text[..at(start)], value, &text[at(end)..]);
-                    self.world.set_prop(field, "text", &new)?;
-                    let caret = start + value.chars().count();
-                    self.selection = Some((field, caret, caret));
-                    self.selection_seq += 1;
-                }
+                self.replace_selection(&value, placement)?;
             }
             Op::Focus => {
                 let reference = self.pop()?;
@@ -4883,6 +4978,9 @@ impl Interpreter {
                     self.lock_messages = on;
                 } else {
                     self.hints.insert(format!("lock{what}"), bool_text(on));
+                    if what == "clipboard" && !on {
+                        self.unlock_clipboard(host);
+                    }
                 }
             }
             Op::Filter(kind, keep, regex) => {
@@ -6683,6 +6781,136 @@ impl Interpreter {
         })
     }
 
+    /// Put text in place of a field's selection, or before or after it
+    /// (SEL-6); with nothing selected, nothing happens.
+    fn replace_selection(&mut self, value: &str, placement: Placement) -> Result<(), XtError> {
+        let Some((field, a, b)) = self.selection else {
+            return Ok(());
+        };
+        let text = self.world.get_prop(field, "text")?;
+        let at = |n: usize| text.char_indices().nth(n).map_or(text.len(), |(i, _)| i);
+        let (start, end) = match placement {
+            Placement::Into => (a, b),
+            Placement::Before => (a, a),
+            Placement::After => (b, b),
+        };
+        let new = format!("{}{}{}", &text[..at(start)], value, &text[at(end)..]);
+        self.world.set_prop(field, "text", &new)?;
+        let caret = start + value.chars().count();
+        self.selection = Some((field, caret, caret));
+        self.selection_seq += 1;
+        Ok(())
+    }
+
+    /// Before an op that reads the clipboard (CPY-5): what is on the
+    /// system's, if the host shares it. Locked, it stays as it was then.
+    fn look_at_clipboard(&mut self, host: &mut dyn Host) -> Option<Flow> {
+        if std::mem::take(&mut self.clip.looked) || self.clipboard_locked() {
+            return None;
+        }
+        match host.read_clipboard()? {
+            Pending::Ready(read) => {
+                self.take_in_clipboard(read);
+                None
+            }
+            Pending::Later => Some(self.wait_for(Waiting::Clipboard)),
+        }
+    }
+
+    /// What the host read from the system's clipboard. If it couldn't (a
+    /// browser may refuse), the engine's own copy stands.
+    fn take_in_clipboard(&mut self, read: Result<Vec<u8>, XtError>) {
+        let read = read.and_then(|r| crate::clipboard::read(&String::from_utf8_lossy(&r)));
+        let Ok(mut raw) = read else { return };
+        let marks = raw.iter().any(|(name, _)| name == "marks");
+        let marked = raw
+            .iter()
+            .any(|(name, _)| name == crate::clipboard::OBJECTS);
+        // CPY-6: objects copied here stay until something else is copied,
+        // which only a host that marks them can tell.
+        if !self.copied.is_empty() && (marked || !marks) {
+            return;
+        }
+        self.copied.clear();
+        raw.retain(|(name, _)| name != "marks" && name != crate::clipboard::OBJECTS);
+        let mut kinds = crate::clipboard::by_kind(&raw);
+        // Kinds the system can't hold stay beside the text they came with.
+        let text = |a: &Array| a.get("text").map(|v| v.text().to_string());
+        if text(&kinds).is_some() && text(&kinds) == text(&self.clipboard_data) {
+            for (kind, value) in self.clipboard_data.iter() {
+                if kinds.get(kind).is_none() {
+                    kinds.set(kind, value.clone());
+                }
+            }
+        }
+        self.clipboard_data = kinds;
+        self.clip.raw = raw;
+        self.clip.ours = false;
+    }
+
+    /// `unlock the clipboard`, or the script ended or stopped at an error
+    /// while it was locked: what changed goes to the system's now.
+    fn unlock_clipboard(&mut self, host: &mut dyn Host) {
+        self.hints.remove("lockclipboard");
+        if self.clip.changed {
+            self.clipboard_changed(host);
+        }
+    }
+
+    fn clipboard_locked(&self) -> bool {
+        self.hints.get("lockclipboard").is_some_and(|v| v == "true")
+    }
+
+    /// `the rawClipboardData` needs the clipboard locked, so that it can't
+    /// change between two looks at it (CPY-6).
+    fn require_clipboard_lock(&self) -> Result<(), XtError> {
+        if self.clipboard_locked() {
+            return Ok(());
+        }
+        Err(XtError::new(
+            "Use the rawClipboardData between `lock the clipboard` and `unlock the clipboard`",
+        ))
+    }
+
+    fn empty_clipboard(&mut self) {
+        self.copied.clear();
+        self.clipboard_data = Array::new();
+        self.clip.raw.clear();
+        self.clip.ours = true;
+    }
+
+    /// A script changed the clipboard: the system's gets it, or when it is
+    /// unlocked (CPY-6).
+    fn clipboard_changed(&mut self, host: &mut dyn Host) {
+        self.clip.changed = self.clipboard_locked();
+        if self.clip.changed {
+            return;
+        }
+        let mut kinds: Vec<(String, Vec<u8>)> = Vec::new();
+        if !self.copied.is_empty() {
+            kinds.push(("objects".to_string(), Vec::new()));
+        }
+        for (kind, value) in self.clipboard_data.iter() {
+            let data = match kind {
+                "text" | "html" | "files" => value.text().as_bytes().to_vec(),
+                _ => value.bytes().into_owned(),
+            };
+            let kind = match kind {
+                "image" => crate::clipboard::picture_kind(&data).unwrap_or(kind),
+                _ => kind,
+            };
+            if crate::clipboard::is_kind(kind) && !kinds.iter().any(|(k, _)| k == kind) {
+                kinds.push((kind.to_string(), data));
+            }
+        }
+        for (name, data) in &self.clip.raw {
+            if !crate::clipboard::is_known_name(name) {
+                kinds.push((name.clone(), data.clone()));
+            }
+        }
+        host.write_clipboard(&kinds);
+    }
+
     /// The clipboard's text (CPY-4).
     fn clipboard_text(&self) -> String {
         self.clipboard_data
@@ -6706,12 +6934,9 @@ impl Interpreter {
                 "The clipboardData[\"{key}\"] can't be an array"
             )));
         }
-        self.copied.clear();
-        self.clipboard_data = Array::new();
-        if key == "text" {
-            host.copy_text(value.text());
-        }
+        self.empty_clipboard();
         self.clipboard_data.set(&key, value);
+        self.clipboard_changed(host);
         Ok(())
     }
 
@@ -7203,6 +7428,12 @@ impl Interpreter {
                 self.finish_open_file((name, path), mode, binary, encoding, read);
             }
             (Waiting::ListFolder, HostReply::Read(read)) => self.finish_list(read),
+            // The op that asked runs now, with the clipboard as it is.
+            (Waiting::Clipboard, HostReply::Read(read)) => {
+                self.take_in_clipboard(read);
+                self.clip.looked = true;
+                self.frame_mut().pc -= 1;
+            }
             (Waiting::Shell, HostReply::Script(done)) => self.finish_shell(done),
             (Waiting::DoShell, HostReply::Script(done)) => self.finish_do_shell(done)?,
             (Waiting::PlayFile { name, looping }, HostReply::Read(read)) => match read {
@@ -8091,6 +8322,13 @@ impl Interpreter {
         self.require_field(id)?;
         self.world.person_scrolled(id, x, y);
         Ok(())
+    }
+
+    /// Whether a page that has shown the script's selection number `seq`
+    /// has shown the newest (SEL-11). One that hasn't reports an old
+    /// selection, such as while a script waits after `select`.
+    pub fn selection_is_shown(&self, seq: &str) -> bool {
+        seq.parse() == Ok(self.selection_seq)
     }
 
     pub fn set_selection(
@@ -12665,4 +12903,22 @@ fn unchanged_form(mut tree: PartNode) -> PartNode {
     tree.props
         .retain(|(k, _)| !matches!(k.as_str(), "rect" | "left" | "top" | "loc" | "currentcard"));
     tree
+}
+
+fn is_clipboard_data(name: &str) -> bool {
+    ["clipboarddata", "fullclipboarddata"]
+        .iter()
+        .any(|n| name.eq_ignore_ascii_case(n))
+}
+
+/// Does this instruction read the clipboard (CPY-5)?
+fn looks_at_clipboard(op: &Op) -> bool {
+    match op {
+        Op::The(name) | Op::TheKey(name) => {
+            is_clipboard_data(name) || name.eq_ignore_ascii_case("clipboard")
+        }
+        Op::Lock(what, on) => *on && what == "clipboard",
+        Op::Paste => true,
+        _ => false,
+    }
 }

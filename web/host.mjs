@@ -94,8 +94,8 @@ export class BrowserHost {
     return this.engine.setFieldScroll(ref, x, y);
   }
 
-  setSelection(ref, start, end) {
-    return this.engine.setSelection(ref, start, end);
+  setSelection(ref, start, end, seq) {
+    return this.engine.setSelection(ref, start, end, seq);
   }
 
   /** The pointer's place and button (EVT-2). */
@@ -243,11 +243,20 @@ export class BrowserHost {
       // `quit` (QIT-1): every script has stopped, but a web page can't
       // close itself, so the stacks stay open.
       quit: (code) => ui.log(`A script quit${code ? ` (exit code ${code})` : ""}: its scripts stopped, and the page stays open.`),
-      // `put x into the clipboard` (CPY-4): onto the system's clipboard
-      // too, where the browser allows it (it may need a click first); the
-      // engine keeps its own copy either way.
-      copyText: (text) => {
-        navigator.clipboard?.writeText(text).catch(() => {});
+      // `put x into the clipboard` (CPY-5): onto the system's clipboard
+      // too, by the app, or where the browser allows it (it may need a click
+      // first); the engine keeps its own copy either way.
+      writeClipboard: (kinds) => {
+        const write = this.native?.clipboard ? this.native.writeClipboard(kinds) : webClipboardWrite(kinds);
+        this.clipboardWritten = write.then(() => true, () => false);
+      },
+      // The kinds on the system's clipboard. A browser gives text, HTML, and
+      // PNG pictures, and may ask the person first.
+      clipboard: async () => {
+        // What the browser didn't take is still the engine's: an older copy
+        // on the system's clipboard must not replace it.
+        if ((await this.clipboardWritten) === false) throw new Error("the browser didn't take what was copied");
+        return this.native?.clipboard ? this.native.readClipboard() : webClipboardRead();
       },
       // `play` (SND-2): one sound at a time; `done` tells the engine it
       // ended, for `the sound`.
@@ -374,4 +383,33 @@ async function fetchBytes(url) {
   }
   if (!response.ok) throw new Error(`Can't read "${url}": ${response.status} ${response.statusText}`);
   return new Uint8Array(await response.arrayBuffer());
+}
+
+/** The kinds a browser's clipboard takes (CPY-5). */
+const WEB_KINDS = { text: "text/plain", html: "text/html", png: "image/png" };
+
+async function webClipboardWrite(kinds) {
+  if (!kinds.length) return navigator.clipboard.writeText("");
+  const data = {};
+  for (const [kind, coded] of kinds) {
+    const type = WEB_KINDS[kind] ?? Object.values(WEB_KINDS).find((t) => t === kind);
+    if (type) data[type] = new Blob([Uint8Array.from(atob(coded), (c) => c.charCodeAt(0))], { type });
+  }
+  // Only for the engine, such as copied objects.
+  if (!Object.keys(data).length) throw new Error("A browser can't hold this on its clipboard");
+  if (typeof ClipboardItem === "undefined") return navigator.clipboard.writeText(await data["text/plain"].text());
+  await navigator.clipboard.write([new ClipboardItem(data)]);
+}
+
+async function webClipboardRead() {
+  const lines = [];
+  for (const item of await navigator.clipboard.read()) {
+    for (const type of item.types) {
+      const bytes = new Uint8Array(await (await item.getType(type)).arrayBuffer());
+      let text = "";
+      for (let i = 0; i < bytes.length; i += 0x8000) text += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+      lines.push(`${type}\t${btoa(text)}`);
+    }
+  }
+  return lines.join("\n");
 }

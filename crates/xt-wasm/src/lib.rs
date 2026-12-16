@@ -53,9 +53,9 @@ struct WebHost {
     menu: Option<Json>,
     /// `quit` (QIT-1): its exit code, for the page to say.
     quit: Option<i32>,
-    /// Text a script put on the clipboard since the last answer (CPY-4),
+    /// What a script put on the clipboard since the last answer (CPY-5),
     /// for the page to put on the system's clipboard.
-    clipboard_text: Option<String>,
+    clipboard: Option<Vec<(String, Vec<u8>)>>,
     /// Sounds to start since the last answer (SND-2), as JSON with the
     /// data in base64, and whether to stop the one playing first.
     sounds: Vec<Json>,
@@ -163,10 +163,17 @@ impl Host for WebHost {
         self.quit = Some(code);
     }
 
-    /// The page puts it on the system's clipboard (CPY-4): `clipboardText`
-    /// in the answer.
-    fn copy_text(&mut self, text: &str) {
-        self.clipboard_text = Some(text.to_string());
+    /// The page puts it on the system's clipboard (CPY-5): `clipboard` in
+    /// the answer, an array of `[kind, base64]`.
+    fn write_clipboard(&mut self, kinds: &[(String, Vec<u8>)]) {
+        self.clipboard = Some(kinds.to_vec());
+    }
+
+    /// The page reads the system's clipboard (CPY-5): `{"kind":
+    /// "clipboard"}`, answered with `xt_reply_data`, a line for each kind:
+    /// its name, a tab, and its data in base64.
+    fn read_clipboard(&mut self) -> Option<Pending<Result<Vec<u8>, XtError>>> {
+        Some(self.later(Json::object([("kind", Json::from("clipboard"))])))
     }
 
     /// The page plays it (SND-2): `sounds` in the answer.
@@ -1054,6 +1061,11 @@ impl Engine {
                     .map(|n| n.max(0.0) as usize)
                     .map_err(|_| XtError::new(format!("The selection's {k} must be a number")))
             };
+            // A report from before the script's own selection was shown.
+            let seq = r.get("seq").map(|v| v.text().to_string());
+            if seq.is_some_and(|s| !self.interp.selection_is_shown(&s)) {
+                return Ok(());
+            }
             self.interp
                 .set_selection(&field(&r, "ref")?, num("start")?, num("end")?)
         });
@@ -1207,9 +1219,13 @@ impl Engine {
         if beeps > 0 {
             fields.push(("beeps", Json::Number(f64::from(beeps))));
         }
-        // Text for the system's clipboard, if a script put some (CPY-4).
-        if let Some(text) = self.host.clipboard_text.take() {
-            fields.push(("clipboardText", Json::from(text.as_str())));
+        // For the system's clipboard, if a script changed it (CPY-5).
+        if let Some(kinds) = self.host.clipboard.take() {
+            let kinds = kinds.iter().map(|(kind, data)| {
+                let coded = xt_core::base64::encode(data).replace(['\n', '\r'], "");
+                Json::Array(vec![Json::from(kind.as_str()), Json::from(coded.as_str())])
+            });
+            fields.push(("clipboard", Json::Array(kinds.collect())));
         }
         // Warnings for the page's console, if any (WRN-1).
         let warnings = std::mem::take(&mut self.host.warnings);
@@ -1581,7 +1597,10 @@ pub extern "C" fn xt_reply_failed() -> i32 {
         let error = XtError::new(text);
         let reply = if engine.waiting_for("open") {
             HostReply::Opened(Err(error))
-        } else if engine.waiting_for("readUrl") || engine.waiting_for("listFolder") {
+        } else if ["readUrl", "listFolder", "clipboard"]
+            .iter()
+            .any(|kind| engine.waiting_for(kind))
+        {
             HostReply::Read(Err(error))
         } else if engine.waiting_for("javascript") || engine.waiting_for("shell") {
             HostReply::Script(Err(error))

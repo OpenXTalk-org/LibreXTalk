@@ -11,6 +11,7 @@ pub mod base64;
 mod binfmt;
 mod builtins;
 mod chunk;
+pub mod clipboard;
 pub mod color;
 mod compile;
 pub mod datetime;

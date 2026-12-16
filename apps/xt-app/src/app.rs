@@ -22,7 +22,7 @@ use xt_core::Value;
 use crate::json::{field, js_array, js_string, list};
 use crate::toolkit::{
     Alert, Dialog, DialogKind, Events, Page, Placed, StackWindow, Toolkit, WindowKind, ALERTS,
-    MENUS, POPUPS, WINDOWS,
+    CLIPBOARD, MENUS, POPUPS, WINDOWS,
 };
 use crate::{files, fonts, menu, settings};
 
@@ -42,7 +42,7 @@ pub fn give_key(page: &str, key: &str, shell: bool) -> String {
     // SHL-2: whether shell commands start allowed, for the page to tell
     // its engine; the app still checks every one.
     let script = format!(
-        "<head><script>window.xtNativeApp={{key:\"{key}\",menus:\"{MENUS}\",alerts:{ALERTS},windows:{WINDOWS},popups:{POPUPS},shell:{shell}}};</script>"
+        "<head><script>window.xtNativeApp={{key:\"{key}\",menus:\"{MENUS}\",alerts:{ALERTS},windows:{WINDOWS},popups:{POPUPS},clipboard:{CLIPBOARD},shell:{shell}}};</script>"
     );
     page.replacen("<head>", &script, 1)
 }
@@ -219,6 +219,28 @@ impl App {
             "menubar" => {
                 let menus = list(request.as_array().and_then(|a| a.get("menus")));
                 toolkit.show_menus(&menu::read(&menus));
+            }
+            "readClipboard" => {
+                let kinds = toolkit.read_clipboard();
+                let lines = kinds.iter().map(|(name, data)| {
+                    let coded = xt_core::base64::encode(data).replace(['\n', '\r'], "");
+                    format!("{name}\t{coded}")
+                });
+                let text = lines.collect::<Vec<_>>().join("\n");
+                page(reply(id, Ok(js_string(&text))));
+            }
+            "writeClipboard" => {
+                let kinds = list(request.as_array().and_then(|a| a.get("kinds")));
+                let kinds: Result<Vec<_>, _> = kinds
+                    .iter()
+                    .map(|k| {
+                        let data = xt_core::base64::decode(field(k, "data"))?;
+                        Ok((field(k, "name").to_string(), data))
+                    })
+                    .collect();
+                let done = kinds.map(|kinds| toolkit.write_clipboard(kinds));
+                let done = done.map(|()| "null".to_string());
+                page(reply(id, done.map_err(|e: xt_core::XtError| e.message)));
             }
             "popupMenu" => {
                 let menus = list(request.as_array().and_then(|a| a.get("menus")));
@@ -416,6 +438,12 @@ mod tests {
         fn show_menus(&mut self, menus: &[menu::Menu]) {
             self.0.push(format!("menus {}", menus.len()));
         }
+        fn read_clipboard(&self) -> crate::toolkit::Kinds {
+            vec![("public.html".into(), b"<b>".to_vec())]
+        }
+        fn write_clipboard(&mut self, kinds: crate::toolkit::Kinds) {
+            self.0.push(format!("clipboard {kinds:?}"));
+        }
         fn popup_menu(&mut self, menu: &menu::Menu, window: Option<u64>, at: [f64; 2]) {
             let n = menu.items.len();
             self.0.push(format!("popup {n} in {window:?} at {at:?}"));
@@ -523,6 +551,22 @@ mod tests {
         assert_eq!(send(&own).0, ["popup 1 in None at [10.5, 20.0]"]);
         let (_, scripts) = send(r#"{"key":"k","id":4,"op":"explode"}"#);
         assert!(scripts[0].contains("reply(4,{ok:false"));
+    }
+
+    #[test]
+    fn the_clipboard_goes_both_ways() {
+        // CPY-5
+        let (_, scripts) = send(r#"{"key":"k","id":3,"op":"readClipboard"}"#);
+        assert!(
+            scripts[0].contains(r#"public.html\u0009PGI+"#),
+            "{}",
+            scripts[0]
+        );
+        let write =
+            r#"{"key":"k","id":4,"op":"writeClipboard","kinds":[{"name":"text","data":"aGk="}]}"#;
+        let (asked, scripts) = send(write);
+        assert_eq!(asked, [r#"clipboard [("text", [104, 105])]"#]);
+        assert!(scripts[0].contains("ok:true"));
     }
 
     #[test]

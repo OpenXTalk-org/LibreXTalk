@@ -3342,3 +3342,21 @@ fn the_long_microseconds_keeps_the_clocks_fraction() {
         "1000123456"
     );
 }
+
+#[test]
+fn break_works_after_then_and_else_on_one_line() {
+    // CTL-9
+    let out = run("repeat with i = 1 to 3
+switch i
+case 1
+if i is 1 then break
+put \"not reached\"
+case 2
+if i is 3 then put \"no\" else break
+case 3
+if i is 3 then break else put \"no\"
+end switch
+put i
+end repeat");
+    assert_eq!(out, ["1", "2", "3"]);
+}

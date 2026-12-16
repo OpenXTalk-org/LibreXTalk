@@ -33,7 +33,7 @@ export class NativeApp {
   #shown = "";
   #media = new Map();
 
-  constructor({ key, menus, alerts = false, windows = false, popups = false, shell = false }, page) {
+  constructor({ key, menus, alerts = false, windows = false, popups = false, clipboard = false, shell = false }, page) {
     this.#key = key;
     this.#page = page;
     /** Where the system shows menus: "screen", "window", or "" (it doesn't). */
@@ -48,6 +48,8 @@ export class NativeApp {
     this.windows = windows === true;
     /** Whether the system opens context menus and popups (MNU-32). */
     this.popups = popups === true;
+    /** Whether the app reads and writes the system's clipboard (CPY-5). */
+    this.clipboard = clipboard === true;
     // SHL-2: whether the app runs shell commands; it checks each one too.
     this.shellAllowed = shell === true;
     /** Called when the person moved or resized a stack's window, with the
@@ -198,6 +200,16 @@ export class NativeApp {
       this.#media.set(path, url);
     }
     return this.#media.get(path);
+  }
+
+  /** What is on the system's clipboard (CPY-5), a line for each kind. */
+  readClipboard() {
+    return this.#ask("readClipboard", {});
+  }
+
+  /** Put these kinds on it: `[name, base64]` each. */
+  writeClipboard(kinds) {
+    return this.#ask("writeClipboard", { kinds: kinds.map(([name, data]) => ({ name, data })) });
   }
 
   /** Open a menu at a point of a window's content (MNU-32): the page's

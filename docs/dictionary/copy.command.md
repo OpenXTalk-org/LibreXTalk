@@ -4,7 +4,7 @@ type: command
 layer: object model
 status: built
 synonyms:
-rules: CPY-2, CPY-3
+rules: CPY-2, CPY-3, CPY-7
 compat: LiveCode
 platforms: all
 ---
@@ -24,7 +24,7 @@ copy <card> to <stack>
 
 ## Description
 
-Without an object, it copies what is selected. With a place, the clipboard stays as it was, and `it` is the new object. A card copied to another stack takes its backgrounds along. Text can't be copied this way yet, and other programs don't see the objects.
+Without an object, it copies what is selected. With a place, the clipboard stays as it was, and `it` is the new object. A card copied to another stack takes its backgrounds along. With no object selected, the text selected in a field is copied (CPY-7). Other programs don't see the objects.
 
 ## Examples
 
