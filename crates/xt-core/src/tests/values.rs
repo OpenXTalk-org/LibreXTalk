@@ -1539,4 +1539,50 @@ fn list_functions_need_a_number_and_ln1_needs_more_than_minus_one() {
         .to_string()
         .contains("at least one number"));
     assert!(run_err("put ln1(-1)").to_string().contains("above -1"));
+
+// ----- inputs that once stopped the engine (audit C-1, C-2) -------------------
+
+#[test]
+fn json_with_a_backslash_before_a_wide_character_is_an_error() {
+    // C-1: once a panic, which stopped the browser engine.
+    // The JSON text is ["a\é"]: a backslash, then a two-byte character.
+    let err = run_err(r#"put jsonToArray("[" & quote & "a\é" & quote & "]") into x"#).to_string();
+    assert!(err.contains("unknown escape"), "{err}");
+}
+
+#[test]
+fn deep_nesting_is_an_error_and_the_deepest_allowed_still_runs() {
+    // C-2, LIM-1: the deepest nesting allowed runs (inside a handler and a block,
+    // which count too), and one more is an error instead of a stack overflow.
+    // Debug builds use far bigger stack frames than the release build the
+    // browser runs (where 63 levels were measured to fit in its 1 MB stack,
+    // 2026-12-16), so this runs on a thread with room for them.
+    std::thread::Builder::new()
+        .stack_size(256 * 1024 * 1024)
+        .spawn(deep_nesting_checks)
+        .expect("a test thread")
+        .join()
+        .expect("the nesting checks");
+}
+
+fn deep_nesting_checks() {
+    let deep = |n: usize| format!("{}1{}", "(".repeat(n), ")".repeat(n));
+    let ok = format!(
+        "on test\n  if true then\n    put {}\n  end if\nend test\ntest",
+        deep(60)
+    );
+    assert_eq!(run(&ok), vec!["1"]);
+    let err = run_err(&format!("put {}", deep(200))).to_string();
+    assert!(err.contains("nested too deeply"), "{err}");
+    let err = run_err(&format!("put {}true", "not ".repeat(500))).to_string();
+    assert!(err.contains("nested too deeply"), "{err}");
+    let mut blocks = String::new();
+    for _ in 0..100 {
+        blocks.push_str("if true then\n");
+    }
+    for _ in 0..100 {
+        blocks.push_str("end if\n");
+    }
+    let err = run_err(&blocks).to_string();
+    assert!(err.contains("nested too deeply"), "{err}");
 }
