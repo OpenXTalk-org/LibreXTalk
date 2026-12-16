@@ -2011,6 +2011,65 @@ put "set up"`);
   assert.deepEqual(still, ["Main", "Message Box", "Untitled"], `open stacks: ${left}`);
 });
 
+for (const popups of [false, true]) test(`in a native app, a right click while editing opens ${popups ? "the system's menu" : "the menu in the stack's own window"}`, { skip }, async () => {
+  // IDE-12, STA-11 (maintainer's report, 2026-12-16).
+  const url = autorunPage(`create stack "Main"
+set the rect of stack "Main" to 100,120,600,620
+go stack "Main"
+create button "Go"
+set the rect of button "Go" to 20, 20, 120, 44
+choose pointer tool
+put "set up"`);
+  const file = fileURLToPath(url.replace(/#.*/, ""));
+  writeFileSync(
+    file,
+    readFileSync(file, "utf8").replace(
+      "<head>",
+      `<head><script>
+    window.xtNativeApp = { key: "k", menus: "", popups: ${popups} };
+    window.sent = [];
+    window.ipc = { postMessage(m) {
+      let req;
+      try { req = JSON.parse(m); } catch { return; }
+      sent.push(req);
+      // The Script Editor looks for snippets: there is no such folder.
+      if (req.op === "list") queueMicrotask(() => xtNative.reply(req.id, { ok: false, error: "no such folder" }));
+    } };
+    window.opened = [];
+    const open = window.open.bind(window);
+    window.open = (...args) => { const w = open(...args); opened.push(w); return w; };
+  </script>`,
+    ),
+  );
+  const page = await browser.open(url);
+  await waitForMessage(page, "set up");
+  const main = `opened.find((w) => !w.closed && w.document.title === "Main")`;
+  await page.waitFor(`${main}?.document.querySelector(".xt-editing")`, { what: "Main to be edited" });
+  const rightClick = () => page.eval(`(() => {
+    const w = ${main};
+    const r = w.document.querySelector('[data-name="Go"]').getBoundingClientRect();
+    const at = { clientX: r.left + 9, clientY: r.top + 9, button: 2, bubbles: true, cancelable: true, view: w };
+    const card = w.document.querySelector(".xt-card");
+    card.dispatchEvent(new w.PointerEvent("pointerdown", { ...at, buttons: 2 }));
+    card.dispatchEvent(new w.MouseEvent("contextmenu", at));
+  })()`);
+  await rightClick();
+  if (!popups) {
+    await page.waitFor(`${main}.document.querySelector(".xt-menu-item")?.textContent.includes("Edit Script")`, { what: "the menu in Main's window" });
+    return;
+  }
+  // MNU-32: the app is asked for it, and its choice comes back as one from
+  // the menu bar does.
+  const asked = `sent.find((m) => m.op === "popupMenu")`;
+  await page.waitFor(asked, { what: "the app to be asked for the menu" });
+  const { seq, x, y, menus } = await page.eval(asked);
+  assert.ok(seq > 0 && x > 20 && y > 20);
+  assert.match(menus[0].items[0].label, /Edit Script/);
+  assert.equal(await page.eval(`${main}.document.querySelectorAll(".xt-menu").length`), 0);
+  await page.eval(`xtNative.menu(${JSON.stringify(menus[0].ref)}, "1")`);
+  await page.waitFor(`opened.some((w) => !w.closed && w.document.title.includes("Script"))`, { what: "the Script Editor's window" });
+});
+
 test("in a native app, a press and release in a stack's window send mouseUp, even when it was redrawn between", { skip }, async () => {
   // STA-11: the release comes to the stack's own system window, not the
   // page's. A press that brings the window forward redraws it, so the

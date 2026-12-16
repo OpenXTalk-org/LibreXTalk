@@ -150,6 +150,9 @@ fn build(menus: &[Menu]) -> muda::Result<muda::Menu> {
 #[derive(Default)]
 pub struct MenuBar {
     shown: Option<muda::Menu>,
+    /// The last menu popped up, kept for the same reason.
+    #[cfg(target_os = "macos")]
+    popped: Option<muda::Menu>,
 }
 
 impl MenuBar {
@@ -158,6 +161,47 @@ impl MenuBar {
         let bar = build(menus)?;
         bar.init_for_nsapp();
         self.shown = Some(bar);
+        Ok(())
+    }
+
+    /// Open a menu at a point of the screen, counted from the top left of
+    /// the main one, and wait until it closes (MNU-32). The system keeps it
+    /// on the screen, with scroll arrows when it is too long.
+    ///
+    /// muda opens a menu only through an `unsafe` call, so this makes one
+    /// in a menu bar, takes it from there with AppKit's own safe calls, and
+    /// puts the bar that was there back, before anything is drawn.
+    #[cfg(target_os = "macos")]
+    pub fn popup(&mut self, menu: &Menu, [x, y]: [f64; 2]) -> muda::Result<()> {
+        use objc2::MainThreadMarker;
+        use objc2_app_kit::{NSApplication, NSScreen};
+        use objc2_foundation::NSPoint;
+
+        // Always there: the event loop runs on the main thread.
+        let Some(main_thread) = MainThreadMarker::new() else {
+            return Ok(());
+        };
+        let submenu = Submenu::new(plain(&menu.title), true);
+        fill(&submenu, &menu.items, false)?;
+        let bar = muda::Menu::new();
+        bar.append(&submenu)?;
+        let app = NSApplication::sharedApplication(main_thread);
+        let before = app.mainMenu();
+        bar.init_for_nsapp();
+        let item = app.mainMenu().and_then(|m| m.itemAtIndex(0));
+        let opened = item.as_ref().and_then(|i| i.submenu());
+        app.setMainMenu(before.as_deref());
+        if let Some(item) = item {
+            item.setSubmenu(None);
+        }
+        self.popped = Some(bar);
+        // AppKit counts up from the bottom of the main screen.
+        let screens = NSScreen::screens(main_thread);
+        let height = screens.firstObject().map_or(0.0, |s| s.frame().size.height);
+        if let Some(opened) = opened {
+            let at = NSPoint::new(x, height - y);
+            opened.popUpMenuPositioningItem_atLocation_inView(None, at, None);
+        }
         Ok(())
     }
 

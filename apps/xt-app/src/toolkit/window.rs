@@ -87,6 +87,26 @@ impl Toolkit for Desktop {
         }
     }
 
+    #[cfg(target_os = "macos")]
+    fn popup_menu(&mut self, menu: &Menu, window: Option<u64>, [x, y]: [f64; 2]) {
+        let corner = match window {
+            Some(seq) => super::children::corner(&self.children, seq),
+            None => self.window.inner_position().ok().map(|at| {
+                let at = at.to_logical::<f64>(self.window.scale_factor());
+                [at.x, at.y]
+            }),
+        };
+        // No corner: the window was closed before the menu could open.
+        let Some([left, top]) = corner else { return };
+        if let Err(e) = self.menus.popup(menu, [left + x, top + y]) {
+            eprintln!("xt-app: can't open the menu: {e}");
+        }
+    }
+
+    /// The page draws them (`POPUPS`).
+    #[cfg(not(target_os = "macos"))]
+    fn popup_menu(&mut self, _: &Menu, _: Option<u64>, _: [f64; 2]) {}
+
     /// The page draws them (`MENUS`).
     #[cfg(target_os = "windows")]
     fn show_menus(&mut self, _: &[Menu]) {}

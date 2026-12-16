@@ -39,6 +39,10 @@ pub const MENUS: &str = if cfg!(target_os = "macos") {
 /// window (STA-17).
 pub const ALERTS: bool = cfg!(target_os = "macos");
 
+/// Whether the toolkit opens a stack's context menus and popups as the
+/// system's own (MNU-32): on macOS. Elsewhere the page draws them.
+pub const POPUPS: bool = cfg!(target_os = "macos");
+
 /// Whether the app makes the stacks' system windows itself and sets their
 /// kind, place, and size (STA-17): on macOS. Elsewhere `wry` makes them and
 /// the page moves them.
@@ -157,6 +161,10 @@ pub trait Toolkit {
     fn placed(&self) -> Option<Placed>;
     /// Show these menus instead of the ones before.
     fn show_menus(&mut self, menus: &[Menu]);
+    /// Open a menu at a point of the content of one of the stacks' system
+    /// windows, or of the engine's own (`None`), and wait for the person
+    /// (MNU-32). A choice comes as one from the menu bar does.
+    fn popup_menu(&mut self, menu: &Menu, window: Option<u64>, at: [f64; 2]);
     /// Show a dialog. This returns at once; `chosen` is called later.
     fn show_dialog(&mut self, dialog: Dialog, chosen: Chosen);
     /// Show an alert and wait for the person (STA-20), or `None` if this
