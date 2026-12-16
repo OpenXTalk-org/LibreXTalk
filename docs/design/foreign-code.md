@@ -58,6 +58,7 @@ put NSString's stringWithUTF8String:"hi" into tString
 - Records are declared like `part ... end part` and used with `the x of tPoint`; pointers are engine-owned handles (`a handle to a Point`); raw memory is read with the binary chunks (`bytes 1 to 4 of tBuffer`).
 - **C declarations as an option** (maintainer, 2026-12-15): for someone wrapping a new API who can't work out the English form, a C prototype may be passed as text to a function, the way `do ... as javascript` passes JavaScript, for example `declare from C "int strlen(const char *s);"`. It keeps one language: the C is data in a string, not a second syntax.
 - **Generated bindings**, so few have to be written by hand: a tool reads what the systems already publish (macOS BridgeSupport files and the Objective-C runtime, GObject Introspection for GTK, Windows' Win32 metadata) and writes library stacks of the English declarations, so `start using "Foundation"` gives a script the API. macOS first, as the maintainer works there.
+- **Bit and nibble chunks** (maintainer, 2026-12-16): `bit 3 of byte 2 of tBuffer` and `nibble 1 of byte 5 of tBuffer` (4 bits), read and set like other chunks, for flags and bit fields in raw memory and records; useful without FFI too, for binary file formats.
 - Unions, function-pointer types and bit fields don't fit plain records; they get a few more record keywords, or come from generated bindings or the C option.
 
 ## 3. Values at the boundary

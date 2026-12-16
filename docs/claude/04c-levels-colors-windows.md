@@ -230,3 +230,6 @@ Commands as in LiveCode: `go stack "x" as modal`, `modal stack "x"`, `modeless s
   The backend draws it as an overlay, never as a property of the object, so it is not saved, and it does not change the object's own border (BKD-4: a group shows an edge only with a borderWidth).
 
 **Suggested first step (done, above):** a frame around every open stack (title, close button, drag to move, the topStack on click, light and dark), the `toplevel`, `modeless`, `palette`, and `modal` modes, `the screenRect`, and the messages above; then decorations, resizing, minimize and maximize, and sheets.
+
+**Where a stack with no place opens (WIN-38, field note FN-1, maintainer 2026-12-14, built 2026-12-16):** a stack just created, or opened from a file that holds no rect, has its center put at the main screen's working center; if it doesn't fit in the working screen, its top left goes at the working screen's top left instead.
+It is placed before the script's next statement, so a script's own `set the rect` or `set the loc` right after still decides; a stack saved with a rect opens where it was; with no screen (`xt`), nothing moves.
