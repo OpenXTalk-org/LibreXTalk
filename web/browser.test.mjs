@@ -3438,3 +3438,40 @@ set the script of button "Paste" to "on mouseUp; select after field 1; paste; pu
   await page.click('.xt-top [data-name="Go"]');
   await waitForMessage(page, "one");
 });
+
+test("in the Mac app, the Edit menu is for objects while they are edited, and the system's while typing (MNU-34)", { skip }, async () => {
+  const url = autorunPage(`
+create stack "S"
+go stack "S"
+create button "B"
+create menu "Edit"
+put "Copy/C" into menu "Edit"
+set the script of this card to "on edit; choose pointer tool; end edit"
+send "edit" to this card in 700 milliseconds`);
+  const file = fileURLToPath(url.replace(/#.*/, ""));
+  writeFileSync(
+    file,
+    readFileSync(file, "utf8").replace(
+      "<head>",
+      `<head><script>
+    window.xtNativeApp = { key: "k", menus: "screen" };
+    window.edits = [];
+    window.ipc = { postMessage(text) {
+      let req;
+      try { req = JSON.parse(text); } catch { return; }
+      if (req.op === "menubar") window.edits.push(req.menus.find((m) => m.title === "Edit")?.objects === true);
+      if (req.id) queueMicrotask(() => xtNative.reply(req.id, { ok: false, error: "no" }));
+    } };
+  </script>`,
+    ),
+  );
+  const page = await browser.open(url);
+  await page.waitFor(`window.edits.length > 0`, { what: "the menus" });
+  assert.equal(await page.eval(`window.edits[0]`), false, "with the Browse tool");
+  await page.waitFor(`window.edits.at(-1) === true`, { what: "the Edit menu for objects" });
+  // Typing in the page's own box.
+  await page.eval(`(() => { const i = document.body.appendChild(document.createElement("input")); i.id = "typing"; i.focus(); return 0; })()`);
+  await page.waitFor(`window.edits.at(-1) === false`, { what: "the system's Edit menu" });
+  await page.eval(`document.getElementById("typing").blur()`);
+  await page.waitFor(`window.edits.at(-1) === true`, { what: "the Edit menu for objects again" });
+});

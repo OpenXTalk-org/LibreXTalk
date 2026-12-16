@@ -9,6 +9,9 @@ use crate::json::{field, list};
 pub struct Menu {
     pub title: String,
     pub enabled: bool,
+    /// An Edit menu for the objects being edited (MNU-34): the system's own
+    /// Copy, Paste, and so on are for text.
+    pub objects: bool,
     pub items: Vec<Item>,
 }
 
@@ -34,6 +37,7 @@ pub fn read(menus: &[&Value]) -> Vec<Menu> {
         .map(|menu| Menu {
             title: field(menu, "title").to_string(),
             enabled: field(menu, "enabled") == "true",
+            objects: field(menu, "objects") == "true",
             items: tree(
                 field(menu, "ref"),
                 &list(menu.as_array().and_then(|a| a.get("items"))),
@@ -89,6 +93,7 @@ mod tests {
         let value = xt_core::json::from_json(json).unwrap();
         let menus = read(&list(Some(&value)));
         assert_eq!((menus[0].title.as_str(), menus[0].enabled), ("File", true));
+        assert!(!menus[0].objects);
         let items = &menus[0].items;
         let labels: Vec<&str> = items.iter().map(|i| i.label.as_str()).collect();
         assert_eq!(labels, ["Open", "Recent", ""]);
