@@ -3535,7 +3535,14 @@ impl Interpreter {
                 // A substack is saved in its mainstack's file (SUB-3).
                 let id = self.world.mainstack(id);
                 let path = match path {
-                    Some(p) if !p.is_empty() => self.resolve_path(&p, host),
+                    Some(p) if !p.is_empty() => {
+                        // S-3, URL-8: writing a new file needs leave to write files,
+                        // as `put ... into url` does (USR-3), or a stack at a
+                        // restricted level could overwrite another stack.
+                        let path = self.resolve_path(&p, host);
+                        self.require_url("file", &path, host)?;
+                        path
+                    }
                     Some(_) => return Err(XtError::new("The file name to save to is empty")),
                     None => self.world.files.get(&id).cloned().ok_or_else(|| {
                         XtError::new(
@@ -3570,10 +3577,14 @@ impl Interpreter {
                         let text = self.world.ref_string(id).unwrap_or_default();
                         self.push(text);
                     }
-                    None => match host.open_stack(&path) {
-                        Pending::Ready(tree) => self.finish_open(path, tree)?,
-                        Pending::Later => return Ok(self.wait_for(Waiting::Open { path })),
-                    },
+                    None => {
+                        // S-3, URL-8: reading a stack file needs leave to read files.
+                        self.require_url("file", &path, host)?;
+                        match host.open_stack(&path) {
+                            Pending::Ready(tree) => self.finish_open(path, tree)?,
+                            Pending::Later => return Ok(self.wait_for(Waiting::Open { path })),
+                        }
+                    }
                 }
             }
             Op::DoShell { shell } => {
@@ -10273,11 +10284,20 @@ impl Interpreter {
 
     fn require_url(&self, scheme: &str, path: &str, host: &mut dyn Host) -> Result<(), XtError> {
         if scheme != "http" && scheme != "https" {
-            let chosen = self.granted.iter().any(|g| {
-                path == g
-                    || path
-                        .strip_prefix(g.as_str())
-                        .is_some_and(|rest| rest.starts_with('/'))
+            // S-2 (audit 2026-12-13), URL-7: compare the paths with `.` and `..`
+            // worked out, or `chosen/../secret.txt` walks out of a folder
+            // the person chose. A path that still climbs above its start
+            // is never inside one. Links on a real disk can't be followed
+            // here (the engine does no I/O); hosts that grant folders must
+            // resolve them before reading (noted in the audit).
+            let path = normal_path(path);
+            let chosen = path.as_deref().is_some_and(|path| {
+                self.granted.iter().filter_map(|g| normal_path(g)).any(|g| {
+                    path == g
+                        || path
+                            .strip_prefix(g.as_str())
+                            .is_some_and(|rest| rest.starts_with('/') || g.ends_with('/'))
+                })
             });
             if chosen {
                 return Ok(());
@@ -11914,6 +11934,27 @@ fn is_system_message(name: &str) -> bool {
             | "rawkeydown"
             | "rawkeyup"
     )
+}
+
+/// S-2: a file path with `.` and `..` worked out and `\\` read as `/`,
+/// for comparing it with the folders the person chose; `None` if it climbs
+/// above where it starts (`../x`, `/a/../../x`). Repeated slashes become one,
+/// and a trailing slash is kept off (except for the root `/`).
+fn normal_path(path: &str) -> Option<String> {
+    let path = path.replace('\\', "/");
+    let rooted = path.starts_with('/');
+    let mut parts: Vec<&str> = Vec::new();
+    for part in path.split('/') {
+        match part {
+            "" | "." => {}
+            ".." => {
+                parts.pop()?;
+            }
+            other => parts.push(other),
+        }
+    }
+    let joined = parts.join("/");
+    Some(if rooted { format!("/{joined}") } else { joined })
 }
 
 /// "100,200" as a point, for `click at` and `drag` (EVT-7, EVT-8).

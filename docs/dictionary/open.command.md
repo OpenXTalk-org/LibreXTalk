@@ -4,7 +4,7 @@ type: command
 layer: host, object model
 status: built
 synonyms:
-rules: SFM-1 to SFM-8, OXT-1 to OXT-4, MHC-1, MHC-10, STR-1, STR-3, STR-4, UNI-2
+rules: SFM-1 to SFM-8, OXT-1 to OXT-4, MHC-1, MHC-10, STR-1, STR-3, STR-4, UNI-2, URL-8
 compat: LiveCode
 platforms: all
 ---
@@ -23,6 +23,8 @@ open process <command line> [for [text | binary] read | write | update | neither
 ```
 
 ## Description
+
+At a restricted user level, `open stack` with a path needs the same permission as `url` when the stack isn't already open: a file the person chose, or level 6 (URL-8).
 
 Opening a file that is already open goes to that stack, and so does the name of a stack already in memory, a substack included (`open stack "Prefs" of this stack`, the `of` read and set aside) (SFM-7, OBJ-26).
 

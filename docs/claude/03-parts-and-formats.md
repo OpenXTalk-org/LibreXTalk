@@ -105,6 +105,8 @@ Consequences: `ObjKind` and the prototype tables in `objects.rs` become data loa
   **Files and urls (built 2026-11-29, URL-1 to URL-3):**
   `url "file:path"` reads text (UTF-8, CRLF read as line breaks), `url "binfile:path"` binary data (URL-1); `put ... into|after url ...` writes or appends (URL-2); the host reads and writes (`Host::read_url`, `write_url`, answering now or `Later`, so a browser can be asynchronous), and the engine does no I/O.
   **Permission (URL-3):** a file the person chose in `answer file` or `ask file`, or a file inside a folder chosen with `answer folder`, may be used at any user level; any other file, and any web address, needs level 6 (`Capability::Files`, `Capability::Network`).
+  **Paths compared resolved (URL-7, audit S-2, 2026-12-16):** a path is inside a chosen folder only after `.` and `..` are worked out (and `\` read as `/`); one that climbs above its start is never inside; the engine can't follow links on disk, so a host that grants real folders must resolve links before it reads or writes.
+  **Stack files too (URL-8, audit S-3, 2026-12-16):** `save stack ... as <path>` and `open stack <path>` (when the stack isn't already open) need the same permission as `url`; saving a stack back to its own file does not.
   `xt` reads and writes real files (`~` is the home folder); the web page reads the files the person picked (text and bytes) and keeps files scripts write in memory (WebAssembly `readUrl`/`writeUrl` requests, `xt_reply_data`).
   With everything allowed by default, a web page also reads `http:`/`https:` urls with `fetch`, within the browser's own rules (CORS).
   Open: `xt` fetching web addresses (needs a network library, a dependency decision); `delete file`, folder listings, `the defaultFolder`.
