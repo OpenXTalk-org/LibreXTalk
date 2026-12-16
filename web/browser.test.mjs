@@ -2032,8 +2032,8 @@ put "set up"`);
       let req;
       try { req = JSON.parse(m); } catch { return; }
       sent.push(req);
-      // The Script Editor looks for snippets: there is no such folder.
-      if (req.op === "list") queueMicrotask(() => xtNative.reply(req.id, { ok: false, error: "no such folder" }));
+      // The Script Editor looks for color sets and snippets: there are none.
+      if (req.op === "list" || req.op === "read") queueMicrotask(() => xtNative.reply(req.id, { ok: false, error: "no such file" }));
     } };
     window.opened = [];
     const open = window.open.bind(window);
