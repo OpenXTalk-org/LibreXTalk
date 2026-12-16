@@ -1,32 +1,18 @@
-# Keeping IDE stacks up to date: subscribing to changes
+# Keeping stacks up to date: subscribing to changes
 
-Status: a proposal, 2026-12-16; nothing here is built. The maintainer's requirement: visible IDE stacks must keep their displays current without polling and without tangled wiring, perhaps by publish and subscribe, and the IDE stays modular and extensible.
+Built 2026-12-16 (PUB-1 to PUB-5), for ordinary stacks as well as the IDE's (maintainer). The requirement: visible IDE stacks keep their displays current without polling and without tangled wiring, and the IDE stays modular and extensible. The words are documented in the dictionary: `subscribe`, `unsubscribe`, `publish`.
 
-## Today
+    subscribe stack "Inspector" to "selection,properties" with message "xtInspect"
+    publish "brush" with "Round"
 
-- `selectedObjectChanged` goes to the current card when the selection changes. In `ide.xt` its one handler names the stack "Inspector". A second palette would mean editing that handler: the wiring to avoid.
-- A property changed by a script or in the Message Box tells nobody, so the Inspector can show an old value.
+- **PUB-1, topics.** A stack says what it wants to hear about; whoever makes the change never knows who listens. The engine publishes `selection`, `properties`, `objects`, `stacks`, `scripts`, and `tool`. The subscriber names its message, as every callback does, so no message name can clash with another dialect's (`selectionChanged` is a field's, in OpenXTalk).
+- **PUB-2, once for each script.** When the running script or event has finished, and before the screen is drawn, each subscriber gets one message for all that changed. The engine compares how things are with how they were, so a change undone in the same script is no news.
+- **PUB-3, topics of one's own.** `publish` with a value; the newest one is sent.
+- **PUB-4, only to stacks that can be seen.** A hidden or minimized one is told when it is shown; a closed one's subscriptions end.
+- **PUB-5, no endless loops.** A subscriber isn't told of its own changes, and two that answer each other stop after three turns each.
+- With no subscriber to a topic nothing is compared, kept, or sent.
+- `selectedObjectChanged` still goes to the card, for OpenXTalk's scripts.
 
-## Proposal
+For new IDE stacks: subscribe as the window opens, draw everything from one handler, and publish what others may want to know rather than setting their controls.
 
-A stack says what it wants to hear about; whoever makes the change never knows who listens.
-
-    on openStack
-      subscribe this stack to "selection, properties"
-    end openStack
-
-    on xtSelectionChanged pObjects
-      ...
-    end xtSelectionChanged
-
-- **Topics:** `selection` (what is selected), `properties` (of the selected objects), `objects` (made, deleted, renamed, layers), `stacks` (opened, closed, the topStack), `scripts` (a script compiled), `tool`. A stack may publish topics of its own: `publish "brush" with "Round"`.
-- **One message for each change, not for each step.** The engine only marks a topic as changed. When the running script or event has finished, and before the screen is drawn, each subscriber gets one message for each marked topic. A script that moves 500 buttons sends one.
-- **Only to stacks that can be seen.** A hidden or minimized stack gets its message when it is shown again; a closed one is unsubscribed.
-- **No loops.** Changes a subscriber makes in its own stack aren't published. Changes it makes elsewhere are published once more, to the others.
-- **No cost when unused:** with no subscriber to a topic, nothing is marked or sent.
-- `selectedObjectChanged` still goes to the card, as OpenXTalk's scripts expect. The Inspector moves to subscribing, as the first user of this.
-
-## Open
-
-- The words: `subscribe` and `publish` as commands, or handlers of the standard library. To check first: what other xTalks document for this.
-- Whether ordinary stacks may subscribe, not only the IDE's. Recommended: yes, with the same words, so people can write their own palettes.
+Not yet: while a script runs for a long time, waits included, subscribers hear only at its end (a script waiting for a dialog or a menu is the exception).

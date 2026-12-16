@@ -406,6 +406,13 @@ pub enum Op {
     Combine {
         secondary: bool,
     },
+    /// Pop the message (if `with_message`), the topics, and the subscriber's
+    /// reference (PUB-1); without a message, it unsubscribes.
+    Subscribe {
+        with_message: bool,
+    },
+    /// Pop a value and a topic, and publish it (PUB-3).
+    Publish,
     /// Pop a reference to a stack (or a card of one), give that stack a
     /// mode, and push the reference back (WIN-2).
     SetStackMode(String),
@@ -1175,6 +1182,25 @@ impl Compiler {
                     }
                 };
                 self.emit(Op::Menu(op));
+            }
+            StmtKind::Subscribe {
+                who,
+                topics,
+                message,
+            } => {
+                self.obj_spec(who);
+                self.expr(topics);
+                if let Some(message) = message {
+                    self.expr(message);
+                }
+                self.emit(Op::Subscribe {
+                    with_message: message.is_some(),
+                });
+            }
+            StmtKind::Publish { topic, value } => {
+                self.expr(topic);
+                self.expr(value);
+                self.emit(Op::Publish);
             }
             StmtKind::StackMode { target, mode } => {
                 // Set the mode, then open it as `go` does.

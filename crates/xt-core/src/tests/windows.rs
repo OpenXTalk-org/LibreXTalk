@@ -3098,3 +3098,175 @@ fn a_menu_name_with_no_stack_says_so() {
     let e = m.interp.run(&mut m.host).unwrap_err();
     assert!(e.message.contains("\"Nowhere\""), "{}", e.message);
 }
+
+// ----- subscribing to changes (PUB-1 to PUB-5) ------------------------------------
+
+/// A palette that writes down what it is told, and a stack to work in.
+fn with_watcher(topics: &str, then: &str) -> Vec<String> {
+    let mut interp = Interpreter::new();
+    let mut host = Windowed::default();
+    let set_up = format!(
+        r#"create stack "Watcher"
+set the script of this stack to "on heard pTopics, pValue; put pTopics & pValue && the short name of this stack; end heard"
+create stack "Main"
+create button "A"
+create button "B"
+palette stack "Watcher"
+go stack "Main"
+subscribe stack "Watcher" to "{topics}" with message "heard""#
+    );
+    interp.run_source(&set_up, &mut host).unwrap();
+    interp.run_source(then, &mut host).unwrap();
+    host.0.out
+}
+
+#[test]
+fn a_subscriber_is_told_once_for_all_a_script_changes() {
+    // PUB-2: after the script, whatever the number of changes, in its stack.
+    assert_eq!(
+        with_watcher(
+            "selection",
+            "repeat 50 times\nselect button \"A\"\nselect button \"B\"\nend repeat\nput \"done\"",
+        ),
+        ["done", "selection Watcher"]
+    );
+    // Back where it was: nothing changed.
+    assert!(with_watcher("selection", "select button \"A\"\nselect empty").is_empty());
+}
+
+#[test]
+fn the_engines_topics() {
+    let told = |topic: &str, script: &str| with_watcher(topic, script).join("|");
+    // A selected object's properties only.
+    assert_eq!(
+        told(
+            "properties",
+            "select button \"A\"\nwait 1 tick\nset the label of button \"A\" to \"x\""
+        ),
+        "properties Watcher"
+    );
+    assert_eq!(
+        told("properties", "set the label of button \"A\" to \"x\""),
+        ""
+    );
+    assert_eq!(told("objects", "create field \"New\""), "objects Watcher");
+    assert_eq!(told("objects", "delete button \"A\""), "objects Watcher");
+    assert_eq!(
+        told("objects", "set the name of button \"A\" to \"C\""),
+        "objects Watcher"
+    );
+    assert_eq!(
+        told("objects", "set the layer of button \"A\" to 2"),
+        "objects Watcher"
+    );
+    assert_eq!(
+        told("objects", "set the label of button \"A\" to \"C\""),
+        ""
+    );
+    assert_eq!(told("stacks", "create stack \"More\""), "stacks Watcher");
+    assert_eq!(
+        told("scripts", "set the script of button \"A\" to \"-- x\""),
+        "scripts Watcher"
+    );
+    assert_eq!(told("tool", "choose pointer tool"), "tool Watcher");
+    // Those that change together are one message.
+    assert_eq!(
+        told("selection, properties, tool", "select button \"A\""),
+        "selection,properties Watcher"
+    );
+}
+
+#[test]
+fn a_stack_publishes_topics_of_its_own() {
+    // PUB-3: the newest value, once. Without `with`, just the topic.
+    assert_eq!(
+        with_watcher(
+            "brush",
+            "publish \"brush\" with \"Round\"\npublish \"Brush\" with \"Square\""
+        ),
+        ["brushSquare Watcher"]
+    );
+    assert_eq!(
+        with_watcher("brush", "publish \"brush\""),
+        ["brush Watcher"]
+    );
+    assert!(with_watcher("brush", "publish \"pen\" with 3").is_empty());
+    // Handlers with these names still work.
+    assert_eq!(
+        with_watcher(
+            "brush",
+            "on publish x, y\nput x && y\nend publish\non subscribe x\nput x\nend subscribe\npublish 1, 2\nsubscribe 3"
+        ),
+        ["1 2", "3"]
+    );
+    let mut interp = Interpreter::new();
+    let e = interp
+        .run_source("publish \"selection\" with 1", &mut Capture::default())
+        .unwrap_err();
+    assert!(e.message.contains("The engine publishes"), "{}", e.message);
+}
+
+#[test]
+fn only_a_stack_that_can_be_seen_is_told() {
+    // PUB-4: a hidden one when it is shown again; a closed one not at all.
+    assert_eq!(
+        with_watcher(
+            "brush",
+            "on reveal\nput \"shown\"\nshow stack \"Watcher\"\nend reveal\nhide stack \"Watcher\"\npublish \"brush\" with 1\nsend \"reveal\" to this card in 1 tick",
+        ),
+        ["shown", "brush1 Watcher"]
+    );
+    assert!(with_watcher(
+        "brush",
+        "close stack \"Watcher\"\npalette stack \"Watcher\"\npublish \"brush\" with 1"
+    )
+    .is_empty());
+    assert!(with_watcher(
+        "brush,pen",
+        "unsubscribe stack \"Watcher\" from \"pen\"\npublish \"pen\" with 1"
+    )
+    .is_empty());
+    assert!(with_watcher("selection", "delete stack \"Watcher\"\nselect button \"A\"").is_empty());
+}
+
+#[test]
+fn subscribers_dont_set_each_other_off_for_ever() {
+    // PUB-5: its own changes are no news to it; two that answer each other
+    // stop after a few turns.
+    let heard = with_watcher(
+        "brush",
+        r#"set the script of stack "Watcher" to "on heard t, v; put v; publish t with v + 1; end heard"
+publish "brush" with 1"#,
+    );
+    assert_eq!(heard, ["1"]);
+    let heard = with_watcher(
+        "brush",
+        r#"set the script of stack "Watcher" to "on heard t, v; put v; publish t with v + 1; end heard"
+set the script of stack "Main" to "on heard t, v; put v; publish t with v + 1; end heard"
+subscribe stack "Main" to "brush" with message "heard"
+publish "brush" with 1"#,
+    );
+    assert_eq!(heard, ["1", "2", "3", "4", "5", "6"]);
+}
+
+#[test]
+fn a_subscriber_is_told_while_a_dialog_is_open() {
+    let mut m = Menus::new(
+        r#"
+create stack "Watcher"
+set the script of this stack to "on heard t, v; put t & v; end heard"
+create stack "Ask"
+create button "Pen"
+set the script of button "Pen" to "on mouseUp; publish quote & quote with 5; end mouseUp"
+set the script of button "Pen" to "on mouseUp; publish the short name of me with 5; end mouseUp"
+close stack "Ask"
+palette stack "Watcher"
+subscribe stack "Watcher" to "pen" with message "heard""#,
+    );
+    let pen = m.id("button \"Pen\" of stack \"Ask\"");
+    m.interp.load("modal stack \"Ask\"\nput \"after\"").unwrap();
+    assert_eq!(m.interp.run(&mut m.host).unwrap(), Status::Waiting);
+    assert_eq!(m.send(&pen, "mouseUp"), Status::Waiting);
+    assert_eq!(m.shown(), ["pen5"]);
+    assert!(m.interp.is_waiting_for_modal());
+}

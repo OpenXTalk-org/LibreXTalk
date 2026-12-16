@@ -3648,6 +3648,42 @@ impl Parser {
                 let target = self.parse_object_operand()?;
                 Ok(StmtKind::StackMode { target, mode: word })
             }
+            // `subscribe [<object>] to <topics> with message <name>` and
+            // `unsubscribe [<object>] from <topics>` (PUB-1). Only in full,
+            // so handlers with these names still work.
+            "subscribe" | "unsubscribe" if self.subscriber_at(1, &word).is_some() => {
+                let joins = word == "subscribe";
+                let (who, next) = self.subscriber_at(1, &word).expect("just seen");
+                self.pos = next;
+                let topics = self.parse_expr()?;
+                let message = if joins {
+                    if !(self.is_word("with")
+                        && (self.is_word_at(1, "message") || self.is_word_at(1, "callback")))
+                    {
+                        return Err(self.err_here(
+                            "Expected 'with message' here, as in: subscribe to \"selection\" with message \"showIt\"",
+                        ));
+                    }
+                    self.pos += 2;
+                    Some(self.parse_expr()?)
+                } else {
+                    None
+                };
+                Ok(StmtKind::Subscribe {
+                    who,
+                    topics,
+                    message,
+                })
+            }
+            // `publish <topic> with <value>` (PUB-3). Without a value it is
+            // the standard library's handler, or a script's own.
+            "publish" if self.publishes_with() => {
+                self.pos += 1;
+                let topic = self.parse_expr()?;
+                self.pos += 1; // `with`
+                let value = self.parse_expr()?;
+                Ok(StmtKind::Publish { topic, value })
+            }
             // `popup stack "x" [at <point>]`, and `pulldown` and `option`
             // (MNU-28): the library's xtStackMenu shows it as a menu. Only
             // with a stack next, so handlers with these names still work.
@@ -5297,6 +5333,33 @@ impl Parser {
         Ok(())
     }
 
+    /// Who subscribes or unsubscribes (PUB-1), `me` if it isn't said, and
+    /// where the topics start; `None` if the words aren't that statement.
+    fn subscriber_at(&mut self, offset: usize, word: &str) -> Option<(ObjSpec, usize)> {
+        let joint = if word == "subscribe" { "to" } else { "from" };
+        let save = self.pos;
+        self.pos += offset;
+        let mut who = Some(ObjSpec::Me);
+        if !self.is_word(joint) {
+            self.from_ends_object = true;
+            who = self.try_parse_object().ok().flatten();
+            self.from_ends_object = false;
+        }
+        let found = self.is_word(joint) && !self.is_line_end_at(1);
+        let next = self.pos + 1;
+        self.pos = save;
+        who.filter(|_| found).map(|who| (who, next))
+    }
+
+    /// Is this `publish <topic> with` (PUB-3)?
+    fn publishes_with(&mut self) -> bool {
+        let save = self.pos;
+        self.pos += 1;
+        let found = self.parse_expr().is_ok() && self.is_word("with");
+        self.pos = save;
+        found
+    }
+
     /// `with message <name>` after a socket command (SCK-1).
     /// Does the word at `offset` name a stream (STR-1): `file` or
     /// `process` followed by more, or, when `stdin` is allowed, `stdin`?
@@ -6647,15 +6710,95 @@ fn property_synonym(name: &str) -> String {
 /// as OXT-Beyond gives them. The dictionary test checks that each has an
 /// entry (DIC-2).
 pub const COMMAND_NAMES: &[&str] = &[
-    "accept", "add", "answer", "ask", "beep", "break", "call", "cancel", "choose", "click",
-    "clone", "close", "combine", "constant", "convert", "create", "delete", "disable", "dispatch",
-    "divide", "do", "domenu", "drag", "enable", "exit", "filter", "find", "focus", "function",
-    "get", "global", "go", "group", "hide", "if", "kill", "launch", "local", "lock", "mark",
-    "modal", "modeless", "move", "multiply", "next", "on", "open", "palette", "pass", "paste",
-    "pick", "play", "print", "put", "quit", "read", "redo", "repeat", "replace", "reset", "return",
-    "save", "select", "send", "set", "show", "sort", "split", "start", "stop", "subtract",
-    "switch", "throw", "toplevel", "try", "type", "undo", "ungroup", "unlock", "unmark", "visual",
-    "wait", "write",
+    "accept",
+    "add",
+    "answer",
+    "ask",
+    "beep",
+    "break",
+    "call",
+    "cancel",
+    "choose",
+    "click",
+    "clone",
+    "close",
+    "combine",
+    "constant",
+    "convert",
+    "create",
+    "delete",
+    "disable",
+    "dispatch",
+    "divide",
+    "do",
+    "domenu",
+    "drag",
+    "enable",
+    "exit",
+    "filter",
+    "find",
+    "focus",
+    "function",
+    "get",
+    "global",
+    "go",
+    "group",
+    "hide",
+    "if",
+    "kill",
+    "launch",
+    "local",
+    "lock",
+    "mark",
+    "modal",
+    "modeless",
+    "move",
+    "multiply",
+    "next",
+    "on",
+    "open",
+    "option",
+    "palette",
+    "pass",
+    "paste",
+    "pick",
+    "play",
+    "popup",
+    "print",
+    "publish",
+    "pulldown",
+    "put",
+    "quit",
+    "read",
+    "redo",
+    "repeat",
+    "replace",
+    "reset",
+    "return",
+    "save",
+    "select",
+    "send",
+    "set",
+    "show",
+    "sort",
+    "split",
+    "start",
+    "stop",
+    "subscribe",
+    "subtract",
+    "switch",
+    "throw",
+    "toplevel",
+    "try",
+    "type",
+    "undo",
+    "ungroup",
+    "unlock",
+    "unmark",
+    "unsubscribe",
+    "visual",
+    "wait",
+    "write",
 ];
 
 /// Functions read with `the` that can also be called with no arguments,

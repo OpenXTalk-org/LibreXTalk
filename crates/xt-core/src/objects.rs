@@ -130,6 +130,9 @@ pub struct World {
     /// The selected objects, in the order they were selected (SEL-8). Not
     /// saved: a selection is the author's, not part of the stack.
     pub selected: Vec<ObjId>,
+    /// Goes up whenever an object may have changed, so that what depends on
+    /// the objects is worked out again only then (PUB-2).
+    pub revision: u64,
     /// Scripted kinds, by lowercase name (PRT-1).
     pub parts: HashMap<String, Rc<PartDef>>,
     /// The built-in kinds' properties, as data (PRT-9).
@@ -863,6 +866,7 @@ impl World {
     }
 
     pub fn get_mut(&mut self, id: ObjId) -> Option<&mut Object> {
+        self.revision += 1;
         self.slots
             .get_mut(id.index)
             .filter(|slot| slot.gen == id.gen)
@@ -870,6 +874,7 @@ impl World {
     }
 
     fn insert(&mut self, object: Object) -> ObjId {
+        self.revision += 1;
         if let Some(index) = self.free.pop() {
             let slot = &mut self.slots[index];
             slot.obj = Some(object);
@@ -1058,6 +1063,7 @@ impl World {
 
     /// Delete an object and everything inside it.
     pub fn delete(&mut self, id: ObjId) {
+        self.revision += 1;
         let Some(obj) = self.get(id) else { return };
         let children = obj.children.clone();
         let parent = obj.parent;

@@ -40,3 +40,9 @@ end fontNames
 function specialFolderPath pName
   return hostInfo("folder." & pName)
 end specialFolderPath
+
+-- `publish <topic>` with nothing to say but that it happened (PUB-3). A
+-- script's own `publish` handler comes before this one.
+on publish pTopic
+  publish pTopic with empty
+end publish

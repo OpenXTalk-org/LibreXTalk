@@ -280,3 +280,4 @@ OBJ-46: `the cardNames` and `the cardIDs` of a stack, or of a background (its ca
 EVT-13: the card's surface selects no text (only fields do), lifts no images out by dragging, and a click on anything of the card that isn't a part is the card's.
 EVT-14: `the clickStack`, the long name of the stack last clicked in; EVT-15: `controlAtLoc(point)`, the control there as `control N` (its layer).
 A click's hilite (checkbox, radio button, family) is set through the page's queue, so it shows even when no script hears the click (EVT-12 skips the send and its redraw).
+**Subscribing to changes (PUB-1 to PUB-5, maintainer, 2026-12-16):** `subscribe [<object>] to <topics> with message <name>`, `unsubscribe ... from`, and `publish <topic> with <value>`, for any stack: told once when a script that changed something has finished, only while the stack can be seen, never by polling; `topics.rs`, and `docs/design/ide-updates.md` for the rules.

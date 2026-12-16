@@ -391,6 +391,8 @@ on xtShowInspector
   end if
   palette stack "Inspector"
   xtKeepOnScreen "Inspector"
+  -- Told of changes while it is open (PUB-1), in place of asking.
+  subscribe stack "Inspector" to "selection,properties" with message "xtInspect"
   xtInspect
 end xtShowInspector
 
@@ -472,14 +474,6 @@ on xtInspectorCell pColumn, pRow
   end if
   xtInspect
 end xtInspectorCell
-
-on selectedObjectChanged
-  -- Nested: both sides of `and` are worked out.
-  if there is a stack "Inspector" then
-    if the visible of stack "Inspector" then xtInspect
-  end if
-  pass selectedObjectChanged
-end selectedObjectChanged
 
 on closeCell pA, pB
   if the short name of the target is "Props" and there is a stack "Inspector" then

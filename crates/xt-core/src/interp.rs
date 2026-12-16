@@ -36,6 +36,7 @@ use crate::objects::{kind_name, kind_of_word, ObjId, PartDef, PartNode, World};
 use crate::parser::{default_plural, parse_script_with};
 use crate::shell;
 use crate::theme::Look;
+use crate::topics;
 use crate::value::{Array, Kind, Mark, Value};
 pub use edit::EditEvent;
 pub use paint::PreviewFrame;
@@ -1208,6 +1209,12 @@ pub struct Interpreter {
     /// What was chosen from a stack shown as a menu (MNU-28), until the
     /// script that opened it goes on.
     menu_choice: Option<(ObjId, String)>,
+    /// Who wants to hear of which changes (PUB-1).
+    topics: topics::Topics,
+    /// Goes up with each script set, for the topic `scripts`.
+    script_count: u64,
+    /// `event_passed`'s answer, kept while subscribers are told.
+    passed_kept: Option<String>,
     /// `the xtScriptColors` (IDE-8), a color set's text; empty for the
     /// standard one.
     script_colors: String,
@@ -1409,6 +1416,9 @@ impl Interpreter {
             script_text_font: "Menlo".to_string(),
             script_text_size: "12".to_string(),
             menu_choice: None,
+            topics: topics::Topics::default(),
+            script_count: 0,
+            passed_kept: None,
             script_colors: String::new(),
             snippets: String::new(),
             last_idle: Duration::ZERO,
@@ -1646,6 +1656,11 @@ impl Interpreter {
                             self.close_window(stack);
                             continue;
                         }
+                    }
+                    // Whoever subscribes to what this script changed is told
+                    // now (PUB-2), before anything else runs or is drawn.
+                    if self.tell_next()? {
+                        continue;
                     }
                     // Events the host has for us (SCK-2) are due at once.
                     for event in host.poll_events() {
@@ -2843,6 +2858,39 @@ impl Interpreter {
                     None => value,
                 };
                 self.push(combined);
+            }
+            Op::Subscribe { with_message } => {
+                let message = match with_message {
+                    true => Some(self.pop()?),
+                    false => None,
+                };
+                let topics = self.pop()?;
+                let who = self.pop()?;
+                let who = self.world.lookup_ref(&who)?;
+                let around = topics::Around {
+                    tool: &self.tool,
+                    scripts: self.script_count,
+                };
+                for topic in topics.split(',').map(str::trim).filter(|t| !t.is_empty()) {
+                    match &message {
+                        Some(m) => self.topics.subscribe(who, topic, m, &self.world, &around),
+                        None => self.topics.unsubscribe(who, topic),
+                    }
+                }
+            }
+            Op::Publish => {
+                let value = self.pop_value()?;
+                let topic = self.pop()?;
+                let topic = topic.trim();
+                if topics::ENGINE_TOPICS
+                    .iter()
+                    .any(|t| t.eq_ignore_ascii_case(topic))
+                {
+                    return Err(XtError::new(format!(
+                        "The engine publishes \"{topic}\" itself: use another name"
+                    )));
+                }
+                self.topics.publish(topic, value);
             }
             Op::SetStackMode(mode) => {
                 let text = self.pop()?;
@@ -6203,6 +6251,26 @@ impl Interpreter {
         }
     }
 
+    /// Send the next message a change calls for (PUB-2), if any: one at a
+    /// time, as each handler ends before the next starts.
+    fn tell_next(&mut self) -> Result<bool, XtError> {
+        // What the event's own handlers passed on is the host's to ask
+        // about, not what a subscriber's does.
+        if self.topics.is_telling() {
+            self.passed_out = self.passed_kept.take();
+        }
+        let around = topics::Around {
+            tool: &self.tool,
+            scripts: self.script_count,
+        };
+        let Some((who, message, args)) = self.topics.next(&self.world, &around) else {
+            return Ok(false);
+        };
+        self.passed_kept = self.passed_out.take();
+        self.send_in_stack(who, &message, args, false)?;
+        Ok(true)
+    }
+
     /// Send a message to an object and wait for the handler. A message nobody
     /// handles is an error, unless it is a system message or `quiet` is set.
     fn send_message(&mut self, target: ObjId, name: &str, quiet: bool) -> Result<(), XtError> {
@@ -6933,7 +7001,11 @@ impl Interpreter {
                 self.world.open.contains(&stack) && waits_to_close(self.world.mode_of(stack));
             if still_modal {
                 self.frame_mut().pc -= 1;
-                return Ok(Flow::Wait);
+                // An event may have run meanwhile: tell of what it changed.
+                return Ok(match self.tell_next()? {
+                    true => Flow::Continue,
+                    false => Flow::Wait,
+                });
             }
             self.waits.pop();
             // What was chosen from a stack shown as a menu (MNU-28).
@@ -7481,6 +7553,7 @@ impl Interpreter {
                 obj.handlers = table;
                 obj.script_locals = script_locals;
                 obj.props.insert("script".to_string(), Value::from(text));
+                self.script_count += 1;
                 Ok(())
             }
             None => Err(object_gone()),
@@ -8936,6 +9009,8 @@ impl Interpreter {
     fn close_window(&mut self, stack: ObjId) {
         let card = self.world.shown_card(stack).unwrap_or(stack);
         self.world.close(stack);
+        let world = &self.world;
+        self.topics.forget(|who| world.stack_of(who) == Some(stack));
         // Shown as a menu only until it closes (MNU-28).
         if crate::objects::is_menu_mode(self.world.mode_of(stack)) {
             self.world.set_mode(stack, "toplevel");
