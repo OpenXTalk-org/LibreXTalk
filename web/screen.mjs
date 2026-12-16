@@ -39,6 +39,8 @@ const DOUBLE_CLICK_MS = 500;
  */
 const QUIET_UNHEARD = new Set([
   "scrollbarDrag",
+  "textChanged",
+  "selectionChanged",
   "mouseDown",
   "mouseUp",
   "mouseStillDown",

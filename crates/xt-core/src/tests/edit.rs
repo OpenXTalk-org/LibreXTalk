@@ -1351,7 +1351,67 @@ put the rect of field \"Script\" of stack \"Script Editor\""
             "Script of button \"Go\"",
             "716,570,796,594",
             "630,570,710,594",
-            "4,30,796,566"
+            "158,30,796,566"
+        ]
+    );
+}
+
+#[test]
+fn the_handler_list_follows_the_script_and_the_caret() {
+    // IDE-11: the script's textChanged and selectionChanged keep it up to
+    // date; a click in it goes to a handler.
+    let out = run(&format!(
+        "{GO_BUTTON}
+edit the script of button \"Go\"
+put \"-- on no\" & return & \"on mouseUp\" & return & \"on\" & return & \"end mouseUp\" & return & \"private function twice(x)\" & return & \"end twice\" into field \"Script\" of stack \"Script Editor\"
+send \"textChanged\" to field \"Script\" of stack \"Script Editor\"
+put field \"Handlers\" of stack \"Script Editor\"
+select line 6 of field \"Script\" of stack \"Script Editor\"
+send \"selectionChanged\" to field \"Script\" of stack \"Script Editor\"
+put the hilitedLine of field \"Handlers\" of stack \"Script Editor\"
+set the hilitedLine of field \"Handlers\" of stack \"Script Editor\" to 1
+send \"selectionChanged\" to field \"Handlers\" of stack \"Script Editor\"
+put word 2 of the selectedLine
+xtPickEditorView \"Handler List\"
+put the visible of field \"Handlers\" of stack \"Script Editor\" && the left of field \"Script\" of stack \"Script Editor\""
+    ));
+    assert_eq!(out, ["mouseUp\ntwice()", "2", "2", "false 4"]);
+}
+
+#[test]
+fn each_script_can_have_a_window_and_switching_keeps_the_edits() {
+    // IDE-10
+    let out = run(&format!(
+        "{GO_BUTTON}
+edit the script of button \"Go\"
+put \"-- typed\" into field \"Script\" of stack \"Script Editor\"
+edit the script of this card
+xtPickEditorView \"A Window for Each Script\"
+put the openStacks
+put the label of stack \"Script Editor\" & return & the label of stack \"Script Editor 2\"
+put field \"Script\" of stack \"Script Editor 2\" && the visible of button \"Tabs\" of stack \"Script Editor 2\"
+edit the script of this stack
+edit the script of button \"Go\"
+put the number of lines of xtEditors() && the short name of the topStack
+put xtIdeStack(\"Script Editor 3\") && xtIdeStack(\"Script Editor 9\")
+xtPickEditorView \"A Window for Each Script\"
+put the openStacks
+put the text of button \"Tabs\" of stack \"Script Editor\"
+put field \"Script\" of stack \"Script Editor\" && the script of button \"Go\" is \"-- typed\"
+put xtEditorChanged(the long id of button \"Go\")"
+    ));
+    assert_eq!(
+        out,
+        [
+            "Script Editor\nScript Editor 2\nUntitled",
+            "Script of card id 2\nScript of button \"Go\"",
+            "-- typed false",
+            "3 Script Editor 2",
+            "true false",
+            "Script Editor\nUntitled",
+            "card id 2\nbutton \"Go\"\nstack \"Untitled\"",
+            "false",
+            "true"
         ]
     );
 }

@@ -1402,6 +1402,46 @@ put "set up"`);
   await page.waitFor(`${field}.value === "x"`, { what: "the x" });
 });
 
+test("the Script Editor lists the handlers as they are typed, and typing can still be undone", { skip }, async () => {
+  // IDE-11, KEY-11: the list is drawn again alone, so the field stays.
+  const lines = ["on mouseUp", ...Array(40).fill("  beep"), "end mouseUp", "", "on mouseDown", "end mouseDown"].join('" & return & "');
+  const page = await pageWith(`create button "Go"
+set the script of button "Go" to "${lines}"
+edit the script of button "Go"
+hide message box
+put "set up"`);
+  await waitForMessage(page, "set up");
+  const field = `document.querySelector('[data-name="Script"]')`;
+  const rows = `[...document.querySelectorAll('[data-name="Handlers"] .xt-list-row')].map((r) => r.textContent.replace("\u200b", "")).join()`;
+  const chosen = `document.querySelector('[data-name="Handlers"] .xt-list-row[aria-selected=true]')?.textContent.replace("\u200b", "")`;
+  await page.waitFor(`${rows} === "mouseUp,mouseDown"`, { what: "the handlers" });
+  await page.click('[data-name="Script"]');
+  await page.eval(`(() => { const f = ${field}; f.setSelectionRange(0, 0); window.kept = f; })()`);
+  await page.press("on x\nend x\n");
+  await page.waitFor(`${rows} === "x,mouseUp,mouseDown"`, { what: "the new handler" });
+  await page.waitFor(`${chosen} === "mouseUp"`, { what: "the caret's handler" });
+  assert.ok(await page.eval(`${field} === window.kept`), "the field was not drawn again");
+  // The caret goes up into it: no text changes, but the choice does.
+  for (const type of ["keyDown", "keyUp"]) {
+    await page.send("Input.dispatchKeyEvent", { type, key: "ArrowUp", code: "ArrowUp", windowsVirtualKeyCode: 38 });
+  }
+  await page.waitFor(`${chosen} === "x"`, { what: "the caret's new handler" });
+  assert.ok(await page.eval(`${field} === window.kept`));
+  const before = await page.eval(`${field}.value`);
+  await page.eval(`document.execCommand("undo")`);
+  assert.notEqual(await page.eval(`${field}.value`), before);
+  if (process.env.XT_SHOT) {
+    const { data } = await page.send("Page.captureScreenshot", { format: "png" });
+    writeFileSync(`${process.env.XT_SHOT}-handlers.png`, Buffer.from(data, "base64"));
+  }
+  // A click in the list selects the handler's first line, and shows it.
+  // (Undone, the line end before mouseUp is gone, so it isn't listed.)
+  await page.waitFor(`${rows} === "x,mouseDown"`, { what: "the list after the undo" });
+  await page.click('[data-name="Handlers"] .xt-list-row[data-line="2"]');
+  await page.waitFor(`${field}.value.slice(${field}.selectionStart, ${field}.selectionEnd).startsWith("on mouseDown")`, { what: "its line" });
+  assert.ok(await page.eval(`${field}.scrollTop > 100`), "scrolled to it");
+});
+
 test("words and snippets are offered as a script is typed", { skip }, async () => {
   // IDE-9, with real key presses.
   const page = await pageWith(`create button "Go"
@@ -1504,8 +1544,8 @@ edit the script of this card
 set the stackAppearance of stack "Script Editor" to "dark"
 put "on mouseUp" into field "Script" of stack "Script Editor"
 xtAddScriptColors "mine.txt"
-put the text of button "Colors" of stack "Script Editor"`);
-  await waitForMessage(page, "Standard\nHigh Contrast\nPlain\n-\n!cOcean\n-\nAdd Color Set...\nSave This Set As...");
+put the text of button "View" of stack "Script Editor"`);
+  await waitForMessage(page, "!cHandler List\nA Window for Each Script\n-\nStandard\nHigh Contrast\nPlain\n-\n!cOcean\n-\nAdd Color Set...\nSave This Set As...");
   await page.waitFor(`getComputedStyle(document.querySelector('[data-name="Script"] + .xt-script-layer .xt-word-keyword')).color === "rgb(10, 11, 12)"`, { what: "the set's dark color" });
   assert.match(await page.eval(`atob(xtKept("scriptColors", ""))`), /^Ocean\nname, Ocean/);
   await page.eval(`Object.keys(localStorage).filter((k) => k.startsWith("librextalk:")).forEach((k) => localStorage.removeItem(k))`);

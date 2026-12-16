@@ -1554,7 +1554,8 @@ function typedInto(el, ref) {
   const doc = el.ownerDocument;
   if (typedDocs.has(doc)) return;
   typedDocs.add(doc);
-  doc.addEventListener("pointerdown", () => (typedField = null), true);
+  // A press in a text field moves the caret there and changes no control.
+  doc.addEventListener("pointerdown", (e) => (typedField = e.target?.tagName === "TEXTAREA" ? e.target.dataset.ref : null), true);
 }
 
 /**
@@ -1582,6 +1583,58 @@ function onlyTyped(container, last, now) {
   return key(last.view) === key(now.view) && text === el.value;
 }
 
+/** The kinds of part that can be drawn again alone, beside a field. */
+const ALONE = new Set(["button", "field", "graphic", "image", "scrollbar"]);
+
+/**
+ * While the person types in a field, draw only the other parts that
+ * changed, such as a list kept up to date by the field's textChanged
+ * (KEY-11). The field keeps its element, so it keeps its undo, its scroll,
+ * and its caret. False if more has changed, and nothing was drawn.
+ */
+function drawnBeside(container, last, now, events) {
+  const doc = container.ownerDocument;
+  const el = doc.activeElement;
+  const ref = typedField;
+  if (!ref || el?.tagName !== "TEXTAREA" || el.dataset.ref !== ref || !container.contains(el)) return false;
+  if (last.width !== now.width || last.height !== now.height || Number(now.view?.userLevel ?? 5) < 2) return false;
+  // The view with each part on a card as just its reference, and the parts.
+  const split = (view) => {
+    const parts = new Map();
+    const rest = JSON.stringify(view, (name, value) => {
+      if (name === "selection") return undefined;
+      if (!value?.ref || !value.props || !ALONE.has(value.kind)) return value;
+      const props = value.ref === ref ? { ...value.props, text: undefined } : value.props;
+      parts.set(value.ref, JSON.stringify({ ...value, props, selection: undefined }));
+      return { part: value.ref };
+    });
+    return { rest, parts };
+  };
+  const [a, b] = [split(last.view), split(now.view)];
+  if (a.rest !== b.rest || a.parts.get(ref) !== b.parts.get(ref)) return false;
+  const changed = new Set([...b.parts.keys()].filter((r) => a.parts.get(r) !== b.parts.get(r)));
+  const found = [];
+  for (const w of describeWindows(now.view)) {
+    for (const d of w.parts) {
+      if (d.ref === ref && d.text !== el.value) return false;
+      if (!changed.delete(d.ref)) continue;
+      const old = container.querySelector(`.xt-card > [data-ref="${CSS.escape(d.ref)}"]`);
+      // Its colors are drawn in a layer of their own beside it (IDE-8).
+      if (!old || d.scriptColors) return false;
+      found.push([old, d]);
+    }
+  }
+  // Something not on a card, such as a menu in a menubar.
+  if (changed.size) return false;
+  for (const [old, d] of found) {
+    const drawn = build(doc, d, events);
+    drawn.inert = old.inert;
+    old.replaceWith(drawn);
+    if (drawn.classList.contains("xt-field")) placeScroll(drawn, events);
+  }
+  return true;
+}
+
 /**
  * Draw every open stack as a window in `container`, the screen. `events`
  * has `send` and `set` (as for `render`), and `focus(ref)`, `move(ref,
@@ -1592,7 +1645,7 @@ export function renderScreen(container, view, events) {
   const last = drawnViews.get(container);
   const now = { view, width: container.clientWidth, height: container.clientHeight };
   drawnViews.set(container, now);
-  if (last && onlyTyped(container, last, now)) return;
+  if (last && (onlyTyped(container, last, now) || drawnBeside(container, last, now, events))) return;
   const all = describeWindows(view);
   // Minimized windows are not drawn; they wait in the taskbar.
   const windows = all.filter((w) => !w.iconic);
@@ -1725,6 +1778,7 @@ export function renderScreen(container, view, events) {
         const [a, b] = String(chosen.selection).split(",").map(Number);
         field.focus();
         field.setSelectionRange(toUnits(field.value, a), toUnits(field.value, b));
+        showCaretLine(field);
       }
     }
   } finally {
@@ -1740,6 +1794,45 @@ function toChars(text, units) {
 function toUnits(text, chars) {
   return [...text].slice(0, chars).join("").length;
 }
+
+/**
+ * Scroll a field so the line its selection starts in can be seen: a browser
+ * does it as the person types, but not for a selection a script makes. Only
+ * lines that don't wrap can be counted.
+ */
+function showCaretLine(field) {
+  const style = field.tagName === "TEXTAREA" && field.ownerDocument.defaultView.getComputedStyle(field);
+  if (!style || !["pre", "nowrap"].includes(style.whiteSpace)) return;
+  const height = parseFloat(style.lineHeight) || parseFloat(style.fontSize) * 1.2;
+  const top = (field.value.slice(0, field.selectionStart).split("\n").length - 1) * height;
+  if (top >= field.scrollTop && top + 2 * height <= field.scrollTop + field.clientHeight) return;
+  field.scrollTop = Math.max(0, top - field.clientHeight / 3);
+}
+
+/** Messages being handled, by field and name: true once another is due. */
+const telling = new Map();
+
+/**
+ * Tell a field's script of what the person did there, if it hears the
+ * message. While its handler runs, any number more become one (KEY-11).
+ */
+function tellField(ref, message, events) {
+  const key = `${message} ${ref}`;
+  if (telling.has(key)) {
+    telling.set(key, true);
+    return;
+  }
+  if (!events.heard?.(ref, message)) return;
+  telling.set(key, false);
+  Promise.resolve(events.send(ref, message)).finally(() => {
+    const again = telling.get(key);
+    telling.delete(key);
+    if (again) tellField(ref, message, events);
+  });
+}
+
+/** Where the selection was last reported to be, by field. */
+const reported = new Map();
 
 /** The last selection a script made that the page has shown (SEL-2). */
 let shownSelection = "0";
@@ -2837,8 +2930,22 @@ function fieldMessages(el, ref, events) {
   // Tell the engine what the person selects, in characters (SEL-2).
   const report = () => {
     if (restoring || !events.selection) return;
-    events.selection(ref, toChars(el.value, el.selectionStart), toChars(el.value, el.selectionEnd));
+    const [start, end] = [toChars(el.value, el.selectionStart), toChars(el.value, el.selectionEnd)];
+    events.selection(ref, start, end);
+    // selectionChanged as the person moves the caret or selects (KEY-11);
+    // typing moves it too, but is textChanged's.
+    const at = `${start},${end}`;
+    if (reported.get(ref) === at) return;
+    reported.set(ref, at);
+    if (!typing) tellField(ref, "selectionChanged", events);
   };
+  let typing = false;
+  el.addEventListener("input", () => {
+    typing = true;
+    report();
+    typing = false;
+    tellField(ref, "textChanged", events);
+  });
   for (const name of ["select", "keyup", "mouseup", "focus"]) el.addEventListener(name, report);
   // Where a click landed in the text, for the clickLine and the rest
   // (EVT-5): the caret is there once the button comes up, before the

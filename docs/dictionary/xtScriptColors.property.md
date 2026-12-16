@@ -36,7 +36,7 @@ The kinds are `keyword`, `command`, `function`, `property`, `message` (handlers 
 
 Without a stack it is the global set; when none was set, it gives the standard one, a good start for your own. A stack's own set comes first in that stack; set it to empty to go back to the global one.
 
-In the Script Editor, the **Colors** menu chooses a set, adds one from a file, and saves the one in use. See [`xtUseScriptColors`](xtUseScriptColors.command.md).
+In the Script Editor, the **View** menu chooses a set, adds one from a file, and saves the one in use. See [`xtUseScriptColors`](xtUseScriptColors.command.md).
 
 ## Examples
 

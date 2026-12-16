@@ -58,6 +58,7 @@ From `the properties` of a new control of each kind in OXT-Beyond, less what lib
 | `autoTab` | HC 2.x; LC, OXT | Return on the last line goes to the next field | built | FLP-3 |
 | `textDirection` | LC, OXT | Which way text runs | built | FLP-4 |
 | `dontSearch` | HC 2.x; LC, OXT | `find` leaves the field out | built (fields; cards and groups planned) | FLP-5 |
+| `textChanged` | LC 5.5, OXT | Sent to a field after the person changes its text | built | KEY-11 |
 | `subscribe`, `unsubscribe`, `publish` | libreXTalk; not in OXT's Dictionary (checked 2026-12-16) | Tells a stack once when something it shows has changed | built | PUB-1 to PUB-5 |
 | `scrollbarDrag` | MC, LC, OXT; not in HC, whose scrollbars are only in fields | Sent as a slider is moved or a field scrolled | built | SLD-2, SCL-2 |
 | `menuName` | MC, LC, OXT | A button's menu is a stack, opened as the menu: brushes, line sizes, colors | built | MNU-28 |
