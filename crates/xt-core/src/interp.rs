@@ -1200,6 +1200,10 @@ pub struct Interpreter {
     twelve_hour: bool,
     /// `the idleRate` (IDL-2): milliseconds between `idle` messages.
     idle_rate: u64,
+    /// `the scriptTextFont` and `the scriptTextSize` (IDE-7): how scripts
+    /// look wherever they are edited.
+    script_text_font: String,
+    script_text_size: String,
     /// When the last `idle` was sent, by the host's clock (IDL-1).
     last_idle: Duration,
     /// Standard properties already warned about as unbuilt (WRN-2).
@@ -1393,6 +1397,8 @@ impl Interpreter {
             default_delims: chunk::Delims::default(),
             twelve_hour: true,
             idle_rate: 200,
+            script_text_font: "Menlo".to_string(),
+            script_text_size: "12".to_string(),
             last_idle: Duration::ZERO,
             warned_props: HashSet::new(),
             to_place: Vec::new(),
@@ -1792,6 +1798,8 @@ impl Interpreter {
                 // IDL-2: milliseconds; the idleTicks is the same in ticks
                 // (sixtieths of a second), as in LiveCode.
                 "idlerate" => self.push(self.idle_rate.to_string()),
+                "scripttextfont" => self.push(self.script_text_font.clone()),
+                "scripttextsize" => self.push(self.script_text_size.clone()),
                 "idleticks" => self.push(((self.idle_rate * 60 + 500) / 1000).to_string()),
                 "lockscreen" => self.push(bool_text(self.lock_screen)),
                 "lockmessages" => self.push(bool_text(self.lock_messages)),
@@ -2512,6 +2520,12 @@ impl Interpreter {
                     }
                 } else if name == "numberformat" {
                     self.frame_mut().number_format = NumberFormat::parse(value.text().trim())?;
+                } else if name == "scripttextfont" {
+                    self.script_text_font = value.text().trim().to_string();
+                    self.script_text_changed()?;
+                } else if name == "scripttextsize" {
+                    self.script_text_size = script_text_size(value.text())?;
+                    self.script_text_changed()?;
                 } else if name == "idlerate" || name == "idleticks" {
                     let n: f64 = value.text().trim().parse().map_err(|_| {
                         XtError::new(format!("The {name} is a number, not \"{}\"", value.text()))
@@ -4021,6 +4035,19 @@ impl Interpreter {
                         "The brushMirrors is a whole number from 0 to 8, not \"{}\"",
                         value.text()
                     )));
+                } else if matches!(name.as_str(), "scripttextfont" | "scripttextsize")
+                    && self.world.get(id).map(|o| o.kind) == Some(ObjKind::Stack)
+                {
+                    // IDE-7: a stack's own, over the global one; empty
+                    // goes back to the global one.
+                    let text = value.text().trim();
+                    let text = if name == "scripttextsize" && !text.is_empty() {
+                        script_text_size(text)?
+                    } else {
+                        text.to_string()
+                    };
+                    self.world.set_prop(id, &name, &text)?;
+                    self.script_text_changed()?;
                 } else if name == "menuhistory" && self.is_menu_button(id) {
                     // As in LiveCode, setting the menuHistory chooses that
                     // item: the label follows, and `menuPick` is sent (MNU-12).
@@ -8078,6 +8105,15 @@ impl Interpreter {
                 .is_ok_and(|s| s.eq_ignore_ascii_case("menu"))
     }
 
+    /// IDE-7: tell the library, whose `xtScriptTextChanged` gives the
+    /// fields that hold scripts their font and size again.
+    fn script_text_changed(&mut self) -> Result<(), XtError> {
+        match self.world.current_card {
+            Some(card) => self.send_message(card, "xtScriptTextChanged", true),
+            None => Ok(()),
+        }
+    }
+
     /// `set the menuHistory of <menu button> to n` (MNU-12).
     fn set_menu_history(&mut self, button: ObjId, value: &str) -> Result<(), XtError> {
         let items = menus::parse_menu(&self.world.get_prop(button, "text")?);
@@ -8097,7 +8133,9 @@ impl Interpreter {
         if mode == "option" || mode == "combobox" {
             self.world.set_prop(button, "label", &item.label)?;
         }
-        if self.find_handler(button, "menuPick", None).is_some() {
+        // `lock messages` stops the menuPick, as in LiveCode and OpenXTalk:
+        // scripts lock messages to show a choice without acting on it.
+        if !self.lock_messages && self.find_handler(button, "menuPick", None).is_some() {
             self.send_message_args(button, "menuPick", vec![Value::from(item.path)], true)?;
         }
         Ok(())
@@ -12097,6 +12135,16 @@ fn is_system_message(name: &str) -> bool {
             | "rawkeydown"
             | "rawkeyup"
     )
+}
+
+/// IDE-7: a scriptTextSize, a number above 0.
+fn script_text_size(text: &str) -> Result<String, XtError> {
+    match text.trim().parse::<f64>() {
+        Ok(n) if n.is_finite() && n > 0.0 => Ok(text.trim().to_string()),
+        _ => Err(XtError::new(format!(
+            "The scriptTextSize is a number above 0, not \"{text}\""
+        ))),
+    }
 }
 
 /// WRN-2: is this (lowercase) name a standard OpenXTalk property that

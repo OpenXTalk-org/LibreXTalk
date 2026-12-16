@@ -3307,7 +3307,7 @@ put "family" is among the items of the xtPropertyInfo of button "B"
 choose pointer tool
 select button "B" and field "F"
 xtShowInspector
-put the title of stack "Inspector"
+put the label of stack "Inspector"
 put (line 1 of field "Props" of stack "Inspector") && ("family" is among the lines of the cRows of field "Props" of stack "Inspector")
 put "rect" & tab & "10,10,90,40" into line 3 of field "Props" of stack "Inspector"
 xtInspectorCell 2, 3

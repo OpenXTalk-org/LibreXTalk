@@ -480,8 +480,6 @@ scriptexecutionerrors
 scriptonly
 scriptparsingerrors
 scriptstatus
-scripttextfont
-scripttextsize
 scroll
 secondcolor
 secondpixel

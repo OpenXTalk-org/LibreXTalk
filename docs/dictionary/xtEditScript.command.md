@@ -1,0 +1,46 @@
+---
+name: xtEditScript
+type: command
+layer: standard library
+category: ide
+status: built
+synonyms: xtEditSelectedScript, xtMakeScriptEditor, xtLineNumber, xtEditorKeep, xtEditorShow, xtEditorLabel, xtEditorPick, xtEditorApply, xtApplyScript, xtEditorChanged, xtEditorClose, xtEditorMayClose
+rules: IDE-6
+compat:
+platforms: all
+---
+
+# xtEditScript
+
+Opens a script in the Script Editor: what `edit the script of` calls, and Tools > Script Editor.
+
+## Syntax
+
+```syntax
+xtEditScript <object reference>
+xtEditSelectedScript
+```
+
+## Description
+
+The Script Editor is one window with a tab for each open script. A script that is already open has its tab shown. `xtEditSelectedScript`, from the Tools menu, opens the script of the selected object, or of the card when nothing is selected.
+
+**Apply** (`xtEditorApply`) compiles the script and puts it on its object. If it has an error, the error shows at the bottom, its line is selected, and the object keeps its old script. **Close Tab** (`xtEditorClose`) and the window's close box (`xtEditorMayClose`) ask first when changes weren't applied. The other handlers are the editor's own parts.
+
+## Examples
+
+```xtalk
+create button "Go"
+xtEditScript the long id of button "Go"
+put "on mouseUp" & return & "put (1" & return & "end mouseUp" into field "Script" of stack "Script Editor"
+xtEditorApply
+put field "Status" of stack "Script Editor"
+```
+
+```output
+The script has an error (script line 2): Expected a closing parenthesis here
+```
+
+## Related
+
+[`edit script`](edit-script.command.md), [`scriptTextFont`](scriptTextFont.property.md)

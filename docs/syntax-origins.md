@@ -120,6 +120,13 @@ Found by trying each word in `xt`; each is to be checked against the HyperCard r
 |---|---|---|---|---|
 | `the microseconds`, `the long microseconds` (`microsecond`, `microsec`, `microsecs`) | HyperXTalk; OXT-Beyond 9.7.1 (not LiveCode, no nanoseconds in any dialect found) | Microseconds since 1970; the long form keeps the clock's fraction | built | DAT-8 |
 
+## Scripts (2026-12-17)
+
+| Word | First seen in | What it does | libreXTalk | Rule |
+|---|---|---|---|---|
+| `edit script of` | HC (version to check in the books), LC, OXT | Opens an object's script in the script editor | built | IDE-6 |
+| `the scriptTextFont`, `the scriptTextSize` | HC (2.x, to check in the books); OXT keeps them, deprecated, for imported stacks | The font and size of scripts in the script editor | built; also for one stack (ours) | IDE-7 |
+
 ## Handlers (checked 2026-12-16)
 
 | Word | First seen in | What it does | libreXTalk | Rule |

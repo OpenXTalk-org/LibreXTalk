@@ -107,6 +107,9 @@ on messageBoxMake
   set the dontWrap of field "Results" to true
   set the vScrollbar of field "Results" to true
   set the lockText of field "Results" to true
+  -- What is typed here is script: in the scriptTextFont and size (IDE-7).
+  xtUseScriptText the long id of field "Command", "Message Box"
+  xtUseScriptText the long id of field "Script", "Message Box"
   palette stack "Message Box"
   -- Its fields stretch with the window (MSG-5).
   set the resizable of stack "Message Box" to true

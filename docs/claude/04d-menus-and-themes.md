@@ -37,6 +37,7 @@ The words stay contextual (`enable`, `doMenu`, and the rest are commands only in
 **Built (2026-11-28), menu polish (MNU-10 to MNU-13):** properties of one item, read and set as in HyperCard: `the checkMark`, `enabled`, `commandChar` (also `cmdChar`), `name` (also `label`, `text`), and `menuMessage of menuItem <n or label> of menu "x"`; they rewrite that item's line of markup (`menus::LineParts`), so the LiveCode view of the same menu agrees; a bad value (not true or false, a commandChar of more than one character) is an error and changes nothing; unchecking a check item leaves it a check item (`!n`) (MNU-10).
 `the number of menuItems of menu "x"` (MNU-11).
 Setting `the menuHistory` of a menu button chooses that line as LiveCode does: the label follows for option and comboBox menus, and `menuPick` is sent if handled (MNU-12).
+While messages are locked, no `menuPick` is sent (fixed 2026-12-17), so a script can show a choice without acting on it.
 In the page, Command (macOS) or Control plus an item's shortcut letter chooses it from the front window's menubar (`findShortcut` in `backend.mjs`), except while typing in the script editor (MNU-13).
 Not yet: `markChar`, `textStyle`, the standard library's default `doMenu` items, and finding the background's menubar group with a plain `group "Menubar"` (lookup, see section 8).
 (A plain `group "Menubar"` now finds the background's menubar group, OBJ-17.)

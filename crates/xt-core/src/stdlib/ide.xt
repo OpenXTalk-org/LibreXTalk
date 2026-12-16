@@ -269,7 +269,7 @@ end xtFolder
 -- The IDE's own stacks, by name: they get a section of their own in the
 -- Windows menu (WIN-35).
 function xtIdeStack pName
-  return pName is among the items of "Message Box,Tools,Dictionary"
+  return pName is among the items of "Message Box,Tools,Dictionary,Inspector,Script Editor"
 end xtIdeStack
 
 -- The windows a person can see or bring back, front to back: open stacks
@@ -445,11 +445,11 @@ on xtInspect
   set the cObjects of field "Props" to tObjects
   set the cRows of field "Props" to char 1 to -2 of tRows
   set the cReadOnly of field "Props" to tReadOnly
-  if tCount is 0 then set the title of this stack to "Inspector"
+  if tCount is 0 then set the label of this stack to "Inspector"
   else if tCount is 1 then
     put line 1 of tObjects into tOnly
-    set the title of this stack to "Inspector:" && the name of tOnly
-  else set the title of this stack to "Inspector:" && tCount && "objects"
+    set the label of this stack to "Inspector:" && the name of tOnly
+  else set the label of this stack to "Inspector:" && tCount && "objects"
   set the defaultStack to tWas
   unlock messages
 end xtInspect
@@ -489,3 +489,309 @@ on closeCell pA, pB
   end if
   pass closeCell
 end closeCell
+
+-- ----- the Script Editor (IDE-6) ---------------------------------------------
+-- One window, "Script Editor", with a tab for each script open in it
+-- (maintainer, 2026-12-16: tabs by default; a window for each script is a
+-- preference, to come). `edit the script of <object>` calls xtEditScript
+-- with the object's long id. The stack keeps, as custom properties:
+--   cObjects: the long ids of the open scripts, a line each, in tab order;
+--   cCurrent: the one shown;
+--   cTexts[<long id>]: each one's text as edited, while another is shown;
+--   cApplied[<long id>]: each one's script as last applied, so a change
+--   that wasn't applied is known when its tab or the window closes.
+-- Ideas from MetaCard's script editor (X11; design only, nothing copied):
+-- an editor per object, brought forward when it is already open; Apply as
+-- its own step, keeping the old script when the new one doesn't compile.
+
+on xtEditScript pObj
+  put the long id of pObj into tObj
+  xtMakeScriptEditor
+  put the cObjects of stack "Script Editor" into tList
+  put xtLineNumber(tObj, tList) into n
+  if n is 0 then
+    if tList is empty then put tObj into tList
+    else put return & tObj after tList
+    xtEditorKeep
+    set the cObjects of stack "Script Editor" to tList
+    set the cTexts[tObj] of stack "Script Editor" to the script of tObj
+    set the cApplied[tObj] of stack "Script Editor" to the script of tObj
+    put the number of lines of tList into n
+  end if
+  xtEditorShow n
+  -- The script that asked goes on with the stack it had (`button "Go"`
+  -- still means the one on its card).
+  put the defaultStack into tWas
+  go stack "Script Editor"
+  xtKeepOnScreen "Script Editor"
+  if there is a stack tWas then set the defaultStack to tWas
+end xtEditScript
+
+-- The number of the line that is exactly pLine (0 for none): lineOffset
+-- would also find it inside a longer line (`button id 1` in `button id 12`).
+function xtLineNumber pLine, pList
+  put 0 into n
+  repeat for each line tLine in pList
+    add 1 to n
+    if tLine is pLine then return n
+  end repeat
+  return 0
+end xtLineNumber
+
+on xtMakeScriptEditor
+  if there is a stack "Script Editor" then exit xtMakeScriptEditor
+  lock messages
+  put the defaultStack into tWas
+  create stack "Script Editor"
+  put xtScreenArea() into tScreen
+  if tScreen is empty then put 0,0,800,600 into tScreen
+  -- Up to 640 by 480, near the top left, below the menu bar.
+  put min(640, item 3 of tScreen - item 1 of tScreen - 60) into w
+  put min(480, item 4 of tScreen - item 2 of tScreen - 80) into h
+  set the rect of this stack to item 1 of tScreen + 40, item 2 of tScreen + 60, item 1 of tScreen + 40 + w, item 2 of tScreen + 60 + h
+  set the resizable of this stack to true
+  set the minWidth of this stack to 320
+  set the minHeight of this stack to 200
+  set the script of this stack to "on closeStackRequest; if xtEditorMayClose() then pass closeStackRequest; end closeStackRequest"
+  -- The tabs, one for each open script.
+  create button "Tabs"
+  set the style of button "Tabs" to "menu"
+  set the menuMode of button "Tabs" to "tabbed"
+  set the rect of button "Tabs" to 4, 4, w - 4, 28
+  set the script of button "Tabs" to "on menuPick; xtEditorPick; end menuPick"
+  xtStick the long id of button "Tabs", "scaleRight -4"
+  -- The script, in the scriptTextFont and scriptTextSize, unwrapped.
+  create field "Script"
+  set the dontWrap of field "Script" to true
+  set the vScrollbar of field "Script" to true
+  set the hScrollbar of field "Script" to true
+  xtUseScriptText the long id of field "Script", "Script Editor"
+  set the rect of field "Script" to 4, 30, w - 4, h - 34
+  xtStick the long id of field "Script", "scaleRight -4,scaleBottom -34"
+  -- What Apply said: an error, with its line, or that it was applied.
+  create field "Status"
+  set the lockText of field "Status" to true
+  set the dontWrap of field "Status" to true
+  set the rect of field "Status" to 4, h - 30, w - 176, h - 6
+  xtStick the long id of field "Status", "scaleRight -176,moveV -18"
+  create button "Close Tab"
+  set the rect of button "Close Tab" to w - 170, h - 30, w - 90, h - 6
+  set the script of button "Close Tab" to "on mouseUp; xtEditorClose; end mouseUp"
+  xtStick the long id of button "Close Tab", "moveH -130,moveV -18"
+  create button "Apply"
+  set the rect of button "Apply" to w - 84, h - 30, w - 4, h - 6
+  set the script of button "Apply" to "on mouseUp; xtEditorApply; end mouseUp"
+  xtStick the long id of button "Apply", "moveH -44,moveV -18"
+  set the defaultStack to tWas
+  unlock messages
+end xtMakeScriptEditor
+
+-- Keep the text of the script shown, before another is shown.
+on xtEditorKeep
+  put the cCurrent of stack "Script Editor" into tObj
+  if tObj is empty then exit xtEditorKeep
+  set the cTexts[tObj] of stack "Script Editor" to field "Script" of stack "Script Editor"
+end xtEditorKeep
+
+-- Show the script of tab n.
+on xtEditorShow n
+  put the cObjects of stack "Script Editor" into tList
+  put line n of tList into tObj
+  lock messages
+  put the defaultStack into tWas
+  set the defaultStack to "Script Editor"
+  set the cCurrent of this stack to tObj
+  put the cTexts[tObj] of this stack into field "Script"
+  put empty into tLabels
+  repeat for each line tOne in tList
+    put xtEditorLabel(tOne) & return after tLabels
+  end repeat
+  set the text of button "Tabs" to char 1 to -2 of tLabels
+  if tObj is not empty then set the menuHistory of button "Tabs" to n
+  if tObj is empty then set the label of this stack to "Script Editor"
+  else set the label of this stack to "Script of" && xtEditorLabel(tObj)
+  put empty into field "Status"
+  set the defaultStack to tWas
+  unlock messages
+end xtEditorShow
+
+-- A tab's label: the object's name, as `button "Go"`, or its id when it
+-- has none; one that no longer exists says so.
+function xtEditorLabel pObj
+  if there is not a pObj then return "(gone)"
+  return the name of pObj
+end xtEditorLabel
+
+on xtEditorPick
+  xtEditorKeep
+  xtEditorShow the menuHistory of button "Tabs" of stack "Script Editor"
+end xtEditorPick
+
+-- Apply: the script compiles and goes on its object, or the error shows
+-- with its line selected, and the object keeps its old script.
+on xtEditorApply
+  put the cCurrent of stack "Script Editor" into tObj
+  if tObj is empty then exit xtEditorApply
+  put field "Script" of stack "Script Editor" into tText
+  put xtApplyScript(tObj, tText) into tError
+  if tError is empty then
+    put "Applied." into field "Status" of stack "Script Editor"
+    exit xtEditorApply
+  end if
+  put tError into field "Status" of stack "Script Editor"
+  put offset("(script line ", tError) into p
+  if p > 0 then
+    put word 1 of char p + 13 to p + 30 of tError into tLine
+    replace ")" with empty in tLine
+    replace ":" with empty in tLine
+    if tLine is a number then select line tLine of field "Script" of stack "Script Editor"
+  end if
+end xtEditorApply
+
+-- Set an object's script from the editor: empty when it worked, else what
+-- was wrong.
+function xtApplyScript pObj, pText
+  if there is not a pObj then return "The object of this script no longer exists"
+  try
+    set the script of pObj to pText
+  catch tError
+    return tError
+  end try
+  set the cApplied[pObj] of stack "Script Editor" to pText
+  set the cTexts[pObj] of stack "Script Editor" to pText
+  return empty
+end xtApplyScript
+
+-- Does the script of pObj have changes that weren't applied?
+function xtEditorChanged pObj
+  if pObj is the cCurrent of stack "Script Editor" then
+    put field "Script" of stack "Script Editor" into tText
+  else
+    put the cTexts[pObj] of stack "Script Editor" into tText
+  end if
+  return tText is not the cApplied[pObj] of stack "Script Editor"
+end xtEditorChanged
+
+-- Close the tab shown, asking first when its changes weren't applied.
+on xtEditorClose
+  put the cCurrent of stack "Script Editor" into tObj
+  if tObj is empty then exit xtEditorClose
+  if xtEditorChanged(tObj) and there is a tObj then
+    answer "Apply the changes to the script of" && xtEditorLabel(tObj) & "?" with "Cancel" or "Don't Apply" or "Apply"
+    if it is "Cancel" then exit xtEditorClose
+    if it is "Apply" then
+      xtEditorApply
+      if xtEditorChanged(tObj) then exit xtEditorClose
+    end if
+  end if
+  put the cObjects of stack "Script Editor" into tList
+  put xtLineNumber(tObj, tList) into n
+  delete line n of tList
+  set the cObjects of stack "Script Editor" to tList
+  set the cCurrent of stack "Script Editor" to empty
+  if tList is empty then
+    xtEditorShow 1
+    close stack "Script Editor"
+  else
+    xtEditorShow min(n, the number of lines of tList)
+  end if
+end xtEditorClose
+
+-- Closing the Script Editor's window with changes that weren't applied
+-- asks first: Cancel keeps it open; Apply All applies each, and an error
+-- keeps the window open with that script shown and its error. The
+-- editor's stack script asks this from its own closeStackRequest, so other
+-- stacks' windows close as before.
+function xtEditorMayClose
+  put empty into tChanged
+  repeat for each line tObj in the cObjects of stack "Script Editor"
+    if there is a tObj then
+      if xtEditorChanged(tObj) then put tObj & return after tChanged
+    end if
+  end repeat
+  put the number of lines of tChanged into tCount
+  if tCount > 0 then
+    if tCount is 1 then put "1 script has changes that weren't applied." into tPrompt
+    else put tCount && "scripts have changes that weren't applied." into tPrompt
+    answer tPrompt with "Cancel" or "Don't Apply" or "Apply All"
+    if it is "Cancel" then return false
+    if it is "Apply All" then
+      repeat for each line tObj in tChanged
+        xtEditorKeep
+        xtEditorShow xtLineNumber(tObj, the cObjects of stack "Script Editor")
+        xtEditorApply
+        if xtEditorChanged(tObj) then return false
+      end repeat
+    end if
+  end if
+  -- Closed, its scripts are closed too: the next edit starts afresh.
+  set the cObjects of stack "Script Editor" to empty
+  set the cCurrent of stack "Script Editor" to empty
+  return true
+end xtEditorMayClose
+
+-- Tools > Script Editor: the script of the selected object, or else of
+-- the card shown.
+on xtEditSelectedScript
+  put line 1 of the selectedObject into tObj
+  if tObj is empty then put the long id of this card into tObj
+  edit the script of tObj
+end xtEditSelectedScript
+
+-- ----- the font and size of scripts (IDE-7) -----------------------------------
+-- HyperCard's global `the scriptTextFont` and `the scriptTextSize` decide
+-- how scripts look wherever they are edited; a stack's own, when not
+-- empty, come first. The engine sends xtScriptTextChanged when either is set.
+
+on xtScriptTextChanged
+  if there is a stack "Script Editor" then
+    if there is a field "Script" of stack "Script Editor" then xtUseScriptText the long id of field "Script" of stack "Script Editor", "Script Editor"
+  end if
+  if there is a stack "Message Box" then
+    repeat for each item tField in "Command,Script"
+      if there is a field tField of stack "Message Box" then xtUseScriptText the long id of field tField of stack "Message Box", "Message Box"
+    end repeat
+  end if
+end xtScriptTextChanged
+
+-- Give a field that holds a script the font and size of its stack.
+on xtUseScriptText pField, pStack
+  put the scriptTextFont of stack pStack into tFont
+  if tFont is empty then put the scriptTextFont into tFont
+  put the scriptTextSize of stack pStack into tSize
+  if tSize is empty then put the scriptTextSize into tSize
+  set the textFont of pField to tFont
+  set the textSize of pField to tSize
+end xtUseScriptText
+
+-- Keep the global font and size for the IDE's next sessions, in its
+-- page's storage, as the unsaved stacks setting is (IDE-4); the IDE's
+-- menubar reads them back. Elsewhere, with no page, nothing is kept. Only
+-- this keeps them: a stack that sets them changes this session only.
+on xtKeepScriptText
+  xtPageScriptText the scriptTextFont & return & the scriptTextSize
+end xtKeepScriptText
+
+on xtReadScriptText
+  xtPageScriptText empty
+  put the result into tKept
+  if line 1 of tKept is not empty then set the scriptTextFont to line 1 of tKept
+  if line 2 of tKept is a number then
+    if line 2 of tKept > 0 then set the scriptTextSize to line 2 of tKept
+  end if
+end xtReadScriptText
+
+-- What the page keeps, in the result; given text, it keeps that first. The
+-- text goes over in base 64, so nothing in a font's name is read as code.
+on xtPageScriptText pText
+  put empty into tKept
+  put base64Encode(pText) into tCode
+  replace return with empty in tCode
+  try
+    do "globalThis.xtScriptText ? xtScriptText('" & tCode & "') : ''" as javascript
+    put the result into tKept
+  catch tError
+  end try
+  if tKept is not empty then return base64Decode(tKept)
+  return empty
+end xtPageScriptText

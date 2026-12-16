@@ -216,6 +216,15 @@ It is made once and opened again and brought forward after that; as an IDE stack
   Not covered: Quit from the Dock and logging out, which end the program without asking.
   **Downloads (STA-10, maintainer, 2026-12-05):** the File menu's Download items replace the stack list's Download and Standalone buttons: they take the topStack's `filename` and call the page's `xtDownloadStack(name, standalone)` with `do ... as javascript`, which downloads the file as saved, or the standalone made of it; a stack never saved gets an answer saying to save it first.
 They replace the page's "Open a stack file" and "Tools" buttons; the saved stacks stay listed under the Console.
+**The Script Editor (IDE-6, maintainer, 2026-12-16; step 1 built 2026-12-17):** `edit [the] script of <object>` calls `xtEditScript` (`ide.xt`) with the object's long id, or with a value holding a reference; Tools > Script Editor opens the selected object's script, or the card's.
+One window with a tab for each open script (tabs are the default, maintainer; a window for each script will be a preference).
+Apply compiles; an error shows with its line selected, and the object keeps its old script.
+Closing a tab or the window asks when changes weren't applied; the window's question is in the editor stack's own `closeStackRequest`, since one in the library would be in every stack's message path.
+`edit` leaves the defaultStack as it was, so the asking script goes on with its own stack.
+What comes next (colors, completion, snippets, window mode): `docs/design/script-editor.md`.
+**The font and size of scripts (IDE-7, maintainer, 2026-12-17):** the global `the scriptTextFont` (Menlo) and `the scriptTextSize` (12), HyperCard's names, decide how scripts look wherever they are edited: the Script Editor and the Message Box.
+A stack's own `scriptTextFont` and `scriptTextSize`, when not empty, come first (our addition).
+Setting either calls the library's `xtScriptTextChanged`, so open editors follow; `xtKeepScriptText` keeps the global ones in the page's storage for later sessions, and nothing else does, so an imported stack can't change them for good.
 Pages run with `#autorun` (the browser tests) don't open it, so a test's script has the engine to itself.
 Its names are plain, never `rev...` (maintainer, 2026-12-05: none of the new IDE's names begin with `rev`; MetaCard's are fine, and a name imported scripts need is asked about first).
 

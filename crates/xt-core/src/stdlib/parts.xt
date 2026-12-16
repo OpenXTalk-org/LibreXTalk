@@ -49,6 +49,10 @@ part stack plural stacks, windows synonyms window, wd
   -- window grows or shrinks from its card's top left. Empty is 1.
   -- The engine refuses 0, below, and text that isn't a number.
   property scaleFactor default 1 type number
+  -- The font and size of scripts edited in this stack (IDE-7), over the
+  -- global ones; empty uses those.
+  property scriptTextFont default ""
+  property scriptTextSize default ""
 end part
 
 -- A group whose backgroundBehavior is true (OBJ-33).
