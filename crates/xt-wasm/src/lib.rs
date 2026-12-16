@@ -340,6 +340,10 @@ impl Host for WebHost {
         ]))
     }
 
+    fn read_objects(&mut self, data: &[u8]) -> Result<Vec<PartNode>, XtError> {
+        xt_stackfile::decode_objects(data)
+    }
+
     /// SHL-1: shell commands only while the page says the native app allows
     /// them (`allowShell` in the host info); the app checks again.
     fn allow_shell(&mut self, _shell: &str, _script: &str) -> bool {

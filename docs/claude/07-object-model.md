@@ -207,7 +207,8 @@
   CPY-7: `copy`, `cut`, and `paste` act on the text selected in a field when no objects are selected or copied.
   SEL-11: the page says which of a script's selections it had shown when it reports the person's; the engine ignores an older one, which could arrive while a script waited after `select`.
   CPY-8: `doMenu "Copy Text"`, `"Paste Button"`, and HyperCard's other Edit-menu items, in `stdlib/menus.xt`; HyperCard's scripts had no clipboard functions (its 1990s Script Language Guide and the 2.4 reference name none), only these, the Command keys, and `clipboard` as the `picture` command's source (not built).
-  Not built: making one text format from another (`html` from `rtf`), and objects from OpenXTalk (`docs/design/oxt-import.md` 3i).
+  Not built: making one text format from another (`html` from `rtf`), and copying objects to OpenXTalk.
+  CPY-9: objects copied in OpenXTalk or LiveCode are pasted in the Mac app (`docs/design/oxt-import.md` 3i).
   Assumed, not observed in OpenXTalk: where a cloned card goes, and that `group` and `ungroup` without an object select the result.
 - **A see-through group's empty space lets clicks through (GRP-3, 2026-12-11; observed in OXT-Beyond 9.7.1 with `click at` the same day):** a group with no backColor and no border takes no clicks where none of its parts are; they go to the part or card beneath, though the group is above it.
   Found when the Tools palette's group of Graphics swatches, spanning the Controls section between its swatches, took the Button tool's clicks.

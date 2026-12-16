@@ -29,6 +29,10 @@ const KINDS: &[(&str, &[&str])] = &[
 /// tell when another program has copied something since (CPY-6).
 pub const OBJECTS: &str = "org.librextalk.objects";
 
+/// The system's name on macOS for objects copied in OpenXTalk or LiveCode
+/// (observed 2026-12-16; CPY-9).
+pub const OXT_OBJECTS: &str = "com.runrev.livecode.objects-1";
+
 /// Is this one of the short names?
 pub fn is_kind(name: &str) -> bool {
     KINDS.iter().any(|(kind, _)| *kind == name)
