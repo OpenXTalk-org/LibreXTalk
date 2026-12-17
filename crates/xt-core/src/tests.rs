@@ -178,6 +178,15 @@ impl Host for Capture {
         !folder && (self.files.contains_key(path) || self.disk.contains_key(path))
     }
 
+    fn delete_path(&mut self, path: &str, _folder: bool) -> Result<(), XtError> {
+        let gone = self.files.remove(path).is_some() | self.disk.remove(path).is_some();
+        if gone {
+            Ok(())
+        } else {
+            Err(XtError::new(format!("No such file: {path}")))
+        }
+    }
+
     fn open_stack(&mut self, path: &str) -> Pending<Result<PartNode, XtError>> {
         if self.later {
             return Pending::Later;

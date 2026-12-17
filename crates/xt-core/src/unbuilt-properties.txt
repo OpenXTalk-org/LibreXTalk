@@ -308,12 +308,8 @@ magnify
 margins
 markchar
 markercolor
-markerdrawn
 markerfillcolor
-markerfilled
-markerlinesize
 markerpattern
-markerpoints
 maskdata
 maskpixmapid
 maximizebox
@@ -338,7 +334,6 @@ navigationarrows
 networkinterfaces
 nodes
 num
-numberformat
 opaque
 outerglow
 outputlineendings

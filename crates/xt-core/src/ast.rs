@@ -834,6 +834,11 @@ pub enum StmtKind {
     Nothing,
     /// `create folder <path>` (URL-5).
     CreateFolder(Expr),
+    /// `delete file <path>`, `delete folder <path>` (URL-9).
+    DeletePath {
+        path: Expr,
+        folder: bool,
+    },
     /// `put ... into|before|after the selection` (SEL-6).
     PutSelection {
         value: Expr,

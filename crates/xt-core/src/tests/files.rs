@@ -2001,3 +2001,23 @@ put the number of lines of the openStacks
         .expect("should run");
     assert_eq!(host.out, ["false", "false", "Prefs", "red", "true", "1"]);
 }
+
+#[test]
+fn delete_file_removes_it_and_a_failure_goes_to_the_result() {
+    // URL-9: `delete file` and `delete folder`, as in MetaCard; a file
+    // that can't be deleted leaves the reason in the result.
+    let mut host = Capture::default();
+    host.disk.insert("/tmp/a.txt".to_string(), "hi".to_string());
+    Interpreter::new()
+        .run_source(
+            r#"
+put there is a file "/tmp/a.txt"
+delete file "/tmp/a.txt"
+put there is a file "/tmp/a.txt" & "|" & the result
+delete file "/tmp/a.txt"
+put the result"#,
+            &mut host,
+        )
+        .expect("script should run");
+    assert_eq!(host.out, vec!["true", "false|", "No such file: /tmp/a.txt"]);
+}

@@ -177,3 +177,13 @@ HND-22: `the params` is the handler's name, then its arguments, each in double q
 
 IDL-1: while no script runs, the engine sends `idle` to the current card every `the idleRate` milliseconds, only when a handler on its message path would receive it, not while `the lockMessages` is true, and only in hosts that ask for it (`Host::sends_idle`: the web page and the native app, not `xt run`, where an `idle` handler would keep the run from finishing).
 IDL-2: `the idleRate` is 200 at first and at least 1; `the idleTicks` is the same in sixtieths of a second (12 at first), and setting either sets both.
+
+**MetaCard IDE forms (2026-12-17, observed in OXT-Beyond; see `docs/oxt-quirks.md`):**
+CHK-19: `of of` reads as one `of`.
+CTL-22: in an `else` block, a second `else` alone on its line is skipped, and the block goes on.
+HND-23: `send <message>, <value>, ... to <object>`: the values after commas are more parameters.
+`subtract <value> from <container>`: `from` ends the value (CHK-10).
+`go inv`, `create inv`, `clone inv`: `inv` is short for `invisible`.
+`stack field "Name"`: the stack named by a field's (or button's) text.
+`menuItem <n> of <object>`, `me` included: any button's menu.
+`play videoClip <name> of stack <name>`: a clip in another stack.

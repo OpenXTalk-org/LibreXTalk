@@ -156,3 +156,17 @@ Found by trying each word in `xt`; each is to be checked against the HyperCard r
 | `idle` | HC 1.0 | Sent while nothing runs | built | IDL-1 |
 | `the idleRate`, `the idleTicks` | LC, OXT | Time between `idle` messages | built | IDL-2 |
 | `the defaultFolder` (`the folder`, `the directory`) | LC, OXT (Dictionary lists both synonyms) | The folder relative paths start from | built | FLD-1, FLD-4 |
+
+## Forms MetaCard's IDE uses (2026-12-17)
+
+| Word | First seen in | What it does | libreXTalk | Rule |
+|---|---|---|---|---|
+| `delete file`, `delete folder` | MC, LC, OXT | Delete a file, or an empty folder; a failure goes to the result | built (the `xt` program) | URL-9 |
+| `copy <chunk>`, `cut <chunk>` | MC, LC, OXT | A chunk's text to the clipboard; `cut` deletes it | built | CPY-12 |
+| `markerPoints`, `markerDrawn`, `markerFilled`, `markerLineSize` | MC, LC 1.0, OXT | Shapes at a polygon's or curve's points | stored | GRC-15 |
+| `inv` for `invisible` | MC (its IDE), OXT | `go inv stack "x"` | built | GO-2 |
+| `of of` | MC (its IDE), OXT (observed 2026-12-17) | Read as one `of` | built | CHK-19 |
+| a second bare `else` | MC (its IDE), OXT (observed 2026-12-17) | Skipped; its block joins the first `else` | built | CTL-22 |
+| `send <message>, <value>, ...` | MC (its IDE), OXT (observed 2026-12-17) | More parameters after commas | built | HND-23 |
+| `windowShape` | MC, LC, OXT | A stack's window takes an image's shape | planned (maintainer, 2026-12-17) | |
+

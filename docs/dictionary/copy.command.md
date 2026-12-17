@@ -4,7 +4,7 @@ type: command
 layer: object model
 status: built
 synonyms:
-rules: CPY-2, CPY-3, CPY-7, CPY-10, CPY-11
+rules: CPY-2, CPY-3, CPY-7, CPY-10, CPY-11, CPY-12
 compat: LiveCode
 platforms: all
 ---
@@ -20,9 +20,12 @@ copy
 copy <object> [and <object> ...]
 copy <control> to <card or group>
 copy <card> to <stack>
+copy <chunk> of <container>
 ```
 
 ## Description
+
+`copy line 2 of field "F"`: a chunk's text goes on the clipboard, as `set the clipboardData["text"]` puts it there (CPY-12).
 
 Without an object, it copies what is selected. With a place, the clipboard stays as it was, and `it` is the new object. A card copied to another stack takes its backgrounds along. With no object selected, the text selected in a field is copied (CPY-7).
 

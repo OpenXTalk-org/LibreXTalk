@@ -3360,3 +3360,54 @@ put i
 end repeat");
     assert_eq!(out, ["1", "2", "3"]);
 }
+
+#[test]
+fn a_doubled_of_reads_as_one() {
+    // CHK-19: as OpenXTalk reads it (observed in OXT-Beyond 2026-12-17).
+    let out = run("put line 2 of of (\"abc\" & return & \"def\")");
+    assert_eq!(out, vec!["def"]);
+}
+
+#[test]
+fn a_second_bare_else_in_an_else_block_is_skipped() {
+    // CTL-22: OpenXTalk gives B B one (observed in OXT-Beyond 2026-12-17):
+    // what follows the second `else` is part of the first else block.
+    let out = run(r#"
+function t which, i
+  put "none" into doit
+  if i is 1
+  then put "one" into doit
+  else
+    if which is "a" then
+      put "A" into doit
+    end if
+  else
+    put "B" into doit
+  end if
+  return doit
+end t
+put t("a", 2) && t("b", 2) && t("a", 1)"#);
+    assert_eq!(out, vec!["B B one"]);
+}
+
+#[test]
+fn send_takes_more_parameters_after_commas() {
+    // HND-23: OpenXTalk gives 4:1,,2, (observed in OXT-Beyond 2026-12-17).
+    let out = run(r#"
+create button "B"
+set the script of button "B" to "on startDebug" & return & "put the paramCount & colon & param(1) & comma & param(2) & comma & param(3) & comma & param(4)" & return & "end startDebug"
+send "startDebug" && 1, empty, 2, empty to button "B""#);
+    assert_eq!(out, vec!["4:1,,2,"]);
+}
+
+#[test]
+fn subtract_ends_its_value_at_from() {
+    // CHK-10: `from` here ends the value, not names a container.
+    let out = run(r#"
+create button "B"
+set the width of button "B" to 30
+put 100 into x
+subtract the width of button "B" from x
+put x"#);
+    assert_eq!(out, vec!["70"]);
+}

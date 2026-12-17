@@ -255,6 +255,9 @@ pub enum Op {
     },
     /// Pop a path and make that folder through the host (URL-5).
     CreateFolder,
+    DeletePath {
+        folder: bool,
+    },
     /// Pop a value and put it into, before, or after the selection (SEL-6).
     PutSelection(Placement),
     /// Pop an object: a field gets the insertion point after its text;
@@ -1407,6 +1410,10 @@ impl Compiler {
             StmtKind::CreateFolder(path) => {
                 self.expr(path);
                 self.emit(Op::CreateFolder);
+            }
+            StmtKind::DeletePath { path, folder } => {
+                self.expr(path);
+                self.emit(Op::DeletePath { folder: *folder });
             }
             StmtKind::PutSelection { value, placement } => {
                 self.expr(value);

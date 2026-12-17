@@ -527,6 +527,13 @@ pub trait Host {
         Err(XtError::new("This program can't make folders"))
     }
 
+    /// Delete a file, or an empty folder (URL-9). The engine has checked
+    /// permission. The default can't.
+    fn delete_path(&mut self, path: &str, folder: bool) -> Result<(), XtError> {
+        let _ = (path, folder);
+        Err(XtError::new("This program can't delete files"))
+    }
+
     /// Run JavaScript and give back its value as text (JS-1): the value of
     /// its last expression, a promise awaited, an object as JSON. The
     /// engine has checked the user level. The default has no JavaScript.
@@ -3455,6 +3462,17 @@ impl Interpreter {
                 let path = self.resolve_path(&path, host);
                 self.require_url("file", &path, host)?;
                 host.create_folder(&path)?;
+            }
+            Op::DeletePath { folder } => {
+                let path = self.pop()?;
+                let path = self.resolve_path(&path, host);
+                self.require_url("file", &path, host)?;
+                // URL-9: as in MetaCard and LiveCode, a file that can't be
+                // deleted leaves the reason in the result; the script goes on.
+                self.result = match host.delete_path(&path, folder) {
+                    Ok(()) => Value::default(),
+                    Err(e) => Value::from(e.message),
+                };
             }
             Op::PathExists { folder, negate } => {
                 let path = self.pop()?;
@@ -10886,15 +10904,24 @@ impl Interpreter {
             ClipKind::Video => ObjKind::VideoClip,
             _ => ObjKind::AudioClip,
         };
-        let clip = self.world.current_stack.and_then(|stack| {
-            self.world
-                .children_of_kind(stack, clip_kind)
-                .into_iter()
-                .find(|&id| {
-                    self.world
-                        .get_prop(id, "name")
-                        .is_ok_and(|n| n.eq_ignore_ascii_case(what.trim()))
-                })
+        // A reference to the clip (`play videoClip "v" of stack "x"`), or
+        // its name in the current stack.
+        let by_ref = self
+            .world
+            .lookup_ref(what.trim())
+            .ok()
+            .filter(|id| self.world.get(*id).map(|o| o.kind) == Some(clip_kind));
+        let clip = by_ref.or_else(|| {
+            self.world.current_stack.and_then(|stack| {
+                self.world
+                    .children_of_kind(stack, clip_kind)
+                    .into_iter()
+                    .find(|&id| {
+                        self.world
+                            .get_prop(id, "name")
+                            .is_ok_and(|n| n.eq_ignore_ascii_case(what.trim()))
+                    })
+            })
         });
         if let Some(id) = clip {
             let data = match self.world.get_prop_value(id, "text") {

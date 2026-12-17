@@ -241,6 +241,8 @@ part scrollbar plural scrollbars, sbs synonyms sb
   property cantSelect default false type boolean
   property enabled default true type boolean
   property orientation default "vertical"
+  -- How its value is shown, as the global numberFormat (MetaCard).
+  property numberFormat default ""
   property startValue default 0
   property endValue default 100
   property thumbPosition default 0
@@ -279,6 +281,12 @@ part graphic plural graphics, grcs synonyms grc
   -- has the focus (FOC-2), as in OpenXTalk.
   property traversalOn default false type boolean
   property showFocusBorder default true type boolean
+  -- A small shape at each vertex (GRC-15, MetaCard, OXT); kept, not drawn yet.
+  -- Defaults observed in OXT-Beyond 2026-12-17.
+  property markerPoints default ""
+  property markerDrawn default false type boolean
+  property markerFilled default false type boolean
+  property markerLineSize default 1
   property rect default "0,0,100,100"
   property visible default true type boolean
   -- Shown when the pointer rests on it (TIP-1).

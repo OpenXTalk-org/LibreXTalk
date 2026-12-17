@@ -52,6 +52,12 @@ Observed in OXT-Beyond 9.7.1, 2026-12-11.
 - **Setting a default button's `default` to true again doesn't make it the newest:** after A, then C, then A again, `the defaultButton` is C. libreXTalk does the same.
 - **Setting `default` doesn't change the rect,** whatever the dictionary says. libreXTalk does the same: the ring is drawn outside the button.
 
+## Forms MetaCard's IDE relies on (observed in OXT-Beyond 2026-12-17)
+
+- **`of of` reads as one `of`** (CHK-19): `line 2 of of x` is `line 2 of x`.
+- **A second `else` alone on its line, in an `else` block, is skipped** (CTL-22): what follows it runs as part of the first `else` block, whatever the `if` before it decided.
+- **`send` takes more parameters after commas** (HND-23): `send "go" && 1, empty, 2 to card 1` sends `go` with parameters 1, empty and 2, as if the message text were joined with commas.
+
 ## Differences: where libreXTalk does not follow OXT
 
 - **HyperCard's `default` button style** is an error in OXT (`set the style of button 1 to "default"`). libreXTalk keeps it for HyperCard stacks and draws it with the default ring, but it doesn't make the button the defaultButton: only the `default` property does.

@@ -238,4 +238,4 @@ Details that are now fixed in code and tests:
 - **Foreign records**: parts we do not model (EPS, palettes, players for now, widgets whose extension is missing) are listed in the loss report; whether their raw bytes are also preserved for a lossless OXT round trip is open.
 - **Model gap**: OXT lets a card show several shared groups; ours gives each card one background. Proposed: allow several shared groups per card, with `background` as the HyperCard case.
 - **File extensions (Decided):** `.xtstack` is the binary form; `.xtstack.html` is the text form, which a browser opens with a double-click and which can carry the engine (5.18).
-
+  **URL-9 (2026-12-17):** `delete file <path>` and `delete folder <path>` (an empty folder), through the host's `delete_path`; a failure leaves the reason in `the result`, and the script goes on (MetaCard). The `xt` program deletes; other hosts say they can't yet.

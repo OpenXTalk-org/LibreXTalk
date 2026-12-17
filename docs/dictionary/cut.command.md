@@ -4,7 +4,7 @@ type: command
 layer: object model
 status: built
 synonyms:
-rules: CPY-3
+rules: CPY-3, CPY-12
 compat: LiveCode
 platforms: all
 ---
@@ -18,9 +18,12 @@ Copies an object to the clipboard and deletes it.
 ```syntax
 cut
 cut <object>
+cut <chunk> of <container>
 ```
 
 ## Description
+
+`cut char 1 to 4 of field "F"`: the chunk's text goes on the clipboard, and the chunk is deleted (CPY-12).
 
 Without an object, it cuts what is selected.
 
