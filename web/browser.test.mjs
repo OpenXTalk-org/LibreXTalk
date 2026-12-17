@@ -3830,3 +3830,27 @@ put ready
   await waitForMessage(page, "chose 1");
   await waitForMessage(page, "0.25,255,0,0,255 1,0,0,255,255 0.5,128,0,128,255");
 });
+
+test("the Tools palette's gradient swatches fill the selected graphic and new ones", { skip }, async () => {
+  // GSW-1: a click on a gradient tile gives it to the selected graphics
+  // and to the template; the GRADIENT swatch then shows it.
+  const page = await pageWith(`
+create graphic "Box"
+set the rect of graphic "Box" to 20,20,120,120
+set the opaque of graphic "Box" to true
+open stack "tools.xtstack.html"
+palette stack "Tools"
+select graphic "Box" of card 1 of stack "Untitled"
+put ready
+`);
+  await waitForMessage(page, "ready");
+  await page.waitFor(`!!document.querySelector('[data-name="gradient 6"]')`, { what: "the gradient tiles" });
+  // Nothing is drawn with a gradient yet.
+  const layered = (name) => `[...document.querySelectorAll('[data-name="${name}"]')].some((e) => /url\\(/.test(e.style.backgroundImage + e.innerHTML))`;
+  assert.equal(await page.eval(layered("Box")), false);
+  // The Message Box would cover the tiles.
+  await page.click('[aria-label="Close Message Box"]');
+  await page.click('[data-name="gradient 6"]');
+  await page.waitFor(layered("Box"), { what: "the selected graphic filled with the gradient" });
+  await page.waitFor(layered("sw color gfill"), { what: "the GRADIENT swatch showing it" });
+});

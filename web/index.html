@@ -542,6 +542,8 @@ try {
   // with that id.
   const autorun = document.getElementById("xt-autorun");
   if (location.hash === "#autorun" && autorun) {
+    // The Tools palette can be opened from it, as from the Tools menu.
+    if (toolsText !== null) library.addPicked(TOOLS, toolsText);
     await runScript(autorun.textContent);
   } else {
     tourText = await loadStack(TOUR, typeof XT_TOUR_TEXT === "string" ? XT_TOUR_TEXT : null);

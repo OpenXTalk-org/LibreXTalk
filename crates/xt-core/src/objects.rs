@@ -1116,10 +1116,13 @@ impl World {
             .props
             .iter()
             .filter(|(k, v)| {
+                // An array (a gradient, the effects) has no text: it was
+                // set if it has keys (GRD-8).
                 k.as_str() != "name"
-                    && defaults
-                        .get(k.as_str())
-                        .map_or(!v.text().is_empty(), |d| v.text() != *d)
+                    && (v.as_array().is_some_and(|a| !a.is_empty())
+                        || defaults
+                            .get(k.as_str())
+                            .map_or(!v.text().is_empty(), |d| v.text() != *d))
             })
             .map(|(k, v)| (k.clone(), v.clone()))
             .collect();

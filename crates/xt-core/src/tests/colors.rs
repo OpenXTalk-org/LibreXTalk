@@ -622,3 +622,30 @@ put the backGradient["mirror"] of this card
         assert!(err.contains(says), "{bad}: {err}");
     }
 }
+
+#[test]
+fn a_template_gives_new_objects_its_gradient_and_effects() {
+    // GRD-8: an array property set on a template (TPL-3) goes to the
+    // objects made from it, its points placed in their rect.
+    let script = r##"
+set the fillGradient["ramp"] of the templateGraphic to "0,255,0,0,255" & return & "1,0,0,255,255"
+set the dropShadow["size"] of the templateGraphic to 9
+create graphic "g"
+set the rect of graphic "g" to 200,200,300,260
+put the fillGradient["ramp"] of graphic "g"
+put the fillGradient["from"] of graphic "g"
+put the dropShadow["size"] of graphic "g"
+reset the templateGraphic
+create graphic "h"
+put the keys of the fillGradient of graphic "h" is empty
+"##;
+    assert_eq!(
+        run(script),
+        vec![
+            "0.00000,255,0,0,255\n1.00000,0,0,255,255",
+            "250,230",
+            "9",
+            "true"
+        ]
+    );
+}
