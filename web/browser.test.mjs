@@ -1570,6 +1570,55 @@ put "set up"`);
   assert.ok(Math.abs(sizes[0] - sizes[1]) <= 4 && Math.abs(sizes[2] - sizes[3]) <= 2, `sizes ${sizes}`);
 });
 
+test("a script editor that is open takes a new scriptTextFont and scriptTextSize", { skip }, async () => {
+  // IDE-7, IDE-8: the field and its colored layer change together, and
+  // there is still one layer, lying exactly over the field's text.
+  const page = await pageWith(`create button "Go"
+set the script of button "Go" to "on mouseUp" & return & "  beep" & return & "end mouseUp"
+create button "Bigger"
+set the rect of button "Bigger" to "200,10,300,40"
+set the script of button "Bigger" to "on mouseUp" & return & "set the scriptTextSize to 23" & return & "set the scriptTextFont to " & quote & "Courier" & quote & return & "put " & quote & "changed" & quote & return & "end mouseUp"
+edit the script of button "Go"
+send "mouseUp" to button "Bigger" in 800 milliseconds
+put "set up"`);
+  await waitForMessage(page, "set up");
+  const field = `document.querySelector('[data-name="Script"]')`;
+  const layer = `${field}.nextElementSibling`;
+  await page.waitFor(`${layer}?.className === "xt-script-layer"`, { what: "the colored layer" });
+  const look = () =>
+    page.eval(`[getComputedStyle(${field}).fontSize, getComputedStyle(${layer}.firstChild).fontSize, getComputedStyle(${field}).fontFamily, getComputedStyle(${layer}.firstChild).fontFamily, document.querySelectorAll(".xt-script-layer").length, getComputedStyle(${field}).lineHeight, getComputedStyle(${layer}.firstChild).lineHeight, ${field}.scrollHeight, ${layer}.firstChild.offsetHeight]`);
+  await waitForMessage(page, "changed");
+  await page.waitFor(`getComputedStyle(${field}).fontSize === "23px"`, { what: "the field's new size" });
+  const [fieldSize, layerSize, fieldFont, layerFont, , fieldLine, layerLine] = await look();
+  assert.equal(layerSize, fieldSize);
+  assert.equal(layerFont, fieldFont);
+  assert.equal(layerLine, fieldLine);
+  // One layer for the editor's field (the Message Box's fields have theirs).
+  assert.equal(await page.eval(`document.querySelectorAll(".xt-script-layer[data-for='" + ${field}.dataset.ref + "']").length`), 1);
+});
+
+test("a scriptTextSize typed in the Message Box reaches every colored field", { skip }, async () => {
+  // IDE-7, IDE-8: as a person does it, with the Message Box's own field
+  // focused while it changes.
+  const page = await pageWith(`create button "Go"
+set the script of button "Go" to "on mouseUp" & return & "  beep" & return & "end mouseUp"
+edit the script of button "Go"
+put "set up"`);
+  await waitForMessage(page, "set up");
+  const command = `[...document.querySelectorAll("textarea")].find((t) => t.closest(".xt-window")?.textContent.includes("") && t.dataset.name === "Command")`;
+  await page.waitFor(`!!${command}`, { what: "the Message Box" });
+  await page.click('[data-name="Command"]');
+  await page.type("set the scriptTextSize to 23");
+  await page.key("Enter");
+  await page.waitFor(`getComputedStyle(document.querySelector('[data-name="Script"]')).fontSize === "23px"`, { what: "the editor's new size" });
+  await new Promise((r) => setTimeout(r, 300));
+  const pairs = await page.eval(`[...document.querySelectorAll(".xt-script-layer")].filter((l) => !l.hidden).map((l) => {
+    const f = l.previousElementSibling;
+    return [f?.dataset.name, getComputedStyle(f).fontSize, getComputedStyle(l.firstChild).fontSize, l.isConnected && f?.isConnected];
+  })`);
+  for (const [name, field, layer] of pairs) assert.equal(layer, field, `${name}: ${JSON.stringify(pairs)}`);
+});
+
 test("typed keys can be undone, and a script's colors follow each one", { skip }, async () => {
   // KEY-1, IDE-8: with real key presses, which the page types itself.
   const page = await pageWith(`create button "Go"
