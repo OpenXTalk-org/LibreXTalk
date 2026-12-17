@@ -3733,6 +3733,7 @@ function menuItems(menu) {
     separator: isTrue(i.separator),
     enabled: isTrue(i.enabled),
     checked: i.checked === "" || i.checked === undefined ? null : isTrue(i.checked),
+    radio: isTrue(i.radio),
     shortcut: i.shortcut ?? "",
     line: Number(i.line ?? 0),
     path: i.path ?? "",
@@ -3933,11 +3934,12 @@ function buildMenuList(doc, nodes, onPick) {
     const item = doc.createElement("button");
     item.type = "button";
     item.className = "xt-menu-item";
-    item.setAttribute("role", node.checked === null ? "menuitem" : "menuitemcheckbox");
+    item.setAttribute("role", node.checked === null ? "menuitem" : node.radio ? "menuitemradio" : "menuitemcheckbox");
     if (node.checked !== null) item.setAttribute("aria-checked", String(node.checked));
     const mark = doc.createElement("span");
     mark.className = "xt-menu-mark";
-    mark.textContent = node.checked ? "\u2713" : "";
+    // MNU-36: `!r` puts a diamond before the item, `!c` a check.
+    mark.textContent = node.checked ? (node.radio ? "\u25C6" : "\u2713") : "";
     const label = doc.createElement("span");
     label.className = "xt-menu-label";
     label.textContent = node.label;

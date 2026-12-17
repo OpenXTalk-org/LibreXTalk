@@ -138,3 +138,4 @@ Most of the code was written by an AI assistant (Claude) working with the mainta
 | Material Icons (Google), as `MaterialIcons4.tsv` in the maintainer's libSVGIcons | Apache-2.0 (`web/icons/MaterialIconsLICENSE.txt`) | Bundled data: `web/icons/MaterialIcons4.tsv` |
 | `OpenXtalkSVGIcons.tsv` (79 icons: Airbrush and others) in the maintainer's libSVGIcons | Source to confirm with the maintainer (asked 2026-12-17) | Bundled data, carried in the single-file page as the `OXTide` family |
 
+| OXT-Beyond's guide "Programming a User Interface", section Ticks, Dashes & Checks in Menus (in the app's Documentation folder), 2026-12-17 | Documentation | Docs only (MNU-36): the `!r`, `!u`, `\(` and `//` marks, in our own words |

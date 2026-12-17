@@ -12034,6 +12034,8 @@ fn menu_view(text: &str) -> Value {
             "checked",
             Value::from(i.checked.map_or("", |c| if c { "true" } else { "false" })),
         );
+        // MNU-36: `!r` and `!u` items, marked with a diamond.
+        a.set("radio", flag(i.radio));
         a.set(
             "shortcut",
             Value::from(i.shortcut.map(String::from).unwrap_or_default()),

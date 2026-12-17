@@ -6,6 +6,7 @@ Two models, one set of menus underneath. Both are as remembered from LiveCode's 
 
 **Built (2026-11-28): LiveCode-style menus (MNU-1 to MNU-4).**
 `menus.rs` parses a menu button's text with the item markup below (separators, `(` disabled, `!c`/`!n` checks, `/X` shortcuts, `&` mnemonics, tab-indented submenus) into items with a line number and a `parent|child` path (MNU-1).
+**Radio marks and escapes (MNU-36, 2026-12-17):** `!r` gives an item a diamond and `!u` none (a radio item, drawn with a diamond, `menuitemradio`; the Mac app's native menus show a check); the `(` and `!` marks are read before or after a submenu item's tabs (OXT's guide puts them before, as MetaCard's Text and Window menus do), and a line changed by a command keeps them where they were, before the tabs when it had none; `\(`, `//`, and `&&` are plain characters. Source: OXT-Beyond's guide "Programming a User Interface" (Ticks, Dashes & Checks in Menus). Its "a `(` anywhere in a line disables the item" is to be checked in OXT before it is built.
 Buttons gain `menuMode` (default `pulldown`) and `menuHistory` (MNU-2); stacks gain `menubar`.
 `Interpreter::choose_menu_item(ref, choice)` takes a line number, path, or label, refuses separators and disabled items, sets `the menuHistory` (and the `label` of an `option` or `comboBox` menu), and sends `menuPick <path>` through the message path (MNU-3).
 The view gives each menu button its parsed `menu`, and each window its `menubar` (the buttons of the group the stack's `menubar` names, which is then not drawn on the card) (MNU-4).
