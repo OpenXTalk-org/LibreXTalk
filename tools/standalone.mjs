@@ -120,6 +120,11 @@ async function macApp(out, program, html) {
       ? "org.librextalk.ide.one-window"
       : "org.librextalk.ide"
     : `org.librextalk.standalone.${exeName.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "stack"}`;
+  // The IDE carries libreXTalk's version (VER-1); macOS takes only its
+  // numbers there ("26.0.0"), so a label such as "-beta.1" is left out. A
+  // standalone is its maker's app, at 1.0 until it has a version of its own.
+  const cargo = await readFile(new URL("../Cargo.toml", import.meta.url), "utf8");
+  const numbers = ide ? (cargo.match(/^version = "(\d+\.\d+\.\d+)/m)?.[1] ?? "1.0") : "1.0";
   const plist = `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -129,8 +134,8 @@ async function macApp(out, program, html) {
   <key>CFBundleExecutable</key><string>${escapeXml(exeName)}</string>
   <key>CFBundleIdentifier</key><string>${id}</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleVersion</key><string>1</string>
-  <key>CFBundleShortVersionString</key><string>1.0</string>
+  <key>CFBundleVersion</key><string>${ide ? numbers : "1"}</string>
+  <key>CFBundleShortVersionString</key><string>${numbers}</string>
   <key>NSHighResolutionCapable</key><true/>
 </dict>
 </plist>
