@@ -4377,6 +4377,10 @@ function scriptLayer(doc, el, d, events) {
     for (const old of el.parentNode.querySelectorAll(":scope > .xt-script-layer")) if (old.dataset.for === d.ref) old.remove();
     layer.dataset.for = d.ref;
     const css = doc.defaultView.getComputedStyle(el);
+    // A "normal" line height is the browser's to choose, and WebKit (the
+    // Mac app's) may choose differently for a textarea and for the layer's
+    // text, so the lines drift apart: both get the same height in pixels.
+    if (css.lineHeight === "normal") el.style.lineHeight = `${Math.round(parseFloat(css.fontSize) * 1.25)}px`;
     for (const name of SCRIPT_LAYER_STYLES) text.style[name] = css[name];
     layer.style.color = css.color;
     el.after(layer);

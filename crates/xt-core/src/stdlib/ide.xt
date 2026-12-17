@@ -1718,14 +1718,16 @@ end xtSendToBack
 -- empty, come first. The engine sends xtScriptTextChanged when either is set.
 
 on xtScriptTextChanged
-  repeat for each line tEd in xtEditors()
-    if there is a field "Script" of stack tEd then xtUseScriptText the long id of field "Script" of stack tEd, tEd
-  end repeat
-  if there is a stack "Message Box" then
-    repeat for each item tField in "Command,Script"
-      if there is a field tField of stack "Message Box" then xtUseScriptText the long id of field tField of stack "Message Box", "Message Box"
+  -- Every field that shows a script (its xtColorScript is true), in every
+  -- open stack: the Script Editors, the Message Box, My Snippets, and
+  -- any stack's own, so none is left in the old font.
+  repeat for each line tStack in the openStacks
+    repeat with i = 1 to the number of fields of stack tStack
+      if the xtColorScript of field i of stack tStack then xtUseScriptText the long id of field i of stack tStack, tStack
     end repeat
-  end if
+  end repeat
+  -- My Snippets shows script text, uncolored.
+  if there is a field "Text" of stack "My Snippets" then xtUseScriptText the long id of field "Text" of stack "My Snippets", "My Snippets"
 end xtScriptTextChanged
 
 -- Give a field that holds a script the font and size of its stack.

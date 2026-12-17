@@ -1316,7 +1316,13 @@ put the textFont of f && the textSize of f
 set the scriptTextSize of stack \"Script Editor\" to empty
 put the textSize of f
 show message box
-put the textSize of field \"Script\" of stack \"Message Box\""
+put the textSize of field \"Script\" of stack \"Message Box\"
+create stack \"Mine\"
+go stack \"Mine\"
+create field \"Code\"
+set the xtColorScript of field \"Code\" to true
+set the scriptTextSize to 13
+put the textSize of field \"Code\" of stack \"Mine\" && the textSize of f"
     ));
     assert_eq!(
         out,
@@ -1326,7 +1332,8 @@ put the textSize of field \"Script\" of stack \"Message Box\""
             "Courier 15",
             "Courier 20",
             "10",
-            "10"
+            "10",
+            "13 13"
         ]
     );
     let e = run_err("set the scriptTextSize to \"big\"");
