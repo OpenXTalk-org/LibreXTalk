@@ -3703,3 +3703,67 @@ put "set up"`);
   assert.equal(await pixel("Glowing", 30, -3), "255,0,0", "the glow above the oval");
   assert.notEqual(await pixel("Glowing", 1, 1), "255,0,0", "not in the box's corner");
 });
+
+test("gradients fill graphics, buttons and cards as OXT draws them", { skip }, async () => {
+  // GRD-5: the snapshot sample of OXT-Beyond 2026-12-17: a red to blue
+  // ramp from the middle to the right edge, via the bottom edge.
+  const page = await pageWith(`set the rect of this stack to 100,100,500,300
+create graphic "Linear"
+set the rect of it to 20,20,120,120
+set the lineSize of it to 0
+set the fillGradient["ramp"] of it to "0,255,0,0" & return & "1,0,0,255"
+set the fillGradient["from"] of it to "70,70"
+set the fillGradient["to"] of it to "120,70"
+set the fillGradient["via"] of it to "70,120"
+create graphic "Conical"
+set the rect of it to 140,20,240,120
+set the lineSize of it to 0
+set the fillGradient["type"] of it to "conical"
+set the fillGradient["ramp"] of it to "0,255,0,0" & return & "1,0,0,255"
+set the fillGradient["from"] of it to "190,70"
+set the fillGradient["to"] of it to "240,70"
+set the fillGradient["via"] of it to "190,120"
+create button "Button"
+set the rect of it to 260,20,360,60
+set the backGradient["ramp"] of it to "0,0,255,0" & return & "1,0,255,0"
+set the backGradient["type"] of this card to "radial"
+hide message box
+put "set up"`);
+  await waitForMessage(page, "set up");
+  assert.match(await page.eval(`document.querySelector(".xt-card").style.background`), /url\("data:image\/png/, "the card's gradient");
+  const { data } = await page.send("Page.captureScreenshot", { format: "png" });
+  if (process.env.XT_SHOT) writeFileSync(`${process.env.XT_SHOT}-gradients.png`, Buffer.from(data, "base64"));
+  await page.eval(`window.shot = new Promise((done) => {
+    const img = new Image();
+    img.onload = () => {
+      const c = document.createElement("canvas");
+      c.width = img.width; c.height = img.height;
+      c.getContext("2d").drawImage(img, 0, 0);
+      done(c.getContext("2d"));
+    };
+    img.src = "data:image/png;base64,${data}";
+  }); true`);
+  const red = (name, dx, dy) =>
+    page.eval(`window.shot.then((g) => {
+      const r = document.querySelector('[data-name="${name}"]').getBoundingClientRect();
+      const scale = g.canvas.width / innerWidth;
+      return g.getImageData(Math.round((r.left + ${dx} + 0.5) * scale), Math.round((r.top + ${dy} + 0.5) * scale), 1, 1).data[0];
+    })`);
+  const near = async (name, dx, dy, want) => {
+    const got = await red(name, dx, dy);
+    assert.ok(Math.abs(got - want) <= 12, `${name} at ${dx},${dy}: red ${got}, OXT ${want}`);
+  };
+  // OXT's samples: linear 75,50 → 125; 90,60 → 48; 30,50 → 255.
+  await near("Linear", 75, 50, 125);
+  await near("Linear", 90, 60, 48);
+  await near("Linear", 30, 50, 255);
+  // conical 50,75 → 193; 30,50 → 129; 60,40 → 30.
+  await near("Conical", 50, 75, 193);
+  await near("Conical", 30, 50, 129);
+  await near("Conical", 60, 40, 30);
+  assert.equal(await page.eval(`window.shot.then((g) => {
+    const r = document.querySelector('[data-name="Button"]').getBoundingClientRect();
+    const scale = g.canvas.width / innerWidth;
+    return [...g.getImageData(Math.round((r.left + 50) * scale), Math.round((r.top + 30) * scale), 1, 1).data.slice(0, 3)].join();
+  })`), "0,255,0");
+});

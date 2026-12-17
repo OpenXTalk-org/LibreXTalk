@@ -553,3 +553,72 @@ put the outerGlow["size"] of graphic "G" & "," & the outerGlow["range"] of graph
     .to_string()
     .contains("is a number"));
 }
+
+// ----- gradients (GRD-1 to GRD-4) ---------------------------------------------
+
+#[test]
+fn a_gradient_gets_every_setting_placed_in_its_rect() {
+    // Observed in OXT-Beyond 2026-12-17: one key brings the rest, the
+    // points placed in the rect; stops are written with five decimals; the
+    // points move and stretch with the rect; a button has no fillGradient.
+    let script = r##"
+create graphic "G"
+set the rect of graphic "G" to 64,64,192,192
+set the fillGradient["type"] of graphic "G" to "Radial"
+put the fillGradient["type"] of graphic "G" & "|" & the fillGradient["from"] of graphic "G" & "|" & the fillGradient["to"] of graphic "G" & "|" & the fillGradient["via"] of graphic "G"
+put the number of lines of the keys of the fillGradient of graphic "G"
+set the fillGradient["ramp"] of graphic "G" to "0,255,0,0" & return & "0.5,0,255,0,128"
+put line 2 of the fillGradient["ramp"] of graphic "G"
+set the rect of graphic "G" to 100,100,356,228
+put the fillGradient["from"] of graphic "G" & "|" & the fillGradient["to"] of graphic "G" & "|" & the fillGradient["via"] of graphic "G"
+put the backGradient["type"] of graphic "G"
+set the foreGradient["repeat"] of graphic "G" to 300
+put the strokeGradient["repeat"] of graphic "G"
+set the fillGradient of graphic "G" to empty
+put "[" & the keys of the fillGradient of graphic "G" & "]"
+create button "B"
+set the backGradient["type"] of button "B" to "diamond"
+put the backGradient["type"] of button "B"
+set the backGradient["mirror"] of this card to true
+put the backGradient["mirror"] of this card
+"##;
+    assert_eq!(
+        run(script),
+        vec![
+            "radial|128,128|176,128|128,176",
+            "9",
+            "0.50000,0,255,0,128",
+            "228,164|324,164|228,212",
+            "radial",
+            "255",
+            "[]",
+            "diamond",
+            "true"
+        ]
+    );
+    for (bad, says) in [
+        (
+            "set the fillGradient[\"type\"] of button 1 to \"linear\"",
+            "Only a graphic",
+        ),
+        (
+            "set the backGradient[\"type\"] of button 1 to \"bogus\"",
+            "sqrtxy",
+        ),
+        (
+            "set the backGradient[\"from\"] of button 1 to \"10\"",
+            "a point",
+        ),
+        (
+            "set the backGradient[\"ramp\"] of button 1 to \"0,red\"",
+            "gradient stop",
+        ),
+        (
+            "set the backGradient[\"wrap\"] of button 1 to \"maybe\"",
+            "true or false",
+        ),
+    ] {
+        let err = run_err(&format!("create button \"B\"\n{bad}")).to_string();
+        assert!(err.contains(says), "{bad}: {err}");
+    }
+}

@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { XtEngine } from "../crates/xt-wasm/js/xt.mjs";
-import { tabStops, tabColumns, describe as describeView, describeWindows, findShortcut, menuTree, parseDecorations, parseRect, cssColor, parsePoints, parsePathHandles, shapePath, runCss, resizedRect, stretchPoints, nearLine, effectsFilter } from "./backend.mjs";
+import { tabStops, tabColumns, describe as describeView, describeWindows, findShortcut, menuTree, parseDecorations, parseRect, cssColor, parsePoints, parsePathHandles, shapePath, runCss, resizedRect, stretchPoints, nearLine, effectsFilter, gradientAt, gradientPixels } from "./backend.mjs";
 import { fontStack } from "./fonts.mjs";
 
 const wasmBytes = await readFile(
@@ -1040,4 +1040,28 @@ test("a part's effects become one SVG filter, layered and placed as OXT draws th
   const merged = steps("feMerge")[0].children.map(([, a]) => a.in);
   assert.deepEqual(merged, ["drop", "glow-on"], "the shadow under, the part with its overlay and glow over");
   assert.ok(fx.x < 0 && fx.height > 1, "room for the shadow");
+});
+
+test("a gradient's types, repeats and ends follow OXT's snapshots", () => {
+  // GRD-5: OXT-Beyond 2026-12-17, a red to blue ramp from 50,50 to 100,50
+  // via 50,100 in a 100 by 100 box: the red of each sampled pixel.
+  const g = { ramp: "0.00000,255,0,0\n1.00000,0,0,255", from: "50,50", to: "100,50", via: "50,100" };
+  const red = (extra, x, y) => gradientPixels({ ...g, ...extra }, { left: 0, top: 0, width: 100, height: 100 }).data[(y * 100 + x) * 4];
+  const near = (got, want, what) => assert.ok(Math.abs(got - want) <= 4, `${what}: ${got}, OXT ${want}`);
+  const samples = {
+    linear: [[75, 50, 125], [90, 60, 48], [30, 50, 255]],
+    radial: [[75, 75, 72], [40, 60, 183], [10, 10, 0]],
+    conical: [[50, 75, 193], [30, 50, 129], [60, 40, 30]],
+    diamond: [[75, 75, 126], [90, 60, 49], [10, 10, 54]],
+    spiral: [[50, 75, 189], [30, 50, 27], [60, 40, 153]],
+    xy: [[75, 75, 189], [90, 60, 212], [10, 10, 96]],
+    sqrtxy: [[75, 50, 238], [75, 75, 126], [90, 60, 151]],
+  };
+  for (const [type, points] of Object.entries(samples)) {
+    for (const [x, y, want] of points) near(red({ type }, x, y), want, `${type} at ${x},${y}`);
+  }
+  for (const [x, want] of [[60, 148], [75, 250], [85, 148], [99, 5]]) near(red({ repeat: "2" }, x, 50), want, `repeat 2 at ${x}`);
+  for (const [x, want] of [[60, 148], [75, 5], [85, 107], [99, 250]]) near(red({ repeat: "2", mirror: "true" }, x, 50), want, `mirror at ${x}`);
+  for (const [x, want] of [[10, 202], [30, 99], [49, 2]]) near(red({ wrap: "true" }, x, 50), want, `wrap at ${x}`);
+  assert.equal(gradientAt("conical", 0, 1), 0.25, "a quarter turn clockwise, y down");
 });

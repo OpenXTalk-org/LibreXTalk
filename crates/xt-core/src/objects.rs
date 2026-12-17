@@ -3669,7 +3669,12 @@ impl World {
     /// one (PRP-3), and text for everything else.
     pub fn get_prop_value(&self, id: ObjId, name: &str) -> Result<Value, XtError> {
         let obj = self.get(id).ok_or_else(gone)?;
-        let key = canonical_prop(&name.to_lowercase());
+        let mut key = canonical_prop(&name.to_lowercase());
+        // GRD-1: a graphic's backGradient is its fillGradient.
+        if let Some(Ok(stored)) = crate::gradients::stored_name(obj.kind == ObjKind::Graphic, &key)
+        {
+            key = stored.to_string();
+        }
         if let Some(value) = obj.props.get(&key).filter(|v| v.is_array() || v.is_data()) {
             return Ok(value.clone());
         }
@@ -3694,6 +3699,20 @@ impl World {
         // A declared property takes only values of its type (PRT-3).
         if let Some(decl) = self.declared(id, &key) {
             check_type(&decl, &value)?;
+        }
+        // GRD-1 to GRD-3: a gradient keeps all its settings, placed in the
+        // object's rect.
+        if let Some(stored) = crate::gradients::stored_name(kind == ObjKind::Graphic, &key) {
+            let stored = stored?;
+            let rect = parse_rect(&self.get_prop(id, "rect")?).unwrap_or([0.0; 4]);
+            let settled = crate::gradients::settle(stored, &value, rect)?;
+            if let Some(obj) = self.get_mut(id) {
+                match settled {
+                    Some(v) => obj.props.insert(stored.to_string(), v),
+                    None => obj.props.remove(stored),
+                };
+            }
+            return Ok(());
         }
         // FX-2, FX-3: an effect keeps all its settings, its color as numbers.
         if crate::graphic_effects::is_effect(&key)
@@ -3906,7 +3925,37 @@ impl World {
         {
             return self.set_look(id, kind, &key, value);
         }
-        self.set_prop_plain(id, name, value)
+        // GRD-4: a gradient's points move and stretch with its object.
+        let gradients: Vec<String> = self
+            .get(id)
+            .map(|o| {
+                o.props
+                    .iter()
+                    .filter(|(k, v)| {
+                        v.is_array()
+                            && crate::gradients::stored_name(kind == ObjKind::Graphic, k).is_some()
+                    })
+                    .map(|(k, _)| k.clone())
+                    .collect()
+            })
+            .unwrap_or_default();
+        if gradients.is_empty() || !is_rect_key(&key) {
+            return self.set_prop_plain(id, name, value);
+        }
+        let before = parse_rect(&self.get_prop(id, "rect")?);
+        self.set_prop_plain(id, name, value)?;
+        let after = parse_rect(&self.get_prop(id, "rect")?);
+        if let (Some(old), Some(new)) = (before, after) {
+            if let Some(obj) = self.get_mut(id) {
+                for name in gradients {
+                    if let Some(Value::Array(a)) = obj.props.get(&name) {
+                        let moved = crate::gradients::remap(a, old, new);
+                        obj.props.insert(name, Value::from(moved));
+                    }
+                }
+            }
+        }
+        Ok(())
     }
 
     /// Set a property, without the PRT-17 and PRT-18 links between
