@@ -113,6 +113,7 @@ pub fn kinds() -> KindRegistry {
                 }
             }
             registry.define(kind, def.props.clone());
+            registry.define_messages(kind, def.messages.clone());
         }
     }
     registry

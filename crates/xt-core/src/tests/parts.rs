@@ -684,3 +684,50 @@ read 1
 accept 2";
     assert_eq!(run(src), vec!["read 1", "accept 2"]);
 }
+
+#[test]
+fn each_kind_knows_the_messages_it_receives_and_passes_them_on() {
+    // PRT-16: every control and the card receive the generic part's
+    // messages (mouseUp); a field adds the typing ones (returnInField),
+    // which a button doesn't get; a kind that extends field receives them
+    // too, and what it declares; the template is a field like any other.
+    let src = r#"
+part Notes extends field
+  messages notesSaved
+end part
+part Journal extends Notes
+  messages entryAdded, returnInField
+end part
+create button "b"
+create field "f"
+create image "i"
+create Journal "j"
+put ("mouseUp" is among the lines of the xtMessages of button "b") && ("returnInField" is among the lines of the xtMessages of button "b") && ("menuPick" is among the lines of the xtMessages of button "b")
+put ("returnInField" is among the lines of the xtMessages of field "f") && ("mouseUp" is among the lines of the xtMessages of image "i") && ("newImage" is among the lines of the xtMessages of image "i")
+put line -2 to -1 of the xtMessages of Journal "j"
+put ("returnInField" is among the lines of the xtMessages of Journal "j") && ("mouseUp" is among the lines of the xtMessages of Journal "j")
+put ("mouseUp" is among the lines of the xtMessages of this card) && ("openCard" is among the lines of the xtMessages of this card)
+put ("mouseUp" is among the lines of the xtMessages of this stack) && ("libraryStack" is among the lines of the xtMessages of this stack)
+put ("openField" is among the lines of the xtMessages of the templateField)
+put the number of lines of the xtMessages of Journal "j" - the number of lines of the xtMessages of field "f"
+"#;
+    assert_eq!(
+        run(src),
+        vec![
+            "true false true",
+            "true true true",
+            "notesSaved\nentryAdded",
+            "true true",
+            "true true",
+            "false true",
+            "true",
+            "2"
+        ]
+    );
+}
+
+#[test]
+fn a_messages_line_needs_names() {
+    let err = run_err("part P extends button\n  messages\nend part");
+    assert!(err.message.contains("Expected"), "{}", err.message);
+}

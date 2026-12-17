@@ -6048,6 +6048,7 @@ impl Interpreter {
                 base,
                 extends,
                 props: def.props.clone(),
+                messages: def.messages.clone(),
                 contains: def.contains.clone(),
                 handlers,
                 locals: first_values(&def.locals).map_err(|e| fail(e.message))?,

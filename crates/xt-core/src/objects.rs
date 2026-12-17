@@ -66,6 +66,8 @@ pub struct PartDef {
     /// The scripted kind it extends, by lowercase name, if it extends one.
     pub extends: Option<String>,
     pub props: Vec<PropDecl>,
+    /// The messages it declares (PRT-16), besides its base kind's.
+    pub messages: Vec<String>,
     pub contains: Vec<ChildDecl>,
     /// Its handlers, which come right after an instance's own script on
     /// the message path (PRT-5).
@@ -205,9 +207,39 @@ fn template_text(kind: ObjKind) -> String {
 #[derive(Default, Clone)]
 pub struct KindRegistry {
     props: HashMap<ObjKind, Rc<[PropDecl]>>,
+    /// The messages each built-in kind declares (PRT-16), as written.
+    messages: HashMap<ObjKind, Vec<String>>,
 }
 
 impl KindRegistry {
+    /// Give a kind the messages its instances receive, replacing what it
+    /// had (PRT-16).
+    pub fn define_messages(&mut self, kind: ObjKind, messages: Vec<String>) {
+        self.messages.insert(kind, messages);
+    }
+
+    /// The messages a built-in kind's objects receive (PRT-16): for a
+    /// control or a card, first those of the generic `part` kind (the
+    /// mouse, keys, dragging, focus), then the kind's own; for others,
+    /// their own. No name twice, ignoring case.
+    pub fn messages(&self, kind: ObjKind) -> Vec<String> {
+        let mut out: Vec<String> = Vec::new();
+        let inherits = kind != ObjKind::Part && (is_control(kind) || kind == ObjKind::Card);
+        let lists = inherits
+            .then(|| self.messages.get(&ObjKind::Part))
+            .flatten()
+            .into_iter()
+            .chain(self.messages.get(&kind));
+        for list in lists {
+            for m in list {
+                if !out.iter().any(|o| o.eq_ignore_ascii_case(m)) {
+                    out.push(m.clone());
+                }
+            }
+        }
+        out
+    }
+
     /// Give a kind its properties, replacing what it had.
     pub fn define(&mut self, kind: ObjKind, props: Vec<PropDecl>) {
         self.props.insert(kind, Rc::from(props));
@@ -1727,6 +1759,24 @@ impl World {
             }
         }
         out.sort_by_key(|id| self.get(*id).map(|o| o.id));
+        out
+    }
+
+    /// PRT-16: the messages an object's kind receives: its built-in kind's
+    /// (with the generic part's, for a control or card), then those its
+    /// scripted kind and the kinds that one extends declare, base first.
+    pub fn messages_of(&self, id: ObjId) -> Vec<String> {
+        let Some(obj) = self.get(id) else {
+            return Vec::new();
+        };
+        let mut out = self.kinds.messages(obj.kind);
+        for def in self.part_chain(id).iter().rev() {
+            for m in &def.messages {
+                if !out.iter().any(|o| o.eq_ignore_ascii_case(m)) {
+                    out.push(m.clone());
+                }
+            }
+        }
         out
     }
 
@@ -3375,6 +3425,8 @@ impl World {
             // properties, one a line, each its name as written, its type, and
             // "readonly" or "settable", tab between.
             "xtpropertyinfo" => return Ok(self.property_info(id)),
+            // PRT-16: the messages its kind receives, one a line.
+            "xtmessages" => return Ok(self.messages_of(id).join("\n")),
             // OBJ-46: every card of a stack, or every card a background is
             // on, in card order, one a line: short names (an unnamed card's
             // is "card id 1004") or ids, as in OpenXTalk (OXT-Beyond,

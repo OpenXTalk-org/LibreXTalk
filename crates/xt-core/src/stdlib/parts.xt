@@ -62,6 +62,10 @@ part stack plural stacks, windows synonyms window, wd
   property xtMenuButton default ""
   property xtMenuPlace default ""
   property tearOff default false type boolean
+  -- PRT-16: what is sent to a stack itself; the window's own messages
+  -- (openStack, resizeStack...) go to its current card.
+  messages libraryStack, releaseStack, mainStackChanged, reloadStack
+  messages savingStandalone, standaloneSaved
 end part
 
 -- A group whose backgroundBehavior is true (OBJ-33).
@@ -78,6 +82,9 @@ part background plural backgrounds, bkgnds, bgs synonyms bkgnd, bg
   -- The pointer tool uses it instead of selecting it (EDM-3).
   property cantSelect default false type boolean
   property cantDelete default false type boolean
+  -- PRT-16: a background is a group.
+  messages openControl, closeControl, preOpenControl, openBackground
+  messages scrollbarDrag, newGroup, deleteGroup, newBackground, deleteBackground
 end part
 
 part card plural cards, cds synonyms cd
@@ -87,6 +94,17 @@ part card plural cards, cds synonyms cd
   -- The card's surface drawn larger or smaller inside its window, which
   -- keeps its size and scrolls (WIN-33); times the stack's scaleFactor.
   property scaleFactor default 1 type number
+  -- PRT-16: a card also receives the generic part's messages (the
+  -- mouse, keys, dragging) when no control does, and the window's and
+  -- the application's.
+  messages preOpenCard, openCard, closeCard, newCard, deleteCard
+  messages preOpenBackground, closeBackground
+  messages preOpenStack, openStack, closeStack, closeStackRequest, newStack, deleteStack
+  messages resizeStack, moveStack, iconifyStack, unIconifyStack, resumeStack, suspendStack
+  messages saveStackRequest, editScript, undoChanged, idle
+  messages startup, shutdown, shutdownRequest, resume, suspend, signal
+  messages desktopChanged, systemAppearanceChanged, appleEvent
+  messages mouseDownInBackdrop, mouseUpInBackdrop
 end part
 
 part group plural groups, grps synonyms grp
@@ -100,6 +118,9 @@ part group plural groups, grps synonyms grp
   property toolTip default ""
   property lockLocation default false type boolean
   property cantSelect default false type boolean
+  -- PRT-16
+  messages openControl, closeControl, preOpenControl, openBackground
+  messages scrollbarDrag, newGroup, deleteGroup, newBackground, deleteBackground
 end part
 
 part button plural buttons, btns synonyms btn
@@ -158,6 +179,8 @@ part button plural buttons, btns synonyms btn
   property armed default false type boolean
   property armBorder default true type boolean
   property armFill default false type boolean
+  -- PRT-16
+  messages menuPick, newButton, deleteButton
 end part
 
 part field plural fields, flds synonyms fld
@@ -226,6 +249,10 @@ part field plural fields, flds synonyms fld
   property textDirection default "auto"
   -- Left out by find (FLP-5).
   property dontSearch default false type boolean
+  -- PRT-16: typing, and the selection.
+  messages openField, closeField, exitField, returnInField, enterInField
+  messages textChanged, selectionChanged, linkClicked, scrollbarDrag
+  messages newField, deleteField
 end part
 
 part scrollbar plural scrollbars, sbs synonyms sb
@@ -246,6 +273,10 @@ part scrollbar plural scrollbars, sbs synonyms sb
   property startValue default 0
   property endValue default 100
   property thumbPosition default 0
+  -- PRT-16
+  messages scrollbarDrag, scrollbarBeginning, scrollbarEnd
+  messages scrollbarLineDec, scrollbarLineInc, scrollbarPageDec, scrollbarPageInc
+  messages newScrollbar, deleteScrollbar
 end part
 
 part image plural images, imgs synonyms img
@@ -274,6 +305,8 @@ part image plural images, imgs synonyms img
   property brushMultiples default false type boolean
   -- Mirrors through the center that paint each stroke again, 0 to 8 (PNT-6).
   property brushMirrors default 0 type integer
+  -- PRT-16
+  messages newImage, deleteImage, IDChanged
 end part
 
 part graphic plural graphics, grcs synonyms grc
@@ -328,6 +361,8 @@ part graphic plural graphics, grcs synonyms grc
   property startArrow default false type boolean
   property endArrow default false type boolean
   property arrowSize default 3
+  -- PRT-16
+  messages newGraphic, deleteGraphic
 end part
 
 -- The generic kind: part, widget, and control (OBJ-13).
@@ -338,16 +373,31 @@ part part plural parts, widgets, controls synonyms widget, control
   property toolTip default ""
   property lockLocation default false type boolean
   property cantSelect default false type boolean
+  -- PRT-16: what every control receives, and a card when no control
+  -- does: the mouse, keys (to the focused control), dragging, focus, and
+  -- being changed in the IDE. Each kind adds its own; a kind that
+  -- extends another receives that one's too. From OXT's Dictionary
+  -- (2026-12-17), each message's "Sent to" line.
+  messages mouseDown, mouseUp, mouseDoubleDown, mouseDoubleUp, mouseStillDown, mouseRelease
+  messages mouseEnter, mouseLeave, mouseMove, mouseWithin
+  messages dragStart, dragEnter, dragMove, dragLeave, dragDrop, dragEnd
+  messages keyDown, keyUp, rawKeyDown, rawKeyUp, arrowKey, tabKey, returnKey, enterKey
+  messages backspaceKey, deleteKey, escapeKey, functionKey, help
+  messages commandKeyDown, controlKeyDown, optionKeyDown, copyKey, cutKey, pasteKey, undoKey
+  messages focusIn, focusOut, moveControl, resizeControl, moveStopped, nameChanged
+  messages selectedObjectChanged, errorDialog, scriptParsingError
 end part
 
 -- Clips hold only their settings until clip data arrives.
 part audioClip plural audioClips
   property loudness default 100
+  messages newAudioClip, deleteAudioClip
 end part
 
 part videoClip plural videoClips
   property frameRate default 0
   property scale default 1
+  messages newVideoClip, deleteVideoClip
 end part
 
 -- Media and web pages (CLAUDE.md 5.19, PRT-11). These are scripted kinds
@@ -378,6 +428,9 @@ part player extends part
   -- message, as "2.5,showTitle" (PLY-1; LiveCode counts in its timeScale's
   -- units instead, to check).
   property callbacks default ""
+  -- PRT-16
+  messages playStopped, playPaused, currentTimeChanged, selectionChanged
+  messages playerFinished, playerError
 end part
 
 -- OpenXTalk's and LiveCode's browser widget (PRT-14): a stack from them
