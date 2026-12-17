@@ -1051,6 +1051,10 @@ pub struct PartDefAst {
     /// The kind it extends, as written; `part` (a plain part) if none.
     pub extends: String,
     pub props: Vec<PropDecl>,
+    /// `messages mouseUp, returnInField` (PRT-16): the messages the engine
+    /// and the page send to its instances, as written; a kind that
+    /// extends it receives them too.
+    pub messages: Vec<String>,
     pub contains: Vec<ChildDecl>,
     pub handlers: Vec<HandlerDef>,
     /// `local` outside its handlers (VAR-5): each name, and its first value.

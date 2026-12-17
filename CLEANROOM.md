@@ -139,3 +139,4 @@ Most of the code was written by an AI assistant (Claude) working with the mainta
 | `OpenXtalkSVGIcons.tsv` (79 icons: Airbrush and others) in the maintainer's libSVGIcons | Source to confirm with the maintainer (asked 2026-12-17) | Bundled data, carried in the single-file page as the `OXTide` family |
 
 | OXT-Beyond's guide "Programming a User Interface", section Ticks, Dashes & Checks in Menus (in the app's Documentation folder), 2026-12-17 | Documentation | Docs only (MNU-36): the `!r`, `!u`, `\(` and `//` marks, in our own words |
+| OXT-Beyond's Dictionary, message entries (exported text in the app's Documentation folder), each one's "Sent to" line, 2026-12-17 | Documentation | Docs only (PRT-16): which kind of object each message goes to, as names in `stdlib/parts.xt`'s `messages` lines |

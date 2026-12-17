@@ -448,6 +448,7 @@ impl Parser {
             synonyms,
             extends,
             props: Vec::new(),
+            messages: Vec::new(),
             contains: Vec::new(),
             handlers: Vec::new(),
             locals: Vec::new(),
@@ -479,6 +480,16 @@ impl Parser {
             if self.is_word("property") {
                 self.pos += 1;
                 def.props.push(self.parse_prop_decl()?);
+            } else if self.is_word("messages") {
+                // PRT-16: `messages mouseUp, mouseDown`, on as many lines
+                // as it takes.
+                self.pos += 1;
+                def.messages.push(self.take_word()?);
+                while self.is_op(",") {
+                    self.pos += 1;
+                    def.messages.push(self.take_word()?);
+                }
+                self.expect_line_end()?;
             } else if self.is_word("contains") && self.is_line_end_at(1) {
                 self.pos += 1;
                 loop {
@@ -503,7 +514,7 @@ impl Parser {
                 }
             } else {
                 return Err(self.err_here(
-                    "Inside a part, expected property, contains, local, constant, a handler, or end part",
+                    "Inside a part, expected property, messages, contains, local, constant, a handler, or end part",
                 ));
             }
         }

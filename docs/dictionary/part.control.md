@@ -4,7 +4,7 @@ type: control
 layer: core syntax, object model
 status: partial
 synonyms: end part, property, contains
-rules: PRT-1 to PRT-6, PRT-14, VAR-5
+rules: PRT-1 to PRT-6, PRT-14, VAR-5, PRT-16
 compat: new in libreXTalk (like LiveCode behaviors and widgets)
 platforms: all
 ---
@@ -18,6 +18,7 @@ Defines a new kind of object, written in xTalk: its properties, the parts each n
 ```syntax
 part <Name> [plural <Plural>] [kind "<identifier>"] [extends <kind>]
   property <name> [default <value>] [type <type>]
+  messages <message>[, <message> ...]
   contains
     <kind> ["<name>"] [at <x>,<y>] [size <width>,<height>] [with <property> <value>, ...]
   end contains
@@ -28,6 +29,8 @@ end part
 ```
 
 ## Description
+
+`messages` lists the messages the engine and the page send to the kind's instances, besides those of the kind it extends (PRT-16); a long list may take several `messages` lines. Every control and the card receive the generic part's messages (the mouse, keys, dragging, focus), and each standard kind adds its own: a field `returnInField` and `openField`, a button `menuPick`. `the xtMessages of <object>` lists them all.
 
 `kind "org.example.piano"` registers the kind by an identifier, in reverse-domain form (PRT-14): `create widget "p" as "org.example.piano"` makes one, a widget saved with that kind in a stack from OpenXTalk or LiveCode opens as one, and it is the instance's `widgetKind`. It is the same as a first property `property widgetKind default "org.example.piano"`; a `property widgetKind` line wins over it. The standard library's `svgIcon` is registered as `com.livecode.widget.svgpath`.
 
