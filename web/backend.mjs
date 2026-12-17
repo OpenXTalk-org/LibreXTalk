@@ -4127,6 +4127,8 @@ function build(doc, d, events) {
       el.readOnly = d.readOnly;
       el.disabled = !d.enabled;
       if (el.tagName === "TEXTAREA" && !d.readOnly) textUndo(el, d.ref, events);
+      // Before the text goes to the engine: a script's quotes stay plain.
+      if (d.scriptColors) plainQuotes(el);
       el.addEventListener("input", () => {
         typedInto(el, d.ref);
         events.set(d.ref, "text", el.value);
@@ -4312,6 +4314,27 @@ function sliderMoved(el, ref, events) {
  * text in colors, in the same font at the same place, and scrolls with it.
  * If the engine can't say what the words are, the plain text shows.
  */
+/**
+ * A script field's quotes stay plain (IDE-17, maintainer 2026-12-17): the
+ * system's smart quotes, spelling, and autocorrect are off, and a curly
+ * quote typed or pasted becomes `"` or `'` as it arrives. Only fields that
+ * color scripts; others keep the system's ways.
+ */
+function plainQuotes(el) {
+  el.spellcheck = false;
+  el.setAttribute("autocorrect", "off");
+  el.setAttribute("autocapitalize", "off");
+  el.addEventListener("input", () => {
+    const was = el.value;
+    const plain = was.replace(/[\u201C\u201D\u201E\u201F\u2033]/g, '"').replace(/[\u2018\u2019\u201A\u201B\u2032]/g, "'");
+    if (plain === was) return;
+    // One character for one: the selection stays where it was.
+    const [from, to] = [el.selectionStart, el.selectionEnd];
+    el.value = plain;
+    el.setSelectionRange(from, to);
+  });
+}
+
 function scriptLayer(doc, el, d, events) {
   const layer = doc.createElement("div");
   layer.className = "xt-script-layer";
