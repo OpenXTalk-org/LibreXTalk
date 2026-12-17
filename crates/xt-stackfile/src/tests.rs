@@ -1577,3 +1577,59 @@ fn a_widget_copied_in_openxtalk_is_pasted() {
     );
     assert_eq!(out, ["M0,0L10,0L10,10Z red"]);
 }
+
+#[test]
+fn audio_clips_are_read_as_wav_and_what_follows_them_too() {
+    // OXT-17: a clip record is the common header, then the samples and
+    // their format; mu-law (format 1, observed in MetaCard's IDE) becomes
+    // a 16-bit WAV file. A substack after the clip is read as well.
+    let mut b = b"REVO2700".to_vec();
+    b.extend([1, 2, 0, 0]);
+    for name in [&b"Main"[..], b"Sub"] {
+        header(&mut b, 3, 1001, name, 0, 0);
+        b.push(0); // restrictions
+        b.extend([0, 0, 0, 0]); // two empty legacy strings
+        b.extend([0, 0, 0, 0]); // icon
+        legacy(&mut b, b""); // externals
+        b.extend([0, 0]); // no fonts
+        header(&mut b, 4, 1002, b"", 0, 0);
+        b.push(0);
+        if name == b"Main" {
+            header(&mut b, 20, 1003, b"beep.au", 0, 0);
+            b.push(0);
+            b.extend(4u32.to_be_bytes());
+            b.extend([0xFF, 0x7F, 0x00, 0x80]); // silence, silence, loudest -, +
+            b.extend([0, 1, 0, 1, 0, 1]); // mu-law, 1 channel, 1-byte samples
+            b.extend(8000u16.to_be_bytes());
+        }
+    }
+    b.push(0);
+    let stack = decode(&b).unwrap_or_else(|e| panic!("{}", e.message));
+    let clip = stack
+        .children
+        .iter()
+        .find(|c| c.kind == "audioClip")
+        .expect("the clip");
+    let wav = clip
+        .props
+        .iter()
+        .find(|(k, _)| k == "text")
+        .map(|(_, v)| v.bytes().to_vec())
+        .expect("its sound");
+    assert_eq!(&wav[..4], b"RIFF");
+    assert_eq!(&wav[8..16], b"WAVEfmt ");
+    assert_eq!(u32::from_le_bytes(wav[24..28].try_into().unwrap()), 8000);
+    let samples: Vec<i16> = wav[44..]
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|s| i16::from_le_bytes(*s))
+        .collect();
+    assert_eq!(samples, [0, 0, -32124, 32124]);
+    assert!(stack.children.iter().any(|c| c.kind == "stack"));
+    assert!(
+        stack.notes.iter().all(|n| !n.contains("clip")),
+        "{:?}",
+        stack.notes
+    );
+}

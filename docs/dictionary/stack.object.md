@@ -26,6 +26,8 @@ stack <n> of <object>
 
 A new engine starts with one stack named Untitled, holding one background and one card. A stack's id is unique in the engine; the ids of everything in it count from 1 within it.
 
+A stack may be named by the path of its file, as in MetaCard and LiveCode: `the uPrefs of stack "/Users/me/Prefs.rev"` reads the file into memory if no stack came from it yet (without opening a window), and finds the stack that did. `there is a stack "<path>"` is true when that file holds a stack (SFM-9).
+
 ## Examples
 
 ```xtalk

@@ -13,6 +13,8 @@ platforms: all
 
 A sound kept in a stack. Not drawn.
 
+Its `text` is its sound as a file's bytes. The clips of OpenXTalk, LiveCode, and MetaCard stacks are kept when they are imported: an audioClip's samples become a WAV file, and a videoClip keeps its movie file as it is (OXT-17).
+
 ## Syntax
 
 ```syntax

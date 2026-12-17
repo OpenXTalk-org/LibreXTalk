@@ -88,4 +88,14 @@ Its license, its notice, and what isn't covered are in `CLEANROOM.md`.
 It is written in the same dialect we import, as ordinary stacks, so running it is also a good test of the engine.
 First step, before copying anything: import `mctools.mc` whole.
 Today the importer stops partway through version 4.0 (2026-12-04: several backgrounds on a card, and bytes left unread).
+2026-12-17: MC IDE 4.1's `mctools.mc` and `mchome.mc` import whole, clips and all (OXT-17); its startup gets past the menu bar (MNU-35), the plugins manager, and the preferences stack named by its path (SFM-9), and stops where it saves that stack as a `.rev` file, which needs the OXT stack writer (export, 5.12).
+Also seen: the numbered X11 color names (`lightblue3`, `yellow2`) aren't known, `sysError()` is missing, and about 20 of its scripts don't compile yet.
+
+**Asset libraries** (maintainer, 2026-12-17; planned).
+Icons, sounds, video clips, SVG icons, cursors, patterns, color swatch lists, and parts, kept in libraries that users add, remove, and order, so imported stacks find the images they ask for and users can have their own icon sets.
+A library is an ordinary stack with its name, version, source, and license, so importing a HyperCard, ToolBook, or MetaCard icon stack makes one.
+A picture is looked for in the object's stack, then its `stackFiles`, then the loaded libraries in order, then the built-in ones; a library may also map icon ids to its own images ("use my image X wherever a stack asks for icon 805").
+MetaCard's whole icon set (X11 license) ships as the first library (maintainer, 2026-12-17: all of it, logos included, as historical versions).
+Libraries under other licenses (a HyperCard icon set, ToolBook's) are never bundled; users load them from a Libraries folder, by script, or in an Asset Library palette (after MetaCard's Image Library) that hears changes through the IDE's subscriptions and never polls.
+A standalone carries only the libraries it uses, with their notices.
 

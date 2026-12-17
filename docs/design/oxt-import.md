@@ -168,7 +168,8 @@ Not written: the browser widget, clips, accelerator keys.
 
 1. With the bits known: read the stack, cards (`OT_PTR` lists), groups and backgrounds, buttons, fields (plain text first, style runs noted as not kept), scrollbars, images (embedded PNG, GIF, and JPEG kept as they are), graphics, players, audio and video clips, custom property sets, and the font table. Each with notes for what isn't kept: EPS, magnify and color palettes, widgets without a libreXTalk kind, behaviors, styled text, substacks (until libreXTalk has them).
 2. Map OXT's model onto ours: a card may show several shared groups in OXT and one background here, so the first shared group becomes the background and the rest are noted (or the model grows; CLAUDE.md 5.17).
-3. Export (5.12): the capability matrix, and writing REVO7000, with a warning before saving what will be lost.
+3. Clips (OXT-17, built 2026-12-17): an audio or video clip record is the common header, then a u32 size and the bytes; an audio clip then has u16 format, channels, sample width, and rate (from the format document). Format 1 with 1-byte samples is mu-law (observed: MetaCard IDE 4.1's "glissant.au" rests at 0xFF, mu-law's silence), turned into a 16-bit WAV file; other formats are taken as linear PCM with a note, until a sample is observed. The loudness flag bit and a video clip's frame rate and scale bits are still to observe. Reading no longer stops at clips, so the stacks after them (MetaCard's mcPluginsManager) are read.
+4. Export (5.12): the capability matrix, and writing REVO7000, with a warning before saving what will be lost.
 
 ## Observed in real stacks (2026-12-03), OXT-12
 

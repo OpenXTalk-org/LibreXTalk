@@ -3299,3 +3299,30 @@ set the script of button \"Square\" of stack \"Brushes\" to \"on mouseUp; put th
         );
     }
 }
+
+#[test]
+fn the_default_menubar_can_be_named() {
+    // MNU-35: MetaCard's IDE sets it to its group's name alone.
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    interp
+        .run_source(
+            r#"
+create stack "Bar Stack"
+go stack "Bar Stack"
+create group "Main Menus"
+create stack "Other"
+go stack "Other"
+set the defaultMenubar to "main menus"
+put the defaultMenubar is the long id of group "Main Menus" of card 1 of stack "Bar Stack"
+try
+  set the defaultMenubar to "No Such Group"
+catch e
+  put "refused"
+end try
+"#,
+            &mut host,
+        )
+        .unwrap();
+    assert_eq!(host.out, vec!["true", "refused"]);
+}
