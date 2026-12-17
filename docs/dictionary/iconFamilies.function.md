@@ -4,23 +4,26 @@ type: function
 layer: standard library
 category: ide
 status: built
-synonyms: iconNamesForFamily, setCurrentIconFamily, xtIconPath, xtIconFolder
+synonyms: iconNames, iconNamesForFamily, getCurrentIconFamily, setCurrentIconFamily, iconSVGPathFromName, iconCodepointFromName, xtIconField, xtIconFolder
 rules: SVI-1, SVI-4
-compat: OXT (the maintainer's libSVGIcons library)
+compat: OXT, LiveCode (their SVG icon library)
 platforms: all
 ---
 
 # iconFamilies
 
-The SVG icon families loaded, one per line, in alphabetical order. `iconNamesForFamily(family)` gives a family's icon names; `setCurrentIconFamily(family)` makes it the one a name without a family is looked for in, and gives empty, or why not. An svgIcon's `iconPresetName` draws `"Family/name"`, or a name of the current family. `xtIconPath(name)` gives the path itself, and `xtIconFolder()` the folder the bundled families are read from (`icons/` beside the IDE's stacks), which a script may override.
+The SVG icon families loaded, one per line, in the order they were added; the API is that of OXT's and LiveCode's SVG icon library, as OXT-Beyond answers it. `iconNamesForFamily(family)` gives a family's icon names in alphabetical order, `iconNames()` the current family's. `getCurrentIconFamily()` and `setCurrentIconFamily(family)` get and set the family a name without one is looked for in first (an unknown family is an error). `iconSVGPathFromName(name)` and `iconCodepointFromName(name)` give an icon's SVG path and codepoint for `"Family/name"`, or for a name in the current family and then the others; empty for a name not loaded. An svgIcon's `iconPresetName` finds its path the same way. `xtIconFolder()` is the folder the bundled families are read from (`icons/` beside the IDE's stacks), which a script may override.
 
 ## Syntax
 
 ```syntax
 iconFamilies()
+iconNames()
 iconNamesForFamily(<family>)
+getCurrentIconFamily()
 setCurrentIconFamily(<family>)
-xtIconPath(<family/name> | <name>)
+iconSVGPathFromName(<family/name> | <name>)
+iconCodepointFromName(<family/name> | <name>)
 ```
 
 ## Examples
@@ -29,7 +32,7 @@ xtIconPath(<family/name> | <name>)
 put "M0 0L10 10" into tIcons["up"]
 put "M10 10L0 0" into tIcons["down"]
 addIconFamily "Arrows", tIcons
-put iconFamilies() & ":" && iconNamesForFamily("Arrows") && xtIconPath("Arrows/up")
+put iconFamilies() & ":" && iconNamesForFamily("Arrows") && iconSVGPathFromName("up")
 ```
 
 ```output

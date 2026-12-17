@@ -12,7 +12,7 @@ platforms: all
 
 # loadIconSetFromTSVFile
 
-Loads an SVG icon family from a file of lines `name<tab>SVG path`, as the maintainer's libSVGIcons library reads them; a header line `Name<tab>SVGPath` is skipped, and the result says how many other lines weren't icons. `addIconFamily family, array` adds one from an array of names to paths. `loadOXTIcons` loads the OpenXTalk set as `OXTide`, and `loadAllIconSets` that and the bundled IonIcons (MIT), MaterialIcons4 (Apache-2.0) and BoxIcons (MIT) sets.
+Loads an SVG icon family from a file of lines `name<tab>SVG path`, as the maintainer's libSVGIcons library reads them; a header line `Name<tab>SVGPath` is skipped, and the result says how many other lines weren't icons. `addIconFamily family, array` adds one, as in OXT's SVG icon library: an array of names to arrays with `svg` and `codepoint`, or of names to SVG paths. `loadOXTIcons` loads the OpenXTalk set as `OXTide`, and `loadAllIconSets` that and the bundled IonIcons (MIT), MaterialIcons4 (Apache-2.0) and BoxIcons (MIT) sets.
 
 ## Syntax
 

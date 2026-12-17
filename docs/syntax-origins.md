@@ -173,4 +173,5 @@ Found by trying each word in `xt`; each is to be checked against the HyperCard r
 | `controlAtLoc`, `controlAtScreenLoc` | LC 6.0, OXT | The control at a point | built | WIN-39 |
 | `globalLoc`, `localLoc` | MC, LC, OXT | Window points to screen points and back | built | WIN-39 |
 | `export snapshot ... to <variable>` | LC, OXT | A picture of an object, as PNG data | planned (the page) | |
-| `iconFamilies`, `iconNamesForFamily`, `setCurrentIconFamily`, `addIconFamily`, `loadIconSetFromTSVFile`, `loadAllIconSets`, `loadOXTIcons` | OXT (the maintainer's libSVGIcons) | SVG icon families | built | SVI-1 to SVI-4 |
+| `iconFamilies`, `iconNames`, `iconNamesForFamily`, `getCurrentIconFamily`, `setCurrentIconFamily`, `addIconFamily`, `iconSVGPathFromName`, `iconCodepointFromName` | LC, OXT (their SVG icon library; observed in OXT-Beyond 2026-12-17) | SVG icon families | built | SVI-1, SVI-2, SVI-4 |
+| `loadIconSetFromTSVFile`, `loadAllIconSets`, `loadOXTIcons` | OXT (the maintainer's libSVGIcons) | Icon families from files | built | SVI-2, SVI-3 |

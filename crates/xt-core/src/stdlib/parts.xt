@@ -476,7 +476,7 @@ part svgIcon kind "com.livecode.widget.svgpath" extends graphic
   -- A name from a loaded icon family, "Family/name" or one of the current
   -- family's (SVI-4), draws its path; another name draws nothing.
   setProp iconPresetName pName
-    if pName is not empty then set the SVGPath of me to xtIconPath(pName)
+    if pName is not empty then set the SVGPath of me to iconSVGPathFromName(pName)
     pass iconPresetName
   end iconPresetName
 
