@@ -499,6 +499,7 @@ function applyColors(d, part) {
             d.vars["--xt-bevel-pressed"] = `${c.bottomcolor} ${c.topcolor} ${c.topcolor} ${c.bottomcolor}`;
           } else if (props.borderwidth !== undefined) d.style.borderWidth = `${width}px`;
         }
+        dropShadow(d, props, c, style);
         // A pulldown is a menubar's title (MNU-21): flat, nothing behind it.
         if (d.menuMode === "pulldown") {
           d.style.borderColor = "transparent";
@@ -521,6 +522,7 @@ function applyColors(d, part) {
         d.style.padding = "0";
       }
       if (props.opaque !== undefined && !isTrue(props.opaque)) d.style.background = "transparent";
+      dropShadow(d, props, c, String(props.style ?? "").toLowerCase());
       break;
     case "scrollbar":
       // The system's accent color, as its own sliders have, unless the
@@ -533,11 +535,14 @@ function applyColors(d, part) {
       d.style.color = c.forecolor;
       if (props.backcolor) d.style.background = c.backcolor;
       {
+        // Its border only with showBorder (PRT-18): a group's is off unless
+        // set, as in OpenXTalk, whatever its borderWidth (2 by default).
         const width = Number(props.borderwidth);
-        if (Number.isFinite(width) && width > 0) d.style.border = `${width}px solid ${c.bordercolor}`;
+        const edged = isTrue(props.showborder) && Number.isFinite(width) && width > 0;
+        if (edged) d.style.border = `${width}px solid ${c.bordercolor}`;
         // A see-through group takes no clicks in its empty space: they go
         // to what is beneath, as in OpenXTalk (GRP-3).
-        d.clear = !props.backcolor && !(Number.isFinite(width) && width > 0);
+        d.clear = !props.backcolor && !edged;
       }
       break;
   }
@@ -3723,6 +3728,20 @@ export function findShortcut(view, key, typing = false) {
     if (item) return { ref: menu.ref, choice: String(item.line) };
   }
   return null;
+}
+
+/**
+ * MetaCard's and OpenXTalk's flat shadow (PRT-18): a button or field whose
+ * shadow is on (or whose style is shadow, which is the same) has a solid
+ * copy of its rect behind it, shadowOffset pixels down and right (up and
+ * left when negative), in its shadowColor (black unless set).
+ */
+function dropShadow(d, props, c, style) {
+  if (!isTrue(props.shadow) && style !== "shadow") return;
+  const set = Number(props.shadowoffset);
+  const off = props.shadowoffset !== undefined && Number.isFinite(set) ? set : 4;
+  if (off === 0) return;
+  d.style.boxShadow = `${off}px ${off}px 0 ${c.shadowcolor || "#000000"}`;
 }
 
 /** The engine's menu items as plain objects with numbers and booleans. */

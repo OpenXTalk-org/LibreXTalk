@@ -95,19 +95,24 @@ set the bottomColor of it to "#7F0000"
 set the hilite of it to true
 create button "Flat"
 set the style of it to "rectangle"
+set the threeD of it to false
+create button "New rectangle"
+set the style of it to "rectangle"
 create button "No border"
 set the style of it to "rectangle"
 set the threeD of it to true
 set the showBorder of it to false
 create button "Standard 3D"
 set the threeD of it to true`);
-  const [bevel, pressed, flat, none, standard] = describeView(e.view()).parts;
+  const [bevel, pressed, flat, fresh, none, standard] = describeView(e.view()).parts;
   assert.equal(bevel.style.borderWidth, "9px");
   assert.equal(bevel.style.borderColor, "#4BA62F #7F0000 #7F0000 #4BA62F");
   assert.equal(bevel.bevel, true);
   assert.equal(pressed.style.borderWidth, "2px");
   assert.equal(pressed.style.borderColor, "#7F0000 #4BA62F #4BA62F #7F0000");
-  assert.ok(!flat.bevel && flat.style.borderWidth === undefined);
+  assert.ok(!flat.bevel && flat.style.borderWidth === "2px");
+  // PRT-18: a new rectangle button is beveled, as OXT's threeD is true.
+  assert.equal(fresh.bevel, true);
   assert.equal(none.style.borderColor, "transparent");
   assert.ok(!none.bevel && !standard.bevel);
 });
@@ -208,17 +213,40 @@ set the rect of button "Inside" of group "Box" to "60,70,160,94"
   assert.deepEqual(parts[0].children[0].box, { left: 10, top: 20, width: 100, height: 24 });
 });
 
-test("a group shows an edge only with a borderWidth", async () => {
-  // BKD-4: a plain group has no visible edge; one with a borderWidth does.
+test("a group shows an edge only with showBorder", async () => {
+  // BKD-4, PRT-18: a plain group has no visible edge, whatever its
+  // borderWidth; one with showBorder does, borderWidth pixels wide.
   const { e } = await engineWith(`
 create group "Plain"
+set the borderWidth of group "Plain" to 5
 create group "Boxed"
-set the borderWidth of group "Boxed" to 2
+set the showBorder of group "Boxed" to true
 set the borderColor of group "Boxed" to "#00FF00"
+create group "Thick"
+set the showBorder of group "Thick" to true
+set the borderWidth of group "Thick" to 6
 `);
   const byName = Object.fromEntries(describeView(e.view()).parts.map((p) => [p.name, p]));
   assert.equal(byName.Plain.style.border, undefined);
   assert.equal(byName.Boxed.style.border, "2px solid #00FF00");
+  assert.match(byName.Thick.style.border, /^6px solid/);
+});
+
+test("a button's and a field's shadow is flat, offset, and in their shadowColor", async () => {
+  // PRT-18: MetaCard's and OpenXTalk's shadow, as the style or the flag.
+  const { e } = await engineWith(`
+create button "Styled"
+set the style of it to "shadow"
+create field "Flagged"
+set the shadow of it to true
+set the shadowOffset of it to -3
+set the shadowColor of it to "#FF0000"
+create button "Plain"
+`);
+  const byName = Object.fromEntries(describeView(e.view()).parts.map((p) => [p.name, p]));
+  assert.match(byName.Styled.style.boxShadow, /^4px 4px 0 /);
+  assert.equal(byName.Flagged.style.boxShadow, "-3px -3px 0 #FF0000");
+  assert.equal(byName.Plain.style.boxShadow, undefined);
 });
 
 test("background parts come first, behind the card's", async () => {

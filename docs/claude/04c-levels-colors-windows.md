@@ -231,7 +231,7 @@ Commands as in LiveCode: `go stack "x" as modal`, `modal stack "x"`, `modeless s
 - **Not yet:** sheets, drawers, `systemWindow`, and the layers between modes (designed in `docs/design/window-modes.md`, WIN-23 to WIN-29, 2026-12-09; the page plays the window manager, WIN-29, defined by freedesktop.org EWMH 1.5, the primary reference for window behavior, with OpenStep and the Toolbox as secondary); resizing from edges; keyboard moving of windows.
 - **Planned (maintainer, 2026-11-29): selection in edit mode.**
   When the person edits a stack (the authoring tools, not built), a selected object shows a temporary dotted border, "marching ants", while it is selected or being resized, with handles for resizing.
-  The backend draws it as an overlay, never as a property of the object, so it is not saved, and it does not change the object's own border (BKD-4: a group shows an edge only with a borderWidth).
+  The backend draws it as an overlay, never as a property of the object, so it is not saved, and it does not change the object's own border (BKD-4: a group shows an edge only with showBorder, PRT-18).
 
 **Suggested first step (done, above):** a frame around every open stack (title, close button, drag to move, the topStack on click, light and dark), the `toplevel`, `modeless`, `palette`, and `modal` modes, `the screenRect`, and the messages above; then decorations, resizing, minimize and maximize, and sheets.
 

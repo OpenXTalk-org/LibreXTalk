@@ -140,3 +140,4 @@ Most of the code was written by an AI assistant (Claude) working with the mainta
 
 | OXT-Beyond's guide "Programming a User Interface", section Ticks, Dashes & Checks in Menus (in the app's Documentation folder), 2026-12-17 | Documentation | Docs only (MNU-36): the `!r`, `!u`, `\(` and `//` marks, in our own words |
 | OXT-Beyond's Dictionary, message entries (exported text in the app's Documentation folder), each one's "Sent to" line, 2026-12-17 | Documentation | Docs only (PRT-16): which kind of object each message goes to, as names in `stdlib/parts.xt`'s `messages` lines |
+| Observed: new controls' look properties, effects, gradients, patterns, and the link between a button's or field's style and its opaque, showBorder, and shadow, in OXT-Beyond (run_code in a hidden stack), macOS, 2026-12-17 | Observation | PRT-18 defaults and rules; effect and gradient keys for the next steps |

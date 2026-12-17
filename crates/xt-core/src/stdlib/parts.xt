@@ -85,6 +85,9 @@ part background plural backgrounds, bkgnds, bgs synonyms bkgnd, bg
   -- PRT-16: a background is a group.
   messages openControl, closeControl, preOpenControl, openBackground
   messages scrollbarDrag, newGroup, deleteGroup, newBackground, deleteBackground
+  -- PRT-18: see-through and unbordered, as in OXT.
+  property opaque default false type boolean
+  property showBorder default false type boolean
 end part
 
 part card plural cards, cds synonyms cd
@@ -121,6 +124,9 @@ part group plural groups, grps synonyms grp
   -- PRT-16
   messages openControl, closeControl, preOpenControl, openBackground
   messages scrollbarDrag, newGroup, deleteGroup, newBackground, deleteBackground
+  -- PRT-18: see-through and unbordered, as in OXT.
+  property opaque default false type boolean
+  property showBorder default false type boolean
 end part
 
 part button plural buttons, btns synonyms btn
@@ -201,7 +207,8 @@ part field plural fields, flds synonyms fld
   -- On a background: whether every card has the same text (OBJ-32).
   property sharedText default false type boolean
   property lockText default false type boolean
-  property style default "standard"
+  -- PRT-18: rectangle, as in OXT: bordered and filled.
+  property style default "rectangle"
   property textFont default ""
   property textSize default 12
   -- The field's own text style (STY-1); runs of its text may set their own.
@@ -309,6 +316,8 @@ part image plural images, imgs synonyms img
   property brushMirrors default 0 type integer
   -- PRT-16
   messages newImage, deleteImage, IDChanged
+  -- PRT-18: no border, as in OXT.
+  property showBorder default false type boolean
 end part
 
 part graphic plural graphics, grcs synonyms grc
@@ -365,6 +374,10 @@ part graphic plural graphics, grcs synonyms grc
   property arrowSize default 3
   -- PRT-16
   messages newGraphic, deleteGraphic
+  -- PRT-18: neither filled nor bordered, as in OXT; a graphic's opaque
+  -- is its filled.
+  property opaque default false type boolean
+  property showBorder default false type boolean
 end part
 
 -- The generic kind: part, widget, and control (OBJ-13).
@@ -372,10 +385,8 @@ part part plural parts, widgets, controls synonyms widget, control
   -- PRT-17: the properties every control has, as a widget of no kind has
   -- them in OpenXTalk: each control kind gets these first, and its own
   -- declaration of one wins. Defaults from OXT's Dictionary (2026-12-17).
-  -- disabled is the opposite of enabled, kept by the engine. Those whose
-  -- default differs by kind and changes how a control is drawn (opaque,
-  -- showBorder, threeD, borderWidth) wait for OXT's own values, and
-  -- behavior, ink, blendLevel, and layerMode until they do something.
+  -- disabled is the opposite of enabled, kept by the engine. behavior,
+  -- ink, blendLevel, and layerMode wait until they do something.
   property rect default "0,0,100,100"
   property visible default true type boolean
   property enabled default true type boolean
@@ -388,6 +399,17 @@ part part plural parts, widgets, controls synonyms widget, control
   property traversalOn default true type boolean
   property altId default 0 type integer
   property margins default 4
+  -- PRT-18: the look every control starts with, as OXT-Beyond gives a new
+  -- one (observed 2026-12-17): filled, bordered, beveled, a border 2
+  -- pixels wide, and no shadow, which when on is drawn shadowOffset
+  -- pixels down and right (up and left if negative) in the shadowColor.
+  -- Images, graphics, and groups change some of these below.
+  property opaque default true type boolean
+  property showBorder default true type boolean
+  property threeD default true type boolean
+  property borderWidth default 2 type integer
+  property shadow default false type boolean
+  property shadowOffset default 4 type integer
   -- PRT-16: what every control receives, and a card when no control
   -- does: the mouse, keys (to the focused control), dragging, focus, and
   -- being changed in the IDE. Each kind adds its own; a kind that

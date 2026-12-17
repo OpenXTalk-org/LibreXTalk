@@ -767,3 +767,54 @@ put the margins of the templateImage
     let err = run_err("create image \"i\"\nset the disabled of image \"i\" to maybe");
     assert!(err.message.contains("true or false"), "{}", err.message);
 }
+
+#[test]
+fn each_kind_starts_with_oxt_s_look_and_style_and_flags_stay_in_step() {
+    // PRT-18, as OXT-Beyond gives them (observed 2026-12-17).
+    let src = r#"
+create button "b"
+create field "f"
+create image "i"
+create graphic "g"
+create group "p"
+put the opaque of button "b" && the showBorder of button "b" && the threeD of button "b" && the borderWidth of button "b" && the shadow of button "b" && the shadowOffset of button "b"
+put the style of field "f" && the showBorder of image "i" && the opaque of graphic "g" && the showBorder of graphic "g" && the opaque of group "p" && the showBorder of group "p"
+set the style of button "b" to "shadow"
+put the shadow of button "b" && the showBorder of button "b" && the opaque of button "b"
+set the shadow of button "b" to false
+put the style of button "b"
+set the opaque of button "b" to false
+put the style of button "b"
+set the showBorder of button "b" to false
+put the style of button "b"
+set the opaque of button "b" to true
+put the style of button "b"
+set the shadow of field "f" to true
+put the style of field "f"
+set the style of field "f" to "transparent"
+put the opaque of field "f" && the showBorder of field "f" && the shadow of field "f"
+set the showBorder of field "f" to true
+put the style of field "f"
+set the style of button "b" to "roundRect"
+set the shadow of button "b" to true
+put the style of button "b" && the shadow of button "b"
+"#;
+    assert_eq!(
+        run(src),
+        vec![
+            "true true true 2 false 4",
+            "rectangle false false false false false",
+            "true true true",
+            "standard",
+            "transparent",
+            "transparent",
+            "opaque",
+            "shadow",
+            "false false false",
+            "transparent",
+            "roundRect true"
+        ]
+    );
+    let err = run_err("create button \"b\"\nset the shadow of button \"b\" to sometimes");
+    assert!(err.message.contains("true or false"), "{}", err.message);
+}

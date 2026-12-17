@@ -45,7 +45,6 @@ blendlevel
 blindtyping
 blinkrate
 borderpattern
-borderwidth
 botleft
 botright
 bottommargin
@@ -332,7 +331,6 @@ navigationarrows
 networkinterfaces
 nodes
 num
-opaque
 outerglow
 outputlineendings
 outputtextencoding
@@ -491,8 +489,6 @@ sessionlifetime
 sessionsavepath
 seventhcolor
 seventhpixel
-shadow
-shadowoffset
 shadowpattern
 shadowpixel
 sharedgroupids
@@ -500,7 +496,6 @@ sharedgroupnames
 shellcommand
 short
 showbadge
-showborder
 showcontroller
 showfill
 showgroups
@@ -554,7 +549,6 @@ theme
 themeclass
 thirdcolor
 thirdpixel
-threed
 threedhilite
 thumbcolor
 thumbpattern

@@ -1807,6 +1807,83 @@ impl World {
         out
     }
 
+    /// PRT-18: set a button's or field's style, opaque, showBorder, or
+    /// shadow, keeping the others in step, as OXT-Beyond does (observed
+    /// 2026-12-17). Setting the style transparent, opaque, shadow, or
+    /// standard (a button's) or rectangle (a field's) sets the three flags;
+    /// setting a flag of a button or field in one of those styles gives it
+    /// the style the flags make: shadow if shadow, else transparent if not
+    /// opaque, else opaque if not bordered, else standard (a field:
+    /// rectangle). A standard button made not opaque is transparent, border
+    /// or not, as OXT has it.
+    /// Other styles (rectangle and roundRect buttons, a scrolling field)
+    /// keep their style and take the flag as it is.
+    fn set_look(
+        &mut self,
+        id: ObjId,
+        kind: ObjKind,
+        key: &str,
+        value: &str,
+    ) -> Result<(), XtError> {
+        let bordered = if kind == ObjKind::Button {
+            "standard"
+        } else {
+            "rectangle"
+        };
+        let flags_of = |style: &str| -> Option<[bool; 3]> {
+            // opaque, showBorder, shadow
+            match style {
+                "transparent" => Some([false, false, false]),
+                "opaque" => Some([true, false, false]),
+                "shadow" => Some([true, true, true]),
+                s if s == bordered => Some([true, true, false]),
+                _ => None,
+            }
+        };
+        let store = |world: &mut Self, name: &str, v: &str| {
+            if let Some(obj) = world.get_mut(id) {
+                obj.props.insert(name.to_string(), Value::from(v));
+            }
+        };
+        let flag = |b: bool| if b { "true" } else { "false" };
+        if key == "style" {
+            let style = value.trim().to_lowercase();
+            // The scrolling and table styles keep their own handling there.
+            self.set_prop_plain(id, key, value)?;
+            if let Some([o, b, s]) = flags_of(&style) {
+                store(self, "opaque", flag(o));
+                store(self, "showborder", flag(b));
+                store(self, "shadow", flag(s));
+            }
+            return Ok(());
+        }
+        let on = match value.trim().to_lowercase().as_str() {
+            "true" => true,
+            "false" => false,
+            _ => {
+                return Err(XtError::new(format!(
+                    "The {key} must be true or false, not \"{value}\""
+                )))
+            }
+        };
+        store(self, key, flag(on));
+        let style = self.get_prop(id, "style")?.trim().to_lowercase();
+        if flags_of(&style).is_some() {
+            let is = |name: &str| self.get_prop(id, name).is_ok_and(|v| v.trim() == "true");
+            let now = if is("shadow") {
+                "shadow"
+            } else if !is("opaque") {
+                "transparent"
+            } else if !is("showborder") {
+                "opaque"
+            } else {
+                bordered
+            };
+            store(self, "style", now);
+        }
+        Ok(())
+    }
+
     /// IDE-5: an object's properties for the Property Inspector: its name and
     /// id, its rect (not cards'), the properties its kind declares
     /// (`parts.xt`) and those of its scripted kind's chain, then its colors.
@@ -3809,6 +3886,21 @@ impl World {
             };
             return self.set_prop(id, "enabled", if on { "false" } else { "true" });
         }
+        // PRT-18: a button's or field's style and its opaque, showBorder,
+        // and shadow are one setting seen two ways, as in OpenXTalk.
+        if matches!(kind, ObjKind::Button | ObjKind::Field)
+            && matches!(key.as_str(), "style" | "opaque" | "showborder" | "shadow")
+        {
+            return self.set_look(id, kind, &key, value);
+        }
+        self.set_prop_plain(id, name, value)
+    }
+
+    /// Set a property, without the PRT-17 and PRT-18 links between
+    /// properties that `set_prop` keeps.
+    fn set_prop_plain(&mut self, id: ObjId, name: &str, value: &str) -> Result<(), XtError> {
+        let key = canonical_prop(&name.to_lowercase());
+        let kind = self.get(id).ok_or_else(gone)?.kind;
         if matches!(
             key.as_str(),
             "id" | "number"

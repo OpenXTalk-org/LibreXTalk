@@ -4,14 +4,14 @@ type: property
 layer: object model
 status: partial
 synonyms:
-rules: BTN-7, BKD-4
+rules: BTN-7, BKD-4, PRT-18
 compat: LiveCode
 platforms: all
 ---
 
 # borderWidth
 
-How wide an object's border is, in pixels. Applies to: rectangle buttons and groups.
+How wide an object's border is, in pixels. Applies to: every control; drawn on rectangle buttons and groups.
 
 ## Syntax
 
@@ -22,7 +22,7 @@ set the borderWidth of <object> to <pixels>
 
 ## Description
 
-A rectangle button's border is 2 pixels wide unless set (BTN-7), and its bevel, when [`threeD`](threeD.property.md) is true, is this wide. A group shows an edge only when its borderWidth is more than 0 (BKD-4). Not yet: other buttons and fields, and reading it from OpenXTalk stack files, where rectangle buttons open with a width of 2.
+It is 2 unless set, for every control, as in OpenXTalk (PRT-18). A rectangle button's border is this wide (BTN-7), and so is its bevel when [`threeD`](threeD.property.md) is true. A group shows an edge only when its [`showBorder`](showBorder.property.md) is true, this wide (BKD-4). Not yet: other buttons and fields, and reading it from OpenXTalk stack files.
 
 ## Examples
 

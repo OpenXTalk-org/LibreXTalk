@@ -220,7 +220,8 @@ label.xt-button { display: flex; align-items: center; gap: 4px; }
 .xt-button.xt-bstyle-opaque { border-color: transparent; background: #ffffff; border-radius: 0; }
 .xt-button.xt-bstyle-rectangle { border-color: #1d1d1f; background: #ffffff; border-radius: 0; }
 .xt-button.xt-bstyle-roundrect { border-color: #1d1d1f; background: #ffffff; border-radius: 8px; box-shadow: 1px 1px 0 #1d1d1f; }
-.xt-button.xt-bstyle-shadow { border-color: #1d1d1f; background: #ffffff; border-radius: 0; box-shadow: 2px 2px 0 #1d1d1f; }
+/* Its shadow comes from its shadowOffset and shadowColor (PRT-18). */
+.xt-button.xt-bstyle-shadow { border-color: #1d1d1f; background: #ffffff; border-radius: 0; }
 .xt-button.xt-bstyle-oval { border-color: #1d1d1f; background: transparent; border-radius: 50%; }
 /* A beveled button (BTN-7) looks pressed in while the mouse is down: its
    edges' colors swap. They are inline, so this needs !important. */
