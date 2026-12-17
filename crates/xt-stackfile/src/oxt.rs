@@ -1078,9 +1078,81 @@ fn read_extended(block: &[u8], cx: &mut Cx, tag: u8) -> Result<Vec<(String, Valu
     if block.len() < r.pos + 4 {
         return Ok(Vec::new());
     }
-    let (_, length) = read_tag(&mut r)?;
-    r.take(length)?;
-    read_object_section(&mut r, cx)
+    let (flags, length) = read_tag(&mut r)?;
+    let section = r.take(length)?;
+    let mut found = if tag == 18 {
+        read_gradients(flags, section)
+    } else {
+        Vec::new()
+    };
+    found.extend(read_object_section(&mut r, cx)?);
+    Ok(found)
+}
+
+/// A graphic's gradients from its type section (GRD-6), as OXT-Beyond saves
+/// them (format 8.1, observed 2026-12-17 by saving stacks with one setting
+/// changed at a time): flag 2 the fillGradient, flag 4 the strokeGradient,
+/// in that order. Each is a byte with the type in its high half (linear 3,
+/// radial 4, conical 5, diamond 6, spiral 7, xy 8, sqrtxy 9) and wrap (1),
+/// mirror (2) and quality good (4) in its low half; the repeat; the number
+/// of stops; from, to, and via as 2-byte numbers; then each stop, a 2-byte
+/// position (65535 is 1) and its alpha, red, green, and blue bytes.
+fn read_gradients(flags: u32, section: &[u8]) -> Vec<(String, Value)> {
+    let mut found = Vec::new();
+    let mut at = 0;
+    for (flag, name) in [(2, "fillGradient"), (4, "strokeGradient")] {
+        if flags & flag == 0 {
+            continue;
+        }
+        let Some((gradient, used)) = gradient_array(section.get(at..).unwrap_or(&[])) else {
+            break;
+        };
+        at += used;
+        found.push((name.to_string(), Value::from(gradient)));
+    }
+    found
+}
+
+/// One gradient and the bytes it took, or `None` if the bytes run out.
+fn gradient_array(bytes: &[u8]) -> Option<(Array, usize)> {
+    let head = bytes.get(..15)?;
+    let count = usize::from(head[2]);
+    let stops = bytes.get(15..15 + count * 6)?;
+    let number = |i: usize| i16::from_be_bytes([head[3 + i * 2], head[4 + i * 2]]);
+    let point = |i: usize| format!("{},{}", number(i), number(i + 1));
+    let types = [
+        "linear", "radial", "conical", "diamond", "spiral", "xy", "sqrtxy",
+    ];
+    let kind = types
+        .get(usize::from(head[0] >> 4).wrapping_sub(3))
+        .unwrap_or(&"linear");
+    let flag = |bit: u8| (head[0] & bit != 0).to_string();
+    let ramp: Vec<String> = stops
+        .chunks(6)
+        .map(|s| {
+            let position = f64::from(u16::from_be_bytes([s[0], s[1]])) / 65535.0;
+            let alpha = if s[2] == 255 {
+                String::new()
+            } else {
+                format!(",{}", s[2])
+            };
+            format!("{position:.5},{},{},{}{alpha}", s[3], s[4], s[5])
+        })
+        .collect();
+    let mut a = Array::new();
+    a.set(
+        "quality",
+        Value::from(if head[0] & 4 != 0 { "good" } else { "normal" }),
+    );
+    a.set("ramp", Value::from(ramp.join("\n")));
+    a.set("via", Value::from(point(4)));
+    a.set("mirror", Value::from(flag(2)));
+    a.set("wrap", Value::from(flag(1)));
+    a.set("from", Value::from(point(0)));
+    a.set("to", Value::from(point(2)));
+    a.set("repeat", Value::from(head[1].max(1).to_string()));
+    a.set("type", Value::from(*kind));
+    Some((a, 15 + count * 6))
 }
 
 /// The object section of an extended block: its graphic effects (FX-5);
