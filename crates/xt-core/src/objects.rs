@@ -587,6 +587,43 @@ pub fn canonical_prop(key: &str) -> String {
 /// check (DIC-2): the prototype properties of every kind, the common and
 /// rect-derived ones, the colors, and the computed ones.
 pub fn property_names() -> Vec<String> {
+    let mut names = base_property_names();
+    // The kinds' own properties, from the standard library (PRT-10).
+    names.extend(crate::stdlib::kinds().all_names());
+    names.sort_unstable();
+    names.dedup();
+    names
+}
+
+/// The properties every script knows, for the parser (EXP-7), without
+/// parsing anything: the built-in kinds' own come from the `property`
+/// lines of their definitions in the standard library, read as text, as
+/// `kind_of_word` reads the kinds. Parsing the library here would ask the
+/// parser, while the library is being parsed, which words are properties:
+/// the table it is building, which then waits for itself forever (a
+/// library handler with `item i of x` did that, 2026-12-17).
+pub fn property_names_for_parsing() -> Vec<String> {
+    let mut names = base_property_names();
+    let mut built_in = false;
+    for line in crate::stdlib::PARTS.lines().map(str::trim) {
+        if let Some(rest) = line.strip_prefix("part ") {
+            let name = rest.split_whitespace().next().unwrap_or("");
+            built_in = ALL_KINDS
+                .into_iter()
+                .any(|k| kind_name(k).eq_ignore_ascii_case(name));
+        } else if let Some(rest) = line.strip_prefix("property ").filter(|_| built_in) {
+            if let Some(name) = rest.split_whitespace().next() {
+                names.push(name.to_lowercase());
+            }
+        }
+    }
+    names.sort_unstable();
+    names.dedup();
+    names
+}
+
+/// The properties the engine itself keeps, and the color ones.
+fn base_property_names() -> Vec<String> {
     let mut names: Vec<String> = [
         "xtpropertyinfo",
         "cardnames",
@@ -628,12 +665,8 @@ pub fn property_names() -> Vec<String> {
     .iter()
     .map(|n| n.to_string())
     .collect();
-    // The kinds' own properties, from the standard library (PRT-10).
-    names.extend(crate::stdlib::kinds().all_names());
     names.extend(COLOR_PROPS.iter().map(|n| n.to_string()));
     names.push("colors".to_string());
-    names.sort_unstable();
-    names.dedup();
     names
 }
 

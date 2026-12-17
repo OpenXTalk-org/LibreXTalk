@@ -82,6 +82,7 @@ From `the properties` of a new control of each kind in OXT-Beyond, less what lib
 | `lineInc`, `pageInc`, `thumbSize`, `showValue` | MC, LC, OXT | Scrollbar controls | planned | |
 | `startTime`, `endTime`, `playSelection`, `showSelection`, `showBadge` | LC, OXT | Players | planned | |
 | link colors, `fullscreen`, `fullscreenMode`, `systemWindow`, `windowShape`, `liveResizing`, `destroyStack`, `destroyWindow`, `stackFiles`, `cantAbort` | MC, LC, OXT | Stacks | planned | |
+| `gradientRampEditor` (`com.livecode.widget.gradientrampeditor`), `gradientStops`, `selectedStop`, `gradientStopsChanged`, `selectedStopChanged` | LC, OXT | The Gradient Ramp Editor widget, as a scripted stand-in drawn by the page (GRE-1 to GRE-4) | built | |
 | `fillGradient`, `strokeGradient` | LC, OXT | A graphic's gradients: arrays of settings, drawn by the page (GRD-1 to GRD-5) | built | |
 | `foreGradient`, `backGradient`, `hiliteGradient`, `borderGradient`, `topGradient`, `bottomGradient`, `shadowGradient`, `focusGradient` | libreXTalk | A gradient for each color slot, where a pattern could go (GRD-1) | built (backGradient drawn) | |
 | `dropShadow`, `innerShadow`, `outerGlow`, `innerGlow`, `colorOverlay` | LC, OXT | Graphic effects: arrays of settings, drawn as SVG filters (FX-1 to FX-5) | built | |

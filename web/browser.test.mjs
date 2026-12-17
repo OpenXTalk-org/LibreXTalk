@@ -3798,3 +3798,35 @@ put ready
   await page.click({ selector: ".xt-button", text: "Show" });
   await waitForMessage(page, "108,70");
 });
+
+test("the Gradient Ramp Editor stand-in draws its stops and edits them with the mouse", { skip }, async () => {
+  // GRE-4: a press on the ramp adds a stop of its color there and chooses
+  // it; dragging a stop moves it; each change sends its message.
+  const page = await pageWith(`
+create widget "Ramp" as "com.livecode.widget.gradientrampeditor"
+set the rect of widget "Ramp" to 20,20,320,140
+set the gradientStops of widget "Ramp" to "0,255,0,0,255" & return & "1,0,0,255,255"
+set the script of widget "Ramp" to "on gradientStopsChanged; put the gradientStops of me into t; replace return with space in t; put t; end gradientStopsChanged" & return & "on selectedStopChanged p; put " & quote & "chose " & quote & " & p; end selectedStopChanged"
+put ready
+`);
+  await waitForMessage(page, "ready");
+  await page.waitFor(`document.querySelectorAll('.xt-ramp-stop').length === 2`, { what: "two stops" });
+  if (process.env.XT_SHOT) {
+    const { data } = await page.send("Page.captureScreenshot", { format: "png" });
+    writeFileSync(`${process.env.XT_SHOT}-ramp.png`, Buffer.from(data, "base64"));
+  }
+  // A press halfway along adds a purple stop there.
+  const box = await page.eval(`(() => { const r = document.querySelector('[data-name="Ramp"]').getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; })()`);
+  const [left, top, width] = box;
+  const at = (offset) => left + 9 + offset * (width - 18);
+  await page.mouse("mousePressed", at(0.5), top + 60);
+  await page.mouse("mouseReleased", at(0.5), top + 60);
+  await waitForMessage(page, "0,255,0,0,255 1,0,0,255,255 0.5,128,0,128,255");
+  await waitForMessage(page, "chose 3");
+  // Dragging the first stop a quarter along.
+  await page.mouse("mousePressed", at(0), top + 110);
+  await page.mouse("mouseMoved", at(0.25), top + 110, { buttons: 1 });
+  await page.mouse("mouseReleased", at(0.25), top + 110);
+  await waitForMessage(page, "chose 1");
+  await waitForMessage(page, "0.25,255,0,0,255 1,0,0,255,255 0.5,128,0,128,255");
+});

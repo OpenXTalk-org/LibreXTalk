@@ -25,6 +25,11 @@ A widget with no stand-in stays a plain part, drawn as a gray box (OXT-7, OXT-13
 | WID-2 | `create <kind>` sends `OnCreate` to the new instance and to the instances inside it, after `it` is set. Only the instance's definitions get it. When a handler the engine sent ends, `the result` is as it was when the message was sent. |
 | WID-3 | A definition whose `widgetKind` property's default is a LiveCode widget kind stands in for it. When a stack opens, each widget of that kind becomes an instance, its saved state is taken out of `widgetState`, and its definition gets `OnLoad` with it, after the stack's scripts are in place. `the result` says which stand-in draws which kind. A script's `open stack` goes on once the stand-ins' `OnLoad` handlers have run, with the stack's reference (2026-12-09); `create widget ... as <kind>` makes the stand-in too (OXT-9). |
 
+| GRE-1 | `gradientRampEditor` (2026-12-17), a standard kind that extends part, stands in for the Gradient Ramp Editor widget (`com.livecode.widget.gradientrampeditor`): a new one is 128 by 32 with the stops red, half see-through green, and blue; one from a stack file gets those stops at its own rect (OXT saves only the kind). |
+| GRE-2 | Its `gradientStops` are one stop a line, offset,red,green,blue,alpha; a stop without an alpha gets 255; empty lines are dropped; anything else is an error. Setting them sets a `selectedStop` past the last to 0. |
+| GRE-3 | Its `selectedStop` is 0 (none) to the number of stops; anything else is an error. Setting either property from a script sends nothing. |
+| GRE-4 | The page draws it as OXT does (a ruler 0 to 100 with a number every 5, the gradient over a checkerboard between two rulers when it is 70 or more high, each stop a pointer and a square of its color, the chosen one outlined in blue and marked at the top). The mouse, libreXTalk's own until OXT's is checked: a press on a stop chooses it, dragging moves it, dragging it more than 24 below takes it away when more than two are left, a press elsewhere adds a stop of the ramp's color there and chooses it; on release the page sets the properties and sends `gradientStopsChanged` and `selectedStopChanged` (with the number, 0 when the chosen stop was taken away). |
+
 ## Observed
 
 The SVG Icon widget in OpenXTalk Beyond, with scripts, on 2026-12-05:
@@ -36,6 +41,8 @@ The SVG Icon widget in OpenXTalk Beyond, with scripts, on 2026-12-05:
 - `the properties` of the widget have only the properties every object has.
 - `angle` reads back as set (370, -90), and doesn't change `scaledWidth` or `scaledHeight`. Pictures of the card showed the icon turned clockwise, and the turned shape fitted to the rect: a triangle 10 wide and 20 high, turned 90 degrees, filled a rect 200 by 100. `flipped` turned it top to bottom, before the angle turned it.
 - A saved stack keeps `angle`, `fillRule`, `flip vertically`, `hilited`, `iconPresetName`, `maintain aspect ratio`, and `svg path` (the path, even for a preset) in the widget's state, and `foreColor` and `hiliteColor` as properties of the widget.
+
+The Gradient Ramp Editor widget in OpenXTalk Beyond, with scripts and snapshots, on 2026-12-17: kind `com.livecode.widget.gradientrampeditor`; a new one is 128 by 32 with stops `0,255,0,0,255`, `0.5,0,255,0,128`, `1,0,0,255,255` and selectedStop 0; stops read back with an alpha; setting either property sends no message; a selectedStop past the stops is an error; it saves nothing but its kind; its look in snapshots at 300 by 60 and 400 by 120. Scripted clicks (`click at`) don't reach it in a hidden stack, so its mouse handling wasn't observed.
 
 ## Later
 
