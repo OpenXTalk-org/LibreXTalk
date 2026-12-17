@@ -178,3 +178,4 @@ Found by trying each word in `xt`; each is to be checked against the HyperCard r
 | menu item marks `!r`, `!u`, `\(`, `//` | LiveCode, OXT (and MetaCard's menus) | radio diamond, plain characters | built | MNU-36 |
 | `messages` (in `part ... end part`), `xtMessages` | libreXTalk | The messages a kind of object receives | built | PRT-16 |
 | `disabled` (opposite of `enabled`), `altId` | LC, OXT | The base properties every control has | built | PRT-17 |
+| `shadow`, `shadowOffset` (flat shadow), `opaque`, `showBorder`, `threeD` defaults | MetaCard, LC, OXT | Each kind's look, linked to its style | built | PRT-18 |

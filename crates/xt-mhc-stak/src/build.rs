@@ -180,6 +180,19 @@ fn part_node(part: &Part, id: i64, on_background: bool, notes: &mut Vec<String>)
     let [top, left, bottom, right] = part.rect;
     set(&mut node, "rect", format!("{left},{top},{right},{bottom}"));
     set(&mut node, "style", part.style);
+    // PRT-18: HyperCard draws no bevels, and its styles are the flags
+    // libreXTalk draws from (a field is drawn from its flags, not its
+    // style), as OpenXTalk links them.
+    set(&mut node, "threed", "false");
+    match part.style.to_lowercase().as_str() {
+        "transparent" => {
+            set(&mut node, "opaque", "false");
+            set(&mut node, "showborder", "false");
+        }
+        "opaque" => set(&mut node, "showborder", "false"),
+        "shadow" => set(&mut node, "shadow", "true"),
+        _ => {}
+    }
     if !part.visible {
         set(&mut node, "visible", "false");
     }
