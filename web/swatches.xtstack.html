@@ -1,0 +1,359 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="generator" content="libreXTalk">
+<meta name="xt-format" content="1">
+<title>Color Swatches</title>
+</head>
+<body>
+<xt-stack id="5" name="Color Swatches" resizable="false" rect="0,0,232,300">
+<script type="text/x-xtalk">
+-- The Color Swatches palette (SWL-1 to SWL-4, maintainer 2026-12-17),
+-- after the maintainer's own color swatches stack for OpenXTalk: lists of
+-- colors to click.
+--
+-- The lists are GIMP palette files (.gpl). ".gpl" is GIMP's name for its
+-- palette format, plain text of "red green blue name" lines; it has
+-- nothing to do with the GNU GPL license. A palette file's colors carry
+-- whatever terms its own author gave it: the built-in lists here are
+-- libreXTalk's own, computed or written from published hardware facts
+-- (CLEANROOM.md), and anyone can open their own files.
+--
+-- A click on a swatch sets the backColor of the selected objects, or with
+-- Shift their foreColor; with nothing selected it sets the Tools palette's
+-- FILL, or with Shift its STROKE. Dragging a swatch onto an object sets
+-- that object's backColor, or with Shift its foreColor.
+
+local sColors, sColumns, sDragged
+
+on openStack
+  swatchesShow the label of button "Lists"
+end openStack
+
+on menuPick pItem
+  if the short name of the target is not "Lists" then pass menuPick
+  if pItem is "Open GIMP Palette File..." then
+    swatchesOpenFile
+  else
+    swatchesShow pItem
+  end if
+end menuPick
+
+-- The built-in lists, as GIMP palette text, one function for each.
+function swatchesBuiltIn pName
+  local tText, tR, tG, tB, tV
+  put "GIMP Palette" & return & "Name: " & pName & return into tText
+  switch pName
+    case "Web Safe"
+      -- The 216 colors of six steps each of red, green and blue.
+      put "Columns: 6" & return after tText
+      repeat with tR = 0 to 5
+        repeat with tG = 0 to 5
+          repeat with tB = 0 to 5
+            put tR * 51 && tG * 51 && tB * 51 & tab & "#" & swatchesHex(tR * 51, tG * 51, tB * 51) & return after tText
+          end repeat
+        end repeat
+      end repeat
+      break
+    case "Grays"
+      -- Black to white in 16 even steps.
+      put "Columns: 8" & return after tText
+      repeat with tV = 0 to 15
+        put tV * 17 && tV * 17 && tV * 17 & tab & "Gray" && tV * 17 & return after tText
+      end repeat
+      break
+    case "CGA"
+      -- IBM's Color Graphics Adapter: the 16 RGBI colors, with dark yellow
+      -- drawn as brown, as IBM's color monitor showed it.
+      put "Columns: 8" & return after tText
+      put "0 0 0" & tab & "Black" & return after tText
+      put "0 0 170" & tab & "Blue" & return after tText
+      put "0 170 0" & tab & "Green" & return after tText
+      put "0 170 170" & tab & "Cyan" & return after tText
+      put "170 0 0" & tab & "Red" & return after tText
+      put "170 0 170" & tab & "Magenta" & return after tText
+      put "170 85 0" & tab & "Brown" & return after tText
+      put "170 170 170" & tab & "Light Gray" & return after tText
+      put "85 85 85" & tab & "Dark Gray" & return after tText
+      put "85 85 255" & tab & "Light Blue" & return after tText
+      put "85 255 85" & tab & "Light Green" & return after tText
+      put "85 255 255" & tab & "Light Cyan" & return after tText
+      put "255 85 85" & tab & "Light Red" & return after tText
+      put "255 85 255" & tab & "Light Magenta" & return after tText
+      put "255 255 85" & tab & "Yellow" & return after tText
+      put "255 255 255" & tab & "White" & return after tText
+      break
+    case "Primaries"
+      -- The corners of the color cube: what a 3-bit display shows.
+      put "Columns: 8" & return after tText
+      put "0 0 0" & tab & "Black" & return after tText
+      put "255 0 0" & tab & "Red" & return after tText
+      put "0 255 0" & tab & "Green" & return after tText
+      put "0 0 255" & tab & "Blue" & return after tText
+      put "0 255 255" & tab & "Cyan" & return after tText
+      put "255 0 255" & tab & "Magenta" & return after tText
+      put "255 255 0" & tab & "Yellow" & return after tText
+      put "255 255 255" & tab & "White" & return after tText
+      break
+    case "Hues"
+      -- 24 hues around the color wheel, at full strength.
+      put "Columns: 12" & return after tText
+      repeat with tV = 0 to 23
+        put swatchesHue(tV * 15) & tab & "Hue" && tV * 15 & return after tText
+      end repeat
+      break
+  end switch
+  return tText
+end swatchesBuiltIn
+
+function swatchesBuiltInNames
+  return "Web Safe,Grays,CGA,Primaries,Hues"
+end swatchesBuiltInNames
+
+-- A hue in degrees as "red green blue", full saturation and value.
+function swatchesHue pDeg
+  local tH, tX, tR, tG, tB
+  put pDeg / 60 into tH
+  put round(255 * (1 - abs((tH mod 2) - 1))) into tX
+  switch trunc(tH)
+    case 0
+      put 255 into tR
+      put tX into tG
+      put 0 into tB
+      break
+    case 1
+      put tX into tR
+      put 255 into tG
+      put 0 into tB
+      break
+    case 2
+      put 0 into tR
+      put 255 into tG
+      put tX into tB
+      break
+    case 3
+      put 0 into tR
+      put tX into tG
+      put 255 into tB
+      break
+    case 4
+      put tX into tR
+      put 0 into tG
+      put 255 into tB
+      break
+    default
+      put 255 into tR
+      put 0 into tG
+      put tX into tB
+  end switch
+  return tR && tG && tB
+end swatchesHue
+
+function swatchesHex pR, pG, pB
+  return format("%02X%02X%02X", pR, pG, pB)
+end swatchesHex
+
+-- Read GIMP palette text (SWL-2): "GIMP Palette" first, then optional
+-- "Name:" and "Columns:" lines and "#" comments, then a color a line:
+-- red, green and blue from 0 to 255, then its name. The colors go into
+-- sColors as "red,green,blue" & tab & name lines; it returns the list's
+-- name, or an error that starts with "Not ".
+function swatchesRead pText
+  local tLine, tName, tW, tN
+  replace numToChar(13) & numToChar(10) with return in pText
+  replace numToChar(13) with return in pText
+  if word 1 to 2 of line 1 of pText is not "GIMP Palette" then
+    return "Not a GIMP palette file: its first line isn't GIMP Palette"
+  end if
+  put empty into sColors
+  put 0 into sColumns
+  repeat for each line tLine in line 2 to -1 of pText
+    if tLine begins with "Name:" then
+      put word 2 to -1 of tLine into tName
+    else if tLine begins with "Columns:" then
+      put word 2 of tLine into sColumns
+    else if tLine begins with "#" or word 1 of tLine is empty then
+      next repeat
+    else
+      put 0 into tN
+      repeat with tW = 1 to 3
+        if word tW of tLine is an integer and word tW of tLine >= 0 and word tW of tLine <= 255 then add 1 to tN
+      end repeat
+      if tN is 3 then
+        put word 1 of tLine & "," & word 2 of tLine & "," & word 3 of tLine & tab & word 4 to -1 of tLine & return after sColors
+      end if
+    end if
+  end repeat
+  delete the last char of sColors
+  if sColumns is not an integer or sColumns < 1 then put 8 into sColumns
+  return tName
+end swatchesRead
+
+-- Show a list: a built-in one, or one opened from a file before.
+command swatchesShow pName
+  local tText
+  if pName is among the items of swatchesBuiltInNames() then
+    put swatchesBuiltIn(pName) into tText
+  else
+    put the cOpened[pName] of this stack into tText
+  end if
+  if tText is empty then
+    put "Web Safe" into pName
+    put swatchesBuiltIn(pName) into tText
+  end if
+  get swatchesRead(tText)
+  set the label of button "Lists" to pName
+  swatchesDraw
+end swatchesShow
+
+-- A palette file the person chooses (SWL-3): it joins the Lists menu.
+command swatchesOpenFile
+  local tFile, tText, tName
+  answer file "Choose a GIMP palette file (.gpl):"
+  if it is empty then exit swatchesOpenFile
+  put it into tFile
+  put url ("file:" & tFile) into tText
+  put swatchesRead(tText) into tName
+  if tName begins with "Not " then
+    answer tName
+    exit swatchesOpenFile
+  end if
+  if tName is empty then
+    set the itemDelimiter to "/"
+    put the last item of tFile into tName
+    set the itemDelimiter to ","
+    if tName ends with ".gpl" then delete char -4 to -1 of tName
+  end if
+  set the cOpened[tName] of this stack to tText
+  swatchesFillMenu
+  set the label of button "Lists" to tName
+  swatchesDraw
+end swatchesOpenFile
+
+command swatchesFillMenu
+  local tMenu, tKeys
+  put swatchesBuiltInNames() into tMenu
+  replace "," with return in tMenu
+  put the keys of the cOpened of this stack into tKeys
+  if tKeys is not empty then
+    sort lines of tKeys
+    put return & "-" & return & tKeys after tMenu
+  end if
+  put return & "-" & return & "Open GIMP Palette File..." after tMenu
+  set the text of button "Lists" to tMenu
+end swatchesFillMenu
+
+-- One square a color, as many a row as the list's Columns say, as far as
+-- the palette is wide; the palette grows to hold them.
+command swatchesDraw
+  local tLine, tN, tPer, tSize, tX, tY, tG, tRows, tColor, tName
+  lock screen
+  lock messages
+  if there is a group "Grid" then delete group "Grid"
+  create group "Grid"
+  -- The file's Columns, doubled while they still fit: a list of six
+  -- columns shows as twelve.
+  put min(sColumns, 12) into tPer
+  repeat while tPer * 2 <= 12 and tPer * 2 <= the number of lines of sColors
+    put tPer * 2 into tPer
+  end repeat
+  put (the width of this stack - 16) div tPer into tSize
+  put min(max(tSize, 12), 28) into tSize
+  put 0 into tN
+  repeat for each line tLine in sColors
+    put 8 + (tN mod tPer) * tSize into tX
+    put 40 + (tN div tPer) * tSize into tY
+    create graphic ("swatch " & (tN + 1)) in group "Grid"
+    put it into tG
+    set the style of tG to "rectangle"
+    set the opaque of tG to true
+    set the foreColor of tG to "128,128,128"
+    -- Each line is the color, a tab, and its name.
+    set the itemDelimiter to tab
+    put item 1 of tLine into tColor
+    put word 1 to -1 of item 2 of tLine into tName
+    set the itemDelimiter to ","
+    set the backColor of tG to tColor
+    set the rect of tG to tX & "," & tY & "," & (tX + tSize - 2) & "," & (tY + tSize - 2)
+    set the cColor of tG to tColor
+    if tName is empty then
+      set the tooltip of tG to tColor
+    else
+      set the tooltip of tG to tName && "(" & tColor & ")"
+    end if
+    add 1 to tN
+  end repeat
+  put (tN + tPer - 1) div tPer into tRows
+  set the top of field "Info" to 44 + tRows * tSize
+  set the height of this stack to the bottom of field "Info" + 8
+  unlock messages
+  unlock screen
+end swatchesDraw
+
+on mouseUp
+  local tColor
+  put the cColor of the target into tColor
+  if tColor is empty then pass mouseUp
+  swatchesApply tColor, the shiftKey is "down"
+end mouseUp
+
+-- SWL-4: a swatch dragged onto a control colors it. Nothing on the way
+-- needs to accept the drop: where the pointer is when the drag ends says
+-- which control. The color goes as private data, so a field the drag
+-- passes over doesn't take it as text.
+on dragStart
+  if the cColor of the target is empty then pass dragStart
+  put the cColor of the target into sDragged
+  set the dragData["private"] to sDragged
+end dragStart
+
+on dragEnd
+  local tObj
+  if sDragged is empty then pass dragEnd
+  -- The control there, in whichever window is there: another stack's
+  -- comes with "of stack"; a swatch dropped back on the palette changes
+  -- nothing.
+  put controlAtScreenLoc(the screenMouseLoc) into tObj
+  if tObj contains " of stack " then
+    if the shiftKey is "down" then
+      set the foreColor of tObj to sDragged
+    else
+      set the backColor of tObj to sDragged
+    end if
+    put sDragged into field "Info"
+  end if
+  put empty into sDragged
+end dragEnd
+
+-- SWL-4: to the selected objects, or to the Tools palette's FILL or STROKE.
+command swatchesApply pColor, pFore
+  local tObj, tDone
+  put false into tDone
+  repeat for each line tObj in the selectedObject
+    if pFore then
+      set the foreColor of tObj to pColor
+    else
+      set the backColor of tObj to pColor
+    end if
+    put true into tDone
+  end repeat
+  if not tDone and there is a stack "Tools" then
+    if pFore then
+      dispatch "toolsSwatchSet" to stack "Tools" with "stroke", pColor
+    else
+      dispatch "toolsSwatchSet" to stack "Tools" with "fill", pColor
+    end if
+  end if
+  put pColor into field "Info"
+end swatchesApply
+</script>
+  <xt-card id="2" name="Swatches">
+    <xt-button id="3" name="Lists" xt-style="menu" menumode="option" label="Web Safe" text="Web Safe&#10;Grays&#10;CGA&#10;Primaries&#10;Hues&#10;-&#10;Open GIMP Palette File..." rect="8,8,224,32"></xt-button>
+    <xt-field id="4" name="Info" locktext="true" showborder="false" opaque="false" textsize="11" rect="8,260,224,292">
+      <p>Click: background color. Shift-click: foreground.</p>
+    </xt-field>
+  </xt-card>
+</xt-stack>
+</body>
+</html>
