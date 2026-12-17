@@ -77,6 +77,25 @@ set the script of button "Go" to "on mouseUp; put clicked; end mouseUp"
   await waitForMessage(page, "clicked");
 });
 
+test("a menu's marks are drawn, not shown as text", { skip }, async () => {
+  // MNU-36: MetaCard's Window and Text menus: `!r` a diamond, `!u` none,
+  // marks before a submenu item's tabs, a separator in a submenu, `\\(` and
+  // `//` plain characters, `&` hidden, `/X` a shortcut.
+  const page = await pageWith(`
+create button "Win"
+set the style of button "Win" to "menu"
+set the menuMode of button "Win" to "pulldown"
+set the rect of button "Win" to "20,20,140,44"
+set the text of button "Win" to "!rMessage Box" & return & "!uTools" & return & "-" & return & "\\(Default)" & return & "A//B" & return & "&Open/O" & return & "Font" & return & "!u" & tab & "none"
+`);
+  await page.click('[data-name="Win"]');
+  await page.waitFor(`!!document.querySelector(".xt-menu")`, { what: "the menu" });
+  const rows = await page.eval(`[...document.querySelector(".xt-menu").children].map((e) => e.classList.contains("xt-menu-separator") ? "-" : [...e.children].map((c) => c.textContent).join("|"))`);
+  const mac = await page.eval(`/Mac/.test(navigator.platform)`);
+  assert.deepEqual(rows, ["\u25C6|Message Box|", "|Tools|", "-", "|(Default)|", "|A/B|", `|Open|${mac ? "\u2318O" : "Ctrl+O"}`, "|Font|\u25B8"]);
+  assert.equal(await page.eval(`document.querySelector(".xt-menu-item").getAttribute("role")`), "menuitemradio");
+});
+
 test("typing into a field reaches the engine", { skip }, async () => {
   const page = await pageWith(`
 create field "Notes"

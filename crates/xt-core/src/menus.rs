@@ -5,14 +5,21 @@
 //! against OXT's documentation):
 //!
 //! - a line that is just `-` is a separator;
-//! - a leading `(` disables the item (the `(` is not shown);
+//! - a leading `(` disables the item (the `(` is not shown; `\\(` is a
+//!   plain `(`);
 //! - `!c` at the start marks the item checked, `!n` unchecked (a checkbox
-//!   item that is off);
+//!   item that is off); `!r` gives it a diamond (a chosen radio item) and
+//!   `!u` none (a radio item that is off) (MNU-36);
 //! - `/X` at the end gives the shortcut X (Command or Control plus X);
+//!   `//` is a plain `/`;
 //! - `&` before a letter marks that letter as the mnemonic (`&&` is a
 //!   plain `&`);
 //! - each leading tab makes the line one level deeper: a submenu item of
 //!   the nearest line above it that is one level shallower.
+//!
+//! OXT's guide ("Programming a User Interface", Ticks, Dashes & Checks in
+//! Menus) puts the `(` and `!` marks before the tabs (MetaCard's menus
+//! write `!u` + tab + `none`); they are read before or after them (MNU-36).
 //!
 //! The engine parses the markup once, here, so every backend draws the
 //! same menu and the page needs no parser of its own.
@@ -30,6 +37,8 @@ pub struct MenuItem {
     /// `Some(true)` checked, `Some(false)` a check item that is off, `None`
     /// an ordinary item.
     pub checked: Option<bool>,
+    /// A radio item (`!r`, `!u`): its mark is a diamond, not a check.
+    pub radio: bool,
     /// The shortcut letter, if any.
     pub shortcut: Option<char>,
     /// The mnemonic letter, if any.
@@ -42,7 +51,8 @@ pub struct MenuItem {
     pub path: String,
 }
 
-/// Parse a menu button's text into its items (MNU-1).
+/// Parse a menu button's text into its items (MNU-1), each line read as
+/// `LineParts` reads it, so the menu and the item commands agree.
 pub fn parse_menu(text: &str) -> Vec<MenuItem> {
     let mut items = Vec::new();
     // The labels of the items above, by depth, to build each item's path.
@@ -52,45 +62,26 @@ pub fn parse_menu(text: &str) -> Vec<MenuItem> {
         if line.trim().is_empty() {
             continue;
         }
-        let depth = line.chars().take_while(|c| *c == '\t').count();
-        let mut rest = &line[depth..];
+        let parts = LineParts::read(line);
         let mut item = MenuItem {
-            depth,
-            enabled: true,
+            depth: parts.depth,
+            enabled: !parts.disabled,
             line: i + 1,
             ..MenuItem::default()
         };
-        if rest.trim() == "-" {
+        if parts.body.trim() == "-" && parts.shortcut.is_none() {
             item.separator = true;
             item.enabled = false;
             items.push(item);
             continue;
         }
-        if let Some(r) = rest.strip_prefix('(') {
-            item.enabled = false;
-            rest = r;
-        }
-        if let Some(r) = rest.strip_prefix("!c") {
-            item.checked = Some(true);
-            rest = r;
-        } else if let Some(r) = rest.strip_prefix("!n") {
-            item.checked = Some(false);
-            rest = r;
-        }
-        // `/X` at the end: a shortcut. A `/` with more than one character
-        // after it is part of the label (`Read/Write`).
-        let mut body = rest.to_string();
-        if let Some(at) = body.rfind('/') {
-            let after: Vec<char> = body[at + 1..].chars().collect();
-            if after.len() == 1 && !after[0].is_whitespace() {
-                item.shortcut = Some(after[0]);
-                body.truncate(at);
-            }
-        }
-        let (label, mnemonic) = take_mnemonic(&body);
+        item.checked = parts.checked;
+        item.radio = parts.radio;
+        item.shortcut = parts.shortcut;
+        let (label, mnemonic) = take_mnemonic(&parts.body);
         item.label = label;
         item.mnemonic = mnemonic;
-        parents.truncate(depth);
+        parents.truncate(item.depth);
         let mut path: Vec<&str> = parents.iter().map(String::as_str).collect();
         path.push(&item.label);
         item.path = path.join("|");
@@ -107,36 +98,61 @@ pub struct LineParts {
     pub depth: usize,
     pub disabled: bool,
     pub checked: Option<bool>,
-    /// The label with its `&` markers still in it.
+    /// `!r` or `!u` rather than `!c` or `!n` (MNU-36).
+    pub radio: bool,
+    /// The label with its `&` and `\\(` markers still in it, and `//` as
+    /// written.
     pub body: String,
     pub shortcut: Option<char>,
+    /// Whether the `(` and `!` marks are written before the tabs, as OXT's
+    /// guide has them; a line read with them after its tabs keeps them
+    /// there.
+    pub marks_first: bool,
 }
 
 impl LineParts {
     pub fn read(raw: &str) -> Self {
-        let depth = raw.chars().take_while(|c| *c == '\t').count();
-        let mut rest = &raw[depth..];
-        let disabled = match rest.strip_prefix('(') {
-            Some(r) => {
-                rest = r;
-                true
+        let mut rest = raw;
+        let mut disabled = false;
+        let mut checked = None;
+        let mut radio = false;
+        // Marks before the tabs, then the tabs, then marks after them.
+        let mut marks = |rest: &mut &str| -> bool {
+            let mut found = false;
+            loop {
+                if let Some(r) = rest.strip_prefix('(') {
+                    disabled = true;
+                    *rest = r;
+                } else if let Some((r, c, is_radio)) = [
+                    ("!c", true, false),
+                    ("!n", false, false),
+                    ("!r", true, true),
+                    ("!u", false, true),
+                ]
+                .iter()
+                .find_map(|(m, c, is_radio)| rest.strip_prefix(m).map(|r| (r, *c, *is_radio)))
+                {
+                    checked = Some(c);
+                    radio = is_radio;
+                    *rest = r;
+                } else {
+                    return found;
+                }
+                found = true;
             }
-            None => false,
         };
-        let checked = if let Some(r) = rest.strip_prefix("!c") {
-            rest = r;
-            Some(true)
-        } else if let Some(r) = rest.strip_prefix("!n") {
-            rest = r;
-            Some(false)
-        } else {
-            None
-        };
+        let before = marks(&mut rest);
+        let depth = rest.chars().take_while(|c| *c == '\t').count();
+        rest = &rest[depth..];
+        let after = marks(&mut rest);
         let mut body = rest.to_string();
         let mut shortcut = None;
+        // `/X` at the end is a shortcut; a `/` with more after it is part of
+        // the label (`Read/Write`), and `//` is a plain `/`.
         if let Some(at) = body.rfind('/') {
             let after: Vec<char> = body[at + 1..].chars().collect();
-            if after.len() == 1 && !after[0].is_whitespace() {
+            let doubled = at > 0 && body[..at].ends_with('/');
+            if after.len() == 1 && !after[0].is_whitespace() && !doubled {
                 shortcut = Some(after[0]);
                 body.truncate(at);
             }
@@ -145,21 +161,31 @@ impl LineParts {
             depth,
             disabled,
             checked,
+            radio,
             body,
             shortcut,
+            marks_first: before || !after,
         }
     }
 
     pub fn write(&self) -> String {
-        let mut out = "\t".repeat(self.depth);
+        let mut marks = String::new();
         if self.disabled {
-            out.push('(');
+            marks.push('(');
         }
-        match self.checked {
-            Some(true) => out.push_str("!c"),
-            Some(false) => out.push_str("!n"),
-            None => {}
+        match (self.checked, self.radio) {
+            (Some(true), false) => marks.push_str("!c"),
+            (Some(false), false) => marks.push_str("!n"),
+            (Some(true), true) => marks.push_str("!r"),
+            (Some(false), true) => marks.push_str("!u"),
+            (None, _) => {}
         }
+        let tabs = "\t".repeat(self.depth);
+        let mut out = if self.marks_first {
+            marks + &tabs
+        } else {
+            tabs + &marks
+        };
         out.push_str(&self.body);
         if let Some(c) = self.shortcut {
             out.push('/');
@@ -168,7 +194,8 @@ impl LineParts {
         out
     }
 
-    /// The label as shown: without `&` markers.
+    /// The label as shown: without `&` markers, `\\(` and `//` as plain
+    /// characters.
     pub fn label(&self) -> String {
         take_mnemonic(&self.body).0
     }
@@ -180,13 +207,15 @@ impl LineParts {
 }
 
 /// Remove `&` mnemonic markers: `&Copy` is `Copy` with mnemonic `C`, and
-/// `&&` is a plain `&`.
+/// `&&` is a plain `&`; `\\(` is a plain `(` and `//` a plain `/` (MNU-36).
 fn take_mnemonic(text: &str) -> (String, Option<char>) {
     let mut out = String::with_capacity(text.len());
     let mut mnemonic = None;
     let mut chars = text.chars().peekable();
     while let Some(c) = chars.next() {
-        if c == '&' {
+        if (c == '\\' && chars.peek() == Some(&'(')) || (c == '/' && chars.peek() == Some(&'/')) {
+            out.push(chars.next().unwrap_or(c));
+        } else if c == '&' {
             match chars.peek() {
                 Some('&') => {
                     out.push('&');
@@ -253,9 +282,47 @@ mod tests {
     }
 
     #[test]
+    fn radio_marks_and_marks_before_tabs_are_read() {
+        // MNU-36: as OXT's guide gives them, and as MetaCard's Text and
+        // Window menus write them.
+        let items = parse_menu("Font\n!u\tnone\n\t-\n!rMessage Box\n\\(Default)\nA//B\nUp//Down/U");
+        let seen: Vec<(&str, usize, Option<bool>, bool, bool)> = items
+            .iter()
+            .map(|i| (i.label.as_str(), i.depth, i.checked, i.radio, i.separator))
+            .collect();
+        assert_eq!(
+            seen,
+            vec![
+                ("Font", 0, None, false, false),
+                ("none", 1, Some(false), true, false),
+                ("", 1, None, false, true),
+                ("Message Box", 0, Some(true), true, false),
+                ("(Default)", 0, None, false, false),
+                ("A/B", 0, None, false, false),
+                ("Up/Down", 0, None, false, false),
+            ]
+        );
+        assert!(items[4].enabled);
+        assert_eq!(items[6].shortcut, Some('U'));
+        assert_eq!(items[1].path, "Font|none");
+    }
+
+    #[test]
+    fn marks_are_written_before_the_tabs_unless_read_after_them() {
+        let mut p = LineParts::read("\tSub");
+        p.checked = Some(true);
+        assert_eq!(p.write(), "!c\tSub");
+        let mut p = LineParts::read("!u\tnone");
+        p.checked = Some(true);
+        assert_eq!(p.write(), "!r\tnone");
+    }
+
+    #[test]
     fn a_line_round_trips_through_its_parts() {
         for raw in [
             "\t(!cSave &As/S",
+            "(!r\tRadio",
+            "\\(x) A//B",
             "Plain",
             "!nGrid",
             "Read/Write",

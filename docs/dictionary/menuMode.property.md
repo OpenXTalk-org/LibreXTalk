@@ -4,7 +4,7 @@ type: property
 layer: object model
 status: built
 synonyms:
-rules: MNU-2, MNU-21
+rules: MNU-1, MNU-2, MNU-21, MNU-36
 compat: LiveCode
 platforms: all
 ---
@@ -24,6 +24,8 @@ set the menuMode of <object> to <value>
 
 A `pulldown` button is drawn as a desktop menubar's title: flat and rectangular, with no arrow, so a row of them looks like a menubar (MNU-21).
 
+A menu button's text lists its items, one per line, with marks (MNU-1, MNU-36): a line that is just `-` is a separator; a leading `(` greys the item out; `!c` checks it and `!n` leaves a check item unchecked; `!r` puts a diamond before it (a chosen radio item) and `!u` leaves a radio item without one; each leading tab makes the line a submenu item of the line above. The `(` and `!` marks may go before the tabs, as OXT writes them. `/X` at the end makes X the item's Command-key (Control-key) shortcut; `&` before a letter makes it the item's keyboard letter and isn't shown. `&&`, `//`, and `\(` are a plain `&`, `/`, and `(`.
+
 ## Examples
 
 ```xtalk
@@ -33,4 +35,14 @@ put the menuMode of button "M"
 
 ```output
 pulldown
+```
+
+```xtalk
+create button "Window"
+set the text of button "Window" to "!rMessage Box" & return & "!uTools" & return & "Font" & return & "!u" & tab & "none"
+put the checkMark of menuItem 1 of button "Window" && the checkMark of menuItem 2 of button "Window"
+```
+
+```output
+true false
 ```
