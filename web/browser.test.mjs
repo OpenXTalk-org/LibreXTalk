@@ -96,6 +96,26 @@ set the text of button "Win" to "!rMessage Box" & return & "!uTools" & return & 
   assert.equal(await page.eval(`document.querySelector(".xt-menu-item").getAttribute("role")`), "menuitemradio");
 });
 
+test("clicking an image or a graphic runs its mouse handlers", { skip }, async () => {
+  // Images and graphics get the same mouse messages as buttons, as in
+  // OpenXTalk.
+  const page = await pageWith(`
+create image "Pic"
+set the rect of image "Pic" to "20,20,120,100"
+set the script of image "Pic" to "on mouseDown; put down; end mouseDown" & return & "on mouseUp; put up; end mouseUp"
+create graphic "Box"
+set the style of graphic "Box" to "rectangle"
+set the filled of graphic "Box" to true
+set the rect of graphic "Box" to "150,20,250,100"
+set the script of graphic "Box" to "on mouseUp; put shape; end mouseUp"
+`);
+  await page.click(".xt-image");
+  await waitForMessage(page, "down");
+  await waitForMessage(page, "up");
+  await page.click(".xt-graphic");
+  await waitForMessage(page, "shape");
+});
+
 test("typing into a field reaches the engine", { skip }, async () => {
   const page = await pageWith(`
 create field "Notes"
