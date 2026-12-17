@@ -1279,24 +1279,135 @@ fn read_stack(r: &mut Reader, cx: &mut Cx) -> Result<PartNode, XtError> {
     // Cards (with the ids of what sits on them), then the stack's controls.
     let mut cards: Vec<(PartNode, Vec<u32>)> = Vec::new();
     let mut controls: Vec<(PartNode, bool)> = Vec::new();
+    let mut clips: Vec<PartNode> = Vec::new();
     loop {
         match r.peek() {
             Some(4) => cards.push(read_card(r, cx)?),
             Some(tag) if is_control_tag(tag) => {
                 controls.push(read_control(r, cx)?);
             }
-            Some(20) | Some(21) => {
-                cx.notes.push(
-                    "Audio and video clips, and anything after them in the file, aren't read yet"
-                        .to_string(),
-                );
-                cx.stopped_early = true;
-                return Ok(assemble(stack, cards, controls, cx));
-            }
+            Some(20) | Some(21) => clips.push(read_clip(r, cx)?),
             _ => break,
         }
     }
-    Ok(assemble(stack, cards, controls, cx))
+    let mut stack = assemble(stack, cards, controls, cx);
+    stack.children.extend(clips);
+    Ok(stack)
+}
+
+/// A mu-law byte as a 16-bit sample (the G.711 rule).
+fn mulaw(byte: u8) -> i16 {
+    let b = !byte;
+    let exponent = (b >> 4) & 7;
+    let mantissa = i32::from(b & 0x0F);
+    let magnitude = (((mantissa << 3) + 0x84) << exponent) - 0x84;
+    let value = if b & 0x80 != 0 { -magnitude } else { magnitude };
+    value as i16
+}
+
+/// 16-bit samples as a WAV file.
+fn wav16(samples: &[i16], channels: u16, rate: u16) -> Vec<u8> {
+    let bytes: Vec<u8> = samples.iter().flat_map(|s| s.to_le_bytes()).collect();
+    wav(&bytes, channels, rate, 16)
+}
+
+/// Samples, already in WAV's order, with a WAV file's header.
+fn wav(data: &[u8], channels: u16, rate: u16, bits: u16) -> Vec<u8> {
+    let rate = u32::from(rate);
+    let block = channels * (bits / 8);
+    let len = data.len() as u32;
+    let mut out = Vec::with_capacity(data.len() + 44);
+    out.extend(b"RIFF");
+    out.extend((36 + len).to_le_bytes());
+    out.extend(b"WAVEfmt ");
+    out.extend(16u32.to_le_bytes());
+    out.extend(1u16.to_le_bytes()); // linear PCM
+    out.extend(channels.to_le_bytes());
+    out.extend(rate.to_le_bytes());
+    out.extend((rate * u32::from(block)).to_le_bytes());
+    out.extend(block.to_le_bytes());
+    out.extend(bits.to_le_bytes());
+    out.extend(b"data");
+    out.extend(len.to_le_bytes());
+    out.extend(data);
+    out
+}
+
+/// An audio or video clip (OXT-17): the common header, then (as the format
+/// document gives it) an audio clip's samples with their format, channels,
+/// sample width and rate, or a video clip's whole movie file.
+fn read_clip(r: &mut Reader, cx: &mut Cx) -> Result<PartNode, XtError> {
+    let at = r.pos;
+    let tag = r.u8()?;
+    let c = read_common(r, cx, tag)?;
+    let f = c.flags;
+    let size = r.u32()? as usize;
+    let data = r.take(size)?;
+    let mut node;
+    if tag == 20 {
+        let format = r.u16()?;
+        let channels = r.u16()?;
+        let width = r.u16()?;
+        let rate = r.u16()?;
+        trace(|| {
+            let bits: Vec<u32> = (0..32).filter(|k| f >> k & 1 == 1).collect();
+            format!(
+                "{at:#x} audio clip {:?}, {size} bytes, format {format}, {channels} channel(s), width {width}, rate {rate}, flags {bits:?}, next {:#x}",
+                c.name, r.pos
+            )
+        });
+        node = node_of("audioClip", &c, cx);
+        // The engine plays an audioClip's text as a sound file (SND-2), so
+        // the samples become a WAV file that every system plays.
+        let channels = channels.max(1);
+        let wav = if format == 1 && width == 1 {
+            // Format 1 is mu-law (observed: the samples of MetaCard's
+            // "glissant.au" rest at 0xFF, mu-law's silence).
+            let samples: Vec<i16> = data.iter().map(|b| mulaw(*b)).collect();
+            Some(wav16(&samples, channels, rate))
+        } else if width == 1 {
+            // Assumed, not yet observed: unsigned 8-bit, as WAV has it.
+            Some(wav(data, channels, rate, 8))
+        } else if width == 2 {
+            // Assumed, not yet observed: signed 16-bit, high byte first.
+            let samples: Vec<i16> = data
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .map(|b| i16::from_be_bytes(*b))
+                .collect();
+            Some(wav16(&samples, channels, rate))
+        } else {
+            None
+        };
+        match wav {
+            Some(bytes) => node.props.push(("text".to_string(), Value::from(bytes))),
+            None => cx.notes.push(format!(
+                "The sound of audioClip \"{}\" ({width}-byte samples) wasn't kept",
+                c.name
+            )),
+        }
+        if format != 1 {
+            cx.notes.push(format!(
+                "The sound of audioClip \"{}\" is in a format not checked yet ({format}); it may not sound right",
+                c.name
+            ));
+        }
+    } else {
+        trace(|| {
+            let bits: Vec<u32> = (0..32).filter(|k| f >> k & 1 == 1).collect();
+            format!(
+                "{at:#x} video clip {:?}, {size} bytes, flags {bits:?}, next {:#x}",
+                c.name, r.pos
+            )
+        });
+        node = node_of("videoClip", &c, cx);
+        // The whole movie file, kept as it is.
+        node.props
+            .push(("text".to_string(), Value::from(data.to_vec())));
+    }
+    read_props(r, &mut node, cx)?;
+    Ok(node)
 }
 
 fn is_control_tag(tag: u8) -> bool {

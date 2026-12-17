@@ -2633,7 +2633,13 @@ impl Interpreter {
                     self.default_menubar = if text.is_empty() {
                         None
                     } else {
-                        let group = self.world.lookup_ref(&text)?;
+                        // MNU-35: a group's name alone, as MetaCard's IDE
+                        // gives it, names a group of the current stack or
+                        // of any other.
+                        let group = match self.world.lookup_ref(&text) {
+                            Ok(group) => group,
+                            Err(e) => self.group_named(&text).ok_or(e)?,
+                        };
                         let kind = self.world.get(group).map(|o| o.kind);
                         if !kind.is_some_and(crate::objects::is_group) {
                             return Err(XtError::new(format!(
@@ -3934,7 +3940,13 @@ impl Interpreter {
                 };
                 let tree = self.export_with_part_files(id)?;
                 match host.save_stack(&path, &tree) {
-                    Pending::Ready(done) => self.finish_save(id, path, done)?,
+                    Pending::Ready(done) => {
+                        if let Err(e) = &done {
+                            // SFM-10: not silent, though the script goes on.
+                            self.warn(format!("The stack wasn't saved: {}", e.message), host);
+                        }
+                        self.finish_save(id, path, done)?
+                    }
                     Pending::Later => return Ok(self.wait_for(Waiting::Save { stack: id, path })),
                 }
             }
@@ -4106,6 +4118,51 @@ impl Interpreter {
                     .as_ref()
                     .and_then(|c| self.world.lookup_ref(c).ok())
                     .filter(|c| self.world.get(*c).map(|o| o.kind) == Some(ObjKind::Card));
+                // SFM-9: a stack named by the path of a stack file that isn't
+                // in memory yet is read from it, as in MetaCard and LiveCode
+                // (`the uPrefs of stack "/path/Prefs.rev"`). The reference
+                // the reading pushes is then looked up again, by this op.
+                let mut operand = operand;
+                let path_to_read = match (&operand, kind, shape, has_of) {
+                    (Some(text), ObjKind::Stack, ObjShape::At, false)
+                        if text.contains(['/', '\\']) && part.is_none() =>
+                    {
+                        let stacks = self.world.stacks.clone();
+                        let path = self.resolve_path(text, host);
+                        let from_file = self
+                            .world
+                            .files
+                            .iter()
+                            .find(|(_, f)| **f == path)
+                            .and_then(|(id, _)| self.world.ref_string(*id));
+                        let named = self.world.first_named(&stacks, text).is_some()
+                            || self.world.lookup_ref(text).is_ok();
+                        if let (false, Some(reference)) = (named, &from_file) {
+                            // Read from that file already: that stack.
+                            operand = Some(reference.clone());
+                        }
+                        let known = named || from_file.is_some();
+                        (!known && host.path_exists(&path, false)).then_some(path)
+                    }
+                    _ => None,
+                };
+                if let Some(path) = path_to_read {
+                    self.require_url("file", &path, host)?;
+                    self.frame_mut().pc -= 1;
+                    match host.open_stack(&path) {
+                        Pending::Ready(tree) => match self.finish_open(path, tree) {
+                            Ok(()) => {}
+                            // Not a stack after all: no such stack.
+                            Err(_) if self.probing => {
+                                self.frame_mut().pc += 1;
+                                self.push(String::new());
+                            }
+                            Err(e) => return Err(e),
+                        },
+                        Pending::Later => return Ok(self.wait_for(Waiting::Open { path })),
+                    }
+                    return Ok(Flow::Continue);
+                }
                 let found =
                     self.find_object(kind, shape, operand, container, part.as_deref(), layer);
                 // While probing (`there is a ...`), a missing object is an
@@ -7684,7 +7741,14 @@ impl Interpreter {
         path: String,
         done: Result<(), XtError>,
     ) -> Result<(), XtError> {
-        done?;
+        // SFM-10: a stack that can't be saved leaves the reason in `the
+        // result`, as MetaCard's and LiveCode's scripts check it, rather
+        // than stop the script.
+        if let Err(e) = done {
+            self.result = Value::from(e.message);
+            return Ok(());
+        }
+        self.result = Value::default();
         if self.world.get(stack).is_some() {
             self.world.files.insert(stack, path);
             self.remember_saved(stack);
@@ -9771,6 +9835,20 @@ impl Interpreter {
 
     /// The group a stack names as its menubar, found among the parts of the
     /// card it shows and of that card's background.
+    /// A group by its name (MNU-35): of the current stack first, then of the
+    /// other stacks, in the order they were opened.
+    fn group_named(&self, name: &str) -> Option<ObjId> {
+        let current = self.world.current_stack;
+        let stacks = current.into_iter().chain(self.world.stacks.iter().copied());
+        stacks
+            .flat_map(|stack| self.world.stack_groups(stack))
+            .find(|g| {
+                self.world
+                    .get_prop(*g, "name")
+                    .is_ok_and(|n| n.eq_ignore_ascii_case(name))
+            })
+    }
+
     fn menubar_of(&self, stack: ObjId, card: ObjId) -> Option<ObjId> {
         let name = self.world.get_prop(stack, "menubar").ok()?;
         if name.is_empty() {

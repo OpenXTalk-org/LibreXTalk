@@ -202,6 +202,8 @@ The Tour has two new cards: Pictures (SVG and the built-in icons) and Editing (t
 **Paths (2026-12-05, maintainer's request):** a Tour card with a curved graphic made from an SVG path and a polygon made from points, both with handles to drag (editMode); its buttons read the `SVGPath`, the `points`, and the `effective SVGPath` (points as a path), and turn the polygon into a path; the shapes are set again on each `openCard`.
 The Script area remembered the last 50 scripts run (`web/history.mjs`, removed 2026-12-05 with the Script area itself: its place is the Message Box's Script tab, MSG-4).
 
+**A menu bar group by its name (MNU-35, 2026-12-17, from MetaCard's IDE):** `set the defaultMenubar to "<name>"` names a group of the current stack, else of another stack in memory; a name no group has is an error.
+
 **The page's menu bar (MNU-16, maintainer, 2026-12-05):** `the defaultMenubar`, as in LiveCode, is a group of menu buttons shown when the front window has no menubar of its own.
 The page draws it in a bar along the top of the stand-in screen, inside the Screen section, above the windows (`renderMenubar` in `backend.mjs`; maintainer, 2026-12-05), as a desktop's menu bar; a native app shows it as the system's menu bar when the front stack has none (`systemMenus` in `native.mjs`).
 The page's own menus come from a hidden stack, `web/menubar.xtstack.html` ("Menubar", opened before the Tour): File (Open Stack..., Download Stack, Download as Standalone), Edit (Undo, Redo), and Tools (Tools Palette, Message Box, Browse, Edit), Help (Dictionary).

@@ -174,6 +174,10 @@ impl Host for Capture {
         Pending::Ready(Ok(()))
     }
 
+    fn path_exists(&mut self, path: &str, folder: bool) -> bool {
+        !folder && (self.files.contains_key(path) || self.disk.contains_key(path))
+    }
+
     fn open_stack(&mut self, path: &str) -> Pending<Result<PartNode, XtError>> {
         if self.later {
             return Pending::Later;

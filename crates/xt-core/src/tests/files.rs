@@ -766,14 +766,18 @@ fn a_stack_file_without_a_name_takes_the_files() {
 
 #[test]
 fn a_host_without_files_says_so() {
-    struct NoFiles;
+    // SFM-10: the reason is in the result, and the script goes on.
+    struct NoFiles(Vec<String>);
     impl Host for NoFiles {
-        fn message(&mut self, _text: &str) {}
+        fn message(&mut self, text: &str) {
+            self.0.push(text.to_string());
+        }
     }
-    let err = Interpreter::new()
-        .run_source("save this stack as \"x\"", &mut NoFiles)
-        .expect_err("should fail");
-    assert!(err.message.contains("can't save stacks"));
+    let mut host = NoFiles(Vec::new());
+    Interpreter::new()
+        .run_source("save this stack as \"x\"\nput the result", &mut host)
+        .expect("should run");
+    assert!(host.0[0].contains("can't save stacks"), "{:?}", host.0);
 }
 
 #[test]
@@ -1959,4 +1963,41 @@ mod host_runs_shell {
         );
         assert!(host.asked.is_empty());
     }
+}
+
+#[test]
+fn a_stack_named_by_its_path_is_read_from_the_file() {
+    // SFM-9: as in MetaCard and LiveCode, `stack "<path>"` reads a stack
+    // file that isn't in memory, and then finds that stack by the path;
+    // `there is a stack` is true only for a stack file.
+    let mut host = Capture::default();
+    let prefs = PartNode {
+        kind: "stack".to_string(),
+        id: 1,
+        props: vec![("name".to_string(), Value::from("Prefs"))],
+        children: vec![PartNode {
+            kind: "card".to_string(),
+            id: 2,
+            ..PartNode::default()
+        }],
+        ..PartNode::default()
+    };
+    host.files.insert("/prefs/Prefs.rev".to_string(), prefs);
+    host.disk
+        .insert("/prefs/notes.txt".to_string(), "hello".to_string());
+    Interpreter::new()
+        .run_source(
+            r#"
+put there is a stack "/prefs/nothing.rev"
+put there is a stack "/prefs/notes.txt"
+set the uColor of stack "/prefs/Prefs.rev" to "red"
+put the short name of stack "/prefs/Prefs.rev"
+put the uColor of stack "Prefs"
+put there is a stack "/prefs/Prefs.rev"
+put the number of lines of the openStacks
+"#,
+            &mut host,
+        )
+        .expect("should run");
+    assert_eq!(host.out, ["false", "false", "Prefs", "red", "true", "1"]);
 }
