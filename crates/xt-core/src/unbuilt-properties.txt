@@ -173,7 +173,6 @@ filetype
 fillback
 filled
 fillfore
-fillgradient
 fillpat
 firstcolor
 firstindent
@@ -523,7 +522,6 @@ status
 statusicon
 statusiconmenu
 statusicontooltip
-strokegradient
 styledtext
 syncrate
 system

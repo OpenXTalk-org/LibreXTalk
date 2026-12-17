@@ -82,6 +82,8 @@ From `the properties` of a new control of each kind in OXT-Beyond, less what lib
 | `lineInc`, `pageInc`, `thumbSize`, `showValue` | MC, LC, OXT | Scrollbar controls | planned | |
 | `startTime`, `endTime`, `playSelection`, `showSelection`, `showBadge` | LC, OXT | Players | planned | |
 | link colors, `fullscreen`, `fullscreenMode`, `systemWindow`, `windowShape`, `liveResizing`, `destroyStack`, `destroyWindow`, `stackFiles`, `cantAbort` | MC, LC, OXT | Stacks | planned | |
+| `fillGradient`, `strokeGradient` | LC, OXT | A graphic's gradients: arrays of settings, drawn by the page (GRD-1 to GRD-5) | built | |
+| `foreGradient`, `backGradient`, `hiliteGradient`, `borderGradient`, `topGradient`, `bottomGradient`, `shadowGradient`, `focusGradient` | libreXTalk | A gradient for each color slot, where a pattern could go (GRD-1) | built (backGradient drawn) | |
 | `dropShadow`, `innerShadow`, `outerGlow`, `innerGlow`, `colorOverlay` | LC, OXT | Graphic effects: arrays of settings, drawn as SVG filters (FX-1 to FX-5) | built | |
 | the eight patterns, `ink`, `blendLevel`, `capStyle`, `joinStyle`, `miterLimit`, image animation, `hotSpot`, `centerRect` | MC, LC, OXT (patterns from HC) | Appearance | planned | |
 | `altId`, `layerMode`, `alwaysBuffer`, `dontDither`, `constantMask`, `metal`, `externals`, `dynamicPaths`, `formatForPrinting`, `windowManagerPlace` | MC, LC, OXT | Rarely needed | not planned yet | |

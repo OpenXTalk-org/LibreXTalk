@@ -18,6 +18,7 @@ pub mod datetime;
 pub mod drawing;
 pub mod effects;
 mod error;
+pub mod gradients;
 pub mod graphic_effects;
 pub mod icons;
 mod interp;

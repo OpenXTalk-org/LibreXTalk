@@ -97,19 +97,26 @@ export function describe(view) {
       width: stackRect.width,
       height: stackRect.height,
       name: view?.card?.props?.name ?? "",
-      ...cardColors(view?.card),
+      ...cardColors(view?.card, view?.stack),
     },
     parts: (view?.parts ? Object.values(view.parts) : []).map((p) => describePart(p, 0, 0)),
   };
+}
+
+/** A gradient's settings from a view, or null if it isn't one. */
+function gradientOf(value) {
+  return value && typeof value === "object" && Object.keys(value).length ? value : null;
 }
 
 /** The button styles drawn (BTN-4), as HyperCard named them, lowercase. */
 const BUTTON_STYLES = new Set(["standard", "transparent", "opaque", "rectangle", "roundrect", "shadow", "oval", "default"]);
 
 /** A card's surface and text colors, and its light or dark look (THM-5). */
-function cardColors(card) {
+function cardColors(card, stack) {
   if (!card?.colors) return {};
-  return { background: card.colors.backcolor, color: card.colors.forecolor, appearance: card.appearance };
+  // GRD-5: the card's own backGradient, else its stack's.
+  const gradient = gradientOf(card.props?.backgradient) ?? gradientOf(stack?.props?.backgradient);
+  return { background: card.colors.backcolor, color: card.colors.forecolor, appearance: card.appearance, ...(gradient ? { gradient } : {}) };
 }
 
 /**
@@ -440,6 +447,14 @@ function describePart(part, originLeft, originTop) {
   }
   applyColors(d, part);
   d.effects = effectsFilter(props, d.box);
+  // GRD-5: a graphic's fill and line gradients; any other part's
+  // backGradient, laid where its backColor is. Drawn for the rect in card
+  // numbers, where the gradient's points are.
+  {
+    const fill = gradientOf(props.fillgradient) ?? gradientOf(props.backgradient);
+    const stroke = part.kind === "graphic" ? gradientOf(props.strokegradient) : null;
+    if (fill || stroke) d.gradients = { fill, stroke, box: { left: r.left, top: r.top, width: r.width, height: r.height } };
+  }
   // A widget written in LiveCode Builder can't run here: a 50% gray box
   // stands where it would be (OXT-13).
   if (part.kind === "part" && !d.embed && props.widgetkind) d.style.background = "#808080";
@@ -633,6 +648,10 @@ function buildCard(doc, card, parts, events, editing = false, creating = "", pai
     cardEl.dataset.scale = String(card.scale);
   }
   if (card.background) cardEl.style.background = card.background;
+  if (card.gradient) {
+    const url = gradientUrl(doc, card.gradient, { left: 0, top: 0, width: card.width, height: card.height });
+    if (url) cardEl.style.background = `url("${url}") 0 0 / 100% 100% no-repeat, ${card.background || "transparent"}`;
+  }
   if (card.color) cardEl.style.color = card.color;
   if (card.appearance) cardEl.style.colorScheme = card.appearance;
   // Before edit mode's Option-press (EDM-13), which a double one replaces.
@@ -1503,7 +1522,7 @@ export function describeWindows(view) {
           ...(scale * cardScale !== 1 ? { scale: scale * cardScale } : {}),
           ...(cardScale !== 1 ? { viewport: { width: content.width * scale, height: content.height * scale } } : {}),
           ...(w.scroll ? { scroll: w.scroll } : {}),
-          ...cardColors(w.card),
+          ...cardColors(w.card, w.stack),
         },
         appearance: w.appearance === "dark" ? "dark" : "light",
         menubar,
@@ -2408,6 +2427,30 @@ export function shapePath(shape) {
 function buildShape(doc, el, shape) {
   const NS = "http://www.w3.org/2000/svg";
   const svg = doc.createElementNS(NS, "svg");
+  // GRD-5: gradients as patterns of their pictures, laid over the
+  // graphic's box (a path's own numbers, or the box from 0,0).
+  if (shape.gradientUrls) {
+    const defs = doc.createElementNS(NS, "defs");
+    const [x, y, w, h] = shape.style === "path" ? shape.viewBox : [0, 0, shape.box.width, shape.box.height];
+    const pattern = (url) => {
+      const id = `xt-gradient-${++gradientPatterns}`;
+      const p = doc.createElementNS(NS, "pattern");
+      p.setAttribute("id", id);
+      p.setAttribute("patternUnits", "userSpaceOnUse");
+      for (const [k, v] of Object.entries({ x, y, width: w, height: h })) p.setAttribute(k, String(v));
+      const image = doc.createElementNS(NS, "image");
+      image.setAttribute("href", url);
+      for (const [k, v] of Object.entries({ x, y, width: w, height: h })) image.setAttribute(k, String(v));
+      image.setAttribute("preserveAspectRatio", "none");
+      p.append(image);
+      defs.append(p);
+      return `url(#${id})`;
+    };
+    shape = { ...shape };
+    if (shape.gradientUrls.fill) shape.fill = pattern(shape.gradientUrls.fill);
+    if (shape.gradientUrls.stroke) shape.stroke = pattern(shape.gradientUrls.stroke);
+    svg.append(defs);
+  }
   svg.setAttribute("class", "xt-shape");
   svg.setAttribute("width", String(shape.box.width));
   svg.setAttribute("height", String(shape.box.height));
@@ -2468,6 +2511,8 @@ function buildShape(doc, el, shape) {
   svg.append(path);
   el.append(svg);
 }
+
+let gradientPatterns = 0;
 
 /** The field the engine says is selected, from the view's windows. */
 function selectedField(view) {
@@ -3900,6 +3945,159 @@ function addEffects(doc, el, ref, effects) {
   el.style.filter = `url(#${id})`;
 }
 
+/**
+ * Where a gradient (GRD-5) is along its ramp at a point (x, y) in its own
+ * axes: from is 0,0, to is 1 along x, via is 1 along y. As OXT-Beyond draws
+ * each type (snapshots of a red to blue ramp, 2026-12-17).
+ */
+export function gradientAt(type, x, y) {
+  const turn = () => {
+    const a = Math.atan2(y, x) / (2 * Math.PI);
+    return a - Math.floor(a);
+  };
+  switch (type) {
+    case "radial":
+      return Math.hypot(x, y);
+    case "conical":
+      return turn();
+    case "diamond":
+      return Math.max(Math.abs(x), Math.abs(y));
+    case "spiral": {
+      const t = Math.hypot(x, y) - turn();
+      return t - Math.floor(t);
+    }
+    case "xy":
+      return Math.abs(x * y);
+    case "sqrtxy":
+      return Math.sqrt(Math.abs(x * y));
+    default:
+      return x;
+  }
+}
+
+/** A ramp's stops, by position: [position, r, g, b, a], a 0 to 255. */
+export function rampStops(text) {
+  const stops = String(text ?? "")
+    .split("\n")
+    .map((line) => line.split(",").map(Number))
+    .filter((n) => n.length >= 4 && n.every(Number.isFinite))
+    .map(([p, r, g, b, a = 255]) => [p, r, g, b, a]);
+  stops.sort((s, t) => s[0] - t[0]);
+  return stops.length ? stops : [[0, 255, 255, 255, 255], [1, 0, 0, 0, 0]];
+}
+
+/**
+ * A gradient's pixels for a box of the card (GRD-5): `width` by `height`
+ * RGBA bytes, each pixel's middle placed in the gradient's axes. repeat
+ * runs the ramp that many times from `from` to `to`, mirror reverses every
+ * other run, and wrap goes on repeating past the ends, which otherwise
+ * keep the end colors.
+ */
+export function gradientPixels(g, box) {
+  const width = Math.max(1, Math.round(box.width));
+  const height = Math.max(1, Math.round(box.height));
+  const data = new Uint8ClampedArray(width * height * 4);
+  const point = (text, fallback) => {
+    const [x, y] = String(text ?? "").split(",").map(Number);
+    return Number.isFinite(x) && Number.isFinite(y) ? [x, y] : fallback;
+  };
+  const cx = box.left + box.width / 2;
+  const cy = box.top + box.height / 2;
+  const [fx, fy] = point(g.from, [cx, cy]);
+  const [tx, ty] = point(g.to, [box.left + box.width * 0.875, cy]);
+  const [vx, vy] = point(g.via, [cx, box.top + box.height * 0.875]);
+  // The axes as columns of a matrix, and its inverse, which takes a point
+  // of the card into the gradient's axes.
+  const [ax, ay, bx, by] = [tx - fx, ty - fy, vx - fx, vy - fy];
+  const det = ax * by - bx * ay || 1;
+  const type = String(g.type ?? "linear").toLowerCase();
+  const repeat = Math.max(1, Math.round(Number(g.repeat) || 1));
+  const mirror = isTrue(g.mirror);
+  const wrap = isTrue(g.wrap);
+  const stops = rampStops(g.ramp);
+  const color = (t) => {
+    if (t <= stops[0][0]) return stops[0];
+    for (let i = 1; i < stops.length; i++) {
+      const [p1] = stops[i];
+      if (t <= p1) {
+        const [p0] = stops[i - 1];
+        const f = p1 > p0 ? (t - p0) / (p1 - p0) : 1;
+        return stops[i].map((v, k) => stops[i - 1][k] + (v - stops[i - 1][k]) * f);
+      }
+    }
+    return stops.at(-1);
+  };
+  for (let j = 0; j < height; j++) {
+    for (let i = 0; i < width; i++) {
+      const px = box.left + i + 0.5 - fx;
+      const py = box.top + j + 0.5 - fy;
+      const x = (px * by - bx * py) / det;
+      const y = (ax * py - px * ay) / det;
+      let t = gradientAt(type, x, y);
+      if (!wrap) t = Math.min(Math.max(t, 0), 1);
+      const s = t * repeat;
+      let run = Math.floor(s);
+      let f = s - run;
+      // The end of the last run is its end, not the start of another.
+      if (!wrap && t >= 1) {
+        run = repeat - 1;
+        f = 1;
+      }
+      if (mirror && Math.abs(run) % 2 === 1) f = 1 - f;
+      const [, r, gr, b, a] = color(f);
+      const k = (j * width + i) * 4;
+      data[k] = r;
+      data[k + 1] = gr;
+      data[k + 2] = b;
+      data[k + 3] = a;
+    }
+  }
+  return { width, height, data };
+}
+
+// Gradient pictures already made, by their settings and box: a part is
+// drawn again on every change to its card.
+const gradientImages = new Map();
+
+/** A gradient as a picture's address for a box of the card (GRD-5). */
+function gradientUrl(doc, g, box) {
+  const key = JSON.stringify([g, box.left, box.top, box.width, box.height]);
+  let url = gradientImages.get(key);
+  if (url) return url;
+  const { width, height, data } = gradientPixels(g, box);
+  const canvas = doc.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const context = canvas.getContext?.("2d");
+  if (!context) return "";
+  context.putImageData(new ImageData(data, width, height), 0, 0);
+  url = canvas.toDataURL();
+  if (gradientImages.size > 200) gradientImages.clear();
+  gradientImages.set(key, url);
+  return url;
+}
+
+/**
+ * A part drawn as a box with gradients (GRD-5): the fill over its inside,
+ * the line's gradient over its border, which keeps its corners' rounding.
+ * Without a fill, a mask leaves the inside see-through.
+ */
+function layGradients(el, urls) {
+  const picture = (url, clip) => `url("${url}") 0 0 / 100% 100% no-repeat border-box ${clip}`;
+  const color = el.style.backgroundColor;
+  const layers = [];
+  if (urls.fill) layers.push(picture(urls.fill, urls.stroke ? "padding-box" : "border-box"));
+  if (urls.stroke) {
+    if (!urls.fill && color && color !== "transparent") layers.push(`linear-gradient(${color}, ${color}) border-box padding-box`);
+    layers.push(picture(urls.stroke, "border-box"));
+    el.style.borderColor = "transparent";
+    if (!layers.some((l) => l.endsWith("padding-box"))) {
+      el.style.mask = "linear-gradient(#000 0 0) padding-box exclude, linear-gradient(#000 0 0) border-box";
+    }
+  }
+  if (layers.length) el.style.background = layers.join(", ");
+}
+
 /** The engine's menu items as plain objects with numbers and booleans. */
 function menuItems(menu) {
   return (menu ? Object.values(menu) : []).map((i) => ({
@@ -4183,6 +4381,12 @@ function build(doc, d, events) {
   });
   for (const [name, value] of Object.entries(d.vars ?? {})) el.style.setProperty(name, value);
   if (d.effects) addEffects(doc, el, d.ref, d.effects);
+  if (d.gradients) {
+    const { fill, stroke, box } = d.gradients;
+    const urls = { fill: fill ? gradientUrl(doc, fill, box) : "", stroke: stroke ? gradientUrl(doc, stroke, box) : "" };
+    if (d.shape) d.shape = { ...d.shape, gradientUrls: urls };
+    else layGradients(el, urls);
+  }
   el.hidden = !d.visible;
   if (d.embed) {
     el.classList.add("xt-embed-slot");
