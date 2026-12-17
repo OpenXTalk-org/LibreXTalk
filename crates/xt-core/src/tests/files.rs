@@ -2021,3 +2021,50 @@ put the result"#,
         .expect("script should run");
     assert_eq!(host.out, vec!["true", "false|", "No such file: /tmp/a.txt"]);
 }
+
+#[test]
+fn svg_icon_families_load_from_tab_separated_files() {
+    // SVI-1 to SVI-4: the API of OXT's SVG icon library, as OXT-Beyond
+    // answers it (observed 2026-12-17), and libSVGIcons' "name<tab>path"
+    // files. Families keep the order they were added; a bare name is
+    // looked for in the current family, then the others; an unknown
+    // family is an error.
+    let mut host = Capture::default();
+    host.disk.insert(
+        "/icons/set.tsv".to_string(),
+        "Name\tSVGPath\nup\tM0 0L10 10\ndown\tM10 10L0 0\nbroken line\n".to_string(),
+    );
+    Interpreter::new()
+        .run_source(
+            r#"
+loadIconSetFromTSVFile "Arrows", "/icons/set.tsv"
+put the result
+put "M1 1" into tIcons["dot"]["svg"]
+put "f100" into tIcons["dot"]["codepoint"]
+addIconFamily "Dots", tIcons
+put iconFamilies() & "|" & getCurrentIconFamily() & "|" & iconNames()
+put iconSVGPathFromName("Dots/dot") & "|" & iconSVGPathFromName("dot") & "|" & iconCodepointFromName("dot") & "|" & iconCodepointFromName("up") & "|" & iconSVGPathFromName("nothing")
+create svgIcon "G"
+set the iconPresetName of svgIcon "G" to "Arrows/down"
+put the iconPath of svgIcon "G"
+try
+  get setCurrentIconFamily("Nope")
+catch tError
+  put tError
+end try
+put setCurrentIconFamily("Dots") & getCurrentIconFamily()"#,
+            &mut host,
+        )
+        .expect("script should run");
+    assert_eq!(
+        host.out,
+        vec![
+            "1 lines weren't icons",
+            "Arrows\nDots|Arrows|down\nup",
+            "M1 1|M1 1|f100|0|",
+            "M10 10L0 0",
+            "No icon family \"Nope\" is loaded",
+            "Dots"
+        ]
+    );
+}

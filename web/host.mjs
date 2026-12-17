@@ -312,7 +312,17 @@ export class BrowserHost {
       readUrl: async (req) => {
         if (/^https?:/i.test(req.url)) return fetchBytes(req.url);
         const path = urlPath(req.url);
-        return onDisk(path) ? this.native.read(path) : library.readFile(path);
+        if (onDisk(path)) return this.native.read(path);
+        // The IDE's SVG icon families (SVI-3) are files beside the page,
+        // fetched when a family is loaded, as the IDE's stacks are.
+        if (path.startsWith("icons/") && !path.includes("..")) {
+          try {
+            return library.readFile(path);
+          } catch {
+            return fetchBytes(path);
+          }
+        }
+        return library.readFile(path);
       },
       writeUrl: async (req) => {
         const path = urlPath(req.url);

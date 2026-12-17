@@ -1614,6 +1614,17 @@ put "set up"`);
   assert.equal(await page.eval(`document.querySelector('[data-name="Notes"]').spellcheck`), true);
 });
 
+test("SVG icon families load from the files beside the page", { skip }, async () => {
+  // SVI-3: the page fetches icons/*.tsv when a family is loaded.
+  const page = await pageWith(`loadOXTIcons
+put the result & "|" & iconFamilies() & "|" & (the number of lines of iconNamesForFamily("OXTide") > 50)
+create svgIcon "G"
+set the iconPresetName of svgIcon "G" to "OXTide/Airbrush"
+put char 1 to 4 of the iconPath of svgIcon "G"`);
+  await waitForMessage(page, "|OXTide|true");
+  await waitForMessage(page, "M136");
+});
+
 test("a scriptTextSize typed in the Message Box reaches every colored field", { skip }, async () => {
   // IDE-7, IDE-8: as a person does it, with the Message Box's own field
   // focused while it changes.

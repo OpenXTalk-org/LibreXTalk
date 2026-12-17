@@ -135,6 +135,8 @@ export async function idePage(extra = {}) {
     XT_TOUR_TEXT: await text("web/tour.xtstack.html"),
     XT_TOOLS_TEXT: await text("web/tools.xtstack.html"),
     XT_MENUBAR_TEXT: await text("web/menubar.xtstack.html"),
+    // SVI-3: only the small OpenXTalk icon set; the others are files.
+    XT_ICONS_OXT: await text("web/icons/OpenXtalkSVGIcons.tsv"),
     ...extra,
   });
 }
