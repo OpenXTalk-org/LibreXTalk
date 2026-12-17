@@ -177,3 +177,4 @@ Found by trying each word in `xt`; each is to be checked against the HyperCard r
 | `loadIconSetFromTSVFile`, `loadAllIconSets`, `loadOXTIcons` | OXT (the maintainer's libSVGIcons) | Icon families from files | built | SVI-2, SVI-3 |
 | menu item marks `!r`, `!u`, `\(`, `//` | LiveCode, OXT (and MetaCard's menus) | radio diamond, plain characters | built | MNU-36 |
 | `messages` (in `part ... end part`), `xtMessages` | libreXTalk | The messages a kind of object receives | built | PRT-16 |
+| `disabled` (opposite of `enabled`), `altId` | LC, OXT | The base properties every control has | built | PRT-17 |

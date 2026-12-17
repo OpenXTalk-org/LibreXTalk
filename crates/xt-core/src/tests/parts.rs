@@ -731,3 +731,39 @@ fn a_messages_line_needs_names() {
     let err = run_err("part P extends button\n  messages\nend part");
     assert!(err.message.contains("Expected"), "{}", err.message);
 }
+
+#[test]
+fn every_control_has_the_generic_part_s_properties() {
+    // PRT-17: an image and a graphic get enabled, cantDelete, altId and
+    // margins from part, as a button does; a field's own margins win;
+    // disabled is the opposite of enabled; a scripted kind has them through
+    // its base kind; the template has them too.
+    let src = r#"
+part Badge extends graphic
+  property tone default "plain"
+end part
+create image "i"
+create graphic "g"
+create field "f"
+create Badge "b"
+put the enabled of image "i" && the cantDelete of graphic "g" && the altId of image "i" && the margins of graphic "g" && the margins of field "f"
+set the disabled of graphic "g" to true
+put the enabled of graphic "g" && the disabled of graphic "g" && the disabled of image "i"
+set the enabled of graphic "g" to true
+put the disabled of graphic "g"
+put the enabled of Badge "b" && the margins of Badge "b" && the tone of Badge "b"
+put the margins of the templateImage
+"#;
+    assert_eq!(
+        run(src),
+        vec![
+            "true false 0 4 8",
+            "false true false",
+            "false",
+            "true 4 plain",
+            "4"
+        ]
+    );
+    let err = run_err("create image \"i\"\nset the disabled of image \"i\" to maybe");
+    assert!(err.message.contains("true or false"), "{}", err.message);
+}

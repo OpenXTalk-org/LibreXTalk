@@ -212,6 +212,32 @@ pub struct KindRegistry {
 }
 
 impl KindRegistry {
+    /// PRT-17: give every control kind the generic part's properties (the
+    /// base set every control has, as OXT's controls and a widget of no
+    /// kind share), before its own; a kind's own declaration of the same
+    /// name wins, with its default. Called once the library has defined
+    /// every kind.
+    pub fn inherit_from_part(&mut self) {
+        let Some(base) = self.props.get(&ObjKind::Part).cloned() else {
+            return;
+        };
+        for (kind, own) in self.props.iter_mut() {
+            if *kind == ObjKind::Part || !(is_control(*kind) || *kind == ObjKind::Background) {
+                continue;
+            }
+            let mut merged: Vec<PropDecl> = base
+                .iter()
+                .map(|b| own.iter().find(|o| o.name == b.name).unwrap_or(b).clone())
+                .collect();
+            merged.extend(
+                own.iter()
+                    .filter(|o| !base.iter().any(|b| b.name == o.name))
+                    .cloned(),
+            );
+            *own = Rc::from(merged);
+        }
+    }
+
     /// Give a kind the messages its instances receive, replacing what it
     /// had (PRT-16).
     pub fn define_messages(&mut self, kind: ObjKind, messages: Vec<String>) {
@@ -224,7 +250,8 @@ impl KindRegistry {
     /// their own. No name twice, ignoring case.
     pub fn messages(&self, kind: ObjKind) -> Vec<String> {
         let mut out: Vec<String> = Vec::new();
-        let inherits = kind != ObjKind::Part && (is_control(kind) || kind == ObjKind::Card);
+        let inherits = kind != ObjKind::Part
+            && (is_control(kind) || matches!(kind, ObjKind::Card | ObjKind::Background));
         let lists = inherits
             .then(|| self.messages.get(&ObjKind::Part))
             .flatten()
@@ -3354,6 +3381,12 @@ impl World {
                 return Ok(self.files.get(&id).cloned().unwrap_or_default())
             }
             "mode" if obj.kind == ObjKind::Stack => return Ok(self.mode_number(id).to_string()),
+            // PRT-17: a control's disabled is the opposite of its enabled,
+            // as in OpenXTalk; only enabled is kept.
+            "disabled" if is_control(obj.kind) || obj.kind == ObjKind::Background => {
+                let enabled = self.get_prop(id, "enabled")?;
+                return Ok((enabled.trim().eq_ignore_ascii_case("false")).to_string());
+            }
             // All eight colors, one a line, in COLOR_PROPS order (CLR-6), as
             // OpenXTalk's dictionary describes; a line is empty when the
             // object doesn't set that color.
@@ -3763,6 +3796,19 @@ impl World {
     pub fn set_prop(&mut self, id: ObjId, name: &str, value: &str) -> Result<(), XtError> {
         let key = canonical_prop(&name.to_lowercase());
         let kind = self.get(id).ok_or_else(gone)?.kind;
+        // PRT-17: setting disabled sets enabled to the opposite.
+        if key == "disabled" && (is_control(kind) || kind == ObjKind::Background) {
+            let on = match value.trim().to_lowercase().as_str() {
+                "true" => true,
+                "false" => false,
+                _ => {
+                    return Err(XtError::new(format!(
+                        "disabled must be true or false, not \"{value}\""
+                    )))
+                }
+            };
+            return self.set_prop(id, "enabled", if on { "false" } else { "true" });
+        }
         if matches!(
             key.as_str(),
             "id" | "number"
@@ -3774,6 +3820,7 @@ impl World {
                 | "cardnames"
                 | "cardids"
                 | "xtpropertyinfo"
+                | "xtmessages"
         ) {
             return Err(XtError::new(format!(
                 "The {key} of an object can't be changed"

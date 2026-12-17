@@ -116,6 +116,7 @@ pub fn kinds() -> KindRegistry {
             registry.define_messages(kind, def.messages.clone());
         }
     }
+    registry.inherit_from_part();
     registry
 }
 

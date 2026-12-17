@@ -184,6 +184,8 @@ part button plural buttons, btns synonyms btn
 end part
 
 part field plural fields, flds synonyms fld
+  -- PRT-17: a field's margins are 8, other controls' 4 (OXT's Dictionary).
+  property margins default 8
   -- Whether Tab stops at it (FOC-1), and whether it shows a ring while it
   -- has the focus (FOC-2), as in OpenXTalk.
   property traversalOn default true type boolean
@@ -367,12 +369,25 @@ end part
 
 -- The generic kind: part, widget, and control (OBJ-13).
 part part plural parts, widgets, controls synonyms widget, control
+  -- PRT-17: the properties every control has, as a widget of no kind has
+  -- them in OpenXTalk: each control kind gets these first, and its own
+  -- declaration of one wins. Defaults from OXT's Dictionary (2026-12-17).
+  -- disabled is the opposite of enabled, kept by the engine. Those whose
+  -- default differs by kind and changes how a control is drawn (opaque,
+  -- showBorder, threeD, borderWidth) wait for OXT's own values, and
+  -- behavior, ink, blendLevel, and layerMode until they do something.
   property rect default "0,0,100,100"
   property visible default true type boolean
+  property enabled default true type boolean
   -- Shown when the pointer rests on it (TIP-1).
   property toolTip default ""
   property lockLocation default false type boolean
   property cantSelect default false type boolean
+  property cantDelete default false type boolean
+  property showFocusBorder default true type boolean
+  property traversalOn default true type boolean
+  property altId default 0 type integer
+  property margins default 4
   -- PRT-16: what every control receives, and a card when no control
   -- does: the mouse, keys (to the focused control), dragging, focus, and
   -- being changed in the IDE. Each kind adds its own; a kind that
@@ -406,10 +421,8 @@ end part
 -- remembered from LiveCode; to check against OXT's documentation.
 
 part player extends part
-  -- Whether Tab stops at it (FOC-1), and whether it shows a ring while it
-  -- has the focus (FOC-2), as in OpenXTalk.
-  property traversalOn default true type boolean
-  property showFocusBorder default true type boolean
+  -- traversalOn and showFocusBorder (FOC-1, FOC-2) come from part
+  -- (PRT-17).
   -- Its filename (a property every object has) is the path or web
   -- address to play; the media is not stored in the stack.
   -- start player and stop player set this, and send playStarted and

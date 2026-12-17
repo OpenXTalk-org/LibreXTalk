@@ -21,7 +21,6 @@ allowinlineinput
 allowinterrupts
 allowkeyinfield
 alphadata
-altid
 alwaysbuffer
 antialiased
 arm
@@ -305,7 +304,6 @@ looping
 lowresolutiontimers
 lzwkey
 magnify
-margins
 markchar
 markercolor
 markerfillcolor
