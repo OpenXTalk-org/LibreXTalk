@@ -1710,3 +1710,70 @@ fn audio_clips_are_read_as_wav_and_what_follows_them_too() {
         stack.notes
     );
 }
+
+#[cfg(not(target_family = "wasm"))]
+#[test]
+fn gradients_come_in_with_every_setting() {
+    // GRD-6: stacks saved by OXT-Beyond 2026-12-17 (a graphic at
+    // 64,64,192,192), one setting changed in each.
+    let graphic = |name: &str| -> PartNode {
+        let path = format!(
+            "{}/tests/oxt2/gradient-{name}.oxtstack",
+            env!("CARGO_MANIFEST_DIR")
+        );
+        let stack = decode(&std::fs::read(path).unwrap()).unwrap();
+        stack
+            .children
+            .iter()
+            .find(|c| c.kind == "card")
+            .unwrap()
+            .children[0]
+            .clone()
+    };
+    let key = |node: &PartNode, name: &str, key: &str| -> String {
+        let Some((_, Value::Array(a))) = node.props.iter().find(|(k, _)| k == name) else {
+            return String::new();
+        };
+        a.get(key).map(|v| v.text().to_string()).unwrap_or_default()
+    };
+    let g = graphic("radial");
+    assert_eq!(key(&g, "fillGradient", "type"), "radial");
+    assert_eq!(
+        key(&g, "fillGradient", "ramp"),
+        "0.00000,255,255,255\n1.00000,0,0,0,0"
+    );
+    assert_eq!(key(&g, "fillGradient", "from"), "128,128");
+    assert_eq!(key(&g, "fillGradient", "to"), "176,128");
+    assert_eq!(key(&g, "fillGradient", "via"), "128,176");
+    let g = graphic("ramp3");
+    assert_eq!(
+        key(&g, "fillGradient", "ramp"),
+        "0.00000,1,2,3\n0.25000,4,5,6,7\n1.00000,8,9,10"
+    );
+    let g = graphic("points");
+    let points = ["from", "to", "via"].map(|k| key(&g, "fillGradient", k));
+    assert_eq!(points, ["70,71", "150,72", "73,180"]);
+    let g = graphic("flags");
+    let flags = ["type", "repeat", "mirror", "wrap", "quality"].map(|k| key(&g, "fillGradient", k));
+    assert_eq!(flags, ["spiral", "5", "true", "true", "good"]);
+    let g = graphic("mirror");
+    assert_eq!(
+        [
+            key(&g, "fillGradient", "mirror"),
+            key(&g, "fillGradient", "wrap")
+        ],
+        ["true", "false"]
+    );
+    assert_eq!(key(&graphic("sqrtxy"), "fillGradient", "type"), "sqrtxy");
+    let g = graphic("stroke");
+    assert_eq!(key(&g, "strokeGradient", "type"), "conical");
+    assert_eq!(key(&g, "fillGradient", "type"), "");
+    let g = graphic("both");
+    assert_eq!(
+        [
+            key(&g, "fillGradient", "type"),
+            key(&g, "strokeGradient", "type")
+        ],
+        ["diamond", "xy"]
+    );
+}
