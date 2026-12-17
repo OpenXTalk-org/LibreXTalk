@@ -44,6 +44,14 @@ pub enum EditEvent {
     /// A graphic's line is Option-double-clicked at (x, y): a point is added
     /// there (GRC-12).
     AddPoint { x: f64, y: f64 },
+    /// A gradient's handle dragged while its graphic's editMode is
+    /// fillGradient or strokeGradient (GRD-7): `key` is from, to, or via.
+    GradientPoint {
+        control: String,
+        key: String,
+        x: f64,
+        y: f64,
+    },
 }
 
 /// A control, and its rect before and after a change.
@@ -76,6 +84,9 @@ pub(super) enum Step {
     /// An image's picture file and SVG, before and after a paint tool
     /// painted in it (PNT-8).
     Painted(ObjId, Picture, Picture),
+    /// A graphic's gradient, by its property name, before and after one of
+    /// its handles was dragged (GRD-7).
+    Gradient(ObjId, String, Value, Value),
 }
 
 /// An image's `text` and `svgXML`, as stored.
@@ -358,6 +369,7 @@ impl Interpreter {
             | EditEvent::Point { .. }
             | EditEvent::Curve { .. }
             | EditEvent::AddPoint { .. }
+            | EditEvent::GradientPoint { .. }
             | EditEvent::Create { .. } => Vec::new(),
         }
     }
@@ -519,6 +531,10 @@ impl Interpreter {
                 self.set_shape(id, &before)?;
                 Step::Shape(id, before, after)
             }
+            Step::Gradient(id, name, before, after) => {
+                self.set_gradient(id, &name, before.clone())?;
+                Step::Gradient(id, name, before, after)
+            }
             Step::Painted(id, before, after) => {
                 self.set_picture(id, &before);
                 Step::Painted(id, before, after)
@@ -563,6 +579,10 @@ impl Interpreter {
             Step::Shape(id, before, after) => {
                 self.set_shape(id, &after)?;
                 Step::Shape(id, before, after)
+            }
+            Step::Gradient(id, name, before, after) => {
+                self.set_gradient(id, &name, after.clone())?;
+                Step::Gradient(id, name, before, after)
             }
             Step::Painted(id, before, after) => {
                 self.set_picture(id, &after);
@@ -908,6 +928,60 @@ impl Interpreter {
 
     /// Set a graphic's shape, in order (the points fit the rect, GRC-2), and
     /// tell the geometry (EDM-9).
+    /// Drag a gradient's from, to, or via handle to a point of the card
+    /// (GRD-7), while the graphic's editMode names that gradient, as in
+    /// OXT. Undo takes it back. Gives whether the gradient changed.
+    fn move_gradient_point(
+        &mut self,
+        control: &str,
+        key: &str,
+        (x, y): (f64, f64),
+    ) -> Result<bool, XtError> {
+        let id = self.world.lookup_ref(control)?;
+        let name = self
+            .world
+            .get_prop(id, "editmode")
+            .unwrap_or_default()
+            .to_lowercase();
+        let key = key.to_lowercase();
+        if !matches!(name.as_str(), "fillgradient" | "strokegradient")
+            || !matches!(key.as_str(), "from" | "to" | "via")
+        {
+            return Ok(false);
+        }
+        let before = self.world.get_prop_value(id, &name)?;
+        let Value::Array(array) = &before else {
+            return Ok(false);
+        };
+        let point = format!("{},{}", format_number(x.round()), format_number(y.round()));
+        if array.get(&key).is_some_and(|v| v.text() == point) {
+            return Ok(false);
+        }
+        let mut moved = (**array).clone();
+        moved.set(&key, Value::from(point));
+        let after = Value::from(moved);
+        self.set_gradient(id, &name, after.clone())?;
+        self.record(Step::Gradient(id, name, before, after));
+        Ok(true)
+    }
+
+    /// Set a graphic's gradient, and tell the card it was edited, as a
+    /// changed shape does.
+    fn set_gradient(&mut self, id: ObjId, name: &str, value: Value) -> Result<(), XtError> {
+        if self.world.get(id).is_none() {
+            return Ok(());
+        }
+        self.world.set_prop_value(id, name, value)?;
+        let card = self.world.card_with(id).or(self.world.current_card);
+        let moved = self.world.name_form(id, "long id");
+        if let (Some(card), Some(moved)) = (card, moved) {
+            let depth = self.frames.len();
+            self.send_message_args(card, "xtEdited", vec![Value::from(moved)], true)?;
+            self.run_in_stack(self.world.stack_of(card), depth);
+        }
+        Ok(())
+    }
+
     fn set_shape(&mut self, id: ObjId, shape: &Shape) -> Result<(), XtError> {
         if self.world.get(id).is_none() {
             return Ok(());
@@ -988,6 +1062,9 @@ impl Interpreter {
         if let EditEvent::Curve { control, index } = &event {
             return self.curve_point(control, *index);
         }
+        if let EditEvent::GradientPoint { control, key, x, y } = &event {
+            return self.move_gradient_point(control, key, (*x, *y));
+        }
         if let EditEvent::AddPoint { x, y } = &event {
             return self.add_point(card, (*x, *y));
         }
@@ -1055,6 +1132,7 @@ impl Interpreter {
             | EditEvent::Point { .. }
             | EditEvent::Curve { .. }
             | EditEvent::AddPoint { .. }
+            | EditEvent::GradientPoint { .. }
             | EditEvent::Create { .. } => false,
         };
         if chosen != before {

@@ -789,6 +789,13 @@ impl Engine {
                     x: num("x")?,
                     y: num("y")?,
                 },
+                // A gradient's handle (GRD-7).
+                "gradient" => xt_core::EditEvent::GradientPoint {
+                    control: field(&r, "control")?,
+                    key: field(&r, "key")?,
+                    x: num("x")?,
+                    y: num("y")?,
+                },
                 // Double-click on a point (GRC-11).
                 "curve" => xt_core::EditEvent::Curve {
                     control: field(&r, "control")?,

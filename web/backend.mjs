@@ -454,6 +454,10 @@ function describePart(part, originLeft, originTop) {
     const fill = gradientOf(props.fillgradient) ?? gradientOf(props.backgradient);
     const stroke = part.kind === "graphic" ? gradientOf(props.strokegradient) : null;
     if (fill || stroke) d.gradients = { fill, stroke, box: { left: r.left, top: r.top, width: r.width, height: r.height } };
+    // GRD-7: the handles of the gradient a graphic's editMode names.
+    const mode = String(props.editmode ?? "").toLowerCase();
+    const edited = part.kind === "graphic" && (mode === "fillgradient" ? "fill" : mode === "strokegradient" ? "stroke" : "");
+    if (edited && d.gradients?.[edited]) d.gradientEdit = edited;
   }
   // A widget written in LiveCode Builder can't run here: a 50% gray box
   // stands where it would be (OXT-13).
@@ -683,6 +687,7 @@ function buildCard(doc, card, parts, events, editing = false, creating = "", pai
   }
   const [sx, sy] = (card.scroll ?? "0,0").split(",").map(Number);
   pointHandles(cardEl, card.ref, parts, sx, sy, editing, events);
+  gradientHandles(cardEl, card.ref, parts, sx, sy, editing, events);
   pathHandles(cardEl, card.ref, parts, sx, sy, editing, events);
   for (const box of selectedBoxes(parts)) {
     const ants = doc.createElement("div");
@@ -1058,6 +1063,104 @@ function pointHandles(cardEl, cardRef, parts, sx, sy, editing, events) {
       });
       cardEl.append(handle);
     });
+  }
+}
+
+/**
+ * A gradient's from, to, and via points as numbers of the card, with the
+ * defaults the engine would give (GRD-2).
+ */
+export function gradientPoints(g, box) {
+  const point = (text, fallback) => {
+    const [x, y] = String(text ?? "").split(",").map(Number);
+    return Number.isFinite(x) && Number.isFinite(y) ? [x, y] : fallback;
+  };
+  const cx = box.left + box.width / 2;
+  const cy = box.top + box.height / 2;
+  return {
+    from: point(g.from, [cx, cy]),
+    to: point(g.to, [box.left + box.width * 0.875, cy]),
+    via: point(g.via, [cx, box.top + box.height * 0.875]),
+  };
+}
+
+/**
+ * Handles at a gradient's from, to, and via points while its graphic's
+ * editMode names it (GRD-7), whatever the tool, as OXT shows them: lines
+ * from `from` to the other two. While one is dragged the gradient follows
+ * it here; on release the engine sets the point, which undo takes back.
+ */
+function gradientHandles(cardEl, cardRef, parts, sx, sy, editing, events) {
+  const doc = cardEl.ownerDocument;
+  const NS = "http://www.w3.org/2000/svg";
+  const all = (list) => list.flatMap((d) => [...(d.gradientEdit ? [d] : []), ...all(d.children ?? [])]);
+  for (const d of all(parts)) {
+    const which = d.gradientEdit;
+    const points = gradientPoints(d.gradients[which], d.gradients.box);
+    const bars = doc.createElementNS(NS, "svg");
+    bars.setAttribute("class", "xt-handlebars xt-gradient-bars");
+    bars.setAttribute("aria-hidden", "true");
+    const line = (to) => {
+      const l = doc.createElementNS(NS, "line");
+      l.dataset.to = to;
+      bars.append(l);
+      return l;
+    };
+    const lines = { to: line("to"), via: line("via") };
+    const place = () => {
+      for (const [key, l] of Object.entries(lines)) {
+        l.setAttribute("x1", String(points.from[0] - sx));
+        l.setAttribute("y1", String(points.from[1] - sy));
+        l.setAttribute("x2", String(points[key][0] - sx));
+        l.setAttribute("y2", String(points[key][1] - sy));
+      }
+    };
+    place();
+    cardEl.append(bars);
+    for (const key of ["from", "to", "via"]) {
+      const [x, y] = points[key];
+      const handle = doc.createElement("div");
+      handle.className = `xt-point xt-gradient-point xt-gradient-${key}`;
+      handle.dataset.for = d.ref;
+      handle.dataset.key = key;
+      handle.title = key;
+      Object.assign(handle.style, { left: `${x - sx}px`, top: `${y - sy}px` });
+      handle.setAttribute("aria-hidden", "true");
+      handle.addEventListener("click", (e) => e.stopPropagation());
+      handle.addEventListener("pointerdown", (start) => {
+        if (start.button !== 0) return;
+        start.preventDefault();
+        start.stopPropagation();
+        handle.setPointerCapture(start.pointerId);
+        const z = zoomOf(handle);
+        let to = [x, y];
+        const onMove = (e) => {
+          to = [Math.round(x + (e.clientX - start.clientX) / z), Math.round(y + (e.clientY - start.clientY) / z)];
+          Object.assign(handle.style, { left: `${to[0] - sx}px`, top: `${to[1] - sy}px` });
+          points[key] = to;
+          place();
+          // The graphic drawn again with the gradient's point moved.
+          const el = cardEl.querySelector(`[data-ref="${CSS.escape(d.ref)}"]`);
+          if (!el) return;
+          const gradient = { ...d.gradients[which], [key]: `${to[0]},${to[1]}` };
+          const shown = build(doc, { ...d, gradients: { ...d.gradients, [which]: gradient } }, events);
+          if (editing && !d.browse) shown.inert = true;
+          el.replaceWith(shown);
+        };
+        const onUp = (e) => {
+          handle.removeEventListener("pointermove", onMove);
+          handle.removeEventListener("pointerup", onUp);
+          handle.removeEventListener("pointercancel", onUp);
+          if (e.type === "pointerup" && (to[0] !== x || to[1] !== y)) {
+            events.edit("gradient", cardRef, { control: d.ref, key, x: to[0], y: to[1] });
+          }
+        };
+        handle.addEventListener("pointermove", onMove);
+        handle.addEventListener("pointerup", onUp);
+        handle.addEventListener("pointercancel", onUp);
+      });
+      cardEl.append(handle);
+    }
   }
 }
 
@@ -3997,15 +4100,7 @@ export function gradientPixels(g, box) {
   const width = Math.max(1, Math.round(box.width));
   const height = Math.max(1, Math.round(box.height));
   const data = new Uint8ClampedArray(width * height * 4);
-  const point = (text, fallback) => {
-    const [x, y] = String(text ?? "").split(",").map(Number);
-    return Number.isFinite(x) && Number.isFinite(y) ? [x, y] : fallback;
-  };
-  const cx = box.left + box.width / 2;
-  const cy = box.top + box.height / 2;
-  const [fx, fy] = point(g.from, [cx, cy]);
-  const [tx, ty] = point(g.to, [box.left + box.width * 0.875, cy]);
-  const [vx, vy] = point(g.via, [cx, box.top + box.height * 0.875]);
+  const { from: [fx, fy], to: [tx, ty], via: [vx, vy] } = gradientPoints(g, box);
   // The axes as columns of a matrix, and its inverse, which takes a point
   // of the card into the gradient's axes.
   const [ax, ay, bx, by] = [tx - fx, ty - fy, vx - fx, vy - fy];
