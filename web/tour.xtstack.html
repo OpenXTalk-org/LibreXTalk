@@ -263,8 +263,8 @@ end lookSystem
     <xt-field id="5" name="Intro" locktext="true" rect="16,16,484,206" textsize="15">
       <p><b><font size="22" style="font-size:22px">Welcome to libreXTalk</font></b></p>
       <p>An xTalk engine in Rust, running here as WebAssembly. Use Next, the arrow keys, the menus, or a link:</p>
-      <p>New: <a href="Lists and dictionaries">Lists and dictionaries</a>, <a href="Painting">Painting</a> with mirrors, <a href="Tables">Tables</a> with cells to edit, <a href="Buttons">Buttons</a> as HyperCard drew them, and <a href="Windows">Windows</a> that zoom and scale</p>
-      <p><a href="Pictures">Pictures</a> and icons, <a href="Editing">Editing</a> with the mouse, and <a href="Paths">Paths</a> with curves</p>
+      <p>New: <a href="Effects">Effects</a> such as shadows and glows, <a href="Gradients">Gradients</a> with handles and a ramp editor, <a href="Lists and dictionaries">Lists and dictionaries</a>, <a href="Painting">Painting</a> with mirrors, <a href="Tables">Tables</a> with cells to edit, and <a href="Buttons">Buttons</a> as HyperCard drew them</p>
+      <p><a href="Windows">Windows</a> that zoom and scale, <a href="Pictures">Pictures</a> and icons, <a href="Editing">Editing</a> with the mouse, and <a href="Paths">Paths</a> with curves</p>
       <p><a href="Parts">Parts</a> written in xTalk</p>
       <p><a href="Colors">Colors</a> in every form</p>
       <p><a href="Styled text">Styled text</a>, <a href="Music">Music</a>, and <a href="Motion">Motion</a></p>
@@ -666,6 +666,173 @@ end mouseUp
     <xt-button id="157" name="Points as path" rect="376,122,484,146"></xt-button>
     <xt-button id="158" name="Make it a path" rect="376,150,484,174"></xt-button>
     <xt-field id="154" name="Path" locktext="true" vscrollbar="true" textsize="12" rect="16,182,484,250"></xt-field>
+  </xt-card>
+  <xt-card id="230" xt-background="1" name="Effects">
+    <script type="text/x-xtalk">
+-- Each effect is an array of settings, as in OpenXTalk. Setting one key
+-- turns the effect on with OpenXTalk's settings for the rest; empty takes
+-- it away. Effects start off each time the card opens.
+on openCard
+  clearEffects the long id of graphic "Shape"
+  clearEffects the long id of button "Sample"
+  put "Click an effect to add it to both; click it again to take it away." into field "Settings"
+  pass openCard
+end openCard
+
+command clearEffects pObj
+  set the dropShadow of pObj to empty
+  set the innerShadow of pObj to empty
+  set the outerGlow of pObj to empty
+  set the innerGlow of pObj to empty
+  set the colorOverlay of pObj to empty
+end clearEffects
+
+on mouseUp
+  switch the short name of the target
+    case "Drop shadow"
+      if the dropShadow["color"] of graphic "Shape" is empty then
+        set the dropShadow["distance"] of graphic "Shape" to 8
+        set the dropShadow["distance"] of button "Sample" to 8
+      else
+        set the dropShadow of graphic "Shape" to empty
+        set the dropShadow of button "Sample" to empty
+      end if
+      showSettings the dropShadow of graphic "Shape"
+      break
+    case "Inner shadow"
+      if the innerShadow["color"] of graphic "Shape" is empty then
+        set the innerShadow["size"] of graphic "Shape" to 8
+        set the innerShadow["size"] of button "Sample" to 8
+      else
+        set the innerShadow of graphic "Shape" to empty
+        set the innerShadow of button "Sample" to empty
+      end if
+      showSettings the innerShadow of graphic "Shape"
+      break
+    case "Outer glow"
+      if the outerGlow["color"] of graphic "Shape" is empty then
+        set the outerGlow["color"] of graphic "Shape" to "255,200,0"
+        set the outerGlow["size"] of graphic "Shape" to 14
+        set the outerGlow["color"] of button "Sample" to "255,200,0"
+        set the outerGlow["size"] of button "Sample" to 14
+      else
+        set the outerGlow of graphic "Shape" to empty
+        set the outerGlow of button "Sample" to empty
+      end if
+      showSettings the outerGlow of graphic "Shape"
+      break
+    case "Inner glow"
+      if the innerGlow["color"] of graphic "Shape" is empty then
+        set the innerGlow["color"] of graphic "Shape" to "255,255,255"
+        set the innerGlow["size"] of graphic "Shape" to 12
+        set the innerGlow["color"] of button "Sample" to "255,255,255"
+        set the innerGlow["size"] of button "Sample" to 12
+      else
+        set the innerGlow of graphic "Shape" to empty
+        set the innerGlow of button "Sample" to empty
+      end if
+      showSettings the innerGlow of graphic "Shape"
+      break
+    case "Color overlay"
+      if the colorOverlay["color"] of graphic "Shape" is empty then
+        set the colorOverlay["color"] of graphic "Shape" to "220,60,60"
+        set the colorOverlay["opacity"] of graphic "Shape" to 128
+        set the colorOverlay["color"] of button "Sample" to "220,60,60"
+        set the colorOverlay["opacity"] of button "Sample" to 128
+      else
+        set the colorOverlay of graphic "Shape" to empty
+        set the colorOverlay of button "Sample" to empty
+      end if
+      showSettings the colorOverlay of graphic "Shape"
+      break
+    default
+      pass mouseUp
+  end switch
+end mouseUp
+
+-- An effect's settings, one a line, or a note that it is off.
+command showSettings pEffect
+  if the keys of pEffect is empty then
+    put "(off)" into field "Settings"
+    exit showSettings
+  end if
+  combine pEffect using return and ": "
+  sort lines of pEffect
+  put pEffect into field "Settings"
+end showSettings
+</script>
+    <xt-field id="231" name="About effects" locktext="true" rect="16,8,484,46">
+      <p>Shadows, glows, and overlays on any object, as OpenXTalk keeps them: each effect is an array of settings.</p>
+    </xt-field>
+    <xt-graphic id="232" name="Shape" backcolor="#2f6fde" opaque="true" xt-style="roundRect" rect="40,70,170,160"></xt-graphic>
+    <xt-button id="233" name="Sample" label="A button" rect="40,190,170,222"></xt-button>
+    <xt-button id="234" name="Drop shadow" rect="200,58,320,82"></xt-button>
+    <xt-button id="235" name="Inner shadow" rect="200,88,320,112"></xt-button>
+    <xt-button id="236" name="Outer glow" rect="200,118,320,142"></xt-button>
+    <xt-button id="237" name="Inner glow" rect="200,148,320,172"></xt-button>
+    <xt-button id="238" name="Color overlay" rect="200,178,320,202"></xt-button>
+    <xt-field id="239" name="Settings" locktext="true" vscrollbar="true" textsize="11" rect="332,58,484,250"></xt-field>
+  </xt-card>
+  <xt-card id="240" xt-background="1" name="Gradients">
+    <script type="text/x-xtalk">
+-- A graphic's fillGradient is an array: its type, its ramp of colors, and
+-- the points it runs between. While its editMode is fillGradient, the
+-- points have handles to drag. The ramp editor below is OpenXTalk's
+-- Gradient Ramp Editor widget: it says when its stops change.
+on openCard
+  set the gradientStops of widget "Ramp" to "0,47,111,222,255" & return & "0.5,245,184,46,255" & return & "1,220,60,60,255"
+  set the fillGradient of graphic "Fill" to empty
+  set the fillGradient["type"] of graphic "Fill" to "linear"
+  set the fillGradient["ramp"] of graphic "Fill" to the gradientStops of widget "Ramp"
+  set the editMode of graphic "Fill" to "fillGradient"
+  pass openCard
+end openCard
+
+-- The ramp editor's stops are written as a ramp is, so they go straight on.
+on gradientStopsChanged
+  set the fillGradient["ramp"] of graphic "Fill" to the gradientStops of the target
+end gradientStopsChanged
+
+on mouseUp
+  put the short name of the target into tName
+  if tName is among the items of "linear,radial,conical,diamond,spiral,xy" then
+    set the fillGradient["type"] of graphic "Fill" to tName
+  else if tName is "Mirror" then
+    -- Three repeats, every other one turned around.
+    if the fillGradient["mirror"] of graphic "Fill" then
+      set the fillGradient["mirror"] of graphic "Fill" to false
+      set the fillGradient["repeat"] of graphic "Fill" to 1
+    else
+      set the fillGradient["mirror"] of graphic "Fill" to true
+      set the fillGradient["repeat"] of graphic "Fill" to 3
+    end if
+  else if tName is "Handles" then
+    if the editMode of graphic "Fill" is "fillGradient" then
+      set the editMode of graphic "Fill" to "none"
+    else
+      set the editMode of graphic "Fill" to "fillGradient"
+    end if
+  else
+    pass mouseUp
+  end if
+end mouseUp
+</script>
+    <xt-field id="241" name="About gradients" locktext="true" rect="16,8,484,46">
+      <p>Drag the handles to move the gradient. Click the ramp to add a color, drag a stop to move it, or drag it down to take it away.</p>
+    </xt-field>
+    <xt-graphic id="242" name="Fill" opaque="true" forecolor="#555555" rect="16,56,316,186"></xt-graphic>
+    <xt-part id="243" xt-part="gradientRampEditor" name="Ramp" rect="16,196,316,248"></xt-part>
+    <xt-button id="244" name="linear" label="Linear" rect="332,56,404,80"></xt-button>
+    <xt-button id="245" name="radial" label="Radial" rect="412,56,484,80"></xt-button>
+    <xt-button id="246" name="conical" label="Conical" rect="332,86,404,110"></xt-button>
+    <xt-button id="247" name="diamond" label="Diamond" rect="412,86,484,110"></xt-button>
+    <xt-button id="248" name="spiral" label="Spiral" rect="332,116,404,140"></xt-button>
+    <xt-button id="249" name="xy" label="XY" rect="412,116,484,140"></xt-button>
+    <xt-button id="250" name="Mirror" rect="332,150,484,174"></xt-button>
+    <xt-button id="251" name="Handles" label="Handles on or off" rect="332,180,484,204"></xt-button>
+    <xt-field id="252" name="Swatches" locktext="true" textsize="11" rect="332,210,484,250">
+      <p>The Tools palette's GRAD swatches fill graphics too.</p>
+    </xt-field>
   </xt-card>
   <xt-card id="160" xt-background="1" name="Buttons">
     <script type="text/x-xtalk">

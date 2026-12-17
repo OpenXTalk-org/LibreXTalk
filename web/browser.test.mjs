@@ -3854,3 +3854,34 @@ put ready
   await page.waitFor(layered("Box"), { what: "the selected graphic filled with the gradient" });
   await page.waitFor(layered("sw color gfill"), { what: "the GRADIENT swatch showing it" });
 });
+
+test("the Tour's Effects and Gradients cards draw and answer clicks", { skip }, async () => {
+  // The Welcome card's link goes to the first, Next to the second; their
+  // buttons add an effect, and change a gradient's type.
+  const file = join(dir, "tour-cards.html");
+  writeFileSync(file, pageHtml);
+  const page = await browser.open(pathToFileURL(file).href);
+  await page.waitFor(`document.querySelector(".xt-top .xt-title")?.textContent === "Tour"`, { what: "the Tour to open", timeout: 10000 });
+  const shot = async (name) => {
+    if (!process.env.XT_SHOT) return;
+    const { data } = await page.send("Page.captureScreenshot", { format: "png" });
+    writeFileSync(`${process.env.XT_SHOT}-${name}.png`, Buffer.from(data, "base64"));
+  };
+  const settle = () => new Promise((r) => setTimeout(r, 800));
+  await page.click(`.xt-top [data-link="Effects"]`);
+  await page.waitFor(`!!document.querySelector('[data-name="Drop shadow"]')`, { what: "the Effects card" });
+  await settle();
+  await page.click('[data-name="Drop shadow"]');
+  await page.click('[data-name="Outer glow"]');
+  await page.waitFor(`/color: 255,200,0/.test(document.querySelector('[data-name="Settings"]').value ?? document.querySelector('[data-name="Settings"]').textContent)`, { what: "the glow's settings" });
+  await page.waitFor(`!!document.querySelector('#xt-effects filter')`, { what: "the effects drawn" });
+  await shot("effects");
+  await page.click('[data-name="Next"]');
+  await page.waitFor(`document.querySelectorAll('.xt-ramp-stop').length === 3 && !!document.querySelector('.xt-gradient-from')`, { what: "the Gradients card, its stops and handles" });
+  await settle();
+  const fill = `document.querySelector('[data-name="Fill"]').style.backgroundImage`;
+  const before = await page.eval(fill);
+  await page.click('[data-name="radial"]');
+  await page.waitFor(`${fill} !== ${JSON.stringify(before)}`, { what: "the gradient redrawn" });
+  await shot("gradients");
+});
