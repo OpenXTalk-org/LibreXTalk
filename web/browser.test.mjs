@@ -1597,6 +1597,23 @@ put "set up"`);
   assert.equal(await page.eval(`document.querySelectorAll(".xt-script-layer[data-for='" + ${field}.dataset.ref + "']").length`), 1);
 });
 
+test("a script field's quotes stay plain", { skip }, async () => {
+  // IDE-17: curly quotes typed into a script become plain ones; a field
+  // that doesn't color scripts keeps them.
+  const page = await pageWith(`create button "Go"
+set the script of button "Go" to "on mouseUp" & return & "end mouseUp"
+create field "Notes"
+edit the script of button "Go"
+put "set up"`);
+  await waitForMessage(page, "set up");
+  await page.waitFor(`!!document.querySelector('[data-name="Script"]')`, { what: "the Script Editor" });
+  await page.click('[data-name="Script"]');
+  await page.type("put \u201Chi\u201D \u2018x\u2019");
+  await page.waitFor(`document.querySelector('[data-name="Script"]').value.includes('put "hi" \\'x\\'')`, { what: "plain quotes" });
+  assert.equal(await page.eval(`document.querySelector('[data-name="Script"]').spellcheck`), false);
+  assert.equal(await page.eval(`document.querySelector('[data-name="Notes"]').spellcheck`), true);
+});
+
 test("a scriptTextSize typed in the Message Box reaches every colored field", { skip }, async () => {
   // IDE-7, IDE-8: as a person does it, with the Message Box's own field
   // focused while it changes.
