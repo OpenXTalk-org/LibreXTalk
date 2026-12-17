@@ -2359,7 +2359,7 @@ fn an_imported_stack_leaves_out_values_it_cant_keep() {
     let mut tree = interp.export_stack("stack id 1").unwrap();
     tree.children[0]
         .props
-        .push(("backcolor".into(), Value::from("Aquamarine3")));
+        .push(("backcolor".into(), Value::from("Aquamarine9")));
     tree.imported = true;
     tree.id = 70;
     let reference = interp.import_stack(&tree).unwrap();
@@ -2373,7 +2373,7 @@ fn an_imported_stack_leaves_out_values_it_cant_keep() {
         .import_stack(&tree)
         .unwrap_err()
         .message
-        .contains("Aquamarine3"));
+        .contains("Aquamarine9"));
 }
 
 #[test]

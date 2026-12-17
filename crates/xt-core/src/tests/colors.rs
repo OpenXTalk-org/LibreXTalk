@@ -123,6 +123,24 @@ fn the_color_names_lists_the_known_names() {
     assert_eq!(out, vec!["aliceblue", "true"]);
 }
 
+#[test]
+fn the_numbered_x11_shades_and_grays_are_known() {
+    // CLR-3: every name in X11's rgb.txt, as MetaCard's IDE uses them
+    // (`lightblue3`, `yellow2`), and the grays with X11's own values.
+    let out =
+        run("set the backColor of this card to \"LightBlue3\"\nput the backColor of this card");
+    assert_eq!(out, vec!["LightBlue3"]);
+    let c = |n: &str| crate::color::named(n);
+    let rgb = |r, g, b| Some(crate::color::Color::rgb8(r, g, b));
+    assert_eq!(c("LightBlue3"), rgb(154, 192, 205));
+    assert_eq!(c("yellow2"), rgb(238, 238, 0));
+    assert_eq!(c("Pale Violet Red 1"), rgb(255, 130, 171));
+    assert_eq!(c("gray50"), rgb(127, 127, 127));
+    assert_eq!(c("grey90"), rgb(229, 229, 229));
+    assert_eq!(c("gray101"), None);
+    assert_eq!(c("gray050"), None);
+}
+
 // ----- color inheritance and the effective colors (THM-1, THM-4) ---------------
 
 #[test]
