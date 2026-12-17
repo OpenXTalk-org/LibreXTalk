@@ -321,7 +321,7 @@ end messageBoxRunScript
 on messageBoxRun pLines
   if pLines is empty then exit messageBoxRun
   repeat for each line tStack in the openStacks
-    if tStack is not "Message Box" and the mode of stack tStack is not "palette" then
+    if tStack is not "Message Box" and the mode of stack tStack is not 4 then
       set the defaultStack to tStack
       exit repeat
     end if

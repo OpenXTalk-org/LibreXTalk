@@ -37,7 +37,7 @@ put the mode of stack "Sizes" && the short name of this stack
 ```
 
 ```output
-option Main
+9 Main
 ```
 
 ## Related

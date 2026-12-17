@@ -33,7 +33,7 @@ put the mode of stack "Tool"
 ```
 
 ```output
-palette
+4
 ```
 
 ## Related

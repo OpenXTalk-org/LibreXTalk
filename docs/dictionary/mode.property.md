@@ -5,13 +5,13 @@ layer: object model
 status: built
 synonyms:
 rules: WIN-2
-compat: HyperCard, LiveCode
+compat: MetaCard, LiveCode, OXT
 platforms: all
 ---
 
 # mode
 
-How the stack's window behaves: toplevel, modeless, palette, or modal. Applies to: stacks. Read-only.
+How the stack's window behaves, as OpenXTalk's number: 0 closed but still in memory, 1 an editable window, 2 a window whose `cantModify` is true, 3 modeless, 4 palette, 5 modal, 6 sheet, 7 pulldown menu, 8 popup menu, 9 option menu (WIN-2). Applies to: stacks. Read-only.
 
 ## Syntax
 
@@ -26,7 +26,7 @@ put the mode of this stack
 ```
 
 ```output
-toplevel
+1
 ```
 
 ## Related

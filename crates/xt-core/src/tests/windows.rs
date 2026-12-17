@@ -278,13 +278,15 @@ put the mode of stack "Main"
 "#;
     assert_eq!(
         run(script),
+        // OpenXTalk's numbers (WIN-2): 4 palette, 5 modal, 3 modeless,
+        // 1 an editable window.
         vec![
-            "palette",
+            "4",
             // A palette in front isn't the topStack (WIN-19).
             "stack \"Main\"",
-            "modal",
-            "modeless",
-            "toplevel"
+            "5",
+            "3",
+            "1"
         ]
     );
     assert!(run_err("set the mode of this stack to \"modal\"")
@@ -659,10 +661,7 @@ put the short name of the topStack",
         )
         .unwrap();
     // The palette in front doesn't take the topStack's place (WIN-19).
-    assert_eq!(
-        host.0.out,
-        vec!["hello", "42", "Work palette", "Work palette!", "Work"]
-    );
+    assert_eq!(host.0.out, vec!["hello", "42", "Work 4", "Work 4!", "Work"]);
     let results = |interp: &mut Interpreter, host: &mut Windowed| {
         interp
             .run_source(
@@ -1052,7 +1051,7 @@ put (\"Dictionary\" is among the lines of the openStacks) && the number of brows
     assert_eq!(
         out[out.len() - 4..],
         [
-            "Dictionary toplevel true",
+            "Dictionary 2 true",
             "dictionary.html true",
             "0,0,600,400",
             "true 1"
@@ -1381,7 +1380,7 @@ fn closing_the_modal_window_lets_the_opener_go_on() {
     assert_eq!(interp.run(&mut host).unwrap(), Status::Waiting);
     interp.close_stack("stack id 2").unwrap();
     assert_eq!(interp.run(&mut host).unwrap(), Status::Finished);
-    assert_eq!(host.0.out, vec!["after modal"]);
+    assert_eq!(host.0.out, vec!["after 0"]);
 }
 
 #[test]
@@ -2993,7 +2992,7 @@ fn a_menu_buttons_stack_opens_as_its_menu_and_reports_the_choice() {
     assert_eq!(m.shown(), ["picked Round Brush"]);
     assert_eq!(
         m.script("put the mode of stack \"Brushes\" && (\"Brushes\" is among the lines of the openStacks) && the short name of the topStack"),
-        ["toplevel false Main"]
+        ["0 false Main"]
     );
     // An item's own script runs first, in the stack being worked on.
     m.send(&brush, "xtOpenStackMenu");
@@ -3086,7 +3085,7 @@ fn a_menu_torn_off_is_a_palette_that_still_reports_to_its_button() {
     }
     assert_eq!(
         m.script("put the mode of stack \"Brushes\" && the short name of the topStack"),
-        ["palette Main"]
+        ["4 Main"]
     );
 }
 

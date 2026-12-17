@@ -33,7 +33,7 @@ put the mode of stack "Tool"
 ```
 
 ```output
-modal
+5
 ```
 
 ## Related
