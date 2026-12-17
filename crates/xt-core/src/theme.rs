@@ -188,7 +188,7 @@ mod tests {
             ("text", true) => Some("not a color".into()),
             _ => None,
         });
-        assert_eq!(look.color(Role::Window, false), "#FFFFF0");
+        assert_eq!(look.color(Role::Window, false), "#FFFFEE");
         assert_eq!(
             look.color(Role::Window, true),
             default_color(Role::Window, true)

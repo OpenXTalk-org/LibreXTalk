@@ -57,7 +57,7 @@ Every color property (`foreColor`, `backColor`, `hiliteColor`, `borderColor`, an
 | Form | Example | Meaning |
 |---|---|---|
 | Hexadecimal | `#FF0000` | red, green, blue, two hex digits each (as `answer color` returns today). Proposed also: `#RGB` and `#RRGGBBAA` with alpha; check what LiveCode accepts |
-| Color name | `red`, `LightSteelBlue`, `gray50` | the MetaCard color names, originally from the X11 color list; case-insensitive, and (proposed) spaces ignored, so `light steel blue` works too |
+| Color name | `red`, `LightSteelBlue`, `lightblue3`, `gray50` | every name OpenXTalk knows, with its values as observed in OXT-Beyond (CLR-3, 2026-12-17): MetaCard's early-1990s values, which differ from today's X11 `rgb.txt` for many names (`brown` is 152,5,23; `gray50` is 128); then X11's or CSS's for names OpenXTalk lacks (`rebeccapurple`); case and spaces ignored, so `light steel blue` works too |
 | Triplet | `255,0,0` | red, green, blue as whole numbers 0 to 255 |
 | RGBA | `255,0,0,128` | the same plus alpha (opacity), 0 to 255 |
 | Floating point (as in LCB) | `1.0,0,0,0.5` | red, green, blue, and alpha from 0.0 to 1.0: here full red, half transparent over whatever is underneath |
