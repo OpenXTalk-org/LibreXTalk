@@ -1694,3 +1694,69 @@ put the url of browser \"Page\" of stack \"Dictionary\""
     let page = "dictionary.html#word=mouseLoc";
     assert_eq!(out, [page, page]);
 }
+
+#[test]
+fn a_gradient_s_handles_move_its_points_while_its_edit_mode_names_it() {
+    // GRD-7, as OXT's editMode fillGradient and strokeGradient do.
+    let mut host = Capture::default();
+    let mut interp = Interpreter::new();
+    let setup = r#"
+create graphic "G"
+set the rect of graphic "G" to 0,0,100,100
+set the fillGradient["type"] of graphic "G" to "radial"
+"#;
+    interp.run_source(setup, &mut host).unwrap();
+    let handle = |key: &str, x, y| EditEvent::GradientPoint {
+        control: "graphic id 3 of stack id 1".to_string(),
+        key: key.to_string(),
+        x,
+        y,
+    };
+    let said = |interp: &mut Interpreter, host: &mut Capture, src: &str| {
+        host.out.clear();
+        interp.run_source(src, host).unwrap();
+        host.out.join(" | ")
+    };
+    let pull = |interp: &mut Interpreter, host: &mut Capture, event| {
+        let hit = interp.edit_event(CARD_REF, event, false).unwrap();
+        interp.run_to_end(host).unwrap();
+        hit
+    };
+    let show = "put the fillGradient[\"to\"] of graphic \"G\"";
+    // Not while its editMode is none, nor for the other gradient.
+    assert!(!pull(&mut interp, &mut host, handle("to", 30.0, 60.0)));
+    said(
+        &mut interp,
+        &mut host,
+        "set the editMode of graphic \"G\" to \"strokeGradient\"",
+    );
+    assert!(!pull(&mut interp, &mut host, handle("to", 30.0, 60.0)));
+    said(
+        &mut interp,
+        &mut host,
+        "set the editMode of graphic \"G\" to \"fillGradient\"",
+    );
+    assert!(pull(&mut interp, &mut host, handle("to", 30.4, 60.0)));
+    assert_eq!(said(&mut interp, &mut host, show), "30,60");
+    assert!(
+        !pull(&mut interp, &mut host, handle("to", 30.0, 60.0)),
+        "already there"
+    );
+    assert!(!pull(&mut interp, &mut host, handle("ramp", 1.0, 1.0)));
+    assert_eq!(
+        said(&mut interp, &mut host, &format!("undo\n{show}")),
+        "88,50"
+    );
+    assert_eq!(
+        said(&mut interp, &mut host, &format!("redo\n{show}")),
+        "30,60"
+    );
+    assert_eq!(
+        said(
+            &mut interp,
+            &mut host,
+            "put the fillGradient[\"type\"] of graphic \"G\""
+        ),
+        "radial"
+    );
+}

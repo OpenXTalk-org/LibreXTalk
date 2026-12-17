@@ -3767,3 +3767,34 @@ put "set up"`);
     return [...g.getImageData(Math.round((r.left + 50) * scale), Math.round((r.top + 30) * scale), 1, 1).data.slice(0, 3)].join();
   })`), "0,255,0");
 });
+
+test("a gradient's handles drag its from, to and via points", { skip }, async () => {
+  // GRD-7: shown while the graphic's editMode is fillGradient, from the
+  // gradient's points; a drag moves the point, and undo takes it back.
+  const page = await pageWith(`
+create graphic "G"
+set the rect of graphic "G" to 20,20,120,120
+set the fillGradient["type"] of graphic "G" to "radial"
+set the editMode of graphic "G" to "fillGradient"
+create button "Show"
+set the rect of button "Show" to "200,20,300,50"
+set the script of button "Show" to "on mouseUp; put the fillGradient[" & quote & "to" & quote & "] of graphic 1; end mouseUp"
+create button "Undo"
+set the rect of button "Undo" to "200,60,300,90"
+set the script of button "Undo" to "on mouseUp; undo; end mouseUp"
+put ready
+`);
+  await waitForMessage(page, "ready");
+  await page.waitFor(`document.querySelectorAll(".xt-gradient-point").length === 3`, { what: "three handles" });
+  const at = (key) => page.eval(`(() => { const s = document.querySelector('.xt-gradient-${key}').style; return s.left + "," + s.top; })()`);
+  assert.equal(await at("from"), "70px,70px");
+  assert.equal(await at("to"), "108px,70px");
+  assert.equal(await at("via"), "70px,108px");
+  await page.drag(".xt-gradient-to", -20, 15);
+  await page.click({ selector: ".xt-button", text: "Show" });
+  await waitForMessage(page, "88,85");
+  await page.waitFor(`document.querySelector('.xt-gradient-to').style.left === "88px"`, { what: "the handle where it was dropped" });
+  await page.click({ selector: ".xt-button", text: "Undo" });
+  await page.click({ selector: ".xt-button", text: "Show" });
+  await waitForMessage(page, "108,70");
+});
