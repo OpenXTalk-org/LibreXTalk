@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { XtEngine } from "../crates/xt-wasm/js/xt.mjs";
-import { tabStops, tabColumns, describe as describeView, describeWindows, findShortcut, menuTree, parseDecorations, parseRect, cssColor, parsePoints, parsePathHandles, shapePath, runCss, resizedRect, stretchPoints, nearLine } from "./backend.mjs";
+import { tabStops, tabColumns, describe as describeView, describeWindows, findShortcut, menuTree, parseDecorations, parseRect, cssColor, parsePoints, parsePathHandles, shapePath, runCss, resizedRect, stretchPoints, nearLine, effectsFilter } from "./backend.mjs";
 import { fontStack } from "./fonts.mjs";
 
 const wasmBytes = await readFile(
@@ -1018,4 +1018,26 @@ create dataSheet "D"
   const sheet = parts.find((p) => p.name === "D");
   assert.equal(sheet.rows.editable, true);
   assert.deepEqual(sheet.list.map((l) => l.text), [""]);
+});
+
+test("a part's effects become one SVG filter, layered and placed as OXT draws them", () => {
+  // FX-4.
+  assert.equal(effectsFilter({}, { width: 10, height: 10 }), null);
+  const fx = effectsFilter(
+    {
+      dropshadow: { color: "255,0,0", opacity: "255", size: "0", distance: "10", angle: "90", knockout: "false" },
+      coloroverlay: { color: "0,255,0", opacity: "128", blendmode: "multiply" },
+      innerglow: { size: "4", spread: "255" },
+    },
+    { width: 100, height: 50 },
+  );
+  const steps = (tag) => fx.steps.filter(([t]) => t === tag).map(([, a]) => a);
+  assert.deepEqual(steps("feOffset").map((a) => [a.dx, a.dy]), [["0", "10"]], "90 degrees is straight down");
+  assert.ok(!steps("feComposite").some((a) => a.in === "drop" && a.operator === "out"), "knockout false keeps it under");
+  assert.ok(steps("feFlood").some((a) => a["flood-color"] === "rgb(0,255,0)" && a["flood-opacity"] === String(128 / 255)));
+  assert.ok(steps("feBlend").some((a) => a.mode === "multiply"));
+  assert.ok(steps("feComponentTransfer").some((a) => a.children?.[0]?.[1]?.slope === "255"), "a full spread is solid");
+  const merged = steps("feMerge")[0].children.map(([, a]) => a.in);
+  assert.deepEqual(merged, ["drop", "glow-on"], "the shadow under, the part with its overlay and glow over");
+  assert.ok(fx.x < 0 && fx.height > 1, "room for the shadow");
 });

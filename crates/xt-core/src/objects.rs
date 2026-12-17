@@ -3695,6 +3695,19 @@ impl World {
         if let Some(decl) = self.declared(id, &key) {
             check_type(&decl, &value)?;
         }
+        // FX-2, FX-3: an effect keeps all its settings, its color as numbers.
+        if crate::graphic_effects::is_effect(&key)
+            && (is_control(kind) || kind == ObjKind::Background)
+        {
+            let settled = crate::graphic_effects::settle(&key, &value)?;
+            if let Some(obj) = self.get_mut(id) {
+                match settled {
+                    Some(v) => obj.props.insert(key, v),
+                    None => obj.props.remove(&key),
+                };
+            }
+            return Ok(());
+        }
         if is_picture(kind, &key) && value.is_data() {
             return self.set_picture(id, &key, value);
         }

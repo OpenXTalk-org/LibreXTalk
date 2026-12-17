@@ -3646,3 +3646,60 @@ send "edit" to this card in 700 milliseconds`);
   await page.eval(`document.getElementById("typing").blur()`);
   await page.waitFor(`window.edits.at(-1) === true`, { what: "the Edit menu for objects again" });
 });
+
+test("graphic effects draw around and over a part's own pixels", { skip }, async () => {
+  // FX-4: a drop shadow at angle 0 lies to the right (OXT-Beyond,
+  // 2026-12-17); a color overlay covers the part; a glow follows an oval's
+  // outline, so the box's corner stays clear.
+  const page = await pageWith(`create graphic "Shadowed"
+set the rect of it to 40,40,80,80
+set the backColor of it to "0,0,255"
+set the dropShadow["color"] of it to "255,0,0"
+set the dropShadow["size"] of it to 0
+set the dropShadow["distance"] of it to 20
+set the dropShadow["angle"] of it to 0
+set the dropShadow["opacity"] of it to 255
+create graphic "Covered"
+set the rect of it to 140,40,180,80
+set the backColor of it to "0,0,255"
+set the colorOverlay["color"] of it to "0,255,0"
+set the colorOverlay["opacity"] of it to 255
+create graphic "Glowing"
+set the style of it to "oval"
+set the rect of it to 240,40,300,100
+set the backColor of it to "0,0,255"
+set the outerGlow["color"] of it to "255,0,0"
+set the outerGlow["size"] of it to 4
+set the outerGlow["spread"] of it to 255
+set the outerGlow["opacity"] of it to 255
+hide message box
+put "set up"`);
+  await waitForMessage(page, "set up");
+  assert.match(await page.eval(`getComputedStyle(document.querySelector('[data-name="Shadowed"]')).filter`), /url\(/);
+  const { data } = await page.send("Page.captureScreenshot", { format: "png" });
+  if (process.env.XT_SHOT) writeFileSync(`${process.env.XT_SHOT}-effects.png`, Buffer.from(data, "base64"));
+  // The page decodes its own screenshot, and reads a pixel at a point
+  // relative to a part's box.
+  await page.eval(`window.shot = new Promise((done) => {
+    const img = new Image();
+    img.onload = () => {
+      const c = document.createElement("canvas");
+      c.width = img.width; c.height = img.height;
+      c.getContext("2d").drawImage(img, 0, 0);
+      done(c.getContext("2d"));
+    };
+    img.src = "data:image/png;base64,${data}";
+  }); true`);
+  const pixel = (name, dx, dy) =>
+    page.eval(`window.shot.then((g) => {
+      const r = document.querySelector('[data-name="${name}"]').getBoundingClientRect();
+      const scale = g.canvas.width / innerWidth;
+      return [...g.getImageData(Math.round((r.left + ${dx}) * scale), Math.round((r.top + ${dy}) * scale), 1, 1).data.slice(0, 3)].join();
+    })`);
+  assert.equal(await pixel("Shadowed", 20, 20), "0,0,255", "the part itself");
+  assert.equal(await pixel("Shadowed", 50, 20), "255,0,0", "its shadow, to the right");
+  assert.notEqual(await pixel("Shadowed", 20, 50), "255,0,0", "nothing below");
+  assert.equal(await pixel("Covered", 20, 20), "0,255,0", "the overlay");
+  assert.equal(await pixel("Glowing", 30, -3), "255,0,0", "the glow above the oval");
+  assert.notEqual(await pixel("Glowing", 1, 1), "255,0,0", "not in the box's corner");
+});

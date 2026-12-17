@@ -507,3 +507,49 @@ put line 4 of the text of button \"View\" of stack \"Script Editor\"");
         ]
     );
 }
+
+// ----- graphic effects (FX-1 to FX-3) -----------------------------------------
+
+#[test]
+fn an_effect_gets_every_setting_and_its_color_as_numbers() {
+    // Observed in OXT-Beyond 2026-12-17: one key brings OXT's defaults, the
+    // color reads back as numbers, a number out of range is brought in,
+    // and empty takes the effect away.
+    let script = r##"
+create button "B"
+set the dropShadow["color"] of button "B" to "red"
+put the dropShadow["color"] of button "B"
+put the dropShadow["angle"] of button "B" & "," & the dropShadow["distance"] of button "B" & "," & the dropShadow["knockout"] of button "B"
+put the number of lines of the keys of the dropShadow of button "B"
+set the innerGlow["Opacity"] of button "B" to 999
+put the innerGlow["opacity"] of button "B" & "," & the innerGlow["source"] of button "B" & "," & the innerGlow["color"] of button "B"
+put the number of lines of the keys of the colorOverlay of button "B"
+set the dropShadow of button "B" to empty
+put "[" & the keys of the dropShadow of button "B" & "]"
+create graphic "G"
+set the outerGlow["size"] of graphic "G" to 12
+put the outerGlow["size"] of graphic "G" & "," & the outerGlow["range"] of graphic "G"
+"##;
+    assert_eq!(
+        run(script),
+        vec![
+            "255,0,0",
+            "60,5,true",
+            "9",
+            "255,edge,0,0,0",
+            "0",
+            "[]",
+            "12,255"
+        ]
+    );
+    assert!(run_err(
+        "create button \"B\"\nset the dropShadow[\"color\"] of button \"B\" to \"nonsense\""
+    )
+    .to_string()
+    .contains("isn't a color"));
+    assert!(run_err(
+        "create button \"B\"\nset the dropShadow[\"size\"] of button \"B\" to \"big\""
+    )
+    .to_string()
+    .contains("is a number"));
+}

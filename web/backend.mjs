@@ -439,6 +439,7 @@ function describePart(part, originLeft, originTop) {
       d.tag = "div";
   }
   applyColors(d, part);
+  d.effects = effectsFilter(props, d.box);
   // A widget written in LiveCode Builder can't run here: a 50% gray box
   // stands where it would be (OXT-13).
   if (part.kind === "part" && !d.embed && props.widgetkind) d.style.background = "#808080";
@@ -3744,6 +3745,161 @@ function dropShadow(d, props, c, style) {
   d.style.boxShadow = `${off}px ${off}px 0 ${c.shadowcolor || "#000000"}`;
 }
 
+/**
+ * A part's graphic effects (FX-4) as an SVG filter: its region, as
+ * fractions of the part's box, and its steps, each `[tag, attributes]`;
+ * null when it has none. The filter works on the part's drawn pixels, so
+ * shadows and glows follow an oval's or a picture's outline, not its box.
+ * Layered as OpenXTalk and paint programs do, from the bottom: the drop
+ * shadow, the outer glow, the part, then over it the color overlay, the
+ * inner glow and the inner shadow.
+ *
+ * What the settings mean here: `size` is the blur's reach in pixels (a
+ * Gaussian blur of half that), `spread` (0 to 255) the share of the size
+ * that stays solid, `opacity` 0 to 255, `angle` in degrees clockwise from
+ * the right with y down (observed in OXT-Beyond, 2026-12-17), `knockout`
+ * hides the drop shadow behind the part's see-through pixels. The filter
+ * kind (gaussian, box passes) and a glow's `range` change nothing here.
+ */
+export function effectsFilter(props, box) {
+  const effect = (name) => (props[name] && typeof props[name] === "object" ? props[name] : null);
+  const fx = {
+    drop: effect("dropshadow"),
+    inner: effect("innershadow"),
+    outer: effect("outerglow"),
+    glow: effect("innerglow"),
+    overlay: effect("coloroverlay"),
+  };
+  if (!Object.values(fx).some(Boolean)) return null;
+  const num = (v, fallback) => (Number.isFinite(Number(v)) && v !== "" && v !== undefined ? Number(v) : fallback);
+  const color = (e) => {
+    const [r, g, b] = String(e.color ?? "0,0,0").split(",").map((n) => num(n, 0));
+    return `rgb(${r},${g},${b})`;
+  };
+  const opacity = (e) => String(Math.min(Math.max(num(e.opacity, 191), 0), 255) / 255);
+  const steps = [];
+  const step = (tag, attrs) => steps.push([tag, attrs]);
+  // The shape's alpha blurred by the size; the spread then makes the
+  // blur's inner part solid, by raising its alpha (a grown shape would
+  // follow a square brush and turn an oval's glow square).
+  const soft = (e, input, name) => {
+    const size = Math.max(num(e.size, 5), 0);
+    const spread = Math.min(Math.max(num(e.spread, 0), 0), 255) / 255;
+    step("feGaussianBlur", { in: input, stdDeviation: String(size / 2), result: `${name}-soft` });
+    if (spread > 0) {
+      const slope = spread >= 1 ? 255 : 1 / (1 - spread);
+      step("feComponentTransfer", { in: `${name}-soft`, result: `${name}-spread`, children: [["feFuncA", { type: "linear", slope: String(slope) }]] });
+      return `${name}-spread`;
+    }
+    return `${name}-soft`;
+  };
+  const offset = (e) => {
+    const distance = num(e.distance, 5);
+    const angle = (num(e.angle, 60) * Math.PI) / 180;
+    const round = (n) => Math.round(n * 1000) / 1000;
+    return [round(distance * Math.cos(angle)), round(distance * Math.sin(angle))];
+  };
+  // A color laid over an alpha mask.
+  const paint = (e, mask, name) => {
+    step("feFlood", { "flood-color": color(e), "flood-opacity": opacity(e), result: `${name}-color` });
+    step("feComposite", { in: `${name}-color`, in2: mask, operator: "in", result: name });
+  };
+  const blend = (e) => {
+    const mode = String(e.blendmode ?? "normal").toLowerCase();
+    return mode === "multiply" ? "multiply" : mode === "colordodge" ? "color-dodge" : "normal";
+  };
+  let reach = 0;
+  const below = [];
+  if (fx.drop) {
+    const [dx, dy] = offset(fx.drop);
+    const blurred = soft(fx.drop, "SourceAlpha", "drop");
+    step("feOffset", { in: blurred, dx: String(dx), dy: String(dy), result: "drop-moved" });
+    paint(fx.drop, "drop-moved", "drop");
+    if (String(fx.drop.knockout ?? "true") !== "false") {
+      step("feComposite", { in: "drop", in2: "SourceAlpha", operator: "out", result: "drop" });
+    }
+    below.push("drop");
+    reach = Math.max(reach, Math.abs(dx) + Math.abs(dy) + num(fx.drop.size, 5) * 2);
+  }
+  if (fx.outer) {
+    paint(fx.outer, soft(fx.outer, "SourceAlpha", "outer"), "outer");
+    below.push("outer");
+    reach = Math.max(reach, num(fx.outer.size, 5) * 2);
+  }
+  let shown = "SourceGraphic";
+  // Laid over the part, kept within its pixels.
+  const over = (e, layer) => {
+    step("feComposite", { in: layer, in2: "SourceAlpha", operator: "in", result: `${layer}-in` });
+    step("feBlend", { in: `${layer}-in`, in2: shown, mode: blend(e), result: `${layer}-on` });
+    shown = `${layer}-on`;
+  };
+  if (fx.overlay) {
+    paint(fx.overlay, "SourceAlpha", "overlay");
+    over(fx.overlay, "overlay");
+  }
+  // What lies outside the part, for the inner effects to come in from.
+  const outside = () => {
+    if (!steps.some(([, a]) => a.result === "outside")) {
+      step("feComponentTransfer", { in: "SourceAlpha", result: "outside", children: [["feFuncA", { type: "table", tableValues: "1 0" }]] });
+    }
+    return "outside";
+  };
+  if (fx.glow) {
+    const center = String(fx.glow.source ?? "edge").toLowerCase() === "center";
+    paint(fx.glow, soft(fx.glow, center ? "SourceAlpha" : outside(), "glow"), "glow");
+    over(fx.glow, "glow");
+  }
+  if (fx.inner) {
+    const [dx, dy] = offset(fx.inner);
+    const blurred = soft(fx.inner, outside(), "inner");
+    step("feOffset", { in: blurred, dx: String(dx), dy: String(dy), result: "inner-moved" });
+    paint(fx.inner, "inner-moved", "inner");
+    over(fx.inner, "inner");
+  }
+  step("feMerge", { children: [...below.reverse(), shown].map((name) => ["feMergeNode", { in: name }]) });
+  const w = Math.max(box.width, 1);
+  const h = Math.max(box.height, 1);
+  const m = reach + 2;
+  return { x: -m / w, y: -m / h, width: 1 + (2 * m) / w, height: 1 + (2 * m) / h, steps };
+}
+
+/**
+ * The filter `effectsFilter` describes, for the part `el` draws. The
+ * filters are kept in one hidden SVG for the page, not in the part, where
+ * a field's text would hold it; each part has one, named after its
+ * reference and replaced when the part is drawn again.
+ */
+function addEffects(doc, el, ref, effects) {
+  const NS = "http://www.w3.org/2000/svg";
+  let svg = doc.getElementById("xt-effects");
+  if (!svg) {
+    svg = doc.createElementNS(NS, "svg");
+    svg.setAttribute("id", "xt-effects");
+    svg.setAttribute("aria-hidden", "true");
+    svg.setAttribute("width", "0");
+    svg.setAttribute("height", "0");
+    svg.style.position = "absolute";
+    (doc.body ?? doc.documentElement).append(svg);
+  }
+  const id = `xt-effects-${String(ref).replace(/[^A-Za-z0-9]+/g, "-")}`;
+  doc.getElementById(id)?.remove();
+  const filter = doc.createElementNS(NS, "filter");
+  filter.setAttribute("id", id);
+  filter.setAttribute("color-interpolation-filters", "sRGB");
+  for (const key of ["x", "y", "width", "height"]) filter.setAttribute(key, String(effects[key]));
+  const add = (parent, [tag, attrs]) => {
+    const node = doc.createElementNS(NS, tag);
+    for (const [key, value] of Object.entries(attrs)) {
+      if (key === "children") value.forEach((child) => add(node, child));
+      else node.setAttribute(key, value);
+    }
+    parent.append(node);
+  };
+  effects.steps.forEach((s) => add(filter, s));
+  svg.append(filter);
+  el.style.filter = `url(#${id})`;
+}
+
 /** The engine's menu items as plain objects with numbers and booleans. */
 function menuItems(menu) {
   return (menu ? Object.values(menu) : []).map((i) => ({
@@ -4026,6 +4182,7 @@ function build(doc, d, events) {
     height: `${d.box.height}px`,
   });
   for (const [name, value] of Object.entries(d.vars ?? {})) el.style.setProperty(name, value);
+  if (d.effects) addEffects(doc, el, d.ref, d.effects);
   el.hidden = !d.visible;
   if (d.embed) {
     el.classList.add("xt-embed-slot");
