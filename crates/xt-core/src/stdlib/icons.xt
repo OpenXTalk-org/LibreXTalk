@@ -1,0 +1,93 @@
+-- SVG icon families (SVI-1 to SVI-4): named sets of SVG paths, as the
+-- maintainer's libSVGIcons library gives them in OpenXTalk (translated
+-- from its LCB, 2026-12-17). A family is an array of icon names to SVG
+-- path data. An svgIcon's iconPresetName "Family/name" draws one.
+-- Kept in globals, so every stack sees the same families.
+
+-- SVI-1: the families loaded, one per line, in alphabetical order.
+function iconFamilies
+  global gXtIconFamilies
+  put the keys of gXtIconFamilies into tNames
+  sort lines of tNames
+  return tNames
+end iconFamilies
+
+-- SVI-1: a family's icon names, one per line, in alphabetical order;
+-- empty for a family not loaded.
+function iconNamesForFamily pFamily
+  global gXtIconFamilies
+  put the keys of gXtIconFamilies[pFamily] into tNames
+  sort lines of tNames
+  return tNames
+end iconNamesForFamily
+
+-- SVI-1: the family a name without one ("home", not "MaterialIcons4/home")
+-- is looked for in. Gives empty, or why not.
+function setCurrentIconFamily pFamily
+  global gXtIconFamilies, gXtCurrentIconFamily
+  if pFamily is not among the lines of iconFamilies() then
+    return "No icon family" && quote & pFamily & quote & " is loaded"
+  end if
+  put pFamily into gXtCurrentIconFamily
+  return empty
+end setCurrentIconFamily
+
+-- SVI-2: add a family, or replace it: an array of names to SVG paths.
+command addIconFamily pFamily, pIcons
+  global gXtIconFamilies, gXtCurrentIconFamily
+  if pFamily is empty then put "Loaded Icon Set" into pFamily
+  put pIcons into gXtIconFamilies[pFamily]
+  if gXtCurrentIconFamily is empty then put pFamily into gXtCurrentIconFamily
+end addIconFamily
+
+-- SVI-2: a family from a file of lines "name<tab>SVG path" (the format
+-- libSVGIcons reads). A header line "Name<tab>SVGPath" and lines that
+-- aren't two items are skipped; the result says how many were.
+command loadIconSetFromTSVFile pFamily, pPath
+  put url ("file:" & pPath) into tText
+  if the result is not empty then
+    return "Can't read the icon file" && pPath & ":" && the result
+  end if
+  put 0 into tSkipped
+  set the itemDelimiter to tab
+  repeat for each line tLine in tText
+    if the number of items of tLine is not 2 or item 1 of tLine is "Name" then
+      if tLine is not empty and item 1 of tLine is not "Name" then add 1 to tSkipped
+      next repeat
+    end if
+    put item 2 of tLine into tIcons[item 1 of tLine]
+  end repeat
+  addIconFamily pFamily, tIcons
+  if tSkipped > 0 then return tSkipped && "lines weren't icons"
+  return empty
+end loadIconSetFromTSVFile
+
+-- SVI-3: the bundled families, from the IDE's icons folder, as
+-- libSVGIcons names them.
+command loadOXTIcons
+  loadIconSetFromTSVFile "OXTide", xtIconFolder() & "OpenXtalkSVGIcons.tsv"
+end loadOXTIcons
+
+command loadAllIconSets
+  loadOXTIcons
+  loadIconSetFromTSVFile "IonIcons", xtIconFolder() & "IonIcons.tsv"
+  loadIconSetFromTSVFile "MaterialIcons4", xtIconFolder() & "MaterialIcons4.tsv"
+  loadIconSetFromTSVFile "BoxIcons", xtIconFolder() & "BoxIcons.tsv"
+end loadAllIconSets
+
+-- Where the bundled families' files are: "icons/" beside the IDE's stacks.
+-- A script may override it.
+function xtIconFolder
+  return "icons/"
+end xtIconFolder
+
+-- SVI-4: the SVG path of "Family/name", or of a name in the current
+-- family; empty for one not loaded.
+function xtIconPath pName
+  global gXtIconFamilies, gXtCurrentIconFamily
+  set the itemDelimiter to "/"
+  if the number of items of pName > 1 then
+    return gXtIconFamilies[item 1 of pName][item 2 to -1 of pName]
+  end if
+  return gXtIconFamilies[gXtCurrentIconFamily][pName]
+end xtIconPath

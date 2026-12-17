@@ -2021,3 +2021,41 @@ put the result"#,
         .expect("script should run");
     assert_eq!(host.out, vec!["true", "false|", "No such file: /tmp/a.txt"]);
 }
+
+#[test]
+fn svg_icon_families_load_from_tab_separated_files() {
+    // SVI-1 to SVI-4: libSVGIcons' families, from "name<tab>path" lines; an
+    // svgIcon's iconPresetName "Family/name", or a name of the current
+    // family, draws its path.
+    let mut host = Capture::default();
+    host.disk.insert(
+        "/icons/set.tsv".to_string(),
+        "Name\tSVGPath\nup\tM0 0L10 10\ndown\tM10 10L0 0\nbroken line\n".to_string(),
+    );
+    Interpreter::new()
+        .run_source(
+            r#"
+loadIconSetFromTSVFile "Arrows", "/icons/set.tsv"
+put the result
+put iconFamilies() & "|" & iconNamesForFamily("Arrows")
+create svgIcon "G"
+set the iconPresetName of svgIcon "G" to "Arrows/down"
+put the iconPath of svgIcon "G"
+get setCurrentIconFamily("Arrows")
+set the iconPresetName of svgIcon "G" to "up"
+put the iconPath of svgIcon "G"
+put setCurrentIconFamily("Nope")"#,
+            &mut host,
+        )
+        .expect("script should run");
+    assert_eq!(
+        host.out,
+        vec![
+            "1 lines weren't icons",
+            "Arrows|down\nup",
+            "M10 10L0 0",
+            "M0 0L10 10",
+            "No icon family \"Nope\" is loaded"
+        ]
+    );
+}

@@ -106,6 +106,9 @@ let toolsText = null;
 // Tools palette.
 const MENUBAR = "menubar.xtstack.html";
 let menubarText = null;
+// The single-file build carries the small OpenXTalk SVG icon set as
+// XT_ICONS_OXT (SVI-3); the bigger sets are fetched beside the page.
+const ICONS_OXT = "icons/OpenXtalkSVGIcons.tsv";
 const $ = (id) => document.getElementById(id);
 
 // The Console: the page's notes, errors, warnings, and the engine stopping.
@@ -531,6 +534,7 @@ try {
   $("reset").disabled = false;
   toolsText = await loadStack(TOOLS, typeof XT_TOOLS_TEXT === "string" ? XT_TOOLS_TEXT : null);
   menubarText = await loadStack(MENUBAR, typeof XT_MENUBAR_TEXT === "string" ? XT_MENUBAR_TEXT : null);
+  if (typeof XT_ICONS_OXT === "string") library.addPicked(ICONS_OXT, XT_ICONS_OXT);
   showState();
   // `#autorun` in the address runs the page's `<script type="text/x-xtalk"
   // id="xt-autorun">` at once, on an engine with nothing else open: the

@@ -42,6 +42,7 @@ pub const MODULES: &[(&str, &str)] = &[
     ("edit", include_str!("stdlib/edit.xt")),
     ("ide", include_str!("stdlib/ide.xt")),
     ("msgbox", include_str!("stdlib/msgbox.xt")),
+    ("icons", include_str!("stdlib/icons.xt")),
     ("parts", PARTS),
 ];
 

@@ -98,4 +98,6 @@ A picture is looked for in the object's stack, then its `stackFiles`, then the l
 MetaCard's whole icon set (X11 license) ships as the first library (maintainer, 2026-12-17: all of it, logos included, as historical versions).
 Libraries under other licenses (a HyperCard icon set, ToolBook's) are never bundled; users load them from a Libraries folder, by script, or in an Asset Library palette (after MetaCard's Image Library) that hears changes through the IDE's subscriptions and never polls.
 A standalone carries only the libraries it uses, with their notices.
+**SVG icon families (SVI-1 to SVI-4, built 2026-12-17):** `stdlib/icons.xt`, the maintainer's libSVGIcons translated to xTalk: `iconFamilies()`, `iconNamesForFamily()`, `setCurrentIconFamily()`, `addIconFamily`, `loadIconSetFromTSVFile`, `loadOXTIcons`, `loadAllIconSets`; an svgIcon's `iconPresetName "Family/name"` (or a name of the current family) draws the path (SVI-4).
+The families' files are `web/icons/*.tsv` beside the page (maintainer, 2026-12-17: files beside, not inside the page): the page fetches `icons/...` when a family is loaded (SVI-3); the single-file page carries only the small OpenXTalk set; the apps are to keep them in Resources (not built yet).
 
