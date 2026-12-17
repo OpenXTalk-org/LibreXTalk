@@ -733,6 +733,8 @@ struct Common {
     palette: Vec<[u8; 3]>,
     /// The tooltip (TIP-1), empty when there is none.
     tooltip: String,
+    /// Graphic effects from the extended block (FX-5), as property arrays.
+    effects: Vec<(String, Value)>,
 }
 
 const COLOR_NAMES: [&str; 8] = [
@@ -879,6 +881,7 @@ fn read_common(r: &mut Reader, cx: &mut Cx, tag: u8) -> Result<Common, XtError> 
         r.u8()?;
     }
     let mut script = script;
+    let mut effects = Vec::new();
     if bit(af, 4) {
         let n = r.u32()? as usize;
         let mut block = r.take(n)?;
@@ -896,11 +899,12 @@ fn read_common(r: &mut Reader, cx: &mut Cx, tag: u8) -> Result<Common, XtError> 
         }
         // The block's length is known, so a block this reader can't make
         // sense of never derails the rest of the file: it is noted instead.
-        if read_extended(block, cx, tag).is_err() {
-            cx.notes.push(
+        match read_extended(block, cx, tag) {
+            Ok(found) => effects = found,
+            Err(_) => cx.notes.push(
                 "Some objects' extra settings couldn't be checked for behaviors or effects"
                     .to_string(),
-            );
+            ),
         }
     } else if cx.version < 7000 && bit(af, 8) {
         // A long script, moved out of field 5 (AF_LONG_SCRIPT).
@@ -925,6 +929,7 @@ fn read_common(r: &mut Reader, cx: &mut Cx, tag: u8) -> Result<Common, XtError> 
         custom,
         palette,
         tooltip,
+        effects,
     })
 }
 
@@ -1049,9 +1054,10 @@ fn read_tag(r: &mut Reader) -> Result<(u32, usize), XtError> {
     Ok((flags, length as usize))
 }
 
-/// The extended block: the type section is skipped; the object section is
-/// checked for what libreXTalk can't keep (a behavior, effects, themes).
-fn read_extended(block: &[u8], cx: &mut Cx, tag: u8) -> Result<(), XtError> {
+/// The extended block: the type section is skipped; the object section
+/// gives the graphic effects (FX-5) and is checked for what libreXTalk
+/// can't keep (a behavior, themes).
+fn read_extended(block: &[u8], cx: &mut Cx, tag: u8) -> Result<Vec<(String, Value)>, XtError> {
     let mut r = Reader::new(block);
     // Some type sections start with data before their tag (the document's
     // type-section table): a button's hover icon id, an image's resize
@@ -1070,28 +1076,148 @@ fn read_extended(block: &[u8], cx: &mut Cx, tag: u8) -> Result<(), XtError> {
         _ => {}
     }
     if block.len() < r.pos + 4 {
-        return Ok(());
+        return Ok(Vec::new());
     }
     let (_, length) = read_tag(&mut r)?;
     r.take(length)?;
     read_object_section(&mut r, cx)
 }
 
-/// The object section of an extended block: what it says isn't kept.
-fn read_object_section(r: &mut Reader, cx: &mut Cx) -> Result<(), XtError> {
+/// The object section of an extended block: its graphic effects (FX-5);
+/// a behavior is noted, as libreXTalk has none yet.
+fn read_object_section(r: &mut Reader, cx: &mut Cx) -> Result<Vec<(String, Value)>, XtError> {
     if r.peek().is_none() || r.pos + 4 > r.bytes.len() {
-        return Ok(());
+        return Ok(Vec::new());
     }
-    let (flags, _) = read_tag(r)?;
+    let (flags, length) = read_tag(r)?;
     if flags & (1 << 1) != 0 {
         cx.notes
             .push("Behaviors aren't kept: libreXTalk has no behaviors yet".to_string());
     }
-    if flags & (1 << 2) != 0 {
-        cx.notes
-            .push("Graphic effects (shadows, glows) aren't kept".to_string());
+    if flags & (1 << 2) == 0 {
+        return Ok(Vec::new());
     }
-    Ok(())
+    let section = r.bytes.get(r.pos..r.pos + length).unwrap_or(&[]);
+    match read_effects(section) {
+        Some(found) => Ok(found),
+        None => {
+            cx.notes
+                .push("Some graphic effects (shadows, glows) couldn't be read".to_string());
+            Ok(Vec::new())
+        }
+    }
+}
+
+/// The graphic effects at the end of an object section (FX-5), as OXT-Beyond
+/// saves them (format 8.1, observed 2026-12-17 by saving stacks with one
+/// setting changed at a time): a 2-byte length that counts itself, a 2-byte
+/// mask (1 dropShadow, 2 innerShadow, 4 outerGlow, 8 innerGlow, 16
+/// colorOverlay), then each effect present, in the order drop shadow, outer
+/// glow, inner shadow, inner glow, color overlay: its opacity, red, green
+/// and blue bytes, then its other settings packed in bits, high bit first.
+/// What comes before the effects (a behavior) has no fixed size, so the
+/// effects are found as the end of the section whose length and mask agree.
+fn read_effects(section: &[u8]) -> Option<Vec<(String, Value)>> {
+    const ORDER: [(u16, &str); 5] = [
+        (1, "dropShadow"),
+        (4, "outerGlow"),
+        (2, "innerShadow"),
+        (8, "innerGlow"),
+        (16, "colorOverlay"),
+    ];
+    let size = |mask: u16| -> usize {
+        4 + ORDER
+            .iter()
+            .filter(|(bit, _)| mask & bit != 0)
+            .map(|(bit, _)| match bit {
+                1 | 2 => 10,
+                4 | 8 => 8,
+                _ => 5,
+            })
+            .sum::<usize>()
+    };
+    let start = (0..section.len().saturating_sub(3)).find(|&at| {
+        let length = usize::from(u16::from_be_bytes([section[at], section[at + 1]]));
+        let mask = u16::from_be_bytes([section[at + 2], section[at + 3]]);
+        mask != 0 && mask < 32 && at + length == section.len() && size(mask) == length
+    })?;
+    let mask = u16::from_be_bytes([section[start + 2], section[start + 3]]);
+    let mut at = start + 4;
+    let mut found = Vec::new();
+    for (bit, name) in ORDER {
+        if mask & bit == 0 {
+            continue;
+        }
+        let record = section.get(at..at + size(bit) - 4)?;
+        at += record.len();
+        found.push((name.to_string(), Value::from(effect_array(bit, record))));
+    }
+    Some(found)
+}
+
+/// One effect's settings from its saved record (FX-5).
+fn effect_array(bit: u16, record: &[u8]) -> Array {
+    // The settings' widths in bits, in the order they are packed.
+    let fields: &[(&str, u32)] = match bit {
+        1 | 2 => &[
+            ("blendMode", 4),
+            ("filter", 3),
+            ("size", 8),
+            ("spread", 8),
+            ("angle", 9),
+            ("distance", 15),
+            ("knockout", 1),
+        ],
+        4 => &[
+            ("blendMode", 4),
+            ("filter", 3),
+            ("size", 8),
+            ("spread", 8),
+            ("range", 8),
+        ],
+        8 => &[
+            ("blendMode", 4),
+            ("filter", 3),
+            ("size", 8),
+            ("spread", 8),
+            ("range", 8),
+            ("source", 1),
+        ],
+        _ => &[("blendMode", 4)],
+    };
+    let mut a = Array::new();
+    a.set("opacity", Value::from(record[0].to_string()));
+    a.set(
+        "color",
+        Value::from(format!("{},{},{}", record[1], record[2], record[3])),
+    );
+    let mut bits = record[4..]
+        .iter()
+        .flat_map(|b| (0..8).rev().map(move |i| (b >> i) & 1));
+    for (key, width) in fields {
+        let n = (0..*width).fold(0u32, |n, _| (n << 1) | u32::from(bits.next().unwrap_or(0)));
+        let value = match *key {
+            // Only the inner shadow has no knockout setting.
+            "knockout" if bit == 2 => continue,
+            "knockout" => (n == 1).to_string(),
+            "source" => if n == 1 { "center" } else { "edge" }.to_string(),
+            "filter" => ["gaussian", "box1pass", "box2pass", "box3pass"]
+                .get(n as usize)
+                .unwrap_or(&"box3pass")
+                .to_string(),
+            // OXT's Dictionary names three blend modes; the numbers of the
+            // others weren't observed, so they read as normal.
+            "blendMode" => match n {
+                1 => "multiply",
+                6 => "colorDodge",
+                _ => "normal",
+            }
+            .to_string(),
+            _ => n.to_string(),
+        };
+        a.set(key, Value::from(value));
+    }
+    a
 }
 
 /// A string property, set when it isn't empty.
@@ -1131,6 +1257,9 @@ fn node_of(kind: &str, c: &Common, cx: &Cx) -> PartNode {
         set(&mut node, prop, value.clone());
     }
     for (key, value) in &c.custom {
+        node.props.push((key.clone(), value.clone()));
+    }
+    for (key, value) in &c.effects {
         node.props.push((key.clone(), value.clone()));
     }
     if let Some((font, size, style, _)) = c.font.and_then(|i| cx.fonts.get(i as usize)) {

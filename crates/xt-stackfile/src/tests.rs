@@ -1199,6 +1199,83 @@ fn the_second_samples_map_styles_modes_and_shapes() {
     assert_eq!(group.children.len(), 2);
 }
 
+#[cfg(not(target_family = "wasm"))]
+#[test]
+fn graphic_effects_come_in_with_every_setting() {
+    // FX-5: stacks saved by OXT-Beyond 2026-12-17, one effect each with
+    // every setting changed, all five at once, and with a behavior before.
+    let read = |name: &str| {
+        let path = format!(
+            "{}/tests/oxt2/effects-{name}.oxtstack",
+            env!("CARGO_MANIFEST_DIR")
+        );
+        decode(&std::fs::read(path).unwrap()).unwrap()
+    };
+    let controls = |stack: &PartNode| -> Vec<PartNode> {
+        stack
+            .children
+            .iter()
+            .find(|c| c.kind == "card")
+            .unwrap()
+            .children
+            .clone()
+    };
+    // An effect as key=value lines, sorted.
+    let effect = |node: &PartNode, name: &str| -> String {
+        let Some((_, Value::Array(a))) = node.props.iter().find(|(k, _)| k == name) else {
+            return String::new();
+        };
+        let mut lines: Vec<String> = a.iter().map(|(k, v)| format!("{k}={}", v.text())).collect();
+        lines.sort();
+        lines.join(" ")
+    };
+    let b = &controls(&read("drop"))[0];
+    assert_eq!(
+        effect(b, "dropShadow"),
+        "angle=8 blendMode=multiply color=1,2,3 distance=7 filter=gaussian knockout=false opacity=4 size=5 spread=6"
+    );
+    let b = &controls(&read("inner"))[0];
+    assert_eq!(
+        effect(b, "innerShadow"),
+        "angle=18 blendMode=colorDodge color=11,12,13 distance=17 filter=box1pass opacity=14 size=15 spread=16"
+    );
+    let b = &controls(&read("outer"))[0];
+    assert_eq!(
+        effect(b, "outerGlow"),
+        "blendMode=normal color=21,22,23 filter=box2pass opacity=24 range=27 size=25 spread=26"
+    );
+    let b = &controls(&read("innerglow"))[0];
+    assert_eq!(
+        effect(b, "innerGlow"),
+        "blendMode=normal color=31,32,33 filter=box3pass opacity=34 range=37 size=35 source=center spread=36"
+    );
+    let b = &controls(&read("overlay"))[0];
+    assert_eq!(
+        effect(b, "colorOverlay"),
+        "blendMode=multiply color=41,42,43 opacity=44"
+    );
+    let all = &controls(&read("all"))[0];
+    for (name, color) in [
+        ("dropShadow", "1,2,3"),
+        ("innerShadow", "11,12,13"),
+        ("outerGlow", "21,22,23"),
+        ("innerGlow", "31,32,33"),
+        ("colorOverlay", "41,42,43"),
+    ] {
+        assert!(
+            effect(all, name).contains(&format!("color={color} ")),
+            "{name}"
+        );
+    }
+    let stack = read("behavior");
+    let parts = controls(&stack);
+    assert!(effect(&parts[1], "dropShadow").contains("color=1,2,3 "));
+    assert!(effect(&parts[2], "outerGlow").contains("color=4,5,6 "));
+    assert!(effect(&parts[3], "innerShadow").contains("color=7,8,9 "));
+    assert!(stack.notes.iter().any(|n| n.contains("Behaviors")));
+    assert!(!stack.notes.iter().any(|n| n.contains("effects")));
+}
+
 #[test]
 fn styled_fields_keep_their_spaces() {
     // SFH-11: indents and trailing spaces of styled lines are text.

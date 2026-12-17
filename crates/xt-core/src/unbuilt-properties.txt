@@ -79,7 +79,6 @@ closebox
 collapsebox
 colordialogcolors
 colormap
-coloroverlay
 colors
 colorworld
 columndel
@@ -139,7 +138,6 @@ draggable
 dragimage
 dragimageoffset
 dragspeed
-dropshadow
 duration
 dynamicpaths
 editbackground
@@ -251,8 +249,6 @@ imagedata
 imagepixmapid
 imagesource
 ink
-innerglow
-innershadow
 internet
 inv
 invisible
@@ -331,7 +327,6 @@ navigationarrows
 networkinterfaces
 nodes
 num
-outerglow
 outputlineendings
 outputtextencoding
 padding
