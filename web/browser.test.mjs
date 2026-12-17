@@ -2316,6 +2316,58 @@ put "set up"`);
   assert.deepEqual(still, ["Main", "Message Box", "Untitled"], `open stacks: ${left}`);
 });
 
+test("in a native app, an image and a graphic in a stack's own window get their mouse messages", { skip }, async () => {
+  // STA-11 (maintainer's question, 2026-12-17): a press and release in a
+  // stack's system window reach the one engine, as in the page.
+  const url = autorunPage(`create stack "Pics"
+set the rect of stack "Pics" to 100,120,400,320
+go stack "Pics"
+create image "Pic"
+set the rect of image "Pic" to "20,20,120,100"
+set the script of image "Pic" to "on mouseDown" & return & "put down" & return & "end mouseDown" & return & "on mouseUp" & return & "put up" & return & "end mouseUp"
+create graphic "Box"
+set the style of graphic "Box" to "rectangle"
+set the filled of graphic "Box" to true
+set the rect of graphic "Box" to "150,20,250,100"
+set the script of graphic "Box" to "on mouseUp" & return & "put shape" & return & "end mouseUp"
+put "set up"`);
+  const file = fileURLToPath(url.replace(/#.*/, ""));
+  writeFileSync(
+    file,
+    readFileSync(file, "utf8").replace(
+      "<head>",
+      `<head><script>
+    window.xtNativeApp = { key: "k", menus: "" };
+    window.ipc = { postMessage() {} };
+    window.opened = [];
+    const open = window.open.bind(window);
+    window.open = (...args) => { const w = open(...args); opened.push(w); return w; };
+  </script>`,
+    ),
+  );
+  const page = await browser.open(url);
+  await waitForMessage(page, "set up");
+  const win = `opened.find((w) => !w.closed && w.document.title === "Pics")`;
+  await page.waitFor(`!!(${win})?.document.querySelector(".xt-image")`, { what: "Pics in its own window" });
+  // A press, a release, and the click a browser makes of them, in that
+  // window, at the part's middle.
+  const press = (selector) =>
+    page.eval(`(() => {
+      const w = ${win};
+      const el = w.document.querySelector(${JSON.stringify(selector)});
+      const r = el.getBoundingClientRect();
+      const at = { bubbles: true, cancelable: true, view: w, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, button: 0, buttons: 1, pointerId: 1, isPrimary: true, pointerType: "mouse" };
+      el.dispatchEvent(new w.PointerEvent("pointerdown", at));
+      el.dispatchEvent(new w.PointerEvent("pointerup", { ...at, buttons: 0 }));
+      el.dispatchEvent(new w.MouseEvent("click", { ...at, buttons: 0 }));
+    })()`);
+  await press(".xt-image");
+  await waitForMessage(page, "down");
+  await waitForMessage(page, "up");
+  await press(".xt-graphic");
+  await waitForMessage(page, "shape");
+});
+
 for (const popups of [false, true]) test(`in a native app, a right click while editing opens ${popups ? "the system's menu" : "the menu in the stack's own window"}`, { skip }, async () => {
   // IDE-12, STA-11 (maintainer's report, 2026-12-16).
   const url = autorunPage(`create stack "Main"
