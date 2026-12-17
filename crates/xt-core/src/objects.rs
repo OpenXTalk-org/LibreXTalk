@@ -2646,6 +2646,32 @@ impl World {
         self.modes.get(&stack).map_or("toplevel", String::as_str)
     }
 
+    /// `the mode of stack` as a script reads it (WIN-2): OpenXTalk's number,
+    /// as its Dictionary lists them: 0 closed but in memory, 1 an editable
+    /// window, 2 one whose cantModify is true, 3 modeless, 4 palette,
+    /// 5 modal, 6 sheet, 7 pulldown, 8 popup, 9 option menu.
+    pub fn mode_number(&self, stack: ObjId) -> u8 {
+        if !self.open.contains(&stack) {
+            return 0;
+        }
+        match self.mode_of(stack) {
+            "modeless" => 3,
+            "palette" => 4,
+            "modal" => 5,
+            "sheet" => 6,
+            "pulldown" => 7,
+            "popup" => 8,
+            "option" => 9,
+            _ if self
+                .get_prop(stack, "cantmodify")
+                .is_ok_and(|v| v == "true") =>
+            {
+                2
+            }
+            _ => 1,
+        }
+    }
+
     pub fn set_mode(&mut self, stack: ObjId, mode: &str) {
         if mode == "toplevel" {
             self.modes.remove(&stack);
@@ -3277,7 +3303,7 @@ impl World {
             "filename" if obj.kind == ObjKind::Stack => {
                 return Ok(self.files.get(&id).cloned().unwrap_or_default())
             }
-            "mode" if obj.kind == ObjKind::Stack => return Ok(self.mode_of(id).to_string()),
+            "mode" if obj.kind == ObjKind::Stack => return Ok(self.mode_number(id).to_string()),
             // All eight colors, one a line, in COLOR_PROPS order (CLR-6), as
             // OpenXTalk's dictionary describes; a line is empty when the
             // object doesn't set that color.

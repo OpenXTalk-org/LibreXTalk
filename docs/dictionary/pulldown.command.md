@@ -37,7 +37,7 @@ put the mode of stack "Sizes" && the short name of this stack
 ```
 
 ```output
-pulldown Main
+7 Main
 ```
 
 ## Related

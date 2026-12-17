@@ -488,7 +488,7 @@ choose pointer tool
 close stack "Tools"
 put the tool && the number of lines in the frontScripts`);
   assert.deepEqual(ui.out, [
-    "palette true false", "pointer tool false true", "browse tool true false",
+    "4 true false", "pointer tool false true", "browse tool true false",
     // TL-4: a double-click on an object tool puts one in the card's middle.
     "field tool 1 field", ui.out[4],
     // TL-5: a table field made ready as a dataSheet, and a browser part
@@ -537,7 +537,7 @@ test("the Menubar stack's menus open stacks and the Tools palette", async () => 
   await menu("Tools", "Browse");
   await menu("File", "Open Stack...");
   await h.run("put the short name of this stack && the tool");
-  assert.deepEqual(ui.out, ["Tour", "palette pointer tool", "Other browse tool"]);
+  assert.deepEqual(ui.out, ["Tour", "4 pointer tool", "Other browse tool"]);
   // MSG-7: Tools > Message Box opens the palette again once it is closed.
   // (`get` first: a `put` would open it too.)
   const isOpen = 'get ("Message Box" is among the lines of the openStacks) && the visible of stack "Message Box"\nput it';

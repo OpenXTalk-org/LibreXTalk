@@ -367,7 +367,8 @@ on xtGatherWindows
   put empty into tFloating
   repeat with i = the number of lines of tList down to 1
     put line i of tList into tName
-    if the mode of stack tName is among the items of "palette,modal" then
+    -- 4 palette, 5 modal (WIN-2)
+    if the mode of stack tName is among the items of "4,5" then
       put tName & return after tFloating
     else
       put tName & return after tOrder

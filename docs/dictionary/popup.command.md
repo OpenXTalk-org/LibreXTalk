@@ -41,7 +41,7 @@ put the mode of stack "Sizes" && the short name of this stack
 ```
 
 ```output
-popup Main
+8 Main
 ```
 
 ## Related

@@ -47,7 +47,7 @@ hide msg
 ```
 
 ```output
-palette
+4
 ```
 
 ## Related
