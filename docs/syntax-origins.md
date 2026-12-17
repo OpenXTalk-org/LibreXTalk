@@ -170,5 +170,6 @@ Found by trying each word in `xt`; each is to be checked against the HyperCard r
 | `send <message>, <value>, ...` | MC (its IDE), OXT (observed 2026-12-17) | More parameters after commas | built | HND-23 |
 | `windowShape` | MC, LC, OXT | A stack's window takes an image's shape | planned (maintainer, 2026-12-17) | |
 | `the mode` as a number | MC, LC 1.0, OXT | 0 closed to 13 drawer | built (0 to 9) | WIN-2 |
-| `controlAtLoc`, `controlAtScreenLoc` | LC, OXT | The control at a point | planned (the swatch palette needs it) | |
+| `controlAtLoc`, `controlAtScreenLoc` | LC 6.0, OXT | The control at a point | built | WIN-39 |
+| `globalLoc`, `localLoc` | MC, LC, OXT | Window points to screen points and back | built | WIN-39 |
 | `export snapshot ... to <variable>` | LC, OXT | A picture of an object, as PNG data | planned (the page) | |

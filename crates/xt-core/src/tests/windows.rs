@@ -3325,3 +3325,32 @@ end try
         .unwrap();
     assert_eq!(host.out, vec!["true", "refused"]);
 }
+
+#[test]
+fn the_control_at_a_point_and_points_on_the_screen() {
+    // WIN-39: as OXT-Beyond answers (observed 2026-12-17): the innermost,
+    // topmost control, numbered among all the card's controls, groups
+    // included; empty where there is none.
+    let out = run(r#"
+create button "a"
+set the rect of button "a" to 10,10,60,40
+create button "b"
+set the rect of button "b" to 100,10,150,40
+group button "b"
+create button "c"
+set the rect of button "c" to 30,20,80,50
+put controlAtLoc("20,20") & "|" & controlAtLoc("40,30") & "|" & controlAtLoc("120,20") & "|" & controlAtLoc("300,300")
+put the short name of controlAtLoc((120,20))
+set the rect of this stack to 100,100,500,400
+put globalLoc("5,5") && localLoc("105,105")
+put controlAtScreenLoc(globalLoc("20,20"))"#);
+    assert_eq!(
+        out,
+        vec![
+            "control 1|control 4|control 3|",
+            "b",
+            "105,105 5,5",
+            "control 1"
+        ]
+    );
+}

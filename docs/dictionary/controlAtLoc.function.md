@@ -4,7 +4,7 @@ type: function
 layer: engine
 status: built
 synonyms:
-rules: EVT-15
+rules: EVT-15, WIN-39
 compat: LiveCode, OpenXTalk
 platforms: all
 ---
@@ -21,7 +21,7 @@ controlAtLoc(<point>)
 
 ## Description
 
-The point is in the card's own coordinates, as `the clickLoc` and `the mouseLoc` are. The number is the control's layer among the card's controls, so `the name of controlAtLoc(the clickLoc)` names what was clicked; the innermost control counts, not the group around it.
+The point is in the card's own coordinates, as `the clickLoc` and `the mouseLoc` are. The number is the control's layer among the card's controls, so `the name of controlAtLoc(the clickLoc)` names what was clicked; the innermost control counts, not the group around it. Where controls overlap, the topmost one counts, as in OXT-Beyond (observed 2026-12-17). Its screen form is [`controlAtScreenLoc`](controlAtScreenLoc.function.md).
 
 ## Examples
 

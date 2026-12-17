@@ -5604,6 +5604,14 @@ impl Interpreter {
                     }
                     return Ok(());
                 }
+                // `controlAtLoc(point)`, `controlAtScreenLoc(point)`,
+                // `globalLoc(point)`, `localLoc(point)` (WIN-39).
+                if wants_value {
+                    if let Some(value) = self.location_function(name, &args)? {
+                        self.push(value);
+                        return Ok(());
+                    }
+                }
                 // `$HOME` (ENV-1).
                 if name == "$env" {
                     let value = args
@@ -5686,29 +5694,6 @@ impl Interpreter {
                         n => n > 0 && self.held_button == n,
                     };
                     self.push(if down { "down" } else { "up" });
-                    return Ok(());
-                }
-                // EVT-15: `controlAtLoc(point)`, the control there on the
-                // current card, as "control N", or empty; OpenXTalk's way to
-                // ask what was clicked: controlAtLoc(the clickLoc).
-                if wants_value && name.eq_ignore_ascii_case("controlatloc") {
-                    let point = args
-                        .first()
-                        .map(|v| v.text().to_string())
-                        .unwrap_or_default();
-                    let mut xy = point.split(',').map(|n| n.trim().parse::<f64>());
-                    let (Some(Ok(x)), Some(Ok(y)), None) = (xy.next(), xy.next(), xy.next()) else {
-                        return Err(XtError::new(format!(
-                            "controlAtLoc needs a point, such as 10,20, not \"{point}\""
-                        )));
-                    };
-                    let card = self.current_card_or_err()?;
-                    let found = self
-                        .part_at(card, (x.round() as i64, y.round() as i64))
-                        .filter(|id| *id != card)
-                        .map(|id| format!("control {}", self.world.layer_of(id)))
-                        .unwrap_or_default();
-                    self.push(found);
                     return Ok(());
                 }
                 // `undo` and `redo` (EDM-10), when no script handles them.
@@ -9220,6 +9205,104 @@ impl Interpreter {
             }
         }
         Ok(())
+    }
+
+    /// The location functions (EVT-15, WIN-39), as OXT-Beyond answers them
+    /// (observed 2026-12-17): `controlAtLoc` gives `control <n>`, n counting
+    /// every control on the card in layer order, groups too, for the
+    /// innermost and topmost control at a point of the current stack's
+    /// card; empty where there is none. `controlAtScreenLoc` does the same
+    /// for the window at a screen point, front to back, adding `of stack`
+    /// when that isn't the current stack. `globalLoc` and `localLoc` turn
+    /// a point of the current stack's window into the screen's and back.
+    fn location_function(&self, name: &str, args: &[Value]) -> Result<Option<Value>, XtError> {
+        let lower = name.to_lowercase();
+        if !matches!(
+            lower.as_str(),
+            "controlatloc" | "controlatscreenloc" | "globalloc" | "localloc"
+        ) {
+            return Ok(None);
+        }
+        // One point, or (leniently) its two numbers as two arguments.
+        let text = args
+            .iter()
+            .map(|a| a.text().to_string())
+            .collect::<Vec<_>>()
+            .join(",");
+        let numbers: Vec<i64> = text
+            .split(',')
+            .map(|n| n.trim().parse::<f64>().map(|f| f.round() as i64))
+            .collect::<Result<_, _>>()
+            .map_err(|_| XtError::new(format!("{name} needs a point, such as 10,20")))?;
+        let [x, y] = numbers[..] else {
+            return Err(XtError::new(format!("{name} needs a point, such as 10,20")));
+        };
+        let origin = |stack: ObjId| {
+            self.world
+                .get_prop(stack, "rect")
+                .ok()
+                .and_then(|r| rect_numbers(&r))
+                .map_or((0, 0), |[l, t, _, _]| (l, t))
+        };
+        let current = self.world.current_stack;
+        match lower.as_str() {
+            "globalloc" | "localloc" => {
+                let (l, t) = current.map_or((0, 0), origin);
+                let (dx, dy) = if lower == "globalloc" {
+                    (l, t)
+                } else {
+                    (-l, -t)
+                };
+                Ok(Some(Value::from(format!("{},{}", x + dx, y + dy))))
+            }
+            _ => {
+                let (stack, at) = if lower == "controlatloc" {
+                    match current {
+                        Some(s) => (s, (x, y)),
+                        None => return Ok(Some(Value::default())),
+                    }
+                } else {
+                    let window = self.world.open.iter().copied().find(|s| {
+                        self.world
+                            .get_prop(*s, "rect")
+                            .ok()
+                            .and_then(|r| rect_numbers(&r))
+                            .is_some_and(|[l, t, r, b]| x >= l && x < r && y >= t && y < b)
+                    });
+                    match window {
+                        Some(s) => {
+                            let (l, t) = origin(s);
+                            (s, (x - l, y - t))
+                        }
+                        None => return Ok(Some(Value::default())),
+                    }
+                };
+                // controlAtLoc: the current card (EVT-15); a window's: the
+                // card it shows.
+                let card = if lower == "controlatloc" {
+                    Some(self.current_card_or_err()?)
+                } else {
+                    self.world.shown_card(stack)
+                };
+                let Some(card) = card else {
+                    return Ok(Some(Value::default()));
+                };
+                let hit = self.part_at(card, at).filter(|id| {
+                    self.world
+                        .get(*id)
+                        .is_some_and(|o| crate::objects::is_control(o.kind))
+                });
+                let Some(id) = hit else {
+                    return Ok(Some(Value::default()));
+                };
+                let mut found = format!("control {}", self.world.layer_of(id));
+                if Some(stack) != current {
+                    let name = self.world.get_prop(stack, "name").unwrap_or_default();
+                    found.push_str(&format!(" of stack \"{name}\""));
+                }
+                Ok(Some(Value::from(found)))
+            }
+        }
     }
 
     /// The topmost visible part at a card-relative point, inside groups,
