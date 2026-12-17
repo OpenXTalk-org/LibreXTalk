@@ -818,3 +818,60 @@ put the style of button "b" && the shadow of button "b"
     let err = run_err("create button \"b\"\nset the shadow of button \"b\" to sometimes");
     assert!(err.message.contains("true or false"), "{}", err.message);
 }
+
+#[test]
+fn the_parser_knows_the_same_properties_without_parsing_the_library() {
+    // EXP-7: the parser's table is read from the library's `property`
+    // lines as text, so parsing the library never waits on the table it is
+    // building (a handler with `item i of x` in a part once hung the
+    // engine). It must name exactly what parsing the library would.
+    assert_eq!(
+        crate::objects::property_names_for_parsing(),
+        crate::objects::property_names()
+    );
+}
+
+#[test]
+fn the_gradient_ramp_editor_keeps_its_stops_as_oxt_does() {
+    // GRE-1 to GRE-3, observed in OXT-Beyond 2026-12-17.
+    let script = r##"
+create widget "R" as "com.livecode.widget.gradientrampeditor"
+put the width of widget "R" & "," & the height of widget "R"
+put the gradientStops of widget "R"
+set the gradientStops of widget "R" to "0,1,2,3" & return & return & "0.30,4,5,6,7"
+put the gradientStops of widget "R"
+set the selectedStop of widget "R" to 2
+put the selectedStop of widget "R"
+set the gradientStops of widget "R" to "0.5,1,2,3"
+put the selectedStop of widget "R"
+put "gradientStopsChanged" is among the lines of the xtMessages of widget "R"
+"##;
+    assert_eq!(
+        run(script),
+        vec![
+            "128,32",
+            "0,255,0,0,255\n0.5,0,255,0,128\n1,0,0,255,255",
+            "0,1,2,3,255\n0.3,4,5,6,7",
+            "2",
+            "0",
+            "true"
+        ]
+    );
+    for (bad, says) in [
+        (
+            "set the selectedStop of widget 1 to 4",
+            "0 to the number of stops (3)",
+        ),
+        ("set the selectedStop of widget 1 to \"x\"", "not \"x\""),
+        (
+            "set the gradientStops of widget 1 to \"0,red\"",
+            "offset,red,green,blue,alpha",
+        ),
+    ] {
+        let err = run_err(&format!(
+            "create widget \"R\" as \"com.livecode.widget.gradientrampeditor\"\n{bad}"
+        ))
+        .to_string();
+        assert!(err.contains(says), "{bad}: {err}");
+    }
+}

@@ -479,6 +479,68 @@ part browser kind "com.livecode.widget.browser" extends part
   property htmlText default ""
 end part
 
+-- A stand-in for OpenXTalk's Gradient Ramp Editor widget
+-- (com.livecode.widget.gradientrampeditor, GRE-1 to GRE-4, observed in
+-- OXT-Beyond 2026-12-17): a ruler from 0 to 100 with the gradient between
+-- and a marker for each stop, which the page draws. Its gradientStops are
+-- a gradient's ramp, one stop a line: offset, red, green, blue, alpha.
+-- Setting them or the selectedStop from a script sends nothing; the
+-- person's changes send gradientStopsChanged and selectedStopChanged.
+part gradientRampEditor kind "com.livecode.widget.gradientrampeditor" extends part
+  messages gradientStopsChanged, selectedStopChanged
+  property gradientStops default ""
+  -- The stop chosen, counted from 1; 0 when none is.
+  property selectedStop default 0 type integer
+
+  -- OXT's new one: 128 by 32, red, half see-through green, and blue.
+  on OnCreate
+    set the width of me to 128
+    set the height of me to 32
+    xtDefaultStops
+  end OnCreate
+
+  -- OXT saves nothing of the widget but its kind (observed 2026-12-17):
+  -- one from a stack file opens with the first stops, at its own rect.
+  on OnLoad pState
+    xtDefaultStops
+  end OnLoad
+
+  command xtDefaultStops
+    set the gradientStops of me to "0,255,0,0,255" & return & "0.5,0,255,0,128" & return & "1,0,0,255,255"
+  end xtDefaultStops
+
+  -- Each stop is written with its alpha, 255 when it has none (GRE-2).
+  setProp gradientStops pStops
+    local tOut, tStop
+    repeat for each line tLine in pStops
+      if tLine is empty then next repeat
+      put tLine into tStop
+      if the number of items of tStop is 4 then put ",255" after tStop
+      if the number of items of tStop is not 5 then
+        throw "A gradient stop is offset,red,green,blue,alpha, not" && quote & tLine & quote
+      end if
+      repeat with i = 1 to 5
+        if item i of tStop is not a number then
+          throw "A gradient stop is offset,red,green,blue,alpha, not" && quote & tLine & quote
+        end if
+        put item i of tStop + 0 into item i of tStop
+      end repeat
+      if tOut is not empty then put return after tOut
+      put tStop after tOut
+    end repeat
+    set the gradientStops of me to tOut
+    if the selectedStop of me > the number of lines of tOut then set the selectedStop of me to 0
+  end gradientStops
+
+  -- 0 to the number of stops (GRE-3).
+  setProp selectedStop pIndex
+    if pIndex is not an integer or pIndex < 0 or pIndex > the number of lines of the gradientStops of me then
+      throw "The selectedStop is 0 to the number of stops (" & the number of lines of the gradientStops of me & "), not" && quote & pIndex & quote
+    end if
+    set the selectedStop of me to pIndex
+  end selectedStop
+end part
+
 -- A stand-in for LiveCode's SVG Icon widget (com.livecode.widget.svgpath,
 -- WID-1): a graphic drawing an SVG path (GRC-3) with no line, which fills
 -- it with the foreColor (GRC-8), or with the hiliteColor while it is

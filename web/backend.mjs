@@ -437,6 +437,11 @@ function describePart(part, originLeft, originTop) {
       // A player or a browser (PRT-11): a placeholder here; the element
       // itself lives in a layer redraws leave alone (syncEmbeds).
       if (part.part === "player" || part.part === "browser") d.embed = { kind: part.part, props: { ...props } };
+      // The Gradient Ramp Editor's stand-in (GRE-4): its stops and the
+      // chosen one, drawn here.
+      if (String(part.part).toLowerCase() === "gradientrampeditor") {
+        d.ramp = { stops: parseRampStops(props.gradientstops), selected: Number(props.selectedstop) || 0 };
+      }
       break;
     case "group":
       d.tag = "div";
@@ -461,7 +466,7 @@ function describePart(part, originLeft, originTop) {
   }
   // A widget written in LiveCode Builder can't run here: a 50% gray box
   // stands where it would be (OXT-13).
-  if (part.kind === "part" && !d.embed && props.widgetkind) d.style.background = "#808080";
+  if (part.kind === "part" && !d.embed && !d.ramp && props.widgetkind) d.style.background = "#808080";
   return d;
 }
 
@@ -4193,6 +4198,187 @@ function layGradients(el, urls) {
   if (layers.length) el.style.background = layers.join(", ");
 }
 
+/** A ramp editor's stops, in their order: [offset, r, g, b, a]. */
+export function parseRampStops(text) {
+  return String(text ?? "")
+    .split("\n")
+    .map((line) => line.split(",").map(Number))
+    .filter((n) => n.length >= 4 && n.every(Number.isFinite))
+    .map(([o, r, g, b, a = 255]) => [o, r, g, b, a]);
+}
+
+/** Stops as gradientStops are written: offset,red,green,blue,alpha. */
+export function writeRampStops(stops) {
+  const round = (n) => String(Math.round(n * 1000) / 1000);
+  return stops.map(([o, r, g, b, a]) => [round(o), ...[r, g, b, a].map((v) => String(Math.round(v)))].join(",")).join("\n");
+}
+
+/** The color a ramp has at an offset, between the stops around it. */
+export function rampColorAt(stops, offset) {
+  const sorted = [...stops].sort((s, t) => s[0] - t[0]);
+  if (!sorted.length) return [0, 255, 255, 255, 255];
+  if (offset <= sorted[0][0]) return [offset, ...sorted[0].slice(1)];
+  for (let i = 1; i < sorted.length; i++) {
+    const [o1] = sorted[i];
+    if (offset <= o1) {
+      const [o0] = sorted[i - 1];
+      const f = o1 > o0 ? (offset - o0) / (o1 - o0) : 1;
+      return [offset, ...sorted[i].slice(1).map((v, k) => Math.round(sorted[i - 1][k + 1] + (v - sorted[i - 1][k + 1]) * f))];
+    }
+  }
+  return [offset, ...sorted.at(-1).slice(1)];
+}
+
+/**
+ * The Gradient Ramp Editor stand-in (GRE-4), drawn as OXT draws the widget
+ * (snapshots, OXT-Beyond 2026-12-17): a ruler from 0 to 100 with a number
+ * every 5 and a tick at each, the gradient over a checkerboard between a
+ * ruler above and one below when there is room, and under it each stop as
+ * a pointer and a square of its color; the chosen one is outlined in blue
+ * and marked at the top too.
+ *
+ * The mouse, libreXTalk's own (OXT's wasn't observed): a press on a stop
+ * chooses it (selectedStopChanged, sent on release); dragging it moves it, and dragging it
+ * well below the editor takes it away if more than two are left; a press
+ * anywhere else adds a stop of the ramp's color there and chooses it. A
+ * change sets the gradientStops, then sends gradientStopsChanged.
+ */
+function buildRamp(doc, el, d, events) {
+  const NS = "http://www.w3.org/2000/svg";
+  const { width: w, height: h } = d.box;
+  const inset = 9;
+  const span = Math.max(1, w - 2 * inset);
+  const xOf = (offset) => inset + offset * span;
+  let stops = d.ramp.stops.map((s) => [...s]);
+  let selected = d.ramp.selected;
+  const svg = doc.createElementNS(NS, "svg");
+  svg.setAttribute("class", "xt-ramp");
+  svg.setAttribute("width", String(w));
+  svg.setAttribute("height", String(h));
+  el.append(svg);
+  el.classList.add("xt-ramp-editor");
+  const add = (parent, tag, attrs, text) => {
+    const node = doc.createElementNS(NS, tag);
+    for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, String(v));
+    if (text !== undefined) node.textContent = text;
+    parent.append(node);
+    return node;
+  };
+  const rgba = ([, r, g, b, a]) => `rgba(${r},${g},${b},${a / 255})`;
+  const ruler = (top, labelsAbove) => {
+    for (let n = 0; n <= 100; n++) {
+      const x = xOf(n / 100) + 0.5;
+      const major = n % 5 === 0;
+      add(svg, "line", { x1: x, x2: x, y1: top + (major ? 0 : 4), y2: top + 8, stroke: "#999", "stroke-width": 1 });
+      if (major) add(svg, "text", { x, y: labelsAbove ? top - 3 : top + 17, "text-anchor": "middle", "font-size": 9, fill: "#888", "font-family": "sans-serif" }, String(n));
+    }
+  };
+  const draw = () => {
+    svg.replaceChildren();
+    const markersTop = h - 18;
+    // With room, the gradient between a ruler above and one below.
+    const roomy = h >= 70;
+    ruler(12, true);
+    if (roomy) {
+      const top = 21;
+      const bottom = h - 38;
+      const defs = add(svg, "defs", {});
+      const id = `xt-ramp-${++gradientPatterns}`;
+      const check = add(defs, "pattern", { id: `${id}-check`, width: 8, height: 8, patternUnits: "userSpaceOnUse" });
+      add(check, "rect", { width: 8, height: 8, fill: "#fff" });
+      add(check, "rect", { width: 4, height: 4, fill: "#ccc" });
+      add(check, "rect", { x: 4, y: 4, width: 4, height: 4, fill: "#ccc" });
+      const ramp = add(defs, "linearGradient", { id, x1: 0, x2: 1, y1: 0, y2: 0 });
+      for (const s of [...stops].sort((a, b) => a[0] - b[0])) {
+        add(ramp, "stop", { offset: Math.min(Math.max(s[0], 0), 1), "stop-color": `rgb(${s[1]},${s[2]},${s[3]})`, "stop-opacity": s[4] / 255 });
+      }
+      add(svg, "rect", { x: inset, y: top, width: span, height: bottom - top, fill: `url(#${id}-check)` });
+      add(svg, "rect", { x: inset, y: top, width: span, height: bottom - top, fill: `url(#${id})` });
+      ruler(bottom, false);
+    }
+    stops.forEach((s, i) => {
+      const x = xOf(s[0]);
+      const chosen = i + 1 === selected;
+      const g = add(svg, "g", { class: "xt-ramp-stop", "data-index": i + 1 });
+      add(g, "line", { x1: x, x2: x, y1: roomy ? h - 38 : 21, y2: markersTop, stroke: "#333" });
+      add(g, "path", { d: `M${x},${markersTop}L${x + 5},${markersTop + 5}L${x - 5},${markersTop + 5}Z`, fill: "#fff", stroke: "#333" });
+      add(g, "rect", { x: x - 5, y: h - 12, width: 10, height: 10, fill: rgba(s), stroke: chosen ? "#2f6fde" : "#000", "stroke-width": chosen ? 2 : 1 });
+      if (chosen) add(g, "rect", { x: x - 5, y: 0, width: 10, height: 8, fill: rgba(s), stroke: "#2f6fde", "stroke-width": 2 });
+    });
+  };
+  draw();
+  const choose = async (n) => {
+    if (n === selected) return;
+    selected = n;
+    draw();
+    await events.set(d.ref, "selectedStop", String(n), true);
+    events.send(d.ref, "selectedStopChanged", [String(n)]);
+  };
+  const changed = async () => {
+    await events.set(d.ref, "gradientStops", writeRampStops(stops), true);
+    events.send(d.ref, "gradientStopsChanged");
+  };
+  el.addEventListener("pointerdown", async (start) => {
+    if (start.button !== 0) return;
+    const box = svg.getBoundingClientRect();
+    const z = box.width / w || 1;
+    const offsetAt = (clientX) => Math.min(Math.max((clientX - box.left) / z - inset, 0), span) / span;
+    const x = (start.clientX - box.left) / z;
+    // The stop under the press: its marker, or nearest within 6 pixels.
+    let index = stops.reduce((best, s, i) => (Math.abs(xOf(s[0]) - x) <= 6 && (best < 0 || Math.abs(xOf(s[0]) - x) < Math.abs(xOf(stops[best][0]) - x)) ? i : best), -1);
+    if (index < 0) {
+      stops.push(rampColorAt(stops, offsetAt(start.clientX)));
+      index = stops.length - 1;
+      draw();
+      await changed();
+      await choose(index + 1);
+      return;
+    }
+    // Chosen here at once; the engine hears of it on release, because
+    // what it is told draws the card again, and the drag with it.
+    const before = selected;
+    selected = index + 1;
+    draw();
+    el.setPointerCapture?.(start.pointerId);
+    const from = [...stops[index]];
+    let away = false;
+    const onMove = (e) => {
+      stops[index][0] = offsetAt(e.clientX);
+      away = stops.length > 2 && (e.clientY - box.bottom) / z > 24;
+      draw();
+      if (away) svg.querySelector(`.xt-ramp-stop[data-index="${index + 1}"]`)?.setAttribute("opacity", "0.3");
+    };
+    const onUp = async (e) => {
+      el.removeEventListener("pointermove", onMove);
+      el.removeEventListener("pointerup", onUp);
+      el.removeEventListener("pointercancel", onUp);
+      if (e.type !== "pointerup") {
+        stops[index] = from;
+        selected = before;
+        draw();
+        return;
+      }
+      if (!away && selected !== before) {
+        selected = before;
+        await choose(index + 1);
+      }
+      if (away) {
+        stops.splice(index, 1);
+        selected = 0;
+        draw();
+        await events.set(d.ref, "selectedStop", "0", true);
+        await changed();
+        events.send(d.ref, "selectedStopChanged", ["0"]);
+      } else if (stops[index][0] !== from[0]) {
+        await changed();
+      }
+    };
+    el.addEventListener("pointermove", onMove);
+    el.addEventListener("pointerup", onUp);
+    el.addEventListener("pointercancel", onUp);
+  });
+}
+
 /** The engine's menu items as plain objects with numbers and booleans. */
 function menuItems(menu) {
   return (menu ? Object.values(menu) : []).map((i) => ({
@@ -4476,6 +4662,7 @@ function build(doc, d, events) {
   });
   for (const [name, value] of Object.entries(d.vars ?? {})) el.style.setProperty(name, value);
   if (d.effects) addEffects(doc, el, d.ref, d.effects);
+  if (d.ramp) buildRamp(doc, el, d, events);
   if (d.gradients) {
     const { fill, stroke, box } = d.gradients;
     const urls = { fill: fill ? gradientUrl(doc, fill, box) : "", stroke: stroke ? gradientUrl(doc, stroke, box) : "" };

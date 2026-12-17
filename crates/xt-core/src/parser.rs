@@ -7030,7 +7030,11 @@ pub(crate) fn known_property_or_function(word: &str) -> bool {
         std::sync::OnceLock::new();
     let lower = word.to_lowercase();
     NAMES
-        .get_or_init(|| crate::objects::property_names().into_iter().collect())
+        .get_or_init(|| {
+            crate::objects::property_names_for_parsing()
+                .into_iter()
+                .collect()
+        })
         .contains(&lower)
         || builtins::is_builtin(&lower)
         || lower == "number"
