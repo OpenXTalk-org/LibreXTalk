@@ -26,6 +26,11 @@ pub fn parse_script(src: &str) -> Result<Script, XtError> {
 pub fn parse_script_with(src: &str, known: &[(String, String)]) -> Result<Script, XtError> {
     let mut tokens = lex(src)?;
     say_it_our_way(&mut tokens);
+    // `line 2 of of x` is `line 2 of x`, as OpenXTalk reads it (CHK-19,
+    // observed in OXT-Beyond 2026-12-17; MetaCard's IDE has it). Two `of`s
+    // in a row mean nothing else.
+    let is_of = |t: &Token| matches!(&t.kind, TokenKind::Word(w) if w.eq_ignore_ascii_case("of"));
+    tokens.dedup_by(|b, a| is_of(a) && is_of(b));
     let mut parts = HashMap::new();
     for (name, plural) in known.iter().cloned().chain(defined_parts(&tokens)) {
         parts.insert(plural.to_lowercase(), (name.clone(), true));
@@ -1530,7 +1535,7 @@ impl Parser {
                     ));
                 } else {
                     self.expect_line_end()?;
-                    else_body = self.parse_block()?;
+                    else_body = self.parse_else_block()?;
                 }
             }
             return Ok((
@@ -1578,7 +1583,7 @@ impl Parser {
             } else if self.is_line_end() {
                 // `else` alone: a block, closed by `end if`.
                 self.expect_line_end()?;
-                else_body = self.parse_block()?;
+                else_body = self.parse_else_block()?;
                 needs_end = true;
             } else {
                 let line = self.current_line();
@@ -1596,6 +1601,20 @@ impl Parser {
             },
             needs_end,
         ))
+    }
+
+    /// The block after `else` alone on its line, up to `end if`. A second
+    /// `else` alone on its line in it is skipped, and the block goes on,
+    /// as OpenXTalk reads it (CTL-22, observed in OXT-Beyond 2026-12-17;
+    /// MetaCard's Script Editor has one).
+    fn parse_else_block(&mut self) -> Result<Vec<Stmt>, XtError> {
+        let mut body = self.parse_block()?;
+        while self.is_word("else") && self.is_line_end_at(1) {
+            self.pos += 1;
+            self.expect_line_end()?;
+            body.extend(self.parse_block()?);
+        }
+        Ok(body)
     }
 
     /// The statement after `then` or `else` on the same line.
@@ -2303,7 +2322,13 @@ impl Parser {
             }
             "subtract" => {
                 self.pos += 1;
-                let operand = self.parse_expr()?;
+                // `subtract the width of button i from x` (CHK-10): here
+                // `from` ends the operand, not `button i from x`.
+                let was = self.from_ends_object;
+                self.from_ends_object = true;
+                let operand = self.parse_expr();
+                self.from_ends_object = was;
+                let operand = operand?;
                 if !self.is_word("from") {
                     return Err(self.err_here("Expected 'from' here"));
                 }
@@ -2325,6 +2350,19 @@ impl Parser {
                     BinOp::Div
                 };
                 Ok(arithmetic_put(target, op, operand))
+            }
+            // `delete file tPath`, `delete folder tPath` (URL-9): only with
+            // something after the word, as for `create folder`.
+            "delete"
+                if (self.is_word_at(1, "file") || self.is_word_at(1, "folder"))
+                    && !self.is_line_end_at(2) =>
+            {
+                let folder = self.is_word_at(1, "folder");
+                self.pos += 2;
+                Ok(StmtKind::DeletePath {
+                    path: self.parse_expr()?,
+                    folder,
+                })
             }
             // `delete menu "Tools"`, `delete menuItem 2 of menu "Tools"` (MNU-5)
             "delete" if self.is_word_at(1, "menu") || self.is_word_at(1, "menuitem") => {
@@ -2626,7 +2664,9 @@ impl Parser {
             "create" => {
                 self.pos += 1;
                 // `create invisible button "x"`: made hidden (OBJ-22).
-                let invisible = self.is_word("invisible") && self.word_at(1).is_some();
+                // `inv` is its short form, as MetaCard's IDE writes it.
+                let invisible =
+                    (self.is_word("invisible") || self.is_word("inv")) && self.word_at(1).is_some();
                 if invisible {
                     self.pos += 1;
                 }
@@ -2687,8 +2727,9 @@ impl Parser {
             }
             "go" => {
                 self.pos += 1;
-                // `go invisible to stack "x"`: shown as usual for now (GO-2).
-                if self.is_word("invisible") || self.is_word("visible") {
+                // `go invisible to stack "x"`, or `go inv stack "x"` as
+                // MetaCard's IDE writes it: shown as usual for now (GO-2).
+                if self.is_word("invisible") || self.is_word("inv") || self.is_word("visible") {
                     self.pos += 1;
                 }
                 if self.is_word("to") {
@@ -2845,7 +2886,25 @@ impl Parser {
             }
             "send" => {
                 self.pos += 1;
-                let message = self.parse_expr()?;
+                let mut message = self.parse_expr()?;
+                // `send "startDebug" && x, empty, y to card 1`: the values
+                // after commas are more parameters, as if the message text
+                // were joined with commas (HND-23, observed in OXT-Beyond
+                // 2026-12-17; MetaCard's IDE has it).
+                while self.is_op_at(0, ",") {
+                    self.pos += 1;
+                    let next = self.parse_expr()?;
+                    let comma = Expr::Binary {
+                        op: BinOp::Concat,
+                        left: Box::new(message),
+                        right: Box::new(Expr::Literal(",".to_string())),
+                    };
+                    message = Expr::Binary {
+                        op: BinOp::Concat,
+                        left: Box::new(comma),
+                        right: Box::new(next),
+                    };
+                }
                 if !self.is_word("to") {
                     return Err(
                         self.err_here("Expected 'to' here, as in: send mouseUp to button 1")
@@ -2966,7 +3025,7 @@ impl Parser {
             }
             "clone" if !self.is_line_end_at(1) && !defines_command(&self.tokens, "clone") => {
                 self.pos += 1;
-                let invisible = self.is_word("invisible");
+                let invisible = self.is_word("invisible") || self.is_word("inv");
                 self.pos += usize::from(invisible);
                 let object = self.parse_object_operand()?;
                 let name = if self.is_word("as") {
@@ -2984,7 +3043,30 @@ impl Parser {
             word @ ("copy" | "cut") if !defines_command(&self.tokens, word) => {
                 let cut = word == "cut";
                 self.pos += 1;
-                if self.is_word("text") || self.word_at(0).and_then(chunk_kind_of).is_some() {
+                // `copy line 2 of field "f"`, `cut char 1 to 4 of field
+                // "f"` (CPY-12, MetaCard's Script Editor): the chunk's text
+                // goes on the clipboard as `set the clipboardData["text"]`
+                // puts it there, and `cut` then deletes it.
+                if self.word_at(0).and_then(chunk_kind_of).is_some() {
+                    let line = self.current_line();
+                    let (target, _, _) = self.parse_container()?;
+                    let mut steps = vec![Stmt {
+                        line,
+                        kind: StmtKind::SetTheKey {
+                            prop: "clipboardData".to_string(),
+                            key: Expr::Literal("text".to_string()),
+                            value: target_to_expr(&target),
+                        },
+                    }];
+                    if cut {
+                        steps.push(Stmt {
+                            line,
+                            kind: StmtKind::Delete(target),
+                        });
+                    }
+                    return Ok(StmtKind::Seq(steps));
+                }
+                if self.is_word("text") {
                     return Err(self.err_here("libreXTalk can't copy text yet, only objects"));
                 }
                 let objects = if self.is_line_end() {
@@ -3880,7 +3962,16 @@ impl Parser {
                     }
                     return Ok(StmtKind::Play(PlayStmt::Stop));
                 }
-                let what = Box::new(self.parse_expr()?);
+                let start = self.pos;
+                let mut what = Box::new(self.parse_expr()?);
+                // `play videoClip cname of stack "Tools"` (MetaCard's IDE):
+                // the clip itself, as a reference, from another stack.
+                if kind != ClipKind::Any && self.is_prep() {
+                    self.pos = start - 1;
+                    let of = self.parse_object_operand()?;
+                    let name = "long id".to_string();
+                    what = Box::new(Expr::Prop { name, of });
+                }
                 let mut looping = false;
                 let mut tempo = None;
                 let mut notes = None;
@@ -5075,16 +5166,14 @@ impl Parser {
                 return Err(self.err_here("Expected 'of' here, as in: menuItem 2 of menu \"Edit\""));
             }
             self.pos += 1;
-            // `menuItem 2 of btn "Edit" of stack "Tools"`: any button.
-            if self.is_word("button") || self.is_word("btn") {
-                let of = self.parse_object_operand()?;
+            // `menuItem 2 of btn "Edit" of stack "Tools"`, or of `me` in a
+            // menu button's own script (MetaCard's IDE): any button.
+            if !self.is_word("menu") {
+                let of = self.parse_object_operand().map_err(|_| {
+                    self.err_here("Expected 'menu' here, as in: menuItem 2 of menu \"Edit\"")
+                })?;
                 let name = "long id".to_string();
                 return Ok((Some(item), Expr::Prop { name, of }));
-            }
-            if !self.is_word("menu") {
-                return Err(
-                    self.err_here("Expected 'menu' here, as in: menuItem 2 of menu \"Edit\"")
-                );
             }
             self.pos += 1;
             let menu = self.parse_primary()?;
@@ -5816,7 +5905,15 @@ impl Parser {
             } else if self.is_word_at(1, "id") && self.starts_selector(2) {
                 self.pos += 2;
                 Some(ObjSel::Id(Box::new(self.selector(Self::parse_primary)?)))
-            } else if self.starts_selector(1) {
+            } else if self.starts_selector(1)
+                // `stack field "Name"` (MetaCard's IDE): the stack named
+                // by the field's text.
+                || (kind == ObjKind::Stack
+                    && matches!(
+                        self.object_kind_at(1),
+                        Some((ObjKind::Field | ObjKind::Button, false))
+                    ))
+            {
                 self.pos += 1;
                 Some(ObjSel::At(Box::new(self.selector(Self::parse_primary)?)))
             } else {
@@ -6482,7 +6579,9 @@ impl Parser {
                 | "foundchunk"
                 | "foundline"
                 | "foundfield"
-        ) {
+        ) && !(name == "numberformat" && self.is_word_at(1, "of"))
+        {
+            // (`the numberFormat of scrollbar "s"` is the scrollbar's own.)
             self.pos += 1;
             return Ok(Expr::The(name));
         }

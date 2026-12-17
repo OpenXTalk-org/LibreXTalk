@@ -3647,3 +3647,41 @@ paste
 put the number of buttons && the number of graphics");
     assert_eq!(out, ["2 2 1", "1 0", "2 1"]);
 }
+
+#[test]
+fn metacard_ide_forms_of_objects() {
+    // MetaCard's IDE: `stack field "Name"` names a stack by a field's
+    // text; `go inv`; a scrollbar's own numberFormat; `menuItem n of me`;
+    // graphics keep their marker properties (defaults observed in
+    // OXT-Beyond 2026-12-17), readable without `the`.
+    let out = run(r#"
+create field "Name"
+put the short name of this stack into field "Name"
+put there is a stack field "Name"
+go inv stack field "Name"
+create scrollbar "S"
+set the numberFormat of scrollbar "S" to "0.00"
+put the numberFormat of scrollbar "S"
+create button "M"
+set the style of button "M" to "menu"
+put "a" & return & "b" into button "M"
+set the script of button "M" to "on mouseUp" & return & "disable menuItem 2 of me" & return & "end mouseUp"
+send "mouseUp" to button "M"
+put line 2 of button "M"
+create graphic "G"
+put markerPoints of graphic "G" & "|" & the markerDrawn of graphic "G" & "|" & the markerLineSize of graphic "G""#);
+    assert_eq!(out, vec!["true", "0.00", "(b", "|false|1"]);
+}
+
+#[test]
+fn copy_and_cut_a_chunk_put_its_text_on_the_clipboard() {
+    // CPY-12: MetaCard's Script Editor cuts a chunk of a field.
+    let out = run(r#"
+create field "F"
+put "hello world" into field "F"
+cut char 1 to 6 of field "F"
+put field "F" & "|" & the clipboardData["text"]
+copy word 1 of field "F"
+put field "F" & "|" & the clipboardData["text"]"#);
+    assert_eq!(out, vec!["world|hello ", "world|world"]);
+}

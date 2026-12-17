@@ -296,3 +296,6 @@ EVT-13: the card's surface selects no text (only fields do), lifts no images out
 EVT-14: `the clickStack`, the long name of the stack last clicked in; EVT-15: `controlAtLoc(point)`, the control there as `control N` (its layer).
 A click's hilite (checkbox, radio button, family) is set through the page's queue, so it shows even when no script hears the click (EVT-12 skips the send and its redraw).
 **Subscribing to changes (PUB-1 to PUB-5, maintainer, 2026-12-16):** `subscribe [<object>] to <topics> with message <name>`, `unsubscribe ... from`, and `publish <topic> with <value>`, for any stack: told once when a script that changed something has finished, only while the stack can be seen, never by polling; `topics.rs`, and `docs/design/ide-updates.md` for the rules.
+  CPY-12 (2026-12-17): `copy <chunk>` and `cut <chunk>` put the chunk's text on the clipboard, as `set the clipboardData["text"]` does; `cut` then deletes it (MetaCard's Script Editor).
+  GRC-15 (2026-12-17): graphics keep `markerPoints`, `markerDrawn`, `markerFilled` and `markerLineSize` (defaults empty, false, false, 1, observed in OXT-Beyond); markers aren't drawn yet, and when they are they hide while the graphic's points are edited (maintainer).
+  A scrollbar has its own `numberFormat` (MetaCard).

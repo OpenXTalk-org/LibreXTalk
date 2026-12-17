@@ -454,6 +454,17 @@ impl Host for StdoutHost {
             .map_err(|e| XtError::new(format!("Can't make the folder {path}: {e}")))
     }
 
+    /// `delete file`, `delete folder` (URL-9): a folder only when empty.
+    fn delete_path(&mut self, path: &str, folder: bool) -> Result<(), XtError> {
+        let local = local_path(path);
+        let done = if folder {
+            fs::remove_dir(local)
+        } else {
+            fs::remove_file(local)
+        };
+        done.map_err(|e| XtError::new(format!("Can't delete {path}: {e}")))
+    }
+
     fn write_url(&mut self, url: &str, data: &[u8], append: bool) -> Pending<Result<(), XtError>> {
         let result = (|| {
             let (_, path) = xt_core::url_parts(url)?;
