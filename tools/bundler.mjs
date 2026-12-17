@@ -118,7 +118,7 @@ export async function buildPage(pagePath, globals = {}, { engine = true } = {}) 
 /**
  * The development page (web/index.html) as one file, with what it opens
  * carried inside: the standalone player template (STA-2), the Tour, the
- * Tools palette, and the Menubar stack. `extra` adds more globals, such as
+ * Tools and Color Swatches palettes, and the Menubar stack. `extra` adds more globals, such as
  * the dictionary's page for the native IDE (IDE-1, STA-19).
  */
 export async function idePage(extra = {}) {
@@ -134,6 +134,7 @@ export async function idePage(extra = {}) {
     XT_PLAYER_TEMPLATE: player,
     XT_TOUR_TEXT: await text("web/tour.xtstack.html"),
     XT_TOOLS_TEXT: await text("web/tools.xtstack.html"),
+    XT_SWATCHES_TEXT: await text("web/swatches.xtstack.html"),
     XT_MENUBAR_TEXT: await text("web/menubar.xtstack.html"),
     // SVI-3: only the small OpenXTalk icon set; the others are files.
     XT_ICONS_OXT: await text("web/icons/OpenXtalkSVGIcons.tsv"),

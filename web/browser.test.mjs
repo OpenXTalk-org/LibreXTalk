@@ -3885,3 +3885,38 @@ test("the Tour's Effects and Gradients cards draw and answer clicks", { skip }, 
   await page.waitFor(`${fill} !== ${JSON.stringify(before)}`, { what: "the gradient redrawn" });
   await shot("gradients");
 });
+
+test("the Color Swatches palette colors objects by a click and by a drag", { skip }, async () => {
+  // SWL-4: a click sets the selected object's backColor; a swatch dragged
+  // onto another object sets that one's.
+  const page = await pageWith(`
+create graphic "Box"
+set the rect of graphic "Box" to 20,20,120,120
+set the opaque of graphic "Box" to true
+create button "Btn"
+set the rect of button "Btn" to 160,20,260,60
+open stack "swatches.xtstack.html"
+palette stack "Color Swatches"
+select graphic "Box" of card 1 of stack "Untitled"
+put ready
+`);
+  await waitForMessage(page, "ready");
+  await page.click('[aria-label="Close Message Box"]');
+  const box = (name) => page.eval(`(() => { const r = document.querySelector('[data-name="${name}"]').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
+  const bg = (name) => `getComputedStyle(document.querySelector('[data-name="${name}"]')).backgroundColor`;
+  // A Web Safe swatch; the color it shows is the one it gives.
+  const swatch = '[data-name="swatch 30"]';
+  await page.waitFor(`!!document.querySelector('${swatch}')`, { what: "the swatches" });
+  const color = await page.eval(`getComputedStyle(document.querySelector('${swatch}')).backgroundColor`);
+  await page.click(swatch);
+  await page.waitFor(`${bg("Box")} === ${JSON.stringify(color)}`, { what: "the selected graphic colored" });
+  // Dragged onto the button.
+  const [sx, sy] = await box("swatch 100");
+  const [bx, by] = await box("Btn");
+  const dragged = await page.eval(`getComputedStyle(document.querySelector('[data-name="swatch 100"]')).backgroundColor`);
+  await page.mouse("mousePressed", sx, sy);
+  await page.mouse("mouseMoved", sx + 10, sy + 10, { buttons: 1 });
+  await page.mouse("mouseMoved", bx, by, { buttons: 1 });
+  await page.mouse("mouseReleased", bx, by);
+  await page.waitFor(`${bg("Btn")} === ${JSON.stringify(dragged)}`, { what: "the button colored by the drop" });
+});

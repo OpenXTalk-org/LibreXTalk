@@ -101,6 +101,10 @@ let tourText = null;
 // The Tools palette (EDM-1), the same way; carried as XT_TOOLS_TEXT.
 const TOOLS = "tools.xtstack.html";
 let toolsText = null;
+// The Color Swatches palette (SWL-1), the same way; carried as
+// XT_SWATCHES_TEXT.
+const SWATCHES = "swatches.xtstack.html";
+let swatchesText = null;
 // The menus at the top of the page (MNU-16), the same way; carried as
 // XT_MENUBAR_TEXT. Its File menu opens stack files, and its Tools menu the
 // Tools palette.
@@ -480,6 +484,7 @@ async function openTour() {
 /** The Menubar stack, never shown: its menus go at the top (MNU-16). */
 async function openMenubar() {
   if (toolsText !== null) library.addPicked(TOOLS, toolsText);
+  if (swatchesText !== null) library.addPicked(SWATCHES, swatchesText);
   if (menubarText === null) return;
   library.addPicked(MENUBAR, menubarText);
   await screen.enqueue(() => screen.host.run(`open stack "${MENUBAR}"`));
@@ -533,6 +538,7 @@ try {
   if (screen.native) screen.findNativeWindow();
   $("reset").disabled = false;
   toolsText = await loadStack(TOOLS, typeof XT_TOOLS_TEXT === "string" ? XT_TOOLS_TEXT : null);
+  swatchesText = await loadStack(SWATCHES, typeof XT_SWATCHES_TEXT === "string" ? XT_SWATCHES_TEXT : null);
   menubarText = await loadStack(MENUBAR, typeof XT_MENUBAR_TEXT === "string" ? XT_MENUBAR_TEXT : null);
   if (typeof XT_ICONS_OXT === "string") library.addPicked(ICONS_OXT, XT_ICONS_OXT);
   showState();
@@ -542,8 +548,9 @@ try {
   // with that id.
   const autorun = document.getElementById("xt-autorun");
   if (location.hash === "#autorun" && autorun) {
-    // The Tools palette can be opened from it, as from the Tools menu.
+    // The palettes can be opened from it, as from the Tools menu.
     if (toolsText !== null) library.addPicked(TOOLS, toolsText);
+    if (swatchesText !== null) library.addPicked(SWATCHES, swatchesText);
     await runScript(autorun.textContent);
   } else {
     tourText = await loadStack(TOUR, typeof XT_TOUR_TEXT === "string" ? XT_TOUR_TEXT : null);
