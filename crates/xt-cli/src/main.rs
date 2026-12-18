@@ -57,6 +57,23 @@ struct StdoutHost {
 
 /// The terminal answers every question at once, so these return plain
 /// values; the `Host` methods below wrap them as `Pending::Ready`.
+/// A file error in plain words (URL-11): what went wrong, not the
+/// system's code, which `the sysError` has.
+fn plain(e: &std::io::Error) -> String {
+    use std::io::ErrorKind::*;
+    match e.kind() {
+        NotFound => "there is no such file or folder".to_string(),
+        PermissionDenied => "permission denied".to_string(),
+        AlreadyExists => "it already exists".to_string(),
+        IsADirectory => "it is a folder, not a file".to_string(),
+        NotADirectory => "part of the path is a file, not a folder".to_string(),
+        DirectoryNotEmpty => "the folder isn't empty".to_string(),
+        ReadOnlyFilesystem => "the disk can't be written to".to_string(),
+        StorageFull => "the disk is full".to_string(),
+        _ => e.to_string(),
+    }
+}
+
 impl StdoutHost {
     /// Keep the system's error number from a file request (SYS-1): its
     /// errno, or GetLastError on Windows; 0 when it worked.
@@ -386,7 +403,7 @@ impl Host for StdoutHost {
         let result = result.and_then(|path| {
             let read = fs::read(local_path(&path));
             self.note(read)
-                .map_err(|e| XtError::new(format!("Can't read \"{path}\": {e}")))
+                .map_err(|e| XtError::new(format!("Can't read \"{path}\": {}", plain(&e))))
         });
         result.into()
     }
@@ -478,7 +495,7 @@ impl Host for StdoutHost {
     fn create_folder(&mut self, path: &str) -> Result<(), XtError> {
         let made = fs::create_dir_all(local_path(path));
         self.note(made)
-            .map_err(|e| XtError::new(format!("Can't make the folder {path}: {e}")))
+            .map_err(|e| XtError::new(format!("Can't make the folder \"{path}\": {}", plain(&e))))
     }
 
     /// `delete file`, `delete folder` (URL-9): a folder only when empty.
@@ -490,7 +507,7 @@ impl Host for StdoutHost {
             fs::remove_file(local)
         };
         self.note(done)
-            .map_err(|e| XtError::new(format!("Can't delete {path}: {e}")))
+            .map_err(|e| XtError::new(format!("Can't delete \"{path}\": {}", plain(&e))))
     }
 
     fn write_url(&mut self, url: &str, data: &[u8], append: bool) -> Pending<Result<(), XtError>> {
@@ -502,8 +519,15 @@ impl Host for StdoutHost {
                 .truncate(!append)
                 .open(local_path(path))
                 .and_then(|mut file| file.write_all(data));
-            self.note(written)
-                .map_err(|e| XtError::new(format!("Can't write \"{path}\": {e}")))
+            self.note(written).map_err(|e| {
+                // A file being made is missing only when its folder is.
+                let why = if e.kind() == std::io::ErrorKind::NotFound {
+                    "the folder it goes in doesn't exist".to_string()
+                } else {
+                    plain(&e)
+                };
+                XtError::new(format!("Can't write \"{path}\": {why}"))
+            })
         });
         result.into()
     }

@@ -288,13 +288,10 @@ function xtFolder pKind
   put specialFolderPath(pKind) into tBase
   if tBase is empty then return empty
   put tBase & "/libreXTalk" into tFolder
-  if there is not a folder tFolder then
-    try
-      create folder tFolder
-    catch tError
-      -- A host that keeps files without folders (the page) has none to make.
-    end try
-  end if
+  -- A page keeps files without folders: there is none to make, and asking
+  -- would only warn (URL-11).
+  if the environment is "browser" then return tFolder
+  if there is not a folder tFolder then create folder tFolder
   return tFolder
 end xtFolder
 
@@ -1910,11 +1907,10 @@ on xtAddScriptColors pFile
     exit xtAddScriptColors
   end try
   set the xtScriptColors to tWas
-  try
-    if there is not a folder xtScriptColorsFolder() then create folder xtScriptColorsFolder()
-  catch tError
-    -- A web page has no folders to make: its files are kept by their paths.
-  end try
+  -- A web page has no folders to make: its files are kept by their paths.
+  if the environment is not "browser" and there is not a folder xtScriptColorsFolder() then
+    create folder xtScriptColorsFolder()
+  end if
   put tSet into url ("file:" & xtScriptColorsFolder() & "/" & tName & ".txt")
   xtUseScriptColors tName
 end xtAddScriptColors
@@ -1979,12 +1975,9 @@ end xtSnippetsFile
 
 -- A person's own snippets, read as the Script Editor is made.
 on xtReadSnippets
-  try
-    put url ("file:" & xtSnippetsFile()) into tText
-  catch tError
-    -- No file yet: none of their own.
-    exit xtReadSnippets
-  end try
+  -- No file yet: none of their own.
+  if there is not a file xtSnippetsFile() then exit xtReadSnippets
+  put url ("file:" & xtSnippetsFile()) into tText
   if tText is empty then exit xtReadSnippets
   try
     set the xtSnippets to tText
@@ -2043,11 +2036,7 @@ end xtInsertSnippet
 -- A person's own snippets, to edit (IDE-9): a window with their text.
 on xtEditSnippets
   put empty into tText
-  try
-    put url ("file:" & xtSnippetsFile()) into tText
-  catch tError
-    put empty into tText
-  end try
+  if there is a file xtSnippetsFile() then put url ("file:" & xtSnippetsFile()) into tText
   if tText is empty then
     put "-- Your snippets. Type a name in a script and press Tab to insert one." & return into tText
     put "-- $1 and ${2:text} are where Tab goes next; $0 is the last stop." & return after tText

@@ -3486,7 +3486,11 @@ impl Interpreter {
                 // URL-10: OpenXTalk's words in the result; the script goes on.
                 self.result = match host.create_folder(&path) {
                     Ok(()) => Value::default(),
-                    Err(_) => Value::from("can't create that directory"),
+                    Err(e) => {
+                        // URL-11: the reason goes to the host as a warning.
+                        self.warn(e.message, host);
+                        Value::from("can't create that directory")
+                    }
                 };
             }
             Op::DeletePath { folder } => {
@@ -3498,7 +3502,10 @@ impl Interpreter {
                 // URL-10: in OpenXTalk's words, a folder's too.
                 self.result = match host.delete_path(&path, folder) {
                     Ok(()) => Value::default(),
-                    Err(_) => Value::from("can't delete that file"),
+                    Err(e) => {
+                        self.warn(e.message, host);
+                        Value::from("can't delete that file")
+                    }
                 };
             }
             Op::PathExists { folder, negate } => {
@@ -3563,7 +3570,7 @@ impl Interpreter {
                 let binary = scheme != "file";
                 let file = is_file_scheme(scheme);
                 match host.read_url(&url) {
-                    Pending::Ready(read) => self.url_read(read, binary, file)?,
+                    Pending::Ready(read) => self.url_read(read, binary, file, host)?,
                     Pending::Later => return Ok(self.wait_for(Waiting::ReadUrl { binary, file })),
                 }
             }
@@ -3584,7 +3591,7 @@ impl Interpreter {
                 };
                 let file = is_file_scheme(scheme);
                 match host.write_url(&url, &bytes, append) {
-                    Pending::Ready(done) => self.url_written(done, file)?,
+                    Pending::Ready(done) => self.url_written(done, file, host)?,
                     Pending::Later => return Ok(self.wait_for(Waiting::WriteUrl { file })),
                 }
             }
@@ -7576,10 +7583,10 @@ impl Interpreter {
                 self.push(value);
             }
             (Waiting::ReadUrl { binary, file }, HostReply::Read(read)) => {
-                self.url_read(read, binary, file)?;
+                self.url_read(read, binary, file, host)?;
             }
             (Waiting::WriteUrl { file }, HostReply::Saved(done)) => {
-                self.url_written(done, file)?;
+                self.url_written(done, file, host)?;
             }
             (
                 Waiting::OpenFile {
@@ -9338,6 +9345,7 @@ impl Interpreter {
         read: Result<Vec<u8>, XtError>,
         binary: bool,
         file: bool,
+        host: &mut dyn Host,
     ) -> Result<(), XtError> {
         match read {
             Ok(bytes) => {
@@ -9346,7 +9354,10 @@ impl Interpreter {
                 }
                 self.push(whole_url_value(bytes, binary));
             }
-            Err(_) if file => {
+            Err(e) if file => {
+                // URL-11: OpenXTalk's words stay in the result, for scripts
+                // that test them; the warning says why, in plain words.
+                self.warn(e.message, host);
                 self.result = Value::from("can't open file");
                 self.push(Value::default());
             }
@@ -9357,10 +9368,18 @@ impl Interpreter {
 
     /// A url write finished (URL-2, URL-10): as a read, a `file:` url that
     /// can't be written leaves "can't open file" in the result.
-    fn url_written(&mut self, done: Result<(), XtError>, file: bool) -> Result<(), XtError> {
+    fn url_written(
+        &mut self,
+        done: Result<(), XtError>,
+        file: bool,
+        host: &mut dyn Host,
+    ) -> Result<(), XtError> {
         self.result = match done {
             Ok(()) => Value::default(),
-            Err(_) if file => Value::from("can't open file"),
+            Err(e) if file => {
+                self.warn(e.message, host);
+                Value::from("can't open file")
+            }
             Err(e) => return Err(e),
         };
         Ok(())
