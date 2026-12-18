@@ -3957,3 +3957,36 @@ put ready
   await page.mouse("mouseReleased", bx, by);
   await page.waitFor(`${bg("Btn")} === ${JSON.stringify(dragged)}`, { what: "the button colored by the drop" });
 });
+
+test("the Tools palette's widths and shapes are picked from menus", { skip }, async () => {
+  // TL-6: a width swatch opens a menu of widths; a shape swatch opens a
+  // grid of the shapes as a stack menu (MNU-28), and shows the one picked.
+  const page = await pageWith(`set the topLeft of this stack to 560,160
+open stack "tools.xtstack.html"
+palette stack "Tools"
+set the cClosed of stack "Tools" to "extras"
+send "toolsLayout" to stack "Tools"
+put ready
+`);
+  await waitForMessage(page, "ready");
+  await page.click('[aria-label="Close Message Box"]');
+  const text = (name) => page.eval(`document.querySelector('[data-name="${name}"]').value.trim()`);
+  assert.match(await text("sw value gline"), /^\d+ ▾$/);
+  await page.click('[data-name="sw value gline"]');
+  await page.waitFor(`document.querySelector(".xt-menu-item")`, { what: "the widths" });
+  await page.click({ selector: ".xt-menu-item", text: "8 px" });
+  await page.waitFor(`document.querySelector('[data-name="sw value gline"]').value.trim() === "8 ▾"`, { what: "the width picked" });
+  const menu = `document.querySelector(".xt-stack-menu")`;
+  // The picture, wherever the page puts it: the element less its name.
+  const picture = (sel) => `(document.querySelector('${sel}')?.outerHTML ?? "").replace(/data-(name|ref)="[^"]*"/g, "")`;
+  const shape = picture('[data-name="sw shape brushshape"]');
+  const before = await page.eval(shape);
+  await page.click('[data-name="sw shape brushshape"]');
+  await page.waitFor(`${menu}?.querySelectorAll('[data-name^="picture "]').length === 36`, { what: "the shapes" });
+  const third = await page.eval(picture('.xt-stack-menu [data-name="picture 3"]'));
+  await page.click('.xt-stack-menu [data-name="picture 3"]');
+  await page.waitFor(`!${menu}`, { what: "the menu to close" });
+  await page.waitFor(`${shape} !== ${JSON.stringify(before)}`, { what: "the swatch to show it" });
+  assert.match(third, /data:image/);
+  assert.equal((await page.eval(shape)).match(/data:image[^")]*/)?.[0], third.match(/data:image[^")]*/)?.[0]);
+});
