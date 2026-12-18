@@ -5280,6 +5280,7 @@ impl Interpreter {
                 }
             }
             Op::Return => self.do_return()?,
+            Op::ReturnFor { error } => self.do_return_for(error)?,
             Op::ExitToTop => self.abort(),
             Op::Wait(unit) => {
                 let v = self.pop()?;
@@ -6453,8 +6454,17 @@ impl Interpreter {
     }
 
     /// The names of the standard library's handlers, sorted (LIB-1).
+    /// The standard library's handlers scripts can call, by name: its
+    /// `private` helpers (HND-19) are left out, since only the library
+    /// itself calls them (their comments document them, maintainer
+    /// 2026-12-18).
     pub fn library_handlers(&self) -> Vec<String> {
-        let mut names: Vec<String> = self.library.values().map(|h| h.name.clone()).collect();
+        let mut names: Vec<String> = self
+            .library
+            .values()
+            .filter(|h| !h.private)
+            .map(|h| h.name.clone())
+            .collect();
         names.sort_by_key(|n| n.to_lowercase());
         names
     }
@@ -10517,6 +10527,27 @@ impl Interpreter {
                 frame.copy_back.push((name.to_lowercase(), var.clone()));
             }
         }
+    }
+
+    /// `return x for value|error` (HND-18), as OpenXTalk's dictionary has
+    /// it. For error: `the result` is x; a function gives empty, a command
+    /// empties the caller's `it`. For value: `the result` is empty; a
+    /// function gives x, a command puts x into the caller's `it`.
+    fn do_return_for(&mut self, error: bool) -> Result<(), XtError> {
+        let value = self.pop_value()?;
+        let wants_value = self.frames.last().is_some_and(|f| f.wants_value);
+        let (given, result) = if error {
+            (Value::default(), value)
+        } else {
+            (value, Value::default())
+        };
+        self.push(given.clone());
+        self.do_return()?;
+        if !wants_value && !self.frames.is_empty() {
+            self.write_var("it", given);
+        }
+        self.result = result;
+        Ok(())
     }
 
     fn do_return(&mut self) -> Result<(), XtError> {

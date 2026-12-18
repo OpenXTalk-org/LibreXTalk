@@ -121,6 +121,7 @@ Word operators are recognized only in operator position.
 - **split and combine by row and by column (DLM-2, 2026-12-10, as OXT-Beyond does, observed with the test's script):** `split x by|using|with row` makes an array of the rows; `by column`, element k is cell k of every row joined by the rowDelimiter; `combine` reverses them, taking numbered keys in number order (any other key is an error, as OpenXTalk allows only numbered keys there).
 
 **Handlers and calls**
+- `return x for error` and `return x for value` (HND-18, 2026-12-18, as OpenXTalk's dictionary has it): for error, `the result` is x and a function gives empty (a command empties the caller's `it`); for value, `the result` is empty and a function gives x (a command puts x into the caller's `it`).
 
 - `on name params ... end name` (commands) and `function name params ... end name` (values). Parameters may be separated by spaces, commas, or both.
 - Two call styles, a call may not mix them: **comma style** (`setup x + 1, "go"`, each argument a full expression) and **space style** (`setup x "go" (y + 1)`, each argument one token or a parenthesized expression). Function calls need no space before the parenthesis (`double(21)`).

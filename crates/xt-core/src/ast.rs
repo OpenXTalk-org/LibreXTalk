@@ -952,6 +952,11 @@ pub enum StmtKind {
     /// `wait ... with messages` (CTL-14): events are handled meanwhile.
     WaitWithMessages(WaitKind),
     Return(Option<Expr>),
+    /// `return x for value` or `return x for error` (HND-18).
+    ReturnFor {
+        value: Expr,
+        error: bool,
+    },
     Exit(ExitKind),
     NextRepeat,
     Global(Vec<String>),

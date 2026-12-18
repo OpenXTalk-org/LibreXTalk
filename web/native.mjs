@@ -37,8 +37,10 @@ export class NativeApp {
   #shown = "";
   #media = new Map();
 
-  constructor({ key, menus, alerts = false, windows = false, popups = false, clipboard = false, shell = false }, page) {
+  constructor({ key, menus, alerts = false, windows = false, popups = false, clipboard = false, shell = false, folders = {} }, page) {
     this.#key = key;
+    /** The system's folders by `specialFolderPath` name (VFS-3). */
+    this.folders = folders && typeof folders === "object" ? folders : {};
     this.#page = page;
     /** Where the system shows menus: "screen", "window", or "" (it doesn't). */
     this.menus = menus;

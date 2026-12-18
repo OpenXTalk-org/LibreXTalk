@@ -2143,3 +2143,18 @@ fn there_is_a_file_can_wait_for_the_page() {
     interp.run(&mut host).unwrap();
     assert_eq!(host.out, vec!["true true"]);
 }
+
+#[test]
+fn special_folder_path_resources_is_the_stacks_folder() {
+    // VFS-3, as OXT-Beyond 9.7.1 gives it (observed 2026-12-18): the
+    // stack's own folder, no slash at the end; an unknown name is empty
+    // with "folder not found" in the result.
+    let out = run(
+        "put \"[\" & specialFolderPath(\"nosuch\") & \"] \" & the result
+create stack \"S\"
+set the filename of stack \"S\" to \"/tmp/a b/S.xtstack.html\"
+set the defaultStack to \"S\"
+put specialFolderPath(\"Resources\") & \"|\" & the result",
+    );
+    assert_eq!(out, vec!["[] folder not found", "/tmp/a b|"]);
+}

@@ -55,6 +55,11 @@ pub enum Op {
     },
     /// Pop the return value and leave the handler.
     Return,
+    /// `return ... for value|error` (HND-18): as `Return`, but the value
+    /// goes to the caller's value or `it`, or to `the result`.
+    ReturnFor {
+        error: bool,
+    },
     /// Stop every running handler.
     ExitToTop,
     /// Pop a number and pause for that long.
@@ -843,6 +848,10 @@ impl Compiler {
                     }
                 }
                 self.emit(Op::Return);
+            }
+            StmtKind::ReturnFor { value, error } => {
+                self.expr(value);
+                self.emit(Op::ReturnFor { error: *error });
             }
             StmtKind::Exit(ExitKind::Handler) => {
                 self.emit(Op::PushNothing);

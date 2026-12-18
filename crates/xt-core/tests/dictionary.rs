@@ -4,7 +4,8 @@
 //! - DIC-1: every entry has a well-formed header, and its file is named
 //!   `<name>.<type>.md` (with the name's slug).
 //! - DIC-2: everything the engine knows has an entry: every built-in
-//!   function, built-in property, standard-library handler, native
+//!   function, built-in property, standard-library handler (not its
+//!   `private` helpers, documented by their comments), native
 //!   standard-library function, and statement word (by its name or one of
 //!   its synonyms).
 //! - DIC-3: every example runs. An example followed by an `output` block

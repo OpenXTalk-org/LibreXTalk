@@ -3421,3 +3421,31 @@ fn the_sys_error_comes_from_the_host() {
     // SYS-1: a host with no system, as the test's, gives 0, in both forms.
     assert_eq!(run("put the sysError && sysError()"), vec!["0 0"]);
 }
+
+#[test]
+fn return_for_value_and_for_error() {
+    // HND-18, as OpenXTalk's dictionary has it: for error, the result is the
+    // value and a function gives empty (a command empties `it`); for value,
+    // the result is empty and a function gives the value (a command puts it
+    // into `it`).
+    let src = "function f1
+  return 1 for value
+end f1
+function f2
+  return 2 for error
+end f2
+command c1
+  return 3 for value
+end c1
+command c2
+  return 4 for error
+end c2
+put \"[\" & f1() & \"|\" & the result & \"]\"
+put \"[\" & f2() & \"|\" & the result & \"]\"
+put \"x\" into it
+c1
+put \"[\" & it & \"|\" & the result & \"]\"
+c2
+put \"[\" & it & \"|\" & the result & \"]\"";
+    assert_eq!(run(src), vec!["[1|]", "[|2]", "[3|]", "[|4]"]);
+}
