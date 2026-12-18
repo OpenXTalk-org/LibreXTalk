@@ -41,6 +41,34 @@ put "[" & the focusColor of button "B" & "]"
 }
 
 #[test]
+fn the_pixels_are_the_colors_as_numbers() {
+    // CLR-7: red * 65536 + green * 256 + blue; empty when unset; the
+    // synonyms and ordinals name the same colors.
+    let script = r##"
+create graphic "G"
+put "[" & the backPixel of graphic "G" & "]"
+set the backColor of graphic "G" to "navy"
+put the backgroundPixel of graphic "G"
+put the secondPixel of graphic "G"
+set the firstPixel of graphic "G" to 16711680
+put the foreColor of graphic "G"
+set the eighthPixel of graphic "G" to 65280
+put the focusColor of graphic "G"
+set the backPixel of graphic "G" to empty
+put "[" & the backColor of graphic "G" & "]"
+try
+  set the borderPixel of graphic "G" to 16777216
+catch e
+  put "too big"
+end try
+"##;
+    assert_eq!(
+        run(script),
+        vec!["[]", "128", "128", "255,0,0", "0,255,0", "[]", "too big"]
+    );
+}
+
+#[test]
 fn a_bad_color_is_an_error_and_changes_nothing() {
     let err = run_err("create button \"B\"\nset the foreColor of button \"B\" to \"blurple\"");
     assert!(err.message.contains("isn't a color"), "{}", err.message);

@@ -3939,6 +3939,9 @@ put ready
 `);
   await waitForMessage(page, "ready");
   await page.click('[aria-label="Close Message Box"]');
+  // SWL-6: a swatch's tooltip names its color when the engine knows a name.
+  assert.equal(await page.eval(`document.querySelector('[data-name="swatch 1"]').title`), "black (0,0,0)");
+  assert.equal(await page.eval(`document.querySelector('[data-name="swatch 2"]').title`), "0,0,51");
   const box = (name) => page.eval(`(() => { const r = document.querySelector('[data-name="${name}"]').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
   const bg = (name) => `getComputedStyle(document.querySelector('[data-name="${name}"]')).backgroundColor`;
   // A Web Safe swatch; the color it shows is the one it gives.

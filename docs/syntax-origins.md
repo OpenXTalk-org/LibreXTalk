@@ -70,6 +70,7 @@ From `the properties` of a new control of each kind in OXT-Beyond, less what lib
 | `textChanged` | LC 5.5, OXT | Sent to a field after the person changes its text | built | KEY-11 |
 | `subscribe`, `unsubscribe`, `publish` | libreXTalk; not in OXT's Dictionary (checked 2026-12-16) | Tells a stack once when something it shows has changed | built | PUB-1 to PUB-5 |
 | `scrollbarDrag` | MC, LC, OXT; not in HC, whose scrollbars are only in fields | Sent as a slider is moved or a field scrolled | built | SLD-2, SCL-2 |
+| `foregroundPixel` to `focusPixel` (`forePixel`, `backPixel`, `firstPixel` to `eighthPixel`) | MC, LC, OXT | The eight colors as numbers; OXT's dictionary describes an 8-bit color table index, OXT-Beyond gives red × 65536 + green × 256 + blue (observed 2026-12-17) | built | CLR-7 |
 | `menuName` | MC, LC, OXT | A button's menu is a stack, opened as the menu: brushes, line sizes, colors | built | MNU-28 |
 | `popup stack`, `pulldown stack`, `option stack` | MC, LC, OXT | Opens a stack as a menu; `at` a point, and the choice in `the result`, are libreXTalk's | built | MNU-28 |
 | `cascade stack` | MC, LC, OXT | Opens a stack as a submenu | planned | |

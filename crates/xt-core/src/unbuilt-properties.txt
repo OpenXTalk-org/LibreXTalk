@@ -30,10 +30,8 @@ backdrop
 backgroundids
 backgroundnames
 backgroundpattern
-backgroundpixel
 backlist
 backpattern
-backpixel
 backsize
 beepduration
 beeploudness
@@ -49,7 +47,6 @@ botleft
 botright
 bottommargin
 bottompattern
-bottompixel
 boundingbox
 boundingrect
 breakpoints
@@ -149,7 +146,6 @@ editscripts
 effective
 effectrate
 eighthcolor
-eighthpixel
 emacskeybindings
 enabledtracks
 encoding
@@ -168,7 +164,6 @@ externalfunctions
 externalpackages
 externals
 fifthcolor
-fifthpixel
 filetype
 fillback
 filled
@@ -176,17 +171,13 @@ fillfore
 fillpat
 firstcolor
 firstindent
-firstpixel
 flagged
 flaggedranges
 focuspattern
-focuspixel
 folder
 fontfilesinuse
 foregroundpattern
-foregroundpixel
 forepattern
-forepixel
 formatforprinting
 formattedheight
 formattedleft
@@ -197,7 +188,6 @@ formattedtop
 formattedwidth
 formsensitive
 fourthcolor
-fourthpixel
 framecount
 framedurations
 framerate
@@ -228,7 +218,6 @@ hilitedbuttonname
 hilitedicon
 hilitefill
 hilitepattern
-hilitepixel
 home
 hotspot
 hotspots
@@ -466,7 +455,6 @@ scriptparsingerrors
 scriptstatus
 scroll
 secondcolor
-secondpixel
 securemode
 securitycategories
 securitypermissions
@@ -482,9 +470,7 @@ sessionid
 sessionlifetime
 sessionsavepath
 seventhcolor
-seventhpixel
 shadowpattern
-shadowpixel
 sharedgroupids
 sharedgroupnames
 shellcommand
@@ -501,7 +487,6 @@ showpict
 showselection
 showvalue
 sixthcolor
-sixthpixel
 size
 slices
 sockettimeoutinterval
@@ -541,7 +526,6 @@ textshift
 theme
 themeclass
 thirdcolor
-thirdpixel
 threedhilite
 thumbcolor
 thumbpattern
@@ -555,7 +539,6 @@ tool
 tooltipdelay
 topmargin
 toppattern
-toppixel
 traceabort
 tracedelay
 tracereturn

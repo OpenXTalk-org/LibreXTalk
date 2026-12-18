@@ -495,6 +495,31 @@ pub const COLOR_PROPS: [&str; 8] = [
     "focuscolor",
 ];
 
+/// The same colors as numbers (CLR-7), in the same order: `the
+/// backPixel` is `the backColor` as red * 65536 + green * 256 + blue, as
+/// OpenXTalk gives it on a 24-bit screen (observed in OXT-Beyond,
+/// 2026-12-17, reading each color name's backPixel). Its dictionary
+/// describes the 8-bit meaning, an index into a color table, which no
+/// screen uses now.
+pub const PIXEL_PROPS: [&str; 8] = [
+    "forepixel",
+    "backpixel",
+    "hilitepixel",
+    "borderpixel",
+    "toppixel",
+    "bottompixel",
+    "shadowpixel",
+    "focuspixel",
+];
+
+/// The color a pixel property stands for: `backpixel` is `backcolor`.
+pub fn pixel_color(key: &str) -> Option<&'static str> {
+    PIXEL_PROPS
+        .iter()
+        .position(|p| *p == key)
+        .map(|i| COLOR_PROPS[i])
+}
+
 /// The same colors as an IDE shows their names (IDE-5).
 const COLOR_NAMES: [&str; 8] = [
     "foreColor",
@@ -563,6 +588,15 @@ pub fn canonical_prop(key: &str) -> String {
     let canonical = match american.as_str() {
         "foregroundcolor" | "textcolor" => "forecolor",
         "backgroundcolor" => "backcolor",
+        // CLR-7: OpenXTalk's names for the pixels, the ordinals included.
+        "foregroundpixel" | "firstpixel" => "forepixel",
+        "backgroundpixel" | "secondpixel" => "backpixel",
+        "thirdpixel" => "hilitepixel",
+        "fourthpixel" => "borderpixel",
+        "fifthpixel" => "toppixel",
+        "sixthpixel" => "bottompixel",
+        "seventhpixel" => "shadowpixel",
+        "eighthpixel" => "focuspixel",
         "highlightcolor" | "highlitecolor" => "hilitecolor",
         "highlight" | "highlighted" | "hilited" => "hilite",
         // List fields (LFD-1), HyperCard 2.2's names and LiveCode's.
@@ -577,7 +611,7 @@ pub fn canonical_prop(key: &str) -> String {
         // OpenXTalk's short forms.
         "lockloc" => "locklocation",
         "mark" => "marked",
-        k if COLOR_PROPS.contains(&k) => k,
+        k if COLOR_PROPS.contains(&k) || PIXEL_PROPS.contains(&k) => k,
         _ => return key.to_string(),
     };
     canonical.to_string()
@@ -666,6 +700,7 @@ fn base_property_names() -> Vec<String> {
     .map(|n| n.to_string())
     .collect();
     names.extend(COLOR_PROPS.iter().map(|n| n.to_string()));
+    names.extend(PIXEL_PROPS.iter().map(|n| n.to_string()));
     names.push("colors".to_string());
     names
 }
@@ -677,7 +712,18 @@ pub fn has_colors(kind: ObjKind) -> bool {
 }
 
 fn is_color_prop(kind: ObjKind, key: &str) -> bool {
-    has_colors(kind) && COLOR_PROPS.contains(&key)
+    has_colors(kind) && (COLOR_PROPS.contains(&key) || PIXEL_PROPS.contains(&key))
+}
+
+/// A color as its pixel number (CLR-7): empty for empty or none.
+fn color_pixel(color: &str) -> String {
+    match crate::color::parse(color) {
+        Ok(Some(c)) => {
+            let n = |v: f64| crate::color::Color::channel(v, 255);
+            (n(c.r) * 65536 + n(c.g) * 256 + n(c.b)).to_string()
+        }
+        _ => String::new(),
+    }
 }
 
 /// The properties that hold an image's picture (BIN-8, DRW-3).
@@ -3515,6 +3561,17 @@ impl World {
                     .collect();
                 return Ok(lines.join("\n"));
             }
+            // CLR-7: the object's own color as a number; empty when it
+            // inherits, as OpenXTalk's dictionary says.
+            k if has_colors(obj.kind) && pixel_color(k).is_some() => {
+                let color = pixel_color(k).unwrap_or_default();
+                let own = obj
+                    .props
+                    .get(color)
+                    .map(|v| v.text().to_string())
+                    .unwrap_or_default();
+                return Ok(color_pixel(&own));
+            }
             "defaultbutton" if obj.kind == ObjKind::Card => {
                 return Ok(self
                     .default_button(id)
@@ -3731,6 +3788,25 @@ impl World {
         if key == "styledtext" && kind == ObjKind::Field {
             let (text, runs) = crate::styles::from_styled(&value)?;
             return self.set_styled(id, &text, runs);
+        }
+        // CLR-7: a pixel number sets its color as red,green,blue.
+        if let Some(color) = pixel_color(&key).filter(|_| has_colors(kind)) {
+            let text = value.text().trim().to_string();
+            let rgb = if text.is_empty() {
+                String::new()
+            } else {
+                match text.parse::<u32>() {
+                    Ok(n) if n <= 0xFF_FFFF => {
+                        format!("{},{},{}", n >> 16, (n >> 8) & 255, n & 255)
+                    }
+                    _ => {
+                        return Err(XtError::new(format!(
+                            "A pixel is a whole number from 0 to 16777215, not \"{text}\""
+                        )))
+                    }
+                }
+            };
+            return self.set_prop_value(id, color, Value::from(rgb));
         }
         // A declared property takes only values of its type (PRT-3).
         if let Some(decl) = self.declared(id, &key) {
