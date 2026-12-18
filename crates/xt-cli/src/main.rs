@@ -41,6 +41,9 @@ struct StdoutHost {
     utc_offset: Option<i64>,
     /// Open sockets and listening ports (SCK-1).
     sockets: sockets::Sockets,
+    /// The system's error number from the last file request, 0 when it
+    /// worked: `the sysError` (SYS-1).
+    os_error: i64,
     /// Open processes and standard input (STR-3).
     processes: processes::Processes,
     /// `play` (SND-2).
@@ -55,6 +58,16 @@ struct StdoutHost {
 /// The terminal answers every question at once, so these return plain
 /// values; the `Host` methods below wrap them as `Pending::Ready`.
 impl StdoutHost {
+    /// Keep the system's error number from a file request (SYS-1): its
+    /// errno, or GetLastError on Windows; 0 when it worked.
+    fn note<T>(&mut self, done: std::io::Result<T>) -> std::io::Result<T> {
+        self.os_error = match &done {
+            Ok(_) => 0,
+            Err(e) => i64::from(e.raw_os_error().unwrap_or(-1)),
+        };
+        done
+    }
+
     fn allow_shell_now(&mut self) -> bool {
         if !self.allow_shell {
             eprintln!("(shell commands are off: run with --allow-shell to permit them)");
@@ -256,6 +269,11 @@ impl Host for StdoutHost {
         println!("{text}");
     }
 
+    /// `the sysError` (SYS-1): kept by each file request.
+    fn sys_error(&self) -> i64 {
+        self.os_error
+    }
+
     /// The real screens, though `xt` draws no windows (SCN-4): a script may
     /// draw in a way of its own, or place other programs' windows.
     fn screen_rects(&self, working: bool) -> String {
@@ -363,9 +381,13 @@ impl Host for StdoutHost {
             if scheme.starts_with("http") {
                 return Err(XtError::new("xt can't fetch web addresses yet"));
             }
-            fs::read(local_path(path))
-                .map_err(|e| XtError::new(format!("Can't read \"{path}\": {e}")))
+            Ok(path.to_string())
         })();
+        let result = result.and_then(|path| {
+            let read = fs::read(local_path(&path));
+            self.note(read)
+                .map_err(|e| XtError::new(format!("Can't read \"{path}\": {e}")))
+        });
         result.into()
     }
 
@@ -385,10 +407,13 @@ impl Host for StdoutHost {
         folders: bool,
         detailed: bool,
     ) -> Pending<Result<Vec<u8>, XtError>> {
+        let mut os_error = 0;
         let result = (|| {
             // LiveCode's words, so a script can test for them.
-            let entries =
-                fs::read_dir(local_path(path)).map_err(|_| XtError::new("can't open directory"))?;
+            let entries = fs::read_dir(local_path(path)).map_err(|e| {
+                os_error = i64::from(e.raw_os_error().unwrap_or(-1));
+                XtError::new("can't open directory")
+            })?;
             // A link counts as what it points to, as `there is a file`
             // sees it.
             let mut found: Vec<(String, fs::Metadata)> = entries
@@ -414,6 +439,7 @@ impl Host for StdoutHost {
                 .collect();
             Ok(lines.join("\n").into_bytes())
         })();
+        self.os_error = os_error;
         result.into()
     }
 
@@ -450,7 +476,8 @@ impl Host for StdoutHost {
 
     /// `create folder` (URL-5): with the folders above it, like `mkdir -p`.
     fn create_folder(&mut self, path: &str) -> Result<(), XtError> {
-        fs::create_dir_all(local_path(path))
+        let made = fs::create_dir_all(local_path(path));
+        self.note(made)
             .map_err(|e| XtError::new(format!("Can't make the folder {path}: {e}")))
     }
 
@@ -462,22 +489,22 @@ impl Host for StdoutHost {
         } else {
             fs::remove_file(local)
         };
-        done.map_err(|e| XtError::new(format!("Can't delete {path}: {e}")))
+        self.note(done)
+            .map_err(|e| XtError::new(format!("Can't delete {path}: {e}")))
     }
 
     fn write_url(&mut self, url: &str, data: &[u8], append: bool) -> Pending<Result<(), XtError>> {
-        let result = (|| {
-            let (_, path) = xt_core::url_parts(url)?;
-            let mut file = fs::OpenOptions::new()
+        let result = xt_core::url_parts(url).and_then(|(_, path)| {
+            let written = fs::OpenOptions::new()
                 .create(true)
                 .write(true)
                 .append(append)
                 .truncate(!append)
                 .open(local_path(path))
-                .map_err(|e| XtError::new(format!("Can't write \"{path}\": {e}")))?;
-            file.write_all(data)
+                .and_then(|mut file| file.write_all(data));
+            self.note(written)
                 .map_err(|e| XtError::new(format!("Can't write \"{path}\": {e}")))
-        })();
+        });
         result.into()
     }
 
@@ -754,6 +781,7 @@ fn run_file(path: &str, allow_shell: bool, warnings: bool, max_level: u8) {
         fonts: None,
         utc_offset: None,
         sockets: sockets::Sockets::default(),
+        os_error: 0,
         processes: processes::Processes::default(),
         speaker: sound::Speaker::default(),
         screens: screens::Screens::default(),
@@ -860,6 +888,7 @@ fn repl(max_level: u8) {
         fonts: None,
         utc_offset: None,
         sockets: sockets::Sockets::default(),
+        os_error: 0,
         processes: processes::Processes::default(),
         speaker: sound::Speaker::default(),
         screens: screens::Screens::default(),
@@ -1087,11 +1116,26 @@ mod tests {
             fonts: None,
             utc_offset: None,
             sockets: sockets::Sockets::default(),
+            os_error: 0,
             processes: processes::Processes::default(),
             speaker: sound::Speaker::default(),
             screens: screens::Screens::default(),
             warnings: false,
         }
+    }
+
+    #[test]
+    fn a_failed_file_request_keeps_the_systems_error_number() {
+        // SYS-1: "not found" is 2 both as errno and as GetLastError.
+        let mut host = test_host();
+        let missing = std::env::temp_dir().join(format!("xt no such file {}", process::id()));
+        let missing = missing.to_string_lossy().replace('\\', "/");
+        assert!(host.delete_path(&missing, false).is_err());
+        assert_eq!(host.sys_error(), 2);
+        let folder = std::env::temp_dir().to_string_lossy().replace('\\', "/");
+        assert!(host.path_exists(&folder, true));
+        assert!(host.create_folder(&folder).is_ok());
+        assert_eq!(host.sys_error(), 0);
     }
 
     #[test]

@@ -171,6 +171,7 @@ pub trait Host {
     fn message(&mut self, text: &str);                              // required: put with no target
     fn now(&mut self) -> Duration { /* the system clock; zero where there is none */ }
     fn environment(&self) -> String { "command line".to_string() }  // the environment
+    fn sys_error(&self) -> i64 { 0 }                                // the sysError (SYS-1)
     fn sleep(&mut self, d: Duration) { thread::sleep(d) }           // default sleeps
     fn answer(&mut self, prompt: &str, buttons: &[String]) -> Pending<usize> { Pending::Ready(0) }
     fn ask(&mut self, prompt: &str, default: &str) -> Pending<Option<String>> { Pending::Ready(Some(default.to_string())) }
@@ -232,6 +233,11 @@ The run loop files them with the messages sent `in` some time, due at once, so t
 `xt` has real TCP (`crates/xt-cli/src/sockets.rs`, `std::net` and a reader thread per connection, no dependency); the web page has none (browsers offer no TCP; WebSockets would be a different command).
 Not yet: datagram (UDP) sockets (an error), `secure` (TLS) sockets, `hostAddress`/`peerAddress`, `hostNameToAddress`, `return ... for value`.
 Example: `examples/sockets.xt`, a server and a client in one script.
+
+**The system's error number (SYS-1, maintainer 2026-12-18):** `the sysError` and `sysError()`, as MetaCard and OpenXTalk have it, give `Host::sys_error()`: the operating system's error number from the host's last file request (`errno` on Unix, `GetLastError` on Windows), 0 when it worked.
+  `xt` keeps it for reading and writing `file:` urls, `the files`/`the folders`, `create folder` and `delete file`/`folder`; not yet for processes and sockets.
+  A web page has no system to ask: it stays 0.
+  Check `the result` first, as OpenXTalk's dictionary advises: the number means a failure only when the result isn't empty.
 
 ### 5.7 Strict and lenient modes (Open, design in progress)
 
