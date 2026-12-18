@@ -161,6 +161,8 @@ The Tour's Painting card does the same by script: its oval is painted again from
   The reverse is DRW-4: setting the `svgXML` draws new pixels from it, replacing any pixels there, painted or not.
   Assumed, to confirm when it is built: a compiled drawing (DRW-5) is treated the same way, its pixels becoming plain pixels on the first edit; painting with a paint tool needs user level 3 or more, as other tools do (choose).
   HyperCard's card and background pictures (planned, MHC step 3) are images, so `drag` with a paint tool (EVT-8) will paint in them once this is built.
+**Clear pixels let the mouse through (IMG-4, maintainer 2026-12-18, as OpenXTalk does):** where an image's pixel is fully transparent, the point belongs to what is under it: `controlAtLoc` gives that control (observed in OXT-Beyond 9.7.1, 2026-12-18: the button under an image's clear half, the image on its opaque half), a click and `click at` go to it, and the pointer tool selects it; paint tools still paint in those pixels (maintainer, 2026-12-18).
+  The page checks the picture's alpha under the mouse as it moves (an image clear there gets `xt-see-through`, `pointer-events: none`); the engine reads its pixels, so an SVG picture it hasn't drawn as pixels counts as opaque there, which matters only in edit mode.
 Not yet: compression, `put` into a byte of wide text, putting a file's bytes into an image.
 
 **The proposal it came from:**

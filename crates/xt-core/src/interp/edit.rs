@@ -1097,7 +1097,12 @@ impl Interpreter {
                 let hit = controls
                     .into_iter()
                     .rev()
-                    .find(|(_, [l, t, r, b])| (*l..*r).contains(&x) && (*t..*b).contains(&y));
+                    // IMG-4: an image's clear pixels select what is under them.
+                    .find(|(id, [l, t, r, b])| {
+                        (*l..*r).contains(&x)
+                            && (*t..*b).contains(&y)
+                            && !self.clear_at(*id, (x.floor() as i64, y.floor() as i64))
+                    });
                 self.edit_pressed = hit.map(|(id, _)| id);
                 match hit {
                     Some((id, _)) if extend && before.contains(&id) => {

@@ -4903,6 +4903,7 @@ function build(doc, d, events) {
       el.draggable = false;
       if (d.draw && events.pixels) drawPixels(doc, d.ref, d.draw, events);
       el.addEventListener("click", () => events.send(d.ref, "mouseUp"));
+      seeThroughImages(doc, el);
       break;
     case "group":
       if (d.clear) el.classList.add("xt-group-clear");
@@ -4926,6 +4927,91 @@ function build(doc, d, events) {
   }
   if (d.kind === "field") fieldExtras(doc, el, d);
   return el;
+}
+
+// ----- seeing through an image's clear pixels (IMG-4) ------------------------
+
+/** Each picture's alpha at its drawn size: { key, width, height, alpha }. */
+const alphas = new WeakMap();
+/** For each page: where the mouse was last, and the check to run again. */
+const seeingThrough = new WeakMap();
+
+/** Is the picture fully transparent at this point of the page? A picture
+ *  that can't be read (not loaded yet, or from elsewhere) is opaque. */
+function clearAt(img, x, y) {
+  if (!img.complete || !img.naturalWidth) return false;
+  const r = img.getBoundingClientRect();
+  const [w, h] = [Math.round(img.clientWidth), Math.round(img.clientHeight)];
+  if (!w || !h) return false;
+  const key = `${img.currentSrc || img.src} ${w} ${h}`;
+  let cached = alphas.get(img);
+  if (cached?.key !== key) {
+    cached = { key, alpha: null };
+    try {
+      const canvas = img.ownerDocument.createElement("canvas");
+      canvas.width = w;
+      canvas.height = h;
+      const c = canvas.getContext("2d", { willReadFrequently: true });
+      c.drawImage(img, 0, 0, w, h);
+      cached.alpha = c.getImageData(0, 0, w, h).data;
+    } catch {
+      // A picture from another place can't be read: it stays opaque.
+    }
+    alphas.set(img, cached);
+  }
+  if (!cached.alpha) return false;
+  // The page's zoom: client pixels to the picture's.
+  const px = Math.floor(((x - r.left) * w) / r.width);
+  const py = Math.floor(((y - r.top) * h) / r.height);
+  if (px < 0 || py < 0 || px >= w || py >= h) return false;
+  return cached.alpha[(py * w + px) * 4 + 3] === 0;
+}
+
+/**
+ * IMG-4: as in OpenXTalk (observed in OXT-Beyond 9.7.1, 2026-12-18), a
+ * press on an image's fully transparent pixels goes to what is under it.
+ * The browser hit-tests boxes, so as the mouse moves, an image under it
+ * that is clear there stops taking the mouse, and takes it again where it
+ * isn't. Only while browsing: editing and painting leave the parts inert
+ * and use their rects, so new paint goes into a transparent image.
+ */
+function seeThroughImages(doc, img) {
+  // A redraw makes new elements: each is checked where the mouse is now,
+  // and again once its picture has loaded.
+  const known = seeingThrough.get(doc);
+  if (known) {
+    queueMicrotask(known.again);
+    img.addEventListener("load", known.again);
+    return;
+  }
+  const last = { x: -1, y: -1, mouse: false };
+  const passing = new Set();
+  const check = (e) => {
+    if (e.pointerType && e.pointerType !== "mouse") return;
+    // While a button is down, the press already has its target.
+    if (e.buttons) return;
+    last.x = e.clientX;
+    last.y = e.clientY;
+    last.mouse = true;
+    for (const img of passing) {
+      if (!img.isConnected) passing.delete(img);
+    }
+    for (const img of doc.querySelectorAll("img.xt-image")) {
+      const r = img.getBoundingClientRect();
+      const over = e.clientX >= r.left && e.clientX < r.right && e.clientY >= r.top && e.clientY < r.bottom;
+      const clear = over && !img.inert && clearAt(img, e.clientX, e.clientY);
+      // A class, not the element's style, which a redraw in place sets.
+      img.classList.toggle("xt-see-through", clear);
+      if (clear) passing.add(img);
+      else passing.delete(img);
+    }
+  };
+  const again = () => last.mouse && check({ clientX: last.x, clientY: last.y, buttons: 0 });
+  seeingThrough.set(doc, { again });
+  doc.addEventListener("pointermove", check, { capture: true });
+  doc.addEventListener("pointerover", check, { capture: true });
+  queueMicrotask(again);
+  img.addEventListener("load", again);
 }
 
 /** The slider's thumb is this wide at most, in pixels (SLD-1). */

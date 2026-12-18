@@ -4042,3 +4042,31 @@ test("the Tour's Painting card keeps a stroke in its picture", { skip }, async (
   await new Promise((res) => setTimeout(res, 800));
   assert.equal(await page.eval(images), before);
 });
+
+test("a click on an image's clear pixels goes to what is under it", { skip }, async () => {
+  // IMG-4: the left half of the picture is clear, the right half drawn.
+  const page = await pageWith(`set the topLeft of this stack to 560,160
+create button "Under"
+set the rect of button "Under" to 20,20,220,120
+set the script of button "Under" to "on mouseUp; put button; end mouseUp"
+create image "Over"
+set the rect of image "Over" to 20,20,220,120
+set the svgXML of image "Over" to "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 100'><rect x='100' y='0' width='100' height='100' fill='red'/></svg>"
+set the script of image "Over" to "on mouseUp; put image; end mouseUp"
+hide message box`);
+  await page.waitFor(`document.querySelector('img[data-name="Over"]')?.complete`, { what: "the picture" });
+  const r = JSON.parse(await page.eval(`JSON.stringify(document.querySelector('img[data-name="Over"]').getBoundingClientRect())`));
+  const clickAt = async (x, y) => {
+    // A move with no button down, as the mouse moves before a click.
+    await page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y, button: "none", buttons: 0 });
+    await page.mouse("mousePressed", x, y);
+    await page.mouse("mouseReleased", x, y);
+  };
+  await clickAt(r.left + r.width * 0.25, r.top + r.height / 2);
+  await waitForMessage(page, "button");
+  await clickAt(r.left + r.width * 0.75, r.top + r.height / 2);
+  await waitForMessage(page, "image");
+  // And back on the clear half, the button again.
+  await clickAt(r.left + r.width * 0.2, r.top + r.height / 2);
+  await page.waitFor(`(window.xtUi?.puts ?? []).filter((m) => m === "button").length === 2`, { what: "the button again" });
+});

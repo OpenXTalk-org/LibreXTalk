@@ -9288,7 +9288,7 @@ impl Interpreter {
                 let Some(card) = card else {
                     return Ok(Some(Value::default()));
                 };
-                let hit = self.part_at(card, at).filter(|id| {
+                let hit = self.part_at(card, at, true).filter(|id| {
                     self.world
                         .get(*id)
                         .is_some_and(|o| crate::objects::is_control(o.kind))
@@ -9308,7 +9308,12 @@ impl Interpreter {
 
     /// The topmost visible part at a card-relative point, inside groups,
     /// leaving out the menubar (EVT-7): what a click there lands on.
-    fn part_at(&self, card: ObjId, at: (i64, i64)) -> Option<ObjId> {
+    /// The part on top at a point of the card. `see_through` (IMG-4): an
+    /// image's fully transparent pixels let the point through to what is
+    /// under it, as OpenXTalk's controlAtLoc does (observed in OXT-Beyond
+    /// 9.7.1, 2026-12-18); for browsing and the pointer tool, not for paint
+    /// tools, which paint in those pixels (maintainer, 2026-12-18).
+    fn part_at(&self, card: ObjId, at: (i64, i64), see_through: bool) -> Option<ObjId> {
         let menubar = self
             .world
             .current_stack
@@ -9350,11 +9355,34 @@ impl Interpreter {
                 pending.splice(0..0, inner);
                 continue;
             }
-            if inside(part) == Some(true) {
+            if inside(part) == Some(true) && !(see_through && self.clear_at(part, at)) {
                 hit = Some(part);
             }
         }
         hit
+    }
+
+    /// Is an image fully transparent at this point of the card (IMG-4)? A
+    /// picture whose pixels can't be read counts as opaque, as its rect.
+    pub(crate) fn clear_at(&self, part: ObjId, at: (i64, i64)) -> bool {
+        if self.world.get(part).map(|o| o.kind) != Some(ObjKind::Image) {
+            return false;
+        }
+        let Some([l, t, _, _]) = self.rect_of(part) else {
+            return false;
+        };
+        let Ok(pixels) = self.image_pixels(part) else {
+            return false;
+        };
+        let (x, y) = (at.0 as f64 - l, at.1 as f64 - t);
+        if x < 0.0 || y < 0.0 {
+            return false;
+        }
+        let (x, y) = (x as usize, y as usize);
+        if x >= pixels.width || y >= pixels.height {
+            return false;
+        }
+        pixels.rgba.get((y * pixels.width + x) * 4 + 3) == Some(&0)
     }
 
     /// Hold the keys a `click at` or `drag` names until its handlers return
@@ -9398,7 +9426,7 @@ impl Interpreter {
         if self.tool != "browse tool" {
             return Ok(());
         }
-        let target = self.part_at(card, at).unwrap_or(card);
+        let target = self.part_at(card, at, true).unwrap_or(card);
         let kind = self.world.get(target).map(|o| o.kind);
         if kind == Some(ObjKind::Field) && self.world.get_prop(target, "locktext")? != "true" {
             return Ok(());
@@ -9440,15 +9468,15 @@ impl Interpreter {
         }
         match self.tool.as_str() {
             "browse tool" => {
-                let target = self.part_at(card, from).unwrap_or(card);
-                let still_on = self.part_at(card, to).unwrap_or(card) == target;
+                let target = self.part_at(card, from, true).unwrap_or(card);
+                let still_on = self.part_at(card, to, true).unwrap_or(card) == target;
                 self.set_click(from.0, from.1);
                 self.hold_keys(keys);
                 let last = if still_on { "mouseUp" } else { "mouseRelease" };
                 self.send_in_order(target, &["mouseDown", last])
             }
             "pointer tool" => {
-                let Some(part) = self.part_at(card, from) else {
+                let Some(part) = self.part_at(card, from, true) else {
                     return Ok(());
                 };
                 if let Some([l, t, r, b]) = rect_numbers(&self.world.get_prop(part, "rect")?) {

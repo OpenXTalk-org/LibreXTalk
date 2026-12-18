@@ -167,6 +167,37 @@ put byteToNum(byte 1 of the alphaData of image \"I\") && byteToNum(byte 2 of the
 }
 
 #[test]
+fn clear_pixels_let_the_mouse_through() {
+    // IMG-4, as OpenXTalk's controlAtLoc (observed 2026-12-18): an image's
+    // fully transparent pixels belong to what is under them, for
+    // controlAtLoc, a browse `click at`, and the pointer tool; a paint tool
+    // still paints there.
+    let host = paint(
+        "create button \"Under\"
+set the rect of button \"Under\" to 0,0,4,2
+set the script of button \"Under\" to \"on mouseUp; put button; end mouseUp\"
+create image \"Over\"
+set the rect of image \"Over\" to 0,0,4,2
+set the script of image \"Over\" to \"on mouseUp; put image; end mouseUp\"
+put numToByte(0) & numToByte(0) & numToByte(255) & numToByte(255) into tRow
+set the alphaData of image \"Over\" to tRow & tRow
+put controlAtLoc(\"0,1\") && controlAtLoc(\"3,1\")
+click at 0,1
+click at 3,1
+choose pointer tool
+drag from 0,1 to 0,2
+put the top of button \"Under\" && the top of image \"Over\"
+choose pencil tool
+drag from 0,0 to 0,0
+put (byteToNum(byte 1 of the alphaData of image \"Over\") > 0) && the number of images",
+    );
+    assert_eq!(
+        host.out,
+        ["control 1 control 2", "button", "image", "1 0", "true 1"]
+    );
+}
+
+#[test]
 fn undo_takes_back_a_stroke() {
     // PNT-8, EDM-10: a stroke in an image gets its picture back; a stroke
     // that made the image takes the image away.
