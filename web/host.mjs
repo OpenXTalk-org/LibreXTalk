@@ -232,6 +232,9 @@ export class BrowserHost {
     const ui = this.ui;
     const library = this.library;
     const onDisk = (path) => this.native?.has(path);
+    // VFS-2: a path in the page's own store, as the store knows it; in a
+    // native app the store is /xtVFS.
+    const store = (path) => this.native?.inStore(path) ?? path;
     return {
       message: (text) => ui.message(text),
       // Warnings (WRN-1) go to the page's Console when it has one, else
@@ -277,8 +280,8 @@ export class BrowserHost {
       pick: (req) => ui.pick(req.prompt, req.items, req.buttons, req.multiple),
       ask: (req) => this.#alert({ prompt: req.prompt, field: req.default ?? "" }, () => ui.ask(req.prompt, req.default)),
       dialog: (req) => this.#dialog(req),
-      save: async (req) => (onDisk(req.path) ? this.native.save(req.path, req.text) : library.save(req.path, req.text)),
-      open: async (req) => (onDisk(req.path) ? this.native.read(req.path) : library.openBytes(req.path)),
+      save: async (req) => (onDisk(req.path) ? this.native.save(req.path, req.text) : library.save(store(req.path), req.text)),
+      open: async (req) => (onDisk(req.path) ? this.native.read(req.path) : library.openBytes(store(req.path))),
       // `do ... as javascript` (JS-1): run in this page, globally, as an
       // indirect eval does; the value of the last expression comes back,
       // a promise awaited first. The engine has checked the user level.
@@ -305,32 +308,35 @@ export class BrowserHost {
         const folders = req.folders === true || req.folders === "true";
         const detailed = req.detailed === true || req.detailed === "true";
         if (onDisk(req.path)) return this.native.list(req.path, folders, detailed);
-        if (!library.exists(req.path, true)) throw new Error("can't open directory");
-        if (folders) return library.folderNames(req.path);
-        return detailed ? library.fileDetails(req.path) : library.fileNames(req.path);
+        const path = store(req.path);
+        if (!library.exists(path, true)) throw new Error("can't open directory");
+        if (folders) return library.folderNames(path);
+        return detailed ? library.fileDetails(path) : library.fileNames(path);
       },
       // VFS-1: the page's files and folders, or the disk's in the app.
       exists: async (req) => {
         const folder = req.folder === true || req.folder === "true";
         if (onDisk(req.path)) return this.native.exists(req.path, folder);
-        return library.exists(req.path, folder);
+        return library.exists(store(req.path), folder);
       },
-      createFolder: async (req) => (onDisk(req.path) ? this.native.createFolder(req.path) : library.makeFolder(req.path)),
+      createFolder: async (req) => (onDisk(req.path) ? this.native.createFolder(req.path) : library.makeFolder(store(req.path))),
       deletePath: async (req) => {
         const folder = req.folder === true || req.folder === "true";
-        return onDisk(req.path) ? this.native.deletePath(req.path, folder) : library.deletePath(req.path, folder);
+        return onDisk(req.path) ? this.native.deletePath(req.path, folder) : library.deletePath(store(req.path), folder);
       },
       readUrl: async (req) => {
         if (/^https?:/i.test(req.url)) return fetchBytes(req.url);
-        const path = urlPath(req.url);
-        if (onDisk(path)) return this.native.read(path);
+        const url = urlPath(req.url);
+        if (onDisk(url)) return this.native.read(url);
+        const path = store(url);
         // The IDE's SVG icon families (SVI-3) are files beside the page,
         // fetched when a family is loaded, as the IDE's stacks are.
-        if (path.startsWith("icons/") && !path.includes("..")) {
+        const beside = path.replace(/^\//, "");
+        if (beside.startsWith("icons/") && !beside.includes("..")) {
           try {
             return library.readFile(path);
           } catch {
-            return fetchBytes(path);
+            return fetchBytes(beside);
           }
         }
         return library.readFile(path);
@@ -338,7 +344,7 @@ export class BrowserHost {
       writeUrl: async (req) => {
         const path = urlPath(req.url);
         const append = req.append === true || req.append === "true";
-        return onDisk(path) ? this.native.write(path, req.data, append) : library.writeFile(path, req.data, req.append);
+        return onDisk(path) ? this.native.write(path, req.data, append) : library.writeFile(store(path), req.data, req.append);
       },
     };
   }

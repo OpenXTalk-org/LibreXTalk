@@ -13,6 +13,10 @@
 
 import { describeWindows, describeMenus } from "./backend.mjs";
 
+
+/** Where the page's own file store is in a native app (VFS-2). */
+export const VFS_MOUNT = "/xtVFS";
+
 export class NativeApp {
   /**
    * The app this page runs in, or null in a browser. The program leaves a
@@ -106,7 +110,18 @@ export class NativeApp {
    * page's own store, as in a browser.
    */
   has(path) {
-    return /^([/\\~]|[a-z]:[/\\])/i.test(path);
+    return /^([/\\~]|[a-z]:[/\\])/i.test(path) && this.inStore(path) === null;
+  }
+
+  /**
+   * VFS-2: the page's own file store is the folder /xtVFS here, beside the
+   * real disk. A path in it, as the store knows it ("" for its top, else
+   * from "/"), or null for a path on the disk.
+   */
+  inStore(path) {
+    const p = String(path ?? "");
+    if (p === VFS_MOUNT || p === VFS_MOUNT + "/") return "";
+    return p.startsWith(VFS_MOUNT + "/") ? p.slice(VFS_MOUNT.length) : null;
   }
 
   /** VFS-1: is there a file (or folder) on the disk? */

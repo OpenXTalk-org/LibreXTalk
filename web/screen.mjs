@@ -11,6 +11,7 @@
 import { XtEngine } from "../crates/xt-wasm/js/xt.mjs";
 import { BrowserHost } from "./host.mjs";
 import { KEPT_FOLDERS } from "./library.mjs";
+import { VFS_MOUNT } from "./native.mjs";
 import { canListFonts, detectFonts, listFonts, mayListFonts } from "./fonts.mjs";
 import { changeText, cssColor, describeWindows, findAccelButton, findShortcut, forgetScrolls, insertSnippet, isMenuMode, mouseButton, closeStackMenus, renderScreen, measurePart, runInBrowserPart, popupMenu, undoText, renderMenubar, keyCode, keyMessage, keyUpMessages, QUIET_KEYS } from "./backend.mjs";
 import { NativeApp } from "./native.mjs";
@@ -994,11 +995,20 @@ export class Screen {
       // The browser's time zone, in seconds east of UTC (DAT-6).
       utcOffset: String(-new Date().getTimezoneOffset() * 60),
       fontNames: this.fonts.join("\n"),
-      // The IDE's folders (IDE-2): files written there are kept between visits.
-      "folder.preferences": KEPT_FOLDERS.preferences,
-      "folder.support": KEPT_FOLDERS.support,
+      // The IDE's folders (IDE-2): files written there are kept between
+      // visits. VFS-2: in a native app the page's store is a folder of its
+      // own, /xtVFS, beside the real disk, and relative paths start there.
+      "folder.preferences": this.#inStore(KEPT_FOLDERS.preferences),
+      "folder.support": this.#inStore(KEPT_FOLDERS.support),
+      "folder.xtvfs": this.native ? VFS_MOUNT : "/",
+      ...(this.native ? { currentFolder: VFS_MOUNT } : {}),
       ...this.#systemColors(),
     };
+  }
+
+  /** A path in the page's store as scripts see it (VFS-2). */
+  #inStore(path) {
+    return this.native ? VFS_MOUNT + path : path;
   }
 
   /**
@@ -1095,7 +1105,8 @@ export class Screen {
       editPreview: (op, ref, data) => quietly(() => this.host.editPreview(op, ref, data)) ?? [],
       pathPreview: (ref, data) => quietly(() => this.host.pathPreview(ref, data)) ?? {},
       // What a player plays (PRT-11): a picked or written file as a blob.
-      mediaUrl: (name) => (this.native?.has(name) ? this.native.mediaUrl(name) : this.library.mediaUrl(name)),
+      // VFS-2: in a native app, /xtVFS is the page's own store.
+      mediaUrl: (name) => (this.native?.has(name) ? this.native.mediaUrl(name) : this.library.mediaUrl(this.native?.inStore(name) ?? name)),
       focus: (ref) => this.enqueue(() => this.host.focusWindow(ref)),
       // Drawn places are in the window; the engine's are on the screen.
       move: (ref, rect) => this.enqueue(() => this.host.moveWindow(ref, this.#onScreen(rect))),
