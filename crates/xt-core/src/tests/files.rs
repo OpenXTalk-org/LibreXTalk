@@ -2019,7 +2019,33 @@ put the result"#,
             &mut host,
         )
         .expect("script should run");
-    assert_eq!(host.out, vec!["true", "false|", "No such file: /tmp/a.txt"]);
+    // URL-10: the result is in OpenXTalk's words.
+    assert_eq!(host.out, vec!["true", "false|", "can't delete that file"]);
+}
+
+#[test]
+fn a_file_url_that_cant_be_read_is_empty_and_says_so_in_the_result() {
+    // URL-10, as OXT-Beyond 9.7.1 does (observed 2026-12-18): no error, an
+    // empty value, "can't open file" in the result; success clears it.
+    let mut host = Capture::default();
+    host.disk.insert("/tmp/b.txt".to_string(), "hi".to_string());
+    Interpreter::new()
+        .run_source(
+            r#"
+put "x" into tX
+put url "file:/no/such.txt" into tX
+put "[" & tX & "] " & the result
+put url "binfile:/no/such.txt" into tX
+put "[" & tX & "] " & the result
+put url "file:/tmp/b.txt" into tX
+put "[" & tX & "] [" & the result & "]""#,
+            &mut host,
+        )
+        .expect("script should run");
+    assert_eq!(
+        host.out,
+        vec!["[] can't open file", "[] can't open file", "[hi] []"]
+    );
 }
 
 #[test]
