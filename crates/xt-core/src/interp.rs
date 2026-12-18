@@ -933,9 +933,14 @@ enum Waiting {
     /// Reading a url: `binary` for binfile: (URL-1).
     ReadUrl {
         binary: bool,
+        /// A `file:` or `binfile:` url, whose failure goes to the result
+        /// (URL-10).
+        file: bool,
     },
     /// Writing a url (URL-2).
-    WriteUrl,
+    WriteUrl {
+        file: bool,
+    },
     /// Reading a file for `open file` (STR-1).
     OpenFile {
         name: String,
@@ -996,7 +1001,7 @@ impl Waiting {
             Waiting::Pick { .. } => "the chosen lines (HostReply::Picked)",
             Waiting::Text { .. } => "a text reply (HostReply::Text)",
             Waiting::ReadUrl { .. } => "what was read (HostReply::Read)",
-            Waiting::WriteUrl => "whether it was written (HostReply::Saved)",
+            Waiting::WriteUrl { .. } => "whether it was written (HostReply::Saved)",
             Waiting::OpenFile { .. } => "the file's contents (HostReply::Read)",
             Waiting::CloseFile => "whether it was written (HostReply::Saved)",
             Waiting::ListFolder => "the folder's names (HostReply::Read)",
@@ -1023,7 +1028,7 @@ impl Waiting {
                 | (Waiting::Measure { .. }, HostReply::Text(_))
                 | (Waiting::MeasureText { .. }, HostReply::Text(_))
                 | (Waiting::ReadUrl { .. }, HostReply::Read(_))
-                | (Waiting::WriteUrl, HostReply::Saved(_))
+                | (Waiting::WriteUrl { .. }, HostReply::Saved(_))
                 | (Waiting::OpenFile { .. }, HostReply::Read(_))
                 | (Waiting::CloseFile, HostReply::Saved(_))
                 | (Waiting::ListFolder, HostReply::Read(_))
@@ -3457,7 +3462,10 @@ impl Interpreter {
                         }
                     }
                     Pending::Later if reads_now => {
-                        return Ok(self.wait_for(Waiting::ReadUrl { binary: true }))
+                        return Ok(self.wait_for(Waiting::ReadUrl {
+                            binary: true,
+                            file: false,
+                        }))
                     }
                     Pending::Later => {
                         return Err(XtError::new(
@@ -3475,7 +3483,11 @@ impl Interpreter {
                 let path = self.pop()?;
                 let path = self.resolve_path(&path, host);
                 self.require_url("file", &path, host)?;
-                host.create_folder(&path)?;
+                // URL-10: OpenXTalk's words in the result; the script goes on.
+                self.result = match host.create_folder(&path) {
+                    Ok(()) => Value::default(),
+                    Err(_) => Value::from("can't create that directory"),
+                };
             }
             Op::DeletePath { folder } => {
                 let path = self.pop()?;
@@ -3483,9 +3495,10 @@ impl Interpreter {
                 self.require_url("file", &path, host)?;
                 // URL-9: as in MetaCard and LiveCode, a file that can't be
                 // deleted leaves the reason in the result; the script goes on.
+                // URL-10: in OpenXTalk's words, a folder's too.
                 self.result = match host.delete_path(&path, folder) {
                     Ok(()) => Value::default(),
-                    Err(e) => Value::from(e.message),
+                    Err(_) => Value::from("can't delete that file"),
                 };
             }
             Op::PathExists { folder, negate } => {
@@ -3548,12 +3561,10 @@ impl Interpreter {
                 let (scheme, path) = url_parts(&url)?;
                 self.require_url(scheme, path, host)?;
                 let binary = scheme != "file";
+                let file = is_file_scheme(scheme);
                 match host.read_url(&url) {
-                    Pending::Ready(read) => {
-                        let value = whole_url_value(read?, binary);
-                        self.push(value);
-                    }
-                    Pending::Later => return Ok(self.wait_for(Waiting::ReadUrl { binary })),
+                    Pending::Ready(read) => self.url_read(read, binary, file)?,
+                    Pending::Later => return Ok(self.wait_for(Waiting::ReadUrl { binary, file })),
                 }
             }
             Op::WriteUrl { append } => {
@@ -3571,12 +3582,10 @@ impl Interpreter {
                 } else {
                     value.bytes().into_owned()
                 };
+                let file = is_file_scheme(scheme);
                 match host.write_url(&url, &bytes, append) {
-                    Pending::Ready(done) => {
-                        done?;
-                        self.result = Value::default();
-                    }
-                    Pending::Later => return Ok(self.wait_for(Waiting::WriteUrl)),
+                    Pending::Ready(done) => self.url_written(done, file)?,
+                    Pending::Later => return Ok(self.wait_for(Waiting::WriteUrl { file })),
                 }
             }
             Op::DoJavaScript { in_object } => {
@@ -7566,13 +7575,11 @@ impl Interpreter {
                 let value = self.text_measure(id, &text, &mode, size);
                 self.push(value);
             }
-            (Waiting::ReadUrl { binary }, HostReply::Read(read)) => {
-                let value = whole_url_value(read?, binary);
-                self.push(value);
+            (Waiting::ReadUrl { binary, file }, HostReply::Read(read)) => {
+                self.url_read(read, binary, file)?;
             }
-            (Waiting::WriteUrl, HostReply::Saved(done)) => {
-                done?;
-                self.result = Value::default();
+            (Waiting::WriteUrl { file }, HostReply::Saved(done)) => {
+                self.url_written(done, file)?;
             }
             (
                 Waiting::OpenFile {
@@ -9322,6 +9329,43 @@ impl Interpreter {
 
     /// The topmost visible part at a card-relative point, inside groups,
     /// leaving out the menubar (EVT-7): what a click there lands on.
+    /// A url read finished (URL-1, URL-10). A `file:` or `binfile:` url
+    /// that can't be read is empty, with "can't open file" in the result,
+    /// as in OpenXTalk (observed in OXT-Beyond 9.7.1, 2026-12-18); the
+    /// script goes on. Other urls still stop with the host's error.
+    fn url_read(
+        &mut self,
+        read: Result<Vec<u8>, XtError>,
+        binary: bool,
+        file: bool,
+    ) -> Result<(), XtError> {
+        match read {
+            Ok(bytes) => {
+                if file {
+                    self.result = Value::default();
+                }
+                self.push(whole_url_value(bytes, binary));
+            }
+            Err(_) if file => {
+                self.result = Value::from("can't open file");
+                self.push(Value::default());
+            }
+            Err(e) => return Err(e),
+        }
+        Ok(())
+    }
+
+    /// A url write finished (URL-2, URL-10): as a read, a `file:` url that
+    /// can't be written leaves "can't open file" in the result.
+    fn url_written(&mut self, done: Result<(), XtError>, file: bool) -> Result<(), XtError> {
+        self.result = match done {
+            Ok(()) => Value::default(),
+            Err(_) if file => Value::from("can't open file"),
+            Err(e) => return Err(e),
+        };
+        Ok(())
+    }
+
     /// The part on top at a point of the card. `see_through` (IMG-4): an
     /// image's fully transparent pixels let the point through to what is
     /// under it, as OpenXTalk's controlAtLoc does (observed in OXT-Beyond
@@ -13238,4 +13282,9 @@ fn looks_at_clipboard(op: &Op) -> bool {
         Op::Paste => true,
         _ => false,
     }
+}
+
+/// `file:` and `binfile:` urls name local files (URL-10).
+fn is_file_scheme(scheme: &str) -> bool {
+    scheme == "file" || scheme == "binfile"
 }

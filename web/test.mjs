@@ -176,7 +176,7 @@ test("files in the IDE's folders are kept between visits; others are not", async
   // A reload: a new engine and a new library over the same storage.
   const { h, ui } = await host({}, new StackLibrary(storage));
   await h.run(
-    'put url "file:/preferences/libreXTalk/Note.txt"\nput url "file:/support/libreXTalk/Cache.txt"\ntry\n  get url "file:loose.txt"\ncatch e\n  put "no loose"\nend try',
+    'put url "file:/preferences/libreXTalk/Note.txt"\nput url "file:/support/libreXTalk/Cache.txt"\nget url "file:loose.txt"\nif the result is "can\'t open file" then put "no loose"',
   );
   assert.deepEqual(ui.out, ["oneé", "two", "no loose"]);
 });

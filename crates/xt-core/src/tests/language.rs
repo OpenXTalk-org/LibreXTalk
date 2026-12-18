@@ -2485,7 +2485,11 @@ fn do_in_a_widget_and_create_folder_need_a_host() {
     assert!(!run_err("create button \"b\"\ndo \"1\" in widget \"b\"")
         .message
         .is_empty());
-    assert!(run_err("create folder \"x\"").message.contains("folder"));
+    // URL-10: a folder that can't be made is in the result, as in OpenXTalk.
+    assert_eq!(
+        run("create folder \"x\"\nput the result"),
+        vec!["can't create that directory"]
+    );
 }
 
 #[test]

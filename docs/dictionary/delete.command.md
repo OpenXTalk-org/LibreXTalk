@@ -29,7 +29,7 @@ delete folder <path>
 
 ## Description
 
-`delete tObj` deletes the object whose reference the variable holds (OBJ-23); a variable that holds no reference is an error. `delete the selection`, or `delete` alone, removes the selected text of a field (SEL-6). `delete file` and `delete folder` (an empty one) remove them from the disk; one that can't be deleted leaves the reason in `the result`, and the script goes on (URL-9).
+`delete tObj` deletes the object whose reference the variable holds (OBJ-23); a variable that holds no reference is an error. `delete the selection`, or `delete` alone, removes the selected text of a field (SEL-6). `delete file` and `delete folder` (an empty one) remove them from the disk; one that can't be deleted leaves "can't delete that file" in `the result`, as OpenXTalk does, and the script goes on (URL-9, URL-10).
 
 Deleting a chunk removes it with one delimiter. Deleting an object removes it and everything in it; the last card, the last stack, and a background in use can't be deleted. `delete variable` removes an array element, or unsets the variable.
 
