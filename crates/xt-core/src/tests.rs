@@ -24,6 +24,10 @@ mod windows;
 #[derive(Default)]
 struct Capture {
     out: Vec<String>,
+    /// VFS-1: answer `there is a file` later, as a page does, keeping the
+    /// answer here for the test to hand back.
+    answer_later: bool,
+    later_exists: Option<bool>,
     slept: Vec<Duration>,
     /// Prompts shown by `answer` and `ask`, for the tests to check.
     prompts: Vec<String>,
@@ -174,17 +178,22 @@ impl Host for Capture {
         Pending::Ready(Ok(()))
     }
 
-    fn path_exists(&mut self, path: &str, folder: bool) -> bool {
-        !folder && (self.files.contains_key(path) || self.disk.contains_key(path))
+    fn path_exists(&mut self, path: &str, folder: bool) -> Pending<bool> {
+        let there = !folder && (self.files.contains_key(path) || self.disk.contains_key(path));
+        if self.answer_later {
+            self.later_exists = Some(there);
+            return Pending::Later;
+        }
+        Pending::Ready(there)
     }
 
-    fn delete_path(&mut self, path: &str, _folder: bool) -> Result<(), XtError> {
+    fn delete_path(&mut self, path: &str, _folder: bool) -> Pending<Result<(), XtError>> {
         let gone = self.files.remove(path).is_some() | self.disk.remove(path).is_some();
-        if gone {
+        Pending::Ready(if gone {
             Ok(())
         } else {
             Err(XtError::new(format!("No such file: {path}")))
-        }
+        })
     }
 
     fn open_stack(&mut self, path: &str) -> Pending<Result<PartNode, XtError>> {

@@ -171,7 +171,7 @@ test("files in the IDE's folders are kept between visits; others are not", async
   const storage = new FakeStorage();
   const first = await host({}, new StackLibrary(storage));
   await first.h.run(
-    'put "one" & numToChar(233) into url "file:/preferences/libreXTalk/Note.txt"\nput "two" into url "file:/support/libreXTalk/Cache.txt"\nput "gone" into url "file:loose.txt"',
+    'create folder "/preferences/libreXTalk"\ncreate folder "/support/libreXTalk"\nput "one" & numToChar(233) into url "file:/preferences/libreXTalk/Note.txt"\nput "two" into url "file:/support/libreXTalk/Cache.txt"\nput "gone" into url "file:loose.txt"',
   );
   // A reload: a new engine and a new library over the same storage.
   const { h, ui } = await host({}, new StackLibrary(storage));
@@ -811,8 +811,8 @@ put the short name of this stack && the backColor of button 1`);
   assert.deepEqual(ui.out, ["button-color #FF0000"]);
 });
 
-test("the files lists the page's file store, which has no folders", async () => {
-  // FLD-1, FLD-2.
+test("the files lists the top of the page's file store", async () => {
+  // FLD-1, FLD-2, VFS-1: the kept folders are there from the start.
   const { h, ui } = await host({ file: { name: "pick.txt", text: "p" } });
   await h.run(`answer file "Pick one"
 put "w" into url "file:written.txt"
@@ -820,7 +820,7 @@ put "[" & the defaultFolder & "]"
 put the files
 put "[" & the folders & "]"
 put item 1 to 2 of line 2 of the detailed files`);
-  assert.deepEqual(ui.out, ["[]", "pick.txt\nwritten.txt", "[]", "written.txt,1"]);
+  assert.deepEqual(ui.out, ["[]", "pick.txt\nwritten.txt", "[preferences\nsupport]", "written.txt,1"]);
 });
 
 test("a web address is fetched, within the browser's own rules", async () => {
@@ -1012,4 +1012,40 @@ test("a native app shows the front stack's menus (STA-6)", async () => {
   const drawn = withoutNativeFrame(view, null, true);
   assert.equal(drawn.windows[1].menubar, undefined);
   assert.ok(view.windows[1].menubar);
+});
+
+test("the page's file store has folders, as a disk does", async () => {
+  // VFS-1: create folder (with the folders above it), there is a folder,
+  // the files and the folders of one, delete folder only when empty, and
+  // no file in a folder that isn't there.
+  const { h, ui } = await host({});
+  await h.run(`put there is a folder "/docs" & "|" & there is a folder "/support"
+create folder "/docs/notes"
+put there is a folder "/docs" & "|" & there is a folder "/docs/notes"
+put "hi" into url "file:/docs/notes/a.txt"
+put there is a file "/docs/notes/a.txt" & "|" & there is a file "/docs/notes/b.txt"
+set the defaultFolder to "/docs"
+put the result & "|" & the folders
+set the defaultFolder to "/docs/notes"
+put the files
+delete folder "/docs/notes"
+put the result
+delete file "/docs/notes/a.txt"
+delete folder "/docs/notes"
+put the result & "|" & there is a folder "/docs/notes"
+put "x" into url "file:/nowhere/b.txt"
+put the result
+set the defaultFolder to "/nowhere"
+put the result`);
+  assert.deepEqual(ui.out, [
+    "false|true",
+    "true|true",
+    "true|false",
+    "|notes",
+    "a.txt",
+    "can't delete that file",
+    "|false",
+    "can't open file",
+    "can't open directory",
+  ]);
 });

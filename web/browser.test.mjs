@@ -2391,6 +2391,9 @@ put "set up"`);
       sent.push(req);
       // The Script Editor looks for color sets and snippets: there are none.
       if (req.op === "list" || req.op === "read") queueMicrotask(() => xtNative.reply(req.id, { ok: false, error: "no such file" }));
+      // VFS-1: no file or folder is there; making and deleting work.
+      if (req.op === "exists") queueMicrotask(() => xtNative.reply(req.id, { ok: true, value: false }));
+      if (req.op === "createFolder" || req.op === "deletePath") queueMicrotask(() => xtNative.reply(req.id, { ok: true, value: null }));
     } };
     window.opened = [];
     const open = window.open.bind(window);

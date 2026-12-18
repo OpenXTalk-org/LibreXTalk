@@ -16,6 +16,9 @@ const PREFIX = "librextalk:stack:";
 // Files written in the IDE's folders (IDE-2), kept in the browser's storage
 // as base64, so they are there on the next visit.
 const KEPT = "librextalk:file:";
+// Folders made with `create folder` (VFS-1); those in the kept folders are
+// kept in the browser's storage too.
+const FOLDER = "librextalk:folder:";
 /** The folders `specialFolderPath` names in a page (IDE-2): what a script
  *  writes under them outlives the page. */
 export const KEPT_FOLDERS = { preferences: "/preferences", support: "/support" };
@@ -25,10 +28,18 @@ function kept(path) {
   return Object.values(KEPT_FOLDERS).some((folder) => path.startsWith(folder + "/"));
 }
 
-/** A kept folder's path with its last slash, or null for another folder. */
-function keptFolder(folder) {
-  const path = `${String(folder ?? "").replace(/\/+$/, "")}/`;
-  return kept(path) || Object.values(KEPT_FOLDERS).includes(path.slice(0, -1)) ? path : null;
+/** A folder's path without its last slash; the top is "" (VFS-1). Plain
+ *  names (picked files, saved stacks) are at the top, as `/name` is. */
+function folderPath(path) {
+  const p = String(path ?? "").replace(/\/+$/, "");
+  return p === "/" ? "" : p;
+}
+
+/** The folder a file or folder is in: "" for the top. */
+function parentOf(path) {
+  const p = folderPath(path);
+  const at = p.lastIndexOf("/");
+  return at <= 0 ? "" : p.slice(0, at);
 }
 
 function keptText(bytes) {
@@ -54,11 +65,13 @@ export class StackLibrary {
     this.written = new Map(); // files scripts wrote: name -> bytes
     this.memory = new Map(); // used when there is no storage
     this.times = new Map(); // name -> seconds it was picked or written (FLD-3)
+    this.folders = new Set(); // folders made with `create folder` (VFS-1)
     // What earlier visits wrote in the kept folders (IDE-2).
     try {
       for (let i = 0; i < (storage?.length ?? 0); i++) {
         const key = storage.key(i);
         if (key?.startsWith(KEPT)) this.written.set(key.slice(KEPT.length), keptBytes(storage.getItem(key)));
+        if (key?.startsWith(FOLDER)) this.folders.add(key.slice(FOLDER.length));
       }
     } catch {
       // Storage is off or unreadable: start without them.
@@ -107,6 +120,9 @@ export class StackLibrary {
    * they outlive the page (IDE-2); other files last as long as the page.
    */
   writeFile(path, bytes, append) {
+    // VFS-1: as on a disk, a file goes in a folder that is there.
+    if (!this.exists(parentOf(path), true)) throw new Error(`Can't write "${path}": the folder it goes in doesn't exist`);
+    if (this.exists(path, true)) throw new Error(`Can't write "${path}": it is a folder, not a file`);
     const before = append && this.written.has(path) ? this.written.get(path) : new Uint8Array(0);
     const all = new Uint8Array(before.length + bytes.length);
     all.set(before);
@@ -166,12 +182,13 @@ export class StackLibrary {
    * each name once.
    */
   fileNames(folder = null) {
-    let names = [...new Set([...this.picked.keys(), ...this.written.keys(), ...this.savedNames()])];
-    // A folder under /preferences or /support (IDE-2) lists its own files,
-    // by their names in it, as on a disk.
-    const inside = keptFolder(folder);
-    if (inside) names = names.filter((n) => n.startsWith(inside)).map((n) => n.slice(inside.length)).filter((n) => !n.includes("/"));
-    return names.sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }));
+    // VFS-1: the files directly in the folder, by their names in it, as on
+    // a disk; the top has the plain names and the `/name` ones.
+    const p = folderPath(folder);
+    const names = this.#everything()
+      .filter((n) => parentOf(n) === p)
+      .map((n) => (n.startsWith(p + "/") ? n.slice(p.length + 1) : n));
+    return [...new Set(names)].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }));
   }
 
   /**
@@ -180,8 +197,10 @@ export class StackLibrary {
    * kept).
    */
   fileDetails(folder = null) {
-    const inside = keptFolder(folder) ?? "";
+    const p = folderPath(folder);
     return this.fileNames(folder).map((name) => {
+      // At the top, a plain name or a `/name`; below it, the folder's path.
+      const inside = p === "" ? (this.exists(`/${name}`) ? "/" : "") : `${p}/`;
       let size;
       try {
         size = this.readFile(inside + name).length;
@@ -190,6 +209,92 @@ export class StackLibrary {
       }
       return { name, size, modified: this.times.get(inside + name) };
     });
+  }
+
+  /**
+   * Is there a file (or, with `folder`, a folder) at this path (URL-4,
+   * VFS-1)? The top and the kept folders always are; a folder is there
+   * once made, or while something is in it.
+   */
+  exists(path, folder = false) {
+    if (!folder) {
+      return this.written.has(path) || this.picked.has(path) || this.pickedBytes.has(path) || this.#stored(path) !== null;
+    }
+    const p = folderPath(path);
+    if (p === "" || Object.values(KEPT_FOLDERS).includes(p) || this.folders.has(p)) return true;
+    const inside = p + "/";
+    return this.#everything().some((name) => name.startsWith(inside));
+  }
+
+  /** `create folder` (URL-5, VFS-1): with the folders above it, like
+   *  `mkdir -p`, as `xt` does. */
+  makeFolder(path) {
+    const p = folderPath(path);
+    if (this.exists(p)) throw new Error(`Can't make the folder "${path}": it is a file`);
+    for (let at = p; at !== ""; at = parentOf(at)) {
+      if (this.exists(at)) throw new Error(`Can't make the folder "${path}": part of the path is a file, not a folder`);
+      this.folders.add(at);
+      if (kept(at + "/") && this.storage) {
+        try {
+          this.storage.setItem(FOLDER + at, "");
+        } catch {
+          // Full or switched off: it lasts as long as the page.
+        }
+      }
+    }
+  }
+
+  /** `delete file`, `delete folder` (URL-9, VFS-1): a folder only when
+   *  empty; the top and the kept folders stay. */
+  deletePath(path, folder = false) {
+    if (!folder) {
+      if (!this.exists(path)) throw new Error(`Can't delete "${path}": there is no such file or folder`);
+      this.written.delete(path);
+      this.picked.delete(path);
+      this.pickedBytes.delete(path);
+      this.times.delete(path);
+      this.remove(path);
+      try {
+        this.storage?.removeItem(KEPT + path);
+      } catch {
+        // Nothing kept.
+      }
+      return;
+    }
+    const p = folderPath(path);
+    if (!this.exists(p, true)) throw new Error(`Can't delete "${path}": there is no such file or folder`);
+    if (p === "" || Object.values(KEPT_FOLDERS).includes(p)) throw new Error(`Can't delete "${path}": the page keeps this folder`);
+    const inside = p + "/";
+    if (this.#everything().some((name) => name.startsWith(inside)) || [...this.folders].some((f) => f.startsWith(inside))) {
+      throw new Error(`Can't delete "${path}": the folder isn't empty`);
+    }
+    this.folders.delete(p);
+    try {
+      this.storage?.removeItem(FOLDER + p);
+    } catch {
+      // Nothing kept.
+    }
+  }
+
+  /** The folders directly in a folder (`the folders`, FLD-2, VFS-1),
+   *  sorted: made ones, the kept ones at the top, and any a file is in. */
+  folderNames(folder = null) {
+    const p = folderPath(folder);
+    const found = new Set();
+    const add = (path) => {
+      for (let at = path; at !== ""; at = parentOf(at)) {
+        if (parentOf(at) === p) found.add(at.slice(p.length + 1));
+      }
+    };
+    for (const f of this.folders) add(f);
+    for (const k of Object.values(KEPT_FOLDERS)) add(k);
+    for (const name of this.#everything()) add(parentOf(name));
+    return [...found].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }));
+  }
+
+  /** Every file's path the page knows. */
+  #everything() {
+    return [...new Set([...this.picked.keys(), ...this.written.keys(), ...this.savedNames()])];
   }
 
   /** The names of the saved stacks, sorted. */

@@ -109,6 +109,21 @@ export class NativeApp {
     return /^([/\\~]|[a-z]:[/\\])/i.test(path);
   }
 
+  /** VFS-1: is there a file (or folder) on the disk? */
+  async exists(path, folder) {
+    return (await this.#ask("exists", { path, folder })) === true;
+  }
+
+  /** VFS-1: `create folder` on the disk, with the folders above it. */
+  createFolder(path) {
+    return this.#ask("createFolder", { path });
+  }
+
+  /** VFS-1: `delete file` or `delete folder` (an empty one) on the disk. */
+  deletePath(path, folder) {
+    return this.#ask("deletePath", { path, folder });
+  }
+
   /** SHL-1: run a shell command in the app; the status, a line break, and
    *  what it wrote. */
   shell(command, shell = "shell") {

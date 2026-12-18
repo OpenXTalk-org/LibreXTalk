@@ -471,6 +471,26 @@ export class XtEngine {
           return this.replyFailed(e?.message ?? String(e));
         }
       }
+      // VFS-1: the page's files and folders. `exists` gives true or false;
+      // `createFolder` and `deletePath` are done, or throw why not.
+      case "exists": {
+        if (!handler) return this.replyScript("false");
+        try {
+          return this.replyScript((await handler(req)) ? "true" : "false");
+        } catch {
+          return this.replyScript("false");
+        }
+      }
+      case "createFolder":
+      case "deletePath": {
+        if (!handler) return this.replyFailed(`This page can't ${req.kind === "createFolder" ? "make folders" : "delete files"}`);
+        try {
+          await handler(req);
+          return this.replySaved();
+        } catch (e) {
+          return this.replyFailed(e?.message ?? String(e));
+        }
+      }
       case "save":
       case "open":
         if (!handler) return this.replyFailed(`This page can't ${req.kind} stack files`);

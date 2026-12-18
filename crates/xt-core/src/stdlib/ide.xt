@@ -288,9 +288,6 @@ function xtFolder pKind
   put specialFolderPath(pKind) into tBase
   if tBase is empty then return empty
   put tBase & "/libreXTalk" into tFolder
-  -- A page keeps files without folders: there is none to make, and asking
-  -- would only warn (URL-11).
-  if the environment is "browser" then return tFolder
   if there is not a folder tFolder then create folder tFolder
   return tFolder
 end xtFolder
@@ -1907,10 +1904,7 @@ on xtAddScriptColors pFile
     exit xtAddScriptColors
   end try
   set the xtScriptColors to tWas
-  -- A web page has no folders to make: its files are kept by their paths.
-  if the environment is not "browser" and there is not a folder xtScriptColorsFolder() then
-    create folder xtScriptColorsFolder()
-  end if
+  if there is not a folder xtScriptColorsFolder() then create folder xtScriptColorsFolder()
   put tSet into url ("file:" & xtScriptColorsFolder() & "/" & tName & ".txt")
   xtUseScriptColors tName
 end xtAddScriptColors

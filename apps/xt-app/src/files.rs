@@ -31,7 +31,10 @@ pub fn script_path(path: &Path) -> String {
 
 /// Is this one of the requests `answer` does?
 pub fn handles(op: &str) -> bool {
-    matches!(op, "read" | "write" | "save" | "list")
+    matches!(
+        op,
+        "read" | "write" | "save" | "list" | "exists" | "createFolder" | "deletePath"
+    )
 }
 
 /// Do a request about files; the answer is JavaScript. The engine has
@@ -77,6 +80,26 @@ pub fn answer(request: &Value) -> Result<String, String> {
         "list" => {
             let lines = folder_lines(&file, is("folders"), is("detailed"))?;
             Ok(js_array(&lines))
+        }
+        // VFS-1: `there is a file|folder`, `create folder` (with the folders
+        // above it, URL-5), and `delete file|folder` (an empty folder).
+        "exists" => {
+            let folder = is("folder");
+            let there = fs::metadata(&file).is_ok_and(|m| m.is_dir() == folder);
+            Ok(there.to_string())
+        }
+        "createFolder" => {
+            fs::create_dir_all(&file).map_err(|e| cant("make the folder", e))?;
+            Ok("null".into())
+        }
+        "deletePath" => {
+            let done = if is("folder") {
+                fs::remove_dir(&file)
+            } else {
+                fs::remove_file(&file)
+            };
+            done.map_err(|e| cant("delete", e))?;
+            Ok("null".into())
         }
         other => Err(format!("This app can't do \"{other}\"")),
     }

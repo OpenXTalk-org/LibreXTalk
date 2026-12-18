@@ -461,8 +461,11 @@ impl Host for StdoutHost {
     }
 
     /// `there is a file|folder` (URL-4): the real file system.
-    fn path_exists(&mut self, path: &str, folder: bool) -> bool {
-        fs::metadata(local_path(path)).is_ok_and(|m| if folder { m.is_dir() } else { m.is_file() })
+    fn path_exists(&mut self, path: &str, folder: bool) -> Pending<bool> {
+        let there =
+            fs::metadata(local_path(path))
+                .is_ok_and(|m| if folder { m.is_dir() } else { m.is_file() });
+        there.into()
     }
 
     /// Sockets (SCK-1): real TCP connections.
@@ -492,22 +495,24 @@ impl Host for StdoutHost {
     }
 
     /// `create folder` (URL-5): with the folders above it, like `mkdir -p`.
-    fn create_folder(&mut self, path: &str) -> Result<(), XtError> {
+    fn create_folder(&mut self, path: &str) -> Pending<Result<(), XtError>> {
         let made = fs::create_dir_all(local_path(path));
-        self.note(made)
-            .map_err(|e| XtError::new(format!("Can't make the folder \"{path}\": {}", plain(&e))))
+        let made = self.note(made);
+        made.map_err(|e| XtError::new(format!("Can't make the folder \"{path}\": {}", plain(&e))))
+            .into()
     }
 
     /// `delete file`, `delete folder` (URL-9): a folder only when empty.
-    fn delete_path(&mut self, path: &str, folder: bool) -> Result<(), XtError> {
+    fn delete_path(&mut self, path: &str, folder: bool) -> Pending<Result<(), XtError>> {
         let local = local_path(path);
         let done = if folder {
             fs::remove_dir(local)
         } else {
             fs::remove_file(local)
         };
-        self.note(done)
-            .map_err(|e| XtError::new(format!("Can't delete \"{path}\": {}", plain(&e))))
+        let done = self.note(done);
+        done.map_err(|e| XtError::new(format!("Can't delete \"{path}\": {}", plain(&e))))
+            .into()
     }
 
     fn write_url(&mut self, url: &str, data: &[u8], append: bool) -> Pending<Result<(), XtError>> {
@@ -1154,11 +1159,20 @@ mod tests {
         let mut host = test_host();
         let missing = std::env::temp_dir().join(format!("xt no such file {}", process::id()));
         let missing = missing.to_string_lossy().replace('\\', "/");
-        assert!(host.delete_path(&missing, false).is_err());
+        assert!(matches!(
+            host.delete_path(&missing, false),
+            Pending::Ready(Err(_))
+        ));
         assert_eq!(host.sys_error(), 2);
         let folder = std::env::temp_dir().to_string_lossy().replace('\\', "/");
-        assert!(host.path_exists(&folder, true));
-        assert!(host.create_folder(&folder).is_ok());
+        assert!(matches!(
+            host.path_exists(&folder, true),
+            Pending::Ready(true)
+        ));
+        assert!(matches!(
+            host.create_folder(&folder),
+            Pending::Ready(Ok(()))
+        ));
         assert_eq!(host.sys_error(), 0);
     }
 

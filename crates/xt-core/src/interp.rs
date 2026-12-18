@@ -444,10 +444,11 @@ pub trait Host {
     }
 
     /// Does this file (or, with `folder`, folder) exist (URL-4)? The engine
-    /// has checked permission. The default knows of none.
-    fn path_exists(&mut self, path: &str, folder: bool) -> bool {
+    /// has checked permission. The default knows of none. A host may answer
+    /// later (VFS-1), with `HostReply::Script` "true" or "false".
+    fn path_exists(&mut self, path: &str, folder: bool) -> Pending<bool> {
         let _ = (path, folder);
-        false
+        Pending::Ready(false)
     }
 
     /// A socket command (SCK-1). `call.owner` is the object running it,
@@ -530,16 +531,18 @@ pub trait Host {
 
     /// Make a folder, and the folders above it that are missing (URL-5).
     /// The engine has checked permission. The default can't.
-    fn create_folder(&mut self, path: &str) -> Result<(), XtError> {
+    /// A host may answer later (VFS-1), with `HostReply::Saved`.
+    fn create_folder(&mut self, path: &str) -> Pending<Result<(), XtError>> {
         let _ = path;
-        Err(XtError::new("This program can't make folders"))
+        Pending::Ready(Err(XtError::new("This program can't make folders")))
     }
 
     /// Delete a file, or an empty folder (URL-9). The engine has checked
     /// permission. The default can't.
-    fn delete_path(&mut self, path: &str, folder: bool) -> Result<(), XtError> {
+    /// A host may answer later (VFS-1), with `HostReply::Saved`.
+    fn delete_path(&mut self, path: &str, folder: bool) -> Pending<Result<(), XtError>> {
         let _ = (path, folder);
-        Err(XtError::new("This program can't delete files"))
+        Pending::Ready(Err(XtError::new("This program can't delete files")))
     }
 
     /// Run JavaScript and give back its value as text (JS-1): the value of
@@ -941,6 +944,18 @@ enum Waiting {
     WriteUrl {
         file: bool,
     },
+    /// `there is [not] a file|folder` (URL-4, VFS-1).
+    Exists {
+        negate: bool,
+    },
+    /// `create folder` (URL-5, VFS-1).
+    MakeFolder,
+    /// `delete file|folder` (URL-9, VFS-1).
+    DeletePath,
+    /// `set the defaultFolder` (FLD-1, VFS-1): to this folder, if it is there.
+    DefaultFolder {
+        path: String,
+    },
     /// Reading a file for `open file` (STR-1).
     OpenFile {
         name: String,
@@ -1002,6 +1017,10 @@ impl Waiting {
             Waiting::Text { .. } => "a text reply (HostReply::Text)",
             Waiting::ReadUrl { .. } => "what was read (HostReply::Read)",
             Waiting::WriteUrl { .. } => "whether it was written (HostReply::Saved)",
+            Waiting::Exists { .. } | Waiting::DefaultFolder { .. } => {
+                "whether it is there (HostReply::Script)"
+            }
+            Waiting::MakeFolder | Waiting::DeletePath => "whether it was done (HostReply::Saved)",
             Waiting::OpenFile { .. } => "the file's contents (HostReply::Read)",
             Waiting::CloseFile => "whether it was written (HostReply::Saved)",
             Waiting::ListFolder => "the folder's names (HostReply::Read)",
@@ -1029,6 +1048,10 @@ impl Waiting {
                 | (Waiting::MeasureText { .. }, HostReply::Text(_))
                 | (Waiting::ReadUrl { .. }, HostReply::Read(_))
                 | (Waiting::WriteUrl { .. }, HostReply::Saved(_))
+                | (Waiting::Exists { .. }, HostReply::Script(_))
+                | (Waiting::DefaultFolder { .. }, HostReply::Script(_))
+                | (Waiting::MakeFolder, HostReply::Saved(_))
+                | (Waiting::DeletePath, HostReply::Saved(_))
                 | (Waiting::OpenFile { .. }, HostReply::Read(_))
                 | (Waiting::CloseFile, HostReply::Saved(_))
                 | (Waiting::ListFolder, HostReply::Read(_))
@@ -2750,15 +2773,9 @@ impl Interpreter {
                     // to ".."` gives the parent's own path, also in hosts
                     // whose file stores don't know `..` (the web page's).
                     let path = normal_path(&path).unwrap_or(path);
-                    if host.path_exists(&path, true) {
-                        let path = match path.trim_end_matches('/') {
-                            "" => "/".to_string(),
-                            p => p.to_string(),
-                        };
-                        self.default_folder = Some(path);
-                        self.result = Value::default();
-                    } else {
-                        self.result = Value::from("can't open directory");
+                    match host.path_exists(&path, true) {
+                        Pending::Ready(there) => self.set_default_folder(path, there),
+                        Pending::Later => return Ok(self.wait_for(Waiting::DefaultFolder { path })),
                     }
                 } else if name == "numberformat" {
                     self.frame_mut().number_format = NumberFormat::parse(value.text().trim())?;
@@ -3483,15 +3500,10 @@ impl Interpreter {
                 let path = self.pop()?;
                 let path = self.resolve_path(&path, host);
                 self.require_url("file", &path, host)?;
-                // URL-10: OpenXTalk's words in the result; the script goes on.
-                self.result = match host.create_folder(&path) {
-                    Ok(()) => Value::default(),
-                    Err(e) => {
-                        // URL-11: the reason goes to the host as a warning.
-                        self.warn_file(e.message, host);
-                        Value::from("can't create that directory")
-                    }
-                };
+                match host.create_folder(&path) {
+                    Pending::Ready(done) => self.folder_made(done, host),
+                    Pending::Later => return Ok(self.wait_for(Waiting::MakeFolder)),
+                }
             }
             Op::DeletePath { folder } => {
                 let path = self.pop()?;
@@ -3500,20 +3512,19 @@ impl Interpreter {
                 // URL-9: as in MetaCard and LiveCode, a file that can't be
                 // deleted leaves the reason in the result; the script goes on.
                 // URL-10: in OpenXTalk's words, a folder's too.
-                self.result = match host.delete_path(&path, folder) {
-                    Ok(()) => Value::default(),
-                    Err(e) => {
-                        self.warn_file(e.message, host);
-                        Value::from("can't delete that file")
-                    }
-                };
+                match host.delete_path(&path, folder) {
+                    Pending::Ready(done) => self.path_deleted(done, host),
+                    Pending::Later => return Ok(self.wait_for(Waiting::DeletePath)),
+                }
             }
             Op::PathExists { folder, negate } => {
                 let path = self.pop()?;
                 let path = self.resolve_path(&path, host);
                 self.require_url("file", &path, host)?;
-                let exists = host.path_exists(&path, folder);
-                self.push(boolean(exists != negate));
+                match host.path_exists(&path, folder) {
+                    Pending::Ready(exists) => self.push(boolean(exists != negate)),
+                    Pending::Later => return Ok(self.wait_for(Waiting::Exists { negate })),
+                }
             }
             Op::Within { negate } => {
                 let rect = self.pop()?;
@@ -4190,7 +4201,13 @@ impl Interpreter {
                             operand = Some(reference.clone());
                         }
                         let known = named || from_file.is_some();
-                        (!known && host.path_exists(&path, false)).then_some(path)
+                        // VFS-1: a host that answers later is asked to open it,
+                        // and says itself if there is no such file.
+                        let mut there = || match host.path_exists(&path, false) {
+                            Pending::Ready(there) => there,
+                            Pending::Later => true,
+                        };
+                        (!known && there()).then_some(path)
                     }
                     _ => None,
                 };
@@ -7588,6 +7605,14 @@ impl Interpreter {
             (Waiting::WriteUrl { file }, HostReply::Saved(done)) => {
                 self.url_written(done, file, host)?;
             }
+            (Waiting::Exists { negate }, HostReply::Script(said)) => {
+                self.push(boolean(answered_yes(said) != negate));
+            }
+            (Waiting::DefaultFolder { path }, HostReply::Script(said)) => {
+                self.set_default_folder(path, answered_yes(said));
+            }
+            (Waiting::MakeFolder, HostReply::Saved(done)) => self.folder_made(done, host),
+            (Waiting::DeletePath, HostReply::Saved(done)) => self.path_deleted(done, host),
             (
                 Waiting::OpenFile {
                     name,
@@ -9364,6 +9389,44 @@ impl Interpreter {
             Err(e) => return Err(e),
         }
         Ok(())
+    }
+
+    /// `set the defaultFolder` (FLD-1): to a folder that is there; otherwise
+    /// the result says so and it stays as it was, as in LiveCode.
+    fn set_default_folder(&mut self, path: String, there: bool) {
+        if there {
+            let path = match path.trim_end_matches('/') {
+                "" => "/".to_string(),
+                p => p.to_string(),
+            };
+            self.default_folder = Some(path);
+            self.result = Value::default();
+        } else {
+            self.result = Value::from("can't open directory");
+        }
+    }
+
+    /// `create folder` finished (URL-5): OpenXTalk's words in the result
+    /// (URL-10), and why as a warning (URL-11); the script goes on.
+    fn folder_made(&mut self, done: Result<(), XtError>, host: &mut dyn Host) {
+        self.result = match done {
+            Ok(()) => Value::default(),
+            Err(e) => {
+                self.warn_file(e.message, host);
+                Value::from("can't create that directory")
+            }
+        };
+    }
+
+    /// `delete file|folder` finished (URL-9, URL-10, URL-11).
+    fn path_deleted(&mut self, done: Result<(), XtError>, host: &mut dyn Host) {
+        self.result = match done {
+            Ok(()) => Value::default(),
+            Err(e) => {
+                self.warn_file(e.message, host);
+                Value::from("can't delete that file")
+            }
+        };
     }
 
     /// A url write finished (URL-2, URL-10): as a read, a `file:` url that
@@ -13319,4 +13382,9 @@ fn looks_at_clipboard(op: &Op) -> bool {
 /// `file:` and `binfile:` urls name local files (URL-10).
 fn is_file_scheme(scheme: &str) -> bool {
     scheme == "file" || scheme == "binfile"
+}
+
+/// A host's "true" or "false" (VFS-1); a failure to answer is no.
+fn answered_yes(said: Result<String, XtError>) -> bool {
+    said.is_ok_and(|s| s.trim().eq_ignore_ascii_case("true"))
 }
