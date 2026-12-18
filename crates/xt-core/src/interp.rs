@@ -3488,7 +3488,7 @@ impl Interpreter {
                     Ok(()) => Value::default(),
                     Err(e) => {
                         // URL-11: the reason goes to the host as a warning.
-                        self.warn(e.message, host);
+                        self.warn_file(e.message, host);
                         Value::from("can't create that directory")
                     }
                 };
@@ -3503,7 +3503,7 @@ impl Interpreter {
                 self.result = match host.delete_path(&path, folder) {
                     Ok(()) => Value::default(),
                     Err(e) => {
-                        self.warn(e.message, host);
+                        self.warn_file(e.message, host);
                         Value::from("can't delete that file")
                     }
                 };
@@ -5045,7 +5045,7 @@ impl Interpreter {
                 let effect = match crate::effects::parse(&format!("{name} {words}")) {
                     Ok(effect) => effect,
                     Err(e) => {
-                        self.warn(e.message, host);
+                        self.warn_file(e.message, host);
                         "plain".to_string()
                     }
                 };
@@ -9357,7 +9357,7 @@ impl Interpreter {
             Err(e) if file => {
                 // URL-11: OpenXTalk's words stay in the result, for scripts
                 // that test them; the warning says why, in plain words.
-                self.warn(e.message, host);
+                self.warn_file(e.message, host);
                 self.result = Value::from("can't open file");
                 self.push(Value::default());
             }
@@ -9377,7 +9377,7 @@ impl Interpreter {
         self.result = match done {
             Ok(()) => Value::default(),
             Err(e) if file => {
-                self.warn(e.message, host);
+                self.warn_file(e.message, host);
                 Value::from("can't open file")
             }
             Err(e) => return Err(e),
@@ -10761,6 +10761,19 @@ impl Interpreter {
     /// Hand a warning to the host (WRN-1), naming the handler and line of
     /// the op running now. `run_inner` moves the program counter on before
     /// running an op, so the op's own line is the one before it.
+    /// A file request failed (URL-11): say why, unless the standard
+    /// library asked. It checks `the result` itself, and reads files that
+    /// may not be there yet (a person's snippets), which isn't news.
+    fn warn_file(&self, message: String, host: &mut dyn Host) {
+        let from_library = self
+            .frames
+            .last()
+            .is_some_and(|frame| self.library.values().any(|h| Rc::ptr_eq(h, &frame.handler)));
+        if !from_library {
+            self.warn(message, host);
+        }
+    }
+
     fn warn(&self, message: String, host: &mut dyn Host) {
         let (handler, line) = match self.frames.last() {
             Some(frame) => {

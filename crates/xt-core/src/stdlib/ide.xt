@@ -1975,9 +1975,10 @@ end xtSnippetsFile
 
 -- A person's own snippets, read as the Script Editor is made.
 on xtReadSnippets
-  -- No file yet: none of their own.
-  if there is not a file xtSnippetsFile() then exit xtReadSnippets
+  -- No file yet: none of their own. Read, not `there is a file`, which a
+  -- page can't answer yet; the IDE's own read warns of nothing (URL-11).
   put url ("file:" & xtSnippetsFile()) into tText
+  if the result is not empty then exit xtReadSnippets
   if tText is empty then exit xtReadSnippets
   try
     set the xtSnippets to tText
@@ -2036,7 +2037,7 @@ end xtInsertSnippet
 -- A person's own snippets, to edit (IDE-9): a window with their text.
 on xtEditSnippets
   put empty into tText
-  if there is a file xtSnippetsFile() then put url ("file:" & xtSnippetsFile()) into tText
+  put url ("file:" & xtSnippetsFile()) into tText
   if tText is empty then
     put "-- Your snippets. Type a name in a script and press Tab to insert one." & return into tText
     put "-- $1 and ${2:text} are where Tab goes next; $0 is the last stop." & return after tText

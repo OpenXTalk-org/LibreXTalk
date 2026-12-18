@@ -2101,3 +2101,19 @@ put setCurrentIconFamily("Dots") & getCurrentIconFamily()"#,
         ]
     );
 }
+
+#[test]
+fn the_librarys_own_file_reads_warn_of_nothing() {
+    // URL-11: the IDE reads a person's snippets, which may not be there
+    // yet; that is no news. A script's own read of a missing file warns.
+    let mut host = Capture::default();
+    let mut interp = Interpreter::new();
+    interp
+        .run_source("xtReadSnippets", &mut host)
+        .expect("script should run");
+    assert_eq!(host.warnings, Vec::<String>::new());
+    interp
+        .run_source("put url \"file:/no/such.txt\" into t", &mut host)
+        .expect("script should run");
+    assert_eq!(host.warnings.len(), 1, "{:?}", host.warnings);
+}
