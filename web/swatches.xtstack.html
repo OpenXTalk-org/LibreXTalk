@@ -29,7 +29,7 @@
 -- backGradient (a graphic's fillGradient), or with Shift the foreGradient
 -- (its strokeGradient), and the Tools palette's FILL.
 
-local sColors, sColumns, sDragged, sDraggedGradient, sNames
+local sColors, sColumns, sDragged, sDraggedGradient, sNames, sNamed, sFolder
 
 -- SWL-6: the engine's color names by number (the backPixel, CLR-7), made
 -- once: of the names for the same color, the shortest one without a
@@ -38,6 +38,7 @@ command swatchesLearnNames
   local tName, tG, tN, tOld
   if sNames is an array then exit swatchesLearnNames
   put "x" into sNames["-"]
+  put empty into sNamed
   lock screen
   lock messages
   create invisible graphic "namer"
@@ -48,6 +49,7 @@ command swatchesLearnNames
     if tN is empty then next repeat
     put sNames[tN] into tOld
     if tOld is empty then
+      put tN & return after sNamed
       put tName into sNames[tN]
     else if the last char of tName is an integer then
       next repeat
@@ -119,6 +121,17 @@ function swatchesBuiltIn pName
   local tText, tR, tG, tB, tV
   put "GIMP Palette" & return & "Name: " & pName & return into tText
   switch pName
+    case "libreXTalk Colors"
+      -- SWL-7: every color the engine has a name for (the colorNames),
+      -- once each, by the name SWL-6 chooses.
+      put "Columns: 16" & return after tText
+      swatchesLearnNames
+      put sNamed into tR
+      sort lines of tR numeric by swatchesOrder(each)
+      repeat for each line tV in tR
+        put tV div 65536 && (tV div 256) mod 256 && tV mod 256 & tab & sNames[tV] & return after tText
+      end repeat
+      break
     case "Web Safe"
       -- The 216 colors of six steps each of red, green and blue.
       put "Columns: 6" & return after tText
@@ -181,8 +194,31 @@ function swatchesBuiltIn pName
   return tText
 end swatchesBuiltIn
 
+-- Where a color goes in a list sorted as a picker: the grays first, dark
+-- to light, then each hue in turn around the wheel, dark to light.
+function swatchesOrder pPixel
+  local tR, tG, tB, tMax, tMin, tHue
+  put pPixel div 65536 into tR
+  put (pPixel div 256) mod 256 into tG
+  put pPixel mod 256 into tB
+  put max(tR, tG, tB) into tMax
+  put min(tR, tG, tB) into tMin
+  -- Nearly gray: before every hue.
+  if tMax - tMin < 16 then return tMax
+  if tMax is tR then
+    put 60 * ((tG - tB) / (tMax - tMin)) into tHue
+  else if tMax is tG then
+    put 60 * ((tB - tR) / (tMax - tMin)) + 120 into tHue
+  else
+    put 60 * ((tR - tG) / (tMax - tMin)) + 240 into tHue
+  end if
+  if tHue < 0 then add 360 to tHue
+  -- Twelve hues of 30 degrees, each dark to light.
+  return 1000 + (tHue div 30) * 1000 + tMax + tMin
+end swatchesOrder
+
 function swatchesBuiltInNames
-  return "Web Safe,Grays,CGA,Primaries,Hues"
+  return "libreXTalk Colors,Web Safe,Grays,CGA,Primaries,Hues"
 end swatchesBuiltInNames
 
 -- A hue in degrees as "red green blue", full saturation and value.
@@ -269,6 +305,8 @@ command swatchesShow pName
   local tText
   if pName is among the items of swatchesBuiltInNames() then
     put swatchesBuiltIn(pName) into tText
+  else if pName is among the lines of the keys of swatchesFolder() then
+    put sFolder[pName] into tText
   else
     put the cOpened[pName] of this stack into tText
   end if
@@ -281,6 +319,41 @@ command swatchesShow pName
   set the cColorList of this stack to pName
   swatchesDraw
 end swatchesShow
+
+-- SWL-7: the palettes folder beside the IDE's stacks, like its icons
+-- folder: index.txt names its GIMP palette files, read once, by the
+-- names inside them. A file that can't be read or isn't a palette is
+-- left out.
+function swatchesFolder
+  local tIndex, tFile, tText, tName, tKeep, tKeepCols
+  if sFolder is an array then return sFolder
+  put "-" into sFolder["-"]
+  delete variable sFolder["-"]
+  put url ("file:" & swatchesFolderPath() & "index.txt") into tIndex
+  if the result is not empty then return sFolder
+  -- Reading a file fills sColors: keep what is shown.
+  put sColors into tKeep
+  put sColumns into tKeepCols
+  repeat for each line tFile in tIndex
+    put word 1 to -1 of tFile into tFile
+    if tFile is empty or tFile begins with "#" then next repeat
+    put url ("file:" & swatchesFolderPath() & tFile) into tText
+    if the result is not empty then next repeat
+    put swatchesRead(tText) into tName
+    if tName begins with "Not " then next repeat
+    if tName is empty then put tFile into tName
+    put tText into sFolder[tName]
+  end repeat
+  put tKeep into sColors
+  put tKeepCols into sColumns
+  return sFolder
+end swatchesFolder
+
+-- Where the palettes are: "palettes/" beside the IDE's stacks. A script
+-- may override it.
+function swatchesFolderPath
+  return "palettes/"
+end swatchesFolderPath
 
 -- A palette file the person chooses (SWL-3): it joins the Lists menu.
 command swatchesOpenFile
@@ -311,6 +384,11 @@ command swatchesFillMenu
   local tMenu, tKeys
   put swatchesBuiltInNames() into tMenu
   replace "," with return in tMenu
+  put the keys of swatchesFolder() into tKeys
+  if tKeys is not empty then
+    sort lines of tKeys
+    put return & "-" & return & tKeys after tMenu
+  end if
   put the keys of the cOpened of this stack into tKeys
   if tKeys is not empty then
     sort lines of tKeys
@@ -336,6 +414,12 @@ command swatchesDraw
   end repeat
   put (the width of this stack - 16) div tPer into tSize
   put min(max(tSize, 12), 28) into tSize
+  -- A long list (SWL-7): smaller swatches, more to a row, down to 10
+  -- pixels, so the palette stays shorter than a screen.
+  repeat while tSize > 10 and ((the number of lines of sColors + tPer - 1) div tPer) * tSize > 360
+    add 1 to tPer
+    put max(10, min(28, (the width of this stack - 16) div tPer)) into tSize
+  end repeat
   put 0 into tN
   repeat for each line tLine in sColors
     put 8 + (tN mod tPer) * tSize into tX
@@ -559,7 +643,7 @@ end swatchesApply
 </script>
   <xt-card id="2" name="Swatches">
     <xt-button id="5" name="Kind" xt-style="menu" menumode="tabbed" text="Colors&#10;Gradients" rect="8,6,224,30"></xt-button>
-    <xt-button id="3" name="Lists" xt-style="menu" menumode="option" label="Web Safe" text="Web Safe&#10;Grays&#10;CGA&#10;Primaries&#10;Hues&#10;-&#10;Open GIMP Palette File..." rect="8,36,224,60"></xt-button>
+    <xt-button id="3" name="Lists" xt-style="menu" menumode="option" menulines="20" label="Web Safe" text="Web Safe&#10;Grays&#10;CGA&#10;Primaries&#10;Hues&#10;-&#10;Open GIMP Palette File..." rect="8,36,224,60"></xt-button>
     <xt-field id="4" name="Info" locktext="true" showborder="false" opaque="false" textsize="11" rect="8,260,224,292">
       <p>Click: background color. Shift-click: foreground. Or drag onto an object.</p>
     </xt-field>
