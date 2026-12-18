@@ -29,7 +29,49 @@
 -- backGradient (a graphic's fillGradient), or with Shift the foreGradient
 -- (its strokeGradient), and the Tools palette's FILL.
 
-local sColors, sColumns, sDragged, sDraggedGradient
+local sColors, sColumns, sDragged, sDraggedGradient, sNames
+
+-- SWL-6: the engine's color names by number (the backPixel, CLR-7), made
+-- once: of the names for the same color, the shortest one without a
+-- number (navy, not navyblue or blue4).
+command swatchesLearnNames
+  local tName, tG, tN, tOld
+  if sNames is an array then exit swatchesLearnNames
+  put "x" into sNames["-"]
+  lock screen
+  lock messages
+  create invisible graphic "namer"
+  put it into tG
+  repeat for each line tName in the colorNames
+    set the backColor of tG to tName
+    put the backPixel of tG into tN
+    if tN is empty then next repeat
+    put sNames[tN] into tOld
+    if tOld is empty then
+      put tName into sNames[tN]
+    else if the last char of tName is an integer then
+      next repeat
+    else if the last char of tOld is an integer or the length of tName < the length of tOld then
+      put tName into sNames[tN]
+    end if
+  end repeat
+  delete tG
+  unlock messages
+  unlock screen
+end swatchesLearnNames
+
+-- What a swatch's tooltip says: its name and its numbers, or its numbers
+-- alone. A file's name that is only the color in hexadecimal (#000033)
+-- isn't a name.
+function swatchesTip pObj, pName
+  local tRGB, tKnown
+  put the backColor of pObj into tRGB
+  if pName is not empty and char 1 of pName is not "#" then return pName && "(" & tRGB & ")"
+  swatchesLearnNames
+  put sNames[the backPixel of pObj] into tKnown
+  if tKnown is not empty then return tKnown && "(" & tRGB & ")"
+  return tRGB
+end swatchesTip
 
 on openStack
   swatchesShowKind the cKind of this stack
@@ -311,11 +353,7 @@ command swatchesDraw
     set the backColor of tG to tColor
     set the rect of tG to tX & "," & tY & "," & (tX + tSize - 2) & "," & (tY + tSize - 2)
     set the cColor of tG to tColor
-    if tName is empty then
-      set the tooltip of tG to tColor
-    else
-      set the tooltip of tG to tName && "(" & tColor & ")"
-    end if
+    set the tooltip of tG to swatchesTip(tG, tName)
     add 1 to tN
   end repeat
   put (tN + tPer - 1) div tPer into tRows
