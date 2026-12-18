@@ -4073,3 +4073,15 @@ hide message box`);
   await clickAt(r.left + r.width * 0.2, r.top + r.height / 2);
   await page.waitFor(`(window.xtUi?.puts ?? []).filter((m) => m === "button").length === 2`, { what: "the button again" });
 });
+
+test("the Color Swatches palette reads GIMP gradient files from the palettes folder", { skip }, async () => {
+  // SWL-8: the folder's librextalk-dawn.ggr is a tile after the built-in
+  // gradients; each segment gives stops at its ends and its middle.
+  const page = await pageWith(`set the topLeft of this stack to 560,160
+open stack "swatches.xtstack.html"
+dispatch "swatchesShowKind" to stack "Color Swatches" with "Gradients"
+put the cGradient of graphic "gradient 15" of stack "Color Swatches"
+`);
+  await waitForMessage(page, "Dawn|linear|0,26,26,77,255;0.4,128,64,77,255;0.6,230,102,77,255;0.8,243,166,115,255;1,255,230,153,255");
+  assert.equal(await page.eval(`document.querySelector('[data-name="gradient 15"]')?.title`), "Dawn");
+});

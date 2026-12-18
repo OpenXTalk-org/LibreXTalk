@@ -87,6 +87,9 @@ Every color property (`foreColor`, `backColor`, `hiliteColor`, `borderColor`, an
   SWL-5 (maintainer 2026-12-17: gradients belong with the color swatches): a Colors and a Gradients tab. The Gradients tab shows fourteen gradients of libreXTalk's own, then the ones added with Lists > Add the Selected Graphic's Gradient (kept in the palette's `cGradients`). A click on one sets the selected objects' backGradient (a graphic's fillGradient), making them opaque, or with Shift their foreGradient (a graphic's strokeGradient); with nothing selected it sets the Tools palette's FILL. Dragged onto a control, it sets that control's backGradient (Shift: foreGradient).
   Later, more named swatch lists can be added from GIMP palette files (`.gpl`, a plain-text format of `R G B name` lines) and from OS color lists, such as the macOS system color lists (`NSColorList`).
   Proposed: a `colorNames` function, as in LiveCode, listing the names known.
+- **GIMP gradient files (SWL-8, 2026-12-18, the backlog's "reading GIMP .ggr files"):** the Gradients tab reads `.ggr` files (GIMP's gradient format, not the GPL license) that the palettes folder's `index.txt` lists, after the built-in gradients, and "Open GIMP Gradient File (.ggr)..." in its menu adds one the person chooses.
+  Each segment gives stops at its left end, its middle (its two colors half and half), and its right end; GIMP's curved, sine, and sphere blends and HSV blending are drawn as straight blends between those stops.
+  `web/palettes/librextalk-dawn.ggr` is libreXTalk's own example.
 - **Backends:** the HTML5 backend writes colors as CSS `rgb()`/`color()` values, which accept floating point and wide-gamut color spaces; drawn backends work in float.
 - **OXT import and export:** stored colors (`u16` triplets plus color names) and blend levels map onto float RGBA and back; gradients store `0xAARRGGBB` words (format PDF).
 
