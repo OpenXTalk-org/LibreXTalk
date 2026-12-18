@@ -166,7 +166,6 @@ externals
 fifthcolor
 filetype
 fillback
-filled
 fillfore
 fillpat
 firstcolor
@@ -477,7 +476,6 @@ shellcommand
 short
 showbadge
 showcontroller
-showfill
 showgroups
 showhilite
 showicon

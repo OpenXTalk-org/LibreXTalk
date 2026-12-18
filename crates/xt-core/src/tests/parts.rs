@@ -875,3 +875,16 @@ put "gradientStopsChanged" is among the lines of the xtMessages of widget "R"
         assert!(err.contains(says), "{bad}: {err}");
     }
 }
+
+#[test]
+fn a_graphics_filled_is_its_opaque() {
+    // GRC-16: filled and showFill are a graphic's opaque; the global filled
+    // stays the paint tools' setting.
+    let out = run("create graphic \"G\"
+put the filled of graphic \"G\"
+set the showFill of graphic \"G\" to true
+put the opaque of graphic \"G\" && the filled of graphic \"G\"
+set the filled to false
+put the filled && the opaque of graphic \"G\"");
+    assert_eq!(out, ["false", "true true", "false true"]);
+}
