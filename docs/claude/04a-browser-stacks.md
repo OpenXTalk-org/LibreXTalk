@@ -184,7 +184,7 @@ A `.xtstack.html` file should work as a self-contained, offline, interactive web
   On macOS (maintainer, 2026-12-11: "can we have native macOS windows for answer/ask dialogs?") `answer` and `ask` are the system's alerts (`NSAlert`, app-modal, `ask` with a text field; `apps/xt-app/src/toolkit/alerts.rs`); the first button is the default, as on the page; if the app can't show one, the page does.
   Checked by hand on macOS 2026-12-11 (a three-button `answer`, then `ask`).
 - **The page's files are one virtual file store (2026-12-02):** files the person picked or dropped, files scripts wrote (`put ... into url`, `close file`, STR-1), and saved stacks are one namespace in `web/library.mjs`, so `url`, `open file`, and `open stack` all see the same files, as on a disk; a stack a script wrote opens like any other.
-  It has no folders: `the defaultFolder` is empty and `the files` lists every file in it (FLD-2).
+  Its file store has folders (VFS-1): `the defaultFolder` starts empty, the top, and `the files` lists the files there (FLD-2).
   **Planned (maintainer, 2026-12-02):** keep written files in the browser's own storage (OPFS or IndexedDB) so they outlive the page, as saved stacks do in `localStorage` now, and import stacks the same way.
 - **Later: a JavaScript build for browsers without WebAssembly** (Deferred, maintainer 2026-11-28).
   Browsers on vintage operating systems that can't run current browser versions (WebAssembly arrived in the major browsers in 2017) have no WebAssembly.

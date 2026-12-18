@@ -24,7 +24,7 @@ create folder <path>
 
 ## Description
 
-`create folder tPath` makes a folder and any missing folders above it, through the program (URL-5): `xt` uses the disk, and a web page can't. It needs the same permission as writing a file. One that can't be made leaves "can't create that directory" in `the result`, as OpenXTalk does, and the script goes on (URL-10).
+`create folder tPath` makes a folder and any missing folders above it, through the program (URL-5): `xt` uses the disk, and a web page its own file store, which has folders as a disk does (VFS-1). It needs the same permission as writing a file. One that can't be made leaves "can't create that directory" in `the result`, as OpenXTalk does, and the script goes on (URL-10).
 
 `create invisible button "x"` makes the object with its `visible` false (OBJ-22).
 

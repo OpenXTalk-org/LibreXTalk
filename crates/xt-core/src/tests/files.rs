@@ -128,6 +128,18 @@ struct Disk {
     playing: bool,
 }
 
+impl Disk {
+    /// A folder is there when a file is in it.
+    fn there(&self, path: &str, folder: bool) -> bool {
+        let prefix = format!("{}/", path.trim_end_matches('/'));
+        if folder {
+            self.files.keys().any(|k| k.starts_with(&prefix))
+        } else {
+            self.files.contains_key(path)
+        }
+    }
+}
+
 impl Host for Disk {
     fn play(&mut self, sound: &crate::Sound) -> Result<(), XtError> {
         if sound.name == "broken" {
@@ -155,18 +167,13 @@ impl Host for Disk {
     }
     // A folder is a file named for it with "/." after (only for this test
     // host, whose files are a map of paths).
-    fn create_folder(&mut self, path: &str) -> Result<(), XtError> {
+    fn create_folder(&mut self, path: &str) -> Pending<Result<(), XtError>> {
         self.calls.push(format!("create folder {path}"));
         self.files.insert(format!("{path}/."), Vec::new());
-        Ok(())
+        Pending::Ready(Ok(()))
     }
-    fn path_exists(&mut self, path: &str, folder: bool) -> bool {
-        let prefix = format!("{}/", path.trim_end_matches('/'));
-        if folder {
-            self.files.keys().any(|k| k.starts_with(&prefix))
-        } else {
-            self.files.contains_key(path)
-        }
+    fn path_exists(&mut self, path: &str, folder: bool) -> Pending<bool> {
+        Pending::Ready(self.there(path, folder))
     }
     fn list_folder(
         &mut self,
@@ -203,7 +210,7 @@ impl Host for Disk {
                 .line();
             }
         }
-        if names.is_empty() && !self.path_exists(path, true) {
+        if names.is_empty() && !self.there(path, true) {
             return Pending::Ready(Err(XtError::new("can't open directory")));
         }
         Pending::Ready(Ok(names.join("\n").into_bytes()))
@@ -2116,4 +2123,23 @@ fn the_librarys_own_file_reads_warn_of_nothing() {
         .run_source("put url \"file:/no/such.txt\" into t", &mut host)
         .expect("script should run");
     assert_eq!(host.warnings.len(), 1, "{:?}", host.warnings);
+}
+
+#[test]
+fn there_is_a_file_can_wait_for_the_page() {
+    // VFS-1: a page answers file questions later; the script waits for it.
+    let mut interp = Interpreter::new();
+    let mut host = Capture {
+        answer_later: true,
+        ..Capture::default()
+    };
+    interp
+        .load("put there is a file \"/a.txt\" && there is not a file \"/a.txt\"")
+        .unwrap();
+    assert_eq!(interp.run(&mut host).unwrap(), Status::Waiting);
+    interp.reply(HostReply::Script(Ok("true".into()))).unwrap();
+    assert_eq!(interp.run(&mut host).unwrap(), Status::Waiting);
+    interp.reply(HostReply::Script(Ok("false".into()))).unwrap();
+    interp.run(&mut host).unwrap();
+    assert_eq!(host.out, vec!["true true"]);
 }

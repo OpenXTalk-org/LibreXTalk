@@ -430,6 +430,35 @@ impl Host for WebHost {
         ]))
     }
 
+    /// `there is a file|folder` (URL-4, VFS-1): `{"kind": "exists", "path",
+    /// "folder"}`, answered with `xt_reply_script` "true" or "false".
+    fn path_exists(&mut self, path: &str, folder: bool) -> Pending<bool> {
+        self.later(Json::object([
+            ("kind", Json::from("exists")),
+            ("path", Json::from(path)),
+            ("folder", Json::Raw(folder.to_string())),
+        ]))
+    }
+
+    /// `create folder` (URL-5, VFS-1): `{"kind": "createFolder", "path"}`,
+    /// answered with `xt_reply_saved` or `xt_reply_failed`.
+    fn create_folder(&mut self, path: &str) -> Pending<Result<(), XtError>> {
+        self.later(Json::object([
+            ("kind", Json::from("createFolder")),
+            ("path", Json::from(path)),
+        ]))
+    }
+
+    /// `delete file|folder` (URL-9, VFS-1): `{"kind": "deletePath", "path",
+    /// "folder"}`, answered as `create folder` is.
+    fn delete_path(&mut self, path: &str, folder: bool) -> Pending<Result<(), XtError>> {
+        self.later(Json::object([
+            ("kind", Json::from("deletePath")),
+            ("path", Json::from(path)),
+            ("folder", Json::Raw(folder.to_string())),
+        ]))
+    }
+
     /// The page writes a url (URL-2): `{"kind": "writeUrl", "url", "data"
     /// (base64), "append"}`, answered with `xt_reply_saved` or
     /// `xt_reply_failed`.
@@ -1620,7 +1649,10 @@ pub extern "C" fn xt_reply_failed() -> i32 {
             .any(|kind| engine.waiting_for(kind))
         {
             HostReply::Read(Err(error))
-        } else if engine.waiting_for("javascript") || engine.waiting_for("shell") {
+        } else if engine.waiting_for("javascript")
+            || engine.waiting_for("shell")
+            || engine.waiting_for("exists")
+        {
             HostReply::Script(Err(error))
         } else {
             HostReply::Saved(Err(error))

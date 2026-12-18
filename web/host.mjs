@@ -299,15 +299,26 @@ export class BrowserHost {
       // The room a control's text needs (MSR-1); the screen measures it.
       measure: async (req) => this.measure?.(req.part) ?? null,
       // Files by url (URL-1, URL-2): the engine has checked permission.
-      // `the files` (FLD-2): the page's file store has no folders, so it is
-      // one folder, holding every file the page knows (STR-1); only the
-      // IDE's kept folders (IDE-2) list their own.
+      // `the files` and `the folders` (FLD-2, VFS-1): what is directly in
+      // a folder of the page's store.
       listFolder: async (req) => {
         const folders = req.folders === true || req.folders === "true";
         const detailed = req.detailed === true || req.detailed === "true";
         if (onDisk(req.path)) return this.native.list(req.path, folders, detailed);
-        if (folders) return [];
+        if (!library.exists(req.path, true)) throw new Error("can't open directory");
+        if (folders) return library.folderNames(req.path);
         return detailed ? library.fileDetails(req.path) : library.fileNames(req.path);
+      },
+      // VFS-1: the page's files and folders, or the disk's in the app.
+      exists: async (req) => {
+        const folder = req.folder === true || req.folder === "true";
+        if (onDisk(req.path)) return this.native.exists(req.path, folder);
+        return library.exists(req.path, folder);
+      },
+      createFolder: async (req) => (onDisk(req.path) ? this.native.createFolder(req.path) : library.makeFolder(req.path)),
+      deletePath: async (req) => {
+        const folder = req.folder === true || req.folder === "true";
+        return onDisk(req.path) ? this.native.deletePath(req.path, folder) : library.deletePath(req.path, folder);
       },
       readUrl: async (req) => {
         if (/^https?:/i.test(req.url)) return fetchBytes(req.url);
