@@ -20,7 +20,6 @@ allowfieldredraw
 allowinlineinput
 allowinterrupts
 allowkeyinfield
-alphadata
 alwaysbuffer
 antialiased
 arm
@@ -232,7 +231,6 @@ idleticks
 ignoremouseevents
 imagecachelimit
 imagecacheusage
-imagedata
 imagepixmapid
 imagesource
 ink
@@ -290,7 +288,6 @@ markchar
 markercolor
 markerfillcolor
 markerpattern
-maskdata
 maskpixmapid
 maximizebox
 mediatypes

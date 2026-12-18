@@ -164,6 +164,8 @@ set the maskData of image \"I\" to numToByte(0) & numToByte(1)
 put byteToNum(byte 1 of the alphaData of image \"I\") && byteToNum(byte 2 of the alphaData of image \"I\")",
     );
     assert_eq!(host.out, ["8 0", "255 0", "128 255", "0 255"]);
+    // WRN-2: they are built, so setting them warns of nothing.
+    assert_eq!(host.warnings, Vec::<String>::new());
 }
 
 #[test]
