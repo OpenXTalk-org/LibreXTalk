@@ -541,6 +541,10 @@ try {
   swatchesText = await loadStack(SWATCHES, typeof XT_SWATCHES_TEXT === "string" ? XT_SWATCHES_TEXT : null);
   menubarText = await loadStack(MENUBAR, typeof XT_MENUBAR_TEXT === "string" ? XT_MENUBAR_TEXT : null);
   if (typeof XT_ICONS_OXT === "string") library.addPicked(ICONS_OXT, XT_ICONS_OXT);
+  // SWL-7: the bundle carries the palettes folder; served, it is beside the page.
+  if (typeof XT_PALETTES === "string") {
+    for (const [path, text] of Object.entries(JSON.parse(XT_PALETTES))) library.addPicked(path, text);
+  }
   showState();
   // `#autorun` in the address runs the page's `<script type="text/x-xtalk"
   // id="xt-autorun">` at once, on an engine with nothing else open: the

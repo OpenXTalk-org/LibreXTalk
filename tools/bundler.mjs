@@ -138,6 +138,19 @@ export async function idePage(extra = {}) {
     XT_MENUBAR_TEXT: await text("web/menubar.xtstack.html"),
     // SVI-3: only the small OpenXTalk icon set; the others are files.
     XT_ICONS_OXT: await text("web/icons/OpenXtalkSVGIcons.tsv"),
+    // SWL-7: the palettes folder, small enough to carry whole, as JSON
+    // (path: text), since the bundle runs from disk with nothing beside it.
+    XT_PALETTES: await palettes(text),
     ...extra,
   });
+}
+
+/** SWL-7: `palettes/index.txt` and the files it names, as JSON. */
+async function palettes(text) {
+  const index = await text("web/palettes/index.txt");
+  const files = { "palettes/index.txt": index };
+  for (const name of index.split("\n").map((l) => l.trim()).filter(Boolean)) {
+    files[`palettes/${name}`] = await text(`web/palettes/${name}`);
+  }
+  return JSON.stringify(files);
 }

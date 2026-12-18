@@ -3993,3 +3993,28 @@ put ready
   assert.match(third, /data:image/);
   assert.equal((await page.eval(shape)).match(/data:image[^")]*/)?.[0], third.match(/data:image[^")]*/)?.[0]);
 });
+
+test("the Color Swatches palette lists the engine's colors and the palettes folder", { skip }, async () => {
+  // SWL-7: "libreXTalk Colors" and the folder's CSS2 Web Colors are in the
+  // Lists menu; the bundle carries the folder.
+  const page = await pageWith(`set the topLeft of this stack to 560,160
+open stack "swatches.xtstack.html"
+put ready
+`);
+  await waitForMessage(page, "ready");
+  await page.click('[aria-label="Close Message Box"]');
+  const pick = async (item) => {
+    await page.click('[data-name="Lists"]');
+    await page.waitFor(`document.querySelector(".xt-menu-item")`, { what: "the Lists menu" });
+    await page.click({ selector: ".xt-menu-item", text: item });
+  };
+  const tip = (n) => `document.querySelector('[data-name="swatch ${n}"]')?.title`;
+  // After a short list the menu still shows every list (BTN-13's menuLines).
+  await pick("Grays");
+  await pick("CSS2 Web Colors");
+  await page.waitFor(`${tip(17)} === "orange (255,165,0)"`, { what: "the CSS2 colors" });
+  assert.equal(await page.eval(`document.querySelectorAll('[data-name^="swatch "]').length`), 17);
+  await pick("libreXTalk Colors");
+  await page.waitFor(`document.querySelectorAll('[data-name^="swatch "]').length > 500`, { what: "the engine's colors" });
+  assert.equal(await page.eval(tip(1)), "black (0,0,0)");
+});

@@ -1,0 +1,23 @@
+GIMP Palette
+Name: CSS2 Web Colors
+Columns: 9
+#
+# The 16 color keywords of HTML 4 and CSS 2 (W3C, CSS 2 section 4.3.6),
+# and orange, which CSS 2.1 added. The values are the specification's.
+0 0 0	black
+192 192 192	silver
+128 128 128	gray
+255 255 255	white
+128 0 0	maroon
+255 0 0	red
+128 0 128	purple
+255 0 255	fuchsia
+0 128 0	green
+0 255 0	lime
+128 128 0	olive
+255 255 0	yellow
+0 0 128	navy
+0 0 255	blue
+0 128 128	teal
+0 255 255	aqua
+255 165 0	orange
