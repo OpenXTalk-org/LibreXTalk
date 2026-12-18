@@ -6482,6 +6482,7 @@ impl Parser {
                 | "platform"
                 | "processor"
                 | "environment"
+                | "syserror"
                 | "topstack"
                 | "defaultstack"
                 | "menus"
@@ -6967,6 +6968,7 @@ pub(crate) const CALL_FORMS: &[&str] = &[
     "platform",
     "processor",
     "environment",
+    "syserror",
     "topstack",
     "openstacks",
     "screenrect",

@@ -296,6 +296,14 @@ pub trait Host {
         "command line".to_string()
     }
 
+    /// `the sysError` (SYS-1): the operating system's error number from the
+    /// host's last file request, 0 when it worked (errno on Unix,
+    /// GetLastError on Windows). A host with no system, as a web page, has
+    /// none to give: 0.
+    fn sys_error(&self) -> i64 {
+        0
+    }
+
     /// The screens, for `the screenRect` and `the screenRects` (WIN-4): each
     /// `left,top,right,bottom` on a line, the main one first, or empty where
     /// there is no screen, as under `xt`. `working` leaves out what the
@@ -2372,6 +2380,12 @@ impl Interpreter {
                 "environment" => {
                     let v = host.environment();
                     self.push(v);
+                }
+                // SYS-1: the system's own error number for the host's last
+                // file request, as MetaCard and OpenXTalk have it.
+                "syserror" => {
+                    let v = host.sys_error();
+                    self.push(Value::from(v.to_string()));
                 }
                 "screenrects" | "workingscreenrects" => {
                     let v = host.screen_rects(name.starts_with("working"));

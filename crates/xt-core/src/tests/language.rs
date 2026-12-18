@@ -3411,3 +3411,9 @@ subtract the width of button "B" from x
 put x"#);
     assert_eq!(out, vec!["70"]);
 }
+
+#[test]
+fn the_sys_error_comes_from_the_host() {
+    // SYS-1: a host with no system, as the test's, gives 0, in both forms.
+    assert_eq!(run("put the sysError && sysError()"), vec!["0 0"]);
+}

@@ -167,6 +167,7 @@ Found by trying each word in `xt`; each is to be checked against the HyperCard r
 | Word | First seen in | What it does | libreXTalk | Rule |
 |---|---|---|---|---|
 | `delete file`, `delete folder` | MC, LC, OXT | Delete a file, or an empty folder; a failure goes to the result | built (the `xt` program) | URL-9 |
+| `sysError`, `sysError()` | MetaCard 1, LC, OXT | The system's error number from the last file request | built (`xt`; 0 in a page) | SYS-1 |
 | `copy <chunk>`, `cut <chunk>` | MC, LC, OXT | A chunk's text to the clipboard; `cut` deletes it | built | CPY-12 |
 | `markerPoints`, `markerDrawn`, `markerFilled`, `markerLineSize` | MC, LC 1.0, OXT | Shapes at a polygon's or curve's points | stored | GRC-15 |
 | `inv` for `invisible` | MC (its IDE), OXT | `go inv stack "x"` | built | GO-2 |
