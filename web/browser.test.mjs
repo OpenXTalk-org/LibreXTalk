@@ -3844,10 +3844,10 @@ put ready
 });
 
 test("the Color Swatches palette's Gradients tab fills graphics by a click and by a drag", { skip }, async () => {
-  // SWL-5, GSW-1: the Tools palette's GRAD swatch opens the tab; with
-  // nothing selected, a tile click gives its gradient to GRAD; a tile
-  // dragged onto a graphic or a button gives it its backGradient. The drag
-  // shows a copy of the tile (DRG-6).
+  // SWL-5, GSW-1: with nothing selected, a tile click gives its gradient
+  // to the Tools palette's FILL, and Option-click there resets it to none
+  // (its red slash); a tile dragged onto a graphic or a button gives it its
+  // backGradient. The drag shows a copy of the tile (DRG-6).
   const page = await pageWith(`
 set the topLeft of this stack to 560,160
 create graphic "Box"
@@ -3857,16 +3857,20 @@ create button "Btn"
 set the rect of button "Btn" to 160,20,260,60
 open stack "tools.xtstack.html"
 palette stack "Tools"
+open stack "swatches.xtstack.html"
+palette stack "Color Swatches"
+dispatch "swatchesShowKind" to stack "Color Swatches" with "Gradients"
 put ready
 `);
   await waitForMessage(page, "ready");
   await page.click('[aria-label="Close Message Box"]');
   const layered = (name) => `[...document.querySelectorAll('[data-name="${name}"]')].some((e) => /url\\(/.test(e.style.backgroundImage + e.innerHTML))`;
+  const slashed = `!document.querySelector('[data-name="sw slash fill"]').hidden`;
   assert.equal(await page.eval(layered("Box")), false);
-  await page.click('[data-name="sw color gfill"]');
+  assert.equal(await page.eval(slashed), true);
   await page.waitFor(`!!document.querySelector('[data-name="gradient 6"]')`, { what: "the Gradients tab" });
   await page.click('[data-name="gradient 6"]');
-  await page.waitFor(layered("sw color gfill"), { what: "the GRAD swatch showing it" });
+  await page.waitFor(`${layered("sw color fill")} && !(${slashed})`, { what: "FILL showing the gradient" });
   const middle = (name) => page.eval(`(() => { const r = document.querySelector('[data-name="${name}"]').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
   const dragTo = async (name) => {
     const [sx, sy] = await middle("gradient 3");
@@ -3880,6 +3884,11 @@ put ready
   };
   await dragTo("Box");
   await dragTo("Btn");
+  // Option-click on FILL: none again, with its slash.
+  const [fx, fy] = await middle("sw color fill");
+  await page.mouse("mousePressed", fx, fy, { modifiers: 1 });
+  await page.mouse("mouseReleased", fx, fy, { modifiers: 1 });
+  await page.waitFor(`!(${layered("sw color fill")}) && ${slashed}`, { what: "FILL reset to none" });
 });
 
 test("the Tour's Effects and Gradients cards draw and answer clicks", { skip }, async () => {

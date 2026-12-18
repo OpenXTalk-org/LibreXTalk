@@ -27,7 +27,7 @@
 --
 -- The Gradients tab (SWL-5) does the same with gradients: the
 -- backGradient (a graphic's fillGradient), or with Shift the foreGradient
--- (its strokeGradient), and the Tools palette's GRAD.
+-- (its strokeGradient), and the Tools palette's FILL.
 
 local sColors, sColumns, sDragged, sDraggedGradient
 
@@ -432,7 +432,7 @@ command swatchesSetGradient pObj, pLine, pFore
   end if
 end swatchesSetGradient
 
--- SWL-5: to the selected objects, or to the Tools palette's GRAD.
+-- SWL-5: to the selected objects, or to the Tools palette's FILL.
 command swatchesApplyGradient pLine, pFore
   local tObj, tDone
   put false into tDone
