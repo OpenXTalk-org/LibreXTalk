@@ -29,7 +29,7 @@
 -- backGradient (a graphic's fillGradient), or with Shift the foreGradient
 -- (its strokeGradient), and the Tools palette's FILL.
 
-local sColors, sColumns, sDragged, sDraggedGradient, sNames, sNamed, sFolder
+local sColors, sColumns, sDragged, sDraggedGradient, sNames, sNamed, sFolder, sFolderGradients
 
 -- SWL-6: the engine's color names by number (the backPixel, CLR-7), made
 -- once: of the names for the same color, the shortest one without a
@@ -89,6 +89,8 @@ on menuPick pItem
         swatchesOpenFile
       else if pItem is "Add the Selected Graphic's Gradient" then
         swatchesAddGradient
+      else if pItem is "Open GIMP Gradient File (.ggr)..." then
+        swatchesOpenGradientFile
       else if the cKind of this stack is "Colors" then
         swatchesShow pItem
       end if
@@ -107,7 +109,7 @@ command swatchesShowKind pKind
   set the menuHistory of button "Kind" to (lineOffset(pKind, the text of button "Kind"))
   unlock messages
   if pKind is "Gradients" then
-    set the text of button "Lists" to "libreXTalk Gradients" & return & "-" & return & "Add the Selected Graphic's Gradient"
+    set the text of button "Lists" to "libreXTalk Gradients" & return & "-" & return & "Add the Selected Graphic's Gradient" & return & "Open GIMP Gradient File (.ggr)..."
     set the label of button "Lists" to "libreXTalk Gradients"
     swatchesDrawGradients
   else
@@ -466,9 +468,121 @@ function swatchesGradients
   put "Sun|radial|0,255,250,200,255;0.5,255,190,40,255;1,230,80,0,255" & return after tG
   put "Ball|radial|0,255,255,255,255;0.3,120,160,255,255;1,10,30,90,255" & return after tG
   put "Cone|conical|0,255,0,0,255;0.33,0,255,0,255;0.67,0,0,255,255;1,255,0,0,255" after tG
+  -- SWL-8: GIMP gradient files from the palettes folder, then opened ones.
+  repeat for each line tLine in swatchesFolderGradients()
+    put return & tLine after tG
+  end repeat
   if the cGradients of this stack is not empty then put return & the cGradients of this stack after tG
   return tG
 end swatchesGradients
+
+-- SWL-8: a GIMP gradient file (.ggr, GIMP's own format; nothing to do with
+-- the GPL license) as a gradient line: its name, "linear", and its stops.
+-- Each segment gives a stop at its left end, its middle (the two colors
+-- half and half), and its right end; GIMP's curved, sine, and sphere
+-- blends and its HSV blending are drawn as straight blends between those.
+-- "Not ..." when the text isn't one.
+function swatchesReadGgr pText
+  local tName, tCount, tStops, tLine, tL, tM, tR, tOffsets, tColor, tLast
+  replace numToChar(13) with "" in pText
+  if line 1 of pText is not "GIMP Gradient" then return "Not a GIMP gradient file"
+  delete line 1 of pText
+  if line 1 of pText begins with "Name:" then
+    put word 2 to -1 of line 1 of pText into tName
+    delete line 1 of pText
+  end if
+  replace "|" with "/" in tName
+  replace ";" with "," in tName
+  put word 1 of line 1 of pText into tCount
+  if tCount is not an integer or tCount < 1 then return "Not a GIMP gradient file: no segments"
+  delete line 1 of pText
+  repeat with i = 1 to tCount
+    put line i of pText into tLine
+    if the number of words of tLine < 11 then return "Not a GIMP gradient file: segment" && i && "is short"
+    put swatchesUnit(word 1 of tLine) into tL
+    put swatchesUnit(word 2 of tLine) into tM
+    put swatchesUnit(word 3 of tLine) into tR
+    put swatchesGgrColor(tLine, 4) into tColor
+    if tL & "," & tColor is not tLast then put ";" & tL & "," & tColor after tStops
+    put ";" & tM & "," & swatchesGgrMix(swatchesGgrColor(tLine, 4), swatchesGgrColor(tLine, 8)) after tStops
+    put swatchesGgrColor(tLine, 8) into tColor
+    put tR & "," & tColor into tLast
+    put ";" & tLast after tStops
+  end repeat
+  delete char 1 of tStops
+  if tName is empty then put "GIMP Gradient" into tName
+  return tName & "|linear|" & tStops
+end swatchesReadGgr
+
+-- A GIMP number from 0 to 1, kept to three places.
+function swatchesUnit pX
+  if pX is not a number then return 0
+  return max(0, min(1, round(pX * 1000) / 1000))
+end swatchesUnit
+
+-- The four color numbers of a segment from word pAt, as 0 to 255.
+function swatchesGgrColor pLine, pAt
+  local tC
+  repeat with i = pAt to pAt + 3
+    put "," & round(swatchesUnit(word i of pLine) * 255) after tC
+  end repeat
+  delete char 1 of tC
+  return tC
+end swatchesGgrColor
+
+-- Two colors half and half.
+function swatchesGgrMix pA, pB
+  local tC
+  repeat with i = 1 to 4
+    put "," & round((item i of pA + item i of pB) / 2) after tC
+  end repeat
+  delete char 1 of tC
+  return tC
+end swatchesGgrMix
+
+-- SWL-8: the gradient lines of the .ggr files the palettes folder's index
+-- lists, read once.
+function swatchesFolderGradients
+  local tIndex, tFile, tLine
+  if sFolderGradients is not empty then
+    if sFolderGradients is "-" then return empty
+    return sFolderGradients
+  end if
+  put "-" into sFolderGradients
+  put url ("file:" & swatchesFolderPath() & "index.txt") into tIndex
+  if the result is not empty then return empty
+  repeat for each line tFile in tIndex
+    put word 1 to -1 of tFile into tFile
+    if not (tFile ends with ".ggr") then next repeat
+    put swatchesReadGgr(url ("file:" & swatchesFolderPath() & tFile)) into tLine
+    if tLine begins with "Not " then next repeat
+    if sFolderGradients is "-" then put empty into sFolderGradients
+    put tLine & return after sFolderGradients
+  end repeat
+  if sFolderGradients is "-" then return empty
+  delete the last char of sFolderGradients
+  return sFolderGradients
+end swatchesFolderGradients
+
+-- SWL-8: a GIMP gradient file the person chooses joins the gradients.
+command swatchesOpenGradientFile
+  local tLine
+  answer file "Choose a GIMP gradient file (.ggr):"
+  if it is empty then exit swatchesOpenGradientFile
+  put swatchesReadGgr(url ("file:" & it)) into tLine
+  if tLine begins with "Not " then
+    answer tLine
+    exit swatchesOpenGradientFile
+  end if
+  if tLine is not among the lines of swatchesGradients() then
+    if the cGradients of this stack is empty then
+      set the cGradients of this stack to tLine
+    else
+      set the cGradients of this stack to the cGradients of this stack & return & tLine
+    end if
+  end if
+  swatchesDrawGradients
+end swatchesOpenGradientFile
 
 -- A gradient line's stops as a ramp: one stop a line.
 function swatchesRamp pStops
