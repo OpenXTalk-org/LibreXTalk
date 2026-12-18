@@ -428,7 +428,7 @@ on mouseDown
     repeat while the mouse is down
       put the mouseLoc into tNow
       if tNow is not tLast then
-        paintStroke tLast, tNow
+        paintSegment tLast, tNow
         put tNow into tLast
       end if
       wait 15 milliseconds with messages
@@ -448,6 +448,20 @@ on mouseDown
     end repeat
   end if
 end mouseDown
+
+-- A piece of a freehand stroke, kept in the picture (PNT-16): a drag
+-- paints in the image under its start, or else in a new image over the
+-- card, so each piece starts from whichever end is in the picture, and a
+-- piece wholly outside it is left out. The picture clips the rest.
+command paintSegment pFrom, pTo
+  local tRect
+  put the rect of image "Canvas" into tRect
+  if pFrom is within tRect then
+    paintStroke pFrom, pTo
+  else if pTo is within tRect then
+    paintStroke pTo, pFrom
+  end if
+end paintSegment
 
 -- One stroke with the card's tool. The tool is chosen only for the drag,
 -- so the card stays in the browse tool and its buttons can be pressed.

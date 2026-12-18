@@ -4018,3 +4018,27 @@ put ready
   await page.waitFor(`document.querySelectorAll('[data-name^="swatch "]').length > 500`, { what: "the engine's colors" });
   assert.equal(await page.eval(tip(1)), "black (0,0,0)");
 });
+
+test("the Tour's Painting card keeps a stroke in its picture", { skip }, async () => {
+  // PNT-16: a stroke that leaves the picture and comes back paints only in
+  // it; no new image covers the card.
+  const file = join(dir, "tour-paint.html");
+  writeFileSync(file, pageHtml);
+  const page = await browser.open(pathToFileURL(file).href);
+  await page.waitFor(`document.querySelector(".xt-top .xt-title")?.textContent === "Tour"`, { what: "the Tour to open", timeout: 10000 });
+  await page.click(`.xt-top [data-link="Painting"]`);
+  await page.waitFor(`!!document.querySelector('[data-name="Canvas"]')`, { what: "the Painting card" });
+  await new Promise((r) => setTimeout(r, 800));
+  const images = `document.querySelectorAll(".xt-top .xt-image").length`;
+  const before = await page.eval(images);
+  const r = JSON.parse(await page.eval(`JSON.stringify(document.querySelector('[data-name="Canvas"]').getBoundingClientRect())`));
+  const [x, y] = [r.left + r.width / 2, r.top + r.height / 2];
+  await page.mouse("mousePressed", x, y);
+  for (const [dx, dy] of [[20, 0], [r.width, 0], [r.width, 40], [30, 40], [10, 10]]) {
+    await page.mouse("mouseMoved", x + dx, y + dy, { buttons: 1 });
+    await new Promise((res) => setTimeout(res, 120));
+  }
+  await page.mouse("mouseReleased", x + 10, y + 10);
+  await new Promise((res) => setTimeout(res, 800));
+  assert.equal(await page.eval(images), before);
+});
