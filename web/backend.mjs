@@ -2739,7 +2739,23 @@ function dragFrom(source, text, image, start, events) {
   // DRG-4: the dragImage, if it is shown somewhere to copy it from.
   const picture = image && [...doc.querySelectorAll("img.xt-part")].find((i) => i.dataset.ref?.startsWith(`image id ${image} `));
   if (picture) ghost.append(picture.cloneNode());
-  else ghost.textContent = text.split("\n")[0].slice(0, 40) || "\u2026";
+  else if (text) ghost.textContent = text.split("\n")[0].slice(0, 40);
+  else {
+    // DRG-6: no text and no dragImage, such as a swatch's private data: a
+    // small copy of how the part looks, its colors and gradient, follows
+    // the pointer instead of an ellipsis.
+    const part = doc.querySelector(`[data-ref="${CSS.escape(source)}"]`);
+    const look = part && doc.defaultView.getComputedStyle(part);
+    if (look) {
+      ghost.classList.add("xt-drag-swatch");
+      Object.assign(ghost.style, {
+        width: `${Math.min(part.offsetWidth, 48)}px`,
+        height: `${Math.min(part.offsetHeight, 32)}px`,
+        background: look.background,
+        borderRadius: look.borderRadius,
+      });
+    } else ghost.textContent = "\u2026";
+  }
   doc.body.append(ghost);
   let over = "";
   let place = null;
@@ -4198,6 +4214,46 @@ function layGradients(el, urls) {
   if (layers.length) el.style.background = layers.join(", ");
 }
 
+// Gradient pictures the browser has decoded, and the ones each part showed
+// last (GRE-4).
+const decodedGradients = new Set();
+const shownGradients = new Map();
+
+/**
+ * Lay a part's gradients, without a blank frame when they change: a new
+ * picture is decoded first, and until then the part keeps the one it
+ * showed (a browser draws a picture it hasn't decoded yet a frame late,
+ * which flickered while a ramp editor changed a gradient).
+ */
+function layGradientsSmoothly(doc, el, ref, urls) {
+  const before = shownGradients.get(ref);
+  const fresh = [urls.fill, urls.stroke].filter((u) => u && !decodedGradients.has(u));
+  const Image = doc.defaultView?.Image;
+  if (!fresh.length || !before || !Image) {
+    layGradients(el, urls);
+    shownGradients.set(ref, urls);
+    for (const url of fresh) if (Image) decode(Image, url);
+    return;
+  }
+  layGradients(el, before);
+  Promise.all(fresh.map((url) => decode(Image, url))).then(() => {
+    if (shownGradients.get(ref) !== before && shownGradients.get(ref) !== urls) return;
+    shownGradients.set(ref, urls);
+    if (el.isConnected) layGradients(el, urls);
+  });
+}
+
+function decode(Image, url) {
+  const img = new Image();
+  img.src = url;
+  return (img.decode?.() ?? Promise.resolve())
+    .catch(() => {})
+    .then(() => {
+      if (decodedGradients.size > 200) decodedGradients.clear();
+      decodedGradients.add(url);
+    });
+}
+
 /** A ramp editor's stops, in their order: [offset, r, g, b, a]. */
 export function parseRampStops(text) {
   return String(text ?? "")
@@ -4273,33 +4329,42 @@ function buildRamp(doc, el, d, events) {
       if (major) add(svg, "text", { x, y: labelsAbove ? top - 3 : top + 17, "text-anchor": "middle", "font-size": 9, fill: "#888", "font-family": "sans-serif" }, String(n));
     }
   };
+  // What doesn't change while the stops move is made once: the rulers, the
+  // checkerboard, and the gradient's element, whose stops are replaced. Made
+  // again on each move, with new ids, they flickered (GRE-4).
+  const markersTop = h - 18;
+  const roomy = h >= 70;
+  ruler(12, true);
+  let ramp = null;
+  if (roomy) {
+    const top = 21;
+    const bottom = h - 38;
+    const defs = add(svg, "defs", {});
+    const id = `xt-ramp-${++gradientPatterns}`;
+    const check = add(defs, "pattern", { id: `${id}-check`, width: 8, height: 8, patternUnits: "userSpaceOnUse" });
+    add(check, "rect", { width: 8, height: 8, fill: "#fff" });
+    add(check, "rect", { width: 4, height: 4, fill: "#ccc" });
+    add(check, "rect", { x: 4, y: 4, width: 4, height: 4, fill: "#ccc" });
+    ramp = add(defs, "linearGradient", { id, x1: 0, x2: 1, y1: 0, y2: 0 });
+    add(svg, "rect", { x: inset, y: top, width: span, height: bottom - top, fill: `url(#${id}-check)` });
+    add(svg, "rect", { x: inset, y: top, width: span, height: bottom - top, fill: `url(#${id})` });
+    ruler(bottom, false);
+  }
+  const markers = add(svg, "g", { class: "xt-ramp-stops" });
+  let away = -1;
   const draw = () => {
-    svg.replaceChildren();
-    const markersTop = h - 18;
-    // With room, the gradient between a ruler above and one below.
-    const roomy = h >= 70;
-    ruler(12, true);
-    if (roomy) {
-      const top = 21;
-      const bottom = h - 38;
-      const defs = add(svg, "defs", {});
-      const id = `xt-ramp-${++gradientPatterns}`;
-      const check = add(defs, "pattern", { id: `${id}-check`, width: 8, height: 8, patternUnits: "userSpaceOnUse" });
-      add(check, "rect", { width: 8, height: 8, fill: "#fff" });
-      add(check, "rect", { width: 4, height: 4, fill: "#ccc" });
-      add(check, "rect", { x: 4, y: 4, width: 4, height: 4, fill: "#ccc" });
-      const ramp = add(defs, "linearGradient", { id, x1: 0, x2: 1, y1: 0, y2: 0 });
+    if (ramp) {
+      ramp.replaceChildren();
       for (const s of [...stops].sort((a, b) => a[0] - b[0])) {
         add(ramp, "stop", { offset: Math.min(Math.max(s[0], 0), 1), "stop-color": `rgb(${s[1]},${s[2]},${s[3]})`, "stop-opacity": s[4] / 255 });
       }
-      add(svg, "rect", { x: inset, y: top, width: span, height: bottom - top, fill: `url(#${id}-check)` });
-      add(svg, "rect", { x: inset, y: top, width: span, height: bottom - top, fill: `url(#${id})` });
-      ruler(bottom, false);
     }
+    markers.replaceChildren();
     stops.forEach((s, i) => {
       const x = xOf(s[0]);
       const chosen = i + 1 === selected;
-      const g = add(svg, "g", { class: "xt-ramp-stop", "data-index": i + 1 });
+      const g = add(markers, "g", { class: "xt-ramp-stop", "data-index": i + 1 });
+      if (i === away) g.setAttribute("opacity", "0.3");
       add(g, "line", { x1: x, x2: x, y1: roomy ? h - 38 : 21, y2: markersTop, stroke: "#333" });
       add(g, "path", { d: `M${x},${markersTop}L${x + 5},${markersTop + 5}L${x - 5},${markersTop + 5}Z`, fill: "#fff", stroke: "#333" });
       add(g, "rect", { x: x - 5, y: h - 12, width: 10, height: 10, fill: rgba(s), stroke: chosen ? "#2f6fde" : "#000", "stroke-width": chosen ? 2 : 1 });
@@ -4307,71 +4372,76 @@ function buildRamp(doc, el, d, events) {
     });
   };
   draw();
-  const choose = async (n) => {
-    if (n === selected) return;
-    selected = n;
-    draw();
-    await events.set(d.ref, "selectedStop", String(n), true);
-    events.send(d.ref, "selectedStopChanged", [String(n)]);
+  // While dragging, drawn at most once a frame.
+  let pending = false;
+  const drawSoon = () => {
+    if (pending) return;
+    pending = true;
+    (doc.defaultView?.requestAnimationFrame ?? setTimeout)(() => {
+      pending = false;
+      draw();
+    });
   };
-  const changed = async () => {
-    await events.set(d.ref, "gradientStops", writeRampStops(stops), true);
-    events.send(d.ref, "gradientStopsChanged");
+  // What changed goes to the engine in one job, so the screen is drawn
+  // again once, after the handlers have answered (GRE-4).
+  const tell = (stopsChanged, chosen) => {
+    const props = [];
+    const messages = [];
+    if (chosen !== null) props.push(["selectedStop", String(chosen)]);
+    if (stopsChanged) {
+      props.push(["gradientStops", writeRampStops(stops)]);
+      messages.push(["gradientStopsChanged"]);
+    }
+    if (chosen !== null) messages.push(["selectedStopChanged", [String(chosen)]]);
+    if (props.length) events.change(d.ref, props, messages);
   };
-  el.addEventListener("pointerdown", async (start) => {
+  el.addEventListener("pointerdown", (start) => {
     if (start.button !== 0) return;
     const box = svg.getBoundingClientRect();
     const z = box.width / w || 1;
     const offsetAt = (clientX) => Math.min(Math.max((clientX - box.left) / z - inset, 0), span) / span;
     const x = (start.clientX - box.left) / z;
-    // The stop under the press: its marker, or nearest within 6 pixels.
+    const before = selected;
+    // The stop under the press: its marker, or the nearest within 6 pixels.
     let index = stops.reduce((best, s, i) => (Math.abs(xOf(s[0]) - x) <= 6 && (best < 0 || Math.abs(xOf(s[0]) - x) < Math.abs(xOf(stops[best][0]) - x)) ? i : best), -1);
     if (index < 0) {
+      // A new stop of the ramp's color there, chosen.
       stops.push(rampColorAt(stops, offsetAt(start.clientX)));
-      index = stops.length - 1;
+      selected = stops.length;
       draw();
-      await changed();
-      await choose(index + 1);
+      tell(true, selected);
       return;
     }
-    // Chosen here at once; the engine hears of it on release, because
-    // what it is told draws the card again, and the drag with it.
-    const before = selected;
     selected = index + 1;
     draw();
     el.setPointerCapture?.(start.pointerId);
-    const from = [...stops[index]];
-    let away = false;
+    const from = stops[index][0];
     const onMove = (e) => {
       stops[index][0] = offsetAt(e.clientX);
-      away = stops.length > 2 && (e.clientY - box.bottom) / z > 24;
-      draw();
-      if (away) svg.querySelector(`.xt-ramp-stop[data-index="${index + 1}"]`)?.setAttribute("opacity", "0.3");
+      away = stops.length > 2 && (e.clientY - box.bottom) / z > 24 ? index : -1;
+      drawSoon();
     };
-    const onUp = async (e) => {
+    const onUp = (e) => {
       el.removeEventListener("pointermove", onMove);
       el.removeEventListener("pointerup", onUp);
       el.removeEventListener("pointercancel", onUp);
       if (e.type !== "pointerup") {
-        stops[index] = from;
+        stops[index][0] = from;
         selected = before;
+        away = -1;
         draw();
         return;
       }
-      if (!away && selected !== before) {
-        selected = before;
-        await choose(index + 1);
-      }
-      if (away) {
+      if (away === index) {
         stops.splice(index, 1);
+        away = -1;
         selected = 0;
         draw();
-        await events.set(d.ref, "selectedStop", "0", true);
-        await changed();
-        events.send(d.ref, "selectedStopChanged", ["0"]);
-      } else if (stops[index][0] !== from[0]) {
-        await changed();
+        tell(true, 0);
+        return;
       }
+      draw();
+      tell(stops[index][0] !== from, selected !== before ? selected : null);
     };
     el.addEventListener("pointermove", onMove);
     el.addEventListener("pointerup", onUp);
@@ -4667,7 +4737,7 @@ function build(doc, d, events) {
     const { fill, stroke, box } = d.gradients;
     const urls = { fill: fill ? gradientUrl(doc, fill, box) : "", stroke: stroke ? gradientUrl(doc, stroke, box) : "" };
     if (d.shape) d.shape = { ...d.shape, gradientUrls: urls };
-    else layGradients(el, urls);
+    else layGradientsSmoothly(doc, el, d.ref, urls);
   }
   el.hidden = !d.visible;
   if (d.embed) {

@@ -4,7 +4,7 @@ type: property
 layer: engine, backend
 status: built
 synonyms: acceptDrop, dragAction, dragSource, dragDestination, dragStart, dragEnter, dragMove, dragLeave, dragDrop, dragEnd, allowableDragActions, dragImage, dragImageOffset, dragDelta, dropChunk
-rules: DRG-1 to DRG-5
+rules: DRG-1 to DRG-6
 compat: LiveCode, OpenXTalk
 platforms: all
 ---
@@ -29,7 +29,7 @@ When something is dragged over a card or part, it gets `dragEnter`, then `dragMo
 
 In a web page, files and text can be dropped from the desktop or another program. Dropped files count as files the person chose, so `url "file:" & line 1 of the dragData["files"]` reads them at any user level. During the drag a browser shows a page only what kinds of data are coming, so `the dragData` has empty values in `dragEnter` and its contents at `dragDrop`.
 
-To drag something out of a control, set `the dragData` in its `dragStart` handler, sent once the mouse has moved `the dragDelta` pixels (4 at first) with the button down. The text dragged, or `the dragImage` (an image's id, if the image is shown on the card), follows the pointer. When it ends, the control gets `dragEnd`, where `the dragAction` says what was done: `copy`, `move`, `link`, or `none` if nothing took it or Escape was pressed. No `mouseUp` or `mouseRelease` is sent. `the allowableDragActions` (`"move,copy"`) says what may be done; the first is done unless a handler sets another. Setting `the acceptDrop` to true is the same as setting `the dragAction` to the first.
+To drag something out of a control, set `the dragData` in its `dragStart` handler, sent once the mouse has moved `the dragDelta` pixels (4 at first) with the button down. The text dragged, or `the dragImage` (an image's id, if the image is shown on the card), follows the pointer; with neither, such as for private data, a small copy of the part's look does (DRG-6). When it ends, the control gets `dragEnd`, where `the dragAction` says what was done: `copy`, `move`, `link`, or `none` if nothing took it or Escape was pressed. No `mouseUp` or `mouseRelease` is sent. `the allowableDragActions` (`"move,copy"`) says what may be done; the first is done unless a handler sets another. Setting `the acceptDrop` to true is the same as setting `the dragAction` to the first.
 
 An unlocked field puts dropped text in by itself, unless a `dragDrop` handler doesn't pass the message. `the dropChunk` is where, as `char 4 to 3 of field ...`, an insertion point.
 

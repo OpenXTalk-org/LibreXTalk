@@ -7,7 +7,7 @@
 <title>Color Swatches</title>
 </head>
 <body>
-<xt-stack id="5" name="Color Swatches" resizable="false" rect="0,0,232,300">
+<xt-stack id="5" name="Color Swatches" resizable="false" ckind="Colors" ccolorlist="Web Safe" rect="140,60,372,360">
 <script type="text/x-xtalk">
 -- The Color Swatches palette (SWL-1 to SWL-4, maintainer 2026-12-17),
 -- after the maintainer's own color swatches stack for OpenXTalk: lists of
@@ -24,21 +24,53 @@
 -- Shift their foreColor; with nothing selected it sets the Tools palette's
 -- FILL, or with Shift its STROKE. Dragging a swatch onto an object sets
 -- that object's backColor, or with Shift its foreColor.
+--
+-- The Gradients tab (SWL-5) does the same with gradients: the
+-- backGradient (a graphic's fillGradient), or with Shift the foreGradient
+-- (its strokeGradient), and the Tools palette's GRAD.
 
-local sColors, sColumns, sDragged
+local sColors, sColumns, sDragged, sDraggedGradient
 
 on openStack
-  swatchesShow the label of button "Lists"
+  swatchesShowKind the cKind of this stack
 end openStack
 
 on menuPick pItem
-  if the short name of the target is not "Lists" then pass menuPick
-  if pItem is "Open GIMP Palette File..." then
-    swatchesOpenFile
-  else
-    swatchesShow pItem
-  end if
+  switch the short name of the target
+    case "Kind"
+      swatchesShowKind pItem
+      break
+    case "Lists"
+      if pItem is "Open GIMP Palette File..." then
+        swatchesOpenFile
+      else if pItem is "Add the Selected Graphic's Gradient" then
+        swatchesAddGradient
+      else if the cKind of this stack is "Colors" then
+        swatchesShow pItem
+      end if
+      break
+    default
+      pass menuPick
+  end switch
 end menuPick
+
+-- The Colors or the Gradients tab.
+command swatchesShowKind pKind
+  if pKind is not "Gradients" then put "Colors" into pKind
+  set the cKind of this stack to pKind
+  -- Without its menuPick, which would come back here.
+  lock messages
+  set the menuHistory of button "Kind" to (lineOffset(pKind, the text of button "Kind"))
+  unlock messages
+  if pKind is "Gradients" then
+    set the text of button "Lists" to "libreXTalk Gradients" & return & "-" & return & "Add the Selected Graphic's Gradient"
+    set the label of button "Lists" to "libreXTalk Gradients"
+    swatchesDrawGradients
+  else
+    swatchesFillMenu
+    swatchesShow the cColorList of this stack
+  end if
+end swatchesShowKind
 
 -- The built-in lists, as GIMP palette text, one function for each.
 function swatchesBuiltIn pName
@@ -204,6 +236,7 @@ command swatchesShow pName
   end if
   get swatchesRead(tText)
   set the label of button "Lists" to pName
+  set the cColorList of this stack to pName
   swatchesDraw
 end swatchesShow
 
@@ -228,6 +261,7 @@ command swatchesOpenFile
   set the cOpened[tName] of this stack to tText
   swatchesFillMenu
   set the label of button "Lists" to tName
+  set the cColorList of this stack to tName
   swatchesDraw
 end swatchesOpenFile
 
@@ -263,7 +297,7 @@ command swatchesDraw
   put 0 into tN
   repeat for each line tLine in sColors
     put 8 + (tN mod tPer) * tSize into tX
-    put 40 + (tN div tPer) * tSize into tY
+    put 68 + (tN div tPer) * tSize into tY
     create graphic ("swatch " & (tN + 1)) in group "Grid"
     put it into tG
     set the style of tG to "rectangle"
@@ -285,14 +319,141 @@ command swatchesDraw
     add 1 to tN
   end repeat
   put (tN + tPer - 1) div tPer into tRows
-  set the top of field "Info" to 44 + tRows * tSize
+  set the top of field "Info" to 72 + tRows * tSize
   set the height of this stack to the bottom of field "Info" + 8
   unlock messages
   unlock screen
 end swatchesDraw
 
+-- SWL-5: the gradients, each a name, a type, and its stops (offset,red,
+-- green,blue,alpha) separated by semicolons. These are libreXTalk's own;
+-- the ones added follow (cGradients of this stack, the same lines).
+function swatchesGradients
+  local tG
+  put "Gray|linear|0,0,0,0,255;1,255,255,255,255" & return after tG
+  put "Fade|linear|0,0,0,0,255;1,0,0,0,0" & return after tG
+  put "Sky|linear|0,30,80,170,255;1,170,215,255,255" & return after tG
+  put "Sea|linear|0,0,170,170,255;1,0,30,90,255" & return after tG
+  put "Leaf|linear|0,200,240,120,255;1,20,100,30,255" & return after tG
+  put "Sunset|linear|0,255,210,90,255;0.5,240,90,60,255;1,90,40,120,255" & return after tG
+  put "Fire|linear|0,255,255,160,255;0.4,255,160,0,255;0.8,200,20,0,255;1,40,0,0,255" & return after tG
+  put "Spectrum|linear|0,255,0,0,255;0.17,255,255,0,255;0.33,0,255,0,255;0.5,0,255,255,255;0.67,0,0,255,255;0.83,255,0,255,255;1,255,0,0,255" & return after tG
+  put "Metal|linear|0,250,250,250,255;0.45,160,160,165,255;0.5,110,110,115,255;1,225,225,230,255" & return after tG
+  put "Copper|linear|0,250,200,160,255;0.5,190,110,60,255;1,110,50,20,255" & return after tG
+  put "Glow|radial|0,255,255,255,255;1,255,255,255,0" & return after tG
+  put "Sun|radial|0,255,250,200,255;0.5,255,190,40,255;1,230,80,0,255" & return after tG
+  put "Ball|radial|0,255,255,255,255;0.3,120,160,255,255;1,10,30,90,255" & return after tG
+  put "Cone|conical|0,255,0,0,255;0.33,0,255,0,255;0.67,0,0,255,255;1,255,0,0,255" after tG
+  if the cGradients of this stack is not empty then put return & the cGradients of this stack after tG
+  return tG
+end swatchesGradients
+
+-- A gradient line's stops as a ramp: one stop a line.
+function swatchesRamp pStops
+  replace ";" with return in pStops
+  return pStops
+end swatchesRamp
+
+-- Four tiles a row, each showing its gradient.
+command swatchesDrawGradients
+  local tLine, tN, tW, tX, tY, tG, tA, tRows
+  lock screen
+  lock messages
+  if there is a group "Grid" then delete group "Grid"
+  create group "Grid"
+  put (the width of this stack - 16) div 4 into tW
+  put 0 into tN
+  repeat for each line tLine in swatchesGradients()
+    if tLine is empty then next repeat
+    put tLine into tA
+    split tA by "|"
+    put 8 + (tN mod 4) * tW into tX
+    put 68 + (tN div 4) * 26 into tY
+    create graphic ("gradient " & (tN + 1)) in group "Grid"
+    put it into tG
+    set the style of tG to "rectangle"
+    set the opaque of tG to true
+    set the foreColor of tG to "128,128,128"
+    set the rect of tG to tX & "," & tY & "," & (tX + tW - 4) & "," & (tY + 22)
+    set the fillGradient["type"] of tG to tA[2]
+    set the fillGradient["ramp"] of tG to swatchesRamp(tA[3])
+    set the tooltip of tG to tA[1]
+    set the cGradient of tG to tLine
+    add 1 to tN
+  end repeat
+  put (tN + 3) div 4 into tRows
+  set the top of field "Info" to 72 + tRows * 26
+  set the height of this stack to the bottom of field "Info" + 8
+  put "Click: fill. Shift-click: line. Or drag onto an object." into field "Info"
+  unlock messages
+  unlock screen
+end swatchesDrawGradients
+
+-- The selected graphic's fill gradient as a new tile.
+command swatchesAddGradient
+  local tObj, tRamp, tLine
+  repeat for each line tObj in the selectedObject
+    if word 1 of tObj is "graphic" and the fillGradient["ramp"] of tObj is not empty then
+      put the fillGradient["ramp"] of tObj into tRamp
+      replace return with ";" in tRamp
+      put "Added|" & the fillGradient["type"] of tObj & "|" & tRamp into tLine
+      exit repeat
+    end if
+  end repeat
+  if tLine is empty then
+    put "Select a graphic with a gradient fill first." into field "Info"
+    exit swatchesAddGradient
+  end if
+  if tLine is not among the lines of swatchesGradients() then
+    if the cGradients of this stack is empty then
+      set the cGradients of this stack to tLine
+    else
+      set the cGradients of this stack to the cGradients of this stack & return & tLine
+    end if
+  end if
+  swatchesDrawGradients
+end swatchesAddGradient
+
+-- Set a gradient line on an object: its backGradient (a graphic's fill),
+-- or its foreGradient (a graphic's line).
+command swatchesSetGradient pObj, pLine, pFore
+  local tA
+  put pLine into tA
+  split tA by "|"
+  if pFore then
+    set the foreGradient of pObj to empty
+    set the foreGradient["type"] of pObj to tA[2]
+    set the foreGradient["ramp"] of pObj to swatchesRamp(tA[3])
+  else
+    set the backGradient of pObj to empty
+    set the backGradient["type"] of pObj to tA[2]
+    set the backGradient["ramp"] of pObj to swatchesRamp(tA[3])
+    set the opaque of pObj to true
+  end if
+end swatchesSetGradient
+
+-- SWL-5: to the selected objects, or to the Tools palette's GRAD.
+command swatchesApplyGradient pLine, pFore
+  local tObj, tDone
+  put false into tDone
+  repeat for each line tObj in the selectedObject
+    swatchesSetGradient tObj, pLine, pFore
+    put true into tDone
+  end repeat
+  if not tDone and not pFore and there is a stack "Tools" then
+    dispatch "toolsSwatchSet" to stack "Tools" with "gfill", pLine
+  end if
+  set the itemDelimiter to "|"
+  put item 1 of pLine into field "Info"
+  set the itemDelimiter to ","
+end swatchesApplyGradient
+
 on mouseUp
   local tColor
+  if the cGradient of the target is not empty then
+    swatchesApplyGradient the cGradient of the target, the shiftKey is "down"
+    exit mouseUp
+  end if
   put the cColor of the target into tColor
   if tColor is empty then pass mouseUp
   swatchesApply tColor, the shiftKey is "down"
@@ -303,6 +464,11 @@ end mouseUp
 -- which control. The color goes as private data, so a field the drag
 -- passes over doesn't take it as text.
 on dragStart
+  put the cGradient of the target into sDraggedGradient
+  if sDraggedGradient is not empty then
+    set the dragData["private"] to sDraggedGradient
+    exit dragStart
+  end if
   if the cColor of the target is empty then pass dragStart
   put the cColor of the target into sDragged
   set the dragData["private"] to sDragged
@@ -310,11 +476,16 @@ end dragStart
 
 on dragEnd
   local tObj
-  if sDragged is empty then pass dragEnd
+  if sDragged is empty and sDraggedGradient is empty then pass dragEnd
   -- The control there, in whichever window is there: another stack's
   -- comes with "of stack"; a swatch dropped back on the palette changes
   -- nothing.
   put controlAtScreenLoc(the screenMouseLoc) into tObj
+  if sDraggedGradient is not empty then
+    if tObj contains " of stack " then swatchesSetGradient tObj, sDraggedGradient, the shiftKey is "down"
+    put empty into sDraggedGradient
+    exit dragEnd
+  end if
   if tObj contains " of stack " then
     if the shiftKey is "down" then
       set the foreColor of tObj to sDragged
@@ -349,9 +520,10 @@ command swatchesApply pColor, pFore
 end swatchesApply
 </script>
   <xt-card id="2" name="Swatches">
-    <xt-button id="3" name="Lists" xt-style="menu" menumode="option" label="Web Safe" text="Web Safe&#10;Grays&#10;CGA&#10;Primaries&#10;Hues&#10;-&#10;Open GIMP Palette File..." rect="8,8,224,32"></xt-button>
+    <xt-button id="5" name="Kind" xt-style="menu" menumode="tabbed" text="Colors&#10;Gradients" rect="8,6,224,30"></xt-button>
+    <xt-button id="3" name="Lists" xt-style="menu" menumode="option" label="Web Safe" text="Web Safe&#10;Grays&#10;CGA&#10;Primaries&#10;Hues&#10;-&#10;Open GIMP Palette File..." rect="8,36,224,60"></xt-button>
     <xt-field id="4" name="Info" locktext="true" showborder="false" opaque="false" textsize="11" rect="8,260,224,292">
-      <p>Click: background color. Shift-click: foreground.</p>
+      <p>Click: background color. Shift-click: foreground. Or drag onto an object.</p>
     </xt-field>
   </xt-card>
 </xt-stack>

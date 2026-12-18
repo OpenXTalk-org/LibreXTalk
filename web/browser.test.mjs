@@ -3823,36 +3823,63 @@ put ready
   await page.mouse("mouseReleased", at(0.5), top + 60);
   await waitForMessage(page, "0,255,0,0,255 1,0,0,255,255 0.5,128,0,128,255");
   await waitForMessage(page, "chose 3");
-  // Dragging the first stop a quarter along.
+  // Dragging the first stop a quarter along. Nothing is drawn again while
+  // it moves, and the release is one job for the engine, so the screen is
+  // drawn again once, not once for each property and message.
+  await page.eval(`(() => {
+    window.redraws = 0;
+    new MutationObserver((list) => {
+      for (const m of list) for (const n of m.addedNodes) if (n.classList?.contains("xt-screen")) window.redraws++;
+    }).observe(document.body, { childList: true, subtree: true });
+  })()`);
   await page.mouse("mousePressed", at(0), top + 110);
+  await page.mouse("mouseMoved", at(0.1), top + 110, { buttons: 1 });
   await page.mouse("mouseMoved", at(0.25), top + 110, { buttons: 1 });
+  assert.equal(await page.eval("window.redraws"), 0);
   await page.mouse("mouseReleased", at(0.25), top + 110);
   await waitForMessage(page, "chose 1");
   await waitForMessage(page, "0.25,255,0,0,255 1,0,0,255,255 0.5,128,0,128,255");
+  await new Promise((r) => setTimeout(r, 300));
+  assert.equal(await page.eval("window.redraws"), 1);
 });
 
-test("the Tools palette's gradient swatches fill the selected graphic and new ones", { skip }, async () => {
-  // GSW-1: a click on a gradient tile gives it to the selected graphics
-  // and to the template; the GRADIENT swatch then shows it.
+test("the Color Swatches palette's Gradients tab fills graphics by a click and by a drag", { skip }, async () => {
+  // SWL-5, GSW-1: the Tools palette's GRAD swatch opens the tab; with
+  // nothing selected, a tile click gives its gradient to GRAD; a tile
+  // dragged onto a graphic or a button gives it its backGradient. The drag
+  // shows a copy of the tile (DRG-6).
   const page = await pageWith(`
+set the topLeft of this stack to 560,160
 create graphic "Box"
 set the rect of graphic "Box" to 20,20,120,120
 set the opaque of graphic "Box" to true
+create button "Btn"
+set the rect of button "Btn" to 160,20,260,60
 open stack "tools.xtstack.html"
 palette stack "Tools"
-select graphic "Box" of card 1 of stack "Untitled"
 put ready
 `);
   await waitForMessage(page, "ready");
-  await page.waitFor(`!!document.querySelector('[data-name="gradient 6"]')`, { what: "the gradient tiles" });
-  // Nothing is drawn with a gradient yet.
+  await page.click('[aria-label="Close Message Box"]');
   const layered = (name) => `[...document.querySelectorAll('[data-name="${name}"]')].some((e) => /url\\(/.test(e.style.backgroundImage + e.innerHTML))`;
   assert.equal(await page.eval(layered("Box")), false);
-  // The Message Box would cover the tiles.
-  await page.click('[aria-label="Close Message Box"]');
+  await page.click('[data-name="sw color gfill"]');
+  await page.waitFor(`!!document.querySelector('[data-name="gradient 6"]')`, { what: "the Gradients tab" });
   await page.click('[data-name="gradient 6"]');
-  await page.waitFor(layered("Box"), { what: "the selected graphic filled with the gradient" });
-  await page.waitFor(layered("sw color gfill"), { what: "the GRADIENT swatch showing it" });
+  await page.waitFor(layered("sw color gfill"), { what: "the GRAD swatch showing it" });
+  const middle = (name) => page.eval(`(() => { const r = document.querySelector('[data-name="${name}"]').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
+  const dragTo = async (name) => {
+    const [sx, sy] = await middle("gradient 3");
+    const [bx, by] = await middle(name);
+    await page.mouse("mousePressed", sx, sy);
+    await page.mouse("mouseMoved", sx + 10, sy + 10, { buttons: 1 });
+    await page.waitFor(`!!document.querySelector(".xt-drag-ghost.xt-drag-swatch")`, { what: "a copy of the tile following the pointer" });
+    await page.mouse("mouseMoved", bx, by, { buttons: 1 });
+    await page.mouse("mouseReleased", bx, by);
+    await page.waitFor(layered(name), { what: `${name} filled by the drop` });
+  };
+  await dragTo("Box");
+  await dragTo("Btn");
 });
 
 test("the Tour's Effects and Gradients cards draw and answer clicks", { skip }, async () => {
@@ -3890,6 +3917,7 @@ test("the Color Swatches palette colors objects by a click and by a drag", { ski
   // SWL-4: a click sets the selected object's backColor; a swatch dragged
   // onto another object sets that one's.
   const page = await pageWith(`
+set the topLeft of this stack to 560,160
 create graphic "Box"
 set the rect of graphic "Box" to 20,20,120,120
 set the opaque of graphic "Box" to true

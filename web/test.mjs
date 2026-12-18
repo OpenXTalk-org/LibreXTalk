@@ -622,8 +622,7 @@ test("the Menubar stack's menus open stacks and the Tools palette", async () => 
   await menu("Tools", "Tools Palette");
   // Its height is the tools' again: a resize fits it back to them.
   await h.run('put (item 2 of the effective rect of stack "Tools") && the height of stack "Tools" && the top of stack "Tour"');
-  // Four columns there, with the gradient swatches (GSW-1).
-  assert.equal(ui.out.at(-1), "25 468 -40");
+  assert.equal(ui.out.at(-1), "25 524 -40");
   // Dragged to one column, it takes no fewer columns than fit on the
   // screen, so its resize triangle can be reached.
   await h.run('set the width of stack "Tools" to 60\nput the cCols of stack "Tools" && the bottom of stack "Tools"');
