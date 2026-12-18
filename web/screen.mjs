@@ -1078,6 +1078,13 @@ export class Screen {
       // What each piece of a script is (IDE-8); undefined if it can't tell.
       scriptWords: (script) => quietly(() => this.host.scriptWords(script)),
       // Edit mode (EDM-4): whether something was under the pointer.
+      // Set properties of one part, then send it messages, as one job: one
+      // redraw after them all, not one each (GRE-4).
+      change: (ref, props, messages = []) =>
+        this.enqueue(async () => {
+          for (const [name, value] of props) this.host.setProperty(ref, name, value);
+          for (const [message, args = []] of messages) await this.host.sendEvent(ref, message, args);
+        }),
       edit: async (op, ref, data) => {
         let hit = null;
         await this.enqueue(async () => (hit = await this.host.edit(op, ref, data)));
