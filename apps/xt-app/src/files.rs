@@ -215,7 +215,10 @@ mod tests {
     fn the_page_gets_the_systems_folders() {
         // VFS-3: a JavaScript object, with the home folder in it.
         let folders = super::special_folders();
-        assert!(folders.starts_with('{') && folders.ends_with('}'), "{folders}");
+        assert!(
+            folders.starts_with('{') && folders.ends_with('}'),
+            "{folders}"
+        );
         assert!(folders.contains("\"home\":"), "{folders}");
         assert!(!folders.contains('\\'), "{folders}");
     }
