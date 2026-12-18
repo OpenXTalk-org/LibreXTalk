@@ -2045,6 +2045,13 @@ put "[" & tX & "] [" & the result & "]""#,
     assert_eq!(
         host.out,
         vec!["[] can't open file", "[] can't open file", "[hi] []"]
+    ); // URL-11: why goes to the host as a warning, in the host's words.
+    assert!(
+        host.warnings
+            .iter()
+            .any(|w| w.ends_with("No file /no/such.txt")),
+        "{:?}",
+        host.warnings
     );
 }
 

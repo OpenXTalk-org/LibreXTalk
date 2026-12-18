@@ -58,6 +58,14 @@ Observed in OXT-Beyond 9.7.1, 2026-12-11.
 - **A second `else` alone on its line, in an `else` block, is skipped** (CTL-22): what follows it runs as part of the first `else` block, whatever the `if` before it decided.
 - **`send` takes more parameters after commas** (HND-23): `send "go" && 1, empty, 2 to card 1` sends `go` with parameters 1, empty and 2, as if the message text were joined with commas.
 
+## Files that can't be used (URL-10, URL-11)
+
+Observed 2026-12-18.
+
+- **A file that can't be read or written is no error.** `put url "file:..."` gives empty, and `the result` is "can't open file"; a script that doesn't check the result never learns of it. A cleaner rule would have been an error `try` can catch. libreXTalk keeps OXT's words in the result and also sends the host a warning that says why, in plain words ("there is no such file or folder", "permission denied"), with `the sysError` holding the system's number (`interp.rs`, `url_read`, `url_written`).
+
+- **A folder that can't be deleted is "can't delete that file".** OXT uses the file's words for a folder too; libreXTalk does the same, since scripts may test the exact text, and the warning names the folder.
+
 ## Differences: where libreXTalk does not follow OXT
 
 - **HyperCard's `default` button style** is an error in OXT (`set the style of button 1 to "default"`). libreXTalk keeps it for HyperCard stacks and draws it with the default ring, but it doesn't make the button the defaultButton: only the `default` property does.
@@ -67,3 +75,7 @@ Observed in OXT-Beyond 9.7.1, 2026-12-11.
 - **Keys come back in the order they were added** (ARR-14). OXT gives them in its hash table's order (`z, a, 10, 2, m` for keys added as `z, a, m, 10, 2`), which no script can depend on, so any order is compatible.
 
 - **`"inf"` is not a number** (VAL-16). OXT counts it as one, which lets infinity into arithmetic through `is a number` checks.
+
+- **`create folder` makes the folders above it** (URL-5), like `mkdir -p`; OXT's fails when one is missing.
+
+- **`files()` of a missing folder sets the result.** OXT leaves `the result` as it was, so a script reads an older command's result.
