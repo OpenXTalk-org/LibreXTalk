@@ -610,6 +610,9 @@ pub fn canonical_prop(key: &str) -> String {
         "autohilight" => "autohilite",
         // OpenXTalk's short forms.
         "lockloc" => "locklocation",
+        // A graphic's filled (and its synonym showFill) is its opaque, as in
+        // OpenXTalk (GRC-30); the global `the filled` is the paint tools'.
+        "filled" | "showfill" => "opaque",
         "mark" => "marked",
         k if COLOR_PROPS.contains(&k) || PIXEL_PROPS.contains(&k) => k,
         _ => return key.to_string(),
