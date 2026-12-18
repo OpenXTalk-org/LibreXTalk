@@ -1049,3 +1049,36 @@ put the result`);
     "can't open directory",
   ]);
 });
+
+test("in a native app, the page's own files are the folder /xtVFS (VFS-2)", async () => {
+  // Relative paths start there; full paths are the disk; set the
+  // defaultFolder to switch between them.
+  const disk = new Map([["/docs/a.txt", btoa("disk")]]);
+  const page = fakeProgram({
+    read: (r) => disk.get(r.path),
+    exists: (r) => (r.folder === true ? r.path === "/docs" : disk.has(r.path)),
+    list: () => ["a.txt"],
+  });
+  const { h, ui, library } = await host();
+  h.native = NativeApp.find(page);
+  h.setHostInfo({ currentFolder: "/xtVFS", "folder.xtvfs": "/xtVFS" });
+  library.addPicked("pick.txt", "picked");
+  await h.run(`put specialFolderPath("xtVFS") & "|" & the defaultFolder
+put "page" into url "file:plain.txt"
+put url "file:/xtVFS/plain.txt" & "|" & url "file:pick.txt"
+put there is a folder "/xtVFS" & "|" & there is a file "/xtVFS/pick.txt"
+put the files
+set the defaultFolder to "/docs"
+put the result & "|" & the files & "|" & url "file:a.txt"
+set the defaultFolder to specialFolderPath("xtVFS")
+put the defaultFolder`);
+  assert.deepEqual(ui.out, [
+    "/xtVFS|/xtVFS",
+    "page|picked",
+    "true|true",
+    "pick.txt\nplain.txt",
+    "|a.txt|disk",
+    "/xtVFS",
+  ]);
+  assert.ok(!disk.has("/xtVFS/plain.txt"), "the page's files stay in the page");
+});

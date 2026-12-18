@@ -221,6 +221,13 @@ impl Host for WebHost {
         self.info.get(key).cloned()
     }
 
+    /// The folder relative paths start from (FLD-1), given as host info
+    /// `currentFolder`: empty in a browser (the top of the page's store),
+    /// `/xtVFS` in the native apps (VFS-2).
+    fn current_folder(&mut self) -> String {
+        self.info.get("currentFolder").cloned().unwrap_or_default()
+    }
+
     /// The browser's time zone (DAT-6), given as host info `utcOffset` in
     /// seconds east of UTC.
     fn utc_offset(&mut self) -> i64 {

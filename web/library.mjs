@@ -31,13 +31,19 @@ function kept(path) {
 /** A folder's path without its last slash; the top is "" (VFS-1). Plain
  *  names (picked files, saved stacks) are at the top, as `/name` is. */
 function folderPath(path) {
-  const p = String(path ?? "").replace(/\/+$/, "");
+  const p = rooted(String(path ?? "").replace(/\/+$/, ""));
   return p === "/" ? "" : p;
+}
+
+/** A name from the top: "/" first, so `palettes/x` and `/palettes/x` are
+ *  the same file (VFS-2). */
+function rooted(name) {
+  return name === "" || name.startsWith("/") ? name : `/${name}`;
 }
 
 /** The folder a file or folder is in: "" for the top. */
 function parentOf(path) {
-  const p = folderPath(path);
+  const p = folderPath(rooted(String(path ?? "")));
   const at = p.lastIndexOf("/");
   return at <= 0 ? "" : p.slice(0, at);
 }
@@ -92,6 +98,7 @@ export class StackLibrary {
    * are all it can read.
    */
   readFile(path) {
+    path = this.#key(path);
     if (this.written.has(path)) return this.written.get(path);
     if (this.pickedBytes.has(path)) return this.pickedBytes.get(path);
     const text = this.picked.has(path) ? this.picked.get(path) : this.#stored(path);
@@ -105,6 +112,7 @@ export class StackLibrary {
    */
   mediaUrl(name) {
     if (/^(https?|data|blob):/i.test(name)) return name;
+    name = this.#key(name);
     const bytes = this.written.get(name) ?? this.pickedBytes.get(name);
     if (!bytes) return name;
     this.blobs ??= new Map();
@@ -123,6 +131,7 @@ export class StackLibrary {
     // VFS-1: as on a disk, a file goes in a folder that is there.
     if (!this.exists(parentOf(path), true)) throw new Error(`Can't write "${path}": the folder it goes in doesn't exist`);
     if (this.exists(path, true)) throw new Error(`Can't write "${path}": it is a folder, not a file`);
+    path = this.#key(path);
     const before = append && this.written.has(path) ? this.written.get(path) : new Uint8Array(0);
     const all = new Uint8Array(before.length + bytes.length);
     all.set(before);
@@ -159,6 +168,7 @@ export class StackLibrary {
    * wrote (`put ... into url`, `write ... to file`) opens as a stack too.
    */
   open(path) {
+    path = this.#key(path);
     if (this.written.has(path)) return new TextDecoder().decode(this.written.get(path));
     if (this.picked.has(path)) return this.picked.get(path);
     const stored = this.#stored(path);
@@ -172,6 +182,7 @@ export class StackLibrary {
    * stacks are their UTF-8.
    */
   openBytes(path) {
+    path = this.#key(path);
     if (this.written.has(path)) return this.written.get(path);
     if (this.pickedBytes.has(path)) return this.pickedBytes.get(path);
     return new TextEncoder().encode(this.open(path));
@@ -186,8 +197,9 @@ export class StackLibrary {
     // a disk; the top has the plain names and the `/name` ones.
     const p = folderPath(folder);
     const names = this.#everything()
+      .map(rooted)
       .filter((n) => parentOf(n) === p)
-      .map((n) => (n.startsWith(p + "/") ? n.slice(p.length + 1) : n));
+      .map((n) => n.slice(p.length + 1));
     return [...new Set(names)].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }));
   }
 
@@ -199,8 +211,7 @@ export class StackLibrary {
   fileDetails(folder = null) {
     const p = folderPath(folder);
     return this.fileNames(folder).map((name) => {
-      // At the top, a plain name or a `/name`; below it, the folder's path.
-      const inside = p === "" ? (this.exists(`/${name}`) ? "/" : "") : `${p}/`;
+      const inside = `${p}/`;
       let size;
       try {
         size = this.readFile(inside + name).length;
@@ -217,13 +228,11 @@ export class StackLibrary {
    * once made, or while something is in it.
    */
   exists(path, folder = false) {
-    if (!folder) {
-      return this.written.has(path) || this.picked.has(path) || this.pickedBytes.has(path) || this.#stored(path) !== null;
-    }
+    if (!folder) return this.#known(this.#key(path));
     const p = folderPath(path);
     if (p === "" || Object.values(KEPT_FOLDERS).includes(p) || this.folders.has(p)) return true;
     const inside = p + "/";
-    return this.#everything().some((name) => name.startsWith(inside));
+    return this.#everything().some((name) => rooted(name).startsWith(inside));
   }
 
   /** `create folder` (URL-5, VFS-1): with the folders above it, like
@@ -249,6 +258,7 @@ export class StackLibrary {
   deletePath(path, folder = false) {
     if (!folder) {
       if (!this.exists(path)) throw new Error(`Can't delete "${path}": there is no such file or folder`);
+      path = this.#key(path);
       this.written.delete(path);
       this.picked.delete(path);
       this.pickedBytes.delete(path);
@@ -265,7 +275,7 @@ export class StackLibrary {
     if (!this.exists(p, true)) throw new Error(`Can't delete "${path}": there is no such file or folder`);
     if (p === "" || Object.values(KEPT_FOLDERS).includes(p)) throw new Error(`Can't delete "${path}": the page keeps this folder`);
     const inside = p + "/";
-    if (this.#everything().some((name) => name.startsWith(inside)) || [...this.folders].some((f) => f.startsWith(inside))) {
+    if (this.#everything().some((name) => rooted(name).startsWith(inside)) || [...this.folders].some((f) => f.startsWith(inside))) {
       throw new Error(`Can't delete "${path}": the folder isn't empty`);
     }
     this.folders.delete(p);
@@ -290,6 +300,18 @@ export class StackLibrary {
     for (const k of Object.values(KEPT_FOLDERS)) add(k);
     for (const name of this.#everything()) add(parentOf(name));
     return [...found].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }));
+  }
+
+  /** The name a file is kept under: as given, or without its first "/"
+   *  when it is kept by a plain name (VFS-2). */
+  #key(path) {
+    if (!path?.startsWith("/") || this.#known(path)) return path;
+    const plain = path.slice(1);
+    return this.#known(plain) ? plain : path;
+  }
+
+  #known(path) {
+    return this.written.has(path) || this.picked.has(path) || this.pickedBytes.has(path) || this.#stored(path) !== null;
   }
 
   /** Every file's path the page knows. */
