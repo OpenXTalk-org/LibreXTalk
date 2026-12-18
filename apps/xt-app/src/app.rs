@@ -42,7 +42,8 @@ pub fn give_key(page: &str, key: &str, shell: bool) -> String {
     // SHL-2: whether shell commands start allowed, for the page to tell
     // its engine; the app still checks every one.
     let script = format!(
-        "<head><script>window.xtNativeApp={{key:\"{key}\",menus:\"{MENUS}\",alerts:{ALERTS},windows:{WINDOWS},popups:{POPUPS},clipboard:{CLIPBOARD},shell:{shell}}};</script>"
+        "<head><script>window.xtNativeApp={{key:\"{key}\",menus:\"{MENUS}\",alerts:{ALERTS},windows:{WINDOWS},popups:{POPUPS},clipboard:{CLIPBOARD},shell:{shell},folders:{folders}}};</script>",
+        folders = files::special_folders()
     );
     page.replacen("<head>", &script, 1)
 }
@@ -642,7 +643,7 @@ mod tests {
     fn the_page_gets_the_key_before_its_scripts() {
         let page = give_key("<html><head><script>x</script></head></html>", "abc", false);
         assert!(page.starts_with("<html><head><script>window.xtNativeApp={key:\"abc\""));
-        assert!(page.contains("shell:false}"));
+        assert!(page.contains("shell:false,folders:{"));
     }
 
     #[test]

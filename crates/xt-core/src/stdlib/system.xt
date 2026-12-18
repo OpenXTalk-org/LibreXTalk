@@ -39,8 +39,31 @@ end fontNames
 -- (Provisional: check OXT's; its macOS four-letter codes and Windows
 -- numbers aren't read yet).
 function specialFolderPath pName
-  return hostInfo("folder." & toLower(pName))
+  put toLower(pName) into tName
+  -- The macOS four-letter folder codes (Apple's folder types) by name.
+  put "asup support,pref preferences,desk desktop,docs documents,temp temporary,font fonts,macs system,apps applications,cach cache" into tCodes
+  repeat for each item tCode in tCodes
+    if word 1 of tCode is tName then put word 2 of tCode into tName
+  end repeat
+  -- VFS-3: "resources" is the stack's own folder, as OpenXTalk gives it
+  -- (observed in OXT-Beyond 9.7.1, 2026-12-18), or the program's for a
+  -- stack never saved.
+  if tName is "resources" then
+    put the defaultStack into tStack
+    put the filename of stack tStack into tFile
+    if tFile is empty then put the filename of stack (the mainStack of stack tStack) into tFile
+    if tFile is not empty then
+      set the itemDelimiter to "/"
+      delete the last item of tFile
+      if tFile is empty then return "/" for value
+      return tFile for value
+    end if
+  end if
+  put hostInfo("folder." & tName) into tFolder
+  if tFolder is empty then return "folder not found" for error
+  return tFolder for value
 end specialFolderPath
+
 
 -- `publish <topic>` with nothing to say but that it happened (PUB-3). A
 -- script's own `publish` handler comes before this one.

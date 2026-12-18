@@ -632,6 +632,16 @@ fn special_folder(name: &str) -> Option<String> {
         "fonts" => under(".local/share/fonts"),
         "applications" | "apps" if cfg!(windows) => env("ProgramFiles"),
         "applications" | "apps" => Some("/usr/share/applications".to_string()),
+        // As OpenXTalk's dictionary lists them (VFS-3).
+        "system" if mac => Some("/System".to_string()),
+        "system" if cfg!(windows) => env("WINDIR").map(|w| format!("{w}/System32")),
+        "start" if cfg!(windows) => {
+            env("APPDATA").map(|a| format!("{a}/Microsoft/Windows/Start Menu"))
+        }
+        "cache" if mac => under("Library/Caches"),
+        "cache" if cfg!(windows) => env("LOCALAPPDATA"),
+        "cache" => env("XDG_CACHE_HOME").or_else(|| under(".cache")),
+        "library" if mac => under("Library"),
         "engine" | "resources" => std::env::current_exe()
             .ok()
             .and_then(|p| p.parent().map(|d| d.to_string_lossy().into_owned())),

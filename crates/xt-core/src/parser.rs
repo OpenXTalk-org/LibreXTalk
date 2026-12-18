@@ -1966,14 +1966,14 @@ impl Parser {
                     Ok(StmtKind::Return(None))
                 } else {
                     let value = self.parse_value_list()?;
-                    // LiveCode's `return x for error` and `return x for
-                    // value`: read as a plain `return` for now (HND-18,
-                    // Provisional; LiveCode puts a `for value` result in
-                    // `it`).
+                    // HND-18: LiveCode's and OpenXTalk's `return x for
+                    // error` and `return x for value`.
                     if self.is_word("for")
                         && (self.is_word_at(1, "error") || self.is_word_at(1, "value"))
                     {
+                        let error = self.is_word_at(1, "error");
                         self.pos += 2;
+                        return Ok(StmtKind::ReturnFor { value, error });
                     }
                     Ok(StmtKind::Return(Some(value)))
                 }

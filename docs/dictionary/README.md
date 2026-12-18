@@ -7,7 +7,7 @@ One file per entry: every command, function, property, message, keyword, control
 `cargo test -p xt-core --test dictionary` (in `crates/xt-core/tests/dictionary.rs`):
 
 - **DIC-1:** every entry has the header below, and its file is named `<name>.<type>.md`. Symbols are spelled out in file names (`not-equals.operator.md` for `<>`), and spaces become hyphens (`next-repeat.control.md`).
-- **DIC-2:** everything the engine knows has an entry, by its name or a synonym: every built-in function, built-in property, standard-library handler, and statement word. New syntax without an entry fails the tests.
+- **DIC-2:** everything the engine knows has an entry, by its name or a synonym: every built-in function, built-in property, standard-library handler (not its `private` helpers, which their code comments document; maintainer, 2026-12-18), and statement word. New syntax without an entry fails the tests.
 - **DIC-3:** every ` ```xtalk ` example runs in a fresh engine, and when an ` ```output ` block follows it, `put` must show exactly those lines. Mark an example ` ```xtalk norun ` when it needs something the test host can't give (a shell, a file, a real platform).
 - **DIC-4:** the IDE's own handlers, those broadly useful to people writing the IDE and its add-ons, are in the IDE category: their header has `category: ide`, and the page shows them in an IDE section of their own, after the syntax types, each with its type as a tag. Every handler of the IDE's library modules (`ide`, `msgbox`, `edit`) is in such an entry, unless it handles a standard message with an entry of its own (maintainer, 2026-12-05).
 

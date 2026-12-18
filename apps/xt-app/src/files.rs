@@ -29,6 +29,77 @@ pub fn script_path(path: &Path) -> String {
     }
 }
 
+/// The system's folders by `specialFolderPath` name (STR-7, VFS-3), as a
+/// JavaScript object for the page: the same list `xt` gives
+/// (`crates/xt-cli/src/main.rs`, `special_folder`). The page's own
+/// `preferences`, `support` and `xtVFS` are the page's (VFS-2), so they
+/// are left out.
+pub fn special_folders() -> String {
+    let env = |k: &str| std::env::var(k).ok().filter(|v| !v.is_empty());
+    let home = if cfg!(windows) {
+        env("USERPROFILE")
+    } else {
+        env("HOME")
+    };
+    let under = |rest: &str| home.as_ref().map(|h| format!("{h}/{rest}"));
+    let mac = cfg!(target_os = "macos");
+    let pick = |name: &str| -> Option<String> {
+        match name {
+            "home" => home.clone(),
+            "desktop" => under("Desktop"),
+            "documents" => under("Documents"),
+            "downloads" => under("Downloads"),
+            "temporary" => Some(std::env::temp_dir().to_string_lossy().into_owned()),
+            "fonts" if mac => under("Library/Fonts"),
+            "fonts" if cfg!(windows) => env("WINDIR").map(|w| format!("{w}/Fonts")),
+            "fonts" => under(".local/share/fonts"),
+            "applications" if mac => Some("/Applications".to_string()),
+            "applications" if cfg!(windows) => env("ProgramFiles"),
+            "applications" => Some("/usr/share/applications".to_string()),
+            "system" if mac => Some("/System".to_string()),
+            "system" if cfg!(windows) => env("WINDIR").map(|w| format!("{w}/System32")),
+            "start" if cfg!(windows) => {
+                env("APPDATA").map(|a| format!("{a}/Microsoft/Windows/Start Menu"))
+            }
+            "cache" if mac => under("Library/Caches"),
+            "cache" if cfg!(windows) => env("LOCALAPPDATA"),
+            "cache" => env("XDG_CACHE_HOME").or_else(|| under(".cache")),
+            "library" if mac => under("Library"),
+            "engine" | "resources" => std::env::current_exe()
+                .ok()
+                .and_then(|p| p.parent().map(|d| d.to_string_lossy().into_owned())),
+            _ => None,
+        }
+    };
+    let names = [
+        "home",
+        "desktop",
+        "documents",
+        "downloads",
+        "temporary",
+        "fonts",
+        "applications",
+        "system",
+        "start",
+        "cache",
+        "library",
+        "engine",
+        "resources",
+    ];
+    let pairs: Vec<String> = names
+        .iter()
+        .filter_map(|name| {
+            let path = pick(name)?.replace('\\', "/");
+            let path = match path.trim_end_matches('/') {
+                "" => "/".to_string(),
+                p => p.to_string(),
+            };
+            Some(format!("{}:{}", js_string(name), js_string(&path)))
+        })
+        .collect();
+    format!("{{{}}}", pairs.join(","))
+}
+
 /// Is this one of the requests `answer` does?
 pub fn handles(op: &str) -> bool {
     matches!(
@@ -140,6 +211,18 @@ fn folder_lines(folder: &Path, folders: bool, detailed: bool) -> Result<Vec<Stri
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_page_gets_the_systems_folders() {
+        // VFS-3: a JavaScript object, with the home folder in it.
+        let folders = super::special_folders();
+        assert!(
+            folders.starts_with('{') && folders.ends_with('}'),
+            "{folders}"
+        );
+        assert!(folders.contains("\"home\":"), "{folders}");
+        assert!(!folders.contains('\\'), "{folders}");
+    }
+
     use super::*;
 
     #[test]
