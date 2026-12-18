@@ -254,6 +254,8 @@ label.xt-button { display: flex; align-items: center; gap: 4px; }
 .xt-field { border: 1px solid #b8b8be; border-radius: 3px; background: #ffffff; color: #1d1d1f; padding: 3px; resize: none; }
 .xt-field::selection { background: var(--xt-selection, Highlight); }
 .xt-image:not(img) { border: 1px dashed #b8b8be; }
+/* IMG-4: the mouse is over a fully transparent pixel: what is under it gets it. */
+.xt-image.xt-see-through { pointer-events: none; }
 .xt-group { border: 0; }
 /* GRP-3: a see-through group's empty space lets clicks through; its parts
    still take theirs. */

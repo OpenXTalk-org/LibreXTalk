@@ -148,7 +148,8 @@ impl Interpreter {
     /// The image under a point whose `enablePainting` is true (PNT-1), if
     /// there is one.
     fn paintable_at(&self, card: ObjId, at: (i64, i64)) -> Option<ObjId> {
-        self.part_at(card, at).filter(|id| {
+        // Its transparent pixels are where new paint goes: not seen through.
+        self.part_at(card, at, false).filter(|id| {
             self.world.get(*id).map(|o| o.kind) == Some(ObjKind::Image)
                 && self
                     .world
