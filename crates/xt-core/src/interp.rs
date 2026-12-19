@@ -9668,7 +9668,7 @@ impl Interpreter {
                         (along(from.0, to.0), along(from.1, to.1))
                     })
                     .collect();
-                self.paint_with_tool(card, &path, None, host)?;
+                self.paint_with_tool(card, &path, None, false, host)?;
                 Ok(())
             }
             tool => {
