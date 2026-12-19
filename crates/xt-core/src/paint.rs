@@ -323,6 +323,8 @@ pub enum Tool {
     Polygon,
     /// Chooses pixels rather than painting (PNT-21).
     Select,
+    /// The same, in a shape drawn around them (PNT-22).
+    Lasso,
     Line,
     Rectangle,
     RoundRect,
@@ -342,6 +344,7 @@ impl Tool {
             "curve tool" => Tool::Curve,
             "polygon tool" => Tool::Polygon,
             "select tool" => Tool::Select,
+            "lasso tool" => Tool::Lasso,
             "line tool" => Tool::Line,
             "rectangle tool" => Tool::Rectangle,
             "rounded rectangle tool" => Tool::RoundRect,
@@ -349,6 +352,11 @@ impl Tool {
             "regular polygon tool" => Tool::RegularPolygon,
             _ => return None,
         })
+    }
+
+    /// Does it choose pixels rather than paint (PNT-21, PNT-22)?
+    pub fn chooses(self) -> bool {
+        matches!(self, Tool::Select | Tool::Lasso)
     }
 
     /// The pencil, brush, eraser, and spray paint where the mouse goes,
@@ -397,7 +405,7 @@ pub fn paint(
         return;
     };
     // The engine keeps what it chooses (PNT-21).
-    if tool == Tool::Select {
+    if tool.chooses() {
         return;
     }
     // Where it was pressed: moving the mouse on fills nothing more.
@@ -598,7 +606,7 @@ fn in_round_rect([l, t, r, b]: [f64; 4], radius: f64, x: f64, y: f64, inset: f64
 }
 
 /// Fill a polygon: each pixel whose center is inside (even-odd).
-fn fill_polygon(p: &mut Pixels, corners: &[(f64, f64)], rgba: [u8; 4]) {
+pub(crate) fn fill_polygon(p: &mut Pixels, corners: &[(f64, f64)], rgba: [u8; 4]) {
     // Only rows and columns of the picture, however far the shape goes.
     let (top, bottom) = corners
         .iter()
