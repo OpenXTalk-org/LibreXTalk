@@ -2584,10 +2584,12 @@ impl Parser {
                 let target = self.parse_object_operand()?;
                 Ok(StmtKind::StartStop { target, start })
             }
-            // Images and their files (IMG-5 to IMG-9); the standard library
+            // Images and their files (IMG-5 to IMG-11); the standard library
             // does the work (stdlib/images.xt). Each is a statement only in
             // its own form, so handlers of these names still work.
-            "export" | "import" | "prepare" | "resolve" | "crop" if self.image_command_next() => {
+            "export" | "import" | "prepare" | "resolve" | "crop" | "flip" | "rotate"
+                if self.image_command_next() =>
+            {
                 self.parse_image_command()
             }
             "create" if self.is_word_at(1, "menu") => {
@@ -4217,6 +4219,21 @@ impl Parser {
                 (self.is_word_at(1, "image") || self.is_word_at(1, "img"))
                     && !self.is_line_end_at(2)
             }
+            // `flip [<image>] horizontal|vertical`, `rotate [<image>] by n`.
+            word @ ("flip" | "rotate") => {
+                let save = self.pos;
+                self.pos += 1;
+                let last: &[&str] = match word {
+                    "flip" => &["horizontal", "vertical"],
+                    _ => &["by"],
+                };
+                let mut found = last.iter().any(|w| self.is_word(w));
+                if !found && matches!(self.try_parse_object(), Ok(Some(_))) {
+                    found = last.iter().any(|w| self.is_word(w));
+                }
+                self.pos = save;
+                found
+            }
             _ if self.is_word_at(1, "snapshot") => true,
             _ if self.is_word_at(2, "to") && self.export_format_at(1).is_some() => true,
             _ => {
@@ -4287,6 +4304,26 @@ impl Parser {
             "prepare" => {
                 let image = self.parse_object_operand()?;
                 call("xtPrepareImage", vec![long_id(image)])
+            }
+            "flip" | "rotate" => {
+                let named = !["horizontal", "vertical", "by"]
+                    .iter()
+                    .any(|w| self.is_word(w));
+                let image = if named {
+                    long_id(self.parse_object_operand()?)
+                } else {
+                    Expr::Call {
+                        name: "xtSelectedImage".to_string(),
+                        args: Vec::new(),
+                    }
+                };
+                let way = self.take_word()?.to_lowercase();
+                if command == "flip" {
+                    call("xtFlipImage", vec![image, Expr::Literal(way)])
+                } else {
+                    let degrees = self.parse_expr()?;
+                    call("xtRotateImage", vec![image, degrees])
+                }
             }
             // `crop <image> to <left>,<top>,<right>,<bottom>` (IMG-9).
             "crop" => {

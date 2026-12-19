@@ -1,5 +1,5 @@
--- Images: export, import paint, prepare image, resolve image, and crop
--- (IMG-5 to IMG-9), as OpenXTalk has them (its dictionary, and OXT-Beyond 9.7.1
+-- Images: export, import paint, prepare image, resolve image, crop,
+-- flip, and rotate (IMG-5 to IMG-11), as OpenXTalk has them (its dictionary, and OXT-Beyond 9.7.1
 -- observed 2026-12-19). The parser reads the statements and calls these.
 
 -- `export <image> to <container> as <format>`: may it be exported? If not,
@@ -108,3 +108,21 @@ on xtCropImage pImage, pRect
   get xtCropPixels(pImage, pRect)
   return empty
 end xtCropImage
+
+-- `flip [<image>] horizontal|vertical`: the selected image if none is named.
+on xtFlipImage pImage, pWay
+  if pImage is empty then throw "flip: no image is selected"
+  if word 1 of pImage is not "image" then throw "flip: that object is not an image"
+  get xtTurnPixels(pImage, pWay)
+  return empty
+end xtFlipImage
+
+-- `rotate [<image>] by <degrees>`, counterclockwise.
+on xtRotateImage pImage, pDegrees
+  if pImage is empty then throw "rotate: no image is selected"
+  if word 1 of pImage is not "image" then throw "rotate: that object is not an image"
+  -- Checked here, so that a number is never read as the name of a flip.
+  if pDegrees is not a number then throw "rotate:" && quote & pDegrees & quote && "is not a number of degrees"
+  get xtTurnPixels(pImage, pDegrees)
+  return empty
+end xtRotateImage

@@ -167,6 +167,7 @@ The Tour's Painting card does the same by script: its oval is painted again from
   IMG-7: `prepare image` only checks that the image or file is there, as the page decodes pictures itself.
   IMG-8: `resolve image [id] x relative to <object>` searches as a button's icon does.
   IMG-9 (maintainer, 2026-12-19): `crop <image> to <rect>` cuts pixels off or adds clear ones, and scales nothing, as OXT-Beyond does; an image that shows a file, and one of more than 64 million pixels, is an error.
+  IMG-10, IMG-11 (2026-12-19, as OXT-Beyond 9.7.1 does): `flip [<image>] horizontal|vertical`, and `rotate [<image>] by <degrees>`, counterclockwise about the center; the image grows to hold it unless its location is locked. Each new pixel takes the nearest old one.
   Not yet: making JPEG and GIF, decoding them, masks, metadata, and `export|import snapshot`.
   Built 2026-12-11 (maintainer, the same day: an SVG no longer matches pixels painted over it, so it goes when painting begins): the stroke paints on the pixels the SVG was drawn as (on the page, DRW-4 has drawn them), the svgXML is emptied, and `undo` brings both back; where the SVG hasn't been drawn as pixels yet (in the `xt` program, which has nothing to draw SVG with), painting warns and changes nothing, so no picture is lost.
   The reverse is DRW-4: setting the `svgXML` draws new pixels from it, replacing any pixels there, painted or not.

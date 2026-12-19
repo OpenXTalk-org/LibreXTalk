@@ -8,6 +8,10 @@ use super::edit::Step;
 use super::*;
 use crate::paint::{ImageCodec, Pixels, Settings, Tool};
 
+/// The most pixels `crop` and `rotate` make an image of: a slip in a script
+/// shouldn't ask for all the computer's memory.
+const MOST_PIXELS: f64 = 64_000_000.0;
+
 impl Interpreter {
     /// Let the engine read and write picture files (IMG-1): `xt-image`'s
     /// `register` calls this. Without a codec, images show but can't be
@@ -382,31 +386,16 @@ impl Interpreter {
     /// image a new rect without scaling its picture. Pixels outside it are
     /// cut off; where it is larger there are clear ones to paint on.
     pub(super) fn crop_image(&mut self, image: ObjId, rect: [f64; 4]) -> Result<(), XtError> {
-        // As large as a picture file may sensibly be: a slip in a script
-        // shouldn't ask for all the computer's memory.
-        const MOST: f64 = 64_000_000.0;
         let to = rect.map(f64::round);
         let (w, h) = (to[2] - to[0], to[3] - to[1]);
         // Not `w < 1.0 || ...`: this way "nan" is refused too.
-        if !(w >= 1.0 && h >= 1.0 && w * h <= MOST) {
+        if !(w >= 1.0 && h >= 1.0 && w * h <= MOST_PIXELS) {
             return Err(XtError::new(format!(
                 "crop: an image can't be {w} by {h} pixels"
             )));
         }
         let from = self.rect_of(image).unwrap_or_default();
-        let has = |name: &str| {
-            let value = self.world.get(image).and_then(|o| o.props.get(name));
-            value.is_some_and(|v| !v.bytes().is_empty())
-        };
-        let drawn = has("text") || has("svgxml");
-        if !drawn && has("filename") {
-            return Err(XtError::new(
-                "crop: this image shows a file; use import paint to keep its picture in the stack first",
-            ));
-        }
-        // An image with no picture has nothing to cut or to keep.
-        if drawn {
-            let old = self.image_pixels(image)?;
+        if let Some(old) = self.own_pixels(image, "crop")? {
             let mut new = Pixels::new(w as usize, h as usize);
             let (dx, dy) = ((to[0] - from[0]) as i64, (to[1] - from[1]) as i64);
             for y in 0..new.height {
@@ -422,6 +411,61 @@ impl Interpreter {
         let [l, t, r, b] = to;
         self.world
             .set_prop(image, "rect", &format!("{l},{t},{r},{b}"))?;
+        Ok(())
+    }
+
+    /// The pixels `crop`, `flip`, and `rotate` change; `None` for an image
+    /// with no picture, which has nothing to change. One that only shows a
+    /// file has no pixels of its own.
+    fn own_pixels(&self, image: ObjId, command: &str) -> Result<Option<Pixels>, XtError> {
+        let has = |name: &str| {
+            let value = self.world.get(image).and_then(|o| o.props.get(name));
+            value.is_some_and(|v| !v.bytes().is_empty())
+        };
+        if has("text") || has("svgxml") {
+            return self.image_pixels(image).map(Some);
+        }
+        if has("filename") {
+            return Err(XtError::new(format!(
+                "{command}: this image shows a file; use import paint to keep its picture in the stack first"
+            )));
+        }
+        Ok(None)
+    }
+
+    /// `flip <image> horizontal|vertical` (IMG-10).
+    pub(super) fn flip_image(&mut self, image: ObjId, side_to_side: bool) -> Result<(), XtError> {
+        if let Some(old) = self.own_pixels(image, "flip")? {
+            self.store_pixels(image, &old.flipped(side_to_side));
+        }
+        Ok(())
+    }
+
+    /// `rotate <image> by <degrees>` (IMG-11), counterclockwise: the image
+    /// grows around its center to hold the turned picture, or, when its
+    /// location is locked, keeps its rect and cuts it off.
+    pub(super) fn rotate_image(&mut self, image: ObjId, degrees: f64) -> Result<(), XtError> {
+        let Some(old) = self.own_pixels(image, "rotate")? else {
+            return Ok(());
+        };
+        if self.is_on(image, "lockLocation") {
+            let turned = old.turned(degrees, (old.width, old.height));
+            self.store_pixels(image, &turned);
+            return Ok(());
+        }
+        let (w, h) = old.turned_size(degrees);
+        if w as f64 * h as f64 > MOST_PIXELS {
+            return Err(XtError::new(format!(
+                "rotate: an image can't be {w} by {h} pixels"
+            )));
+        }
+        let [l, t, r, b] = self.rect_of(image).unwrap_or_default();
+        let left = ((l + r - w as f64) / 2.0).round();
+        let top = ((t + b - h as f64) / 2.0).round();
+        let (right, bottom) = (left + w as f64, top + h as f64);
+        self.store_pixels(image, &old.turned(degrees, (w, h)));
+        self.world
+            .set_prop(image, "rect", &format!("{left},{top},{right},{bottom}"))?;
         Ok(())
     }
 
