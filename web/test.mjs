@@ -445,6 +445,34 @@ put the tool`);
   assert.deepEqual(ui.out, ["<svg", "pointer tool", "5", "group", "5", "374 484 474 584", "browse tool"]);
 });
 
+test("a menu's Paste goes on the card in front, never in a palette", async () => {
+  // WIN-40 (maintainer's report, 2026-12-19): opening the palette leaves it
+  // the default stack; a menu acts on the stack the person works in.
+  const { h, ui, library } = await host({});
+  for (const name of ["menubar.xtstack.html", "tools.xtstack.html"]) {
+    library.addPicked(name, await readFile(fileURLToPath(new URL(`./${name}`, import.meta.url)), "utf8"));
+  }
+  await h.run(`create button "Mine"
+set the name of this stack to "Work"
+open stack "menubar.xtstack.html"
+put "button id" && the short id of button "Edit" of stack "Menubar" && "of stack id" && the short id of stack "Menubar"
+go stack "Work"
+copy button "Mine"`);
+  const edit = ui.out.pop();
+  const count = async () => {
+    await h.run('put (the number of controls of stack "Work") & "," & (the number of controls of stack "Tools")');
+    return ui.out.pop().split(",").map(Number);
+  };
+  await h.run('open stack "tools.xtstack.html"\npalette stack "Tools"');
+  const [work, tools] = await count();
+  await h.chooseMenuItem(edit, "Paste");
+  assert.deepEqual(await count(), [work + 1, tools]);
+  // With only palettes open, there is nowhere to put it.
+  await h.run('palette stack "Work"');
+  await h.chooseMenuItem(edit, "Paste");
+  assert.deepEqual(await count(), [work + 1, tools]);
+});
+
 test("the Tools palette chooses the tool, and follows it", async () => {
   // EDM-1, TL-7. Opened beside the Tour, as the page does, and opened
   // again. The press picks a tool, and the palette follows one a script
@@ -465,7 +493,7 @@ choose browse tool
 put the tool && lights()
 put the number of fields of card 1 of stack "Tour" into tBefore
 send "mouseDown" to button "field" of stack "Tools"
-send "mouseDoubleUp" to button "field" of stack "Tools"
+send "mouseDoubleDown" to button "field" of stack "Tools"
 put the tool && (the number of fields of card 1 of stack "Tour" - tBefore) && word 1 of the selectedObject
 put the rect of last field of card 1 of stack "Tour" && (the width of stack "Tour" div 2)
 send "mouseDown" to button "datasheet" of stack "Tools"

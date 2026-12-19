@@ -214,6 +214,12 @@ on xtEditMenu pItem
     end if
     exit xtEditMenu
   end if
+  -- What is made goes on the card the person works on, never in a palette
+  -- (WIN-40). With only palettes open, the topStack is one of them.
+  if pItem is "Duplicate" or (pItem is "Paste" and the clipboard is "objects") then
+    if the mode of the topStack is 4 then exit xtEditMenu
+    set the defaultStack to the topStack
+  end if
   put the tool is "pointer tool" and the cantModify of the topStack is not true into tObjects
   try
     switch pItem
