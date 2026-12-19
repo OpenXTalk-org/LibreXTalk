@@ -183,6 +183,7 @@ The Tour's Painting card does the same by script: its oval is painted again from
   The page plays GIFs by itself; when a script changes how one plays, the engine writes the file again in that order (`gif_file::replay`), or gives a PNG of the frame it stands still at, and `the currentFrame` is worked out from the time (`Playing::at`), so it can differ a little from the screen.
   Not yet: animated PNG and WebP, GIFs shown by `filename`, `constantMask`.
   IMG-16 (2026-12-19): `the resizeQuality` of an image is normal (nearest), good (bilinear), or best (bicubic), from OpenXTalk's Dictionary; `Pixels::scaled` makes the pixels, and the page draws an explicit `normal` with hard edges. An image no script has set reads as `normal` but is drawn smoothly, as before.
+  IMG-18 (2026-12-19): `the centerRect` of an image, from OpenXTalk's Dictionary; the page draws it as a CSS border picture (`stretchCenter`). `the imageData` doesn't follow it yet.
   IMG-17: `the paintCompression` of an image is its picture's format; `dontDither` is kept and does nothing. The global `the paintCompression` isn't built: painted pictures are PNG.
   What OXT-Beyond does when an image's colors are set has not been observed; its dictionary doesn't say.
   Not yet: masks and metadata.

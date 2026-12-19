@@ -37,7 +37,7 @@ Dictionary today: 496 entries built, 25 partial, 1 planned.
 - Scrollbars: `lineInc`, `pageInc`, `thumbSize`, `showValue`.
 - Players: `startTime`, `endTime`, `playSelection`, `showSelection`, `showBadge`.
 - Stacks and windows: link colors, `fullscreen`, `fullscreenMode`, `systemWindow`, `windowShape`, `liveResizing`, `destroyStack`, `destroyWindow`, `stackFiles`, `cantAbort`.
-- Graphics: the eight patterns, `ink`, `blendLevel`, the graphic effects (`dropShadow`, `innerShadow`, `outerGlow`, `innerGlow`, `colorOverlay`), `capStyle`, `joinStyle`, `miterLimit`, image animation, `hotSpot`, `centerRect`.
+- Graphics: the eight patterns, `ink`, `blendLevel`, the graphic effects (`dropShadow`, `innerShadow`, `outerGlow`, `innerGlow`, `colorOverlay`), `capStyle`, `joinStyle`, `miterLimit`, image animation, `hotSpot`.
 - Not planned yet: `altId`, `layerMode`, `alwaysBuffer`, `constantMask`, `metal`, `dynamicPaths`, `formatForPrinting`, `windowManagerPlace`.
 - Planned with the FFI (`docs/design/foreign-code.md`): `externals`, `the externalCommands`, `the externalFunctions`.
 - Not planned: `clickControl`, `clickObject`, `cardImage` (other words do their work).

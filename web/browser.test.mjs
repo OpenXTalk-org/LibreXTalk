@@ -4436,3 +4436,38 @@ put the alphaData of image "Copy" into tAlpha
 put byteToNum(byte 10 * 40 * 4 + 5 * 4 + 2 of the imageData of image "Copy") && byteToNum(byte 406 of tAlpha) && byteToNum(byte 431 of tAlpha) && char 2 to 4 of tFile`);
   await waitForMessage(page, "255 255 0 PNG");
 });
+
+test("an image's centerRect stretches its middle and keeps its corners", { skip }, async () => {
+  // IMG-18: a red picture, 5 by 5, with a blue pixel in the middle, shown
+  // 25 by 15: only the middle row and column grow, so the blue is 21 by 11.
+  // A snapshot shows what the page draws.
+  const page = await pageWith(`create image "Box"
+set the rect of image "Box" to 0,0,5,5
+put numToByte(0) & numToByte(255) & numToByte(0) & numToByte(0) into tRed
+put numToByte(0) & numToByte(0) & numToByte(0) & numToByte(255) into tBlue
+repeat with i = 1 to 25
+  if i is 13 then put tBlue after tData else put tRed after tData
+end repeat
+set the imageData of image "Box" to tData
+set the resizeQuality of image "Box" to "normal"
+try
+  set the centerRect of image "Box" to "1,2"
+catch e
+  put char 1 to 27 of e
+end try
+set the centerRect of image "Box" to "2, 2,3,3"
+put the centerRect of image "Box"
+set the rect of image "Box" to 0,0,25,15
+import snapshot from image "Box"
+put the imageData of it into tShown
+set the itemDelimiter to ";"
+repeat for each item p in "0,0;3,3;21,11;12,1;1,7;23,7;12,13"
+  set the itemDelimiter to ","
+  put (item 2 of p * 25 + item 1 of p) * 4 into n
+  if byteToNum(byte n + 4 of tShown) > 200 then put "B" after tSeen else put "R" after tSeen
+  set the itemDelimiter to ";"
+end repeat
+put tSeen`);
+  await waitForMessage(page, "2,2,3,3");
+  await waitForMessage(page, "RBBRRRR");
+});
