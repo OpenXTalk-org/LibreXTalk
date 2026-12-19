@@ -229,6 +229,7 @@ pub enum Tool {
     Brush,
     Eraser,
     Spray,
+    Bucket,
     Line,
     Rectangle,
     RoundRect,
@@ -244,6 +245,7 @@ impl Tool {
             "brush tool" => Tool::Brush,
             "eraser tool" => Tool::Eraser,
             "spray tool" => Tool::Spray,
+            "bucket tool" => Tool::Bucket,
             "line tool" => Tool::Line,
             "rectangle tool" => Tool::Rectangle,
             "rounded rectangle tool" => Tool::RoundRect,
@@ -298,6 +300,10 @@ pub fn paint(
     let Some(&first) = path.first() else {
         return;
     };
+    // Where it was pressed: moving the mouse on fills nothing more.
+    if tool == Tool::Bucket {
+        return fill(p, first, s.brush_color);
+    }
     if tool.is_freehand() {
         let mirrors = mirrors(s.mirrors, (p.width as f64 / 2.0, p.height as f64 / 2.0));
         for m in &mirrors {
@@ -316,6 +322,40 @@ pub fn paint(
     }
     for end in shape_ends(first, path, s) {
         shape(p, tool, first, end, s);
+    }
+}
+
+/// The paint bucket (PNT-18): the pixel pressed, and all that touch it
+/// side by side in the same color, get `color`. Clear pixels are all one
+/// color, whatever is stored in them.
+fn fill(p: &mut Pixels, at: (f64, f64), color: [u8; 4]) {
+    let (x, y) = (at.0.floor(), at.1.floor());
+    if x < 0.0 || y < 0.0 || x >= p.width as f64 || y >= p.height as f64 {
+        return;
+    }
+    let seen = |px: [u8; 4]| if px[3] == 0 { [0; 4] } else { px };
+    let (x, y) = (x as usize, y as usize);
+    let old = seen(p.get(x, y));
+    if old == color {
+        return;
+    }
+    // Each pixel is colored as it is listed, so it is listed only once.
+    p.set(x, y, color);
+    let mut to_do = vec![(x, y)];
+    while let Some((x, y)) = to_do.pop() {
+        // One less than 0 wraps to a number past the edge.
+        let beside = [
+            (x.wrapping_sub(1), y),
+            (x + 1, y),
+            (x, y.wrapping_sub(1)),
+            (x, y + 1),
+        ];
+        for (x, y) in beside {
+            if x < p.width && y < p.height && seen(p.get(x, y)) == old {
+                p.set(x, y, color);
+                to_do.push((x, y));
+            }
+        }
     }
 }
 

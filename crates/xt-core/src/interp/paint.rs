@@ -86,6 +86,7 @@ impl Interpreter {
                     };
                     ([l, t, r - l, b - t], pixels)
                 }
+                None if tool == Tool::Bucket => return Ok(None),
                 // A new image as large as the card, as the stroke will make.
                 None => {
                     let [w, h] = self.stack_size(stack)?;
@@ -219,6 +220,9 @@ impl Interpreter {
         let at = (start.0.floor() as i64, start.1.floor() as i64);
         let (image, made) = match self.paintable_at(card, at) {
             Some(id) => (id, false),
+            // The bucket would fill the empty card, and its image would
+            // take every stroke after it (PNT-18).
+            None if fit && tool == Tool::Bucket => return Ok(false),
             None if fit => return self.paint_new_image(card, tool, path, seed),
             None => {
                 let Some(stack) = self.world.stack_of(card) else {
