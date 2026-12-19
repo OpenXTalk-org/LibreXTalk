@@ -1,0 +1,102 @@
+-- Images: export, import paint, prepare image, and resolve image (IMG-5 to
+-- IMG-8), as OpenXTalk has them (its dictionary, and OXT-Beyond 9.7.1
+-- observed 2026-12-19). The parser reads the statements and calls these.
+
+-- `export <image> to <container> as <format>`: may it be exported? If not,
+-- the container is left alone and the result says why, as in OpenXTalk.
+function xtCanExport pImage
+  if word 1 of pImage is "image" then return true for value
+  return "export: selected object is not an image" for error
+end xtCanExport
+
+-- The image's picture as a file of this format, at the size it is shown.
+function xtExportedImage pImage, pFormat
+  local tPicture, tFile
+  put the text of pImage into tPicture
+  if tPicture is empty then
+    if the svgXML of pImage is not empty then throw "export: an image's SVG can't be exported as a picture yet"
+    put the filename of pImage into tFile
+    if tFile is not empty then
+      put xtReadPicture(tFile) into tPicture
+      if the result is not empty then throw "export: can't read the image's file" && quote & tFile & quote
+    end if
+  end if
+  return xtPictureAs(tPicture, the width of pImage, the height of pImage, pFormat) for value
+end xtExportedImage
+
+-- `export ... to file`: a file that can't be written is an error.
+on xtExportToFile pImage, pFormat, pFile
+  local tPicture, tProblem
+  if not (word 1 of pImage is "image") then return "export: selected object is not an image"
+  put xtExportedImage(pImage, pFormat) into tPicture
+  put tPicture into url ("binfile:" & pFile)
+  put the result into tProblem
+  if tProblem is not empty then throw "export: can't write the file" && quote & pFile & quote && "(" & tProblem & ")"
+  return empty
+end xtExportToFile
+
+-- The selected image, for `export PNG to ...`.
+function xtSelectedImage
+  local tObject
+  repeat for each line tObject in the selectedObject
+    if word 1 of tObject is "image" then return the long id of tObject for value
+  end repeat
+  return empty
+end xtSelectedImage
+
+-- A picture file's bytes: a path, or a url.
+private function xtReadPicture pFile
+  if "://" is in pFile or pFile begins with "file:" or pFile begins with "binfile:" then
+    put url pFile into tPicture
+  else
+    put url ("binfile:" & pFile) into tPicture
+  end if
+  if the result is not empty then return the result for error
+  return tPicture for value
+end xtReadPicture
+
+-- `import paint from file`: a new image in the middle of the card, as
+-- large as the picture and named after the file. `it` is its long id.
+on xtImportPaint pFile
+  local tPicture, tInfo, tImage, tName
+  put xtReadPicture(pFile) into tPicture
+  if the result is not empty then throw "import: can't open file" && quote & pFile & quote
+  put xtPictureInfo(tPicture) into tInfo
+  if tInfo is empty then throw "import:" && quote & pFile & quote && "isn't a picture libreXTalk knows (PNG, GIF, JPEG, WebP, BMP, PBM, PGM, or PPM)"
+  -- No browser draws these, so they are kept as PNG.
+  if item 1 of tInfo is "paint" then put xtPictureAs(tPicture, item 2 of tInfo, item 3 of tInfo, "png") into tPicture
+  put pFile into tName
+  set the itemDelimiter to "/"
+  put the last item of tName into tName
+  set the itemDelimiter to ","
+  create image tName
+  put it into tImage
+  set the width of tImage to item 2 of tInfo
+  set the height of tImage to item 3 of tInfo
+  set the loc of tImage to the width of this card div 2, the height of this card div 2
+  set the text of tImage to tPicture
+  return tImage for value
+end xtImportPaint
+
+-- `prepare image`: the program that draws the card decodes pictures and
+-- keeps them, so there is nothing to do but to find the image. OpenXTalk
+-- gives an error for an image that isn't there (the parser's `long id`
+-- does), and the result for a file.
+on xtPrepareImage pImage
+  if word 1 of pImage is not "image" then throw "prepare: that object is not an image"
+  return empty
+end xtPrepareImage
+
+on xtPrepareImageFile pFile
+  if there is not a file pFile then return "invalid URL:" && pFile
+  return empty
+end xtPrepareImageFile
+
+-- `resolve image [id] x relative to <object>`: the long id of the image an
+-- icon or a pattern of that object would show, in `it`; empty if none.
+on xtResolveImage pImage, pById, pObject
+  local tFound
+  put xtFindImage(pObject, pImage, pById) into tFound
+  if tFound is not empty then put the long id of tFound into tFound
+  return tFound for value
+end xtResolveImage

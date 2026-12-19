@@ -1081,3 +1081,23 @@ put the defaultFolder`);
   ]);
   assert.ok(!disk.has("/xtVFS/plain.txt"), "the page's files stay in the page");
 });
+
+test("images are exported to the page's files and imported again", async () => {
+  // IMG-5, IMG-6: through the page's own file store, whose answers come
+  // later; a file that isn't there is an error.
+  const { h, ui } = await host({});
+  await h.run(`create image "Pic"
+set the rect of image "Pic" to 0,0,3,2
+set the imageData of image "Pic" to numToByte(0) & numToByte(200) & numToByte(30) & numToByte(7)
+export image "Pic" to file "pic.ppm"
+import paint from file "pic.ppm"
+put the short name of it && the width of it && the height of it && byteToNum(byte 2 of the imageData of it)
+export image "Pic" to tData as BMP
+put char 1 to 2 of tData && the length of tData
+try
+  import paint from file "none.png"
+catch tError
+  put tError
+end try`);
+  assert.deepEqual(ui.out, ["pic.ppm 3 2 200", "BM 78", 'import: can\'t open file "none.png"']);
+});
