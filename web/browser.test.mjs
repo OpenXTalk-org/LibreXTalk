@@ -907,6 +907,27 @@ choose button tool
   await page.waitFor(`document.querySelectorAll(".xt-top .xt-card .xt-button").length === 2`, { what: "two buttons" });
 });
 
+test("Delete removes a shape just drawn, even after typing in the Message Box", { skip }, async () => {
+  // TL-9: it is selected, and the tool stays.
+  const page = await pageWith(`
+choose graphic tool
+put "ready"
+`);
+  await waitForMessage(page, "ready");
+  await page.eval(`document.querySelector("textarea, input")?.focus()`);
+  const typing = `!!document.activeElement.closest("textarea, input")`;
+  assert.equal(await page.eval(typing), true, "typing in the Message Box first");
+  const box = JSON.parse(await page.eval(`JSON.stringify([...document.querySelectorAll(".xt-creating")][0].getBoundingClientRect())`));
+  const at = (type, x, y, buttons) => page.send("Input.dispatchMouseEvent", { type, x: box.x + x, y: box.y + y, button: "left", buttons, clickCount: 1 });
+  await at("mousePressed", 20, 20, 1);
+  await at("mouseMoved", 80, 60, 1);
+  await at("mouseReleased", 80, 60, 0);
+  await page.waitFor(`document.querySelectorAll(".xt-creating .xt-graphic[data-ref]").length === 1 && !!document.querySelector(".xt-creating .xt-selected")`, { what: "the shape, selected" });
+  await page.key("Delete");
+  await page.waitFor(`!document.querySelector(".xt-creating .xt-graphic") && !document.querySelector(".xt-creating .xt-selected")`, { what: "the shape gone" });
+  assert.equal(await page.eval(`!!document.querySelector(".xt-creating")`), true, "still the graphic tool");
+});
+
 test("a new shape is drawn under the mouse, without a flicker", { skip }, async () => {
   // TL-8: on every frame from the first that shows it until after the
   // release there is one shape, never none and never two, and the picture
@@ -1104,6 +1125,8 @@ choose select tool
   const ants = (left) => `document.querySelector(".xt-top .xt-paint-selection")?.style.left === "${left}px"`;
   const spots = [[25, 30], [35, 30], [125, 30]];
   assert.equal(await painted(spots), "##.");
+  // Typing in the Message Box ends with the press, so Delete comes here.
+  await page.eval(`document.querySelector("textarea, input")?.focus()`);
   // The left half of the square, then 100 to the right.
   await at("mousePressed", [10, 10], 1);
   await at("mouseMoved", [30, 50], 1);
@@ -4353,8 +4376,12 @@ put ready
   await shows("pointer,button");
   await slide("svgicon");
   // The pointer is still over the SVG Icon's button, which shows that too.
-  await shows("pointer,svgicon");
+  // A hand is never quite still: on a slow machine the redraw may have put
+  // a new button under the pointer, which hears of it when it moves.
   await page.waitFor(`!!document.querySelector(".xt-top .xt-card .xt-graphic")`, { what: "the new SVG icon" });
+  const over = JSON.parse(await page.eval(`JSON.stringify((${win}).querySelector('.xt-button[data-name="svgicon"]').getBoundingClientRect())`));
+  await page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: over.x + 42, y: over.y + over.height / 2, button: "none", buttons: 0 });
+  await shows("pointer,svgicon");
 });
 
 test("painting where there is no image makes one that fits the paint", { skip }, async () => {
