@@ -6611,8 +6611,13 @@ impl Interpreter {
             self.select_objects(Vec::new())?;
         }
         self.tool = full;
-        // Statements outside any object's script count as the card's.
+        // Statements outside any object's script count as the card's. Found
+        // first: the message below runs on top of the script's own frame.
         let me = self.frames.last().and_then(|f| f.me);
+        // The IDE shows the tool in use (TL-7).
+        if let Some(card) = self.world.current_card {
+            self.send_message(card, "xtToolChanged", true)?;
+        }
         match me.or(self.world.current_card) {
             Some(id) if !self.lock_messages => {
                 self.send_message_args(id, "newTool", vec![Value::from(name.to_string())], true)

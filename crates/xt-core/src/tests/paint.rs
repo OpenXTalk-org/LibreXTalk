@@ -424,3 +424,33 @@ fn no_preview_without_a_paint_tool() {
     let card = this_card(&mut interp, &mut host);
     assert_eq!(interp.paint_preview(&card, &[(1.0, 1.0)]).unwrap(), None);
 }
+
+#[test]
+fn a_press_beside_a_picture_paints_nothing() {
+    // PNT-17: the person's press outside every picture makes no new
+    // card-sized one over them; a card with none to paint in still gets one.
+    let (mut interp, mut host) = painter();
+    interp
+        .run_source(
+            "create image \"One\"\nset the rect of image \"One\" to 10,10,30,30\nchoose pencil tool",
+            &mut host,
+        )
+        .unwrap();
+    let card = "card id 2".to_string();
+    let beside = [(60.0, 60.0), (20.0, 20.0)];
+    assert!(interp.paint_preview(&card, &beside).unwrap().is_none());
+    assert!(!interp.paint_stroke(&card, &beside, &mut host).unwrap());
+    let inside = [(20.0, 20.0), (60.0, 60.0)];
+    assert!(interp.paint_stroke(&card, &inside, &mut host).unwrap());
+    interp
+        .run_source(
+            "put the number of images\nset the visible of image 1 to false",
+            &mut host,
+        )
+        .unwrap();
+    assert!(interp.paint_stroke(&card, &beside, &mut host).unwrap());
+    interp
+        .run_source("put the number of images", &mut host)
+        .unwrap();
+    assert_eq!(host.out, ["1", "2"]);
+}

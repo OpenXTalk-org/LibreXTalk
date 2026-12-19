@@ -166,6 +166,11 @@ function describePart(part, originLeft, originTop) {
       const style = String(props.style ?? "standard").toLowerCase();
       const showName = props.showname === undefined ? true : isTrue(props.showname);
       d.label = props.label || (showName ? d.name : "");
+      // BTN-16: where the label sits, once set; leftMargin makes room, as
+      // for a picture at the left.
+      const align = String(props.textalign ?? "").toLowerCase();
+      if (["left", "center", "right"].includes(align)) d.style.textAlign = align;
+      if (align === "left" && Number(props.leftmargin) > 0) d.style.paddingLeft = `${Number(props.leftmargin)}px`;
       if (style === "menu") {
         // A menu button (CLAUDE.md 5.24): its items come parsed from the engine.
         d.menu = menuItems(part.menu);
