@@ -175,6 +175,9 @@ The Tour's Painting card does the same by script: its oval is painted again from
   The page builds the object out of sight (`snapshotPart`), writes it with the page's styles as an SVG `foreignObject`, and draws that on a canvas: tried in Chrome, Firefox, and WebKit, 2026-12-19. WebKit draws the pictures inside late, so there it draws again until nothing changes.
   SNP-2: `import snapshot` puts it in a new image without a name; `it` is its long id.
   Not yet: snapshots of the screen, choosing the place with the mouse, players and browsers in a snapshot.
+  IMG-15 (2026-12-19): `the frameCount`, `the currentFrame`, `the repeatCount`, and `the palindromeFrames` of an image with an animated GIF (observed in OXT-Beyond 2026-12-19: any GIF's repeatCount is -1 until set, and a frame past either end is that end).
+  The page plays GIFs by itself; when a script changes how one plays, the engine writes the file again in that order (`gif_file::replay`), or gives a PNG of the frame it stands still at, and `the currentFrame` is worked out from the time (`Playing::at`), so it can differ a little from the screen.
+  Not yet: animated PNG and WebP, GIFs shown by `filename`, `constantMask`.
   What OXT-Beyond does when an image's colors are set has not been observed; its dictionary doesn't say.
   Not yet: masks and metadata.
   Built 2026-12-11 (maintainer, the same day: an SVG no longer matches pixels painted over it, so it goes when painting begins): the stroke paints on the pixels the SVG was drawn as (on the page, DRW-4 has drawn them), the svgXML is emptied, and `undo` brings both back; where the SVG hasn't been drawn as pixels yet (in the `xt` program, which has nothing to draw SVG with), painting warns and changes nothing, so no picture is lost.

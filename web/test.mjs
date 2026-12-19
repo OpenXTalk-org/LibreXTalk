@@ -1152,6 +1152,48 @@ end try`);
   ]);
 });
 
+// Red, green, and blue, 2 by 2, a fifth of a second each; made by hand.
+const MOVING_GIF = "R0lGODlhAgACAIEAAP8AAAD/AAAA/wAAACH5BAQUAAAALAAAAAACAAIAAAIEBEEQBQAh+QQEFAAAACwAAAAAAgACAAACBAzDMAUAIfkEBBQAAAAsAAAAAAIAAgAAAgQURVEFADs=";
+
+test("a GIF's frames: which one, how many, and how they repeat", async () => {
+  // IMG-15, as observed in OXT-Beyond 2026-12-19: any GIF goes on until a
+  // script says otherwise; a frame past either end is that end.
+  const { h, ui } = await host({});
+  await h.run(`create image "Car"
+set the rect of image "Car" to 0,0,2,2
+put the frameCount of image "Car" && the currentFrame of image "Car" && the repeatCount of image "Car"
+set the currentFrame of image "Car" to 5
+put the currentFrame of image "Car"
+set the text of image "Car" to base64Decode("${MOVING_GIF}")
+put the frameCount of image "Car" && the currentFrame of image "Car" && the repeatCount of image "Car" && the palindromeFrames of image "Car"
+set the repeatCount of image "Car" to 0
+repeat for each item f in "2,3,4,0,-1,2.6"
+  set the currentFrame of image "Car" to f
+  put the imageData of image "Car" into tData
+  put the currentFrame of image "Car" && byteToNum(byte 2 of tData) & "," & byteToNum(byte 3 of tData) & "," & byteToNum(byte 4 of tData)
+end repeat
+repeat for each item p in "currentFrame,frameCount"
+  try
+    do "set the" && p && "of image" && quote & "Car" & quote && "to" && quote & "abc" & quote
+  catch e
+    put e
+  end try
+end repeat`);
+  assert.deepEqual(ui.out, [
+    "0 1 0",
+    "1",
+    "3 1 -1 false",
+    "2 0,255,0",
+    "3 0,0,255",
+    "3 0,0,255",
+    "1 255,0,0",
+    "1 255,0,0",
+    "3 0,0,255",
+    'The currentFrame is a whole number, not "abc"',
+    "The frameCount can't be set: it is how many frames the picture has",
+  ]);
+});
+
 test("the colors of an image are its picture's table, and can be changed", async () => {
   // IMG-14: each line takes the place of the color with that number; a
   // photo has no table.

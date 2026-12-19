@@ -3346,7 +3346,7 @@ fn setting_an_unbuilt_standard_property_warns_once_and_still_sets_it() {
     let mut host = Capture::default();
     interp
         .run_source(
-            "create image \"Car\"\nset the currentFrame of image \"Car\" to 2\nset the currentFrame of image \"Car\" to 3\nput the currentFrame of image \"Car\"\nset the myOwnThing of image \"Car\" to 1",
+            "create image \"Car\"\nset the constantMask of image \"Car\" to 2\nset the constantMask of image \"Car\" to 3\nput the constantMask of image \"Car\"\nset the myOwnThing of image \"Car\" to 1",
             &mut host,
         )
         .unwrap();
@@ -3358,7 +3358,7 @@ fn setting_an_unbuilt_standard_property_warns_once_and_still_sets_it() {
         .collect();
     assert_eq!(about.len(), 1, "{:?}", host.warnings);
     assert!(
-        about[0].to_lowercase().contains("currentframe"),
+        about[0].to_lowercase().contains("constantmask"),
         "{}",
         about[0]
     );
