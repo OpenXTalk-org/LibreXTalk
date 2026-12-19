@@ -240,7 +240,6 @@ invisible
 itemdel
 itemdelimiter
 joinstyle
-jpegquality
 keyboardtype
 kind
 labelwidth

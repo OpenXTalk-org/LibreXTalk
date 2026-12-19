@@ -59,7 +59,10 @@ pub fn size(bytes: &[u8]) -> Option<(usize, usize)> {
                 match *bytes.get(at + 1)? {
                     // C4, C8, and CC are tables, not frames.
                     0xC0..=0xC3 | 0xC5..=0xC7 | 0xC9..=0xCB | 0xCD..=0xCF => {
-                        return Some((be16(at + 7)?, be16(at + 5)?));
+                        let (w, h) = (be16(at + 7)?, be16(at + 5)?);
+                        // 5 to 8 lie on their side (as browsers show them).
+                        let on_side = crate::jpeg::orientation(bytes) >= 5;
+                        return Some(if on_side { (h, w) } else { (w, h) });
                     }
                     0x01 | 0xD0..=0xD8 => at += 2,
                     _ => at += 2 + be16(at + 2)?,

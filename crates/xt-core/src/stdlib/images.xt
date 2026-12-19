@@ -10,7 +10,9 @@ function xtCanExport pImage
 end xtCanExport
 
 -- The image's picture as a file of this format, at the size it is shown.
-function xtExportedImage pImage, pFormat
+-- pPalette is standard, optimized, count, or list, with the number of
+-- colors or the list in pColors (IMG-12).
+function xtExportedImage pImage, pFormat, pPalette, pColors
   local tPicture, tFile
   put the text of pImage into tPicture
   if tPicture is empty then
@@ -21,14 +23,14 @@ function xtExportedImage pImage, pFormat
       if the result is not empty then throw "export: can't read the image's file" && quote & tFile & quote
     end if
   end if
-  return xtPictureAs(tPicture, the width of pImage, the height of pImage, pFormat) for value
+  return xtPictureAs(tPicture, the width of pImage, the height of pImage, pFormat, the JPEGQuality, pPalette, pColors) for value
 end xtExportedImage
 
 -- `export ... to file`: a file that can't be written is an error.
-on xtExportToFile pImage, pFormat, pFile
+on xtExportToFile pImage, pFile, pFormat, pPalette, pColors
   local tPicture, tProblem
   if not (word 1 of pImage is "image") then return "export: selected object is not an image"
-  put xtExportedImage(pImage, pFormat) into tPicture
+  put xtExportedImage(pImage, pFormat, pPalette, pColors) into tPicture
   put tPicture into url ("binfile:" & pFile)
   put the result into tProblem
   if tProblem is not empty then throw "export: can't write the file" && quote & pFile & quote && "(" & tProblem & ")"

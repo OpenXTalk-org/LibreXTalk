@@ -165,6 +165,16 @@ allow = [
     # Compression (xt-compress): miniz_oxide is MIT OR Zlib OR Apache-2.0,
     # adler2 (its checksum) 0BSD OR MIT OR Apache-2.0.
     "adler2@2.0.1",
+    # Pictures (xt-image): byteorder-lite is Unlicense OR MIT; gif, weezl,
+    # image-webp, and quick-error MIT OR Apache-2.0; zune-core and zune-jpeg
+    # MIT OR Apache-2.0 OR Zlib.
+    "byteorder-lite@0.1.0",
+    "gif@0.14.2",
+    "image-webp@0.2.5",
+    "quick-error@2.0.1",
+    "weezl@0.1.12",
+    "zune-core@0.5.5",
+    "zune-jpeg@0.5.17",
     "bitflags@2.13.2",
     "cfg-if@1.0.5",
     "cfg_aliases@0.2.2",

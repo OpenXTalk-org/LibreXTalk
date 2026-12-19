@@ -179,7 +179,9 @@ Found by trying each word in `xt`; each is to be checked against the HyperCard r
 | `the mode` as a number | MC, LC 1.0, OXT | 0 closed to 13 drawer | built (0 to 9) | WIN-2 |
 | `controlAtLoc`, `controlAtScreenLoc` | LC 6.0, OXT | The control at a point | built | WIN-39 |
 | `globalLoc`, `localLoc` | MC, LC, OXT | Window points to screen points and back | built | WIN-39 |
-| `export <image> to file\|<container> as <format>` | MC 1.0, LC, OXT | An image as a picture file | partial (PNG, BMP, paint; no JPEG or GIF yet) | IMG-5 |
+| `export <image> to file\|<container> as <format>` | MC 1.0, LC, OXT | An image as a picture file | built (PNG, JPEG, GIF, BMP, paint; no masks or metadata yet) | IMG-5 |
+| `export ... with standard\|optimized\|<n> color palette`, `with palette <colors>` | LC 4.5, OXT | Fewer colors | built (no dithering) | IMG-12 |
+| `the JPEGQuality` | MC, LC, OXT | Of JPEG files made | built | IMG-5 |
 | `import paint from file` | MC 1.0, LC, OXT | A new image from a picture file | built (no mask file) | IMG-6 |
 | `prepare image [file]` | LC 6.0, OXT | Decodes a picture early | built (checks only; the page decodes) | IMG-7 |
 | `resolve image [id] ... relative to` | LC 6.5, OXT | The image an icon id means | built | IMG-8 |
