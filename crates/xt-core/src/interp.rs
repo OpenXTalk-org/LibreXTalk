@@ -5783,6 +5783,29 @@ impl Interpreter {
                     self.push(found.unwrap_or_default());
                     return Ok(());
                 }
+                // For `flip` and `rotate` (IMG-10, IMG-11).
+                if wants_value
+                    && name.eq_ignore_ascii_case("xtTurnPixels")
+                    && self.frames.last().is_some_and(|f| f.handler.trusted)
+                {
+                    let text = |i: usize| args.get(i).map(|v| v.text().to_string());
+                    let image = self.world.lookup_ref(&text(0).unwrap_or_default())?;
+                    let how = text(1).unwrap_or_default();
+                    match how.as_str() {
+                        "horizontal" | "vertical" => self.flip_image(image, how == "horizontal")?,
+                        _ => {
+                            let degrees = how.trim().parse::<f64>().ok();
+                            let degrees = degrees.filter(|d| d.is_finite()).ok_or_else(|| {
+                                XtError::new(format!(
+                                    "rotate: \"{how}\" is not a number of degrees"
+                                ))
+                            })?;
+                            self.rotate_image(image, degrees)?;
+                        }
+                    }
+                    self.push(String::new());
+                    return Ok(());
+                }
                 // For `crop` (IMG-9), which the library's handler reads.
                 if wants_value
                     && name.eq_ignore_ascii_case("xtCropPixels")

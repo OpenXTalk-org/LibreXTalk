@@ -79,6 +79,55 @@ impl Pixels {
         }
         out
     }
+
+    /// Mirrored side to side, or top to bottom (IMG-10).
+    pub fn flipped(&self, side_to_side: bool) -> Pixels {
+        let mut out = Pixels::new(self.width, self.height);
+        for y in 0..self.height {
+            for x in 0..self.width {
+                let from = if side_to_side {
+                    (self.width - 1 - x, y)
+                } else {
+                    (x, self.height - 1 - y)
+                };
+                out.set(x, y, self.get(from.0, from.1));
+            }
+        }
+        out
+    }
+
+    /// The width and height that hold these pixels turned by an angle.
+    pub fn turned_size(&self, degrees: f64) -> (usize, usize) {
+        let (sin, cos) = degrees.to_radians().sin_cos();
+        let (w, h) = (self.width as f64, self.height as f64);
+        let side = |n: f64| n.round().max(1.0) as usize;
+        (
+            side((w * cos).abs() + (h * sin).abs()),
+            side((w * sin).abs() + (h * cos).abs()),
+        )
+    }
+
+    /// Turned counterclockwise about the center, in a picture of this size
+    /// (IMG-11). Each new pixel takes the old one it lands on, so right
+    /// angles lose nothing; what comes from outside the picture is clear.
+    pub fn turned(&self, degrees: f64, (width, height): (usize, usize)) -> Pixels {
+        let (sin, cos) = degrees.to_radians().sin_cos();
+        let half = |n: usize| n as f64 / 2.0;
+        let mut out = Pixels::new(width, height);
+        for y in 0..height {
+            for x in 0..width {
+                // From the center of the new pixel, turned back.
+                let dx = x as f64 + 0.5 - half(width);
+                let dy = y as f64 + 0.5 - half(height);
+                let sx = (dx * cos - dy * sin + half(self.width)).floor();
+                let sy = (dx * sin + dy * cos + half(self.height)).floor();
+                if sx >= 0.0 && sy >= 0.0 && sx < self.width as f64 && sy < self.height as f64 {
+                    out.set(x, y, self.get(sx as usize, sy as usize));
+                }
+            }
+        }
+        out
+    }
 }
 
 /// Reads and writes picture files. `xt-image` gives one; an engine without

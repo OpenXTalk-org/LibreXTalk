@@ -150,7 +150,9 @@ end try"
 fn image_data_alpha_data_and_mask_data() {
     // IMG-3, as OpenXTalk gives them (observed in OXT-Beyond, 2026-12-11):
     // a new image is transparent; the imageData is a zero byte and then
-    // red, green, and blue; setting it keeps the alpha.
+    // red, green, and blue. Setting it makes an image with no picture yet
+    // solid, past the end of short data too, and keeps the alpha of one
+    // that has a picture (2026-12-19).
     let host = paint(
         "create image \"I\"
 set the rect of image \"I\" to 0,0,2,1
@@ -161,9 +163,15 @@ put byteToNum(byte 2 of the imageData of image \"I\") && byteToNum(byte 1 of the
 set the alphaData of image \"I\" to numToByte(255) & numToByte(128)
 put byteToNum(byte 2 of the alphaData of image \"I\") && byteToNum(byte 2 of the maskData of image \"I\")
 set the maskData of image \"I\" to numToByte(0) & numToByte(1)
-put byteToNum(byte 1 of the alphaData of image \"I\") && byteToNum(byte 2 of the alphaData of image \"I\")",
+put byteToNum(byte 1 of the alphaData of image \"I\") && byteToNum(byte 2 of the alphaData of image \"I\")
+set the imageData of image \"I\" to tData
+put byteToNum(byte 1 of the alphaData of image \"I\")
+create image \"Short\"
+set the rect of image \"Short\" to 0,0,2,1
+set the imageData of image \"Short\" to byte 1 to 4 of tData
+put byteToNum(byte 2 of the alphaData of image \"Short\")",
     );
-    assert_eq!(host.out, ["8 0", "255 0", "128 255", "0 255"]);
+    assert_eq!(host.out, ["8 0", "255 255", "128 255", "0 255", "0", "255"]);
     // WRN-2: they are built, so setting them warns of nothing.
     assert_eq!(host.warnings, Vec::<String>::new());
 }
@@ -606,6 +614,94 @@ put tShow && tPainted && byteToNum(the last byte of tA)";
             "44,47,54,52 8 255",
             "50,50,54,52 8 255",
             "44,47,54,52 8 255"
+        ]
+    );
+}
+
+#[test]
+fn flip_and_rotate_turn_an_images_pixels() {
+    // IMG-10, IMG-11: the numbers OXT-Beyond 9.7.1 gives (2026-12-19).
+    // Positive degrees turn counterclockwise; a locked image keeps its rect.
+    let host = paint(
+        "repeat with i = 1 to 8
+  put numToByte(0) & numToByte(i * 20) & numToByte(0) & numToByte(0) after tD
+end repeat
+create image \"A\"
+set the rect of image \"A\" to 50,50,54,52
+set the imageData of image \"A\" to tD
+flip image \"A\" horizontal
+put byteToNum(byte 2 of the imageData of image \"A\") & the result
+flip image \"A\" vertical
+put byteToNum(byte 2 of the imageData of image \"A\")
+set the imageData of image \"A\" to tD
+rotate image \"A\" by 90
+put the rect of image \"A\" && byteToNum(byte 2 of the imageData of image \"A\") & the result
+rotate image \"A\" by -90
+put the rect of image \"A\" && (the imageData of image \"A\" is tD)
+set the lockLoc of image \"A\" to true
+rotate image \"A\" by 90
+put the rect of image \"A\" && byteToNum(byte 1 of the alphaData of image \"A\")
+choose pointer tool
+select image \"A\"
+set the imageData of image \"A\" to tD
+flip vertical
+put byteToNum(byte 2 of the imageData of image \"A\")
+rotate by 180
+put byteToNum(byte 2 of the imageData of image \"A\")",
+    );
+    assert_eq!(
+        host.out,
+        [
+            "80",
+            "160",
+            "51,49,53,53 80",
+            "50,50,54,52 true",
+            "50,50,54,52 0",
+            "100",
+            "80"
+        ]
+    );
+}
+
+#[test]
+fn flip_and_rotate_say_what_they_cannot_do() {
+    // IMG-10, IMG-11; handlers with their names still work.
+    let host = paint(
+        "on flip pX
+  put \"my flip\" && pX
+end flip
+on rotate pX
+  put \"my rotate\" && pX
+end rotate
+create button \"B\"
+create image \"I\"
+try
+  flip button \"B\" vertical
+catch e
+  put e
+end try
+try
+  rotate image \"I\" by \"x\"
+catch e
+  put e
+end try
+select empty
+try
+  rotate by 90
+catch e
+  put e
+end try
+flip 1
+rotate 2",
+    );
+    assert_eq!(
+        host.out,
+        [
+            "flip: that object is not an image",
+            "rotate: \"x\" is not a number of degrees",
+            "rotate: no image is selected",
+            "my flip 1",
+            "my rotate 2"
         ]
     );
 }
