@@ -244,6 +244,8 @@ label.xt-button { display: flex; align-items: center; gap: 4px; }
    and macOS mark it. The engine's colors are inline (THM-5), so this needs
    !important; a button that sets its own backColor isn't given this. */
 .xt-button.xt-default-fill:not(.xt-hilite) { background: var(--accent) !important; color: var(--accent-text) !important; border-color: var(--accent) !important; }
+/* Menu buttons are rectangles (BTN-15, maintainer 2026-12-19). */
+.xt-button:is(.xt-menumode-option, .xt-menumode-popup, .xt-menumode-combobox, .xt-menumode-cascade) { border-radius: 0; }
 /* A pulldown menu button on a card looks like a menubar's title (MNU-21):
    flat and rectangular, highlighted under the pointer, so a row of
    them reads as a desktop menubar. */
@@ -314,8 +316,10 @@ dialog .actions.stacked.default-last { flex-direction: column-reverse; }
 /* A script in colors (IDE-8): the field's own text is see-through, and a
    layer over it draws the same text in colors. */
 .xt-field.xt-script { caret-color: currentColor; -webkit-text-fill-color: transparent; }
-/* Thinner than elsewhere, so every color can still be read on it. */
-.xt-field.xt-script::selection { -webkit-text-fill-color: transparent; background: color-mix(in srgb, var(--xt-selection, Highlight) 40%, transparent); }
+/* Thinner than elsewhere, so every color can still be read on it. Firefox
+   draws selected text in `color`, whatever the fill color: without it the
+   text showed twice, under its colors. */
+.xt-field.xt-script::selection { color: transparent; -webkit-text-fill-color: transparent; background: color-mix(in srgb, var(--xt-selection, Highlight) 40%, transparent); }
 .xt-script-layer { position: absolute; overflow: hidden; pointer-events: none; user-select: none; }
 .xt-script-layer > div { box-sizing: border-box; min-width: 100%; transform-origin: 0 0; }
 /* A stack shown as a menu (MNU-28): no frame but a thin edge and a shadow,

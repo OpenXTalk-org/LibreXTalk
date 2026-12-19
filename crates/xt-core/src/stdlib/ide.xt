@@ -1707,6 +1707,16 @@ on xtSendToBack pObjects
   end repeat
 end xtSendToBack
 
+-- ----- the tool in use (TL-7) -----------------------------------------------
+-- The engine sends xtToolChanged when the tool changes, from a menu, a
+-- palette, or a script; the Tools palette shows it.
+
+on xtToolChanged
+  if "Tools" is among the lines of the openStacks and there is a button "pointer" of stack "Tools" then
+    send "toolsSync" to card 1 of stack "Tools"
+  end if
+end xtToolChanged
+
 -- ----- the font and size of scripts (IDE-7) -----------------------------------
 -- HyperCard's global `the scriptTextFont` and `the scriptTextSize` decide
 -- how scripts look wherever they are edited; a stack's own, when not
