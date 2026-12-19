@@ -1114,14 +1114,14 @@ drag from 15,15 to 250,250"
         "{handlers}choose pointer tool
 drag from 15,15 to 25,35
 put the rect of button \"A\"
-choose select tool
+choose lasso tool
 drag from 130,111 to 136,143
 put \"done\""
     ));
     assert_eq!(host.out, vec!["20,30,70,60", "done"]);
     assert_eq!(
         host.warnings,
-        vec!["|21|Painting with the select tool isn't built yet, so dragging with it does nothing"]
+        vec!["|21|Painting with the lasso tool isn't built yet, so dragging with it does nothing"]
     );
     // A handler named `click` still works, and a bad point says why.
     assert_eq!(

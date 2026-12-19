@@ -1318,6 +1318,8 @@ pub struct Interpreter {
     replayed: std::cell::RefCell<HashMap<ObjId, (u64, Option<String>)>>,
     /// The stroke the page is showing while the mouse is down (PNT-15).
     paint_preview: Option<paint::PaintPreview>,
+    /// What the select tool chose (PNT-21).
+    selected_paint: Option<paint::PaintSelection>,
     /// Messages sent `in` some time, not yet due (TMR-1).
     timers: Vec<Timer>,
     next_timer: u64,
@@ -1552,6 +1554,7 @@ impl Interpreter {
             playing_since: HashMap::new(),
             replayed: Default::default(),
             paint_preview: None,
+            selected_paint: None,
             timers: Vec::new(),
             next_timer: 1,
             globals: HashMap::new(),
@@ -5885,8 +5888,14 @@ impl Interpreter {
                     && self.frames.last().is_some_and(|f| f.handler.trusted)
                 {
                     let text = |i: usize| args.get(i).map(|v| v.text().to_string());
-                    let image = self.world.lookup_ref(&text(0).unwrap_or_default())?;
                     let how = text(1).unwrap_or_default();
+                    // No image: what the select tool chose (PNT-21).
+                    if text(0).is_none_or(|t| t.is_empty()) {
+                        let turned = self.turn_selection(&how)?;
+                        self.push(bool_text(turned));
+                        return Ok(());
+                    }
+                    let image = self.world.lookup_ref(&text(0).unwrap_or_default())?;
                     match how.as_str() {
                         "horizontal" | "vertical" => self.flip_image(image, how == "horizontal")?,
                         _ => {
@@ -8418,6 +8427,14 @@ impl Interpreter {
             "mousedoubleup" if self.find_handler(target, message, None).is_none() => "mouseUp",
             _ => message,
         };
+        // PNT-21: while the select tool has chosen something.
+        if matches!(
+            message.to_lowercase().as_str(),
+            "backspacekey" | "deletekey"
+        ) && self.clear_selection(target)?
+        {
+            return Ok(());
+        }
         let held_back = self.edit_holds_back(target, message);
         let found = !held_back && self.find_handler(target, message, None).is_some();
         // `the mouseClick` counts clicks after the event's own (EVT-4).
@@ -10193,6 +10210,9 @@ impl Interpreter {
             // The mouse paints here (PNT-8).
             if self.is_painting(stack) {
                 window.set("painting", Value::from(self.tool.clone()));
+                if let Some(rect) = self.selection_rect(stack) {
+                    window.set("paintSelection", Value::from(rect));
+                }
             }
             // The kind an object tool draws (TL-3).
             if self.is_creating(stack) {

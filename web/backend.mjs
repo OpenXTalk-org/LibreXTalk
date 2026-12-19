@@ -1532,7 +1532,10 @@ function paintWithMouse(cardEl, ref, tool, events) {
       svg.append(mark);
       cardEl.append(svg);
       const show = () => {
-        const shown = freehand ? points : [points[0], points.at(-1)];
+        const [a, b] = [points[0], points.at(-1)];
+        // The select tool's box (PNT-21) is from point to point.
+        const box = [a, [b[0], a[1]], b, [a[0], b[1]], a];
+        const shown = freehand ? points : tool === "select tool" ? box : [a, b];
         mark.setAttribute("points", shown.map(([x, y]) => `${x + 0.5},${y + 0.5}`).join(" "));
       };
       const path = () => points.map((p) => p.join(",")).join(" ");
@@ -1540,6 +1543,7 @@ function paintWithMouse(cardEl, ref, tool, events) {
       // where the new image the stroke makes will be.
       let canvas = null;
       let image = null;
+      const chosen = cardEl.querySelector(".xt-paint-selection");
       let waiting = false;
       let ended = false;
       const paintFrame = () => {
@@ -1565,6 +1569,7 @@ function paintWithMouse(cardEl, ref, tool, events) {
             cardEl.append(canvas);
           }
           svg.style.display = "none";
+          if (chosen) chosen.style.visibility = "hidden";
         }
         const [x, y, w, h] = frame.changed;
         if (w > 0 && h > 0) canvas.getContext("2d").putImageData(new ImageData(frame.rgba, w, h), x, y);
@@ -1590,6 +1595,7 @@ function paintWithMouse(cardEl, ref, tool, events) {
         svg.remove();
         canvas?.remove();
         if (image) image.style.visibility = "";
+        if (chosen) chosen.style.visibility = "";
       };
       const end = async (up) => {
         ended = true;
@@ -1813,6 +1819,7 @@ export function describeWindows(view) {
         ...(isTrue(w.editing) ? { editing: true } : {}),
         ...(w.creating ? { creating: w.creating } : {}),
         ...(w.painting ? { painting: w.painting } : {}),
+        ...(w.paintSelection ? { paintSelection: w.paintSelection } : {}),
         content,
         scale,
         titleHeight: title,
@@ -3796,6 +3803,15 @@ function buildWindow(doc, w, events, screenSize) {
   frame.append(bar);
   if (w.menubar.length) frame.append(buildMenubar(doc, w, events));
   const card = buildCard(doc, w.card, w.parts, events, w.editing, w.creating, w.painting);
+  // What the select tool chose (PNT-21).
+  if (w.paintSelection) {
+    const box = parseRect(w.paintSelection);
+    const ants = doc.createElement("div");
+    ants.className = "xt-selected xt-paint-selection";
+    ants.setAttribute("aria-hidden", "true");
+    Object.assign(ants.style, { left: `${box.left}px`, top: `${box.top}px`, width: `${box.width}px`, height: `${box.height}px` });
+    card.append(ants);
+  }
   frame.append(w.card.viewport ? surfaceFor(doc, card, w.card) : card);
   if (w.resizable) frame.append(...resizeEdges(doc, frame, card, w, events));
   return frame;

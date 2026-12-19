@@ -864,3 +864,62 @@ dots";
         ]
     );
 }
+
+#[test]
+fn the_select_tool_moves_flips_and_rotates_pixels() {
+    // PNT-21: a red dot at 1,1 is chosen with what is around it, moved over
+    // a blue one and on again, which leaves the blue one as it was.
+    let host = paint(
+        "on dots
+  local tA, tD, tShow
+  put the alphaData of image \"Pic\" into tA
+  put the imageData of image \"Pic\" into tD
+  repeat with i = 1 to 32
+    if byteToNum(byte i of tA) is 0 then
+      put \".\" after tShow
+    else if byteToNum(byte i * 4 - 2 of tD) is 255 then
+      put \"R\" after tShow
+    else
+      put \"B\" after tShow
+    end if
+    if i mod 8 is 0 then put \"/\" after tShow
+  end repeat
+  put tShow
+end dots
+create image \"Pic\"
+set the rect of image \"Pic\" to 10,10,18,14
+choose pencil tool
+set the penColor to \"255,0,0\"
+drag from 11,11 to 11,11
+set the penColor to \"0,0,255\"
+drag from 15,11 to 15,11
+choose select tool
+drag from 10,10 to 12,12
+drag from 10,10 to 14,10
+dots
+drag from 14,10 to 16,10
+dots
+flip horizontal
+dots
+rotate by 90
+dots
+undo
+dots
+try
+  flip vertical
+catch e
+  put e
+end try",
+    );
+    assert_eq!(
+        host.out,
+        [
+            "......../.....R../......../......../",
+            "......../.....B.R/......../......../",
+            "......../.....BR./......../......../",
+            "......../.....B.R/......../......../",
+            "......../.....BR./......../......../",
+            "flip: no image is selected"
+        ]
+    );
+}

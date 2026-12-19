@@ -69,6 +69,17 @@ impl Interpreter {
         if !self.is_painting(stack) {
             return Ok(None);
         }
+        // The select tool shows what it moves (PNT-21); while it chooses,
+        // the page draws the box by itself.
+        let moving = tool == Tool::Select;
+        let chosen = self
+            .paint_selection()
+            .filter(|_| moving && self.in_selection(card_id, start));
+        if moving && chosen.is_none() {
+            return Ok(None);
+        }
+        let moved = chosen.map(|s| s.with_piece_at(s.moved(path)));
+        let chosen = chosen.map(|s| s.image);
         // A new stroke: a press somewhere else, or on another card.
         let fresh = self
             .paint_preview
@@ -76,7 +87,7 @@ impl Interpreter {
             .is_none_or(|p| p.card != card_id || p.start != start);
         if fresh {
             let at = (start.0.floor() as i64, start.1.floor() as i64);
-            let image = self.paintable_at(card_id, at);
+            let image = chosen.or_else(|| self.paintable_at(card_id, at));
             let (rect, base) = match image {
                 Some(id) => {
                     let [l, t, r, b] = self.rect_of(id).unwrap_or_default();
@@ -120,9 +131,15 @@ impl Interpreter {
         };
         let [left, top, _, _] = p.rect;
         let local: Vec<(f64, f64)> = path.iter().map(|&(x, y)| (x - left, y - top)).collect();
-        let mut pixels = p.base.clone();
-        let mut random = xorshift(p.seed);
-        crate::paint::paint(&mut pixels, tool, &local, &settings, &mut random);
+        let pixels = match moved {
+            Some(moved) => moved,
+            None => {
+                let mut pixels = p.base.clone();
+                let mut random = xorshift(p.seed);
+                crate::paint::paint(&mut pixels, tool, &local, &settings, &mut random);
+                pixels
+            }
+        };
         // Only what changed since the last frame crosses to the page; on
         // the first, the whole picture, so the page has all of it.
         let changed = if fresh {
@@ -217,6 +234,9 @@ impl Interpreter {
             );
             return Ok(false);
         }
+        if tool == Tool::Select {
+            return self.select_paint(card, path, host);
+        }
         let at = (start.0.floor() as i64, start.1.floor() as i64);
         let (image, made) = match self.paintable_at(card, at) {
             Some(id) => (id, false),
@@ -261,6 +281,167 @@ impl Interpreter {
         } else {
             self.record(Step::Painted(image, before, after));
         }
+        Ok(true)
+    }
+
+    /// What the select tool chose (PNT-21), while it still holds: the tool
+    /// is the same, and nothing else changed the image's picture or size.
+    fn paint_selection(&self) -> Option<&PaintSelection> {
+        let s = self.selected_paint.as_ref()?;
+        let bytes = |v: &Option<Value>| v.as_ref().map(|v| v.bytes().into_owned());
+        let [l, t, r, b] = self.rect_of(s.image)?;
+        let same = self.paint_tool() == Some(Tool::Select)
+            && ((r - l) as usize, (b - t) as usize) == (s.base.width, s.base.height)
+            && bytes(&self.picture_of(s.image).0) == bytes(&s.picture);
+        same.then_some(s)
+    }
+
+    /// Its box on the card: left, top, right, bottom.
+    fn selection_box(&self) -> Option<[f64; 4]> {
+        let s = self.paint_selection()?;
+        let [left, top, _, _] = self.rect_of(s.image)?;
+        let (x, y) = (left + s.at.0 as f64, top + s.at.1 as f64);
+        Some([x, y, x + s.piece.width as f64, y + s.piece.height as f64])
+    }
+
+    /// The same, as the view gives it for a stack's window.
+    pub(super) fn selection_rect(&self, stack: ObjId) -> Option<String> {
+        let image = self.paint_selection()?.image;
+        if self.world.stack_of(image) != Some(stack) {
+            return None;
+        }
+        self.selection_box()
+            .map(|[l, t, r, b]| format!("{l},{t},{r},{b}"))
+    }
+
+    fn in_selection(&self, card: ObjId, (x, y): (f64, f64)) -> bool {
+        let here = |s: &PaintSelection| self.world.stack_of(s.image) == self.world.stack_of(card);
+        self.paint_selection().is_some_and(here)
+            && self
+                .selection_box()
+                .is_some_and(|[l, t, r, b]| x >= l && x < r && y >= t && y < b)
+    }
+
+    /// A drag with the select tool (PNT-21): from inside what is chosen it
+    /// moves it, and from anywhere else it chooses a box of the image there.
+    /// A press alone, or one where there is no image, chooses nothing.
+    fn select_paint(
+        &mut self,
+        card: ObjId,
+        path: &[(f64, f64)],
+        host: &mut dyn Host,
+    ) -> Result<bool, XtError> {
+        let (Some(&start), Some(&end)) = (path.first(), path.last()) else {
+            return Ok(false);
+        };
+        if self.in_selection(card, start) {
+            let at = self.paint_selection().map(|s| s.moved(path));
+            return self.change_selection(|s| {
+                let Some(at) = at.filter(|at| *at != s.at) else {
+                    return false;
+                };
+                s.at = at;
+                true
+            });
+        }
+        self.selected_paint = None;
+        let at = (start.0.floor() as i64, start.1.floor() as i64);
+        let Some(image) = self.paintable_at(card, at) else {
+            return Ok(false);
+        };
+        let pixels = match self.image_pixels(image) {
+            Ok(p) => p,
+            Err(e) => {
+                self.warn(e.to_string(), host);
+                return Ok(false);
+            }
+        };
+        let [left, top, _, _] = self.rect_of(image).unwrap_or_default();
+        // From one mouse place to the other, as far as the image goes.
+        let side = |a: f64, b: f64, from: f64, most: usize| {
+            let place = |v: f64| (v - from).round().clamp(0.0, most as f64) as usize;
+            (place(a.min(b)), place(a.max(b)))
+        };
+        let (x1, x2) = side(start.0, end.0, left, pixels.width);
+        let (y1, y2) = side(start.1, end.1, top, pixels.height);
+        if x1 == x2 || y1 == y2 {
+            return Ok(false);
+        }
+        let mut base = pixels;
+        let mut piece = Pixels::new(x2 - x1, y2 - y1);
+        for y in y1..y2 {
+            for x in x1..x2 {
+                piece.set(x - x1, y - y1, base.get(x, y));
+                base.set(x, y, [0; 4]);
+            }
+        }
+        self.selected_paint = Some(PaintSelection {
+            image,
+            picture: self.picture_of(image).0,
+            base,
+            piece,
+            at: (x1 as i64, y1 as i64),
+        });
+        Ok(true)
+    }
+
+    /// Change the chosen piece, and keep the image with it so; `undo` takes
+    /// it back. `change` says whether there is anything to keep.
+    fn change_selection(
+        &mut self,
+        change: impl FnOnce(&mut PaintSelection) -> bool,
+    ) -> Result<bool, XtError> {
+        if self.paint_selection().is_none() {
+            return Ok(false);
+        }
+        let Some(mut s) = self.selected_paint.take() else {
+            return Ok(false);
+        };
+        let changed = change(&mut s);
+        if changed {
+            let before = self.picture_of(s.image);
+            self.store_pixels(s.image, &s.with_piece_at(s.at));
+            let after = self.picture_of(s.image);
+            s.picture = after.0.clone();
+            self.record(Step::Painted(s.image, before, after));
+        }
+        self.selected_paint = Some(s);
+        Ok(changed)
+    }
+
+    /// `flip` and `rotate` with no image named turn what the select tool
+    /// chose, about its center. Gives whether there was anything.
+    pub(super) fn turn_selection(&mut self, how: &str) -> Result<bool, XtError> {
+        let degrees = how.trim().parse::<f64>().ok().filter(|d| d.is_finite());
+        self.change_selection(|s| {
+            let old = &s.piece;
+            let new = match (how, degrees) {
+                ("horizontal" | "vertical", _) => old.flipped(how == "horizontal"),
+                (_, Some(degrees)) => old.turned(degrees, old.turned_size(degrees)),
+                _ => return false,
+            };
+            let shift = |old: usize, new: usize| (old as i64 - new as i64).div_euclid(2);
+            s.at.0 += shift(old.width, new.width);
+            s.at.1 += shift(old.height, new.height);
+            s.piece = new;
+            true
+        })
+    }
+
+    /// The Delete key clears what the select tool chose (PNT-21). Gives
+    /// whether there was anything.
+    pub(super) fn clear_selection(&mut self, card: ObjId) -> Result<bool, XtError> {
+        let Some(stack) = self.world.stack_of(card) else {
+            return Ok(false);
+        };
+        if !self.is_painting(stack) || self.selection_rect(stack).is_none() {
+            return Ok(false);
+        }
+        self.change_selection(|s| {
+            s.piece = Pixels::new(s.piece.width, s.piece.height);
+            true
+        })?;
+        self.selected_paint = None;
         Ok(true)
     }
 
@@ -801,6 +982,47 @@ pub(crate) struct PaintPreview {
     last: Pixels,
     /// The spray's random numbers, the same on release as on the screen.
     seed: u64,
+}
+
+/// What the select tool chose (PNT-21): a piece of an image, kept apart from
+/// the rest, so that it can be moved again without taking what it was put
+/// on with it.
+pub(crate) struct PaintSelection {
+    image: ObjId,
+    /// The image's picture with the piece in place. When the image has
+    /// another, something else changed it, and this no longer holds.
+    picture: Option<Value>,
+    /// The image without the piece.
+    base: Pixels,
+    piece: Pixels,
+    /// Where the piece's top left corner is in the image.
+    at: (i64, i64),
+}
+
+impl PaintSelection {
+    /// Where the piece goes when the mouse takes this path from inside it.
+    fn moved(&self, path: &[(f64, f64)]) -> (i64, i64) {
+        let (Some(a), Some(b)) = (path.first(), path.last()) else {
+            return self.at;
+        };
+        let by = |a: f64, b: f64| (b - a).round() as i64;
+        (self.at.0 + by(a.0, b.0), self.at.1 + by(a.1, b.1))
+    }
+
+    /// The image with the piece there. What is beneath its clear pixels
+    /// shows through.
+    fn with_piece_at(&self, at: (i64, i64)) -> Pixels {
+        let mut all = self.base.clone();
+        for y in 0..self.piece.height {
+            for x in 0..self.piece.width {
+                let px = self.piece.get(x, y);
+                if px[3] > 0 {
+                    all.put(at.0 + x as i64, at.1 + y as i64, px);
+                }
+            }
+        }
+        all
+    }
 }
 
 /// What a stroke so far paints (PNT-15): the image (`None` for a new one),
