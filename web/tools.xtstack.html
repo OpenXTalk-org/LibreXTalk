@@ -356,7 +356,8 @@ command toolsBuild
       split tA by "|"
       put "hdr " & tA[1] into tName
       create button tName
-      set the label of button tName to "      " & tA[2]
+      set the label of button tName to tA[2]
+      set the leftMargin of button tName to 20
       set the style of button tName to "transparent"
       set the textFont of button tName to "(Message)"
       set the textAlign of button tName to "left"
@@ -1542,13 +1543,13 @@ end toolsSync
     <xt-graphic id="5175" name="sep graphics" forecolor="120,120,120" points="8,662&#10;120,662" rect="7,661,121,663" xt-style="line"></xt-graphic>
     <xt-graphic id="5176" name="sep paint" forecolor="120,120,120" points="8,986&#10;120,986" rect="7,985,121,987" xt-style="line"></xt-graphic>
     <xt-graphic id="5177" name="sep extras" forecolor="120,120,120" points="8,1022&#10;120,1022" rect="7,1021,121,1023" xt-style="line"></xt-graphic>
-    <xt-button id="5178" name="hdr controls" autohilite="false" csection="controls" ctoggle="true" label="      Controls" opaque="false" rect="8,74,120,96" showborder="false" xt-style="transparent" textalign="left" textfont="(Message)" textsize="11" threed="false"></xt-button>
+    <xt-button id="5178" name="hdr controls" autohilite="false" csection="controls" ctoggle="true" label="Controls" leftmargin="20" opaque="false" rect="8,74,120,96" showborder="false" xt-style="transparent" textalign="left" textfont="(Message)" textsize="11" threed="false"></xt-button>
     <xt-graphic id="5179" xt-part="svgIcon" name="tri controls" csection="controls" ctoggle="true" iconpresetname="" linesize="0" maintainaspectratio="true" rect="12,79,24,91" svgpath="M5,8 L19,8 L12,18 Z"></xt-graphic>
-    <xt-button id="5180" name="hdr graphics" autohilite="false" csection="graphics" ctoggle="true" label="      Graphics" opaque="false" rect="8,670,120,692" showborder="false" xt-style="transparent" textalign="left" textfont="(Message)" textsize="11" threed="false"></xt-button>
+    <xt-button id="5180" name="hdr graphics" autohilite="false" csection="graphics" ctoggle="true" label="Graphics" leftmargin="20" opaque="false" rect="8,670,120,692" showborder="false" xt-style="transparent" textalign="left" textfont="(Message)" textsize="11" threed="false"></xt-button>
     <xt-graphic id="5181" xt-part="svgIcon" name="tri graphics" csection="graphics" ctoggle="true" iconpresetname="" linesize="0" maintainaspectratio="true" rect="12,675,24,687" svgpath="M5,8 L19,8 L12,18 Z"></xt-graphic>
-    <xt-button id="5182" name="hdr paint" autohilite="false" csection="paint" ctoggle="true" label="      Paint" opaque="false" rect="8,994,120,1016" showborder="false" xt-style="transparent" textalign="left" textfont="(Message)" textsize="11" threed="false"></xt-button>
+    <xt-button id="5182" name="hdr paint" autohilite="false" csection="paint" ctoggle="true" label="Paint" leftmargin="20" opaque="false" rect="8,994,120,1016" showborder="false" xt-style="transparent" textalign="left" textfont="(Message)" textsize="11" threed="false"></xt-button>
     <xt-graphic id="5183" xt-part="svgIcon" name="tri paint" csection="paint" ctoggle="true" iconpresetname="" linesize="0" maintainaspectratio="true" rect="12,999,24,1011" svgpath="M8,5 L18,12 L8,19 Z"></xt-graphic>
-    <xt-button id="5184" name="hdr extras" autohilite="false" csection="extras" ctoggle="true" label="      Additional" opaque="false" rect="8,1030,120,1052" showborder="false" xt-style="transparent" textalign="left" textfont="(Message)" textsize="11" threed="false"></xt-button>
+    <xt-button id="5184" name="hdr extras" autohilite="false" csection="extras" ctoggle="true" label="Additional" leftmargin="20" opaque="false" rect="8,1030,120,1052" showborder="false" xt-style="transparent" textalign="left" textfont="(Message)" textsize="11" threed="false"></xt-button>
     <xt-graphic id="5185" xt-part="svgIcon" name="tri extras" csection="extras" ctoggle="true" iconpresetname="" linesize="0" maintainaspectratio="true" rect="12,1035,24,1047" svgpath="M8,5 L18,12 L8,19 Z"></xt-graphic>
     <xt-button id="5186" name="browse" autohilite="false" backcolor="60,120,210" ckey="browse" ckind="" ctool="browse tool" hilite="true" label="Browse" leftmargin="26" rect="8,8,124,34" showborder="false" xt-style="opaque" textalign="left" textfont="(Message)" textsize="11" threed="false" tooltip="Browse"></xt-button>
     <xt-graphic id="5187" xt-part="svgIcon" name="icon browse" ckey="browse" ckind="" ctool="browse tool" iconpresetname="" linesize="0" maintainaspectratio="true" rect="16,13,32,29" svgpath="M9,3 C9,2 11,2 11,3 V10 H12 V8 C12,7 14,7 14,8 V10 H15 V9 C15,8 17,8 17,9 V10 H18 C19,10 20,11 20,12 V16 C20,19 18,21 15,21 H12 C10,21 9,20 8,19 L4,14 C3,13 4,12 5,12 C6,12 7,13 8,14 V3 Z" tooltip="Browse"></xt-graphic>
