@@ -71,7 +71,7 @@ impl Interpreter {
         }
         // The select tool shows what it moves (PNT-21); while it chooses,
         // the page draws the box by itself.
-        let moving = tool == Tool::Select;
+        let moving = tool.chooses();
         let chosen = self
             .paint_selection()
             .filter(|_| moving && self.in_selection(card_id, start));
@@ -234,7 +234,7 @@ impl Interpreter {
             );
             return Ok(false);
         }
-        if tool == Tool::Select {
+        if tool.chooses() {
             return self.select_paint(card, path, host);
         }
         let at = (start.0.floor() as i64, start.1.floor() as i64);
@@ -290,7 +290,7 @@ impl Interpreter {
         let s = self.selected_paint.as_ref()?;
         let bytes = |v: &Option<Value>| v.as_ref().map(|v| v.bytes().into_owned());
         let [l, t, r, b] = self.rect_of(s.image)?;
-        let same = self.paint_tool() == Some(Tool::Select)
+        let same = self.paint_tool().is_some_and(Tool::chooses)
             && ((r - l) as usize, (b - t) as usize) == (s.base.width, s.base.height)
             && bytes(&self.picture_of(s.image).0) == bytes(&s.picture);
         same.then_some(s)
@@ -324,6 +324,7 @@ impl Interpreter {
 
     /// A drag with the select tool (PNT-21): from inside what is chosen it
     /// moves it, and from anywhere else it chooses a box of the image there.
+    /// The lasso (PNT-22) chooses what it is drawn around.
     /// A press alone, or one where there is no image, chooses nothing.
     fn select_paint(
         &mut self,
@@ -362,15 +363,37 @@ impl Interpreter {
             let place = |v: f64| (v - from).round().clamp(0.0, most as f64) as usize;
             (place(a.min(b)), place(a.max(b)))
         };
-        let (x1, x2) = side(start.0, end.0, left, pixels.width);
-        let (y1, y2) = side(start.1, end.1, top, pixels.height);
+        let lasso = self.paint_tool() == Some(Tool::Lasso);
+        let (from, to) = if lasso {
+            path.iter().fold((start, start), |(a, b), p| {
+                ((a.0.min(p.0), a.1.min(p.1)), (b.0.max(p.0), b.1.max(p.1)))
+            })
+        } else {
+            (start, end)
+        };
+        let (x1, x2) = side(from.0, to.0, left, pixels.width);
+        let (y1, y2) = side(from.1, to.1, top, pixels.height);
         if x1 == x2 || y1 == y2 {
             return Ok(false);
         }
+        // What the lasso goes around, closed from its end to its start.
+        let inside = lasso.then(|| {
+            let mut shape = Pixels::new(x2 - x1, y2 - y1);
+            let here = |p: &(f64, f64)| (p.0 - left - x1 as f64, p.1 - top - y1 as f64);
+            let corners: Vec<(f64, f64)> = path.iter().map(here).collect();
+            crate::paint::fill_polygon(&mut shape, &corners, [255; 4]);
+            shape
+        });
         let mut base = pixels;
         let mut piece = Pixels::new(x2 - x1, y2 - y1);
         for y in y1..y2 {
             for x in x1..x2 {
+                if inside
+                    .as_ref()
+                    .is_some_and(|s| s.get(x - x1, y - y1)[3] == 0)
+                {
+                    continue;
+                }
                 piece.set(x - x1, y - y1, base.get(x, y));
                 base.set(x, y, [0; 4]);
             }

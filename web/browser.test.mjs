@@ -1116,6 +1116,44 @@ choose select tool
   assert.equal(await painted(spots), ".#.");
 });
 
+test("the lasso tool chooses what it is drawn around", { skip }, async () => {
+  // PNT-22: a triangle of a filled square is moved off it.
+  const page = await pageWith(`
+set the width of this stack to 200
+set the height of this stack to 100
+create image "I"
+set the rect of image "I" to 0,0,200,100
+set the filled to true
+choose rectangle tool
+drag from 20,20 to 79,79
+choose lasso tool
+`);
+  await page.waitFor(`!!document.querySelector(".xt-top .xt-creating")`, { what: "painting mode" });
+  const box = JSON.parse(await page.eval(`JSON.stringify(document.querySelector(".xt-top .xt-card").getBoundingClientRect())`));
+  const drag = async (points) => {
+    for (const [i, [x, y]] of points.entries()) {
+      await page.send("Input.dispatchMouseEvent", { type: i ? "mouseMoved" : "mousePressed", x: box.x + x, y: box.y + y, button: "left", buttons: 1, clickCount: 1 });
+    }
+    const [x, y] = points.at(-1);
+    await page.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: box.x + x, y: box.y + y, button: "left", buttons: 0, clickCount: 1 });
+  };
+  await drag([[25, 25], [75, 25], [25, 75]]);
+  await page.waitFor(`document.querySelector(".xt-top .xt-paint-selection")?.style.width === "50px"`, { what: "the box around what is chosen" });
+  await drag([[35, 35], [80, 35], [135, 35]]);
+  await page.waitFor(`document.querySelector(".xt-top .xt-paint-selection")?.style.left === "125px"`, { what: "the box moved" });
+  const painted = await page.eval(`(async () => {
+    const img = document.querySelector(".xt-top img.xt-image");
+    await img.decode();
+    const c = document.createElement("canvas");
+    [c.width, c.height] = [200, 100];
+    const g = c.getContext("2d");
+    g.drawImage(img, 0, 0);
+    return [[30, 30], [70, 70], [130, 30], [170, 70]].map(([x, y]) => (g.getImageData(x, y, 1, 1).data[3] ? "#" : ".")).join("");
+  })()`);
+  // Gone from inside the triangle, kept outside it, and only that moved.
+  assert.equal(painted, ".##.");
+});
+
 test("a click in a see-through group's empty space reaches what is beneath", { skip }, async () => {
   // GRP-3: the group is above the button, but only its parts take clicks,
   // as in OpenXTalk (OXT-Beyond 9.7.1, click at, 2026-12-11).

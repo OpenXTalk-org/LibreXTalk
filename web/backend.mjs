@@ -1547,7 +1547,7 @@ function createWithMouse(cardEl, ref, events) {
  */
 function paintWithMouse(cardEl, ref, tool, events) {
   const doc = cardEl.ownerDocument;
-  const freehand = /^(pencil|brush|eraser|spray|curve|polygon) tool$/.test(tool);
+  const freehand = /^(pencil|brush|eraser|spray|curve|polygon|lasso) tool$/.test(tool);
   // The polygon being drawn (PNT-20): what a press does while there is one.
   let corner = null;
   cardEl.classList.add("xt-creating");
