@@ -4362,7 +4362,7 @@ set the backColor of this card to "0,128,0"
 put the long id of this card into tCard
 go to first card
 import snapshot from tCard
-report it, 5, 5
+report it, 0, 0
 delete it
 put "done" after field "Out"`);
   const text = `document.querySelector('[data-name="Out"]')?.value ?? ""`;
@@ -4461,13 +4461,19 @@ set the rect of image "Box" to 0,0,25,15
 import snapshot from image "Box"
 put the imageData of it into tShown
 set the itemDelimiter to ";"
-repeat for each item p in "0,0;3,3;21,11;12,1;1,7;23,7;12,13"
+repeat for each item p in "0,0;2,2;21,11;22,11;21,12;12,1;1,7;24,14"
   set the itemDelimiter to ","
   put (item 2 of p * 25 + item 1 of p) * 4 into n
-  if byteToNum(byte n + 4 of tShown) > 200 then put "B" after tSeen else put "R" after tSeen
+  if byteToNum(byte n + 4 of tShown) < 50 then
+    put "R" after tSeen
+  else if byteToNum(byte n + 2 of tShown) < 50 then
+    put "B" after tSeen
+  else
+    put "." after tSeen
+  end if
   set the itemDelimiter to ";"
 end repeat
 put tSeen`);
   await waitForMessage(page, "2,2,3,3");
-  await waitForMessage(page, "RBBRRRR");
+  await waitForMessage(page, "RBBBBRRR");
 });

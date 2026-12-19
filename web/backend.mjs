@@ -758,7 +758,15 @@ export async function snapshotPart(container, what) {
       if (!isTrue(what.effects)) el.style.filter = "";
       drawn.append(el);
     }
+    // A card outside a window has a line around it, which moves all in it.
+    Object.assign(drawn.style, { border: "0", borderRadius: "0", boxShadow: "none", margin: "0" });
     box.append(drawn);
+    // Some pictures are set up once they have loaded (IMG-18).
+    await Promise.all(
+      [...drawn.querySelectorAll("img")]
+        .filter((img) => !img.complete)
+        .map((img) => new Promise((done) => ["load", "error"].forEach((how) => img.addEventListener(how, done, { once: true })))),
+    );
     const copy = await selfContained(doc, drawn);
     // The styles, read from the page, so a bundled page works too.
     const styles = [...doc.styleSheets].map((sheet) => {
