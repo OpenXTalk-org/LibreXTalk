@@ -9,7 +9,7 @@ Dictionary today: 496 entries built, 25 partial, 1 planned.
 - `trueWord`: read as `word` (CHK-13, provisional); LiveCode's leaves out punctuation.
 - Partial in the dictionary (each entry says what is missing): `backdrop`, `borderWidth`, `browser` parts, `brush`, `choose`, `clipboardData`, `colors`, `dataSheet`, `drag`, `dragData`, `interpreter` parts, `lookAndFeel`, `measureText`, `msg`, `part`, `player`, `print`, `quit`, `screenGamma`, `selectionChanged`, `start using`, `svgIcon`, `tabStops`, `threeD`, `url`, `userLevel`.
 - `show`/`hide scroll window`: compile and warn until there is a navigator palette. Not a separate HyperCard-style scroll palette: scrolling a card larger than its window is to go into a navigator based on MetaCard's Card Navigator, with moving between stack windows and screens (maintainer, 2026-12-05 and 2026-12-14).
-- Paint tools: select and lasso not built.
+- Paint tools: lasso not built.
 - Mouse buttons: the page passes only the main button to scripts.
 
 ## Missing, noted during work

@@ -1017,6 +1017,53 @@ choose polygon tool
   assert.equal(await painted("img.xt-image", sides), "###", "the first corner closes it");
 });
 
+test("the select tool chooses pixels, moves them, and clears them", { skip }, async () => {
+  // PNT-21: with the mouse and the Delete key.
+  const page = await pageWith(`
+set the width of this stack to 200
+set the height of this stack to 100
+create image "I"
+set the rect of image "I" to 0,0,200,100
+set the filled to true
+choose rectangle tool
+drag from 20,20 to 39,39
+choose select tool
+`);
+  await page.waitFor(`!!document.querySelector(".xt-top .xt-creating")`, { what: "painting mode" });
+  const at = async (type, [x, y], buttons) => {
+    const box = JSON.parse(await page.eval(`JSON.stringify(document.querySelector(".xt-top .xt-card").getBoundingClientRect())`));
+    await page.send("Input.dispatchMouseEvent", { type, x: box.x + x, y: box.y + y, button: "left", buttons, clickCount: 1 });
+  };
+  // Are these points painted in the kept picture?
+  const painted = (points) =>
+    page.eval(`(async () => {
+      const img = document.querySelector(".xt-top img.xt-image");
+      await img.decode();
+      const c = document.createElement("canvas");
+      [c.width, c.height] = [200, 100];
+      const g = c.getContext("2d");
+      g.drawImage(img, 0, 0);
+      return ${JSON.stringify(points)}.map(([x, y]) => (g.getImageData(x, y, 1, 1).data[3] ? "#" : ".")).join("");
+    })()`);
+  const ants = (left) => `document.querySelector(".xt-top .xt-paint-selection")?.style.left === "${left}px"`;
+  const spots = [[25, 30], [35, 30], [125, 30]];
+  assert.equal(await painted(spots), "##.");
+  // The left half of the square, then 100 to the right.
+  await at("mousePressed", [10, 10], 1);
+  await at("mouseMoved", [30, 50], 1);
+  await at("mouseReleased", [30, 50], 0);
+  await page.waitFor(ants(10), { what: "the box around what is chosen" });
+  await at("mousePressed", [15, 15], 1);
+  await at("mouseMoved", [115, 15], 1);
+  await page.waitFor(`!!document.querySelector(".xt-top .xt-paint-live")`, { what: "the live picture" });
+  await at("mouseReleased", [115, 15], 0);
+  await page.waitFor(ants(110), { what: "the box moved" });
+  assert.equal(await painted(spots), ".##");
+  await page.key("Delete");
+  await page.waitFor(`!document.querySelector(".xt-top .xt-paint-selection")`, { what: "nothing chosen" });
+  assert.equal(await painted(spots), ".#.");
+});
+
 test("a click in a see-through group's empty space reaches what is beneath", { skip }, async () => {
   // GRP-3: the group is above the button, but only its parts take clicks,
   // as in OpenXTalk (OXT-Beyond 9.7.1, click at, 2026-12-11).

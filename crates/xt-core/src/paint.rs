@@ -53,7 +53,7 @@ impl Pixels {
 
     /// Paint one pixel, if it is in the picture: anywhere else is outside
     /// the image, and nothing happens there.
-    fn put(&mut self, x: i64, y: i64, rgba: [u8; 4]) {
+    pub(crate) fn put(&mut self, x: i64, y: i64, rgba: [u8; 4]) {
         if x >= 0 && y >= 0 {
             self.set(x as usize, y as usize, rgba);
         }
@@ -321,6 +321,8 @@ pub enum Tool {
     Bucket,
     Curve,
     Polygon,
+    /// Chooses pixels rather than painting (PNT-21).
+    Select,
     Line,
     Rectangle,
     RoundRect,
@@ -339,6 +341,7 @@ impl Tool {
             "bucket tool" => Tool::Bucket,
             "curve tool" => Tool::Curve,
             "polygon tool" => Tool::Polygon,
+            "select tool" => Tool::Select,
             "line tool" => Tool::Line,
             "rectangle tool" => Tool::Rectangle,
             "rounded rectangle tool" => Tool::RoundRect,
@@ -393,6 +396,10 @@ pub fn paint(
     let Some(&first) = path.first() else {
         return;
     };
+    // The engine keeps what it chooses (PNT-21).
+    if tool == Tool::Select {
+        return;
+    }
     // Where it was pressed: moving the mouse on fills nothing more.
     if tool == Tool::Bucket {
         return fill(p, first, s.brush_color);

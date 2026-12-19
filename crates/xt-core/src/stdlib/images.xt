@@ -156,7 +156,11 @@ end xtCropImage
 
 -- `flip [<image>] horizontal|vertical`: the selected image if none is named.
 on xtFlipImage pImage, pWay
-  if pImage is empty then throw "flip: no image is selected"
+  if pImage is empty then
+    -- What the select tool chose (PNT-21).
+    if xtTurnPixels(empty, pWay) is true then return empty
+    throw "flip: no image is selected"
+  end if
   if word 1 of pImage is not "image" then throw "flip: that object is not an image"
   get xtTurnPixels(pImage, pWay)
   return empty
@@ -164,10 +168,13 @@ end xtFlipImage
 
 -- `rotate [<image>] by <degrees>`, counterclockwise.
 on xtRotateImage pImage, pDegrees
-  if pImage is empty then throw "rotate: no image is selected"
-  if word 1 of pImage is not "image" then throw "rotate: that object is not an image"
+  if pImage is not empty and word 1 of pImage is not "image" then throw "rotate: that object is not an image"
   -- Checked here, so that a number is never read as the name of a flip.
   if pDegrees is not a number then throw "rotate:" && quote & pDegrees & quote && "is not a number of degrees"
+  if pImage is empty then
+    if xtTurnPixels(empty, pDegrees) is true then return empty
+    throw "rotate: no image is selected"
+  end if
   get xtTurnPixels(pImage, pDegrees)
   return empty
 end xtRotateImage
