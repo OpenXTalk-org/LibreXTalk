@@ -327,6 +327,19 @@ impl Interpreter {
     /// its target and not using it (EDM-3)?
     pub(super) fn edit_holds_back(&self, target: ObjId, message: &str) -> bool {
         let message = message.to_lowercase();
+        // While new controls are drawn, the one just made is selected, and
+        // these keys act on it, as with the pointer tool (TL-9).
+        if let Some(stack) = self.world.stack_of(target).filter(|s| self.is_creating(*s)) {
+            let chosen = || {
+                let mut all = self.world.selected.iter();
+                all.any(|id| self.world.stack_of(*id) == Some(stack))
+            };
+            return match message.as_str() {
+                "undokey" => true,
+                "backspacekey" | "deletekey" | "arrowkey" => chosen(),
+                _ => false,
+            };
+        }
         let from_person = ["mouse", "key", "rawkey", "drag"]
             .iter()
             .any(|start| message.starts_with(start))

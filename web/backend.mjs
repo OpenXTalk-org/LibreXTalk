@@ -1448,6 +1448,16 @@ function editWithMouse(cardEl, ref, events) {
 }
 
 /**
+ * A press with a drawing or paint tool ends typing in a field, such as the
+ * Message Box, so that Delete acts on what is then selected (TL-9, PNT-21).
+ * The browser doesn't end it by itself, as the press is taken.
+ */
+function stopTyping(doc) {
+  const field = doc.activeElement;
+  if (field?.matches?.("textarea, input, [contenteditable]")) field.blur();
+}
+
+/**
  * Drawing a new control with an object tool (TL-3), as in MetaCard and
  * OpenXTalk: press anywhere on the card, drag out its rect, and let go; a
  * click makes one of the kind's own size. The engine makes it; here a box
@@ -1462,6 +1472,7 @@ function createWithMouse(cardEl, ref, events) {
       if (e.button !== 0) return;
       e.preventDefault();
       e.stopPropagation();
+      stopTyping(doc);
       // The release comes to the window pressed in: a stack's own system
       // window, not always this page's (STA-11).
       const pressedIn = e.view ?? globalThis;
@@ -1557,6 +1568,7 @@ function paintWithMouse(cardEl, ref, tool, events) {
       if (e.button !== 0) return;
       e.preventDefault();
       e.stopPropagation();
+      stopTyping(doc);
       if (corner) return corner(e);
       // The release comes to the window pressed in: a stack's own system
       // window, not always this page's (STA-11).

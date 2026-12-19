@@ -1016,6 +1016,42 @@ fn draw(interp: &mut Interpreter, host: &mut Capture, from: (f64, f64), to: (f64
 }
 
 #[test]
+fn a_control_just_drawn_is_selected_and_the_delete_key_deletes_it() {
+    // TL-9 (maintainer, 2026-12-19): the tool stays the graphic tool.
+    let (mut interp, mut host) = editing(
+        "set the grid to false
+set the script of this card to \"on deleteKey; put quote & card & quote; end deleteKey\"
+choose graphic tool",
+    );
+    let count = "put the number of graphics && the tool";
+    let before = said(&mut interp, &mut host, count);
+    let key = |interp: &mut Interpreter, host: &mut Capture, name: &str, args: &[&str]| {
+        let args = args.iter().map(|a| a.to_string()).collect();
+        interp.send_event_with(CARD_REF, name, args).unwrap();
+        interp.run_to_end(host).unwrap();
+    };
+    assert!(draw(&mut interp, &mut host, (200.0, 200.0), (250.0, 250.0)));
+    let rect = "put the rect of the selectedObject";
+    assert_eq!(said(&mut interp, &mut host, rect), ["200,200,251,251"]);
+    key(&mut interp, &mut host, "arrowKey", &["right"]);
+    assert_eq!(said(&mut interp, &mut host, rect), ["201,200,252,251"]);
+    key(&mut interp, &mut host, "deleteKey", &[]);
+    assert_eq!(said(&mut interp, &mut host, count), before);
+    // Undo brings it back; then it is deleted with Backspace.
+    key(&mut interp, &mut host, "undoKey", &[]);
+    assert_ne!(said(&mut interp, &mut host, count), before);
+    interp
+        .run_source("select the last graphic", &mut host)
+        .unwrap();
+    key(&mut interp, &mut host, "backspaceKey", &[]);
+    assert_eq!(said(&mut interp, &mut host, count), before);
+    // With nothing selected, the key is the card's again.
+    host.out.clear();
+    key(&mut interp, &mut host, "deleteKey", &[]);
+    assert_eq!(host.out, ["\"card\""]);
+}
+
+#[test]
 fn a_new_shape_shows_as_it_would_be_made() {
     // TL-8: the template, the grid, and the line count, and nothing is
     // kept: no object, no id used, no message.
