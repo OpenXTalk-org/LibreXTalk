@@ -11144,7 +11144,12 @@ impl Interpreter {
             return;
         }
         let key = crate::objects::canonical_prop(&name.to_lowercase());
-        if !is_unbuilt_standard(&key)
+        // An image's are its color table (IMG-14); other objects' eight
+        // aren't built yet.
+        let image_colors =
+            key == "colors" && self.world.get(id).map(|o| o.kind) == Some(ObjKind::Image);
+        if image_colors
+            || !is_unbuilt_standard(&key)
             || !self.world.is_custom_prop(id, &key)
             || self.warned_props.contains(&key)
         {

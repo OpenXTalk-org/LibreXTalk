@@ -3365,6 +3365,21 @@ fn setting_an_unbuilt_standard_property_warns_once_and_still_sets_it() {
 }
 
 #[test]
+fn an_images_colors_are_built_and_a_buttons_are_not() {
+    // IMG-14 and WRN-2.
+    let warned = |kind: &str| {
+        let mut interp = Interpreter::new();
+        let mut host = Capture::default();
+        let script = format!("create {kind} \"X\"\nset the colors of {kind} \"X\" to \"red\"");
+        // An image with no picture refuses them, which isn't the question.
+        let _ = interp.run_source(&script, &mut host);
+        host.warnings.iter().any(|w| w.contains("hasn't built yet"))
+    };
+    assert!(!warned("image"));
+    assert!(warned("button"));
+}
+
+#[test]
 fn nothing_on_the_unbuilt_list_is_built() {
     // WRN-2: when a property is built, it comes off the list.
     use crate::ast::ObjKind;

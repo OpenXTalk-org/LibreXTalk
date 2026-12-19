@@ -213,7 +213,7 @@ dependencies = [
 
 [[package]]
 name = "xt-cli"
-version = "26.0.0-beta.1"
+version = "26.0.0-beta.2"
 dependencies = [
  "rustyline",
  "xt-compress",
@@ -224,7 +224,7 @@ dependencies = [
 
 [[package]]
 name = "xt-compress"
-version = "26.0.0-beta.1"
+version = "26.0.0-beta.2"
 dependencies = [
  "miniz_oxide",
  "xt-core",
@@ -232,7 +232,7 @@ dependencies = [
 
 [[package]]
 name = "xt-core"
-version = "26.0.0-beta.1"
+version = "26.0.0-beta.2"
 dependencies = [
  "xt-compress",
  "xt-image",
@@ -240,7 +240,7 @@ dependencies = [
 
 [[package]]
 name = "xt-image"
-version = "26.0.0-beta.1"
+version = "26.0.0-beta.2"
 dependencies = [
  "gif",
  "image-webp",
@@ -251,14 +251,14 @@ dependencies = [
 
 [[package]]
 name = "xt-mhc-stak"
-version = "26.0.0-beta.1"
+version = "26.0.0-beta.2"
 dependencies = [
  "xt-core",
 ]
 
 [[package]]
 name = "xt-stackfile"
-version = "26.0.0-beta.1"
+version = "26.0.0-beta.2"
 dependencies = [
  "xt-compress",
  "xt-core",
@@ -267,7 +267,7 @@ dependencies = [
 
 [[package]]
 name = "xt-wasm"
-version = "26.0.0-beta.1"
+version = "26.0.0-beta.2"
 dependencies = [
  "xt-compress",
  "xt-core",
