@@ -4,15 +4,15 @@ type: command
 layer: core syntax, standard library
 status: partial
 synonyms:
-helpers: xtCanExport, xtExportedImage, xtExportToFile, xtSelectedImage, xtPictureAs
-rules: IMG-5, IMG-12
+helpers: xtCanExport, xtExportedImage, xtExportToFile, xtSelectedImage, xtPictureAs, xtSnapshotAs, xtSnapshotToFile
+rules: IMG-5, IMG-12, SNP-1
 compat: MetaCard, LiveCode, OpenXTalk
 platforms: all
 ---
 
 # export
 
-Puts an image's picture into a file or a container, in the format you name.
+Puts an image's picture, or a snapshot of any object, into a file or a container, in the format you name.
 
 ## Syntax
 
@@ -23,6 +23,7 @@ export <image> to file <path> | <container> as PNG | GIF with optimized palette
 export <image> to file <path> | <container> as PNG | GIF with <number> color [optimized] palette
 export <image> to file <path> | <container> as PNG | GIF with palette <colors>
 export PNG | JPEG | GIF | BMP | paint to file <path> | <container>
+export snapshot from [rect <rect> of] <object> [with effects] [at size <width,height>] to file <path> | <container> [as <format>]
 ```
 
 ## Description
@@ -35,7 +36,9 @@ A palette limits the picture's colors (IMG-12); each pixel takes the nearest one
 
 Anything but an image exports nothing: the container is left alone, and `the result` is "export: selected object is not an image". A file that can't be written is an error.
 
-Not built yet: dithering, the pixels of an SVG, mask files, metadata, and `export snapshot`.
+`export snapshot` draws any object: a button, a field, a group, a card, or a stack (the card it shows). It is drawn as if nothing else were there, so clear where it is clear, even if it is hidden or on another card. `rect` keeps only that part, in the card's coordinates; `at size` draws it larger or smaller; `with effects` keeps its drop shadow and other graphic effects. Only a program that draws stacks can take one: the page and the apps, not `xt`. Players and browsers come out empty.
+
+Not built yet: dithering, the pixels of an SVG, mask files, metadata, and snapshots of the screen.
 
 ## Examples
 
@@ -58,6 +61,8 @@ export: selected object is not an image
 -- Few colors make a small file.
 export image "Logo" to file "logo.gif" as GIF with 16 color palette
 export image "Logo" to file "duo.png" as PNG with palette "navy" & return & "white"
+-- A small picture of a card.
+export snapshot from this card at size 128,96 to file "card.png" as PNG
 ```
 
 ## Related

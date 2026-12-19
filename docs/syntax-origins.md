@@ -189,7 +189,8 @@ Found by trying each word in `xt`; each is to be checked against the HyperCard r
 | `crop <image> to <rect>` | MC 2.0, LC, OXT | Cuts an image, or adds clear pixels around it | built | IMG-9 |
 | `flip [<image>] horizontal\|vertical` | MC 1.1, LC, OXT | Turns an image over | built (not the Select tool's selection) | IMG-10 |
 | `rotate [<image>] by <degrees>` | MC 1.1, LC, OXT | Turns an image | built (not the Select tool's selection) | IMG-11 |
-| `export snapshot ... to <variable>` | LC, OXT | A picture of an object, as PNG data | planned (the page) | |
+| `export snapshot ... to <variable>` | LC, OXT | A picture of an object, as PNG data | built (SNP-1); not of the screen | |
+| `import snapshot from <object>` | LC, OXT | A picture of an object in a new image | built (SNP-2); not of the screen | |
 | `iconFamilies`, `iconNames`, `iconNamesForFamily`, `getCurrentIconFamily`, `setCurrentIconFamily`, `addIconFamily`, `iconSVGPathFromName`, `iconCodepointFromName` | LC, OXT (their SVG icon library; observed in OXT-Beyond 2026-12-17) | SVG icon families | built | SVI-1, SVI-2, SVI-4 |
 | `loadIconSetFromTSVFile`, `loadAllIconSets`, `loadOXTIcons` | OXT (the maintainer's libSVGIcons) | Icon families from files | built | SVI-2, SVI-3 |
 | menu item marks `!r`, `!u`, `\(`, `//` | LiveCode, OXT (and MetaCard's menus) | radio diamond, plain characters | built | MNU-36 |

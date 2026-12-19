@@ -758,3 +758,41 @@ put the colors of image \"Pic\""
     ));
     assert_eq!(host.out, ["0,255,0", "0,0,9", "0,0,9", "0,255,0"]);
 }
+
+#[test]
+fn snapshots_say_what_they_cannot_do() {
+    // SNP-1: checked before anything is drawn; a program that draws nothing
+    // says so; handlers named export and import still work.
+    let host = paint(
+        "on export pX
+  put \"mine\" && pX
+end export
+on try_ pRect, pSize
+  try
+    export snapshot from rect pRect of button \"B\" at size pSize to tPicture
+  catch tError
+    put tError
+  end try
+end try_
+create button \"B\"
+set the rect of button \"B\" to 10,10,70,30
+try_ \"0,0,10,10\", \"5,5\"
+try_ \"1,2\", \"5,5\"
+try_ \"0,0,20,20\", \"5\"
+try_ \"0,0,20,20\", \"90000,90000\"
+try_ \"0,0,20,20\", \"5,5\"
+put 3 into snapshot
+export snapshot",
+    );
+    assert_eq!(
+        host.out,
+        [
+            "snapshot: the rectangle is empty, or has nothing of the object in it",
+            "snapshot: \"1,2\" is not left,top,right,bottom",
+            "snapshot: \"5\" is not width,height",
+            "snapshot: the image is too big to make",
+            "This program doesn't draw stacks, so it can't take a snapshot",
+            "mine 3"
+        ]
+    );
+}

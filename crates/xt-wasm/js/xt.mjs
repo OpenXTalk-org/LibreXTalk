@@ -420,6 +420,14 @@ export class XtEngine {
         // The room a control's text needs (MSR-1), as "width,height". With
         // no handler, the engine estimates.
         return this.replyText(handler ? await handler(req) : null);
+      case "snapshot":
+        // An object as a PNG file (SNP-1): a Uint8Array.
+        if (!handler) return this.replyFailed("This page can't take a snapshot");
+        try {
+          return this.replyData(await handler(req));
+        } catch (e) {
+          return this.replyFailed(`snapshot: ${e?.message ?? String(e)}`);
+        }
       case "javascript": {
         if (!handler) return this.replyFailed("JavaScript isn't available here");
         try {

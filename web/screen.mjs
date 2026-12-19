@@ -13,7 +13,7 @@ import { BrowserHost } from "./host.mjs";
 import { KEPT_FOLDERS } from "./library.mjs";
 import { VFS_MOUNT } from "./native.mjs";
 import { canListFonts, detectFonts, listFonts, mayListFonts } from "./fonts.mjs";
-import { changeText, cssColor, describeWindows, findAccelButton, findShortcut, forgetScrolls, insertSnippet, isMenuMode, mouseButton, closeStackMenus, renderScreen, measurePart, runInBrowserPart, popupMenu, undoText, renderMenubar, keyCode, keyMessage, keyUpMessages, QUIET_KEYS } from "./backend.mjs";
+import { changeText, cssColor, describeWindows, findAccelButton, findShortcut, forgetScrolls, insertSnippet, isMenuMode, mouseButton, closeStackMenus, renderScreen, measurePart, snapshotPart, runInBrowserPart, popupMenu, undoText, renderMenubar, keyCode, keyMessage, keyUpMessages, QUIET_KEYS } from "./backend.mjs";
 import { NativeApp } from "./native.mjs";
 import { after } from "./timer.mjs";
 
@@ -255,6 +255,7 @@ export class Screen {
     this.host = new BrowserHost(engine, this.ui, this.library);
     this.host.browserParts = runInBrowserPart;
     this.host.measure = (part) => measurePart(this.#measuringBox(), part);
+    this.host.snapshot = (what) => snapshotPart(this.#measuringBox(), what);
     this.host.native = this.native;
     this.host.onSleep = () => this.show({ waiting: true });
     // `popup button` (MNU-30), over the stacks wherever they are drawn.

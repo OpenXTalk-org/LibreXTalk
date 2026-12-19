@@ -561,6 +561,17 @@ pub trait Host {
         Pending::Ready(None)
     }
 
+    /// Draw an object as a PNG file (SNP-1). `request` has `parts`, as in the
+    /// view, and for a whole card its `card` and `stack`; `region`, the part
+    /// of the card to draw, as a rect; `size`, as `width,height`; and
+    /// `effects`, whether the object's graphic effects show.
+    fn snapshot(&mut self, request: &Value) -> Pending<Result<Vec<u8>, XtError>> {
+        let _ = request;
+        Pending::Ready(Err(XtError::new(
+            "This program doesn't draw stacks, so it can't take a snapshot",
+        )))
+    }
+
     /// Run JavaScript inside a browser part's page (PRT-11), the part given
     /// by its reference. The default has no browser parts to run it in.
     fn run_javascript_in(&mut self, part: &str, code: &str) -> Pending<Result<String, XtError>> {
@@ -995,6 +1006,8 @@ enum Waiting {
         text: String,
         mode: String,
     },
+    /// Drawing an object (SNP-1).
+    Snapshot,
     Save {
         stack: ObjId,
         path: String,
@@ -1032,6 +1045,7 @@ impl Waiting {
                 "the command's status and output (HostReply::Script)"
             }
             Waiting::Measure { .. } | Waiting::MeasureText { .. } => "a size (HostReply::Text)",
+            Waiting::Snapshot => "the picture (HostReply::Read)",
             Waiting::Save { .. } => "a save result (HostReply::Saved)",
             Waiting::Open { .. } => "an opened stack (HostReply::Opened)",
             Waiting::Modal { .. } => "a modal stack to close (it takes no reply)",
@@ -1055,6 +1069,7 @@ impl Waiting {
                 | (Waiting::OpenFile { .. }, HostReply::Read(_))
                 | (Waiting::CloseFile, HostReply::Saved(_))
                 | (Waiting::ListFolder, HostReply::Read(_))
+                | (Waiting::Snapshot, HostReply::Read(_))
                 | (Waiting::Clipboard, HostReply::Read(_))
                 | (Waiting::PlayFile { .. }, HostReply::Read(_))
                 | (Waiting::UsingFile { .. }, HostReply::Read(_))
@@ -1905,7 +1920,8 @@ impl Interpreter {
             | Op::GetProp(_)
             | Op::SetObjProp(_)
             | Op::PutObject(_)
-            | Op::MeasureText => 1,
+            | Op::MeasureText
+            | Op::Snapshot(_) => 1,
             Op::ChunkProp { steps, .. } | Op::SetChunkProp { steps, .. } => 1 + 2 * steps.len(),
             _ => return None,
         };
@@ -4107,6 +4123,17 @@ impl Interpreter {
                     Pending::Later => {
                         return Ok(self.wait_for(Waiting::MeasureText { id, text, mode }))
                     }
+                }
+            }
+            Op::Snapshot(effects) => {
+                let reference = self.pop()?;
+                let size = self.pop()?;
+                let rect = self.pop()?;
+                let id = self.world.lookup_ref(&reference)?;
+                let request = self.snapshot_request(id, &rect, &size, effects, &look_of(host))?;
+                match host.snapshot(&request) {
+                    Pending::Ready(png) => self.push(png?),
+                    Pending::Later => return Ok(self.wait_for(Waiting::Snapshot)),
                 }
             }
             Op::MeRef => {
@@ -7683,6 +7710,7 @@ impl Interpreter {
                 let value = self.text_measure(id, &text, &mode, size);
                 self.push(value);
             }
+            (Waiting::Snapshot, HostReply::Read(png)) => self.push(png?),
             (Waiting::ReadUrl { binary, file }, HostReply::Read(read)) => {
                 self.url_read(read, binary, file, host)?;
             }
@@ -10221,6 +10249,83 @@ impl Interpreter {
     }
 
     /// The parts on a card, the background's first, as views.
+    /// What the host needs to draw an object (SNP-1). A rect is in the card's
+    /// coordinates, and only what it shares with the object is drawn, as in
+    /// OpenXTalk (observed in OXT-Beyond, 2026-12-19).
+    fn snapshot_request(
+        &self,
+        id: ObjId,
+        rect: &str,
+        size: &str,
+        effects: bool,
+        dark: &Look,
+    ) -> Result<Value, XtError> {
+        let numbers = |text: &str| -> Option<Vec<f64>> {
+            text.split(',')
+                .map(|n| n.trim().parse::<f64>().ok().filter(|n| n.is_finite()))
+                .collect()
+        };
+        let kind = self.world.get(id).ok_or_else(object_gone)?.kind;
+        let mut request = Array::new();
+        // A stack is the card it shows; a card is drawn with all its parts.
+        let card = match kind {
+            ObjKind::Stack => Some(self.world.shown_card(id).ok_or_else(object_gone)?),
+            ObjKind::Card => Some(id),
+            _ => None,
+        };
+        let mut region = if let Some(card) = card {
+            let stack = self.world.stack_of(card).ok_or_else(object_gone)?;
+            let [w, h] = self.stack_size(stack)?;
+            request.set("stack", self.view_of(stack, false, dark)?);
+            request.set("card", self.view_of(card, false, dark)?);
+            request.set("parts", self.parts_on(card, dark)?);
+            let side = |s: &str| s.parse::<f64>().unwrap_or(0.0);
+            [0.0, 0.0, side(&w), side(&h)]
+        } else {
+            let part = self.view_of(id, true, dark)?;
+            request.set("parts", Value::from(Array::from_list(vec![part])));
+            self.rect_of(id)
+                .ok_or_else(|| XtError::new("snapshot: that object isn't drawn"))?
+        };
+        if !rect.trim().is_empty() {
+            let given: [f64; 4] =
+                numbers(rect)
+                    .and_then(|n| n.try_into().ok())
+                    .ok_or_else(|| {
+                        XtError::new(format!("snapshot: \"{rect}\" is not left,top,right,bottom"))
+                    })?;
+            region = [
+                region[0].max(given[0]),
+                region[1].max(given[1]),
+                region[2].min(given[2]),
+                region[3].min(given[3]),
+            ];
+        }
+        let region = region.map(f64::round);
+        let mut to = [region[2] - region[0], region[3] - region[1]];
+        if to[0] < 1.0 || to[1] < 1.0 {
+            return Err(XtError::new(
+                "snapshot: the rectangle is empty, or has nothing of the object in it",
+            ));
+        }
+        if !size.trim().is_empty() {
+            to = numbers(size)
+                .and_then(|n| <[f64; 2]>::try_from(n).ok())
+                .map(|n| n.map(f64::round))
+                .filter(|n| n[0] >= 1.0 && n[1] >= 1.0)
+                .ok_or_else(|| XtError::new(format!("snapshot: \"{size}\" is not width,height")))?;
+        }
+        // As many as `crop` allows (IMG-9).
+        if to[0] * to[1] > 64_000_000.0 {
+            return Err(XtError::new("snapshot: the image is too big to make"));
+        }
+        let [l, t, r, b] = region;
+        request.set("region", Value::from(format!("{l},{t},{r},{b}")));
+        request.set("size", Value::from(format!("{},{}", to[0], to[1])));
+        request.set("effects", Value::from(bool_text(effects)));
+        Ok(Value::from(request))
+    }
+
     fn parts_on(&self, card: ObjId, dark: &Look) -> Result<Value, XtError> {
         self.parts_on_except(card, None, dark)
     }

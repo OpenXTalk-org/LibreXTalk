@@ -28,12 +28,8 @@ end xtExportedImage
 
 -- `export ... to file`: a file that can't be written is an error.
 on xtExportToFile pImage, pFile, pFormat, pPalette, pColors
-  local tPicture, tProblem
   if not (word 1 of pImage is "image") then return "export: selected object is not an image"
-  put xtExportedImage(pImage, pFormat, pPalette, pColors) into tPicture
-  put tPicture into url ("binfile:" & pFile)
-  put the result into tProblem
-  if tProblem is not empty then throw "export: can't write the file" && quote & pFile & quote && "(" & tProblem & ")"
+  xtWritePicture xtExportedImage(pImage, pFormat, pPalette, pColors), pFile
   return empty
 end xtExportToFile
 
@@ -73,12 +69,49 @@ on xtImportPaint pFile
   set the itemDelimiter to ","
   create image tName
   put it into tImage
-  set the width of tImage to item 2 of tInfo
-  set the height of tImage to item 3 of tInfo
-  set the loc of tImage to the width of this card div 2, the height of this card div 2
-  set the text of tImage to tPicture
+  xtShowPicture tImage, tPicture, item 2 of tInfo, item 3 of tInfo
   return tImage for value
 end xtImportPaint
+
+-- A picture in a new image, at its own size, in the middle of the card.
+private command xtShowPicture pImage, pPicture, pWidth, pHeight
+  set the width of pImage to pWidth
+  set the height of pImage to pHeight
+  set the loc of pImage to the width of this card div 2, the height of this card div 2
+  set the text of pImage to pPicture
+end xtShowPicture
+
+-- `import snapshot from <object>` (SNP-2): pPicture is the PNG file. The
+-- new image has no name, and `it` is its long id.
+on xtImportSnapshot pPicture
+  local tInfo, tImage
+  put xtPictureInfo(pPicture) into tInfo
+  create image
+  put it into tImage
+  xtShowPicture tImage, pPicture, item 2 of tInfo, item 3 of tInfo
+  return tImage for value
+end xtImportSnapshot
+
+-- `export snapshot from <object> to ...` (SNP-1): the PNG file pPicture in
+-- the format asked for.
+function xtSnapshotAs pPicture, pFormat, pPalette, pColors
+  local tInfo
+  put xtPictureInfo(pPicture) into tInfo
+  return xtPictureAs(pPicture, item 2 of tInfo, item 3 of tInfo, pFormat, the JPEGQuality, pPalette, pColors) for value
+end xtSnapshotAs
+
+on xtSnapshotToFile pPicture, pFile, pFormat, pPalette, pColors
+  xtWritePicture xtSnapshotAs(pPicture, pFormat, pPalette, pColors), pFile
+  return empty
+end xtSnapshotToFile
+
+-- A file that can't be written is an error.
+private command xtWritePicture pPicture, pFile
+  local tProblem
+  put pPicture into url ("binfile:" & pFile)
+  put the result into tProblem
+  if tProblem is not empty then throw "export: can't write the file" && quote & pFile & quote && "(" & tProblem & ")"
+end xtWritePicture
 
 -- `prepare image`: the program that draws the card decodes pictures and
 -- keeps them, so there is nothing to do but to find the image. OpenXTalk
