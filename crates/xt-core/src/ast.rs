@@ -261,6 +261,15 @@ pub enum Expr {
         of: ObjSpec,
         mode: Option<Box<Expr>>,
     },
+    /// The picture of an object as a PNG file (SNP-1), for `export snapshot`
+    /// and `import snapshot`: all of it, or a rect of it, in the card's
+    /// coordinates, and drawn at another size if one is given.
+    Snapshot {
+        of: ObjSpec,
+        rect: Option<Box<Expr>>,
+        size: Option<Box<Expr>>,
+        effects: bool,
+    },
     /// `there is a button "OK"`, `there is no card 9` (OBJ-20).
     ThereIs {
         spec: ObjSpec,

@@ -4214,7 +4214,12 @@ impl Parser {
     /// commands, and not a handler of that name?
     fn image_command_next(&mut self) -> bool {
         match self.word_at(0).unwrap_or_default().to_lowercase().as_str() {
-            "import" => self.is_word_at(2, "from") || self.is_word_at(1, "snapshot"),
+            // `export snapshot from`, `export snapshot to`: not `export
+            // snapshot`, a handler given a variable.
+            "import" => {
+                self.is_word_at(2, "from")
+                    || (self.is_word_at(1, "snapshot") && self.is_line_end_at(2))
+            }
             "prepare" | "resolve" => {
                 (self.is_word_at(1, "image") || self.is_word_at(1, "img"))
                     && !self.is_line_end_at(2)
@@ -4234,7 +4239,7 @@ impl Parser {
                 self.pos = save;
                 found
             }
-            _ if self.is_word_at(1, "snapshot") => true,
+            _ if self.is_word_at(1, "snapshot") && !self.is_line_end_at(2) => true,
             _ if self.is_word_at(2, "to") && self.export_format_at(1).is_some() => true,
             _ => {
                 let save = self.pos;
@@ -4275,7 +4280,7 @@ impl Parser {
         };
         let command = self.take_word()?.to_lowercase();
         if self.is_word("snapshot") {
-            return Err(self.err_here(format!("{command} snapshot isn't built yet")));
+            return self.parse_snapshot(&command);
         }
         match command.as_str() {
             "import" => {
@@ -4406,6 +4411,97 @@ impl Parser {
                 })
             }
         }
+    }
+
+    /// After `export` or `import`: `snapshot from [rect <rect> of] <object>
+    /// [with|without effects] [at size <size>]`, and for export `to
+    /// <container>|file <path> [as <format>]` (SNP-1, SNP-2).
+    fn parse_snapshot(&mut self, command: &str) -> Result<StmtKind, XtError> {
+        self.pos += 1;
+        if !self.is_word("from") {
+            return Err(self.err_here(format!(
+                "Choosing the place with the mouse isn't built yet; say what to draw: {command} snapshot from <object>"
+            )));
+        }
+        self.pos += 1;
+        let mut rect = None;
+        if self.is_word("rect") || self.is_word("rectangle") {
+            self.pos += 1;
+            // A word right before `of` is a variable with the rect, not a
+            // property of the object.
+            let variable = self.word_at(0).map(str::to_string);
+            rect = Some(Box::new(match variable {
+                Some(word) if self.is_word_at(1, "of") && is_identifier(&word) => {
+                    self.pos += 1;
+                    Expr::Var(word)
+                }
+                _ => self.parse_value_list()?,
+            }));
+            if !self.is_word("of") {
+                return Err(self.err_here(
+                    "A snapshot of the screen isn't built yet; add of and an object, such as of this card",
+                ));
+            }
+            self.pos += 1;
+        }
+        let of = self.parse_object_operand()?;
+        let mut effects = false;
+        let mut size = None;
+        loop {
+            if (self.is_word("with") || self.is_word("without")) && self.is_word_at(1, "effects") {
+                effects = self.is_word("with");
+                self.pos += 2;
+            } else if self.is_word("at") && self.is_word_at(1, "size") && size.is_none() {
+                self.pos += 2;
+                size = Some(Box::new(self.parse_value_list()?));
+            } else {
+                break;
+            }
+        }
+        self.no_mask_or_metadata()?;
+        let picture = Expr::Snapshot {
+            of,
+            rect,
+            size,
+            effects,
+        };
+        if command == "import" {
+            return Ok(StmtKind::Call {
+                name: "xtImportSnapshot".to_string(),
+                args: vec![picture],
+            });
+        }
+        if !self.is_word("to") {
+            return Err(self.err_here("Expected to, and a container or file and its path, here"));
+        }
+        self.pos += 1;
+        if self.is_word("file") && !self.is_line_end_at(1) {
+            self.pos += 1;
+            let path = self.parse_expr()?;
+            let format = self.parse_export_format(None)?;
+            return Ok(StmtKind::Call {
+                name: "xtSnapshotToFile".to_string(),
+                args: [vec![picture, path], format].concat(),
+            });
+        }
+        let (line, col) = (self.tokens[self.pos].line, self.tokens[self.pos].col);
+        let container = self.parse_primary()?;
+        let Some(target) = expr_to_target(container) else {
+            return Err(XtError::at(
+                line,
+                col,
+                "Expected a container, or file and its path, here",
+            ));
+        };
+        check_not_constant(&target, line, col)?;
+        let format = self.parse_export_format(None)?;
+        Ok(StmtKind::Put {
+            value: Expr::Call {
+                name: "xtSnapshotAs".to_string(),
+                args: [vec![picture], format].concat(),
+            },
+            target: Some((Placement::Into, target)),
+        })
     }
 
     /// `as PNG` after `export ... to ...`. With none, the one named first,

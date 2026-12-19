@@ -132,6 +132,9 @@ pub enum Op {
     /// `measureText(text, object, mode)` (MSR-2): pops the object's
     /// reference, the mode, and the text; pushes the measure.
     MeasureText,
+    /// A snapshot (SNP-1): pops the object's reference, the size, and the
+    /// rect; pushes the PNG file. Whether its graphic effects show.
+    Snapshot(bool),
     /// Push the reference to `this card`, `this stack`, or `this background`.
     ThisRef(ObjKind),
     /// `this card of <object>`: pops the object reference (OBJ-27).
@@ -2544,6 +2547,23 @@ impl Compiler {
                 }
                 self.obj_spec(of);
                 self.emit(Op::MeasureText);
+            }
+            Expr::Snapshot {
+                of,
+                rect,
+                size,
+                effects,
+            } => {
+                for given in [rect, size] {
+                    match given {
+                        Some(e) => self.expr(e),
+                        None => {
+                            self.emit(Op::Push(String::new()));
+                        }
+                    }
+                }
+                self.obj_spec(of);
+                self.emit(Op::Snapshot(*effects));
             }
             Expr::ObjCount {
                 kind,

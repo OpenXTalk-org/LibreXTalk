@@ -400,6 +400,17 @@ impl Host for WebHost {
         ]))
     }
 
+    /// The page draws an object (SNP-1): `{"kind": "snapshot", "what"}`, with
+    /// what the engine gives (see `Host::snapshot`), answered with the PNG
+    /// file as data (`xt_reply_data`), or `xt_reply_failed`.
+    fn snapshot(&mut self, request: &Value) -> Pending<Result<Vec<u8>, XtError>> {
+        let what = xt_core::json::to_json(request, xt_core::json::Layout::Minified, None);
+        self.later(Json::object([
+            ("kind", Json::from("snapshot")),
+            ("what", Json::Raw(what)),
+        ]))
+    }
+
     /// JavaScript in a browser part's page (PRT-11): the same request, with
     /// `in`, the part's reference.
     fn run_javascript_in(&mut self, part: &str, code: &str) -> Pending<Result<String, XtError>> {
@@ -1653,7 +1664,7 @@ pub extern "C" fn xt_reply_failed() -> i32 {
         let error = XtError::new(text);
         let reply = if engine.waiting_for("open") {
             HostReply::Opened(Err(error))
-        } else if ["readUrl", "listFolder", "clipboard"]
+        } else if ["readUrl", "listFolder", "clipboard", "snapshot"]
             .iter()
             .any(|kind| engine.waiting_for(kind))
         {

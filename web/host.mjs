@@ -301,6 +301,11 @@ export class BrowserHost {
       },
       // The room a control's text needs (MSR-1); the screen measures it.
       measure: async (req) => this.measure?.(req.part) ?? null,
+      // An object as a PNG file (SNP-1); the screen draws it.
+      snapshot: async (req) => {
+        if (!this.snapshot) throw new Error("nothing is drawn here");
+        return this.snapshot(req.what);
+      },
       // Files by url (URL-1, URL-2): the engine has checked permission.
       // `the files` and `the folders` (FLD-2, VFS-1): what is directly in
       // a folder of the page's store.

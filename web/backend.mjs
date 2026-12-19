@@ -723,6 +723,138 @@ function buildCard(doc, card, parts, events, editing = false, creating = "", pai
 }
 
 /**
+ * An object, or a whole card, as a PNG file (SNP-1). It is built as it
+ * would be drawn, out of sight, and written as an SVG that holds it and the
+ * page's styles, which every browser can draw on a canvas (tried in Chrome,
+ * Firefox 162, and WebKit, 2026-12-19). So it may be hidden, or on a card
+ * that isn't shown. `what` is the engine's request (Host::snapshot).
+ *
+ * Players and browsers live in a layer of their own, and aren't in it.
+ */
+export async function snapshotPart(container, what) {
+  const doc = container.ownerDocument;
+  const region = parseRect(what.region);
+  const [width, height] = what.size.split(",").map(Number);
+  const { card, parts } = describe({ ...what, parts: what.parts });
+  const box = doc.createElement("div");
+  box.style.cssText = "position: absolute; left: 0; top: 0; visibility: hidden; pointer-events: none;";
+  (container.querySelector(".xt-card") ?? container).append(box);
+  let markup;
+  try {
+    let drawn;
+    if (what.card) {
+      drawn = buildCard(doc, card, parts, {});
+      for (const mark of drawn.querySelectorAll(".xt-selected, .xt-point, .xt-handlebars")) mark.remove();
+    } else {
+      // Alone, on nothing: as if no other object were there.
+      drawn = doc.createElement("div");
+      drawn.className = "xt-card";
+      drawn.style.cssText = "position: absolute; left: 0; top: 0; background: none; overflow: visible;";
+      const el = build(doc, { ...parts[0], visible: true }, {});
+      if (!isTrue(what.effects)) el.style.filter = "";
+      drawn.append(el);
+    }
+    box.append(drawn);
+    const copy = await selfContained(doc, drawn);
+    // The styles, read from the page, so a bundled page works too.
+    const styles = [...doc.styleSheets].map((sheet) => {
+      try {
+        return [...sheet.cssRules].map((rule) => rule.cssText).join("\n");
+      } catch {
+        return ""; // a sheet from elsewhere can't be read
+      }
+    });
+    const style = doc.createElement("style");
+    style.textContent = styles.join("\n");
+    const page = doc.createElement("div");
+    const look = doc.defaultView.getComputedStyle(container);
+    // The region is brought to the corner here, and the canvas scales it:
+    // WebKit draws HTML like this without the SVG's own transforms.
+    const [right, bottom] = [region.left + region.width, region.top + region.height];
+    page.style.cssText = `position: absolute; left: ${-region.left}px; top: ${-region.top}px; width: ${right}px; height: ${bottom}px; margin: 0; font: ${look.font}; color: ${look.color};`;
+    const effects = doc.getElementById("xt-effects");
+    page.append(style, ...(effects ? [effects.cloneNode(true)] : []), copy);
+    // XML has no place for control characters, which a field may hold.
+    const inside = new XMLSerializer().serializeToString(page).replace(/[\0-\x08\x0b\x0c\x0e-\x1f]/g, "");
+    markup =
+      `<svg xmlns="http://www.w3.org/2000/svg" width="${region.width}" height="${region.height}">` +
+      `<foreignObject x="0" y="0" width="${region.width}" height="${region.height}">${inside}</foreignObject></svg>`;
+  } finally {
+    box.remove();
+  }
+  const picture = new Image();
+  picture.src = `data:image/svg+xml,${encodeURIComponent(markup)}`;
+  await picture.decode();
+  const canvas = doc.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const c = canvas.getContext("2d", { willReadFrequently: true });
+  const draw = () => {
+    c.clearRect(0, 0, width, height);
+    c.drawImage(picture, 0, 0, width, height);
+  };
+  draw();
+  // WebKit draws the pictures inside a little after the rest: again, until
+  // nothing has changed for a while.
+  if (/Apple/.test(globalThis.navigator?.vendor ?? "") && /<img|url\(/.test(markup)) {
+    let last = canvas.toDataURL();
+    for (let same = 0, tries = 0; same < 4 && tries < 40; tries++) {
+      await new Promise((done) => setTimeout(done, 50));
+      draw();
+      const now = canvas.toDataURL();
+      same = now === last ? same + 1 : 0;
+      last = now;
+    }
+  }
+  const blob = await new Promise((done) => canvas.toBlob(done, "image/png"));
+  if (!blob) throw new Error("the image is too big to make");
+  return new Uint8Array(await blob.arrayBuffer());
+}
+
+/**
+ * A copy of an element that needs nothing from outside it: what a person
+ * typed is in its markup, and its pictures are `data:` addresses. One that
+ * can't be read, from another site, is left out.
+ */
+async function selfContained(doc, el) {
+  const copy = el.cloneNode(true);
+  const all = (root, kind) => [...root.querySelectorAll(kind)];
+  const pairs = (kind) => {
+    const copies = all(copy, kind);
+    return all(el, kind).map((from, i) => [from, copies[i]]);
+  };
+  for (const [from, to] of pairs("textarea")) to.textContent = from.value;
+  for (const [from, to] of pairs("input")) {
+    to.setAttribute("value", from.value);
+    to.toggleAttribute("checked", from.checked);
+  }
+  for (const [from, to] of pairs("canvas")) {
+    const img = doc.createElement("img");
+    img.className = from.className;
+    img.style.cssText = from.style.cssText;
+    img.src = from.toDataURL();
+    to.replaceWith(img);
+  }
+  await Promise.all(
+    pairs("img").map(async ([from, to]) => {
+      if (!from.src || from.src.startsWith("data:")) return;
+      try {
+        const bytes = await (await fetch(from.src)).blob();
+        to.src = await new Promise((done, failed) => {
+          const reader = new FileReader();
+          reader.onload = () => done(reader.result);
+          reader.onerror = failed;
+          reader.readAsDataURL(bytes);
+        });
+      } catch {
+        to.removeAttribute("src");
+      }
+    }),
+  );
+  return copy;
+}
+
+/**
  * A path's handles as the engine gives them (GRC-6): a line each,
  * "x,y,point" or "x,y,control,joined", the joined handles counted from 1.
  */

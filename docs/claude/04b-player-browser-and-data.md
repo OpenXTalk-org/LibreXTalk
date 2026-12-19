@@ -171,8 +171,12 @@ The Tour's Painting card does the same by script: its oval is painted again from
   IMG-12 (maintainer, 2026-12-19): `export ... as PNG|GIF with standard palette`, `with optimized palette`, `with <n> color [optimized] palette`, and `with palette <colors>`, as OpenXTalk's dictionary has them ("export with palette"); each pixel takes the nearest color, with no dithering yet; the standard palette is our own (216 even steps and 40 grays).
   IMG-13: a JPEG photo is read and measured the way its Exif orientation turns it, as browsers show it.
   IMG-14 (maintainer, 2026-12-19; the name is OpenXTalk's dictionary's): `the colors` of an image is its picture's color table, read and set by place; only the table's bytes change (`xt-image/src/color_table.rs`), so a GIF keeps its frames, and a frame's own table changes where it has a color that changed. A picture with no table (a photo) gives empty, and setting it is an error. Undo takes it back while the stack is edited.
+  SNP-1 (2026-12-19): `export snapshot from [rect <r> of] <object> [with effects] [at size <w,h>] to ...` asks the host to draw (`Host::snapshot`, answered later with a PNG file); the engine checks the rect and size, and keeps only what the rect shares with the object.
+  The page builds the object out of sight (`snapshotPart`), writes it with the page's styles as an SVG `foreignObject`, and draws that on a canvas: tried in Chrome, Firefox, and WebKit, 2026-12-19. WebKit draws the pictures inside late, so there it draws again until nothing changes.
+  SNP-2: `import snapshot` puts it in a new image without a name; `it` is its long id.
+  Not yet: snapshots of the screen, choosing the place with the mouse, players and browsers in a snapshot.
   What OXT-Beyond does when an image's colors are set has not been observed; its dictionary doesn't say.
-  Not yet: masks, metadata, and `export|import snapshot`.
+  Not yet: masks and metadata.
   Built 2026-12-11 (maintainer, the same day: an SVG no longer matches pixels painted over it, so it goes when painting begins): the stroke paints on the pixels the SVG was drawn as (on the page, DRW-4 has drawn them), the svgXML is emptied, and `undo` brings both back; where the SVG hasn't been drawn as pixels yet (in the `xt` program, which has nothing to draw SVG with), painting warns and changes nothing, so no picture is lost.
   The reverse is DRW-4: setting the `svgXML` draws new pixels from it, replacing any pixels there, painted or not.
   Assumed, to confirm when it is built: a compiled drawing (DRW-5) is treated the same way, its pixels becoming plain pixels on the first edit; painting with a paint tool needs user level 3 or more, as other tools do (choose).

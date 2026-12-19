@@ -4242,3 +4242,87 @@ put ready
   })()`);
   assert.equal(pixel, "0,0,0,255");
 });
+
+test("snapshots of a button, a hidden group, part of a card, and another card", { skip }, async () => {
+  // SNP-1, SNP-2: each is read back by its pixels. A rect is the card's,
+  // and only what it shares with the object is drawn.
+  const page = await pageWith(`function at pImage, pX, pY
+  local n
+  put (pY * the width of pImage + pX) * 4 into n
+  put the imageData of pImage into tData
+  put the alphaData of pImage into tAlpha
+  return byteToNum(byte n + 2 of tData) & "," & byteToNum(byte n + 3 of tData) & "," & byteToNum(byte n + 4 of tData) & "," & byteToNum(byte n div 4 + 1 of tAlpha)
+end at
+on report pImage, pX, pY
+  put the width of pImage & "x" & the height of pImage && at(pImage, pX, pY) & return after field "Out"
+end report
+create field "Out"
+set the rect of field "Out" to 10,200,390,390
+create graphic "Red"
+set the style of graphic "Red" to "rectangle"
+set the opaque of graphic "Red" to true
+set the backColor of graphic "Red" to "255,0,0"
+set the rect of graphic "Red" to 20,20,80,60
+import snapshot from graphic "Red"
+report it, 30, 20
+put it into tFirst
+export snapshot from graphic "Red" at size 30,20 to tData as PNG
+set the text of tFirst to tData
+set the rect of tFirst to 0,100,30,120
+report tFirst, 15, 10
+delete tFirst
+export snapshot from rect 0,0,50,50 of this card to file "part.png" as PNG
+import paint from file "part.png"
+report it, 10, 10
+report it, 40, 40
+delete it
+create group "G"
+set the rect of group "G" to 90,10,150,70
+create image "Pic" in group "G"
+set the rect of image "Pic" to 100,20,140,60
+repeat 1600 times
+  put numToByte(0) & numToByte(0) & numToByte(0) & numToByte(255) after tBlue
+end repeat
+set the imageData of image "Pic" to tBlue
+set the visible of group "G" to false
+import snapshot from group "G"
+report it, 30, 30
+report it, 2, 2
+delete it
+create field "Typed"
+set the rect of field "Typed" to 200,20,300,60
+set the textSize of field "Typed" to 30
+put "MMMM" into field "Typed"
+import snapshot from field "Typed"
+put the imageData of it into tData
+put the alphaData of it into tSolid
+put 0 into tDark
+repeat with i = 0 to length(tData) div 4 - 1
+  if byteToNum(byte i * 4 + 2 of tData) < 90 and byteToNum(byte i + 1 of tSolid) > 200 then add 1 to tDark
+end repeat
+put "typed" && (tDark > 200) & return after field "Out"
+delete it
+create card
+set the backColor of this card to "0,128,0"
+put the long id of this card into tCard
+go to first card
+import snapshot from tCard
+report it, 5, 5
+delete it
+put "done" after field "Out"`);
+  const text = `document.querySelector('[data-name="Out"]')?.value ?? ""`;
+  await page.waitFor(`(${text}).includes("done")`, { what: "the snapshots" });
+  const lines = (await page.eval(text)).trim().split("\n");
+  const [w, h] = [await page.eval(`document.querySelector(".xt-top .xt-card").offsetWidth`), await page.eval(`document.querySelector(".xt-top .xt-card").offsetHeight`)];
+  assert.deepEqual(lines, [
+    "60x40 255,0,0,255",
+    "30x20 255,0,0,255",
+    "50x50 255,255,255,255",
+    "50x50 255,0,0,255",
+    "60x60 0,0,255,255",
+    "60x60 0,0,0,0",
+    "typed true",
+    `${w}x${h} 0,128,0,255`,
+    "done",
+  ]);
+});
