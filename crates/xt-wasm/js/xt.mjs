@@ -286,6 +286,14 @@ export class XtEngine {
   }
 
   /**
+   * The control an object tool would make (TL-8), as in the view, from a
+   * press at x1, y1 to x2, y2; null where it would make none.
+   */
+  createPreview(ref, data) {
+    return this.#call("xt_edit", JSON.stringify({ op: "create", ref, ...data, preview: true })).part ?? null;
+  }
+
+  /**
    * Would anything hear `message` sent to `ref` (EVT-12): a handler on its
    * message path, or edit mode taking it. Runs nothing.
    */

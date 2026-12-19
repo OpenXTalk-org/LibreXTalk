@@ -903,6 +903,58 @@ choose button tool
   await page.waitFor(`document.querySelectorAll(".xt-top .xt-card .xt-button").length === 2`, { what: "two buttons" });
 });
 
+test("a new shape is drawn under the mouse, without a flicker", { skip }, async () => {
+  // TL-8: on every frame from the first that shows it until after the
+  // release there is one shape, never none and never two, and the picture
+  // already on the card stays drawn.
+  const page = await pageWith(`
+set the grid to false
+create image "Pic"
+set the rect of image "Pic" to 300,20,340,60
+repeat 1600 times
+  put numToByte(0) & numToByte(255) & numToByte(0) & numToByte(0) after tRed
+end repeat
+set the imageData of image "Pic" to tRed
+set the style of the templateGraphic to "oval"
+set the lineSize of the templateGraphic to 4
+choose graphic tool
+`);
+  await page.waitFor(`!!document.querySelector(".xt-top .xt-creating")`, { what: "drawing mode" });
+  await page.eval(`(() => {
+    window.frames_ = [];
+    const look = () => {
+      const shapes = [...document.querySelectorAll(".xt-top .xt-card .xt-graphic")];
+      const pic = document.querySelector('.xt-top [data-name="Pic"]');
+      window.frames_.push([shapes.length, shapes[0]?.style.width ?? "", shapes[0]?.style.borderRadius ?? "", !!pic?.complete && pic.naturalWidth > 0]);
+      window.looking_ = requestAnimationFrame(look);
+    };
+    look();
+  })()`);
+  const box = JSON.parse(await page.eval(`JSON.stringify(document.querySelector(".xt-top .xt-card").getBoundingClientRect())`));
+  const at = (type, x, y, buttons) => page.send("Input.dispatchMouseEvent", { type, x: box.x + x, y: box.y + y, button: "left", buttons, clickCount: 1 });
+  const frame = () => page.eval(`new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(0))))`);
+  await at("mousePressed", 20, 30, 1);
+  for (let i = 1; i <= 10; i++) {
+    await at("mouseMoved", 20 + 10 * i, 30 + 6 * i, 1);
+    await frame();
+  }
+  assert.equal(await page.eval(`document.querySelectorAll(".xt-top .xt-new-part").length`), 1, "shown while the mouse is down");
+  await at("mouseReleased", 120, 90, 0);
+  await page.waitFor(`!!document.querySelector(".xt-top .xt-graphic[data-ref]") && !document.querySelector(".xt-new-part")`, { what: "the shape kept" });
+  await frame();
+  const seen = JSON.parse(await page.eval(`(cancelAnimationFrame(window.looking_), JSON.stringify(window.frames_))`));
+  const drawn = seen.slice(seen.findIndex(([n]) => n > 0));
+  assert.ok(drawn.length >= 10, `${drawn.length} frames`);
+  assert.deepEqual([...new Set(drawn.map(([n]) => n))], [1], "always one shape");
+  assert.deepEqual([...new Set(drawn.map((f) => f[2]))], ["50%"], "always an oval");
+  assert.ok(seen.every((f) => f[3]), "the picture stays");
+  const widths = [...new Set(drawn.map((f) => parseFloat(f[1])))];
+  assert.ok(widths.length >= 8, `it follows the mouse: ${widths}`);
+  assert.equal(widths.at(-1), 101);
+  // No mark of it is left when the drag is called off.
+  assert.equal(await page.eval(`document.querySelectorAll(".xt-edit-box").length`), 0);
+});
+
 test("the pencil paints in an image, mirrored", { skip }, async () => {
   // PNT-8, PNT-6: a stroke paints in the image under it, and with 2
   // mirrors again across the middle. The card reports the two pixels

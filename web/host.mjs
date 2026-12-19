@@ -113,6 +113,11 @@ export class BrowserHost {
     return this.engine.pathPreview(ref, data);
   }
 
+  /** A new control being drawn (TL-8): see XtEngine.createPreview. */
+  createPreview(ref, data) {
+    return this.engine.createPreview(ref, data);
+  }
+
   /** Where a drag would put things (EDM-5): see XtEngine.editPreview. */
   editPreview(op, ref, data) {
     return this.engine.editPreview(op, ref, data);

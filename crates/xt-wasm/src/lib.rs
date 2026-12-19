@@ -896,6 +896,16 @@ impl Engine {
                     );
                     return Ok(("path", json));
                 }
+                // A new control being drawn (TL-8): as it would be made.
+                if let xt_core::EditEvent::Create { from, to } = event {
+                    let part = self
+                        .interp
+                        .create_preview(&card, from, to, &mut self.host)?;
+                    let json = part.map_or("null".to_string(), |part| {
+                        xt_core::json::to_json(&part, xt_core::json::Layout::Minified, None)
+                    });
+                    return Ok(("part", json));
+                }
                 let places = self.interp.edit_preview(&card, &event, yes("extend"))?;
                 let places: Vec<Value> = places
                     .into_iter()
