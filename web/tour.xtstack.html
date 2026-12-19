@@ -420,7 +420,9 @@ end openCard
 
 on mouseDown
   local tStart, tLast, tNow, tPicture
-  if the short name of the target is not "Canvas" then pass mouseDown
+  -- A press on the picture's clear pixels goes to the card under it
+  -- (IMG-4), so ask where the press was, not what it was on.
+  if the clickLoc is not within the rect of image "Canvas" then pass mouseDown
   put the mouseLoc into tStart
   put tStart into tLast
   if sTool is among the items of "brush,spray,pencil" then

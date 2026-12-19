@@ -446,9 +446,9 @@ put the tool`);
 });
 
 test("the Tools palette chooses the tool, and follows it", async () => {
-  // EDM-1. Opened beside the Tour, as the page does, and opened again. The
-  // palette follows the tool every half second (its toolsSync), sent here
-  // by hand.
+  // EDM-1, TL-7. Opened beside the Tour, as the page does, and opened
+  // again. The press picks a tool, and the palette follows one a script
+  // chooses.
   const { h, ui, library } = await host({});
   for (const name of ["tour.xtstack.html", "tools.xtstack.html"]) {
     library.addPicked(name, await readFile(fileURLToPath(new URL(`./${name}`, import.meta.url)), "utf8"));
@@ -459,19 +459,18 @@ test("the Tools palette chooses the tool, and follows it", async () => {
   return the hilite of button "browse" of stack "Tools" && the hilite of button "pointer" of stack "Tools"
 end lights
 put the mode of stack "Tools" && lights()
-send "mouseUp" to button "pointer" of stack "Tools"
+send "mouseDown" to button "pointer" of stack "Tools"
 put the tool && lights()
 choose browse tool
-send "toolsSync" to card 1 of stack "Tools"
 put the tool && lights()
 put the number of fields of card 1 of stack "Tour" into tBefore
-send "mouseUp" to button "field" of stack "Tools"
+send "mouseDown" to button "field" of stack "Tools"
 send "mouseDoubleUp" to button "field" of stack "Tools"
 put the tool && (the number of fields of card 1 of stack "Tour" - tBefore) && word 1 of the selectedObject
 put the rect of last field of card 1 of stack "Tour" && (the width of stack "Tour" div 2)
-send "mouseUp" to button "datasheet" of stack "Tools"
+send "mouseDown" to button "datasheet" of stack "Tools"
 put the tool && the style of the templateField && the mediaTalkAddressing of the templateField && the colWidth of the templateField
-send "mouseUp" to button "browser" of stack "Tools"
+send "mouseDown" to button "browser" of stack "Tools"
 put the number of browsers of card 1 of stack "Tour" && the width of last browser of card 1 of stack "Tour" && the tool
 put the cClosed of stack "Tools" into tClosed
 send "mouseUp" to graphic "tri controls" of stack "Tools"

@@ -1684,6 +1684,9 @@ put "set up"`);
     return [f?.dataset.name, getComputedStyle(f).fontSize, getComputedStyle(l.firstChild).fontSize, l.isConnected && f?.isConnected];
   })`);
   for (const [name, field, layer] of pairs) assert.equal(layer, field, `${name}: ${JSON.stringify(pairs)}`);
+  // IDE-8: selected text is see-through too, in `color` as well, which is
+  // what Firefox draws it in (seen in Firefox 162, 2026-12-19).
+  assert.equal(await page.eval(`getComputedStyle(document.querySelector('[data-name="Script"]'), "::selection").color`), "rgba(0, 0, 0, 0)");
 });
 
 test("typed keys can be undone, and a script's colors follow each one", { skip }, async () => {
@@ -4044,6 +4047,20 @@ test("the Tour's Painting card keeps a stroke in its picture", { skip }, async (
   await page.mouse("mouseReleased", x + 10, y + 10);
   await new Promise((res) => setTimeout(res, 800));
   assert.equal(await page.eval(images), before);
+  // The next stroke starts on clear pixels, which let the press through to
+  // the card (IMG-4): it still paints in the picture.
+  const src = `document.querySelector('[data-name="Canvas"]').src`;
+  const first = await page.eval(src);
+  const [x2, y2] = [r.left + r.width * 0.15, r.top + r.height * 0.15];
+  await page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: x2, y: y2, button: "none", buttons: 0 });
+  await page.mouse("mousePressed", x2, y2);
+  for (const dx of [10, 20, 30]) {
+    await page.mouse("mouseMoved", x2 + dx, y2, { buttons: 1 });
+    await new Promise((res) => setTimeout(res, 120));
+  }
+  await page.mouse("mouseReleased", x2 + 30, y2);
+  await page.waitFor(`${src} !== ${JSON.stringify(first)}`, { what: "the second stroke" });
+  assert.equal(await page.eval(images), before);
 });
 
 test("a click on an image's clear pixels goes to what is under it", { skip }, async () => {
@@ -4084,4 +4101,43 @@ put the cGradient of graphic "gradient 15" of stack "Color Swatches"
 `);
   await waitForMessage(page, "Dawn|linear|0,26,26,77,255;0.4,128,64,77,255;0.6,230,102,77,255;0.8,243,166,115,255;1,255,230,153,255");
   assert.equal(await page.eval(`document.querySelector('[data-name="gradient 15"]')?.title`), "Dawn");
+});
+
+test("a press picks a tool in the Tools palette, and Edit lights with it", { skip }, async () => {
+  // TL-7: the press chooses, though the release slides off the icon onto
+  // the label; the Pointer (Edit) tool lights with any tool but Browse,
+  // also when a script chooses; the SVG Icon tool makes one.
+  const page = await pageWith(`set the topLeft of this stack to 560,160
+create button "Go"
+set the rect of button "Go" to 20,20,120,50
+set the script of button "Go" to "on mouseUp" & return & "choose button tool" & return & "end mouseUp"
+open stack "tools.xtstack.html"
+palette stack "Tools"
+put ready
+`);
+  await waitForMessage(page, "ready");
+  await page.click('[aria-label="Close Message Box"]');
+  const win = `[...document.querySelectorAll(".xt-window")].find((w) => w.querySelector(".xt-title")?.textContent === "Tools")`;
+  const lit = `[...(${win}).querySelectorAll(".xt-button")].filter((e) => !["rgba(0, 0, 0, 0)", "transparent"].includes(getComputedStyle(e).backgroundColor)).map((e) => e.dataset.name).join()`;
+  const slide = async (name) => {
+    const r = JSON.parse(await page.eval(`JSON.stringify((${win}).querySelector('.xt-button[data-name="${name}"]').getBoundingClientRect())`));
+    const y = r.y + r.height / 2;
+    await page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: r.x + 20, y, button: "none", buttons: 0 });
+    await page.mouse("mousePressed", r.x + 20, y);
+    await page.mouse("mouseMoved", r.x + 40, y);
+    await page.mouse("mouseReleased", r.x + 40, y);
+  };
+  const shows = (names) => page.waitFor(`${lit} === "${names}"`, { what: `${names} lit` });
+  await slide("field");
+  await shows("pointer,field");
+  await slide("checkbox");
+  await shows("pointer,checkbox");
+  await slide("browse");
+  await shows("browse");
+  await page.click('.xt-top [data-name="Go"]');
+  await shows("pointer,button");
+  await slide("svgicon");
+  // The pointer is still over the SVG Icon's button, which shows that too.
+  await shows("pointer,svgicon");
+  await page.waitFor(`!!document.querySelector(".xt-top .xt-card .xt-graphic")`, { what: "the new SVG icon" });
 });

@@ -31,6 +31,10 @@ impl Interpreter {
         let Some(stack) = self.world.stack_of(card) else {
             return Ok(false);
         };
+        if self.presses_past_pictures(card, path) {
+            self.paint_preview = None;
+            return Ok(false);
+        }
         // The stroke shown while the mouse was down is the one kept: the
         // same image and the same spray (PNT-15).
         let seed = self.paint_preview.take().map(|p| p.seed);
@@ -63,6 +67,9 @@ impl Interpreter {
             return Ok(None);
         };
         if !self.is_painting(stack) {
+            return Ok(None);
+        }
+        if self.presses_past_pictures(card_id, path) {
             return Ok(None);
         }
         // A new stroke: a press somewhere else, or on another card.
@@ -155,6 +162,39 @@ impl Interpreter {
                     .world
                     .get_prop(*id, "enablePainting")
                     .map_or(true, |v| v != "false")
+        })
+    }
+
+    /// Does the person press beside the card's pictures (PNT-17)? Then
+    /// nothing is painted: the new card-sized image OpenXTalk makes lies
+    /// over the others and takes every stroke after, so the picture being
+    /// painted couldn't be reached again (maintainer, 2026-12-19). A card
+    /// with no picture to paint in still gets one, and a script's `drag`
+    /// makes one wherever it starts, as in OpenXTalk.
+    fn presses_past_pictures(&self, card: ObjId, path: &[(f64, f64)]) -> bool {
+        let Some(&(x, y)) = path.first() else {
+            return false;
+        };
+        let at = (x.floor() as i64, y.floor() as i64);
+        self.paintable_at(card, at).is_none() && self.has_paintable(card)
+    }
+
+    /// Is there an image shown in this card, background, or group that can
+    /// be painted in (PNT-1)?
+    fn has_paintable(&self, holder: ObjId) -> bool {
+        let Some(obj) = self.world.get(holder) else {
+            return false;
+        };
+        let is = |id: ObjId, name: &str| self.world.get_prop(id, name).is_ok_and(|v| v != "false");
+        obj.children.iter().any(|&id| {
+            if !is(id, "visible") {
+                return false;
+            }
+            match self.world.get(id).map(|o| o.kind) {
+                Some(ObjKind::Image) => is(id, "enablePainting"),
+                Some(ObjKind::Group | ObjKind::Background) => self.has_paintable(id),
+                _ => false,
+            }
         })
     }
 
