@@ -4421,3 +4421,18 @@ set the currentFrame of image "Car" to 3`);
   })()`);
   assert.equal(first, "0,0,255,255 255,0,0,255 0,255,0,255 true");
 });
+
+test("an SVG picture is exported as pixels", { skip }, async () => {
+  // DRW-8: at the size it is shown, though it is hidden.
+  const page = await pageWith(`create image "Star"
+set the rect of image "Star" to 0,0,40,20
+set the visible of image "Star" to false
+set the svgXML of image "Star" to "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 4 2'><rect width='2' height='2' fill='#ff0000'/></svg>"
+export image "Star" to tFile as PNG
+create image "Copy"
+set the rect of image "Copy" to 0,0,40,20
+set the text of image "Copy" to tFile
+put the alphaData of image "Copy" into tAlpha
+put byteToNum(byte 10 * 40 * 4 + 5 * 4 + 2 of the imageData of image "Copy") && byteToNum(byte 406 of tAlpha) && byteToNum(byte 431 of tAlpha) && char 2 to 4 of tFile`);
+  await waitForMessage(page, "255 255 0 PNG");
+});
