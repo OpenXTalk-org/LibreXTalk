@@ -5866,10 +5866,11 @@ impl Interpreter {
     fn own_private(&self, key: &str) -> Option<(Option<ObjId>, Rc<Handler>)> {
         let frame = self.frames.last()?;
         let handlers = match (frame.me, &frame.part) {
+            // The standard library is one script, whatever object it runs
+            // for.
+            (_, None) if frame.handler.trusted => &self.library,
             (Some(_), Some(part)) => &self.world.parts.get(&**part)?.handlers,
             (Some(me), None) => &self.world.get(me)?.handlers,
-            // The standard library is not part of the loaded source.
-            (None, _) if frame.handler.trusted => return None,
             (None, _) => &self.handlers,
         };
         let handler = handlers.get(key).filter(|h| h.private)?;
@@ -6423,7 +6424,7 @@ impl Interpreter {
         self.handlers
             .get(&lname)
             .filter(|h| !h.private)
-            .or_else(|| self.library.get(&lname))
+            .or_else(|| self.library.get(&lname).filter(|h| !h.private))
             .map(|h| (None, Rc::clone(h)))
     }
 

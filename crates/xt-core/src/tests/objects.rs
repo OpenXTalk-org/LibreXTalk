@@ -3727,11 +3727,34 @@ end prepare
 create image \"Pic\"
 put \"old\" into it
 prepare image \"Pic\"
-put it && the result is empty
+put it && (the result is empty)
 prepare image file \"/no/such.png\"
 put the result
 export 5
 prepare"),
         ["old true", "invalid URL: /no/such.png", "mine 5", "ready"]
     );
+}
+
+#[test]
+fn the_librarys_private_helpers_are_its_own() {
+    // HND-19: a library handler finds its private helper; a script doesn't.
+    // The file isn't there, so import's helper ran and said so.
+    assert_eq!(
+        run("try
+  import paint from file \"/no/such.png\"
+catch tError
+  put tError
+end try
+try
+  put xtReadPicture(\"/no/such.png\")
+catch tError
+  put tError contains \"xtReadPicture\"
+end try"),
+        ["import: can't open file \"/no/such.png\"", "true"]
+    );
+    assert!(!Interpreter::new()
+        .library_handlers()
+        .iter()
+        .any(|n| n == "xtReadPicture"));
 }

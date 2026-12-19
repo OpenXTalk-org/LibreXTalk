@@ -12,7 +12,7 @@ pub fn kind(bytes: &[u8]) -> Option<&'static str> {
     match bytes {
         b if b.starts_with(crate::png::SIGNATURE) => Some("png"),
         b if b.starts_with(b"GIF8") => Some("gif"),
-        b if b.starts_with(&[0xFF, 0xD8, 0xFF]) => Some("jpeg"),
+        [0xFF, 0xD8, 0xFF, ..] => Some("jpeg"),
         b if b.starts_with(b"BM") => Some("bmp"),
         b if b.starts_with(b"RIFF") && b.get(8..12) == Some(b"WEBP") => Some("webp"),
         b if pnm && (b'1'..=b'6').contains(&b[1]) => Some("paint"),

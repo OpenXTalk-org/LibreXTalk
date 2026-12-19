@@ -68,6 +68,8 @@ pub fn load() -> HashMap<String, Rc<Handler>> {
             let mut handler = compile_handler(&def.name, &def.params, &def.body);
             handler.trusted = true;
             handler.keyed = def.keyed;
+            // Found only by the library's own calls (HND-19).
+            handler.private = def.private;
             // One handler a name: a second would silently take the
             // first's place (a message box `resizeStack` once hid the
             // geometry library's), so it stops the engine, as a syntax
