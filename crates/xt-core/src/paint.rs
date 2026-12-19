@@ -229,6 +229,9 @@ pub enum Tool {
     Brush,
     Eraser,
     Spray,
+    Bucket,
+    Curve,
+    Polygon,
     Line,
     Rectangle,
     RoundRect,
@@ -244,6 +247,9 @@ impl Tool {
             "brush tool" => Tool::Brush,
             "eraser tool" => Tool::Eraser,
             "spray tool" => Tool::Spray,
+            "bucket tool" => Tool::Bucket,
+            "curve tool" => Tool::Curve,
+            "polygon tool" => Tool::Polygon,
             "line tool" => Tool::Line,
             "rectangle tool" => Tool::Rectangle,
             "rounded rectangle tool" => Tool::RoundRect,
@@ -298,6 +304,13 @@ pub fn paint(
     let Some(&first) = path.first() else {
         return;
     };
+    // Where it was pressed: moving the mouse on fills nothing more.
+    if tool == Tool::Bucket {
+        return fill(p, first, s.brush_color);
+    }
+    if matches!(tool, Tool::Curve | Tool::Polygon) {
+        return curve(p, path, s);
+    }
     if tool.is_freehand() {
         let mirrors = mirrors(s.mirrors, (p.width as f64 / 2.0, p.height as f64 / 2.0));
         for m in &mirrors {
@@ -316,6 +329,55 @@ pub fn paint(
     }
     for end in shape_ends(first, path, s) {
         shape(p, tool, first, end, s);
+    }
+}
+
+/// The paint bucket (PNT-18): the pixel pressed, and all that touch it
+/// side by side in the same color, get `color`. Clear pixels are all one
+/// color, whatever is stored in them.
+fn fill(p: &mut Pixels, at: (f64, f64), color: [u8; 4]) {
+    let (x, y) = (at.0.floor(), at.1.floor());
+    if x < 0.0 || y < 0.0 || x >= p.width as f64 || y >= p.height as f64 {
+        return;
+    }
+    let seen = |px: [u8; 4]| if px[3] == 0 { [0; 4] } else { px };
+    let (x, y) = (x as usize, y as usize);
+    let old = seen(p.get(x, y));
+    if old == color {
+        return;
+    }
+    // Each pixel is colored as it is listed, so it is listed only once.
+    p.set(x, y, color);
+    let mut to_do = vec![(x, y)];
+    while let Some((x, y)) = to_do.pop() {
+        // One less than 0 wraps to a number past the edge.
+        let beside = [
+            (x.wrapping_sub(1), y),
+            (x + 1, y),
+            (x, y.wrapping_sub(1)),
+            (x, y + 1),
+        ];
+        for (x, y) in beside {
+            if x < p.width && y < p.height && seen(p.get(x, y)) == old {
+                p.set(x, y, color);
+                to_do.push((x, y));
+            }
+        }
+    }
+}
+
+/// The curve tool (PNT-19): a line `lineSize` thick wherever the mouse
+/// goes. When `filled`, its ends are joined and its inside is painted.
+/// The polygon tool (PNT-20) is the same from corner to corner.
+fn curve(p: &mut Pixels, path: &[(f64, f64)], s: &Settings) {
+    if s.filled {
+        fill_polygon(p, path, s.brush_color);
+    }
+    if s.line_size > 0 {
+        line(p, path[0], path[0], s.line_size, Some(s.pen));
+        for pair in path.windows(2) {
+            line(p, pair[0], pair[1], s.line_size, Some(s.pen));
+        }
     }
 }
 
@@ -441,28 +503,32 @@ fn in_round_rect([l, t, r, b]: [f64; 4], radius: f64, x: f64, y: f64, inset: f64
 
 /// Fill a polygon: each pixel whose center is inside (even-odd).
 fn fill_polygon(p: &mut Pixels, corners: &[(f64, f64)], rgba: [u8; 4]) {
-    let (mut top, mut bottom) = (f64::MAX, f64::MIN);
-    let (mut left, mut right) = (f64::MAX, f64::MIN);
-    for &(x, y) in corners {
-        top = top.min(y);
-        bottom = bottom.max(y);
-        left = left.min(x);
-        right = right.max(x);
-    }
-    for y in top.floor() as i64..=bottom.ceil() as i64 {
-        for x in left.floor() as i64..=right.ceil() as i64 {
-            let (cx, cy) = (x as f64 + 0.5, y as f64 + 0.5);
-            let mut inside = false;
-            let mut j = corners.len() - 1;
-            for i in 0..corners.len() {
-                let ((xi, yi), (xj, yj)) = (corners[i], corners[j]);
-                if (yi > cy) != (yj > cy) && cx < (xj - xi) * (cy - yi) / (yj - yi) + xi {
-                    inside = !inside;
-                }
-                j = i;
+    // Only rows and columns of the picture, however far the shape goes.
+    let (top, bottom) = corners
+        .iter()
+        .fold((f64::MAX, f64::MIN), |(t, b), c| (t.min(c.1), b.max(c.1)));
+    let rows = (top.floor().max(0.0) as usize)..(bottom.ceil().max(0.0) as usize).min(p.height);
+    // Where the sides cross each row: a pixel is inside between the first
+    // crossing and the second, the third and the fourth, and so on. Row by
+    // row, so that a curve of many points is as quick as a triangle.
+    let mut crossings: Vec<f64> = Vec::new();
+    for y in rows {
+        let cy = y as f64 + 0.5;
+        crossings.clear();
+        let mut from = corners[corners.len() - 1];
+        for &to in corners {
+            if (to.1 > cy) != (from.1 > cy) {
+                crossings.push((from.0 - to.0) * (cy - to.1) / (from.1 - to.1) + to.0);
             }
-            if inside {
-                p.put(x, y, rgba);
+            from = to;
+        }
+        crossings.sort_by(f64::total_cmp);
+        for pair in crossings.as_chunks::<2>().0 {
+            // The pixels whose centers are from the one to before the other.
+            let first = (pair[0] - 0.5).ceil().max(0.0) as usize;
+            let end = ((pair[1] - 0.5).ceil().max(0.0) as usize).min(p.width);
+            for x in first..end {
+                p.set(x, y, rgba);
             }
         }
     }
@@ -779,6 +845,34 @@ mod tests {
             ("#######.", "#######."),
             "their bottoms"
         );
+    }
+
+    #[test]
+    fn a_curve_follows_the_mouse_and_fills_when_filled() {
+        // PNT-19: down the left, along the bottom, and up the right; the
+        // way back isn't drawn, but a filled one is closed there.
+        let path = [(1.0, 0.0), (1.0, 4.0), (5.0, 4.0), (5.0, 0.0)];
+        let open = painted(7, 6, Tool::Curve, &path, &settings());
+        assert_eq!(
+            open,
+            [".#...#.", ".#...#.", ".#...#.", ".#...#.", ".#####.", "......."]
+        );
+        let s = Settings {
+            filled: true,
+            ..settings()
+        };
+        let mut p = Pixels::new(7, 6);
+        paint(&mut p, Tool::Curve, &path, &s, &mut || 0);
+        assert_eq!(p.get(3, 0), s.brush_color);
+        assert_eq!(p.get(3, 3), s.brush_color);
+        assert_eq!(p.get(1, 2), s.pen);
+        assert_eq!(p.get(3, 5)[3], 0);
+        // A press alone is a dot, and one that leaves the picture is cut off.
+        let dot = painted(3, 2, Tool::Curve, &[(1.0, 1.0)], &settings());
+        assert_eq!(dot, ["...", ".#."]);
+        let far = [(-9.0, -9.0), (99.0, -9.0), (99.0, 99.0), (-9.0, 99.0)];
+        paint(&mut p, Tool::Curve, &far, &s, &mut || 0);
+        assert!((0..42).all(|i| p.get(i % 7, i / 7) == s.brush_color));
     }
 
     #[test]

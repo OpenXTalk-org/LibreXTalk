@@ -824,3 +824,43 @@ fn a_moving_picture_is_at_the_frame_for_the_time() {
     p.repeat = 0;
     assert_eq!(at(&p, &[0, 99999]), [2, 2]);
 }
+
+#[test]
+fn the_bucket_fills_what_touches_in_one_color() {
+    // PNT-18: inside a rectangle, then around it; corners alone don't
+    // touch; with no image under a press, nothing is made.
+    let source = "create image \"Pic\"
+set the rect of image \"Pic\" to 0,0,6,6
+set the brushColor to \"255,0,0\"
+choose rectangle tool
+drag from 1,1 to 4,4
+choose bucket tool
+drag from 2,2 to 3,3
+on dots
+  local tAlpha, tData, tShow
+  put the alphaData of image \"Pic\" into tAlpha
+  put the imageData of image \"Pic\" into tData
+  repeat with i = 1 to 36
+    if byteToNum(byte i of tAlpha) is 0 then
+      put \".\" after tShow
+    else if byteToNum(byte i * 4 - 2 of tData) is 255 then
+      put \"R\" after tShow
+    else
+      put \"#\" after tShow
+    end if
+    if i mod 6 is 0 then put \"/\" after tShow
+  end repeat
+  put tShow
+end dots
+dots
+drag from 0,0 to 0,0
+dots";
+    let host = paint(source);
+    assert_eq!(
+        host.out,
+        [
+            "....../.####./.#RR#./.#RR#./.####./....../",
+            "RRRRRR/R####R/R#RR#R/R#RR#R/R####R/RRRRRR/"
+        ]
+    );
+}

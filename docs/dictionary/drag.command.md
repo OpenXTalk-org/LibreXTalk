@@ -25,7 +25,7 @@ The points are card-relative, `x,y` (EVT-8).
 
 - With the browse tool, the part at the start (or the card) gets `mouseDown`, then `mouseUp` if the end is still on it, or `mouseRelease` if it isn't.
 - With the pointer tool, the control at the start moves by the distance dragged, as dragging it does on the screen.
-- With a paint tool that paints (the pencil, brush, eraser, spray, line, rectangle, rounded rectangle, oval, and regular polygon), the mouse paints from the first point to the second, through every pixel on the way (PNT-8); see [`choose`](choose.command.md). With the others (`choose select tool`, the lasso, the bucket, and so on), nothing happens but a warning, as they aren't built yet. HyperCard stacks use `drag` with the select tool to pick a piece of the card picture.
+- With a paint tool that paints (the pencil, brush, eraser, spray, bucket, curve, polygon, line, rectangle, rounded rectangle, oval, and regular polygon), the mouse paints from the first point to the second, through every pixel on the way (PNT-8); see [`choose`](choose.command.md). With the others (`choose select tool`, the lasso, the bucket, and so on), nothing happens but a warning, as they aren't built yet. HyperCard stacks use `drag` with the select tool to pick a piece of the card picture.
 
 With the browse or pointer tool, the drag ends with the mouse up at its end point. With a paint tool, `the mouse` and `the mouseLoc` stay as the person has them (PNT-14), so a script can paint while the button is held, following `the mouseLoc`.
 

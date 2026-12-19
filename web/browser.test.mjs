@@ -962,6 +962,61 @@ choose oval tool
   assert.equal(await page.eval(`document.querySelector(".xt-top .xt-image").style.visibility`), "");
 });
 
+test("the polygon tool goes from click to click", { skip }, async () => {
+  // PNT-20: each click is a corner, and the next side follows the mouse. A
+  // double click ends it, the first corner closes it, Escape drops it.
+  const page = await pageWith(`
+set the width of this stack to 200
+set the height of this stack to 100
+create image "I"
+set the rect of image "I" to 0,0,200,100
+set the filled to false
+set the lineSize to 1
+choose polygon tool
+`);
+  await page.waitFor(`!!document.querySelector(".xt-top .xt-creating")`, { what: "painting mode" });
+  const live = `!!document.querySelector(".xt-top .xt-paint-live")`;
+  // Which of these points are painted, in the kept picture or the live one.
+  const painted = (selector, points) =>
+    page.eval(`(async () => {
+      const from = document.querySelector(".xt-top ${selector}");
+      if (from?.tagName === "IMG") await from.decode();
+      const c = document.createElement("canvas");
+      [c.width, c.height] = [200, 100];
+      const g = c.getContext("2d");
+      if (from) g.drawImage(from, 0, 0);
+      return ${JSON.stringify(points)}.map(([x, y]) => (g.getImageData(x, y, 1, 1).data[3] ? "#" : ".")).join("");
+    })()`);
+  const at = async (type, [x, y], buttons = 0) => {
+    const box = JSON.parse(await page.eval(`JSON.stringify(document.querySelector(".xt-top .xt-card").getBoundingClientRect())`));
+    await page.send("Input.dispatchMouseEvent", { type, x: box.x + x, y: box.y + y, button: type === "mouseMoved" ? "none" : "left", buttons, clickCount: 1 });
+  };
+  const click = async (p) => {
+    await at("mouseMoved", p);
+    await at("mousePressed", p, 1);
+    await at("mouseReleased", p);
+  };
+  const gone = () => page.waitFor(`!(${live})`, { what: "the live picture gone" });
+  // The middle of each side of a triangle, the last not drawn yet.
+  const sides = [[60, 10], [110, 40], [60, 40]];
+  await click([10, 10]);
+  await click([110, 10]);
+  await at("mouseMoved", [110, 70]);
+  await page.waitFor(live, { what: "the live picture" });
+  const followed = async () => (await painted(".xt-paint-live", sides)) === "##.";
+  for (let i = 0; i < 50 && !(await followed()); i++) await page.eval(`new Promise((r) => requestAnimationFrame(() => r(0)))`);
+  assert.equal(await painted(".xt-paint-live", sides), "##.", "the side follows the mouse");
+  await page.key("Escape");
+  await gone();
+  assert.equal(await painted("img.xt-image", sides), "...", "Escape keeps nothing");
+  for (const p of [[10, 10], [110, 10], [110, 70], [110, 70]]) await click(p);
+  await gone();
+  assert.equal(await painted("img.xt-image", sides), "##.", "a double click leaves it open");
+  for (const p of [[10, 10], [110, 10], [110, 70], [11, 11]]) await click(p);
+  await gone();
+  assert.equal(await painted("img.xt-image", sides), "###", "the first corner closes it");
+});
+
 test("a click in a see-through group's empty space reaches what is beneath", { skip }, async () => {
   // GRP-3: the group is above the button, but only its parts take clicks,
   // as in OpenXTalk (OXT-Beyond 9.7.1, click at, 2026-12-11).
