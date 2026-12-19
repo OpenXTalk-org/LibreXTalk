@@ -1,11 +1,25 @@
 [package]
 name = "xt-image"
-description = "Picture files for libreXTalk: PNG read and written, so images can be painted in and their pixels read"
+description = "Picture files for libreXTalk: read and written, so images can be painted in, exported, and their pixels read"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+
+# Each format beyond PNG, BMP, and PBM/PGM/PPM is a switch, so a small
+# program can leave it out (reducibility, CLAUDE.md 5.2).
+[features]
+default = ["gif", "jpeg", "webp"]
+gif = ["dep:gif"]
+jpeg = ["dep:zune-jpeg"]
+webp = ["dep:image-webp"]
 
 [dependencies]
 xt-core = { path = "../xt-core" }
 # Pure-Rust deflate, MIT OR Zlib OR Apache-2.0, already used by xt-compress.
 miniz_oxide = "0.8"
+# GIF read and written: MIT OR Apache-2.0. The palettes are our own.
+gif = { version = "0.14", default-features = false, features = ["std"], optional = true }
+# JPEG read: MIT OR Apache-2.0 OR Zlib; without its processor-specific code.
+zune-jpeg = { version = "0.5", default-features = false, features = ["std"], optional = true }
+# WebP read: MIT OR Apache-2.0.
+image-webp = { version = "0.2", optional = true }

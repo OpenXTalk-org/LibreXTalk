@@ -4370,7 +4370,7 @@ impl Parser {
                     self.pos += 1;
                     let path = self.parse_expr()?;
                     let format = self.parse_export_format(first)?;
-                    return call("xtExportToFile", vec![image, format, path]);
+                    return call("xtExportToFile", [vec![image, path], format].concat());
                 }
                 let (tl, tc) = (self.tokens[self.pos].line, self.tokens[self.pos].col);
                 let container = self.parse_primary()?;
@@ -4398,7 +4398,7 @@ impl Parser {
                     then_body: vec![Stmt {
                         line,
                         kind: StmtKind::Put {
-                            value: ask("xtExportedImage", vec![image, format]),
+                            value: ask("xtExportedImage", [vec![image], format].concat()),
                             target: Some((Placement::Into, target)),
                         },
                     }],
@@ -4410,7 +4410,11 @@ impl Parser {
 
     /// `as PNG` after `export ... to ...`. With none, the one named first,
     /// else `paint`, as in OpenXTalk.
-    fn parse_export_format(&mut self, first: Option<String>) -> Result<Expr, XtError> {
+    ///
+    /// Then `with standard|optimized palette`, `with <number> color
+    /// [optimized] palette`, or `with palette <colors>` (IMG-12). Gives the
+    /// format, the kind of palette, and its number or list.
+    fn parse_export_format(&mut self, first: Option<String>) -> Result<Vec<Expr>, XtError> {
         let mut format = first.unwrap_or_else(|| "paint".to_string());
         if self.is_word("as") {
             self.pos += 1;
@@ -4419,8 +4423,37 @@ impl Parser {
                 .ok_or_else(|| self.err_here("Expected PNG, JPEG, GIF, BMP, or paint here"))?;
             self.pos += 1;
         }
+        let literal = |s: &str| Expr::Literal(s.to_string());
+        let mut palette = (literal(""), literal(""));
+        if self.is_word("with") && !self.is_word_at(1, "mask") && !self.is_word_at(1, "metadata") {
+            self.pos += 1;
+            let kind = ["standard", "optimized"]
+                .into_iter()
+                .find(|w| self.is_word(w) && self.is_word_at(1, "palette"));
+            if let Some(kind) = kind {
+                self.pos += 2;
+                palette.0 = literal(kind);
+            } else if self.is_word("palette") {
+                self.pos += 1;
+                palette = (literal("list"), self.parse_expr()?);
+            } else {
+                palette = (literal("count"), self.parse_expr()?);
+                let wrong = "Expected a palette here: standard palette, optimized palette, 16 color palette, or palette and a list of colors";
+                if !(self.is_word("color") || self.is_word("colour")) {
+                    return Err(self.err_here(wrong));
+                }
+                self.pos += 1;
+                if self.is_word("optimized") {
+                    self.pos += 1;
+                }
+                if !self.is_word("palette") {
+                    return Err(self.err_here(wrong));
+                }
+                self.pos += 1;
+            }
+        }
         self.no_mask_or_metadata()?;
-        Ok(Expr::Literal(format))
+        Ok(vec![Expr::Literal(format), palette.0, palette.1])
     }
 
     fn no_mask_or_metadata(&self) -> Result<(), XtError> {

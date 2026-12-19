@@ -6,13 +6,20 @@
 //! paints, and then asks the codec registered here: `decode` turns the file
 //! into pixels, and `encode_png` turns painted pixels back into a file.
 //!
-//! PNG is read and written here, with the deflate from `miniz_oxide`. A
-//! program that leaves this crate out has images that show but can't be
-//! painted in (reducibility, CLAUDE.md 5.2).
+//! PNG is read and written here, with the deflate from `miniz_oxide`, as
+//! are BMP and PBM, PGM, and PPM; JPEG is written here too. GIF files, and
+//! the pixels of JPEG and WebP, need the features of those names. A program
+//! that leaves this crate out has images that show but can't be painted in
+//! (reducibility, CLAUDE.md 5.2).
 
 mod formats;
+#[cfg(feature = "gif")]
+mod gif_file;
+mod jpeg;
+mod palette;
 mod png;
 
+use palette::Palette;
 use xt_core::{ImageCodec, Interpreter, Pixels, Value, XtError};
 
 /// The codec, for `Interpreter::set_image_codec`.
@@ -20,11 +27,29 @@ pub struct Codec;
 
 impl ImageCodec for Codec {
     fn decode(&self, bytes: &[u8]) -> Result<Pixels, String> {
+        // A short file that claims a huge picture is broken, or meant to
+        // fill the memory.
+        let (w, h) = formats::size(bytes).unwrap_or_default();
+        if w.saturating_mul(h) > 1 << 27 {
+            return Err(format!(
+                "A picture of {w} by {h} pixels is too large to read"
+            ));
+        }
         match formats::kind(bytes) {
             Some("png") => png::decode(bytes),
             Some("bmp") => formats::decode_bmp(bytes),
             Some("paint") => formats::decode_paint(bytes),
-            _ => Err("Only PNG, BMP, PBM, PGM, and PPM pictures can be read so far".to_string()),
+            #[cfg(feature = "gif")]
+            Some("gif") => gif_file::decode(bytes),
+            #[cfg(feature = "jpeg")]
+            Some("jpeg") => jpeg::decode(bytes),
+            #[cfg(feature = "webp")]
+            Some("webp") => decode_webp(bytes),
+            Some(kind) => Err(format!(
+                "This program can't read the pixels of {} pictures",
+                kind.to_uppercase()
+            )),
+            None => Err("This isn't a picture libreXTalk knows".to_string()),
         }
     }
 
@@ -48,45 +73,208 @@ pub fn register(interp: &mut Interpreter) {
             None => String::new(),
         }))
     });
+    // A picture, the width and height it is shown at, a format, and then,
+    // if need be, a JPEG's quality, and a palette: which kind, and its
+    // number of colors or its list (IMG-12).
     interp.register_native("xtPictureAs", |args| {
-        let [bytes, width, height, format] = args else {
+        let [bytes, width, height, format, more @ ..] = args else {
             return Err(XtError::new(
                 "xtPictureAs needs a picture, its width and height, and a format",
             ));
         };
+        let text = |i: usize| {
+            more.get(i)
+                .map(|v| v.text().to_string())
+                .unwrap_or_default()
+        };
         let side = |v: &Value| v.text().trim().parse::<f64>().unwrap_or(0.0).max(0.0) as usize;
+        let palette = read_palette(&text(1), &text(2))?;
         convert(
             &bytes.bytes(),
             (side(width), side(height)),
             &format.text().to_lowercase(),
+            text(0).trim().parse().unwrap_or(100),
+            palette.as_ref(),
         )
         .map(Value::from)
         .map_err(|e| XtError::new(format!("export: {e}")))
     });
 }
 
+/// The palette of `export ... with palette` (IMG-12).
+fn read_palette(kind: &str, value: &str) -> Result<Option<Palette>, XtError> {
+    Ok(Some(match kind {
+        "standard" => Palette::Standard,
+        "optimized" => Palette::Best(256),
+        "count" => {
+            let n = value.trim().parse::<f64>().ok();
+            let n = n.filter(|n| (0.0..=256.0).contains(n)).ok_or_else(|| {
+                XtError::new(format!(
+                    "export: a palette has up to 256 colors, not \"{value}\""
+                ))
+            })?;
+            Palette::Best(n.round() as usize)
+        }
+        "list" => {
+            let mut colors = Vec::new();
+            for line in value.lines().filter(|l| !l.trim().is_empty()) {
+                let color = xt_core::color::parse(line)
+                    .map_err(|e| XtError::new(format!("export: {}", e.message)))?;
+                if let Some(c) = color {
+                    let part = |v| xt_core::color::Color::channel(v, 255) as u8;
+                    colors.push([part(c.r), part(c.g), part(c.b)]);
+                }
+            }
+            if colors.is_empty() || colors.len() > 256 {
+                return Err(XtError::new(format!(
+                    "export: a palette has 1 to 256 colors, not {}",
+                    colors.len()
+                )));
+            }
+            Palette::These(colors)
+        }
+        _ => return Ok(None),
+    }))
+}
+
 /// A picture as a file of this format, at the size it is shown (IMG-5). No
 /// bytes are an image with nothing in it yet: transparent pixels.
-fn convert(bytes: &[u8], shown: (usize, usize), format: &str) -> Result<Vec<u8>, String> {
+fn convert(
+    bytes: &[u8],
+    shown: (usize, usize),
+    format: &str,
+    quality: u32,
+    palette: Option<&Palette>,
+) -> Result<Vec<u8>, String> {
     // Already what was asked for: the same file, with nothing lost.
-    if formats::kind(bytes) == Some(format) && formats::size(bytes) == Some(shown) {
+    let same = formats::kind(bytes) == Some(format) && formats::size(bytes) == Some(shown);
+    if same && palette.is_none() {
         return Ok(bytes.to_vec());
     }
-    let encode: fn(&Pixels) -> Vec<u8> = match format {
-        "png" => png::encode,
-        "bmp" => formats::encode_bmp,
-        "paint" => formats::encode_paint,
-        _ => {
-            return Err(format!(
-                "libreXTalk can't make {} pictures yet; use PNG, BMP, or paint",
-                format.to_uppercase()
-            ));
-        }
-    };
     let pixels = if bytes.is_empty() {
         Pixels::new(shown.0, shown.1)
     } else {
         Codec.decode(bytes)?.resized(shown.0, shown.1)
     };
-    Ok(encode(&pixels))
+    match (format, palette) {
+        #[cfg(feature = "gif")]
+        ("gif", _) => gif_file::encode(&pixels, palette.unwrap_or(&Palette::Best(256))),
+        // PNG keeps a palette by itself when there are few colors (IMG-2).
+        ("png", Some(palette)) => {
+            let few = palette::index(&pixels, palette).to_pixels(pixels.width, pixels.height);
+            Ok(png::encode(&few))
+        }
+        ("png", None) => Ok(png::encode(&pixels)),
+        (_, Some(_)) => Err("only PNG and GIF pictures have a palette".to_string()),
+        ("jpeg", _) => jpeg::encode(&pixels, quality),
+        ("bmp", _) => Ok(formats::encode_bmp(&pixels)),
+        ("paint", _) => Ok(formats::encode_paint(&pixels)),
+        _ => Err(format!(
+            "this program can't make {} pictures",
+            format.to_uppercase()
+        )),
+    }
+}
+
+/// A WebP file's pixels: the first frame of one that moves.
+#[cfg(feature = "webp")]
+fn decode_webp(bytes: &[u8]) -> Result<Pixels, String> {
+    let wrong = |e: image_webp::DecodingError| format!("This WebP picture can't be read: {e}");
+    let mut decoder = image_webp::WebPDecoder::new(std::io::Cursor::new(bytes)).map_err(wrong)?;
+    let (w, h) = decoder.dimensions();
+    let parts = if decoder.has_alpha() { 4 } else { 3 };
+    let length = decoder
+        .output_buffer_size()
+        .ok_or("This WebP picture is too large")?;
+    let mut data = vec![0; length];
+    if decoder.is_animated() {
+        decoder.read_frame(&mut data).map_err(wrong)?;
+    } else {
+        decoder.read_image(&mut data).map_err(wrong)?;
+    }
+    let mut p = Pixels::new(w as usize, h as usize);
+    for (px, c) in p
+        .rgba
+        .as_chunks_mut::<4>()
+        .0
+        .iter_mut()
+        .zip(data.chunks_exact(parts))
+    {
+        *px = [c[0], c[1], c[2], c.get(3).copied().unwrap_or(255)];
+    }
+    Ok(p)
+}
+
+#[cfg(all(test, feature = "gif", feature = "jpeg", feature = "webp"))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_format_is_read_and_gif_and_jpeg_are_written() {
+        let mut p = Pixels::new(6, 4);
+        for i in 0..24 {
+            let c = if i % 6 < 3 {
+                [200, 30, 7, 255]
+            } else {
+                [0, 0, 255, 255]
+            };
+            p.set(i % 6, i / 6, c);
+        }
+        p.set(5, 3, [0, 0, 0, 0]);
+        let png = png::encode(&p);
+        let as_file = |format: &str, palette: Option<&Palette>| {
+            convert(&png, (6, 4), format, 100, palette).unwrap()
+        };
+        let gif = as_file("gif", None);
+        assert_eq!(
+            (formats::kind(&gif), formats::size(&gif)),
+            (Some("gif"), Some((6, 4)))
+        );
+        assert_eq!(Codec.decode(&gif).unwrap().rgba, p.rgba);
+        let jpeg = Codec.decode(&as_file("jpeg", None)).unwrap();
+        assert!(jpeg.get(0, 0)[0] > 190 && jpeg.get(0, 0)[2] < 20);
+        // WebP is only read, so one is made with the reader's own crate.
+        let mut webp = Vec::new();
+        image_webp::WebPEncoder::new(&mut webp)
+            .encode(&p.rgba, 6, 4, image_webp::ColorType::Rgba8)
+            .unwrap();
+        assert_eq!(formats::size(&webp), Some((6, 4)));
+        assert_eq!(Codec.decode(&webp).unwrap().rgba, p.rgba);
+        // With a palette, each pixel takes the nearest color.
+        let gray = read_palette("list", "black\n255,255,255").unwrap().unwrap();
+        for format in ["png", "gif"] {
+            let two = Codec.decode(&as_file(format, Some(&gray))).unwrap();
+            assert_eq!(two.get(0, 0), [0, 0, 0, 255]);
+            assert_eq!(two.get(5, 3)[3], 0);
+        }
+        assert!(convert(&png, (6, 4), "jpeg", 100, Some(&gray)).is_err());
+        for (kind, value) in [
+            ("list", "nocolor"),
+            ("list", ""),
+            ("count", "300"),
+            ("count", "x"),
+        ] {
+            assert!(read_palette(kind, value).is_err());
+        }
+    }
+
+    #[test]
+    fn broken_pictures_are_errors_not_crashes() {
+        let p = Pixels::new(9, 9);
+        let mut webp = Vec::new();
+        image_webp::WebPEncoder::new(&mut webp)
+            .encode(&p.rgba, 9, 9, image_webp::ColorType::Rgba8)
+            .unwrap();
+        let gif = gif_file::encode(&p, &Palette::Best(256)).unwrap();
+        for file in [webp, gif, jpeg::encode(&p, 90).unwrap()] {
+            for end in 0..file.len() {
+                let _ = Codec.decode(&file[..end]);
+            }
+            for at in 0..file.len() {
+                let mut broken = file.clone();
+                broken[at] ^= 0x55;
+                let _ = Codec.decode(&broken);
+            }
+        }
+    }
 }

@@ -1101,3 +1101,53 @@ catch tError
 end try`);
   assert.deepEqual(ui.out, ["pic.ppm 3 2 200", "BM 78", 'import: can\'t open file "none.png"']);
 });
+
+test("images are exported as GIF and JPEG, with a palette, and read back", async () => {
+  // IMG-5, IMG-12: the syntax OpenXTalk's "export with palette" has.
+  const { h, ui } = await host({});
+  await h.run(`create image "Pic"
+set the rect of image "Pic" to 0,0,16,8
+repeat with i = 1 to 128
+  put numToByte(0) & numToByte(i) & numToByte(255 - i) & numToByte(0) after tData
+end repeat
+set the imageData of image "Pic" to tData
+export image "Pic" to file "pic.gif" as GIF
+import paint from file "pic.gif"
+put the width of it && (the imageData of it is tData)
+export image "Pic" to file "pic.jpg" as JPEG
+import paint from file "pic.jpg"
+put the height of it && (abs(byteToNum(byte 2 of the imageData of it) - 1) < 5)
+set the JPEGQuality to 10
+export image "Pic" to tSmall as JPEG
+put length(tSmall) < length(url "binfile:pic.jpg")
+put "red" & return & "0,255,0" into tColors
+repeat with i = 1 to 5
+  if i is 1 then export image "Pic" to tFile as GIF with palette tColors
+  if i is 2 then export image "Pic" to tFile as PNG with standard palette
+  if i is 3 then export image "Pic" to tFile as PNG with optimized palette
+  if i is 4 then export image "Pic" to tFile as GIF with 2 * 2 color optimized palette
+  if i is 5 then export image "Pic" to tFile as GIF with 16 color palette
+  create image "Back"
+  set the rect of image "Back" to 0,0,16,8
+  set the text of image "Back" to tFile
+  put empty into tSeen
+  repeat with j = 0 to 127
+    put true into tSeen[byteToNum(byte j * 4 + 2 of the imageData of image "Back") & "," & byteToNum(byte j * 4 + 4 of the imageData of image "Back")]
+  end repeat
+  put the number of lines of the keys of tSeen into item i of tCounts
+  delete image "Back"
+end repeat
+put item 1 of tCounts && item 3 to 5 of tCounts
+try
+  export image "Pic" to tFile as JPEG with standard palette
+catch tError
+  put tError
+end try`);
+  assert.deepEqual(ui.out, [
+    "16 true",
+    "8 true",
+    "true",
+    "2 128,4,16",
+    "export: only PNG and GIF pictures have a palette",
+  ]);
+});

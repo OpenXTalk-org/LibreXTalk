@@ -12918,6 +12918,8 @@ const PAINT_SETTINGS: &[(&str, &str, SettingCheck)] = &[
     ("multiSpace", "1", SettingCheck::Whole(1, i64::MAX)),
     ("brushPattern", "", SettingCheck::Any),
     ("penPattern", "", SettingCheck::Any),
+    // Of the JPEG files `export` makes (IMG-5); 100 as in OpenXTalk.
+    ("JPEGQuality", "100", SettingCheck::Whole(1, 100)),
 ];
 
 /// Whether `the <name>` is one of the paint tools' settings (PNT-4) or the
