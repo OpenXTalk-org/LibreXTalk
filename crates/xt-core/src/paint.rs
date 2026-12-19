@@ -231,6 +231,7 @@ pub enum Tool {
     Spray,
     Bucket,
     Curve,
+    Polygon,
     Line,
     Rectangle,
     RoundRect,
@@ -248,6 +249,7 @@ impl Tool {
             "spray tool" => Tool::Spray,
             "bucket tool" => Tool::Bucket,
             "curve tool" => Tool::Curve,
+            "polygon tool" => Tool::Polygon,
             "line tool" => Tool::Line,
             "rectangle tool" => Tool::Rectangle,
             "rounded rectangle tool" => Tool::RoundRect,
@@ -306,7 +308,7 @@ pub fn paint(
     if tool == Tool::Bucket {
         return fill(p, first, s.brush_color);
     }
-    if tool == Tool::Curve {
+    if matches!(tool, Tool::Curve | Tool::Polygon) {
         return curve(p, path, s);
     }
     if tool.is_freehand() {
@@ -366,6 +368,7 @@ fn fill(p: &mut Pixels, at: (f64, f64), color: [u8; 4]) {
 
 /// The curve tool (PNT-19): a line `lineSize` thick wherever the mouse
 /// goes. When `filled`, its ends are joined and its inside is painted.
+/// The polygon tool (PNT-20) is the same from corner to corner.
 fn curve(p: &mut Pixels, path: &[(f64, f64)], s: &Settings) {
     if s.filled {
         fill_polygon(p, path, s.brush_color);
