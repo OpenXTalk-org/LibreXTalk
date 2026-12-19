@@ -118,7 +118,6 @@ directory
 disabled
 documentfilename
 documents
-dontdither
 dontrefresh
 dontresize
 dontusens
@@ -316,7 +315,6 @@ pageheights
 pageinc
 pageincrement
 pageranges
-paintcompression
 pan
 parentscript
 partnumber
@@ -404,7 +402,6 @@ relayergroupedcontrols
 remapcolor
 repeatdelay
 repeatrate
-resizequality
 retainimage
 retainpostscript
 returnkeytype

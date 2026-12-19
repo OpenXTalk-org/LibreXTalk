@@ -385,7 +385,7 @@ impl Interpreter {
         // A moving picture's pixels are those of the frame it is at.
         let at = self.playing(image).map_or(0, |p| p.from);
         let picture = codec.frame(&bytes, at).map_err(XtError::new)?;
-        Ok(picture.resized(w, h))
+        Ok(picture.scaled(w, h, &self.resize_quality(image)))
     }
 
     /// `crop` (IMG-9) and a handle dragged with Option (EDM-14): give an
@@ -537,6 +537,30 @@ impl Interpreter {
                 .collect(),
         };
         Ok(Value::from(bytes))
+    }
+
+    /// An image's `resizeQuality` (IMG-16): `normal`, `good`, or `best`.
+    pub(super) fn resize_quality(&self, image: ObjId) -> String {
+        let set = self.world.get_prop(image, "resizequality");
+        set.ok()
+            .filter(|v| !v.is_empty())
+            .unwrap_or_else(|| "normal".to_string())
+    }
+
+    /// The `paintCompression` of an image (IMG-17): its picture's format,
+    /// and `rle` for an empty one, as OpenXTalk says.
+    pub(super) fn paint_compression(&self, image: ObjId) -> &'static str {
+        let (text, svg) = self.picture_of(image);
+        let full = |v: Option<Value>| v.filter(|v| !v.bytes().is_empty());
+        let Some(text) = full(text) else {
+            return if full(svg).is_some() { "svg" } else { "rle" };
+        };
+        let mime = crate::base64::image_type(&text.bytes()).unwrap_or_default();
+        match mime.strip_prefix("image/") {
+            Some("svg+xml") => "svg",
+            Some(kind) => kind,
+            None => "rle",
+        }
     }
 
     /// How an image's picture plays (IMG-15), if it has more than one frame.

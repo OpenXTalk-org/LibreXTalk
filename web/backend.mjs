@@ -331,6 +331,9 @@ function describePart(part, originLeft, originTop) {
       const src = part.src || props.filename;
       d.tag = src ? "img" : "div";
       if (src) d.src = src;
+      // Its own way of being drawn at another size (IMG-16); until a script
+      // says, the browser's, which is smooth.
+      if (props.resizequality === "normal") d.style.imageRendering = "pixelated";
       // Its SVG is wanted as pixels of this size (DRW-4).
       if (isTrue(part.draw) && r.width > 0 && r.height > 0) d.draw = { src, width: r.width, height: r.height };
       break;

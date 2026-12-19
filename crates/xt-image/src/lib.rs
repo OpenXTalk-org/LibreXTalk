@@ -128,8 +128,9 @@ pub fn register(interp: &mut Interpreter) {
         }))
     });
     // A picture, the width and height it is shown at, a format, and then,
-    // if need be, a JPEG's quality, and a palette: which kind, and its
-    // number of colors or its list (IMG-12).
+    // if need be, a JPEG's quality, a palette: which kind, and its number
+    // of colors or its list (IMG-12), the resizeQuality (IMG-16), and the
+    // frame of a moving one (IMG-15).
     interp.register_native("xtPictureAs", |args| {
         let [bytes, width, height, format, more @ ..] = args else {
             return Err(XtError::new(
@@ -146,6 +147,7 @@ pub fn register(interp: &mut Interpreter) {
         convert(
             &bytes.bytes(),
             (side(width), side(height)),
+            (&text(3), text(4).trim().parse().unwrap_or(1)),
             &format.text().to_lowercase(),
             text(0).trim().parse().unwrap_or(100),
             palette.as_ref(),
@@ -196,11 +198,13 @@ fn read_palette(kind: &str, value: &str) -> Result<Option<Palette>, XtError> {
 fn convert(
     bytes: &[u8],
     shown: (usize, usize),
+    (scaling, frame): (&str, usize),
     format: &str,
     quality: u32,
     palette: Option<&Palette>,
 ) -> Result<Vec<u8>, String> {
-    // Already what was asked for: the same file, with nothing lost.
+    // Already what was asked for: the same file, with nothing lost, and a
+    // GIF that moves still does.
     let same = formats::kind(bytes) == Some(format) && formats::size(bytes) == Some(shown);
     if same && palette.is_none() {
         return Ok(bytes.to_vec());
@@ -208,7 +212,9 @@ fn convert(
     let pixels = if bytes.is_empty() {
         Pixels::new(shown.0, shown.1)
     } else {
-        Codec.decode(bytes)?.resized(shown.0, shown.1)
+        Codec
+            .frame(bytes, frame.saturating_sub(1))?
+            .scaled(shown.0, shown.1, scaling)
     };
     match (format, palette) {
         #[cfg(feature = "gif")]
@@ -277,7 +283,7 @@ mod tests {
         p.set(5, 3, [0, 0, 0, 0]);
         let png = png::encode(&p);
         let as_file = |format: &str, palette: Option<&Palette>| {
-            convert(&png, (6, 4), format, 100, palette).unwrap()
+            convert(&png, (6, 4), ("normal", 1), format, 100, palette).unwrap()
         };
         let gif = as_file("gif", None);
         assert_eq!(
@@ -301,7 +307,7 @@ mod tests {
             assert_eq!(two.get(0, 0), [0, 0, 0, 255]);
             assert_eq!(two.get(5, 3)[3], 0);
         }
-        assert!(convert(&png, (6, 4), "jpeg", 100, Some(&gray)).is_err());
+        assert!(convert(&png, (6, 4), ("normal", 1), "jpeg", 100, Some(&gray)).is_err());
         for (kind, value) in [
             ("list", "nocolor"),
             ("list", ""),

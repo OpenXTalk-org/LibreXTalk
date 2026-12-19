@@ -23,7 +23,7 @@ function xtExportedImage pImage, pFormat, pPalette, pColors
       if the result is not empty then throw "export: can't read the image's file" && quote & tFile & quote
     end if
   end if
-  return xtPictureAs(tPicture, the width of pImage, the height of pImage, pFormat, the JPEGQuality, pPalette, pColors) for value
+  return xtPictureAs(tPicture, the width of pImage, the height of pImage, pFormat, the JPEGQuality, pPalette, pColors, the resizeQuality of pImage, the currentFrame of pImage) for value
 end xtExportedImage
 
 -- `export ... to file`: a file that can't be written is an error.
