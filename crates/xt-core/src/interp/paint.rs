@@ -491,8 +491,9 @@ impl Interpreter {
 
     /// Set `the imageData`, `the alphaData`, or `the maskData` (IMG-3).
     /// Data too short leaves the pixels past its end as they were; data
-    /// too long is cut off. Setting the imageData keeps the alpha, as in
-    /// OpenXTalk (observed in OXT-Beyond, 2026-12-11).
+    /// too long is cut off. Setting the imageData keeps the alpha, but an
+    /// image with no picture yet becomes solid, all of it, as in OpenXTalk
+    /// (observed in OXT-Beyond, 2026-12-11 and 2026-12-19).
     pub(super) fn set_pixel_data(
         &mut self,
         image: ObjId,
@@ -501,8 +502,15 @@ impl Interpreter {
     ) -> Result<(), XtError> {
         let mut p = self.image_pixels(image)?;
         let data = value.bytes();
+        let (text, _) = self.picture_of(image);
+        let is_new = text.is_none_or(|t| t.bytes().is_empty());
         match name {
             "imagedata" => {
+                if is_new {
+                    for px in p.rgba.as_chunks_mut::<4>().0 {
+                        px[3] = 255;
+                    }
+                }
                 for (px, src) in p
                     .rgba
                     .as_chunks_mut::<4>()

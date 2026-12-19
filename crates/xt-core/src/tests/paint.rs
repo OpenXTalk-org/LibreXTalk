@@ -150,7 +150,9 @@ end try"
 fn image_data_alpha_data_and_mask_data() {
     // IMG-3, as OpenXTalk gives them (observed in OXT-Beyond, 2026-12-11):
     // a new image is transparent; the imageData is a zero byte and then
-    // red, green, and blue; setting it keeps the alpha.
+    // red, green, and blue. Setting it makes an image with no picture yet
+    // solid, past the end of short data too, and keeps the alpha of one
+    // that has a picture (2026-12-19).
     let host = paint(
         "create image \"I\"
 set the rect of image \"I\" to 0,0,2,1
@@ -161,9 +163,15 @@ put byteToNum(byte 2 of the imageData of image \"I\") && byteToNum(byte 1 of the
 set the alphaData of image \"I\" to numToByte(255) & numToByte(128)
 put byteToNum(byte 2 of the alphaData of image \"I\") && byteToNum(byte 2 of the maskData of image \"I\")
 set the maskData of image \"I\" to numToByte(0) & numToByte(1)
-put byteToNum(byte 1 of the alphaData of image \"I\") && byteToNum(byte 2 of the alphaData of image \"I\")",
+put byteToNum(byte 1 of the alphaData of image \"I\") && byteToNum(byte 2 of the alphaData of image \"I\")
+set the imageData of image \"I\" to tData
+put byteToNum(byte 1 of the alphaData of image \"I\")
+create image \"Short\"
+set the rect of image \"Short\" to 0,0,2,1
+set the imageData of image \"Short\" to byte 1 to 4 of tData
+put byteToNum(byte 2 of the alphaData of image \"Short\")",
     );
-    assert_eq!(host.out, ["8 0", "255 0", "128 255", "0 255"]);
+    assert_eq!(host.out, ["8 0", "255 255", "128 255", "0 255", "0", "255"]);
     // WRN-2: they are built, so setting them warns of nothing.
     assert_eq!(host.warnings, Vec::<String>::new());
 }
