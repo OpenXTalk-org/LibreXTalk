@@ -902,8 +902,9 @@ fn arithmetic_on_a_chunk() {
 }
 
 #[test]
-fn arithmetic_on_an_unassigned_variable_is_an_error() {
-    assert!(run_err("add 1 to total")
+fn arithmetic_on_a_word_that_is_no_number_is_an_error() {
+    // `add 1 to total` counts from 0 (OPR-7); `total + 1` is the word.
+    assert!(run_err("put total + 1")
         .message
         .contains("Expected a number"));
 }

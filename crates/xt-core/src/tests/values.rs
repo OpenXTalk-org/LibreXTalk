@@ -97,10 +97,24 @@ fn an_array_used_as_text_is_empty() {
 put a
 put a & "x"
 put the length of a
-put a is empty
 "#,
     );
-    assert_eq!(host.out, vec!["", "x", "0", "true"]);
+    assert_eq!(host.out, vec!["", "x", "0"]);
+}
+
+#[test]
+fn an_array_that_holds_something_is_not_empty() {
+    // VAL-19: `if tGIF["image"][3] is empty then next repeat`.
+    let src = "put 1 into a[\"x\"][\"y\"]
+put 1 into b[\"x\"][\"y\"]
+put (a[\"x\"] is empty) && (a is not empty) && (a[\"q\"] is empty) && (a = \"\")
+put (a is b) && (a[\"x\"] is b)
+delete variable a[\"x\"][\"y\"]
+put (a[\"x\"] is empty) && (a is b)";
+    assert_eq!(
+        run(src),
+        ["false true true false", "true false", "true false"]
+    );
 }
 
 #[test]
@@ -299,8 +313,9 @@ put the number of elements in a["n"]
 delete variable a
 put a
 "#;
-    // An unset variable evaluates to its own name, as in classic HyperTalk.
-    assert_eq!(run(script), vec!["n", "0", "a"]);
+    // Still a variable here, and empty (VAL-20, observed in OXT-Beyond
+    // 2026-12-19).
+    assert_eq!(run(script), vec!["n", "0", ""]);
 }
 
 #[test]
@@ -1281,6 +1296,37 @@ put (0 is empty) && (5 > empty)",
         .filter(|w| w.contains("Empty is used as a number"))
         .count();
     assert_eq!(empties, 6, "{:?}", host.warnings);
+}
+
+#[test]
+fn a_variable_never_set_counts_as_zero_in_the_arithmetic_commands() {
+    // OPR-7: a script's `add 6 to tRead` with nothing before it.
+    let src = "add 6 to a
+subtract 2 from b
+multiply c by 3
+divide d by 4
+add 1 to e[\"x\"]
+add 1 to item 2 of f
+put a && b && c && d && e[\"x\"] && f
+put never";
+    assert_eq!(run(src), ["6 -2 0 0 1 ,1", "never"]);
+}
+
+#[test]
+fn a_name_is_a_variable_from_the_line_that_sets_it() {
+    // VAL-20, observed in OXT-Beyond 9.7.1 (2026-12-19): after a line that
+    // would set it, a variable never set is empty; before, it is its name.
+    let src = "on mouseUp
+  put soon
+  if false then put 1 into late
+  put \"[\" & late & \"]\" && (late is empty)
+  if late is empty then put 2 into late
+  put late
+  put 1 into soon
+  put soon
+end mouseUp
+mouseUp";
+    assert_eq!(run(src), ["soon", "[] true", "2", "1"]);
 }
 
 #[test]

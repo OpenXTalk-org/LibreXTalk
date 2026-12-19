@@ -10,7 +10,7 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -30,7 +30,11 @@ if (!skip) {
   pageHtml = readFileSync(bundle, "utf8");
   browser = await Browser.launch({ chrome });
 }
-after(() => browser?.close());
+after(async () => {
+  await browser?.close();
+  // A run writes most of a gigabyte of pages.
+  rmSync(dir, { recursive: true, force: true });
+});
 
 let count = 0;
 /** A page file that runs `script` at once (`#autorun`), and its address. */
@@ -4215,6 +4219,25 @@ put ready
   await pick("libreXTalk Colors");
   await page.waitFor(`document.querySelectorAll('[data-name^="swatch "]').length > 500`, { what: "the engine's colors" });
   assert.equal(await page.eval(tip(1)), "black (0,0,0)");
+});
+
+test("the Tour's Image tools card takes, turns, and recolors a picture, and steps a GIF", { skip }, async () => {
+  const file = join(dir, "tour-images.html");
+  writeFileSync(file, pageHtml);
+  const page = await browser.open(pathToFileURL(file).href);
+  await page.waitFor(`document.querySelector(".xt-top .xt-title")?.textContent === "Tour"`, { what: "the Tour to open", timeout: 10000 });
+  await page.click(`.xt-top [data-link="Image tools"]`);
+  await page.waitFor(`document.querySelector('[data-name="Ball"]')?.naturalWidth === 72`, { what: "the ball" });
+  await new Promise((r) => setTimeout(r, 800));
+  const src = (name) => page.eval(`document.querySelector('[data-name="${name}"]').src`);
+  const press = async (button, changes) => {
+    const before = await src(changes);
+    await page.click(`.xt-top [data-name="${button}"]`);
+    await page.waitFor(`(() => { const i = document.querySelector('[data-name="${changes}"]'); return i.complete && i.naturalWidth > 0 && i.src !== ${JSON.stringify(before)}; })()`, { what: `${button} to change ${changes}` });
+  };
+  for (const button of ["Snapshot", "Flip", "Rotate", "Recolor", "Recolor"]) await press(button, "Picture");
+  for (const button of ["Step", "Step", "Play or stop", "Back and forth"]) await press(button, "Ball");
+  if (process.env.XT_SHOT) writeFileSync(process.env.XT_SHOT, Buffer.from((await page.send("Page.captureScreenshot", { format: "png" })).data, "base64"));
 });
 
 test("the Tour's Painting card keeps a stroke in its picture", { skip }, async () => {

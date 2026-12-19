@@ -263,7 +263,7 @@ end lookSystem
     <xt-field id="5" name="Intro" locktext="true" rect="16,16,484,206" textsize="15">
       <p><b><font size="22" style="font-size:22px">Welcome to libreXTalk</font></b></p>
       <p>An xTalk engine in Rust, running here as WebAssembly. Use Next, the arrow keys, the menus, or a link:</p>
-      <p>New: <a href="Effects">Effects</a> such as shadows and glows, <a href="Gradients">Gradients</a> with handles and a ramp editor, <a href="Lists and dictionaries">Lists and dictionaries</a>, <a href="Painting">Painting</a> with mirrors, <a href="Tables">Tables</a> with cells to edit, and <a href="Buttons">Buttons</a> as HyperCard drew them</p>
+      <p>New: <a href="Image tools">Image tools</a> for snapshots, colors, and animated GIFs, <a href="Effects">Effects</a> such as shadows and glows, <a href="Gradients">Gradients</a> with handles and a ramp editor, <a href="Lists and dictionaries">Lists and dictionaries</a>, <a href="Painting">Painting</a> with mirrors, <a href="Tables">Tables</a> with cells to edit, and <a href="Buttons">Buttons</a> as HyperCard drew them</p>
       <p><a href="Windows">Windows</a> that zoom and scale, <a href="Pictures">Pictures</a> and icons, <a href="Editing">Editing</a> with the mouse, and <a href="Paths">Paths</a> with curves</p>
       <p><a href="Parts">Parts</a> written in xTalk</p>
       <p><a href="Colors">Colors</a> in every form</p>
@@ -566,6 +566,124 @@ end paintPattern
     <xt-button id="199" name="Mirrors" label="Mirrors: 4" rect="268,154,484,176"></xt-button>
     <xt-button id="200" name="Kaleidoscope" rect="268,184,372,208"></xt-button>
     <xt-button id="201" name="Clear" rect="380,184,484,208"></xt-button>
+  </xt-card>
+  <xt-card id="260" xt-background="1" name="Image tools">
+    <script type="text/x-xtalk">
+-- A picture of any object (export snapshot), changed by flip, rotate, and
+-- its table of colors; and an animated GIF played by its properties.
+on openCard
+  if the text of image "Ball" is empty then set the text of image "Ball" to ballGIF()
+  pass openCard
+end openCard
+
+on mouseUp
+  local tPicture
+  switch the short name of the target
+    case "Snapshot"
+      takePicture
+      break
+    case "Flip"
+      needPicture
+      flip image "Picture" horizontal
+      break
+    case "Rotate"
+      needPicture
+      rotate image "Picture" by 90
+      break
+    case "Recolor"
+      needPicture
+      -- A GIF has a table of colors: put the last one first.
+      if the colors of image "Picture" is empty then
+        export image "Picture" to tPicture as GIF with 8 color optimized palette
+        set the text of image "Picture" to tPicture
+      end if
+      turnColors
+      break
+    case "Play or stop"
+      if the repeatCount of image "Ball" is 0 then
+        set the repeatCount of image "Ball" to -1
+      else
+        set the repeatCount of image "Ball" to 0
+      end if
+      break
+    case "Step"
+      set the repeatCount of image "Ball" to 0
+      set the currentFrame of image "Ball" to the currentFrame of image "Ball" mod the frameCount of image "Ball" + 1
+      break
+    case "Back and forth"
+      set the palindromeFrames of image "Ball" to the hilite of the target
+      break
+    default
+      pass mouseUp
+  end switch
+end mouseUp
+
+command takePicture
+  local tPicture
+  export snapshot from group "Shapes" to tPicture as PNG
+  set the text of image "Picture" to tPicture
+end takePicture
+
+command needPicture
+  if the text of image "Picture" is empty then takePicture
+end needPicture
+
+command turnColors
+  local tColors
+  put the colors of image "Picture" into tColors
+  set the colors of image "Picture" to the last line of tColors & return & line 1 to -2 of tColors
+end turnColors
+
+-- A small animated GIF, as text.
+function ballGIF
+  local tData
+  put "R0lGODlhSABIAJEAAP///+lLPP+0qJmjtSH/C05FVFNDQVBFMi4wAwEAAAAh+QQJBwAAACwAAAAASABIAAACrISPqcvtD6OctNqL" after tData
+  put "s968+w+G4kiW5omm6sq27gvH8kzX9o3n+s73/g8MCofEovGITCqXzMAxAI1Gg9Kq1GfNQnkBgdernea63294e4OWzWenTb0WtN20" after tData
+  put "aFw+r9njc7pMutbnFyMYVldoOIOYpbdY1egophgpORmZRolzOYbIJYiVB5RYNLgzcIqaqrp6GsP6Csu6Ektb23pimxuLotubOutr" after tData
+  put "6xr8+zPAhJxMUgAAIfkECQcAAAAsAAAAAEgASAAAAqqEj6nL7Q+jnLTai7PevPsPhuJIluaJpurKtu4Lx/JM1/aN5/rO9/4dCAZ/" after tData
+  put "CaHRSDwqh7ylk4kLCqbTpzAXoGqtgWhWW+XahOCwmEYuc6EyI3jNjh2p8Dis/qzhnfq9su+HhBYoOENYaHgIpLjop+O4g+cDRwSQ" after tData
+  put "V4mZqbnJ2en5CRoqOvozUDmAmqq6ykrD+grb+hJLS+tSiwt7m8trOttb6wqsekpqfOxRAAAh+QQJBwAAACwAAAAASABIAAACr4SP" after tData
+  put "qcvtD6OctNqLs968+w+G4kiW5omm6sq27gvH8hjUtj1L937nDg+s+RY1gTHYGx6KxiNSqGQ2nc9oYNp8QnM2LLXKlU61W9kNSy7H" after tData
+  put "0uAZG+l7B+NyHr2edOPz5j3ujqcEsCc4GFhYV4iQpqig1diwAzlJWWl5iZmpucnZ6fkJGio6SlpqeorKMpA50Or6CtsqGEtbKytj" after tData
+  put "m1sbo9v7yuvrOxNsO0u8iomcuszcUAAAIfkECQcAAAAsAAAAAEgASAAAArSEj6nL7Q+jnLTai7PevPsPhuJIlqYUpGpwguubthtM" after tData
+  put "x7KVCnq93lSu2/FsvgcwKBwWjQFkcEhcKlTOpFI6PSKhUaxh5eR2va+nmOVFnHlp9ZrWPrzhccAcVrffe/U9v++X9xUoqDdXKPeG" after tData
+  put "6Ca2mMXmyEAXSVlpeYmZqbnJ2en5CRoqOkpaanqKmqq6ytrq+to6sDlAW2t7S7uIu8sryPuLWwc8bCtMDOx7vKurnKspCxvdWgAA" after tData
+  put "IfkECQcAAAAsAAAAAEgASAAAArSEj6nL7Q+jnLTai7PePIcPBt34hGZIpsfJfir5CXKLvlssz7RrY3iu2/UuP+CON5yAgLkjMglZ" after tData
+  put "MgVOETQSYlat15KJuuV2G+HW2Fs2nR3p05rcrr0VcfkcUQfdF/k9I+731xYoGEYIV3WIZqYoodYIGSk5SVlpeYmZqbnJ2en5CRoq" after tData
+  put "OkpaanqKmqq6ytrq+gobSzLQOWB7i5tLmcvbSwvpG4zbKFxsS2zsG5nMu8tcKxvdWgAAIfkECQcAAAAsAAAAAEgASAAAArOEj6nL" after tData
+  put "7Q+jnLTaFq7eK/j/cSIFluCIYuaapa4RCLLMhi8az3Pt3aKn2/FavgswKBgSi6RjULlkRj7IpFLadNKg2AmU151+weHHmFWGnFdp" after tData
+  put "87rUdrzhcdW8Lp9H8Yk7Pz/2p/YlKDZU6IWGaLTY6PgIGSk5SVlpeYmZqbnJ2en5CRoqOkpaanqKmqq6ytrq+gqbMMA5UGt7izuJ" after tData
+  put "u8s7+9gLfOsYTFw7XNwLibyru0wbC81aAAAh+QQJBwAAACwAAAAASABIAAACtISPqcvtD6OctNqLs948hw8G3fiEZkimx8l+KvkJ" after tData
+  put "cou+WyzPtGtjeK7b9S4/4I43nICAuSMyCVkyBU4RNBJiVq3Xkom65XYb4dbYWzadHenTmtyuvRVx+RxRB90X+T0j7vfXFigYRghX" after tData
+  put "dYhmpiih1ggZKTlJWWl5iZmpucnZ6fkJGio6SlpqeoqaqrrK2ur6ChtLMtA5YHuLm0uZy9tLC+kbjNsoXGxLbOwbmcy7y1wrG91a" after tData
+  put "AAAh+QQJBwAAACwAAAAASABIAAACtISPqcvtD6OctNqLs968+w+G4kiWphSkanCC65u2G0zHspUKer3eVK7b8Wy+BzAoHBaNAWRw" after tData
+  put "SFwqVM6kUjo9IqFRrGHl5Ha9r6eY5UWceWn1mtY+vOFxwBxWt9979T2/75f3FSioN1co94boJraYxebIQBdJWWl5iZmpucnZ6fkJ" after tData
+  put "Gio6SlpqeoqaqrrK2ur62jqwOUBba3tLu4i7yyvI+4tbBzxsK0wM7Hu8q6ucqykLG91aAAAh+QQJBwAAACwAAAAASABIAAACr4SP" after tData
+  put "qcvtD6OctNqLs968+w+G4kiW5omm6sq27gvH8hjUtj1L937nDg+s+RY1gTHYGx6KxiNSqGQ2nc9oYNp8QnM2LLXKlU61W9kNSy7H" after tData
+  put "0uAZG+l7B+NyHr2edOPz5j3ujqcEsCc4GFhYV4iQpqig1diwAzlJWWl5iZmpucnZ6fkJGio6SlpqeorKMpA50Or6CtsqGEtbKytj" after tData
+  put "m1sbo9v7yuvrOxNsO0u8iomcuszcUAAAIfkECQcAAAAsAAAAAEgASAAAAqqEj6nL7Q+jnLTai7PevPsPhuJIluaJpurKtu4Lx/JM" after tData
+  put "1/aN5/rO9/4dCAZ/CaHRSDwqh7ylk4kLCqbTpzAXoGqtgWhWW+XahOCwmEYuc6EyI3jNjh2p8Dis/qzhnfq9su+HhBYoOENYaHgI" after tData
+  put "pLjop+O4g+cDRwSQV4mZqbnJ2en5CRoqOvozUDmAmqq6ykrD+grb+hJLS+tSiwt7m8trOttb6wqsekpqfOxRAAA7" after tData
+  return base64Decode(tData)
+end ballGIF
+</script>
+    <xt-field id="261" name="About image tools" locktext="true" rect="16,6,484,44">
+      <p>Take a picture of the shapes, then flip, rotate, or recolor it. The ball is an animated GIF: stop it, or step through its frames.</p>
+    </xt-field>
+    <xt-group id="262" name="Shapes" rect="16,56,126,166">
+      <xt-graphic id="263" name="Back" backcolor="#2f6fde" filled="true" rect="16,56,126,166" xt-style="rectangle"></xt-graphic>
+      <xt-graphic id="264" name="Sun" backcolor="#f2b632" filled="true" rect="26,66,76,116" xt-style="oval"></xt-graphic>
+      <xt-graphic id="265" name="Hill" backcolor="#2ecc71" filled="true" polysides="3" rect="56,96,120,160" xt-style="regular"></xt-graphic>
+    </xt-group>
+    <xt-image id="266" name="Picture" rect="140,56,250,166"></xt-image>
+    <xt-button id="267" name="Snapshot" rect="16,176,126,200"></xt-button>
+    <xt-button id="268" name="Recolor" rect="140,176,250,200"></xt-button>
+    <xt-button id="269" name="Flip" rect="140,206,192,230"></xt-button>
+    <xt-button id="270" name="Rotate" rect="198,206,250,230"></xt-button>
+    <xt-image id="271" name="Ball" rect="340,56,412,128"></xt-image>
+    <xt-button id="272" name="Play or stop" rect="290,146,384,170"></xt-button>
+    <xt-button id="273" name="Step" rect="390,146,484,170"></xt-button>
+    <xt-button id="274" name="Back and forth" xt-style="checkbox" rect="290,178,484,200"></xt-button>
   </xt-card>
   <xt-card id="120" xt-background="1" name="Editing">
     <script type="text/x-xtalk">
