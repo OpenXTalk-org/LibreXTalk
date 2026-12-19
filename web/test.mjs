@@ -1194,6 +1194,55 @@ end repeat`);
   ]);
 });
 
+test("an image's resizeQuality, its format, and the frame that is exported", async () => {
+  // IMG-16, IMG-17, IMG-15: black and white, shown twice as wide.
+  const { h, ui } = await host({});
+  await h.run(`create image "Pic"
+put the resizeQuality of image "Pic" && the paintCompression of image "Pic" && the dontDither of image "Pic"
+set the rect of image "Pic" to 0,0,2,1
+set the imageData of image "Pic" to numToByte(0) & numToByte(0) & numToByte(0) & numToByte(0) & numToByte(0) & numToByte(255) & numToByte(255) & numToByte(255)
+set the rect of image "Pic" to 0,0,4,1
+repeat for each item q in "normal,good,none"
+  set the resizeQuality of image "Pic" to q
+  put the imageData of image "Pic" into tData
+  put the resizeQuality of image "Pic" && byteToNum(byte 2 of tData) && byteToNum(byte 6 of tData) && byteToNum(byte 10 of tData)
+end repeat
+export image "Pic" to tFile as BMP
+create image "Copy"
+set the rect of image "Copy" to 0,0,4,1
+set the text of image "Copy" to tFile
+put byteToNum(byte 6 of the imageData of image "Copy")
+put the paintCompression of image "Pic"
+try
+  set the paintCompression of image "Pic" to "gif"
+catch e
+  put char 1 to 46 of e
+end try
+set the rect of image "Copy" to 0,0,2,2
+set the text of image "Copy" to base64Decode("${MOVING_GIF}")
+put the paintCompression of image "Copy"
+set the repeatCount of image "Copy" to 0
+set the currentFrame of image "Copy" to 2
+export image "Copy" to tFrame as PNG
+export image "Copy" to tWhole as GIF
+set the text of image "Pic" to tFrame
+put byteToNum(byte 2 of the imageData of image "Pic") && byteToNum(byte 3 of the imageData of image "Pic")
+set the text of image "Pic" to tWhole
+put the frameCount of image "Pic"`);
+  assert.deepEqual(ui.out, [
+    "normal rle false",
+    "normal 0 0 255",
+    "good 0 64 191",
+    "good 0 64 191",
+    "64",
+    "png",
+    "The paintCompression of an image can't be set:",
+    "gif",
+    "0 255",
+    "3",
+  ]);
+});
+
 test("the colors of an image are its picture's table, and can be changed", async () => {
   // IMG-14: each line takes the place of the color with that number; a
   // photo has no table.

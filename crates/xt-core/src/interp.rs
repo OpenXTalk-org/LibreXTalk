@@ -4390,6 +4390,15 @@ impl Interpreter {
                 {
                     let v = self.frame_prop(id, &name, host);
                     self.push(Value::from(v.to_string()));
+                } else if matches!(name.as_str(), "resizequality" | "paintcompression")
+                    && self.world.get(id).map(|o| o.kind) == Some(ObjKind::Image)
+                {
+                    let v = if name == "resizequality" {
+                        self.resize_quality(id)
+                    } else {
+                        self.paint_compression(id).to_string()
+                    };
+                    self.push(Value::from(v));
                 } else if matches!(
                     name.as_str(),
                     "name"
@@ -4512,6 +4521,21 @@ impl Interpreter {
                 ) && self.world.get(id).map(|o| o.kind) == Some(ObjKind::Image)
                 {
                     self.set_frame_prop(id, &name, value.text(), host)?;
+                } else if name == "resizequality"
+                    && self.world.get(id).map(|o| o.kind) == Some(ObjKind::Image)
+                {
+                    // Any other word changes nothing, as OpenXTalk's
+                    // Dictionary says.
+                    let quality = value.text().trim().to_lowercase();
+                    if matches!(quality.as_str(), "normal" | "good" | "best") {
+                        self.world.set_prop(id, &name, &quality)?;
+                    }
+                } else if name == "paintcompression"
+                    && self.world.get(id).map(|o| o.kind) == Some(ObjKind::Image)
+                {
+                    return Err(XtError::new(
+                        "The paintCompression of an image can't be set: it is its picture's format. Export it in another format instead",
+                    ));
                 } else if name == "brushmirrors"
                     && self.world.get(id).map(|o| o.kind) == Some(ObjKind::Image)
                     && !value.text().trim().parse::<u8>().is_ok_and(|n| n <= 8)

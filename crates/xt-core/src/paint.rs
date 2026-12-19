@@ -80,6 +80,95 @@ impl Pixels {
         out
     }
 
+    /// The picture at another size, as an image's `resizeQuality` asks
+    /// (IMG-16): `normal` takes the nearest pixel, `good` goes evenly from
+    /// each pixel to the next (bilinear), and `best` follows a curve through
+    /// four (bicubic, Catmull and Rom's). Made smaller, each pixel is the
+    /// average of all it stands for.
+    pub fn scaled(&self, width: usize, height: usize, quality: &str) -> Pixels {
+        let (reach, weight): (f64, fn(f64) -> f64) = match quality {
+            "good" => (1.0, |x| 1.0 - x),
+            "best" => (2.0, |x| {
+                if x < 1.0 {
+                    (1.5 * x - 2.5) * x * x + 1.0
+                } else {
+                    ((-0.5 * x + 2.5) * x - 4.0) * x + 2.0
+                }
+            }),
+            _ => return self.resized(width, height),
+        };
+        let mut out = Pixels::new(width, height);
+        if (width, height) == (self.width, self.height) {
+            return self.clone();
+        }
+        if width == 0 || height == 0 || self.width == 0 || self.height == 0 {
+            return out;
+        }
+        // For each new place along a side: the first old one it is made
+        // from, and how much each from there on counts.
+        let places = |old: usize, new: usize| -> Vec<(usize, Vec<f64>)> {
+            let step = old as f64 / new as f64;
+            let wide = step.max(1.0);
+            let place = |i: usize| {
+                let center = (i as f64 + 0.5) * step - 0.5;
+                let first = (center - reach * wide).ceil() as i64;
+                let last = (center + reach * wide).floor() as i64;
+                let edge = old as i64 - 1;
+                let from = first.clamp(0, edge) as usize;
+                let mut weights = vec![0.0; last.clamp(0, edge) as usize - from + 1];
+                for j in first..=last {
+                    let x = (j as f64 - center).abs() / wide;
+                    // Past the edge, the edge again.
+                    weights[j.clamp(0, edge) as usize - from] += weight(x.min(reach));
+                }
+                let all: f64 = weights.iter().sum();
+                weights.iter_mut().for_each(|w| *w /= all);
+                (from, weights)
+            };
+            (0..new).map(place).collect()
+        };
+        // Colors count by how solid they are, so that the colors stored in
+        // clear pixels don't show at the edges.
+        let old: Vec<[f64; 4]> = self
+            .rgba
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|px| {
+                let a = f64::from(px[3]);
+                let c = |i: usize| f64::from(px[i]) * a / 255.0;
+                [c(0), c(1), c(2), a]
+            })
+            .collect();
+        let sum = |weights: &[f64], at: &dyn Fn(usize) -> [f64; 4]| {
+            let mut total = [0.0; 4];
+            for (i, w) in weights.iter().enumerate() {
+                let px = at(i);
+                (0..4).for_each(|c| total[c] += px[c] * w);
+            }
+            total
+        };
+        // Across first, then down.
+        let across = places(self.width, width);
+        let mut rows = Vec::with_capacity(width * self.height);
+        for y in 0..self.height {
+            for (from, weights) in &across {
+                rows.push(sum(weights, &|i| old[y * self.width + from + i]));
+            }
+        }
+        for (y, (from, weights)) in places(self.height, height).iter().enumerate() {
+            for x in 0..width {
+                let px = sum(weights, &|i| rows[(from + i) * width + x]);
+                let a = px[3].round().clamp(0.0, 255.0);
+                if a > 0.0 {
+                    let c = |i: usize| (px[i] * 255.0 / px[3]).round().clamp(0.0, 255.0) as u8;
+                    out.set(x, y, [c(0), c(1), c(2), a as u8]);
+                }
+            }
+        }
+        out
+    }
+
     /// Mirrored side to side, or top to bottom (IMG-10).
     pub fn flipped(&self, side_to_side: bool) -> Pixels {
         let mut out = Pixels::new(self.width, self.height);
@@ -845,6 +934,37 @@ mod tests {
             ("#######.", "#######."),
             "their bottoms"
         );
+    }
+
+    #[test]
+    fn a_picture_is_scaled_as_its_quality_asks() {
+        // IMG-16: black and white, made twice as wide; then back.
+        let mut p = Pixels::new(2, 1);
+        p.set(0, 0, [0, 0, 0, 255]);
+        p.set(1, 0, [255, 255, 255, 255]);
+        let reds = |p: &Pixels| -> Vec<u8> { (0..p.width).map(|x| p.get(x, 0)[0]).collect() };
+        assert_eq!(reds(&p.scaled(4, 1, "normal")), [0, 0, 255, 255]);
+        assert_eq!(reds(&p.scaled(4, 1, "good")), [0, 64, 191, 255]);
+        let best = reds(&p.scaled(4, 1, "best"));
+        assert!(
+            best[0] == 0 && best[1] < 64 && best[2] > 191 && best[3] == 255,
+            "{best:?}"
+        );
+        for quality in ["good", "best"] {
+            assert_eq!(p.scaled(2, 1, quality).rgba, p.rgba);
+            // One color stays that color, larger or smaller.
+            let mut one = Pixels::new(5, 4);
+            (0..20).for_each(|i| one.set(i % 5, i / 5, [10, 20, 30, 255]));
+            for (w, h) in [(1, 1), (3, 9), (17, 2)] {
+                let made = one.scaled(w, h, quality);
+                assert!((0..w * h).all(|i| made.get(i % w, i / w) == [10, 20, 30, 255]));
+            }
+            // The white stored in a clear pixel doesn't show beside black.
+            p.set(1, 0, [255, 255, 255, 0]);
+            let half = p.scaled(1, 1, quality);
+            assert_eq!(half.get(0, 0), [0, 0, 0, 128]);
+            p.set(1, 0, [255, 255, 255, 255]);
+        }
     }
 
     #[test]
