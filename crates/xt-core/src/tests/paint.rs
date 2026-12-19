@@ -475,3 +475,137 @@ put byteToNum(byte 4 * 29 + 4 of tAlpha) && byteToNum(byte 4 * 29 + 5 of tAlpha)
         "1"
     );
 }
+
+/// An image of 4 by 2 red pixels at 50,50.
+const RED: &str = "create image \"Pic\"
+set the rect of image \"Pic\" to 50,50,54,52
+repeat 8 times
+  put numToByte(0) & numToByte(255) & numToByte(0) & numToByte(0) after tD
+  put numToByte(255) after tM
+end repeat
+set the imageData of image \"Pic\" to tD
+set the alphaData of image \"Pic\" to tM
+";
+
+#[test]
+fn crop_cuts_an_image_or_adds_clear_pixels_at_its_sides() {
+    // IMG-9: the numbers OXT-Beyond 9.7.1 gives (observed 2026-12-19), its
+    // locked image included. Nothing is scaled, and what is cut is gone.
+    let host = paint(&format!(
+        "{RED}crop image \"Pic\" to 51,50,53,52
+put the rect of image \"Pic\" && the result && length(the imageData of image \"Pic\")
+crop image \"Pic\" to 47,48,56,55
+put the rect of image \"Pic\" && length(the imageData of image \"Pic\")
+put the alphaData of image \"Pic\" into tA
+put byteToNum(byte 1 of tA) && byteToNum(byte 2 * 9 + 5 of tA)
+put 0 into tPainted
+repeat with i = 1 to length(tA)
+  if byteToNum(byte i of tA) > 0 then add 1 to tPainted
+end repeat
+put tPainted
+set the lockLoc of image \"Pic\" to true
+create button \"B\"
+set the rect of button \"B\" to 40,40,70,70
+crop image \"Pic\" to the rect of button \"B\"
+put the rect of image \"Pic\""
+    ));
+    assert_eq!(
+        host.out,
+        [
+            "51,50,53,52  16",
+            "47,48,56,55 252",
+            "0 255",
+            "4",
+            "40,40,70,70"
+        ]
+    );
+}
+
+#[test]
+fn crop_says_what_it_cannot_do() {
+    // IMG-9: each is an error, and the image stays as it was.
+    let host = paint(&format!(
+        "on crop pX
+  put \"mine\" && pX
+end crop
+on try_ pRect
+  try
+    crop image \"Pic\" to pRect
+  catch tError
+    put tError
+  end try
+end try_
+{RED}try_ \"1,2,3\"
+try_ \"50,50,50,52\"
+try_ \"0,0,100000,100000\"
+try_ \"nan,0,10,10\"
+put the rect of image \"Pic\"
+create button \"B\"
+try
+  crop button \"B\" to 1,1,5,5
+catch tError
+  put tError
+end try
+create image \"File\"
+set the filename of image \"File\" to \"a.png\"
+try
+  crop image \"File\" to 1,1,5,5
+catch tError
+  put char 1 to 30 of tError
+end try
+crop 7"
+    ));
+    assert_eq!(
+        host.out,
+        [
+            "crop: \"1,2,3\" is not left,top,right,bottom",
+            "crop: an image can't be 0 by 2 pixels",
+            "crop: an image can't be 100000 by 100000 pixels",
+            "crop: an image can't be NaN by 10 pixels",
+            "50,50,54,52",
+            "crop: that object is not an image",
+            "crop: this image shows a file;",
+            "mine 7"
+        ]
+    );
+}
+
+#[test]
+fn an_images_handle_dragged_with_option_adds_room_to_paint() {
+    // EDM-14: the paint stays where it is, and undo and redo take back and
+    // make again both the size and the picture.
+    let (mut interp, mut host) = painter();
+    interp
+        .run_source(
+            &format!("{RED}set the grid to false\nchoose pointer tool\nselect image \"Pic\""),
+            &mut host,
+        )
+        .unwrap();
+    let event = crate::EditEvent::Resize {
+        control: "image id 3 of stack id 1".to_string(),
+        handle: "nw".to_string(),
+        dx: -6.0,
+        dy: -3.0,
+        crop: true,
+    };
+    assert!(interp.edit_event("card id 2", event, false).unwrap());
+    interp.run(&mut host).unwrap();
+    let show = "put the rect of image \"Pic\" into tShow
+put the alphaData of image \"Pic\" into tA
+put 0 into tPainted
+repeat with i = 1 to length(tA)
+  if byteToNum(byte i of tA) > 0 then add 1 to tPainted
+end repeat
+put tShow && tPainted && byteToNum(the last byte of tA)";
+    interp
+        .run_source(&format!("{show}\nundo\n{show}\nredo\n{show}"), &mut host)
+        .unwrap();
+    assert_eq!(
+        host.out,
+        [
+            "44,47,54,52 8 255",
+            "50,50,54,52 8 255",
+            "44,47,54,52 8 255"
+        ]
+    );
+}

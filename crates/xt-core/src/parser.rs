@@ -2584,10 +2584,10 @@ impl Parser {
                 let target = self.parse_object_operand()?;
                 Ok(StmtKind::StartStop { target, start })
             }
-            // Images and their files (IMG-5 to IMG-8); the standard library
+            // Images and their files (IMG-5 to IMG-9); the standard library
             // does the work (stdlib/images.xt). Each is a statement only in
             // its own form, so handlers of these names still work.
-            "export" | "import" | "prepare" | "resolve" if self.image_command_next() => {
+            "export" | "import" | "prepare" | "resolve" | "crop" if self.image_command_next() => {
                 self.parse_image_command()
             }
             "create" if self.is_word_at(1, "menu") => {
@@ -4287,6 +4287,16 @@ impl Parser {
             "prepare" => {
                 let image = self.parse_object_operand()?;
                 call("xtPrepareImage", vec![long_id(image)])
+            }
+            // `crop <image> to <left>,<top>,<right>,<bottom>` (IMG-9).
+            "crop" => {
+                let image = long_id(self.parse_object_operand()?);
+                if !self.is_word("to") {
+                    return Err(self.err_here("Expected to and a rectangle here"));
+                }
+                self.pos += 1;
+                let rect = self.parse_value_list()?;
+                call("xtCropImage", vec![image, rect])
             }
             "resolve" => {
                 self.pos += 1;

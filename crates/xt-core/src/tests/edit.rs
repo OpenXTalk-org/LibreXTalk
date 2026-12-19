@@ -195,6 +195,7 @@ fn resized(handle: &str, dx: f64, dy: f64, shift: bool) -> (EditEvent, bool) {
         handle,
         dx,
         dy,
+        crop: false,
     };
     (event, shift)
 }
