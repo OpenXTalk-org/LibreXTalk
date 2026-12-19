@@ -257,7 +257,7 @@ pub fn encode(p: &Pixels) -> Vec<u8> {
 
 /// With a palette, if the picture has 256 colors or fewer. Rows are left
 /// unfiltered, as the PNG specification advises for palettes (12.8).
-fn encode_indexed(p: &Pixels) -> Option<Vec<u8>> {
+pub fn encode_indexed(p: &Pixels) -> Option<Vec<u8>> {
     let mut colors: Vec<[u8; 4]> = Vec::new();
     let mut index = Vec::with_capacity(p.width * p.height);
     for px in p.rgba.as_chunks::<4>().0 {
@@ -384,7 +384,7 @@ fn chunk(out: &mut Vec<u8>, kind: &[u8; 4], body: &[u8]) {
 }
 
 /// The CRC-32 PNG chunks end with (PNG section 5.5).
-fn crc32(data: &[u8]) -> u32 {
+pub fn crc32(data: &[u8]) -> u32 {
     let mut crc = !0u32;
     for &byte in data {
         crc ^= byte as u32;

@@ -33,10 +33,10 @@ pub fn encode(p: &Pixels, palette: &Palette) -> Result<Vec<u8>, String> {
     let (w, h) = (side(p.width)?, side(p.height)?);
     let made = palette::index(p, palette);
     let colors = made.colors.concat();
-    let frame = gif::Frame::from_palette_pixels(w, h, made.pixels, colors, made.clear);
+    let frame = gif::Frame::from_indexed_pixels(w, h, made.pixels, made.clear);
     let mut out = Vec::new();
     let wrong = |e: gif::EncodingError| format!("the GIF picture can't be made: {e}");
-    let mut encoder = gif::Encoder::new(&mut out, w, h, &[]).map_err(wrong)?;
+    let mut encoder = gif::Encoder::new(&mut out, w, h, &colors).map_err(wrong)?;
     encoder.write_frame(&frame).map_err(wrong)?;
     drop(encoder);
     Ok(out)

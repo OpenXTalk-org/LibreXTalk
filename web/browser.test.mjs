@@ -4205,3 +4205,40 @@ select image "One"`);
   assert.equal(await size(image), "70,50");
   await page.waitFor(`document.querySelector("${image}").naturalWidth === 70`, { what: "its picture, as large" });
 });
+
+test("the Color Swatches palette recolors a selected image", { skip }, async () => {
+  // SWL-9, IMG-14: black, the first of Web Safe, takes the place of the
+  // picture's first color.
+  const page = await pageWith(`set the topLeft of this stack to 560,160
+create image "Pic"
+set the rect of image "Pic" to 20,20,60,60
+repeat 1600 times
+  put numToByte(0) & numToByte(255) & numToByte(0) & numToByte(0) after tData
+end repeat
+set the imageData of image "Pic" to tData
+choose pointer tool
+open stack "swatches.xtstack.html"
+palette stack "Color Swatches"
+select image "Pic" of card 1 of stack "Untitled"
+put ready
+`);
+  await waitForMessage(page, "ready");
+  await page.click('[aria-label="Close Message Box"]');
+  const src = `document.querySelector('[data-name="Pic"]').src`;
+  const red = await page.eval(src);
+  const recolor = async () => {
+    await page.click('[data-name="Lists"]');
+    await page.waitFor(`!!document.querySelector(".xt-menu-item")`, { what: "the lists" });
+    await page.click({ selector: ".xt-menu-item", text: "Recolor the Selected Image" });
+  };
+  await recolor();
+  await page.waitFor(`${src} !== ${JSON.stringify(red)}`, { what: "the image recolored" });
+  const pixel = await page.eval(`(async () => {
+    const img = document.querySelector('[data-name="Pic"]');
+    await img.decode();
+    const c = Object.assign(document.createElement("canvas"), { width: 1, height: 1 }).getContext("2d");
+    c.drawImage(img, 0, 0);
+    return [...c.getImageData(0, 0, 1, 1).data].join();
+  })()`);
+  assert.equal(pixel, "0,0,0,255");
+});

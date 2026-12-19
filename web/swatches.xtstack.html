@@ -87,6 +87,8 @@ on menuPick pItem
     case "Lists"
       if pItem is "Open GIMP Palette File..." then
         swatchesOpenFile
+      else if pItem is "Recolor the Selected Image" then
+        swatchesRecolor
       else if pItem is "Add the Selected Graphic's Gradient" then
         swatchesAddGradient
       else if pItem is "Open GIMP Gradient File (.ggr)..." then
@@ -396,7 +398,7 @@ command swatchesFillMenu
     sort lines of tKeys
     put return & "-" & return & tKeys after tMenu
   end if
-  put return & "-" & return & "Open GIMP Palette File..." after tMenu
+  put return & "-" & return & "Open GIMP Palette File..." & return & "Recolor the Selected Image" after tMenu
   set the text of button "Lists" to tMenu
 end swatchesFillMenu
 
@@ -734,6 +736,31 @@ on dragEnd
 end dragEnd
 
 -- SWL-4: to the selected objects, or to the Tools palette's FILL or STROKE.
+-- SWL-9: the list becomes the selected images' table of colors, each color
+-- in its place (IMG-14): the first swatch takes the place of the picture's
+-- first color. A photo has no table, and Info says so.
+command swatchesRecolor
+  local tList, tLine, tObj, tSaid
+  -- The menu shows the list, not what was chosen last.
+  set the label of button "Lists" to the cColorList of this stack
+  set the itemDelimiter to tab
+  repeat for each line tLine in sColors
+    put item 1 of tLine & return after tList
+  end repeat
+  set the itemDelimiter to ","
+  put "Select an image first." into tSaid
+  repeat for each line tObj in the selectedObject
+    if word 1 of tObj is not "image" then next repeat
+    try
+      set the colors of tObj to tList
+      put "Recolored with" && the cColorList of this stack into tSaid
+    catch tError
+      put "This image has no color table: only GIFs, and PNGs of up to 256 colors, do." into tSaid
+    end try
+  end repeat
+  put tSaid into field "Info"
+end swatchesRecolor
+
 command swatchesApply pColor, pFore
   local tObj, tDone
   put false into tDone
@@ -757,7 +784,7 @@ end swatchesApply
 </script>
   <xt-card id="2" name="Swatches">
     <xt-button id="5" name="Kind" xt-style="menu" menumode="tabbed" text="Colors&#10;Gradients" rect="8,6,224,30"></xt-button>
-    <xt-button id="3" name="Lists" xt-style="menu" menumode="option" menulines="20" label="Web Safe" text="Web Safe&#10;Grays&#10;CGA&#10;Primaries&#10;Hues&#10;-&#10;Open GIMP Palette File..." rect="8,36,224,60"></xt-button>
+    <xt-button id="3" name="Lists" xt-style="menu" menumode="option" menulines="20" label="Web Safe" text="Web Safe&#10;Grays&#10;CGA&#10;Primaries&#10;Hues&#10;-&#10;Open GIMP Palette File...&#10;Recolor the Selected Image" rect="8,36,224,60"></xt-button>
     <xt-field id="4" name="Info" locktext="true" showborder="false" opaque="false" textsize="11" rect="8,260,224,292">
       <p>Click: background color. Shift-click: foreground. Or drag onto an object.</p>
     </xt-field>

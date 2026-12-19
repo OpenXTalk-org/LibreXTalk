@@ -1151,3 +1151,49 @@ end try`);
     "export: only PNG and GIF pictures have a palette",
   ]);
 });
+
+test("the colors of an image are its picture's table, and can be changed", async () => {
+  // IMG-14: each line takes the place of the color with that number; a
+  // photo has no table.
+  const { h, ui } = await host({});
+  await h.run(`create image "Pic"
+set the rect of image "Pic" to 0,0,4,1
+put numToByte(0) & numToByte(255) & numToByte(0) & numToByte(0) into tRed
+put numToByte(0) & numToByte(0) & numToByte(0) & numToByte(255) into tBlue
+set the imageData of image "Pic" to tRed & tBlue & tRed & tBlue
+put the colors of image "Pic" into tShow
+replace return with "/" in tShow
+put tShow
+export image "Pic" to tGif as GIF
+repeat for each item tKind in "png,gif"
+  if tKind is "gif" then set the text of image "Pic" to tGif
+  set the colors of image "Pic" to return & "yellow" & return & "green"
+  put the colors of image "Pic" into tShow
+  replace return with "/" in tShow
+  put tShow
+  put byteToNum(byte 6 of the imageData of image "Pic") && byteToNum(byte 8 of the imageData of image "Pic") && byteToNum(byte 2 of the imageData of image "Pic")
+end repeat
+try
+  set the colors of image "Pic" to "red" & return & "no color"
+catch tError
+  put the colors of image "Pic" begins with "255,0,0"
+end try
+export image "Pic" to tPhoto as JPEG
+set the text of image "Pic" to tPhoto
+put "[" & the colors of image "Pic" & "]"
+try
+  set the colors of image "Pic" to "red"
+catch tError
+  put char 1 to 31 of tError
+end try`);
+  assert.deepEqual(ui.out, [
+    "255,0,0/0,0,255",
+    "255,0,0/255,255,0",
+    "255 0 255",
+    "255,0,0/255,255,0",
+    "255 0 255",
+    "true",
+    "[]",
+    "This image's picture has no tab",
+  ]);
+});

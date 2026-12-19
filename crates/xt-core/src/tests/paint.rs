@@ -19,6 +19,20 @@ impl ImageCodec for RawCodec {
         })
     }
 
+    /// For the tests of IMG-14: a "table" of the first pixel's color.
+    fn colors(&self, bytes: &[u8]) -> Option<Vec<[u8; 3]>> {
+        let [r, g, b, _] = self.decode(bytes).ok()?.get(0, 0);
+        Some(vec![[r, g, b]])
+    }
+
+    fn with_colors(&self, bytes: &[u8], colors: &[Option<[u8; 3]>]) -> Option<Vec<u8>> {
+        let mut p = self.decode(bytes).ok()?;
+        if let Some(Some([r, g, b])) = colors.first() {
+            p.set(0, 0, [*r, *g, *b, 255]);
+        }
+        Some(self.encode_png(&p))
+    }
+
     fn encode_png(&self, p: &Pixels) -> Vec<u8> {
         let mut out = b"XTPX".to_vec();
         out.extend((p.width as u32).to_be_bytes());
@@ -704,4 +718,43 @@ rotate 2",
             "my rotate 2"
         ]
     );
+}
+
+#[test]
+fn the_colors_of_an_image_without_a_table() {
+    // IMG-14: none to give, and an error to set; the eight colors of any
+    // other part are as before (CLR-6).
+    let host = paint(
+        "create image \"I\"
+put \"[\" & the colors of image \"I\" & \"]\"
+try
+  set the colors of image \"I\" to \"red\"
+catch tError
+  put char 1 to 31 of tError
+end try
+create button \"B\"
+set the colors of button \"B\" to \"red\"
+put line 1 of the colors of button \"B\" && the number of lines of the effective colors of button \"B\"",
+    );
+    assert_eq!(host.out, ["[]", "This image's picture has no tab", "red 8"]);
+}
+
+#[test]
+fn undo_takes_back_an_images_new_colors_while_editing() {
+    // IMG-14: with the pointer tool, as a swatch list does it; in browse, a
+    // script that cycles colors leaves undo alone.
+    let host = paint(&format!(
+        "{RED}choose browse tool
+set the colors of image \"Pic\" to \"0,0,9\"
+choose pointer tool
+set the colors of image \"Pic\" to \"green\"
+put the colors of image \"Pic\"
+undo
+put the colors of image \"Pic\"
+undo
+put the colors of image \"Pic\"
+redo
+put the colors of image \"Pic\""
+    ));
+    assert_eq!(host.out, ["0,255,0", "0,0,9", "0,0,9", "0,255,0"]);
 }

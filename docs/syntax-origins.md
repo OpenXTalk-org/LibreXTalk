@@ -182,6 +182,7 @@ Found by trying each word in `xt`; each is to be checked against the HyperCard r
 | `export <image> to file\|<container> as <format>` | MC 1.0, LC, OXT | An image as a picture file | built (PNG, JPEG, GIF, BMP, paint; no masks or metadata yet) | IMG-5 |
 | `export ... with standard\|optimized\|<n> color palette`, `with palette <colors>` | LC 4.5, OXT | Fewer colors | built (no dithering) | IMG-12 |
 | `the JPEGQuality` | MC, LC, OXT | Of JPEG files made | built | IMG-5 |
+| `the colors` of an image | MC 1.0, LC, OXT | The color table of its picture | built | IMG-14 |
 | `import paint from file` | MC 1.0, LC, OXT | A new image from a picture file | built (no mask file) | IMG-6 |
 | `prepare image [file]` | LC 6.0, OXT | Decodes a picture early | built (checks only; the page decodes) | IMG-7 |
 | `resolve image [id] ... relative to` | LC 6.5, OXT | The image an icon id means | built | IMG-8 |

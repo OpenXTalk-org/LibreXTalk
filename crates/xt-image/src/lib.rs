@@ -12,6 +12,7 @@
 //! that leaves this crate out has images that show but can't be painted in
 //! (reducibility, CLAUDE.md 5.2).
 
+mod color_table;
 mod formats;
 #[cfg(feature = "gif")]
 mod gif_file;
@@ -55,6 +56,27 @@ impl ImageCodec for Codec {
 
     fn encode_png(&self, pixels: &Pixels) -> Vec<u8> {
         png::encode(pixels)
+    }
+
+    fn colors(&self, bytes: &[u8]) -> Option<Vec<[u8; 3]>> {
+        color_table::colors(&with_table(bytes)?)
+    }
+
+    fn with_colors(&self, bytes: &[u8], colors: &[Option<[u8; 3]>]) -> Option<Vec<u8>> {
+        color_table::with_colors(&with_table(bytes)?, colors)
+    }
+}
+
+/// A picture file with a table of colors (IMG-14): the same one, or, when
+/// another has few enough colors for a table, a PNG of it. A JPEG has none:
+/// it is for photos, and its colors are never exact.
+fn with_table(bytes: &[u8]) -> Option<Vec<u8>> {
+    if color_table::colors(bytes).is_some() {
+        return Some(bytes.to_vec());
+    }
+    match formats::kind(bytes)? {
+        "jpeg" => None,
+        _ => png::encode_indexed(&Codec.decode(bytes).ok()?),
     }
 }
 
