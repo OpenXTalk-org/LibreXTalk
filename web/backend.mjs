@@ -1468,27 +1468,64 @@ function createWithMouse(cardEl, ref, events) {
       const [x1, y1] = cardPoint(cardEl, e);
       const z = zoomOf(cardEl);
       let last = e;
-      let box = null;
+      // What shows while the mouse is down (TL-8): the control as it would
+      // be made, drawn at most once a display frame, and each one taking
+      // the place of the last at once, so that nothing flickers. A kind the
+      // engine can't show yet has a plain box.
+      let shown = null;
+      let waiting = false;
+      let ended = false;
+      const replace = (el) => {
+        if (shown?.isConnected) shown.replaceWith(el);
+        else (el.classList.contains("xt-edit-box") ? doc.body : cardEl).append(el);
+        shown = el;
+      };
+      // A press that slips a little is still a click.
+      const still = () => Math.hypot(last.clientX - e.clientX, last.clientY - e.clientY) < 4;
+      const place = () => {
+        const far = (a, b) => Math.round((a - b) / z);
+        const [x2, y2] = still() ? [x1, y1] : [x1 + far(last.clientX, e.clientX), y1 + far(last.clientY, e.clientY)];
+        return { x1, y1, x2, y2 };
+      };
+      const draw = () => {
+        waiting = false;
+        if (ended || !cardEl.isConnected || (still() && !shown)) return;
+        const part = events.createPreview?.(ref, place());
+        if (part) {
+          const el = build(doc, describePart(part, 0, 0), {});
+          // It isn't a part yet, so it isn't found as one.
+          delete el.dataset.ref;
+          el.classList.add("xt-new-part");
+          el.inert = true;
+          replace(el);
+          return;
+        }
+        const box = Object.assign(doc.createElement("div"), { className: "xt-edit-box" });
+        Object.assign(box.style, {
+          left: `${Math.min(e.clientX, last.clientX)}px`,
+          top: `${Math.min(e.clientY, last.clientY)}px`,
+          width: `${Math.abs(last.clientX - e.clientX)}px`,
+          height: `${Math.abs(last.clientY - e.clientY)}px`,
+        });
+        replace(box);
+      };
       const move = (m) => {
         last = m;
-        box ??= doc.body.appendChild(Object.assign(doc.createElement("div"), { className: "xt-edit-box" }));
-        Object.assign(box.style, {
-          left: `${Math.min(e.clientX, m.clientX)}px`,
-          top: `${Math.min(e.clientY, m.clientY)}px`,
-          width: `${Math.abs(m.clientX - e.clientX)}px`,
-          height: `${Math.abs(m.clientY - e.clientY)}px`,
-        });
+        if (waiting) return;
+        waiting = true;
+        requestAnimationFrame(draw);
       };
-      const end = (up) => {
+      const end = async (up) => {
+        ended = true;
         pressedIn.removeEventListener("pointermove", move);
         pressedIn.removeEventListener("pointerup", end);
         pressedIn.removeEventListener("pointercancel", end);
-        box?.remove();
-        if (up.type !== "pointerup") return;
-        // A press that slips a little is still a click.
-        const still = Math.hypot(last.clientX - e.clientX, last.clientY - e.clientY) < 4;
-        const [x2, y2] = still ? [x1, y1] : [x1 + Math.round((last.clientX - e.clientX) / z), y1 + Math.round((last.clientY - e.clientY) / z)];
-        events.edit("create", ref, { x1, y1, x2, y2 });
+        // It stays until the new control itself is drawn.
+        try {
+          if (up.type === "pointerup") await events.edit("create", ref, place());
+        } finally {
+          shown?.remove();
+        }
       };
       pressedIn.addEventListener("pointermove", move);
       pressedIn.addEventListener("pointerup", end);
@@ -5116,6 +5153,9 @@ function build(doc, d, events) {
         el.src = d.src;
         el.alt = d.name;
       }
+      // Drawn with everything else, not a moment later: the card doesn't
+      // flicker when it is drawn again (TL-8).
+      el.decoding = "sync";
       // Not the browser's own drag of a picture (EVT-11): it would cancel
       // the press, so `the mouse` went up while a script followed a drag.
       el.draggable = false;

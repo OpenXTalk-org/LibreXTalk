@@ -1330,6 +1330,18 @@ impl World {
         }
     }
 
+    /// Take back a control just made, as if it had never been: the next one
+    /// gets its id, and the world counts as unchanged (TL-8).
+    pub fn unmake(&mut self, id: ObjId, revision: u64) {
+        let number = self.get(id).map(|o| o.id);
+        let stack = self.stack_of(id);
+        self.delete(id);
+        if let (Some(number), Some(stack)) = (number, stack) {
+            self.next_ids.insert(stack, number - 1);
+        }
+        self.revision = revision;
+    }
+
     /// Take a control out of its card, but keep it, so `put_back` can return
     /// it as it was (EDM-10): its id, its layer, and its texts on each card.
     /// Until then nothing finds it. `delete` ends it for good.

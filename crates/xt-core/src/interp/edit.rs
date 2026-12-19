@@ -136,6 +136,105 @@ impl Interpreter {
         }
     }
 
+    /// A new control's template and place, from where the mouse was pressed
+    /// to where it was let go (TL-3).
+    fn place_new(
+        &mut self,
+        id: ObjId,
+        kind: &str,
+        from: (f64, f64),
+        to: (f64, f64),
+    ) -> Result<(), XtError> {
+        self.world.apply_template(id);
+        let grid = self.grid();
+        let snap = |n: f64| (n / grid).round() * grid;
+        let style = self.world.get_prop(id, "style").unwrap_or_default();
+        let line = kind == "graphic" && matches!(style.as_str(), "line" | "polygon" | "curve");
+        if from != to && line {
+            // Not yet: polygons click by click, freehand curves.
+            let points = format!(
+                "{},{}\n{},{}",
+                snap(from.0),
+                snap(from.1),
+                snap(to.0),
+                snap(to.1)
+            );
+            self.world.set_prop(id, "points", &points)?;
+        } else {
+            let rect = if from == to {
+                let (w, h) = match kind {
+                    "button" => (102.0, 22.0),
+                    "field" => (250.0, 56.0),
+                    "player" => (155.0, 118.0),
+                    _ => (1.0, 1.0),
+                };
+                if w > 1.0 {
+                    let (l, t) = ((from.0 - w / 2.0).round(), (from.1 - h / 2.0).round());
+                    [l, t, l + w, t + h]
+                } else {
+                    [from.0, from.1, from.0 + 1.0, from.1 + 1.0]
+                }
+            } else {
+                [
+                    snap(from.0.min(to.0)),
+                    snap(from.1.min(to.1)),
+                    snap(from.0.max(to.0) + 1.0),
+                    snap(from.1.max(to.1) + 1.0),
+                ]
+            };
+            let text = rect.map(|n| n.to_string()).join(",");
+            self.world.set_prop(id, "rect", &text)?;
+        }
+        Ok(())
+    }
+
+    /// The control the object tool would make if the mouse were let go at
+    /// `to` (TL-8), as in the view, for the page to show while the mouse is
+    /// down. It is made and taken back, so it is just what `create_with_tool`
+    /// makes, its template and the grid included; nothing is kept or sent.
+    /// `None` where none would be made, and for a kind made of parts.
+    pub fn create_preview(
+        &mut self,
+        card: &str,
+        from: (f64, f64),
+        to: (f64, f64),
+        host: &mut dyn Host,
+    ) -> Result<Option<Value>, XtError> {
+        if !self.can_take_events() {
+            return Ok(None);
+        }
+        let card = self.world.lookup_ref(card)?;
+        let Some(stack) = self.world.stack_of(card) else {
+            return Ok(None);
+        };
+        let Some(kind) = self.object_tool().filter(|_| self.is_creating(stack)) else {
+            return Ok(None);
+        };
+        let object = match kind {
+            "button" => ObjKind::Button,
+            "field" => ObjKind::Field,
+            "scrollbar" => ObjKind::Scrollbar,
+            "graphic" => ObjKind::Graphic,
+            "image" => ObjKind::Image,
+            _ => return Ok(None),
+        };
+        // A press on a control selects it and makes nothing.
+        let on_control = self
+            .selectable(stack, card, false)
+            .iter()
+            .any(|(_, [l, t, r, b])| (*l..*r).contains(&from.0) && (*t..*b).contains(&from.1));
+        if on_control {
+            return Ok(None);
+        }
+        let revision = self.world.revision;
+        let id = self.world.create(object, "", Some(card));
+        let view = self
+            .place_new(id, kind, from, to)
+            .and_then(|()| self.view_of(id, true, &look_of(host)));
+        self.world.unmake(id, revision);
+        view.map(Some)
+    }
+
     /// Make a control with the object tool (TL-3), as observed in
     /// OXT-Beyond 9.7.1 (2026-12-11). A drag's corners snap to the grid,
     /// the far one a pixel past where the mouse was let go; a line goes from
@@ -174,8 +273,6 @@ impl Interpreter {
             }
             return Ok(false);
         }
-        let grid = self.grid();
-        let snap = |n: f64| (n / grid).round() * grid;
         let parent = self.world.ref_string(card);
         let id = match kind {
             "button" => self.create_object(ObjKind::Button, "", parent)?,
@@ -185,44 +282,7 @@ impl Interpreter {
             "image" => self.create_object(ObjKind::Image, "", parent)?,
             _ => self.create_part(kind, "", parent, 0)?,
         };
-        self.world.apply_template(id);
-        let style = self.world.get_prop(id, "style").unwrap_or_default();
-        let line = kind == "graphic" && matches!(style.as_str(), "line" | "polygon" | "curve");
-        if from != to && line {
-            // Not yet: polygons click by click, freehand curves.
-            let points = format!(
-                "{},{}\n{},{}",
-                snap(from.0),
-                snap(from.1),
-                snap(to.0),
-                snap(to.1)
-            );
-            self.world.set_prop(id, "points", &points)?;
-        } else {
-            let rect = if from == to {
-                let (w, h) = match kind {
-                    "button" => (102.0, 22.0),
-                    "field" => (250.0, 56.0),
-                    "player" => (155.0, 118.0),
-                    _ => (1.0, 1.0),
-                };
-                if w > 1.0 {
-                    let (l, t) = ((from.0 - w / 2.0).round(), (from.1 - h / 2.0).round());
-                    [l, t, l + w, t + h]
-                } else {
-                    [from.0, from.1, from.0 + 1.0, from.1 + 1.0]
-                }
-            } else {
-                [
-                    snap(from.0.min(to.0)),
-                    snap(from.1.min(to.1)),
-                    snap(from.0.max(to.0) + 1.0),
-                    snap(from.1.max(to.1) + 1.0),
-                ]
-            };
-            let text = rect.map(|n| n.to_string()).join(",");
-            self.world.set_prop(id, "rect", &text)?;
-        }
+        self.place_new(id, kind, from, to)?;
         self.record(Step::Created(vec![id]));
         let mut letters = kind.chars();
         let first = letters.next().map(|c| c.to_ascii_uppercase());

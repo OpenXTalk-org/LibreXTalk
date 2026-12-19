@@ -1106,6 +1106,8 @@ export class Screen {
       // What a paint stroke so far paints (PNT-15): just asked, nothing runs.
       paintPreview: (ref, points) => quietly(() => this.host.paintPreview(ref, points)) ?? null,
       editPreview: (op, ref, data) => quietly(() => this.host.editPreview(op, ref, data)) ?? [],
+      // A new control while it is drawn (TL-8): just asked, nothing runs.
+      createPreview: (ref, data) => quietly(() => this.host.createPreview(ref, data)) ?? null,
       pathPreview: (ref, data) => quietly(() => this.host.pathPreview(ref, data)) ?? {},
       // What a player plays (PRT-11): a picked or written file as a blob.
       // VFS-2: in a native app, /xtVFS is the page's own store.

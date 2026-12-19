@@ -1016,6 +1016,68 @@ fn draw(interp: &mut Interpreter, host: &mut Capture, from: (f64, f64), to: (f64
 }
 
 #[test]
+fn a_new_shape_shows_as_it_would_be_made() {
+    // TL-8: the template, the grid, and the line count, and nothing is
+    // kept: no object, no id used, no message.
+    let (mut interp, mut host) = editing(
+        "set the script of this card to \"on newGraphic; put the long id of the target && the rect of the target; end newGraphic\"
+set the gridSize to 10
+set the style of the templateGraphic to \"oval\"
+set the lineSize of the templateGraphic to 3
+choose graphic tool",
+    );
+    let before = said(&mut interp, &mut host, "put the number of graphics");
+    let mut show = |interp: &mut Interpreter, from, to| -> Option<(String, String, String)> {
+        let view = interp
+            .create_preview(CARD_REF, from, to, &mut host)
+            .unwrap()?;
+        let props = view.as_array().unwrap().get("props").unwrap().clone();
+        let prop = |k: &str| {
+            let value = props.as_array().unwrap().get(k);
+            value.map(|v| v.text().to_string()).unwrap_or_default()
+        };
+        Some((prop("rect"), prop("style"), prop("linesize")))
+    };
+    let oval = |rect: &str| Some((rect.to_string(), "oval".to_string(), "3".to_string()));
+    assert_eq!(
+        show(&mut interp, (203.0, 202.0), (268.0, 251.0)),
+        oval("200,200,270,250")
+    );
+    assert_eq!(
+        show(&mut interp, (203.0, 202.0), (301.0, 299.0)),
+        oval("200,200,300,300")
+    );
+    let mut host = Capture::default();
+    assert_eq!(
+        said(&mut interp, &mut host, "put the number of graphics"),
+        before
+    );
+    assert!(host.out.is_empty(), "{:?}", host.out);
+    // What is then made is the same, with the id it would have had.
+    assert!(draw(&mut interp, &mut host, (203.0, 202.0), (301.0, 299.0)));
+    assert!(host.out[0].ends_with(" 200,200,300,300"), "{:?}", host.out);
+    let first = host.out[0]
+        .split(' ')
+        .nth(2)
+        .unwrap()
+        .parse::<i64>()
+        .unwrap();
+    // None on a control already there: a press selects it.
+    assert!(interp
+        .create_preview(CARD_REF, (250.0, 250.0), (280.0, 280.0), &mut host)
+        .unwrap()
+        .is_none());
+    assert!(draw(&mut interp, &mut host, (310.0, 310.0), (330.0, 330.0)));
+    let second = host.out[1]
+        .split(' ')
+        .nth(2)
+        .unwrap()
+        .parse::<i64>()
+        .unwrap();
+    assert_eq!(second, first + 1);
+}
+
+#[test]
 fn an_object_tool_draws_a_new_control() {
     // TL-3: as observed in OXT-Beyond 9.7.1 (2026-12-11), with the grid off.
     let (mut interp, mut host) = editing(
