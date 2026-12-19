@@ -7152,7 +7152,15 @@ fn target_to_expr(target: &Target) -> Expr {
 
 /// `add 5 to x` is `put x + 5 into x`, and likewise for the other operators.
 fn arithmetic_put(target: Target, op: BinOp, operand: Expr) -> StmtKind {
-    let current = target_to_expr(&target);
+    let current = match &target {
+        // With no keys, a variable never set is empty, so it counts as 0
+        // (OPR-7), where its name alone would be its own name.
+        Target::Var(name) => Expr::Element {
+            var: name.clone(),
+            keys: Vec::new(),
+        },
+        other => target_to_expr(other),
+    };
     StmtKind::Put {
         value: Expr::Binary {
             op,

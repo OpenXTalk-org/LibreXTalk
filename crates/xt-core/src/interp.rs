@@ -2946,9 +2946,15 @@ impl Interpreter {
             }
             Op::LoadElement { name, depth } => {
                 let keys = self.pop_keys(depth)?;
-                let base = self.read_value(&name);
-                let found = element_at(&base, &keys).cloned().unwrap_or_default();
-                self.push(found);
+                if keys.is_empty() {
+                    // What an arithmetic command changes (OPR-7).
+                    let value = self.lookup_var(&name.to_lowercase());
+                    self.push(value.unwrap_or_default());
+                } else {
+                    let base = self.read_value(&name);
+                    let found = element_at(&base, &keys).cloned().unwrap_or_default();
+                    self.push(found);
+                }
             }
             Op::StoreElement {
                 name,
@@ -5317,8 +5323,23 @@ impl Interpreter {
                 self.push(boolean(!b));
             }
             Op::Bin(op) => {
-                let mut right = self.pop()?;
-                let mut left = self.pop()?;
+                let right = self.pop_value()?;
+                let left = self.pop_value()?;
+                // An array that holds something isn't empty, and equals only
+                // an array of the same (VAL-19), though as text it is empty.
+                if matches!(op, BinOp::Eq | BinOp::Ne) {
+                    let holds = |v: &Value| v.as_array().is_some_and(|a| !a.is_empty());
+                    if holds(&left) || holds(&right) {
+                        let same = match (left.as_array(), right.as_array()) {
+                            (Some(a), Some(b)) => a == b,
+                            _ => false,
+                        };
+                        let answer = bool_str(same == (op == BinOp::Eq));
+                        self.push(Value::typed(answer, Kind::Boolean));
+                        return Ok(Flow::Continue);
+                    }
+                }
+                let (mut left, mut right) = (left.into_text(), right.into_text());
                 // Empty counts as 0 in arithmetic, as in OpenXTalk and
                 // LiveCode (OPR-7): `item 3 of tRect - 5` with no rect goes
                 // on. A development host hears of it, as of a missing chunk.

@@ -27,6 +27,7 @@ This section is the short version.
   An **array** (`value.rs`) maps text keys to values, nested freely (VAL-11).
   Keys ignore case and keep their first spelling (Provisional), and come back in the order they were added (ARR-14, 2026-12-11; was natural order); a number not written the usual way (`01`, `1.0`) is a text key.
   **An array where text is expected is empty**, as in LiveCode (VAL-12): `put tArray & "x"` shows `x`, and built-in functions see empty text.
+  **An array that holds something is not empty** (VAL-19, 2026-12-19, for a maintainer's GIF script): `is`, `=`, `is not` and `<>` compare arrays by what they hold, so `tArray is empty` is true only with no elements.
   Arrays are values, not shared objects: copies are independent (VAL-13), and cheap, because the entries sit behind an `Rc` that is copied only when changed.
   A numbered list is an array with keys 1, 2, 3, ...
   (VAL-14).
@@ -95,6 +96,7 @@ This section is the short version.
 `and` and `or` evaluate both sides.
 Comparison is numeric when both sides are numbers, otherwise case-insensitive text.
 Empty counts as 0 in arithmetic, `+ - * / div mod ^`, unary minus, and so in `add`, `subtract`, `multiply` and `divide`, as in OpenXTalk; the host gets a warning; comparisons are unchanged, so `0 is empty` is false and `5 > empty` compares text (OPR-7, maintainer, 2026-12-09).
+A variable never set is empty, not its own name, to `add`, `subtract`, `multiply` and `divide` (2026-12-19), so `add 6 to tRead` starts from 0.
 Word operators are recognized only in operator position.
 
 **Chunk expressions**
