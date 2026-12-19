@@ -10,7 +10,7 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -30,7 +30,11 @@ if (!skip) {
   pageHtml = readFileSync(bundle, "utf8");
   browser = await Browser.launch({ chrome });
 }
-after(() => browser?.close());
+after(async () => {
+  await browser?.close();
+  // A run writes most of a gigabyte of pages.
+  rmSync(dir, { recursive: true, force: true });
+});
 
 let count = 0;
 /** A page file that runs `script` at once (`#autorun`), and its address. */

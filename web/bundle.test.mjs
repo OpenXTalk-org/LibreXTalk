@@ -5,16 +5,18 @@
 //   cargo build -p xt-wasm --profile wasm-release --target wasm32-unknown-unknown
 //   node --test web/bundle.test.mjs
 
-import { test } from "node:test";
+import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const bundler = fileURLToPath(new URL("../tools/bundle.mjs", import.meta.url));
-const out = join(mkdtempSync(join(tmpdir(), "xt-bundle-")), "librextalk.html");
+const dir = mkdtempSync(join(tmpdir(), "xt-bundle-"));
+after(() => rmSync(dir, { recursive: true, force: true }));
+const out = join(dir, "librextalk.html");
 execFileSync(process.execPath, [bundler, out], { stdio: "pipe" });
 const html = readFileSync(out, "utf8");
 
@@ -42,7 +44,7 @@ test("the engine inside the page runs scripts", async () => {
 
 test("the build's label goes in the screen's corner, escaped", () => {
   // WEB-2: next to whether the engine runs.
-  const labelled = join(mkdtempSync(join(tmpdir(), "xt-bundle-")), "librextalk.html");
+  const labelled = join(dir, "labelled.html");
   execFileSync(process.execPath, [bundler, labelled], {
     stdio: "pipe",
     env: { ...process.env, XT_BUILD_LABEL: "test build <abc1234>" },
