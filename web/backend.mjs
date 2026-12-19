@@ -334,6 +334,7 @@ function describePart(part, originLeft, originTop) {
       // Its own way of being drawn at another size (IMG-16); until a script
       // says, the browser's, which is smooth.
       if (props.resizequality === "normal") d.style.imageRendering = "pixelated";
+      if (src && props.centerrect) d.center = String(props.centerrect).split(",").map(Number);
       // Its SVG is wanted as pixels of this size (DRW-4).
       if (isTrue(part.draw) && r.width > 0 && r.height > 0) d.draw = { src, width: r.width, height: r.height };
       break;
@@ -757,7 +758,15 @@ export async function snapshotPart(container, what) {
       if (!isTrue(what.effects)) el.style.filter = "";
       drawn.append(el);
     }
+    // A card outside a window has a line around it, which moves all in it.
+    Object.assign(drawn.style, { border: "0", borderRadius: "0", boxShadow: "none", margin: "0" });
     box.append(drawn);
+    // Some pictures are set up once they have loaded (IMG-18).
+    await Promise.all(
+      [...drawn.querySelectorAll("img")]
+        .filter((img) => !img.complete)
+        .map((img) => new Promise((done) => ["load", "error"].forEach((how) => img.addEventListener(how, done, { once: true })))),
+    );
     const copy = await selfContained(doc, drawn);
     // The styles, read from the page, so a bundled page works too.
     const styles = [...doc.styleSheets].map((sheet) => {
@@ -5094,6 +5103,7 @@ function build(doc, d, events) {
       // Not the browser's own drag of a picture (EVT-11): it would cancel
       // the press, so `the mouse` went up while a script followed a drag.
       el.draggable = false;
+      if (d.center) stretchCenter(el, d.center);
       if (d.draw && events.pixels) drawPixels(doc, d.ref, d.draw, events);
       el.addEventListener("click", () => events.send(d.ref, "mouseUp"));
       seeThroughImages(doc, el);
@@ -5120,6 +5130,34 @@ function build(doc, d, events) {
   }
   if (d.kind === "field") fieldExtras(doc, el, d);
   return el;
+}
+
+/**
+ * An image's `centerRect` (IMG-18): only that part of its picture stretches
+ * both ways, the sides one way, and the corners not at all. That is how CSS
+ * draws a border picture, so it is drawn as one, and the plain picture is
+ * moved out of sight. The sides are counted from the picture's own edges,
+ * so this waits until its size is known.
+ */
+function stretchCenter(img, [left, top, right, bottom]) {
+  const set = () => {
+    const [w, h] = [img.naturalWidth, img.naturalHeight];
+    // One that isn't inside the picture has nothing to stretch.
+    if (!(left >= 0 && top >= 0 && right > left && bottom > top && right <= w && bottom <= h)) return;
+    const sides = [top, w - right, h - bottom, left];
+    Object.assign(img.style, {
+      boxSizing: "border-box",
+      border: "0 solid transparent",
+      borderImageSource: `url("${img.src}")`,
+      borderImageSlice: `${sides.join(" ")} fill`,
+      borderImageWidth: sides.map((n) => `${n}px`).join(" "),
+      borderImageRepeat: "stretch",
+      objectFit: "none",
+      objectPosition: "-99999px 0",
+    });
+  };
+  if (img.complete && img.naturalWidth) set();
+  else img.addEventListener("load", set, { once: true });
 }
 
 // ----- seeing through an image's clear pixels (IMG-4) ------------------------

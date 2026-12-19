@@ -87,7 +87,7 @@ From `the properties` of a new control of each kind in OXT-Beyond, less what lib
 | `fillGradient`, `strokeGradient` | LC, OXT | A graphic's gradients: arrays of settings, drawn by the page (GRD-1 to GRD-5) | built | |
 | `foreGradient`, `backGradient`, `hiliteGradient`, `borderGradient`, `topGradient`, `bottomGradient`, `shadowGradient`, `focusGradient` | libreXTalk | A gradient for each color slot, where a pattern could go (GRD-1) | built (backGradient drawn) | |
 | `dropShadow`, `innerShadow`, `outerGlow`, `innerGlow`, `colorOverlay` | LC, OXT | Graphic effects: arrays of settings, drawn as SVG filters (FX-1 to FX-5) | built | |
-| the eight patterns, `ink`, `blendLevel`, `capStyle`, `joinStyle`, `miterLimit`, image animation, `hotSpot`, `centerRect` | MC, LC, OXT (patterns from HC) | Appearance | planned | |
+| the eight patterns, `ink`, `blendLevel`, `capStyle`, `joinStyle`, `miterLimit`, image animation, `hotSpot` | MC, LC, OXT (patterns from HC) | Appearance | planned | |
 | `altId`, `layerMode`, `alwaysBuffer`, `constantMask`, `metal`, `externals`, `dynamicPaths`, `formatForPrinting`, `windowManagerPlace` | MC, LC, OXT | Rarely needed | not planned yet | |
 
 ## Processes and callbacks
@@ -185,6 +185,7 @@ Found by trying each word in `xt`; each is to be checked against the HyperCard r
 | `the colors` of an image | MC 1.0, LC, OXT | The color table of its picture | built | IMG-14 |
 | `currentFrame`, `frameCount`, `repeatCount`, `palindromeFrames` | MC 1.0, LC, OXT | The frames of an animated GIF in an image, and how it plays | built | IMG-15 |
 | `resizeQuality` | LC 2.5.1, OXT | How an image is drawn at another size | built | IMG-16 |
+| `centerRect` | LC 6.7, OXT | The part of an image that stretches | built | IMG-18 |
 | `paintCompression` of an image, `dontDither` | MC 1.x, LC, OXT | The format of its picture; whether to dither on 256-color screens | built (dontDither does nothing) | IMG-17 |
 | `import paint from file` | MC 1.0, LC, OXT | A new image from a picture file | built (no mask file) | IMG-6 |
 | `prepare image [file]` | LC 6.0, OXT | Decodes a picture early | built (checks only; the page decodes) | IMG-7 |

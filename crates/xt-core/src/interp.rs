@@ -4530,6 +4530,22 @@ impl Interpreter {
                     if matches!(quality.as_str(), "normal" | "good" | "best") {
                         self.world.set_prop(id, &name, &quality)?;
                     }
+                } else if name == "centerrect"
+                    && self.world.get(id).map(|o| o.kind) == Some(ObjKind::Image)
+                {
+                    let given = value.text().trim().to_string();
+                    let sides: Option<Vec<i64>> =
+                        given.split(',').map(|n| n.trim().parse().ok()).collect();
+                    let rect = match sides.as_deref() {
+                        Some([l, t, r, b]) => format!("{l},{t},{r},{b}"),
+                        _ if given.is_empty() => given,
+                        _ => {
+                            return Err(XtError::new(format!(
+                                "The centerRect is empty or left,top,right,bottom, in whole pixels, not \"{given}\""
+                            )))
+                        }
+                    };
+                    self.world.set_prop(id, &name, &rect)?;
                 } else if name == "paintcompression"
                     && self.world.get(id).map(|o| o.kind) == Some(ObjKind::Image)
                 {

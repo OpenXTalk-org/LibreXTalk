@@ -5,7 +5,7 @@ layer: core syntax, standard library
 status: partial
 synonyms:
 helpers: xtCanExport, xtExportedImage, xtExportToFile, xtSelectedImage, xtPictureAs, xtSnapshotAs, xtSnapshotToFile
-rules: IMG-5, IMG-12, SNP-1
+rules: IMG-5, IMG-12, SNP-1, DRW-8
 compat: MetaCard, LiveCode, OpenXTalk
 platforms: all
 ---
@@ -38,7 +38,9 @@ Anything but an image exports nothing: the container is left alone, and `the res
 
 `export snapshot` draws any object: a button, a field, a group, a card, or a stack (the card it shows). It is drawn as if nothing else were there, so clear where it is clear, even if it is hidden or on another card. `rect` keeps only that part, in the card's coordinates; `at size` draws it larger or smaller; `with effects` keeps its drop shadow and other graphic effects. Only a program that draws stacks can take one: the page and the apps, not `xt`. Players and browsers come out empty.
 
-Not built yet: dithering, the pixels of an SVG, mask files, metadata, and snapshots of the screen.
+An image that holds SVG or a drawing is drawn at the size it is shown, so it too needs a program that draws stacks.
+
+Not built yet: dithering, mask files, metadata, and snapshots of the screen.
 
 ## Examples
 

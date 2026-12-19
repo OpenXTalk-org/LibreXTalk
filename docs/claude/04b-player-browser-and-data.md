@@ -176,12 +176,14 @@ The Tour's Painting card does the same by script: its oval is painted again from
   IMG-14 (maintainer, 2026-12-19; the name is OpenXTalk's dictionary's): `the colors` of an image is its picture's color table, read and set by place; only the table's bytes change (`xt-image/src/color_table.rs`), so a GIF keeps its frames, and a frame's own table changes where it has a color that changed. A picture with no table (a photo) gives empty, and setting it is an error. Undo takes it back while the stack is edited.
   SNP-1 (2026-12-19): `export snapshot from [rect <r> of] <object> [with effects] [at size <w,h>] to ...` asks the host to draw (`Host::snapshot`, answered later with a PNG file); the engine checks the rect and size, and keeps only what the rect shares with the object.
   The page builds the object out of sight (`snapshotPart`), writes it with the page's styles as an SVG `foreignObject`, and draws that on a canvas: tried in Chrome, Firefox, and WebKit, 2026-12-19. WebKit draws the pictures inside late, so there it draws again until nothing changes.
+  DRW-8 (2026-12-19): `export` of an image that holds SVG or a drawing takes a snapshot of it, as it has no pixels of its own; `the imageData` of one still needs the page to have drawn it.
   SNP-2: `import snapshot` puts it in a new image without a name; `it` is its long id.
   Not yet: snapshots of the screen, choosing the place with the mouse, players and browsers in a snapshot.
   IMG-15 (2026-12-19): `the frameCount`, `the currentFrame`, `the repeatCount`, and `the palindromeFrames` of an image with an animated GIF (observed in OXT-Beyond 2026-12-19: any GIF's repeatCount is -1 until set, and a frame past either end is that end).
   The page plays GIFs by itself; when a script changes how one plays, the engine writes the file again in that order (`gif_file::replay`), or gives a PNG of the frame it stands still at, and `the currentFrame` is worked out from the time (`Playing::at`), so it can differ a little from the screen.
   Not yet: animated PNG and WebP, GIFs shown by `filename`, `constantMask`.
   IMG-16 (2026-12-19): `the resizeQuality` of an image is normal (nearest), good (bilinear), or best (bicubic), from OpenXTalk's Dictionary; `Pixels::scaled` makes the pixels, and the page draws an explicit `normal` with hard edges. An image no script has set reads as `normal` but is drawn smoothly, as before.
+  IMG-18 (2026-12-19): `the centerRect` of an image, from OpenXTalk's Dictionary; the page draws it as a CSS border picture (`stretchCenter`). `the imageData` doesn't follow it yet.
   IMG-17: `the paintCompression` of an image is its picture's format; `dontDither` is kept and does nothing. The global `the paintCompression` isn't built: painted pictures are PNG.
   What OXT-Beyond does when an image's colors are set has not been observed; its dictionary doesn't say.
   Not yet: masks and metadata.

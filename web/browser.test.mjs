@@ -4362,7 +4362,7 @@ set the backColor of this card to "0,128,0"
 put the long id of this card into tCard
 go to first card
 import snapshot from tCard
-report it, 5, 5
+report it, 0, 0
 delete it
 put "done" after field "Out"`);
   const text = `document.querySelector('[data-name="Out"]')?.value ?? ""`;
@@ -4420,4 +4420,60 @@ set the currentFrame of image "Car" to 3`);
     return [...found, decoder.tracks.selectedTrack.repetitionCount === Infinity].join(" ");
   })()`);
   assert.equal(first, "0,0,255,255 255,0,0,255 0,255,0,255 true");
+});
+
+test("an SVG picture is exported as pixels", { skip }, async () => {
+  // DRW-8: at the size it is shown, though it is hidden.
+  const page = await pageWith(`create image "Star"
+set the rect of image "Star" to 0,0,40,20
+set the visible of image "Star" to false
+set the svgXML of image "Star" to "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 4 2'><rect width='2' height='2' fill='#ff0000'/></svg>"
+export image "Star" to tFile as PNG
+create image "Copy"
+set the rect of image "Copy" to 0,0,40,20
+set the text of image "Copy" to tFile
+put the alphaData of image "Copy" into tAlpha
+put byteToNum(byte 10 * 40 * 4 + 5 * 4 + 2 of the imageData of image "Copy") && byteToNum(byte 406 of tAlpha) && byteToNum(byte 431 of tAlpha) && char 2 to 4 of tFile`);
+  await waitForMessage(page, "255 255 0 PNG");
+});
+
+test("an image's centerRect stretches its middle and keeps its corners", { skip }, async () => {
+  // IMG-18: a red picture, 5 by 5, with a blue pixel in the middle, shown
+  // 25 by 15: only the middle row and column grow, so the blue is 21 by 11.
+  // A snapshot shows what the page draws.
+  const page = await pageWith(`create image "Box"
+set the rect of image "Box" to 0,0,5,5
+put numToByte(0) & numToByte(255) & numToByte(0) & numToByte(0) into tRed
+put numToByte(0) & numToByte(0) & numToByte(0) & numToByte(255) into tBlue
+repeat with i = 1 to 25
+  if i is 13 then put tBlue after tData else put tRed after tData
+end repeat
+set the imageData of image "Box" to tData
+set the resizeQuality of image "Box" to "normal"
+try
+  set the centerRect of image "Box" to "1,2"
+catch e
+  put char 1 to 27 of e
+end try
+set the centerRect of image "Box" to "2, 2,3,3"
+put the centerRect of image "Box"
+set the rect of image "Box" to 0,0,25,15
+import snapshot from image "Box"
+put the imageData of it into tShown
+set the itemDelimiter to ";"
+repeat for each item p in "0,0;2,2;21,11;22,11;21,12;12,1;1,7;24,14"
+  set the itemDelimiter to ","
+  put (item 2 of p * 25 + item 1 of p) * 4 into n
+  if byteToNum(byte n + 4 of tShown) < 50 then
+    put "R" after tSeen
+  else if byteToNum(byte n + 2 of tShown) < 50 then
+    put "B" after tSeen
+  else
+    put "." after tSeen
+  end if
+  set the itemDelimiter to ";"
+end repeat
+put tSeen`);
+  await waitForMessage(page, "2,2,3,3");
+  await waitForMessage(page, "RBBBBRRR");
 });

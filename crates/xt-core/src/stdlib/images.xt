@@ -16,15 +16,25 @@ function xtExportedImage pImage, pFormat, pPalette, pColors
   local tPicture, tFile
   put the text of pImage into tPicture
   if tPicture is empty then
-    if the svgXML of pImage is not empty then throw "export: an image's SVG can't be exported as a picture yet"
+    if the svgXML of pImage is not empty then return xtDrawnImage(pImage, pFormat, pPalette, pColors) for value
     put the filename of pImage into tFile
     if tFile is not empty then
       put xtReadPicture(tFile) into tPicture
       if the result is not empty then throw "export: can't read the image's file" && quote & tFile & quote
     end if
   end if
+  -- A drawing (DRW-5) is no picture file.
+  if tPicture is not empty and xtPictureInfo(tPicture) is empty then return xtDrawnImage(pImage, pFormat, pPalette, pColors) for value
   return xtPictureAs(tPicture, the width of pImage, the height of pImage, pFormat, the JPEGQuality, pPalette, pColors, the resizeQuality of pImage, the currentFrame of pImage) for value
 end xtExportedImage
+
+-- An image that holds SVG or a drawing has no pixels of its own: the host
+-- draws them, as for a snapshot (DRW-8).
+private function xtDrawnImage pImage, pFormat, pPalette, pColors
+  local tDrawn
+  export snapshot from pImage to tDrawn as PNG
+  return xtSnapshotAs(tDrawn, pFormat, pPalette, pColors) for value
+end xtDrawnImage
 
 -- `export ... to file`: a file that can't be written is an error.
 on xtExportToFile pImage, pFile, pFormat, pPalette, pColors

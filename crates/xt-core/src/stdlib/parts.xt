@@ -329,6 +329,9 @@ part image plural images, imgs synonyms img
   property paintCompression default "rle"
   -- Only for screens of 256 colors, so it is kept and does nothing.
   property dontDither default false type boolean
+  -- The part that stretches when the image does, in the picture's own
+  -- pixels (IMG-18): its corners keep their size. Empty: all of it.
+  property centerRect default ""
   -- PRT-16
   messages newImage, deleteImage, IDChanged
   -- PRT-18: no border, as in OXT.
