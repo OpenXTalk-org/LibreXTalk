@@ -138,6 +138,17 @@ pub trait ImageCodec {
     /// Pixels as a PNG file, the form painted pictures are kept in, as
     /// OpenXTalk keeps them (its paintCompression is png).
     fn encode_png(&self, pixels: &Pixels) -> Vec<u8>;
+
+    /// The picture's table of colors (IMG-14), if it has at most 256.
+    fn colors(&self, _bytes: &[u8]) -> Option<Vec<[u8; 3]>> {
+        None
+    }
+
+    /// The picture file with these colors in its table, each in its place;
+    /// `None` leaves one as it is.
+    fn with_colors(&self, _bytes: &[u8], _colors: &[Option<[u8; 3]>]) -> Option<Vec<u8>> {
+        None
+    }
 }
 
 /// The paint tools built so far (PNT-8).

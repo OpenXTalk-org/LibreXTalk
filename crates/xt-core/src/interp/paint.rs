@@ -533,6 +533,47 @@ impl Interpreter {
         Ok(Value::from(bytes))
     }
 
+    /// `the colors` of an image (IMG-14): its picture's table of colors, one
+    /// a line; empty for a photo, which has none.
+    pub(super) fn image_colors(&self, image: ObjId) -> String {
+        let (text, _) = self.picture_of(image);
+        let colors = text
+            .zip(self.codec.as_ref())
+            .and_then(|(text, codec)| codec.colors(&text.bytes()));
+        let lines = colors.unwrap_or_default();
+        let lines = lines.iter().map(|[r, g, b]| format!("{r},{g},{b}"));
+        lines.collect::<Vec<_>>().join("\n")
+    }
+
+    /// Set `the colors` of an image: each line takes the place of the color
+    /// with that number, wherever the picture has it. An empty line, and
+    /// those past the end of the list, leave a color as it is.
+    pub(super) fn set_image_colors(&mut self, image: ObjId, list: &str) -> Result<(), XtError> {
+        let mut colors = Vec::new();
+        for line in list.lines() {
+            let part = |v| crate::color::Color::channel(v, 255) as u8;
+            let color = crate::color::parse(line)?;
+            colors.push(color.map(|c| [part(c.r), part(c.g), part(c.b)]));
+        }
+        let before = self.picture_of(image);
+        let file = before.0.as_ref().zip(self.codec.as_ref());
+        let file = file.and_then(|(text, codec)| codec.with_colors(&text.bytes(), &colors));
+        let Some(file) = file else {
+            return Err(XtError::new(
+                "This image's picture has no table of colors to change: a GIF has one, and a PNG of 256 colors or fewer. Export it as PNG with optimized palette to make one",
+            ));
+        };
+        self.set_picture(image, &(Some(Value::from(file)), None));
+        // While the person edits the stack, as with a swatch list, undo
+        // takes it back; a script that cycles colors leaves undo alone.
+        let stack = self.world.stack_of(image);
+        if stack.is_some_and(|s| self.is_editing(s)) {
+            let after = self.picture_of(image);
+            self.record(Step::Painted(image, before, after));
+        }
+        Ok(())
+    }
+
     /// Set `the imageData`, `the alphaData`, or `the maskData` (IMG-3).
     /// Data too short leaves the pixels past its end as they were; data
     /// too long is cut off. Setting the imageData keeps the alpha, but an

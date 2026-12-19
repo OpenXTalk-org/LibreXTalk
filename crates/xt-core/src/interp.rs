@@ -4344,6 +4344,11 @@ impl Interpreter {
                     // IMG-3: the pixels as shown, read from the picture.
                     let v = self.pixel_data(id, &name)?;
                     self.push(v);
+                } else if name == "colors"
+                    && self.world.get(id).map(|o| o.kind) == Some(ObjKind::Image)
+                {
+                    let v = self.image_colors(id);
+                    self.push(v);
                 } else if matches!(
                     name.as_str(),
                     "name"
@@ -4456,6 +4461,10 @@ impl Interpreter {
                     && self.world.get(id).map(|o| o.kind) == Some(ObjKind::Image)
                 {
                     self.set_pixel_data(id, &name, &value)?;
+                } else if name == "colors"
+                    && self.world.get(id).map(|o| o.kind) == Some(ObjKind::Image)
+                {
+                    self.set_image_colors(id, value.text())?;
                 } else if name == "brushmirrors"
                     && self.world.get(id).map(|o| o.kind) == Some(ObjKind::Image)
                     && !value.text().trim().parse::<u8>().is_ok_and(|n| n <= 8)
