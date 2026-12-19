@@ -29,6 +29,9 @@ pub enum EditEvent {
         handle: String,
         dx: f64,
         dy: f64,
+        /// With Option (Alt), an image is cropped or given clear space at
+        /// its sides, not scaled (EDM-14).
+        crop: bool,
     },
     /// A graphic's point, counted from 1, is dragged to (x, y) (EDM-12).
     /// It doesn't depend on the tool.
@@ -84,6 +87,9 @@ pub(super) enum Step {
     /// An image's picture file and SVG, before and after a paint tool
     /// painted in it (PNT-8).
     Painted(ObjId, Picture, Picture),
+    /// An image cropped or made larger with a handle (EDM-14): its rects,
+    /// and its picture before and after.
+    Cropped(Place, Picture, Picture),
     /// A graphic's gradient, by its property name, before and after one of
     /// its handles was dragged (GRD-7).
     Gradient(ObjId, String, Value, Value),
@@ -328,6 +334,7 @@ impl Interpreter {
                 handle,
                 dx,
                 dy,
+                ..
             } => {
                 let found = self.world.lookup_ref(control).ok();
                 let found = found.filter(|id| !self.is_on(*id, "lockLocation"));
@@ -383,14 +390,26 @@ impl Interpreter {
         places: Vec<Place>,
         dragged: Option<ObjId>,
         message: &str,
+        crop: bool,
     ) -> Result<(), XtError> {
         let changed: Vec<Place> = places.into_iter().filter(|p| p.1 != p.2).collect();
         if changed.is_empty() {
             return Ok(());
         }
         let rects: Vec<_> = changed.iter().map(|(id, _, to)| (*id, *to)).collect();
-        self.put_rects(card, &rects)?;
-        self.record(Step::Placed(changed.clone()));
+        match (crop, &changed[..]) {
+            (true, &[place]) => {
+                let before = self.picture_of(place.0);
+                self.crop_image(place.0, place.2)?;
+                self.put_rects(card, &rects)?;
+                let after = self.picture_of(place.0);
+                self.record(Step::Cropped(place, before, after));
+            }
+            _ => {
+                self.put_rects(card, &rects)?;
+                self.record(Step::Placed(changed.clone()));
+            }
+        }
         let dragged = dragged.filter(|id| changed.iter().any(|p| p.0 == *id));
         if let Some(id) = dragged.filter(|_| !message.is_empty() && !self.lock_messages) {
             let depth = self.frames.len();
@@ -539,6 +558,11 @@ impl Interpreter {
                 self.set_picture(id, &before);
                 Step::Painted(id, before, after)
             }
+            Step::Cropped(place, before, after) => {
+                self.set_picture(place.0, &before);
+                self.put_rects_where(&[(place.0, place.1)])?;
+                Step::Cropped(place, before, after)
+            }
             Step::Created(ids) => {
                 let before = self.world.selected.clone();
                 let kept: Vec<_> = ids
@@ -587,6 +611,11 @@ impl Interpreter {
             Step::Painted(id, before, after) => {
                 self.set_picture(id, &after);
                 Step::Painted(id, before, after)
+            }
+            Step::Cropped(place, before, after) => {
+                self.set_picture(place.0, &after);
+                self.put_rects_where(&[(place.0, place.2)])?;
+                Step::Cropped(place, before, after)
             }
             Step::Uncreated(kept) => {
                 let ids: Vec<ObjId> = kept.iter().map(|a| a.id).collect();
@@ -1027,7 +1056,7 @@ impl Interpreter {
                 Some((id, [l, t, r, b], [l + dx, t + dy, r + dx, b + dy]))
             })
             .collect();
-        self.place(card, places, None, "")
+        self.place(card, places, None, "", false)
     }
 
     pub(super) fn rect_of(&self, id: ObjId) -> Option<[f64; 4]> {
@@ -1085,7 +1114,10 @@ impl Interpreter {
                 _ => (self.edit_pressed, "moveControl"),
             };
             let found = !places.is_empty();
-            self.place(card, places, dragged, message)?;
+            let image = dragged.and_then(|id| self.world.get(id));
+            let crop = matches!(event, EditEvent::Resize { crop: true, .. })
+                && image.is_some_and(|o| o.kind == ObjKind::Image);
+            self.place(card, places, dragged, message, crop)?;
             return Ok(found);
         }
         let before = self.world.selected.clone();

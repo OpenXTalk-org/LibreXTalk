@@ -1241,6 +1241,9 @@ function editWithMouse(cardEl, ref, events) {
     const extend = e.shiftKey;
     // What a drag does: known at once for a handle, else after the press.
     let drag = handle ? { op: "resize", control: handle.parentElement.dataset.for, handle: handle.dataset.side } : null;
+    // With Option (Alt), an image isn't scaled: it is cropped, or gets clear
+    // pixels at its sides to paint on (EDM-14).
+    if (drag && e.altKey && /^image\b/.test(drag.control)) drag.crop = true;
     let last = e;
     let down = true;
     let dragging = false;
@@ -1252,7 +1255,7 @@ function editWithMouse(cardEl, ref, events) {
       // A click that slips a little is still a click.
       dragging ||= Math.hypot(last.clientX - e.clientX, last.clientY - e.clientY) >= 4;
       if (!drag || !dragging) return;
-      if (drag.op !== "box") return showPlaces(doc, ref, events.editPreview(drag.op, ref, data()), before, events);
+      if (drag.op !== "box") return showPlaces(doc, ref, events.editPreview(drag.op, ref, data()), before, events, drag.crop);
       // The press redraws the card, so the box is on the page, not on it.
       box ??= doc.body.appendChild(Object.assign(doc.createElement("div"), { className: "xt-edit-box" }));
       Object.assign(box.style, {
@@ -1473,9 +1476,11 @@ const standsFor = new WeakMap();
  * keeps their styles, to put back. A control whose size changes is drawn
  * again at that size (EDM-6), as it will be on release: text wraps, shapes
  * and their points stretch, a group shows its controls. One that only
- * moves is shifted, which is quicker.
+ * moves is shifted, which is quicker. With `outline`, only the outline
+ * follows the mouse: an image being cropped keeps its pixels where they are
+ * (EDM-14).
  */
-function showPlaces(doc, card, places, before, events) {
+function showPlaces(doc, card, places, before, events, outline = false) {
   // Found again each time: a script may have drawn the card anew.
   const cardEl = doc.querySelector(`.xt-card[data-ref="${CSS.escape(card)}"]`);
   for (const [ref, from, to] of cardEl ? places : []) {
@@ -1483,6 +1488,7 @@ function showPlaces(doc, card, places, before, events) {
     const name = CSS.escape(ref);
     const resized = a.width !== b.width || a.height !== b.height;
     for (const el of cardEl.querySelectorAll(`[data-ref="${name}"], .xt-selected[data-for="${name}"]`)) {
+      if (outline && !el.matches(".xt-selected")) continue;
       const original = standsFor.get(el) ?? el;
       // A player or browser lives in a layer of its own: it is stretched.
       if (sources.has(original) && (resized || original !== el) && !el.classList.contains("xt-embed-slot")) {

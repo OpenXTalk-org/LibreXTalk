@@ -1,5 +1,5 @@
--- Images: export, import paint, prepare image, and resolve image (IMG-5 to
--- IMG-8), as OpenXTalk has them (its dictionary, and OXT-Beyond 9.7.1
+-- Images: export, import paint, prepare image, resolve image, and crop
+-- (IMG-5 to IMG-9), as OpenXTalk has them (its dictionary, and OXT-Beyond 9.7.1
 -- observed 2026-12-19). The parser reads the statements and calls these.
 
 -- `export <image> to <container> as <format>`: may it be exported? If not,
@@ -100,3 +100,11 @@ on xtResolveImage pImage, pById, pObject
   if tFound is not empty then put the long id of tFound into tFound
   return tFound for value
 end xtResolveImage
+
+-- `crop <image> to <rect>`: the engine cuts off what is outside the new
+-- rect and adds clear pixels where it is larger; nothing is scaled.
+on xtCropImage pImage, pRect
+  if word 1 of pImage is not "image" then throw "crop: that object is not an image"
+  get xtCropPixels(pImage, pRect)
+  return empty
+end xtCropImage

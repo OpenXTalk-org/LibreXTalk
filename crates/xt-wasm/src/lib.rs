@@ -852,6 +852,8 @@ impl Engine {
                 "resize" => xt_core::EditEvent::Resize {
                     control: field(&r, "control")?,
                     handle: field(&r, "handle")?,
+                    // Option on an image's handle (EDM-14).
+                    crop: field(&r, "crop").is_ok_and(|v| v == "true"),
                     dx: num("dx")?,
                     dy: num("dy")?,
                 },

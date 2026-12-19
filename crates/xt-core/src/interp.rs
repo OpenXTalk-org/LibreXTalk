@@ -5783,6 +5783,24 @@ impl Interpreter {
                     self.push(found.unwrap_or_default());
                     return Ok(());
                 }
+                // For `crop` (IMG-9), which the library's handler reads.
+                if wants_value
+                    && name.eq_ignore_ascii_case("xtCropPixels")
+                    && self.frames.last().is_some_and(|f| f.handler.trusted)
+                {
+                    let text = |i: usize| args.get(i).map(|v| v.text().to_string());
+                    let image = self.world.lookup_ref(&text(0).unwrap_or_default())?;
+                    let rect = text(1).unwrap_or_default();
+                    let sides: Result<Vec<f64>, _> =
+                        rect.split(',').map(|n| n.trim().parse::<f64>()).collect();
+                    let sides = sides.ok().and_then(|s| <[f64; 4]>::try_from(s).ok());
+                    let sides = sides.ok_or_else(|| {
+                        XtError::new(format!("crop: \"{rect}\" is not left,top,right,bottom"))
+                    })?;
+                    self.crop_image(image, sides)?;
+                    self.push(String::new());
+                    return Ok(());
+                }
                 // No handler of that name: try the built-in functions.
                 if wants_value && builtins::is_builtin(name) {
                     let rand = self.next_random();

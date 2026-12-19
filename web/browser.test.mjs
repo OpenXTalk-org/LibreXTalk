@@ -4176,3 +4176,32 @@ choose brush tool`);
     assert.deepEqual(await images(), two);
   }
 });
+
+test("Option-dragging an image's handle adds room to paint, without scaling", { skip }, async () => {
+  // EDM-14: while the mouse is down only the outline follows it; the
+  // release gives the image its new size, and its picture has that size.
+  const page = await pageWith(`set the grid to false
+create image "One"
+set the rect of image "One" to 40,40,80,70
+repeat 1200 times
+  put numToByte(0) & numToByte(255) & numToByte(0) & numToByte(0) after tData
+end repeat
+set the imageData of image "One" to tData
+choose pointer tool
+select image "One"`);
+  await page.waitFor(`document.querySelectorAll(".xt-handle").length === 8`, { what: "the handles" });
+  const size = (what) => page.eval(`(() => { const e = document.querySelector("${what}"); return [e.offsetWidth, e.offsetHeight].join(); })()`);
+  const image = ".xt-top .xt-card .xt-image";
+  const before = await size(".xt-selected");
+  const { x, y } = await page.center(".xt-handle-se");
+  const alt = { modifiers: 1 };
+  await page.mouse("mousePressed", x, y, alt);
+  await page.mouse("mouseMoved", x + 15, y + 10, { ...alt, buttons: 1 });
+  await page.mouse("mouseMoved", x + 30, y + 20, { ...alt, buttons: 1 });
+  await page.waitFor(`document.querySelector(".xt-selected").offsetWidth === ${Number(before.split(",")[0]) + 30}`, { what: "the outline" });
+  assert.equal(await size(image), "40,30");
+  await page.mouse("mouseReleased", x + 30, y + 20, alt);
+  await page.waitFor(`document.querySelector("${image}").offsetWidth === 70`, { what: "the larger image" });
+  assert.equal(await size(image), "70,50");
+  await page.waitFor(`document.querySelector("${image}").naturalWidth === 70`, { what: "its picture, as large" });
+});

@@ -183,6 +183,7 @@ Found by trying each word in `xt`; each is to be checked against the HyperCard r
 | `import paint from file` | MC 1.0, LC, OXT | A new image from a picture file | built (no mask file) | IMG-6 |
 | `prepare image [file]` | LC 6.0, OXT | Decodes a picture early | built (checks only; the page decodes) | IMG-7 |
 | `resolve image [id] ... relative to` | LC 6.5, OXT | The image an icon id means | built | IMG-8 |
+| `crop <image> to <rect>` | MC 2.0, LC, OXT | Cuts an image, or adds clear pixels around it | built | IMG-9 |
 | `export snapshot ... to <variable>` | LC, OXT | A picture of an object, as PNG data | planned (the page) | |
 | `iconFamilies`, `iconNames`, `iconNamesForFamily`, `getCurrentIconFamily`, `setCurrentIconFamily`, `addIconFamily`, `iconSVGPathFromName`, `iconCodepointFromName` | LC, OXT (their SVG icon library; observed in OXT-Beyond 2026-12-17) | SVG icon families | built | SVI-1, SVI-2, SVI-4 |
 | `loadIconSetFromTSVFile`, `loadAllIconSets`, `loadOXTIcons` | OXT (the maintainer's libSVGIcons) | Icon families from files | built | SVI-2, SVI-3 |

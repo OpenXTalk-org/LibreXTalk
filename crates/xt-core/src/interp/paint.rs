@@ -378,6 +378,53 @@ impl Interpreter {
         Ok(picture.resized(w, h))
     }
 
+    /// `crop` (IMG-9) and a handle dragged with Option (EDM-14): give an
+    /// image a new rect without scaling its picture. Pixels outside it are
+    /// cut off; where it is larger there are clear ones to paint on.
+    pub(super) fn crop_image(&mut self, image: ObjId, rect: [f64; 4]) -> Result<(), XtError> {
+        // As large as a picture file may sensibly be: a slip in a script
+        // shouldn't ask for all the computer's memory.
+        const MOST: f64 = 64_000_000.0;
+        let to = rect.map(f64::round);
+        let (w, h) = (to[2] - to[0], to[3] - to[1]);
+        // Not `w < 1.0 || ...`: this way "nan" is refused too.
+        if !(w >= 1.0 && h >= 1.0 && w * h <= MOST) {
+            return Err(XtError::new(format!(
+                "crop: an image can't be {w} by {h} pixels"
+            )));
+        }
+        let from = self.rect_of(image).unwrap_or_default();
+        let has = |name: &str| {
+            let value = self.world.get(image).and_then(|o| o.props.get(name));
+            value.is_some_and(|v| !v.bytes().is_empty())
+        };
+        let drawn = has("text") || has("svgxml");
+        if !drawn && has("filename") {
+            return Err(XtError::new(
+                "crop: this image shows a file; use import paint to keep its picture in the stack first",
+            ));
+        }
+        // An image with no picture has nothing to cut or to keep.
+        if drawn {
+            let old = self.image_pixels(image)?;
+            let mut new = Pixels::new(w as usize, h as usize);
+            let (dx, dy) = ((to[0] - from[0]) as i64, (to[1] - from[1]) as i64);
+            for y in 0..new.height {
+                for x in 0..new.width {
+                    let (ox, oy) = (x as i64 + dx, y as i64 + dy);
+                    if (0..old.width as i64).contains(&ox) && (0..old.height as i64).contains(&oy) {
+                        new.set(x, y, old.get(ox as usize, oy as usize));
+                    }
+                }
+            }
+            self.store_pixels(image, &new);
+        }
+        let [l, t, r, b] = to;
+        self.world
+            .set_prop(image, "rect", &format!("{l},{t},{r},{b}"))?;
+        Ok(())
+    }
+
     /// Keep painted pixels as the image's picture: a PNG, the smallest
     /// form that keeps them (IMG-2). Its SVG, if it had one, no longer
     /// matches, so it goes (PNT-3).
