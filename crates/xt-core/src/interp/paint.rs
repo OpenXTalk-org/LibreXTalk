@@ -31,17 +31,13 @@ impl Interpreter {
         let Some(stack) = self.world.stack_of(card) else {
             return Ok(false);
         };
-        if self.presses_past_pictures(card, path) {
-            self.paint_preview = None;
-            return Ok(false);
-        }
         // The stroke shown while the mouse was down is the one kept: the
         // same image and the same spray (PNT-15).
         let seed = self.paint_preview.take().map(|p| p.seed);
         if !self.is_painting(stack) {
             return Ok(false);
         }
-        self.paint_with_tool(card, path, seed, host)
+        self.paint_with_tool(card, path, seed, true, host)
     }
 
     /// What the stroke so far would paint (PNT-15), for the page to show
@@ -67,9 +63,6 @@ impl Interpreter {
             return Ok(None);
         };
         if !self.is_painting(stack) {
-            return Ok(None);
-        }
-        if self.presses_past_pictures(card_id, path) {
             return Ok(None);
         }
         // A new stroke: a press somewhere else, or on another card.
@@ -152,48 +145,26 @@ impl Interpreter {
         }))
     }
 
-    /// The image under a point whose `enablePainting` is true (PNT-1), if
-    /// there is one.
-    fn paintable_at(&self, card: ObjId, at: (i64, i64)) -> Option<ObjId> {
-        // Its transparent pixels are where new paint goes: not seen through.
-        self.part_at(card, at, false).filter(|id| {
-            self.world.get(*id).map(|o| o.kind) == Some(ObjKind::Image)
-                && self
-                    .world
-                    .get_prop(*id, "enablePainting")
-                    .map_or(true, |v| v != "false")
-        })
-    }
-
-    /// Does the person press beside the card's pictures (PNT-17)? Then
-    /// nothing is painted: the new card-sized image OpenXTalk makes lies
-    /// over the others and takes every stroke after, so the picture being
-    /// painted couldn't be reached again (maintainer, 2026-12-19). A card
-    /// with no picture to paint in still gets one, and a script's `drag`
-    /// makes one wherever it starts, as in OpenXTalk.
-    fn presses_past_pictures(&self, card: ObjId, path: &[(f64, f64)]) -> bool {
-        let Some(&(x, y)) = path.first() else {
-            return false;
-        };
-        let at = (x.floor() as i64, y.floor() as i64);
-        self.paintable_at(card, at).is_none() && self.has_paintable(card)
-    }
-
-    /// Is there an image shown in this card, background, or group that can
-    /// be painted in (PNT-1)?
-    fn has_paintable(&self, holder: ObjId) -> bool {
-        let Some(obj) = self.world.get(holder) else {
-            return false;
-        };
+    /// The image on top at a point of those whose `enablePainting` is true
+    /// (PNT-1), if there is one. A button or field over it doesn't hide it
+    /// (PNT-17), and its transparent pixels are where new paint goes, so
+    /// they aren't seen through.
+    fn paintable_at(&self, holder: ObjId, at: (i64, i64)) -> Option<ObjId> {
         let is = |id: ObjId, name: &str| self.world.get_prop(id, name).is_ok_and(|v| v != "false");
-        obj.children.iter().any(|&id| {
-            if !is(id, "visible") {
-                return false;
-            }
-            match self.world.get(id).map(|o| o.kind) {
-                Some(ObjKind::Image) => is(id, "enablePainting"),
-                Some(ObjKind::Group | ObjKind::Background) => self.has_paintable(id),
-                _ => false,
+        let children = &self.world.get(holder)?.children;
+        // Drawn from the first to the last, so the last one is on top.
+        children.iter().rev().copied().find_map(|id| {
+            let kind = self.world.get(id)?.kind;
+            match kind {
+                ObjKind::Image if is(id, "visible") && is(id, "enablePainting") => {
+                    let [l, t, r, b] = self.rect_of(id)?;
+                    let (x, y) = (at.0 as f64, at.1 as f64);
+                    (x >= l && x < r && y >= t && y < b).then_some(id)
+                }
+                ObjKind::Group | ObjKind::Background if is(id, "visible") => {
+                    self.paintable_at(id, at)
+                }
+                _ => None,
             }
         })
     }
@@ -219,13 +190,16 @@ impl Interpreter {
     /// coordinates. It paints in the image under the press whose
     /// `enablePainting` is true (PNT-1); with none there, in a new image as
     /// large as the card, as OpenXTalk makes one (observed in OXT-Beyond,
-    /// 2026-12-11). What goes wrong is a warning, not an error, so a
+    /// 2026-12-11), or, when `fit`, as large as the new paint (PNT-17): the
+    /// person's own strokes, so that one image doesn't cover the card and
+    /// take every stroke after it. What goes wrong is a warning, not an error, so a
     /// HyperCard stack that drags with a paint tool keeps running.
     pub(super) fn paint_with_tool(
         &mut self,
         card: ObjId,
         path: &[(f64, f64)],
         seed: Option<u64>,
+        fit: bool,
         host: &mut dyn Host,
     ) -> Result<bool, XtError> {
         let (Some(tool), Some(&start)) = (self.paint_tool(), path.first()) else {
@@ -241,6 +215,7 @@ impl Interpreter {
         let at = (start.0.floor() as i64, start.1.floor() as i64);
         let (image, made) = match self.paintable_at(card, at) {
             Some(id) => (id, false),
+            None if fit => return self.paint_new_image(card, tool, path, seed),
             None => {
                 let Some(stack) = self.world.stack_of(card) else {
                     return Ok(false);
@@ -278,6 +253,49 @@ impl Interpreter {
         } else {
             self.record(Step::Painted(image, before, after));
         }
+        Ok(true)
+    }
+
+    /// A stroke pressed where there is no image (PNT-17, maintainer,
+    /// 2026-12-19): it is painted on clear pixels as large as the card, as
+    /// it showed while the mouse was down, and then kept in a new image that
+    /// fits the paint, with a margin on every side. No paint, such as the
+    /// eraser's, makes no image.
+    fn paint_new_image(
+        &mut self,
+        card: ObjId,
+        tool: Tool,
+        path: &[(f64, f64)],
+        seed: Option<u64>,
+    ) -> Result<bool, XtError> {
+        const MARGIN: usize = 4;
+        let Some(stack) = self.world.stack_of(card) else {
+            return Ok(false);
+        };
+        let [w, h] = self.stack_size(stack)?;
+        let side = |v: &str| v.parse::<f64>().unwrap_or(0.0).max(0.0) as usize;
+        let clear = Pixels::new(side(&w), side(&h));
+        let mut painted = clear.clone();
+        let settings = self.paint_settings(None);
+        let seed = seed.unwrap_or_else(|| self.next_random() | 1);
+        crate::paint::paint(&mut painted, tool, path, &settings, &mut xorshift(seed));
+        let Some([x, y, w, h]) = changed_box(&clear, &painted) else {
+            return Ok(false);
+        };
+        let mut pixels = Pixels::new(w + 2 * MARGIN, h + 2 * MARGIN);
+        for row in 0..h {
+            for col in 0..w {
+                pixels.set(col + MARGIN, row + MARGIN, painted.get(x + col, y + row));
+            }
+        }
+        let parent = self.world.ref_string(card);
+        let image = self.create_object(ObjKind::Image, "", parent)?;
+        let (left, top) = (x as i64 - MARGIN as i64, y as i64 - MARGIN as i64);
+        let (right, bottom) = (left + pixels.width as i64, top + pixels.height as i64);
+        self.world
+            .set_prop(image, "rect", &format!("{left},{top},{right},{bottom}"))?;
+        self.store_pixels(image, &pixels);
+        self.record(Step::Created(vec![image]));
         Ok(true)
     }
 

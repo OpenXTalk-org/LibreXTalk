@@ -4141,3 +4141,38 @@ put ready
   await shows("pointer,svgicon");
   await page.waitFor(`!!document.querySelector(".xt-top .xt-card .xt-graphic")`, { what: "the new SVG icon" });
 });
+
+test("painting where there is no image makes one that fits the paint", { skip }, async () => {
+  // PNT-17: nothing is made while the mouse is down; the release makes an
+  // image around the stroke; the next stroke there paints in it, and one
+  // begun on the first image stays in that.
+  const page = await pageWith(`create image "One"
+set the rect of image "One" to 20,20,80,80
+choose brush tool`);
+  await page.click('[aria-label="Close Message Box"]').catch(() => {});
+  await page.waitFor(`!!document.querySelector(".xt-top .xt-creating")`, { what: "painting mode" });
+  const card = JSON.parse(await page.eval(`JSON.stringify(document.querySelector(".xt-top .xt-card").getBoundingClientRect())`));
+  const images = () => page.eval(`[...document.querySelectorAll(".xt-top .xt-card .xt-image")].map((i) => [i.offsetLeft, i.offsetTop, i.offsetWidth, i.offsetHeight].join())`);
+  const stroke = async (x1, y1, x2, y2, held) => {
+    const at = (x, y) => [card.x + x, card.y + y];
+    await page.mouse("mousePressed", ...at(x1, y1));
+    for (let i = 1; i <= 4; i++) await page.mouse("mouseMoved", ...at(x1 + ((x2 - x1) * i) / 4, y1 + ((y2 - y1) * i) / 4), { buttons: 1 });
+    await held?.();
+    await page.mouse("mouseReleased", ...at(x2, y2));
+  };
+  await stroke(150, 100, 190, 100, async () => {
+    await page.waitFor(`!!document.querySelector(".xt-top .xt-paint-live")`, { what: "the paint while the mouse is down" });
+    assert.equal((await images()).length, 1);
+  });
+  await page.waitFor(`document.querySelectorAll(".xt-top .xt-card .xt-image").length === 2`, { what: "the new image" });
+  const two = await images();
+  // The brush covers 7 pixels: 47 by 7, and 4 more on each side.
+  assert.equal(two[1].split(",").slice(2).join(), "55,15");
+  const src = (n) => page.eval(`document.querySelectorAll(".xt-top .xt-card .xt-image")[${n}].src ?? ""`);
+  for (const [n, path] of [[0, [50, 50, 150, 100]], [1, [148, 98, 148, 103]]]) {
+    const before = await src(n);
+    await stroke(...path);
+    await page.waitFor(`(document.querySelectorAll(".xt-top .xt-card .xt-image")[${n}].src ?? "") !== ${JSON.stringify(before)}`, { what: `paint in image ${n + 1}` });
+    assert.deepEqual(await images(), two);
+  }
+});
