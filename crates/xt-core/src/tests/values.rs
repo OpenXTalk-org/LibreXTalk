@@ -313,8 +313,9 @@ put the number of elements in a["n"]
 delete variable a
 put a
 "#;
-    // An unset variable evaluates to its own name, as in classic HyperTalk.
-    assert_eq!(run(script), vec!["n", "0", "a"]);
+    // Still a variable here, and empty (VAL-20, observed in OXT-Beyond
+    // 2026-12-19).
+    assert_eq!(run(script), vec!["n", "0", ""]);
 }
 
 #[test]
@@ -1309,6 +1310,23 @@ add 1 to item 2 of f
 put a && b && c && d && e[\"x\"] && f
 put never";
     assert_eq!(run(src), ["6 -2 0 0 1 ,1", "never"]);
+}
+
+#[test]
+fn a_name_is_a_variable_from_the_line_that_sets_it() {
+    // VAL-20, observed in OXT-Beyond 9.7.1 (2026-12-19): after a line that
+    // would set it, a variable never set is empty; before, it is its name.
+    let src = "on mouseUp
+  put soon
+  if false then put 1 into late
+  put \"[\" & late & \"]\" && (late is empty)
+  if late is empty then put 2 into late
+  put late
+  put 1 into soon
+  put soon
+end mouseUp
+mouseUp";
+    assert_eq!(run(src), ["soon", "[] true", "2", "1"]);
 }
 
 #[test]

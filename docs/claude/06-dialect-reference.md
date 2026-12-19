@@ -89,6 +89,7 @@ This section is the short version.
   Pre-10 LiveCode and OpenXTalk have no literals, so a dialect profile (5.12) for them would leave them out.
   Open: whether literals may be used as script-level constants (LiveCode 10 allows it); what an array gives for comparison (`=`); OpenXTalk Beyond's own array features (ask the maintainer for its documentation).
 - A variable never assigned **evaluates to its own name** (classic HyperTalk), so `put banana` shows `banana`.
+  After a line of the handler that puts something into it, it is a variable: empty if that line didn't run (VAL-20, observed in OXT-Beyond 9.7.1, 2026-12-19).
 - Constants (case-insensitive, **cannot be assigned**, take precedence over variables): `empty`, `true`, `false`, `pi`, `space`, `tab`, `comma`, `colon`, `slash`, `backslash`, `quote`, `return`, `cr`, `linefeed`, `lf` (all one newline, a line feed, not a carriage return, to match OpenXTalk and xBuilder), `crlf`, `formfeed` (12), `eof` (4), `null` (0).
   Planned: `up`, `down`, `zero` to `ten`.
 

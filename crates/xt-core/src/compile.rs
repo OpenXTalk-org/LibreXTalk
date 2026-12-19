@@ -671,6 +671,7 @@ pub fn compile_handler(name: &str, params: &[String], body: &[Stmt]) -> Handler 
         switches: Vec::new(),
         next_hidden: 0,
         try_depth: 0,
+        variables: Default::default(),
     };
     c.stmts(body);
     c.emit(Op::PushNothing);
@@ -708,10 +709,24 @@ struct Compiler {
     next_hidden: usize,
     /// How many `try` blocks we are inside right now.
     try_depth: usize,
+    /// The variables that lines so far put something into, in lowercase.
+    /// From there on such a name is a variable, empty if that line didn't
+    /// run, and no longer stands for itself (VAL-20).
+    variables: std::collections::HashSet<String>,
 }
 
 impl Compiler {
     fn emit(&mut self, op: Op) -> usize {
+        match &op {
+            Op::Store(name)
+            | Op::StoreBefore(name)
+            | Op::StoreAfter(name)
+            | Op::StoreElement { name, .. }
+            | Op::PutChunk { name, .. } => {
+                self.variables.insert(name.to_lowercase());
+            }
+            _ => {}
+        }
         self.code.push(op);
         self.lines.push(self.line);
         self.code.len() - 1
@@ -2148,6 +2163,9 @@ impl Compiler {
         match e {
             Expr::Literal(s) => {
                 self.emit(Op::Push(s.clone()));
+            }
+            Expr::Var(name) if self.variables.contains(&name.to_lowercase()) => {
+                self.load_element(name, &[]);
             }
             Expr::Var(name) => {
                 self.emit(Op::Load(name.clone()));

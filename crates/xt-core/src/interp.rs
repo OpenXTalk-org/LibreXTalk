@@ -2947,8 +2947,12 @@ impl Interpreter {
             Op::LoadElement { name, depth } => {
                 let keys = self.pop_keys(depth)?;
                 if keys.is_empty() {
-                    // What an arithmetic command changes (OPR-7).
-                    let value = self.lookup_var(&name.to_lowercase());
+                    // A name known to be a variable: what an arithmetic
+                    // command changes (OPR-7), or one that a line above puts
+                    // something into (VAL-20). Never set, it is empty.
+                    let value = self
+                        .lookup_var(&name.to_lowercase())
+                        .or_else(|| constant(&name).map(Value::from));
                     self.push(value.unwrap_or_default());
                 } else {
                     let base = self.read_value(&name);
