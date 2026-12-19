@@ -65,6 +65,7 @@ Observed 2026-12-18.
 - **A file that can't be read or written is no error.** `put url "file:..."` gives empty, and `the result` is "can't open file"; a script that doesn't check the result never learns of it. A cleaner rule would have been an error `try` can catch. libreXTalk keeps OXT's words in the result and also sends the host a warning that says why, in plain words ("there is no such file or folder", "permission denied"), with `the sysError` holding the system's number (`interp.rs`, `url_read`, `url_written`).
 
 - **A folder that can't be deleted is "can't delete that file".** OXT uses the file's words for a folder too; libreXTalk does the same, since scripts may test the exact text, and the warning names the folder.
+- **Every animated GIF repeats forever** until a script sets its `repeatCount` (IMG-15), even one whose file says to play once or twice. OXT-Beyond reports -1 for all three kinds (2026-12-19); libreXTalk does the same.
 
 ## Differences: where libreXTalk does not follow OXT
 

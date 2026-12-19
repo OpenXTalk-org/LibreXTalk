@@ -4326,3 +4326,43 @@ put "done" after field "Out"`);
     "done",
   ]);
 });
+
+test("a GIF stands still, plays on, and plays from a frame", { skip }, async () => {
+  // IMG-15: what the page shows, read from the screen's own picture.
+  const page = await pageWith(`create image "Car"
+set the rect of image "Car" to 0,0,2,2
+set the text of image "Car" to base64Decode("R0lGODlhAgACAIEAAP8AAAD/AAAA/wAAACH5BAQUAAAALAAAAAACAAIAAAIEBEEQBQAh+QQEFAAAACwAAAAAAgACAAACBAzDMAUAIfkEBBQAAAAsAAAAAAIAAgAAAgQURVEFADs=")
+set the repeatCount of image "Car" to 0
+set the currentFrame of image "Car" to 2`);
+  const src = `document.querySelector('[data-name="Car"]').src`;
+  const shown = () =>
+    page.eval(`(async () => {
+      const img = new Image();
+      img.src = ${src};
+      await img.decode();
+      const c = document.createElement("canvas").getContext("2d");
+      c.drawImage(img, 0, 0);
+      return [...c.getImageData(0, 0, 1, 1).data].join();
+    })()`);
+  assert.match(await page.eval(src), /^data:image\/png/);
+  assert.equal(await shown(), "0,255,0,255");
+  // Playing on from the third: a GIF again, with that frame first.
+  const playing = await pageWith(`create image "Car"
+set the rect of image "Car" to 0,0,2,2
+set the text of image "Car" to base64Decode("R0lGODlhAgACAIEAAP8AAAD/AAAA/wAAACH5BAQUAAAALAAAAAACAAIAAAIEBEEQBQAh+QQEFAAAACwAAAAAAgACAAACBAzDMAUAIfkEBBQAAAAsAAAAAAIAAgAAAgQURVEFADs=")
+set the currentFrame of image "Car" to 3`);
+  const first = await playing.eval(`(async () => {
+    const img = document.querySelector('[data-name="Car"]');
+    const bytes = await (await fetch(img.src)).blob();
+    const decoder = new ImageDecoder({ type: "image/gif", data: bytes.stream() });
+    const found = [];
+    for (let i = 0; i < 3; i++) {
+      const { image } = await decoder.decode({ frameIndex: i });
+      const c = new OffscreenCanvas(2, 2).getContext("2d");
+      c.drawImage(image, 0, 0);
+      found.push([...c.getImageData(0, 0, 1, 1).data].join());
+    }
+    return [...found, decoder.tracks.selectedTrack.repetitionCount === Infinity].join(" ");
+  })()`);
+  assert.equal(first, "0,0,255,255 255,0,0,255 0,255,0,255 true");
+});

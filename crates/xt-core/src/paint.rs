@@ -149,6 +149,77 @@ pub trait ImageCodec {
     fn with_colors(&self, _bytes: &[u8], _colors: &[Option<[u8; 3]>]) -> Option<Vec<u8>> {
         None
     }
+
+    /// A moving picture's frames (IMG-15): how long each shows, in
+    /// hundredths of a second, and whether the file plays forever.
+    fn frames(&self, _bytes: &[u8]) -> Option<(Vec<u16>, bool)> {
+        None
+    }
+
+    /// The whole picture at a frame, counted from 0.
+    fn frame(&self, bytes: &[u8], _number: usize) -> Result<Pixels, String> {
+        self.decode(bytes)
+    }
+
+    /// The moving picture with its frames in this order, played again
+    /// `repeats` times after the first, or forever.
+    fn replay(&self, _bytes: &[u8], _order: &[usize], _repeats: Option<u16>) -> Option<Vec<u8>> {
+        None
+    }
+}
+
+/// How an image plays its moving picture (IMG-15).
+#[derive(Debug, Clone, PartialEq, Hash)]
+pub struct Playing {
+    /// How long each frame shows, in hundredths of a second.
+    pub delays: Vec<u16>,
+    /// The frame it starts at, or stands still at, from 0.
+    pub from: usize,
+    /// How often it plays again; 0 stands still, and less goes on forever.
+    pub repeat: i64,
+    /// Back again after each time forward.
+    pub palindrome: bool,
+}
+
+impl Playing {
+    /// The frames of one time through, in order.
+    pub fn order(&self) -> Vec<usize> {
+        let count = self.delays.len();
+        let mut order: Vec<usize> = (0..count).collect();
+        if self.palindrome && count > 2 {
+            order.extend((1..count - 1).rev());
+        }
+        order.rotate_left(self.from.min(count.saturating_sub(1)));
+        order
+    }
+
+    /// The frame showing this many milliseconds after it started.
+    pub fn at(&self, elapsed: u64) -> usize {
+        let order = self.order();
+        let Some(&last) = order.last() else {
+            return 0;
+        };
+        if self.repeat == 0 {
+            return self.from;
+        }
+        // Browsers show a frame of a hundredth or less for a tenth.
+        let lasts = |i: usize| match self.delays[i] {
+            0 | 1 => 100,
+            n => u64::from(n) * 10,
+        };
+        let once: u64 = order.iter().map(|&i| lasts(i)).sum();
+        if self.repeat > 0 && elapsed / once > self.repeat as u64 {
+            return last;
+        }
+        let mut left = elapsed % once;
+        for i in order {
+            if left < lasts(i) {
+                return i;
+            }
+            left -= lasts(i);
+        }
+        last
+    }
 }
 
 /// The paint tools built so far (PNT-8).

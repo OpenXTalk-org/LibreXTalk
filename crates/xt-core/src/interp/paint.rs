@@ -6,7 +6,7 @@
 
 use super::edit::Step;
 use super::*;
-use crate::paint::{ImageCodec, Pixels, Settings, Tool};
+use crate::paint::{ImageCodec, Pixels, Playing, Settings, Tool};
 
 /// The most pixels `crop` and `rotate` make an image of: a slip in a script
 /// shouldn't ask for all the computer's memory.
@@ -378,7 +378,9 @@ impl Interpreter {
         let codec = self.codec.as_ref().ok_or_else(|| {
             XtError::new("Reading pixels needs the picture codec, which this program leaves out")
         })?;
-        let picture = codec.decode(&bytes).map_err(XtError::new)?;
+        // A moving picture's pixels are those of the frame it is at.
+        let at = self.playing(image).map_or(0, |p| p.from);
+        let picture = codec.frame(&bytes, at).map_err(XtError::new)?;
         Ok(picture.resized(w, h))
     }
 
@@ -531,6 +533,135 @@ impl Interpreter {
                 .collect(),
         };
         Ok(Value::from(bytes))
+    }
+
+    /// How an image's picture plays (IMG-15), if it has more than one frame.
+    fn playing(&self, image: ObjId) -> Option<Playing> {
+        let props = &self.world.get(image)?.props;
+        let codec = self.codec.as_ref()?;
+        let (delays, _) = codec.frames(&props.get("text")?.bytes())?;
+        if delays.len() < 2 {
+            return None;
+        }
+        let number = |key: &str| props.get(key).and_then(|v| v.text().parse::<i64>().ok());
+        let from = number("currentframe").unwrap_or(1);
+        Some(Playing {
+            from: from.clamp(1, delays.len() as i64) as usize - 1,
+            delays,
+            // Until a script sets it, any GIF goes on, whatever its file
+            // says, as in OpenXTalk (observed in OXT-Beyond, 2026-12-19).
+            repeat: number("repeatcount").unwrap_or(-1),
+            palindrome: props
+                .get("palindromeframes")
+                .is_some_and(|v| v.text().eq_ignore_ascii_case("true")),
+        })
+    }
+
+    /// The frame an image is at now, from 0. The page plays the picture by
+    /// itself, so this is worked out from the time.
+    fn frame_now(&mut self, image: ObjId, playing: &Playing, host: &mut dyn Host) -> usize {
+        let now = host.now();
+        let since = *self.playing_since.entry(image).or_insert(now);
+        playing.at(now.saturating_sub(since).as_millis() as u64)
+    }
+
+    /// `the frameCount`, `the currentFrame`, and `the repeatCount` of an
+    /// image (IMG-15).
+    pub(super) fn frame_prop(&mut self, image: ObjId, name: &str, host: &mut dyn Host) -> i64 {
+        let playing = self.playing(image);
+        match (name, playing) {
+            ("framecount", playing) => playing.map_or(0, |p| p.delays.len() as i64),
+            ("currentframe", Some(p)) => self.frame_now(image, &p, host) as i64 + 1,
+            ("currentframe", None) => 1,
+            (_, Some(p)) => p.repeat,
+            (_, None) => {
+                let set = self.world.get_prop(image, "repeatcount");
+                set.ok().and_then(|v| v.parse().ok()).unwrap_or(0)
+            }
+        }
+    }
+
+    /// Set how an image's moving picture plays (IMG-15). It goes on from the
+    /// frame it is at, or the one given.
+    pub(super) fn set_frame_prop(
+        &mut self,
+        image: ObjId,
+        name: &str,
+        value: &str,
+        host: &mut dyn Host,
+    ) -> Result<(), XtError> {
+        if name == "framecount" {
+            return Err(XtError::new(
+                "The frameCount can't be set: it is how many frames the picture has",
+            ));
+        }
+        let playing = self.playing(image);
+        let now = playing.as_ref().map(|p| self.frame_now(image, p, host) + 1);
+        let mut frame = now.map(|n| n as i64);
+        if name == "palindromeframes" {
+            self.world.set_prop(image, name, value)?;
+        } else {
+            let number = value.trim().parse::<f64>().ok().filter(|n| n.is_finite());
+            let number = number.ok_or_else(|| {
+                let word = if name == "currentframe" {
+                    "currentFrame"
+                } else {
+                    "repeatCount"
+                };
+                XtError::new(format!("The {word} is a whole number, not \"{value}\""))
+            })?;
+            let number = number.round() as i64;
+            if name == "currentframe" {
+                // Past either end is that end, as in OpenXTalk. Without a
+                // moving picture, nothing happens.
+                let Some(p) = &playing else {
+                    return Ok(());
+                };
+                frame = Some(number.clamp(1, p.delays.len() as i64));
+            } else {
+                self.world.set_prop(image, name, &number.to_string())?;
+            }
+        }
+        if let Some(frame) = frame {
+            self.world
+                .set_prop(image, "currentframe", &frame.to_string())?;
+            self.playing_since.insert(image, host.now());
+        }
+        Ok(())
+    }
+
+    /// The `data:` address of an image's moving picture as a script has it
+    /// play (IMG-15): the frame it stands still at, or the file written
+    /// again so that the page plays it so. `None` when the file does already.
+    pub(super) fn replayed_src(&self, image: ObjId, bytes: &[u8]) -> Option<String> {
+        use std::hash::{Hash, Hasher};
+        // Most pictures don't move: no reading for them.
+        if !bytes.starts_with(b"GIF8") {
+            return None;
+        }
+        let playing = self.playing(image)?;
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        (bytes, &playing).hash(&mut hasher);
+        let key = hasher.finish();
+        if let Some((made, src)) = self.replayed.borrow().get(&image) {
+            if *made == key {
+                return src.clone();
+            }
+        }
+        let codec = self.codec.as_ref()?;
+        let (_, forever) = codec.frames(bytes)?;
+        let file = if playing.repeat == 0 {
+            let still = codec.frame(bytes, playing.from).ok();
+            still.map(|p| codec.encode_png(&p))
+        } else if playing.repeat < 0 && forever && playing.from == 0 && !playing.palindrome {
+            None
+        } else {
+            let repeats = (playing.repeat > 0).then(|| playing.repeat.min(0xFFFF) as u16);
+            codec.replay(bytes, &playing.order(), repeats)
+        };
+        let src = file.and_then(|f| data_url(&f));
+        self.replayed.borrow_mut().insert(image, (key, src.clone()));
+        src
     }
 
     /// `the colors` of an image (IMG-14): its picture's table of colors, one

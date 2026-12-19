@@ -28,14 +28,7 @@ pub struct Codec;
 
 impl ImageCodec for Codec {
     fn decode(&self, bytes: &[u8]) -> Result<Pixels, String> {
-        // A short file that claims a huge picture is broken, or meant to
-        // fill the memory.
-        let (w, h) = formats::size(bytes).unwrap_or_default();
-        if w.saturating_mul(h) > 1 << 27 {
-            return Err(format!(
-                "A picture of {w} by {h} pixels is too large to read"
-            ));
-        }
+        too_large(bytes)?;
         match formats::kind(bytes) {
             Some("png") => png::decode(bytes),
             Some("bmp") => formats::decode_bmp(bytes),
@@ -65,6 +58,45 @@ impl ImageCodec for Codec {
     fn with_colors(&self, bytes: &[u8], colors: &[Option<[u8; 3]>]) -> Option<Vec<u8>> {
         color_table::with_colors(&with_table(bytes)?, colors)
     }
+
+    #[cfg(feature = "gif")]
+    fn frames(&self, bytes: &[u8]) -> Option<(Vec<u16>, bool)> {
+        (formats::kind(bytes) == Some("gif"))
+            .then(|| gif_file::frames(bytes).ok())
+            .flatten()
+    }
+
+    #[cfg(feature = "gif")]
+    fn frame(&self, bytes: &[u8], number: usize) -> Result<Pixels, String> {
+        if formats::kind(bytes) != Some("gif") {
+            return self.decode(bytes);
+        }
+        too_large(bytes)?;
+        gif_file::frame(bytes, number)
+    }
+
+    #[cfg(feature = "gif")]
+    fn replay(&self, bytes: &[u8], order: &[usize], repeats: Option<u16>) -> Option<Vec<u8>> {
+        // Written whole, the frames of a long, large one take too much
+        // memory; it then plays as the file says.
+        let (w, h) = formats::size(bytes)?;
+        if w.saturating_mul(h).saturating_mul(order.len()) > 1 << 27 {
+            return None;
+        }
+        gif_file::replay(bytes, order, repeats).ok()
+    }
+}
+
+/// A short file that claims a huge picture is broken, or meant to fill the
+/// memory.
+fn too_large(bytes: &[u8]) -> Result<(), String> {
+    let (w, h) = formats::size(bytes).unwrap_or_default();
+    if w.saturating_mul(h) > 1 << 27 {
+        return Err(format!(
+            "A picture of {w} by {h} pixels is too large to read"
+        ));
+    }
+    Ok(())
 }
 
 /// A picture file with a table of colors (IMG-14): the same one, or, when

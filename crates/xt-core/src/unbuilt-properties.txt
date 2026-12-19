@@ -90,7 +90,6 @@ controlids
 controlnames
 convertoctals
 currentcard
-currentframe
 currentnode
 currentpage
 currenttime
@@ -186,7 +185,6 @@ formattedtop
 formattedwidth
 formsensitive
 fourthcolor
-framecount
 framedurations
 framerate
 freesize
@@ -319,7 +317,6 @@ pageinc
 pageincrement
 pageranges
 paintcompression
-palindromeframes
 pan
 parentscript
 partnumber
@@ -405,7 +402,6 @@ referringstack
 relativepoints
 relayergroupedcontrols
 remapcolor
-repeatcount
 repeatdelay
 repeatrate
 resizequality

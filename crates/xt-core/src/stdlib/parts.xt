@@ -314,6 +314,14 @@ part image plural images, imgs synonyms img
   property brushMultiples default false type boolean
   -- Mirrors through the center that paint each stroke again, 0 to 8 (PNT-6).
   property brushMirrors default 0 type integer
+  -- How a GIF plays (IMG-15): the frame it is at, how often it repeats
+  -- (-1, forever, until a script sets it), and whether it goes back and
+  -- forth. The engine answers for them. An empty repeatCount is one no
+  -- script has set: it reads as -1 for a GIF, else 0.
+  property currentFrame default 1 type integer
+  property frameCount default 0 type integer
+  property repeatCount default ""
+  property palindromeFrames default false type boolean
   -- PRT-16
   messages newImage, deleteImage, IDChanged
   -- PRT-18: no border, as in OXT.

@@ -796,3 +796,31 @@ export snapshot",
         ]
     );
 }
+
+#[test]
+fn a_moving_picture_is_at_the_frame_for_the_time() {
+    // IMG-15: frames of 200, 100 (written as none), and 300 ms.
+    let mut p = crate::paint::Playing {
+        delays: vec![20, 0, 30],
+        from: 0,
+        repeat: -1,
+        palindrome: false,
+    };
+    let at = |p: &crate::paint::Playing, times: &[u64]| -> Vec<usize> {
+        times.iter().map(|t| p.at(*t)).collect()
+    };
+    assert_eq!(
+        at(&p, &[0, 199, 200, 299, 300, 599, 600]),
+        [0, 0, 1, 1, 2, 2, 0]
+    );
+    p.palindrome = true;
+    assert_eq!(p.order(), [0, 1, 2, 1]);
+    p.palindrome = false;
+    p.from = 2;
+    assert_eq!(at(&p, &[0, 300, 500, 600]), [2, 0, 1, 2]);
+    // Twice through, then it stays at the last one.
+    p.repeat = 1;
+    assert_eq!(at(&p, &[1199, 1200, 99999]), [1, 1, 1]);
+    p.repeat = 0;
+    assert_eq!(at(&p, &[0, 99999]), [2, 2]);
+}

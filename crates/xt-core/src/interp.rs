@@ -1309,6 +1309,13 @@ pub struct Interpreter {
     natives: HashMap<String, (String, NativeFn)>,
     /// Reads and writes picture files (IMG-1), when a program gives one.
     codec: Option<Box<dyn crate::paint::ImageCodec>>,
+    /// When each image's moving picture began to play (IMG-15), as far as
+    /// the engine knows: when a script first asked or set how it plays.
+    playing_since: HashMap<ObjId, Duration>,
+    /// Moving pictures written again as a script has them play (IMG-15), by
+    /// image, with a hash of what each was made from: the view is asked for
+    /// often.
+    replayed: std::cell::RefCell<HashMap<ObjId, (u64, Option<String>)>>,
     /// The stroke the page is showing while the mouse is down (PNT-15).
     paint_preview: Option<paint::PaintPreview>,
     /// Messages sent `in` some time, not yet due (TMR-1).
@@ -1542,6 +1549,8 @@ impl Interpreter {
             library,
             natives: HashMap::new(),
             codec: None,
+            playing_since: HashMap::new(),
+            replayed: Default::default(),
             paint_preview: None,
             timers: Vec::new(),
             next_timer: 1,
@@ -4376,6 +4385,11 @@ impl Interpreter {
                 {
                     let v = self.image_colors(id);
                     self.push(v);
+                } else if matches!(name.as_str(), "framecount" | "currentframe" | "repeatcount")
+                    && self.world.get(id).map(|o| o.kind) == Some(ObjKind::Image)
+                {
+                    let v = self.frame_prop(id, &name, host);
+                    self.push(Value::from(v.to_string()));
                 } else if matches!(
                     name.as_str(),
                     "name"
@@ -4492,6 +4506,12 @@ impl Interpreter {
                     && self.world.get(id).map(|o| o.kind) == Some(ObjKind::Image)
                 {
                     self.set_image_colors(id, value.text())?;
+                } else if matches!(
+                    name.as_str(),
+                    "framecount" | "currentframe" | "repeatcount" | "palindromeframes"
+                ) && self.world.get(id).map(|o| o.kind) == Some(ObjKind::Image)
+                {
+                    self.set_frame_prop(id, &name, value.text(), host)?;
                 } else if name == "brushmirrors"
                     && self.world.get(id).map(|o| o.kind) == Some(ObjKind::Image)
                     && !value.text().trim().parse::<u8>().is_ok_and(|n| n <= 8)
@@ -10377,6 +10397,9 @@ impl Interpreter {
             let color = self.drawing_color(image);
             let drawn = crate::drawing::to_svg(data.as_bytes(), &color).ok()?;
             return data_url(drawn.svg.as_bytes());
+        }
+        if let Some(played) = self.replayed_src(image, data.as_bytes()) {
+            return Some(played);
         }
         data_url(data.as_bytes())
     }
