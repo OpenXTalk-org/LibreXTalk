@@ -3685,3 +3685,76 @@ copy word 1 of field "F"
 put field "F" & "|" & the clipboardData["text"]"#);
     assert_eq!(out, vec!["world|hello ", "world|world"]);
 }
+
+#[test]
+fn resolve_image_finds_what_an_icon_would_show() {
+    // IMG-8, as OXT-Beyond 9.7.1 does (observed 2026-12-19): the object's
+    // own stack first, then the others; empty in `it` when there is none.
+    assert_eq!(
+        run("create image \"Star\"
+create stack \"Other\"
+set the defaultStack to \"Other\"
+create button \"B\"
+resolve image \"star\" relative to button \"B\"
+put it
+create image \"Star\"
+resolve image \"Star\" relative to button \"B\"
+put it is the long id of image \"Star\"
+resolve image id (the short id of image \"Star\") relative to button \"B\"
+put it is the long id of image \"Star\"
+resolve image id 9999 relative to button \"B\"
+put \"[\" & it & \"]\""),
+        [
+            "image id 3 of card id 2 of stack \"Untitled\"",
+            "true",
+            "true",
+            "[]"
+        ]
+    );
+}
+
+#[test]
+fn prepare_image_checks_and_handlers_keep_their_names() {
+    // IMG-7: `it` stays; a missing file is in the result. A handler named
+    // as one of the image commands still works.
+    assert_eq!(
+        run("on export pX
+  put \"mine\" && pX
+end export
+on prepare
+  put \"ready\"
+end prepare
+create image \"Pic\"
+put \"old\" into it
+prepare image \"Pic\"
+put it && (the result is empty)
+prepare image file \"/no/such.png\"
+put the result
+export 5
+prepare"),
+        ["old true", "invalid URL: /no/such.png", "mine 5", "ready"]
+    );
+}
+
+#[test]
+fn the_librarys_private_helpers_are_its_own() {
+    // HND-19: a library handler finds its private helper; a script doesn't.
+    // The file isn't there, so import's helper ran and said so.
+    assert_eq!(
+        run("try
+  import paint from file \"/no/such.png\"
+catch tError
+  put tError
+end try
+try
+  put xtReadPicture(\"/no/such.png\")
+catch tError
+  put tError contains \"xtReadPicture\"
+end try"),
+        ["import: can't open file \"/no/such.png\"", "true"]
+    );
+    assert!(!Interpreter::new()
+        .library_handlers()
+        .iter()
+        .any(|n| n == "xtReadPicture"));
+}

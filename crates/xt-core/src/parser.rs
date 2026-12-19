@@ -2584,6 +2584,12 @@ impl Parser {
                 let target = self.parse_object_operand()?;
                 Ok(StmtKind::StartStop { target, start })
             }
+            // Images and their files (IMG-5 to IMG-8); the standard library
+            // does the work (stdlib/images.xt). Each is a statement only in
+            // its own form, so handlers of these names still work.
+            "export" | "import" | "prepare" | "resolve" if self.image_command_next() => {
+                self.parse_image_command()
+            }
             "create" if self.is_word_at(1, "menu") => {
                 self.pos += 2;
                 Ok(StmtKind::Menu(MenuCmd::Create(self.parse_primary()?)))
@@ -4200,6 +4206,181 @@ impl Parser {
                 "Expected a variable or a chunk of one here",
             )),
         }
+    }
+
+    /// Is this `export`, `import`, `prepare`, or `resolve` one of the image
+    /// commands, and not a handler of that name?
+    fn image_command_next(&mut self) -> bool {
+        match self.word_at(0).unwrap_or_default().to_lowercase().as_str() {
+            "import" => self.is_word_at(2, "from") || self.is_word_at(1, "snapshot"),
+            "prepare" | "resolve" => {
+                (self.is_word_at(1, "image") || self.is_word_at(1, "img"))
+                    && !self.is_line_end_at(2)
+            }
+            _ if self.is_word_at(1, "snapshot") => true,
+            _ if self.is_word_at(2, "to") && self.export_format_at(1).is_some() => true,
+            _ => {
+                let save = self.pos;
+                self.pos += 1;
+                let object = matches!(self.try_parse_object(), Ok(Some(_)))
+                    && (self.is_word("to") || self.is_word("with"));
+                self.pos = save;
+                object
+            }
+        }
+    }
+
+    /// A picture format's name (IMG-5), as `xtPictureAs` takes it.
+    fn export_format_at(&self, at: usize) -> Option<String> {
+        let word = self.word_at(at)?.to_lowercase();
+        match word.as_str() {
+            "png" | "bmp" | "paint" | "jpeg" | "gif" => Some(word),
+            "jpg" => Some("jpeg".to_string()),
+            "pbm" | "pgm" | "ppm" => Some("paint".to_string()),
+            _ => None,
+        }
+    }
+
+    /// `export <image> to <container>|file <path> [as <format>]`,
+    /// `export <format> to ...` (the selected image), `import paint from
+    /// file <path>`, `prepare image <image>|file <path>`, and `resolve
+    /// image [id] <image> relative to <object>` (IMG-5 to IMG-8).
+    fn parse_image_command(&mut self) -> Result<StmtKind, XtError> {
+        let long_id = |of| Expr::Prop {
+            name: "long id".to_string(),
+            of,
+        };
+        let call = |name: &str, args| {
+            Ok(StmtKind::Call {
+                name: name.to_string(),
+                args,
+            })
+        };
+        let command = self.take_word()?.to_lowercase();
+        if self.is_word("snapshot") {
+            return Err(self.err_here(format!("{command} snapshot isn't built yet")));
+        }
+        match command.as_str() {
+            "import" => {
+                if self.is_word("image") {
+                    return Err(
+                        self.err_here("An image is imported with: import paint from file <path>")
+                    );
+                }
+                if !self.is_word("paint") {
+                    return Err(self.err_here("Only import paint is built so far"));
+                }
+                self.pos += 2;
+                if !self.is_word("file") {
+                    return Err(self.err_here("Expected file and its path here"));
+                }
+                self.pos += 1;
+                let path = self.parse_expr()?;
+                self.no_mask_or_metadata()?;
+                call("xtImportPaint", vec![path])
+            }
+            "prepare" if self.is_word_at(1, "file") => {
+                self.pos += 2;
+                let path = self.parse_expr()?;
+                call("xtPrepareImageFile", vec![path])
+            }
+            "prepare" => {
+                let image = self.parse_object_operand()?;
+                call("xtPrepareImage", vec![long_id(image)])
+            }
+            "resolve" => {
+                self.pos += 1;
+                let by_id = self.is_word("id");
+                if by_id {
+                    self.pos += 1;
+                }
+                let image = self.parse_expr()?;
+                if !(self.is_word("relative") && self.is_word_at(1, "to")) {
+                    return Err(self.err_here("Expected relative to and an object here"));
+                }
+                self.pos += 2;
+                let object = self.parse_object_operand()?;
+                let by_id = Expr::Literal(by_id.to_string());
+                call("xtResolveImage", vec![image, by_id, long_id(object)])
+            }
+            _ => {
+                let first = self
+                    .export_format_at(0)
+                    .filter(|_| self.is_word_at(1, "to"));
+                let image = if first.is_some() {
+                    self.pos += 1;
+                    Expr::Call {
+                        name: "xtSelectedImage".to_string(),
+                        args: Vec::new(),
+                    }
+                } else {
+                    long_id(self.parse_object_operand()?)
+                };
+                self.no_mask_or_metadata()?;
+                let line = self.tokens[self.pos].line;
+                self.pos += 1; // `to`
+                if self.is_word("file") && !self.is_line_end_at(1) {
+                    self.pos += 1;
+                    let path = self.parse_expr()?;
+                    let format = self.parse_export_format(first)?;
+                    return call("xtExportToFile", vec![image, format, path]);
+                }
+                let (tl, tc) = (self.tokens[self.pos].line, self.tokens[self.pos].col);
+                let container = self.parse_primary()?;
+                let Some(target) = expr_to_target(container) else {
+                    return Err(XtError::at(
+                        tl,
+                        tc,
+                        "Expected a container, or file and its path, here",
+                    ));
+                };
+                check_not_constant(&target, tl, tc)?;
+                let format = self.parse_export_format(first)?;
+                // Only an image's picture goes into the container; anything
+                // else leaves it alone and says so in the result.
+                let ask = |name: &str, args| Expr::Call {
+                    name: name.to_string(),
+                    args,
+                };
+                Ok(StmtKind::If {
+                    cond: Expr::Binary {
+                        op: BinOp::Eq,
+                        left: Box::new(ask("xtCanExport", vec![image.clone()])),
+                        right: Box::new(Expr::Literal("true".to_string())),
+                    },
+                    then_body: vec![Stmt {
+                        line,
+                        kind: StmtKind::Put {
+                            value: ask("xtExportedImage", vec![image, format]),
+                            target: Some((Placement::Into, target)),
+                        },
+                    }],
+                    else_body: Vec::new(),
+                })
+            }
+        }
+    }
+
+    /// `as PNG` after `export ... to ...`. With none, the one named first,
+    /// else `paint`, as in OpenXTalk.
+    fn parse_export_format(&mut self, first: Option<String>) -> Result<Expr, XtError> {
+        let mut format = first.unwrap_or_else(|| "paint".to_string());
+        if self.is_word("as") {
+            self.pos += 1;
+            format = self
+                .export_format_at(0)
+                .ok_or_else(|| self.err_here("Expected PNG, JPEG, GIF, BMP, or paint here"))?;
+            self.pos += 1;
+        }
+        self.no_mask_or_metadata()?;
+        Ok(Expr::Literal(format))
+    }
+
+    fn no_mask_or_metadata(&self) -> Result<(), XtError> {
+        if self.is_word("with") {
+            return Err(self.err_here("A picture's mask file and metadata aren't built yet"));
+        }
+        Ok(())
     }
 
     fn parse_put_target(&mut self) -> Result<Option<(Placement, Target)>, XtError> {

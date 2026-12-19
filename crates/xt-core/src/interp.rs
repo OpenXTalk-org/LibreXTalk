@@ -5765,6 +5765,24 @@ impl Interpreter {
                         .unwrap_or_default();
                     return self.set_aside_listed(&list);
                 }
+                // For `resolve image` (IMG-8), in the standard library.
+                if wants_value
+                    && name.eq_ignore_ascii_case("xtFindImage")
+                    && self.frames.last().is_some_and(|f| f.handler.trusted)
+                {
+                    let text = |i: usize| args.get(i).map(|v| v.text().to_string());
+                    let owner = self.world.lookup_ref(&text(0).unwrap_or_default())?;
+                    let image = text(1).unwrap_or_default();
+                    let found = if text(2).as_deref() == Some("true") {
+                        let id = image.trim().parse().ok();
+                        id.and_then(|n| self.image_by_id(owner, n))
+                    } else {
+                        self.image_by_name(owner, &image)
+                    };
+                    let found = found.and_then(|id| self.world.ref_string(id));
+                    self.push(found.unwrap_or_default());
+                    return Ok(());
+                }
                 // No handler of that name: try the built-in functions.
                 if wants_value && builtins::is_builtin(name) {
                     let rand = self.next_random();
@@ -5848,10 +5866,11 @@ impl Interpreter {
     fn own_private(&self, key: &str) -> Option<(Option<ObjId>, Rc<Handler>)> {
         let frame = self.frames.last()?;
         let handlers = match (frame.me, &frame.part) {
+            // The standard library is one script, whatever object it runs
+            // for.
+            (_, None) if frame.handler.trusted => &self.library,
             (Some(_), Some(part)) => &self.world.parts.get(&**part)?.handlers,
             (Some(me), None) => &self.world.get(me)?.handlers,
-            // The standard library is not part of the loaded source.
-            (None, _) if frame.handler.trusted => return None,
             (None, _) => &self.handlers,
         };
         let handler = handlers.get(key).filter(|h| h.private)?;
@@ -6405,7 +6424,7 @@ impl Interpreter {
         self.handlers
             .get(&lname)
             .filter(|h| !h.private)
-            .or_else(|| self.library.get(&lname))
+            .or_else(|| self.library.get(&lname).filter(|h| !h.private))
             .map(|h| (None, Rc::clone(h)))
     }
 
@@ -10249,16 +10268,36 @@ impl Interpreter {
     /// owner's own stack first, then in the other stacks, as LiveCode
     /// looks icons up (as remembered).
     fn image_by_id(&self, owner: ObjId, n: i64) -> Option<ObjId> {
-        let home = self.world.stack_of(owner);
-        home.into_iter()
-            .chain(
-                self.world
-                    .stacks
-                    .iter()
-                    .copied()
-                    .filter(|s| Some(*s) != home),
-            )
+        self.stacks_from(owner)
             .find_map(|stack| self.world.find_by_id(ObjKind::Image, n, Some(stack)))
+    }
+
+    /// The first image of this name, looked for in the same order (IMG-8).
+    fn image_by_name(&self, owner: ObjId, name: &str) -> Option<ObjId> {
+        fn within(world: &World, holder: ObjId, name: &str) -> Option<ObjId> {
+            world.get(holder)?.children.iter().find_map(|&id| {
+                let image = world.get(id)?.kind == ObjKind::Image;
+                let named = || {
+                    let own = world.get_prop(id, "name").unwrap_or_default();
+                    own.eq_ignore_ascii_case(name)
+                };
+                if image && named() {
+                    Some(id)
+                } else {
+                    within(world, id, name)
+                }
+            })
+        }
+        self.stacks_from(owner)
+            .find_map(|stack| within(&self.world, stack, name))
+    }
+
+    /// Every stack in memory, the object's own first.
+    fn stacks_from(&self, owner: ObjId) -> impl Iterator<Item = ObjId> + '_ {
+        let home = self.world.stack_of(owner);
+        let others = self.world.stacks.iter().copied();
+        home.into_iter()
+            .chain(others.filter(move |s| Some(*s) != home))
     }
 
     /// The snippets in use (IDE-9): the person's, then the standard ones.
