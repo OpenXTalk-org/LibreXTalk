@@ -955,6 +955,114 @@ put "ready"
   assert.equal(await page.eval(none), true);
 });
 
+test("Polygon and Curve picked in the Tools palette draw as such", { skip }, async () => {
+  // TL-10, the way a person does it: one shape after another, each picked
+  // with the mouse, with no script in between.
+  const page = await pageWith(`set the topLeft of this stack to 560,160
+set the grid to false
+open stack "tools.xtstack.html"
+palette stack "Tools"
+put ready
+`);
+  await waitForMessage(page, "ready");
+  await page.click('[aria-label="Close Message Box"]');
+  const win = `[...document.querySelectorAll(".xt-window")].find((w) => w.querySelector(".xt-title")?.textContent === "Tools")`;
+  const mouse = (type, x, y, buttons = 0) =>
+    page.send("Input.dispatchMouseEvent", { type, x, y, button: type === "mouseMoved" && !buttons ? "none" : "left", buttons, clickCount: type === "mouseMoved" ? 0 : 1 });
+  const click = async (x, y) => {
+    await mouse("mouseMoved", x, y);
+    await mouse("mousePressed", x, y, 1);
+    await mouse("mouseReleased", x, y);
+  };
+  const pick = async (name) => {
+    const r = JSON.parse(await page.eval(`(() => { const b = (${win}).querySelector('.xt-button[data-name="${name}"]'); b.scrollIntoView({ block: "nearest" }); return JSON.stringify(b.getBoundingClientRect()); })()`));
+    await click(r.x + r.width / 2, r.y + r.height / 2);
+    await page.waitFor(`!["rgba(0, 0, 0, 0)", "transparent"].includes(getComputedStyle((${win}).querySelector('.xt-button[data-name="${name}"]')).backgroundColor)`, { what: `${name} lit` });
+  };
+  const shapes = `[...document.querySelectorAll(".xt-top .xt-card .xt-graphic[data-ref]")]`;
+  const card = async () => JSON.parse(await page.eval(`JSON.stringify(document.querySelector(".xt-top .xt-card").getBoundingClientRect())`));
+  const done = (n, what) => page.waitFor(`${shapes}.length === ${n} && !document.querySelector(".xt-new-part")`, { what });
+  // Right, down, and back left: a straight line from end to end would be
+  // 10 pixels wide and 60 high.
+  const route = [[60, 60], [160, 60], [160, 120], [70, 120]];
+  const drag = async (dy) => {
+    const b = await card();
+    const at = (p) => [b.x + p[0], b.y + p[1] + dy];
+    await mouse("mouseMoved", ...at(route[0]));
+    await mouse("mousePressed", ...at(route[0]), 1);
+    for (let i = 1; i < route.length; i++) {
+      for (let k = 1; k <= 5; k++) {
+        const [p, q] = [route[i - 1], route[i]];
+        await mouse("mouseMoved", ...at([p[0] + ((q[0] - p[0]) * k) / 5, p[1] + ((q[1] - p[1]) * k) / 5]), 1);
+      }
+    }
+    await mouse("mouseReleased", ...at(route.at(-1)));
+  };
+  const width = () => page.eval(`${shapes}.at(-1).offsetWidth`);
+  await pick("rectangle");
+  await drag(0);
+  await done(1, "the rectangle");
+  await pick("polygon");
+  const b = await card();
+  for (const [x, y] of [...route, route.at(-1)]) await click(b.x + x, b.y + y + 70);
+  await done(2, "the polygon");
+  assert.ok((await width()) >= 98, `the polygon is ${await width()} wide`);
+  await pick("curve");
+  await drag(140);
+  await done(3, "the curve");
+  assert.ok((await width()) >= 98, `the curve is ${await width()} wide`);
+  // A line is still straight, from the press to the release.
+  await pick("line");
+  await drag(210);
+  await done(4, "the line");
+  assert.ok((await width()) <= 20, `the line is ${await width()} wide`);
+  // TL-11: a polygon still open is kept when Browse or Edit is picked, with
+  // no corner where the palette was clicked.
+  const start = async (dy) => {
+    const b = await card();
+    for (const [x, y] of route.slice(0, 3)) await click(b.x + x + 150, b.y + y + dy);
+    await page.waitFor(`!!document.querySelector(".xt-new-part")`, { what: "the open polygon" });
+  };
+  let made = 4;
+  for (const tool of ["browse", "pointer"]) {
+    await pick("polygon");
+    await start(70 * (made - 4));
+    await pick(tool);
+    await done(++made, `the polygon kept by ${tool}`);
+    const w = await width();
+    assert.ok(w >= 98 && w <= 106, `${tool}: ${w} wide`);
+  }
+  // Command- or Option-click ends it, and goes back to Edit with the shape
+  // selected; with a curve, that only goes back to Edit.
+  const lit = (name) => `!["rgba(0, 0, 0, 0)", "transparent"].includes(getComputedStyle((${win}).querySelector('.xt-button[data-name="${name}"]')).backgroundColor)`;
+  const option = async (x, y) => {
+    const b = await card();
+    const at = { x: b.x + x, y: b.y + y, button: "left", clickCount: 1, modifiers: 1 };
+    await page.send("Input.dispatchMouseEvent", { ...at, type: "mousePressed", buttons: 1 });
+    await page.send("Input.dispatchMouseEvent", { ...at, type: "mouseReleased", buttons: 0 });
+  };
+  await pick("polygon");
+  await start(140);
+  await option(180, 30);
+  await done(++made, "the polygon kept by Option");
+  await page.waitFor(`!(${lit("polygon")}) && ${lit("pointer")} && !!document.querySelector(".xt-top .xt-selected")`, { what: "Edit, with it selected" });
+  await pick("curve");
+  await option(180, 30);
+  await page.waitFor(`!(${lit("curve")}) && ${lit("pointer")}`, { what: "Edit after the curve" });
+  await done(made, "no more shapes");
+  // The paint polygon is kept too.
+  // Its section of the palette starts closed.
+  const header = JSON.parse(await page.eval(`(() => { const h = (${win}).querySelector('[data-name="hdr paint"]'); h.scrollIntoView({ block: "nearest" }); return JSON.stringify(h.getBoundingClientRect()); })()`));
+  await click(header.x + header.width / 2, header.y + header.height / 2);
+  await page.waitFor(`(${win}).querySelector('.xt-button[data-name="ppolygon"]')?.offsetHeight > 0`, { what: "the Paint section open" });
+  await pick("ppolygon");
+  const images = `document.querySelectorAll(".xt-top .xt-card .xt-image[data-ref]").length`;
+  const b2 = await card();
+  for (const [x, y] of [[230, 270], [290, 270], [290, 310]]) await click(b2.x + x, b2.y + y);
+  await pick("browse");
+  await page.waitFor(`${images} === 1`, { what: "the painted polygon" });
+});
+
 test("the graphic tool draws a curve where the mouse goes", { skip }, async () => {
   // TL-10
   const page = await pageWith(`

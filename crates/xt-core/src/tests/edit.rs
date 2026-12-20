@@ -1015,6 +1015,7 @@ fn draw(interp: &mut Interpreter, host: &mut Capture, from: (f64, f64), to: (f64
                 from,
                 to,
                 path: Vec::new(),
+                style: String::new(),
             },
             false,
         )
@@ -1036,11 +1037,16 @@ choose graphic tool",
     let draw = |interp: &mut Interpreter, host: &mut Capture, path: &[(f64, f64)]| {
         let (from, to) = (path[0], path[path.len() - 1]);
         let shown = interp
-            .create_preview(CARD_REF, from, to, path, host)
+            .create_preview(CARD_REF, from, to, (path, ""), host)
             .unwrap()
             .expect("shown");
         let path = path.to_vec();
-        let made = EditEvent::Create { from, to, path };
+        let made = EditEvent::Create {
+            from,
+            to,
+            path,
+            style: String::new(),
+        };
         assert!(interp.edit_event(CARD_REF, made, false).unwrap());
         interp.run_to_end(host).unwrap();
         let points = said(interp, host, "put the points of the selectedObject").join("\n");
@@ -1067,6 +1073,48 @@ choose graphic tool",
         draw(&mut interp, &mut host, &path),
         "101,203\n141,203\n141,233"
     );
+}
+
+#[test]
+fn a_shape_left_open_is_kept_when_another_tool_is_chosen() {
+    // TL-11 (maintainer, 2026-12-20): what the page sends once it sees that
+    // the tool changed. The style is what it was begun with.
+    let (mut interp, mut host) = editing(
+        "set the grid to false
+set the style of the templateGraphic to \"rectangle\"
+choose browse tool",
+    );
+    let path = vec![(200.0, 200.0), (260.0, 200.0), (260.0, 240.0)];
+    let open = |style: &str| EditEvent::Create {
+        from: path[0],
+        to: path[2],
+        path: path.clone(),
+        style: style.to_string(),
+    };
+    let shape = "put the style of the last graphic && line 3 of the points of the last graphic && (the selectedObject is empty) && the tool";
+    assert!(interp.edit_event(CARD_REF, open("polygon"), false).unwrap());
+    interp.run_to_end(&mut host).unwrap();
+    assert_eq!(
+        said(&mut interp, &mut host, shape),
+        ["polygon 260,240 true browse tool"]
+    );
+    // Command- or Option-click: Edit, with the new shape still selected.
+    said(&mut interp, &mut host, "choose graphic tool");
+    assert!(interp.edit_event(CARD_REF, open("curve"), false).unwrap());
+    interp.run_to_end(&mut host).unwrap();
+    assert!(interp
+        .edit_event(CARD_REF, EditEvent::Pointer, false)
+        .unwrap());
+    interp.run_to_end(&mut host).unwrap();
+    assert_eq!(
+        said(&mut interp, &mut host, shape),
+        ["curve 260,240 false pointer tool"]
+    );
+    // Only while drawing.
+    said(&mut interp, &mut host, "choose browse tool");
+    assert!(!interp
+        .edit_event(CARD_REF, EditEvent::Pointer, false)
+        .unwrap());
 }
 
 #[test]
@@ -1119,7 +1167,7 @@ choose graphic tool",
     let before = said(&mut interp, &mut host, "put the number of graphics");
     let mut show = |interp: &mut Interpreter, from, to| -> Option<(String, String, String)> {
         let view = interp
-            .create_preview(CARD_REF, from, to, &[], &mut host)
+            .create_preview(CARD_REF, from, to, (&[], ""), &mut host)
             .unwrap()?;
         let props = view.as_array().unwrap().get("props").unwrap().clone();
         let prop = |k: &str| {
@@ -1154,7 +1202,13 @@ choose graphic tool",
         .unwrap();
     // None on a control already there: a press selects it.
     assert!(interp
-        .create_preview(CARD_REF, (250.0, 250.0), (280.0, 280.0), &[], &mut host)
+        .create_preview(
+            CARD_REF,
+            (250.0, 250.0),
+            (280.0, 280.0),
+            (&[], ""),
+            &mut host
+        )
         .unwrap()
         .is_none());
     assert!(draw(&mut interp, &mut host, (310.0, 310.0), (330.0, 330.0)));

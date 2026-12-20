@@ -6844,11 +6844,16 @@ impl Interpreter {
         if name != "browse" {
             self.require(Capability::Authoring, host)?;
         }
+        self.change_tool(name)
+    }
+
+    /// `choose_tool` once it is allowed: `name` is without the word `tool`.
+    fn change_tool(&mut self, name: &str) -> Result<(), XtError> {
         // What was selected to edit isn't any more.
         if self.tool == "pointer tool" {
             self.select_objects(Vec::new())?;
         }
-        self.tool = full;
+        self.tool = format!("{name} tool");
         // Statements outside any object's script count as the card's. Found
         // first: the message below runs on top of the script's own frame.
         let me = self.frames.last().and_then(|f| f.me);

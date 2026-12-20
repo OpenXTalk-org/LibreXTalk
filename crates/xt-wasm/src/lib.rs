@@ -811,7 +811,12 @@ impl Engine {
             if field(&r, "op")? == "paint" {
                 let path = parse_points(&field(&r, "points")?)?;
                 let card = field(&r, "ref")?;
-                let hit = self.interp.paint_stroke(&card, &path, &mut self.host)?;
+                let hit = self.interp.paint_stroke(
+                    &card,
+                    &path,
+                    r.get("tool").map(Value::text),
+                    &mut self.host,
+                )?;
                 return Ok(("hit", hit.to_string()));
             }
             let event = match field(&r, "op")?.as_str() {
@@ -858,7 +863,10 @@ impl Engine {
                         Some(v) => parse_points(v.text())?,
                         None => Vec::new(),
                     },
+                    style: field(&r, "style").unwrap_or_default(),
                 },
+                // Command- or Option-click while drawing (TL-11).
+                "pointer" => xt_core::EditEvent::Pointer,
                 // Option-double-click on a graphic's line (GRC-12).
                 "addPoint" => xt_core::EditEvent::AddPoint {
                     x: num("x")?,
@@ -901,10 +909,20 @@ impl Engine {
                     return Ok(("path", json));
                 }
                 // A new control being drawn (TL-8): as it would be made.
-                if let xt_core::EditEvent::Create { from, to, path } = event {
-                    let part =
-                        self.interp
-                            .create_preview(&card, from, to, &path, &mut self.host)?;
+                if let xt_core::EditEvent::Create {
+                    from,
+                    to,
+                    path,
+                    style,
+                } = event
+                {
+                    let part = self.interp.create_preview(
+                        &card,
+                        from,
+                        to,
+                        (&path, &style),
+                        &mut self.host,
+                    )?;
                     let json = part.map_or("null".to_string(), |part| {
                         xt_core::json::to_json(&part, xt_core::json::Layout::Minified, None)
                     });

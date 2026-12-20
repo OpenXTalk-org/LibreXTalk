@@ -405,7 +405,7 @@ choose oval tool",
         .unwrap();
     assert_eq!(host.out.pop().as_deref(), Some("true"));
     assert!(interp
-        .paint_stroke(&card, &[(12.0, 12.0), (18.0, 18.0)], &mut host)
+        .paint_stroke(&card, &[(12.0, 12.0), (18.0, 18.0)], None, &mut host)
         .unwrap());
     interp
         .run_source("put the text of image \"I\" is empty", &mut host)
@@ -428,7 +428,7 @@ choose spray tool",
     let card = this_card(&mut interp, &mut host);
     let path = [(10.0, 10.0), (20.0, 15.0), (30.0, 30.0)];
     let shown = interp.paint_preview(&card, &path).unwrap().unwrap();
-    assert!(interp.paint_stroke(&card, &path, &mut host).unwrap());
+    assert!(interp.paint_stroke(&card, &path, None, &mut host).unwrap());
     interp
         .run_source("put the alphaData of image \"I\"", &mut host)
         .unwrap();
@@ -473,25 +473,31 @@ choose pencil tool",
     let mut quiet = Capture::default();
     // On the image, under the button, and off its edge: no new image.
     let on = [(20.0, 20.0), (60.0, 60.0)];
-    assert!(interp.paint_stroke(&card, &on, &mut quiet).unwrap());
+    assert!(interp.paint_stroke(&card, &on, None, &mut quiet).unwrap());
     assert_eq!(tell(&mut interp, count), "1");
     // Beside it, ending on it. While the mouse is down nothing is made.
     let beside = [(60.0, 50.0), (40.0, 50.0)];
     assert!(interp.paint_preview(&card, &beside).unwrap().is_some());
     assert_eq!(tell(&mut interp, count), "1");
-    assert!(interp.paint_stroke(&card, &beside, &mut quiet).unwrap());
+    assert!(interp
+        .paint_stroke(&card, &beside, None, &mut quiet)
+        .unwrap());
     let made = "put the number of images && the rect of image 2
 put the alphaData of image 2 into tAlpha
 put byteToNum(byte 4 * 29 + 4 of tAlpha) && byteToNum(byte 4 * 29 + 5 of tAlpha)";
     assert_eq!(tell(&mut interp, made), "2 36,46,65,55|0 255");
     // Again in the new one, whose margin takes the press.
     let again = [(37.0, 47.0), (38.0, 47.0)];
-    assert!(interp.paint_stroke(&card, &again, &mut quiet).unwrap());
+    assert!(interp
+        .paint_stroke(&card, &again, None, &mut quiet)
+        .unwrap());
     assert_eq!(tell(&mut interp, count), "2");
     // The eraser has nothing to keep; undo takes the new image away.
     tell(&mut interp, "choose eraser tool");
     let empty = [(100.0, 100.0), (110.0, 100.0)];
-    assert!(!interp.paint_stroke(&card, &empty, &mut quiet).unwrap());
+    assert!(!interp
+        .paint_stroke(&card, &empty, None, &mut quiet)
+        .unwrap());
     assert_eq!(
         tell(&mut interp, "undo\nundo\nput the number of images"),
         "1"

@@ -28,10 +28,19 @@ impl Interpreter {
         &mut self,
         card: &str,
         path: &[(f64, f64)],
+        tool: Option<&str>,
         host: &mut dyn Host,
     ) -> Result<bool, XtError> {
         if !self.can_take_events() {
             return Err(XtError::new("A script is still running"));
+        }
+        // A polygon still open when another tool is chosen is painted with
+        // the tool it was begun with (TL-11).
+        if let Some(tool) = tool.filter(|t| *t == "polygon tool" && *t != self.tool) {
+            let now = std::mem::replace(&mut self.tool, tool.to_string());
+            let painted = self.paint_stroke(card, path, None, host);
+            self.tool = now;
+            return painted;
         }
         let card = self.world.lookup_ref(card)?;
         let Some(stack) = self.world.stack_of(card) else {
