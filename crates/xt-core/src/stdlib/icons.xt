@@ -8,6 +8,7 @@
 
 -- SVI-1: the families, one per line, in the order they were added.
 function iconFamilies
+  xtNeedIcons
   global gXtIconFamilyList
   return gXtIconFamilyList
 end iconFamilies
@@ -16,6 +17,7 @@ end iconFamilies
 -- empty for a family not loaded.
 function iconNamesForFamily pFamily
   global gXtIconFamilies
+  xtNeedIcons
   put the keys of gXtIconFamilies[pFamily] into tNames
   sort lines of tNames
   return tNames
@@ -28,6 +30,7 @@ end iconNames
 
 function getCurrentIconFamily
   global gXtCurrentIconFamily
+  xtNeedIcons
   return gXtCurrentIconFamily
 end getCurrentIconFamily
 
@@ -47,6 +50,7 @@ end setCurrentIconFamily
 -- family goes at the end of iconFamilies.
 command addIconFamily pFamily, pIcons
   global gXtIconFamilies, gXtIconFamilyList, gXtCurrentIconFamily
+  xtNeedIcons
   if pFamily is empty then put "Loaded Icon Set" into pFamily
   if pIcons is not an array then
     throw "addIconFamily needs an array of icon names to SVG paths"
@@ -85,6 +89,7 @@ end iconCodepointFromName
 
 function xtIconField pName, pField
   global gXtIconFamilies, gXtCurrentIconFamily
+  xtNeedIcons
   set the itemDelimiter to "/"
   if the number of items of pName > 1 and item 1 of pName is among the lines of iconFamilies() then
     return gXtIconFamilies[item 1 of pName][item 2 to -1 of pName][pField]
@@ -127,8 +132,19 @@ end loadIconSetFromTSVFile
 -- SVI-3: the bundled families, from the IDE's icons folder, as
 -- libSVGIcons names them.
 command loadOXTIcons
+  global gXtIconsAsked
+  put true into gXtIconsAsked
   loadIconSetFromTSVFile "OXTide", xtIconFolder() & "OpenXtalkSVGIcons.tsv"
 end loadOXTIcons
+
+-- SVI-5: OXTide is there from the start, and current, as a family of its
+-- own is in OXT: its file is read the first time anything asks for icons,
+-- so a stack without any never loads it. Where there is no file (the xt
+-- program), there is no family, and no second try.
+private command xtNeedIcons
+  global gXtIconsAsked
+  if gXtIconsAsked is not true then loadOXTIcons
+end xtNeedIcons
 
 command loadAllIconSets
   loadOXTIcons

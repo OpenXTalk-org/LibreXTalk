@@ -621,9 +621,9 @@ part pickList plural pickLists extends field
 end part
 
 part svgIcon kind "com.livecode.widget.svgpath" extends graphic
-  -- One of LiveCode's built-in icons. libreXTalk has no icon set yet, so a
-  -- name gives an empty path (as a name LiveCode doesn't know does), but a
-  -- stack from LiveCode keeps the path it saved.
+  -- An icon of a loaded family (SVI-4), OXTide unless another is chosen. A
+  -- name none of them has gives an empty path, as in LiveCode, whose own
+  -- set isn't here; but a stack from LiveCode keeps the path it saved.
   property iconPresetName default ""
   -- The widget's highlight; highlight, highlighted, and hilited are the
   -- engine's other names for it.
@@ -634,19 +634,31 @@ part svgIcon kind "com.livecode.widget.svgpath" extends graphic
   on OnCreate
     set the lineSize of me to 0
     set the maintainAspectRatio of me to true
+    -- A star, so there is something to see, as the widget has (SVI-5). Our
+    -- own drawing, the same as OXTide's "Star", so nothing is loaded here.
+    xtIconIs "Star", "M12,2 L14.9,8.6 L22,9.3 L16.6,14 L18.2,21 L12,17.3 L5.8,21 L7.4,14 L2,9.3 L9.1,8.6 Z"
   end OnCreate
+
+  -- A path and the name it has, without looking the name up. The path
+  -- first: setting it forgets the name.
+  private command xtIconIs pName, pPath
+    global gXtIconNamed
+    try
+      set the SVGPath of me to pPath
+    catch tError
+      -- A path libreXTalk can't read shows nothing.
+    end try
+    put true into gXtIconNamed
+    set the iconPresetName of me to pName
+    put false into gXtIconNamed
+  end xtIconIs
 
   -- What the widget saved, with its own names for things (WID-3). It
   -- saves its path even when it shows one of LiveCode's preset icons.
   on OnLoad pState
-    OnCreate
-    -- The name first: a preset's name empties the path, the path doesn't.
-    set the iconPresetName of me to pState["iconPresetName"]
-    try
-      set the SVGPath of me to pState["svg path"]
-    catch tError
-      -- A path libreXTalk can't read shows nothing.
-    end try
+    set the lineSize of me to 0
+    set the maintainAspectRatio of me to true
+    xtIconIs pState["iconPresetName"], pState["svg path"]
     if pState["fillRule"] is among the items of "non-zero,even-odd,nonzero,evenodd" then
       set the fillRule of me to pState["fillRule"]
     end if
@@ -668,10 +680,18 @@ part svgIcon kind "com.livecode.widget.svgpath" extends graphic
     set the iconPresetName of me to empty
   end iconPath
 
+  setProp SVGPath pPath
+    set the SVGPath of me to pPath
+    set the iconPresetName of me to empty
+  end SVGPath
+
   -- A name from a loaded icon family, "Family/name" or one of the current
   -- family's (SVI-4), draws its path; another name draws nothing.
   setProp iconPresetName pName
-    if pName is not empty then set the SVGPath of me to iconSVGPathFromName(pName)
+    global gXtIconNamed
+    if pName is not empty and gXtIconNamed is not true then
+      set the SVGPath of me to iconSVGPathFromName(pName)
+    end if
     pass iconPresetName
   end iconPresetName
 

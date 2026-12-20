@@ -2063,6 +2063,29 @@ put "[" & tX & "] [" & the result & "]""#,
 }
 
 #[test]
+fn oxtide_is_the_icon_family_from_the_start() {
+    // SVI-5: its file is read when icons are first asked for, and a family
+    // added before that goes after it. Its Star is a new svgIcon's.
+    let icons = include_str!("../../../../web/icons/OpenXtalkSVGIcons.tsv");
+    let mut host = Capture::default();
+    host.disk
+        .insert("icons/OpenXtalkSVGIcons.tsv".to_string(), icons.to_string());
+    Interpreter::new()
+        .run_source(
+            r#"create svgIcon "New"
+put "M1 1" into tIcons["dot"]
+addIconFamily "Dots", tIcons
+put iconFamilies() & "|" & getCurrentIconFamily()
+put iconSVGPathFromName("OXTide/Star") is the iconPath of svgIcon "New"
+set the iconPresetName of svgIcon "New" to "dot"
+put the iconPath of svgIcon "New""#,
+            &mut host,
+        )
+        .expect("script should run");
+    assert_eq!(host.out, ["OXTide\nDots|OXTide", "true", "M1 1"]);
+}
+
+#[test]
 fn svg_icon_families_load_from_tab_separated_files() {
     // SVI-1 to SVI-4: the API of OXT's SVG icon library, as OXT-Beyond
     // answers it (observed 2026-12-17), and libSVGIcons' "name<tab>path"
