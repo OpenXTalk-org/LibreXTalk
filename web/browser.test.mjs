@@ -4384,6 +4384,41 @@ put ready
   await shows("pointer,svgicon");
 });
 
+test("a double-click on a tool places a part on the card, never in the palette", { skip }, async () => {
+  // TL-4: with a real mouse, on each kind of tool, whether the pointer is on
+  // its icon or its label; a single click still only chooses, to draw with.
+  const page = await pageWith(`set the topLeft of this stack to 560,160
+open stack "tools.xtstack.html"
+palette stack "Tools"
+put ready
+`);
+  await waitForMessage(page, "ready");
+  await page.click('[aria-label="Close Message Box"]');
+  const win = `[...document.querySelectorAll(".xt-window")].find((w) => w.querySelector(".xt-title")?.textContent === "Tools")`;
+  const count = `document.querySelectorAll(".xt-top .xt-card > [data-ref]").length`;
+  const inPalette = `(${win}).querySelectorAll(".xt-card > [data-ref]").length`;
+  const before = await page.eval(inPalette);
+  const press = async (name, dx, clickCount) => {
+    const r = JSON.parse(await page.eval(`JSON.stringify((${win}).querySelector('.xt-button[data-name="${name}"]').getBoundingClientRect())`));
+    const at = { x: r.x + dx, y: r.y + r.height / 2, button: "left", clickCount };
+    if (clickCount === 1) await page.send("Input.dispatchMouseEvent", { ...at, type: "mouseMoved", button: "none", buttons: 0 });
+    await page.send("Input.dispatchMouseEvent", { ...at, type: "mousePressed", buttons: 1 });
+    await page.send("Input.dispatchMouseEvent", { ...at, type: "mouseReleased", buttons: 0 });
+  };
+  let made = 0;
+  // Rectangle and Curve are just below the swatches, whose groups' empty
+  // space covered them (GRP-3); on Oval the mouse moves from the icon to the
+  // label; the SVG Icon tool makes one on the first press, and only one.
+  const tries = [["field", 12, 12], ["button", 40, 40], ["oval", 20, 32], ["rectangle", 40, 40], ["curve", 12, 12], ["image", 12, 12], ["svgicon", 12, 12], ["slider", 12, 12]];
+  for (const [name, dx, then] of tries) {
+    await press(name, dx, 1);
+    await press(name, then, 2);
+    made++;
+    await page.waitFor(`${count} === ${made}`, { what: `a ${name} on the card, the ${made}th part` });
+  }
+  assert.equal(await page.eval(inPalette), before, "nothing new in the palette");
+});
+
 test("painting where there is no image makes one that fits the paint", { skip }, async () => {
   // PNT-17: nothing is made while the mouse is down; the release makes an
   // image around the stroke; the next stroke there paints in it, and one

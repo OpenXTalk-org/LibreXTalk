@@ -34,6 +34,7 @@
 -- SOFTWARE.
 
 local sTplKey, sTplTool, sTplSig
+local sPressKey, sPressTime
 
 on openStack
    -- Built again when the tools change: cBuilt names the set this file's
@@ -97,26 +98,41 @@ end mouseUp
 -- The press chooses the tool (TL-7), wherever the release is: each icon is
 -- an object over its button, so a click that slid from one to the other was
 -- a click on neither, and chose nothing.
-command toolsPress pObj
-   if the cTool of pObj is "widget" then
-      toolsMakeWidget the cKind of pObj, the cKey of pObj
-   else
-      toolsChoose the cKey of pObj, the cTool of pObj
+--
+-- A second press on the same tool soon after is a double-click: it also
+-- puts a new control in the middle of the card in front, made from the
+-- template the click set, and selects it (TL-4). It is told by the tool,
+-- not by the object pressed, as the mouse may have moved from the icon to
+-- the label. A widget's tool made one on the first press already.
+command toolsPress pObj, pDouble
+   local tTool, tKey, tAgain
+   put the cTool of pObj into tTool
+   put the cKey of pObj into tKey
+   put pDouble is true or (tKey is sPressKey and the milliseconds - sPressTime < 500) into tAgain
+   if tAgain then
+      -- A third press starts over.
+      put empty into sPressKey
+      if tTool is among the items of "button tool,field tool,scrollbar tool,graphic tool,image tool,player tool" then
+         toolsPlace word 1 of tTool, tKey
+      end if
+      exit toolsPress
    end if
+   if tTool is "widget" then
+      toolsMakeWidget the cKind of pObj, tKey
+   else
+      toolsChoose tKey, tTool
+   end if
+   put tKey into sPressKey
+   put the milliseconds into sPressTime
 end toolsPress
 
--- A click chooses the tool to draw with; a double-click on an object tool
--- also puts a new one in the middle of the card in front, made from the
--- template the click set, and selects it (TL-4).
-on mouseDoubleUp
-   local tTool
-   put the cTool of the target into tTool
-   if tTool is among the items of "button tool,field tool,scrollbar tool,graphic tool,image tool,player tool" then
-      toolsPlace word 1 of tTool, the cKey of the target
+on mouseDoubleDown
+   if the cKey of the target is not empty then
+      toolsPress the long id of the target, true
    else
-      pass mouseDoubleUp
+      pass mouseDoubleDown
    end if
-end mouseDoubleUp
+end mouseDoubleDown
 
 command toolsPlace pKind, pKey
    local tW, tH, tX, tY, tLeft, tTop
@@ -149,7 +165,12 @@ command toolsPlace pKind, pKey
          put 100 into tW
          put 100 into tH
    end switch
-   -- The palette is never the topStack (WIN-19): the card in front is.
+   -- The palette is never the topStack (WIN-19): the card in front is. With
+   -- only palettes open it would be one of them (WIN-40).
+   if the mode of the topStack is 4 then
+      answer "Open a stack to put the new control on." with "OK"
+      exit toolsPlace
+   end if
    set the defaultStack to the topStack
    put the width of this stack div 2 into tX
    put the height of this stack div 2 into tY
@@ -1090,7 +1111,7 @@ command toolsMakeWidget pKind, pKey
    end if
    -- The stack in front: never the palette (WIN-19), as for toolsPlace.
    put the short name of the topStack into tTarget
-   if tTarget is empty or tTarget is the short name of this stack then
+   if tTarget is empty or the mode of the topStack is 4 then
       answer "Open a stack to put the widget on." with "OK"
       exit toolsMakeWidget
    end if

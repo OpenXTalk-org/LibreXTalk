@@ -9121,7 +9121,28 @@ impl Interpreter {
         let item = menus::find_item(&items, choice)
             .ok_or_else(|| XtError::new(format!("The menu has no item \"{choice}\" to choose")))?
             .clone();
-        self.choose_item(button, &item)
+        // It acts on the stack the person works in, as an event does
+        // (WIN-40): opening a palette leaves that the default stack, and
+        // Paste then put things in it. A palette's own menu acts on it.
+        let own = self.world.stack_of(button);
+        let own = own.filter(|&s| self.world.mode_of(s) == "palette");
+        let stack = own.or(self.world.top_stack());
+        let (Some(stack), Some(before)) = (stack, self.world.current_stack) else {
+            return self.choose_item(button, &item);
+        };
+        if stack == before {
+            return self.choose_item(button, &item);
+        }
+        let (depth, shows) = (self.frames.len(), self.world.shows);
+        // Before the item is chosen: `doMenu` goes to the current card.
+        self.world.set_default(stack);
+        let chosen = self.choose_item(button, &item);
+        if chosen.is_ok() && self.frames.len() > depth {
+            self.frame_mut().default_before = Some((before, shows));
+        } else {
+            self.world.set_default(before);
+        }
+        chosen
     }
 
     /// Choose an item (MNU-8): record it in `the menuHistory` (and the
