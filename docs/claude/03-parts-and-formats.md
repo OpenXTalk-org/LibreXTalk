@@ -45,6 +45,7 @@ Script-defined kinds can't have synonyms yet.
 
 **Edges (PRT-20, 2026-12-20, observed in OXT-Beyond):** with showBorder, buttons and graphics stand out (topColor above and left), fields and groups are pushed in (the other way round), all of them flat in the borderColor without threeD; round and menu buttons have none.
   Our own choice: a button, field, or group nobody changed keeps the page's look, though its threeD is true, as existing stacks would all look different; its own topColor or bottomColor, a pattern for them, or (not a group) a borderWidth other than 2 turns the edges on.
+  PRT-21 (maintainer, 2026-12-20: match OXT): a button's or field's flat shadow is inside its rect, the control smaller by the shadowOffset, moved down and right when it is negative; a field's formattedWidth and formattedHeight include the shadow, a button's don't. An offset is at most the control's shorter side.
 
 **Graphic effects (built 2026-12-17, FX-1 to FX-5, observed in OXT-Beyond):** every control has `dropShadow`, `innerShadow`, `outerGlow`, `innerGlow`, and `colorOverlay`, each an array of settings (`graphic_effects.rs`).
 FX-1: the five are kept on controls; elsewhere such a name is an ordinary custom property.

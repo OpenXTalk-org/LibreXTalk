@@ -247,6 +247,12 @@ create button "Plain"
   assert.match(byName.Styled.style.boxShadow, /^4px 4px 0 /);
   assert.equal(byName.Flagged.style.boxShadow, "-3px -3px 0 #FF0000");
   assert.equal(byName.Plain.style.boxShadow, undefined);
+  // PRT-21: the shadow is inside the rect, and the control smaller.
+  const [wide, tall] = [byName.Plain.box.width, byName.Plain.box.height];
+  assert.deepEqual([byName.Styled.box.width, byName.Styled.box.height], [wide - 4, tall - 4]);
+  assert.deepEqual([byName.Styled.box.left, byName.Styled.box.top], [byName.Plain.box.left, byName.Plain.box.top]);
+  const { left, top, right } = byName.Flagged.source.part.props.rect.split(",").map(Number).reduce((o, n, i) => ({ ...o, [["left", "top", "right", "bottom"][i]]: n }), {});
+  assert.deepEqual([byName.Flagged.box.left, byName.Flagged.box.top, byName.Flagged.box.width], [left + 3, top + 3, right - left - 3]);
 });
 
 test("background parts come first, behind the card's", async () => {

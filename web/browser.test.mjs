@@ -1174,8 +1174,16 @@ end repeat
 set the threeD of field "Flat" to false
 set the shadow of field "Flat" to true
 set the focusPattern of field "F" to the id of image "P4"
+create field "Size"
+set the text of field "Size" to "Wide"
+put the formattedHeight of field "Size" into tPlain
+set the shadow of field "Size" to true
+put "taller by" && the formattedHeight of field "Size" - tPlain
+delete field "Size"
 put ready
 `);
+  // PRT-21: a field's formatted size has its shadow in it.
+  await waitForMessage(page, "taller by 4");
   await waitForMessage(page, "ready");
   await page.click('[aria-label="Close Message Box"]');
   const box = JSON.parse(await page.eval(`JSON.stringify(document.querySelector(".xt-top .xt-card").getBoundingClientRect())`));
@@ -1191,7 +1199,8 @@ put ready
   assert.deepEqual(await look(sides(1)), sunken, "the field");
   assert.deepEqual(await look(sides(2)), raised, "the graphic");
   assert.deepEqual(await look(sides(3)), sunken, "the group");
-  assert.deepEqual(await look(sides(4)), ["border", "border", "border", "border", "-", "shadow"], "the flat field");
+  assert.deepEqual(await look(sides(4)), ["border", "border", "shadow", "shadow", "-", "-"], "the flat field");
+  assert.deepEqual(await look([[254, 60], [240, 74]]), ["border", "border"], "the flat field, smaller by its shadow");
   // The focus ring is outside the field, while it has the focus.
   assert.deepEqual(await look([[69, 60], [111, 60]]), ["-", "-"]);
   await page.eval(`document.querySelector('.xt-top [data-name="F"]').focus()`);

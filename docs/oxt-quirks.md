@@ -83,4 +83,3 @@ Observed 2026-12-18.
 
 - **A resized image keeps its size when it is turned** (IMG-19, maintainer, 2026-12-19). In OXT-Beyond 9.7.1 `set the angle` of an image gives it its picture's own size, so one of 40 by 20 shown at 80 by 40 is 40 by 20 again at angle 0.
 - **Edges of controls nobody changed (PRT-20, 2026-12-20).** OXT bevels every new field, and colored buttons, as their threeD is true. libreXTalk's keep the page's own look until their topColor, bottomColor, their patterns, or their borderWidth are set.
-- **The flat shadow's place (PRT-18, seen 2026-12-20).** OXT draws a shadowed button or field smaller, so that its shadow fits inside its rect; libreXTalk draws the shadow outside the rect.

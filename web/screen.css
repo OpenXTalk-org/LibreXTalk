@@ -374,8 +374,9 @@ dialog .actions.stacked.default-last { flex-direction: column-reverse; }
 /* The brush, eraser, or spray itself, over a card it paints on (PNT-23). */
 .xt-tool-cursor:not(.xt-cursor) :is(.xt-painting, .xt-painting *) { cursor: var(--xt-tool-cursor) !important; }
 /* Patterned edges, shadows, and focus rings (PAT-6): a picture over the
-   control's border. One without a focusPattern keeps the browser's ring. */
-.xt-framed { border-image: var(--xt-frame); }
-.xt-framed.xt-autohilite:not(:disabled):active { border-image: var(--xt-frame-pressed, var(--xt-frame)); }
-.xt-framed[style*="--xt-frame-focus"]:focus { border-image: var(--xt-frame-focus); outline: none; }
+   control's border. One without a focusPattern keeps the browser's ring.
+   !important, as any `border` set elsewhere would take the picture away. */
+.xt-framed { border-image: var(--xt-frame) !important; }
+.xt-framed.xt-autohilite:not(:disabled):active { border-image: var(--xt-frame-pressed, var(--xt-frame)) !important; }
+.xt-framed[style*="--xt-frame-focus"]:focus { border-image: var(--xt-frame-focus) !important; outline: none; }
 .xt-edge-picture { position: absolute; pointer-events: none; }

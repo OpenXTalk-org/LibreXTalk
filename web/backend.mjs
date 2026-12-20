@@ -725,7 +725,7 @@ function applyEdges(d, part, c) {
       edges = kind === "field" || kind === "group" || d.pressed ? down : up;
       pressed = down;
     }
-  } else if (shown && (kind === "graphic" || sized || tiles.borderpattern)) {
+  } else if (shown && (kind === "graphic" || rectangle || sized || tiles.borderpattern)) {
     edges = pressed = Array(4).fill(side("bordercolor", "borderpattern"));
   }
   if (rectangle && !shown) d.style.borderColor = "transparent";
@@ -867,7 +867,9 @@ export function measurePart(container, part) {
     // The space a line wraps at hangs past the edge and is counted too, but
     // wrapped text never needs more than the field's own width.
     const most = s.whiteSpace === "pre" ? Infinity : el.offsetWidth;
-    return `${Math.min(Math.ceil(text + edges), most)},${el.offsetHeight}`;
+    // Its shadow is part of a field's rect (PRT-21).
+    const shadow = Math.abs(d.shadowOffset ?? 0);
+    return `${Math.min(Math.ceil(text + edges), most) + shadow},${el.offsetHeight + shadow}`;
   } finally {
     el.remove();
   }
@@ -4574,15 +4576,21 @@ export function findShortcut(view, key, typing = false) {
 /**
  * MetaCard's and OpenXTalk's flat shadow (PRT-18): a button or field whose
  * shadow is on (or whose style is shadow, which is the same) has a solid
- * copy of its rect behind it, shadowOffset pixels down and right (up and
- * left when negative), in its shadowColor (black unless set).
+ * copy behind it, shadowOffset pixels down and right (up and left when
+ * negative), in its shadowColor (black unless set). Both are inside its
+ * rect, so the control itself is that much smaller, as in OXT-Beyond
+ * (PRT-21, maintainer, 2026-12-20).
  */
 function dropShadow(d, props, c, style) {
   if (!isTrue(props.shadow) && style !== "shadow") return;
   const set = Number(props.shadowoffset);
-  const off = props.shadowoffset !== undefined && Number.isFinite(set) ? set : 4;
+  const { left, top, width, height } = d.box;
+  const most = Math.max(0, Math.min(width, height));
+  const off = Math.max(-most, Math.min(most, props.shadowoffset !== undefined && Number.isFinite(set) ? set : 4));
   if (off === 0) return;
   d.shadowOffset = off;
+  const before = Math.max(0, -off);
+  d.box = { left: left + before, top: top + before, width: width - Math.abs(off), height: height - Math.abs(off) };
   d.style.boxShadow = `${off}px ${off}px 0 ${c.shadowcolor || "#000000"}`;
 }
 
