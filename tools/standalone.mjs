@@ -31,6 +31,10 @@
 // (SHL-2) without asking whoever runs it. The IDE never starts with them:
 // the person turns them on, with File > Allow Shell Commands.
 //
+// The app carries only those of MetaCard's icons, patterns, and cursors that
+// the stack uses (PIC-2). --all-pictures carries them all, for a stack that
+// finds them in a way its file doesn't show, as with `do`.
+//
 // The stack is a libreXTalk stack file (.xtstack.html) or a script-only
 // stack (.livecodescript, .oxtscript); a binary OpenXTalk stack can be
 // opened in libreXTalk and saved as .xtstack.html first.
@@ -39,7 +43,8 @@ import { execFileSync } from "node:child_process";
 import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
-import { at, buildPage, idePage } from "./bundler.mjs";
+import { at, buildPage, idePage, PICTURES } from "./bundler.mjs";
+import { countPictures, usedPictures } from "../web/pictures.mjs";
 import { buildPage as dictionaryPage, readEntries } from "./dictionary.mjs";
 
 const args = process.argv.slice(2);
@@ -47,7 +52,8 @@ const ide = args.includes("--ide");
 const oneWindow = args.includes("--one-window");
 const native = ide || args.includes("--native");
 const allowShell = args.includes("--allow-shell");
-const flags = ["--ide", "--native", "--one-window", "--allow-shell"];
+const allPictures = args.includes("--all-pictures");
+const flags = ["--all-pictures", "--ide", "--native", "--one-window", "--allow-shell"];
 const [input, output] = ide ? [null, args.find((a) => !flags.includes(a))] : args.filter((a) => !flags.includes(a));
 if ((!input && !ide) || (oneWindow && !ide) || (allowShell && (!native || ide))) {
   console.error("Usage: node tools/standalone.mjs [--native [--allow-shell]] <stack.xtstack.html> [out]\n       node tools/standalone.mjs --ide [--one-window] [out]");
@@ -70,7 +76,11 @@ if (ide) {
   }
   name = basename(input);
   stem = name.replace(/(\.xtstack)?\.html$|\.(livecodescript|oxtscript)$/i, "");
-  html = await buildPage("web/player.html", { XT_STACK_NAME: name, XT_STACK_TEXT: text });
+  // PIC-2: only the icons, patterns, and cursors the stack uses.
+  const pack = await readFile(at(PICTURES), "utf8");
+  const pictures = allPictures ? pack : usedPictures(pack, text);
+  console.log(`It carries ${countPictures(pictures)} of MetaCard's ${countPictures(pack)} pictures.`);
+  html = await buildPage("web/player.html", { XT_STACK_NAME: name, XT_STACK_TEXT: text, XT_PICTURES: pictures });
   // SHL-2: the app runs shell commands for this stack's scripts, with no
   // asking; the mark must open the page, where a stack's text can't be.
   if (allowShell) html = "<!-- xt-allow-shell -->\n" + html;

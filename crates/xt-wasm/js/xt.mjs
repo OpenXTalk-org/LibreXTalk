@@ -126,6 +126,11 @@ export class XtEngine {
     return this.#call("xt_screen", undefined, Math.max(0, Math.round(width)), Math.max(0, Math.round(height)));
   }
 
+  /** Add a pack of icons, patterns, and cursors (PIC-1), given as its text. */
+  addPictures(pack) {
+    this.#check(this.#call("xt_pictures", pack), {});
+  }
+
   /**
    * A window action from the window manager, then run the messages it
    * sends: `{action: "focus"}`, `{action: "close"}`, or `{action: "move",

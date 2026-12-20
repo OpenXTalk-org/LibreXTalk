@@ -4,7 +4,7 @@ type: property
 layer: object model, backend
 status: built
 synonyms: backgroundPattern, fillPat
-rules: PAT-1, PAT-2, PAT-3, PAT-5
+rules: PAT-1, PAT-2, PAT-3, PAT-5, PIC-1, PIC-2
 compat: MetaCard, LiveCode, OpenXTalk
 platforms: all
 ---
@@ -28,7 +28,9 @@ The id of an image, looked for first in the object's stack and then in the other
 
 A pattern and its color take each other's place: setting one takes the other away. An empty one is inherited, as colors are, from the object's group, card, background, or stack; the nearest of the two set is drawn. A graphic is filled only with a pattern of its own, and a [`backGradient`](backGradient.property.md) is drawn instead of either.
 
-The numbers 1 to 104 are MetaCard's built-in patterns, unless the object's own stack has an image with that id: 1 is white, 12 black, 2 to 11 grays and dots, then hatches, waves, bricks (35), and checks (47), and from 65 patterns in color. OpenXTalk's others, up to 164, are kept but not drawn.
+The numbers 1 to 104 are MetaCard's patterns, unless the object's own stack has an image with that id: 1 is white, 12 black, 2 to 11 grays and dots, then hatches, waves, bricks (35), and checks (47), and from 65 patterns in color. OpenXTalk's others, up to 164, are kept but not drawn.
+
+MetaCard's pictures are in a pack beside the engine, and a standalone carries only those its stack uses (PIC-1, PIC-2). One that a script works out, as in `to tNumber`, makes it carry all of that kind.
 
 ## Examples
 

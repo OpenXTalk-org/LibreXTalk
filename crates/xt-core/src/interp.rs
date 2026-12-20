@@ -12,6 +12,7 @@ mod edit;
 mod paint;
 mod picture;
 
+use crate::pictures::PictureKind;
 use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
@@ -1309,6 +1310,8 @@ pub struct Interpreter {
     natives: HashMap<String, (String, NativeFn)>,
     /// Reads and writes picture files (IMG-1), when a program gives one.
     codec: Option<Box<dyn crate::paint::ImageCodec>>,
+    /// Icons, patterns, and cursors the host gave (PIC-1).
+    pictures: crate::pictures::Pictures,
     /// When each image's moving picture began to play (IMG-15), as far as
     /// the engine knows: when a script first asked or set how it plays.
     playing_since: HashMap<ObjId, Duration>,
@@ -1416,7 +1419,9 @@ pub struct Interpreter {
     /// While a `click at` or `drag` holds keys down: the frame depth of the
     /// script that clicked, and the keys held before (EVT-7).
     held_keys: Option<(usize, Modifiers)>,
-    /// `the cursor`, `the lockCursor`: remembered only (SET-3).
+    /// How far `the cursor`'s busy ball has turned, 0 to 7 (CUR-2).
+    busy_turn: i64,
+    /// `the cursor`, `the lockCursor` (CUR-1), and other settings.
     hints: HashMap<String, String>,
     /// The drag in progress (DRG-1).
     drag: Drag,
@@ -1551,6 +1556,7 @@ impl Interpreter {
             library,
             natives: HashMap::new(),
             codec: None,
+            pictures: Default::default(),
             playing_since: HashMap::new(),
             replayed: Default::default(),
             paint_preview: None,
@@ -1580,6 +1586,7 @@ impl Interpreter {
             warned_props: HashSet::new(),
             to_place: Vec::new(),
             lock_screen: false,
+            busy_turn: 0,
             files: Vec::new(),
             default_folder: None,
             call_wait: None,
@@ -1819,6 +1826,12 @@ impl Interpreter {
                     // now (PUB-2), before anything else runs or is drawn.
                     if self.tell_next()? {
                         continue;
+                    }
+                    // CUR-1: with no handler running, the cursor is what
+                    // the pointer is over again, unless it is locked.
+                    let locked = self.hints.get("lockcursor");
+                    if !locked.is_some_and(|v| v.eq_ignore_ascii_case("true")) {
+                        self.hints.remove("cursor");
                     }
                     // Events the host has for us (SCK-2) are due at once.
                     for event in host.poll_events() {
@@ -2674,6 +2687,10 @@ impl Interpreter {
                     }
                     self.hints.insert(name.clone(), ms.to_string());
                 } else if name == "cursor" || name == "lockcursor" {
+                    // CUR-2: each time, the ball turns a little.
+                    if name == "cursor" && value.text().trim().eq_ignore_ascii_case("busy") {
+                        self.busy_turn = (self.busy_turn + 1) % 8;
+                    }
                     self.hints
                         .insert(name.clone(), value.text().trim().to_string());
                 } else if name == "lockmessages"
@@ -10194,6 +10211,11 @@ impl Interpreter {
     /// then the card's, each in creation order (back to front). Each part is
     /// an array with its `ref`, its `kind`, its `props` (as `the properties
     /// of` gives them), and, for a group, its `parts`.
+    /// Add a pack of icons, patterns, and cursors (PIC-1).
+    pub fn add_pictures(&mut self, pack: &str) -> Result<(), XtError> {
+        self.pictures.add(pack)
+    }
+
     pub fn view(&self) -> Result<Value, XtError> {
         self.view_in(&Look::builtin(false))
     }
@@ -10236,6 +10258,12 @@ impl Interpreter {
             .filter(|g| self.world.get(*g).is_some())
         {
             view.set("menubar", self.menus_in(group, dark)?);
+        }
+        // CUR-1
+        for (hint, key) in [("cursor", "cursor"), ("defaultcursor", "defaultCursor")] {
+            if let Some(cursor) = self.hints.get(hint).and_then(|c| self.cursor_view(card, c)) {
+                view.set(key, cursor);
+            }
         }
         // The backdrop (BDR-1): a layer behind every window, hiding what is
         // behind the program, as "r,g,b". A pattern isn't drawn yet, so it
@@ -10580,6 +10608,39 @@ impl Interpreter {
         data_url(data.as_bytes())
     }
 
+    /// What a cursor (CUR-2) is drawn as: its name in small letters, for the
+    /// backend's own, or a picture with its hot spot: an image's of the
+    /// card's stack, MetaCard's, or an image's of another stack. `None` for
+    /// one there isn't.
+    fn cursor_view(&self, card: ObjId, cursor: &str) -> Option<Value> {
+        let name = cursor.trim().to_lowercase();
+        let names = [
+            "none", "watch", "arrow", "cross", "hand", "ibeam", "plus", "help",
+        ];
+        if names.contains(&name.as_str()) {
+            return Some(Value::from(name));
+        }
+        let number: i64 = match name.as_str() {
+            "busy" => 16 + self.busy_turn,
+            _ => name.parse().ok()?,
+        };
+        let stack = self.world.stack_of(card);
+        let own = self.world.find_by_id(ObjKind::Image, number, stack);
+        let own = own.filter(|_| name != "busy");
+        let (src, spot) = match (own, self.pictures.get(PictureKind::Cursor, number)) {
+            (None, Some(p)) => (data_url(&p.bytes)?, p.spot.clone()),
+            _ => {
+                let image = own.or_else(|| self.image_by_id(card, number))?;
+                let spot = self.world.get_prop(image, "hotspot").ok()?;
+                (self.image_src(image)?, spot)
+            }
+        };
+        let mut picture = Array::new();
+        picture.set("src", Value::from(src));
+        picture.set("hotSpot", Value::from(spot));
+        Some(Value::from(picture))
+    }
+
     /// The picture an object's color slot is filled with (PAT-3), and its
     /// width and height: the picture's own, however large its image is
     /// shown, as in OXT-Beyond (observed 2026-12-20).
@@ -10589,10 +10650,10 @@ impl Interpreter {
         // here, then MetaCard's by number, then the other stacks' images.
         let stack = self.world.stack_of(id);
         let own = self.world.find_by_id(ObjKind::Image, number, stack);
-        let built_in = crate::icons::built_in_pattern(number);
-        if let (None, Some(png)) = (own, built_in) {
-            let (w, h) = crate::turned::size_in_file(png)?;
-            return Some((data_url(png)?, w, h));
+        let pack = self.pictures.get(PictureKind::Pattern, number);
+        if let (None, Some(picture)) = (own, pack) {
+            let (w, h) = crate::turned::size_in_file(&picture.bytes)?;
+            return Some((data_url(&picture.bytes)?, w, h));
         }
         let image = own.or_else(|| self.image_by_id(id, number))?;
         let src = self.image_src(image)?;
@@ -10818,10 +10879,10 @@ impl Interpreter {
             ] {
                 let n = self.world.get_prop(id, prop)?;
                 let n = n.trim().parse::<i64>().ok().filter(|n| *n > 0);
-                // An image in a stack first, then a built-in icon (ICN-2).
+                // An image in a stack first, then a picture pack's (ICN-2).
                 let src = n.and_then(|n| match self.image_by_id(id, n) {
                     Some(image) => self.image_src(image),
-                    None => data_url(crate::icons::built_in(n)?),
+                    None => data_url(&self.pictures.get(PictureKind::Icon, n)?.bytes),
                 });
                 if let Some(src) = src {
                     icons.set(prop, Value::from(src));
@@ -13314,6 +13375,8 @@ const IDE_SETTINGS: &[(&str, &str, SettingCheck)] = &[
     ("selectionHandleColor", "0,0,0", SettingCheck::Color),
     ("showInvisibles", "false", SettingCheck::Boolean),
     ("backdrop", "none", SettingCheck::Backdrop),
+    // CUR-1: the cursor over a card, for the browse tool.
+    ("defaultCursor", "arrow", SettingCheck::Any),
     ("hideBackdrop", "false", SettingCheck::Boolean),
     // How the screen is drawn (SCN-2): remembered; the backend decides.
     ("screenGamma", "2.2", SettingCheck::Size),

@@ -701,8 +701,12 @@ impl Writer {
             out.data(&picture);
             out.u32(0); // No mask: the picture has its own.
         }
-        out.u16(1); // The hot spot, for a cursor.
-        out.u16(1);
+        // CUR-3: the hot spot, for a cursor.
+        let spot = props.text("hotspot");
+        let (x, y) = spot.split_once(',').unwrap_or(("1", "1"));
+        for n in [x, y] {
+            out.i16(n.parse().unwrap_or(1.0));
+        }
         if angle != 0 {
             out.u16(angle);
         }

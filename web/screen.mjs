@@ -13,7 +13,7 @@ import { BrowserHost } from "./host.mjs";
 import { KEPT_FOLDERS } from "./library.mjs";
 import { VFS_MOUNT } from "./native.mjs";
 import { canListFonts, detectFonts, listFonts, mayListFonts } from "./fonts.mjs";
-import { changeText, cssColor, describeWindows, findAccelButton, findShortcut, forgetScrolls, insertSnippet, isMenuMode, mouseButton, closeStackMenus, renderScreen, measurePart, snapshotPart, runInBrowserPart, popupMenu, undoText, renderMenubar, keyCode, keyMessage, keyUpMessages, QUIET_KEYS } from "./backend.mjs";
+import { changeText, cssColor, describeWindows, findAccelButton, findShortcut, forgetScrolls, insertSnippet, isMenuMode, mouseButton, closeStackMenus, renderScreen, showCursor, measurePart, snapshotPart, runInBrowserPart, popupMenu, undoText, renderMenubar, keyCode, keyMessage, keyUpMessages, QUIET_KEYS } from "./backend.mjs";
 import { NativeApp } from "./native.mjs";
 import { after } from "./timer.mjs";
 
@@ -241,8 +241,10 @@ export class Screen {
   }
 
   /** Start with the engine's WebAssembly bytes. */
-  async start(wasmBytes) {
+  async start(wasmBytes, pictures = "") {
     this.wasmBytes = wasmBytes;
+    // The icons, patterns, and cursors stacks ask for by number (PIC-1).
+    this.pictures = pictures;
     await this.newEngine();
     this.show();
   }
@@ -251,6 +253,8 @@ export class Screen {
   async newEngine() {
     const engine = await XtEngine.instantiate(this.wasmBytes);
     engine.onStop = (why) => this.onEngineStop(why);
+    // PIC-1
+    if (this.pictures) engine.addPictures(this.pictures);
     forgetScrolls();
     this.host = new BrowserHost(engine, this.ui, this.library);
     this.host.browserParts = runInBrowserPart;
@@ -358,7 +362,8 @@ export class Screen {
     // A stopped engine (WEB-1) leaves its last drawing as it was.
     if (!this.host || this.host.engine.stopped) return;
     try {
-      const full = this.host.view();
+      const { cursor, defaultCursor, ...full } = this.host.view();
+      for (const doc of this.#documents()) showCursor(doc, { cursor, defaultCursor });
       if (waiting && (full.lockScreen === true || full.lockScreen === "true")) return;
       this.menuView = full;
       this.#showSystemMenus();

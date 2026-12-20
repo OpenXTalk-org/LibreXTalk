@@ -89,6 +89,7 @@
 </main>
 <script type="module">
 import { StackLibrary } from "./library.mjs";
+import { usedPictures } from "./pictures.mjs";
 import { PageUi } from "./ui.mjs";
 import { Screen } from "./screen.mjs";
 
@@ -113,6 +114,9 @@ let menubarText = null;
 // The single-file build carries the small OpenXTalk SVG icon set as
 // XT_ICONS_OXT (SVI-3); the bigger sets are fetched beside the page.
 const ICONS_OXT = "icons/OpenXtalkSVGIcons.tsv";
+// MetaCard's icons, patterns, and cursors (PIC-1), carried as XT_PICTURES.
+const PICTURES = "pictures/metacard.tsv";
+let pictures = "";
 const $ = (id) => document.getElementById(id);
 
 // The Console: the page's notes, errors, warnings, and the engine stopping.
@@ -268,6 +272,8 @@ function standaloneFor(name) {
   const literal = (text) => JSON.stringify(text).replaceAll("<", "\\u003c");
   return XT_PLAYER_TEMPLATE.replace('"__XT_WASM__"', () => JSON.stringify(XT_WASM_BASE64))
     .replace('"__XT_STACK_NAME__"', () => literal(name))
+    // Only the pictures it uses (PIC-2).
+    .replace('"__XT_PICTURES__"', () => literal(usedPictures(pictures, library.open(name))))
     .replace('"__XT_STACK_TEXT__"', () => literal(library.open(name)));
 }
 // For browser tests.
@@ -523,6 +529,7 @@ $("fonts").addEventListener("click", async () => {
 });
 
 try {
+  const gettingPictures = loadStack(PICTURES, typeof XT_PICTURES === "string" ? XT_PICTURES : null);
   if (typeof XT_WASM_BASE64 === "string") {
     // The single-file build (tools/bundle.mjs) carries the engine inside the
     // page, so it works when opened straight from a file, with no server.
@@ -532,7 +539,8 @@ try {
     if (!response.ok) throw new Error(`${response.status} ${response.statusText}`);
     wasmBytes = await response.arrayBuffer();
   }
-  await screen.start(wasmBytes);
+  pictures = (await gettingPictures) ?? "";
+  await screen.start(wasmBytes, pictures);
   // In a native app, the real screens, where the stacks' windows go (STA-9);
   // not waited for, since the page needs nothing from it to start.
   if (screen.native) screen.findNativeWindow();

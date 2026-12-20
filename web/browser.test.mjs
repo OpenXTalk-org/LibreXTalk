@@ -1135,6 +1135,29 @@ put ready
   assert.deepEqual(seen, [...Array(5).fill("red blue red blue"), "0,0"]);
 });
 
+test("a script's cursor is shown until its handler ends", { skip }, async () => {
+  // CUR-1: over a field too, and without drawing the card again.
+  const page = await pageWith(`create field "F"
+set the rect of field "F" to 20,20,120,60
+create button "Busy"
+set the rect of button "Busy" to 20,80,120,110
+set the script of button "Busy" to "on mouseUp" & return & "set the cursor to watch" & return & "wait 700 milliseconds with messages" & return & "set the cursor to 24" & return & "wait 700 milliseconds with messages" & return & "end mouseUp"
+set the defaultCursor to plus
+put ready
+`);
+  await waitForMessage(page, "ready");
+  await page.click('[aria-label="Close Message Box"]');
+  const over = (what) => `getComputedStyle(document.querySelector(".xt-top ${what}")).cursor`;
+  assert.equal(await page.eval(over(".xt-card")), "cell");
+  const before = await page.eval(over("textarea"));
+  await page.eval(`void (document.querySelector(".xt-top .xt-card").dataset.kept = "yes")`);
+  await page.click('.xt-top button[aria-label="Busy"], .xt-top button.xt-button');
+  await page.waitFor(`${over("textarea")} === "wait"`, { what: "the watch over the field" });
+  await page.waitFor(`${over("textarea")}.startsWith("url(")`, { what: "MetaCard's cursor 24" });
+  await page.waitFor(`${over("textarea")} === ${JSON.stringify(before)}`, { what: "the field's own cursor again" });
+  assert.equal(await page.eval(`document.querySelector(".xt-top .xt-card").dataset.kept`), "yes");
+});
+
 test("blendLevels and inks mix with the card", { skip }, async () => {
   // PRT-19: over a yellow card, as pixels: half red, cyan multiplied, the
   // card turned to its opposite, and nothing.

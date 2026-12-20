@@ -346,6 +346,9 @@ part image plural images, imgs synonyms img
   -- The part that stretches when the image does, in the picture's own
   -- pixels (IMG-18): its corners keep their size. Empty: all of it.
   property centerRect default ""
+  -- The point of it that points, when it is a cursor (CUR-3), from 1,1 at
+  -- its top left. xHot and yHot are its two numbers.
+  property hotSpot default "1,1"
   -- PRT-16
   messages newImage, deleteImage, IDChanged
   -- PRT-18: no border, as in OXT.

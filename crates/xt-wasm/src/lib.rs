@@ -1235,6 +1235,13 @@ impl Engine {
         }
     }
 
+    pub fn add_pictures(&mut self, pack: &str) -> String {
+        match self.interp.add_pictures(pack) {
+            Ok(()) => self.answer("set", None),
+            Err(err) => self.error(&err),
+        }
+    }
+
     pub fn set_screen(&mut self, width: u32, height: u32) -> String {
         self.host.screen = (width, height);
         self.answer("set", None)
@@ -1618,6 +1625,12 @@ pub extern "C" fn xt_screen(width: u32, height: u32) -> i32 {
 #[no_mangle]
 pub extern "C" fn xt_host_info() -> i32 {
     call(|engine, text| engine.set_host_info(text))
+}
+
+/// A pack of icons, patterns, and cursors (PIC-1): the input is its text.
+#[no_mangle]
+pub extern "C" fn xt_pictures() -> i32 {
+    call(|engine, text| engine.add_pictures(text))
 }
 
 /// A window action: the input is `{"action", "ref", "rect"}`. Then `xt_run`.
