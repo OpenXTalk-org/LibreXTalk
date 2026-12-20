@@ -1485,6 +1485,52 @@ put the visible of field \"Handlers\" of stack \"Script Editor\" && the left of 
 }
 
 #[test]
+fn the_handler_list_shows_which_handlers_are_a_parts_own() {
+    // IDE-18 (maintainer, 2026-12-19)
+    let lines = "part Knob\non mouseUp\nend mouseUp\nfunction turned\nend turned\nend part\n-- between\non mouseUp\nend mouseUp";
+    let text = lines.replace('\n', "\" & return & \"");
+    let caret = |line: usize| {
+        format!(
+            "select line {line} of field \"Script\" of stack \"Script Editor\"
+send \"selectionChanged\" to field \"Script\" of stack \"Script Editor\"
+put \"at\" && the hilitedLine of field \"Handlers\" of stack \"Script Editor\"\n"
+        )
+    };
+    let out = run(&format!(
+        "{GO_BUTTON}
+edit the script of button \"Go\"
+put \"{text}\" into field \"Script\" of stack \"Script Editor\"
+send \"textChanged\" to field \"Script\" of stack \"Script Editor\"
+put field \"Handlers\" of stack \"Script Editor\"
+{}{}{}{}{}",
+        caret(1),
+        caret(3),
+        caret(5),
+        caret(7),
+        caret(9)
+    ));
+    let list = "part Knob\n   mouseUp\n   turned()\nmouseUp";
+    assert_eq!(out, [list, "at 1", "at 2", "at 3", "at ", "at 4"]);
+    // Above the first handler none is chosen, and nothing warns of it.
+    let host = run_full(&format!(
+        "{GO_BUTTON}
+edit the script of button \"Go\"
+put \"-- top\" & return & \"on x\" & return & \"end x\" into field \"Script\" of stack \"Script Editor\"
+send \"textChanged\" to field \"Script\" of stack \"Script Editor\"
+{}",
+        caret(1)
+    ));
+    assert_eq!((host.out, host.warnings), (vec!["at ".to_string()], vec![]));
+    // Other scripts can't call a part's handlers, so they aren't offered.
+    let out = run(
+        "set the script of this card to \"part Knob\" & return & \"on inner\" & return & \"end inner\" & return & \"end part\" & return & \"on outer\" & return & \"end outer\"
+create button \"B\"
+put xtCallableHandlers(the long id of button \"B\")",
+    );
+    assert_eq!(out, ["on outer\n"]);
+}
+
+#[test]
 fn each_script_can_have_a_window_and_switching_keeps_the_edits() {
     // IDE-10
     let out = run(&format!(

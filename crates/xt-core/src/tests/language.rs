@@ -523,6 +523,26 @@ fn exit_repeat_outside_a_loop_is_a_syntax_error() {
 // ----- chunk expressions -----------------------------------------------------
 
 #[test]
+fn a_parts_handlers_are_a_scope_of_their_own() {
+    // HND-20 (maintainer, 2026-12-19): the script and each part it defines
+    // may have a handler of the same name; two in one part warn.
+    let one = "on mouseUp\n  put \"script\"\nend mouseUp\n";
+    let part = |name: &str, handlers: &str| format!("part {name}\n{handlers}end part\n");
+    let own = |what: &str| format!("on mouseUp\n  put \"{what}\"\nend mouseUp\n");
+    let (a, b) = (part("Knob", &own("knob")), part("Dial", &own("dial")));
+    let use_them = "create knob \"K\"\ncreate dial \"D\"\nsend \"mouseUp\" to knob \"K\"\nsend \"mouseUp\" to dial \"D\"\nmouseUp";
+    let host = run_full(&format!("{one}{a}{b}{use_them}"));
+    assert_eq!(host.out, ["knob", "dial", "script"]);
+    assert!(host.warnings.is_empty(), "{:?}", host.warnings);
+    let twice = part("Knob", &(own("first") + &own("second")));
+    let host = run_full(&format!("{one}{twice}"));
+    assert_eq!(
+        host.warnings,
+        ["mouseUp|8|There is more than one command handler named mouseUp in the part Knob; only the first, on line 5, is used"]
+    );
+}
+
+#[test]
 fn two_handlers_with_the_same_name_warn_the_host() {
     // HND-20: case doesn't matter, and the first one is used, as in OXT.
     let host = run_full("on greet\n  put 1\nend greet\non GREET\n  put 2\nend GREET\ngreet");

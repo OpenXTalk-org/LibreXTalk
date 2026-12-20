@@ -981,14 +981,20 @@ end xtEditorMayClose
 
 -- ----- the list of handlers (IDE-11) ------------------------------------------
 -- The field "Handlers" beside the script has a line for each handler, in
--- the script's order; its cLines has the line each starts on.
+-- the script's order; its cLines has the line each starts on. A part's
+-- definition (PRT-1) has a line too, with its handlers indented under it:
+-- they are its own, so a mouseUp there isn't the script's (IDE-18). Its
+-- cPartEnds has, for those lines, the line the part ends on.
 
 on xtListHandlers pEd
   if pEd is empty then put xtEditor() into pEd
   put empty into tNames
   put empty into tLines
+  put empty into tEnds
   if the visible of field "Handlers" of stack pEd then
     put 0 into n
+    -- How many lines of the list belong to the part being read.
+    put 0 into tInPart
     repeat for each line tLine in field "Script" of stack pEd
       add 1 to n
       put the number of words of tLine into tWords
@@ -999,15 +1005,35 @@ on xtListHandlers pEd
         put word 2 of tLine into tWord
         put word 3 of tLine into tName
       end if
+      if tWord is "part" and tInPart is 0 then
+        put "part" && tName & return after tNames
+        put n & return after tLines
+        put 1 into tInPart
+        next repeat
+      end if
+      if tWord is "end" and tName is "part" and tInPart > 0 then
+        repeat tInPart
+          put n & return after tEnds
+        end repeat
+        put 0 into tInPart
+        next repeat
+      end if
       if tName is empty or tWord is not among the items of "on,command,function,getProp,setProp,before,after" then next repeat
       put offset("(", tName) into p
       if p > 1 then put char 1 to p - 1 of tName into tName
       if tWord is "function" then put "()" after tName
+      if tInPart > 0 then
+        add 1 to tInPart
+        put "   " before tName
+      else
+        put return after tEnds
+      end if
       put tName & return after tNames
       put n & return after tLines
     end repeat
   end if
   if tNames is not empty then delete the last char of tNames
+  set the cPartEnds of field "Handlers" of stack pEd to tEnds
   if tLines is not the cLines of field "Handlers" of stack pEd or field "Handlers" of stack pEd is not tNames then
     lock messages
     put tNames into field "Handlers" of stack pEd
@@ -1017,7 +1043,8 @@ on xtListHandlers pEd
   xtMarkHandler pEd
 end xtListHandlers
 
--- Choose the handler the caret is in; none above the first.
+-- Choose the handler the caret is in; none above the first, or between a
+-- part's end and the next handler.
 on xtMarkHandler pEd
   if pEd is empty then put xtEditor() into pEd
   -- Empty when the selection is elsewhere.
@@ -1029,7 +1056,10 @@ on xtMarkHandler pEd
       if tStart > word 2 of tAt then exit repeat
       add 1 to n
     end repeat
-    if n > 0 then put n into tChosen
+    if n > 0 then
+      put line n of the cPartEnds of field "Handlers" of stack pEd into tEnd
+      if tEnd is empty or word 2 of tAt <= tEnd then put n into tChosen
+    end if
   end if
   if the hilitedLine of field "Handlers" of stack pEd is not tChosen then
     lock messages
@@ -1950,7 +1980,8 @@ on xtEditorCompletes pEd
 end xtEditorCompletes
 
 -- The first lines of the handlers in the scripts of what owns an object,
--- its stack's mainstack, and the stacks in use.
+-- its stack's mainstack, and the stacks in use. The handlers of a part
+-- defined there are for its instances only (IDE-18).
 function xtCallableHandlers pObj
   put empty into tScripts
   put pObj into tAt
@@ -1966,9 +1997,12 @@ function xtCallableHandlers pObj
     if there is a stack tStack then put return & the script of stack tStack after tScripts
   end repeat
   put empty into tHandlers
+  put false into tInPart
   repeat for each line tLine in tScripts
     if the number of words of tLine < 2 then next repeat
-    if word 1 of tLine is among the items of "on,command,function" then put word 1 to 2 of tLine & return after tHandlers
+    if word 1 of tLine is "part" then put true into tInPart
+    if word 1 to 2 of tLine is "end part" then put false into tInPart
+    if not tInPart and word 1 of tLine is among the items of "on,command,function" then put word 1 to 2 of tLine & return after tHandlers
   end repeat
   return tHandlers
 end xtCallableHandlers
