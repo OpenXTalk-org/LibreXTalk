@@ -9,3 +9,4 @@ license.workspace = true
 [dev-dependencies]
 xt-compress = { path = "../xt-compress" }
 xt-image = { path = "../xt-image" }
+xt-outline = { path = "../xt-outline" }

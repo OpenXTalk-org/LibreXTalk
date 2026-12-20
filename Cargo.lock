@@ -173,6 +173,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3244542535d5de959d90ec55d1b5ff0fd2bb7b1310223907d5f11932847f7b59"
 
 [[package]]
+name = "ttf-parser"
+version = "0.25.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d2df906b07856748fa3f6e0ad0cbaa047052d4a7dd609e231c4f72cee8c36f31"
+
+[[package]]
 name = "unicode-segmentation"
 version = "1.13.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -219,6 +225,7 @@ dependencies = [
  "xt-compress",
  "xt-core",
  "xt-image",
+ "xt-outline",
  "xt-stackfile",
 ]
 
@@ -236,6 +243,7 @@ version = "26.0.0-beta.2"
 dependencies = [
  "xt-compress",
  "xt-image",
+ "xt-outline",
 ]
 
 [[package]]
@@ -257,6 +265,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "xt-outline"
+version = "26.0.0-beta.2"
+dependencies = [
+ "ttf-parser",
+ "xt-core",
+]
+
+[[package]]
 name = "xt-stackfile"
 version = "26.0.0-beta.2"
 dependencies = [
@@ -272,6 +288,7 @@ dependencies = [
  "xt-compress",
  "xt-core",
  "xt-image",
+ "xt-outline",
  "xt-stackfile",
 ]
 

@@ -15,3 +15,4 @@ xt-core = { path = "../xt-core" }
 xt-stackfile = { path = "../xt-stackfile" }
 xt-compress = { path = "../xt-compress" }
 xt-image = { path = "../xt-image" }
+xt-outline = { path = "../xt-outline" }

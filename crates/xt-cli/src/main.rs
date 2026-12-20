@@ -813,6 +813,7 @@ fn run_file(path: &str, allow_shell: bool, warnings: bool, max_level: u8) {
     // Native standard-library modules (LIB-6).
     xt_compress::register(&mut interp);
     xt_image::register(&mut interp);
+    xt_outline::register(&mut interp);
     let mut host = StdoutHost {
         allow_shell,
         max_level,
@@ -919,6 +920,7 @@ fn repl(max_level: u8) {
     // Native standard-library modules (LIB-6).
     xt_compress::register(&mut interp);
     xt_image::register(&mut interp);
+    xt_outline::register(&mut interp);
     // At the prompt you are the one typing, so shell commands are allowed.
     let mut host = StdoutHost {
         allow_shell: true,

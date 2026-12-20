@@ -266,3 +266,10 @@ Not yet: compression, `put` into a byte of wide text, putting a file's bytes int
   These need fields to hold style runs (fonts, sizes, styles, colors, links), which they do not yet; the `.xtstack.html` form already plans to store field text as HTML paragraphs and spans (5.17).
 
 **Suggested order:** (1) JSON with `the JSON of`; (2) `the properties of <part>`, so objects can be written as JSON; (3) the binary data value with base64; (4) compression and zip (revZip) in their own crate; (5) revXML and the XML form of objects; (6) the styled-text forms, after styled field text.
+
+**Text to outlines (OUT-1 to OUT-4, maintainer, 2026-12-20):** the crate `xt-outline` (with `ttf-parser`, MIT OR Apache-2.0) reads a font file's letters, and `textOutlines(text, font, size)` in `stdlib/outlines.xt` gives them as one SVG path; a program may leave the crate out.
+  OUT-1: pixels from the first line's top left corner, the font's ascent above the baseline, its own line height, a thousandth of a pixel exact.
+  OUT-2: kerning comes from the GPOS table's `kern` feature, or the older `kern` table when there is none.
+  OUT-3: the font is given as a path or as bytes, since a web page can't read most installed fonts.
+  OUT-4: a web font, or a file that isn't a font, is an error that says so.
+  Not yet: shaping for Arabic, Indic scripts, and ligatures (`rustybuzz`, as an option); WOFF files; a command that turns a field's or button's text into a graphic in its place; finding installed fonts.

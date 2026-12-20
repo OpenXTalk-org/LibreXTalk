@@ -510,6 +510,7 @@ impl Default for Engine {
         // Native standard-library modules (LIB-6).
         xt_compress::register(&mut interp);
         xt_image::register(&mut interp);
+        xt_outline::register(&mut interp);
         Engine {
             interp,
             host: WebHost::default(),
