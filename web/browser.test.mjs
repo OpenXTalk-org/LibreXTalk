@@ -4419,6 +4419,42 @@ put ready
   assert.equal(await page.eval(inPalette), before, "nothing new in the palette");
 });
 
+test("an image turned by its angle is drawn turned, and clear beside its picture", { skip }, async () => {
+  // IMG-19: 80 by 40, its left half painted, turned a quarter counter-
+  // clockwise: its left end is at the bottom. A press on the clear part
+  // goes to the button under it (IMG-4).
+  const page = await pageWith(`create button "Under"
+set the rect of button "Under" to 20,20,260,200
+set the script of button "Under" to "on mouseUp" & return & "put under" & return & "end mouseUp"
+create image "A"
+set the rect of image "A" to 0,0,40,20
+put empty into tAlpha
+repeat 20
+  repeat with x = 1 to 40
+    if x <= 20 then put numToByte(255) after tAlpha else put numToByte(0) after tAlpha
+  end repeat
+end repeat
+set the alphaData of image "A" to tAlpha
+set the rect of image "A" to 50,50,130,90
+set the script of image "A" to "on mouseUp" & return & "put picture" & return & "end mouseUp"
+set the angle of image "A" to 90
+put ready`);
+  await waitForMessage(page, "ready");
+  const shown = `(() => { const c = document.querySelector(".xt-top .xt-card").getBoundingClientRect(); const r = document.querySelector(".xt-top img.xt-image").getBoundingClientRect(); return [r.x - c.x, r.y - c.y, r.width, r.height].map(Math.round).join(); })()`;
+  await page.waitFor(`${shown} === "70,30,40,80"`, { what: "the turned image's place" });
+  await page.waitFor(`document.querySelector(".xt-top img.xt-image").complete`, { what: "the picture" });
+  const card = JSON.parse(await page.eval(`JSON.stringify(document.querySelector(".xt-top .xt-card").getBoundingClientRect())`));
+  const click = async (x, y) => {
+    for (const type of ["mouseMoved", "mousePressed", "mouseReleased"]) {
+      await page.send("Input.dispatchMouseEvent", { type, x: card.x + x, y: card.y + y, button: type === "mouseMoved" ? "none" : "left", buttons: type === "mousePressed" ? 1 : 0, clickCount: 1 });
+    }
+  };
+  await click(90, 95);
+  await waitForMessage(page, "picture");
+  await click(90, 45);
+  await waitForMessage(page, "under");
+});
+
 test("painting where there is no image makes one that fits the paint", { skip }, async () => {
   // PNT-17: nothing is made while the mouse is down; the release makes an
   // image around the stroke; the next stroke there paints in it, and one

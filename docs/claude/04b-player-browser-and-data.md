@@ -186,6 +186,10 @@ The Tour's Painting card does the same by script: its oval is painted again from
   Not yet: animated PNG and WebP, GIFs shown by `filename`, `constantMask`.
   IMG-16 (2026-12-19): `the resizeQuality` of an image is normal (nearest), good (bilinear), or best (bicubic), from OpenXTalk's Dictionary; `Pixels::scaled` makes the pixels, and the page draws an explicit `normal` with hard edges. An image no script has set reads as `normal` but is drawn smoothly, as before.
   IMG-18 (2026-12-19): `the centerRect` of an image, from OpenXTalk's Dictionary; the page draws it as a CSS border picture (`stretchCenter`). `the imageData` doesn't follow it yet.
+  IMG-19 (2026-12-19): `the angle` of an image shows it turned, counterclockwise, about its middle (`turned.rs`; observed in OXT-Beyond: the rect grows to fit, `lockLoc` keeps it, 400 reads 40).
+  The picture is never changed: the image keeps its size unturned in `xtUnturned`, and the page turns it with CSS, so a GIF goes on playing.
+  Decided (maintainer): at 0 it has the size the person gave it, where OXT goes back to the picture's own.
+  What changes its pixels keeps what is shown and makes the angle 0. An OXT stack's image angle is read and written.
   IMG-17: `the paintCompression` of an image is its picture's format; `dontDither` is kept and does nothing. The global `the paintCompression` isn't built: painted pictures are PNG.
   What OXT-Beyond does when an image's colors are set has not been observed; its dictionary doesn't say.
   Not yet: masks and metadata.

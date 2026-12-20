@@ -25,6 +25,11 @@ function xtExportedImage pImage, pFormat, pPalette, pColors
   end if
   -- A drawing (DRW-5) is no picture file.
   if tPicture is not empty and xtPictureInfo(tPicture) is empty then return xtDrawnImage(pImage, pFormat, pPalette, pColors) for value
+  -- One shown turned is exported as it shows (IMG-19).
+  if tPicture is not empty and the angle of pImage is not 0 then
+    if the text of pImage is empty then return xtDrawnImage(pImage, pFormat, pPalette, pColors) for value
+    return xtPictureAs(xtShownPicture(pImage), the width of pImage, the height of pImage, pFormat, the JPEGQuality, pPalette, pColors) for value
+  end if
   return xtPictureAs(tPicture, the width of pImage, the height of pImage, pFormat, the JPEGQuality, pPalette, pColors, the resizeQuality of pImage, the currentFrame of pImage) for value
 end xtExportedImage
 

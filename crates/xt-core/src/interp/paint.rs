@@ -4,12 +4,14 @@
 //! where it meets the objects: which image is painted, its settings, the
 //! picture kept as a file, and undo.
 
-use super::edit::Step;
+use super::edit::{Picture, Step};
 use super::*;
 use crate::paint::{ImageCodec, Pixels, Playing, Settings, Tool};
 
 /// The most pixels `crop` and `rotate` make an image of: a slip in a script
 /// shouldn't ask for all the computer's memory.
+/// What undo keeps of an image (`Picture`), in its order.
+const PICTURE: [&str; 4] = ["text", "svgxml", "angle", "xtunturned"];
 const MOST_PIXELS: f64 = 64_000_000.0;
 
 impl Interpreter {
@@ -292,7 +294,7 @@ impl Interpreter {
         let [l, t, r, b] = self.rect_of(s.image)?;
         let same = self.paint_tool().is_some_and(Tool::chooses)
             && ((r - l) as usize, (b - t) as usize) == (s.base.width, s.base.height)
-            && bytes(&self.picture_of(s.image).0) == bytes(&s.picture);
+            && bytes(&self.picture_of(s.image)[0]) == bytes(&s.picture);
         same.then_some(s)
     }
 
@@ -400,7 +402,7 @@ impl Interpreter {
         }
         self.selected_paint = Some(PaintSelection {
             image,
-            picture: self.picture_of(image).0,
+            picture: self.picture_of(image)[0].clone(),
             base,
             piece,
             at: (x1 as i64, y1 as i64),
@@ -425,7 +427,7 @@ impl Interpreter {
             let before = self.picture_of(s.image);
             self.store_pixels(s.image, &s.with_piece_at(s.at));
             let after = self.picture_of(s.image);
-            s.picture = after.0.clone();
+            s.picture = after[0].clone();
             self.record(Step::Painted(s.image, before, after));
         }
         self.selected_paint = Some(s);
@@ -589,7 +591,11 @@ impl Interpreter {
         // A moving picture's pixels are those of the frame it is at.
         let at = self.playing(image).map_or(0, |p| p.from);
         let picture = codec.frame(&bytes, at).map_err(XtError::new)?;
-        Ok(picture.scaled(w, h, &self.resize_quality(image)))
+        let quality = self.resize_quality(image);
+        Ok(match self.world.turn_of(image) {
+            Some(turn) if w > 0 && h > 0 => turn.show(&picture, (w, h), &quality),
+            _ => picture.scaled(w, h, &quality),
+        })
     }
 
     /// `crop` (IMG-9) and a handle dragged with Option (EDM-14): give an
@@ -690,28 +696,23 @@ impl Interpreter {
         if let Some(obj) = self.world.get_mut(image) {
             obj.props.insert("text".to_string(), Value::from(png));
             obj.props.remove("svgxml");
+            // The pixels are those shown, so they are turned already.
+            obj.forget_turn();
         }
     }
 
-    /// The image's picture file and SVG, for undo.
-    pub(super) fn picture_of(&self, image: ObjId) -> (Option<Value>, Option<Value>) {
+    /// The image's picture file, SVG, and angle, for undo.
+    pub(super) fn picture_of(&self, image: ObjId) -> Picture {
         let props = self.world.get(image).map(|o| &o.props);
-        (
-            props.and_then(|p| p.get("text").cloned()),
-            props.and_then(|p| p.get("svgxml").cloned()),
-        )
+        PICTURE.map(|key| props.and_then(|p| p.get(key).cloned()))
     }
 
-    pub(super) fn set_picture(
-        &mut self,
-        image: ObjId,
-        (text, svg): &(Option<Value>, Option<Value>),
-    ) {
+    pub(super) fn set_picture(&mut self, image: ObjId, picture: &Picture) {
         if let Some(obj) = self.world.get_mut(image) {
-            for (key, value) in [("text", text), ("svgxml", svg)] {
+            for (key, value) in PICTURE.iter().zip(picture) {
                 match value {
                     Some(v) => obj.props.insert(key.to_string(), v.clone()),
-                    None => obj.props.remove(key),
+                    None => obj.props.remove(*key),
                 };
             }
         }
@@ -754,7 +755,7 @@ impl Interpreter {
     /// The `paintCompression` of an image (IMG-17): its picture's format,
     /// and `rle` for an empty one, as OpenXTalk says.
     pub(super) fn paint_compression(&self, image: ObjId) -> &'static str {
-        let (text, svg) = self.picture_of(image);
+        let [text, svg, ..] = self.picture_of(image);
         let full = |v: Option<Value>| v.filter(|v| !v.bytes().is_empty());
         let Some(text) = full(text) else {
             return if full(svg).is_some() { "svg" } else { "rle" };
@@ -899,7 +900,7 @@ impl Interpreter {
     /// `the colors` of an image (IMG-14): its picture's table of colors, one
     /// a line; empty for a photo, which has none.
     pub(super) fn image_colors(&self, image: ObjId) -> String {
-        let (text, _) = self.picture_of(image);
+        let [text, ..] = self.picture_of(image);
         let colors = text
             .zip(self.codec.as_ref())
             .and_then(|(text, codec)| codec.colors(&text.bytes()));
@@ -919,14 +920,15 @@ impl Interpreter {
             colors.push(color.map(|c| [part(c.r), part(c.g), part(c.b)]));
         }
         let before = self.picture_of(image);
-        let file = before.0.as_ref().zip(self.codec.as_ref());
+        let file = before[0].as_ref().zip(self.codec.as_ref());
         let file = file.and_then(|(text, codec)| codec.with_colors(&text.bytes(), &colors));
         let Some(file) = file else {
             return Err(XtError::new(
                 "This image's picture has no table of colors to change: a GIF has one, and a PNG of 256 colors or fewer. Export it as PNG with optimized palette to make one",
             ));
         };
-        self.set_picture(image, &(Some(Value::from(file)), None));
+        let [_, _, angle, unturned] = before.clone();
+        self.set_picture(image, &[Some(Value::from(file)), None, angle, unturned]);
         // While the person edits the stack, as with a swatch list, undo
         // takes it back; a script that cycles colors leaves undo alone.
         let stack = self.world.stack_of(image);
@@ -950,7 +952,7 @@ impl Interpreter {
     ) -> Result<(), XtError> {
         let mut p = self.image_pixels(image)?;
         let data = value.bytes();
-        let (text, _) = self.picture_of(image);
+        let [text, ..] = self.picture_of(image);
         let is_new = text.is_none_or(|t| t.bytes().is_empty());
         match name {
             "imagedata" => {

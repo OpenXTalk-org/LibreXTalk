@@ -325,6 +325,10 @@ part image plural images, imgs synonyms img
   -- How it is drawn at another size (IMG-16): normal, good, or best. Until
   -- a script sets it, it reads as normal, and the page draws it smoothly.
   property resizeQuality default ""
+  -- How many degrees its picture is shown turned, counterclockwise, and
+  -- how large it was before (IMG-19).
+  property angle default 0 type number
+  property xtUnturned default ""
   -- The format of its picture (IMG-17); the engine answers.
   property paintCompression default "rle"
   -- Only for screens of 256 colors, so it is kept and does nothing.

@@ -1996,8 +1996,12 @@ fn read_control(r: &mut Reader, cx: &mut Cx) -> Result<(PartNode, bool), XtError
                 read_image_data(r, &c, &mut node, cx)?;
             }
             r.take(4)?; // xHot, yHot
-            if bit(f, 26) && r.u16()? != 0 {
-                cx.notes.push("Image rotation (angle) isn't kept yet".to_string());
+            // IMG-19: the engine works out its size unturned.
+            if bit(f, 26) {
+                let angle = r.u16()?;
+                if angle != 0 {
+                    set(&mut node, "angle", angle.to_string());
+                }
             }
             read_props(r, &mut node, cx)?;
             Ok((node, false))

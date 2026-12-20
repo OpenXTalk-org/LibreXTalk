@@ -120,6 +120,32 @@ function cardColors(card, stack) {
 }
 
 /**
+ * An image shown turned (IMG-19): laid out at the size its picture has
+ * unturned, about the middle of its rect, and turned there by CSS, so an
+ * animated GIF goes on playing. `turn` is the engine's: the angle,
+ * counterclockwise, that size, and the box it was turned in, which a rect
+ * of another size stretches. What is outside the box is cut off.
+ */
+function turnImage(d, turn, r, originLeft, originTop) {
+  const [angle, width, height, roomWidth, roomHeight] = String(turn).split(",").map(Number);
+  if (![angle, width, height, roomWidth, roomHeight].every(Number.isFinite) || !r.width || !r.height) return;
+  const [sx, sy] = [r.width / roomWidth, r.height / roomHeight];
+  const [sin, cos] = [Math.sin((angle * Math.PI) / 180), Math.cos((angle * Math.PI) / 180)];
+  d.box = { left: r.left - originLeft + (r.width - width) / 2, top: r.top - originTop + (r.height - height) / 2, width, height };
+  d.style.transform = `scale(${sx}, ${sy}) rotate(${-angle}deg)`;
+  if (d.draw) Object.assign(d.draw, { width, height });
+  d.turned = { sin, cos, sx, sy, across: (Math.abs(width * cos) + Math.abs(height * sin)) * sx };
+  const tall = Math.abs(width * sin) + Math.abs(height * cos);
+  if (d.turned.across / sx <= roomWidth + 1 && tall <= roomHeight + 1) return;
+  // The box's corners, turned back into the picture's own place.
+  const [x, y] = [roomWidth / 2, roomHeight / 2];
+  const corners = [[-x, -y], [x, -y], [x, y], [-x, y]].map(
+    ([cx, cy]) => `${cx * cos - cy * sin + width / 2}px ${cx * sin + cy * cos + height / 2}px`,
+  );
+  d.style.clipPath = `polygon(${corners.join(", ")})`;
+}
+
+/**
  * A field's scrollbars (SCL-1). One that is neither true nor false shows when
  * the text needs it. Without one, the wheel still scrolls the text.
  */
@@ -337,6 +363,7 @@ function describePart(part, originLeft, originTop) {
       if (src && props.centerrect) d.center = String(props.centerrect).split(",").map(Number);
       // Its SVG is wanted as pixels of this size (DRW-4).
       if (isTrue(part.draw) && r.width > 0 && r.height > 0) d.draw = { src, width: r.width, height: r.height };
+      if (src && part.turn) turnImage(d, part.turn, r, originLeft, originTop);
       break;
     }
     case "graphic": {
@@ -5172,6 +5199,7 @@ function build(doc, d, events) {
       // the press, so `the mouse` went up while a script followed a drag.
       el.draggable = false;
       if (d.center) stretchCenter(el, d.center);
+      if (d.turned) turnedImages.set(el, d.turned);
       if (d.draw && events.pixels) drawPixels(doc, d.ref, d.draw, events);
       el.addEventListener("click", () => events.send(d.ref, "mouseUp"));
       seeThroughImages(doc, el);
@@ -5232,6 +5260,8 @@ function stretchCenter(img, [left, top, right, bottom]) {
 
 /** Each picture's alpha at its drawn size: { key, width, height, alpha }. */
 const alphas = new WeakMap();
+/** How an image's picture is turned (IMG-19), for those that are. */
+const turnedImages = new WeakMap();
 /** For each page: where the mouse was last, and the check to run again. */
 const seeingThrough = new WeakMap();
 
@@ -5260,9 +5290,20 @@ function clearAt(img, x, y) {
   }
   if (!cached.alpha) return false;
   // The page's zoom: client pixels to the picture's.
-  const px = Math.floor(((x - r.left) * w) / r.width);
-  const py = Math.floor(((y - r.top) * h) / r.height);
-  if (px < 0 || py < 0 || px >= w || py >= h) return false;
+  let px = Math.floor(((x - r.left) * w) / r.width);
+  let py = Math.floor(((y - r.top) * h) / r.height);
+  const turned = turnedImages.get(img);
+  if (turned) {
+    // From the middle, stretched and turned back (IMG-19).
+    const { sin, cos, sx, sy, across } = turned;
+    const zoom = r.width / across;
+    const dx = (x - r.left - r.width / 2) / zoom / sx;
+    const dy = (y - r.top - r.height / 2) / zoom / sy;
+    px = Math.floor(dx * cos - dy * sin + w / 2);
+    py = Math.floor(dx * sin + dy * cos + h / 2);
+  }
+  // Beside a turned picture is empty; beside another is not in the image.
+  if (px < 0 || py < 0 || px >= w || py >= h) return Boolean(turned);
   return cached.alpha[(py * w + px) * 4 + 3] === 0;
 }
 

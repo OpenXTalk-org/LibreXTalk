@@ -80,3 +80,5 @@ Observed 2026-12-18.
 - **`create folder` makes the folders above it** (URL-5), like `mkdir -p`; OXT's fails when one is missing.
 
 - **`files()` of a missing folder sets the result.** OXT leaves `the result` as it was, so a script reads an older command's result.
+
+- **A resized image keeps its size when it is turned** (IMG-19, maintainer, 2026-12-19). In OXT-Beyond 9.7.1 `set the angle` of an image gives it its picture's own size, so one of 40 by 20 shown at 80 by 40 is 40 by 20 again at angle 0.

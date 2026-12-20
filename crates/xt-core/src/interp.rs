@@ -5936,6 +5936,18 @@ impl Interpreter {
                     self.push(String::new());
                     return Ok(());
                 }
+                // For `export` of a turned image (IMG-19): what it shows.
+                if wants_value
+                    && name.eq_ignore_ascii_case("xtShownPicture")
+                    && self.frames.last().is_some_and(|f| f.handler.trusted)
+                {
+                    let image = args.first().map(|v| v.text().to_string());
+                    let image = self.world.lookup_ref(&image.unwrap_or_default())?;
+                    let pixels = self.image_pixels(image)?;
+                    let png = self.codec.as_ref().map(|c| c.encode_png(&pixels));
+                    self.push(Value::from(png.unwrap_or_default()));
+                    return Ok(());
+                }
                 // For `crop` (IMG-9), which the library's handler reads.
                 if wants_value
                     && name.eq_ignore_ascii_case("xtCropPixels")
@@ -10537,9 +10549,13 @@ impl Interpreter {
         png: Vec<u8>,
     ) -> Result<(), XtError> {
         let id = self.world.lookup_ref(reference)?;
-        let same_size = self
-            .rect_of(id)
-            .is_some_and(|[l, t, r, b]| (r - l, b - t) == (width, height));
+        // A turned image's SVG is drawn as it is before it is turned (IMG-19).
+        let same_size = match self.world.turn_of(id) {
+            Some(turn) => turn.size == (width, height),
+            None => self
+                .rect_of(id)
+                .is_some_and(|[l, t, r, b]| (r - l, b - t) == (width, height)),
+        };
         if same_size && self.world.needs_pixels(id) && self.image_src(id).as_deref() == Some(src) {
             if let Some(obj) = self.world.get_mut(id) {
                 obj.props.insert("text".to_string(), Value::from(png));
@@ -10670,6 +10686,10 @@ impl Interpreter {
             }
             if self.world.needs_pixels(id) {
                 item.set("draw", Value::from("true"));
+            }
+            // How its picture is turned in its rect (IMG-19).
+            if let Some(turn) = self.world.turn_of(id) {
+                item.set("turn", Value::from(turn.text()));
             }
             props.remove("text");
             props.remove("svgxml");
