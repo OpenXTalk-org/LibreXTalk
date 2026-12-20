@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { XtEngine } from "../crates/xt-wasm/js/xt.mjs";
-import { tabStops, tabColumns, describe as describeView, describeWindows, findShortcut, menuTree, parseDecorations, parseRect, cssColor, parsePoints, parsePathHandles, shapePath, runCss, resizedRect, stretchPoints, nearLine, effectsFilter, gradientAt, gradientPixels } from "./backend.mjs";
+import { tabStops, tabColumns, describe as describeView, describeWindows, findShortcut, menuTree, parseDecorations, parseRect, cssColor, parsePoints, parsePathHandles, shapePath, runCss, resizedRect, stretchPoints, nearLine, blending, effectsFilter, gradientAt, gradientPixels } from "./backend.mjs";
 import { fontStack } from "./fonts.mjs";
 
 const wasmBytes = await readFile(
@@ -1092,4 +1092,13 @@ test("a gradient's types, repeats and ends follow OXT's snapshots", () => {
   for (const [x, want] of [[60, 148], [75, 5], [85, 107], [99, 250]]) near(red({ repeat: "2", mirror: "true" }, x, 50), want, `mirror at ${x}`);
   for (const [x, want] of [[10, 202], [30, 99], [49, 2]]) near(red({ wrap: "true" }, x, 50), want, `wrap at ${x}`);
   assert.equal(gradientAt("conical", 0, 1), 0.25, "a quarter turn clockwise, y down");
+});
+
+test("the blendLevel and the ink of a part", () => {
+  // PRT-19
+  assert.deepEqual(blending({ ink: "srcCopy", blendlevel: "0" }), {});
+  assert.deepEqual(blending({ ink: "blendMultiply", blendlevel: "40" }), { opacity: 0.6, mix: "multiply" });
+  assert.deepEqual(blending({ ink: "noop" }), { opacity: 0 });
+  assert.deepEqual(blending({ ink: "reverse" }), { mix: "difference", recolor: "brightness(0) invert(1)" });
+  assert.deepEqual(blending({ ink: "srcOr" }), {});
 });

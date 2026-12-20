@@ -4571,6 +4571,33 @@ impl World {
             }
             return Ok(());
         }
+        // PRT-19, as observed in OXT-Beyond (2026-12-20): a blendLevel is
+        // rounded, and kept from 0 to 100.
+        let blends = is_control(kind) || kind == ObjKind::Background;
+        if key == "blendlevel" && (blends || kind == ObjKind::Stack) {
+            let level: f64 = value.trim().parse().unwrap_or(f64::NAN);
+            if level.is_nan() {
+                return Err(XtError::new(format!(
+                    "The blendLevel is a number from 0 (solid) to 100 (clear), not \"{value}\""
+                )));
+            }
+            let level = format_number(level.round().clamp(0.0, 100.0));
+            if let Some(obj) = self.get_mut(id) {
+                obj.props.insert(key, Value::from(level));
+            }
+            return Ok(());
+        }
+        if key == "ink" && blends {
+            let Some(n) = crate::inks::number(value.trim()) else {
+                return Err(XtError::new(format!(
+                    "There is no ink \"{value}\". The usual one is srcCopy; others are blendMultiply, blendScreen, and blendDifference"
+                )));
+            };
+            if let Some(obj) = self.get_mut(id) {
+                obj.props.insert(key, Value::from(crate::inks::INKS[n]));
+            }
+            return Ok(());
+        }
         // GRC-31: how a graphic's lines are drawn.
         if kind == ObjKind::Graphic
             && matches!(

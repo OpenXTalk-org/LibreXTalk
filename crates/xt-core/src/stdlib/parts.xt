@@ -41,6 +41,8 @@ part stack plural stacks, windows synonyms window, wd
   -- What the window frame shows (WIN-7): default (by mode), empty for no
   -- frame, or a list of title, close, minimize, maximize.
   property decorations default "default"
+  -- How see-through its window is (PRT-19), from 0 (solid) to 100.
+  property blendLevel default 0 type number
   -- Light or dark (THM-4): system follows the systemAppearance; light or
   -- dark keeps that look whatever the system uses.
   property stackAppearance default "system"
@@ -76,6 +78,10 @@ part background plural backgrounds, bkgnds, bgs synonyms bkgnd, bg
   property showFocusBorder default true type boolean
   property rect default "0,0,100,100"
   property visible default true type boolean
+  -- PRT-19: how see-through it is, from 0 (solid) to 100, and how its
+  -- colors are combined with what is under it.
+  property blendLevel default 0 type number
+  property ink default "srcCopy"
   property toolTip default ""
   -- The mouse can't move or resize it in edit mode (EDM-8).
   property lockLocation default false type boolean
@@ -417,8 +423,12 @@ part part plural parts, widgets, controls synonyms widget, control
   -- PRT-17: the properties every control has, as a widget of no kind has
   -- them in OpenXTalk: each control kind gets these first, and its own
   -- declaration of one wins. Defaults from OXT's Dictionary (2026-12-17).
-  -- disabled is the opposite of enabled, kept by the engine. behavior,
-  -- ink, blendLevel, and layerMode wait until they do something.
+  -- disabled is the opposite of enabled, kept by the engine. behavior
+  -- and layerMode wait until they do something.
+  -- PRT-19: how see-through it is, from 0 (solid) to 100, and how its
+  -- colors are combined with what is under it.
+  property blendLevel default 0 type number
+  property ink default "srcCopy"
   property rect default "0,0,100,100"
   property visible default true type boolean
   property enabled default true type boolean

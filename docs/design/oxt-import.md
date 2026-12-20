@@ -154,7 +154,7 @@ A run's offset and length are then u32, as in a format 8100 stack.
 | scrollbar | 15 scale, 18 progress |
 | group | 5 showBorder, 6 opaque, 18 showName, 22 and 23 its scrollbars |
 | image | 17 GIF, 18 JPEG, both PNG |
-| every control | 27 lockLocation; in the word after the colors, bit 6 is showFocusBorder false, 9 cantSelect, 12 a toolTip, 13 a blendLevel (one byte, before the toolTip) |
+| every control | 27 lockLocation; in the word after the colors, bit 6 is showFocusBorder false, 9 cantSelect, 12 a toolTip, 10 an ink (one byte, its number in `xt_core::inks::INKS`, after the toolTip), 5 a blendLevel (one byte, 100 less the level, after the extended block; saved stacks, 2026-12-20) |
 
 **A font of its own:** bit 3, and the extended block ends with a byte saying which parts are the object's: 1 the font, 2 the style, 4 the size.
 The font table's entry for text with no font is `(Text)`.

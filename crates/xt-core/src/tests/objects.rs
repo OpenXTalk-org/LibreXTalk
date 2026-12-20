@@ -3813,3 +3813,40 @@ put the miterLimit of graphic 1 && (the dashes of graphic 1 is empty)");
         ]
     );
 }
+
+#[test]
+fn every_control_has_an_ink_and_a_blend_level() {
+    // PRT-19, with what OXT-Beyond does (observed 2026-12-20).
+    let out = run("create button \"B\"
+create image \"I\"
+create group \"G\"
+put the ink of button \"B\" && the blendLevel of image \"I\" && the ink of group \"G\" && the blendLevel of this stack
+repeat for each item n in \"30,101,-5,2.6\"
+  set the blendLevel of button \"B\" to n
+  put the blendLevel of button \"B\" & comma after tAll
+end repeat
+put tAll
+set the ink of image \"I\" to \"BLENDMULTIPLY\"
+set the ink of group \"G\" to \"addpin\"
+put the ink of image \"I\" && the ink of group \"G\"
+try
+  set the ink of image \"I\" to \"fancy\"
+catch e
+  put e
+end try
+try
+  set the blendLevel of this stack to \"half\"
+catch e
+  put e
+end try");
+    assert_eq!(
+        out,
+        [
+            "srcCopy 0 srcCopy 0",
+            "30,100,0,3,",
+            "blendMultiply addPin",
+            "There is no ink \"fancy\". The usual one is srcCopy; others are blendMultiply, blendScreen, and blendDifference",
+            "The blendLevel is a number from 0 (solid) to 100 (clear), not \"half\"",
+        ]
+    );
+}

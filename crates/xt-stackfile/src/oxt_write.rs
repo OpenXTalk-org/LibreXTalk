@@ -275,7 +275,10 @@ impl Writer {
         let blend = props.number("blendlevel", 0.0).clamp(0.0, 100.0) as u8;
         let mut more = 0x8000;
         on(&mut more, 12, !tip.is_empty());
-        on(&mut more, 13, blend != 0);
+        // PRT-19, as OXT-Beyond saves them (observed 2026-12-20).
+        let ink = xt_core::inks::number(&props.text("ink")).filter(|n| *n != 3);
+        on(&mut more, 10, ink.is_some());
+        on(&mut more, 5, blend != 0);
         on(&mut more, 9, props.is("cantselect", false));
         on(&mut more, 6, !props.is("showfocusborder", true));
         // A graphic's miterLimit, unless it is the usual (GRC-31).
@@ -298,11 +301,11 @@ impl Writer {
             out.u16((r - l).max(0.0).round() as usize);
             out.u16((b - t).max(0.0).round() as usize);
         }
-        if blend != 0 {
-            out.u8(blend);
-        }
         if !tip.is_empty() {
             out.string(&tip);
+        }
+        if let Some(n) = ink {
+            out.u8(n as u8);
         }
         if has_block {
             // A section for the kind's own, empty but for a miterLimit and
@@ -322,6 +325,9 @@ impl Writer {
                 block.u8(own);
             }
             out.data(&block.0);
+        }
+        if blend != 0 {
+            out.u8(100 - blend);
         }
         out.u8(k.last);
     }

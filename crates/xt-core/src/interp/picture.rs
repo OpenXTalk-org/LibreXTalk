@@ -73,6 +73,34 @@ impl Interpreter {
         {
             return;
         }
+        // PRT-19: how see-through it is, and its ink, around all of it.
+        let before = std::mem::take(&mut picture.body);
+        self.draw_kind(id, object, look, picture);
+        let drawn = std::mem::replace(&mut picture.body, before);
+        let text = |p: &str| self.world.get_prop(id, p).unwrap_or_default();
+        let blend: f64 = text("blendlevel").parse().unwrap_or(0.0);
+        let mix = crate::inks::css(&text("ink"));
+        if drawn.is_empty() || (blend == 0.0 && mix.is_none()) {
+            picture.body += &drawn;
+            return;
+        }
+        picture.body += "<g";
+        if blend != 0.0 {
+            picture.body += &format!(" opacity=\"{}\"", num(1.0 - blend / 100.0));
+        }
+        if let Some(mix) = mix {
+            picture.body += &format!(" style=\"mix-blend-mode:{mix}\"");
+        }
+        picture.body += &format!(">\n{drawn}</g>\n");
+    }
+
+    fn draw_kind(
+        &self,
+        id: ObjId,
+        object: &crate::objects::Object,
+        look: &Look,
+        picture: &mut Picture,
+    ) {
         match object.kind {
             ObjKind::Graphic => self.draw_graphic(id, look, picture),
             ObjKind::Image => {

@@ -21,6 +21,7 @@ mod error;
 pub mod gradients;
 pub mod graphic_effects;
 pub mod icons;
+pub mod inks;
 mod interp;
 pub mod json;
 mod lexer;

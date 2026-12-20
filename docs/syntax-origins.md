@@ -89,7 +89,8 @@ From `the properties` of a new control of each kind in OXT-Beyond, less what lib
 | `dropShadow`, `innerShadow`, `outerGlow`, `innerGlow`, `colorOverlay` | LC, OXT | Graphic effects: arrays of settings, drawn as SVG filters (FX-1 to FX-5) | built | |
 | `dashes`, `roundEnds` | MC, LC 1.0, OXT | Dashed lines; whether lines end round | built (graphics) | GRC-31 |
 | `capStyle`, `joinStyle`, `miterLimit` | LC 3.0, OXT | How lines end and meet | built | GRC-31 |
-| the eight patterns, `ink`, `blendLevel`, image animation, `hotSpot` | MC, LC, OXT (patterns from HC) | Appearance | planned | |
+| `ink`, `blendLevel` | MC, LC 1.0, OXT (inks from HC 2) | How an object mixes with what is under it | built (some inks kept, not drawn) | PRT-19 |
+| the eight patterns, image animation, `hotSpot` | MC, LC, OXT (patterns from HC) | Appearance | planned | |
 | `altId`, `layerMode`, `alwaysBuffer`, `constantMask`, `metal`, `externals`, `dynamicPaths`, `formatForPrinting`, `windowManagerPlace` | MC, LC, OXT | Rarely needed | not planned yet | |
 
 ## Processes and callbacks

@@ -38,7 +38,6 @@ beeppitch
 beepsound
 behavior
 bgbehavior
-blendlevel
 blindtyping
 blinkrate
 borderpattern
@@ -226,7 +225,6 @@ imagecachelimit
 imagecacheusage
 imagepixmapid
 imagesource
-ink
 internet
 inv
 invisible

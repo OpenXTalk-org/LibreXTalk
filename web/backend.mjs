@@ -527,6 +527,7 @@ function describePart(part, originLeft, originTop) {
   }
   applyColors(d, part);
   d.effects = effectsFilter(props, d.box);
+  Object.assign(d, blending(props));
   // GRD-5: a graphic's fill and line gradients; any other part's
   // backGradient, laid where its backColor is. Drawn for the rect in card
   // numbers, where the gradient's points are.
@@ -543,6 +544,42 @@ function describePart(part, originLeft, originTop) {
   // stands where it would be (OXT-13).
   if (part.kind === "part" && !d.embed && !d.ramp && props.widgetkind) d.style.background = "#808080";
   return d;
+}
+
+/** The inks a browser can draw, as its blend modes (PRT-19). */
+const INK_MODES = {
+  blendplus: "plus-lighter",
+  blendmultiply: "multiply",
+  blendscreen: "screen",
+  blendoverlay: "overlay",
+  blenddarken: "darken",
+  blendlighten: "lighten",
+  blenddodge: "color-dodge",
+  blendburn: "color-burn",
+  blendhardlight: "hard-light",
+  blendsoftlight: "soft-light",
+  blenddifference: "difference",
+  blendexclusion: "exclusion",
+  // White in this mode turns what is under it to its opposite.
+  reverse: "difference",
+};
+
+/**
+ * How see-through a part is, and its ink (PRT-19): `opacity`, a blend mode,
+ * and a filter on its own colors. The inks that only lay it over what is
+ * under it, and the others a browser has no mode for, are drawn as they are.
+ */
+export function blending(props) {
+  const ink = String(props.ink ?? "").toLowerCase();
+  const level = Math.min(100, Math.max(0, Number(props.blendlevel) || 0));
+  // These two leave what is under the part as it was.
+  const solid = ink === "noop" || ink === "blenddst" ? 0 : 1 - level / 100;
+  const filter = { reverse: "brightness(0) invert(1)", notsrccopy: "invert(1)" }[ink];
+  return {
+    ...(solid < 1 ? { opacity: solid } : {}),
+    ...(INK_MODES[ink] ? { mix: INK_MODES[ink] } : {}),
+    ...(filter ? { recolor: filter } : {}),
+  };
 }
 
 /**
@@ -796,6 +833,8 @@ function buildCard(doc, card, parts, events, editing = false, creating = "", pai
     }
     cardEl.append(ants);
   }
+  // An ink mixes with the card, and not with what is behind its window.
+  if (cardEl.querySelector(".xt-mixes")) cardEl.style.isolation = "isolate";
   return cardEl;
 }
 
@@ -2015,6 +2054,7 @@ export function describeWindows(view) {
         title: w.title ?? "",
         top: isTrue(w.top),
         ...(isTrue(w.editing) ? { editing: true } : {}),
+        ...(Number(w.blendLevel) ? { opacity: 1 - Number(w.blendLevel) / 100 } : {}),
         ...(w.creating ? { creating: w.creating } : {}),
         ...(w.creatingStyle ? { creatingStyle: w.creatingStyle } : {}),
         ...(w.painting ? { painting: w.painting } : {}),
@@ -3983,6 +4023,7 @@ function buildWindow(doc, w, events, screenSize) {
     top: `${w.box.top}px`,
     width: `${w.box.width}px`,
   });
+  if (w.opacity !== undefined) frame.style.opacity = String(w.opacity); // PRT-19
 
   if (!w.decorations.frame) frame.classList.add("xt-frameless");
   const bar = doc.createElement("div");
@@ -5189,6 +5230,13 @@ function build(doc, d, events) {
   });
   for (const [name, value] of Object.entries(d.vars ?? {})) el.style.setProperty(name, value);
   if (d.effects) addEffects(doc, el, d.ref, d.effects);
+  // PRT-19
+  if (d.opacity !== undefined) el.style.opacity = String(d.opacity);
+  if (d.recolor) el.style.filter = [el.style.filter, d.recolor].filter(Boolean).join(" ");
+  if (d.mix) {
+    el.style.mixBlendMode = d.mix;
+    el.classList.add("xt-mixes");
+  }
   if (d.ramp) buildRamp(doc, el, d, events);
   if (d.gradients) {
     const { fill, stroke, box } = d.gradients;
