@@ -4792,6 +4792,8 @@ set the rect of image "One" to 20,20,80,80
 choose brush tool`);
   await page.click('[aria-label="Close Message Box"]').catch(() => {});
   await page.waitFor(`!!document.querySelector(".xt-top .xt-creating")`, { what: "painting mode" });
+  // PNT-23: the pointer is the brush itself.
+  assert.match(await page.eval(`getComputedStyle(document.querySelector(".xt-top .xt-card")).cursor`), /^url\(.*\) 15 15, auto$/);
   const card = JSON.parse(await page.eval(`JSON.stringify(document.querySelector(".xt-top .xt-card").getBoundingClientRect())`));
   const images = () => page.eval(`[...document.querySelectorAll(".xt-top .xt-card .xt-image")].map((i) => [i.offsetLeft, i.offsetTop, i.offsetWidth, i.offsetHeight].join())`);
   const stroke = async (x1, y1, x2, y2, held) => {

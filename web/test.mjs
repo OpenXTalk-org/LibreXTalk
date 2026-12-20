@@ -1130,6 +1130,51 @@ end try`);
   assert.deepEqual(ui.out, ["pic.ppm 3 2 200", "BM 78", 'import: can\'t open file "none.png"']);
 });
 
+test("the paint tools use the pack's brushes, and images", async () => {
+  // PNT-23: MetaCard's brush 2 covers 19 by 19 pixels about its hot spot;
+  // an image is a brush about its middle; a number that is neither paints
+  // as brush 8.
+  const { h, ui } = await host({});
+  h.engine.addPictures(await readFile(fileURLToPath(new URL("./pictures/metacard.tsv", import.meta.url)), "utf8"));
+  await h.run(`repeat 40 times -- so the image's id is past the built-in brushes'
+  create button "B"
+  delete button "B"
+end repeat
+create image "Dot"
+set the rect of image "Dot" to 200,0,204,2
+repeat 8 times
+  put numToByte(255) & numToByte(9) & numToByte(9) & numToByte(9) after tDot
+end repeat
+set the imageData of image "Dot" to tDot
+create image "I"
+set the rect of image "I" to 0,0,100,100
+set the brushColor to "red"
+repeat for each item tBrush in ("2," & the id of image "Dot" & ",7777")
+  set the text of image "I" to empty
+  set the brush to tBrush
+  choose brush tool
+  drag from 50,50 to 50,50
+  choose browse tool
+  put the imageData of image "I" into tData
+  put 999 into tLeft
+  put 999 into tTop
+  put -1 into tRight
+  put -1 into tBottom
+  repeat with y = 30 to 70
+    repeat with x = 30 to 70
+      if byteToNum(byte (y * 100 + x) * 4 + 2 of tData) is 255 and byteToNum(byte (y * 100 + x) * 4 + 3 of tData) is 0 then
+        put min(tLeft, x) into tLeft
+        put min(tTop, y) into tTop
+        put max(tRight, x) into tRight
+        put max(tBottom, y) into tBottom
+      end if
+    end repeat
+  end repeat
+  put tLeft,tTop,tRight,tBottom
+end repeat`);
+  assert.deepEqual(ui.out, ["41,41,59,59", "49,50,52,51", "48,47,54,53"]);
+});
+
 test("images are exported as GIF and JPEG, with a palette, and read back", async () => {
   // IMG-5, IMG-12: the syntax OpenXTalk's "export with palette" has.
   const { h, ui } = await host({});

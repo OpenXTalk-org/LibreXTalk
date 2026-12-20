@@ -2561,7 +2561,12 @@ fn a_button_shows_an_icon_of_a_picture_pack() {
     use crate::pictures::{is_metacards, PictureKind, Pictures};
     let mut pictures = Pictures::default();
     pictures.add(pack).unwrap();
-    for kind in [PictureKind::Icon, PictureKind::Pattern, PictureKind::Cursor] {
+    for kind in [
+        PictureKind::Icon,
+        PictureKind::Pattern,
+        PictureKind::Cursor,
+        PictureKind::Brush,
+    ] {
         for n in 0..1100 {
             assert_eq!(
                 pictures.get(kind, n).is_some(),

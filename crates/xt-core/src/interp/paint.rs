@@ -522,6 +522,78 @@ impl Interpreter {
         Ok(true)
     }
 
+    /// The picture a brush, an eraser, or a spray is (PNT-23), as its file
+    /// and its middle, counted from 1: one of the pack's, 1 to 36, or the
+    /// image with that id. An image whose hotSpot is still 1,1 has its own
+    /// middle there.
+    fn brush_picture(&self, owner: ObjId, number: i64) -> Option<(Vec<u8>, String)> {
+        if let Some(p) = self.pictures.get(PictureKind::Brush, number) {
+            return Some((p.bytes.clone(), p.spot.clone()));
+        }
+        // Ids start at 1 here, so the brushes' numbers are never images.
+        let image = Some(number).filter(|n| *n > 36)?;
+        let image = self.image_by_id(owner, image)?;
+        let bytes = self
+            .world
+            .get(image)?
+            .props
+            .get("text")?
+            .bytes()
+            .into_owned();
+        let mut spot = self.world.get_prop(image, "hotspot").ok()?;
+        if spot == "1,1" {
+            let (w, h) = crate::turned::size_in_file(&bytes)?;
+            spot = format!("{},{}", (w / 2.0).ceil(), (h / 2.0).ceil());
+        }
+        Some((bytes, spot))
+    }
+
+    /// The `brush`, `eraser`, or `spray` as set, and its default.
+    fn brush_number(&self, setting: &str) -> (i64, i64) {
+        let number = |text: &str| text.trim().parse::<f64>().unwrap_or(0.0) as i64;
+        let usual = number(paint_setting(setting).map_or("", |s| s.1));
+        let set = self.hints.get(setting).map(|v| number(v));
+        (set.unwrap_or(usual), usual)
+    }
+
+    /// The pixels a brush covers around the mouse: all that aren't clear,
+    /// whatever their color, as in OpenXTalk. Images larger than 256 pixels
+    /// aren't brushes, which keeps painting quick.
+    fn brush_pixels(&self, owner: ObjId, number: i64) -> Option<Vec<(i64, i64)>> {
+        let (bytes, spot) = self.brush_picture(owner, number)?;
+        let picture = self.codec.as_ref()?.frame(&bytes, 0).ok()?;
+        if picture.width > 256 || picture.height > 256 {
+            return None;
+        }
+        let (x, y) = spot.split_once(',')?;
+        let (x, y): (i64, i64) = (x.parse().ok()?, y.parse().ok()?);
+        let covered: Vec<(i64, i64)> = (0..picture.height as i64)
+            .flat_map(|py| (0..picture.width as i64).map(move |px| (px, py)))
+            .filter(|&(px, py)| picture.get(px as usize, py as usize)[3] >= 128)
+            .map(|(px, py)| (px + 1 - x, py + 1 - y))
+            .collect();
+        (!covered.is_empty()).then_some(covered)
+    }
+
+    /// The brush, eraser, or spray in use as a cursor for the backend
+    /// (PNT-23), as MetaCard shows it.
+    pub(super) fn tool_cursor(&self, card: ObjId) -> Option<Value> {
+        let setting = match Tool::named(&self.tool)? {
+            Tool::Brush => "brush",
+            Tool::Eraser => "eraser",
+            Tool::Spray => "spray",
+            _ => return None,
+        };
+        let (number, usual) = self.brush_number(setting);
+        let (bytes, spot) = self
+            .brush_picture(card, number)
+            .or_else(|| self.brush_picture(card, usual))?;
+        let mut picture = Array::new();
+        picture.set("src", Value::from(data_url(&bytes)?));
+        picture.set("hotSpot", Value::from(spot));
+        Some(Value::from(picture))
+    }
+
     /// The settings a stroke is painted with (PNT-4 to PNT-7): HyperCard's
     /// global ones, and the image's own `drawCentered`, `brushMultiples`,
     /// and `brushMirrors`. Draw Centered and Draw Multiple are on when
@@ -549,13 +621,26 @@ impl Interpreter {
         };
         let num = |name: &str| global(name).trim().parse::<f64>().unwrap_or(0.0);
         let on = |text: String| text.eq_ignore_ascii_case("true");
+        let owner = image.or(self.world.current_card);
+        // One that is neither a brush nor an image paints as the tool's
+        // default one.
+        let shape = |name: &str| {
+            let (number, usual) = self.brush_number(name);
+            self.brush_pixels(owner?, number)
+                .or_else(|| self.brush_pixels(owner?, usual))
+        };
+        let own_set = |name: &str| match self.brush_number(name) {
+            (n @ 1..=36, _) => n,
+            (_, usual) => usual,
+        };
         Settings {
+            shapes: [shape("brush"), shape("eraser"), shape("spray")],
             pen: color("penColor"),
             brush_color: color("brushColor"),
             line_size: num("lineSize") as i64,
-            brush: num("brush") as i64,
-            eraser: num("eraser") as i64,
-            spray: num("spray") as i64,
+            brush: own_set("brush"),
+            eraser: own_set("eraser"),
+            spray: own_set("spray"),
             filled: on(global("filled")),
             poly_sides: num("polySides") as usize,
             round_radius: num("roundRadius"),

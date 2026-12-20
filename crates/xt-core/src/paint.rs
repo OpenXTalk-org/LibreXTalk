@@ -401,6 +401,9 @@ pub struct Settings {
     pub brush: i64,
     pub eraser: i64,
     pub spray: i64,
+    /// The pixels the brush, the eraser, and the spray cover around the
+    /// mouse, from a picture (PNT-23); `None` uses the number above.
+    pub shapes: [Option<Vec<(i64, i64)>>; 3],
     pub filled: bool,
     pub poly_sides: usize,
     pub round_radius: f64,
@@ -657,7 +660,8 @@ pub(crate) fn fill_polygon(p: &mut Pixels, corners: &[(f64, f64)], rgba: [u8; 4]
     }
 }
 
-/// A brush's shape (PNT-12): libreXTalk's own set, numbered 1 to 35 as the
+/// A brush's shape (PNT-12): libreXTalk's own set, for a program with no
+/// picture pack, whose brushes come first (PNT-23). Numbered 1 to 35 as the
 /// brush settings are. The defaults land on useful ones: the brush (8) is
 /// round, 8 pixels across; the eraser (2) is a square, 16 pixels; the
 /// spray (34) covers a circle 28 pixels across.
@@ -730,6 +734,23 @@ fn freehand(
 ) {
     const CLEAR: [u8; 4] = [0, 0, 0, 0];
     match tool {
+        // A picture of dots (PNT-23), turned one way or another each time, so
+        // it leaves no stripes.
+        Tool::Spray if s.shapes[2].is_some() => {
+            for &(x, y) in path {
+                let (x, y) = (x.floor() as i64, y.floor() as i64);
+                let turn = random() % 4;
+                for &(dx, dy) in s.shapes[2].iter().flatten() {
+                    let (dx, dy) = match turn {
+                        0 => (dx, dy),
+                        1 => (-dy, dx),
+                        2 => (-dx, -dy),
+                        _ => (dy, -dx),
+                    };
+                    p.put(x + dx, y + dy, s.brush_color);
+                }
+            }
+        }
         Tool::Spray => {
             // Dots scattered over the spray's area at each place the mouse
             // was, a few at a time, as a spray can's.
@@ -753,12 +774,12 @@ fn freehand(
             }
         }
         _ => {
-            let (shape, color) = match tool {
-                Tool::Pencil => (BrushShape::Square(1), Some(s.pen)),
-                Tool::Brush => (brush_shape(s.brush), Some(s.brush_color)),
-                _ => (brush_shape(s.eraser), None),
+            let (shape, picture, color) = match tool {
+                Tool::Pencil => (BrushShape::Square(1), &None, Some(s.pen)),
+                Tool::Brush => (brush_shape(s.brush), &s.shapes[0], Some(s.brush_color)),
+                _ => (brush_shape(s.eraser), &s.shapes[1], None),
             };
-            let offsets = shape.offsets();
+            let offsets = picture.clone().unwrap_or_else(|| shape.offsets());
             let stamp = |p: &mut Pixels, x: i64, y: i64| {
                 for &(dx, dy) in &offsets {
                     p.put(x + dx, y + dy, color.unwrap_or(CLEAR));
@@ -882,6 +903,7 @@ mod tests {
             brush: 13,
             eraser: 2,
             spray: 34,
+            shapes: [None, None, None],
             filled: false,
             poly_sides: 4,
             round_radius: 15.0,
