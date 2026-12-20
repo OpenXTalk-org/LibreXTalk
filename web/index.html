@@ -363,6 +363,25 @@ globalThis.xtWarnAboutUnsaved = (on) => {
   }
   return String(warnsAboutUnsaved());
 };
+// IDE-19: whether the Console shows the engine's and the IDE's warnings
+// (WRN-1), from File > Show Warnings; kept between visits. Errors always show.
+const SHOW_WARNINGS_KEY = "xtShowWarnings";
+try {
+  ui.showsWarnings = localStorage.getItem(SHOW_WARNINGS_KEY) !== "false";
+} catch {
+  // Storage refused: they show.
+}
+globalThis.xtShowWarnings = (on) => {
+  if (on === true || on === false) {
+    ui.showsWarnings = on;
+    try {
+      localStorage.setItem(SHOW_WARNINGS_KEY, String(on));
+    } catch {
+      // The setting lasts this visit.
+    }
+  }
+  return String(ui.showsWarnings !== false);
+};
 /** A snippet from the Script Editor's menu (IDE-9), by its name. */
 globalThis.xtInsertSnippet = (name) => screen.insertSnippet(name);
 /** Find and Replace in the Script Editor (IDE-13): the field, and in base 64

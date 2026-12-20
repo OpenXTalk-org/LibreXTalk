@@ -601,6 +601,11 @@ test("the Menubar stack's menus open stacks and the Tools palette", async () => 
     if (on === true || on === false) warns = on;
     return String(warns);
   };
+  let shows = true;
+  globalThis.xtShowWarnings = (on) => {
+    if (on === true || on === false) shows = on;
+    return String(shows);
+  };
   // SHL-2: File > Allow Shell Commands, checked while shell commands are on.
   let shell = false;
   globalThis.xtAllowShell = (on) => {
@@ -618,6 +623,11 @@ test("the Menubar stack's menus open stacks and the Tools palette", async () => 
     assert.equal(await fileMenu(), "Warn About Unsaved Stacks");
     await menu("File", "Warn About Unsaved Stacks");
     assert.equal(warns, true);
+    // IDE-19: File > Show Warnings, the same way.
+    assert.equal(await fileMenu(-3), "!cShow Warnings");
+    await menu("File", "Show Warnings");
+    assert.equal(shows, false);
+    assert.equal(await fileMenu(-3), "Show Warnings");
     assert.equal(await fileMenu(-1), "Allow Shell Commands");
     await menu("File", "Allow Shell Commands");
     assert.equal(shell, true);
@@ -625,6 +635,7 @@ test("the Menubar stack's menus open stacks and the Tools palette", async () => 
     assert.equal(await fileMenu(), "!cWarn About Unsaved Stacks", "the other item stays");
   } finally {
     delete globalThis.xtWarnAboutUnsaved;
+    delete globalThis.xtShowWarnings;
     delete globalThis.xtAllowShell;
   }
   // IDE-3: Tools > Console asks the page to show its own window.

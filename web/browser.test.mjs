@@ -3393,11 +3393,21 @@ put "made"`);
   const place = `(() => { const w = [...document.querySelectorAll(".xt-window")].find((w) => /High/.test(w.textContent));
     const s = w.parentElement.getBoundingClientRect(), r = w.getBoundingClientRect(); return [Math.round(r.top - s.top), Math.round(r.left - s.left)].join(); })()`;
   assert.equal(await page.eval(place), "0,59");
+  // The Console says so, once.
+  const told = async () => (await consoleLines(page)).filter((line) => line.includes("working screenRect"));
+  assert.deepEqual(await told(), [
+    'Warning: Stack "High" would open with its top above the top of the working screenRect: its rect was changed from 60,-200,360,0 to 60,21,360,221',
+  ]);
   await page.click('[data-name="Up"]');
   // Its title bar is 20 pixels, and its edge 1.
   await page.waitFor(`${place} === "-82,59"`, { what: "the script to put it higher" }).catch(async (e) => {
     throw new Error(`${e.message}; it is at ${await page.eval(place)}`);
   });
+  assert.equal((await told()).length, 1);
+  // IDE-19: with File > Show Warnings off, the Console shows none.
+  await page.eval(`(xtShowWarnings(false), xtUi.warn({ message: "quiet" }), xtShowWarnings(true), xtUi.warn({ message: "loud" }))`);
+  const lines = (await consoleLines(page)).filter((line) => /quiet|loud/.test(line));
+  assert.deepEqual(lines, ["Warning: loud"]);
 });
 
 test("in a native app that makes the windows, the page tells it each window's kind, and the backdrop gets one", { skip }, async () => {

@@ -409,9 +409,11 @@ export class Screen {
    * top of the working screenRect, where its title bar can't be reached.
    * Done before its first drawing, so nothing is seen to jump, and after
    * its opening handlers, which may have placed it. Once it is open,
-   * scripts may put it anywhere. True if a stack was moved.
+   * scripts may put it anywhere. Only the IDE does this: a standalone's
+   * windows open where it puts them. True if a stack was moved.
    */
   #keepOpenedBelowTop(full) {
+    if (!this.developing) return false;
     const open = describeWindows(full).filter((w) => !w.iconic && !isMenuMode(w.mode));
     const opened = open.filter((w) => !this.shownWindows.has(w.ref));
     this.shownWindows = new Set(open.map((w) => w.ref));
@@ -425,13 +427,18 @@ export class Screen {
       const one = onlyWindows(full, (w) => w.ref === ref);
       // In a window of the system's, its title bar is above what is drawn.
       const real = system || ref === this.nativeStack;
-      const menus = !!this.native?.menus && !(system && ref !== this.nativeStack && this.developing);
+      const menus = !!this.native?.menus && !system;
       const [w] = describeWindows(real ? withoutNativeFrame(one, ref, menus) : one);
       const title = real ? Number(this.place?.frame?.split(",")[1] ?? 0) : 0;
       const down = roomAbove(w.box, title, screens.workingScreenRects);
       if (!down) continue;
       const [l, t, r, b] = String(Object.values(one.windows)[0].rect).split(",").map(Number);
-      this.host.setProperty(ref, "rect", [l, t + down, r, b + down].join(","));
+      const rect = [l, t + down, r, b + down].join(",");
+      this.host.setProperty(ref, "rect", rect);
+      // Whoever placed it there can see why it isn't (WRN-1).
+      const message = `Stack "${w.title}" would open with its top above the top of the working screenRect: its rect was changed from ${[l, t, r, b].join(",")} to ${rect}`;
+      if (this.ui.warn) this.ui.warn({ message });
+      else console.warn(`libreXTalk warning: ${message}`);
       moved = true;
     }
     return moved;

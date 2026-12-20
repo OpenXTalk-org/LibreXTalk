@@ -37,6 +37,8 @@ export class PageUi {
    * doesn't exist: in the Console, with where it happened.
    */
   warn(w) {
+    // IDE-19: File > Show Warnings is off.
+    if (this.showsWarnings === false) return;
     const where = [w.handler && `in ${w.handler}`, w.line && `line ${w.line}`].filter(Boolean).join(", ");
     this.log(`Warning: ${w.message}${where ? ` (${where})` : ""}`, "warning");
   }
