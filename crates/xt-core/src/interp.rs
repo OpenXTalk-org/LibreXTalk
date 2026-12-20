@@ -10294,6 +10294,11 @@ impl Interpreter {
             );
             window.set("mode", Value::from(self.world.mode_of(stack)));
             window.set("appearance", Value::from(self.appearance_for(stack, dark)));
+            // PRT-19
+            let blend = self.world.get_prop(stack, "blendlevel")?;
+            if blend != "0" {
+                window.set("blendLevel", Value::from(blend));
+            }
             window.set("title", Value::from(title));
             window.set(
                 "rect",

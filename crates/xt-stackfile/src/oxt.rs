@@ -735,6 +735,9 @@ struct Common {
     tooltip: String,
     /// Graphic effects from the extended block (FX-5), as property arrays.
     effects: Vec<(String, Value)>,
+    /// The ink, unless it is the usual one, and the blendLevel (PRT-19).
+    ink: Option<&'static str>,
+    blend: u8,
 }
 
 const COLOR_NAMES: [&str; 8] = [
@@ -877,9 +880,12 @@ fn read_common(r: &mut Reader, cx: &mut Cx, tag: u8) -> Result<Common, XtError> 
     if bit(af, 11) {
         r.u16()?;
     }
+    // PRT-19: the ink, by its number.
+    let mut ink = None;
     if bit(af, 10) {
-        r.u8()?;
+        ink = xt_core::inks::INKS.get(usize::from(r.u8()?)).copied();
     }
+    let mut blend = 0;
     let mut script = script;
     let mut effects = Vec::new();
     if bit(af, 4) {
@@ -913,8 +919,9 @@ fn read_common(r: &mut Reader, cx: &mut Cx, tag: u8) -> Result<Common, XtError> 
         script = native(bytes.strip_suffix(&[0]).unwrap_or(bytes), cx.mac_roman);
     }
     if cx.version >= 2700 {
+        // PRT-19: how solid it is, so 100 less its blendLevel.
         if bit(af, 5) {
-            r.u8()?;
+            blend = 100 - r.u8()?.min(100);
         }
         r.u8()?; // the restrictions byte, ignored as the document says
     }
@@ -930,6 +937,8 @@ fn read_common(r: &mut Reader, cx: &mut Cx, tag: u8) -> Result<Common, XtError> 
         palette,
         tooltip,
         effects,
+        ink,
+        blend,
     })
 }
 
@@ -1336,6 +1345,13 @@ fn node_of(kind: &str, c: &Common, cx: &Cx) -> PartNode {
     for (prop, value) in &c.colors {
         set(&mut node, prop, value.clone());
     }
+    // PRT-19. A card has neither here.
+    if kind != "card" && c.blend != 0 {
+        set(&mut node, "blendlevel", c.blend.to_string());
+    }
+    if let Some(ink) = c.ink.filter(|_| !matches!(kind, "card" | "stack")) {
+        set(&mut node, "ink", ink);
+    }
     for (key, value) in &c.custom {
         node.props.push((key.clone(), value.clone()));
     }
@@ -1408,6 +1424,10 @@ fn read_fonts(r: &mut Reader, cx: &mut Cx) -> Result<(), XtError> {
 fn read_card(r: &mut Reader, cx: &mut Cx) -> Result<(PartNode, Vec<u32>), XtError> {
     r.u8()?;
     let cc = read_common(r, cx, 4)?;
+    if cc.blend != 0 || cc.ink.is_some_and(|i| i != "srcCopy") {
+        cx.notes
+            .push("A card's own ink and blendLevel aren't kept yet".to_string());
+    }
     let mut card = node_of("card", &cc, cx);
     read_props(r, &mut card, cx)?;
     let mut on = Vec::new();

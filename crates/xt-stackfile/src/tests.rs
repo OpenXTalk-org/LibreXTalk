@@ -1578,6 +1578,34 @@ copy button 1 and button 2 and field 1 and field 2 and graphic 1 and graphic 2 a
 }
 
 #[test]
+fn inks_and_blend_levels_are_read_and_written() {
+    // PRT-19: OXT-Beyond's own file (2026-12-20), with a toolTip and a font
+    // around them.
+    let file = include_bytes!("../tests/oxt2/graphic-ink-blend.oxtstack");
+    let stack = decode(file).unwrap();
+    assert!(stack.notes.is_empty(), "{:?}", stack.notes);
+    assert_eq!(prop(&stack, "blendlevel"), "25");
+    let card = stack.children.iter().find(|c| c.kind == "card").unwrap();
+    let graphic = &card.children[0];
+    assert_eq!(prop(graphic, "ink"), "blendScreen");
+    assert_eq!(prop(graphic, "blendlevel"), "40");
+    assert_eq!(prop(graphic, "tooltip"), "Tip");
+    let data = copied_for_oxt(
+        "create button \"B\"
+set the ink of button \"B\" to \"reverse\"
+set the blendLevel of button \"B\" to 70
+set the toolTip of button \"B\" to \"Hm\"
+set the textSize of button \"B\" to 20
+copy button \"B\"",
+    );
+    let out = pasted(
+        data,
+        "put the ink of the last button && the blendLevel of the last button && the toolTip of the last button && the textSize of the last button",
+    );
+    assert_eq!(out, ["reverse 70 Hm 20"]);
+}
+
+#[test]
 fn a_graphics_lines_and_markers_are_copied_for_openxtalk() {
     // GRC-15, GRC-31: written and read back. The font shares a
     // block with the miterLimit; a graphic's isn't kept on import.

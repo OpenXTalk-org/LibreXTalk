@@ -1090,6 +1090,36 @@ put ready
   assert.deepEqual(colors.map(name), ["red", "blue", "red", "green", "other", "green"], JSON.stringify(colors));
 });
 
+test("blendLevels and inks mix with the card", { skip }, async () => {
+  // PRT-19: over a yellow card, as pixels: half red, cyan multiplied, the
+  // card turned to its opposite, and nothing.
+  const page = await pageWith(`set the backColor of this card to "255,255,0"
+repeat with i = 1 to 4
+  create graphic ("G" & i)
+  set the lineSize of graphic i to 0
+  set the backColor of graphic i to item i of "red,cyan,black,black"
+  set the rect of graphic i to i * 50,50,i * 50 + 40,90
+end repeat
+set the blendLevel of graphic 1 to 50
+set the ink of graphic 2 to "blendMultiply"
+set the ink of graphic 3 to "reverse"
+set the ink of graphic 4 to "noop"
+set the blendLevel of this stack to 20
+put ready
+`);
+  await waitForMessage(page, "ready");
+  await page.click('[aria-label="Close Message Box"]');
+  assert.equal(await page.eval(`document.querySelector(".xt-top").style.opacity`), "0.8");
+  // The window solid again, to see the card's own colors.
+  await page.eval(`void (document.querySelector(".xt-top").style.opacity = "")`);
+  const box = JSON.parse(await page.eval(`JSON.stringify(document.querySelector(".xt-top .xt-card").getBoundingClientRect())`));
+  const shot = await page.send("Page.captureScreenshot", { format: "png", clip: { x: box.x, y: box.y, width: 260, height: 100, scale: 1 } });
+  const seen = JSON.parse(await page.eval(`new Promise((done) => { const i = new Image(); i.onload = () => { const c = document.createElement("canvas"); [c.width, c.height] = [260, 100]; const x = c.getContext("2d"); x.drawImage(i, 0, 0, 260, 100); done(JSON.stringify([70, 120, 170, 220].map((a) => [...x.getImageData(a, 70, 1, 1).data].slice(0, 3)))); }; i.src = "data:image/png;base64,${shot.data}"; })`));
+  const wanted = [[255, 128, 0], [0, 255, 0], [0, 0, 255], [255, 255, 0]];
+  const near = seen.every((c, i) => c.every((v, k) => Math.abs(v - wanted[i][k]) <= 40));
+  assert.ok(near, JSON.stringify(seen));
+});
+
 test("the graphic tool draws a curve where the mouse goes", { skip }, async () => {
   // TL-10
   const page = await pageWith(`
