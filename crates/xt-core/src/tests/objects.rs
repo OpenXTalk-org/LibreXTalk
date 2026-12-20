@@ -2458,6 +2458,20 @@ create graphic "G"
 }
 
 #[test]
+fn a_new_svg_icon_is_a_star() {
+    // SVI-5 (maintainer, 2026-12-20): something to see, as the widget has;
+    // its own path, either way it is set, forgets the name.
+    let out = run(r#"create svgIcon "I"
+put the iconPresetName of svgIcon "I" && char 1 to 5 of the iconPath of svgIcon "I"
+set the SVGPath of svgIcon "I" to "M0 0 L9 9"
+put "[" & the iconPresetName of svgIcon "I" & "]" && the iconPath of svgIcon "I"
+create svgIcon "J"
+set the iconPath of svgIcon "J" to empty
+put "[" & the iconPresetName of svgIcon "J" & the SVGPath of svgIcon "J" & "]""#);
+    assert_eq!(out, ["Star M12,2", "[] M0 0 L9 9", "[]"]);
+}
+
+#[test]
 fn an_svg_icon_works_as_the_widget_does() {
     // WID-1: iconPath is the SVGPath; it and iconPresetName replace each
     // other; the highlight fills with the hiliteColor; LiveCode's fillRule

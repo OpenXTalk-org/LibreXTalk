@@ -2295,6 +2295,25 @@ put char 1 to 4 of the iconPath of svgIcon "G"`);
   await waitForMessage(page, "M136");
 });
 
+test("a new svgIcon is a star, and OXTide is the icon family from the start", { skip }, async () => {
+  // SVI-5 (maintainer, 2026-12-20): nothing was loaded by the script.
+  const page = await pageWith(`create svgIcon "New"
+put the iconPresetName of svgIcon "New" into tName
+put the iconPath of svgIcon "New" into tPath
+put getCurrentIconFamily() && tName && (iconSVGPathFromName("Star") is tPath) && iconFamilies()
+create svgIcon "G"
+set the iconPresetName of svgIcon "G" to "Airbrush"
+put "found" && char 1 to 4 of the iconPath of svgIcon "G"
+create svgIcon "Own"
+set the iconPath of svgIcon "Own" to "M0 0 L10 10"
+put "own [" & the iconPresetName of svgIcon "Own" & "]"
+`);
+  await waitForMessage(page, "OXTide Star true OXTide");
+  await waitForMessage(page, "found M136");
+  await waitForMessage(page, "own []");
+  await page.waitFor(`document.querySelector('.xt-top [data-name="New"] .xt-shape path')?.getAttribute("d").startsWith("M12")`, { what: "the star" });
+});
+
 test("a scriptTextSize typed in the Message Box reaches every colored field", { skip }, async () => {
   // IDE-7, IDE-8: as a person does it, with the Message Box's own field
   // focused while it changes.
