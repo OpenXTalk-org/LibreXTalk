@@ -1511,6 +1511,16 @@ put field \"Handlers\" of stack \"Script Editor\"
     ));
     let list = "part Knob\n   mouseUp\n   turned()\nmouseUp";
     assert_eq!(out, [list, "at 1", "at 2", "at 3", "at ", "at 4"]);
+    // Above the first handler none is chosen, and nothing warns of it.
+    let host = run_full(&format!(
+        "{GO_BUTTON}
+edit the script of button \"Go\"
+put \"-- top\" & return & \"on x\" & return & \"end x\" into field \"Script\" of stack \"Script Editor\"
+send \"textChanged\" to field \"Script\" of stack \"Script Editor\"
+{}",
+        caret(1)
+    ));
+    assert_eq!((host.out, host.warnings), (vec!["at ".to_string()], vec![]));
     // Other scripts can't call a part's handlers, so they aren't offered.
     let out = run(
         "set the script of this card to \"part Knob\" & return & \"on inner\" & return & \"end inner\" & return & \"end part\" & return & \"on outer\" & return & \"end outer\"

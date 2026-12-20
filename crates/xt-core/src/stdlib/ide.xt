@@ -1056,9 +1056,10 @@ on xtMarkHandler pEd
       if tStart > word 2 of tAt then exit repeat
       add 1 to n
     end repeat
-    if n > 0 then put n into tChosen
-    put line n of the cPartEnds of field "Handlers" of stack pEd into tEnd
-    if n > 0 and tEnd is not empty and word 2 of tAt > tEnd then put empty into tChosen
+    if n > 0 then
+      put line n of the cPartEnds of field "Handlers" of stack pEd into tEnd
+      if tEnd is empty or word 2 of tAt <= tEnd then put n into tChosen
+    end if
   end if
   if the hilitedLine of field "Handlers" of stack pEd is not tChosen then
     lock messages
