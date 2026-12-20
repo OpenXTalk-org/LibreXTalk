@@ -3696,7 +3696,7 @@ test("the page opens the Tour, whose buttons work there and in a standalone", { 
   });
   // The page's menus are along the screen's top (MNU-16), and the Tools menu opens the
   // Tools palette.
-  await page.waitFor(`[...document.querySelectorAll("#menubar .xt-menubar-item")].map((b) => b.textContent).join() === "File,Edit,Tools,Windows,Help"`, {
+  await page.waitFor(`[...document.querySelectorAll("#menubar .xt-menubar-item")].map((b) => b.textContent).join() === "File,Edit,View,Tools,Windows,Help"`, {
     what: "the page's menus",
   });
   await page.click({ selector: "#menubar .xt-menubar-item", text: "Tools" });
