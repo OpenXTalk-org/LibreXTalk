@@ -3,9 +3,10 @@
 -- The stacks that come with the IDE (the Message Box, the Tools palette)
 -- keep their title bars below the top of the working screenRect, where
 -- the system's menu bar, Dock, or taskbar can't hide them and the person
--- can always reach them. A person's own stacks are never moved: they may
--- put their windows anywhere (maintainer, 2026-12-05: a user-centric
--- ethos).
+-- can always reach them. Any stack's window is kept below that top when
+-- it opens, by whatever draws it (WIN-41); after that people may do what
+-- they want with their own stacks' windows (maintainer, 2026-12-05: a
+-- user-centric ethos).
 
 -- The part of the main screen windows may use: the working screenRect
 -- leaves out what the system keeps for itself; the screenRect where the

@@ -3382,6 +3382,24 @@ test("in the native IDE, the Tour's window replaces the first stack's, which sta
   assert.equal(await page.eval(engine), "[[false,true],[true,true]]");
 });
 
+test("a stack opens with its title bar below the top of the screen, and may go anywhere after", { skip }, async () => {
+  // WIN-41
+  const page = await pageWith(`create stack "High"
+set the rect of stack "High" to 60,-200,360,0
+palette stack "High"
+create button "Up"
+set the script of button "Up" to "on mouseUp" & return & "set the top of stack " & quote & "High" & quote & " to -61" & return & "end mouseUp"
+put "made"`);
+  const place = `(() => { const w = [...document.querySelectorAll(".xt-window")].find((w) => /High/.test(w.textContent));
+    const s = w.parentElement.getBoundingClientRect(), r = w.getBoundingClientRect(); return [Math.round(r.top - s.top), Math.round(r.left - s.left)].join(); })()`;
+  assert.equal(await page.eval(place), "0,59");
+  await page.click('[data-name="Up"]');
+  // Its title bar is 20 pixels, and its edge 1.
+  await page.waitFor(`${place} === "-82,59"`, { what: "the script to put it higher" }).catch(async (e) => {
+    throw new Error(`${e.message}; it is at ${await page.eval(place)}`);
+  });
+});
+
 test("in a native app that makes the windows, the page tells it each window's kind, and the backdrop gets one", { skip }, async () => {
   // STA-16, STA-17, BDR-1. The stand-in app makes the windows itself
   // (windows: true, as on macOS): the page sends what each is, and hears of
