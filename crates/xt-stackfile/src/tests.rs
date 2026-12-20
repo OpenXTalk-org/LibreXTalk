@@ -1578,6 +1578,33 @@ copy button 1 and button 2 and field 1 and field 2 and graphic 1 and graphic 2 a
 }
 
 #[test]
+fn patterns_are_read_and_written() {
+    // PAT-4: OXT-Beyond's own file (2026-12-20): a color, a built-in
+    // pattern, and an image's.
+    let file = include_bytes!("../tests/oxt2/graphic-patterns.oxtstack");
+    let stack = decode(file).unwrap();
+    assert!(stack.notes.is_empty(), "{:?}", stack.notes);
+    let card = stack.children.iter().find(|c| c.kind == "card").unwrap();
+    let graphic = &card.children[0];
+    assert_eq!(prop(graphic, "backcolor"), "red");
+    assert_eq!(prop(graphic, "forepattern"), "5");
+    assert_eq!(prop(graphic, "shadowpattern"), "1234");
+    let data = copied_for_oxt(
+        "create button \"B\"
+set the foreColor of button \"B\" to \"blue\"
+set the backPattern of button \"B\" to 1234
+set the focusPattern of button \"B\" to 7
+set the toolTip of button \"B\" to \"Hm\"
+copy button \"B\"",
+    );
+    let out = pasted(
+        data,
+        "put the foreColor of the last button && the backPattern of the last button && the focusPattern of the last button && the toolTip of the last button",
+    );
+    assert_eq!(out, ["blue 1234 7 Hm"]);
+}
+
+#[test]
 fn inks_and_blend_levels_are_read_and_written() {
     // PRT-19: OXT-Beyond's own file (2026-12-20), with a toolTip and a font
     // around them.

@@ -140,7 +140,22 @@ impl Interpreter {
         let half = line.max(0.0) / 2.0;
         let stroke = self.color_for(id, "forecolor", look).unwrap_or_default();
         // Only a backColor of its own fills it.
+        // PAT-3: or a pattern of its own.
+        let own = !text("backpattern").is_empty();
+        let number_of = self.world.get(id).map_or(0, |o| o.id);
+        let mut tile = |slot: usize, name: &str| {
+            let (src, w, h) = self.pattern_tile(id, slot)?;
+            let (w, h) = (num(w), num(h));
+            picture.body += &format!(
+                "<pattern id=\"p{}{name}\" patternUnits=\"userSpaceOnUse\" x=\"{}\" y=\"{}\" width=\"{w}\" height=\"{h}\"><image width=\"{w}\" height=\"{h}\" href=\"{src}\"/></pattern>\n",
+                number_of, num(l), num(t)
+            );
+            Some(format!("url(#p{}{name})", number_of))
+        };
+        let fill_tile = if own { tile(1, "fill") } else { None };
+        let line_tile = tile(0, "line");
         let fill = match text("backcolor") {
+            _ if fill_tile.is_some() => "gray".to_string(),
             c if c.is_empty() => String::new(),
             _ => self.color_for(id, "backcolor", look).unwrap_or_default(),
         };
@@ -232,11 +247,20 @@ impl Interpreter {
             }
         };
         let fill_with = if filled { fill_with } else { String::new() };
-        picture.body += &format!("<{element}{}{rule}", paint("fill", &fill_with));
+        let with = |what: &str, tile: &Option<String>, color: &str| match tile {
+            Some(url) if !color.is_empty() => format!(" {what}=\"{url}\""),
+            _ => paint(what, color),
+        };
+        let filling = if fill.is_empty() {
+            &line_tile
+        } else {
+            &fill_tile
+        };
+        picture.body += &format!("<{element}{}{rule}", with("fill", filling, &fill_with));
         if line > 0.0 {
             picture.body += &format!(
                 "{} stroke-width=\"{}\" stroke-linejoin=\"{}\" stroke-linecap=\"{}\"",
-                paint("stroke", &stroke),
+                with("stroke", &line_tile, &stroke),
                 num(line),
                 text("joinstyle"),
                 text("capstyle")

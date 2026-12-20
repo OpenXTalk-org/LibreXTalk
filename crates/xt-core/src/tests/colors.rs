@@ -677,3 +677,63 @@ put the keys of the fillGradient of graphic "h" is empty
         ]
     );
 }
+
+// ----- patterns (PAT-1 to PAT-3) ------------------------------------------------
+
+#[test]
+fn a_pattern_takes_the_place_of_its_color() {
+    // With what OXT-Beyond does (observed 2026-12-20).
+    let out = run("create graphic \"G\"
+put \"[\" & the backgroundPattern of graphic \"G\" & \"]\" && the number of lines of the patterns of graphic \"G\"
+repeat for each item n in \"5,0,-3,999999,2.5\"
+  set the backPattern of graphic \"G\" to n
+  put the fillPat of graphic \"G\" & comma after tAll
+end repeat
+put tAll
+set the backColor of graphic \"G\" to \"red\"
+put \"[\" & the backPattern of graphic \"G\" & \"]\"
+set the backPattern of graphic \"G\" to empty
+put the backColor of graphic \"G\"
+set the backPattern of graphic \"G\" to 1234
+put \"[\" & the backColor of graphic \"G\" & \"]\"
+set the backColor of graphic \"G\" to empty
+put the backPattern of graphic \"G\"
+set the textPattern of graphic \"G\" to 8
+set the patterns of graphic \"G\" to empty & return & 7
+put the forePattern of graphic \"G\" && the backPattern of graphic \"G\"
+try
+  set the backPattern of graphic \"G\" to \"x\"
+catch e
+  put e
+end try
+create button \"B\"
+set the backPattern of this stack to 1234
+set the backColor of this card to \"red\"
+put \"[\" & the backPattern of button \"B\" & \"]\" && the effective backPattern of button \"B\" && the effective backColor of button \"B\" && line 2 of the effective patterns of button \"B\"");
+    assert_eq!(
+        out,
+        [
+            "[] 7",
+            "5,,,999999,3,",
+            "[]",
+            "red",
+            "[]",
+            "1234",
+            "8 7",
+            "A pattern is the id of an image, not \"x\"",
+            "[] 1234 red 1234",
+        ]
+    );
+}
+
+#[test]
+fn metacards_patterns_are_built_in() {
+    // PAT-5: 1 to 104, each a small PNG picture.
+    for n in 1..=104 {
+        let png = crate::icons::built_in_pattern(n).unwrap();
+        let (w, h) = crate::turned::size_in_file(png).unwrap();
+        assert!(w <= 48.0 && h <= 48.0, "pattern {n} is {w} by {h}");
+    }
+    assert!(crate::icons::built_in_pattern(0).is_none());
+    assert!(crate::icons::built_in_pattern(105).is_none());
+}

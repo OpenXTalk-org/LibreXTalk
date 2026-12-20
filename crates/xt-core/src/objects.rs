@@ -370,6 +370,7 @@ impl KindRegistry {
                 | "bottomright"
         ) || self.decl(kind, key).is_some()
             || is_color_prop(kind, key)
+            || is_pattern_prop(kind, key)
     }
 }
 
@@ -538,6 +539,39 @@ pub const COLOR_PROPS: [&str; 8] = [
     "focuscolor",
 ];
 
+/// The pattern of each color slot (PAT-1), in the same order: the id of an
+/// image, drawn over and over in place of the color.
+pub const PATTERN_PROPS: [&str; 8] = [
+    "forepattern",
+    "backpattern",
+    "hilitepattern",
+    "borderpattern",
+    "toppattern",
+    "bottompattern",
+    "shadowpattern",
+    "focuspattern",
+];
+
+fn is_pattern_prop(kind: ObjKind, key: &str) -> bool {
+    has_colors(kind) && PATTERN_PROPS.contains(&key)
+}
+
+/// A pattern as it is kept (PAT-1), as observed in OXT-Beyond
+/// (2026-12-20): a whole number, and empty for 0 or less.
+fn pattern_number(text: &str) -> Result<String, XtError> {
+    let text = text.trim();
+    if text.is_empty() {
+        return Ok(String::new());
+    }
+    match text.parse::<f64>() {
+        Ok(n) if n.round() < 1.0 => Ok(String::new()),
+        Ok(n) if n <= f64::from(u32::MAX) => Ok(format_number(n.round())),
+        _ => Err(XtError::new(format!(
+            "A pattern is the id of an image, not \"{text}\""
+        ))),
+    }
+}
+
 /// The same colors as numbers (CLR-7), in the same order: `the
 /// backPixel` is `the backColor` as red * 65536 + green * 256 + blue, as
 /// OpenXTalk gives it on a 24-bit screen (observed in OXT-Beyond,
@@ -631,6 +665,10 @@ pub fn canonical_prop(key: &str) -> String {
     let canonical = match american.as_str() {
         "foregroundcolor" | "textcolor" => "forecolor",
         "backgroundcolor" => "backcolor",
+        // PAT-1: OpenXTalk's names for the patterns.
+        "foregroundpattern" | "textpattern" | "thumbpattern" => "forepattern",
+        "backgroundpattern" | "fillpat" => "backpattern",
+        "markerpattern" | "thirdpattern" => "hilitepattern",
         // CLR-7: OpenXTalk's names for the pixels, the ordinals included.
         "foregroundpixel" | "firstpixel" => "forepixel",
         "backgroundpixel" | "secondpixel" => "backpixel",
@@ -748,6 +786,8 @@ fn base_property_names() -> Vec<String> {
     names.extend(COLOR_PROPS.iter().map(|n| n.to_string()));
     names.extend(PIXEL_PROPS.iter().map(|n| n.to_string()));
     names.push("colors".to_string());
+    names.extend(PATTERN_PROPS.iter().map(|n| n.to_string()));
+    names.push("patterns".to_string());
     names
 }
 
@@ -2375,6 +2415,44 @@ impl World {
         Ok(None)
     }
 
+    /// The pattern set for a slot nearest along an object's color chain
+    /// (PAT-2), whatever colors are nearer, as OpenXTalk's `effective` says;
+    /// for `patterns`, all eight. `None` if `prop` isn't a pattern.
+    pub fn inherited_pattern(&self, id: ObjId, prop: &str) -> Option<String> {
+        let key = canonical_prop(&prop.to_lowercase());
+        if key == "patterns" {
+            let all = PATTERN_PROPS.map(|p| self.inherited_pattern(id, p).unwrap_or_default());
+            return Some(all.join("\n"));
+        }
+        if !is_pattern_prop(self.get(id)?.kind, &key) {
+            return None;
+        }
+        let chain = self.color_chain(id).into_iter();
+        let set = |o| Some(self.get(o)?.props.get(&key)?.text().to_string());
+        Some(
+            chain
+                .filter_map(set)
+                .find(|v| !v.is_empty())
+                .unwrap_or_default(),
+        )
+    }
+
+    /// The pattern an object is drawn with in a slot (PAT-2): the nearest
+    /// along its color chain, unless a color is nearer.
+    pub fn shown_pattern(&self, id: ObjId, slot: usize) -> Option<i64> {
+        for owner in self.color_chain(id) {
+            let props = &self.get(owner)?.props;
+            let text = |key: &str| props.get(key).map(|v| v.text().to_string());
+            if let Some(n) = text(PATTERN_PROPS[slot]).filter(|t| !t.is_empty()) {
+                return n.parse().ok();
+            }
+            if text(COLOR_PROPS[slot]).is_some_and(|t| !t.is_empty()) {
+                return None;
+            }
+        }
+        None
+    }
+
     // ----- substacks (SUB-1) -------------------------------------------------
     //
     // A substack is a stack whose parent is its mainstack: it isn't one of
@@ -3626,6 +3704,11 @@ impl World {
                     .collect();
                 return Ok(lines.join("\n"));
             }
+            // PAT-1: all eight patterns, one a line, as the colors are.
+            "patterns" if has_colors(obj.kind) => {
+                let own = |p: &str| obj.props.get(p).map(|v| v.text().to_string());
+                return Ok(PATTERN_PROPS.map(|p| own(p).unwrap_or_default()).join("\n"));
+            }
             // CLR-7: the object's own color as a number; empty when it
             // inherits, as OpenXTalk's dictionary says.
             k if has_colors(obj.kind) && pixel_color(k).is_some() => {
@@ -4191,6 +4274,25 @@ impl World {
             }
             return Ok(());
         }
+        // PAT-1: as with the colors, an empty line leaves its pattern.
+        if key == "patterns" && has_colors(kind) {
+            let lines: Vec<&str> = value.lines().collect();
+            if lines.len() > PATTERN_PROPS.len() {
+                return Err(XtError::new(format!(
+                    "The patterns are 8 lines, one for each color, so they can't be {} lines",
+                    lines.len()
+                )));
+            }
+            for line in &lines {
+                pattern_number(line)?;
+            }
+            for (line, prop) in lines.iter().zip(PATTERN_PROPS) {
+                if !line.trim().is_empty() {
+                    self.set_prop(id, prop, line.trim())?;
+                }
+            }
+            return Ok(());
+        }
         // Remember when a button became the default (BTN-8). Setting it to
         // true again changes nothing: in OXT-Beyond 9.7.1, A, then C, then A
         // again leaves C the defaultButton (observed 2026-12-11).
@@ -4655,7 +4757,26 @@ impl World {
                 if text.is_empty() {
                     obj.props.remove(&key);
                 } else {
+                    // PAT-1: a color takes the place of its slot's pattern.
+                    if let Some(slot) = COLOR_PROPS.iter().position(|p| *p == key) {
+                        obj.props.remove(PATTERN_PROPS[slot]);
+                    }
                     obj.props.insert(key, Value::from(text));
+                }
+            }
+            return Ok(());
+        }
+        // PAT-1: a pattern takes the place of its slot's color.
+        if is_pattern_prop(kind, &key) {
+            let number = pattern_number(value)?;
+            if let Some(obj) = self.get_mut(id) {
+                if number.is_empty() {
+                    obj.props.remove(&key);
+                } else {
+                    if let Some(slot) = PATTERN_PROPS.iter().position(|p| *p == key) {
+                        obj.props.remove(COLOR_PROPS[slot]);
+                    }
+                    obj.props.insert(key, Value::from(number));
                 }
             }
             return Ok(());

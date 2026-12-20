@@ -28,9 +28,7 @@ availableprinters
 backdrop
 backgroundids
 backgroundnames
-backgroundpattern
 backlist
-backpattern
 backsize
 beepduration
 beeploudness
@@ -40,11 +38,9 @@ behavior
 bgbehavior
 blindtyping
 blinkrate
-borderpattern
 botleft
 botright
 bottommargin
-bottompattern
 boundingbox
 boundingrect
 breakpoints
@@ -160,16 +156,12 @@ fifthcolor
 filetype
 fillback
 fillfore
-fillpat
 firstcolor
 firstindent
 flagged
 flaggedranges
-focuspattern
 folder
 fontfilesinuse
-foregroundpattern
-forepattern
 formatforprinting
 formattedheight
 formattedleft
@@ -207,7 +199,6 @@ hilitedbuttonid
 hilitedbuttonname
 hilitedicon
 hilitefill
-hilitepattern
 home
 hotspot
 hotspots
@@ -276,7 +267,6 @@ magnify
 markchar
 markercolor
 markerfillcolor
-markerpattern
 maskpixmapid
 maximizebox
 mediatypes
@@ -313,7 +303,6 @@ partnumber
 passkey
 password
 pattern
-patterns
 paused
 penback
 pencolor
@@ -448,7 +437,6 @@ sessionid
 sessionlifetime
 sessionsavepath
 seventhcolor
-shadowpattern
 sharedgroupids
 sharedgroupnames
 shellcommand
@@ -498,14 +486,12 @@ tabwidths
 temporary
 textarrows
 textdata
-textpattern
 textshift
 theme
 themeclass
 thirdcolor
 threedhilite
 thumbcolor
-thumbpattern
 thumbpos
 thumbsize
 tilt
@@ -515,7 +501,6 @@ titlewidth
 tool
 tooltipdelay
 topmargin
-toppattern
 traceabort
 tracedelay
 tracereturn

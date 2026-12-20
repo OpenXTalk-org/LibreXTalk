@@ -1090,6 +1090,51 @@ put ready
   assert.deepEqual(colors.map(name), ["red", "blue", "red", "green", "other", "green"], JSON.stringify(colors));
 });
 
+test("an image is drawn as a pattern", { skip }, async () => {
+  // PAT-3: a card, a box, a polygon, a path, and a line, filled with an
+  // image of 8 by 8, half red and half blue, that is shown twice as large.
+  const page = await pageWith(`create image "P"
+set the rect of image "P" to 200,0,208,8
+put empty into tData
+repeat with i = 0 to 63
+  if i mod 8 < 4 then put numToByte(255) & numToByte(255) & numToByte(0) & numToByte(0) after tData
+  else put numToByte(255) & numToByte(0) & numToByte(0) & numToByte(255) after tData
+end repeat
+set the imageData of image "P" to tData
+set the lockLoc of image "P" to true
+set the rect of image "P" to 200,0,216,16
+hide image "P"
+repeat with i = 1 to 4
+  create graphic ("G" & i)
+  set the lineSize of graphic i to 0
+  set the backPattern of graphic i to the id of image "P"
+end repeat
+set the rect of graphic 1 to 22,40,62,80
+set the style of graphic 2 to "polygon"
+set the points of graphic 2 to "82,40" & return & "122,40" & return & "122,80" & return & "82,80" & return & "82,40"
+set the svgPath of graphic 3 to "M0,0H10V10H0Z"
+set the rect of graphic 3 to 142,40,182,80
+set the backPattern of graphic 4 to empty
+set the lineSize of graphic 4 to 20
+set the forePattern of graphic 4 to the id of image "P"
+set the rect of graphic 4 to 202,40,242,80
+create graphic "Black"
+set the lineSize of graphic "Black" to 0
+set the rect of graphic "Black" to 244,40,258,80
+set the backPattern of graphic "Black" to 12
+set the backPattern of this card to the id of image "P"
+put ready
+`);
+  await waitForMessage(page, "ready");
+  await page.click('[aria-label="Close Message Box"]');
+  const box = JSON.parse(await page.eval(`JSON.stringify(document.querySelector(".xt-top .xt-card").getBoundingClientRect())`));
+  const shot = await page.send("Page.captureScreenshot", { format: "png", clip: { x: box.x, y: box.y, width: 260, height: 100, scale: 1 } });
+  // At 2 and 6 pixels into each, and 10 and 14, where it comes again.
+  const seen = JSON.parse(await page.eval(`new Promise((done) => { const i = new Image(); i.onload = () => { const c = document.createElement("canvas"); [c.width, c.height] = [260, 100]; const x = c.getContext("2d"); x.drawImage(i, 0, 0, 260, 100); const at = (a) => { const [r, , b] = x.getImageData(a, 60, 1, 1).data; return r > 200 && b < 60 ? "red" : b > 200 && r < 60 ? "blue" : r + "," + b; }; done(JSON.stringify([...[0, 22, 82, 142, 202].map((a) => [2, 6, 10, 14].map((n) => at(a + n)).join(" ")), at(250)])); }; i.src = "data:image/png;base64,${shot.data}"; })`));
+  // And MetaCard's pattern 12, all black (PAT-5).
+  assert.deepEqual(seen, [...Array(5).fill("red blue red blue"), "0,0"]);
+});
+
 test("blendLevels and inks mix with the card", { skip }, async () => {
   // PRT-19: over a yellow card, as pixels: half red, cyan multiplied, the
   // card turned to its opposite, and nothing.

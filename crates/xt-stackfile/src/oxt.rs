@@ -845,14 +845,24 @@ fn read_common(r: &mut Reader, cx: &mut Cx, tag: u8) -> Result<Common, XtError> 
             colors.push((COLOR_NAMES[b], value));
         }
     }
-    if dflags >> 8 != 0 {
-        cx.notes
-            .push("Patterns aren't kept: libreXTalk draws colors only".to_string());
-    }
     let word = r.u16()?;
     let af = u32::from(word >> 4) << 4;
-    for _ in 0..(word & 15) {
-        r.u32()?;
+    // PAT-4: the patterns of the slots the high byte names. The built-in
+    // ones, 1 to 164, are kept as 137 to 300.
+    let which: Vec<usize> = (0..8).filter(|b| dflags & (0x100 << b) != 0).collect();
+    for k in 0..usize::from(word & 15) {
+        let id = r.u32()?;
+        let built_in = (137..=300).contains(&id);
+        let number = i64::from(id) - xt_core::icons::PATTERN_IDS;
+        if built_in && xt_core::icons::built_in_pattern(number).is_none() {
+            cx.notes.push(format!(
+                "Built-in pattern {number} is kept, but not drawn: libreXTalk has MetaCard's 1 to 104"
+            ));
+        }
+        if let (Some(&b), 1..) = (which.get(k), id) {
+            let id = if built_in { id - 136 } else { id };
+            colors.push((xt_core::PATTERN_PROPS[b], id.to_string()));
+        }
     }
     let left = r.u16()? as i16 as i32;
     let top = r.u16()? as i16 as i32;
