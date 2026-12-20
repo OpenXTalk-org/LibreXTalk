@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { XtEngine } from "../crates/xt-wasm/js/xt.mjs";
-import { tabStops, tabColumns, describe as describeView, describeWindows, findShortcut, menuTree, parseDecorations, parseRect, cssColor, parsePoints, parsePathHandles, shapePath, runCss, resizedRect, stretchPoints, nearLine, blending, effectsFilter, gradientAt, gradientPixels } from "./backend.mjs";
+import { tabStops, tabColumns, describe as describeView, describeWindows, findShortcut, menuTree, parseDecorations, parseRect, cssColor, parsePoints, parsePathHandles, shapePath, runCss, resizedRect, stretchPoints, nearLine, blending, cursorCss, effectsFilter, gradientAt, gradientPixels } from "./backend.mjs";
 import { fontStack } from "./fonts.mjs";
 
 const wasmBytes = await readFile(
@@ -1126,4 +1126,11 @@ test("patterns take the place of colors", () => {
   assert.equal(clear.style.background, "transparent");
   assert.deepEqual(lined.shape.tiles, { fill: null, stroke: tile });
   assert.equal(filled.style.background, css);
+});
+
+test("cursors as CSS", () => {
+  // CUR-2, CUR-3
+  assert.equal(cursorCss(undefined), "");
+  assert.equal(cursorCss("ibeam"), "text");
+  assert.equal(cursorCss({ src: "data:,x", hotSpot: "9,1" }), 'url("data:,x") 8 0, auto');
 });

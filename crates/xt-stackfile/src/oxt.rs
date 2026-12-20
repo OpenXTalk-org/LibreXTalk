@@ -17,6 +17,7 @@
 //! What an import can't keep goes in [`PartNode::notes`], which the engine
 //! shows in `the result` after `open stack` (OXT-4): never dropped silently.
 
+use xt_core::pictures::{is_metacards, PictureKind, PATTERN_IDS};
 use xt_core::styles::{self, Runs, Style};
 use xt_core::{format_number, Array, PartNode, Value, XtError};
 
@@ -674,10 +675,10 @@ fn missing_icons(stack: &PartNode, notes: &mut Vec<String>) {
     }
     let (mut images, mut wanted) = (std::collections::HashSet::new(), Vec::new());
     walk(stack, &mut images, &mut wanted);
-    // Some are built in (ICN-2).
+    // Some are MetaCard's (ICN-2).
     let mut missing: Vec<i64> = wanted
         .into_iter()
-        .filter(|n| !images.contains(n) && xt_core::icons::built_in(*n).is_none())
+        .filter(|n| !images.contains(n) && !is_metacards(PictureKind::Icon, *n))
         .collect();
     missing.sort_unstable();
     missing.dedup();
@@ -853,10 +854,10 @@ fn read_common(r: &mut Reader, cx: &mut Cx, tag: u8) -> Result<Common, XtError> 
     for k in 0..usize::from(word & 15) {
         let id = r.u32()?;
         let built_in = (137..=300).contains(&id);
-        let number = i64::from(id) - xt_core::icons::PATTERN_IDS;
-        if built_in && xt_core::icons::built_in_pattern(number).is_none() {
+        let number = i64::from(id) - PATTERN_IDS;
+        if built_in && !is_metacards(PictureKind::Pattern, number) {
             cx.notes.push(format!(
-                "Built-in pattern {number} is kept, but not drawn: libreXTalk has MetaCard's 1 to 104"
+                "Built-in pattern {number} is kept, but not drawn: only 1 to 104 have pictures"
             ));
         }
         if let (Some(&b), 1..) = (which.get(k), id) {
@@ -2033,7 +2034,10 @@ fn read_control(r: &mut Reader, cx: &mut Cx) -> Result<(PartNode, bool), XtError
             } else {
                 read_image_data(r, &c, &mut node, cx)?;
             }
-            r.take(4)?; // xHot, yHot
+            let spot = format!("{},{}", r.u16()?, r.u16()?);
+            if spot != "1,1" {
+                set(&mut node, "hotspot", spot);
+            }
             // IMG-19: the engine works out its size unturned.
             if bit(f, 26) {
                 let angle = r.u16()?;

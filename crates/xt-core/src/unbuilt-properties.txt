@@ -86,7 +86,6 @@ currentcard
 currentnode
 currentpage
 currenttime
-cursor
 cursormovement
 customkeys
 customproperties
@@ -95,7 +94,6 @@ custompropertysets
 debugcontext
 default
 defaultbutton
-defaultcursor
 defaultfolder
 defaultmenubar
 defaultnetworkinterface
@@ -200,7 +198,6 @@ hilitedbuttonname
 hilitedicon
 hilitefill
 home
-hotspot
 hotspots
 hscroll
 hscrollbar
@@ -247,7 +244,6 @@ liveresizing
 loadedextensions
 loadedtime
 lockcolormap
-lockcursor
 locked
 lockerrordialogs
 lockmenus
@@ -546,11 +542,9 @@ windowshape
 wmplace
 working
 xextent
-xhot
 xoffset
 xscale
 yextent
-yhot
 yoffset
 yscale
 zoom

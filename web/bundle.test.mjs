@@ -12,6 +12,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { countPictures, usedPictures } from "./pictures.mjs";
 
 const bundler = fileURLToPath(new URL("../tools/bundle.mjs", import.meta.url));
 const dir = mkdtempSync(join(tmpdir(), "xt-bundle-"));
@@ -51,4 +52,25 @@ test("the build's label goes in the screen's corner, escaped", () => {
   });
   const page = readFileSync(labelled, "utf8");
   assert.match(page, /<div id="engine-state"[^>]*>libreXTalk<span id="build-label"> test build &lt;abc1234&gt;<\/span> <span id="status">/);
+});
+
+test("a standalone carries only the pictures its stack uses", () => {
+  // PIC-2
+  const pack = readFileSync(fileURLToPath(new URL("./pictures/metacard.tsv", import.meta.url)), "utf8");
+  assert.equal(countPictures(pack), 629);
+  const kept = (text) =>
+    usedPictures(pack, text).split("\n").filter((l) => l && !l.startsWith("#")).map((l) => l.split("\t").slice(0, 2).join(" "));
+  assert.equal(usedPictures(pack, '<xt-button id="301" rect="1,2,3,4"></xt-button>\nput the icon of me'), "");
+  assert.deepEqual(kept('<xt-button icon="301" hovericon="302" icongravity="5"></xt-button>\n<xt-graphic backpattern="35">'), ["icon 301", "icon 302", "pattern 35"]);
+  assert.deepEqual(kept('set the icon of button "B" to 303 -- an arrow\nset cursor to watch; set the cursor to 24'), ["icon 303", "cursor 24"]);
+  assert.equal(kept("set the cursor to busy").length, 8);
+  assert.equal(kept('set the backPattern of me to the id of image "Wall"').length, 0);
+  // One worked out may be any of them.
+  assert.equal(kept("set the icon of me to tIcon").length, 507);
+  assert.equal(kept('put 5 into tLook["backPattern"]').length, 104);
+  // The license goes with them.
+  assert.match(usedPictures(pack, '<xt-button icon="301">'), /^# .*Permission is hereby granted/m);
+  // The page here has them all, and the template a place for some.
+  assert.match(script, /const XT_PICTURES = "# MetaCard/);
+  assert.ok(html.includes("__XT_PICTURES__"));
 });

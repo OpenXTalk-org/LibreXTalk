@@ -2537,13 +2537,16 @@ end try"#);
 }
 
 #[test]
-fn a_button_shows_a_built_in_icon() {
-    // ICN-2: under MetaCard's ids, unless a stack has an image with that id.
+fn a_button_shows_an_icon_of_a_picture_pack() {
+    // ICN-2, PIC-1: under MetaCard's ids, unless a stack has an image with
+    // that id. The engine has none of its own.
+    let pack = include_str!("../../../../web/pictures/metacard.tsv");
     let mut interp = Interpreter::new();
+    interp.add_pictures(pack).unwrap();
     let mut host = Capture::default();
     interp
         .run_source(
-            "create button \"B\"\nset the icon of button \"B\" to 302\nset the hiliteIcon of button \"B\" to 335",
+            "create button \"B\"\nset the icon of button \"B\" to 302\nset the hiliteIcon of button \"B\" to 700",
             &mut host,
         )
         .unwrap();
@@ -2554,11 +2557,21 @@ fn a_button_shows_a_built_in_icon() {
         "{text}"
     );
     assert!(!text.contains("\"hiliteicon\":\"data:"), "{text}");
-    for id in 301..=334 {
-        let icon = crate::icons::built_in(id).unwrap();
-        assert_eq!(crate::base64::image_type(icon), Some("image/png"), "{id}");
+    // What an import takes to be MetaCard's is what the pack has.
+    use crate::pictures::{is_metacards, PictureKind, Pictures};
+    let mut pictures = Pictures::default();
+    pictures.add(pack).unwrap();
+    for kind in [PictureKind::Icon, PictureKind::Pattern, PictureKind::Cursor] {
+        for n in 0..1100 {
+            assert_eq!(
+                pictures.get(kind, n).is_some(),
+                is_metacards(kind, n),
+                "{n}"
+            );
+        }
     }
-    assert!(crate::icons::built_in(300).is_none() && crate::icons::built_in(335).is_none());
+    let err = pictures.add("icon\t5\t\tAAAA").unwrap_err();
+    assert_eq!(err.message, "Line 1 of the pictures has no picture");
 }
 
 #[test]
@@ -3353,4 +3366,35 @@ put controlAtScreenLoc(globalLoc("20,20"))"#);
             "control 1"
         ]
     );
+}
+
+#[test]
+fn a_cursor_is_shown_while_its_handler_runs() {
+    // CUR-1 to CUR-3: in the view while a script runs or it is locked.
+    let seen = |source: &str| {
+        let mut interp = Interpreter::new();
+        let mut host = Capture::default();
+        let pack = include_str!("../../../../web/pictures/metacard.tsv");
+        interp.add_pictures(pack).unwrap();
+        interp.run_source(source, &mut host).unwrap();
+        let view = interp.view().unwrap();
+        crate::json::to_json(&view, crate::json::Layout::Minified, None)
+    };
+    assert!(!seen("set the cursor to watch").contains("\"cursor\""));
+    let locked = seen("lock cursor\nset the cursor to \"Watch\"");
+    assert!(locked.contains("\"cursor\":\"watch\""), "{locked}");
+    // The busy ball turns, and an image's hot spot goes with it.
+    let one = seen("lock cursor\nset the cursor to busy");
+    let two = seen("lock cursor\nset the cursor to busy\nset the cursor to busy");
+    assert!(
+        one.contains("\"cursor\":{\"src\":\"data:image/png") && one != two,
+        "{one}"
+    );
+    assert!(!seen("lock cursor\nset the cursor to \"fancy\"").contains("\"cursor\""));
+    let out = run("create image \"I\"
+put the hotSpot of image \"I\" && the xHot of image \"I\"
+set the hotSpot of image \"I\" to \"9,4\"
+set the yHot of image \"I\" to 7
+put the hotSpot of image \"I\" && the yHot of image \"I\" && the cursor && the defaultCursor");
+    assert_eq!(out, ["1,1 1", "9,7 7 arrow arrow"]);
 }

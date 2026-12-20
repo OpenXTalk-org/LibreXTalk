@@ -2196,6 +2196,31 @@ function onlyTyped(container, last, now) {
   return key(last.view) === key(now.view) && text === el.value;
 }
 
+/** A browser's own cursors for the ones xTalk names (CUR-2). */
+const CURSORS = { none: "none", watch: "wait", arrow: "default", cross: "crosshair", hand: "pointer", ibeam: "text", plus: "cell", help: "help" };
+
+/** A cursor from the view as CSS, or "". A picture's hot spot is counted
+ *  from 1, and CSS counts from 0. */
+export function cursorCss(cursor) {
+  if (!cursor) return "";
+  if (typeof cursor === "string") return CURSORS[cursor] ?? "";
+  const [x, y] = String(cursor.hotSpot).split(",").map((n) => Math.max(0, (Number(n) || 1) - 1));
+  return `url("${cursor.src}") ${x} ${y}, auto`;
+}
+
+/**
+ * Show the cursor a script set over everything, and the defaultCursor over
+ * the cards (CUR-1). Apart from the drawing, so a cursor that changes, such
+ * as the busy one, draws nothing again.
+ */
+export function showCursor(doc, view) {
+  const root = doc.documentElement;
+  for (const [name, css] of [["xt-cursor", cursorCss(view?.cursor)], ["xt-default-cursor", cursorCss(view?.defaultCursor)]]) {
+    root.classList.toggle(name, !!css);
+    if (root.style.getPropertyValue(`--${name}`) !== css) root.style.setProperty(`--${name}`, css);
+  }
+}
+
 /** The kinds of part that can be drawn again alone, beside a field. */
 const ALONE = new Set(["button", "field", "graphic", "image", "scrollbar"]);
 

@@ -779,6 +779,8 @@ fn base_property_names() -> Vec<String> {
         "vscroll",
         "hscrollbar",
         "vscrollbar",
+        "xhot",
+        "yhot",
     ]
     .iter()
     .map(|n| n.to_string())
@@ -3807,6 +3809,12 @@ impl World {
                 };
                 return Ok(lines.join("\n"));
             }
+            // CUR-3: the two numbers of the hotSpot.
+            "xhot" | "yhot" if obj.kind == ObjKind::Image => {
+                let spot = self.get_prop(id, "hotspot")?;
+                let (x, y) = spot.split_once(',').unwrap_or(("1", "1"));
+                return Ok(if key == "xhot" { x } else { y }.to_string());
+            }
             // GRC-31: roundEnds is the capStyle, said another way.
             "roundends" if obj.kind == ObjKind::Graphic => {
                 return Ok((self.get_prop(id, "capstyle")? == "round").to_string());
@@ -4710,6 +4718,25 @@ impl World {
             let (key, value) = line_style(&key, value)?;
             if let Some(obj) = self.get_mut(id) {
                 obj.props.insert(key.to_string(), Value::from(value));
+            }
+            return Ok(());
+        }
+        // CUR-3
+        if matches!(key.as_str(), "hotspot" | "xhot" | "yhot") && kind == ObjKind::Image {
+            let whole: Option<Vec<i64>> = value.split(',').map(|n| n.trim().parse().ok()).collect();
+            let wrong = || {
+                XtError::new(format!(
+                    "The hotSpot is a point of the image, such as 1,1 for its top left, not \"{value}\""
+                ))
+            };
+            let spot = match (key.as_str(), whole.ok_or_else(wrong)?.as_slice()) {
+                ("hotspot", [x, y]) => format!("{x},{y}"),
+                ("xhot", [x]) => format!("{x},{}", self.get_prop(id, "yhot")?),
+                ("yhot", [y]) => format!("{},{y}", self.get_prop(id, "xhot")?),
+                _ => return Err(wrong()),
+            };
+            if let Some(obj) = self.get_mut(id) {
+                obj.props.insert("hotspot".to_string(), Value::from(spot));
             }
             return Ok(());
         }

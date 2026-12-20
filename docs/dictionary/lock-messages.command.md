@@ -25,7 +25,7 @@ lock|unlock moves|cursor|recent|menus|colorMap|clipboard|error dialogs
 
 While messages are locked, a script can move between cards without running their `openCard` and `closeCard` handlers, which makes jobs that visit many cards faster and quieter (LCK-1). Messages a script sends itself with `send` or `dispatch` still arrive. `the lockMessages` tells whether they are locked, and can be set too. It goes back to false when the script ends, as `the lockScreen` does.
 
-The other forms are read for LiveCode and HyperCard scripts, and remembered in `the lockMoves`, `the lockRecent`, `the lockCursor`, and so on, but change nothing yet (LCK-2). Each is a command only with one of these words after it, so a handler named `lock` still works.
+The other forms are read for LiveCode and HyperCard scripts, and remembered in `the lockMoves`, `the lockRecent`, and so on, but change nothing yet (LCK-2), except `lock cursor`, which keeps [`the cursor`](cursor.property.md) a script sets after its handler ends (CUR-1). Each is a command only with one of these words after it, so a handler named `lock` still works.
 
 ## Examples
 

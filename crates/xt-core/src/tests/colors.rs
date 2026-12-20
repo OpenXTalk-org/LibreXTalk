@@ -725,15 +725,3 @@ put \"[\" & the backPattern of button \"B\" & \"]\" && the effective backPattern
         ]
     );
 }
-
-#[test]
-fn metacards_patterns_are_built_in() {
-    // PAT-5: 1 to 104, each a small PNG picture.
-    for n in 1..=104 {
-        let png = crate::icons::built_in_pattern(n).unwrap();
-        let (w, h) = crate::turned::size_in_file(png).unwrap();
-        assert!(w <= 48.0 && h <= 48.0, "pattern {n} is {w} by {h}");
-    }
-    assert!(crate::icons::built_in_pattern(0).is_none());
-    assert!(crate::icons::built_in_pattern(105).is_none());
-}

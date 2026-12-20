@@ -366,3 +366,8 @@ dialog .actions.stacked.default-last { flex-direction: column-reverse; }
 .xt-field.xt-styled { white-space: pre-wrap; overflow: auto; overflow-wrap: anywhere; outline: none; cursor: text; }
 .xt-field.xt-styled[contenteditable="false"] { cursor: default; }
 .xt-field.xt-styled ::selection { background: var(--xt-selection, Highlight); }
+
+/* The cursor a script set, over everything, and the defaultCursor, over cards
+   (CUR-1). */
+.xt-cursor, .xt-cursor * { cursor: var(--xt-cursor) !important; }
+.xt-default-cursor .xt-card:not(.xt-editing, .xt-creating) { cursor: var(--xt-default-cursor); }

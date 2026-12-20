@@ -22,6 +22,7 @@ export const at = (p) => resolve(root, p);
 export const MODULES = [
   "crates/xt-wasm/js/xt.mjs",
   "web/library.mjs",
+  "web/pictures.mjs",
   "web/timer.mjs",
   "web/host.mjs",
   "web/ui.mjs",
@@ -30,6 +31,9 @@ export const MODULES = [
   "web/native.mjs",
   "web/screen.mjs",
 ];
+
+/** MetaCard's icons, patterns, and cursors (PIC-1). */
+export const PICTURES = "web/pictures/metacard.tsv";
 
 const IMPORT = /^import\s.*?from\s+["'][^"']+["'];?\s*$/gm;
 
@@ -99,10 +103,7 @@ export async function buildPage(pagePath, globals = {}, { engine = true } = {}) 
     // end this script.
     ([name, value]) => `const ${name} = ${JSON.stringify(value).replaceAll("<", "\\u003c")};`,
   );
-  // The engine has MetaCard's icons and patterns, whose notice goes with every copy (ICN-2).
-  const notice = await readFile(at("crates/xt-core/src/icons/LICENSE.txt"), "utf8");
   const script = [
-    `/* The built-in icons 301 to 334 and patterns 1 to 104:\n${notice}*/`,
     "// Built by libreXTalk's bundler: the engine and the page in one file.",
     ...declarations,
     ...parts,
@@ -126,7 +127,7 @@ export async function idePage(extra = {}) {
   // so the File menu can build one offline (STA-2).
   const player = await buildPage(
     "web/player.html",
-    { XT_STACK_NAME: "__XT_STACK_NAME__", XT_STACK_TEXT: "__XT_STACK_TEXT__" },
+    { XT_STACK_NAME: "__XT_STACK_NAME__", XT_STACK_TEXT: "__XT_STACK_TEXT__", XT_PICTURES: "__XT_PICTURES__" },
     { engine: false },
   );
   const text = (path) => readFile(at(path), "utf8");
@@ -141,6 +142,8 @@ export async function idePage(extra = {}) {
     // SWL-7: the palettes folder, small enough to carry whole, as JSON
     // (path: text), since the bundle runs from disk with nothing beside it.
     XT_PALETTES: await palettes(text),
+    // PIC-1: the pictures stacks ask for by number, with their license.
+    XT_PICTURES: await text(PICTURES),
     ...extra,
   });
 }
