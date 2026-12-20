@@ -3451,7 +3451,21 @@ function mouseMessages(el, ref, events) {
     pressedIn.addEventListener("pointerup", done);
     pressedIn.addEventListener("pointercancel", done);
   });
-  el.addEventListener("pointerenter", () => {
+  // A part left while the screen was redrawn got no pointerleave: its
+  // mouseLeave is sent as soon as the pointer is known to be elsewhere, and
+  // before the mouseEnter of where it is (EVT-19).
+  const leaveOthers = (at) => {
+    const around = refsAround(at);
+    for (const left of [...pointerInside]) {
+      if (around.has(left)) continue;
+      pointerInside.delete(left);
+      events.send(left, "mouseLeave");
+    }
+  };
+  el.addEventListener("pointerenter", (e) => {
+    // What is under the pointer, and not this: a group is entered before
+    // the part of it that is.
+    leaveOthers(el.ownerDocument.elementFromPoint(e.clientX, e.clientY) ?? el);
     if (pointerInside.has(ref)) return;
     pointerInside.add(ref);
     events.send(ref, "mouseEnter");
@@ -3461,14 +3475,7 @@ function mouseMessages(el, ref, events) {
     if (pointerInside.delete(ref)) events.send(ref, "mouseLeave");
   });
   el.addEventListener("pointermove", (e) => {
-    // A part left while the screen was redrawn got no pointerleave: its
-    // mouseLeave comes now.
-    const around = refsAround(e.target);
-    for (const left of [...pointerInside]) {
-      if (around.has(left)) continue;
-      pointerInside.delete(left);
-      events.send(left, "mouseLeave");
-    }
+    leaveOthers(e.target);
     // The innermost part under the pointer says where it is.
     if (e.target.closest("[data-ref]") !== el) return;
     const [x, y] = cardPoint(el, e);

@@ -4517,6 +4517,33 @@ put the cGradient of graphic "gradient 15" of stack "Color Swatches"
   assert.equal(await page.eval(`document.querySelector('[data-name="gradient 15"]')?.title`), "Dawn");
 });
 
+test("a part gone from under the mouse is left before the next is entered", { skip }, async () => {
+  // EVT-19: the browser doesn't say that a part taken away was left, so its
+  // mouseLeave is the page's to send, and first: the Tools palette lights
+  // a tool on mouseEnter and puts it out on mouseLeave.
+  const page = await pageWith(`create field "Log"
+set the rect of field "Log" to 20,100,300,200
+create button "Under"
+set the rect of button "Under" to 20,20,120,60
+create graphic "Over"
+set the opaque of graphic "Over" to true
+set the rect of graphic "Over" to 20,20,120,60
+set the script of graphic "Over" to "on mouseEnter" & return & "put 1 & comma after field 1" & return & "hide me" & return & "end mouseEnter" & return & "on mouseLeave" & return & "put 2 & comma after field 1" & return & "end mouseLeave"
+set the script of button "Under" to "on mouseEnter" & return & "put 3 & comma after field 1" & return & "end mouseEnter"
+put ready
+`);
+  await waitForMessage(page, "ready");
+  await page.click('[aria-label="Close Message Box"]');
+  const r = JSON.parse(await page.eval(`JSON.stringify(document.querySelector('.xt-top [data-name="Over"]').getBoundingClientRect())`));
+  const move = (dx) => page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: r.x + dx, y: r.y + 20, button: "none", buttons: 0 });
+  await move(30);
+  await page.waitFor(`!document.querySelector('.xt-top [data-name="Over"]')?.offsetWidth`, { what: "it to hide" });
+  await move(31);
+  const log = `document.querySelector('.xt-top [data-name="Log"]').value ?? document.querySelector('.xt-top [data-name="Log"]').textContent`;
+  await page.waitFor(`(${log}).length >= 6`, { what: "all three messages" });
+  assert.equal(await page.eval(log), "1,2,3,");
+});
+
 test("a press picks a tool in the Tools palette, and Edit lights with it", { skip }, async () => {
   // TL-7: the press chooses, though the release slides off the icon onto
   // the label; the Pointer (Edit) tool lights with any tool but Browse,
