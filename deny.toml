@@ -175,6 +175,8 @@ allow = [
     "weezl@0.1.12",
     "zune-core@0.5.5",
     "zune-jpeg@0.5.17",
+    # Fonts (xt-outline): MIT OR Apache-2.0.
+    "ttf-parser@0.25.1",
     "bitflags@2.13.2",
     "cfg-if@1.0.5",
     "cfg_aliases@0.2.2",

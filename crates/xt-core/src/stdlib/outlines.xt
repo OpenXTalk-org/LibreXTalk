@@ -1,0 +1,14 @@
+-- Text to outlines (OUT-1 to OUT-4): text in a font file's letters as an SVG
+-- path, for a graphic's SVGPath. The font is a file's path, or its bytes
+-- (as `url "binfile:..."` gives them), since a web page can't read most
+-- installed fonts. The reading is the native xtTextOutlines, in xt-outline.
+function textOutlines pText, pFont, pSize
+  if pSize is empty then put 12 into pSize
+  -- A font file always has zero bytes in it, and a file's path never does.
+  if numToByte(0) is not in pFont then
+    put url ("binfile:" & pFont) into tData
+    if tData is empty then throw "textOutlines: can't read the font file" && quote & pFont & quote
+    return xtTextOutlines(pText, tData, pSize)
+  end if
+  return xtTextOutlines(pText, pFont, pSize)
+end textOutlines

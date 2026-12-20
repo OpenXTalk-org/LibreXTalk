@@ -1,0 +1,12 @@
+[package]
+name = "xt-outline"
+description = "Text to outlines for libreXTalk: a font file's letters as SVG paths"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+# TrueType and OpenType fonts read: MIT OR Apache-2.0, no unsafe, and no
+# dependencies of its own.
+ttf-parser = { version = "0.25.1", default-features = false, features = ["std", "opentype-layout"] }
+xt-core = { path = "../xt-core" }

@@ -277,6 +277,7 @@ fn everything_the_engine_knows_has_an_entry() {
     let mut engine = Interpreter::new();
     xt_compress::register(&mut engine);
     xt_image::register(&mut engine);
+    xt_outline::register(&mut engine);
     for name in engine.library_handlers() {
         want("library handler", &name);
     }
@@ -387,6 +388,7 @@ fn every_example_runs_and_shows_what_it_says() {
             let mut interp = Interpreter::new();
             xt_compress::register(&mut interp);
             xt_image::register(&mut interp);
+            xt_outline::register(&mut interp);
             let mut host = Examples::default();
             if let Err(err) = interp.run_source(script, &mut host) {
                 failures.push(format!("{}: example failed: {}", e.file, err.message));
