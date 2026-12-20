@@ -2083,7 +2083,10 @@ put the iconPath of svgIcon "New""#,
             &mut host,
         )
         .expect("script should run");
-    assert_eq!(host.out, ["OXTide\nDots|OXTide", "true", "M135. M7 14", "M1 1"]);
+    assert_eq!(
+        host.out,
+        ["OXTide\nDots|OXTide", "true", "M135. M7 14", "M1 1"]
+    );
 }
 
 #[test]
