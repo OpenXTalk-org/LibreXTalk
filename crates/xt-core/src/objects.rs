@@ -1127,6 +1127,13 @@ impl World {
         id
     }
 
+    /// What a kind's template has for a property, lowercase; `None` before
+    /// the template is first used.
+    pub(crate) fn template_prop(&self, kind: ObjKind, prop: &str) -> Option<String> {
+        let template = self.get(*self.templates.get(&kind)?)?;
+        Some(template.props.get(prop)?.text().to_lowercase())
+    }
+
     /// `reset the templateButton` (TPL-2): back to the kind's defaults.
     pub fn reset_template(&mut self, kind: ObjKind) {
         if let Some(id) = self.templates.remove(&kind) {

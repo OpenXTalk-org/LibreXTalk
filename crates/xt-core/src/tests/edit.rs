@@ -1009,10 +1009,64 @@ fn only_an_unlocked_table_s_cells_are_edited() {
 /// A press at `from` let go at `to` with an object tool (TL-3).
 fn draw(interp: &mut Interpreter, host: &mut Capture, from: (f64, f64), to: (f64, f64)) -> bool {
     let made = interp
-        .edit_event(CARD_REF, EditEvent::Create { from, to }, false)
+        .edit_event(
+            CARD_REF,
+            EditEvent::Create {
+                from,
+                to,
+                path: Vec::new(),
+            },
+            false,
+        )
         .unwrap();
     interp.run_to_end(host).unwrap();
     made
+}
+
+#[test]
+fn polygons_are_drawn_corner_by_corner_and_curves_by_hand() {
+    // TL-10: a polygon's corners keep to the grid; a curve keeps the points
+    // that show it, not one for every move. What shows meanwhile is the same.
+    let (mut interp, mut host) = editing(
+        "set the grid to true
+set the gridSize to 10
+set the style of the templateGraphic to \"polygon\"
+choose graphic tool",
+    );
+    let draw = |interp: &mut Interpreter, host: &mut Capture, path: &[(f64, f64)]| {
+        let (from, to) = (path[0], path[path.len() - 1]);
+        let shown = interp
+            .create_preview(CARD_REF, from, to, path, host)
+            .unwrap()
+            .expect("shown");
+        let path = path.to_vec();
+        let made = EditEvent::Create { from, to, path };
+        assert!(interp.edit_event(CARD_REF, made, false).unwrap());
+        interp.run_to_end(host).unwrap();
+        let points = said(interp, host, "put the points of the selectedObject").join("\n");
+        let props = shown.as_array().unwrap().get("props").unwrap().clone();
+        let shown = props.as_array().unwrap().get("points").unwrap().clone();
+        assert_eq!(shown.text(), points);
+        points
+    };
+    let corners = [(201.0, 199.0), (248.0, 202.0), (251.0, 239.0)];
+    assert_eq!(
+        draw(&mut interp, &mut host, &corners),
+        "200,200\n250,200\n250,240"
+    );
+    interp
+        .run_source(
+            "set the style of the templateGraphic to \"curve\"",
+            &mut host,
+        )
+        .unwrap();
+    // Across, then down: every pixel of it.
+    let mut path: Vec<(f64, f64)> = (0..=40).map(|i| (101.0 + f64::from(i), 203.0)).collect();
+    path.extend((1..=30).map(|i| (141.0, 203.0 + f64::from(i))));
+    assert_eq!(
+        draw(&mut interp, &mut host, &path),
+        "101,203\n141,203\n141,233"
+    );
 }
 
 #[test]
@@ -1065,7 +1119,7 @@ choose graphic tool",
     let before = said(&mut interp, &mut host, "put the number of graphics");
     let mut show = |interp: &mut Interpreter, from, to| -> Option<(String, String, String)> {
         let view = interp
-            .create_preview(CARD_REF, from, to, &mut host)
+            .create_preview(CARD_REF, from, to, &[], &mut host)
             .unwrap()?;
         let props = view.as_array().unwrap().get("props").unwrap().clone();
         let prop = |k: &str| {
@@ -1100,7 +1154,7 @@ choose graphic tool",
         .unwrap();
     // None on a control already there: a press selects it.
     assert!(interp
-        .create_preview(CARD_REF, (250.0, 250.0), (280.0, 280.0), &mut host)
+        .create_preview(CARD_REF, (250.0, 250.0), (280.0, 280.0), &[], &mut host)
         .unwrap()
         .is_none());
     assert!(draw(&mut interp, &mut host, (310.0, 310.0), (330.0, 330.0)));

@@ -854,6 +854,10 @@ impl Engine {
                 "create" => xt_core::EditEvent::Create {
                     from: (num("x1")?, num("y1")?),
                     to: (num("x2")?, num("y2")?),
+                    path: match r.get("points") {
+                        Some(v) => parse_points(v.text())?,
+                        None => Vec::new(),
+                    },
                 },
                 // Option-double-click on a graphic's line (GRC-12).
                 "addPoint" => xt_core::EditEvent::AddPoint {
@@ -897,10 +901,10 @@ impl Engine {
                     return Ok(("path", json));
                 }
                 // A new control being drawn (TL-8): as it would be made.
-                if let xt_core::EditEvent::Create { from, to } = event {
-                    let part = self
-                        .interp
-                        .create_preview(&card, from, to, &mut self.host)?;
+                if let xt_core::EditEvent::Create { from, to, path } = event {
+                    let part =
+                        self.interp
+                            .create_preview(&card, from, to, &path, &mut self.host)?;
                     let json = part.map_or("null".to_string(), |part| {
                         xt_core::json::to_json(&part, xt_core::json::Layout::Minified, None)
                     });

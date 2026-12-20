@@ -19,7 +19,13 @@ pub enum EditEvent {
     Box { rect: [f64; 4] },
     /// With an object tool (TL-3), a press at `from` let go at `to`: a
     /// new control there. The same point is a click.
-    Create { from: (f64, f64), to: (f64, f64) },
+    /// `path` is every corner of a polygon, or where the mouse went for a
+    /// curve (TL-10); empty for a control that is only dragged out.
+    Create {
+        from: (f64, f64),
+        to: (f64, f64),
+        path: Vec<(f64, f64)>,
+    },
     /// What was pressed is dragged this far, with all that is selected.
     Move { dx: f64, dy: f64 },
     /// A selected control's handle is dragged this far. The handle is named
@@ -145,14 +151,25 @@ impl Interpreter {
         kind: &str,
         from: (f64, f64),
         to: (f64, f64),
+        path: &[(f64, f64)],
     ) -> Result<(), XtError> {
         self.world.apply_template(id);
         let grid = self.grid();
         let snap = |n: f64| (n / grid).round() * grid;
         let style = self.world.get_prop(id, "style").unwrap_or_default();
         let line = kind == "graphic" && matches!(style.as_str(), "line" | "polygon" | "curve");
-        if from != to && line {
-            // Not yet: polygons click by click, freehand curves.
+        if path.len() > 1 && matches!(style.as_str(), "polygon" | "curve") {
+            // TL-10: a polygon's corners keep to the grid. A curve goes where
+            // the hand went, in as few points as show it, which can then be
+            // moved by their handles.
+            let points = match style.as_str() {
+                "curve" => crate::path::thinned(path, 1.0),
+                _ => path.iter().map(|p| (snap(p.0), snap(p.1))).collect(),
+            };
+            let lines = points.iter().map(|(x, y)| format!("{x},{y}"));
+            let lines = lines.collect::<Vec<_>>().join("\n");
+            self.world.set_prop(id, "points", &lines)?;
+        } else if from != to && line {
             let points = format!(
                 "{},{}\n{},{}",
                 snap(from.0),
@@ -199,6 +216,7 @@ impl Interpreter {
         card: &str,
         from: (f64, f64),
         to: (f64, f64),
+        path: &[(f64, f64)],
         host: &mut dyn Host,
     ) -> Result<Option<Value>, XtError> {
         if !self.can_take_events() {
@@ -230,7 +248,7 @@ impl Interpreter {
         let revision = self.world.revision;
         let id = self.world.create(object, "", Some(card));
         let view = self
-            .place_new(id, kind, from, to)
+            .place_new(id, kind, from, to, path)
             .and_then(|()| self.view_of(id, true, &look_of(host)));
         self.world.unmake(id, revision);
         view.map(Some)
@@ -248,6 +266,7 @@ impl Interpreter {
         card: ObjId,
         from: (f64, f64),
         to: (f64, f64),
+        path: &[(f64, f64)],
     ) -> Result<bool, XtError> {
         let Some(stack) = self.world.stack_of(card) else {
             return Ok(false);
@@ -283,7 +302,7 @@ impl Interpreter {
             "image" => self.create_object(ObjKind::Image, "", parent)?,
             _ => self.create_part(kind, "", parent, 0)?,
         };
-        self.place_new(id, kind, from, to)?;
+        self.place_new(id, kind, from, to, path)?;
         self.record(Step::Created(vec![id]));
         let mut letters = kind.chars();
         let first = letters.next().map(|c| c.to_ascii_uppercase());
@@ -1171,8 +1190,8 @@ impl Interpreter {
         if let EditEvent::AddPoint { x, y } = &event {
             return self.add_point(card, (*x, *y));
         }
-        if let EditEvent::Create { from, to } = event {
-            return self.create_with_tool(card, from, to);
+        if let EditEvent::Create { from, to, path } = event {
+            return self.create_with_tool(card, from, to, &path);
         }
         let stack = self.world.stack_of(card).ok_or_else(object_gone)?;
         // A script may have chosen Browse since the press.

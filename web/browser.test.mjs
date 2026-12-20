@@ -907,6 +907,74 @@ choose button tool
   await page.waitFor(`document.querySelectorAll(".xt-top .xt-card .xt-button").length === 2`, { what: "two buttons" });
 });
 
+test("the graphic tool draws a polygon corner by corner, and a curve by hand", { skip }, async () => {
+  // TL-10: shown as it is drawn; a double click ends a polygon, the first
+  // corner closes it, Escape drops it.
+  const page = await pageWith(`
+set the grid to false
+set the style of the templateGraphic to "polygon"
+choose graphic tool
+create button "Next"
+set the rect of button "Next" to 300,10,380,40
+put "ready"
+`);
+  await waitForMessage(page, "ready");
+  await page.click('[aria-label="Close Message Box"]');
+  await page.waitFor(`!!document.querySelector(".xt-top .xt-creating")`, { what: "drawing mode" });
+  const box = JSON.parse(await page.eval(`JSON.stringify(document.querySelector(".xt-top .xt-card").getBoundingClientRect())`));
+  const at = (type, x, y, buttons = 0) =>
+    page.send("Input.dispatchMouseEvent", { type, x: box.x + x, y: box.y + y, button: type === "mouseMoved" && !buttons ? "none" : "left", buttons, clickCount: 1 });
+  const click = async (x, y) => {
+    await at("mouseMoved", x, y);
+    await at("mousePressed", x, y, 1);
+    await at("mouseReleased", x, y);
+  };
+  const kept = `document.querySelectorAll(".xt-top .xt-graphic[data-ref]").length`;
+  const none = `!document.querySelector(".xt-new-part")`;
+  const size = `(() => { const e = [...document.querySelectorAll(".xt-top .xt-graphic[data-ref]")].at(-1); return [e.offsetLeft, e.offsetTop, e.offsetWidth, e.offsetHeight].join(); })()`;
+  for (const [x, y] of [[50, 50], [150, 50], [150, 120]]) await click(x, y);
+  await at("mouseMoved", 60, 130);
+  await page.waitFor(`document.querySelectorAll(".xt-new-part").length === 1`, { what: "the polygon so far" });
+  assert.equal(await page.eval(kept), 0, "none is made yet");
+  await click(150, 120);
+  await page.waitFor(`${kept} === 1 && ${none}`, { what: "the polygon" });
+  const [l, t, w, h] = (await page.eval(size)).split(",").map(Number);
+  assert.ok(Math.abs(l - 50) <= 2 && Math.abs(t - 50) <= 2 && Math.abs(w - 101) <= 4 && Math.abs(h - 71) <= 4, `${[l, t, w, h]}`);
+  // Closed at its first corner.
+  for (const [x, y] of [[200, 50], [260, 50], [230, 100], [200, 50]]) await click(x, y);
+  await page.waitFor(`${kept} === 2 && ${none}`, { what: "the closed one" });
+  // Dropped.
+  for (const [x, y] of [[60, 200], [120, 200]]) await click(x, y);
+  await page.key("Escape");
+  await page.waitFor(none, { what: "the dropped one to go" });
+  assert.equal(await page.eval(kept), 2);
+  // A press on a control begins none: it is selected.
+  await click(340, 25);
+  await page.waitFor(`!!document.querySelector(".xt-top .xt-selected")`, { what: "the button selected" });
+  await at("mouseMoved", 360, 90);
+  assert.equal(await page.eval(none), true);
+});
+
+test("the graphic tool draws a curve where the mouse goes", { skip }, async () => {
+  // TL-10
+  const page = await pageWith(`
+set the grid to false
+set the style of the templateGraphic to "curve"
+choose graphic tool
+`);
+  await page.waitFor(`!!document.querySelector(".xt-top .xt-creating")`, { what: "drawing mode" });
+  const box = JSON.parse(await page.eval(`JSON.stringify(document.querySelector(".xt-top .xt-card").getBoundingClientRect())`));
+  const at = (type, x, y, buttons) => page.send("Input.dispatchMouseEvent", { type, x: box.x + x, y: box.y + y, button: "left", buttons, clickCount: 1 });
+  await at("mousePressed", 50, 100, 1);
+  // A hump: up 60 in the middle, and back down.
+  for (let i = 1; i <= 20; i++) await at("mouseMoved", 50 + i * 5, 100 - Math.round(60 * Math.sin((i * Math.PI) / 20)), 1);
+  await page.waitFor(`document.querySelectorAll(".xt-new-part").length === 1`, { what: "the curve so far" });
+  await at("mouseReleased", 150, 100, 0);
+  await page.waitFor(`!!document.querySelector(".xt-top .xt-graphic[data-ref]") && !document.querySelector(".xt-new-part")`, { what: "the curve" });
+  const [l, t, w, h] = JSON.parse(await page.eval(`(() => { const e = document.querySelector(".xt-top .xt-graphic[data-ref]"); return JSON.stringify([e.offsetLeft, e.offsetTop, e.offsetWidth, e.offsetHeight]); })()`));
+  assert.ok(Math.abs(l - 50) <= 2 && Math.abs(t - 40) <= 3 && Math.abs(w - 101) <= 4 && Math.abs(h - 61) <= 5, `${[l, t, w, h]}`);
+});
+
 test("Delete removes a shape just drawn, even after typing in the Message Box", { skip }, async () => {
   // TL-9: it is selected, and the tool stays.
   const page = await pageWith(`
