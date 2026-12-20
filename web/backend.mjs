@@ -630,23 +630,6 @@ function applyColors(d, part) {
         // its backColor, as in OpenXTalk: a palette sets a hover color, then
         // opaque to false to take it away (BTN-5).
         if (props.opaque !== undefined && !isTrue(props.opaque) && !d.pressed) d.style.background = "transparent";
-        // A rectangle button's border (BTN-7), as OpenXTalk draws it: its
-        // borderWidth (2 unless set), and with threeD a bevel, the top and
-        // left edges in its topColor and the bottom and right in its
-        // bottomColor, swapped while it is pressed; none if showBorder is
-        // false.
-        if (style === "rectangle") {
-          const set = Number(props.borderwidth);
-          const width = props.borderwidth !== undefined && Number.isFinite(set) && set >= 0 ? set : 2;
-          if (props.showborder !== undefined && !isTrue(props.showborder)) d.style.borderColor = "transparent";
-          else if (isTrue(props.threed) && width > 0) {
-            const [out, inner] = d.pressed ? [c.bottomcolor, c.topcolor] : [c.topcolor, c.bottomcolor];
-            d.style.borderWidth = `${width}px`;
-            d.style.borderColor = `${out} ${inner} ${inner} ${out}`;
-            d.bevel = true;
-            d.vars["--xt-bevel-pressed"] = `${c.bottomcolor} ${c.topcolor} ${c.topcolor} ${c.bottomcolor}`;
-          } else if (props.borderwidth !== undefined) d.style.borderWidth = `${width}px`;
-        }
         dropShadow(d, props, c, style);
         // A pulldown is a menubar's title (MNU-21): flat, nothing behind it.
         if (d.menuMode === "pulldown") {
@@ -704,6 +687,121 @@ function applyColors(d, part) {
     const tile = part.patterns?.[d.pressed ? "hilitepattern" : "backpattern"];
     if (tile && d.style.background && d.style.background !== "transparent") d.style.background = tiled(tile);
   }
+  applyEdges(d, part, c);
+}
+
+/**
+ * A control's edges (BTN-7, PRT-20), as OXT-Beyond draws them (observed
+ * 2026-12-20): borderWidth wide; with threeD the topColor on the top and
+ * left and the bottomColor on the bottom and right, the other way round on
+ * a field, a group, and a pressed button, which look pushed in; without it
+ * the borderColor. A pattern takes its color's place (PAT-6).
+ *
+ * A control nobody changed keeps this page's own look, where OXT's would
+ * be beveled (PRT-20): a button or field has its edges drawn once it has
+ * its own topColor or bottomColor, a pattern for them, or a borderWidth
+ * other than 2. A rectangle button is always beveled.
+ */
+function applyEdges(d, part, c) {
+  const { kind } = part;
+  const props = part.props ?? {};
+  const tiles = part.patterns ?? {};
+  if (!["button", "field", "group", "graphic"].includes(kind)) return;
+  // These have shapes or looks of their own, with no edges in OXT either.
+  if (kind === "button" && (d.input || d.menuMode || d.menu || ["roundrect", "oval"].includes(d.buttonStyle))) return;
+  const box = { width: d.box.width, height: d.box.height };
+  const rectangle = d.buttonStyle === "rectangle";
+  const set = Number(props.borderwidth);
+  const width = props.borderwidth !== undefined && Number.isFinite(set) && set >= 0 ? set : 2;
+  const shown = props.showborder === undefined ? kind === "button" || kind === "field" : isTrue(props.showborder);
+  const sized = width !== 2 && kind !== "group";
+  const side = (color, pattern) => ({ color: c[color], tile: tiles[pattern] });
+  let edges = null;
+  let pressed = null;
+  if (shown && isTrue(props.threed)) {
+    if (kind === "graphic" || rectangle || sized || props.topcolor || props.bottomcolor || tiles.toppattern || tiles.bottompattern) {
+      const [light, dark] = [side("topcolor", "toppattern"), side("bottomcolor", "bottompattern")];
+      const [up, down] = [[light, dark, dark, light], [dark, light, light, dark]];
+      edges = kind === "field" || kind === "group" || d.pressed ? down : up;
+      pressed = down;
+    }
+  } else if (shown && (kind === "graphic" || rectangle || sized || tiles.borderpattern)) {
+    edges = pressed = Array(4).fill(side("bordercolor", "borderpattern"));
+  }
+  if (rectangle && !shown) d.style.borderColor = "transparent";
+  const colors = (list) => list.map((e) => e.color).join(" ");
+  if (edges && kind !== "graphic") {
+    d.style.borderWidth = `${width}px`;
+    d.style.borderStyle = "solid";
+    d.style.borderColor = colors(edges);
+    d.style.borderRadius = "0";
+    if (kind === "button" && isTrue(props.threed) && width > 0) {
+      d.bevel = true;
+      d.vars["--xt-bevel-pressed"] = colors(pressed);
+    }
+  }
+  if (kind === "graphic") {
+    if (edges && width > 0) d.edgePicture = edgePicture(box, { edges, width });
+    return;
+  }
+  // What CSS borders and shadows can't show is drawn as a picture over the
+  // control's border and around it.
+  const shadow = d.shadowOffset && usable(tiles.shadowpattern) ? { offset: d.shadowOffset, tile: tiles.shadowpattern } : null;
+  const ring = kind !== "group" && d.focusRing && d.traversal !== false && usable(tiles.focuspattern) ? tiles.focuspattern : null;
+  const patterned = edges && width > 0 && edges.some((e) => usable(e.tile));
+  if (!shadow && !ring && !patterned) return;
+  if (shadow) delete d.style.boxShadow;
+  const over = { width, shadow, edges: patterned ? edges : null };
+  d.framed = true;
+  d.vars["--xt-frame"] = shadow || patterned ? edgePicture(box, over).image : "none";
+  if (patterned) d.vars["--xt-frame-pressed"] = edgePicture(box, { ...over, edges: pressed }).image;
+  if (ring) d.vars["--xt-frame-focus"] = edgePicture(box, { ...over, ring }).image;
+}
+
+/** Can a pattern be put in an SVG picture, which loads nothing from elsewhere? */
+const usable = (tile) => !!tile && String(tile.src).startsWith("data:");
+
+/**
+ * Edges, a shadow, and a focus ring (PAT-6) as one SVG picture, and as the
+ * `border-image` that lays it over a control, outside its box as far as it
+ * goes. Patterns start at the control's top left corner.
+ */
+function edgePicture({ width: w, height: h }, { edges, width, shadow, ring }) {
+  const RING = 2;
+  const off = shadow?.offset ?? 0;
+  const before = Math.max(ring ? RING : 0, -off);
+  const after = Math.max(ring ? RING : 0, off);
+  const text = (v) => String(v).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+  const defs = [];
+  const paint = ({ color, tile }) => {
+    if (!usable(tile)) return text(color ?? "none");
+    const size = `width="${Number(tile.width)}" height="${Number(tile.height)}"`;
+    defs.push(`<pattern id="p${defs.length}" patternUnits="userSpaceOnUse" x="0" y="0" ${size}><image href="${text(tile.src)}" ${size} preserveAspectRatio="none"/></pattern>`);
+    return `url(#p${defs.length - 1})`;
+  };
+  const shape = (path, fill) => `<path d="${path}" fill="${fill}" fill-rule="evenodd"/>`;
+  const rect = (l, t, r, b) => `M${l},${t}H${r}V${b}H${l}Z`;
+  const shapes = [];
+  // Only what the control itself doesn't cover, which may be see-through.
+  if (shadow) {
+    const covered = rect(Math.max(0, off), Math.max(0, off), w + Math.min(0, off), h + Math.min(0, off));
+    shapes.push(shape(rect(off, off, w + off, h + off) + (Math.abs(off) < Math.min(w, h) ? covered : ""), paint(shadow)));
+  }
+  if (edges) {
+    const n = Math.min(width, w / 2, h / 2);
+    const [top, right, bottom, left] = edges.map(paint);
+    shapes.push(
+      shape(`M0,0H${w}L${w - n},${n}H${n}Z`, top),
+      shape(`M${w},0V${h}L${w - n},${h - n}V${n}Z`, right),
+      shape(`M0,${h}H${w}L${w - n},${h - n}H${n}Z`, bottom),
+      shape(`M0,0V${h}L${n},${h - n}V${n}Z`, left),
+    );
+  }
+  if (ring) shapes.push(shape(rect(-RING, -RING, w + RING, h + RING) + rect(0, 0, w, h), paint({ tile: ring })));
+  const [all, tall] = [w + before + after, h + before + after];
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${all}" height="${tall}" viewBox="${-before} ${-before} ${all} ${tall}" shape-rendering="crispEdges"><defs>${defs.join("")}</defs>${shapes.join("")}</svg>`;
+  const url = `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
+  return { url, image: `${url} 0 fill / 0 / ${before}px ${after}px ${after}px ${before}px stretch` };
 }
 
 /**
@@ -769,7 +867,9 @@ export function measurePart(container, part) {
     // The space a line wraps at hangs past the edge and is counted too, but
     // wrapped text never needs more than the field's own width.
     const most = s.whiteSpace === "pre" ? Infinity : el.offsetWidth;
-    return `${Math.min(Math.ceil(text + edges), most)},${el.offsetHeight}`;
+    // Its shadow is part of a field's rect (PRT-21).
+    const shadow = Math.abs(d.shadowOffset ?? 0);
+    return `${Math.min(Math.ceil(text + edges), most) + shadow},${el.offsetHeight + shadow}`;
   } finally {
     el.remove();
   }
@@ -4476,14 +4576,21 @@ export function findShortcut(view, key, typing = false) {
 /**
  * MetaCard's and OpenXTalk's flat shadow (PRT-18): a button or field whose
  * shadow is on (or whose style is shadow, which is the same) has a solid
- * copy of its rect behind it, shadowOffset pixels down and right (up and
- * left when negative), in its shadowColor (black unless set).
+ * copy behind it, shadowOffset pixels down and right (up and left when
+ * negative), in its shadowColor (black unless set). Both are inside its
+ * rect, so the control itself is that much smaller, as in OXT-Beyond
+ * (PRT-21, maintainer, 2026-12-20).
  */
 function dropShadow(d, props, c, style) {
   if (!isTrue(props.shadow) && style !== "shadow") return;
   const set = Number(props.shadowoffset);
-  const off = props.shadowoffset !== undefined && Number.isFinite(set) ? set : 4;
+  const { left, top, width, height } = d.box;
+  const most = Math.max(0, Math.min(width, height));
+  const off = Math.max(-most, Math.min(most, props.shadowoffset !== undefined && Number.isFinite(set) ? set : 4));
   if (off === 0) return;
+  d.shadowOffset = off;
+  const before = Math.max(0, -off);
+  d.box = { left: left + before, top: top + before, width: width - Math.abs(off), height: height - Math.abs(off) };
   d.style.boxShadow = `${off}px ${off}px 0 ${c.shadowcolor || "#000000"}`;
 }
 
@@ -5304,6 +5411,7 @@ function build(doc, d, events) {
     height: `${d.box.height}px`,
   });
   for (const [name, value] of Object.entries(d.vars ?? {})) el.style.setProperty(name, value);
+  if (d.framed) el.classList.add("xt-framed");
   if (d.effects) addEffects(doc, el, d.ref, d.effects);
   // PRT-19
   if (d.opacity !== undefined) el.style.opacity = String(d.opacity);
@@ -5407,6 +5515,20 @@ function build(doc, d, events) {
       break;
     case "graphic":
       if (d.shape) buildShape(doc, el, d.shape);
+      if (d.edgePicture) {
+        // Over the shape, and over a box's own line, which is its border.
+        const edge = doc.createElement("div");
+        const line = -(parseFloat(d.style.border) || 0);
+        edge.className = "xt-edge-picture";
+        Object.assign(edge.style, {
+          left: `${line}px`,
+          top: `${line}px`,
+          width: `${d.box.width}px`,
+          height: `${d.box.height}px`,
+          background: `${d.edgePicture.url} 0 0 / 100% 100% no-repeat`,
+        });
+        el.append(edge);
+      }
       // A click sends mouseUp, as to the other parts (EVT-10): an SVG
       // Icon (a graphic) is often a button's picture.
       el.addEventListener("click", () => events.send(d.ref, "mouseUp"));

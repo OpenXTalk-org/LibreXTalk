@@ -4,7 +4,7 @@ type: property
 layer: object model
 status: partial
 synonyms: 
-rules: PAT-1, PAT-2
+rules: PAT-1, PAT-2, PAT-6
 compat: MetaCard, LiveCode, OpenXTalk
 platforms: all
 ---
@@ -24,7 +24,7 @@ the effective borderPattern of <object>
 
 ## Description
 
-The id of an image, as for [`backPattern`](backPattern.property.md). It is kept, and saved in stack files, but not drawn yet.
+The id of an image, as for [`backPattern`](backPattern.property.md). It is drawn in place of the [`borderColor`](borderColor.property.md) round a button, field, group, or graphic whose `showBorder` is true and whose [`threeD`](threeD.property.md) is false, [`borderWidth`](borderWidth.property.md) pixels wide (PAT-6). Round and menu buttons have none. Not drawn yet on images, players, and scrollbars.
 
 ## Examples
 

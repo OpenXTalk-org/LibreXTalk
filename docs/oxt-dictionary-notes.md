@@ -107,3 +107,13 @@ Observed in OXT-Beyond 9.7.1, 2026-12-11. The maintainer pressed the keys by han
   - say "changed to true most recently";
   - say that sending returnKey doesn't press the default button;
   - update or drop the OS X note.
+
+## borderPattern, topPattern, threeD
+
+Observed in OXT-Beyond, 2026-12-20, with snapshots of controls whose patterns are each one color.
+
+- **Says:** borderPattern has no effect on a field, and borderPattern and topPattern none on a graphic or an image.
+- **Observed:** with showBorder true, all three draw their edges with them: the borderPattern when threeD is false, the top and bottom patterns when it is true.
+- **Says** (threeD): a button sticks up, and other objects are pressed in.
+- **Observed:** graphics and images stick up too; fields and groups are pressed in.
+- **Suggested fix:** list fields, graphics, and images with the controls these patterns apply to.

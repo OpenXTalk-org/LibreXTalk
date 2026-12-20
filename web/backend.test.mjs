@@ -247,6 +247,12 @@ create button "Plain"
   assert.match(byName.Styled.style.boxShadow, /^4px 4px 0 /);
   assert.equal(byName.Flagged.style.boxShadow, "-3px -3px 0 #FF0000");
   assert.equal(byName.Plain.style.boxShadow, undefined);
+  // PRT-21: the shadow is inside the rect, and the control smaller.
+  const [wide, tall] = [byName.Plain.box.width, byName.Plain.box.height];
+  assert.deepEqual([byName.Styled.box.width, byName.Styled.box.height], [wide - 4, tall - 4]);
+  assert.deepEqual([byName.Styled.box.left, byName.Styled.box.top], [byName.Plain.box.left, byName.Plain.box.top]);
+  const { left, top, right } = byName.Flagged.source.part.props.rect.split(",").map(Number).reduce((o, n, i) => ({ ...o, [["left", "top", "right", "bottom"][i]]: n }), {});
+  assert.deepEqual([byName.Flagged.box.left, byName.Flagged.box.top, byName.Flagged.box.width], [left + 3, top + 3, right - left - 3]);
 });
 
 test("background parts come first, behind the card's", async () => {
@@ -1126,6 +1132,46 @@ test("patterns take the place of colors", () => {
   assert.equal(clear.style.background, "transparent");
   assert.deepEqual(lined.shape.tiles, { fill: null, stroke: tile });
   assert.equal(filled.style.background, css);
+});
+
+test("edges are drawn on controls that ask for them", () => {
+  // PRT-20, PAT-6: as observed in OXT-Beyond (2026-12-20).
+  const tile = { src: "data:image/png;base64,AA==", width: "8", height: "8" };
+  const colors = { forecolor: "#000000", backcolor: "#FFFFFF", bordercolor: "#00FF00", topcolor: "#FF0000", bottomcolor: "#0000FF", shadowcolor: "#00FFFF" };
+  const props = { rect: "0,0,60,40", visible: "true", enabled: "true", showborder: "true", threed: "true", borderwidth: "2" };
+  const of = (kind, more = {}, patterns = undefined) =>
+    describeView({
+      stack: { props: { rect: "0,0,100,100" } },
+      card: { ref: "c", colors, props: {} },
+      parts: { 1: { ref: "p", kind, colors, patterns, props: { ...props, ...more } } },
+    }).parts[0];
+  const [up, down] = ["#FF0000 #0000FF #0000FF #FF0000", "#0000FF #FF0000 #FF0000 #0000FF"];
+  // Nobody changed these: this page's own look.
+  assert.equal(of("button").style.borderWidth, undefined);
+  assert.equal(of("field").style.borderWidth, undefined);
+  // A button stands out, a field and a group are pushed in.
+  assert.equal(of("button", { borderwidth: "4" }).style.borderColor, up);
+  assert.equal(of("button", { topcolor: "red", hilite: "true" }).style.borderColor, down);
+  assert.equal(of("field", { topcolor: "red" }).style.borderColor, down);
+  assert.equal(of("group", { bottomcolor: "blue" }).style.borderColor, down);
+  assert.equal(of("field", { threed: "false", borderwidth: "5" }).style.borderWidth, "5px");
+  // None without a border, nor where a button has a shape of its own.
+  assert.equal(of("button", { topcolor: "red", showborder: "false" }).bevel, undefined);
+  assert.equal(of("button", { topcolor: "red", style: "roundRect" }).bevel, undefined);
+  // Patterns.
+  const raised = of("button", {}, { toppattern: tile });
+  assert.ok(raised.framed && raised.vars["--xt-frame"].endsWith("0 fill / 0 / 0px 0px 0px 0px stretch"));
+  assert.ok(!of("button", {}, { borderpattern: tile }).framed, "a bevel has no borderPattern");
+  assert.ok(of("field", { threed: "false" }, { borderpattern: tile }).framed);
+  const cast = of("field", { shadow: "true" }, { shadowpattern: tile });
+  assert.equal(cast.style.boxShadow, undefined);
+  assert.ok(cast.vars["--xt-frame"].endsWith("/ 0px 4px 4px 0px stretch"));
+  assert.equal(of("field", {}, { shadowpattern: tile }).framed, undefined);
+  const ring = of("field", {}, { focuspattern: tile });
+  assert.equal(ring.vars["--xt-frame"], "none");
+  assert.ok(ring.vars["--xt-frame-focus"].endsWith("/ 2px 2px 2px 2px stretch"));
+  assert.equal(of("field", { traversalon: "false" }, { focuspattern: tile }).framed, undefined);
+  assert.ok(of("graphic").edgePicture && !of("graphic", { showborder: "false" }).edgePicture);
 });
 
 test("cursors as CSS", () => {

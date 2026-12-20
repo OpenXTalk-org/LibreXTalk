@@ -4,7 +4,7 @@ type: property
 layer: object model
 status: partial
 synonyms: 
-rules: PAT-1, PAT-2
+rules: PAT-1, PAT-2, PAT-6
 compat: MetaCard, LiveCode, OpenXTalk
 platforms: all
 ---
@@ -24,7 +24,7 @@ the effective focusPattern of <object>
 
 ## Description
 
-The id of an image, as for [`backPattern`](backPattern.property.md). It is kept, and saved in stack files, but not drawn yet.
+The id of an image, as for [`backPattern`](backPattern.property.md). It is drawn as a ring 2 pixels wide round a button or field while it has the focus, in place of the browser's own ring, unless its `showFocusBorder` or `traversalOn` is false (PAT-6). Not drawn yet on scrollbars.
 
 ## Examples
 

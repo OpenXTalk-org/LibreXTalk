@@ -10957,9 +10957,15 @@ impl Interpreter {
             }
             item.set("colors", Value::from(colors));
             item.set("appearance", Value::from(self.appearance_for(id, dark)));
-            // PAT-3: the pictures of the patterns that are drawn.
+            // PAT-3: the pictures of the patterns that are drawn; the edges',
+            // the shadow's, and the focus ring's only on controls that have
+            // them (PAT-6).
             let mut patterns = Array::new();
-            for slot in 0..3 {
+            let edged = matches!(
+                obj.kind,
+                ObjKind::Button | ObjKind::Field | ObjKind::Group | ObjKind::Graphic
+            );
+            for slot in 0..if edged { 8 } else { 3 } {
                 if let Some((src, w, h)) = self.pattern_tile(id, slot) {
                     let mut tile = Array::new();
                     tile.set("src", Value::from(src));

@@ -90,7 +90,7 @@ From `the properties` of a new control of each kind in OXT-Beyond, less what lib
 | `dashes`, `roundEnds` | MC, LC 1.0, OXT | Dashed lines; whether lines end round | built (graphics) | GRC-31 |
 | `capStyle`, `joinStyle`, `miterLimit` | LC 3.0, OXT | How lines end and meet | built | GRC-31 |
 | `ink`, `blendLevel` | MC, LC 1.0, OXT (inks from HC 2) | How an object mixes with what is under it | built (some inks kept, not drawn) | PRT-19 |
-| `forePattern`, `backPattern`, `hilitePattern`, `borderPattern`, `topPattern`, `bottomPattern`, `shadowPattern`, `focusPattern`, `patterns` | MC, LC 1.0, OXT (patterns from HC) | An image drawn over and over in place of a color | built (fore, back, and hilite drawn; MetaCard's 1 to 104 in its picture pack) | PAT-1 to PAT-5 |
+| `forePattern`, `backPattern`, `hilitePattern`, `borderPattern`, `topPattern`, `bottomPattern`, `shadowPattern`, `focusPattern`, `patterns` | MC, LC 1.0, OXT (patterns from HC) | An image drawn over and over in place of a color | built (edges, shadow, and focus not yet on images, players, and scrollbars; MetaCard's 1 to 104 in its picture pack) | PAT-1 to PAT-6 |
 | `cursor`, `lockCursor`, `defaultCursor`, `hotSpot`, `xHot`, `yHot` | HC (`cursor`), MC, LC, OXT | The pointer a script shows, and the point of an image that points | built | CUR-1 to CUR-3 |
 | image animation | MC, LC, OXT (patterns from HC) | Appearance | planned | |
 | `altId`, `layerMode`, `alwaysBuffer`, `constantMask`, `metal`, `externals`, `dynamicPaths`, `formatForPrinting`, `windowManagerPlace` | MC, LC, OXT | Rarely needed | not planned yet | |
