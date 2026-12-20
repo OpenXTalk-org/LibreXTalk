@@ -22,7 +22,7 @@ set the borderWidth of <object> to <pixels>
 
 ## Description
 
-It is 2 unless set, for every control, as in OpenXTalk (PRT-18). A rectangle button's border is this wide (BTN-7), and so is its bevel when [`threeD`](threeD.property.md) is true. A group shows an edge only when its [`showBorder`](showBorder.property.md) is true, this wide (BKD-4). Not yet: other buttons and fields, and reading it from OpenXTalk stack files.
+It is 2 unless set, for every control, as in OpenXTalk (PRT-18). A rectangle button's border is this wide (BTN-7), and so is its bevel when [`threeD`](threeD.property.md) is true. A group shows an edge only when its [`showBorder`](showBorder.property.md) is true, this wide (BKD-4). Another button or a field gets edges this wide once it is set to something other than 2 (PRT-20); 0 is none. Not yet: reading it from OpenXTalk stack files.
 
 ## Examples
 

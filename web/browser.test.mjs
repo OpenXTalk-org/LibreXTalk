@@ -1135,6 +1135,69 @@ put ready
   assert.deepEqual(seen, [...Array(5).fill("red blue red blue"), "0,0"]);
 });
 
+test("edges, shadows, and focus rings are drawn with patterns", { skip }, async () => {
+  // PRT-20, PAT-6: MetaCard's patterns would do, but plain colors are
+  // easier to tell apart: four images of 8 by 8, each one color.
+  const page = await pageWith(`put "255,0,0;0,0,255;0,255,0;0,255,255" into tColors
+set the itemDelimiter to ";"
+repeat with i = 1 to 4
+  put item i of tColors into tColor
+  set the itemDelimiter to comma
+  create image ("P" & i)
+  set the rect of image ("P" & i) to 200,0,208,8
+  put empty into tData
+  repeat 64 times
+    put numToByte(255) & numToByte(item 1 of tColor) & numToByte(item 2 of tColor) & numToByte(item 3 of tColor) after tData
+  end repeat
+  set the imageData of image ("P" & i) to tData
+  hide image ("P" & i)
+  set the itemDelimiter to ";"
+end repeat
+set the itemDelimiter to comma
+create button "B"
+create field "F"
+create graphic "G"
+create group "R"
+create field "Flat"
+set the backColor of graphic "G" to "white"
+set the opaque of graphic "G" to true
+repeat with i = 1 to 5
+  put item i of "B,F,G,R,Flat" into tName
+  set the rect of control tName to (20 + 50 * (i - 1)),40,(60 + 50 * (i - 1)),80
+  set the showBorder of control tName to true
+  set the borderWidth of control tName to 4
+  set the topPattern of control tName to the id of image "P1"
+  set the bottomPattern of control tName to the id of image "P2"
+  set the borderPattern of control tName to the id of image "P3"
+  set the shadowPattern of control tName to the id of image "P4"
+end repeat
+set the threeD of field "Flat" to false
+set the shadow of field "Flat" to true
+set the focusPattern of field "F" to the id of image "P4"
+put ready
+`);
+  await waitForMessage(page, "ready");
+  await page.click('[aria-label="Close Message Box"]');
+  const box = JSON.parse(await page.eval(`JSON.stringify(document.querySelector(".xt-top .xt-card").getBoundingClientRect())`));
+  const look = async (points) => {
+    const shot = await page.send("Page.captureScreenshot", { format: "png", clip: { x: box.x, y: box.y, width: 280, height: 100, scale: 1 } });
+    return JSON.parse(await page.eval(`new Promise((done) => { const i = new Image(); i.onload = () => { const c = document.createElement("canvas"); [c.width, c.height] = [280, 100]; const x = c.getContext("2d"); x.drawImage(i, 0, 0, 280, 100); const names = { "255,0,0": "top", "0,0,255": "bottom", "0,255,0": "border", "0,255,255": "shadow" }; done(JSON.stringify(${JSON.stringify(points)}.map(([a, b]) => { const p = [...x.getImageData(a, b, 1, 1).data].slice(0, 3).map((v) => (v > 200 ? 255 : v < 60 ? 0 : v)).join(); return names[p] ?? "-"; }))); }; i.src = "data:image/png;base64,${shot.data}"; })`));
+  };
+  // Left, top, right, bottom, the middle, and where a shadow would be.
+  const sides = (n) => { const l = 20 + 50 * n; return [[l + 1, 60], [l + 20, 41], [l + 38, 60], [l + 20, 78], [l + 30, 70], [l + 42, 60]]; };
+  const raised = ["top", "top", "bottom", "bottom", "-", "-"];
+  const sunken = ["bottom", "bottom", "top", "top", "-", "-"];
+  assert.deepEqual(await look(sides(0)), raised, "the button");
+  assert.deepEqual(await look(sides(1)), sunken, "the field");
+  assert.deepEqual(await look(sides(2)), raised, "the graphic");
+  assert.deepEqual(await look(sides(3)), sunken, "the group");
+  assert.deepEqual(await look(sides(4)), ["border", "border", "border", "border", "-", "shadow"], "the flat field");
+  // The focus ring is outside the field, while it has the focus.
+  assert.deepEqual(await look([[69, 60], [111, 60]]), ["-", "-"]);
+  await page.eval(`document.querySelector('.xt-top [data-name="F"]').focus()`);
+  assert.deepEqual(await look([[69, 60], [111, 60], [71, 60]]), ["shadow", "shadow", "bottom"]);
+});
+
 test("a script's cursor is shown until its handler ends", { skip }, async () => {
   // CUR-1: over a field too, and without drawing the card again.
   const page = await pageWith(`create field "F"

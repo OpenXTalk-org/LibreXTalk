@@ -4,7 +4,7 @@ type: property
 layer: object model
 status: partial
 synonyms: 
-rules: PAT-1, PAT-2
+rules: PAT-1, PAT-2, PAT-6
 compat: MetaCard, LiveCode, OpenXTalk
 platforms: all
 ---
@@ -24,7 +24,7 @@ the effective shadowPattern of <object>
 
 ## Description
 
-The id of an image, as for [`backPattern`](backPattern.property.md). It is kept, and saved in stack files, but not drawn yet.
+The id of an image, as for [`backPattern`](backPattern.property.md). It is drawn in place of the [`shadowColor`](shadowColor.property.md) in the shadow of a button or field whose `shadow` is true (PAT-6). Not drawn yet behind scrollbars and inactive tabs.
 
 ## Examples
 

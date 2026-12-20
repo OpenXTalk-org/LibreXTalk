@@ -133,7 +133,8 @@ Then decide whether the Wii U needs its own native build.
 **I. Small items noted for later (2026-12-11, from the session that built #291 to #301):**
 - Native windows, steps 3 to 5 (`docs/design/native-windows.md`): palettes and modal dialogs; closing a window waits for the engine (today a `closeStackRequest` that doesn't pass gets a new window); the development environment's stacks; Windows and Linux.
 - Import an OXT button's `borderWidth`: find how OXT files store it (BTN-7 draws it; the importer doesn't read it yet).
-- Bevels (`threeD`, BTN-7) on button styles other than `rectangle`, and on fields.
+- Bevels and edge patterns (PRT-20, PAT-6) on images, players, and scrollbars; `shadowPattern` on scrollbars and inactive tabs.
+- A drop shadow inside the rect: OXT-Beyond draws a shadowed button or field smaller, so the shadow fits in its rect (observed 2026-12-20); ours is outside it (PRT-18).
 - A chunk of an element as a target: `put "x" into char 2 of element 3 of tList` (ARR-17 takes an element whole only).
 - SenseTalk's `property list`, as a synonym or a form of dictionary, where it doesn't clash (ARR-15, ARR-16).
 - Run the array and dictionary probes again once the maintainer installs the newer OXT-Beyond (they were run on 9.7.1).
