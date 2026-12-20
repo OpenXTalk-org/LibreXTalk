@@ -351,7 +351,7 @@ part graphic plural graphics, grcs synonyms grc
   -- has the focus (FOC-2), as in OpenXTalk.
   property traversalOn default false type boolean
   property showFocusBorder default true type boolean
-  -- A small shape at each vertex (GRC-15, MetaCard, OXT); kept, not drawn yet.
+  -- A small shape at each vertex (GRC-15, MetaCard, OXT).
   -- Defaults observed in OXT-Beyond 2026-12-17.
   property markerPoints default ""
   property markerDrawn default false type boolean
@@ -398,6 +398,12 @@ part graphic plural graphics, grcs synonyms grc
   property startArrow default false type boolean
   property endArrow default false type boolean
   property arrowSize default 3
+  -- Dashes and the spaces between them, in pixels; how lines end, and how
+  -- they meet (GRC-31), as in OpenXTalk.
+  property dashes default ""
+  property capStyle default "round"
+  property joinStyle default "round"
+  property miterLimit default 10
   -- PRT-16
   messages newGraphic, deleteGraphic
   -- PRT-18: neither filled nor bordered, as in OXT; a graphic's opaque

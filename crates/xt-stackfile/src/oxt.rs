@@ -1100,6 +1100,14 @@ fn read_extended(block: &[u8], cx: &mut Cx, tag: u8) -> Result<Vec<(String, Valu
 fn read_gradients(flags: u32, section: &[u8]) -> Vec<(String, Value)> {
     let mut found = Vec::new();
     let mut at = 0;
+    // GRC-31: before them, with flag 1, the miterLimit as a 4-byte float.
+    if flags & 1 != 0 {
+        if let Some(bytes) = section.first_chunk::<4>() {
+            let limit = f64::from(f32::from_be_bytes(*bytes));
+            found.push(("miterLimit".to_string(), format_number(limit).into()));
+        }
+        at = 4;
+    }
     for (flag, name) in [(2, "fillGradient"), (4, "strokeGradient")] {
         if flags & flag == 0 {
             continue;
@@ -2013,6 +2021,23 @@ fn read_control(r: &mut Reader, cx: &mut Cx) -> Result<(PartNode, bool), XtError
             if bit(f, 6) {
                 set(&mut node, "filled", "true");
             }
+            // GRC-15 and GRC-31: observed by saving stacks in OXT-Beyond
+            // with one setting changed at a time (2026-12-20).
+            for (b, prop) in [(17, "markerdrawn"), (18, "markerfilled")] {
+                if bit(f, b) {
+                    set(&mut node, prop, "true");
+                }
+            }
+            match (bit(f, 14), bit(f, 26)) {
+                (true, _) => {} // round
+                (_, true) => set(&mut node, "capstyle", "square"),
+                _ => set(&mut node, "capstyle", "butt"),
+            }
+            match (bit(f, 16), bit(f, 15)) {
+                (true, true) => set(&mut node, "joinstyle", "bevel"),
+                (true, false) => set(&mut node, "joinstyle", "miter"),
+                _ => {} // round
+            }
             r.u16()?; // angle
             let line = r.u16()?;
             if line != 1 {
@@ -2047,8 +2072,12 @@ fn read_control(r: &mut Reader, cx: &mut Cx) -> Result<(PartNode, bool), XtError
                 kind @ (2 | 3 | 6) => {
                     if kind == 2 {
                         // A polygon's markers come first.
-                        r.u16()?; // markerLineSize
-                        read_points(r)?;
+                        let width = r.u16()?;
+                        let marker = read_points(r)?;
+                        if !marker.is_empty() {
+                            set(&mut node, "markerlinesize", width.to_string());
+                            set(&mut node, "markerpoints", marker);
+                        }
                     }
                     r.u16()?; // arrowSize
                     let points = read_points(r)?;
@@ -2067,9 +2096,11 @@ fn read_control(r: &mut Reader, cx: &mut Cx) -> Result<(PartNode, bool), XtError
                 }
             }
             if bit(f, 20) {
+                // GRC-31: a byte for each length.
                 let n = r.u16()?;
-                r.take(n as usize)?;
-                cx.notes.push("Dashed lines aren't kept yet".to_string());
+                let lengths = r.take(n as usize)?.iter().map(u8::to_string);
+                let dashes = lengths.collect::<Vec<_>>().join(",");
+                set(&mut node, "dashes", dashes);
             }
             if bit(f, 25) {
                 set(&mut node, "label", text(r, cx)?);

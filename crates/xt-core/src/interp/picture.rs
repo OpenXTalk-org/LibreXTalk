@@ -207,14 +207,77 @@ impl Interpreter {
         picture.body += &format!("<{element}{}{rule}", paint("fill", &fill_with));
         if line > 0.0 {
             picture.body += &format!(
-                "{} stroke-width=\"{}\" stroke-linejoin=\"round\" stroke-linecap=\"round\"",
+                "{} stroke-width=\"{}\" stroke-linejoin=\"{}\" stroke-linecap=\"{}\"",
                 paint("stroke", &stroke),
-                num(line)
+                num(line),
+                text("joinstyle"),
+                text("capstyle")
             );
+            // GRC-31
+            if text("joinstyle") == "miter" {
+                let limit = text("miterlimit");
+                picture.body += &format!(" stroke-miterlimit=\"{limit}\"");
+            }
+            if !text("dashes").is_empty() {
+                let dashes = text("dashes").replace(',', " ");
+                picture.body += &format!(" stroke-dasharray=\"{dashes}\"");
+            }
         }
         picture.body += "/>\n";
         picture.body += &heads;
         picture.cover([l, t, r, b]);
+        if matches!(style.as_str(), "polygon" | "curve") && text("svgpath").is_empty() {
+            self.draw_markers(id, look, picture);
+        }
+    }
+
+    /// A small shape at each of a polygon's or curve's points (GRC-15): its
+    /// 0,0 is on the point, as observed in OXT-Beyond (2026-12-20).
+    fn draw_markers(&self, id: ObjId, look: &Look, picture: &mut Picture) {
+        let text = |p: &str| self.world.get_prop(id, p).unwrap_or_default();
+        let places = |p: &str| -> Vec<Option<(f64, f64)>> {
+            let text = text(p);
+            let place = |line: &str| {
+                let (x, y) = line.split_once(',')?;
+                Some((x.trim().parse().ok()?, y.trim().parse().ok()?))
+            };
+            text.lines().map(place).collect()
+        };
+        let marker = places("markerpoints");
+        if !self.is_on(id, "markerdrawn") || marker.is_empty() {
+            return;
+        }
+        let color = |p: &str| self.color_for(id, p, look).unwrap_or_default();
+        let fill = match self.is_on(id, "markerfilled") {
+            true => paint("fill", &color("bordercolor")),
+            false => paint("fill", ""),
+        };
+        let line: f64 = text("markerlinesize").trim().parse().unwrap_or(1.0);
+        let outline = match line > 0.0 {
+            true => format!(
+                "{} stroke-width=\"{}\"",
+                paint("stroke", &color("hilitecolor")),
+                num(line)
+            ),
+            false => String::new(),
+        };
+        for (x, y) in places("points").into_iter().flatten() {
+            let mut d = String::new();
+            let mut pen = 'M';
+            for place in &marker {
+                // A blank line starts another piece.
+                let Some((mx, my)) = place else {
+                    pen = 'M';
+                    continue;
+                };
+                let (px, py) = (x + mx, y + my);
+                d += &format!("{pen}{} {}", num(px), num(py));
+                pen = 'L';
+                let half = line.max(0.0) / 2.0;
+                picture.cover([px - half, py - half, px + half, py + half]);
+            }
+            picture.body += &format!("<path d=\"{d}\"{fill}{outline}/>\n");
+        }
     }
 }
 

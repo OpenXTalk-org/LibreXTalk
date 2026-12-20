@@ -3773,3 +3773,43 @@ end try"),
         .iter()
         .any(|n| n == "xtReadPicture"));
 }
+
+#[test]
+fn a_graphics_lines_have_dashes_ends_and_joins() {
+    // GRC-31, from OpenXTalk's Dictionary.
+    let out = run("create graphic \"G\"
+put the capStyle of graphic \"G\" && the joinStyle of graphic \"G\" && the roundEnds of graphic \"G\" && (the dashes of graphic \"G\" is empty)
+set the roundEnds of graphic \"G\" to false
+put the capStyle of graphic \"G\" && the roundEnds of graphic \"G\"
+set the capStyle of graphic \"G\" to \"Square\"
+set the joinStyle of graphic \"G\" to \"MITER\"
+set the dashes of graphic \"G\" to \"10, 2.5\"
+put the capStyle of graphic \"G\" && the joinStyle of graphic \"G\" && the roundEnds of graphic \"G\" && the dashes of graphic \"G\"
+set the dashes of graphic \"G\" to empty
+put the dashes of graphic \"G\" is empty
+repeat for each item p in \"capStyle flat,joinStyle sharp,miterLimit none,dashes -2,roundEnds 3\"
+  try
+    do \"set the\" && word 1 of p && \"of graphic 1 to\" && quote & word 2 of p & quote
+  catch e
+    put e
+  end try
+end repeat
+set the miterLimit of graphic 1 to 0
+set the dashes of graphic 1 to 0
+put the miterLimit of graphic 1 && (the dashes of graphic 1 is empty)");
+    assert_eq!(
+        out,
+        [
+            "round round true true",
+            "butt false",
+            "square miter false 10,2.5",
+            "true",
+            "The capStyle is round, butt, or square, not \"flat\"",
+            "The joinStyle is round, bevel, or miter, not \"sharp\"",
+            "The miterLimit is a number of line widths, 1 or more, not \"none\"",
+            "The dashes are lengths in pixels, 0 or more, with commas between, not \"-2\"",
+            "The roundEnds is true or false, not \"3\"",
+            "1 true",
+        ]
+    );
+}

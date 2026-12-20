@@ -11,7 +11,7 @@ platforms: all
 
 # markerPoints
 
-The shape drawn at each point of a polygon or curve graphic when its `markerDrawn` is true: one point per line, relative to the marker's top left; a blank line breaks the shape. Empty by default. Applies to: graphics. Kept and saved; libreXTalk doesn't draw markers yet.
+The shape drawn at each point of a polygon or curve graphic when its `markerDrawn` is true: one point per line, measured from the graphic's point, so 0,0 is on it, and numbers below 0 are left of it or above it; a blank line breaks the shape. Empty by default. Applies to: graphics. Kept and saved; libreXTalk doesn't draw markers yet.
 
 ## Syntax
 

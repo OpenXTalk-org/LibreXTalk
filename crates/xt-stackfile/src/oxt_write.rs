@@ -278,7 +278,13 @@ impl Writer {
         on(&mut more, 13, blend != 0);
         on(&mut more, 9, props.is("cantselect", false));
         on(&mut more, 6, !props.is("showfocusborder", true));
-        on(&mut more, 4, has_font);
+        // A graphic's miterLimit, unless it is the usual (GRC-31).
+        let miter = match k.record {
+            18 => props.number("miterlimit", 10.0),
+            _ => 10.0,
+        };
+        let has_block = has_font || miter != 10.0;
+        on(&mut more, 4, has_block);
         out.u16(more as usize);
         if k.record == 4 {
             // A card has no rect: a place, and a size it doesn't use.
@@ -298,16 +304,23 @@ impl Writer {
         if !tip.is_empty() {
             out.string(&tip);
         }
-        if has_font {
-            // An empty section for the kind's own, after a button's hover
-            // icon, then which parts of the font are this object's.
+        if has_block {
+            // A section for the kind's own, empty but for a miterLimit and
+            // after a button's hover icon, then which parts of the font are this object's.
             let mut block = Bytes::default();
             if k.record == 8 {
                 block.u32(props.whole("hovericon", 0) as u32);
             }
-            block.u32(0);
-            block.u32(0x0110);
-            block.u8(own);
+            if miter == 10.0 {
+                block.u32(0);
+            } else {
+                block.u32(0x0401);
+                block.u32((miter as f32).to_bits());
+            }
+            if has_font {
+                block.u32(0x0110);
+                block.u8(own);
+            }
             out.data(&block.0);
         }
         out.u8(k.last);
@@ -713,6 +726,16 @@ impl Writer {
         on(&mut f, 6, filled);
         on(&mut f, 21, props.is("startarrow", false));
         on(&mut f, 22, props.is("endarrow", false));
+        // GRC-15 and GRC-31: see `read_control` for what the bits are.
+        on(&mut f, 17, props.is("markerdrawn", false));
+        on(&mut f, 18, props.is("markerfilled", false));
+        let (cap, join) = (props.text("capstyle"), props.text("joinstyle"));
+        on(&mut f, 14, !matches!(cap.as_str(), "butt" | "square"));
+        on(&mut f, 26, cap == "square");
+        on(&mut f, 16, matches!(join.as_str(), "miter" | "bevel"));
+        on(&mut f, 15, join == "bevel");
+        let dashes = numbers_of(&props.text("dashes"));
+        on(&mut f, 20, !dashes.is_empty());
         let label = props.text("label");
         on(&mut f, 25, !label.is_empty());
         self.common(out, &k, node, props, f);
@@ -728,8 +751,18 @@ impl Writer {
             5 => out.u16(props.whole("polysides", 4)),
             2 | 3 | 6 => {
                 if number == 2 {
-                    out.u16(1); // A polygon's markers: their line, and none.
-                    out.u16(0);
+                    // A polygon's markers: their line, and their points.
+                    let marker: Vec<[f64; 2]> = props
+                        .text("markerpoints")
+                        .lines()
+                        .filter_map(|l| numbers_of(l).try_into().ok())
+                        .collect();
+                    out.u16(props.whole("markerlinesize", 1));
+                    out.u16(marker.len());
+                    for [x, y] in marker.iter().take(usize::from(u16::MAX)) {
+                        out.i16(*x);
+                        out.i16(*y);
+                    }
                 }
                 out.u16(arrow);
                 let points: Vec<[f64; 2]> = points
@@ -743,6 +776,13 @@ impl Writer {
                 }
             }
             _ => {}
+        }
+        if !dashes.is_empty() {
+            out.u16(dashes.len());
+            for length in &dashes {
+                // The file has a byte for each.
+                out.u8(length.round().clamp(0.0, 255.0) as u8);
+            }
         }
         if !label.is_empty() {
             out.string(&label);

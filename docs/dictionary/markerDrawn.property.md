@@ -2,7 +2,7 @@
 name: markerDrawn
 type: property
 layer: object model
-status: partial
+status: built
 synonyms:
 rules: GRC-15
 compat: MetaCard, LiveCode
@@ -11,7 +11,7 @@ platforms: all
 
 # markerDrawn
 
-Whether markers are drawn at a polygon's or curve's points; false by default. Applies to: graphics. Kept and saved; libreXTalk doesn't draw markers yet.
+Whether markers are drawn at a polygon's or curve's points; false by default. Applies to: graphics. Hidden while the graphic's `editMode` is `polygon`.
 
 ## Syntax
 

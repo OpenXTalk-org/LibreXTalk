@@ -2,7 +2,7 @@
 name: markerLineSize
 type: property
 layer: object model
-status: partial
+status: built
 synonyms:
 rules: GRC-15
 compat: MetaCard, LiveCode
@@ -11,7 +11,7 @@ platforms: all
 
 # markerLineSize
 
-The width of the lines that draw markers; 1 by default. Applies to: graphics. Kept and saved; libreXTalk doesn't draw markers yet.
+The width of the lines that draw markers; 1 by default. Applies to: graphics. The `hiliteColor` draws them; 0 is no outline.
 
 ## Syntax
 

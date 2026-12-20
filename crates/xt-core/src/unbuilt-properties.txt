@@ -56,7 +56,6 @@ bufferhiddenimages
 buffermode
 callbacks
 cantabort
-capstyle
 cardids
 cardnames
 casesensitive
@@ -98,7 +97,6 @@ customkeys
 customproperties
 custompropertyset
 custompropertysets
-dashes
 debugcontext
 default
 defaultbutton
@@ -234,7 +232,6 @@ inv
 invisible
 itemdel
 itemdelimiter
-joinstyle
 keyboardtype
 kind
 labelwidth
@@ -293,7 +290,6 @@ metal
 minimizebox
 minstackfileversion
 mirrored
-miterlimit
 mnemonic
 modifiedmark
 movespeed
@@ -417,7 +413,6 @@ revunplacedgroupids
 rightbalance
 rightindent
 rightmargin
-roundends
 roundheight
 roundwidth
 rowdel
