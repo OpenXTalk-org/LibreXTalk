@@ -2077,12 +2077,16 @@ put "M1 1" into tIcons["dot"]
 addIconFamily "Dots", tIcons
 put iconFamilies() & "|" & getCurrentIconFamily()
 put iconSVGPathFromName("OXTide/Star") is the iconPath of svgIcon "New"
+put char 1 to 5 of iconSVGPathFromName("Brush") && char 1 to 5 of iconSVGPathFromName("Brush2")
 set the iconPresetName of svgIcon "New" to "dot"
 put the iconPath of svgIcon "New""#,
             &mut host,
         )
         .expect("script should run");
-    assert_eq!(host.out, ["OXTide\nDots|OXTide", "true", "M1 1"]);
+    assert_eq!(
+        host.out,
+        ["OXTide\nDots|OXTide", "true", "M135. M7 14", "M1 1"]
+    );
 }
 
 #[test]
@@ -2095,7 +2099,7 @@ fn svg_icon_families_load_from_tab_separated_files() {
     let mut host = Capture::default();
     host.disk.insert(
         "/icons/set.tsv".to_string(),
-        "Name\tSVGPath\nup\tM0 0L10 10\ndown\tM10 10L0 0\nbroken line\n".to_string(),
+        "# A note\nName\tSVGPath\nup\tM0 0L10 10\ndown\tM10 10L0 0\nbroken line\n".to_string(),
     );
     Interpreter::new()
         .run_source(

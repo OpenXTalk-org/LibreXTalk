@@ -3,9 +3,10 @@
 -- The stacks that come with the IDE (the Message Box, the Tools palette)
 -- keep their title bars below the top of the working screenRect, where
 -- the system's menu bar, Dock, or taskbar can't hide them and the person
--- can always reach them. A person's own stacks are never moved: they may
--- put their windows anywhere (maintainer, 2026-12-05: a user-centric
--- ethos).
+-- can always reach them. Any stack's window is kept below that top when
+-- it opens, by whatever draws it (WIN-41); after that people may do what
+-- they want with their own stacks' windows (maintainer, 2026-12-05: a
+-- user-centric ethos).
 
 -- The part of the main screen windows may use: the working screenRect
 -- leaves out what the system keeps for itself; the screenRect where the
@@ -39,7 +40,11 @@ on xtKeepOnScreen pStack, pMin
   put the rect of stack pStack into tRect
   if pMin is not a number then put item 4 of tRect - item 2 of tRect into pMin
   xtBelowScreenTop pStack, tRect, pMin
-  if tRect is not the rect of stack pStack then set the rect of stack pStack to tRect
+  put the rect of stack pStack into tWas
+  if tRect is tWas then exit xtKeepOnScreen
+  set the rect of stack pStack to tRect
+  -- WIN-41: whoever placed it there can see why it isn't.
+  xtWarn "Stack" && quote & the short name of stack pStack & quote && "would have its top above the top of the working screenRect: its rect was changed from" && tWas && "to" && the rect of stack pStack
 end xtKeepOnScreen
 
 -- A control follows its window's right or bottom edge as it is resized,
@@ -176,6 +181,22 @@ function xtWarnAboutUnsaved pOn
   end try
   return tOn
 end xtWarnAboutUnsaved
+
+-- Whether the Console shows warnings (IDE-19): File > Show Warnings. Given
+-- true or false, it sets it first; the page keeps it between visits.
+function xtShowWarnings pOn
+  put "true" into tOn
+  try
+    if pOn is "true" or pOn is "false" then
+      do "globalThis.xtShowWarnings ? xtShowWarnings(" & pOn & ") : 'true'" as javascript
+    else
+      do "globalThis.xtShowWarnings ? xtShowWarnings() : 'true'" as javascript
+    end if
+    put the result into tOn
+  catch tError
+  end try
+  return tOn
+end xtShowWarnings
 
 -- File > Allow Shell Commands (SHL-2): whether scripts may run shell
 -- commands; given true or false, it sets it first. Only the libreXTalk app

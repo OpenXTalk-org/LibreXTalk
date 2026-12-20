@@ -747,6 +747,20 @@ put measureText("Hi there", button "Go") && measureText("Hi there", button "Go",
   assert.deepEqual(asked, ["button", "Hi there", "button", "Hi there"]);
 });
 
+test("an opened window's top goes below the top of the screen it is on (WIN-41)", async () => {
+  const { roomAbove } = await import("./screen.mjs");
+  const two = "0,25,1400,860\n1400,-500,2400,300";
+  const box = (left, top) => ({ left, top, width: 200, height: 100 });
+  assert.equal(roomAbove(box(10, 100), 28, two), 0);
+  assert.equal(roomAbove(box(10, 53), 28, two), 0);
+  assert.equal(roomAbove(box(10, 30), 28, two), 23);
+  assert.equal(roomAbove(box(10, -900), 0, two), 925);
+  // A screen above the main one has its own top.
+  assert.equal(roomAbove(box(1500, -400), 28, two), 0);
+  assert.equal(roomAbove(box(1500, -510), 28, two), 38);
+  assert.equal(roomAbove(box(10, -900), 28, ""), 0);
+});
+
 test("a scrolled window shows its card from that point (WIN-15), and frames are told (WIN-17)", async () => {
   const { frameInfo } = await import("./screen.mjs");
   const part = { ref: "button 1", kind: "button", props: { name: "b", rect: "20,130,180,160" } };

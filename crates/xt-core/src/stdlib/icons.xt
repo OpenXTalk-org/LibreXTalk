@@ -106,7 +106,8 @@ function xtIconField pName, pField
 end xtIconField
 
 -- SVI-2: a family from a file of lines "name<tab>SVG path" (the
--- maintainer's libSVGIcons format). A header line "Name<tab>SVGPath" and
+-- maintainer's libSVGIcons format). Lines that start with "#" are notes, as
+-- an icon set's license; a header line "Name<tab>SVGPath" and
 -- lines that aren't two items are skipped; the result says how many were.
 command loadIconSetFromTSVFile pFamily, pPath
   put url ("file:" & pPath) into tText
@@ -116,7 +117,8 @@ command loadIconSetFromTSVFile pFamily, pPath
   put 0 into tSkipped
   set the itemDelimiter to tab
   repeat for each line tLine in tText
-    if tLine is empty or item 1 of tLine is "Name" then next repeat
+    if tLine is empty or char 1 of tLine is "#" then next repeat
+    if item 1 of tLine is "Name" then next repeat
     if the number of items of tLine is not 2 then
       add 1 to tSkipped
       next repeat

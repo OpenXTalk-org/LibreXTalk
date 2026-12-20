@@ -5878,6 +5878,23 @@ impl Interpreter {
                     self.push(value);
                     return Ok(());
                 }
+                // `xtWarn text` (WIN-41): the standard library warns of what
+                // it did to the person's work. Without a handler and line:
+                // they would be the library's, not the person's.
+                if !wants_value
+                    && name.eq_ignore_ascii_case("xtwarn")
+                    && self.frames.last().is_some_and(|f| f.handler.trusted)
+                {
+                    host.warn(&Warning {
+                        message: args
+                            .first()
+                            .map(|v| v.text().to_string())
+                            .unwrap_or_default(),
+                        handler: String::new(),
+                        line: None,
+                    });
+                    return Ok(());
+                }
                 // EVT-16: `mouse(3)`, whether that button is down; 1 is the
                 // main one, as in `the mouse`.
                 if wants_value && name.eq_ignore_ascii_case("mouse") {

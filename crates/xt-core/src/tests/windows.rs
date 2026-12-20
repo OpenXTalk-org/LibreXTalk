@@ -38,6 +38,9 @@ impl Host for OnScreen {
     fn message(&mut self, text: &str) {
         self.0.message(text);
     }
+    fn warn(&mut self, w: &crate::Warning) {
+        self.0.warn(w);
+    }
     fn answer(&mut self, prompt: &str, buttons: &[String]) -> Pending<usize> {
         self.0.answer(prompt, buttons)
     }
@@ -1025,6 +1028,14 @@ put item 2 of the rect of stack \"Message Box\" && item 4 of the rect of stack \
         )
         .unwrap();
     assert_eq!(host.0 .0.out.last().map(String::as_str), Some("25 250"));
+    // WIN-41: and says that it moved it, once; with nothing to move, nothing.
+    let told = "||Stack \"Message Box\" would have its top above the top of the working screenRect: its rect was changed from 8,-50,428,250 to 8,25,428,250";
+    assert_eq!(host.0 .0.warnings, [told]);
+    interp.run_source("show message box", &mut host).unwrap();
+    assert_eq!(host.0 .0.warnings.len(), 1);
+    // Only the library warns this way.
+    let err = interp.run_source("xtWarn \"mine\"", &mut host).unwrap_err();
+    assert!(err.message.contains("xtWarn"), "{}", err.message);
 }
 
 #[test]

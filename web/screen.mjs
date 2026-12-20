@@ -135,6 +135,8 @@ export class Screen {
     // { win, container, events, corner, drawn, rect, seen }. Without the
     // app, or if it won't open one, stacks are drawn in the page.
     this.systemWindows = new Map();
+    // The stacks whose windows have been shown since they opened (WIN-41).
+    this.shownWindows = new Set();
     this.developing = developing;
     this.allInSystemWindows = allInSystemWindows || (allInOwnWindows && !!this.native?.windows);
     // The page's numbers for its system windows, which the app knows them
@@ -256,6 +258,7 @@ export class Screen {
     // PIC-1
     if (this.pictures) engine.addPictures(this.pictures);
     forgetScrolls();
+    this.shownWindows = new Set();
     this.host = new BrowserHost(engine, this.ui, this.library);
     this.host.browserParts = runInBrowserPart;
     this.host.measure = (part) => measurePart(this.#measuringBox(), part);
@@ -362,7 +365,7 @@ export class Screen {
     // A stopped engine (WEB-1) leaves its last drawing as it was.
     if (!this.host || this.host.engine.stopped) return;
     try {
-      const { cursor, defaultCursor, toolCursor, ...full } = this.host.view();
+      let { cursor, defaultCursor, toolCursor, ...full } = this.host.view();
       for (const doc of this.#documents()) showCursor(doc, { cursor, defaultCursor, toolCursor });
       if (waiting && (full.lockScreen === true || full.lockScreen === "true")) return;
       this.menuView = full;
@@ -372,6 +375,10 @@ export class Screen {
       // nothing until its stack is open.
       document.documentElement.classList.toggle("xt-system-windows", this.#usingSystemWindows() && this.allInSystemWindows);
       if (this.holdSystemWindows && this.#usingSystemWindows()) return;
+      if (this.#keepOpenedBelowTop(full)) {
+        ({ cursor, defaultCursor, toolCursor, ...full } = this.host.view());
+        this.menuView = full;
+      }
       if (this.menubar) renderMenubar(this.menubar, full, this.events);
       let bare = withoutNativeFrame(full, this.nativeStack, !!this.native?.menus);
       // STA-11: the other stacks go to system windows of their own, and the
@@ -395,6 +402,46 @@ export class Screen {
     } catch (e) {
       this.onError(e);
     }
+  }
+
+  /**
+   * WIN-41: a stack that just opened never has its window's top above the
+   * top of the working screenRect, where its title bar can't be reached.
+   * Done before its first drawing, so nothing is seen to jump, and after
+   * its opening handlers, which may have placed it. Once it is open,
+   * scripts may put it anywhere. Only the IDE does this: a standalone's
+   * windows open where it puts them. True if a stack was moved.
+   */
+  #keepOpenedBelowTop(full) {
+    if (!this.developing) return false;
+    const open = describeWindows(full).filter((w) => !w.iconic && !isMenuMode(w.mode));
+    const opened = open.filter((w) => !this.shownWindows.has(w.ref));
+    this.shownWindows = new Set(open.map((w) => w.ref));
+    if (!opened.length) return false;
+    const screens = this.place
+      ? screenInfo(this.place.screens)
+      : { workingScreenRects: `0,0,${this.view.clientWidth},${this.view.clientHeight}` };
+    const system = this.#usingSystemWindows();
+    let moved = false;
+    for (const { ref } of opened) {
+      const one = onlyWindows(full, (w) => w.ref === ref);
+      // In a window of the system's, its title bar is above what is drawn.
+      const real = system || ref === this.nativeStack;
+      const menus = !!this.native?.menus && !system;
+      const [w] = describeWindows(real ? withoutNativeFrame(one, ref, menus) : one);
+      const title = real ? Number(this.place?.frame?.split(",")[1] ?? 0) : 0;
+      const down = roomAbove(w.box, title, screens.workingScreenRects);
+      if (!down) continue;
+      const [l, t, r, b] = String(Object.values(one.windows)[0].rect).split(",").map(Number);
+      const rect = [l, t + down, r, b + down].join(",");
+      this.host.setProperty(ref, "rect", rect);
+      // Whoever placed it there can see why it isn't (WRN-1).
+      const message = `Stack "${w.title}" would open with its top above the top of the working screenRect: its rect was changed from ${[l, t, r, b].join(",")} to ${rect}`;
+      if (this.ui.warn) this.ui.warn({ message });
+      else console.warn(`libreXTalk warning: ${message}`);
+      moved = true;
+    }
+    return moved;
   }
 
   /**
@@ -1387,6 +1434,24 @@ export function screenInfo(screens, here = globalThis.screen) {
     workingScreenRects: screens.map(working).join("\n"),
     screenPixelScales: screens.map(scale).join("\n"),
   };
+}
+
+/**
+ * How far down a window must go to have its top, with a title bar of
+ * `title` pixels above its box, inside the working screen it is on
+ * (WIN-41): the one that holds its center, else the nearest. 0 if it is.
+ */
+export function roomAbove({ left, top, width, height }, title, workingRects) {
+  const [x, y] = [left + width / 2, top + height / 2];
+  let best = null;
+  for (const line of String(workingRects).split("\n")) {
+    const [l, t, r, b] = line.split(",").map(Number);
+    // No screen: nothing to keep to.
+    if (!(r > l && b > t)) continue;
+    const away = Math.max(l - x, 0, x - r) ** 2 + Math.max(t - y, 0, y - b) ** 2;
+    if (!best || away < best.away) best = { away, t };
+  }
+  return best ? Math.max(0, best.t - (top - title)) : 0;
 }
 
 /**

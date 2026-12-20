@@ -3382,6 +3382,34 @@ test("in the native IDE, the Tour's window replaces the first stack's, which sta
   assert.equal(await page.eval(engine), "[[false,true],[true,true]]");
 });
 
+test("a stack opens with its title bar below the top of the screen, and may go anywhere after", { skip }, async () => {
+  // WIN-41
+  const page = await pageWith(`create stack "High"
+set the rect of stack "High" to 60,-200,360,0
+palette stack "High"
+create button "Up"
+set the script of button "Up" to "on mouseUp" & return & "set the top of stack " & quote & "High" & quote & " to -61" & return & "end mouseUp"
+put "made"`);
+  const place = `(() => { const w = [...document.querySelectorAll(".xt-window")].find((w) => /High/.test(w.textContent));
+    const s = w.parentElement.getBoundingClientRect(), r = w.getBoundingClientRect(); return [Math.round(r.top - s.top), Math.round(r.left - s.left)].join(); })()`;
+  assert.equal(await page.eval(place), "0,59");
+  // The Console says so, once.
+  const told = async () => (await consoleLines(page)).filter((line) => line.includes("working screenRect"));
+  assert.deepEqual(await told(), [
+    'Warning: Stack "High" would open with its top above the top of the working screenRect: its rect was changed from 60,-200,360,0 to 60,21,360,221',
+  ]);
+  await page.click('[data-name="Up"]');
+  // Its title bar is 20 pixels, and its edge 1.
+  await page.waitFor(`${place} === "-82,59"`, { what: "the script to put it higher" }).catch(async (e) => {
+    throw new Error(`${e.message}; it is at ${await page.eval(place)}`);
+  });
+  assert.equal((await told()).length, 1);
+  // IDE-19: with File > Show Warnings off, the Console shows none.
+  await page.eval(`(xtShowWarnings(false), xtUi.warn({ message: "quiet" }), xtShowWarnings(true), xtUi.warn({ message: "loud" }))`);
+  const lines = (await consoleLines(page)).filter((line) => /quiet|loud/.test(line));
+  assert.deepEqual(lines, ["Warning: loud"]);
+});
+
 test("in a native app that makes the windows, the page tells it each window's kind, and the backdrop gets one", { skip }, async () => {
   // STA-16, STA-17, BDR-1. The stand-in app makes the windows itself
   // (windows: true, as on macOS): the page sends what each is, and hears of
@@ -3668,7 +3696,7 @@ test("the page opens the Tour, whose buttons work there and in a standalone", { 
   });
   // The page's menus are along the screen's top (MNU-16), and the Tools menu opens the
   // Tools palette.
-  await page.waitFor(`[...document.querySelectorAll("#menubar .xt-menubar-item")].map((b) => b.textContent).join() === "File,Edit,Tools,Windows,Help"`, {
+  await page.waitFor(`[...document.querySelectorAll("#menubar .xt-menubar-item")].map((b) => b.textContent).join() === "File,Edit,View,Tools,Windows,Help"`, {
     what: "the page's menus",
   });
   await page.click({ selector: "#menubar .xt-menubar-item", text: "Tools" });

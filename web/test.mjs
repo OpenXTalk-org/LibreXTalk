@@ -551,13 +551,33 @@ test("the Menubar stack's menus open stacks and the Tools palette", async () => 
   await h.run('put the resizable of stack "Tour"');
   assert.equal(ui.out.pop(), "false");
   const view = h.view();
-  assert.deepEqual(Object.values(view.menubar).map((m) => m.props.name), ["File", "Edit", "Tools", "Windows", "Help"]);
+  assert.deepEqual(Object.values(view.menubar).map((m) => m.props.name), ["File", "Edit", "View", "Tools", "Windows", "Help"]);
   assert.ok(!describeWindows(view).some((w) => w.title === "Menubar"), "the stack isn't drawn");
   await h.run("put the short name of this stack");
   const menu = async (name, item) => {
     await h.run(`put "button id" && the short id of button "${name}" of stack "Menubar" && "of stack id" && the short id of stack "Menubar"`);
     await h.chooseMenuItem(ui.out.pop(), item);
   };
+  // MNU-37: View goes through the front stack's cards and sets its look,
+  // and marks the one it has. The Tour has no menubar of its own.
+  const viewMenu = async () => {
+    await h.run('send "mouseDown" to button "View" of stack "Menubar"\nput the text of button "View" of stack "Menubar"');
+    return ui.out.pop().split("\n").slice(5);
+  };
+  assert.deepEqual(await viewMenu(), ["Light Appearance", "Dark Appearance", "!rSystem Appearance"]);
+  await menu("View", "Dark Appearance");
+  assert.deepEqual(await viewMenu(), ["Light Appearance", "!rDark Appearance", "System Appearance"]);
+  const card = async (item) => {
+    await menu("View", item);
+    await h.run('put the number of this card of stack "Tour" && the stackAppearance of stack "Tour" && the menubar of stack "Tour"');
+    return ui.out.pop().trim();
+  };
+  assert.equal(await card("Last Card"), "20 dark");
+  assert.equal(await card("Previous Card"), "19 dark");
+  assert.equal(await card("First Card"), "1 dark");
+  assert.equal(await card("Next Card"), "2 dark");
+  await menu("View", "First Card");
+  await menu("View", "System Appearance");
   await menu("Tools", "Tools Palette");
   await menu("Tools", "Edit");
   await h.run('put the mode of stack "Tools" && the tool');
@@ -601,6 +621,11 @@ test("the Menubar stack's menus open stacks and the Tools palette", async () => 
     if (on === true || on === false) warns = on;
     return String(warns);
   };
+  let shows = true;
+  globalThis.xtShowWarnings = (on) => {
+    if (on === true || on === false) shows = on;
+    return String(shows);
+  };
   // SHL-2: File > Allow Shell Commands, checked while shell commands are on.
   let shell = false;
   globalThis.xtAllowShell = (on) => {
@@ -618,6 +643,11 @@ test("the Menubar stack's menus open stacks and the Tools palette", async () => 
     assert.equal(await fileMenu(), "Warn About Unsaved Stacks");
     await menu("File", "Warn About Unsaved Stacks");
     assert.equal(warns, true);
+    // IDE-19: File > Show Warnings, the same way.
+    assert.equal(await fileMenu(-3), "!cShow Warnings");
+    await menu("File", "Show Warnings");
+    assert.equal(shows, false);
+    assert.equal(await fileMenu(-3), "Show Warnings");
     assert.equal(await fileMenu(-1), "Allow Shell Commands");
     await menu("File", "Allow Shell Commands");
     assert.equal(shell, true);
@@ -625,6 +655,7 @@ test("the Menubar stack's menus open stacks and the Tools palette", async () => 
     assert.equal(await fileMenu(), "!cWarn About Unsaved Stacks", "the other item stays");
   } finally {
     delete globalThis.xtWarnAboutUnsaved;
+    delete globalThis.xtShowWarnings;
     delete globalThis.xtAllowShell;
   }
   // IDE-3: Tools > Console asks the page to show its own window.

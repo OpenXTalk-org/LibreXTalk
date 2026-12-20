@@ -31,6 +31,7 @@ on menuPick pItem
       if pItem is "Download Stack" then downloadStack false
       if pItem is "Download as Standalone" then downloadStack true
       -- On by default; the check mark shows it (IDE-4).
+      if pItem contains "Show Warnings" then get xtShowWarnings(not (xtShowWarnings() is "true"))
       if pItem contains "Warn About Unsaved Stacks" then get xtWarnAboutUnsaved(not (xtWarnAboutUnsaved() is "true"))
       -- SHL-2: the app asks the person in its own dialog before it is on.
       if pItem contains "Allow Shell Commands" then get xtAllowShell(not (xtAllowShell() is "true"))
@@ -50,6 +51,22 @@ on menuPick pItem
       if pItem is "Deselect All" then select empty
       -- In the Script Editor (IDE-13).
       if pItem is among the items of "Find...,Find Next,Find Previous,Go to Line...,Look Up in Dictionary" then xtEditorFindMenu pItem
+      break
+    case "View"
+      -- MNU-37: the front stack's cards, and its light or dark look; not
+      -- a palette's, with only palettes open (WIN-40).
+      if the topStack is empty or the mode of the topStack is 4 then break
+      set the defaultStack to the topStack
+      if pItem contains "Appearance" then
+        put toLower(word 1 of pItem) into tLook
+        -- The marked one is chosen again.
+        replace "!r" with empty in tLook
+        set the stackAppearance of this stack to tLook
+      else
+        -- A stack may handle doMenu itself, as in HyperCard (MNU-8); the
+        -- standard library goes to the card.
+        dispatch "doMenu" to this card with pItem, "Go"
+      end if
       break
     case "Tools"
       if pItem is "Tools Palette" then
@@ -92,12 +109,29 @@ end menuPick
 -- lists the windows open now (WIN-35).
 on mouseDown
   if the short name of the target is "Windows" then set the text of the target to xtWindowMenu()
+  -- The front stack's look is marked (MNU-37).
+  if the short name of the target is "View" then
+    put "system" into tLook
+    if the topStack is not empty then put the stackAppearance of the topStack into tLook
+    put "First Card,Previous Card,Next Card,Last Card,-" into tItems
+    repeat for each item tChoice in "Light,Dark,System"
+      put comma after tItems
+      if tChoice is tLook then put "!r" after tItems
+      put tChoice && "Appearance" after tItems
+    end repeat
+    replace comma with return in tItems
+    set the text of the target to tItems
+  end if
   -- File > Warn About Unsaved Stacks, checked while it is on (IDE-4).
   if the short name of the target is "File" then
     put the text of the target into tItems
     put "Warn About Unsaved Stacks" into tWarn
     if xtWarnAboutUnsaved() is "true" then put "!c" before tWarn
     put tWarn into line -2 of tItems
+    -- File > Show Warnings, checked while the Console shows them (IDE-19).
+    put "Show Warnings" into tShow
+    if xtShowWarnings() is "true" then put "!c" before tShow
+    put tShow into line -3 of tItems
     put "Allow Shell Commands" into tShell
     if xtAllowShell() is "true" then put "!c" before tShell
     put tShell into the last line of tItems
@@ -138,8 +172,9 @@ on downloadStack pStandalone
   if the result is not empty then answer the result
 end downloadStack
 </script>
-      <xt-button id="4" name="File" xt-style="menu" text="New Stack&#10;Open Stack...&#10;-&#10;Download Stack&#10;Download as Standalone&#10;-&#10;Warn About Unsaved Stacks&#10;Allow Shell Commands"></xt-button>
+      <xt-button id="4" name="File" xt-style="menu" text="New Stack&#10;Open Stack...&#10;-&#10;Download Stack&#10;Download as Standalone&#10;-&#10;Show Warnings&#10;Warn About Unsaved Stacks&#10;Allow Shell Commands"></xt-button>
       <xt-button id="5" name="Edit" xt-style="menu" text="Undo&#10;Redo&#10;-&#10;Cut/X&#10;Copy/C&#10;Paste/V&#10;Clear&#10;Duplicate/D&#10;-&#10;Select All/A&#10;Deselect All&#10;-&#10;Find.../F&#10;Find Next/G&#10;Find Previous&#10;Go to Line...&#10;Look Up in Dictionary"></xt-button>
+      <xt-button id="9" name="View" xt-style="menu" text="First Card&#10;Previous Card&#10;Next Card&#10;Last Card&#10;-&#10;Light Appearance&#10;Dark Appearance&#10;System Appearance"></xt-button>
       <xt-button id="6" name="Tools" xt-style="menu" text="Tools Palette&#10;Color Swatches&#10;Message Box&#10;Inspector&#10;Script Editor&#10;Console&#10;-&#10;Browse&#10;Edit"></xt-button>
       <xt-button id="8" name="Windows" xt-style="menu" text="Gather All Windows"></xt-button>
       <xt-button id="7" name="Help" xt-style="menu" text="Dictionary"></xt-button>
