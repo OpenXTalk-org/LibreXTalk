@@ -1311,3 +1311,41 @@ pub fn add_point(
     }
     Some(write_again(&commands, &before, &after))
 }
+/// The fewest of these points that stay within `most` pixels of the line
+/// they draw (Ramer, Douglas, and Peucker's method): for a curve drawn by
+/// hand (TL-10), which has a point for every move of the mouse.
+pub(crate) fn thinned(points: &[(f64, f64)], most: f64) -> Vec<(f64, f64)> {
+    let mut keep = vec![false; points.len()];
+    let Some(last) = points.len().checked_sub(1) else {
+        return Vec::new();
+    };
+    (keep[0], keep[last]) = (true, true);
+    // A list rather than a function that calls itself: a long line would
+    // take a deep stack.
+    let mut parts = vec![(0, last)];
+    while let Some((a, b)) = parts.pop() {
+        let away = |p: &(f64, f64)| {
+            let (ax, ay) = points[a];
+            let (dx, dy) = (points[b].0 - ax, points[b].1 - ay);
+            let (px, py) = (p.0 - ax, p.1 - ay);
+            let length = dx * dx + dy * dy;
+            let along = if length == 0.0 {
+                0.0
+            } else {
+                ((px * dx + py * dy) / length).clamp(0.0, 1.0)
+            };
+            (px - along * dx).hypot(py - along * dy)
+        };
+        let farthest = (a + 1..b)
+            .map(|i| (i, away(&points[i])))
+            .max_by(|x, y| x.1.total_cmp(&y.1));
+        if let Some((i, far)) = farthest {
+            if far > most {
+                keep[i] = true;
+                parts.extend([(a, i), (i, b)]);
+            }
+        }
+    }
+    let kept = points.iter().zip(keep).filter(|(_, k)| *k);
+    kept.map(|(p, _)| *p).collect()
+}

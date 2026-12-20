@@ -10312,6 +10312,16 @@ impl Interpreter {
             if self.is_creating(stack) {
                 if let Some(kind) = self.object_tool() {
                     window.set("creating", Value::from(kind));
+                    // How the mouse draws it: corner by corner, or freehand
+                    // (TL-10).
+                    let style = match kind {
+                        "graphic" => self.world.template_prop(ObjKind::Graphic, "style"),
+                        _ => None,
+                    };
+                    if let Some(style) = style.filter(|s| matches!(s.as_str(), "polygon" | "curve"))
+                    {
+                        window.set("creatingStyle", Value::from(style));
+                    }
                 }
             }
             // The window the person works in: a palette in front isn't it

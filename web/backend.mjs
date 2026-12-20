@@ -679,7 +679,7 @@ export function measurePart(container, part) {
 }
 
 /** A card element holding its parts' elements. */
-function buildCard(doc, card, parts, events, editing = false, creating = "", painting = "") {
+function buildCard(doc, card, parts, events, editing = false, creating = "", painting = "", creatingStyle = "") {
   const cardEl = doc.createElement("div");
   cardEl.className = "xt-card";
   cardEl.dataset.ref = card.ref;
@@ -704,7 +704,7 @@ function buildCard(doc, card, parts, events, editing = false, creating = "", pai
   if (painting) {
     paintWithMouse(cardEl, card.ref, painting, events);
   } else if (creating) {
-    createWithMouse(cardEl, card.ref, events);
+    createWithMouse(cardEl, card.ref, events, creatingStyle);
   } else if (editing) {
     editWithMouse(cardEl, card.ref, events);
   } else {
@@ -1485,13 +1485,70 @@ function stopTyping(doc) {
 }
 
 /**
+ * A polygon drawn from click to click, with a paint tool (PNT-20) or the
+ * graphic tool (TL-10). `points` holds its corners so far, then where the
+ * mouse is. A double-click or Return ends it, the first corner closes it,
+ * and Escape drops it: `done(kept, closed)`. `show` is called when it
+ * changes. A side may be dragged too. Gives what each press after the first
+ * does, what a move does, and how to stop.
+ */
+function cornerByCorner(cardEl, pressedIn, points, { show, done }) {
+  let corners = 1;
+  const near = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]) <= 3;
+  const stop = () => {
+    pressedIn.removeEventListener("keydown", keys, true);
+    pressedIn.removeEventListener("pointerup", side);
+  };
+  const finish = (closed) => {
+    points.length = corners;
+    stop();
+    // One corner is no polygon.
+    return done(corners > 1, closed);
+  };
+  const press = (at) => {
+    const p = cardPoint(cardEl, at);
+    points.length = corners;
+    // The same place again is a double click; the first corner closes it.
+    if (near(p, points[corners - 1])) return finish(false);
+    if (corners > 2 && near(p, points[0])) return finish(true);
+    points.push(p);
+    corners++;
+    show();
+  };
+  // A side dragged: the release is its other corner.
+  const side = (up) => {
+    if (!near(cardPoint(cardEl, up), points[corners - 1])) press(up);
+  };
+  const keys = (k) => {
+    if (!["Enter", "Escape"].includes(k.key)) return;
+    k.preventDefault();
+    k.stopPropagation();
+    if (k.key === "Enter") return finish(false);
+    stop();
+    done(false, false);
+  };
+  pressedIn.addEventListener("pointerup", side);
+  pressedIn.addEventListener("keydown", keys, true);
+  return {
+    press,
+    stop,
+    move: (p) => {
+      points.length = corners;
+      points.push(p);
+    },
+  };
+}
+
+/**
  * Drawing a new control with an object tool (TL-3), as in MetaCard and
  * OpenXTalk: press anywhere on the card, drag out its rect, and let go; a
  * click makes one of the kind's own size. The engine makes it; here a box
  * only follows the pointer.
  */
-function createWithMouse(cardEl, ref, events) {
+function createWithMouse(cardEl, ref, events, style = "") {
   const doc = cardEl.ownerDocument;
+  // The polygon being drawn (TL-10): what a press does while there is one.
+  let corner = null;
   cardEl.classList.add("xt-creating");
   cardEl.addEventListener(
     "pointerdown",
@@ -1500,10 +1557,13 @@ function createWithMouse(cardEl, ref, events) {
       e.preventDefault();
       e.stopPropagation();
       stopTyping(doc);
+      if (corner) return corner.press(e);
       // The release comes to the window pressed in: a stack's own system
       // window, not always this page's (STA-11).
       const pressedIn = e.view ?? globalThis;
       const [x1, y1] = cardPoint(cardEl, e);
+      // Every corner of a polygon, or where the mouse went for a curve.
+      const points = style ? [[x1, y1]] : [];
       const z = zoomOf(cardEl);
       let last = e;
       // What shows while the mouse is down (TL-8): the control as it would
@@ -1519,11 +1579,13 @@ function createWithMouse(cardEl, ref, events) {
         shown = el;
       };
       // A press that slips a little is still a click.
-      const still = () => Math.hypot(last.clientX - e.clientX, last.clientY - e.clientY) < 4;
+      const still = () => points.length < 2 && Math.hypot(last.clientX - e.clientX, last.clientY - e.clientY) < 4;
       const place = () => {
         const far = (a, b) => Math.round((a - b) / z);
         const [x2, y2] = still() ? [x1, y1] : [x1 + far(last.clientX, e.clientX), y1 + far(last.clientY, e.clientY)];
-        return { x1, y1, x2, y2 };
+        if (points.length < 2) return { x1, y1, x2, y2 };
+        const [px, py] = points.at(-1);
+        return { x1, y1, x2: px, y2: py, points: points.map((p) => p.join(",")).join(" ") };
       };
       const draw = () => {
         waiting = false;
@@ -1547,14 +1609,23 @@ function createWithMouse(cardEl, ref, events) {
         });
         replace(box);
       };
-      const move = (m) => {
-        last = m;
+      const later = () => {
         if (waiting) return;
         waiting = true;
         requestAnimationFrame(draw);
       };
+      const move = (m) => {
+        // Drawn anew, as when another tool is chosen: this one is over.
+        if (corner && !cardEl.isConnected) return end({ type: "gone" });
+        last = m;
+        if (corner) corner.move(cardPoint(cardEl, m));
+        else if (style === "curve" && (points.length > 1 || !still())) points.push(cardPoint(cardEl, m));
+        later();
+      };
       const end = async (up) => {
         ended = true;
+        corner?.stop();
+        corner = null;
         pressedIn.removeEventListener("pointermove", move);
         pressedIn.removeEventListener("pointerup", end);
         pressedIn.removeEventListener("pointercancel", end);
@@ -1566,6 +1637,14 @@ function createWithMouse(cardEl, ref, events) {
         }
       };
       pressedIn.addEventListener("pointermove", move);
+      // A press on a control selects it, so no polygon begins there.
+      if (style === "polygon" && events.createPreview?.(ref, place())) {
+        corner = cornerByCorner(cardEl, pressedIn, points, {
+          show: later,
+          done: (kept) => end({ type: kept ? "pointerup" : "none" }),
+        });
+        return;
+      }
       pressedIn.addEventListener("pointerup", end);
       pressedIn.addEventListener("pointercancel", end);
     },
@@ -1596,7 +1675,7 @@ function paintWithMouse(cardEl, ref, tool, events) {
       e.preventDefault();
       e.stopPropagation();
       stopTyping(doc);
-      if (corner) return corner(e);
+      if (corner) return corner.press(e);
       // The release comes to the window pressed in: a stack's own system
       // window, not always this page's (STA-11).
       const pressedIn = e.view ?? globalThis;
@@ -1661,9 +1740,9 @@ function paintWithMouse(cardEl, ref, tool, events) {
         // Drawn anew, as when another tool is chosen: this one is over.
         if (!cardEl.isConnected) return end({ type: "gone" });
         const p = cardPoint(cardEl, m);
-        if (corner) points.length = corners;
         const last = points.at(-1);
-        if (p[0] !== last[0] || p[1] !== last[1]) points.push(p);
+        if (corner) corner.move(p);
+        else if (p[0] !== last[0] || p[1] !== last[1]) points.push(p);
         show();
         later();
       };
@@ -1675,9 +1754,8 @@ function paintWithMouse(cardEl, ref, tool, events) {
       };
       const end = async (up) => {
         ended = true;
+        corner?.stop();
         corner = null;
-        pressedIn.removeEventListener("keydown", keys, true);
-        pressedIn.removeEventListener("pointerup", side);
         pressedIn.removeEventListener("pointermove", move);
         pressedIn.removeEventListener("pointerup", end);
         pressedIn.removeEventListener("pointercancel", end);
@@ -1692,43 +1770,18 @@ function paintWithMouse(cardEl, ref, tool, events) {
           clear();
         }
       };
-      // PNT-20: a polygon goes on from click to click. Its corners so far
-      // are first in `points`; after them is where the mouse is.
-      let corners = 1;
-      const near = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]) <= 3;
-      const finish = (closed) => {
-        points.length = corners;
-        if (closed) points.push(points[0]);
-        // One corner is no polygon.
-        return end({ type: corners > 1 ? "pointerup" : "none" });
-      };
-      const addCorner = (at) => {
-        const p = cardPoint(cardEl, at);
-        points.length = corners;
-        // The same place again is a double click; the first corner closes it.
-        if (near(p, points[corners - 1])) return finish(false);
-        if (corners > 2 && near(p, points[0])) return finish(true);
-        points.push(p);
-        corners++;
-        show();
-        later();
-      };
-      // A side may be dragged too: the release is its other corner.
-      const side = (up) => {
-        if (!near(cardPoint(cardEl, up), points[corners - 1])) addCorner(up);
-      };
-      const keys = (k) => {
-        if (!["Enter", "Escape"].includes(k.key)) return;
-        k.preventDefault();
-        k.stopPropagation();
-        if (k.key === "Enter") finish(false);
-        else end({ type: "none" });
-      };
       pressedIn.addEventListener("pointermove", move);
       if (tool === "polygon tool") {
-        corner = addCorner;
-        pressedIn.addEventListener("pointerup", side);
-        pressedIn.addEventListener("keydown", keys, true);
+        corner = cornerByCorner(cardEl, pressedIn, points, {
+          show: () => {
+            show();
+            later();
+          },
+          done: (kept, closed) => {
+            if (closed) points.push(points[0]);
+            end({ type: kept ? "pointerup" : "none" });
+          },
+        });
         return;
       }
       pressedIn.addEventListener("pointerup", end);
@@ -1894,6 +1947,7 @@ export function describeWindows(view) {
         top: isTrue(w.top),
         ...(isTrue(w.editing) ? { editing: true } : {}),
         ...(w.creating ? { creating: w.creating } : {}),
+        ...(w.creatingStyle ? { creatingStyle: w.creatingStyle } : {}),
         ...(w.painting ? { painting: w.painting } : {}),
         ...(w.paintSelection ? { paintSelection: w.paintSelection } : {}),
         content,
@@ -3878,7 +3932,7 @@ function buildWindow(doc, w, events, screenSize) {
 
   frame.append(bar);
   if (w.menubar.length) frame.append(buildMenubar(doc, w, events));
-  const card = buildCard(doc, w.card, w.parts, events, w.editing, w.creating, w.painting);
+  const card = buildCard(doc, w.card, w.parts, events, w.editing, w.creating, w.painting, w.creatingStyle);
   // What the select tool chose (PNT-21).
   if (w.paintSelection) {
     const box = parseRect(w.paintSelection);
