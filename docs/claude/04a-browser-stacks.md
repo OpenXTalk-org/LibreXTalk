@@ -240,6 +240,7 @@ In the page, `files()` of a folder under `/preferences` or `/support` now lists 
 **Windows and handlers (IDE-10, IDE-11, maintainer, 2026-12-16):** each editor window is an editor of its own ("Script Editor", "Script Editor 2", ...), and the handlers in `ide.xt` work on the one in use (`xtEditor()`).
   The View menu (which took in Colors) gives each script a window in place of a tab, moving what was typed, and shows or hides the list of handlers; both are kept for the next session.
   The list follows the script's own `textChanged` and `selectionChanged` (KEY-11), which every field now sends, only when a script hears them.
+  IDE-18 (maintainer, 2026-12-19): the list shows `part Knob` as a line with the part's own handlers indented under it, apart from the script's; completions in other scripts don't offer them. The engine already kept each part's handlers as a scope of their own: HND-20's warning is only for two in the same one.
   While the person types, `drawnBeside` in `backend.mjs` draws only the other parts that changed, so the field keeps its element and its undo.
 **The objects' menu (IDE-12, maintainer, 2026-12-16: modular and extensible, as the rest of the IDE):** in edit mode a right click selects what is under the mouse and sends `xtObjectMenu` to the card; the library shows a hidden button's text with `popup button` (MNU-30).
   Its items are a list any stack adds to with `xtAddObjectMenuItem`, and the IDE's own are in the same list.
