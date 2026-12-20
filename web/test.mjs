@@ -1222,6 +1222,95 @@ end repeat`);
   ]);
 });
 
+test("one frame of a GIF is read and changed by itself", async () => {
+  // IMG-20 (maintainer, 2026-12-19). Red, green, and blue frames.
+  const { h, ui } = await host({});
+  await h.run(`function rgb tData
+  return byteToNum(byte 2 of tData) & "," & byteToNum(byte 3 of tData) & "," & byteToNum(byte 4 of tData)
+end rgb
+create image "Car"
+set the rect of image "Car" to 0,0,2,2
+set the text of image "Car" to base64Decode("${MOVING_GIF}")
+put 2 into n
+put rgb(the imageData of frame n of image "Car") && rgb(the imageData of frame -1 of image "Car") && the length of the alphaData of frame 1 of image "Car"
+create image "One"
+set the rect of image "One" to 0,0,2,2
+set the text of image "One" to the text of frame n + 1 of image "Car"
+put the paintCompression of image "One" && the frameCount of image "One" && rgb(the imageData of image "One")
+put (the text of frame 1 of image "One" is the text of image "One") && the length of the text of frame 9 of image "Car"
+set the text of frame 1 of image "Car" to the text of frame 3 of image "Car"
+set the imageData of frame 2 of image "Car" to the imageData of frame 1 of image "Car"
+put the frameCount of image "Car" && rgb(the imageData of frame 1 of image "Car") && rgb(the imageData of frame 2 of image "Car") && rgb(the imageData of frame 3 of image "Car")
+put the frameDurations of image "Car" is (200 & return & 200 & return & 200)
+create button "B"
+set the width of button "B" to 70
+put "button 1" into frame
+put the width of frame
+repeat with i = 1 to 4
+  try
+    if i is 1 then set the text of frame 4 of image "Car" to the text of image "One"
+    if i is 2 then set the text of frame 1 of image "Car" to "no picture"
+    if i is 3 then get the text of frame 1 of button "B"
+    if i is 4 then do "get the loc of frame 1 of image 1"
+  catch e
+    put e
+  end try
+end repeat`);
+  assert.deepEqual(ui.out.slice(0, 9), [
+    "0,255,0 0,0,255 4",
+    "gif 0 0,0,255",
+    "true 0",
+    "3 0,0,255 0,0,255 0,0,255",
+    "true",
+    "70",
+    "There is no frame 4: this image's picture has 3",
+    "The text of a frame is a picture file. This isn't a picture libreXTalk knows",
+    "Only an image has frames",
+  ]);
+  assert.match(ui.out[9], /A frame of an image has no property 'loc'/);
+});
+
+test("a GIF's frames keep the times a script gives them, at its playRate", async () => {
+  // IMG-21, as OXT-Beyond's Dictionary (9.7.1) describes them.
+  const { h, ui } = await host({});
+  await h.run(`create image "Car"
+put (the frameDurations of image "Car" is empty) && the playRate of image "Car"
+set the rect of image "Car" to 0,0,2,2
+set the text of image "Car" to base64Decode("${MOVING_GIF}")
+set the frameDurations of image "Car" to 50 & return & return & 120.4 & return & 7
+put the frameDurations of image "Car" is (50 & return & 200 & return & 120)
+set the playRate of image "Car" to 0.5
+put the playRate of image "Car" && line 1 of the frameDurations of image "Car"
+clone image "Car"
+put the playRate of it && line 1 of the frameDurations of it`);
+  // What the page plays: 5, 20, and 12 hundredths, at half speed.
+  const view = h.view();
+  const src = JSON.stringify(view).match(/data:image\/gif;base64,([A-Za-z0-9+/=]+)/)[1];
+  const file = Buffer.from(src, "base64");
+  const delays = [];
+  for (let i = file.indexOf("21f904", 0, "hex"); i >= 0; i = file.indexOf("21f904", i + 4, "hex")) delays.push(file.readUInt16LE(i + 4));
+  assert.deepEqual(delays, [10, 40, 24]);
+  await h.run(`set the frameDurations of image "Car" to empty
+put the frameDurations of image "Car" is (200 & return & 200 & return & 200)
+repeat for each item p in "playRate 0,playRate fast,frameDurations -1"
+  try
+    do "set the" && word 1 of p && "of image 1 to" && quote & word 2 of p & quote
+  catch e
+    put e
+  end try
+end repeat`);
+  assert.deepEqual(ui.out, [
+    "true 1",
+    "true",
+    "0.5 50",
+    "0.5 50",
+    "true",
+    'The playRate of an image is a number above 0, not "0". Set its repeatCount to 0 to stop it',
+    'The playRate of an image is a number above 0, not "fast". Set its repeatCount to 0 to stop it',
+    'The frameDurations are milliseconds, 0 or more, one a line, not "-1"',
+  ]);
+});
+
 test("an image's resizeQuality, its format, and the frame that is exported", async () => {
   // IMG-16, IMG-17, IMG-15: black and white, shown twice as wide.
   const { h, ui } = await host({});

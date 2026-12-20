@@ -183,7 +183,6 @@ formattedtop
 formattedwidth
 formsensitive
 fourthcolor
-framedurations
 framerate
 freesize
 ftpproxy
@@ -334,7 +333,6 @@ pixmapid
 plaintext
 playdestination
 playloudness
-playrate
 playselection
 pointerfocus
 postscript

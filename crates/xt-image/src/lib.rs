@@ -76,14 +76,36 @@ impl ImageCodec for Codec {
     }
 
     #[cfg(feature = "gif")]
-    fn replay(&self, bytes: &[u8], order: &[usize], repeats: Option<u16>) -> Option<Vec<u8>> {
+    fn replay(
+        &self,
+        bytes: &[u8],
+        order: &[usize],
+        repeats: Option<u16>,
+        delays: &[u16],
+    ) -> Option<Vec<u8>> {
         // Written whole, the frames of a long, large one take too much
         // memory; it then plays as the file says.
         let (w, h) = formats::size(bytes)?;
         if w.saturating_mul(h).saturating_mul(order.len()) > 1 << 27 {
             return None;
         }
-        gif_file::replay(bytes, order, repeats).ok()
+        gif_file::replay(bytes, order, repeats, delays).ok()
+    }
+
+    #[cfg(feature = "gif")]
+    fn frame_file(&self, bytes: &[u8], number: usize) -> Result<Vec<u8>, String> {
+        too_large(bytes)?;
+        gif_file::frame_file(bytes, number)
+    }
+
+    #[cfg(feature = "gif")]
+    fn with_frame(&self, bytes: &[u8], number: usize, p: &Pixels) -> Result<Vec<u8>, String> {
+        let (w, h) = formats::size(bytes).unwrap_or_default();
+        let count = self.frames(bytes).map_or(0, |(d, _)| d.len());
+        if w.saturating_mul(h).saturating_mul(count) > 1 << 27 {
+            return Err("this moving picture is too large to change a frame of".to_string());
+        }
+        gif_file::with_frame(bytes, number, p)
     }
 }
 
