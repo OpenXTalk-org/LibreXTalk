@@ -22,7 +22,7 @@ set the shadow of <object> to <value>
 
 ## Description
 
-False unless set. With it, a solid copy of the control's rect is drawn behind it, [`shadowOffset`](shadowOffset.property.md) pixels down and right (up and left when negative), in its [`shadowColor`](shadowColor.property.md), black unless set (PRT-18). The shadow is inside the control's rect, as in OpenXTalk, so the control itself is drawn that much smaller (PRT-21). It is the `shadow` [`style`](style.property.md): setting the style to shadow turns it on, and turning it on gives a standard, opaque, or transparent button (a rectangle, opaque, or transparent field) the shadow style; a rectangle or roundRect button keeps its style and gets the shadow too. HyperCard's shadow buttons and fields open with it on.
+False unless set. With it, a solid copy of the control's rect is drawn behind it, [`shadowOffset`](shadowOffset.property.md) pixels down and right (up and left when negative), in its [`shadowColor`](shadowColor.property.md), black unless set (PRT-18). The shadow is inside the control's rect, as in OpenXTalk, so the control itself is drawn that much smaller (PRT-21). An offset too large for the rect is drawn as far as it fits. It is the `shadow` [`style`](style.property.md): setting the style to shadow turns it on, and turning it on gives a standard, opaque, or transparent button (a rectangle, opaque, or transparent field) the shadow style; a rectangle or roundRect button keeps its style and gets the shadow too. HyperCard's shadow buttons and fields open with it on.
 
 ## Examples
 

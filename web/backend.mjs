@@ -537,6 +537,7 @@ function describePart(part, originLeft, originTop) {
       d.tag = "div";
   }
   applyColors(d, part);
+  fitInside(d);
   d.effects = effectsFilter(props, d.box);
   Object.assign(d, blending(props));
   // GRD-5: a graphic's fill and line gradients; any other part's
@@ -756,6 +757,30 @@ function applyEdges(d, part, c) {
   d.vars["--xt-frame"] = shadow || patterned ? edgePicture(box, over).image : "none";
   if (patterned) d.vars["--xt-frame-pressed"] = edgePicture(box, { ...over, edges: pressed }).image;
   if (ring) d.vars["--xt-frame-focus"] = edgePicture(box, { ...over, ring }).image;
+}
+
+/**
+ * Keep a small button or field within its box (PRT-21). A browser makes no
+ * box smaller than its borders and padding, so they shrink to the room there
+ * is; what they are otherwise is in screen.css.
+ */
+function fitInside(d) {
+  if (!["button", "field"].includes(d.kind) || d.input) return;
+  const { width, height } = d.box;
+  const pixels = (value, usual) => (value === undefined ? usual : parseFloat(value) || 0);
+  const wanted = pixels(d.style.borderWidth ?? d.style.border, 1);
+  // Whole pixels: a browser rounds a border thinner than one up to one.
+  const border = Math.min(wanted, Math.max(0, Math.floor(Math.min(width, height) / 2)));
+  if (border < wanted) d.style.borderWidth = `${border}px`;
+  const sides = d.kind === "field" ? 3 : d.menuMode === "pulldown" ? 8 : 6;
+  const around = pixels(d.style.padding, undefined);
+  const across = Math.max(0, width - 2 * border);
+  const down = Math.max(0, height - 2 * border);
+  if (pixels(d.style.paddingLeft, around ?? sides) + (around ?? sides) > across) {
+    d.style.paddingLeft = d.style.paddingRight = `${Math.min(around ?? sides, across / 2)}px`;
+  }
+  const above = around ?? (d.kind === "field" ? 3 : 0);
+  if (2 * above > down) d.style.paddingTop = d.style.paddingBottom = `${down / 2}px`;
 }
 
 /** Can a pattern be put in an SVG picture, which loads nothing from elsewhere? */
@@ -4585,7 +4610,9 @@ function dropShadow(d, props, c, style) {
   if (!isTrue(props.shadow) && style !== "shadow") return;
   const set = Number(props.shadowoffset);
   const { left, top, width, height } = d.box;
-  const most = Math.max(0, Math.min(width, height));
+  // However large the offset, some of the control is left to see.
+  const side = Math.max(0, Math.min(width, height));
+  const most = Math.max(0, side - Math.min(4, Math.ceil(side / 2)));
   const off = Math.max(-most, Math.min(most, props.shadowoffset !== undefined && Number.isFinite(set) ? set : 4));
   if (off === 0) return;
   d.shadowOffset = off;

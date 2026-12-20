@@ -1207,6 +1207,45 @@ put ready
   assert.deepEqual(await look([[69, 60], [111, 60], [71, 60]]), ["shadow", "shadow", "bottom"]);
 });
 
+test("a shadow stays inside the rect, however small the control", { skip }, async () => {
+  // PRT-21 (maintainer, 2026-12-20): a browser makes no box smaller than its
+  // borders and padding, which pushed the shadow of a small one outside.
+  const page = await pageWith(`put 0 into n
+repeat for each item tKind in "field,button"
+  repeat for each item tSize in "60 40,24 16,12 12,40 6,3 3"
+    repeat for each item tLook in "4 2 true,20 8 true,20 50 false,-20 8 true,4 0 true"
+      add 1 to n
+      if tKind is "field" then create field ("P" & n)
+      else create button ("P" & n)
+      set the rect of control ("P" & n) to 20,20,(20 + word 1 of tSize),(20 + word 2 of tSize)
+      set the shadow of control ("P" & n) to true
+      set the shadowOffset of control ("P" & n) to word 1 of tLook
+      set the borderWidth of control ("P" & n) to word 2 of tLook
+      set the threeD of control ("P" & n) to word 3 of tLook
+    end repeat
+  end repeat
+end repeat
+put ready
+`);
+  await waitForMessage(page, "ready");
+  const outside = JSON.parse(await page.eval(`(() => {
+    const card = document.querySelector(".xt-top .xt-card").getBoundingClientRect();
+    const sizes = ["60 40", "24 16", "12 12", "40 6", "3 3"].map((s) => s.split(" ").map(Number));
+    const wrong = [];
+    for (const el of document.querySelectorAll('.xt-top [data-name^="P"]')) {
+      const n = Number(el.dataset.name.slice(1)) - 1;
+      const [w, h] = sizes[Math.floor(n / 5) % 5];
+      const r = el.getBoundingClientRect();
+      const off = parseFloat(getComputedStyle(el).boxShadow.split(") ")[1]) || 0;
+      const [l, t] = [r.left - card.left - 20, r.top - card.top - 20];
+      const all = [l + Math.min(0, off), t + Math.min(0, off), l + r.width + Math.max(0, off), t + r.height + Math.max(0, off)];
+      if (all[0] < -0.1 || all[1] < -0.1 || all[2] > w + 0.1 || all[3] > h + 0.1 || r.width < 1 || r.height < 1) wrong.push([el.dataset.name, el.tagName, w + "x" + h, off, ...all.map(Math.round)].join(" "));
+    }
+    return JSON.stringify(wrong);
+  })()`));
+  assert.deepEqual(outside, []);
+});
+
 test("a script's cursor is shown until its handler ends", { skip }, async () => {
   // CUR-1: over a field too, and without drawing the card again.
   const page = await pageWith(`create field "F"
