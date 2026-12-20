@@ -632,6 +632,103 @@ put tShow && tPainted && byteToNum(the last byte of tA)";
     );
 }
 
+/// An image 40 by 20 whose left half is painted, shown at 80 by 40.
+const HALF: &str = "create image \"A\"
+set the rect of image \"A\" to 0,0,40,20
+put empty into tAlpha
+repeat 20
+  repeat with x = 1 to 40
+    if x <= 20 then put numToByte(255) after tAlpha else put numToByte(0) after tAlpha
+  end repeat
+end repeat
+set the alphaData of image \"A\" to tAlpha
+set the rect of image \"A\" to 50,50,130,90
+";
+
+#[test]
+fn the_angle_of_an_image_shows_it_turned_and_changes_no_pixels() {
+    // IMG-19: counterclockwise, about the middle, the rect grown to fit;
+    // back at 0 it has the size the person gave it (a choice; OpenXTalk
+    // goes back to the picture's own, observed 2026-12-19).
+    let host = paint(&format!(
+        "{ROW}{HALF}put the angle of image \"A\"
+put the text of image \"A\" into tBefore
+set the angle of image \"A\" to 90
+put the angle of image \"A\" && the rect of image \"A\"
+put paintedRow(\"A\", 10) & return & paintedRow(\"A\", 70) into tRows
+put (char 1 of line 1 of tRows) & (char 1 of line 2 of tRows) && the length of the imageData of image \"A\"
+set the angle of image \"A\" to 45
+put the rect of image \"A\"
+set the angle of image \"A\" to 0
+put the rect of image \"A\" && (the text of image \"A\" is tBefore)
+repeat with i = 1 to 60
+  set the angle of image \"A\" to i * 6 + 3
+end repeat
+set the angle of image \"A\" to 360
+put the angle of image \"A\" && the rect of image \"A\"
+set the angle of image \"A\" to 400
+put the angle of image \"A\"
+set the angle of image \"A\" to -30
+put the angle of image \"A\""
+    ));
+    assert_eq!(
+        host.out,
+        [
+            "0",
+            "90 70,30,110,110",
+            ".# 12800",
+            "48,28,133,113",
+            "50,50,130,90 true",
+            "0 50,50,130,90",
+            "40",
+            "330",
+        ]
+    );
+    let (mut interp, mut host) = painter();
+    let bad = format!("{HALF}set the angle of image \"A\" to \"left\"");
+    let error = interp.run_source(&bad, &mut host).unwrap_err();
+    assert!(
+        error.message.contains("number of degrees"),
+        "{}",
+        error.message
+    );
+}
+
+#[test]
+fn a_turned_image_can_be_resized_locked_and_painted_in() {
+    // IMG-19: a resize while it is turned stays when it is turned back; a
+    // locked one keeps its rect; changed pixels are the ones shown.
+    let host = paint(&format!(
+        "{ROW}{HALF}set the angle of image \"A\" to 90
+set the rect of image \"A\" to 70,30,90,70
+set the angle of image \"A\" to 0
+put the rect of image \"A\"
+set the lockLoc of image \"A\" to true
+set the angle of image \"A\" to 90
+put the rect of image \"A\" && the length of the alphaData of image \"A\"
+set the lockLoc of image \"A\" to false
+set the angle of image \"A\" to 0
+set the rect of image \"A\" to 0,0,40,20
+set the angle of image \"A\" to 90
+put the rect of image \"A\"
+set the alphaData of image \"A\" to the alphaData of image \"A\"
+put the angle of image \"A\" && the rect of image \"A\"
+put paintedRow(\"A\", 5)
+put paintedRow(\"A\", 35)"
+    ));
+    assert_eq!(
+        host.out,
+        [
+            "60,40,100,60",
+            "60,40,100,60 800",
+            "10,-10,30,30",
+            "0 10,-10,30,30",
+            "....................",
+            "####################",
+        ]
+    );
+}
+
 #[test]
 fn flip_and_rotate_turn_an_images_pixels() {
     // IMG-10, IMG-11: the numbers OXT-Beyond 9.7.1 gives (2026-12-19).

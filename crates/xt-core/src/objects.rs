@@ -4487,6 +4487,17 @@ impl World {
             }
             return Ok(());
         }
+        // IMG-19
+        if kind == ObjKind::Image && key == "angle" {
+            let n: f64 = value.trim().parse().unwrap_or(f64::NAN);
+            if !n.is_finite() {
+                return Err(XtError::new(format!(
+                    "The angle of an image is a number of degrees, not \"{value}\""
+                )));
+            }
+            self.turn_image(id, n.rem_euclid(360.0));
+            return Ok(());
+        }
         // Angles (GRC-10), as LiveCode keeps them: 0 to 359, and an arc of
         // at most a whole turn. An oval's startAngle is its angle.
         if kind == ObjKind::Graphic && matches!(key.as_str(), "angle" | "startangle" | "arcangle") {

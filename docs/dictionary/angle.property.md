@@ -4,20 +4,23 @@ type: property
 layer: object model, backend
 status: built
 synonyms:
-rules: GRC-9, GRC-10, WID-1
-compat: LiveCode (graphics, and the SVG Icon widget)
+helpers: xtUnturned
+rules: GRC-9, GRC-10, IMG-19, WID-1
+compat: LiveCode (graphics, images, and the SVG Icon widget)
 platforms: all
 ---
 
 # angle
 
-How many degrees a graphic's SVG path or regular polygon is turned, clockwise; on an oval, where its arc starts.
+How many degrees a graphic's SVG path or regular polygon is turned, clockwise; on an oval, where its arc starts. Of an image: how many degrees its picture is shown turned, counterclockwise.
 
 ## Syntax
 
 ```syntax
 the angle of <graphic>
 set the angle of <graphic> to <degrees>
+the angle of <image>
+set the angle of <image> to <degrees>
 ```
 
 ## Description
@@ -28,7 +31,9 @@ set the angle of <graphic> to <degrees>
 - **A regular polygon** has its first corner at 3 o'clock, and the others clockwise from it; the angle turns them all clockwise.
 - **An oval**'s angle is its [`startAngle`](startAngle.property.md): where its arc starts, counted counterclockwise from 3 o'clock. It shows only with an [`arcAngle`](arcAngle.property.md) of less than 360.
 
-An [`svgIcon`](svgIcon.object.md) keeps its angle as it was set, as the widget does: 370 stays 370. Applies to: graphics.
+- **An image** is shown turned counterclockwise about its middle, and its rect grows to fit, unless its `lockLocation` is true. The picture itself isn't changed, so it can be turned again and again without blurring, and at 0 the image is as it was before. (OpenXTalk gives it its picture's own size then; libreXTalk keeps the size you gave it.) [`rotate`](rotate.command.md) turns the pixels themselves. Painting in a turned image, or setting its `imageData`, keeps what is shown and makes the angle 0.
+
+An [`svgIcon`](svgIcon.object.md) keeps its angle as it was set, as the widget does: 370 stays 370. Applies to: graphics, images.
 
 ## Examples
 

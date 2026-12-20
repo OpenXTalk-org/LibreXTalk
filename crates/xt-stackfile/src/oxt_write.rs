@@ -661,6 +661,9 @@ impl Writer {
         };
         f |= format << 17;
         on(&mut f, 16, !file.is_empty());
+        let angle = props.number("angle", 0.0).rem_euclid(360.0).round() as usize % 360;
+        on(&mut f, 26, angle != 0);
+        let _ = props.take("xtunturned");
         self.common(out, &k, node, props, f);
         if !file.is_empty() {
             out.string(&file);
@@ -670,6 +673,9 @@ impl Writer {
         }
         out.u16(1); // The hot spot, for a cursor.
         out.u16(1);
+        if angle != 0 {
+            out.u16(angle);
+        }
         self.custom(out, node, props);
     }
 

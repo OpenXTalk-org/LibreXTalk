@@ -913,7 +913,9 @@ mod oxt_samples {
         // The icon is kept (ICN-1), so it shows once its image is around.
         assert_eq!(prop(control(&sample("button-icon")), "icon"), Some("200"));
         assert!(sample("graphic-dashes").notes[0].contains("Dashed"));
-        assert!(sample("image-angle").notes[0].contains("rotation"));
+        assert!(sample("image-angle").notes.is_empty());
+        let turned = sample("image-angle");
+        assert!(prop(control(&turned), "angle").is_some_and(|a| a != "0"));
         assert!(sample("button-plain").notes.is_empty());
         // A background group becomes the card's background.
         let bg = sample("group-background");
