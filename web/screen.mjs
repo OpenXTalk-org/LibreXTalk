@@ -362,8 +362,8 @@ export class Screen {
     // A stopped engine (WEB-1) leaves its last drawing as it was.
     if (!this.host || this.host.engine.stopped) return;
     try {
-      const { cursor, defaultCursor, ...full } = this.host.view();
-      for (const doc of this.#documents()) showCursor(doc, { cursor, defaultCursor });
+      const { cursor, defaultCursor, toolCursor, ...full } = this.host.view();
+      for (const doc of this.#documents()) showCursor(doc, { cursor, defaultCursor, toolCursor });
       if (waiting && (full.lockScreen === true || full.lockScreen === "true")) return;
       this.menuView = full;
       this.#showSystemMenus();

@@ -371,3 +371,5 @@ dialog .actions.stacked.default-last { flex-direction: column-reverse; }
    (CUR-1). */
 .xt-cursor, .xt-cursor * { cursor: var(--xt-cursor) !important; }
 .xt-default-cursor .xt-card:not(.xt-editing, .xt-creating) { cursor: var(--xt-default-cursor); }
+/* The brush, eraser, or spray itself, over a card it paints on (PNT-23). */
+.xt-tool-cursor:not(.xt-cursor) :is(.xt-painting, .xt-painting *) { cursor: var(--xt-tool-cursor) !important; }

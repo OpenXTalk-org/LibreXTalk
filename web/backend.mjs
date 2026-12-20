@@ -1793,6 +1793,7 @@ function createWithMouse(cardEl, ref, events, style = "") {
  * preview (a program with no picture codec), a thin line shows the path.
  */
 function paintWithMouse(cardEl, ref, tool, events) {
+  cardEl.classList.add("xt-painting");
   const doc = cardEl.ownerDocument;
   const freehand = /^(pencil|brush|eraser|spray|curve|polygon|lasso) tool$/.test(tool);
   // The polygon being drawn (PNT-20): what a press does while there is one.
@@ -2215,7 +2216,7 @@ export function cursorCss(cursor) {
  */
 export function showCursor(doc, view) {
   const root = doc.documentElement;
-  for (const [name, css] of [["xt-cursor", cursorCss(view?.cursor)], ["xt-default-cursor", cursorCss(view?.defaultCursor)]]) {
+  for (const [name, css] of [["xt-cursor", cursorCss(view?.cursor)], ["xt-default-cursor", cursorCss(view?.defaultCursor)], ["xt-tool-cursor", cursorCss(view?.toolCursor)]]) {
     root.classList.toggle(name, !!css);
     if (root.style.getPropertyValue(`--${name}`) !== css) root.style.setProperty(`--${name}`, css);
   }

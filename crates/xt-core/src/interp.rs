@@ -10265,6 +10265,9 @@ impl Interpreter {
                 view.set(key, cursor);
             }
         }
+        if let Some(cursor) = self.tool_cursor(card) {
+            view.set("toolCursor", cursor);
+        }
         // The backdrop (BDR-1): a layer behind every window, hiding what is
         // behind the program, as "r,g,b". A pattern isn't drawn yet, so it
         // is black.

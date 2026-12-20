@@ -1,11 +1,11 @@
-//! Picture packs (PIC-1): icons, patterns, and cursors that stacks ask for
+//! Picture packs (PIC-1): icons, patterns, cursors, and brushes that stacks ask for
 //! by number and that no stack holds. None are in the engine: the host gives
 //! it a pack, such as MetaCard's (`web/pictures/metacard.tsv`), and an app
 //! carries only the ones its stack uses, or none.
 //!
 //! A pack is text, one picture a line, its parts apart by tabs: `icon`,
-//! `pattern`, or `cursor`, its number, a cursor's hot spot, and the file in
-//! base64. Lines that start with `#`, such as its license, say more about it.
+//! `pattern`, `cursor`, or `brush`, its number, the hot spot of the last two,
+//! and the file in base64. Lines that start with `#`, such as its license, say more about it.
 
 use crate::error::XtError;
 use std::collections::HashMap;
@@ -15,12 +15,14 @@ pub enum PictureKind {
     Icon,
     Pattern,
     Cursor,
+    /// A shape the paint tools use (PNT-23).
+    Brush,
 }
 
 #[derive(Debug)]
 pub(crate) struct Picture {
     pub bytes: Vec<u8>,
-    /// Where a cursor points, as `x,y` from 1,1.
+    /// Where a cursor points and a brush has its middle, as `x,y` from 1,1.
     pub spot: String,
 }
 
@@ -43,7 +45,8 @@ impl Pictures {
                 "icon" => PictureKind::Icon,
                 "pattern" => PictureKind::Pattern,
                 "cursor" => PictureKind::Cursor,
-                _ => return Err(wrong("isn't an icon, a pattern, or a cursor")),
+                "brush" => PictureKind::Brush,
+                _ => return Err(wrong("isn't an icon, a pattern, a cursor, or a brush")),
             };
             let number = number.parse().map_err(|_| wrong("has no number"))?;
             let bytes = crate::base64::decode(file)?;
@@ -67,6 +70,7 @@ pub fn is_metacards(kind: PictureKind, number: i64) -> bool {
     match kind {
         PictureKind::Icon => matches!(number, 301..=608 | 801..=999),
         PictureKind::Pattern => matches!(number, 1..=104),
+        PictureKind::Brush => matches!(number, 1..=36),
         PictureKind::Cursor => matches!(number, 1 | 5 | 8 | 11 | 12 | 16..=28),
     }
 }

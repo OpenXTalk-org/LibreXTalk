@@ -1,6 +1,6 @@
 // pictures.mjs: which of a pack's pictures a stack uses (PIC-2).
 //
-// Icons, patterns, and cursors that stacks ask for by number come in packs
+// Icons, patterns, cursors, and brushes that stacks ask for by number come in packs
 // (web/pictures/), not in the engine. The development page has them all. A
 // standalone carries only the ones its stack names, and their license only
 // if there are any.
@@ -9,6 +9,7 @@ const KINDS = {
   icon: String.raw`(?:armed|hilite|disabled|visited|hover)?icon`,
   pattern: String.raw`\w*pattern|patterns|fillpat`,
   cursor: String.raw`(?:default)?cursor`,
+  brush: "brush|eraser|spray",
 };
 /** The frames of the busy cursor. */
 const BUSY = ["16", "17", "18", "19", "20", "21", "22", "23"];
@@ -37,6 +38,9 @@ export function usedPictures(pack, text) {
       } else if (value !== "" && value !== "empty" && !/^the (?:short )?id of image\b/.test(value)) all.add(kind);
     }
   }
+  // A script that chooses tools may paint with the brush, eraser, and spray
+  // they start with.
+  if (/\bchoose\b|\bset\s+(?:the\s+)?tool\b/i.test(text)) for (const n of [8, 2, 34]) used.add(`brush ${n}`);
   const lines = pack.split("\n");
   const kept = lines.filter((l) => {
     const [kind, number] = l.split("\t");

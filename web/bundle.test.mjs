@@ -57,7 +57,7 @@ test("the build's label goes in the screen's corner, escaped", () => {
 test("a standalone carries only the pictures its stack uses", () => {
   // PIC-2
   const pack = readFileSync(fileURLToPath(new URL("./pictures/metacard.tsv", import.meta.url)), "utf8");
-  assert.equal(countPictures(pack), 629);
+  assert.equal(countPictures(pack), 665);
   const kept = (text) =>
     usedPictures(pack, text).split("\n").filter((l) => l && !l.startsWith("#")).map((l) => l.split("\t").slice(0, 2).join(" "));
   assert.equal(usedPictures(pack, '<xt-button id="301" rect="1,2,3,4"></xt-button>\nput the icon of me'), "");
@@ -68,6 +68,7 @@ test("a standalone carries only the pictures its stack uses", () => {
   // One worked out may be any of them.
   assert.equal(kept("set the icon of me to tIcon").length, 507);
   assert.equal(kept('put 5 into tLook["backPattern"]').length, 104);
+  assert.deepEqual(kept("choose brush tool\nset the brush to 5"), ["brush 2", "brush 5", "brush 8", "brush 34"]);
   // The license goes with them.
   assert.match(usedPictures(pack, '<xt-button icon="301">'), /^# .*Permission is hereby granted/m);
   // The page here has them all, and the template a place for some.
