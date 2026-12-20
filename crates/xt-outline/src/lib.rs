@@ -2,11 +2,15 @@
 //! TrueType or OpenType font file as one SVG path, for a graphic's SVGPath.
 //!
 //! The engine has no fonts of its own: what draws the text does. So this
-//! reads a font file a script gives it, with `ttf-parser`. A program that
+//! reads a font file a script gives it, with `skrifa`. A program that
 //! leaves this crate out has no `textOutlines` (reducibility, CLAUDE.md 5.2).
 
-use ttf_parser::gpos::{PairAdjustment, PositioningSubtable};
-use ttf_parser::{Face, GlyphId, OutlineBuilder, Tag};
+use skrifa::instance::{LocationRef, Size};
+use skrifa::outline::OutlinePen;
+use skrifa::raw::tables::gpos::{PairPos, PositionSubtables};
+use skrifa::raw::tables::kern::SubtableKind;
+use skrifa::raw::{ReadError, TableProvider};
+use skrifa::{FontRef, GlyphId, GlyphId16, MetadataProvider, Tag};
 use xt_core::{Interpreter, Value, XtError};
 
 /// Let scripts turn text into outlines.
@@ -20,7 +24,7 @@ pub fn register(interp: &mut Interpreter) {
             ));
         };
         let size = size.text().trim().parse::<f64>().unwrap_or(0.0);
-        outlines(&text.text(), &font.bytes(), size)
+        outlines(text.text(), &font.bytes(), size)
             .map(Value::from)
             .map_err(|e| XtError::new(format!("textOutlines: {e}")))
     });
@@ -36,11 +40,20 @@ pub fn outlines(text: &str, font: &[u8], size: f64) -> Result<String, String> {
     if font.starts_with(b"wOFF") || font.starts_with(b"wOF2") {
         return Err("this is a web font (WOFF); use the .ttf or .otf file".to_string());
     }
-    let face = Face::parse(font, 0)
-        .map_err(|_| "this isn't a TrueType or OpenType font file".to_string())?;
-    let scale = size / f64::from(face.units_per_em());
-    let ascent = f64::from(face.ascender());
-    let line_height = ascent - f64::from(face.descender()) + f64::from(face.line_gap());
+    // The first font of a collection (.ttc).
+    let not_a_font = || "this isn't a TrueType or OpenType font file".to_string();
+    let font = FontRef::from_index(font, 0).map_err(|_| not_a_font())?;
+    // All in the font's own units; the pen makes pixels of them.
+    let (units, place) = (Size::unscaled(), LocationRef::default());
+    let metrics = font.metrics(units, place);
+    if metrics.units_per_em == 0 {
+        return Err(not_a_font());
+    }
+    let scale = size / f64::from(metrics.units_per_em);
+    let ascent = f64::from(metrics.ascent);
+    let line_height = ascent - f64::from(metrics.descent) + f64::from(metrics.leading);
+    let (letters, widths) = (font.charmap(), font.glyph_metrics(units, place));
+    let (shapes, kerning) = (font.outline_glyphs(), Kerning::new(&font));
     let mut pen = Pen {
         path: String::new(),
         x: 0.0,
@@ -53,12 +66,17 @@ pub fn outlines(text: &str, font: &[u8], size: f64) -> Result<String, String> {
         for letter in line.chars().filter(|c| *c != '\r') {
             // The font's own "missing" box where it has no such letter, as
             // text on the screen shows one.
-            let glyph = face.glyph_index(letter).unwrap_or(GlyphId(0));
+            let glyph = letters.map(letter).unwrap_or(GlyphId::new(0));
             if let Some(before) = before {
-                pen.x += f64::from(kerning(&face, before, glyph));
+                pen.x += f64::from(kerning.between(before, glyph));
             }
-            face.outline_glyph(glyph, &mut pen);
-            pen.x += f64::from(face.glyph_hor_advance(glyph).unwrap_or(0));
+            // A space has no outline.
+            if let Some(shape) = shapes.get(glyph) {
+                shape
+                    .draw((units, place), &mut pen)
+                    .map_err(|e| format!("the font's letter \"{letter}\" can't be read: {e}"))?;
+            }
+            pen.x += f64::from(widths.advance_width(glyph).unwrap_or(0.0));
             before = Some(glyph);
         }
         pen.y += line_height;
@@ -68,56 +86,98 @@ pub fn outlines(text: &str, font: &[u8], size: f64) -> Result<String, String> {
 
 /// How much closer (below 0) two letters stand (OUT-2): from the newer GPOS
 /// table, or the older kern table of a font that has no GPOS kerning.
-fn kerning(face: &Face, left: GlyphId, right: GlyphId) -> i16 {
-    if let Some(gpos) = face.tables().gpos {
-        let kern = Tag::from_bytes(b"kern");
-        let mut has_kerning = false;
-        for feature in gpos.features.into_iter().filter(|f| f.tag == kern) {
-            for lookup in feature.lookup_indices {
-                let Some(lookup) = gpos.lookups.get(lookup) else {
-                    continue;
-                };
-                has_kerning = true;
-                let pairs = lookup.subtables.into_iter::<PositioningSubtable>();
-                // The first that has the pair counts, as the format says.
-                if let Some(by) = pairs.filter_map(|s| pair(&s, left, right)).next() {
-                    return by;
-                }
+struct Kerning<'a> {
+    /// The GPOS lookups of the `kern` feature, each its tables of pairs.
+    lookups: Vec<Vec<PairPos<'a>>>,
+    old: Vec<SubtableKind<'a>>,
+}
+
+impl<'a> Kerning<'a> {
+    /// Found once for the font. A damaged table counts as one without pairs:
+    /// the letters are still there to draw.
+    fn new(font: &FontRef<'a>) -> Self {
+        let lookups = gpos_kerning(font).unwrap_or_default();
+        let mut old = Vec::new();
+        if lookups.is_empty() {
+            if let Ok(table) = font.kern() {
+                old = table
+                    .subtables()
+                    .flatten()
+                    .filter(|s| s.is_horizontal() && !s.is_variable() && !s.is_cross_stream())
+                    .filter_map(|s| s.kind().ok())
+                    .collect();
             }
         }
-        if has_kerning {
-            return 0;
+        Kerning { lookups, old }
+    }
+
+    fn between(&self, left: GlyphId, right: GlyphId) -> i32 {
+        if self.lookups.is_empty() {
+            return self
+                .old
+                .iter()
+                .find_map(|table| match table {
+                    SubtableKind::Format0(t) => t.kerning(left, right),
+                    SubtableKind::Format2(t) => t.kerning(left, right),
+                    SubtableKind::Format3(t) => t.kerning(left, right),
+                    // Needs the whole line, not a pair; few fonts have it.
+                    SubtableKind::Format1(_) => None,
+                })
+                .unwrap_or(0);
+        }
+        // In each lookup the first table that has the pair counts, as the
+        // format says.
+        self.lookups
+            .iter()
+            .find_map(|tables| tables.iter().find_map(|t| pair(t, left, right)))
+            .unwrap_or(0)
+    }
+}
+
+/// The font's GPOS lookups for kerning, none if it has no such feature.
+fn gpos_kerning<'a>(font: &FontRef<'a>) -> Result<Vec<Vec<PairPos<'a>>>, ReadError> {
+    let gpos = font.gpos()?;
+    let features = gpos.feature_list()?;
+    // The same lookup serves several scripts: each once.
+    let mut wanted = std::collections::BTreeSet::new();
+    for record in features.feature_records() {
+        if record.feature_tag() == Tag::new(b"kern") {
+            let feature = record.feature(features.offset_data())?;
+            wanted.extend(feature.lookup_list_indices().iter().map(|i| i.get()));
         }
     }
-    let Some(table) = face.tables().kern else {
-        return 0;
-    };
-    table
-        .subtables
-        .into_iter()
-        .filter(|s| s.horizontal && !s.variable)
-        .find_map(|s| s.glyphs_kerning(left, right))
-        .unwrap_or(0)
+    let lookups = gpos.lookup_list()?.lookups();
+    let mut found = Vec::new();
+    for index in wanted {
+        if let PositionSubtables::Pair(tables) = lookups.get(usize::from(index))?.subtables()? {
+            found.push(tables.iter().flatten().collect());
+        }
+    }
+    Ok(found)
 }
 
 /// A pair's kerning in one GPOS table, if it has the pair.
-fn pair(table: &PositioningSubtable, left: GlyphId, right: GlyphId) -> Option<i16> {
-    match table {
-        PositioningSubtable::Pair(PairAdjustment::Format1 { coverage, sets }) => {
-            let (first, _) = sets.get(coverage.get(left)?)?.get(right)?;
-            Some(first.x_advance)
+fn pair(table: &PairPos, left: GlyphId, right: GlyphId) -> Option<i32> {
+    let by = match table {
+        PairPos::Format1(t) => {
+            let set = t.coverage().ok()?.get(left)?;
+            let set = t.pair_sets().get(set as usize).ok()?;
+            let right = GlyphId16::try_from(right).ok()?;
+            set.find_pair_value_record(right)?
+                .value_record1()
+                .x_advance()
         }
-        PositioningSubtable::Pair(PairAdjustment::Format2 {
-            coverage,
-            classes,
-            matrix,
-        }) => {
-            coverage.get(left)?;
-            let (first, _) = matrix.get((classes.0.get(left), classes.1.get(right)))?;
-            Some(first.x_advance)
+        PairPos::Format2(t) => {
+            t.coverage().ok()?.get(left)?;
+            let (a, b) = (t.class_def1().ok()?, t.class_def2().ok()?);
+            let a = u16::try_from(a.get(left)).ok()?;
+            let b = u16::try_from(b.get(right)).ok()?;
+            t.class_value_records().get(a, b)?[0].x_advance()
         }
-        _ => None,
-    }
+        // For fonts with more than 65535 letters.
+        _ => return None,
+    };
+    Some(i32::from(by.unwrap_or(0)))
 }
 
 /// Writes outlines as SVG, at a place in the font's units, whose y goes up.
@@ -149,7 +209,7 @@ impl Pen {
     }
 }
 
-impl OutlineBuilder for Pen {
+impl OutlinePen for Pen {
     fn move_to(&mut self, x: f32, y: f32) {
         self.step('M', &[(x, y)]);
     }
@@ -238,12 +298,12 @@ mod tests {
     #[test]
     fn letters_become_a_path() {
         // OUT-1: at 100 pixels, a unit is a pixel; the baseline is at 80.
-        let a = "M0 80L0 30L40 30L40 80L0 80Z";
+        let a = "M0 80L0 30L40 30L40 80Z";
         assert_eq!(outlines("A", &font(), 100.0).unwrap(), a);
         // Half the size, and a second line, 50 pixels lower.
         assert_eq!(
             outlines("A\nB", &font(), 50.0).unwrap(),
-            "M0 40L0 15L20 15L20 40L0 40ZM0 90L10 65L20 90L0 90Z"
+            "M0 40L0 15L20 15L20 40ZM0 90L10 65L20 90Z"
         );
     }
 
@@ -251,7 +311,7 @@ mod tests {
     fn kerning_brings_letters_closer() {
         // OUT-2: B would be at 50, and is at 40.
         let path = outlines("AB", &font(), 100.0).unwrap();
-        assert!(path.ends_with("ZM40 80L60 30L80 80L40 80Z"), "{path}");
+        assert!(path.ends_with("ZM40 80L60 30L80 80Z"), "{path}");
     }
 
     #[test]
@@ -277,7 +337,7 @@ put the SVGPath of graphic \"G\"",
         );
         let mut host = Screen(Vec::new());
         interp.run_source(&script, &mut host).expect("it runs");
-        assert_eq!(host.0, ["M0 80L0 30L40 30L40 80L0 80Z"]);
+        assert_eq!(host.0, ["M0 80L0 30L40 30L40 80Z"]);
     }
 
     #[test]

@@ -6,7 +6,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
-# TrueType and OpenType fonts read: MIT OR Apache-2.0, no unsafe, and no
-# dependencies of its own.
-ttf-parser = { version = "0.25.1", default-features = false, features = ["std", "opentype-layout"] }
+# TrueType and OpenType fonts read: MIT OR Apache-2.0, no unsafe of its own,
+# and maintained (ttf-parser isn't any more: RUSTSEC-2026-0192).
+skrifa = { version = "0.50.0", default-features = false, features = ["std"] }
 xt-core = { path = "../xt-core" }
