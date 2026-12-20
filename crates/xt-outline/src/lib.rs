@@ -20,7 +20,7 @@ pub fn register(interp: &mut Interpreter) {
             ));
         };
         let size = size.text().trim().parse::<f64>().unwrap_or(0.0);
-        outlines(&text.text(), &font.bytes(), size)
+        outlines(text.text(), &font.bytes(), size)
             .map(Value::from)
             .map_err(|e| XtError::new(format!("textOutlines: {e}")))
     });
