@@ -258,6 +258,8 @@ The page keeps the list and the stops (`completionKeys`, `completionOffers` in `
 Pages run with `#autorun` (the browser tests) don't open it, so a test's script has the engine to itself.
 Its names are plain, never `rev...` (maintainer, 2026-12-05: none of the new IDE's names begin with `rev`; MetaCard's are fine, and a name imported scripts need is asked about first).
 
+**The View menu (MNU-37, maintainer, 2026-12-20):** the Tour's own Go and Look menus moved into the page's menu bar: First, Previous, Next, and Last Card (as `doMenu` to the front stack's card, so a stack may handle them), then Light, Dark, and System Appearance, which set the front stack's `stackAppearance`, the one it has marked. A front palette is left alone. The Tour has no menubar now.
+
 **New Stack (MNU-22, maintainer, 2026-12-10):** the page's File menu starts with New Stack, which makes an empty stack in a window of its own, named as LiveCode names them: "Untitled 1", or the next number no open stack has.
 **A menu gets mouseDown before it opens (MNU-23, 2026-12-10, as in LiveCode and OpenXTalk, where scripts fill menus then):** a click on a menu of a menubar, the screen's or a window's, sends the menu button `mouseDown`, waits for it, and opens the menu with its items as they are then (`buildMenubar` in `backend.mjs`); the Windows menu fills itself this way (WIN-35).
 The native app's system menus don't get mouseDown yet, so they show a menu's text as it was last set.

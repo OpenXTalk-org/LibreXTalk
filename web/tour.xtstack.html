@@ -7,7 +7,7 @@
 <title>Tour</title>
 </head>
 <body>
-<xt-stack id="2" name="Tour" menubar="Menubar" rect="40,50,540,350" resizable="false">
+<xt-stack id="2" name="Tour" rect="40,50,540,350" resizable="false">
 <script type="text/x-xtalk">
 -- The Tour's own script: a kind of object written in xTalk itself
 -- (part ... end part), and what the buttons do. Every object's messages
@@ -246,23 +246,15 @@ on lookDark
   set the stackAppearance of this stack to "dark"
 end lookDark
 
-on lookSystem
-  set the stackAppearance of this stack to "system"
-end lookSystem
-
 </script>
   <xt-background id="1">
     <xt-button id="3" name="Back" label="◀ Back" cantselect="true" rect="16,258,116,284"></xt-button>
     <xt-button id="4" name="Next" label="Next ▶" cantselect="true" rect="384,258,484,284"></xt-button>
-    <xt-group id="40" name="Menubar">
-      <xt-button id="41" name="Go" menumessages="" xt-style="menu" text="First&#10;Prev&#10;Next&#10;Last"></xt-button>
-      <xt-button id="42" name="Look" menumessages="lookLight&#10;lookDark&#10;lookSystem" xt-style="menu" text="Light&#10;Dark&#10;System"></xt-button>
-    </xt-group>
   </xt-background>
   <xt-card id="2" xt-background="1" name="Welcome">
     <xt-field id="5" name="Intro" locktext="true" rect="16,16,484,206" textsize="15">
       <p><b><font size="22" style="font-size:22px">Welcome to libreXTalk</font></b></p>
-      <p>An xTalk engine in Rust, running here as WebAssembly. Use Next, the arrow keys, the menus, or a link:</p>
+      <p>An xTalk engine in Rust, running here as WebAssembly. Use Next, the arrow keys, the View menu, or a link:</p>
       <p>New: <a href="Image tools">Image tools</a> for snapshots, colors, and animated GIFs, <a href="Effects">Effects</a> such as shadows and glows, <a href="Gradients">Gradients</a> with handles and a ramp editor, <a href="Lists and dictionaries">Lists and dictionaries</a>, <a href="Painting">Painting</a> with mirrors, <a href="Tables">Tables</a> with cells to edit, and <a href="Buttons">Buttons</a> as HyperCard drew them</p>
       <p><a href="Windows">Windows</a> that zoom and scale, <a href="Pictures">Pictures</a> and icons, <a href="Editing">Editing</a> with the mouse, and <a href="Paths">Paths</a> with curves</p>
       <p><a href="Parts">Parts</a> written in xTalk</p>

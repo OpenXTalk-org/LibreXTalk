@@ -551,13 +551,33 @@ test("the Menubar stack's menus open stacks and the Tools palette", async () => 
   await h.run('put the resizable of stack "Tour"');
   assert.equal(ui.out.pop(), "false");
   const view = h.view();
-  assert.deepEqual(Object.values(view.menubar).map((m) => m.props.name), ["File", "Edit", "Tools", "Windows", "Help"]);
+  assert.deepEqual(Object.values(view.menubar).map((m) => m.props.name), ["File", "Edit", "View", "Tools", "Windows", "Help"]);
   assert.ok(!describeWindows(view).some((w) => w.title === "Menubar"), "the stack isn't drawn");
   await h.run("put the short name of this stack");
   const menu = async (name, item) => {
     await h.run(`put "button id" && the short id of button "${name}" of stack "Menubar" && "of stack id" && the short id of stack "Menubar"`);
     await h.chooseMenuItem(ui.out.pop(), item);
   };
+  // MNU-37: View goes through the front stack's cards and sets its look,
+  // and marks the one it has. The Tour has no menubar of its own.
+  const viewMenu = async () => {
+    await h.run('send "mouseDown" to button "View" of stack "Menubar"\nput the text of button "View" of stack "Menubar"');
+    return ui.out.pop().split("\n").slice(5);
+  };
+  assert.deepEqual(await viewMenu(), ["Light Appearance", "Dark Appearance", "!rSystem Appearance"]);
+  await menu("View", "Dark Appearance");
+  assert.deepEqual(await viewMenu(), ["Light Appearance", "!rDark Appearance", "System Appearance"]);
+  const card = async (item) => {
+    await menu("View", item);
+    await h.run('put the number of this card of stack "Tour" && the stackAppearance of stack "Tour" && the menubar of stack "Tour"');
+    return ui.out.pop().trim();
+  };
+  assert.equal(await card("Last Card"), "20 dark");
+  assert.equal(await card("Previous Card"), "19 dark");
+  assert.equal(await card("First Card"), "1 dark");
+  assert.equal(await card("Next Card"), "2 dark");
+  await menu("View", "First Card");
+  await menu("View", "System Appearance");
   await menu("Tools", "Tools Palette");
   await menu("Tools", "Edit");
   await h.run('put the mode of stack "Tools" && the tool');
