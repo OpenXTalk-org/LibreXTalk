@@ -183,3 +183,15 @@ on xtRotateImage pImage, pDegrees
   get xtTurnPixels(pImage, pDegrees)
   return empty
 end xtRotateImage
+
+-- `the text` or `the imageData of frame 3 of image "Car"` (IMG-20).
+function xtFrameData pImage, pNumber, pWhat
+  if word 1 of pImage is not "image" then throw "Only an image has frames"
+  return xtFrameOf(pImage, pNumber, pWhat) for value
+end xtFrameData
+
+-- `set the text of frame 3 of image "Car" to ...`
+on xtSetFrameData pImage, pNumber, pWhat, pData
+  if word 1 of pImage is not "image" then throw "Only an image has frames"
+  get xtFrameOf(pImage, pNumber, pWhat, pData)
+end xtSetFrameData

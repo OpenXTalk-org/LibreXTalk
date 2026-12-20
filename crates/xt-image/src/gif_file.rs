@@ -88,43 +88,94 @@ pub fn decode(bytes: &[u8]) -> Result<Pixels, String> {
     frame(bytes, 0)
 }
 
-/// A GIF that plays these frames, counted from 0, in this order: `repeats`
-/// more times after the first, or forever. Each frame is written whole, as
-/// it may now follow any other.
-pub fn replay(bytes: &[u8], order: &[usize], repeats: Option<u16>) -> Result<Vec<u8>, String> {
+/// How large the whole picture is.
+type Size = (u16, u16);
+
+/// Every frame written whole, as it may then follow any other, with the
+/// time it shows; the picture's size; and how the file says it repeats.
+fn whole_frames(bytes: &[u8]) -> Result<(Vec<gif::Frame<'static>>, Size, gif::Repeat), String> {
+    let mut options = gif::DecodeOptions::new();
+    options.skip_frame_decoding(true);
+    let mut decoder = options.read_info(bytes).map_err(wrong)?;
+    while let Ok(Some(_)) = decoder.next_frame_info() {}
+    let repeat = decoder.repeat();
     let (delays, _) = frames(bytes)?;
-    let mut whole: Vec<Option<gif::Frame<'static>>> = vec![None; delays.len()];
+    let mut whole = Vec::new();
     let mut size = (0, 0);
     each_frame(bytes, &mut |i, p| {
         let side = |n: usize| u16::try_from(n).map_err(|_| "too large for a GIF".to_string());
         size = (side(p.width)?, side(p.height)?);
-        let Some(place) = whole.get_mut(i) else {
+        let Some(&delay) = delays.get(i) else {
             return Ok(false);
         };
-        let made = palette::index(p, &Palette::Best(256));
-        let colors = made.colors.concat();
-        let mut frame =
-            gif::Frame::from_palette_pixels(size.0, size.1, made.pixels, colors, made.clear);
-        frame.delay = delays[i];
-        frame.dispose = gif::DisposalMethod::Background;
-        *place = Some(frame);
+        whole.push(whole_frame(p, size, delay));
         Ok(true)
     })?;
+    Ok((whole, size, repeat))
+}
+
+fn whole_frame(p: &Pixels, size: Size, delay: u16) -> gif::Frame<'static> {
+    let made = palette::index(p, &Palette::Best(256));
+    let colors = made.colors.concat();
+    let mut frame =
+        gif::Frame::from_palette_pixels(size.0, size.1, made.pixels, colors, made.clear);
+    frame.delay = delay;
+    frame.dispose = gif::DisposalMethod::Background;
+    frame
+}
+
+fn write<'a>(
+    frames: impl Iterator<Item = &'a gif::Frame<'static>>,
+    size: Size,
+    repeat: gif::Repeat,
+) -> Result<Vec<u8>, String> {
     let mut out = Vec::new();
     let failed = |e: gif::EncodingError| format!("the GIF picture can't be made: {e}");
     let mut encoder = gif::Encoder::new(&mut out, size.0, size.1, &[]).map_err(failed)?;
-    match repeats {
-        None => encoder.set_repeat(gif::Repeat::Infinite).map_err(failed)?,
-        Some(0) => {}
-        Some(n) => encoder.set_repeat(gif::Repeat::Finite(n)).map_err(failed)?,
+    // Once, which is how a file that doesn't say plays.
+    if repeat != gif::Repeat::Finite(0) {
+        encoder.set_repeat(repeat).map_err(failed)?;
     }
-    for &i in order {
-        if let Some(Some(frame)) = whole.get(i) {
-            encoder.write_frame(frame).map_err(failed)?;
-        }
+    for frame in frames {
+        encoder.write_frame(frame).map_err(failed)?;
     }
     drop(encoder);
     Ok(out)
+}
+
+/// A GIF that plays these frames, counted from 0, in this order: `repeats`
+/// more times after the first, or forever. `delays` are how long each frame
+/// shows, in hundredths of a second.
+pub fn replay(
+    bytes: &[u8],
+    order: &[usize],
+    repeats: Option<u16>,
+    delays: &[u16],
+) -> Result<Vec<u8>, String> {
+    let (mut whole, size, _) = whole_frames(bytes)?;
+    for (frame, &delay) in whole.iter_mut().zip(delays) {
+        frame.delay = delay;
+    }
+    let repeat = repeats.map_or(gif::Repeat::Infinite, gif::Repeat::Finite);
+    write(order.iter().filter_map(|&i| whole.get(i)), size, repeat)
+}
+
+/// The same moving picture with one frame, counted from 0, changed to this
+/// one (IMG-20), of the picture's size. The others look as they did, though
+/// they may have been drawn over the one that changed.
+pub fn with_frame(bytes: &[u8], number: usize, p: &Pixels) -> Result<Vec<u8>, String> {
+    let (mut whole, size, repeat) = whole_frames(bytes)?;
+    let place = whole.get_mut(number).ok_or("there is no such frame")?;
+    if (p.width, p.height) != (size.0.into(), size.1.into()) {
+        return Err("a frame has the size of its picture".to_string());
+    }
+    *place = whole_frame(p, size, place.delay);
+    write(whole.iter(), size, repeat)
+}
+
+/// One frame, counted from 0, as a GIF of its own (IMG-20).
+pub fn frame_file(bytes: &[u8], number: usize) -> Result<Vec<u8>, String> {
+    encode(&frame(bytes, number)?, &Palette::Best(256))
 }
 
 /// A GIF of one frame, with this palette.
@@ -191,13 +242,40 @@ mod tests {
             );
             assert_eq!(at(&file, 99), last);
             // Written again in another order, each is as it was.
-            let again = replay(&file, &[2, 0, 1], None).unwrap();
-            assert_eq!(frames(&again).unwrap(), (vec![20; 3], true));
+            let again = replay(&file, &[2, 0, 1], None, &[20, 30, 40]).unwrap();
+            assert_eq!(frames(&again).unwrap(), (vec![40, 20, 30], true));
             assert_eq!(
                 [at(&again, 0), at(&again, 1), at(&again, 2)],
                 [last, [RED, RED], [RED, BLUE]]
             );
         }
+    }
+
+    #[test]
+    fn one_frame_can_be_taken_out_and_changed() {
+        // IMG-20: the others look as they did, though the third was drawn
+        // over the second; times and repeats stay.
+        const RED: [u8; 4] = [255, 0, 0, 255];
+        const GREEN: [u8; 4] = [0, 255, 0, 255];
+        const BLUE: [u8; 4] = [0, 0, 255, 255];
+        let file = moving(gif::DisposalMethod::Keep);
+        let mut green = Pixels::new(2, 1);
+        green.set(0, 0, GREEN);
+        let changed = with_frame(&file, 1, &green).unwrap();
+        assert_eq!(frames(&changed).unwrap(), (vec![20; 3], false));
+        let at = |file: &[u8], i| {
+            let p = frame(file, i).unwrap();
+            [p.get(0, 0), p.get(1, 0)]
+        };
+        assert_eq!(
+            [at(&changed, 0), at(&changed, 1), at(&changed, 2)],
+            [[RED, RED], [GREEN, [0; 4]], [RED, BLUE]]
+        );
+        let one = frame_file(&changed, 1).unwrap();
+        assert_eq!(frames(&one).unwrap().0.len(), 1);
+        assert_eq!(at(&one, 0), [GREEN, [0; 4]]);
+        assert!(with_frame(&file, 3, &green).is_err());
+        assert!(with_frame(&file, 0, &Pixels::new(1, 1)).is_err());
     }
 
     #[test]
@@ -208,7 +286,8 @@ mod tests {
             let _ = (
                 frames(&file[..end]),
                 frame(&file[..end], 2),
-                replay(&file[..end], &[1, 0], Some(2)),
+                replay(&file[..end], &[1, 0], Some(2), &[]),
+                with_frame(&file[..end], 1, &Pixels::new(2, 1)),
             );
         }
     }

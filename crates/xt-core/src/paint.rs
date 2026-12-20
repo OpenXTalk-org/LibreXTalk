@@ -251,9 +251,28 @@ pub trait ImageCodec {
     }
 
     /// The moving picture with its frames in this order, played again
-    /// `repeats` times after the first, or forever.
-    fn replay(&self, _bytes: &[u8], _order: &[usize], _repeats: Option<u16>) -> Option<Vec<u8>> {
+    /// `repeats` times after the first, or forever, each frame shown this
+    /// many hundredths of a second.
+    fn replay(
+        &self,
+        _bytes: &[u8],
+        _order: &[usize],
+        _repeats: Option<u16>,
+        _delays: &[u16],
+    ) -> Option<Vec<u8>> {
         None
+    }
+
+    /// One frame of a moving picture, counted from 0, as a file of its own
+    /// (IMG-20).
+    fn frame_file(&self, _bytes: &[u8], _number: usize) -> Result<Vec<u8>, String> {
+        Err("This program can't take a frame out of a moving picture".to_string())
+    }
+
+    /// The moving picture with one frame, counted from 0, changed to these
+    /// pixels (IMG-20).
+    fn with_frame(&self, _bytes: &[u8], _number: usize, _p: &Pixels) -> Result<Vec<u8>, String> {
+        Err("This program can't change a frame of a moving picture".to_string())
     }
 }
 

@@ -3647,6 +3647,20 @@ impl Parser {
                         value,
                     });
                 }
+                // `set the text of frame 3 of image "Car" to tFile` (IMG-20)
+                if self.is_word("of") {
+                    if let Some((number, image)) = self.try_frame(&prop)? {
+                        if !self.is_word("to") {
+                            return Err(self.err_here("Expected 'to' here"));
+                        }
+                        self.pos += 1;
+                        let value = self.parse_value_list()?;
+                        return Ok(StmtKind::Call {
+                            name: "xtSetFrameData".to_string(),
+                            args: vec![image, number, Expr::Literal(prop), value],
+                        });
+                    }
+                }
                 // `set the checkMark of menuItem 2 of menu "View" to true`
                 if self.is_word("of") && self.is_word_at(1, "menuitem") {
                     let item_prop = ItemProp::from_word(&prop).ok_or_else(|| {
@@ -5524,6 +5538,34 @@ impl Parser {
         Ok(Expr::Literal(words.join(" ")))
     }
 
+    /// At `of frame <number> of <image>` (IMG-20): the number and the
+    /// image's long id. Anything else, such as a variable named `frame` that
+    /// holds an object, is left as it was.
+    fn try_frame(&mut self, prop: &str) -> Result<Option<(Expr, Expr)>, XtError> {
+        if !self.is_word_at(1, "frame") || self.is_word_at(2, "of") || self.is_word_at(2, "to") {
+            return Ok(None);
+        }
+        let save = self.pos;
+        self.pos += 2;
+        let Ok(number) = self.selector(Self::parse_expr) else {
+            self.pos = save;
+            return Ok(None);
+        };
+        if !self.is_prep() {
+            self.pos = save;
+            return Ok(None);
+        }
+        if !matches!(prop, "text" | "imagedata" | "alphadata" | "maskdata") {
+            return Err(self.err_here(format!(
+                "A frame of an image has no property '{prop}'. Try text, imageData, alphaData, or maskData"
+            )));
+        }
+        self.pos += 1;
+        let of = self.parse_object_operand()?;
+        let name = "long id".to_string();
+        Ok(Some((number, Expr::Prop { name, of })))
+    }
+
     /// `menu "Tools"` or `menuItem <item> of menu "Tools"`: returns the
     /// item (if any) and the menu.
     fn parse_menu_target(&mut self) -> Result<(Option<Expr>, Expr), XtError> {
@@ -6557,6 +6599,18 @@ impl Parser {
         {
             self.pos += 5;
             return Ok(Expr::MenuItemCount(Box::new(self.parse_primary()?)));
+        }
+        // `the imageData of frame 3 of image "Car"` (IMG-20)
+        if self.is_word_at(1, "of") && self.is_word_at(2, "frame") {
+            let prop = self.word_at(0).unwrap_or("").to_lowercase();
+            self.pos += 1;
+            if let Some((number, image)) = self.try_frame(&prop)? {
+                return Ok(Expr::Call {
+                    name: "xtFrameData".to_string(),
+                    args: vec![image, number, Expr::Literal(prop)],
+                });
+            }
+            self.pos -= 1;
         }
         // `the checkMark of menuItem 2 of menu "View"` (MNU-10)
         if self.is_word_at(1, "of") && self.is_word_at(2, "menuitem") {

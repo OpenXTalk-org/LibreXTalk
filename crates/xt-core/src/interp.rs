@@ -4398,6 +4398,11 @@ impl Interpreter {
                 {
                     let v = self.image_colors(id);
                     self.push(v);
+                } else if name == "framedurations"
+                    && self.world.get(id).map(|o| o.kind) == Some(ObjKind::Image)
+                {
+                    let v = self.frame_durations(id);
+                    self.push(Value::from(v));
                 } else if matches!(name.as_str(), "framecount" | "currentframe" | "repeatcount")
                     && self.world.get(id).map(|o| o.kind) == Some(ObjKind::Image)
                 {
@@ -4534,6 +4539,10 @@ impl Interpreter {
                 ) && self.world.get(id).map(|o| o.kind) == Some(ObjKind::Image)
                 {
                     self.set_frame_prop(id, &name, value.text(), host)?;
+                } else if matches!(name.as_str(), "framedurations" | "playrate")
+                    && self.world.get(id).map(|o| o.kind) == Some(ObjKind::Image)
+                {
+                    self.set_pace(id, &name, value.text(), host)?;
                 } else if name == "resizequality"
                     && self.world.get(id).map(|o| o.kind) == Some(ObjKind::Image)
                 {
@@ -5934,6 +5943,33 @@ impl Interpreter {
                         }
                     }
                     self.push(String::new());
+                    return Ok(());
+                }
+                // For `the text of frame 3 of image "Car"` (IMG-20), in the
+                // standard library; with a value, it is set.
+                if wants_value
+                    && name.eq_ignore_ascii_case("xtFrameOf")
+                    && self.frames.last().is_some_and(|f| f.handler.trusted)
+                {
+                    let text = |i: usize| args.get(i).map(|v| v.text().to_string());
+                    let image = self.world.lookup_ref(&text(0).unwrap_or_default())?;
+                    let (number, what) = (text(1).unwrap_or_default(), text(2).unwrap_or_default());
+                    let what = what.to_lowercase();
+                    if let Some(value) = args.get(3) {
+                        self.set_frame_data(image, &number, &what, value)?;
+                        self.push(String::new());
+                        return Ok(());
+                    }
+                    let found = self.frame_data(image, &number, &what)?;
+                    if found.is_none() {
+                        self.warn(
+                            format!(
+                                "There is no frame {number} in that image, so it reads as empty"
+                            ),
+                            host,
+                        );
+                    }
+                    self.push(found.unwrap_or_default());
                     return Ok(());
                 }
                 // For `export` of a turned image (IMG-19): what it shows.

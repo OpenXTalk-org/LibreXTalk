@@ -184,6 +184,8 @@ Found by trying each word in `xt`; each is to be checked against the HyperCard r
 | `the JPEGQuality` | MC, LC, OXT | Of JPEG files made | built | IMG-5 |
 | `the colors` of an image | MC 1.0, LC, OXT | The color table of its picture | built | IMG-14 |
 | `currentFrame`, `frameCount`, `repeatCount`, `palindromeFrames` | MC 1.0, LC, OXT | The frames of an animated GIF in an image, and how it plays | built | IMG-15 |
+| `frameDurations`, `playRate` of an image | OXT-Beyond 0.2.8-dp.2 | How long each frame of a GIF shows, and how fast it plays | built | IMG-21 |
+| `the text of frame n of <image>`, also `imageData`, `alphaData`, `maskData` | libreXTalk | One frame of an animated GIF | built | IMG-20 |
 | `resizeQuality` | LC 2.5.1, OXT | How an image is drawn at another size | built | IMG-16 |
 | `centerRect` | LC 6.7, OXT | The part of an image that stretches | built | IMG-18 |
 | `angle` of an image | MC, LC, OXT | Shows an image turned, its pixels unchanged | built | IMG-19 |

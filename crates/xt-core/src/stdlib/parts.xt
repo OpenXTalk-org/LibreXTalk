@@ -322,6 +322,10 @@ part image plural images, imgs synonyms img
   property frameCount default 0 type integer
   property repeatCount default ""
   property palindromeFrames default false type boolean
+  -- How long each frame shows, in milliseconds, one a line, where not as its
+  -- file says; and how fast it plays (IMG-21).
+  property frameDurations default ""
+  property playRate default 1 type number
   -- How it is drawn at another size (IMG-16): normal, good, or best. Until
   -- a script sets it, it reads as normal, and the page draws it smoothly.
   property resizeQuality default ""

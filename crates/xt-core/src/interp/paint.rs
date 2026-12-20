@@ -560,6 +560,11 @@ impl Interpreter {
     /// The image's picture as it is shown: decoded from its file, at the
     /// size of its rect (IMG-3). An empty image is transparent pixels.
     pub(super) fn image_pixels(&self, image: ObjId) -> Result<Pixels, XtError> {
+        self.pixels_at(image, None)
+    }
+
+    /// The same at a frame counted from 0 (IMG-20), not the one it is at.
+    fn pixels_at(&self, image: ObjId, frame: Option<usize>) -> Result<Pixels, XtError> {
         let [l, t, r, b] = self.rect_of(image).unwrap_or_default();
         let (w, h) = ((r - l).max(0.0) as usize, (b - t).max(0.0) as usize);
         let props = &self
@@ -589,7 +594,7 @@ impl Interpreter {
             XtError::new("Reading pixels needs the picture codec, which this program leaves out")
         })?;
         // A moving picture's pixels are those of the frame it is at.
-        let at = self.playing(image).map_or(0, |p| p.from);
+        let at = frame.unwrap_or_else(|| self.playing(image).map_or(0, |p| p.from));
         let picture = codec.frame(&bytes, at).map_err(XtError::new)?;
         let quality = self.resize_quality(image);
         Ok(match self.world.turn_of(image) {
@@ -723,25 +728,7 @@ impl Interpreter {
     /// then red, green, and blue; 1 byte a pixel of alpha; or 1 byte a
     /// pixel, 255 where it isn't fully transparent and 0 where it is.
     pub(super) fn pixel_data(&self, image: ObjId, name: &str) -> Result<Value, XtError> {
-        let p = self.image_pixels(image)?;
-        let bytes: Vec<u8> = match name {
-            "imagedata" => p
-                .rgba
-                .as_chunks::<4>()
-                .0
-                .iter()
-                .flat_map(|c| [0, c[0], c[1], c[2]])
-                .collect(),
-            "alphadata" => p.rgba.as_chunks::<4>().0.iter().map(|c| c[3]).collect(),
-            _ => p
-                .rgba
-                .as_chunks::<4>()
-                .0
-                .iter()
-                .map(|c| if c[3] > 0 { 255 } else { 0 })
-                .collect(),
-        };
-        Ok(Value::from(bytes))
+        Ok(data_of(&self.image_pixels(image)?, name))
     }
 
     /// An image's `resizeQuality` (IMG-16): `normal`, `good`, or `best`.
@@ -778,6 +765,13 @@ impl Interpreter {
         }
         let number = |key: &str| props.get(key).and_then(|v| v.text().parse::<i64>().ok());
         let from = number("currentframe").unwrap_or(1);
+        let text = |key: &str| props.get(key).map(|v| v.text().to_string());
+        let rate = text("playrate").and_then(|r| r.parse().ok());
+        let delays = paced(
+            delays,
+            &text("framedurations").unwrap_or_default(),
+            rate.unwrap_or(1.0),
+        );
         Some(Playing {
             from: from.clamp(1, delays.len() as i64) as usize - 1,
             delays,
@@ -882,19 +876,205 @@ impl Interpreter {
             }
         }
         let codec = self.codec.as_ref()?;
-        let (_, forever) = codec.frames(bytes)?;
+        let (delays, forever) = codec.frames(bytes)?;
+        let as_made = forever && delays == playing.delays;
         let file = if playing.repeat == 0 {
             let still = codec.frame(bytes, playing.from).ok();
             still.map(|p| codec.encode_png(&p))
-        } else if playing.repeat < 0 && forever && playing.from == 0 && !playing.palindrome {
+        } else if playing.repeat < 0 && as_made && playing.from == 0 && !playing.palindrome {
             None
         } else {
             let repeats = (playing.repeat > 0).then(|| playing.repeat.min(0xFFFF) as u16);
-            codec.replay(bytes, &playing.order(), repeats)
+            codec.replay(bytes, &playing.order(), repeats, &playing.delays)
         };
         let src = file.and_then(|f| data_url(&f));
         self.replayed.borrow_mut().insert(image, (key, src.clone()));
         src
+    }
+
+    /// `the frameDurations` of an image (IMG-21), as OXT-Beyond's Dictionary
+    /// has them: the milliseconds each frame shows, one a line, without the
+    /// playRate; empty for a picture that doesn't move.
+    pub(super) fn frame_durations(&self, image: ObjId) -> String {
+        let props = self.world.get(image).map(|o| &o.props);
+        let get = |key: &str| props.and_then(|p| p.get(key));
+        let file = get("text")
+            .zip(self.codec.as_ref())
+            .and_then(|(text, codec)| codec.frames(&text.bytes()))
+            .map(|(delays, _)| delays)
+            .filter(|d| d.len() > 1)
+            .unwrap_or_default();
+        let set = get("framedurations").map(|v| v.text().to_string());
+        let set = set.unwrap_or_default();
+        let mut set = set.lines();
+        let lines = file.iter().map(|&delay| {
+            let own = set.next().filter(|l| !l.is_empty());
+            own.map_or_else(|| (u32::from(delay) * 10).to_string(), str::to_string)
+        });
+        lines.collect::<Vec<_>>().join("\n")
+    }
+
+    /// Set `the frameDurations` or `the playRate` of an image (IMG-21). It
+    /// goes on from the frame it is at.
+    pub(super) fn set_pace(
+        &mut self,
+        image: ObjId,
+        name: &str,
+        value: &str,
+        host: &mut dyn Host,
+    ) -> Result<(), XtError> {
+        let number = |text: &str| text.trim().parse::<f64>().ok().filter(|n| n.is_finite());
+        let kept = if name == "playrate" {
+            let rate = number(value).filter(|n| *n > 0.0);
+            rate.ok_or_else(|| {
+                XtError::new(format!(
+                    "The playRate of an image is a number above 0, not \"{value}\". Set its repeatCount to 0 to stop it"
+                ))
+            })?
+            .to_string()
+        } else {
+            let mut lines = Vec::new();
+            for line in value.lines().map(str::trim) {
+                let time = match line {
+                    "" => String::new(),
+                    _ => number(line)
+                        .filter(|n| *n >= 0.0)
+                        .map(|n| n.round().to_string())
+                        .ok_or_else(|| {
+                            XtError::new(format!(
+                                "The frameDurations are milliseconds, 0 or more, one a line, not \"{line}\""
+                            ))
+                        })?,
+                };
+                lines.push(time);
+            }
+            lines.join("\n")
+        };
+        let now = self.playing(image).map(|p| self.frame_now(image, &p, host));
+        self.world.set_prop(image, name, &kept)?;
+        if let Some(frame) = now {
+            self.world
+                .set_prop(image, "currentframe", &(frame + 1).to_string())?;
+            self.playing_since.insert(image, host.now());
+        }
+        Ok(())
+    }
+
+    /// How many frames an image's picture has, 1 for one that doesn't move
+    /// and 0 for none, and whether `number`, from 1, is one of them.
+    fn frame_number(&self, image: ObjId, number: &str) -> Result<(usize, Option<usize>), XtError> {
+        let [text, svg, ..] = self.picture_of(image);
+        let full = |v: &Option<Value>| v.as_ref().is_some_and(|v| !v.bytes().is_empty());
+        let count = match self.playing(image) {
+            Some(p) => p.delays.len(),
+            None => usize::from(full(&text) || full(&svg)),
+        };
+        let n = number.trim().parse::<f64>().ok().filter(|n| n.is_finite());
+        let n = n.ok_or_else(|| {
+            XtError::new(format!("A frame has a number, from 1, not \"{number}\""))
+        })?;
+        // From the end, as -1 is the last line of a text.
+        let n = n.round() as i64;
+        let n = if n < 0 { count as i64 + n + 1 } else { n };
+        let index = usize::try_from(n - 1).ok().filter(|i| *i < count);
+        Ok((count, index))
+    }
+
+    /// `the text` or `the imageData` (`alphaData`, `maskData`) `of frame 3 of
+    /// image "Car"` (IMG-20): the whole picture as it looks at that frame, as
+    /// a file of its own or as pixels at the size it is shown. `None` when
+    /// there is no such frame.
+    pub(super) fn frame_data(
+        &self,
+        image: ObjId,
+        number: &str,
+        name: &str,
+    ) -> Result<Option<Value>, XtError> {
+        let (count, Some(index)) = self.frame_number(image, number)? else {
+            return Ok(None);
+        };
+        if name != "text" {
+            return Ok(Some(data_of(&self.pixels_at(image, Some(index))?, name)));
+        }
+        let [text, ..] = self.picture_of(image);
+        let text = text.unwrap_or_default();
+        if count < 2 {
+            return Ok(Some(text));
+        }
+        let codec = self.codec.as_ref();
+        let file = codec.map(|c| c.frame_file(&text.bytes(), index));
+        file.transpose()
+            .map(|f| f.map(Value::from))
+            .map_err(XtError::new)
+    }
+
+    /// Set the same (IMG-20): only that frame changes, and the picture still
+    /// moves. A file of another size is fitted to the picture's.
+    pub(super) fn set_frame_data(
+        &mut self,
+        image: ObjId,
+        number: &str,
+        name: &str,
+        value: &Value,
+    ) -> Result<(), XtError> {
+        let (count, index) = self.frame_number(image, number)?;
+        let Some(index) = index else {
+            return Err(XtError::new(match count {
+                0 => "This image has no picture kept in the stack, so it has no frames to change"
+                    .to_string(),
+                1 => format!(
+                    "There is no frame {}: this image's picture has only one",
+                    number.trim()
+                ),
+                n => format!(
+                    "There is no frame {}: this image's picture has {n}",
+                    number.trim()
+                ),
+            }));
+        };
+        if count < 2 {
+            return match name {
+                "text" => self.world.set_prop_value(image, "text", value.clone()),
+                _ => self.set_pixel_data(image, name, value),
+            };
+        }
+        if name != "text" && self.world.turn_of(image).is_some() {
+            return Err(XtError::new(
+                "The pixels of one frame can't be set while the image is turned: set its angle to 0 first",
+            ));
+        }
+        let before = self.picture_of(image);
+        let file = before[0].clone().unwrap_or_default();
+        let codec = self
+            .codec
+            .as_ref()
+            .ok_or_else(|| XtError::new("Changing a frame needs the picture codec"))?;
+        let old = codec.frame(&file.bytes(), index).map_err(XtError::new)?;
+        let pixels = if name == "text" {
+            codec
+                .decode(&value.bytes())
+                .map_err(|e| XtError::new(format!("The text of a frame is a picture file. {e}")))?
+        } else {
+            let mut p = self.pixels_at(image, Some(index))?;
+            put_data(&mut p, name, &value.bytes(), false);
+            p
+        };
+        let pixels = if (pixels.width, pixels.height) == (old.width, old.height) {
+            pixels
+        } else {
+            pixels.scaled(old.width, old.height, &self.resize_quality(image))
+        };
+        let made = codec.with_frame(&file.bytes(), index, &pixels);
+        let made = made.map_err(XtError::new)?;
+        let [_, _, angle, unturned] = before.clone();
+        self.set_picture(image, &[Some(Value::from(made)), None, angle, unturned]);
+        // As for its colors: undo is the person's, while they edit.
+        let stack = self.world.stack_of(image);
+        if stack.is_some_and(|s| self.is_editing(s)) {
+            let after = self.picture_of(image);
+            self.record(Step::Painted(image, before, after));
+        }
+        Ok(())
     }
 
     /// `the colors` of an image (IMG-14): its picture's table of colors, one
@@ -954,34 +1134,7 @@ impl Interpreter {
         let data = value.bytes();
         let [text, ..] = self.picture_of(image);
         let is_new = text.is_none_or(|t| t.bytes().is_empty());
-        match name {
-            "imagedata" => {
-                if is_new {
-                    for px in p.rgba.as_chunks_mut::<4>().0 {
-                        px[3] = 255;
-                    }
-                }
-                for (px, src) in p
-                    .rgba
-                    .as_chunks_mut::<4>()
-                    .0
-                    .iter_mut()
-                    .zip(data.as_chunks::<4>().0)
-                {
-                    px[..3].copy_from_slice(&src[1..4]);
-                }
-            }
-            "alphadata" => {
-                for (px, &a) in p.rgba.as_chunks_mut::<4>().0.iter_mut().zip(data.iter()) {
-                    px[3] = a;
-                }
-            }
-            _ => {
-                for (px, &m) in p.rgba.as_chunks_mut::<4>().0.iter_mut().zip(data.iter()) {
-                    px[3] = if m == 0 { 0 } else { 255 };
-                }
-            }
-        }
+        put_data(&mut p, name, &data, is_new);
         if self.codec.is_none() {
             return Err(XtError::new(
                 "Setting pixels needs the picture codec, which this program leaves out",
@@ -989,6 +1142,86 @@ impl Interpreter {
         }
         self.store_pixels(image, &p);
         Ok(())
+    }
+}
+
+/// How long each frame shows, in hundredths of a second: as its file says,
+/// or as `the frameDurations` do, at `the playRate` (IMG-21). Browsers show
+/// a frame of a hundredth or less for a tenth of a second, so a changed time
+/// is at least two, and a file's own 0 is sped up from that tenth.
+fn paced(file: Vec<u16>, durations: &str, rate: f64) -> Vec<u16> {
+    let mut set = durations.lines();
+    let pace = |delay: u16| {
+        let own: Option<f64> = set.next().and_then(|l| l.parse().ok());
+        if own.is_none() && rate == 1.0 {
+            return delay;
+        }
+        let time = own.unwrap_or(f64::from(delay) * 10.0);
+        let time = if time <= 10.0 && own.is_none() {
+            100.0
+        } else {
+            time
+        };
+        if time == 0.0 {
+            return 0;
+        }
+        (time / rate / 10.0).round().clamp(2.0, 65535.0) as u16
+    };
+    file.into_iter().map(pace).collect()
+}
+
+/// Pixels as `the imageData`, `the alphaData`, or `the maskData` gives them.
+fn data_of(p: &Pixels, name: &str) -> Value {
+    let bytes: Vec<u8> = match name {
+        "imagedata" => p
+            .rgba
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .flat_map(|c| [0, c[0], c[1], c[2]])
+            .collect(),
+        "alphadata" => p.rgba.as_chunks::<4>().0.iter().map(|c| c[3]).collect(),
+        _ => p
+            .rgba
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|c| if c[3] > 0 { 255 } else { 0 })
+            .collect(),
+    };
+    Value::from(bytes)
+}
+
+/// Change pixels as setting `the imageData`, `the alphaData`, or `the
+/// maskData` does (IMG-3); a new picture becomes solid.
+fn put_data(p: &mut Pixels, name: &str, data: &[u8], is_new: bool) {
+    match name {
+        "imagedata" => {
+            if is_new {
+                for px in p.rgba.as_chunks_mut::<4>().0 {
+                    px[3] = 255;
+                }
+            }
+            for (px, src) in p
+                .rgba
+                .as_chunks_mut::<4>()
+                .0
+                .iter_mut()
+                .zip(data.as_chunks::<4>().0)
+            {
+                px[..3].copy_from_slice(&src[1..4]);
+            }
+        }
+        "alphadata" => {
+            for (px, &a) in p.rgba.as_chunks_mut::<4>().0.iter_mut().zip(data.iter()) {
+                px[3] = a;
+            }
+        }
+        _ => {
+            for (px, &m) in p.rgba.as_chunks_mut::<4>().0.iter_mut().zip(data.iter()) {
+                px[3] = if m == 0 { 0 } else { 255 };
+            }
+        }
     }
 }
 
