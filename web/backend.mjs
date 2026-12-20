@@ -683,6 +683,13 @@ function buildCard(doc, card, parts, events, editing = false, creating = "", pai
   const cardEl = doc.createElement("div");
   cardEl.className = "xt-card";
   cardEl.dataset.ref = card.ref;
+  if (openShape?.ref === card.ref) {
+    // Once this one is in its place.
+    const shape = openShape;
+    setTimeout(() => {
+      if (openShape === shape && !shape.cardEl.isConnected) shape.finish();
+    });
+  }
   if (card.scroll) cardEl.dataset.scroll = card.scroll;
   cardEl.style.width = `${card.width}px`;
   cardEl.style.height = `${card.height}px`;
@@ -1485,12 +1492,23 @@ function stopTyping(doc) {
 }
 
 /**
+ * The polygon being drawn, if any (TL-11). A card is drawn anew when another
+ * tool is chosen, wherever that was (the Tools palette may be a system
+ * window of its own), and `buildCard` then ends the polygon.
+ */
+let openShape = null;
+
+/** Command- or Option-click, which ends a shape and goes back to Edit (TL-11). */
+const endsShape = (e) => e.altKey || (/Mac/.test(globalThis.navigator?.platform ?? "") ? e.metaKey : e.ctrlKey);
+
+/**
  * A polygon drawn from click to click, with a paint tool (PNT-20) or the
  * graphic tool (TL-10). `points` holds its corners so far, then where the
  * mouse is. A double-click or Return ends it, the first corner closes it,
  * and Escape drops it: `done(kept, closed)`. `show` is called when it
  * changes. A side may be dragged too. Gives what each press after the first
- * does, what a move does, and how to stop.
+ * does, what a move does, and how to stop. Choosing another tool ends it
+ * too, kept as far as it got (TL-11).
  */
 function cornerByCorner(cardEl, pressedIn, points, { show, done }) {
   let corners = 1;
@@ -1498,6 +1516,7 @@ function cornerByCorner(cardEl, pressedIn, points, { show, done }) {
   const stop = () => {
     pressedIn.removeEventListener("keydown", keys, true);
     pressedIn.removeEventListener("pointerup", side);
+    if (openShape === open) openShape = null;
   };
   const finish = (closed) => {
     points.length = corners;
@@ -1517,6 +1536,8 @@ function cornerByCorner(cardEl, pressedIn, points, { show, done }) {
   };
   // A side dragged: the release is its other corner.
   const side = (up) => {
+    // Not one let go in another window, such as on a tool.
+    if (!cardEl.contains(up.target)) return;
     if (!near(cardPoint(cardEl, up), points[corners - 1])) press(up);
   };
   const keys = (k) => {
@@ -1529,8 +1550,11 @@ function cornerByCorner(cardEl, pressedIn, points, { show, done }) {
   };
   pressedIn.addEventListener("pointerup", side);
   pressedIn.addEventListener("keydown", keys, true);
+  const open = { ref: cardEl.dataset.ref, cardEl, finish: () => finish(false) };
+  openShape = open;
   return {
     press,
+    finish: open.finish,
     stop,
     move: (p) => {
       points.length = corners;
@@ -1557,6 +1581,12 @@ function createWithMouse(cardEl, ref, events, style = "") {
       e.preventDefault();
       e.stopPropagation();
       stopTyping(doc);
+      if (style && endsShape(e)) {
+        // Both wait their turn, so the shape is made before the tool goes.
+        corner?.finish();
+        events.edit("pointer", ref, {});
+        return;
+      }
       if (corner) return corner.press(e);
       // The release comes to the window pressed in: a stack's own system
       // window, not always this page's (STA-11).
@@ -1585,7 +1615,7 @@ function createWithMouse(cardEl, ref, events, style = "") {
         const [x2, y2] = still() ? [x1, y1] : [x1 + far(last.clientX, e.clientX), y1 + far(last.clientY, e.clientY)];
         if (points.length < 2) return { x1, y1, x2, y2 };
         const [px, py] = points.at(-1);
-        return { x1, y1, x2: px, y2: py, points: points.map((p) => p.join(",")).join(" ") };
+        return { x1, y1, x2: px, y2: py, style, points: points.map((p) => p.join(",")).join(" ") };
       };
       const draw = () => {
         waiting = false;
@@ -1615,8 +1645,8 @@ function createWithMouse(cardEl, ref, events, style = "") {
         requestAnimationFrame(draw);
       };
       const move = (m) => {
-        // Drawn anew, as when another tool is chosen: this one is over.
-        if (corner && !cardEl.isConnected) return end({ type: "gone" });
+        // Drawn anew: `buildCard` ends this one.
+        if (corner && !cardEl.isConnected) return;
         last = m;
         if (corner) corner.move(cardPoint(cardEl, m));
         else if (style === "curve" && (points.length > 1 || !still())) points.push(cardPoint(cardEl, m));
@@ -1738,7 +1768,7 @@ function paintWithMouse(cardEl, ref, tool, events) {
       paintFrame();
       const move = (m) => {
         // Drawn anew, as when another tool is chosen: this one is over.
-        if (!cardEl.isConnected) return end({ type: "gone" });
+        if (!cardEl.isConnected) return corner ? undefined : end({ type: "gone" });
         const p = cardPoint(cardEl, m);
         const last = points.at(-1);
         if (corner) corner.move(p);
@@ -1765,7 +1795,7 @@ function paintWithMouse(cardEl, ref, tool, events) {
         }
         // The live picture stays until the kept one is drawn.
         try {
-          await events.edit("paint", ref, { points: path() });
+          await events.edit("paint", ref, { points: path(), tool });
         } finally {
           clear();
         }
@@ -3421,7 +3451,21 @@ function mouseMessages(el, ref, events) {
     pressedIn.addEventListener("pointerup", done);
     pressedIn.addEventListener("pointercancel", done);
   });
-  el.addEventListener("pointerenter", () => {
+  // A part left while the screen was redrawn got no pointerleave: its
+  // mouseLeave is sent as soon as the pointer is known to be elsewhere, and
+  // before the mouseEnter of where it is (EVT-19).
+  const leaveOthers = (at) => {
+    const around = refsAround(at);
+    for (const left of [...pointerInside]) {
+      if (around.has(left)) continue;
+      pointerInside.delete(left);
+      events.send(left, "mouseLeave");
+    }
+  };
+  el.addEventListener("pointerenter", (e) => {
+    // What is under the pointer, and not this: a group is entered before
+    // the part of it that is.
+    leaveOthers(el.ownerDocument.elementFromPoint(e.clientX, e.clientY) ?? el);
     if (pointerInside.has(ref)) return;
     pointerInside.add(ref);
     events.send(ref, "mouseEnter");
@@ -3431,14 +3475,7 @@ function mouseMessages(el, ref, events) {
     if (pointerInside.delete(ref)) events.send(ref, "mouseLeave");
   });
   el.addEventListener("pointermove", (e) => {
-    // A part left while the screen was redrawn got no pointerleave: its
-    // mouseLeave comes now.
-    const around = refsAround(e.target);
-    for (const left of [...pointerInside]) {
-      if (around.has(left)) continue;
-      pointerInside.delete(left);
-      events.send(left, "mouseLeave");
-    }
+    leaveOthers(e.target);
     // The innermost part under the pointer says where it is.
     if (e.target.closest("[data-ref]") !== el) return;
     const [x, y] = cardPoint(el, e);

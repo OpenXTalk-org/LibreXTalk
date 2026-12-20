@@ -25,7 +25,13 @@ pub enum EditEvent {
         from: (f64, f64),
         to: (f64, f64),
         path: Vec<(f64, f64)>,
+        /// The path's style, `polygon` or `curve`: what it was begun as,
+        /// though another tool has been chosen since (TL-11).
+        style: String,
     },
+    /// Back to the Pointer (Edit) tool, with what was just made still
+    /// selected: Command- or Option-click while drawing a shape (TL-11).
+    Pointer,
     /// What was pressed is dragged this far, with all that is selected.
     Move { dx: f64, dy: f64 },
     /// A selected control's handle is dragged this far. The handle is named
@@ -151,9 +157,12 @@ impl Interpreter {
         kind: &str,
         from: (f64, f64),
         to: (f64, f64),
-        path: &[(f64, f64)],
+        (path, drawn): (&[(f64, f64)], &str),
     ) -> Result<(), XtError> {
         self.world.apply_template(id);
+        if path.len() > 1 && matches!(drawn, "polygon" | "curve") {
+            self.world.set_prop(id, "style", drawn)?;
+        }
         let grid = self.grid();
         let snap = |n: f64| (n / grid).round() * grid;
         let style = self.world.get_prop(id, "style").unwrap_or_default();
@@ -216,7 +225,7 @@ impl Interpreter {
         card: &str,
         from: (f64, f64),
         to: (f64, f64),
-        path: &[(f64, f64)],
+        path: (&[(f64, f64)], &str),
         host: &mut dyn Host,
     ) -> Result<Option<Value>, XtError> {
         if !self.can_take_events() {
@@ -266,13 +275,20 @@ impl Interpreter {
         card: ObjId,
         from: (f64, f64),
         to: (f64, f64),
-        path: &[(f64, f64)],
+        path: (&[(f64, f64)], &str),
     ) -> Result<bool, XtError> {
         let Some(stack) = self.world.stack_of(card) else {
             return Ok(false);
         };
-        let Some(kind) = self.object_tool().filter(|_| self.is_creating(stack)) else {
-            return Ok(false);
+        // A polygon still open when another tool is chosen is kept as far as
+        // it got (TL-11), whatever the tool is now.
+        let open = path.0.len() > 1
+            && self.world.mode_of(stack) == "toplevel"
+            && !self.is_on(stack, "cantModify");
+        let kind = match self.object_tool().filter(|_| self.is_creating(stack)) {
+            _ if open => "graphic",
+            Some(kind) => kind,
+            None => return Ok(false),
         };
         // A press on a control selects it and makes nothing, as in
         // OXT-Beyond, where a second click on a new button made no other.
@@ -281,7 +297,7 @@ impl Interpreter {
             .into_iter()
             .rev()
             .find(|(_, [l, t, r, b])| (*l..*r).contains(&from.0) && (*t..*b).contains(&from.1));
-        if let Some((id, _)) = hit {
+        if let Some((id, _)) = hit.filter(|_| !open) {
             if self.world.selected != [id] {
                 self.world.selected = vec![id];
                 self.selection = None;
@@ -308,10 +324,16 @@ impl Interpreter {
         let first = letters.next().map(|c| c.to_ascii_uppercase());
         let message: String = first.into_iter().chain(letters).collect();
         let depth = self.frames.len();
-        self.world.selected = vec![id];
-        self.selection = None;
+        // Nothing is selected to edit while browsing.
+        let select = self.tool != "browse tool";
+        if select {
+            self.world.selected = vec![id];
+            self.selection = None;
+        }
         if !self.lock_messages {
-            self.send_message(card, "selectedObjectChanged", true)?;
+            if select {
+                self.send_message(card, "selectedObjectChanged", true)?;
+            }
             self.send_message(id, &format!("new{message}"), true)?;
         }
         self.run_in_stack(Some(stack), depth);
@@ -469,6 +491,7 @@ impl Interpreter {
             | EditEvent::Point { .. }
             | EditEvent::Curve { .. }
             | EditEvent::AddPoint { .. }
+            | EditEvent::Pointer
             | EditEvent::GradientPoint { .. }
             | EditEvent::Create { .. } => Vec::new(),
         }
@@ -1190,8 +1213,24 @@ impl Interpreter {
         if let EditEvent::AddPoint { x, y } = &event {
             return self.add_point(card, (*x, *y));
         }
-        if let EditEvent::Create { from, to, path } = event {
-            return self.create_with_tool(card, from, to, &path);
+        if let EditEvent::Pointer = event {
+            let stack = self.world.stack_of(card);
+            if !stack.is_some_and(|s| self.is_creating(s)) {
+                return Ok(false);
+            }
+            let depth = self.frames.len();
+            self.change_tool("pointer")?;
+            self.run_in_stack(stack, depth);
+            return Ok(true);
+        }
+        if let EditEvent::Create {
+            from,
+            to,
+            path,
+            style,
+        } = event
+        {
+            return self.create_with_tool(card, from, to, (&path, &style));
         }
         let stack = self.world.stack_of(card).ok_or_else(object_gone)?;
         // A script may have chosen Browse since the press.
@@ -1262,6 +1301,7 @@ impl Interpreter {
             | EditEvent::Point { .. }
             | EditEvent::Curve { .. }
             | EditEvent::AddPoint { .. }
+            | EditEvent::Pointer
             | EditEvent::GradientPoint { .. }
             | EditEvent::Create { .. } => false,
         };
