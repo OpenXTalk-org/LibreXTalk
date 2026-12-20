@@ -396,6 +396,23 @@ function describePart(part, originLeft, originTop) {
         };
       }
       if (style === "roundrect") d.style.borderRadius = `${Number(props.roundradius ?? 15) || 0}px`;
+      // A browser's own dashed border picks its own lengths, so a dashed
+      // box or oval is drawn as SVG too (GRC-31).
+      const dashes = String(props.dashes ?? "").trim();
+      if (dashes && !d.shape && !["line", "polygon", "curve", "regular"].includes(style) && !props.svgpath) {
+        d.style.border = "0";
+        d.style.background = "";
+        d.style.borderRadius = "";
+        d.style.overflow = "visible";
+        d.shape = {
+          style: style === "oval" ? "oval" : "box",
+          radius: style === "roundrect" ? Number(props.roundradius ?? 15) || 0 : 0,
+          width: Number.isFinite(line) ? line : 1,
+          stroke,
+          fill,
+          box: { width: r.width, height: r.height },
+        };
+      }
       // Lines, polygons, curves, and regular polygons are drawn as SVG
       // inside the graphic's box (GRC-1): points come in card coordinates
       // and are drawn relative to the box.
@@ -457,6 +474,28 @@ function describePart(part, originLeft, originTop) {
       }
       // Handles on its points (EDM-12), in card coordinates, and its own
       // top left, to draw the shape again while one is dragged.
+      // A small shape at each point (GRC-15), its 0,0 on the point; out of
+      // the way while the points are edited.
+      if (["polygon", "curve"].includes(d.shape?.style) && isTrue(props.markerdrawn) && String(props.editmode ?? "").toLowerCase() !== "polygon") {
+        const pieces = parsePoints(props.markerpoints, 0, 0);
+        const width = Number(props.markerlinesize ?? 1) || 0;
+        if (pieces.length) {
+          d.shape.marker = {
+            path: pieces.map((pts) => `M${pts.map((p) => p.join(",")).join("L")}`).join(""),
+            fill: isTrue(props.markerfilled) ? part.colors?.bordercolor || cssColor(props.bordercolor) || "currentColor" : "none",
+            stroke: width > 0 ? part.colors?.hilitecolor || cssColor(props.hilitecolor) || "currentColor" : "none",
+            width,
+          };
+        }
+      }
+      if (d.shape) {
+        // GRC-31; an unlisted one is round, as at first.
+        const one = (value, others) => (others.includes(value) ? value : "round");
+        d.shape.cap = one(props.capstyle, ["butt", "square"]);
+        d.shape.join = d.shape.style === "box" ? "miter" : one(props.joinstyle, ["bevel", "miter"]);
+        d.shape.miter = Number(props.miterlimit) || 10;
+        d.shape.dashes = dashes.split(",").join(" ");
+      }
       if (String(props.editmode ?? "").toLowerCase() === "polygon" && d.shape?.pieces) {
         d.editPoints = { points: parsePoints(props.points, 0, 0).flat(), left: r.left, top: r.top };
       }
@@ -2863,6 +2902,20 @@ export function shapePath(shape) {
     const curve = `A${f(rx)},${f(ry)} 0 ${shape.arc > 180 ? 1 : 0} 0 ${f(x1)},${f(y1)}`;
     return shape.fill ? `M${f(cx)},${f(cy)}L${f(x0)},${f(y0)}${curve}Z` : `M${f(x0)},${f(y0)}${curve}`;
   }
+  if (shape.style === "box" || shape.style === "oval") {
+    // GRC-31: the line inside the rect, clockwise from the top left.
+    const { width, height } = shape.box;
+    const half = shape.width / 2;
+    const [l, t, r, b] = [half, half, Math.max(half, width - half), Math.max(half, height - half)];
+    if (shape.style === "oval") {
+      const [rx, ry, y] = [(r - l) / 2, (b - t) / 2, (t + b) / 2];
+      return `M${f(r)},${f(y)}A${f(rx)},${f(ry)} 0 1 0 ${f(l)},${f(y)}A${f(rx)},${f(ry)} 0 1 0 ${f(r)},${f(y)}Z`;
+    }
+    const c = Math.min(Math.max(0, shape.radius - half), (r - l) / 2, (b - t) / 2);
+    if (!c) return `M${f(l)},${f(t)}H${f(r)}V${f(b)}H${f(l)}Z`;
+    const turn = (x, y) => `A${f(c)},${f(c)} 0 0 1 ${f(x)},${f(y)}`;
+    return `M${f(l + c)},${f(t)}H${f(r - c)}${turn(r, t + c)}V${f(b - c)}${turn(r - c, b)}H${f(l + c)}${turn(l, b - c)}V${f(t + c)}${turn(l + c, t)}Z`;
+  }
   if (shape.style === "regular") {
     const { width, height } = shape.box;
     const half = shape.width / 2;
@@ -2898,6 +2951,14 @@ export function shapePath(shape) {
       return shape.style === "polygon" && pts.length > 2 ? `${d}Z` : d;
     })
     .join("");
+}
+
+/** How a graphic's lines are dashed, end, and meet (GRC-31). */
+function lineStyle(path, shape) {
+  path.setAttribute("stroke-linejoin", shape.join ?? "round");
+  path.setAttribute("stroke-linecap", shape.cap ?? "round");
+  if (shape.join === "miter") path.setAttribute("stroke-miterlimit", String(shape.miter || 10));
+  if (shape.dashes) path.setAttribute("stroke-dasharray", shape.dashes);
 }
 
 /** Draw a graphic's shape as SVG (GRC-1). */
@@ -2947,8 +3008,7 @@ function buildShape(doc, el, shape) {
     path.setAttribute("vector-effect", "non-scaling-stroke");
     path.setAttribute("stroke", shape.stroke);
     path.setAttribute("stroke-width", String(shape.width));
-    path.setAttribute("stroke-linejoin", "round");
-    path.setAttribute("stroke-linecap", "round");
+    lineStyle(path, shape);
     path.setAttribute("fill", shape.fill || "none");
     path.setAttribute("fill-rule", shape.fillRule);
     svg.append(path);
@@ -2958,11 +3018,10 @@ function buildShape(doc, el, shape) {
   path.setAttribute("d", shapePath(shape));
   path.setAttribute("stroke", shape.stroke);
   path.setAttribute("stroke-width", String(shape.width));
-  path.setAttribute("stroke-linejoin", "round");
-  path.setAttribute("stroke-linecap", "round");
+  lineStyle(path, shape);
   // Only closed shapes fill; a line or a curve is only its stroke. An
   // arc with a fill is a wedge, closed through the middle.
-  const closed = shape.style === "polygon" || shape.style === "regular" || shape.style === "arc";
+  const closed = ["polygon", "regular", "arc", "box", "oval"].includes(shape.style);
   path.setAttribute("fill", closed && shape.fill ? shape.fill : "none");
   if (shape.startArrow || shape.endArrow) {
     const defs = doc.createElementNS(NS, "defs");
@@ -2986,8 +3045,21 @@ function buildShape(doc, el, shape) {
     if (shape.endArrow) path.setAttribute("marker-end", `url(#${id})`);
   }
   svg.append(path);
+  for (const [x, y] of shape.marker ? shape.pieces.flat() : []) {
+    const marker = doc.createElementNS(NS, "path");
+    marker.setAttribute("class", "xt-marker");
+    marker.setAttribute("d", shape.marker.path);
+    marker.setAttribute("transform", `translate(${f2(x)},${f2(y)})`);
+    marker.setAttribute("fill", shape.marker.fill);
+    marker.setAttribute("stroke", shape.marker.stroke);
+    marker.setAttribute("stroke-width", String(shape.marker.width));
+    svg.append(marker);
+  }
   el.append(svg);
 }
+
+/** At most two decimals. */
+const f2 = (n) => Math.round(n * 100) / 100;
 
 let gradientPatterns = 0;
 

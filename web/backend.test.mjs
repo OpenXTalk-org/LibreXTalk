@@ -833,6 +833,34 @@ test("a graphic's path in polygon mode has handles and handlebars", () => {
   assert.deepEqual(parsePathHandles(""), []);
 });
 
+test("dashes, line ends, and joins reach every kind of graphic", () => {
+  // GRC-31: a dashed box or oval is drawn as SVG, its line inside the rect.
+  const shape = (props) =>
+    describeView({ parts: [{ ref: "graphic id 3 of stack id 1", kind: "graphic", props: { rect: "10,10,50,30", linesize: "2", ...props } }] }).parts[0].shape;
+  assert.equal(shape({ style: "rectangle", dashes: "" }), undefined);
+  const box = shape({ style: "rectangle", dashes: "4,2", capstyle: "butt" });
+  assert.deepEqual([box.style, box.dashes, box.cap, box.join], ["box", "4 2", "butt", "miter"]);
+  assert.equal(shapePath(box), "M1,1H39V19H1Z");
+  assert.equal(shapePath(shape({ style: "oval", dashes: "5" })), "M39,10A19,9 0 1 0 1,10A19,9 0 1 0 39,10Z");
+  assert.equal(shapePath(shape({ style: "roundRect", dashes: "5", roundradius: "5" })).startsWith("M5,1H35A4,4 0 0 1 39,5V15"), true);
+  const line = shape({ style: "polygon", points: "10,10\n50,30", joinstyle: "miter", miterlimit: "3", capstyle: "square" });
+  assert.deepEqual([line.cap, line.join, line.miter, line.dashes], ["square", "miter", 3, ""]);
+  assert.equal(shape({ style: "line", points: "10,10\n50,30" }).cap, "round");
+});
+
+test("a polygon's or curve's markers, but not while its points are edited", () => {
+  // GRC-15, as observed in OXT-Beyond 2026-12-20: the borderColor fills a
+  // marker and the hiliteColor outlines it.
+  const shape = (props) =>
+    describeView({
+      parts: [{ ref: "graphic id 3 of stack id 1", kind: "graphic", colors: { bordercolor: "#FF0000", hilitecolor: "#0000FF" }, props: { rect: "10,10,50,30", style: "polygon", points: "10,10\n50,30", markerdrawn: true, markerpoints: "0,0\n0,3\n3,3\n\n5,5\n6,6", ...props } }],
+    }).parts[0].shape;
+  assert.deepEqual(shape({}).marker, { path: "M0,0L0,3L3,3M5,5L6,6", fill: "none", stroke: "#0000FF", width: 1 });
+  assert.equal(shape({ markerfilled: true }).marker.fill, "#FF0000");
+  assert.equal(shape({ markerlinesize: "0" }).marker.stroke, "none");
+  for (const off of [{ markerdrawn: false }, { markerpoints: "" }, { editmode: "polygon" }, { style: "line" }]) assert.equal(shape(off).marker, undefined);
+});
+
 test("a graphic's SVG path fills its rect from the path's own box", () => {
   // GRC-3, GRC-5: whatever the style; the fill rule.
   const [shown] = describeView({

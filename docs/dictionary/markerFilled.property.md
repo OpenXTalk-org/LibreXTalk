@@ -2,7 +2,7 @@
 name: markerFilled
 type: property
 layer: object model
-status: partial
+status: built
 synonyms:
 rules: GRC-15
 compat: MetaCard, LiveCode
@@ -11,7 +11,7 @@ platforms: all
 
 # markerFilled
 
-Whether markers are filled; false by default. Applies to: graphics. Kept and saved; libreXTalk doesn't draw markers yet.
+Whether markers are filled; false by default. Applies to: graphics. The `borderColor` fills them.
 
 ## Syntax
 

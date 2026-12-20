@@ -87,7 +87,9 @@ From `the properties` of a new control of each kind in OXT-Beyond, less what lib
 | `fillGradient`, `strokeGradient` | LC, OXT | A graphic's gradients: arrays of settings, drawn by the page (GRD-1 to GRD-5) | built | |
 | `foreGradient`, `backGradient`, `hiliteGradient`, `borderGradient`, `topGradient`, `bottomGradient`, `shadowGradient`, `focusGradient` | libreXTalk | A gradient for each color slot, where a pattern could go (GRD-1) | built (backGradient drawn) | |
 | `dropShadow`, `innerShadow`, `outerGlow`, `innerGlow`, `colorOverlay` | LC, OXT | Graphic effects: arrays of settings, drawn as SVG filters (FX-1 to FX-5) | built | |
-| the eight patterns, `ink`, `blendLevel`, `capStyle`, `joinStyle`, `miterLimit`, image animation, `hotSpot` | MC, LC, OXT (patterns from HC) | Appearance | planned | |
+| `dashes`, `roundEnds` | MC, LC 1.0, OXT | Dashed lines; whether lines end round | built (graphics) | GRC-31 |
+| `capStyle`, `joinStyle`, `miterLimit` | LC 3.0, OXT | How lines end and meet | built | GRC-31 |
+| the eight patterns, `ink`, `blendLevel`, image animation, `hotSpot` | MC, LC, OXT (patterns from HC) | Appearance | planned | |
 | `altId`, `layerMode`, `alwaysBuffer`, `constantMask`, `metal`, `externals`, `dynamicPaths`, `formatForPrinting`, `windowManagerPlace` | MC, LC, OXT | Rarely needed | not planned yet | |
 
 ## Processes and callbacks
@@ -170,7 +172,7 @@ Found by trying each word in `xt`; each is to be checked against the HyperCard r
 | `sysError`, `sysError()` | MetaCard 1, LC, OXT | The system's error number from the last file request | built (`xt`; 0 in a page) | SYS-1 |
 | `specialFolderPath("xtVFS")` | libreXTalk | Where the page's own file store is: `/` in a browser, `/xtVFS` in the native apps | built | VFS-2 |
 | `copy <chunk>`, `cut <chunk>` | MC, LC, OXT | A chunk's text to the clipboard; `cut` deletes it | built | CPY-12 |
-| `markerPoints`, `markerDrawn`, `markerFilled`, `markerLineSize` | MC, LC 1.0, OXT | Shapes at a polygon's or curve's points | stored | GRC-15 |
+| `markerPoints`, `markerDrawn`, `markerFilled`, `markerLineSize` | MC, LC 1.0, OXT | Shapes at a polygon's or curve's points | built | GRC-15 |
 | `inv` for `invisible` | MC (its IDE), OXT | `go inv stack "x"` | built | GO-2 |
 | `of of` | MC (its IDE), OXT (observed 2026-12-17) | Read as one `of` | built | CHK-19 |
 | a second bare `else` | MC (its IDE), OXT (observed 2026-12-17) | Skipped; its block joins the first `else` | built | CTL-22 |

@@ -912,7 +912,30 @@ mod oxt_samples {
         assert!(sample("button-icon").notes[0].contains("icons"));
         // The icon is kept (ICN-1), so it shows once its image is around.
         assert_eq!(prop(control(&sample("button-icon")), "icon"), Some("200"));
-        assert!(sample("graphic-dashes").notes[0].contains("Dashed"));
+        // GRC-15, GRC-31: OXT-Beyond's own file, and the flag bytes it
+        // writes for each setting (2026-12-20).
+        let line = |bytes: [u8; 3]| {
+            let mut file = include_bytes!("../tests/oxt2/graphic-miterLimit.oxtstack").to_vec();
+            file[122..125].copy_from_slice(&bytes);
+            let stack = decode(&file).unwrap();
+            let names = ["capstyle", "joinstyle", "markerdrawn", "markerfilled"];
+            names.map(|p| prop(control(&stack), p).unwrap_or("-").to_string())
+        };
+        assert_eq!(line([17, 0, 75]), ["-", "-", "-", "-"]);
+        assert_eq!(line([17, 0, 11]), ["butt", "-", "-", "-"]);
+        assert_eq!(line([21, 0, 11]), ["square", "-", "-", "-"]);
+        assert_eq!(line([17, 1, 203]), ["-", "bevel", "-", "-"]);
+        assert_eq!(line([17, 1, 75]), ["-", "miter", "-", "-"]);
+        assert_eq!(line([17, 6, 75]), ["-", "-", "true", "true"]);
+        let limited = include_bytes!("../tests/oxt2/graphic-miterLimit.oxtstack");
+        let limited = decode(limited).unwrap();
+        assert!(limited.notes.is_empty(), "{:?}", limited.notes);
+        let limit = control(&limited).props.iter();
+        let mut limit = limit.filter(|(k, _)| k.eq_ignore_ascii_case("miterlimit"));
+        assert_eq!(limit.next().map(|(_, v)| v.text()), Some("3"));
+        let dashed = sample("graphic-dashes");
+        assert!(dashed.notes.is_empty(), "{:?}", dashed.notes);
+        assert_eq!(prop(control(&dashed), "dashes"), Some("4,2"));
         assert!(sample("image-angle").notes.is_empty());
         let turned = sample("image-angle");
         assert!(prop(control(&turned), "angle").is_some_and(|a| a != "0"));
@@ -1552,6 +1575,36 @@ copy button 1 and button 2 and field 1 and field 2 and graphic 1 and graphic 2 a
             assert!(name == "unote" || !name.starts_with("xt"), "{name}");
         }
     }
+}
+
+#[test]
+fn a_graphics_lines_and_markers_are_copied_for_openxtalk() {
+    // GRC-15, GRC-31: written and read back. The font shares a
+    // block with the miterLimit; a graphic's isn't kept on import.
+    let data = copied_for_oxt(
+        "create graphic \"G\"
+set the style of graphic \"G\" to \"polygon\"
+set the points of graphic \"G\" to \"20,20\" & return & \"90,20\"
+set the markerPoints of graphic \"G\" to \"-2,-2\" & return & \"2,2\"
+set the markerLineSize of graphic \"G\" to 2
+set the markerDrawn of graphic \"G\" to true
+set the capStyle of graphic \"G\" to \"square\"
+set the joinStyle of graphic \"G\" to \"bevel\"
+set the miterLimit of graphic \"G\" to 2.5
+set the dashes of graphic \"G\" to \"8,3\"
+set the textSize of graphic \"G\" to 20
+copy graphic \"G\"",
+    );
+    let out = pasted(
+        data,
+        "repeat for each item p in \"points,markerPoints,markerLineSize,markerDrawn,markerFilled,capStyle,joinStyle,miterLimit,dashes\"
+  do \"get the\" && p && \"of the last graphic\"
+  replace return with \"/\" in it
+  put it
+end repeat",
+    );
+    let wanted = "20,20/90,20|-2,-2/2,2|2|true|false|square|bevel|2.5|8,3";
+    assert_eq!(out.join("|"), wanted);
 }
 
 #[test]

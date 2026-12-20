@@ -1063,6 +1063,33 @@ put ready
   await page.waitFor(`${images} === 1`, { what: "the painted polygon" });
 });
 
+test("markers, dashes, and square ends are drawn as set", { skip }, async () => {
+  // GRC-15, GRC-31: the pixels a person sees.
+  const page = await pageWith(`create graphic "M"
+set the style of graphic "M" to "polygon"
+set the points of graphic "M" to "40,40" & return & "140,40" & return & "140,100"
+set the markerPoints of graphic "M" to "-6,-6" & return & "-6,6" & return & "6,6" & return & "6,-6" & return & "-6,-6"
+set the borderColor of graphic "M" to "red"
+set the hiliteColor of graphic "M" to "blue"
+set the markerFilled of graphic "M" to true
+set the markerDrawn of graphic "M" to true
+create graphic "D"
+set the rect of graphic "D" to 40,150,240,200
+set the foreColor of graphic "D" to "0,128,0"
+set the lineSize of graphic "D" to 10
+set the capStyle of graphic "D" to "butt"
+set the dashes of graphic "D" to "20,20"
+put ready
+`);
+  await waitForMessage(page, "ready");
+  await page.click('[aria-label="Close Message Box"]');
+  const box = JSON.parse(await page.eval(`JSON.stringify(document.querySelector(".xt-top .xt-card").getBoundingClientRect())`));
+  const shot = await page.send("Page.captureScreenshot", { format: "png", clip: { x: box.x, y: box.y, width: 260, height: 220, scale: 1 } });
+  const colors = JSON.parse(await page.eval(`new Promise((done) => { const i = new Image(); i.onload = () => { const c = document.createElement("canvas"); [c.width, c.height] = [260, 220]; const x = c.getContext("2d"); x.drawImage(i, 0, 0, 260, 220); done(JSON.stringify([[40, 36], [40, 46], [140, 104], [50, 155], [70, 155], [90, 155]].map(([a, b]) => [...x.getImageData(a, b, 1, 1).data].slice(0, 3)))); }; i.src = "data:image/png;base64,${shot.data}"; })`));
+  const name = ([r, g, b]) => (r > 180 && g < 90 && b < 90 ? "red" : b > 130 && r < 140 && g < 140 ? "blue" : g > 100 && r < 60 && b < 60 ? "green" : "other");
+  assert.deepEqual(colors.map(name), ["red", "blue", "red", "green", "other", "green"], JSON.stringify(colors));
+});
+
 test("the graphic tool draws a curve where the mouse goes", { skip }, async () => {
   // TL-10
   const page = await pageWith(`

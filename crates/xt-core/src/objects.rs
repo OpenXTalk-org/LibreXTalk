@@ -183,6 +183,49 @@ pub fn template_kind(word: &str) -> Option<ObjKind> {
         .map(|(_, kind)| *kind)
 }
 
+/// A graphic's line property (GRC-31), checked: the one that is kept, and
+/// its value.
+fn line_style(key: &str, value: &str) -> Result<(&'static str, String), XtError> {
+    let word = value.trim().to_lowercase();
+    let wrong = |what: &str| Err(XtError::new(format!("{what}, not \"{value}\"")));
+    match key {
+        "capstyle" if matches!(word.as_str(), "round" | "butt" | "square") => {
+            Ok(("capstyle", word))
+        }
+        "capstyle" => wrong("The capStyle is round, butt, or square"),
+        "joinstyle" if matches!(word.as_str(), "round" | "bevel" | "miter") => {
+            Ok(("joinstyle", word))
+        }
+        "joinstyle" => wrong("The joinStyle is round, bevel, or miter"),
+        "roundends" => match word.as_str() {
+            "true" => Ok(("capstyle", "round".to_string())),
+            "false" => Ok(("capstyle", "butt".to_string())),
+            _ => wrong("The roundEnds is true or false"),
+        },
+        "miterlimit" => match word.parse::<f64>() {
+            // Less than 1 is 1, as observed in OXT-Beyond (2026-12-20).
+            Ok(n) if n.is_finite() => Ok(("miterlimit", format_number(n.max(1.0)))),
+            _ => wrong("The miterLimit is a number of line widths, 1 or more"),
+        },
+        _ => {
+            let lengths: Option<Vec<String>> = match word.as_str() {
+                "" => Some(Vec::new()),
+                _ => word
+                    .split(',')
+                    .map(|n| n.trim().parse::<f64>().ok())
+                    .map(|n| n.filter(|n| n.is_finite() && *n >= 0.0).map(format_number))
+                    .collect(),
+            };
+            match lengths {
+                // Nothing but zeros is a solid line, as there.
+                Some(lengths) if lengths.iter().all(|n| n == "0") => Ok(("dashes", String::new())),
+                Some(lengths) => Ok(("dashes", lengths.join(","))),
+                None => wrong("The dashes are lengths in pixels, 0 or more, with commas between"),
+            }
+        }
+    }
+}
+
 /// How a template is written: `the templateButton`.
 fn template_text(kind: ObjKind) -> String {
     let name = TEMPLATE_KINDS
@@ -3681,6 +3724,10 @@ impl World {
                 };
                 return Ok(lines.join("\n"));
             }
+            // GRC-31: roundEnds is the capStyle, said another way.
+            "roundends" if obj.kind == ObjKind::Graphic => {
+                return Ok((self.get_prop(id, "capstyle")? == "round").to_string());
+            }
             // An oval's startAngle is its angle (GRC-10).
             "startangle"
                 if obj.kind == ObjKind::Graphic
@@ -4521,6 +4568,19 @@ impl World {
             };
             if let Some(obj) = self.get_mut(id) {
                 obj.props.insert(key, Value::from(format_number(n)));
+            }
+            return Ok(());
+        }
+        // GRC-31: how a graphic's lines are drawn.
+        if kind == ObjKind::Graphic
+            && matches!(
+                key.as_str(),
+                "capstyle" | "joinstyle" | "miterlimit" | "dashes" | "roundends"
+            )
+        {
+            let (key, value) = line_style(&key, value)?;
+            if let Some(obj) = self.get_mut(id) {
+                obj.props.insert(key.to_string(), Value::from(value));
             }
             return Ok(());
         }
