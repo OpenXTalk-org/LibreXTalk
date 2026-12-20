@@ -4445,6 +4445,8 @@ impl Interpreter {
                         }
                     } else if crate::objects::is_rect_key(prop) {
                         self.effective_rect(id, prop, host)?
+                    } else if let Some(pattern) = self.world.inherited_pattern(id, prop) {
+                        pattern
                     } else if prop == "colors" {
                         // CLR-6: the eight colors used, set or inherited.
                         let mut lines = Vec::new();
@@ -10578,6 +10580,33 @@ impl Interpreter {
         data_url(data.as_bytes())
     }
 
+    /// The picture an object's color slot is filled with (PAT-3), and its
+    /// width and height: the picture's own, however large its image is
+    /// shown, as in OXT-Beyond (observed 2026-12-20).
+    fn pattern_tile(&self, id: ObjId, slot: usize) -> Option<(String, f64, f64)> {
+        let number = self.world.shown_pattern(id, slot)?;
+        // PAT-5: an image of its own stack first, since ids start at 1
+        // here, then MetaCard's by number, then the other stacks' images.
+        let stack = self.world.stack_of(id);
+        let own = self.world.find_by_id(ObjKind::Image, number, stack);
+        let built_in = crate::icons::built_in_pattern(number);
+        if let (None, Some(png)) = (own, built_in) {
+            let (w, h) = crate::turned::size_in_file(png)?;
+            return Some((data_url(png)?, w, h));
+        }
+        let image = own.or_else(|| self.image_by_id(id, number))?;
+        let src = self.image_src(image)?;
+        let own = match self.world.get(image)?.props.get("text") {
+            Some(Value::Data(data)) => crate::turned::size_in_file(data.as_bytes()),
+            _ => None,
+        };
+        let (w, h) = own.or_else(|| {
+            let [l, t, r, b] = self.rect_of(image)?;
+            Some((r - l, b - t))
+        })?;
+        (w >= 1.0 && h >= 1.0).then_some((src, w, h))
+    }
+
     /// What a drawing's "current colour" paint draws with (DRW-5): the
     /// image's background color, its own or inherited, fully opaque; gray
     /// 192 when nothing sets one, as LiveCode draws it.
@@ -10864,6 +10893,20 @@ impl Interpreter {
             }
             item.set("colors", Value::from(colors));
             item.set("appearance", Value::from(self.appearance_for(id, dark)));
+            // PAT-3: the pictures of the patterns that are drawn.
+            let mut patterns = Array::new();
+            for slot in 0..3 {
+                if let Some((src, w, h)) = self.pattern_tile(id, slot) {
+                    let mut tile = Array::new();
+                    tile.set("src", Value::from(src));
+                    tile.set("width", Value::from(format_number(w)));
+                    tile.set("height", Value::from(format_number(h)));
+                    patterns.set(crate::objects::PATTERN_PROPS[slot], Value::from(tile));
+                }
+            }
+            if !patterns.is_empty() {
+                item.set("patterns", Value::from(patterns));
+            }
         }
         // A menu button's items, parsed once here for every backend (MNU-1).
         if obj.kind == ObjKind::Button

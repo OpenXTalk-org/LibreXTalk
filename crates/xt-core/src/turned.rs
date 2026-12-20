@@ -35,7 +35,7 @@ fn needs((w, h): (f64, f64), angle: f64) -> (f64, f64) {
 }
 
 /// The size a PNG or GIF file gives at its start.
-fn size_in_file(bytes: &[u8]) -> Option<(f64, f64)> {
+pub(crate) fn size_in_file(bytes: &[u8]) -> Option<(f64, f64)> {
     let size = if bytes.starts_with(b"\x89PNG") {
         let four = |at: usize| Some(u32::from_be_bytes(bytes.get(at..at + 4)?.try_into().ok()?));
         (f64::from(four(16)?), f64::from(four(20)?))

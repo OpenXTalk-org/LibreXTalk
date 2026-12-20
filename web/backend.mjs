@@ -108,6 +108,9 @@ function gradientOf(value) {
   return value && typeof value === "object" && Object.keys(value).length ? value : null;
 }
 
+/** A pattern (PAT-3) as a CSS background, from the object's top left corner. */
+const tiled = (p) => `url("${p.src}") 0 0 / ${Number(p.width)}px ${Number(p.height)}px repeat border-box`;
+
 /** The button styles drawn (BTN-4), as HyperCard named them, lowercase. */
 const BUTTON_STYLES = new Set(["standard", "transparent", "opaque", "rectangle", "roundrect", "shadow", "oval", "default"]);
 
@@ -116,7 +119,7 @@ function cardColors(card, stack) {
   if (!card?.colors) return {};
   // GRD-5: the card's own backGradient, else its stack's.
   const gradient = gradientOf(card.props?.backgradient) ?? gradientOf(stack?.props?.backgradient);
-  return { background: card.colors.backcolor, color: card.colors.forecolor, appearance: card.appearance, ...(gradient ? { gradient } : {}) };
+  return { background: card.colors.backcolor, color: card.colors.forecolor, appearance: card.appearance, ...(gradient ? { gradient } : {}), ...(card.patterns?.backpattern ? { pattern: card.patterns.backpattern } : {}) };
 }
 
 /**
@@ -374,8 +377,12 @@ function describePart(part, originLeft, originTop) {
       // the graphic sets itself (an unfilled graphic shows what's behind).
       const stroke = part.colors?.forecolor || cssColor(props.forecolor) || "currentColor";
       d.style.border = `${Number.isFinite(line) ? line : 1}px solid ${stroke}`;
-      const fill = props.backcolor ? part.colors?.backcolor || cssColor(props.backcolor) : "";
-      if (fill) d.style.background = fill;
+      // Or a pattern of its own (PAT-3), which the shapes below put in the
+      // place of these colors.
+      const fillTile = (props.backpattern && part.patterns?.backpattern) || null;
+      const lineTile = part.patterns?.forepattern ?? null;
+      const fill = fillTile ? "gray" : props.backcolor ? part.colors?.backcolor || cssColor(props.backcolor) : "";
+      if (fill) d.style.background = fillTile ? tiled(fillTile) : fill;
       if (style === "oval") d.style.borderRadius = "50%";
       // Part of an oval (GRC-10): an arc counterclockwise from its angle,
       // or with a fill, a wedge with its edges drawn to the middle.
@@ -397,9 +404,10 @@ function describePart(part, originLeft, originTop) {
       }
       if (style === "roundrect") d.style.borderRadius = `${Number(props.roundradius ?? 15) || 0}px`;
       // A browser's own dashed border picks its own lengths, so a dashed
-      // box or oval is drawn as SVG too (GRC-31).
+      // box or oval is drawn as SVG too (GRC-31), as is one whose line has
+      // a pattern.
       const dashes = String(props.dashes ?? "").trim();
-      if (dashes && !d.shape && !["line", "polygon", "curve", "regular"].includes(style) && !props.svgpath) {
+      if ((dashes || lineTile) && !d.shape && !["line", "polygon", "curve", "regular"].includes(style) && !props.svgpath) {
         d.style.border = "0";
         d.style.background = "";
         d.style.borderRadius = "";
@@ -495,6 +503,9 @@ function describePart(part, originLeft, originTop) {
         d.shape.join = d.shape.style === "box" ? "miter" : one(props.joinstyle, ["bevel", "miter"]);
         d.shape.miter = Number(props.miterlimit) || 10;
         d.shape.dashes = dashes.split(",").join(" ");
+        // A path with neither line nor fill is filled as its line would be.
+        const filling = fillTile ?? (d.shape.style === "path" && !fill && d.shape.width <= 0 ? lineTile : null);
+        if (filling || lineTile) d.shape.tiles = { fill: filling, stroke: lineTile };
       }
       if (String(props.editmode ?? "").toLowerCase() === "polygon" && d.shape?.pieces) {
         d.editPoints = { points: parsePoints(props.points, 0, 0).flat(), left: r.left, top: r.top };
@@ -614,7 +625,7 @@ function applyColors(d, part) {
         // oval one unless it is highlighted or sets its own backColor.
         const style = d.buttonStyle;
         if (style === "transparent" || style === "opaque") d.style.borderColor = "transparent";
-        if ((style === "transparent" || style === "oval") && !d.pressed && !props.backcolor) d.style.background = "transparent";
+        if ((style === "transparent" || style === "oval") && !d.pressed && !props.backcolor && !(props.backpattern && part.patterns?.backpattern)) d.style.background = "transparent";
         // A button whose opaque is false draws nothing behind it, whatever
         // its backColor, as in OpenXTalk: a palette sets a hover color, then
         // opaque to false to take it away (BTN-5).
@@ -681,7 +692,17 @@ function applyColors(d, part) {
         // to what is beneath, as in OpenXTalk (GRP-3).
         d.clear = !props.backcolor && !edged;
       }
+      if (props.backpattern && part.patterns?.backpattern) {
+        d.style.background = tiled(part.patterns.backpattern);
+        d.clear = false;
+      }
       break;
+  }
+  // PAT-3: a button's or field's pattern, where its color would show; a
+  // pressed button's is its hilitePattern.
+  if (part.kind === "button" || part.kind === "field") {
+    const tile = part.patterns?.[d.pressed ? "hilitepattern" : "backpattern"];
+    if (tile && d.style.background && d.style.background !== "transparent") d.style.background = tiled(tile);
   }
 }
 
@@ -776,6 +797,7 @@ function buildCard(doc, card, parts, events, editing = false, creating = "", pai
     cardEl.dataset.scale = String(card.scale);
   }
   if (card.background) cardEl.style.background = card.background;
+  if (card.pattern) cardEl.style.background = `${tiled(card.pattern)}, ${card.background || "transparent"}`;
   if (card.gradient) {
     const url = gradientUrl(doc, card.gradient, { left: 0, top: 0, width: card.width, height: card.height });
     if (url) cardEl.style.background = `url("${url}") 0 0 / 100% 100% no-repeat, ${card.background || "transparent"}`;
@@ -3027,6 +3049,33 @@ function buildShape(doc, el, shape) {
     shape = { ...shape };
     if (shape.gradientUrls.fill) shape.fill = pattern(shape.gradientUrls.fill);
     if (shape.gradientUrls.stroke) shape.stroke = pattern(shape.gradientUrls.stroke);
+    svg.append(defs);
+  }
+  // PAT-3: patterns, from the graphic's top left corner. A path's are in
+  // its own numbers, which its box stretches.
+  if (shape.tiles) {
+    const defs = doc.createElementNS(NS, "defs");
+    const [x, y, w, h] = shape.style === "path" ? shape.viewBox : [0, 0, shape.box.width, shape.box.height];
+    const [sx, sy] = [w / (shape.box.width || 1) || 1, h / (shape.box.height || 1) || 1];
+    const inset = shape.inset ?? 0;
+    const pattern = (tile) => {
+      const p = doc.createElementNS(NS, "pattern");
+      const image = doc.createElementNS(NS, "image");
+      const size = { width: Number(tile.width) * sx, height: Number(tile.height) * sy };
+      p.setAttribute("id", `xt-pattern-${++gradientPatterns}`);
+      p.setAttribute("patternUnits", "userSpaceOnUse");
+      for (const [k, v] of Object.entries({ x: x - inset * sx, y: y - inset * sy, ...size })) p.setAttribute(k, String(v));
+      for (const [k, v] of Object.entries(size)) image.setAttribute(k, String(v));
+      image.setAttribute("href", tile.src);
+      image.setAttribute("preserveAspectRatio", "none");
+      p.append(image);
+      defs.append(p);
+      return `url(#${p.getAttribute("id")})`;
+    };
+    const { fill, stroke } = shape.tiles;
+    shape = { ...shape };
+    if (fill && !shape.gradientUrls?.fill) shape.fill = pattern(fill);
+    if (stroke && shape.width > 0 && !shape.gradientUrls?.stroke) shape.stroke = pattern(stroke);
     svg.append(defs);
   }
   svg.setAttribute("class", "xt-shape");

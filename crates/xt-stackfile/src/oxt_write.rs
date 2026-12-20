@@ -259,7 +259,15 @@ impl Writer {
                 Some((bit, color::parse(&text).ok()??, text))
             })
             .collect();
-        out.u16(colors.iter().map(|(bit, _, _)| 1 << bit).sum());
+        // PAT-4
+        let patterns: Vec<(usize, u32)> = xt_core::PATTERN_PROPS
+            .iter()
+            .enumerate()
+            .filter_map(|(bit, name)| Some((bit, props.text(name).parse().ok()?)))
+            .collect();
+        let color_bits: usize = colors.iter().map(|(bit, _, _)| 1 << bit).sum();
+        let pattern_bits: usize = patterns.iter().map(|(bit, _)| 0x100 << bit).sum();
+        out.u16(color_bits | pattern_bits);
         out.u16(colors.len());
         for (_, c, text) in &colors {
             rgb(out, *c);
@@ -288,7 +296,10 @@ impl Writer {
         };
         let has_block = has_font || miter != 10.0;
         on(&mut more, 4, has_block);
-        out.u16(more as usize);
+        out.u16(more as usize | patterns.len());
+        for (_, id) in &patterns {
+            out.u32(if *id <= 164 { id + 136 } else { *id });
+        }
         if k.record == 4 {
             // A card has no rect: a place, and a size it doesn't use.
             for n in [0.0, 0.0, 256.0, 256.0] {

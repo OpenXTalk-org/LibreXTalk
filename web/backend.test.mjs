@@ -1102,3 +1102,28 @@ test("the blendLevel and the ink of a part", () => {
   assert.deepEqual(blending({ ink: "reverse" }), { mix: "difference", recolor: "brightness(0) invert(1)" });
   assert.deepEqual(blending({ ink: "srcOr" }), {});
 });
+
+test("patterns take the place of colors", () => {
+  // PAT-3: a button's, a graphic's fill and line, and a card's.
+  const tile = { src: "data:,x", width: "8", height: "4" };
+  const css = 'url("data:,x") 0 0 / 8px 4px repeat border-box';
+  const colors = { forecolor: "#000000", backcolor: "#FFFFFF", hilitecolor: "#0000FF", bordercolor: "#000000" };
+  const props = { rect: "0,0,40,40", visible: "true", enabled: "true" };
+  const drawn = describeView({
+    stack: { props: { rect: "0,0,100,100" } },
+    card: { ref: "c", colors, props: {}, patterns: { backpattern: tile } },
+    parts: {
+      1: { ref: "b", kind: "button", colors, patterns: { backpattern: tile }, props },
+      2: { ref: "t", kind: "button", colors, patterns: { backpattern: tile }, props: { ...props, style: "transparent" } },
+      3: { ref: "g", kind: "graphic", colors, patterns: { backpattern: tile, forepattern: tile }, props: { ...props, style: "rectangle" } },
+      4: { ref: "h", kind: "graphic", colors, patterns: { backpattern: tile }, props: { ...props, style: "rectangle", backpattern: "1001" } },
+    },
+  });
+  assert.equal(drawn.card.pattern, tile);
+  const [button, clear, lined, filled] = drawn.parts;
+  assert.equal(button.style.background, css);
+  // One that only inherits it is still see-through.
+  assert.equal(clear.style.background, "transparent");
+  assert.deepEqual(lined.shape.tiles, { fill: null, stroke: tile });
+  assert.equal(filled.style.background, css);
+});
