@@ -575,13 +575,21 @@ impl Interpreter {
         (!covered.is_empty()).then_some(covered)
     }
 
-    /// The brush, eraser, or spray in use as a cursor for the backend
-    /// (PNT-23), as MetaCard shows it.
+    /// The brush or eraser in use as a cursor for the backend (PNT-23), as
+    /// MetaCard shows it, so the person sees what a stroke covers. The
+    /// spray can, the paint bucket, and the browse tool's hand are named
+    /// instead, and the backend draws them from OXTide's icons (TL-15,
+    /// maintainer 2026-12-22); the hand only on the development page, as a
+    /// standalone keeps the arrow OpenXTalk shows.
     pub(super) fn tool_cursor(&self, card: ObjId) -> Option<Value> {
+        if self.tool == "browse tool" {
+            return Some(Value::from("browse"));
+        }
         let setting = match Tool::named(&self.tool)? {
             Tool::Brush => "brush",
             Tool::Eraser => "eraser",
-            Tool::Spray => "spray",
+            Tool::Spray => return Some(Value::from("spray")),
+            Tool::Bucket => return Some(Value::from("bucket")),
             _ => return None,
         };
         let (number, usual) = self.brush_number(setting);

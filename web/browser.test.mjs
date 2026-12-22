@@ -938,6 +938,23 @@ choose button tool
   await page.waitFor(`document.querySelectorAll(".xt-top .xt-card .xt-button").length === 2`, { what: "two buttons" });
 });
 
+test("the browse hand, the spray can, and the paint bucket are OXTide's icons as cursors", { skip }, async () => {
+  // TL-15: on the development page the browse tool shows the hand over the
+  // card, and the spray and bucket tools their icons; the brush keeps its
+  // shape (PNT-23).
+  const card = `getComputedStyle(document.querySelector(".xt-top .xt-card")).cursor`;
+  const seen = {};
+  for (const tool of ["browse", "spray", "bucket", "brush"]) {
+    const page = await pageWith(`choose ${tool} tool\nput "ready"`);
+    await waitForMessage(page, "ready");
+    await page.waitFor(`/data:image/.test(${card})`, { what: `the ${tool} tool's cursor` });
+    seen[tool] = await page.eval(card);
+  }
+  for (const tool of ["browse", "spray", "bucket"]) assert.match(seen[tool], /data:image\/svg/, tool);
+  assert.equal(new Set([seen.browse, seen.spray, seen.bucket]).size, 3);
+  assert.doesNotMatch(seen.brush, /data:image\/svg/);
+});
+
 test("the pen tool draws a path point by point, curved where a press is dragged, with the pen as cursor", { skip }, async () => {
   // PEN-1, PEN-2.
   const page = await pageWith(`

@@ -386,7 +386,7 @@ export class Screen {
     if (!this.host || this.host.engine.stopped) return;
     try {
       let { cursor, defaultCursor, toolCursor, ...full } = this.host.view();
-      for (const doc of this.#documents()) showCursor(doc, { cursor, defaultCursor, toolCursor });
+      for (const doc of this.#documents()) showCursor(doc, { cursor, defaultCursor, toolCursor }, this.developing);
       if (waiting && (full.lockScreen === true || full.lockScreen === "true")) return;
       this.menuView = full;
       this.#showSystemMenus();

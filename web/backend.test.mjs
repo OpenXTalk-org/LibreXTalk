@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { XtEngine } from "../crates/xt-wasm/js/xt.mjs";
-import { tabStops, tabColumns, describe as describeView, describeWindows, findShortcut, menuTree, parseDecorations, parseRect, cssColor, parsePoints, parsePathHandles, shapePath, runCss, resizedRect, stretchPoints, nearLine, blending, cursorCss, effectsFilter, gradientAt, gradientPixels, partOpacity } from "./backend.mjs";
+import { tabStops, tabColumns, describe as describeView, describeWindows, findShortcut, menuTree, parseDecorations, parseRect, cssColor, parsePoints, parsePathHandles, shapePath, runCss, resizedRect, stretchPoints, nearLine, blending, cursorCss, showCursor, penPath, effectsFilter, gradientAt, gradientPixels, partOpacity } from "./backend.mjs";
 import { fontStack } from "./fonts.mjs";
 
 const wasmBytes = await readFile(
@@ -1200,4 +1200,35 @@ test("a disabled control is drawn at half its strength", () => {
   assert.equal(partOpacity({ enabled: true }), 1);
   assert.equal(partOpacity({ enabled: false }), 0.5);
   assert.equal(partOpacity({ enabled: false, opacity: 0.6 }), 0.3);
+});
+
+test("the browse hand shows on the development page only, and tool icons are cursors", () => {
+  // TL-15: a stand-in document, enough for showCursor.
+  const fake = () => {
+    const classes = new Set();
+    const vars = new Map();
+    return {
+      documentElement: {
+        classList: { toggle: (n, on) => (on ? classes.add(n) : classes.delete(n)), has: (n) => classes.has(n) },
+        style: { getPropertyValue: (n) => vars.get(n) ?? "", setProperty: (n, v) => vars.set(n, v) },
+      },
+      vars,
+    };
+  };
+  const ide = fake();
+  showCursor(ide, { toolCursor: "browse" }, true);
+  assert.ok(ide.documentElement.classList.has("xt-browse-cursor"));
+  assert.match(ide.vars.get("--xt-browse-cursor"), /^url\("data:image\/svg\+xml,.*"\) \d+ \d+, pointer$/);
+  const standalone = fake();
+  showCursor(standalone, { toolCursor: "browse" }, false);
+  assert.ok(!standalone.documentElement.classList.has("xt-browse-cursor"));
+  assert.ok(!standalone.documentElement.classList.has("xt-tool-cursor"));
+  for (const name of ["spray", "bucket"]) assert.match(cursorCss(name), /^url\("data:image\/svg\+xml,.*"\) \d+ \d+, crosshair$/, name);
+});
+
+test("the pen tool's path: lines between corners, curves at smooth points", () => {
+  // PEN-1
+  assert.equal(penPath([{ p: [0, 0] }, { p: [10, 0] }]), "M0,0 L10,0");
+  assert.equal(penPath([{ p: [0, 0] }, { p: [10, 0], in: [5, -5], out: [15, 5] }, { p: [10, 10] }], true), "M0,0 C0,0 5,-5 10,0 C15,5 10,10 10,10 L0,0 Z");
+  assert.equal(penPath([{ p: [0, 0] }], false, [3, 4]), "M0,0 L3,4");
 });
