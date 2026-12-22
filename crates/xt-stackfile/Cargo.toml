@@ -8,6 +8,7 @@ license.workspace = true
 [dependencies]
 xt-core = { path = "../xt-core" }
 xt-mhc-stak = { path = "../xt-mhc-stak" }
+xt-macfile = { path = "../xt-macfile" }
 
 [dev-dependencies]
 xt-compress = { path = "../xt-compress" }
