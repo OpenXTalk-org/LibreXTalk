@@ -5064,6 +5064,47 @@ put tStyles & "/" & the left of button "A" of card 1 of stack id 1 & "," & the l
   assert.deepEqual(errors, []);
 });
 
+test("the Environment Viewer shows the open stacks as a tree, and a click on a row selects its object", { skip }, async () => {
+  // EVW-1, EVW-2, EVW-6: opened from its file as a palette; the stacks
+  // are unfolded; a click on a card's row unfolds it and goes there, and
+  // a click on a control's row selects it for editing.
+  const page = await pageWith(`
+create button "Alpha"
+set the rect of button "Alpha" to 40,20,120,44
+xtShowEnvironment
+put the mode of stack "Environment Viewer" into tMode
+put "viewer" && tMode
+`);
+  await waitForMessage(page, "viewer 4");
+  const rowWith = (text) => page.eval(`(() => { const rows = [...document.querySelectorAll('[data-name="Tree"] .xt-list-row')]; const row = rows.find((r) => r.textContent.includes(${JSON.stringify(text)})); return row ? row.dataset.line : ""; })()`);
+  await page.waitFor(`[...document.querySelectorAll('[data-name="Tree"] .xt-list-row')].some((r) => r.textContent.includes("card 1"))`, { what: "the tree" });
+  const card = await rowWith("card 1");
+  await page.click(`[data-name="Tree"] .xt-list-row[data-line="${card}"]`);
+  await page.waitFor(`[...document.querySelectorAll('[data-name="Tree"] .xt-list-row')].some((r) => r.textContent.includes('button "Alpha"'))`, { what: "the card unfolded" });
+  await new Promise((r) => setTimeout(r, 900));
+  const button = await rowWith('button "Alpha"');
+  await page.click(`[data-name="Tree"] .xt-list-row[data-line="${button}"]`);
+  await page.waitFor(`/button id \\d+ of card id \\d+/.test(document.querySelector('[data-name="Details"]')?.value ?? "")`, { what: "the details" });
+  // EVW-3: the Environment tab shows the engine's side, with the message
+  // path of the object chosen.
+  if (process.env.XT_SHOT) {
+    await new Promise((r) => setTimeout(r, 600));
+    const { data } = await page.send("Page.captureScreenshot", { format: "png" });
+    writeFileSync(`${process.env.XT_SHOT}-environment.png`, Buffer.from(data, "base64"));
+  }
+  await new Promise((r) => setTimeout(r, 900));
+  await page.eval(`[...document.querySelectorAll('[data-name="View"] .xt-tab')].find((t) => t.textContent.includes("Environment")).click()`);
+  await page.waitFor(`[...document.querySelectorAll('[data-name="Tree"] .xt-list-row')].some((r) => r.textContent.includes("message path"))`, { what: "the Environment view" });
+  await page.waitFor(`[...document.querySelectorAll('[data-name="Tree"] .xt-list-row')].some((r) => r.textContent.includes("the engine"))`, { what: "the message path unfolded" });
+  const errors = (await consoleLines(page)).filter((line) => /error/i.test(line));
+  assert.deepEqual(errors, []);
+  if (process.env.XT_SHOT) {
+    await new Promise((r) => setTimeout(r, 600));
+    const { data } = await page.send("Page.captureScreenshot", { format: "png" });
+    writeFileSync(`${process.env.XT_SHOT}-environment-engine.png`, Buffer.from(data, "base64"));
+  }
+});
+
 test("a palette button's hover border redraws only that button, and one click aligns", { skip }, async () => {
   // WIN-43: a part that changed alone is drawn alone, so the other windows
   // keep their elements; WIN-42: the palette's click isn't lost to the

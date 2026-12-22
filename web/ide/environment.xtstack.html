@@ -1,0 +1,273 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="generator" content="libreXTalk">
+<meta name="xt-format" content="1">
+<title>Environment Viewer</title>
+</head>
+<body>
+<xt-stack id="7731" name="Environment Viewer" label="Environment Viewer" rect="60,60,420,446" resizable="false">
+<script type="text/x-xtalk">
+-- The Environment Viewer (EVW-1 to EVW-6): every open stack as a tree, and
+-- the engine's own side (libraries, front and back scripts, part kinds,
+-- a message path). libreXTalk's answer to MetaCard's Application Overview
+-- and the Project Browser of LiveCode and OpenXTalk, written from their
+-- published descriptions only.
+--
+-- It always opens as a palette, so it floats above the stack being
+-- edited. Holding Shift or Option (Alt) while it opens gives an ordinary
+-- editable window instead, for working on the viewer itself.
+on preOpenStack
+   if the shiftKey is "down" or the optionKey is "down" then
+      set the style of this stack to "topLevel"
+   else
+      set the style of this stack to "palette"
+   end if
+   pass preOpenStack
+end preOpenStack
+</script>
+  <xt-card id="1002" cantselect="true">
+<script type="text/x-xtalk">
+-- Its own parts are named with their stack: going to a card, or a message
+-- from a subscription, may make another stack the defaultStack.
+-- sView: "Objects" or "Environment". sIds: for each row of the Objects
+-- tree, its path, a tab, and the object's long id (EVW-2). sOpen: the
+-- folds of each view, kept while the other is shown. sObj: the object
+-- last chosen, whose message path the Environment view shows.
+local sView, sIds, sOpen, sObj, sShown
+
+-- EVW-4: told of changes by subscribing (PUB-1), never by asking on a
+-- timer: objects made, deleted, or renamed and stacks opened or closed
+-- make the tree again; a new selection is found in it.
+on openCard
+   if sView is empty then put "Objects" into sView
+   set the readOnly of arrayEditor "Tree" of stack "Environment Viewer" to true
+   subscribe me to "objects,stacks,selection" with message "envChanged"
+   envRebuild
+end openCard
+
+on closeCard
+   unsubscribe me from "objects,stacks,selection"
+end closeCard
+
+on envChanged pTopics
+   if "objects" is among the items of pTopics or "stacks" is among the items of pTopics then
+      envRebuild
+   else if "selection" is among the items of pTopics then
+      envFollowSelection
+   end if
+end envChanged
+
+-- The tree again, keeping what was unfolded and chosen.
+command envRebuild
+   local tTree, tHilite, tWithIde
+   put the hilitedElement of arrayEditor "Tree" of stack "Environment Viewer" into tHilite
+   -- The folds as they are now, when this view is the one shown.
+   if sShown is sView then put the xtTreeOpen of arrayEditor "Tree" of stack "Environment Viewer" into sOpen[sView]
+   put the hilite of button "IDE stacks" of stack "Environment Viewer" into tWithIde
+   if sView is not "Objects" then
+      put xtEnvironmentInfo(sObj) into tTree
+   else
+      xtEnvBuild tWithIde, tTree, sIds
+      if sIds is not empty then
+         delete the last char of sIds
+      end if
+   end if
+   lock screen
+   -- The Environment view's rows are all key, one long column.
+   if sView is "Objects" then set the tabStops of arrayEditor "Tree" of stack "Environment Viewer" to 210
+   else set the tabStops of arrayEditor "Tree" of stack "Environment Viewer" to 600
+   set the arrayData of arrayEditor "Tree" of stack "Environment Viewer" to tTree
+   -- The first level unfolded, the first time.
+   -- One path a line, each ending in a return, as the arrayEditor adds them.
+   if sOpen[sView] is empty and tTree is an array then put the keys of tTree & return into sOpen[sView]
+   set the xtTreeOpen of arrayEditor "Tree" of stack "Environment Viewer" to sOpen[sView]
+   if tHilite is not empty then
+      set the hilitedElement of arrayEditor "Tree" of stack "Environment Viewer" to tHilite
+   else
+      dispatch "xtTreeShow" to arrayEditor "Tree" of stack "Environment Viewer"
+   end if
+   set the disabled of group "Actions" of stack "Environment Viewer" to (sView is not "Objects")
+   put sView into sShown
+   unlock screen
+   envShowDetails
+end envRebuild
+
+-- The long id of the row at a path, and the path of an object.
+function envObjectAt pPath
+   set the itemDelimiter to tab
+   repeat for each line tLine in sIds
+      if item 1 of tLine is pPath then return item 2 of tLine
+   end repeat
+   return empty
+end envObjectAt
+
+function envPathOf pObj
+   set the itemDelimiter to tab
+   repeat for each line tLine in sIds
+      if item 2 of tLine is pObj then return item 1 of tLine
+   end repeat
+   return empty
+end envPathOf
+
+-- The chosen row's object, and the card it is on (a background's
+-- controls are shown, and gone to, on each card).
+function envCurrent
+   if sView is not "Objects" then return empty
+   return envObjectAt(the hilitedElement of arrayEditor "Tree" of stack "Environment Viewer")
+end envCurrent
+
+function envCardOfPath pPath
+   repeat with i = 1 to the number of items of pPath
+      if item i of pPath begins with "card " then return envObjectAt(item 1 to i of pPath)
+   end repeat
+   return empty
+end envCardOfPath
+
+-- EVW-5: what the chosen row is: its long id, kind, rect, whether it is
+-- shown, and how long its script is.
+command envShowDetails
+   local tObj, tText
+   put envCurrent() into tObj
+   if sView is not "Objects" then
+      put "The engine's side: libraries, front and back scripts, the kinds of part loaded, and the message path of the object last chosen." into tText
+   else if tObj is empty then
+      put "Choose an object to see it here." into tText
+   else
+      put tObj into tText
+      try
+         put return & "kind:" && xtEnvKind(tObj) after tText
+         if word 1 of tObj is not among the items of "stack,card,group,background,button,field,image,graphic,scrollbar,player" then put " (a part kind of its own)" after tText
+         put return & "rect:" && the rect of tObj after tText
+         if word 1 of tObj is not "card" then put "   visible:" && the visible of tObj after tText
+         put return & "script:" && the number of lines of the script of tObj && "lines" after tText
+      catch tError
+      end try
+   end if
+   set the text of field "Details" of stack "Environment Viewer" to tText
+end envShowDetails
+
+-- A new selection elsewhere is found in the tree (without going to it).
+command envFollowSelection
+   local tObj, tPath
+   if sView is not "Objects" then exit envFollowSelection
+   put line 1 of the selectedObject into tObj
+   if tObj is empty then exit envFollowSelection
+   put envPathOf(the long id of tObj) into tPath
+   if tPath is empty or tPath is the hilitedElement of arrayEditor "Tree" of stack "Environment Viewer" then exit envFollowSelection
+   set the hilitedElement of arrayEditor "Tree" of stack "Environment Viewer" to tPath
+   envShowDetails
+end envFollowSelection
+
+-- EVW-6: a click chooses a row: its card is gone to and a control on it
+-- is selected for editing; a stack is only shown here.
+on hiliteChanged
+   envShowDetails
+   if sView is "Objects" then envChoose
+end hiliteChanged
+
+command envChoose
+   local tObj, tCard
+   put envCurrent() into tObj
+   if tObj is empty then exit envChoose
+   put tObj into sObj
+   put envCardOfPath(the hilitedElement of arrayEditor "Tree" of stack "Environment Viewer") into tCard
+   if tCard is empty then exit envChoose
+   go to tCard
+   if word 1 of tObj is not "card" then select tObj
+end envChoose
+
+-- A double-click opens the Inspector on it (IDE-5).
+on actionDoubleClick pPath
+   if sView is not "Objects" then exit actionDoubleClick
+   envChoose
+   xtShowInspector
+end actionDoubleClick
+
+-- The arrow keys move through the rows; they don't choose, so the
+-- object selected elsewhere isn't moved by them.
+on arrowKey pDir
+   local tPaths, n
+   if pDir is not "up" and pDir is not "down" then pass arrowKey
+   put the xtTreePaths of arrayEditor "Tree" of stack "Environment Viewer" into tPaths
+   put the hilitedLine of arrayEditor "Tree" of stack "Environment Viewer" into n
+   if n is not a number then put 0 into n
+   if pDir is "up" then put max(1, n - 1) into n
+   else put min(the number of lines of tPaths, n + 1) into n
+   if n < 1 then exit arrowKey
+   set the hilitedElement of arrayEditor "Tree" of stack "Environment Viewer" to line n of tPaths
+   envShowDetails
+end arrowKey
+
+on menuPick pItem
+   if the short name of the target is not "View" then pass menuPick
+   put the xtTreeOpen of arrayEditor "Tree" of stack "Environment Viewer" into sOpen[sView]
+   put pItem into sView
+   set the hilitedElement of arrayEditor "Tree" of stack "Environment Viewer" to empty
+   envRebuild
+end menuPick
+
+on mouseUp
+   local tObj
+   put envCurrent() into tObj
+   switch the short name of the target
+      case "IDE stacks"
+      case "Refresh"
+         envRebuild
+         break
+      case "Script"
+         if tObj is not empty then xtEditScript tObj
+         break
+      case "Show/Hide"
+         if tObj is empty or word 1 of tObj is among the items of "stack,card" then
+            beep
+         else
+            set the visible of tObj to not the visible of tObj
+            envShowDetails
+         end if
+         break
+      case "Go to Card"
+         put envCardOfPath(the hilitedElement of arrayEditor "Tree" of stack "Environment Viewer") into tObj
+         if tObj is not empty then go to tObj
+         break
+      case "Inspect"
+         if tObj is not empty then
+            envChoose
+            xtShowInspector
+         end if
+         break
+      case "Delete"
+         -- A stack isn't deleted from here: close it instead.
+         if tObj is empty or word 1 of tObj is "stack" then
+            beep
+            break
+         end if
+         answer "Delete" && tObj & "?" with "Cancel" or "Delete"
+         if it is "Delete" then
+            delete tObj
+            set the hilitedElement of arrayEditor "Tree" of stack "Environment Viewer" to empty
+            envRebuild
+         end if
+         break
+      default
+         pass mouseUp
+   end switch
+end mouseUp
+</script>
+    <xt-button id="1003" name="View" xt-style="menu" menumode="tabbed" text="Objects&#10;Environment" rect="8,6,232,30"></xt-button>
+    <xt-button id="1004" name="IDE stacks" label="IDE stacks" opaque="false" rect="244,8,352,28" showborder="false" xt-style="checkbox" textalign="left" tooltip="Show the IDE's own stacks too"></xt-button>
+    <xt-field id="1005" xt-part="arrayEditor" name="Tree" dontwrap="true" listbehavior="true" locktext="true" rect="8,36,352,250" tabstops="210" textsize="11" vscrollbar="true"></xt-field>
+    <xt-field id="1006" name="Details" locktext="true" rect="8,256,352,318" textsize="11"><p>Choose an object to see it here.</p></xt-field>
+    <xt-group id="1007" name="Actions" rect="8,324,352,378">
+      <xt-button id="1008" name="Script" rect="8,324,88,348" tooltip="Edit the chosen object's script"></xt-button>
+      <xt-button id="1009" name="Show/Hide" rect="94,324,178,348" tooltip="Show or hide the chosen control"></xt-button>
+      <xt-button id="1010" name="Go to Card" rect="184,324,268,348" tooltip="Go to the chosen object's card"></xt-button>
+      <xt-button id="1011" name="Inspect" rect="274,324,352,348" tooltip="Open the Inspector on it"></xt-button>
+      <xt-button id="1012" name="Delete" rect="8,354,88,378" tooltip="Delete the chosen object (asks first)"></xt-button>
+    </xt-group>
+    <xt-button id="1013" name="Refresh" rect="272,354,352,378" tooltip="Read every open stack again"></xt-button>
+  </xt-card>
+</xt-stack>
+</body>
+</html>

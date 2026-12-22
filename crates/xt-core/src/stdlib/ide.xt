@@ -330,7 +330,7 @@ end xtIdeStack
 
 -- The stacks of the IDE's palettes in the ide folder (IDE-20).
 function xtPaletteNames
-  return "Align & Distribute Objects" & return & "TextPalette" & return & "Window Manager"
+  return "Align & Distribute Objects" & return & "TextPalette" & return & "Window Manager" & return & "Environment Viewer"
 end xtPaletteNames
 
 -- Show one of the IDE's palettes (IDE-20): "ide/<pFile>.xtstack.html",
@@ -351,6 +351,233 @@ on xtShowAbout
   modeless stack "About libreXTalk"
   xtKeepOnScreen "About libreXTalk"
 end xtShowAbout
+
+-- The Environment Viewer (EVW-1, maintainer 2026-12-22: libreXTalk's
+-- answer to MetaCard's Application Overview and the Project Browser and
+-- Application Browser of LiveCode and OpenXTalk): Tools > Environment
+-- Viewer, a palette from the ide folder showing the open stacks as a tree.
+on xtShowEnvironment
+  xtShowPalette "environment", "Environment Viewer"
+end xtShowEnvironment
+
+-- EVW-2: the open stacks as an array for the arrayEditor part (TRV-1):
+-- each main stack, its cards in order and then its substacks; on each
+-- card its controls, the background's among them, groups holding their
+-- own. A key names the object (`card 03 "Welcome"`, `04 button "OK"`):
+-- numbers have leading zeros, as the arrayEditor sorts keys as text, and
+-- a control's number is the one `control 4 of card 3` uses. A control
+-- without others in it shows its id. The IDE's own stacks are left out
+-- unless pWithIde is true.
+function xtEnvironmentTree pWithIde
+  local tTree, tIds
+  xtEnvBuild pWithIde, tTree, tIds
+  return tTree
+end xtEnvironmentTree
+
+-- EVW-2: for each row of that tree, its path of keys (joined by commas,
+-- as the arrayEditor's hilitedElement is), a tab, and the object's long
+-- id.
+function xtEnvironmentIds pWithIde
+  local tTree, tIds
+  xtEnvBuild pWithIde, tTree, tIds
+  if tIds is not empty then delete the last char of tIds
+  return tIds
+end xtEnvironmentIds
+
+command xtEnvBuild pWithIde, @rTree, @rIds
+  local tKey, tSub
+  put empty into rTree
+  put empty into rIds
+  repeat for each line tStack in the mainStacks
+    if pWithIde is not true and (xtIdeStack(tStack) or tStack is "Menubar") then next repeat
+    put "stack" && quote & xtEnvName(tStack) & quote into tKey
+    put empty into tSub
+    xtEnvStackTree the long id of stack tStack, tKey, tSub, rIds
+    put tSub into rTree[tKey]
+  end repeat
+end xtEnvBuild
+
+command xtEnvStackTree pStack, pPath, @rTree, @rIds
+  local tCount, tWidth, tCard, tKey, tSub
+  put pPath & tab & pStack & return after rIds
+  put empty into rTree
+  put the number of cards of pStack into tCount
+  put length(tCount) into tWidth
+  repeat with i = 1 to tCount
+    put the long id of card i of pStack into tCard
+    put "card" && xtEnvPad(i, tWidth) into tKey
+    if not (the short name of tCard begins with "card id") then put space & quote & xtEnvName(the short name of tCard) & quote after tKey
+    put empty into tSub
+    xtEnvCardTree tCard, pPath & comma & tKey, tSub, rIds
+    put tSub into rTree[tKey]
+  end repeat
+  repeat for each line tStack in the substacks of pStack
+    put "substack" && quote & xtEnvName(tStack) & quote into tKey
+    put empty into tSub
+    xtEnvStackTree the long id of stack tStack, pPath & comma & tKey, tSub, rIds
+    put tSub into rTree[tKey]
+  end repeat
+end xtEnvStackTree
+
+-- A card's own controls and its backgrounds (whose owner is the stack),
+-- not the ones inside groups: those go under their group.
+command xtEnvCardTree pCard, pPath, @rTree, @rIds
+  local tCount, tWidth, tCtl, tOwner
+  put pPath & tab & pCard & return after rIds
+  put empty into rTree
+  put the number of controls of pCard into tCount
+  put length(tCount) into tWidth
+  repeat with i = 1 to tCount
+    put the long id of control i of pCard into tCtl
+    put word 1 of the owner of tCtl into tOwner
+    if tOwner is not "card" and tOwner is not "stack" then next repeat
+    xtEnvControl tCtl, i, tWidth, pPath, rTree, rIds
+  end repeat
+  if rTree is not an array then put "id" && the short id of pCard & ", no controls" into rTree
+end xtEnvCardTree
+
+command xtEnvGroupTree pGroup, pPath, @rTree, @rIds
+  local tCount, tWidth, tCtl, tOwner, tId
+  put empty into rTree
+  put the short id of pGroup into tId
+  put the number of controls of pGroup into tCount
+  put length(tCount) into tWidth
+  repeat with i = 1 to tCount
+    put the long id of control i of pGroup into tCtl
+    put the owner of tCtl into tOwner
+    if word 1 of tOwner is not "group" or word 3 of tOwner is not tId then next repeat
+    xtEnvControl tCtl, i, tWidth, pPath, rTree, rIds
+  end repeat
+end xtEnvGroupTree
+
+command xtEnvControl pCtl, pNumber, pWidth, pPath, @rTree, @rIds
+  local tKey, tSub
+  put xtEnvPad(pNumber, pWidth) && xtEnvKind(pCtl) into tKey
+  if the short name of pCtl begins with word 1 of pCtl && "id" then
+    put " (no name)" after tKey
+  else
+    put space & quote & xtEnvName(the short name of pCtl) & quote after tKey
+  end if
+  put pPath & comma & tKey & tab & pCtl & return after rIds
+  put empty into tSub
+  if word 1 of pCtl is "group" then xtEnvGroupTree pCtl, pPath & comma & tKey, tSub, rIds
+  if tSub is an array then
+    put tSub into rTree[tKey]
+  else
+    put "id" && the short id of pCtl into rTree[tKey]
+  end if
+end xtEnvControl
+
+-- A group that is a background says so (OBJ-33).
+function xtEnvKind pObj
+  if word 1 of pObj is "group" and the backgroundBehavior of pObj then return "background"
+  return word 1 of pObj
+end xtEnvKind
+
+-- No commas in a key: the arrayEditor joins keys with them into a path.
+function xtEnvName pName
+  replace comma with "‚" in pName
+  replace return with space in pName
+  return pName
+end xtEnvName
+
+function xtEnvPad pNumber, pWidth
+  repeat while length(pNumber) < pWidth
+    put "0" before pNumber
+  end repeat
+  return pNumber
+end xtEnvPad
+
+-- EVW-3: the engine's side of things, as an array for the same tree:
+-- libraries (the stacksInUse), front and back scripts, the kinds of part
+-- loaded (the loadedExtensions), and the message path of pObj, if given.
+function xtEnvironmentInfo pObj
+  local tInfo
+  put xtEnvLines(the stacksInUse) into tInfo["1 libraries (stacksInUse)"]
+  put xtEnvLines(the frontScripts) into tInfo["2 frontScripts"]
+  put xtEnvLines(the backScripts) into tInfo["3 backScripts"]
+  put xtEnvLines(the loadedExtensions) into tInfo["4 part kinds (loadedExtensions)"]
+  if pObj is not empty then put xtEnvLines(xtMessagePathOf(pObj)) into tInfo["5 message path"]
+  return tInfo
+end xtEnvironmentInfo
+
+-- Lines as an array whose keys are the lines, numbered (with leading
+-- zeros, so they sort) and without commas; the values are empty, so a
+-- row is all one column. "(none)" for no lines.
+function xtEnvLines pText
+  local tArray, n, tWidth
+  if pText is empty then
+    put empty into tArray["(none)"]
+    return tArray
+  end if
+  put 0 into n
+  put length(the number of lines of pText) into tWidth
+  repeat for each line tLine in pText
+    add 1 to n
+    put empty into tArray[xtEnvPad(n, tWidth) && xtEnvName(tLine)]
+  end repeat
+  return tArray
+end xtEnvLines
+
+-- EVW-3: the objects a message sent to pObj passes, in order, as
+-- libreXTalk sends it (5.5, OBJ-33): the front scripts; the object; the
+-- groups it is in; its card, when it is on one (a control of a
+-- background, the current card of its stack); the card's backgrounds;
+-- its stack, and the main stack of a substack; the libraries; the back
+-- scripts; then the standard library and the engine.
+function xtMessagePathOf pObj
+  local tPath, tObj, tOwner, tCard, tStack, tWord
+  if pObj is empty then return empty
+  put the long id of pObj into tObj
+  repeat for each line tLine in the frontScripts
+    put tLine & return after tPath
+  end repeat
+  put tObj & return after tPath
+  put word 1 of tObj into tWord
+  if tWord is not "stack" then
+    -- Up through the groups (a background's owner is its stack).
+    put tObj into tOwner
+    repeat while word 1 of tOwner is not "card" and word 1 of tOwner is not "stack"
+      put the long id of the owner of tOwner into tOwner
+      if word 1 of tOwner is "group" then put tOwner & return after tPath
+    end repeat
+    if tWord is "card" then put tObj into tCard
+    else if " of card id " is in tObj then put "card id" && word 1 of char offset(" of card id ", tObj) + 12 to -1 of tObj && "of" && xtEnvStackOf(tObj) into tCard
+    if tCard is not empty then
+      put the long id of tCard into tCard
+      if tCard is not among the lines of tPath then put tCard & return after tPath
+      repeat with i = 1 to the number of backgrounds of tCard
+        put the long id of background i of tCard into tOwner
+        if tOwner is not among the lines of tPath then put tOwner & return after tPath
+      end repeat
+    end if
+  end if
+  put xtEnvStackOf(tObj) into tStack
+  put the long id of tStack into tStack
+  if tStack is not among the lines of tPath then put tStack & return after tPath
+  if the mainStack of tStack is not the short name of tStack then put the long id of stack (the mainStack of tStack) & return after tPath
+  repeat for each line tLine in the stacksInUse
+    put "stack" && quote & tLine & quote & return after tPath
+  end repeat
+  repeat for each line tLine in the backScripts
+    put tLine & return after tPath
+  end repeat
+  put "the standard library" & return & "the engine" after tPath
+  return tPath
+end xtMessagePathOf
+
+-- The stack part of a long id: from its last " of stack ".
+function xtEnvStackOf pObj
+  local tAt, tFrom
+  if word 1 of pObj is "stack" then return pObj
+  put 0 into tFrom
+  repeat
+    put offset(" of stack ", pObj, tFrom) into tAt
+    if tAt is 0 then exit repeat
+    add tAt to tFrom
+  end repeat
+  return char tFrom + 4 to -1 of pObj
+end xtEnvStackOf
 
 -- The windows a person can see or bring back, front to back: open stacks
 -- that aren't hidden (a minimized one counts).
