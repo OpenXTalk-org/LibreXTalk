@@ -4074,3 +4074,75 @@ put the textAlign of the templateField
         ]
     );
 }
+
+#[test]
+fn the_environment_viewer_tree_lists_stacks_cards_and_controls_with_their_ids() {
+    // EVW-2: each main stack, its cards in order and its substacks; on a
+    // card its own controls and backgrounds, a group holding its own;
+    // keys sort as text (numbers with leading zeros) and have no commas,
+    // which the arrayEditor joins paths with; each row's long id.
+    let out = run(r#"
+create stack "Env A"
+create button "One"
+create button "In"
+create button "In2"
+select button "In" and button "In2"
+group
+set the name of the last group to "G, with comma"
+create card "Second"
+create stack "Env B"
+set the mainStack of stack "Env B" to "Env A"
+put xtEnvironmentTree(false) into tTree
+put the keys of tTree["stack" && quote & "Env A" & quote] into tKeys
+sort lines of tKeys
+replace return with "|" in tKeys
+put tKeys
+put the keys of tTree["stack" && quote & "Env A" & quote]["card 1"] into tKeys
+sort lines of tKeys
+replace return with "|" in tKeys
+put tKeys
+put tTree["stack" && quote & "Env A" & quote]["card 1"]["2 group" && quote & "G‚ with comma" & quote]["1 button" && quote & "In" & quote]
+put tTree["stack" && quote & "Env A" & quote]["card 2" && quote & "Second" & quote]
+set the itemDelimiter to tab
+repeat for each line tLine in xtEnvironmentIds(false)
+  if item 1 of tLine is "stack" && quote & "Env A" & quote & ",card 1,2 group" && quote & "G‚ with comma" & quote & ",2 button" && quote & "In2" & quote then put item 2 of tLine
+end repeat
+"#);
+    assert_eq!(out[0], "card 1|card 2 \"Second\"|substack \"Env B\"");
+    assert_eq!(out[1], "1 button \"One\"|2 group \"G‚ with comma\"");
+    assert_eq!(out[2], "id 4");
+    assert_eq!(out[3], "id 7, no controls");
+    assert_eq!(
+        out[4],
+        "button id 5 of group id 6 of card id 2 of stack \"Env A\""
+    );
+}
+
+#[test]
+fn the_environment_viewer_shows_the_engine_side_and_a_message_path() {
+    // EVW-3: libraries, front and back scripts, the part kinds loaded, and
+    // the message path of an object, from the object to the engine.
+    let out = run(r#"
+create stack "Lib"
+create stack "Env A"
+create button "In"
+create button "In2"
+select button "In" and button "In2"
+group
+start using stack "Lib"
+put xtEnvironmentInfo(the long id of button "In" of card 1 of stack "Env A") into tInfo
+put the keys of tInfo["1 libraries (stacksInUse)"]
+put the keys of tInfo["2 frontScripts"]
+put "com.livecode.widget.treeview" is among the lines of the loadedExtensions
+put the number of lines of xtMessagePathOf(the long id of button "In" of card 1 of stack "Env A")
+put xtMessagePathOf(the long id of button "In" of card 1 of stack "Env A")
+"#);
+    assert_eq!(out[0], "1 Lib");
+    assert_eq!(out[1], "(none)");
+    assert_eq!(out[2], "true");
+    assert_eq!(out[3], "7");
+    assert_eq!(
+        out[4],
+        "button id 3 of group id 5 of card id 2 of stack \"Env A\"\ngroup id 5 of card id 2 of stack \"Env A\"\ncard id 2 of stack \"Env A\"\nstack \"Env A\"\nstack \"Lib\"\nthe standard library\nthe engine"
+    );
+}

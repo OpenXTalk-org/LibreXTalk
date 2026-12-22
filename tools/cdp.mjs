@@ -196,11 +196,15 @@ class Page {
     }
   }
 
-  /** The center of the first element matching `selector`. */
+  /**
+   * The center of the first element matching `selector`: of its first
+   * line box, so a link wrapped onto two lines is pressed on its words, not
+   * between the lines (a block element has one box, its whole).
+   */
   async center(selector) {
     const box = await this.waitFor(
       `(() => { const el = document.querySelector(${JSON.stringify(selector)});
-        if (!el) return null; const r = el.getBoundingClientRect();
+        if (!el) return null; const r = [...el.getClientRects()].find((b) => b.width && b.height) ?? el.getBoundingClientRect();
         return r.width && r.height ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null; })()`,
       { what: `a visible ${selector}` },
     );
@@ -212,7 +216,7 @@ class Page {
     return this.waitFor(
       `(() => { const el = [...document.querySelectorAll(${JSON.stringify(selector)})]
           .find((e) => e.textContent.trim() === ${JSON.stringify(text)});
-        if (!el) return null; const r = el.getBoundingClientRect();
+        if (!el) return null; const r = [...el.getClientRects()].find((b) => b.width && b.height) ?? el.getBoundingClientRect();
         return r.width && r.height ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null; })()`,
       { what: `${selector} with text "${text}"` },
     );
