@@ -16,6 +16,10 @@ It has no dependencies and touches no files, so it runs in the web page too.
 - MAF-7: a resource fork's resources by type, id, name, and data (`xt_macfile::resource`).
 - MAF-8: opening a wrapped file opens its first HyperCard stack (type `STAK`, or a data fork that reads as one), named for its Mac file; `the result` names the other stacks and files.
 - MAF-9: the stack's resources are listed in `the result` until they are imported (mhc-import step 4: icons, sounds, palettes).
+- MAF-10: a DiskCopy 4.2 image (`.image`, `.img`, `.dc42`): its 84-byte header (private word 0x0100) is checked before a bare volume's signature; its tags are ignored.
+- MAF-11: a disk with an Apple partition map (hard disks, CD-ROMs): each `Apple_HFS` partition is read, its blocks counted in 512 bytes.
+- MAF-12: an HFS volume: every file in the catalog's leaf chain, with its path from the volume's name (`Disk:Stacks:Home`), type, creator, and both forks, extents past the third from the extents overflow file.
+- MAF-13: MFS (the first Mac file system, on 400 KB disks) and HFS+ volumes are named in a note as not read yet.
 
 ## Sources
 
@@ -25,5 +29,5 @@ Never The Unarchiver (XADMaster, LGPL), hfsutils (GPL), or other copyleft reader
 ## Steps
 
 1. Built (MAF-1 to MAF-9): MacBinary, BinHex, AppleSingle and AppleDouble, resource forks, opening the stack inside.
-2. Disk images: DiskCopy 4.2 and raw HFS volumes (the catalog B-tree, extents), every file with its path.
+2. Built (MAF-10 to MAF-13): DiskCopy 4.2, partition maps, and HFS volumes, every file with its path. Later: MFS, HFS+, and opening a stack other than the first by its path on the disk.
 3. StuffIt 1.5 archives (`SIT!`), methods 0 (none), 1 (RLE90), 2 (LZC), 3 (Huffman), and 13 (LZ+Huffman) as CiderPress II documents and decodes them; 15 (Arsenic) and StuffIt 5 are noted as not supported.

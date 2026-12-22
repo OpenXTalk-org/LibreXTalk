@@ -18,6 +18,7 @@
 
 mod applesingle;
 mod binhex;
+mod disk;
 mod macbinary;
 pub mod resource;
 
@@ -76,6 +77,14 @@ fn unwrap_one(bytes: &[u8]) -> Option<(&'static str, Result<Vec<MacFile>, String
     }
     if binhex::is_binhex(bytes) {
         return Some(("BinHex", binhex::read(bytes).map(|f| vec![f])));
+    }
+    // MAF-10: a DiskCopy image's header is checked before a bare volume's
+    // signature, which it would hide.
+    if disk::is_diskcopy(bytes) {
+        return Some(("DiskCopy", disk::read_diskcopy(bytes)));
+    }
+    if disk::is_volume(bytes) {
+        return Some(("disk image", disk::read_volume(bytes)));
     }
     if macbinary::is_macbinary(bytes) {
         return Some(("MacBinary", macbinary::read(bytes).map(|f| vec![f])));
