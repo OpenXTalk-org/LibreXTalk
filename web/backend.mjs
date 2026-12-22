@@ -5423,6 +5423,15 @@ function buildMenuList(doc, nodes, onPick) {
   return list;
 }
 
+/**
+ * How strongly a part is drawn: its blendLevel (PRT-19), and half that when
+ * it is disabled (DIS-1, maintainer, 2026-12-22), whatever its kind. A
+ * group's controls are inside its element, so they are dimmed with it.
+ */
+export function partOpacity(d) {
+  return (d.opacity ?? 1) * (d.enabled === false ? 0.5 : 1);
+}
+
 function build(doc, d, events) {
   const el = doc.createElement(d.tag);
   el.className = `xt-part xt-${d.kind}`;
@@ -5440,8 +5449,8 @@ function build(doc, d, events) {
   for (const [name, value] of Object.entries(d.vars ?? {})) el.style.setProperty(name, value);
   if (d.framed) el.classList.add("xt-framed");
   if (d.effects) addEffects(doc, el, d.ref, d.effects);
-  // PRT-19
-  if (d.opacity !== undefined) el.style.opacity = String(d.opacity);
+  const opacity = partOpacity(d);
+  if (opacity !== 1) el.style.opacity = String(opacity);
   if (d.recolor) el.style.filter = [el.style.filter, d.recolor].filter(Boolean).join(" ");
   if (d.mix) {
     el.style.mixBlendMode = d.mix;

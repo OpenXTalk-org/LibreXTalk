@@ -105,7 +105,6 @@ destroywindow
 detailed
 dialogdata
 directory
-disabled
 documentfilename
 documents
 dontrefresh

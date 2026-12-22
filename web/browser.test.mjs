@@ -4527,6 +4527,50 @@ put ready
   assert.equal(await page.eval("window.redraws"), 1);
 });
 
+test("a disabled control of any kind is drawn at half its strength", { skip }, async () => {
+  // DIS-1 (maintainer, 2026-12-22).
+  const page = await pageWith(`
+repeat for each item tKind in "button,field,scrollbar,graphic,image,group"
+  do "create" && tKind && quote & "On" && tKind & quote
+  do "create" && tKind && quote & "Off" && tKind & quote
+  do "set the disabled of" && tKind && quote & "Off" && tKind & quote && "to true"
+end repeat
+put "drawn"
+`);
+  await waitForMessage(page, "drawn");
+  const opacity = (name) => page.eval(`getComputedStyle(document.querySelector('.xt-part[data-name="${name}"]')).opacity`);
+  for (const kind of ["button", "field", "scrollbar", "graphic", "image", "group"]) {
+    assert.equal(await opacity(`On ${kind}`), "1", kind);
+    assert.equal(await opacity(`Off ${kind}`), "0.5", kind);
+  }
+});
+
+test("the IDE's palettes in the ide folder open, and Align & Distribute lines objects up", { skip }, async () => {
+  // IDE-20: each opens from its file as a palette, with no errors; the
+  // Align & Distribute palette works on the selected objects.
+  const page = await pageWith(`
+create button "A"
+set the rect of button "A" to 40,20,120,44
+create button "B"
+set the rect of button "B" to 70,60,150,84
+xtShowPalette "align", "Align & Distribute Objects"
+xtShowPalette "text", "TextPalette"
+xtShowPalette "windows", "Window Manager"
+put the mode of stack "Align & Distribute Objects", the mode of stack "TextPalette", the mode of stack "Window Manager" into tStyles
+select button "A" of card 1 of stack id 1 and button "B" of card 1 of stack id 1
+dispatch "paletteDo" to card 1 of stack "Align & Distribute Objects" with "left"
+put tStyles & "/" & the left of button "A" of card 1 of stack id 1 & "," & the left of button "B" of card 1 of stack id 1
+`);
+  await waitForMessage(page, "4,4,4/40,40");
+  if (process.env.XT_SHOT) {
+    await new Promise((r) => setTimeout(r, 800));
+    const { data } = await page.send("Page.captureScreenshot", { format: "png" });
+    writeFileSync(`${process.env.XT_SHOT}-ide-palettes.png`, Buffer.from(data, "base64"));
+  }
+  const errors = (await consoleLines(page)).filter((line) => /error/i.test(line));
+  assert.deepEqual(errors, []);
+});
+
 test("the Color Swatches palette's Gradients tab fills graphics by a click and by a drag", { skip }, async () => {
   // SWL-5, GSW-1: with nothing selected, a tile click gives its gradient
   // to the Tools palette's FILL, and Option-click there resets it to none
