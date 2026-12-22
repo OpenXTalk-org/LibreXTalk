@@ -3,8 +3,8 @@ name: player
 type: object
 layer: standard library, backend
 status: partial
-synonyms: players, start, stop, playStarted, playStopped, playPaused, timeScale, startTime, endTime, playSelection, showSelection, loadedTime, currentTimeChanged, selectionChanged
-rules: PRT-11, PLY-1, PLY-2, PLY-4, PLY-5
+synonyms: players, start, stop, playStarted, playStopped, playPaused, timeScale, startTime, endTime, playSelection, showSelection, loadedTime, mediaTypes, trackCount, currentTimeChanged, selectionChanged
+rules: PRT-11, PLY-1, PLY-2, PLY-4, PLY-5, PLY-7
 compat: LiveCode, OpenXTalk (checked against OXT-Beyond's dictionary, 2026-12-22)
 platforms: all
 ---
@@ -34,7 +34,9 @@ The controller (PLY-5) is the same in every browser, as QuickTime's: sound (a cl
 
 In a web page a player is a video element (PLY-2: native builds will use the system's media framework) (it plays sound files too); the page keeps it between redraws, so it goes on playing. A picked file plays from memory. Browsers start playing only after the person has used the page, so start a player from a click; if the browser refuses, `paused` goes back to true. Programs without a screen keep the properties and play nothing.
 
-Not yet: native backends, `mediaTypes`, and `trackCount`.
+`mediaTypes` says what the media holds, `video` and `audio` by commas, and `trackCount` how many kinds (PLY-7), as far as the browser tells: Chrome tells of sound in a video only once some has played.
+
+Not yet: native backends.
 
 ## Examples
 

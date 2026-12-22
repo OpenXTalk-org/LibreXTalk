@@ -24,7 +24,7 @@ Add or update a row whenever a word is checked against a dialect, added, or foun
 | `timeScale`, `startTime`, `endTime`, `playSelection`, `showSelection` | MetaCard / LiveCode 1.0 (player) | A player's time units, its selection, and whether only the selection plays or shows | built | PLY-4, PLY-5 |
 | `loadedTime` | LiveCode 6.7 (player) | How far a player can play yet | built | PLY-4 |
 | `prepare videoClip` | MetaCard / LiveCode 1.0 | Loads a movie before it plays | built (finds it; media streams) | PLY-6 |
-| `mediaTypes`, `trackCount` | LiveCode 1.0 (player) | What kinds of media a movie has, and how many tracks | planned | PLY-3 |
+| `mediaTypes`, `trackCount` | LiveCode 1.0 (player) | What kinds of media a movie has, and how many tracks | built (as far as the browser tells) | PLY-7 |
 | `clickH`, `clickV`, `clickLoc` | HC 1.0; HC 2.2, HC 2.4 | Where the last click was | built | EVT-2 |
 | `clickChunk`, `clickLine`, `clickText` | HC 2.x; LC, OXT | Where in a field's text the last click was | built | EVT-5 |
 | `clickField` | LC, OXT; not in HC 2.2 to 2.4 | The field last clicked | built | EVT-5 |

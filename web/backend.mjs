@@ -7025,6 +7025,7 @@ function makeEmbed(doc, ref, kind, events) {
     // The length, once known (PLY-1), in timeScale units (PLY-4).
     video.addEventListener("loadedmetadata", () => {
       if (Number.isFinite(video.duration)) events.set(ref, "duration", String(units(video.duration)));
+      reportMedia(item, video, events);
       item.bar.show();
     });
     // How far it can play (loadedTime, PLY-4).
@@ -7050,6 +7051,8 @@ function makeEmbed(doc, ref, kind, events) {
         ended();
         return;
       }
+      // Chrome tells of sound only once some has played.
+      if (!item.media?.includes("audio")) reportMedia(item, video, events);
       if (now < last) return; // a seek backwards: nothing passed
       for (const [time, message] of item.callbacks ?? []) {
         const at = time / item.scale;
@@ -7149,6 +7152,25 @@ function reportTime(item, video, events) {
   const t = Math.round(video.currentTime * item.scale);
   item.state.time = t; // so the redraw doesn't seek to it again
   events.set(item.ref, "currentTime", String(t));
+}
+
+/**
+ * PLY-7: the kinds of media the player has (mediaTypes, "video" and
+ * "audio", by commas) and how many (trackCount), as far as the browser
+ * says: Safari and Firefox list audio tracks; Chrome counts the sound it
+ * has decoded, so it tells of sound once some has played. A file with no
+ * picture is sound.
+ */
+function reportMedia(item, video, events) {
+  const kinds = [];
+  if (video.videoWidth > 0) kinds.push("video");
+  const sound = (video.audioTracks?.length ?? 0) > 0 || video.mozHasAudio || (video.webkitAudioDecodedByteCount ?? 0) > 0 || (kinds.length === 0 && video.readyState > 0);
+  if (sound) kinds.push("audio");
+  const text = kinds.join(",");
+  if (text === item.media) return;
+  item.media = text;
+  events.set(item.ref, "mediaTypes", text);
+  events.set(item.ref, "trackCount", String(kinds.length));
 }
 
 /** The player's selection in seconds: from its startTime to its endTime;

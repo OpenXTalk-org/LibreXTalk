@@ -2057,6 +2057,7 @@ on halfway
 end halfway
 on playStopped
   put "stopped at " & the currentTime of player "Tick"
+  put "media" && the mediaTypes of player "Tick" && the trackCount of player "Tick"
 end playStopped
 create button "Go"
 set the rect of button "Go" to "10,150,110,174"
@@ -2074,6 +2075,8 @@ put "ready"`);
   await waitForMessage(page, "stopped at 1000", 20000);
   const duration = await page.eval(`document.querySelector("video.xt-player-media").duration`);
   assert.equal(Math.round(duration), 1);
+  // PLY-7: a sound file is sound, one kind of media.
+  await waitForMessage(page, "media audio 1");
 });
 
 test("a player's controller plays, scrubs, and selects with Shift, in timeScale units", { skip }, async () => {
