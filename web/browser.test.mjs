@@ -5190,6 +5190,10 @@ test("the Tour shows an array in an Array Editor, and draws a path with the pen"
   const page = await browser.open(pathToFileURL(file).href);
   await page.waitFor(`document.querySelector(".xt-top .xt-title")?.textContent === "Tour"`, { what: "the Tour to open", timeout: 10000 });
   const settle = () => new Promise((r) => setTimeout(r, 800));
+  // The Welcome card drawn and its script ready before the link is clicked:
+  // a slow machine may still be opening the stack.
+  await page.waitFor(`!!document.querySelector('.xt-top [data-link="Lists and dictionaries"]')`, { what: "the Welcome card's links" });
+  await settle();
   await page.click(`.xt-top [data-link="Lists and dictionaries"]`);
   await page.waitFor(`!!document.querySelector('[data-name="Array Editor"]')`, { what: "the Lists card" });
   await settle();
