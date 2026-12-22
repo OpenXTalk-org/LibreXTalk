@@ -9030,6 +9030,30 @@ impl Interpreter {
         toggle: bool,
     ) -> Result<bool, XtError> {
         let field = self.world.lookup_ref(reference)?;
+        let chose = self.choose_list_lines(field, line, extend, toggle)?;
+        if chose {
+            self.send_event(reference, "selectionChanged")?;
+        }
+        Ok(chose || self.is_list_field(field))
+    }
+
+    /// Whether a field takes clicks as a list (LFD-4).
+    fn is_list_field(&self, field: ObjId) -> bool {
+        let on = |p: &str| self.world.get_prop(field, p).is_ok_and(|v| v == "true");
+        on("listbehavior") && on("autohilite") && on("locktext")
+    }
+
+    /// LFD-4: the lines a click on `line` of a list field chooses, as
+    /// LiveCode chooses them. Returns whether lines were chosen, so the
+    /// caller sends `selectionChanged`: false for a field that isn't a
+    /// list, or a click below its lines.
+    fn choose_list_lines(
+        &mut self,
+        field: ObjId,
+        line: usize,
+        extend: bool,
+        toggle: bool,
+    ) -> Result<bool, XtError> {
         let on = |p: &str| self.world.get_prop(field, p).is_ok_and(|v| v == "true");
         // Only a locked field is a list, as LiveCode's dictionary says;
         // an unlocked one is edited as text.
@@ -9043,7 +9067,7 @@ impl Interpreter {
             .split('\n')
             .count();
         if line == 0 || line > count {
-            return Ok(true);
+            return Ok(false);
         }
         let mut lines = crate::objects::hilited_lines(&self.world.get_prop(field, "hilitedline")?)?;
         if toggle && on("noncontiguoushilites") || on("togglehilites") && !extend {
@@ -9062,7 +9086,6 @@ impl Interpreter {
         self.world.set_prop(field, "hilitedline", &text.join(","))?;
         self.list_focus = Some(field);
         self.selection = None;
-        self.send_event(reference, "selectionChanged")?;
         Ok(true)
     }
 
@@ -10010,8 +10033,23 @@ impl Interpreter {
         }
         let target = self.part_at(card, at, true).unwrap_or(card);
         let kind = self.world.get(target).map(|o| o.kind);
-        if kind == Some(ObjKind::Field) && self.world.get_prop(target, "locktext")? != "true" {
-            return Ok(());
+        // EVT-23: the click functions name the place in a field's text, as
+        // the page reports it for a person's click.
+        let mut chose_lines = false;
+        if kind == Some(ObjKind::Field) {
+            if let Some(index) = self.field_char_at(target, at) {
+                self.click_char = Some((target, index));
+            }
+            if self.world.get_prop(target, "locktext")? != "true" {
+                return Ok(());
+            }
+            // A list field chooses the line clicked, as on the page (LFD-4).
+            let line = self.field_line_at(target, at);
+            let shift = keys.iter().any(|k| k == "shiftkey");
+            let toggle = keys
+                .iter()
+                .any(|k| k != "shiftkey" && k != "optionkey" && k != "altkey");
+            chose_lines = self.choose_list_lines(target, line, shift, toggle)?;
         }
         if kind == Some(ObjKind::Button) && self.world.get_prop(target, "autohilite")? != "false" {
             let style = self.world.get_prop(target, "style")?.to_lowercase();
@@ -10024,7 +10062,81 @@ impl Interpreter {
             }
         }
         self.hold_keys(keys);
+        if chose_lines {
+            return self.send_in_order(target, &["mouseDown", "selectionChanged", "mouseUp"]);
+        }
         self.send_in_order(target, &["mouseDown", "mouseUp"])
+    }
+
+    /// EVT-23: the field's text laid out as the engine estimates it
+    /// elsewhere (`the formattedHeight`, MSR-2): lines of `textHeight`,
+    /// characters half the `textSize` wide, inside its margins, scrolled by
+    /// its `vScroll`, long lines wrapped unless `dontWrap`. Each laid-out
+    /// row is its line number (from 1) and the index of its first
+    /// character in the whole text, with its length.
+    fn field_rows(&self, field: ObjId) -> Vec<(usize, usize, usize)> {
+        let prop = |name: &str| self.world.get_prop(field, name).unwrap_or_default();
+        let number = |name: &str| prop(name).trim().parse::<f64>().ok();
+        let size = number("textsize").filter(|s| *s > 0.0).unwrap_or(12.0);
+        let margins = number("margins").unwrap_or(4.0);
+        let room = if prop("dontwrap") == "true" {
+            usize::MAX
+        } else {
+            let width = number("width").unwrap_or(0.0) - 2.0 * margins;
+            ((width / (size / 2.0)).floor() as usize).max(1)
+        };
+        let mut rows = Vec::new();
+        let mut start = 0;
+        for (n, line) in prop("text").split('\n').enumerate() {
+            let length = line.chars().count();
+            let mut at = 0;
+            loop {
+                let part = (length - at).min(room);
+                rows.push((n + 1, start + at, part));
+                at += part;
+                if at >= length {
+                    break;
+                }
+            }
+            start += length + 1;
+        }
+        rows
+    }
+
+    /// EVT-23: the laid-out row under a point on the card, if it is over
+    /// one, and how far along it the point is, in characters (rounded to
+    /// the nearest place between two).
+    fn field_row_at(&self, field: ObjId, at: (i64, i64)) -> Option<((usize, usize, usize), usize)> {
+        let prop = |name: &str| self.world.get_prop(field, name).unwrap_or_default();
+        let number = |name: &str| prop(name).trim().parse::<f64>().ok();
+        let [l, t, _, _] = rect_numbers(&prop("rect"))?;
+        let size = number("textsize").filter(|s| *s > 0.0).unwrap_or(12.0);
+        let height = number("textheight")
+            .filter(|h| *h > 0.0)
+            .unwrap_or(size * 4.0 / 3.0);
+        let margins = number("margins").unwrap_or(4.0);
+        let down = at.1 as f64 - t as f64 - margins + number("vscroll").unwrap_or(0.0);
+        let across = at.0 as f64 - l as f64 - margins;
+        if down < 0.0 {
+            return None;
+        }
+        let rows = self.field_rows(field);
+        let row = *rows.get((down / height).floor() as usize)?;
+        let along = ((across.max(0.0) / (size / 2.0)).round() as usize).min(row.2);
+        Some((row, along))
+    }
+
+    /// EVT-23: the character a click at this point lands before (from 0),
+    /// or none below the text.
+    fn field_char_at(&self, field: ObjId, at: (i64, i64)) -> Option<usize> {
+        self.field_row_at(field, at)
+            .map(|((_, start, _), along)| start + along)
+    }
+
+    /// EVT-23: the line under a point (from 1), or 0 below the last.
+    fn field_line_at(&self, field: ObjId, at: (i64, i64)) -> usize {
+        self.field_row_at(field, at)
+            .map_or(0, |((line, _, _), _)| line)
     }
 
     /// `drag from a to b` (EVT-8): with the browse tool, the part at the
