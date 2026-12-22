@@ -925,3 +925,15 @@ put the name of widget \"W\"";
         ]
     );
 }
+
+#[test]
+fn prepare_video_clip_finds_the_clip_and_says_when_it_is_missing() {
+    // PLY-6: written as play takes it (looping, at a place); media streams
+    // as it plays, so a clip or file that is there leaves the result empty.
+    let src = "create videoClip \"Intro\"
+prepare videoClip \"Intro\" looping at 100,100
+put \"[\" & the result & \"]\"
+prepare videoClip \"nothere.mov\"
+put the result";
+    assert_eq!(run(src), vec!["[]", "invalid URL: nothere.mov"]);
+}
