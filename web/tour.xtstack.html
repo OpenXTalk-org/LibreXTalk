@@ -169,8 +169,23 @@ on mouseUp
     case "Play"
       answer file "Choose a sound or video to play"
       if it is empty then exit mouseUp
+      if there is a webVideo "Site video" then hide webVideo "Site video"
+      show player "Media"
       set the filename of player "Media" to it
       start player "Media"
+      break
+    case "Video site"
+      -- PLY-9: a webVideo is a player for a video site's page, shown in
+      -- the site's own player; it needs the network.
+      ask "A YouTube, Vimeo, or Dailymotion page:" with "https://vimeo.com/76979871"
+      if it is empty then exit mouseUp
+      if there is not a webVideo "Site video" then
+        create webVideo "Site video"
+        set the rect of it to the rect of player "Media"
+      end if
+      hide player "Media"
+      show webVideo "Site video"
+      set the filename of webVideo "Site video" to it
       break
   end switch
 end mouseUp
@@ -255,11 +270,9 @@ end lookDark
     <xt-field id="5" name="Intro" locktext="true" rect="16,16,484,206" textsize="15">
       <p><b><font size="22" style="font-size:22px">Welcome to libreXTalk</font></b></p>
       <p>An xTalk engine in Rust, running here as WebAssembly. Use Next, the arrow keys, the View menu, or a link:</p>
-      <p>New: <a href="Image tools">Image tools</a> for snapshots, colors, and animated GIFs, <a href="Effects">Effects</a> such as shadows and glows, <a href="Gradients">Gradients</a> with handles and a ramp editor, <a href="Lists and dictionaries">Lists and dictionaries</a>, <a href="Painting">Painting</a> with mirrors, <a href="Tables">Tables</a> with cells to edit, <a href="Buttons">Buttons</a> as HyperCard drew them, and <a href="Fields">Fields</a> and their kinds</p>
+      <p>New: <a href="Fields">Fields</a> and their kinds, <a href="Buttons">Buttons</a> as HyperCard drew them, <a href="Image tools">Image tools</a>, <a href="Effects">Effects</a>, <a href="Gradients">Gradients</a>, <a href="Lists and dictionaries">Lists and dictionaries</a>, <a href="Painting">Painting</a> with mirrors, and <a href="Tables">Tables</a></p>
       <p><a href="Windows">Windows</a> that zoom and scale, <a href="Pictures">Pictures</a> and icons, <a href="Editing">Editing</a> with the mouse, and <a href="Paths">Paths</a> with curves</p>
-      <p><a href="Parts">Parts</a> written in xTalk</p>
-      <p><a href="Colors">Colors</a> in every form</p>
-      <p><a href="Styled text">Styled text</a>, <a href="Music">Music</a>, and <a href="Motion">Motion</a></p>
+      <p><a href="Parts">Parts</a> written in xTalk, <a href="Colors">Colors</a> in every form, <a href="Styled text">Styled text</a>, <a href="Music">Music</a>, and <a href="Motion">Motion</a></p>
       <p><a href="More">More</a>: dialogs, dates, and timers, the <a href="Web">Web</a>, and <a href="Try the language">scripts to try</a></p>
     </xt-field>
     <xt-button id="6" name="Effects" label="Show the visual effects" rect="16,216,236,244"></xt-button>
@@ -734,10 +747,11 @@ end closeCard
   </xt-card>
   <xt-card id="34" xt-background="1" name="Web">
     <xt-field id="35" name="About web" locktext="true" rect="16,16,484,56">
-      <p>A browser part shows a page of its own, sandboxed; a player plays sound and video, with its own controller. Click the page's button, then read it from the stack.</p>
+      <p>A browser part shows a page of its own, sandboxed; a player plays sound and video, with its own controller, and a webVideo a video site's page. Click the page's button, then read it from the stack.</p>
     </xt-field>
     <xt-part id="36" xt-part="browser" name="Page" htmltext="&lt;body style='font:14px system-ui;margin:10px'>&lt;b>A page inside the stack&lt;/b>&lt;p>Clicks: &lt;button onclick='n++;this.textContent=n'>0&lt;/button>&lt;/p>&lt;script>var n=0&lt;/script>&lt;/body>" rect="16,64,296,200"></xt-part>
-    <xt-button id="37" name="Read" label="Read the page" rect="16,210,156,238"></xt-button>
+    <xt-button id="37" name="Read" label="Read the page" rect="16,210,148,238"></xt-button>
+    <xt-button id="287" name="Video site" label="A video site..." rect="156,210,304,238"></xt-button>
     <xt-part id="38" xt-part="player" name="Media" rect="312,64,484,200"></xt-part>
     <xt-button id="39" name="Play" label="Play a file..." rect="312,210,484,238"></xt-button>
   </xt-card>

@@ -53,6 +53,7 @@ A `.xtstack.html` file should work as a self-contained, offline, interactive web
   The page opens it on load (the single-file build carries it as `XT_TOUR_TEXT`; served from source, the page fetches it) and closes the engine's empty stack; **New engine** opens it again; the stack list shows it as "tour.xtstack.html (built in)".
   `#autorun` (browser tests) leaves it closed.
   2026-12-22: the Lists and dictionaries card shows a dictionary in an Array Editor (TRV-1); the Paths card has Draw with the pen (PEN-1), whose card script reads the path back and returns to Browse on `newGraphic`; the Painting card mentions Caps Lock's crosshair (PNT-24); the Web card's player shows its own controller (PLY-5).
+  The Web card's "A video site..." button (2026-12-22, maintainer) asks for a YouTube, Vimeo, or Dailymotion page and shows it in a webVideo (PLY-9) where the player was.
   A Fields card (2026-12-22, maintainer), after Buttons and linked from Welcome, shows HyperCard's field styles (transparent, opaque, rectangle, shadow, scrolling), a list field whose clicked line is named, and a pickList and dataSheet (TBL-5) made the first time it opens.
   The editor instead held a short script for trying the language (chunks, `constant`, `filter`, `sort`, arrays and JSON, a function, a question to the Tour, dates); since 2026-12-05 it is the Tour's last card, "Try the language", which puts it in the Message Box's Script tab (MSG-4), with its function in the card's script.
 - **Built (2026-11-28): the browser host page (`web/`).**

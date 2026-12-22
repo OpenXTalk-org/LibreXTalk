@@ -5200,6 +5200,25 @@ test("the Tour's Fields card shows the field styles, a list field, and kinds mad
   await page.waitFor(`/clicked line 2 of a list field: Pears/.test(document.querySelector('[data-name="Field status"]')?.value ?? "")`, { what: "the clicked line" });
 });
 
+test("the Tour's Web card shows a video site's page in a webVideo", { skip }, async () => {
+  // PLY-9: an address that is no site's page loads nothing (the tests stay
+  // off the network); the webVideo takes the player's place all the same.
+  const file = join(dir, "tour-webvideo.html");
+  writeFileSync(file, pageHtml);
+  const page = await browser.open(pathToFileURL(file).href);
+  await page.waitFor(`document.querySelector(".xt-top .xt-title")?.textContent === "Tour"`, { what: "the Tour to open", timeout: 10000 });
+  // The Welcome text scrolls; its last line has the link.
+  await page.eval(`document.querySelector('.xt-top [data-link="Web"]').scrollIntoView({ block: "nearest" })`);
+  await page.click(`.xt-top [data-link="Web"]`);
+  await page.waitFor(`!!document.querySelector('[data-name="Video site"]')`, { what: "the Web card" });
+  await new Promise((r) => setTimeout(r, 800));
+  await page.click('[data-name="Video site"]');
+  await page.waitFor(`document.querySelector("dialog input")`, { what: "the ask dialog" });
+  await page.eval(`(() => { const i = document.querySelector("dialog input"); i.value = "https://example.invalid/not-a-video"; })()`);
+  await page.click({ selector: "dialog button", text: "OK" });
+  await page.waitFor(`!!document.querySelector('[data-name="Site video"]') && !document.querySelector('[data-name="Media"]')?.checkVisibility?.()`, { what: "the webVideo in the player's place" });
+});
+
 test("the Tour's Effects and Gradients cards draw and answer clicks", { skip }, async () => {
   // The Welcome card's link goes to the first, Next to the second; their
   // buttons add an effect, and change a gradient's type.
