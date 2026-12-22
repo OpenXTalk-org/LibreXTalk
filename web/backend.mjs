@@ -7034,13 +7034,15 @@ function makeEmbed(doc, ref, kind, events) {
     video.addEventListener("ended", ended);
     // The length, once known (PLY-1), in timeScale units (PLY-4).
     video.addEventListener("loadedmetadata", () => {
-      if (Number.isFinite(video.duration)) events.set(ref, "duration", String(units(video.duration)));
+      // PLY-8: a live stream has no length; its duration stays empty.
+      events.set(ref, "duration", Number.isFinite(video.duration) ? String(units(video.duration)) : "");
       reportMedia(item, video, events);
       item.bar.show();
     });
     // How far it can play (loadedTime, PLY-4).
     video.addEventListener("progress", () => {
-      const b = video.buffered;
+      // A stream's is the end of what it still holds (PLY-8).
+      const b = Number.isFinite(video.duration) ? video.buffered : video.seekable;
       if (b.length) {
         const loaded = units(b.end(b.length - 1));
         if (loaded !== item.loaded) events.set(ref, "loadedTime", String((item.loaded = loaded)));
@@ -7165,6 +7167,22 @@ function reportTime(item, video, events) {
 }
 
 /**
+ * PLY-8 (maintainer, 2026-12-22): the times the scrubber spans, in
+ * seconds, and whether the media is a live stream. A file spans its
+ * length; a stream, which has none, the part the browser still holds
+ * (its seekable range), so what has played can be gone back to, up to the
+ * live edge. Null while nothing is known.
+ */
+export function mediaSpan(video) {
+  const d = video.duration;
+  if (Number.isFinite(d) && d > 0) return { from: 0, to: d, live: false };
+  const held = video.seekable;
+  if (d === Infinity && held?.length) return { from: held.start(0), to: held.end(held.length - 1), live: true };
+  if (d === Infinity) return { from: video.currentTime, to: video.currentTime, live: true };
+  return null;
+}
+
+/**
  * PLY-7: the kinds of media the player has (mediaTypes, "video" and
  * "audio", by commas) and how many (trackCount), as far as the browser
  * says: Safari and Firefox list audio tracks; Chrome counts the sound it
@@ -7252,10 +7270,29 @@ function playerController(doc, item, events) {
   head.className = "xt-player-head";
   track.append(loaded, chosen, head);
   bar.append(track);
+  // PLY-8: a live stream's edge; a click goes back to it.
+  const live = doc.createElement("button");
+  live.type = "button";
+  live.className = "xt-player-live";
+  live.textContent = "LIVE";
+  live.title = "Go to the live edge";
+  live.hidden = true;
+  live.addEventListener("pointerdown", (e) => e.stopPropagation());
+  live.addEventListener("click", (e) => {
+    e.stopPropagation();
+    const span = mediaSpan(video());
+    if (span?.live) {
+      video().currentTime = span.to;
+      moved();
+    }
+  });
+  bar.append(live);
   const step = (by) => {
     const v = video();
+    const span = mediaSpan(v);
+    if (!span) return;
     v.pause();
-    v.currentTime = Math.min(v.duration || 0, Math.max(0, v.currentTime + by));
+    v.currentTime = Math.min(span.to, Math.max(span.from, v.currentTime + by));
     moved();
     show();
   };
@@ -7265,10 +7302,12 @@ function playerController(doc, item, events) {
   const timeAt = (e) => {
     const r = track.getBoundingClientRect();
     const f = Math.min(1, Math.max(0, (e.clientX - r.left) / (r.width || 1)));
-    return f * (video().duration || 0);
+    const span = mediaSpan(video()) ?? { from: 0, to: 0 };
+    return span.from + f * (span.to - span.from);
   };
   track.addEventListener("pointerdown", (e) => {
-    if (e.button !== 0 || !Number.isFinite(video().duration)) return;
+    const span = mediaSpan(video());
+    if (e.button !== 0 || !span || span.to <= span.from) return;
     e.preventDefault();
     e.stopPropagation();
     track.setPointerCapture?.(e.pointerId);
@@ -7303,15 +7342,20 @@ function playerController(doc, item, events) {
   const draw = () => {
     waiting = false;
     const v = video();
-    const d = v.duration;
-    const known = Number.isFinite(d) && d > 0;
-    const at = (t) => `${(known ? Math.min(1, Math.max(0, t / d)) : 0) * 100}%`;
+    const span = mediaSpan(v);
+    const known = !!span && span.to > span.from;
+    const length = known ? span.to - span.from : 1;
+    const at = (t) => `${(known ? Math.min(1, Math.max(0, (t - span.from) / length)) : 0) * 100}%`;
     head.style.left = at(v.currentTime);
-    loaded.style.width = known && v.buffered.length ? at(v.buffered.end(v.buffered.length - 1)) : "0%";
+    // A stream holds all it spans; a file shows what has loaded.
+    if (span?.live) loaded.style.width = "100%";
+    else loaded.style.width = known && v.buffered.length ? at(v.buffered.end(v.buffered.length - 1)) : "0%";
+    live.hidden = !span?.live;
+    live.classList.toggle("xt-player-at-edge", !!span?.live && span.to - v.currentTime < 2);
     const [from, to] = selection(item);
-    chosen.hidden = !(item.showSelection && to > from);
+    chosen.hidden = !(item.showSelection && to > from) || !!span?.live;
     chosen.style.left = at(from);
-    chosen.style.width = known ? `${((to - from) / d) * 100}%` : "0%";
+    chosen.style.width = known ? `${((to - from) / length) * 100}%` : "0%";
     play.innerHTML = icon(v.paused ? PLAY_ICON : PAUSE_ICON);
     play.setAttribute("aria-label", v.paused ? "Play" : "Pause");
     play.title = v.paused ? "Play" : "Pause";
