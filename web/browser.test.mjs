@@ -4527,6 +4527,21 @@ put ready
   assert.equal(await page.eval("window.redraws"), 1);
 });
 
+test("Help > About libreXTalk shows the version, the logo, and the axolotl", { skip }, async () => {
+  // IDE-21.
+  const page = await pageWith(`
+xtShowAbout
+put (line 2 of field "Version" of stack "About libreXTalk" is ("Version" && the version)) & "," & the mode of stack "About libreXTalk"
+`);
+  await waitForMessage(page, "true,3");
+  await page.waitFor(`[...document.querySelectorAll('[data-name="Logo"], [data-name="Axolotl"]')].length === 2`, { what: "the logo and the axolotl" });
+  if (process.env.XT_SHOT) {
+    await new Promise((r) => setTimeout(r, 800));
+    const { data } = await page.send("Page.captureScreenshot", { format: "png" });
+    writeFileSync(`${process.env.XT_SHOT}-about.png`, Buffer.from(data, "base64"));
+  }
+});
+
 test("a disabled control of any kind is drawn at half its strength", { skip }, async () => {
   // DIS-1 (maintainer, 2026-12-22).
   const page = await pageWith(`

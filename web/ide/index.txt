@@ -2,3 +2,4 @@
 align.xtstack.html
 text.xtstack.html
 windows.xtstack.html
+about.xtstack.html
