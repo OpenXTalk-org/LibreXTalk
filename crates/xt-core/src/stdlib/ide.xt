@@ -816,6 +816,16 @@ on xtMakeScriptEditor pEd
   set the rect of button "Apply" to w - 84, h - 30, w - 4, h - 6
   set the script of button "Apply" to "on mouseUp; xtEditorApply; end mouseUp"
   xtStick the long id of button "Apply", "moveH -44,moveV -18"
+  -- IDE-22: what is only for editing scripts is in the editor's own menu
+  -- bar, not the IDE's (maintainer, 2026-12-22); its shortcuts work while
+  -- the editor is in front.
+  create group "Editor Menus"
+  create button "Script" in group "Editor Menus"
+  set the style of button "Script" to "menu"
+  set the menuMode of button "Script" to "pulldown"
+  set the text of button "Script" to "Find.../F" & return & "Find Next/G" & return & "Find Previous" & return & "-" & return & "Go to Line.../L" & return & "-" & return & "Look Up in Dictionary" & return & "-" & return & "Apply"
+  set the script of button "Script" to "on menuPick pItem; if pItem is " & quote & "Apply" & quote & " then xtEditorApply; else xtEditorFindMenu pItem; end menuPick"
+  set the menubar of this stack to "Editor Menus"
   set the defaultStack to tWas
   unlock messages
   xtEditorLayout pEd

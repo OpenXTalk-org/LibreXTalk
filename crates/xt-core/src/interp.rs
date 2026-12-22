@@ -13563,11 +13563,11 @@ const IDE_SETTINGS: &[(&str, &str, SettingCheck)] = &[
         SettingCheck::Choice(&["2.4", "2.7", "5.5", "7.0", "8.0", "8.1"]),
     ),
     ("explicitVariables", "false", SettingCheck::Boolean),
-    // STY-10: how link text is drawn, unless a stack sets its own. The
-    // colors are the page's usual ones, to check against OpenXTalk.
+    // STY-10: how link text is drawn, unless a stack sets its own; the
+    // defaults are OXT-Beyond's Dictionary's (read 2026-12-22).
     ("linkColor", "0,0,238", SettingCheck::Color),
-    ("linkHiliteColor", "238,0,0", SettingCheck::Color),
-    ("linkVisitedColor", "85,26,139", SettingCheck::Color),
+    ("linkHiliteColor", "255,0,0", SettingCheck::Color),
+    ("linkVisitedColor", "81,24,128", SettingCheck::Color),
     ("underlineLinks", "true", SettingCheck::Boolean),
     ("preserveVariables", "false", SettingCheck::Boolean),
 ];
@@ -13796,7 +13796,8 @@ fn binary(
         BinOp::EndsWith => Ok(bool_str(folded(l, case).ends_with(&*folded(r, case)))),
         BinOp::IsIn => Ok(bool_str(contains(r, l, case))),
         BinOp::IsNotIn => Ok(bool_str(!contains(r, l, case))),
-        // Both sides are always evaluated: no short-circuit yet (spec EXP-8 is open).
+        // Compiled with jumps, so the right side may not be evaluated
+        // (EXP-13); these stay for constant folding and other callers.
         BinOp::And => Ok(bool_str(to_bool(l)? && to_bool(r)?)),
         BinOp::Or => {
             let a = to_bool(l)?;

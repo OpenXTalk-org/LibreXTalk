@@ -5307,7 +5307,13 @@ function openMenu(doc, anchor, nodes, onPick, side = false, place = null) {
   else if (place && typeof place === "object") at = { left: `${place.x}px`, top: `${place.y}px` };
   Object.assign(list.style, at);
   doc.body.append(list);
-  keepMenuInside(list, side || place ? null : r);
+  // Where it may open: below this line, or above that one (MNU-38).
+  const spans = side || place === "right"
+    ? { below: r.top - 4, above: r.bottom + 4 }
+    : place && typeof place === "object"
+      ? { below: place.y, above: place.y }
+      : { below: r.bottom + 2, above: r.top - 2 };
+  keepMenuInside(list, spans);
   scrollArrows(list);
   if (side) return list;
   const close = () => {
@@ -5336,22 +5342,34 @@ function openMenu(doc, anchor, nodes, onPick, side = false, place = null) {
 }
 
 /**
- * Keep a menu inside the window (MNU-27): one with no room below its button
- * opens above it, if it fits there, and any other moves up and left as far
- * as it must. One taller than the window scrolls.
+ * Keep a menu inside the window (MNU-27), next to what opened it (MNU-38,
+ * maintainer 2026-12-22: a scrolling menu opened far from its button).
+ * `spans.below` is where it starts when it opens downward, `spans.above`
+ * where it ends when it opens upward. It opens below if it fits there,
+ * else above if it fits there, else on the side with more room, scrolling
+ * within that room, so it always starts at its button or its click.
  */
-function keepMenuInside(list, button) {
+function keepMenuInside(list, spans) {
   const view = list.ownerDocument.defaultView;
   if (!view || !list.getBoundingClientRect) return;
   const edge = 4;
   let r = list.getBoundingClientRect();
-  if (r.height > view.innerHeight - 2 * edge) {
-    Object.assign(list.style, { boxSizing: "border-box", maxHeight: `${view.innerHeight - 2 * edge}px`, overflowY: "auto" });
+  const roomBelow = view.innerHeight - edge - spans.below;
+  const roomAbove = spans.above - edge;
+  const scrollTo = (room) => {
+    Object.assign(list.style, { boxSizing: "border-box", maxHeight: `${Math.max(room, 40)}px`, overflowY: "auto" });
     r = list.getBoundingClientRect();
-  }
-  if (r.bottom > view.innerHeight - edge) {
-    const above = button ? button.top - 2 - r.height : -1;
-    list.style.top = `${above >= edge ? above : Math.max(edge, view.innerHeight - edge - r.height)}px`;
+  };
+  if (r.height <= roomBelow) {
+    list.style.top = `${spans.below}px`;
+  } else if (r.height <= roomAbove) {
+    list.style.top = `${spans.above - r.height}px`;
+  } else if (roomBelow >= roomAbove) {
+    scrollTo(roomBelow);
+    list.style.top = `${spans.below}px`;
+  } else {
+    scrollTo(roomAbove);
+    list.style.top = `${spans.above - r.height}px`;
   }
   if (r.right > view.innerWidth - edge) list.style.left = `${Math.max(edge, view.innerWidth - edge - r.width)}px`;
 }

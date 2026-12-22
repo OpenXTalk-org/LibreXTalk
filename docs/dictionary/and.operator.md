@@ -4,8 +4,8 @@ type: operator
 layer: core syntax, engine
 status: built
 synonyms:
-rules:
-compat: HyperCard, LiveCode
+rules: EXP-13
+compat: HyperCard, LiveCode, OpenXTalk
 platforms: all
 ---
 
@@ -21,7 +21,7 @@ True if both sides are true.
 
 ## Description
 
-Both sides are always evaluated.
+If the left side is false the right side isn't evaluated, so `(x is a number) and (x > 0)` is safe even when x isn't a number (EXP-13), as OpenXTalk's Dictionary describes it ("short-circuit evaluation").
 
 ## Examples
 
