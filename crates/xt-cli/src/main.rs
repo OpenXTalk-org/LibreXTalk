@@ -810,9 +810,7 @@ fn run_file(path: &str, allow_shell: bool, warnings: bool, max_level: u8) {
             }
         }
     };
-    // Native standard-library modules (LIB-6).
-    xt_compress::register(&mut interp);
-    xt_image::register(&mut interp);
+    register_modules(&mut interp);
     let mut host = StdoutHost {
         allow_shell,
         max_level,
@@ -916,9 +914,7 @@ fn repl(max_level: u8) {
     );
 
     let mut interp = Interpreter::new();
-    // Native standard-library modules (LIB-6).
-    xt_compress::register(&mut interp);
-    xt_image::register(&mut interp);
+    register_modules(&mut interp);
     // At the prompt you are the one typing, so shell commands are allowed.
     let mut host = StdoutHost {
         allow_shell: true,
@@ -1135,6 +1131,22 @@ fn file_info(name: String, meta: &fs::Metadata) -> xt_core::FileInfo {
     }
 }
 
+/// The native standard-library modules (LIB-6) this build of `xt` has.
+fn register_modules(interp: &mut Interpreter) {
+    xt_compress::register(interp);
+    xt_image::register(interp);
+    // OUT-5: text outlines are an add-in a build may leave out (the
+    // `outlines` feature); without it, `textOutlines` says so.
+    #[cfg(feature = "outlines")]
+    xt_outline::register(interp);
+    #[cfg(not(feature = "outlines"))]
+    interp.register_native("xtTextOutlines", |_| {
+        Err(xt_core::XtError::new(
+            "textOutlines: this program was built without text outlines (the outlines module)",
+        ))
+    });
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1203,6 +1215,23 @@ mod tests {
             parse_load_path(":load a path.xt"),
             Err("Paths containing spaces must be quoted.")
         );
+    }
+
+    /// OUT-5: text outlines are an add-in. With the `outlines` feature the
+    /// native function is there (here it only refuses bytes that aren't a
+    /// font); without it, the error says the program was built without it.
+    #[test]
+    fn text_outlines_say_when_they_are_left_out() {
+        let mut interp = Interpreter::new();
+        let mut host = test_host();
+        register_modules(&mut interp);
+        interp
+            .load("try\n  get xtTextOutlines(\"A\", \"not a font\", 12)\ncatch tErr\n  put tErr into status\nend try\n")
+            .unwrap();
+        interp.run_to_end(&mut host).unwrap();
+        let said = interp.variable("status").unwrap().text().to_string();
+        let left_out = said.contains("built without text outlines");
+        assert_eq!(left_out, !cfg!(feature = "outlines"), "{said}");
     }
 
     #[test]

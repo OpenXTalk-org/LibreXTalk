@@ -1,5 +1,7 @@
 ## 11. Planned designs (not built; keep for reference)
 
+**Standalone App Settings** (STA-27, maintainer, 2026-12-22): a stack where a person picks the add-in modules (text outlines first) a standalone carries, for a web `.xtstack.html` or a desktop app: `docs/design/standalone-settings.md`.
+
 **Edit mode**, the first step of the new IDE (EDM-1 to EDM-13): `docs/design/edit-mode.md`, agreed 2026-12-04.
 
 **Scripted parts**

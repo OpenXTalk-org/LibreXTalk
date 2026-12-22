@@ -510,6 +510,16 @@ impl Default for Engine {
         // Native standard-library modules (LIB-6).
         xt_compress::register(&mut interp);
         xt_image::register(&mut interp);
+        // OUT-5: text outlines are an add-in a build may leave out (the
+        // `outlines` feature); without it, `textOutlines` says so.
+        #[cfg(feature = "outlines")]
+        xt_outline::register(&mut interp);
+        #[cfg(not(feature = "outlines"))]
+        interp.register_native("xtTextOutlines", |_| {
+            Err(xt_core::XtError::new(
+                "textOutlines: this program was built without text outlines (the outlines module)",
+            ))
+        });
         Engine {
             interp,
             host: WebHost::default(),
