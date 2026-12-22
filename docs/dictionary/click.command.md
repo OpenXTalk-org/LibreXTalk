@@ -4,7 +4,7 @@ type: command
 layer: object model
 status: built
 synonyms:
-rules: EVT-7
+rules: EVT-7, EVT-23
 compat: HyperCard, LiveCode
 platforms: all
 ---
@@ -45,3 +45,5 @@ clicked OK
 ## Related
 
 [`drag`](drag.command.md), [`clickLoc`](clickLoc.function.md), [`mouseUp`](mouseUp.message.md)
+
+Over a field, `click at` sets `the clickLine`, `clickText`, `clickChunk`, `clickChar`, and `clickCharChunk` as a person's click would, from the engine's estimate of where the text lies (EVT-23); a list field also chooses the line clicked and gets `selectionChanged`. In proportional fonts the estimate can be a character or two off.

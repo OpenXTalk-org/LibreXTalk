@@ -72,7 +72,7 @@
 - Toolkit trait and any GUI. Scripted `part` definitions. The binary `.xtstack` form, binary data in stack files, and substacks (the text form `.xtstack.html` is done, 5.17). Extension ABI and FFI. Packager. Legacy import beyond HyperCard 2.x cards, parts, text, and scripts (MHC): pictures, resources, styled text.
 - Strict and lenient modes (paused), reserved words, protected names and reserved errors, syntax declarations, the bytecode cache, dialect profiles, and stack file import and export.
 - Color inheritance, `the effective ...`, the light and dark themes, and drawing colors other than a graphic's (5.25, steps 2 to 6; the color properties themselves are done).
-- A scripted `click at` over a field doesn't set `the clickLine`, `clickChunk`, and the other click words: only the page knows where text is laid out (found with the arrayEditor, TRV-1, 2026-12-22).
+- A scripted `click at` over a field sets `the clickLine` and the other click words from the engine's estimate of the layout (EVT-23, 2026-12-22): exact for monospaced text, approximate for proportional fonts, which only the page measures.
 - Clip data (samples, movie bytes), which needs binary values; the containers `file` and `url`; a `no_std` core; the Wii and Wii U targets. (`the platform`, `the processor`, and `the environment` are done, 5.14.)
 
 ---

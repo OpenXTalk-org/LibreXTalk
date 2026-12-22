@@ -3579,3 +3579,44 @@ fn link_colors_are_the_stacks_or_the_global_ones() {
         );
     }
 }
+
+#[test]
+fn click_at_over_a_field_sets_the_click_functions() {
+    // EVT-23: lines of textHeight (16 for textSize 12), characters 6
+    // wide, inside margins of 4, as the engine lays text out elsewhere.
+    let src = "create field \"F\"
+set the rect of field \"F\" to 100,100,300,200
+set the lockText of field \"F\" to true
+put \"one two\" & return & \"three four\" & return & \"five\" into field \"F\"
+on mouseUp
+  put the clickLine && \"|\" && the clickText && \"|\" && the clickChar && \"|\" && the clickChunk
+end mouseUp
+-- line 2, three characters into \"three\": 4 + 3 * 6 = 22 across, 4 + 16 + 8 down
+click at 122,128
+-- line 1, the word two
+click at 134,110
+-- below the text: none of it
+click at 150,190
+create field \"L\"
+set the rect of field \"L\" to 100,220,300,300
+set the listBehavior of field \"L\" to true
+set the lockText of field \"L\" to true
+put \"a\" & return & \"b\" & return & \"c\" into field \"L\"
+on selectionChanged
+  put \"chose\" && the hilitedLine of the target
+end selectionChanged
+click at 120,260
+put the clickLine";
+    assert_eq!(
+        run(src),
+        vec![
+            "line 2 of field 1 | three | r | char 9 to 13 of field 1",
+            "line 1 of field 1 | two | t | char 5 to 7 of field 1",
+            " |  |  | ",
+            "chose 3",
+            // past the end of its line: no character, but the word before
+            "line 3 of field 2 | c |  | char 5 to 5 of field 2",
+            "line 3 of field 2",
+        ]
+    );
+}

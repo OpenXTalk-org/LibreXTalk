@@ -4,7 +4,7 @@ type: function
 layer: engine, backend
 status: built
 synonyms: clickText, clickChunk, clickCharChunk, clickField, clickChar, mouseLine, mouseText, mouseChunk, mouseCharChunk, mouseChar
-rules: EVT-5, EVT-19
+rules: EVT-5, EVT-19, EVT-23
 compat: HyperCard, LiveCode
 platforms: all
 ---
@@ -47,3 +47,5 @@ put "[" & the clickLine & "]"
 ```output
 []
 ```
+
+After a scripted `click at` over a field, it names the line there, from the engine's estimate of the layout (EVT-23).
