@@ -28,6 +28,8 @@ The goal is General MIDI playback on every platform without making the engine or
 - **SBK-8, a single sound is an instrument too** (maintainer, 2026-12-22): an audioClip or a sound file plays notes, pitch-shifted from its root note (middle C unless set), as HyperCard played any sound with notes; the built-in `boing` is one already.
   Such a sound can also be added to `the soundBanks` as a bank of one instrument, named by a script or made `the defaultSoundBank`, so it works wherever a bank's instrument does.
   This needs no synth module: the engine's own sample player (`play`'s voices) plays it on every platform.
+- **SBK-9, at least 10 notes at once** (maintainer, 2026-12-22): a single-sound instrument (SBK-8) sounds at least 10 notes together, each pitch-shifted on its own, and so does every bank's synth; past the limit, the oldest note still sounding stops.
+  This is for chords, which play sentences will get later (roadmap G3); until then several `play` commands, or several voices, can overlap.
 - **SBK-6, through the Host trait:** the engine asks the host to play notes or a MIDI sequence with a bank, and stays without I/O; each host picks its synth by SBK-1 and SBK-2.
 
 ## Trade-offs

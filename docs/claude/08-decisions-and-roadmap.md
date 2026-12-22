@@ -125,7 +125,8 @@ Then the `player` and `browser` parts (5.19), headless first (properties only), 
 
 **G3. Music** (maintainer, 2026-12-02; later): a richer player for play sentences, based on UDI's public-domain PlayPMD library: much more of the MIDI 1.0 specification, still in HyperCard's ABC note names (or MIDI pitch numbers); instruments from SoundFont 2 or DLS sound banks, or from a single sample file pitch-shifted to each note as `play` does now; and possibly a callback message from the player when a sequence finishes, pauses, or is otherwise stopped.
 (The maintainer's recorded `boing` is built in as a sample voice, pitch-shifted per note, 2026-12-02.)
-Where its instruments come from is decided (maintainer, 2026-12-22): the system's synth on macOS and Windows, RustySynth elsewhere (`docs/design/sound-banks.md`, SBK-1 to SBK-8).
+Chord notation in play sentences comes later, on instruments that sound at least 10 notes at once (SBK-9, maintainer, 2026-12-22).
+Where its instruments come from is decided (maintainer, 2026-12-22): the system's synth on macOS and Windows, RustySynth elsewhere (`docs/design/sound-banks.md`, SBK-1 to SBK-9).
 
 **H. Console targets (Wii, then Wii U)**: after B3.
 Confirm the toolchain recipe (nightly, `-Zbuild-std`, custom target, devkitPPC, `elf2dol`); get `Hello World` running as a `.dol` in an emulator; build the console backend (drawn widgets, controller input); add the Homebrew Channel metadata; add a CI job.
