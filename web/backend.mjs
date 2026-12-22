@@ -3568,9 +3568,41 @@ function selectedField(view) {
 let pressedMenu = null;
 /** The locked field the left button went down on, by reference. */
 let pressedField = null;
-/** EVT-22: the button a press began on, and the one just released. */
+/** EVT-22: the part a press began on, and the one just released. */
 let pressedButton = null;
 let releasedButton = null;
+
+/**
+ * EVT-22 (2026-12-22): a release sends the part's click (`act`, its
+ * mouseUp) when the press began on that part, found by reference: a hover
+ * border or another redraw between press and release replaces the
+ * element, and Safari then sends no "click" (Chrome and Firefox are more
+ * forgiving). The "click" that may follow is skipped; one with no press
+ * (the keyboard) still clicks.
+ */
+function clickOnRelease(el, ref, act) {
+  el.dataset.upOnRelease = "true";
+  const mine = (e) => e.target.closest?.("[data-ref]") === el;
+  el.addEventListener("pointerdown", (e) => {
+    if (e.button === 0 && mine(e)) pressedButton = ref;
+  });
+  el.addEventListener("pointerup", (e) => {
+    if (e.button !== 0 || !mine(e)) return;
+    const pressed = pressedButton === ref;
+    pressedButton = null;
+    if (!pressed) return;
+    releasedButton = ref;
+    setTimeout(() => {
+      if (releasedButton === ref) releasedButton = null;
+    }, 0);
+    act();
+  });
+  el.addEventListener("click", (e) => {
+    if (!mine(e)) return;
+    if (releasedButton === ref) return void (releasedButton = null);
+    act();
+  });
+}
 // The list field pressed (LFD-4), its line, and whether it took the press.
 let pressedList = null;
 // The cell being edited in an unlocked table (TBL-9): `{ ref, row,
@@ -5867,30 +5899,8 @@ function build(doc, d, events) {
           if (d.family && d.autoHilite) await events.set(d.ref, "hilite", "true", true);
           events.send(d.ref, "mouseUp");
         };
-        // EVT-22 (2026-12-22): the release sends mouseUp when the press
-        // began on this button, found by reference: a hover border drawn
-        // between press and release replaces the element, and Safari then
-        // sends no "click" (Chrome and Firefox are more forgiving). The
-        // "click" that may follow is skipped; one with no press (the
-        // keyboard) still clicks.
-        el.dataset.upOnRelease = "true";
-        el.addEventListener("pointerdown", (e) => {
-          if (e.button === 0) pressedButton = d.ref;
-        });
-        el.addEventListener("pointerup", (e) => {
-          const pressed = pressedButton === d.ref;
-          pressedButton = null;
-          if (e.button !== 0 || !pressed) return;
-          releasedButton = d.ref;
-          setTimeout(() => {
-            if (releasedButton === d.ref) releasedButton = null;
-          }, 0);
-          clicked();
-        });
-        el.addEventListener("click", () => {
-          if (releasedButton === d.ref) return void (releasedButton = null);
-          clicked();
-        });
+        // EVT-22: from the release, as Safari may send no click.
+        clickOnRelease(el, d.ref, clicked);
       }
       break;
     case "graphic":
@@ -5911,7 +5921,7 @@ function build(doc, d, events) {
       }
       // A click sends mouseUp, as to the other parts (EVT-10): an SVG
       // Icon (a graphic) is often a button's picture.
-      el.addEventListener("click", () => events.send(d.ref, "mouseUp"));
+      clickOnRelease(el, d.ref, () => events.send(d.ref, "mouseUp"));
       break;
     case "field":
       if (d.list) {
@@ -5991,7 +6001,7 @@ function build(doc, d, events) {
       if (d.center) stretchCenter(el, d.center);
       if (d.turned) turnedImages.set(el, d.turned);
       if (d.draw && events.pixels) drawPixels(doc, d.ref, d.draw, events);
-      el.addEventListener("click", () => events.send(d.ref, "mouseUp"));
+      clickOnRelease(el, d.ref, () => events.send(d.ref, "mouseUp"));
       seeThroughImages(doc, el);
       break;
     case "group":
@@ -6007,7 +6017,7 @@ function build(doc, d, events) {
       });
       break;
     default:
-      el.addEventListener("click", () => events.send(d.ref, "mouseUp"));
+      clickOnRelease(el, d.ref, () => events.send(d.ref, "mouseUp"));
   }
   // FOC-1: Tab passes it by; FOC-2: no ring while it has the focus.
   if (d.traversal === false) {
