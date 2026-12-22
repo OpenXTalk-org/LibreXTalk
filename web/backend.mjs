@@ -559,6 +559,7 @@ function describePart(part, originLeft, originTop) {
     const fill = gradientOf(props.fillgradient) ?? gradientOf(props.backgradient);
     const stroke = part.kind === "graphic" ? gradientOf(props.strokegradient) : null;
     if (fill || stroke) d.gradients = { fill, stroke, box: { left: r.left, top: r.top, width: r.width, height: r.height } };
+    if (d.textFill?.gradient) d.textFill.box = { left: r.left, top: r.top, width: r.width, height: r.height };
     // GRD-7: the handles of the gradient a graphic's editMode names.
     const mode = String(props.editmode ?? "").toLowerCase();
     const edited = part.kind === "graphic" && (mode === "fillgradient" ? "fill" : mode === "strokegradient" ? "stroke" : "");
@@ -700,7 +701,49 @@ function applyColors(d, part) {
     const tile = part.patterns?.[d.pressed ? "hilitepattern" : "backpattern"];
     if (tile && d.style.background && d.style.background !== "transparent") d.style.background = tiled(tile);
   }
+  patternedText(d, part);
   applyEdges(d, part, c);
+}
+
+/**
+ * PAT-7 (2026-12-22): a field's or button's foregroundPattern fills its
+ * text, as the OpenXTalk dictionary says it does on Unix (on Mac OS and
+ * Windows it draws text in the color only; the page draws it everywhere,
+ * maintainer 2026-12-22: text filled with patterns and gradients). Its own
+ * foreGradient fills the text instead, when it has one (GRD-9: backGradient
+ * the background, foreGradient the text). The text itself
+ * is transparent, so the fill, a first background layer clipped to the
+ * text, shows through it; text with its own color (a chunk's
+ * foregroundColor) keeps it. The caret keeps the foreColor. A checkbox's
+ * or radio button's label and a tab strip keep their color.
+ */
+function patternedText(d, part) {
+  if (part.kind === "button" && (d.input || d.menuMode === "tabbed" || d.menu)) return;
+  if (part.kind !== "button" && part.kind !== "field") return;
+  // A gradient wins over a pattern (maintainer, 2026-12-22).
+  const gradient = gradientOf(part.props?.foregradient);
+  const tile = gradient ? null : part.patterns?.forepattern;
+  if (!tile && !gradient) return;
+  d.textFill = gradient ? { gradient } : { tile };
+  d.style.color = "transparent";
+}
+
+/**
+ * Lays a part's text fill (PAT-7, GRD-9) over what its background already
+ * has, each layer keeping its own clip. Called again after gradients are
+ * laid, since laying them replaces the background.
+ */
+function applyTextFill(doc, el) {
+  const fill = el.xtTextFill;
+  if (!fill) return;
+  let layer;
+  if (fill.tile) layer = `url("${fill.tile.src}") 0 0 / ${Number(fill.tile.width)}px ${Number(fill.tile.height)}px repeat`;
+  else layer = `url("${gradientUrl(doc, fill.gradient, fill.box)}") 0 0 / 100% 100% no-repeat`;
+  const face = el.style.background || el.style.backgroundColor || "transparent";
+  const clips = el.style.backgroundClip || "border-box";
+  el.style.background = `${layer}, ${face}`;
+  el.style.backgroundClip = `text, ${clips}`;
+  el.style.webkitBackgroundClip = el.style.backgroundClip;
 }
 
 /**
@@ -5252,6 +5295,7 @@ function layGradients(el, urls) {
     }
   }
   if (layers.length) el.style.background = layers.join(", ");
+  if (layers.length) applyTextFill(el.ownerDocument, el);
 }
 
 // Gradient pictures the browser has decoded, and the ones each part showed
@@ -5809,12 +5853,15 @@ function build(doc, d, events) {
     el.classList.add("xt-mixes");
   }
   if (d.ramp) buildRamp(doc, el, d, events);
+  // PAT-7, GRD-9: the text fill goes over the face, after its gradients.
+  el.xtTextFill = d.textFill ?? null;
   if (d.gradients) {
     const { fill, stroke, box } = d.gradients;
     const urls = { fill: fill ? gradientUrl(doc, fill, box) : "", stroke: stroke ? gradientUrl(doc, stroke, box) : "" };
     if (d.shape) d.shape = { ...d.shape, gradientUrls: urls };
     else layGradientsSmoothly(doc, el, d.ref, urls);
   }
+  if (d.textFill && (!d.gradients || d.shape)) applyTextFill(doc, el);
   el.hidden = !d.visible;
   if (d.embed) {
     el.classList.add("xt-embed-slot");
