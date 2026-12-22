@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { XtEngine } from "../crates/xt-wasm/js/xt.mjs";
-import { tabStops, tabColumns, describe as describeView, describeWindows, findShortcut, menuTree, parseDecorations, parseRect, cssColor, parsePoints, parsePathHandles, shapePath, runCss, resizedRect, stretchPoints, nearLine, blending, cursorCss, showCursor, penPath, effectsFilter, gradientAt, gradientPixels, partOpacity } from "./backend.mjs";
+import { tabStops, tabColumns, describe as describeView, describeWindows, findShortcut, menuTree, parseDecorations, parseRect, cssColor, parsePoints, parsePathHandles, shapePath, runCss, resizedRect, stretchPoints, nearLine, blending, cursorCss, showCursor, penPath, mediaSpan, effectsFilter, gradientAt, gradientPixels, partOpacity } from "./backend.mjs";
 import { fontStack } from "./fonts.mjs";
 
 const wasmBytes = await readFile(
@@ -1233,4 +1233,13 @@ test("the pen tool's path: lines between corners, curves at smooth points", () =
   assert.equal(penPath([{ p: [0, 0] }, { p: [10, 0] }]), "M0,0 L10,0");
   assert.equal(penPath([{ p: [0, 0] }, { p: [10, 0], in: [5, -5], out: [15, 5] }, { p: [10, 10] }], true), "M0,0 C0,0 5,-5 10,0 C15,5 10,10 10,10 L0,0 Z");
   assert.equal(penPath([{ p: [0, 0] }], false, [3, 4]), "M0,0 L3,4");
+});
+
+test("a player's scrubber spans a file's length, or what a live stream still holds", () => {
+  // PLY-8
+  const ranges = (...pairs) => ({ length: pairs.length, start: (i) => pairs[i][0], end: (i) => pairs[i][1] });
+  assert.deepEqual(mediaSpan({ duration: 12, seekable: ranges([0, 12]) }), { from: 0, to: 12, live: false });
+  assert.deepEqual(mediaSpan({ duration: Infinity, seekable: ranges([30, 90]), currentTime: 80 }), { from: 30, to: 90, live: true });
+  assert.deepEqual(mediaSpan({ duration: Infinity, seekable: ranges(), currentTime: 5 }), { from: 5, to: 5, live: true });
+  assert.equal(mediaSpan({ duration: NaN, seekable: ranges() }), null);
 });

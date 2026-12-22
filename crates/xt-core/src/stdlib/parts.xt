@@ -536,6 +536,10 @@ part player extends part
   property startTime default 0 type number
   property endTime default 0 type number
   property playSelection default false type boolean
+  -- PLY-7: what the media holds, "video" and "audio" by commas, and how
+  -- many kinds, reported by the backend (read them, don't set them).
+  property mediaTypes default ""
+  property trackCount default 0 type integer
   property showSelection default false type boolean
   -- One line per message to send while playing: a time, a comma, and the
   -- message, as "2500,showTitle" (PLY-1).

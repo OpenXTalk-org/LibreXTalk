@@ -142,6 +142,14 @@ on xtPrepareImageFile pFile
   return empty
 end xtPrepareImageFile
 
+-- PLY-6: `prepare videoClip`: a player streams its media as it plays, so
+-- there is nothing to load early; a clip or a file that isn't there is
+-- said in the result, as for a picture's file.
+on xtPrepareVideoClip pWhat
+  if there is a videoClip pWhat or there is a file pWhat then return empty
+  return "invalid URL:" && pWhat
+end xtPrepareVideoClip
+
 -- `resolve image [id] x relative to <object>`: the long id of the image an
 -- icon or a pattern of that object would show, in `it`; empty if none.
 on xtResolveImage pImage, pById, pObject

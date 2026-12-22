@@ -4253,6 +4253,8 @@ impl Parser {
                 self.is_word_at(2, "from")
                     || (self.is_word_at(1, "snapshot") && self.is_line_end_at(2))
             }
+            // PLY-6: `prepare videoClip`, too.
+            "prepare" if self.is_word_at(1, "videoclip") => !self.is_line_end_at(2),
             "prepare" | "resolve" => {
                 (self.is_word_at(1, "image") || self.is_word_at(1, "img"))
                     && !self.is_line_end_at(2)
@@ -4333,6 +4335,26 @@ impl Parser {
                 let path = self.parse_expr()?;
                 self.no_mask_or_metadata()?;
                 call("xtImportPaint", vec![path])
+            }
+            // PLY-6: `prepare videoClip <path or clip> [looping] [at x,y]`,
+            // as play takes it; the page streams media as it plays, so
+            // there is only the clip or file to find.
+            "prepare" if self.is_word("videoclip") => {
+                self.pos += 1;
+                let what = self.parse_expr()?;
+                if self.is_word("looping") {
+                    self.pos += 1;
+                }
+                // `at 100,100`: a place, two numbers.
+                if self.is_word("at") {
+                    self.pos += 1;
+                    self.parse_expr()?;
+                    while self.is_op(",") {
+                        self.pos += 1;
+                        self.parse_expr()?;
+                    }
+                }
+                call("xtPrepareVideoClip", vec![what])
             }
             "prepare" if self.is_word_at(1, "file") => {
                 self.pos += 2;
