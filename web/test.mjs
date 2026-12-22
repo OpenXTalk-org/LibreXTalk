@@ -679,9 +679,10 @@ test("the Menubar stack's menus open stacks and the Tools palette", async () => 
   h.setHostInfo({ screenRects: "0,0,800,600", workingScreenRects: "0,25,800,600" });
   await h.run('set the rect of stack "Tools" to 20,-40,108,64\nset the top of stack "Tour" to -40');
   await menu("Tools", "Tools Palette");
-  // Its height is the tools' again: a resize fits it back to them.
+  // Its height is the tools' again: a resize fits it back to them (two
+  // columns on this short screen, since the Array Editor joined Controls).
   await h.run('put (item 2 of the effective rect of stack "Tools") && the height of stack "Tools" && the top of stack "Tour"');
-  assert.equal(ui.out.at(-1), "25 524 -40");
+  assert.equal(ui.out.at(-1), "25 468 -40");
   // Dragged to one column, it takes no fewer columns than fit on the
   // screen, so its resize triangle can be reached.
   await h.run('set the width of stack "Tools" to 60\nput the cCols of stack "Tools" && the bottom of stack "Tools"');

@@ -955,6 +955,56 @@ test("the browse hand, the spray can, and the paint bucket are OXTide's icons as
   assert.doesNotMatch(seen.brush, /data:image\/svg/);
 });
 
+test("one click on a list field sends one mouseUp, though choosing the line redraws it", { skip }, async () => {
+  // TRV-1 found it: the redraw left the click's own mouseUp sent as well.
+  const page = await pageWith(`
+create field "L"
+set the rect of field "L" to 20,20,260,180
+set the lockText of field "L" to true
+set the listBehavior of field "L" to true
+put "one" & return & "two" into field "L"
+set the script of field "L" to "on mouseUp; put the hilitedLine of me; end mouseUp"
+put "ready"
+`);
+  await waitForMessage(page, "ready");
+  const box = JSON.parse(await page.eval(`JSON.stringify(document.querySelector(".xt-top .xt-field").getBoundingClientRect())`));
+  for (const type of ["mouseMoved", "mousePressed", "mouseReleased"]) {
+    await page.send("Input.dispatchMouseEvent", { type, x: box.x + 30, y: box.y + 8, button: type === "mouseMoved" ? "none" : "left", buttons: type === "mousePressed" ? 1 : 0, clickCount: 1 });
+  }
+  await new Promise((r) => setTimeout(r, 800));
+  assert.deepEqual(JSON.parse(await page.eval(`JSON.stringify(window.xtUi?.puts)`)), ["ready", "1"]);
+});
+
+test("an arrayEditor unfolds an array with a click and tells what was chosen", { skip }, async () => {
+  // TRV-1, with real clicks: a click on an array's row unfolds it and
+  // chooses it; a second click folds it again.
+  const page = await pageWith(`
+create arrayEditor "T"
+set the rect of arrayEditor "T" to 20,20,260,180
+set the script of arrayEditor "T" to "on hiliteChanged; put the hilitedElement of me; end hiliteChanged"
+put 1 into tA["a"]["x"]
+put 2 into tA["b"]
+set the arrayData of arrayEditor "T" to tA
+put "ready"
+`);
+  await waitForMessage(page, "ready");
+  const row = `document.querySelector(".xt-top .xt-field")`;
+  const text = `(${row}.innerText || "").replace(/\\u00a0/g, " ")`;
+  const box = JSON.parse(await page.eval(`JSON.stringify(${row}.getBoundingClientRect())`));
+  const click = async () => {
+    for (const type of ["mouseMoved", "mousePressed", "mouseReleased"]) {
+      await page.send("Input.dispatchMouseEvent", { type, x: box.x + 30, y: box.y + 8, button: type === "mouseMoved" ? "none" : "left", buttons: type === "mousePressed" ? 1 : 0, clickCount: 1 });
+    }
+  };
+  await click();
+  await page.waitFor(`/▾ a/.test(${text}) && /x\\s+1/.test(${text})`, { what: "the array unfolded" });
+  await waitForMessage(page, "a");
+  // Past the doubleClickInterval: a double-click would edit the key.
+  await new Promise((r) => setTimeout(r, 900));
+  await click();
+  await page.waitFor(`/▸ a/.test(${text}) && !/x\\s+1/.test(${text})`, { what: "the array folded" });
+});
+
 test("the pen tool draws a path point by point, curved where a press is dragged, with the pen as cursor", { skip }, async () => {
   // PEN-1, PEN-2.
   const page = await pageWith(`

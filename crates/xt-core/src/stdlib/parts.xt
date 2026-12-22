@@ -640,6 +640,217 @@ part pickList plural pickLists extends field
   end OnCreate
 end part
 
+-- The arrayEditor (TRV-1, maintainer 2026-12-22): a nested array shown as
+-- rows, indented by depth, each array with a triangle to fold or unfold
+-- it, and each other element's key and value. Made of a list field, so
+-- every backend draws it. Its kind is the Tree View widget's, which opens
+-- as one, and it takes that widget's names from LiveCode's published
+-- documentation: arrayData, hilitedElement (the path of keys, joined by
+-- commas), readOnly, and the hiliteChanged message.
+part arrayEditor plural arrayEditors kind "com.livecode.widget.treeview" extends field
+  messages hiliteChanged, actionDoubleClick
+  property arrayData default "" type array
+  property hilitedElement default ""
+  property readOnly default false type boolean
+
+  on OnCreate
+    set the width of me to 240
+    set the height of me to 160
+    xtTreeLook
+  end OnCreate
+
+  -- What the widget saved, as far as its names are known (WID-3).
+  on OnLoad pState
+    xtTreeLook
+    if pState["readOnly"] is true then set the readOnly of me to true
+    if pState["arrayData"] is an array then set the arrayData of me to pState["arrayData"]
+  end OnLoad
+
+  private command xtTreeLook
+    set the lockText of me to true
+    set the listBehavior of me to true
+    set the dontWrap of me to true
+    set the vScrollbar of me to true
+    set the tabStops of me to 120
+    xtTreeShow
+  end xtTreeLook
+
+  setProp arrayData pData
+    set the arrayData of me to pData
+    set the xtTreeOpen of me to empty
+    set the hilitedElement of me to empty
+    xtTreeShow
+  end arrayData
+
+  -- TRV-2: choosing an element unfolds the arrays it is in.
+  setProp hilitedElement pPath
+    local tOpen, tUp
+    put the xtTreeOpen of me into tOpen
+    repeat with i = 1 to the number of items of pPath - 1
+      put item 1 to i of pPath into tUp
+      if tUp is not among the lines of tOpen then put tUp & return after tOpen
+    end repeat
+    set the xtTreeOpen of me to tOpen
+    set the hilitedElement of me to pPath
+    xtTreeShow
+  end hilitedElement
+
+  -- The rows: what is shown, and each one's path in xtTreePaths.
+  command xtTreeShow
+    local tText, tPaths, tRow
+    put empty into tText
+    put empty into tPaths
+    xtTreeRows the arrayData of me, empty, empty, the xtTreeOpen of me, tText, tPaths
+    lock screen
+    -- Without the last return; an empty array has no rows.
+    if tText is not empty then delete the last char of tText
+    if tPaths is not empty then delete the last char of tPaths
+    set the text of me to tText
+    set the xtTreePaths of me to tPaths
+    put lineOffset(the hilitedElement of me, the xtTreePaths of me) into tRow
+    if tRow > 0 and the hilitedElement of me is not empty and line tRow of the xtTreePaths of me is the hilitedElement of me then
+      set the hilitedLine of me to tRow
+    else
+      set the hilitedLine of me to empty
+    end if
+    unlock screen
+  end xtTreeShow
+
+  -- Keys in order: numbers as numbers, the rest as text. An array's row
+  -- shows a triangle, open or folded; another's its value's first line.
+  private command xtTreeRows pArray, pPath, pIndent, pOpen, @rText, @rPaths
+    local tKeys, tPath, tValue
+    if pArray is not an array then exit xtTreeRows
+    put the keys of pArray into tKeys
+    if xtAllNumbers(tKeys) then
+      sort lines of tKeys numeric
+    else
+      sort lines of tKeys
+    end if
+    repeat for each line tKey in tKeys
+      if pPath is empty then put tKey into tPath
+      else put pPath & comma & tKey into tPath
+      put pArray[tKey] into tValue
+      if tValue is an array then
+        if tPath is among the lines of pOpen then
+          put pIndent & "▾ " & tKey & return after rText
+          put tPath & return after rPaths
+          xtTreeRows tValue, tPath, pIndent & "   ", pOpen, rText, rPaths
+        else
+          put pIndent & "▸ " & tKey & return after rText
+          put tPath & return after rPaths
+        end if
+      else
+        if the number of lines of tValue > 1 then put line 1 of tValue & " …" into tValue
+        put pIndent & "  " & tKey & tab & tValue & return after rText
+        put tPath & return after rPaths
+      end if
+    end repeat
+  end xtTreeRows
+
+  private function xtAllNumbers pKeys
+    repeat for each line tKey in pKeys
+      if tKey is not a number then return false
+    end repeat
+    return true
+  end xtAllNumbers
+
+  -- TRV-1: a click on an array's row folds or unfolds it; any click
+  -- chooses the row, and hiliteChanged is sent when that changes.
+  on mouseUp
+    local tRow, tPath, tOpen
+    -- The row the list field chose at the click (its own listBehavior).
+    put the hilitedLine of me into tRow
+    if tRow is not a number then put word 2 of the clickLine into tRow
+    if tRow is not a number then pass mouseUp
+    put line tRow of the xtTreePaths of me into tPath
+    if tPath is empty then pass mouseUp
+    if xtTreeAt(the arrayData of me, tPath) is an array then
+      put the xtTreeOpen of me into tOpen
+      if tPath is among the lines of tOpen then
+        delete line lineOffset(tPath, tOpen) of tOpen
+        repeat while lineOffset(tPath & comma, tOpen) > 0
+          delete line lineOffset(tPath & comma, tOpen) of tOpen
+        end repeat
+      else
+        put tPath & return after tOpen
+      end if
+      set the xtTreeOpen of me to tOpen
+    end if
+    if tPath is not the hilitedElement of me then
+      set the hilitedElement of me to tPath
+      send "hiliteChanged" to me
+    else
+      xtTreeShow
+    end if
+    pass mouseUp
+  end mouseUp
+
+  -- TRV-1: a double-click on an element edits its key (left of the value
+  -- column) or its value, unless the viewer is readOnly; then
+  -- actionDoubleClick is sent with its path.
+  on mouseDoubleUp
+    local tRow, tPath, tData, tKey, tNew
+    -- The row the list field chose at the click (its own listBehavior).
+    put the hilitedLine of me into tRow
+    if tRow is not a number then put word 2 of the clickLine into tRow
+    if tRow is not a number then pass mouseDoubleUp
+    put line tRow of the xtTreePaths of me into tPath
+    if tPath is empty or the readOnly of me then
+      if tPath is not empty then send "actionDoubleClick" && quote & tPath & quote to me
+      pass mouseDoubleUp
+    end if
+    put the arrayData of me into tData
+    put item -1 of tPath into tKey
+    if the clickH - the left of me < the tabStops of me or xtTreeAt(tData, tPath) is an array then
+      ask "Key:" with tKey
+      if it is empty or the result is "Cancel" or it is tKey then exit mouseDoubleUp
+      put it into tNew
+      if the number of items of tPath > 1 then put item 1 to -2 of tPath & comma before tNew
+      put xtTreeWith(xtTreeWithout(tData, tPath), tNew, xtTreeAt(tData, tPath)) into tData
+      put tNew into tPath
+    else
+      ask "Value of" && tKey & ":" with xtTreeAt(tData, tPath)
+      if the result is "Cancel" then exit mouseDoubleUp
+      put xtTreeWith(tData, tPath, it) into tData
+    end if
+    -- Kept folded and chosen as they were.
+    local tOpen
+    put the xtTreeOpen of me into tOpen
+    set the arrayData of me to tData
+    set the xtTreeOpen of me to tOpen
+    set the hilitedElement of me to tPath
+    send "hiliteChanged" to me
+  end mouseDoubleUp
+
+  -- The element at a path of keys, and the array with it set or gone.
+  function xtTreeAt pArray, pPath
+    repeat for each item tKey in pPath
+      if pArray is not an array then return empty
+      put pArray[tKey] into pArray
+    end repeat
+    return pArray
+  end xtTreeAt
+
+  function xtTreeWith pArray, pPath, pValue
+    if the number of items of pPath is 1 then
+      put pValue into pArray[pPath]
+    else
+      put xtTreeWith(pArray[item 1 of pPath], item 2 to -1 of pPath, pValue) into pArray[item 1 of pPath]
+    end if
+    return pArray
+  end xtTreeWith
+
+  function xtTreeWithout pArray, pPath
+    if the number of items of pPath is 1 then
+      delete variable pArray[pPath]
+    else
+      put xtTreeWithout(pArray[item 1 of pPath], item 2 to -1 of pPath) into pArray[item 1 of pPath]
+    end if
+    return pArray
+  end xtTreeWithout
+end part
+
 part svgIcon kind "com.livecode.widget.svgpath" extends graphic
   -- An icon of a loaded family (SVI-4), OXTide unless another is chosen. A
   -- name none of them has gives an empty path, as in LiveCode, whose own

@@ -19,6 +19,8 @@ Add or update a row whenever a word is checked against a dialect, added, or foun
 
 | Word | First seen in | What it does | libreXTalk | Rule |
 |---|---|---|---|---|
+| `arrayEditor` | libreXTalk 2026 | A nested array shown as a tree and edited; the Tree View widget opens as one | built | TRV-1 |
+| `arrayData`, `hilitedElement`, `hiliteChanged`, `actionDoubleClick` | LiveCode 8 (the Tree View widget) | An arrayEditor's array, its chosen element's path, and its messages | built | TRV-1, TRV-2 |
 | `clickH`, `clickV`, `clickLoc` | HC 1.0; HC 2.2, HC 2.4 | Where the last click was | built | EVT-2 |
 | `clickChunk`, `clickLine`, `clickText` | HC 2.x; LC, OXT | Where in a field's text the last click was | built | EVT-5 |
 | `clickField` | LC, OXT; not in HC 2.2 to 2.4 | The field last clicked | built | EVT-5 |
