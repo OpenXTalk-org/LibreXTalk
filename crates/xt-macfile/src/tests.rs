@@ -604,3 +604,39 @@ fn a_stuffit_archive_in_binhex_opens_as_one_sit_hqx_file() {
         ("Home".to_string(), &b"stack"[..])
     );
 }
+
+/// Real files, when `XT_MAC_FILES` names a folder of them (they stay out of
+/// the repository, being other people's): each is unwrapped without a
+/// panic, and a line says what it held. Run with `--nocapture` to see them.
+#[test]
+fn real_files_unwrap_when_given() {
+    let Ok(dir) = std::env::var("XT_MAC_FILES") else {
+        return;
+    };
+    let mut stack = vec![std::path::PathBuf::from(dir)];
+    let mut paths = Vec::new();
+    while let Some(p) = stack.pop() {
+        match std::fs::read_dir(&p) {
+            Ok(entries) => stack.extend(entries.flatten().map(|e| e.path())),
+            Err(_) => paths.push(p),
+        }
+    }
+    paths.sort();
+    for path in paths {
+        let Ok(bytes) = std::fs::read(&path) else {
+            continue;
+        };
+        let Some(out) = unwrap(&bytes) else { continue };
+        let stacks = out.files.iter().filter(|f| f.file_type == *b"STAK").count();
+        println!(
+            "{} | {} | {} files, {} stacks | {}",
+            path.file_name()
+                .map(|n| n.to_string_lossy().to_string())
+                .unwrap_or_default(),
+            out.format,
+            out.files.len(),
+            stacks,
+            out.notes.join(" / ")
+        );
+    }
+}
