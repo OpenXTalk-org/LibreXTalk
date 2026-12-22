@@ -1304,6 +1304,66 @@ put ready
   assert.deepEqual(seen, [...Array(5).fill("red blue red blue"), "0,0"]);
 });
 
+test("a field's and a button's forePattern or foreGradient fills their text", { skip }, async () => {
+  // PAT-7: an image of 8 by 8, all red, as the text of a white field and
+  // of a button; the field's face stays white.
+  const page = await pageWith(`create image "P"
+set the rect of image "P" to 300,0,308,8
+put empty into tData
+repeat 64 times
+  put numToByte(255) & numToByte(255) & numToByte(0) & numToByte(0) after tData
+end repeat
+set the imageData of image "P" to tData
+hide image "P"
+create field "F"
+set the rect of field "F" to 20,40,220,100
+set the backColor of field "F" to "white"
+set the textSize of field "F" to 40
+set the textStyle of field "F" to "bold"
+put "MMMM" into field "F"
+set the forePattern of field "F" to the id of image "P"
+create button "B"
+set the rect of button "B" to 20,110,220,140
+set the forePattern of button "B" to the id of image "P"
+-- GRD-9: a foreGradient, all red, fills text too; laid over a backGradient
+create field "G"
+set the rect of field "G" to 20,150,220,210
+set the textSize of field "G" to 40
+set the textStyle of field "G" to "bold"
+put "MMMM" into field "G"
+set the foreGradient["ramp"] of field "G" to "0,255,0,0" & return & "1,255,0,0"
+set the backGradient["ramp"] of field "G" to "0,255,255,255" & return & "1,255,255,255"
+-- and wins over a forePattern (all blue here)
+create image "Q"
+set the rect of image "Q" to 300,20,308,28
+put empty into tData
+repeat 64 times
+  put numToByte(255) & numToByte(0) & numToByte(0) & numToByte(255) after tData
+end repeat
+set the imageData of image "Q" to tData
+hide image "Q"
+set the forePattern of field "G" to the id of image "Q"
+put ready
+`);
+  await waitForMessage(page, "ready");
+  await page.click('[aria-label="Close Message Box"]');
+  const css = JSON.parse(await page.eval(`JSON.stringify(["F", "B", "G"].map((n) => { const s = getComputedStyle(document.querySelector('[data-name="' + n + '"]')); return [s.backgroundClip, s.color]; }))`));
+  for (const [clip, color] of css) {
+    assert.match(clip, /^text,/);
+    assert.equal(color, "rgba(0, 0, 0, 0)");
+  }
+  // The gradient field's background has its own layers after the text's.
+  assert.ok(css[2][0].split(",").length >= 2, css[2][0]);
+  await new Promise((r) => setTimeout(r, 300));
+  for (const name of ["F", "G"]) {
+    const box = JSON.parse(await page.eval(`JSON.stringify(document.querySelector('[data-name="${name}"]').getBoundingClientRect())`));
+    const shot = await page.send("Page.captureScreenshot", { format: "png", clip: { x: box.x, y: box.y, width: box.width, height: box.height, scale: 1 } });
+    const [red, white] = JSON.parse(await page.eval(`new Promise((done) => { const i = new Image(); i.onload = () => { const c = document.createElement("canvas"); [c.width, c.height] = [i.width, i.height]; const x = c.getContext("2d"); x.drawImage(i, 0, 0); const d = x.getImageData(0, 0, c.width, c.height).data; let red = 0, white = 0; for (let k = 0; k < d.length; k += 4) { if (d[k] > 200 && d[k + 1] < 60 && d[k + 2] < 60) red++; else if (d[k] > 240 && d[k + 1] > 240 && d[k + 2] > 240) white++; } done(JSON.stringify([red, white])); }; i.src = "data:image/png;base64,${shot.data}"; })`));
+    assert.ok(red > 200, `${name}: red text pixels: ${red}`);
+    assert.ok(white > red, `${name}: white face pixels: ${white}`);
+  }
+});
+
 test("edges, shadows, and focus rings are drawn with patterns", { skip }, async () => {
   // PRT-20, PAT-6: MetaCard's patterns would do, but plain colors are
   // easier to tell apart: four images of 8 by 8, each one color.
