@@ -4930,6 +4930,28 @@ put ready
   await page.waitFor(`${bg("Btn")} === ${JSON.stringify(dragged)}`, { what: "the button colored by the drop" });
 });
 
+test("Draw Filled in the Tools palette fills the paint tools' shapes, as in HyperCard", { skip }, async () => {
+  // TL-13: the FILLED swatch turns the global filled on and off, and shows
+  // a square filled while it is on.
+  const page = await pageWith(`set the topLeft of this stack to 560,160
+open stack "tools.xtstack.html"
+palette stack "Tools"
+set the cClosed of stack "Tools" to "extras"
+send "toolsLayout" to stack "Tools"
+put ready
+`);
+  await waitForMessage(page, "ready");
+  await page.click('[aria-label="Close Message Box"]');
+  const square = '[data-name="sw filled pfilled"]';
+  await page.waitFor(`document.querySelector('${square}')`, { what: "the FILLED swatch" });
+  const dark = `(() => { const el = document.querySelector('${square}'); const p = el.querySelector("path, rect, ellipse, polygon") ?? el; return /rgb\\(40, 40, 40\\)/.test(getComputedStyle(p).fill + getComputedStyle(el).backgroundColor); })()`;
+  const was = await page.eval(dark);
+  await page.click(square);
+  await page.waitFor(was ? `!${dark}` : dark, { what: "the square switched" });
+  await page.click(square);
+  await page.waitFor(was ? dark : `!${dark}`, { what: "and back" });
+});
+
 test("the Tools palette's widths and shapes are picked from menus", { skip }, async () => {
   // TL-6: a width swatch opens a menu of widths; a shape swatch opens a
   // grid of the shapes as a stack menu (MNU-28), and shows the one picked.
