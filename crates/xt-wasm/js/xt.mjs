@@ -362,6 +362,11 @@ export class XtEngine {
   }
 
   /** A click landed in a field's text, before character `index` (EVT-5). */
+  /** The keyboard focus moved to a control, or away for "" (EVT-20). */
+  setFocus(ref) {
+    return this.#call("xt_focus", JSON.stringify({ ref }));
+  }
+
   setClickChar(ref, index) {
     return this.#call("xt_click_char", JSON.stringify({ ref, char: index }));
   }

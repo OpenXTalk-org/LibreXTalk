@@ -149,6 +149,10 @@ export class BrowserHost {
   }
 
   /** A click in a field's text, before character `index` (EVT-5). */
+  setFocus(ref) {
+    return this.engine.setFocus(ref);
+  }
+
   setClickChar(ref, index) {
     return this.engine.setClickChar(ref, index);
   }

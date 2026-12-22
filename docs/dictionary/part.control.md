@@ -4,7 +4,7 @@ type: control
 layer: core syntax, object model
 status: partial
 synonyms: end part, property, contains
-rules: PRT-1 to PRT-6, PRT-14, VAR-5, PRT-16
+rules: PRT-1 to PRT-6, PRT-14, VAR-5, PRT-16, PRT-22
 compat: new in libreXTalk (like LiveCode behaviors and widgets)
 platforms: all
 ---
@@ -17,7 +17,7 @@ Defines a new kind of object, written in xTalk: its properties, the parts each n
 
 ```syntax
 part <Name> [plural <Plural>] [kind "<identifier>"] [extends <kind>]
-  property <name> [default <value>] [type <type>]
+  property <name> [default <value>] [type <type>] [choices <values>]
   messages <message>[, <message> ...]
   contains
     <kind> ["<name>"] [at <x>,<y>] [size <width>,<height>] [with <property> <value>, ...]
@@ -38,7 +38,7 @@ A definition sits at the top of a script, beside its handlers: in a stack's scri
 
 **What it extends (PRT-1):** a control kind (`group`, `button`, `field`, `scrollbar`, `image`, `graphic`, or a plain `part`, the default), or another part definition. An instance *is* an object of that built-in kind: it draws, holds parts, and is saved like one, marked with its kind (`<xt-group xt-part="Counter">` in a stack file), so a program without the definition still keeps all of it. `the name` gives `Counter "c1"`.
 
-**Properties (PRT-3):** `property` declares one, with a default (quoted text, a number, or a word) and a type: `text` (the default), `number`, `integer`, `boolean`, `color`, `rect`, `point`, `array`, or `data`. A value of the wrong type is an error when set. Declared properties are custom properties with defaults, so `getProp` and `setProp` handlers see them.
+**Properties (PRT-3):** `property` declares one, with a default (quoted text, a number, or a word) and a type: `text` (the default), `number`, `integer`, `boolean`, `color`, `rect`, `point`, `array`, or `data`. A value of the wrong type is an error when set. Declared properties are custom properties with defaults, so `getProp` and `setProp` handlers see them. `choices "left,center,right"` lists the values an IDE offers in a menu, as the fourth item of [`xtPropertyInfo`](xtPropertyInfo.property.md) (PRT-22); other values can still be set.
 
 **Parts it contains (PRT-4):** each new instance gets these as children, placed relative to its top left. Only a part that extends `group` can contain parts.
 

@@ -1127,6 +1127,12 @@ impl World {
             && !(key == "selected" && is_control(obj.kind))
             // PRT-17: kept as the opposite of enabled, not as a custom property.
             && !(key == "disabled" && (is_control(obj.kind) || obj.kind == ObjKind::Background))
+            // SCL-3: kept as the person's or script's scroll, as a field's.
+            && !(is_group(obj.kind)
+                && matches!(
+                    key.as_str(),
+                    "vscroll" | "hscroll" | "hilitedbutton" | "hilitedbuttonid" | "hilitedbuttonname"
+                ))
     }
 }
 
@@ -2087,30 +2093,44 @@ impl World {
             "id\tinteger\treadonly".into(),
         ];
         let mut seen: Vec<String> = vec!["name".into(), "id".into()];
-        let mut add = |lines: &mut Vec<String>, shown: &str, ty: &str| {
+        // PRT-22: a fourth item, the choices an IDE offers, when there are.
+        let mut add = |lines: &mut Vec<String>, shown: &str, ty: &str, choices: &str| {
             let key = shown.to_lowercase();
             if !seen.contains(&key) {
                 seen.push(key);
-                lines.push(format!("{shown}\t{ty}\tsettable"));
+                lines.push(match choices {
+                    "" => format!("{shown}\t{ty}\tsettable"),
+                    _ => format!("{shown}\t{ty}\tsettable\t{choices}"),
+                });
             }
         };
         if obj.kind != ObjKind::Card {
-            add(&mut lines, "rect", "rect");
+            add(&mut lines, "rect", "rect", "");
         }
         for decl in self.kinds.props(obj.kind).iter() {
-            add(&mut lines, &decl.shown, &decl.ty);
+            add(&mut lines, &decl.shown, &decl.ty, &decl.choices);
         }
         for def in self.part_chain(id) {
             for decl in def.props.iter() {
-                add(&mut lines, &decl.shown, &decl.ty);
+                add(&mut lines, &decl.shown, &decl.ty, &decl.choices);
             }
         }
         if has_colors(obj.kind) {
             for shown in COLOR_NAMES {
-                add(&mut lines, shown, "color");
+                add(&mut lines, shown, "color", "");
             }
         }
         lines.join("\n")
+    }
+
+    /// GRP-5: a group's own buttons, back to front.
+    fn group_buttons(&self, group: ObjId) -> Vec<ObjId> {
+        self.get(group)
+            .map(|g| g.children.clone())
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|b| self.get(*b).is_some_and(|o| o.kind == ObjKind::Button))
+            .collect()
     }
 
     /// `this background`: the group furthest back on a card (OBJ-34).
@@ -3845,7 +3865,31 @@ impl World {
             "scroll" | "vscroll" if obj.kind == ObjKind::Field => {
                 return Ok(format_number(self.field_scroll(id).1));
             }
-            "hscroll" if obj.kind == ObjKind::Field => {
+            // GRP-5: which of the group's buttons is hilited.
+            "hilitedbutton" | "hilitedbuttonid" | "hilitedbuttonname" if is_group(obj.kind) => {
+                let buttons = self.group_buttons(id);
+                let at = buttons
+                    .iter()
+                    .position(|b| self.get_prop(*b, "hilite").is_ok_and(|h| h == "true"));
+                return Ok(match (key.as_str(), at) {
+                    ("hilitedbutton", Some(n)) => (n + 1).to_string(),
+                    ("hilitedbutton", None) => "0".to_string(),
+                    ("hilitedbuttonid", Some(n)) => self.get_prop(buttons[n], "id")?,
+                    ("hilitedbuttonid", None) => "0".to_string(),
+                    (_, Some(n)) => self.get_prop(buttons[n], "name")?,
+                    (_, None) => String::new(),
+                });
+            }
+            // SCL-3: a group scrolls as a field does.
+            "vscroll" if matches!(obj.kind, ObjKind::Group | ObjKind::Background) => {
+                return Ok(format_number(self.field_scroll(id).1));
+            }
+            "hscroll"
+                if matches!(
+                    obj.kind,
+                    ObjKind::Field | ObjKind::Group | ObjKind::Background
+                ) =>
+            {
                 return Ok(format_number(self.field_scroll(id).0));
             }
             // SCL-1: until it is set, a field's style says.
@@ -4341,6 +4385,88 @@ impl World {
                 }
             }
         }
+        // GRP-4: in a group whose radioBehavior is true (as at first), its
+        // radio buttons act as one set.
+        if key == "hilite" && kind == ObjKind::Button && value.trim().eq_ignore_ascii_case("true") {
+            let radio = |w: &Self, b: ObjId| {
+                w.get_prop(b, "style")
+                    .is_ok_and(|s| s.eq_ignore_ascii_case("radiobutton"))
+            };
+            let parent = self.get(id).and_then(|o| o.parent);
+            if let Some(group) = parent.filter(|p| self.get(*p).is_some_and(|g| is_group(g.kind))) {
+                if radio(self, id)
+                    && self
+                        .get_prop(group, "radiobehavior")
+                        .is_ok_and(|r| r != "false")
+                {
+                    for other in self.group_buttons(group) {
+                        if other != id && radio(self, other) {
+                            self.set_prop(other, "hilite", "false")?;
+                        }
+                    }
+                }
+            }
+        }
+        // GRP-5: the hilitedButton is a number among the group's buttons;
+        // setting it hilites that one and turns the others off, and 0 turns
+        // them all off. Its id and its name too.
+        if is_group(kind)
+            && matches!(
+                key.as_str(),
+                "hilitedbutton" | "hilitedbuttonid" | "hilitedbuttonname"
+            )
+        {
+            let buttons = self.group_buttons(id);
+            let want = value.trim();
+            let chosen =
+                match key.as_str() {
+                    "hilitedbutton" => {
+                        let n: usize = want.parse().map_err(|_| {
+                            XtError::new(format!("The hilitedButton is a number, not \"{want}\""))
+                        })?;
+                        match n {
+                            0 => None,
+                            _ => Some(*buttons.get(n - 1).ok_or_else(|| {
+                                XtError::new(format!("The group has no button {n}"))
+                            })?),
+                        }
+                    }
+                    "hilitedbuttonid" => match want {
+                        "" | "0" => None,
+                        _ => Some(
+                            *buttons
+                                .iter()
+                                .find(|b| self.get_prop(**b, "id").is_ok_and(|i| i == want))
+                                .ok_or_else(|| {
+                                    XtError::new(format!("The group has no button id {want}"))
+                                })?,
+                        ),
+                    },
+                    _ => match want {
+                        "" => None,
+                        _ => Some(
+                            *buttons
+                                .iter()
+                                .find(|b| {
+                                    self.get_prop(**b, "name")
+                                        .is_ok_and(|n| n.eq_ignore_ascii_case(want))
+                                })
+                                .ok_or_else(|| {
+                                    XtError::new(format!("The group has no button \"{want}\""))
+                                })?,
+                        ),
+                    },
+                };
+            for b in buttons {
+                if Some(b) != chosen {
+                    self.set_prop(b, "hilite", "false")?;
+                }
+            }
+            if let Some(b) = chosen {
+                self.set_prop(b, "hilite", "true")?;
+            }
+            return Ok(());
+        }
         // showIcon (BTN-9) is worked out from the icon until set; setting an
         // icon shows it, as in OpenXTalk.
         if key == "icon" && kind == ObjKind::Button && !matches!(value.trim(), "" | "0") {
@@ -4496,7 +4622,10 @@ impl World {
                 "The {key} of an object can't be changed"
             )));
         }
-        if kind == ObjKind::Field && matches!(key.as_str(), "scroll" | "vscroll" | "hscroll") {
+        if (kind == ObjKind::Field && matches!(key.as_str(), "scroll" | "vscroll" | "hscroll"))
+            || (matches!(kind, ObjKind::Group | ObjKind::Background)
+                && matches!(key.as_str(), "vscroll" | "hscroll"))
+        {
             let to = value
                 .trim()
                 .parse::<f64>()

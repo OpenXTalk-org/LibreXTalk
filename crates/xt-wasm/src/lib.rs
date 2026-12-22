@@ -790,6 +790,9 @@ impl Engine {
                 let over = r.get("over").map(|v| v.text().to_string());
                 self.interp
                     .set_screen_pointer(num("sx")?, num("sy")?, over.as_deref());
+                // EVT-19: the character under the pointer, over a field.
+                let index = r.get("char").and_then(|v| v.text().parse().ok());
+                self.interp.set_mouse_char(over.as_deref(), index);
             }
             if yes("click") {
                 self.interp.set_click(x, y);
@@ -1104,6 +1107,21 @@ impl Engine {
         });
         match result {
             Ok(()) => self.answer("set", None),
+            Err(e) => self.error(&e),
+        }
+    }
+
+    /// The keyboard focus moved to a control, or away (EVT-20): `{"ref"}`.
+    pub fn focus(&mut self, request: &str) -> String {
+        match parse_request(request) {
+            Ok(r) => {
+                let reference = r
+                    .get("ref")
+                    .map(|v| v.text().to_string())
+                    .unwrap_or_default();
+                self.interp.set_focused(&reference);
+                self.answer("set", None)
+            }
             Err(e) => self.error(&e),
         }
     }
@@ -1603,6 +1621,12 @@ pub extern "C" fn xt_pixels() -> i32 {
 #[no_mangle]
 pub extern "C" fn xt_click_char() -> i32 {
     call(|engine, text| engine.click_char(text))
+}
+
+/// The keyboard focus moved: the input is `{"ref"}`, empty for none (EVT-20).
+#[no_mangle]
+pub extern "C" fn xt_focus() -> i32 {
+    call(|engine, text| engine.focus(text))
 }
 
 /// A sound the page played has ended: the input is its name (SND-2).

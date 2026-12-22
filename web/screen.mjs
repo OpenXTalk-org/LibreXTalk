@@ -57,6 +57,24 @@ const QUIET_UNHEARD = new Set([
 ]);
 /** The messages with the mouse button's number (EVT-16): 1 if not given. */
 const WITH_BUTTON = new Set(["mouseDown", "mouseUp", "mouseStillDown", "mouseRelease"]);
+/**
+ * SEL-13: a selection begun in a field's text stops at the field's edge,
+ * so dragging past it doesn't go on selecting the rest of the page.
+ * (A textarea keeps its selection to itself; this is for fields drawn
+ * as styled text.)
+ */
+function keepSelectionInFields(doc) {
+  doc.addEventListener("selectionchange", () => {
+    const sel = doc.getSelection();
+    if (!sel || sel.isCollapsed || !sel.anchorNode || !sel.focusNode) return;
+    const element = (n) => (n.nodeType === 1 ? n : n.parentElement);
+    const field = element(sel.anchorNode)?.closest?.(".xt-screen .xt-field");
+    if (!field || field.contains(sel.focusNode)) return;
+    const forward = sel.anchorNode.compareDocumentPosition(sel.focusNode) & 4; // DOCUMENT_POSITION_FOLLOWING
+    sel.extend(field, forward ? field.childNodes.length : 0);
+  });
+}
+
 export class Screen {
   /**
    * @param {object} options
@@ -239,6 +257,8 @@ export class Screen {
     document.addEventListener("keydown", (e) => this.#keyOutsideFields(e));
     document.addEventListener("keyup", (e) => this.#keyUpOutsideFields(e));
     document.addEventListener("keydown", (e) => this.#menuShortcut(e));
+    this.#tellFocus(document);
+    keepSelectionInFields(document);
     this.#menusFollowFocus(document);
   }
 
@@ -850,6 +870,8 @@ export class Screen {
     doc.addEventListener("keydown", (e) => this.#keyOutsideFields(e));
     doc.addEventListener("keyup", (e) => this.#keyUpOutsideFields(e));
     doc.addEventListener("keydown", (e) => this.#menuShortcut(e));
+    this.#tellFocus(doc);
+    keepSelectionInFields(doc);
     this.#menusFollowFocus(doc);
     // No web view menu (Reload, Inspect) over a stack (STA-24).
     doc.addEventListener("contextmenu", noWebMenu);
@@ -1288,6 +1310,26 @@ export class Screen {
     } catch {
       // The engine isn't ready yet.
     }
+  }
+
+  /**
+   * The control with the keyboard focus, just told to the engine for the
+   * focusedObject (EVT-20); empty when the focus leaves the stacks.
+   */
+  #tellFocus(doc) {
+    const tell = (el) => {
+      if (!this.host) return;
+      const ref = el?.closest?.("[data-ref]")?.dataset.ref ?? "";
+      try {
+        this.host.setFocus(ref);
+      } catch {
+        // The engine isn't ready yet.
+      }
+    };
+    doc.addEventListener("focusin", (e) => tell(e.target));
+    doc.addEventListener("focusout", (e) => {
+      if (!e.relatedTarget) tell(null);
+    });
   }
 
   #keyOutsideFields(e) {

@@ -119,7 +119,7 @@ function cardColors(card, stack) {
   if (!card?.colors) return {};
   // GRD-5: the card's own backGradient, else its stack's.
   const gradient = gradientOf(card.props?.backgradient) ?? gradientOf(stack?.props?.backgradient);
-  return { background: card.colors.backcolor, color: card.colors.forecolor, appearance: card.appearance, ...(gradient ? { gradient } : {}), ...(card.patterns?.backpattern ? { pattern: card.patterns.backpattern } : {}) };
+  return { background: card.colors.backcolor, color: card.colors.forecolor, appearance: card.appearance, ...(gradient ? { gradient } : {}), ...(card.patterns?.backpattern ? { pattern: card.patterns.backpattern } : {}), ...(card.links ? { links: card.links } : {}) };
 }
 
 /**
@@ -187,6 +187,8 @@ function describePart(part, originLeft, originTop) {
   if (isTrue(part.browse)) d.browse = true;
   // Selected as an object (SEL-8): its outline, in card coordinates.
   if (isTrue(part.selected) && d.visible) d.selected = { ...r, ref: part.ref, locked: isTrue(props.locklocation) };
+  // EVT-21: grabbed by a mouseDown handler: it follows the pointer.
+  if (isTrue(part.grabbed)) d.grabbed = true;
   const font = Number(props.textsize);
   if (Number.isFinite(font) && font > 0) d.style.fontSize = `${font}px`;
   if (props.textfont) d.style.fontFamily = fontStack(props.textfont);
@@ -532,6 +534,16 @@ function describePart(part, originLeft, originTop) {
     case "group":
       d.tag = "div";
       d.children = (part.parts ? Object.values(part.parts) : []).map((c) => describePart(c, r.left, r.top));
+      // SCL-3: a group with a scrollbar scrolls what is in it, and is put
+      // back where it was after a redraw, as a field is.
+      if (isTrue(props.vscrollbar) || isTrue(props.hscrollbar)) {
+        d.scrolls = true;
+        d.scroll = part.scroll;
+        Object.assign(d.style, {
+          overflowY: isTrue(props.vscrollbar) ? "scroll" : "hidden",
+          overflowX: isTrue(props.hscrollbar) ? "scroll" : "hidden",
+        });
+      }
       break;
     default:
       d.tag = "div";
@@ -913,6 +925,14 @@ function buildCard(doc, card, parts, events, editing = false, creating = "", pai
     });
   }
   if (card.scroll) cardEl.dataset.scroll = card.scroll;
+  // STY-10: the stack's link colors, else the global ones.
+  if (card.links) {
+    const { color, hilite, visited, underline } = card.links;
+    if (color) cardEl.style.setProperty("--xt-link", color);
+    if (hilite) cardEl.style.setProperty("--xt-link-hilite", hilite);
+    if (visited) cardEl.style.setProperty("--xt-link-visited", visited);
+    if (String(underline) === "false") cardEl.classList.add("xt-links-plain");
+  }
   cardEl.style.width = `${card.width}px`;
   cardEl.style.height = `${card.height}px`;
   // CSS zoom, unlike a transform, also makes the room the card takes up
@@ -2394,7 +2414,8 @@ function drawnBeside(container, last, now, events) {
     const drawn = build(doc, d, events);
     drawn.inert = old.inert;
     old.replaceWith(drawn);
-    if (drawn.classList.contains("xt-field")) placeScroll(drawn, events);
+    if (drawn.classList.contains("xt-field") || drawn.classList.contains("xt-scrolls")) placeScroll(drawn, events);
+    for (const inner of drawn.querySelectorAll?.(".xt-field, .xt-scrolls") ?? []) placeScroll(inner, events);
   }
   return true;
 }
@@ -2528,7 +2549,7 @@ export function renderScreen(container, view, events) {
       const card = frame?.querySelector(".xt-card");
       if (old && card) playEffects(String(view.transition), old, card);
     }
-    for (const field of screen.querySelectorAll(".xt-field")) placeScroll(field, events);
+    for (const field of screen.querySelectorAll(".xt-field, .xt-scrolls")) placeScroll(field, events);
     if (completing && doc.activeElement?.dataset?.ref !== completing.ref) closeChoices();
     // After any effect has started, so its animation is seen and players
     // and browsers wait for it (PRT-11).
@@ -2935,7 +2956,8 @@ export function runCss(style) {
   if (on.has("bold")) css.fontWeight = "bold";
   if (on.has("italic")) css.fontStyle = "italic";
   const lines = [];
-  if (on.has("underline") || on.has("link")) lines.push("underline");
+  // A link's underline and color come from its card (STY-10), by CSS.
+  if (on.has("underline")) lines.push("underline");
   if (on.has("strikeout")) lines.push("line-through");
   if (lines.length) css.textDecoration = lines.join(" ");
   if (on.has("box")) css.boxShadow = "inset 0 0 0 1px currentColor";
@@ -2943,7 +2965,6 @@ export function runCss(style) {
   if (on.has("condensed")) css.letterSpacing = "-0.05em";
   if (on.has("expanded")) css.letterSpacing = "0.12em";
   if (style.forecolor) css.color = style.forecolor;
-  else if (on.has("link")) css.color = "var(--xt-link, #2a5db0)";
   if (style.backcolor) css.backgroundColor = style.backcolor;
   const shift = Number(style.textshift);
   // A positive shift lowers the text, a negative one raises it.
@@ -2968,7 +2989,11 @@ function styledField(doc, el, runs) {
     const span = doc.createElement("span");
     span.textContent = run.text;
     Object.assign(span.style, run.css);
-    if (run.link !== null && run.link !== undefined) span.dataset.link = run.link;
+    if (run.link !== null && run.link !== undefined) {
+      span.dataset.link = run.link;
+      // STY-10: drawn in the visited color once clicked.
+      if (visitedLinks.has(`${el.dataset.ref}\n${run.link}`)) span.classList.add("xt-visited");
+    }
     el.append(span);
   }
   // A last empty line shows only with something after it.
@@ -3330,6 +3355,9 @@ let pressedList = null;
 // column }`. Kept here because the field is drawn again after the engine
 // runs, and the editor must open again on the same cell.
 let editingCell = null;
+/** The links clicked so far, as "field ref\nlink text" (STY-10). */
+const visitedLinks = new Set();
+
 /** The link pressed in a locked field (STY-8), until the release. */
 let pressedLink = null;
 
@@ -3492,6 +3520,17 @@ function textPlace(el, x, y) {
   if (el.tagName !== "TEXTAREA" || el.readOnly) return null;
   const found = el.ownerDocument.caretPositionFromPoint?.(x, y);
   return found?.offsetNode === el ? found.offset : el.selectionEnd;
+}
+
+/**
+ * The character of a field's text under a point, counted from 0 in
+ * characters as the engine counts them (EVT-19), or null off its text.
+ */
+function charUnder(el, x, y) {
+  if (el.tagName !== "TEXTAREA") return null;
+  const found = el.ownerDocument.caretPositionFromPoint?.(x, y);
+  if (found?.offsetNode !== el) return null;
+  return toChars(el.value, found.offset);
 }
 
 /** Text dropped on an unlocked field goes in where it landed (DRG-5). */
@@ -3691,7 +3730,15 @@ function mouseMessages(el, ref, events) {
     const pressedIn = e.view ?? globalThis;
     const [x, y] = cardPoint(el, e);
     events.pointer(x, y, button === 1, true, { ...screenPoint(el, e), over: ref, held: button });
-    events.send(ref, "mouseDown", number);
+    // EVT-21: a mouseDown handler that says `grab me` makes the control
+    // follow the pointer until the button is let go.
+    let grab = null;
+    Promise.resolve(events.send(ref, "mouseDown", number)).then(() => {
+      const shown = shownNow();
+      if (over || shown.dataset.grabbed !== "true") return;
+      const r = shown.getBoundingClientRect();
+      grab = { x: e.clientX, y: e.clientY, left: r.left, top: r.top, dx: 0, dy: 0 };
+    });
     // mouseStillDown only for a script that hears it (EVT-12): otherwise
     // no timer at all while the button is held.
     let busy = false;
@@ -3714,6 +3761,13 @@ function mouseMessages(el, ref, events) {
       // A menu of the system's took the release (MNU-32): it is over.
       if (m.buttons === 0) return done(m);
       if (drag?.follow) return drag.follow(m);
+      if (grab) {
+        // Moved as one piece on the page; the engine hears where it ended.
+        Object.assign(grab, { dx: m.clientX - grab.x, dy: m.clientY - grab.y });
+        shownNow().style.translate = `${grab.dx / zoomOf(shownNow().closest(".xt-card"))}px ${grab.dy / zoomOf(shownNow().closest(".xt-card"))}px`;
+        const [mx, my] = cardPoint(shownNow(), m);
+        return sendMove(ref, mx, my, events);
+      }
       if (mayDrag && !drag && Math.hypot(m.clientX - e.clientX, m.clientY - e.clientY) >= delta) startDrag(m);
       const [mx, my] = cardPoint(shownNow(), m);
       sendMove(ref, mx, my, events);
@@ -3721,6 +3775,11 @@ function mouseMessages(el, ref, events) {
     const done = (up) => {
       clearInterval(timer);
       over = true;
+      if (grab && (grab.dx || grab.dy)) {
+        const shown = shownNow();
+        const [left, top] = cardPoint(shown, { clientX: grab.left + grab.dx, clientY: grab.top + grab.dy });
+        events.set(ref, "topLeft", `${left},${top}`, true);
+      }
       pressing = null;
       el.ownerDocument.removeEventListener("keydown", giveUp, true);
       // A redraw may have replaced the element: measure the one shown now.
@@ -3792,7 +3851,10 @@ function mouseMessages(el, ref, events) {
     if (e.target.closest("[data-ref]") !== el) return;
     const [x, y] = cardPoint(el, e);
     const held = heldButton(e);
-    events.pointer(x, y, held === 1, false, { ...screenPoint(el, e), over: ref, held });
+    // EVT-19: over a field, the character under the pointer, for the
+    // mouseChunk and the rest.
+    const char = charUnder(el, e.clientX, e.clientY);
+    events.pointer(x, y, held === 1, false, { ...screenPoint(el, e), over: ref, held, ...(char === null ? {} : { char }) });
     // One entered with a button down hears nothing until it is let go.
     if (held) return;
     sendMove(ref, x, y, events);
@@ -5439,6 +5501,7 @@ function build(doc, d, events) {
   if (d.source) sources.set(el, d.source);
   // Its name, for finding it (tests, styles); never shown.
   if (d.name) el.dataset.name = d.name;
+  if (d.grabbed) el.dataset.grabbed = "true";
   if (d.toolTip) el.title = d.toolTip;
   Object.assign(el.style, d.style, {
     left: `${d.box.left}px`,
@@ -5592,6 +5655,8 @@ function build(doc, d, events) {
           const pressed = pressedLink;
           pressedLink = null;
           if (pressed && span && pressed.ref === d.ref && pressed.link === span.dataset.link) {
+            visitedLinks.add(`${d.ref}\n${pressed.link}`);
+            span.classList.add("xt-visited");
             events.send(d.ref, "linkClicked", [pressed.link]);
           }
         });
@@ -5651,6 +5716,11 @@ function build(doc, d, events) {
     case "group":
       if (d.clear) el.classList.add("xt-group-clear");
       for (const child of d.children) el.append(build(doc, child, events));
+      if (d.scrolls) {
+        el.classList.add("xt-scrolls");
+        el.xtScroll = d.scroll;
+        el.addEventListener("scroll", () => fieldScrolled(el, d.ref, events));
+      }
       el.addEventListener("click", (e) => {
         if (e.target === el) events.send(d.ref, "mouseUp");
       });

@@ -4558,6 +4558,101 @@ send "step1" to card 1 of stack id 1 in 300 milliseconds
   await waitForMessage(page, "0 ");
 });
 
+test("a group scrolls, the pointer's place in a field's text, and the focused control", { skip }, async () => {
+  // SCL-3: a group with a scrollbar scrolls on the page and tells the
+  // engine; EVT-19: the mouseText under the pointer; EVT-20: the
+  // focusedObject follows a click into a field.
+  const page = await pageWith(`
+create group "G"
+set the lockLoc of group "G" to true
+set the rect of group "G" to 20,20,220,120
+create button "Far" in group "G"
+set the rect of button "Far" to 30,300,110,324
+set the vScrollbar of group "G" to true
+create field "F"
+set the rect of field "F" to 240,20,440,60
+set the lockText of field "F" to true
+put "alpha beta gamma" into field "F"
+create field "T"
+set the rect of field "T" to 240,80,440,110
+set the script of this card to "on report; put the vScroll of group 1 & comma & the mouseText & comma & the short name of the focusedObject; send report to me in 200 milliseconds; end report"
+send report to this card in 200 milliseconds
+`);
+  const group = '[data-name="G"]';
+  assert.equal(await page.eval(`getComputedStyle(document.querySelector('${group}')).overflowY`), "scroll");
+  await page.eval(`document.querySelector('${group}').scrollTop = 60`);
+  await page.click('[data-name="T"]');
+  // A point over the word "gamma", found with the browser's own measure.
+  const [x, y] = JSON.parse(await page.eval(`JSON.stringify((() => { const el = document.querySelector('[data-name="F"]'); const r = el.getBoundingClientRect(); const y = r.top + 12; for (let x = r.left + 2; x < r.right; x += 1) { const p = document.caretPositionFromPoint(x, y); if (p?.offsetNode === el && p.offset >= 13) return [x, y]; } return [r.left + 4, y]; })())`));
+  await page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
+  await waitForMessage(page, "60,gamma,T");
+});
+
+test("a selection begun in a field stops at its edge, and the screen isn't page text", { skip }, async () => {
+  // SEL-13.
+  const page = await pageWith(`
+create field "F"
+set the rect of field "F" to 20,20,220,60
+set the lockText of field "F" to true
+set the htmlText of field "F" to "<p><b>bold</b> and plain</p>"
+put "ready"
+`);
+  await waitForMessage(page, "ready");
+  assert.equal(await page.eval(`getComputedStyle(document.querySelector(".xt-screen")).userSelect`), "none");
+  const kept = await page.eval(`new Promise((done) => {
+    const field = document.querySelector('[data-name="F"]');
+    const sel = document.getSelection();
+    const text = document.createTreeWalker(field, NodeFilter.SHOW_TEXT).nextNode();
+    sel.setBaseAndExtent(text, 1, document.body, document.body.childNodes.length);
+    setTimeout(() => done(field.contains(sel.focusNode) && !sel.isCollapsed), 100);
+  })`);
+  assert.equal(kept, true);
+});
+
+test("grab me in a mouseDown handler moves the control with the pointer", { skip }, async () => {
+  // EVT-21.
+  const page = await pageWith(`
+create button "B"
+set the rect of button "B" to 20,20,100,44
+set the script of button "B" to "on mouseDown; grab me; end mouseDown" & return & "on mouseUp; put the topLeft of me; end mouseUp"
+set the script of this card to "on report; put the topLeft of button 1; end report"
+put "ready"
+`);
+  await waitForMessage(page, "ready");
+  const [x, y] = JSON.parse(await page.eval(`JSON.stringify((({ left, top, width, height }) => [left + width / 2, top + height / 2])(document.querySelector('[data-name="B"]').getBoundingClientRect()))`));
+  const mouse = (type, at, buttons) => page.send("Input.dispatchMouseEvent", { type, x: at[0], y: at[1], button: "left", buttons, clickCount: 1 });
+  await mouse("mousePressed", [x, y], 1);
+  await page.waitFor(`document.querySelector('[data-name="B"]')?.dataset.grabbed === "true"`, { what: "the button grabbed" });
+  for (let i = 1; i <= 5; i++) await mouse("mouseMoved", [x + i * 10, y + i * 6], 1);
+  await mouse("mouseReleased", [x + 50, y + 30], 0);
+  await page.waitFor(`!document.querySelector('[data-name="B"]')?.dataset.grabbed`, { what: "the grab over" });
+  await page.eval(`void 0`);
+  await page.waitFor(`(() => { const r = document.querySelector('[data-name="B"]').getBoundingClientRect(); const c = document.querySelector(".xt-card").getBoundingClientRect(); return Math.round(r.left - c.left) === 70 && Math.round(r.top - c.top) === 50; })()`, { what: "the button where it was let go" });
+});
+
+test("links are drawn in their stack's link colors, and visited ones change", { skip }, async () => {
+  // STY-10.
+  const page = await pageWith(`
+create field "F"
+set the rect of field "F" to 20,20,320,60
+set the lockText of field "F" to true
+set the htmlText of field "F" to "<p>see <a>here</a> now</p>"
+set the textStyle of word 2 of field "F" to "link"
+set the linkColor of this stack to "0,128,0"
+set the linkVisitedColor of this stack to "128,0,128"
+set the underlineLinks of this stack to false
+set the script of field "F" to "on linkClicked w; put w; end linkClicked"
+put "ready"
+`);
+  await waitForMessage(page, "ready");
+  const link = `document.querySelector('[data-name="F"] [data-link]')`;
+  const look = () => page.eval(`(() => { const s = getComputedStyle(${link}); return s.color + "|" + s.textDecorationLine; })()`);
+  assert.equal(await look(), "rgb(0, 128, 0)|none");
+  await page.click('[data-name="F"] [data-link]');
+  await waitForMessage(page, "here");
+  await page.waitFor(`getComputedStyle(${link}).color === "rgb(128, 0, 128)"`, { what: "the visited color" });
+});
+
 test("Help > About libreXTalk shows the version, the logo, and the axolotl", { skip }, async () => {
   // IDE-21.
   const page = await pageWith(`

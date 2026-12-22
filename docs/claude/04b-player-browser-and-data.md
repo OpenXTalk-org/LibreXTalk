@@ -259,6 +259,7 @@ Not yet: compression, `put` into a byte of wide text, putting a file's bytes int
   `the RTFText` (`rtf.rs`) and `the markdownText` (`markdown.rs`, GitHub-flavored; the name is ours) of a field or a chunk, read and set; each block becomes lines (a heading bold and larger, a list item with a bullet, code in `monospace`).
   Checked on 7,622 fields of the maintainer's stacks: both keep every text exactly.
   Not yet: paragraph styles, `textFont` and `textSize` inherited from groups, cards, and stacks.
+  **Link colors (STY-10, maintainer 2026-12-22):** the global settings `linkColor`, `linkHiliteColor`, `linkVisitedColor`, and `underlineLinks` (defaults the page's usual link colors, to check against OpenXTalk), each overridden by a stack's own when not empty; the card's view carries the ones in force and the page draws links by CSS from them; a clicked link stays in the visited color while the page is open.
 
 **The plan it came from:**
 

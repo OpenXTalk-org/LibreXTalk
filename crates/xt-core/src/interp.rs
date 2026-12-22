@@ -1479,6 +1479,13 @@ pub struct Interpreter {
     /// Where the last click landed in a field's text: the field and the
     /// character, counted from 0 (EVT-5).
     click_char: Option<(ObjId, usize)>,
+    /// EVT-19: the field and character under the pointer, from the page.
+    mouse_char: Option<(ObjId, usize)>,
+    /// EVT-20: the control with the keyboard focus, from the page or `focus`.
+    focused: Option<ObjId>,
+    /// EVT-21: the control `grab` made follow the pointer, until the button
+    /// is let go.
+    grabbed: Option<ObjId>,
     /// The selected text (SEL-1): a field and a range of characters,
     /// counted from 0, the end not included. Kept from the backend and set
     /// by `select` and `find`; `selection_seq` counts the times a script
@@ -1628,6 +1635,9 @@ impl Interpreter {
             undo_steps: Vec::new(),
             redo_steps: Vec::new(),
             click_char: None,
+            mouse_char: None,
+            focused: None,
+            grabbed: None,
             selection: None,
             selection_seq: 0,
             found: None,
@@ -2394,8 +2404,27 @@ impl Interpreter {
                     self.push(bool_text(v));
                 }
                 // Where the last click landed in a field's text (EVT-5).
-                "clickline" | "clicktext" | "clickchunk" | "clickcharchunk" | "clickfield" => {
+                "clickline" | "clicktext" | "clickchunk" | "clickcharchunk" | "clickfield"
+                | "clickchar" => {
                     let v = self.describe_click(&name["click".len()..]);
+                    self.push(v);
+                }
+                // EVT-20: the control with the focus, else the field with
+                // the text selection, else the current card, as in OpenXTalk.
+                "focusedobject" => {
+                    let alive = |id: ObjId| self.world.get(id).is_some();
+                    let v = self
+                        .focused
+                        .filter(|f| alive(*f))
+                        .or(self.selection.map(|(f, _, _)| f).filter(|f| alive(*f)))
+                        .or(self.world.current_card)
+                        .and_then(|id| self.world.name_form(id, "long id"))
+                        .unwrap_or_default();
+                    self.push(v);
+                }
+                // EVT-19: the same, where the pointer is now.
+                "mouseline" | "mousetext" | "mousechunk" | "mousecharchunk" | "mousechar" => {
+                    let v = self.describe_char_at(self.mouse_char, &name["mouse".len()..]);
                     self.push(v);
                 }
                 "selectedtext" | "selectedchunk" | "selectedline" | "selectedfield" => {
@@ -4655,7 +4684,10 @@ impl Interpreter {
                     };
                     self.push_prop_frame(handler, owner, call)?;
                 } else if matches!(name.as_str(), "scroll" | "vscroll" | "hscroll")
-                    && self.world.get(id).map(|o| o.kind) == Some(ObjKind::Field)
+                    && matches!(
+                        self.world.get(id).map(|o| o.kind),
+                        Some(ObjKind::Field | ObjKind::Group | ObjKind::Background)
+                    )
                 {
                     let before = self.world.field_scroll(id);
                     self.world.set_prop_value(id, &name, value)?;
@@ -5111,6 +5143,9 @@ impl Interpreter {
             }
             Op::Select(what) => {
                 let Some((kind, has_to, point)) = what else {
+                    // `select empty`, `focus on nothing`: nothing has the
+                    // focus (EVT-20).
+                    self.focused = None;
                     self.selection = None;
                     self.selection_seq += 1;
                     self.select_objects(Vec::new())?;
@@ -5163,9 +5198,32 @@ impl Interpreter {
                 let value = self.pop()?;
                 self.replace_selection(&value, placement)?;
             }
+            Op::Grab => {
+                let reference = self.pop()?;
+                let obj = self.world.lookup_ref(&reference)?;
+                if !self
+                    .world
+                    .get(obj)
+                    .is_some_and(|o| crate::objects::is_control(o.kind))
+                {
+                    return Err(XtError::new("grab: only a control can be grabbed"));
+                }
+                // Only while the button is down, as a mouseDown handler has it.
+                if self.mouse_down {
+                    self.grabbed = Some(obj);
+                }
+            }
             Op::Focus => {
                 let reference = self.pop()?;
                 let obj = self.world.lookup_ref(&reference)?;
+                // EVT-20: the focusedObject, for any control.
+                if self
+                    .world
+                    .get(obj)
+                    .is_some_and(|o| crate::objects::is_control(o.kind))
+                {
+                    self.focused = Some(obj);
+                }
                 if self
                     .world
                     .get(obj)
@@ -8738,6 +8796,10 @@ impl Interpreter {
     pub fn set_pointer(&mut self, x: i64, y: i64, down: bool) {
         self.mouse_loc = (x, y);
         self.mouse_down = down;
+        // EVT-21: letting go ends a grab.
+        if !down {
+            self.grabbed = None;
+        }
     }
 
     /// Which mouse button is held (EVT-16), for `mouse(3)`; 0 for none.
@@ -8795,7 +8857,35 @@ impl Interpreter {
     /// the last click wasn't in a field's text, or for the word when it
     /// fell between words.
     fn describe_click(&self, what: &str) -> String {
-        let Some((field, index)) = self.click_char else {
+        self.describe_char_at(self.click_char, what)
+    }
+
+    /// The control that took the keyboard focus on the page, or none for an
+    /// empty reference (EVT-20).
+    pub fn set_focused(&mut self, reference: &str) {
+        self.focused = Some(reference)
+            .filter(|r| !r.is_empty())
+            .and_then(|r| self.world.lookup_ref(r).ok());
+    }
+
+    /// The field and character under the pointer (EVT-19), or none when
+    /// it isn't over a field's text.
+    pub fn set_mouse_char(&mut self, reference: Option<&str>, index: Option<usize>) {
+        self.mouse_char = match (reference, index) {
+            (Some(r), Some(i)) => self
+                .world
+                .lookup_ref(r)
+                .ok()
+                .filter(|f| self.world.get(*f).is_some_and(|o| o.kind == ObjKind::Field))
+                .map(|f| (f, i)),
+            _ => None,
+        };
+    }
+
+    /// EVT-5, EVT-19: a place in a field's text described as the click
+    /// functions and the mouse functions report it.
+    fn describe_char_at(&self, at: Option<(ObjId, usize)>, what: &str) -> String {
+        let Some((field, index)) = at else {
             return String::new();
         };
         let text = self.world.get_prop(field, "text").unwrap_or_default();
@@ -8838,6 +8928,8 @@ impl Interpreter {
                 let c = index.min(chars.len().saturating_sub(1)) + 1;
                 format!("char {c} to {c} of {name}")
             }
+            // The character itself (EVT-19): `the mouseChar`, `the clickChar`.
+            "char" => chars.get(index).map(|c| c.to_string()).unwrap_or_default(),
             _ => name,
         }
     }
@@ -8847,7 +8939,13 @@ impl Interpreter {
     /// they are equal).
     pub fn set_field_scroll(&mut self, reference: &str, x: f64, y: f64) -> Result<(), XtError> {
         let id = self.world.lookup_ref(reference)?;
-        self.require_field(id)?;
+        // SCL-3: a group scrolls too.
+        if !matches!(
+            self.world.get(id).map(|o| o.kind),
+            Some(ObjKind::Group | ObjKind::Background)
+        ) {
+            self.require_field(id)?;
+        }
         self.world.person_scrolled(id, x, y);
         Ok(())
     }
@@ -10849,6 +10947,10 @@ impl Interpreter {
         if let Some((x, y, n)) = self.world.scrolled_by_script(id) {
             item.set("scroll", Value::from(format!("{x},{y},{n}")));
         }
+        // EVT-21: grabbed, so the backend moves it with the pointer.
+        if self.grabbed == Some(id) {
+            item.set("grabbed", Value::from("true"));
+        }
         // Selected as an object (SEL-8): the backend draws its outline.
         if self.world.selected.contains(&id) {
             item.set("selected", Value::from("true"));
@@ -10994,6 +11096,33 @@ impl Interpreter {
             }
             item.set("colors", Value::from(colors));
             item.set("appearance", Value::from(self.appearance_for(id, dark)));
+            // STY-10: a card's link colors, its stack's own or the global
+            // ones, as #RRGGBB, and whether links are underlined.
+            if obj.kind == ObjKind::Card {
+                let stack = self.world.stack_of(id);
+                let pick = |name: &str| -> String {
+                    let own = stack
+                        .and_then(|s| self.world.get_prop(s, name).ok())
+                        .filter(|v| !v.trim().is_empty());
+                    own.or_else(|| self.hints.get(name).cloned())
+                        .unwrap_or_else(|| paint_setting(name).map_or("", |s| s.1).to_string())
+                };
+                let mut links = Array::new();
+                for (name, key) in [
+                    ("linkcolor", "color"),
+                    ("linkhilitecolor", "hilite"),
+                    ("linkvisitedcolor", "visited"),
+                ] {
+                    let hex = crate::color::parse(&pick(name))
+                        .ok()
+                        .flatten()
+                        .map(|c| c.to_hex())
+                        .unwrap_or_default();
+                    links.set(key, Value::from(hex));
+                }
+                links.set("underline", Value::from(pick("underlinelinks")));
+                item.set("links", Value::from(links));
+            }
             // PAT-3: the pictures of the patterns that are drawn; the edges',
             // the shadow's, and the focus ring's only on controls that have
             // them (PAT-6).
@@ -13434,6 +13563,12 @@ const IDE_SETTINGS: &[(&str, &str, SettingCheck)] = &[
         SettingCheck::Choice(&["2.4", "2.7", "5.5", "7.0", "8.0", "8.1"]),
     ),
     ("explicitVariables", "false", SettingCheck::Boolean),
+    // STY-10: how link text is drawn, unless a stack sets its own. The
+    // colors are the page's usual ones, to check against OpenXTalk.
+    ("linkColor", "0,0,238", SettingCheck::Color),
+    ("linkHiliteColor", "238,0,0", SettingCheck::Color),
+    ("linkVisitedColor", "85,26,139", SettingCheck::Color),
+    ("underlineLinks", "true", SettingCheck::Boolean),
     ("preserveVariables", "false", SettingCheck::Boolean),
 ];
 

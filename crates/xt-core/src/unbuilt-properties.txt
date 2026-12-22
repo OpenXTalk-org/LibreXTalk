@@ -191,15 +191,10 @@ highlited
 hilight
 hilighted
 hiliteborder
-hilitedbutton
-hilitedbuttonid
-hilitedbuttonname
 hilitedicon
 hilitefill
 home
 hotspots
-hscroll
-hscrollbar
 htmltext
 httpheaders
 httpproxy
@@ -231,10 +226,7 @@ linedelimiter
 lineinc
 lineincrement
 lineindex
-linkcolor
-linkhilitecolor
 linktext
-linkvisitedcolor
 listdepth
 listindent
 listindex
@@ -353,7 +345,6 @@ processtype
 prolog
 proportionalthumbs
 qtidlerate
-radiobehavior
 raisemenus
 raisepalettes
 raisewindows
@@ -508,7 +499,6 @@ typingrate
 umask
 unboundedhscroll
 unboundedvscroll
-underlinelinks
 unicodeacceleratortext
 unicodeformattedtext
 unicodelabel
@@ -529,8 +519,6 @@ vcplayer
 videoclipplayer
 vis
 visited
-vscroll
-vscrollbar
 watchedvariables
 wholematches
 widemargins
