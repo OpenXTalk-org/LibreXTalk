@@ -4,8 +4,8 @@ type: command
 layer: standard library
 category: ide
 status: built
-synonyms: xtInspect, xtInspectorSet, xtInspectorGroup, xtInspectorRows, xtInspectorShow, xtInspectorColor
-rules: IDE-5, IDE-23
+synonyms: xtInspect, xtInspectorSet, xtInspectorGroup, xtInspectorRows, xtInspectorShow, xtInspectorColor, xtInspectorArray, xtInspectorApplyArray
+rules: IDE-5, IDE-23, IDE-24
 compat:
 platforms: all
 ---

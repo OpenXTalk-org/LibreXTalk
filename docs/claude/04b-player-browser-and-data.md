@@ -12,6 +12,11 @@ The view gives a scripted instance's kind as `part`.
 Browsers play only after the person has used the page: a refused `play()` sets `paused` back to true.
 Not for the web page: `go back`/`go forward` and other sites' titles (a page may not steer or read another site's frame).
 Not yet: start and end times, network permission for `url`, native backends.
+**What plays a player (PLY-2, maintainer, 2026-12-22):** once native toolkit parts are built, a player in a native build is backed by the system's own media API: AVFoundation on macOS, Media Foundation on Windows, and on Linux and the BSDs whatever is installed (GStreamer, VLC's libvlc, or the like, found at run time, never bundled); until then, and in the web page, it is backed by the web view's HTML5 media elements (`<video>`, `<audio>`), in native apps too.
+  The backend says what it can't do (as native parts may draw fewer properties), and scripts see the same properties and messages whichever plays.
+**Gaps against OpenXTalk's player (PLY-3, planned, from OXT-Beyond's dictionary 2026-12-22):**
+  - Time units: OXT counts `currentTime`, `duration`, `startTime`, `endTime`, and `callbacks` in the media's `timeScale` (intervals per second, read-only); libreXTalk counts seconds, so imported scripts get other numbers. To decide: follow OXT, with a `timeScale` of 1000 for HTML5 media and the media's own on native backends.
+  - Not built: `startTime`, `endTime`, `playSelection` (play only from startTime to endTime), `showSelection`, `loadedTime` (how far it can play, 6.7), `mediaTypes` (video, audio, text...), `trackCount`, `timeScale`.
 
 Both are ordinary parts (5.13): a rect, visibility, a script, the message path of a control, and a presentation role a toolkit backend fills.
 Headless, they keep their properties and do nothing else.
