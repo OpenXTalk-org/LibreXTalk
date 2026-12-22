@@ -28,6 +28,10 @@ Add or update a row whenever a word is checked against a dialect, added, or foun
 | `mouseRelease` | MC, LC 1.0, OXT; not in HC | The button let go away from the part pressed | built | EVT-17 |
 | the button's number (`mouseDown pButton`), `mouse(3)` | MC, LC 1.0, OXT; not in HC | Which mouse button: 1, 2 the middle, 3 the right | built | EVT-16 |
 | `mouseControl`, `mouseStack` | MC, LC, OXT; not in HC 2.2, 2.3, 2.4 | The control or stack under the pointer | built | EVT-4 |
+| `mouseChunk`, `mouseCharChunk`, `mouseLine`, `mouseText`, `mouseChar`, `clickChar` | LC, OXT | Where in a field's text the pointer is, as the click functions say of the last click; the character clicked | built | EVT-19 |
+| `focusedObject` | LC, OXT | The control with the keyboard focus, else the card | built | EVT-20 |
+| `grab` | MC, LC, OXT; HC to check | A control follows the pointer while the button is down | built | EVT-21 |
+| `linkColor`, `linkHiliteColor`, `linkVisitedColor`, `underlineLinks` | LC, OXT | How link text is drawn: global, or a stack's own | built (global defaults to check) | STY-10 |
 | `clickStack` | MC, LC, OXT; not in HC 2.2 to 2.4 | The long name of the stack last clicked in | built | EVT-14 |
 | `controlAtLoc(point)` | LC 6.0, OXT; not in HC | The control at a point on the card, as `control N` | built | EVT-15 |
 | `controlAtScreenLoc(point)` | LC 6.0, OXT | The same at a point on the screen | planned | |
@@ -79,10 +83,12 @@ From `the properties` of a new control of each kind in OXT-Beyond, less what lib
 | `tearOff` | libreXTalk, after HyperCard's tear-off Tools menu | A stack's menu can be dragged off to stay as a palette | built | MNU-29 |
 | `labelWidth`, `titleWidth`, `menuMouseButton`, `showHilite`, `hiliteBorder`, `hiliteFill` | MC, LC, OXT | More of a button's look and menus | planned | |
 | `firstIndent`, `cursorMovement`, `threeDHilite`, `autoTab` in a scrolling field | LC, OXT | More of a field's text | planned | |
-| `radioBehavior`, `hilitedButton`, `tabGroupBehavior`, `clipsToRect`, `boundingRect`, `unboundedHScroll`, `unboundedVScroll` | LC, OXT | Groups | planned | |
+| `radioBehavior`, `hilitedButton`, `hilitedButtonId`, `hilitedButtonName` | LC, OXT | A group's radio buttons as one set; which is hilited | built | GRP-4, GRP-5 |
+| `vScrollbar`, `hScrollbar`, `vScroll`, `hScroll` on groups | MC, LC, OXT | A scrolling group | built | SCL-3 |
+| `tabGroupBehavior`, `clipsToRect`, `boundingRect`, `unboundedHScroll`, `unboundedVScroll` | LC, OXT | Groups | planned | |
 | `lineInc`, `pageInc`, `thumbSize`, `showValue` | MC, LC, OXT | Scrollbar controls | planned | |
 | `startTime`, `endTime`, `playSelection`, `showSelection`, `showBadge` | LC, OXT | Players | planned | |
-| link colors, `fullscreen`, `fullscreenMode`, `systemWindow`, `windowShape`, `liveResizing`, `destroyStack`, `destroyWindow`, `stackFiles`, `cantAbort` | MC, LC, OXT | Stacks | planned | |
+| `fullscreen`, `fullscreenMode`, `systemWindow`, `windowShape`, `liveResizing`, `destroyStack`, `destroyWindow`, `stackFiles`, `cantAbort` | MC, LC, OXT | Stacks | planned | |
 | `gradientRampEditor` (`com.livecode.widget.gradientrampeditor`), `gradientStops`, `selectedStop`, `gradientStopsChanged`, `selectedStopChanged` | LC, OXT | The Gradient Ramp Editor widget, as a scripted stand-in drawn by the page (GRE-1 to GRE-4) | built | |
 | `fillGradient`, `strokeGradient` | LC, OXT | A graphic's gradients: arrays of settings, drawn by the page (GRD-1 to GRD-5) | built | |
 | `foreGradient`, `backGradient`, `hiliteGradient`, `borderGradient`, `topGradient`, `bottomGradient`, `shadowGradient`, `focusGradient` | libreXTalk | A gradient for each color slot, where a pattern could go (GRD-1) | built (backGradient drawn) | |

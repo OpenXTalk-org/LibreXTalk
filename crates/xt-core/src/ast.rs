@@ -859,6 +859,9 @@ pub enum StmtKind {
     },
     /// `focus [on] <object>` or `focus on nothing` (SEL-5).
     Focus(Option<ObjSpec>),
+    /// `grab me` (EVT-21): the control follows the pointer until the
+    /// button is let go.
+    Grab(ObjSpec),
     /// `find [whole | string | ...] <text> [in <field>]` (FND-1)
     Find {
         mode: FindMode,
@@ -1090,6 +1093,10 @@ pub struct PropDecl {
     pub default: String,
     /// Lowercase; `text` if none was given.
     pub ty: String,
+    /// PRT-22: the values an IDE offers in a menu (`choices "left,center,
+    /// right"`), as written; empty for any value. A hint, not a check:
+    /// other values can still be set, as other dialects allow.
+    pub choices: String,
 }
 
 /// A line of `contains ... end contains` (PRT-4): `button "plus" at 92,0

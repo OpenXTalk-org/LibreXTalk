@@ -3898,3 +3898,107 @@ end try");
         ]
     );
 }
+
+#[test]
+fn a_group_with_a_scrollbar_keeps_its_scroll() {
+    // SCL-3: vScroll and hScroll on a group, kept as a field's, with
+    // scrollbarDrag when a script changes one; no warning, since built.
+    let host = run_full(
+        r#"
+create group "G"
+set the lockLoc of group "G" to true
+set the rect of group "G" to 0,0,200,100
+set the script of group "G" to "on scrollbarDrag; put dragged && the vScroll of me; end scrollbarDrag"
+put the vScrollbar of group "G" && the vScroll of group "G"
+set the vScrollbar of group "G" to true
+set the vScroll of group "G" to 40
+set the hScroll of group "G" to 5
+put the vScroll of group "G" && the hScroll of group "G"
+"#,
+    );
+    assert_eq!(host.out, ["false 0", "dragged 40", "dragged 40", "40 5"]);
+    let unbuilt: Vec<&String> = host
+        .warnings
+        .iter()
+        .filter(|w| w.contains("hasn't built"))
+        .collect();
+    assert!(unbuilt.is_empty(), "{unbuilt:?}");
+}
+
+#[test]
+fn radio_buttons_in_a_group_act_as_one_set() {
+    // GRP-4: hiliting one radio button in a group turns the group's other
+    // radio buttons off, while radioBehavior is true (as at first);
+    // checkboxes and buttons outside the group are left alone.
+    let out = run(r#"
+create button "Out"
+set the style of button "Out" to "radioButton"
+set the hilite of button "Out" to true
+create group "G"
+repeat with i = 1 to 3
+  create button ("R" & i) in group "G"
+  set the style of button ("R" & i) to "radioButton"
+end repeat
+create button "C" in group "G"
+set the style of button "C" to "checkbox"
+set the hilite of button "C" to true
+put the radioBehavior of group "G"
+set the hilite of button "R1" to true
+set the hilite of button "R3" to true
+put the hilite of button "R1" && the hilite of button "R3" && the hilite of button "C" && the hilite of button "Out"
+set the radioBehavior of group "G" to false
+set the hilite of button "R1" to true
+put the hilite of button "R1" && the hilite of button "R3"
+"#);
+    assert_eq!(out, ["true", "false true true true", "true true"]);
+}
+
+#[test]
+fn the_hilited_button_of_a_group() {
+    // GRP-5: which of a group's buttons is hilited, by number, id, and
+    // name; setting one hilites it and turns the others off; 0 turns all
+    // off.
+    let out = run(r#"
+create group "G"
+repeat with i = 1 to 3
+  create button ("R" & i) in group "G"
+  set the style of button ("R" & i) to "radioButton"
+end repeat
+put the hilitedButton of group "G" && (the hilitedButtonName of group "G" is empty)
+set the hilitedButton of group "G" to 2
+put the hilitedButton of group "G" && the hilitedButtonName of group "G" && (the hilitedButtonId of group "G" is the id of button "R2")
+set the hilitedButtonName of group "G" to "R3"
+put the hilite of button "R2" && the hilitedButton of group "G"
+set the hilitedButtonId of group "G" to the id of button "R1"
+put the hilitedButton of group "G"
+set the hilitedButton of group "G" to 0
+put the hilitedButton of group "G" && the hilitedButtonId of group "G"
+"#);
+    assert_eq!(out, ["0 true", "2 R2 true", "false 3", "1", "0 0"]);
+    let err = run_err("create group \"G\"\nset the hilitedButton of group \"G\" to 4");
+    assert!(err.message.contains("no button 4"), "{}", err.message);
+}
+
+#[test]
+fn a_property_says_its_choices() {
+    // PRT-22: `choices` in a declaration is the fourth item of
+    // the xtPropertyInfo, for an IDE's menu; other values can still be set.
+    let out = run(r#"
+create button "B"
+set the itemDelimiter to tab
+repeat for each line tLine in the xtPropertyInfo of button "B"
+  if item 1 of tLine is "menuMode" then put item 4 of tLine
+  if item 1 of tLine is "label" then put the number of items of tLine
+end repeat
+set the textAlign of the templateField to "middle"
+put the textAlign of the templateField
+"#);
+    assert_eq!(
+        out,
+        [
+            "3",
+            "pulldown,popup,option,comboBox,tabbed,cascade",
+            "middle"
+        ]
+    );
+}

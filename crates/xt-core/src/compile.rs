@@ -273,6 +273,8 @@ pub enum Op {
     /// Pop an object: a field gets the insertion point after its text;
     /// other objects keep no keyboard focus here yet (SEL-5).
     Focus,
+    /// EVT-21: the control on the stack follows the pointer.
+    Grab,
     /// `find`: pops the field (if any) and the text; pushes the new and
     /// old card for `closeCard` and `openCard`, as `GoTo` does (FND-1).
     Find {
@@ -1454,6 +1456,10 @@ impl Compiler {
             StmtKind::Focus(Some(spec)) => {
                 self.obj_spec(spec);
                 self.emit(Op::Focus);
+            }
+            StmtKind::Grab(spec) => {
+                self.obj_spec(spec);
+                self.emit(Op::Grab);
             }
             StmtKind::Find { mode, text, field } => {
                 self.expr(text);

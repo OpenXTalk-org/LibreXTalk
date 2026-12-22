@@ -323,47 +323,16 @@ function msFit pL, pT, pW, pH, pScreen
    return tNL & "," & tNT
 end msFit
 
+-- Gather windows: the IDE's own Gather All Windows (WIN-36), as the
+-- Windows menu does it (maintainer, 2026-12-22), so the two never differ.
 on msGather
-   local tScr, tList, tName, tOuter, tW, tH, tPos, tMoved, tMe, tMeOuter, tIdx, tTarget, tBarName, tTop
-   put the working screenRects into tScr
-   put the short name of this stack into tMe
-   put msOuter(tMe) into tMeOuter
-   put item 3 of tMeOuter - item 1 of tMeOuter into tW
-   put item 4 of tMeOuter - item 2 of tMeOuter into tH
-   put msScreenFor(item 1 of tMeOuter, item 2 of tMeOuter, tW, tH, tScr) into tIdx
-   put line tIdx of tScr into tTarget
-   put 0 into tMoved
-   put item 2 of tTarget into tTop
-   -- the menu bar comes first, at the top left of the screen; the others go below it
-   put "Menubar" into tBarName
-   if there is a stack tBarName then
-      if the visible of stack tBarName is true then
-         put msOuter(tBarName) into tOuter
-         if item 1 of tOuter <> item 1 of tTarget or item 2 of tOuter <> item 2 of tTarget then
-            msMoveOuter tBarName, item 1 of tTarget, item 2 of tTarget
-            add 1 to tMoved
-         end if
-         put msOuter(tBarName) into tOuter
-         put item 4 of tOuter into tTop
-      end if
-   end if
-   put msStacks() into tList
-   repeat for each line tName in tList
-      if tName is tBarName then next repeat
-      -- only windows on screen are gathered, never hidden stacks
-      if the visible of stack tName is not true then next repeat
-      put msOuter(tName) into tOuter
-      put item 3 of tOuter - item 1 of tOuter into tW
-      put item 4 of tOuter - item 2 of tOuter into tH
-      -- already wholly on the target screen: leave it where it is
-      if item 1 of tOuter >= item 1 of tTarget and item 3 of tOuter <= item 3 of tTarget and item 2 of tOuter >= item 2 of tTarget and item 4 of tOuter <= item 4 of tTarget then next repeat
-      -- top left of the screen, below the menu bar; msFit keeps a tall window on the screen
-      put msFit(item 1 of tTarget, tTop, tW, tH, tTarget) into tPos
-      msMoveOuter tName, item 1 of tPos, item 2 of tPos
-      add 1 to tMoved
-   end repeat
+   local tBefore, tAfter, tMoved
+   put msSignature() into tBefore
+   xtGatherWindows
    msRebuild
-   put tMoved && "window(s) brought onto screen" && tIdx & "." into field "Info"
+   put msSignature() into tAfter
+   if tAfter is tBefore then put "The windows were already gathered." into field "Info"
+   else put "Windows gathered, as Windows > Gather All Windows does." into field "Info"
 end msGather
 
 -- ---- layout of the manager's own window ----

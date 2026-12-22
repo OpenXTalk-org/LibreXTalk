@@ -3465,3 +3465,117 @@ set the yHot of image \"I\" to 7
 put the hotSpot of image \"I\" && the yHot of image \"I\" && the cursor && the defaultCursor");
     assert_eq!(out, ["1,1 1", "9,7 7 arrow arrow"]);
 }
+
+#[test]
+fn the_mouse_over_a_field_and_the_char_clicked() {
+    // EVT-19: mouseLine, mouseText, mouseChunk, mouseCharChunk, and
+    // mouseChar say where the pointer is in a field's text, as the click
+    // functions do for the last click; clickChar is the character clicked.
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    interp
+        .run_source(
+            "create field \"List\"\nput \"red apple\" & return & \"green pear\" into field \"List\"",
+            &mut host,
+        )
+        .unwrap();
+    interp.set_mouse_char(Some("field id 3 of stack id 1"), Some(4));
+    interp.set_click(1, 1);
+    interp
+        .set_click_char("field id 3 of stack id 1", 16)
+        .unwrap();
+    interp
+        .run_source(
+            "put the mouseLine\nput the mouseText\nput the mouseChunk\nput the mouseCharChunk\nput the mouseChar\nput the clickChar",
+            &mut host,
+        )
+        .unwrap();
+    assert_eq!(
+        host.out,
+        vec![
+            "line 1 of field 1",
+            "apple",
+            "char 5 to 9 of field 1",
+            "char 5 to 5 of field 1",
+            "a",
+            "p"
+        ]
+    );
+    // Off a field's text, each is empty.
+    host.out.clear();
+    interp.set_mouse_char(None, None);
+    interp
+        .run_source(
+            "put the mouseChunk is empty and the mouseChar is empty",
+            &mut host,
+        )
+        .unwrap();
+    assert_eq!(host.out, vec!["true"]);
+}
+
+#[test]
+fn the_focused_object() {
+    // EVT-20: the control with the keyboard focus, from the page or
+    // `focus`; else the field with the text selection; else the card.
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    interp
+        .run_source(
+            "create button \"B\"\ncreate field \"F\"\nput \"hi\" into field \"F\"\nput the focusedObject is the long id of this card\nfocus on button \"B\"\nput the focusedObject is the long id of button \"B\"\nfocus on nothing\nselect char 1 of field \"F\"\nput the focusedObject is the long id of field \"F\"",
+            &mut host,
+        )
+        .unwrap();
+    interp.set_focused("button id 3 of stack id 1");
+    interp
+        .run_source("put the short name of the focusedObject", &mut host)
+        .unwrap();
+    assert_eq!(host.out, vec!["true", "true", "true", "B"]);
+}
+
+#[test]
+fn grab_makes_a_control_follow_the_pointer_while_the_button_is_down() {
+    // EVT-21: `grab` marks the control for the backend only while the
+    // button is down (as in a mouseDown handler); letting go ends it. A
+    // handler named grab still works.
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    interp
+        .run_source(
+            "create button \"B\"\non grab x\n  put \"handler\" && x\nend grab\ngrab button \"B\"\ngrab 5",
+            &mut host,
+        )
+        .unwrap();
+    assert_eq!(host.out, vec!["handler 5"]);
+    let item = |interp: &Interpreter| format!("{:?}", interp.view());
+    assert!(!item(&interp).contains("grabbed"));
+    interp.set_pointer(10, 10, true);
+    interp.run_source("grab button \"B\"", &mut host).unwrap();
+    assert!(item(&interp).contains("grabbed"), "{}", item(&interp));
+    interp.set_pointer(20, 20, false);
+    assert!(!item(&interp).contains("grabbed"));
+    let err = run_err("grab card 1");
+    assert!(err.message.contains("only a control"), "{}", err.message);
+}
+
+#[test]
+fn link_colors_are_the_stacks_or_the_global_ones() {
+    // STY-10: linkColor, linkHiliteColor, linkVisitedColor, underlineLinks:
+    // global settings a stack may override; the card's view carries the
+    // ones in force.
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    interp
+        .run_source(
+            "put the linkColor && the underlineLinks\nset the linkColor to \"255,0,0\"\nset the linkVisitedColor of this stack to \"0,128,0\"\nset the underlineLinks of this stack to false\nput the linkColor of this stack is empty",
+            &mut host,
+        )
+        .unwrap();
+    assert_eq!(host.out, vec!["0,0,238 true", "true"]);
+    let view = format!("{:?}", interp.view());
+    for want in ["#FF0000", "#008000", "\"false\""] {
+        assert!(
+            view.to_uppercase().contains(&want.to_uppercase()),
+            "{want} in {view}"
+        );
+    }
+}

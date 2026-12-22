@@ -50,6 +50,10 @@ button.default { background: var(--accent); color: var(--accent-text); border-co
 button:disabled { opacity: .5; cursor: default; }
 
 .xt-screen { position: absolute; inset: 0; }
+/* SEL-13: nothing on the screen is selected as a web page's text would be,
+   only a field's text. */
+.xt-screen { user-select: none; -webkit-user-select: none; }
+.xt-screen .xt-field { user-select: text; -webkit-user-select: text; }
 /* Players and browsers (PRT-11): over their placeholders, kept between redraws. */
 .xt-embed { position: absolute; border: 0; margin: 0; }
 .xt-browser-frame { background: #fff; }
@@ -380,3 +384,10 @@ dialog .actions.stacked.default-last { flex-direction: column-reverse; }
 .xt-framed.xt-autohilite:not(:disabled):active { border-image: var(--xt-frame-pressed, var(--xt-frame)) !important; }
 .xt-framed[style*="--xt-frame-focus"]:focus { border-image: var(--xt-frame-focus) !important; outline: none; }
 .xt-edge-picture { position: absolute; pointer-events: none; }
+
+/* STY-10: link text, in its card's link colors (set on the card), underlined
+   unless the stack's underlineLinks is false; the hilite color while pressed. */
+.xt-field [data-link] { color: var(--xt-link, #2a5db0); text-decoration-line: underline; cursor: pointer; }
+.xt-field [data-link].xt-visited { color: var(--xt-link-visited, #551a8b); }
+.xt-field [data-link]:active { color: var(--xt-link-hilite, #ee0000); }
+.xt-links-plain .xt-field [data-link] { text-decoration-line: none; }

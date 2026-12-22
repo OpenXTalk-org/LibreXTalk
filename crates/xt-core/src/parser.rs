@@ -462,6 +462,7 @@ impl Parser {
                 shown: "widgetKind".to_string(),
                 default: id,
                 ty: "text".to_string(),
+                choices: String::new(),
             });
         }
         // The part's own constants end with it, as a handler's do (CST-1).
@@ -549,7 +550,8 @@ impl Parser {
         Ok(value)
     }
 
-    /// `property <name> [default <value>] [type <type>]` (PRT-3).
+    /// `property <name> [default <value>] [type <type>] [choices "a,b"]`
+    /// (PRT-3, PRT-22).
     fn parse_prop_decl(&mut self) -> Result<PropDecl, XtError> {
         let shown = self.take_word()?;
         let mut decl = PropDecl {
@@ -557,6 +559,7 @@ impl Parser {
             shown,
             default: String::new(),
             ty: "text".to_string(),
+            choices: String::new(),
         };
         while !self.is_line_end() {
             if self.is_word("default") {
@@ -565,8 +568,14 @@ impl Parser {
             } else if self.is_word("type") {
                 self.pos += 1;
                 decl.ty = self.take_word()?.to_lowercase();
+            } else if self.is_word("choices") {
+                // PRT-22: the values an IDE offers, separated by commas.
+                self.pos += 1;
+                decl.choices = self.parse_decl_literal()?;
             } else {
-                return Err(self.err_here("After a property's name, expected default or type"));
+                return Err(
+                    self.err_here("After a property's name, expected default, type, or choices")
+                );
             }
         }
         Ok(decl)
@@ -3104,6 +3113,16 @@ impl Parser {
             "paste" if self.is_line_end_at(1) && !defines_command(&self.tokens, "paste") => {
                 self.pos += 1;
                 Ok(StmtKind::Paste)
+            }
+            // `grab me`, `grab button "x"` (EVT-21). Only with an object
+            // next, so a handler named `grab` still works.
+            "grab"
+                if self.object_kind_at(1).is_some()
+                    || self.is_word_at(1, "me")
+                    || (self.is_word_at(1, "the") && self.is_word_at(2, "target")) =>
+            {
+                self.pos += 1;
+                Ok(StmtKind::Grab(self.parse_object_operand()?))
             }
             // `focus on field 1`, `focus field 1`, `focus on nothing`
             // (SEL-5). Only with an object or `nothing` next, so a handler
@@ -6995,6 +7014,13 @@ impl Parser {
                 | "clicktext"
                 | "clickchunk"
                 | "clickcharchunk"
+                | "clickchar"
+                | "focusedobject"
+                | "mouseline"
+                | "mousetext"
+                | "mousechunk"
+                | "mousecharchunk"
+                | "mousechar"
                 | "clickfield"
                 | "mouseh"
                 | "mousev"
@@ -7435,6 +7461,13 @@ pub(crate) const CALL_FORMS: &[&str] = &[
     "clicktext",
     "clickchunk",
     "clickcharchunk",
+    "clickchar",
+    "focusedobject",
+    "mouseline",
+    "mousetext",
+    "mousechunk",
+    "mousecharchunk",
+    "mousechar",
     "clickfield",
     "mouseh",
     "mousev",

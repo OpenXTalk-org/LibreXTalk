@@ -41,4 +41,4 @@ true
 
 ## Related
 
-[`hilite`](hilite.property.md), [`autoHilite`](autoHilite.property.md)
+[`hilite`](hilite.property.md), [`autoHilite`](autoHilite.property.md), [`radioBehavior`](radioBehavior.property.md)

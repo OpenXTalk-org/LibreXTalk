@@ -92,6 +92,7 @@
   The view marks them (`selected`), and the page draws "marching ants" over the card.
   Not yet: selecting by clicking, resize handles (with the authoring tools, 5.23), several objects in `set`, `delete the selection` for objects.
   SEL-12 (2026-12-22): after `of`, `the selectedField` and `the foundField` are the field itself, so `the long id of the selectedField` names it from a palette's script in another stack (as in LiveCode); on its own each is still text (`field 1` on the current card, else the field's abbreviated id).
+  SEL-13 (maintainer, 2026-12-22): on the page, nothing on the screen is selected as a web page's text would be, only a field's text; a selection begun in a field's styled text stops at the field's edge instead of running on into the page.
 - **Drag and drop (built 2026-11-29, DRG-1, DRG-2), names as remembered from LiveCode:**
   `the dragData` (an array by type: `text`, `files` one per line, `html`), read whole or as `the dragData["files"]`, and settable, also by key (`the NAME[key]` for a global array property); `the acceptDrop`, `the dragAction` (`copy`, `move`, `link`, `none`), `the dragSource`, `the dragDestination` (DRG-1).
   A backend calls `Interpreter::set_drag` (data, destination), sends `dragEnter`, reads `drag_state` (accepted, action), sends `dragMove`, `dragLeave`, and on a drop `dragDrop`, then `end_drag`; a field accepts dropped text unless a handler says otherwise; dropped files count as chosen by the person (URL-3) (DRG-2).
@@ -200,6 +201,8 @@
   A field that never set its scrollbars shows one when its text needs it, unlike OpenXTalk, so text in older stacks stays reachable.
   The page keeps each field's place across redraws.
   An imported field's own scrollbars become these properties; those of fields inside groups are still read as controls, and groups don't scroll.
+- **Scrolling groups (SCL-3, maintainer, 2026-12-22):** a group or background whose `vScrollbar` or `hScrollbar` is true scrolls what is in it on the page; its `vScroll` and `hScroll` are kept as a field's are (the person's scrolling told to the engine, a script's sent to the page, `scrollbarDrag` when a script changes one).
+  With `lockLocation` true its rect stays put while its controls reach past it.
 - **Grouping and copying (GRP-1, GRP-2, CPY-1 to CPY-3, 2026-12-04):**
   `group`, `ungroup`, `clone`, `copy`, `cut`, `paste`, and `the clipboard`.
   A copy is the tree that saving makes (`World::copied`), put back with new ids (`World::add_copy`).
@@ -221,6 +224,8 @@
   Found when the Tools palette's group of Graphics swatches, spanning the Controls section between its swatches, took the Button tool's clicks.
   The same goes for a see-through group inside another (2026-12-19): the swatches' own groups had covered Rectangle, Round Rect, Curve, and Line.
   OXT-Beyond let the click through an opaque group as well; libreXTalk's page keeps an opaque or bordered group's clicks, as it visibly covers what is beneath.
+- **Radio sets and the hilited button (GRP-4, GRP-5, maintainer, 2026-12-22, as LiveCode's documentation describes them):** GRP-4: `radioBehavior` (true at first): hiliting one of a group's radio buttons turns its other radio buttons off; checkboxes use `family` (BTN-11) for a set.
+  GRP-5: `hilitedButton` (a number among the group's buttons, from the back, 0 for none), `hilitedButtonId` (0 for none), and `hilitedButtonName` (empty for none); setting one hilites that button and turns the group's other buttons off; one the group lacks is an error.
 - **Geometry, our own format (maintainer, 2026-12-04; planned):** libreXTalk will have one geometry property of its own, free to go beyond OpenXTalk's.
   Importing a stack turns `cREVGeometry` into it, and a later exporter for OpenXTalk, LiveCode, and Revolution turns what they can express back, with a note for what they can't.
   Scripts that read or set `cREVGeometry` must still work, and settings ours doesn't know are kept for the way back.

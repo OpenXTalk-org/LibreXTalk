@@ -45,7 +45,13 @@ part stack plural stacks, windows synonyms window, wd
   property blendLevel default 0 type number
   -- Light or dark (THM-4): system follows the systemAppearance; light or
   -- dark keeps that look whatever the system uses.
-  property stackAppearance default "system"
+  property stackAppearance default "system" choices "system,light,dark"
+  -- STY-10: the stack's own link colors and underlining; empty uses the
+  -- global ones.
+  property linkColor default ""
+  property linkHiliteColor default ""
+  property linkVisitedColor default ""
+  property underlineLinks default ""
   -- How much larger or smaller the window is drawn (WIN-32), as in
   -- OpenXTalk: the rect stays in the stack's own coordinates, and the
   -- window grows or shrinks from its card's top left. Empty is 1.
@@ -81,7 +87,7 @@ part background plural backgrounds, bkgnds, bgs synonyms bkgnd, bg
   -- PRT-19: how see-through it is, from 0 (solid) to 100, and how its
   -- colors are combined with what is under it.
   property blendLevel default 0 type number
-  property ink default "srcCopy"
+  property ink default "srcCopy" choices "srcCopy,notSrcCopy,reverse,noop,blendMultiply,blendScreen,blendOverlay,blendDarken,blendLighten,blendDodge,blendBurn,blendHardLight,blendSoftLight,blendDifference,blendExclusion,blendPlus"
   property toolTip default ""
   -- The mouse can't move or resize it in edit mode (EDM-8).
   property lockLocation default false type boolean
@@ -94,6 +100,13 @@ part background plural backgrounds, bkgnds, bgs synonyms bkgnd, bg
   -- PRT-18: see-through and unbordered, as in OXT.
   property opaque default false type boolean
   property showBorder default false type boolean
+  -- SCL-3: a group with a scrollbar scrolls what is in it, as in
+  -- OpenXTalk; its vScroll and hScroll are kept as a field's are.
+  property vScrollbar default false type boolean
+  property hScrollbar default false type boolean
+  -- GRP-4: its radio buttons act as one set: hiliting one turns the
+  -- others off. On at first, as in OpenXTalk.
+  property radioBehavior default true type boolean
 end part
 
 part card plural cards, cds synonyms cd
@@ -133,6 +146,13 @@ part group plural groups, grps synonyms grp
   -- PRT-18: see-through and unbordered, as in OXT.
   property opaque default false type boolean
   property showBorder default false type boolean
+  -- SCL-3: a group with a scrollbar scrolls what is in it, as in
+  -- OpenXTalk; its vScroll and hScroll are kept as a field's are.
+  property vScrollbar default false type boolean
+  property hScrollbar default false type boolean
+  -- GRP-4: its radio buttons act as one set: hiliting one turns the
+  -- others off. On at first, as in OpenXTalk.
+  property radioBehavior default true type boolean
 end part
 
 part button plural buttons, btns synonyms btn
@@ -148,7 +168,7 @@ part button plural buttons, btns synonyms btn
   property cantSelect default false type boolean
   property enabled default true type boolean
   property label default ""
-  property style default "standard"
+  property style default "standard" choices "standard,transparent,opaque,rectangle,roundRect,shadow,oval,default,checkbox,radioButton,menu"
   property hilite default false type boolean
   -- On a background: whether every card shows the same hilite (OBJ-32).
   property sharedHilite default true type boolean
@@ -158,7 +178,7 @@ part button plural buttons, btns synonyms btn
   property textSize default 12
   -- For a menu button (style menu), MNU-2: how it shows its menu, and the
   -- line number of the item chosen last.
-  property menuMode default "pulldown"
+  property menuMode default "pulldown" choices "pulldown,popup,option,comboBox,tabbed,cascade"
   -- A stack to open as its menu, in place of its text (MNU-28).
   property menuName default ""
   property menuHistory default 0
@@ -174,7 +194,7 @@ part button plural buttons, btns synonyms btn
   -- sits against the label: empty (above it), left, right, top, bottom,
   -- or center (BTN-10). showIcon is worked out from the icon until set.
   property hoverIcon default 0
-  property iconGravity default ""
+  property iconGravity default "" choices ",top,bottom,left,right"
   -- Buttons with the same family number act as one set (BTN-11): turning
   -- one's hilite on turns the others' off.
   property family default 0 type integer
@@ -214,12 +234,12 @@ part field plural fields, flds synonyms fld
   property sharedText default false type boolean
   property lockText default false type boolean
   -- PRT-18: rectangle, as in OXT: bordered and filled.
-  property style default "rectangle"
+  property style default "rectangle" choices "rectangle,transparent,opaque,shadow,scrolling,table"
   property textFont default ""
   property textSize default 12
   -- The field's own text style (STY-1); runs of its text may set their own.
   property textStyle default ""
-  property textAlign default "left"
+  property textAlign default "left" choices "left,center,right,justify"
   property dontWrap default false type boolean
   -- Its text is a script, drawn in the xtScriptColors (IDE-8).
   property xtColorScript default false type boolean
@@ -261,7 +281,7 @@ part field plural fields, flds synonyms fld
   -- Return on the last line goes to the next field (FLP-3).
   property autoTab default false type boolean
   -- Which way its text runs (FLP-4): auto, ltr, or rtl.
-  property textDirection default "auto"
+  property textDirection default "auto" choices "auto,ltr,rtl"
   -- Left out by find (FLP-5).
   property dontSearch default false type boolean
   -- PRT-16: typing, and the selection.
@@ -282,7 +302,7 @@ part scrollbar plural scrollbars, sbs synonyms sb
   property lockLocation default false type boolean
   property cantSelect default false type boolean
   property enabled default true type boolean
-  property orientation default "vertical"
+  property orientation default "vertical" choices "vertical,horizontal"
   -- How its value is shown, as the global numberFormat (MetaCard).
   property numberFormat default ""
   property startValue default 0
@@ -334,7 +354,7 @@ part image plural images, imgs synonyms img
   property playRate default 1 type number
   -- How it is drawn at another size (IMG-16): normal, good, or best. Until
   -- a script sets it, it reads as normal, and the page draws it smoothly.
-  property resizeQuality default ""
+  property resizeQuality default "" choices "normal,good,best"
   -- How many degrees its picture is shown turned, counterclockwise, and
   -- how large it was before (IMG-19).
   property angle default 0 type number
@@ -373,7 +393,7 @@ part graphic plural graphics, grcs synonyms grc
   property lockLocation default false type boolean
   property cantSelect default false type boolean
   -- rectangle, roundRect, oval, line, polygon, curve, or regular (GRC-1).
-  property style default "rectangle"
+  property style default "rectangle" choices "rectangle,roundRect,oval,polygon,regular,curve,line"
   property lineSize default 1
   -- A line's, polygon's, or curve's points (GRC-2): one x,y a line, in
   -- card coordinates; an empty line starts a new piece. Setting them fits
@@ -386,7 +406,7 @@ part graphic plural graphics, grcs synonyms grc
   -- Setting it empties the points, and setting the points empties it.
   property SVGPath default ""
   -- Inside, where pieces overlap: none, nonzero, or evenodd (GRC-5).
-  property fillRule default "none"
+  property fillRule default "none" choices "none,nonzero,evenodd"
   -- Whether the path keeps its shape when the rect doesn't (GRC-8):
   -- stretched to fill the rect, or as large as fits, in the middle.
   property maintainAspectRatio default false type boolean
@@ -410,8 +430,8 @@ part graphic plural graphics, grcs synonyms grc
   -- Dashes and the spaces between them, in pixels; how lines end, and how
   -- they meet (GRC-31), as in OpenXTalk.
   property dashes default ""
-  property capStyle default "round"
-  property joinStyle default "round"
+  property capStyle default "round" choices "round,butt,square"
+  property joinStyle default "round" choices "round,miter,bevel"
   property miterLimit default 10
   -- PRT-16
   messages newGraphic, deleteGraphic
@@ -431,7 +451,7 @@ part part plural parts, widgets, controls synonyms widget, control
   -- PRT-19: how see-through it is, from 0 (solid) to 100, and how its
   -- colors are combined with what is under it.
   property blendLevel default 0 type number
-  property ink default "srcCopy"
+  property ink default "srcCopy" choices "srcCopy,notSrcCopy,reverse,noop,blendMultiply,blendScreen,blendOverlay,blendDarken,blendLighten,blendDodge,blendBurn,blendHardLight,blendSoftLight,blendDifference,blendExclusion,blendPlus"
   property rect default "0,0,100,100"
   property visible default true type boolean
   property enabled default true type boolean
