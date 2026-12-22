@@ -9,7 +9,7 @@
 <body>
 <xt-stack id="1090" name="TextPalette" cmini="false" cmode="full" compatibleversion="8.0" cprevmode="full" label="TextPalette" rect="812,301,1492,426" resizable="false">
 <script type="text/x-xtalk">
-local sField, sStart, sEnd, sFollow, sLast, sPollId, sErr
+local sField, sStart, sEnd, sFollow, sLast, sErr
 
 function tpCard
    return the long id of card 1 of stack "TextPalette"
@@ -19,8 +19,8 @@ end tpCard
 --    dispatch "tpAttach" to stack "TextPalette" with tObj, tStart, tEnd
 -- pField is one long id, or several (one per line) for whole objects.
 -- pStart and pEnd are character positions, or empty for the whole object.
--- Pushing turns the poll timer off, so the two never fight; tpFollow true
--- turns polling back on.
+-- Pushing stops following the engine's selection, so the two never fight;
+-- tpFollow true follows it again.
 command tpAttach pField, pStart, pEnd
    tpFollow false
    put pField into sField
@@ -30,11 +30,10 @@ command tpAttach pField, pStart, pEnd
    tpRefresh
 end tpAttach
 
--- HOOK. true polls the engine (the default), false waits for tpAttach.
+-- HOOK. true follows the engine's selection (the default), false waits
+-- for tpAttach.
 command tpFollow pOn
    put pOn into sFollow
-   if sPollId is not empty then cancel sPollId
-   put empty into sPollId
    -- keep the checkbox honest about which mode the palette is in
    lock messages
    try
@@ -42,7 +41,15 @@ command tpFollow pOn
    catch sErr
    end try
    unlock messages
-   if sFollow is not false then tpPoll
+   if sFollow is false then
+      unsubscribe me from "selection,textSelection"
+   else
+      -- The engine says when the selected objects or the selected text
+      -- have changed (PUB-1, PUB-7), once a click or a script is over and
+      -- only while the palette can be seen; nothing is asked on a timer.
+      subscribe me to "selection,textSelection" with message "tpSelectionChanged"
+      tpCheck
+   end if
 end tpFollow
 
 -- a character range of one field, or one or more whole objects (a line each)
@@ -69,30 +76,33 @@ end tpCharRef
 
 -- true for this palette and for the IDE's own windows and fields
 function tpIsIde pId
-   local tStk
+   local tAt, tName
    if pId is empty then return true
    if pId contains the long id of stack "TextPalette" then return true
-   put "stack " & quote into tStk
-   if pId contains (tStk & "rev") then return true
-   if pId contains (tStk & "ide") then return true
-   if pId contains (tStk & "Message Box") then return true
-   if pId contains "OXT-Beyond.app" then return true
-   return false
+   -- The stack the object is in, by the first stack in its long id; the
+   -- IDE's library knows its own windows (xtIdeStack, IDE-20).
+   put offset("stack " & quote, pId) into tAt
+   if tAt is 0 then return false
+   put char (tAt + 7) to -1 of pId into tName
+   put char 1 to (offset(quote, tName) - 1) of tName into tName
+   try
+      put the short name of stack tName into tName
+   end try
+   return xtIdeStack(tName)
 end tpIsIde
 
--- Reads the selection the way the IDE does: the selectedChunk gives the
--- character range, the long id of the selectedField makes it absolute, and
--- with no text selected the selectedObjects (long ids, one per line) are used.
-command tpPoll
-   if sFollow is false then exit tpPoll
-   send "tpPoll" to me in 150 milliseconds
-   put the result into sPollId
+-- Told the selection changed: read it the way the IDE does. The
+-- selectedChunk gives the character range, the long id of the
+-- selectedField makes it absolute, and with no text selected the
+-- selectedObjects (long ids, one per line) are used.
+on tpSelectionChanged
+   if sFollow is false then exit tpSelectionChanged
    try
       tpCheck
    catch tError
       put tError into sErr
    end try
-end tpPoll
+end tpSelectionChanged
 
 -- a usable text selection wins; otherwise the selected objects. An insertion
 -- point left in an IDE field must not hide the object selection.
@@ -667,6 +677,7 @@ end openStack
 
 on closeStack
    put false into sFollow
+   unsubscribe me from "selection,textSelection"
    pass closeStack
 end closeStack
 

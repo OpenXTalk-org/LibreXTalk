@@ -24,7 +24,7 @@ end preOpenStack
 </script>
   <xt-card id="1002" clastspace="h">
 <script type="text/x-xtalk">
-local sReadId, sReadLast, sPush, sPushObjs
+local sReadLast, sPush, sPushObjs
 
 on mouseEnter
    local tTarget
@@ -137,23 +137,25 @@ command paletteShowSelection
    unlock messages
 end paletteShowSelection
 
--- watch the selection on a timer, so no IDE message is needed and the
--- palette behaves the same in a standalone and on the web
+-- Follow the selection: the engine tells the palette when it has changed
+-- (PUB-1), once a script or a click is over, and only while the palette
+-- can be seen; nothing is asked on a timer. The same in a standalone and
+-- on the web.
 command paletteWatch
-   local tId
-   repeat for each line tId in the pendingMessages
-      if item 3 of tId is "paletteWatch" then cancel item 1 of tId
-   end repeat
    if sPush is true then exit paletteWatch
-   send "paletteWatch" to me in 250 milliseconds
-   put the result into sReadId
+   subscribe me to "selection" with message "paletteSelectionChanged"
    paletteShowSelection
 end paletteWatch
 
+on paletteSelectionChanged
+   paletteShowSelection
+end paletteSelectionChanged
+
 -- HOOK. Call this from your own selection system to push a selection in:
 --    dispatch "paletteAttach" to card 1 of stack "Align & Distribute Objects" with tLongIds
--- pObjs is long ids, one per line, or empty for none. The timer stops as
--- soon as the first push arrives, so the two never fight.
+-- pObjs is long ids, one per line, or empty for none. Following the
+-- engine's selection stops as soon as the first push arrives, so the two
+-- never fight.
 command paletteAttach pObjs
    put pObjs into sPushObjs
    put true into sPush
@@ -162,7 +164,8 @@ command paletteAttach pObjs
    paletteShowSelection
 end paletteAttach
 
--- HOOK. true polls the engine (the default), false waits to be told.
+-- HOOK. true follows the engine's selection (the default), false waits
+-- for paletteAttach.
 command paletteFollow pOn
    if pOn is false then
       paletteStopWatch
@@ -174,11 +177,7 @@ command paletteFollow pOn
 end paletteFollow
 
 command paletteStopWatch
-   local tId
-   repeat for each line tId in the pendingMessages
-      if item 3 of tId is "paletteWatch" then cancel item 1 of tId
-   end repeat
-   put empty into sReadId
+   unsubscribe me from "selection"
 end paletteStopWatch
 
 on openCard
@@ -187,8 +186,7 @@ on openCard
 end openCard
 
 on closeCard
-   if sReadId is not empty then cancel sReadId
-   put empty into sReadId
+   paletteStopWatch
 end closeCard
 
 on paletteDo pAction
@@ -639,7 +637,8 @@ end paletteApplyGap
     <xt-button id="7616" name="Btn Selection" enabled="false" label="Nothing selected" menumode="option" rect="12,336,348,360" xt-style="menu" textfont="(Menu)" textsize="11" tooltip="What the palette is working on; choose a line to see each object">
 <script type="text/x-xtalk">
 -- Choosing a line narrows the selection to that one object, so a single
--- object out of several can be worked on. The readout follows on its own tick.
+-- object out of several can be worked on. The readout follows when the
+-- engine says the selection changed.
 on menuPick pItem
    local tObjs, tLine, tObj, tError
    put paletteSelection() into tObjs

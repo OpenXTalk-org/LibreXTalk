@@ -932,6 +932,38 @@ put line 3 of field "G"
 }
 
 #[test]
+fn the_selected_field_after_of_is_the_field_itself() {
+    // SEL-12: a palette's script, in another stack, gets the field where
+    // the text is selected, not a field of its own card. On its own the
+    // selectedField stays text: `field 1` on the current card, else the
+    // field's abbreviated id.
+    let out = run(r#"
+create stack "Doc"
+set the defaultStack to "Doc"
+create field "F"
+put "hello world" into field "F"
+put the long id of field "F" into tWant
+create stack "Palette"
+set the defaultStack to "Palette"
+create field "Mine"
+select char 1 to 5 of field "F" of card 1 of stack "Doc"
+put the selectedField
+put (the long id of the selectedField is tWant) && the short name of the selectedField
+set the defaultStack to "Doc"
+find "world"
+set the defaultStack to "Palette"
+put the short name of the foundField
+"#);
+    assert_eq!(out, ["field id 3", "true F", "F"]);
+    let err = run_err("put the long id of the selectedField");
+    assert!(
+        err.message.contains("No text is selected"),
+        "{}",
+        err.message
+    );
+}
+
+#[test]
 fn objects_can_be_selected() {
     // SEL-8.
     let out = run(r#"

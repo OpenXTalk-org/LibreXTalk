@@ -3147,6 +3147,7 @@ impl Interpreter {
                 let around = topics::Around {
                     tool: &self.tool,
                     scripts: self.script_count,
+                    text: self.selection,
                 };
                 for topic in topics.split(',').map(str::trim).filter(|t| !t.is_empty()) {
                     match &message {
@@ -4189,6 +4190,21 @@ impl Interpreter {
                     .and_then(|f| f.target)
                     .ok_or_else(|| XtError::new("There is no target here"))?;
                 let text = self.world.ref_string(target).ok_or_else(object_gone)?;
+                self.push(text);
+            }
+            Op::RangeFieldRef(selected) => {
+                // A list field's chosen lines count as its selection (LFD-3).
+                let field = match selected {
+                    true => self.selection.map(|(f, _, _)| f).or(self.list_focus),
+                    false => self.found.map(|(f, _, _)| f),
+                };
+                let field = field.ok_or_else(|| {
+                    XtError::new(match selected {
+                        true => "No text is selected in a field",
+                        false => "Nothing has been found in a field",
+                    })
+                })?;
+                let text = self.world.ref_string(field).ok_or_else(object_gone)?;
                 self.push(text);
             }
             Op::ThisRef(kind) => {
@@ -6935,6 +6951,7 @@ impl Interpreter {
         let around = topics::Around {
             tool: &self.tool,
             scripts: self.script_count,
+            text: self.selection,
         };
         let Some((who, message, args)) = self.topics.next(&self.world, &around) else {
             return Ok(false);
@@ -8514,6 +8531,9 @@ impl Interpreter {
             return true;
         }
         match message.to_lowercase().as_str() {
+            // PUB-7: a palette that follows the text selection is told
+            // after this runs, even where nothing handles it.
+            "selectionchanged" => self.topics.wanted("textSelection"),
             "mousedoubledown" => self.find_handler(target, "mouseDown", None).is_some(),
             "mousedoubleup" => self.find_handler(target, "mouseUp", None).is_some(),
             _ => false,

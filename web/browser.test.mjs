@@ -4527,6 +4527,37 @@ put ready
   assert.equal(await page.eval("window.redraws"), 1);
 });
 
+test("the IDE's palettes follow the selection and the windows without asking", { skip }, async () => {
+  // PUB-1, PUB-6, PUB-7: each palette subscribes and is told after the
+  // script that changed something; none of them polls.
+  const page = await pageWith(`
+global gAlign, gText, gWin, gNames, gBefore
+create button "A"
+set the rect of button "A" to 40,20,120,44
+create field "F"
+set the rect of field "F" to 40,60,200,90
+put "hello world" into field "F"
+xtShowPalette "align", "Align & Distribute Objects"
+xtShowPalette "text", "TextPalette"
+xtShowPalette "windows", "Window Manager"
+put the long id of card 1 of stack "Align & Distribute Objects" into gAlign
+put the long id of card 1 of stack "TextPalette" into gText
+put the long id of card 1 of stack "Window Manager" into gWin
+put "Btn Selection,tpSelInfo,F" into gNames
+set the script of card 1 of stack id 1 to "function standIn; global gWin; repeat with i = 1 to the number of graphics of gWin; if the label of graphic i of gWin is the short name of stack id 1 then return the rect of graphic i of gWin; end repeat; return empty; end standIn" & return & ¬
+  "on step1; global gAlign, gNames; put the label of button (item 1 of gNames) of gAlign; select char 1 to 5 of field (item 3 of gNames) of card 1 of stack id 1; send step2 to me in 300 milliseconds; end step1" & return & ¬
+  "on step2; global gText, gNames, gBefore; put field (item 2 of gNames) of gText; put standIn() into gBefore; set the topLeft of stack id 1 to 30,30; send step3 to me in 300 milliseconds; end step2" & return & ¬
+  "on step3; global gBefore; put (standIn() is not gBefore) and (standIn() is not empty); put the number of lines of the pendingMessages && word 1 of the pendingMessages; end step3"
+select button "A" of card 1 of stack id 1
+send "step1" to card 1 of stack id 1 in 300 milliseconds
+`);
+  await waitForMessage(page, 'button "A"');
+  await waitForMessage(page, 'field "F" - chars 1 to 5');
+  await waitForMessage(page, "true");
+  // No palette has a timer waiting: nothing asks again later.
+  await waitForMessage(page, "0 ");
+});
+
 test("Help > About libreXTalk shows the version, the logo, and the axolotl", { skip }, async () => {
   // IDE-21.
   const page = await pageWith(`

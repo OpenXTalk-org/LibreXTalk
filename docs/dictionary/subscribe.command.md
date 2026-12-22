@@ -4,7 +4,7 @@ type: command
 layer: engine
 status: built
 synonyms:
-rules: PUB-1, PUB-2, PUB-4, PUB-5
+rules: PUB-1, PUB-2, PUB-4, PUB-5, PUB-6, PUB-7
 compat:
 platforms: all
 ---
@@ -30,6 +30,8 @@ Without an object, the one whose script is running subscribes. `with callback` m
 - `stacks`: stacks opened, closed, or brought to the front.
 - `scripts`: a script was set.
 - `tool`: the tool chosen.
+- `windows`: a window moved, changed size, was shown, hidden, or minimized, or a stack opened, closed, or came into memory.
+- `textSelection`: the text selected in a field, or where the insertion point is. A field's `selectionChanged` then runs even when no handler hears it, so the subscriber is told.
 
 Any other topic is one that scripts publish, with [`publish`](publish.command.md).
 

@@ -15,7 +15,7 @@ constant kTitleFallback = 28
 constant kKinds = "open,hidden,closed,self,screen1,screen2"
 constant kBtnPad = 8
 constant kTopGap = 6
-local sScale, sBL, sBT, sBR, sBB, sSig, sDrag, sTickId, sScreens, sKeepId
+local sScale, sBL, sBT, sBR, sBB, sSig, sDrag, sScreens, sKeepId
 
 on openCard
    msShowScale
@@ -24,7 +24,7 @@ on openCard
 end openCard
 
 on closeCard
-   msCancel
+   unsubscribe me from "windows"
    if sKeepId is not empty then
       cancel sKeepId
       put empty into sKeepId
@@ -82,28 +82,23 @@ on resumeStack
    pass resumeStack
 end resumeStack
 
-on msCancel
-   if sTickId is not empty then
-      cancel sTickId
-      put empty into sTickId
-   end if
-end msCancel
-
+-- "Auto update": the engine says when a window has moved, changed size,
+-- been shown, hidden, minimized, opened, or closed (PUB-6), once that is
+-- over and only while the manager can be seen; nothing is asked on a
+-- timer. Off, the map changes only with Refresh.
 on msSchedule
-   msCancel
    if the hilite of button "Auto update" is true then
-      send "msTick" to me in 1000 milliseconds
-      put the result into sTickId
+      subscribe me to "windows" with message "msWindowsChanged"
+   else
+      unsubscribe me from "windows"
    end if
 end msSchedule
 
-on msTick
-   put empty into sTickId
+on msWindowsChanged
    if sDrag is not "true" then
       if msSignature() is not sSig then msRebuild
    end if
-   msSchedule
-end msTick
+end msWindowsChanged
 
 -- ---- colours: used by the map and by the key ----
 
@@ -270,16 +265,17 @@ function msStacks
       if tName is empty then next repeat
       if tSeen[tName] is true then next repeat
       put true into tSeen[tName]
-      -- a script-only stack has a window only when it is open (revTools, revInspector)
+      -- a script-only stack has a window only when it is open
       if the scriptOnly of stack tName is true then
          if not (tName is among the lines of tOpenNow) then next repeat
       end if
       if tShowHidden is not true then
          if the visible of stack tName is not true then next repeat
       end if
+      -- the IDE's own windows (xtIdeStack, IDE-20) and its menu bar stack
       if tShowIDE is not true then
-         if tName begins with "rev" then next repeat
-         if tName is "Message Box" then next repeat
+         if xtIdeStack(tName) then next repeat
+         if tName is "Menubar" then next repeat
       end if
       put tName & return after tOut
    end repeat
@@ -339,7 +335,7 @@ on msGather
    put 0 into tMoved
    put item 2 of tTarget into tTop
    -- the menu bar comes first, at the top left of the screen; the others go below it
-   put "revMenuBar" into tBarName
+   put "Menubar" into tBarName
    if there is a stack tBarName then
       if the visible of stack tBarName is true then
          put msOuter(tBarName) into tOuter
@@ -466,11 +462,11 @@ function msOverlaps pRect, pScreen
 end msOverlaps
 
 -- Where the manager goes when its screen is gone: just below the bottom left
--- of the IDE's tool bar (revMenuBar) when that is showing on the main screen,
+-- of the IDE's menu bar stack (Menubar) when that is showing on the main screen,
 -- or else the top left of the main screen's working area
 function msHome pMain
    local tBarName, tBar
-   put "revMenuBar" into tBarName
+   put "Menubar" into tBarName
    if there is a stack tBarName then
       if tBarName is among the lines of the openStacks then
          if the visible of stack tBarName is true then
@@ -811,12 +807,6 @@ end mouseUp
     <xt-field id="16337" name="KeyLabel6" bottommargin="2" leftmargin="2" locktext="true" opaque="false" rect="163,357,276,373" rightmargin="2" showborder="false" xt-style="transparent" textfont="(Message)" textsize="10" topmargin="2">
       <p>Other screen</p>
     </xt-field>
-    <xt-graphic id="18942" name="Screen 1" backcolor="#5F5F70" cmsscreen="1" forecolor="#9696A5" opaque="true" rect="10,40,280,209"></xt-graphic>
-    <xt-graphic id="18943" name="Stand-in 1" backcolor="#47FD64" cmsstack="revMenuBar" forecolor="#1E1E3C" label="revMenuBar" opaque="true" rect="10,40,194,49" tooltip="revMenuBar"></xt-graphic>
-    <xt-graphic id="18944" name="Stand-in 2" backcolor="#47FD64" cmsstack="Message Box" forecolor="#1E1E3C" label="Message Box" opaque="true" rect="56,166,158,205" tooltip="Message Box"></xt-graphic>
-    <xt-graphic id="18945" name="Stand-in 3" backcolor="#47FD64" cmsstack="Display Screens" forecolor="#1E1E3C" label="Display Screens" opaque="true" rect="43,64,124,168" tooltip="Display Screens"></xt-graphic>
-    <xt-graphic id="18946" name="Stand-in 4" backcolor="#47FD64" cmsstack="revTools" forecolor="#1E1E3C" label="revTools" opaque="true" rect="10,40,48,207" tooltip="revTools"></xt-graphic>
-    <xt-graphic id="18947" name="Stand-in 5" backcolor="#FFCD64" cmsstack="Window Manager" forecolor="#1E1E3C" label="Window Manager" opaque="true" rect="135,57,193,150" tooltip="Window Manager"></xt-graphic>
   </xt-card>
 </xt-stack>
 </body>

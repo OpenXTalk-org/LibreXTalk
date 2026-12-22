@@ -21,6 +21,11 @@ pub const ENGINE_TOPICS: &[&str] = &[
     "stacks",
     "scripts",
     "tool",
+    // PUB-6: where each window is, its size, whether it is shown or
+    // minimized, and which stacks are in memory and open.
+    "windows",
+    // PUB-7: the text selected in a field, or the insertion point.
+    "textselection",
 ];
 
 /// How often one subscriber may be told before the script that started it
@@ -60,6 +65,8 @@ pub struct Topics {
 pub struct Around<'a> {
     pub tool: &'a str,
     pub scripts: u64,
+    /// The field and the characters selected in it (PUB-7).
+    pub text: Option<(ObjId, usize, usize)>,
 }
 
 impl Topics {
@@ -101,6 +108,12 @@ impl Topics {
 
     fn has(&self, topic: &str) -> bool {
         self.subscriptions.iter().any(|s| s.topic == topic)
+    }
+
+    /// Does anything subscribe to this topic? Then a change of it must run
+    /// something, even where no handler hears the event (PUB-7).
+    pub fn wanted(&self, topic: &str) -> bool {
+        self.has(&topic.to_lowercase())
     }
 
     /// A script's own topic. With no subscriber nothing is kept.
@@ -219,6 +232,19 @@ fn state_of(topic: &str, world: &World, around: &Around) -> u64 {
         "selection" => world.selected.hash(&mut h),
         "tool" => around.tool.hash(&mut h),
         "scripts" => around.scripts.hash(&mut h),
+        "textselection" => around.text.hash(&mut h),
+        "windows" => {
+            world.open.hash(&mut h);
+            for stack in &world.stacks {
+                stack.hash(&mut h);
+                for prop in ["name", "rect", "visible"] {
+                    if let Ok(value) = world.get_prop(*stack, prop) {
+                        value.hash(&mut h);
+                    }
+                }
+                world.is_iconic(*stack).hash(&mut h);
+            }
+        }
         "stacks" => {
             world.open.hash(&mut h);
             world.top_stack().hash(&mut h);

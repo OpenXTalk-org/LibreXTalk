@@ -3205,6 +3205,57 @@ fn the_engines_topics() {
 }
 
 #[test]
+fn windows_and_the_text_selection_are_topics() {
+    let told = |topic: &str, script: &str| with_watcher(topic, script).join("|");
+    // PUB-6: a window's place, size, being shown, minimized, or open.
+    assert_eq!(
+        told("windows", "set the topLeft of stack \"Main\" to 300,300"),
+        "windows Watcher"
+    );
+    assert_eq!(
+        told("windows", "set the width of stack \"Main\" to 333"),
+        "windows Watcher"
+    );
+    assert_eq!(told("windows", "hide stack \"Main\""), "windows Watcher");
+    assert_eq!(told("windows", "create stack \"More\""), "windows Watcher");
+    assert_eq!(
+        told("windows", "set the label of button \"A\" to \"x\""),
+        ""
+    );
+    // PUB-7: the text selected, or the insertion point moved.
+    assert_eq!(
+        told(
+            "textSelection",
+            "create field \"F\"\nput \"hello\" into field \"F\"\nselect char 2 to 3 of field \"F\""
+        ),
+        "textselection Watcher"
+    );
+}
+
+#[test]
+fn selection_changed_runs_when_something_follows_the_text_selection() {
+    // PUB-7 and EVT-12: the page sends selectionChanged only when it is
+    // heard; a subscriber to the text selection counts.
+    let mut interp = Interpreter::new();
+    let mut host = Windowed::default();
+    interp
+        .run_source(
+            "create stack \"Main\"\ncreate field \"F\"\ncreate stack \"Watcher\"",
+            &mut host,
+        )
+        .unwrap();
+    let field = "field \"F\" of card 1 of stack \"Main\"";
+    assert!(!interp.heard(field, "selectionChanged"));
+    interp
+        .run_source(
+            "subscribe stack \"Watcher\" to \"textSelection\" with message \"heard\"",
+            &mut host,
+        )
+        .unwrap();
+    assert!(interp.heard(field, "selectionChanged"));
+}
+
+#[test]
 fn a_stack_publishes_topics_of_its_own() {
     // PUB-3: the newest value, once. Without `with`, just the topic.
     assert_eq!(
