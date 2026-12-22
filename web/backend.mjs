@@ -3568,6 +3568,9 @@ function selectedField(view) {
 let pressedMenu = null;
 /** The locked field the left button went down on, by reference. */
 let pressedField = null;
+/** EVT-22: the button a press began on, and the one just released. */
+let pressedButton = null;
+let releasedButton = null;
 // The list field pressed (LFD-4), its line, and whether it took the press.
 let pressedList = null;
 // The cell being edited in an unlocked table (TBL-9): `{ ref, row,
@@ -4030,7 +4033,7 @@ function mouseMessages(el, ref, events) {
         const at = el.ownerDocument.elementFromPoint(up.clientX, up.clientY);
         const over = at?.closest("[data-ref]")?.dataset.ref === ref;
         if (over) {
-          const sendsItsOwn = el.readOnly || el.classList?.contains("xt-list");
+          const sendsItsOwn = el.readOnly || el.classList?.contains("xt-list") || el.dataset?.upOnRelease === "true";
           if (button !== 1 || (!el.isConnected && !sendsItsOwn)) events.send(ref, "mouseUp", number);
         } else if (!at?.closest(".xt-menu") && !(typedIn && button === 1)) {
           events.send(ref, "mouseRelease", number);
@@ -5859,10 +5862,34 @@ function build(doc, d, events) {
         if (d.autoArm) el.classList.add("xt-autoarm");
         if (d.armFill) el.classList.add("xt-arm-fill");
         if (!d.armBorder) el.classList.add("xt-arm-noborder");
-        el.addEventListener("click", async () => {
+        const clicked = async () => {
           // BTN-11: the engine turns the rest of the family off.
           if (d.family && d.autoHilite) await events.set(d.ref, "hilite", "true", true);
           events.send(d.ref, "mouseUp");
+        };
+        // EVT-22 (2026-12-22): the release sends mouseUp when the press
+        // began on this button, found by reference: a hover border drawn
+        // between press and release replaces the element, and Safari then
+        // sends no "click" (Chrome and Firefox are more forgiving). The
+        // "click" that may follow is skipped; one with no press (the
+        // keyboard) still clicks.
+        el.dataset.upOnRelease = "true";
+        el.addEventListener("pointerdown", (e) => {
+          if (e.button === 0) pressedButton = d.ref;
+        });
+        el.addEventListener("pointerup", (e) => {
+          const pressed = pressedButton === d.ref;
+          pressedButton = null;
+          if (e.button !== 0 || !pressed) return;
+          releasedButton = d.ref;
+          setTimeout(() => {
+            if (releasedButton === d.ref) releasedButton = null;
+          }, 0);
+          clicked();
+        });
+        el.addEventListener("click", () => {
+          if (releasedButton === d.ref) return void (releasedButton = null);
+          clicked();
         });
       }
       break;

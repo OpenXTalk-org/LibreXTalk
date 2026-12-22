@@ -955,6 +955,24 @@ test("the browse hand, the spray can, and the paint bucket are OXTide's icons as
   assert.doesNotMatch(seen.brush, /data:image\/svg/);
 });
 
+test("a button drawn again between press and release still gets one mouseUp", { skip }, async () => {
+  // EVT-22: as a hover border does in Safari, which then sends no click.
+  const page = await pageWith(`create button "Go"
+set the rect of button "Go" to 20,20,120,44
+set the script of button "Go" to "on mouseDown; set the label of me to " & quote & "pressed" & quote & "; end mouseDown" & return & "on mouseUp; put " & quote & "up" & quote & "; end mouseUp"
+put "ready"`);
+  await waitForMessage(page, "ready");
+  const r = JSON.parse(await page.eval(`JSON.stringify(document.querySelector('[data-name="Go"]').getBoundingClientRect())`));
+  const [x, y] = [r.x + r.width / 2, r.y + r.height / 2];
+  await page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
+  await page.send("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "left", buttons: 1, clickCount: 1 });
+  await page.waitFor(`document.querySelector('[data-name="Go"]').textContent.includes("pressed")`, { what: "the redraw" });
+  await page.send("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "left", buttons: 0, clickCount: 1 });
+  await waitForMessage(page, "up");
+  await new Promise((r) => setTimeout(r, 400));
+  assert.equal(JSON.parse(await page.eval(`JSON.stringify(window.xtUi.puts)`)).filter((m) => m === "up").length, 1);
+});
+
 test("one click on a list field sends one mouseUp, though choosing the line redraws it", { skip }, async () => {
   // TRV-1 found it: the redraw left the click's own mouseUp sent as well.
   const page = await pageWith(`
