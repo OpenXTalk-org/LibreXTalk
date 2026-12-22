@@ -3992,7 +3992,9 @@ function mouseMessages(el, ref, events) {
       // and a browser sends "click" only when both land on the same
       // element. So when the pressed element is gone, the release sends
       // mouseUp itself, if it is over the same part, found again by
-      // reference. Locked fields send theirs on release already.
+      // reference. Locked fields send theirs on release already, and so
+      // do list fields (a div, with no readOnly), so one click is one
+      // mouseUp (TRV-1, 2026-12-22).
       //
       // Only the main button clicks: the others' mouseUp is always sent
       // here. Let go elsewhere, it is mouseRelease (EVT-17), but not over a
@@ -4010,7 +4012,8 @@ function mouseMessages(el, ref, events) {
         const at = el.ownerDocument.elementFromPoint(up.clientX, up.clientY);
         const over = at?.closest("[data-ref]")?.dataset.ref === ref;
         if (over) {
-          if (button !== 1 || (!el.isConnected && !el.readOnly)) events.send(ref, "mouseUp", number);
+          const sendsItsOwn = el.readOnly || el.classList?.contains("xt-list");
+          if (button !== 1 || (!el.isConnected && !sendsItsOwn)) events.send(ref, "mouseUp", number);
         } else if (!at?.closest(".xt-menu") && !(typedIn && button === 1)) {
           events.send(ref, "mouseRelease", number);
         }

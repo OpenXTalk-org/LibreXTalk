@@ -888,3 +888,40 @@ set the filled to false
 put the filled && the opaque of graphic \"G\"");
     assert_eq!(out, ["false", "true true", "false true"]);
 }
+
+#[test]
+fn an_array_editor_shows_a_nested_array_folded_and_unfolds_what_is_chosen() {
+    // TRV-1: rows indented by depth, arrays folded with a triangle, keys in
+    // order (numbers as numbers), a value's first line. TRV-2: choosing an
+    // element unfolds the arrays it is in. The Tree View widget opens as one.
+    let src = "create arrayEditor \"T\"
+put 1 into tA[\"b\"]
+put \"x\" & return & \"y\" into tA[\"a\"][\"k2\"]
+put 2 into tA[\"a\"][\"k1\"]
+put 3 into tA[10]
+put 4 into tA[9]
+delete variable tA[\"b\"]
+put 1 into tB[10]
+put 2 into tB[9]
+set the arrayData of arrayEditor \"T\" to tB
+put the text of arrayEditor \"T\"
+set the arrayData of arrayEditor \"T\" to tA
+put the text of arrayEditor \"T\"
+set the hilitedElement of arrayEditor \"T\" to \"a,k1\"
+put the text of arrayEditor \"T\"
+put the hilitedLine of arrayEditor \"T\"
+put the arrayData of arrayEditor \"T\" is an array
+create widget \"W\" as \"com.livecode.widget.treeview\"
+put the name of widget \"W\"";
+    assert_eq!(
+        run(src),
+        vec![
+            "  9\t2\n  10\t1",
+            "  10\t3\n  9\t4\n▸ a",
+            "  10\t3\n  9\t4\n▾ a\n     k1\t2\n     k2\tx …",
+            "4",
+            "true",
+            "arrayEditor \"W\"",
+        ]
+    );
+}
