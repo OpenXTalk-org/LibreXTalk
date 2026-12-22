@@ -7,3 +7,7 @@ license.workspace = true
 
 [dependencies]
 xt-core = { path = "../xt-core" }
+
+[dev-dependencies]
+# Wrapped stacks in the tests (MAF-8).
+xt-macfile = { path = "../xt-macfile" }

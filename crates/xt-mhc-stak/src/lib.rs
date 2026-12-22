@@ -21,6 +21,8 @@ mod format;
 mod macroman;
 
 pub use format::is_stak;
+/// MacRoman bytes as text, for names read from Mac files (MAF-8).
+pub use macroman::to_text as mac_roman_text;
 use xt_core::{PartNode, XtError};
 
 /// Read a Mac HyperCard stack's data fork into a stack tree, with notes

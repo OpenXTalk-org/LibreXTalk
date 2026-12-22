@@ -1887,3 +1887,32 @@ fn gradients_come_in_with_every_setting() {
         ["diamond", "xy"]
     );
 }
+
+#[test]
+fn a_wrapped_mac_file_opens_the_stack_inside_or_says_what_it_holds() {
+    // MAF-8: MacBinary (and BinHex, AppleSingle) are unwrapped and the
+    // stack inside is read; a wrapper with no stack names what it holds.
+    let says = |bytes: &[u8]| decode(bytes).unwrap_err().message;
+    let wrap = |file_type: &[u8; 4], data: &[u8]| {
+        xt_macfile::to_macbinary(&xt_macfile::MacFile {
+            name: b"Old Stack".to_vec(),
+            file_type: *file_type,
+            creator: *b"WILD",
+            data: data.to_vec(),
+            rsrc: Vec::new(),
+        })
+    };
+    let damaged = wrap(b"STAK", b"\0\0\x08\0STAK\xFF\xFF\xFF\xFF\0\0\0\0");
+    assert!(
+        says(&damaged).contains("HyperCard stack is damaged"),
+        "{}",
+        says(&damaged)
+    );
+    assert!(is_stack(&damaged));
+    let text = wrap(b"TEXT", b"just words");
+    assert_eq!(
+        says(&text),
+        "This MacBinary file holds no HyperCard stack: Old Stack (TEXT)"
+    );
+    assert!(!is_stack(&text));
+}

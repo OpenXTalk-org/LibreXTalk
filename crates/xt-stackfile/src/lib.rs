@@ -79,6 +79,14 @@ pub fn decode(bytes: &[u8]) -> Result<PartNode, XtError> {
     if xt_mhc_stak::is_stak(bytes) {
         return xt_mhc_stak::read(bytes);
     }
+    // A Mac file wrapped for other systems: MacBinary, BinHex, AppleSingle
+    // (MAF-8). An AppleDouble `._` file holds no data fork, so it is told
+    // apart below.
+    if !bytes.starts_with(b"\x00\x05\x16\x07") {
+        if let Some(wrapped) = xt_macfile::unwrap(bytes) {
+            return open_wrapped(wrapped);
+        }
+    }
     // Files people try that hold no stack libreXTalk reads, named for what
     // they are.
     if bytes.starts_with(b"\x00\x05\x16\x07") {
@@ -98,6 +106,99 @@ pub fn decode(bytes: &[u8]) -> Result<PartNode, XtError> {
     }
 }
 
+/// The HyperCard stacks among a wrapper's Mac files (MAF-8): a file of type
+/// `STAK`, or one whose data fork reads as a stack, whatever its type said.
+fn stacks_of(files: &[xt_macfile::MacFile]) -> Vec<&xt_macfile::MacFile> {
+    files
+        .iter()
+        .filter(|f| f.file_type == *b"STAK" || xt_mhc_stak::is_stak(&f.data))
+        .collect()
+}
+
+/// The last part of a Mac name, as text: a stack inside a folder on a disk
+/// is named for itself, as on the Mac.
+fn mac_name(name: &[u8]) -> String {
+    let last = name.rsplit(|&b| b == b':').next().unwrap_or(name);
+    xt_mhc_stak::mac_roman_text(last)
+}
+
+/// Open the first stack a wrapper holds, named for its Mac file (SFM-8 as
+/// the Mac had it), with notes for what the wrapper said and for the other
+/// files it held, so nothing is left behind without a word (MAF-2).
+fn open_wrapped(wrapped: xt_macfile::Unwrapped) -> Result<PartNode, XtError> {
+    let stacks = stacks_of(&wrapped.files);
+    let Some(first) = stacks.first() else {
+        let mut what: Vec<String> = wrapped
+            .files
+            .iter()
+            .map(|f| {
+                format!(
+                    "{} ({})",
+                    mac_name(&f.name),
+                    String::from_utf8_lossy(&f.file_type)
+                )
+            })
+            .collect();
+        what.extend(wrapped.notes.iter().cloned());
+        let inside = if what.is_empty() {
+            "nothing readable".to_string()
+        } else {
+            what.join(", ")
+        };
+        return Err(XtError::new(format!(
+            "This {} file holds no HyperCard stack: {inside}",
+            wrapped.format
+        )));
+    };
+    let mut node = xt_mhc_stak::read(&first.data)?;
+    if !node.props.iter().any(|(k, _)| k == "name") {
+        node.props.push((
+            "name".to_string(),
+            xt_core::Value::from(mac_name(&first.name)),
+        ));
+        node.props.sort_by(|a, b| a.0.cmp(&b.0));
+    }
+    let mut notes = wrapped.notes.clone();
+    // MAF-9: the resource fork's icons, sounds, and cursors aren't imported
+    // yet (mhc-import step 4); say which ones there were.
+    match xt_macfile::resource::read(&first.rsrc) {
+        Ok(list) if !list.is_empty() => {
+            let mut kinds: Vec<(String, usize)> = Vec::new();
+            for r in &list {
+                let kind = String::from_utf8_lossy(&r.kind).trim_end().to_string();
+                match kinds.iter_mut().find(|(k, _)| *k == kind) {
+                    Some((_, n)) => *n += 1,
+                    None => kinds.push((kind, 1)),
+                }
+            }
+            let listed: Vec<String> = kinds.iter().map(|(k, n)| format!("{n} {k}")).collect();
+            notes.push(format!(
+                "The stack's resources aren't imported yet: {}",
+                listed.join(", ")
+            ));
+        }
+        Ok(_) => {}
+        Err(e) => notes.push(format!("The stack's resource fork couldn't be read: {e}")),
+    }
+    let others: Vec<String> = stacks[1..].iter().map(|f| mac_name(&f.name)).collect();
+    if !others.is_empty() {
+        notes.push(format!(
+            "This {} file also holds the stacks {}",
+            wrapped.format,
+            others.join(", ")
+        ));
+    }
+    let rest = wrapped.files.len() - stacks.len();
+    if rest > 0 {
+        notes.push(format!(
+            "This {} file also holds {rest} other files, not stacks",
+            wrapped.format
+        ));
+    }
+    node.notes.extend(notes);
+    Ok(node)
+}
+
 /// Whether a file's bytes hold a stack rather than a script, by their
 /// contents as `decode` reads them: what `xt run` opens as a stack (STU-1).
 /// A script never starts with `<`, nor with `script "name"`, which is how a
@@ -105,6 +206,12 @@ pub fn decode(bytes: &[u8]) -> Result<PartNode, XtError> {
 pub fn is_stack(bytes: &[u8]) -> bool {
     if oxt::is_binary(bytes) || oxt::is_script_only(bytes) || xt_mhc_stak::is_stak(bytes) {
         return true;
+    }
+    // A wrapped Mac file holding a stack (MAF-8).
+    if !bytes.starts_with(b"\x00\x05\x16\x07") {
+        if let Some(wrapped) = xt_macfile::unwrap(bytes) {
+            return !stacks_of(&wrapped.files).is_empty();
+        }
     }
     std::str::from_utf8(bytes).is_ok_and(|t| {
         t.trim_start_matches('\u{feff}')

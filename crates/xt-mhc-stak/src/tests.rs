@@ -696,6 +696,14 @@ fn real_stacks_open_when_given() {
         let Ok(bytes) = std::fs::read(&path) else {
             continue;
         };
+        // Wrapped stacks too (MAF-8): MacBinary, BinHex, AppleSingle.
+        let bytes = match xt_macfile::unwrap(&bytes) {
+            Some(w) => match w.files.into_iter().find(|f| crate::is_stak(&f.data)) {
+                Some(f) => f.data,
+                None => continue,
+            },
+            None => bytes,
+        };
         if !crate::is_stak(&bytes) {
             continue;
         }
@@ -738,4 +746,21 @@ fn walk(dir: &std::path::Path) -> Vec<std::path::PathBuf> {
         }
     }
     found
+}
+
+#[test]
+fn maf_8_a_stack_in_macbinary_reads_from_its_data_fork() {
+    // MAF-8: the wrapper gives back the data fork the stack is read from.
+    let file = xt_macfile::MacFile {
+        name: b"Addresses".to_vec(),
+        file_type: *b"STAK",
+        creator: *b"WILD",
+        data: stack_bytes(Spoil::default()),
+        rsrc: Vec::new(),
+    };
+    let wrapped = xt_macfile::to_macbinary(&file);
+    let out = xt_macfile::unwrap(&wrapped).expect("MacBinary");
+    assert_eq!(out.files[0].data, file.data);
+    let tree = crate::read(&out.files[0].data).expect("reads");
+    assert_eq!(tree.children.iter().filter(|c| c.kind == "card").count(), 2);
 }

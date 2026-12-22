@@ -67,7 +67,7 @@ WASM and iOS cannot `dlopen` and need static extension registration.
 
 **Stack file**: a zip archive with one entry per stack and binary assets as separate entries, lazy loading of substacks, plus an unpacked directory form with plain-text scripts for version control, and a converter between them. The same loader reads a packaged app's payload.
 
-**Legacy import**: Mac file and resource readers (MacBinary, BinHex, AppleDouble, resource forks, compressed resources, MacRoman and Mac Japanese to UTF-8); a HyperCard stack importer with WOBA bitmap decoding (Pierre Lorenzi's HyperCardPreview, MIT, documents the format); optional 68K XCMD/XFCN execution in an emulator using an XCmd callback table mapped onto the extension host API.
+**Legacy import**: Mac file and resource readers (MacBinary, BinHex, AppleSingle and AppleDouble, and resource forks built 2026-12-22 as MAF-1 to MAF-9 in `xt-macfile`; still to do: compressed resources, MacRoman and Mac Japanese to UTF-8); a HyperCard stack importer with WOBA bitmap decoding (Pierre Lorenzi's HyperCardPreview, MIT, documents the format); optional 68K XCMD/XFCN execution in an emulator using an XCmd callback table mapped onto the extension host API.
 Keep each importer in its own crate so the core never depends on them.
 
 **GPU drawing** (the maintainer's idea, 2026-12-03; later, with a drawn backend, roadmap D): where it helps, graphics should be drawn by the GPU when there is one (Metal, DirectX, OpenGL, Vulkan, WebGL), with plain drawing otherwise.
