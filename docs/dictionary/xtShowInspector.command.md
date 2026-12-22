@@ -4,8 +4,8 @@ type: command
 layer: standard library
 category: ide
 status: built
-synonyms: xtInspect, xtInspectorCell
-rules: IDE-5
+synonyms: xtInspect, xtInspectorSet, xtInspectorGroup, xtInspectorRows, xtInspectorShow, xtInspectorColor
+rules: IDE-5, IDE-23
 compat:
 platforms: all
 ---
@@ -22,9 +22,9 @@ xtShowInspector
 
 ## Description
 
-The Inspector is a table: each row a property's name and its value. With several objects selected, of the same kind or not, it lists only the properties all of them have, and shows `(mixed)` where their values differ. Editing a value sets that property on every selected object; the `id` and other read-only properties can't be changed, and anything else edited is put back. It follows the selection as it changes (`selectedObjectChanged`); with nothing selected it is empty.
+The Inspector has a row for each property: its name, and a control for its value, chosen by the property's type: a checkbox for true or false, a color swatch that asks for a color when clicked, a menu of the property's choices where it has them (as a button's `style`), and a field for anything else, set on Return or when you leave it. Read-only properties, such as the `id`, are shown dimmed and can't be changed. With several objects selected, of the same kind or not, it lists only the properties all of them have, and shows `(mixed)` where their values differ. Changing a value sets that property on every selected object. It follows the selection as it changes (`selectedObjectChanged`); with nothing selected it is empty.
 
-`xtInspect` fills it again from the selection, and `xtInspectorCell` takes an edited cell; the IDE calls both.
+`xtInspect` fills it again from the selection, and `xtInspectorSet` sets a row's property to a value on every selected object; the IDE calls both.
 
 ## Examples
 

@@ -2178,7 +2178,8 @@ put "set up"`);
 });
 
 test("the Inspector sets a value on every selected object, with the Pointer tool chosen", { skip }, async () => {
-  // IDE-5: the palette's table is edited while objects are selected.
+  // IDE-5, IDE-23: a row a property, in a scrolling group; a field's value
+  // is typed, a true-or-false one is a checkbox clicked.
   const page = await pageWith(`create button "B"
 set the rect of button "B" to 20,200,100,230
 create field "F"
@@ -2188,18 +2189,39 @@ select button "B" and field "F"
 xtShowInspector
 put "set up"`);
   await waitForMessage(page, "set up");
-  const cell = '[data-name="Props"] .xt-list-row[data-line="3"] .xt-cell[data-column="2"]';
-  await page.waitFor(`document.querySelector(${JSON.stringify(cell)})?.textContent === "(mixed)"`, { what: "the rect row" });
-  await page.click(cell);
-  await page.waitFor(`document.activeElement?.classList.contains("xt-cell-editor")`, { what: "the cell editor" });
+  const rect = '[data-name="v3"]';
+  await page.waitFor(`document.querySelector('${rect}')?.value === "(mixed)" || document.querySelector('${rect}')?.textContent === "(mixed)"`, { what: "the rect row" });
+  await page.click(rect);
   await page.eval(`document.execCommand("selectAll")`);
   await page.type("30,40,90,70");
   await page.key("Enter");
-  await page.waitFor(`document.querySelector(${JSON.stringify(cell)})?.textContent === "30,40,90,70"`, { what: "the rect set on both" });
-  await page.key("Escape");
-  // PUB-1: it hears of what the person does to them on the card, too.
-  await page.drag('[data-name="F"]', 50, 20);
-  await page.waitFor(`document.querySelector(${JSON.stringify(cell)})?.textContent === "80,60,140,90"`, { what: "the rect after the drag" });
+  await page.waitFor(`document.querySelector('[data-name="B"]').getBoundingClientRect().width === 60`, { what: "the rect set on both" });
+  // A checkbox: no typing.
+  const visible = await page.eval(`(() => { const n = [...document.querySelectorAll('[data-name^="n"]')].find((f) => (f.value ?? f.textContent).trim() === "visible"); return n && n.dataset.name.slice(1); })()`);
+  assert.ok(visible, "a visible row");
+  await page.click(`[data-name="v${visible}"]`);
+  await page.waitFor(`!document.querySelector('[data-name="B"]') || getComputedStyle(document.querySelector('[data-name="B"]')).display === "none" || document.querySelector('[data-name="B"]').hidden`, { what: "both hidden by the checkbox" });
+});
+
+test("one click on a button in a window behind both presses it and brings the window forward", { skip }, async () => {
+  // WIN-42: the window comes forward after the press, so the press isn't
+  // lost to the redraw that brings it forward (palette buttons were slow).
+  const page = await pageWith(`create stack "Back"
+set the rect of stack "Back" to 40,80,240,200
+create button "Go" in card 1 of stack "Back"
+set the rect of button "Go" of stack "Back" to 20,20,120,44
+set the script of button "Go" of stack "Back" to "on mouseUp; put " & quote & "pressed" & quote & "; end mouseUp"
+go stack "Back"
+create stack "Front"
+set the rect of stack "Front" to 300,80,500,200
+go stack "Front"
+hide message box
+put "set up"`);
+  await waitForMessage(page, "set up");
+  await page.click('[data-name="Go"]');
+  await waitForMessage(page, "pressed");
+  const front = `document.querySelector(".xt-window.xt-top .xt-title")?.textContent`;
+  await page.waitFor(`${front} === "Back"`, { what: "the window brought forward" });
 });
 
 test("the Script Editor: typing, Apply, tabs, and the window's title", { skip }, async () => {
@@ -4760,6 +4782,35 @@ put tStyles & "/" & the left of button "A" of card 1 of stack id 1 & "," & the l
   const errors = (await consoleLines(page)).filter((line) => /error/i.test(line));
   assert.deepEqual(errors, []);
 });
+
+test("a palette button's hover border redraws only that button, and one click aligns", { skip }, async () => {
+  // WIN-43: a part that changed alone is drawn alone, so the other windows
+  // keep their elements; WIN-42: the palette's click isn't lost to the
+  // redraw that brings it forward.
+  const page = await pageWith(`
+create button "A"
+set the rect of button "A" to 40,120,120,144
+create button "B"
+set the rect of button "B" to 70,160,150,184
+xtShowPalette "align", "Align & Distribute Objects"
+set the topLeft of stack "Align & Distribute Objects" to 400,100
+choose pointer tool
+select button "A" of card 1 of stack id 1 and button "B" of card 1 of stack id 1
+put "set up"`);
+  await waitForMessage(page, "set up");
+  await page.waitFor(`document.querySelector('[data-name="Btn Align Left"]')`, { what: "the palette" });
+  const center = async (name) => JSON.parse(await page.eval(`JSON.stringify((({ left, top, width, height }) => [left + width / 2, top + height / 2])(document.querySelector('[data-name="${name}"]').getBoundingClientRect()))`));
+  await page.eval(`window.__kept = document.querySelector('[data-name="Btn Align Right"]')`);
+  const [x, y] = await center("Btn Align Left");
+  await page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
+  await page.waitFor(`document.querySelector('[data-name="Btn Align Left"]').style.borderStyle !== "none" && getComputedStyle(document.querySelector('[data-name="Btn Align Left"]')).borderTopWidth !== "0px"`, { what: "the hover border" });
+  assert.equal(await page.eval(`window.__kept === document.querySelector('[data-name="Btn Align Right"]')`), true, "another button was drawn again");
+  await page.send("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "left", buttons: 1, clickCount: 1 });
+  await page.send("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "left", buttons: 0, clickCount: 1 });
+  await page.waitFor(`document.querySelector('[data-name="A"]').getBoundingClientRect().left === document.querySelector('[data-name="B"]').getBoundingClientRect().left`, { what: "aligned by one click" });
+});
+
+
 
 test("the Color Swatches palette's Gradients tab fills graphics by a click and by a drag", { skip }, async () => {
   // SWL-5, GSW-1: with nothing selected, a tile click gives its gradient

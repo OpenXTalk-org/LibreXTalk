@@ -442,17 +442,24 @@ on xtGatherWindows
   end repeat
 end xtGatherWindows
 
--- The Property Inspector (IDE-5): a palette with a table of the selected
--- objects' properties, one a row: its name, and its value, or "(mixed)"
--- where the objects differ. With several objects only the properties all
--- of them have are shown. Editing a value sets it on every one; a
--- read-only one can't be changed. It follows the selection.
+-- The Property Inspector (IDE-5): a palette with a row for each property
+-- the selected objects share: its name, and a control for its value, or
+-- "(mixed)" where the objects differ. Changing a value sets it on every
+-- one. IDE-23 (maintainer, 2026-12-22: graphical editing over typing): a
+-- true-or-false property is a checkbox, a color a swatch that asks for a
+-- color, one with fixed choices (PRT-22) an option menu, anything else a
+-- one-line field; a read-only one is shown disabled. The rows are in a
+-- scrolling group (SCL-3), made again only when the list of properties
+-- changes; otherwise only their values are put in. It follows the
+-- selection.
 on xtShowInspector
   if there is not a stack "Inspector" then
     lock messages
     put the defaultStack into tWas
     create stack "Inspector"
     set the cantModify of this stack to true
+    -- Its rows work while objects are edited with the Pointer tool (EDM-3).
+    set the cantSelect of this card to true
     put xtScreenArea() into tScreen
     if tScreen is empty then put 0,0,800,600 into tScreen
     -- At the right of the screen, below the menu bar.
@@ -461,13 +468,7 @@ on xtShowInspector
     set the resizable of this stack to true
     set the minWidth of this stack to 200
     set the minHeight of this stack to 160
-    create field "Props"
-    set the style of field "Props" to "table"
-    set the colNames of field "Props" to "Property" & return & "Value"
-    set the tabStops of field "Props" to 120
-    set the vScrollbar of field "Props" to true
-    set the rect of field "Props" to 0, 0, 280, h
-    xtStick the long id of field "Props", "scaleRight 0,scaleBottom 0"
+    xtInspectorGroup
     set the defaultStack to tWas
     unlock messages
   end if
@@ -478,23 +479,36 @@ on xtShowInspector
   xtInspect
 end xtShowInspector
 
--- Fill the table from the selection (IDE-5).
+-- The scrolling group the rows go in, filling the window (IDE-23).
+on xtInspectorGroup
+  put the rect of this card into tRect
+  create group "Rows"
+  set the lockLoc of group "Rows" to true
+  set the vScrollbar of group "Rows" to true
+  set the rect of group "Rows" to 0, 0, item 3 of tRect - item 1 of tRect, item 4 of tRect - item 2 of tRect
+  xtStick the long id of group "Rows", "scaleRight 0,scaleBottom 0"
+end xtInspectorGroup
+
+-- Fill the rows from the selection (IDE-5, IDE-23).
 on xtInspect
   if there is not a stack "Inspector" then exit xtInspect
   put the selectedObject into tObjects
   put empty into tRows
-  put empty into tReadOnly
-  put empty into tText
   put the number of lines of tObjects into tCount
   if tCount > 0 then
     -- The properties every selected object has, in the first one's order.
+    set the itemDelimiter to tab
     repeat for each line tObj in tObjects
       put the xtPropertyInfo of tObj into tInfo
       repeat for each line tLine in tInfo
-        set the itemDelimiter to tab
         put item 1 of tLine into tName
-        add 1 to tHas[tName]
-        if item 3 of tLine is "readonly" then put true into tRO[tName]
+        if tInfoOf[tName] is empty then
+          put 1 into tHas[tName]
+          put tLine into tInfoOf[tName]
+        else
+          add 1 to tHas[tName]
+        end if
+        if item 3 of tLine is "readonly" then put "readonly" into item 3 of tInfoOf[tName]
         if tOrder is empty or tName is not among the lines of tOrder then
           put tName & return after tOrder
         end if
@@ -517,18 +531,19 @@ on xtInspect
           exit repeat
         end if
       end repeat
-      put tName & return after tRows
-      if tRO[tName] is true then put tName & return after tReadOnly
-      put tName & tab & tValue & return after tText
+      put tInfoOf[tName] & return after tRows
+      put tValue & return after tValues
     end repeat
   end if
   lock messages
   put the defaultStack into tWas
   set the defaultStack to "Inspector"
-  put char 1 to -2 of tText into field "Props"
-  set the cObjects of field "Props" to tObjects
-  set the cRows of field "Props" to char 1 to -2 of tRows
-  set the cReadOnly of field "Props" to tReadOnly
+  put char 1 to -2 of tRows into tRows
+  if tRows is not the cRows of group "Rows" then xtInspectorRows tRows
+  set the cObjects of group "Rows" to tObjects
+  repeat with i = 1 to the number of lines of tRows
+    xtInspectorShow i, line i of tValues
+  end repeat
   if tCount is 0 then set the label of this stack to "Inspector"
   else if tCount is 1 then
     put line 1 of tObjects into tOnly
@@ -538,33 +553,120 @@ on xtInspect
   unlock messages
 end xtInspect
 
--- An edited cell (IDE-5): a value sets the property on every object; any
--- other change is put back.
-on xtInspectorCell pColumn, pRow
-  put the cObjects of field "Props" of stack "Inspector" into tObjects
-  put line pRow of the cRows of field "Props" of stack "Inspector" into tName
+-- Make a row for each line of pRows (name, type, access, choices, by
+-- tabs): its name, and the control that suits its type (IDE-23).
+on xtInspectorRows pRows
+  delete group "Rows"
+  xtInspectorGroup
+  set the cRows of group "Rows" to pRows
+  put item 3 of the rect of group "Rows" into w
   set the itemDelimiter to tab
-  put item 2 of line pRow of field "Props" of stack "Inspector" into tValue
-  if pColumn is 2 and tName is not empty and tName is not among the lines of the cReadOnly of field "Props" of stack "Inspector" and tValue is not "(mixed)" then
-    repeat for each line tObj in tObjects
-      try
-        do "set the " & tName & " of " & tObj & " to tValue"
-      catch tError
-        beep
-      end try
-    end repeat
-  end if
-  xtInspect
-end xtInspectorCell
-
-on closeCell pA, pB
-  if the short name of the target is "Props" and there is a stack "Inspector" then
-    if the long id of the target is the long id of field "Props" of stack "Inspector" then
-      xtInspectorCell pA, pB
+  put 0 into i
+  repeat for each line tLine in pRows
+    add 1 to i
+    put item 1 of tLine into tName
+    put item 2 of tLine into tType
+    put item 4 of tLine into tChoices
+    put (i - 1) * 24 + 4 into y
+    create field ("n" & i) in group "Rows"
+    set the style of field ("n" & i) to "transparent"
+    set the lockText of field ("n" & i) to true
+    set the dontWrap of field ("n" & i) to true
+    set the rect of field ("n" & i) to 4, y, 124, y + 22
+    put tName into field ("n" & i)
+    put "v" & i into tV
+    if item 3 of tLine is "readonly" then
+      create field tV in group "Rows"
+      set the lockText of field tV to true
+      set the dontWrap of field tV to true
+      set the disabled of field tV to true
+      put "text" into tKind
+    else if tType is "boolean" then
+      create button tV in group "Rows"
+      set the style of button tV to "checkbox"
+      set the showName of button tV to false
+      set the script of button tV to "on mouseUp; xtInspectorSet the long id of me, the hilite of me; end mouseUp"
+      put "check" into tKind
+    else if tChoices is not empty then
+      create button tV in group "Rows"
+      set the style of button tV to "menu"
+      set the menuMode of button tV to "option"
+      replace comma with return in tChoices
+      set the text of button tV to tChoices
+      set the script of button tV to "on menuPick pItem; xtInspectorSet the long id of me, pItem; end menuPick"
+      put "menu" into tKind
+    else if tType is "color" then
+      create button tV in group "Rows"
+      set the style of button tV to "rectangle"
+      set the script of button tV to "on mouseUp; xtInspectorColor the long id of me; end mouseUp"
+      put "color" into tKind
+    else
+      create field tV in group "Rows"
+      set the dontWrap of field tV to true
+      set the script of field tV to "on closeField; xtInspectorSet the long id of me, line 1 of me; end closeField" & return & "on returnInField; xtInspectorSet the long id of me, line 1 of me; end returnInField" & return & "on enterInField; xtInspectorSet the long id of me, line 1 of me; end enterInField"
+      put "text" into tKind
     end if
-  end if
-  pass closeCell
-end closeCell
+    set the cProp of control tV to tName
+    set the cKind of control tV to tKind
+    set the rect of control tV to 128, y, w - 20, y + 22
+    xtStick the long id of control tV, "scaleRight -20"
+  end repeat
+end xtInspectorRows
+
+-- Put a value in row i's control, as its kind shows it (IDE-23). A field
+-- being typed in is left alone.
+on xtInspectorShow i, pValue
+  put "v" & i into tV
+  -- Unchanged, nothing is touched, so nothing is drawn again.
+  if pValue is the cValue of control tV and the cShown of control tV is true then exit xtInspectorShow
+  set the cValue of control tV to pValue
+  set the cShown of control tV to true
+  switch the cKind of control tV
+    case "check"
+      set the hilite of button tV to (pValue is true)
+      if pValue is "(mixed)" then set the label of button tV to "(mixed)"
+      else set the label of button tV to empty
+      break
+    case "menu"
+      set the label of button tV to pValue
+      break
+    case "color"
+      set the label of button tV to pValue
+      try
+        set the backColor of button tV to pValue
+      catch tError
+        set the backColor of button tV to empty
+      end try
+      break
+    default
+      if the long id of field tV is not the focusedObject then put pValue into field tV
+  end switch
+end xtInspectorShow
+
+-- A changed value goes to every selected object (IDE-5). "(mixed)" itself
+-- isn't a value; one a property won't take beeps.
+on xtInspectorSet pCtl, pValue
+  put the cProp of pCtl into tName
+  if tName is empty or pValue is "(mixed)" then exit xtInspectorSet
+  if pValue is the cValue of pCtl then exit xtInspectorSet
+  put the cObjects of group "Rows" of stack "Inspector" into tObjects
+  repeat for each line tObj in tObjects
+    try
+      do "set the " & tName & " of " & tObj & " to pValue"
+    catch tError
+      beep
+    end try
+  end repeat
+  xtInspect
+end xtInspectorSet
+
+-- A color swatch asks for a color, starting from the one it shows.
+on xtInspectorColor pCtl
+  put the cValue of pCtl into tNow
+  if tNow is "(mixed)" then put empty into tNow
+  answer color with tNow
+  if it is not empty then xtInspectorSet pCtl, it
+end xtInspectorColor
 
 -- ----- the Script Editor (IDE-6) ---------------------------------------------
 -- One window, "Script Editor", with a tab for each script open in it, or

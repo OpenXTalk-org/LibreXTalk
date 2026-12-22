@@ -2371,22 +2371,27 @@ export function showCursor(doc, view) {
 const ALONE = new Set(["button", "field", "graphic", "image", "scrollbar"]);
 
 /**
- * While the person types in a field, draw only the other parts that
- * changed, such as a list kept up to date by the field's textChanged
- * (KEY-11). The field keeps its element, so it keeps its undo, its scroll,
- * and its caret. False if more has changed, and nothing was drawn.
+ * Draw only the parts that changed, when nothing else has (WIN-43,
+ * maintainer 2026-12-22: palette buttons that show a border while the
+ * mouse is on them redrew every window each time, about 60 ms with the
+ * IDE open). While the person types in a field, it is the other parts,
+ * such as a list kept up to date by the field's textChanged (KEY-11); the
+ * field keeps its element, so it keeps its undo, its scroll, and its
+ * caret. A part selected for editing, whose handles are drawn apart from
+ * it, isn't drawn alone. False if more has changed, and nothing was drawn.
  */
 function drawnBeside(container, last, now, events) {
   const doc = container.ownerDocument;
   const el = doc.activeElement;
-  const ref = typedField;
-  if (!ref || el?.tagName !== "TEXTAREA" || el.dataset.ref !== ref || !container.contains(el)) return false;
+  const typing = typedField && el?.tagName === "TEXTAREA" && el.dataset.ref === typedField && container.contains(el);
+  const ref = typing ? typedField : null;
   if (last.width !== now.width || last.height !== now.height || Number(now.view?.userLevel ?? 5) < 2) return false;
   // The view with each part on a card as just its reference, and the parts.
   const split = (view) => {
     const parts = new Map();
     const rest = JSON.stringify(view, (name, value) => {
-      if (name === "selection") return undefined;
+      // Where the person moved the typed field's selection (SEL-2).
+      if (name === "selection" && ref) return undefined;
       if (!value?.ref || !value.props || !ALONE.has(value.kind)) return value;
       const props = value.ref === ref ? { ...value.props, text: undefined } : value.props;
       parts.set(value.ref, JSON.stringify({ ...value, props, selection: undefined }));
@@ -2397,11 +2402,24 @@ function drawnBeside(container, last, now, events) {
   const [a, b] = [split(last.view), split(now.view)];
   if (a.rest !== b.rest || a.parts.get(ref) !== b.parts.get(ref)) return false;
   const changed = new Set([...b.parts.keys()].filter((r) => a.parts.get(r) !== b.parts.get(r)));
+  if (!changed.size) return !!ref;
+  // Selected, before or now: its handles are drawn with the card.
+  const selected = (json) => /"selected":(true|"true")/.test(json ?? "");
+  for (const r of changed) if (selected(a.parts.get(r)) || selected(b.parts.get(r))) return false;
   const found = [];
+  // Outside typing (WIN-43): not while a press is under way, whose part
+  // the full redraw finds again; not a part with handles of its own (GRC-6,
+  // GRD-7), drawn beside it; and in a window being edited, only a part
+  // that works as in Browse there (EDM-3), as a palette's buttons do.
+  if (!ref && pressing) return false;
   for (const w of describeWindows(now.view)) {
     for (const d of w.parts) {
       if (d.ref === ref && d.text !== el.value) return false;
       if (!changed.delete(d.ref)) continue;
+      if (!ref) {
+        if ((w.editing || w.creating || w.painting) && !d.browse) return false;
+        if (d.editPoints || d.gradients || /"editmode":"[a-z]/i.test(b.parts.get(d.ref) ?? "")) return false;
+      }
       const old = container.querySelector(`.xt-card > [data-ref="${CSS.escape(d.ref)}"]`);
       // Its colors are drawn in a layer of their own beside it (IDE-8).
       if (!old || d.scriptColors) return false;
@@ -4336,9 +4354,23 @@ function buildWindow(doc, w, events, screenSize) {
   if (w.decorations.close) windowButton("xt-close", "Close", "\u00d7", () => events.close(w.ref));
   bar.append(title, buttons);
 
-  // A click anywhere on a window that is not in front brings it forward.
+  // A click anywhere on a window that is not in front brings it forward,
+  // once the press is over (WIN-42, maintainer 2026-12-22: palette buttons
+  // were slow to respond): bringing it forward redraws the windows, and
+  // done at the press that replaced the part pressed, so the click was
+  // lost and a field couldn't take the focus. After the click, the redraw
+  // keeps the focus (EVT-3).
   frame.addEventListener("pointerdown", () => {
-    if (!w.top && !isMenuMode(w.mode)) events.focus(w.ref);
+    if (w.top || isMenuMode(w.mode)) return;
+    const view = doc.defaultView;
+    const done = () => {
+      view.removeEventListener("pointerup", done, true);
+      view.removeEventListener("pointercancel", done, true);
+      // After the click that follows pointerup.
+      view.setTimeout(() => events.focus(w.ref), 0);
+    };
+    view.addEventListener("pointerup", done, true);
+    view.addEventListener("pointercancel", done, true);
   });
   dragByTitleBar(bar, frame, w, events);
 
