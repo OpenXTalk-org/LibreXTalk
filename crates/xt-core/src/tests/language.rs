@@ -3470,3 +3470,22 @@ c2
 put \"[\" & it & \"|\" & the result & \"]\"";
     assert_eq!(run(src), vec!["[1|]", "[|2]", "[3|]", "[|4]"]);
 }
+
+#[test]
+fn and_and_or_stop_when_the_left_side_decides() {
+    // EXP-13: short-circuit evaluation, as OpenXTalk's Dictionary says: the
+    // right side of `false and x` and of `true or x` is never evaluated;
+    // otherwise it is, and must be true or false.
+    let out = run(r#"
+put false and (the text of button "None" is 1)
+put true or (the text of button "None" is 1)
+put (true and false) && (false or true) && (1 < 2 and 2 < 3)
+"#);
+    assert_eq!(out, ["false", "true", "false true true"]);
+    let err = run_err("put true and 5");
+    assert!(
+        err.message.to_lowercase().contains("true or false") || err.message.contains("boolean"),
+        "{}",
+        err.message
+    );
+}

@@ -532,6 +532,37 @@ set the script of button "Target" to "on mouseDown n; if n is 3 then popup butto
   await page.waitFor(`document.querySelector('[data-name="Target"]').textContent.trim() === "Two"`, { what: "the choice" });
 });
 
+test("a menu too tall for the window opens next to its button, scrolling", { skip }, async () => {
+  // MNU-38: below the button if there is more room there, else above it;
+  // either way it starts at the button, not at the window's edge.
+  const page = await pageWith(`create button "Many"
+set the style of button "Many" to "menu"
+set the menuMode of button "Many" to "pulldown"
+repeat with i = 1 to 200
+put "Item " & i & return after t
+end repeat
+delete the last char of t
+set the text of button "Many" to t
+set the rect of button "Many" to "20,40,140,64"
+create button "Low"
+set the style of button "Low" to "menu"
+set the menuMode of button "Low" to "pulldown"
+set the text of button "Low" to t
+set the rect of button "Low" to "160,300,280,324"
+hide message box`);
+  const gap = (name) => page.eval(`(() => { const b = document.querySelector('[data-name="${name}"]').getBoundingClientRect(); const m = document.querySelector(".xt-menu").getBoundingClientRect(); return JSON.stringify({ below: Math.round(m.top - b.bottom), above: Math.round(b.top - m.bottom), scrolls: m.height < document.querySelector(".xt-menu").scrollHeight }); })()`);
+  await page.click('[data-name="Many"]');
+  await page.waitFor(`document.querySelector(".xt-menu-item")`, { what: "the menu" });
+  const high = JSON.parse(await gap("Many"));
+  assert.ok(high.scrolls && high.below >= 0 && high.below <= 4, JSON.stringify(high));
+  await page.key("Escape");
+  await page.eval(`document.querySelector('[data-name="Low"]').scrollIntoView({ block: "end" })`);
+  await page.click('[data-name="Low"]');
+  await page.waitFor(`document.querySelector(".xt-menu-item")`, { what: "the low menu" });
+  const low = JSON.parse(await gap("Low"));
+  assert.ok(low.scrolls && ((low.below >= 0 && low.below <= 4) || (low.above >= 0 && low.above <= 4)), JSON.stringify(low));
+});
+
 test("a menu with more items than it shows has arrows that scroll it", { skip }, async () => {
   // MNU-33, BTN-13.
   const page = await pageWith(`create button "Many"
@@ -2399,6 +2430,24 @@ put "set up"`);
   await page.click('[data-name="Handlers"] .xt-list-row[data-line="2"]');
   await page.waitFor(`${field}.value.slice(${field}.selectionStart, ${field}.selectionEnd).startsWith("on mouseDown")`, { what: "its line" });
   assert.ok(await page.eval(`${field}.scrollTop > 100`), "scrolled to it");
+});
+
+test("the Script Editor has its own Script menu, and the IDE's Edit menu leaves script items to it", { skip }, async () => {
+  // IDE-22.
+  const page = await pageWith(`create button "Go"
+set the script of button "Go" to "on x" & return & "put 1" & return & "put 2" & return & "end x"
+edit the script of button "Go"
+hide message box
+put the menubar of stack "Script Editor"`);
+  await waitForMessage(page, "Editor Menus");
+  // The IDE's own Edit menu leaves them out.
+  assert.doesNotMatch(readFileSync(new URL("./menubar.xtstack.html", import.meta.url), "utf8"), /Go to Line/);
+  const bar = `[...document.querySelectorAll(".xt-window .xt-menubar-item")].map((b) => b.textContent.trim())`;
+  await page.waitFor(`${bar}.includes("Script")`, { what: "the editor's Script menu" });
+  await page.click({ selector: ".xt-window .xt-menubar-item", text: "Script" });
+  const items = await page.eval(`[...document.querySelectorAll(".xt-menu-item")].map((i) => i.textContent).join("|")`);
+  assert.match(items, /Go to Line/);
+  assert.match(items, /Find Next/);
 });
 
 test("Find and Replace in the Script Editor, and undo after it", { skip }, async () => {
@@ -4854,6 +4903,9 @@ put ready
     assert.ok(await page.eval(`!!document.querySelector('[data-name="sw icon ${key}"]')`), `the ${key} icon`);
   }
   await page.click('[data-name="sw icon gborder"]');
+  await page.waitFor(`document.querySelector(".xt-menu-item")`, { what: "the width menu" });
+  // MNU-38: with no room for all of it on either side, the menu scrolls.
+  await page.eval(`[...document.querySelectorAll(".xt-menu-item")].find((i) => i.textContent.includes("Other...")).scrollIntoView({ block: "center" })`);
   await page.click({ selector: ".xt-menu-item", text: "Other..." });
   await page.waitFor(`document.querySelector("dialog input")`, { what: "the ask dialog" });
   await page.eval(`(() => { const i = document.querySelector("dialog input"); i.value = "37"; })()`);

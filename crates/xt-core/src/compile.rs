@@ -2205,8 +2205,41 @@ impl Compiler {
                 }
                 self.expr(node);
                 for (op, right) in chain.into_iter().rev() {
-                    self.expr(right);
-                    self.emit(Op::Bin(op));
+                    match op {
+                        // EXP-13: `and` and `or` stop at the left side when
+                        // it decides, as OpenXTalk documents ("short-circuit
+                        // evaluation"): `false and x` never evaluates x.
+                        // The right side is made true or false by `not not`,
+                        // which also checks that it is one.
+                        BinOp::And => {
+                            let to_false = self.emit(Op::JumpIfFalse(0));
+                            self.expr(right);
+                            self.emit(Op::Not);
+                            self.emit(Op::Not);
+                            let to_end = self.emit(Op::Jump(0));
+                            let at = self.here();
+                            self.patch(to_false, at);
+                            self.emit(Op::Push("false".to_string()));
+                            let end = self.here();
+                            self.patch(to_end, end);
+                        }
+                        BinOp::Or => {
+                            let to_right = self.emit(Op::JumpIfFalse(0));
+                            self.emit(Op::Push("true".to_string()));
+                            let to_end = self.emit(Op::Jump(0));
+                            let at = self.here();
+                            self.patch(to_right, at);
+                            self.expr(right);
+                            self.emit(Op::Not);
+                            self.emit(Op::Not);
+                            let end = self.here();
+                            self.patch(to_end, end);
+                        }
+                        _ => {
+                            self.expr(right);
+                            self.emit(Op::Bin(op));
+                        }
+                    }
                 }
             }
             // `binaryDecode(formats, data, tA, tB, ...)` writes into its

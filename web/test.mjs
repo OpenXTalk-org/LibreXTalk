@@ -7,6 +7,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { XtEngine } from "../crates/xt-wasm/js/xt.mjs";
 import { BrowserHost, EFFECTS } from "./host.mjs";
@@ -593,7 +594,7 @@ test("the Menubar stack's menus open stacks and the Tools palette", async () => 
   await menu("Tools", "Message Box");
   // MNU-24: the Edit menu's items, and Select All with the Pointer tool.
   await h.run('put the text of button "Edit" of stack "Menubar"');
-  assert.equal(ui.out.pop(), "Undo\nRedo\n-\nCut/X\nCopy/C\nPaste/V\nClear\nDuplicate/D\n-\nSelect All/A\nDeselect All\n-\nFind.../F\nFind Next/G\nFind Previous\nGo to Line...\nLook Up in Dictionary");
+  assert.equal(ui.out.pop(), "Undo\nRedo\n-\nCut/X\nCopy/C\nPaste/V\nClear\nDuplicate/D\n-\nSelect All/A\nDeselect All");
   // MNU-25: Edit > Duplicate copies each selected object.
   await h.run('create stack "Dup"\nset the defaultStack to "Dup"\ncreate button "A"\ncreate field "B"\nchoose pointer tool\nselect button "A" and field "B"');
   await menu("Edit", "Duplicate");
@@ -1480,4 +1481,15 @@ end try`);
     "[]",
     "This image's picture has no tab",
   ]);
+});
+
+test("the IDE's menus write a plain & as && (a lone & marks the next letter as the mnemonic)", () => {
+  // MNU-36: "Align & Distribute" would reach menuPick as "Align  Distribute".
+  const html = readFileSync(new URL("./menubar.xtstack.html", import.meta.url), "utf8");
+  for (const [, text] of html.matchAll(/xt-style="menu" text="([^"]*)"/g)) {
+    const plain = text.replace(/&#10;/g, "\n").replace(/&amp;/g, "&");
+    for (const item of plain.split("\n")) {
+      assert.doesNotMatch(item.replace(/&&/g, ""), /&[^A-Za-z0-9]|&$/, `menu item "${item}"`);
+    }
+  }
 });
