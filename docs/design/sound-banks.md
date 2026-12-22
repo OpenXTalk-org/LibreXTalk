@@ -25,6 +25,9 @@ The goal is General MIDI playback on every platform without making the engine or
   Banks are loaded when first needed and let go when replaced or removed, so none is kept in the engine or the page.
   On macOS, AVFoundation loads SF2 and DLS; a bank it can't read (SF3, if so) goes to the RustySynth module, as on Windows (SBK-4).
   SF3 needs an Ogg Vorbis decoder in the module, and DLS outside macOS a DLS reader of our own (from the MIDI Manufacturers Association's published specification), both behind the module's build options.
+- **SBK-8, a single sound is an instrument too** (maintainer, 2026-12-22): an audioClip or a sound file plays notes, pitch-shifted from its root note (middle C unless set), as HyperCard played any sound with notes; the built-in `boing` is one already.
+  Such a sound can also be added to `the soundBanks` as a bank of one instrument, named by a script or made `the defaultSoundBank`, so it works wherever a bank's instrument does.
+  This needs no synth module: the engine's own sample player (`play`'s voices) plays it on every platform.
 - **SBK-6, through the Host trait:** the engine asks the host to play notes or a MIDI sequence with a bank, and stays without I/O; each host picks its synth by SBK-1 and SBK-2.
 
 ## Trade-offs
