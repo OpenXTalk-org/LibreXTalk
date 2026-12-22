@@ -3308,8 +3308,8 @@ put the clickStack
 fn the_inspector_shows_what_the_selected_objects_share_and_sets_them_all() {
     // IDE-5: xtPropertyInfo lists an object's properties by name as
     // written, type, and settable or not; the Inspector shows those all the
-    // selected objects have, "(mixed)" where they differ, and an edited
-    // value goes to every one. A read-only one stays as it is.
+    // selected objects have, "(mixed)" where they differ, and a changed
+    // value goes to every one. A read-only one is disabled.
     let out = run(r#"
 create stack "S"
 go stack "S"
@@ -3322,20 +3322,17 @@ choose pointer tool
 select button "B" and field "F"
 xtShowInspector
 put the label of stack "Inspector"
-put (line 1 of field "Props" of stack "Inspector") && ("family" is among the lines of the cRows of field "Props" of stack "Inspector")
-put "rect" & tab & "10,10,90,40" into line 3 of field "Props" of stack "Inspector"
-xtInspectorCell 2, 3
+put field "n1" of stack "Inspector" && field "v1" of stack "Inspector" && the disabled of field "v2" of stack "Inspector"
+put "10,10,90,40" into field "v3" of stack "Inspector"
+xtInspectorSet the long id of field "v3" of stack "Inspector", "10,10,90,40"
 put the rect of button "B" of stack "S" && the rect of field "F" of stack "S"
-put "id" & tab & "5" into line 2 of field "Props" of stack "Inspector"
-xtInspectorCell 2, 2
-put line 2 of field "Props" of stack "Inspector"
 on later
-  put line 3 of field "Props" of stack "Inspector"
+  put field "v3" of stack "Inspector"
   select empty
   send "last" to this card in 1 tick
 end later
 on last
-  put the number of lines of field "Props" of stack "Inspector"
+  put the number of controls of group "Rows" of stack "Inspector"
 end last
 set the rect of button "B" of stack "S" to 1, 2, 30, 40
 set the rect of field "F" of stack "S" to 1, 2, 30, 40
@@ -3343,13 +3340,52 @@ send "later" to this card in 1 tick
 "#);
     assert_eq!(out[0], "name\ttext\tsettable id\tinteger\treadonly");
     assert_eq!(out[2], "Inspector: 2 objects");
-    assert_eq!(out[3], "name\t(mixed) false");
+    assert_eq!(out[3], "name (mixed) true");
     assert_eq!(out[4], "10,10,90,40 10,10,90,40");
-    assert_eq!(out[5], "id\t(mixed)");
     // Told once the script is over, of a property and of the selection
     // (PUB-1): it doesn't ask.
-    assert_eq!(out[6], "rect\t1,2,30,40");
-    assert_eq!(out[7], "0");
+    assert_eq!(out[5], "1,2,30,40");
+    assert_eq!(out[6], "0");
+}
+
+#[test]
+fn the_inspector_edits_by_type_checkboxes_choices_and_colors() {
+    // IDE-23: a boolean is a checkbox, a property with choices (PRT-22) an
+    // option menu, a color a swatch; each sets the property with no typing.
+    let out = run(r#"
+create stack "S"
+go stack "S"
+create button "B"
+choose pointer tool
+select button "B"
+xtShowInspector
+set the defaultStack to "Inspector"
+set the itemDelimiter to tab
+repeat with i = 1 to the number of lines of the cRows of group "Rows"
+  put item 1 of line i of the cRows of group "Rows" into tName
+  if tName is "visible" or tName is "style" or tName is "backColor" then put i into tRow[tName]
+end repeat
+put the cKind of control ("v" & tRow["visible"]) && the hilite of button ("v" & tRow["visible"])
+put the cKind of control ("v" & tRow["style"]) && the label of button ("v" & tRow["style"]) && (line 1 of the text of button ("v" & tRow["style"]) is not empty)
+put the cKind of control ("v" & tRow["backColor"])
+set the hilite of button ("v" & tRow["visible"]) to false
+send "mouseUp" to button ("v" & tRow["visible"])
+put the visible of button "B" of stack "S"
+send "menuPick checkbox" to button ("v" & tRow["style"])
+put the style of button "B" of stack "S"
+xtInspectorSet the long id of button ("v" & tRow["backColor"]), "255,0,0"
+put the backColor of button "B" of stack "S" && the backColor of button ("v" & tRow["backColor"])
+"#);
+    assert_eq!(out[0], "check true");
+    assert!(
+        out[1].starts_with("menu ") && out[1].ends_with(" true"),
+        "{}",
+        out[1]
+    );
+    assert_eq!(out[2], "color");
+    assert_eq!(out[3], "false");
+    assert_eq!(out[4], "checkbox");
+    assert_eq!(out[5], "255,0,0 255,0,0");
 }
 
 // ----- standard properties not built yet warn (WRN-2, FN-5) -------------------

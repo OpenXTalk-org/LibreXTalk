@@ -33,6 +33,7 @@ The goal is General MIDI playback on every platform without making the engine or
   On the web, Web Audio plays each note as its own source at its own pitch; on macOS, AVFoundation's sampler loads the sound as an instrument; on Windows, Linux, and the BSDs, the RustySynth module plays it wrapped as a one-instrument SoundFont.
   Each brings its own polyphony and voice stealing; the engine's current renderer stays as the fallback for a host with none (as `xt` without the module, and tests), where SBK-9's 10 notes isn't required.
   This is for chords, which play sentences will get later (roadmap G3); until then several `play` commands, or several voices, can overlap.
+- **SBK-11, HyperTalk's play always works with nothing added** (maintainer, 2026-12-22): `play` with a play sentence, in the built-in voices or with an audioClip as the instrument (SBK-8), is rendered by the engine's own sample player in `xt-core`, on every platform and in every build; no module or bank is needed for it.
 - **SBK-6, through the Host trait:** the engine asks the host to play notes or a MIDI sequence with a bank, and stays without I/O; each host picks its synth by SBK-1 and SBK-2.
 
 ## Trade-offs
