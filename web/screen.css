@@ -379,6 +379,8 @@ dialog .actions.stacked.default-last { flex-direction: column-reverse; }
 .xt-default-cursor .xt-card:not(.xt-editing, .xt-creating) { cursor: var(--xt-default-cursor); }
 /* The brush, eraser, or spray itself, over a card it paints on (PNT-23). */
 .xt-tool-cursor:not(.xt-cursor) :is(.xt-painting, .xt-painting *) { cursor: var(--xt-tool-cursor) !important; }
+/* PNT-24: Caps Lock shows a precise crosshair while painting. */
+html.xt-caps-lock:not(.xt-cursor) :is(.xt-painting, .xt-painting *) { cursor: crosshair !important; }
 /* TL-15: the browse tool's hand over the cards, below what a script or a
    part (a field's I-beam, a link) shows. */
 .xt-browse-cursor:not(.xt-cursor, .xt-default-cursor) .xt-card:not(.xt-editing, .xt-creating, .xt-painting) { cursor: var(--xt-browse-cursor); }
