@@ -272,4 +272,5 @@ Not yet: compression, `put` into a byte of wide text, putting a file's bytes int
   OUT-2: kerning comes from the GPOS table's `kern` feature, or the older `kern` table when there is none.
   OUT-3: the font is given as a path or as bytes, since a web page can't read most installed fonts.
   OUT-4: a web font, or a file that isn't a font, is an error that says so.
+  OUT-5 (maintainer, 2026-12-22): text outlines are an add-in module, the `outlines` Cargo feature of `xt-wasm` and `xt-cli`, on by default; built without it (`--no-default-features`), `textOutlines` is an error saying the program was built without text outlines. The web engine is about 150 KB gzipped smaller without it (1,253,389 bytes against 1,103,734, measured 2026-12-22). CI builds both. A standalone will choose its modules in the planned Standalone App Settings stack (`docs/design/standalone-settings.md`).
   Not yet: shaping for Arabic, Indic scripts, and ligatures (`rustybuzz`, as an option); WOFF files; a command that turns a field's or button's text into a graphic in its place; finding installed fonts.

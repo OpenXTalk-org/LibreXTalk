@@ -13,5 +13,13 @@ xt-core = { path = "../xt-core" }
 xt-stackfile = { path = "../xt-stackfile" }
 xt-compress = { path = "../xt-compress" }
 xt-image = { path = "../xt-image" }
-xt-outline = { path = "../xt-outline" }
+# Optional (OUT-5): text outlines bring the font reader skrifa, about
+# 120 KB gzipped in the web engine; build with --no-default-features to
+# leave it out.
+xt-outline = { path = "../xt-outline", optional = true }
 rustyline = "18"
+
+# Add-in modules a build may leave out (OUT-5). On by default.
+[features]
+default = ["outlines"]
+outlines = ["dep:xt-outline"]

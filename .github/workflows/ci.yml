@@ -90,6 +90,10 @@ jobs:
         env:
           REQUIRE_CHROME: "1"
       - run: cargo test --locked -p xt-core -p xt-stackfile -p xt-mhc-stak -p xt-wasm --target wasm32-wasip1
+      # Add-in modules can be left out (OUT-5): the engine still builds, and a
+      # script that calls one is told it isn't there.
+      - run: cargo build --locked -p xt-wasm --profile wasm-release --target wasm32-unknown-unknown --no-default-features
+      - run: cargo test --locked -p xt-cli --no-default-features text_outlines
 
   lint:
     runs-on: ubuntu-latest
