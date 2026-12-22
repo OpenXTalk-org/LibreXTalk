@@ -27,8 +27,11 @@ The goal is General MIDI playback on every platform without making the engine or
   SF3 needs an Ogg Vorbis decoder in the module, and DLS outside macOS a DLS reader of our own (from the MIDI Manufacturers Association's published specification), both behind the module's build options.
 - **SBK-8, a single sound is an instrument too** (maintainer, 2026-12-22): an audioClip or a sound file plays notes, pitch-shifted from its root note (middle C unless set), as HyperCard played any sound with notes; the built-in `boing` is one already.
   Such a sound can also be added to `the soundBanks` as a bank of one instrument, named by a script or made `the defaultSoundBank`, so it works wherever a bank's instrument does.
-  This needs no synth module: the engine's own sample player (`play`'s voices) plays it on every platform.
+  The host's own player plays it (SBK-10).
 - **SBK-9, at least 10 notes at once** (maintainer, 2026-12-22): a single-sound instrument (SBK-8) sounds at least 10 notes together, each pitch-shifted on its own, and so does every bank's synth; past the limit, the oldest note still sounding stops.
+- **SBK-10, the host's player does the pitch-shifting and mixing** (maintainer, 2026-12-22: rather than building our own): the engine sends the host the notes and the sound or bank, not a finished recording as `play` does now.
+  On the web, Web Audio plays each note as its own source at its own pitch; on macOS, AVFoundation's sampler loads the sound as an instrument; on Windows, Linux, and the BSDs, the RustySynth module plays it wrapped as a one-instrument SoundFont.
+  Each brings its own polyphony and voice stealing; the engine's current renderer stays as the fallback for a host with none (as `xt` without the module, and tests), where SBK-9's 10 notes isn't required.
   This is for chords, which play sentences will get later (roadmap G3); until then several `play` commands, or several voices, can overlap.
 - **SBK-6, through the Host trait:** the engine asks the host to play notes or a MIDI sequence with a bank, and stays without I/O; each host picks its synth by SBK-1 and SBK-2.
 
