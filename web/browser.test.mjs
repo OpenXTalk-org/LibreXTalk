@@ -2088,6 +2088,38 @@ set the script of button "Redraw" to "on mouseUp; set the label of me to again; 
   assert.equal(await page.eval(`document.querySelector("video.xt-player-media").dataset.mark`), "kept");
 });
 
+test("a webVideo shows the site's own player, only where web addresses may be used", { skip }, async () => {
+  // PLY-9: the test's Chrome resolves no host names, so the site is
+  // never reached; only the frame's address is checked.
+  const page = await pageWith(`on playerError pWhy
+  put "error:" && pWhy
+end playerError
+create webVideo "Clip"
+set the rect of webVideo "Clip" to "10,10,330,190"
+set the filename of webVideo "Clip" to "https://youtu.be/aqz-KE-bpKQ"
+create button "Low"
+set the rect of button "Low" to "10,200,110,224"
+set the script of button "Low" to "on mouseUp; set the userLevel to 5; end mouseUp"
+create button "Other"
+set the rect of button "Other" to "120,200,220,224"
+set the script of button "Other" to "on mouseUp; set the userLevel to 6; set the filename of webVideo 1 to " & quote & "https://example.com/movie" & quote & "; end mouseUp"
+put "made"
+hide message box`);
+  await waitForMessage(page, "made");
+  await page.waitFor(`document.querySelector("iframe.xt-web-video")?.src`, { what: "the frame" });
+  const src = await page.eval(`document.querySelector("iframe.xt-web-video").src`);
+  assert.match(src, /^https:\/\/www\.youtube-nocookie\.com\/embed\/aqz-KE-bpKQ\?enablejsapi=1/);
+  // Not our controller: the site's own.
+  assert.equal(await page.eval(`document.querySelectorAll(".xt-player-bar").length`), 0);
+  // Below level 6 it isn't loaded.
+  await page.click('[data-name="Low"]');
+  await page.waitFor(`!document.querySelector("iframe.xt-web-video").getAttribute("src")`, { what: "the frame emptied" });
+  assert.match(await page.eval(`document.querySelector("iframe.xt-web-video").srcdoc`), /user level 6/);
+  // An address no video site has.
+  await page.click('[data-name="Other"]');
+  await waitForMessage(page, "error: not a video site's page");
+});
+
 /** A WAV file of silence, as a data: address. */
 function silentWav(seconds) {
   const rate = 8000;

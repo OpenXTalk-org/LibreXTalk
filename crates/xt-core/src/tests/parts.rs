@@ -510,6 +510,23 @@ put the mirrored of player 1 && the showBadge of player 1"#;
 }
 
 #[test]
+fn a_web_video_is_a_player_for_a_video_site() {
+    // PLY-9: it extends player, so it has a player's properties and starts
+    // and stops as one.
+    let src = r#"
+on playStarted
+  put "started " & the short name of the target
+end playStarted
+create webVideo "Clip"
+set the filename of webVideo "Clip" to "https://youtu.be/aqz-KE-bpKQ"
+put the number of webVideos && the paused of webVideo 1 && the timeScale of webVideo 1
+start webVideo "Clip"
+put the paused of webVideo "Clip"
+"#;
+    assert_eq!(run(src), vec!["1 true 1000", "started Clip", "false"]);
+}
+
+#[test]
 fn a_browser_part_holds_a_page_and_javascript_goes_to_the_host() {
     struct InPart(Vec<String>);
     impl Host for InPart {

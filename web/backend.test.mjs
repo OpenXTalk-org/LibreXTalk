@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { XtEngine } from "../crates/xt-wasm/js/xt.mjs";
-import { tabStops, tabColumns, describe as describeView, describeWindows, findShortcut, menuTree, parseDecorations, parseRect, cssColor, parsePoints, parsePathHandles, shapePath, runCss, resizedRect, stretchPoints, nearLine, blending, cursorCss, showCursor, penPath, mediaSpan, effectsFilter, gradientAt, gradientPixels, partOpacity } from "./backend.mjs";
+import { tabStops, tabColumns, describe as describeView, describeWindows, findShortcut, menuTree, parseDecorations, parseRect, cssColor, parsePoints, parsePathHandles, shapePath, runCss, resizedRect, stretchPoints, nearLine, blending, cursorCss, showCursor, penPath, mediaSpan, videoSite, siteEvent, siteCommand, effectsFilter, gradientAt, gradientPixels, partOpacity } from "./backend.mjs";
 import { fontStack } from "./fonts.mjs";
 
 const wasmBytes = await readFile(
@@ -1242,4 +1242,54 @@ test("a player's scrubber spans a file's length, or what a live stream still hol
   assert.deepEqual(mediaSpan({ duration: Infinity, seekable: ranges([30, 90]), currentTime: 80 }), { from: 30, to: 90, live: true });
   assert.deepEqual(mediaSpan({ duration: Infinity, seekable: ranges(), currentTime: 5 }), { from: 5, to: 5, live: true });
   assert.equal(mediaSpan({ duration: NaN, seekable: ranges() }), null);
+});
+
+test("a webVideo knows YouTube's, Vimeo's, and Dailymotion's pages, and their embedded players", () => {
+  // PLY-9: offline; nothing is loaded.
+  const yt = "https://www.youtube-nocookie.com/embed/aqz-KE-bpKQ?enablejsapi=1&playsinline=1&rel=0";
+  for (const page of [
+    "https://www.youtube.com/watch?v=aqz-KE-bpKQ&t=30s",
+    "https://youtu.be/aqz-KE-bpKQ?si=x",
+    "https://m.youtube.com/watch?v=aqz-KE-bpKQ",
+    "https://www.youtube.com/embed/aqz-KE-bpKQ",
+    "https://www.youtube.com/shorts/aqz-KE-bpKQ",
+    "https://www.youtube.com/live/aqz-KE-bpKQ",
+  ]) {
+    assert.equal(videoSite(page)?.embed, yt, page);
+  }
+  assert.equal(videoSite("https://youtu.be/aqz-KE-bpKQ", "http://127.0.0.1:8000").embed, `${yt}&origin=http%3A%2F%2F127.0.0.1%3A8000`);
+  // A page from disk has no origin to give.
+  assert.equal(videoSite("https://youtu.be/aqz-KE-bpKQ", "null").embed, yt);
+  assert.equal(videoSite("https://vimeo.com/76979871").embed, "https://player.vimeo.com/video/76979871?api=1");
+  assert.equal(videoSite("https://vimeo.com/channels/staffpicks/76979871").id, "76979871");
+  assert.equal(videoSite("https://player.vimeo.com/video/76979871?h=abc123").embed, "https://player.vimeo.com/video/76979871?api=1&h=abc123");
+  assert.equal(videoSite("https://vimeo.com/76979871/abc123").embed, "https://player.vimeo.com/video/76979871?api=1&h=abc123");
+  assert.equal(videoSite("https://www.dailymotion.com/video/x7tgad0_some-title").embed, "https://www.dailymotion.com/embed/video/x7tgad0?api=postMessage");
+  assert.equal(videoSite("https://dai.ly/x7tgad0").id, "x7tgad0");
+  for (const other of ["", "song.mp3", "file:///a.mp4", "https://example.com/watch?v=aqz-KE-bpKQ", "https://www.youtube.com/watch?v=short", "https://vimeo.com/about", "ftp://youtu.be/aqz-KE-bpKQ"]) {
+    assert.equal(videoSite(other), null, other);
+  }
+});
+
+test("a webVideo reads each site's messages and writes its commands", () => {
+  // PLY-9
+  assert.deepEqual(siteEvent("youtube", JSON.stringify({ event: "onReady" })), { ready: true });
+  assert.deepEqual(siteEvent("youtube", JSON.stringify({ event: "infoDelivery", info: { playerState: 1, currentTime: 2.5, duration: 60 } })), { state: "playing", time: 2.5, duration: 60 });
+  assert.deepEqual(siteEvent("youtube", JSON.stringify({ event: "onStateChange", info: 0 })), { state: "ended" });
+  assert.deepEqual(siteEvent("vimeo", { event: "timeupdate", data: { seconds: 3, duration: 90 } }), { time: 3, duration: 90 });
+  assert.deepEqual(siteEvent("vimeo", JSON.stringify({ event: "pause", data: { seconds: 4 } })), { state: "paused", time: 4 });
+  assert.deepEqual(siteEvent("vimeo", JSON.stringify({ method: "getDuration", value: 90 })), { duration: 90 });
+  assert.deepEqual(siteEvent("dailymotion", "event=apiready&id=p"), { ready: true });
+  assert.deepEqual(siteEvent("dailymotion", "event=timeupdate&time=12.5"), { time: 12.5 });
+  assert.deepEqual(siteEvent("dailymotion", "event=end"), { state: "ended" });
+  assert.equal(siteEvent("youtube", "not json"), null);
+  assert.equal(siteEvent("vimeo", 42), null);
+
+  assert.deepEqual(JSON.parse(siteCommand("youtube", "seek", 12)), { event: "command", func: "seekTo", args: [12, true], id: 1, channel: "widget" });
+  assert.deepEqual(JSON.parse(siteCommand("youtube", "volume", 0.5)).args, [50]);
+  assert.deepEqual(JSON.parse(siteCommand("vimeo", "play")), { method: "play" });
+  assert.deepEqual(JSON.parse(siteCommand("vimeo", "seek", 3)), { method: "setCurrentTime", value: 3 });
+  assert.equal(siteCommand("vimeo", "listen").length, 5);
+  assert.deepEqual(JSON.parse(siteCommand("dailymotion", "seek", 3)), { command: "seek", parameters: [3] });
+  assert.equal(siteCommand("dailymotion", "rate", 2), null);
 });
