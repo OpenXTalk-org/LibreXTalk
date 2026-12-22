@@ -517,6 +517,10 @@ part player extends part
   property paused default true type boolean
   property looping default false type boolean
   property showController default true type boolean
+  -- PLY-11: a badge that shows the controller when it is hidden.
+  property showBadge default false type boolean
+  -- PLY-10: the picture flipped left to right.
+  property mirrored default false type boolean
   property playLoudness default 100 type number
   property playRate default 1 type number
   -- PLY-4 (maintainer, 2026-12-22): every time below is counted in the

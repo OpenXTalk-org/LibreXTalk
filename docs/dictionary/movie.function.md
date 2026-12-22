@@ -1,0 +1,39 @@
+---
+name: movie
+type: function
+layer: host
+status: built
+synonyms: movies
+rules: PLY-12
+compat: LiveCode
+platforms: all
+---
+
+# movie
+
+The name of the videoClip that [`play`](play.command.md) is playing, or `done` when none is.
+
+## Syntax
+
+```syntax
+the movie
+the movies
+```
+
+## Description
+
+`play videoClip` plays a videoClip's sound for now, so `the movie` is its name while that sound plays; a sound from an audioClip or a file isn't a movie. For a [player](player.object.md), ask its `paused` and `currentTime` instead.
+
+## Examples
+
+```xtalk
+put the movie
+```
+
+```output
+done
+```
+
+## Related
+
+[`play`](play.command.md), [`sound`](sound.function.md), [player](player.object.md)

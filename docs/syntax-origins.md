@@ -25,6 +25,15 @@ Add or update a row whenever a word is checked against a dialect, added, or foun
 | `loadedTime` | LiveCode 6.7 (player) | How far a player can play yet | built | PLY-4 |
 | `prepare videoClip` | MetaCard / LiveCode 1.0 | Loads a movie before it plays | built (finds it; media streams) | PLY-6 |
 | `mediaTypes`, `trackCount` | LiveCode 1.0 (player) | What kinds of media a movie has, and how many tracks | built (as far as the browser tells) | PLY-7 |
+| `mirrored` | LiveCode 6.7 (player) | A player's picture flipped left to right | built | PLY-10 |
+| `showBadge` | MetaCard / LiveCode 1.0 (player) | With the controller hidden, a badge that shows it | built | PLY-11 |
+| `the movie`, `the movies` | MetaCard / LiveCode 1.0 | The videoClip `play` is playing, or `done` | built | PLY-12 |
+| `play pause`, `play resume`, `play step forward`, `play step back` | MetaCard / LiveCode 1.0 | Pause, resume, or step a videoClip `play` started | planned (with videoClips shown as pictures) | PLY-3 |
+| `looping`, `playRate`, `playLoudness`, `showController`, `callbacks`, `currentTime`, `duration` | MetaCard / LiveCode 1.0 (player) | How a player plays, and where it is | built | PLY-1, PLY-4 |
+| `tracks`, `enabledTracks` | MetaCard / LiveCode 1.0 (player) | A QuickTime movie's tracks, and which play | not planned yet (browsers don't list tracks the same way) | PLY-3 |
+| `pan`, `tilt`, `zoom`, `nodes`, `currentNode`, `hotSpots`, `constraints`, `hotSpotClicked` | MetaCard / LiveCode 1.0 (player) | QuickTime VR panoramas | not planned (QuickTime VR is gone) | PLY-3 |
+| `playDestination`, `dontRefresh`, `movieControllerID`, `alwaysBuffer` of a player | MetaCard / LiveCode 1.0 | Where sound goes, redrawing, the QuickTime controller, an offscreen buffer | not planned (QuickTime-specific or no effect in a browser) | PLY-3 |
+| `Movie` (external command) | HyperCard 2.2's QuickTime Tools stack (to check) | Plays a QuickTime movie in a window | not planned (an external; players do this) | PLY-3 |
 | `clickH`, `clickV`, `clickLoc` | HC 1.0; HC 2.2, HC 2.4 | Where the last click was | built | EVT-2 |
 | `clickChunk`, `clickLine`, `clickText` | HC 2.x; LC, OXT | Where in a field's text the last click was | built | EVT-5 |
 | `clickField` | LC, OXT; not in HC 2.2 to 2.4 | The field last clicked | built | EVT-5 |
@@ -93,7 +102,6 @@ From `the properties` of a new control of each kind in OXT-Beyond, less what lib
 | `vScrollbar`, `hScrollbar`, `vScroll`, `hScroll` on groups | MC, LC, OXT | A scrolling group | built | SCL-3 |
 | `tabGroupBehavior`, `clipsToRect`, `boundingRect`, `unboundedHScroll`, `unboundedVScroll` | LC, OXT | Groups | planned | |
 | `lineInc`, `pageInc`, `thumbSize`, `showValue` | MC, LC, OXT | Scrollbar controls | planned | |
-| `startTime`, `endTime`, `playSelection`, `showSelection`, `showBadge` | LC, OXT | Players | planned | |
 | `fullscreen`, `fullscreenMode`, `systemWindow`, `windowShape`, `liveResizing`, `destroyStack`, `destroyWindow`, `stackFiles`, `cantAbort` | MC, LC, OXT | Stacks | planned | |
 | `gradientRampEditor` (`com.livecode.widget.gradientrampeditor`), `gradientStops`, `selectedStop`, `gradientStopsChanged`, `selectedStopChanged` | LC, OXT | The Gradient Ramp Editor widget, as a scripted stand-in drawn by the page (GRE-1 to GRE-4) | built | |
 | `fillGradient`, `strokeGradient` | LC, OXT | A graphic's gradients: arrays of settings, drawn by the page (GRD-1 to GRD-5) | built | |

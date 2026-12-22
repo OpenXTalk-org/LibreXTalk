@@ -496,6 +496,20 @@ put the playRate of player 1 && the showController of player 1
 }
 
 #[test]
+fn a_player_can_be_mirrored_and_show_a_badge() {
+    // PLY-10, PLY-11: LiveCode's mirrored and showBadge, both off at first.
+    let src = r#"create player "Clip"
+put the mirrored of player 1 && the showBadge of player 1
+set the mirrored of player 1 to true
+set the showController of player 1 to false
+set the showBadge of player 1 to true
+put the mirrored of player 1 && the showBadge of player 1"#;
+    assert_eq!(run(src), vec!["false false", "true true"]);
+    let err = run_err("create player\nset the mirrored of player 1 to sideways");
+    assert!(err.message.contains("true or false"), "{}", err.message);
+}
+
+#[test]
 fn a_browser_part_holds_a_page_and_javascript_goes_to_the_host() {
     struct InPart(Vec<String>);
     impl Host for InPart {

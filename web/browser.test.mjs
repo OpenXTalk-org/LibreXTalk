@@ -2079,6 +2079,22 @@ put "ready"`);
   await waitForMessage(page, "media audio 1");
 });
 
+test("a mirrored player flips its picture, and its badge shows the controller", { skip }, async () => {
+  // PLY-10, PLY-11.
+  const page = await pageWith(`create player "Tick"
+set the rect of player "Tick" to "10,10,330,130"
+set the mirrored of player "Tick" to true
+set the showController of player "Tick" to false
+set the showBadge of player "Tick" to true
+put "ready"`);
+  await waitForMessage(page, "ready");
+  await page.waitFor(`getComputedStyle(document.querySelector("video.xt-player-media")).transform.startsWith("matrix(-1")`, { what: "the flipped picture" });
+  assert.equal(await page.eval(`getComputedStyle(document.querySelector(".xt-player-bar")).display`), "none");
+  await page.click(".xt-player-badge");
+  await page.waitFor(`getComputedStyle(document.querySelector(".xt-player-bar")).display !== "none"`, { what: "the controller" });
+  assert.equal(await page.eval(`getComputedStyle(document.querySelector(".xt-player-badge")).display`), "none");
+});
+
 test("a player's controller plays, scrubs, and selects with Shift, in timeScale units", { skip }, async () => {
   // PLY-4, PLY-5.
   const page = await pageWith(`create player "Tick"
