@@ -255,7 +255,7 @@ end lookDark
     <xt-field id="5" name="Intro" locktext="true" rect="16,16,484,206" textsize="15">
       <p><b><font size="22" style="font-size:22px">Welcome to libreXTalk</font></b></p>
       <p>An xTalk engine in Rust, running here as WebAssembly. Use Next, the arrow keys, the View menu, or a link:</p>
-      <p>New: <a href="Image tools">Image tools</a> for snapshots, colors, and animated GIFs, <a href="Effects">Effects</a> such as shadows and glows, <a href="Gradients">Gradients</a> with handles and a ramp editor, <a href="Lists and dictionaries">Lists and dictionaries</a>, <a href="Painting">Painting</a> with mirrors, <a href="Tables">Tables</a> with cells to edit, and <a href="Buttons">Buttons</a> as HyperCard drew them</p>
+      <p>New: <a href="Image tools">Image tools</a> for snapshots, colors, and animated GIFs, <a href="Effects">Effects</a> such as shadows and glows, <a href="Gradients">Gradients</a> with handles and a ramp editor, <a href="Lists and dictionaries">Lists and dictionaries</a>, <a href="Painting">Painting</a> with mirrors, <a href="Tables">Tables</a> with cells to edit, <a href="Buttons">Buttons</a> as HyperCard drew them, and <a href="Fields">Fields</a> and their kinds</p>
       <p><a href="Windows">Windows</a> that zoom and scale, <a href="Pictures">Pictures</a> and icons, <a href="Editing">Editing</a> with the mouse, and <a href="Paths">Paths</a> with curves</p>
       <p><a href="Parts">Parts</a> written in xTalk</p>
       <p><a href="Colors">Colors</a> in every form</p>
@@ -1022,6 +1022,52 @@ end mouseUp
     <xt-button id="169" name="Oval" xt-style="oval" rect="152,144,272,184"></xt-button>
     <xt-button id="221" name="3D bevel" xt-style="rectangle" threed="true" rect="16,196,136,224"></xt-button>
     <xt-button id="222" name="Thick bevel" xt-style="rectangle" threed="true" borderwidth="6" topcolor="#4ba62f" bottomcolor="#7f0000" backcolor="#2075da" forecolor="#ffffff" rect="152,196,272,232"></xt-button>
+  </xt-card>
+  <xt-card id="278" xt-background="1" name="Fields">
+    <script type="text/x-xtalk">
+-- Field styles as HyperCard drew them (transparent, opaque, rectangle,
+-- shadow, scrolling), a list field, and two kinds made from fields:
+-- Oracle Media Objects' pickList and dataSheet (TBL-5). Each kind sets
+-- itself up when it is made, so they are made the first time the card
+-- opens.
+on openCard
+  if there is not a pickList "Pick" then
+    lock screen
+    create pickList "Pick"
+    set the rect of it to 172,112,328,196
+    put "Apples" & return & "Pears" & return & "Plums" & return & "Cherries" into pickList "Pick"
+    create dataSheet "Sheet"
+    set the rect of it to 340,112,484,196
+    set the colWidth of it to 70
+    put "Name" & tab & "Age" & return & "Ada" & tab & "36" & return & "Alan" & tab & "41" into dataSheet "Sheet"
+    unlock screen
+  end if
+  pass openCard
+end openCard
+
+-- A click in the list field names the line; a pickList chooses rows.
+on mouseUp
+  local tTarget
+  put the long id of the target into tTarget
+  if the short name of the target is "Fruit" then
+    put "You clicked line" && the hilitedLine of the target && "of a list field:" && the selectedText of the target into field "Field status"
+  else if word 1 of tTarget is "pickList" then
+    put "The pickList's chosen lines:" && the hilitedLines of the target && "(Shift or Command chooses more)" into field "Field status"
+  else
+    pass mouseUp
+  end if
+end mouseUp
+</script>
+    <xt-field id="279" name="About fields" locktext="true" rect="16,8,484,50">
+      <p>Field styles as HyperCard drew them, a list field, and kinds made from fields: a pickList chooses rows, a dataSheet's cells are typed in.</p>
+    </xt-field>
+    <xt-field id="280" name="Transparent" xt-style="transparent" rect="16,60,100,100"><p>Transparent:</p><p>the card shows</p></xt-field>
+    <xt-field id="281" name="Opaque" xt-style="opaque" backcolor="#fff4c8" rect="108,60,192,100"><p>Opaque: its</p><p>own color</p></xt-field>
+    <xt-field id="282" name="Rectangle" xt-style="rectangle" rect="200,60,284,100"><p>Rectangle</p></xt-field>
+    <xt-field id="283" name="Shadow" xt-style="shadow" rect="292,60,376,100"><p>Shadow</p></xt-field>
+    <xt-field id="284" name="Scrolling" xt-style="scrolling" vscrollbar="true" rect="384,60,484,100"><p>Scrolling:</p><p>type more</p><p>lines here</p><p>to scroll</p></xt-field>
+    <xt-field id="285" name="Fruit" locktext="true" listbehavior="true" dontwrap="true" rect="16,112,160,196"><p>Apples</p><p>Pears</p><p>Plums</p><p>Cherries</p></xt-field>
+    <xt-field id="286" name="Field status" locktext="true" rect="16,206,484,248"><p>Click a line of the list, or rows of the pickList; type in the others.</p></xt-field>
   </xt-card>
   <xt-card id="170" xt-background="1" name="Windows">
     <script type="text/x-xtalk">

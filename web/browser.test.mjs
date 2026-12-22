@@ -5147,6 +5147,27 @@ test("the Tour shows an array in an Array Editor, and draws a path with the pen"
   await pen.waitFor(`!document.querySelector(".xt-top .xt-creating")`, { what: "Browse again" });
 });
 
+test("the Tour's Fields card shows the field styles, a list field, and kinds made from fields", { skip }, async () => {
+  // The Fields card: HyperCard's styles, a list field's clicked line, and a
+  // pickList and dataSheet (TBL-5) made when the card first opens.
+  const file = join(dir, "tour-fields.html");
+  writeFileSync(file, pageHtml);
+  const page = await browser.open(pathToFileURL(file).href);
+  await page.waitFor(`document.querySelector(".xt-top .xt-title")?.textContent === "Tour"`, { what: "the Tour to open", timeout: 10000 });
+  await page.click(`.xt-top [data-link="Fields"]`);
+  await page.waitFor(`!!document.querySelector('[data-name="Pick"]') && !!document.querySelector('[data-name="Sheet"]')`, { what: "the kinds made" });
+  for (const name of ["Transparent", "Opaque", "Rectangle", "Shadow", "Scrolling"]) {
+    assert.ok(await page.eval(`!!document.querySelector('[data-name="${name}"]')`), name);
+  }
+  await new Promise((r) => setTimeout(r, 800));
+  await page.waitFor(`/Cherries/.test(document.querySelector('[data-name="Pick"]')?.innerText ?? "") && /Alan/.test(document.querySelector('[data-name="Sheet"]')?.innerText ?? "")`, { what: "the kinds filled" });
+  await page.click('[data-name="Pick"] [data-line="3"]');
+  await page.waitFor(`/chosen lines: 3/.test(document.querySelector('[data-name="Field status"]')?.value ?? "")`, { what: "the pickList's row" });
+  await new Promise((r) => setTimeout(r, 800));
+  await page.click('[data-name="Fruit"] [data-line="2"]');
+  await page.waitFor(`/clicked line 2 of a list field: Pears/.test(document.querySelector('[data-name="Field status"]')?.value ?? "")`, { what: "the clicked line" });
+});
+
 test("the Tour's Effects and Gradients cards draw and answer clicks", { skip }, async () => {
   // The Welcome card's link goes to the first, Next to the second; their
   // buttons add an effect, and change a gradient's type.
