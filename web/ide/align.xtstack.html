@@ -1,0 +1,754 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="generator" content="libreXTalk">
+<meta name="xt-format" content="1">
+<title>Align &amp; Distribute Objects</title>
+</head>
+<body>
+<xt-stack id="7624" name="Align &amp; Distribute Objects" backcolor="Gray30" compatibleversion="8.0" forecolor="Gray70" rect="1452,905,1812,1264" resizable="false">
+<script type="text/x-xtalk">
+-- The palette always opens as a palette, so it floats above the stack being
+-- edited. Holding Shift or Option (Alt) while it opens gives an ordinary
+-- editable window instead, for working on the palette itself.
+on preOpenStack
+   if the shiftKey is "down" or the optionKey is "down" then
+      set the style of this stack to "topLevel"
+   else
+      set the style of this stack to "palette"
+   end if
+   pass preOpenStack
+end preOpenStack
+
+</script>
+  <xt-card id="1002" clastspace="h">
+<script type="text/x-xtalk">
+local sReadId, sReadLast, sPush, sPushObjs
+
+on mouseEnter
+   local tTarget
+   put the long id of the target into tTarget
+   if the cAction of tTarget is not empty then set the showBorder of tTarget to true
+end mouseEnter
+
+on mouseLeave
+   local tTarget
+   put the long id of the target into tTarget
+   if the cAction of tTarget is not empty then set the showBorder of tTarget to false
+end mouseLeave
+
+on mouseUp
+   local tTarget, tAction
+   put the long id of the target into tTarget
+   put the cAction of tTarget into tAction
+   if tAction is empty then pass mouseUp
+   paletteDo tAction
+end mouseUp
+
+-- every object selected outside this palette, long ids, one per line.
+-- Cards, groups and stacks are kept here: the readout names them.
+function paletteSelection
+   local tList, tObj, tMine, tMyStack, tSource
+   put the long id of me into tMine
+   put char (offset(" of stack ", tMine) + 4) to -1 of tMine into tMyStack
+   -- a publisher that calls paletteAttach drives this; otherwise the engine does
+   if sPush is true then
+      put sPushObjs into tSource
+   else
+      put the selectedObjects into tSource
+   end if
+   repeat for each line tObj in tSource
+      if tObj ends with tMyStack then next repeat
+      put tObj & return after tList
+   end repeat
+   if tList is not empty then delete the last char of tList
+   return tList
+end paletteSelection
+
+-- only what can be moved and resized: a card or a stack cannot be
+function paletteTargets
+   local tList, tObj, tWord
+   repeat for each line tObj in paletteSelection()
+      put word 1 of tObj into tWord
+      if tWord is "card" or tWord is "stack" then next repeat
+      put tObj & return after tList
+   end repeat
+   if tList is not empty then delete the last char of tList
+   return tList
+end paletteTargets
+
+-- one short phrase for an object: button "Save", or card "Main"
+function paletteDescribe pObj
+   local tWord, tName, tOwner, tGroup
+   if pObj is empty then return empty
+   put word 1 of pObj into tWord
+   if tWord is "stack" then return "stack" && word 2 to -1 of pObj
+   put the short name of pObj into tName
+   if tWord is "card" then
+      -- an unnamed card answers its own id phrase, which reads well as it is
+      if tName begins with "card id" then return tName
+      if tName is empty then return "card id" && the short id of pObj
+      return "card" && quote & tName & quote
+   end if
+   if tName is empty then
+      put tWord && "id" && the short id of pObj into tName
+   else
+      put tWord && quote & tName & quote into tName
+   end if
+   -- name the group it sits in. A group that cannot be resolved by name
+   -- (a shared group seen from elsewhere) is simply left out.
+   put the owner of pObj into tOwner
+   if word 1 of tOwner is "group" then
+      try
+         put the short name of tOwner into tGroup
+         if tGroup is not empty then
+            put tName && "in group" && quote & tGroup & quote into tName
+         end if
+      catch tGroup
+      end try
+   end if
+   return tName
+end paletteDescribe
+
+-- name what is selected, and list each object in the menu when there are several
+command paletteShowSelection
+   local tObjs, tCount, tText, tMenu, tObj, tCard
+   put paletteSelection() into tObjs
+   if tObjs is sReadLast then exit paletteShowSelection
+   put tObjs into sReadLast
+   put the long id of card 1 of stack "Align & Distribute Objects" into tCard
+   put the number of lines of tObjs into tCount
+   if tObjs is empty then
+      put "Nothing selected" into tText
+   else if tCount is 1 then
+      put paletteDescribe(tObjs) into tText
+   else
+      put tCount && "objects selected" into tText
+   end if
+   repeat for each line tObj in tObjs
+      put paletteDescribe(tObj) & return after tMenu
+   end repeat
+   if tMenu is not empty then delete the last char of tMenu
+   lock messages
+   set the text of button "Btn Selection" of tCard to tMenu
+   set the label of button "Btn Selection" of tCard to tText
+   set the disabled of button "Btn Selection" of tCard to (tObjs is empty)
+   unlock messages
+end paletteShowSelection
+
+-- watch the selection on a timer, so no IDE message is needed and the
+-- palette behaves the same in a standalone and on the web
+command paletteWatch
+   local tId
+   repeat for each line tId in the pendingMessages
+      if item 3 of tId is "paletteWatch" then cancel item 1 of tId
+   end repeat
+   if sPush is true then exit paletteWatch
+   send "paletteWatch" to me in 250 milliseconds
+   put the result into sReadId
+   paletteShowSelection
+end paletteWatch
+
+-- HOOK. Call this from your own selection system to push a selection in:
+--    dispatch "paletteAttach" to card 1 of stack "Align & Distribute Objects" with tLongIds
+-- pObjs is long ids, one per line, or empty for none. The timer stops as
+-- soon as the first push arrives, so the two never fight.
+command paletteAttach pObjs
+   put pObjs into sPushObjs
+   put true into sPush
+   paletteStopWatch
+   put "?" into sReadLast
+   paletteShowSelection
+end paletteAttach
+
+-- HOOK. true polls the engine (the default), false waits to be told.
+command paletteFollow pOn
+   if pOn is false then
+      paletteStopWatch
+      exit paletteFollow
+   end if
+   put false into sPush
+   put empty into sPushObjs
+   paletteWatch
+end paletteFollow
+
+command paletteStopWatch
+   local tId
+   repeat for each line tId in the pendingMessages
+      if item 3 of tId is "paletteWatch" then cancel item 1 of tId
+   end repeat
+   put empty into sReadId
+end paletteStopWatch
+
+on openCard
+   put empty into sReadLast
+   paletteWatch
+end openCard
+
+on closeCard
+   if sReadId is not empty then cancel sReadId
+   put empty into sReadId
+end closeCard
+
+on paletteDo pAction
+   local tObjs, tError
+   put paletteTargets() into tObjs
+   if tObjs is empty then
+      beep
+      exit paletteDo
+   end if
+   lock screen
+   try
+      switch pAction
+         case "left"
+         case "hcenter"
+         case "right"
+         case "top"
+         case "vcenter"
+         case "bottom"
+            paletteAlign tObjs, pAction
+            break
+         case "dist-left"
+         case "dist-hcenter"
+         case "dist-right"
+         case "dist-top"
+         case "dist-vcenter"
+         case "dist-bottom"
+            paletteDistribute tObjs, char 6 to -1 of pAction
+            break
+         case "card-left"
+         case "card-right"
+         case "card-top"
+         case "card-bottom"
+         case "card-hcenter"
+         case "card-vcenter"
+            paletteAlignToCard tObjs, char 6 to -1 of pAction
+            break
+         case "space-h"
+         case "space-v"
+            set the cLastSpace of me to char 7 to -1 of pAction
+            paletteSpace tObjs, char 7 to -1 of pAction, paletteGap()
+            break
+         case "same-width"
+         case "same-height"
+         case "same-size"
+            paletteMatchSize tObjs, char 6 to -1 of pAction
+            break
+         case "front"
+         case "forward"
+         case "backward"
+         case "back"
+            paletteRelayer tObjs, pAction
+            break
+      end switch
+   catch tError
+   end try
+   unlock screen
+   if tError is not empty then answer "That did not work:" && tError
+end paletteDo
+
+-- the box around every selected object, as left,top,right,bottom
+function paletteBounds pObjs
+   local tBox, tObj, tRect
+   repeat for each line tObj in pObjs
+      put the rect of tObj into tRect
+      if tBox is empty then
+         put tRect into tBox
+      else
+         if item 1 of tRect < item 1 of tBox then put item 1 of tRect into item 1 of tBox
+         if item 2 of tRect < item 2 of tBox then put item 2 of tRect into item 2 of tBox
+         if item 3 of tRect > item 3 of tBox then put item 3 of tRect into item 3 of tBox
+         if item 4 of tRect > item 4 of tBox then put item 4 of tRect into item 4 of tBox
+      end if
+   end repeat
+   return tBox
+end paletteBounds
+
+-- line the objects up with an edge or the centre of the whole selection
+on paletteAlign pObjs, pWhere
+   local tBox, tObj
+   if the number of lines of pObjs < 2 then exit paletteAlign
+   put paletteBounds(pObjs) into tBox
+   repeat for each line tObj in pObjs
+      switch pWhere
+         case "left"
+            set the left of tObj to item 1 of tBox
+            break
+         case "right"
+            set the right of tObj to item 3 of tBox
+            break
+         case "top"
+            set the top of tObj to item 2 of tBox
+            break
+         case "bottom"
+            set the bottom of tObj to item 4 of tBox
+            break
+         case "hcenter"
+            set the left of tObj to round(((item 1 of tBox + item 3 of tBox) - the width of tObj) / 2)
+            break
+         case "vcenter"
+            set the top of tObj to round(((item 2 of tBox + item 4 of tBox) - the height of tObj) / 2)
+            break
+      end switch
+   end repeat
+end paletteAlign
+
+-- space the objects evenly between the first and last, by edge or centre
+on paletteDistribute pObjs, pWhere
+   local tList, tObj, tRect, tKey, tCount, tFirst, tStep, tValue, i
+   put the number of lines of pObjs into tCount
+   if tCount < 3 then exit paletteDistribute
+   repeat for each line tObj in pObjs
+      put the rect of tObj into tRect
+      switch pWhere
+         case "left"
+            put item 1 of tRect into tKey
+            break
+         case "right"
+            put item 3 of tRect into tKey
+            break
+         case "top"
+            put item 2 of tRect into tKey
+            break
+         case "bottom"
+            put item 4 of tRect into tKey
+            break
+         case "hcenter"
+            put (item 1 of tRect + item 3 of tRect) / 2 into tKey
+            break
+         case "vcenter"
+            put (item 2 of tRect + item 4 of tRect) / 2 into tKey
+            break
+      end switch
+      put tKey & tab & tObj & return after tList
+   end repeat
+   delete the last char of tList
+   set the itemDelimiter to tab
+   sort lines of tList ascending numeric by item 1 of each
+   put item 1 of line 1 of tList into tFirst
+   put (item 1 of line tCount of tList - tFirst) / (tCount - 1) into tStep
+   repeat with i = 2 to tCount - 1
+      put item 2 of line i of tList into tObj
+      put tFirst + (i - 1) * tStep into tValue
+      switch pWhere
+         case "left"
+            set the left of tObj to round(tValue)
+            break
+         case "right"
+            set the right of tObj to round(tValue)
+            break
+         case "top"
+            set the top of tObj to round(tValue)
+            break
+         case "bottom"
+            set the bottom of tObj to round(tValue)
+            break
+         case "hcenter"
+            set the left of tObj to round(tValue - the width of tObj / 2)
+            break
+         case "vcenter"
+            set the top of tObj to round(tValue - the height of tObj / 2)
+            break
+      end switch
+   end repeat
+end paletteDistribute
+
+-- Snap the objects to an edge of the window, or centre them in it.
+-- A card can be larger than the window that shows it, so this measures
+-- the window: the stack's own width and height, not the card's.
+on paletteAlignToCard pObjs, pEdge
+   local tObj, tStack, tOffset
+   repeat for each line tObj in pObjs
+      put offset(" of stack ", tObj) into tOffset
+      put char (tOffset + 4) to -1 of tObj into tStack
+      switch pEdge
+         case "left"
+            set the left of tObj to 0
+            break
+         case "top"
+            set the top of tObj to 0
+            break
+         case "right"
+            set the right of tObj to the width of tStack
+            break
+         case "bottom"
+            set the bottom of tObj to the height of tStack
+            break
+         case "hcenter"
+            set the left of tObj to round((the width of tStack - the width of tObj) / 2)
+            break
+         case "vcenter"
+            set the top of tObj to round((the height of tStack - the height of tObj) / 2)
+            break
+      end switch
+   end repeat
+end paletteAlignToCard
+
+-- give every object the size of the first one selected
+on paletteMatchSize pObjs, pWhat
+   local tMaster, tObj, tWidth, tHeight, tRect, i
+   if the number of lines of pObjs < 2 then exit paletteMatchSize
+   put line 1 of pObjs into tMaster
+   put the width of tMaster into tWidth
+   put the height of tMaster into tHeight
+   repeat with i = 2 to the number of lines of pObjs
+      put line i of pObjs into tObj
+      put the rect of tObj into tRect
+      if pWhat is "width" or pWhat is "size" then put item 1 of tRect + tWidth into item 3 of tRect
+      if pWhat is "height" or pWhat is "size" then put item 2 of tRect + tHeight into item 4 of tRect
+      set the rect of tObj to tRect
+   end repeat
+end paletteMatchSize
+
+-- move the objects in the layer order, with the engine only, so this works
+-- in a standalone and on the web. Objects are moved in the order that keeps
+-- their relative stacking: lowest first going up, highest first going down.
+on paletteRelayer pObjs, pWhat
+   local tList, tLine, tObj, tLayer, tError
+   repeat for each line tObj in pObjs
+      put the layer of tObj & tab & tObj & return after tList
+   end repeat
+   if tList is empty then exit paletteRelayer
+   delete the last char of tList
+   set the itemDelimiter to tab
+   if pWhat is "front" or pWhat is "forward" then
+      sort lines of tList ascending numeric by item 1 of each
+   else
+      sort lines of tList descending numeric by item 1 of each
+   end if
+   repeat for each line tLine in tList
+      put item 2 of tLine into tObj
+      try
+         switch pWhat
+            case "front"
+               relayer tObj to front of the owner of tObj
+               break
+            case "back"
+               relayer tObj to back of the owner of tObj
+               break
+            case "forward"
+               set the layer of tObj to the layer of tObj + 1
+               break
+            case "backward"
+               put the layer of tObj into tLayer
+               if tLayer > 1 then set the layer of tObj to tLayer - 1
+               break
+         end switch
+      catch tError
+         put tError into tObj
+      end try
+   end repeat
+end paletteRelayer
+
+
+-- the Gap box: a number, or empty to spread the objects evenly
+function paletteGap
+   local tText, tCard
+   put the long id of card 1 of stack "Align & Distribute Objects" into tCard
+   put word 1 to -1 of the text of field "Fld Gap" of tCard into tText
+   if tText is empty then return empty
+   if tText is not a number then return empty
+   return tText
+end paletteGap
+
+-- Lay the objects out one after another, in the order they already sit in.
+-- The first one does not move; each next one is placed a gap away from the
+-- one before. An empty gap spreads them evenly between the first and the
+-- last, so the space between them is equal whatever their sizes.
+on paletteSpace pObjs, pDir, pGap
+   local tList, tLine, tObj, tCount, tGap, tSum, tMin, tMax, tPos
+   put the number of lines of pObjs into tCount
+   if tCount < 2 then exit paletteSpace
+   repeat for each line tObj in pObjs
+      if pDir is "h" then
+         put the left of tObj & tab & tObj & return after tList
+      else
+         put the top of tObj & tab & tObj & return after tList
+      end if
+   end repeat
+   delete the last char of tList
+   set the itemDelimiter to tab
+   sort lines of tList ascending numeric by item 1 of each
+   -- how much room the objects themselves take up
+   put 0 into tSum
+   repeat for each line tLine in tList
+      put item 2 of tLine into tObj
+      if pDir is "h" then
+         add the width of tObj to tSum
+      else
+         add the height of tObj to tSum
+      end if
+   end repeat
+   put item 2 of line 1 of tList into tObj
+   if pDir is "h" then
+      put the left of tObj into tMin
+   else
+      put the top of tObj into tMin
+   end if
+   put item 2 of line tCount of tList into tObj
+   if pDir is "h" then
+      put the right of tObj into tMax
+   else
+      put the bottom of tObj into tMax
+   end if
+   if pGap is empty then
+      put (tMax - tMin - tSum) / (tCount - 1) into tGap
+   else
+      put pGap into tGap
+   end if
+   put tMin into tPos
+   repeat for each line tLine in tList
+      put item 2 of tLine into tObj
+      if pDir is "h" then
+         set the left of tObj to round(tPos)
+         put tPos + the width of tObj + tGap into tPos
+      else
+         set the top of tObj to round(tPos)
+         put tPos + the height of tObj + tGap into tPos
+      end if
+   end repeat
+end paletteSpace
+
+
+-- Return or Enter in the Gap box repeats the last spacing with the new
+-- value. With nothing spaced yet this spaces left to right, the commoner
+-- case. Nothing selected: a beep, as the buttons give.
+command paletteApplyGap
+   local tDir
+   put the cLastSpace of me into tDir
+   if tDir is not "v" then put "h" into tDir
+   paletteDo ("space-" & tDir)
+end paletteApplyGap
+
+</script>
+    <xt-graphic id="1029" xt-part="svgIcon" name="Distribute-Bottom" fillrule="nonzero" hilite="false" hilitecolor="#FFFFFF" iconpresetname="" linesize="0" rect="235,92,265,121" svgpath="M85.43,262.19C85.43,262.19,85.43,262.19,85.43,262.19l-3.19,0.01v-8.2c0-0.83-0.67-1.5-1.5-1.5H59.93&#10;c-0.83,0-1.5,0.67-1.5,1.5v8.25l-3.19,0.01c-0.83,0-1.5,0.67-1.5,1.5c0,0.83,0.67,1.5,1.5,1.5c0,0,0,0,0,0l30.18-0.06&#10;c0.83,0,1.5-0.67,1.5-1.5C86.93,262.86,86.26,262.19,85.43,262.19z M61.43,255.49h17.81v6.25H61.43V255.49z&#10;M55.28,249.98C55.28,249.98,55.29,249.98,55.28,249.98l30.19-0.06c0.83,0,1.5-0.67,1.5-1.5c0-0.83-0.67-1.5-1.5-1.5&#10;c0,0,0,0,0,0l-6.5,0.01v-7.32c0-0.83-0.67-1.5-1.5-1.5H63.28c-0.83,0-1.5,0.67-1.5,1.5v7.35l-6.5,0.01c-0.83,0-1.5,0.67-1.5,1.5&#10;C53.78,249.31,54.46,249.98,55.28,249.98z" tooltip="Distribute bottom edges" widgetkind="com.livecode.widget.svgpath" xtangleasset="0">
+    </xt-graphic>
+    <xt-graphic id="1028" xt-part="svgIcon" name="Distribute-VCenters" fillrule="nonzero" hilite="false" hilitecolor="#FFFFFF" iconpresetname="" linesize="0" rect="191,92,221,120" svgpath="M127.24,256.98C127.24,256.98,127.24,256.98,127.24,256.98l-3.38,0.01v-3.16c0-0.83-0.67-1.5-1.5-1.5h-20.81&#10;c-0.83,0-1.5,0.67-1.5,1.5v3.21l-3.27,0.01c-0.83,0-1.5,0.67-1.5,1.5c0,0.83,0.67,1.5,1.5,1.5c0,0,0,0,0,0l3.26-0.01v3.05&#10;c0,0.83,0.67,1.5,1.5,1.5h20.81c0.83,0,1.5-0.67,1.5-1.5v-3.09l3.38-0.01c0.83,0,1.5-0.67,1.5-1.5&#10;C128.74,257.65,128.07,256.98,127.24,256.98z M103.06,261.58v-6.25h17.81v6.25H103.06z&#10;M96.8,245.68C96.8,245.68,96.8,245.68,96.8,245.68l6.63-0.01v2.86c0,0.83,0.67,1.5,1.5,1.5h14.18c0.83,0,1.5-0.67,1.5-1.5&#10;v-2.89l6.64-0.01c0.83,0,1.5-0.67,1.5-1.5c0-0.83-0.67-1.5-1.5-1.5c0,0,0,0,0,0l-6.63,0.01v-2.86c0-0.83-0.67-1.5-1.5-1.5h-14.18&#10;c-0.83,0-1.5,0.67-1.5,1.5v2.89l-6.64,0.01c-0.83,0-1.5,0.67-1.5,1.5C95.3,245.01,95.97,245.68,96.8,245.68" tooltip="Distribute vertical centers" widgetkind="com.livecode.widget.svgpath" xtangleasset="0">
+    </xt-graphic>
+    <xt-graphic id="1027" xt-part="svgIcon" name="Distribute-Top" fillrule="nonzero" hilite="false" hilitecolor="#FFFFFF" iconpresetname="" linesize="0" rect="147,92,177,121" svgpath="M46.49,252.82l-4.31-0.01c-0.12-0.03-0.25-0.06-0.38-0.06H21c-0.05,0-0.1,0.01-0.14,0.01l-4.54-0.01c0,0,0,0,0,0&#10;c-0.83,0-1.5,0.67-1.5,1.5c0,0.83,0.67,1.5,1.5,1.5l3.19,0.01v7.74c0,0.83,0.67,1.5,1.5,1.5H41.8c0.83,0,1.5-0.67,1.5-1.5v-7.7&#10;l3.19,0.01c0,0,0,0,0,0c0.83,0,1.5-0.67,1.5-1.5C47.99,253.5,47.32,252.82,46.49,252.82z M40.3,262.01H22.5v-6.24l17.81,0.03&#10;V262.01z M16.34,241.23l6.5,0.01v7.35c0,0.83,0.67,1.5,1.5,1.5h14.18c0.83,0,1.5-0.67,1.5-1.5v-7.32l6.5,0.01c0,0,0,0,0,0&#10;c0.83,0,1.5-0.67,1.5-1.5c0-0.83-0.67-1.5-1.5-1.5l-30.18-0.06c-0.8,0.01-1.5,0.67-1.5,1.5&#10;C14.84,240.56,15.51,241.23,16.34,241.23z" tooltip="Distribute top edges" widgetkind="com.livecode.widget.svgpath" xtangleasset="0">
+    </xt-graphic>
+    <xt-graphic id="1026" xt-part="svgIcon" name="Align to window right" fillrule="nonzero" hilite="false" hilitecolor="#FFFFFF" iconpresetname="" linesize="0" rect="61,279,87,305" svgpath="M383.69,327.53h-30c-0.83,0-1.5,0.67-1.5,1.5v30c0,0.83,0.67,1.5,1.5,1.5h30c0.83,0,1.5-0.67,1.5-1.5v-30&#10;C385.19,328.2,384.52,327.53,383.69,327.53z M355.19,357.53v-27h27v11.67l-5.75-4.67v13l5.75-4.67v11.67H355.19z" tooltip="Align to window right" widgetkind="com.livecode.widget.svgpath" xtangleasset="0">
+    </xt-graphic>
+    <xt-graphic id="1025" xt-part="svgIcon" name="Align to window left" fillrule="nonzero" hilite="false" hilitecolor="#FFFFFF" iconpresetname="" linesize="0" rect="17,279,43,305" svgpath="M335.7,326.45h-30c-0.83,0-1.5,0.67-1.5,1.5v30c0,0.83,0.67,1.5,1.5,1.5h30c0.83,0,1.5-0.67,1.5-1.5v-30&#10;C337.2,327.12,336.53,326.45,335.7,326.45z M334.2,356.45h-27v-11.67l5.75,4.67v-13l-5.75,4.67v-11.67h27V356.45z" tooltip="Align to window left" widgetkind="com.livecode.widget.svgpath" xtangleasset="0">
+    </xt-graphic>
+    <xt-graphic id="1024" xt-part="svgIcon" name="Align to window top" fillrule="nonzero" hilite="false" hilitecolor="#FFFFFF" iconpresetname="" linesize="0" rect="105,279,131,305" svgpath="M240.86,326.99h-30c-0.83,0-1.5,0.67-1.5,1.5v30c0,0.83,0.67,1.5,1.5,1.5h30c0.83,0,1.5-0.67,1.5-1.5v-30&#10;C242.36,327.66,241.69,326.99,240.86,326.99z M239.36,356.99h-27v-27h11.67l-4.67,5.75h13l-4.67-5.75h11.67V356.99z" tooltip="Align to window top" widgetkind="com.livecode.widget.svgpath" xtangleasset="0">
+    </xt-graphic>
+    <xt-graphic id="1023" xt-part="svgIcon" name="Align-Bottom" fillrule="nonzero" hilite="false" hilitecolor="#FFFFFF" iconpresetname="" linesize="0" rect="235,29,265,59" svgpath="&#10;M375.43,129.76C375.43,129.76,375.43,129.76,375.43,129.76l-30.19,0.06c-0.83,0-1.5,0.67-1.5,1.5c0,0.83,0.67,1.5,1.5,1.5&#10;c0,0,0,0,0,0l30.18-0.06c0.83,0,1.5-0.67,1.5-1.5C376.93,130.43,376.26,129.76,375.43,129.76z&#10;M363.02,127.93h8.76c0.83,0,1.5-0.67,1.5-1.5v-14.18c0-0.83-0.67-1.5-1.5-1.5h-8.76c-0.83,0-1.5,0.67-1.5,1.5v14.18&#10;C361.52,127.26,362.19,127.93,363.02,127.93z&#10;M348.47,127.93h9.25c0.83,0,1.5-0.67,1.5-1.5v-20.81c0-0.83-0.67-1.5-1.5-1.5h-9.25c-0.83,0-1.5,0.67-1.5,1.5v20.81&#10;C346.97,127.26,347.64,127.93,348.47,127.93z M349.97,107.13h6.25v17.81h-6.25V107.13z" tooltip="Align bottom edges" widgetkind="com.livecode.widget.svgpath" xtangleasset="0">
+    </xt-graphic>
+    <xt-graphic id="1022" xt-part="svgIcon" name="Align-Tops" fillrule="nonzero" hilite="false" hilitecolor="#FFFFFF" iconpresetname="" linesize="0" rect="147,29,177,59" svgpath="M242.07,105.6C242.07,105.6,242.07,105.6,242.07,105.6l-30.19-0.06c-0.83,0-1.5-0.67-1.5-1.5c0-0.83,0.67-1.5,1.5-1.5&#10;c0,0,0,0,0,0l30.18,0.06c0.83,0,1.5,0.67,1.5,1.5C243.57,104.93,242.9,105.6,242.07,105.6z&#10;M238.41,107.43h-8.76c-0.83,0-1.5,0.67-1.5,1.5v14.18c0,0.83,0.67,1.5,1.5,1.5h8.76c0.83,0,1.5-0.67,1.5-1.5v-14.18 C239.91,108.1,239.24,107.43,238.41,107.43z&#10;M224.36,131.24h-9.25c-0.83,0-1.5-0.67-1.5-1.5v-20.81c0-0.83,0.67-1.5,1.5-1.5h9.25c0.83,0,1.5,0.67,1.5,1.5v20.81&#10;C225.86,130.56,225.19,131.24,224.36,131.24z M216.6,128.24h6.25v-17.81h-6.25V128.24z" tooltip="Align top edges" widgetkind="com.livecode.widget.svgpath" xtangleasset="0">
+    </xt-graphic>
+    <xt-graphic id="1021" xt-part="svgIcon" name="Align-Middle" fillrule="nonzero" hilite="false" hilitecolor="#FFFFFF" hitlite="false" iconpresetname="" linesize="0" rect="191,29,221,59" svgpath="M309.13,115.34C309.13,115.34,309.12,115.34,309.13,115.34l-2.36,0v-5.54c0-0.83-0.67-1.5-1.5-1.5h-8.76&#10;c-0.83,0-1.5,0.67-1.5,1.5v5.56l-2.3,0v-8.93c0-0.83-0.67-1.5-1.5-1.5h-9.25c-0.83,0-1.5,0.67-1.5,1.5v8.96l-1.78,0&#10;c-0.83,0-1.5,0.67-1.5,1.5c0,0.83,0.67,1.5,1.5,1.5c0,0,0,0,0,0l1.78,0v8.85c0,0.83,0.67,1.5,1.5,1.5h9.25&#10;c0.83,0,1.5-0.67,1.5-1.5v-8.87l2.3,0v5.62c0,0.83,0.67,1.5,1.5,1.5h8.76c0.83,0,1.5-0.67,1.5-1.5v-5.64l2.36,0&#10;c0.83,0,1.5-0.67,1.5-1.5C310.62,116.01,309.95,115.34,309.13,115.34z M283.46,125.74v-17.81h6.25v17.81H283.46z" tooltip="Align vertical centers" widgetkind="com.livecode.widget.svgpath" xtangleasset="0">
+    </xt-graphic>
+    <xt-graphic id="1020" xt-part="svgIcon" name="Align-Left" fillrule="nonzero" hilite="false" hilitecolor="#FFFFFF" hitlite="false" iconpresetname="" linesize="0" rect="15,29,45,59" svgpath="M19.5,117.68C19.5,117.68,19.5,117.68,19.5,117.68c-0.83,0-1.5,0.67-1.5,1.5l-0.06,30.18c0,0.83,0.67,1.5,1.5,1.5&#10;c0,0,0,0,0,0c0.83,0,1.5-0.67,1.5-1.5L21,119.18C21,118.36,20.33,117.68,19.5,117.68z&#10;M24.33,133.1h14.18c0.83,0,1.5-0.67,1.5-1.5v-8.76c0-0.83-0.67-1.5-1.5-1.5H24.33c-0.83,0-1.5,0.67-1.5,1.5v8.76&#10;C22.83,132.43,23.5,133.1,24.33,133.1z M45.13,135.4H24.33c-0.83,0-1.5,0.67-1.5,1.5v9.25c0,0.83,0.67,1.5,1.5,1.5h20.81c0.83,0,1.5-0.67,1.5-1.5v-9.25&#10;C46.63,136.07,45.96,135.4,45.13,135.4z M43.63,144.65H25.83v-6.25h17.81V144.65z&#10;" tooltip="Align left edges" widgetkind="com.livecode.widget.svgpath" xtangleasset="0">
+    </xt-graphic>
+    <xt-graphic id="1019" xt-part="svgIcon" name="Align-Right" fillrule="nonzero" hilite="false" hilitecolor="#FFFFFF" iconpresetname="" linesize="0" rect="103,29,133,59" svgpath="M124.57,119.18c0-0.83-0.67-1.5-1.5-1.5c0,0,0,0,0,0c-0.83,0-1.5,0.67-1.5,1.5l0.06,30.18c0,0.83,0.67,1.5,1.5,1.5&#10;c0,0,0,0,0,0c0.83,0,1.5-0.67,1.5-1.5L124.57,119.18z&#10;M118.24,121.34h-14.18c-0.83,0-1.5,0.67-1.5,1.5v8.76c0,0.83,0.67,1.5,1.5,1.5h14.18c0.83,0,1.5-0.67,1.5-1.5v-8.76 C119.74,122.01,119.07,121.34,118.24,121.34z&#10;M118.24,135.4H97.43c-0.83,0-1.5,0.67-1.5,1.5v9.25c0,0.83,0.67,1.5,1.5,1.5h20.81c0.83,0,1.5-0.67,1.5-1.5v-9.25&#10;C119.74,136.07,119.07,135.4,118.24,135.4z M116.74,144.65H98.93v-6.25h17.81V144.65z" tooltip="Align right edges" widgetkind="com.livecode.widget.svgpath" xtangleasset="0">
+    </xt-graphic>
+    <xt-graphic id="1017" xt-part="svgIcon" name="Align to window bottom" fillrule="nonzero" hilite="false" hilitecolor="#FFFFFF" iconpresetname="" linesize="0" rect="149,279,175,305" svgpath="M286.51,325.01h-30c-0.83,0-1.5,0.67-1.5,1.5v30c0,0.83,0.67,1.5,1.5,1.5h30c0.83,0,1.5-0.67,1.5-1.5v-30&#10;C288.01,325.68,287.34,325.01,286.51,325.01z M285.01,355.01h-11.67l4.67-5.75h-13l4.67,5.75h-11.67v-27h27V355.01z" tooltip="Align to window bottom" widgetkind="com.livecode.widget.svgpath" xtangleasset="0">
+    </xt-graphic>
+    <xt-graphic id="1016" xt-part="svgIcon" name="Equalize_Widths" fillrule="nonzero" hilite="false" hilitecolor="#FFFFFF" iconpresetname="" linesize="0" rect="59,220,89,239" svgpath="M17.49,11.12C17.49,11.12,17.49,11.12,17.49,11.12c-0.83,0-1.5,0.67-1.5,1.5L15.93,42.8c0,0.83,0.67,1.5,1.5,1.5 c0,0,0,0,0,0c0.83,0,1.5-0.67,1.5-1.5l0.06-30.18C18.99,11.8,18.32,11.12,17.49,11.12z M48.25,11.12C48.24,11.12,48.24,11.12,48.25,11.12c-0.83,0-1.5,0.67-1.5,1.5L46.69,42.8c0,0.83,0.67,1.5,1.5,1.5&#10;&#9;&#9;&#9;c0,0,0,0,0,0c0.83,0,1.5-0.67,1.5-1.5l0.06-30.18C49.74,11.8,49.07,11.12,48.25,11.12z M42.62,12.5H22.74c-1.17,0-2.12,0.95-2.12,2.12v12.42c0,1.17,0.95,2.12,2.12,2.12h19.88c1.17,0,2.12-0.95,2.12-2.12V14.61&#10;&#9;&#9;&#9;C44.74,13.45,43.79,12.5,42.62,12.5z M43.12,30.83H22.32c-0.83,0-1.5,0.67-1.5,1.5v9.25c0,0.83,0.67,1.5,1.5,1.5h20.81c0.83,0,1.5-0.67,1.5-1.5v-9.25&#10;&#9;&#9;&#9;C44.62,31.5,43.95,30.83,43.12,30.83z M41.62,40.08H23.82v-6.25h17.81V40.08z" tooltip="Match width of the first selected" widgetkind="com.livecode.widget.svgpath" xtangleasset="0">
+    </xt-graphic>
+    <xt-graphic id="1015" xt-part="svgIcon" name="Equalize_Height" fillrule="nonzero" hilite="false" hilitecolor="#FFFFFF" iconpresetname="" linesize="0" rect="103,217,133,243" svgpath="M66.56,13.81l30.18,0.06c0,0,0,0,0,0c0.83,0,1.5-0.67,1.5-1.5c0-0.83-0.67-1.5-1.5-1.5l-30.18-0.06c0,0,0,0,0,0 c-0.83,0-1.5,0.67-1.5,1.5C65.06,13.13,65.73,13.81,66.56,13.81z M96.75,41.62l-30.18-0.06c-0.86-0.01-1.5,0.67-1.5,1.5c0,0.83,0.67,1.5,1.5,1.5l30.18,0.06c0,0,0,0,0,0&#10;c0.83,0,1.5-0.67,1.5-1.5C98.24,42.29,97.57,41.62,96.75,41.62z M94.75,15.5H82.34c-1.17,0-2.12,0.95-2.12,2.12V37.5c0,1.17,0.95,2.12,2.12,2.12h12.42c1.17,0,2.12-0.95,2.12-2.12V17.61&#10;C96.87,16.45,95.92,15.5,94.75,15.5z M67.79,15.7c-0.83,0-1.5,0.67-1.5,1.5V38c0,0.83,0.67,1.5,1.5,1.5h9.25c0.83,0,1.5-0.67,1.5-1.5V17.2 c0-0.83-0.67-1.5-1.5-1.5H67.79z M75.54,36.5h-6.25V18.7h6.25V36.5z" tooltip="Match height of the first selected" widgetkind="com.livecode.widget.svgpath" xtangleasset="0">
+    </xt-graphic>
+    <xt-graphic id="1014" xt-part="svgIcon" name="Equalize_Rects" fillrule="nonzero" hilite="false" hilitecolor="#FFFFFF" iconpresetname="" linesize="0" rect="15,218,45,242" svgpath="M150.92,10.76l-28-0.06c0,0,0,0,0,0c-0.8,0-1.44,0.65-1.44,1.44c0,0.8,0.64,1.45,1.44,1.45l28,0.06c0,0,0,0,0,0&#10;&#9;&#9;&#9;c0.8,0,1.44-0.65,1.44-1.44C152.36,11.41,151.71,10.76,150.92,10.76z M150.92,41.52l-28-0.06c0,0,0,0,0,0c-0.8,0-1.44,0.65-1.44,1.44c0,0.8,0.64,1.45,1.44,1.45l28,0.06c0,0,0,0,0,0&#10;&#9;&#9;&#9;c0.8,0,1.44-0.65,1.44-1.44C152.36,42.17,151.71,41.52,150.92,41.52z M156.49,12.11C156.49,12.11,156.49,12.11,156.49,12.11c-0.8,0-1.45,0.65-1.45,1.44l-0.06,28c0,0.8,0.64,1.45,1.44,1.45&#10;&#9;&#9;&#9;c0,0,0,0,0,0c0.8,0,1.44-0.65,1.44-1.44l0.06-28C157.93,12.76,157.29,12.11,156.49,12.11z M117.84,12.11C117.83,12.11,117.83,12.11,117.84,12.11c-0.8,0-1.45,0.65-1.45,1.44l-0.06,28c0,0.8,0.64,1.45,1.44,1.45&#10;&#9;&#9;&#9;c0,0,0,0,0,0c0.8,0,1.44-0.65,1.44-1.44l0.06-28C119.28,12.76,118.63,12.11,117.84,12.11z M149.19,39.12c0.98,0,1.78-0.8,1.78-1.78V17.46c0-0.98-0.8-1.78-1.78-1.78h-8.76c-0.98,0-1.78,0.8-1.78,1.78v19.88&#10;&#9;&#9;&#9;c0,0.98,0.8,1.78,1.78,1.78H149.19z M124.69,39.12h8.76c0.98,0,1.78-0.8,1.78-1.78V17.46c0-0.98-0.8-1.78-1.78-1.78h-8.76c-0.98,0-1.78,0.8-1.78,1.78v19.88&#10;&#9;&#9;&#9;C122.91,38.32,123.71,39.12,124.69,39.12z M126.46,19.23h5.2v16.33h-5.2V19.23z" threed="false" tooltip="Match width and height of the first selected" widgetkind="com.livecode.widget.svgpath" xtangleasset="0">
+    </xt-graphic>
+    <xt-graphic id="1013" xt-part="svgIcon" name="Send_Backwards" centered="" fillrule="nonzero" hilite="false" hilitecolor="#FFFFFF" iconpresetname="" linesize="0" rect="252,216,280,244" svgpath="M8,18 L58,18 L58,26 L8,26 Z M8,42 L64,42 L64,58 L8,58 Z M8,74 L58,74 L58,82 L8,82 Z M80,78 L68,60 L76,60 L76,28 L84,28 L84,60 L92,60 Z" tooltip="Send backward" widgetkind="com.livecode.widget.svgpath" xtangleasset="0">
+    </xt-graphic>
+    <xt-graphic id="1012" xt-part="svgIcon" name="Send_to_Back" centered="" fillrule="nonzero" hilite="false" hilitecolor="#FFFFFF" iconpresetname="" linesize="0" rect="296,216,324,244" svgpath="M8,18 L58,18 L58,26 L8,26 Z M8,46 L58,46 L58,54 L8,54 Z M8,72 L64,72 L64,88 L8,88 Z M66,92 L94,92 L94,98 L66,98 Z M80,66 L68,50 L76,50 L76,26 L84,26 L84,50 L92,50 Z" tooltip="Send to back" widgetkind="com.livecode.widget.svgpath" xtangleasset="0">
+    </xt-graphic>
+    <xt-graphic id="1011" xt-part="svgIcon" name="Bring_to_Front" centered="" fillrule="nonzero" hilite="false" hilitecolor="#FFFFFF" hitlite="false" iconpresetname="" linesize="0" rect="164,216,192,244" svgpath="M8,12 L64,12 L64,28 L8,28 Z M8,46 L58,46 L58,54 L8,54 Z M8,74 L58,74 L58,82 L8,82 Z M66,16 L94,16 L94,22 L66,22 Z M80,30 L92,46 L84,46 L84,70 L76,70 L76,46 L68,46 Z" tooltip="Bring to front" widgetkind="com.livecode.widget.svgpath" xtangleasset="0">
+    </xt-graphic>
+    <xt-graphic id="1010" xt-part="svgIcon" name="Bring_Forward" fillrule="nonzero" hilite="false" hilitecolor="#FFFFFF" hitlite="false" iconpresetname="" linesize="0" rect="208,216,236,244" svgpath="M8,18 L58,18 L58,26 L8,26 Z M8,42 L64,42 L64,58 L8,58 Z M8,74 L58,74 L58,82 L8,82 Z M80,22 L92,40 L84,40 L84,72 L76,72 L76,40 L68,40 Z" tooltip="Bring forward" widgetkind="com.livecode.widget.svgpath" xtangleasset="0">
+    </xt-graphic>
+    <xt-graphic id="7577" xt-part="svgIcon" name="Distribute-Left" fillrule="nonzero" hilite="false" iconpresetname="" linesize="0" maintainaspectratio="true" rect="15,91,45,121" svgpath="M 252.82,46.49 l -0.01,-4.31 c -0.03,-0.12 -0.06,-0.25 -0.06,-0.38 V 21 c 0,-0.05 0.01,-0.1 0.01,-0.14 l -0.01,-4.54 c 0,0 0,0 0,0 c 0,-0.83 0.67,-1.5 1.5,-1.5 c 0.83,0 1.5,0.67 1.5,1.5 l 0.01,3.19 h 7.74 c 0.83,0 1.5,0.67 1.5,1.5 V 41.8 c 0,0.83 -0.67,1.5 -1.5,1.5 h -7.7 l 0.01,3.19 c 0,0 0,0 0,0 c 0,0.83 -0.67,1.5 -1.5,1.5 C 253.5,47.99 252.82,47.32 252.82,46.49 z M 262.01,40.3 V 22.5 h -6.24 l 0.03,17.81 H 262.01 z M 241.23,16.34 l 0.01,6.5 h 7.35 c 0.83,0 1.5,0.67 1.5,1.5 v 14.18 c 0,0.83 -0.67,1.5 -1.5,1.5 h -7.32 l 0.01,6.5 c 0,0 0,0 0,0 c 0,0.83 -0.67,1.5 -1.5,1.5 c -0.83,0 -1.5,-0.67 -1.5,-1.5 l -0.06,-30.18 c 0.01,-0.8 0.67,-1.5 1.5,-1.5 C 240.56,14.84 241.23,15.51 241.23,16.34 z " tooltip="Distribute left edges" widgetkind="com.livecode.widget.svgpath" xtangleasset="0">
+    </xt-graphic>
+    <xt-graphic id="7578" xt-part="svgIcon" name="Distribute-HCenters" fillrule="nonzero" hilite="false" iconpresetname="" linesize="0" maintainaspectratio="true" rect="59,91,89,121" svgpath="M 256.98,127.24 C 256.98,127.24 256.98,127.24 256.98,127.24 l 0.01,-3.38 h -3.16 c -0.83,0 -1.5,-0.67 -1.5,-1.5 v -20.81 c 0,-0.83 0.67,-1.5 1.5,-1.5 h 3.21 l 0.01,-3.27 c 0,-0.83 0.67,-1.5 1.5,-1.5 c 0.83,0 1.5,0.67 1.5,1.5 c 0,0 0,0 0,0 l -0.01,3.26 h 3.05 c 0.83,0 1.5,0.67 1.5,1.5 v 20.81 c 0,0.83 -0.67,1.5 -1.5,1.5 h -3.09 l -0.01,3.38 c 0,0.83 -0.67,1.5 -1.5,1.5 C 257.65,128.74 256.98,128.07 256.98,127.24 z M 261.58,103.06 h -6.25 v 17.81 h 6.25 V 103.06 z M 245.68,96.8 C 245.68,96.8 245.68,96.8 245.68,96.8 l -0.01,6.63 h 2.86 c 0.83,0 1.5,0.67 1.5,1.5 v 14.18 c 0,0.83 -0.67,1.5 -1.5,1.5 h -2.89 l -0.01,6.64 c 0,0.83 -0.67,1.5 -1.5,1.5 c -0.83,0 -1.5,-0.67 -1.5,-1.5 c 0,0 0,0 0,0 l 0.01,-6.63 h -2.86 c -0.83,0 -1.5,-0.67 -1.5,-1.5 v -14.18 c 0,-0.83 0.67,-1.5 1.5,-1.5 h 2.89 l 0.01,-6.64 c 0,-0.83 0.67,-1.5 1.5,-1.5 C 245.01,95.3 245.68,95.97 245.68,96.8 " tooltip="Distribute horizontal centers" widgetkind="com.livecode.widget.svgpath" xtangleasset="0">
+    </xt-graphic>
+    <xt-graphic id="7579" xt-part="svgIcon" name="Distribute-Right" fillrule="nonzero" hilite="false" iconpresetname="" linesize="0" maintainaspectratio="true" rect="103,91,133,121" svgpath="M 262.19,85.43 C 262.19,85.43 262.19,85.43 262.19,85.43 l 0.01,-3.19 h -8.2 c -0.83,0 -1.5,-0.67 -1.5,-1.5 V 59.93 c 0,-0.83 0.67,-1.5 1.5,-1.5 h 8.25 l 0.01,-3.19 c 0,-0.83 0.67,-1.5 1.5,-1.5 c 0.83,0 1.5,0.67 1.5,1.5 c 0,0 0,0 0,0 l -0.06,30.18 c 0,0.83 -0.67,1.5 -1.5,1.5 C 262.86,86.93 262.19,86.26 262.19,85.43 z M 255.49,61.43 v 17.81 h 6.25 V 61.43 H 255.49 z M 249.98,55.28 C 249.98,55.28 249.98,55.29 249.98,55.28 l -0.06,30.19 c 0,0.83 -0.67,1.5 -1.5,1.5 c -0.83,0 -1.5,-0.67 -1.5,-1.5 c 0,0 0,0 0,0 l 0.01,-6.5 h -7.32 c -0.83,0 -1.5,-0.67 -1.5,-1.5 V 63.28 c 0,-0.83 0.67,-1.5 1.5,-1.5 h 7.35 l 0.01,-6.5 c 0,-0.83 0.67,-1.5 1.5,-1.5 C 249.31,53.78 249.98,54.46 249.98,55.28 z " tooltip="Distribute right edges" widgetkind="com.livecode.widget.svgpath" xtangleasset="0">
+    </xt-graphic>
+    <xt-graphic id="1018" xt-part="svgIcon" name="Align-Center" fillrule="nonzero" hilite="false" hilitecolor="#FFFFFF" hitlite="false" iconpresetname="" linesize="0" rect="59,29,89,59" svgpath="M80.78,136.5h-8.93l0-2.3h5.56c0.83,0,1.5-0.67,1.5-1.5v-8.76c0-0.83-0.67-1.5-1.5-1.5h-5.54l0-2.36&#10;c0-0.83-0.67-1.5-1.5-1.5c0,0,0,0,0,0c-0.83,0-1.5,0.67-1.5,1.5l0,2.36h-5.64c-0.83,0-1.5,0.67-1.5,1.5v8.76&#10;c0,0.83,0.67,1.5,1.5,1.5h5.62l0,2.3h-8.87c-0.83,0-1.5,0.67-1.5,1.5v9.25c0,0.83,0.67,1.5,1.5,1.5h8.85l0,1.78&#10;c0,0.83,0.67,1.5,1.5,1.5c0,0,0,0,0,0c0.83,0,1.5-0.67,1.5-1.5l0-1.78h8.96c0.83,0,1.5-0.67,1.5-1.5V138&#10;C82.28,137.18,81.61,136.5,80.78,136.5z M79.28,145.76H61.47v-6.25h17.81V145.76z" tooltip="Align horizontal centers" widgetkind="com.livecode.widget.svgpath" xtangleasset="0">
+    </xt-graphic>
+    <xt-field id="7580" name="Label Align" opaque="false" rect="12,8,200,24" showborder="false" xt-style="transparent" textfont="(Text)" textsize="11" textstyle="bold">
+      <p>Align</p>
+    </xt-field>
+    <xt-field id="7581" name="Label Distribute" opaque="false" rect="12,70,200,86" showborder="false" xt-style="transparent" textfont="(Text)" textsize="11" textstyle="bold">
+      <p>Distribute</p>
+    </xt-field>
+    <xt-field id="7582" name="Label Match" opaque="false" rect="12,194,150,210" showborder="false" xt-style="transparent" textfont="(Text)" textsize="11" textstyle="bold">
+      <p>Match size</p>
+    </xt-field>
+    <xt-field id="7583" name="Label Arrange" opaque="false" rect="160,194,340,210" showborder="false" xt-style="transparent" textfont="(Text)" textsize="11" textstyle="bold">
+      <p>Arrange</p>
+    </xt-field>
+    <xt-field id="7584" name="Label Card" opaque="false" rect="12,256,200,272" showborder="false" xt-style="transparent" textfont="(Text)" textsize="11" textstyle="bold">
+      <p>Window</p>
+    </xt-field>
+    <xt-button id="7585" name="Btn Align Left" caction="left" opaque="false" rect="12,26,48,62" showborder="false" showname="false" xt-style="transparent" tooltip="Align left edges">
+    </xt-button>
+    <xt-button id="7586" name="Btn Align HCenter" caction="hcenter" opaque="false" rect="56,26,92,62" showborder="false" showname="false" xt-style="transparent" tooltip="Align horizontal centers">
+    </xt-button>
+    <xt-button id="7587" name="Btn Align Right" caction="right" opaque="false" rect="100,26,136,62" showborder="false" showname="false" xt-style="transparent" tooltip="Align right edges">
+    </xt-button>
+    <xt-button id="7588" name="Btn Align Top" caction="top" opaque="false" rect="144,26,180,62" showborder="false" showname="false" xt-style="transparent" tooltip="Align top edges">
+    </xt-button>
+    <xt-button id="7589" name="Btn Align VCenter" caction="vcenter" opaque="false" rect="188,26,224,62" showborder="false" showname="false" xt-style="transparent" tooltip="Align vertical centers">
+    </xt-button>
+    <xt-button id="7590" name="Btn Align Bottom" caction="bottom" opaque="false" rect="232,26,268,62" showborder="false" showname="false" xt-style="transparent" tooltip="Align bottom edges">
+    </xt-button>
+    <xt-button id="7591" name="Btn Distribute Left" caction="dist-left" opaque="false" rect="12,88,48,124" showborder="false" showname="false" xt-style="transparent" tooltip="Distribute left edges">
+    </xt-button>
+    <xt-button id="7592" name="Btn Distribute HCenter" caction="dist-hcenter" opaque="false" rect="56,88,92,124" showborder="false" showname="false" xt-style="transparent" tooltip="Distribute horizontal centers">
+    </xt-button>
+    <xt-button id="7593" name="Btn Distribute Right" caction="dist-right" opaque="false" rect="100,88,136,124" showborder="false" showname="false" xt-style="transparent" tooltip="Distribute right edges">
+    </xt-button>
+    <xt-button id="7594" name="Btn Distribute Top" caction="dist-top" opaque="false" rect="144,88,180,124" showborder="false" showname="false" xt-style="transparent" tooltip="Distribute top edges">
+    </xt-button>
+    <xt-button id="7595" name="Btn Distribute VCenter" caction="dist-vcenter" opaque="false" rect="188,88,224,124" showborder="false" showname="false" xt-style="transparent" tooltip="Distribute vertical centers">
+    </xt-button>
+    <xt-button id="7596" name="Btn Distribute Bottom" caction="dist-bottom" opaque="false" rect="232,88,268,124" showborder="false" showname="false" xt-style="transparent" tooltip="Distribute bottom edges">
+    </xt-button>
+    <xt-button id="7597" name="Btn Same Size" caction="same-size" opaque="false" rect="12,212,48,248" showborder="false" showname="false" xt-style="transparent" tooltip="Match width and height of the first selected">
+    </xt-button>
+    <xt-button id="7598" name="Btn Same Width" caction="same-width" opaque="false" rect="56,212,92,248" showborder="false" showname="false" xt-style="transparent" tooltip="Match width of the first selected">
+    </xt-button>
+    <xt-button id="7599" name="Btn Same Height" caction="same-height" opaque="false" rect="100,212,136,248" showborder="false" showname="false" xt-style="transparent" tooltip="Match height of the first selected">
+    </xt-button>
+    <xt-button id="7600" name="Btn Bring To Front" caction="front" opaque="false" rect="160,212,196,248" showborder="false" showname="false" xt-style="transparent" tooltip="Bring to front">
+    </xt-button>
+    <xt-button id="7601" name="Btn Bring Forward" caction="forward" opaque="false" rect="204,212,240,248" showborder="false" showname="false" xt-style="transparent" tooltip="Bring forward">
+    </xt-button>
+    <xt-button id="7602" name="Btn Send Backward" caction="backward" opaque="false" rect="248,212,284,248" showborder="false" showname="false" xt-style="transparent" tooltip="Send backward">
+    </xt-button>
+    <xt-button id="7603" name="Btn Send To Back" caction="back" opaque="false" rect="292,212,328,248" showborder="false" showname="false" xt-style="transparent" tooltip="Send to back">
+    </xt-button>
+    <xt-graphic id="7613" xt-part="svgIcon" name="Center in window hcenter" fillrule="nonzero" hilite="false" iconpresetname="" linesize="0" maintainaspectratio="true" rect="193,279,219,305" svgpath="M335.7,326.45h-30c-0.83,0-1.5,0.67-1.5,1.5v30c0,0.83,0.67,1.5,1.5,1.5h30c0.83,0,1.5-0.67,1.5-1.5v-30C337.2,327.12,336.53,326.45,335.7,326.45z M334.2,356.45h-27v-27h27V356.45z M319.45,332.95h3v18h-3V332.95z M310.2,341.95l5.75-4.67v9.33L310.2,341.95z M331.45,341.95l-5.75,4.67v-9.33L331.45,341.95z" tooltip="Centre in the window, left to right" widgetkind="com.livecode.widget.svgpath" xtangleasset="0"></xt-graphic>
+    <xt-graphic id="7614" xt-part="svgIcon" name="Center in window vcenter" fillrule="nonzero" hilite="false" iconpresetname="" linesize="0" maintainaspectratio="true" rect="237,279,263,305" svgpath="M335.7,326.45h-30c-0.83,0-1.5,0.67-1.5,1.5v30c0,0.83,0.67,1.5,1.5,1.5h30c0.83,0,1.5-0.67,1.5-1.5v-30C337.2,327.12,336.53,326.45,335.7,326.45z M334.2,356.45h-27v-27h27V356.45z M311.7,340.45h18v3h-18V340.45z M320.7,331.2l4.67,5.75h-9.33L320.7,331.2z M320.7,352.45l-4.67-5.75h9.33L320.7,352.45z" tooltip="Centre in the window, top to bottom" widgetkind="com.livecode.widget.svgpath" xtangleasset="0"></xt-graphic>
+    <xt-button id="7604" name="Btn Card Left" caction="card-left" opaque="false" rect="12,274,48,310" showborder="false" showname="false" xt-style="transparent" tooltip="Align to window left">
+    </xt-button>
+    <xt-button id="7605" name="Btn Card Right" caction="card-right" opaque="false" rect="56,274,92,310" showborder="false" showname="false" xt-style="transparent" tooltip="Align to window right">
+    </xt-button>
+    <xt-button id="7606" name="Btn Card Top" caction="card-top" opaque="false" rect="100,274,136,310" showborder="false" showname="false" xt-style="transparent" tooltip="Align to window top">
+    </xt-button>
+    <xt-button id="7607" name="Btn Card Bottom" caction="card-bottom" opaque="false" rect="144,274,180,310" showborder="false" showname="false" xt-style="transparent" tooltip="Align to window bottom">
+    </xt-button>
+    <xt-button id="7611" name="Btn Card HCenter" caction="card-hcenter" opaque="false" rect="188,274,224,310" showborder="false" showname="false" xt-style="transparent" tooltip="Centre in the window, left to right"></xt-button>
+    <xt-button id="7612" name="Btn Card VCenter" caction="card-vcenter" opaque="false" rect="232,274,268,310" showborder="false" showname="false" xt-style="transparent" tooltip="Centre in the window, top to bottom"></xt-button>
+    <xt-field id="7615" name="Label Selection" locktext="true" opaque="false" rect="12,318,200,334" showborder="false" xt-style="transparent" textfont="(Message)" textsize="11" textstyle="bold">
+      <p>Selection</p>
+    </xt-field>
+    <xt-button id="7616" name="Btn Selection" enabled="false" label="Nothing selected" menumode="option" rect="12,336,348,360" xt-style="menu" textfont="(Menu)" textsize="11" tooltip="What the palette is working on; choose a line to see each object">
+<script type="text/x-xtalk">
+-- Choosing a line narrows the selection to that one object, so a single
+-- object out of several can be worked on. The readout follows on its own tick.
+on menuPick pItem
+   local tObjs, tLine, tObj, tError
+   put paletteSelection() into tObjs
+   put the menuHistory of me into tLine
+   if tLine < 1 then exit menuPick
+   if tLine > the number of lines of tObjs then exit menuPick
+   put line tLine of tObjs into tObj
+   if tObj is empty then exit menuPick
+   if word 1 of tObj is "stack" then exit menuPick
+   try
+      select tObj
+   catch tError
+      beep
+   end try
+end menuPick
+
+</script>
+    </xt-button>
+    <xt-field id="7617" name="Label Space" locktext="true" opaque="false" rect="12,132,150,148" showborder="false" xt-style="transparent" textfont="(Message)" textsize="11" textstyle="bold">
+      <p>Space edge to edge</p>
+    </xt-field>
+    <xt-graphic id="7623" xt-part="svgIcon" name="Space horizontal" fillrule="nonzero" hilite="false" iconpresetname="" linesize="0" maintainaspectratio="true" rect="15,155,45,181" svgpath="M4,10 L30,10 L30,62 L4,62 Z M34,10 L60,10 L60,62 L34,62 Z M64,10 L90,10 L90,62 L64,62 Z M30,72 L34,72 L34,86 L30,86 Z M60,72 L64,72 L64,86 L60,86 Z" tooltip="Space objects left to right, edge to edge" widgetkind="com.livecode.widget.svgpath" xtangleasset="0"></xt-graphic>
+    <xt-graphic id="7624" xt-part="svgIcon" name="Space vertical" fillrule="nonzero" hilite="false" iconpresetname="" linesize="0" maintainaspectratio="true" rect="61,153,87,183" svgpath="M10,4 L62,4 L62,26 L10,26 Z M10,30 L62,30 L62,52 L10,52 Z M10,56 L62,56 L62,78 L10,78 Z M72,26 L86,26 L86,30 L72,30 Z M72,52 L86,52 L86,56 L72,56 Z" tooltip="Space objects top to bottom, edge to edge" widgetkind="com.livecode.widget.svgpath" xtangleasset="0"></xt-graphic>
+    <xt-button id="7618" name="Btn Space H" caction="space-h" opaque="false" rect="12,150,48,186" showborder="false" showname="false" xt-style="transparent" tooltip="Space objects left to right, edge to edge"></xt-button>
+    <xt-button id="7619" name="Btn Space V" caction="space-v" opaque="false" rect="56,150,92,186" showborder="false" showname="false" xt-style="transparent" tooltip="Space objects top to bottom, edge to edge"></xt-button>
+    <xt-field id="7620" name="Label Gap" locktext="true" opaque="false" rect="100,160,132,176" showborder="false" xt-style="transparent" textfont="(Message)" textsize="11">
+      <p>Gap</p>
+    </xt-field>
+    <xt-field id="7621" name="Fld Gap" autotab="true" bottommargin="4" dontwrap="true" leftmargin="4" opaque="false" rect="134,155,186,181" rightmargin="4" xt-style="transparent" textalign="center" textfont="(Text)" threed="false" tooltip="Pixels between objects. Empty spreads them evenly. Return applies it." topmargin="6">
+<script type="text/x-xtalk">
+-- The Gap box takes a whole number of pixels only: digits, with an optional
+-- minus sign in front. Anything else is refused as it is typed, so the value
+-- is always usable and nothing needs checking when it is read.
+-- Return or Enter applies the gap to whatever is selected.
+
+constant kGapMaxDigits = 4
+
+on keyDown pKey
+   local tSel
+   -- let the engine deal with anything that is not a printable character
+   if the length of pKey is not 1 then
+      pass keyDown
+   end if
+   if pKey is in "0123456789" then
+      -- refuse a digit that would make the number far too long
+      if the length of the text of me >= kGapMaxDigits then
+         if the selectedText is empty then
+            beep
+            exit keyDown
+         end if
+      end if
+      pass keyDown
+   end if
+   -- a minus sign is allowed only at the very front, and only once
+   if pKey is "-" then
+      put the selectedChunk into tSel
+      if word 2 of tSel is 1 then
+         if not (the text of me contains "-") then pass keyDown
+      end if
+   end if
+   beep
+end keyDown
+
+-- Paste and drag can still bring other text in: tidy it afterwards.
+-- A decimal is cut at the point, so 3.75 becomes 3 rather than 375.
+on textChanged
+   local tText, tClean, tChar, tNeg, tDot
+   put the text of me into tText
+   if tText is empty then
+      pass textChanged
+   end if
+   put (char 1 of tText is "-") into tNeg
+   put offset(".", tText) into tDot
+   if tDot > 0 then put char 1 to (tDot - 1) of tText into tText
+   repeat for each char tChar in tText
+      if tChar is in "0123456789" then put tChar after tClean
+   end repeat
+   if the length of tClean > kGapMaxDigits then
+      put char 1 to kGapMaxDigits of tClean into tClean
+   end if
+   if tNeg is true then
+      if tClean is not empty then put "-" before tClean
+   end if
+   if tClean is not the text of me then
+      lock messages
+      set the text of me to tClean
+      unlock messages
+      select after text of me
+   end if
+   pass textChanged
+end textChanged
+
+-- Return and Enter apply the gap. The caret stays in the box and the
+-- objects stay selected, so the value can be tried again straight away.
+on returnInField
+   paletteApplyGap
+end returnInField
+
+on enterInField
+   paletteApplyGap
+end enterInField
+
+</script>
+      <p>0</p>
+    </xt-field>
+    <xt-field id="7622" name="Label GapHint" locktext="true" opaque="false" rect="192,160,348,176" showborder="false" xt-style="transparent" textfont="(Message)" textsize="10">
+      <p>empty = spread evenly</p>
+    </xt-field>
+  </xt-card>
+</xt-stack>
+</body>
+</html>

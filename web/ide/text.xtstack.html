@@ -1,0 +1,1261 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="generator" content="libreXTalk">
+<meta name="xt-format" content="1">
+<title>TextPalette</title>
+</head>
+<body>
+<xt-stack id="1090" name="TextPalette" cmini="false" cmode="full" compatibleversion="8.0" cprevmode="full" label="TextPalette" rect="812,301,1492,426" resizable="false">
+<script type="text/x-xtalk">
+local sField, sStart, sEnd, sFollow, sLast, sPollId, sErr
+
+function tpCard
+   return the long id of card 1 of stack "TextPalette"
+end tpCard
+
+-- HOOK. Push a selection in from your own selection system:
+--    dispatch "tpAttach" to stack "TextPalette" with tObj, tStart, tEnd
+-- pField is one long id, or several (one per line) for whole objects.
+-- pStart and pEnd are character positions, or empty for the whole object.
+-- Pushing turns the poll timer off, so the two never fight; tpFollow true
+-- turns polling back on.
+command tpAttach pField, pStart, pEnd
+   tpFollow false
+   put pField into sField
+   put pStart into sStart
+   put pEnd into sEnd
+   put empty into sLast
+   tpRefresh
+end tpAttach
+
+-- HOOK. true polls the engine (the default), false waits for tpAttach.
+command tpFollow pOn
+   put pOn into sFollow
+   if sPollId is not empty then cancel sPollId
+   put empty into sPollId
+   -- keep the checkbox honest about which mode the palette is in
+   lock messages
+   try
+      set the hilite of button "tpFollowBtn" of tpCard() to (sFollow is not false)
+   catch sErr
+   end try
+   unlock messages
+   if sFollow is not false then tpPoll
+end tpFollow
+
+-- a character range of one field, or one or more whole objects (a line each)
+function tpChunkRef
+   local tFirst
+   if sField is empty then return empty
+   put line 1 of sField into tFirst
+   if not exists(tFirst) then
+      put empty into sField
+      return empty
+   end if
+   if sStart is empty then return sField
+   if sEnd < sStart then return empty
+   return "char" && sStart && "to" && sEnd && "of" && sField
+end tpChunkRef
+
+function tpFirst pRef
+   return line 1 of pRef
+end tpFirst
+
+function tpCharRef pIndex
+   return "char" && pIndex && "of" && sField
+end tpCharRef
+
+-- true for this palette and for the IDE's own windows and fields
+function tpIsIde pId
+   local tStk
+   if pId is empty then return true
+   if pId contains the long id of stack "TextPalette" then return true
+   put "stack " & quote into tStk
+   if pId contains (tStk & "rev") then return true
+   if pId contains (tStk & "ide") then return true
+   if pId contains (tStk & "Message Box") then return true
+   if pId contains "OXT-Beyond.app" then return true
+   return false
+end tpIsIde
+
+-- Reads the selection the way the IDE does: the selectedChunk gives the
+-- character range, the long id of the selectedField makes it absolute, and
+-- with no text selected the selectedObjects (long ids, one per line) are used.
+command tpPoll
+   if sFollow is false then exit tpPoll
+   send "tpPoll" to me in 150 milliseconds
+   put the result into sPollId
+   try
+      tpCheck
+   catch tError
+      put tError into sErr
+   end try
+end tpPoll
+
+-- a usable text selection wins; otherwise the selected objects. An insertion
+-- point left in an IDE field must not hide the object selection.
+command tpCheck
+   local tChunk, tField, tObjs, tNew
+   put the selectedChunk into tChunk
+   if tChunk is not empty then
+      put the long id of the selectedField into tField
+      if not tpIsIde(tField) then
+         put tField & "|" & tChunk into tNew
+         if tNew is not sLast then
+            put tNew into sLast
+            put tField into sField
+            put word 2 of tChunk into sStart
+            put word 4 of tChunk into sEnd
+            tpRefresh
+         end if
+         exit tpCheck
+      end if
+   end if
+   put the selectedObjects into tObjs
+   if tObjs is empty then exit tpCheck
+   if tpIsIde(line 1 of tObjs) then exit tpCheck
+   if tObjs is sLast then exit tpCheck
+   put tObjs into sLast
+   put tObjs into sField
+   put empty into sStart
+   put empty into sEnd
+   tpRefresh
+end tpCheck
+
+command tpApply pProp, pValue
+   local tRef, tObj
+   -- controls have a foreColor, not a textColor
+   if pProp is "textColor" and sStart is empty then put "foreColor" into pProp
+   put tpChunkRef() into tRef
+   if tRef is empty then exit tpApply
+   repeat for each line tObj in tRef
+      try
+         set the pProp of tObj to pValue
+      catch tError
+         put tError into tObj
+      end try
+   end repeat
+   tpRestore tRef
+   tpRefresh
+end tpApply
+
+command tpApplyNum pProp, pValue
+   if pValue is not a number then exit tpApplyNum
+   tpApply pProp, pValue
+end tpApplyNum
+
+command tpApplyShift pValue
+   if pValue is not a number then exit tpApplyShift
+   tpApply "textShift", 0 - pValue
+end tpApplyShift
+
+command tpApplyLeading pValue
+   local tObj
+   if sField is empty then exit tpApplyLeading
+   if pValue is not empty then
+      if pValue is not a number then exit tpApplyLeading
+   end if
+   repeat for each line tObj in sField
+      try
+         set the textHeight of tObj to pValue
+      catch tError
+         put tError into tObj
+      end try
+   end repeat
+   tpRefresh
+end tpApplyLeading
+
+command tpToggle pStyle
+   local tRef, tOn, tObj
+   put tpChunkRef() into tRef
+   if tRef is empty then exit tpToggle
+   put tpRead("textStyle", tpFirst(tRef)) into tOn
+   put (tOn contains pStyle) into tOn
+   put not tOn into tOn
+   repeat for each line tObj in tRef
+      try
+         switch pStyle
+            case "bold"
+               set the textStyle["bold"] of tObj to tOn
+               break
+            case "italic"
+               set the textStyle["italic"] of tObj to tOn
+               break
+            case "underline"
+               set the textStyle["underline"] of tObj to tOn
+               break
+            case "strikeout"
+               set the textStyle["strikeout"] of tObj to tOn
+               break
+         end switch
+      catch tError
+         put tError into tObj
+      end try
+   end repeat
+   tpRestore tRef
+   tpRefresh
+end tpToggle
+
+command tpPlain
+   local tRef, tObj
+   put tpChunkRef() into tRef
+   if tRef is empty then exit tpPlain
+   repeat for each line tObj in tRef
+      try
+         set the textStyle of tObj to "plain"
+      catch tError
+         put tError into tObj
+      end try
+   end repeat
+   tpRestore tRef
+   tpRefresh
+end tpPlain
+
+command tpLink
+   local tRef, tCur
+   put tpChunkRef() into tRef
+   if tRef is empty then exit tpLink
+   if sStart is empty then exit tpLink
+   put the linkText of tRef into tCur
+   ask "Link text (empty removes the link):" with tCur
+   if the result is "cancel" then exit tpLink
+   put it into tCur
+   if tCur is empty then
+      set the textStyle["link"] of tRef to false
+      set the linkText of tRef to empty
+   else
+      set the textStyle["link"] of tRef to true
+      set the linkText of tRef to tCur
+   end if
+   tpRestore tRef
+   tpRefresh
+end tpLink
+
+command tpPickColor pProp
+   local tRef, tCur
+   put tpChunkRef() into tRef
+   if tRef is empty then exit tpPickColor
+   put "0,0,0" into tCur
+   answer color with tCur
+   if the result is "cancel" then exit tpPickColor
+   tpApply pProp, it
+end tpPickColor
+
+-- put a text selection back after a click; controls keep theirs
+command tpRestore pRef
+   if sStart is empty then exit tpRestore
+   try
+      select pRef
+   end try
+end tpRestore
+
+command tpImageSource pSource
+   local tChar, tRef, tCount, tFail
+   if sField is empty then exit tpImageSource
+   if sStart is empty then exit tpImageSource
+   put numToCodepoint(65532) into tChar
+   put sEnd - sStart + 1 into tCount
+   if tCount > 1 then
+      return "Select one character, or place the insertion point"
+   end if
+   if tCount is 0 then
+      put tChar before char sStart of sField
+   end if
+   put tpCharRef(sStart) into tRef
+   set the imageSource of tRef to pSource
+   put the result into tFail
+   put sStart into sEnd
+   tpRestore tpCharRef(sStart)
+   tpRefresh
+   return tFail
+end tpImageSource
+
+command tpImageChoose
+   local tFile, tFail
+   answer file "Choose an image:"
+   put it into tFile
+   if tFile is empty then exit tpImageChoose
+   tpImageSource "binfile:" & tFile
+   put the result into tFail
+   if tFail is not empty then answer "Could not use the image:" && tFail
+end tpImageChoose
+
+command tpImageClear
+   local tRef, tChar
+   if sField is empty then exit tpImageClear
+   if sStart is empty then exit tpImageClear
+   if sEnd <> sStart then exit tpImageClear
+   put tpCharRef(sStart) into tRef
+   if the imageSource of tRef is empty then exit tpImageClear
+   set the imageSource of tRef to empty
+   put numToCodepoint(65532) into tChar
+   if char sStart of sField is tChar then
+      delete char sStart of sField
+      put sStart - 1 into sEnd
+   end if
+   tpRestore tpChunkRef()
+   tpRefresh
+end tpImageClear
+
+function tpImageOfSelection
+   if sField is empty then return empty
+   if sStart is empty then return empty
+   if sEnd <> sStart then return empty
+   return tpRead("imageSource", tpCharRef(sStart))
+end tpImageOfSelection
+
+function tpIsColor pValue
+   if the number of items of pValue is 3 then return true
+   return false
+end tpIsColor
+
+-- The swatch shows one of three things: the colour itself, a chequered
+-- look for "mixed" when the selection does not agree, or a red slash
+-- when no colour is set and the object inherits one.
+command tpSwatch pName, pValue
+   local tCard
+   put tpCard() into tCard
+   if tpIsColor(pValue) then
+      set the backColor of graphic pName of tCard to pValue
+      set the visible of graphic (pName & "None") of tCard to false
+      set the label of graphic pName of tCard to empty
+   else if pValue is "mixed" then
+      set the backColor of graphic pName of tCard to "150,150,152"
+      set the visible of graphic (pName & "None") of tCard to false
+      set the label of graphic pName of tCard to "mixed"
+   else
+      set the backColor of graphic pName of tCard to "96,96,98"
+      set the visible of graphic (pName & "None") of tCard to true
+      set the label of graphic pName of tCard to empty
+   end if
+end tpSwatch
+
+-- a property a control does not have reads as empty
+function tpRead pProp, pRef
+   local tVal
+   try
+      put value("the " & pProp & " of " & pRef) into tVal
+   catch tError
+      put empty into tVal
+   end try
+   return tVal
+end tpRead
+
+-- icon gravity only means something for a selected button
+command tpGravity
+   local tCard, tOne, tIsBtn, tGrav
+   put tpCard() into tCard
+   put false into tIsBtn
+   if sStart is empty and sField is not empty and the cMini of me is not true then
+      put line 1 of sField into tOne
+      if word 1 of tOne is "button" then put true into tIsBtn
+   end if
+   lock messages
+   set the visible of field "tpLblGrav" of tCard to tIsBtn
+   set the visible of button "tpGravMenu" of tCard to tIsBtn
+   if tIsBtn then
+      put tpRead("iconGravity", tOne) into tGrav
+      -- an empty gravity is the engine's own default
+      if tGrav is empty then put "center" into tGrav
+      set the label of button "tpGravMenu" of tCard to tGrav
+   end if
+   unlock messages
+end tpGravity
+
+command tpRefresh
+   local tCard, tRef, tOne, tSty, tVal
+   put tpCard() into tCard
+   put tpChunkRef() into tRef
+   put tpFirst(tRef) into tOne
+   lock messages
+   if tRef is empty then
+      set the label of button "tpFont" of tCard to "-"
+      set the label of button "tpSize" of tCard to "-"
+      put empty into field "tpLeading" of tCard
+      put empty into field "tpShift" of tCard
+      put empty into field "tpLeftInd" of tCard
+      put empty into field "tpFirstInd" of tCard
+      put empty into field "tpRightInd" of tCard
+      put empty into field "tpSpaceAbove" of tCard
+      put empty into field "tpSpaceBelow" of tCard
+      put empty into field "tpImage" of tCard
+      tpSwatch "tpFore", empty
+      tpSwatch "tpBack2", empty
+   else
+      put tpRead("textFont", tOne) into tVal
+      if tVal is empty then put tpRead("effective textFont", tOne) into tVal
+      set the label of button "tpFont" of tCard to tVal
+      put tpRead("textSize", tOne) into tVal
+      if tVal is empty then put tpRead("effective textSize", tOne) into tVal
+      set the label of button "tpSize" of tCard to tVal
+      put tpRead("textHeight", line 1 of sField) into field "tpLeading" of tCard
+      put tpRead("textShift", tOne) into tVal
+      if tVal is a number then put 0 - tVal into tVal
+      put tVal into field "tpShift" of tCard
+      put tpRead("leftIndent", tOne) into field "tpLeftInd" of tCard
+      put tpRead("firstIndent", tOne) into field "tpFirstInd" of tCard
+      put tpRead("rightIndent", tOne) into field "tpRightInd" of tCard
+      put tpRead("spaceAbove", tOne) into field "tpSpaceAbove" of tCard
+      put tpRead("spaceBelow", tOne) into field "tpSpaceBelow" of tCard
+      put tpRead("textStyle", tOne) into tSty
+      set the hilite of button "tpBold" of tCard to (tSty contains "bold")
+      set the hilite of button "tpItalic" of tCard to (tSty contains "italic")
+      set the hilite of button "tpUnderline" of tCard to (tSty contains "underline")
+      set the hilite of button "tpStrike" of tCard to (tSty contains "strikeout")
+      set the hilite of button "tpLink" of tCard to (tSty contains "link")
+      put tpRead("textAlign", tOne) into tVal
+      set the hilite of button "tpAlignL" of tCard to (tVal is "left")
+      set the hilite of button "tpAlignC" of tCard to (tVal is "center")
+      set the hilite of button "tpAlignR" of tCard to (tVal is "right")
+      if sStart is empty then
+         tpSwatch "tpFore", tpReadColor("foreColor")
+      else
+         tpSwatch "tpFore", tpReadColor("textColor")
+      end if
+      tpSwatch "tpBack2", tpReadColor("backColor")
+      put tpImageOfSelection() into field "tpImage" of tCard
+   end if
+   unlock messages
+   tpGravity
+   tpShowFormat
+   tpShowSelection
+end tpRefresh
+
+function tpDataRef
+   local tCard, tRef
+   put tpCard() into tCard
+   if sField is empty then return empty
+   if the label of button "tpScope" of tCard is "Whole field" then return line 1 of sField
+   put tpChunkRef() into tRef
+   return line 1 of tRef
+end tpDataRef
+
+command tpShowFormat pFormat
+   local tCard, tFmt, tRef, tArray, tText, tShown
+   put tpCard() into tCard
+   put the visible of group "tpRowData" of tCard into tShown
+   if tShown is not true then exit tpShowFormat
+   put pFormat into tFmt
+   if tFmt is empty then put the label of button "tpFormat" of tCard into tFmt
+   put tpDataRef() into tRef
+   hide widget "tpTree" of tCard
+   show field "tpText" of tCard
+   set the lockText of field "tpText" of tCard to true
+   put empty into field "tpText" of tCard
+   if tRef is empty then exit tpShowFormat
+   try
+      switch tFmt
+         case "styledText"
+            put the styledText of tRef into tArray
+            set the arrayData of widget "tpTree" of tCard to tArray
+            hide field "tpText" of tCard
+            show widget "tpTree" of tCard
+            break
+         case "HTMLText"
+            put the HTMLText of tRef into tText
+            set the lockText of field "tpText" of tCard to false
+            break
+         case "RTFText"
+            put the RTFText of tRef into tText
+            set the lockText of field "tpText" of tCard to false
+            break
+         case "plainText"
+            put the plainText of tRef into tText
+            break
+         case "formattedText"
+            put the formattedText of tRef into tText
+            break
+      end switch
+   catch tError
+      put tError into tText
+   end try
+   put tText into field "tpText" of tCard
+end tpShowFormat
+
+command tpDataApply
+   local tCard, tFmt, tRef, tText
+   put tpCard() into tCard
+   put the label of button "tpFormat" of tCard into tFmt
+   put tpDataRef() into tRef
+   if tRef is empty then exit tpDataApply
+   put the text of field "tpText" of tCard into tText
+   if tFmt is "HTMLText" then
+      set the HTMLText of tRef to tText
+   else if tFmt is "RTFText" then
+      set the RTFText of tRef to tText
+   else
+      exit tpDataApply
+   end if
+   tpRefresh
+end tpDataApply
+
+
+command tpTriSet pOpen
+   local tCard
+   put tpCard() into tCard
+   if pOpen then
+      set the label of button "tpTri" of tCard to numToCodepoint(9660)
+   else
+      set the label of button "tpTri" of tCard to numToCodepoint(9654)
+   end if
+end tpTriSet
+
+command tpToggleData
+   local tCard, tShown
+   put tpCard() into tCard
+   put the visible of group "tpRowData" of tCard into tShown
+   set the visible of group "tpRowData" of tCard to not tShown
+   tpTriSet (not tShown)
+   tpLayout
+   tpShowFormat
+end tpToggleData
+
+-- Mini mode: font, size, B I U and the two colours in one short strip.
+-- Every control keeps its full-layout position in cLeft so it can be put back.
+command tpMiniLayout pOn
+   local tCard, tName, tCtl, tX, tShow, tAll, tObj, tW, tFull
+   put tpCard() into tCard
+   put "tpFont,tpSize,tpBold,tpItalic,tpUnderline,tpFore,tpForeNone,tpBack2,tpBack2None" into tShow
+   put "tpLblLead,tpLeading,tpLblShift,tpShift,tpStrike,tpPlain,tpLink,tpLblFore,tpForeClr,tpLblBack,tpBackClr,tpLblGrav,tpGravMenu" into tAll
+   put the long id of control "tpFullBtn" of group "tpRowChar" of tCard into tFull
+   lock screen
+   lock messages
+   if pOn then
+      repeat for each item tName in tAll
+         set the visible of control tName of group "tpRowChar" of tCard to false
+      end repeat
+      put 8 into tX
+      repeat for each item tName in tShow
+         put the long id of control tName of group "tpRowChar" of tCard into tObj
+         if tName is "tpForeNone" or tName is "tpBack2None" then
+            set the left of tObj to tX - 20
+         else
+            set the left of tObj to tX
+            put the width of tObj into tW
+            add tW + 4 to tX
+         end if
+      end repeat
+      set the left of tFull to tX
+      set the visible of tFull to true
+      put tX + the width of tFull + 6 into tW
+   else
+      repeat for each item tName in (tShow & comma & tAll)
+         put the long id of control tName of group "tpRowChar" of tCard into tObj
+         set the left of tObj to the cLeft of tObj
+         set the visible of tObj to true
+      end repeat
+      set the visible of tFull to false
+      put 680 into tW
+   end if
+   put item 1 of the rect of me into tObj
+   set the rect of me to tObj, item 2 of the rect of me, tObj + tW, item 4 of the rect of me
+   set the cMini of me to pOn
+   unlock messages
+   unlock screen
+end tpMiniLayout
+
+-- Switches between the mini strip and whatever mode was showing before it.
+command tpToggleMini
+   local tBack
+   if the cMini of me is true then
+      put the cPrevMode of me into tBack
+      if tBack is empty or tBack is "mini" then put "full" into tBack
+      tpCompact tBack
+   else
+      set the cPrevMode of me to the cMode of me
+      tpCompact "mini"
+   end if
+end tpToggleMini
+
+command tpCompact pMode
+   local tCard
+   put tpCard() into tCard
+   set the cMode of me to pMode
+   tpMiniLayout (pMode is "mini")
+   set the visible of group "tpRowChar" of tCard to (pMode is not "para")
+   set the visible of group "tpRowPara" of tCard to (pMode is "para" or pMode is "full" or pMode is "data")
+   set the visible of group "tpRowTri" of tCard to (pMode is "full" or pMode is "data")
+   set the visible of group "tpRowData" of tCard to (pMode is "data")
+   tpTriSet (pMode is "data")
+   tpLayout
+   tpShowFormat
+end tpCompact
+
+command tpLayout
+   local tCard, tY, tGroup, tL, tT, tR
+   put tpCard() into tCard
+   put 0 into tY
+   repeat for each item tGroup in "tpRowChar,tpRowPara,tpRowTri,tpRowData"
+      if the visible of group tGroup of tCard then
+         set the top of group tGroup of tCard to tY + 4
+         put tY + 4 + the height of group tGroup of tCard + 2 into tY
+      end if
+   end repeat
+   put item 1 of the rect of me into tL
+   put item 2 of the rect of me into tT
+   put item 3 of the rect of me into tR
+   set the rect of me to tL, tT, tR, tT + tY
+   set the rect of graphic "tpBack" of tCard to 2, 2, tR - tL - 2, tY - 2
+end tpLayout
+
+-- Puts the palette above or below a control of another stack. A control's rect
+-- is relative to its window, so the window's topLeft is added to get the screen.
+-- Falls back to the other side when there is no room.
+command tpPlaceNearObject pObj, pSide
+   local tRect, tStk, tPos, tWin, tL, tT, tB, tH, tScr, tSide
+   put offset(" of stack ", pObj) into tPos
+   if tPos is 0 then exit tpPlaceNearObject
+   put char (tPos + 4) to -1 of pObj into tStk
+   put the rect of pObj into tRect
+   put the topLeft of tStk into tWin
+   put item 1 of tRect + item 1 of tWin into tL
+   put item 2 of tRect + item 2 of tWin into tT
+   put item 4 of tRect + item 2 of tWin into tB
+   put the height of stack "TextPalette" into tH
+   put the working screenRect into tScr
+   put pSide into tSide
+   if tSide is "above" and tT - tH - 4 < item 2 of tScr then put "below" into tSide
+   if tSide is "below" and tB + tH + 4 > item 4 of tScr then
+      if tT - tH - 4 >= item 2 of tScr then put "above" into tSide
+   end if
+   if tSide is "above" then
+      set the topLeft of stack "TextPalette" to tL, tT - tH - 4
+   else
+      set the topLeft of stack "TextPalette" to tL, tB + 4
+   end if
+   return tSide
+end tpPlaceNearObject
+
+command tpPlaceNear pRect, pSide
+   local tLeft, tTop, tHeight
+   put the height of me into tHeight
+   put item 1 of pRect into tLeft
+   if pSide is "above" then
+      put item 2 of pRect - tHeight - 4 into tTop
+   else
+      put item 4 of pRect + 4 into tTop
+   end if
+   set the topLeft of me to tLeft, tTop
+end tpPlaceNear
+
+-- hold Option while opening to get an editable window instead of a palette
+-- The palette always opens as a palette, so it floats above the stack
+-- being edited. Holding Shift or Option (Alt) while it opens gives an
+-- ordinary editable window instead, for working on the palette itself.
+on preOpenStack
+   if the shiftKey is "down" or the optionKey is "down" then
+      set the style of this stack to "topLevel"
+   else
+      set the style of this stack to "palette"
+   end if
+   pass preOpenStack
+end preOpenStack
+
+on openStack
+   local tCard
+   put tpCard() into tCard
+   lock messages
+   set the text of button "tpFont" of tCard to the fontNames
+   unlock messages
+   tpCompact "full"
+   tpFollow true
+   set the hilite of button "tpFollowBtn" of tCard to true
+   pass openStack
+end openStack
+
+on closeStack
+   put false into sFollow
+   pass closeStack
+end closeStack
+
+
+-- one short phrase for an object: button "Save", or card "Main"
+function tpDescribe pObj
+   local tWord, tName, tOwner, tGroup
+   if pObj is empty then return empty
+   put word 1 of pObj into tWord
+   if tWord is "stack" then return "stack" && word 2 to -1 of pObj
+   put the short name of pObj into tName
+   if tWord is "card" then
+      if tName begins with "card id" then return tName
+      if tName is empty then return "card id" && the short id of pObj
+      return "card" && quote & tName & quote
+   end if
+   if tName is empty then
+      put tWord && "id" && the short id of pObj into tName
+   else
+      put tWord && quote & tName & quote into tName
+   end if
+   put the owner of pObj into tOwner
+   if word 1 of tOwner is "group" then
+      try
+         put the short name of tOwner into tGroup
+         if tGroup is not empty then
+            put tName && "in group" && quote & tGroup & quote into tName
+         end if
+      catch tGroup
+      end try
+   end if
+   return tName
+end tpDescribe
+
+-- say what the palette is working on: an object, a count, or a text range
+command tpShowSelection
+   local tCard, tCount, tText, tObj
+   put tpCard() into tCard
+   if there is not a field "tpSelInfo" of tCard then exit tpShowSelection
+   if sField is empty then
+      put "Nothing selected" into tText
+   else
+      put the number of lines of sField into tCount
+      if tCount > 1 then
+         put tCount && "objects selected" into tText
+      else
+         put tpDescribe(line 1 of sField) into tText
+         if sStart is not empty then
+            if sEnd < sStart then
+               put tText && "- insertion point" into tText
+            else
+               put tText && "- chars" && sStart & " to " & sEnd into tText
+            end if
+         end if
+      end if
+   end if
+   lock messages
+   put tText into field "tpSelInfo" of tCard
+   unlock messages
+end tpShowSelection
+
+
+-- Clear every text property, so the object or the text draws with what it
+-- inherits from its owner. On a field the character runs are cleared too,
+-- since an object-level clear leaves them standing. With a range selected
+-- only that range is cleared; with a whole object, all of its text.
+command tpClearAll
+   local tRef, tObj, tProp, tChunk, tErr
+   put tpChunkRef() into tRef
+   if tRef is empty then
+      beep
+      exit tpClearAll
+   end if
+   lock screen
+   repeat for each line tObj in tRef
+      -- the character properties of the chosen text
+      repeat for each item tProp in "textFont,textSize,textStyle,textColor,backgroundColor,textShift,linkText"
+         try
+            do ("set the" && tProp && "of tObj to empty")
+         catch tErr
+         end try
+      end repeat
+      -- the paragraph properties
+      repeat for each item tProp in "textAlign,leftIndent,firstIndent,rightIndent,spaceAbove,spaceBelow"
+         try
+            do ("set the" && tProp && "of tObj to empty")
+         catch tErr
+         end try
+      end repeat
+      -- a whole object: clear its own text properties as well, and then
+      -- the runs inside it, which an object-level clear leaves behind
+      if sStart is empty then
+         repeat for each item tProp in "foregroundColor,textHeight"
+            try
+               do ("set the" && tProp && "of tObj to empty")
+            catch tErr
+            end try
+         end repeat
+         if word 1 of tObj is "field" then
+            try
+               if the text of tObj is not empty then
+                  put "char 1 to -1 of " & tObj into tChunk
+                  repeat for each item tProp in "textFont,textSize,textStyle,textColor,backgroundColor,textShift,linkText,textAlign,leftIndent,firstIndent,rightIndent,spaceAbove,spaceBelow"
+                     try
+                        do ("set the" && tProp && "of tChunk to empty")
+                     catch tErr
+                     end try
+                  end repeat
+               end if
+            catch tErr
+            end try
+         end if
+      end if
+   end repeat
+   unlock screen
+   tpRestore tRef
+   tpRefresh
+end tpClearAll
+
+
+-- Read a colour across everything selected. The engine answers "mixed" for a
+-- chunk whose runs disagree, but across several objects it must be worked
+-- out here: any disagreement is mixed.
+function tpReadColor pProp
+   local tRef, tObj, tVal, tFirst, tSeen
+   put tpChunkRef() into tRef
+   if tRef is empty then return empty
+   put false into tSeen
+   repeat for each line tObj in tRef
+      put tpRead(pProp, tObj) into tVal
+      if tSeen is false then
+         put tVal into tFirst
+         put true into tSeen
+      else
+         if tVal is not tFirst then return "mixed"
+      end if
+   end repeat
+   return tFirst
+end tpReadColor
+
+-- Shift or Option clicking a swatch clears that colour instead of opening
+-- the colour picker, so the object goes back to inheriting.
+command tpSwatchClick pProp
+   if the shiftKey is "down" or the optionKey is "down" then
+      tpApply pProp, empty
+      exit tpSwatchClick
+   end if
+   tpPickColor pProp
+end tpSwatchClick
+
+</script>
+  <xt-card id="1002">
+    <xt-graphic id="1003" name="tpBack" backcolor="#606062" forecolor="#BEBEBE" opaque="true" rect="2,2,678,123" roundradius="8" xt-style="roundRect">
+    </xt-graphic>
+    <xt-group id="1004" name="tpRowChar" rect="4,4,614,36">
+      <xt-button id="1008" name="tpFont" cleft="8" label="(Text)" menumode="option" rect="8,9,128,31" xt-style="menu" text="(Default)&#10;(Styled Text)&#10;(Menu)&#10;(Text)&#10;(Message)&#10;(Tooltip)&#10;(System)" textfont="(Menu)" textsize="11" tooltip="Font">
+<script type="text/x-xtalk">
+on menuPick pItem
+   tpApply "textFont", pItem
+end menuPick
+
+</script>
+      </xt-button>
+      <xt-button id="1009" name="tpSize" cleft="132" label="12" menuhistory="5" menumode="option" rect="132,9,176,31" xt-style="menu" text="8&#10;9&#10;10&#10;11&#10;12&#10;14&#10;16&#10;18&#10;20&#10;24&#10;28&#10;32&#10;36&#10;48&#10;64&#10;72" textfont="(Menu)" textsize="11" tooltip="Size">
+<script type="text/x-xtalk">
+on menuPick pItem
+   tpApplyNum "textSize", pItem
+end menuPick
+
+</script>
+      </xt-button>
+      <xt-field id="1010" name="tpLblLead" bottommargin="2" cleft="182" forecolor="#EBEBEB" leftmargin="2" locktext="true" opaque="false" rect="182,11,208,31" rightmargin="2" showborder="false" xt-style="transparent" textfont="(Message)" textsize="10" topmargin="2">
+        <p>Lead</p>
+      </xt-field>
+      <xt-field id="1011" name="tpLeading" backcolor="#282828" cleft="210" forecolor="#F0F0F0" rect="210,11,240,31" textalign="center" textfont="(Text)" textsize="11" tooltip="Leading (line height of the whole field)">
+<script type="text/x-xtalk">
+on returnInField
+   tpApplyLeading the text of me
+end returnInField
+
+on enterInField
+   tpApplyLeading the text of me
+end enterInField
+
+on closeField
+   tpApplyLeading the text of me
+end closeField
+
+</script>
+      </xt-field>
+      <xt-field id="1012" name="tpLblShift" bottommargin="2" cleft="244" forecolor="#EBEBEB" leftmargin="2" locktext="true" opaque="false" rect="244,11,272,31" rightmargin="2" showborder="false" xt-style="transparent" textfont="(Message)" textsize="10" topmargin="2">
+        <p>Shift</p>
+      </xt-field>
+      <xt-field id="1013" name="tpShift" backcolor="#282828" cleft="274" forecolor="#F0F0F0" rect="274,11,304,31" textalign="center" textfont="(Text)" textsize="11" tooltip="Baseline shift (pixels, up is positive)">
+<script type="text/x-xtalk">
+on returnInField
+   tpApplyShift the text of me
+end returnInField
+
+on enterInField
+   tpApplyShift the text of me
+end enterInField
+
+on closeField
+   tpApplyShift the text of me
+end closeField
+
+</script>
+      </xt-field>
+      <xt-button id="1014" name="tpBold" autohilite="false" bottommargin="2" cleft="308" label="B" leftmargin="2" rect="308,8,331,32" rightmargin="2" textfont="(Message)" tooltip="Bold" topmargin="2">
+<script type="text/x-xtalk">
+on mouseUp
+   tpToggle "bold"
+end mouseUp
+
+</script>
+      </xt-button>
+      <xt-button id="1015" name="tpItalic" autohilite="false" bottommargin="2" cleft="332" label="I" leftmargin="2" rect="332,8,355,32" rightmargin="2" textfont="(Message)" tooltip="Italic" topmargin="2">
+<script type="text/x-xtalk">
+on mouseUp
+   tpToggle "italic"
+end mouseUp
+
+</script>
+      </xt-button>
+      <xt-button id="1016" name="tpUnderline" autohilite="false" bottommargin="2" cleft="356" label="U" leftmargin="2" rect="356,8,379,32" rightmargin="2" textfont="(Message)" tooltip="Underline" topmargin="2">
+<script type="text/x-xtalk">
+on mouseUp
+   tpToggle "underline"
+end mouseUp
+
+</script>
+      </xt-button>
+      <xt-graphic id="1088" xt-part="svgIcon" name="tpIcoStrike" fillrule="nonzero" hilite="false" iconpresetname="" linesize="0" maintainaspectratio="true" rect="384,13,400,29" svgpath="M14,26 C14,12 28,4 44,4 C58,4 70,10 74,22 L60,28 C57,21 51,17 44,17 C35,17 29,21 29,27 C29,33 35,36 48,39 L52,40 H0 V52 H80 V40 H70 C76,45 79,51 79,60 C79,76 65,86 46,86 C29,86 15,79 10,65 L25,59 C28,68 36,74 46,74 C56,74 63,69 63,62 C63,56 57,52 44,49 L40,48 H80 V40 H0 V52 H16 C14,48 14,43 14,38 Z" tooltip="Strikeout" widgetkind="com.livecode.widget.svgpath" xtangleasset="0">
+      </xt-graphic>
+      <xt-graphic id="1089" xt-part="svgIcon" name="tpIcoPlain" fillrule="nonzero" hilite="false" iconpresetname="" linesize="0" maintainaspectratio="true" rect="408,13,424,29" svgpath="M40,8 L6,88 H22 L29,68 H51 L58,88 H74 L40,8 Z M34,55 L40,34 L46,55 Z" tooltip="Plain: remove all styles" widgetkind="com.livecode.widget.svgpath" xtangleasset="0">
+      </xt-graphic>
+      <xt-graphic id="1090" xt-part="svgIcon" name="tpIcoLink" fillrule="nonzero" hilite="false" iconpresetname="" linesize="0" maintainaspectratio="true" rect="432,13,448,29" svgpath="M20,32 H44 V46 H20 C14,46 9,51 9,57 C9,63 14,68 20,68 H44 V82 H20 C6,82 -5,71 -5,57 C-5,43 6,32 20,32 Z M60,32 H84 C98,32 109,43 109,57 C109,71 98,82 84,82 H60 V68 H84 C90,68 95,63 95,57 C95,51 90,46 84,46 H60 Z M28,50 H76 V64 H28 Z" tooltip="Link text" widgetkind="com.livecode.widget.svgpath" xtangleasset="0">
+      </xt-graphic>
+      <xt-button id="1017" name="tpStrike" autohilite="false" bottommargin="2" cleft="380" label="S" leftmargin="2" rect="380,8,403,32" rightmargin="2" showname="false" textfont="(Message)" tooltip="Strikeout" topmargin="2">
+<script type="text/x-xtalk">
+on mouseUp
+   tpToggle "strikeout"
+end mouseUp
+
+</script>
+      </xt-button>
+      <xt-button id="1018" name="tpPlain" bottommargin="2" cleft="404" label="P" leftmargin="2" rect="404,8,427,32" rightmargin="2" showname="false" textfont="(Message)" tooltip="Plain: remove all styles" topmargin="2">
+<script type="text/x-xtalk">
+on mouseUp
+   tpPlain
+end mouseUp
+
+</script>
+      </xt-button>
+      <xt-button id="1019" name="tpLink" bottommargin="2" cleft="428" label="L" leftmargin="2" rect="428,8,451,32" rightmargin="2" showname="false" textfont="(Message)" tooltip="Link text" topmargin="2">
+<script type="text/x-xtalk">
+on mouseUp
+   tpLink
+end mouseUp
+
+</script>
+      </xt-button>
+      <xt-field id="1020" name="tpLblFore" bottommargin="2" cleft="484" forecolor="#EBEBEB" leftmargin="2" locktext="true" opaque="false" rect="484,11,510,31" rightmargin="2" showborder="false" xt-style="transparent" textfont="(Message)" textsize="10" topmargin="2">
+        <p>Text</p>
+      </xt-field>
+      <xt-graphic id="1021" name="tpFore" backcolor="#606062" cleft="510" forecolor="#E6E6E6" opaque="true" rect="510,11,528,31" tooltip="Text colour. Shift or Option click to clear it.">
+<script type="text/x-xtalk">
+on mouseUp
+   tpSwatchClick "textColor"
+end mouseUp
+
+</script>
+      </xt-graphic>
+      <xt-button id="1022" name="tpForeClr" cleft="530" label="x" rect="530,9,544,31" textfont="(Message)" textsize="10" tooltip="Clear the text colour only">
+<script type="text/x-xtalk">
+on mouseUp
+   tpApply "textColor", empty
+end mouseUp
+
+</script>
+      </xt-button>
+      <xt-field id="1023" name="tpLblBack" bottommargin="2" cleft="548" forecolor="#EBEBEB" leftmargin="2" locktext="true" opaque="false" rect="548,11,574,31" rightmargin="2" showborder="false" xt-style="transparent" textfont="(Message)" textsize="10" topmargin="2">
+        <p>Back</p>
+      </xt-field>
+      <xt-graphic id="1024" name="tpBack2" backcolor="#606062" cleft="576" forecolor="#E6E6E6" opaque="true" rect="576,11,594,31" tooltip="Background colour. Shift or Option click to clear it.">
+<script type="text/x-xtalk">
+on mouseUp
+   tpSwatchClick "backColor"
+end mouseUp
+
+</script>
+      </xt-graphic>
+      <xt-button id="1025" name="tpBackClr" cleft="596" label="x" rect="596,9,610,31" textfont="(Message)" textsize="10" tooltip="Clear the background colour only">
+<script type="text/x-xtalk">
+on mouseUp
+   tpApply "backColor", empty
+end mouseUp
+
+</script>
+      </xt-button>
+      <xt-field id="1074" name="tpLblGrav" bottommargin="2" cleft="616" forecolor="#EBEBEB" leftmargin="2" locktext="true" opaque="false" rect="616,9,640,29" rightmargin="2" showborder="false" xt-style="transparent" textfont="(Message)" textsize="10" topmargin="2" visible="false">
+        <p>Icon</p>
+      </xt-field>
+      <xt-graphic id="1078" name="tpForeNone" cleft="510" forecolor="#E11E1E" linesize="2" points="512,30&#10;528,12" rect="510,10,530,32" xt-style="line" tooltip="Text colour. Shift or Option click to clear it.">
+<script type="text/x-xtalk">
+on mouseUp
+   tpSwatchClick "textColor"
+end mouseUp
+
+</script>
+      </xt-graphic>
+      <xt-graphic id="1079" name="tpBack2None" cleft="576" forecolor="#E11E1E" linesize="2" points="578,30&#10;594,12" rect="576,10,596,32" xt-style="line" tooltip="Background colour. Shift or Option click to clear it.">
+<script type="text/x-xtalk">
+on mouseUp
+   tpSwatchClick "backColor"
+end mouseUp
+
+</script>
+      </xt-graphic>
+      <xt-button id="1081" name="tpFullBtn" label="Full" rect="305,5,335,27" textfont="(Message)" textsize="9" tooltip="Back to the full palette" visible="false">
+<script type="text/x-xtalk">
+on mouseUp
+   tpToggleMini
+end mouseUp
+
+</script>
+      </xt-button>
+      <xt-button id="1086" name="tpClearAll" bottommargin="2" cleft="455" label="✕" leftmargin="2" rect="455,8,478,32" rightmargin="2" textfont="(Message)" tooltip="Clear every text property: font, size, style, colours, alignment, indents" topmargin="2">
+<script type="text/x-xtalk">
+on mouseUp
+   tpClearAll
+end mouseUp
+
+</script>
+      </xt-button>
+      <xt-button id="1087" name="tpGravMenu" cleft="642" label="bottomRight" menuhistory="9" menumode="option" rect="642,8,700,32" xt-style="menu" text="left&#10;center&#10;right&#10;top&#10;bottom&#10;topLeft&#10;topRight&#10;bottomLeft&#10;bottomRight" textfont="(Menu)" textsize="10" tooltip="Where the button's icon sits inside the button" visible="false">
+<script type="text/x-xtalk">
+-- iconGravity has nine positions, so a menu suits it better than buttons.
+-- It is a property of buttons only, and separate from textAlign, which
+-- places the label rather than the icon.
+on menuPick pItem
+   tpApply "iconGravity", pItem
+end menuPick
+
+</script>
+      </xt-button>
+    </xt-group>
+    <xt-group id="1005" name="tpRowPara" rect="4,42,698,72">
+      <xt-graphic id="1083" xt-part="svgIcon" name="tpIcoAlignL" fillrule="nonzero" hilite="false" iconpresetname="" linesize="0" maintainaspectratio="true" rect="13,48,31,62" svgpath="M0,0 H100 V12 H0 Z M0,22 H64 V34 H0 Z M0,44 H100 V56 H0 Z M0,66 H64 V78 H0 Z" tooltip="Align left" widgetkind="com.livecode.widget.svgpath" xtangleasset="0">
+      </xt-graphic>
+      <xt-graphic id="1084" xt-part="svgIcon" name="tpIcoAlignC" fillrule="nonzero" hilite="false" iconpresetname="" linesize="0" maintainaspectratio="true" rect="43,48,61,62" svgpath="M0,0 H100 V12 H0 Z M18,22 H82 V34 H18 Z M0,44 H100 V56 H0 Z M18,66 H82 V78 H18 Z" tooltip="Align center" widgetkind="com.livecode.widget.svgpath" xtangleasset="0">
+      </xt-graphic>
+      <xt-graphic id="1085" xt-part="svgIcon" name="tpIcoAlignR" fillrule="nonzero" hilite="false" iconpresetname="" linesize="0" maintainaspectratio="true" rect="73,48,91,62" svgpath="M0,0 H100 V12 H0 Z M36,22 H100 V34 H36 Z M0,44 H100 V56 H0 Z M36,66 H100 V78 H36 Z" tooltip="Align right" widgetkind="com.livecode.widget.svgpath" xtangleasset="0">
+      </xt-graphic>
+      <xt-button id="1027" name="tpAlignL" autohilite="false" label="Left" rect="8,46,36,68" showname="false" textfont="(Message)" textsize="9" tooltip="Align left">
+<script type="text/x-xtalk">
+on mouseUp
+   tpApply "textAlign", "left"
+end mouseUp
+
+</script>
+      </xt-button>
+      <xt-button id="1028" name="tpAlignC" autohilite="false" label="Ctr" rect="38,46,66,68" showname="false" textfont="(Message)" textsize="9" tooltip="Align center">
+<script type="text/x-xtalk">
+on mouseUp
+   tpApply "textAlign", "center"
+end mouseUp
+
+</script>
+      </xt-button>
+      <xt-button id="1029" name="tpAlignR" autohilite="false" label="Right" rect="68,46,96,68" showname="false" textfont="(Message)" textsize="9" tooltip="Align right">
+<script type="text/x-xtalk">
+on mouseUp
+   tpApply "textAlign", "right"
+end mouseUp
+
+</script>
+      </xt-button>
+      <xt-field id="1031" name="tpLblLeftInd" bottommargin="2" forecolor="#EBEBEB" leftmargin="2" locktext="true" opaque="false" rect="104,48,130,68" rightmargin="2" showborder="false" xt-style="transparent" textfont="(Message)" textsize="10" topmargin="2">
+        <p>Left</p>
+      </xt-field>
+      <xt-field id="1032" name="tpLeftInd" backcolor="#282828" forecolor="#F0F0F0" rect="132,48,162,68" textalign="center" textfont="(Text)" textsize="11" tooltip="Left indent (pixels)">
+<script type="text/x-xtalk">
+on returnInField
+   tpApplyNum "leftIndent", the text of me
+end returnInField
+
+on enterInField
+   tpApplyNum "leftIndent", the text of me
+end enterInField
+
+on closeField
+   tpApplyNum "leftIndent", the text of me
+end closeField
+
+</script>
+      </xt-field>
+      <xt-field id="1033" name="tpLblFirstInd" bottommargin="2" forecolor="#EBEBEB" leftmargin="2" locktext="true" opaque="false" rect="168,48,194,68" rightmargin="2" showborder="false" xt-style="transparent" textfont="(Message)" textsize="10" topmargin="2">
+        <p>First</p>
+      </xt-field>
+      <xt-field id="1034" name="tpFirstInd" backcolor="#282828" forecolor="#F0F0F0" rect="196,48,226,68" textalign="center" textfont="(Text)" textsize="11" tooltip="First-line indent (pixels)">
+<script type="text/x-xtalk">
+on returnInField
+   tpApplyNum "firstIndent", the text of me
+end returnInField
+
+on enterInField
+   tpApplyNum "firstIndent", the text of me
+end enterInField
+
+on closeField
+   tpApplyNum "firstIndent", the text of me
+end closeField
+
+</script>
+      </xt-field>
+      <xt-field id="1035" name="tpLblRightInd" bottommargin="2" forecolor="#EBEBEB" leftmargin="2" locktext="true" opaque="false" rect="232,48,260,68" rightmargin="2" showborder="false" xt-style="transparent" textfont="(Message)" textsize="10" topmargin="2">
+        <p>Right</p>
+      </xt-field>
+      <xt-field id="1036" name="tpRightInd" backcolor="#282828" forecolor="#F0F0F0" rect="262,48,292,68" textalign="center" textfont="(Text)" textsize="11" tooltip="Right indent (pixels)">
+<script type="text/x-xtalk">
+on returnInField
+   tpApplyNum "rightIndent", the text of me
+end returnInField
+
+on enterInField
+   tpApplyNum "rightIndent", the text of me
+end enterInField
+
+on closeField
+   tpApplyNum "rightIndent", the text of me
+end closeField
+
+</script>
+      </xt-field>
+      <xt-field id="1037" name="tpLblAbove" bottommargin="2" forecolor="#EBEBEB" leftmargin="2" locktext="true" opaque="false" rect="298,48,328,68" rightmargin="2" showborder="false" xt-style="transparent" textfont="(Message)" textsize="10" topmargin="2">
+        <p>Above</p>
+      </xt-field>
+      <xt-field id="1038" name="tpSpaceAbove" backcolor="#282828" forecolor="#F0F0F0" rect="330,48,360,68" textalign="center" textfont="(Text)" textsize="11" tooltip="Space above paragraph (pixels)">
+<script type="text/x-xtalk">
+on returnInField
+   tpApplyNum "spaceAbove", the text of me
+end returnInField
+
+on enterInField
+   tpApplyNum "spaceAbove", the text of me
+end enterInField
+
+on closeField
+   tpApplyNum "spaceAbove", the text of me
+end closeField
+
+</script>
+      </xt-field>
+      <xt-field id="1039" name="tpLblBelow" bottommargin="2" forecolor="#EBEBEB" leftmargin="2" locktext="true" opaque="false" rect="366,48,396,68" rightmargin="2" showborder="false" xt-style="transparent" textfont="(Message)" textsize="10" topmargin="2">
+        <p>Below</p>
+      </xt-field>
+      <xt-field id="1040" name="tpSpaceBelow" backcolor="#282828" forecolor="#F0F0F0" rect="398,48,428,68" textalign="center" textfont="(Text)" textsize="11" tooltip="Space below paragraph (pixels)">
+<script type="text/x-xtalk">
+on returnInField
+   tpApplyNum "spaceBelow", the text of me
+end returnInField
+
+on enterInField
+   tpApplyNum "spaceBelow", the text of me
+end enterInField
+
+on closeField
+   tpApplyNum "spaceBelow", the text of me
+end closeField
+
+</script>
+      </xt-field>
+      <xt-field id="1041" name="tpImage" backcolor="#282828" forecolor="#C8C8C8" locktext="true" rect="458,48,608,68" textfont="(Text)" textsize="10" tooltip="imageSource of the selected character">
+      </xt-field>
+      <xt-button id="1042" name="tpImageBtn" label="Image..." rect="612,46,672,68" textfont="(Message)" textsize="10" tooltip="Put an image in place of the selected character">
+<script type="text/x-xtalk">
+on mouseUp
+   tpImageChoose
+end mouseUp
+
+</script>
+      </xt-button>
+      <xt-button id="1043" name="tpImageClr" label="x" rect="676,46,694,68" textfont="(Message)" textsize="10" tooltip="Remove the image">
+<script type="text/x-xtalk">
+on mouseUp
+   tpImageClear
+end mouseUp
+
+</script>
+      </xt-button>
+    </xt-group>
+    <xt-group id="1006" name="tpRowData" rect="4,129,698,275" visible="false">
+      <xt-field id="1044" name="tpLblShow" bottommargin="2" forecolor="#EBEBEB" leftmargin="2" locktext="true" opaque="false" rect="8,135,40,155" rightmargin="2" showborder="false" xt-style="transparent" textfont="(Message)" textsize="10" topmargin="2">
+        <p>Show</p>
+      </xt-field>
+      <xt-button id="1045" name="tpFormat" label="styledText" menuhistory="1" menumode="option" rect="42,133,172,155" xt-style="menu" text="styledText&#10;HTMLText&#10;RTFText&#10;plainText&#10;formattedText" textfont="(Menu)" textsize="11">
+<script type="text/x-xtalk">
+on menuPick pItem
+   tpShowFormat pItem
+end menuPick
+
+</script>
+      </xt-button>
+      <xt-field id="1046" name="tpLblOf" bottommargin="2" forecolor="#EBEBEB" leftmargin="2" locktext="true" opaque="false" rect="180,135,202,155" rightmargin="2" showborder="false" xt-style="transparent" textalign="center" textfont="(Message)" textsize="10" topmargin="2">
+        <p>of</p>
+      </xt-field>
+      <xt-button id="1047" name="tpScope" label="Selection" menuhistory="1" menumode="option" rect="204,133,314,155" xt-style="menu" text="Selection&#10;Whole field" textfont="(Menu)" textsize="11">
+<script type="text/x-xtalk">
+on menuPick pItem
+   tpShowFormat
+end menuPick
+
+</script>
+      </xt-button>
+      <xt-button id="1048" name="tpDataApply" label="Apply" rect="322,133,392,155" textfont="(Message)" textsize="10" tooltip="Write the edited HTMLText or RTFText back to the text">
+<script type="text/x-xtalk">
+on mouseUp
+   tpDataApply
+end mouseUp
+
+</script>
+      </xt-button>
+      <xt-field id="1049" name="tpText" backcolor="#282828" forecolor="#E6E6E6" locktext="true" rect="30,161,694,271" textfont="Courier" textsize="11" visible="false">
+      </xt-field>
+      <xt-scrollbar id="1050" endvalue="65535" rect="677,162,693,270"></xt-scrollbar>
+      <xt-part id="1051" name="tpTree" rect="30,161,694,271" widgetkind="com.livecode.widget.treeview">
+        <xt-prop name="widgetstate" type="array">
+          {
+            "show separator": false,
+            "sort ascending": true,
+            "sort numeric": true,
+            "array style": false,
+            "show hover row": true,
+            "alternate row backgrounds": true,
+            "show border": true,
+            "array": [
+              {
+                "runs": {}
+              }
+            ],
+            "scroll hilited element into view": false,
+            "vertical scrollbar": true,
+            "show values": true,
+            "separator ratio": 0.5,
+            "text height": 0,
+            "auto fold state reset": false,
+            "hilite new element": false,
+            "chars to trim from key": 0,
+            "icon height": 10,
+            "read only": false
+          }
+        </xt-prop>
+      </xt-part>
+    </xt-group>
+    <xt-group id="1069" name="tpRowTri" rect="2,78,698,123">
+      <xt-field id="1071" name="tpLblTri" bottommargin="2" forecolor="#EBEBEB" leftmargin="2" locktext="true" opaque="false" rect="24,101,100,119" rightmargin="2" showborder="false" xt-style="transparent" textfont="(Message)" textsize="10" topmargin="2">
+        <p>Formats</p>
+      </xt-field>
+      <xt-button id="1072" name="tpFollowBtn" forecolor="#EBEBEB" hilite="true" label="Follow selection" opaque="false" rect="110,101,270,119" showborder="false" xt-style="checkbox" textalign="left" textfont="(Message)" textsize="10" tooltip="Follow the selected text or objects in other stacks">
+<script type="text/x-xtalk">
+on mouseUp
+   tpFollow the hilite of me
+end mouseUp
+
+</script>
+      </xt-button>
+      <xt-button id="1073" name="tpTri" autohilite="false" forecolor="#EBEBEB" label="▶" opaque="false" rect="6,101,22,119" showborder="false" xt-style="transparent" textfont="(Message)" textsize="11" tooltip="Show or hide the underlying text formats">
+<script type="text/x-xtalk">
+on mouseUp
+   tpToggleData
+end mouseUp
+
+</script>
+      </xt-button>
+      <xt-button id="1080" name="tpMiniBtn" label="Mini" rect="282,82,332,100" textfont="(Message)" textsize="10" tooltip="Switch to the compact strip">
+<script type="text/x-xtalk">
+on mouseUp
+   tpToggleMini
+end mouseUp
+
+</script>
+      </xt-button>
+      <xt-field id="1082" name="tpSelInfo" locktext="true" opaque="false" rect="362,101,694,119" showborder="false" xt-style="transparent" textalign="right" textfont="(Message)" textsize="11" tooltip="What the palette is working on">
+        <p>field "Fld Gap" - chars 1 to 1</p>
+      </xt-field>
+    </xt-group>
+  </xt-card>
+</xt-stack>
+</body>
+</html>

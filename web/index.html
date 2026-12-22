@@ -106,6 +106,10 @@ let toolsText = null;
 // XT_SWATCHES_TEXT.
 const SWATCHES = "swatches.xtstack.html";
 let swatchesText = null;
+// The IDE's other palettes (IDE-20): the files web/ide/index.txt names,
+// as path: text. The single-file build carries them as XT_IDE_STACKS.
+const IDE_FOLDER = "ide/";
+let ideStacks = {};
 // The menus at the top of the page (MNU-16), the same way; carried as
 // XT_MENUBAR_TEXT. Its File menu opens stack files, and its Tools menu the
 // Tools palette.
@@ -510,12 +514,32 @@ async function openTour() {
 async function openMenubar() {
   if (toolsText !== null) library.addPicked(TOOLS, toolsText);
   if (swatchesText !== null) library.addPicked(SWATCHES, swatchesText);
+  addIdeStacks();
   if (menubarText === null) return;
   library.addPicked(MENUBAR, menubarText);
   await screen.enqueue(() => screen.host.run(`open stack "${MENUBAR}"`));
 }
 
 /** A stack kept in the project: from the single-file build, or fetched. */
+/** The IDE's palettes (IDE-20), carried or read from the ide folder. */
+async function loadIdeStacks() {
+  if (typeof XT_IDE_STACKS === "string") return JSON.parse(XT_IDE_STACKS);
+  const files = {};
+  const index = await loadStack(`${IDE_FOLDER}index.txt`, null);
+  for (const line of (index ?? "").split("\n")) {
+    const name = line.trim();
+    if (!name || name.startsWith("#")) continue;
+    const text = await loadStack(IDE_FOLDER + name, null);
+    if (text !== null) files[IDE_FOLDER + name] = text;
+  }
+  return files;
+}
+
+/** Let `open stack "ide/..."` find the IDE's palettes (IDE-20). */
+function addIdeStacks() {
+  for (const [path, text] of Object.entries(ideStacks)) library.addPicked(path, text);
+}
+
 async function loadStack(name, built) {
   if (built !== null) return built;
   try {
@@ -567,6 +591,7 @@ try {
   toolsText = await loadStack(TOOLS, typeof XT_TOOLS_TEXT === "string" ? XT_TOOLS_TEXT : null);
   swatchesText = await loadStack(SWATCHES, typeof XT_SWATCHES_TEXT === "string" ? XT_SWATCHES_TEXT : null);
   menubarText = await loadStack(MENUBAR, typeof XT_MENUBAR_TEXT === "string" ? XT_MENUBAR_TEXT : null);
+  ideStacks = await loadIdeStacks();
   if (typeof XT_ICONS_OXT === "string") library.addPicked(ICONS_OXT, XT_ICONS_OXT);
   // SWL-7: the bundle carries the palettes folder; served, it is beside the page.
   if (typeof XT_PALETTES === "string") {
@@ -582,6 +607,7 @@ try {
     // The palettes can be opened from it, as from the Tools menu.
     if (toolsText !== null) library.addPicked(TOOLS, toolsText);
     if (swatchesText !== null) library.addPicked(SWATCHES, swatchesText);
+    addIdeStacks();
     await runScript(autorun.textContent);
   } else {
     tourText = await loadStack(TOUR, typeof XT_TOUR_TEXT === "string" ? XT_TOUR_TEXT : null);

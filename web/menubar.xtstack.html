@@ -82,6 +82,10 @@ on menuPick pItem
         palette stack "Color Swatches"
         xtKeepOnScreen "Color Swatches"
       end if
+      -- IDE-20: the palettes in the ide folder.
+      if pItem is "Align & Distribute" then xtShowPalette "align", "Align & Distribute Objects"
+      if pItem is "Text Palette" then xtShowPalette "text", "TextPalette"
+      if pItem is "Window Manager" then xtShowPalette "windows", "Window Manager"
       -- Shown again, opened again if its window was closed (MSG-7).
       if pItem is "Message Box" then show message box
       -- The Property Inspector (IDE-5).
@@ -175,7 +179,7 @@ end downloadStack
       <xt-button id="4" name="File" xt-style="menu" text="New Stack&#10;Open Stack...&#10;-&#10;Download Stack&#10;Download as Standalone&#10;-&#10;Show Warnings&#10;Warn About Unsaved Stacks&#10;Allow Shell Commands"></xt-button>
       <xt-button id="5" name="Edit" xt-style="menu" text="Undo&#10;Redo&#10;-&#10;Cut/X&#10;Copy/C&#10;Paste/V&#10;Clear&#10;Duplicate/D&#10;-&#10;Select All/A&#10;Deselect All&#10;-&#10;Find.../F&#10;Find Next/G&#10;Find Previous&#10;Go to Line...&#10;Look Up in Dictionary"></xt-button>
       <xt-button id="9" name="View" xt-style="menu" text="First Card&#10;Previous Card&#10;Next Card&#10;Last Card&#10;-&#10;Light Appearance&#10;Dark Appearance&#10;System Appearance"></xt-button>
-      <xt-button id="6" name="Tools" xt-style="menu" text="Tools Palette&#10;Color Swatches&#10;Message Box&#10;Inspector&#10;Script Editor&#10;Console&#10;-&#10;Browse&#10;Edit"></xt-button>
+      <xt-button id="6" name="Tools" xt-style="menu" text="Tools Palette&#10;Color Swatches&#10;Align &amp; Distribute&#10;Text Palette&#10;Window Manager&#10;Message Box&#10;Inspector&#10;Script Editor&#10;Console&#10;-&#10;Browse&#10;Edit"></xt-button>
       <xt-button id="8" name="Windows" xt-style="menu" text="Gather All Windows"></xt-button>
       <xt-button id="7" name="Help" xt-style="menu" text="Dictionary"></xt-button>
     </xt-group>
