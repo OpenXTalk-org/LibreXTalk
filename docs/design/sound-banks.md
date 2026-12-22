@@ -20,7 +20,8 @@ The goal is General MIDI playback on every platform without making the engine or
   Any of them can still be loaded by a stack (SBK-7).
 - **SBK-7, banks are a list that grows and changes at run time** (maintainer, 2026-12-22: loading one "can add to the available banks OR allow to replace a loaded one"): `the soundBanks` lists the banks loaded, the default first.
   A stack or the user can add a SoundFont 2, SF3, or DLS bank from a file or URL, replace any loaded bank (the default too) with another, or remove one, while running.
-  An instrument comes from the bank a script names; with none named, from the last-added bank that has it, so an added bank's instruments take the place of the default's and the rest still come from the default.
+  An instrument comes from the bank a script names; with none named, from `the defaultSoundBank` (maintainer, 2026-12-22), which is the bundled or system bank at first and can be set to any loaded bank.
+  If that bank has no such instrument, the host gets a warning and `play`'s sampled voice is used, as with no bank (SBK-3).
   Banks are loaded when first needed and let go when replaced or removed, so none is kept in the engine or the page.
   On macOS, AVFoundation loads SF2 and DLS; a bank it can't read (SF3, if so) goes to the RustySynth module, as on Windows (SBK-4).
   SF3 needs an Ogg Vorbis decoder in the module, and DLS outside macOS a DLS reader of our own (from the MIDI Manufacturers Association's published specification), both behind the module's build options.
