@@ -3,8 +3,8 @@ name: player
 type: object
 layer: standard library, backend
 status: partial
-synonyms: players, start, stop, playStarted, playStopped, playPaused, timeScale, startTime, endTime, playSelection, showSelection, loadedTime, mediaTypes, trackCount, currentTimeChanged, selectionChanged
-rules: PRT-11, PLY-1, PLY-2, PLY-4, PLY-5, PLY-7, PLY-8
+synonyms: players, start, stop, playStarted, playStopped, playPaused, timeScale, startTime, endTime, playSelection, showSelection, loadedTime, mediaTypes, trackCount, mirrored, showBadge, currentTimeChanged, selectionChanged
+rules: PRT-11, PLY-1, PLY-2, PLY-4, PLY-5, PLY-7, PLY-8, PLY-10, PLY-11
 compat: LiveCode, OpenXTalk (checked against OXT-Beyond's dictionary, 2026-12-22)
 platforms: all
 ---
@@ -24,7 +24,7 @@ stop player <p>
 
 ## Description
 
-Properties: `filename` (what to play; the media is not stored in the stack), `paused` (true until started), `looping`, `showController` (the backend's play controls), `playLoudness` (0 to 100), `playRate`, `currentTime` (setting it moves the playhead, and the backend reports where playing paused or stopped), `duration` (reported by the backend once it knows), `loadedTime` (how far it can play yet), `startTime` and `endTime` (the selection; an endTime of 0 is none), `playSelection` (only the selection plays), `showSelection` (the controller shows it, and Shift-dragging the playhead sets it, sending `selectionChanged`), and `callbacks`: one line per message to send while playing, a time and a message, as `2500,showTitle` (PLY-1).
+Properties: `filename` (what to play; the media is not stored in the stack), `paused` (true until started), `looping`, `showController` (the backend's play controls), `showBadge` (with the controller hidden, a small badge that shows it when clicked, PLY-11), `mirrored` (the picture flipped left to right, PLY-10), `playLoudness` (0 to 100), `playRate`, `currentTime` (setting it moves the playhead, and the backend reports where playing paused or stopped), `duration` (reported by the backend once it knows), `loadedTime` (how far it can play yet), `startTime` and `endTime` (the selection; an endTime of 0 is none), `playSelection` (only the selection plays), `showSelection` (the controller shows it, and Shift-dragging the playhead sets it, sending `selectionChanged`), and `callbacks`: one line per message to send while playing, a time and a message, as `2500,showTitle` (PLY-1).
 
 Every time is counted in the player's `timeScale`, its intervals a second, as in OpenXTalk (PLY-4): 1000 in a web page, so times are milliseconds; `the duration of player 1 / the timeScale of player 1` is its length in seconds.
 

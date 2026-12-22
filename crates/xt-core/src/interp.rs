@@ -1385,6 +1385,9 @@ pub struct Interpreter {
     /// `the defaultFolder` once a script has set it (FLD-1); until then,
     /// the host's current folder.
     default_folder: Option<String>,
+    /// PLY-12: the videoClip `play` started last, for `the movie`; it is
+    /// playing while the host's sound still has its name.
+    movie: Option<String>,
     /// A wait a function call started (`files(path)` in a web page): the
     /// call op returns it (FLD-2).
     call_wait: Option<Flow>,
@@ -1596,6 +1599,7 @@ impl Interpreter {
             busy_turn: 0,
             files: Vec::new(),
             default_folder: None,
+            movie: None,
             call_wait: None,
             lock_messages: false,
             user_level: 6,
@@ -2219,6 +2223,16 @@ impl Interpreter {
                 "sound" => {
                     let s = host.sound();
                     self.push(s);
+                }
+                // PLY-12: `the movie` (`the movies`, MetaCard and LiveCode
+                // 1.0): the videoClip playing, or `done`.
+                "movie" | "movies" => {
+                    let s = host.sound();
+                    let v = match &self.movie {
+                        Some(m) if s != "done" && s.eq_ignore_ascii_case(m) => m.clone(),
+                        _ => "done".to_string(),
+                    };
+                    self.push(v);
                 }
                 // The default folder and what it holds (FLD-1, FLD-2).
                 // `the folder` and `the directory`: OXT's synonyms (its
@@ -11989,6 +12003,7 @@ impl Interpreter {
 
     /// Hand a sound to the host; an error goes in `the result` (SND-2).
     fn start_sound(&mut self, sound: Sound, host: &mut dyn Host) {
+        self.movie = sound.video.then(|| sound.name.clone());
         if let Err(e) = host.play(&sound) {
             self.result = Value::from(e.message);
         }

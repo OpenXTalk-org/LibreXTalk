@@ -7004,6 +7004,19 @@ function makeEmbed(doc, ref, kind, events) {
     item.wantPaused = true;
     item.bar = playerController(doc, item, events);
     box.append(item.bar.el);
+    // PLY-11: with the controller hidden, showBadge puts a small badge at
+    // the bottom left; clicking it shows the controller (LiveCode 1.0).
+    const badge = doc.createElement("button");
+    badge.type = "button";
+    badge.className = "xt-player-badge";
+    badge.title = "Show the controller";
+    badge.textContent = "\u25B6";
+    badge.addEventListener("pointerdown", (e) => e.stopPropagation());
+    badge.addEventListener("click", (e) => {
+      e.stopPropagation();
+      events.set(ref, "showController", "true", true);
+    });
+    box.append(badge);
     const units = (seconds) => Math.round(seconds * item.scale);
     // What the person does with the controls goes to the engine.
     video.addEventListener("play", () => {
@@ -7120,6 +7133,9 @@ function updateEmbed(item, props, events) {
     item.showSelection = isTrue(props.showselection);
     const shown = props.showcontroller === undefined ? true : isTrue(props.showcontroller);
     el.classList.toggle("xt-player-bare", !shown);
+    el.classList.toggle("xt-player-badged", !shown && isTrue(props.showbadge));
+    // PLY-10: mirrored flips the picture left to right (LiveCode 6.7).
+    video.classList.toggle("xt-player-mirrored", isTrue(props.mirrored));
     video.controls = false;
     video.loop = isTrue(props.looping);
     const loud = Number(props.playloudness ?? 100);

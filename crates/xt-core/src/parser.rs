@@ -6987,6 +6987,8 @@ impl Parser {
                 | "opensockets"
                 | "openfiles"
                 | "sound"
+                | "movie"
+                | "movies"
                 | "defaultfolder"
                 | "directory"
                 | "folder"
@@ -7458,6 +7460,8 @@ pub(crate) const CALL_FORMS: &[&str] = &[
     "opensockets",
     "openfiles",
     "sound",
+    "movie",
+    "movies",
     "files",
     "folders",
     "openprocesses",

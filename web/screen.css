@@ -62,6 +62,10 @@ button:disabled { opacity: .5; cursor: default; }
 /* PLY-5: the controller, as QuickTime's: sound, play, the scrubber, steps. */
 .xt-player-bar { flex: 0 0 16px; display: flex; align-items: stretch; background: linear-gradient(#f4f4f4, #cfcfcf); border-top: 1px solid #8a8a8a; color: #222; user-select: none; }
 .xt-player-bare .xt-player-bar { display: none; }
+/* PLY-10, PLY-11 */
+.xt-player-mirrored { transform: scaleX(-1); }
+.xt-player-badge { display: none; position: absolute; left: 4px; bottom: 4px; width: 16px; height: 14px; padding: 0; margin: 0; border: 1px solid #777; border-radius: 3px; background: linear-gradient(#f4f4f4, #cfcfcf); color: #222; font: 8px system-ui, sans-serif; cursor: default; }
+.xt-player-badged .xt-player-badge { display: block; }
 .xt-player-button { flex: 0 0 18px; padding: 0; margin: 0; border: 0; border-right: 1px solid #9a9a9a; border-radius: 0; background: none; color: inherit; display: flex; align-items: center; justify-content: center; cursor: default; }
 .xt-player-button:active { background: #b8b8b8; }
 .xt-player-button:last-child { border-right: 0; border-left: 1px solid #9a9a9a; }

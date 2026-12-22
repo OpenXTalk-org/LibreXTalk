@@ -1739,6 +1739,32 @@ put the sound"#,
     assert_eq!(disk.out, vec!["chime", "done", "done"]);
 }
 
+#[test]
+fn the_movie_is_the_video_clip_playing_or_done() {
+    // PLY-12: MetaCard and LiveCode's `the movie`; a sound isn't a movie.
+    let mut disk = Disk {
+        ceiling: 6,
+        ..Disk::default()
+    };
+    run_disk(
+        &mut disk,
+        r#"put the movie
+create videoClip "intro"
+set the text of videoClip "intro" to numToByte(1) & numToByte(2)
+play videoClip "intro"
+put the movie && the movies
+create audioClip "chime"
+set the text of audioClip "chime" to numToByte(1)
+play audioClip "chime"
+put the movie
+play videoClip "intro"
+stop playing
+put the movie"#,
+    )
+    .unwrap();
+    assert_eq!(disk.out, vec!["done", "intro intro", "done", "done"]);
+}
+
 // ----- styled text (STY-1 to STY-5) ------
 
 #[test]
