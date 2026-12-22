@@ -125,6 +125,8 @@ pub enum Op {
     MeRef,
     /// Push the reference to `the target`.
     TargetRef,
+    /// SEL-12: the field the text selection (true) or `find` (false) is in.
+    RangeFieldRef(bool),
     /// Push the reference to a template object, making it if need be (TPL-1).
     TemplateRef(ObjKind),
     /// `reset the templateButton` (TPL-2).
@@ -1847,6 +1849,9 @@ impl Compiler {
             }
             ObjSpec::Target => {
                 self.emit(Op::TargetRef);
+            }
+            ObjSpec::RangeField(selected) => {
+                self.emit(Op::RangeFieldRef(*selected));
             }
             ObjSpec::Template(kind) => {
                 self.emit(Op::TemplateRef(*kind));

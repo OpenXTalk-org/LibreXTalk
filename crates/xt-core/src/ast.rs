@@ -406,6 +406,10 @@ pub enum ObjSpec {
     Me,
     /// `the target`
     Target,
+    /// `the selectedField` or `the foundField` after `of`: the field itself,
+    /// as in `the long id of the selectedField` (SEL-12). `true` for the
+    /// selected one.
+    RangeField(bool),
     /// `this card`, or `this card of stack "x"` (OBJ-27)
     This(ObjKind, Option<Box<ObjSpec>>),
     Find {

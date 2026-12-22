@@ -323,8 +323,34 @@ end xtFolder
 -- Windows menu (WIN-35).
 function xtIdeStack pName
   if pName is among the items of "Message Box,Tools,Dictionary,Inspector,My Snippets,Object Menu" then return true
+  if pName is among the lines of xtPaletteNames() then return true
+  if pName is "About libreXTalk" then return true
   return pName is among the lines of xtEditors()
 end xtIdeStack
+
+-- The stacks of the IDE's palettes in the ide folder (IDE-20).
+function xtPaletteNames
+  return "Align & Distribute Objects" & return & "TextPalette" & return & "Window Manager"
+end xtPaletteNames
+
+-- Show one of the IDE's palettes (IDE-20): "ide/<pFile>.xtstack.html",
+-- opened the first time; closing it keeps its stack, so the file is read
+-- once. The palette's own preOpenStack makes it a palette.
+on xtShowPalette pFile, pName
+  if there is no stack pName then open stack ("ide/" & pFile & ".xtstack.html")
+  if there is no stack pName then exit xtShowPalette
+  palette stack pName
+  xtKeepOnScreen pName
+end xtShowPalette
+
+-- Help > About libreXTalk (IDE-21): the About box from the ide folder, a
+-- window of its own, in front.
+on xtShowAbout
+  if there is no stack "About libreXTalk" then open stack "ide/about.xtstack.html"
+  if there is no stack "About libreXTalk" then exit xtShowAbout
+  modeless stack "About libreXTalk"
+  xtKeepOnScreen "About libreXTalk"
+end xtShowAbout
 
 -- The windows a person can see or bring back, front to back: open stacks
 -- that aren't hidden (a minimized one counts).

@@ -137,6 +137,8 @@ export async function idePage(extra = {}) {
     XT_TOOLS_TEXT: await text("web/tools.xtstack.html"),
     XT_SWATCHES_TEXT: await text("web/swatches.xtstack.html"),
     XT_MENUBAR_TEXT: await text("web/menubar.xtstack.html"),
+    // IDE-20: the IDE's other palettes, named in web/ide/index.txt.
+    XT_IDE_STACKS: await folder(text, "ide"),
     // SVI-3: only the small OpenXTalk icon set; the others are files.
     XT_ICONS_OXT: await text("web/icons/OpenXtalkSVGIcons.tsv"),
     // SWL-7: the palettes folder, small enough to carry whole, as JSON
@@ -150,10 +152,19 @@ export async function idePage(extra = {}) {
 
 /** SWL-7: `palettes/index.txt` and the files it names, as JSON. */
 async function palettes(text) {
-  const index = await text("web/palettes/index.txt");
-  const files = { "palettes/index.txt": index };
-  for (const name of index.split("\n").map((l) => l.trim()).filter(Boolean)) {
-    files[`palettes/${name}`] = await text(`web/palettes/${name}`);
+  return folder(text, "palettes", true);
+}
+
+/**
+ * The files a folder of web/ names in its index.txt, as JSON (path: text),
+ * the index too when `withIndex`. Lines starting with # are comments.
+ */
+async function folder(text, name, withIndex = false) {
+  const index = await text(`web/${name}/index.txt`);
+  const files = withIndex ? { [`${name}/index.txt`]: index } : {};
+  for (const line of index.split("\n").map((l) => l.trim())) {
+    if (!line || line.startsWith("#")) continue;
+    files[`${name}/${line}`] = await text(`web/${name}/${line}`);
   }
   return JSON.stringify(files);
 }

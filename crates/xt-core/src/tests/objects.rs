@@ -3394,6 +3394,40 @@ fn an_images_colors_are_built_and_a_buttons_are_not() {
 }
 
 #[test]
+fn disabled_is_built_on_every_control_and_does_not_warn() {
+    // PRT-17 and WRN-2: every kind of control, and a background, takes
+    // disabled as the opposite of enabled; it isn't a custom property, so
+    // the host isn't told it hasn't been built (it was, wrongly, when the
+    // Align & Distribute palette disabled a menu button, 2026-12-22).
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    interp
+        .run_source(
+            r#"
+repeat for each item tKind in "button,field,scrollbar,image,graphic,player,group"
+  do "create" && tKind && quote & "X" & quote
+  do "set the disabled of" && tKind && quote & "X" & quote && "to true"
+  put tKind & ":" & value("the enabled of" && tKind && quote & "X" & quote) & "," & value("the disabled of" && tKind && quote & "X" & quote) & " " after tOut
+end repeat
+put the long id of this card into tCard
+set the disabled of button "X" of tCard to false
+put tOut & "button:" & the enabled of button "X" & "," & the customKeys of button "X"
+"#,
+            &mut host,
+        )
+        .unwrap();
+    assert_eq!(
+        host.out,
+        ["button:false,true field:false,true scrollbar:false,true image:false,true graphic:false,true player:false,true group:false,true button:true,"]
+    );
+    assert!(
+        !host.warnings.iter().any(|w| w.contains("hasn't built yet")),
+        "{:?}",
+        host.warnings
+    );
+}
+
+#[test]
 fn nothing_on_the_unbuilt_list_is_built() {
     // WRN-2: when a property is built, it comes off the list.
     use crate::ast::ObjKind;

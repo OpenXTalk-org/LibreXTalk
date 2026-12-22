@@ -1,0 +1,62 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="generator" content="libreXTalk">
+<meta name="xt-format" content="1">
+<title>About libreXTalk</title>
+</head>
+<body>
+<xt-stack id="2" name="About libreXTalk" cantmodify="true" rect="200,200,620,440" resizable="false">
+<script type="text/x-xtalk">
+-- The About box (IDE-21). The logo is a placeholder until the logo is
+-- designed; the axolotl is libreXTalk's mascot. The version is the
+-- engine's own, read as the box opens.
+on preOpenStack
+  put "libreXTalk" & return & "Version" && the version & return & "MIT OR Apache-2.0" into field "Version"
+  set the textStyle of line 1 of field "Version" to "bold"
+  pass preOpenStack
+end preOpenStack
+
+</script>
+  <xt-card id="2" backcolor="255,255,255">
+    <xt-image id="3" name="Logo" rect="20,20,224,126">
+      <xt-prop name="text" type="data">
+        iVBORw0KGgoAAAANSUhEUgAAAZkAAADVCAMAAACyln1fAAAABGdBTUEAALGPC/xhBQAAAAlQTFRF
+        ////AAAA////fu+PTwAAAAN0Uk5TAP//RFDWIQAABI5JREFUeJztnVtS21AQBa3sf9GpACKAdaV5
+        zwh3VyVfoGO6jQQYm8cDAAAAAAAAAAAAAAAAAAAAwMa2bd03AZ7Z3ui+FXANkQCu4Ww2Ei40AC74
+        7HlxRp1A32/LoBu003CdGXRx25547P+933/2fwCtVN4Hf8kdvuCjeD895A99bIw5b2r5PJ8WDu4n
+        9NVbBA6dXNK+X1MAAAT8/+qz6BoDQg6+aQB4Hd6+mAk/6NfjpxJ9y+cg+wiT9TqosZRDt7tcsDoV
+        gkyltgtl5FBmKqVhKKOgNAxlFBQ+OLRRRgNlpkKZqVQ+1E0ZDWVZ+JxRQpmpUGYqlJkKZaZSWIav
+        zVRUlvmlP9H8s+DgTT/uoPMer7xfmZV1CQeH+9Awr0zsI2c6KeEbKWVu+SCz10r6prjMxCcniXFb
+        0psuLHNnksqcHERdkjJGS9o04WEoE1NGl5EyHk26NPFhKKMxsz4OZYRUl1E0DC5zt1ohnhRpEsLw
+        OaNzQxknmWUOjiQuSJkgUdI0GWEEZfYXAmgQbCbKlKyMLF98mTuSW+bnsVLCUEat5/lglJETp0pQ
+        RtCOMjvZZbarN/GHoYxB0PfDXZajzBciXVnKBIShjMXQt+NRRkOorPM059ko84NYWeoyEWEoY3P0
+        ecSzaJR5JtjWSZq0MJSxWqKMiZoyW+bJjDK+NHlhKGP3tCKkC2UcnnLDUMYhijJ6MoRRJoLGMgFN
+        lnvdWgNIMUaZAPrK+GdO5rq1BpCjjDJ+kpRRxk1bmYiV9Vi31gCynFHGS5ozyjjpKhMzspzq1hpA
+        njTK+EiUVhWGMgHCKCMn0xplPKRaqwlDmRBllJGSq60kDGWCpFFGRksZzmYCsrVVpKFMjDTKyGgq
+        w09nLukqw8+aryh3RhkhbWV4tPmCamUZO5SJUEYZKY1l+O3ZU4rvyylLlAkwRhkxiWUuw/BswDN6
+        y/Cs8zWUmUpeGUkYXt1kTXcZXkVrBWWmklZGGIZXa1xBmalklRGH4fWaF1SWWf1ZvIStbq0BlJZZ
+        pEnY6tYaQFKZwwLLvyV5rzJF3QvLLOb8k8Vlisgpc6h/tUeZQ+rKLPfcm5SJKJORhjKuMNvJImUO
+        KCtztuhcpYwnzHY66ZuljKfMxSZlnphTxr5LGUeY7WrUM0wZR5nrVcr8IL7MofTrVccyZexlJLP2
+        acoElgk9n1HGHEZcxrZNGXMZ4bB1PL1MS+joMoe6pctTy7RQUUa8bFynTGyZuDSUMYahjImCMppt
+        0z5lostEpXmZMtGoxynzj8wk15IW70KZR3eZmG9qtKP3IDXKtaPFO1GmvUzWfom7XJLMyB31rN6A
+        HDEKRU2z88kRo1HUNDueFC86Q127w8nQojTUtTucDC1aQ127s0mwojfUtTuaeCkGQ127o4mXYjHU
+        tTuZcCc2Q127g4lWYjTUtTuYaCVWQ127cwk2YjbUtTuXYCNmQ127r4beDmWqoMxELHIoMxXKjAap
+        UyHMNLb9P18XsgIAAAAAAAAAAAAAAAAAAADUwa9qTIUyU6EMAACABa6gU6HMUPil+qlQZig8v0jK
+        XzdCp8HGv1jyAAAAAElFTkSuQmCC
+      </xt-prop>
+    </xt-image>
+    <xt-image id="4" name="Axolotl" rect="236,10,412,142" svgxml="&lt;svg xmlns=&quot;http://www.w3.org/2000/svg&quot; viewBox=&quot;0 0 240 180&quot;>&#10;  &lt;!-- An original cartoon axolotl for libreXTalk's About box (2026-12-22). -->&#10;  &lt;defs>&#10;    &lt;radialGradient id=&quot;skin&quot; cx=&quot;45%&quot; cy=&quot;35%&quot; r=&quot;70%&quot;>&#10;      &lt;stop offset=&quot;0&quot; stop-color=&quot;#ffd6e4&quot;/>&#10;      &lt;stop offset=&quot;1&quot; stop-color=&quot;#f7a1bf&quot;/>&#10;    &lt;/radialGradient>&#10;    &lt;linearGradient id=&quot;fin&quot; x1=&quot;0&quot; y1=&quot;0&quot; x2=&quot;0&quot; y2=&quot;1&quot;>&#10;      &lt;stop offset=&quot;0&quot; stop-color=&quot;#ffc2d6&quot;/>&#10;      &lt;stop offset=&quot;1&quot; stop-color=&quot;#f48fb1&quot; stop-opacity=&quot;0.7&quot;/>&#10;    &lt;/linearGradient>&#10;  &lt;/defs>&#10;  &lt;!-- tail, with its fin -->&#10;  &lt;path d=&quot;M150 118 C185 112 210 92 228 70 C226 100 205 132 160 140 Z&quot; fill=&quot;url(#fin)&quot; stroke=&quot;#d9668f&quot; stroke-width=&quot;2&quot; stroke-linejoin=&quot;round&quot;/>&#10;  &lt;!-- body -->&#10;  &lt;ellipse cx=&quot;128&quot; cy=&quot;124&quot; rx=&quot;44&quot; ry=&quot;26&quot; fill=&quot;url(#skin)&quot; stroke=&quot;#d9668f&quot; stroke-width=&quot;2.5&quot;/>&#10;  &lt;!-- legs: short and chubby, with little toes -->&#10;  &lt;g fill=&quot;url(#skin)&quot; stroke=&quot;#d9668f&quot; stroke-width=&quot;2.2&quot; stroke-linejoin=&quot;round&quot;>&#10;    &lt;path d=&quot;M140 138 C144 150 146 156 144 160 C150 163 156 162 158 158 C156 152 154 146 154 136 Z&quot;/>&#10;    &lt;path d=&quot;M96 138 C92 150 88 155 84 158 C88 163 96 164 100 160 C102 152 106 146 110 140 Z&quot;/>&#10;  &lt;/g>&#10;  &lt;g fill=&quot;#f7a1bf&quot; stroke=&quot;#d9668f&quot; stroke-width=&quot;1.6&quot;>&#10;    &lt;circle cx=&quot;143&quot; cy=&quot;161&quot; r=&quot;3&quot;/>&lt;circle cx=&quot;150&quot; cy=&quot;163&quot; r=&quot;3&quot;/>&lt;circle cx=&quot;157&quot; cy=&quot;160&quot; r=&quot;3&quot;/>&#10;    &lt;circle cx=&quot;83&quot; cy=&quot;159&quot; r=&quot;3&quot;/>&lt;circle cx=&quot;90&quot; cy=&quot;163&quot; r=&quot;3&quot;/>&lt;circle cx=&quot;98&quot; cy=&quot;162&quot; r=&quot;3&quot;/>&#10;  &lt;/g>&#10;  &lt;!-- gills, three frilly fronds on each side -->&#10;  &lt;g fill=&quot;#ff6f9c&quot; stroke=&quot;#d94f7f&quot; stroke-width=&quot;2&quot; stroke-linejoin=&quot;round&quot;>&#10;    &lt;path d=&quot;M40 66 C22 52 14 40 16 30 C26 34 34 46 48 58 Z&quot;/>&#10;    &lt;path d=&quot;M36 82 C16 78 6 70 4 60 C16 60 28 68 42 76 Z&quot;/>&#10;    &lt;path d=&quot;M40 98 C22 102 10 100 4 92 C14 86 28 88 44 92 Z&quot;/>&#10;    &lt;path d=&quot;M136 66 C154 52 162 40 160 30 C150 34 142 46 128 58 Z&quot;/>&#10;    &lt;path d=&quot;M140 82 C160 78 170 70 172 60 C160 60 148 68 134 76 Z&quot;/>&#10;    &lt;path d=&quot;M136 98 C154 102 166 100 172 92 C162 86 148 88 132 92 Z&quot;/>&#10;  &lt;/g>&#10;  &lt;g fill=&quot;none&quot; stroke=&quot;#ffb3cb&quot; stroke-width=&quot;2&quot; stroke-linecap=&quot;round&quot;>&#10;    &lt;path d=&quot;M22 36 l4 6 M28 44 l5 5 M10 64 l6 3 M16 70 l6 2 M10 94 l6 -1 M18 96 l6 -1&quot;/>&#10;    &lt;path d=&quot;M154 36 l-4 6 M148 44 l-5 5 M166 64 l-6 3 M160 70 l-6 2 M166 94 l-6 -1 M158 96 l-6 -1&quot;/>&#10;  &lt;/g>&#10;  &lt;!-- head -->&#10;  &lt;ellipse cx=&quot;88&quot; cy=&quot;84&quot; rx=&quot;50&quot; ry=&quot;40&quot; fill=&quot;url(#skin)&quot; stroke=&quot;#d9668f&quot; stroke-width=&quot;2.5&quot;/>&#10;  &lt;!-- eyes, with a shine -->&#10;  &lt;circle cx=&quot;66&quot; cy=&quot;78&quot; r=&quot;7&quot; fill=&quot;#2b1d2e&quot;/>&#10;  &lt;circle cx=&quot;110&quot; cy=&quot;78&quot; r=&quot;7&quot; fill=&quot;#2b1d2e&quot;/>&#10;  &lt;circle cx=&quot;68.5&quot; cy=&quot;75.5&quot; r=&quot;2.4&quot; fill=&quot;#ffffff&quot;/>&#10;  &lt;circle cx=&quot;112.5&quot; cy=&quot;75.5&quot; r=&quot;2.4&quot; fill=&quot;#ffffff&quot;/>&#10;  &lt;!-- cheeks -->&#10;  &lt;ellipse cx=&quot;56&quot; cy=&quot;96&quot; rx=&quot;8&quot; ry=&quot;5&quot; fill=&quot;#ff8fb3&quot; opacity=&quot;0.6&quot;/>&#10;  &lt;ellipse cx=&quot;120&quot; cy=&quot;96&quot; rx=&quot;8&quot; ry=&quot;5&quot; fill=&quot;#ff8fb3&quot; opacity=&quot;0.6&quot;/>&#10;  &lt;!-- a wide, happy smile -->&#10;  &lt;path d=&quot;M74 96 Q88 108 102 96&quot; fill=&quot;none&quot; stroke=&quot;#2b1d2e&quot; stroke-width=&quot;3&quot; stroke-linecap=&quot;round&quot;/>&#10;  &lt;!-- spots on the body -->&#10;  &lt;circle cx=&quot;136&quot; cy=&quot;112&quot; r=&quot;3&quot; fill=&quot;#f48fb1&quot;/>&#10;  &lt;circle cx=&quot;150&quot; cy=&quot;122&quot; r=&quot;2.4&quot; fill=&quot;#f48fb1&quot;/>&#10;  &lt;circle cx=&quot;124&quot; cy=&quot;130&quot; r=&quot;2&quot; fill=&quot;#f48fb1&quot;/>&#10;&lt;/svg>&#10;"></xt-image>
+    <xt-field id="5" name="Version" locktext="true" opaque="false" rect="20,144,400,200" showborder="false" xt-style="transparent" textalign="center"></xt-field>
+    <xt-button id="6" name="OK" rect="330,200,400,226">
+<script type="text/x-xtalk">
+on mouseUp
+  close this stack
+end mouseUp
+</script>
+    </xt-button>
+  </xt-card>
+</xt-stack>
+</body>
+</html>

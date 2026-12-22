@@ -1,0 +1,5 @@
+# The IDE's palettes (IDE-20): the page loads each file named here.
+align.xtstack.html
+text.xtstack.html
+windows.xtstack.html
+about.xtstack.html

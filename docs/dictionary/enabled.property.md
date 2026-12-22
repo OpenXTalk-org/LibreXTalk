@@ -4,14 +4,14 @@ type: property
 layer: object model
 status: built
 synonyms: disabled
-rules: PRT-17
+rules: PRT-17, DIS-1
 compat: HyperCard, LiveCode
 platforms: all
 ---
 
 # enabled
 
-Whether the control can be used; also a menu's or menu item's. Applies to: every control, and menus. `the disabled` is its opposite, as in OpenXTalk: setting one sets the other.
+Whether the control can be used; also a menu's or menu item's. Applies to: every control, and menus. `the disabled` is its opposite, as in OpenXTalk: setting one sets the other. A disabled control is drawn at half its strength, whatever its kind, and a disabled group dims everything in it.
 
 ## Syntax
 

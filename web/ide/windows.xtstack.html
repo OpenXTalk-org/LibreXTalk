@@ -1,0 +1,813 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="generator" content="libreXTalk">
+<meta name="xt-format" content="1">
+<title>Window Manager</title>
+</head>
+<body>
+<xt-stack id="18947" name="Window Manager" compatibleversion="7.1" cscale="20" ctitlebar="" label="Window Manager" rect="623,146,913,583" resizable="false">
+  <xt-card id="1002">
+<script type="text/x-xtalk">
+constant kPcts = "50,33,25,20,10"
+constant kTitleFallback = 28
+constant kKinds = "open,hidden,closed,self,screen1,screen2"
+constant kBtnPad = 8
+constant kTopGap = 6
+local sScale, sBL, sBT, sBR, sBB, sSig, sDrag, sScreens, sKeepId
+
+on openCard
+   msShowScale
+   msRebuild
+   msSchedule
+end openCard
+
+on closeCard
+   unsubscribe me from "windows"
+   if sKeepId is not empty then
+      cancel sKeepId
+      put empty into sKeepId
+   end if
+end closeCard
+
+-- ---- changes of screen and focus ----
+
+-- Rebuild the map only when something it shows has changed, such as the
+-- size or number of the screens
+on msScreensChanged
+   if sDrag is "true" then exit msScreensChanged
+   if msSignature() is not sSig then msRebuild
+end msScreensChanged
+
+-- the check a moment later catches a window the system moves after the
+-- screens have changed
+on desktopChanged
+   msScreensChanged
+   msCheckSelfSoon
+   pass desktopChanged
+end desktopChanged
+
+-- the user moved the manager's window: bring it back to the main screen
+-- once the mouse is released
+on moveStack
+   msCheckSelfSoon
+   pass moveStack
+end moveStack
+
+on msCheckSelfSoon
+   if sKeepId is not empty then cancel sKeepId
+   send "msCheckSelf" to me in 250 milliseconds
+   put the result into sKeepId
+end msCheckSelfSoon
+
+on msCheckSelf
+   local tMe, tBefore
+   put empty into sKeepId
+   put the short name of the owner of me into tMe
+   -- a delayed message may run with another stack as the default stack
+   set the defaultStack to tMe
+   put the topLeft of stack tMe into tBefore
+   msKeepSelf
+   if the topLeft of stack tMe is not tBefore then msRebuild
+end msCheckSelf
+
+on resume
+   msScreensChanged
+   pass resume
+end resume
+
+on resumeStack
+   msScreensChanged
+   pass resumeStack
+end resumeStack
+
+-- "Auto update": the engine says when a window has moved, changed size,
+-- been shown, hidden, minimized, opened, or closed (PUB-6), once that is
+-- over and only while the manager can be seen; nothing is asked on a
+-- timer. Off, the map changes only with Refresh.
+on msSchedule
+   if the hilite of button "Auto update" is true then
+      subscribe me to "windows" with message "msWindowsChanged"
+   else
+      unsubscribe me from "windows"
+   end if
+end msSchedule
+
+on msWindowsChanged
+   if sDrag is not "true" then
+      if msSignature() is not sSig then msRebuild
+   end if
+end msWindowsChanged
+
+-- ---- colours: used by the map and by the key ----
+
+-- open: visible window; hidden: open but not visible (pink);
+-- closed: in memory but not open (purple)
+function msColor pKind
+   local tCustom
+   put the cKeyColors of stack "Window Manager" into tCustom
+   if tCustom is an array then
+      if tCustom[pKind] is not empty then return tCustom[pKind]
+   end if
+   switch pKind
+      case "self"
+         return "255,205,100"
+      case "hidden"
+         return "255,200,215"
+      case "closed"
+         return "215,195,240"
+      case "screen1"
+         return "95,95,112"
+      case "screen2"
+         return "78,78,92"
+      default
+         return "190,215,255"
+   end switch
+end msColor
+
+function msEdge pKind
+   switch pKind
+      case "hidden"
+         return "150,80,105"
+      case "closed"
+         return "100,80,150"
+      case "screen1"
+      case "screen2"
+         return "150,150,165"
+      default
+         return "30,30,60"
+   end switch
+end msEdge
+
+-- ---- scale of the stand-ins ----
+
+-- 33 means exactly one third; the others are whole percentages
+function msPctScale pPct
+   if pPct is 33 then return 1 / 3
+   return pPct / 100
+end msPctScale
+
+-- The scale in use. A chosen percentage is limited so the manager's own
+-- window still fits the main screen. Auto takes the largest of the standard
+-- scales (1/2, 1/3, 1/4, 1/5, 1/10) whose map fits 640 by 400, since every
+-- pixel of the map is then a whole number of real pixels.
+function msScale pVW, pVH
+   local tSel, tScr, tMaxW, tMaxH, tFit, tPct, tS
+   put the cScale of stack "Window Manager" into tSel
+   put line 1 of the working screenRects into tScr
+   put (item 3 of tScr - item 1 of tScr) - 60 into tMaxW
+   put (item 4 of tScr - item 2 of tScr) - 290 into tMaxH
+   put min(tMaxW / pVW, tMaxH / pVH) into tFit
+   if tSel is an integer then
+      if tSel is among the items of kPcts then return min(msPctScale(tSel), tFit)
+   end if
+   repeat for each item tPct in kPcts
+      put msPctScale(tPct) into tS
+      if pVW * tS <= 640 and pVH * tS <= 400 and tS <= tFit then return tS
+   end repeat
+   return min(tFit, 640 / pVW, 400 / pVH)
+end msScale
+
+-- show the stored choice in the menu (setting the label sends no menuPick)
+on msShowScale
+   local tSel
+   put the cScale of stack "Window Manager" into tSel
+   if tSel is an integer then
+      if tSel is among the items of kPcts then
+         set the label of button "Scale" to tSel & "%"
+         exit msShowScale
+      end if
+   end if
+   set the label of button "Scale" to "Auto"
+end msShowScale
+
+-- called by the menu: pItem is "Auto", "10%" and so on
+on msSetScale pItem
+   if pItem is "Auto" then
+      set the cScale of stack "Window Manager" to "auto"
+   else
+      replace "%" with empty in pItem
+      set the cScale of stack "Window Manager" to pItem
+   end if
+   msRebuild
+end msSetScale
+
+-- ---- window frames ----
+
+-- The frame around a window's rect: left, top, right, bottom. When it cannot
+-- be measured, only a title bar of kTitleFallback pixels is assumed.
+function msInsets pName
+   local tRect, tEff, tOK, tL, tT, tRt, tB
+   put the rect of stack pName into tRect
+   put the effective rect of stack pName into tEff
+   put false into tOK
+   if the number of items of tEff is 4 then
+      if item 4 of tEff is an integer then put true into tOK
+   end if
+   if tOK is true then
+      put max(0, item 1 of tRect - item 1 of tEff) into tL
+      put max(0, item 2 of tRect - item 2 of tEff) into tT
+      put max(0, item 3 of tEff - item 3 of tRect) into tRt
+      put max(0, item 4 of tEff - item 4 of tRect) into tB
+      return tL & "," & tT & "," & tRt & "," & tB
+   end if
+   return "0," & kTitleFallback & ",0,0"
+end msInsets
+
+function msOuter pName
+   local tRect, tIns
+   put the rect of stack pName into tRect
+   put msInsets(pName) into tIns
+   return (item 1 of tRect - item 1 of tIns) & "," & (item 2 of tRect - item 2 of tIns) & "," & (item 3 of tRect + item 3 of tIns) & "," & (item 4 of tRect + item 4 of tIns)
+end msOuter
+
+on msMoveOuter pName, pL, pT
+   local tIns
+   put msInsets(pName) into tIns
+   set the topLeft of stack pName to (pL + item 1 of tIns), (pT + item 2 of tIns)
+end msMoveOuter
+
+-- the rect on the map of a window's outer rect; always a few pixels big so
+-- that it can be grabbed, even at 10 percent
+function msMapRect pOuter, pDesk
+   local tL, tT, tR, tB
+   put item 1 of pDesk + round((item 1 of pOuter - sBL) * sScale) into tL
+   put item 2 of pDesk + round((item 2 of pOuter - sBT) * sScale) into tT
+   put max(tL + 6, item 1 of pDesk + round((item 3 of pOuter - sBL) * sScale)) into tR
+   put max(tT + 4, item 2 of pDesk + round((item 4 of pOuter - sBT) * sScale)) into tB
+   return tL & "," & tT & "," & tR & "," & tB
+end msMapRect
+
+-- ---- windows and screens ----
+
+-- The windows the map shows, frontmost first. Hidden windows are left out
+-- unless "Show hidden" is on; then the stacks that are in memory but not
+-- open (main stacks and their substacks) come last, behind the open ones.
+-- Script-only stacks have no window, so they are never listed.
+function msStacks
+   local tList, tOut, tName, tShowIDE, tShowHidden, tSeen, tMain, tSubs, tSub, tMains, tOpenNow
+   put the hilite of button "Show IDE windows" into tShowIDE
+   put the hilite of button "Show hidden" into tShowHidden
+   put the openStacks into tList
+   put tList into tOpenNow
+   if tShowHidden is true then
+      put the mainStacks into tMains
+      repeat for each line tMain in tMains
+         put return & tMain after tList
+         put the substacks of stack tMain into tSubs
+         repeat for each line tSub in tSubs
+            put return & tSub after tList
+         end repeat
+      end repeat
+   end if
+   repeat for each line tName in tList
+      if tName is empty then next repeat
+      if tSeen[tName] is true then next repeat
+      put true into tSeen[tName]
+      -- a script-only stack has a window only when it is open
+      if the scriptOnly of stack tName is true then
+         if not (tName is among the lines of tOpenNow) then next repeat
+      end if
+      if tShowHidden is not true then
+         if the visible of stack tName is not true then next repeat
+      end if
+      -- the IDE's own windows (xtIdeStack, IDE-20) and its menu bar stack
+      if tShowIDE is not true then
+         if xtIdeStack(tName) then next repeat
+         if tName is "Menubar" then next repeat
+      end if
+      put tName & return after tOut
+   end repeat
+   if tOut is not empty then delete the last char of tOut
+   return tOut
+end msStacks
+
+-- what the map shows of each window: where it is, whether it is visible and
+-- whether it is open, so a change of any of them rebuilds the map
+function msSignature
+   local tList, tName, tSig, tOpen
+   put the openStacks into tOpen
+   put the working screenRects & "|" into tSig
+   put msStacks() into tList
+   repeat for each line tName in tList
+      put tName & ":" & msOuter(tName) & ":" & the visible of stack tName & ":" & (tName is among the lines of tOpen) & ";" after tSig
+   end repeat
+   return tSig
+end msSignature
+
+function msScreenFor pL, pT, pW, pH, pScreens
+   local tCX, tCY, tIdx, tBest, tBestD, tDX, tDY, tD, tS
+   put pL + pW / 2 into tCX
+   put pT + pH / 2 into tCY
+   put 1 into tBest
+   put 1000000000000 into tBestD
+   put 0 into tIdx
+   repeat for each line tS in pScreens
+      add 1 to tIdx
+      put max(item 1 of tS - tCX, tCX - item 3 of tS, 0) into tDX
+      put max(item 2 of tS - tCY, tCY - item 4 of tS, 0) into tDY
+      put tDX * tDX + tDY * tDY into tD
+      if tD < tBestD then
+         put tD into tBestD
+         put tIdx into tBest
+      end if
+   end repeat
+   return tBest
+end msScreenFor
+
+function msFit pL, pT, pW, pH, pScreen
+   local tNL, tNT
+   put max(item 1 of pScreen, min(pL, item 3 of pScreen - pW)) into tNL
+   put max(item 2 of pScreen, min(pT, item 4 of pScreen - pH)) into tNT
+   return tNL & "," & tNT
+end msFit
+
+on msGather
+   local tScr, tList, tName, tOuter, tW, tH, tPos, tMoved, tMe, tMeOuter, tIdx, tTarget, tBarName, tTop
+   put the working screenRects into tScr
+   put the short name of this stack into tMe
+   put msOuter(tMe) into tMeOuter
+   put item 3 of tMeOuter - item 1 of tMeOuter into tW
+   put item 4 of tMeOuter - item 2 of tMeOuter into tH
+   put msScreenFor(item 1 of tMeOuter, item 2 of tMeOuter, tW, tH, tScr) into tIdx
+   put line tIdx of tScr into tTarget
+   put 0 into tMoved
+   put item 2 of tTarget into tTop
+   -- the menu bar comes first, at the top left of the screen; the others go below it
+   put "Menubar" into tBarName
+   if there is a stack tBarName then
+      if the visible of stack tBarName is true then
+         put msOuter(tBarName) into tOuter
+         if item 1 of tOuter <> item 1 of tTarget or item 2 of tOuter <> item 2 of tTarget then
+            msMoveOuter tBarName, item 1 of tTarget, item 2 of tTarget
+            add 1 to tMoved
+         end if
+         put msOuter(tBarName) into tOuter
+         put item 4 of tOuter into tTop
+      end if
+   end if
+   put msStacks() into tList
+   repeat for each line tName in tList
+      if tName is tBarName then next repeat
+      -- only windows on screen are gathered, never hidden stacks
+      if the visible of stack tName is not true then next repeat
+      put msOuter(tName) into tOuter
+      put item 3 of tOuter - item 1 of tOuter into tW
+      put item 4 of tOuter - item 2 of tOuter into tH
+      -- already wholly on the target screen: leave it where it is
+      if item 1 of tOuter >= item 1 of tTarget and item 3 of tOuter <= item 3 of tTarget and item 2 of tOuter >= item 2 of tTarget and item 4 of tOuter <= item 4 of tTarget then next repeat
+      -- top left of the screen, below the menu bar; msFit keeps a tall window on the screen
+      put msFit(item 1 of tTarget, tTop, tW, tH, tTarget) into tPos
+      msMoveOuter tName, item 1 of tPos, item 2 of tPos
+      add 1 to tMoved
+   end repeat
+   msRebuild
+   put tMoved && "window(s) brought onto screen" && tIdx & "." into field "Info"
+end msGather
+
+-- ---- layout of the manager's own window ----
+
+-- Place the controls for a window pCW wide with a map pMapH high, and give
+-- back the height the window needs
+function msLayout pCW, pMapH
+   local tY, tHalf, tX, tRowY, i, tKind
+   -- the row of buttons at the top is placed by msPlaceTop, once the map is known
+   put 40 + pMapH + 8 into tY
+   if pCW >= 440 then
+      set the rect of button "Show IDE windows" to 10, tY, 150, tY + 22
+      set the rect of button "Auto update" to 156, tY, 266, tY + 22
+      set the rect of button "Main only" to 272, tY, 422, tY + 22
+      add 28 to tY
+      set the rect of button "Show hidden" to 10, tY, 200, tY + 22
+      add 28 to tY
+   else
+      set the rect of button "Show IDE windows" to 10, tY, pCW - 10, tY + 22
+      add 24 to tY
+      set the rect of button "Auto update" to 10, tY, pCW - 10, tY + 22
+      add 24 to tY
+      set the rect of button "Main only" to 10, tY, pCW - 10, tY + 22
+      add 24 to tY
+      set the rect of button "Show hidden" to 10, tY, pCW - 10, tY + 22
+      add 28 to tY
+   end if
+   -- the colour key: two columns, the swatches take their colours from msColor
+   put round((pCW - 20) / 2) into tHalf
+   repeat with i = 1 to 6
+      put item i of kKinds into tKind
+      put 10 + ((i - 1) mod 2) * tHalf into tX
+      put tY + ((i - 1) div 2) * 20 into tRowY
+      set the rect of graphic ("KeySwatch" & i) to tX, tRowY + 1, tX + 14, tRowY + 15
+      set the backgroundColor of graphic ("KeySwatch" & i) to msColor(tKind)
+      set the foregroundColor of graphic ("KeySwatch" & i) to msEdge(tKind)
+      set the rect of field ("KeyLabel" & i) to tX + 18, tRowY, tX + tHalf - 4, tRowY + 16
+   end repeat
+   add 66 to tY
+   set the rect of field "Info" to 10, tY, pCW - 10, tY + 44
+   return tY + 54
+end msLayout
+
+-- ---- the row of buttons at the top ----
+
+-- The widths of "Scale", "Refresh" and "Gather": each as wide as its label
+-- needs, with kBtnPad more on either side; the menu also has room for its arrows
+function msTopWidths
+   local tScaleW, tRefreshW, tGatherW
+   put max(80, (the formattedWidth of button "Scale") + 26) into tScaleW
+   put (the formattedWidth of button "Refresh") + 2 * kBtnPad into tRefreshW
+   put (the formattedWidth of button "Gather") + 2 * kBtnPad into tGatherW
+   return tScaleW & "," & tRefreshW & "," & tGatherW
+end msTopWidths
+
+-- the width of the whole row, with the gaps between the buttons
+function msTopWidth
+   local tW
+   put msTopWidths() into tW
+   return item 1 of tW + item 2 of tW + item 3 of tW + 2 * kTopGap
+end msTopWidth
+
+-- Place the row centred on pMidX, the middle of the thumbnail of screen 1,
+-- but never nearer than 8 pixels to the edges of a window pCW wide
+on msPlaceTop pCW, pMidX
+   local tW, tTotal, tX
+   put msTopWidths() into tW
+   put msTopWidth() into tTotal
+   put pMidX - round(tTotal / 2) into tX
+   put max(8, min(tX, pCW - 8 - tTotal)) into tX
+   set the rect of button "Scale" to tX, 8, tX + item 1 of tW, 32
+   add item 1 of tW + kTopGap to tX
+   set the rect of button "Refresh" to tX, 8, tX + item 2 of tW, 32
+   add item 2 of tW + kTopGap to tX
+   set the rect of button "Gather" to tX, 8, tX + item 3 of tW, 32
+end msPlaceTop
+
+-- ---- keeping the manager's own window on the main screen ----
+
+-- true when pRect lies wholly within pScreen
+function msInside pRect, pScreen
+   if item 1 of pRect < item 1 of pScreen then return false
+   if item 2 of pRect < item 2 of pScreen then return false
+   if item 3 of pRect > item 3 of pScreen then return false
+   if item 4 of pRect > item 4 of pScreen then return false
+   return true
+end msInside
+
+-- true when any part of pRect is on pScreen
+function msOverlaps pRect, pScreen
+   if item 3 of pRect <= item 1 of pScreen then return false
+   if item 1 of pRect >= item 3 of pScreen then return false
+   if item 4 of pRect <= item 2 of pScreen then return false
+   if item 2 of pRect >= item 4 of pScreen then return false
+   return true
+end msOverlaps
+
+-- Where the manager goes when its screen is gone: just below the bottom left
+-- of the IDE's menu bar stack (Menubar) when that is showing on the main screen,
+-- or else the top left of the main screen's working area
+function msHome pMain
+   local tBarName, tBar
+   put "Menubar" into tBarName
+   if there is a stack tBarName then
+      if tBarName is among the lines of the openStacks then
+         if the visible of stack tBarName is true then
+            put msOuter(tBarName) into tBar
+            if item 1 of tBar >= item 1 of pMain and item 1 of tBar < item 3 of pMain and item 4 of tBar > item 2 of pMain and item 4 of tBar < item 4 of pMain then
+               return item 1 of tBar & "," & item 4 of tBar
+            end if
+         end if
+      end if
+   end if
+   return item 1 of pMain & "," & item 2 of pMain
+end msHome
+
+-- The outer top left the manager's window should have, or empty to leave it
+-- where it is. pOuter is its outer rect and pScreens the working areas of the
+-- screens, the main one first. It goes home when pGoHome is true or when it
+-- is on no screen at all; partly off the main screen, it is pushed back in.
+function msSelfPos pOuter, pScreens, pGoHome
+   local tMain, tW, tH, tPos, tLine, tOn
+   put line 1 of pScreens into tMain
+   if pGoHome is not true then
+      if msInside(pOuter, tMain) then return empty
+      put false into tOn
+      repeat for each line tLine in pScreens
+         if msOverlaps(pOuter, tLine) then put true into tOn
+      end repeat
+      if tOn is false then put true into pGoHome
+   end if
+   if pGoHome is true then
+      put msHome(tMain) into tPos
+   else
+      put item 1 of pOuter & "," & item 2 of pOuter into tPos
+   end if
+   put item 3 of pOuter - item 1 of pOuter into tW
+   put item 4 of pOuter - item 2 of pOuter into tH
+   return msFit(item 1 of tPos, item 2 of tPos, tW, tH, tMain)
+end msSelfPos
+
+-- Keep the manager's own window wholly on the main screen (line 1 of the
+-- screenRects). When a screen has been disconnected it goes to msHome, unless
+-- the main screen is the same one and the window is already wholly on it.
+on msKeepSelf
+   local tMe, tOuter, tScr, tAll, tGoHome, tPos
+   -- never while the user is dragging: look again once the mouse is up
+   if the mouse is down then
+      msCheckSelfSoon
+      exit msKeepSelf
+   end if
+   put the short name of the owner of me into tMe
+   put msOuter(tMe) into tOuter
+   put the working screenRects into tScr
+   put the screenRects into tAll
+   put false into tGoHome
+   if sScreens is not empty then
+      if the number of lines of tAll < the number of lines of sScreens then
+         if line 1 of tAll is not line 1 of sScreens then
+            put true into tGoHome
+         else if msInside(tOuter, line 1 of tScr) is false then
+            put true into tGoHome
+         end if
+      end if
+   end if
+   put tAll into sScreens
+   put msSelfPos(tOuter, tScr, tGoHome) into tPos
+   if tPos is empty then exit msKeepSelf
+   if tPos is (item 1 of tOuter & "," & item 2 of tOuter) then exit msKeepSelf
+   msMoveOuter tMe, item 1 of tPos, item 2 of tPos
+end msKeepSelf
+
+on msRebuild
+   local tList, tName, tDesk, tScr, tR, tGid, tCount, tVW, tVH, tCW, tStackH, tSR
+   local tL, tT, tDW, tDH, tDL, tDT, tLine, i, tRight, tBottom, tN, tPct, tNote, tSel
+   local tKind, tOpen
+   lock screen
+   lock messages
+   repeat with i = the number of controls of this card down to 1
+      if the cMsStack of control i is not empty or the cMsScreen of control i is not empty then delete control i
+   end repeat
+   -- the map covers all the screens (working areas), not the windows
+   put the working screenRects into tScr
+   put line 1 of tScr into tR
+   put item 1 of tR into sBL
+   put item 2 of tR into sBT
+   put item 3 of tR into sBR
+   put item 4 of tR into sBB
+   repeat for each line tLine in tScr
+      if item 1 of tLine < sBL then put item 1 of tLine into sBL
+      if item 2 of tLine < sBT then put item 2 of tLine into sBT
+      if item 3 of tLine > sBR then put item 3 of tLine into sBR
+      if item 4 of tLine > sBB then put item 4 of tLine into sBB
+   end repeat
+   put sBR - sBL into tVW
+   put sBB - sBT into tVH
+   put msScale(tVW, tVH) into sScale
+   put round(tVW * sScale) into tDW
+   put round(tVH * sScale) into tDH
+   -- the manager's window follows the size of the map
+   put max(270, tDW + 20, msTopWidth() + 16) into tCW
+   put msLayout(tCW, tDH) into tStackH
+   put the rect of this stack into tSR
+   set the rect of this stack to item 1 of tSR, item 2 of tSR, item 1 of tSR + tCW, item 2 of tSR + tStackH
+   msKeepSelf
+   put round((tCW - tDW) / 2) into tDL
+   put 40 into tDT
+   set the rect of graphic "Desktop" to tDL, tDT, tDL + tDW, tDT + tDH
+   put the rect of graphic "Desktop" into tDesk
+   -- the top buttons sit centred above the thumbnail of screen 1
+   put line 1 of tScr into tR
+   msPlaceTop tCW, item 1 of tDesk + round(((item 1 of tR + item 3 of tR) / 2 - sBL) * sScale)
+   -- one lighter rectangle for each screen; the first is the main screen
+   put 0 into tN
+   repeat for each line tLine in tScr
+      add 1 to tN
+      create graphic "Screen " & tN
+      put it into tGid
+      set the style of tGid to "rectangle"
+      set the rect of tGid to item 1 of tDesk + round((item 1 of tLine - sBL) * sScale), item 2 of tDesk + round((item 2 of tLine - sBT) * sScale), item 1 of tDesk + round((item 3 of tLine - sBL) * sScale), item 2 of tDesk + round((item 4 of tLine - sBT) * sScale)
+      set the opaque of tGid to true
+      set the filled of tGid to true
+      if tN is 1 then
+         put "screen1" into tKind
+      else
+         put "screen2" into tKind
+      end if
+      set the backgroundColor of tGid to msColor(tKind)
+      set the foregroundColor of tGid to msEdge(tKind)
+      set the cMsScreen of tGid to tN
+   end repeat
+   put msStacks() into tList
+   put the openStacks into tOpen
+   put 0 into tCount
+   -- the list is frontmost first, so build it backwards: the front window ends on top
+   repeat with i = the number of lines of tList down to 1
+      put line i of tList into tName
+      put msMapRect(msOuter(tName), tDesk) into tR
+      -- clip to the map so a window partly off screen does not spill onto the controls
+      put max(item 1 of tR, item 1 of tDesk) into tL
+      put max(item 2 of tR, item 2 of tDesk) into tT
+      put min(item 3 of tR, item 3 of tDesk) into tRight
+      put min(item 4 of tR, item 4 of tDesk) into tBottom
+      if tRight - tL < 3 or tBottom - tT < 3 then next repeat
+      add 1 to tCount
+      create graphic "Stand-in " & tCount
+      put it into tGid
+      set the style of tGid to "rectangle"
+      set the rect of tGid to tL, tT, tRight, tBottom
+      set the opaque of tGid to true
+      set the filled of tGid to true
+      -- not open comes first: a closed stack may still have its visible set
+      if tName is the short name of this stack then
+         put "self" into tKind
+      else if tName is not among the lines of tOpen then
+         put "closed" into tKind
+      else if the visible of stack tName is not true then
+         put "hidden" into tKind
+      else
+         put "open" into tKind
+      end if
+      set the backgroundColor of tGid to msColor(tKind)
+      set the foregroundColor of tGid to msEdge(tKind)
+      -- a name only where it fits; the tooltip always has it
+      if tRight - tL >= 44 and tBottom - tT >= 14 then
+         set the showName of tGid to true
+      else
+         set the showName of tGid to false
+      end if
+      set the label of tGid to tName
+      if tKind is "closed" then
+         set the toolTip of tGid to tName && "(not open: double-click to open)"
+      else if tKind is "hidden" then
+         set the toolTip of tGid to tName && "(hidden: double-click to show)"
+      else
+         set the toolTip of tGid to tName
+      end if
+      set the textSize of tGid to 9
+      set the cMsStack of tGid to tName
+   end repeat
+   put msSignature() into sSig
+   unlock messages
+   unlock screen
+   put round(sScale * 100) into tPct
+   put the cScale of stack "Window Manager" into tSel
+   put empty into tNote
+   if tSel is an integer then
+      if tPct < tSel - 1 then put " (limited to fit your screen)" into tNote
+   end if
+   put the number of lines of tList into tN
+   put tCount && "of" && tN && "window(s) at" && tPct & "%" & tNote & ". Drag to move, double-click to raise." into field "Info"
+end msRebuild
+
+on mouseDown
+   local tName, tGid, tStartMouse, tCur, tOuter, tW, tH, tNow
+   local tNewL, tNewT, tDesk, tScr, tIdx, tPos, tMe
+   put the cMsStack of the target into tName
+   if tName is empty then pass mouseDown
+   put the short name of this stack into tMe
+   put the long id of the target into tGid
+   put the screenMouseLoc into tStartMouse
+   put msOuter(tName) into tOuter
+   put the rect of graphic "Desktop" into tDesk
+   put the working screenRects into tScr
+   put item 3 of tOuter - item 1 of tOuter into tW
+   put item 4 of tOuter - item 2 of tOuter into tH
+   put "true" into sDrag
+   set the layer of tGid to the number of controls of this card
+   repeat while the mouse is down
+      put the screenMouseLoc into tCur
+      -- measured from where the drag began, so rounding never builds up
+      put item 1 of tOuter + round((item 1 of tCur - item 1 of tStartMouse) / sScale) into tNewL
+      put item 2 of tOuter + round((item 2 of tCur - item 2 of tStartMouse) / sScale) into tNewT
+      -- the manager's own window never leaves the main screen
+      if tName is tMe then
+         put 1 into tIdx
+      else
+         put msScreenFor(tNewL, tNewT, tW, tH, tScr) into tIdx
+      end if
+      put msFit(tNewL, tNewT, tW, tH, line tIdx of tScr) into tPos
+      msMoveOuter tName, item 1 of tPos, item 2 of tPos
+      put msOuter(tName) into tNow
+      set the rect of tGid to msMapRect(tNow, tDesk)
+      put tName & ":" && tNow into field "Info"
+      wait 10 milliseconds with messages
+   end repeat
+   put msSignature() into sSig
+   put "false" into sDrag
+end mouseDown
+
+-- Double-click raises a window. A hidden stack is opened and made visible
+-- first: go stack alone leaves it hidden.
+on mouseDoubleUp
+   local tName
+   put the cMsStack of the target into tName
+   if tName is empty then pass mouseDoubleUp
+   if tName is not the short name of this stack then
+      go stack tName
+      if the visible of stack tName is not true then set the visible of stack tName to true
+      -- redraw a moment later: the stand-in that was clicked is deleted by the rebuild
+      send "msRebuild" to me in 100 milliseconds
+   end if
+end mouseDoubleUp
+
+-- Click a swatch of the key to choose its colour; the map uses it too
+on mouseUp
+   local tName, tNum, tKind, tColors, tPicked
+   put the short name of the target into tName
+   if not (tName begins with "KeySwatch") then pass mouseUp
+   put char 10 to -1 of tName into tNum
+   put item tNum of kKinds into tKind
+   answer color with msColor(tKind)
+   put it into tPicked
+   if tPicked is empty then exit mouseUp
+   put the cKeyColors of stack "Window Manager" into tColors
+   put tPicked into tColors[tKind]
+   set the cKeyColors of stack "Window Manager" to tColors
+   msRebuild
+end mouseUp
+
+</script>
+    <xt-button id="1003" name="Refresh" label="Refresh" rect="94,8,161,32" textfont="(Message)">
+<script type="text/x-xtalk">
+on mouseUp
+   msRebuild
+end mouseUp
+
+</script>
+    </xt-button>
+    <xt-button id="1004" name="Show IDE windows" hilite="true" label="Show IDE windows" opaque="false" rect="10,217,280,239" showborder="false" xt-style="checkbox" textalign="left">
+<script type="text/x-xtalk">
+on mouseUp
+   msRebuild
+end mouseUp
+
+</script>
+    </xt-button>
+    <xt-button id="1005" name="Auto update" hilite="true" label="Auto update" opaque="false" rect="10,241,280,263" showborder="false" xt-style="checkbox" textalign="left">
+<script type="text/x-xtalk">
+on mouseUp
+   msSchedule
+end mouseUp
+
+</script>
+    </xt-button>
+    <xt-graphic id="1006" name="Desktop" backcolor="#3C3C46" forecolor="#787882" opaque="true" rect="10,40,280,209"></xt-graphic>
+    <xt-field id="1007" name="Info" locktext="true" rect="10,383,280,427" showborder="false" xt-style="opaque" textfont="(Text)" textsize="11">
+      <p>5 of 5 window(s) at 20%. Drag to move, double-click to raise.</p>
+    </xt-field>
+    <xt-button id="1171" name="Gather" label="Gather windows" rect="167,8,281,32" textfont="(Message)" tooltip="Move all windows onto the screen this manager is on">
+<script type="text/x-xtalk">
+on mouseUp
+   msGather
+end mouseUp
+
+</script>
+    </xt-button>
+    <xt-button id="1172" name="Main only" label="Main screen only" opaque="false" rect="10,265,280,287" showborder="false" xt-style="checkbox" textalign="left" tooltip="Gather onto the main screen only, not the other monitors"></xt-button>
+    <xt-button id="1386" name="Scale" label="20%" menuhistory="3" menumode="option" rect="8,8,88,32" xt-style="menu" text="Auto&#10;10%&#10;20%&#10;25%&#10;33%&#10;50%" tooltip="Size of the stand-ins as a share of the real windows. Auto fits the map to a standard size.">
+<script type="text/x-xtalk">
+on menuPick pItem
+   msSetScale pItem
+end menuPick
+
+</script>
+    </xt-button>
+    <xt-button id="1536" name="Show hidden" label="Show hidden stacks" opaque="false" rect="10,289,280,311" showborder="false" xt-style="checkbox" textalign="left" tooltip="Also show hidden windows and stacks that are in memory but not open on screen">
+<script type="text/x-xtalk">
+on mouseUp
+   msRebuild
+end mouseUp
+
+</script>
+    </xt-button>
+    <xt-graphic id="16143" name="KeySwatch1" backcolor="#47FD64" forecolor="#1E1E3C" opaque="true" rect="10,318,24,332" tooltip="A window that is open and visible">
+    </xt-graphic>
+    <xt-graphic id="16144" name="KeySwatch2" backcolor="#F9465E" forecolor="#965069" opaque="true" rect="145,318,159,332" tooltip="A stack that is open but hidden">
+    </xt-graphic>
+    <xt-graphic id="16145" name="KeySwatch3" backcolor="#9F97AF" forecolor="#645096" opaque="true" rect="10,338,24,352" tooltip="A stack that is in memory but not open">
+    </xt-graphic>
+    <xt-graphic id="16146" name="KeySwatch4" backcolor="#FFCD64" forecolor="#1E1E3C" opaque="true" rect="145,338,159,352" tooltip="The Window Manager's own window">
+    </xt-graphic>
+    <xt-graphic id="16147" name="KeySwatch5" backcolor="#5F5F70" forecolor="#9696A5" opaque="true" rect="10,358,24,372" tooltip="The main screen">
+    </xt-graphic>
+    <xt-field id="16148" name="KeyLabel1" bottommargin="2" leftmargin="2" locktext="true" opaque="false" rect="28,317,141,333" rightmargin="2" showborder="false" xt-style="transparent" textfont="(Message)" textsize="10" topmargin="2">
+      <p>Open window</p>
+    </xt-field>
+    <xt-field id="16149" name="KeyLabel2" bottommargin="2" leftmargin="2" locktext="true" opaque="false" rect="163,317,276,333" rightmargin="2" showborder="false" xt-style="transparent" textfont="(Message)" textsize="10" topmargin="2">
+      <p>Hidden</p>
+    </xt-field>
+    <xt-field id="16150" name="KeyLabel3" bottommargin="2" leftmargin="2" locktext="true" opaque="false" rect="28,337,141,353" rightmargin="2" showborder="false" xt-style="transparent" textfont="(Message)" textsize="10" topmargin="2">
+      <p>Not open</p>
+    </xt-field>
+    <xt-field id="16151" name="KeyLabel4" bottommargin="2" leftmargin="2" locktext="true" opaque="false" rect="163,337,276,353" rightmargin="2" showborder="false" xt-style="transparent" textfont="(Message)" textsize="10" topmargin="2">
+      <p>This window</p>
+    </xt-field>
+    <xt-field id="16152" name="KeyLabel5" bottommargin="2" leftmargin="2" locktext="true" opaque="false" rect="28,357,141,373" rightmargin="2" showborder="false" xt-style="transparent" textfont="(Message)" textsize="10" topmargin="2">
+      <p>Main screen</p>
+    </xt-field>
+    <xt-graphic id="16336" name="KeySwatch6" backcolor="#4E4E5C" forecolor="#9696A5" opaque="true" rect="145,358,159,372" tooltip="Another screen"></xt-graphic>
+    <xt-field id="16337" name="KeyLabel6" bottommargin="2" leftmargin="2" locktext="true" opaque="false" rect="163,357,276,373" rightmargin="2" showborder="false" xt-style="transparent" textfont="(Message)" textsize="10" topmargin="2">
+      <p>Other screen</p>
+    </xt-field>
+  </xt-card>
+</xt-stack>
+</body>
+</html>

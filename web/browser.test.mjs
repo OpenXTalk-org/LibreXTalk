@@ -4527,6 +4527,96 @@ put ready
   assert.equal(await page.eval("window.redraws"), 1);
 });
 
+test("the IDE's palettes follow the selection and the windows without asking", { skip }, async () => {
+  // PUB-1, PUB-6, PUB-7: each palette subscribes and is told after the
+  // script that changed something; none of them polls.
+  const page = await pageWith(`
+global gAlign, gText, gWin, gNames, gBefore
+create button "A"
+set the rect of button "A" to 40,20,120,44
+create field "F"
+set the rect of field "F" to 40,60,200,90
+put "hello world" into field "F"
+xtShowPalette "align", "Align & Distribute Objects"
+xtShowPalette "text", "TextPalette"
+xtShowPalette "windows", "Window Manager"
+put the long id of card 1 of stack "Align & Distribute Objects" into gAlign
+put the long id of card 1 of stack "TextPalette" into gText
+put the long id of card 1 of stack "Window Manager" into gWin
+put "Btn Selection,tpSelInfo,F" into gNames
+set the script of card 1 of stack id 1 to "function standIn; global gWin; repeat with i = 1 to the number of graphics of gWin; if the label of graphic i of gWin is the short name of stack id 1 then return the rect of graphic i of gWin; end repeat; return empty; end standIn" & return & ¬
+  "on step1; global gAlign, gNames; put the label of button (item 1 of gNames) of gAlign; select char 1 to 5 of field (item 3 of gNames) of card 1 of stack id 1; send step2 to me in 300 milliseconds; end step1" & return & ¬
+  "on step2; global gText, gNames, gBefore; put field (item 2 of gNames) of gText; put standIn() into gBefore; set the topLeft of stack id 1 to 30,30; send step3 to me in 300 milliseconds; end step2" & return & ¬
+  "on step3; global gBefore; put (standIn() is not gBefore) and (standIn() is not empty); put the number of lines of the pendingMessages && word 1 of the pendingMessages; end step3"
+select button "A" of card 1 of stack id 1
+send "step1" to card 1 of stack id 1 in 300 milliseconds
+`);
+  await waitForMessage(page, 'button "A"');
+  await waitForMessage(page, 'field "F" - chars 1 to 5');
+  await waitForMessage(page, "true");
+  // No palette has a timer waiting: nothing asks again later.
+  await waitForMessage(page, "0 ");
+});
+
+test("Help > About libreXTalk shows the version, the logo, and the axolotl", { skip }, async () => {
+  // IDE-21.
+  const page = await pageWith(`
+xtShowAbout
+put (line 2 of field "Version" of stack "About libreXTalk" is ("Version" && the version)) & "," & the mode of stack "About libreXTalk"
+`);
+  await waitForMessage(page, "true,3");
+  await page.waitFor(`[...document.querySelectorAll('[data-name="Logo"], [data-name="Axolotl"]')].length === 2`, { what: "the logo and the axolotl" });
+  if (process.env.XT_SHOT) {
+    await new Promise((r) => setTimeout(r, 800));
+    const { data } = await page.send("Page.captureScreenshot", { format: "png" });
+    writeFileSync(`${process.env.XT_SHOT}-about.png`, Buffer.from(data, "base64"));
+  }
+});
+
+test("a disabled control of any kind is drawn at half its strength", { skip }, async () => {
+  // DIS-1 (maintainer, 2026-12-22).
+  const page = await pageWith(`
+repeat for each item tKind in "button,field,scrollbar,graphic,image,group"
+  do "create" && tKind && quote & "On" && tKind & quote
+  do "create" && tKind && quote & "Off" && tKind & quote
+  do "set the disabled of" && tKind && quote & "Off" && tKind & quote && "to true"
+end repeat
+put "drawn"
+`);
+  await waitForMessage(page, "drawn");
+  const opacity = (name) => page.eval(`getComputedStyle(document.querySelector('.xt-part[data-name="${name}"]')).opacity`);
+  for (const kind of ["button", "field", "scrollbar", "graphic", "image", "group"]) {
+    assert.equal(await opacity(`On ${kind}`), "1", kind);
+    assert.equal(await opacity(`Off ${kind}`), "0.5", kind);
+  }
+});
+
+test("the IDE's palettes in the ide folder open, and Align & Distribute lines objects up", { skip }, async () => {
+  // IDE-20: each opens from its file as a palette, with no errors; the
+  // Align & Distribute palette works on the selected objects.
+  const page = await pageWith(`
+create button "A"
+set the rect of button "A" to 40,20,120,44
+create button "B"
+set the rect of button "B" to 70,60,150,84
+xtShowPalette "align", "Align & Distribute Objects"
+xtShowPalette "text", "TextPalette"
+xtShowPalette "windows", "Window Manager"
+put the mode of stack "Align & Distribute Objects", the mode of stack "TextPalette", the mode of stack "Window Manager" into tStyles
+select button "A" of card 1 of stack id 1 and button "B" of card 1 of stack id 1
+dispatch "paletteDo" to card 1 of stack "Align & Distribute Objects" with "left"
+put tStyles & "/" & the left of button "A" of card 1 of stack id 1 & "," & the left of button "B" of card 1 of stack id 1
+`);
+  await waitForMessage(page, "4,4,4/40,40");
+  if (process.env.XT_SHOT) {
+    await new Promise((r) => setTimeout(r, 800));
+    const { data } = await page.send("Page.captureScreenshot", { format: "png" });
+    writeFileSync(`${process.env.XT_SHOT}-ide-palettes.png`, Buffer.from(data, "base64"));
+  }
+  const errors = (await consoleLines(page)).filter((line) => /error/i.test(line));
+  assert.deepEqual(errors, []);
+});
+
 test("the Color Swatches palette's Gradients tab fills graphics by a click and by a drag", { skip }, async () => {
   // SWL-5, GSW-1: with nothing selected, a tile click gives its gradient
   // to the Tools palette's FILL, and Option-click there resets it to none
@@ -4663,6 +4753,21 @@ put ready
   await page.waitFor(`document.querySelector(".xt-menu-item")`, { what: "the widths" });
   await page.click({ selector: ".xt-menu-item", text: "8 px" });
   await page.waitFor(`document.querySelector('[data-name="sw value gline"]').value.trim() === "8 ▾"`, { what: "the width picked" });
+  // TL-12: each width shows OXTide's LineSize icon, and Other... takes any
+  // width, kept within the swatch's range.
+  for (const key of ["gline", "gborder", "plsize"]) {
+    assert.ok(await page.eval(`!!document.querySelector('[data-name="sw icon ${key}"]')`), `the ${key} icon`);
+  }
+  await page.click('[data-name="sw icon gborder"]');
+  await page.click({ selector: ".xt-menu-item", text: "Other..." });
+  await page.waitFor(`document.querySelector("dialog input")`, { what: "the ask dialog" });
+  await page.eval(`(() => { const i = document.querySelector("dialog input"); i.value = "37"; })()`);
+  await page.click({ selector: "dialog button", text: "OK" });
+  await page.waitFor(`document.querySelector('[data-name="sw value gborder"]').value.trim() === "37 ▾"`, { what: "the width typed in" });
+  if (process.env.XT_SHOT) {
+    const { data } = await page.send("Page.captureScreenshot", { format: "png" });
+    writeFileSync(process.env.XT_SHOT, Buffer.from(data, "base64"));
+  }
   const menu = `document.querySelector(".xt-stack-menu")`;
   // The picture, wherever the page puts it: the element less its name.
   const picture = (sel) => `(document.querySelector('${sel}')?.outerHTML ?? "").replace(/data-(name|ref)="[^"]*"/g, "")`;

@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { XtEngine } from "../crates/xt-wasm/js/xt.mjs";
-import { tabStops, tabColumns, describe as describeView, describeWindows, findShortcut, menuTree, parseDecorations, parseRect, cssColor, parsePoints, parsePathHandles, shapePath, runCss, resizedRect, stretchPoints, nearLine, blending, cursorCss, effectsFilter, gradientAt, gradientPixels } from "./backend.mjs";
+import { tabStops, tabColumns, describe as describeView, describeWindows, findShortcut, menuTree, parseDecorations, parseRect, cssColor, parsePoints, parsePathHandles, shapePath, runCss, resizedRect, stretchPoints, nearLine, blending, cursorCss, effectsFilter, gradientAt, gradientPixels, partOpacity } from "./backend.mjs";
 import { fontStack } from "./fonts.mjs";
 
 const wasmBytes = await readFile(
@@ -1193,4 +1193,11 @@ test("cursors as CSS", () => {
   assert.equal(cursorCss(undefined), "");
   assert.equal(cursorCss("ibeam"), "text");
   assert.equal(cursorCss({ src: "data:,x", hotSpot: "9,1" }), 'url("data:,x") 8 0, auto');
+});
+
+test("a disabled control is drawn at half its strength", () => {
+  // DIS-1; with a blendLevel, half of what that leaves.
+  assert.equal(partOpacity({ enabled: true }), 1);
+  assert.equal(partOpacity({ enabled: false }), 0.5);
+  assert.equal(partOpacity({ enabled: false, opacity: 0.6 }), 0.3);
 });

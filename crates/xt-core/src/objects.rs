@@ -1125,6 +1125,8 @@ impl World {
             && !(is_group(obj.kind)
                 && matches!(key.as_str(), "backgroundbehavior" | "sharedbehavior"))
             && !(key == "selected" && is_control(obj.kind))
+            // PRT-17: kept as the opposite of enabled, not as a custom property.
+            && !(key == "disabled" && (is_control(obj.kind) || obj.kind == ObjKind::Background))
     }
 }
 

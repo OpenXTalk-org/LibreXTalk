@@ -6071,6 +6071,17 @@ impl Parser {
         if self.lenient && self.is_word("of") {
             self.pos += 1;
         }
+        // SEL-12: where an object must come, as in `the long id of the
+        // selectedField`, it is the field itself, wherever the script runs.
+        // Elsewhere (`word 2 of the foundField`) it stays text.
+        if self.is_word("the") {
+            for (word, selected) in [("selectedfield", true), ("foundfield", false)] {
+                if self.is_word_at(1, word) {
+                    self.pos += 2;
+                    return Ok(ObjSpec::RangeField(selected));
+                }
+            }
+        }
         if let Some(spec) = self.try_parse_object()? {
             return Ok(spec);
         }
