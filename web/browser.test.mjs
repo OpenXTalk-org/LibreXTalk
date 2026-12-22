@@ -2002,8 +2002,9 @@ set the filename of player "Song" to "data:audio/wav;base64,UklGRiQAAABXQVZFZm10
 create button "Redraw"
 set the rect of button "Redraw" to "10,150,110,174"
 set the script of button "Redraw" to "on mouseUp; set the label of me to again; end mouseUp"`);
-  const first = await page.eval(`(() => { const v = document.querySelector("video.xt-player-media"); v.dataset.mark = "kept"; return [v.controls, v.src.slice(0, 14)].join(" "); })()`);
-  assert.equal(first, "true data:audio/wav");
+  // PLY-5: our own controller, not the browser's.
+  const first = await page.eval(`(() => { const v = document.querySelector("video.xt-player-media"); v.dataset.mark = "kept"; return [v.controls, !!v.parentElement.querySelector(".xt-player-bar"), v.src.slice(0, 14)].join(" "); })()`);
+  assert.equal(first, "false true data:audio/wav");
   await page.click(`.xt-button`);
   await page.waitFor(`[...document.querySelectorAll(".xt-button")].some((b) => b.textContent === "again")`, { what: "the redraw" });
   assert.equal(await page.eval(`document.querySelector("video.xt-player-media").dataset.mark`), "kept");
@@ -2032,7 +2033,7 @@ function silentWav(seconds) {
 test("a player reports its duration, and callbacks and playStopped arrive while it plays", { skip }, async () => {
   const page = await pageWith(`create player "Tick"
 set the filename of player "Tick" to "${silentWav(1)}"
-set the callbacks of player "Tick" to "0.2,halfway"
+set the callbacks of player "Tick" to "200,halfway"
 on halfway
   put "callback"
 end halfway
@@ -2051,9 +2052,40 @@ put "ready"`);
   // Real playback: on a busy CI machine with no sound device it can start
   // late, so these waits are generous.
   await waitForMessage(page, "callback", 20000);
-  await waitForMessage(page, "stopped at 1", 20000);
+  // PLY-4: in the timeScale's units, milliseconds here.
+  await waitForMessage(page, "stopped at 1000", 20000);
   const duration = await page.eval(`document.querySelector("video.xt-player-media").duration`);
   assert.equal(Math.round(duration), 1);
+});
+
+test("a player's controller plays, scrubs, and selects with Shift, in timeScale units", { skip }, async () => {
+  // PLY-4, PLY-5.
+  const page = await pageWith(`create player "Tick"
+set the rect of player "Tick" to "10,10,330,130"
+set the filename of player "Tick" to "${silentWav(2)}"
+set the showSelection of player "Tick" to true
+set the script of player "Tick" to "on playStarted; put the timeScale of me; end playStarted" & return & "on currentTimeChanged pAt; put " & quote & "at " & quote & " & pAt; end currentTimeChanged" & return & "on selectionChanged; put " & quote & "chose " & quote & " & the startTime of me & comma & the endTime of me; end selectionChanged"
+put "ready"`);
+  await waitForMessage(page, "ready");
+  await page.waitFor(`Number.isFinite(document.querySelector("video.xt-player-media")?.duration)`, { what: "the media", timeout: 10000 });
+  await page.click('.xt-player-bar [aria-label="Play"]');
+  await waitForMessage(page, "1000", 10000);
+  await page.click('.xt-player-bar [aria-label="Pause"]');
+  const r = JSON.parse(await page.eval(`JSON.stringify(document.querySelector(".xt-player-track").getBoundingClientRect())`));
+  const press = async (fromF, toF, modifiers = 0) => {
+    const y = r.y + r.height / 2;
+    await page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: r.x + r.width * fromF, y, button: "none", modifiers });
+    await page.send("Input.dispatchMouseEvent", { type: "mousePressed", x: r.x + r.width * fromF, y, button: "left", buttons: 1, clickCount: 1, modifiers });
+    await page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: r.x + r.width * toF, y, button: "left", buttons: 1, modifiers });
+    await page.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: r.x + r.width * toF, y, button: "left", buttons: 0, clickCount: 1, modifiers });
+  };
+  // Half way along a two-second sound: about 1000.
+  await press(0.25, 0.5);
+  await page.waitFor(`(window.xtUi?.puts ?? []).some((m) => /^at (9\\d\\d|10\\d\\d)$/.test(m))`, { what: "currentTimeChanged near 1000" });
+  // Shift-drag from a quarter to three quarters: about 500 to 1500.
+  await press(0.25, 0.75, 8);
+  await page.waitFor(`(window.xtUi?.puts ?? []).some((m) => /^chose (4|5)\\d\\d,1(4|5)\\d\\d$/.test(m))`, { what: "selectionChanged" });
+  assert.equal(await page.eval(`document.querySelector(".xt-player-selection").hidden`), false);
 });
 
 test("dropping text on a card sends dragEnter and dragDrop with the dragData", { skip }, async () => {

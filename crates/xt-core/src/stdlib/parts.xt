@@ -519,14 +519,26 @@ part player extends part
   property showController default true type boolean
   property playLoudness default 100 type number
   property playRate default 1 type number
-  -- Seconds. The backend reports where playing stopped or paused;
-  -- setting it moves the playhead.
+  -- PLY-4 (maintainer, 2026-12-22): every time below is counted in the
+  -- timeScale's intervals a second, as in OpenXTalk: 1000 for the web
+  -- page's media (milliseconds); a native backend reports its media's own.
+  property timeScale default 1000 type integer
+  -- The backend reports where playing stopped or paused; setting it moves
+  -- the playhead.
   property currentTime default 0 type number
-  -- Seconds, reported by the backend once it knows (read it, don't set it).
+  -- Reported by the backend once it knows (read it, don't set it).
   property duration default 0 type number
-  -- One line per message to send while playing: seconds, a comma, and the
-  -- message, as "2.5,showTitle" (PLY-1; LiveCode counts in its timeScale's
-  -- units instead, to check).
+  -- How far the media can play yet, reported as it loads.
+  property loadedTime default 0 type number
+  -- The selection: with playSelection, only it plays; with showSelection,
+  -- the controller shows it, and Shift-dragging its playhead sets it.
+  -- An endTime of 0 is no selection.
+  property startTime default 0 type number
+  property endTime default 0 type number
+  property playSelection default false type boolean
+  property showSelection default false type boolean
+  -- One line per message to send while playing: a time, a comma, and the
+  -- message, as "2500,showTitle" (PLY-1).
   property callbacks default ""
   -- PRT-16
   messages playStopped, playPaused, currentTimeChanged, selectionChanged
