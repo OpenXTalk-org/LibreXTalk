@@ -553,6 +553,15 @@ part player extends part
   messages playerFinished, playerError
 end part
 
+-- PLY-9 (maintainer, 2026-12-22): a player for a video site's page, as
+-- YouTube's, Vimeo's, or Dailymotion's. The page shows the site's own
+-- embedded player and drives it through the site's embedding interface;
+-- the site's controls show, not ours (their terms keep their controls and
+-- branding), and the media never leaves the site's player. Every property
+-- and message is the player's; the times are in timeScale units too.
+part webVideo plural webVideos extends player
+end part
+
 -- OpenXTalk's and LiveCode's browser widget (PRT-14): a stack from them
 -- opens with its browser widgets as browsers, and `create widget as
 -- "com.livecode.widget.browser"` makes one (TL-5).

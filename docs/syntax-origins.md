@@ -34,6 +34,7 @@ Add or update a row whenever a word is checked against a dialect, added, or foun
 | `pan`, `tilt`, `zoom`, `nodes`, `currentNode`, `hotSpots`, `constraints`, `hotSpotClicked` | MetaCard / LiveCode 1.0 (player) | QuickTime VR panoramas | not planned (QuickTime VR is gone) | PLY-3 |
 | `playDestination`, `dontRefresh`, `movieControllerID`, `alwaysBuffer` of a player | MetaCard / LiveCode 1.0 | Where sound goes, redrawing, the QuickTime controller, an offscreen buffer | not planned (QuickTime-specific or no effect in a browser) | PLY-3 |
 | `Movie` (external command) | HyperCard 2.2's QuickTime Tools stack (to check) | Plays a QuickTime movie in a window | not planned (an external; players do this) | PLY-3 |
+| `webVideo` | libreXTalk (2026-12-22) | A player for a YouTube, Vimeo, or Dailymotion page, through the site's own embedded player | built | PLY-9 |
 | `clickH`, `clickV`, `clickLoc` | HC 1.0; HC 2.2, HC 2.4 | Where the last click was | built | EVT-2 |
 | `clickChunk`, `clickLine`, `clickText` | HC 2.x; LC, OXT | Where in a field's text the last click was | built | EVT-5 |
 | `clickField` | LC, OXT; not in HC 2.2 to 2.4 | The field last clicked | built | EVT-5 |

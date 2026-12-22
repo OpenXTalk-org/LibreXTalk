@@ -524,7 +524,8 @@ function describePart(part, originLeft, originTop) {
       d.tag = "div";
       // A player or a browser (PRT-11): a placeholder here; the element
       // itself lives in a layer redraws leave alone (syncEmbeds).
-      if (part.part === "player" || part.part === "browser") d.embed = { kind: part.part, props: { ...props } };
+      // A webVideo (PLY-9) is a video site's own player in a frame.
+      if (["player", "browser", "webvideo"].includes(part.part)) d.embed = { kind: part.part, props: { ...props } };
       // The Gradient Ramp Editor's stand-in (GRE-4): its stops and the
       // chosen one, drawn here.
       if (String(part.part).toLowerCase() === "gradientrampeditor") {
@@ -2815,6 +2816,9 @@ export function renderScreen(container, view, events) {
     if (completing && doc.activeElement?.dataset?.ref !== completing.ref) closeChoices();
     // After any effect has started, so its animation is seen and players
     // and browsers wait for it (PRT-11).
+    // PLY-9: a video site's player loads only where web addresses may
+    // be used (URL-3, user level 6).
+    container.dataset.userLevel = String(view?.userLevel ?? 6);
     syncEmbeds(container, events);
     // A selection a script made (select, find): show it once (SEL-2).
     const seq = String(view?.selectionSeq ?? "0");
@@ -6987,6 +6991,7 @@ export function syncEmbeds(container, events) {
     item.el.remove();
     live.delete(ref);
     browserFrames.delete(ref);
+    webVideos.delete(item);
   }
   // During a visual effect the cards move, so their placeholders aren't
   // where they will be: hide players and browsers until it has finished,
@@ -7131,6 +7136,22 @@ function makeEmbed(doc, ref, kind, events) {
         if (at > last && at <= now) events.send(ref, message);
       }
     });
+  } else if (kind === "webvideo") {
+    // PLY-9: the site's own player, with its own controls. It needs its
+    // scripts and its own storage (it is another origin, so that reaches
+    // nothing of this page).
+    const frame = doc.createElement("iframe");
+    frame.className = "xt-embed xt-web-video";
+    frame.setAttribute("sandbox", "allow-scripts allow-same-origin allow-presentation allow-popups");
+    frame.setAttribute("allow", "autoplay; encrypted-media; fullscreen; picture-in-picture");
+    frame.allowFullscreen = true;
+    frame.addEventListener("load", () => siteHello(item));
+    item.el = frame;
+    item.scale = 1000;
+    item.wantPaused = true;
+    item.events = events;
+    webVideos.add(item);
+    listenToSites(doc.defaultView);
   } else {
     const frame = doc.createElement("iframe");
     frame.className = "xt-embed xt-browser-frame";
@@ -7204,6 +7225,8 @@ function updateEmbed(item, props, events) {
       });
     }
     item.bar.show();
+  } else if (item.kind === "webvideo") {
+    updateWebVideo(item, props, events);
   } else {
     const html = String(props.htmltext ?? "");
     const url = String(props.url ?? "");
@@ -7218,6 +7241,300 @@ function updateEmbed(item, props, events) {
         else el.removeAttribute("src");
       }
     }
+  }
+}
+
+/**
+ * PLY-9 (maintainer, 2026-12-22): the video sites a webVideo plays from,
+ * each through its own documented embedding interface, by messages to its
+ * frame: YouTube's IFrame Player API (the privacy-enhanced
+ * youtube-nocookie.com embed), Vimeo's Player API, and Dailymotion's
+ * embed API. `videoSite` reads a page's address: the site, the video's id,
+ * the address of its embedded player, and the origins its messages come
+ * from. Null for an address none of them has.
+ */
+export function videoSite(address, origin = "") {
+  let u;
+  try {
+    u = new URL(String(address).trim());
+  } catch {
+    return null;
+  }
+  if (!/^https?:$/.test(u.protocol)) return null;
+  const host = u.hostname.toLowerCase().replace(/^(www\.|m\.)/, "");
+  const path = u.pathname.split("/").filter(Boolean);
+  const own = /^https?:\/\//.test(origin) ? `&origin=${encodeURIComponent(origin)}` : "";
+  if (["youtube.com", "youtube-nocookie.com", "youtu.be", "music.youtube.com"].includes(host)) {
+    let id = host === "youtu.be" ? path[0] : u.searchParams.get("v");
+    if (!id && ["embed", "shorts", "live", "v"].includes(path[0])) id = path[1];
+    if (!/^[\w-]{11}$/.test(id ?? "")) return null;
+    return {
+      site: "youtube",
+      id,
+      embed: `https://www.youtube-nocookie.com/embed/${id}?enablejsapi=1&playsinline=1&rel=0${own}`,
+      origins: ["https://www.youtube-nocookie.com", "https://www.youtube.com"],
+    };
+  }
+  if (host === "vimeo.com" || host === "player.vimeo.com") {
+    const at = path.findIndex((p) => /^\d+$/.test(p));
+    if (at < 0) return null;
+    const id = path[at];
+    // A private link's hash: vimeo.com/123/abc, or ?h=abc.
+    const hash = u.searchParams.get("h") ?? (/^[0-9a-f]+$/i.test(path[at + 1] ?? "") ? path[at + 1] : null);
+    return {
+      site: "vimeo",
+      id,
+      embed: `https://player.vimeo.com/video/${id}?api=1${hash ? `&h=${hash}` : ""}`,
+      origins: ["https://player.vimeo.com"],
+    };
+  }
+  if (host === "dailymotion.com" || host === "dai.ly") {
+    const raw = host === "dai.ly" ? path[0] : path.includes("video") ? path[path.indexOf("video") + 1] : null;
+    // A page's address may carry the title after the id: x7tgad0_title.
+    const id = String(raw ?? "").split("_")[0];
+    if (!/^[a-z0-9]+$/i.test(id)) return null;
+    return {
+      site: "dailymotion",
+      id,
+      embed: `https://www.dailymotion.com/embed/video/${id}?api=postMessage${own}`,
+      origins: ["https://www.dailymotion.com"],
+    };
+  }
+  return null;
+}
+
+/**
+ * PLY-9: a message from a site's player, read as what happened:
+ * `{ ready }`, `{ state: "playing" | "paused" | "ended" }`, `{ time }`
+ * (seconds played), `{ duration }`, or several. Null for anything else.
+ */
+export function siteEvent(site, data) {
+  let m = data;
+  if (typeof m === "string") {
+    try {
+      m = JSON.parse(m);
+    } catch {
+      // Dailymotion's: "event=timeupdate&time=12.5".
+      m = Object.fromEntries(new URLSearchParams(m));
+    }
+  }
+  if (!m || typeof m !== "object") return null;
+  const out = {};
+  const num = (v) => (v === undefined || v === null || v === "" || !Number.isFinite(Number(v)) ? undefined : Number(v));
+  if (site === "youtube") {
+    // YouTube's states: 1 playing, 2 paused, 0 ended.
+    const states = { 1: "playing", 2: "paused", 0: "ended" };
+    if (m.event === "onReady" || m.event === "initialDelivery") out.ready = true;
+    if (m.event === "onStateChange") out.state = states[m.info];
+    if (m.event === "infoDelivery" || m.event === "initialDelivery") {
+      const info = m.info ?? {};
+      if (info.playerState !== undefined) out.state = states[info.playerState];
+      out.time = num(info.currentTime);
+      out.duration = num(info.duration);
+    }
+  } else if (site === "vimeo") {
+    const d = m.data ?? {};
+    if (m.event === "ready") out.ready = true;
+    if (m.event === "play" || m.event === "playing") out.state = "playing";
+    if (m.event === "pause") out.state = "paused";
+    if (m.event === "ended" || m.event === "finish") out.state = "ended";
+    if (["timeupdate", "playProgress", "play", "pause", "ended", "seeked"].includes(m.event)) {
+      out.time = num(d.seconds);
+      out.duration = num(d.duration);
+    }
+    if (m.method === "getDuration") out.duration = num(m.value);
+  } else if (site === "dailymotion") {
+    if (m.event === "apiready") out.ready = true;
+    if (m.event === "play" || m.event === "playing") out.state = "playing";
+    if (m.event === "pause") out.state = "paused";
+    if (m.event === "end" || m.event === "video_end") out.state = "ended";
+    if (m.event === "timeupdate" || m.event === "seeked") out.time = num(m.time);
+    if (m.event === "durationchange") out.duration = num(m.duration);
+  }
+  for (const k of Object.keys(out)) if (out[k] === undefined) delete out[k];
+  return Object.keys(out).length ? out : null;
+}
+
+/**
+ * PLY-9: a command for a site's player as the message (or messages) its
+ * embedding interface reads: "play", "pause", "seek" (seconds), "volume"
+ * (0 to 1), "rate"; and "listen", which asks it to tell what happens.
+ * Null when the site has no such command.
+ */
+export function siteCommand(site, what, value) {
+  if (site === "youtube") {
+    if (what === "listen") return JSON.stringify({ event: "listening", id: 1, channel: "widget" });
+    const call = {
+      play: ["playVideo", []],
+      pause: ["pauseVideo", []],
+      seek: ["seekTo", [value, true]],
+      volume: ["setVolume", [Math.round(value * 100)]],
+      rate: ["setPlaybackRate", [value]],
+    }[what];
+    return call ? JSON.stringify({ event: "command", func: call[0], args: call[1], id: 1, channel: "widget" }) : null;
+  }
+  if (site === "vimeo") {
+    if (what === "listen") {
+      return ["play", "pause", "ended", "timeupdate"]
+        .map((e) => JSON.stringify({ method: "addEventListener", value: e }))
+        .concat(JSON.stringify({ method: "getDuration" }));
+    }
+    const method = { play: "play", pause: "pause", seek: "setCurrentTime", volume: "setVolume", rate: "setPlaybackRate" }[what];
+    if (!method) return null;
+    return JSON.stringify(what === "play" || what === "pause" ? { method } : { method, value });
+  }
+  if (site === "dailymotion") {
+    if (what === "listen") return null; // it tells by itself once its api is ready
+    const command = { play: "play", pause: "pause", seek: "seek", volume: "volume" }[what];
+    if (!command) return null;
+    return JSON.stringify(what === "play" || what === "pause" ? { command, parameters: [] } : { command, parameters: [value] });
+  }
+  return null;
+}
+
+const webVideos = new Set();
+const sitesHeard = new WeakSet();
+
+/** One listener a window for the sites' messages, matched to the player
+ *  frame they came from and checked against its site's origins. */
+function listenToSites(win) {
+  if (!win || sitesHeard.has(win)) return;
+  sitesHeard.add(win);
+  win.addEventListener("message", (e) => {
+    for (const item of webVideos) {
+      if (item.el.contentWindow !== e.source || !item.site?.origins.includes(e.origin)) continue;
+      const ev = siteEvent(item.site.site, e.data);
+      if (ev) siteHappened(item, ev);
+    }
+  });
+}
+
+/** Send a command to a webVideo's site, as its interface reads it. */
+function tellSite(item, what, value) {
+  const win = item.el.contentWindow;
+  if (!win || !item.site) return;
+  const sent = siteCommand(item.site.site, what, value);
+  for (const m of [sent].flat()) if (m) win.postMessage(m, item.site.origins[0]);
+}
+
+/** Once the site's page has loaded: ask it to tell what happens. */
+function siteHello(item) {
+  if (!item.site) return;
+  tellSite(item, "listen");
+  // YouTube answers "listening" only once it is ready: ask again soon.
+  if (item.site.site === "youtube") setTimeout(() => !item.ready && tellSite(item, "listen"), 500);
+}
+
+/** What a site's player did, to the engine, as a player's would. */
+function siteHappened(item, ev) {
+  const events = item.events;
+  const ref = item.ref;
+  if (ev.ready && !item.ready) {
+    item.ready = true;
+    // What a script set before the site was ready.
+    tellSite(item, "volume", item.loudness);
+    if (item.rate !== 1) tellSite(item, "rate", item.rate);
+    if (item.seekTo) tellSite(item, "seek", item.seekTo);
+    if (!item.wantPaused) tellSite(item, "play");
+  }
+  if (ev.duration !== undefined && ev.duration > 0) {
+    const d = String(Math.round(ev.duration * item.scale));
+    if (d !== item.duration) events.set(ref, "duration", (item.duration = d));
+  }
+  if (ev.time !== undefined) {
+    const last = item.time ?? ev.time;
+    item.time = ev.time;
+    // Callbacks, as a player sends them (PLY-1).
+    if (ev.time > last) {
+      for (const [time, message] of item.callbacks ?? []) {
+        const at = time / item.scale;
+        if (at > last && at <= ev.time) events.send(ref, message);
+      }
+    }
+  }
+  const report = () => {
+    if (item.time === undefined) return;
+    const t = Math.round(item.time * item.scale);
+    item.state.time = t; // so the redraw doesn't seek to it again
+    events.set(ref, "currentTime", String(t));
+  };
+  if (ev.state === "playing" && item.wantPaused) {
+    item.wantPaused = false;
+    events.set(ref, "paused", "false");
+    events.send(ref, "playStarted");
+  } else if (ev.state === "paused" && !item.wantPaused) {
+    item.wantPaused = true;
+    report();
+    events.set(ref, "paused", "true");
+    events.send(ref, "playPaused");
+  } else if (ev.state === "ended") {
+    if (item.looping) {
+      tellSite(item, "seek", 0);
+      tellSite(item, "play");
+      return;
+    }
+    item.wantPaused = true;
+    report();
+    events.set(ref, "paused", "true");
+    events.send(ref, "playStopped");
+  }
+}
+
+/** PLY-9: a webVideo's properties, to its site's player. */
+function updateWebVideo(item, props, events) {
+  const el = item.el;
+  const st = item.state;
+  // Web addresses need user level 6 (URL-3); the redraw notes the level.
+  const level = el.parentElement?.dataset?.userLevel;
+  const allowed = Number(level ?? 6) >= 6;
+  const file = String(props.filename ?? "");
+  const scale = Number(props.timescale ?? 1000);
+  item.scale = Number.isFinite(scale) && scale > 0 ? scale : 1000;
+  if (st.filename !== file || st.allowed !== allowed) {
+    st.filename = file;
+    st.allowed = allowed;
+    item.ready = false;
+    item.time = undefined;
+    item.duration = undefined;
+    const origin = el.ownerDocument.defaultView?.location?.origin ?? "";
+    item.site = file ? videoSite(file, origin) : null;
+    el.removeAttribute("src");
+    el.removeAttribute("srcdoc");
+    const note = (text) => {
+      el.srcdoc = `<body style="margin:0;display:grid;place-items:center;height:100vh;background:#222;color:#ccc;font:12px system-ui,sans-serif;text-align:center">${text}</body>`;
+    };
+    if (!file) note("");
+    else if (!item.site) {
+      note("Not a page of a video site this part knows (YouTube, Vimeo, Dailymotion).");
+      events.send(item.ref, "playerError", ["not a video site's page"]);
+    } else if (!allowed) note("Web addresses need user level 6.");
+    else el.src = item.site.embed;
+  }
+  item.looping = isTrue(props.looping);
+  const calls = String(props.callbacks ?? "");
+  if (st.callbacks !== calls) item.callbacks = parseCallbacks((st.callbacks = calls));
+  const loud = Number(props.playloudness ?? 100);
+  const volume = Number.isFinite(loud) ? Math.min(1, Math.max(0, loud / 100)) : 1;
+  if (volume !== item.loudness) {
+    item.loudness = volume;
+    if (item.ready) tellSite(item, "volume", volume);
+  }
+  const rate = Number(props.playrate ?? 1);
+  const r = Number.isFinite(rate) && rate > 0 ? rate : 1;
+  if (r !== item.rate) {
+    item.rate = r;
+    if (item.ready) tellSite(item, "rate", r);
+  }
+  const time = Number(props.currenttime ?? 0);
+  if (st.time !== time && Number.isFinite(time)) {
+    st.time = time;
+    item.seekTo = time / item.scale;
+    if (item.ready) tellSite(item, "seek", item.seekTo);
+  }
+  const paused = props.paused === undefined ? true : isTrue(props.paused);
+  if (paused !== item.wantPaused) {
+    item.wantPaused = paused;
+    if (item.ready) tellSite(item, paused ? "pause" : "play");
   }
 }
 
