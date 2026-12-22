@@ -4980,6 +4980,44 @@ put ready
   await page.waitFor(`!(${layered("sw color fill")}) && ${slashed}`, { what: "FILL reset to none" });
 });
 
+test("the Tour shows an array in an Array Editor, and draws a path with the pen", { skip }, async () => {
+  // TRV-1 on the Lists and dictionaries card; PEN-1 on the Paths card,
+  // which goes back to Browse once the path is made.
+  const file = join(dir, "tour-new.html");
+  writeFileSync(file, pageHtml);
+  const page = await browser.open(pathToFileURL(file).href);
+  await page.waitFor(`document.querySelector(".xt-top .xt-title")?.textContent === "Tour"`, { what: "the Tour to open", timeout: 10000 });
+  const settle = () => new Promise((r) => setTimeout(r, 800));
+  await page.click(`.xt-top [data-link="Lists and dictionaries"]`);
+  await page.waitFor(`!!document.querySelector('[data-name="Array Editor"]')`, { what: "the Lists card" });
+  await settle();
+  await page.click('[data-name="Array Editor"]');
+  await page.waitFor(`/▸ languages/.test(document.querySelector('[data-name="Tree"]')?.innerText ?? "")`, { what: "the array in the editor" });
+  // A second click hides it again.
+  await page.click('[data-name="Array Editor"]');
+  await page.waitFor(`!document.querySelector('[data-name="Tree"]')?.checkVisibility?.()`, { what: "the editor hidden" });
+  const file2 = join(dir, "tour-pen.html");
+  writeFileSync(file2, pageHtml);
+  const pen = await browser.open(pathToFileURL(file2).href);
+  await pen.waitFor(`document.querySelector(".xt-top .xt-title")?.textContent === "Tour"`, { what: "the Tour to open", timeout: 10000 });
+  await pen.click(`.xt-top [data-link="Paths"]`);
+  await pen.waitFor(`!!document.querySelector('[data-name="Draw with the pen"]')`, { what: "the Paths card" });
+  await settle();
+  await pen.click('[data-name="Draw with the pen"]');
+  await pen.waitFor(`!!document.querySelector(".xt-top .xt-creating.xt-pen")`, { what: "the pen" });
+  const card = JSON.parse(await pen.eval(`JSON.stringify(document.querySelector(".xt-top .xt-card").getBoundingClientRect())`));
+  const at = (type, x, y) => pen.send("Input.dispatchMouseEvent", { type, x: card.x + x, y: card.y + y, button: type === "mouseMoved" ? "none" : "left", buttons: type === "mousePressed" ? 1 : 0, clickCount: 1 });
+  // In the free strip below the Path field: a press on a control makes
+  // nothing.
+  for (const [x, y] of [[300, 262], [380, 262], [340, 292], [300, 262]]) {
+    await at("mouseMoved", x, y);
+    await at("mousePressed", x, y);
+    await at("mouseReleased", x, y);
+  }
+  await pen.waitFor(`/The pen made: M300,262 L380,262 L340,292 L300,262 Z/.test((() => { const f = document.querySelector('[data-name="Path"]'); return f?.value ?? f?.innerText ?? ""; })())`, { what: "the path read back" });
+  await pen.waitFor(`!document.querySelector(".xt-top .xt-creating")`, { what: "Browse again" });
+});
+
 test("the Tour's Effects and Gradients cards draw and answer clicks", { skip }, async () => {
   // The Welcome card's link goes to the first, Next to the second; their
   // buttons add an effect, and change a gradient's type.
