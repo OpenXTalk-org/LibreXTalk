@@ -357,3 +357,250 @@ fn disks_this_reader_doesnt_read_say_so() {
     mfs[1024..1026].copy_from_slice(b"H+");
     assert!(unwrap(&mfs).unwrap().notes[0].contains("HFS+"));
 }
+
+fn fnv64(b: &[u8]) -> u64 {
+    b.iter().fold(0xcbf2_9ce4_8422_2325u64, |h, &x| {
+        (h ^ u64::from(x)).wrapping_mul(0x0000_0100_0000_01b3)
+    })
+}
+
+#[test]
+fn lzc_reads_what_unix_compress_wrote() {
+    // MAF-16: the fixture is `compress -b 14` output (macOS 15, 2026-12-22)
+    // without its 3-byte header, as StuffIt stores method 2: 45,922 bytes
+    // of words, random bytes (which fill the table, and make compress clear
+    // it once), and words again.
+    let out = sit::lzc(include_bytes!("../tests/lzc14.bin"), 14);
+    assert_eq!(out.len(), 45922);
+    assert_eq!(sit::crc16_arc(&out), 0xba59);
+    assert_eq!(fnv64(&out), 0xfad1_bfe6_47ea_5891);
+}
+
+/// PackIt's Huffman code for these bytes (method 3): a tree from their
+/// counts, written depth first, then each byte's code.
+fn huffman_encode(data: &[u8]) -> Vec<u8> {
+    #[derive(Clone)]
+    enum T {
+        Leaf(u8),
+        Pair(Box<T>, Box<T>),
+    }
+    let mut counts = [0usize; 256];
+    for &b in data {
+        counts[usize::from(b)] += 1;
+    }
+    let mut pool: Vec<(usize, T)> = (0..256)
+        .filter(|&i| counts[i] > 0)
+        .map(|i| (counts[i], T::Leaf(i as u8)))
+        .collect();
+    if pool.len() == 1 {
+        pool.push((0, T::Leaf(pool[0].1.clone().leaf())));
+    }
+    while pool.len() > 1 {
+        pool.sort_by_key(|p| std::cmp::Reverse(p.0));
+        let (a, ta) = pool.pop().unwrap();
+        let (b, tb) = pool.pop().unwrap();
+        pool.push((a + b, T::Pair(Box::new(ta), Box::new(tb))));
+    }
+    impl T {
+        fn leaf(self) -> u8 {
+            match self {
+                T::Leaf(v) => v,
+                T::Pair(..) => 0,
+            }
+        }
+    }
+    let mut bits: Vec<bool> = Vec::new();
+    let mut codes: Vec<Vec<bool>> = vec![Vec::new(); 256];
+    fn walk(t: &T, path: &mut Vec<bool>, bits: &mut Vec<bool>, codes: &mut Vec<Vec<bool>>) {
+        match t {
+            T::Leaf(v) => {
+                bits.push(true);
+                bits.extend((0..8).rev().map(|i| v >> i & 1 == 1));
+                codes[usize::from(*v)] = path.clone();
+            }
+            T::Pair(l, r) => {
+                bits.push(false);
+                path.push(false);
+                walk(l, path, bits, codes);
+                path.pop();
+                path.push(true);
+                walk(r, path, bits, codes);
+                path.pop();
+            }
+        }
+    }
+    walk(&pool[0].1, &mut Vec::new(), &mut bits, &mut codes);
+    for &b in data {
+        bits.extend(codes[usize::from(b)].iter().copied());
+    }
+    bits.chunks(8)
+        .map(|c| {
+            c.iter()
+                .enumerate()
+                .fold(0u8, |a, (i, &x)| a | (u8::from(x) << (7 - i)))
+        })
+        .collect()
+}
+
+fn rle90_encode(data: &[u8]) -> Vec<u8> {
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < data.len() {
+        let c = data[i];
+        let mut run = 1;
+        while i + run < data.len() && data[i + run] == c && run < 255 {
+            run += 1;
+        }
+        if c == 0x90 {
+            out.extend_from_slice(&[0x90, 0]);
+            i += 1;
+        } else if run >= 3 {
+            out.extend_from_slice(&[c, 0x90, run as u8]);
+            i += run;
+        } else {
+            out.push(c);
+            i += 1;
+        }
+    }
+    out
+}
+
+/// One StuffIt entry: header and forks.
+fn sit_entry(
+    name: &[u8],
+    kind: &[u8; 4],
+    methods: (u8, u8),
+    rsrc: (&[u8], &[u8]),
+    data: (&[u8], &[u8]),
+) -> Vec<u8> {
+    let mut h = vec![0u8; 112];
+    h[0] = methods.0;
+    h[1] = methods.1;
+    h[2] = name.len() as u8;
+    h[3..3 + name.len()].copy_from_slice(name);
+    h[0x42..0x46].copy_from_slice(kind);
+    h[0x46..0x4a].copy_from_slice(b"WILD");
+    h[0x54..0x58].copy_from_slice(&(rsrc.0.len() as u32).to_be_bytes());
+    h[0x58..0x5c].copy_from_slice(&(data.0.len() as u32).to_be_bytes());
+    h[0x5c..0x60].copy_from_slice(&(rsrc.1.len() as u32).to_be_bytes());
+    h[0x60..0x64].copy_from_slice(&(data.1.len() as u32).to_be_bytes());
+    h[0x64..0x66].copy_from_slice(&sit::crc16_arc(rsrc.0).to_be_bytes());
+    h[0x66..0x68].copy_from_slice(&sit::crc16_arc(data.0).to_be_bytes());
+    h.extend_from_slice(rsrc.1);
+    h.extend_from_slice(data.1);
+    h
+}
+
+fn folder_entry(name: &[u8], method: u8) -> Vec<u8> {
+    let mut h = vec![0u8; 112];
+    h[1] = method;
+    h[2] = name.len() as u8;
+    h[3..3 + name.len()].copy_from_slice(name);
+    h
+}
+
+#[test]
+fn a_stuffit_archive_gives_its_files_in_their_folders_with_each_method_read() {
+    // MAF-14, MAF-15: a folder holding a stack whose resource fork is
+    // Huffman coded and data fork RLE90; a stored file; a method 13 file
+    // and an encrypted one, noted (MAF-17).
+    let home: Vec<u8> = b"STAK block data "
+        .iter()
+        .copied()
+        .cycle()
+        .take(3000)
+        .chain([0x90, 0x90, 7, 7, 7, 7])
+        .collect();
+    let rsrc = stack_file().rsrc;
+    let mut body = folder_entry(b"Stacks", 32);
+    body.extend(sit_entry(
+        b"Home",
+        b"STAK",
+        (3, 1),
+        (&rsrc, &huffman_encode(&rsrc)),
+        (&home, &rle90_encode(&home)),
+    ));
+    body.extend(folder_entry(b"Stacks", 33));
+    body.extend(sit_entry(
+        b"ReadMe",
+        b"TEXT",
+        (0, 0),
+        (b"", b""),
+        (b"hello", b"hello"),
+    ));
+    body.extend(sit_entry(
+        b"New",
+        b"TEXT",
+        (0, 13),
+        (b"", b""),
+        (b"later", b"xx"),
+    ));
+    body.extend(sit_entry(
+        b"Secret",
+        b"TEXT",
+        (0, 16 | 1),
+        (b"", b""),
+        (b"hidden", b"zz"),
+    ));
+    let mut sit = b"SIT!".to_vec();
+    sit.extend_from_slice(&3u16.to_be_bytes());
+    sit.extend_from_slice(&((22 + body.len()) as u32).to_be_bytes());
+    sit.extend_from_slice(b"rLau");
+    sit.push(2);
+    sit.extend_from_slice(&[0; 7]);
+    sit.extend_from_slice(&body);
+    let out = unwrap(&sit).expect("StuffIt");
+    assert_eq!(out.format, "StuffIt");
+    let names: Vec<String> = out.files.iter().map(|f| show(&f.name)).collect();
+    assert_eq!(names, ["Stacks:Home", "ReadMe", "New", "Secret"]);
+    assert_eq!(out.files[0].data, home);
+    assert_eq!(out.files[0].rsrc, rsrc);
+    assert_eq!(out.files[0].file_type, *b"STAK");
+    assert_eq!(out.files[1].data, b"hello");
+    assert!(
+        out.notes
+            .iter()
+            .any(|n| n.contains("New") && n.contains("method 13")),
+        "{:?}",
+        out.notes
+    );
+    assert!(
+        out.notes
+            .iter()
+            .any(|n| n.contains("Secret") && n.contains("encrypted")),
+        "{:?}",
+        out.notes
+    );
+    // StuffIt 5 is named, not dropped.
+    let five = unwrap(
+        b"StuffIt (c)1997-2001 Aladdin Systems, Inc., http://www.aladdinsys.com/StuffIt/\r\n",
+    )
+    .expect("StuffIt 5");
+    assert!(five.notes[0].contains("StuffIt 5"));
+}
+
+#[test]
+fn a_stuffit_archive_in_binhex_opens_as_one_sit_hqx_file() {
+    // MAF-3: the usual .sit.hqx.
+    let mut sit = b"SIT!".to_vec();
+    let body = sit_entry(b"Home", b"STAK", (0, 0), (b"", b""), (b"stack", b"stack"));
+    sit.extend_from_slice(&1u16.to_be_bytes());
+    sit.extend_from_slice(&((22 + body.len()) as u32).to_be_bytes());
+    sit.extend_from_slice(b"rLau");
+    sit.extend_from_slice(&[1, 0, 0, 0, 0, 0, 0, 0]);
+    sit.extend_from_slice(&body);
+    let hqx = binhex::write(&MacFile {
+        name: b"Home.sit".to_vec(),
+        file_type: *b"SIT!",
+        creator: *b"SIT!",
+        data: sit,
+        rsrc: vec![],
+    });
+    let out = unwrap(&hqx).expect("BinHex");
+    assert_eq!(out.format, "BinHex");
+    assert_eq!(out.files.len(), 1);
+    assert_eq!(
+        (show(&out.files[0].name), out.files[0].data.as_slice()),
+        ("Home".to_string(), &b"stack"[..])
+    );
+}

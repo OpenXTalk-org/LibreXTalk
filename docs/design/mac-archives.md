@@ -20,6 +20,10 @@ It has no dependencies and touches no files, so it runs in the web page too.
 - MAF-11: a disk with an Apple partition map (hard disks, CD-ROMs): each `Apple_HFS` partition is read, its blocks counted in 512 bytes.
 - MAF-12: an HFS volume: every file in the catalog's leaf chain, with its path from the volume's name (`Disk:Stacks:Home`), type, creator, and both forks, extents past the third from the extents overflow file.
 - MAF-13: MFS (the first Mac file system, on 400 KB disks) and HFS+ volumes are named in a note as not read yet.
+- MAF-14: a StuffIt 1.5 archive ("SIT!" with "rLau" at byte 10): each file with its folders (entries 32 and 33 around them), type, creator, and both forks, each fork checked with its CRC-16/ARC.
+- MAF-15: methods 0 (stored), 1 (RLE90), 2 (LZC), and 3 (PackIt's Huffman code) are read; a fork that fails its check, or uses another method, is left empty with a note naming the file.
+- MAF-16: LZC is Unix `compress` 4.0's LZW in block mode with 14-bit codes and no 3-byte header, its codes read in groups of eight as `compress` reads them, so a group ends early when the width grows or the table is cleared; tested against `compress -b 14` output (macOS 15, 2026-12-22).
+- MAF-17: methods 13 (LZ+Huffman) and 15 (Arsenic), encrypted forks, and StuffIt 5 archives are named in notes as not supported yet. Every published description of 13 and 15 comes from The Unarchiver (LGPL), and CiderPress II's method 13 tables are copied from it, so neither is read for this project; they wait for a description we may use, or for observation of StuffIt itself.
 
 ## Sources
 
@@ -30,4 +34,4 @@ Never The Unarchiver (XADMaster, LGPL), hfsutils (GPL), or other copyleft reader
 
 1. Built (MAF-1 to MAF-9): MacBinary, BinHex, AppleSingle and AppleDouble, resource forks, opening the stack inside.
 2. Built (MAF-10 to MAF-13): DiskCopy 4.2, partition maps, and HFS volumes, every file with its path. Later: MFS, HFS+, and opening a stack other than the first by its path on the disk.
-3. StuffIt 1.5 archives (`SIT!`), methods 0 (none), 1 (RLE90), 2 (LZC), 3 (Huffman), and 13 (LZ+Huffman) as CiderPress II documents and decodes them; 15 (Arsenic) and StuffIt 5 are noted as not supported.
+3. Built (MAF-14 to MAF-17): StuffIt 1.5 archives with methods 0 to 3. Later: methods 13 and 15 and StuffIt 5, from a source we may use (see MAF-17); self-extracting `.sea` files.
