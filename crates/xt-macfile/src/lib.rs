@@ -21,6 +21,7 @@ mod binhex;
 mod disk;
 mod macbinary;
 pub mod resource;
+mod sit;
 
 pub use macbinary::write as to_macbinary;
 
@@ -61,33 +62,58 @@ pub fn unwrap(bytes: &[u8]) -> Option<Unwrapped> {
         ..Unwrapped::default()
     };
     match first {
-        Ok(files) => expand(files, &mut out, 0),
+        Ok((files, notes)) => {
+            out.notes.extend(notes);
+            expand(files, &mut out, 0);
+        }
         Err(note) => out.notes.push(note),
     }
     Some(out)
 }
 
 /// One layer of wrapping.
-fn unwrap_one(bytes: &[u8]) -> Option<(&'static str, Result<Vec<MacFile>, String>)> {
+/// What one layer gave: its files and its notes, or why it couldn't be read.
+type Layer = Result<(Vec<MacFile>, Vec<String>), String>;
+
+fn unwrap_one(bytes: &[u8]) -> Option<(&'static str, Layer)> {
     if applesingle::is_applesingle(bytes) {
-        return Some(("AppleSingle", applesingle::read(bytes).map(|f| vec![f])));
+        return Some((
+            "AppleSingle",
+            applesingle::read(bytes).map(|f| (vec![f], Vec::new())),
+        ));
     }
     if applesingle::is_appledouble(bytes) {
-        return Some(("AppleDouble", applesingle::read(bytes).map(|f| vec![f])));
+        return Some((
+            "AppleDouble",
+            applesingle::read(bytes).map(|f| (vec![f], Vec::new())),
+        ));
     }
     if binhex::is_binhex(bytes) {
-        return Some(("BinHex", binhex::read(bytes).map(|f| vec![f])));
+        return Some(("BinHex", binhex::read(bytes).map(|f| (vec![f], Vec::new()))));
+    }
+    // MAF-14: StuffIt; notes on forks it couldn't open go with the files.
+    if sit::is_sit(bytes) {
+        return Some(("StuffIt", sit::read(bytes)));
     }
     // MAF-10: a DiskCopy image's header is checked before a bare volume's
     // signature, which it would hide.
     if disk::is_diskcopy(bytes) {
-        return Some(("DiskCopy", disk::read_diskcopy(bytes)));
+        return Some((
+            "DiskCopy",
+            disk::read_diskcopy(bytes).map(|f| (f, Vec::new())),
+        ));
     }
     if disk::is_volume(bytes) {
-        return Some(("disk image", disk::read_volume(bytes)));
+        return Some((
+            "disk image",
+            disk::read_volume(bytes).map(|f| (f, Vec::new())),
+        ));
     }
     if macbinary::is_macbinary(bytes) {
-        return Some(("MacBinary", macbinary::read(bytes).map(|f| vec![f])));
+        return Some((
+            "MacBinary",
+            macbinary::read(bytes).map(|f| (vec![f], Vec::new())),
+        ));
     }
     None
 }
@@ -106,7 +132,8 @@ fn expand(files: Vec<MacFile>, out: &mut Unwrapped, depth: usize) {
             None
         };
         match inner {
-            Some((_, Ok(inside))) => {
+            Some((_, Ok((inside, notes)))) => {
+                out.notes.extend(notes);
                 let prefix = folder_of(&file.name);
                 let inside = inside
                     .into_iter()
