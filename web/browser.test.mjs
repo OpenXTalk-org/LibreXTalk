@@ -938,6 +938,46 @@ choose button tool
   await page.waitFor(`document.querySelectorAll(".xt-top .xt-card .xt-button").length === 2`, { what: "two buttons" });
 });
 
+test("the pen tool draws a path point by point, curved where a press is dragged, with the pen as cursor", { skip }, async () => {
+  // PEN-1, PEN-2.
+  const page = await pageWith(`
+set the grid to false
+set the style of the templateGraphic to "path"
+choose graphic tool
+set the script of this card to "on newGraphic; put the svgPath of the target; end newGraphic"
+put "ready"
+`);
+  await waitForMessage(page, "ready");
+  await page.click('[aria-label="Close Message Box"]');
+  await page.waitFor(`!!document.querySelector(".xt-top .xt-creating.xt-pen")`, { what: "pen drawing mode" });
+  const cursor = await page.eval(`getComputedStyle(document.querySelector(".xt-top .xt-card")).cursor`);
+  assert.match(cursor, /data:image\/svg/, cursor);
+  const box = JSON.parse(await page.eval(`JSON.stringify(document.querySelector(".xt-top .xt-card").getBoundingClientRect())`));
+  const at = (type, x, y, buttons = 0) =>
+    page.send("Input.dispatchMouseEvent", { type, x: box.x + x, y: box.y + y, button: type === "mouseMoved" && !buttons ? "none" : "left", buttons, clickCount: 1 });
+  const click = async (x, y) => {
+    await at("mouseMoved", x, y);
+    await at("mousePressed", x, y, 1);
+    await at("mouseReleased", x, y);
+  };
+  await click(60, 60);
+  // A press dragged: a smooth point.
+  await at("mouseMoved", 160, 60);
+  await at("mousePressed", 160, 60, 1);
+  await at("mouseMoved", 190, 90, 1);
+  await at("mouseReleased", 190, 90);
+  await click(100, 140);
+  await at("mouseMoved", 80, 150);
+  await page.waitFor(`document.querySelectorAll(".xt-new-part").length === 1`, { what: "the path so far" });
+  // Closed at its first point.
+  await click(60, 60);
+  await page.waitFor(`document.querySelectorAll(".xt-top .xt-graphic[data-ref]").length === 1 && !document.querySelector(".xt-new-part")`, { what: "the path made" });
+  // Curves reach and leave the smooth point (its handle behind mirrors the
+  // one dragged out), then a line home, closed.
+  const said = (await messages(page)).find((m) => m.startsWith("M"));
+  assert.equal(said, "M60,60 C60,60 130,30 160,60 C190,90 100,140 100,140 L60,60 Z");
+});
+
 test("the graphic tool draws a polygon corner by corner, and a curve by hand", { skip }, async () => {
   // TL-10: shown as it is drawn; a double click ends a polygon, the first
   // corner closes it, Escape drops it.

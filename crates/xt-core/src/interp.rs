@@ -10496,7 +10496,9 @@ impl Interpreter {
                         "graphic" => self.world.template_prop(ObjKind::Graphic, "style"),
                         _ => None,
                     };
-                    if let Some(style) = style.filter(|s| matches!(s.as_str(), "polygon" | "curve"))
+                    // PEN-1: `path`, the pen tool, point by point.
+                    if let Some(style) =
+                        style.filter(|s| matches!(s.as_str(), "polygon" | "curve" | "path"))
                     {
                         window.set("creatingStyle", Value::from(style));
                     }

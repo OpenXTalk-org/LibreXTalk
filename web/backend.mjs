@@ -1809,6 +1809,36 @@ function cornerByCorner(cardEl, pressedIn, points, { show, done }) {
 }
 
 /**
+ * OXTide's PenTool icon (the maintainer's outline pen, web/icons), as the
+ * cursor while the pen tool draws a path (PEN-2, maintainer 2026-12-22):
+ * black with a white edge, so it shows on any card; its nib's tip is the
+ * hot spot.
+ */
+const PEN_PATH =
+  "M785.237 844.885c-32.299 32.171-88.619 32.043-120.661-0.213l-76.117-76.416-94.123-94.123h-195.669c-0.009 0-0.019 0-0.030 0-18.312 0-33.925-11.56-39.938-27.78l-0.096-0.295-170.667-469.333c-5.675-15.573-1.792-33.024 9.899-44.757l85.333-85.333c7.702-7.721 18.352-12.497 30.117-12.497 5.255 0 10.287 0.953 14.933 2.695l-0.293-0.096 469.333 170.667c16.515 6.109 28.075 21.722 28.075 40.034 0 0.011 0 0.021 0 0.032v-0.002 195.669l94.208 94.208 76.459 76.672c16.128 16.128 25.003 37.589 24.96 60.373 0 22.827-8.917 44.288-25.088 60.373l-110.635 110.123zM652.501 490.965c-7.723-7.696-12.501-18.342-12.501-30.104 0-0.022 0-0.043 0-0.065v0.003-183.467l-394.624-143.488 199.296 199.296c1.109-0.043 2.219-0.341 3.328-0.341 35.346 0 64 28.654 64 64s-28.654 64-64 64c-35.346 0-64-28.654-64-64v0c0-1.109 0.299-2.219 0.341-3.328l-199.296-199.296 143.488 394.624h183.467c11.349 0 22.187 4.48 30.165 12.501l76.501 76.501 110.336-110.336-76.501-76.501zM789.291 627.84l-110.336 110.336 46.037 46.251 110.635-110.123-46.336-46.464z";
+export const PEN_CURSOR = `url("data:image/svg+xml,${encodeURIComponent(
+  `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="-40 -40 1104 1104"><path d="${PEN_PATH}" fill="#000" stroke="#fff" stroke-width="56" paint-order="stroke"/></svg>`,
+)}") 2 2, crosshair`;
+
+/**
+ * The SVG path of the points the pen tool has put down (PEN-1): a point
+ * with handles is smooth, and a segment that leaves or reaches one is a
+ * cubic curve, any other a line. `hover` is where the mouse is, joined to
+ * the last point while the path is open; `closed` joins the last point to
+ * the first and ends with Z.
+ */
+export function penPath(points, closed = false, hover = null) {
+  const at = (p) => `${Math.round(p[0] * 10) / 10},${Math.round(p[1] * 10) / 10}`;
+  const all = hover && !closed ? [...points, { p: hover }] : points;
+  if (!all.length) return "";
+  const segment = (a, b) => (a.out || b.in ? `C${at(a.out ?? a.p)} ${at(b.in ?? b.p)} ${at(b.p)}` : `L${at(b.p)}`);
+  let d = `M${at(all[0].p)}`;
+  for (let i = 1; i < all.length; i++) d += ` ${segment(all[i - 1], all[i])}`;
+  if (closed && all.length > 2) d += ` ${segment(all.at(-1), all[0])} Z`;
+  return d;
+}
+
+/**
  * Drawing a new control with an object tool (TL-3), as in MetaCard and
  * OpenXTalk: press anywhere on the card, drag out its rect, and let go; a
  * click makes one of the kind's own size. The engine makes it; here a box
@@ -1818,7 +1848,13 @@ function createWithMouse(cardEl, ref, events, style = "") {
   const doc = cardEl.ownerDocument;
   // The polygon being drawn (TL-10): what a press does while there is one.
   let corner = null;
+  // The path the pen tool is drawing (PEN-1), and its cursor (PEN-2).
+  let pen = null;
   cardEl.classList.add("xt-creating");
+  if (style === "path") {
+    cardEl.classList.add("xt-pen");
+    cardEl.style.setProperty("--xt-pen", PEN_CURSOR);
+  }
   cardEl.addEventListener(
     "pointerdown",
     (e) => {
@@ -1829,10 +1865,15 @@ function createWithMouse(cardEl, ref, events, style = "") {
       if (style && endsShape(e)) {
         // Both wait their turn, so the shape is made before the tool goes.
         corner?.finish();
+        pen?.finish(false);
         events.edit("pointer", ref, {});
         return;
       }
       if (corner) return corner.press(e);
+      if (style === "path") {
+        pen ??= penByPen(cardEl, ref, e.view ?? globalThis, events, () => (pen = null));
+        return pen.press(e);
+      }
       // The release comes to the window pressed in: a stack's own system
       // window, not always this page's (STA-11).
       const pressedIn = e.view ?? globalThis;
@@ -1925,6 +1966,107 @@ function createWithMouse(cardEl, ref, events, style = "") {
     },
     { capture: true },
   );
+}
+
+/**
+ * The pen tool (PEN-1, maintainer 2026-12-22): a path put down point by
+ * point. A click puts a corner; a press dragged puts a smooth point, its
+ * handles following the mouse (the one behind mirrors the one ahead). A
+ * click on the first point closes the path; a double-click, a click on the
+ * last point, or Return ends it open; Escape drops it. Command- or
+ * Option-click ends it and goes back to Edit, and choosing another tool
+ * keeps it as far as it got (TL-11). While it is drawn, the graphic it
+ * will make follows the mouse, joined to the last point. The engine makes
+ * it from the path, in the card's coordinates.
+ */
+function penByPen(cardEl, ref, pressedIn, events, gone) {
+  const doc = cardEl.ownerDocument;
+  const points = [];
+  let held = null;
+  let hover = null;
+  let shown = null;
+  let waiting = false;
+  let over = false;
+  const near = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]) <= 3;
+  const place = (closed = false, withHover = true) => {
+    const svgpath = penPath(points, closed, withHover ? hover : null);
+    const xs = points.map((q) => q.p[0]);
+    const ys = points.map((q) => q.p[1]);
+    return { x1: Math.min(...xs), y1: Math.min(...ys), x2: Math.max(...xs), y2: Math.max(...ys), style: "path", svgpath };
+  };
+  const draw = () => {
+    waiting = false;
+    if (over || !cardEl.isConnected || !points.length) return;
+    const part = events.createPreview?.(ref, place());
+    if (!part) return;
+    const el = build(doc, describePart(part, 0, 0), {});
+    delete el.dataset.ref;
+    el.classList.add("xt-new-part");
+    el.inert = true;
+    if (shown?.isConnected) shown.replaceWith(el);
+    else cardEl.append(el);
+    shown = el;
+  };
+  const later = () => {
+    if (waiting) return;
+    waiting = true;
+    requestAnimationFrame(draw);
+  };
+  const stop = () => {
+    over = true;
+    pressedIn.removeEventListener("pointermove", move);
+    pressedIn.removeEventListener("pointerup", up);
+    pressedIn.removeEventListener("keydown", keys, true);
+    if (openShape === open) openShape = null;
+    gone();
+  };
+  const finish = async (closed) => {
+    if (over) return;
+    stop();
+    try {
+      if (points.length > 1) await events.edit("create", ref, place(closed, false));
+    } finally {
+      shown?.remove();
+    }
+  };
+  const move = (m) => {
+    if (!cardEl.isConnected) return;
+    const p = cardPoint(cardEl, m);
+    if (held && !near(p, held.p)) {
+      held.out = p;
+      held.in = [2 * held.p[0] - p[0], 2 * held.p[1] - p[1]];
+      hover = null;
+    } else if (!held) hover = p;
+    later();
+  };
+  const up = () => {
+    held = null;
+  };
+  const keys = (k) => {
+    if (!["Enter", "Escape"].includes(k.key)) return;
+    k.preventDefault();
+    k.stopPropagation();
+    if (k.key === "Enter") return finish(false);
+    stop();
+    shown?.remove();
+  };
+  pressedIn.addEventListener("pointermove", move);
+  pressedIn.addEventListener("pointerup", up);
+  pressedIn.addEventListener("keydown", keys, true);
+  const open = { ref: cardEl.dataset.ref, cardEl, finish: () => finish(false) };
+  openShape = open;
+  return {
+    finish,
+    press: (e) => {
+      const p = cardPoint(cardEl, e);
+      if (points.length && near(p, points.at(-1).p)) return finish(false);
+      if (points.length > 2 && near(p, points[0].p)) return finish(true);
+      held = { p };
+      points.push(held);
+      hover = null;
+      later();
+    },
+  };
 }
 
 /**
