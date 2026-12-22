@@ -18,8 +18,10 @@ The goal is General MIDI playback on every platform without making the engine or
   FluidR3Mono GM (SF3, about 12.6 MB, MIT, from Frank Wen's FluidR3) is the larger, better-sounding bank a stack or user can choose instead; its MIT notice is kept with it.
   FreeFont ("Free Font GM Ver. 3.2", 3.3 MB) is believed permissive by the maintainer, but its source and license notice are lost, so it isn't bundled; TimGM6mb is GPL-2 (Debian's packaging), so it isn't either.
   Any of them can still be loaded by a stack (SBK-7).
-- **SBK-7, banks can be replaced at any time** (maintainer, 2026-12-22): the default bank is only a default; a stack or the user loads another SoundFont 2, SF3, or DLS bank from a file or URL, while running, and it replaces the default (or is used for the instruments it has).
-  Banks are loaded when first needed and let go when replaced, so none is kept in the engine or the page.
+- **SBK-7, banks are a list that grows and changes at run time** (maintainer, 2026-12-22: loading one "can add to the available banks OR allow to replace a loaded one"): `the soundBanks` lists the banks loaded, the default first.
+  A stack or the user can add a SoundFont 2, SF3, or DLS bank from a file or URL, replace any loaded bank (the default too) with another, or remove one, while running.
+  An instrument comes from the bank a script names; with none named, from the last-added bank that has it, so an added bank's instruments take the place of the default's and the rest still come from the default.
+  Banks are loaded when first needed and let go when replaced or removed, so none is kept in the engine or the page.
   On macOS, AVFoundation loads SF2 and DLS; a bank it can't read (SF3, if so) goes to the RustySynth module, as on Windows (SBK-4).
   SF3 needs an Ogg Vorbis decoder in the module, and DLS outside macOS a DLS reader of our own (from the MIDI Manufacturers Association's published specification), both behind the module's build options.
 - **SBK-6, through the Host trait:** the engine asks the host to play notes or a MIDI sequence with a bank, and stays without I/O; each host picks its synth by SBK-1 and SBK-2.
