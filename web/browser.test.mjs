@@ -4753,6 +4753,21 @@ put ready
   await page.waitFor(`document.querySelector(".xt-menu-item")`, { what: "the widths" });
   await page.click({ selector: ".xt-menu-item", text: "8 px" });
   await page.waitFor(`document.querySelector('[data-name="sw value gline"]').value.trim() === "8 ▾"`, { what: "the width picked" });
+  // TL-12: each width shows OXTide's LineSize icon, and Other... takes any
+  // width, kept within the swatch's range.
+  for (const key of ["gline", "gborder", "plsize"]) {
+    assert.ok(await page.eval(`!!document.querySelector('[data-name="sw icon ${key}"]')`), `the ${key} icon`);
+  }
+  await page.click('[data-name="sw icon gborder"]');
+  await page.click({ selector: ".xt-menu-item", text: "Other..." });
+  await page.waitFor(`document.querySelector("dialog input")`, { what: "the ask dialog" });
+  await page.eval(`(() => { const i = document.querySelector("dialog input"); i.value = "37"; })()`);
+  await page.click({ selector: "dialog button", text: "OK" });
+  await page.waitFor(`document.querySelector('[data-name="sw value gborder"]').value.trim() === "37 ▾"`, { what: "the width typed in" });
+  if (process.env.XT_SHOT) {
+    const { data } = await page.send("Page.captureScreenshot", { format: "png" });
+    writeFileSync(process.env.XT_SHOT, Buffer.from(data, "base64"));
+  }
   const menu = `document.querySelector(".xt-stack-menu")`;
   // The picture, wherever the page puts it: the element less its name.
   const picture = (sel) => `(document.querySelector('${sel}')?.outerHTML ?? "").replace(/data-(name|ref)="[^"]*"/g, "")`;
