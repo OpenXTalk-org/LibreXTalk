@@ -2533,12 +2533,30 @@ export function cursorCss(cursor) {
 }
 
 /**
+ * PNT-24 (maintainer, 2026-12-22): with Caps Lock on, the paint tools show
+ * a precise crosshair instead of their shape or icon, as Photoshop and
+ * other image editors do. Every key and mouse event says whether Caps
+ * Lock is on, so the class follows it with no polling.
+ */
+function watchCapsLock(doc) {
+  if (doc.xtWatchingCaps) return;
+  doc.xtWatchingCaps = true;
+  const follow = (e) => {
+    const on = e.getModifierState?.("CapsLock") ?? false;
+    const root = doc.documentElement;
+    if (root.classList.contains("xt-caps-lock") !== on) root.classList.toggle("xt-caps-lock", on);
+  };
+  for (const type of ["keydown", "keyup", "pointermove", "pointerdown"]) doc.addEventListener(type, follow, { capture: true, passive: true });
+}
+
+/**
  * Show the cursor a script set over everything, and the defaultCursor over
  * the cards (CUR-1). Apart from the drawing, so a cursor that changes, such
  * as the busy one, draws nothing again.
  */
 export function showCursor(doc, view, developing = false) {
   const root = doc.documentElement;
+  watchCapsLock(doc);
   // TL-15: the browse tool's hand is shown over the cards on the
   // development page only; a standalone keeps the arrow, as OpenXTalk.
   const browse = view?.toolCursor === "browse";

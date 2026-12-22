@@ -1213,6 +1213,8 @@ test("the browse hand shows on the development page only, and tool icons are cur
         style: { getPropertyValue: (n) => vars.get(n) ?? "", setProperty: (n, v) => vars.set(n, v) },
       },
       vars,
+      // PNT-24 listens for Caps Lock on the document.
+      addEventListener: () => {},
     };
   };
   const ide = fake();

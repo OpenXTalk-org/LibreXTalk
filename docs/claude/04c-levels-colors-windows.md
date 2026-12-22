@@ -109,6 +109,8 @@ On a desktop, the operating system's window manager draws window frames and move
 In a web page there is none: **the screen is the browser window** (its viewport), and the HTML5 backend must be the window manager itself.
 The same holds for any target with no window manager (the Wii, 5.15), so this belongs to the drawn-window part of the toolkit layer, not to the page.
 
+**Width buttons look like buttons (TL-16, maintainer, 2026-12-22):** the Tools palette's line and border width buttons show only OXTide's LineSize icon and the width with its ▾, with no swatch box, frame, or label under them; the name and width are in the toolTip ("Line width: 5"). The frame stays, wholly see-through (`blendLevel` 100), so a click anywhere on the button opens the menu of widths. Color swatches (FILL, STROKE, BRUSH, PEN) keep their look.
+  The Checkbox and Radio Button tool icons lost the dash beside them, so the box and the circle fill their space, as large as the other icons (maintainer, 2026-12-22).
 **The screen**
 
 - `the screenRect` is `0,0,<width>,<height>` of the browser window's viewport, and changes when the browser window is resized (a `resizeScreen`-style message is open).

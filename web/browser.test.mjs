@@ -1005,6 +1005,19 @@ put "ready"
   await page.waitFor(`/▸ a/.test(${text}) && !/x\\s+1/.test(${text})`, { what: "the array folded" });
 });
 
+test("Caps Lock shows a precise crosshair while painting, and the brush's shape again without it", { skip }, async () => {
+  // PNT-24
+  const page = await pageWith(`choose brush tool\nput "ready"`);
+  await waitForMessage(page, "ready");
+  const card = `getComputedStyle(document.querySelector(".xt-top .xt-card")).cursor`;
+  await page.waitFor(`/data:image/.test(${card})`, { what: "the brush's shape" });
+  const key = (on) => page.eval(`document.dispatchEvent(new KeyboardEvent("keydown", { key: "CapsLock", modifierCapsLock: ${on} }))`);
+  await key(true);
+  await page.waitFor(`${card} === "crosshair"`, { what: "the crosshair" });
+  await key(false);
+  await page.waitFor(`/data:image/.test(${card})`, { what: "the brush's shape again" });
+});
+
 test("the pen tool draws a path point by point, curved where a press is dragged, with the pen as cursor", { skip }, async () => {
   // PEN-1, PEN-2.
   const page = await pageWith(`
