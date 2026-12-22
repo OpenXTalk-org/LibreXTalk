@@ -877,6 +877,7 @@ impl Engine {
                         None => Vec::new(),
                     },
                     style: field(&r, "style").unwrap_or_default(),
+                    svg: field(&r, "svgpath").unwrap_or_default(),
                 },
                 // Command- or Option-click while drawing (TL-11).
                 "pointer" => xt_core::EditEvent::Pointer,
@@ -927,13 +928,14 @@ impl Engine {
                     to,
                     path,
                     style,
+                    svg,
                 } = event
                 {
                     let part = self.interp.create_preview(
                         &card,
                         from,
                         to,
-                        (&path, &style),
+                        (&path, &style, &svg),
                         &mut self.host,
                     )?;
                     let json = part.map_or("null".to_string(), |part| {

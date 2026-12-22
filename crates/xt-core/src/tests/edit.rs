@@ -1016,12 +1016,48 @@ fn draw(interp: &mut Interpreter, host: &mut Capture, from: (f64, f64), to: (f64
                 to,
                 path: Vec::new(),
                 style: String::new(),
+                svg: String::new(),
             },
             false,
         )
         .unwrap();
     interp.run_to_end(host).unwrap();
     made
+}
+
+#[test]
+fn the_pen_tool_makes_a_graphic_from_the_path_drawn() {
+    // PEN-1: with the templateGraphic's style `path`, the path the page drew
+    // (card coordinates, curves included) becomes the new graphic's
+    // SVGPath, unchanged, and the rect is its box with half the line on each
+    // side; it reads as a polygon. The view says how it is drawn.
+    let (mut interp, mut host) = editing(
+        "set the style of the templateGraphic to \"path\"
+set the lineSize of the templateGraphic to 2
+choose graphic tool",
+    );
+    let svg = "M100,100 C100,60 180,60 180,100 L180,160 Z";
+    let made = interp
+        .edit_event(
+            CARD_REF,
+            EditEvent::Create {
+                from: (100.0, 100.0),
+                to: (180.0, 160.0),
+                path: Vec::new(),
+                style: "path".to_string(),
+                svg: svg.to_string(),
+            },
+            false,
+        )
+        .unwrap();
+    interp.run_to_end(&mut host).unwrap();
+    assert!(made);
+    let out = said(
+        &mut interp,
+        &mut host,
+        "put the svgPath of the last graphic & \"|\" & the rect of the last graphic & \"|\" & the style of the last graphic & \"|\" & (the points of the last graphic is empty)",
+    );
+    assert_eq!(out, [format!("{svg}|99,69,181,161|polygon|true")]);
 }
 
 #[test]
@@ -1037,7 +1073,7 @@ choose graphic tool",
     let draw = |interp: &mut Interpreter, host: &mut Capture, path: &[(f64, f64)]| {
         let (from, to) = (path[0], path[path.len() - 1]);
         let shown = interp
-            .create_preview(CARD_REF, from, to, (path, ""), host)
+            .create_preview(CARD_REF, from, to, (path, "", ""), host)
             .unwrap()
             .expect("shown");
         let path = path.to_vec();
@@ -1046,6 +1082,7 @@ choose graphic tool",
             to,
             path,
             style: String::new(),
+            svg: String::new(),
         };
         assert!(interp.edit_event(CARD_REF, made, false).unwrap());
         interp.run_to_end(host).unwrap();
@@ -1090,6 +1127,7 @@ choose browse tool",
         to: path[2],
         path: path.clone(),
         style: style.to_string(),
+        svg: String::new(),
     };
     let shape = "put the style of the last graphic && line 3 of the points of the last graphic && (the selectedObject is empty) && the tool";
     assert!(interp.edit_event(CARD_REF, open("polygon"), false).unwrap());
@@ -1167,7 +1205,7 @@ choose graphic tool",
     let before = said(&mut interp, &mut host, "put the number of graphics");
     let mut show = |interp: &mut Interpreter, from, to| -> Option<(String, String, String)> {
         let view = interp
-            .create_preview(CARD_REF, from, to, (&[], ""), &mut host)
+            .create_preview(CARD_REF, from, to, (&[], "", ""), &mut host)
             .unwrap()?;
         let props = view.as_array().unwrap().get("props").unwrap().clone();
         let prop = |k: &str| {
@@ -1206,7 +1244,7 @@ choose graphic tool",
             CARD_REF,
             (250.0, 250.0),
             (280.0, 280.0),
-            (&[], ""),
+            (&[], "", ""),
             &mut host
         )
         .unwrap()

@@ -25,9 +25,12 @@ pub enum EditEvent {
         from: (f64, f64),
         to: (f64, f64),
         path: Vec<(f64, f64)>,
-        /// The path's style, `polygon` or `curve`: what it was begun as,
-        /// though another tool has been chosen since (TL-11).
+        /// The path's style, `polygon`, `curve`, or `path`: what it was
+        /// begun as, though another tool has been chosen since (TL-11).
         style: String,
+        /// PEN-1: with the pen tool, the SVG path drawn, in the card's
+        /// coordinates; empty otherwise.
+        svg: String,
     },
     /// Back to the Pointer (Edit) tool, with what was just made still
     /// selected: Command- or Option-click while drawing a shape (TL-11).
@@ -157,9 +160,38 @@ impl Interpreter {
         kind: &str,
         from: (f64, f64),
         to: (f64, f64),
-        (path, drawn): (&[(f64, f64)], &str),
+        (path, drawn, svg): (&[(f64, f64)], &str, &str),
     ) -> Result<(), XtError> {
         self.world.apply_template(id);
+        // PEN-1: a path drawn with the pen tool keeps its numbers, which are
+        // the card's, and the rect is the box around it (its curves too),
+        // with half the line on each side, so it is drawn where it was
+        // (GRC-3). It reads as a polygon to scripts that know no paths.
+        if kind == "graphic" && drawn == "path" && !svg.is_empty() {
+            let commands = crate::path::parse(svg)?;
+            // The box is left, top, width, and height.
+            if let Some([l, t, w, h]) = crate::path::path_box(&commands) {
+                let (r, b) = (l + w, t + h);
+                let half = self
+                    .world
+                    .get_prop(id, "lineSize")
+                    .ok()
+                    .and_then(|n| n.parse::<f64>().ok())
+                    .unwrap_or(1.0)
+                    / 2.0;
+                self.world.set_prop(id, "style", "polygon")?;
+                self.world.set_prop(id, "svgPath", svg)?;
+                let rect = [
+                    (l - half).floor(),
+                    (t - half).floor(),
+                    (r + half).ceil(),
+                    (b + half).ceil(),
+                ];
+                let text = rect.map(|n| n.to_string()).join(",");
+                self.world.set_prop(id, "rect", &text)?;
+                return Ok(());
+            }
+        }
         if path.len() > 1 && matches!(drawn, "polygon" | "curve") {
             self.world.set_prop(id, "style", drawn)?;
         }
@@ -225,7 +257,7 @@ impl Interpreter {
         card: &str,
         from: (f64, f64),
         to: (f64, f64),
-        path: (&[(f64, f64)], &str),
+        path: (&[(f64, f64)], &str, &str),
         host: &mut dyn Host,
     ) -> Result<Option<Value>, XtError> {
         if !self.can_take_events() {
@@ -275,14 +307,14 @@ impl Interpreter {
         card: ObjId,
         from: (f64, f64),
         to: (f64, f64),
-        path: (&[(f64, f64)], &str),
+        path: (&[(f64, f64)], &str, &str),
     ) -> Result<bool, XtError> {
         let Some(stack) = self.world.stack_of(card) else {
             return Ok(false);
         };
         // A polygon still open when another tool is chosen is kept as far as
         // it got (TL-11), whatever the tool is now.
-        let open = path.0.len() > 1
+        let open = (path.0.len() > 1 || !path.2.is_empty())
             && self.world.mode_of(stack) == "toplevel"
             && !self.is_on(stack, "cantModify");
         let kind = match self.object_tool().filter(|_| self.is_creating(stack)) {
@@ -1228,9 +1260,10 @@ impl Interpreter {
             to,
             path,
             style,
+            svg,
         } = event
         {
-            return self.create_with_tool(card, from, to, (&path, &style));
+            return self.create_with_tool(card, from, to, (&path, &style, &svg));
         }
         let stack = self.world.stack_of(card).ok_or_else(object_gone)?;
         // A script may have chosen Browse since the press.

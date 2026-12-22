@@ -207,6 +207,8 @@ button:disabled { opacity: .5; cursor: default; }
 .xt-editing { user-select: none; -webkit-user-select: none; cursor: default; }
 /* Drawing a new control with an object tool (TL-3). */
 .xt-creating { user-select: none; -webkit-user-select: none; cursor: crosshair; }
+/* PEN-2: the pen tool's own cursor, over the card and what is on it. */
+.xt-pen, .xt-pen * { cursor: var(--xt-pen) !important; }
 /* Where a paint stroke goes until the engine has painted it (PNT-8). */
 .xt-paint-preview { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; z-index: 1000; }
 /* A stroke as it paints (PNT-15): the image's pixels, drawn in its place. */
