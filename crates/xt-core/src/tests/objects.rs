@@ -3388,6 +3388,42 @@ put the backColor of button "B" of stack "S" && the backColor of button ("v" & t
     assert_eq!(out[5], "255,0,0 255,0,0");
 }
 
+#[test]
+fn the_inspector_opens_an_array_property_in_an_array_editor_and_applies_it() {
+    // IDE-24: an array property's row says how many keys it has; its button
+    // opens the Array Editor window, and Apply sets the array it shows.
+    let out = run(r#"
+create stack "S"
+go stack "S"
+create arrayEditor "A"
+put 1 into tA["x"]
+put 2 into tA["y"]
+set the arrayData of arrayEditor "A" to tA
+choose pointer tool
+select arrayEditor "A"
+xtShowInspector
+set the defaultStack to "Inspector"
+set the itemDelimiter to tab
+repeat with i = 1 to the number of lines of the cRows of group "Rows"
+  if item 1 of line i of the cRows of group "Rows" is "arrayData" then put i into tRow
+end repeat
+put the cKind of control ("v" & tRow) && the label of button ("v" & tRow)
+send "mouseUp" to button ("v" & tRow)
+put the text of arrayEditor "Tree" of stack "Array Editor"
+put the arrayData of arrayEditor "Tree" of stack "Array Editor" into tB
+put 3 into tB["z"]
+set the arrayData of arrayEditor "Tree" of stack "Array Editor" to tB
+send "mouseUp" to button "Apply" of stack "Array Editor"
+put the keys of the arrayData of arrayEditor "A" of stack "S" into tKeys
+sort lines of tKeys
+replace return with comma in tKeys
+put tKeys && the label of button ("v" & tRow) of stack "Inspector"
+"#);
+    assert_eq!(out[0], "array (2 keys) Edit…");
+    assert_eq!(out[1], "  x\t1\n  y\t2");
+    assert_eq!(out[2], "x,y,z (3 keys) Edit…");
+}
+
 // ----- standard properties not built yet warn (WRN-2, FN-5) -------------------
 
 #[test]

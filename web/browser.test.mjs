@@ -2002,8 +2002,9 @@ set the filename of player "Song" to "data:audio/wav;base64,UklGRiQAAABXQVZFZm10
 create button "Redraw"
 set the rect of button "Redraw" to "10,150,110,174"
 set the script of button "Redraw" to "on mouseUp; set the label of me to again; end mouseUp"`);
-  const first = await page.eval(`(() => { const v = document.querySelector("video.xt-player-media"); v.dataset.mark = "kept"; return [v.controls, v.src.slice(0, 14)].join(" "); })()`);
-  assert.equal(first, "true data:audio/wav");
+  // PLY-5: our own controller, not the browser's.
+  const first = await page.eval(`(() => { const v = document.querySelector("video.xt-player-media"); v.dataset.mark = "kept"; return [v.controls, !!v.parentElement.querySelector(".xt-player-bar"), v.src.slice(0, 14)].join(" "); })()`);
+  assert.equal(first, "false true data:audio/wav");
   await page.click(`.xt-button`);
   await page.waitFor(`[...document.querySelectorAll(".xt-button")].some((b) => b.textContent === "again")`, { what: "the redraw" });
   assert.equal(await page.eval(`document.querySelector("video.xt-player-media").dataset.mark`), "kept");
@@ -2032,7 +2033,7 @@ function silentWav(seconds) {
 test("a player reports its duration, and callbacks and playStopped arrive while it plays", { skip }, async () => {
   const page = await pageWith(`create player "Tick"
 set the filename of player "Tick" to "${silentWav(1)}"
-set the callbacks of player "Tick" to "0.2,halfway"
+set the callbacks of player "Tick" to "200,halfway"
 on halfway
   put "callback"
 end halfway
@@ -2051,9 +2052,40 @@ put "ready"`);
   // Real playback: on a busy CI machine with no sound device it can start
   // late, so these waits are generous.
   await waitForMessage(page, "callback", 20000);
-  await waitForMessage(page, "stopped at 1", 20000);
+  // PLY-4: in the timeScale's units, milliseconds here.
+  await waitForMessage(page, "stopped at 1000", 20000);
   const duration = await page.eval(`document.querySelector("video.xt-player-media").duration`);
   assert.equal(Math.round(duration), 1);
+});
+
+test("a player's controller plays, scrubs, and selects with Shift, in timeScale units", { skip }, async () => {
+  // PLY-4, PLY-5.
+  const page = await pageWith(`create player "Tick"
+set the rect of player "Tick" to "10,10,330,130"
+set the filename of player "Tick" to "${silentWav(2)}"
+set the showSelection of player "Tick" to true
+set the script of player "Tick" to "on playStarted; put the timeScale of me; end playStarted" & return & "on currentTimeChanged pAt; put " & quote & "at " & quote & " & pAt; end currentTimeChanged" & return & "on selectionChanged; put " & quote & "chose " & quote & " & the startTime of me & comma & the endTime of me; end selectionChanged"
+put "ready"`);
+  await waitForMessage(page, "ready");
+  await page.waitFor(`Number.isFinite(document.querySelector("video.xt-player-media")?.duration)`, { what: "the media", timeout: 10000 });
+  await page.click('.xt-player-bar [aria-label="Play"]');
+  await waitForMessage(page, "1000", 10000);
+  await page.click('.xt-player-bar [aria-label="Pause"]');
+  const r = JSON.parse(await page.eval(`JSON.stringify(document.querySelector(".xt-player-track").getBoundingClientRect())`));
+  const press = async (fromF, toF, modifiers = 0) => {
+    const y = r.y + r.height / 2;
+    await page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: r.x + r.width * fromF, y, button: "none", modifiers });
+    await page.send("Input.dispatchMouseEvent", { type: "mousePressed", x: r.x + r.width * fromF, y, button: "left", buttons: 1, clickCount: 1, modifiers });
+    await page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: r.x + r.width * toF, y, button: "left", buttons: 1, modifiers });
+    await page.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: r.x + r.width * toF, y, button: "left", buttons: 0, clickCount: 1, modifiers });
+  };
+  // Half way along a two-second sound: about 1000.
+  await press(0.25, 0.5);
+  await page.waitFor(`(window.xtUi?.puts ?? []).some((m) => /^at (9\\d\\d|10\\d\\d)$/.test(m))`, { what: "currentTimeChanged near 1000" });
+  // Shift-drag from a quarter to three quarters: about 500 to 1500.
+  await press(0.25, 0.75, 8);
+  await page.waitFor(`(window.xtUi?.puts ?? []).some((m) => /^chose (4|5)\\d\\d,1(4|5)\\d\\d$/.test(m))`, { what: "selectionChanged" });
+  assert.equal(await page.eval(`document.querySelector(".xt-player-selection").hidden`), false);
 });
 
 test("dropping text on a card sends dragEnter and dragDrop with the dragData", { skip }, async () => {
@@ -4978,6 +5010,44 @@ put ready
   await page.mouse("mousePressed", fx, fy, { modifiers: 1 });
   await page.mouse("mouseReleased", fx, fy, { modifiers: 1 });
   await page.waitFor(`!(${layered("sw color fill")}) && ${slashed}`, { what: "FILL reset to none" });
+});
+
+test("the Tour shows an array in an Array Editor, and draws a path with the pen", { skip }, async () => {
+  // TRV-1 on the Lists and dictionaries card; PEN-1 on the Paths card,
+  // which goes back to Browse once the path is made.
+  const file = join(dir, "tour-new.html");
+  writeFileSync(file, pageHtml);
+  const page = await browser.open(pathToFileURL(file).href);
+  await page.waitFor(`document.querySelector(".xt-top .xt-title")?.textContent === "Tour"`, { what: "the Tour to open", timeout: 10000 });
+  const settle = () => new Promise((r) => setTimeout(r, 800));
+  await page.click(`.xt-top [data-link="Lists and dictionaries"]`);
+  await page.waitFor(`!!document.querySelector('[data-name="Array Editor"]')`, { what: "the Lists card" });
+  await settle();
+  await page.click('[data-name="Array Editor"]');
+  await page.waitFor(`/▸ languages/.test(document.querySelector('[data-name="Tree"]')?.innerText ?? "")`, { what: "the array in the editor" });
+  // A second click hides it again.
+  await page.click('[data-name="Array Editor"]');
+  await page.waitFor(`!document.querySelector('[data-name="Tree"]')?.checkVisibility?.()`, { what: "the editor hidden" });
+  const file2 = join(dir, "tour-pen.html");
+  writeFileSync(file2, pageHtml);
+  const pen = await browser.open(pathToFileURL(file2).href);
+  await pen.waitFor(`document.querySelector(".xt-top .xt-title")?.textContent === "Tour"`, { what: "the Tour to open", timeout: 10000 });
+  await pen.click(`.xt-top [data-link="Paths"]`);
+  await pen.waitFor(`!!document.querySelector('[data-name="Draw with the pen"]')`, { what: "the Paths card" });
+  await settle();
+  await pen.click('[data-name="Draw with the pen"]');
+  await pen.waitFor(`!!document.querySelector(".xt-top .xt-creating.xt-pen")`, { what: "the pen" });
+  const card = JSON.parse(await pen.eval(`JSON.stringify(document.querySelector(".xt-top .xt-card").getBoundingClientRect())`));
+  const at = (type, x, y) => pen.send("Input.dispatchMouseEvent", { type, x: card.x + x, y: card.y + y, button: type === "mouseMoved" ? "none" : "left", buttons: type === "mousePressed" ? 1 : 0, clickCount: 1 });
+  // In the free strip below the Path field: a press on a control makes
+  // nothing.
+  for (const [x, y] of [[300, 262], [380, 262], [340, 292], [300, 262]]) {
+    await at("mouseMoved", x, y);
+    await at("mousePressed", x, y);
+    await at("mouseReleased", x, y);
+  }
+  await pen.waitFor(`/The pen made: M300,262 L380,262 L340,292 L300,262 Z/.test((() => { const f = document.querySelector('[data-name="Path"]'); return f?.value ?? f?.innerText ?? ""; })())`, { what: "the path read back" });
+  await pen.waitFor(`!document.querySelector(".xt-top .xt-creating")`, { what: "Browse again" });
 });
 
 test("the Tour's Effects and Gradients cards draw and answer clicks", { skip }, async () => {

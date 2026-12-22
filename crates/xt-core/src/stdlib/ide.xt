@@ -520,6 +520,8 @@ on xtInspect
       put true into tFirst
       repeat for each line tObj in tObjects
         do "put the " & tName & " of " & tObj & " into tOne"
+        -- IDE-24: an array shows how many keys it has.
+        if tOne is an array then put "(" & the number of lines of the keys of tOne && "keys)" into tOne
         -- One line a value: a property that holds lines shows its first.
         put line 1 of tOne into tOne
         replace tab with space in tOne
@@ -595,6 +597,11 @@ on xtInspectorRows pRows
       set the text of button tV to tChoices
       set the script of button tV to "on menuPick pItem; xtInspectorSet the long id of me, pItem; end menuPick"
       put "menu" into tKind
+    else if tType is "array" then
+      -- IDE-24: an array is edited in an Array Editor of its own.
+      create button tV in group "Rows"
+      set the script of button tV to "on mouseUp; xtInspectorArray the long id of me; end mouseUp"
+      put "array" into tKind
     else if tType is "color" then
       create button tV in group "Rows"
       set the style of button tV to "rectangle"
@@ -630,6 +637,9 @@ on xtInspectorShow i, pValue
     case "menu"
       set the label of button tV to pValue
       break
+    case "array"
+      set the label of button tV to pValue & " Edit…"
+      break
     case "color"
       set the label of button tV to pValue
       try
@@ -659,6 +669,55 @@ on xtInspectorSet pCtl, pValue
   end repeat
   xtInspect
 end xtInspectorSet
+
+-- IDE-24: an array property opens in the Array Editor window, holding the
+-- first selected object's array; Apply sets it on every selected object.
+on xtInspectorArray pCtl
+  put the cProp of pCtl into tName
+  put the cObjects of group "Rows" of stack "Inspector" into tObjects
+  if tName is empty or tObjects is empty then exit xtInspectorArray
+  do "put the " & tName & " of " & line 1 of tObjects & " into tData"
+  lock messages
+  put the defaultStack into tWas
+  if there is not a stack "Array Editor" then
+    create stack "Array Editor"
+    set the cantModify of this stack to true
+    set the cantSelect of this card to true
+    set the rect of this stack to 200, 120, 520, 440
+    set the resizable of this stack to true
+    set the minWidth of this stack to 220
+    set the minHeight of this stack to 160
+    -- Apply at the top, so only the tree follows the window's size.
+    create button "Apply"
+    set the rect of button "Apply" to 8, 8, 88, 32
+    set the script of button "Apply" to "on mouseUp; xtInspectorApplyArray; end mouseUp"
+    create arrayEditor "Tree"
+    set the rect of arrayEditor "Tree" to 8, 40, 312, 312
+    xtStick the long id of arrayEditor "Tree", "scaleRight -8,scaleBottom -8"
+  end if
+  set the defaultStack to "Array Editor"
+  set the label of this stack to tName
+  set the cProp of this stack to tName
+  set the cObjects of this stack to tObjects
+  set the arrayData of arrayEditor "Tree" to tData
+  set the defaultStack to tWas
+  unlock messages
+  palette stack "Array Editor"
+  xtKeepOnScreen "Array Editor"
+end xtInspectorArray
+
+on xtInspectorApplyArray
+  put the cProp of stack "Array Editor" into tName
+  put the arrayData of arrayEditor "Tree" of stack "Array Editor" into tData
+  repeat for each line tObj in the cObjects of stack "Array Editor"
+    try
+      do "set the " & tName & " of " & tObj & " to tData"
+    catch tError
+      beep
+    end try
+  end repeat
+  if there is a stack "Inspector" then xtInspect
+end xtInspectorApplyArray
 
 -- A color swatch asks for a color, starting from the one it shows.
 on xtInspectorColor pCtl

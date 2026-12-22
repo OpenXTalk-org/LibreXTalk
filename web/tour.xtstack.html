@@ -545,7 +545,7 @@ command paintPattern
 end paintPattern
 </script>
     <xt-field id="191" name="About painting" locktext="true" rect="16,6,484,44">
-      <p>Paint here, or let a script paint. Mirrors repeat each stroke; Draw Multiple leaves copies; Draw Centered grows shapes from the middle.</p>
+      <p>Paint here, or let a script paint. Mirrors repeat each stroke; Draw Multiple leaves copies; Draw Centered grows shapes from the middle. Caps Lock shows a crosshair.</p>
     </xt-field>
     <xt-graphic id="203" name="Frame" xt-style="rectangle" filled="true" backcolor="white" rect="15,49,257,237"></xt-graphic>
     <xt-image id="192" name="Canvas" rect="16,50,256,236" brushmirrors="4"></xt-image>
@@ -755,6 +755,16 @@ on openCard
   pass openCard
 end openCard
 
+-- A path drawn with the pen: show its SVGPath and go back to Browse.
+on newGraphic
+  if the style of the templateGraphic is "path" then
+    set the style of the templateGraphic to "rectangle"
+    choose browse tool
+    put "The pen made:" && the SVGPath of the target into field "Path"
+  end if
+  pass newGraphic
+end newGraphic
+
 on mouseUp
   switch the short name of the target
     case "Read path"
@@ -771,6 +781,12 @@ on mouseUp
       -- The effective SVGPath: the path, or one made from the points.
       put the effective SVGPath of graphic "Star" into field "Path"
       break
+    case "Draw with the pen"
+      -- PEN-1: the graphic tool with the style "path" is the pen tool.
+      set the style of the templateGraphic to "path"
+      choose graphic tool
+      put "Click for corners, drag for curves, click the first point to close (or double-click to leave it open)." into field "Path"
+      break
     case "Make it a path"
       -- Points become a path where they are; points can't hold curves, so
       -- there is no way back.
@@ -783,7 +799,7 @@ on mouseUp
 end mouseUp
 </script>
     <xt-field id="151" name="About paths" locktext="true" rect="16,8,484,58">
-      <p>A graphic's shape is SVG path data with curves (its SVGPath), or a list of points. Drag the round handles to bend the curve.</p>
+      <p>A graphic's shape is SVG path data with curves (its SVGPath), or a list of points. Drag the round handles to bend the curve, or draw a path of your own with the pen.</p>
     </xt-field>
     <xt-graphic id="152" name="Wave" forecolor="#2f6fde" linesize="3" rect="16,70,236,170"></xt-graphic>
     <xt-graphic id="153" name="Star" backcolor="#f5b82e" xt-style="polygon" rect="260,70,360,170"></xt-graphic>
@@ -792,6 +808,7 @@ end mouseUp
     <xt-button id="157" name="Points as path" rect="376,122,484,146"></xt-button>
     <xt-button id="158" name="Make it a path" rect="376,150,484,174"></xt-button>
     <xt-field id="154" name="Path" locktext="true" vscrollbar="true" textsize="12" rect="16,182,484,250"></xt-field>
+    <xt-button id="275" name="Draw with the pen" rect="16,258,236,282"></xt-button>
   </xt-card>
   <xt-card id="230" xt-background="1" name="Effects">
     <script type="text/x-xtalk">
@@ -1213,6 +1230,13 @@ on mouseUp
       put "element 2 of tPerson is" && element 2 of tPerson && "(the second added)" after tOut
       put tOut into field "Answer"
       break
+    case "Array Editor"
+      -- TRV-1: an arrayEditor shows an array as a tree; click a triangle
+      -- to open it, double-click a value to change it.
+      put {"name": "Ada", "born": 1815, "languages": ["English", "French"], "work": {"engine": "Analytical", "year": 1843}} into tPerson
+      set the arrayData of arrayEditor "Tree" to tPerson
+      set the visible of arrayEditor "Tree" to not the visible of arrayEditor "Tree"
+      break
     case "Which kind?"
       put "[1, 2] is strictly a list:" && ([1, 2] is strictly a list) & return into tOut
       put "{" & quote & "1" & quote & ": 1} is strictly a dictionary:" && ({"1": 1} is strictly a dictionary) & return after tOut
@@ -1259,6 +1283,8 @@ end mouseUp
       <p>the number of elements in t, the keys of t, repeat for each element e in t</p>
       <p>of, in, and from mean the same: element 1 in tList</p>
     </xt-field>
+    <xt-button id="276" name="Array Editor" rect="16,258,236,282"></xt-button>
+    <xt-field id="277" xt-part="arrayEditor" name="Tree" dontwrap="true" listbehavior="true" locktext="true" rect="16,148,484,250" tabstops="120" visible="false" vscrollbar="true"></xt-field>
   </xt-card>
   <xt-card id="140" xt-background="1" name="Try the language">
     <script type="text/x-xtalk">

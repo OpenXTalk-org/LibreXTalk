@@ -6953,43 +6953,80 @@ function watchMoves(container, events) {
 function makeEmbed(doc, ref, kind, events) {
   const item = { kind, ref, state: {} };
   if (kind === "player") {
+    // PLY-5: the media and, under it, our own controller (as QuickTime's
+    // and OpenXTalk's), the same in every browser.
+    const box = doc.createElement("div");
+    box.className = "xt-embed xt-player";
     const video = doc.createElement("video");
-    video.className = "xt-embed xt-player-media";
+    video.className = "xt-player-media";
     video.playsInline = true;
-    item.el = video;
+    box.append(video);
+    item.el = box;
+    item.video = video;
+    item.scale = 1000;
     item.wantPaused = true;
+    item.bar = playerController(doc, item, events);
+    box.append(item.bar.el);
+    const units = (seconds) => Math.round(seconds * item.scale);
     // What the person does with the controls goes to the engine.
     video.addEventListener("play", () => {
+      // PLY-4: playSelection plays from the startTime to the endTime.
+      const [from, to] = selection(item);
+      if (item.playSelection && to > from && (video.currentTime < from || video.currentTime >= to)) video.currentTime = from;
+      item.bar.show();
       if (!item.wantPaused) return;
       item.wantPaused = false;
       events.set(ref, "paused", "false");
       events.send(ref, "playStarted");
     });
     video.addEventListener("pause", () => {
+      item.bar.show();
       if (!video.ended) reportTime(item, video, events);
       if (item.wantPaused || video.ended) return;
       item.wantPaused = true;
       events.set(ref, "paused", "true");
       events.send(ref, "playPaused");
     });
-    video.addEventListener("ended", () => {
+    const ended = () => {
       item.wantPaused = true;
       reportTime(item, video, events);
+      item.bar.show();
       events.set(ref, "paused", "true");
       events.send(ref, "playStopped");
-    });
-    // The length, once known (PLY-1).
+    };
+    video.addEventListener("ended", ended);
+    // The length, once known (PLY-1), in timeScale units (PLY-4).
     video.addEventListener("loadedmetadata", () => {
-      if (Number.isFinite(video.duration)) events.set(ref, "duration", String(round3(video.duration)));
+      if (Number.isFinite(video.duration)) events.set(ref, "duration", String(units(video.duration)));
+      item.bar.show();
     });
-    // Callbacks: each message whose time playing has just passed.
+    // How far it can play (loadedTime, PLY-4).
+    video.addEventListener("progress", () => {
+      const b = video.buffered;
+      if (b.length) {
+        const loaded = units(b.end(b.length - 1));
+        if (loaded !== item.loaded) events.set(ref, "loadedTime", String((item.loaded = loaded)));
+      }
+      item.bar.show();
+    });
+    // Callbacks: each message whose time playing has just passed; and the
+    // end of the selection, when only it plays.
     video.addEventListener("timeupdate", () => {
       const now = video.currentTime;
       const last = item.lastTime ?? now;
       item.lastTime = now;
+      item.bar.show();
+      const [from, to] = selection(item);
+      if (item.playSelection && to > from && now >= to && !video.paused) {
+        video.pause();
+        video.currentTime = to;
+        ended();
+        return;
+      }
       if (now < last) return; // a seek backwards: nothing passed
       for (const [time, message] of item.callbacks ?? []) {
-        if (time > last && time <= now) events.send(ref, message);
+        const at = time / item.scale;
+        if (at > last && at <= now) events.send(ref, message);
       }
     });
   } else {
@@ -7014,43 +7051,54 @@ function updateEmbed(item, props, events) {
     return true;
   };
   if (item.kind === "player") {
+    const video = item.video;
     const file = String(props.filename ?? "");
     if (changed("filename", file)) {
       const src = events.mediaUrl ? events.mediaUrl(file) : file;
       // A native app reads the file first (STA-5), then it plays.
       st.loading = file !== "" && typeof src !== "string";
-      if (file && !st.loading) el.src = src;
-      else el.removeAttribute("src");
+      if (file && !st.loading) video.src = src;
+      else video.removeAttribute("src");
       if (st.loading) {
         const ready = (url) => {
           if (st.filename !== file) return;
           st.loading = false;
-          el.src = url;
-          if (!item.wantPaused) el.play()?.catch?.(() => events.set(item.ref, "paused", "true"));
+          video.src = url;
+          if (!item.wantPaused) video.play()?.catch?.(() => events.set(item.ref, "paused", "true"));
         };
         src.then(ready, (e) => console.error(e));
       }
     }
-    el.controls = props.showcontroller === undefined ? true : isTrue(props.showcontroller);
-    el.loop = isTrue(props.looping);
+    // PLY-4: times are counted in the timeScale's intervals a second.
+    const scale = Number(props.timescale ?? 1000);
+    item.scale = Number.isFinite(scale) && scale > 0 ? scale : 1000;
+    item.start = Number(props.starttime ?? 0) || 0;
+    item.end = Number(props.endtime ?? 0) || 0;
+    item.playSelection = isTrue(props.playselection);
+    item.showSelection = isTrue(props.showselection);
+    const shown = props.showcontroller === undefined ? true : isTrue(props.showcontroller);
+    el.classList.toggle("xt-player-bare", !shown);
+    video.controls = false;
+    video.loop = isTrue(props.looping);
     const loud = Number(props.playloudness ?? 100);
-    if (Number.isFinite(loud)) el.volume = Math.min(1, Math.max(0, loud / 100));
+    if (Number.isFinite(loud)) video.volume = Math.min(1, Math.max(0, loud / 100));
     const rate = Number(props.playrate ?? 1);
-    if (Number.isFinite(rate) && rate > 0) el.playbackRate = rate;
+    if (Number.isFinite(rate) && rate > 0) video.playbackRate = rate;
     const time = Number(props.currenttime ?? 0);
-    if (changed("time", time) && Number.isFinite(time)) el.currentTime = time;
+    if (changed("time", time) && Number.isFinite(time)) video.currentTime = time / item.scale;
     if (changed("callbacks", String(props.callbacks ?? ""))) item.callbacks = parseCallbacks(st.callbacks);
     const paused = props.paused === undefined ? true : isTrue(props.paused);
     item.wantPaused = paused;
-    if (paused && !el.paused) el.pause();
+    if (paused && !video.paused) video.pause();
     // Browsers start playing only after the person has used the page (a
     // click); if one refuses, the player is paused again, truthfully.
-    if (!paused && el.paused && file && !st.loading) {
-      el.play()?.catch?.(() => {
+    if (!paused && video.paused && file && !st.loading) {
+      video.play()?.catch?.(() => {
         item.wantPaused = true;
         events.set(item.ref, "paused", "true");
       });
     }
+    item.bar.show();
   } else {
     const html = String(props.htmltext ?? "");
     const url = String(props.url ?? "");
@@ -7068,14 +7116,157 @@ function updateEmbed(item, props, events) {
   }
 }
 
-/** Where playing stopped, for the player's currentTime (PLY-1). */
+/** Where playing stopped, for the player's currentTime (PLY-1), in its
+ *  timeScale's units (PLY-4). */
 function reportTime(item, video, events) {
-  const t = round3(video.currentTime);
+  const t = Math.round(video.currentTime * item.scale);
   item.state.time = t; // so the redraw doesn't seek to it again
   events.set(item.ref, "currentTime", String(t));
 }
 
-const round3 = (n) => Math.round(n * 1000) / 1000;
+/** The player's selection in seconds: from its startTime to its endTime;
+ *  [0, 0] when it has none. */
+function selection(item) {
+  const from = item.start / item.scale;
+  const to = item.end / item.scale;
+  return to > from ? [from, to] : [0, 0];
+}
+
+const PLAY_ICON = "M4,2 L13,8 L4,14 Z";
+const PAUSE_ICON = "M4,2 H7 V14 H4 Z M9,2 H12 V14 H9 Z";
+const SOUND_ICON = "M2,6 H5 L9,2 V14 L5,10 H2 Z M11,5 Q13,8 11,11 L12,12 Q15,8 12,4 Z";
+const MUTED_ICON = "M2,6 H5 L9,2 V14 L5,10 H2 Z M11,6 L15,10 M15,6 L11,10";
+const BACK_ICON = "M2,2 H4 V14 H2 Z M14,2 L5,8 L14,14 Z";
+const FORWARD_ICON = "M12,2 H14 V14 H12 Z M2,2 L11,8 L2,14 Z";
+
+/**
+ * PLY-5 (maintainer, 2026-12-22): a player's controller, as QuickTime's
+ * and OpenXTalk's: sound, play and pause, the scrubber (what has loaded,
+ * the selection when showSelection is true, and the playhead to drag),
+ * and a frame back and forward. A drag of the playhead sends
+ * currentTimeChanged; with Shift, and showSelection, it selects
+ * (startTime and endTime), sending selectionChanged.
+ */
+function playerController(doc, item, events) {
+  const video = () => item.video;
+  const bar = doc.createElement("div");
+  bar.className = "xt-player-bar";
+  const icon = (d) => `<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="${d}" fill="currentColor" stroke="currentColor" stroke-width="${d === MUTED_ICON ? 1.5 : 0}"/></svg>`;
+  const button = (label, d, act) => {
+    const b = doc.createElement("button");
+    b.type = "button";
+    b.className = "xt-player-button";
+    b.setAttribute("aria-label", label);
+    b.title = label;
+    b.innerHTML = icon(d);
+    b.addEventListener("pointerdown", (e) => e.stopPropagation());
+    b.addEventListener("click", (e) => {
+      e.stopPropagation();
+      act(e);
+    });
+    bar.append(b);
+    return b;
+  };
+  const units = (seconds) => Math.round(seconds * item.scale);
+  const moved = () => {
+    reportTime(item, video(), events);
+    events.send(item.ref, "currentTimeChanged", [String(units(video().currentTime))]);
+  };
+  const sound = button("Sound", SOUND_ICON, () => {
+    const v = video();
+    v.muted = !v.muted;
+    events.set(item.ref, "playLoudness", String(v.muted ? 0 : Math.round(v.volume * 100) || 100));
+    show();
+  });
+  const play = button("Play", PLAY_ICON, () => {
+    const v = video();
+    if (v.paused) v.play()?.catch?.(() => {});
+    else v.pause();
+  });
+  const track = doc.createElement("div");
+  track.className = "xt-player-track";
+  const loaded = doc.createElement("div");
+  loaded.className = "xt-player-loaded";
+  const chosen = doc.createElement("div");
+  chosen.className = "xt-player-selection";
+  const head = doc.createElement("div");
+  head.className = "xt-player-head";
+  track.append(loaded, chosen, head);
+  bar.append(track);
+  const step = (by) => {
+    const v = video();
+    v.pause();
+    v.currentTime = Math.min(v.duration || 0, Math.max(0, v.currentTime + by));
+    moved();
+    show();
+  };
+  // A frame: browsers don't say a video's rate, so a thirtieth of a second.
+  button("Step back", BACK_ICON, () => step(-1 / 30));
+  button("Step forward", FORWARD_ICON, () => step(1 / 30));
+  const timeAt = (e) => {
+    const r = track.getBoundingClientRect();
+    const f = Math.min(1, Math.max(0, (e.clientX - r.left) / (r.width || 1)));
+    return f * (video().duration || 0);
+  };
+  track.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0 || !Number.isFinite(video().duration)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    track.setPointerCapture?.(e.pointerId);
+    const selecting = e.shiftKey && item.showSelection;
+    const from = timeAt(e);
+    const follow = (m) => {
+      const t = timeAt(m);
+      if (selecting) {
+        item.start = units(Math.min(from, t));
+        item.end = units(Math.max(from, t));
+      } else video().currentTime = t;
+      show();
+    };
+    follow(e);
+    const up = (u) => {
+      track.removeEventListener("pointermove", follow);
+      track.removeEventListener("pointerup", up);
+      track.removeEventListener("pointercancel", up);
+      follow(u);
+      if (selecting) {
+        events.set(item.ref, "startTime", String(item.start));
+        events.set(item.ref, "endTime", String(item.end));
+        events.send(item.ref, "selectionChanged");
+      } else moved();
+    };
+    track.addEventListener("pointermove", follow);
+    track.addEventListener("pointerup", up);
+    track.addEventListener("pointercancel", up);
+  });
+  // Shown again as playing goes on, at most once a frame.
+  let waiting = false;
+  const draw = () => {
+    waiting = false;
+    const v = video();
+    const d = v.duration;
+    const known = Number.isFinite(d) && d > 0;
+    const at = (t) => `${(known ? Math.min(1, Math.max(0, t / d)) : 0) * 100}%`;
+    head.style.left = at(v.currentTime);
+    loaded.style.width = known && v.buffered.length ? at(v.buffered.end(v.buffered.length - 1)) : "0%";
+    const [from, to] = selection(item);
+    chosen.hidden = !(item.showSelection && to > from);
+    chosen.style.left = at(from);
+    chosen.style.width = known ? `${((to - from) / d) * 100}%` : "0%";
+    play.innerHTML = icon(v.paused ? PLAY_ICON : PAUSE_ICON);
+    play.setAttribute("aria-label", v.paused ? "Play" : "Pause");
+    play.title = v.paused ? "Play" : "Pause";
+    sound.innerHTML = icon(v.muted ? MUTED_ICON : SOUND_ICON);
+    if (!v.paused) show();
+  };
+  const show = () => {
+    if (waiting) return;
+    waiting = true;
+    (doc.defaultView?.requestAnimationFrame ?? setTimeout)(draw);
+  };
+  return { el: bar, show };
+}
+
 
 /** "2.5,showTitle" lines as [seconds, message] pairs; bad lines are skipped. */
 export function parseCallbacks(text) {
