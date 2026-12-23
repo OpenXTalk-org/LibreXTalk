@@ -3,7 +3,7 @@ name: player
 type: object
 layer: standard library, backend
 status: partial
-synonyms: players, start, stop, playStarted, playStopped, playPaused, timeScale, startTime, endTime, playSelection, showSelection, loadedTime, mediaTypes, trackCount, mirrored, showBadge, currentTimeChanged, selectionChanged
+synonyms: players, looping, showController, playLoudness, currentTime, duration, callbacks, start, stop, playStarted, playStopped, playPaused, timeScale, startTime, endTime, playSelection, showSelection, loadedTime, mediaTypes, trackCount, mirrored, showBadge, currentTimeChanged, selectionChanged
 rules: PRT-11, PLY-1, PLY-2, PLY-4, PLY-5, PLY-7, PLY-8, PLY-10, PLY-11
 compat: LiveCode, OpenXTalk (checked against OXT-Beyond's dictionary, 2026-12-22)
 platforms: all
