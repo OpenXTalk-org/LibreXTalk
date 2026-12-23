@@ -13648,6 +13648,8 @@ const PAINT_SETTINGS: &[(&str, &str, SettingCheck)] = &[
     ("multiple", "false", SettingCheck::Boolean),
     // HyperCard's: the pixels between Draw Multiple's copies (PNT-5).
     ("multiSpace", "1", SettingCheck::Whole(1, i64::MAX)),
+    // libreXTalk's (PNT-24): how hard a round brush's or eraser's edge is, 0 (all fade) to 100 (a whole-pixel edge).
+    ("brushHardness", "100", SettingCheck::Whole(0, 100)),
     ("brushPattern", "", SettingCheck::Any),
     ("penPattern", "", SettingCheck::Any),
     // Of the JPEG files `export` makes (IMG-5); 100 as in OpenXTalk.

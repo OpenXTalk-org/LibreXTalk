@@ -411,6 +411,9 @@ pub struct Settings {
     pub multiple: bool,
     pub multi_space: f64,
     pub mirrors: usize,
+    /// How hard a round brush's or eraser's edge is (PNT-24), 0.0 to 1.0:
+    /// 1.0 is the hard, whole-pixel edge; less fades it.
+    pub hardness: f64,
 }
 
 /// Paint a stroke: the mouse's path, in the picture's own pixels, from
@@ -779,6 +782,12 @@ fn freehand(
                 Tool::Brush => (brush_shape(s.brush), &s.shapes[0], Some(s.brush_color)),
                 _ => (brush_shape(s.eraser), &s.shapes[1], None),
             };
+            // A round brush or eraser with a soft edge (PNT-24), stamped
+            // along the stroke and blended over the pixels.
+            if let (BrushShape::Round(d), None, true) = (shape, picture, s.hardness < 1.0) {
+                soft_stroke(p, path, d, s.hardness.max(0.0), color);
+                return;
+            }
             let offsets = picture.clone().unwrap_or_else(|| shape.offsets());
             let stamp = |p: &mut Pixels, x: i64, y: i64| {
                 for &(dx, dy) in &offsets {
@@ -793,6 +802,106 @@ fn freehand(
                 }
             }
         }
+    }
+}
+
+/// How much of a soft dab covers a pixel `dist` from its center (PNT-24):
+/// all of it inside `hardness` of the radius, none past the radius, and a
+/// straight fade between.
+fn soft_coverage(dist: f64, radius: f64, hardness: f64) -> f64 {
+    let core = radius * hardness;
+    if dist <= core {
+        1.0
+    } else if dist >= radius {
+        0.0
+    } else {
+        (radius - dist) / (radius - core)
+    }
+}
+
+/// `src` laid over `dst` with `alpha` of its strength, both unpremultiplied.
+fn blend_over(dst: [u8; 4], src: [u8; 4], alpha: f64) -> [u8; 4] {
+    let a = alpha * src[3] as f64 / 255.0;
+    let da = dst[3] as f64 / 255.0;
+    let out = a + da * (1.0 - a);
+    if out <= 0.0 {
+        return [0, 0, 0, 0];
+    }
+    let ch = |i: usize| {
+        let v = (src[i] as f64 * a + dst[i] as f64 * da * (1.0 - a)) / out;
+        v.round().clamp(0.0, 255.0) as u8
+    };
+    [ch(0), ch(1), ch(2), (out * 255.0).round().clamp(0.0, 255.0) as u8]
+}
+
+/// `dst` with `alpha` of its own opacity taken away, as a soft eraser does.
+fn erase_by(dst: [u8; 4], alpha: f64) -> [u8; 4] {
+    let a = (dst[3] as f64 * (1.0 - alpha)).round().clamp(0.0, 255.0) as u8;
+    if a == 0 {
+        [0, 0, 0, 0]
+    } else {
+        [dst[0], dst[1], dst[2], a]
+    }
+}
+
+/// One round dab, `diameter` across, centered at `(cx, cy)`: painted in
+/// `color`, or taken away from what is there when `color` is `None`.
+fn soft_dab(
+    p: &mut Pixels,
+    (cx, cy): (f64, f64),
+    diameter: i64,
+    hardness: f64,
+    color: Option<[u8; 4]>,
+) {
+    let r = diameter as f64 / 2.0;
+    for y in (cy - r).floor() as i64..=(cy + r).ceil() as i64 {
+        for x in (cx - r).floor() as i64..=(cx + r).ceil() as i64 {
+            if x < 0 || y < 0 || x as usize >= p.width || y as usize >= p.height {
+                continue;
+            }
+            let dist = ((x as f64 + 0.5 - cx).powi(2) + (y as f64 + 0.5 - cy).powi(2)).sqrt();
+            let c = soft_coverage(dist, r, hardness);
+            if c <= 0.0 {
+                continue;
+            }
+            let now = p.get(x as usize, y as usize);
+            let next = match color {
+                Some(rgba) => blend_over(now, rgba, c),
+                None => erase_by(now, c),
+            };
+            p.set(x as usize, y as usize, next);
+        }
+    }
+}
+
+/// A soft round brush along a path (PNT-24): a dab at the start, then one
+/// every quarter of its width (at least a pixel) along the way.
+fn soft_stroke(
+    p: &mut Pixels,
+    path: &[(f64, f64)],
+    diameter: i64,
+    hardness: f64,
+    color: Option<[u8; 4]>,
+) {
+    let step = (diameter as f64 / 4.0).max(1.0);
+    // Dabs sit on pixel centers, where the hard brush's pixels are.
+    let at = |(x, y): (f64, f64)| (x.floor() + 0.5, y.floor() + 0.5);
+    let mut last = at(path[0]);
+    soft_dab(p, last, diameter, hardness, color);
+    let mut owed = step;
+    for &point in &path[1..] {
+        let to = at(point);
+        let len = ((to.0 - last.0).powi(2) + (to.1 - last.1).powi(2)).sqrt();
+        let mut walked = 0.0;
+        while len - walked >= owed {
+            walked += owed;
+            let t = walked / len;
+            let dab = (last.0 + (to.0 - last.0) * t, last.1 + (to.1 - last.1) * t);
+            soft_dab(p, dab, diameter, hardness, color);
+            owed = step;
+        }
+        owed -= len - walked;
+        last = to;
     }
 }
 
@@ -911,6 +1020,7 @@ mod tests {
             multiple: false,
             multi_space: 1.0,
             mirrors: 0,
+            hardness: 1.0,
         }
     }
 
@@ -1088,6 +1198,79 @@ mod tests {
         );
         assert_eq!(mirrors(8, (0.0, 0.0)).len(), 16);
         assert_eq!(mirrors(0, (0.0, 0.0)).len(), 1);
+    }
+
+    #[test]
+    fn a_soft_brush_fades_its_edge_and_a_hard_one_does_not() {
+        // Brush 11 is round, 24 pixels across: pixels 0 to 23 at a click on 12,12.
+        let soft = Settings {
+            brush: 11,
+            hardness: 0.0,
+            ..settings()
+        };
+        let mut p = Pixels::new(30, 30);
+        paint(&mut p, Tool::Brush, &[(12.0, 12.0)], &soft, &mut || 0);
+        let (middle, near, far) = (p.get(12, 12)[3], p.get(12, 3)[3], p.get(12, 24)[3]);
+        assert!(middle > 200, "the middle is nearly whole: {middle}");
+        assert!(near > 0 && near < middle, "the edge fades: {near}");
+        assert_eq!(far, 0, "nothing past the radius");
+        assert_eq!(p.get(12, 12)[..3], [255, 0, 0], "in the brush color");
+        // With hardness 1.0 the pixels are whole or clear, as before.
+        let hard = Settings {
+            hardness: 1.0,
+            ..soft.clone()
+        };
+        let mut p = Pixels::new(30, 30);
+        paint(&mut p, Tool::Brush, &[(12.0, 12.0)], &hard, &mut || 0);
+        assert!(p.rgba.chunks(4).all(|px| px[3] == 0 || px[3] == 255));
+    }
+
+    #[test]
+    fn a_soft_eraser_takes_part_of_the_opacity_and_a_stroke_builds_up() {
+        let soft = Settings {
+            eraser: 11,
+            hardness: 0.0,
+            ..settings()
+        };
+        let mut p = Pixels::new(30, 30);
+        p.rgba.iter_mut().for_each(|b| *b = 255);
+        paint(&mut p, Tool::Eraser, &[(12.0, 12.0)], &soft, &mut || 0);
+        let edge = p.get(12, 4)[3];
+        assert!(edge > 0 && edge < 255, "partly erased at the edge: {edge}");
+        assert_eq!(p.get(12, 12)[3], 0, "gone in the middle");
+        assert_eq!(p.get(29, 29), [255, 255, 255, 255], "untouched far away");
+        // Dabs every quarter width along a line leave it denser than one dab.
+        let brush = Settings {
+            brush: 11,
+            hardness: 0.0,
+            ..settings()
+        };
+        let (mut one, mut line) = (Pixels::new(60, 30), Pixels::new(60, 30));
+        paint(&mut one, Tool::Brush, &[(12.0, 12.0)], &brush, &mut || 0);
+        paint(
+            &mut line,
+            Tool::Brush,
+            &[(12.0, 12.0), (40.0, 12.0)],
+            &brush,
+            &mut || 0,
+        );
+        assert!(line.get(26, 8)[3] > one.get(12, 8)[3], "overlapping dabs build up");
+        assert!(line.get(40, 12)[3] > 0, "the stroke reaches its end");
+    }
+
+    #[test]
+    fn a_square_brush_and_the_pencil_stay_hard_whatever_the_hardness() {
+        let soft = Settings {
+            hardness: 0.0,
+            ..settings()
+        };
+        // Brush 13 is a 1 pixel square.
+        let mut p = Pixels::new(5, 5);
+        paint(&mut p, Tool::Brush, &[(2.0, 2.0)], &soft, &mut || 0);
+        assert_eq!(p.get(2, 2), [255, 0, 0, 255]);
+        let mut p = Pixels::new(5, 5);
+        paint(&mut p, Tool::Pencil, &[(2.0, 2.0)], &soft, &mut || 0);
+        assert_eq!(p.get(2, 2), [0, 0, 0, 255]);
     }
 
     #[test]
