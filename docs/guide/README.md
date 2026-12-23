@@ -7,11 +7,11 @@ Every example in this guide is run by the test suite, and what it shows is check
 ## Chapters
 
 1. [Messages and time](01-messages-and-time.md): handlers, sending messages later, waiting, and moving things.
+3. [Text and chunks](03-text-and-chunks.md): characters, words, items, and lines; changing, finding, and sorting text; text from old Macs.
+4. [Stacks, cards, and backgrounds](04-stacks-and-cards.md): cards, going between them, backgrounds, openCard, custom properties, more than one stack.
 
 To come, as those parts of libreXTalk settle:
-- Stacks, cards and backgrounds
 - Buttons, fields and other controls
-- Text and chunks
 - Painting and pictures
 - Files, the web and other programs
 - Where xTalk comes from: a short history

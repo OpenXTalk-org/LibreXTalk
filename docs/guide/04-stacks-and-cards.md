@@ -1,0 +1,122 @@
+# Stacks, cards, and backgrounds
+
+A libreXTalk document is a **stack** of **cards**, like a stack of index cards. You see one card at a time. Each card holds its own buttons, fields, and pictures, and a **background** holds the parts that several cards share.
+
+## Cards
+
+A new stack has one card. [`create card`](../dictionary/create.command.md) adds one after the card you are on and goes to it:
+
+```xtalk
+put the number of cards
+create card "Second"
+put the number of cards
+put the short name of this card
+```
+
+```output
+1
+2
+Second
+```
+
+[`go`](../dictionary/go.command.md) moves between cards, by number, by name, or with `next`, `previous`, `first`, and `last`:
+
+```xtalk
+create card "Second"
+go to card 1
+put the number of this card
+go next
+put the short name of this card
+```
+
+```output
+1
+Second
+```
+
+A card without a name is called by its id, as in `card id 2`. Naming a card makes scripts easier to read:
+
+```xtalk
+create card
+set the name of this card to "Two"
+go to card "Two"
+put the short name of this card
+```
+
+```output
+Two
+```
+
+## Backgrounds
+
+To put the same button on many cards, put it in a **group** and make the group a background with [`backgroundBehavior`](../dictionary/backgroundBehavior.property.md). Each card you make after that gets the group too:
+
+```xtalk
+create button "Save"
+group button "Save"
+set the backgroundBehavior of group 1 to true
+create card "Third"
+put the short name of button 1
+put the number of backgrounds
+```
+
+```output
+Save
+1
+```
+
+## Where a card is
+
+Every object has an owner: a button's is its card, a card's is its stack. The **long name** spells out the whole way to it, which is useful in messages and when debugging:
+
+```xtalk
+create card "Next one"
+put the long name of this card is not empty
+put word 1 of the owner of this card
+```
+
+```output
+true
+stack
+```
+
+## Opening a card runs a handler
+
+When you arrive at a card, it gets an [`openCard`](../dictionary/openCard.message.md) message, so a handler in the stack's script can set each card up as it opens:
+
+```xtalk
+create card "Welcome"
+go to card 1
+set the script of this stack to "on openCard; put the short name of this card; end openCard"
+go to card "Welcome"
+```
+
+```output
+Welcome
+```
+
+## Keeping your own data on a card
+
+Any object can hold **custom properties**: give a property a new name of your own, and it is kept with the object and saved with the stack. Starting the name with `u` (for "user") keeps it clear of libreXTalk's own properties.
+
+```xtalk
+set the uScore of this card to 5
+put the uScore of this card
+```
+
+```output
+5
+```
+
+## More than one stack
+
+[`create stack`](../dictionary/create.command.md) makes a new stack; [`go`](../dictionary/go.command.md) to it or `open` it to show it in a window. A stack that belongs to another is a **substack**, saved in the same file.
+
+```xtalk
+create stack "Notes"
+put the number of cards of stack "Notes"
+```
+
+```output
+1
+```
