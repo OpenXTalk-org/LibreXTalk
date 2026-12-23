@@ -254,10 +254,12 @@ end drawPicture
 
 on lookLight
   set the stackAppearance of this stack to "light"
+  send "inkBrushes" to card "Brushes"
 end lookLight
 
 on lookDark
   set the stackAppearance of this stack to "dark"
+  send "inkBrushes" to card "Brushes"
 end lookDark
 
 </script>
@@ -269,7 +271,7 @@ end lookDark
     <xt-field id="5" name="Intro" locktext="true" rect="16,16,484,206" textsize="15">
       <p><b><font size="22" style="font-size:22px">Welcome to libreXTalk</font></b></p>
       <p>An xTalk engine in Rust, running here as WebAssembly. Use Next, the arrow keys, the View menu, or a link:</p>
-      <p>New: <a href="Fields">Fields</a> and their kinds, <a href="Buttons">Buttons</a> as HyperCard drew them, <a href="Image tools">Image tools</a>, <a href="Effects">Effects</a>, <a href="Gradients">Gradients</a>, <a href="Lists and dictionaries">Lists and dictionaries</a>, <a href="Painting">Painting</a> with mirrors, and <a href="Tables">Tables</a></p>
+      <p>New: <a href="Fields">Fields</a> and their kinds, <a href="Buttons">Buttons</a> as HyperCard drew them, <a href="Image tools">Image tools</a>, <a href="Effects">Effects</a>, <a href="Gradients">Gradients</a>, <a href="Lists and dictionaries">Lists and dictionaries</a>, <a href="Painting">Painting</a> with mirrors and <a href="Brushes">tonal brushes</a>, and <a href="Tables">Tables</a></p>
       <p><a href="Windows">Windows</a> that zoom and scale, <a href="Pictures">Pictures</a> and icons, <a href="Editing">Editing</a> with the mouse, and <a href="Paths">Paths</a> with curves</p>
       <p><a href="Parts">Parts</a> written in xTalk, <a href="Colors">Colors</a> in every form, <a href="Styled text">Styled text</a>, <a href="Music">Music</a>, and <a href="Motion">Motion</a></p>
       <p><a href="More">More</a>: dialogs, dates, and timers, the <a href="Web">Web</a>, and <a href="Try the language">scripts to try</a></p>
@@ -673,6 +675,114 @@ end paintPattern
     <xt-button id="288" name="Brush Settings" label="Brush Settings…" rect="268,214,484,236" tooltip="Hardness, spacing, and opacity for the brush"></xt-button>
     <xt-graphic id="290" xt-part="svgIcon" name="Brush Settings icon" iconpresetname="" linesize="0" maintainaspectratio="true" rect="276,217,292,233" tooltip="Hardness, spacing, and opacity for the brush" svgpath="M135.25,355.66c-5.79,0-11.59,0-17.44,0c-0.23-0.28-0.48-0.58-0.73-0.89c-0.37-0.64,0.23-1.07,0.56-1.53 c0.27-0.39,2.11-1.19,2.82-2.78c0.71-1.6,0.09-8.9,0.09-8.9s1.7-3.53,1.86-4.09c1.19,0,1.6,0,2.78,0c0.45-0.33,1.55-1.15,2.14-1.43 c-0.29-0.25-0.58-0.86-0.66-1.7c-0.32-3.17-0.26-8.34-0.15-9.66c0.06-0.79,0.89-0.89,1.34-1.34c1.36-0.7,2.47-0.7,3.35,0 c0.49,0.43,1.38,0.77,1.59,1.41c0.22,0.64,0.01,6.66-0.01,10.05c0,0.45-0.16,0.89-0.24,1.32c0.44,0.44,0.86,0.86,1.31,1.3 c1.17,0,2.19,0,2.19,0s2.23,2.44,2.75,2.95c0,4.34,0.67,9.27,0.17,10.7c-0.5,1.42-1.12,2.49-1.7,3.08 C136.71,354.73,135.98,355.13,135.25,355.66z M121.12,352.58c0.55,0,1.76-1.18,2.35-1.18c0-0.32,0.94-0.68,0.94-0.74 c0.56-0.44,0.92-0.99,1.49-0.72c0.32,0.22,0.6,0.41,0.94,0.63c0,0.22-1.02,2.68-1.02,2.68s2.62-2.47,2.62-2.68 c0.24-0.24,0.44-0.44,0.63-0.64c0.32,0,0.64,0,0.93,0c0.3,0.29,0.13,0.5,0.46,0.82c0,0.16-0.91,2.35-0.91,2.35s3.36-2.89,3.57-3.15 c0.38,0,0.7,0,0.86,0c0.32,0.25,0.54,0.42,0.78,0.61c0,0.12-1.27,2.95-1.27,2.95s1.62-0.67,2.19-1.45s0.97-2.09,0.97-2.09v-6.74 h-12.88l-1.02,0.9C122.76,344.1,123.18,350.73,121.12,352.58z M123.63,339.04l-1.44,2.49l1.21,0.18h11.91c0,0,1.95,0.23,1.57-0.47 c-0.38-0.7-1.74-2.12-1.74-2.12L123.63,339.04z"></xt-graphic>
     <xt-field id="289" name="About brush settings" locktext="true" opaque="false" showborder="false" dontwrap="true" rect="16,238,484,256" textsize="10" textalign="center"><p>Brush Settings: soft, spaced, or see-through</p></xt-field>
+  </xt-card>
+  <xt-card id="400" xt-background="1" name="Brushes">
+    <script type="text/x-xtalk">
+-- Brushes (PNT-29, PNT-30): libreXTalk's twelve tonal brushes, 210001 to
+-- 210012, cover parts of pixels, so a stroke has texture; a brushPattern
+-- paints its picture, tiled, in place of the brushColor. Click a brush or
+-- a pattern, then paint in the picture. The swatches are drawn by the
+-- engine (brushSVG) in the ink of the card's look.
+
+on openCard
+  if the brush < 210001 or the brush > 210012 then set the brush to 210001
+  -- A dark brush shows its texture on the white picture.
+  set the brushColor to "#303848"
+  inkBrushes
+  markChosen
+  pass openCard
+end openCard
+
+-- The tonal brushes, dark on a light card and light on a dark one.
+-- The look changed (the View menu, or the system's): the swatches follow.
+on systemAppearanceChanged
+  inkBrushes
+  pass systemAppearanceChanged
+end systemAppearanceChanged
+
+command inkBrushes
+  local tInk
+  if the effective stackAppearance of this stack is "dark" then put "235,235,235" into tInk
+  else put "40,40,40" into tInk
+  lock screen
+  repeat with n = 210001 to 210012
+    set the svgXML of image ("tonal" && n) of card "Brushes" to brushSVG(n, tInk)
+  end repeat
+  unlock screen
+end inkBrushes
+
+-- A frame around the brush chosen.
+command markChosen
+  if there is an image ("tonal" && the brush) of card "Brushes" then
+    set the rect of graphic "Chosen" of card "Brushes" to the rect of image ("tonal" && the brush) of card "Brushes"
+    show graphic "Chosen" of card "Brushes"
+  else
+    hide graphic "Chosen" of card "Brushes"
+  end if
+end markChosen
+
+on mouseDown
+  local tLast, tNow
+  if the clickLoc is not within the rect of image "Canvas" then pass mouseDown
+  put the mouseLoc into tLast
+  repeat while the mouse is down
+    put the mouseLoc into tNow
+    if tNow is not tLast and tLast is within the rect of image "Canvas" then
+      choose brush tool
+      drag from tLast to tNow
+      choose browse tool
+      put tNow into tLast
+    end if
+    wait 15 milliseconds with messages
+  end repeat
+end mouseDown
+
+on mouseUp
+  local tName
+  put the short name of the target into tName
+  if word 1 of tName is "tonal" then
+    set the brush to word 2 of tName
+    markChosen
+  else if word 1 of tName is "pattern" then
+    -- A large round brush shows the pattern best.
+    set the brushPattern to word 2 of tName
+    set the brush to 5
+    markChosen
+  else if tName is "No pattern" then
+    set the brushPattern to empty
+  else if tName is "Clear brushes" then
+    set the text of image "Canvas" of card "Brushes" to empty
+  else if tName is "Brush Settings here" then
+    xtShowBrushSettings
+  else
+    pass mouseUp
+  end if
+end mouseUp
+</script>
+    <xt-field id="401" name="About brushes" locktext="true" rect="16,6,484,44">
+      <p>Tonal brushes leave texture: each covers part of a pixel. A pattern paints its picture, tiled. Click one, then paint here.</p>
+    </xt-field>
+    <xt-graphic id="402" name="Frame" xt-style="rectangle" filled="true" backcolor="white" rect="15,49,257,237"></xt-graphic>
+    <xt-image id="403" name="Canvas" rect="16,50,256,236"></xt-image>
+    <xt-image id="404" name="tonal 210001" locklocation="true" rect="268,50,300,82" tooltip="chalk (210001)"></xt-image>
+    <xt-image id="405" name="tonal 210002" locklocation="true" rect="304,50,336,82" tooltip="charcoal (210002)"></xt-image>
+    <xt-image id="406" name="tonal 210003" locklocation="true" rect="340,50,372,82" tooltip="bristle fan (210003)"></xt-image>
+    <xt-image id="407" name="tonal 210004" locklocation="true" rect="376,50,408,82" tooltip="splatter (210004)"></xt-image>
+    <xt-image id="408" name="tonal 210005" locklocation="true" rect="412,50,444,82" tooltip="stipple (210005)"></xt-image>
+    <xt-image id="409" name="tonal 210006" locklocation="true" rect="448,50,480,82" tooltip="halftone dot (210006)"></xt-image>
+    <xt-image id="410" name="tonal 210007" locklocation="true" rect="268,86,300,118" tooltip="soft round (210007)"></xt-image>
+    <xt-image id="411" name="tonal 210008" locklocation="true" rect="304,86,336,118" tooltip="grass (210008)"></xt-image>
+    <xt-image id="412" name="tonal 210009" locklocation="true" rect="340,86,372,118" tooltip="leaf (210009)"></xt-image>
+    <xt-image id="413" name="tonal 210010" locklocation="true" rect="376,86,408,118" tooltip="star (210010)"></xt-image>
+    <xt-image id="414" name="tonal 210011" locklocation="true" rect="412,86,444,118" tooltip="hatching (210011)"></xt-image>
+    <xt-image id="415" name="tonal 210012" locklocation="true" rect="448,86,480,118" tooltip="cloud (210012)"></xt-image>
+    <xt-graphic id="416" name="Chosen" xt-style="rectangle" filled="false" forecolor="47,111,222" linesize="2" rect="268,50,300,82"></xt-graphic>
+    <xt-field id="417" name="Patterns label" locktext="true" opaque="false" showborder="false" rect="268,124,484,140" textsize="11"><p>Patterns (brushPattern):</p></xt-field>
+    <xt-graphic id="418" name="pattern 3" xt-style="rectangle" filled="true" backpattern="3" forecolor="150,150,150" rect="268,142,300,174" tooltip="Paint with MetaCard's pattern 3"></xt-graphic>
+    <xt-graphic id="419" name="pattern 15" xt-style="rectangle" filled="true" backpattern="15" forecolor="150,150,150" rect="304,142,336,174" tooltip="Paint with MetaCard's pattern 15"></xt-graphic>
+    <xt-button id="420" name="No pattern" rect="344,146,484,170"></xt-button>
+    <xt-button id="421" name="Clear brushes" label="Clear" rect="268,184,372,208"></xt-button>
+    <xt-button id="422" name="Brush Settings here" label="Settings…" rect="380,184,484,208" tooltip="Brush Settings: hardness, spacing, and opacity"></xt-button>
   </xt-card>
   <xt-card id="260" xt-background="1" name="Image tools">
     <script type="text/x-xtalk">

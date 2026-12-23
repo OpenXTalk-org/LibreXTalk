@@ -1206,6 +1206,26 @@ mod tests {
         assert_eq!(host.sys_error(), 0);
     }
 
+    /// examples/painting.xt runs headlessly and saves its picture
+    /// (PNT-29, maintainer 2026-12-23), here in a temporary folder.
+    #[test]
+    fn the_painting_example_runs_and_saves_a_picture() {
+        let folder = std::env::temp_dir().join(format!("xt painting {}", process::id()));
+        std::fs::create_dir_all(&folder).expect("a temporary folder");
+        let example = include_str!("../../../examples/painting.xt");
+        let folder_text = folder.to_string_lossy().replace('\\', "/");
+        let source = format!("set the defaultFolder to \"{folder_text}\"\n{example}");
+        let mut interp = Interpreter::new();
+        register_modules(&mut interp);
+        let mut host = test_host();
+        interp
+            .run_source(&source, &mut host)
+            .expect("the example runs");
+        let png = std::fs::read(folder.join("painting.png")).expect("painting.png saved");
+        assert!(png.starts_with(b"\x89PNG"));
+        let _ = std::fs::remove_dir_all(&folder);
+    }
+
     #[test]
     fn load_command_requires_quoted_paths_with_spaces() {
         assert!(is_load_command(":load"));

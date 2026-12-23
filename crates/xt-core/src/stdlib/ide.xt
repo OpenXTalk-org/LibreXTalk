@@ -123,6 +123,56 @@ on xtShowDictionary pWord
   xtKeepOnScreen "Dictionary"
 end xtShowDictionary
 
+-- Help > User Guide (GDE-2, maintainer 2026-12-23): the user guide's page
+-- (docs/guide/, made into guide.html beside the IDE's page as the
+-- dictionary's is) in a window of its own, at a chapter if one is named,
+-- as "02-painting".
+on xtShowGuide pChapter
+  -- A chapter's name only (letters, digits, and dashes): it goes into an
+  -- address or a script in the page.
+  repeat for each char tChar in pChapter
+    if tChar is not "-" and tChar is not among the chars of "abcdefghijklmnopqrstuvwxyz0123456789" then
+      put empty into pChapter
+      exit repeat
+    end if
+  end repeat
+  if there is not a stack "User Guide" then
+    lock messages
+    create stack "User Guide"
+    set the cantModify of this stack to true
+    put xtScreenArea() into tScreen
+    if tScreen is empty then put 0,0,800,600 into tScreen
+    put min(720, item 3 of tScreen - item 1 of tScreen - 40) into w
+    put min(560, item 4 of tScreen - item 2 of tScreen - 60) into h
+    set the rect of this stack to item 1 of tScreen + 40, item 2 of tScreen + 50, item 1 of tScreen + 40 + w, item 2 of tScreen + 50 + h
+    set the resizable of this stack to true
+    set the minWidth of this stack to 320
+    set the minHeight of this stack to 240
+    create browser "Page"
+    set the rect of browser "Page" to 0, 0, w, h
+    xtStick the long id of browser "Page", "scaleRight 0,scaleBottom 0"
+    unlock messages
+  end if
+  -- The native IDE carries the page (STA-19); elsewhere it is the file
+  -- beside the IDE's page.
+  put empty into tPage
+  try
+    do "globalThis.xtGuidePage ? xtGuidePage() : ''" as javascript
+    put the result into tPage
+  catch tError
+  end try
+  if tPage is empty then
+    put "guide.html" into tAddress
+    if pChapter is not empty then put "#" & pChapter after tAddress
+    set the url of browser "Page" of stack "User Guide" to tAddress
+  else
+    if pChapter is not empty then put "<script>location.hash = '" & pChapter & "'</script>" after tPage
+    set the htmlText of browser "Page" of stack "User Guide" to tPage
+  end if
+  go stack "User Guide"
+  xtKeepOnScreen "User Guide"
+end xtShowGuide
+
 -- The Console (IDE-3): the IDE page's own window, with the engine's
 -- warnings and errors. In the native IDE, where every stack has a window
 -- of its own, it starts hidden and its close box only hides it; this shows

@@ -1147,3 +1147,152 @@ fn the_select_tool_still_chooses_a_box() {
         ("2,2,38,38".to_string(), String::new())
     );
 }
+
+/// How many pixels of an image are partly clear, and how many whole.
+const ALPHAS: &str = r##"
+function alphaCounts pImage
+  put the alphaData of image pImage into tAlpha
+  put 0 into tPart
+  put 0 into tWhole
+  repeat with i = 1 to the length of tAlpha
+    put byteToNum(byte i of tAlpha) into a
+    if a = 255 then add 1 to tWhole
+    else if a > 0 then add 1 to tPart
+  end repeat
+  return tPart && tWhole
+end alphaCounts
+"##;
+
+#[test]
+fn a_tonal_brush_paints_partly_covered_pixels() {
+    // PNT-29: libreXTalk's chalk (210001) leaves pixels between clear and
+    // whole; MetaCard's brushes (1 to 36) stay whole or clear.
+    let host = paint(&format!(
+        "{ALPHAS}
+set the width of this stack to 80
+set the height of this stack to 40
+choose brush tool
+set the brush to 210001
+drag from 10,20 to 60,20
+put word 1 of alphaCounts(1) > 0
+put the brush
+delete image 1
+set the brush to 8
+drag from 10,20 to 60,20
+put word 1 of alphaCounts(1)"
+    ));
+    assert_eq!(host.out, ["true", "210001", "0"]);
+}
+
+#[test]
+fn every_tonal_brush_paints_and_the_eraser_takes_part_away() {
+    // PNT-29: each of the twelve paints; a tonal eraser leaves pixels it
+    // only partly covers partly there.
+    let host = paint(&format!(
+        "{ALPHAS}
+set the width of this stack to 60
+set the height of this stack to 60
+choose brush tool
+repeat with n = 210001 to 210012
+  set the brush to n
+  drag from 10,30 to 50,30
+  if word 1 of alphaCounts(the number of images) is 0 then put \"flat\" && n
+  delete image (the number of images)
+end repeat
+set the brush to 4
+drag from 0,30 to 59,30
+choose eraser tool
+set the eraser to 210007
+drag from 30,30 to 31,30
+put word 1 of alphaCounts(1) > 0"
+    ));
+    assert_eq!(host.out, ["true"]);
+}
+
+#[test]
+fn an_image_brush_paints_by_its_alpha_or_its_grays() {
+    // PNT-29: a picture with part-clear pixels paints that much; an opaque
+    // one paints by how dark each pixel is (white nothing, black all).
+    let host = paint(&format!(
+        "{ALPHAS}
+set the width of this stack to 60
+set the height of this stack to 40
+-- Ids 1 to 36 are MetaCard's brushes, so the brush image needs a larger
+-- one; an id can't be set, so parts are made and deleted first.
+repeat 40
+  create button
+  delete button 1
+end repeat
+create image \"Gray\"
+set the rect of image \"Gray\" to 0,0,4,4
+put empty into tData
+repeat 16
+  put numToByte(255) & numToByte(128) & numToByte(128) & numToByte(128) after tData
+end repeat
+set the imageData of image \"Gray\" to tData
+-- The test's picture files aren't PNGs, so the middle is said.
+set the hotSpot of image \"Gray\" to 2,2
+choose brush tool
+set the brush to the id of image \"Gray\"
+drag from 20,20 to 40,20
+put alphaCounts(the number of images)"
+    ));
+    let counts: Vec<&str> = host.out[0].split(' ').collect();
+    assert!(counts[0].parse::<i64>().unwrap() > 0, "{:?}", host.out);
+    assert_eq!(counts[1], "0", "a mid gray covers half: {:?}", host.out);
+}
+
+#[test]
+fn brush_pattern_paints_its_picture_tiled() {
+    // PNT-30: the pattern's pixels, from the image's top left, in place of
+    // the brushColor; its clear pixels leave the picture alone.
+    let host = paint(&format!(
+        "{ROW}
+set the width of this stack to 40
+set the height of this stack to 20
+create image \"Stripes\"
+set the rect of image \"Stripes\" to 0,0,2,1
+set the imageData of image \"Stripes\" to numToByte(255) & numToByte(255) & numToByte(0) & numToByte(0) & numToByte(0) & numToByte(0) & numToByte(0) & numToByte(0)
+set the alphaData of image \"Stripes\" to numToByte(255) & numToByte(0)
+create image \"Canvas\"
+set the rect of image \"Canvas\" to 0,0,40,20
+set the brushPattern to the id of image \"Stripes\"
+set the brush to 16
+choose brush tool
+drag from 4,10 to 30,10
+put char 5 to 30 of paintedRow(\"Canvas\", 10)
+put byteToNum(byte 4 * (10 * 40 + 6) + 2 of the imageData of image \"Canvas\")"
+    ));
+    assert_eq!(host.out, ["#.#.#.#.#.#.#.#.#.#.#.#.#.", "255"]);
+}
+
+#[test]
+fn slices_turn_a_line_drawn_with_shift() {
+    // PNT-31: 16 by default (OXT's Dictionary); with Shift down a line
+    // goes to the nearest angle, here level, at 4 slices.
+    let host = paint(&format!(
+        "{ROW}
+set the width of this stack to 40
+set the height of this stack to 20
+put the slices
+set the slices to 4
+choose line tool
+drag from 2,10 to 30,13 with shiftKey
+put paintedRow(1, 10)
+put paintedRow(1, 13)"
+    ));
+    assert_eq!(host.out[0], "16");
+    assert!(host.out[1].matches('#').count() > 20, "{:?}", host.out);
+    assert!(!host.out[2].contains('#'), "{:?}", host.out);
+    run_err("set the slices to 1");
+}
+
+#[test]
+fn brush_svg_draws_a_brush_in_a_color() {
+    // PNT-32: a tonal brush with steps of cover, a whole one with none,
+    // and nothing for a number that is no brush.
+    assert_eq!(
+        run("put brushSVG(210007, \"255,0,0\") contains \"fill='rgb(255,0,0)'\"\nput brushSVG(210007) contains \"fill-opacity='0.53'\"\nput brushSVG(4) contains \"fill-opacity='1.00'\" and brushSVG(4) contains \"fill='black'\"\nput brushSVG(99999) is empty"),
+        vec!["true", "true", "true", "true"]
+    );
+}

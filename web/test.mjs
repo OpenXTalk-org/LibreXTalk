@@ -228,7 +228,7 @@ send "mouseUp" to button "Next"
 put the short name of this card
 lookDark
 put the stackAppearance of this stack`);
-  assert.deepEqual(ui.out, ["Tour 21", "2", "Colors", "dark"]);
+  assert.deepEqual(ui.out, ["Tour 22", "2", "Colors", "dark"]);
 });
 
 test("the Tour's newer cards work: colors, styled text, music, and motion", async () => {
@@ -622,8 +622,8 @@ test("the Menubar stack's menus open stacks and the Tools palette", async () => 
     await h.run('put the number of this card of stack "Tour" && the stackAppearance of stack "Tour" && the menubar of stack "Tour"');
     return ui.out.pop().trim();
   };
-  assert.equal(await card("Last Card"), "21 dark");
-  assert.equal(await card("Previous Card"), "20 dark");
+  assert.equal(await card("Last Card"), "22 dark");
+  assert.equal(await card("Previous Card"), "21 dark");
   assert.equal(await card("First Card"), "1 dark");
   assert.equal(await card("Next Card"), "2 dark");
   await menu("View", "First Card");
@@ -748,6 +748,10 @@ test("the Menubar stack's menus open stacks and the Tools palette", async () => 
   await menu("Help", "Dictionary");
   await h.run('put the short name of this stack && the url of browser "Page" of stack "Dictionary"');
   assert.equal(ui.out.at(-1), "Dictionary dictionary.html");
+  // GDE-2: Help > User Guide shows the guide's page the same way.
+  await h.run('send "menuPick" && quote & "User Guide" & quote to button "Help" of stack "Menubar"');
+  await h.run('put the url of browser "Page" of stack "User Guide"\nclose stack "User Guide"');
+  assert.equal(ui.out.at(-1), "guide.html");
   // WIN-35, MNU-23: the Windows menu is filled when it gets mouseDown: a
   // person's windows, then the IDE's, front to back, the front one checked.
   await h.run(`send "mouseDown" to button "Windows" of stack "Menubar"
@@ -850,7 +854,7 @@ send "mouseUp" to button "Run" of card 1 of stack "Message Box"`);
   const shown = (ui.out.at(-1) ?? "").split("\n");
   assert.equal(shown[0], "Fruit starting with a: apricot,apple", ui.out.join(" | "));
   assert.ok(shown.includes("Hello, libreXTalk!"), ui.out.join(" | "));
-  assert.ok(shown.includes("The Tour has 21 cards"), ui.out.join(" | "));
+  assert.ok(shown.includes("The Tour has 22 cards"), ui.out.join(" | "));
   assert.ok(shown.includes("An empty item plus 5 is 5"), ui.out.join(" | "));
 });
 

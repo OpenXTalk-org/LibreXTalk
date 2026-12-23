@@ -15,6 +15,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { at, idePage } from "./bundler.mjs";
 import { buildPage as dictionaryPage, readEntries } from "./dictionary.mjs";
+import { buildPage as guidePage } from "./guide.mjs";
 
 const out = resolve(process.argv[2] ?? at("target/web/librextalk.html"));
 let html = await idePage();
@@ -28,4 +29,6 @@ await mkdir(dirname(out), { recursive: true });
 await writeFile(out, html);
 // The dictionary's page beside it, which Help > Dictionary shows (IDE-1).
 await writeFile(resolve(dirname(out), "dictionary.html"), dictionaryPage(readEntries()));
+// And the user guide's, which Help > User Guide shows (GDE-2).
+await writeFile(resolve(dirname(out), "guide.html"), guidePage());
 console.log(`Wrote ${out} (${Math.round(html.length / 1024)} KB). Open it from disk; no server needed.`);

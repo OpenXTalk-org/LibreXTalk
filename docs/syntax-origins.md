@@ -39,6 +39,10 @@ Add or update a row whenever a word is checked against a dialect, added, or foun
 | `brushSpacing` | libreXTalk (2026-12-23) | The distance between a brush's dabs along a stroke, as a percent of its width, 1 to 200 | built | PNT-26 |
 | `brushOpacity` | libreXTalk (2026-12-23) | How opaque a whole stroke is, 0 to 100; a stroke never darkens where it overlaps itself | built | PNT-27 |
 | `lasso` (`choose lasso tool`) | HC 1.0 (Vaughan 1988; Goodman 1990) | Chooses pixels inside a loop the mouse draws, then snaps inward to the paint, keeping blank space closed in by paint; Option keeps the whole loop. MetaCard didn't support it (MetaCard Concepts and Techniques: "not supported (yet)"); OXT accepts the name (`the tool` gives `lasso tool`, and the pointer becomes the lasso cursor), but dragging with it does nothing, and its Tools palette has no icon for it (OXT-Beyond 9.7.1-BeyondEngine, observed 2026-12-23); libreXTalk follows HyperCard | built: the selection keeps its shape after the mouse is let go, outlined by marching ants (2026-12-23) | PNT-22, PNT-28 |
+| `brushPattern`, `penPattern` | HyperCard 1.0 (the Patterns palette), MetaCard (as settings) | The picture the brush and fills, or the pencil and lines, paint with, tiled | built (painting, 2026-12-23) | PNT-30 |
+| `slices` | MetaCard (the Paint Properties palette's "slices"; MetaCard Guide), OXT (Dictionary: 16 by default) | The angles a line may take with Shift down | built | PNT-31 |
+| tonal brushes 210001 to 210012 | libreXTalk (2026-12-23) | Twelve brushes that cover parts of pixels; image brushes paint by alpha or gray | built | PNT-29 |
+| `brushSVG` | libreXTalk (2026-12-23) | A brush's picture as SVG, for palettes | built | PNT-32 |
 | `clickH`, `clickV`, `clickLoc` | HC 1.0; HC 2.2, HC 2.4 | Where the last click was | built | EVT-2 |
 | `clickChunk`, `clickLine`, `clickText` | HC 2.x; LC, OXT | Where in a field's text the last click was | built | EVT-5 |
 | `clickField` | LC, OXT; not in HC 2.2 to 2.4 | The field last clicked | built | EVT-5 |

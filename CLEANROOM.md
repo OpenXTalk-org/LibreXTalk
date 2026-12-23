@@ -10,7 +10,7 @@ libreXTalk is a clean-room implementation: it is written from published document
 4. Do not bundle ffmpeg (LGPL/GPL). Running a user-installed tool as a separate process is acceptable.
 5. Every dependency must have a permissive license; `cargo deny` checks this in CI (`deny.toml`).
 6. Do not use trademarked names (HyperCard, LiveCode) as product names. The product is libreXTalk.
-7. Add a row below for every source reviewed, with its license, what was read, the date, and the use category: *port* (code copied, with its notices), *read for design*, or *docs only*.
+7. Add a row below for every source reviewed, with its license, what was read, the date, and the use category: *port* (code copied, with its notices), *read for design*, *docs only*, or *original* (made for libreXTalk by its contributors, from nothing outside it, under the project's license).
 
 ## Sources
 
@@ -21,6 +21,9 @@ libreXTalk is a clean-room implementation: it is written from published document
 | MetaCard IDE 4.0 (`mctools.mc` from the maintainer's `mctools4.zip`), 2026-12-04 | X11, as above; the notice is in `web/pictures/metacard.tsv` | **Port:** images 301 to 334 of its Icons stack (ICN-2), the same pixels, compressed again. |
 | The About box's pictures (`web/ide/about.xtstack.html`, IDE-21), 2026-12-22 | The LXT logo: the maintainer's own (their LXT stack). The axolotl: an original SVG drawing made for libreXTalk. Both under the project's license | **Original work**; nothing copied. |
 | The maintainer's own IDE stacks made in OXT-Beyond: Align & Distribute Objects, TextPalette, Window Manager (`.oxtstack`, December 2026), 2026-12-22 | The maintainer's own work, under the project's license | **Port:** `web/ide/` (IDE-20), converted with `xt`. Every script read 2026-12-22: none from a GPL IDE; the OXT IDE's `revGeneral` and geometry-cache properties removed. |
+| The tonal brushes, 210001 to 210012 (`crates/xt-core/src/tonal.rs`, PNT-29), 2026-12-23 | libreXTalk's own, MIT OR Apache-2.0 as the project | **Original:** made procedurally in code from circles, lines, and a hashed noise; no outside art or code read or copied. The ids follow the MetaCard Guide's advice to give custom brush images six-digit ids, so they stay clear of the built-in numbers. |
+| MetaCard Guide (`Metacard-Guide-2.pdf`, the maintainer's copy), 2026-12-23 | MetaCard Corporation's manual | **Docs only:** its notes on the paint tools (a double-click on the brush, eraser, or spray opens the Brush Chooser; Shift constrains angles by the "slices" setting; brushPattern; six-digit ids for custom brushes), for TL-24, PNT-29 to PNT-31. Nothing copied. |
+| OpenXTalk Dictionary entry for `slices`, read in OXT-Beyond 2026-12-23 | Documentation | **Docs only:** an integer above 1, 16 by default (PNT-31). |
 | `skrifa` 0.50.0 and `read-fonts` 0.47.0 (Google Fonts, fontations), 2026-12-20 | MIT OR Apache-2.0 | Dependency of `xt-outline`; its interface read for design (OUT-1 to OUT-4) |
 | MetaCard IDE (`mctools.mc`, the maintainer's copy), 2026-12-20 | X11, as above; the same notice | **Port** (maintainer, 2026-12-20): images 137 to 240 of its Patterns stack (PAT-5), the same pixels, compressed again. None came from an engine. |
 | MetaCard IDE (`mctools.mc`, the maintainer's copy), 2026-12-20 | X11, as above; the same notice | **Port** (maintainer, 2026-12-20): all 507 images of its Icons stack (ICN-2) and the 18 of its Cursors stack with their hot spots (CUR-2), the same pixels, compressed again. OXT's Dictionary entries for cursor, lockCursor, defaultCursor, and hotSpot (docs only). |

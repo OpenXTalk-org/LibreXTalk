@@ -13,6 +13,7 @@ import { readFile, stat } from "node:fs/promises";
 import { extname, join, normalize, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildPage as dictionaryPage, readEntries } from "./dictionary.mjs";
+import { buildPage as guidePage } from "./guide.mjs";
 
 const root = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const port = Number(process.argv[2] ?? 8000);
@@ -36,6 +37,12 @@ const server = createServer(async (req, res) => {
     if (url.pathname === "/web/dictionary.html") {
       res.writeHead(200, { "Content-Type": TYPES[".html"], "Cache-Control": "no-store" });
       res.end(dictionaryPage(readEntries()));
+      return;
+    }
+    // The user guide's page beside it (GDE-2), from the chapters as they are.
+    if (url.pathname === "/web/guide.html") {
+      res.writeHead(200, { "Content-Type": TYPES[".html"], "Cache-Control": "no-store" });
+      res.end(guidePage());
       return;
     }
     let path = normalize(join(root, decodeURIComponent(url.pathname)));

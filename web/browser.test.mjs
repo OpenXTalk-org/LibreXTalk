@@ -2992,6 +2992,21 @@ test("the dictionary's page opens at a word", { skip }, async () => {
   await page.waitFor(`${shown} === "menuPick"`, { what: "the next word" });
 });
 
+test("Help > User Guide opens the guide's page, with its Painting chapter", { skip }, async () => {
+  // GDE-2: guide.html, beside the page as the bundle writes it.
+  const file = join(dir, "tour-guide.html");
+  writeFileSync(file, pageHtml);
+  const page = await browser.open(pathToFileURL(file).href);
+  await page.waitFor(`document.querySelector(".xt-top .xt-title")?.textContent === "Tour"`, { what: "the Tour to open", timeout: 10000 });
+  await page.click({ selector: ".xt-menubar-item", text: "Help" });
+  await page.click({ selector: ".xt-menu-item", text: "User Guide" });
+  await page.waitFor(`[...document.querySelectorAll("iframe.xt-browser-frame")].some((f) => /guide\\.html$/.test(f.src))`, { what: "the guide's window" });
+  const guide = await browser.open(pathToFileURL(join(dir, "guide.html")).href);
+  await guide.waitFor(`document.getElementById("02-painting")?.querySelector("h2")?.textContent === "Painting"`, { what: "the Painting chapter" });
+  assert.ok(await guide.eval(`[...document.querySelectorAll("nav a")].some((a) => a.textContent === "Painting")`));
+  assert.ok(await guide.eval(`!!document.querySelector('a[href="dictionary.html#brush-property"]')`), "it links to the dictionary");
+});
+
 test("a right click while editing selects the object and opens its menu", { skip }, async () => {
   // IDE-12, MNU-30: with an item a stack added.
   const page = await pageWith(`create button "Go"
@@ -5620,7 +5635,7 @@ put ready
   const shape = picture('[data-name="sw shape brushshape"]');
   const before = await page.eval(shape);
   await page.click('[data-name="sw shape brushshape"]');
-  await page.waitFor(`${menu}?.querySelectorAll('[data-name^="picture "]').length === 36`, { what: "the shapes" });
+  await page.waitFor(`${menu}?.querySelectorAll('[data-name^="picture "]').length === 48`, { what: "the shapes: MetaCard's 36 and the 12 tonal brushes (PNT-29)" });
   const third = await page.eval(picture('.xt-stack-menu [data-name="picture 3"]'));
   await page.click('.xt-stack-menu [data-name="picture 3"]');
   await page.waitFor(`!${menu}`, { what: "the menu to close" });
@@ -5676,6 +5691,68 @@ put "cols ${cols}"
     }
     assert.ok(Math.abs(m.fill.left - m.tool) <= 1, `${cols} columns: the row starts at ${m.fill.left}, the tools at ${m.tool}`);
     assert.ok(Math.abs(m.brush.left - m.tool) <= 1, `${cols} columns: the paint row starts at ${m.brush.left}`);
+  }
+});
+
+for (const look of ["light", "dark"]) test(`the BRUSH # menu has the tonal brushes in a row of their own, and one picked is the brush, in ${look} (PNT-29)`, { skip }, async () => {
+  const page = await pageWith(`set the topLeft of this stack to 560,160
+open stack "tools.xtstack.html"
+set the stackAppearance of stack "Tools" to "${look}"
+palette stack "Tools"
+send "toolsRefreshSwatches" to stack "Tools"
+set the cClosed of stack "Tools" to "extras"
+send "toolsLayout" to stack "Tools"
+put ready
+`);
+  await waitForMessage(page, "ready");
+  await page.click('[aria-label="Close Message Box"]');
+  const menu = `document.querySelector(".xt-stack-menu")`;
+  await page.click('[data-name="sw shape brushshape"]');
+  await page.waitFor(`${menu}?.querySelectorAll('[data-name^="picture "]').length === 48`, { what: "MetaCard's 36 and the tonal 12" });
+  assert.equal(await page.eval(`${menu}.querySelector('[data-name="shape 210003"]').title`), "bristle fan");
+  if (process.env.XT_SHOT) {
+    const { data } = await page.send("Page.captureScreenshot", { format: "png" });
+    writeFileSync(`${process.env.XT_SHOT}-brush-menu-${look}.png`, Buffer.from(data, "base64"));
+  }
+  await page.click('.xt-stack-menu [data-name="picture 210003"]');
+  await page.waitFor(`!${menu}`, { what: "the menu to close" });
+  await page.waitFor(`atob(document.querySelector('[data-name="sw shape brushshape"]').src.split(",")[1]).includes("fill-opacity")`, { what: "the swatch to show the tonal brush" });
+});
+
+test("the Tour's Brushes card paints with a tonal brush clicked there, partly covering pixels (PNT-29)", { skip }, async () => {
+  const file = join(dir, "tour-tonal.html");
+  writeFileSync(file, pageHtml);
+  const page = await browser.open(pathToFileURL(file).href);
+  await page.waitFor(`document.querySelector(".xt-top .xt-title")?.textContent === "Tour"`, { what: "the Tour to open", timeout: 10000 });
+  await page.click(`.xt-top [data-link="Brushes"]`);
+  await page.waitFor(`document.querySelector('[data-name="tonal 210012"]')?.src?.startsWith("data:")`, { what: "the Brushes card" });
+  assert.equal(await page.eval(`document.querySelector('[data-name="tonal 210002"]').title`), "charcoal (210002)");
+  await page.click('[data-name="tonal 210002"]');
+  await new Promise((r) => setTimeout(r, 300));
+  const r = JSON.parse(await page.eval(`JSON.stringify(document.querySelector('[data-name="Canvas"]').getBoundingClientRect())`));
+  const [x, y] = [r.left + r.width * 0.2, r.top + r.height * 0.5];
+  await page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y, button: "none", buttons: 0 });
+  await page.mouse("mousePressed", x, y);
+  for (const dx of [10, 20, 30, 40, 50]) {
+    await page.mouse("mouseMoved", x + dx, y, { buttons: 1 });
+    await new Promise((res) => setTimeout(res, 120));
+  }
+  await page.mouse("mouseReleased", x + 50, y);
+  await page.waitFor(`document.querySelector('[data-name="Canvas"]').src?.startsWith("data:")`, { what: "the stroke" });
+  const { part } = JSON.parse(await page.eval(partlyClear("Canvas")));
+  assert.ok(part > 20, `texture: ${part} partly covered pixels`);
+  assert.equal(await page.eval(`getComputedStyle(document.querySelector('[data-name="Chosen"]')).display !== "none"`), true);
+  if (process.env.XT_SHOT) {
+    const { data } = await page.send("Page.captureScreenshot", { format: "png" });
+    writeFileSync(`${process.env.XT_SHOT}-tour-brushes.png`, Buffer.from(data, "base64"));
+  }
+  // In dark, the swatches are drawn light (THM-4).
+  await page.click({ selector: ".xt-menubar-item", text: "View" });
+  await page.click({ selector: ".xt-menu-item", text: "Dark Appearance" });
+  await page.waitFor(`atob(document.querySelector('[data-name="tonal 210001"]').src.split(",")[1]).includes("rgb(235,235,235)")`, { what: "the swatches in light ink" });
+  if (process.env.XT_SHOT) {
+    const { data } = await page.send("Page.captureScreenshot", { format: "png" });
+    writeFileSync(`${process.env.XT_SHOT}-tour-brushes-dark.png`, Buffer.from(data, "base64"));
   }
 });
 
@@ -5807,6 +5884,14 @@ put "bs" && the mode of stack "Brush Settings"
   // To the end of the track, still inside the palette.
   await page.drag('[data-name="brushSpacing"]', 85, 0);
   await page.waitFor(`parseInt(document.querySelector('[data-name="brushSpacing value"]').value ?? "0") >= 190`, { what: "spacing near 200" });
+  // PNT-30: a pattern swatch sets the brushPattern; None clears it.
+  // The chosen swatch is drawn in the accent color.
+  const chosen = (name) => `/43,\\s*95,\\s*217|2b5fd9/i.test(document.querySelector('[data-name="${name}"]').outerHTML)`;
+  await page.waitFor(chosen("pattern none"), { what: "no pattern chosen at first" });
+  await page.click('[data-name="pattern 22"]');
+  await page.waitFor(chosen("pattern 22"), { what: "pattern 22 chosen" });
+  await page.click('[data-name="pattern none"]');
+  await page.waitFor(chosen("pattern none"), { what: "no pattern again" });
   if (process.env.XT_SHOT) {
     const { data } = await page.send("Page.captureScreenshot", { format: "png" });
     writeFileSync(`${process.env.XT_SHOT}-brush-settings-light.png`, Buffer.from(data, "base64"));
