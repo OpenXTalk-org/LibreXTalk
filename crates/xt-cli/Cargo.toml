@@ -10,9 +10,7 @@ path = "src/main.rs"
 
 [dependencies]
 xt-core = { path = "../xt-core" }
-xt-stackfile = { path = "../xt-stackfile" }
-xt-macfile = { path = "../xt-macfile" }
-xt-mhc-stak = { path = "../xt-mhc-stak" }
+xt-stackfile = { path = "../xt-stackfile", features = ["outside-tool"] }
 xt-compress = { path = "../xt-compress" }
 xt-image = { path = "../xt-image" }
 # Optional (OUT-5): text outlines bring the font reader skrifa, about

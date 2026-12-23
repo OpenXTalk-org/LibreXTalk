@@ -9,7 +9,6 @@ mod screens;
 mod sockets;
 mod sound;
 mod system_colors;
-mod unstuff;
 
 use std::collections::HashMap;
 use std::fs;
@@ -236,7 +235,7 @@ impl StdoutHost {
         // whole goes to it; without one, the file opens as far as the
         // engine reads it, with notes on the rest.
         if xt_stackfile::needs_outside_tool(&bytes) {
-            if let Some(opened) = unstuff::open(path) {
+            if let Some(opened) = xt_stackfile::outside::open(path) {
                 return opened;
             }
         }

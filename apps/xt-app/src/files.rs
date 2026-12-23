@@ -104,7 +104,7 @@ pub fn special_folders() -> String {
 pub fn handles(op: &str) -> bool {
     matches!(
         op,
-        "read" | "write" | "save" | "list" | "exists" | "createFolder" | "deletePath"
+        "read" | "readStack" | "write" | "save" | "list" | "exists" | "createFolder" | "deletePath"
     )
 }
 
@@ -119,6 +119,21 @@ pub fn answer(request: &Value) -> Result<String, String> {
     match field(request, "op") {
         "read" => {
             let coded = xt_core::base64::encode(&fs::read(&file).map_err(|e| cant("read", e))?);
+            let coded: String = coded.chars().filter(|c| !c.is_whitespace()).collect();
+            Ok(js_string(&coded))
+        }
+        // A file opened as a stack: as `read`, but a StuffIt archive only
+        // the user's own unar opens whole goes to it, and the page gets the
+        // stack inside as an AppleSingle file (MAF-18). Without unar, the
+        // archive itself, which opens as far as the engine reads it.
+        "readStack" => {
+            let mut bytes = fs::read(&file).map_err(|e| cant("read", e))?;
+            if xt_stackfile::needs_outside_tool(&bytes) {
+                if let Some(stack) = xt_stackfile::outside::stack_bytes(&file.to_string_lossy()) {
+                    bytes = stack.map_err(|e| format!("Can't open \"{path}\": {e}"))?;
+                }
+            }
+            let coded = xt_core::base64::encode(&bytes);
             let coded: String = coded.chars().filter(|c| !c.is_whitespace()).collect();
             Ok(js_string(&coded))
         }
@@ -240,6 +255,8 @@ mod tests {
         assert_eq!(fs::read_to_string(&file).unwrap(), "HiHi");
         ask("save", r#","data":"SGk=""#).unwrap();
         assert_eq!(ask("read", "").unwrap(), r#""SGk=""#);
+        // MAF-18: a file that is no StuffIt archive opens as it is.
+        assert_eq!(ask("readStack", "").unwrap(), r#""SGk=""#);
         assert_eq!(folder_lines(&dir, false, false).unwrap(), ["a.txt"]);
         assert!(folder_lines(&dir, false, true).unwrap()[0].starts_with("a.txt,2,"));
         assert!(folder_lines(&dir, true, false).unwrap().is_empty());

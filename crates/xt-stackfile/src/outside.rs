@@ -15,7 +15,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use xt_core::{PartNode, XtError};
+use crate::{PartNode, XtError};
 use xt_macfile::MacFile;
 
 /// The program asked for, found on the PATH.
@@ -25,39 +25,50 @@ const TOOL: &str = "unar";
 /// installed, so the caller opens the file itself and its notes say what
 /// couldn't be read.
 pub fn open(path: &str) -> Option<Result<PartNode, XtError>> {
+    let opened = extract(path)?.and_then(|files| {
+        crate::decode_mac_files(
+            "StuffIt",
+            files,
+            vec!["Opened with unar, an extractor installed on this computer (MAF-18)".into()],
+        )
+        .map_err(|e| e.message)
+    });
+    Some(opened.map_err(|e| XtError::new(format!("\"{path}\": {e}"))))
+}
+
+/// The Mac files in an archive, extracted by unar: `None` when unar isn't
+/// installed. For a host that opens what comes back itself, such as the
+/// native app, which hands the page the stack (MAF-18).
+pub fn extract(path: &str) -> Option<Result<Vec<MacFile>, String>> {
     let folder = scratch_folder();
     let run = Command::new(TOOL)
         .args(["-q", "-D", "-f", "-k", "visible", "-o"])
         .arg(&folder)
         .arg(path)
         .output();
-    let output = match run {
-        Ok(output) => output,
-        // Not installed: nothing to do.
+    let result = match run {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return None,
-        Err(e) => {
-            return Some(Err(XtError::new(format!(
-                "\"{path}\": unar couldn't be started: {e}"
-            ))))
-        }
-    };
-    let result = if output.status.success() {
-        let files = gather(&folder);
-        xt_stackfile::decode_mac_files(
-            "StuffIt",
-            files,
-            vec!["Opened with unar, an extractor installed on this computer (MAF-18)".into()],
-        )
-        .map_err(|e| XtError::new(format!("\"{path}\": {}", e.message)))
-    } else {
-        let said = String::from_utf8_lossy(&output.stderr);
-        Err(XtError::new(format!(
-            "\"{path}\": unar couldn't unpack it: {}",
-            said.trim()
-        )))
+        Err(e) => Err(format!("unar couldn't be started: {e}")),
+        Ok(o) if o.status.success() => Ok(gather(&folder)),
+        Ok(o) => Err(format!(
+            "unar couldn't unpack it: {}",
+            String::from_utf8_lossy(&o.stderr).trim()
+        )),
     };
     let _ = fs::remove_dir_all(&folder);
     Some(result)
+}
+
+/// The first stack in an archive, extracted by unar, as AppleSingle bytes
+/// any reader of wrapped files opens (MAF-18): for the native app, whose
+/// page opens stacks itself. `None` when unar isn't installed.
+pub fn stack_bytes(path: &str) -> Option<Result<Vec<u8>, String>> {
+    Some(extract(path)?.and_then(|files| {
+        crate::stacks_of(&files)
+            .first()
+            .map(|f| xt_macfile::applesingle(f))
+            .ok_or_else(|| "it holds no HyperCard stack".to_string())
+    }))
 }
 
 /// A new, empty folder for one extraction, in the system's temporary
@@ -198,10 +209,19 @@ mod tests {
                     continue;
                 }
                 let Ok(bytes) = fs::read(&path) else { continue };
-                if !xt_stackfile::needs_outside_tool(&bytes) {
+                if !crate::needs_outside_tool(&bytes) {
                     continue;
                 }
-                match open(path.to_str().unwrap()) {
+                // The native app's way: the stack as AppleSingle, opened
+                // as the page opens it.
+                let app_way = match stack_bytes(path.to_str().unwrap()) {
+                    Some(Ok(bytes)) => crate::decode(&bytes).is_ok(),
+                    _ => false,
+                };
+                let cli_way = open(path.to_str().unwrap());
+                let opens = matches!(cli_way, Some(Ok(_)));
+                assert_eq!(app_way, opens, "the two ways differ: {}", path.display());
+                match cli_way {
                     Some(Ok(_)) => opened += 1,
                     Some(Err(e)) => {
                         failed += 1;
