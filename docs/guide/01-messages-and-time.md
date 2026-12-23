@@ -56,6 +56,8 @@ unload extension "com.example.shout"
 HELLO
 ```
 
+A package folder, or an extension folder as OpenXTalk installs one, loads the same way with `from file`, and so does its zipped form: an `.xtpkg`, or an OpenXTalk or LiveCode `.lce`, read without unpacking it.
+
 ## Doing something later
 
 `send ... in` sends a message after a while, and your script carries on at once:

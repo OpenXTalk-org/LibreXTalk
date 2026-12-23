@@ -2581,7 +2581,9 @@ put tI[\"license\"] & \"|\" & tI[\"notes\"]",
 
 #[test]
 fn compiled_and_zipped_packages_are_refused_plainly() {
-    // PKG-16: a .lcm is never run; zipped packages wait for a zip reader.
+    // PKG-16: a .lcm is never run. PKG-18: an engine without the
+    // compression module (as this bare one is) can't read a zipped one; the
+    // zip tests are in crates/xt-compress/tests/packages.rs.
     let out = run("load extension from file \"/x/module.lcm\"
 put the result
 load extension from file \"/x/org.example.lce\"
@@ -2592,8 +2594,8 @@ put the result");
         out,
         vec![
             "module format not supported",
-            "a zipped package can't be read yet: unpack it and load its folder",
-            "a zipped package can't be read yet: unpack it and load its folder",
+            "zipped packages need the compression module, which this program leaves out",
+            "zipped packages need the compression module, which this program leaves out",
         ]
     );
 }
