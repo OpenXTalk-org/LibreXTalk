@@ -4,7 +4,7 @@ type: property
 layer: object model
 status: built
 synonyms:
-rules: FNT-3
+rules: FNT-3, EFF-2
 compat: HyperCard, LiveCode
 platforms: all
 ---
@@ -23,6 +23,8 @@ set the textFont of <object> to <value>
 the textFont of <chunk> of <field>
 set the textFont of <chunk> of <field> to <value>
 ```
+
+`the effective textFont` inherits it from the object's groups, card, background, and stack ([`effective`](effective.keyword.md)).
 
 ## Examples
 

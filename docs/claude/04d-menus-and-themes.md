@@ -145,7 +145,17 @@ Not yet: the X11 numbered variants (`red1` to `red4` and the like), inheritance 
 `the effective <color> of <object>` (any synonym) gives the color used: the object's own if set, else the nearest one set along `World::color_chain`: the object, its groups, its card, the card's background, then the stack; a part on a background goes from the background to the stack, never through a card.
 When nothing sets it the answer is empty until the themes exist (step 3).
 `the effective stackAppearance of <object>` gives `light` or `dark`: the object's stack's `stackAppearance`, or, for `system`, the host's `appearance` (light when the host doesn't say).
-Other `effective` properties are an error for now (LiveCode also has `effective textFont` and the like).
+Other `effective` properties were an error until EFF-1 (2026-12-23), below.
+
+**Built (2026-12-23), every property's effective value (EFF-1 to EFF-6), as OXT-Beyond 9.7.1 gives them (observed 2026-12-23; maintainer: "check for 'the effective' like the effective font, the effective color"):**
+EFF-1: `effective` works with every property; one that doesn't inherit (ink, blendLevel, layer, lockLocation, showName, enabled, and the rest) gives its plain value.
+EFF-2: `the effective textFont` and `textSize` are the object's own if set, else the nearest set along `color_chain` (groups, card, background, stack); with nothing set, the font is empty and the size 12.
+A button's or field's textSize starts at 12 (its kind's default, which the page draws), so its effective size stays 12; OXT's starts empty and inherits (docs/oxt-quirks.md, differences; open question).
+EFF-3: `the effective textStyle` never inherits, as in OXT: the object's own, else `plain` (docs/oxt-quirks.md).
+EFF-4: `the effective textHeight` is the one set, else the effective textSize × 4/3, rounded down (OXT: 12 for 9, 17 for 13, 24 for 18).
+EFF-5: `the effective visible` is false when the object or any group it is in is hidden; its card and stack don't count (in OXT a button on a hidden stack is effectively visible); `the effective invisible` is its opposite.
+EFF-6: `the effective <style> of <chunk> of <field>`: `mixed` when the chunk's runs differ, the chunk's own style when it has one, else the field's effective one; the effective textFont of a single run is the field's even where the run sets its own (OXT's quirk).
+Not yet: drawing doesn't inherit text properties (a button in a Courier stack is drawn in the page's font); colors keep the forms of THM-2 (`#RRGGBB` for theme colors, a run's color as written), where OXT gives `r,g,b` (open question).
 
 **Built (2026-11-29), step 3 (THM-2):**
 `theme.rs`.

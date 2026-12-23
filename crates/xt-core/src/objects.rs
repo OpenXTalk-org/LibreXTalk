@@ -2416,6 +2416,45 @@ impl World {
         chain
     }
 
+    /// `the effective textFont` and `textSize` (EFF-2): the object's own if
+    /// set, else the nearest one set along its color chain (its groups, its
+    /// card, the card's background, the stack), as OpenXTalk does
+    /// (observed in OXT-Beyond, 2026-12-23). `None` when nothing sets it.
+    pub fn inherited_text(&self, id: ObjId, key: &str) -> Option<String> {
+        self.color_chain(id).into_iter().find_map(|owner| {
+            let v = self.get(owner)?.props.get(key)?.text().trim().to_string();
+            (!v.is_empty()).then_some(v)
+        })
+    }
+
+    /// `the effective visible` (EFF-5): false when the object or any group
+    /// it is in is hidden. Its card and stack don't count: in OXT-Beyond
+    /// (2026-12-23) a button on a hidden stack is effectively visible.
+    pub fn effectively_visible(&self, id: ObjId) -> Result<bool, XtError> {
+        let mut current = Some(id);
+        while let Some(c) = current {
+            let obj = self.get(c).ok_or_else(gone)?;
+            if c != id && !matches!(obj.kind, ObjKind::Group) {
+                break;
+            }
+            if obj
+                .props
+                .get("visible")
+                .is_some_and(|v| v.text() == "false")
+            {
+                return Ok(false);
+            }
+            current = obj.parent;
+        }
+        Ok(true)
+    }
+
+    /// Is `prop` (any synonym) one of the eight colors of this object?
+    pub fn has_color_prop(&self, id: ObjId, prop: &str) -> bool {
+        let key = canonical_prop(&prop.to_lowercase());
+        self.get(id).is_some_and(|o| is_color_prop(o.kind, &key))
+    }
+
     /// The color set for `prop` nearest along an object's color chain
     /// (THM-1): its own if set, else its groups', card's, background's, or
     /// stack's; `None` when nothing sets it, and the theme decides (THM-2).

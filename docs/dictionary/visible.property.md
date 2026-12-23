@@ -4,7 +4,7 @@ type: property
 layer: object model
 status: built
 synonyms:
-rules:
+rules: EFF-5
 compat: HyperCard, LiveCode
 platforms: all
 ---
@@ -19,6 +19,8 @@ Whether the object is shown. Applies to: stacks and controls.
 the visible of <object>
 set the visible of <object> to <value>
 ```
+
+`the effective visible` is false when the object or a group it is in is hidden ([`effective`](effective.keyword.md)).
 
 ## Examples
 

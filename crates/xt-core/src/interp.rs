@@ -2945,7 +2945,10 @@ impl Interpreter {
                     (Some((field, a, b)), form) if crate::styles::is_form(form) => {
                         self.world.form_of(field, form, Some((a, b)))?
                     }
-                    (Some((field, a, b)), key) => self.world.chunk_style(field, a, b, key)?,
+                    (Some((field, a, b)), key) => match key.strip_prefix("effective ") {
+                        Some(key) => self.effective_chunk_style(field, a, b, key, host)?,
+                        None => self.world.chunk_style(field, a, b, key)?,
+                    },
                 };
                 self.push(value);
             }
@@ -4559,7 +4562,7 @@ impl Interpreter {
                         }
                         lines.join("\n")
                     } else {
-                        self.effective_color(id, prop, host)?
+                        self.effective_prop(id, prop, host)?
                     };
                     self.push(value);
                 } else if let Some((owner, handler)) =
@@ -11535,6 +11538,82 @@ impl Interpreter {
         let role = crate::theme::role_for(kind, &canonical);
         let dark = self.appearance_for(id, look) == "dark";
         Ok(look.color(role, dark).to_string())
+    }
+
+    /// `the effective <prop> of <object>` for what isn't a rect, a
+    /// pattern, or the stackAppearance (EFF-1 to EFF-5), as OpenXTalk
+    /// gives it (observed in OXT-Beyond, 2026-12-23): text properties and
+    /// colors inherit, `visible` looks at the groups the object is in, and
+    /// any other property is its plain value, so a script can ask for the
+    /// effective value of anything.
+    fn effective_prop(
+        &self,
+        id: ObjId,
+        prop: &str,
+        host: &mut dyn Host,
+    ) -> Result<String, XtError> {
+        let key = crate::objects::canonical_prop(&prop.to_lowercase());
+        let own = |k: &str| {
+            self.world
+                .get(id)
+                .and_then(|o| o.props.get(k))
+                .map(|v| v.text().trim().to_string())
+                .filter(|v| !v.is_empty())
+        };
+        Ok(match key.as_str() {
+            // EFF-2: the nearest set, else nothing for the font.
+            "textfont" => self
+                .world
+                .inherited_text(id, "textfont")
+                .unwrap_or_default(),
+            "textsize" => self.effective_text_size(id).to_string(),
+            // EFF-4: its own, else 4/3 of the effective textSize, rounded
+            // down (OXT: 12 for 9 points, 17 for 13, 24 for 18).
+            "textheight" => own("textheight").unwrap_or_else(|| {
+                ((self.effective_text_size(id) * 4.0 / 3.0).floor() as i64).to_string()
+            }),
+            // EFF-3: the textStyle never inherits in OpenXTalk, from a group,
+            // the card, or the stack: its own, else plain (docs/oxt-quirks.md).
+            "textstyle" => own("textstyle").unwrap_or_else(|| "plain".to_string()),
+            "visible" => self.world.effectively_visible(id)?.to_string(),
+            "invisible" => (!self.world.effectively_visible(id)?).to_string(),
+            _ if self.world.has_color_prop(id, &key) => self.effective_color(id, prop, host)?,
+            // EFF-1: anything else is its plain value.
+            _ => self.world.get_prop_value(id, &key)?.text().to_string(),
+        })
+    }
+
+    /// `the effective <style> of <chunk>` (EFF-6), as OXT-Beyond gives it
+    /// (2026-12-23): `mixed` when the chunk's runs differ, the chunk's own
+    /// style when it has one, else its field's effective one. The
+    /// textFont is OpenXTalk's quirk: a single run's own font is passed
+    /// over for the field's (docs/oxt-quirks.md).
+    fn effective_chunk_style(
+        &self,
+        field: ObjId,
+        a: usize,
+        b: usize,
+        key: &str,
+        host: &mut dyn Host,
+    ) -> Result<String, XtError> {
+        let own = self.world.chunk_style(field, a, b, key)?;
+        if own == "mixed" {
+            return Ok(own);
+        }
+        if own.trim().is_empty() || key == "textfont" {
+            return self.effective_prop(field, key, host);
+        }
+        Ok(own)
+    }
+
+    /// The textSize an object uses (EFF-2): the nearest set along its color
+    /// chain, else 12, the size the page draws with.
+    fn effective_text_size(&self, id: ObjId) -> f64 {
+        self.world
+            .inherited_text(id, "textsize")
+            .and_then(|s| s.parse::<f64>().ok())
+            .filter(|n| *n > 0.0)
+            .unwrap_or(12.0)
     }
 
     /// `light` or `dark` for an object (THM-4): its stack's stackAppearance,
