@@ -78,9 +78,12 @@ jobs:
           toolchain: stable
           targets: wasm32-unknown-unknown, wasm32-wasip1
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+      # Node 24, not 22: Node 22.24 crashes (SIGSEGV) partway through the
+      # engine's wasm32-wasip1 tests, with or without either wasm compiler;
+      # 24 and 26 run them all (2026-12-23).
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 22
+          node-version: 24
       - run: cargo build --locked -p xt-wasm --profile wasm-release --target wasm32-unknown-unknown
       - run: node --test crates/xt-wasm/js/test.mjs
       - run: node --test web/test.mjs
@@ -138,7 +141,7 @@ jobs:
             apps/xt-app -> target
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 22
+          node-version: 24
       - name: Linux libraries for the web view
         if: runner.os == 'Linux'
         run: |
