@@ -410,10 +410,15 @@ end openCard
 -- shape out from where the drag starts. A script paints with drag: here
 -- the card stays in the browse tool, so its buttons work, and paints with
 -- the tool chosen below while the mouse is down in the picture.
+-- The tool icons are the Tools palette's own (TL-14, TL-15). The lasso
+-- and the select tool are chosen for real, so the page's own tool draws
+-- the loop and its marching ants (PNT-28) and drags what it holds; Escape
+-- brings the card back to the browse tool.
 local sTool
 
 on openCard
   if sTool is empty then put "brush" into sTool
+  if the text of image "Canvas" is empty then paintShapes
   if the brushMirrors of image "Canvas" is empty then set the brushMirrors of image "Canvas" to 4
   set the label of button "Mirrors" to "Mirrors:" && the brushMirrors of image "Canvas"
   set the hilite of button "Draw Multiple" to (the brushMultiples of image "Canvas" is true)
@@ -429,7 +434,9 @@ on mouseDown
   if the clickLoc is not within the rect of image "Canvas" then pass mouseDown
   put the mouseLoc into tStart
   put tStart into tLast
-  if sTool is among the items of "brush,spray,pencil" then
+  if sTool is "bucket" then
+    paintStroke tStart, tStart
+  else if sTool is among the items of "brush,spray,pencil,eraser" then
     -- Freehand: a stroke from where the mouse was to where it is now.
     repeat while the mouse is down
       put the mouseLoc into tNow
@@ -480,12 +487,24 @@ end paintStroke
 on mouseUp
   local tMirrors, tR
   switch the short name of the target
+    case "Pencil"
     case "Brush"
     case "Spray"
+    case "Eraser"
+    case "Bucket"
+    case "Line"
+    case "Rectangle"
     case "Oval"
-    case "Pencil"
+    case "Select"
+    case "Lasso"
       put toLower(the short name of the target) into sTool
       markTool
+      -- These two keep their tool chosen, so the page's own tool works
+      -- (PNT-21, PNT-22, PNT-28), until Escape.
+      if sTool is among the items of "select,lasso" then
+        if the text of image "Canvas" is empty then paintShapes
+        do "choose" && sTool && "tool"
+      end if
       break
     case "Draw Multiple"
       set the brushMultiples of image "Canvas" to the hilite of the target
@@ -522,13 +541,29 @@ on mouseUp
   end switch
 end mouseUp
 
--- The tool's button is lit, and the settings it paints with are set: the
+-- Escape puts the lasso or the select tool down: the browse tool again,
+-- so the card's buttons work.
+on escapeKey
+  if the tool is "browse tool" then pass escapeKey
+  choose browse tool
+  put "brush" into sTool
+  markTool
+end escapeKey
+
+-- The tool's icon is marked, and the settings it paints with are set: the
 -- brush and the spray paint in the brushColor, as OpenXTalk's do.
 command markTool
-  local tName
-  repeat for each item tName in "Brush,Spray,Oval,Pencil"
-    set the hilite of button tName to (tName is sTool)
-  end repeat
+  local tR
+  put the rect of graphic (char 1 of sTool & char 2 to -1 of sTool) into tR
+  if tR is empty then put the rect of graphic "Brush" into tR
+  set the rect of graphic "Tool Mark" to item 1 of tR - 11, item 2 of tR - 2, item 3 of tR + 11, item 4 of tR + 2
+  if sTool is "lasso" then
+    put "Lasso: draw a loop round a shape, then drag it. Press Escape when done." into field "About brush settings"
+  else if sTool is "select" then
+    put "Select: drag a box round some pixels, then drag them. Press Escape when done." into field "About brush settings"
+  else
+    put "Brush Settings: soft, spaced, or see-through" into field "About brush settings"
+  end if
   switch sTool
     case "brush"
       set the brush to 7
@@ -545,8 +580,53 @@ command markTool
     case "pencil"
       set the penColor to "black"
       break
+    case "eraser"
+      set the brush to 7
+      break
+    case "bucket"
+      set the brushColor to "#E06020"
+      break
+    case "line"
+      set the penColor to "#8030A0"
+      break
+    case "rectangle"
+      set the filled to true
+      set the penColor to "black"
+      set the brushColor to "#F0C030"
+      break
   end switch
 end markTool
+
+-- Something to lasso: three shapes in black outlines, painted by script
+-- with none of the picture's mirrors or copies. The top left corner stays
+-- clear, where a press goes through to the card (IMG-4).
+command paintShapes
+  local tMirrors, tMultiple, tCentered, tL, tT
+  put the brushMirrors of image "Canvas" into tMirrors
+  put the brushMultiples of image "Canvas" into tMultiple
+  put the drawCentered of image "Canvas" into tCentered
+  set the brushMirrors of image "Canvas" to 0
+  set the brushMultiples of image "Canvas" to false
+  set the drawCentered of image "Canvas" to false
+  put item 1 of the rect of image "Canvas" into tL
+  put item 2 of the rect of image "Canvas" into tT
+  set the penColor to "black"
+  set the filled to true
+  set the brushColor to "#E0A020"
+  choose rectangle tool
+  drag from tL + 18, tT + 100 to tL + 84, tT + 166
+  set the brushColor to "#3070D0"
+  choose oval tool
+  drag from tL + 120, tT + 16 to tL + 224, tT + 80
+  set the brushColor to "#30A050"
+  choose regular polygon tool
+  set the polySides to 3
+  drag from tL + 170, tT + 140 to tL + 170, tT + 100
+  choose browse tool
+  set the brushMirrors of image "Canvas" to tMirrors
+  set the brushMultiples of image "Canvas" to tMultiple
+  set the drawCentered of image "Canvas" to tCentered
+end paintShapes
 
 -- A script paints too: each drag is a stroke, mirrored like the mouse's.
 command paintPattern
@@ -570,14 +650,21 @@ command paintPattern
 end paintPattern
 </script>
     <xt-field id="191" name="About painting" locktext="true" rect="16,6,484,44">
-      <p>Paint here, or let a script paint. Mirrors repeat each stroke; Draw Multiple leaves copies; Draw Centered grows shapes from the middle. Caps Lock shows a crosshair.</p>
+      <p>Paint here, or let a script paint. The tools look a bit like HyperCard's, if you squint. Mirrors repeat strokes; Draw Multiple leaves copies.</p>
     </xt-field>
     <xt-graphic id="203" name="Frame" xt-style="rectangle" filled="true" backcolor="white" rect="15,49,257,237"></xt-graphic>
     <xt-image id="192" name="Canvas" rect="16,50,256,236" brushmirrors="4"></xt-image>
-    <xt-button id="193" name="Brush" rect="268,50,372,72"></xt-button>
-    <xt-button id="194" name="Spray" rect="380,50,484,72"></xt-button>
-    <xt-button id="195" name="Oval" rect="268,78,372,100"></xt-button>
-    <xt-button id="196" name="Pencil" rect="380,78,484,100"></xt-button>
+    <xt-graphic id="303" name="Tool Mark" xt-style="roundrect" filled="false" linesize="2" forecolor="#2F6FDE" rect="269,51,311,73"></xt-graphic>
+    <xt-graphic id="193" xt-part="svgIcon" name="Pencil" iconpresetname="" linesize="0" maintainaspectratio="true" rect="280,52,300,72" svgpath="M16,3 L21,8 L9,20 L3,21 L4,15 Z M5.5,16.5 L7.5,18.5 L5,19 Z" tooltip="Pencil"></xt-graphic>
+    <xt-graphic id="194" xt-part="svgIcon" name="Brush" iconpresetname="" linesize="0" maintainaspectratio="true" rect="323,52,343,72" svgpath="M135.25,355.66c-5.79,0-11.59,0-17.44,0c-0.23-0.28-0.48-0.58-0.73-0.89c-0.37-0.64,0.23-1.07,0.56-1.53 c0.27-0.39,2.11-1.19,2.82-2.78c0.71-1.6,0.09-8.9,0.09-8.9s1.7-3.53,1.86-4.09c1.19,0,1.6,0,2.78,0c0.45-0.33,1.55-1.15,2.14-1.43 c-0.29-0.25-0.58-0.86-0.66-1.7c-0.32-3.17-0.26-8.34-0.15-9.66c0.06-0.79,0.89-0.89,1.34-1.34c1.36-0.7,2.47-0.7,3.35,0 c0.49,0.43,1.38,0.77,1.59,1.41c0.22,0.64,0.01,6.66-0.01,10.05c0,0.45-0.16,0.89-0.24,1.32c0.44,0.44,0.86,0.86,1.31,1.3 c1.17,0,2.19,0,2.19,0s2.23,2.44,2.75,2.95c0,4.34,0.67,9.27,0.17,10.7c-0.5,1.42-1.12,2.49-1.7,3.08 C136.71,354.73,135.98,355.13,135.25,355.66z M121.12,352.58c0.55,0,1.76-1.18,2.35-1.18c0-0.32,0.94-0.68,0.94-0.74 c0.56-0.44,0.92-0.99,1.49-0.72c0.32,0.22,0.6,0.41,0.94,0.63c0,0.22-1.02,2.68-1.02,2.68s2.62-2.47,2.62-2.68 c0.24-0.24,0.44-0.44,0.63-0.64c0.32,0,0.64,0,0.93,0c0.3,0.29,0.13,0.5,0.46,0.82c0,0.16-0.91,2.35-0.91,2.35s3.36-2.89,3.57-3.15 c0.38,0,0.7,0,0.86,0c0.32,0.25,0.54,0.42,0.78,0.61c0,0.12-1.27,2.95-1.27,2.95s1.62-0.67,2.19-1.45s0.97-2.09,0.97-2.09v-6.74 h-12.88l-1.02,0.9C122.76,344.1,123.18,350.73,121.12,352.58z M123.63,339.04l-1.44,2.49l1.21,0.18h11.91c0,0,1.95,0.23,1.57-0.47 c-0.38-0.7-1.74-2.12-1.74-2.12L123.63,339.04z" tooltip="Brush"></xt-graphic>
+    <xt-graphic id="195" xt-part="svgIcon" name="Spray" iconpresetname="" linesize="0" maintainaspectratio="true" rect="366,52,386,72" svgpath="M136.4,381.72c0.09-1.51-0.54-1.98-1.74-2.85c-0.33-0.24-1.6-1.38-1.6-1.38s-0.36-1.61-1.35-2.6 c-0.1-0.1-0.98-0.18-1.04-0.24c-0.42,0-0.8,0-1.08,0c-0.75,0.6-2.33,0.2-2.33,0.2s-2.02-0.21-2.3-0.21 c-0.14,0.14-0.27,0.27-0.38,0.38c0,0.35,0,0.66,0,0.94c0.35,0.35,0.65,0.65,1,1c0.18,0,1.41-0.51,1.41-0.51l-0.17,1.54 c0,0-1.07,0.6-1.22,0.6c-1.43,1.39-1.66,2.82-1.66,2.82l-1.97,1.93c0,0-0.26,18.46-0.26,22.77c0.56,0.57,1.05,1.08,1.53,1.58 c4.59,0,9.15,0,13.71,0c0.51-0.51,1.02-1.01,1.54-1.54c0-7.76,0-14.34,0-22.21C138.23,383.65,136.57,381.99,136.4,381.72z  M126.54,379.24c2.64,0.11,4.08,0.11,6.75,0c0,0.03-0.2,1.2-0.19,1.18c-0.37,0.26-0.7,0.48-1.09,0.75c-1.19,0.2-2.44,0.44-4.16,0 c-0.44-0.45-0.87-0.88-1.31-1.33C126.54,379.68,126.54,379.49,126.54,379.24z M135.46,405.53h-11.61l-0.09-21.23l1.74-1.48 l4.61,0.36l4.69-0.36l1.53,2.18c0,0-4.83,1.01-6.05,1.01c-0.54,0.54-0.94,0.94-1.45,1.45c0,3.68,0,7.56,0,11.4 c0.54,0.54,1.08,1.08,1.7,1.7c1.12-0.15,5.94-0.29,5.94-0.29l-0.19,3.95L135.46,405.53z M135.04,395.58 c-0.3,0.45-0.79,0.53-1.3,0.53c-0.49,0-0.99-0.05-1.47-0.14c-0.43-0.08-0.9-0.18-1.22-0.5c-0.25-0.25-0.35-0.61-0.32-0.95 c-0.06-0.09-0.11-0.2-0.11-0.32c-0.01-0.31,0.28-0.61,0.59-0.59c0.01,0,0.02,0,0.04,0c0.13-0.12,0.28-0.23,0.45-0.3 c0.44-0.18,0.92-0.14,1.38-0.08c0.06,0.01,0.11,0.02,0.17,0.03c0.15-0.29,0.48-0.43,0.81-0.25c0.03,0.01,0.05,0.04,0.07,0.05 c0.16-0.17,0.38-0.29,0.66-0.31c0.35-0.03,0.56,0.29,0.59,0.59c0.04,0.35-0.11,0.64-0.34,0.86 C135.2,394.64,135.32,395.16,135.04,395.58z M135.16,397.42c0.01,0.32-0.28,0.59-0.59,0.59c-0.49,0-0.98,0.03-1.46,0.08 c-0.07,0.01-0.13,0.02-0.2,0.02c-0.02,0-0.02,0-0.03,0c-0.01,0-0.01,0-0.04,0.01c-0.11,0.02-0.23,0.03-0.34,0.05 c-0.25,0.04-0.49,0.09-0.73,0.15c-0.33,0.07-0.63-0.1-0.73-0.42c-0.1-0.3,0.11-0.66,0.42-0.73c1.02-0.23,2.08-0.36,3.13-0.36 C134.9,396.82,135.14,397.1,135.16,397.42z M130.88,389.06c-0.01-0.31,0.28-0.61,0.59-0.59c0.92,0.04,1.68-0.04,2.55-0.27 c0.47-0.12,0.81,0.29,0.73,0.73c-0.03,0.15-0.08,0.28-0.15,0.42c0.25,0.05,0.46,0.19,0.55,0.5c0.1,0.35-0.15,0.7-0.48,0.8 c-0.2,0.06-0.43-0.01-0.59-0.14c-0.13,0.01-0.27,0.01-0.4,0.02c-0.21,0.01-0.42,0.02-0.63,0.03c-0.61,0.16-1.25,0.14-1.88,0.09 c-0.33-0.03-0.58-0.25-0.59-0.59c-0.01-0.29,0.21-0.5,0.48-0.57C130.96,389.37,130.89,389.23,130.88,389.06z M123.07,374.75c-0.77,0-0.77,1.19,0,1.19 C123.83,375.94,123.83,374.75,123.07,374.75z M122.09,372.52c-0.77,0-0.77,1.19,0,1.19 C122.85,373.71,122.85,372.52,122.09,372.52z M120.88,376.33c-0.77,0-0.77,1.19,0,1.19 C121.65,377.52,121.65,376.33,120.88,376.33z M120.54,374.06c-0.77,0-0.77,1.19,0,1.19 C121.31,375.25,121.31,374.06,120.54,374.06z M120.77,370.43c-0.77,0-0.77,1.19,0,1.19 C121.54,371.62,121.54,370.43,120.77,370.43z M119.38,372.15c-0.77,0-0.77,1.19,0,1.19 C120.14,373.34,120.14,372.15,119.38,372.15z M118.49,374.54c-0.77,0-0.77,1.19,0,1.19 C119.26,375.73,119.26,374.54,118.49,374.54z M118.57,377.21c-0.77,0-0.77,1.19,0,1.19 C119.33,378.39,119.33,377.21,118.57,377.21z M118.82,369.07c-0.77,0-0.77,1.19,0,1.19 C119.59,370.26,119.59,369.07,118.82,369.07z M117.48,370.95c-0.77,0-0.77,1.19,0,1.19 C118.25,372.13,118.25,370.95,117.48,370.95z M116.57,373.17c-0.77,0-0.77,1.19,0,1.19 C117.34,374.36,117.34,373.17,116.57,373.17z M116.23,375.65c-0.77,0-0.77,1.19,0,1.19 C117,376.84,117,375.65,116.23,375.65z M116.35,378.16c-0.77,0-0.77,1.19,0,1.19 C117.12,379.35,117.12,378.16,116.35,378.16z" tooltip="Spray"></xt-graphic>
+    <xt-graphic id="196" xt-part="svgIcon" name="Eraser" iconpresetname="" linesize="0" maintainaspectratio="true" rect="409,52,429,72" svgpath="M188.36,333.29c0-0.38,0-0.89,0-1.29c-0.48-0.51-0.9-0.94-1.29-1.35c-3.94,0-7.86,0-11.76,0 c-0.43,0.43-15.11,14.86-15.65,15.41c-0.23,0.24-1.21,1.06-1.49,2.35c-0.36,1.7,0,4.04,0,5.12c0.43,0.43,0.86,0.86,1.3,1.29 c4.54,0,14.89,0,14.89,0s15.01-16.16,15.47-16.79c0.16-0.21,0.32-0.42,0.45-0.59c0-0.6,0-1.15,0-1.47 C189.58,335.01,189.01,334.2,188.36,333.29z M170.69,352.69c-2.98,0-10.66,0.01-10.66,0.01v-3.11l1.67-0.89 c0,0,0.04,0.09,0.09,0.07c3.71-1.13,6.4-0.48,9.24,0.13c0.37,0.38,1.34,0.21,1.34,2.46C172.37,353.61,171.26,352.23,170.69,352.69z M173.25,347.01c0,0-3.13-1.21-6.11-1.21c-4.71,0-6.44,0.89-6.44,0.89s14.41-13.84,14.6-13.85c0.42-0.42,6.14,0,9.57,0 c0.29,0.2,0.92,0.62,0.92,0.62L173.25,347.01z M187.75,337.26l-13.33,13.86l-0.07-2.14l11.98-13.13c0.39-0.39,1.02-0.39,1.41,0 S188.14,336.87,187.75,337.26z" tooltip="Eraser"></xt-graphic>
+    <xt-graphic id="297" xt-part="svgIcon" name="Bucket" iconpresetname="" linesize="0" maintainaspectratio="true" rect="452,52,472,72" svgpath="M145.65,449.76c-0.57-5.43,1.38-3.67,1.38-6.32c0-2.65-1.51-6.57-2.12-6.97c-0.74-0.49-1.14-1.23-1.75-1.79 c-0.57-0.52-0.8-1.65-3.74-1.93s-4.65-2.22-4.65-2.3c-0.56-0.63-1.92-2.18-1.92-2.18s-0.26-1.61-0.26-1.75 c-1.89-5.7-6.98-3.88-8.06-2.78c-4.43,4.53-0.31,8.35-0.31,8.35l-9.85,10.19c0,0,0,1.19,0,1.62c0.3,0.44,11.39,11.5,11.39,11.5 h1.47l13.77-13.56c0,0-0.08,1.61,1.17,2.61c-1.27,6.65-0.66,10.34,0,10.95c1.34,0.95,2.1,0.95,1.5-2.29 c-0.59-3.25-0.35-4.91-0.15-5.02c0.38-0.21,0.46,1.74,0.89,2.42c0.55,0.88,1.43,0.55,1.63,0.01 C146.12,450.38,145.53,449.83,145.65,449.76z M131.14,437.9c0.44-0.19,1.31-0.12,0.94,0.73c-0.37,0.85-1.22,0.45-1.37,0.14 C130.56,438.46,130.7,438.09,131.14,437.9z M124.54,426.82c0.45-1.43,2-2.56,3.36-2.35c2.35,0.37,2.13,2.34,2.13,2.34l-4.25,4.15 C125.78,430.96,123.36,430.55,124.54,426.82z M138.38,442.37c0,0.11-11.86,11.13-11.86,11.13l-10.42-10.57l13.02-12.87 c0,0,0.94-1.03,1.2-0.8c0.18,0.16,0.18,7.08,0.18,7.08s-1.15,1.17-1.24,1.43c-0.32,0.92-0.21,1.57,0.1,2.03 c0.57,0.85,1.8,1.04,2.18,1.05c0.69,0.01,2.34-0.5,2.51-2.07s-1.15-2.26-1.32-2.26c-0.03-0.03-0.08-5.8-0.08-5.8l1.15,0.73 l4.36,4.64c0,0,1.46,1.41,2.01,2.28C140.21,438.42,139.09,441.54,138.38,442.37z" tooltip="Bucket"></xt-graphic>
+    <xt-graphic id="298" xt-part="svgIcon" name="Line" iconpresetname="" linesize="0" maintainaspectratio="true" rect="280,78,300,98" svgpath="M4,18.5 L18.5,4 L20,5.5 L5.5,20 Z" tooltip="Line"></xt-graphic>
+    <xt-graphic id="299" xt-part="svgIcon" name="Rectangle" iconpresetname="" linesize="0" maintainaspectratio="true" rect="323,78,343,98" svgpath="M3,5 H21 V19 H3 Z" tooltip="Rectangle"></xt-graphic>
+    <xt-graphic id="300" xt-part="svgIcon" name="Oval" iconpresetname="" linesize="0" maintainaspectratio="true" rect="366,78,386,98" svgpath="M12,4 A10,8 0 1,0 12,20 A10,8 0 1,0 12,4 Z" tooltip="Oval"></xt-graphic>
+    <xt-graphic id="301" xt-part="svgIcon" name="Select" iconpresetname="" linesize="0" maintainaspectratio="true" rect="409,78,429,98" svgpath="M3,4 H7 V6 H3 Z M10,4 H14 V6 H10 Z M17,4 H21 V6 H17 Z M3,18 H7 V20 H3 Z M10,18 H14 V20 H10 Z M17,18 H21 V20 H17 Z M3,8 H5 V11 H3 Z M3,13 H5 V16 H3 Z M19,8 H21 V11 H19 Z M19,13 H21 V16 H19 Z" tooltip="Select"></xt-graphic>
+    <xt-graphic id="302" xt-part="svgIcon" name="Lasso" iconpresetname="" linesize="0" maintainaspectratio="true" rect="452,78,472,98" svgpath="M12,4 A9,6 0 1,0 12,16 A9,6 0 1,0 12,4 Z M12,6 A7,4 0 1,1 12,14 A7,4 0 1,1 12,6 Z M7,14.5 L9,15.3 C9,18 8,20 5.5,21.5 L4.5,20 C6.5,19 7,17 7,14.5 Z" tooltip="Lasso"></xt-graphic>
     <xt-button id="197" name="Draw Multiple" xt-style="checkbox" rect="268,106,484,126"></xt-button>
     <xt-button id="198" name="Draw Centered" xt-style="checkbox" rect="268,128,484,148"></xt-button>
     <xt-button id="199" name="Mirrors" label="Mirrors: 4" rect="268,154,484,176"></xt-button>
@@ -585,7 +672,7 @@ end paintPattern
     <xt-button id="201" name="Clear" rect="380,184,484,208"></xt-button>
     <xt-button id="288" name="Brush Settings" label="Brush Settings…" rect="268,214,484,236" tooltip="Hardness, spacing, and opacity for the brush"></xt-button>
     <xt-graphic id="290" xt-part="svgIcon" name="Brush Settings icon" iconpresetname="" linesize="0" maintainaspectratio="true" rect="276,217,292,233" tooltip="Hardness, spacing, and opacity for the brush" svgpath="M135.25,355.66c-5.79,0-11.59,0-17.44,0c-0.23-0.28-0.48-0.58-0.73-0.89c-0.37-0.64,0.23-1.07,0.56-1.53 c0.27-0.39,2.11-1.19,2.82-2.78c0.71-1.6,0.09-8.9,0.09-8.9s1.7-3.53,1.86-4.09c1.19,0,1.6,0,2.78,0c0.45-0.33,1.55-1.15,2.14-1.43 c-0.29-0.25-0.58-0.86-0.66-1.7c-0.32-3.17-0.26-8.34-0.15-9.66c0.06-0.79,0.89-0.89,1.34-1.34c1.36-0.7,2.47-0.7,3.35,0 c0.49,0.43,1.38,0.77,1.59,1.41c0.22,0.64,0.01,6.66-0.01,10.05c0,0.45-0.16,0.89-0.24,1.32c0.44,0.44,0.86,0.86,1.31,1.3 c1.17,0,2.19,0,2.19,0s2.23,2.44,2.75,2.95c0,4.34,0.67,9.27,0.17,10.7c-0.5,1.42-1.12,2.49-1.7,3.08 C136.71,354.73,135.98,355.13,135.25,355.66z M121.12,352.58c0.55,0,1.76-1.18,2.35-1.18c0-0.32,0.94-0.68,0.94-0.74 c0.56-0.44,0.92-0.99,1.49-0.72c0.32,0.22,0.6,0.41,0.94,0.63c0,0.22-1.02,2.68-1.02,2.68s2.62-2.47,2.62-2.68 c0.24-0.24,0.44-0.44,0.63-0.64c0.32,0,0.64,0,0.93,0c0.3,0.29,0.13,0.5,0.46,0.82c0,0.16-0.91,2.35-0.91,2.35s3.36-2.89,3.57-3.15 c0.38,0,0.7,0,0.86,0c0.32,0.25,0.54,0.42,0.78,0.61c0,0.12-1.27,2.95-1.27,2.95s1.62-0.67,2.19-1.45s0.97-2.09,0.97-2.09v-6.74 h-12.88l-1.02,0.9C122.76,344.1,123.18,350.73,121.12,352.58z M123.63,339.04l-1.44,2.49l1.21,0.18h11.91c0,0,1.95,0.23,1.57-0.47 c-0.38-0.7-1.74-2.12-1.74-2.12L123.63,339.04z"></xt-graphic>
-    <xt-field id="289" name="About brush settings" locktext="true" opaque="false" showborder="false" dontwrap="true" rect="120,238,380,256" textsize="10" textalign="center"><p>Brush Settings: soft, spaced, or see-through</p></xt-field>
+    <xt-field id="289" name="About brush settings" locktext="true" opaque="false" showborder="false" dontwrap="true" rect="16,238,484,256" textsize="10" textalign="center"><p>Brush Settings: soft, spaced, or see-through</p></xt-field>
   </xt-card>
   <xt-card id="260" xt-background="1" name="Image tools">
     <script type="text/x-xtalk">

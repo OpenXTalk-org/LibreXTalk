@@ -1709,18 +1709,17 @@ pub(crate) fn mask_outline(mask: &Pixels) -> Option<String> {
             let mut points = vec![start];
             let mut at = start;
             let mut dir = (0, 0);
-            loop {
-                let Some(next) = steps.get_mut(&at).and_then(|v| {
-                    // Where two loops touch at a corner, keep to the one
-                    // turning right, so loops don't cross.
-                    let pick = v
-                        .iter()
-                        .position(|&n| ((n.0 - at.0), (n.1 - at.1)) == (-dir.1, dir.0))
-                        .unwrap_or(0);
-                    Some(v.swap_remove(pick))
-                }) else {
-                    break;
-                };
+            // Each corner has as many edges out as in, so a walk only ends
+            // back at its start; an empty list just stops it.
+            while let Some(next) = steps.get_mut(&at).filter(|v| !v.is_empty()).map(|v| {
+                // Where two loops touch at a corner, keep to the one
+                // turning right, so loops don't cross.
+                let pick = v
+                    .iter()
+                    .position(|&n| ((n.0 - at.0), (n.1 - at.1)) == (-dir.1, dir.0))
+                    .unwrap_or(0);
+                v.swap_remove(pick)
+            }) {
                 let d = (next.0 - at.0, next.1 - at.1);
                 if d == dir {
                     points.pop();

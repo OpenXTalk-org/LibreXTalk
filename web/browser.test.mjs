@@ -1838,6 +1838,59 @@ choose lasso tool
   assert.equal(painted, ".##.");
 });
 
+test("the Tour's Painting card: its brush icon chooses the brush, and its lasso shows the shape's outline", { skip }, async () => {
+  // TL-14's icons on the card; the lasso is chosen for real, and its
+  // marching ants follow the shape it hugs (PNT-28), not a box.
+  const file = join(dir, "tour-lasso.html");
+  writeFileSync(file, pageHtml);
+  const page = await browser.open(pathToFileURL(file).href);
+  await page.waitFor(`document.querySelector(".xt-top .xt-title")?.textContent === "Tour"`, { what: "the Tour to open", timeout: 10000 });
+  await page.click(`.xt-top [data-link="Painting"]`);
+  await page.waitFor(`!!document.querySelector('.xt-top [data-name="Lasso"]')`, { what: "the Painting card" });
+  await new Promise((r) => setTimeout(r, 800));
+  const center = async (name) => {
+    const r = JSON.parse(await page.eval(`JSON.stringify(document.querySelector('.xt-top [data-name="${name}"]').getBoundingClientRect())`));
+    return [r.x + r.width / 2, r.y + r.height / 2];
+  };
+  const click = async ([x, y]) => {
+    await page.send("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "left", buttons: 1, clickCount: 1 });
+    await page.send("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "left", buttons: 0, clickCount: 1 });
+  };
+  const mark = `document.querySelector('.xt-top [data-name="Tool Mark"]').getBoundingClientRect()`;
+  await click(await center("Spray"));
+  const spray = await center("Spray");
+  await page.waitFor(`Math.abs(${mark}.x + ${mark}.width / 2 - ${spray[0]}) < 2`, { what: "the spray marked" });
+  await click(await center("Brush"));
+  const brush = await center("Brush");
+  await page.waitFor(`Math.abs(${mark}.x + ${mark}.width / 2 - ${brush[0]}) < 2`, { what: "the brush marked" });
+  // The card stays in the browse tool for the brush; the lasso is chosen.
+  assert.equal(await page.eval(`!!document.querySelector(".xt-top .xt-creating")`), false);
+  await click(await center("Lasso"));
+  await page.waitFor(`!!document.querySelector(".xt-top .xt-creating")`, { what: "the lasso chosen" });
+  // A loop round the card's green triangle.
+  const canvas = JSON.parse(await page.eval(`JSON.stringify(document.querySelector('.xt-top [data-name="Canvas"]').getBoundingClientRect())`));
+  const loop = [[120, 92], [225, 92], [225, 180], [120, 180]].map(([x, y]) => [canvas.x + x, canvas.y + y]);
+  for (const [i, [x, y]] of loop.entries()) {
+    await page.send("Input.dispatchMouseEvent", { type: i ? "mouseMoved" : "mousePressed", x, y, button: "left", buttons: 1, clickCount: 1 });
+  }
+  await page.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: loop[0][0], y: loop[0][1], button: "left", buttons: 0, clickCount: 1 });
+  await page.waitFor(`!!document.querySelector(".xt-top .xt-paint-selection")`, { what: "something lassoed" });
+  const shown = await page.eval(`(() => {
+    const s = document.querySelector(".xt-top .xt-paint-selection");
+    return [s.classList.contains("xt-lasso-selection"), s.querySelector("path.xt-lasso-ants")?.getAttribute("d") ?? "", s.style.width].join("|");
+  })()`);
+  const [isLasso, d, width] = shown.split("|");
+  assert.equal(isLasso, "true", "the ants are the lasso's");
+  assert.match(d, /^M[\d. L]+Z$/, "an SVG path");
+  // Not a rectangle: a staircase down the triangle's sides, in a box
+  // hugged to the triangle, well inside the loop drawn.
+  assert.ok(d.split("L").length > 8, `the triangle's outline: ${d}`);
+  assert.ok(parseInt(width) < 95, `the box hugs the triangle: ${width}`);
+  // Escape puts the lasso down, and the card's buttons work again.
+  await page.key("Escape");
+  await page.waitFor(`!document.querySelector(".xt-top .xt-creating")`, { what: "the browse tool again" });
+});
+
 test("a click in a see-through group's empty space reaches what is beneath", { skip }, async () => {
   // GRP-3: the group is above the button, but only its parts take clicks,
   // as in OpenXTalk (OXT-Beyond 9.7.1, click at, 2026-12-11).
