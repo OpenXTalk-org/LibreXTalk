@@ -107,6 +107,13 @@
   `start using stack "Lib"` / `stop using stack` put a stack's handlers in the message path after the objects, most recent first, with `me` the library, sending `libraryStack` and `releaseStack`; `the stacksInUse` (LIB-7).
   `insert script of x into front` (or `back`) and `remove script` put any object's script before the objects, or after the libraries; `the frontScripts` and `the backScripts` (LIB-8, 2026-12-04).
   A handler reached by `pass` remembers where on the path it was found, because an object can be there twice.
+- **Behaviors (BHV-1 to BHV-5, 2026-12-23, from OXT-Beyond's dictionary; `docs/design/behaviors.md`):**
+  BHV-1: `the behavior` (`parentScript`) of an object is a button or a stack, kept as its long id; empty takes it away; any other kind, or a behavior leading back to the object, is an error.
+  BHV-2: at each object on the path, its own script comes first, then its behavior's script, then that one's behavior and so on, then its part definitions; a behavior that can't be found ends the chain, and a loop is cut.
+  BHV-3: in a behavior's handler `me` is the object that got the message; the behavior's private handlers are its own script's.
+  BHV-4: each object using a behavior has its own copy of the behavior script's script locals, starting from the declared values.
+  BHV-5: a script-only stack's `with behavior "Name"` is kept as `stack "Name"`; binary OXT and LiveCode stacks' behaviors aren't read yet (where they are in the bytes hasn't been observed), and the import notes say so.
+  Still to check in OXT-Beyond: behaviors with front and back scripts; groups' and cards' behaviors; when a behavior's script-local starting value is taken.
   The whole order, from front scripts to the built-ins, what each way of sending reports, and where foreign code (an FFI) will join, is in `docs/design/message-path.md` (2026-12-11, maintainer).
   `choose <name> tool` and `the tool` (TL-1).
   With the pointer tool the mouse selects, moves, and resizes controls, Delete deletes them, and `undo` and `redo` go through up to 100 steps (EDM-1 to EDM-11, 2026-12-04, `interp/edit.rs`, `stdlib/edit.xt`); other tools are only remembered.

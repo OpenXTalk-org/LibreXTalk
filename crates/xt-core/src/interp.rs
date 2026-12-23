@@ -1165,6 +1165,9 @@ struct Frame {
     /// The part definition the running code is in (PRT-5), if any. With
     /// `me`, it says which script the code belongs to (HND-19).
     part: Option<Rc<str>>,
+    /// The behavior whose script the running code is in (BHV-3), if it
+    /// isn't `me`'s own script: `me` is the object that got the message.
+    script_of: Option<ObjId>,
     /// The object the message was first sent to (`the target`).
     target: Option<ObjId>,
     /// For a `getProp` or `setProp` handler: which property of which
@@ -1221,6 +1224,9 @@ enum ScriptLocal {
     Object(ObjId),
     /// In a part definition: this instance's own value (VAR-5).
     Part(ObjId, Rc<str>),
+    /// In a behavior's script (the second): the first object's own value
+    /// (BHV-4).
+    Behavior(ObjId, ObjId),
     /// In loaded source: a variable of the loose statements (VAR-6).
     Loose,
 }
@@ -1277,6 +1283,7 @@ impl Frame {
     ) -> Self {
         Frame {
             part: handler.part.clone(),
+            script_of: None,
             handler,
             pc: 0,
             locals,
@@ -4653,6 +4660,11 @@ impl Interpreter {
                     // PRP-14: keep those listed, drop the rest.
                     let keys: Vec<String> = value.text().lines().map(str::to_string).collect();
                     self.world.set_custom_properties(id, &keys, None)?;
+                } else if crate::objects::canonical_prop(&name.to_lowercase()) == "behavior" {
+                    // BHV-1: a button or a stack, kept as its long id;
+                    // empty takes it away.
+                    let stored = self.behavior_ref(id, value.text())?;
+                    self.world.set_prop(id, "behavior", &stored)?;
                 } else if name.eq_ignore_ascii_case("properties") {
                     // Set each property in the array (PRP-2). The id can't
                     // change, so it is skipped, which lets the array from
@@ -6003,6 +6015,7 @@ impl Interpreter {
                     if let Some(obj) = context {
                         self.frame_mut().me = Some(obj);
                         self.frame_mut().part = None;
+                        self.frame_mut().script_of = None;
                     }
                     return Ok(());
                 }
@@ -6330,8 +6343,53 @@ impl Interpreter {
         frame.args = args;
         frame.me = me;
         frame.target = target;
+        frame.script_of = self.behavior_holding(me, &handler);
         self.frames.push(frame);
         Ok(())
+    }
+
+    /// BHV-1: what `set the behavior of obj to text` keeps: empty, or the
+    /// long id of the button or stack `text` names. Anything else, or a
+    /// behavior that would lead back to the object, is an error.
+    fn behavior_ref(&self, obj: ObjId, text: &str) -> Result<String, XtError> {
+        let text = text.trim();
+        if text.is_empty() {
+            return Ok(String::new());
+        }
+        let b = self.world.lookup_ref(text)?;
+        let kind = self.world.get(b).map(|o| o.kind);
+        if !matches!(kind, Some(ObjKind::Button | ObjKind::Stack)) {
+            return Err(XtError::new(format!(
+                "A behavior is a button or a stack, not {text}"
+            )));
+        }
+        if b == obj || self.world.behavior_chain(b).contains(&obj) {
+            return Err(XtError::new(
+                "That behavior would lead back to the object itself",
+            ));
+        }
+        self.world
+            .name_form(b, "long id")
+            .ok_or_else(|| XtError::new(format!("No such object: {text}")))
+    }
+
+    /// BHV-3: when `handler` runs for `me` but is in one of its behaviors'
+    /// scripts, not its own, that behavior; it says where the handler's
+    /// private handlers and script locals are.
+    fn behavior_holding(&self, me: Option<ObjId>, handler: &Rc<Handler>) -> Option<ObjId> {
+        let me = me?;
+        if handler.part.is_some() || handler.trusted {
+            return None;
+        }
+        let own = self.world.get(me)?.handlers.values();
+        if own.into_iter().any(|h| Rc::ptr_eq(h, handler)) {
+            return None;
+        }
+        self.world.behavior_chain(me).into_iter().find(|&b| {
+            self.world
+                .get(b)
+                .is_some_and(|o| o.handlers.values().any(|h| Rc::ptr_eq(h, handler)))
+        })
     }
 
     /// The private handler `key` of the script the running code is in
@@ -6343,6 +6401,10 @@ impl Interpreter {
             // The standard library is one script, whatever object it runs
             // for.
             (_, None) if frame.handler.trusted => &self.library,
+            // A behavior's handler calls its own script's (BHV-3).
+            (Some(_), None) if frame.script_of.is_some() => {
+                &self.world.get(frame.script_of?)?.handlers
+            }
             (Some(_), Some(part)) => &self.world.parts.get(&**part)?.handlers,
             (Some(me), None) => &self.world.get(me)?.handlers,
             (None, _) => &self.handlers,
@@ -6425,8 +6487,19 @@ impl Interpreter {
                     return Some((Some(obj), handler, Some(zone)));
                 }
             }
+            // BHV-2: then its behaviors (stops 1, 2, ...), with `me` still
+            // the object; then its part definitions.
+            let behaviors = self.world.behavior_chain(obj);
+            for (j, &b) in behaviors.iter().enumerate() {
+                if j + 1 >= first {
+                    if let Some(handler) = public(self.world.get(b).map(|o| &o.handlers)) {
+                        return Some((Some(obj), handler, Some(zone)));
+                    }
+                }
+            }
+            let nb = behaviors.len();
             for (k, def) in self.world.part_chain(obj).iter().enumerate() {
-                if k + 1 >= first {
+                if k + 1 + nb >= first {
                     if let Some(handler) = public(Some(&def.handlers)) {
                         return Some((Some(obj), handler, Some(zone)));
                     }
@@ -6445,13 +6518,21 @@ impl Interpreter {
         if own.is_some_and(|h| Rc::ptr_eq(h, handler)) {
             return 1;
         }
+        let behaviors = self.world.behavior_chain(obj);
+        for (j, &b) in behaviors.iter().enumerate() {
+            let theirs = self.world.get(b).and_then(|o| o.handlers.get(&key));
+            if theirs.is_some_and(|h| Rc::ptr_eq(h, handler)) {
+                return j + 2;
+            }
+        }
+        let nb = behaviors.len();
         for (k, def) in self.world.part_chain(obj).iter().enumerate() {
             if def
                 .handlers
                 .get(&key)
                 .is_some_and(|h| Rc::ptr_eq(h, handler))
             {
-                return k + 2;
+                return k + 2 + nb;
             }
         }
         usize::MAX
@@ -11561,10 +11642,12 @@ impl Interpreter {
         let globals = std::mem::take(&mut caller.globals);
         let (me, target, args) = (caller.me, caller.target, caller.args.clone());
         let part = caller.part.clone();
+        let script_of = caller.script_of;
         let mut frame = Frame::new(Rc::new(handler), false, wants_value, locals);
         frame.globals = globals;
         frame.me = me;
         frame.part = part;
+        frame.script_of = script_of;
         frame.target = target;
         frame.args = args;
         frame.borrows = true;
@@ -12826,6 +12909,15 @@ impl Interpreter {
                     .contains_key(key)
                     .then(|| ScriptLocal::Part(me, Rc::clone(part)))
             }
+            // BHV-4: a behavior's script locals, this object's own copy.
+            (Some(me), None) if frame.script_of.is_some() => {
+                let b = frame.script_of?;
+                self.world
+                    .get(b)?
+                    .script_locals
+                    .contains_key(key)
+                    .then_some(ScriptLocal::Behavior(me, b))
+            }
             (Some(me), None) => self
                 .world
                 .get(me)?
@@ -12851,6 +12943,11 @@ impl Interpreter {
                 own.and_then(|locals| locals.get(key))
                     .or_else(|| self.world.parts.get(&**part)?.locals.get(key))
             }
+            ScriptLocal::Behavior(id, b) => {
+                let own = self.world.get(*id)?.behavior_locals.get(b);
+                own.and_then(|locals| locals.get(key))
+                    .or_else(|| self.world.get(*b)?.script_locals.get(key))
+            }
             ScriptLocal::Loose => match self.loose_frame() {
                 Some(i) => self.frames[i].locals.get(key),
                 None => self.main_locals.get(key),
@@ -12869,6 +12966,12 @@ impl Interpreter {
                 let first = self.world.parts.get(&*part)?.locals.get(&key).cloned();
                 let o = self.world.get_mut(id)?;
                 let locals = o.part_locals.entry(part.to_string()).or_default();
+                locals.entry(key).or_insert(first.unwrap_or_default())
+            }
+            ScriptLocal::Behavior(id, b) => {
+                let first = self.world.get(b)?.script_locals.get(&key).cloned();
+                let o = self.world.get_mut(id)?;
+                let locals = o.behavior_locals.entry(b).or_default();
                 locals.entry(key).or_insert(first.unwrap_or_default())
             }
             ScriptLocal::Loose => {

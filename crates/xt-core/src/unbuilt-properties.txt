@@ -31,7 +31,6 @@ beepduration
 beeploudness
 beeppitch
 beepsound
-behavior
 blindtyping
 blinkrate
 bottommargin
@@ -270,7 +269,6 @@ pageinc
 pageincrement
 pageranges
 pan
-parentscript
 partnumber
 passkey
 password
@@ -450,8 +448,7 @@ systemfileselector
 systempixelscale
 systemprintselector
 systemwindow
-tabgroupbehavior
-tabwidths
+tabgrouptabwidths
 temporary
 textarrows
 textdata

@@ -429,12 +429,14 @@ fn a_script_only_stack_opens_with_its_name_and_script() {
     assert_eq!(stack.script, "on openStack\n  put \"hi\"\nend openStack\n");
     assert_eq!(stack.children.len(), 2, "a background and a card");
     assert!(stack.notes.is_empty());
-    // A behavior can't be kept, and the notes say so.
+    // A behavior is kept as the stack's behavior (BHV-5).
     let with = decode(b"script \"Lib\" with behavior \"Base\"\non x\nend x").unwrap();
+    assert!(with.notes.is_empty(), "{:?}", with.notes);
     assert!(
-        with.notes[0].contains("behavior (stack \"Base\")"),
+        with.props
+            .contains(&("behavior".to_string(), Value::from("stack \"Base\""))),
         "{:?}",
-        with.notes
+        with.props
     );
     // UTF-16 with a byte-order mark, and Latin-1 with none.
     let mut utf16 = vec![0xFF, 0xFE];

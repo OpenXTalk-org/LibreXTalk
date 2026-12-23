@@ -1,6 +1,6 @@
 # Behaviors (design)
 
-Status: **proposed, 2026-12-15.** Not built: setting `the behavior` today only makes a custom property (FN-5 will warn).
+Status: **built, 2026-12-23** (BHV-1 to BHV-5 in `docs/claude/07-object-model.md`), from OXT-Beyond's dictionary; the order around front scripts and groups is still to check in OXT-Beyond, and binary stacks' behaviors aren't imported yet.
 
 ## What
 

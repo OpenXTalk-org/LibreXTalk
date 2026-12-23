@@ -70,7 +70,8 @@ fn utf16(bytes: &[u8], word: fn([u8; 2]) -> u16) -> String {
 
 /// A script-only stack (OXT-1): its name and its script, on a stack with
 /// one background and one card, as libreXTalk stacks have. A behavior it
-/// names is listed in the notes, because libreXTalk has no behaviors yet.
+/// names is kept as the stack's behavior (BHV-5), found when a message
+/// comes, so it works once that stack is open too.
 pub fn read_script_only(bytes: &[u8]) -> Result<PartNode, XtError> {
     let text = decode_text(bytes);
     let text = text.trim_start();
@@ -95,8 +96,9 @@ pub fn read_script_only(bytes: &[u8]) -> Result<PartNode, XtError> {
             .or_else(|| rest.strip_prefix("with behaviour"))
             .map(|b| b.trim().trim_matches('"').to_string());
         match behavior {
-            Some(other) => stack.notes.push(format!(
-                "The stack's behavior (stack \"{other}\") isn't kept: libreXTalk has no behaviors yet"
+            Some(other) => stack.props.push((
+                "behavior".to_string(),
+                Value::from(format!("stack \"{other}\"")),
             )),
             None => return Err(bad()),
         }
@@ -1174,7 +1176,8 @@ fn gradient_array(bytes: &[u8]) -> Option<(Array, usize)> {
 }
 
 /// The object section of an extended block: its graphic effects (FX-5);
-/// a behavior is noted, as libreXTalk has none yet.
+/// a behavior is noted: where its reference is in the bytes isn't known
+/// yet (BHV-5).
 fn read_object_section(r: &mut Reader, cx: &mut Cx) -> Result<Vec<(String, Value)>, XtError> {
     if r.peek().is_none() || r.pos + 4 > r.bytes.len() {
         return Ok(Vec::new());
@@ -1182,7 +1185,7 @@ fn read_object_section(r: &mut Reader, cx: &mut Cx) -> Result<Vec<(String, Value
     let (flags, length) = read_tag(r)?;
     if flags & (1 << 1) != 0 {
         cx.notes
-            .push("Behaviors aren't kept: libreXTalk has no behaviors yet".to_string());
+            .push("Behaviors aren't read from this kind of stack file yet: set them again with the behavior property".to_string());
     }
     if flags & (1 << 2) == 0 {
         return Ok(Vec::new());
