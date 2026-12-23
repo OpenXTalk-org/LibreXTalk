@@ -27,6 +27,23 @@ A **package** is a module the engine and IDE can load and unload while running, 
 - **PKG-14, building:** `xt package build <folder>` makes the file, checks the manifest, the entries, the doc front matter, and the checksums; `xt package install`, `list`, `remove`, `info`. A project's folder is the same layout as the zip, so the unpacked form is also loadable (development, as the text `.xtstack.html` is).
 - **PKG-15, the engine's own modules are packages:** RustySynth (sound banks), the text-outline module (OUT-1), and later the image-codec switches can ship as `module` packages, loaded when needed, so the engine and the page stay small.
 
+## The OpenXTalk vocabulary, as synonyms (PKG-16, maintainer, 2026-12-22)
+
+OpenXTalk and LiveCode engines have the words below; libreXTalk answers to them, **as synonyms for its own package manager's** (our own words come first, PKG-11), so scripts and IDE tools written for them keep working. Read from OXT-Beyond's own Dictionary, 2026-12-22 (a documentation read; the Dictionary entries are recorded in `CLEANROOM.md`, nothing else of the engine or IDE).
+
+| OXT word | What it does there | Here |
+|---|---|---|
+| `load extension {from file <path> \| from data <data>} [with resource path <path>]` | loads a compiled Builder extension; a library's public handlers go at the bottom of the message path; a widget becomes a control to create; with several modules in the data the first is the main one and the rest are support modules, kept only while used | loads a **package**: `from file` takes a `.xtpkg`, a package folder, or a script-only library file; `from data` takes the package's bytes; `with resource path` sets where its resources are read from (default: its own `resources/`). The result is empty, or says why not |
+| `unload extension <identifier>` | removes it from memory and the message path or the tools | unloads a package by id (`extensionFinalize` first, PKG-6) |
+| `the loadedExtensions` / `loadedExtensions()` | the identifiers of the loaded extensions, a line each | the loaded packages' ids, a line each; a synonym of our `the loadedPackages` |
+| `create widget "name" as "id"` | makes a widget control of an extension's kind | makes a part of a **part kind** a package provides (the widget stand-ins already work this way: `kind "com.livecode.widget.xxx"`) |
+| results `module already loaded`, `module not loaded`, `module in use` | what the commands put in `the result` | the same strings, so scripts that test them still work |
+| `extensionInitialize`, `extensionFinalize` | a script library's set-up and clean-up, called by the loader | PKG-6 |
+
+What a compiled `.lcm` Builder extension is (LiveCode Builder bytecode) **cannot be run**: `load extension from file "x.lcm"` answers in `the result` that the module format is not supported, and says so plainly in the manager. Whether we ever **read** such a file for its metadata, docs, or resources, and from what public description, is question 2 below. A widget extension that the engine already has a **stand-in** for (the ones in `parts.xt`: svgIcon, browser, gradientRampEditor, arrayEditor, and the rest) loads as that stand-in, by its id, with no code run.
+
+The **Extension Manager of our own** is the Package Manager palette (PKG-12): a stand-in for OXT's IDE Extension Manager, with the same job (list the loaded and available extensions, load, unload, add from a file, show details), written new, as a stack and scripts, no IDE code used.
+
 ## First packages
 
 1. `org.openxtalk.library.generalmusic`: the maintainer's music library (`docs/design/play-notation.md`), as the model `library` package, with `HyperSounds.sf2` under `resources/`.
@@ -35,7 +52,7 @@ A **package** is a module the engine and IDE can load and unload while running, 
 
 ## Questions for the maintainer
 
-1. File extension and name: `.xtpkg` or other? "package" or "extension" in the words a script sees (`the loadedExtensions` is LiveCode's)? Proposed: both words work, `package` primary.
+1. File extension: `.xtpkg` or other? (Decided 2026-12-22: the OXT words `load extension`, `unload extension`, and `the loadedExtensions` are accepted as synonyms of ours, PKG-16; our own names come first. Which word is primary, "package" or "extension"? Proposed: `package`.)
 2. Should an `.lce` from LiveCode or OpenXTalk be **read** at all (its scripts, docs, and resources, not its compiled code)? That needs the public format description; ask before any reading.
 3. A manifest in JSON (proposed: we already read JSON) or a text form like the stack files?
 4. Startup list and folders as in PKG-8: right? Does the maintainer want per-user and system folders both?
