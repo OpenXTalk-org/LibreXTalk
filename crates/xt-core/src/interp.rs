@@ -4482,6 +4482,20 @@ impl Interpreter {
                 } else if name.eq_ignore_ascii_case("properties") {
                     let array = self.world.properties(id)?;
                     self.push(array);
+                } else if crate::objects::canonical_prop(&name.to_lowercase()) == "customproperties"
+                {
+                    // PRP-14: the custom properties alone, as an array.
+                    let array = self.world.custom_properties(id)?;
+                    self.push(array);
+                } else if crate::objects::canonical_prop(&name.to_lowercase()) == "customkeys" {
+                    // PRP-14: their names, one a line.
+                    let keys: Vec<String> = self
+                        .world
+                        .custom_properties(id)?
+                        .iter()
+                        .map(|(k, _)| k.to_string())
+                        .collect();
+                    self.push(Value::from(keys.join("\n")));
                 } else if name == "xtchanged"
                     && self.world.get(id).map(|o| o.kind) == Some(ObjKind::Stack)
                 {
@@ -4626,7 +4640,20 @@ impl Interpreter {
                 {
                     value = Value::from("menu".to_string());
                 }
-                if name.eq_ignore_ascii_case("properties") {
+                if crate::objects::canonical_prop(&name.to_lowercase()) == "customproperties" {
+                    // PRP-14: exactly these custom properties.
+                    let Some(array) = value.as_array() else {
+                        return Err(XtError::new(
+                            "The customProperties of an object can only be set to an array",
+                        ));
+                    };
+                    let keys: Vec<String> = array.iter().map(|(k, _)| k.to_string()).collect();
+                    self.world.set_custom_properties(id, &keys, Some(array))?;
+                } else if crate::objects::canonical_prop(&name.to_lowercase()) == "customkeys" {
+                    // PRP-14: keep those listed, drop the rest.
+                    let keys: Vec<String> = value.text().lines().map(str::to_string).collect();
+                    self.world.set_custom_properties(id, &keys, None)?;
+                } else if name.eq_ignore_ascii_case("properties") {
                     // Set each property in the array (PRP-2). The id can't
                     // change, so it is skipped, which lets the array from
                     // `the properties of` be set back as it is.
@@ -14374,7 +14401,7 @@ fn script_text_size(text: &str) -> Result<String, XtError> {
 
 /// WRN-2: is this (lowercase) name a standard OpenXTalk property that
 /// libreXTalk hasn't built? The list is kept in `unbuilt-properties.txt`.
-fn is_unbuilt_standard(key: &str) -> bool {
+pub(crate) fn is_unbuilt_standard(key: &str) -> bool {
     UNBUILT_PROPERTIES
         .lines()
         .any(|line| !line.starts_with('#') && line == key)

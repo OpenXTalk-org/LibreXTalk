@@ -664,6 +664,8 @@ pub fn canonical_prop(key: &str) -> String {
     let american = key.replace("colour", "color");
     let canonical = match american.as_str() {
         "foregroundcolor" | "textcolor" => "forecolor",
+        // PRP-14: OpenXTalk's dictionary gives userProperties as a synonym.
+        "userproperties" => "customkeys",
         "backgroundcolor" => "backcolor",
         // PAT-1: OpenXTalk's names for the patterns.
         "foregroundpattern" | "textpattern" | "thumbpattern" => "forepattern",
@@ -1136,7 +1138,7 @@ impl World {
         !self.kinds.is_builtin(obj.kind, &key)
             && !matches!(
                 key.as_str(),
-                "mode" | "iconic" | "properties" | "openstacks"
+                "mode" | "iconic" | "properties" | "openstacks" | "customkeys" | "customproperties"
             )
             && !(is_group(obj.kind)
                 && matches!(key.as_str(), "backgroundbehavior" | "sharedbehavior"))
@@ -4228,6 +4230,85 @@ impl World {
             }
         }
         Ok(array)
+    }
+
+    /// PRP-14: the custom properties a script gave an object, by name in
+    /// name order (`props` is a hash table, so it is sorted for a steady
+    /// order). Names are kept in lowercase, so they come back that way.
+    pub fn custom_properties(&self, id: ObjId) -> Result<crate::value::Array, XtError> {
+        let obj = self.get(id).ok_or_else(gone)?;
+        let mut custom: Vec<(&String, &Value)> = obj
+            .props
+            .iter()
+            .filter(|(key, _)| self.is_own_custom(id, key))
+            .collect();
+        custom.sort_by(|a, b| a.0.cmp(b.0));
+        let mut array = crate::value::Array::new();
+        for (key, value) in custom {
+            array.set(key, value.clone());
+        }
+        Ok(array)
+    }
+
+    /// PRP-14: a property a script made up, as `the customKeys` lists it:
+    /// not one built into any kind of object (a button's `textAlign`, kept
+    /// as a field's), not one of OpenXTalk's standard properties that isn't
+    /// built yet (WRN-2), and not one a part definition declares (PRT-3).
+    fn is_own_custom(&self, id: ObjId, key: &str) -> bool {
+        !key.is_empty()
+            && self.is_custom_prop(id, key)
+            && !ALL_KINDS
+                .iter()
+                .any(|&kind| self.kinds.is_builtin(kind, key))
+            && !crate::interp::is_unbuilt_standard(key)
+            && self.declared(id, key).is_none()
+    }
+
+    /// PRP-14: replace an object's custom properties. With `values`, they
+    /// become exactly that array's keys and values (`set the
+    /// customProperties`); with only `keys`, the ones not listed go and the
+    /// new ones start empty, while those kept keep their values (`set the
+    /// customKeys`), as in OpenXTalk.
+    pub fn set_custom_properties(
+        &mut self,
+        id: ObjId,
+        keys: &[String],
+        values: Option<&crate::value::Array>,
+    ) -> Result<(), XtError> {
+        let old: Vec<String> = self
+            .custom_properties(id)?
+            .iter()
+            .map(|(k, _)| k.to_string())
+            .collect();
+        let wanted: Vec<String> = keys
+            .iter()
+            .map(|k| canonical_prop(&k.trim().to_lowercase()))
+            .collect();
+        for key in &wanted {
+            if !key.is_empty() && !self.is_custom_prop(id, key) {
+                return Err(XtError::new(format!(
+                    "\"{key}\" is a built-in property, so it can't be a custom one"
+                )));
+            }
+        }
+        let obj = self.get_mut(id).ok_or_else(gone)?;
+        for key in &old {
+            if values.is_some() || !wanted.contains(key) {
+                obj.props.remove(key);
+            }
+        }
+        for key in wanted.iter().filter(|k| !k.is_empty()) {
+            let value = match values {
+                Some(array) => array
+                    .iter()
+                    .find(|(k, _)| k.eq_ignore_ascii_case(key))
+                    .map(|(_, v)| v.clone())
+                    .unwrap_or_default(),
+                None => obj.props.get(key).cloned().unwrap_or_default(),
+            };
+            obj.props.insert(key.clone(), value);
+        }
+        Ok(())
     }
 
     /// Replace a field's text and styles at once (STY-4, STY-5).
