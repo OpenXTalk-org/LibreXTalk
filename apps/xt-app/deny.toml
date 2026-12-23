@@ -324,7 +324,7 @@ allow = [
     "x11@2.21.0",
     "x11-dl@2.21.0",
     # Our own crates, at any version: they change with every release (VER-1).
-    # The stack formats came in with readStack through unar (MAF-18).
+    # xt-stackfile, xt-macfile, and xt-mhc-stak came with MAF-18 (unar).
     "xt-core",
     "xt-macfile",
     "xt-mhc-stak",
