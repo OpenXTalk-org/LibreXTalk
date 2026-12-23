@@ -988,3 +988,486 @@ part svgIcon kind "com.livecode.widget.svgpath" extends graphic
     end if
   end xtIconColors
 end part
+
+-- The Piano Widget (org.openxtalk.widget.pianowidget, version 1.3.7) by
+-- Paul McClernan, with suggestions from Bernd Niggemann, ported from its
+-- LiveCode Builder source with the author's permission (2026-12-23;
+-- CLEANROOM.md, docs/design/piano.md, PNO-1 to PNO-12). A keyboard of
+-- MIDI notes 0 (C-1) to 127 (G9) that makes no sound of its own: pressing
+-- a key sends noteOn with the note numbers and names, releasing it
+-- noteOff, for a script to play them. Key 60 is C4, middle C.
+--
+-- The page draws the keys and says which one the pointer presses
+-- (xtPianoPress) and lets go of (xtPianoRelease), only when that changes,
+-- so dragging across the keys plays each in turn without a message for
+-- every move (PNO-9). Everything else is here: which keys are lit,
+-- colored, or locked, the chords, and the names.
+part piano plural pianos kind "org.openxtalk.widget.pianowidget" extends part
+  messages noteOn, noteOff
+  -- PNO-2: the octaves shown, -1 to 9; a new one shows 1 to 4.
+  property lowOctave default 1 choices "-1,0,1,2,3,4,5,6,7,8,9"
+  property highOctave default 4 choices "-1,0,1,2,3,4,5,6,7,8,9"
+  -- PNO-6: half steps from the key pressed that sound with it.
+  property chordFormula default ""
+  property chordPreset default "..." choices "...,+Octave,-Octave,-Octave+Octave,PowerChord,Major Triad,Minor Triad,Minor 7th,Major 7th"
+  -- PNO-7: the names of the keys that can be pressed; empty for all.
+  property lockToScale default ""
+  -- PNO-8: red,green,blue,alpha, as the widget writes them.
+  property naturalsColor default "255,255,255,255"
+  property accidentalsColor default "0,0,0,255"
+  property clickedHiliteColor default "100,95,244,127"
+  property hilitedNotesRefresh default true type boolean
+
+  -- The widget's preferred size.
+  on OnCreate
+    set the width of me to 600
+    set the height of me to 100
+    xtPianoLook
+  end OnCreate
+
+  -- The keys are drawn with their own outline, so none of a control's
+  -- frame or face shows around them.
+  private command xtPianoLook
+    set the opaque of me to false
+    set the showBorder of me to false
+    set the threeD of me to false
+  end xtPianoLook
+
+  -- PNO-8: the keys' outline, 0.5 pixels at first; a control's
+  -- borderWidth is a whole number, so the piano keeps its own.
+  setProp borderWidth pWidth
+    if not (pWidth is a number and pWidth >= 0) then
+      throw "The borderWidth of a piano is a number from 0, not" && quote & pWidth & quote
+    end if
+    set the xtPianoBorderWidth of me to pWidth + 0
+  end borderWidth
+
+  getProp borderWidth
+    if the xtPianoBorderWidth of me is empty then return 0.5
+    return the xtPianoBorderWidth of me
+  end borderWidth
+
+  -- PNO-11: what the widget saved (its OnSave), with its own names. The
+  -- scale is locked before the lit keys are set, so both are kept.
+  on OnLoad pState
+    xtPianoLook
+    if xtPianoOctaveOk(pState["lowOctave"]) then set the lowOctave of me to pState["lowOctave"]
+    if xtPianoOctaveOk(pState["highOctave"]) then set the highOctave of me to pState["highOctave"]
+    xtPianoLock pState["lockToScale"]
+    set the xtPianoHilited of me to xtPianoKeysOf(line 1 of pState["hilitedNotes"])
+    xtPianoFormula pState["chordFormula"]
+    if pState["borderWidth"] is a number then set the borderWidth of me to pState["borderWidth"]
+    if xtPianoRGBA(pState["naturalsColor"]) is not empty then set the naturalsColor of me to pState["naturalsColor"]
+    if xtPianoRGBA(pState["accidentalsColor"]) is not empty then set the accidentalsColor of me to pState["accidentalsColor"]
+    if xtPianoRGBA(pState["clickedHiliteColor"]) is not empty then set the clickedHiliteColor of me to pState["clickedHiliteColor"]
+    if xtPianoRGBA(pState["borderColor"]) is not empty then
+      set the borderColor of me to item 1 to 3 of xtPianoRGBA(pState["borderColor"])
+    end if
+  end OnLoad
+
+  -- The widget's icon, an SVG path (read only).
+  getProp SVGIconPath
+    return "M0,0v69.6c0,1.4,1.1,2.5,2.4,2.5h9.7c0.8,0,1.5-0.4,2-1.1c0.4,0.7,1.1,1.1,2,1.1h9.8c0.8,0,1.5-0.4,1.9-1.1 c0.4,0.6,1.1,1.1,1.9,1.1h9.8c0.8,0,1.5-0.4,1.9-1.1c0.4,0.6,1.1,1.1,1.9,1.1h9.8c0.8,0,1.5-0.4,2-1.1c0.4,0.7,1.1,1.1,2,1.1h9.7 c0.8,0,1.5-0.4,1.9-1.1c0.4,0.6,1.1,1.1,1.9,1.1h9.7c0.8,0,1.5-0.4,1.9-1.1c0.4,0.6,1.1,1.1,1.9,1.1H94c1.3,0,2.4-1.1,2.4-2.5V0H0z M95.4,69.6c0,0.8-0.6,1.5-1.4,1.5h-9.8c-0.8,0-1.4-0.7-1.4-1.5V46.9h2.5c1,0,1.9-0.9,1.9-2V1h8.1L95.4,69.6z M80.4,71.1h-9.7 c-0.8,0-1.4-0.7-1.4-1.5V46.9h2.5c1,0,1.9-0.9,1.9-2V1h3.6v43.9c0,1.1,0.9,2,1.9,2h2.5v22.7C81.8,70.4,81.2,71.1,80.4,71.1z M57,71.1c-0.8,0-1.4-0.7-1.4-1.5V46.9h2.5c1,0,1.9-0.9,1.9-2V1h3.7v43.9c0,1.1,0.9,2,1.9,2h2.5v22.7c0,0.8-0.6,1.5-1.4,1.5 L57,71.1z M53.1,71.1h-9.8c-0.8,0-1.4-0.7-1.4-1.5V1H50v43.9c0,1.1,0.9,2,1.9,2h2.5v22.7C54.5,70.4,53.8,71.1,53.1,71.1z M28.3,69.6V46.9h2.5c1,0,1.9-0.9,1.9-2V1h8.1v68.6c0,0.8-0.6,1.5-1.4,1.5h-9.8C28.9,71.1,28.3,70.4,28.3,69.6z M14.7,69.6V46.9 h2.5c1,0,1.9-0.9,1.9-2V1h3.7v43.6l0,0v0.3c0,1.1,0.9,2,1.9,2h2.5v22.7c0,0.8-0.6,1.5-1.4,1.5H16C15.3,71.1,14.7,70.4,14.7,69.6z M12.1,71.1H2.4c-0.8,0-1.4-0.7-1.4-1.5V1h8.1v43.9c0,1.1,0.9,2,1.9,2h2.5v22.7C13.5,70.4,12.9,71.1,12.1,71.1z"
+  end SVGIconPath
+
+  -- PNO-2: out of -1 to 9 is an error; a low octave above the high one
+  -- moves the high one up to it, and the other way round.
+  setProp lowOctave pOctave
+    if not xtPianoOctaveOk(pOctave) then
+      throw "The lowOctave is -1 to 9, not" && quote & pOctave & quote
+    end if
+    set the lowOctave of me to pOctave + 0
+    if the highOctave of me < pOctave then set the highOctave of me to pOctave + 0
+  end lowOctave
+
+  setProp highOctave pOctave
+    if not xtPianoOctaveOk(pOctave) then
+      throw "The highOctave is -1 to 9, not" && quote & pOctave & quote
+    end if
+    set the highOctave of me to pOctave + 0
+    if the lowOctave of me > pOctave then set the lowOctave of me to pOctave + 0
+  end highOctave
+
+  getProp octaveCount
+    return the highOctave of me - the lowOctave of me + 1
+  end octaveCount
+
+  setProp octaveCount
+    throw "The octaveCount can't be set: it is how many octaves are shown, from the lowOctave to the highOctave"
+  end octaveCount
+
+  -- PNO-4: the lit keys, as numbers on one line and names on the next.
+  -- Setting takes numbers and names by commas (only the first line of
+  -- what it gave, so a saved value goes back in).
+  getProp hilitedNotes
+    put the xtPianoHilited of me into tKeys
+    if tKeys is empty then return empty
+    return tKeys & return & xtPianoNamesOf(tKeys)
+  end hilitedNotes
+
+  setProp hilitedNotes pNotes
+    set the xtPianoHilited of me to xtPianoKeysOf(line 1 of pNotes)
+  end hilitedNotes
+
+  -- PNO-4: adding and taking away lit keys. Reading either gives empty.
+  setProp addHilitedNotes pNotes
+    set the xtPianoHilited of me to xtPianoSorted(the xtPianoHilited of me & comma & xtPianoKeysOf(pNotes))
+  end addHilitedNotes
+
+  getProp addHilitedNotes
+    return empty
+  end addHilitedNotes
+
+  setProp unhiliteNotes pNotes
+    set the xtPianoHilited of me to xtPianoWithout(the xtPianoHilited of me, xtPianoKeysOf(pNotes))
+  end unhiliteNotes
+
+  getProp unhiliteNotes
+    return empty
+  end unhiliteNotes
+
+  -- PNO-5: each line a color, a space, and keys by commas; empty or
+  -- "reset" takes every key's color away. Reading gives a line a color:
+  -- the color, the numbers, and the names.
+  setProp colorNotes pLines
+    if pLines is empty or pLines is "reset" then
+      set the xtPianoColors of me to empty
+      exit colorNotes
+    end if
+    put the xtPianoColors of me into tColors
+    repeat for each line tLine in pLines
+      if word 1 of tLine is empty then next repeat
+      put xtPianoRGBA(word 1 of tLine) into tColor
+      if tColor is empty then
+        throw "A colorNotes line is red,green,blue[,alpha], a space, and notes, not" && quote & tLine & quote
+      end if
+      repeat for each item tKey in xtPianoKeysOf(word 2 to -1 of tLine)
+        put xtPianoColorWithout(tColors, tKey) into tColors
+        if tColors is not empty then put return after tColors
+        put tKey && tColor after tColors
+      end repeat
+    end repeat
+    sort lines of tColors numeric by word 1 of each
+    set the xtPianoColors of me to tColors
+  end colorNotes
+
+  getProp colorNotes
+    put the xtPianoColors of me into tColors
+    if tColors is empty then return empty
+    sort lines of tColors numeric by word 1 of each
+    sort lines of tColors by word 2 of each
+    put empty into tOut
+    put empty into tLast
+    repeat for each line tLine in tColors
+      if word 2 of tLine is not tLast then
+        if tLast is not empty then put xtPianoColorLine(tLast, tKeys) & return after tOut
+        put word 2 of tLine into tLast
+        put empty into tKeys
+      end if
+      if tKeys is not empty then put comma after tKeys
+      put word 1 of tLine after tKeys
+    end repeat
+    return tOut & xtPianoColorLine(tLast, tKeys)
+  end colorNotes
+
+  private function xtPianoColorLine pColor, pKeys
+    return pColor && pKeys && xtPianoNamesOf(pKeys)
+  end xtPianoColorLine
+
+  private function xtPianoColorWithout pColors, pKey
+    put empty into tOut
+    repeat for each line tLine in pColors
+      if word 1 of tLine is pKey then next repeat
+      if tOut is not empty then put return after tOut
+      put tLine after tOut
+    end repeat
+    return tOut
+  end xtPianoColorWithout
+
+  -- PNO-6: whole numbers other than 0, by commas; anything else is left
+  -- out. Setting it shows "..." as the preset again.
+  setProp chordFormula pFormula
+    xtPianoFormula pFormula
+  end chordFormula
+
+  private command xtPianoFormula pFormula
+    put empty into tOut
+    repeat for each item tStep in pFormula
+      put word 1 of tStep into tStep
+      if tStep is an integer and tStep is not 0 then
+        if tOut is not empty then put comma after tOut
+        put tStep + 0 after tOut
+      end if
+    end repeat
+    set the chordFormula of me to tOut
+  end xtPianoFormula
+
+  -- A preset sets the chordFormula; the property itself always reads "...".
+  setProp chordPreset pName
+    if pName is empty or pName is "..." then
+      xtPianoFormula empty
+      exit chordPreset
+    end if
+    put lineOffset(pName, the chordPresets of me) into tAt
+    if tAt > 0 and line tAt of the chordPresets of me is pName then
+      xtPianoFormula line tAt of ("12" & return & "-12" & return & "-12,12" & return & "7,12" & return & "4,7" & return & "3,7" & return & "3,7,10" & return & "4,7,11")
+    end if
+  end chordPreset
+
+  getProp chordPresets
+    return "+Octave" & return & "-Octave" & return & "-Octave+Octave" & return & "PowerChord" & return & "Major Triad" & return & "Minor Triad" & return & "Minor 7th" & return & "Major 7th"
+  end chordPresets
+
+  setProp chordPresets
+    throw "The chordPresets can't be set: they are the names chordPreset takes"
+  end chordPresets
+
+  -- PNO-7: names by commas, sharp or flat, octaves left off; numbers are
+  -- skipped. Setting it puts every light out.
+  setProp lockToScale pNames
+    xtPianoLock pNames
+  end lockToScale
+
+  private command xtPianoLock pNames
+    set the xtPianoHilited of me to empty
+    put empty into tOut
+    repeat for each item tName in pNames
+      put xtPianoNameOnly(word 1 of tName) into tName
+      if tName is empty or tName is among the items of tOut then next repeat
+      if tOut is not empty then put comma after tOut
+      put tName after tOut
+    end repeat
+    set the lockToScale of me to tOut
+  end xtPianoLock
+
+  -- PNO-7: a root note, a space, and either half steps from it (1 to 11)
+  -- or steps (H, W, HW or WH, 3H, 2W, 4H) by commas. Reading it gives the
+  -- lockToScale it made.
+  setProp lockToTonicWithScale pScale
+    if pScale is empty then
+      xtPianoLock empty
+      exit lockToTonicWithScale
+    end if
+    put xtPianoNameOnly(word 1 of pScale) into tRoot
+    if tRoot is empty then exit lockToTonicWithScale
+    put getChromaticNumberForNoteName(tRoot) - 1 into tRootAt
+    put word 2 of pScale into tSteps
+    put tRoot into tNames
+    put 0 into tOffset
+    put xtPianoStep(item 1 of tSteps) > 0 into tByStep
+    repeat for each item tStep in tSteps
+      if tByStep then
+        if xtPianoStep(tStep) = 0 then next repeat
+        add xtPianoStep(tStep) to tOffset
+      else
+        if not (tStep is an integer and tStep >= 1 and tStep <= 11) then next repeat
+        put tStep into tOffset
+      end if
+      put comma & item ((tRootAt + tOffset) mod 12) + 1 of xtPianoNames() after tNames
+    end repeat
+    xtPianoLock tNames
+  end lockToTonicWithScale
+
+  getProp lockToTonicWithScale
+    return the lockToScale of me
+  end lockToTonicWithScale
+
+  -- How many half steps a step is: H 1, W 2, HW or WH 3, 3H 3, 2W 4,
+  -- 4H 4; 0 if it isn't one.
+  private function xtPianoStep pStep
+    repeat with i = 1 to 7
+      if item i of "H,W,HW,WH,3H,2W,4H" is pStep then return item i of "1,2,3,3,3,4,4"
+    end repeat
+    return 0
+  end xtPianoStep
+
+  -- PNO-8: red,green,blue,alpha; the widget's other names for two.
+  setProp naturalsColor pColor
+    set the naturalsColor of me to xtPianoColorOrError(pColor, "naturalsColor")
+  end naturalsColor
+
+  setProp accidentalsColor pColor
+    set the accidentalsColor of me to xtPianoColorOrError(pColor, "accidentalsColor")
+  end accidentalsColor
+
+  setProp clickedHiliteColor pColor
+    if pColor is empty then
+      set the clickedHiliteColor of me to empty
+    else
+      set the clickedHiliteColor of me to xtPianoColorOrError(pColor, "clickedHiliteColor")
+    end if
+  end clickedHiliteColor
+
+  setProp whiteKeysColor pColor
+    set the naturalsColor of me to pColor
+  end whiteKeysColor
+
+  getProp whiteKeysColor
+    return the naturalsColor of me
+  end whiteKeysColor
+
+  setProp blackKeysColor pColor
+    set the accidentalsColor of me to pColor
+  end blackKeysColor
+
+  getProp blackKeysColor
+    return the accidentalsColor of me
+  end blackKeysColor
+
+  private function xtPianoColorOrError pColor, pProperty
+    put xtPianoRGBA(pColor) into tColor
+    if tColor is empty then
+      throw "The" && pProperty && "is red,green,blue[,alpha], each 0 to 255, not" && quote & pColor & quote
+    end if
+    return tColor
+  end xtPianoColorOrError
+
+  -- Three or four numbers 0 to 255; empty for anything else.
+  private function xtPianoRGBA pColor
+    if the number of items of pColor is 3 then put ",255" after pColor
+    if the number of items of pColor is not 4 then return empty
+    repeat with i = 1 to 4
+      put word 1 of item i of pColor into tPart
+      if not (tPart is a number and tPart >= 0 and tPart <= 255) then return empty
+      put round(tPart) into item i of pColor
+    end repeat
+    return pColor
+  end xtPianoRGBA
+
+  -- PNO-9: the page's press on a key, and its letting go. A locked key
+  -- does nothing; the chord's other keys sound unless they are locked.
+  on xtPianoPress pKey
+    xtPianoRelease
+    if not (pKey is an integer and pKey >= 0 and pKey <= 127) then exit xtPianoPress
+    if xtPianoLocked(pKey) then exit xtPianoPress
+    put pKey + 0 into tKeys
+    repeat for each item tStep in the chordFormula of me
+      put pKey + tStep into tKey
+      if tKey >= 0 and tKey <= 127 and not xtPianoLocked(tKey) then put comma & tKey after tKeys
+    end repeat
+    set the xtPianoSounding of me to tKeys
+    set the xtPianoHilited of me to xtPianoSorted(the xtPianoHilited of me & comma & tKeys)
+    dispatch "noteOn" to me with tKeys, xtPianoNamesOf(tKeys)
+  end xtPianoPress
+
+  on xtPianoRelease
+    put the xtPianoSounding of me into tKeys
+    if tKeys is empty then exit xtPianoRelease
+    set the xtPianoSounding of me to empty
+    set the xtPianoHilited of me to xtPianoWithout(the xtPianoHilited of me, tKeys)
+    dispatch "noteOff" to me with tKeys, xtPianoNamesOf(tKeys)
+  end xtPianoRelease
+
+  private function xtPianoLocked pKey
+    if the lockToScale of me is empty then return false
+    return not (item (pKey mod 12) + 1 of xtPianoNames() is among the items of the lockToScale of me)
+  end xtPianoLocked
+
+  -- PNO-3: the widget's own handlers for names, for the piano's script.
+  -- The key's place in the octave, 1 (C) to 12 (B), or -1.
+  function getChromaticNumberForNoteName pName
+    put xtPianoIndex(getSharpOrFlatToSharpAndFlat(pName)) into tAt
+    if tAt < 0 then return -1
+    return tAt + 1
+  end getChromaticNumberForNoteName
+
+  -- A sharp or a flat, as both: "Eb" and "D#" are "D#Eb".
+  function getSharpOrFlatToSharpAndFlat pName
+    repeat with i = 1 to 10
+      if item i of "C#,D#,F#,G#,A#,Db,Eb,Gb,Ab,Bb" is pName then
+        return item i of "C#Db,D#Eb,F#Gb,G#Ab,A#Bb,C#Db,D#Eb,F#Gb,G#Ab,A#Bb"
+      end if
+    end repeat
+    return pName
+  end getSharpOrFlatToSharpAndFlat
+
+  private function xtPianoNames
+    return "C,C#Db,D,D#Eb,E,F,F#Gb,G,G#Ab,A,A#Bb,B"
+  end xtPianoNames
+
+  -- 0 (C) to 11 (B), or -1.
+  private function xtPianoIndex pName
+    repeat with i = 1 to 12
+      if item i of xtPianoNames() is pName then return i - 1
+    end repeat
+    return -1
+  end xtPianoIndex
+
+  -- A key's name with its octave left off, as the widget writes it; empty
+  -- if it isn't one.
+  private function xtPianoNameOnly pName
+    repeat while pName is not empty and the last char of pName is among the chars of "-0123456789"
+      delete the last char of pName
+    end repeat
+    put getSharpOrFlatToSharpAndFlat(pName) into pName
+    put xtPianoIndex(pName) into tAt
+    if tAt < 0 then return empty
+    return item tAt + 1 of xtPianoNames()
+  end xtPianoNameOnly
+
+  -- PNO-3: notes by commas as key numbers, in order, each once: a number
+  -- 0 to 127, a name with its octave (C#4, Eb4, C#Db4), or a name alone
+  -- for that key in every octave. Anything else is left out.
+  private function xtPianoKeysOf pNotes
+    put empty into tOut
+    repeat for each item tNote in pNotes
+      put word 1 of tNote into tNote
+      if tNote is empty then next repeat
+      if tNote is an integer then
+        if tNote >= 0 and tNote <= 127 then put comma & tNote after tOut
+        next repeat
+      end if
+      put empty into tOctave
+      put tNote into tName
+      repeat while tName is not empty and the last char of tName is among the chars of "-0123456789"
+        put the last char of tName before tOctave
+        delete the last char of tName
+      end repeat
+      put xtPianoIndex(xtPianoNameOnly(tName)) into tAt
+      if tAt < 0 or xtPianoNameOnly(tName) is empty then next repeat
+      if tOctave is empty then
+        repeat with tOctaveAt = 0 to 10
+          if tOctaveAt * 12 + tAt <= 127 then put comma & tOctaveAt * 12 + tAt after tOut
+        end repeat
+      else if tOctave is an integer and tOctave >= -1 and tOctave <= 9 then
+        if (tOctave + 1) * 12 + tAt <= 127 then put comma & (tOctave + 1) * 12 + tAt after tOut
+      end if
+    end repeat
+    return xtPianoSorted(tOut)
+  end xtPianoKeysOf
+
+  -- Key numbers as names with their octaves: 60 is C4, 61 C#Db4.
+  private function xtPianoNamesOf pKeys
+    put empty into tOut
+    repeat for each item tKey in pKeys
+      if tOut is not empty then put comma after tOut
+      put item (tKey mod 12) + 1 of xtPianoNames() & (tKey div 12 - 1) after tOut
+    end repeat
+    return tOut
+  end xtPianoNamesOf
+
+  private function xtPianoSorted pKeys
+    put empty into tOut
+    sort items of pKeys numeric
+    repeat for each item tKey in pKeys
+      if tKey is empty or tKey is among the items of tOut then next repeat
+      if tOut is not empty then put comma after tOut
+      put tKey after tOut
+    end repeat
+    return tOut
+  end xtPianoSorted
+
+  private function xtPianoWithout pKeys, pGone
+    put empty into tOut
+    repeat for each item tKey in pKeys
+      if tKey is among the items of pGone then next repeat
+      if tOut is not empty then put comma after tOut
+      put tKey after tOut
+    end repeat
+    return tOut
+  end xtPianoWithout
+
+  private function xtPianoOctaveOk pOctave
+    return pOctave is an integer and pOctave >= -1 and pOctave <= 9
+  end xtPianoOctaveOk
+end part

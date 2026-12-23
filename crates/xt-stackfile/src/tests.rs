@@ -1916,3 +1916,120 @@ fn a_wrapped_mac_file_opens_the_stack_inside_or_says_what_it_holds() {
     );
     assert!(!is_stack(&text));
 }
+
+/// Every widget node of a kind, anywhere in a stack.
+fn widgets_of<'a>(node: &'a PartNode, kind: &str, out: &mut Vec<&'a PartNode>) {
+    if prop(node, "widgetkind") == kind {
+        out.push(node);
+    }
+    for child in &node.children {
+        widgets_of(child, kind, out);
+    }
+}
+
+/// A host that opens stack files with this crate, and keeps what is put.
+struct Opener(Vec<String>);
+
+impl xt_core::Host for Opener {
+    fn message(&mut self, text: &str) {
+        self.0.push(text.to_string());
+    }
+    fn open_stack(&mut self, path: &str) -> xt_core::Pending<Result<PartNode, xt_core::XtError>> {
+        let read = std::fs::read(path).map_err(|e| xt_core::XtError::new(e.to_string()));
+        xt_core::Pending::Ready(
+            read.and_then(|b| decode(&b).map_err(|e| xt_core::XtError::new(e.message))),
+        )
+    }
+    fn path_exists(&mut self, path: &str, folder: bool) -> xt_core::Pending<bool> {
+        let p = std::path::Path::new(path);
+        xt_core::Pending::Ready(if folder { p.is_dir() } else { p.is_file() })
+    }
+}
+
+/// PNO-11, on the maintainer's own demo stacks for the Piano Widget:
+/// `XT_PIANO_FOLDER=folder cargo test -p xt-stackfile pianos_from_demo_stacks -- --nocapture`.
+/// Each widget comes in as a piano that keeps what it saved. Skipped
+/// without the folder; the stacks aren't in the repository, and none of
+/// their scripts run (lockMessages).
+#[test]
+fn pianos_from_demo_stacks() {
+    let Ok(folder) = std::env::var("XT_PIANO_FOLDER") else {
+        return;
+    };
+    let mut seen = 0;
+    for entry in std::fs::read_dir(&folder).unwrap().flatten() {
+        let path = entry.path();
+        let Ok(bytes) = std::fs::read(&path) else {
+            continue;
+        };
+        let Ok(stack) = decode(&bytes) else { continue };
+        let mut found = Vec::new();
+        widgets_of(&stack, "org.openxtalk.widget.pianowidget", &mut found);
+        for w in found {
+            seen += 1;
+            let state = w.props.iter().find(|(k, _)| k == "widgetstate");
+            let state = state
+                .and_then(|(_, v)| v.as_array())
+                .expect("a saved state");
+            let saved = |k: &str| {
+                state
+                    .get(k)
+                    .map(|v| v.text().to_string())
+                    .unwrap_or_default()
+            };
+            let name = prop(w, "name");
+            let mut script = format!(
+                "set the lockMessages to true\ngo stack \"{}\"\nput the long id of widget \"{name}\" into w\n",
+                path.display()
+            );
+            for p in [
+                "lowOctave",
+                "highOctave",
+                "chordFormula",
+                "lockToScale",
+                "naturalsColor",
+                "accidentalsColor",
+                "clickedHiliteColor",
+                "borderWidth",
+            ] {
+                script.push_str(&format!("put the {p} of w\n"));
+            }
+            script.push_str(
+                "put word 1 of the name of w\nput the rect of w\nput the borderColor of w\n",
+            );
+            let mut host = Opener(Vec::new());
+            xt_core::Interpreter::new()
+                .run_source(&script, &mut host)
+                .expect("the stack opens");
+            let got: Vec<&String> = host
+                .0
+                .iter()
+                .rev()
+                .take(11)
+                .collect::<Vec<_>>()
+                .into_iter()
+                .rev()
+                .collect();
+            let border_saved = saved("borderColor");
+            let border: Vec<&str> = border_saved.split(',').take(3).map(|s| s.trim()).collect();
+            let want = [
+                saved("lowOctave"),
+                saved("highOctave"),
+                saved("chordFormula"),
+                saved("lockToScale"),
+                saved("naturalsColor"),
+                saved("accidentalsColor"),
+                saved("clickedHiliteColor"),
+                saved("borderWidth"),
+                "piano".to_string(),
+                prop(w, "rect"),
+                border.join(","),
+            ];
+            println!("{}: {name} {:?}", path.display(), got);
+            for (g, want) in got.iter().zip(want.iter()) {
+                assert_eq!(g.as_str(), want.as_str(), "{name} in {}", path.display());
+            }
+        }
+    }
+    assert!(seen > 0, "no Piano Widgets in {folder}");
+}

@@ -986,3 +986,201 @@ prepare videoClip \"nothere.mov\"
 put the result";
     assert_eq!(run(src), vec!["[]", "invalid URL: nothere.mov"]);
 }
+
+/// A piano named "P" on a new card, then the script.
+fn piano(script: &str) -> Vec<String> {
+    run(&format!("create piano \"P\"\n{script}"))
+}
+
+#[test]
+fn a_new_piano_is_the_widgets_size_and_octaves() {
+    // PNO-1, PNO-2: the widget's kind, size, and first octaves.
+    assert_eq!(
+        piano(
+            "put the widgetKind of piano 1\nput the rect of widget \"P\"\nput the lowOctave of piano 1 && the highOctave of piano 1 && the octaveCount of piano 1\nput the number of pianos\nput the borderWidth of piano 1"
+        ),
+        vec!["org.openxtalk.widget.pianowidget", "0,0,600,100", "1 4 4", "1", "0.5"]
+    );
+    // create widget as the widget's kind makes one too.
+    assert_eq!(
+        run("create widget \"W\" as \"org.openxtalk.widget.pianowidget\"\nput word 1 of the name of widget \"W\""),
+        vec!["piano"]
+    );
+}
+
+#[test]
+fn a_pianos_octaves_follow_each_other() {
+    // PNO-2: a low octave above the high one moves it, and the other way;
+    // -1 to 9 only; octaveCount is read only.
+    assert_eq!(
+        piano("set the lowOctave of piano 1 to 6\nput the lowOctave of piano 1 && the highOctave of piano 1 && the octaveCount of piano 1\nset the highOctave of piano 1 to -1\nput the lowOctave of piano 1 && the highOctave of piano 1\nset the highOctave of piano 1 to 9\nput the octaveCount of piano 1"),
+        vec!["6 6 1", "-1 -1", "11"]
+    );
+    for (bad, says) in [
+        (
+            "set the lowOctave of piano 1 to 10",
+            "The lowOctave is -1 to 9, not \"10\"",
+        ),
+        (
+            "set the highOctave of piano 1 to \"x\"",
+            "The highOctave is -1 to 9, not \"x\"",
+        ),
+        (
+            "set the octaveCount of piano 1 to 3",
+            "The octaveCount can't be set",
+        ),
+    ] {
+        let e = run_err(&format!("create piano \"P\"\n{bad}"));
+        assert!(e.message.contains(says), "{bad}: {}", e.message);
+    }
+}
+
+#[test]
+fn a_pianos_lit_keys_are_named_by_number_or_note() {
+    // PNO-3, PNO-4: numbers, names with octaves (sharp, flat, or both), and
+    // names alone for every octave; read back as numbers and names.
+    assert_eq!(
+        piano(
+            "set the hilitedNotes of piano 1 to \"C#,60,D#4,Gb5,Eb4,x,200\"\nput the hilitedNotes of piano 1\nset the addHilitedNotes of piano 1 to \"C-1,127\"\nset the unhiliteNotes of piano 1 to \"C#\"\nput line 1 of the hilitedNotes of piano 1\nput the addHilitedNotes of piano 1 & the unhiliteNotes of piano 1 & \"|\"\nset the hilitedNotes of piano 1 to the hilitedNotes of piano 1\nput line 2 of the hilitedNotes of piano 1\nset the hilitedNotes of piano 1 to empty\nput the hilitedNotes of piano 1 & \"|\""
+        ),
+        vec![
+            "1,13,25,37,49,60,61,63,73,78,85,97,109,121\nC#Db-1,C#Db0,C#Db1,C#Db2,C#Db3,C4,C#Db4,D#Eb4,C#Db5,F#Gb5,C#Db6,C#Db7,C#Db8,C#Db9",
+            "0,60,63,78,127",
+            "|",
+            "C-1,C4,D#Eb4,F#Gb5,G9",
+            "|",
+        ]
+    );
+}
+
+#[test]
+fn a_pianos_keys_take_colors() {
+    // PNO-5: lines of a color and keys; read back a line a color; reset.
+    assert_eq!(
+        piano(
+            "set the colorNotes of piano 1 to \"255,255,255,127 C#4,60\" & return & \"127,127,127 G#4\"\nset the colorNotes of piano 1 to \"10,20,30 60\"\nput the colorNotes of piano 1\nset the colorNotes of piano 1 to \"reset\"\nput the colorNotes of piano 1 & \"|\""
+        ),
+        vec![
+            "10,20,30,255 60 C4\n127,127,127,255 68 G#Ab4\n255,255,255,127 61 C#Db4",
+            "|"
+        ]
+    );
+    let e = run_err("create piano \"P\"\nset the colorNotes of piano 1 to \"red C4\"");
+    assert!(e.message.contains("A colorNotes line is"), "{}", e.message);
+}
+
+#[test]
+fn a_pianos_chords_and_presets() {
+    // PNO-6: whole numbers but 0; presets set the formula and read "...".
+    assert_eq!(
+        piano(
+            "set the chordFormula of piano 1 to \"-5, -8,0,1.5,x,12\"\nput the chordFormula of piano 1\nset the chordPreset of piano 1 to \"Minor 7th\"\nput the chordFormula of piano 1 && the chordPreset of piano 1\nset the chordPreset of piano 1 to \"no such\"\nput the chordFormula of piano 1\nset the chordPreset of piano 1 to \"...\"\nput the chordFormula of piano 1 & \"|\"\nput the number of lines of the chordPresets of piano 1"
+        ),
+        vec!["-5,-8,12", "3,7,10 ...", "3,7,10", "|", "8"]
+    );
+}
+
+#[test]
+fn a_piano_locks_to_a_scale() {
+    // PNO-7: names, octaves left off, sharps and flats as both; a root and
+    // half steps or steps; setting either puts the lights out.
+    assert_eq!(
+        piano(
+            "set the hilitedNotes of piano 1 to 60\nset the lockToScale of piano 1 to \"C#,D#4,F#Gb,G#,12,c#\"\nput the lockToScale of piano 1\nput the hilitedNotes of piano 1 & \"|\"\nset the lockToTonicWithScale of piano 1 to \"C 1,3,4\"\nput the lockToTonicWithScale of piano 1\nset the lockToTonicWithScale of piano 1 to \"D W,W,H,W,W,W\"\nput the lockToScale of piano 1\nset the lockToTonicWithScale of piano 1 to \"A H,3H,w\"\nput the lockToScale of piano 1\nset the lockToScale of piano 1 to empty\nput the lockToScale of piano 1 & \"|\""
+        ),
+        vec![
+            "C#Db,D#Eb,F#Gb,G#Ab",
+            "|",
+            "C,C#Db,D#Eb,E",
+            "D,E,F#Gb,G,A,B,C#Db",
+            "A,A#Bb,C#Db,D#Eb",
+            "|"
+        ]
+    );
+}
+
+#[test]
+fn a_pianos_colors_and_names() {
+    // PNO-8: red,green,blue[,alpha]; the widget's other names; and PNO-3:
+    // its own handlers for names, from the piano's script.
+    assert_eq!(
+        piano(
+            "set the whiteKeysColor of piano 1 to \"1,2,3\"\nput the naturalsColor of piano 1\nset the blackKeysColor of piano 1 to \"4,5,6,7\"\nput the accidentalsColor of piano 1\nput the clickedHiliteColor of piano 1\nset the borderWidth of piano 1 to 3.5\nput the borderWidth of piano 1\nset the script of piano 1 to \"function names; return getChromaticNumberForNoteName(\" & quote & \"Eb\" & quote & \") && getChromaticNumberForNoteName(\" & quote & \"B\" & quote & \") && getChromaticNumberForNoteName(\" & quote & \"H\" & quote & \") && getSharpOrFlatToSharpAndFlat(\" & quote & \"Gb\" & quote & \"); end names\"\nput value(\"names()\", piano 1)\nput the SVGIconPath of piano 1 is not empty"
+        ),
+        vec!["1,2,3,255", "4,5,6,7", "100,95,244,127", "3.5", "4 12 -1 F#Gb", "true"]
+    );
+    let e = run_err("create piano \"P\"\nset the naturalsColor of piano 1 to \"300,0,0\"");
+    assert!(
+        e.message.contains("The naturalsColor is red,green,blue"),
+        "{}",
+        e.message
+    );
+}
+
+#[test]
+fn pressing_a_pianos_key_sends_its_notes() {
+    // PNO-9: a press lights the key and its chord and sends noteOn with
+    // numbers and names; the release puts them out and sends noteOff; a
+    // locked key does nothing, and a chord's locked keys don't sound.
+    let script = r#"set the chordPreset of piano 1 to "Major Triad"
+set the script of piano 1 to "on noteOn n, m" & return & "put n && m" & return & "end noteOn" & return & "on noteOff n, m" & return & "put n && m" & return & "end noteOff"
+send "xtPianoPress 60" to piano 1
+put line 1 of the hilitedNotes of piano 1
+send "xtPianoPress 62" to piano 1
+send "xtPianoRelease" to piano 1
+put the hilitedNotes of piano 1 & "|"
+send "xtPianoRelease" to piano 1
+set the lockToTonicWithScale of piano 1 to "C W,W,H,W,W,W"
+send "xtPianoPress 61" to piano 1
+send "xtPianoPress 62" to piano 1
+send "xtPianoRelease" to piano 1"#;
+    assert_eq!(
+        piano(script),
+        vec![
+            "60,64,67 C4,E4,G4",
+            "60,64,67",
+            "60,64,67 C4,E4,G4",
+            "62,66,69 D4,F#Gb4,A4",
+            "62,66,69 D4,F#Gb4,A4",
+            "|",
+            "62,69 D4,A4",
+            "62,69 D4,A4",
+        ]
+    );
+}
+
+#[test]
+fn a_piano_opens_with_what_the_widget_saved() {
+    // PNO-11: the widget's saved state, as its OnSave wrote it; the scale
+    // and the lit keys are both kept.
+    let script = r#"put "4" into tState["lowOctave"]
+put "5" into tState["highOctave"]
+put "3,7" into tState["chordFormula"]
+put "C,D#Eb" into tState["lockToScale"]
+put "60,63" & return & "C4,D#Eb4" into tState["hilitedNotes"]
+put "2" into tState["borderWidth"]
+put "180,180,200,255" into tState["naturalsColor"]
+put "0,0,127,255" into tState["accidentalsColor"]
+put "254,254,255,255" into tState["clickedHiliteColor"]
+put "255,0,0,255" into tState["borderColor"]
+dispatch "OnLoad" to piano 1 with tState
+put the lowOctave of piano 1 && the highOctave of piano 1 && the chordFormula of piano 1
+put the lockToScale of piano 1 && line 1 of the hilitedNotes of piano 1
+put the borderWidth of piano 1 && the naturalsColor of piano 1 && the accidentalsColor of piano 1 && the clickedHiliteColor of piano 1
+put the borderColor of piano 1 && the showBorder of piano 1"#;
+    assert_eq!(
+        piano(script),
+        vec![
+            "4 5 3,7",
+            "C,D#Eb 60,63",
+            "2 180,180,200,255 0,0,127,255 254,254,255,255",
+            "255,0,0 false"
+        ]
+    );
+}
+
+#[test]
+fn play_piano_is_still_the_voice() {
+    // PNO-1: `piano` names the kind, but after play it is the voice.
+    assert_eq!(run("play piano c4\nput the result & \"|\""), vec!["|"]);
+}

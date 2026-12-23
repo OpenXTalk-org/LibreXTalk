@@ -81,6 +81,11 @@ Property and message names below are proposals, written to match what OpenXTalk 
 - Stack files: the `.xtstack.html` form stores `url` and `htmlText` as properties (the HTML text is escaped like any value).
   OXT import: a widget of kind `com.livecode.widget.browser` (the name to verify) maps to a `browser` part, its saved state to properties; anything unmapped goes in the loss report (5.12).
 - Open: the exact property and message names; whether `htmlText` reads back the live page or only what was set; how the bridge passes values (text only, or arrays later); per-browser-part permissions (which sites may load).
+**The piano (PNO-1 to PNO-11, built 2026-12-23, maintainer: port the Piano Widget to the part system):** `piano` (`part piano plural pianos kind "org.openxtalk.widget.pianowidget" extends part`) is the maintainer's own Piano Widget (by Paul McClernan, with suggestions from Bernd Niggemann), ported from its source with the author's permission; design and rules in `docs/design/piano.md`.
+  Every property and message is the widget's (`lowOctave`, `highOctave`, `hilitedNotes`, `colorNotes`, `chordFormula`, `chordPreset`, `lockToScale`, `lockToTonicWithScale`, the colors, `noteOn` and `noteOff` with item lists of numbers and names); the logic is xTalk in the definition.
+  The page draws the keys as one SVG and tells the engine `xtPianoPress <key>` and `xtPianoRelease` only when the key under the pointer changes (PNO-9, PNO-10); a Piano Widget from an OpenXTalk stack opens as a piano with what it saved (PNO-11).
+  `play piano c4` is still the voice. It makes no sound of its own; the Tour's Music card plays its notes with `play`.
+
 ### 5.20 Data formats: JSON, XML, zip, base64, styled text (planned, design in progress)
 
 The maintainer's list of core data formats besides text, and drop-in replacements for the OpenXTalk externals that provide them today, so scripts move between xTalks unchanged.
