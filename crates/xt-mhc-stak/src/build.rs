@@ -9,7 +9,7 @@ use std::collections::HashMap;
 use xt_core::{PartNode, Value};
 
 /// Add a property when it has a value.
-fn set(node: &mut PartNode, name: &str, value: impl Into<String>) {
+pub(crate) fn set(node: &mut PartNode, name: &str, value: impl Into<String>) {
     let value = value.into();
     if !value.is_empty() {
         node.props.push((name.to_string(), Value::from(value)));
@@ -45,8 +45,10 @@ pub fn style_words(bits: u8) -> String {
     }
 }
 
-/// The whole stack (MHC-10).
-pub fn stack(stak: Stak) -> PartNode {
+/// The whole stack (MHC-10). Fresh ids start above `floor` too: above the
+/// ids of the stack's icons (MHC-16), so an image made here never takes an
+/// icon's number.
+pub fn stack(stak: Stak, floor: i64) -> PartNode {
     let mut notes = stak.notes.clone();
     let mut node = PartNode {
         kind: "stack".to_string(),
@@ -75,6 +77,7 @@ pub fn stack(stak: Stak) -> PartNode {
         .map(|layer| i64::from(layer.id))
         .max()
         .unwrap_or(0)
+        .max(floor)
         + 1;
     // (background id, part id) → the new id, for the cards' own texts.
     let mut background_parts: HashMap<(i32, i32), i64> = HashMap::new();
@@ -291,9 +294,10 @@ fn part_node(part: &Part, id: i64, on_background: bool, notes: &mut Vec<String>)
         if part.family != 0 {
             set(&mut node, "family", part.family.to_string());
         }
+        // Its icon's number: the stack's ICON resource of that id, made
+        // an image with that id in the stack's Icons substack (MHC-16).
         if part.icon != 0 {
             set(&mut node, "icon", part.icon.to_string());
-            notes.push("Button icons aren't imported yet".to_string());
         }
         if part.style == "popup" && part.title_width != 0 {
             set(&mut node, "titlewidth", part.title_width.to_string());
@@ -346,7 +350,7 @@ fn orphan_texts(
     }
 }
 
-fn sort_props(node: &mut PartNode) {
+pub(crate) fn sort_props(node: &mut PartNode) {
     node.props.sort_by(|a, b| a.0.cmp(&b.0));
     for child in &mut node.children {
         sort_props(child);

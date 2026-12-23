@@ -19,17 +19,30 @@
 mod build;
 mod format;
 mod macroman;
+mod resources;
+mod sound;
 mod woba;
 
 pub use format::is_stak;
 /// MacRoman bytes as text, for names read from Mac files (MAF-8).
 pub use macroman::to_text as mac_roman_text;
 use xt_core::{PartNode, XtError};
+pub use xt_macfile::resource::Resource;
 
 /// Read a Mac HyperCard stack's data fork into a stack tree, with notes
 /// for what wasn't kept (MHC-1).
 pub fn read(bytes: &[u8]) -> Result<PartNode, XtError> {
-    Ok(build::stack(format::read(bytes)?))
+    read_with_resources(bytes, &[])
+}
+
+/// Read a stack's data fork with the resources of its resource fork
+/// (MHC-16, MHC-17): icons become images, and every resource that isn't
+/// imported is named in the notes.
+pub fn read_with_resources(bytes: &[u8], rsrc: &[Resource]) -> Result<PartNode, XtError> {
+    let floor = rsrc.iter().map(|r| i64::from(r.id)).max().unwrap_or(0);
+    let mut node = build::stack(format::read(bytes)?, floor);
+    resources::attach(&mut node, rsrc);
+    Ok(node)
 }
 
 #[cfg(test)]
