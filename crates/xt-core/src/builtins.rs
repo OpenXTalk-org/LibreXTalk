@@ -74,6 +74,9 @@ const NAMES: &[&str] = &[
     "milliseconds",
     "microseconds",
     "long microseconds",
+    "long seconds",
+    "long ticks",
+    "long milliseconds",
     "param",
     "paramcount",
     "params",
@@ -85,7 +88,40 @@ pub fn names() -> &'static [&'static str] {
     NAMES
 }
 
+/// SYN-1: other names for built-in functions, as OpenXTalk accepts them
+/// (its `the functionNames`, observed in OXT-Beyond 2026-12-23), each to
+/// the name the engine keeps. `the secs` is `the seconds`. `second` is not
+/// here: `the second word of x` is an ordinal.
+const SYNONYMS: &[(&str, &str)] = &[
+    ("secs", "seconds"),
+    ("sec", "seconds"),
+    ("millisecs", "milliseconds"),
+    ("millisec", "milliseconds"),
+    ("millisecond", "milliseconds"),
+    ("tick", "ticks"),
+];
+
+/// The name the engine keeps for a built-in function, lowercase (SYN-1).
+pub fn canonical_name(name: &str) -> String {
+    let lower = name.to_lowercase();
+    SYNONYMS
+        .iter()
+        .find(|(short, _)| *short == lower)
+        .map_or(lower, |(_, long)| long.to_string())
+}
+
+/// Every other name of a built-in function (SYN-1), for the dictionary.
+pub fn synonym_names() -> impl Iterator<Item = (&'static str, &'static str)> {
+    SYNONYMS.iter().copied()
+}
+
 pub fn is_builtin(name: &str) -> bool {
+    NAMES.contains(&canonical_name(name).as_str())
+}
+
+/// Is this one of the built-in functions' own names, not a synonym? For
+/// EXP-7, so a variable `sec` in `char sec of x` stays a variable.
+pub fn is_builtin_name(name: &str) -> bool {
     NAMES.contains(&name.to_lowercase().as_str())
 }
 
@@ -96,16 +132,25 @@ pub fn is_builtin(name: &str) -> bool {
 /// strings (`None`).
 pub fn kind(name: &str) -> Option<crate::value::Kind> {
     use crate::value::Kind;
-    match name.to_lowercase().as_str() {
+    match canonical_name(name).as_str() {
         "abs" | "round" | "trunc" | "sqrt" | "sin" | "cos" | "tan" | "atan" | "ln" | "exp"
         | "exp2" | "exp10" | "log2" | "log10" | "min" | "max" | "random" | "mod" | "div"
         | "average" | "avg" | "annuity" | "compound" | "exp1" | "ln1" | "seconds" | "ticks"
-        | "milliseconds" | "microseconds" | "long microseconds" => Some(Kind::Real),
+        | "milliseconds" | "microseconds" | "long microseconds" | "long seconds" | "long ticks"
+        | "long milliseconds" => Some(Kind::Real),
         "length" | "len" | "offset" | "wordoffset" | "itemoffset" | "lineoffset" | "chartonum"
         | "codepointtonum" | "paramcount" => Some(Kind::Integer),
         "isnumber" => Some(Kind::Boolean),
         _ => None,
     }
+}
+
+/// SYN-3: a long time as OXT-Beyond writes it, six decimal places with
+/// the trailing zeros left off (`1798005067364.09082`, observed
+/// 2026-12-23), whatever the numberFormat.
+fn six_places(n: f64) -> String {
+    let text = format!("{n:.6}");
+    text.trim_end_matches('0').trim_end_matches('.').to_string()
 }
 
 /// DAT-8: `the long microseconds` of a time since 1970: whole
@@ -124,7 +169,7 @@ pub(crate) fn long_microseconds(now: std::time::Duration) -> String {
 /// Functions that can be written as `the name` with no arguments.
 pub fn takes_no_args(name: &str) -> bool {
     matches!(
-        name.to_lowercase().as_str(),
+        canonical_name(name).as_str(),
         "seconds" | "ticks" | "milliseconds" | "microseconds" | "paramcount" | "params"
     )
 }
@@ -191,7 +236,7 @@ fn two_numbers(name: &str, args: &[String]) -> Result<(f64, f64), XtError> {
 
 /// Call a built-in function. The caller has checked `is_builtin`.
 pub fn call(name: &str, args: &[String], ctx: &CallContext) -> Result<String, XtError> {
-    match name.to_lowercase().as_str() {
+    match canonical_name(name).as_str() {
         "abs" => Ok(ctx.number_format.format(one_number(name, args)?.abs())),
         "round" => Ok(ctx.number_format.format(one_number(name, args)?.round())),
         "trunc" => Ok(ctx.number_format.format(one_number(name, args)?.trunc())),
@@ -458,6 +503,20 @@ pub fn call(name: &str, args: &[String], ctx: &CallContext) -> Result<String, Xt
         }
         // `the long microseconds`: with the fraction of a microsecond the
         // clock has (nanoseconds / 1000), trailing zeros left off.
+        // DAT-7, SYN-3: the seconds, ticks, and milliseconds with their
+        // fraction, as OXT-Beyond gives them (observed 2026-12-23).
+        "long seconds" => {
+            arity(name, args, 0, 0)?;
+            Ok(six_places(ctx.now.as_secs_f64()))
+        }
+        "long ticks" => {
+            arity(name, args, 0, 0)?;
+            Ok(six_places(ctx.now.as_secs_f64() * 60.0))
+        }
+        "long milliseconds" => {
+            arity(name, args, 0, 0)?;
+            Ok(six_places(ctx.now.as_secs_f64() * 1000.0))
+        }
         "long microseconds" => {
             arity(name, args, 0, 0)?;
             Ok(long_microseconds(ctx.now))

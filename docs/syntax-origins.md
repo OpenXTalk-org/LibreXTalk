@@ -146,7 +146,6 @@ Found by trying each word in `xt`; each is to be checked against the HyperCard r
 | `dial`, `the dialingTime`, `the dialingVolume`, `the dialingPort` | HC 1.0 (`dial`); OX | Dial a telephone number with tones or a modem | to check | |
 | `speak`, `the speech`, `the voices` | OX (says HC 2.2) | Speak text aloud | to check (the web has speech synthesis) | |
 | `the heapSpace`, `the serialPorts`, `the soundChannel` | OX (says HC 2.2) | Memory and hardware details of a Mac | to check | |
-| `the secs` | OX (says HC 2.2) | Short for `the seconds` | to check | |
 | `the English date` | OX (says HC 2.2) | The date in English whatever the system's language | to check | |
 | `is equal to`, `does not equal`, `is greater than`, `is less than`, `is more than`, `is bigger than`, `is smaller than`, `is fewer than` (and their `not` forms) | OX (says HC 2.2) | Comparisons in words | to check | |
 | `comes before`, `comes after`, `is before`, `is after` | OX (says HC 2.2) | Text ordering in words | to check | |
@@ -169,6 +168,12 @@ Found by trying each word in `xt`; each is to be checked against the HyperCard r
 | Word | First seen in | What it does | libreXTalk | Rule |
 |---|---|---|---|---|
 | `the microseconds`, `the long microseconds` (`microsecond`, `microsec`, `microsecs`) | HyperXTalk; OXT-Beyond 9.7.1 (not LiveCode, no nanoseconds in any dialect found) | Microseconds since 1970; the long form keeps the clock's fraction | built | DAT-8 |
+| `the secs`, `the sec` | OX (says HC 2.2); OXT (its functionNames, 2026-12-23) | Short for `the seconds` | built | SYN-1 |
+| `the millisecs`, `the millisec`, `the millisecond` | OXT (its functionNames, 2026-12-23) | Short for `the milliseconds` | built | SYN-1 |
+| `the tick` | OXT (observed 2026-12-23) | Short for `the ticks` | built | SYN-1 |
+| `the long seconds`, `the long ticks`, `the long milliseconds` (`secs`, `sec`, `tick`, `millisecs`, `millisec`, `millisecond`) | OXT (observed 2026-12-23: six decimal places) | The time with its fraction | built | DAT-7, SYN-3 |
+| `sec`, `secs`, `second`, `millisec`, `millisecs`, `millisecond`, `ms`, `tick` after `wait` and `send ... in` | HC 1.0 (`seconds`, `ticks`); LC, OXT (the short forms) | Units of time | built | SYN-2 |
+| `microseconds` (`microsecond`, `microsec`, `microsecs`) after `wait` and `send ... in` | libreXTalk 2026, to match `the microseconds` | A unit of time | built | SYN-2 |
 
 ## Scripts (2026-12-17)
 

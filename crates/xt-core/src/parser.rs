@@ -695,6 +695,13 @@ impl Parser {
                             | "tick"
                             | "milliseconds"
                             | "millisecond"
+                            | "millisecs"
+                            | "millisec"
+                            | "ms"
+                            | "microseconds"
+                            | "microsecond"
+                            | "microsecs"
+                            | "microsec"
                             | "secs"
                             | "sec"
                     )
@@ -1371,7 +1378,7 @@ impl Parser {
     }
 
     /// An optional unit of time after an amount: seconds, ticks (a 60th of
-    /// a second, the default), or milliseconds.
+    /// a second, the default), milliseconds, or microseconds (SYN-2).
     fn parse_time_unit(&mut self) -> WaitUnit {
         let unit = match self.word_at(0).map(str::to_lowercase).as_deref() {
             Some("seconds" | "second" | "secs" | "sec") => WaitUnit::Seconds,
@@ -1379,6 +1386,7 @@ impl Parser {
             Some("milliseconds" | "millisecond" | "millisecs" | "millisec" | "ms") => {
                 WaitUnit::Milliseconds
             }
+            Some(w) if is_microseconds_word(w) => WaitUnit::Microseconds,
             _ => return WaitUnit::Ticks,
         };
         self.pos += 1;
@@ -3422,6 +3430,7 @@ impl Parser {
                         WaitUnit::Ticks => "1",
                         WaitUnit::Seconds => "60",
                         WaitUnit::Milliseconds => "0.06",
+                        WaitUnit::Microseconds => "0.00006",
                     };
                     Expr::Binary {
                         op: BinOp::Mul,
@@ -6896,17 +6905,25 @@ impl Parser {
             self.pos += 2;
             return Ok(Expr::The(which.to_string()));
         }
-        // `the long seconds`: the seconds with their fraction (DAT-7).
-        if self.is_word("long") && self.is_word_at(1, "seconds") {
-            self.pos += 2;
-            return Ok(Expr::Binary {
-                op: BinOp::Div,
-                left: Box::new(Expr::Call {
-                    name: "milliseconds".to_string(),
+        // `the long seconds`, `the long ticks`, `the long milliseconds`:
+        // with their fraction (DAT-7), in each of OpenXTalk's spellings
+        // (SYN-3, observed in OXT-Beyond 2026-12-23).
+        if self.is_word("long") {
+            let long = match self.word_at(1).map(str::to_lowercase).as_deref() {
+                Some("seconds" | "secs" | "sec") => Some("long seconds"),
+                Some("ticks" | "tick") => Some("long ticks"),
+                Some("milliseconds" | "millisecond" | "millisecs" | "millisec") => {
+                    Some("long milliseconds")
+                }
+                _ => None,
+            };
+            if let Some(name) = long {
+                self.pos += 2;
+                return Ok(Expr::Call {
+                    name: name.to_string(),
                     args: Vec::new(),
-                }),
-                right: Box::new(Expr::Literal("1000".to_string())),
-            });
+                });
+            }
         }
         // `the long microseconds`: the microseconds with their fraction,
         // where the clock counts finer (DAT-8, from HyperXTalk by way of
@@ -7658,7 +7675,7 @@ pub(crate) fn known_property_or_function(word: &str) -> bool {
                 .collect()
         })
         .contains(&lower)
-        || builtins::is_builtin(&lower)
+        || builtins::is_builtin_name(&lower)
         || lower == "number"
 }
 

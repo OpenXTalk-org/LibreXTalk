@@ -3,8 +3,8 @@ name: milliseconds
 type: function
 layer: engine
 status: built
-synonyms:
-rules:
+synonyms: millisecs, millisec, millisecond
+rules: SYN-1
 compat: LiveCode
 platforms: all
 ---
@@ -19,6 +19,10 @@ The time in milliseconds, from the host's clock.
 the milliseconds
 milliseconds()
 ```
+
+## Description
+
+`the millisecs`, `the millisec`, and `the millisecond` are the same function, as in OpenXTalk (SYN-1).
 
 ## Examples
 

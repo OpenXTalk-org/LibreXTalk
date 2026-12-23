@@ -4,7 +4,7 @@ type: command
 layer: object model, engine
 status: built
 synonyms:
-rules: TMR-1, TMR-2, TMR-5
+rules: TMR-1, TMR-2, TMR-5, SYN-2
 compat: HyperCard, LiveCode
 platforms: all
 ---
@@ -17,7 +17,7 @@ Sends a message to an object now, or later.
 
 ```syntax
 send <message> to <object>
-send <message> to <object> in <amount> [seconds | ticks | milliseconds]
+send <message> to <object> in <amount> [seconds | ticks | milliseconds | microseconds]
 ```
 
 ## Description

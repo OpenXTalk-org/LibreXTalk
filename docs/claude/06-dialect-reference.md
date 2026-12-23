@@ -170,6 +170,11 @@ Word operators are recognized only in operator position.
 Built for properties (PRP-8): the color synonyms (`textColor`, `foregroundColor`, `backgroundColor`, `highlightColor`, `colour` spellings) and `highlight` for `hilite`.
 Planned: a load-time check that aliases never collide.
 
+**Short forms (SYN, maintainer 2026-12-23: "check that all the abbrv. forms of keywords like selObj or itemDel are supported"):** checked against OXT-Beyond's own `the propertyNames`, `the functionNames`, and `the commandNames` (2026-12-23).
+SYN-1: built-in functions have OpenXTalk's other names, kept in one table in `builtins.rs` and listed in `the functionNames`: `secs` and `sec` for `seconds`, `millisecs`, `millisec`, and `millisecond` for `milliseconds`, `tick` for `ticks`; `second` stays an ordinal; a variable named `sec` stays a variable in `char sec of x`.
+SYN-2: after `wait` and `send ... in`, every unit has its short and singular forms (`sec`, `secs`, `second`, `millisec`, `millisecs`, `millisecond`, `ms`, `tick`); `microseconds` (`microsecond`, `microsecs`, `microsec`) is libreXTalk's own unit, to match `the microseconds`.
+SYN-3: `the long seconds`, `the long ticks`, and `the long milliseconds`, in each spelling, give the time with its fraction, six decimal places at most with trailing zeros left off, as OXT-Beyond writes them (observed 2026-12-23).
+
 ---
 
 ### Math functions from HyperCard 1.0 (2026-12-16)

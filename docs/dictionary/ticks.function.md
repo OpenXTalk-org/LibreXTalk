@@ -3,8 +3,8 @@ name: ticks
 type: function
 layer: engine
 status: built
-synonyms:
-rules:
+synonyms: tick
+rules: SYN-1
 compat: HyperCard, LiveCode
 platforms: all
 ---
