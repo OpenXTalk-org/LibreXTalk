@@ -3,8 +3,8 @@ name: backgroundBehavior
 type: property
 layer: object model
 status: built
-synonyms:
-rules: OBJ-33
+synonyms: bgBehavior
+rules: OBJ-33, SYN-4
 compat: LiveCode
 platforms: all
 ---
@@ -13,6 +13,8 @@ platforms: all
 
 Whether a group is a background. Applies to: groups.
 
+
+`bgBehavior` is its short form, as in OpenXTalk (SYN-4).
 ## Syntax
 
 ```syntax

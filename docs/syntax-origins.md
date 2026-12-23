@@ -176,6 +176,12 @@ Found by trying each word in `xt`; each is to be checked against the HyperCard r
 | `the long seconds`, `the long ticks`, `the long milliseconds` (`secs`, `sec`, `tick`, `millisecs`, `millisec`, `millisecond`) | OXT (observed 2026-12-23: six decimal places) | The time with its fraction | built | DAT-7, SYN-3 |
 | `sec`, `secs`, `second`, `millisec`, `millisecs`, `millisecond`, `ms`, `tick` after `wait` and `send ... in` | HC 1.0 (`seconds`, `ticks`); LC, OXT (the short forms) | Units of time | built | SYN-2 |
 | `microseconds` (`microsecond`, `microsec`, `microsecs`) after `wait` and `send ... in` | libreXTalk 2026, to match `the microseconds` | A unit of time | built | SYN-2 |
+| `vis`, `inv`, `highlite`, `hilight`, `hilighted`, `highlited`, `botLeft`, `botRight`, `rectangle`, `num`, `thumbPos`, `lineInc`, `pageInc`, `wmPlace`, `bgBehavior`, `acceleratorKey`, `acceleratorText`, `acceleratorModifiers` | LC, OXT (its propertyNames, 2026-12-23) | Short and long forms of object properties | built (`lineInc`, `pageInc`, `wmPlace` stay unbuilt with their long forms) | SYN-4 |
+| `penPat`, `explicitVars`, `preserveVars`, `editBg`, `editBkgnd`, `vcPlayer`, `cmdKey`, `ctrlKey` | LC, OXT (its propertyNames and functionNames, 2026-12-23) | Short forms of global words | built (`editBg`, `vcPlayer` stay unbuilt with their long forms) | SYN-5 |
+| `the long owner`, `the short owner`, `the abbr owner` | OXT (observed 2026-12-23) | The owner's long, short, and abbreviated names; `the owner` is the abbreviated one | built | SYN-7 |
+| `sum`, `median`, `variance` (`sampleVariance`, `sampVariance`), `populationVariance` (`popVariance`), `standardDeviation` (`stdDev`, `sampStdDev`, `sampleStandardDeviation`), `populationStandardDeviation` (`popStdDev`), `averageDeviation` (`avgDev`), `geometricMean`, `harmonicMean`, `arithmeticMean` | LC 1.1 to 6.1 (as OXT's dictionary dates them); OXT | Statistics of a list of numbers | built | NUM-14, SYN-6 |
+| `ceiling` (`ceil`), `floor` | LC 7.1; OXT | The nearest whole number up, and down | built | NUM-14, SYN-6 |
+| `colDelim`, `aud`, `ac`, `vc`, `ctl`, `stk` | not in OXT's lists (2026-12-23) | Short forms some scripts may use | to check in OXT's dictionary | |
 
 ## Scripts (2026-12-17)
 

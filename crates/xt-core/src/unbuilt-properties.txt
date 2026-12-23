@@ -7,9 +7,6 @@ abbr
 abbrev
 abbreviated
 acceleratedrendering
-acceleratorkey
-acceleratormodifiers
-acceleratortext
 accentcolor
 acceptdrop
 activatepalettes
@@ -35,11 +32,8 @@ beeploudness
 beeppitch
 beepsound
 behavior
-bgbehavior
 blindtyping
 blinkrate
-botleft
-botright
 bottommargin
 boundingbox
 boundingrect
@@ -186,10 +180,6 @@ hidden
 hidebackdrop
 hideconsolewindows
 hidepalettes
-highlite
-highlited
-hilight
-hilighted
 hiliteborder
 hilitedicon
 hilitefill
@@ -208,8 +198,6 @@ imagecacheusage
 imagepixmapid
 imagesource
 internet
-inv
-invisible
 itemdel
 itemdelimiter
 keyboardtype
@@ -275,7 +263,6 @@ multispace
 navigationarrows
 networkinterfaces
 nodes
-num
 outputlineendings
 outputtextencoding
 padding
@@ -360,7 +347,6 @@ recording
 recordinput
 recordrate
 recordsamplesize
-rectangle
 recursionlimit
 referringstack
 relativepoints
@@ -478,7 +464,6 @@ themeclass
 thirdcolor
 threedhilite
 thumbcolor
-thumbpos
 thumbsize
 tilt
 timescale
@@ -517,7 +502,6 @@ usesystemwindowcolor
 useunicode
 vcplayer
 videoclipplayer
-vis
 visited
 watchedvariables
 wholematches

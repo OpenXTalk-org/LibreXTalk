@@ -3,8 +3,8 @@ name: brush
 type: property
 layer: engine
 status: partial
-synonyms: brushColor, penColor, eraser, spray, centered, multiple, multiSpace, brushPattern, penPattern, brushHardness
-rules: PNT-4, PNT-5, PNT-12, PNT-23, PNT-25, PIC-1, PIC-2
+synonyms: brushColor, penColor, eraser, spray, centered, multiple, multiSpace, brushPattern, penPattern, brushHardness, penPat
+rules: PNT-4, PNT-5, PNT-12, PNT-23, PNT-25, PIC-1, PIC-2, SYN-5
 compat: HyperCard, MetaCard, LiveCode, OpenXTalk, libreXTalk
 platforms: all
 ---

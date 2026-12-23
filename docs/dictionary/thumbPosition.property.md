@@ -3,8 +3,8 @@ name: thumbPosition
 type: property
 layer: object model
 status: built
-synonyms:
-rules:
+synonyms: thumbPos
+rules: SYN-4
 compat: HyperCard, LiveCode
 platforms: all
 ---
@@ -13,6 +13,8 @@ platforms: all
 
 Where the scrollbar's thumb is, between the start and end values. Applies to: scrollbars.
 
+
+`thumbPos` is its short form, as in OpenXTalk (SYN-4).
 ## Syntax
 
 ```syntax

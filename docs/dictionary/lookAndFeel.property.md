@@ -3,8 +3,8 @@ name: lookAndFeel
 type: property
 layer: engine
 status: partial
-synonyms: emacsKeyBindings, pointerFocus, raiseMenus, raisePalettes, systemFileSelector, selectionHandleColor, showInvisibles, stackFileVersion, explicitVariables, preserveVariables
-rules: SET-5
+synonyms: emacsKeyBindings, pointerFocus, raiseMenus, raisePalettes, systemFileSelector, selectionHandleColor, showInvisibles, stackFileVersion, explicitVariables, preserveVariables, explicitVars, preserveVars
+rules: SET-5, SYN-5
 compat: MetaCard, LiveCode, OpenXTalk
 platforms: all
 ---

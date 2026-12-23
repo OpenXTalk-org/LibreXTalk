@@ -8,6 +8,10 @@
 use crate::ast::*;
 use std::rc::Rc;
 
+/// The owner as a full reference, for an owner used as an object (SYN-7).
+/// A name with spaces no script can write.
+pub(crate) const OWNER_REF: &str = "xt owner ref";
+
 #[derive(Debug, Clone)]
 pub enum Op {
     /// Push a literal.
@@ -1900,7 +1904,16 @@ impl Compiler {
                     layer: *layer,
                 });
             }
-            ObjSpec::Value(e) => self.expr(e),
+            // SYN-7: `the long id of the owner of me` finds the owner
+            // itself, not by its abbreviated name, which would be looked
+            // for in the default stack.
+            ObjSpec::Value(e) => match &**e {
+                Expr::Prop { name, of } if name == "owner" => self.expr(&Expr::Prop {
+                    name: OWNER_REF.to_string(),
+                    of: of.clone(),
+                }),
+                _ => self.expr(e),
+            },
         }
     }
 

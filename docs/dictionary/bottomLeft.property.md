@@ -3,8 +3,8 @@ name: bottomLeft
 type: property
 layer: object model
 status: built
-synonyms:
-rules: OBJ-40
+synonyms: botLeft
+rules: OBJ-40, SYN-4
 compat: LiveCode
 platforms: all
 ---
@@ -13,6 +13,8 @@ platforms: all
 
 The bottom left corner, `x,y`. Setting it moves the object, without resizing it. Applies to: stacks, controls, and cards (read-only).
 
+
+`botLeft` is its short form, as in OpenXTalk (SYN-4).
 ## Syntax
 
 ```syntax

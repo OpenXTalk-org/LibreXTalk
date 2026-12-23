@@ -47,6 +47,17 @@ const NAMES: &[&str] = &[
     "max",
     "average",
     "avg",
+    "sum",
+    "median",
+    "variance",
+    "populationvariance",
+    "standarddeviation",
+    "populationstandarddeviation",
+    "averagedeviation",
+    "geometricmean",
+    "harmonicmean",
+    "ceiling",
+    "floor",
     "annuity",
     "compound",
     "exp1",
@@ -99,6 +110,18 @@ const SYNONYMS: &[(&str, &str)] = &[
     ("millisec", "milliseconds"),
     ("millisecond", "milliseconds"),
     ("tick", "ticks"),
+    // SYN-6: the statistics functions' other names, as OXT-Beyond's
+    // dictionary gives them (2026-12-23).
+    ("ceil", "ceiling"),
+    ("stddev", "standarddeviation"),
+    ("sampstddev", "standarddeviation"),
+    ("samplestandarddeviation", "standarddeviation"),
+    ("popstddev", "populationstandarddeviation"),
+    ("sampvariance", "variance"),
+    ("samplevariance", "variance"),
+    ("popvariance", "populationvariance"),
+    ("avgdev", "averagedeviation"),
+    ("arithmeticmean", "average"),
 ];
 
 /// The name the engine keeps for a built-in function, lowercase (SYN-1).
@@ -133,10 +156,49 @@ pub fn is_builtin_name(name: &str) -> bool {
 pub fn kind(name: &str) -> Option<crate::value::Kind> {
     use crate::value::Kind;
     match canonical_name(name).as_str() {
-        "abs" | "round" | "trunc" | "sqrt" | "sin" | "cos" | "tan" | "atan" | "ln" | "exp"
-        | "exp2" | "exp10" | "log2" | "log10" | "min" | "max" | "random" | "mod" | "div"
-        | "average" | "avg" | "annuity" | "compound" | "exp1" | "ln1" | "seconds" | "ticks"
-        | "milliseconds" | "microseconds" | "long microseconds" | "long seconds" | "long ticks"
+        "abs"
+        | "round"
+        | "trunc"
+        | "sqrt"
+        | "sin"
+        | "cos"
+        | "tan"
+        | "atan"
+        | "ln"
+        | "exp"
+        | "exp2"
+        | "exp10"
+        | "log2"
+        | "log10"
+        | "min"
+        | "max"
+        | "random"
+        | "mod"
+        | "div"
+        | "average"
+        | "avg"
+        | "sum"
+        | "median"
+        | "variance"
+        | "populationvariance"
+        | "standarddeviation"
+        | "populationstandarddeviation"
+        | "averagedeviation"
+        | "geometricmean"
+        | "harmonicmean"
+        | "ceiling"
+        | "floor"
+        | "annuity"
+        | "compound"
+        | "exp1"
+        | "ln1"
+        | "seconds"
+        | "ticks"
+        | "milliseconds"
+        | "microseconds"
+        | "long microseconds"
+        | "long seconds"
+        | "long ticks"
         | "long milliseconds" => Some(Kind::Real),
         "length" | "len" | "offset" | "wordoffset" | "itemoffset" | "lineoffset" | "chartonum"
         | "codepointtonum" | "paramcount" => Some(Kind::Integer),
@@ -191,6 +253,40 @@ fn number_list(name: &str, args: &[String]) -> Result<Vec<f64>, XtError> {
         return Err(XtError::new(format!("{name} needs at least one number")));
     }
     Ok(numbers)
+}
+
+/// NUM-14: the numbers given to a statistics function, as `number_list`
+/// reads them, but with none at all allowed, as OpenXTalk allows it.
+fn stats_list(args: &[String]) -> Result<Vec<f64>, XtError> {
+    let mut numbers = Vec::new();
+    for arg in args {
+        for item in arg.split(',') {
+            if !item.trim().is_empty() {
+                numbers.push(to_number(item)?);
+            }
+        }
+    }
+    Ok(numbers)
+}
+
+fn mean(n: &[f64]) -> f64 {
+    if n.is_empty() {
+        0.0
+    } else {
+        n.iter().sum::<f64>() / n.len() as f64
+    }
+}
+
+/// The spread of the numbers around their mean: divided by one less than
+/// the count for a sample, by the count for a whole population. Fewer than
+/// two numbers have none (OpenXTalk gives 0).
+fn variance(n: &[f64], sample: bool) -> f64 {
+    let count = n.len() as f64 - if sample { 1.0 } else { 0.0 };
+    if n.len() < 2 || count <= 0.0 {
+        return 0.0;
+    }
+    let m = mean(n);
+    n.iter().map(|x| (x - m) * (x - m)).sum::<f64>() / count
 }
 
 fn arity(name: &str, args: &[String], min: usize, max: usize) -> Result<(), XtError> {
@@ -300,6 +396,61 @@ pub fn call(name: &str, args: &[String], ctx: &CallContext) -> Result<String, Xt
             let total: f64 = numbers.iter().sum();
             Ok(ctx.number_format.format(total / numbers.len() as f64))
         }
+        // NUM-14: the statistics functions, as OXT-Beyond computes them
+        // (observed 2026-12-23): empty items are skipped and no numbers at
+        // all give 0; the sample forms divide by one less than the count.
+        "sum" => Ok(ctx.number_format.format(stats_list(args)?.iter().sum())),
+        "median" => {
+            let mut n = stats_list(args)?;
+            n.sort_by(f64::total_cmp);
+            let m = match n.len() {
+                0 => 0.0,
+                len if len % 2 == 1 => n[len / 2],
+                len => (n[len / 2 - 1] + n[len / 2]) / 2.0,
+            };
+            Ok(ctx.number_format.format(m))
+        }
+        "variance" => Ok(ctx.number_format.format(variance(&stats_list(args)?, true))),
+        "populationvariance" => Ok(ctx
+            .number_format
+            .format(variance(&stats_list(args)?, false))),
+        "standarddeviation" => Ok(ctx
+            .number_format
+            .format(variance(&stats_list(args)?, true).sqrt())),
+        "populationstandarddeviation" => Ok(ctx
+            .number_format
+            .format(variance(&stats_list(args)?, false).sqrt())),
+        "averagedeviation" => {
+            let n = stats_list(args)?;
+            let mean = mean(&n);
+            let spread = if n.is_empty() {
+                0.0
+            } else {
+                n.iter().map(|x| (x - mean).abs()).sum::<f64>() / n.len() as f64
+            };
+            Ok(ctx.number_format.format(spread))
+        }
+        "geometricmean" => {
+            let n = stats_list(args)?;
+            let g = if n.is_empty() {
+                0.0
+            } else {
+                n.iter().product::<f64>().powf(1.0 / n.len() as f64)
+            };
+            Ok(ctx.number_format.format(g))
+        }
+        "harmonicmean" => {
+            let n = stats_list(args)?;
+            let h = if n.is_empty() {
+                0.0
+            } else {
+                n.len() as f64 / n.iter().map(|x| 1.0 / x).sum::<f64>()
+            };
+            Ok(ctx.number_format.format(h))
+        }
+        // NUM-14: the nearest whole number up, and down, as in OpenXTalk.
+        "ceiling" => Ok(ctx.number_format.format(one_number(name, args)?.ceil())),
+        "floor" => Ok(ctx.number_format.format(one_number(name, args)?.floor())),
         // NUM-11: HyperCard 1.0's money functions. `annuity(rate, periods)`
         // is the present value of one payment a period, (1 - (1+rate)^-n) / rate;
         // `compound(rate, periods)` is what one unit grows to, (1+rate)^n.

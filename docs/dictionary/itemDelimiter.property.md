@@ -3,8 +3,8 @@ name: itemDelimiter
 type: property
 layer: engine
 status: built
-synonyms:
-rules: DLM-3
+synonyms: itemDel
+rules: DLM-3, PRP-9
 compat: HyperCard, LiveCode, OpenXTalk
 platforms: all
 ---

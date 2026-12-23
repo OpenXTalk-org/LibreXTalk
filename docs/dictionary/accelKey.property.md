@@ -3,8 +3,8 @@ name: accelKey
 type: property
 layer: object model, backend
 status: built
-synonyms: accelMods, accelText
-rules: BTN-12
+synonyms: accelMods, accelText, acceleratorKey, acceleratorText, acceleratorModifiers
+rules: BTN-12, SYN-4
 compat: LiveCode, OpenXTalk
 platforms: all
 ---
@@ -13,6 +13,8 @@ platforms: all
 
 A key that clicks a button; `accelMods` are the modifier keys it needs, and `accelText` is text to show for it. Applies to: buttons.
 
+
+The long names `acceleratorKey`, `acceleratorText`, and `acceleratorModifiers` are the same properties (SYN-4).
 ## Syntax
 
 ```syntax

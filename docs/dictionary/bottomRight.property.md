@@ -3,8 +3,8 @@ name: bottomRight
 type: property
 layer: object model
 status: built
-synonyms:
-rules: OBJ-40
+synonyms: botRight
+rules: OBJ-40, SYN-4
 compat: LiveCode
 platforms: all
 ---
@@ -13,6 +13,8 @@ platforms: all
 
 The bottom right corner, `x,y`. Setting it moves the object, without resizing it. Applies to: stacks, controls, and cards (read-only).
 
+
+`botRight` is its short form, as in OpenXTalk (SYN-4).
 ## Syntax
 
 ```syntax

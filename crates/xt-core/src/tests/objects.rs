@@ -356,7 +356,8 @@ put the number of parts
             "1",
             "1",
             "100",
-            "stack id 1",
+            // SYN-7: the owner's abbreviated name, as in OpenXTalk.
+            "stack \"Untitled\"",
             "0"
         ]
     );
@@ -4160,5 +4161,175 @@ put xtMessagePathOf(the long id of button "In" of card 1 of stack "Env A")
     assert_eq!(
         out[4],
         "button id 3 of group id 5 of card id 2 of stack \"Env A\"\ngroup id 5 of card id 2 of stack \"Env A\"\ncard id 2 of stack \"Env A\"\nstack \"Env A\"\nstack \"Lib\"\nthe standard library\nthe engine"
+    );
+}
+
+// ----- short forms (SYN-4 to SYN-7) -------------------------------------------
+
+#[test]
+fn every_short_form_of_a_property_is_its_long_name() {
+    // SYN-4, SYN-5: OpenXTalk's short forms, each in its `the propertyNames`
+    // (OXT-Beyond, 2026-12-23): set the long name, read the short, and back.
+    let pairs: &[(&str, &str, &str, &str)] = &[
+        ("vis", "visible", "false", "btn \"b\""),
+        ("inv", "invisible", "true", "btn \"b\""),
+        ("hilite", "hilited", "true", "btn \"b\""),
+        ("highlight", "hilited", "true", "btn \"b\""),
+        ("highlite", "hilited", "true", "btn \"b\""),
+        ("hilight", "hilited", "true", "btn \"b\""),
+        ("highlighted", "hilited", "true", "btn \"b\""),
+        ("hilighted", "hilited", "true", "btn \"b\""),
+        ("highlited", "hilited", "true", "btn \"b\""),
+        ("autohilight", "autoHilite", "false", "btn \"b\""),
+        ("loc", "location", "100,100", "btn \"b\""),
+        ("rect", "rectangle", "10,10,90,40", "btn \"b\""),
+        ("botLeft", "bottomLeft", "20,60", "btn \"b\""),
+        ("botRight", "bottomRight", "120,80", "btn \"b\""),
+        ("accelKey", "acceleratorKey", "x", "btn \"b\""),
+        ("accelText", "acceleratorText", "X", "btn \"b\""),
+        ("accelMods", "acceleratorModifiers", "command", "btn \"b\""),
+        ("lockLoc", "lockLocation", "true", "btn \"b\""),
+        ("thumbPos", "thumbPosition", "30", "scrollbar \"sb\""),
+        ("lineInc", "lineIncrement", "5", "scrollbar \"sb\""),
+        ("pageInc", "pageIncrement", "20", "scrollbar \"sb\""),
+        ("wmPlace", "windowManagerPlace", "false", "this stack"),
+        ("bgBehavior", "backgroundBehavior", "true", "group \"g\""),
+        ("itemDel", "itemDelimiter", ";", ""),
+        ("lineDel", "lineDelimiter", ";", ""),
+        ("columnDel", "columnDelimiter", ";", ""),
+        ("rowDel", "rowDelimiter", ";", ""),
+        ("penPat", "penPattern", "1", ""),
+        ("explicitVars", "explicitVariables", "false", ""),
+        ("preserveVars", "preserveVariables", "true", ""),
+    ];
+    for (short, long, value, of) in pairs {
+        let of = if of.is_empty() {
+            String::new()
+        } else {
+            format!(" of {of}")
+        };
+        let script = format!(
+            "create button \"b\"\ncreate scrollbar \"sb\"\ncreate group \"g\"\n\
+             set the {long}{of} to \"{value}\"\nput the {short}{of}\nput the {long}{of}\n\
+             set the {short}{of} to \"{value}\"\nput the {long}{of}"
+        );
+        let out = run(&script);
+        assert_eq!(out[0], *value, "the {short}{of} after setting the {long}");
+        assert_eq!(out[1], *value, "the {long}{of}");
+        assert_eq!(out[2], *value, "the {long}{of} after setting the {short}");
+    }
+}
+
+#[test]
+fn invisible_is_the_opposite_of_visible() {
+    // SYN-4: only visible is kept, as PRT-17 keeps only enabled.
+    let out = run("create button \"b\"
+set the inv of button \"b\" to true
+put the visible of button \"b\" && the vis of button \"b\"
+show button \"b\"
+put the invisible of button \"b\"
+put \"invisible\" is among the keys of the customProperties of button \"b\"");
+    assert_eq!(out, ["false false", "false", "false"]);
+}
+
+#[test]
+fn the_num_of_an_object_is_its_number() {
+    let out = run("create button \"a\"\ncreate button \"b\"\nput the num of button \"b\"");
+    assert_eq!(out, ["2"]);
+}
+
+#[test]
+fn the_owner_is_its_abbreviated_name_and_has_the_name_forms() {
+    // SYN-7, observed in OXT-Beyond 2026-12-23: `the owner` of a button on
+    // a card with no name is `card id 1002`; `the long owner` adds the
+    // stack; `short` and `abbr` give the short and abbreviated names.
+    let out = run(r#"
+create stack "S"
+go stack "S"
+create button "b"
+put the owner of btn "b"
+put the short owner of btn "b"
+put the abbr owner of btn "b"
+put the abbrev owner of btn "b"
+put the abbreviated owner of btn "b"
+put the long owner of btn "b"
+put the owner of this card
+put the short owner of this card
+put the long owner of this card
+put the name of the owner of btn "b"
+create group "g"
+create button "c" in group "g"
+put the owner of btn "c"
+put the long id of the owner of btn "c"
+create stack "T"
+go stack "T"
+put the long id of the owner of button "b" of card 1 of stack "S"
+put the short name of the owner of the owner of button "b" of card 1 of stack "S"
+"#);
+    assert_eq!(
+        out,
+        [
+            "card id 2",
+            "card id 2",
+            "card id 2",
+            "card id 2",
+            "card id 2",
+            "card id 2 of stack \"S\"",
+            "stack \"S\"",
+            "S",
+            "stack \"S\"",
+            "card id 2",
+            "group \"g\"",
+            "group id 4 of card id 2 of stack \"S\"",
+            // An owner used as an object is found itself, from any stack.
+            "card id 2 of stack \"S\"",
+            "S",
+        ]
+    );
+}
+
+#[test]
+fn the_name_and_id_forms_match_openxtalk() {
+    // NAM-1, checked against OXT-Beyond on 2026-12-23 for a button, a
+    // card with no name, and a stack not saved yet.
+    let out = run(r#"
+create stack "S"
+go stack "S"
+create button "b"
+put the name of btn "b"
+put the short name of btn "b"
+put the abbr name of btn "b"
+put the long name of btn "b"
+put the id of btn "b"
+put the short id of btn "b"
+put the abbr id of btn "b"
+put the long id of btn "b"
+put the name of this card
+put the short name of this card
+put the long name of this card
+put the long id of this card
+put the name of this stack
+put the short name of this stack
+put the long name of this stack
+"#);
+    assert_eq!(
+        out,
+        [
+            "button \"b\"",
+            "b",
+            "button \"b\"",
+            "button \"b\" of card id 2 of stack \"S\"",
+            "3",
+            "3",
+            "button id 3",
+            "button id 3 of card id 2 of stack \"S\"",
+            "card id 2",
+            "card id 2",
+            "card id 2 of stack \"S\"",
+            "card id 2 of stack \"S\"",
+            "stack \"S\"",
+            "S",
+            "stack \"S\"",
+        ]
     );
 }
