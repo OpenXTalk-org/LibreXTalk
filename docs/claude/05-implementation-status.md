@@ -57,6 +57,7 @@
 - Chunk expressions (section 7).
 - Built-in functions: `abs`, `round`, `trunc`, `sqrt`, `sin`, `cos`, `tan`, `atan`, `ln`, `exp`, `min`, `max`, `average` (`avg`), `annuity`, `compound`, `exp1`, `ln1` (NUM-10 to NUM-13, 2026-12-16; list functions take comma lists), `random`, `mod`, `div`, `length`, `offset`, `toUpper`, `toLower`, `numToChar`, `charToNum`, `seconds`, `ticks`, `milliseconds`, `param`, `paramCount`, `params`, plus `shell(cmd)`.
 - Stack files: `save stack`, `open stack`, and the `.xtstack.html` text form (5.17).
+- Substacks (SUB-1 to SUB-3, 2026-12-02): a stack can become another's substack and back; messages go on from a substack to its mainstack; a substack is saved in its mainstack's file; deleting the mainstack deletes its substacks; OXT imports keep their substacks (03-parts-and-formats.md).
 - Object model, headless (section 8), including the generic `part` kind (synonyms `widget`, `control`) and the resource kinds `audioClip` and `videoClip` (5.13).
 - CLI: history with arrow keys (stored in `~/.xt_history`), multi-line blocks with a `...` prompt, `:vars`, `:objects`, `:ast <line>`, `:load <file>`, `:help`, `:quit`, Ctrl-C cancels a line, Ctrl-D exits.
   `:load` reads and runs the script in the prompt's existing interpreter, so loaded handlers and state remain available; quote paths containing spaces.
@@ -69,7 +70,7 @@
 - The rest of the standard library layer (step 1 is built, 5.3): native module registry, protected names, `setProp` from `set the NAME`, the refactor into `librextalk-*` crates.
 - `dispatch`. (Timers and arguments on `send` are done, TMR-1 to TMR-5.)
 - `byte` chunks, tabular chunks. (`^`, `/* */`, and dates and times are done.)
-- Toolkit trait and any GUI. Scripted `part` definitions. The binary `.xtstack` form, binary data in stack files, and substacks (the text form `.xtstack.html` is done, 5.17). Extension ABI and FFI. Packager. Legacy import beyond HyperCard 2.x cards, parts, text, and scripts (MHC): pictures, resources, styled text.
+- Toolkit trait and any GUI. Scripted `part` definitions. The binary `.xtstack` form and binary data in stack files (the text form `.xtstack.html` and substacks are done, 5.17, SUB-1 to SUB-3). Extension ABI and FFI. Packager. Legacy import beyond HyperCard 2.x cards, parts, text, and scripts (MHC): pictures, resources, styled text.
 - Strict and lenient modes (paused), reserved words, protected names and reserved errors, syntax declarations, the bytecode cache, dialect profiles, and stack file import and export.
 - Color inheritance, `the effective ...`, the light and dark themes, and drawing colors other than a graphic's (5.25, steps 2 to 6; the color properties themselves are done).
 - A scripted `click at` over a field sets `the clickLine` and the other click words from the engine's estimate of the layout (EVT-23, 2026-12-22): exact for monospaced text, approximate for proportional fonts, which only the page measures.
