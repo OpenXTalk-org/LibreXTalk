@@ -150,18 +150,19 @@ Other `effective` properties were an error until EFF-1 (2026-12-23), below.
 **Built (2026-12-23), every property's effective value (EFF-1 to EFF-6), as OXT-Beyond 9.7.1 gives them (observed 2026-12-23; maintainer: "check for 'the effective' like the effective font, the effective color"):**
 EFF-1: `effective` works with every property; one that doesn't inherit (ink, blendLevel, layer, lockLocation, showName, enabled, and the rest) gives its plain value.
 EFF-2: `the effective textFont` and `textSize` are the object's own if set, else the nearest set along `color_chain` (groups, card, background, stack); with nothing set, the font is empty and the size 12.
-A button's or field's textSize starts at 12 (its kind's default, which the page draws), so its effective size stays 12; OXT's starts empty and inherits (docs/oxt-quirks.md, differences; open question).
 EFF-3: `the effective textStyle` never inherits, as in OXT: the object's own, else `plain` (docs/oxt-quirks.md).
 EFF-4: `the effective textHeight` is the one set, else the effective textSize × 4/3, rounded down (OXT: 12 for 9, 17 for 13, 24 for 18).
 EFF-5: `the effective visible` is false when the object or any group it is in is hidden; its card and stack don't count (in OXT a button on a hidden stack is effectively visible); `the effective invisible` is its opposite.
 EFF-6: `the effective <style> of <chunk> of <field>`: `mixed` when the chunk's runs differ, the chunk's own style when it has one, else the field's effective one; the effective textFont of a single run is the field's even where the run sets its own (OXT's quirk).
-Not yet: drawing doesn't inherit text properties (a button in a Courier stack is drawn in the page's font); colors keep the forms of THM-2 (`#RRGGBB` for theme colors, a run's color as written), where OXT gives `r,g,b` (open question).
+EFF-7 (maintainer, 2026-12-23: "go with your recommendations"): every kind starts with an empty textFont, textSize, textStyle, and textHeight, as in OXT-Beyond (observed 2026-12-23 for buttons, fields, scrollbars, graphics, images, players, groups, cards, and stacks), so a button or field takes its group's, card's, or stack's; the page draws with the effective textFont and textSize, which the engine puts in each part's props (`Interp::view`, as THM-5 does for colors), and a field's textHeight follows the inherited size (TBL-4).
+A size or font that was set, by a script or an imported stack, is kept. OXT's effective size with nothing set is 13 and its font `(System)` on macOS; ours stay 12 and empty, the page's own.
+THM-7 (maintainer, 2026-12-23): scripts read a theme color, one nobody set, as `r,g,b` (0 to 255, no alpha), as OXT-Beyond gives it (a button's hiliteColor `49,79,120`, its shadowColor `0,0,0`), in `the effective <color>`, `the effective colors`, and a run's effective color (`0,0,255` for a word set to `blue`); a color set on the object or an owner keeps the form it was set in (`red`, `#FF0000`, `10,20,30`), as in OXT. The theme still stores and the page still gets `#RRGGBB[AA]` (THM-2, THM-5); the alpha of a translucent theme color (our shadow and border) isn't in what scripts read.
 
 **Built (2026-11-29), step 3 (THM-2):**
 `theme.rs`.
 Twelve roles: `window`, `text`, `controlFace`, `controlText`, `fieldSurface`, `fieldText`, `selection`, `border`, `bevelLight`, `bevelDark`, `shadow`, `focusRing`, each with a generic light and dark value of our own (light: white window, `#1D1D1F` text, `#F0F0F2` control face; dark: `#1E1E20` window, `#ECECF0` text, `#3A3A3E` control face; text contrasts with its surface by test).
 `theme::role_for(kind, prop)` maps the eight colors: `foreColor` is control text for buttons and scrollbars, field text for fields, text otherwise; `backColor` is control face, field surface, or window; `hiliteColor` selection; `topColor`/`bottomColor` the bevels; `shadowColor`, `focusColor`, and `borderColor` their roles.
-`the effective <color>` now ends there: inheritance first, then the theme color of the object's own kind, in its stack's effective appearance, as `#RRGGBB` (`#RRGGBBAA` for the shadow).
+`the effective <color>` now ends there: inheritance first, then the theme color of the object's own kind, in its stack's effective appearance, stored as `#RRGGBB` (`#RRGGBBAA` for the shadow); scripts read it as `r,g,b` since THM-7 (maintainer, 2026-12-23).
 Not yet: host system colors per role (step 5), drawing (step 4).
 
 **Built (2026-11-29), step 4 (THM-5):** the view resolves colors for backends.
