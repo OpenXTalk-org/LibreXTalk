@@ -336,6 +336,20 @@ end xtPaletteNames
 -- Show one of the IDE's palettes (IDE-20): "ide/<pFile>.xtstack.html",
 -- opened the first time; closing it keeps its stack, so the file is read
 -- once. The palette's own preOpenStack makes it a palette.
+-- PRT-23 (maintainer, 2026-12-22: "every new graphic and other objects
+-- are getting embossed / beveled edges when they shouldn't get them, only
+-- a rectangle button style(s) / kind(s) should get those by default"): in
+-- the IDE, new fields, graphics, images, and groups start flat. Their
+-- templates are set, so a tool and `create` both make them so; the
+-- engine's own default stays OXT's (PRT-18), so imported stacks and scripts
+-- that read `the threeD` see what OXT gives, and buttons keep it.
+on xtFlatTemplates
+  set the threeD of the templateField to false
+  set the threeD of the templateGraphic to false
+  set the threeD of the templateImage to false
+  set the threeD of the templateGroup to false
+end xtFlatTemplates
+
 on xtShowPalette pFile, pName
   if there is no stack pName then open stack ("ide/" & pFile & ".xtstack.html")
   if there is no stack pName then exit xtShowPalette
