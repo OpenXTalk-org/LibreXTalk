@@ -474,6 +474,21 @@ copy button "Mine"`);
   assert.deepEqual(await count(), [work + 1, tools]);
 });
 
+test("the Tools palette's width icons, numbers, and labels follow light and dark", async () => {
+  // TL-12: dark ink on a light window, light ink on a dark one.
+  const { h, ui, library } = await host({});
+  library.addPicked("tools.xtstack.html", await readFile(fileURLToPath(new URL("./tools.xtstack.html", import.meta.url)), "utf8"));
+  await h.run('open stack "tools.xtstack.html"\npalette stack "Tools"');
+  const ink = async () => {
+    await h.run('send "toolsApplyInk" to card 1 of stack "Tools"\nput the foregroundColor of field "sw value gline" of stack "Tools" && the foregroundColor of graphic "sw icon gline" of stack "Tools" && the foregroundColor of field "sw label fill" of stack "Tools"');
+    return ui.out.pop().trim();
+  };
+  await h.run('set the stackAppearance of stack "Tools" to "light"');
+  assert.equal(await ink(), "40,40,40 40,40,40 40,40,40");
+  await h.run('set the stackAppearance of stack "Tools" to "dark"');
+  assert.equal(await ink(), "235,235,235 235,235,235 235,235,235");
+});
+
 test("the Tools palette chooses the tool, and follows it", async () => {
   // EDM-1, TL-7. Opened beside the Tour, as the page does, and opened
   // again. The press picks a tool, and the palette follows one a script

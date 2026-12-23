@@ -13,6 +13,8 @@ publish = false
 [dependencies]
 # The engine's own JSON and base64, for talking to the page.
 xt-core = { path = "../../crates/xt-core" }
+# MAF-18: StuffIt archives the engine can't read open with the user's unar.
+xt-stackfile = { path = "../../crates/xt-stackfile", features = ["outside-tool"] }
 
 # The GUI toolkit. Only src/toolkit/ may use these (TLK-1), so changing to
 # another one, or to a newer GTK, changes that folder and nothing else.

@@ -290,7 +290,7 @@ export class BrowserHost {
       ask: (req) => this.#alert({ prompt: req.prompt, field: req.default ?? "" }, () => ui.ask(req.prompt, req.default)),
       dialog: (req) => this.#dialog(req),
       save: async (req) => (onDisk(req.path) ? this.native.save(req.path, req.text) : library.save(store(req.path), req.text)),
-      open: async (req) => (onDisk(req.path) ? this.native.read(req.path) : library.openBytes(store(req.path))),
+      open: async (req) => (onDisk(req.path) ? this.native.readStack(req.path) : library.openBytes(store(req.path))),
       // `do ... as javascript` (JS-1): run in this page, globally, as an
       // indirect eval does; the value of the last expression comes back,
       // a promise awaited first. The engine has checked the user level.

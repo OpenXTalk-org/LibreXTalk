@@ -117,7 +117,7 @@ Then the `player` and `browser` parts (5.19), headless first (properties only), 
 
 **E. Authoring and messaging**: a block syntax for object scripts (for example `on mouseUp in button "Greet"` or a multi-line script literal), `getProp`/`setProp`, scripted `part ... end part` definitions, timers (`send ... in n seconds`), arguments on `send`, plain `do` and `value()`. Later, when a stack needs them (maintainer, 2026-12-11): OpenXTalk's `before <message>` and `after <message>` handlers beside `on <message>`, which line up with the before-and-after notifications of Cocoa and GNUstep.
 
-**F. Platform**: stack files (zip container plus unpacked text form), substacks, extension manifest and C ABI, `libloading` and `libffi` externals, `do ... as` for JavaScript/Lua/AppleScript, the fused-executable packager, WASM and iOS static registration, legacy import (Mac file and resource readers, HyperCard stack importer with WOBA, optional 68K XCMD emulation).
+**F. Platform**: stack files (zip container plus unpacked text form; substacks are built, SUB-1 to SUB-3), extension manifest and C ABI, `libloading` and `libffi` externals, `do ... as` for JavaScript/Lua/AppleScript, the fused-executable packager, WASM and iOS static registration, legacy import (Mac file and resource readers, HyperCard stack importer with WOBA, optional 68K XCMD emulation).
 
 **G. Interoperability and stack formats**: (PDF received) design the capability matrix and loss report; write importers and exporters for the OpenXTalk and LiveCode formats first, then HyperCard (including the legacy import work in F) and the other dialects in the priority order of 5.12; package each dialect as a profile.
 
@@ -126,6 +126,7 @@ Then the `player` and `browser` parts (5.19), headless first (properties only), 
 **G3. Music** (maintainer, 2026-12-02; later): a richer player for play sentences, based on UDI's public-domain PlayPMD library: much more of the MIDI 1.0 specification, still in HyperCard's ABC note names (or MIDI pitch numbers); instruments from SoundFont 2 or DLS sound banks, or from a single sample file pitch-shifted to each note as `play` does now; and possibly a callback message from the player when a sequence finishes, pauses, or is otherwise stopped.
 (The maintainer's recorded `boing` is built in as a sample voice, pitch-shifted per note, 2026-12-02.)
 Chord notation in play sentences comes later, on instruments that sound at least 10 notes at once (SBK-9, maintainer, 2026-12-22).
+**The notation (maintainer, 2026-12-22):** the extended play sentence is a superset of HyperTalk's ABC notation, extended with forms based on MIDI data as UDI's PlayPMD and makeSMF do (both public domain), built on the maintainer's own `org.openxtalk.library.generalmusic` (PlayPMD/makeSMF work, SoundFont and DLS instrument-name readers, MIDI functions). Neither is in the repo or read yet; they come first (task `soundbanks.md`, slice 0), and the grammar is written from them.
 Where its instruments come from is decided (maintainer, 2026-12-22): the system's synth on macOS and Windows, RustySynth elsewhere (`docs/design/sound-banks.md`, SBK-1 to SBK-10).
 
 **H. Console targets (Wii, then Wii U)**: after B3.

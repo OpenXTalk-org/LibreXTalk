@@ -210,6 +210,13 @@ export class NativeApp {
     return Uint8Array.from(atob(await this.#ask("read", { path })), (c) => c.charCodeAt(0));
   }
 
+  /** A file to open as a stack: as read, but the app may unpack a StuffIt
+   *  archive with the user's own unar first and give the stack inside
+   *  (MAF-18). */
+  async readStack(path) {
+    return Uint8Array.from(atob(await this.#ask("readStack", { path })), (c) => c.charCodeAt(0));
+  }
+
   write(path, bytes, append) {
     return this.#ask("write", { path, append, data: bytesToBase64(bytes) });
   }

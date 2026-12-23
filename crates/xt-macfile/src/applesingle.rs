@@ -49,3 +49,33 @@ pub fn read(b: &[u8]) -> Result<MacFile, String> {
     }
     Ok(file)
 }
+
+/// One Mac file as AppleSingle bytes (MAF-18): its name (the last part of
+/// it), type and creator, resource fork, and data fork, so a host can hand
+/// a file it unpacked to a reader that takes wrapped files.
+pub fn write(file: &MacFile) -> Vec<u8> {
+    let name = file
+        .name
+        .rsplit(|&b| b == b':')
+        .next()
+        .unwrap_or(&file.name);
+    let mut finder = [0u8; 32];
+    finder[..4].copy_from_slice(&file.file_type);
+    finder[4..8].copy_from_slice(&file.creator);
+    let entries: [(u32, &[u8]); 4] = [(3, name), (9, &finder), (2, &file.rsrc), (1, &file.data)];
+    let mut out = SINGLE.to_vec();
+    out.extend(0x0002_0000u32.to_be_bytes());
+    out.extend([0u8; 16]);
+    out.extend((entries.len() as u16).to_be_bytes());
+    let mut at = 26 + entries.len() * 12;
+    for (id, body) in &entries {
+        out.extend(id.to_be_bytes());
+        out.extend((at as u32).to_be_bytes());
+        out.extend((body.len() as u32).to_be_bytes());
+        at += body.len();
+    }
+    for (_, body) in &entries {
+        out.extend_from_slice(body);
+    }
+    out
+}

@@ -26,7 +26,10 @@ It has no dependencies and touches no files, so it runs in the web page too.
 - MAF-17: methods 13 (LZ+Huffman) and 15 (Arsenic), encrypted forks, and StuffIt 5 archives are named in notes as not supported yet. Every published description of 13 and 15 comes from The Unarchiver (LGPL), and CiderPress II's method 13 tables are copied from it, so neither is read for this project; they wait for a description we may use, or for observation of StuffIt itself.
 - MAF-18 (maintainer, 2026-12-22): a host that may run programs hands such an archive (at any depth, as a `.sit.hqx`) to `unar` if the user has installed it, as a separate program, the way HyperZebra runs StuffIt Expander; libreXTalk never bundles or links it (it is LGPL).
   Only its documented options are used (`-q -D -f -k visible -o`); `-k visible` writes each resource fork, type, and creator as a `<file>.rsrc` AppleDouble file, which MAF-5 reads.
-  The CLI does this (`crates/xt-cli/src/unstuff.rs`); without unar, the file opens as far as MAF-17 allows, with notes.
+  The code is `crates/xt-stackfile/src/outside.rs`, behind the `outside-tool` feature, which only hosts that may run programs turn on.
+  The CLI opens what unar wrote directly; the native app answers the page's `readStack` request (used where `read` was, for opening a stack) with the first stack inside as an AppleSingle file, which the page's importer opens (2026-12-22, maintainer: "make the native app and web page use unar too").
+  A page in an ordinary browser can't run programs, so there the archive opens as far as MAF-17 allows, with notes, until the optional module of MAF-19.
+  Without unar, the file opens the same way.
   Searched first (2026-12-22): no permissively licensed, independently written description or decoder exists; stuffit-rs (MIT OR Apache-2.0) credits its method 13 tables and StuffIt 5 layout to XADMaster files, 7-Zip doesn't read StuffIt, and libarchive only has a proposal.
   On the maintainer's HC Stuff folder, all 48 archives that hold a HyperCard 2.x stack and need it now open; the other 20 hold no stack (programs, XCMDs) or a 1.x one.
 - MAF-19 (planned, maintainer, 2026-12-22): installed tools stay the first choice for decompression; a standalone may also include an optional decompression module, for systems with no extractor that keeps resource forks.

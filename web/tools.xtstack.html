@@ -750,7 +750,33 @@ command toolsRefreshSwatches
       end if
    end repeat
    unlock screen
+   toolsApplyInk
 end toolsRefreshSwatches
+
+-- The color of the width icons, the numbers, and the labels: dark on a
+-- light window, light on a dark one, as the stack's own look says (THM-4),
+-- so they show in either.
+function toolsInk
+   if the effective stackAppearance of this stack is "dark" then return "235,235,235"
+   return "40,40,40"
+end toolsInk
+
+command toolsApplyInk
+   local tDefs, tLine, tA, tInk
+   put toolsSwatchDefs() into tDefs
+   put toolsInk() into tInk
+   lock screen
+   repeat for each line tLine in tDefs
+      put tLine into tA
+      split tA by "|"
+      set the foregroundColor of field ("sw label " & tA[1]) of group ("sw " & tA[1]) of group ("swgrp " & tA[2]) of this card to tInk
+      if toolsIsNum(tA[1]) and not toolsIsShape(tA[1]) then
+         set the foregroundColor of widget ("sw icon " & tA[1]) of group ("sw " & tA[1]) of group ("swgrp " & tA[2]) of this card to tInk
+         set the foregroundColor of field ("sw value " & tA[1]) of group ("sw " & tA[1]) of group ("swgrp " & tA[2]) of this card to tInk
+      end if
+   end repeat
+   unlock screen
+end toolsApplyInk
 
 function toolsDefsSafe
    return toolsSwatchDefs()
@@ -1624,6 +1650,11 @@ end closeStack
 on openCard
    toolsSync
 end openCard
+
+-- The system went light or dark: draw the swatches' ink again.
+on systemAppearanceChanged
+   toolsApplyInk
+end systemAppearanceChanged
 
 -- Show the tool in use. The engine says when it changes, from here, a
 -- menu, or a script (TL-7, the library's xtToolChanged), so nothing polls.
