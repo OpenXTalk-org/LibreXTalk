@@ -3,7 +3,7 @@ name: hoverIcon
 type: property
 layer: object model, backend
 status: built
-synonyms: 
+synonyms: showIcon
 rules: BTN-9
 compat: LiveCode, OpenXTalk
 platforms: all

@@ -3,8 +3,8 @@ name: if
 type: control
 layer: core syntax
 status: built
-synonyms:
-rules: CTL-7, CTL-13, CTL-19, CTL-20, CTL-21
+synonyms: else
+rules: CTL-7, CTL-13, CTL-19, CTL-20, CTL-21, CTL-22
 compat: HyperCard, LiveCode
 platforms: all
 ---
@@ -31,6 +31,8 @@ end if
 The one-line form may have its `else` on the next line, as in HyperTalk.
 
 `then` may start the next line, even after comment lines. As in HyperCard, the statement after `then` or `else` may also be a whole block: an `if` block, which then owns the `end if` (`if a then if b then`, its lines, `end if`), or a `repeat` block (`else repeat ... end repeat`).
+
+In an `else` block, a second `else` alone on its line is skipped and the block goes on, as in OpenXTalk (CTL-22).
 
 ## Examples
 
