@@ -553,6 +553,15 @@ put the tool && the number of lines in the frontScripts`);
   assert.equal(r - l, 250, "a field 250 wide");
 });
 
+test("when the IDE starts, new graphics, fields, and groups are flat, and buttons beveled", async () => {
+  // PRT-23: the Menubar stack's openStack sets the IDE's templates.
+  const { h, ui, library } = await host({});
+  library.addPicked("menubar.xtstack.html", await readFile(fileURLToPath(new URL("./menubar.xtstack.html", import.meta.url)), "utf8"));
+  await h.run('open stack "menubar.xtstack.html"');
+  await h.run('create graphic "g"\ncreate field "f"\ncreate group "p"\ncreate button "b"\nput the threeD of graphic "g" && the threeD of field "f" && the threeD of group "p" && the threeD of button "b"');
+  assert.equal(ui.out.pop().trim(), "false false false true");
+});
+
 test("the Menubar stack's menus open stacks and the Tools palette", async () => {
   // MNU-16: the page opens it, hidden, before the Tour; its menus become the
   // defaultMenubar, which the page draws at its top.

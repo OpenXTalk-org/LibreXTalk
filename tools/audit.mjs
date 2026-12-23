@@ -4,15 +4,21 @@
 //   node tools/audit.mjs            print the report to standard output
 //   node tools/audit.mjs --write    write docs/audits/implementation-audit.md
 //
-// No dependencies, and it does not start the engine, so it can run anywhere
-// Node does. It cross-checks four sources and prints where they disagree:
+// No dependencies. It cross-checks these sources and prints where they
+// disagree:
 //   1. the dictionary (docs/dictionary/*.md front matter),
 //   2. the code (Rust, the standard library's .xt files, the web page),
 //   3. the tests (which rule ids they mention),
-//   4. docs/syntax-origins.md (words checked against other dialects).
+//   4. docs/syntax-origins.md (words checked against other dialects),
+//   5. what the engine itself says it knows (LST-1: the commandNames,
+//      the functionNames, the propertyNames), asked of a built `xt`
+//      (target/release/xt or target/debug/xt, or $XT); without one, that
+//      section says "not checked".
 // What it cannot see is listed at the end of the report ("Not checked").
 
-import { readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { tmpdir } from "node:os";
 import { join, relative, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -57,6 +63,9 @@ for (const f of files) {
   if (!/\.(rs|xt|mjs|html)$/.test(f) || f.startsWith("docs/")) continue;
   const text = read(f);
   if (isTest(f)) for (const id of ruleIds(text)) testIds.add(id);
+  // A Rust file's own `#[cfg(test)]` module is a test too (xt-outline's
+  // tests live beside its code).
+  else if (f.endsWith(".rs") && text.includes("#[cfg(test)]")) for (const id of ruleIds(text.slice(text.indexOf("#[cfg(test)]")))) testIds.add(id);
   else if (isCode(f)) {
     for (const id of ruleIds(text)) codeIds.add(id);
     for (const w of text.matchAll(/[A-Za-z][A-Za-z0-9]*/g)) codeWords.add(w[0].toLowerCase());
@@ -172,6 +181,67 @@ for (const line of partsText) {
   else if (cur && /^\s+messages /.test(line)) cur.messages += line.split(",").length;
 }
 
+// ---- what the engine says it knows (LST-1) --------------------------------
+
+function engineLists() {
+  const xt = [process.env.XT, join(root, "target/release/xt"), join(root, "target/debug/xt")].find((f) => f && existsSync(f));
+  if (!xt) return null;
+  const dir = mkdtempSync(join(tmpdir(), "xt-audit-"));
+  const script = join(dir, "names.xt");
+  writeFileSync(script, ["put \"##commands\"", "put the commandNames", "put \"##functions\"", "put the functionNames", "put \"##properties\"", "put the propertyNames", "put \"##end\""].join("\n") + "\n");
+  const run = spawnSync(xt, ["run", script], { encoding: "utf8", input: "" });
+  rmSync(dir, { recursive: true, force: true });
+  if (run.status !== 0) return null;
+  const lists = {};
+  let at = null;
+  for (const line of run.stdout.split("\n")) {
+    const head = line.match(/^##(\w+)$/);
+    if (head) at = head[1] === "end" ? null : (lists[head[1]] = []);
+    else if (at && line.trim()) at.push(line.trim().toLowerCase());
+  }
+  return { xt: relative(root, xt), ...lists };
+}
+const engine = engineLists();
+
+// The standard library's own commands and functions (handlers in
+// stdlib/*.xt) and the properties its part kinds declare: the engine's
+// lists name only what Rust knows.
+const stdlibHandlers = new Set();
+const stdlibProps = new Set();
+for (const f of files.filter((f) => f.startsWith("crates/xt-core/src/stdlib/") && f.endsWith(".xt"))) {
+  for (const line of read(f).split("\n")) {
+    const h = line.match(/^(?:on|command|function)\s+(\w+)/);
+    if (h) stdlibHandlers.add(h[1].toLowerCase());
+    const pr = line.match(/^\s+property\s+(\w+)/);
+    if (pr) stdlibProps.add(pr[1].toLowerCase());
+  }
+}
+const ofType = (t) => entries.filter((e) => e.type === t);
+const namesOf = (e) => [e.name, ...e.synonyms].map((n) => n.toLowerCase());
+function engineGap(type, known, extra) {
+  if (!known) return null;
+  const dict = new Set(ofType(type).flatMap(namesOf));
+  const all = new Set(entries.flatMap(namesOf));
+  const knownSet = new Set([...known, ...extra]);
+  return {
+    // The engine accepts it, but no entry of any kind names it, nor begins
+    // with it (`lock` is documented as `lock screen`). Names starting with
+    // `xt` are the standard library's private helpers, which need none.
+    noEntry: known.filter((w) => !all.has(w) && !w.startsWith("xt") && ![...all].some((n) => n.startsWith(w + " "))),
+    privateNames: known.filter((w) => w.startsWith("xt") && !all.has(w)),
+    // An entry of this kind says built, but neither the engine nor the
+    // standard library knows any of its names.
+    unknown: ofType(type).filter((e) => e.status === "built" && !namesOf(e).some((n) => knownSet.has(n) || n.includes(" "))),
+    count: known.length,
+    dict: dict.size,
+  };
+}
+const gaps = engine && {
+  command: engineGap("command", engine.commands, stdlibHandlers),
+  function: engineGap("function", engine.functions, stdlibHandlers),
+  property: engineGap("property", engine.properties, stdlibProps),
+};
+
 // ---- the report ---------------------------------------------------------
 
 const out = [];
@@ -262,10 +332,36 @@ const base = kinds.find((k) => k.name === "part");
 p(`Every kind starts with the generic \`part\`'s ${base?.props ?? "?"} properties (PRT-17), and its own declaration wins. The table counts each kind's **own** declarations.`);
 p();
 table(["Kind", "Extends", "Widget kind string", "Own properties", "Message lines"], kinds.map((k) => [`\`${k.name}\``, k.extends ? `\`${k.extends}\`` : "", k.kind ? `\`${k.kind}\`` : "", k.props, k.messages]));
-p("## 7. Not checked");
+p("## 7. What the engine says it knows (LST-1)");
+p();
+if (!gaps) {
+  p("Not checked: no built `xt` was found (build it with `cargo build -p xt-cli`, or set `$XT`).");
+  p();
+} else {
+  p(`Asked of \`${engine.xt}\` with \`the commandNames\`, \`the functionNames\`, and \`the propertyNames\`. The standard library's handlers (${stdlibHandlers.size}) and the properties its part kinds declare (${stdlibProps.size}) count as known too.`);
+  p();
+  table(["Kind", "The engine lists", "Dictionary names (with synonyms)", "Listed, no entry", "Built entries nothing knows"], ["command", "function", "property"].map((k) => [k, gaps[k].count, gaps[k].dict, gaps[k].noEntry.length, gaps[k].unknown.length]));
+  for (const k of ["command", "function", "property"]) {
+    p(`### 7${"abc"["command function property".split(" ").indexOf(k)]}. ${{ command: "Commands", function: "Functions", property: "Properties" }[k]}`);
+    p();
+    p("Listed by the engine, with no dictionary entry or synonym:");
+    p();
+    list(gaps[k].noEntry, (w) => `\`${w}\``);
+    p();
+    if (gaps[k].privateNames.length) {
+      p(`Private helpers (\`xt\` names, which need no entry): ${gaps[k].privateNames.map((w) => `\`${w}\``).join(", ")}.`);
+      p();
+    }
+    p("Entries marked built whose names neither the engine's list nor the standard library has (a phrase such as `play stop` is skipped). Most are built and tested: the engine's LST-1 lists are incomplete, which is a bug of its own (`docs/audits/field-notes.md`); a few are forms parsed as part of another command (`copy`, `cut`, `remove`):");
+    p();
+    list(gaps[k].unknown, (e) => `\`${e.name}\` — \`${e.file}\``);
+    p();
+  }
+}
+p("## 8. Not checked");
 p();
 list([
-  "What the running engine reports (`the commandNames`, `the functionNames`, `the propertyNames`, the message list): this script does not start the engine. Compare the engine's own lists with the dictionary as the next step.",
+  "The messages the engine sends: it has no list of them to ask (only the dictionary's `message` entries and the tests).",
   "Coverage against HyperTalk's and OpenXTalk's own full vocabularies: `docs/syntax-origins.md` is the only list of other dialects' words used here, so a word nobody entered there is invisible. Compare with OXT-Beyond's dictionary where it is available.",
   "Whether a test with the right rule id really tests the behavior, and whether a `built` entry is built correctly.",
   "The features in `docs/claude/05-implementation-status.md` (arrays, timers, file formats and so on): they are prose, not data. Check them by hand.",

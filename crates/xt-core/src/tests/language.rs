@@ -1333,6 +1333,7 @@ set the minHeight of this stack to 150",
 
 #[test]
 fn minimizing_and_restoring_a_window() {
+    // WIN-8: the iconic of a stack, iconifyStack and unIconifyStack.
     let mut interp = Interpreter::new();
     let mut host = Capture::default();
     interp
@@ -1366,6 +1367,7 @@ fn minimizing_and_restoring_a_window() {
 
 #[test]
 fn close_stack_request_can_refuse_to_close() {
+    // WIN-9: a closeStackRequest handler that doesn't pass keeps the window open.
     let mut interp = Interpreter::new();
     let mut host = Capture::default();
     interp
@@ -1385,6 +1387,7 @@ set the script of stack "Doc" to "on closeStackRequest; put refused; end closeSt
 
 #[test]
 fn close_stack_request_passed_on_lets_the_window_close() {
+    // WIN-9: passing closeStackRequest lets the window close.
     let mut interp = Interpreter::new();
     let mut host = Capture::default();
     interp
@@ -1404,6 +1407,7 @@ set the script of stack "Doc" to "on closeStackRequest; put asked; pass closeSta
 
 #[test]
 fn without_a_close_request_handler_the_window_closes() {
+    // WIN-9: with no handler, the close goes ahead.
     let mut interp = Interpreter::new();
     let mut host = Capture::default();
     interp
@@ -1417,6 +1421,7 @@ fn without_a_close_request_handler_the_window_closes() {
 
 #[test]
 fn decorations_default_and_can_be_set() {
+    // WIN-7: the decorations of a stack.
     let script = r#"
 put the decorations of this stack
 set the decorations of this stack to "title,close"

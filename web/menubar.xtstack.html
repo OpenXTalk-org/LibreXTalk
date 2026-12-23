@@ -14,6 +14,8 @@
 
 on openStack
   set the defaultMenubar to the long id of group "Menus" of card 1 of me
+  -- New parts other than buttons start flat in the IDE (PRT-23).
+  xtFlatTemplates
   -- The font and size for scripts kept from last time (IDE-7).
   xtReadScriptText
   -- And their colors (IDE-8).

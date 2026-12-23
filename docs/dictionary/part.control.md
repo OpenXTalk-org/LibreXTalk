@@ -3,7 +3,7 @@ name: part
 type: control
 layer: core syntax, object model
 status: partial
-synonyms: end part, property, contains
+synonyms: end part, property, contains, messages
 rules: PRT-1 to PRT-6, PRT-14, VAR-5, PRT-16, PRT-22
 compat: new in libreXTalk (like LiveCode behaviors and widgets)
 platforms: all

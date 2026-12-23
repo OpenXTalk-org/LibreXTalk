@@ -800,6 +800,24 @@ put the margins of the templateImage
 }
 
 #[test]
+fn in_the_ide_only_a_button_starts_with_threed_on() {
+    // PRT-23: the IDE's templates make new fields, graphics, images, and
+    // groups flat; the engine's own default stays OXT's (PRT-18).
+    let src = r#"
+create field "before"
+xtFlatTemplates
+create button "b"
+create field "f"
+create image "i"
+create graphic "g"
+create group "p"
+put the threeD of field "before"
+put the threeD of button "b" && the threeD of field "f" && the threeD of image "i" && the threeD of graphic "g" && the threeD of group "p"
+"#;
+    assert_eq!(run(src), vec!["true", "true false false false false"]);
+}
+
+#[test]
 fn each_kind_starts_with_oxt_s_look_and_style_and_flags_stay_in_step() {
     // PRT-18, as OXT-Beyond gives them (observed 2026-12-17).
     let src = r#"
