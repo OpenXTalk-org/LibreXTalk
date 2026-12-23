@@ -1048,3 +1048,102 @@ fn brush_spacing_and_opacity_are_paint_settings() {
     run_err("set the brushSpacing to 201");
     run_err("set the brushOpacity to 101");
 }
+
+/// The paint selection's box and outline as the page gets them (PNT-28).
+fn selection_of(interp: &Interpreter) -> (String, String) {
+    let view = crate::json::to_json(&interp.view().unwrap(), crate::json::Layout::Minified, None);
+    let field = |name: &str| {
+        let key = format!("\"{name}\":\"");
+        view.find(&key)
+            .map(|i| {
+                let rest = &view[i + key.len()..];
+                rest[..rest.find('"').unwrap_or(0)].to_string()
+            })
+            .unwrap_or_default()
+    };
+    (field("paintSelection"), field("paintSelectionPath"))
+}
+
+const L_SHAPE: &str = "create image \"Pic\"
+set the rect of image \"Pic\" to 0,0,40,40
+set the filled to true
+choose rectangle tool
+drag from 10,10 to 20,30
+drag from 10,20 to 30,30
+choose lasso tool
+";
+
+/// A loop the person draws with the lasso, from its corners.
+fn lasso(interp: &mut Interpreter, host: &mut Capture, corners: &[(f64, f64)]) -> bool {
+    let card = this_card(interp, host);
+    interp.paint_stroke(&card, corners, None, host).unwrap()
+}
+
+const LOOP: [(f64, f64); 4] = [(2.0, 2.0), (38.0, 2.0), (38.0, 38.0), (2.0, 38.0)];
+
+#[test]
+fn the_lasso_snaps_inward_round_what_is_painted() {
+    // PNT-28: a loop drawn far round an L of paint (the rectangle tool
+    // paints its end pixels, so it is 21 pixels across) chooses only the L, as
+    // HyperCard's lasso hugs what it goes round; the outline is the L's.
+    let (mut interp, mut host) = painter();
+    interp
+        .run_source(L_SHAPE, &mut host)
+        .expect("script should run");
+    assert!(lasso(&mut interp, &mut host, &LOOP));
+    let (rect, path) = selection_of(&interp);
+    assert_eq!(rect, "10,10,31,31");
+    assert_eq!(path, "M0 0L11 0L11 10L21 10L21 21L0 21Z");
+    // Dragged from inside the L, the box moves and the outline with it.
+    interp
+        .run_source("drag from 12,25 to 17,25", &mut host)
+        .expect("script should run");
+    let (rect, moved) = selection_of(&interp);
+    assert_eq!(rect, "15,10,36,31");
+    assert_eq!(moved, path);
+}
+
+#[test]
+fn the_lasso_with_the_option_key_keeps_the_shape_drawn() {
+    // PNT-28: with Option, the whole loop is chosen, blank space too, as
+    // in HyperCard.
+    let (mut interp, mut host) = painter();
+    interp
+        .run_source(L_SHAPE, &mut host)
+        .expect("script should run");
+    let option = crate::interp::Modifiers {
+        option: true,
+        ..Default::default()
+    };
+    interp.set_keys(option, Vec::new());
+    assert!(lasso(&mut interp, &mut host, &LOOP));
+    let (rect, path) = selection_of(&interp);
+    assert_eq!(rect, "2,2,38,38");
+    assert_eq!(path, "M0 0L36 0L36 36L0 36Z");
+}
+
+#[test]
+fn a_lasso_round_only_blank_space_chooses_nothing() {
+    // PNT-28: nothing inside to hug.
+    let (mut interp, mut host) = painter();
+    interp
+        .run_source(L_SHAPE, &mut host)
+        .expect("script should run");
+    let blank = [(32.0, 2.0), (38.0, 2.0), (38.0, 8.0), (32.0, 8.0)];
+    assert!(!lasso(&mut interp, &mut host, &blank));
+    assert_eq!(selection_of(&interp), (String::new(), String::new()));
+}
+
+#[test]
+fn the_select_tool_still_chooses_a_box() {
+    // PNT-21 and PNT-28: the box has no outline of its own.
+    let (mut interp, mut host) = painter();
+    let src = format!("{L_SHAPE}choose select tool\ndrag from 2,2 to 38,38\n");
+    interp
+        .run_source(&src, &mut host)
+        .expect("script should run");
+    assert_eq!(
+        selection_of(&interp),
+        ("2,2,38,38".to_string(), String::new())
+    );
+}

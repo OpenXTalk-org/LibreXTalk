@@ -38,6 +38,7 @@ Add or update a row whenever a word is checked against a dialect, added, or foun
 | `brushHardness` | libreXTalk (2026-12-22) | How hard the edge of a round brush or the round eraser is, 0 (all fade) to 100 (the hard edge) | built | PNT-25 |
 | `brushSpacing` | libreXTalk (2026-12-23) | The distance between a brush's dabs along a stroke, as a percent of its width, 1 to 200 | built | PNT-26 |
 | `brushOpacity` | libreXTalk (2026-12-23) | How opaque a whole stroke is, 0 to 100; a stroke never darkens where it overlaps itself | built | PNT-27 |
+| `lasso` (`choose lasso tool`) | HC 1.0 (Vaughan 1988; Goodman 1990) | Chooses pixels inside a loop the mouse draws, then snaps inward to the paint, keeping blank space closed in by paint; Option keeps the whole loop. MetaCard didn't support it (MetaCard Concepts and Techniques: "not supported (yet)"); OXT accepts the name (`the tool` gives `lasso tool`, and the pointer becomes the lasso cursor), but dragging with it does nothing, and its Tools palette has no icon for it (OXT-Beyond 9.7.1-BeyondEngine, observed 2026-12-23); libreXTalk follows HyperCard | built: the selection keeps its shape after the mouse is let go, outlined by marching ants (2026-12-23) | PNT-22, PNT-28 |
 | `clickH`, `clickV`, `clickLoc` | HC 1.0; HC 2.2, HC 2.4 | Where the last click was | built | EVT-2 |
 | `clickChunk`, `clickLine`, `clickText` | HC 2.x; LC, OXT | Where in a field's text the last click was | built | EVT-5 |
 | `clickField` | LC, OXT; not in HC 2.2 to 2.4 | The field last clicked | built | EVT-5 |
@@ -245,8 +246,8 @@ Found by trying each word in `xt`; each is to be checked against the HyperCard r
 | `prepare image [file]` | LC 6.0, OXT | Decodes a picture early | built (checks only; the page decodes) | IMG-7 |
 | `resolve image [id] ... relative to` | LC 6.5, OXT | The image an icon id means | built | IMG-8 |
 | `crop <image> to <rect>` | MC 2.0, LC, OXT | Cuts an image, or adds clear pixels around it | built | IMG-9 |
-| `flip [<image>] horizontal\|vertical` | MC 1.1, LC, OXT | Turns an image over | built (not the Select tool's selection) | IMG-10 |
-| `rotate [<image>] by <degrees>` | MC 1.1, LC, OXT | Turns an image | built (not the Select tool's selection) | IMG-11 |
+| `flip [<image>] horizontal\|vertical` | MC 1.1, LC, OXT | Turns an image over | built; with no image named, turns what the select tool or the lasso chose | IMG-10, PNT-21 |
+| `rotate [<image>] by <degrees>` | MC 1.1, LC, OXT | Turns an image | built; with no image named, turns what the select tool or the lasso chose | IMG-11, PNT-21 |
 | `export snapshot ... to <variable>` | LC, OXT | A picture of an object, as PNG data | built (SNP-1); not of the screen | |
 | `import snapshot from <object>` | LC, OXT | A picture of an object in a new image | built (SNP-2); not of the screen | |
 | `iconFamilies`, `iconNames`, `iconNamesForFamily`, `getCurrentIconFamily`, `setCurrentIconFamily`, `addIconFamily`, `iconSVGPathFromName`, `iconCodepointFromName` | LC, OXT (their SVG icon library; observed in OXT-Beyond 2026-12-17) | SVG icon families | built | SVI-1, SVI-2, SVI-4 |

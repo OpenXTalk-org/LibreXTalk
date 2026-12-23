@@ -238,6 +238,14 @@ button:disabled { opacity: .5; cursor: default; }
   border: 1px solid #2f6fde; background: rgb(47 111 222 / .12); }
 @keyframes xt-ants { to { background-position: 8px 0, -8px 100%, 0 -8px, 100% 8px; } }
 @media (prefers-reduced-motion: no-preference) { .xt-selected { animation: xt-ants .6s linear infinite; } }
+/* The lasso's selection (PNT-28): ants along its own shape, not its box. */
+.xt-selected.xt-lasso-selection { background: none; animation: none; }
+.xt-lasso-selection svg { position: absolute; inset: 0; overflow: visible; shape-rendering: crispEdges; }
+.xt-lasso-selection path { fill: none; stroke-width: 1px; vector-effect: non-scaling-stroke; transform: translate(.5px, .5px); }
+.xt-lasso-under { stroke: #fff; }
+.xt-lasso-ants { stroke: #000; stroke-dasharray: 4 4; }
+@keyframes xt-lasso-ants { to { stroke-dashoffset: -8; } }
+@media (prefers-reduced-motion: no-preference) { .xt-lasso-ants { animation: xt-lasso-ants .6s linear infinite; } }
 .xt-part { position: absolute; box-sizing: border-box; margin: 0; font: 13px system-ui, -apple-system, "Segoe UI", sans-serif; }
 .xt-button:not(label) { border: 1px solid #b8b8be; border-radius: 6px; background: #f6f6f8; color: #1d1d1f; padding: 0 6px; }
 .xt-button.xt-hilite { background: var(--accent); color: var(--accent-text); }

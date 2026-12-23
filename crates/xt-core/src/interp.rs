@@ -10703,6 +10703,10 @@ impl Interpreter {
                 if let Some(rect) = self.selection_rect(stack) {
                     window.set("paintSelection", Value::from(rect));
                 }
+                // The lasso's shape, for marching ants round it (PNT-28).
+                if let Some(path) = self.selection_outline(stack) {
+                    window.set("paintSelectionPath", Value::from(path));
+                }
             }
             // The kind an object tool draws (TL-3).
             if self.is_creating(stack) {
