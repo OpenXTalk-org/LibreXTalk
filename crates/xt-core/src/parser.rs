@@ -3530,6 +3530,39 @@ impl Parser {
                         "There is no {window} to {word}; this line does nothing"
                     )));
                 }
+                // MHC-15: `show card picture`, `hide background picture`,
+                // `show picture of card 3`, as in HyperCard: the layer's
+                // showPict.
+                let layer = ["card", "cd"]
+                    .iter()
+                    .map(|w| (w, ObjKind::Card))
+                    .chain(
+                        ["background", "bkgnd", "bg"]
+                            .iter()
+                            .map(|w| (w, ObjKind::Background)),
+                    )
+                    .find(|(w, _)| self.is_word(w) && self.is_word_at(1, "picture"))
+                    .map(|(_, kind)| kind);
+                let picture = if let Some(kind) = layer {
+                    self.pos += 2;
+                    Some(ObjSpec::This(kind, None))
+                } else if self.is_word("picture") && self.is_word_at(1, "of") {
+                    self.pos += 2;
+                    Some(self.parse_object_operand()?)
+                } else {
+                    None
+                };
+                if let Some(target) = picture {
+                    if self.is_word("with") {
+                        self.rest_of_line_words();
+                    }
+                    let shown = if word == "show" { "true" } else { "false" };
+                    return Ok(StmtKind::SetObjProp {
+                        prop: "showpict".to_string(),
+                        target,
+                        value: Expr::Literal(shown.to_string()),
+                    });
+                }
                 let target = self.parse_object_operand()?;
                 // `show button 1 at 100,200`: moved there and shown, as in
                 // HyperCard (OBJ-24).

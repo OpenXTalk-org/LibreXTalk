@@ -1572,6 +1572,28 @@ impl World {
     }
 
     /// Whether the object's stack uses HyperCard's addressing (OBJ-31).
+    /// MHC-15: whether this is a card's or background's picture from a
+    /// HyperCard stack, an image marked `hcPicture`. It isn't counted or
+    /// numbered among the parts, clicks go through it, and its card's or
+    /// background's `showPict` shows and hides it, as in HyperCard.
+    pub fn is_layer_picture(&self, id: ObjId) -> bool {
+        self.get(id).is_some_and(|o| {
+            o.kind == ObjKind::Image && o.props.get("hcpicture").is_some_and(|v| v.text() == "true")
+        })
+    }
+
+    /// The pictures of a card or background (MHC-15): its own images
+    /// marked `hcPicture`.
+    pub fn layer_pictures(&self, layer: ObjId) -> Vec<ObjId> {
+        self.get(layer).map_or_else(Vec::new, |o| {
+            o.children
+                .iter()
+                .copied()
+                .filter(|c| self.is_layer_picture(*c))
+                .collect()
+        })
+    }
+
     pub fn hc_addressing(&self, id: ObjId) -> bool {
         self.stack_of(id)
             .and_then(|s| self.get_prop(s, "hcaddressing").ok())
@@ -1942,6 +1964,10 @@ impl World {
     pub fn controls(&self, holder: ObjId, kind: ObjKind, layer: Option<ObjKind>) -> Vec<ObjId> {
         fn walk(w: &World, id: ObjId, kind: ObjKind, out: &mut Vec<ObjId>) {
             let Some(obj) = w.get(id) else { return };
+            // A HyperCard picture isn't one of the parts (MHC-15).
+            if w.is_layer_picture(id) {
+                return;
+            }
             if kind_matches(kind, obj.kind) {
                 out.push(id);
             }
@@ -4314,6 +4340,16 @@ impl World {
                 }
             };
             return self.set_prop(id, "enabled", if on { "false" } else { "true" });
+        }
+        // MHC-15: a card's or background's showPict shows and hides its
+        // picture, as `show card picture` does in HyperCard.
+        if key == "showpict" && matches!(kind, ObjKind::Card | ObjKind::Background) {
+            self.set_prop_plain(id, name, value)?;
+            let shown = self.get_prop(id, "showpict")?;
+            for picture in self.layer_pictures(id) {
+                self.set_prop_plain(picture, "visible", &shown)?;
+            }
+            return Ok(());
         }
         // PRT-18: a button's or field's style and its opaque, showBorder,
         // and shadow are one setting seen two ways, as in OpenXTalk.

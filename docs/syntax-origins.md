@@ -68,6 +68,7 @@ Add or update a row whenever a word is checked against a dialect, added, or foun
 | `the cardNames`, `the cardIDs` | MC, LC, OXT; not in HC 2.2 to 2.4 | A stack's cards (or a background's), one a line | built | OBJ-46 |
 | `mark` (of a card) | HC 2.x, OXT | `marked` | built, as a synonym | PRP-8 |
 | `the effective <property>` (any property; textFont, textSize, textStyle, textHeight, the colors, visible; chunks of fields) | MetaCard / LiveCode (the colors and text properties); OXT for every property | The value an object actually uses, inherited from its groups, card, background, and stack | built | EFF-1 to EFF-6, THM-1 |
+| `showPict`, `show card picture`, `hide background picture`, `show picture of` | HyperCard (named by the maintainer, 2026-12-05; first version to check in the books) | Shows or hides a card's or background's picture | built | MHC-15 |
 
 ## Controls (gaps found 2026-12-12)
 

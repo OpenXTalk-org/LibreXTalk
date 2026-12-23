@@ -4,7 +4,7 @@ type: command
 layer: object model
 status: built
 synonyms:
-rules: VFX-4, WIN-18
+rules: VFX-4, WIN-18, MHC-15
 compat: HyperCard, LiveCode
 platforms: all
 ---
@@ -17,7 +17,12 @@ Makes an object visible.
 
 ```syntax
 show <object> [with [visual [effect]] <effect>]
+show card picture
+show background picture
+show picture of <card or background>
 ```
+
+`show card picture` and `show background picture` set the [`showPict`](showPict.property.md) of this card or its background, as in HyperCard; `show picture of card 3` of another (MHC-15). A card or background imported from HyperCard keeps its picture as an image that this shows or hides.
 
 An effect after `with` is read and set aside for now: the object shows at once (VFX-4).
 
@@ -38,4 +43,4 @@ true
 
 ## Related
 
-[`hide`](hide.command.md), [`visible`](visible.property.md)
+[`hide`](hide.command.md), [`visible`](visible.property.md), [`showPict`](showPict.property.md)

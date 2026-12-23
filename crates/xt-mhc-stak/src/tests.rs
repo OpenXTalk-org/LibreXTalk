@@ -683,6 +683,112 @@ put the short name of card field id 1 && the short name of field id 1 && the id 
     );
 }
 
+/// The test stack with pictures (MHC-14): a white background picture with
+/// a black bar, and a small black square on card 3000, hidden (its
+/// showPict false), each in a BMAP block put before the TAIL.
+fn stack_with_pictures() -> Vec<u8> {
+    use crate::woba::tests::block;
+    let mut b = stack_bytes(Spoil::default());
+    let mut at = 0;
+    let mut tail = 0;
+    while at + 16 <= b.len() {
+        let size = u32::from_be_bytes(b[at..at + 4].try_into().unwrap()) as usize;
+        let id = u32::from_be_bytes(b[at + 8..at + 12].try_into().unwrap());
+        match (&b[at + 4..at + 8], id) {
+            (b"BKGD", 2000) => b[at + 0x10..at + 0x14].copy_from_slice(&8000u32.to_be_bytes()),
+            (b"CARD", 3000) => {
+                b[at + 0x10..at + 0x14].copy_from_slice(&8001u32.to_be_bytes());
+                b[at + 0x14] |= 0x20; // flag 0x2000: the picture is hidden
+            }
+            (b"TAIL", _) => tail = at,
+            _ => {}
+        }
+        at += size;
+    }
+    let mut bmaps = Vec::new();
+    for (id, body) in [
+        (
+            8000u32,
+            block(512, 342, ([0, 0, 342, 512], &[]), ([10, 10, 20, 40], &[])),
+        ),
+        (
+            8001,
+            block(512, 342, ([0, 0, 0, 0], &[]), ([100, 100, 110, 110], &[])),
+        ),
+    ] {
+        let size = 16 + body.len() - 0x10;
+        bmaps.extend((size as u32).to_be_bytes());
+        bmaps.extend(b"BMAP");
+        bmaps.extend(id.to_be_bytes());
+        bmaps.extend([0; 4]);
+        bmaps.extend(&body[0x10..]);
+    }
+    b.splice(tail..tail, bmaps);
+    b
+}
+
+#[test]
+fn mhc_14_card_and_background_pictures_become_images() {
+    let tree = crate::read(&stack_with_pictures()).expect("reads");
+    assert!(
+        !tree.notes.iter().any(|n| n.contains("picture")),
+        "{:?}",
+        tree.notes
+    );
+    let background = tree
+        .children
+        .iter()
+        .find(|c| c.kind == "background")
+        .unwrap();
+    let picture = &background.children[0];
+    assert_eq!(picture.kind, "image", "at the bottom of its background");
+    assert_eq!(prop(picture, "hcpicture"), Some("true"));
+    assert_eq!(prop(picture, "rect"), Some("0,0,512,342"));
+    let png = picture.props.iter().find(|(k, _)| k == "text").unwrap();
+    assert!(png.1.bytes().starts_with(b"\x89PNG"));
+    let card = named(&tree, "Atelier");
+    assert_eq!(prop(card, "showpict"), Some("false"));
+    assert_eq!(card.children[0].kind, "image", "under the card's parts");
+    assert_eq!(prop(&card.children[0], "visible"), Some("false"));
+
+    // MHC-15: in the engine they aren't parts, and showPict shows them.
+    let mut host = OneFile {
+        tree,
+        out: Vec::new(),
+    };
+    let script = r#"
+lock messages
+open stack "x"
+go card "Atelier"
+put the number of images && the number of card parts && the number of bg fields
+show card picture
+put the visible of image id 3007 && the showPict of this card
+"#;
+    Interpreter::new()
+        .run_source(script, &mut host)
+        .expect("runs");
+    assert_eq!(host.out, ["0 3 2", "true true"]);
+}
+
+#[test]
+fn mhc_14_a_damaged_picture_is_noted() {
+    let mut b = stack_with_pictures();
+    // Break the card picture's sizes: its data now ends past its block.
+    let at = b
+        .windows(8)
+        .position(|w| w[..4] == *b"BMAP" && w[4..] == 8001u32.to_be_bytes());
+    let at = at.unwrap() - 4;
+    b[at + 0x3C..at + 0x40].copy_from_slice(&1000u32.to_be_bytes());
+    let tree = crate::read(&b).expect("reads");
+    assert!(
+        tree.notes
+            .iter()
+            .any(|n| n.starts_with("The picture of card or background id 3000 wasn't kept")),
+        "{:?}",
+        tree.notes
+    );
+}
+
 /// Real stacks, when `XT_MHC_STACKS` names a folder of them: each must
 /// open with nothing refused. They stay outside the repository, since
 /// most are Apple's or other people's.

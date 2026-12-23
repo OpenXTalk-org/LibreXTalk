@@ -19,6 +19,7 @@
 mod build;
 mod format;
 mod macroman;
+mod woba;
 
 pub use format::is_stak;
 /// MacRoman bytes as text, for names read from Mac files (MAF-8).

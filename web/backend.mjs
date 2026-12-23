@@ -365,6 +365,9 @@ function describePart(part, originLeft, originTop) {
       // Its own way of being drawn at another size (IMG-16); until a script
       // says, the browser's, which is smooth.
       if (props.resizequality === "normal") d.style.imageRendering = "pixelated";
+      // A HyperCard card or background picture: clicks go through it to
+      // the card, as the engine finds them (MHC-15).
+      if (isTrue(props.hcpicture)) d.style.pointerEvents = "none";
       if (src && props.centerrect) d.center = String(props.centerrect).split(",").map(Number);
       // Its SVG is wanted as pixels of this size (DRW-4).
       if (isTrue(part.draw) && r.width > 0 && r.height > 0) d.draw = { src, width: r.width, height: r.height };

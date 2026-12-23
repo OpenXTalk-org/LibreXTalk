@@ -380,6 +380,7 @@ name = "xt-mhc-stak"
 version = "26.0.0-beta.2"
 dependencies = [
  "xt-core",
+ "xt-image",
  "xt-macfile",
 ]
 

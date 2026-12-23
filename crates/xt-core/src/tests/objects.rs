@@ -4333,3 +4333,44 @@ put the long name of this stack
         ]
     );
 }
+
+#[test]
+fn hypercard_pictures_are_not_parts() {
+    // MHC-15: a HyperCard card's picture is an image marked hcPicture. It
+    // isn't counted or numbered among the parts, a click goes through it
+    // to the card, and the card's showPict, or `show card picture`, shows
+    // and hides it.
+    let out = run(r#"
+create stack "S"
+go stack "S"
+set the script of this card to "on mouseUp" & return & "put the name of the target" & return & "end mouseUp"
+create image "Picture"
+set the rect of image "Picture" to 0,0,200,200
+set the hcPicture of image "Picture" to true
+create button "B"
+set the rect of button "B" to 300,10,350,30
+put the number of images && the number of parts && the layer of button "B" && the number of button "B"
+click at 50,50
+put the showPict of this card && the visible of image "Picture"
+hide card picture
+put the showPict of this card && the visible of image "Picture"
+show picture of this card
+put the visible of image "Picture"
+set the showPict of this card to false
+put the visible of image "Picture"
+show cd picture
+put the visible of image "Picture"
+"#);
+    assert_eq!(
+        out,
+        [
+            "0 1 1 1",
+            "card id 2",
+            "true true",
+            "false false",
+            "true",
+            "false",
+            "true",
+        ]
+    );
+}
