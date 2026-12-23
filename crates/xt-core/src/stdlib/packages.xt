@@ -1,12 +1,16 @@
 -- Extension packages (docs/design/packages.md): loading and unloading
 -- while the engine runs (PKG-6, PKG-7). Three forms are read:
 --   * a script-only library, a file starting `script "name"` (PKG-5);
---   * a package folder with our package.md manifest (PKG-3, PKG-4; the
---     zipped .xtpkg comes when a zip reader does);
+--   * a package folder with our package.md manifest (PKG-3, PKG-4), or
+--     the same zipped as an .xtpkg (PKG-18);
 --   * an installed OpenXTalk or LiveCode extension folder, with its
 --     manifest.xml and api.lcdoc (PKG-17): its record, docs, and
 --     properties are read, a script library in it runs, and its compiled
---     Builder module is never run.
+--     Builder module is never run; or the same zipped, as OpenXTalk
+--     installs one: an .lce (PKG-18).
+-- A zipped package is read in memory, never unpacked to disk, through the
+-- compression module's helpers xtZipEntries and xtZipEntry (ZIP-4); a
+-- program without that module says so.
 -- OpenXTalk's words and result strings are synonyms (PKG-16).
 --
 -- A loaded package is an invisible library stack, in use (`start using`,
@@ -19,7 +23,7 @@
 -- `load package|extension from file|data <x> [with resource path <p>]`.
 -- pFrom is "file" or "data"; pWhat a path, or a library's text.
 command xtLoadPackage pFrom, pWhat, pResourcePath
-  local tInfo, tScript, tName, tId, tFolder, tNeed, tStack, tParts, tError, tProp
+  local tInfo, tScript, tName, tId, tFolder, tNeed, tStack, tParts, tError, tProp, tSrc
   if pFrom is "data" then
     put pWhat into tScript
     put "data" into tInfo["format"]
@@ -27,18 +31,30 @@ command xtLoadPackage pFrom, pWhat, pResourcePath
     -- PKG-16: a compiled Builder module can't be run here.
     if pWhat ends with ".lcm" then return "module format not supported"
     if pWhat ends with ".xtpkg" or pWhat ends with ".lce" then
-      return "a zipped package can't be read yet: unpack it and load its folder"
-    end if
-    if there is a folder pWhat then
+      -- PKG-18: an archive, read in memory.
+      put xtZipSource(pWhat) into tSrc
+    else if there is a folder pWhat then
       put pWhat into tFolder
       if char -1 of tFolder is "/" then delete char -1 of tFolder
-      if there is a file (tFolder & "/package.md") then
-        put xtReadPackageFolder(tFolder) into tInfo
-      else if there is a file (tFolder & "/manifest.xml") then
-        put xtReadExtensionFolder(tFolder) into tInfo
-      else
-        return "no package.md or manifest.xml in" && tFolder
-      end if
+      put "folder" into tSrc["kind"]
+      put tFolder into tSrc["folder"]
+      put tFolder into tSrc["where"]
+    end if
+    if tSrc is not empty and tSrc is not an array then return tSrc
+    if tSrc is an array then
+      -- An archive's entry that can't be read (encrypted, damaged) is
+      -- the result, not an error that stops the caller (ZIP-5).
+      try
+        if xtSrcHas(tSrc, "package.md") then
+          put xtReadPackageFolder(tSrc) into tInfo
+        else if xtSrcHas(tSrc, "manifest.xml") then
+          put xtReadExtensionFolder(tSrc) into tInfo
+        else
+          return "no package.md or manifest.xml in" && tSrc["where"]
+        end if
+      catch tError
+        return "can't read" && tSrc["where"] & ":" && line 1 of tError
+      end try
       if tInfo is not an array then return tInfo
       put tInfo["script"] into tScript
       delete variable tInfo["script"]
@@ -169,11 +185,12 @@ private function xtPackageStack pId
   return empty
 end xtPackageStack
 
--- Our own package folder (PKG-3, PKG-4): package.md, its `key: value`
--- lines between `---` marks, then Markdown. An array, or an error.
-private function xtReadPackageFolder pFolder
+-- Our own package folder (PKG-3, PKG-4), or an .xtpkg (PKG-18):
+-- package.md, its `key: value` lines between `---` marks, then Markdown.
+-- pSrc is a source (xtSrcHas). An array, or an error.
+private function xtReadPackageFolder pSrc
   local tText, tInfo, tKey, tEntry, tNeed
-  put url ("file:" & pFolder & "/package.md") into tText
+  put xtSrcText(pSrc, "package.md") into tText
   repeat for each item tKey in "id,name,version,kind,author,license,entry"
     put xtPackageField(tText, tKey) into tInfo[tKey]
   end repeat
@@ -185,46 +202,44 @@ private function xtReadPackageFolder pFolder
   end repeat
   if char -1 of tInfo["requires"] is return then delete char -1 of tInfo["requires"]
   put xtPackageBody(tText) into tInfo["description"]
-  put "package folder" into tInfo["format"]
-  put pFolder into tInfo["folder"]
+  xtSrcPlace pSrc, tInfo, "package"
   if tInfo["id"] is empty then return "package.md gives no id"
   put item 1 of tInfo["entry"] into tEntry
   if tEntry is empty then return "package.md names no entry script"
-  if there is not a file (pFolder & "/" & tEntry) then return "no entry script" && tEntry
-  put url ("file:" & pFolder & "/" & tEntry) into tInfo["script"]
-  put pFolder & "/" & tEntry into tInfo["file"]
+  if not xtSrcHas(pSrc, tEntry) then return "no entry script" && tEntry
+  put xtSrcText(pSrc, tEntry) into tInfo["script"]
+  put xtSrcPath(pSrc, tEntry) into tInfo["file"]
   return tInfo
 end xtReadPackageFolder
 
--- An installed OpenXTalk or LiveCode extension folder (PKG-17): its
--- manifest.xml, its api.lcdoc, its icon and guide, and a script-only
--- library at its top, if it has one. Its compiled module is noted and
--- never run (PKG-16). An array, or an error.
-private function xtReadExtensionFolder pFolder
+-- An installed OpenXTalk or LiveCode extension folder (PKG-17), or its
+-- .lce (PKG-18): its manifest.xml, its api.lcdoc, its icon and guide, and
+-- a script-only library at its top, if it has one. Its compiled module is
+-- noted and never run (PKG-16). An array, or an error.
+private function xtReadExtensionFolder pSrc
   local tInfo, tFile, tText
-  put xtReadManifestXml(url ("file:" & pFolder & "/manifest.xml")) into tInfo
+  put xtReadManifestXml(xtSrcText(pSrc, "manifest.xml")) into tInfo
   if tInfo["id"] is empty then return "manifest.xml gives no name"
-  put "extension folder" into tInfo["format"]
-  put pFolder into tInfo["folder"]
-  if there is a file (pFolder & "/api.lcdoc") then
-    put xtReadLcdoc(url ("file:" & pFolder & "/api.lcdoc")) into tInfo["docs"]
+  xtSrcPlace pSrc, tInfo, "extension"
+  if xtSrcHas(pSrc, "api.lcdoc") then
+    put xtReadLcdoc(xtSrcText(pSrc, "api.lcdoc")) into tInfo["docs"]
   end if
-  if there is a file (pFolder & "/support/icon.png") then
-    put pFolder & "/support/icon.png" into tInfo["icon"]
+  if xtSrcHas(pSrc, "support/icon.png") then
+    put xtSrcPath(pSrc, "support/icon.png") into tInfo["icon"]
   end if
-  if there is a file (pFolder & "/docs/guide/guide.md") then
-    put pFolder & "/docs/guide/guide.md" into tInfo["guide"]
+  if xtSrcHas(pSrc, "docs/guide/guide.md") then
+    put xtSrcPath(pSrc, "docs/guide/guide.md") into tInfo["guide"]
   end if
-  repeat for each line tFile in files(pFolder)
+  repeat for each line tFile in xtSrcFiles(pSrc)
     if tFile ends with ".lcm" then
       put tFile into tInfo["module"]
       put "compiled LiveCode Builder code (" & tFile & ") isn't run" & return after tInfo["notes"]
     end if
     if tFile ends with ".livecodescript" and tInfo["script"] is empty then
-      put url ("file:" & pFolder & "/" & tFile) into tText
+      put xtSrcText(pSrc, tFile) into tText
       if xtScriptOnlyName(tText) is not empty then
         put tText into tInfo["script"]
-        put pFolder & "/" & tFile into tInfo["file"]
+        put xtSrcPath(pSrc, tFile) into tInfo["file"]
       end if
     end if
   end repeat
@@ -234,6 +249,90 @@ private function xtReadExtensionFolder pFolder
   if char -1 of tInfo["notes"] is return then delete char -1 of tInfo["notes"]
   return tInfo
 end xtReadExtensionFolder
+
+-- A package's files come from a source: a folder (pSrc["kind"] "folder",
+-- pSrc["folder"] its path) or an archive read in memory (PKG-18: "zip",
+-- with pSrc["zip"] its bytes, pSrc["names"] its files, a line each,
+-- pSrc["prefix"] the folder inside it the package is in, and
+-- pSrc["archive"] its path). pSrc["where"] names it in messages.
+-- An archive's files are found by their own names, a slash between
+-- folders, as APPNOTE gives them.
+
+-- The source for the archive at pPath, or an error. The package is at the
+-- archive's top, or in the one folder that holds all of it.
+private function xtZipSource pPath
+  local tSrc, tNames, tLine, tTop
+  if "xtZipEntries" is not among the lines of the functionNames then
+    return "zipped packages need the compression module, which this program leaves out"
+  end if
+  if there is not a file pPath then return "no such file or folder:" && pPath
+  put url ("binfile:" & pPath) into tSrc["zip"]
+  try
+    put xtZipEntries(tSrc["zip"]) into tNames
+  catch tError
+    return "can't read" && pPath & ":" && line 1 of tError
+  end try
+  put "zip" into tSrc["kind"]
+  put tNames into tSrc["names"]
+  put pPath into tSrc["archive"]
+  put pPath into tSrc["where"]
+  put empty into tSrc["prefix"]
+  if "package.md" is among the lines of tNames or "manifest.xml" is among the lines of tNames then
+    return tSrc
+  end if
+  set the itemDelimiter to slash
+  put item 1 of line 1 of tNames into tTop
+  repeat for each line tLine in tNames
+    if item 1 of tLine is not tTop or the number of items of tLine < 2 then return tSrc
+  end repeat
+  put tTop & slash into tSrc["prefix"]
+  return tSrc
+end xtZipSource
+
+-- Is the file pPath (relative to the package) there?
+private function xtSrcHas pSrc, pPath
+  if pSrc["kind"] is "zip" then return (pSrc["prefix"] & pPath) is among the lines of pSrc["names"]
+  return there is a file (pSrc["folder"] & "/" & pPath)
+end xtSrcHas
+
+-- A file's text, as a `file:` url gives it.
+private function xtSrcText pSrc, pPath
+  if pSrc["kind"] is "zip" then return xtZipEntry(pSrc["zip"], pSrc["prefix"] & pPath, "text")
+  return url ("file:" & pSrc["folder"] & "/" & pPath)
+end xtSrcText
+
+-- The files at the package's top, a line each.
+private function xtSrcFiles pSrc
+  local tLine, tOut, tRest
+  if pSrc["kind"] is not "zip" then return files(pSrc["folder"])
+  repeat for each line tLine in pSrc["names"]
+    if not (tLine begins with pSrc["prefix"]) then next repeat
+    put char (the number of chars of pSrc["prefix"] + 1) to -1 of tLine into tRest
+    if slash is not in tRest and tRest is not empty then put tRest & return after tOut
+  end repeat
+  if char -1 of tOut is return then delete char -1 of tOut
+  return tOut
+end xtSrcFiles
+
+-- Where a file is, for the record (icon, guide, file): a path in a
+-- folder; in an archive, the archive's path, a slash, and the file's name
+-- inside it, which `the effective filename` and its folder still make
+-- sense of.
+private function xtSrcPath pSrc, pPath
+  if pSrc["kind"] is "zip" then return pSrc["archive"] & "/" & pSrc["prefix"] & pPath
+  return pSrc["folder"] & "/" & pPath
+end xtSrcPath
+
+-- The record's format, folder, and archive (PKG-11, PKG-18).
+private command xtSrcPlace pSrc, @pInfo, pWhat
+  if pSrc["kind"] is "zip" then
+    put pWhat && "archive" into pInfo["format"]
+    put pSrc["archive"] into pInfo["archive"]
+  else
+    put pWhat && "folder" into pInfo["format"]
+    put pSrc["folder"] into pInfo["folder"]
+  end if
+end xtSrcPlace
 
 -- manifest.xml, as OpenXTalk and LiveCode write it (format read from the
 -- maintainer's own extension folders, 2026-12-23): <package> holding

@@ -218,7 +218,7 @@ Found by trying each word in `xt`; each is to be checked against the HyperCard r
 | `of of` | MC (its IDE), OXT (observed 2026-12-17) | Read as one `of` | built | CHK-19 |
 | `char x theBits` (no `of`) | OXT (observed 2026-12-23) | A chunk of the name after it | built | CHK-20 |
 | `ac`, `vc` | OXT (observed 2026-12-23) | Short for audioClip and videoClip | built (play, stop playing) | SND-7 |
-| `load extension`, `unload extension` | LiveCode 8 (OXT Dictionary, read 2026-12-22) | Load or unload an extension | built (script libraries, package folders, extension folders; not .lce, .lcm) | PKG-16, PKG-17 |
+| `load extension`, `unload extension` | LiveCode 8 (OXT Dictionary, read 2026-12-22) | Load or unload an extension | built (script libraries, package folders and .xtpkg, extension folders and .lce; never .lcm) | PKG-16, PKG-17, PKG-18 |
 | `load package`, `unload package`, `the loadedPackages`, `packageInfo` | libreXTalk | The package manager's own words | built | PKG-11 |
 | `the effective filename` | LiveCode (OXT Dictionary) | A stack's file, or its main stack's | built | PKG-5 |
 | a second bare `else` | MC (its IDE), OXT (observed 2026-12-17) | Skipped; its block joins the first `else` | built | CTL-22 |

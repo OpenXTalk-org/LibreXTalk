@@ -8,8 +8,14 @@
 //! The deflate itself comes from `miniz_oxide`; the gzip wrapper and the
 //! CRC-32 are written here. A program that leaves this crate out simply has
 //! no `compress` (reducibility, CLAUDE.md 5.2).
+//!
+//! `zip` reads zip archives in memory (ZIP-4 to ZIP-7), for zipped
+//! packages (PKG-18); the standard library reaches it through two helper
+//! functions, `xtZipEntries` and `xtZipEntry`.
 
 use xt_core::{Interpreter, Value, XtError};
+
+pub mod zip;
 
 /// Add `compress` and `decompress` to an engine's standard library.
 pub fn register(interp: &mut Interpreter) {
@@ -20,6 +26,36 @@ pub fn register(interp: &mut Interpreter) {
     interp.register_native("decompress", |args| {
         let data = one_arg("decompress", args)?;
         Ok(Value::from(decompress(&data)?))
+    });
+    // PKG-18: helpers for packages.xt, not words for scripts (their entry
+    // is `load extension`'s). xtZipEntries(data): the archive's files, one
+    // per line, folders left out. xtZipEntry(data, name [, "text"]): one
+    // file's bytes, or with "text" its text as a `file:` url reads it
+    // (UTF-8, return-linefeed as return).
+    interp.register_native("xtZipEntries", |args| {
+        let data = match args {
+            [one] => one.bytes().into_owned(),
+            _ => return Err(XtError::new("xtZipEntries expects 1 argument")),
+        };
+        let names: Vec<String> = zip::entries(&data)?
+            .into_iter()
+            .filter(|e| !e.is_folder())
+            .map(|e| e.name)
+            .collect();
+        Ok(Value::from(names.join("\n")))
+    });
+    interp.register_native("xtZipEntry", |args| {
+        let (data, name, text) = match args {
+            [d, n] => (d, n, false),
+            [d, n, how] => (d, n, how.text().eq_ignore_ascii_case("text")),
+            _ => return Err(XtError::new("xtZipEntry expects 2 or 3 arguments")),
+        };
+        let bytes = zip::read_named(&data.bytes(), name.text())?;
+        Ok(if text {
+            Value::from(String::from_utf8_lossy(&bytes).replace("\r\n", "\n"))
+        } else {
+            Value::from(bytes)
+        })
     });
 }
 
