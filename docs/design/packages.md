@@ -46,7 +46,7 @@ The **Extension Manager of our own** is the Package Manager palette (PKG-12): a 
 
 ## First packages
 
-1. `org.openxtalk.library.generalmusic`: the maintainer's music library (`docs/design/play-notation.md`), as the model `library` package, with `HyperSounds.sf2` under `resources/`.
+1. `org.openxtalk.library.generalmusic`: the maintainer's music library (`docs/design/play-notation.md`), as the model `library` package; `HyperSounds.sf2` is not included (maintainer, 2026-12-22): a user may load it later as a bank.
 2. The RustySynth module: a `module` package with a `wasm/` build and a `native/` build.
 3. IDE palettes (Align & Distribute, Text, Window Manager) could become `stack` packages later.
 
