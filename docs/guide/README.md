@@ -12,9 +12,9 @@ Every example in this guide is run by the test suite, and what it shows is check
 2. [Painting](02-painting.md): the paint tools, brushes and Brush Settings, the tonal brushes, patterns, and the lasso.
 3. [Text and chunks](03-text-and-chunks.md): characters, words, items, and lines; changing, finding, and sorting text; text from old Macs.
 4. [Stacks, cards, and backgrounds](04-stacks-and-cards.md): cards, going between them, backgrounds, openCard, custom properties, more than one stack.
+5. [Buttons, fields, and other controls](05-controls.md): where controls are, buttons and menus, fields and lists, scrollbars and graphics, hiding and deleting, sharing one script.
 
 To come, as those parts of libreXTalk settle:
-- Buttons, fields and other controls
 - Pictures
 - Files, the web and other programs
 - Where xTalk comes from: a short history

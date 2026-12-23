@@ -1,0 +1,152 @@
+# Buttons, fields, and other controls
+
+The things on a card are **controls**: buttons to click, fields that hold text, scrollbars, graphics, images, players, and more. In the IDE you draw them with the Tools palette; a script can make them too, with [`create`](../dictionary/create.command.md), and change any of their **properties** with `set`.
+
+## Where a control is
+
+Every control has a rectangle, [`the rect`](../dictionary/rect.property.md): its left, top, right, and bottom, in pixels from the card's top left corner. Its [`width`](../dictionary/width.property.md), [`height`](../dictionary/height.property.md), and [`loc`](../dictionary/loc.property.md) (its center) are worked out from it, and setting any of them moves or resizes the control.
+
+```xtalk
+create button "Go"
+set the rect of button "Go" to 20,20,120,50
+put the width of button "Go"
+put the loc of button "Go"
+```
+
+```output
+100
+70,35
+```
+
+## Buttons
+
+A button's name is how scripts find it; its [`label`](../dictionary/label.property.md) is what it shows, if that should be different. When it is clicked it gets a [`mouseUp`](../dictionary/mouseUp.message.md) message, which its script handles (see [Messages and time](01-messages-and-time.md)).
+
+```xtalk
+create button "Go"
+set the label of button "Go" to "Go on"
+put the label of button "Go"
+```
+
+```output
+Go on
+```
+
+Its [`style`](../dictionary/style.property.md) makes it a checkbox, a radio button, or a menu, among others. A checkbox's [`hilite`](../dictionary/hilite.property.md) says whether it is checked:
+
+```xtalk
+create button "Sound on"
+set the style of button "Sound on" to "checkbox"
+set the hilite of button "Sound on" to true
+put the hilite of button "Sound on"
+```
+
+```output
+true
+```
+
+A menu button's text is its items, one a line, and its [`menuMode`](../dictionary/menuMode.property.md) says how it pops up:
+
+```xtalk
+create button "Size"
+set the style of button "Size" to "menu"
+set the menuMode of button "Size" to "option"
+set the text of button "Size" to "Small" & return & "Large"
+put line 2 of the text of button "Size"
+```
+
+```output
+Large
+```
+
+## Fields
+
+A field holds text. You can `put` into it, read it, and use every chunk from [Text and chunks](03-text-and-chunks.md) on it:
+
+```xtalk
+create field "Notes"
+put "Hello" into field "Notes"
+put " there" after field "Notes"
+put word 2 of field "Notes"
+```
+
+```output
+there
+```
+
+Text in a field can be styled, a chunk at a time, with [`textStyle`](../dictionary/textStyle.property.md), `textFont`, `textSize`, and `textColor`:
+
+```xtalk
+create field "Notes"
+put "Hello there" into field "Notes"
+set the textStyle of word 1 of field "Notes" to "bold"
+put the textStyle of word 1 of field "Notes"
+```
+
+```output
+bold
+```
+
+A field the user shouldn't type into has its [`lockText`](../dictionary/lockText.property.md) set to true. With [`listBehavior`](../dictionary/listBehavior.property.md) too, it becomes a list: clicking a line chooses it, and `the hilitedLine` says which line is chosen.
+
+```xtalk
+create field "Colors"
+set the listBehavior of field "Colors" to true
+put "red" & return & "green" into field "Colors"
+set the hilitedLine of field "Colors" to 2
+put the hilitedLine of field "Colors"
+```
+
+```output
+2
+```
+
+## Scrollbars and graphics
+
+A scrollbar's [`thumbPosition`](../dictionary/thumbPosition.property.md) is its value, between its `startValue` and [`endValue`](../dictionary/endValue.property.md); dragging it sends `scrollbarDrag`.
+
+```xtalk
+create scrollbar "Level"
+set the endValue of scrollbar "Level" to 10
+set the thumbPosition of scrollbar "Level" to 4
+put the thumbPosition of scrollbar "Level"
+```
+
+```output
+4
+```
+
+A graphic is a shape: a rectangle, an oval, a line, a polygon, or a curve. Its colors are its `foreColor` (the line) and [`backColor`](../dictionary/backColor.property.md) (the fill).
+
+```xtalk
+create graphic "Box"
+set the style of graphic "Box" to "rectangle"
+set the backColor of graphic "Box" to "red"
+put the backColor of graphic "Box"
+```
+
+```output
+red
+```
+
+## Showing, hiding, and deleting
+
+[`hide`](../dictionary/hide.command.md) and [`show`](../dictionary/show.command.md) set a control's [`visible`](../dictionary/visible.property.md); [`delete`](../dictionary/delete.command.md) takes it away for good.
+
+```xtalk
+create button "Secret"
+hide button "Secret"
+put the visible of button "Secret"
+create button "Gone"
+delete button "Gone"
+put the number of buttons
+```
+
+```output
+false
+1
+```
+
+## Sharing one script
+
+When many controls should act alike, such as every square of a game board, give them one script with [`the behavior`](../dictionary/behavior.property.md): a button holds the script, and each control sets its behavior to that button's long id. In the behavior's handlers, `me` is the control that was clicked.
