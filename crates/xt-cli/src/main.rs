@@ -9,6 +9,7 @@ mod screens;
 mod sockets;
 mod sound;
 mod system_colors;
+mod unstuff;
 
 use std::collections::HashMap;
 use std::fs;
@@ -231,6 +232,14 @@ impl StdoutHost {
     fn open_stack_now(&mut self, path: &str) -> Result<PartNode, XtError> {
         let bytes =
             fs::read(path).map_err(|e| XtError::new(format!("Couldn't open \"{path}\": {e}")))?;
+        // MAF-18: a StuffIt archive only the user's own extractor opens
+        // whole goes to it; without one, the file opens as far as the
+        // engine reads it, with notes on the rest.
+        if xt_stackfile::needs_outside_tool(&bytes) {
+            if let Some(opened) = unstuff::open(path) {
+                return opened;
+            }
+        }
         xt_stackfile::decode(&bytes).map_err(|e| {
             let place = e
                 .line
