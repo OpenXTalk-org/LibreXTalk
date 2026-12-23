@@ -326,6 +326,7 @@ allow = [
     # Our own crates, at any version: they change with every release (VER-1).
     # xt-stackfile, xt-macfile, and xt-mhc-stak came with MAF-18 (unar).
     "xt-core",
+    "xt-image",
     "xt-macfile",
     "xt-mhc-stak",
     "xt-stackfile",
