@@ -1268,3 +1268,292 @@ put the rowDelimiter
 "##;
     assert_eq!(run(script), vec![";|/,\t/;|/;|", "#"]);
 }
+
+// The word family, as observed in OXT-Beyond 2026-12-23 (CHK-21 to CHK-26).
+// The text is the one the maintainer's check used.
+const WORDS_TEXT: &str = r#"put "one two  three" & cr & "four" & tab & "five" & cr & quote & "six seven" & quote & " eight" into t
+"#;
+
+#[test]
+fn a_quoted_string_is_one_word() {
+    // CHK-21: the quotes stay; a quote must start the word, and the closing
+    // quote ends it; with no closing quote the word runs to the end.
+    let out = run(&format!(
+        "{WORDS_TEXT}put the number of words in t && word 1 of line 3 of t
+put the number of words in (\"a\" & quote & \"b c\" & quote & \"d e\") && word 2 of (\"a\" & quote & \"b c\" & quote & \"d e\")
+put word 2 of (\"x \" & quote & \"open quote here\")
+put the number of words in (quote & \"a b\" & quote & \"c d\")
+put \"one \" & quote & \"two three\" & quote & \" four\" into v
+put \"X\" into word 2 of v
+put v
+put \"one \" & quote & \"two three\" & quote & \" four\" into v
+delete word 2 of v
+put v
+put (quote & \"a b\" & quote) is among the words of (\"x \" & quote & \"a b\" & quote)"
+    ));
+    assert_eq!(
+        out,
+        [
+            "7 \"six seven\"",
+            "3 c\"d",
+            "\"open quote here",
+            "3",
+            "one X four",
+            "one four",
+            "true",
+        ]
+    );
+}
+
+#[test]
+fn true_words_follow_the_unicode_word_rules() {
+    // CHK-22 (UAX #29): punctuation is left out; an apostrophe, period or
+    // colon between letters, and a comma or period between digits, stay in
+    // the word; hyphens and slashes split words.
+    let out = run(r#"on tw s
+repeat with i = 1 to the number of trueWords in s
+put "<" & trueWord i of s & ">" after r
+end repeat
+put the number of trueWords in s && r
+end tw
+tw "it's a dog-eat-dog world, ok?"
+tw "3.14 and 1,000 and 2nd"
+tw "e-mail U.S.A. hello_world"
+tw "café naïve"
+tw "x2y ok:no a/b"
+tw "(hi) [there] {you}"
+tw "a.b a'b 'quoted'"
+tw "... ,,, !"
+put trueWord 1 of (quote & "six seven" & quote && "eight")
+put trueWord 2 to 3 of "it's a dog-eat-dog world"
+put "it's a dog-eat-dog world, ok?" into v
+put "X" into trueWord 3 of v
+put v
+put "it's a dog-eat-dog world, ok?" into v
+delete trueWord 3 of v
+put v
+put "a b" into v
+put "X" into trueWord 4 of v
+put v"#);
+    assert_eq!(
+        out,
+        [
+            "7 <it's><a><dog><eat><dog><world><ok>",
+            "5 <3.14><and><1,000><and><2nd>",
+            "4 <e><mail><U.S.A><hello_world>",
+            "2 <café><naïve>",
+            "4 <x2y><ok:no><a><b>",
+            "3 <hi><there><you>",
+            "3 <a.b><a'b><quoted>",
+            "0 ",
+            "six",
+            "a dog",
+            "it's a X-eat-dog world, ok?",
+            "it's a -eat-dog world, ok?",
+            "a bX",
+        ]
+    );
+}
+
+#[test]
+fn segments_are_split_as_words_are() {
+    // CHK-23.
+    let out = run(&format!(
+        "{WORDS_TEXT}put the number of segments in t && segment 1 of line 3 of t
+put segment 2 of (\"p\" & tab & \"q,r  s\")
+put \"one \" & quote & \"two three\" & quote & \" four\" into v
+put \"X\" into segment 2 of v
+put v
+put \"a b\" into v
+put \"X\" into segment 4 of v
+put v"
+    ));
+    assert_eq!(out, ["7 \"six seven\"", "q,r", "one X four", "a bX"]);
+}
+
+#[test]
+fn sentences_follow_the_unicode_sentence_rules() {
+    // CHK-24 (UAX #29): a sentence keeps the spaces after it, and a line
+    // break ends one; a period before a lowercase word or a digit doesn't.
+    let out = run(r#"on ss s
+repeat with i = 1 to the number of sentences in s
+put "<" & sentence i of s & ">" after r
+end repeat
+replace return with "\n" in r
+put the number of sentences in s && r
+end ss
+ss "Hello there. How are you? Fine!"
+ss "Mr. Smith went. He sat."
+ss "Really?! Yes."
+ss "no punctuation here"
+ss "a.b c. D e"
+ss "Wait... what? ok"
+ss "He said 'Go.' Then left."
+ss "(Yes.) No."
+ss "3.14 is pi. Next"
+ss "Hello there. How are you? Fine!" & return & return & "Next para."
+ss "Line one" & return & "line two." & return & "three"
+put "One. Two. Three." into v
+put "X" into sentence 2 of v
+put v
+put "One. Two. Three." into v
+delete sentence 2 of v
+put v
+put "One. Two. Three." into v
+put "X" before sentence 2 of v
+put v
+put "One. Two. Three." into v
+put "X" after sentence 2 of v
+put v
+put "One. Two." into v
+put "X" into sentence 4 of v
+put v
+put sentence 2 to 3 of "One. Two. Three." & "|" & the last sentence of "One. Two. Three."
+put the number of trueWords in sentence 2 of "One two. Three four five.""#);
+    assert_eq!(
+        out,
+        [
+            "3 <Hello there. ><How are you? ><Fine!>",
+            "3 <Mr. ><Smith went. ><He sat.>",
+            "2 <Really?! ><Yes.>",
+            "1 <no punctuation here>",
+            "2 <a.b c. ><D e>",
+            "2 <Wait... what? ><ok>",
+            "2 <He said 'Go.' ><Then left.>",
+            "2 <(Yes.) ><No.>",
+            "2 <3.14 is pi. ><Next>",
+            "5 <Hello there. ><How are you? ><Fine!\\n><\\n><Next para.>",
+            "3 <Line one\\n><line two.\\n><three>",
+            "One. XThree.",
+            "One. Three.",
+            "One. XTwo. Three.",
+            "One. Two. XThree.",
+            "One. Two.X",
+            "Two. Three.|Three.",
+            "3",
+        ]
+    );
+}
+
+#[test]
+fn paragraphs_are_split_by_returns() {
+    // CHK-25: whatever the lineDelimiter is; an empty paragraph counts, and
+    // a return at the very end ends the last one (CHK-18); past the end the
+    // text goes at the end, with no returns added.
+    let out = run(
+        r#"put the number of paragraphs in ("a" & return & "b" & return)
+put the number of paragraphs in ("a" & return & return & return & "b")
+set the lineDelimiter to ";"
+put the number of paragraphs in ("a;b" & return & "c") && the number of lines in ("a;b" & return & "c")
+set the lineDelimiter to return
+put the number of paragraphs in ("a" & numToCodepoint(0x2029) & "b")
+put "aa" & return & "bb" & return & "cc" into v
+put "X" into paragraph 2 of v
+replace return with "|" in v
+put v
+put "aa" & return & "bb" & return & "cc" into v
+delete paragraph 2 of v
+replace return with "|" in v
+put v
+put "aa" & return & "bb" into v
+put "X" into paragraph 4 of v
+replace return with "|" in v
+put v
+put paragraph 1 to 2 of ("a" & return & "b" & return & "c") into v
+replace return with "|" in v
+put v
+put word 2 of paragraph 2 of ("a b" & return & "c d")
+create field "F"
+put "One. Two." & return & "Three" into field "F"
+put the number of paragraphs in field "F" && the number of sentences in field "F" && sentence 2 of field "F"
+put "X" into paragraph 2 of field "F"
+put paragraph 2 of field "F""#,
+    );
+    assert_eq!(
+        out,
+        [
+            "2",
+            "4",
+            "2 2",
+            "1",
+            "aa|X|cc",
+            "aa|cc",
+            "aa|bbX",
+            "a|b",
+            "d",
+            "2 3 Two.\n",
+            "X",
+        ]
+    );
+}
+
+#[test]
+fn offsets_for_the_newer_chunks() {
+    // CHK-26: they count as wordOffset does, follow the wholeMatches and
+    // the caseSensitive, and take the number of chunks to skip.
+    let out = run(
+        r#"put "it's a dog-eat-dog world. Dog two. A dog." & return & "Para dog." into t
+put trueWordOffset("dog", t) && trueWordOffset("dog", t, 3) && sentenceOffset("dog", t) && sentenceOffset("dog", t, 1) && paragraphOffset("dog", t) && paragraphOffset("dog", t, 1) && segmentOffset("dog", t) && segmentOffset("dog", t, 3) && tokenOffset("dog", t) && tokenOffset("dog", t, 3) && trueWordOffset("cat", t)
+set the wholeMatches to true
+put trueWordOffset("dog", t) && trueWordOffset("do", t) && segmentOffset("dog", t) && segmentOffset("dog-eat-dog", t) && sentenceOffset("dog", t) && sentenceOffset("Dog two. ", t) && paragraphOffset("Para dog.", t) && tokenOffset("dog", t)
+set the wholeMatches to false
+set the caseSensitive to true
+put trueWordOffset("Dog", t) && paragraphOffset("para", t)"#,
+    );
+    assert_eq!(out, ["3 2 1 1 1 1 3 2 3 4 0", "3 0 5 3 0 2 2 3", "7 0"]);
+}
+
+#[test]
+fn deleting_a_token_leaves_the_spaces_around_it() {
+    // CHK-17, observed in OXT-Beyond 2026-12-23.
+    let out = run(r#"put "put X+1 into y" into v
+delete token 1 of v
+put "[" & v & "]""#);
+    assert_eq!(out, ["[ X+1 into y]"]);
+}
+
+#[test]
+fn the_other_chunk_counts_stay_as_oxt_has_them() {
+    // CHK-18, CHK-17, CHK-14, BIN-4: kept as they were.
+    let out = run(&format!(
+        "{WORDS_TEXT}put the number of lines in (t & cr) && the number of items in (\"a,b,,c\" & comma) && the number of tokens in t
+put the number of chars in t && the number of codepoints in t && the number of bytes in t
+put the number of words in empty && the number of trueWords in empty && the number of segments in empty && the number of sentences in empty && the number of paragraphs in empty"
+    ));
+    assert_eq!(out, ["3 4 7", "42 42 42", "0 0 0 0 0"]);
+}
+
+#[test]
+fn deleting_the_last_piece_takes_the_delimiter_that_ends_it() {
+    // CHK-27: the delimiter at the very end ends the last piece (CHK-18),
+    // so the two are deleted together.
+    let out = run(r#"function sh s
+replace return with "|" in s
+return "[" & s & "]"
+end sh
+put return into x
+delete line 1 of x
+put sh(x)
+put "a" & return into x
+delete line 1 of x
+put sh(x)
+put "a" & return & "b" into x
+delete line 1 of x
+put sh(x)
+put "a" & return & "b" into x
+delete line 2 of x
+put sh(x)
+put "a" & return & "b" & return into x
+delete line 2 of x
+put sh(x)
+put "a," into x
+delete item 1 of x
+put sh(x)
+put "a,b," into x
+delete item 2 of x
+put sh(x)
+put "a" & return into x
+delete paragraph 1 of x
+put sh(x)"#);
+    assert_eq!(out, ["[]", "[]", "[b]", "[a]", "[a|]", "[]", "[a,]", "[]"]);
+}

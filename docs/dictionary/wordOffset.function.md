@@ -35,4 +35,4 @@ put wordOffset("ell", "say hello world")
 
 ## Related
 
-[`offset`](offset.function.md), [`word`](word.chunk.md)
+[`offset`](offset.function.md), [`word`](word.chunk.md), [`trueWordOffset`](trueWordOffset.function.md), [`segmentOffset`](segmentOffset.function.md), [`sentenceOffset`](sentenceOffset.function.md), [`paragraphOffset`](paragraphOffset.function.md), [`tokenOffset`](tokenOffset.function.md)

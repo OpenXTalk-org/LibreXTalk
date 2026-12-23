@@ -35,6 +35,7 @@ pub mod path;
 pub mod pictures;
 mod printf;
 pub mod rtf;
+mod segment;
 mod shell;
 mod topics;
 /// Running a shell command, for a host that runs them on the engine's

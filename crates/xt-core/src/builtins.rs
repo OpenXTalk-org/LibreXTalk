@@ -72,6 +72,11 @@ const NAMES: &[&str] = &[
     "wordoffset",
     "itemoffset",
     "lineoffset",
+    "truewordoffset",
+    "segmentoffset",
+    "sentenceoffset",
+    "paragraphoffset",
+    "tokenoffset",
     "toupper",
     "tolower",
     "numtochar",
@@ -200,8 +205,9 @@ pub fn kind(name: &str) -> Option<crate::value::Kind> {
         | "long seconds"
         | "long ticks"
         | "long milliseconds" => Some(Kind::Real),
-        "length" | "len" | "offset" | "wordoffset" | "itemoffset" | "lineoffset" | "chartonum"
-        | "codepointtonum" | "paramcount" => Some(Kind::Integer),
+        "length" | "len" | "offset" | "wordoffset" | "itemoffset" | "lineoffset"
+        | "truewordoffset" | "segmentoffset" | "sentenceoffset" | "paragraphoffset"
+        | "tokenoffset" | "chartonum" | "codepointtonum" | "paramcount" => Some(Kind::Integer),
         "isnumber" => Some(Kind::Boolean),
         _ => None,
     }
@@ -528,15 +534,24 @@ pub fn call(name: &str, args: &[String], ctx: &CallContext) -> Result<String, Xt
                 None => Ok("0".to_string()),
             }
         }
-        "wordoffset" | "itemoffset" | "lineoffset" => {
+        "wordoffset" | "itemoffset" | "lineoffset" | "truewordoffset" | "segmentoffset"
+        | "sentenceoffset" | "paragraphoffset" | "tokenoffset" => {
             // The number of the first word, item, or line that contains
             // `find`, ignoring case, after the first `skip` of them, counted
-            // from there; 0 if none does (TXT-3).
+            // from there; 0 if none does (TXT-3). The same for the newer
+            // chunks (CHK-26, observed in OXT-Beyond 2026-12-23): a sentence
+            // keeps its trailing spaces, so with the wholeMatches the text
+            // must have them too.
             arity(name, args, 2, 3)?;
             let skip = skip_count(name, args)?;
             let kind = match name.to_lowercase().as_str() {
                 "wordoffset" => ChunkKind::Word,
                 "itemoffset" => ChunkKind::Item,
+                "truewordoffset" => ChunkKind::TrueWord,
+                "segmentoffset" => ChunkKind::Segment,
+                "sentenceoffset" => ChunkKind::Sentence,
+                "paragraphoffset" => ChunkKind::Paragraph,
+                "tokenoffset" => ChunkKind::Token,
                 _ => ChunkKind::Line,
             };
             let case = ctx.text_rules.case_sensitive;

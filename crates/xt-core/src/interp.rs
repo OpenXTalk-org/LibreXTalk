@@ -3678,9 +3678,9 @@ impl Interpreter {
                 let want = folded(&needle, case).into_owned();
                 let is = |p: &str| *folded(p, case) == *want;
                 let found = match kind {
-                    ChunkKind::Word => haystack.split_whitespace().any(is),
-                    // The pieces as chunks see them (CHK-18, DLM-1).
-                    ChunkKind::Item
+                    // The pieces as chunks see them (CHK-18, CHK-21, DLM-1).
+                    ChunkKind::Word
+                    | ChunkKind::Item
                     | ChunkKind::Line
                     | ChunkKind::Row
                     | ChunkKind::Cell

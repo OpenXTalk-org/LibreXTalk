@@ -8,7 +8,10 @@
 //! - A character is a Unicode scalar value, not a grapheme cluster (CHK-11).
 //! - Lines are separated by the lineDelimiter, items by the itemDelimiter,
 //!   a table's rows by the rowDelimiter and its cells by the
-//!   columnDelimiter (DLM-1), and words by runs of whitespace.
+//!   columnDelimiter (DLM-1), and words by runs of whitespace, a quoted
+//!   string being one word (CHK-21). Paragraphs are split by returns
+//!   whatever the lineDelimiter is (CHK-25); trueWords and sentences follow
+//!   the Unicode rules (`segment.rs`, CHK-22, CHK-24).
 //! - The empty string has no pieces at all.
 //! - Reading a chunk that does not exist gives empty, with a warning for
 //!   the host (CHK-15). Writing past the end of items or lines pads with
@@ -78,8 +81,13 @@ pub fn spans(text: &str, kind: ChunkKind, delim: &Delims) -> Vec<(usize, usize)>
         ChunkKind::Line => split_spans(text, &delim.line),
         ChunkKind::Row => split_spans(text, &delim.row),
         ChunkKind::Item => split_spans(text, &delim.item),
-        ChunkKind::Word => word_spans(text),
+        ChunkKind::Word | ChunkKind::Segment => word_spans(text),
         ChunkKind::Token => token_spans(text),
+        ChunkKind::TrueWord => crate::segment::true_word_spans(text),
+        ChunkKind::Sentence => crate::segment::sentence_spans(text),
+        // A paragraph ends at a return; one at the very end ends the last
+        // paragraph, as for lines (CHK-18, CHK-25).
+        ChunkKind::Paragraph => split_spans(text, "\n"),
         // Cells are split by the columnDelimiter, a tab unless set (TBL-7,
         // DLM-1). A column has no one span; the functions here that take
         // one go row by row instead, and other callers see the cells of
@@ -165,20 +173,31 @@ fn ends_with_delimiter(text: &str, kind: ChunkKind, delim: &Delims) -> bool {
         .is_some_and(|sep| !sep.is_empty() && text.ends_with(sep))
 }
 
+/// The words of `text`: runs of characters between spaces, tabs, and
+/// returns. A word that starts with a quotation mark runs to the next one,
+/// spaces and all, and ends there, quotes included (CHK-21, as OpenXTalk
+/// does, observed in OXT-Beyond 2026-12-23): `a "b c" d` has three words.
+/// With no closing quote, the word runs to the end of the text. A quote
+/// inside a word (`a"b`) is an ordinary character.
 fn word_spans(text: &str) -> Vec<(usize, usize)> {
     let mut out = Vec::new();
-    let mut start: Option<usize> = None;
-    for (i, c) in text.char_indices() {
+    let mut i = 0;
+    while let Some(c) = text[i..].chars().next() {
         if c.is_whitespace() {
-            if let Some(s) = start.take() {
-                out.push((s, i));
-            }
-        } else if start.is_none() {
-            start = Some(i);
+            i += c.len_utf8();
+        } else if c == '"' {
+            let end = text[i + 1..]
+                .find('"')
+                .map_or(text.len(), |n| i + 1 + n + 1);
+            out.push((i, end));
+            i = end;
+        } else {
+            let n = text[i..]
+                .find(char::is_whitespace)
+                .unwrap_or(text.len() - i);
+            out.push((i, i + n));
+            i += n;
         }
-    }
-    if let Some(s) = start {
-        out.push((s, text.len()));
     }
     out
 }
@@ -341,6 +360,10 @@ fn kind_name(kind: ChunkKind) -> &'static str {
         ChunkKind::Byte => "byte",
         ChunkKind::Word => "word",
         ChunkKind::Token => "token",
+        ChunkKind::TrueWord => "trueWord",
+        ChunkKind::Segment => "segment",
+        ChunkKind::Sentence => "sentence",
+        ChunkKind::Paragraph => "paragraph",
         ChunkKind::Item => "item",
         ChunkKind::Line => "line",
         ChunkKind::Row => "row",
@@ -494,7 +517,9 @@ pub fn put(
 
 /// The byte range that deleting this chunk removes: the chunk itself plus
 /// one delimiter. That is the delimiter after it, or the one before it when
-/// it is the last chunk. Characters have no delimiter.
+/// it is the last chunk. Characters have no delimiter, and a token or a
+/// trueWord goes alone, leaving the spaces and punctuation around it
+/// (CHK-22, CHK-17, observed in OXT-Beyond 2026-12-23).
 fn removal_range(
     text: &str,
     kind: ChunkKind,
@@ -512,15 +537,34 @@ fn removal_range(
     }
     let (a, b) = (a as usize, b as usize); // 1-based and inclusive
     let (start, end) = (sp[a - 1].0, sp[b - 1].1);
-    if matches!(kind, ChunkKind::Char | ChunkKind::Byte) {
+    if matches!(
+        kind,
+        ChunkKind::Char | ChunkKind::Byte | ChunkKind::Token | ChunkKind::TrueWord
+    ) {
         Some((start, end))
     } else if b < sp.len() {
         Some((start, sp[b].0))
+    } else if let Some(sep) = trailing_delimiter(text, kind, delim, end) {
+        // The last piece with one delimiter after it, which ends it
+        // (CHK-18): the two go together, so deleting the only line of
+        // "a" & return leaves empty, and the one before it stays (CHK-27).
+        Some((start, end + sep))
     } else if a > 1 {
         Some((sp[a - 2].1, end))
     } else {
         Some((start, end))
     }
+}
+
+/// The length of the delimiter right after byte `end` when it is the very
+/// end of the text (CHK-18): a return for lines and paragraphs, the
+/// itemDelimiter for items, and so on.
+fn trailing_delimiter(text: &str, kind: ChunkKind, delim: &Delims, end: usize) -> Option<usize> {
+    let sep = match kind {
+        ChunkKind::Paragraph => "\n",
+        _ => delim.of(kind)?,
+    };
+    (!sep.is_empty() && text.len() == end + sep.len() && text[end..] == *sep).then_some(sep.len())
 }
 
 /// Delete the chunk named by `path` from `base`. A chunk that does not exist
