@@ -50,10 +50,10 @@ The **Extension Manager of our own** is the Package Manager palette (PKG-12): a 
 2. The RustySynth module: a `module` package with a `wasm/` build and a `native/` build.
 3. IDE palettes (Align & Distribute, Text, Window Manager) could become `stack` packages later.
 
-## Questions for the maintainer
+## Decisions (maintainer, 2026-12-22) and what is still open
 
-1. File extension: `.xtpkg` or other? (Decided 2026-12-22: the OXT words `load extension`, `unload extension`, and `the loadedExtensions` are accepted as synonyms of ours, PKG-16; our own names come first. Which word is primary, "package" or "extension"? Proposed: `package`.)
-2. Should an `.lce` from LiveCode or OpenXTalk be **read** at all (its scripts, docs, and resources, not its compiled code)? That needs the public format description; ask before any reading.
-3. A manifest in JSON (proposed: we already read JSON) or a text form like the stack files?
-4. Startup list and folders as in PKG-8: right? Does the maintainer want per-user and system folders both?
-5. Native modules: allowed by default for packages the maintainer ships and off for others (proposed), or always asked?
+1. **Decided:** the file is `.xtpkg`. A script may call one a **package** or an **extension**, and the compatibility synonyms (PKG-16) are accepted.
+2. **Open, with the maintainer:** reading a LiveCode or OpenXTalk `.lce` (metadata, docs, resources; never compiled code). The maintainer will supply the format's documentation, or their own work compiled to that format. Until then nothing reads `.lce`; a row goes in `CLEANROOM.md` when the documentation is read.
+3. **Manifest form, changed:** not JSON (hard for people to read). Proposed (**needs a yes**): `package.md` at the top of the zip, written like the dictionary entries already are: a block of `key: value` lines between `---` marks for the machine-read fields (`id`, `name`, `version`, `kind`, `author`, `license`, `requires`, `provides`, `entry`, `permissions`), then ordinary Markdown for the package's description and notes, which is also what the manager shows. One format for people and the engine, the same reader as the dictionary tool. (LiveCode's own metadata is, as the maintainer remembers, XML or its lcdoc Markdown; ours follows the second.)
+4. **Explained, to confirm:** two folders (per user, and the engine's own), and a saved list of which installed packages are switched on at startup (PKG-8).
+5. **Decided, permissions and trust (PKG-9, refined):** a **trust system** for packages a user loads. Packages the project ships are **pre-approved** on a shipped allowlist, by id **and** content hash (a changed copy of a shipped id gets no trust). Every other package asks, once, for each thing it needs (files and folders, network, processes, devices, native code), shows who made it and what its license is, remembers the answer per package and version, and the answer can be changed or withdrawn in the Package Manager. **Native code** is a separate, plainer question, off until allowed for that package. A package that asks for more in an update asks again. The allowlist and the remembered answers are data the host reads, not something a package can change.
