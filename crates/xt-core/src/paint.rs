@@ -411,7 +411,7 @@ pub struct Settings {
     pub multiple: bool,
     pub multi_space: f64,
     pub mirrors: usize,
-    /// How hard a round brush's or eraser's edge is (PNT-24), 0.0 to 1.0:
+    /// How hard a round brush's or eraser's edge is (PNT-25), 0.0 to 1.0:
     /// 1.0 is the hard, whole-pixel edge; less fades it.
     pub hardness: f64,
 }
@@ -782,7 +782,7 @@ fn freehand(
                 Tool::Brush => (brush_shape(s.brush), &s.shapes[0], Some(s.brush_color)),
                 _ => (brush_shape(s.eraser), &s.shapes[1], None),
             };
-            // A round brush or eraser with a soft edge (PNT-24), stamped
+            // A round brush or eraser with a soft edge (PNT-25), stamped
             // along the stroke and blended over the pixels.
             if let (BrushShape::Round(d), None, true) = (shape, picture, s.hardness < 1.0) {
                 soft_stroke(p, path, d, s.hardness.max(0.0), color);
@@ -805,7 +805,7 @@ fn freehand(
     }
 }
 
-/// How much of a soft dab covers a pixel `dist` from its center (PNT-24):
+/// How much of a soft dab covers a pixel `dist` from its center (PNT-25):
 /// all of it inside `hardness` of the radius, none past the radius, and a
 /// straight fade between.
 fn soft_coverage(dist: f64, radius: f64, hardness: f64) -> f64 {
@@ -831,7 +831,12 @@ fn blend_over(dst: [u8; 4], src: [u8; 4], alpha: f64) -> [u8; 4] {
         let v = (src[i] as f64 * a + dst[i] as f64 * da * (1.0 - a)) / out;
         v.round().clamp(0.0, 255.0) as u8
     };
-    [ch(0), ch(1), ch(2), (out * 255.0).round().clamp(0.0, 255.0) as u8]
+    [
+        ch(0),
+        ch(1),
+        ch(2),
+        (out * 255.0).round().clamp(0.0, 255.0) as u8,
+    ]
 }
 
 /// `dst` with `alpha` of its own opacity taken away, as a soft eraser does.
@@ -874,7 +879,7 @@ fn soft_dab(
     }
 }
 
-/// A soft round brush along a path (PNT-24): a dab at the start, then one
+/// A soft round brush along a path (PNT-25): a dab at the start, then one
 /// every quarter of its width (at least a pixel) along the way.
 fn soft_stroke(
     p: &mut Pixels,
@@ -1254,7 +1259,10 @@ mod tests {
             &brush,
             &mut || 0,
         );
-        assert!(line.get(26, 8)[3] > one.get(12, 8)[3], "overlapping dabs build up");
+        assert!(
+            line.get(26, 8)[3] > one.get(12, 8)[3],
+            "overlapping dabs build up"
+        );
         assert!(line.get(40, 12)[3] > 0, "the stroke reaches its end");
     }
 

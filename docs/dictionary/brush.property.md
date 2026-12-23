@@ -4,7 +4,7 @@ type: property
 layer: engine
 status: partial
 synonyms: brushColor, penColor, eraser, spray, centered, multiple, multiSpace, brushPattern, penPattern, brushHardness
-rules: PNT-4, PNT-5, PNT-12, PNT-23, PNT-24, PIC-1, PIC-2
+rules: PNT-4, PNT-5, PNT-12, PNT-23, PNT-25, PIC-1, PIC-2
 compat: HyperCard, MetaCard, LiveCode, OpenXTalk, libreXTalk
 platforms: all
 ---
@@ -51,7 +51,7 @@ Brushes 1 to 36 are MetaCard's (PNT-23), the ones OpenXTalk numbers the same way
 
 An image's id makes that image the brush: every pixel that isn't clear paints, about the image's middle, or about its `hotSpot` if that is set. It may be up to 256 pixels across. The numbers 1 to 36 are always the built-in brushes, so an image made early in a stack, whose id is that low, can't be a brush.
 
-**Soft brushes (PNT-24, libreXTalk's own):** `brushHardness` below 100 softens the edge of a round brush (5 to 12 and 33 to 36) and of a round eraser. Each dab is a circle of the brush's size, whole to `brushHardness` percent of its radius and fading in a straight line to clear at the edge, laid over the pixels with the `brushColor` (the eraser takes that part of the pixel's opacity away). A dab is stamped at the start and then every quarter of the brush's width, at least a pixel, so a stroke builds up where it overlaps itself. 100, the default, is the whole-pixel edge brushes have always had; 0 fades from the middle. Square, slanted, and dotted brushes, an image's brush, the pencil, and the spray stay hard.
+**Soft brushes (PNT-25, libreXTalk's own):** `brushHardness` below 100 softens the edge of a round brush (5 to 12 and 33 to 36) and of a round eraser. Each dab is a circle of the brush's size, whole to `brushHardness` percent of its radius and fading in a straight line to clear at the edge, laid over the pixels with the `brushColor` (the eraser takes that part of the pixel's opacity away). A dab is stamped at the start and then every quarter of the brush's width, at least a pixel, so a stroke builds up where it overlaps itself. 100, the default, is the whole-pixel edge brushes have always had; 0 fades from the middle. Square, slanted, and dotted brushes, an image's brush, the pencil, and the spray stay hard.
 
 MetaCard's brushes are in a picture pack beside the engine, and a standalone carries those its stack uses (PIC-1, PIC-2). Without the pack, libreXTalk's own shapes are used (PNT-12). An id that is no image paints as the tool's default brush.
 
