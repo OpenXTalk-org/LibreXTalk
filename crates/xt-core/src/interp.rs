@@ -13940,7 +13940,7 @@ fn seed(now: Duration) -> u64 {
 /// fixed when it is built. The BSDs and other Unix systems report `Unix`.
 /// WebAssembly built for web pages reports `HTML5`, and WebAssembly built
 /// for a WASI runtime (`wasm32-wasip1`, used for tests) reports `WASI`.
-fn platform() -> String {
+pub(crate) fn platform() -> String {
     let name = if cfg!(all(target_arch = "wasm32", target_os = "unknown")) {
         "HTML5"
     } else if cfg!(target_os = "wasi") {

@@ -267,3 +267,13 @@ Found by trying each word in `xt`; each is to be checked against the HyperCard r
 | `trueWordOffset`, `segmentOffset`, `sentenceOffset`, `paragraphOffset`, `tokenOffset` | LC 7.0 (as remembered; check), OXT | The number of the first such chunk that contains a text | built | CHK-26 |
 | `charOffset`, `wholeWordMatches` | none (not in OXT-Beyond, 2026-12-23) | — | not planned: no dialect has them | CHK-26 |
 
+## Text encodings (checked 2026-12-23)
+
+| Word | First seen in | What it does | libreXTalk | Rule |
+|---|---|---|---|---|
+| `textEncode`/`textDecode` with `MacRoman`, `Native`, `ASCII` | LiveCode 7.0 (observed in OXT-Beyond 2026-12-23) | The classic Mac set; the platform's own set (MacRoman on a Mac); ASCII, read like Native and written with `?` | built | UNI-3, UNI-5, UNI-6 |
+| `textEncode`/`textDecode` with `CP1252` | LiveCode 7.0's dictionary (an error in OXT-Beyond on a Mac) | Windows Latin 1 | built | UNI-3 |
+| `macToISO`, `isoToMac` | MetaCard; LiveCode 1.0 | Mac text to the characters it means, and back to MacRoman bytes | built | UNI-7 |
+| `numToNativeChar`, `nativeCharToNum` | LiveCode 7.0 | A byte and its character in the platform's native set | built | UNI-8 |
+| `uniEncode`, `uniDecode` | MetaCard; LiveCode 1.0, deprecated in 7.0 | Single-byte text to UTF-16 bytes and back, with a language | built (English, Roman, UTF8, Unicode; not the Asian and other sets) | UNI-9 |
+| `macintosh`, `Mac`, `x-mac-roman` as encoding names | — | Errors in OXT-Beyond | not planned (OXT refuses them) | UNI-3 |

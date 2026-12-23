@@ -132,16 +132,7 @@ fn walk(dir: &Path, prefix: &str, files: &mut Vec<MacFile>) {
 /// Text in MacRoman, as Mac names are kept: unar writes names as UTF-8.
 /// A character MacRoman lacks becomes `?`.
 fn mac_roman(text: &str) -> Vec<u8> {
-    text.chars()
-        .map(|c| {
-            if c.is_ascii() {
-                return c as u8;
-            }
-            (128u8..=255)
-                .find(|&b| xt_mhc_stak::mac_roman_text(&[b]).starts_with(c))
-                .unwrap_or(b'?')
-        })
-        .collect()
+    xt_core::charsets::Charset::MacRoman.encode(text)
 }
 
 #[cfg(test)]

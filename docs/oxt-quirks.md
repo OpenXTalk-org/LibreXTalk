@@ -73,6 +73,11 @@ Observed 2026-12-18.
 - **`the effective textStyle` never inherits** (EFF-3): a button whose group, card, and stack are bold, italic, or underlined is still `plain`, while its effective textFont and textSize do inherit. A cleaner rule would inherit all three.
 - **A run's own font is passed over** (EFF-6): with word 2 of a Courier field set to Helvetica, `the effective textFont of word 2` is `Courier`, though `the textFont of word 2` is Helvetica and a range over two fonts is `mixed`. The run's own textSize, textColor, and textStyle do count. A cleaner rule would give the run's font.
 
+## Text encodings (UNI-5, UNI-6, observed in OXT-Beyond on macOS 2026-12-23)
+
+- **`ASCII` isn't ASCII when reading:** `textDecode` of bytes 138, 165, 201, 240 with `"ASCII"` gives ä•… and Apple's logo, the same as `"MacRoman"` and `"Native"`; writing, `textEncode("é≠€", "ASCII")` is `???`. libreXTalk reads ASCII as Native and writes `?` past 127.
+- **`Native` is MacRoman on a Mac,** not ISO-8859-1; libreXTalk follows `the platform`.
+
 ## Differences: where libreXTalk does not follow OXT
 
 - **HyperCard's `default` button style** is an error in OXT (`set the style of button 1 to "default"`). libreXTalk keeps it for HyperCard stacks and draws it with the default ring, but it doesn't make the button the defaultButton: only the `default` property does.

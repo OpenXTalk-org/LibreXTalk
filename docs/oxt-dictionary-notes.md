@@ -124,3 +124,16 @@ Observed in OXT-Beyond, 2026-12-20, with snapshots of controls whose patterns ar
 - **Problem:** that describes loading, not unloading (not yet checked by running it); the `load extension` entry, where it belongs, doesn't list it. libreXTalk gives it from `load extension`.
 - **Suggested fix:** move that sentence to `load extension`.
 - **Also:** neither entry names `extensionInitialize` or `extensionFinalize`, which a script library's loader sends; the Dictionary has no entry for either.
+
+## textEncode and textDecode (observed 2026-12-23, OXT-Beyond on macOS)
+
+- **Says:** the encodings are ASCII, UTF-16, UTF-16BE, UTF-16LE, UTF-32, UTF-32BE, UTF-32LE, UTF-8, and CP1252.
+- **Problem:** `"CP1252"` is an error on a Mac, and `"MacRoman"` and `"Native"`, which work, aren't listed. It also doesn't say that `ASCII` reads bytes past 127 as the native set.
+- **Suggested fix:** list MacRoman and Native, say which platforms take CP1252, and describe ASCII's reading.
+
+## uniDecode (read 2026-12-23)
+
+- **Says:** on little-endian (Intel) machines it removes the second byte of each character; its example says `uniDecode("ABCDE")` returns `"BD"` on Intel.
+- **Problem:** removing the second byte of each pair leaves `"AC"`; the example contradicts the description (not yet checked by running it). libreXTalk follows the description.
+- **Suggested fix:** correct the example to `"AC"`, or the description.
+

@@ -3235,6 +3235,119 @@ put textDecode(numToByte(0) & numToByte(17) & numToByte(0) & numToByte(0), "UTF-
     );
 }
 
+#[test]
+fn mac_roman_and_cp1252_text_is_decoded_and_encoded() {
+    // UNI-3, UNI-4: as observed in OXT-Beyond on macOS (2026-12-23).
+    // Bytes 138, 165, 201, 240 are ä • … and Apple's logo (U+F8FF); a
+    // character MacRoman lacks is written as "?"; "macintosh" and "Mac" are
+    // errors there, so they are here too.
+    let script = r#"
+put numToByte(138) & numToByte(165) & numToByte(201) & numToByte(240) into b
+put textDecode(b, "MacRoman") into t
+put t && charToNum(char 4 of t)
+put textDecode(b, "macroman") is t
+repeat for each byte y in textEncode("é•€✓", "MacRoman")
+  put byteToNum(y) & "." after o
+end repeat
+put o
+put textDecode(numToByte(128) & numToByte(138), "CP1252")
+put byteToNum(textEncode("€", "CP1252")) && textEncode("≠", "CP1252")
+try
+  get textDecode(b, "macintosh")
+catch e
+  put word 1 to 4 of line 1 of e
+end try
+"#;
+    assert_eq!(
+        run(script),
+        vec![
+            "ä•…\u{F8FF} 63743",
+            "true",
+            "142.165.219.63.",
+            "€Š",
+            "128 ?",
+            "Unknown text encoding \"macintosh\"",
+        ]
+    );
+}
+
+#[test]
+fn native_and_ascii_follow_the_platform() {
+    // UNI-5, UNI-6: "Native" is MacRoman on a Mac (OXT-Beyond, 2026-12-23),
+    // CP1252 on Windows, ISO-8859-1 elsewhere; "ASCII" reads like Native
+    // and writes "?" past 127, as OXT-Beyond does.
+    let script = r#"
+put textDecode(numToByte(138), "Native") is textDecode(numToByte(138), "ASCII")
+repeat for each byte y in textEncode("é≠", "ASCII")
+  put byteToNum(y) & "." after o
+end repeat
+put o
+put charToNum(numToNativeChar(65)) && nativeCharToNum("A") && nativeCharToNum("✓")
+put nativeCharToNum("A") is strictly an integer
+put charToNum(numToNativeChar(138))
+"#;
+    let native = crate::charsets::native_for(&crate::interp::platform());
+    let n138 = (native.char_of(138) as u32).to_string();
+    assert_eq!(
+        run(script),
+        vec!["true", "63.63.", "65 65 63", "true", n138.as_str()]
+    );
+}
+
+#[test]
+fn mac_to_iso_and_iso_to_mac() {
+    // UNI-7: OXT-Beyond (2026-12-23): macToISO(numToChar(138)) is 228 (ä),
+    // isoToMac(numToChar(228)) is 138; a character MacRoman lacks is "?".
+    let script = r#"
+put charToNum(macToISO(numToChar(138))) && charToNum(isoToMac(numToChar(228)))
+put isoToMac("✓") && the macToISO of numToChar(142)
+put macToISO("abc✓")
+put empty into o
+repeat with i = 0 to 255
+  if charToNum(isoToMac(macToISO(numToChar(i)))) is not i then put i & " " after o
+end repeat
+put "[" & o & "]"
+"#;
+    assert_eq!(run(script), vec!["228 138", "? é", "abc✓", "[]"]);
+}
+
+#[test]
+fn uni_encode_and_uni_decode() {
+    // UNI-9: OpenXTalk's deprecated pair, as its dictionary describes it:
+    // a zero byte after each byte (little-endian), every second byte taken
+    // out again; a language reads or writes the single-byte side.
+    let script = r#"
+repeat for each byte y in uniEncode("AB")
+  put byteToNum(y) & "." after o
+end repeat
+put o
+put uniDecode(uniEncode("AB")) && uniDecode("ABCDE")
+put textDecode(uniEncode("é", "UTF8"), "UTF-16")
+put textDecode(uniEncode(numToByte(142), "Roman"), "UTF-16")
+put uniDecode(textEncode("€", "UTF-16"), "Roman") is numToChar(219)
+put textDecode(uniDecode(textEncode("é€", "UTF-16"), "UTF8"), "UTF-8")
+put the length of uniEncode("é", "Unicode")
+try
+  get uniEncode("x", "Japanese")
+catch e
+  put word 1 to 3 of line 1 of e
+end try
+"#;
+    assert_eq!(
+        run(script),
+        vec![
+            "65.0.66.0.",
+            "AB AC",
+            "é",
+            "é",
+            "true",
+            "é€",
+            "1",
+            "uniEncode: the Japanese",
+        ]
+    );
+}
+
 // ----- existence, kinds, and number literals (OBJ-45, TYP-2, VAL-16 to 18) --
 // Each matches OXT-Beyond 9.7.1, observed 2026-12-11.
 

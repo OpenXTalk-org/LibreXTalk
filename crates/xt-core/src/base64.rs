@@ -118,6 +118,11 @@ pub fn text_encode(text: &str, encoding: &str) -> Result<Vec<u8>, XtError> {
                     .map_err(|_| XtError::new(format!("textEncode: \"{c}\" is not in ISO-8859-1")))
             })
             .collect::<Result<_, _>>()?,
+        Encoding::Single(set) => set.encode(text),
+        Encoding::Ascii => text
+            .chars()
+            .map(|c| if c.is_ascii() { c as u8 } else { b'?' })
+            .collect(),
     })
 }
 
@@ -162,6 +167,8 @@ pub fn text_decode(bytes: &[u8], encoding: &str) -> Result<String, XtError> {
                 .collect()
         }
         Encoding::Latin1 => crate::value::latin1_text(bytes),
+        Encoding::Single(set) => set.decode(bytes),
+        Encoding::Ascii => crate::charsets::native_for(&crate::interp::platform()).decode(bytes),
     })
 }
 
@@ -199,6 +206,11 @@ enum Encoding {
     /// True for little-endian.
     Utf32(bool),
     Latin1,
+    /// MacRoman, CP1252, or the platform's native set (UNI-3, UNI-5).
+    Single(crate::charsets::Charset),
+    /// ASCII as OXT-Beyond has it (UNI-6): read like the native set,
+    /// written with `?` for every character past 127.
+    Ascii,
 }
 
 fn encoding_of(name: &str) -> Result<Encoding, XtError> {
@@ -213,10 +225,18 @@ fn encoding_of(name: &str) -> Result<Encoding, XtError> {
         "utf16be" => Encoding::Utf16(false),
         "utf32" | "utf32le" => Encoding::Utf32(true),
         "utf32be" => Encoding::Utf32(false),
-        "iso88591" | "latin1" | "native" => Encoding::Latin1,
+        "iso88591" | "latin1" => Encoding::Latin1,
+        // UNI-3: OXT-Beyond's name for it; "macintosh", "Mac", and
+        // "x-mac-roman" are errors there, so they are here too.
+        "macroman" => Encoding::Single(crate::charsets::Charset::MacRoman),
+        "cp1252" => Encoding::Single(crate::charsets::Charset::Cp1252),
+        // UNI-5: MacRoman on a Mac, as in OXT-Beyond; CP1252 on Windows,
+        // ISO-8859-1 elsewhere.
+        "native" => Encoding::Single(crate::charsets::native_for(&crate::interp::platform())),
+        "ascii" => Encoding::Ascii,
         _ => {
             return Err(XtError::new(format!(
-                "Unknown text encoding \"{name}\". Use UTF-8, UTF-16, UTF-16BE, UTF-32, UTF-32BE, or ISO-8859-1"
+                "Unknown text encoding \"{name}\". Use UTF-8, UTF-16, UTF-16BE, UTF-16LE, UTF-32, UTF-32BE, UTF-32LE, MacRoman, CP1252, ISO-8859-1, ASCII, or Native"
             )))
         }
     })
