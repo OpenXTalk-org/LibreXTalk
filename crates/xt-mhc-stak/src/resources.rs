@@ -79,6 +79,25 @@ pub fn attach(stack: &mut PartNode, rsrc: &[Resource]) {
             }
             continue;
         }
+        // MHC-20: a palette is named, not built. HyperCard's palettes are
+        // a PLTE and a PICT of the same name and number (HyperCard Script
+        // Language Guide, 1993, "palette"); the PICT is kept below, but
+        // the PLTE's layout (its buttons' rectangles and messages) isn't
+        // published, and no stack at hand has one to check it against.
+        if &r.kind == b"PLTE" {
+            let name = macroman::to_text(&r.name);
+            let has_picture = rsrc.iter().any(|p| &p.kind == b"PICT" && p.id == r.id);
+            let picture = if has_picture {
+                format!("; its picture is PICT {} in the Pictures substack", r.id)
+            } else {
+                String::new()
+            };
+            notes.push(format!(
+                "Palette \"{name}\" (PLTE {}) isn't imported yet: the layout of its buttons isn't documented{picture}",
+                r.id
+            ));
+            continue;
+        }
         // MHC-19: a picture becomes an image on a card of its own in the
         // Pictures substack, with its number as its id.
         if &r.kind == b"PICT" {
@@ -670,5 +689,28 @@ pub(crate) mod tests {
             "{notes}"
         );
         assert!(notes.contains("PICT 201 wasn't kept"), "{notes}");
+    }
+
+    #[test]
+    fn mhc_20_a_palette_is_named_with_its_picture() {
+        let mut stack = PartNode {
+            kind: "stack".to_string(),
+            ..PartNode::default()
+        };
+        let pict = vec![0, 0, 0, 0, 0, 0, 0, 4, 0, 4, 0x11, 0x01, 0xFF];
+        let rsrc = [
+            res(b"PLTE", 300, b"Tools", vec![1, 2, 3]),
+            res(b"PICT", 300, b"Tools", pict),
+        ];
+        attach(&mut stack, &rsrc);
+        let notes = stack.notes.join("\n");
+        assert!(
+            notes.contains("Palette \"Tools\" (PLTE 300) isn't imported yet: the layout of its buttons isn't documented; its picture is PICT 300 in the Pictures substack"),
+            "{notes}"
+        );
+        assert!(
+            !notes.contains("PLTE,") && !notes.contains("1 PLTE"),
+            "{notes}"
+        );
     }
 }
