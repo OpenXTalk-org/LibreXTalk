@@ -2,6 +2,9 @@
 //! there becomes part of the imported stack, and every resource that
 //! isn't imported is named in the notes, never dropped without a word.
 //!
+//! Sounds (`snd `) become the stack's audioClips, as WAV files, named as
+//! the resources are, so `play "Boing"` finds them (MHC-18).
+//!
 //! Icons (`ICON`, and `cicn` and `ICN#`) become images in a substack named
 //! "Icons", each with its resource's number as its id and its name, so a
 //! button whose `icon` is 9831 finds its picture: the engine looks for an
@@ -38,6 +41,7 @@ pub fn attach(stack: &mut PartNode, rsrc: &[Resource]) {
     let mut moved: BTreeSet<String> = BTreeSet::new();
     let mut left: Vec<(String, usize)> = Vec::new();
     let mut externals: Vec<String> = Vec::new();
+    let mut clips: Vec<PartNode> = Vec::new();
 
     // ICON first, so the black-and-white icons buttons use keep their
     // numbers when a color or Finder icon has the same one.
@@ -51,6 +55,26 @@ pub fn attach(stack: &mut PartNode, rsrc: &[Resource]) {
     sorted.sort_by_key(order);
     for r in sorted {
         let kind = type_name(&r.kind);
+        // MHC-18: a sound becomes an audioClip of the stack, by its name.
+        if &r.kind == b"snd " {
+            match crate::sound::to_wav(&r.data) {
+                Ok(wav) => {
+                    let mut node = PartNode {
+                        kind: "audioClip".to_string(),
+                        ..PartNode::default()
+                    };
+                    let name = match macroman::to_text(&r.name) {
+                        n if n.is_empty() => format!("snd {}", r.id),
+                        n => n,
+                    };
+                    set(&mut node, "name", name);
+                    node.props.push(("text".to_string(), Value::from(wav)));
+                    clips.push(node);
+                }
+                Err(why) => notes.push(format!("snd {} wasn't kept: {why}", r.id)),
+            }
+            continue;
+        }
         let decoded = match &r.kind {
             b"ICON" => Some(icon(&r.data)),
             b"ICN#" => Some(icon_with_mask(&r.data)),
@@ -123,6 +147,14 @@ pub fn attach(stack: &mut PartNode, rsrc: &[Resource]) {
         }
         stack.children.push(icon_stack(icons, &mut next));
     }
+    // The clips get fresh ids in the stack: HyperCard finds a sound by its
+    // name, and a resource's number could be a card's.
+    let first = max_id(stack) + 1;
+    for (id, mut clip) in (first..).zip(clips) {
+        clip.id = id;
+        sort_props(&mut clip);
+        stack.children.push(clip);
+    }
     if !externals.is_empty() {
         notes.push(format!(
             "The stack carries external commands and functions, which libreXTalk doesn't run: {}",
@@ -137,6 +169,16 @@ pub fn attach(stack: &mut PartNode, rsrc: &[Resource]) {
         ));
     }
     stack.notes.extend(notes);
+}
+
+/// The highest id in a stack's own tree, not its substacks'.
+fn max_id(node: &PartNode) -> i64 {
+    node.children
+        .iter()
+        .filter(|c| c.kind != "stack")
+        .map(|c| c.id.max(max_id(c)))
+        .max()
+        .unwrap_or(0)
 }
 
 /// Every button icon number in a tree.

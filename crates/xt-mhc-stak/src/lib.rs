@@ -20,6 +20,7 @@ mod build;
 mod format;
 mod macroman;
 mod resources;
+mod sound;
 mod woba;
 
 pub use format::is_stak;

@@ -881,15 +881,25 @@ fn maf_8_a_stack_in_macbinary_reads_from_its_data_fork() {
 }
 
 #[test]
-fn mhc_16_a_stacks_icons_open_in_its_icons_substack() {
+fn mhc_16_a_stacks_icons_and_sounds_open_with_it() {
     // MHC-16: the resource fork's ICON 9831 becomes image id 9831 in the
     // "Icons" substack, where a button's icon 9831 is looked for (ICN-1).
-    let rsrc = xt_macfile::resource::write(&[xt_macfile::resource::Resource {
-        kind: *b"ICON",
-        id: 9831,
-        name: b"Arrow".to_vec(),
-        data: crate::resources::tests::icon_data(),
-    }]);
+    // MHC-18 too: snd 3000 (a card's number) becomes audioClip "Boing".
+    let sound = crate::sound::tests::format1(&crate::sound::tests::standard(&[0x80; 8]));
+    let rsrc = xt_macfile::resource::write(&[
+        xt_macfile::resource::Resource {
+            kind: *b"ICON",
+            id: 9831,
+            name: b"Arrow".to_vec(),
+            data: crate::resources::tests::icon_data(),
+        },
+        xt_macfile::resource::Resource {
+            kind: *b"snd ",
+            id: 3000,
+            name: b"Boing".to_vec(),
+            data: sound,
+        },
+    ]);
     let file = xt_macfile::MacFile {
         name: b"Addresses".to_vec(),
         file_type: *b"STAK",
@@ -919,9 +929,11 @@ put the short name of image id 9831 of card 1 of stack "Icons"
 put the number of images of card 1 of stack "Icons" && the mainStack of stack "Icons"
 set the icon of bg button "Next" to 9831
 put the icon of bg button "Next"
+put the number of audioClips && the short name of audioClip 1
+play "Boing"
 "#;
     Interpreter::new()
         .run_source(script, &mut host)
         .expect("runs");
-    assert_eq!(host.out, ["Arrow", "1 x", "9831"]);
+    assert_eq!(host.out, ["Arrow", "1 x", "9831", "1 Boing"]);
 }
