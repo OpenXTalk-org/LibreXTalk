@@ -88,6 +88,8 @@ Observed 2026-12-18.
 
 - **`"inf"` is not a number** (VAL-16). OXT counts it as one, which lets infinity into arithmetic through `is a number` checks.
 
+- **The lasso works, as HyperCard's did** (PNT-22, PNT-28). OXT and LiveCode accept `choose lasso tool`, but by the maintainer's report (2026-12-23, not observed by us) the tool doesn't really work there. libreXTalk follows HyperCard instead: the loop snaps inward to the paint, Option keeps the whole loop, and the selection keeps its shape.
+
 - **`create folder` makes the folders above it** (URL-5), like `mkdir -p`; OXT's fails when one is missing.
 
 - **`files()` of a missing folder sets the result.** OXT leaves `the result` as it was, so a script reads an older command's result.
