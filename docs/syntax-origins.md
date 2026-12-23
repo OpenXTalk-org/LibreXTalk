@@ -149,7 +149,6 @@ Found by trying each word in `xt`; each is to be checked against the HyperCard r
 | `dial`, `the dialingTime`, `the dialingVolume`, `the dialingPort` | HC 1.0 (`dial`); OX | Dial a telephone number with tones or a modem | to check | |
 | `speak`, `the speech`, `the voices` | OX (says HC 2.2) | Speak text aloud | to check (the web has speech synthesis) | |
 | `the heapSpace`, `the serialPorts`, `the soundChannel` | OX (says HC 2.2) | Memory and hardware details of a Mac | to check | |
-| `the English date` | OX (says HC 2.2) | The date in English whatever the system's language | to check | |
 | `is equal to`, `does not equal`, `is greater than`, `is less than`, `is more than`, `is bigger than`, `is smaller than`, `is fewer than` (and their `not` forms) | OX (says HC 2.2) | Comparisons in words | to check | |
 | `comes before`, `comes after`, `is before`, `is after` | OX (says HC 2.2) | Text ordering in words | to check | |
 | `is of`, `isa`, `are` | OX (says HC 2.2) | Type and plural comparisons | to check | |
@@ -171,6 +170,10 @@ Found by trying each word in `xt`; each is to be checked against the HyperCard r
 | Word | First seen in | What it does | libreXTalk | Rule |
 |---|---|---|---|---|
 | `the microseconds`, `the long microseconds` (`microsecond`, `microsec`, `microsecs`) | HyperXTalk; OXT-Beyond 9.7.1 (not LiveCode, no nanoseconds in any dialect found) | Microseconds since 1970; the long form keeps the clock's fraction | built | DAT-8 |
+| `the english date`, `the long english date`, `the long english time` | LC, OXT (observed 2026-12-23) | The English forms, whatever the system's language | built | DAT-9 |
+| `the system date`, `the system time`, `the long system time`, `convert ... to system date` | LC, OXT (observed 2026-12-23) | The person's system's own forms | built (the English forms until a host gives its own) | DAT-9 |
+| `the monthNames`, `the weekdayNames` (`long`, `abbr`, `short`) | LC, OXT (observed 2026-12-23) | The names of the months and days, one a line | built (`short monthNames` to check) | DAT-10 |
+| `the dateFormat` (`long`, `abbr`) | LC, OXT (observed 2026-12-23) | The pattern dates are written in | built | DAT-11 |
 | `the secs`, `the sec` | OX (says HC 2.2); OXT (its functionNames, 2026-12-23) | Short for `the seconds` | built | SYN-1 |
 | `the millisecs`, `the millisec`, `the millisecond` | OXT (its functionNames, 2026-12-23) | Short for `the milliseconds` | built | SYN-1 |
 | `the tick` | OXT (observed 2026-12-23) | Short for `the ticks` | built | SYN-1 |

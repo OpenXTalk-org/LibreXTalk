@@ -5877,7 +5877,21 @@ impl Parser {
             Some("internet") => Some("internet"),
             _ => None,
         };
-        let noun_at = usize::from(adjective.is_some());
+        let mut noun_at = usize::from(adjective.is_some());
+        // DAT-9: `the english date` is the same as `the date`; `the
+        // system date` is the person's own form. Both come after the
+        // adjective: `the long english date`, `the long system time`.
+        let locale = match word(noun_at).as_deref() {
+            Some("english") => Some(false),
+            Some("system") => Some(true),
+            _ => None,
+        };
+        if locale.is_some() {
+            noun_at += 1;
+            if !matches!(word(noun_at).as_deref(), Some("date" | "time")) {
+                return None;
+            }
+        }
         let format = match (adjective, word(noun_at).as_deref()) {
             (None, Some("seconds" | "secs")) => Format::Seconds,
             (None, Some("dateitems")) => Format::DateItems,
@@ -5889,6 +5903,23 @@ impl Parser {
             (Some("long"), Some("time")) => Format::LongTime,
             (Some("abbr"), Some("time")) => Format::AbbrevTime,
             _ => return None,
+        };
+        let format = if locale == Some(true) {
+            use crate::datetime::SystemForm;
+            Format::System(match format {
+                Format::ShortDate => SystemForm::ShortDate,
+                Format::AbbrevDate => SystemForm::AbbrevDate,
+                Format::LongDate => SystemForm::LongDate,
+                Format::ShortTime => SystemForm::ShortTime,
+                Format::AbbrevTime => SystemForm::AbbrevTime,
+                Format::LongTime => SystemForm::LongTime,
+                // `the internet system date` is no form.
+                _ => return None,
+            })
+        } else if locale == Some(false) && format == Format::InternetDate {
+            return None;
+        } else {
+            format
         };
         Some((format, noun_at + 1))
     }
@@ -6895,6 +6926,29 @@ impl Parser {
             {
                 self.pos += width;
                 return Ok(Expr::Now(format));
+            }
+        }
+        // `the monthNames`, `the abbr weekdayNames`, `the long dateFormat`
+        // (DAT-10, DAT-11), as OpenXTalk gives them.
+        {
+            let (form, at) = match self.word_at(0).map(str::to_lowercase).as_deref() {
+                Some("long") => ("long", 1),
+                Some("short") => ("short", 1),
+                Some("abbreviated" | "abbrev" | "abbr") => ("abbr", 1),
+                _ => ("", 0),
+            };
+            let noun = self.word_at(at).map(str::to_lowercase);
+            let text = match noun.as_deref() {
+                Some("monthnames") => Some(crate::datetime::names(true, form)),
+                Some("weekdaynames") => Some(crate::datetime::names(false, form)),
+                Some("dateformat") if form != "short" => {
+                    Some(crate::datetime::date_format_pattern(form).to_string())
+                }
+                _ => None,
+            };
+            if let Some(text) = text.filter(|_| !self.is_word_at(at + 1, "of")) {
+                self.pos += at + 1;
+                return Ok(Expr::Literal(text));
             }
         }
         // `the keys of a` (ARR-4)

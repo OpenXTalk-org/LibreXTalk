@@ -262,6 +262,15 @@ pub trait Host {
         0
     }
 
+    /// DAT-9: a moment (seconds since 1970, UTC) as the person's system
+    /// writes it, in their own language and order, for `the system date`,
+    /// `the long system time`, and `convert ... to system date`. `None`,
+    /// the default, uses the English form, as OpenXTalk does on a US
+    /// system.
+    fn system_date(&mut self, _form: crate::datetime::SystemForm, _utc: i64) -> Option<String> {
+        None
+    }
+
     /// Information about the system, for the standard library's
     /// `hostInfo(key)` (LIB-4): for example `appearance` (`light` or
     /// `dark`) and `systemVersion`. `None` when the host doesn't know; the
@@ -3751,13 +3760,8 @@ impl Interpreter {
             }
             Op::Now(format) => {
                 let now = host.now().as_secs() as i64;
-                let offset = host.utc_offset();
-                self.push(crate::datetime::format(
-                    now,
-                    offset,
-                    format,
-                    self.twelve_hour,
-                ));
+                let shown = self.show_date(now, format, host);
+                self.push(shown);
             }
             Op::Convert(formats) => {
                 let text = self.pop()?;
@@ -3767,7 +3771,7 @@ impl Interpreter {
                     Some(at) => {
                         let shown: Vec<String> = formats
                             .iter()
-                            .map(|f| crate::datetime::format(at, offset, *f, self.twelve_hour))
+                            .map(|f| self.show_date(at, *f, host))
                             .collect();
                         self.result = Value::default();
                         self.push(shown.join(" "));
@@ -5827,6 +5831,17 @@ impl Interpreter {
             Some(name) => self.write_var(name, Value::from(array)),
             None => self.push(array),
         }
+    }
+
+    /// A moment in a date format (DAT-1), the system forms from the host
+    /// when it has them (DAT-9).
+    fn show_date(&self, utc: i64, format: crate::datetime::Format, host: &mut dyn Host) -> String {
+        if let crate::datetime::Format::System(form) = format {
+            if let Some(text) = host.system_date(form, utc) {
+                return text;
+            }
+        }
+        crate::datetime::format(utc, host.utc_offset(), format, self.twelve_hour)
     }
 
     fn next_random(&mut self) -> u64 {
