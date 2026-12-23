@@ -106,6 +106,30 @@ pub fn decode(bytes: &[u8]) -> Result<PartNode, XtError> {
     }
 }
 
+/// MAF-18: whether these bytes hold a StuffIt archive, at any depth of
+/// wrapping, that only a tool of the user's own can open whole (StuffIt 5,
+/// or methods 13 and 15). A host that may run programs hands the file to
+/// one and opens what it writes with `decode_mac_files`.
+pub fn needs_outside_tool(bytes: &[u8]) -> bool {
+    xt_macfile::unwrap(bytes).is_some_and(|u| u.outside_tool)
+}
+
+/// Open the first stack among Mac files a host gathered itself, such as
+/// what an outside extractor wrote (MAF-18), with notes saying how; the
+/// rest is as for a wrapped file (MAF-2).
+pub fn decode_mac_files(
+    format: &'static str,
+    files: Vec<xt_macfile::MacFile>,
+    notes: Vec<String>,
+) -> Result<PartNode, XtError> {
+    open_wrapped(xt_macfile::Unwrapped {
+        format,
+        files,
+        notes,
+        outside_tool: false,
+    })
+}
+
 /// The HyperCard stacks among a wrapper's Mac files (MAF-8): a file of type
 /// `STAK`, or one whose data fork reads as a stack, whatever its type said.
 fn stacks_of(files: &[xt_macfile::MacFile]) -> Vec<&xt_macfile::MacFile> {

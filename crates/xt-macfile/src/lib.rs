@@ -21,7 +21,7 @@ mod binhex;
 mod disk;
 mod macbinary;
 pub mod resource;
-mod sit;
+pub mod sit;
 
 pub use macbinary::write as to_macbinary;
 
@@ -49,6 +49,9 @@ pub struct Unwrapped {
     pub format: &'static str,
     pub files: Vec<MacFile>,
     pub notes: Vec<String>,
+    /// MAF-18: a StuffIt archive in it, at any depth, needs a tool of the
+    /// user's own to open whole (see `sit::needs_outside_tool`).
+    pub outside_tool: bool,
 }
 
 /// The Mac files in a wrapper's bytes, or `None` when the bytes are no
@@ -59,6 +62,7 @@ pub fn unwrap(bytes: &[u8]) -> Option<Unwrapped> {
     let (format, first) = unwrap_one(bytes)?;
     let mut out = Unwrapped {
         format,
+        outside_tool: sit::is_sit(bytes) && sit::needs_outside_tool(bytes),
         ..Unwrapped::default()
     };
     match first {
@@ -118,6 +122,16 @@ fn unwrap_one(bytes: &[u8]) -> Option<(&'static str, Layer)> {
     None
 }
 
+/// An AppleDouble header file's resource fork, type, and creator, for a
+/// data fork kept elsewhere: the `.rsrc` or `._` file an extractor writes
+/// beside each file (MAF-18).
+pub fn appledouble(header: &[u8]) -> Result<MacFile, String> {
+    if !applesingle::is_appledouble(header) {
+        return Err("this isn't an AppleDouble file".into());
+    }
+    applesingle::read(header)
+}
+
 /// Wrappers nest only so deep in real files; a limit keeps a crafted file
 /// from recursing forever.
 const MAX_DEPTH: usize = 8;
@@ -131,6 +145,9 @@ fn expand(files: Vec<MacFile>, out: &mut Unwrapped, depth: usize) {
         } else {
             None
         };
+        if inner.is_some() && sit::is_sit(&file.data) && sit::needs_outside_tool(&file.data) {
+            out.outside_tool = true;
+        }
         match inner {
             Some((_, Ok((inside, notes)))) => {
                 out.notes.extend(notes);

@@ -24,6 +24,14 @@ It has no dependencies and touches no files, so it runs in the web page too.
 - MAF-15: methods 0 (stored), 1 (RLE90), 2 (LZC), and 3 (PackIt's Huffman code) are read; a fork that fails its check, or uses another method, is left empty with a note naming the file.
 - MAF-16: LZC is Unix `compress` 4.0's LZW in block mode with 14-bit codes and no 3-byte header, its codes read in groups of eight as `compress` reads them, so a group ends early when the width grows or the table is cleared; tested against `compress -b 14` output (macOS 15, 2026-12-22).
 - MAF-17: methods 13 (LZ+Huffman) and 15 (Arsenic), encrypted forks, and StuffIt 5 archives are named in notes as not supported yet. Every published description of 13 and 15 comes from The Unarchiver (LGPL), and CiderPress II's method 13 tables are copied from it, so neither is read for this project; they wait for a description we may use, or for observation of StuffIt itself.
+- MAF-18 (maintainer, 2026-12-22): a host that may run programs hands such an archive (at any depth, as a `.sit.hqx`) to `unar` if the user has installed it, as a separate program, the way HyperZebra runs StuffIt Expander; libreXTalk never bundles or links it (it is LGPL).
+  Only its documented options are used (`-q -D -f -k visible -o`); `-k visible` writes each resource fork, type, and creator as a `<file>.rsrc` AppleDouble file, which MAF-5 reads.
+  The CLI does this (`crates/xt-cli/src/unstuff.rs`); without unar, the file opens as far as MAF-17 allows, with notes.
+  Searched first (2026-12-22): no permissively licensed, independently written description or decoder exists; stuffit-rs (MIT OR Apache-2.0) credits its method 13 tables and StuffIt 5 layout to XADMaster files, 7-Zip doesn't read StuffIt, and libarchive only has a proposal.
+  On the maintainer's HC Stuff folder, all 48 archives that hold a HyperCard 2.x stack and need it now open; the other 20 hold no stack (programs, XCMDs) or a 1.x one.
+- MAF-19 (planned, maintainer, 2026-12-22): installed tools stay the first choice for decompression; a standalone may also include an optional decompression module, for systems with no extractor that keeps resource forks.
+  That module may be LGPL (built on stuffit-rs, whose method 13 and StuffIt 5 parts come from XADMaster), so it is kept separate and replaceable as LGPL asks: a helper program beside a native standalone, a separately loaded `.wasm` module in a web one, shipped with its license and source, never in xt-core or linked into the engine; the standalone builder offers it as a switch, off by default.
+  It is the one exception to permissive-only dependencies (CLAUDE.md 4 rule 7), and its code is used through its public interface only, never read.
 
 ## Sources
 
@@ -41,4 +49,4 @@ Never The Unarchiver (XADMaster, LGPL), hfsutils (GPL), or other copyleft reader
 The maintainer's "HC Stuff" folder (2026-12-22, `XT_MAC_FILES=folder cargo test -p xt-macfile real_files -- --nocapture`): 79 wrapped files, 45 BinHex, 31 StuffIt, 3 disk images.
 Every BinHex file decodes with its checks; the three disk images and eight StuffIt archives open whole, and their stacks open in the engine (`XT_MHC_STACKS`, which now unwraps too), apart from HyperCard 1.x stacks.
 Most StuffIt archives need what isn't read: 47 entries use method 13, and 20 archives are StuffIt 5.
-So methods 13 and 15 and StuffIt 5 are the next step that matters, once there is a source we may use (MAF-17).
+So methods 13 and 15 and StuffIt 5 are the next step that matters, once there is a source we may use (MAF-17); until then the user's own unar opens them (MAF-18).

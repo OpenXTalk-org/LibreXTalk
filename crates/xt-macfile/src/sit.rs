@@ -24,6 +24,39 @@ pub fn is_sit(b: &[u8]) -> bool {
     (b.len() >= 22 && &b[..4] == b"SIT!" && &b[10..14] == b"rLau") || is_sit5(b)
 }
 
+/// MAF-18 (maintainer, 2026-12-22): whether an archive needs a tool of
+/// the user's own to open: StuffIt 5, or an entry packed with a method this
+/// crate doesn't read (13, LZ+Huffman, and 15, Arsenic, among them). No
+/// permissive description of those exists, so the host may hand the file
+/// to an extractor the user installed (as HyperZebra runs StuffIt
+/// Expander); the engine itself never does.
+pub fn needs_outside_tool(b: &[u8]) -> bool {
+    if is_sit5(b) {
+        return true;
+    }
+    let end = (be32(b, 6).unwrap_or(0) as usize).clamp(22, b.len());
+    let mut pos = 22;
+    while pos + 112 <= end {
+        let h = &b[pos..pos + 112];
+        let (rsrc_method, data_method) = (h[0], h[1]);
+        if data_method == START_FOLDER || data_method == END_FOLDER {
+            pos += 112;
+            continue;
+        }
+        if [rsrc_method, data_method]
+            .iter()
+            .any(|m| (m & !ENCRYPTED) > 3)
+        {
+            return true;
+        }
+        let (Some(rsrc_packed), Some(data_packed)) = (be32(h, 0x5c), be32(h, 0x60)) else {
+            return false;
+        };
+        pos += 112 + rsrc_packed as usize + data_packed as usize;
+    }
+    false
+}
+
 fn is_sit5(b: &[u8]) -> bool {
     b.starts_with(b"StuffIt (c)1997-")
 }

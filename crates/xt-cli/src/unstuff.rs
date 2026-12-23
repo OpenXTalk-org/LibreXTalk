@@ -1,0 +1,229 @@
+//! MAF-18 (maintainer, 2026-12-22): StuffIt archives the engine can't read
+//! whole (StuffIt 5, and methods 13 and 15, for which no permissively
+//! licensed description exists) are handed to `unar`, if the user has
+//! installed it, as a separate program, the way HyperZebra runs StuffIt
+//! Expander. libreXTalk never bundles it or links to it: unar is LGPL, and
+//! running a program the user installed keeps our license as it is.
+//!
+//! Only unar's documented command-line options are used (`unar -h`,
+//! version 1.10.7, read 2026-12-22): `-o` the folder to write to, `-D` no
+//! extra folder, `-f` overwrite, `-q` quiet, and `-k visible`, which writes
+//! each resource fork, type, and creator as an AppleDouble file named
+//! `<file>.rsrc` beside the file. xt-macfile reads those (MAF-5).
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use xt_core::{PartNode, XtError};
+use xt_macfile::MacFile;
+
+/// The program asked for, found on the PATH.
+const TOOL: &str = "unar";
+
+/// Open the stack in a StuffIt archive with unar. `None` when unar isn't
+/// installed, so the caller opens the file itself and its notes say what
+/// couldn't be read.
+pub fn open(path: &str) -> Option<Result<PartNode, XtError>> {
+    let folder = scratch_folder();
+    let run = Command::new(TOOL)
+        .args(["-q", "-D", "-f", "-k", "visible", "-o"])
+        .arg(&folder)
+        .arg(path)
+        .output();
+    let output = match run {
+        Ok(output) => output,
+        // Not installed: nothing to do.
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return None,
+        Err(e) => {
+            return Some(Err(XtError::new(format!(
+                "\"{path}\": unar couldn't be started: {e}"
+            ))))
+        }
+    };
+    let result = if output.status.success() {
+        let files = gather(&folder);
+        xt_stackfile::decode_mac_files(
+            "StuffIt",
+            files,
+            vec!["Opened with unar, an extractor installed on this computer (MAF-18)".into()],
+        )
+        .map_err(|e| XtError::new(format!("\"{path}\": {}", e.message)))
+    } else {
+        let said = String::from_utf8_lossy(&output.stderr);
+        Err(XtError::new(format!(
+            "\"{path}\": unar couldn't unpack it: {}",
+            said.trim()
+        )))
+    };
+    let _ = fs::remove_dir_all(&folder);
+    Some(result)
+}
+
+/// A new, empty folder for one extraction, in the system's temporary
+/// folder, named for this process and the time so two never meet.
+fn scratch_folder() -> PathBuf {
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or_default();
+    std::env::temp_dir().join(format!("xt-unstuff-{}-{stamp}", std::process::id()))
+}
+
+/// The Mac files an extractor wrote under `folder`: each file's data, with
+/// the resource fork, type, and creator from its `.rsrc` AppleDouble file
+/// when it has one. Names keep their folders, joined with `:` as on a Mac.
+pub fn gather(folder: &Path) -> Vec<MacFile> {
+    let mut files = Vec::new();
+    walk(folder, "", &mut files);
+    files.sort_by(|a, b| a.name.cmp(&b.name));
+    files
+}
+
+fn walk(dir: &Path, prefix: &str, files: &mut Vec<MacFile>) {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if path.is_dir() {
+            walk(&path, &format!("{prefix}{name}:"), files);
+            continue;
+        }
+        // A fork beside its file, read with that file. One whose file is
+        // missing (a file with no data fork) stands for itself.
+        if let Some(base) = name.strip_suffix(".rsrc") {
+            if dir.join(base).exists() {
+                continue;
+            }
+        }
+        let rsrc_file = dir.join(format!("{name}.rsrc"));
+        let (data, side, shown) = if name.ends_with(".rsrc") && !rsrc_file.exists() {
+            let base = name.trim_end_matches(".rsrc").to_string();
+            (Vec::new(), fs::read(&path).ok(), base)
+        } else {
+            (
+                fs::read(&path).unwrap_or_default(),
+                fs::read(&rsrc_file).ok(),
+                name,
+            )
+        };
+        let mut file = side
+            .and_then(|b| xt_macfile::appledouble(&b).ok())
+            .unwrap_or_default();
+        file.data = data;
+        file.name = mac_roman(&format!("{prefix}{shown}"));
+        files.push(file);
+    }
+}
+
+/// Text in MacRoman, as Mac names are kept: unar writes names as UTF-8.
+/// A character MacRoman lacks becomes `?`.
+fn mac_roman(text: &str) -> Vec<u8> {
+    text.chars()
+        .map(|c| {
+            if c.is_ascii() {
+                return c as u8;
+            }
+            (128u8..=255)
+                .find(|&b| xt_mhc_stak::mac_roman_text(&[b]).starts_with(c))
+                .unwrap_or(b'?')
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// An AppleDouble file holding a resource fork and a type and creator.
+    fn appledouble(file_type: &[u8; 4], creator: &[u8; 4], rsrc: &[u8]) -> Vec<u8> {
+        let mut b = vec![0x00, 0x05, 0x16, 0x07, 0x00, 0x02, 0x00, 0x00];
+        b.extend([0u8; 16]);
+        b.extend(2u16.to_be_bytes());
+        let finder_at = 26 + 2 * 12;
+        let rsrc_at = finder_at + 32;
+        for (id, at, len) in [(9u32, finder_at, 32usize), (2, rsrc_at, rsrc.len())] {
+            b.extend(id.to_be_bytes());
+            b.extend((at as u32).to_be_bytes());
+            b.extend((len as u32).to_be_bytes());
+        }
+        let mut finder = [0u8; 32];
+        finder[..4].copy_from_slice(file_type);
+        finder[4..8].copy_from_slice(creator);
+        b.extend(finder);
+        b.extend(rsrc);
+        b
+    }
+
+    #[test]
+    fn what_an_extractor_wrote_becomes_mac_files_with_their_forks() {
+        // MAF-18: a file, its .rsrc fork beside it, and one in a folder.
+        let dir = scratch_folder();
+        fs::create_dir_all(dir.join("Stacks")).unwrap();
+        fs::write(dir.join("Stacks").join("Home"), b"data fork").unwrap();
+        fs::write(
+            dir.join("Stacks").join("Home.rsrc"),
+            appledouble(b"STAK", b"WILD", b"icons"),
+        )
+        .unwrap();
+        fs::write(dir.join("Read Me \u{2022}"), b"text").unwrap();
+        let files = gather(&dir);
+        fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(files.len(), 2, "the .rsrc file is read with its file");
+        let home = files.iter().find(|f| f.name == b"Stacks:Home").unwrap();
+        assert_eq!(&home.file_type, b"STAK");
+        assert_eq!(&home.creator, b"WILD");
+        assert_eq!(home.data, b"data fork");
+        assert_eq!(home.rsrc, b"icons");
+        // A bullet is 0xA5 in MacRoman.
+        assert!(files.iter().any(|f| f.name == b"Read Me \xa5"));
+    }
+
+    /// `XT_UNSTUFF_FOLDER=folder cargo test -p xt-cli real_archives -- --nocapture`
+    /// imports every archive there that needs unar (no scripts run).
+    #[test]
+    fn real_archives() {
+        let Ok(folder) = std::env::var("XT_UNSTUFF_FOLDER") else {
+            return;
+        };
+        let (mut opened, mut failed) = (0, 0);
+        let mut stack = vec![PathBuf::from(folder)];
+        while let Some(dir) = stack.pop() {
+            for entry in fs::read_dir(&dir).unwrap().flatten() {
+                let path = entry.path();
+                if path.is_dir() {
+                    stack.push(path);
+                    continue;
+                }
+                let Ok(bytes) = fs::read(&path) else { continue };
+                if !xt_stackfile::needs_outside_tool(&bytes) {
+                    continue;
+                }
+                match open(path.to_str().unwrap()) {
+                    Some(Ok(_)) => opened += 1,
+                    Some(Err(e)) => {
+                        failed += 1;
+                        println!("{}: {}", path.display(), e.message);
+                    }
+                    None => panic!("unar isn't installed"),
+                }
+            }
+        }
+        println!("opened {opened}, not opened {failed}");
+    }
+
+    #[test]
+    fn an_archive_opens_with_unar_when_it_is_installed() {
+        // MAF-18, end to end, only where unar is installed: a stack file
+        // packed in a StuffIt archive by a test isn't possible without a
+        // packer, so this checks that a missing archive gives unar's error
+        // rather than a crash, and that a missing unar gives None.
+        let missing = "/nonexistent/xt-test.sit";
+        match open(missing) {
+            None => {} // unar isn't installed here
+            Some(r) => assert!(r.is_err()),
+        }
+    }
+}

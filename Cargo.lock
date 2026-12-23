@@ -339,6 +339,8 @@ dependencies = [
  "xt-compress",
  "xt-core",
  "xt-image",
+ "xt-macfile",
+ "xt-mhc-stak",
  "xt-outline",
  "xt-stackfile",
 ]
