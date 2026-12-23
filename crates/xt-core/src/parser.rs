@@ -710,6 +710,76 @@ impl Parser {
         )
     }
 
+    /// `audioClip`, `videoClip`, or their short names `ac` and `vc`.
+    fn is_clip_word(&self, offset: usize) -> bool {
+        ["audioclip", "videoclip", "ac", "vc"]
+            .iter()
+            .any(|w| self.is_word_at(offset, w))
+    }
+
+    /// CHK-20: OpenXTalk reads `char x theBits` as `char x of theBits`
+    /// (observed in OXT-Beyond, 2026-12-23; the maintainer's generalmusic
+    /// library writes it). Here the `of` may be left out only before a
+    /// string or a plain name that is no keyword, so `put char 1 into x`
+    /// and `char 2 is "a"` still read as before.
+    fn is_bare_container(&self) -> bool {
+        const NOT_A_CONTAINER: &[&str] = &[
+            "after",
+            "and",
+            "as",
+            "at",
+            "before",
+            "by",
+            "contains",
+            "div",
+            "each",
+            "else",
+            "end",
+            "for",
+            "from",
+            "in",
+            "into",
+            "is",
+            "mod",
+            "not",
+            "of",
+            "on",
+            "or",
+            "the",
+            "then",
+            "times",
+            "to",
+            "until",
+            "while",
+            "with",
+            "where",
+            "wrap",
+            "a",
+            "an",
+            "ascending",
+            "descending",
+            "numeric",
+            "text",
+            "datetime",
+            "international",
+            "among",
+            "there",
+            "me",
+        ];
+        match self.tokens.get(self.pos).map(|t| &t.kind) {
+            Some(TokenKind::Str(_)) => true,
+            Some(TokenKind::Word(w)) => {
+                let w = w.to_lowercase();
+                !NOT_A_CONTAINER.contains(&w.as_str())
+                    && self.chunk_kind_at(0).is_none()
+                    && self.ordinal_at(0).is_none()
+                    // `char 1 foo(x)`: a call isn't a plain name.
+                    && !self.is_op_at(1, "(")
+            }
+            _ => false,
+        }
+    }
+
     /// `of`, `in`, and `from` are interchangeable (spec CHK-10).
     fn is_prep(&self) -> bool {
         // `on` too, as in `the number of buttons on this card` (CHK-11).
@@ -2581,7 +2651,15 @@ impl Parser {
             }
             "stop" if self.is_word_at(1, "playing") => {
                 self.pos += 2;
-                if !self.is_line_end() {
+                // `stop playing videoClip tName`, `stop playing vc tName`
+                // (OXT's Dictionary, `stop [playing] videoClip|audioClip`):
+                // a clip by its name, any expression.
+                if self.is_clip_word(0) {
+                    self.pos += 1;
+                    if !self.is_line_end() {
+                        self.parse_expr()?;
+                    }
+                } else if !self.is_line_end() {
                     self.parse_object_operand()?;
                 }
                 Ok(StmtKind::Play(PlayStmt::Stop))
@@ -2600,6 +2678,47 @@ impl Parser {
                 if self.image_command_next() =>
             {
                 self.parse_image_command()
+            }
+            // Packages (PKG-5, PKG-16): `load package|extension from
+            // file|data <x> [with resource path <p>]` and `unload
+            // package|extension <id>`, OpenXTalk's words and our own; the
+            // standard library does the work (stdlib/packages.xt). Only in
+            // these forms, so handlers named load or unload still work.
+            "load"
+                if (self.is_word_at(1, "extension") || self.is_word_at(1, "package"))
+                    && self.is_word_at(2, "from") =>
+            {
+                self.pos += 3;
+                let from = self.take_word()?.to_lowercase();
+                if from != "file" && from != "data" {
+                    return Err(XtError::new(
+                        "Expected `from file` or `from data` after load extension",
+                    ));
+                }
+                let what = self.parse_expr()?;
+                let mut args = vec![Expr::Literal(from), what];
+                if self.is_word("with")
+                    && self.is_word_at(1, "resource")
+                    && self.is_word_at(2, "path")
+                {
+                    self.pos += 3;
+                    args.push(self.parse_expr()?);
+                }
+                Ok(StmtKind::Call {
+                    name: "xtLoadPackage".to_string(),
+                    args,
+                })
+            }
+            "unload"
+                if (self.is_word_at(1, "extension") || self.is_word_at(1, "package"))
+                    && !self.is_line_end_at(2) =>
+            {
+                self.pos += 2;
+                let id = self.parse_expr()?;
+                Ok(StmtKind::Call {
+                    name: "xtUnloadPackage".to_string(),
+                    args: vec![id],
+                })
             }
             "create" if self.is_word_at(1, "menu") => {
                 self.pos += 2;
@@ -3990,9 +4109,17 @@ impl Parser {
             // `play` can still be called with no arguments.
             "play" if !self.is_line_end_at(1) && !self.at_handler_start() => {
                 self.pos += 1;
-                let kind = if self.is_word("audioclip") || self.is_word("audioclips") {
+                // `ac` and `vc` are OXT's short names (observed in
+                // OXT-Beyond, 2026-12-23: `the number of vcs`).
+                let kind = if ["audioclip", "audioclips", "ac", "acs"]
+                    .iter()
+                    .any(|w| self.is_word(w))
+                {
                     ClipKind::Audio
-                } else if self.is_word("videoclip") || self.is_word("videoclips") {
+                } else if ["videoclip", "videoclips", "vc", "vcs"]
+                    .iter()
+                    .any(|w| self.is_word(w))
+                {
                     ClipKind::Video
                 } else {
                     ClipKind::Any
@@ -6467,8 +6594,11 @@ impl Parser {
             let start = self.pos;
             self.pos += 1;
             if let Some(sel) = self.chunk_selector() {
-                if self.is_prep() {
-                    self.pos += 1;
+                let bare = !self.is_prep() && self.is_bare_container();
+                if self.is_prep() || bare {
+                    if !bare {
+                        self.pos += 1;
+                    }
                     let of = self.parse_primary()?;
                     return Ok(Some(Expr::Chunk {
                         kind,
@@ -6887,6 +7017,7 @@ impl Parser {
             || matches!(
                 name.as_str(),
                 "loadedextensions"
+                    | "loadedpackages"
                     | "commandnames"
                     | "functionnames"
                     | "propertynames"

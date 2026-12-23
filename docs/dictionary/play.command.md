@@ -4,7 +4,7 @@ type: command
 layer: engine, host
 status: built
 synonyms:
-rules: SND-2, SND-3, SND-4, SND-5, SND-6
+rules: SND-2, SND-3, SND-4, SND-5, SND-6, SND-7
 compat: HyperCard, LiveCode
 platforms: all
 ---
@@ -20,7 +20,7 @@ play <sound> [looping] [tempo <beats per minute>] [<notes>]
 play audioClip <name> [looping]
 play videoClip <name> [looping]
 play stop
-stop playing [audioClip|videoClip <name>]
+stop playing [audioClip|videoClip|ac|vc <name>]
 ```
 
 ## Description

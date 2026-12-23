@@ -117,3 +117,10 @@ Observed in OXT-Beyond, 2026-12-20, with snapshots of controls whose patterns ar
 - **Says** (threeD): a button sticks up, and other objects are pressed in.
 - **Observed:** graphics and images stick up too; fields and groups are pressed in.
 - **Suggested fix:** list fields, graphics, and images with the controls these patterns apply to.
+
+## `unload extension` (read 2026-12-23, OXT-Beyond 9.7.1)
+
+- **Says:** "If a module with the given identifier has already been loaded into memory, the result will be set to "module already loaded"."
+- **Problem:** that describes loading, not unloading (not yet checked by running it); the `load extension` entry, where it belongs, doesn't list it. libreXTalk gives it from `load extension`.
+- **Suggested fix:** move that sentence to `load extension`.
+- **Also:** neither entry names `extensionInitialize` or `extensionFinalize`, which a script library's loader sends; the Dictionary has no entry for either.

@@ -194,6 +194,8 @@ IDL-2: `the idleRate` is 200 at first and at least 1; `the idleTicks` is the sam
 
 **MetaCard IDE forms (2026-12-17, observed in OXT-Beyond; see `docs/oxt-quirks.md`):**
 CHK-19: `of of` reads as one `of`.
+CHK-20 (2026-12-23, observed in OXT-Beyond): a chunk's `of` may be left out before a string or a plain name that is no keyword, `char x theBits` (the maintainer's generalmusic library writes it).
+SND-7 (2026-12-23): `ac` and `vc` are short for `audioClip` and `videoClip` in `play` and `stop playing`, and `stop playing videoClip <name>` takes any expression for the name.
 CTL-22: in an `else` block, a second `else` alone on its line is skipped, and the block goes on.
 HND-23: `send <message>, <value>, ... to <object>`: the values after commas are more parameters.
 `subtract <value> from <container>`: `from` ends the value (CHK-10).

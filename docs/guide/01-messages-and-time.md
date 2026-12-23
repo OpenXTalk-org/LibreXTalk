@@ -44,6 +44,18 @@ put it
 unhandled
 ```
 
+Handlers every stack can use go in a library. A script-only library is a text file starting `script "name"`, the way OpenXTalk saves one; [`load extension`](../dictionary/load-extension.command.md) puts its handlers in the message path after the stack, and `unload extension` takes them out. Here the library's text is given directly with `from data`:
+
+```xtalk
+load extension from data ("script" && quote & "com.example.shout" & quote & return & "function shout pText" & return & "return toUpper(pText)" & return & "end shout")
+put shout("hello")
+unload extension "com.example.shout"
+```
+
+```output
+HELLO
+```
+
 ## Doing something later
 
 `send ... in` sends a message after a while, and your script carries on at once:

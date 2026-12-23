@@ -2142,15 +2142,26 @@ impl Interpreter {
                         .unwrap_or_default();
                     self.push(text);
                 }
-                "loadedextensions" => {
+                // PKG-11, PKG-16: the loaded packages are the libraries in
+                // use that carry an `xtPackageId` (stdlib/packages.xt sets
+                // it); the loadedExtensions also lists the part kinds.
+                "loadedextensions" | "loadedpackages" => {
                     let mut ids: Vec<String> = self
-                        .world
-                        .parts
-                        .values()
-                        .flat_map(|d| d.props.iter())
-                        .filter(|p| p.name == "widgetkind" && !p.default.is_empty())
-                        .map(|p| p.default.clone())
+                        .using
+                        .iter()
+                        .filter_map(|&s| self.world.get_prop(s, "xtpackageid").ok())
+                        .filter(|id| !id.is_empty())
                         .collect();
+                    if name == "loadedextensions" {
+                        ids.extend(
+                            self.world
+                                .parts
+                                .values()
+                                .flat_map(|d| d.props.iter())
+                                .filter(|p| p.name == "widgetkind" && !p.default.is_empty())
+                                .map(|p| p.default.clone()),
+                        );
+                    }
                     ids.sort();
                     ids.dedup();
                     self.push(ids.join("\n"));
@@ -4519,6 +4530,23 @@ impl Interpreter {
                         } else {
                             own
                         }
+                    } else if prop == "filename" {
+                        // PKG-5: the file of the object's stack, else of
+                        // its main stack, as in OpenXTalk (a substack and
+                        // a control have none of their own). A library
+                        // finds its own folder this way.
+                        let mut stack = self.world.stack_of(id);
+                        let mut file = String::new();
+                        while let Some(s) = stack {
+                            file = self.world.get_prop(s, "filename")?;
+                            if !file.is_empty() {
+                                break;
+                            }
+                            stack = self.world.get(s).and_then(|o| o.parent).filter(|p| {
+                                self.world.get(*p).map(|o| o.kind) == Some(ObjKind::Stack)
+                            });
+                        }
+                        file
                     } else if crate::objects::is_rect_key(prop) {
                         self.effective_rect(id, prop, host)?
                     } else if let Some(pattern) = self.world.inherited_pattern(id, prop) {

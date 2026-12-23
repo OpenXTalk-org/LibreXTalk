@@ -1,6 +1,6 @@
 # Extension packages and the package manager (design, first draft)
 
-Status: **proposed, 2026-12-22, from the maintainer's description; nothing built.** Names marked *(proposed)* are not decided.
+Status: **proposed, 2026-12-22, from the maintainer's description. First part built 2026-12-23** (`stdlib/packages.xt`): script-only libraries, package folders with `package.md`, extension folders with `manifest.xml` (PKG-17), `load`/`unload extension` and `package`, `the loadedPackages`, `packageInfo()`; not yet the zipped `.xtpkg` and `.lce` (no zip reader), the folders and startup list (PKG-8), permissions (PKG-9), docs merging into the Dictionary page (PKG-13), the palette (PKG-12), or `xt package` (PKG-14). Names marked *(proposed)* are not decided.
 Roadmap F ("extension manifest and C ABI"), and it carries G3's sound modules, the text-outline module (OUT-1), and the maintainer's own libraries.
 
 ## Clean room
@@ -43,6 +43,8 @@ OpenXTalk and LiveCode engines have the words below; libreXTalk answers to them,
 What a compiled `.lcm` Builder extension is (LiveCode Builder bytecode) **cannot be run**: `load extension from file "x.lcm"` answers in `the result` that the module format is not supported, and says so plainly in the manager. Whether we ever **read** such a file for its metadata, docs, or resources, and from what public description, is question 2 below. A widget extension that the engine already has a **stand-in** for (the ones in `parts.xt`: svgIcon, browser, gradientRampEditor, arrayEditor, and the rest) loads as that stand-in, by its id, with no code run.
 
 The **Extension Manager of our own** is the Package Manager palette (PKG-12): a stand-in for OXT's IDE Extension Manager, with the same job (list the loaded and available extensions, load, unload, add from a file, show details), written new, as a stack and scripts, no IDE code used.
+
+- **PKG-17, OpenXTalk extension folders (maintainer, 2026-12-23):** `load extension from file` of an installed extension folder reads its `manifest.xml` into the package's record (id from `name`, `title`, `author`, `version`, `license`, `type` as the kind, `requires`, `property` with its `get` and `set`, and `metadata` `<prop>.editor`, `label`, `section`, `default`, `min`, `max`, `step` for the Inspector; `handler` names), its `api.lcdoc` into the record's docs, and notes `support/icon.png` and `docs/guide/guide.md`. A script-only library in the folder runs (generalmusic's form). The compiled `module.*.lcm` is never run: the load goes on and `the result` is `compiled LiveCode Builder code isn't run`. A widget whose kind has a stand-in in `parts.xt` is drawn by it; any other gets a part kind of its own (`xt<name>Widget`, `kind "<id>"`), a gray box with the manifest's properties and defaults, made with `create widget ... as "<id>"`; unloading takes the kind away. Formats read from the maintainer's own folders as samples only (`CLEANROOM.md`). A zipped `.lce` waits for a zip reader.
 
 ## First packages
 
