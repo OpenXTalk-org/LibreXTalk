@@ -126,6 +126,16 @@ function msColor pKind
    end switch
 end msColor
 
+-- WIN-44: a new graphic takes its line width, border, and bevel from the
+-- Tools palette, which would make these small stand-ins too thick or too thin,
+-- or bevel them. They get their own: a one-pixel outline in the edge color,
+-- no border, flat.
+on msThinEdge pGid
+   set the lineSize of pGid to 1
+   set the showBorder of pGid to false
+   set the threeD of pGid to false
+end msThinEdge
+
 function msEdge pKind
    switch pKind
       case "hidden"
@@ -552,6 +562,7 @@ on msRebuild
       create graphic "Screen " & tN
       put it into tGid
       set the style of tGid to "rectangle"
+      msThinEdge tGid
       set the rect of tGid to item 1 of tDesk + round((item 1 of tLine - sBL) * sScale), item 2 of tDesk + round((item 2 of tLine - sBT) * sScale), item 1 of tDesk + round((item 3 of tLine - sBL) * sScale), item 2 of tDesk + round((item 4 of tLine - sBT) * sScale)
       set the opaque of tGid to true
       set the filled of tGid to true
@@ -581,6 +592,7 @@ on msRebuild
       create graphic "Stand-in " & tCount
       put it into tGid
       set the style of tGid to "rectangle"
+      msThinEdge tGid
       set the rect of tGid to tL, tT, tRight, tBottom
       set the opaque of tGid to true
       set the filled of tGid to true

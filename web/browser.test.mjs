@@ -4910,6 +4910,24 @@ send "step1" to card 1 of stack id 1 in 300 milliseconds
   await waitForMessage(page, "0 ");
 });
 
+test("the Window Manager's screens and stand-ins keep a thin flat edge, whatever the template says", { skip }, async () => {
+  // WIN-44: the Tools palette's widths reach new graphics through the
+  // templateGraphic; the palette's own small shapes keep one pixel, flat.
+  const page = await pageWith(`set the lineSize of the templateGraphic to 9
+set the showBorder of the templateGraphic to true
+set the threeD of the templateGraphic to true
+xtShowPalette "windows", "Window Manager"
+put the long id of card 1 of stack "Window Manager" into tWin
+put empty into tSeen
+repeat with i = 1 to the number of graphics of tWin
+  get the short name of graphic i of tWin
+  if word 1 of it is not "Screen" and word 1 of it is not "Stand-in" then next repeat
+  put the lineSize of graphic i of tWin & "/" & the showBorder of graphic i of tWin & "/" & the threeD of graphic i of tWin & return after tSeen
+end repeat
+put "edges:" && (the number of graphics of tWin > 0) && (tSeen contains "9/") && (tSeen contains "true")`);
+  await waitForMessage(page, "edges: true false false");
+});
+
 test("a group scrolls, the pointer's place in a field's text, and the focused control", { skip }, async () => {
   // SCL-3: a group with a scrollbar scrolls on the page and tells the
   // engine; EVT-19: the mouseText under the pointer; EVT-20: the
