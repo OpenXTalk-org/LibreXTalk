@@ -1,0 +1,262 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="generator" content="libreXTalk">
+<meta name="xt-format" content="1">
+<title>Brush Settings</title>
+</head>
+<body>
+<xt-stack id="7801" name="Brush Settings" label="Brush Settings" rect="60,60,300,222" resizable="false">
+<script type="text/x-xtalk">
+-- Brush Settings (TL-24, maintainer 2026-12-23: "maybe brush setting will
+-- need its own settings palette? ... without cluttering up the Tools
+-- palette"): the brush's shape, and three sliders for libreXTalk's own
+-- settings, brushHardness (PNT-25), brushSpacing (PNT-26), and
+-- brushOpacity (PNT-27), with a short stroke painted as they would paint
+-- it. Tools > Brush Settings, or a double-click on BRUSH # in the Tools
+-- palette, opens it.
+--
+-- More settings go in rows of their own under the sliders, each a label,
+-- a number, and a slider (bsRow), and the preview moves down.
+--
+-- Nothing here asks on a timer: a slider tells it when it moves, the
+-- Tools palette tells it when the shape changes (brushShapeChanged), and
+-- the system tells it when it goes light or dark.
+on preOpenStack
+   if the shiftKey is "down" or the optionKey is "down" then
+      set the style of this stack to "topLevel"
+   else
+      set the style of this stack to "palette"
+   end if
+   pass preOpenStack
+end preOpenStack
+</script>
+  <xt-card id="1002" cantselect="true">
+<script type="text/x-xtalk">
+-- sPath: the shape's outline (as toolsShapePath gives it, in a 32 by 32
+-- box), sWidth its width in pixels, sNumber the brush's number.
+local sPath, sWidth, sNumber
+
+on openCard
+   bsInk
+   bsShowSettings
+   -- The Tools palette says which shape is in use, if it is open.
+   if there is a stack "Tools" then
+      bsAskTools "toolsTellBrush"
+   else
+      bsGuessShape the brush
+   end if
+end openCard
+
+-- Without the Tools palette, which holds the shapes' pictures, a round
+-- brush is drawn as a circle of its size and any other as a small square,
+-- so the preview still shows the settings.
+command bsGuessShape pNumber
+   local tSizes, tD, tR, tPath
+   put "28,18,12,7" into tSizes
+   if bsRound(pNumber) then
+      put item (pNumber - 4) of tSizes into tD
+   else
+      put 8 into tD
+   end if
+   put tD / 2 into tR
+   if bsRound(pNumber) then
+      put "M" & (16 - tR) & " 16a" & tR && tR && "0 1 0" && tD && "0a" & tR && tR && "0 1 0 -" & tD && "0z" into tPath
+   else
+      put "M" & (16 - tR) & " " & (16 - tR) & "h" & tD & "v" & tD & "h-" & tD & "z" into tPath
+   end if
+   brushShapeChanged pNumber, tPath, tD
+end bsGuessShape
+
+-- The settings' names, in the order of their rows.
+function bsSettings
+   return "brushHardness,brushSpacing,brushOpacity"
+end bsSettings
+
+-- Each slider and its number show the setting as it is now.
+command bsShowSettings
+   local tV
+   repeat for each item tName in bsSettings()
+      do "put the" && tName && "into tV"
+      set the thumbPosition of scrollbar tName of stack "Brush Settings" to tV
+      bsShowNumber tName, tV
+   end repeat
+end bsShowSettings
+
+command bsShowNumber pName, pValue
+   if pName is "brushSpacing" then
+      put pValue & "%" into field (pName & " value") of stack "Brush Settings"
+   else
+      put pValue into field (pName & " value") of stack "Brush Settings"
+   end if
+end bsShowNumber
+
+-- A slider moved: its setting follows at once, and the preview with it.
+on scrollbarDrag pValue
+   local tName
+   put the short name of the target into tName
+   if tName is not among the items of bsSettings() then pass scrollbarDrag
+   put round(pValue) into pValue
+   do "set the" && tName && "to" && pValue
+   bsShowNumber tName, pValue
+   bsPreview
+end scrollbarDrag
+
+on mouseUp
+   if the short name of the target is among the items of "Shape,Shape frame,Shape number" then
+      -- The Tools palette's menu of 36 shapes; it says which was chosen.
+      -- Without it, the Tools palette is opened first, as the Tools menu
+      -- does.
+      if there is no stack "Tools" then
+         open stack "tools.xtstack.html"
+         palette stack "Tools"
+         xtKeepOnScreen "Tools"
+      end if
+      bsAskTools "toolsShapeMenu", "brushshape"
+      exit mouseUp
+   end if
+   pass mouseUp
+end mouseUp
+
+-- A handler of the Tools palette, run as its own clicks run it: its
+-- handlers name its parts by `this stack`.
+command bsAskTools pHandler, pParam
+   local tOld
+   put the defaultStack into tOld
+   set the defaultStack to "Tools"
+   if pParam is empty then
+      dispatch pHandler to stack "Tools"
+   else
+      dispatch pHandler to stack "Tools" with pParam
+   end if
+   set the defaultStack to tOld
+end bsAskTools
+
+-- From the Tools palette: the brush's number, its outline, and its width.
+on brushShapeChanged pNumber, pPath, pWidth
+   put pNumber into sNumber
+   put pPath into sPath
+   put max(1, pWidth) into sWidth
+   put "Brush" && pNumber into field "Shape number" of stack "Brush Settings"
+   if pPath is empty then
+      set the svgXML of image "Shape" of stack "Brush Settings" to empty
+   else
+      set the svgXML of image "Shape" of stack "Brush Settings" to "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path fill='" & bsCSS(bsInkColor()) & "' d='" & pPath & "'/></svg>"
+   end if
+   bsPreview
+end brushShapeChanged
+
+-- The preview: a short stroke, dabs of the shape every brushSpacing
+-- percent of its width along a gentle curve, all at brushOpacity as one
+-- (a stroke never darkens where it overlaps itself, PNT-27), softened when
+-- the brush is round and brushHardness is below 100 (PNT-25). It shows the
+-- settings; the paint code paints the real thing.
+command bsPreview
+   local tW, tH, tStep, tX, tY, tUses, tSoft, tFilter, tColor, tScale, tSVG
+   put the width of image "Preview" of stack "Brush Settings" into tW
+   put the height of image "Preview" of stack "Brush Settings" into tH
+   if sPath is empty then
+      set the svgXML of image "Preview" of stack "Brush Settings" to empty
+      exit bsPreview
+   end if
+   -- The outline is in a 32 box, at the brush's own size in pixels.
+   put 1 into tScale
+   put max(2, sWidth * tScale * the brushSpacing / 100) into tStep
+   if the brushSpacing <= 25 and not bsRound(sNumber) then put 1 into tStep
+   put 16 * tScale into tX
+   repeat while tX <= tW - 16 * tScale
+      put tH / 2 + sin(tX / 30) * (tH / 2 - 16 * tScale) * 0.6 into tY
+      put "<use href='#dab' x='" & round(tX - 16 * tScale) & "' y='" & round(tY - 16 * tScale) & "'/>" after tUses
+      add tStep to tX
+   end repeat
+   put empty into tFilter
+   if bsRound(sNumber) and the brushHardness < 100 then
+      put (100 - the brushHardness) / 100 * sWidth * tScale / 4 into tSoft
+      put "<filter id='soft' x='-50%' y='-50%' width='200%' height='200%'><feGaussianBlur stdDeviation='" & tSoft & "'/></filter>" into tFilter
+   end if
+   put bsCSS(the brushColor) into tColor
+   -- The paper shows the stroke whatever its color: the brushColor is
+   -- white until it is set, so a light brush is shown on dark paper.
+   if bsIsLight(the brushColor) then
+      set the backgroundColor of graphic "Paper" of stack "Brush Settings" to "72,72,72"
+   else
+      set the backgroundColor of graphic "Paper" of stack "Brush Settings" to "232,232,232"
+   end if
+   put "<svg xmlns='http://www.w3.org/2000/svg' width='" & tW & "' height='" & tH & "' viewBox='0 0 " & tW & " " & tH & "'><defs>" & tFilter & "<path id='dab' transform='scale(" & tScale & ")' d='" & sPath & "'/></defs>" into tSVG
+   put "<g fill='" & tColor & "' opacity='" & the brushOpacity / 100 & "'" after tSVG
+   if tFilter is not empty then put " filter='url(#soft)'" after tSVG
+   put ">" & tUses & "</g></svg>" after tSVG
+   set the svgXML of image "Preview" of stack "Brush Settings" to tSVG
+end bsPreview
+
+-- The round brushes, which brushHardness softens (PNT-25).
+function bsRound pNumber
+   -- The shapes 5 to 8 are the round ones (the Tools palette's pictures);
+   -- the engine tells a round brush by its pixels, so an image is soft too
+   -- when it is a dot of 7 pixels or more.
+   return pNumber is an integer and pNumber >= 5 and pNumber <= 8
+end bsRound
+
+-- A color as CSS: "255,0,0" becomes rgb(255,0,0); a name or #hex stays.
+function bsCSS pColor
+   if the number of items of pColor >= 3 and item 1 of pColor is a number then
+      return "rgb(" & item 1 to 3 of pColor & ")"
+   end if
+   if pColor is empty then return "black"
+   return pColor
+end bsCSS
+
+-- Whether a color is light, by its brightness; a name the engine can't
+-- give as numbers counts as dark.
+function bsIsLight pColor
+   if not (the number of items of pColor >= 3 and item 1 of pColor is a number) then
+      if pColor is "white" then return true
+      return false
+   end if
+   return (item 1 of pColor * 299 + item 2 of pColor * 587 + item 3 of pColor * 114) / 1000 > 160
+end bsIsLight
+
+-- The labels and the shape: dark on a light window, light on a dark one,
+-- as the stack's own look says (THM-4).
+function bsInkColor
+   if the effective stackAppearance of this stack is "dark" then return "235,235,235"
+   return "40,40,40"
+end bsInkColor
+
+command bsInk
+   local tInk
+   put bsInkColor() into tInk
+   lock screen
+   repeat with i = 1 to the number of fields of this card
+      set the foregroundColor of field i of this card to tInk
+   end repeat
+   set the foregroundColor of graphic "Shape frame" of this card to tInk
+   -- The shape is drawn in the ink too.
+   if sPath is not empty then brushShapeChanged sNumber, sPath, sWidth
+   unlock screen
+end bsInk
+
+on systemAppearanceChanged
+   bsInk
+end systemAppearanceChanged
+</script>
+    <xt-graphic id="1003" name="Shape frame" xt-style="roundrect" rect="8,24,56,72" tooltip="Click to choose the brush's shape"></xt-graphic>
+    <xt-field id="1004" name="Shape label" locktext="true" opaque="false" showborder="false" rect="8,6,64,22" textsize="11"><p>Shape</p></xt-field>
+    <xt-image id="1005" name="Shape" locklocation="true" rect="16,32,48,64" tooltip="Click to choose the brush's shape"></xt-image>
+    <xt-field id="1006" name="Shape number" locktext="true" opaque="false" showborder="false" rect="4,74,60,90" textsize="10" textalign="center"><p>Brush</p></xt-field>
+    <xt-field id="1007" name="brushHardness label" locktext="true" opaque="false" showborder="false" rect="66,6,170,22" textsize="11"><p>Hardness</p></xt-field>
+    <xt-field id="1008" name="brushHardness value" locktext="true" opaque="false" showborder="false" rect="180,6,232,22" textsize="11" textalign="right"><p>100</p></xt-field>
+    <xt-scrollbar id="1009" name="brushHardness" orientation="horizontal" startvalue="0" endvalue="100" thumbposition="100" rect="66,22,232,38" tooltip="How hard the edge of a round brush is: 0 fades from the middle"></xt-scrollbar>
+    <xt-field id="1010" name="brushSpacing label" locktext="true" opaque="false" showborder="false" rect="66,40,170,56" textsize="11"><p>Spacing</p></xt-field>
+    <xt-field id="1011" name="brushSpacing value" locktext="true" opaque="false" showborder="false" rect="180,40,232,56" textsize="11" textalign="right"><p>25%</p></xt-field>
+    <xt-scrollbar id="1012" name="brushSpacing" orientation="horizontal" startvalue="1" endvalue="200" thumbposition="25" rect="66,56,232,72" tooltip="The distance between dabs, as a percent of the brush's width"></xt-scrollbar>
+    <xt-field id="1013" name="brushOpacity label" locktext="true" opaque="false" showborder="false" rect="66,74,170,90" textsize="11"><p>Opacity</p></xt-field>
+    <xt-field id="1014" name="brushOpacity value" locktext="true" opaque="false" showborder="false" rect="180,74,232,90" textsize="11" textalign="right"><p>100</p></xt-field>
+    <xt-scrollbar id="1015" name="brushOpacity" orientation="horizontal" startvalue="0" endvalue="100" thumbposition="100" rect="66,90,232,106" tooltip="How opaque a whole stroke is"></xt-scrollbar>
+    <xt-graphic id="1016" name="Paper" xt-style="rectangle" filled="true" backcolor="216,216,216" forecolor="150,150,150" rect="8,112,232,156"></xt-graphic>
+    <xt-image id="1017" name="Preview" locklocation="true" rect="8,112,232,156" tooltip="A stroke with these settings"></xt-image>
+  </xt-card>
+</xt-stack>
+</body>
+</html>

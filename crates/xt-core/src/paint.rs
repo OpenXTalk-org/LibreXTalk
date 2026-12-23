@@ -414,6 +414,12 @@ pub struct Settings {
     /// How hard a round brush's or eraser's edge is (PNT-25), 0.0 to 1.0:
     /// 1.0 is the hard, whole-pixel edge; less fades it.
     pub hardness: f64,
+    /// The distance between dabs along a stroke, as a percent of the
+    /// brush's width (PNT-26): 25 is the usual, 100 has dabs just touching,
+    /// 200 leaves gaps.
+    pub spacing: f64,
+    /// How opaque a whole stroke is (PNT-27), 0.0 to 1.0.
+    pub opacity: f64,
 }
 
 /// Paint a stroke: the mouse's path, in the picture's own pixels, from
@@ -678,6 +684,28 @@ enum BrushShape {
     Across(i64),
 }
 
+/// The diameter of a brush's pixels if they make a round dab, so
+/// `brushHardness` can soften it (PNT-25): as wide as tall, with its
+/// corners clear, and covering most of that square (a circle covers pi / 4
+/// of it; one drawn in pixels, 0.82 to 0.96). A square covers all of it,
+/// corners and all; a line or a cross far less. Below 7 pixels a dot is
+/// too small to tell, and too small to soften.
+fn round_diameter(offsets: &[(i64, i64)]) -> Option<i64> {
+    let span = |f: fn(&(i64, i64)) -> i64| {
+        let lo = offsets.iter().map(f).min()?;
+        let hi = offsets.iter().map(f).max()?;
+        Some(hi - lo + 1)
+    };
+    let (w, h) = (span(|o| o.0)?, span(|o| o.1)?);
+    let share = offsets.len() as f64 / (w * h) as f64;
+    let left = offsets.iter().map(|o| o.0).min()?;
+    let top = offsets.iter().map(|o| o.1).min()?;
+    let corner = |x: i64, y: i64| offsets.contains(&(x, y));
+    let corners_clear = !corner(left, top) && !corner(left + w - 1, top + h - 1);
+    ((w - h).abs() <= 1 && w >= 7 && corners_clear && (0.65..0.99).contains(&share))
+        .then_some(w.max(h))
+}
+
 fn brush_shape(n: i64) -> BrushShape {
     use BrushShape::*;
     const SIZES: [i64; 6] = [4, 8, 12, 16, 24, 32];
@@ -735,7 +763,15 @@ fn freehand(
     s: &Settings,
     random: &mut dyn FnMut() -> u64,
 ) {
-    const CLEAR: [u8; 4] = [0, 0, 0, 0];
+    // PNT-27: the stroke is gathered into a mask of how much of each pixel
+    // it covers, then laid over the picture once, at `opacity`: a stroke
+    // never darkens where its own dabs overlap.
+    let mut mask = Mask::new(p.width, p.height);
+    let color = match tool {
+        Tool::Pencil => Some(s.pen),
+        Tool::Eraser => None,
+        _ => Some(s.brush_color),
+    };
     match tool {
         // A picture of dots (PNT-23), turned one way or another each time, so
         // it leaves no stripes.
@@ -750,7 +786,7 @@ fn freehand(
                         2 => (-dx, -dy),
                         _ => (dy, -dx),
                     };
-                    p.put(x + dx, y + dy, s.brush_color);
+                    mask.cover(x + dx, y + dy, 1.0);
                 }
             }
         }
@@ -768,40 +804,136 @@ fn freehand(
                             break (dx, dy);
                         }
                     };
-                    p.put(
-                        (x + dx).floor() as i64,
-                        (y + dy).floor() as i64,
-                        s.brush_color,
-                    );
+                    mask.cover((x + dx).floor() as i64, (y + dy).floor() as i64, 1.0);
                 }
             }
         }
         _ => {
-            let (shape, picture, color) = match tool {
-                Tool::Pencil => (BrushShape::Square(1), &None, Some(s.pen)),
-                Tool::Brush => (brush_shape(s.brush), &s.shapes[0], Some(s.brush_color)),
-                _ => (brush_shape(s.eraser), &s.shapes[1], None),
+            let (shape, picture) = match tool {
+                Tool::Pencil => (BrushShape::Square(1), &None),
+                Tool::Brush => (brush_shape(s.brush), &s.shapes[0]),
+                _ => (brush_shape(s.eraser), &s.shapes[1]),
             };
             // A round brush or eraser with a soft edge (PNT-25), stamped
-            // along the stroke and blended over the pixels.
-            if let (BrushShape::Round(d), None, true) = (shape, picture, s.hardness < 1.0) {
-                soft_stroke(p, path, d, s.hardness.max(0.0), color);
-                return;
-            }
-            let offsets = picture.clone().unwrap_or_else(|| shape.offsets());
-            let stamp = |p: &mut Pixels, x: i64, y: i64| {
-                for &(dx, dy) in &offsets {
-                    p.put(x + dx, y + dy, color.unwrap_or(CLEAR));
-                }
+            // along the stroke. Its roundness is the picture's, when the
+            // brushes come from a picture pack, which numbers them its own way.
+            let round = match (shape, picture) {
+                (_, Some(offsets)) => round_diameter(offsets),
+                (BrushShape::Round(d), None) => Some(d),
+                _ => None,
             };
-            let first = path[0];
-            stamp(p, first.0.floor() as i64, first.1.floor() as i64);
-            for pair in path.windows(2) {
-                for (x, y) in bresenham(pair[0], pair[1]) {
-                    stamp(p, x, y);
-                }
+            if let (Some(d), true) = (round, s.hardness < 1.0) {
+                soft_stroke(&mut mask, path, d, s.hardness.max(0.0), s.spacing);
+            } else {
+                let offsets = picture.clone().unwrap_or_else(|| shape.offsets());
+                let width = offsets
+                    .iter()
+                    .map(|o| o.0)
+                    .max()
+                    .zip(offsets.iter().map(|o| o.0).min())
+                    .map_or(1, |(hi, lo)| hi - lo + 1);
+                hard_stroke(&mut mask, path, &offsets, width, s.spacing);
             }
         }
+    }
+    mask.lay_over(p, color, s.opacity);
+}
+
+/// How much of each pixel a stroke covers, 0.0 to 1.0 (PNT-27). A pixel
+/// two dabs cover keeps the larger, so overlaps add nothing.
+struct Mask {
+    width: usize,
+    height: usize,
+    cover: Vec<f32>,
+}
+
+impl Mask {
+    fn new(width: usize, height: usize) -> Mask {
+        Mask {
+            width,
+            height,
+            cover: vec![0.0; width * height],
+        }
+    }
+
+    fn cover(&mut self, x: i64, y: i64, c: f64) {
+        if x < 0 || y < 0 || x as usize >= self.width || y as usize >= self.height {
+            return;
+        }
+        let i = y as usize * self.width + x as usize;
+        self.cover[i] = self.cover[i].max(c as f32);
+    }
+
+    /// The stroke laid over the picture once: painted in `color` at
+    /// `opacity` of its coverage, or taken away when `color` is `None`. A
+    /// whole pixel at full opacity becomes the color exactly, as before.
+    fn lay_over(&self, p: &mut Pixels, color: Option<[u8; 4]>, opacity: f64) {
+        let opacity = opacity.clamp(0.0, 1.0);
+        for (i, &c) in self.cover.iter().enumerate() {
+            if c <= 0.0 {
+                continue;
+            }
+            let (x, y) = (i % self.width, i / self.width);
+            let a = c as f64 * opacity;
+            let now = p.get(x, y);
+            let next = match color {
+                Some(rgba) if a >= 1.0 => rgba,
+                Some(rgba) => blend_over(now, rgba, a),
+                None if a >= 1.0 => [0, 0, 0, 0],
+                None => erase_by(now, a),
+            };
+            p.set(x, y, next);
+        }
+    }
+}
+
+/// A hard brush's pixels along a path (PNT-26). At the usual spacing (25)
+/// or less it is stamped at every pixel, as HyperCard's brushes are, so it
+/// looks as it always has; past that, every `spacing` percent of its width.
+fn hard_stroke(
+    mask: &mut Mask,
+    path: &[(f64, f64)],
+    offsets: &[(i64, i64)],
+    width: i64,
+    spacing: f64,
+) {
+    let mut stamp = |x: i64, y: i64| {
+        for &(dx, dy) in offsets {
+            mask.cover(x + dx, y + dy, 1.0);
+        }
+    };
+    if spacing <= 25.0 {
+        let first = path[0];
+        stamp(first.0.floor() as i64, first.1.floor() as i64);
+        for pair in path.windows(2) {
+            for (x, y) in bresenham(pair[0], pair[1]) {
+                stamp(x, y);
+            }
+        }
+        return;
+    }
+    let step = (width as f64 * spacing / 100.0).max(1.0);
+    along(path, step, |(x, y)| {
+        stamp(x.floor() as i64, y.floor() as i64)
+    });
+}
+
+/// Places every `step` pixels along a path, its start included.
+fn along(path: &[(f64, f64)], step: f64, mut at: impl FnMut((f64, f64))) {
+    let mut last = path[0];
+    at(last);
+    let mut owed = step;
+    for &to in &path[1..] {
+        let len = ((to.0 - last.0).powi(2) + (to.1 - last.1).powi(2)).sqrt();
+        let mut walked = 0.0;
+        while len - walked >= owed {
+            walked += owed;
+            let t = walked / len;
+            at((last.0 + (to.0 - last.0) * t, last.1 + (to.1 - last.1) * t));
+            owed = step;
+        }
+        owed -= len - walked;
+        last = to;
     }
 }
 
@@ -849,65 +981,28 @@ fn erase_by(dst: [u8; 4], alpha: f64) -> [u8; 4] {
     }
 }
 
-/// One round dab, `diameter` across, centered at `(cx, cy)`: painted in
-/// `color`, or taken away from what is there when `color` is `None`.
-fn soft_dab(
-    p: &mut Pixels,
-    (cx, cy): (f64, f64),
-    diameter: i64,
-    hardness: f64,
-    color: Option<[u8; 4]>,
-) {
+/// One round dab, `diameter` across, centered at `(cx, cy)`, in the mask.
+fn soft_dab(mask: &mut Mask, (cx, cy): (f64, f64), diameter: i64, hardness: f64) {
     let r = diameter as f64 / 2.0;
     for y in (cy - r).floor() as i64..=(cy + r).ceil() as i64 {
         for x in (cx - r).floor() as i64..=(cx + r).ceil() as i64 {
-            if x < 0 || y < 0 || x as usize >= p.width || y as usize >= p.height {
-                continue;
-            }
             let dist = ((x as f64 + 0.5 - cx).powi(2) + (y as f64 + 0.5 - cy).powi(2)).sqrt();
             let c = soft_coverage(dist, r, hardness);
-            if c <= 0.0 {
-                continue;
+            if c > 0.0 {
+                mask.cover(x, y, c);
             }
-            let now = p.get(x as usize, y as usize);
-            let next = match color {
-                Some(rgba) => blend_over(now, rgba, c),
-                None => erase_by(now, c),
-            };
-            p.set(x as usize, y as usize, next);
         }
     }
 }
 
-/// A soft round brush along a path (PNT-25): a dab at the start, then one
-/// every quarter of its width (at least a pixel) along the way.
-fn soft_stroke(
-    p: &mut Pixels,
-    path: &[(f64, f64)],
-    diameter: i64,
-    hardness: f64,
-    color: Option<[u8; 4]>,
-) {
-    let step = (diameter as f64 / 4.0).max(1.0);
+/// A soft round brush along a path (PNT-25, PNT-26): a dab at the start,
+/// then one every `spacing` percent of its width (at least a pixel).
+fn soft_stroke(mask: &mut Mask, path: &[(f64, f64)], diameter: i64, hardness: f64, spacing: f64) {
+    let step = (diameter as f64 * spacing / 100.0).max(1.0);
     // Dabs sit on pixel centers, where the hard brush's pixels are.
     let at = |(x, y): (f64, f64)| (x.floor() + 0.5, y.floor() + 0.5);
-    let mut last = at(path[0]);
-    soft_dab(p, last, diameter, hardness, color);
-    let mut owed = step;
-    for &point in &path[1..] {
-        let to = at(point);
-        let len = ((to.0 - last.0).powi(2) + (to.1 - last.1).powi(2)).sqrt();
-        let mut walked = 0.0;
-        while len - walked >= owed {
-            walked += owed;
-            let t = walked / len;
-            let dab = (last.0 + (to.0 - last.0) * t, last.1 + (to.1 - last.1) * t);
-            soft_dab(p, dab, diameter, hardness, color);
-            owed = step;
-        }
-        owed -= len - walked;
-        last = to;
-    }
+    let centers: Vec<(f64, f64)> = path.iter().map(|&q| at(q)).collect();
+    along(&centers, step, |c| soft_dab(mask, c, diameter, hardness));
 }
 
 /// A line `size` pixels thick, a square pen's, as HyperCard's lines are;
@@ -1026,6 +1121,8 @@ mod tests {
             multi_space: 1.0,
             mirrors: 0,
             hardness: 1.0,
+            spacing: 25.0,
+            opacity: 1.0,
         }
     }
 
@@ -1206,6 +1303,32 @@ mod tests {
     }
 
     #[test]
+    fn a_brush_is_round_by_its_pixels_whatever_its_number() {
+        // PNT-25: a picture pack numbers its brushes its own way, so only a
+        // round dab is softened; squares, slashes, and crosses stay hard.
+        // Disks as a picture pack draws them (its brushes 5 to 8 are 28, 18,
+        // 12, and 7 pixels across).
+        for d in [7, 12, 18, 28] {
+            let c = (d - 1) as f64 / 2.0;
+            let disk: Vec<(i64, i64)> = (0..d)
+                .flat_map(|y| (0..d).map(move |x| (x, y)))
+                .filter(|&(x, y)| {
+                    (x as f64 - c).powi(2) + (y as f64 - c).powi(2) <= (d as f64 / 2.0).powi(2)
+                })
+                .collect();
+            assert_eq!(round_diameter(&disk), Some(d), "a disk {d} across");
+        }
+        for shape in [
+            BrushShape::Square(8),
+            BrushShape::Slash(16),
+            BrushShape::Backslash(16),
+            BrushShape::Across(16),
+        ] {
+            assert_eq!(round_diameter(&shape.offsets()), None, "{shape:?}");
+        }
+    }
+
+    #[test]
     fn a_soft_brush_fades_its_edge_and_a_hard_one_does_not() {
         // Brush 11 is round, 24 pixels across: pixels 0 to 23 at a click on 12,12.
         let soft = Settings {
@@ -1231,7 +1354,7 @@ mod tests {
     }
 
     #[test]
-    fn a_soft_eraser_takes_part_of_the_opacity_and_a_stroke_builds_up() {
+    fn a_soft_eraser_takes_part_of_the_opacity_and_a_stroke_does_not_build_up() {
         let soft = Settings {
             eraser: 11,
             hardness: 0.0,
@@ -1259,11 +1382,102 @@ mod tests {
             &brush,
             &mut || 0,
         );
-        assert!(
-            line.get(26, 8)[3] > one.get(12, 8)[3],
-            "overlapping dabs build up"
+        // PNT-27: a stroke never darkens where its own dabs overlap.
+        assert_eq!(
+            line.get(24, 8)[3],
+            one.get(12, 8)[3],
+            "overlapping dabs add nothing"
         );
         assert!(line.get(40, 12)[3] > 0, "the stroke reaches its end");
+    }
+
+    #[test]
+    fn opacity_paints_a_stroke_once_at_that_strength() {
+        // PNT-27: brush 11 (round, 24 across) at opacity 0.5, hard edge.
+        let half = Settings {
+            brush: 11,
+            opacity: 0.5,
+            ..settings()
+        };
+        let mut p = Pixels::new(80, 80);
+        // Across and back over itself, crossing at 40,40.
+        paint(
+            &mut p,
+            Tool::Brush,
+            &[(10.0, 40.0), (70.0, 40.0), (40.0, 10.0), (40.0, 70.0)],
+            &half,
+            &mut || 0,
+        );
+        let middle = p.get(20, 40)[3];
+        assert!((120..=135).contains(&middle), "about half: {middle}");
+        assert_eq!(
+            p.get(40, 40)[3],
+            middle,
+            "no darker where it crosses itself"
+        );
+        assert_eq!(p.get(20, 40)[..3], [255, 0, 0]);
+        // At full opacity a hard brush's pixels are the color exactly.
+        let mut p = Pixels::new(30, 30);
+        paint(
+            &mut p,
+            Tool::Brush,
+            &[(12.0, 12.0)],
+            &Settings {
+                brush: 11,
+                ..settings()
+            },
+            &mut || 0,
+        );
+        assert_eq!(p.get(12, 12), [255, 0, 0, 255]);
+    }
+
+    #[test]
+    fn wide_spacing_leaves_gaps_between_dabs() {
+        // PNT-26: brush 11 is 24 across; at 200 the dabs are 48 apart, so
+        // the middle of a 0 to 48 stroke is clear, and its ends are painted.
+        let wide = Settings {
+            brush: 11,
+            spacing: 200.0,
+            ..settings()
+        };
+        let mut p = Pixels::new(80, 30);
+        paint(
+            &mut p,
+            Tool::Brush,
+            &[(12.0, 12.0), (60.0, 12.0)],
+            &wide,
+            &mut || 0,
+        );
+        assert_eq!(p.get(36, 12)[3], 0, "a gap between the dabs");
+        assert_eq!(p.get(12, 12)[3], 255);
+        assert_eq!(p.get(60, 12)[3], 255);
+        // At the usual 25 a hard brush paints every pixel of the way.
+        let mut p = Pixels::new(80, 30);
+        paint(
+            &mut p,
+            Tool::Brush,
+            &[(12.0, 12.0), (60.0, 12.0)],
+            &Settings {
+                brush: 11,
+                ..settings()
+            },
+            &mut || 0,
+        );
+        assert_eq!(p.get(36, 12)[3], 255);
+        // A soft brush spaces its dabs the same way.
+        let soft = Settings {
+            hardness: 0.0,
+            ..wide.clone()
+        };
+        let mut p = Pixels::new(80, 30);
+        paint(
+            &mut p,
+            Tool::Brush,
+            &[(12.0, 12.0), (60.0, 12.0)],
+            &soft,
+            &mut || 0,
+        );
+        assert_eq!(p.get(36, 12)[3], 0);
     }
 
     #[test]

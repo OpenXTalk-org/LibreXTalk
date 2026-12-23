@@ -13798,6 +13798,9 @@ const PAINT_SETTINGS: &[(&str, &str, SettingCheck)] = &[
     ("multiSpace", "1", SettingCheck::Whole(1, i64::MAX)),
     // libreXTalk's (PNT-25): how hard a round brush's or eraser's edge is, 0 (all fade) to 100 (a whole-pixel edge).
     ("brushHardness", "100", SettingCheck::Whole(0, 100)),
+    // PNT-26, PNT-27 (maintainer, 2026-12-23): libreXTalk's own.
+    ("brushSpacing", "25", SettingCheck::Whole(1, 200)),
+    ("brushOpacity", "100", SettingCheck::Whole(0, 100)),
     ("brushPattern", "", SettingCheck::Any),
     ("penPattern", "", SettingCheck::Any),
     // Of the JPEG files `export` makes (IMG-5); 100 as in OpenXTalk.

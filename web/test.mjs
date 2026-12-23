@@ -486,7 +486,32 @@ test("the Tools palette's width icons, numbers, and labels follow light and dark
   await h.run('set the stackAppearance of stack "Tools" to "light"');
   assert.equal(await ink(), "40,40,40 40,40,40 40,40,40");
   await h.run('set the stackAppearance of stack "Tools" to "dark"');
-  assert.equal(await ink(), "235,235,235 235,235,235 235,235,235");
+  // TL-23: FILL's label sits on its light swatch box, so it stays dark.
+  assert.equal(await ink(), "235,235,235 235,235,235 40,40,40");
+});
+
+test("only the colors have swatch boxes; the shapes and Draw Filled are drawn in the ink (TL-23)", async () => {
+  const { h, ui, library } = await host({});
+  library.addPicked("tools.xtstack.html", await readFile(fileURLToPath(new URL("./tools.xtstack.html", import.meta.url)), "utf8"));
+  await h.run('open stack "tools.xtstack.html"\npalette stack "Tools"');
+  const ask = async (expr) => {
+    await h.run(`put ${expr}`);
+    return ui.out.pop().trim();
+  };
+  const part = (kind, name) => `${kind} "${name}" of stack "Tools"`;
+  for (const key of ["pfilled", "brushshape", "sprayshape", "erasershape"]) {
+    assert.equal(await ask(`the visible of ${part("graphic", `sw color ${key}`)}`), "false", `no box on ${key}`);
+    assert.equal(await ask(`the blendLevel of ${part("graphic", `sw card ${key}`)}`), "100", `a clear frame on ${key}`);
+  }
+  for (const key of ["fill", "stroke", "brush", "pen"]) {
+    assert.equal(await ask(`the visible of ${part("graphic", `sw color ${key}`)}`), "true", `${key} keeps its box`);
+  }
+  await h.run('set the stackAppearance of stack "Tools" to "dark"\nsend "toolsRefreshSwatches" to stack "Tools"');
+  assert.match(await ask(`the svgXML of ${part("image", "sw shape brushshape")}`), /fill='rgb\(235,235,235\)'/);
+  assert.equal(await ask(`the foregroundColor of ${part("graphic", "sw filled pfilled")}`), "235,235,235");
+  await h.run('set the stackAppearance of stack "Tools" to "light"\nsend "toolsRefreshSwatches" to stack "Tools"');
+  assert.match(await ask(`the svgXML of ${part("image", "sw shape brushshape")}`), /fill='rgb\(40,40,40\)'/);
+  assert.equal(await ask(`the foregroundColor of ${part("graphic", "sw filled pfilled")}`), "40,40,40");
 });
 
 test("the Tools palette chooses the tool, and follows it", async () => {

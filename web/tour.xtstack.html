@@ -465,7 +465,7 @@ command paintStroke pFrom, pTo
 end paintStroke
 
 on mouseUp
-  local tMirrors
+  local tMirrors, tR
   switch the short name of the target
     case "Brush"
     case "Spray"
@@ -490,6 +490,18 @@ on mouseUp
       break
     case "Clear"
       set the text of image "Canvas" to empty
+      break
+    case "Brush Settings"
+      -- TL-24: the IDE's palette; this card's strokes follow its
+      -- brushHardness, brushSpacing, and brushOpacity, as every brush does.
+      -- Beside the Tour, not over the picture, when the screen has room;
+      -- its rect is read first, as opening the palette makes it the
+      -- defaultStack.
+      put the rect of this stack into tR
+      xtShowBrushSettings
+      if item 3 of tR + 250 <= item 3 of the screenRect then
+         set the topLeft of stack "Brush Settings" to item 3 of tR + 8, item 2 of tR
+      end if
       break
     default
       pass mouseUp
@@ -557,6 +569,8 @@ end paintPattern
     <xt-button id="199" name="Mirrors" label="Mirrors: 4" rect="268,154,484,176"></xt-button>
     <xt-button id="200" name="Kaleidoscope" rect="268,184,372,208"></xt-button>
     <xt-button id="201" name="Clear" rect="380,184,484,208"></xt-button>
+    <xt-button id="288" name="Brush Settings" label="Brush Settings…" rect="268,214,484,236" tooltip="Hardness, spacing, and opacity for the brush"></xt-button>
+    <xt-field id="289" name="About brush settings" locktext="true" opaque="false" showborder="false" dontwrap="true" rect="120,238,380,256" textsize="10" textalign="center"><p>Brush Settings: soft, spaced, or see-through</p></xt-field>
   </xt-card>
   <xt-card id="260" xt-background="1" name="Image tools">
     <script type="text/x-xtalk">

@@ -657,6 +657,8 @@ impl Interpreter {
             multi_space: num("multiSpace"),
             mirrors: own("brushMirrors").trim().parse().unwrap_or(0),
             hardness: (num("brushHardness") / 100.0).clamp(0.0, 1.0),
+            spacing: num("brushSpacing").clamp(1.0, 200.0),
+            opacity: (num("brushOpacity") / 100.0).clamp(0.0, 1.0),
         }
     }
 

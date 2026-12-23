@@ -112,6 +112,14 @@ The same holds for any target with no window manager (the Wii, 5.15), so this be
 
 **Width buttons look like buttons (TL-16, maintainer, 2026-12-22):** the Tools palette's line and border width buttons show only OXTide's LineSize icon and the width with its ▾, with no swatch box, frame, or label under them; the name and width are in the toolTip ("Line width: 5"). The frame stays, wholly see-through (`blendLevel` 100), so a click anywhere on the button opens the menu of widths. Color swatches (FILL, STROKE, BRUSH, PEN) keep their look.
   The Checkbox and Radio Button tool icons lost the dash beside them, so the box and the circle fill their space, as large as the other icons (maintainer, 2026-12-22).
+**Only colors have swatch boxes (TL-23, maintainer, 2026-12-23):** in the Tools palette only FILL, STROKE, BRUSH, and PEN keep the round swatch frame and the color box; Draw Filled and the BRUSH #, SPRAY #, and ERASE # shapes show only their picture and label, with the frame wholly see-through so a click still lands (as TL-16).
+The shapes and the Draw Filled square are drawn in the window's ink (THM-4): dark on a light window, light on a dark one; the square is filled with the ink while Draw Filled is on and hollow while it is off.
+The labels kept under them are in the ink too (decided 2026-12-23: kept rather than moved to the toolTip, so the row still reads at a glance); the colors' labels stay dark, on their light boxes.
+The palette draws the swatches again when it opens and when the system's look changes, so a file saved in one look shows right in the other.
+**Brush Settings (TL-24, maintainer, 2026-12-23):** an IDE palette (`web/ide/brush.xtstack.html`, `xtShowBrushSettings`) for the brush's shape and the three settings that aren't colors or shapes: `brushHardness` (PNT-25), `brushSpacing` (PNT-26), and `brushOpacity` (PNT-27), each a slider with its number, and a preview of a short stroke painted with them, on paper dark enough to show a light `brushColor`.
+It opens from Tools > Brush Settings..., from a double-click on BRUSH # in the Tools palette (a single click still opens the menu of shapes, after 300 ms), and from the Tour's Painting card.
+A click on its shape opens the Tools palette's menu of shapes; when the shape changes, the Tools palette tells it (`toolsTellBrush`, `brushShapeChanged`), so nothing polls.
+Without the Tools palette it draws a round brush as a circle of its size.
 **The screen**
 
 - `the screenRect` is `0,0,<width>,<height>` of the browser window's viewport, and changes when the browser window is resized (a `resizeScreen`-style message is open).

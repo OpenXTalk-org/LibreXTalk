@@ -4,3 +4,4 @@ text.xtstack.html
 windows.xtstack.html
 about.xtstack.html
 environment.xtstack.html
+brush.xtstack.html

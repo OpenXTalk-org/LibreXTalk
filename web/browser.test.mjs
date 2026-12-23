@@ -5477,7 +5477,10 @@ put ready
   await page.waitFor(`!${menu}`, { what: "the menu to close" });
   await page.waitFor(`${shape} !== ${JSON.stringify(before)}`, { what: "the swatch to show it" });
   assert.match(third, /data:image/);
-  assert.equal((await page.eval(shape)).match(/data:image[^")]*/)?.[0], third.match(/data:image[^")]*/)?.[0]);
+  // The same shape; the swatch draws it in the window's ink (TL-23), the
+  // white menu in black.
+  const outline = (html) => atob(html.match(/data:image\/svg\+xml;base64,([^")]*)/)?.[1] ?? "").replace(/fill='[^']*'/, "");
+  assert.equal(outline(await page.eval(shape)), outline(third));
 });
 
 test("the Color Swatches palette lists the engine's colors and the palettes folder", { skip }, async () => {
@@ -5560,6 +5563,136 @@ test("the Tour's Painting card keeps a stroke in its picture", { skip }, async (
   await page.mouse("mouseReleased", x2 + 30, y2);
   await page.waitFor(`${src} !== ${JSON.stringify(first)}`, { what: "the second stroke" });
   assert.equal(await page.eval(images), before);
+});
+
+// The alphas of an image's picture, read in the page: whether any pixel is
+// partly clear, which only a soft edge or a lighter stroke paints.
+const partlyClear = (name) => `(async () => {
+  const el = document.querySelector('[data-name="${name}"]');
+  const img = new Image(); img.src = el.src; await img.decode();
+  const c = document.createElement("canvas"); c.width = img.naturalWidth; c.height = img.naturalHeight;
+  const g = c.getContext("2d"); g.drawImage(img, 0, 0);
+  const d = g.getImageData(0, 0, c.width, c.height).data;
+  let part = 0, whole = 0;
+  for (let i = 3; i < d.length; i += 4) { if (d[i] === 255) whole++; else if (d[i] > 0) part++; }
+  return JSON.stringify({ part, whole });
+})()`;
+
+test("Brush Settings sets the brush's hardness, spacing, and opacity with its sliders (TL-24)", { skip }, async () => {
+  // TL-24: opened as a palette; the Tools palette tells it the shape; a
+  // slider sets its setting as it moves, and the preview follows; in dark
+  // its labels are light (THM-4).
+  const page = await pageWith(`set the topLeft of this stack to 560,160
+open stack "tools.xtstack.html"
+palette stack "Tools"
+set the cClosed of stack "Tools" to "extras"
+send "toolsLayout" to stack "Tools"
+xtShowBrushSettings
+-- A round shape, which brushHardness softens; Tools tells the palette.
+set the defaultStack to "Tools"
+send "toolsNumSet brushshape, 7" to stack "Tools"
+set the topLeft of stack "Brush Settings" to 640,140
+hide message box
+put "bs" && the mode of stack "Brush Settings"
+`);
+  await waitForMessage(page, "bs 4");
+  await page.waitFor(`document.querySelector('[data-name="Shape number"]')?.value.includes("Brush 7")`, { what: "the palette told" });
+  await page.waitFor(`document.querySelector('[data-name="Shape"]')?.src?.startsWith("data:")`, { what: "the shape from Tools" });
+  const value = (name) => page.eval(`(() => { const el = document.querySelector('[data-name="${name} value"]'); return (el.value ?? el.textContent).trim(); })()`);
+  assert.equal(await value("brushHardness"), "100");
+  const preview = `atob(document.querySelector('[data-name="Preview"]').src.split(",")[1])`;
+  assert.ok(!(await page.eval(`${preview}.includes("feGaussianBlur")`)), "hard: no softening");
+  // All the way to the left: 0.
+  await page.drag('[data-name="brushHardness"]', -200, 0);
+  await page.waitFor(`(document.querySelector('[data-name="brushHardness value"]').value ?? "").trim() === "0"`, { what: "hardness 0" });
+  await page.waitFor(`${preview}.includes("feGaussianBlur")`, { what: "the preview softened" });
+  await page.drag('[data-name="brushOpacity"]', -200, 0);
+  await page.waitFor(`(document.querySelector('[data-name="brushOpacity value"]').value ?? "").trim() === "0"`, { what: "opacity 0" });
+  await page.waitFor(`${preview}.includes("opacity='0'")`, { what: "the preview see-through" });
+  // To the end of the track, still inside the palette.
+  await page.drag('[data-name="brushSpacing"]', 85, 0);
+  await page.waitFor(`parseInt(document.querySelector('[data-name="brushSpacing value"]').value ?? "0") >= 190`, { what: "spacing near 200" });
+  if (process.env.XT_SHOT) {
+    const { data } = await page.send("Page.captureScreenshot", { format: "png" });
+    writeFileSync(`${process.env.XT_SHOT}-brush-settings-light.png`, Buffer.from(data, "base64"));
+  }
+  const ink = `getComputedStyle(document.querySelector('[data-name="brushHardness label"]')).color`;
+  assert.equal(await page.eval(ink), "rgb(40, 40, 40)");
+  const errors = (await consoleLines(page)).filter((line) => /error/i.test(line));
+  assert.deepEqual(errors, []);
+});
+
+test("in dark, Brush Settings and the Tools palette's shapes and Draw Filled are drawn light (TL-23, TL-24)", { skip }, async () => {
+  const page = await pageWith(`set the topLeft of this stack to 560,160
+open stack "tools.xtstack.html"
+set the stackAppearance of stack "Tools" to "dark"
+palette stack "Tools"
+send "toolsRefreshSwatches" to stack "Tools"
+xtShowBrushSettings
+set the stackAppearance of stack "Brush Settings" to "dark"
+send "bsInk" to card 1 of stack "Brush Settings"
+set the cClosed of stack "Tools" to "extras"
+send "toolsLayout" to stack "Tools"
+set the topLeft of stack "Brush Settings" to 640,140
+hide message box
+put "dark ready"
+`);
+  await waitForMessage(page, "dark ready");
+  await page.waitFor(`document.querySelector('[data-name="sw shape brushshape"]')?.src`, { what: "the shape" });
+  // TL-23: no swatch box under a shape or Draw Filled; a color keeps its.
+  const shown = (name) => page.eval(`(() => { const el = document.querySelector('[data-name="${name}"]'); return !!el && getComputedStyle(el).display !== "none" && getComputedStyle(el).visibility !== "hidden" && getComputedStyle(el).opacity !== "0"; })()`);
+  for (const key of ["brushshape", "sprayshape", "erasershape", "pfilled"]) {
+    assert.equal(await shown(`sw color ${key}`), false, `no box on ${key}`);
+  }
+  assert.equal(await shown("sw color fill"), true, "FILL keeps its box");
+  assert.ok((await page.eval(`atob(document.querySelector('[data-name="sw shape brushshape"]').src.split(",")[1])`)).includes("rgb(235,235,235)"), "the shape in the light ink");
+  assert.equal(await page.eval(`getComputedStyle(document.querySelector('[data-name="brushHardness label"]')).color`), "rgb(235, 235, 235)");
+  await page.waitFor(`atob(document.querySelector('[data-name="Shape"]').src.split(",")[1]).includes("rgb(235,235,235)")`, { what: "the palette's shape in the light ink" });
+  if (process.env.XT_SHOT) {
+    await new Promise((r) => setTimeout(r, 500));
+    const { data } = await page.send("Page.captureScreenshot", { format: "png" });
+    writeFileSync(`${process.env.XT_SHOT}-brush-settings-dark.png`, Buffer.from(data, "base64"));
+  }
+});
+
+test("the Tour's Painting card opens Brush Settings, and hardness 0 paints a soft edge (TL-24, PNT-25)", { skip }, async () => {
+  const file = join(dir, "tour-brush.html");
+  writeFileSync(file, pageHtml);
+  const page = await browser.open(pathToFileURL(file).href);
+  await page.waitFor(`document.querySelector(".xt-top .xt-title")?.textContent === "Tour"`, { what: "the Tour to open", timeout: 10000 });
+  await page.click(`.xt-top [data-link="Painting"]`);
+  await page.waitFor(`!!document.querySelector('[data-name="Canvas"]')`, { what: "the Painting card" });
+  await new Promise((r) => setTimeout(r, 800));
+  await page.click('[data-name="Brush Settings"]');
+  await page.waitFor(`!!document.querySelector('[data-name="brushHardness"]')`, { what: "the palette to open" });
+  await page.drag('[data-name="brushHardness"]', -200, 0);
+  await page.waitFor(`(document.querySelector('[data-name="brushHardness value"]').value ?? "").trim() === "0"`, { what: "hardness 0" });
+  // A place in the picture the palette doesn't cover, with room for the stroke.
+  const [x, y] = JSON.parse(await page.eval(`(() => {
+    const el = document.querySelector('[data-name="Canvas"]'); const r = el.getBoundingClientRect();
+    for (let fy = 0.2; fy < 0.9; fy += 0.1) for (let fx = 0.1; fx < 0.7; fx += 0.1) {
+      const [x, y] = [r.left + r.width * fx, r.top + r.height * fy];
+      const free = [0, 20, 40].every((dx) => { const at = document.elementFromPoint(x + dx, y); return at && (at === el || el.contains(at) || at.closest(".xt-top")); });
+      if (free) return JSON.stringify([x, y]);
+    }
+    return "[0,0]";
+  })()`));
+  assert.ok(x > 0, "a place to paint");
+  await page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y, button: "none", buttons: 0 });
+  await page.mouse("mousePressed", x, y);
+  for (const dx of [10, 20, 30, 40]) {
+    await page.mouse("mouseMoved", x + dx, y, { buttons: 1 });
+    await new Promise((res) => setTimeout(res, 120));
+  }
+  await page.mouse("mouseReleased", x + 40, y);
+  await page.waitFor(`document.querySelector('[data-name="Canvas"]').src?.startsWith("data:")`, { what: "the stroke" });
+  if (process.env.XT_SHOT) {
+    await new Promise((r) => setTimeout(r, 500));
+    const { data } = await page.send("Page.captureScreenshot", { format: "png" });
+    writeFileSync(`${process.env.XT_SHOT}-tour-brush.png`, Buffer.from(data, "base64"));
+  }
+  const { part } = JSON.parse(await page.eval(partlyClear("Canvas")));
+  assert.ok(part > 0, `a soft edge: ${part} partly clear pixels`);
 });
 
 test("a click on an image's clear pixels goes to what is under it", { skip }, async () => {
