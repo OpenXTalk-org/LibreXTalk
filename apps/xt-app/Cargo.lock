@@ -2774,7 +2774,7 @@ dependencies = [
 
 [[package]]
 name = "xt-app"
-version = "26.0.0-beta.2"
+version = "26.0.0-beta.3"
 dependencies = [
  "gtk",
  "muda",
@@ -2790,11 +2790,11 @@ dependencies = [
 
 [[package]]
 name = "xt-core"
-version = "26.0.0-beta.2"
+version = "26.0.0-beta.3"
 
 [[package]]
 name = "xt-image"
-version = "26.0.0-beta.2"
+version = "26.0.0-beta.3"
 dependencies = [
  "miniz_oxide 0.8.9",
  "xt-core",
@@ -2804,11 +2804,11 @@ dependencies = [
 
 [[package]]
 name = "xt-macfile"
-version = "26.0.0-beta.2"
+version = "26.0.0-beta.3"
 
 [[package]]
 name = "xt-mhc-stak"
-version = "26.0.0-beta.2"
+version = "26.0.0-beta.3"
 dependencies = [
  "xt-core",
  "xt-image",
@@ -2817,7 +2817,7 @@ dependencies = [
 
 [[package]]
 name = "xt-stackfile"
-version = "26.0.0-beta.2"
+version = "26.0.0-beta.3"
 dependencies = [
  "xt-core",
  "xt-macfile",
