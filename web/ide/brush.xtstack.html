@@ -7,7 +7,7 @@
 <title>Brush Settings</title>
 </head>
 <body>
-<xt-stack id="7801" name="Brush Settings" label="Brush Settings" rect="60,60,300,222" resizable="false">
+<xt-stack id="7801" name="Brush Settings" label="Brush Settings" rect="60,60,300,252" resizable="false">
 <script type="text/x-xtalk">
 -- Brush Settings (TL-24, maintainer 2026-12-23: "maybe brush setting will
 -- need its own settings palette? ... without cluttering up the Tools
@@ -41,6 +41,7 @@ local sPath, sWidth, sNumber
 on openCard
    bsInk
    bsShowSettings
+   bsShowPattern
    -- The Tools palette says which shape is in use, if it is open.
    if there is a stack "Tools" then
       bsAskTools "toolsTellBrush"
@@ -116,8 +117,34 @@ on mouseUp
       bsAskTools "toolsShapeMenu", "brushshape"
       exit mouseUp
    end if
+   -- PNT-30: a pattern swatch sets the brushPattern; "None" clears it.
+   if word 1 of the short name of the target is "pattern" then
+      if word 2 of the short name of the target is "none" then
+         set the brushPattern to empty
+      else
+         set the brushPattern to word 2 of the short name of the target
+      end if
+      bsShowPattern
+      bsPreview
+      exit mouseUp
+   end if
    pass mouseUp
 end mouseUp
+
+-- The chosen pattern's swatch has a wider border in the accent color.
+command bsShowPattern
+   repeat with i = 1 to the number of graphics of card 1 of stack "Brush Settings"
+      put the short name of graphic i of card 1 of stack "Brush Settings" into tName
+      if word 1 of tName is not "pattern" then next repeat
+      if word 2 of tName is the brushPattern or (word 2 of tName is "none" and the brushPattern is empty) then
+         set the lineSize of graphic i of card 1 of stack "Brush Settings" to 2
+         set the foreColor of graphic i of card 1 of stack "Brush Settings" to "43,95,217"
+      else
+         set the lineSize of graphic i of card 1 of stack "Brush Settings" to 1
+         set the foreColor of graphic i of card 1 of stack "Brush Settings" to "150,150,150"
+      end if
+   end repeat
+end bsShowPattern
 
 -- A handler of the Tools palette, run as its own clicks run it: its
 -- handlers name its parts by `this stack`.
@@ -140,7 +167,10 @@ on brushShapeChanged pNumber, pPath, pWidth
    put max(1, pWidth) into sWidth
    put "Brush" && pNumber into field "Shape number" of stack "Brush Settings"
    put sWidth && "px" into field "Shape size" of stack "Brush Settings"
-   if pPath is empty then
+   if bsTonal(pNumber) then
+      -- PNT-29, PNT-32: a tonal brush, drawn by the engine in the ink.
+      set the svgXML of image "Shape" of stack "Brush Settings" to brushSVG(pNumber, bsInkColor())
+   else if pPath is empty then
       set the svgXML of image "Shape" of stack "Brush Settings" to empty
    else
       set the svgXML of image "Shape" of stack "Brush Settings" to "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path fill='" & bsCSS(bsInkColor()) & "' d='" & pPath & "'/></svg>"
@@ -157,7 +187,7 @@ command bsPreview
    local tW, tH, tStep, tX, tY, tUses, tSoft, tFilter, tColor, tScale, tSVG
    put the width of image "Preview" of stack "Brush Settings" into tW
    put the height of image "Preview" of stack "Brush Settings" into tH
-   if sPath is empty then
+   if sPath is empty and not bsTonal(sNumber) then
       set the svgXML of image "Preview" of stack "Brush Settings" to empty
       exit bsPreview
    end if
@@ -165,6 +195,9 @@ command bsPreview
    put 1 into tScale
    put max(2, sWidth * tScale * the brushSpacing / 100) into tStep
    if the brushSpacing <= 25 and not bsRound(sNumber) then put 1 into tStep
+   -- A tonal brush is stamped every brushSpacing percent of its width,
+   -- however close, so its texture shows (PNT-29).
+   if bsTonal(sNumber) then put max(1, sWidth * the brushSpacing / 100) into tStep
    put 16 * tScale into tX
    repeat while tX <= tW - 16 * tScale
       put tH / 2 + sin(tX / 30) * (tH / 2 - 16 * tScale) * 0.6 into tY
@@ -184,12 +217,28 @@ command bsPreview
    else
       set the backgroundColor of graphic "Paper" of stack "Brush Settings" to "232,232,232"
    end if
-   put "<svg xmlns='http://www.w3.org/2000/svg' width='" & tW & "' height='" & tH & "' viewBox='0 0 " & tW & " " & tH & "'><defs>" & tFilter & "<path id='dab' transform='scale(" & tScale & ")' d='" & sPath & "'/></defs>" into tSVG
+   if bsTonal(sNumber) then
+      put "<svg xmlns='http://www.w3.org/2000/svg' width='" & tW & "' height='" & tH & "' viewBox='0 0 " & tW & " " & tH & "'><defs><g id='dab' transform='translate(" & (16 - sWidth div 2) & "," & (16 - sWidth div 2) & ")'>" & bsInner(brushSVG(sNumber, the brushColor)) & "</g></defs>" into tSVG
+   else
+      put "<svg xmlns='http://www.w3.org/2000/svg' width='" & tW & "' height='" & tH & "' viewBox='0 0 " & tW & " " & tH & "'><defs>" & tFilter & "<path id='dab' transform='scale(" & tScale & ")' d='" & sPath & "'/></defs>" into tSVG
+   end if
    put "<g fill='" & tColor & "' opacity='" & the brushOpacity / 100 & "'" after tSVG
    if tFilter is not empty then put " filter='url(#soft)'" after tSVG
    put ">" & tUses & "</g></svg>" after tSVG
    set the svgXML of image "Preview" of stack "Brush Settings" to tSVG
 end bsPreview
+
+-- libreXTalk's tonal brushes, 210001 to 210012 (PNT-29).
+function bsTonal pNumber
+   return pNumber is an integer and pNumber >= 210001 and pNumber <= 210012
+end bsTonal
+
+-- What is inside an SVG's outer element.
+function bsInner pSVG
+   local tStart
+   put offset(">", pSVG) into tStart
+   return char tStart + 1 to -7 of pSVG
+end bsInner
 
 -- The round brushes, which brushHardness softens (PNT-25).
 function bsRound pNumber
@@ -263,6 +312,13 @@ end systemAppearanceChanged
     <xt-scrollbar id="1015" name="brushOpacity" orientation="horizontal" startvalue="0" endvalue="100" thumbposition="100" rect="66,90,232,106" tooltip="How opaque a whole stroke is"></xt-scrollbar>
     <xt-graphic id="1016" name="Paper" xt-style="rectangle" filled="true" backcolor="216,216,216" forecolor="150,150,150" rect="8,112,232,156"></xt-graphic>
     <xt-image id="1017" name="Preview" locklocation="true" rect="8,112,232,156" tooltip="A stroke with these settings"></xt-image>
+    <xt-field id="1021" name="Pattern label" locktext="true" opaque="false" showborder="false" rect="8,164,64,180" textsize="11"><p>Pattern</p></xt-field>
+    <xt-graphic id="1022" name="pattern none" xt-style="rectangle" filled="true" backcolor="255,255,255" forecolor="150,150,150" rect="64,162,86,184" tooltip="No pattern: paint in the brushColor"></xt-graphic>
+    <xt-graphic id="1023" name="pattern 4" xt-style="rectangle" filled="true" backpattern="4" forecolor="150,150,150" rect="92,162,114,184" tooltip="Paint with MetaCard's pattern 4 (set the brushPattern to 4)"></xt-graphic>
+    <xt-graphic id="1024" name="pattern 22" xt-style="rectangle" filled="true" backpattern="22" forecolor="150,150,150" rect="120,162,142,184" tooltip="Paint with MetaCard's pattern 22 (set the brushPattern to 22)"></xt-graphic>
+    <xt-graphic id="1025" name="pattern 49" xt-style="rectangle" filled="true" backpattern="49" forecolor="150,150,150" rect="148,162,170,184" tooltip="Paint with MetaCard's pattern 49 (set the brushPattern to 49)"></xt-graphic>
+    <xt-graphic id="1026" name="pattern 55" xt-style="rectangle" filled="true" backpattern="55" forecolor="150,150,150" rect="176,162,198,184" tooltip="Paint with MetaCard's pattern 55 (set the brushPattern to 55)"></xt-graphic>
+    <xt-graphic id="1027" name="pattern 91" xt-style="rectangle" filled="true" backpattern="91" forecolor="150,150,150" rect="204,162,226,184" tooltip="Paint with MetaCard's pattern 91 (set the brushPattern to 91)"></xt-graphic>
   </xt-card>
 </xt-stack>
 </body>

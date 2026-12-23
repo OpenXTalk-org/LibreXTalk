@@ -422,6 +422,19 @@ pub struct Settings {
     /// The pixels the brush, the eraser, and the spray cover around the
     /// mouse, from a picture (PNT-23); `None` uses the number above.
     pub shapes: [Option<Vec<(i64, i64)>>; 3],
+    /// A tonal brush, eraser, or spray (PNT-29): each pixel it covers and
+    /// how much, from a tonal brush (210001 and up) or an image's alpha or
+    /// grays. It takes the place of the shape above.
+    pub tones: [Option<Vec<(i64, i64, f32)>>; 3],
+    /// The picture the brush, the spray, the bucket, and the inside of
+    /// filled shapes paint with, tiled from the picture's top left
+    /// (PNT-30); `None` paints the `brush_color`.
+    pub brush_pattern: Option<Pixels>,
+    /// The same for the pencil, lines, and outlines, in place of the `pen`.
+    pub pen_pattern: Option<Pixels>,
+    /// With Shift down, the number of angles a line may take (PNT-31,
+    /// `the slices`); `None` lets it go anywhere.
+    pub slices: Option<u32>,
     pub filled: bool,
     pub poly_sides: usize,
     pub round_radius: f64,
@@ -443,6 +456,64 @@ pub struct Settings {
 /// Paint a stroke: the mouse's path, in the picture's own pixels, from
 /// where it was pressed to where it was let go. `random` gives the spray's
 /// dots.
+/// What paint is laid with (PNT-30): a color, or a picture tiled from the
+/// image's top left, whose clear pixels leave what is under them.
+#[derive(Clone, Copy)]
+struct Ink<'a> {
+    color: [u8; 4],
+    tile: Option<&'a Pixels>,
+}
+
+impl Ink<'_> {
+    /// The paint at a pixel, or `None` where a pattern is clear.
+    fn at(&self, x: i64, y: i64) -> Option<[u8; 4]> {
+        let Some(t) = self.tile.filter(|t| t.width > 0 && t.height > 0) else {
+            return Some(self.color);
+        };
+        let c = t.get(
+            x.rem_euclid(t.width as i64) as usize,
+            y.rem_euclid(t.height as i64) as usize,
+        );
+        (c[3] > 0).then_some(c)
+    }
+
+    /// Lays the paint on one pixel: a pattern's part-clear pixels are
+    /// blended over what is there.
+    fn put(&self, p: &mut Pixels, x: i64, y: i64) {
+        if x < 0 || y < 0 || x as usize >= p.width || y as usize >= p.height {
+            return;
+        }
+        match self.at(x, y) {
+            Some(c) if c[3] == 255 => p.put(x, y, c),
+            Some(c) => {
+                let now = p.get(x as usize, y as usize);
+                p.put(
+                    x,
+                    y,
+                    blend_over(now, [c[0], c[1], c[2], 255], c[3] as f64 / 255.0),
+                );
+            }
+            None => {}
+        }
+    }
+}
+
+impl Settings {
+    fn brush_ink(&self) -> Ink<'_> {
+        Ink {
+            color: self.brush_color,
+            tile: self.brush_pattern.as_ref(),
+        }
+    }
+
+    fn pen_ink(&self) -> Ink<'_> {
+        Ink {
+            color: self.pen,
+            tile: self.pen_pattern.as_ref(),
+        }
+    }
+}
+
 pub fn paint(
     p: &mut Pixels,
     tool: Tool,
@@ -459,7 +530,7 @@ pub fn paint(
     }
     // Where it was pressed: moving the mouse on fills nothing more.
     if tool == Tool::Bucket {
-        return fill(p, first, s.brush_color);
+        return fill(p, first, s.brush_ink());
     }
     if matches!(tool, Tool::Curve | Tool::Polygon) {
         return curve(p, path, s);
@@ -488,7 +559,7 @@ pub fn paint(
 /// The paint bucket (PNT-18): the pixel pressed, and all that touch it
 /// side by side in the same color, get `color`. Clear pixels are all one
 /// color, whatever is stored in them.
-fn fill(p: &mut Pixels, at: (f64, f64), color: [u8; 4]) {
+fn fill(p: &mut Pixels, at: (f64, f64), ink: Ink) {
     let (x, y) = (at.0.floor(), at.1.floor());
     if x < 0.0 || y < 0.0 || x >= p.width as f64 || y >= p.height as f64 {
         return;
@@ -496,11 +567,13 @@ fn fill(p: &mut Pixels, at: (f64, f64), color: [u8; 4]) {
     let seen = |px: [u8; 4]| if px[3] == 0 { [0; 4] } else { px };
     let (x, y) = (x as usize, y as usize);
     let old = seen(p.get(x, y));
-    if old == color {
+    if ink.tile.is_none() && old == ink.color {
         return;
     }
-    // Each pixel is colored as it is listed, so it is listed only once.
-    p.set(x, y, color);
+    // The pixels that touch, found first, then painted, so a pattern that
+    // has the old color in it doesn't spread.
+    let mut region = vec![false; p.width * p.height];
+    region[y * p.width + x] = true;
     let mut to_do = vec![(x, y)];
     while let Some((x, y)) = to_do.pop() {
         // One less than 0 wraps to a number past the edge.
@@ -511,11 +584,14 @@ fn fill(p: &mut Pixels, at: (f64, f64), color: [u8; 4]) {
             (x, y + 1),
         ];
         for (x, y) in beside {
-            if x < p.width && y < p.height && seen(p.get(x, y)) == old {
-                p.set(x, y, color);
+            if x < p.width && y < p.height && !region[y * p.width + x] && seen(p.get(x, y)) == old {
+                region[y * p.width + x] = true;
                 to_do.push((x, y));
             }
         }
+    }
+    for (i, _) in region.iter().enumerate().filter(|(_, r)| **r) {
+        ink.put(p, (i % p.width) as i64, (i / p.width) as i64);
     }
 }
 
@@ -524,12 +600,12 @@ fn fill(p: &mut Pixels, at: (f64, f64), color: [u8; 4]) {
 /// The polygon tool (PNT-20) is the same from corner to corner.
 fn curve(p: &mut Pixels, path: &[(f64, f64)], s: &Settings) {
     if s.filled {
-        fill_polygon(p, path, s.brush_color);
+        fill_polygon_with(p, path, s.brush_ink());
     }
     if s.line_size > 0 {
-        line(p, path[0], path[0], s.line_size, Some(s.pen));
+        line(p, path[0], path[0], s.line_size, s.pen_ink());
         for pair in path.windows(2) {
-            line(p, pair[0], pair[1], s.line_size, Some(s.pen));
+            line(p, pair[0], pair[1], s.line_size, s.pen_ink());
         }
     }
 }
@@ -573,7 +649,13 @@ fn shape(p: &mut Pixels, tool: Tool, a: (f64, f64), b: (f64, f64), s: &Settings)
         a
     };
     match tool {
-        Tool::Line => line(p, from, b, s.line_size.max(1), Some(s.pen)),
+        Tool::Line => {
+            let b = match s.slices {
+                Some(n) => snapped(from, b, n),
+                None => b,
+            };
+            line(p, from, b, s.line_size.max(1), s.pen_ink())
+        }
         Tool::RegularPolygon => {
             let radius = (b.0 - a.0).hypot(b.1 - a.1);
             let turn = (b.1 - a.1).atan2(b.0 - a.0);
@@ -585,7 +667,7 @@ fn shape(p: &mut Pixels, tool: Tool, a: (f64, f64), b: (f64, f64), s: &Settings)
                 })
                 .collect();
             if s.filled {
-                fill_polygon(p, &corners, s.brush_color);
+                fill_polygon_with(p, &corners, s.brush_ink());
             }
             if s.line_size > 0 {
                 for i in 0..n {
@@ -594,7 +676,7 @@ fn shape(p: &mut Pixels, tool: Tool, a: (f64, f64), b: (f64, f64), s: &Settings)
                         corners[i],
                         corners[(i + 1) % n],
                         s.line_size,
-                        Some(s.pen),
+                        s.pen_ink(),
                     );
                 }
             }
@@ -619,9 +701,9 @@ fn shape(p: &mut Pixels, tool: Tool, a: (f64, f64), b: (f64, f64), s: &Settings)
                         continue;
                     }
                     if !inside(cx, cy, line_size) {
-                        p.put(x, y, s.pen);
+                        s.pen_ink().put(p, x, y);
                     } else if s.filled {
-                        p.put(x, y, s.brush_color);
+                        s.brush_ink().put(p, x, y);
                     }
                 }
             }
@@ -656,6 +738,18 @@ fn in_round_rect([l, t, r, b]: [f64; 4], radius: f64, x: f64, y: f64, inset: f64
 
 /// Fill a polygon: each pixel whose center is inside (even-odd).
 pub(crate) fn fill_polygon(p: &mut Pixels, corners: &[(f64, f64)], rgba: [u8; 4]) {
+    fill_polygon_with(
+        p,
+        corners,
+        Ink {
+            color: rgba,
+            tile: None,
+        },
+    );
+}
+
+/// The same, with a color or a pattern (PNT-30).
+fn fill_polygon_with(p: &mut Pixels, corners: &[(f64, f64)], ink: Ink) {
     // Only rows and columns of the picture, however far the shape goes.
     let (top, bottom) = corners
         .iter()
@@ -681,7 +775,7 @@ pub(crate) fn fill_polygon(p: &mut Pixels, corners: &[(f64, f64)], rgba: [u8; 4]
             let first = (pair[0] - 0.5).ceil().max(0.0) as usize;
             let end = ((pair[1] - 0.5).ceil().max(0.0) as usize).min(p.width);
             for x in first..end {
-                p.set(x, y, rgba);
+                ink.put(p, x as i64, y as i64);
             }
         }
     }
@@ -722,6 +816,12 @@ fn round_diameter(offsets: &[(i64, i64)]) -> Option<i64> {
     let corners_clear = !corner(left, top) && !corner(left + w - 1, top + h - 1);
     ((w - h).abs() <= 1 && w >= 7 && corners_clear && (0.65..0.99).contains(&share))
         .then_some(w.max(h))
+}
+
+/// The pixels of libreXTalk's own brush `n` (1 to 36), for a program
+/// with no picture pack, as offsets from the middle (PNT-12).
+pub(crate) fn own_brush_offsets(n: i64) -> Vec<(i64, i64)> {
+    brush_shape(n).offsets()
 }
 
 fn brush_shape(n: i64) -> BrushShape {
@@ -785,11 +885,50 @@ fn freehand(
     // it covers, then laid over the picture once, at `opacity`: a stroke
     // never darkens where its own dabs overlap.
     let mut mask = Mask::new(p.width, p.height);
-    let color = match tool {
-        Tool::Pencil => Some(s.pen),
+    let ink = match tool {
+        Tool::Pencil => Some(s.pen_ink()),
         Tool::Eraser => None,
-        _ => Some(s.brush_color),
+        _ => Some(s.brush_ink()),
     };
+    let tones = match tool {
+        Tool::Brush => s.tones[0].as_ref(),
+        Tool::Eraser => s.tones[1].as_ref(),
+        Tool::Spray => s.tones[2].as_ref(),
+        _ => None,
+    };
+    if let Some(tones) = tones {
+        // PNT-29: a tonal brush is stamped every `brushSpacing` percent of
+        // its width, at least a pixel, so its texture shows; a spray's is
+        // turned at each place, as its dots are.
+        let width = tones
+            .iter()
+            .map(|t| t.0)
+            .max()
+            .zip(tones.iter().map(|t| t.0).min());
+        let width = width.map_or(1, |(hi, lo)| hi - lo + 1);
+        let step = (width as f64 * s.spacing / 100.0).max(1.0);
+        let spray = tool == Tool::Spray;
+        let mut stamp = |(x, y): (f64, f64)| {
+            let (x, y) = (x.floor() as i64, y.floor() as i64);
+            let turn = if spray { random() % 4 } else { 0 };
+            for &(dx, dy, c) in tones {
+                let (dx, dy) = match turn {
+                    0 => (dx, dy),
+                    1 => (-dy, dx),
+                    2 => (-dx, -dy),
+                    _ => (dy, -dx),
+                };
+                mask.cover(x + dx, y + dy, c as f64);
+            }
+        };
+        if spray {
+            path.iter().for_each(|&q| stamp(q));
+        } else {
+            along(path, step, stamp);
+        }
+        mask.lay_over(p, ink, s.opacity);
+        return;
+    }
     match tool {
         // A picture of dots (PNT-23), turned one way or another each time, so
         // it leaves no stripes.
@@ -854,7 +993,7 @@ fn freehand(
             }
         }
     }
-    mask.lay_over(p, color, s.opacity);
+    mask.lay_over(p, ink, s.opacity);
 }
 
 /// How much of each pixel a stroke covers, 0.0 to 1.0 (PNT-27). A pixel
@@ -885,18 +1024,30 @@ impl Mask {
     /// The stroke laid over the picture once: painted in `color` at
     /// `opacity` of its coverage, or taken away when `color` is `None`. A
     /// whole pixel at full opacity becomes the color exactly, as before.
-    fn lay_over(&self, p: &mut Pixels, color: Option<[u8; 4]>, opacity: f64) {
+    fn lay_over(&self, p: &mut Pixels, ink: Option<Ink>, opacity: f64) {
         let opacity = opacity.clamp(0.0, 1.0);
         for (i, &c) in self.cover.iter().enumerate() {
             if c <= 0.0 {
                 continue;
             }
             let (x, y) = (i % self.width, i / self.width);
-            let a = c as f64 * opacity;
+            let mut a = c as f64 * opacity;
             let now = p.get(x, y);
-            let next = match color {
-                Some(rgba) if a >= 1.0 => rgba,
-                Some(rgba) => blend_over(now, rgba, a),
+            let next = match ink {
+                Some(ink) => {
+                    // A pattern's clear pixels leave the picture alone, and
+                    // its part-clear ones paint that much (PNT-30).
+                    let Some(rgba) = ink.at(x as i64, y as i64) else {
+                        continue;
+                    };
+                    a *= rgba[3] as f64 / 255.0;
+                    let rgba = [rgba[0], rgba[1], rgba[2], 255];
+                    if a >= 1.0 {
+                        rgba
+                    } else {
+                        blend_over(now, rgba, a)
+                    }
+                }
                 None if a >= 1.0 => [0, 0, 0, 0],
                 None => erase_by(now, a),
             };
@@ -1025,13 +1176,30 @@ fn soft_stroke(mask: &mut Mask, path: &[(f64, f64)], diameter: i64, hardness: f6
 
 /// A line `size` pixels thick, a square pen's, as HyperCard's lines are;
 /// `None` erases.
-fn line(p: &mut Pixels, a: (f64, f64), b: (f64, f64), size: i64, rgba: Option<[u8; 4]>) {
+fn line(p: &mut Pixels, a: (f64, f64), b: (f64, f64), size: i64, ink: Ink) {
     let offsets = BrushShape::Square(size.max(1)).offsets();
     for (x, y) in bresenham(a, b) {
         for &(dx, dy) in &offsets {
-            p.put(x + dx, y + dy, rgba.unwrap_or([0, 0, 0, 0]));
+            ink.put(p, x + dx, y + dy);
         }
     }
+}
+
+/// The end of a line turned to the nearest of `slices` angles about its
+/// start (PNT-31): with 16, every 22.5 degrees, as `the slices` says. Its
+/// length stays.
+fn snapped(a: (f64, f64), b: (f64, f64), slices: u32) -> (f64, f64) {
+    let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+    let len = dx.hypot(dy);
+    if len == 0.0 || slices < 2 {
+        return b;
+    }
+    let step = std::f64::consts::TAU / slices as f64;
+    let angle = (dy.atan2(dx) / step).round() * step;
+    (
+        a.0 + (len * angle.cos()).round(),
+        a.1 + (len * angle.sin()).round(),
+    )
 }
 
 /// The pixels from `a` to `b`, both ends included (Bresenham's line).
@@ -1131,6 +1299,10 @@ mod tests {
             eraser: 2,
             spray: 34,
             shapes: [None, None, None],
+            tones: [None, None, None],
+            brush_pattern: None,
+            pen_pattern: None,
+            slices: None,
             filled: false,
             poly_sides: 4,
             round_radius: 15.0,

@@ -1,0 +1,53 @@
+-- Painting by script: the paint tools paint into an image's pixels, and
+-- `drag` paints as the mouse would. Run it with:
+--   cargo run -p xt-cli -- run examples/painting.xt
+-- It saves painting.png in the folder you run it from.
+
+set the width of this stack to 320
+set the height of this stack to 200
+create image "Canvas"
+set the rect of image "Canvas" to 0,0,320,200
+set the brushColor to "#303848"
+choose brush tool
+
+-- One of MetaCard's 36 brushes: 7 is a round one.
+set the brush to 7
+drag from 20,20 to 300,20
+
+-- libreXTalk's tonal brushes cover parts of pixels, so strokes have texture.
+set the brush to 210001   -- chalk
+drag from 20,50 to 300,50
+set the brush to 210002   -- charcoal
+drag from 20,80 to 300,80
+set the brush to 210008   -- grass
+drag from 20,110 to 300,110
+
+-- A soft, spaced, see-through round brush (the Brush Settings palette's sliders).
+set the brush to 6
+set the brushHardness to 0
+set the brushSpacing to 60
+set the brushOpacity to 50
+drag from 20,140 to 300,140
+set the brushHardness to 100
+set the brushSpacing to 25
+set the brushOpacity to 100
+
+-- A pattern painted in place of the brushColor: MetaCard's pattern 22 if
+-- the picture pack is there; without it, the brushColor.
+set the brushPattern to 22
+set the brush to 5
+drag from 20,175 to 300,175
+set the brushPattern to empty
+
+-- The lasso. A selection with it is made by hand: a script's `drag` gives
+-- only two points, not a loop. When you let go, it snaps inward to the paint,
+-- as HyperCard's does, and keeps that shape, with marching ants around exactly
+-- the pixels chosen; hold Option (Alt) to keep the whole loop. The Tour's
+-- Painting card has one to try.
+choose lasso tool
+put the tool
+choose browse tool
+put "Painted" && the width of image "Canvas" & "x" & the height of image "Canvas" && "pixels"
+export image "Canvas" to file "painting.png" as PNG
+if the result is empty then put "Saved painting.png"
+else put "Couldn't save the picture:" && the result

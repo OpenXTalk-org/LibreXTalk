@@ -48,6 +48,7 @@ pub mod stdlib;
 pub mod styles;
 mod svg;
 pub mod theme;
+pub mod tonal;
 mod turned;
 mod value;
 
@@ -84,6 +85,7 @@ pub mod names {
             "folders",
             "urlencode",
             "urldecode",
+            "brushsvg",
         ]
     }
     /// The commands the engine understands (LST-1).

@@ -44,6 +44,7 @@ jobs:
           node tools/bundle.mjs _site/index.html
           cp _site/index.html _site/librextalk.html
           node tools/dictionary.mjs _site/dictionary.html
+          node tools/guide.mjs _site/guide.html
           cp target/wasm32-unknown-unknown/wasm-release/xt_wasm.wasm _site/engine/
           cp crates/xt-wasm/js/xt.mjs _site/engine/
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0

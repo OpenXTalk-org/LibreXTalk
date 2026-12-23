@@ -62,6 +62,10 @@ on menuPick pItem
         -- The marked one is chosen again.
         replace "!r" with empty in tLook
         set the stackAppearance of this stack to tLook
+        -- What a card draws in the look's ink is drawn again, as when the
+        -- system's look changes (MNU-37, THM-6); dispatch sends it only
+        -- where a handler hears it.
+        dispatch "systemAppearanceChanged" to this card
       else
         -- A stack may handle doMenu itself, as in HyperCard (MNU-8); the
         -- standard library goes to the card.
@@ -109,6 +113,8 @@ on menuPick pItem
     case "Help"
       -- The dictionary's page in a window of its own (IDE-1).
       if pItem is "Dictionary" then xtShowDictionary
+      -- The user guide's chapters, as one page (GDE-2).
+      if pItem is "User Guide" then xtShowGuide
       -- The version, the license, and the mascot (IDE-21).
       if pItem is "About libreXTalk" then xtShowAbout
       break
@@ -187,7 +193,7 @@ end downloadStack
       <xt-button id="9" name="View" xt-style="menu" text="First Card&#10;Previous Card&#10;Next Card&#10;Last Card&#10;-&#10;Light Appearance&#10;Dark Appearance&#10;System Appearance"></xt-button>
       <xt-button id="6" name="Tools" xt-style="menu" text="Tools Palette&#10;Color Swatches&#10;Align &amp;&amp; Distribute&#10;Text Palette&#10;Brush Settings...&#10;Window Manager&#10;Environment Viewer&#10;Message Box&#10;Inspector&#10;Script Editor&#10;Console&#10;-&#10;Browse&#10;Edit"></xt-button>
       <xt-button id="8" name="Windows" xt-style="menu" text="Gather All Windows"></xt-button>
-      <xt-button id="7" name="Help" xt-style="menu" text="Dictionary&#10;-&#10;About libreXTalk"></xt-button>
+      <xt-button id="7" name="Help" xt-style="menu" text="Dictionary&#10;User Guide&#10;-&#10;About libreXTalk"></xt-button>
     </xt-group>
   </xt-card>
 </xt-stack>

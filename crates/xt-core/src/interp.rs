@@ -6064,6 +6064,23 @@ impl Interpreter {
                     self.push(output.stdout);
                     return Ok(());
                 }
+                // PNT-32: `brushSVG(n, color)`, a brush's picture as SVG, for
+                // palettes that show the brushes: MetaCard's 1 to 36, the
+                // tonal ones, or an image's, in the color (black if none),
+                // each pixel as covered as the brush covers it.
+                if wants_value && name.eq_ignore_ascii_case("brushsvg") {
+                    let number = args
+                        .first()
+                        .and_then(|v| v.text().trim().parse::<f64>().ok())
+                        .unwrap_or(0.0) as i64;
+                    let color = args
+                        .get(1)
+                        .map(|v| v.text().to_string())
+                        .unwrap_or_default();
+                    let svg = self.brush_svg(number, &color).unwrap_or_default();
+                    self.push(svg);
+                    return Ok(());
+                }
                 // `hostInfo(key)`: only the standard library may ask the
                 // host (LIB-4); anyone else gets a clear error.
                 if wants_value && name.eq_ignore_ascii_case("hostinfo") {
@@ -10321,6 +10338,9 @@ impl Interpreter {
                         (along(from.0, to.0), along(from.1, to.1))
                     })
                     .collect();
+                // The keys are down while it paints: Shift turns a line
+                // (PNT-31).
+                self.hold_keys(keys);
                 self.paint_with_tool(card, &path, None, false, host)?;
                 Ok(())
             }
@@ -13891,6 +13911,8 @@ const PAINT_SETTINGS: &[(&str, &str, SettingCheck)] = &[
     // PNT-26, PNT-27 (maintainer, 2026-12-23): libreXTalk's own.
     ("brushSpacing", "25", SettingCheck::Whole(1, 200)),
     ("brushOpacity", "100", SettingCheck::Whole(0, 100)),
+    // PNT-31: OXT's (its Dictionary: an integer above 1, 16 by default).
+    ("slices", "16", SettingCheck::Whole(2, 360)),
     ("brushPattern", "", SettingCheck::Any),
     ("penPattern", "", SettingCheck::Any),
     // Of the JPEG files `export` makes (IMG-5); 100 as in OpenXTalk.

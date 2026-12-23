@@ -46,6 +46,7 @@ import { basename, join, resolve } from "node:path";
 import { at, buildPage, idePage, PICTURES } from "./bundler.mjs";
 import { countPictures, usedPictures } from "../web/pictures.mjs";
 import { buildPage as dictionaryPage, readEntries } from "./dictionary.mjs";
+import { buildPage as guidePage } from "./guide.mjs";
 
 const args = process.argv.slice(2);
 const ide = args.includes("--ide");
@@ -64,7 +65,7 @@ if (ide) {
   // The one-window build is an app of its own, so both can be installed.
   name = oneWindow ? "the IDE in one window" : "the IDE";
   stem = oneWindow ? "libreXTalk One Window" : "libreXTalk";
-  html = await idePage({ XT_DICTIONARY_TEXT: dictionaryPage(readEntries()), XT_ONE_WINDOW: oneWindow });
+  html = await idePage({ XT_DICTIONARY_TEXT: dictionaryPage(readEntries()), XT_GUIDE_TEXT: guidePage(), XT_ONE_WINDOW: oneWindow });
 } else {
   const bytes = await readFile(resolve(input));
   let text;

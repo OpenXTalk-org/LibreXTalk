@@ -241,6 +241,16 @@ Some of the language is written in xTalk itself: handlers built into the engine 
 
 The usual synonyms work too: `textColor` and `foregroundColor`, `backgroundColor`, `highlightColor`, and British `colour` spellings. Every part has `foreColor`, `backColor`, `hiliteColor`, `borderColor`, `topColor`, `bottomColor`, `shadowColor`, and `focusColor`. An empty color inherits from the part's owner: its groups, card, background, and stack, and finally from the built-in light or dark theme, by the role it plays (a button's face, a field's surface, a card's window). `the effective backColor of button 1` gives the color actually used, and `the effective stackAppearance` gives `light` or `dark`. When the system switches between light and dark, stacks set to `system` redraw in the new look and the current card gets `systemAppearanceChanged`.
 
+## Painting
+
+    choose brush tool
+    set the brush to 210003               -- a tonal brush: bristle fan
+    set the brushHardness to 40           -- with brushSpacing and brushOpacity
+    set the brushPattern to 22            -- paint MetaCard's pattern 22, tiled
+    drag from 10,10 to 120,40             -- paints into the image under it
+
+The paint tools paint into images' pixels, by hand or by `drag`. The brushes are MetaCard's 36 and libreXTalk's 12 tonal ones (210001 chalk to 210012 cloud), which cover parts of pixels; any image can be a brush too. The Brush Settings palette sets hardness, spacing, and opacity; `brushPattern` paints a picture tiled. As in HyperCard, the lasso selects exactly the pixels you draw around and keeps that shape, with marching ants around them rather than a rectangle; drag it to move them, or press Delete to clear them. See the [painting chapter](docs/guide/02-painting.md) and the [`brush` entry](docs/dictionary/brush.property.md).
+
 ## User levels
 
     put the userLevel                  -- 1 Browsing ... 5 Scripting, 6 Advanced

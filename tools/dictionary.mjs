@@ -57,7 +57,11 @@ function inline(text) {
   for (let m; (m = re.exec(text)); last = re.lastIndex) {
     out += esc(text.slice(last, m.index));
     if (m[1] !== undefined) out += `<code>${esc(m[1])}</code>`;
-    else out += `<a href="#${anchor(m[3])}">${inline(m[2])}</a>`;
+    else {
+      // A link into the user guide goes to its page beside this one (GDE-2).
+      const guide = m[3].match(/^\.\.\/guide\/(\d\d-[^#]+)\.md$/);
+      out += `<a href="${guide ? `guide.html#${guide[1]}` : `#${anchor(m[3])}`}">${inline(m[2])}</a>`;
+    }
   }
   return out + esc(text.slice(last));
 }

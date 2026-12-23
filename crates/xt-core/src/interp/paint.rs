@@ -618,6 +618,105 @@ impl Interpreter {
         (!covered.is_empty()).then_some(covered)
     }
 
+    /// A tonal brush's pixels and how much each covers (PNT-29): an image
+    /// with that id, by its alpha, or by its grays when it has no part-clear
+    /// pixel (white paints nothing, black all); else libreXTalk's own tonal
+    /// brushes, 210001 to 210012. MetaCard's 1 to 36 are never tonal.
+    fn brush_tones(&self, owner: ObjId, number: i64) -> Option<Vec<(i64, i64, f32)>> {
+        if number <= 36 {
+            return None;
+        }
+        if let Some((bytes, spot)) = self.brush_picture(owner, number) {
+            let picture = self.codec.as_ref()?.frame(&bytes, 0).ok()?;
+            if picture.width > 256 || picture.height > 256 {
+                return None;
+            }
+            let (x, y) = spot.split_once(',')?;
+            let (sx, sy): (i64, i64) = (x.parse().ok()?, y.parse().ok()?);
+            let pixels: Vec<[u8; 4]> = (0..picture.height)
+                .flat_map(|py| (0..picture.width).map(move |px| (px, py)))
+                .map(|(px, py)| picture.get(px, py))
+                .collect();
+            let by_alpha = pixels.iter().any(|c| c[3] > 0 && c[3] < 255);
+            let tones: Vec<(i64, i64, f32)> = pixels
+                .iter()
+                .enumerate()
+                .filter_map(|(i, c)| {
+                    let alpha = c[3] as f32 / 255.0;
+                    let dark = 1.0
+                        - (0.299 * c[0] as f32 + 0.587 * c[1] as f32 + 0.114 * c[2] as f32) / 255.0;
+                    let cover = if by_alpha { alpha } else { alpha * dark };
+                    let (px, py) = ((i % picture.width) as i64, (i / picture.width) as i64);
+                    (cover > 0.0).then_some((px + 1 - sx, py + 1 - sy, cover))
+                })
+                .collect();
+            return (!tones.is_empty()).then_some(tones);
+        }
+        crate::tonal::brush(number).map(|t| t.offsets())
+    }
+
+    /// Brush `number` as SVG (PNT-32): its pixels in `color` (any color
+    /// the engine reads; black if empty), each as covered as the brush
+    /// covers it, in a box as large as the brush.
+    pub(super) fn brush_svg(&self, number: i64, color: &str) -> Option<String> {
+        let owner = self.world.current_card?;
+        let tones = match self.brush_tones(owner, number) {
+            Some(t) => t,
+            None => self
+                .brush_pixels(owner, number)
+                .or_else(|| {
+                    (1..=36)
+                        .contains(&number)
+                        .then(|| crate::paint::own_brush_offsets(number))
+                })?
+                .into_iter()
+                .map(|(x, y)| (x, y, 1.0))
+                .collect(),
+        };
+        let left = tones.iter().map(|t| t.0).min()?;
+        let top = tones.iter().map(|t| t.1).min()?;
+        let w = tones.iter().map(|t| t.0).max()? - left + 1;
+        let h = tones.iter().map(|t| t.1).max()? - top + 1;
+        let fill = match crate::color::parse(color).ok().flatten() {
+            Some(c) => {
+                let ch = |v: f64| crate::color::Color::channel(v, 255);
+                format!("rgb({},{},{})", ch(c.r), ch(c.g), ch(c.b))
+            }
+            None => "black".to_string(),
+        };
+        // One path for each of 16 steps of cover, so a picture of 32 by 32
+        // stays small.
+        let mut steps: Vec<String> = vec![String::new(); 16];
+        for &(x, y, c) in &tones {
+            let step = ((c * 15.0).round() as usize).min(15);
+            if c > 0.0 {
+                steps[step.max(1)].push_str(&format!("M{} {}h1v1h-1z", x - left, y - top));
+            }
+        }
+        let mut svg = format!("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 {w} {h}' shape-rendering='crispEdges'>");
+        for (i, d) in steps.iter().enumerate().filter(|(_, d)| !d.is_empty()) {
+            svg.push_str(&format!(
+                "<path fill='{fill}' fill-opacity='{:.2}' d='{d}'/>",
+                i as f64 / 15.0
+            ));
+        }
+        svg.push_str("</svg>");
+        Some(svg)
+    }
+
+    /// The pixels of pattern `number` (PNT-30, as PAT-5 finds it): an
+    /// image of the stack with that id, MetaCard's pattern by number, or
+    /// another stack's image.
+    fn pattern_pixels(&self, owner: ObjId, number: i64) -> Option<Pixels> {
+        let stack = self.world.stack_of(owner);
+        let own = self.world.find_by_id(ObjKind::Image, number, stack);
+        if let (None, Some(picture)) = (own, self.pictures.get(PictureKind::Pattern, number)) {
+            return self.codec.as_ref()?.frame(&picture.bytes, 0).ok();
+        }
+        let image = own.or_else(|| self.image_by_id(owner, number))?;
+        self.image_pixels(image).ok()
+    }
+
     /// The brush or eraser in use as a cursor for the backend (PNT-23), as
     /// MetaCard shows it, so the person sees what a stroke covers. The
     /// spray can, the paint bucket, and the browse tool's hand are named
@@ -684,8 +783,19 @@ impl Interpreter {
             (n @ 1..=36, _) => n,
             (_, usual) => usual,
         };
+        let tones = |name: &str| self.brush_tones(owner?, self.brush_number(name).0);
+        let pattern = |name: &str| {
+            let n = global(name).trim().parse::<f64>().ok()?;
+            self.pattern_pixels(owner?, n as i64)
+        };
+        // PNT-31: Shift turns a line to the nearest of `the slices` angles.
+        let slices = self.modifiers.shift.then(|| num("slices").max(2.0) as u32);
         Settings {
             shapes: [shape("brush"), shape("eraser"), shape("spray")],
+            tones: [tones("brush"), tones("eraser"), tones("spray")],
+            brush_pattern: pattern("brushPattern"),
+            pen_pattern: pattern("penPattern"),
+            slices,
             pen: color("penColor"),
             brush_color: color("brushColor"),
             line_size: num("lineSize") as i64,
