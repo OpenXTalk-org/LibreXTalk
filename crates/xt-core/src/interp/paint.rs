@@ -656,6 +656,7 @@ impl Interpreter {
             multiple: on(own("brushMultiples")) || on(global("multiple")),
             multi_space: num("multiSpace"),
             mirrors: own("brushMirrors").trim().parse().unwrap_or(0),
+            hardness: (num("brushHardness") / 100.0).clamp(0.0, 1.0),
         }
     }
 

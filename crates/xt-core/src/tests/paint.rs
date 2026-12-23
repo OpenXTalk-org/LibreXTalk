@@ -1026,3 +1026,13 @@ end try",
         ]
     );
 }
+
+#[test]
+fn brush_hardness_is_a_paint_setting_from_0_to_100() {
+    // PNT-25: 100 (the hard edge) by default, any whole number 0 to 100.
+    assert_eq!(
+        run("put the brushHardness\nset the brushHardness to 0\nput the brushHardness\nset the brushHardness to 40\nput the brushHardness"),
+        vec!["100", "0", "40"]
+    );
+    run_err("set the brushHardness to 101");
+}
