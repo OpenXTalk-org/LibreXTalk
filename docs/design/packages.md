@@ -1,0 +1,42 @@
+# Extension packages and the package manager (design, first draft)
+
+Status: **proposed, 2026-12-22, from the maintainer's description; nothing built.** Names marked *(proposed)* are not decided.
+Roadmap F ("extension manifest and C ABI"), and it carries G3's sound modules, the text-outline module (OUT-1), and the maintainer's own libraries.
+
+## Clean room
+
+LiveCode's IDE (its extension manager and loading libraries) is GPL: **none of it is read or used.** This design comes from the maintainer's description (2026-12-22) and from LiveCode's public user documentation only; a documentation page read gets a row in `CLEANROOM.md`. We keep LiveCode's *message names* that scripts already use (`extensionInitialize`, `extensionFinalize`, `libraryStack`, `releaseStack`) because user scripts call them; the package format and manager are ours.
+
+## What it is
+
+A **package** is a module the engine and IDE can load and unload while running, carrying its own scripts, docs, metadata, compiled code, and resources, zip-compressed for distribution. Like LiveCode's extension packages (`.lce`), by the maintainer's description, but our own format. A package is **not** a part kind or a widget by itself; it may provide any of these.
+
+- **PKG-1, one package, one identifier:** a reverse-domain id such as `org.openxtalk.library.generalmusic`, a version, and a kind.
+- **PKG-2, kinds *(proposed)*:** `library` (a script-only library), `parts` (part kinds, `part ... end part` definitions, and widget stand-ins), `module` (compiled code: WebAssembly everywhere, a dynamic library on desktop, behind the extension C ABI), `resources` (sounds, pictures, banks, fonts, icon families), `stack` (a stack or IDE palette), and `bundle` (several of these, with dependencies).
+- **PKG-3, the file** *(name proposed: `.xtpkg`)*: a zip with `manifest.json` at the top, plus folders. Same container rules as the binary `.xtstack` (one container design; `xt-compress`). Folders: `scripts/`, `parts/`, `native/<platform>/`, `wasm/`, `resources/`, `docs/` (dictionary entries in the repo's own front-matter format, so they merge into the dictionary and help), `icons/`, `examples/`.
+- **PKG-4, the manifest:** `id`, `name`, `version` (semantic), `kind`, `author`, `license` (an SPDX id; the manager shows it), `description`, `requires` (engine version, platforms, other packages with version ranges), `provides` (the words, part kinds, resources it adds, so the manager and the IDE can show them without loading it), `entry` (scripts to load, in order), `lifecycle` (see PKG-6), `permissions` (see PKG-9), and a checksum list.
+- **PKG-5, script-only libraries:** a file starting `script "org.id"` with handlers and `/** … */` doc comments (the `generalmusic` form) is read as a `library` package whose entry is that script. The doc comments become dictionary entries. A LiveCode `.livecodescript` of this kind loads as one, as far as the language allows; what it cannot be is reported when it loads.
+- **PKG-6, lifecycle:** loading a package, in order: unpack (to memory or a cache), check `requires` and `permissions`, load its resources and part kinds, put its scripts in the message path (`insert script … into back`, LIB-8, as the library's own `extensionInitialize` does today), send **`extensionInitialize`** to the script, send `libraryStack` (LIB-7) if it is a stack. Unloading, in reverse: **`extensionFinalize`**, remove its scripts from the message path, `releaseStack`, unregister part kinds nothing uses, release modules and caches. A package with neither handler loads without complaint; one whose handler errors is unloaded and the error is reported.
+- **PKG-7, on the fly:** load and unload while running, by script, by the manager, by a stack's manifest, or at startup (PKG-8).
+- **PKG-8, where packages live and what loads at startup:** a user folder and a system folder per platform (the engine's folder, `~/Library/Application Support/…`, `%APPDATA%`, `~/.local/share/…`), and a stack's own `requires` list (a stack can ask for a package by id and version and carries it, or says where to fetch it). A list of **enabled** packages loads when the engine or IDE starts. On the web: the page's own packages, plus IndexedDB or the origin-private file system for added ones.
+- **PKG-9, safety:** a package declares what it needs: files and folders, network, processes, native code, the microphone and camera. The user is asked on install and the answer is kept (the permission layer shared with file and url containers, roadmap F). WebAssembly modules are sandboxed and may only call what they declared; **native code is off unless the user allows it for that package**, shown plainly. Checksums are verified; signing is later.
+- **PKG-10, dependencies and conflicts:** a package can require others; the manager loads them first, refuses a cycle, refuses two versions of one id, and says why. Unloading a package others need asks first.
+- **PKG-11, the package manager, in the engine** (scripts can use it, so the IDE is only a front end): `the packages` (installed, with state), `the loadedPackages` (and the LiveCode-compatible `the loadedExtensions`, `the environment`), commands to install from a file or URL, uninstall, enable, disable, load, and unload *(syntax to be proposed in the first PR, as the sound-bank commands are)*, messages `packageLoaded` and `packageUnloaded`. Installing does not load unless asked.
+- **PKG-12, the manager in the IDE:** a Package Manager palette: installed and available, search, install from file, folder, or URL, enable and disable, details (provides, requires, permissions, license, docs), a log of load errors.
+- **PKG-13, docs and help:** a package's `docs/` merge into the dictionary while it is loaded, tagged with the package, and leave when it is unloaded.
+- **PKG-14, building:** `xt package build <folder>` makes the file, checks the manifest, the entries, the doc front matter, and the checksums; `xt package install`, `list`, `remove`, `info`. A project's folder is the same layout as the zip, so the unpacked form is also loadable (development, as the text `.xtstack.html` is).
+- **PKG-15, the engine's own modules are packages:** RustySynth (sound banks), the text-outline module (OUT-1), and later the image-codec switches can ship as `module` packages, loaded when needed, so the engine and the page stay small.
+
+## First packages
+
+1. `org.openxtalk.library.generalmusic`: the maintainer's music library (`docs/design/play-notation.md`), as the model `library` package, with `HyperSounds.sf2` under `resources/`.
+2. The RustySynth module: a `module` package with a `wasm/` build and a `native/` build.
+3. IDE palettes (Align & Distribute, Text, Window Manager) could become `stack` packages later.
+
+## Questions for the maintainer
+
+1. File extension and name: `.xtpkg` or other? "package" or "extension" in the words a script sees (`the loadedExtensions` is LiveCode's)? Proposed: both words work, `package` primary.
+2. Should an `.lce` from LiveCode or OpenXTalk be **read** at all (its scripts, docs, and resources, not its compiled code)? That needs the public format description; ask before any reading.
+3. A manifest in JSON (proposed: we already read JSON) or a text form like the stack files?
+4. Startup list and folders as in PKG-8: right? Does the maintainer want per-user and system folders both?
+5. Native modules: allowed by default for packages the maintainer ships and off for others (proposed), or always asked?
