@@ -203,6 +203,22 @@ put the number of this card
 }
 
 #[test]
+fn go_invisible_and_inv_go_as_usual() {
+    // GO-2: `go invisible`, `go inv` (MetaCard's IDE) and `go visible` are
+    // accepted, and for now go to the card as a plain `go` does.
+    let script = r#"
+create card
+go invisible to card 1
+put the number of this card
+go inv card 2
+put the number of this card
+go visible to card 1
+put the number of this card
+"#;
+    assert_eq!(run(script), vec!["1", "2", "1"]);
+}
+
+#[test]
 fn going_to_a_card_sends_close_and_open_messages() {
     let script = r#"
 create card
