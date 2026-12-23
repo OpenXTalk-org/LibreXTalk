@@ -4,7 +4,7 @@ type: property
 layer: object model
 status: built
 synonyms:
-rules: FNT-3, EFF-2
+rules: FNT-3, EFF-2, EFF-7
 compat: HyperCard, LiveCode
 platforms: all
 ---
@@ -24,7 +24,7 @@ the textFont of <chunk> of <field>
 set the textFont of <chunk> of <field> to <value>
 ```
 
-`the effective textFont` inherits it from the object's groups, card, background, and stack ([`effective`](effective.keyword.md)).
+A new object has none of its own (EFF-7, as in OpenXTalk), so `the effective textFont` inherits it from the object's groups, card, background, and stack ([`effective`](effective.keyword.md)), and the page draws the object in that font.
 
 ## Examples
 

@@ -195,14 +195,15 @@ put "[" & the backColor of group "G" & "]" && "[" & the effective foreColor of b
 "##;
     assert_eq!(
         run(script),
-        // Nothing sets the button's foreColor: the light theme's control text.
+        // Nothing sets the button's foreColor: the light theme's control
+        // text, as `r,g,b` (THM-7); colors that were set keep their form.
         vec![
             "white",
             "gray",
             "navy",
             "#FF0000",
             "gold",
-            "[#FF0000] [#1D1D1F]"
+            "[#FF0000] [29,29,31]"
         ]
     );
 }
@@ -258,9 +259,16 @@ put the effective backColor of field "F"
 put the effective foreColor of field "F"
 put the effective hiliteColor of field "F"
 "#;
+    // As `r,g,b`, the form OpenXTalk gives scripts (THM-7).
     assert_eq!(
         run(script),
-        vec!["#FFFFFF", "#F0F0F2", "#FFFFFF", "#1D1D1F", "#B3D1FF"]
+        vec![
+            "255,255,255",
+            "240,240,242",
+            "255,255,255",
+            "29,29,31",
+            "179,209,255"
+        ]
     );
 }
 
@@ -274,14 +282,36 @@ put the effective foreColor of button "B"
 set the stackAppearance of this stack to "system"
 put the effective backColor of this card
 "#;
-    assert_eq!(run(script), vec!["#1E1E20", "#ECECF0", "#FFFFFF"]);
+    assert_eq!(run(script), vec!["30,30,32", "236,236,240", "255,255,255"]);
 }
 
 #[test]
 fn the_system_appearance_chooses_the_theme() {
     // This host says the system is dark.
     let out = run_informed("put the effective backColor of this card").unwrap();
-    assert_eq!(out, vec!["#1E1E20"]);
+    assert_eq!(out, vec!["30,30,32"]);
+}
+
+#[test]
+fn scripts_read_theme_colors_as_red_green_blue() {
+    // THM-7 (maintainer, 2026-12-23): as in OXT-Beyond (observed
+    // 2026-12-23), a color nobody set reads as `r,g,b`, with no alpha, so
+    // `item 1 of` it is its red; one set as hex or as numbers keeps that
+    // form; the eight effective colors are each `r,g,b` too.
+    let script = r##"
+create button "B"
+put the effective shadowColor of button "B"
+put item 1 of the effective hiliteColor of button "B" is a number
+set the hiliteColor of button "B" to "#FF0000"
+put the effective hiliteColor of button "B"
+set the hiliteColor of button "B" to "10,20,30"
+put the effective hiliteColor of button "B"
+put the number of items of line 1 of the effective colors of button "B"
+"##;
+    assert_eq!(
+        run(script),
+        vec!["0,0,0", "true", "#FF0000", "10,20,30", "3"]
+    );
 }
 
 #[test]
@@ -734,7 +764,7 @@ put \"[\" & the backPattern of button \"B\" & \"]\" && the effective backPattern
 #[test]
 fn the_text_font_and_size_inherit_from_groups_the_card_and_the_stack() {
     // EFF-2. A graphic has no textSize of its own, so it inherits one too;
-    // a button keeps the 12 it starts with.
+    // so does a button, which starts with none (EFF-7, as in OpenXTalk).
     let script = r#"
 set the textFont of this stack to "Courier"
 set the textSize of this stack to 18
@@ -759,8 +789,32 @@ put the effective textSize of button "B"
             "Monaco",
             "Times",
             "Helvetica",
-            "12"
+            "18"
         ]
+    );
+}
+
+#[test]
+fn buttons_and_fields_start_with_no_text_font_or_size_and_inherit_them() {
+    // EFF-7 (maintainer, 2026-12-23): as in OXT-Beyond (observed
+    // 2026-12-23), every kind starts with an empty textFont, textSize,
+    // textStyle, and textHeight, so a stack's or a group's carries down.
+    // A field's textHeight follows the size it inherits (TBL-4); a size a
+    // script or an import set is kept.
+    let script = r#"
+create button "B"
+create field "F"
+put "[" & the textSize of button "B" & "][" & the textFont of button "B" & "][" & the textSize of field "F" & "][" & the textFont of field "F" & "]"
+put the effective textSize of button "B" && the effective textSize of field "F"
+set the textSize of this stack to 18
+set the textFont of this stack to "Courier"
+put the effective textSize of field "F" && the effective textFont of field "F" && the textHeight of field "F" && the effective textHeight of field "F"
+set the textSize of button "B" to 12
+put the textSize of button "B" && the effective textSize of button "B"
+"#;
+    assert_eq!(
+        run(script),
+        vec!["[][][][]", "12 12", "18 Courier 24 24", "12 12"]
     );
 }
 
@@ -869,7 +923,9 @@ put the effective textFont of word 1 to 2 of field "F"
             "Times Courier",
             "Courier 20",
             "30",
-            "blue green",
+            // A run's own color as `r,g,b`, as OXT gives it (THM-7); the
+            // field's, set by the script, as written.
+            "0,0,255 green",
             "bold plain",
             "mixed"
         ]

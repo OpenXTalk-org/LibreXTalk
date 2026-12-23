@@ -4,7 +4,7 @@ type: property
 layer: object model
 status: built
 synonyms:
-rules: EFF-2
+rules: EFF-2, EFF-7
 compat: HyperCard, LiveCode
 platforms: all
 ---
@@ -24,15 +24,18 @@ the textSize of <chunk> of <field>
 set the textSize of <chunk> of <field> to <value>
 ```
 
-`the effective textSize` inherits it from the object's groups, card, background, and stack; a button or field starts at 12 ([`effective`](effective.keyword.md)).
+A new object has none of its own (EFF-7, as in OpenXTalk): `the textSize` is empty, and `the effective textSize` inherits it from the object's groups, card, background, and stack, or is 12 when nothing sets one ([`effective`](effective.keyword.md)). The page draws the object at that size. A size that was set, by a script or in an imported stack, is kept.
 
 ## Examples
 
 ```xtalk
 create field "F"
-put the textSize of field "F"
+put "[" & the textSize of field "F" & "]" && the effective textSize of field "F"
+set the textSize of this stack to 18
+put the effective textSize of field "F"
 ```
 
 ```output
-12
+[] 12
+18
 ```

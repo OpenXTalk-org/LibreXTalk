@@ -3846,10 +3846,11 @@ impl World {
                 if let Some(own) = own.filter(|t| !t.trim().is_empty()) {
                     return Ok(own);
                 }
+                // The textSize it uses: its own, else the nearest along its
+                // groups, card, and stack (EFF-7), else 12.
                 let size = self
-                    .get_prop(id, "textsize")
-                    .ok()
-                    .and_then(|s| s.trim().parse::<f64>().ok())
+                    .inherited_text(id, "textsize")
+                    .and_then(|s| s.parse::<f64>().ok())
                     .filter(|n| *n > 0.0)
                     .unwrap_or(12.0);
                 return Ok(((size * 4.0 / 3.0).floor() as i64).to_string());

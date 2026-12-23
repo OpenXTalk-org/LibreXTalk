@@ -11180,6 +11180,24 @@ impl Interpreter {
             item.set("browse", Value::from("true"));
         }
         let mut props = self.world.properties(id)?;
+        // EFF-7: the page draws with the text font and size the object uses:
+        // its own, else the nearest set along its groups, card, and stack,
+        // as `the effective textFont` gives them, so a button in a Courier
+        // 18 stack is drawn in Courier 18. Resolved here, so no backend
+        // repeats the rule (as the colors, THM-5).
+        for key in ["textfont", "textsize"] {
+            if let Some(v) = self.world.inherited_text(id, key) {
+                props.set(key, Value::from(v));
+            }
+        }
+        // With nothing set, a button's or field's text is 12 points, its
+        // effective textSize, as it was drawn when that was their default;
+        // the page's own 13 is for the other kinds.
+        if matches!(obj.kind, ObjKind::Button | ObjKind::Field)
+            && self.world.inherited_text(id, "textsize").is_none()
+        {
+            props.set("textsize", Value::from("12"));
+        }
         // A default button in a HyperCard stack (HCAddressing true, as the
         // HyperCard importer sets it) is drawn with HyperCard's ring rather
         // than the accent fill (BTN-6, maintainer 2026-12-11).
@@ -11586,7 +11604,19 @@ impl Interpreter {
         prop: &str,
         host: &mut dyn Host,
     ) -> Result<String, XtError> {
-        self.color_for(id, prop, &look_of(host))
+        // THM-7 (maintainer, 2026-12-23): a color the object or an owner
+        // set keeps the form it was set in (`red` stays `red`), as in
+        // OXT-Beyond; a theme color, which nobody set, reads as `r,g,b`
+        // there, so scripts that take `item 1 of` it keep working. The
+        // page still gets `#RRGGBB[AA]` (THM-5, `color_for`).
+        if let Some(set) = self.world.inherited_color(id, prop)? {
+            return Ok(set);
+        }
+        let theme = self.color_for(id, prop, &look_of(host))?;
+        Ok(match crate::color::parse(&theme)? {
+            Some(c) => c.to_rgb_text(),
+            None => theme,
+        })
     }
 
     /// `effective_color`, given whether the system is dark.
@@ -11663,6 +11693,14 @@ impl Interpreter {
         }
         if own.trim().is_empty() || key == "textfont" {
             return self.effective_prop(field, key, host);
+        }
+        // THM-7: a run's own color reads as `r,g,b`, as OXT-Beyond gives it
+        // (`0,0,255` for a word set to `blue`, 2026-12-23).
+        let canonical = crate::objects::canonical_prop(key);
+        if canonical == "forecolor" || canonical == "backcolor" {
+            if let Ok(Some(c)) = crate::color::parse(&own) {
+                return Ok(c.to_rgb_text());
+            }
         }
         Ok(own)
     }

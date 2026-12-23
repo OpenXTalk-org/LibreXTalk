@@ -44,6 +44,14 @@ impl Color {
         v as u32
     }
 
+    /// `r,g,b`, each 0 to 255: the form OpenXTalk gives scripts for a color
+    /// nobody set (THM-7). The alpha is left out, as OXT-Beyond's effective
+    /// colors are always three numbers (observed 2026-12-23).
+    pub fn to_rgb_text(self) -> String {
+        let c = |v: f64| Self::channel(v, 255);
+        format!("{},{},{}", c(self.r), c(self.g), c(self.b))
+    }
+
     /// `#RRGGBB`, or `#RRGGBBAA` when not fully opaque.
     pub fn to_hex(self) -> String {
         let c = |v: f64| Self::channel(v, 255);

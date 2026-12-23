@@ -178,8 +178,10 @@ part button plural buttons, btns synonyms btn
   property sharedHilite default true type boolean
   property autoHilite default true type boolean
   property showName default true type boolean
+  -- EFF-7: empty, as in OpenXTalk, so it follows its group, card, and
+  -- stack; the effective textSize is 12 when nothing sets one.
   property textFont default ""
-  property textSize default 12
+  property textSize default ""
   -- For a menu button (style menu), MNU-2: how it shows its menu, and the
   -- line number of the item chosen last.
   property menuMode default "pulldown" choices "pulldown,popup,option,comboBox,tabbed,cascade"
@@ -239,8 +241,9 @@ part field plural fields, flds synonyms fld
   property lockText default false type boolean
   -- PRT-18: rectangle, as in OXT: bordered and filled.
   property style default "rectangle" choices "rectangle,transparent,opaque,shadow,scrolling,table"
+  -- EFF-7: empty, as in OpenXTalk, so it follows its group, card, and stack.
   property textFont default ""
-  property textSize default 12
+  property textSize default ""
   -- The field's own text style (STY-1); runs of its text may set their own.
   property textStyle default ""
   property textAlign default "left" choices "left,center,right,justify"

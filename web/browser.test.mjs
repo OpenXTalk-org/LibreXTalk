@@ -184,6 +184,32 @@ put "fonts" && (the number of lines of the fontNames > 3)
   assert.match(look[1], /, monospace$/);
 });
 
+test("a button and a field are drawn in the text font and size of their stack", { skip }, async () => {
+  // EFF-7: they start with none of their own, so they take the stack's;
+  // a button that sets its own keeps it; one in a plain stack is 12.
+  const page = await pageWith(`
+set the textFont of this stack to "monospace"
+set the textSize of this stack to 18
+create button "B"
+set the rect of button "B" to "20,20,160,50"
+create field "F"
+set the rect of field "F" to "20,60,260,100"
+create button "Own"
+set the rect of button "Own" to "20,110,160,140"
+set the textSize of button "Own" to 12
+put "sized" && the effective textSize of button "B"
+`);
+  await waitForMessage(page, "sized 18");
+  const look = JSON.parse(await page.eval(`(() => {
+    const of = (name) => document.querySelector('.xt-part[data-name="' + name + '"]');
+    const b = getComputedStyle(of("B")), own = getComputedStyle(of("Own"));
+    return JSON.stringify([b.fontSize, b.fontFamily, own.fontSize]);
+  })()`));
+  assert.equal(look[0], "18px");
+  assert.match(look[1], /monospace/);
+  assert.equal(look[2], "12px");
+});
+
 test("the defaultMenubar is drawn along the top of the screen, outside every window", { skip }, async () => {
   // MNU-16
   const page = await pageWith(`
@@ -745,15 +771,13 @@ test("the page gives the engine the browser's selection color", { skip }, async 
   const page = await pageWith(`create field "F"\nput the effective hiliteColor of field "F"`);
   await page.waitFor(`(window.xtUi?.puts ?? []).length > 0`);
   const [shown] = await messages(page);
-  // The browser's Highlight color, as hex, whatever this browser uses.
+  // The browser's Highlight color, whatever this browser uses, as a script
+  // reads a theme color: r,g,b, without its alpha (THM-7).
   const highlight = await page.eval(`(() => {
     const s = document.createElement("span"); s.style.colorScheme = "light"; s.style.color = "Highlight";
     document.body.append(s); const c = getComputedStyle(s).color; s.remove(); return c; })()`);
-  // A translucent color keeps its alpha (0 to 1 here, 00 to FF in hex).
-  const [r, g, b, a] = highlight.match(/[\d.]+/g).map(Number);
-  const channels = a !== undefined && a < 1 ? [r, g, b, Math.round(a * 255)] : [r, g, b];
-  const hex = "#" + channels.map((n) => Math.round(n).toString(16).padStart(2, "0").toUpperCase()).join("");
-  assert.equal(shown, hex);
+  const [r, g, b] = highlight.match(/[\d.]+/g).map(Number);
+  assert.equal(shown, [r, g, b].map((n) => Math.floor(n)).join(","));
   // The card itself is still drawn with the built-in theme.
   assert.ok(await page.eval(`document.querySelector(".xt-card").style.background !== ""`));
 });
