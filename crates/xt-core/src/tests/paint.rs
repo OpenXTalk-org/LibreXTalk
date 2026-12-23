@@ -1036,3 +1036,15 @@ fn brush_hardness_is_a_paint_setting_from_0_to_100() {
     );
     run_err("set the brushHardness to 101");
 }
+
+#[test]
+fn brush_spacing_and_opacity_are_paint_settings() {
+    // PNT-26: 25 by default, 1 to 200. PNT-27: 100 by default, 0 to 100.
+    assert_eq!(
+        run("put the brushSpacing\nset the brushSpacing to 200\nput the brushSpacing\nput the brushOpacity\nset the brushOpacity to 50\nput the brushOpacity"),
+        vec!["25", "200", "100", "50"]
+    );
+    run_err("set the brushSpacing to 0");
+    run_err("set the brushSpacing to 201");
+    run_err("set the brushOpacity to 101");
+}

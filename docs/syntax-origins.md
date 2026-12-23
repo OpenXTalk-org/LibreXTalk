@@ -36,6 +36,8 @@ Add or update a row whenever a word is checked against a dialect, added, or foun
 | `Movie` (external command) | HyperCard 2.2's QuickTime Tools stack (to check) | Plays a QuickTime movie in a window | not planned (an external; players do this) | PLY-3 |
 | `webVideo` | libreXTalk (2026-12-22) | A player for a YouTube, Vimeo, or Dailymotion page, through the site's own embedded player | built | PLY-9 |
 | `brushHardness` | libreXTalk (2026-12-22) | How hard the edge of a round brush or the round eraser is, 0 (all fade) to 100 (the hard edge) | built | PNT-25 |
+| `brushSpacing` | libreXTalk (2026-12-23) | The distance between a brush's dabs along a stroke, as a percent of its width, 1 to 200 | built | PNT-26 |
+| `brushOpacity` | libreXTalk (2026-12-23) | How opaque a whole stroke is, 0 to 100; a stroke never darkens where it overlaps itself | built | PNT-27 |
 | `clickH`, `clickV`, `clickLoc` | HC 1.0; HC 2.2, HC 2.4 | Where the last click was | built | EVT-2 |
 | `clickChunk`, `clickLine`, `clickText` | HC 2.x; LC, OXT | Where in a field's text the last click was | built | EVT-5 |
 | `clickField` | LC, OXT; not in HC 2.2 to 2.4 | The field last clicked | built | EVT-5 |

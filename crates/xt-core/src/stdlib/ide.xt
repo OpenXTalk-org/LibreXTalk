@@ -330,7 +330,7 @@ end xtIdeStack
 
 -- The stacks of the IDE's palettes in the ide folder (IDE-20).
 function xtPaletteNames
-  return "Align & Distribute Objects" & return & "TextPalette" & return & "Window Manager" & return & "Environment Viewer"
+  return "Align & Distribute Objects" & return & "TextPalette" & return & "Window Manager" & return & "Environment Viewer" & return & "Brush Settings"
 end xtPaletteNames
 
 -- Show one of the IDE's palettes (IDE-20): "ide/<pFile>.xtstack.html",
@@ -365,6 +365,14 @@ on xtShowAbout
   modeless stack "About libreXTalk"
   xtKeepOnScreen "About libreXTalk"
 end xtShowAbout
+
+-- Brush Settings (TL-24, maintainer 2026-12-23): the brush's shape and
+-- the sliders for brushHardness, brushSpacing, and brushOpacity, a
+-- palette from the ide folder. Tools > Brush Settings, a double-click on
+-- BRUSH # in the Tools palette, and the Tour's Painting card open it.
+on xtShowBrushSettings
+  xtShowPalette "brush", "Brush Settings"
+end xtShowBrushSettings
 
 -- The Environment Viewer (EVW-1, maintainer 2026-12-22: libreXTalk's
 -- answer to MetaCard's Application Overview and the Project Browser and
