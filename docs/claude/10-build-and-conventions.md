@@ -34,6 +34,7 @@ node --test web/dictionary.test.mjs
   Otherwise CI runs on Linux and Windows.
   The test release on main always builds a macOS binary too (maintainer, 2026-12-02: for trying by hand); if that build fails or gets no runner, the release goes out with the others.
   Such failures are not retried.
+  Only the newest commit on main gets a test release: a later push cancels an earlier test release run still waiting or building, so a run of merges doesn't fill every runner (2026-12-23); a tag's run is never cancelled.
   The test release also carries the IDE as a native app, zipped (STA-25, maintainer, 2026-12-12): for each system, `librextalk-ide-<system>-<arch>.zip` (a window for each stack), `librextalk-ide-one-window-<system>-<arch>.zip`, and `librextalk-xt-<system>-<arch>`; they aren't signed, so macOS asks before opening one (Control-click, Open).
   Architectures (STA-26, maintainer, 2026-12-13): Linux and Windows `x86_64` and `arm64`, on GitHub's own runners for each (free for public repositories); macOS `arm64`, `x86_64` (built on the Apple Silicon runner), and `universal` (joined with `lipo`).
   When code may behave differently on macOS without saying so, add the `macos` label.
