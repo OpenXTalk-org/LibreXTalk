@@ -42,6 +42,9 @@ pub struct Stak {
     pub cards: Vec<Layer>,
     /// Whether the card list gave the order (MHC-5).
     pub order_read: bool,
+    /// The BMAP blocks the cards and backgrounds name, whole, by id: their
+    /// pictures, decoded by [`crate::woba`] (MHC-14).
+    pub bitmaps: std::collections::HashMap<i32, Vec<u8>>,
     /// Things the reader noticed but read past, for the import's notes.
     pub notes: Vec<String>,
 }
@@ -286,6 +289,23 @@ pub fn read(bytes: &[u8]) -> Result<Stak, XtError> {
     }
     if let Some(order) = order {
         place_cards(&mut stak, &order);
+    }
+    // MHC-14: the pictures the layers name. The census checked each
+    // block's size, so its bytes are all in the file.
+    let named: std::collections::HashSet<i32> = stak
+        .cards
+        .iter()
+        .chain(&stak.backgrounds)
+        .map(|l| l.bitmap)
+        .filter(|id| *id != 0)
+        .collect();
+    for block in blocks
+        .iter()
+        .filter(|b| &b.kind == b"BMAP" && named.contains(&b.id))
+    {
+        if let Some(bytes) = bytes.get(block.at..block.end()) {
+            stak.bitmaps.insert(block.id, bytes.to_vec());
+        }
     }
     if v.over {
         return Err(broken("a read went past the end of the file", bytes.len()));

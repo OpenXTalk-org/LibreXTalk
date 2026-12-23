@@ -69,13 +69,18 @@ They stay outside the repository; `XT_MHC_STACKS=folder cargo test -p xt-mhc-sta
 - **Part ids** (maintainer, 2026-12-05): keep HyperCard's ids (OBJ-43, in `docs/claude/07-object-model.md`).
 - **Card and background pictures** (maintainer, 2026-12-05): each becomes an image, layered as HyperCard did: a background's picture at the bottom of its background, shared by its cards, under the background's parts; a card's picture on the card above the background and under the card's parts.
   Scripts must find them as HyperCard does: they don't count as parts when numbering, and `show card picture`, `hide background picture`, and `showPict` show and hide them.
-  Not built yet (step 3).
+  Built 2026-12-23 (step 3, MHC-14, MHC-15).
 
 ## Steps
 
 1. Built: blocks, header, card order, layers, parts, text, fonts, scripts (MHC-1 to MHC-13).
 2. Styled text from the runs and the STBL table.
-3. Card and background pictures: WOBA bitmaps to PNG images, layered as decided above.
+3. Built (2026-12-23): card and background pictures, WOBA bitmaps to PNG images, layered as decided above.
+   MHC-14: each BMAP block a card or background names is decoded (`crates/xt-mhc-stak/src/woba.rs`, written from HyperCardPreview's `StackFormat.md`, MIT) to pixels the size of the card: black where the image's bit is set, white where only the mask's is, transparent elsewhere; then a PNG at the smallest depth (2 bits a pixel for three colors).
+   A picture that can't be decoded (data ending early, an unknown code, an impossible size) is left out with a note naming the card or background; one named but missing is noted too.
+   MHC-15: the picture is an image marked `hcPicture`, first among its background's or card's children (a card's background comes before its own children), with `resizeQuality` `normal` so it stays sharp drawn bigger.
+   The engine doesn't count or number it among the parts (`World::controls` passes it by), never hits it with the mouse (`part_at`; the page gives it `pointer-events: none`), and a card's or background's `showPict` sets its `visible`; `show card picture`, `hide background picture`, and `show picture of card 3` set `showPict`.
+   Measured on "HC Stuff" (2026-12-23, through unar for the StuffIt 5 archives): 55 stacks open, 215 pictures, none refused; the note "Card and background pictures aren't imported yet" was on 54 stacks and is gone.
 4. MacBinary and the resource fork: `ICON` resources as images with their numbers, so `icon 9831` finds its picture.
    `PLTE` resources (HyperCard 2's custom palettes, as remembered: a `PICT` picture and rectangles that each send a message; check against documentation) become substacks of the imported stack in palette mode: the picture as an image, a transparent button over each rectangle sending its message, and the palette's name, so `palette "Navigator"` opens it (maintainer, 2026-12-05).
 5. The HyperTalk forms listed above (begun 2026-12-05: CTL-19 to CTL-21, CPY-4; the scripts that don't compile across the real stacks went from 138 to 118; then MNU-17 to MNU-20 and VER-1 to VER-3, to 99), and HyperCard 1.x (nine 1.x stacks in the maintainer's collection to test with).

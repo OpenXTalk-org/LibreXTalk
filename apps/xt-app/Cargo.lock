@@ -2793,6 +2793,14 @@ name = "xt-core"
 version = "26.0.0-beta.2"
 
 [[package]]
+name = "xt-image"
+version = "26.0.0-beta.2"
+dependencies = [
+ "miniz_oxide 0.8.9",
+ "xt-core",
+]
+
+[[package]]
 name = "xt-macfile"
 version = "26.0.0-beta.2"
 
@@ -2801,6 +2809,7 @@ name = "xt-mhc-stak"
 version = "26.0.0-beta.2"
 dependencies = [
  "xt-core",
+ "xt-image",
 ]
 
 [[package]]

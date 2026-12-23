@@ -74,7 +74,7 @@
 - The rest of the standard library layer (step 1 is built, 5.3): native module registry, protected names, `setProp` from `set the NAME`, the refactor into `librextalk-*` crates.
 - `dispatch`. (Timers and arguments on `send` are done, TMR-1 to TMR-5.)
 - `byte` chunks, tabular chunks. (`^`, `/* */`, and dates and times are done.)
-- Toolkit trait and any GUI. Scripted `part` definitions. The binary `.xtstack` form and binary data in stack files (the text form `.xtstack.html` and substacks are done, 5.17, SUB-1 to SUB-3). Extension ABI and FFI. Packager. Legacy import beyond HyperCard 2.x cards, parts, text, and scripts (MHC): pictures, resources, styled text.
+- Toolkit trait and any GUI. Scripted `part` definitions. The binary `.xtstack` form and binary data in stack files (the text form `.xtstack.html` and substacks are done, 5.17, SUB-1 to SUB-3). Extension ABI and FFI. Packager. Legacy import beyond HyperCard 2.x cards, parts, text, scripts, and card pictures (MHC): resources, styled text.
 - Strict and lenient modes (paused), reserved words, protected names and reserved errors, syntax declarations, the bytecode cache, dialect profiles, and stack file import and export.
 - Color inheritance, `the effective ...`, the light and dark themes, and drawing colors other than a graphic's (5.25, steps 2 to 6; the color properties themselves are done).
 - A scripted `click at` over a field sets `the clickLine` and the other click words from the engine's estimate of the layout (EVT-23, 2026-12-22): exact for monospaced text, approximate for proportional fonts, which only the page measures.

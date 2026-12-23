@@ -134,6 +134,12 @@ fn with_table(bytes: &[u8]) -> Option<Vec<u8>> {
     }
 }
 
+/// Pixels as a PNG file, in its smallest form (IMG-2): for importers that
+/// make pictures, such as HyperCard's card pictures (MHC-14).
+pub fn encode_png(p: &Pixels) -> Vec<u8> {
+    png::encode(p)
+}
+
 /// Let an engine read and write picture files.
 pub fn register(interp: &mut Interpreter) {
     interp.set_image_codec(Box::new(Codec));
