@@ -3,8 +3,8 @@ name: shiftKey
 type: function
 layer: engine, backend
 status: built
-synonyms: optionKey, altKey, commandKey, controlKey, capsLockKey
-rules: KEY-4
+synonyms: optionKey, altKey, commandKey, controlKey, capsLockKey, cmdKey, ctrlKey
+rules: KEY-4, SYN-5
 compat: HyperCard, LiveCode
 platforms: all
 ---
@@ -13,6 +13,8 @@ platforms: all
 
 Whether a modifier key is held down: `down` or `up`.
 
+
+`cmdKey` and `ctrlKey` are the short forms of `commandKey` and `controlKey`, as in OpenXTalk (SYN-5).
 ## Syntax
 
 ```syntax

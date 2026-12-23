@@ -3,8 +3,8 @@ name: visible
 type: property
 layer: object model
 status: built
-synonyms:
-rules: EFF-5
+synonyms: vis, invisible, inv
+rules: EFF-5, SYN-4
 compat: HyperCard, LiveCode
 platforms: all
 ---
@@ -13,6 +13,8 @@ platforms: all
 
 Whether the object is shown. Applies to: stacks and controls.
 
+
+`vis` is its short form. `invisible` (`inv`) is its opposite, as in OpenXTalk: setting one sets the other, and only `visible` is kept (SYN-4).
 ## Syntax
 
 ```syntax

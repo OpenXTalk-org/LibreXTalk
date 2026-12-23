@@ -451,15 +451,15 @@ command xtEnvCardTree pCard, pPath, @rTree, @rIds
 end xtEnvCardTree
 
 command xtEnvGroupTree pGroup, pPath, @rTree, @rIds
-  local tCount, tWidth, tCtl, tOwner, tId
+  local tCount, tWidth, tCtl
   put empty into rTree
-  put the short id of pGroup into tId
   put the number of controls of pGroup into tCount
   put length(tCount) into tWidth
   repeat with i = 1 to tCount
     put the long id of control i of pGroup into tCtl
-    put the owner of tCtl into tOwner
-    if word 1 of tOwner is not "group" or word 3 of tOwner is not tId then next repeat
+    -- Only the group's own controls: compared by long names, which are
+    -- text, so a group whose name has a comma is found too.
+    if the long owner of tCtl is not the long name of pGroup then next repeat
     xtEnvControl tCtl, i, tWidth, pPath, rTree, rIds
   end repeat
 end xtEnvGroupTree

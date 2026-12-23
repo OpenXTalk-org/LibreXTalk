@@ -4,7 +4,7 @@ type: property
 layer: object model
 status: built
 synonyms: rectangle
-rules:
+rules: SYN-4
 compat: HyperCard, LiveCode
 platforms: all
 ---

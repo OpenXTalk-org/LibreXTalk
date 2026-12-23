@@ -174,6 +174,14 @@ Planned: a load-time check that aliases never collide.
 SYN-1: built-in functions have OpenXTalk's other names, kept in one table in `builtins.rs` and listed in `the functionNames`: `secs` and `sec` for `seconds`, `millisecs`, `millisec`, and `millisecond` for `milliseconds`, `tick` for `ticks`; `second` stays an ordinal; a variable named `sec` stays a variable in `char sec of x`.
 SYN-2: after `wait` and `send ... in`, every unit has its short and singular forms (`sec`, `secs`, `second`, `millisec`, `millisecs`, `millisecond`, `ms`, `tick`); `microseconds` (`microsecond`, `microsecs`, `microsec`) is libreXTalk's own unit, to match `the microseconds`.
 SYN-3: `the long seconds`, `the long ticks`, and `the long milliseconds`, in each spelling, give the time with its fraction, six decimal places at most with trailing zeros left off, as OXT-Beyond writes them (observed 2026-12-23).
+SYN-4: object properties have OpenXTalk's short forms, in `canonical_prop`'s table: `vis`, `inv`, every spelling of `hilite` (`highlite`, `hilight`, `hilighted`, `highlited`), `botLeft`, `botRight`, `rectangle` for `rect`, `num` for `number`, `thumbPos`, `lineInc`, `pageInc`, `wmPlace`, `bgBehavior`, and the long `acceleratorKey`, `acceleratorText`, `acceleratorModifiers` for `accelKey`, `accelText`, `accelMods`.
+`invisible` (`inv`) is the opposite of `visible`, kept as `visible` only, as PRT-17 keeps `enabled`.
+SYN-5: global words have them in the parser's table (PRP-9): `penPat`, `explicitVars`, `preserveVars`, `editBg` and `editBkgnd`, `vcPlayer`, `cmdKey`, `ctrlKey`; where the long form isn't built (`editBackground`, `videoClipPlayer`), both stay unbuilt together.
+SYN-6: the statistics functions' other names (`ceil`, `stdDev`, `sampStdDev`, `sampleStandardDeviation`, `popStdDev`, `sampVariance`, `sampleVariance`, `popVariance`, `avgDev`, `arithmeticMean`), in the builtins table with SYN-1.
+SYN-7: `the owner` is the owner's abbreviated name (`card id 1002`, `group "Nav"`), as in OpenXTalk (observed 2026-12-23); `the long owner` is its long name, `the short owner` its short name, `the abbr owner` (`abbrev`, `abbreviated`) the same as `the owner`.
+An owner used as an object (`the long id of the owner of me`, `the name of the owner of the owner of me`) is found itself, not by its abbreviated name, which would be looked for in the default stack: the IDE's palettes read owners of objects in other stacks.
+Not in OpenXTalk's lists, so not added: `colDelim`, `aud`, `ac`, `vc`, `ctl`, `stk` (to check in its dictionary).
+NUM-14: `sum`, `median`, `variance`, `populationVariance`, `standardDeviation`, `populationStandardDeviation`, `averageDeviation`, `geometricMean`, `harmonicMean`, `ceiling`, and `floor`, with OXT-Beyond's values (observed 2026-12-23): empty items are skipped, no numbers give 0, the sample forms divide by one less than the count, and fewer than two numbers have no spread.
 
 ---
 

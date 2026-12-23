@@ -6967,7 +6967,10 @@ impl Parser {
             };
             if let Some(adjective) = adjective {
                 let noun = self.word_at(1).map(str::to_lowercase);
-                if matches!(noun.as_deref(), Some("name" | "id")) && self.is_word_at(2, "of") {
+                // `the long owner of me` (SYN-7), as the name forms.
+                if matches!(noun.as_deref(), Some("name" | "id" | "owner"))
+                    && self.is_word_at(2, "of")
+                {
                     let name = format!("{adjective} {}", noun.unwrap_or_default());
                     self.pos += 3;
                     let of = self.parse_object_operand()?;
@@ -7497,6 +7500,16 @@ fn property_synonym(name: &str) -> String {
         // The selectedObject's other names (SEL-9), as LiveCode's are.
         "selobj" | "selectedgraphic" => "selectedobject".to_string(),
         "selobjs" => "selectedobjects".to_string(),
+        // SYN-5: OpenXTalk's short forms of global properties and of
+        // functions written with `the`, each in its `the propertyNames` or
+        // `the functionNames` (OXT-Beyond, 2026-12-23).
+        "penpat" => "penpattern".to_string(),
+        "explicitvars" => "explicitvariables".to_string(),
+        "preservevars" => "preservevariables".to_string(),
+        "editbg" | "editbkgnd" => "editbackground".to_string(),
+        "vcplayer" => "videoclipplayer".to_string(),
+        "cmdkey" => "commandkey".to_string(),
+        "ctrlkey" => "controlkey".to_string(),
         other => other.to_string(),
     }
 }

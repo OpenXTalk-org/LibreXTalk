@@ -4,7 +4,7 @@ type: keyword
 layer: core syntax, engine, object model
 status: built
 synonyms: num
-rules: ARR-5, MNU-11, EXP-11
+rules: ARR-5, MNU-11, EXP-11, SYN-4
 compat: HyperCard, LiveCode
 platforms: all
 ---

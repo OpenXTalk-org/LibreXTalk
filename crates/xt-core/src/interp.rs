@@ -4509,6 +4509,24 @@ impl Interpreter {
                         self.paint_compression(id).to_string()
                     };
                     self.push(Value::from(v));
+                } else if name == crate::compile::OWNER_REF {
+                    let owner = self.world.get(id).and_then(|o| o.parent);
+                    let v = owner
+                        .and_then(|o| self.world.ref_string(o))
+                        .unwrap_or_default();
+                    self.push(v);
+                } else if let Some(form) = name
+                    .strip_suffix(" owner")
+                    .filter(|f| matches!(*f, "short" | "long" | "abbreviated"))
+                {
+                    // SYN-7: `the long owner of me` is its owner's long name,
+                    // `short` its short name, as in OpenXTalk (observed
+                    // 2026-12-23).
+                    let owner = self.world.get(id).and_then(|o| o.parent);
+                    let v = owner
+                        .and_then(|o| self.world.name_form(o, &format!("{form} name")))
+                        .unwrap_or_default();
+                    self.push(v);
                 } else if matches!(
                     name.as_str(),
                     "name"

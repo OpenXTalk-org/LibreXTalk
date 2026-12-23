@@ -679,7 +679,8 @@ pub fn canonical_prop(key: &str) -> String {
         "seventhpixel" => "shadowpixel",
         "eighthpixel" => "focuspixel",
         "highlightcolor" | "highlitecolor" => "hilitecolor",
-        "highlight" | "highlighted" | "hilited" => "hilite",
+        "highlight" | "highlighted" | "hilited" | "highlite" | "hilight" | "hilighted"
+        | "highlited" => "hilite",
         // List fields (LFD-1), HyperCard 2.2's names and LiveCode's.
         "autoselect" => "listbehavior",
         "multiplelines" => "multiplehilites",
@@ -689,8 +690,23 @@ pub fn canonical_prop(key: &str) -> String {
         "hilitedrows" => "hilitedline",
         "rowheight" => "textheight",
         "autohilight" => "autohilite",
-        // OpenXTalk's short forms.
+        // OpenXTalk's short forms (SYN-4), each in its `the propertyNames`
+        // (OXT-Beyond, 2026-12-23), to the name libreXTalk keeps.
         "lockloc" => "locklocation",
+        "vis" => "visible",
+        "inv" => "invisible",
+        "botleft" => "bottomleft",
+        "botright" => "bottomright",
+        "rectangle" => "rect",
+        "num" => "number",
+        "acceleratorkey" => "accelkey",
+        "acceleratortext" => "acceltext",
+        "acceleratormodifiers" => "accelmods",
+        "thumbpos" => "thumbposition",
+        "lineinc" => "lineincrement",
+        "pageinc" => "pageincrement",
+        "wmplace" => "windowmanagerplace",
+        "bgbehavior" => "backgroundbehavior",
         // A graphic's filled (and its synonym showFill) is its opaque, as in
         // OpenXTalk (GRC-30); the global `the filled` is the paint tools'.
         "filled" | "showfill" => "opaque",
@@ -1125,6 +1141,8 @@ impl World {
             && !(is_group(obj.kind)
                 && matches!(key.as_str(), "backgroundbehavior" | "sharedbehavior"))
             && !(key == "selected" && is_control(obj.kind))
+            // SYN-4: kept as the opposite of visible.
+            && key != "invisible"
             // PRT-17: kept as the opposite of enabled, not as a custom property.
             && !(key == "disabled" && (is_control(obj.kind) || obj.kind == ObjKind::Background))
             // SCL-3: kept as the person's or script's scroll, as a field's.
@@ -3746,6 +3764,12 @@ impl World {
                 return Ok(self.files.get(&id).cloned().unwrap_or_default())
             }
             "mode" if obj.kind == ObjKind::Stack => return Ok(self.mode_number(id).to_string()),
+            // SYN-4: invisible (inv) is the opposite of visible, as in
+            // OpenXTalk; only visible is kept.
+            "invisible" => {
+                let visible = self.get_prop(id, "visible")?;
+                return Ok((visible.trim().eq_ignore_ascii_case("false")).to_string());
+            }
             // PRT-17: a control's disabled is the opposite of its enabled,
             // as in OpenXTalk; only enabled is kept.
             "disabled" if is_control(obj.kind) || obj.kind == ObjKind::Background => {
@@ -3966,10 +3990,13 @@ impl World {
                 return Ok((obj.kind == ObjKind::Background).to_string())
             }
             "sharedbehavior" if is_group(obj.kind) => return Ok(self.is_shared(id).to_string()),
+            // SYN-7: the owner's abbreviated name, `card id 1002` or
+            // `group "Nav"`, as OpenXTalk gives it (observed 2026-12-23);
+            // `the long owner` is the full reference.
             "owner" => {
                 return Ok(obj
                     .parent
-                    .and_then(|p| self.ref_string(p))
+                    .and_then(|p| self.name_form(p, "abbreviated name"))
                     .unwrap_or_default())
             }
             _ => {}
@@ -4262,6 +4289,19 @@ impl World {
     pub fn set_prop(&mut self, id: ObjId, name: &str, value: &str) -> Result<(), XtError> {
         let key = canonical_prop(&name.to_lowercase());
         let kind = self.get(id).ok_or_else(gone)?.kind;
+        // SYN-4: setting invisible sets visible to the opposite.
+        if key == "invisible" {
+            let on = match value.trim().to_lowercase().as_str() {
+                "true" => true,
+                "false" => false,
+                _ => {
+                    return Err(XtError::new(format!(
+                        "invisible must be true or false, not \"{value}\""
+                    )))
+                }
+            };
+            return self.set_prop(id, "visible", if on { "false" } else { "true" });
+        }
         // PRT-17: setting disabled sets enabled to the opposite.
         if key == "disabled" && (is_control(kind) || kind == ObjKind::Background) {
             let on = match value.trim().to_lowercase().as_str() {

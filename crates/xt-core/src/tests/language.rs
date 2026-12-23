@@ -3601,3 +3601,45 @@ put (true and false) && (false or true) && (1 < 2 and 2 < 3)
         err.message
     );
 }
+
+#[test]
+fn the_statistics_functions_give_openxtalks_values() {
+    // NUM-14, SYN-6: each value as OXT-Beyond gave it (2026-12-23), under
+    // each of its names; no numbers give 0.
+    let script = r#"
+set the numberFormat to "0.######"
+put variance(8,10,12) && sampleVariance(8,10,12) && sampVariance(8,10,12)
+put populationVariance(8,10,12) && popVariance(8,10,12)
+put standardDeviation(8,10,12) && stdDev("8,10,12") && sampStdDev(8,10,12) && sampleStandardDeviation(8,10,12)
+put populationStandardDeviation(8,10,12) && popStdDev(8,10,12)
+put averageDeviation(8,10,12) && avgDev(8,10,12)
+put median(1,5,2,8) && median(1,2,3,4) && median(3)
+put sum(1,2,3.5) && sum(1,"",2) && sum("")
+put arithmeticMean(1,2,4) && geometricMean(2,8) && geometricMean(2,8,0) && harmonicMean(1,4,4) && harmonicMean(1,2)
+put floor(-6.3) && the floor of 2.9 && ceiling(-6.3) && ceil(4.99) && the ceiling of 2.1
+put variance(5) && stdDev(5) && avgDev(5) && popVariance(5) && variance("")
+"#;
+    assert_eq!(
+        run(script),
+        vec![
+            "4 4 4",
+            "2.666667 2.666667",
+            "2 2 2 2",
+            "1.632993 1.632993",
+            "1.333333 1.333333",
+            "3.5 2.5 3",
+            "6.5 3 0",
+            "2.333333 4 0 2 1.333333",
+            "-7 2 -6 5 3",
+            "0 0 0 0 0",
+        ]
+    );
+}
+
+#[test]
+fn the_short_forms_of_global_words() {
+    // SYN-5: `the cmdKey` and `the ctrlKey` are the commandKey and the
+    // controlKey, as OpenXTalk lists them (2026-12-23).
+    let out = run("put (the cmdKey is the commandKey) && (the ctrlKey is the controlKey)");
+    assert_eq!(out, ["true true"]);
+}
