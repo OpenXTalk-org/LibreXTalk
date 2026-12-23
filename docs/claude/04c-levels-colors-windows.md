@@ -120,6 +120,8 @@ The palette draws the swatches again when it opens and when the system's look ch
 It opens from Tools > Brush Settings..., from a double-click on BRUSH # in the Tools palette (a single click still opens the menu of shapes, after 300 ms), and from the Tour's Painting card.
 A click on its shape opens the Tools palette's menu of shapes; when the shape changes, the Tools palette tells it (`toolsTellBrush`, `brushShapeChanged`), so nothing polls.
 Without the Tools palette it draws a round brush as a circle of its size.
+Beside its shape are OXTide's Brush icon and, with the brush's width in pixels, its LineSize icon, in the ink (maintainer, 2026-12-23: "use the OXTide svgIcons in the Brush Settings palette too"); the sliders keep plain labels, as the set has no icon for hardness, spacing, or opacity. The Tour's Brush Settings button shows the Brush icon, which follows the Tour's look.
+**Swatches line up (TL-25, maintainer, 2026-12-23):** the Tools palette's swatch rows start where the tool buttons do (8 pixels in), at every width, and each picture is centered in its cell, above the label: the color box with its red slash, the Draw Filled square, a shape, and a width's icon with its number together.
 **The screen**
 
 - `the screenRect` is `0,0,<width>,<height>` of the browser window's viewport, and changes when the browser window is resized (a `resizeScreen`-style message is open).
