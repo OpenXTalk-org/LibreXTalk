@@ -1785,13 +1785,15 @@ choose select tool
 });
 
 test("the lasso tool chooses what it is drawn around", { skip }, async () => {
-  // PNT-22: a triangle of a filled square is moved off it.
+  // PNT-22: a triangle of a filled square is moved off it. The square is
+  // black, as white would be blank space the lasso lets go (PNT-28).
   const page = await pageWith(`
 set the width of this stack to 200
 set the height of this stack to 100
 create image "I"
 set the rect of image "I" to 0,0,200,100
 set the filled to true
+set the brushColor to "0,0,0"
 choose rectangle tool
 drag from 20,20 to 79,79
 choose lasso tool
@@ -1806,7 +1808,21 @@ choose lasso tool
     await page.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: box.x + x, y: box.y + y, button: "left", buttons: 0, clickCount: 1 });
   };
   await drag([[25, 25], [75, 25], [25, 75]]);
-  await page.waitFor(`document.querySelector(".xt-top .xt-paint-selection")?.style.width === "50px"`, { what: "the box around what is chosen" });
+  // PNT-28: the box hugs the triangle's pixels (those whose centers are
+  // inside it), and the ants follow its own edge, an SVG path as wide and
+  // tall as the box, not a rectangle.
+  await page.waitFor(`document.querySelector(".xt-top .xt-paint-selection")?.style.width === "49px"`, { what: "the box around what is chosen" });
+  const outline = JSON.parse(await page.eval(`(() => {
+    const p = document.querySelector(".xt-top .xt-paint-selection.xt-lasso-selection path.xt-lasso-ants");
+    if (!p) return "null";
+    const b = p.getBBox();
+    return JSON.stringify({ d: p.getAttribute("d"), w: b.width, h: b.height });
+  })()`));
+  assert.ok(outline, "the lasso's outline is drawn");
+  assert.notEqual(outline.d, "M0 0L49 0L49 49L0 49Z", "the outline isn't the box");
+  assert.ok(outline.d.split("L").length > 8, "a staircase down the triangle's long side");
+  assert.equal(outline.w, 49);
+  assert.equal(outline.h, 49);
   await drag([[35, 35], [80, 35], [135, 35]]);
   await page.waitFor(`document.querySelector(".xt-top .xt-paint-selection")?.style.left === "125px"`, { what: "the box moved" });
   const painted = await page.eval(`(async () => {

@@ -2426,6 +2426,7 @@ export function describeWindows(view) {
         ...(w.creatingStyle ? { creatingStyle: w.creatingStyle } : {}),
         ...(w.painting ? { painting: w.painting } : {}),
         ...(w.paintSelection ? { paintSelection: w.paintSelection } : {}),
+        ...(w.paintSelectionPath ? { paintSelectionPath: w.paintSelectionPath } : {}),
         content,
         scale,
         titleHeight: title,
@@ -4683,6 +4684,23 @@ function buildWindow(doc, w, events, screenSize) {
     ants.className = "xt-selected xt-paint-selection";
     ants.setAttribute("aria-hidden", "true");
     Object.assign(ants.style, { left: `${box.left}px`, top: `${box.top}px`, width: `${box.width}px`, height: `${box.height}px` });
+    // The lasso's own shape (PNT-28): marching ants round exactly what it
+    // holds, not its box. White under black dashes, so they show on any
+    // picture.
+    if (w.paintSelectionPath) {
+      ants.classList.add("xt-lasso-selection");
+      const svg = doc.createElementNS("http://www.w3.org/2000/svg", "svg");
+      svg.setAttribute("width", String(box.width));
+      svg.setAttribute("height", String(box.height));
+      svg.setAttribute("viewBox", `0 0 ${box.width} ${box.height}`);
+      for (const cls of ["xt-lasso-under", "xt-lasso-ants"]) {
+        const path = doc.createElementNS("http://www.w3.org/2000/svg", "path");
+        path.setAttribute("d", w.paintSelectionPath);
+        path.setAttribute("class", cls);
+        svg.append(path);
+      }
+      ants.append(svg);
+    }
     card.append(ants);
   }
   frame.append(w.card.viewport ? surfaceFor(doc, card, w.card) : card);

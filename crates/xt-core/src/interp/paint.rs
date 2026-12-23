@@ -325,6 +325,13 @@ impl Interpreter {
             .map(|[l, t, r, b]| format!("{l},{t},{r},{b}"))
     }
 
+    /// The lasso's outline for that window, in pixels from the selection
+    /// box's top left (PNT-28); `None` for the select tool's box.
+    pub(super) fn selection_outline(&self, stack: ObjId) -> Option<String> {
+        self.selection_rect(stack)?;
+        self.paint_selection()?.outline.clone()
+    }
+
     fn in_selection(&self, card: ObjId, (x, y): (f64, f64)) -> bool {
         let here = |s: &PaintSelection| self.world.stack_of(s.image) == self.world.stack_of(card);
         self.paint_selection().is_some_and(here)
@@ -395,14 +402,38 @@ impl Interpreter {
             crate::paint::fill_polygon(&mut shape, &corners, [255; 4]);
             shape
         });
+        // As in HyperCard, the lasso then snaps inward: blank space that no
+        // unbroken line of paint closes in is left out, so the selection
+        // hugs what is drawn. With the Option key it keeps the whole shape
+        // drawn, blank space too (PNT-28; Vaughan, "Using HyperCard", 1988,
+        // pp. 233-234; Goodman, "The Complete HyperCard 2.0 Handbook",
+        // pp. 201-202).
+        let mask = inside.map(|mut shape| {
+            if !self.modifiers.option {
+                let blank = |x: usize, y: usize| crate::paint::is_blank(pixels.get(x1 + x, y1 + y));
+                crate::paint::snap_inward(&mut shape, blank);
+            }
+            shape
+        });
+        // A lasso that closes in only blank space chooses nothing.
+        let (x1, y1, mask) = match mask {
+            Some(m) => match crate::paint::opaque_bounds(&m) {
+                Some([mx1, my1, mx2, my2]) => {
+                    (x1 + mx1, y1 + my1, Some(m.cropped(mx1, my1, mx2, my2)))
+                }
+                None => return Ok(false),
+            },
+            None => (x1, y1, None),
+        };
+        let (x2, y2) = match &mask {
+            Some(m) => (x1 + m.width, y1 + m.height),
+            None => (x2, y2),
+        };
         let mut base = pixels;
         let mut piece = Pixels::new(x2 - x1, y2 - y1);
         for y in y1..y2 {
             for x in x1..x2 {
-                if inside
-                    .as_ref()
-                    .is_some_and(|s| s.get(x - x1, y - y1)[3] == 0)
-                {
+                if mask.as_ref().is_some_and(|s| s.get(x - x1, y - y1)[3] == 0) {
                     continue;
                 }
                 piece.set(x - x1, y - y1, base.get(x, y));
@@ -415,6 +446,8 @@ impl Interpreter {
             base,
             piece,
             at: (x1 as i64, y1 as i64),
+            outline: mask.as_ref().and_then(crate::paint::mask_outline),
+            mask,
         });
         Ok(true)
     }
@@ -458,6 +491,16 @@ impl Interpreter {
             s.at.0 += shift(old.width, new.width);
             s.at.1 += shift(old.height, new.height);
             s.piece = new;
+            // The lasso's shape turns with what it holds (PNT-28).
+            if let Some(mask) = s.mask.take() {
+                let turned = match (how, degrees) {
+                    ("horizontal" | "vertical", _) => mask.flipped(how == "horizontal"),
+                    (_, Some(degrees)) => mask.turned(degrees, mask.turned_size(degrees)),
+                    _ => mask,
+                };
+                s.outline = crate::paint::mask_outline(&turned);
+                s.mask = Some(turned);
+            }
             true
         })
     }
@@ -1385,6 +1428,12 @@ pub(crate) struct PaintSelection {
     piece: Pixels,
     /// Where the piece's top left corner is in the image.
     at: (i64, i64),
+    /// What the lasso took, the piece's size, opaque where chosen (PNT-28);
+    /// `None` for the select tool's box. Flips and turns turn it too.
+    mask: Option<Pixels>,
+    /// The mask's outline as an SVG path in the piece's own pixels, worked
+    /// out once when the mask changes, for the marching ants (PNT-28).
+    outline: Option<String>,
 }
 
 impl PaintSelection {

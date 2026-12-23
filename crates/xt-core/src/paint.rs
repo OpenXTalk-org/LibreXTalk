@@ -59,6 +59,17 @@ impl Pixels {
         }
     }
 
+    /// The part from `x1, y1` up to (not including) `x2, y2`.
+    pub(crate) fn cropped(&self, x1: usize, y1: usize, x2: usize, y2: usize) -> Pixels {
+        let mut out = Pixels::new(x2 - x1, y2 - y1);
+        for y in y1..y2 {
+            for x in x1..x2 {
+                out.set(x - x1, y - y1, self.get(x, y));
+            }
+        }
+        out
+    }
+
     /// The picture at another size, each pixel taken from the nearest one,
     /// so hard edges stay hard. An image shows its picture at the size of
     /// its rect, and `the imageData` is what it shows (OpenXTalk's
@@ -1554,5 +1565,263 @@ mod tests {
             drawn[4], "#.......#",
             "corners left and right of the center"
         );
+    }
+}
+
+/// Blank for the lasso (PNT-28): clear, or white, as HyperCard's white
+/// paper is.
+pub(crate) fn is_blank(px: [u8; 4]) -> bool {
+    px[3] == 0 || px[..3] == [255, 255, 255]
+}
+
+/// The lasso snaps inward (PNT-28): of the pixels `shape` holds (opaque
+/// ones), the blank ones that blank space joins to the edge of the shape
+/// are let go, so what is left hugs the paint inside, holes closed in by
+/// paint included. `blank` says whether a pixel of the shape's box is blank.
+pub(crate) fn snap_inward(shape: &mut Pixels, blank: impl Fn(usize, usize) -> bool) {
+    let (w, h) = (shape.width, shape.height);
+    let held = |s: &Pixels, x: usize, y: usize| s.get(x, y)[3] > 0;
+    let mut gone = vec![false; w * h];
+    let mut todo: Vec<(usize, usize)> = Vec::new();
+    // Where blank space meets the shape's edge: a held pixel beside one the
+    // shape doesn't hold, or at the box's edge.
+    for y in 0..h {
+        for x in 0..w {
+            if !held(shape, x, y) || !blank(x, y) {
+                continue;
+            }
+            let edge = x == 0
+                || y == 0
+                || x + 1 == w
+                || y + 1 == h
+                || !held(shape, x - 1, y)
+                || !held(shape, x + 1, y)
+                || !held(shape, x, y - 1)
+                || !held(shape, x, y + 1);
+            if edge {
+                gone[y * w + x] = true;
+                todo.push((x, y));
+            }
+        }
+    }
+    // Blank space reaches on through blank pixels the shape holds, side by
+    // side (not corner to corner, so a diagonal line of paint closes).
+    while let Some((x, y)) = todo.pop() {
+        let mut next = |nx: usize, ny: usize| {
+            let i = ny * w + nx;
+            if !gone[i] && held(shape, nx, ny) && blank(nx, ny) {
+                gone[i] = true;
+                todo.push((nx, ny));
+            }
+        };
+        if x > 0 {
+            next(x - 1, y);
+        }
+        if x + 1 < w {
+            next(x + 1, y);
+        }
+        if y > 0 {
+            next(x, y - 1);
+        }
+        if y + 1 < h {
+            next(x, y + 1);
+        }
+    }
+    for y in 0..h {
+        for x in 0..w {
+            if gone[y * w + x] {
+                shape.set(x, y, [0; 4]);
+            }
+        }
+    }
+}
+
+/// The box of a picture's opaque pixels: left, top, right, bottom (right
+/// and bottom just past them), or `None` when every pixel is clear.
+pub(crate) fn opaque_bounds(p: &Pixels) -> Option<[usize; 4]> {
+    let mut b: Option<[usize; 4]> = None;
+    for y in 0..p.height {
+        for x in 0..p.width {
+            if p.get(x, y)[3] > 0 {
+                let [l, t, r, bo] = b.get_or_insert([x, y, x + 1, y + 1]);
+                *l = (*l).min(x);
+                *t = (*t).min(y);
+                *r = (*r).max(x + 1);
+                *bo = (*bo).max(y + 1);
+            }
+        }
+    }
+    b
+}
+
+/// The most corners an outline may have; past that the selection shows as
+/// its box, so a speckled selection can't make a huge drawing (PNT-28).
+const MOST_OUTLINE_CORNERS: usize = 20_000;
+
+/// The outline of a mask's opaque pixels as an SVG path, along the edges of
+/// the pixels, one closed loop for each edge (holes too), with a corner only
+/// where it turns (PNT-28). Clockwise round what is held, as the screen
+/// counts (y down). `None` when nothing is held or the outline is too big.
+pub(crate) fn mask_outline(mask: &Pixels) -> Option<String> {
+    use std::collections::HashMap;
+    let (w, h) = (mask.width as i64, mask.height as i64);
+    let held = |x: i64, y: i64| {
+        x >= 0 && y >= 0 && x < w && y < h && mask.get(x as usize, y as usize)[3] > 0
+    };
+    // Each pixel edge between held and not held, as a step from one corner
+    // to the next with the held pixel on its right.
+    let mut steps: HashMap<(i64, i64), Vec<(i64, i64)>> = HashMap::new();
+    let mut count = 0usize;
+    for y in 0..h {
+        for x in 0..w {
+            if !held(x, y) {
+                continue;
+            }
+            let mut step = |a: (i64, i64), b: (i64, i64)| {
+                steps.entry(a).or_default().push(b);
+                count += 1;
+            };
+            if !held(x, y - 1) {
+                step((x, y), (x + 1, y));
+            }
+            if !held(x + 1, y) {
+                step((x + 1, y), (x + 1, y + 1));
+            }
+            if !held(x, y + 1) {
+                step((x + 1, y + 1), (x, y + 1));
+            }
+            if !held(x - 1, y) {
+                step((x, y + 1), (x, y));
+            }
+        }
+    }
+    if count == 0 || count > MOST_OUTLINE_CORNERS * 4 {
+        return None;
+    }
+    // Start each loop at its top left corner, so the path is the same
+    // whatever order the map gives (and tests can name it).
+    let mut starts: Vec<(i64, i64)> = steps.keys().copied().collect();
+    starts.sort_by_key(|&(x, y)| (y, x));
+    let mut path = String::new();
+    let mut corners = 0usize;
+    for start in starts {
+        while steps.get(&start).is_some_and(|v| !v.is_empty()) {
+            let mut points = vec![start];
+            let mut at = start;
+            let mut dir = (0, 0);
+            loop {
+                let Some(next) = steps.get_mut(&at).and_then(|v| {
+                    // Where two loops touch at a corner, keep to the one
+                    // turning right, so loops don't cross.
+                    let pick = v
+                        .iter()
+                        .position(|&n| ((n.0 - at.0), (n.1 - at.1)) == (-dir.1, dir.0))
+                        .unwrap_or(0);
+                    Some(v.swap_remove(pick))
+                }) else {
+                    break;
+                };
+                let d = (next.0 - at.0, next.1 - at.1);
+                if d == dir {
+                    points.pop();
+                }
+                points.push(next);
+                dir = d;
+                at = next;
+                if at == start {
+                    break;
+                }
+            }
+            // The loop's last corner is its start: drop it, and the start
+            // too when the path runs straight through it.
+            points.pop();
+            if points.len() > 2 {
+                let first = points[0];
+                let (a, b) = (points[points.len() - 1], points[1]);
+                if (first.0 - a.0).signum() == (b.0 - first.0).signum()
+                    && (first.1 - a.1).signum() == (b.1 - first.1).signum()
+                {
+                    points.remove(0);
+                }
+            }
+            corners += points.len();
+            if corners > MOST_OUTLINE_CORNERS {
+                return None;
+            }
+            for (i, (x, y)) in points.iter().enumerate() {
+                path.push_str(if i == 0 { "M" } else { "L" });
+                path.push_str(&format!("{x} {y}"));
+            }
+            path.push('Z');
+        }
+    }
+    Some(path)
+}
+
+#[cfg(test)]
+mod lasso_tests {
+    use super::*;
+
+    /// A mask from rows of `#` (held) and `.`.
+    fn mask(rows: &[&str]) -> Pixels {
+        let mut m = Pixels::new(rows[0].len(), rows.len());
+        for (y, row) in rows.iter().enumerate() {
+            for (x, c) in row.chars().enumerate() {
+                if c == '#' {
+                    m.set(x, y, [255; 4]);
+                }
+            }
+        }
+        m
+    }
+
+    #[test]
+    fn an_l_shapes_outline_turns_only_at_its_corners() {
+        // PNT-28: clockwise from the top left, one corner a turn.
+        let m = mask(&["#.", "##"]);
+        assert_eq!(
+            mask_outline(&m).as_deref(),
+            Some("M0 0L1 0L1 1L2 1L2 2L0 2Z")
+        );
+    }
+
+    #[test]
+    fn a_ring_has_an_outline_for_its_hole_too() {
+        // PNT-28: the outside loop, then the hole's, which runs the other way.
+        let m = mask(&["###", "#.#", "###"]);
+        assert_eq!(
+            mask_outline(&m).as_deref(),
+            Some("M0 0L3 0L3 3L0 3ZM1 1L1 2L2 2L2 1Z")
+        );
+    }
+
+    #[test]
+    fn nothing_held_has_no_outline() {
+        assert_eq!(mask_outline(&mask(&["..", ".."])), None);
+    }
+
+    #[test]
+    fn the_lasso_snaps_in_to_the_paint_and_keeps_a_closed_in_hole() {
+        // PNT-28: the shape holds the whole box; blank space joined to its
+        // edge goes, and the blank middle of the painted ring stays.
+        let paint = mask(&[".....", ".###.", ".#.#.", ".###.", "....."]);
+        let mut shape = mask(&["#####", "#####", "#####", "#####", "#####"]);
+        snap_inward(&mut shape, |x, y| paint.get(x, y)[3] == 0);
+        let rows: Vec<String> = (0..5)
+            .map(|y| {
+                (0..5)
+                    .map(|x| if shape.get(x, y)[3] > 0 { '#' } else { '.' })
+                    .collect()
+            })
+            .collect();
+        assert_eq!(rows, [".....", ".###.", ".###.", ".###.", "....."]);
+    }
+
+    #[test]
+    fn white_is_blank_for_the_lasso_as_clear_is() {
+        assert!(is_blank([0, 0, 0, 0]));
+        assert!(is_blank([255, 255, 255, 255]));
+        assert!(!is_blank([0, 0, 0, 255]));
+        assert!(!is_blank([255, 255, 254, 255]));
     }
 }
