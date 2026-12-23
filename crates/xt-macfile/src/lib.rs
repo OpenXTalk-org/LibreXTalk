@@ -132,6 +132,11 @@ pub fn appledouble(header: &[u8]) -> Result<MacFile, String> {
     applesingle::read(header)
 }
 
+/// One Mac file as AppleSingle bytes (MAF-18).
+pub fn applesingle(file: &MacFile) -> Vec<u8> {
+    applesingle::write(file)
+}
+
 /// Wrappers nest only so deep in real files; a limit keeps a crafted file
 /// from recursing forever.
 const MAX_DEPTH: usize = 8;

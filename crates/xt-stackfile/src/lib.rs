@@ -20,6 +20,10 @@ pub mod oxt_write;
 
 pub use xt_core::{PartNode, XtError};
 
+/// MAF-18: StuffIt archives opened with the user's own unar.
+#[cfg(feature = "outside-tool")]
+pub mod outside;
+
 /// The stack file formats.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Format {

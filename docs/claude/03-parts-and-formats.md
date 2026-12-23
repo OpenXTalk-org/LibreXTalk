@@ -134,7 +134,7 @@ Consequences: `ObjKind` and the prototype tables in `objects.rs` become data loa
   Decided (maintainer, 2026-12-05): card and background pictures become images layered as in HyperCard, which don't count as parts.
   Not yet: styled text, pictures, the resource fork (icons, sounds), HyperCard 1.x, and some HyperTalk forms their scripts use.
 - **Wrapped Mac files (2026-12-22, MAF-1 to MAF-9, maintainer: "HyperCard stack import from .img or sit and other classic compression and disk images"), crate `xt-macfile`, design in `docs/design/mac-archives.md`:** MacBinary I to III, BinHex 4.0, and AppleSingle are unwrapped into Mac files (name, type, creator, both forks), a wrapper inside a wrapper too, and disk images (DiskCopy 4.2, Apple partition maps, HFS volumes: MAF-10 to MAF-13), and StuffIt 1.5 archives (methods 0 to 3; 13, 15, and StuffIt 5 noted as not supported, since their only descriptions come from LGPL code: MAF-14 to MAF-17), and the first HyperCard stack inside opens, named for its Mac file; `the result` names the other stacks and files, and the resource fork's resources, which aren't imported yet.
-  MAF-18 (maintainer, 2026-12-22): StuffIt 5 and methods 13 and 15, which no permissive source describes, go to the user's own `unar` as a separate program when the host can run one (the CLI today), never bundled; see `docs/design/mac-archives.md`.
+  MAF-18 (maintainer, 2026-12-22): StuffIt 5 and methods 13 and 15, which no permissive source describes, go to the user's own `unar` as a separate program when the host can run one (the CLI, and the native app for its page), never bundled; see `docs/design/mac-archives.md`.
 
 ### 5.13 Generic `part`, resource objects, and synonyms (Decided direction)
 

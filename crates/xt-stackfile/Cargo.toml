@@ -10,5 +10,11 @@ xt-core = { path = "../xt-core" }
 xt-mhc-stak = { path = "../xt-mhc-stak" }
 xt-macfile = { path = "../xt-macfile" }
 
+# MAF-18: running the user's own extractor (unar). Only hosts that may run
+# programs turn it on (the CLI, the native app); the engine and the web
+# build never do.
+[features]
+outside-tool = []
+
 [dev-dependencies]
 xt-compress = { path = "../xt-compress" }

@@ -640,3 +640,23 @@ fn real_files_unwrap_when_given() {
         );
     }
 }
+
+#[test]
+fn a_mac_file_written_as_applesingle_reads_back_whole() {
+    // MAF-18: what a host hands the page after unpacking an archive.
+    let file = crate::MacFile {
+        name: b"Stacks:Home".to_vec(),
+        file_type: *b"STAK",
+        creator: *b"WILD",
+        data: b"the data fork".to_vec(),
+        rsrc: b"the resource fork".to_vec(),
+    };
+    let bytes = crate::applesingle(&file);
+    let back = crate::unwrap(&bytes).expect("AppleSingle");
+    assert_eq!(back.format, "AppleSingle");
+    let got = &back.files[0];
+    assert_eq!(got.name, b"Home");
+    assert_eq!((&got.file_type, &got.creator), (b"STAK", b"WILD"));
+    assert_eq!(got.data, file.data);
+    assert_eq!(got.rsrc, file.rsrc);
+}
