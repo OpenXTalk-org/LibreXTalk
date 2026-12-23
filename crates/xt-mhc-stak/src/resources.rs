@@ -5,6 +5,9 @@
 //! Sounds (`snd `) become the stack's audioClips, as WAV files, named as
 //! the resources are, so `play "Boing"` finds them (MHC-18).
 //!
+//! Pictures (`PICT`) become images in a substack named "Pictures", a card
+//! each, with their numbers as ids (MHC-19).
+//!
 //! Icons (`ICON`, and `cicn` and `ICN#`) become images in a substack named
 //! "Icons", each with its resource's number as its id and its name, so a
 //! button whose `icon` is 9831 finds its picture: the engine looks for an
@@ -42,6 +45,7 @@ pub fn attach(stack: &mut PartNode, rsrc: &[Resource]) {
     let mut left: Vec<(String, usize)> = Vec::new();
     let mut externals: Vec<String> = Vec::new();
     let mut clips: Vec<PartNode> = Vec::new();
+    let mut pictures: Vec<(i16, String, Pixels)> = Vec::new();
 
     // ICON first, so the black-and-white icons buttons use keep their
     // numbers when a color or Finder icon has the same one.
@@ -72,6 +76,24 @@ pub fn attach(stack: &mut PartNode, rsrc: &[Resource]) {
                     clips.push(node);
                 }
                 Err(why) => notes.push(format!("snd {} wasn't kept: {why}", r.id)),
+            }
+            continue;
+        }
+        // MHC-19: a picture becomes an image on a card of its own in the
+        // Pictures substack, with its number as its id.
+        if &r.kind == b"PICT" {
+            match xt_image::decode_pict(&r.data) {
+                Ok((pixels, drawn)) => {
+                    let name = match macroman::to_text(&r.name) {
+                        n if n.is_empty() => format!("PICT {}", r.id),
+                        n => n,
+                    };
+                    for note in drawn {
+                        notes.push(format!("In PICT {}, {note}", r.id));
+                    }
+                    pictures.push((r.id, name, pixels));
+                }
+                Err(why) => notes.push(format!("PICT {} wasn't kept: {why}", r.id)),
             }
             continue;
         }
@@ -147,6 +169,9 @@ pub fn attach(stack: &mut PartNode, rsrc: &[Resource]) {
         }
         stack.children.push(icon_stack(icons, &mut next));
     }
+    if !pictures.is_empty() {
+        stack.children.push(picture_stack(pictures, &mut notes));
+    }
     // The clips get fresh ids in the stack: HyperCard finds a sound by its
     // name, and a resource's number could be a card's.
     let first = max_id(stack) + 1;
@@ -192,6 +217,73 @@ fn icons_used(node: &PartNode, out: &mut BTreeSet<i64>) {
     for child in &node.children {
         icons_used(child, out);
     }
+}
+
+/// The Pictures substack (MHC-19): a card for each picture, named as it
+/// is, with the picture as an image at its top left whose id is the
+/// resource's number; the stack is as big as the biggest picture.
+fn picture_stack(pictures: Vec<(i16, String, Pixels)>, notes: &mut Vec<String>) -> PartNode {
+    let mut stack = PartNode {
+        kind: "stack".to_string(),
+        id: 2,
+        ..PartNode::default()
+    };
+    set(&mut stack, "name", "Pictures");
+    let mut taken = HashSet::new();
+    let mut next = pictures
+        .iter()
+        .map(|p| i64::from(p.0))
+        .max()
+        .unwrap_or(0)
+        .max(0)
+        + 1;
+    let (mut w, mut h) = (64, 64);
+    let mut renumbered = Vec::new();
+    for (number, name, pixels) in pictures {
+        let mut id = i64::from(number);
+        if id < 1 || !taken.insert(id) {
+            renumbered.push(format!("PICT {number}"));
+            id = next;
+            next += 1;
+        }
+        w = w.max(pixels.width);
+        h = h.max(pixels.height);
+        let mut image = PartNode {
+            kind: "image".to_string(),
+            id,
+            ..PartNode::default()
+        };
+        set(&mut image, "name", name.clone());
+        set(
+            &mut image,
+            "rect",
+            format!("0,0,{},{}", pixels.width, pixels.height),
+        );
+        image.props.push((
+            "text".to_string(),
+            Value::from(xt_image::encode_png(&pixels)),
+        ));
+        let mut card = PartNode {
+            kind: "card".to_string(),
+            ..PartNode::default()
+        };
+        set(&mut card, "name", name);
+        card.children.push(image);
+        stack.children.push(card);
+    }
+    for card in &mut stack.children {
+        card.id = next;
+        next += 1;
+    }
+    if !renumbered.is_empty() {
+        notes.push(format!(
+            "Some pictures share a number, or have one below 1, and were given new ones in the Pictures substack: {}",
+            renumbered.join(", ")
+        ));
+    }
+    set(&mut stack, "rect", format!("0,0,{w},{h}"));
+    sort_props(&mut stack);
+    stack
 }
 
 /// The Icons substack: one card with the icons in rows, so opening it
@@ -537,5 +629,46 @@ pub(crate) mod tests {
             notes.contains("aren't imported yet: 1 XCMD, 1 vers"),
             "{notes}"
         );
+    }
+
+    #[test]
+    fn mhc_19_pictures_go_in_a_substack_a_card_each() {
+        // A version 1 picture, 10 by 10: a painted rectangle and text.
+        let mut pict = vec![0, 0, 0, 0, 0, 0, 0, 10, 0, 10, 0x11, 0x01, 0x31];
+        pict.extend([0, 0, 0, 0, 0, 5, 0, 5]);
+        pict.extend([0x28, 0, 8, 0, 2, 2, b'H', b'i', 0xFF]);
+        let mut stack = PartNode {
+            kind: "stack".to_string(),
+            ..PartNode::default()
+        };
+        let rsrc = [
+            res(b"PICT", 200, b"Map", pict),
+            res(b"PICT", 201, b"", vec![0; 4]),
+        ];
+        attach(&mut stack, &rsrc);
+        let pictures = stack.children.iter().find(|c| c.kind == "stack").unwrap();
+        let name = |n: &PartNode| {
+            n.props
+                .iter()
+                .find(|(k, _)| k == "name")
+                .unwrap()
+                .1
+                .text()
+                .to_string()
+        };
+        assert_eq!(name(pictures), "Pictures");
+        assert_eq!(pictures.children.len(), 1);
+        let card = &pictures.children[0];
+        assert_eq!(
+            (name(card), card.children[0].id, name(&card.children[0])),
+            ("Map".to_string(), 200, "Map".to_string())
+        );
+        assert!(card.id > 200);
+        let notes = stack.notes.join("\n");
+        assert!(
+            notes.contains("In PICT 200, its text isn't drawn: \"Hi\""),
+            "{notes}"
+        );
+        assert!(notes.contains("PICT 201 wasn't kept"), "{notes}");
     }
 }
