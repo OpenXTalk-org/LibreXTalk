@@ -1,0 +1,515 @@
+-- Extension packages (docs/design/packages.md): loading and unloading
+-- while the engine runs (PKG-6, PKG-7). Three forms are read:
+--   * a script-only library, a file starting `script "name"` (PKG-5);
+--   * a package folder with our package.md manifest (PKG-3, PKG-4; the
+--     zipped .xtpkg comes when a zip reader does);
+--   * an installed OpenXTalk or LiveCode extension folder, with its
+--     manifest.xml and api.lcdoc (PKG-17): its record, docs, and
+--     properties are read, a script library in it runs, and its compiled
+--     Builder module is never run.
+-- OpenXTalk's words and result strings are synonyms (PKG-16).
+--
+-- A loaded package is an invisible library stack, in use (`start using`,
+-- LIB-7), carrying its id in `xtPackageId` and its record in
+-- `xtPackageInfo`, so `the loadedPackages`, `the loadedExtensions`, and
+-- packageInfo() see it (PKG-11). The results are OpenXTalk's strings, so
+-- scripts that test them keep working: "module already loaded", "module
+-- not loaded", "module in use".
+
+-- `load package|extension from file|data <x> [with resource path <p>]`.
+-- pFrom is "file" or "data"; pWhat a path, or a library's text.
+command xtLoadPackage pFrom, pWhat, pResourcePath
+  local tInfo, tScript, tName, tId, tFolder, tNeed, tStack, tParts, tError, tProp
+  if pFrom is "data" then
+    put pWhat into tScript
+    put "data" into tInfo["format"]
+  else
+    -- PKG-16: a compiled Builder module can't be run here.
+    if pWhat ends with ".lcm" then return "module format not supported"
+    if pWhat ends with ".xtpkg" or pWhat ends with ".lce" then
+      return "a zipped package can't be read yet: unpack it and load its folder"
+    end if
+    if there is a folder pWhat then
+      put pWhat into tFolder
+      if char -1 of tFolder is "/" then delete char -1 of tFolder
+      if there is a file (tFolder & "/package.md") then
+        put xtReadPackageFolder(tFolder) into tInfo
+      else if there is a file (tFolder & "/manifest.xml") then
+        put xtReadExtensionFolder(tFolder) into tInfo
+      else
+        return "no package.md or manifest.xml in" && tFolder
+      end if
+      if tInfo is not an array then return tInfo
+      put tInfo["script"] into tScript
+      delete variable tInfo["script"]
+    else if there is a file pWhat then
+      put url ("file:" & pWhat) into tScript
+      put "script" into tInfo["format"]
+      put pWhat into tInfo["file"]
+    else
+      return "no such file or folder:" && pWhat
+    end if
+  end if
+  -- PKG-5: a script-only library starts `script "name"`.
+  if tScript is not empty then
+    if char 1 of tScript is numToCodepoint(65279) then delete char 1 of tScript
+    put xtScriptOnlyName(tScript) into tName
+    if tName is empty then
+      return "not a script-only library: it should start with script" && quote & "name" & quote
+    end if
+    -- The header becomes a blank line, so error line numbers still match
+    -- the file's.
+    put empty into line xtScriptOnlyHeaderLine(tScript) of tScript
+  end if
+  if tInfo["id"] is empty then put tName into tInfo["id"]
+  put tInfo["id"] into tId
+  if tId is empty then return "the package gives no id"
+  if tName is empty then put tId into tName
+  if tId is among the lines of the loadedPackages then return "module already loaded"
+  -- PKG-10: what it needs must be loaded first. LiveCode's own modules
+  -- (com.livecode.*) are the engine's, here as there.
+  repeat for each line tNeed in tInfo["requires"]
+    if tNeed begins with "com.livecode." then next repeat
+    if tNeed is not among the lines of the loadedPackages then
+      return "requires" && tNeed & ", which isn't loaded"
+    end if
+  end repeat
+  -- PKG-17: a widget the engine has a stand-in for is drawn by it; any
+  -- other gets a part kind of its own, a gray box keeping its properties.
+  if tInfo["kind"] is "widget" then
+    if tId is among the lines of the loadedExtensions then
+      put "drawn by the engine's own stand-in" into tInfo["widget"]
+    else
+      put "drawn as a gray box" into tInfo["widget"]
+      put xtWidgetPart(tId, tInfo["properties"]) into tParts
+    end if
+  end if
+  create invisible stack tName
+  put the long id of it into tStack
+  -- A property every part has already can't be given a default; the
+  -- error names it, so it is dropped and the script set again.
+  repeat 200 times
+    try
+      set the script of tStack to tScript & return & tParts
+      put empty into tError
+      exit repeat
+    catch tError
+      put xtAlreadyHas(tError) into tProp
+      if tProp is empty then exit repeat
+      put xtDropProperty(tParts, tProp) into tParts
+    end try
+  end repeat
+  if tError is not empty then
+    delete tStack
+    return "the library's script doesn't compile:" && tError
+  end if
+  if pResourcePath is not empty then
+    put pResourcePath into tInfo["resources"]
+  else if tFolder is not empty then
+    put tFolder & "/resources" into tInfo["resources"]
+  end if
+  -- A script-only library's stack has the file it came from, as in
+  -- OpenXTalk, so `the effective filename of me` finds its folder.
+  if tInfo["file"] is not empty then set the filename of tStack to tInfo["file"]
+  set the xtPackageId of tStack to tId
+  set the xtPackageRequires of tStack to tInfo["requires"]
+  set the xtPackageInfo of tStack to tInfo
+  -- PKG-6: in the message path (`start using`, which also sends
+  -- libraryStack, LIB-7), then its own set-up. extensionInitialize goes
+  -- only to a library that handles it, so another library's set-up
+  -- further along the path doesn't run twice.
+  start using tStack
+  if xtHandles(tScript, "extensionInitialize") then send "extensionInitialize" to tStack
+  if tInfo["module"] is not empty then return "compiled LiveCode Builder code isn't run"
+  return empty
+end xtLoadPackage
+
+-- `unload package|extension <id>` (PKG-6, in reverse).
+command xtUnloadPackage pId
+  local tStack, tOther, tNeed
+  put xtPackageStack(pId) into tStack
+  if tStack is empty then return "module not loaded"
+  -- PKG-10: refused while another loaded package requires it.
+  repeat for each line tOther in the loadedPackages
+    if tOther is pId then next repeat
+    repeat for each line tNeed in the xtPackageRequires of xtPackageStack(tOther)
+      if tNeed is pId then return "module in use"
+    end repeat
+  end repeat
+  if xtHandles(the script of tStack, "extensionFinalize") then
+    send "extensionFinalize" to tStack
+  end if
+  stop using tStack
+  -- An empty script takes its part kinds away too (PRT-1).
+  set the script of tStack to empty
+  delete tStack
+  return empty
+end xtUnloadPackage
+
+-- PKG-11: a loaded package's record, an array: id, title, version, kind,
+-- author, license, requires, format, folder, resources, properties (by
+-- name: get, set, editor, label, section, default, min, max, step),
+-- handlers, docs (entries by number), icon, svgIcon, guide, module,
+-- widget, and notes. Empty when it isn't loaded.
+function packageInfo pId
+  local tStack
+  put xtPackageStack(pId) into tStack
+  if tStack is empty then return empty
+  return the xtPackageInfo of tStack
+end packageInfo
+
+-- The library stack of a loaded package, by id, or empty.
+private function xtPackageStack pId
+  local tLine
+  repeat for each line tLine in the stacksInUse
+    if there is a stack tLine and the xtPackageId of stack tLine is pId then
+      return the long id of stack tLine
+    end if
+  end repeat
+  return empty
+end xtPackageStack
+
+-- Our own package folder (PKG-3, PKG-4): package.md, its `key: value`
+-- lines between `---` marks, then Markdown. An array, or an error.
+private function xtReadPackageFolder pFolder
+  local tText, tInfo, tKey, tEntry, tNeed
+  put url ("file:" & pFolder & "/package.md") into tText
+  repeat for each item tKey in "id,name,version,kind,author,license,entry"
+    put xtPackageField(tText, tKey) into tInfo[tKey]
+  end repeat
+  put tInfo["name"] into tInfo["title"]
+  delete variable tInfo["name"]
+  -- `requires: a.b >= 1.0, c.d`: the ids, a line each.
+  repeat for each item tNeed in xtPackageField(tText, "requires")
+    if word 1 of tNeed is not empty then put word 1 of tNeed & return after tInfo["requires"]
+  end repeat
+  if char -1 of tInfo["requires"] is return then delete char -1 of tInfo["requires"]
+  put xtPackageBody(tText) into tInfo["description"]
+  put "package folder" into tInfo["format"]
+  put pFolder into tInfo["folder"]
+  if tInfo["id"] is empty then return "package.md gives no id"
+  put item 1 of tInfo["entry"] into tEntry
+  if tEntry is empty then return "package.md names no entry script"
+  if there is not a file (pFolder & "/" & tEntry) then return "no entry script" && tEntry
+  put url ("file:" & pFolder & "/" & tEntry) into tInfo["script"]
+  put pFolder & "/" & tEntry into tInfo["file"]
+  return tInfo
+end xtReadPackageFolder
+
+-- An installed OpenXTalk or LiveCode extension folder (PKG-17): its
+-- manifest.xml, its api.lcdoc, its icon and guide, and a script-only
+-- library at its top, if it has one. Its compiled module is noted and
+-- never run (PKG-16). An array, or an error.
+private function xtReadExtensionFolder pFolder
+  local tInfo, tFile, tText
+  put xtReadManifestXml(url ("file:" & pFolder & "/manifest.xml")) into tInfo
+  if tInfo["id"] is empty then return "manifest.xml gives no name"
+  put "extension folder" into tInfo["format"]
+  put pFolder into tInfo["folder"]
+  if there is a file (pFolder & "/api.lcdoc") then
+    put xtReadLcdoc(url ("file:" & pFolder & "/api.lcdoc")) into tInfo["docs"]
+  end if
+  if there is a file (pFolder & "/support/icon.png") then
+    put pFolder & "/support/icon.png" into tInfo["icon"]
+  end if
+  if there is a file (pFolder & "/docs/guide/guide.md") then
+    put pFolder & "/docs/guide/guide.md" into tInfo["guide"]
+  end if
+  repeat for each line tFile in files(pFolder)
+    if tFile ends with ".lcm" then
+      put tFile into tInfo["module"]
+      put "compiled LiveCode Builder code (" & tFile & ") isn't run" & return after tInfo["notes"]
+    end if
+    if tFile ends with ".livecodescript" and tInfo["script"] is empty then
+      put url ("file:" & pFolder & "/" & tFile) into tText
+      if xtScriptOnlyName(tText) is not empty then
+        put tText into tInfo["script"]
+        put pFolder & "/" & tFile into tInfo["file"]
+      end if
+    end if
+  end repeat
+  if tInfo["module"] is not empty and tInfo["kind"] is "library" and tInfo["script"] is empty then
+    put "its handlers can't be called" & return after tInfo["notes"]
+  end if
+  if char -1 of tInfo["notes"] is return then delete char -1 of tInfo["notes"]
+  return tInfo
+end xtReadExtensionFolder
+
+-- manifest.xml, as OpenXTalk and LiveCode write it (format read from the
+-- maintainer's own extension folders, 2026-12-23): <package> holding
+-- name, title, author, version, license, type, <requires name/>,
+-- <property name get set/>, <handler name parameters return/>, and
+-- <metadata key>value</metadata>; "<prop>.<what>" keys describe a
+-- property for the Inspector.
+private function xtReadManifestXml pText
+  local tInfo, tRest, tTag, tText, tWord, tKey, tProp, tAt
+  put pText into tRest
+  repeat while "<" is in tRest
+    delete char 1 to offset("<", tRest) of tRest
+    put offset(">", tRest) into tAt
+    if tAt is 0 then exit repeat
+    put char 1 to tAt - 1 of tRest into tTag
+    delete char 1 to tAt of tRest
+    if "<" is in tRest then
+      put char 1 to offset("<", tRest) - 1 of tRest into tText
+    else
+      put tRest into tText
+    end if
+    put xtXmlText(word 1 to -1 of tText) into tText
+    put word 1 of tTag into tWord
+    if char -1 of tWord is "/" then delete char -1 of tWord
+    switch tWord
+      case "name"
+        put tText into tInfo["id"]
+        break
+      case "type"
+        put tText into tInfo["kind"]
+        break
+      case "title"
+      case "author"
+      case "version"
+      case "license"
+        put tText into tInfo[tWord]
+        break
+      case "requires"
+        put xtXmlAttr(tTag, "name") & return after tInfo["requires"]
+        break
+      case "property"
+        put xtXmlAttr(tTag, "name") into tProp
+        put xtXmlAttr(tTag, "get") into tInfo["properties"][tProp]["get"]
+        put xtXmlAttr(tTag, "set") into tInfo["properties"][tProp]["set"]
+        break
+      case "handler"
+        put xtXmlAttr(tTag, "name") & "(" & xtXmlAttr(tTag, "parameters") & ")" & return after tInfo["handlers"]
+        break
+      case "metadata"
+        put xtXmlAttr(tTag, "key") into tKey
+        if tKey is "svgicon" then
+          put tText into tInfo["svgIcon"]
+        else if "." is in tKey then
+          set the itemDelimiter to "."
+          put tText into tInfo["properties"][item 1 to -2 of tKey][item -1 of tKey]
+          set the itemDelimiter to comma
+        else
+          put tText into tInfo["metadata"][tKey]
+        end if
+        break
+    end switch
+  end repeat
+  repeat for each item tKey in "requires,handlers"
+    if char -1 of tInfo[tKey] is return then delete char -1 of tInfo[tKey]
+  end repeat
+  return tInfo
+end xtReadManifestXml
+
+-- An attribute's value in an XML tag's text, or empty.
+private function xtXmlAttr pTag, pName
+  local tAt
+  put offset(space & pName & "=" & quote, pTag) into tAt
+  if tAt is 0 then return empty
+  delete char 1 to tAt + length(pName) + 2 of pTag
+  return xtXmlText(char 1 to offset(quote, pTag) - 1 of pTag)
+end xtXmlAttr
+
+-- XML's five named characters, decoded.
+private function xtXmlText pText
+  replace "&lt;" with "<" in pText
+  replace "&gt;" with ">" in pText
+  replace "&quot;" with quote in pText
+  replace "&apos;" with "'" in pText
+  replace "&amp;" with "&" in pText
+  return pText
+end xtXmlText
+
+-- An api.lcdoc file (PKG-17): `Key: value` lines, a value running on to
+-- the next key. The first block describes the package; each `Name:`
+-- starts an entry. An array: entries by number, each with lowercase keys
+-- (name, type, syntax, summary, description, example, ...), and the
+-- package's own keys under "library".
+private function xtReadLcdoc pText
+  local tDocs, tLine, tKey, tAt, tNumber, tWord, tPlace, tValue
+  put "library" into tPlace
+  put 0 into tNumber
+  repeat for each line tLine in pText
+    put empty into tWord
+    put offset(":", tLine) into tAt
+    if tAt > 1 and char 1 of tLine is not among the items of (space & comma & tab) then
+      put char 1 to tAt - 1 of tLine into tWord
+      if the number of words of tWord is not 1 or not xtLcdocKey(tWord) then put empty into tWord
+    end if
+    if tWord is not empty then
+      put toLower(tWord) into tKey
+      if tKey is "name" then
+        add 1 to tNumber
+        put tNumber into tPlace
+      end if
+      put word 1 to -1 of (char tAt + 1 to -1 of tLine) into tValue
+      if tPlace is "library" then
+        put tValue into tDocs["library"][tKey]
+      else
+        put tValue into tDocs["entries"][tPlace][tKey]
+      end if
+    else if tKey is not empty then
+      if tPlace is "library" then
+        put return & tLine after tDocs["library"][tKey]
+      else
+        put return & tLine after tDocs["entries"][tPlace][tKey]
+      end if
+    end if
+  end repeat
+  return xtTrimDocs(tDocs)
+end xtReadLcdoc
+
+-- The keys an api.lcdoc uses; any other `word:` is a value's own text.
+private function xtLcdocKey pWord
+  return toLower(pWord) is among the items of "library,type,title,summary,description,name,syntax,example,parameters,returns,value,related,tags,associations,introduced,os,platforms,author,version,svgicon,edition,references"
+end xtLcdocKey
+
+-- Values without the blank lines that separate blocks.
+private function xtTrimDocs pDocs
+  local tPlace, tKey
+  repeat for each key tKey in pDocs["library"]
+    put xtTrimLines(pDocs["library"][tKey]) into pDocs["library"][tKey]
+  end repeat
+  repeat for each key tPlace in pDocs["entries"]
+    repeat for each key tKey in pDocs["entries"][tPlace]
+      put xtTrimLines(pDocs["entries"][tPlace][tKey]) into pDocs["entries"][tPlace][tKey]
+    end repeat
+  end repeat
+  return pDocs
+end xtTrimDocs
+
+-- Text without blank lines at its start and end.
+private function xtTrimLines pText
+  local tFirst, tLast
+  put 1 into tFirst
+  put the number of lines of pText into tLast
+  repeat while tFirst <= tLast and word 1 of line tFirst of pText is empty
+    add 1 to tFirst
+  end repeat
+  repeat while tLast >= tFirst and word 1 of line tLast of pText is empty
+    subtract 1 from tLast
+  end repeat
+  if tFirst > tLast then return empty
+  return line tFirst to tLast of pText
+end xtTrimLines
+
+-- A part kind for a widget the engine has no stand-in for (PKG-17): its
+-- manifest's properties, with their defaults.
+private function xtWidgetPart pId, pProps
+  local tName, tProp, tText, tDefault
+  -- A part's name is a word: the id's last piece, letters and digits.
+  set the itemDelimiter to "."
+  put item -1 of pId into tName
+  set the itemDelimiter to comma
+  repeat with i = length(tName) down to 1
+    if char i of tName is not in "abcdefghijklmnopqrstuvwxyz0123456789" then delete char i of tName
+  end repeat
+  put "xt" & tName & "Widget" into tName
+  put "part" && tName && "kind" && quote & pId & quote && "extends part" & return into tText
+  repeat for each key tProp in pProps
+    put pProps[tProp]["default"] into tDefault
+    replace quote with empty in tDefault
+    put "  property" && tProp && "default" && quote & tDefault & quote & return after tText
+  end repeat
+  return tText & "end part"
+end xtWidgetPart
+
+-- "Every part already has a borderwidth property": the property's name.
+private function xtAlreadyHas pError
+  local tAt
+  put offset("already has a ", pError) into tAt
+  if tAt is 0 then return empty
+  return word 1 of (char tAt + 14 to -1 of pError)
+end xtAlreadyHas
+
+-- A part definition without one property's line.
+private function xtDropProperty pParts, pProp
+  local tLine, tOut
+  repeat for each line tLine in pParts
+    if word 1 of tLine is "property" and word 2 of tLine is pProp then next repeat
+    put tLine & return after tOut
+  end repeat
+  delete char -1 of tOut
+  return tOut
+end xtDropProperty
+
+-- The name in a script-only library's header, `script "name"`, the first
+-- line that isn't blank or a comment; empty when there is none.
+private function xtScriptOnlyName pText
+  local tLine
+  if char 1 of pText is numToCodepoint(65279) then delete char 1 of pText
+  put line xtScriptOnlyHeaderLine(pText) of pText into tLine
+  if word 1 of tLine is not "script" then return empty
+  if quote is not in tLine then return word 2 of tLine
+  delete char 1 to offset(quote, tLine) of tLine
+  if quote is in tLine then delete char offset(quote, tLine) to -1 of tLine
+  return tLine
+end xtScriptOnlyName
+
+-- Which line holds the header: the first that isn't blank or a comment.
+private function xtScriptOnlyHeaderLine pText
+  local tLine, tNumber
+  repeat for each line tLine in pText
+    add 1 to tNumber
+    if word 1 of tLine is empty then next repeat
+    if char 1 to 2 of word 1 of tLine is "--" or char 1 of word 1 of tLine is "#" then next repeat
+    return tNumber
+  end repeat
+  return 1
+end xtScriptOnlyHeaderLine
+
+-- A field of a package.md manifest (PKG-4, decided 2026-12-22): the
+-- `key: value` lines between the first two `---` lines.
+private function xtPackageField pText, pKey
+  local tLine, tIn
+  repeat for each line tLine in pText
+    if word 1 of tLine is "---" then
+      if tIn is true then exit repeat
+      put true into tIn
+      next repeat
+    end if
+    if tIn is not true then next repeat
+    if ":" is not in tLine then next repeat
+    if word 1 of char 1 to offset(":", tLine) - 1 of tLine is pKey then
+      delete char 1 to offset(":", tLine) of tLine
+      return word 1 to -1 of tLine
+    end if
+  end repeat
+  return empty
+end xtPackageField
+
+-- A package.md's Markdown, after its `---` block.
+private function xtPackageBody pText
+  local tLine, tMarks, tOut
+  put 0 into tMarks
+  repeat for each line tLine in pText
+    if tMarks < 2 then
+      if word 1 of tLine is "---" then add 1 to tMarks
+      next repeat
+    end if
+    put tLine & return after tOut
+  end repeat
+  return xtTrimLines(tOut)
+end xtPackageBody
+
+-- Does pScript have its own handler named pName?
+private function xtHandles pScript, pName
+  local tLine
+  repeat for each line tLine in pScript
+    if word 1 of tLine is among the items of "on,command,private" and pName is among the words of tLine then
+      return true
+    end if
+  end repeat
+  return false
+end xtHandles
+
+-- `loadedExtensions()` and `loadedPackages()`, the function forms
+-- OpenXTalk's Dictionary gives (PKG-16).
+function loadedExtensions
+  return the loadedExtensions
+end loadedExtensions
+
+function loadedPackages
+  return the loadedPackages
+end loadedPackages

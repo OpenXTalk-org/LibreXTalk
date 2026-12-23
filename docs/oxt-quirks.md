@@ -55,6 +55,7 @@ Observed in OXT-Beyond 9.7.1, 2026-12-11.
 ## Forms MetaCard's IDE relies on (observed in OXT-Beyond 2026-12-17)
 
 - **`of of` reads as one `of`** (CHK-19): `line 2 of of x` is `line 2 of x`.
+- **A chunk's `of` may be left out** (CHK-20, observed 2026-12-23): `char x theBits` is `char x of theBits`, and `word 2 "a b c"` is `b`. libreXTalk allows it before a string or a plain name that is no keyword.
 - **A second `else` alone on its line, in an `else` block, is skipped** (CTL-22): what follows it runs as part of the first `else` block, whatever the `if` before it decided.
 - **`send` takes more parameters after commas** (HND-23): `send "go" && 1, empty, 2 to card 1` sends `go` with parameters 1, empty and 2, as if the message text were joined with commas.
 

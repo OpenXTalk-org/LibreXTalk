@@ -1740,6 +1740,28 @@ put the sound"#,
 }
 
 #[test]
+fn stop_playing_takes_a_clip_by_any_name_and_short_words() {
+    // SND-7: `vc` and `ac` are OXT's short names (observed 2026-12-23),
+    // and the clip's name may be a variable, as generalmusic writes it.
+    let mut disk = disk6();
+    run_disk(
+        &mut disk,
+        r#"create audioClip "chime"
+set the text of audioClip "chime" to numToByte(1) & numToByte(2)
+put "chime" into tName
+play ac tName
+put the sound
+stop playing vc tName
+put the sound
+play audioClip "chime"
+stop playing audioClip tName
+put the sound"#,
+    )
+    .unwrap();
+    assert_eq!(disk.out, vec!["chime", "done", "done"]);
+}
+
+#[test]
 fn the_movie_is_the_video_clip_playing_or_done() {
     // PLY-12: MetaCard and LiveCode's `the movie`; a sound isn't a movie.
     let mut disk = Disk {
@@ -2210,4 +2232,393 @@ set the defaultStack to \"S\"
 put specialFolderPath(\"Resources\") & \"|\" & the result",
     );
     assert_eq!(out, vec!["[] folder not found", "/tmp/a b|"]);
+}
+
+// ----- packages (PKG-5 to PKG-17) ----------------------------------------
+
+/// A disk holding these files, by path and text.
+fn package_disk(files: &[(&str, &str)]) -> Disk {
+    let mut disk = disk6();
+    for (path, text) in files {
+        disk.files
+            .insert(path.to_string(), text.as_bytes().to_vec());
+    }
+    disk
+}
+
+/// A script-only library's text, as OpenXTalk saves one.
+const GREET_LIB: &str = "-- a comment before the header
+script \"org.example.greet\"
+on extensionInitialize
+  put \"init\" && the short name of me
+end extensionInitialize
+on extensionFinalize
+  put \"final\"
+end extensionFinalize
+on libraryStack
+  put \"libraryStack\"
+end libraryStack
+on releaseStack
+  put \"releaseStack\"
+end releaseStack
+function greet pWho
+  return \"hello\" && pWho
+end greet
+function myFolder
+  set the itemDelimiter to slash
+  return item 1 to -2 of the effective filename of me
+end myFolder
+";
+
+#[test]
+fn a_script_only_library_loads_and_unloads() {
+    // PKG-5, PKG-6: in the message path, libraryStack then
+    // extensionInitialize; extensionFinalize then releaseStack; OXT's
+    // result strings (PKG-16); the stack knows its file.
+    let mut disk = package_disk(&[("/lib/greet.livecodescript", GREET_LIB)]);
+    run_disk(
+        &mut disk,
+        "load extension from file \"/lib/greet.livecodescript\"
+put \"1:\" && the result
+put greet(\"you\") && myFolder()
+put the loadedPackages
+put \"org.example.greet\" is among the lines of the loadedExtensions
+put packageInfo(\"org.example.greet\") into tI
+put tI[\"format\"]
+load extension from file \"/lib/greet.livecodescript\"
+put \"2:\" && the result
+unload extension \"org.example.greet\"
+put \"3:\" && the result && (the loadedPackages is empty)
+unload extension \"org.example.greet\"
+put \"4:\" && the result
+put packageInfo(\"org.example.greet\") is empty",
+    )
+    .unwrap();
+    assert_eq!(
+        disk.out,
+        vec![
+            "libraryStack",
+            "init org.example.greet",
+            "1: ",
+            "hello you /lib",
+            "org.example.greet",
+            "true",
+            "script",
+            "2: module already loaded",
+            "final",
+            "releaseStack",
+            "3:  true",
+            "4: module not loaded",
+            "true",
+        ]
+    );
+}
+
+#[test]
+fn a_library_loads_from_data_and_package_is_a_synonym() {
+    // PKG-16: `from data`; `load package` and `unload package` are ours;
+    // `loadedExtensions()` and `loadedPackages()` are the function forms;
+    // an unquoted id unloads, as OXT's Dictionary writes it.
+    let out = run("load package from data (\"script\" && quote & \"com.ex.two\" & quote & return & \"function two\" & return & \"return 2\" & return & \"end two\")
+put two() && the result
+put loadedPackages() & \"|\" & (\"com.ex.two\" is among the lines of loadedExtensions())
+unload package com.ex.two
+put the result is empty and the loadedPackages is empty");
+    assert_eq!(out, vec!["2 ", "com.ex.two|true", "true"]);
+}
+
+#[test]
+fn set_up_messages_go_only_to_the_library_that_handles_them() {
+    // PKG-6: a library without extensionInitialize doesn't set off another
+    // loaded library's along the message path.
+    let out = run("load extension from data (\"script\" && quote & \"com.ex.a\" & quote & return & \"on extensionInitialize\" & return & \"put \" & quote & \"a init\" & quote & return & \"end extensionInitialize\" & return & \"on extensionFinalize\" & return & \"put \" & quote & \"a final\" & quote & return & \"end extensionFinalize\")
+load extension from data (\"script\" && quote & \"com.ex.b\" & quote & return & \"function bee\" & return & \"return 1\" & return & \"end bee\")
+unload extension \"com.ex.b\"
+put \"b gone\"
+unload extension \"com.ex.a\"");
+    assert_eq!(out, vec!["a init", "b gone", "a final"]);
+}
+
+#[test]
+fn a_library_that_does_not_compile_leaves_nothing() {
+    // PKG-6: errors unload cleanly; a file without the header is refused.
+    let mut disk = package_disk(&[
+        (
+            "/lib/bad.livecodescript",
+            "script \"bad\"\non x\n  put (\nend x\n",
+        ),
+        ("/lib/plain.txt", "on x\nend x\n"),
+    ]);
+    run_disk(
+        &mut disk,
+        "load extension from file \"/lib/bad.livecodescript\"
+put the result contains \"doesn't compile\" and the result contains \"script line 3\"
+put there is a stack \"bad\"
+load extension from file \"/lib/plain.txt\"
+put the result
+load extension from file \"/lib/none\"
+put the result",
+    )
+    .unwrap();
+    assert_eq!(
+        disk.out,
+        vec![
+            "true",
+            "false",
+            "not a script-only library: it should start with script \"name\"",
+            "no such file or folder: /lib/none",
+        ]
+    );
+}
+
+#[test]
+fn a_package_folder_with_package_md_loads_after_what_it_requires() {
+    // PKG-3, PKG-4 (the folder form), PKG-10: requires, and "module in
+    // use" while another needs it.
+    let mut disk = package_disk(&[
+        ("/lib/greet.livecodescript", GREET_LIB),
+        (
+            "/pk/org.example.tunes/package.md",
+            "---\nid: org.example.tunes\nname: Tunes\nversion: 1.2.0\nkind: library\nauthor: A. Tester\nlicense: MIT\nentry: tunes.xt\nrequires: org.example.greet >= 1.0\n---\n\nPlays *tunes*.\n",
+        ),
+        (
+            "/pk/org.example.tunes/tunes.xt",
+            "script \"tunes\"\nfunction tune\n  return greet(\"tune\")\nend tune\n",
+        ),
+    ]);
+    run_disk(
+        &mut disk,
+        "load package from file \"/pk/org.example.tunes/\"
+put the result
+load extension from file \"/lib/greet.livecodescript\"
+load package from file \"/pk/org.example.tunes\"
+put \"1:\" && the result && tune()
+put packageInfo(\"org.example.tunes\") into tI
+put tI[\"title\"], tI[\"version\"], tI[\"license\"], tI[\"requires\"], tI[\"description\"], tI[\"resources\"]
+unload extension \"org.example.greet\"
+put \"2:\" && the result
+unload package \"org.example.tunes\"
+unload extension \"org.example.greet\"
+put \"3:\" && the result && (the loadedPackages is empty)",
+    )
+    .unwrap();
+    assert_eq!(
+        disk.out,
+        vec![
+            "requires org.example.greet, which isn't loaded",
+            "libraryStack",
+            "init org.example.greet",
+            // libraryStack and releaseStack travel the message path
+            // (LIB-7), so greet's own handlers hear tunes' too.
+            "libraryStack",
+            "1:  hello tune",
+            "Tunes,1.2.0,MIT,org.example.greet,Plays *tunes*.,/pk/org.example.tunes/resources",
+            "2: module in use",
+            "releaseStack",
+            "final",
+            "releaseStack",
+            "3:  true",
+        ]
+    );
+}
+
+/// An extension folder as OpenXTalk installs one, written for this test
+/// in the form of the maintainer's own (PKG-17).
+fn dial_folder() -> Disk {
+    package_disk(&[
+        (
+            "/ext/org.example.dial/manifest.xml",
+            "<package version=\"0.0\">
+  <name>org.example.dial</name>
+  <title>Dial &amp; Knob</title>
+  <author>A. Tester</author>
+  <version>0.2</version>
+  <license>MIT</license>
+  <type>widget</type>
+  <requires name=\"com.livecode.canvas\"/>
+  <metadata key=\"preferredSize\">100,100</metadata>
+  <property name=\"turnAmount\" get=\"number\" set=\"number\"/>
+  <metadata key=\"turnAmount.editor\">com.livecode.pi.number</metadata>
+  <metadata key=\"turnAmount.label\">Turn amount</metadata>
+  <metadata key=\"turnAmount.default\">15</metadata>
+  <metadata key=\"turnAmount.max\">90</metadata>
+  <property name=\"borderWidth\" get=\"number\" set=\"number\"/>
+  <metadata key=\"borderWidth.default\">2</metadata>
+  <handler name=\"spin\" parameters=\"in number\" return=\"nothing\"/>
+</package>
+",
+        ),
+        (
+            "/ext/org.example.dial/api.lcdoc",
+            "Library: org.example.dial
+
+Type: widget
+
+Summary: A dial.
+
+Name: dialTurned
+
+Type: message
+
+Syntax: dialTurned pAmount
+
+Example:
+on dialTurned pAmount
+  put pAmount
+end dialTurned
+
+Description:
+Sent when it turns.
+Note: one line more.
+
+Name: turnAmount
+
+Type: property
+",
+        ),
+        (
+            "/ext/org.example.dial/module.2.lcm",
+            "LC\u{2}\u{0}org.example.dial",
+        ),
+        ("/ext/org.example.dial/support/icon.png", "png"),
+    ])
+}
+
+#[test]
+fn an_extension_folder_gives_its_record_and_docs() {
+    // PKG-17: manifest.xml and api.lcdoc read; the .lcm never run.
+    let mut disk = dial_folder();
+    run_disk(
+        &mut disk,
+        "load extension from file \"/ext/org.example.dial\"
+put the result
+put packageInfo(\"org.example.dial\") into tI
+put tI[\"title\"], tI[\"kind\"], tI[\"version\"], tI[\"author\"], tI[\"requires\"], tI[\"format\"]
+put tI[\"properties\"][\"turnAmount\"][\"label\"], tI[\"properties\"][\"turnAmount\"][\"get\"], tI[\"properties\"][\"turnAmount\"][\"max\"]
+put tI[\"handlers\"], tI[\"module\"], tI[\"icon\"], tI[\"widget\"]
+put tI[\"docs\"][\"library\"][\"summary\"]
+put tI[\"docs\"][\"entries\"][1][\"name\"] & \"|\" & tI[\"docs\"][\"entries\"][1][\"syntax\"] & \"|\" & tI[\"docs\"][\"entries\"][2][\"type\"]
+put tI[\"docs\"][\"entries\"][1][\"description\"]
+put line 2 of tI[\"docs\"][\"entries\"][1][\"example\"]",
+    )
+    .unwrap();
+    assert_eq!(
+        disk.out,
+        vec![
+            "compiled LiveCode Builder code isn't run",
+            "Dial & Knob,widget,0.2,A. Tester,com.livecode.canvas,extension folder",
+            "Turn amount,number,90",
+            "spin(in number),module.2.lcm,/ext/org.example.dial/support/icon.png,drawn as a gray box",
+            "A dial.",
+            "dialTurned|dialTurned pAmount|property",
+            "Sent when it turns.\nNote: one line more.",
+            "  put pAmount",
+        ]
+    );
+}
+
+#[test]
+fn a_widget_without_a_stand_in_is_a_gray_box_with_its_properties() {
+    // PKG-17: a part kind of its own, with the manifest's defaults (one
+    // every part already has keeps its own); unloading takes it away.
+    let mut disk = dial_folder();
+    run_disk(
+        &mut disk,
+        "load extension from file \"/ext/org.example.dial\"
+create widget \"d\" as \"org.example.dial\"
+put the turnAmount of widget \"d\", the widgetKind of widget \"d\"
+set the turnAmount of widget \"d\" to 40
+put the turnAmount of widget \"d\"
+unload extension \"org.example.dial\"
+put \"org.example.dial\" is among the lines of the loadedExtensions",
+    )
+    .unwrap();
+    assert_eq!(disk.out, vec!["15,org.example.dial", "40", "false"]);
+}
+
+#[test]
+fn a_widget_with_a_stand_in_is_drawn_by_it() {
+    // PKG-17: the browser widget's id has a stand-in in parts.xt.
+    let mut disk = package_disk(&[(
+        "/ext/browser/manifest.xml",
+        "<package version=\"0.0\">\n  <name>com.livecode.widget.browser</name>\n  <type>widget</type>\n</package>\n",
+    )]);
+    run_disk(
+        &mut disk,
+        "load extension from file \"/ext/browser\"
+put the result is empty
+put packageInfo(\"com.livecode.widget.browser\") into tI
+put tI[\"widget\"]",
+    )
+    .unwrap();
+    assert_eq!(disk.out, vec!["true", "drawn by the engine's own stand-in"]);
+}
+
+#[test]
+fn an_extension_folder_with_a_script_library_runs_it() {
+    // PKG-17: generalmusic's form, a manifest.xml beside a script-only
+    // library (a byte order mark before its header); no .lcm, so no note.
+    let mut disk = package_disk(&[
+        (
+            "/ext/org.example.music/manifest.xml",
+            "<package version=\"0.0\">\n  <name>org.example.music</name>\n  <title>Music</title>\n  <type>library</type>\n  <license>community</license>\n</package>\n",
+        ),
+        (
+            "/ext/org.example.music/music.livecodescript",
+            "\u{feff}script \"org.example.music\"\nfunction middleC\n  return 60\nend middleC\n",
+        ),
+    ]);
+    run_disk(
+        &mut disk,
+        "load extension from file \"/ext/org.example.music\"
+put \"[\" & the result & \"]\" && middleC()
+put packageInfo(\"org.example.music\") into tI
+put tI[\"license\"] & \"|\" & tI[\"notes\"]",
+    )
+    .unwrap();
+    assert_eq!(disk.out, vec!["[] 60", "community|"]);
+}
+
+#[test]
+fn compiled_and_zipped_packages_are_refused_plainly() {
+    // PKG-16: a .lcm is never run; zipped packages wait for a zip reader.
+    let out = run("load extension from file \"/x/module.lcm\"
+put the result
+load extension from file \"/x/org.example.lce\"
+put the result
+load package from file \"/x/org.example.xtpkg\"
+put the result");
+    assert_eq!(
+        out,
+        vec![
+            "module format not supported",
+            "a zipped package can't be read yet: unpack it and load its folder",
+            "a zipped package can't be read yet: unpack it and load its folder",
+        ]
+    );
+}
+
+#[test]
+fn load_and_unload_are_still_handler_names() {
+    // PKG-16: only `load extension|package from` is the statement.
+    let out = run("on load p
+  put \"load\" && p
+end load
+on unload
+  put \"unload\"
+end unload
+load 3
+unload");
+    assert_eq!(out, vec!["load 3", "unload"]);
+}
+
+#[test]
+fn the_effective_filename_is_the_main_stacks() {
+    // PKG-5: a substack and a control have the main stack's file.
+    let out = run("create stack \"M\"
+set the filename of stack \"M\" to \"/a/M.xtstack.html\"
+create button \"B\"
+put the effective filename of button \"B\"
+put the effective filename of stack \"M\"");
+    assert_eq!(out, vec!["/a/M.xtstack.html", "/a/M.xtstack.html"]);
 }

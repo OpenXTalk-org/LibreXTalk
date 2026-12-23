@@ -3399,6 +3399,20 @@ fn a_doubled_of_reads_as_one() {
 }
 
 #[test]
+fn a_chunk_s_of_may_be_left_out_before_a_name() {
+    // CHK-20: as OpenXTalk reads it (observed in OXT-Beyond 2026-12-23):
+    // "ba" and "b" there. Before a keyword, `of` is still needed.
+    let out = run(r#"put "abc" into theBits
+put 2 into x
+put char x theBits into r
+put char 1 theBits after r
+put r & "|" & word 2 "a b c" & "|" & (char 1 of theBits is "a")
+put item 2 to 3 "a,b,c,d"
+put the number of chars of line 1 theBits"#);
+    assert_eq!(out, vec!["ba|b|true", "b,c", "3"]);
+}
+
+#[test]
 fn a_second_bare_else_in_an_else_block_is_skipped() {
     // CTL-22: OpenXTalk gives B B one (observed in OXT-Beyond 2026-12-17):
     // what follows the second `else` is part of the first else block.

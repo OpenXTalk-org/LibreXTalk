@@ -78,3 +78,4 @@
 
 ---
 
+- Packages, first part (PKG-5, PKG-6, PKG-10, PKG-11, PKG-16, PKG-17, 2026-12-23, `stdlib/packages.xt`): `load extension|package from file|data ... [with resource path ...]` and `unload extension|package <id>` read script-only libraries, package folders with `package.md`, and installed OpenXTalk extension folders (`manifest.xml`, `api.lcdoc`; compiled `.lcm` never run, widgets as stand-ins or gray boxes with their properties); `the loadedPackages`, `the loadedExtensions` (packages too), `packageInfo(id)`, OXT's result strings; `the effective filename` (a library finds its folder). Not yet: zipped `.xtpkg` and `.lce`, the package folders and startup list, permissions, docs in the Dictionary page, the Package Manager palette, `xt package`.
