@@ -250,7 +250,7 @@ put "0,128,255" into field "Any color"
 send "mouseUp" to button "Use color"
 put the backColor of graphic "Sample"
 go card "Music"
-send "mouseDown" to button "key c#4"
+send "xtPianoPress 61" to piano "Keys"
 put the sound
 send "mouseUp" to button "Play tune"
 send "mouseUp" to button "Stop tune"

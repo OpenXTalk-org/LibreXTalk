@@ -197,13 +197,12 @@ on moveStopped
   end if
 end moveStopped
 
--- The piano's keys are named for their notes, as in "key c#4".
-on mouseDown
-  if the short name of the target begins with "key " then
-    put word 2 of the short name of the target & "q" into tNote
-    play (the label of button "Voice") tNote
-  end if
-end mouseDown
+-- The piano (PNO-9) sends noteOn with the note numbers of the key
+-- pressed (and its chord, if it has one); play the first, a quarter note.
+on noteOn pNumbers, pNames
+  put pNames into field "Played"
+  play (the label of button "Voice") (item 1 of pNumbers & "q")
+end noteOn
 
 -- The links on the Welcome card name the cards.
 on linkClicked pCard
@@ -337,7 +336,7 @@ end lookDark
   </xt-card>
   <xt-card id="60" xt-background="1" name="Music">
     <xt-field id="61" name="About music" locktext="true" rect="16,12,484,38">
-      <p>Notes as in HyperCard: a letter, an octave, and a length. Or play the keys.</p>
+      <p>Notes as in HyperCard: a letter, an octave, and a length. Or play the piano.</p>
     </xt-field>
     <xt-field id="62" name="Notes" rect="16,44,484,90">
       <p>e4q e f g g f e d c c d e eq. de dh e4q e f g g f e d c c d e dq. ce ch</p>
@@ -346,23 +345,10 @@ end lookDark
     <xt-button id="64" name="Play tune" label="Play" rect="152,96,232,122"></xt-button>
     <xt-button id="65" name="Stop tune" label="Stop" rect="238,96,308,122"></xt-button>
     <xt-button id="66" name="Play sentence" label="play harpsichord c4e..." rect="314,96,484,122"></xt-button>
-    <xt-button id="67" name="key c4" backcolor="white" showname="false" rect="20,130,65,250"></xt-button>
-    <xt-button id="68" name="key d4" backcolor="white" showname="false" rect="66,130,111,250"></xt-button>
-    <xt-button id="69" name="key e4" backcolor="white" showname="false" rect="112,130,157,250"></xt-button>
-    <xt-button id="70" name="key f4" backcolor="white" showname="false" rect="158,130,203,250"></xt-button>
-    <xt-button id="71" name="key g4" backcolor="white" showname="false" rect="204,130,249,250"></xt-button>
-    <xt-button id="72" name="key a4" backcolor="white" showname="false" rect="250,130,295,250"></xt-button>
-    <xt-button id="73" name="key b4" backcolor="white" showname="false" rect="296,130,341,250"></xt-button>
-    <xt-button id="74" name="key c5" backcolor="white" showname="false" rect="342,130,387,250"></xt-button>
-    <xt-button id="75" name="key d5" backcolor="white" showname="false" rect="388,130,433,250"></xt-button>
-    <xt-button id="76" name="key e5" backcolor="white" showname="false" rect="434,130,479,250"></xt-button>
-    <xt-button id="77" name="key c#4" backcolor="black" showname="false" rect="52,130,80,202"></xt-button>
-    <xt-button id="78" name="key d#4" backcolor="black" showname="false" rect="98,130,126,202"></xt-button>
-    <xt-button id="79" name="key f#4" backcolor="black" showname="false" rect="190,130,218,202"></xt-button>
-    <xt-button id="80" name="key g#4" backcolor="black" showname="false" rect="236,130,264,202"></xt-button>
-    <xt-button id="81" name="key a#4" backcolor="black" showname="false" rect="282,130,310,202"></xt-button>
-    <xt-button id="82" name="key c#5" backcolor="black" showname="false" rect="374,130,402,202"></xt-button>
-    <xt-button id="83" name="key d#5" backcolor="black" showname="false" rect="420,130,448,202"></xt-button>
+    <xt-part id="67" xt-part="piano" name="Keys" lowoctave="4" highoctave="5" opaque="false" showborder="false" threed="false" rect="20,130,480,250"></xt-part>
+    <xt-field id="68" name="Played" locktext="true" textalign="center" rect="124,258,376,284">
+      <p></p>
+    </xt-field>
   </xt-card>
   <xt-card id="84" xt-background="1" name="Motion">
     <xt-field id="85" name="About motion" locktext="true" rect="16,12,484,38">

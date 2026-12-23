@@ -4879,6 +4879,39 @@ put ready
   assert.equal(await page.eval("window.redraws"), 1);
 });
 
+test("a piano's keys send noteOn and noteOff, and dragging plays each key in turn", { skip }, async () => {
+  // PNO-9, PNO-10: the page draws the keys and tells the engine only when
+  // the key under the pointer changes; the chord and the names are the
+  // engine's.
+  const page = await pageWith(`
+create piano "Keys"
+set the rect of piano "Keys" to 20,20,300,120
+set the lowOctave of piano "Keys" to 4
+set the highOctave of piano "Keys" to 4
+set the chordPreset of piano "Keys" to "Major Triad"
+set the script of piano "Keys" to "on noteOn n, m; put " & quote & "on " & quote & " & n && m; end noteOn" & return & "on noteOff n, m; put " & quote & "off " & quote & " & n; end noteOff"
+put ready
+`);
+  await waitForMessage(page, "ready");
+  await page.waitFor(`document.querySelectorAll('.xt-piano path').length === 12`, { what: "an octave of keys" });
+  if (process.env.XT_SHOT) {
+    const { data } = await page.send("Page.captureScreenshot", { format: "png" });
+    writeFileSync(`${process.env.XT_SHOT}-piano.png`, Buffer.from(data, "base64"));
+  }
+  const [left, top, width] = await page.eval(`(() => { const r = document.querySelector('[data-name="Keys"]').getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; })()`);
+  const white = (i) => left + ((i + 0.5) * width) / 7;
+  // C4, low on the key, where no black key is: middle C and its triad.
+  await page.mouse("mousePressed", white(0), top + 90);
+  await waitForMessage(page, "on 60,64,67 C4,E4,G4");
+  await page.waitFor(`document.querySelector('.xt-piano path[data-key="60"]').getAttribute("fill") === "rgba(100,95,244,0.4980392156862745)"`, { what: "middle C lit" });
+  // Dragging on to D lets C go and presses D.
+  await page.mouse("mouseMoved", white(1), top + 90, { buttons: 1 });
+  await waitForMessage(page, "off 60,64,67");
+  await waitForMessage(page, "on 62,66,69 D4,F#Gb4,A4");
+  await page.mouse("mouseReleased", white(1), top + 90);
+  await waitForMessage(page, "off 62,66,69");
+});
+
 test("the IDE's palettes follow the selection and the windows without asking", { skip }, async () => {
   // PUB-1, PUB-6, PUB-7: each palette subscribes and is told after the
   // script that changed something; none of them polls.
@@ -5280,6 +5313,28 @@ test("the Tour's Web card shows a video site's page in a webVideo", { skip }, as
   await page.eval(`(() => { const i = document.querySelector("dialog input"); i.value = "https://example.invalid/not-a-video"; })()`);
   await page.click({ selector: "dialog button", text: "OK" });
   await page.waitFor(`!!document.querySelector('[data-name="Site video"]') && !document.querySelector('[data-name="Media"]')?.checkVisibility?.()`, { what: "the webVideo in the player's place" });
+});
+
+test("the Tour's Music card has a piano whose keys play", { skip }, async () => {
+  // PNO-9: a click on a key sends noteOn, which the card's handler shows
+  // and plays; the Welcome card's link still goes there.
+  const file = join(dir, "tour-music.html");
+  writeFileSync(file, pageHtml);
+  const page = await browser.open(pathToFileURL(file).href);
+  await page.waitFor(`document.querySelector(".xt-top .xt-title")?.textContent === "Tour"`, { what: "the Tour to open", timeout: 10000 });
+  await page.eval(`document.querySelector('.xt-top [data-link="Music"]').scrollIntoView({ block: "nearest" })`);
+  await page.click(`.xt-top [data-link="Music"]`);
+  await page.waitFor(`document.querySelectorAll('.xt-top .xt-piano path').length === 24`, { what: "the Music card's two octaves" });
+  await new Promise((r) => setTimeout(r, 800));
+  if (process.env.XT_SHOT) {
+    const { data } = await page.send("Page.captureScreenshot", { format: "png" });
+    writeFileSync(`${process.env.XT_SHOT}-tour-music.png`, Buffer.from(data, "base64"));
+  }
+  // E4, low on the white key.
+  const [x, y] = await page.eval(`(() => { const r = document.querySelector('.xt-top .xt-piano path[data-key="64"]').getBoundingClientRect(); return [r.left + r.width / 2, r.bottom - 10]; })()`);
+  await page.mouse("mousePressed", x, y);
+  await page.mouse("mouseReleased", x, y);
+  await page.waitFor(`(document.querySelector('.xt-top [data-name="Played"]')?.value ?? "") === "E4"`, { what: "noteOn for E4" });
 });
 
 test("the Tour's Effects and Gradients cards draw and answer clicks", { skip }, async () => {

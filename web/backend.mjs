@@ -531,6 +531,8 @@ function describePart(part, originLeft, originTop) {
       if (String(part.part).toLowerCase() === "gradientrampeditor") {
         d.ramp = { stops: parseRampStops(props.gradientstops), selected: Number(props.selectedstop) || 0 };
       }
+      // The Piano Widget's port (PNO-10): its keys, drawn here.
+      if (String(part.part).toLowerCase() === "piano") d.piano = pianoOf(props, part.colors ?? {});
       break;
     case "group":
       d.tag = "div";
@@ -568,7 +570,7 @@ function describePart(part, originLeft, originTop) {
   }
   // A widget written in LiveCode Builder can't run here: a 50% gray box
   // stands where it would be (OXT-13).
-  if (part.kind === "part" && !d.embed && !d.ramp && props.widgetkind) d.style.background = "#808080";
+  if (part.kind === "part" && !d.embed && !d.ramp && !d.piano && props.widgetkind) d.style.background = "#808080";
   return d;
 }
 
@@ -5342,6 +5344,140 @@ function decode(Image, url) {
     });
 }
 
+/** "r,g,b[,a]" as the piano keeps its colors, for CSS; null if it isn't. */
+function pianoColor(text) {
+  const n = String(text ?? "").split(",").map((v) => Number(v.trim()));
+  if (n.length < 3 || n.length > 4 || n.some((v) => !Number.isFinite(v))) return null;
+  return `rgba(${n[0]},${n[1]},${n[2]},${(n[3] ?? 255) / 255})`;
+}
+
+/** What the piano part keeps that its drawing needs (PNO-10). */
+export function pianoOf(props, colors) {
+  const octave = (v, other) => (Number.isInteger(Number(v)) && v !== "" ? Number(v) : other);
+  const low = octave(props.lowoctave, 1);
+  const high = Math.max(low, octave(props.highoctave, 4));
+  const keys = (text) => new Set(String(text ?? "").split(",").filter((k) => k !== "").map(Number));
+  const colored = new Map();
+  for (const line of String(props.xtpianocolors ?? "").split("\n")) {
+    const [key, color] = line.trim().split(/\s+/);
+    if (key && pianoColor(color)) colored.set(Number(key), pianoColor(color));
+  }
+  const border = Number(props.xtpianoborderwidth);
+  return {
+    low,
+    high,
+    lit: keys(props.xtpianohilited),
+    colored,
+    naturals: pianoColor(props.naturalscolor) ?? "#fff",
+    accidentals: pianoColor(props.accidentalscolor) ?? "#000",
+    litColor: pianoColor(props.clickedhilitecolor) ?? colors.hilitecolor ?? "rgba(100,95,244,0.5)",
+    // The widget's outline is black until its borderColor is set.
+    line: props.bordercolor ? (colors.bordercolor ?? "#000") : "#000",
+    lineWidth: props.xtpianoborderwidth !== undefined && props.xtpianoborderwidth !== "" && Number.isFinite(border) ? border : 0.5,
+  };
+}
+
+/** The keys of the octaves shown, as the widget lays them out: seven white
+ *  keys an octave, and five black ones 0.646 as high, each a twelfth of an
+ *  octave wide, at the 2nd, 4th, 7th, 9th, and 11th twelfths (PNO-10).
+ *  Each is { key, x, y, width, height, black }, the black ones last, as
+ *  they are drawn over the white. */
+export function pianoKeys(piano, width, height) {
+  const inset = piano.lineWidth / 2;
+  const w = Math.max(1, width - piano.lineWidth);
+  const h = Math.max(1, height - piano.lineWidth);
+  const octaves = piano.high - piano.low + 1;
+  const span = w / octaves;
+  const white = [];
+  const black = [];
+  for (let o = 0; o < octaves; o++) {
+    const base = (piano.low + o + 1) * 12;
+    const left = inset + o * span;
+    [0, 2, 4, 5, 7, 9, 11].forEach((step, i) => white.push({ key: base + step, x: left + (i * span) / 7, y: inset, width: span / 7, height: h, black: false }));
+    [1, 3, 6, 8, 10].forEach((step) => black.push({ key: base + step, x: left + (step * span) / 12, y: inset, width: span / 12, height: h * 0.64615384615385, black: true }));
+  }
+  return [...white, ...black];
+}
+
+/** The key at a point in the piano, or -1: a black key first, as it lies
+ *  over the white ones; keys past 127 (G9) are no keys. */
+export function pianoKeyAt(keys, x, y) {
+  for (let i = keys.length - 1; i >= 0; i--) {
+    const k = keys[i];
+    if (x >= k.x && x < k.x + k.width && y >= k.y && y < k.y + k.height) return k.key <= 127 ? k.key : -1;
+  }
+  return -1;
+}
+
+/**
+ * The piano (PNO-10): each key filled with the clicked highlight color
+ * while lit, else its own color from colorNotes, else the naturals' or
+ * accidentals' color, and outlined in the borderColor; its bottom corners
+ * are rounded. Keys past 127 are drawn faint, and can't be pressed.
+ *
+ * The mouse (PNO-9): a press on a key tells the engine xtPianoPress with
+ * its number; dragging to another key tells it to press that one (which
+ * lets go of the last), and off the keys xtPianoRelease; letting go tells
+ * it xtPianoRelease. The engine hears only when the key changes, never for
+ * every move, and does the rest: chords, locked keys, noteOn and noteOff.
+ */
+function buildPiano(doc, el, d, events) {
+  const NS = "http://www.w3.org/2000/svg";
+  const { width: w, height: h } = d.box;
+  const piano = d.piano;
+  const keys = pianoKeys(piano, w, h);
+  const svg = doc.createElementNS(NS, "svg");
+  svg.setAttribute("class", "xt-piano");
+  svg.setAttribute("width", String(w));
+  svg.setAttribute("height", String(h));
+  svg.style.display = "block";
+  el.append(svg);
+  for (const k of keys) {
+    const r = Math.min(k.width * (k.black ? 0.2 : 0.16), k.height / 4);
+    const path = doc.createElementNS(NS, "path");
+    const { x, y, width: kw, height: kh } = k;
+    path.setAttribute("d", `M${x},${y}h${kw}v${kh - r}q0,${r} ${-r},${r}h${-(kw - 2 * r)}q${-r},0 ${-r},${-r}z`);
+    const fill = piano.lit.has(k.key) ? piano.litColor : (piano.colored.get(k.key) ?? (k.black ? piano.accidentals : piano.naturals));
+    path.setAttribute("fill", fill);
+    path.setAttribute("stroke", piano.line);
+    path.setAttribute("stroke-width", String(piano.lineWidth));
+    if (k.key > 127) path.setAttribute("opacity", "0.35");
+    path.dataset.key = String(k.key);
+    svg.append(path);
+  }
+  el.classList.add("xt-piano-part");
+  el.addEventListener("pointerdown", (start) => {
+    if (start.button !== 0) return;
+    const keyAt = (e) => {
+      // The part may have been drawn again since the press.
+      const shown = el.isConnected ? el : (el.ownerDocument.querySelector(`[data-ref="${CSS.escape(d.ref)}"]`) ?? el);
+      const box = shown.getBoundingClientRect();
+      const z = box.width / w || 1;
+      return pianoKeyAt(keys, (e.clientX - box.left) / z, (e.clientY - box.top) / z);
+    };
+    let down = keyAt(start);
+    if (down < 0) return;
+    events.change(d.ref, [], [["xtPianoPress", [String(down)]]]);
+    const view = start.view ?? globalThis;
+    const onMove = (e) => {
+      const now = keyAt(e);
+      if (now === down) return;
+      down = now;
+      events.change(d.ref, [], [now < 0 ? ["xtPianoRelease"] : ["xtPianoPress", [String(now)]]]);
+    };
+    const onUp = () => {
+      view.removeEventListener("pointermove", onMove, true);
+      view.removeEventListener("pointerup", onUp, true);
+      view.removeEventListener("pointercancel", onUp, true);
+      if (down >= 0) events.change(d.ref, [], [["xtPianoRelease"]]);
+      down = -1;
+    };
+    view.addEventListener("pointermove", onMove, true);
+    view.addEventListener("pointerup", onUp, true);
+    view.addEventListener("pointercancel", onUp, true);
+  });
+}
+
 /** A ramp editor's stops, in their order: [offset, r, g, b, a]. */
 export function parseRampStops(text) {
   return String(text ?? "")
@@ -5857,6 +5993,7 @@ function build(doc, d, events) {
     el.classList.add("xt-mixes");
   }
   if (d.ramp) buildRamp(doc, el, d, events);
+  if (d.piano) buildPiano(doc, el, d, events);
   // PAT-7, GRD-9: the text fill goes over the face, after its gradients.
   el.xtTextFill = d.textFill ?? null;
   if (d.gradients) {

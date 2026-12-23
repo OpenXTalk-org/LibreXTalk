@@ -4015,7 +4015,15 @@ impl Parser {
                     return Ok(StmtKind::Play(PlayStmt::Stop));
                 }
                 let start = self.pos;
-                let mut what = Box::new(self.parse_expr()?);
+                // `play piano c4`: since the piano became a kind of object
+                // (PNO-1), the word would start a reference to one; here
+                // it is still the voice, as a piano can't be played.
+                let mut what = if kind == ClipKind::Any && self.is_word("piano") {
+                    self.pos += 1;
+                    Box::new(Expr::Literal("piano".into()))
+                } else {
+                    Box::new(self.parse_expr()?)
+                };
                 // `play videoClip cname of stack "Tools"` (MetaCard's IDE):
                 // the clip itself, as a reference, from another stack.
                 if kind != ClipKind::Any && self.is_prep() {
