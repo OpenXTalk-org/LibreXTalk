@@ -83,6 +83,12 @@ const NAMES: &[&str] = &[
     "chartonum",
     "numtocodepoint",
     "codepointtonum",
+    "mactoiso",
+    "isotomac",
+    "numtonativechar",
+    "nativechartonum",
+    "uniencode",
+    "unidecode",
     "baseconvert",
     "isnumber",
     "seconds",
@@ -207,9 +213,74 @@ pub fn kind(name: &str) -> Option<crate::value::Kind> {
         | "long milliseconds" => Some(Kind::Real),
         "length" | "len" | "offset" | "wordoffset" | "itemoffset" | "lineoffset"
         | "truewordoffset" | "segmentoffset" | "sentenceoffset" | "paragraphoffset"
-        | "tokenoffset" | "chartonum" | "codepointtonum" | "paramcount" => Some(Kind::Integer),
+        | "tokenoffset" | "chartonum" | "codepointtonum" | "nativechartonum" | "paramcount" => {
+            Some(Kind::Integer)
+        }
         "isnumber" => Some(Kind::Boolean),
         _ => None,
+    }
+}
+
+/// UNI-9: OpenXTalk's deprecated `uniEncode` and `uniDecode`, between
+/// single-byte text and UTF-16, as its dictionary describes them. Bytes
+/// are characters 0 to 255 both ways (BIN-2, BIN-3), so the results work
+/// with `textDecode` and the byte chunks. UTF-16 is little-endian, as on
+/// the Intel and ARM machines OpenXTalk runs on. With no language, a byte
+/// gains a zero byte after it, and `uniDecode` keeps the first byte of each
+/// pair (an odd last byte is left out). A language reads or writes the
+/// single-byte side in its set: "English" and "ANSI" CP1252, "Roman"
+/// MacRoman, "UTF8" UTF-8; "Unicode" and "w" are UTF-16 already, so the
+/// bytes are kept. The Asian, Cyrillic, Greek, and other sets aren't built.
+fn uni_code(name: &str, input: &str, language: Option<&str>) -> Result<String, XtError> {
+    use crate::charsets::Charset;
+    let bytes = crate::value::text_bytes(input);
+    let as_text = |b: &[u8]| -> String { b.iter().map(|&x| char::from(x)).collect() };
+    let lang = language.map(|l| l.trim().to_lowercase());
+    enum Side {
+        Bytes,
+        Set(Charset),
+        Utf8,
+        Utf16,
+    }
+    let side = match lang.as_deref() {
+        None | Some("") => Side::Bytes,
+        Some("english") | Some("ansi") => Side::Set(Charset::Cp1252),
+        Some("roman") => Side::Set(Charset::MacRoman),
+        Some("utf8") | Some("utf-8") => Side::Utf8,
+        Some("unicode") | Some("w") => Side::Utf16,
+        Some(_) => {
+            let other = language.unwrap_or_default().trim();
+            return Err(XtError::new(format!(
+                "{name}: the {other} language's encoding isn't built; use \"English\", \"Roman\", \"UTF8\", or \"Unicode\""
+            )));
+        }
+    };
+    let utf16 =
+        |text: &str| -> Vec<u8> { text.encode_utf16().flat_map(u16::to_le_bytes).collect() };
+    if name.eq_ignore_ascii_case("uniencode") {
+        Ok(as_text(&match side {
+            Side::Bytes => bytes.iter().flat_map(|&b| [b, 0]).collect(),
+            Side::Set(set) => utf16(&set.decode(&bytes)),
+            // UTF-8 bytes, or, when they aren't valid UTF-8, the text itself
+            // (`uniEncode("é", "UTF8")`: "é" alone is the byte 0xE9, BIN-3).
+            Side::Utf8 => match std::str::from_utf8(&bytes) {
+                Ok(text) => utf16(text),
+                Err(_) => utf16(input),
+            },
+            Side::Utf16 => bytes.into_owned(),
+        }))
+    } else {
+        let pairs = bytes.as_chunks::<2>().0;
+        let text = || {
+            let units: Vec<u16> = pairs.iter().map(|&p| u16::from_le_bytes(p)).collect();
+            String::from_utf16_lossy(&units)
+        };
+        Ok(as_text(&match side {
+            Side::Bytes => pairs.iter().map(|p| p[0]).collect(),
+            Side::Set(set) => set.encode(&text()),
+            Side::Utf8 => text().into_bytes(),
+            Side::Utf16 => bytes.into_owned(),
+        }))
     }
 }
 
@@ -640,6 +711,56 @@ pub fn call(name: &str, args: &[String], ctx: &CallContext) -> Result<String, Xt
         "isnumber" => {
             arity(name, args, 1, 1)?;
             Ok(crate::interp::parse_num(&args[0]).is_some().to_string())
+        }
+        // UNI-7: Mac text and ISO-8859-1. Characters 0 to 255 stand for bytes,
+        // as binary data does as text (BIN-2): `macToISO` reads each as a
+        // MacRoman byte and gives the character it means (138 is ä, 228, as
+        // OXT-Beyond gives it); `isoToMac` gives each character's MacRoman
+        // byte, `?` for one MacRoman lacks. Wider characters pass through
+        // `macToISO` as they are.
+        "mactoiso" => {
+            arity(name, args, 1, 1)?;
+            Ok(args[0]
+                .chars()
+                .map(|c| match u8::try_from(c as u32) {
+                    Ok(b) => crate::charsets::mac_roman_char(b),
+                    Err(_) => c,
+                })
+                .collect())
+        }
+        "isotomac" => {
+            arity(name, args, 1, 1)?;
+            Ok(crate::charsets::Charset::MacRoman
+                .encode(&args[0])
+                .into_iter()
+                .map(char::from)
+                .collect())
+        }
+        // UNI-8: the platform's native set (UNI-5): MacRoman on a Mac.
+        "numtonativechar" => {
+            let n = one_number(name, args)?.trunc();
+            let native = crate::charsets::native_for(&crate::interp::platform());
+            match u8::try_from(n as i64) {
+                Ok(b) => Ok(native.char_of(b).to_string()),
+                Err(_) => Err(XtError::new(format!(
+                    "{} is not a native character code (0 to 255)",
+                    ctx.number_format.format(n)
+                ))),
+            }
+        }
+        "nativechartonum" => {
+            arity(name, args, 1, 1)?;
+            let native = crate::charsets::native_for(&crate::interp::platform());
+            match args[0].chars().next() {
+                // A character the native set lacks is `?`, 63, as
+                // OXT-Beyond's dictionary says.
+                Some(c) => Ok(native.byte_of(c).unwrap_or(b'?').to_string()),
+                None => Err(XtError::new("nativeCharToNum needs a character")),
+            }
+        }
+        "uniencode" | "unidecode" => {
+            arity(name, args, 1, 2)?;
+            uni_code(name, &args[0], args.get(1).map(String::as_str))
         }
         "chartonum" | "codepointtonum" => {
             arity(name, args, 1, 1)?;

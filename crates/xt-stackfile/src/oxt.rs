@@ -1014,25 +1014,15 @@ fn native(bytes: &[u8], mac_roman: bool) -> String {
     bytes
         .iter()
         .map(|&b| {
-            if b < 0x80 || !mac_roman {
-                b as char
+            // The engine's one MacRoman table (UNI-3).
+            if mac_roman {
+                xt_core::charsets::mac_roman_char(b)
             } else {
-                MAC_ROMAN[(b - 0x80) as usize]
+                b as char
             }
         })
         .collect()
 }
-
-/// MacRoman's upper half, 0x80 to 0xFF, as Unicode.
-const MAC_ROMAN: [char; 128] = [
-    'Ä', 'Å', 'Ç', 'É', 'Ñ', 'Ö', 'Ü', 'á', 'à', 'â', 'ä', 'ã', 'å', 'ç', 'é', 'è', 'ê', 'ë', 'í',
-    'ì', 'î', 'ï', 'ñ', 'ó', 'ò', 'ô', 'ö', 'õ', 'ú', 'ù', 'û', 'ü', '†', '°', '¢', '£', '§', '•',
-    '¶', 'ß', '®', '©', '™', '´', '¨', '≠', 'Æ', 'Ø', '∞', '±', '≤', '≥', '¥', 'µ', '∂', '∑', '∏',
-    'π', '∫', 'ª', 'º', 'Ω', 'æ', 'ø', '¿', '¡', '¬', '√', 'ƒ', '≈', '∆', '«', '»', '…', '\u{a0}',
-    'À', 'Ã', 'Õ', 'Œ', 'œ', '–', '—', '“', '”', '‘', '’', '÷', '◊', 'ÿ', 'Ÿ', '⁄', '€', '‹', '›',
-    'ﬁ', 'ﬂ', '‡', '·', '‚', '„', '‰', 'Â', 'Ê', 'Á', 'Ë', 'È', 'Í', 'Î', 'Ï', 'Ì', 'Ó', 'Ô',
-    '\u{f8ff}', 'Ò', 'Ú', 'Û', 'Ù', 'ı', 'ˆ', '˜', '¯', '˘', '˙', '˚', '¸', '˝', '˛', 'ˇ',
-];
 
 /// A legacy custom property array (below 7000): a count, then each key
 /// (`u8` length counting its NUL) and value (`u16`, or `u32` when any value

@@ -1,33 +1,14 @@
 //! MacRoman, the classic Mac OS character set HyperCard stacks are written
 //! in, turned into Rust's UTF-8 text (MHC-3).
 //!
-//! Ported from HC's `hc_origine_utf8` (Patricia Benedetto and Claude, MIT;
-//! see LICENSE-HC). HC made its table with Python's `mac_roman` codec, byte
-//! by byte, and checked all 256 against it; the test below checks a sample.
+//! The table itself is in xt-core (`charsets.rs`), ported from HC's
+//! `hc_origine_utf8` (Patricia Benedetto and Claude, MIT; see LICENSE-HC);
+//! this file adds HyperCard's line endings.
 
-/// The upper 128 MacRoman characters, as Unicode code points.
-///
-/// One entry is a choice, not a fact: 0xDB was the currency sign `¤` until
-/// Mac OS 8.5 made it the euro sign. The codec gives the euro, and HC follows
-/// it so its output matches other readers byte for byte; so do we.
-const HIGH: [char; 128] = [
-    'Ä', 'Å', 'Ç', 'É', 'Ñ', 'Ö', 'Ü', 'á', 'à', 'â', 'ä', 'ã', 'å', 'ç', 'é', 'è', //
-    'ê', 'ë', 'í', 'ì', 'î', 'ï', 'ñ', 'ó', 'ò', 'ô', 'ö', 'õ', 'ú', 'ù', 'û', 'ü', //
-    '†', '°', '¢', '£', '§', '•', '¶', 'ß', '®', '©', '™', '´', '¨', '≠', 'Æ', 'Ø', //
-    '∞', '±', '≤', '≥', '¥', 'µ', '∂', '∑', '∏', 'π', '∫', 'ª', 'º', 'Ω', 'æ', 'ø', //
-    '¿', '¡', '¬', '√', 'ƒ', '≈', '∆', '«', '»', '…', '\u{A0}', 'À', 'Ã', 'Õ', 'Œ', 'œ', //
-    '–', '—', '“', '”', '‘', '’', '÷', '◊', 'ÿ', 'Ÿ', '⁄', '€', '‹', '›', 'ﬁ', 'ﬂ', //
-    '‡', '·', '‚', '„', '‰', 'Â', 'Ê', 'Á', 'Ë', 'È', 'Í', 'Î', 'Ï', 'Ì', 'Ó', 'Ô', //
-    '\u{F8FF}', 'Ò', 'Ú', 'Û', 'Ù', 'ı', 'ˆ', '˜', '¯', '˘', '˙', '˚', '¸', '˝', '˛', 'ˇ',
-];
-
-/// One MacRoman byte as a character.
+/// One MacRoman byte as a character. The table is xt-core's
+/// (`xt_core::charsets`, UNI-3), the one the engine's `textDecode` uses.
 pub fn char_of(byte: u8) -> char {
-    if byte < 0x80 {
-        char::from(byte)
-    } else {
-        HIGH[usize::from(byte - 0x80)]
-    }
+    xt_core::charsets::mac_roman_char(byte)
 }
 
 /// MacRoman bytes as text. Classic Mac lines end in a return alone; a file

@@ -10,6 +10,7 @@ mod ast;
 pub mod base64;
 mod binfmt;
 mod builtins;
+pub mod charsets;
 mod chunk;
 pub mod clipboard;
 pub mod color;
