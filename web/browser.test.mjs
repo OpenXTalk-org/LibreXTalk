@@ -5483,6 +5483,53 @@ put ready
   assert.equal(outline(await page.eval(shape)), outline(third));
 });
 
+test("the Tools palette's swatches line up with the tool buttons and center their pictures, at every width (TL-25)", { skip }, async () => {
+  const keys = ["fill", "stroke", "gline", "gborder", "brush", "pen", "plsize", "pfilled", "brushshape", "sprayshape", "erasershape"];
+  // Where each picture is, against its cell, in the page's pixels; a
+  // width's picture is its icon and the text of its number together.
+  const measure = `(() => {
+    const box = (n) => { const el = document.querySelector('[data-name="' + n + '"]'); return el && getComputedStyle(el).display !== "none" ? el.getBoundingClientRect() : null; };
+    const text = (n) => { const el = document.querySelector('[data-name="' + n + '"]'); const g = document.createElement("canvas").getContext("2d"); const cs = getComputedStyle(el); g.font = cs.fontWeight + " " + cs.fontSize + " " + cs.fontFamily; return g.measureText(el.value.trim()).width; };
+    const out = {};
+    for (const k of ${JSON.stringify(keys)}) {
+      const cell = box("sw card " + k);
+      let pic;
+      if (box("sw icon " + k)) {
+        const i = box("sw icon " + k), f = box("sw value " + k);
+        pic = { left: i.left, right: f.left + text("sw value " + k), top: i.top, bottom: i.bottom };
+      } else {
+        const p = box("sw filled " + k) ?? box("sw shape " + k) ?? box("sw color " + k);
+        pic = { left: p.left, right: p.right, top: p.top, bottom: p.bottom };
+      }
+      out[k] = { cx: (cell.left + cell.right) / 2, cy: cell.top + 13, px: (pic.left + pic.right) / 2, py: (pic.top + pic.bottom) / 2, left: cell.left };
+    }
+    out.tool = box("browse").left;
+    return JSON.stringify(out);
+  })()`;
+  for (const cols of [1, 2, 3, 4, 5, 6]) {
+    // Each width in a page of its own: the palette reflows by its columns.
+    const page = await pageWith(`set the topLeft of this stack to 560,160
+open stack "tools.xtstack.html"
+palette stack "Tools"
+set the cClosed of stack "Tools" to "extras"
+send "toolsSetCols ${cols}" to stack "Tools"
+set the topLeft of stack "Tools" to 10,10
+hide message box
+put "cols ${cols}"
+`);
+    await waitForMessage(page, `cols ${cols}`);
+    await page.waitFor(`!!document.querySelector('[data-name="sw card erasershape"]')`, { what: "the swatches" });
+    const m = JSON.parse(await page.eval(measure));
+    for (const k of keys) {
+      const tol = ["gline", "gborder", "plsize"].includes(k) ? 2 : 1;
+      assert.ok(Math.abs(m[k].px - m[k].cx) <= tol, `${cols} columns, ${k}: across ${m[k].px} vs ${m[k].cx}`);
+      assert.ok(Math.abs(m[k].py - m[k].cy) <= 1, `${cols} columns, ${k}: down ${m[k].py} vs ${m[k].cy}`);
+    }
+    assert.ok(Math.abs(m.fill.left - m.tool) <= 1, `${cols} columns: the row starts at ${m.fill.left}, the tools at ${m.tool}`);
+    assert.ok(Math.abs(m.brush.left - m.tool) <= 1, `${cols} columns: the paint row starts at ${m.brush.left}`);
+  }
+});
+
 test("the Color Swatches palette lists the engine's colors and the palettes folder", { skip }, async () => {
   // SWL-7: "libreXTalk Colors" and the folder's CSS2 Web Colors are in the
   // Lists menu; the bundle carries the folder.
