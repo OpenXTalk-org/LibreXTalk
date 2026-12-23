@@ -9,6 +9,7 @@ use crate::{
     Value, XtError,
 };
 
+mod behaviors;
 mod colors;
 mod completion;
 mod edit;

@@ -42,6 +42,10 @@ pub struct Object {
     /// (VAR-5), by the definition's lowercase name: those it has changed, so
     /// each instance has its own. The others have their first values.
     pub part_locals: HashMap<String, HashMap<String, Value>>,
+    /// The same for the behaviors this object uses (BHV-4): by the behavior
+    /// object, the script locals of its script as this object has changed
+    /// them, so each object using one behavior has its own, as in OpenXTalk.
+    pub behavior_locals: HashMap<ObjId, HashMap<String, Value>>,
     /// The scripted kind this object is an instance of (PRT-2), as its
     /// definition names it: `Counter`. Its `kind` is then the built-in kind
     /// the definition extends, so it draws, holds parts, and is saved like
@@ -666,6 +670,8 @@ pub fn canonical_prop(key: &str) -> String {
         "foregroundcolor" | "textcolor" => "forecolor",
         // PRP-14: OpenXTalk's dictionary gives userProperties as a synonym.
         "userproperties" => "customkeys",
+        // BHV-1: parentScript is OpenXTalk's old name for the behavior.
+        "parentscript" => "behavior",
         "backgroundcolor" => "backcolor",
         // PAT-1: OpenXTalk's names for the patterns.
         "foregroundpattern" | "textpattern" | "thumbpattern" => "forepattern",
@@ -1139,6 +1145,7 @@ impl World {
             && !matches!(
                 key.as_str(),
                 "mode" | "iconic" | "properties" | "openstacks" | "customkeys" | "customproperties"
+                    | "behavior"
             )
             && !(is_group(obj.kind)
                 && matches!(key.as_str(), "backgroundbehavior" | "sharedbehavior"))
@@ -1232,6 +1239,7 @@ impl World {
             handlers: HashMap::new(),
             script_locals: HashMap::new(),
             part_locals: HashMap::new(),
+            behavior_locals: HashMap::new(),
             part: None,
             styles: Default::default(),
             own: HashMap::new(),
@@ -1353,6 +1361,7 @@ impl World {
             handlers: HashMap::new(),
             script_locals: HashMap::new(),
             part_locals: HashMap::new(),
+            behavior_locals: HashMap::new(),
             part: None,
             styles: Default::default(),
             own: HashMap::new(),
@@ -2652,6 +2661,33 @@ impl World {
             }
         }
         out
+    }
+
+    /// BHV-2: the objects whose scripts act as this object's, in order: its
+    /// behavior, that object's behavior, and so on. A behavior that can't be
+    /// found ends the chain there, and one met again (a loop) is left out.
+    pub fn behavior_chain(&self, id: ObjId) -> Vec<ObjId> {
+        let mut chain = Vec::new();
+        let mut current = id;
+        // A chain longer than this is surely a mistake; stop rather than hang.
+        while chain.len() < 32 {
+            let Some(text) = self
+                .get(current)
+                .and_then(|o| o.props.get("behavior"))
+                .map(|v| v.text().trim().to_string())
+                .filter(|t| !t.is_empty())
+            else {
+                break;
+            };
+            match self.lookup_ref(&text) {
+                Ok(next) if next != id && !chain.contains(&next) => {
+                    chain.push(next);
+                    current = next;
+                }
+                _ => break,
+            }
+        }
+        chain
     }
 
     // ----- shared groups and backgrounds (OBJ-33) ----------------------------
