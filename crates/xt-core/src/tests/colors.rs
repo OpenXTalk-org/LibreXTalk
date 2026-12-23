@@ -223,9 +223,11 @@ put the effective foreColor of button "Behind"
 }
 
 #[test]
-fn effective_works_only_for_colors_rects_and_the_appearance() {
-    let err = run_err("create button \"B\"\nput the effective label of button \"B\"");
-    assert!(err.message.contains("works for colors"), "{}", err.message);
+fn effective_of_a_property_that_does_not_inherit_is_its_value() {
+    // EFF-1 (was: an error for anything but colors, rects, and the
+    // appearance).
+    let out = run("create button \"B\"\nset the label of button \"B\" to \"Go\"\nput the effective label of button \"B\"");
+    assert_eq!(out, vec!["Go"]);
 }
 
 #[test]
@@ -724,4 +726,163 @@ put \"[\" & the backPattern of button \"B\" & \"]\" && the effective backPattern
             "[] 1234 red 1234",
         ]
     );
+}
+
+// ----- the effective value of any property (EFF-1 to EFF-6) -------------------
+// As OXT-Beyond gives them (observed 2026-12-23; CLEANROOM.md).
+
+#[test]
+fn the_text_font_and_size_inherit_from_groups_the_card_and_the_stack() {
+    // EFF-2. A graphic has no textSize of its own, so it inherits one too;
+    // a button keeps the 12 it starts with.
+    let script = r#"
+set the textFont of this stack to "Courier"
+set the textSize of this stack to 18
+create group "G"
+create button "B" in group "G"
+create graphic "Gr" in group "G"
+put the effective textFont of button "B"
+put the effective textFont of graphic "Gr" && the effective textSize of graphic "Gr"
+set the textFont of this card to "Monaco"
+put the effective textFont of button "B"
+set the textFont of group "G" to "Times"
+put the effective textFont of button "B"
+set the textFont of button "B" to "Helvetica"
+put the effective textFont of button "B"
+put the effective textSize of button "B"
+"#;
+    assert_eq!(
+        run(script),
+        vec![
+            "Courier",
+            "Courier 18",
+            "Monaco",
+            "Times",
+            "Helvetica",
+            "12"
+        ]
+    );
+}
+
+#[test]
+fn with_nothing_set_the_font_is_empty_and_the_size_twelve() {
+    // EFF-2: the size the page draws with when nothing sets one.
+    let script = r#"
+create graphic "Gr"
+put "[" & the effective textFont of graphic "Gr" & "]" && the effective textSize of graphic "Gr"
+"#;
+    assert_eq!(run(script), vec!["[] 12"]);
+}
+
+#[test]
+fn the_text_style_does_not_inherit() {
+    // EFF-3: OpenXTalk's quirk (docs/oxt-quirks.md): plain, whatever its
+    // group, card, or stack says.
+    let script = r#"
+create group "G"
+create button "B" in group "G"
+set the textStyle of group "G" to "bold"
+set the textStyle of this card to "italic"
+set the textStyle of this stack to "underline"
+put the effective textStyle of button "B"
+set the textStyle of button "B" to "bold,italic"
+put the effective textStyle of button "B"
+"#;
+    assert_eq!(run(script), vec!["plain", "bold,italic"]);
+}
+
+#[test]
+fn the_effective_text_height_is_four_thirds_of_the_size() {
+    // EFF-4: rounded down, as OXT gives 12 for 9 points, 13 for 10, 17 for
+    // 13, 18 for 14, and 24 for 18; a textHeight that was set is kept.
+    let script = r#"
+create graphic "Gr"
+repeat for each item s in "9,10,13,14,18,36"
+  set the textSize of graphic "Gr" to s
+  put the effective textHeight of graphic "Gr" & " " after out
+end repeat
+put out
+create field "F"
+set the textSize of field "F" to 18
+set the textHeight of field "F" to 30
+put the effective textHeight of field "F"
+"#;
+    assert_eq!(run(script), vec!["12 13 17 18 24 48 ", "30"]);
+}
+
+#[test]
+fn the_effective_visible_looks_at_the_groups() {
+    // EFF-5: hidden when it or a group it is in is hidden.
+    let script = r#"
+create group "G"
+create button "B" in group "G"
+hide group "G"
+put the visible of button "B" && the effective visible of button "B"
+show group "G"
+put the effective visible of button "B"
+hide button "B"
+put the effective visible of button "B" && the effective invisible of button "B"
+"#;
+    assert_eq!(run(script), vec!["true false", "true", "false true"]);
+}
+
+#[test]
+fn any_other_property_gives_its_own_value() {
+    // EFF-1: effective works for every property; one that doesn't inherit
+    // is its plain value.
+    let script = r#"
+create button "B"
+set the ink of button "B" to "srcOr"
+set the blendLevel of button "B" to 40
+set the lockLocation of button "B" to true
+put the effective ink of button "B" && the effective blendLevel of button "B"
+put the effective lockLocation of button "B" && the effective showName of button "B"
+put the effective layer of button "B" && the effective enabled of button "B"
+"#;
+    assert_eq!(run(script), vec!["srcOr 40", "true true", "1 true"]);
+}
+
+#[test]
+fn a_chunk_s_effective_style_comes_from_its_run_then_its_field() {
+    // EFF-6. The font of a single run is OpenXTalk's quirk: the field's
+    // (docs/oxt-quirks.md); a range whose runs differ is mixed.
+    let script = r#"
+set the textFont of this stack to "Courier"
+create field "F"
+set the textSize of field "F" to 20
+set the foreColor of field "F" to "green"
+put "one two three four" into field "F"
+set the textFont of word 2 of field "F" to "Times"
+set the textColor of char 3 of field "F" to "blue"
+set the textStyle of word 3 of field "F" to "bold"
+set the textSize of word 4 of field "F" to 30
+put the textFont of word 2 of field "F" && the effective textFont of word 2 of field "F"
+put the effective textFont of word 1 of field "F" && the effective textSize of word 1 of field "F"
+put the effective textSize of word 4 of field "F"
+put the effective textColor of char 3 of field "F" && the effective textColor of char 1 of field "F"
+put the effective textStyle of word 3 of field "F" && the effective textStyle of word 1 of field "F"
+put the effective textFont of word 1 to 2 of field "F"
+"#;
+    assert_eq!(
+        run(script),
+        vec![
+            "Times Courier",
+            "Courier 20",
+            "30",
+            "blue green",
+            "bold plain",
+            "mixed"
+        ]
+    );
+}
+
+#[test]
+fn the_effective_patterns_list_the_eight_used() {
+    // EFF-1 with PAT-2: the eight patterns, set or inherited.
+    let script = r#"
+create button "B"
+set the backPattern of this card to 3
+put "[" & line 1 of the effective patterns of button "B" & "]" && line 2 of the effective patterns of button "B"
+"#;
+    assert_eq!(run(script), vec!["[] 3"]);
 }

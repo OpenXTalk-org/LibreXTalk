@@ -4,7 +4,7 @@ type: property
 layer: object model
 status: built
 synonyms:
-rules:
+rules: EFF-2
 compat: HyperCard, LiveCode
 platforms: all
 ---
@@ -23,6 +23,8 @@ set the textSize of <object> to <value>
 the textSize of <chunk> of <field>
 set the textSize of <chunk> of <field> to <value>
 ```
+
+`the effective textSize` inherits it from the object's groups, card, background, and stack; a button or field starts at 12 ([`effective`](effective.keyword.md)).
 
 ## Examples
 

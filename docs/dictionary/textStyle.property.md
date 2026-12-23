@@ -4,7 +4,7 @@ type: property
 layer: object model
 status: built
 synonyms:
-rules: STY-1, STY-3
+rules: STY-1, STY-3, EFF-3
 compat: HyperCard, LiveCode
 platforms: all
 ---
@@ -21,6 +21,8 @@ set the textStyle of <field> to <styles>
 the textStyle of <chunk> of <field>
 set the textStyle of <chunk> of <field> to <value>
 ```
+
+`the effective textStyle` doesn't inherit: it is the object's own, or `plain` ([`effective`](effective.keyword.md)).
 
 ## Examples
 

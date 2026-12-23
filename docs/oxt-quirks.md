@@ -68,6 +68,11 @@ Observed 2026-12-18.
 - **A folder that can't be deleted is "can't delete that file".** OXT uses the file's words for a folder too; libreXTalk does the same, since scripts may test the exact text, and the warning names the folder.
 - **Every animated GIF repeats forever** until a script sets its `repeatCount` (IMG-15), even one whose file says to play once or twice. OXT-Beyond reports -1 for all three kinds (2026-12-19); libreXTalk does the same.
 
+## Effective values (EFF-3, EFF-6, observed in OXT-Beyond 2026-12-23)
+
+- **`the effective textStyle` never inherits** (EFF-3): a button whose group, card, and stack are bold, italic, or underlined is still `plain`, while its effective textFont and textSize do inherit. A cleaner rule would inherit all three.
+- **A run's own font is passed over** (EFF-6): with word 2 of a Courier field set to Helvetica, `the effective textFont of word 2` is `Courier`, though `the textFont of word 2` is Helvetica and a range over two fonts is `mixed`. The run's own textSize, textColor, and textStyle do count. A cleaner rule would give the run's font.
+
 ## Differences: where libreXTalk does not follow OXT
 
 - **HyperCard's `default` button style** is an error in OXT (`set the style of button 1 to "default"`). libreXTalk keeps it for HyperCard stacks and draws it with the default ring, but it doesn't make the button the defaultButton: only the `default` property does.
@@ -84,3 +89,5 @@ Observed 2026-12-18.
 
 - **A resized image keeps its size when it is turned** (IMG-19, maintainer, 2026-12-19). In OXT-Beyond 9.7.1 `set the angle` of an image gives it its picture's own size, so one of 40 by 20 shown at 80 by 40 is 40 by 20 again at angle 0.
 - **Edges of controls nobody changed (PRT-20, 2026-12-20).** OXT bevels every new field, and colored buttons, as their threeD is true. libreXTalk's keep the page's own look until their topColor, bottomColor, their patterns, or their borderWidth are set.
+- **Effective text sizes of buttons and fields (EFF-2, 2026-12-23).** In OXT-Beyond a new button's textSize is empty, so `the effective textSize` comes from its owners (18 from an 18-point stack). libreXTalk's buttons and fields start with a textSize of 12, which is what the page draws, so theirs stays 12 until that default changes (a question for the maintainer).
+- **Colors of runs and unset colors (EFF-6, THM-2, 2026-12-23).** OXT gives a run's color as `r,g,b` (`0,0,255` for a word set to `blue`) and an unset color's effective value as `r,g,b` (a button's hiliteColor `49,79,120`); libreXTalk keeps a run's color as written and gives theme colors as `#RRGGBB`, as THM-2 says (a question for the maintainer).

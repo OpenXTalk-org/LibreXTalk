@@ -6864,6 +6864,20 @@ impl Parser {
         // used, after inheritance.
         if self.is_word("effective") && self.word_at(1).is_some() && self.is_word_at(2, "of") {
             let prop = self.word_at(1).unwrap_or("").to_lowercase();
+            // `the effective textFont of word 2 of field 1` (EFF-6): a
+            // chunk's style, its field's where the chunk sets none.
+            let key = crate::objects::canonical_prop(&prop);
+            if self.chunk_kind_at(3).is_some() && crate::styles::is_attribute(&key) {
+                let save = self.pos;
+                self.pos += 3;
+                if let Some(target) = self.try_field_chunk()? {
+                    return Ok(Expr::ChunkProp {
+                        name: format!("effective {key}"),
+                        target: Box::new(target),
+                    });
+                }
+                self.pos = save;
+            }
             self.pos += 3;
             let of = self.parse_object_operand()?;
             return Ok(Expr::Prop {
