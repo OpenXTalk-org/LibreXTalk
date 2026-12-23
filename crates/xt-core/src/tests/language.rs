@@ -1821,6 +1821,99 @@ fn send_in_delivers_the_message_later() {
     );
 }
 
+#[test]
+fn the_secs_and_the_millisecs_are_the_clock_functions() {
+    // SYN-1: OpenXTalk's other names for `the seconds` and `the
+    // milliseconds`, with `the` and as calls; `the second` stays an ordinal.
+    let script = r#"
+put the secs - the seconds <= 1
+put the sec - the seconds <= 1
+put secs() - seconds() <= 1
+put the millisecs - the milliseconds <= 1000
+put the millisec - the milliseconds <= 1000
+put the millisecond - the milliseconds <= 1000
+put millisecs() > 0
+put the second word of "a b c"
+put "secs" is among the lines of the functionNames
+put the tick - the ticks <= 1
+put 5 into sec
+put char sec of "abcdef"
+"#;
+    let want: Vec<&str> = vec!["true"; 7]
+        .into_iter()
+        .chain(["b", "true", "true", "e"])
+        .collect();
+    assert_eq!(run(script), want);
+}
+
+#[test]
+fn the_long_seconds_ticks_and_milliseconds_have_a_fraction() {
+    // SYN-3, DAT-7: each spelling OXT-Beyond accepts (observed
+    // 2026-12-23), written with six places at most, as it writes them.
+    let script = r#"
+put the long seconds - the seconds < 2
+put the long secs - the seconds < 2
+put the long sec - the seconds < 2
+put the long ticks - the ticks < 2
+put the long tick - the ticks < 2
+put the long milliseconds - the milliseconds < 1000
+put the long millisecs - the milliseconds < 1000
+put the long millisec - the milliseconds < 1000
+put the long millisecond - the milliseconds < 1000
+set the itemDelimiter to "."
+put the number of chars of item 2 of the long milliseconds <= 6
+"#;
+    assert_eq!(run(script), vec!["true"; 10]);
+}
+
+#[test]
+fn every_time_unit_works_in_wait_and_in_send_in() {
+    // SYN-2: each unit OpenXTalk accepts, the short and singular forms
+    // too, means the same time after `wait` and after `send ... in`
+    // (maintainer, 2026-12-23: these must keep working); microseconds are
+    // libreXTalk's own.
+    let units: &[(&str, f64)] = &[
+        ("seconds", 1.0),
+        ("second", 1.0),
+        ("secs", 1.0),
+        ("sec", 1.0),
+        ("milliseconds", 0.001),
+        ("millisecond", 0.001),
+        ("millisecs", 0.001),
+        ("millisec", 0.001),
+        ("ms", 0.001),
+        ("ticks", 1.0 / 60.0),
+        ("tick", 1.0 / 60.0),
+        // libreXTalk's own, to match `the microseconds`.
+        ("microseconds", 0.000_001),
+        ("microsecond", 0.000_001),
+        ("microsecs", 0.000_001),
+        ("microsec", 0.000_001),
+    ];
+    for (unit, size) in units {
+        let host = run_full(&format!("wait 3 {unit}"));
+        let want = Duration::from_secs_f64(3.0 * size);
+        assert_eq!(host.slept, vec![want], "wait 3 {unit}");
+
+        let mut interp = Interpreter::new();
+        let mut host = Capture::default();
+        interp
+            .run_source(
+                &format!(
+                    "set the script of this card to \"on ping; put pong; end ping\"\nsend ping to this card in 3 {unit}\nsend \"ping\" to this card in 3 {unit}"
+                ),
+                &mut host,
+            )
+            .unwrap_or_else(|e| panic!("send ... in 3 {unit}: {}", e.message));
+        assert_eq!(host.out, vec!["pong", "pong"], "send ... in 3 {unit}");
+        let slept: Duration = host.slept.iter().sum();
+        assert!(
+            slept <= want && slept + Duration::from_millis(20) >= want,
+            "send ... in 3 {unit}: slept {slept:?}, wanted {want:?}"
+        );
+    }
+}
+
 // ----- idle and the idleRate (IDL-1, IDL-2) -----------------------------------
 
 #[test]

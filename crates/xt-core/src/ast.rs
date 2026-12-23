@@ -513,6 +513,9 @@ pub enum WaitUnit {
     Ticks,
     Seconds,
     Milliseconds,
+    /// libreXTalk's own, to match `the microseconds` (SYN-2); OpenXTalk
+    /// has none.
+    Microseconds,
 }
 
 #[derive(Debug, Clone, PartialEq)]

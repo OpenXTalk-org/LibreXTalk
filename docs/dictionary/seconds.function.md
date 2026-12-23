@@ -3,8 +3,8 @@ name: seconds
 type: function
 layer: engine
 status: built
-synonyms:
-rules:
+synonyms: secs, sec
+rules: SYN-1, SYN-3
 compat: HyperCard, LiveCode
 platforms: all
 ---
@@ -22,7 +22,9 @@ seconds()
 
 ## Description
 
-`secs` is accepted.
+`the secs` and `the sec` are the same function, as in OpenXTalk (SYN-1). `second` is not: `the second word of x` is an ordinal.
+
+`the long seconds` (`the long secs`, `the long sec`) has the fraction, six places at most, as OpenXTalk writes it (DAT-7, SYN-3); so do `the long ticks` and `the long milliseconds`.
 
 ## Examples
 

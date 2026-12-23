@@ -2076,6 +2076,8 @@ impl Interpreter {
                             .chain(crate::names::engine_functions())
                             .chain(crate::parser::CALL_FORMS)
                             .map(|n| n.to_string())
+                            // Their other names, as OXT-Beyond lists them (SYN-1).
+                            .chain(crate::builtins::synonym_names().map(|(s, _)| s.to_string()))
                             .chain(self.native_functions())
                             // The library's own functions, leaving out its
                             // helpers (`xt...`, the Message Box's).
@@ -12828,6 +12830,7 @@ fn unit_seconds(unit: WaitUnit, n: f64) -> f64 {
         WaitUnit::Ticks => n / 60.0,
         WaitUnit::Seconds => n,
         WaitUnit::Milliseconds => n / 1000.0,
+        WaitUnit::Microseconds => n / 1_000_000.0,
     }
 }
 
