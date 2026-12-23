@@ -29,7 +29,7 @@
 | R2 | Engine and UI separated. Stacks, cards, backgrounds, groups, buttons, fields and so on are real engine prototypes. A toolkit backend only realizes them on screen (a native `NSButton` on macOS, GTK or Qt elsewhere, or a drawn widget) and reports events. | Decided |
 | R3 | Foreign code: load dynamic libraries (`dlopen`/`libloading`) with declarative externals through `libffi`, plus a stable C ABI for extensions. | Planned |
 | R4 | Scripted parts: an xTalk-only way to define new objects, controls, and parts with methods, getters, setters, and messages (`part ... end part`, with `getProp`/`setProp`). | Step 1 built (PRT-1 to PRT-6) |
-| R5 | Substacks (resource-fork-like containers for graphics, sounds, dialogs) and an extension package format. | Planned |
+| R5 | Substacks (resource-fork-like containers for graphics, sounds, dialogs) and an extension package format. | Substacks built (SUB-1 to SUB-3); extension format planned |
 | R6 | `do <script> as <language>` for foreign languages (JavaScript, Lua, AppleScript, shells). Shells are done; JavaScript in the page is done (JS-1). JavaScript runs in the hosting page in the browser, and `do ... as javascript in control <browser part>` runs it inside a browser part (5.19). | Partly done |
 | R7 | A fused-executable packager for many targets. | Web standalones (STA-1, STA-2) and native web-view apps (STA-3) built; native UI kits later |
 | R8 | Legacy import: HyperCard stacks, resources, WOBA bitmaps, and optionally 68K XCMD/XFCN through emulation. | Started 2026-12-05: HyperCard 2.x stacks open (MHC); pictures, resources, and XCMDs later |
