@@ -62,6 +62,23 @@ Format 0, one track, 240 ticks per quarter (`MThd 00000006 0000 0001 00F0`). Bef
 
 Note and name tables: `midiNoteNumToName` and `midiNoteNameToNum` (sharps, flats, and the drum names on channel 10), `gsInstrumentNames`, `gsPatchNumToName`, `controllerNumToName`, `midiControllerNames`. Time: `BPMppbDurationToMillisecs`. Files: `getMIDIHeader` (parse a header), `setMIDIHeader`, `setMIDItrack` (an event list to a track), `wholeNumToVLQ`, `VLQtoWholeNum`. Banks: `getRIFFHeaderInfo`, `isSF2orDLS`, `getSF2Info`, `getSF2Instruments`, `getDLSInfo`, `getDLSCopyRightInfo`, `getDLSEngineersInfo`, `getDLSInstruments`, `scanStdSoundBankDirectories` (macOS `gs_instruments.dls` and `~/Library/Audio/Sounds/Banks`, Windows `gm.dls`, Linux `FluidR3_GM.sf2` or `default.sf2`).
 
+### 5a. The rest of the library the maintainer wants taken (2026-12-22)
+
+All of section 5 comes over, rewritten in Rust (not ported line by line; section 6 lists what not to copy), as a small crate `xt-midi` (or a module in `xt-core` if it stays small) with the words below as built-in functions. In particular:
+1. **Instrument names from banks:** `getSF2Instruments` and `getDLSInstruments` (and `getSF2Info`, `getDLSInfo`, `getDLSCopyRightInfo`, `getDLSEngineersInfo`). Output: one line per preset, `bank-program name` (`0-1 Piano 1`), sorted by bank then program, drum banks marked. Written on a real RIFF chunk walker (SF2: `INFO` and `pdta/phdr`; DLS: `lins` list, `ins `, `insh` with its bank and program fields, `INAM`) that reads from bytes, so it works on a file, a URL's bytes, or the web. SF3 presets read the same way; the samples need not be decoded to list names.
+2. **MIDI numbers to ABC notes and back:** `midiNoteNumToName` and `midiNoteNameToNum` give the pitch word the sentence uses (`C#4`, or `Db4` with the flats option; 60 is `C4`), including GM drum names on channel 10. The same tables turn an event list into a sentence's note words (with a duration letter chosen from the ticks).
+3. **Name lists:** the 128 MIDI controller names (`midiControllerNames`, `controllerNumToName`), the GM instrument names, the GS drum kits, and the GM drum note names (`gsInstrumentNames`, `gsPatchNumToName`). As data tables in the crate, one source for the function results, the IDE's menus, and `play`'s instrument-by-name lookup.
+4. **Standard bank locations** (`scanStdSoundBankDirectories`): a table by platform of where soundfonts live, with the fallback order (the stack's own bank, the user's `~/Library/Audio/Sounds/Banks`, the system's, then the bundled one); read through the Host trait, never from `xt-core` directly.
+5. **Backends and fallbacks** (what `playPMD` does now, to keep as the model): macOS AVMIDIPlayer, else FluidSynth; iOS AVMIDIPlayer; Android the media player; Linux FluidSynth, else a command-line player (`wildmidi`, `timidity`); Windows FluidSynth, else `mciSendString`; the web none. libreXTalk's order is SBK-1 and SBK-2 instead (system synth, else RustySynth), and its last fallback is the engine's own sample player (SBK-11), so a sentence always sounds. `play stop` and `play clear` stop and clean up whichever is in use.
+
+## 9. The timed event list (the maintainer's, to be added to the library later)
+
+The maintainer has their own **millisecond-timestamped MIDI event list**, to sit between a play sentence and MIDI data: sentence → timed list → MIDI file, and back. The only trace in `generalmusic` 1.0.0 is `setMIDItrack`, which takes lines of the form `<timestamp> noteon <channel> note=<n> …` and `<timestamp> noteoff <channel> …` (a chord is several notes on a line). The full format is **not specified yet**; it is the maintainer's to give. What the engine should plan for:
+- It is the form `play` hands to a host (SBK-6) and what a script can read, edit, and write (`the playEvents of …`, a name to be chosen); an array or a text list, both with the same content.
+- Milliseconds lose the beat grid: going back to a sentence or to a MIDI file with the original ticks needs a tempo map (a list of tempo changes with their times), so the list carries tempo events, and a file's tick resolution is chosen when writing.
+- One event model for the SMF reader, the SMF writer, the sentence parser, and this list, so each is a conversion to or from it, never to each other.
+- Open: field names, how channels and parts, program changes, controllers, pitch bend, lyrics and markers are written, and whether the time is a whole or fractional millisecond.
+
 ## 6. Things in the source that look wrong (do not copy; decide each)
 
 - **Tempo constant:** `590000 * 100 div tempo` is 59,000,000 µs, not 60,000,000, so playback runs about 1.7 % fast. Use 60,000,000 ÷ BPM.
@@ -85,4 +102,5 @@ Note and name tables: `midiNoteNumToName` and `midiNoteNameToNum` (sharps, flats
 2. Case: accept lower-case pitch names as HyperCard does? (Proposed: yes, upper or lower; `B` and `b` are the one clash, `b` after a letter is flat, `b` first is the note.)
 3. Fix the 59,000,000 tempo constant (proposed: yes), and keep 240 ticks a quarter?
 4. Names for the engine's forms: a `play` sentence only, or also `the playSentenceToMIDIData of …`, `midi data of`, `write midi …`? (Proposed: keep `playSentenceToMIDIData` and `makeSMF` as compatibility names.)
+6. The timed event list (section 9): please send its format, or a few example lists, when you can; until then it stays a placeholder.
 5. Is `FreeFont.sf2` (the FluidSynth library's fallback) cleared to ship? The sound-bank design says its license notice is lost, so it is not bundled.
