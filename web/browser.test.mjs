@@ -2232,6 +2232,29 @@ test("dropping text on a card sends dragEnter and dragDrop with the dragData", {
   await waitForMessage(page, "dropped: hello there");
 });
 
+test("a QuickDraw picture dropped on a card is imported and shown", { skip }, async () => {
+  // IMG-22: a .pict file (its 512-byte header, then a version 1 picture of
+  // 10 by 10 with a black square) dropped from the desktop; the card's
+  // dragDrop imports it, and the page shows it as PNG.
+  const file = join(dir, "square.pict");
+  const picture = [0, 0, 0, 0, 0, 0, 0, 10, 0, 10, 0x11, 0x01, 0x31, 0, 0, 0, 0, 0, 5, 0, 5, 0xff];
+  writeFileSync(file, Uint8Array.from([...new Array(512).fill(0), ...picture]));
+  const page = await pageWith(`set the script of this card to "on dragEnter" & return & "set the acceptDrop to true" & return & "end dragEnter" & return & "on dragDrop" & return & "import paint from file the dragData[files]" & return & "put the short name of it && the width of it" & return & "end dragDrop"`);
+  const [x, y] = JSON.parse(
+    await page.eval(`(() => { const r = document.querySelector(".xt-card").getBoundingClientRect(); return JSON.stringify([r.x + 40, r.y + 40]); })()`),
+  );
+  const data = { items: [], files: [file], dragOperationsMask: 1 };
+  await page.send("Input.dispatchDragEvent", { type: "dragEnter", x, y, data });
+  await new Promise((r) => setTimeout(r, 200));
+  await page.send("Input.dispatchDragEvent", { type: "dragOver", x, y, data });
+  await new Promise((r) => setTimeout(r, 100));
+  await page.send("Input.dispatchDragEvent", { type: "drop", x, y, data });
+  await waitForMessage(page, "square.pict 10");
+  await page.waitFor(`[...document.querySelectorAll(".xt-card img")].some((i) => i.src.startsWith("data:image/png") && i.complete && i.naturalWidth === 10)`, {
+    what: "the picture drawn as PNG",
+  });
+});
+
 test("a drag that starts in a stack sends its messages, in order, and a field takes its text", { skip }, async () => {
   // DRG-3 to DRG-5.
   const page = await pageWith(`global gLog
@@ -4036,6 +4059,39 @@ save this stack as "pocket.xtstack.html"`);
   });
 });
 
+test("the Tour's Pictures card shows its classic Mac picture", { skip }, async () => {
+  // IMG-22 (maintainer, 2026-12-23): the card's image holds a QuickDraw
+  // picture's bytes; the page shows the PNG the engine makes of them. The
+  // sun is at 48,14 in it, the sky at 4,4. The page opens the Tour, and its
+  // first card's link goes to the Pictures card.
+  const file = join(dir, "tour-pict.html");
+  writeFileSync(file, pageHtml);
+  const page = await browser.open(pathToFileURL(file).href);
+  await page.waitFor(`document.querySelector(".xt-top .xt-title")?.textContent === "Tour"`, {
+    what: "the Tour to open",
+    timeout: 10000,
+  });
+  await page.eval(`(() => { const a = [...document.querySelectorAll(".xt-top a, .xt-top [data-link], .xt-top span")].find((e) => e.textContent === "Pictures"); if (a) a.dataset.t = "pict"; return !!a; })()`);
+  await page.click(`[data-t="pict"]`);
+  const sample = `(async () => {
+    const img = [...document.querySelectorAll(".xt-top img")].find((i) => i.naturalWidth === 64 && i.naturalHeight === 48);
+    if (!img) return "";
+    await img.decode();
+    const c = document.createElement("canvas");
+    c.width = 64;
+    c.height = 48;
+    const g = c.getContext("2d");
+    g.drawImage(img, 0, 0);
+    return JSON.stringify([[...g.getImageData(48, 14, 1, 1).data], [...g.getImageData(4, 4, 1, 1).data]]);
+  })()`;
+  await page.waitFor(`[...document.querySelectorAll(".xt-top img")].some((i) => i.complete && i.naturalWidth === 64 && i.src.startsWith("data:image/png"))`, {
+    what: "the classic picture",
+  });
+  const [sun, sky] = JSON.parse(await page.eval(sample));
+  assert.deepEqual(sun, [250, 200, 40, 255]);
+  assert.deepEqual(sky, [110, 170, 235, 255]);
+});
+
 test("the page opens the Tour, whose buttons work there and in a standalone", { skip }, async () => {
   // The Tour is a stack file with its handlers in its own scripts, so it
   // works the same in the page and as a standalone built from it.
@@ -5571,7 +5627,6 @@ test("the Tour's Image tools card takes, turns, and recolors a picture, and step
   };
   for (const button of ["Snapshot", "Flip", "Rotate", "Recolor", "Recolor"]) await press(button, "Picture");
   for (const button of ["Step", "Step", "Play or stop", "Back and forth"]) await press(button, "Ball");
-  if (process.env.XT_SHOT) writeFileSync(process.env.XT_SHOT, Buffer.from((await page.send("Page.captureScreenshot", { format: "png" })).data, "base64"));
 });
 
 test("the Tour's Painting card keeps a stroke in its picture", { skip }, async () => {

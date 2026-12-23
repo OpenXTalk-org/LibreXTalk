@@ -2,7 +2,8 @@
 //! PPM (IMG-5), which `export` writes when no format is named. And how
 //! large any picture is, read from the start of its file, so `import` can
 //! make an image of its size without decoding it (the page draws GIF, JPEG,
-//! and WebP itself). Written from the formats' published descriptions.
+//! and WebP itself; QuickDraw pictures, IMG-22, are read in pict.rs).
+//! Written from the formats' published descriptions.
 
 use xt_core::Pixels;
 
@@ -16,6 +17,10 @@ pub fn kind(bytes: &[u8]) -> Option<&'static str> {
         b if b.starts_with(b"BM") => Some("bmp"),
         b if b.starts_with(b"RIFF") && b.get(8..12) == Some(b"WEBP") => Some("webp"),
         b if pnm && (b'1'..=b'6').contains(&b[1]) => Some("paint"),
+        // Last, as it has no signature of its own: a QuickDraw picture
+        // (IMG-22), with its file's 512-byte header or without one, or
+        // in a MacBinary, AppleSingle, or BinHex file.
+        b if crate::pict::find(b).is_some() => Some("pict"),
         _ => None,
     }
 }
@@ -33,6 +38,7 @@ pub fn size(bytes: &[u8]) -> Option<(usize, usize)> {
             let side = |i| Some(le32(bytes, i)?.unsigned_abs() as usize);
             Some((side(18)?, side(22)?))
         }
+        "pict" => crate::pict::size(bytes),
         "paint" => {
             let mut at = 2;
             Some((number(bytes, &mut at)?, number(bytes, &mut at)?))

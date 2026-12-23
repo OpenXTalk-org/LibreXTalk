@@ -224,6 +224,15 @@ The Tour's Painting card does the same by script: its oval is painted again from
   Changing a frame writes every frame whole (`gif_file::with_frame`), so the ones drawn over it look as they did. `ImageCodec::frame_file` and `with_frame` name no format, for animated PNG later.
   IMG-21 (2026-12-19): `the frameDurations` and `the playRate` of an image, with the names and rules of OXT-Beyond's Dictionary (its developer told the maintainer of them). Saved with the stack, unlike there.
   Not yet: animated PNG and WebP, GIFs shown by `filename`, `constantMask`.
+  IMG-22 (maintainer, 2026-12-23: "we can read PICT files now too? That would be fantastic!"): QuickDraw pictures, version 1 and 2, open as images everywhere, read by the reader of HyperCard stacks' PICT resources (MHC-19, `xt_image::pict`).
+  A file is taken for one when, after its 512-byte header or at its start (a resource's bytes have no header), it has a frame that can be drawn (1 to 8192 pixels each way) and the version bytes `11 01` or `00 11 02 FF`; it is checked after every other format, so nothing with a signature is taken for one.
+  The same picture in a MacBinary, AppleSingle, or BinHex file is read too (`xt_macfile::unwrap_file`, which opens no archives or disk images); its data is checked, not its type `PICT`.
+  `import paint` keeps it as PNG, as it does PBM, PGM, and PPM, and the host is warned of what the reader draws only roughly or leaves out (`ImageCodec::notes`, `xtPictureNotes`: text, QuickTime pictures).
+  `put url "binfile:..." into image` keeps a file's bytes whole as the image's picture (IMG-1), any format; `before` and `after` an image are errors.
+  The engine shows a picture no browser draws (PICT, BMP, the portable formats) as a PNG made once per picture (`shown_as_png`); the page fetches a `.pict` or `.pct` named by `filename` and shows the PNG the engine makes of it (`xt_picture_png`).
+  A page opened from disk (`file:`) can't fetch, so there a `.pict` named by `filename` isn't shown; importing it works.
+  The page's file picker already offers `.pict` and `.pct` for the Mac type `PICT`. Pictures aren't written as PICT.
+  The Tour's Pictures card shows a 64 by 48 version 2 PICT of our own, 212 bytes (maintainer, 2026-12-23), drawn with colors, ovals, and a packed bitmap.
   IMG-16 (2026-12-19): `the resizeQuality` of an image is normal (nearest), good (bilinear), or best (bicubic), from OpenXTalk's Dictionary; `Pixels::scaled` makes the pixels, and the page draws an explicit `normal` with hard edges. An image no script has set reads as `normal` but is drawn smoothly, as before.
   IMG-18 (2026-12-19): `the centerRect` of an image, from OpenXTalk's Dictionary; the page draws it as a CSS border picture (`stretchCenter`). `the imageData` doesn't follow it yet.
   IMG-19 (2026-12-19): `the angle` of an image shows it turned, counterclockwise, about its middle (`turned.rs`; observed in OXT-Beyond: the rect grows to fit, `lockLoc` keeps it, 400 reads 40).

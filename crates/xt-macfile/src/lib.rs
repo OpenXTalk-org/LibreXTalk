@@ -75,6 +75,22 @@ pub fn unwrap(bytes: &[u8]) -> Option<Unwrapped> {
     Some(out)
 }
 
+/// The one file in a wrapper that holds a single file (MacBinary,
+/// AppleSingle, BinHex), or `None`: no archive or disk image is opened, so
+/// it is quick enough to try on any picture (IMG-22).
+pub fn unwrap_file(bytes: &[u8]) -> Option<MacFile> {
+    let single = applesingle::is_applesingle(bytes)
+        || binhex::is_binhex(bytes)
+        || macbinary::is_macbinary(bytes);
+    if !single {
+        return None;
+    }
+    match unwrap_one(bytes)? {
+        (_, Ok((mut files, _))) if files.len() == 1 => files.pop(),
+        _ => None,
+    }
+}
+
 /// One layer of wrapping.
 /// What one layer gave: its files and its notes, or why it couldn't be read.
 type Layer = Result<(Vec<MacFile>, Vec<String>), String>;

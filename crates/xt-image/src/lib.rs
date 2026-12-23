@@ -34,6 +34,9 @@ impl ImageCodec for Codec {
             Some("png") => png::decode(bytes),
             Some("bmp") => formats::decode_bmp(bytes),
             Some("paint") => formats::decode_paint(bytes),
+            // A QuickDraw picture (IMG-22): what it draws only roughly is
+            // in `notes`.
+            Some("pict") => pict_pixels(bytes).map(|(p, _)| p),
             #[cfg(feature = "gif")]
             Some("gif") => gif_file::decode(bytes),
             #[cfg(feature = "jpeg")]
@@ -50,6 +53,13 @@ impl ImageCodec for Codec {
 
     fn encode_png(&self, pixels: &Pixels) -> Vec<u8> {
         png::encode(pixels)
+    }
+
+    fn notes(&self, bytes: &[u8]) -> Vec<String> {
+        match formats::kind(bytes) {
+            Some("pict") => pict_pixels(bytes).map(|(_, n)| n).unwrap_or_default(),
+            _ => Vec::new(),
+        }
     }
 
     fn colors(&self, bytes: &[u8]) -> Option<Vec<[u8; 3]>> {
@@ -148,6 +158,18 @@ pub fn decode_pict(bytes: &[u8]) -> Result<(Pixels, Vec<String>), String> {
     pict::decode(bytes)
 }
 
+/// The name of a picture's format from its first bytes ("png", "pict",
+/// ...), or `None` for a file that isn't a picture this crate knows.
+pub fn kind(bytes: &[u8]) -> Option<&'static str> {
+    formats::kind(bytes)
+}
+
+/// A `.pict` file's picture, or a picture with no header (IMG-22).
+fn pict_pixels(bytes: &[u8]) -> Result<(Pixels, Vec<String>), String> {
+    let picture = pict::find(bytes).ok_or("it isn't a version 1 or 2 picture")?;
+    pict::decode(&picture)
+}
+
 /// Let an engine read and write picture files.
 pub fn register(interp: &mut Interpreter) {
     interp.set_image_codec(Box::new(Codec));
@@ -162,6 +184,12 @@ pub fn register(interp: &mut Interpreter) {
             }
             None => String::new(),
         }))
+    });
+    // What a picture draws only roughly or leaves out, a line each
+    // (IMG-22): a QuickDraw picture's text, for one.
+    interp.register_native("xtPictureNotes", |args| {
+        let bytes = args.first().map(|v| v.bytes()).unwrap_or_default();
+        Ok(Value::from(Codec.notes(&bytes).join("\n")))
     });
     // A picture, the width and height it is shown at, a format, and then,
     // if need be, a JPEG's quality, a palette: which kind, and its number

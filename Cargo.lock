@@ -368,6 +368,7 @@ dependencies = [
  "image-webp",
  "miniz_oxide",
  "xt-core",
+ "xt-macfile",
  "zune-jpeg",
 ]
 

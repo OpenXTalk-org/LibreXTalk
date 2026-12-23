@@ -1093,6 +1093,28 @@ impl Engine {
         }
     }
 
+    /// A picture file no browser draws, such as a QuickDraw picture
+    /// (IMG-22), as a PNG for the page to show: `{"picture"}` in base64.
+    /// The answer's `png` is base64, empty when it can't be read.
+    pub fn picture_png(&mut self, request: &str) -> String {
+        use xt_core::ImageCodec;
+        let picture =
+            parse_request(request).and_then(|r| xt_core::base64::decode(&field(&r, "picture")?));
+        match picture {
+            Ok(bytes) => {
+                let png: String = xt_image::Codec
+                    .decode(&bytes)
+                    .map(|p| xt_core::base64::encode(&xt_image::encode_png(&p)))
+                    .unwrap_or_default()
+                    .chars()
+                    .filter(|c| !c.is_whitespace())
+                    .collect();
+                self.answer("png", Some(("png", Json::from(png.as_str()))))
+            }
+            Err(e) => self.error(&e),
+        }
+    }
+
     /// An image's SVG, drawn as a PNG (DRW-4): `{"ref", "src", "width",
     /// "height", "png"}`, the PNG in base64.
     pub fn pixels(&mut self, request: &str) -> String {
@@ -1611,6 +1633,12 @@ pub extern "C" fn xt_pointer() -> i32 {
 #[no_mangle]
 pub extern "C" fn xt_edit() -> i32 {
     call(|engine, text| engine.edit(text))
+}
+
+/// A picture no browser draws, as a PNG (IMG-22): see `Engine::picture_png`.
+#[no_mangle]
+pub extern "C" fn xt_picture_png() -> i32 {
+    call(|engine, text| engine.picture_png(text))
 }
 
 /// An image's SVG as pixels (DRW-4): see `Engine::pixels`.

@@ -359,8 +359,16 @@ function describePart(part, originLeft, originTop) {
     case "image": {
       // The picture kept in the stack (a data: address from the engine,
       // BIN-9), else the file it names.
-      const src = part.src || props.filename;
-      d.tag = src ? "img" : "div";
+      let src = part.src || props.filename;
+      // A QuickDraw picture's file no browser draws: fetched, and shown as
+      // the PNG the engine makes of it (IMG-22).
+      if (!part.src && /\.(pict|pct)$/i.test(String(props.filename ?? ""))) {
+        d.pictFile = String(props.filename);
+        src = "";
+        d.tag = "img";
+      } else {
+        d.tag = src ? "img" : "div";
+      }
       if (src) d.src = src;
       // Its own way of being drawn at another size (IMG-16); until a script
       // says, the browser's, which is smooth.
@@ -6183,6 +6191,7 @@ function build(doc, d, events) {
         el.src = d.src;
         el.alt = d.name;
       }
+      if (d.pictFile && events.picturePng) showPictFile(el, d.pictFile, events);
       // Drawn with everything else, not a moment later: the card doesn't
       // flicker when it is drawn again (TL-8).
       el.decoding = "sync";
@@ -7027,6 +7036,28 @@ export function findAccelButton(root, e) {
     if (mods.size === held.size && [...mods].every((m) => held.has(m))) return b;
   }
   return null;
+}
+
+// ----- QuickDraw picture files (IMG-22) ---------------------------------------
+
+/** The PNG shown for each QuickDraw picture file, by its address. */
+const pictFiles = new Map();
+
+/** Show a .pict file in an image: fetched once, made PNG by the engine. */
+async function showPictFile(el, file, events) {
+  el.alt = file;
+  if (!pictFiles.has(file)) {
+    pictFiles.set(
+      file,
+      fetch(file)
+        .then((r) => (r.ok ? r.arrayBuffer() : null))
+        .then((b) => (b ? events.picturePng(new Uint8Array(b)) : null))
+        .then((png) => (png ? URL.createObjectURL(new Blob([png], { type: "image/png" })) : ""))
+        .catch(() => ""),
+    );
+  }
+  const url = await pictFiles.get(file);
+  if (url) el.src = url;
 }
 
 // ----- SVG as pixels (DRW-4) ------------------------------------------------

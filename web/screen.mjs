@@ -1239,6 +1239,8 @@ export class Screen {
       },
       // An image's SVG as pixels (DRW-4): just told to the engine.
       pixels: (ref, data) => quietly(() => this.host.setPixels(ref, data)),
+      // A picture file no browser draws, as PNG bytes (IMG-22).
+      picturePng: (bytes) => quietly(() => this.host.picturePng(bytes)),
       // A press in a list field (LFD-4): its lines are chosen and its
       // selectionChanged runs; answers whether it was a list field's.
       listClick: (ref, line, extend, toggle) =>
