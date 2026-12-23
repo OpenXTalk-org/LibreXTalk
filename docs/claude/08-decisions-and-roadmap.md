@@ -126,6 +126,7 @@ Then the `player` and `browser` parts (5.19), headless first (properties only), 
 **G3. Music** (maintainer, 2026-12-02; later): a richer player for play sentences, based on UDI's public-domain PlayPMD library: much more of the MIDI 1.0 specification, still in HyperCard's ABC note names (or MIDI pitch numbers); instruments from SoundFont 2 or DLS sound banks, or from a single sample file pitch-shifted to each note as `play` does now; and possibly a callback message from the player when a sequence finishes, pauses, or is otherwise stopped.
 (The maintainer's recorded `boing` is built in as a sample voice, pitch-shifted per note, 2026-12-02.)
 Chord notation in play sentences comes later, on instruments that sound at least 10 notes at once (SBK-9, maintainer, 2026-12-22).
+**The notation (maintainer, 2026-12-22):** the extended play sentence is a superset of HyperTalk's ABC notation, extended with forms based on MIDI data as UDI's PlayPMD and makeSMF do (both public domain), built on the maintainer's own `org.openxtalk.library.generalmusic` (PlayPMD/makeSMF work, SoundFont and DLS instrument-name readers, MIDI functions). Neither is in the repo or read yet; they come first (task `soundbanks.md`, slice 0), and the grammar is written from them.
 Where its instruments come from is decided (maintainer, 2026-12-22): the system's synth on macOS and Windows, RustySynth elsewhere (`docs/design/sound-banks.md`, SBK-1 to SBK-10).
 
 **H. Console targets (Wii, then Wii U)**: after B3.
