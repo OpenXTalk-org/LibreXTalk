@@ -18,6 +18,7 @@
 //! | long time | `3:05:12 PM`, or `15:05:12` |
 //! | internet date | `Sun, 29 Nov 2026 15:05:12 -0800` |
 //! | dateItems | `2026,11,29,15,5,12,1` (weekday 1 is Sunday) |
+//! | system date, time (DAT-9) | the host's own, else the English ones |
 //! | seconds | `1795964712` |
 
 const MONTHS: [&str; 12] = [
@@ -59,6 +60,61 @@ pub enum Format {
     AbbrevTime,
     LongTime,
     InternetDate,
+    /// `the system date` and its relatives (DAT-9): a date or time in the
+    /// person's own language and order, which the host gives; this English
+    /// format when it gives none.
+    System(SystemForm),
+}
+
+/// The date and time forms that have a system version (DAT-9).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum SystemForm {
+    ShortDate,
+    AbbrevDate,
+    LongDate,
+    ShortTime,
+    AbbrevTime,
+    LongTime,
+}
+
+impl SystemForm {
+    /// The English format a system form falls back to.
+    pub fn english(self) -> Format {
+        match self {
+            SystemForm::ShortDate => Format::ShortDate,
+            SystemForm::AbbrevDate => Format::AbbrevDate,
+            SystemForm::LongDate => Format::LongDate,
+            SystemForm::ShortTime => Format::ShortTime,
+            SystemForm::AbbrevTime => Format::AbbrevTime,
+            SystemForm::LongTime => Format::LongTime,
+        }
+    }
+}
+
+/// DAT-10: the names of the months and days, one a line, as OpenXTalk
+/// gives them (observed in OXT-Beyond 2026-12-23): `long` (the default)
+/// is the whole name, `abbr` its first three letters, `short` the number.
+pub fn names(months: bool, form: &str) -> String {
+    let list: &[&str] = if months { &MONTHS } else { &DAYS };
+    list.iter()
+        .enumerate()
+        .map(|(i, name)| match form {
+            "abbr" => name[..3].to_string(),
+            "short" => (i + 1).to_string(),
+            _ => name.to_string(),
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// DAT-11: `the dateFormat` and its forms, the strftime-like patterns
+/// OpenXTalk gives (observed in OXT-Beyond 2026-12-23).
+pub fn date_format_pattern(form: &str) -> &'static str {
+    match form {
+        "long" => "%A, %B %#d, %#Y",
+        "abbr" => "%a, %b %#d, %#Y",
+        _ => "%#m/%#d/%y",
+    }
 }
 
 /// A wall-clock moment, in some time zone.
@@ -166,6 +222,8 @@ pub fn format(utc: i64, offset: i64, fmt: Format, twelve_hour: bool) -> String {
             p.year
         ),
         Format::LongDate => format!("{day_name}, {month_name} {}, {}", p.day, p.year),
+        // DAT-9: with no locale from the host, the English form.
+        Format::System(form) => format(utc, offset, form.english(), twelve_hour),
         Format::ShortTime | Format::AbbrevTime => time(false),
         Format::LongTime => time(true),
         Format::InternetDate => {

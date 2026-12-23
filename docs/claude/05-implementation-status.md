@@ -43,6 +43,10 @@
   The host gives the time and the local offset from UTC: `xt` runs `date +%z` once (macOS and Linux; Windows UTC for now), the web page sends `utcOffset` (DAT-6).
   Pure calendar arithmetic (Hinnant's day-number algorithms), no dependencies.
   `the microseconds` (also `the microsecond`, `microsec`, `microsecs`) gives whole microseconds since 1970, and `the long microseconds` adds the clock's fraction of one (DAT-8, built 2026-12-16, maintainer's request; from HyperXTalk, as OXT-Beyond 9.7.1 documents it); only after `the`, so a variable named `microseconds` still works; the browser's clock counts in milliseconds or coarser.
+  DAT-9 (maintainer 2026-12-23, observed in OXT-Beyond): `english` and `system` may follow the adjective in every date and time form and in `convert` (`the long english date`, `the system time`, `convert d to long system date`); english is the plain form; system asks the host (`Host::system_date`), and with no answer, the default today, is the English form, as OXT gives on a US system.
+  The page and `xt` don't answer it yet: a locale-aware system form (the browser's `Intl.DateTimeFormat`) is to do.
+  DAT-10: `the [long | short | abbr] monthNames` and `weekdayNames`, one a line: the names, their first three letters, or their numbers (`short monthNames` by analogy with OXT's `short weekdayNames`, to check).
+  DAT-11: `the dateFormat`, `the long dateFormat`, `the abbr dateFormat`, OXT's patterns (`%#m/%#d/%y`, `%A, %B %#d, %#Y`, `%a, %b %#d, %#Y`); `the timeFormat` is no word in OXT either.
 - **Text commands (built 2026-11-29, TXT-1 to TXT-3).**
   `replace <old> with <new> in <container>` replaces every match, ignoring case; it is a command only when `with` follows the first expression (TXT-1).
   `sort [lines | items of] <container> [ascending | descending] [text | numeric | international | datetime] [by <key>]`: lines by default; text ignores case (`international` the same for now); numeric puts text that is not a number after the numbers in either direction; `by` works out a key per piece with the piece in the variable `each`; the sort is stable (TXT-2).
