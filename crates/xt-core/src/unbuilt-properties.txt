@@ -420,7 +420,6 @@ showhilite
 showicon
 showinvisibles
 showpen
-showpict
 showselection
 showvalue
 sixthcolor

@@ -10040,6 +10040,11 @@ impl Interpreter {
                 pending.splice(0..0, inner);
                 continue;
             }
+            // A HyperCard card or background picture is never hit: clicks
+            // go to its card, as in HyperCard (MHC-15).
+            if self.world.is_layer_picture(part) {
+                continue;
+            }
             if inside(part) == Some(true) && !(see_through && self.clear_at(part, at)) {
                 hit = Some(part);
             }

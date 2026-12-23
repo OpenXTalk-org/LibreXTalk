@@ -70,6 +70,7 @@ Add or update a row whenever a word is checked against a dialect, added, or foun
 | `the cardNames`, `the cardIDs` | MC, LC, OXT; not in HC 2.2 to 2.4 | A stack's cards (or a background's), one a line | built | OBJ-46 |
 | `mark` (of a card) | HC 2.x, OXT | `marked` | built, as a synonym | PRP-8 |
 | `the effective <property>` (any property; textFont, textSize, textStyle, textHeight, the colors, visible; chunks of fields) | MetaCard / LiveCode (the colors and text properties); OXT for every property | The value an object actually uses, inherited from its groups, card, background, and stack | built | EFF-1 to EFF-6, THM-1 |
+| `showPict`, `show card picture`, `hide background picture`, `show picture of` | HyperCard (named by the maintainer, 2026-12-05; first version to check in the books) | Shows or hides a card's or background's picture | built | MHC-15 |
 
 ## Controls (gaps found 2026-12-12)
 
@@ -220,7 +221,7 @@ Found by trying each word in `xt`; each is to be checked against the HyperCard r
 | `of of` | MC (its IDE), OXT (observed 2026-12-17) | Read as one `of` | built | CHK-19 |
 | `char x theBits` (no `of`) | OXT (observed 2026-12-23) | A chunk of the name after it | built | CHK-20 |
 | `ac`, `vc` | OXT (observed 2026-12-23) | Short for audioClip and videoClip | built (play, stop playing) | SND-7 |
-| `load extension`, `unload extension` | LiveCode 8 (OXT Dictionary, read 2026-12-22) | Load or unload an extension | built (script libraries, package folders, extension folders; not .lce, .lcm) | PKG-16, PKG-17 |
+| `load extension`, `unload extension` | LiveCode 8 (OXT Dictionary, read 2026-12-22) | Load or unload an extension | built (script libraries, package folders and .xtpkg, extension folders and .lce; never .lcm) | PKG-16, PKG-17, PKG-18 |
 | `load package`, `unload package`, `the loadedPackages`, `packageInfo` | libreXTalk | The package manager's own words | built | PKG-11 |
 | `the effective filename` | LiveCode (OXT Dictionary) | A stack's file, or its main stack's | built | PKG-5 |
 | a second bare `else` | MC (its IDE), OXT (observed 2026-12-17) | Skipped; its block joins the first `else` | built | CTL-22 |

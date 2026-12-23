@@ -23,6 +23,8 @@ It is ported as a standard kind, `piano`, in `stdlib/parts.xt`, and drawn by the
   - the lit keys and colored keys read back in order of their numbers;
   - `hilitedNotes` is empty, not an empty line, when no key is lit;
   - the octaves out of -1 to 9 are an error rather than ignored.
+
+  **Kept (maintainer, 2026-12-23):** asked whether any of these should go back to the old widget's code, the maintainer chose to keep them all as built, following the documentation.
 - **A new piano** is 600 by 100 with octaves 1 to 4, as the widget's `OnCreate` makes it (its manifest's defaults 3 and 6 were its inner numbers).
 
 ## Rules

@@ -178,35 +178,23 @@ fn open_wrapped(wrapped: xt_macfile::Unwrapped) -> Result<PartNode, XtError> {
             wrapped.format
         )));
     };
-    let mut node = xt_mhc_stak::read(&first.data)?;
+    // MHC-16, MHC-17: the resource fork's icons are imported, and every
+    // other resource is named in the notes.
+    let mut notes = wrapped.notes.clone();
+    let rsrc = match xt_macfile::resource::read(&first.rsrc) {
+        Ok(list) => list,
+        Err(e) => {
+            notes.push(format!("The stack's resource fork couldn't be read: {e}"));
+            Vec::new()
+        }
+    };
+    let mut node = xt_mhc_stak::read_with_resources(&first.data, &rsrc)?;
     if !node.props.iter().any(|(k, _)| k == "name") {
         node.props.push((
             "name".to_string(),
             xt_core::Value::from(mac_name(&first.name)),
         ));
         node.props.sort_by(|a, b| a.0.cmp(&b.0));
-    }
-    let mut notes = wrapped.notes.clone();
-    // MAF-9: the resource fork's icons, sounds, and cursors aren't imported
-    // yet (mhc-import step 4); say which ones there were.
-    match xt_macfile::resource::read(&first.rsrc) {
-        Ok(list) if !list.is_empty() => {
-            let mut kinds: Vec<(String, usize)> = Vec::new();
-            for r in &list {
-                let kind = String::from_utf8_lossy(&r.kind).trim_end().to_string();
-                match kinds.iter_mut().find(|(k, _)| *k == kind) {
-                    Some((_, n)) => *n += 1,
-                    None => kinds.push((kind, 1)),
-                }
-            }
-            let listed: Vec<String> = kinds.iter().map(|(k, n)| format!("{n} {k}")).collect();
-            notes.push(format!(
-                "The stack's resources aren't imported yet: {}",
-                listed.join(", ")
-            ));
-        }
-        Ok(_) => {}
-        Err(e) => notes.push(format!("The stack's resource fork couldn't be read: {e}")),
     }
     let others: Vec<String> = stacks[1..].iter().map(|f| mac_name(&f.name)).collect();
     if !others.is_empty() {

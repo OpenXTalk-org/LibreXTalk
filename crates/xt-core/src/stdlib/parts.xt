@@ -78,6 +78,8 @@ end part
 
 -- A group whose backgroundBehavior is true (OBJ-33).
 part background plural backgrounds, bkgnds, bgs synonyms bkgnd, bg
+  -- Whether its picture shows (MHC-15), as in HyperCard.
+  property showPict default true type boolean
   -- Whether Tab stops at it (FOC-1), and whether it shows a ring while it
   -- has the focus (FOC-2), as in OpenXTalk.
   property traversalOn default true type boolean
@@ -110,6 +112,8 @@ part background plural backgrounds, bkgnds, bgs synonyms bkgnd, bg
 end part
 
 part card plural cards, cds synonyms cd
+  -- Whether its picture shows (MHC-15), as in HyperCard.
+  property showPict default true type boolean
   property cantSelect default false type boolean
   property cantDelete default false type boolean
   property marked default false type boolean

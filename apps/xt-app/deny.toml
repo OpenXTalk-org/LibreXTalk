@@ -326,6 +326,7 @@ allow = [
     # Our own crates, at any version: they change with every release (VER-1).
     # xt-stackfile, xt-macfile, and xt-mhc-stak came with MAF-18 (unar).
     "xt-core",
+    "xt-image",
     "xt-macfile",
     "xt-mhc-stak",
     "xt-stackfile",
@@ -336,6 +337,9 @@ allow = [
     "zerotrie@0.2.5",
     "zerovec@0.11.9",
     "zerovec-derive@0.11.7",
+    # JPEG data in HyperCard PICT pictures (xt-image, MHC-19): MIT OR Apache-2.0 OR Zlib.
+    "zune-core@0.5.5",
+    "zune-jpeg@0.5.17",
 ]
 
 [sources]

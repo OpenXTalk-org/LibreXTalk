@@ -7,7 +7,9 @@ license.workspace = true
 
 [dependencies]
 xt-core = { path = "../xt-core" }
-
-[dev-dependencies]
-# Wrapped stacks in the tests (MAF-8).
+# Card and background pictures are kept as PNG files (MHC-14); PICT
+# resources are read there too, JPEG ones from QuickTime included (MHC-19).
+xt-image = { path = "../xt-image", default-features = false, features = ["jpeg"] }
+# The resource fork's resources: icons, sounds, pictures (MHC-16).
 xt-macfile = { path = "../xt-macfile" }
+

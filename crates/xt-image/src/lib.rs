@@ -18,6 +18,7 @@ mod formats;
 mod gif_file;
 mod jpeg;
 mod palette;
+mod pict;
 mod png;
 
 use palette::Palette;
@@ -132,6 +133,19 @@ fn with_table(bytes: &[u8]) -> Option<Vec<u8>> {
         "jpeg" => None,
         _ => png::encode_indexed(&Codec.decode(bytes).ok()?),
     }
+}
+
+/// Pixels as a PNG file, in its smallest form (IMG-2): for importers that
+/// make pictures, such as HyperCard's card pictures (MHC-14).
+pub fn encode_png(p: &Pixels) -> Vec<u8> {
+    png::encode(p)
+}
+
+/// A QuickDraw picture (a `PICT` resource's bytes, without a file's
+/// 512-byte header) as pixels the size of its frame, with notes for what
+/// wasn't drawn (MHC-19).
+pub fn decode_pict(bytes: &[u8]) -> Result<(Pixels, Vec<String>), String> {
+    pict::decode(bytes)
 }
 
 /// Let an engine read and write picture files.

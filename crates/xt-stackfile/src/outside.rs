@@ -234,6 +234,92 @@ mod tests {
         println!("opened {opened}, not opened {failed}");
     }
 
+    /// `XT_HC_MEASURE=folder cargo test -p xt-stackfile --features outside-tool measure_hypercard -- --nocapture`
+    /// opens every stack file in a folder, archives through unar too, and
+    /// counts the import notes: the before-and-after measure for the
+    /// HyperCard import's pull requests. No script runs; nothing is written
+    /// beside the files.
+    #[test]
+    fn measure_hypercard() {
+        let Ok(folder) = std::env::var("XT_HC_MEASURE") else {
+            return;
+        };
+        let (mut opened, mut failed) = (0, 0);
+        let mut notes: std::collections::BTreeMap<String, usize> = Default::default();
+        let mut kinds: std::collections::BTreeMap<String, usize> = Default::default();
+        // Parts of each kind, and HyperCard pictures apart (MHC-14).
+        fn count_kinds(node: &PartNode, kinds: &mut std::collections::BTreeMap<String, usize>) {
+            let picture = node
+                .props
+                .iter()
+                .any(|(k, v)| k == "hcpicture" && v.text() == "true");
+            let kind = if picture {
+                "picture"
+            } else {
+                node.kind.as_str()
+            };
+            // XT_HC_SAMPLE=folder: write a few pictures there to look at.
+            if let (true, Ok(dir)) = (
+                kind == "picture" || kind == "image",
+                std::env::var("XT_HC_SAMPLE"),
+            ) {
+                let n = kinds.get(kind).copied().unwrap_or(0);
+                if n % 20 == 0 {
+                    if let Some((_, png)) = node.props.iter().find(|(k, _)| k == "text") {
+                        let _ = fs::write(format!("{dir}/{kind}-{n}.png"), png.bytes());
+                    }
+                }
+            }
+            *kinds.entry(kind.to_string()).or_default() += 1;
+            for child in &node.children {
+                count_kinds(child, kinds);
+            }
+        }
+        let mut stack = vec![PathBuf::from(folder)];
+        while let Some(dir) = stack.pop() {
+            for entry in fs::read_dir(&dir).unwrap().flatten() {
+                let path = entry.path();
+                if path.is_dir() {
+                    stack.push(path);
+                    continue;
+                }
+                let Ok(bytes) = fs::read(&path) else { continue };
+                let tree = if crate::needs_outside_tool(&bytes) {
+                    open(path.to_str().unwrap()).unwrap_or_else(|| crate::decode(&bytes))
+                } else if crate::is_stack(&bytes) {
+                    crate::decode(&bytes)
+                } else {
+                    continue;
+                };
+                match tree {
+                    Ok(tree) => {
+                        opened += 1;
+                        count_kinds(&tree, &mut kinds);
+                        for note in &tree.notes {
+                            // Counts in notes vary by stack; group them.
+                            let key: String = note
+                                .split(|c: char| c.is_ascii_digit())
+                                .collect::<Vec<_>>()
+                                .join("#");
+                            *notes.entry(key).or_default() += 1;
+                        }
+                    }
+                    Err(e) => {
+                        failed += 1;
+                        *notes
+                            .entry(format!("not opened: {}", e.message))
+                            .or_default() += 1;
+                    }
+                }
+            }
+        }
+        println!("opened {opened}, not opened {failed}");
+        println!("{kinds:?}");
+        for (note, n) in notes {
+            println!("{n:4}  {note}");
+        }
+    }
+
     #[test]
     fn an_archive_opens_with_unar_when_it_is_installed() {
         // MAF-18, end to end, only where unar is installed: a stack file

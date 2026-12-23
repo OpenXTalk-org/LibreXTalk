@@ -9,7 +9,7 @@ use std::collections::HashMap;
 use xt_core::{PartNode, Value};
 
 /// Add a property when it has a value.
-fn set(node: &mut PartNode, name: &str, value: impl Into<String>) {
+pub(crate) fn set(node: &mut PartNode, name: &str, value: impl Into<String>) {
     let value = value.into();
     if !value.is_empty() {
         node.props.push((name.to_string(), Value::from(value)));
@@ -45,8 +45,10 @@ pub fn style_words(bits: u8) -> String {
     }
 }
 
-/// The whole stack (MHC-10).
-pub fn stack(stak: Stak) -> PartNode {
+/// The whole stack (MHC-10). Fresh ids start above `floor` too: above the
+/// ids of the stack's icons (MHC-16), so an image made here never takes an
+/// icon's number.
+pub fn stack(stak: Stak, floor: i64) -> PartNode {
     let mut notes = stak.notes.clone();
     let mut node = PartNode {
         kind: "stack".to_string(),
@@ -75,12 +77,18 @@ pub fn stack(stak: Stak) -> PartNode {
         .map(|layer| i64::from(layer.id))
         .max()
         .unwrap_or(0)
+        .max(floor)
         + 1;
     // (background id, part id) → the new id, for the cards' own texts.
     let mut background_parts: HashMap<(i32, i32), i64> = HashMap::new();
 
     for background in &stak.backgrounds {
         let mut bg = layer_node("background", background);
+        // Its picture is at the bottom of the background (MHC-14).
+        if let Some(picture) = picture_node(&stak, background, next_id, &mut notes) {
+            next_id += 1;
+            bg.children.push(picture);
+        }
         for part in &background.parts {
             let id = next_id;
             next_id += 1;
@@ -102,6 +110,12 @@ pub fn stack(stak: Stak) -> PartNode {
     for card in &stak.cards {
         let mut cd = layer_node("card", card);
         set_true(&mut cd, "marked", card.marked);
+        // Its picture is above the background and under the card's parts
+        // (MHC-14): the background comes first on a card.
+        if let Some(picture) = picture_node(&stak, card, next_id, &mut notes) {
+            next_id += 1;
+            cd.children.push(picture);
+        }
         if stak.backgrounds.iter().any(|b| b.id == card.background) {
             cd.background = Some(i64::from(card.background));
         } else {
@@ -131,9 +145,6 @@ pub fn stack(stak: Stak) -> PartNode {
     }
 
     let layers = || stak.cards.iter().chain(&stak.backgrounds);
-    if layers().any(|l| l.bitmap != 0) {
-        notes.push("Card and background pictures aren't imported yet".to_string());
-    }
     if layers()
         .flat_map(|l| &l.contents)
         .any(|c| !c.runs.is_empty())
@@ -162,6 +173,53 @@ fn layer_node(kind: &str, layer: &Layer) -> PartNode {
         set(&mut node, "showpict", "false");
     }
     node
+}
+
+/// A card's or background's picture as an image (MHC-14). `hcPicture`
+/// marks it: it isn't
+/// counted among the parts, clicks go through it to what is under it, and
+/// the layer's `showPict` shows and hides it, as in HyperCard (decided
+/// 2026-12-05, `docs/design/mhc-import.md`).
+fn picture_node(stak: &Stak, layer: &Layer, id: i64, notes: &mut Vec<String>) -> Option<PartNode> {
+    if layer.bitmap == 0 {
+        return None;
+    }
+    let Some(block) = stak.bitmaps.get(&layer.bitmap) else {
+        notes.push("Some cards or backgrounds name a picture the stack doesn't have".to_string());
+        return None;
+    };
+    let pixels = match crate::woba::decode(block) {
+        Ok(p) => p,
+        Err(why) => {
+            notes.push(format!(
+                "The picture of card or background id {} wasn't kept: {why}",
+                layer.id
+            ));
+            return None;
+        }
+    };
+    let mut node = PartNode {
+        kind: "image".to_string(),
+        id,
+        ..PartNode::default()
+    };
+    set(&mut node, "hcpicture", "true");
+    set(
+        &mut node,
+        "rect",
+        format!("0,0,{},{}", pixels.width, pixels.height),
+    );
+    // Painted at one bit a pixel: drawn bigger, it stays sharp (IMG-16).
+    set(&mut node, "resizequality", "normal");
+    if !layer.show_pict {
+        set(&mut node, "visible", "false");
+    }
+    node.props.push((
+        "text".to_string(),
+        Value::from(xt_image::encode_png(&pixels)),
+    ));
+    sort_props(&mut node);
+    Some(node)
 }
 
 /// A button or field (MHC-12). Only what differs from HyperCard's defaults
@@ -236,9 +294,10 @@ fn part_node(part: &Part, id: i64, on_background: bool, notes: &mut Vec<String>)
         if part.family != 0 {
             set(&mut node, "family", part.family.to_string());
         }
+        // Its icon's number: the stack's ICON resource of that id, made
+        // an image with that id in the stack's Icons substack (MHC-16).
         if part.icon != 0 {
             set(&mut node, "icon", part.icon.to_string());
-            notes.push("Button icons aren't imported yet".to_string());
         }
         if part.style == "popup" && part.title_width != 0 {
             set(&mut node, "titlewidth", part.title_width.to_string());
@@ -291,7 +350,7 @@ fn orphan_texts(
     }
 }
 
-fn sort_props(node: &mut PartNode) {
+pub(crate) fn sort_props(node: &mut PartNode) {
     node.props.sort_by(|a, b| a.0.cmp(&b.0));
     for child in &mut node.children {
         sort_props(child);
