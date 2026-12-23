@@ -253,3 +253,16 @@ Found by trying each word in `xt`; each is to be checked against the HyperCard r
 | `disabled` (opposite of `enabled`), `altId` | LC, OXT | The base properties every control has | built | PRT-17 |
 | `shadow`, `shadowOffset` (flat shadow), `opaque`, `showBorder`, `threeD` defaults | MetaCard, LC, OXT | Each kind's look, linked to its style | built | PRT-18 |
 | `filled`, `showFill` (of a graphic) | HyperCard 2 (global), MetaCard, LC, OXT | A graphic's filled is its opaque; the global one is the paint tools' | built | GRC-16 |
+
+## Chunks (checked 2026-12-23)
+
+| Word | First seen in | What it does | libreXTalk | Rule |
+|---|---|---|---|---|
+| `word` with quotes | MC, LC, OXT (observed in OXT-Beyond 2026-12-23) | A quoted string is one word, quotes kept; HyperCard 1.0's words are split by spaces only | built | CHK-21 |
+| `trueWord` | LC 7.0 (as remembered; check) | A word by the Unicode word rules, without punctuation | built | CHK-22 |
+| `segment` | LC 7.0 (as remembered; check) | Text between spaces, tabs, and returns; the same as `word` in every case tried | built | CHK-23 |
+| `sentence` | LC 7.0 (as remembered; check) | A sentence by the Unicode sentence rules, with its trailing spaces | built | CHK-24 |
+| `paragraph` | LC 7.0 (as remembered; check) | The text between returns | built | CHK-25 |
+| `trueWordOffset`, `segmentOffset`, `sentenceOffset`, `paragraphOffset`, `tokenOffset` | LC 7.0 (as remembered; check), OXT | The number of the first such chunk that contains a text | built | CHK-26 |
+| `charOffset`, `wholeWordMatches` | none (not in OXT-Beyond, 2026-12-23) | — | not planned: no dialect has them | CHK-26 |
+

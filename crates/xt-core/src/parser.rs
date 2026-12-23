@@ -7402,9 +7402,12 @@ fn chunk_kind_of(word: &str) -> Option<ChunkKind> {
         }
         "byte" | "bytes" => Some(ChunkKind::Byte),
         "token" | "tokens" => Some(ChunkKind::Token),
-        // `trueWord` is read as `word` for now (CHK-13, Provisional:
-        // LiveCode's trueWord also leaves out punctuation).
-        "word" | "words" | "trueword" | "truewords" => Some(ChunkKind::Word),
+        "word" | "words" => Some(ChunkKind::Word),
+        // The newer chunks, as OXT has them (CHK-22 to CHK-25).
+        "trueword" | "truewords" => Some(ChunkKind::TrueWord),
+        "segment" | "segments" => Some(ChunkKind::Segment),
+        "sentence" | "sentences" => Some(ChunkKind::Sentence),
+        "paragraph" | "paragraphs" => Some(ChunkKind::Paragraph),
         "item" | "items" => Some(ChunkKind::Item),
         "line" | "lines" => Some(ChunkKind::Line),
         // A table's rows (TBL-6), as in MediaTalk: its lines, unless the

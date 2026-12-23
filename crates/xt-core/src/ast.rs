@@ -443,6 +443,16 @@ pub enum ChunkKind {
     Byte,
     /// A word or symbol, as a script has them (CHK-17).
     Token,
+    /// A word by the Unicode word rules, without punctuation (CHK-22).
+    TrueWord,
+    /// A run of text between spaces, tabs, and returns (CHK-23); a quoted
+    /// string is one, as for words.
+    Segment,
+    /// A sentence, with the spaces after it (CHK-24).
+    Sentence,
+    /// A paragraph: the text between returns (CHK-25), whatever the
+    /// lineDelimiter is.
+    Paragraph,
     /// One cell of a row of a table: the text between columnDelimiters,
     /// tabs unless set (TBL-7, DLM-1). A script names it with `cell a,b`,
     /// which is a cell of a row.
