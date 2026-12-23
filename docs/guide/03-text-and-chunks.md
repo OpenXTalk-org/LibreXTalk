@@ -1,0 +1,147 @@
+# Text and chunks
+
+xTalk reads text the way people do: by characters, words, items, and lines. Each of these is a **chunk**, and a chunk expression names one, such as `word 2 of tSentence`. You can read a chunk, change it, or delete it, and the rest of the text stays as it was.
+
+## Reading chunks
+
+```xtalk
+put "The quick brown fox" into tSentence
+put word 2 of tSentence
+put char 1 to 3 of tSentence
+put the number of words in tSentence
+```
+
+```output
+quick
+The
+4
+```
+
+The chunks, from smallest to largest, are [`char`](../dictionary/char.chunk.md), [`word`](../dictionary/word.chunk.md), [`item`](../dictionary/item.chunk.md), and [`line`](../dictionary/line.chunk.md). Words are separated by spaces, items by commas, and lines by returns. `char 1 to 3` is a **range**; any chunk can have one.
+
+Items are handy for short lists. Another separator works too: set [`the itemDelimiter`](../dictionary/itemDelimiter.property.md) to it, and set it back after.
+
+```xtalk
+put item 2 of "apples,pears,plums"
+set the itemDelimiter to ";"
+put item 2 of "a;b;c"
+set the itemDelimiter to ","
+```
+
+```output
+pears
+b
+```
+
+Lines are for longer lists, one entry on each line:
+
+```xtalk
+put "one" & return & "two" & return & "three" into tList
+put line 3 of tList
+put the number of lines in tList
+```
+
+```output
+three
+3
+```
+
+Asking for a chunk that isn't there is not an error: you get empty, and the script goes on.
+
+```xtalk
+put "one" & return & "two" into tList
+put the number of chars in line 9 of tList
+```
+
+```output
+0
+```
+
+## Changing text
+
+`put` can put text `into` a chunk, which replaces it, or `before` or `after` it. [`delete`](../dictionary/delete.command.md) takes a chunk out.
+
+```xtalk
+put "Hello" into tGreeting
+put " world" after tGreeting
+put "J" into char 1 of tGreeting
+put tGreeting
+delete word 2 of tGreeting
+put tGreeting
+```
+
+```output
+Jello world
+Jello
+```
+
+[`replace`](../dictionary/replace.command.md) changes every copy of some text, and [`sort`](../dictionary/sort.command.md) puts lines or items in order:
+
+```xtalk
+put "a,b,c" into tLetters
+replace "," with " and " in tLetters
+put tLetters
+put "pear" & return & "apple" & return & "fig" into tFruit
+sort lines of tFruit
+put tFruit
+```
+
+```output
+a and b and c
+apple
+fig
+pear
+```
+
+## Finding text
+
+[`is in`](../dictionary/is-in.operator.md) and [`contains`](../dictionary/contains.operator.md) say whether some text is there; [`offset`](../dictionary/offset.function.md) says at which character it starts, and [`wordOffset`](../dictionary/wordOffset.function.md) at which word.
+
+```xtalk
+put "brown" is in "The quick brown fox"
+put "The quick brown fox" contains "cat"
+put offset("brown", "The quick brown fox")
+put wordOffset("fox", "The quick brown fox")
+```
+
+```output
+true
+false
+11
+4
+```
+
+## Words with punctuation, sentences, and quotes
+
+A plain `word` keeps whatever is stuck to it, such as a comma, and keeps text in quotes together as one word. For words as a reader sees them, without the punctuation, use [`trueWord`](../dictionary/trueWord.chunk.md); for sentences and paragraphs, [`sentence`](../dictionary/sentence.chunk.md) and [`paragraph`](../dictionary/paragraph.chunk.md).
+
+```xtalk
+put word 1 of "Hello, world!"
+put trueWord 1 of "Hello, world!"
+put sentence 2 of "It rained. Then it stopped."
+put "say" && quote & "hello there" & quote && "loudly" into tLine
+put word 2 of tLine
+```
+
+```output
+Hello,
+Hello
+Then it stopped.
+"hello there"
+```
+
+[`token`](../dictionary/token.chunk.md) splits text the way a script is split, into names, numbers, and symbols, and [`segment`](../dictionary/segment.chunk.md) is a word that ignores extra spaces.
+
+## Text from old Macs
+
+Text from a HyperCard stack or an old Mac file uses the **MacRoman** character set, not Unicode. [`textDecode`](../dictionary/textDecode.function.md) turns it into ordinary text, and [`macToISO`](../dictionary/macToISO.function.md) and its partners convert single characters, as OpenXTalk's do:
+
+```xtalk
+put textDecode(numToChar(138), "MacRoman")
+```
+
+```output
+ä
+```
+
+Stacks that libreXTalk imports from HyperCard are converted for you.
