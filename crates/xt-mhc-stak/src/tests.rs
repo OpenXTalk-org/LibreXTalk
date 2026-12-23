@@ -879,3 +879,49 @@ fn maf_8_a_stack_in_macbinary_reads_from_its_data_fork() {
     let tree = crate::read(&out.files[0].data).expect("reads");
     assert_eq!(tree.children.iter().filter(|c| c.kind == "card").count(), 2);
 }
+
+#[test]
+fn mhc_16_a_stacks_icons_open_in_its_icons_substack() {
+    // MHC-16: the resource fork's ICON 9831 becomes image id 9831 in the
+    // "Icons" substack, where a button's icon 9831 is looked for (ICN-1).
+    let rsrc = xt_macfile::resource::write(&[xt_macfile::resource::Resource {
+        kind: *b"ICON",
+        id: 9831,
+        name: b"Arrow".to_vec(),
+        data: crate::resources::tests::icon_data(),
+    }]);
+    let file = xt_macfile::MacFile {
+        name: b"Addresses".to_vec(),
+        file_type: *b"STAK",
+        creator: *b"WILD",
+        data: stack_with_pictures(),
+        rsrc,
+    };
+    let out = xt_macfile::unwrap(&xt_macfile::to_macbinary(&file)).expect("MacBinary");
+    let list = xt_macfile::resource::read(&out.files[0].rsrc).expect("resources");
+    let tree = crate::read_with_resources(&out.files[0].data, &list).expect("reads");
+    // The pictures' ids start above the icons', so none takes 9831.
+    let picture = &tree
+        .children
+        .iter()
+        .find(|c| c.kind == "background")
+        .unwrap()
+        .children[0];
+    assert!(picture.id > 9831);
+    let mut host = OneFile {
+        tree,
+        out: Vec::new(),
+    };
+    let script = r#"
+lock messages
+open stack "x"
+put the short name of image id 9831 of card 1 of stack "Icons"
+put the number of images of card 1 of stack "Icons" && the mainStack of stack "Icons"
+set the icon of bg button "Next" to 9831
+put the icon of bg button "Next"
+"#;
+    Interpreter::new()
+        .run_source(script, &mut host)
+        .expect("runs");
+    assert_eq!(host.out, ["Arrow", "1 x", "9831"]);
+}
