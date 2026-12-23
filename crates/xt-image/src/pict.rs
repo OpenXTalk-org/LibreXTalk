@@ -740,6 +740,57 @@ fn jpeg_pixels(_bytes: &[u8]) -> Result<Pixels, String> {
     Err("its JPEG picture needs the jpeg feature".to_string())
 }
 
+/// Where a QuickDraw picture starts in these bytes (IMG-22): after the
+/// 512-byte header a `.pict` file begins with, or at the start for a
+/// picture with no header (a `PICT` resource, or the clipboard's). It must
+/// have a frame that can be drawn and say it is a version 1 or 2 picture,
+/// so no other kind of file is taken for one.
+pub fn start(bytes: &[u8]) -> Option<usize> {
+    [512, 0]
+        .into_iter()
+        .find(|&at| is_picture(bytes.get(at..).unwrap_or_default()))
+}
+
+/// The picture in these bytes: a `.pict` file's, with its header or
+/// without, or the data of a Mac file in a wrapper (IMG-22). The data is
+/// checked, not the file's type `PICT`: a picture copied from a PC has no
+/// type.
+pub fn find(bytes: &[u8]) -> Option<std::borrow::Cow<'_, [u8]>> {
+    if let Some(at) = start(bytes) {
+        return Some(std::borrow::Cow::Borrowed(&bytes[at..]));
+    }
+    let file = xt_macfile::unwrap_file(bytes)?;
+    let at = start(&file.data)?;
+    Some(std::borrow::Cow::Owned(file.data[at..].to_vec()))
+}
+
+/// The width and height of the picture in these bytes (its frame).
+pub fn size(bytes: &[u8]) -> Option<(usize, usize)> {
+    let (_, w, h) = frame(&find(bytes)?)?;
+    Some((w, h))
+}
+
+/// A picture's frame from its first 10 bytes, if it can be drawn.
+fn frame(b: &[u8]) -> Option<((i32, i32), usize, usize)> {
+    let v = |i: usize| Some(i16::from_be_bytes(b.get(i..i + 2)?.try_into().ok()?) as i32);
+    let (top, left, bottom, right) = (v(2)?, v(4)?, v(6)?, v(8)?);
+    let (w, h) = (right - left, bottom - top);
+    if w <= 0 || h <= 0 || w > 8192 || h > 8192 {
+        return None;
+    }
+    Some(((top, left), w as usize, h as usize))
+}
+
+fn is_picture(b: &[u8]) -> bool {
+    // Version 1: the opcode 0x11 and version 1. Version 2: the opcode
+    // 0x0011 and the version 0x02FF.
+    let version = matches!(
+        (b.get(10..12), b.get(12..14)),
+        (Some([0x11, 0x01]), _) | (Some([0x00, 0x11]), Some([0x02, 0xFF]))
+    );
+    version && frame(b).is_some()
+}
+
 /// A PICT resource's bytes as pixels the size of its frame, and what was
 /// drawn only roughly or not at all (MHC-19). An error says why nothing
 /// could be drawn.
@@ -1079,6 +1130,87 @@ mod tests {
 
     fn rect(t: i16, l: i16, b: i16, r: i16) -> Vec<u8> {
         [t, l, b, r].iter().flat_map(|v| v.to_be_bytes()).collect()
+    }
+
+    /// A version 1 picture of 10 by 10, a black square at the top left,
+    /// and a line of text.
+    fn v1_with_text() -> Vec<u8> {
+        let mut b = vec![0, 0];
+        b.extend(rect(0, 0, 10, 10));
+        b.extend([0x11, 0x01, 0x31]);
+        b.extend(rect(0, 0, 5, 5));
+        b.extend([0x28, 0, 8, 0, 2, 2, b'H', b'i']);
+        b.push(0xFF);
+        b
+    }
+
+    #[test]
+    fn img_22_a_file_with_its_header_or_without() {
+        let picture = v1_with_text();
+        let mut file = vec![0u8; 512];
+        // Some programs leave their own data in the header.
+        file[..4].copy_from_slice(b"MyAp");
+        file.extend(&picture);
+        assert_eq!(start(&file), Some(512));
+        assert_eq!(start(&picture), Some(0));
+        assert_eq!(size(&file), Some((10, 10)));
+        assert_eq!(crate::formats::kind(&file), Some("pict"));
+        assert_eq!(crate::formats::kind(&picture), Some("pict"));
+        // A version 2 picture, packed bits, with a header.
+        let mut body = vec![0x00, 0x98, 0, 8];
+        body.extend(rect(0, 0, 2, 16));
+        body.extend(rect(0, 0, 2, 16));
+        body.extend(rect(0, 0, 2, 16));
+        body.extend([0, 0]);
+        body.extend([4, 0x00, 0xFF, 0xFA, 0x00]);
+        body.extend([2, 0xF9, 0xAA]);
+        let mut file2 = vec![0u8; 512];
+        file2.extend(v2(16, 2, &body));
+        assert_eq!(crate::formats::size(&file2), Some((16, 2)));
+        use xt_core::ImageCodec;
+        let p = crate::Codec.decode(&file2).unwrap();
+        assert_eq!((p.width, p.height, px(&p, 0, 0)), (16, 2, BLACK));
+        let p = crate::Codec.decode(&file).unwrap();
+        assert_eq!(px(&p, 1, 1), BLACK);
+        // What isn't drawn is told, not dropped.
+        assert_eq!(crate::Codec.notes(&file), ["its text isn't drawn: \"Hi\""]);
+    }
+
+    #[test]
+    fn img_22_a_picture_in_a_mac_file_wrapper() {
+        let mut data = vec![0u8; 512];
+        data.extend(v1_with_text());
+        let wrapped = xt_macfile::to_macbinary(&xt_macfile::MacFile {
+            name: b"Square".to_vec(),
+            file_type: *b"PICT",
+            creator: *b"ttxt",
+            data,
+            rsrc: Vec::new(),
+        });
+        assert_eq!(start(&wrapped), None, "not read as a picture itself");
+        assert_eq!(crate::formats::kind(&wrapped), Some("pict"));
+        assert_eq!(crate::formats::size(&wrapped), Some((10, 10)));
+        use xt_core::ImageCodec;
+        let p = crate::Codec.decode(&wrapped).unwrap();
+        assert_eq!(px(&p, 1, 1), BLACK);
+    }
+
+    #[test]
+    fn img_22_other_files_are_not_taken_for_pictures() {
+        let png = crate::encode_png(&Pixels::new(2, 2));
+        assert_eq!(crate::formats::kind(&png), Some("png"));
+        // The right version bytes but a frame that can't be drawn.
+        let mut b = vec![0, 0];
+        b.extend(rect(10, 10, 5, 5));
+        b.extend([0x11, 0x01, 0xFF]);
+        assert_eq!(start(&b), None);
+        // A plausible frame but no version.
+        let mut b = vec![0, 0];
+        b.extend(rect(0, 0, 10, 10));
+        b.extend([0x12, 0x34, 0xFF]);
+        assert_eq!(start(&b), None);
+        assert_eq!(crate::formats::kind(b"plain text, nothing more"), None);
+        assert_eq!(crate::formats::kind(&[0u8; 600]), None);
     }
 
     #[test]

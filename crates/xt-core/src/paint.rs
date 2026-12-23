@@ -228,6 +228,13 @@ pub trait ImageCodec {
     /// OpenXTalk keeps them (its paintCompression is png).
     fn encode_png(&self, pixels: &Pixels) -> Vec<u8>;
 
+    /// What the picture draws only roughly or leaves out, for the host to
+    /// be told (IMG-22: a QuickDraw picture's text, for one). Empty for the
+    /// formats drawn whole.
+    fn notes(&self, _bytes: &[u8]) -> Vec<String> {
+        Vec::new()
+    }
+
     /// The picture's table of colors (IMG-14), if it has at most 256.
     fn colors(&self, _bytes: &[u8]) -> Option<Vec<[u8; 3]>> {
         None

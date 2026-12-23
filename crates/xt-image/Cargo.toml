@@ -15,6 +15,9 @@ webp = ["dep:image-webp"]
 
 [dependencies]
 xt-core = { path = "../xt-core" }
+# Mac files wrapped in MacBinary, AppleSingle, or BinHex (IMG-22); our own,
+# with no dependencies.
+xt-macfile = { path = "../xt-macfile" }
 # Pure-Rust deflate, MIT OR Zlib OR Apache-2.0, already used by xt-compress.
 miniz_oxide = "0.8"
 # GIF read and written: MIT OR Apache-2.0. The palettes are our own.

@@ -1328,6 +1328,9 @@ pub struct Interpreter {
     /// image, with a hash of what each was made from: the view is asked for
     /// often.
     replayed: std::cell::RefCell<HashMap<ObjId, (u64, Option<String>)>>,
+    /// Pictures no browser draws, as the PNGs shown for them (IMG-22), by
+    /// image, with a hash of the picture each was made from.
+    shown_png: std::cell::RefCell<HashMap<ObjId, (u64, Option<String>)>>,
     /// The stroke the page is showing while the mouse is down (PNT-15).
     paint_preview: Option<paint::PaintPreview>,
     /// What the select tool chose (PNT-21).
@@ -1578,6 +1581,7 @@ impl Interpreter {
             pictures: Default::default(),
             playing_since: HashMap::new(),
             replayed: Default::default(),
+            shown_png: Default::default(),
             paint_preview: None,
             selected_paint: None,
             timers: Vec::new(),
@@ -5453,9 +5457,26 @@ impl Interpreter {
                 self.timers.retain(|t| t.id.to_string() != id.trim());
             }
             Op::Pass(name) => self.pass_message(&name)?,
-            Op::PutObject(placement) => {
+            Op::PutObject(placement) => 'put: {
                 let mut text = self.pop()?;
-                let mut value = self.pop()?;
+                let picture = self.pop_value()?;
+                // IMG-22: `put url "binfile:sunset.pict" into image 1`, as
+                // OpenXTalk scripts load pictures: the file's bytes become
+                // the image's picture, kept whole.
+                if chunk_of_field(&text).is_none() {
+                    if let Ok(id) = self.world.lookup_ref(&text) {
+                        if self.world.get(id).map(|o| o.kind) == Some(ObjKind::Image) {
+                            if placement != Placement::Into {
+                                return Err(XtError::new(
+                                    "A picture can only be put into an image, not before or after it",
+                                ));
+                            }
+                            self.world.set_prop_value(id, "text", picture)?;
+                            break 'put;
+                        }
+                    }
+                }
+                let mut value = picture.into_text();
                 let mut placement = placement;
                 // `put "x" into the clickLine`: a line or characters of a
                 // field, as `the clickLine` names them (EVT-6).
@@ -10942,7 +10963,7 @@ impl Interpreter {
         if let Some(played) = self.replayed_src(image, data.as_bytes()) {
             return Some(played);
         }
-        data_url(data.as_bytes())
+        data_url(data.as_bytes()).or_else(|| self.shown_as_png(image, data.as_bytes()))
     }
 
     /// What a cursor (CUR-2) is drawn as: its name in small letters, for the

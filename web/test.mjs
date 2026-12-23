@@ -1187,6 +1187,40 @@ end try`);
   assert.deepEqual(ui.out, ["pic.ppm 3 2 200", "BM 78", 'import: can\'t open file "none.png"']);
 });
 
+test("QuickDraw pictures open as images and are shown as PNG", async () => {
+  // IMG-22: a .pict file (its 512-byte header, then a version 1 picture of
+  // 10 by 10 with a black square and a line of text) is imported, kept as
+  // PNG, and put into an image, kept whole; both are shown.
+  const { h, ui } = await host({});
+  await h.run(`repeat 512
+  put numToByte(0) after tPict
+end repeat
+repeat for each item tByte in "0,0,0,0,0,0,0,10,0,10,17,1,49,0,0,0,0,0,5,0,5,40,0,8,0,2,2,72,105,255"
+  put numToByte(tByte) after tPict
+end repeat
+put tPict into url "binfile:square.pict"
+import paint from file "square.pict"
+put the short name of it && the width of it && the height of it && char 2 to 4 of the text of it
+create image "Kept"
+put url "binfile:square.pict" into image "Kept"
+put the number of bytes of the text of image "Kept"
+try
+  put "x" after image "Kept"
+catch tError
+  put tError
+end try`);
+  assert.deepEqual(ui.out, ["square.pict 10 10 PNG", "542", "A picture can only be put into an image, not before or after it"]);
+  const shown = [];
+  const walk = (v) => {
+    if (!v || typeof v !== "object") return;
+    if (v.props?.name === "Kept" && v.src) shown.push(v.src);
+    for (const x of Object.values(v)) walk(x);
+  };
+  walk(h.view());
+  assert.ok(shown.length > 0, "the image kept as PICT is shown");
+  for (const src of shown) assert.match(src, /^data:image\/png;base64,/);
+});
+
 test("the paint tools use the pack's brushes, and images", async () => {
   // PNT-23: MetaCard's brush 2 covers 19 by 19 pixels about its hot spot;
   // an image is a brush about its middle; a number that is neither paints

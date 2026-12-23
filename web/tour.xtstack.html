@@ -381,6 +381,19 @@ end lookDark
     <xt-button id="113" name="icon 311" icon="311" showname="false" tooltip="icon 311" rect="380,118,424,166"></xt-button>
     <xt-button id="114" name="icon 312" icon="312" showname="false" tooltip="icon 312" rect="430,118,474,166"></xt-button>
     <xt-button id="115" name="Draw" label="Draw another" rect="16,214,156,242"></xt-button>
+    <!-- IMG-22: a QuickDraw picture made for the Tour (sky, sun, hills, and
+         a packed bitmap of waves), kept as the PICT's own bytes. -->
+    <xt-image id="116" name="Classic picture" rect="180,178,244,226">
+      <xt-prop name="text" type="data">
+        ANQAAAAAADAAQAARAv8MAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAabm6qquvrADEAAAAAACgA
+        QAAa+vrIyCgoAFEABgAoABYAOAAaPDyWlkZGAFEAHP/wADgAKAAaKCh4eDc3AFEAHgAYADwAVAAa
+        AAAAAAAAAJgACAAAAAAACABAAAAAAAAIAEAAKAAAADAAQAAAAvkACQcAB8AAfAAHwAkHABgwAYMA
+        GDAJB4AgCAIAgCAICQdgwAYMAGDABgkHHwAB8AAfAAEC+f8C+f8AAP8=
+      </xt-prop>
+    </xt-image>
+    <xt-field id="117" name="About the classic picture" locktext="true" rect="254,174,484,232">
+      <p>A classic Mac PICT picture, as Mac programs saved them, read and drawn by libreXTalk.</p>
+    </xt-field>
     <script type="text/x-xtalk">
 on openCard
   drawPicture

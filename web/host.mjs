@@ -148,6 +148,11 @@ export class BrowserHost {
     return this.engine.setPixels(ref, data);
   }
 
+  /** A picture no browser draws, as PNG bytes, or null (IMG-22). */
+  picturePng(bytes) {
+    return this.engine.picturePng(bytes);
+  }
+
   /** A click in a field's text, before character `index` (EVT-5). */
   setFocus(ref) {
     return this.engine.setFocus(ref);

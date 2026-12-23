@@ -356,6 +356,15 @@ export class XtEngine {
     return frame;
   }
 
+  /**
+   * A picture file no browser draws, such as a QuickDraw picture (IMG-22),
+   * as PNG bytes, or null when it can't be read.
+   */
+  picturePng(bytes) {
+    const { png } = this.#call("xt_picture_png", JSON.stringify({ picture: toBase64(bytes) }));
+    return png ? Uint8Array.from(atob(png), (c) => c.charCodeAt(0)) : null;
+  }
+
   /** An image's SVG drawn as a PNG (DRW-4): { src, width, height, png }. */
   setPixels(ref, data) {
     return this.#call("xt_pixels", JSON.stringify({ ref, ...data }));

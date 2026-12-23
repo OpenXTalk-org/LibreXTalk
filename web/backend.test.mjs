@@ -545,6 +545,24 @@ test("a system stack follows the host's appearance", async () => {
   assert.equal(w.card.background, "#1E1E20");
 });
 
+test("an image showing a QuickDraw picture's file has it made PNG", async () => {
+  // IMG-22: no browser draws PICT, so the page fetches the file and shows
+  // the PNG the engine makes of it; other files the browser loads itself.
+  const { e } = await engineWith(`
+create image "Old"
+set the filename of image "Old" to "pictures/Square.PICT"
+create image "New"
+set the filename of image "New" to "pictures/square.png"
+`);
+  const [w] = describeWindows(e.view());
+  const [old, now] = w.parts;
+  assert.equal(old.tag, "img");
+  assert.equal(old.pictFile, "pictures/Square.PICT");
+  assert.equal(old.src, undefined);
+  assert.equal(now.src, "pictures/square.png");
+  assert.equal(now.pictFile, undefined);
+});
+
 test("an image with its picture kept in the stack is drawn from it", async () => {
   const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
   const { e } = await engineWith(`

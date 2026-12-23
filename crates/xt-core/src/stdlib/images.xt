@@ -75,9 +75,15 @@ on xtImportPaint pFile
   put xtReadPicture(pFile) into tPicture
   if the result is not empty then throw "import: can't open file" && quote & pFile & quote
   put xtPictureInfo(tPicture) into tInfo
-  if tInfo is empty then throw "import:" && quote & pFile & quote && "isn't a picture libreXTalk knows (PNG, GIF, JPEG, WebP, BMP, PBM, PGM, or PPM)"
+  if tInfo is empty then throw "import:" && quote & pFile & quote && "isn't a picture libreXTalk knows (PNG, GIF, JPEG, WebP, BMP, PBM, PGM, PPM, or PICT)"
+  -- What a QuickDraw picture draws only roughly, the host is told (IMG-22).
+  if item 1 of tInfo is "pict" then
+    repeat for each line tNote in xtPictureNotes(tPicture)
+      if tNote is not empty then xtWarn "import:" && quote & pFile & quote && tNote
+    end repeat
+  end if
   -- No browser draws these, so they are kept as PNG.
-  if item 1 of tInfo is "paint" then put xtPictureAs(tPicture, item 2 of tInfo, item 3 of tInfo, "png") into tPicture
+  if item 1 of tInfo is among the items of "paint,pict" then put xtPictureAs(tPicture, item 2 of tInfo, item 3 of tInfo, "png") into tPicture
   put pFile into tName
   set the itemDelimiter to "/"
   put the last item of tName into tName
