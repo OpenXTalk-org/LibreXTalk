@@ -323,8 +323,12 @@ allow = [
     "wry@0.57.2",
     "x11@2.21.0",
     "x11-dl@2.21.0",
-    # Our own engine, at any version: it changes with every release (VER-1).
+    # Our own crates, at any version: they change with every release (VER-1).
+    # The stack formats came in with readStack through unar (MAF-18).
     "xt-core",
+    "xt-macfile",
+    "xt-mhc-stak",
+    "xt-stackfile",
     "yoke@0.8.4",
     "yoke-derive@0.8.4",
     "zerofrom@0.1.8",
