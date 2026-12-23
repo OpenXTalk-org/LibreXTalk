@@ -259,11 +259,14 @@ mod tests {
                 node.kind.as_str()
             };
             // XT_HC_SAMPLE=folder: write a few pictures there to look at.
-            if let (true, Ok(dir)) = (picture, std::env::var("XT_HC_SAMPLE")) {
-                let n = kinds.get("picture").copied().unwrap_or(0);
+            if let (true, Ok(dir)) = (
+                kind == "picture" || kind == "image",
+                std::env::var("XT_HC_SAMPLE"),
+            ) {
+                let n = kinds.get(kind).copied().unwrap_or(0);
                 if n % 20 == 0 {
                     if let Some((_, png)) = node.props.iter().find(|(k, _)| k == "text") {
-                        let _ = fs::write(format!("{dir}/picture-{n}.png"), png.bytes());
+                        let _ = fs::write(format!("{dir}/{kind}-{n}.png"), png.bytes());
                     }
                 }
             }
