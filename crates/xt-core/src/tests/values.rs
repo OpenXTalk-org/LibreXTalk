@@ -876,6 +876,109 @@ put x && the result
 }
 
 #[test]
+fn the_english_and_system_dates_and_times() {
+    // DAT-9, as OXT-Beyond gives them on a US system (observed
+    // 2026-12-23): english is the same as the plain form, and with no
+    // locale from the host, so is system.
+    let script = r#"
+put the english date
+put the long english date
+put the long english time
+put the system date
+put the system time
+put the long system time
+put the abbr system date
+put "11/29/26" into d
+convert d to long english date
+put d
+convert d to system date and long system time
+put d
+"#;
+    assert_eq!(
+        run_pacific(script),
+        vec![
+            "11/29/26",
+            "Sunday, November 29, 2026",
+            "7:05:12 AM",
+            "11/29/26",
+            "7:05 AM",
+            "7:05:12 AM",
+            "Sun, Nov 29, 2026",
+            "Sunday, November 29, 2026",
+            "11/29/26 12:00:00 AM",
+        ]
+    );
+}
+
+/// A host whose system writes dates its own way (DAT-9).
+#[derive(Default)]
+struct German(Capture);
+
+impl Host for German {
+    fn message(&mut self, text: &str) {
+        self.0.message(text);
+    }
+    fn now(&mut self) -> Duration {
+        Duration::from_secs(1_795_964_712)
+    }
+    fn system_date(&mut self, form: crate::datetime::SystemForm, _utc: i64) -> Option<String> {
+        use crate::datetime::SystemForm;
+        Some(match form {
+            SystemForm::ShortDate => "29.11.26".to_string(),
+            SystemForm::LongTime => "15:05:12".to_string(),
+            _ => return None,
+        })
+    }
+}
+
+#[test]
+fn the_system_date_comes_from_the_host() {
+    let mut interp = Interpreter::new();
+    let mut host = German::default();
+    interp
+        .run_source(
+            "put the system date\nput the long system time\nput the long system date\nput the date",
+            &mut host,
+        )
+        .unwrap();
+    assert_eq!(
+        host.0.out,
+        vec![
+            "29.11.26",
+            "15:05:12",
+            "Sunday, November 29, 2026",
+            "11/29/26"
+        ]
+    );
+}
+
+#[test]
+fn the_names_of_months_and_days_and_the_date_formats() {
+    // DAT-10, DAT-11, as OXT-Beyond gives them (observed 2026-12-23).
+    let script = r#"
+put line 1 of the monthNames && line 12 of the long monthNames && the number of lines of the monthNames
+put line 1 of the abbr monthNames && line 5 of the abbreviated monthNames && line 12 of the short monthNames
+put line 1 of the weekdayNames && line 7 of the long weekdayNames && the number of lines of the weekdayNames
+put line 1 of the abbr weekdayNames && line 1 of the short weekdayNames && line 7 of the short weekdayNames
+put the dateFormat
+put the long dateFormat
+put the abbr dateFormat
+"#;
+    assert_eq!(
+        run_pacific(script),
+        vec![
+            "January December 12",
+            "Jan May 12",
+            "Sunday Saturday 7",
+            "Sun 1 7",
+            "%#m/%#d/%y",
+            "%A, %B %#d, %#Y",
+            "%a, %b %#d, %#Y",
+        ]
+    );
+}
+
+#[test]
 fn dates_are_a_type_and_sort_by_date() {
     let script = r#"
 put ("11/29/26" is a date) && ("tomorrow" is a date)
