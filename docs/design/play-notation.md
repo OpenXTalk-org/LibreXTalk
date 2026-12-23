@@ -8,7 +8,7 @@ Rule ids: PLY-* (to be assigned when built).
 
 | Source | What it gave | License |
 |---|---|---|
-| `generalmusic.livecodescript` 1.0.0 (the maintainer's, with "a slightly modified version of UDI's makeSMF") | the grammar below, the SMF writer, GM name tables, SF2/DLS readers | maintainer's own; license for the repo to be stated (assumed MIT OR Apache-2.0) |
+| `generalmusic.livecodescript` 1.0.0 (the maintainer's, with "a slightly modified version of UDI's makeSMF") | the grammar below, the SMF writer, GM name tables, SF2/DLS readers | **MIT/BSD, copyright the maintainer, from about 2020** (stated 2026-12-22); it includes variations on UDI's public-domain PlayPMD and makeSMF. The maintainer's own parts may go into the repo under its MIT OR Apache-2.0 license; UDI's remain public domain |
 | UDI's makeSMF (2002-07-14 to 2002-12-06) and playPmd (2002-12-08) | the notation and the SMF layout (via the file above) | public domain, per UDI's announcement (2002-08-20) |
 
 ## 1. What a sentence is
@@ -98,7 +98,7 @@ The maintainer has their own **millisecond-timestamped MIDI event list**, to sit
 
 ## 8. Questions for the maintainer
 
-1. **License** for adding `generalmusic` (and `HyperSounds.sf2`, three patches) to the repo: MIT OR Apache-2.0? (UDI's part is public domain.)
+1. **License, answered 2026-12-22:** `generalmusic` is MIT/BSD, the maintainer's copyright (about 2020), with variations on UDI's public-domain code; keep the copyright line and the notice in anything taken. **Still open: `HyperSounds.sf2`.** The maintainer built it from a version by Rebecca G. Bettencourt (of OpenXION), and calls the samples "pretty much public domain". Before it is bundled we need her version's license in writing (or the maintainer's own recordings in its place), because HyperCard's original harpsichord and flute samples were Apple's, and Apple's HyperCard resources are not usable (CLAUDE.md). The built-in `boing` is the maintainer's own recording and is not in question.
 2. Case: accept lower-case pitch names as HyperCard does? (Proposed: yes, upper or lower; `B` and `b` are the one clash, `b` after a letter is flat, `b` first is the note.)
 3. Fix the 59,000,000 tempo constant (proposed: yes), and keep 240 ticks a quarter?
 4. Names for the engine's forms: a `play` sentence only, or also `the playSentenceToMIDIData of …`, `midi data of`, `write midi …`? (Proposed: keep `playSentenceToMIDIData` and `makeSMF` as compatibility names.)
