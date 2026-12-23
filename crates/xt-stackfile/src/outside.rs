@@ -234,7 +234,7 @@ mod tests {
         println!("opened {opened}, not opened {failed}");
     }
 
-    /// `XT_HC_MEASURE=folder cargo test -p xt-cli measure_hypercard -- --nocapture`
+    /// `XT_HC_MEASURE=folder cargo test -p xt-stackfile --features outside-tool measure_hypercard -- --nocapture`
     /// opens every stack file in a folder, archives through unar too, and
     /// counts the import notes: the before-and-after measure for the
     /// HyperCard import's pull requests. No script runs; nothing is written
@@ -281,10 +281,10 @@ mod tests {
                     continue;
                 }
                 let Ok(bytes) = fs::read(&path) else { continue };
-                let tree = if xt_stackfile::needs_outside_tool(&bytes) {
-                    open(path.to_str().unwrap()).unwrap_or_else(|| xt_stackfile::decode(&bytes))
-                } else if xt_stackfile::is_stack(&bytes) {
-                    xt_stackfile::decode(&bytes)
+                let tree = if crate::needs_outside_tool(&bytes) {
+                    open(path.to_str().unwrap()).unwrap_or_else(|| crate::decode(&bytes))
+                } else if crate::is_stack(&bytes) {
+                    crate::decode(&bytes)
                 } else {
                     continue;
                 };
