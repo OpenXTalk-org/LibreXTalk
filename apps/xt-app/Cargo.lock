@@ -2798,6 +2798,7 @@ version = "26.0.0-beta.2"
 dependencies = [
  "miniz_oxide 0.8.9",
  "xt-core",
+ "xt-macfile",
  "zune-jpeg",
 ]
 
