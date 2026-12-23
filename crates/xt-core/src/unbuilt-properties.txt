@@ -81,8 +81,6 @@ currentnode
 currentpage
 currenttime
 cursormovement
-customkeys
-customproperties
 custompropertyset
 custompropertysets
 debugcontext
@@ -495,7 +493,6 @@ usedesktopappearance
 usepixelscaling
 userlevel
 usermodify
-userproperties
 usesystemdate
 usesystemwindowcolor
 useunicode

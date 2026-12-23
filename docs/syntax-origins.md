@@ -120,6 +120,7 @@ From `the properties` of a new control of each kind in OXT-Beyond, less what lib
 | `ink`, `blendLevel` | MC, LC 1.0, OXT (inks from HC 2) | How an object mixes with what is under it | built (some inks kept, not drawn) | PRT-19 |
 | `forePattern`, `backPattern`, `hilitePattern`, `borderPattern`, `topPattern`, `bottomPattern`, `shadowPattern`, `focusPattern`, `patterns` | MC, LC 1.0, OXT (patterns from HC) | An image drawn over and over in place of a color | built (forePattern fills field and button text, as OXT on Unix; edges, shadow, and focus not yet on images, players, and scrollbars; MetaCard's 1 to 104 in its picture pack) | PAT-1 to PAT-7 |
 | `cursor`, `lockCursor`, `defaultCursor`, `hotSpot`, `xHot`, `yHot` | HC (`cursor`), MC, LC, OXT | The pointer a script shows, and the point of an image that points | built | CUR-1 to CUR-3 |
+| `customKeys` (`userProperties`), `customProperties` | LiveCode 1.0 and OXT (OXT-Beyond's dictionary: "Introduced in 1.0") | The names, and the array, of the custom properties a script gave an object; set, they replace them | built (names come back lowercase); `customPropertySet`, `customPropertySets` planned | PRP-14 |
 | image animation | MC, LC, OXT (patterns from HC) | Appearance | planned | |
 | `layerMode`, `alwaysBuffer`, `constantMask`, `metal`, `externals`, `dynamicPaths`, `formatForPrinting`, `windowManagerPlace` | MC, LC, OXT | Rarely needed | not planned yet | |
 

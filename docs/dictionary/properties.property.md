@@ -40,4 +40,4 @@ Go
 
 ## Related
 
-[`JSON`](JSON.function.md)
+[`JSON`](JSON.function.md), [`customProperties`](customProperties.property.md), [`customKeys`](customKeys.property.md)

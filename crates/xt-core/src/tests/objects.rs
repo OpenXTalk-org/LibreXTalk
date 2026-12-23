@@ -4374,3 +4374,68 @@ put the visible of image "Picture"
         ]
     );
 }
+
+// PRP-14: the customKeys and customProperties list and replace only the
+// properties a script made up.
+#[test]
+fn custom_keys_list_only_a_script_s_own_properties() {
+    let script = r#"
+create button "B"
+set the uScore of button 1 to 5
+set the uName of button 1 to "Ann"
+set the textAlign of button 1 to "left"
+put the customKeys of button 1
+put the customKeys of this card & "|"
+put the userProperties of button 1
+"#;
+    assert_eq!(run(script), vec!["uname\nuscore", "|", "uname\nuscore"]);
+}
+
+#[test]
+fn setting_the_custom_keys_keeps_listed_values_and_drops_the_rest() {
+    let script = r#"
+create button "B"
+set the uScore of button 1 to 5
+set the uName of button 1 to "Ann"
+set the textAlign of button 1 to "left"
+set the customKeys of button 1 to "uScore" & return & "uLevel"
+put the customKeys of button 1
+put the uScore of button 1
+put the uName of button 1 & "|"
+put the textAlign of button 1
+set the customKeys of button 1 to empty
+put the customKeys of button 1 & "|"
+"#;
+    assert_eq!(run(script), vec!["ulevel\nuscore", "5", "|", "left", "|"]);
+}
+
+#[test]
+fn the_custom_properties_are_an_array_read_and_set_whole() {
+    let script = r#"
+create button "B"
+set the uScore of button 1 to 5
+put the customProperties of button 1 into tProps
+put tProps["uScore"]
+put empty into tNew
+put 3 into tNew["uColor"]
+set the customProperties of button 1 to tNew
+put the customKeys of button 1
+put the uColor of button 1
+put the uScore of button 1 & "|"
+"#;
+    assert_eq!(run(script), vec!["5", "ucolor", "3", "|"]);
+}
+
+#[test]
+fn a_built_in_property_can_t_be_a_custom_key() {
+    assert!(
+        run_err("create button \"B\"\nset the customKeys of button 1 to \"rect\"")
+            .message
+            .contains("built-in")
+    );
+    assert!(
+        run_err("create button \"B\"\nset the customProperties of button 1 to \"x\"")
+            .message
+            .contains("array")
+    );
+}
