@@ -2821,7 +2821,10 @@ impl Interpreter {
                 } else if let Some((written, _, check)) = paint_setting(&name) {
                     let v = value.text().trim().to_string();
                     let v = check_paint_setting(written, check, &v)?;
-                    self.hints.insert(name.clone(), v);
+                    // SET-6: checked, and then kept true, as in OXT.
+                    if name != "usermodify" {
+                        self.hints.insert(name.clone(), v);
+                    }
                 } else if name == "windowboundingrect" {
                     // WIN-34: four whole numbers, or empty for the screen's
                     // working area again.
@@ -14028,6 +14031,14 @@ const PAINT_SETTINGS: &[(&str, &str, SettingCheck)] = &[
     ("penPattern", "", SettingCheck::Any),
     // Of the JPEG files `export` makes (IMG-5); 100 as in OpenXTalk.
     ("JPEGQuality", "100", SettingCheck::Whole(1, 100)),
+    // SET-6: HyperCard 1.0's paint settings, kept for its stacks. The
+    // pattern is a number in HyperCard's palette of 40, 12 (black) by
+    // default; the powerKeys' default is OXT's Dictionary's (true).
+    ("pattern", "12", SettingCheck::Whole(1, 40)),
+    ("powerKeys", "true", SettingCheck::Boolean),
+    // The drag command's pixels a second, 0 for as fast as it can (OXT's
+    // Dictionary); `drag` doesn't use it yet.
+    ("dragSpeed", "0", SettingCheck::Whole(0, 65535)),
 ];
 
 /// Whether `the <name>` is one of the paint tools' settings (PNT-4) or the
@@ -14075,6 +14086,13 @@ const IDE_SETTINGS: &[(&str, &str, SettingCheck)] = &[
     ("linkVisitedColor", "81,24,128", SettingCheck::Color),
     ("underlineLinks", "true", SettingCheck::Boolean),
     ("preserveVariables", "false", SettingCheck::Boolean),
+    // SET-6: HyperCard's `editBkgnd` with no stack, remembered; the parts
+    // created meanwhile still go on the card. OXT's has a stack's form.
+    ("editBackground", "false", SettingCheck::Boolean),
+    // SET-6: HyperCard's userModify (changes to a locked stack that are
+    // thrown away), which OXT's Dictionary says has no effect and is
+    // always true: it can be set to true or false, and stays true.
+    ("userModify", "true", SettingCheck::Boolean),
 ];
 
 fn paint_setting(name: &str) -> Option<(&'static str, &'static str, SettingCheck)> {
