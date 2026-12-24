@@ -7756,8 +7756,6 @@ fn expr_to_target(e: Expr) -> Option<Target> {
         {
             Some(Target::Object(ObjSpec::Value(Box::new(Expr::The(name)))))
         }
-        // A chunk of an element can't be changed yet (ARR-17).
-        Expr::Chunk { of, .. } if matches!(*of, Expr::Position { .. }) => None,
         Expr::Chunk { kind, sel, of } => Some(Target::Chunk {
             kind,
             sel,
