@@ -1219,8 +1219,19 @@ on xtMakeScriptEditor pEd
   set the hScrollbar of field "Script" to true
   xtUseScriptText the long id of field "Script", pEd
   set the xtColorScript of field "Script" to true
-  set the script of field "Script" to "on textChanged; xtListHandlers; end textChanged" & return & "on selectionChanged; xtMarkHandler; end selectionChanged" & return & "on tabKey; xtEditorIndent; end tabKey"
+  set the script of field "Script" to "on textChanged; xtListHandlers; end textChanged" & return & "on selectionChanged; xtMarkHandler; end selectionChanged" & return & "on tabKey; xtEditorIndent; end tabKey" & return & "on scrollbarDrag; xtSyncLineNumbers; end scrollbarDrag"
   xtStick the long id of field "Script", "scaleRight -4,scaleBottom -34"
+  -- IDE-25: the line numbers, beside the script and scrolled with it; a
+  -- click on one selects its line. A list, as the handler list is, so the
+  -- line clicked is its hilitedLine on every backend.
+  create field "Line Numbers"
+  set the listBehavior of field "Line Numbers" to true
+  set the lockText of field "Line Numbers" to true
+  set the dontWrap of field "Line Numbers" to true
+  set the textAlign of field "Line Numbers" to "right"
+  xtUseScriptText the long id of field "Line Numbers", pEd
+  set the textColor of field "Line Numbers" to "128,128,128"
+  set the script of field "Line Numbers" to "on selectionChanged; xtGoToNumberedLine; end selectionChanged"
   -- The script's handlers (IDE-11): a click goes to one, and the one the
   -- caret is in is chosen. The script's own messages keep it up to date.
   create field "Handlers"
@@ -1332,11 +1343,65 @@ on xtEditorLayout pEd
   set the visible of field "Handlers" to tShown
   set the rect of field "Handlers" to 4, t, 154, h - 34
   xtStick the long id of field "Handlers", "scaleBottom -34"
+  -- IDE-25: room for four digits, as most scripts have fewer lines.
+  put xtScriptLineNumbers() into tNumbered
+  set the visible of field "Line Numbers" to tNumbered
+  if tNumbered then
+    set the rect of field "Line Numbers" to x, t, x + 44, h - 34
+    xtStick the long id of field "Line Numbers", "scaleBottom -34"
+    add 46 to x
+  end if
   set the rect of field "Script" to x, t, w - 4, h - 34
   xtStick the long id of field "Script", "scaleRight -4,scaleBottom -34"
   set the defaultStack to tWas
   unlock messages
 end xtEditorLayout
+
+-- IDE-25: whether the script's line numbers show; given true or false, it
+-- sets it first, and the page keeps it. On unless turned off, as in OXT.
+function xtScriptLineNumbers pOn
+  global gXtScriptLineNumbers
+  if pOn is "true" or pOn is "false" then
+    put pOn into gXtScriptLineNumbers
+    get xtPageKept("lineNumbers", pOn)
+  end if
+  if gXtScriptLineNumbers is empty then put xtPageKept("lineNumbers", empty) is not "false" into gXtScriptLineNumbers
+  return gXtScriptLineNumbers
+end xtScriptLineNumbers
+
+-- IDE-25: number the script's lines, and scroll with it. Two numbers more
+-- than it has lines, as the script's horizontal scrollbar makes the
+-- numbers' field taller inside, so that they can still scroll as far.
+-- The numbers are made again only when the count changes.
+on xtSyncLineNumbers pEd
+  if pEd is empty then put xtEditor() into pEd
+  if there is not a field "Line Numbers" of stack pEd then exit xtSyncLineNumbers
+  if not the visible of field "Line Numbers" of stack pEd then exit xtSyncLineNumbers
+  put field "Script" of stack pEd into tText
+  put the number of lines of tText into n
+  if tText ends with return then add 1 to n
+  put max(1, n) + 2 into n
+  lock messages
+  if the cCount of field "Line Numbers" of stack pEd is not n then
+    put empty into tNumbers
+    repeat with i = 1 to n
+      put i & return after tNumbers
+    end repeat
+    put char 1 to -2 of tNumbers into field "Line Numbers" of stack pEd
+    set the cCount of field "Line Numbers" of stack pEd to n
+  end if
+  set the vScroll of field "Line Numbers" of stack pEd to the vScroll of field "Script" of stack pEd
+  unlock messages
+end xtSyncLineNumbers
+
+-- IDE-25: a click on a number selects that line of the script.
+on xtGoToNumberedLine
+  put xtEditor() into tEd
+  put the hilitedLine of field "Line Numbers" of stack tEd into n
+  if n is not a number then exit xtGoToNumberedLine
+  if n > the number of lines of field "Script" of stack tEd then exit xtGoToNumberedLine
+  select line n of field "Script" of stack tEd
+end xtGoToNumberedLine
 
 -- Keep the text of the script shown, before another is shown.
 on xtEditorKeep pEd
@@ -1558,6 +1623,7 @@ on xtListHandlers pEd
     unlock messages
   end if
   xtMarkHandler pEd
+  xtSyncLineNumbers pEd
 end xtListHandlers
 
 -- Choose the handler the caret is in; none above the first, or between a
@@ -1608,6 +1674,8 @@ on xtPickEditorView pItem
   put xtEditor() into tFront
   if pItem is "Handler List" then
     get xtHandlerList(not xtHandlerList())
+  else if pItem is "Line Numbers" then
+    get xtScriptLineNumbers(not xtScriptLineNumbers())
   else if pItem is "A Window for Each Script" then
     get xtScriptWindows(not xtScriptWindows())
     xtArrangeScripts
@@ -2284,6 +2352,10 @@ on xtScriptTextChanged
       if the xtColorScript of field i of stack tStack then xtUseScriptText the long id of field i of stack tStack, tStack
     end repeat
   end repeat
+  -- The Script Editors' line numbers (IDE-25), which aren't colored.
+  repeat for each line tEd in xtEditors()
+    if there is a field "Line Numbers" of stack tEd then xtUseScriptText the long id of field "Line Numbers" of stack tEd, tEd
+  end repeat
   -- My Snippets shows script text, uncolored.
   if there is a field "Text" of stack "My Snippets" then xtUseScriptText the long id of field "Text" of stack "My Snippets", "My Snippets"
 end xtScriptTextChanged
@@ -2296,6 +2368,10 @@ on xtUseScriptText pField, pStack
   if tSize is empty then put the scriptTextSize into tSize
   set the textFont of pField to tFont
   set the textSize of pField to tSize
+  -- IDE-25: one line height for every field of script text, so the line
+  -- numbers stay beside their lines: what the page gives a colored one,
+  -- 5/4 of the size, here for all, as a browser's own may differ.
+  if tSize is a number then set the textHeight of pField to round(tSize * 5 / 4)
 end xtUseScriptText
 
 -- Keep the global font and size for the IDE's next sessions, in its
@@ -2407,6 +2483,8 @@ on xtListScriptColors
   put empty into tMenu
   if xtHandlerList() then put "!c" after tMenu
   put "Handler List" & return after tMenu
+  if xtScriptLineNumbers() then put "!c" after tMenu
+  put "Line Numbers" & return after tMenu
   if xtScriptWindows() then put "!c" after tMenu
   put "A Window for Each Script" & return & "-" & return after tMenu
   repeat for each line tName in xtScriptColorSets()

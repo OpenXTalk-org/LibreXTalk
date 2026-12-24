@@ -1603,7 +1603,8 @@ put the rect of field \"Script\" of stack \"Script Editor\""
             "Script of button \"Go\"",
             "716,570,796,594",
             "630,570,710,594",
-            "158,30,796,566"
+            // IDE-25: after the line numbers.
+            "204,30,796,566"
         ]
     );
 }
@@ -1627,7 +1628,8 @@ put word 2 of the selectedLine
 xtPickEditorView \"Handler List\"
 put the visible of field \"Handlers\" of stack \"Script Editor\" && the left of field \"Script\" of stack \"Script Editor\""
     ));
-    assert_eq!(out, ["mouseUp\ntwice()", "2", "2", "false 4"]);
+    // The line numbers (IDE-25) are still to the script's left.
+    assert_eq!(out, ["mouseUp\ntwice()", "2", "2", "false 50"]);
 }
 
 #[test]
@@ -2049,5 +2051,37 @@ set the fillGradient["type"] of graphic "G" to "radial"
             "put the fillGradient[\"type\"] of graphic \"G\""
         ),
         "radial"
+    );
+}
+
+#[test]
+fn ide_25_the_script_editor_numbers_its_lines() {
+    // IDE-25 (maintainer, 2026-12-24): on unless turned off, as in OXT; two
+    // lines more than the script, scrolled with it; View > Line Numbers.
+    let out = run(&format!(
+        "{GO_BUTTON}
+edit the script of button \"Go\"
+put \"on mouseUp\" & return & \"  beep\" & return & \"end mouseUp\" into field \"Script\" of stack \"Script Editor\"
+send \"textChanged\" to field \"Script\" of stack \"Script Editor\"
+put field \"Line Numbers\" of stack \"Script Editor\"
+set the vScroll of field \"Script\" of stack \"Script Editor\" to 12
+put the vScroll of field \"Line Numbers\" of stack \"Script Editor\"
+put the right of field \"Line Numbers\" of stack \"Script Editor\" < the left of field \"Script\" of stack \"Script Editor\"
+xtPickEditorView \"Line Numbers\"
+put the visible of field \"Line Numbers\" of stack \"Script Editor\" && the left of field \"Script\" of stack \"Script Editor\"
+put line 2 of the text of button \"View\" of stack \"Script Editor\"
+xtPickEditorView \"Line Numbers\"
+put line 2 of the text of button \"View\" of stack \"Script Editor\""
+    ));
+    assert_eq!(
+        out,
+        [
+            "1\n2\n3\n4\n5",
+            "12",
+            "true",
+            "false 158",
+            "Line Numbers",
+            "!cLine Numbers"
+        ]
     );
 }
