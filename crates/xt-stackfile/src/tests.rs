@@ -2084,6 +2084,9 @@ fn maf_20_the_resource_fork_beside_a_file_is_found() {
 /// format, gives OXT-Beyond's own bytes, but for the byte after each
 /// object's rect, which OXT works out from the object's state and ignores
 /// when reading (so ours is a fixed value), and a stack's visible flag.
+// It reads its folder of samples, which a wasm test can't (as the
+// other folder tests).
+#[cfg(not(target_family = "wasm"))]
 #[test]
 fn oxt_20_stacks_are_written_as_oxt_beyond_writes_them() {
     let dir = format!("{}/tests/oxt", env!("CARGO_MANIFEST_DIR"));
