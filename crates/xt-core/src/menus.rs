@@ -43,8 +43,9 @@ pub struct MenuItem {
     pub checked: Option<bool>,
     /// A radio item (`!r`, `!u`): its mark is a diamond, not a check.
     pub radio: bool,
-    /// The shortcut letter, if any.
-    pub shortcut: Option<char>,
+    /// The shortcut's key, if any: a character, or one of OXT's named keys
+    /// (`F5`, `Left`, `PgUp`, MNU-42).
+    pub shortcut: Option<String>,
     /// The keys held with it (MNU-41): `command`, `control`, `option`,
     /// `shift`, in that order; `command` alone for a plain `/X`.
     pub modifiers: Vec<&'static str>,
@@ -111,7 +112,7 @@ pub struct LineParts {
     /// The label with its `&` and `\\(` markers still in it, and `//` as
     /// written.
     pub body: String,
-    pub shortcut: Option<char>,
+    pub shortcut: Option<String>,
     /// The keys held with it (MNU-41), as `MenuItem::modifiers`.
     pub modifiers: Vec<&'static str>,
     /// Whether the `(` and `!` marks are written before the tabs, as OXT's
@@ -200,10 +201,16 @@ impl LineParts {
             tabs + &marks
         };
         out.push_str(&self.body);
-        if let Some(c) = self.shortcut {
+        if let Some(c) = &self.shortcut {
             out.push('/');
-            // Command alone is the plain form; others as marks (MNU-41).
-            if self.modifiers != ["command"] {
+            // Command alone is the plain form for a character, and no
+            // modifiers for a named key (MNU-42); others as marks (MNU-41).
+            let plain: &[&str] = if named_key(c).is_some() {
+                &[]
+            } else {
+                &["command"]
+            };
+            if self.modifiers != plain {
                 for m in &self.modifiers {
                     out.push(match *m {
                         "command" => '^',
@@ -213,7 +220,7 @@ impl LineParts {
                     });
                 }
             }
-            out.push(c);
+            out.push_str(c);
         }
         out
     }
@@ -230,10 +237,65 @@ impl LineParts {
     }
 }
 
+/// OXT's named keys (MNU-42, from OXT-Beyond 9.7.1's Dictionary entry
+/// `menu`), as they are written back.
+const NAMED_KEYS: [&str; 30] = [
+    "F1",
+    "F2",
+    "F3",
+    "F4",
+    "F5",
+    "F6",
+    "F7",
+    "F8",
+    "F9",
+    "F10",
+    "F11",
+    "F12",
+    "F13",
+    "F14",
+    "F15",
+    "Left",
+    "Up",
+    "Right",
+    "Down",
+    "Backspace",
+    "Delete",
+    "Tab",
+    "Space",
+    "Return",
+    "Enter",
+    "Home",
+    "End",
+    "Escape",
+    "PgUp",
+    "PgDown",
+];
+
+/// A named key in any case, as OXT writes it; `Insert` too, which Macs
+/// don't have.
+pub fn named_key(text: &str) -> Option<&'static str> {
+    NAMED_KEYS
+        .iter()
+        .chain(&["Insert"])
+        .find(|k| k.eq_ignore_ascii_case(text))
+        .copied()
+}
+
+/// A shortcut's key: one character, or a named key.
+fn key_of(text: &str) -> Option<String> {
+    let mut chars = text.chars();
+    match (chars.next(), chars.next()) {
+        (Some(c), None) if !c.is_whitespace() => Some(c.to_string()),
+        _ => named_key(text).map(String::from),
+    }
+}
+
 /// MNU-41: the key and its modifiers from the text after a menu item's
 /// last `/`, in any of OXT's forms; none for text that is no shortcut.
-fn accelerator(text: &str) -> Option<(char, Vec<&'static str>)> {
-    let chars: Vec<char> = text.chars().collect();
+/// MNU-42: a named key alone has no modifiers; a character alone has
+/// Command.
+fn accelerator(text: &str) -> Option<(String, Vec<&'static str>)> {
     let order = ["command", "control", "option", "shift"];
     let sorted = |found: Vec<&'static str>| -> Vec<&'static str> {
         order
@@ -242,34 +304,38 @@ fn accelerator(text: &str) -> Option<(char, Vec<&'static str>)> {
             .filter(|m| found.contains(m))
             .collect()
     };
-    match chars.as_slice() {
-        [key] if !key.is_whitespace() => return Some((*key, vec!["command"])),
-        [marks @ .., key] if !marks.is_empty() && !key.is_whitespace() => {
-            let mut found = Vec::new();
-            for m in marks {
-                found.push(match m {
+    if let Some(key) = key_of(text) {
+        let alone = if named_key(&key).is_some() {
+            vec![]
+        } else {
+            vec!["command"]
+        };
+        return Some((key, alone));
+    }
+    // Marks, then the key with no space between.
+    let marks: String = text.chars().take_while(|c| "^@#%".contains(*c)).collect();
+    if !marks.is_empty() {
+        if let Some(key) = key_of(&text[marks.len()..]) {
+            let found = marks
+                .chars()
+                .map(|m| match m {
                     '^' => "command",
                     '@' => "shift",
                     '#' => "option",
-                    '%' => "control",
-                    _ => return words(text).map(|(k, f)| (k, sorted(f))),
-                });
-            }
-            return Some((*key, sorted(found)));
+                    _ => "control",
+                })
+                .collect();
+            return Some((key, sorted(found)));
         }
-        _ => {}
     }
     words(text).map(|(k, f)| (k, sorted(f)))
 }
 
 /// `command shift Z`: modifier words, then a space and the key.
-fn words(text: &str) -> Option<(char, Vec<&'static str>)> {
+fn words(text: &str) -> Option<(String, Vec<&'static str>)> {
     let parts: Vec<&str> = text.split(' ').collect();
     let (key, mods) = parts.split_last()?;
-    let mut key = key.chars();
-    let (Some(k), None) = (key.next(), key.next()) else {
-        return None;
-    };
+    let key = key_of(key)?;
     if mods.is_empty() {
         return None;
     }
@@ -283,7 +349,7 @@ fn words(text: &str) -> Option<(char, Vec<&'static str>)> {
             _ => return None,
         });
     }
-    Some((k, found))
+    Some((key, found))
 }
 
 /// Remove `&` mnemonic markers: `&Copy` is `Copy` with mnemonic `C`, and
@@ -336,20 +402,47 @@ mod tests {
     use super::*;
 
     #[test]
-    fn mnu_41_modifiers_come_before_the_key() {
-        let items =
-            parse_menu("Redo/^@Z\nFind/command shift F\nNext/%#N\nUndo/Z\nRead/Write\nA/^ Z");
-        let keys: Vec<(Option<char>, Vec<&str>)> = items
+    fn mnu_42_named_keys() {
+        // A named key alone has no modifiers; with marks or words, those.
+        let items = parse_menu(
+            "Help/F1\nBack/^Left\nNext Page/pgdown\nClose/command shift escape\nGo/F\nZoom/F16",
+        );
+        let keys: Vec<(Option<&str>, Vec<&str>)> = items
             .iter()
-            .map(|i| (i.shortcut, i.modifiers.clone()))
+            .map(|i| (i.shortcut.as_deref(), i.modifiers.clone()))
             .collect();
         assert_eq!(
             keys,
             vec![
-                (Some('Z'), vec!["command", "shift"]),
-                (Some('F'), vec!["command", "shift"]),
-                (Some('N'), vec!["control", "option"]),
-                (Some('Z'), vec!["command"]),
+                (Some("F1"), vec![]),
+                (Some("Left"), vec!["command"]),
+                (Some("PgDown"), vec![]),
+                (Some("Escape"), vec!["command", "shift"]),
+                (Some("F"), vec!["command"]),
+                (None, vec![]),
+            ]
+        );
+        assert_eq!(items[5].label, "Zoom/F16");
+        // Written back as OXT writes them.
+        assert_eq!(LineParts::read("Help/f1").write(), "Help/F1");
+        assert_eq!(LineParts::read("Back/command Left").write(), "Back/^Left");
+    }
+
+    #[test]
+    fn mnu_41_modifiers_come_before_the_key() {
+        let items =
+            parse_menu("Redo/^@Z\nFind/command shift F\nNext/%#N\nUndo/Z\nRead/Write\nA/^ Z");
+        let keys: Vec<(Option<&str>, Vec<&str>)> = items
+            .iter()
+            .map(|i| (i.shortcut.as_deref(), i.modifiers.clone()))
+            .collect();
+        assert_eq!(
+            keys,
+            vec![
+                (Some("Z"), vec!["command", "shift"]),
+                (Some("F"), vec!["command", "shift"]),
+                (Some("N"), vec!["control", "option"]),
+                (Some("Z"), vec!["command"]),
                 (None, vec![]),
                 (None, vec![]),
             ]
@@ -377,7 +470,7 @@ mod tests {
                 "Tom & Jerry"
             ]
         );
-        assert_eq!(items[0].shortcut, Some('C'));
+        assert_eq!(items[0].shortcut.as_deref(), Some("C"));
         assert_eq!(items[0].mnemonic, Some('C'));
         assert!(!items[1].enabled);
         assert!(items[2].separator);
@@ -409,7 +502,7 @@ mod tests {
             ]
         );
         assert!(items[4].enabled);
-        assert_eq!(items[6].shortcut, Some('U'));
+        assert_eq!(items[6].shortcut.as_deref(), Some("U"));
         assert_eq!(items[1].path, "Font|none");
     }
 

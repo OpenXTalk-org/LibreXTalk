@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { XtEngine } from "../crates/xt-wasm/js/xt.mjs";
-import { tabStops, tabColumns, describe as describeView, describeWindows, findShortcut, shortcutText, menuTree, parseDecorations, parseRect, cssColor, parsePoints, parsePathHandles, shapePath, runCss, resizedRect, stretchPoints, nearLine, blending, cursorCss, showCursor, penPath, mediaSpan, videoSite, siteEvent, siteCommand, effectsFilter, gradientAt, gradientPixels, partOpacity } from "./backend.mjs";
+import { tabStops, tabColumns, describe as describeView, describeWindows, findShortcut, shortcutKey, shortcutText, menuTree, parseDecorations, parseRect, cssColor, parsePoints, parsePathHandles, shapePath, runCss, resizedRect, stretchPoints, nearLine, blending, cursorCss, showCursor, penPath, mediaSpan, videoSite, siteEvent, siteCommand, effectsFilter, gradientAt, gradientPixels, partOpacity } from "./backend.mjs";
 import { fontStack, setPseudoFonts } from "./fonts.mjs";
 
 const wasmBytes = await readFile(
@@ -524,6 +524,37 @@ set the defaultMenubar to the long id of group "Menus"
   assert.equal(shortcutText("Z", ["command", "shift"], true), "\u21e7\u2318Z");
   assert.equal(shortcutText("Z", ["command", "shift"], false), "Ctrl+Shift+Z");
   assert.equal(shortcutText("N", ["control", "option"], false), "Ctrl+Alt+N");
+});
+
+test("named keys are shortcuts, alone or with modifiers (MNU-42)", async () => {
+  const { e } = await engineWith(`
+create group "Menus"
+create button "Go" in group "Menus"
+set the style of button "Go" to "menu"
+set the text of button "Go" to "Help/F1" & return & "Back/^Left" & return & "Next/PgDown" & return & "Done/Return"
+set the defaultMenubar to the long id of group "Menus"
+`);
+  const view = e.view();
+  const none = { metaKey: false, ctrlKey: false, altKey: false, shiftKey: false };
+  // The browser's names, as OXT's.
+  assert.equal(shortcutKey({ key: "F1" }), "f1");
+  assert.equal(shortcutKey({ key: "ArrowLeft" }), "left");
+  assert.equal(shortcutKey({ key: "PageDown" }), "pgdown");
+  assert.equal(shortcutKey({ key: "Enter", code: "Enter" }), "return");
+  assert.equal(shortcutKey({ key: "Enter", code: "NumpadEnter" }), "enter");
+  assert.equal(shortcutKey({ key: "Z" }), "z");
+  assert.equal(shortcutKey({ key: "Shift" }), null);
+  // F1 alone, not with Command; Left only with it.
+  assert.equal(findShortcut(view, "f1", false, none, true)?.choice, "1");
+  assert.equal(findShortcut(view, "f1", false, { ...none, metaKey: true }, true), null);
+  assert.equal(findShortcut(view, "left", false, { ...none, metaKey: true }, true)?.choice, "2");
+  assert.equal(findShortcut(view, "left", false, none, true), null);
+  assert.equal(findShortcut(view, "pgdown", false, none, false)?.choice, "3");
+  // Shown as the Mac's glyphs, or by name.
+  assert.equal(shortcutText("Left", ["command"], true), "\u2318\u2190");
+  assert.equal(shortcutText("PgDown", [], true), "\u21df");
+  assert.equal(shortcutText("F1", [], true), "F1");
+  assert.equal(shortcutText("PgDown", ["command"], false), "Ctrl+PgDown");
 });
 
 test("cards and parts are drawn with the engine's light theme colors", async () => {

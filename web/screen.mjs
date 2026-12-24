@@ -13,7 +13,7 @@ import { BrowserHost } from "./host.mjs";
 import { KEPT_FOLDERS } from "./library.mjs";
 import { VFS_MOUNT } from "./native.mjs";
 import { canListFonts, detectFonts, listFonts, mayListFonts } from "./fonts.mjs";
-import { changeText, cssColor, describeWindows, findAccelButton, findShortcut, forgetScrolls, insertSnippet, isMenuMode, mouseButton, closeStackMenus, renderScreen, showCursor, measurePart, snapshotPart, runInBrowserPart, popupMenu, undoText, renderMenubar, keyCode, keyMessage, keyUpMessages, QUIET_KEYS } from "./backend.mjs";
+import { changeText, cssColor, describeWindows, findAccelButton, findShortcut, forgetScrolls, isNamedKey, shortcutKey, insertSnippet, isMenuMode, mouseButton, closeStackMenus, renderScreen, showCursor, measurePart, snapshotPart, runInBrowserPart, popupMenu, undoText, renderMenubar, keyCode, keyMessage, keyUpMessages, QUIET_KEYS } from "./backend.mjs";
 import { NativeApp } from "./native.mjs";
 import { after } from "./timer.mjs";
 
@@ -1337,6 +1337,15 @@ export class Screen {
   #keyOutsideFields(e) {
     if (!this.host || e.metaKey || e.ctrlKey || e.isComposing) return;
     if (e.target.closest?.("textarea, input, select, dialog, [contenteditable]")) return;
+    // MNU-42: a named key a menu item has is the item's, not the card's.
+    const named = shortcutKey(e);
+    if (isNamedKey(named) && !this.native?.menus) {
+      try {
+        if (findShortcut(this.host.view(), named, false, e)) return;
+      } catch {
+        // The engine isn't ready yet.
+      }
+    }
     const own = keyMessage(e, false);
     // Option-typed characters stay out of keyDown, as before.
     this.#keyToFrontCard(e, own && !(e.altKey && own[0] === "keyDown") ? own : null);
@@ -1435,15 +1444,22 @@ export class Screen {
       }
     }
     // The system's own menus have their shortcuts (STA-6).
-    if (!this.host || this.native?.menus || !(e.metaKey || e.ctrlKey)) return;
+    if (!this.host || this.native?.menus) return;
     if (this.ignoreKeysFrom && e.target === this.ignoreKeysFrom) return;
     const typing = Boolean(e.target.closest?.("textarea, input, select, dialog, [contenteditable]"));
+    // MNU-42: without Command or Control, only a named key is a shortcut,
+    // and while text is typed only an F key: Tab, Return, the arrows, and
+    // the rest stay the field's.
+    const named = shortcutKey(e);
+    if (!(e.metaKey || e.ctrlKey)) {
+      if (!isNamedKey(named) || (typing && !/^f\d+$/.test(named))) return;
+    }
     // Control and Alt together type a character on some keyboards (AltGr).
-    if (typing && e.altKey) return;
+    if (typing && e.altKey && !isNamedKey(named)) return;
     // MNU-41: with Option or Shift held, the key's own letter, not what
     // they make of it (Option-Z types an Omega on a Mac).
     const letter = /^(?:Key|Digit)(.)$/.exec(e.code ?? "")?.[1];
-    const key = (e.altKey || e.shiftKey) && letter ? letter : e.key;
+    const key = isNamedKey(named) ? named : (e.altKey || e.shiftKey) && letter ? letter : e.key;
     let found = null;
     try {
       found = findShortcut(this.host.view(), key, typing, e);

@@ -3671,3 +3671,23 @@ set the commandChar of menuItem "Redo" of menu "Edit" to "Y"
 put line 2 of the text of button "Edit" of group "Menubar""#;
     assert_eq!(run(script), vec!["Redo", "Find", "Redo", "Z", "Redo/^@Y"]);
 }
+
+// MNU-42: OXT's named keys as shortcuts: alone they need no modifier, and
+// the commandChar may be one.
+#[test]
+fn mnu_42_named_keys_as_shortcuts() {
+    let script = r#"create menu "Go"
+put "Help/F1,Back/^Left,Next" into menu "Go"
+put the commandChar of menuItem "Help" of menu "Go"
+set the commandChar of menuItem "Next" of menu "Go" to "pgdown"
+set the commandChar of menuItem "Help" of menu "Go" to "H"
+put the text of button "Go" of group "Menubar"
+try
+  set the commandChar of menuItem "Next" of menu "Go" to "Page"
+catch e
+  put e
+end try"#;
+    let out = run(script);
+    assert_eq!(&out[..2], ["F1", "Help/H\nBack/^Left\nNext/PgDown"]);
+    assert!(out[2].contains("a key's name"), "{out:?}");
+}
