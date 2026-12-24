@@ -98,3 +98,5 @@ Observed 2026-12-18.
 - **Edges of controls nobody changed (PRT-20, 2026-12-20).** OXT bevels every new field, and colored buttons, as their threeD is true. libreXTalk's keep the page's own look until their topColor, bottomColor, their patterns, or their borderWidth are set.
 - **The effective text size and font with nothing set (EFF-7, 2026-12-23).** OXT-Beyond on macOS gives 13 and `(System)`; libreXTalk gives 12 and empty, the page's own. Objects start with no textSize or textFont, as in OXT, so both inherit the same way.
 - **Translucent theme colors (THM-7, 2026-12-23).** Scripts read theme colors as `r,g,b`, as OXT-Beyond gives them; libreXTalk's shadow and border are translucent, and that alpha isn't in what a script reads, as OXT's effective colors are always three numbers.
+
+- **`show <n> cards` moves n times (SHC-1, observed in OXT-Beyond 9.7.1 on 2026-12-24).** Its Dictionary says the n cards shown start with the current card, but from card 2 of 4, `show 2 cards` goes to cards 3 and 4 and ends on 4. libreXTalk does as the engine does. Each card gets its closeCard and openCard, as `go` sends them.

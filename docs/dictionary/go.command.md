@@ -4,7 +4,7 @@ type: command
 layer: object model
 status: built
 synonyms:
-rules: WIN-2, GO-2, GO-4
+rules: WIN-2, GO-2, GO-4, GO-5
 compat: HyperCard, LiveCode
 platforms: all
 ---
@@ -27,6 +27,8 @@ go invisible | inv | visible [to] <card or stack>
 ## Description
 
 Sends `closeCard` to the card left, then `openCard` to the new one.
+
+The card you leave gets `closeCard` (and `closeBackground`) while it is still `this card`; then the card changes and the new one gets its open messages (GO-5, as OXT-Beyond 9.7.1 does, checked 2026-12-24). With messages locked, the card still changes.
 
 Each stack has its own window, so `go stack` leaves the stack you were in open. HyperCard's `in a new window` asks for that, and means the same here (GO-4).
 
