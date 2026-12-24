@@ -29,3 +29,31 @@ on xtPopCardGo
   put xtPopCard() into tCard
   go tCard
 end xtPopCardGo
+
+-- SHC-1: `show all cards`, `show marked cards`, `show 15 cards`
+-- (HyperCard 1.0; marked cards HyperCard 2.0), as OpenXTalk's Dictionary
+-- gives them: `show n cards` shows n cards starting with this one, and
+-- `show all cards` every card, starting and ending with this one. Each
+-- card is shown for a tick, so the screen can draw it. Provisional: the
+-- cards' open and close messages are held back while they flip by.
+on xtShowCards pHow
+  if pHow is "all" then
+    put the number of cards into tSteps
+  else if pHow is "marked" then
+    put the number of marked cards into tSteps
+  else if pHow is a number and pHow >= 0 then
+    put max(0, trunc(pHow) - 1) into tSteps
+  else
+    throw "show cards takes all, marked, or a number of cards, not" && pHow
+  end if
+  lock messages
+  repeat tSteps times
+    if pHow is "marked" then
+      go next marked card
+    else
+      go next card
+    end if
+    wait 1 tick
+  end repeat
+  unlock messages
+end xtShowCards
