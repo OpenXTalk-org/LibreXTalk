@@ -122,6 +122,9 @@ A `.xtstack.html` file should work as a self-contained, offline, interactive web
   **Computed effects (VFX-11, 2026-12-03):**
   `visual effect tEffect [words]`, `"wipe" && tWay`, `it`: worked out when the script runs; unknown then is `plain` and a warning.
   A bare word is a variable only if the script uses it earlier, so typos stay syntax errors.
+  **Effects in variables after `with` (VFX-13, 2026-12-24):** `unlock screen with theEffect` and `go next with it`, without `visual effect`, as OXT-Beyond 9.7.1 compiles them (checked with check_code, 2026-12-24).
+  In a stack with HyperCard's addressing, a variable among an effect's words is its value too, as HyperCard reads words (`unlock screen with wipe whichWay`); OXT doesn't compile that ("not a visual name", error 448), so other stacks don't either.
+  This made the last five `unlock screen` lines in HC Stuff compile (37 of 1,891 scripts fail now).
   Not yet: effects in native backends.
   **The screen is drawn while a script waits (VFX-6, 2026-12-02):** the page used to redraw only when a whole handler ended, so a handler that went to several cards with effects and waits between them (the Tour's "Show the visual effects") showed nothing for seconds and then only its last effect.
   Now the page draws before every sleep (`wait`, the steps of `move`), as HyperCard and LiveCode do, unless `lock screen` is on (the view gives `lockScreen`), so each effect starts at once.

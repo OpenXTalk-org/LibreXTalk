@@ -3620,3 +3620,38 @@ put the clickLine";
         ]
     );
 }
+
+#[test]
+fn vfx_13_unlock_screen_with_an_effect_in_a_variable() {
+    let after = |script: &str| {
+        let mut interp = Interpreter::new();
+        let mut host = Capture::default();
+        let source = format!("create card \"Two\"\ngo first card\n{script}");
+        interp.run_source(&source, &mut host).unwrap();
+        transition_of(&interp).unwrap_or_default()
+    };
+    // VFX-13: `with` and a variable, without `visual effect`, as OXT-Beyond
+    // 9.7.1 compiles it (2026-12-24).
+    assert_eq!(
+        after("put \"dissolve slowly\" into theEffect\nlock screen\nunlock screen with theEffect"),
+        "dissolve slow"
+    );
+    assert_eq!(
+        after("put \"barn door open\" into it\nlock screen\nunlock screen with it"),
+        "barn door open"
+    );
+    // A word never used as a variable is still an error, as a typo.
+    let mut interp = Interpreter::new();
+    let mut host = Capture::default();
+    assert!(interp
+        .run_source("lock screen\nunlock screen with dissolv", &mut host)
+        .is_err());
+    // In a HyperCard stack, a variable among the words is its value, as
+    // HyperCard reads them; OXT doesn't compile `wipe whichWay`.
+    let hc = "set the hcAddressing of this stack to true\nset the script of this stack to \"on t whichWay\" & return & \"lock screen\" & return & \"unlock screen with wipe whichWay\" & return & \"end t\"\nt \"left\"";
+    assert_eq!(after(hc), "wipe left");
+    let plain = hc.replace("to true", "to false");
+    assert!(Interpreter::new()
+        .run_source(&plain, &mut Capture::default())
+        .is_err());
+}

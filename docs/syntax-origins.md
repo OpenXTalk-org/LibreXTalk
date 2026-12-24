@@ -80,6 +80,7 @@ Add or update a row whenever a word is checked against a dialect, added, or foun
 | `the pattern`, `the powerKeys`, `the dragSpeed`, `the editBkgnd` (`editBackground`) | HC 1.0; LC, OXT (not `pattern`) | Paint pattern, paint shortcuts, drag speed, background editing | kept, no effect yet (powerKeys as in OXT) | SET-6 |
 | `the userModify` | HC 2.0; LC, OXT (no effect, always true) | Temporary changes to a locked stack | built, as OXT: always true | SET-6 |
 | `answer program` | HC 2.0 | HyperCard: choose a program on the network to send Apple events to | built as a picker of programs on this computer: an `.app` on macOS, a program file elsewhere; its path in `it` | DLG-10 |
+| `unlock screen with <variable>`, `with wipe <variable>` | HC (any word that holds a value); OXT compiles the first | An effect worked out when the script runs, without `visual effect` | built; the second only with HCAddressing | VFX-13 |
 | `the lockErrors`, `the colorSet` | HC IIGS (Apple's HyperTalk Help for HyperCard IIGS) | Error dialogs; IIGS color sets | to check (colorSet with IIGS colors) | |
 | `push card`, `pop card` (`into`, `before`, `after` a container) | HC 1.0; LC, OXT | Keep cards on a list and go back to them in reverse order; with nothing pushed, OXT goes to the Home card, libreXTalk (no Home) gives OXT's error | built | PSH-1 to PSH-3 |
 | `recent card` | HC 1.0; LC, OXT | The card shown before this one (`go recent card`, `push recent cd`) | partial: the last card only; no `go back`, `go forth`, or Recent window yet | PSH-4 |

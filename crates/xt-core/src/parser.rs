@@ -1349,10 +1349,23 @@ impl Parser {
             // `unlock screen with push right`: `visual effect` left out
             // (TOL-9).
             self.pos += 1;
+        } else if self.is_word("with") && self.word_at(1).is_some_and(|w| self.holds_value(w)) {
+            // VFX-13: `unlock screen with theEffect`, the effect in a
+            // variable, as OXT-Beyond 9.7.1 compiles it (2026-12-24).
+            self.pos += 1;
         } else {
             return Ok(None);
         }
         self.read_effect().map(Some)
+    }
+
+    /// VFX-11, VFX-13: whether a bare word in an effect is a value: `it`,
+    /// or a variable the script uses before this point.
+    fn holds_value(&self, word: &str) -> bool {
+        word.eq_ignore_ascii_case("it")
+            || self.tokens[..self.pos]
+                .iter()
+                .any(|t| matches!(&t.kind, TokenKind::Word(u) if u.eq_ignore_ascii_case(word)))
     }
 
     /// An effect, to the end of the line (VFX-1). One worked out when the
@@ -1397,6 +1410,46 @@ impl Parser {
                 return Ok(Effect::Computed(Box::new(name), words));
             }
             self.pos = end;
+        }
+        // VFX-13: in a HyperCard stack, a variable among the words is its
+        // value, as HyperCard reads them: `wipe whichWay`. OXT doesn't
+        // compile that ("not a visual name").
+        if self.hc_words {
+            let end = self.pos;
+            let mut parts = Vec::new();
+            let mut any = false;
+            for i in start..end {
+                let (text, var) = match &self.tokens[i].kind {
+                    TokenKind::Word(w) => {
+                        self.pos = i;
+                        let var = !w.eq_ignore_ascii_case("visual") && self.holds_value(w);
+                        (w.clone(), var)
+                    }
+                    TokenKind::Number(n) => (n.clone(), false),
+                    TokenKind::Str(s) => (s.clone(), false),
+                    _ => {
+                        any = false;
+                        break;
+                    }
+                };
+                any |= var;
+                parts.push(if var {
+                    Expr::Var(text)
+                } else {
+                    Expr::Literal(text)
+                });
+            }
+            self.pos = end;
+            if any {
+                let joined = parts.into_iter().reduce(|left, right| Expr::Binary {
+                    op: BinOp::ConcatSpace,
+                    left: Box::new(left),
+                    right: Box::new(right),
+                });
+                if let Some(name) = joined {
+                    return Ok(Effect::Computed(Box::new(name), String::new()));
+                }
+            }
         }
         // In lenient reading, an unknown effect in quotes plays as plain
         // instead of stopping the script from loading (TOL-9).
