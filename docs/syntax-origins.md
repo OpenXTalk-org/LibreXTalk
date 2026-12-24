@@ -74,6 +74,7 @@ Add or update a row whenever a word is checked against a dialect, added, or foun
 | `the currentCard` | LC, OXT | The short name of the card a stack shows | built | OBJ-41 |
 | `the cardNames`, `the cardIDs` | MC, LC, OXT; not in HC 2.2 to 2.4 | A stack's cards (or a background's), one a line | built | OBJ-46 |
 | `mark` (of a card) | HC 2.x, OXT | `marked` | built, as a synonym | PRP-8 |
+| `show all cards`, `show <n> cards`, `show marked cards` | HC 1.0 (marked cards HC 2.0); LC, OXT | Flip through cards | built; whether their open and close messages are sent is to check | SHC-1 |
 | `the pattern`, `the powerKeys`, `the dragSpeed`, `the editBkgnd` (`editBackground`) | HC 1.0; LC, OXT (not `pattern`) | Paint pattern, paint shortcuts, drag speed, background editing | kept, no effect yet (powerKeys as in OXT) | SET-6 |
 | `the userModify` | HC 2.0; LC, OXT (no effect, always true) | Temporary changes to a locked stack | built, as OXT: always true | SET-6 |
 | `the lockErrors`, `the colorSet` | HC IIGS (Apple's HyperTalk Help for HyperCard IIGS) | Error dialogs; IIGS color sets | to check (colorSet with IIGS colors) | |

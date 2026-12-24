@@ -3550,6 +3550,45 @@ impl Parser {
             }
             "show" | "hide" => {
                 self.pos += 1;
+                // SHC-1: `show all cards`, `show marked cards`, `show 15
+                // cards`, `show (n) cards`: the standard library flips
+                // through them. Tried first and given up unless `cards`
+                // ends the statement, so `show button 1` reads as before.
+                if word == "show" {
+                    let cards_at = |p: &Self, at: usize| {
+                        (p.is_word_at(at, "cards") || p.is_word_at(at, "cds"))
+                            && (p.is_line_end_at(at + 1) || p.is_word_at(at + 1, "else"))
+                    };
+                    // `marked cards` is one word by now (MRK-1).
+                    let marked = format!("{MARKED}s");
+                    let how = if self.is_word("all") && cards_at(self, 1) {
+                        Some(("all", 2))
+                    } else if self.is_word(&marked)
+                        && (self.is_line_end_at(1) || self.is_word_at(1, "else"))
+                    {
+                        Some(("marked", 1))
+                    } else {
+                        None
+                    };
+                    if let Some((how, len)) = how {
+                        self.pos += len;
+                        return Ok(StmtKind::Call {
+                            name: "xtShowCards".to_string(),
+                            args: vec![Expr::Literal(how.to_string())],
+                        });
+                    }
+                    let save = self.pos;
+                    if let Ok(count) = self.parse_primary() {
+                        if cards_at(self, 0) {
+                            self.pos += 1;
+                            return Ok(StmtKind::Call {
+                                name: "xtShowCards".to_string(),
+                                args: vec![count],
+                            });
+                        }
+                    }
+                    self.pos = save;
+                }
                 // `show msg [at x,y]`, `hide the message box` (MSG-3): the
                 // library's message box stack.
                 if let Some(len) = self.message_box_at(0, true) {

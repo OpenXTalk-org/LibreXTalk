@@ -4541,3 +4541,33 @@ fn lck_3_the_lockscreen_can_be_set_as_lock_screen_does() {
     let script = "set the lockScreen to true\nput the lockScreen\nset lockScreen to false\nput the lockScreen";
     assert_eq!(run(script), vec!["true", "false"]);
 }
+
+#[test]
+fn shc_1_show_cards_flips_through_them() {
+    let script = r#"
+create card
+create card
+create card
+go to card 2
+show all cards
+put the number of this card
+show 3 cards
+put the number of this card
+show (1 + 1) cards
+put the number of this card
+show 0 cards
+put the number of this card
+set the marked of card 1 to true
+set the marked of card 3 to true
+show marked cards
+put the number of this card
+"#;
+    // The marked cards are 1 and 3: from card 1, both are shown, ending
+    // where it began, as `show all cards` does.
+    assert_eq!(run(script), vec!["2", "4", "1", "1", "1"]);
+    // Still the object form: `show button 1`.
+    assert_eq!(
+        run("create button\nhide button 1\nshow button 1\nput the visible of button 1"),
+        ["true"]
+    );
+}
