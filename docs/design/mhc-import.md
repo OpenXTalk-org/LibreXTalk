@@ -28,7 +28,10 @@ Rules MHC-1 to MHC-13, SFM-8, and OBJ-43.
   0xDB is the euro sign, as Python's codec and HC give it (it was `¤` before Mac OS 8.5).
 - **MHC-4** The STAK block gives the card size (height first; zero means 512 by 342) and the stack script (at 0x600).
   Its checksum (the 32-bit numbers up to 0x600 add up to zero) is checked; a wrong one is noted, not refused.
-  A stack with private access (encrypted) is refused, and so is HyperCard 1.x (format below 9), whose block headers lack four bytes of padding: documented, but not tried on a real 1.x stack yet.
+  A stack with private access (encrypted) is refused.
+- **MHC-21** (2026-12-24) HyperCard 1.x stacks (format 1 to 8) open, from HyperCardPreview's `StackFormat.md` ("Stacks of HyperCard 1.xx", MIT): their block headers lack the unused four bytes at 0xC, so card, background, and bitmap blocks get them back as the file is read and the 2.x reader sees its own layout; the stack block keeps its places; in the card list the numbers sit four bytes earlier but the page references stay at 0x30, and in a page the checksum sits at 0x10 and the card references stay at 0x18; a part's text is its id and plain text up to a zero, unaligned (1.x has no styled text, fonts, or style table).
+  Some 1.x stacks leave the card list's checksums and second count at zero (values 1.x didn't write are zero); then only those checks are skipped.
+  Measured on "HC Stuff": all 7 1.x stacks open (1,2,4,10,20,26,63 cards, 70 pictures, no damage notes), and with them all 78 stacks in the folder (298 pictures).
 - **MHC-5** The card order comes from the LIST and PAGE blocks, whose checksums (a 3-bit rotation right between terms) and repeated counts are checked.
   If they don't check out, the cards keep the file's order, with a note.
   A card's marked flag is bit 4 of its list entry.
@@ -100,5 +103,5 @@ They stay outside the repository; `XT_MHC_STACKS=folder cargo test -p xt-mhc-sta
    Neither describes the `PLTE` bytes (where each button's rectangle and message are), and none of the 55 "HC Stuff" stacks holds a `PLTE`, so the substack isn't built yet: each `PLTE` is named in the notes with its picture (kept by MHC-19 in the Pictures substack).
    **Question for the maintainer:** a stack with a palette (any but Apple's Navigator, which is in HyperCard itself) to read the layout from, or a published description of it.
    `PLTE` resources (HyperCard 2's custom palettes, as remembered: a `PICT` picture and rectangles that each send a message; check against documentation) become substacks of the imported stack in palette mode: the picture as an image, a transparent button over each rectangle sending its message, and the palette's name, so `palette "Navigator"` opens it (maintainer, 2026-12-05).
-5. The HyperTalk forms listed above (begun 2026-12-05: CTL-19 to CTL-21, CPY-4; the scripts that don't compile across the real stacks went from 138 to 118; then MNU-17 to MNU-20 and VER-1 to VER-3, to 99), and HyperCard 1.x (nine 1.x stacks in the maintainer's collection to test with).
+5. The HyperTalk forms listed above (begun 2026-12-05: CTL-19 to CTL-21, CPY-4; the scripts that don't compile across the real stacks went from 138 to 118; then MNU-17 to MNU-20 and VER-1 to VER-3, to 99), and HyperCard 1.x (done 2026-12-24, MHC-21).
 Later or never: XCMD/XFCN, color resources, `snd` sounds, patterns, print settings.
