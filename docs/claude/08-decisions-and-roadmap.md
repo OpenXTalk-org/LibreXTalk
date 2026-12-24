@@ -137,8 +137,8 @@ Then decide whether the Wii U needs its own native build.
 - Native windows, steps 3 to 5 (`docs/design/native-windows.md`): palettes and modal dialogs; closing a window waits for the engine (today a `closeStackRequest` that doesn't pass gets a new window); the development environment's stacks; Windows and Linux.
 - Import an OXT button's `borderWidth`: find how OXT files store it (BTN-7 draws it; the importer doesn't read it yet).
 - A player's edges, pushed in (PRT-24), once there is a `templatePlayer` the IDE can make flat (PRT-23); `shadowPattern` on scrollbars and inactive tabs.
+- Read and write property list files (`.plist`, maintainer 2026-12-24): Apple's XML form and NeXTSTEP/OpenStep's text form (`{ key = value; list = (a, b); }`), perhaps the binary form, to and from arrays (dictionaries, sequences, binary data, dates), as JSON is (5.20); from Apple's and GNUstep's published format documentation only. Also wanted for macOS and GNUstep native work (maintainer: Cocoa and GNUstep keep settings and app descriptions in them; the native IDE app's Info.plist is written by `tools/standalone.mjs` today). Not SenseTalk's `property list`, which is only a name for a dictionary (ARR-19).
 - Let a stack or a theme change the player controller's colors (PLY-13's CSS variables), as properties of the player or of a theme.
-- SenseTalk's `property list`, as a synonym or a form of dictionary, where it doesn't clash (ARR-15, ARR-16).
 - Run the array and dictionary probes again once the maintainer installs the newer OXT-Beyond (they were run on 9.7.1).
 - Check whether keypad Enter presses the default button in OXT-Beyond: on 9.7.1 it crashed the IDE once, with the Claude bridge on (`docs/oxt-dictionary-notes.md`); try with the bridge off first.
 

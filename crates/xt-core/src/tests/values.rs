@@ -1764,3 +1764,15 @@ put "Z" into char 1 of char 2 to 3 of element -1 of tList
 put tList[2] && tList[4] && the number of elements in tList"#;
     assert_eq!(run(script), ["gXmma", "beta!", "lpha", "a,c", "< gZmma 4"]);
 }
+
+// ARR-19: SenseTalk's `property list` and `propertyList` name a
+// dictionary in `is a`, `is strictly a`, and `as a`; a bare `property` is
+// left for a part's property declarations (5.10).
+#[test]
+fn arr_19_property_list_is_a_dictionary() {
+    let script = r#"put "a" into tD["x"]
+put (tD is a property list) && (tD is a propertyList) && (tD is not a property list)
+put (tD as a property list) is strictly a property list
+put ([1,2] as a propertyList) is strictly a dictionary"#;
+    assert_eq!(run(script), ["true true false", "true", "true"]);
+}

@@ -5392,7 +5392,9 @@ impl Parser {
             "binary" if self.is_word_at(3, "string") => return Some((ValueKind::BinaryString, 4)),
             // `list`, as SenseTalk and xTalk Builder name one (ARR-17).
             "sequence" | "list" => ValueKind::Sequence,
-            "dictionary" => ValueKind::Dictionary,
+            "dictionary" | "propertylist" => ValueKind::Dictionary,
+            // SenseTalk's `property list` (ARR-19): two words.
+            "property" if self.is_word_at(3, "list") => return Some((ValueKind::Dictionary, 4)),
             "number" => ValueKind::Number,
             "integer" => ValueKind::Integer,
             "boolean" => ValueKind::Boolean,
@@ -5426,7 +5428,10 @@ impl Parser {
             "array" => ValueKind::Array,
             // `list`, as SenseTalk and xTalk Builder name one (ARR-17).
             "sequence" | "list" => ValueKind::Sequence,
-            "dictionary" => ValueKind::Dictionary,
+            "dictionary" | "propertylist" => ValueKind::Dictionary,
+            "property" if self.is_word_at(at + 3, "list") => {
+                return Some((ValueKind::Dictionary, negate, at + 4));
+            }
             "binary" if self.is_word_at(at + 3, "string") => {
                 return Some((ValueKind::BinaryString, negate, at + 4));
             }
@@ -6197,7 +6202,11 @@ impl Parser {
             }
             // LiveCode 11's kinds of array (ARR-16).
             "sequence" | "list" => TypeCheck::Sequence,
-            "dictionary" => TypeCheck::Dictionary,
+            // SenseTalk's `property list` and `propertyList` (ARR-19).
+            "dictionary" | "propertylist" => TypeCheck::Dictionary,
+            "property" if self.is_word_at(at + 2, "list") => {
+                return Some((TypeCheck::Dictionary, negate, at + 3));
+            }
             "numeric" if self.is_word_at(at + 2, "sequence") => {
                 return Some((TypeCheck::NumericSequence, negate, at + 3));
             }
