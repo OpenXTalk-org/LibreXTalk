@@ -4606,3 +4606,27 @@ put the number of this card
     // with messages locked the card still changes.
     assert_eq!(run(script), vec!["1", "2", "1"]);
 }
+
+#[test]
+fn hcw_1_chunk_words_name_variables_in_hypercard_stacks() {
+    // HyperCard read words by where they stand, so its scripts name
+    // variables `line` (`go cd LINE`, as StackHack's do). OXT-Beyond 9.7.1
+    // doesn't compile even `put 2 into LINE` (2026-12-24), so this is only
+    // for a stack with HyperCard's addressing.
+    let script = r#"
+create field
+put "hi" into field 1
+create card
+set the name of card 2 to "two"
+set the hcAddressing of this stack to true
+set the script of this stack to "on t" & return & "put 2 into LINE" & return & "go cd LINE" & return & "put the short name of this card" & return & "put line 2 of (1 & return & 2)" & return & "put 1 into LINE" & return & "put card field LINE of card 1" & return & "end t"
+t
+set the hcAddressing of this stack to false
+try
+  set the script of this stack to "on u" & return & "go cd LINE" & return & "end u"
+catch e
+  put "plain stack: an error"
+end try
+"#;
+    assert_eq!(run(script), vec!["two", "2", "hi", "plain stack: an error"]);
+}

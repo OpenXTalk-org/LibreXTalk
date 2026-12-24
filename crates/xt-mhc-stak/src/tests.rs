@@ -960,7 +960,9 @@ fn real_stacks_open_when_given() {
         fn scripts(node: &PartNode, failed: &mut Vec<String>, total: &mut usize) {
             if !node.script.trim().is_empty() {
                 *total += 1;
-                if let Err(e) = xt_core::parse_script(&node.script) {
+                // As the engine compiles them: an imported HyperCard stack
+                // has HyperCard's addressing (HCW-1).
+                if let Err(e) = xt_core::parse_script_hc(&node.script, &[], true) {
                     if std::env::var("XT_SHOW_LINES").is_ok() {
                         let line = e
                             .line

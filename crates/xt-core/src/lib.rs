@@ -97,5 +97,5 @@ pub mod names {
         crate::objects::property_names()
     }
 }
-pub use parser::parse_script;
+pub use parser::{parse_script, parse_script_hc};
 pub use value::{Array, Bytes, Value};
