@@ -385,6 +385,25 @@ dialog .actions.stacked.default-last { flex-direction: column-reverse; }
 .xt-slider:focus-visible { outline: none; }
 .xt-slider:not(.xt-no-focus-ring):focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 3px color-mix(in srgb, var(--xt-accent, #0a6cff) 45%, transparent), 0 1px 3px rgb(0 0 0 / .3); }
 .xt-slider:not(.xt-no-focus-ring):focus-visible::-moz-range-thumb { box-shadow: 0 0 0 3px color-mix(in srgb, var(--xt-accent, #0a6cff) 45%, transparent), 0 1px 3px rgb(0 0 0 / .3); }
+/* SCB-1: a standard scrollbar is a groove as thick as it is (up to 15
+   pixels) with a long rounded thumb and no fill; a progress bar is a
+   thicker filled bar with no thumb. */
+.xt-slider.xt-sb-scrollbar { --xt-bar: min(var(--xt-across), 15px); }
+.xt-slider.xt-sb-scrollbar::-webkit-slider-runnable-track { height: var(--xt-bar); border-radius: calc(var(--xt-bar) / 2); background: var(--xt-groove); }
+.xt-slider.xt-sb-scrollbar.xt-vertical::-webkit-slider-runnable-track { width: var(--xt-bar); height: 100%; }
+.xt-slider.xt-sb-scrollbar::-webkit-slider-thumb { margin-top: 2px; width: var(--xt-thumb); height: calc(var(--xt-bar) - 4px); border-radius: calc(var(--xt-bar) / 2); background: color-mix(in srgb, CanvasText 45%, Canvas); border: 0; box-shadow: none; }
+.xt-slider.xt-sb-scrollbar.xt-vertical::-webkit-slider-thumb { margin-top: 0; margin-left: 2px; width: calc(var(--xt-bar) - 4px); height: var(--xt-thumb); }
+.xt-slider.xt-sb-scrollbar::-moz-range-track { height: var(--xt-bar); border-radius: calc(var(--xt-bar) / 2); background: var(--xt-groove); }
+.xt-slider.xt-sb-scrollbar.xt-vertical::-moz-range-track { width: var(--xt-bar); height: 100%; }
+.xt-slider.xt-sb-scrollbar::-moz-range-thumb { width: var(--xt-thumb); height: calc(var(--xt-bar) - 4px); border-radius: calc(var(--xt-bar) / 2); background: color-mix(in srgb, CanvasText 45%, Canvas); border: 0; box-shadow: none; }
+.xt-slider.xt-sb-scrollbar.xt-vertical::-moz-range-thumb { width: calc(var(--xt-bar) - 4px); height: var(--xt-thumb); }
+.xt-slider.xt-sb-progress { --xt-bar: min(var(--xt-across), 8px); cursor: default; }
+.xt-slider.xt-sb-progress::-webkit-slider-runnable-track { height: var(--xt-bar); border-radius: calc(var(--xt-bar) / 2); }
+.xt-slider.xt-sb-progress.xt-vertical::-webkit-slider-runnable-track { width: var(--xt-bar); height: 100%; }
+.xt-slider.xt-sb-progress::-webkit-slider-thumb { width: 0; height: 0; border: 0; box-shadow: none; background: transparent; margin: 0; }
+.xt-slider.xt-sb-progress::-moz-range-track { height: var(--xt-bar); border-radius: calc(var(--xt-bar) / 2); }
+.xt-slider.xt-sb-progress.xt-vertical::-moz-range-track { width: var(--xt-bar); height: 100%; }
+.xt-slider.xt-sb-progress::-moz-range-thumb { width: 0; height: 0; border: 0; box-shadow: none; background: transparent; }
 
 /* What can complete the word being typed (IDE-9). */
 .xt-choices { position: fixed; z-index: 1001; box-sizing: border-box; min-width: 220px; max-width: min(460px, 100vw); max-height: 198px; overflow-y: auto; padding: 4px;

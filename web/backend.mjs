@@ -354,7 +354,10 @@ function describePart(part, originLeft, originTop) {
       d.min = Number(props.startvalue ?? 0);
       d.max = Number(props.endvalue ?? 100);
       d.value = Number(props.thumbposition ?? 0);
-      d.vertical = String(props.orientation ?? "").toLowerCase() === "vertical";
+      // SCB-2: its shape says which way it goes, as in OXT.
+      d.vertical = d.box.height >= d.box.width;
+      // SCB-1: a standard scrollbar, a "scale" slider, or a "progress" bar.
+      d.scrollStyle = ["scale", "progress"].includes(String(props.style ?? "").toLowerCase()) ? String(props.style).toLowerCase() : "scrollbar";
       break;
     case "image": {
       // The picture kept in the stack (a data: address from the engine,
@@ -6386,9 +6389,15 @@ const THUMB = 18;
  * input, so keys and screen readers work as they do everywhere.
  */
 function buildSlider(el, d, events) {
-  const thumb = Math.min(THUMB, d.vertical ? d.box.width : d.box.height);
+  // SCB-1: the thumb is round on a scale, long on a scrollbar (a fifth of
+  // its length, at least 24 pixels), and a progress bar has none.
+  const across = d.vertical ? d.box.width : d.box.height;
+  const along = d.vertical ? d.box.height : d.box.width;
+  const thumb =
+    d.scrollStyle === "progress" ? 0 : d.scrollStyle === "scrollbar" ? Math.min(along, Math.max(24, Math.round(along / 5))) : Math.min(THUMB, across);
   el.type = "range";
-  el.classList.add("xt-slider");
+  el.classList.add("xt-slider", `xt-sb-${d.scrollStyle}`);
+  el.style.setProperty("--xt-across", `${across}px`);
   el.min = String(d.min);
   el.max = String(d.max);
   el.value = String(d.value);
@@ -6400,6 +6409,16 @@ function buildSlider(el, d, events) {
   el.style.setProperty("--xt-thumb", `${thumb}px`);
   if (d.accent) el.style.setProperty("--xt-accent", d.accent);
   fillSlider(el);
+  // A progress bar shows a value; only a script moves it (SCB-1).
+  if (d.scrollStyle === "progress") {
+    el.tabIndex = -1;
+    el.addEventListener("pointerdown", (e) => e.preventDefault());
+    el.addEventListener("keydown", (e) => e.preventDefault());
+    el.addEventListener("pointerup", (e) => {
+      if (e.button === 0) events.send(d.ref, "mouseUp");
+    });
+    return;
+  }
   el.addEventListener("input", () => sliderMoved(el, d.ref, events));
   // The browser's own drag ends when a script that shows the value redraws
   // the card, and its thumb with it. So the page follows the pointer, and

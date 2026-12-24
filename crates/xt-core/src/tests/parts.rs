@@ -1184,3 +1184,25 @@ fn play_piano_is_still_the_voice() {
     // PNO-1: `piano` names the kind, but after play it is the voice.
     assert_eq!(run("play piano c4\nput the result & \"|\""), vec!["|"]);
 }
+
+// SCB-1: a scrollbar's style is a standard scrollbar, a scale, or a
+// progress bar (OXT's dictionary, "style").
+#[test]
+fn scb_1_a_scrollbar_has_three_styles() {
+    let out = run("create scrollbar\nput the style of scrollbar 1\nset the style of scrollbar 1 to \"progress\"\nput the style of scrollbar 1");
+    assert_eq!(out, ["scrollbar", "progress"]);
+}
+
+// SCB-2: its orientation is its shape, and can't be set (OXT's
+// dictionary, "orientation").
+#[test]
+fn scb_2_a_scrollbars_orientation_is_its_shape() {
+    let out = run("create scrollbar\nput the orientation of scrollbar 1\nset the rect of scrollbar 1 to 0,0,200,20\nput the orientation of scrollbar 1\nset the rect of scrollbar 1 to 0,0,20,20\nput the orientation of scrollbar 1");
+    assert_eq!(out, ["vertical", "horizontal", "vertical"]);
+    let err = run_err("create scrollbar\nset the orientation of scrollbar 1 to \"horizontal\"");
+    assert!(
+        err.message.contains("change its width and height"),
+        "{}",
+        err.message
+    );
+}
