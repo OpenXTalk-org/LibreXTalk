@@ -27,6 +27,8 @@ const HEADER: usize = 0x10;
 /// What the stack's header and blocks hold.
 #[derive(Debug, Default)]
 pub struct Stak {
+    /// A HyperCard IIGS stack (MHC-26).
+    pub iigs: bool,
     /// 9 or 10 for HyperCard 2.x; below 9 is HyperCard 1.x.
     pub format: u32,
     pub width: i32,
@@ -137,6 +139,10 @@ pub struct Content {
     /// the style table. A run whose start falls inside a character is left
     /// out (MHC-8).
     pub runs: Vec<(usize, u32)>,
+    /// HyperCard IIGS (MHC-26): a record of the one byte 0x81 or 0x80 is a
+    /// button's hilite on this card, on or off (as Hutchboy's HyperCardGS
+    /// Stack Scope reads it), not text.
+    pub hilite: Option<bool>,
 }
 
 /// The twelve part styles, in the format's order.
@@ -161,6 +167,9 @@ const STYLES: [&str; 12] = [
 struct View<'a> {
     bytes: &'a [u8],
     over: bool,
+    /// HyperCard IIGS (MHC-26): the same blocks with every number
+    /// little-endian, as the IIGS's 65816 keeps them.
+    le: bool,
 }
 
 impl View<'_> {
@@ -174,13 +183,23 @@ impl View<'_> {
         }
     }
     fn u16(&mut self, at: usize) -> u16 {
-        u16::from(self.u8(at)) << 8 | u16::from(self.u8(at + 1))
+        let (a, b) = (u16::from(self.u8(at)), u16::from(self.u8(at + 1)));
+        if self.le {
+            b << 8 | a
+        } else {
+            a << 8 | b
+        }
     }
     fn i16(&mut self, at: usize) -> i32 {
         i32::from(self.u16(at) as i16)
     }
     fn u32(&mut self, at: usize) -> u32 {
-        u32::from(self.u16(at)) << 16 | u32::from(self.u16(at + 2))
+        let (a, b) = (u32::from(self.u16(at)), u32::from(self.u16(at + 2)));
+        if self.le {
+            b << 16 | a
+        } else {
+            a << 16 | b
+        }
     }
     fn i32(&mut self, at: usize) -> i32 {
         self.u32(at) as i32
@@ -239,6 +258,15 @@ pub fn is_stak(bytes: &[u8]) -> bool {
     bytes.len() >= HEADER && bytes.get(4..8) == Some(b"STAK")
 }
 
+/// MHC-26: a HyperCard IIGS stack: a STAK block whose format, read
+/// little-endian at 0x10, is 5 (observed on Apple's HyperTalk Help stack
+/// for HyperCard IIGS; Hutchboy's HyperCardGS Stack Scope reads "IIGS
+/// format 5"). A Mac stack's format there reads big-endian as 1 to 10, so
+/// little-endian it is 0x01000000 and up, never 5.
+pub fn is_iigs(bytes: &[u8]) -> bool {
+    is_stak(bytes) && bytes.get(0x10..0x14) == Some(&[5, 0, 0, 0][..])
+}
+
 /// Read a whole stack (MHC-2). A HyperCard 1.x stack is first given the
 /// 2.x layout (MHC-21).
 pub fn read(bytes: &[u8]) -> Result<Stak, XtError> {
@@ -288,7 +316,11 @@ fn upgrade_v1(bytes: &[u8]) -> Result<Vec<u8>, XtError> {
 }
 
 fn read_blocks(bytes: &[u8]) -> Result<Stak, XtError> {
-    let mut v = View { bytes, over: false };
+    let mut v = View {
+        bytes,
+        over: false,
+        le: is_iigs(bytes),
+    };
     let mut stak = Stak::default();
     let blocks = census(&mut v, &mut stak.notes)?;
     let Some(first) = blocks.first().filter(|b| &b.kind == b"STAK") else {
@@ -319,7 +351,11 @@ fn read_blocks(bytes: &[u8]) -> Result<Stak, XtError> {
         }
         // Its notes go aside first: `stak` is lent to it for the fonts.
         let mut notes = Vec::new();
-        let layer = read_layer(&mut v, block, card, &stak, &mut notes)?;
+        let layer = if v.le {
+            read_layer_iigs(&mut v, block, card, &mut notes)?
+        } else {
+            read_layer(&mut v, block, card, &stak, &mut notes)?
+        };
         stak.notes.append(&mut notes);
         if card {
             stak.cards.push(layer);
@@ -357,6 +393,9 @@ fn read_blocks(bytes: &[u8]) -> Result<Stak, XtError> {
     if v.over {
         return Err(broken("a read went past the end of the file", bytes.len()));
     }
+    // Each layer's notes once, however many layers gave them.
+    let mut seen = std::collections::HashSet::new();
+    stak.notes.retain(|n| seen.insert(n.clone()));
     Ok(stak)
 }
 
@@ -410,10 +449,13 @@ fn census(v: &mut View, notes: &mut Vec<String>) -> Result<Vec<Block>, XtError> 
 /// The STAK block: the stack's size, its checksum, and its script (MHC-4).
 fn read_header(v: &mut View, stak_block: &Block, stak: &mut Stak) -> Result<(), XtError> {
     stak.format = v.u32(0x10);
-    // QuickDraw: height first. Zero means the classic 512 by 342.
+    stak.iigs = v.le;
+    // QuickDraw: height first. Zero means the classic 512 by 342, or on the
+    // IIGS its screen, 640 by 200 (MHC-26).
     let (height, width) = (v.u16(0x1B8), v.u16(0x1BA));
-    stak.height = if height == 0 { 342 } else { i32::from(height) };
-    stak.width = if width == 0 { 512 } else { i32::from(width) };
+    let (h0, w0) = if v.le { (200, 640) } else { (342, 512) };
+    stak.height = if height == 0 { h0 } else { i32::from(height) };
+    stak.width = if width == 0 { w0 } else { i32::from(width) };
     // The checksum: the 384 big-endian 32-bit numbers from 0 to 0x600 add
     // up to zero. The one check that comes wholly from outside this reader.
     if stak_block.size >= 0x600 {
@@ -428,7 +470,9 @@ fn read_header(v: &mut View, stak_block: &Block, stak: &mut Stak) -> Result<(), 
     }
     // The stack's script is at a fixed place, after the patterns and the
     // free block table.
-    if stak_block.size > 0x600 {
+    if stak_block.size > 0x600 && v.le {
+        stak.script = iigs_script(v, 0x600, stak_block.end());
+    } else if stak_block.size > 0x600 {
         stak.script = v.text_to_zero(0x600, stak_block.end());
     }
     // A stack with private access has its blocks encrypted.
@@ -529,6 +573,9 @@ fn card_order(
     v1: bool,
 ) -> Option<Vec<(i32, u8)>> {
     let list = blocks.iter().find(|b| &b.kind == b"LIST")?.at;
+    if v.le {
+        return card_order_iigs(v, blocks, card_count, list);
+    }
     // MHC-21: in a 1.x stack the numbers sit four bytes earlier; the page
     // references don't move.
     let head = list - if v1 { 4 } else { 0 };
@@ -583,6 +630,48 @@ fn card_order(
         }
     }
     (order.len() == total).then_some(order)
+}
+
+/// MHC-26: a HyperCard IIGS card list, as Hutchboy's HyperCardGS Stack
+/// Scope reads it: the pages' count at 0xC, the cards' at 0x14, a card
+/// reference's size at 0x18, and from 0x28 each page's id and its number
+/// of cards; in a page, the card references from 0x18. Its checksums
+/// aren't known, so the card counts must agree instead: the list's, the
+/// pages' together, and the stack's. A reference's flags are the Mac's
+/// in mirror order (observed on all 314 cards of Apple's HyperTalk Help
+/// stack: 0x01 for a card with a name, the Mac's 0x80, and 0x02 for the
+/// first card of a background, the Mac's 0x40), so they are turned round
+/// and read as the Mac's; marked is then 0x08, which that stack, with no
+/// marked card, doesn't show.
+fn card_order_iigs(
+    v: &mut View,
+    blocks: &[Block],
+    card_count: usize,
+    list: usize,
+) -> Option<Vec<(i32, u8)>> {
+    let pages = v.u32(list + 0x0C) as usize;
+    let total = v.u32(list + 0x14) as usize;
+    let ref_size = usize::from(v.u16(list + 0x18));
+    if v.over || total != card_count || ref_size < 5 || pages > blocks.len() {
+        return None;
+    }
+    let mut order = Vec::with_capacity(total);
+    for p in 0..pages {
+        let at = list + 0x28 + 6 * p;
+        let page_id = v.i32(at);
+        let count = usize::from(v.u16(at + 4));
+        let page = blocks
+            .iter()
+            .find(|b| &b.kind == b"PAGE" && b.id == page_id)?;
+        if 0x18 + count * ref_size > page.size {
+            return None;
+        }
+        for k in 0..count {
+            let at = page.at + 0x18 + k * ref_size;
+            order.push((v.i32(at), v.u8(at + 4).reverse_bits()));
+        }
+    }
+    (!v.over && order.len() == total).then_some(order)
 }
 
 /// Put the cards in the list's order, and mark the marked ones. A card the
@@ -680,6 +769,185 @@ fn read_layer(
         return Err(broken("a read went past the end of its block", at));
     }
     Ok(layer)
+}
+
+/// MHC-26: a HyperCard IIGS script: the number 4, then the text up to a
+/// zero; a lone zero, or nothing, is an empty script (as Hutchboy's
+/// HyperCardGS Stack Scope reads them, MIT).
+fn iigs_script(v: &mut View, at: usize, end: usize) -> String {
+    if at + 4 <= end && v.u32(at) == 4 {
+        v.text_to_zero(at + 4, end)
+    } else {
+        String::new()
+    }
+}
+
+/// The IIGS button styles, by number, and the field styles (MHC-26).
+const IIGS_BUTTON_STYLES: [&str; 7] = [
+    "transparent",
+    "opaque",
+    "rectangle",
+    "roundRect",
+    "shadow",
+    "checkBox",
+    "radioButton",
+];
+fn iigs_field_style(n: u8) -> Option<&'static str> {
+    Some(match n {
+        0 => "transparent",
+        1 => "opaque",
+        2 => "rectangle",
+        4 => "shadow",
+        7 => "scrolling",
+        _ => return None,
+    })
+}
+
+/// MHC-26: a HyperCard IIGS card or background. The layout is from
+/// Hutchboy's HyperCardGS Stack Scope (MIT, ported with its notice, see
+/// CLEANROOM.md), checked on Apple's HyperTalk Help stack: a 12-byte block
+/// header (as in HyperCard 1.x), the picture's id at 0xC and the flags at
+/// 0x10; a card's page at 0x1C and background at 0x20; then for both the
+/// part count at 0x24, the part list's size at 0x28, the texts' count at
+/// 0x2C and their size at 0x2E; the parts from 0x32, then the texts (an id
+/// and text up to a zero, as in 1.x), a color set of 16 words when flag
+/// 0x0400 is set, the name, and the script.
+fn read_layer_iigs(
+    v: &mut View,
+    block: &Block,
+    card: bool,
+    notes: &mut Vec<String>,
+) -> Result<Layer, XtError> {
+    let at = block.at;
+    let flags = v.u16(at + 0x10);
+    let mut layer = Layer {
+        id: block.id,
+        // Pictures are 640-by-200 IIGS paint, not read yet (step 2).
+        bitmap: 0,
+        dont_search: flags & 0x0800 != 0,
+        cant_delete: flags & 0x4000 != 0,
+        show_pict: flags & 0x2000 == 0,
+        ..Layer::default()
+    };
+    if v.i32(at + 0x0C) != 0 {
+        notes.push("This HyperCard IIGS stack's pictures aren't imported yet".to_string());
+    }
+    if card {
+        layer.background = v.i32(at + 0x20);
+    }
+    let part_count = usize::from(v.u16(at + 0x24));
+    let list_size = v.u32(at + 0x28) as usize;
+    let content_count = usize::from(v.u16(at + 0x2C));
+    let content_size = v.u32(at + 0x2E) as usize;
+    let parts_at = at + 0x32;
+    if parts_at > block.end() || list_size > block.end() - parts_at {
+        return Err(broken("a part list is longer than its block", at));
+    }
+    let mut p = parts_at;
+    for _ in 0..part_count {
+        let (part, size) = read_part_iigs(v, p, parts_at + list_size, notes)?;
+        layer.parts.push(part);
+        p += size;
+    }
+    if p != parts_at + list_size {
+        return Err(broken("the part list doesn't end where its size says", p));
+    }
+    if content_size > block.end() - p {
+        return Err(broken("a card's texts are longer than its block", p));
+    }
+    let texts_end = p + content_size;
+    for _ in 0..content_count {
+        p = read_content_v1(v, p, block, &mut layer.contents, notes)?;
+    }
+    if p != texts_end {
+        return Err(broken("the texts don't end where their size says", p));
+    }
+    // A color set of 16 IIGS colors (step 3).
+    if flags & 0x0400 != 0 {
+        p += 32;
+    }
+    let Some(len) = v.c_len(p, block.end()) else {
+        return Err(broken("a card or background name has no end", p));
+    };
+    layer.name = v.text(p, p + len);
+    layer.script = iigs_script(v, p + len + 1, block.end());
+    if v.over {
+        return Err(broken("a read went past the end of its block", at));
+    }
+    Ok(layer)
+}
+
+/// MHC-26: one IIGS part and its size. Its size at 0, id at 2, kind and
+/// flags at 4 (1 a button, 2 a field; 0x8000 hidden, 0x4000 shared, the
+/// family in bits 4 to 7), its rect at 6, style at 0xE, more flags at 0xF
+/// (a button's showName 0x80, hilite 0x40, autoHilite 0x20; a field's
+/// showLines 0x40, wideMargins 0x20, lockText 0x08), its icon at 0x10, the
+/// text's align, font, size, style, and line height from 0x18, colors at
+/// 0x22 to 0x25, the name from 0x2A, then a zero and the script.
+fn read_part_iigs(
+    v: &mut View,
+    p: usize,
+    list_end: usize,
+    notes: &mut Vec<String>,
+) -> Result<(Part, usize), XtError> {
+    let size = usize::from(v.u16(p));
+    if size < 43 || p + size > list_end {
+        return Err(broken("a part's size is impossible", p));
+    }
+    let kind = v.u16(p + 4);
+    let button = kind & 3 == 1;
+    if kind & 3 == 0 || kind & 3 == 3 {
+        notes.push(
+            "Some HyperCard IIGS parts are of a kind that isn't known, and were read as fields"
+                .to_string(),
+        );
+    }
+    let style_byte = v.u8(p + 0x0E);
+    let f = v.u8(p + 0x0F);
+    let style = if button {
+        IIGS_BUTTON_STYLES.get(usize::from(style_byte)).copied()
+    } else {
+        iigs_field_style(style_byte)
+    };
+    if style.is_none() {
+        notes.push("Some parts have a style that doesn't fit their kind".to_string());
+    }
+    let mut part = Part {
+        id: i32::from(v.u16(p + 2)),
+        button,
+        rect: [v.i16(p + 6), v.i16(p + 8), v.i16(p + 10), v.i16(p + 12)],
+        visible: kind & 0x8000 == 0,
+        enabled: true,
+        fixed_line_height: true,
+        style: style.unwrap_or("transparent"),
+        text_align: v.i16(p + 0x18),
+        text_size: i32::from(v.u16(p + 0x1C)),
+        text_style: v.u8(p + 0x1E),
+        text_height: i32::from(v.u16(p + 0x20)),
+        ..Part::default()
+    };
+    if button {
+        part.family = ((kind >> 4) & 0x0F) as u8;
+        part.shared_hilite = kind & 0x4000 != 0;
+        part.show_name = f & 0x80 != 0;
+        part.hilite = f & 0x40 != 0;
+        part.auto_hilite = f & 0x20 != 0;
+        part.icon = v.i32(p + 0x10);
+    } else {
+        part.shared_text = kind & 0x4000 != 0;
+        part.show_lines = f & 0x40 != 0;
+        part.wide_margins = f & 0x20 != 0;
+        part.lock_text = f & 0x08 != 0;
+    }
+    let Some(len) = v.c_len(p + 0x2A, p + size) else {
+        return Err(broken("a part's name has no end", p + 0x2A));
+    };
+    part.name = v.text(p + 0x2A, p + 0x2A + len);
+    let after = p + 0x2A + len + 1;
+    if after < p + size && v.u8(after) == 0 {
+        part.script = iigs_script(v, after + 1, p + size);
+    }
+    Ok((part, size))
 }
 
 /// One part, and its size in the file.
@@ -853,10 +1121,16 @@ fn read_content_v1(
     let Some(len) = v.c_len(p + 2, block.end()) else {
         return Err(broken("a part's text has no end", p));
     };
+    let hilite = match (v.le, v.bytes.get(p + 2..p + 2 + len)) {
+        (true, Some([0x81])) => Some(true),
+        (true, Some([0x80])) => Some(false),
+        _ => None,
+    };
     contents.push(Content {
         part: id.abs(),
         of_background: id > 0,
         text: v.text(p + 2, p + 2 + len),
+        hilite,
         ..Content::default()
     });
     Ok(p + 2 + len + 1)

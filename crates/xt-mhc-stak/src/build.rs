@@ -127,15 +127,47 @@ pub fn stack(stak: Stak, floor: i64) -> PartNode {
         for part in &card.parts {
             let mut control = part_node(part, next_id, false, &mut notes);
             next_id += 1;
-            if let Some(text) = text_of(&card.contents, part.id, false) {
-                set(&mut control, "text", text);
+            let own = card
+                .contents
+                .iter()
+                .find(|c| c.part == part.id && !c.of_background);
+            match own {
+                // MHC-26: a IIGS button's hilite, kept as a record.
+                Some(c) if part.button && c.hilite.is_some() => {
+                    set(
+                        &mut control,
+                        "hilite",
+                        if c.hilite == Some(true) {
+                            "true"
+                        } else {
+                            "false"
+                        },
+                    );
+                }
+                Some(c) => set(&mut control, "text", c.text.clone()),
+                None => {}
             }
             cd.children.push(control);
         }
         orphan_texts(&card.contents, &card.parts, false, &mut notes);
         // The card's own text for its background's fields (OBJ-32).
         for content in card.contents.iter().filter(|c| c.of_background) {
+            let button = stak
+                .backgrounds
+                .iter()
+                .find(|b| b.id == card.background)
+                .and_then(|b| b.parts.iter().find(|p| p.id == content.part))
+                .is_some_and(|p| p.button);
             match background_parts.get(&(card.background, content.part)) {
+                // MHC-26: a IIGS background button's hilite on this card.
+                Some(id) if button && content.hilite.is_some() => {
+                    let on = content.hilite == Some(true);
+                    cd.own.push((
+                        *id,
+                        "hilite".to_string(),
+                        Value::from(if on { "true" } else { "false" }),
+                    ));
+                }
                 Some(id) => {
                     cd.own
                         .push((*id, "text".to_string(), Value::from(content.text.clone())))
