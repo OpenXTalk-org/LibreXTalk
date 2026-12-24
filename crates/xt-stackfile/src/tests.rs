@@ -2037,8 +2037,10 @@ fn pianos_from_demo_stacks() {
 }
 
 // MAF-20: a stack's resource fork is found in the AppleDouble file an
-// extractor wrote beside it (`._name`, or `name.rsrc`).
+// extractor wrote beside it (`._name`, or `name.rsrc`). Not on wasm,
+// which has no folder to write in.
 #[test]
+#[cfg(not(target_family = "wasm"))]
 fn maf_20_the_resource_fork_beside_a_file_is_found() {
     use xt_macfile::{resource, MacFile};
     let dir = std::env::temp_dir().join(format!("xt-maf20-{}", std::process::id()));
