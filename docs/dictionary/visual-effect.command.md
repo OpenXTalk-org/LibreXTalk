@@ -4,7 +4,7 @@ type: command
 layer: core syntax, engine, backend
 status: built
 synonyms: visual
-rules: VFX-1, VFX-2, VFX-3, VFX-7, VFX-8, VFX-9, VFX-10, VFX-11, VFX-12
+rules: VFX-1, VFX-2, VFX-3, VFX-7, VFX-8, VFX-9, VFX-10, VFX-11, VFX-12, VFX-13
 compat: HyperCard, LiveCode
 platforms: all
 ---
@@ -57,3 +57,5 @@ Two
 ## Related
 
 [`go`](go.command.md), [`lock screen`](lock-screen.command.md), [`answer`](answer.command.md)
+
+After `with` in `go` and `unlock screen`, an effect held in a variable may leave out `visual effect`: `unlock screen with theEffect`, as in OpenXTalk (VFX-13). In a stack with [HCAddressing](HCAddressing.property.md) on, a variable among the effect's words is its value, as in HyperCard: `unlock screen with wipe whichWay`.
