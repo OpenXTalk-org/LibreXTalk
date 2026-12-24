@@ -3783,3 +3783,32 @@ fn hnd_30_send_to_hypercard_runs_the_message_as_a_command() {
         ["5", "6"]
     );
 }
+
+#[test]
+fn oxt_19_a_handler_that_doesnt_compile_is_commented_out() {
+    // OXT-19 (maintainer, 2026-12-24): the other handlers run, and the one
+    // that doesn't compile stays in the script behind `--`, saying why.
+    let mut interp = Interpreter::new();
+    let mut tree = interp.export_stack("stack id 1").unwrap();
+    tree.imported = true;
+    tree.id = 77;
+    tree.script = "on hello\n  put \"hi\"\nend hello\non broken\n  put (1 + ) into x\nend broken\nfunction twice n\n  return n * 2\nend twice".to_string();
+    let reference = interp.import_stack(&tree).unwrap();
+    let mut host = Capture::default();
+    let script = format!(
+        "put the result into tNotes\nsend \"hello\" to {reference}\nput value(\"twice(4)\", {reference})\nput line 4 to 7 of the script of {reference}\nput tNotes contains \"broken\""
+    );
+    interp.run_source(&script, &mut host).unwrap();
+    assert_eq!(host.out[0], "hi");
+    assert_eq!(host.out[1], "8");
+    let lines: Vec<&str> = host.out[2].lines().collect();
+    assert!(
+        lines[0].starts_with("-- libreXTalk commented this handler out: it doesn't compile here ("),
+        "{}",
+        lines[0]
+    );
+    assert_eq!(
+        &lines[1..],
+        ["-- on broken", "--   put (1 + ) into x", "-- end broken"]
+    );
+}

@@ -734,7 +734,8 @@ fn a_broken_stack_is_not_opened_at_all() {
     assert_eq!(host.out.last().map(String::as_str), Some("1"));
 
     // OXT-18: a script with an error doesn't stop it opening; its text is
-    // kept, and the result says why it doesn't run.
+    // kept, and the result says why. Its handler that doesn't compile is
+    // commented out (OXT-19).
     tree.children[0].background = None;
     tree.children[0].script = "on mouseUp\nput (\nend mouseUp".to_string();
     host.files.insert("bad".to_string(), tree);
@@ -746,11 +747,11 @@ fn a_broken_stack_is_not_opened_at_all() {
         .expect("opens");
     let n = host.out.len();
     assert!(
-        host.out[n - 2].contains("doesn't run in libreXTalk yet"),
+        host.out[n - 2].contains("so it was commented out"),
         "{}",
         host.out[n - 2]
     );
-    assert!(host.out[n - 1].contains("put ("));
+    assert!(host.out[n - 1].contains("-- put ("));
 }
 
 #[test]
