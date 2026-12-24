@@ -10011,7 +10011,15 @@ impl Interpreter {
                             }
                         }
                         ItemProp::Enabled => parts.disabled = !flag,
-                        ItemProp::CommandChar => parts.shortcut = shortcut,
+                        // MNU-41: the key changes; the keys held with it stay.
+                        ItemProp::CommandChar => {
+                            parts.shortcut = shortcut;
+                            if shortcut.is_none() {
+                                parts.modifiers.clear();
+                            } else if parts.modifiers.is_empty() {
+                                parts.modifiers = vec!["command"];
+                            }
+                        }
                         ItemProp::Name => parts.set_label(value.trim()),
                         ItemProp::MenuMessage => {}
                     }
@@ -13528,6 +13536,8 @@ fn menu_view(text: &str) -> Value {
             "shortcut",
             Value::from(i.shortcut.map(String::from).unwrap_or_default()),
         );
+        // MNU-41: the keys held with it, such as `command,shift`.
+        a.set("modifiers", Value::from(i.modifiers.join(",")));
         a.set(
             "mnemonic",
             Value::from(i.mnemonic.map(String::from).unwrap_or_default()),

@@ -3655,3 +3655,19 @@ fn vfx_13_unlock_screen_with_an_effect_in_a_variable() {
         .run_source(&plain, &mut Capture::default())
         .is_err());
 }
+
+// MNU-41: a shortcut and the keys held with it are no part of an item's
+// name: doMenu, menuPick, and the name of a menuItem use the label alone.
+#[test]
+fn mnu_41_shortcuts_are_no_part_of_an_items_name() {
+    let script = r#"create menu "Edit"
+put "Undo/Z,Redo/^@Z,Find/command shift F" into menu "Edit"
+set the script of button "Edit" of group "Menubar" to "on menuPick p; put p; end menuPick"
+doMenu "Redo"
+doMenu "Find", "Edit"
+put the name of menuItem 2 of menu "Edit"
+put the commandChar of menuItem "Redo" of menu "Edit"
+set the commandChar of menuItem "Redo" of menu "Edit" to "Y"
+put line 2 of the text of button "Edit" of group "Menubar""#;
+    assert_eq!(run(script), vec!["Redo", "Find", "Redo", "Z", "Redo/^@Y"]);
+}

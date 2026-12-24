@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { XtEngine } from "../crates/xt-wasm/js/xt.mjs";
-import { tabStops, tabColumns, describe as describeView, describeWindows, findShortcut, menuTree, parseDecorations, parseRect, cssColor, parsePoints, parsePathHandles, shapePath, runCss, resizedRect, stretchPoints, nearLine, blending, cursorCss, showCursor, penPath, mediaSpan, videoSite, siteEvent, siteCommand, effectsFilter, gradientAt, gradientPixels, partOpacity } from "./backend.mjs";
+import { tabStops, tabColumns, describe as describeView, describeWindows, findShortcut, shortcutText, menuTree, parseDecorations, parseRect, cssColor, parsePoints, parsePathHandles, shapePath, runCss, resizedRect, stretchPoints, nearLine, blending, cursorCss, showCursor, penPath, mediaSpan, videoSite, siteEvent, siteCommand, effectsFilter, gradientAt, gradientPixels, partOpacity } from "./backend.mjs";
 import { fontStack } from "./fonts.mjs";
 
 const wasmBytes = await readFile(
@@ -500,6 +500,30 @@ set the defaultMenubar to the long id of group "Menus"
   assert.equal(findShortcut(view, "c")?.choice, "1");
   assert.equal(findShortcut(view, "c", true), null);
   assert.equal(findShortcut(view, "f", true)?.choice, "2");
+});
+
+test("a shortcut matches only with its own modifiers, and shows them (MNU-41)", async () => {
+  const { e } = await engineWith(`
+create group "Menus"
+create button "Edit" in group "Menus"
+set the style of button "Edit" to "menu"
+set the text of button "Edit" to "Undo/Z" & return & "Redo/^@Z" & return & "Next/%#N"
+set the defaultMenubar to the long id of group "Menus"
+`);
+  const view = e.view();
+  const cmd = (more = {}) => ({ metaKey: true, ctrlKey: false, altKey: false, shiftKey: false, ...more });
+  const ctrl = (more = {}) => ({ metaKey: false, ctrlKey: true, altKey: false, shiftKey: false, ...more });
+  // On a Mac: Command-Z, Shift-Command-Z, Control-Option-N.
+  assert.equal(findShortcut(view, "z", false, cmd(), true)?.choice, "1");
+  assert.equal(findShortcut(view, "z", false, cmd({ shiftKey: true }), true)?.choice, "2");
+  assert.equal(findShortcut(view, "n", false, { ctrlKey: true, altKey: true }, true)?.choice, "3");
+  assert.equal(findShortcut(view, "n", false, cmd({ altKey: true }), true), null);
+  // Elsewhere Command and Control are both the Control key.
+  assert.equal(findShortcut(view, "z", false, ctrl({ shiftKey: true }), false)?.choice, "2");
+  assert.equal(findShortcut(view, "z", false, cmd(), false), null);
+  assert.equal(shortcutText("Z", ["command", "shift"], true), "\u21e7\u2318Z");
+  assert.equal(shortcutText("Z", ["command", "shift"], false), "Ctrl+Shift+Z");
+  assert.equal(shortcutText("N", ["control", "option"], false), "Ctrl+Alt+N");
 });
 
 test("cards and parts are drawn with the engine's light theme colors", async () => {

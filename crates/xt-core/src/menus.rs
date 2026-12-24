@@ -11,7 +11,11 @@
 //!   item that is off); `!r` gives it a diamond (a chosen radio item) and
 //!   `!u` none (a radio item that is off) (MNU-36);
 //! - `/X` at the end gives the shortcut X (Command or Control plus X);
-//!   `//` is a plain `/`;
+//!   `//` is a plain `/`; modifiers may come before the key (MNU-41, as
+//!   OXT-Beyond 9.7.1's Dictionary entry `menu` gives them): marks, `^`
+//!   Command, `@` Shift, `#` Option, `%` Control (`/^@Z`), or words with a
+//!   space before the key (`/command shift Z`); on Windows and Linux
+//!   Command is Control;
 //! - `&` before a letter marks that letter as the mnemonic (`&&` is a
 //!   plain `&`);
 //! - each leading tab makes the line one level deeper: a submenu item of
@@ -41,6 +45,9 @@ pub struct MenuItem {
     pub radio: bool,
     /// The shortcut letter, if any.
     pub shortcut: Option<char>,
+    /// The keys held with it (MNU-41): `command`, `control`, `option`,
+    /// `shift`, in that order; `command` alone for a plain `/X`.
+    pub modifiers: Vec<&'static str>,
     /// The mnemonic letter, if any.
     pub mnemonic: Option<char>,
     /// The item's line number in the button's text, from 1: what
@@ -78,6 +85,7 @@ pub fn parse_menu(text: &str) -> Vec<MenuItem> {
         item.checked = parts.checked;
         item.radio = parts.radio;
         item.shortcut = parts.shortcut;
+        item.modifiers = parts.modifiers.clone();
         let (label, mnemonic) = take_mnemonic(&parts.body);
         item.label = label;
         item.mnemonic = mnemonic;
@@ -104,6 +112,8 @@ pub struct LineParts {
     /// written.
     pub body: String,
     pub shortcut: Option<char>,
+    /// The keys held with it (MNU-41), as `MenuItem::modifiers`.
+    pub modifiers: Vec<&'static str>,
     /// Whether the `(` and `!` marks are written before the tabs, as OXT's
     /// guide has them; a line read with them after its tabs keeps them
     /// there.
@@ -147,13 +157,15 @@ impl LineParts {
         let after = marks(&mut rest);
         let mut body = rest.to_string();
         let mut shortcut = None;
-        // `/X` at the end is a shortcut; a `/` with more after it is part of
-        // the label (`Read/Write`), and `//` is a plain `/`.
+        let mut modifiers = Vec::new();
+        // `/X` at the end is a shortcut, with any modifiers before the key
+        // (MNU-41); a `/` with other text after it is part of the label
+        // (`Read/Write`), and `//` is a plain `/`.
         if let Some(at) = body.rfind('/') {
-            let after: Vec<char> = body[at + 1..].chars().collect();
             let doubled = at > 0 && body[..at].ends_with('/');
-            if after.len() == 1 && !after[0].is_whitespace() && !doubled {
-                shortcut = Some(after[0]);
+            if let (Some((key, mods)), false) = (accelerator(&body[at + 1..]), doubled) {
+                shortcut = Some(key);
+                modifiers = mods;
                 body.truncate(at);
             }
         }
@@ -164,6 +176,7 @@ impl LineParts {
             radio,
             body,
             shortcut,
+            modifiers,
             marks_first: before || !after,
         }
     }
@@ -189,6 +202,17 @@ impl LineParts {
         out.push_str(&self.body);
         if let Some(c) = self.shortcut {
             out.push('/');
+            // Command alone is the plain form; others as marks (MNU-41).
+            if self.modifiers != ["command"] {
+                for m in &self.modifiers {
+                    out.push(match *m {
+                        "command" => '^',
+                        "control" => '%',
+                        "option" => '#',
+                        _ => '@',
+                    });
+                }
+            }
             out.push(c);
         }
         out
@@ -204,6 +228,62 @@ impl LineParts {
     pub fn set_label(&mut self, label: &str) {
         self.body = label.replace('&', "&&");
     }
+}
+
+/// MNU-41: the key and its modifiers from the text after a menu item's
+/// last `/`, in any of OXT's forms; none for text that is no shortcut.
+fn accelerator(text: &str) -> Option<(char, Vec<&'static str>)> {
+    let chars: Vec<char> = text.chars().collect();
+    let order = ["command", "control", "option", "shift"];
+    let sorted = |found: Vec<&'static str>| -> Vec<&'static str> {
+        order
+            .iter()
+            .copied()
+            .filter(|m| found.contains(m))
+            .collect()
+    };
+    match chars.as_slice() {
+        [key] if !key.is_whitespace() => return Some((*key, vec!["command"])),
+        [marks @ .., key] if !marks.is_empty() && !key.is_whitespace() => {
+            let mut found = Vec::new();
+            for m in marks {
+                found.push(match m {
+                    '^' => "command",
+                    '@' => "shift",
+                    '#' => "option",
+                    '%' => "control",
+                    _ => return words(text).map(|(k, f)| (k, sorted(f))),
+                });
+            }
+            return Some((*key, sorted(found)));
+        }
+        _ => {}
+    }
+    words(text).map(|(k, f)| (k, sorted(f)))
+}
+
+/// `command shift Z`: modifier words, then a space and the key.
+fn words(text: &str) -> Option<(char, Vec<&'static str>)> {
+    let parts: Vec<&str> = text.split(' ').collect();
+    let (key, mods) = parts.split_last()?;
+    let mut key = key.chars();
+    let (Some(k), None) = (key.next(), key.next()) else {
+        return None;
+    };
+    if mods.is_empty() {
+        return None;
+    }
+    let mut found = Vec::new();
+    for m in mods {
+        found.push(match m.to_ascii_lowercase().as_str() {
+            "command" | "cmd" => "command",
+            "control" | "ctrl" => "control",
+            "option" | "opt" | "alt" => "option",
+            "shift" => "shift",
+            _ => return None,
+        });
+    }
+    Some((k, found))
 }
 
 /// Remove `&` mnemonic markers: `&Copy` is `Copy` with mnemonic `C`, and
@@ -254,6 +334,32 @@ pub fn find_item<'a>(items: &'a [MenuItem], choice: &str) -> Option<&'a MenuItem
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn mnu_41_modifiers_come_before_the_key() {
+        let items =
+            parse_menu("Redo/^@Z\nFind/command shift F\nNext/%#N\nUndo/Z\nRead/Write\nA/^ Z");
+        let keys: Vec<(Option<char>, Vec<&str>)> = items
+            .iter()
+            .map(|i| (i.shortcut, i.modifiers.clone()))
+            .collect();
+        assert_eq!(
+            keys,
+            vec![
+                (Some('Z'), vec!["command", "shift"]),
+                (Some('F'), vec!["command", "shift"]),
+                (Some('N'), vec!["control", "option"]),
+                (Some('Z'), vec!["command"]),
+                (None, vec![]),
+                (None, vec![]),
+            ]
+        );
+        assert_eq!(items[0].label, "Redo");
+        assert_eq!(items[4].label, "Read/Write");
+        // Written back as marks; a plain shortcut stays plain.
+        assert_eq!(LineParts::read("Find/command shift F").write(), "Find/^@F");
+        assert_eq!(LineParts::read("Undo/Z").write(), "Undo/Z");
+    }
 
     #[test]
     fn markup_is_read() {

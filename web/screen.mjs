@@ -1435,12 +1435,18 @@ export class Screen {
       }
     }
     // The system's own menus have their shortcuts (STA-6).
-    if (!this.host || this.native?.menus || e.altKey || !(e.metaKey || e.ctrlKey)) return;
+    if (!this.host || this.native?.menus || !(e.metaKey || e.ctrlKey)) return;
     if (this.ignoreKeysFrom && e.target === this.ignoreKeysFrom) return;
     const typing = Boolean(e.target.closest?.("textarea, input, select, dialog, [contenteditable]"));
+    // Control and Alt together type a character on some keyboards (AltGr).
+    if (typing && e.altKey) return;
+    // MNU-41: with Option or Shift held, the key's own letter, not what
+    // they make of it (Option-Z types an Omega on a Mac).
+    const letter = /^(?:Key|Digit)(.)$/.exec(e.code ?? "")?.[1];
+    const key = (e.altKey || e.shiftKey) && letter ? letter : e.key;
     let found = null;
     try {
-      found = findShortcut(this.host.view(), e.key, typing);
+      found = findShortcut(this.host.view(), key, typing, e);
     } catch {
       return;
     }

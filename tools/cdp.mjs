@@ -211,11 +211,12 @@ class Page {
     return box;
   }
 
-  /** The center of the first `selector` element whose text is `text`. */
+  /** The center of the first `selector` element whose text is `text` (a
+   *  menu item's label, without its shortcut, MNU-41). */
   async centerWithText({ selector, text }) {
     return this.waitFor(
       `(() => { const el = [...document.querySelectorAll(${JSON.stringify(selector)})]
-          .find((e) => e.textContent.trim() === ${JSON.stringify(text)});
+          .find((e) => (e.querySelector(".xt-menu-label") ?? e).textContent.trim() === ${JSON.stringify(text)});
         if (!el) return null; const r = [...el.getClientRects()].find((b) => b.width && b.height) ?? el.getBoundingClientRect();
         return r.width && r.height ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null; })()`,
       { what: `${selector} with text "${text}"` },

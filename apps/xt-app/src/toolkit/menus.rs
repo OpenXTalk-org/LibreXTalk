@@ -42,15 +42,36 @@ fn system_edit_item(_: &str) -> Option<PredefinedMenuItem> {
     None
 }
 
+/// MNU-41: the system's form of a shortcut, as `CmdOrCtrl+Shift+Z`. Off a
+/// Mac, Control is the Command key, as in OXT.
+fn accelerator(key: &str, modifiers: &[String]) -> String {
+    let has = |m: &str| modifiers.iter().any(|x| x == m);
+    let mut parts = Vec::new();
+    if has("command") || (has("control") && !cfg!(target_os = "macos")) {
+        parts.push("CmdOrCtrl");
+    }
+    if has("control") && cfg!(target_os = "macos") {
+        parts.push("Control");
+    }
+    if has("option") {
+        parts.push("Alt");
+    }
+    if has("shift") {
+        parts.push("Shift");
+    }
+    parts.push(key);
+    parts.join("+")
+}
+
 fn fill(submenu: &Submenu, items: &[Item], edit: bool) -> muda::Result<()> {
     for item in items {
         let label = plain(&item.label);
         let id = item.id.as_str();
-        // Command on macOS, Control elsewhere (MNU-13). A key the system
-        // can't show is left out.
+        // Command on macOS, Control elsewhere (MNU-13), with the keys held
+        // with it (MNU-41). A key the system can't show is left out.
         let keys: Option<Accelerator> = match item.shortcut.as_str() {
             "" => None,
-            key => format!("CmdOrCtrl+{key}").parse().ok(),
+            key => accelerator(key, &item.modifiers).parse().ok(),
         };
         let system = edit.then(|| system_edit_item(&item.label)).flatten();
         let made: Box<dyn IsMenuItem> = if item.separator {
@@ -222,7 +243,24 @@ impl MenuBar {
 
 #[cfg(test)]
 mod tests {
-    use super::system_edit_item;
+    use super::{accelerator, system_edit_item, Accelerator};
+
+    #[test]
+    fn mnu_41_shortcuts_with_modifiers_are_the_systems() {
+        let held = |m: &[&str]| m.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert_eq!(
+            accelerator("Z", &held(&["command", "shift"])),
+            "CmdOrCtrl+Shift+Z"
+        );
+        assert_eq!(accelerator("M", &held(&["command"])), "CmdOrCtrl+M");
+        for (key, mods) in [
+            ("Z", vec!["command", "shift"]),
+            ("N", vec!["control", "option"]),
+        ] {
+            let text = accelerator(key, &held(&mods));
+            assert!(text.parse::<Accelerator>().is_ok(), "{text}");
+        }
+    }
 
     #[test]
     fn the_system_does_the_standard_edit_items_on_a_mac() {
