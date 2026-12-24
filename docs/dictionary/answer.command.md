@@ -4,7 +4,7 @@ type: command
 layer: host
 status: built
 synonyms:
-rules: DLG-1, DLG-2, DLG-9, HST-1 to HST-3, STA-20
+rules: DLG-1, DLG-2, DLG-9, DLG-10, HST-1 to HST-3, STA-20
 compat: HyperCard, LiveCode
 platforms: all
 ---
@@ -21,6 +21,7 @@ answer file [<prompt>] [with <folder>] [of type <type> [or <type> ...]]
 answer files [<prompt>] [with <folder>] [of type <type> [or <type> ...]]
 answer folder [<prompt>]
 answer directory [<prompt>]
+answer program [<prompt>] [with <folder>]
 answer color [with <default>]
 answer effect
 answer record
@@ -29,6 +30,8 @@ answer record
 ## Description
 
 `answer files` lets the person pick several files and puts their paths in `it`, one a line; a host that can pick only one gives a list of one, as the browser page does for now (DLG-9). A native app shows the system's dialogs and gives full paths (STA-5). On macOS a native app shows the message itself as the system's alert, the first button the default (STA-20). Every file picked may then be read and written by the script (URL-3). `answer directory` is the same as `answer folder`.
+
+`answer program` lets the person pick a program and puts its path in `it` (DLG-10). In the native app on macOS it offers only applications (`.app` bundles), starting in Applications; on Windows, `.exe`, `.com`, `.bat`, and `.cmd` files, starting in Program Files; on Linux, any file, starting in `/usr/bin`. The browser page can't see the computer's programs, so there it says so and cancels. The script isn't given the right to read or write the program's files. HyperCard 2 used the same words to pick a program on the network to send Apple events to; libreXTalk keeps the words, and gives the path of a program on this computer, which `launch` and `shell` can use.
 
 `titled <title>` and `as sheet` are read and set aside: the host shows the dialog its own way (DLG-7, DLG-8). The icon word (`warning`, `information`, `question`, or `error`) is set aside too (DLG-5).
 

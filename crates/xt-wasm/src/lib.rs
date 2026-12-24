@@ -310,6 +310,7 @@ impl Host for WebHost {
             DialogForm::AnswerFiles => "answer files",
             DialogForm::AskFile => "ask file",
             DialogForm::AnswerFolder => "answer folder",
+            DialogForm::AnswerProgram => "answer program",
             DialogForm::AnswerColor => "answer color",
             DialogForm::AnswerEffect => "answer effect",
             DialogForm::AnswerRecord => "answer record",

@@ -2636,3 +2636,30 @@ put the effective filename of button \"B\"
 put the effective filename of stack \"M\"");
     assert_eq!(out, vec!["/a/M.xtstack.html", "/a/M.xtstack.html"]);
 }
+
+#[test]
+fn dlg_10_answer_program_gives_a_programs_path() {
+    // DLG-10 (maintainer, 2026-12-24): the host's picker of programs; the
+    // choice goes in `it`, as `answer file`'s does. HyperCard 2 used the
+    // same words for a program to send Apple events to.
+    let script = r#"
+answer program "Choose the Finder on the remote machine:"
+put it
+answer program
+put the result
+put 3 into program
+put program + 1
+"#;
+    let host = run_choosing(
+        script,
+        vec![Some("/Applications/TextEdit.app".to_string()), None],
+    );
+    assert_eq!(
+        host.dialogs,
+        vec![
+            "AnswerProgram|Choose the Finder on the remote machine:||",
+            "AnswerProgram|||"
+        ]
+    );
+    assert_eq!(host.out, vec!["/Applications/TextEdit.app", "Cancel", "4"]);
+}

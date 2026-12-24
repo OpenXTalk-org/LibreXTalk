@@ -50,15 +50,25 @@ pub fn show(ask: Dialog, window: &Window, chosen: Chosen) {
     if !ask.types.is_empty() {
         dialog = dialog.add_filter(ask.types.join(", "), &ask.types);
     }
-    if let Some(folder) = ask.folder {
-        dialog = dialog.set_directory(folder);
+    let program = ask.kind == DialogKind::Program;
+    if program && ask.types.is_empty() {
+        if let Some((name, kinds)) = PROGRAM_FILTER {
+            dialog = dialog.add_filter(name, kinds);
+        }
+    }
+    match ask.folder {
+        Some(folder) => dialog = dialog.set_directory(folder),
+        None if program => dialog = dialog.set_directory(PROGRAMS_FOLDER),
+        None => {}
     }
     if let Some(name) = ask.name {
         dialog = dialog.set_file_name(name);
     }
     let one = |f: FileHandle| vec![f.path().to_path_buf()];
     match ask.kind {
-        DialogKind::File => finish(dialog.pick_file(), one, chosen),
+        // A macOS `.app` is a folder, but the system's open panel picks it
+        // as one file, so `pick_file` gives its path (DLG-10).
+        DialogKind::File | DialogKind::Program => finish(dialog.pick_file(), one, chosen),
         DialogKind::Folder => finish(dialog.pick_folder(), one, chosen),
         DialogKind::Save => finish(dialog.save_file(), one, chosen),
         DialogKind::Files => finish(
@@ -68,6 +78,22 @@ pub fn show(ask: Dialog, window: &Window, chosen: Chosen) {
         ),
     }
 }
+
+/// DLG-10: what `answer program` offers on each system, and where it starts.
+/// Linux programs have no extension, so its picker shows every file.
+#[cfg(target_os = "macos")]
+const PROGRAM_FILTER: Option<(&str, &[&str])> = Some(("Applications", &["app"]));
+#[cfg(target_os = "windows")]
+const PROGRAM_FILTER: Option<(&str, &[&str])> = Some(("Programs", &["exe", "com", "bat", "cmd"]));
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+const PROGRAM_FILTER: Option<(&str, &[&str])> = None;
+
+#[cfg(target_os = "macos")]
+const PROGRAMS_FOLDER: &str = "/Applications";
+#[cfg(target_os = "windows")]
+const PROGRAMS_FOLDER: &str = "C:\\Program Files";
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+const PROGRAMS_FOLDER: &str = "/usr/bin";
 
 fn finish<T: 'static>(
     answer: impl Future<Output = Option<T>> + Send + 'static,

@@ -6151,6 +6151,7 @@ impl Parser {
             (true, "file") => DialogForm::AskFile,
             (false, "folder" | "directory") => DialogForm::AnswerFolder,
             (false, "files") => DialogForm::AnswerFiles,
+            (false, "program") => DialogForm::AnswerProgram,
             (false, "color" | "colour") => DialogForm::AnswerColor,
             (false, "effect") => DialogForm::AnswerEffect,
             (false, "record") => DialogForm::AnswerRecord,
@@ -6162,6 +6163,7 @@ impl Parser {
                 | DialogForm::AnswerFiles
                 | DialogForm::AskFile
                 | DialogForm::AnswerFolder
+                | DialogForm::AnswerProgram
         );
         let next_ok = self.is_line_end_at(1)
             || self.is_word_at(1, "with")
@@ -6196,6 +6198,7 @@ impl Parser {
                 | DialogForm::AnswerFiles
                 | DialogForm::AskFile
                 | DialogForm::AnswerFolder
+                | DialogForm::AnswerProgram
         );
         let prompt = if takes_prompt
             && !self.is_line_end_at(0)
