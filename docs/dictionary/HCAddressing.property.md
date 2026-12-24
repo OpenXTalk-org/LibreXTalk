@@ -4,7 +4,7 @@ type: property
 layer: object model
 status: built
 synonyms:
-rules: BTN-6, OBJ-31, OBJ-43
+rules: BTN-6, OBJ-31, OBJ-43, HCW-1
 compat: LiveCode
 platforms: all
 ---
@@ -51,3 +51,5 @@ card field "On card"
 ## Related
 
 [`background`](background.object.md)
+
+Scripts of a stack with `HCAddressing` on may also name a variable with a chunk word, as HyperCard read words by where they stand: `go cd LINE` and `put card field LINE` use the variable `LINE` when nothing after it could make it a chunk (the end of the line, `of`, `into`, `then`, an operator) (HCW-1). `line 2 of x` is still a chunk. OpenXTalk reserves the chunk words, so other stacks keep that rule. Imported HyperCard stacks have `HCAddressing` on.

@@ -74,6 +74,7 @@ Add or update a row whenever a word is checked against a dialect, added, or foun
 | `the currentCard` | LC, OXT | The short name of the card a stack shows | built | OBJ-41 |
 | `the cardNames`, `the cardIDs` | MC, LC, OXT; not in HC 2.2 to 2.4 | A stack's cards (or a background's), one a line | built | OBJ-46 |
 | `mark` (of a card) | HC 2.x, OXT | `marked` | built, as a synonym | PRP-8 |
+| a chunk word as a variable (`go cd LINE`) | HC 1.0 | HyperCard reads a word by where it stands | built, in stacks with HCAddressing (OXT reserves the chunk words) | HCW-1 |
 | `the long version` (of a stack) | HC 2 | HyperCard's full version number; a stack's versions of HyperCard that made and changed it | to check (one script in HC Stuff) | |
 | `show all cards`, `show <n> cards`, `show marked cards` | HC 1.0 (marked cards HC 2.0); LC, OXT | Flip through cards | built, as OXT-Beyond 9.7.1 does it (`show n cards` moves n times; open and close messages sent) | SHC-1 |
 | `the pattern`, `the powerKeys`, `the dragSpeed`, `the editBkgnd` (`editBackground`) | HC 1.0; LC, OXT (not `pattern`) | Paint pattern, paint shortcuts, drag speed, background editing | kept, no effect yet (powerKeys as in OXT) | SET-6 |

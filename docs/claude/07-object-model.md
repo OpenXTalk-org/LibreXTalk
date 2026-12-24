@@ -142,6 +142,9 @@
   With `HCAddressing` on, `the id` (and the short and abbreviated ids, and the name of an unnamed part) give the kept id, and `button id 7` looks for it on the card meant, in the layer meant (`card`, `bkgnd`, or as OBJ-31 says without one), before falling back to the stack-wide id; text references such as `card button id 7` do too, on the current card.
   `the long id` stays the stack-wide reference, so it finds the part from anywhere.
   Without `HCAddressing`, `hcID` is an ordinary stored property and ids are the stack-wide ones.
+- **HCW-1 (maintainer, 2026-12-24):** with `HCAddressing` on, a chunk word (`line`, `word`, `item`...) followed by nothing that could go on a value (the end of the line, `of`, `into`, `then`, `to`, an operator, a closing bracket) is a variable's name, also where it names an object (`go cd LINE`, `get the script of bg fld LINE`), as HyperCard read words by context.
+  OXT-Beyond 9.7.1 compiles neither `put 2 into LINE` nor `go cd line` ("missing factor", error 114, checked 2026-12-24), so other stacks keep OpenXTalk's reserved chunk words, apart from the uses CTX-4 already allows.
+  The parser is told per script (`parse_script_hc`), from the stack of the object whose script it is.
   Not yet: a copied or new part doesn't get a HyperCard id of its own.
 - **Text and hilites for each card (OBJ-32, built 2026-12-04):** a background field has a text for each card unless its `sharedText` is true, and a background button a hilite for each card if its `sharedHilite` is false, as observed in OXT.
   The field holds the text of the card its stack shows; `World::bring_in` swaps it when another card is shown, and for one instruction when a script uses `field "N" of card 3`.

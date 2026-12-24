@@ -35,7 +35,7 @@ use crate::error::XtError;
 use crate::json;
 use crate::menus;
 use crate::objects::{kind_name, kind_of_word, ObjId, PartDef, PartNode, World};
-use crate::parser::{default_plural, parse_script_with};
+use crate::parser::{default_plural, parse_script_hc, parse_script_with};
 use crate::shell;
 use crate::theme::Look;
 use crate::topics;
@@ -8689,7 +8689,10 @@ impl Interpreter {
 
     /// Compile a script and install its handlers on an object.
     fn set_script(&mut self, id: ObjId, text: &str) -> Result<(), XtError> {
-        let script = parse_script_with(text, &self.part_names()).map_err(|e| {
+        // HCW-1: a HyperCard stack's scripts may name variables with chunk
+        // words.
+        let hc = self.world.hc_addressing(id);
+        let script = parse_script_hc(text, &self.part_names(), hc).map_err(|e| {
             let place = e
                 .line
                 .map(|l| format!(" (script line {})", l + 1))

@@ -24,6 +24,18 @@ pub fn parse_script(src: &str) -> Result<Script, XtError> {
 /// registered ones, as (name, plural). Kinds the script itself defines with
 /// `part ... end part` are known too, wherever they are in it.
 pub fn parse_script_with(src: &str, known: &[(String, String)]) -> Result<Script, XtError> {
+    parse_script_hc(src, known, false)
+}
+
+/// As `parse_script_with`, for a script of a stack with HyperCard's
+/// addressing (`hc_words`, HCW-1): a chunk word with nothing after it
+/// that could make it a chunk names an object as a variable would, as
+/// HyperCard read it (`go cd LINE`).
+pub fn parse_script_hc(
+    src: &str,
+    known: &[(String, String)],
+    hc_words: bool,
+) -> Result<Script, XtError> {
     let mut tokens = lex(src)?;
     say_it_our_way(&mut tokens);
     // `line 2 of of x` is `line 2 of x`, as OpenXTalk reads it (CHK-19,
@@ -47,6 +59,7 @@ pub fn parse_script_with(src: &str, known: &[(String, String)]) -> Result<Script
         else_if_ends: false,
         from_ends_object: false,
         lenient: true,
+        hc_words,
         parts,
         space_args: 0,
         comma_values: false,
@@ -160,6 +173,8 @@ struct Parser {
     /// words, a missing `of`, `put ... to`, and the like. Always on for
     /// now; it is the switch a strict mode (5.7, paused) will turn off.
     lenient: bool,
+    /// HCW-1: chunk words may be variables' names, as in HyperCard.
+    hc_words: bool,
     /// Scripted kinds by lowercase singular and plural: (name, is plural).
     parts: HashMap<String, (String, bool)>,
     /// Inside a space-style argument list, where `f (x)` is two arguments,
@@ -647,6 +662,34 @@ impl Parser {
     }
 
     /// Could the token at `offset` begin the number or name of an object?
+    /// HCW-1: whether the token at `offset` can't go on a value, so a chunk
+    /// word before it is a variable's name, not `line 2 of ...`: the end of
+    /// the line, a closing bracket, a comma or an operator, or a word that
+    /// follows a value (`of`, `into`, `then`).
+    fn ends_value_at(&self, offset: usize) -> bool {
+        match self.tokens.get(self.pos + offset).map(|t| &t.kind) {
+            None | Some(TokenKind::Newline) => true,
+            Some(TokenKind::Op(o)) => !matches!(o.as_str(), "(" | "-" | "+"),
+            Some(TokenKind::Word(w)) => matches!(
+                w.to_lowercase().as_str(),
+                "of" | "in"
+                    | "into"
+                    | "after"
+                    | "before"
+                    | "to"
+                    | "then"
+                    | "else"
+                    | "and"
+                    | "or"
+                    | "is"
+                    | "with"
+                    | "from"
+                    | "contains"
+            ),
+            _ => false,
+        }
+    }
+
     fn starts_selector(&self, offset: usize) -> bool {
         match self.tokens.get(self.pos + offset).map(|t| &t.kind) {
             Some(TokenKind::Str(_)) | Some(TokenKind::Number(_)) => true,
@@ -658,7 +701,8 @@ impl Parser {
             Some(TokenKind::Word(w)) => {
                 !self.operator_at(offset)
                     && kind_of_word(w).is_none()
-                    && chunk_kind_of(w).is_none()
+                    && (chunk_kind_of(w).is_none()
+                        || (self.hc_words && self.ends_value_at(offset + 1)))
                     && !is_constant(w)
                     && !matches!(
                         w.to_lowercase().as_str(),
@@ -6789,6 +6833,11 @@ impl Parser {
         }
         // `word 3 of x`, `item 2 to 4 of x`. If no `of` follows the index,
         // the word was just a variable, so back up.
+        // HCW-1: in a HyperCard stack, `LINE of card 1` is the variable
+        // LINE, as no chunk's number can start with `of`.
+        if self.chunk_kind_at(0).is_some() && self.hc_words && self.ends_value_at(1) {
+            return Ok(None);
+        }
         if let Some(kind) = self.chunk_kind_at(0) {
             let start = self.pos;
             self.pos += 1;

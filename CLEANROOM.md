@@ -224,3 +224,4 @@ Most of the code was written by an AI assistant (Claude) working with the mainta
 | OXT-Beyond's dictionary entries `push` and `pop`, read 2026-12-24 | documentation; text not copied | *docs only*: the forms and behavior of PSH-1 to PSH-3, including the empty-list Home card and its error |
 | OXT-Beyond's dictionary entries `show cards` and `unlock screen`, read 2026-12-24 | documentation; text not copied | *docs only*: SHC-1 |
 | OXT-Beyond 9.7.1, observed 2026-12-24 (run_code in a sandbox, with the maintainer's approval) | the running IDE | *observed behavior*: `show all`, `2`, `marked`, and `0 cards` from card 2 of 4, with each card's closeCard and openCard and `this card` during them (SHC-1, GO-5) |
+| OXT-Beyond 9.7.1, observed 2026-12-24 (check_code, compile only) | the running IDE | *observed behavior*: `put 2 into LINE`, `go cd LINE`, `go cd line`, and `repeat with line = 1 to 2` don't compile ("missing factor", error 114) (HCW-1) |
