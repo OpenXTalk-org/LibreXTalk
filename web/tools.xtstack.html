@@ -247,6 +247,8 @@ command toolsApplyTemplates pKey
    reset the templateField
    reset the templateScrollbar
    reset the templateGraphic
+   -- A reset brings back threeD true; the IDE's new parts start flat (PRT-23).
+   xtFlatTemplates
    switch pKey
       case "defaultbutton"
          set the default of the templateButton to true
@@ -393,6 +395,7 @@ command toolsBuild
    reset the templateField
    reset the templateScrollbar
    reset the templateGraphic
+   xtFlatTemplates
    lock screen
    lock messages
    repeat while the number of controls of this card > 0
