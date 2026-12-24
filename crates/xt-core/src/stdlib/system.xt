@@ -18,10 +18,15 @@ function systemVersion
 end systemVersion
 
 -- The fonts a script can choose from, one per line (FNT-1): the generic
--- names first, which every system has a font for, then the fonts installed
--- on this computer, or, when the host can't list them, common ones.
+-- names first, which every system has a font for, then the fonts named for
+-- their use, which are the system's own for that use (FNT-4, as OpenXTalk
+-- lists them), then the fonts installed on this computer, or, when the
+-- host can't list them, common ones.
 function fontNames
   put "sans-serif" & return & "serif" & return & "monospace" into tNames
+  put return & "(Default)" & return & "(Menu)" & return & "(Message)" & return & ¬
+      "(Styled Text)" & return & "(System)" & return & "(Text)" & return & ¬
+      "(Tooltip)" after tNames
   get hostInfo("fontNames")
   if it is not empty then return tNames & return & it
   return tNames & return & "Helvetica" & return & "Arial" & return & ¬

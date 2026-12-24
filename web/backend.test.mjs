@@ -8,7 +8,7 @@ import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { XtEngine } from "../crates/xt-wasm/js/xt.mjs";
 import { tabStops, tabColumns, describe as describeView, describeWindows, findShortcut, shortcutText, menuTree, parseDecorations, parseRect, cssColor, parsePoints, parsePathHandles, shapePath, runCss, resizedRect, stretchPoints, nearLine, blending, cursorCss, showCursor, penPath, mediaSpan, videoSite, siteEvent, siteCommand, effectsFilter, gradientAt, gradientPixels, partOpacity } from "./backend.mjs";
-import { fontStack } from "./fonts.mjs";
+import { fontStack, setPseudoFonts } from "./fonts.mjs";
 
 const wasmBytes = await readFile(
   process.env.XT_WASM ??
@@ -752,6 +752,19 @@ test("a textFont has stand-ins of its own kind", () => {
   assert.match(fontStack("monospace"), /^ui-monospace, .*, monospace$/);
   assert.match(fontStack("serif"), /, serif$/);
   assert.doesNotMatch(fontStack("sans-serif"), /"sans-serif"/);
+  // FNT-4: a font named for its use is the system's, and `(Default)` is
+  // one of its own, so it doesn't take its owner's font.
+  for (const use of ["(Menu)", "(Default)", "(Text)", "(Styled Text)", "(System UI Font - Messages)"]) {
+    assert.match(fontStack(use), /^system-ui/, use);
+  }
+  // FNT-5: the pseudoFonts name the fonts a use stands for, tried in
+  // order, then stand-ins of the first one's kind.
+  assert.equal(setPseudoFonts({ Menu: "Lucida Grande, Helvetica Neue", Text: "Monaco" }), true);
+  assert.equal(setPseudoFonts({ Menu: "Lucida Grande, Helvetica Neue", Text: "Monaco" }), false);
+  assert.match(fontStack("(Menu)"), /^"Lucida Grande", "Helvetica Neue", system-ui, /);
+  assert.match(fontStack("(text)"), /^"Monaco", ui-monospace, /);
+  assert.match(fontStack("(Tooltip)"), /^system-ui/);
+  setPseudoFonts({});
   assert.match(fontStack("(Menu)"), /^system-ui/);
   assert.equal(fontStack(""), "");
   assert.doesNotMatch(fontStack('a"; color: red'), /a"; /);

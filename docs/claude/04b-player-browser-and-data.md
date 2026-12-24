@@ -313,6 +313,11 @@ Not yet: compression, `put` into a byte of wide text, putting a file's bytes int
   **Fonts (FNT-1, FNT-2, 2026-12-03):**
   `the fontNames` gives the generic names, then the installed fonts: `xt` and native apps ask the system (`crates/xt-cli/src/fonts.rs`), a web page measures common fonts, or lists them all through the Local Font Access API once the person allows it (`web/fonts.mjs`).
   The page draws a `textFont` with stand-ins of its kind after it.
+  **Fonts named for their use (FNT-4, maintainer, 2026-12-24, from OXT-Beyond 9.7.1's Dictionary entries `fontNames` and `textFont`):** `the fontNames` lists `(Default)`, `(Menu)`, `(Message)`, `(Styled Text)`, `(System)`, `(Text)`, and `(Tooltip)` after the generic names, so a stack can ask for the font this system uses for menus, buttons, fields, and so on, without naming one system's font.
+  Any name in parentheses (OXT's `(System UI Font - Messages)` too) is drawn in the system's font; `(Default)`, unlike empty, is a font of the object's own, so its owner's doesn't show through.
+  Their sizes, which differ by use on a Mac, are left to themes (5.25).
+  **The pseudoFonts (FNT-5, maintainer, 2026-12-24):** no font names are built in for each system; a global array property, `the pseudoFonts`, keyed by use (`Menu`, with or without its parentheses, in any case; any other key is an error), gives each use a list of fonts tried in order, then stand-ins of the first one's kind, then the system's; empty, as by default, is the system's font.
+  It is the program's, not a stack's; `the textFont` keeps the name, which becomes fonts only when drawn (the view's `pseudoFonts`, read by `fontStack` in `web/fonts.mjs`; new ones redraw every window).
   Stack files add a CSS size to `<font size>`, which HTML stops at 7 (SFH-12), and browser parts do the same.
   **Step 4 (STY-6, STY-7, 2026-12-03):**
   `the RTFText` (`rtf.rs`) and `the markdownText` (`markdown.rs`, GitHub-flavored; the name is ours) of a field or a chunk, read and set; each block becomes lines (a heading bold and larger, a list item with a bullet, code in `monospace`).

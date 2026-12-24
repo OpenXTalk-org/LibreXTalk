@@ -1495,6 +1495,8 @@ pub struct Interpreter {
     edit_pressed: Option<ObjId>,
     /// The menubar shown when the front window has none (MNU-16).
     default_menubar: Option<ObjId>,
+    /// The fonts each font named for its use stands for, by use (FNT-5).
+    pseudo_fonts: Array,
     /// What `undo` and `redo` take back and make again (EDM-10).
     undo_steps: Vec<edit::Step>,
     redo_steps: Vec<edit::Step>,
@@ -1659,6 +1661,7 @@ impl Interpreter {
             mouse_clicked: false,
             edit_pressed: None,
             default_menubar: None,
+            pseudo_fonts: Array::new(),
             undo_steps: Vec::new(),
             redo_steps: Vec::new(),
             click_char: None,
@@ -2067,6 +2070,11 @@ impl Interpreter {
                 }
                 "tool" => {
                     let v = self.tool.clone();
+                    self.push(v);
+                }
+                // FNT-5: every use, with its fonts or empty.
+                "pseudofonts" => {
+                    let v = Value::from(self.pseudo_fonts_view(true));
                     self.push(v);
                 }
                 // MNU-16: its long id, as in LiveCode.
@@ -2810,6 +2818,20 @@ impl Interpreter {
                     }
                 } else if name == "tool" {
                     self.choose_tool(value.text(), host)?;
+                } else if name == "pseudofonts" {
+                    // FNT-5: an array of uses and their fonts; empty for
+                    // the system's own for each.
+                    let mut fonts = Array::new();
+                    if let Some(given) = value.as_array() {
+                        for (key, v) in given.iter() {
+                            fonts.set(pseudo_font_use(key)?, Value::from(v.text().trim()));
+                        }
+                    } else if !value.text().trim().is_empty() {
+                        return Err(XtError::new(
+                            "The pseudoFonts is an array: set the pseudoFonts[\"Menu\"] to a list of fonts",
+                        ));
+                    }
+                    self.pseudo_fonts = fonts;
                 } else if name == "defaultmenubar" {
                     // MNU-16: a group, or empty for none.
                     let text = value.text().trim().to_string();
@@ -3480,6 +3502,10 @@ impl Interpreter {
                     let v = found.map(|(_, data)| Value::from(data.clone()));
                     self.push(v.unwrap_or_default());
                     return Ok(Flow::Continue);
+                } else if name.eq_ignore_ascii_case("pseudofonts") {
+                    let found = self.pseudo_fonts.get(pseudo_font_use(&key)?).cloned();
+                    self.push(found.unwrap_or_default());
+                    return Ok(Flow::Continue);
                 } else if name.eq_ignore_ascii_case("dragdata") {
                     &self.drag.data
                 } else if is_clipboard_data(&name) {
@@ -3513,6 +3539,9 @@ impl Interpreter {
                     self.clipboard_changed(host);
                 } else if name.eq_ignore_ascii_case("dragdata") {
                     self.drag.data.set(&key.to_lowercase(), value);
+                } else if name.eq_ignore_ascii_case("pseudofonts") {
+                    let fonts = Value::from(value.text().trim());
+                    self.pseudo_fonts.set(pseudo_font_use(&key)?, fonts);
                 } else {
                     return Err(XtError::new(format!("the {name} has no keys")));
                 }
@@ -10826,6 +10855,19 @@ impl Interpreter {
         self.pictures.add(pack)
     }
 
+    /// The pseudoFonts (FNT-5): each use with its fonts, or, for the page,
+    /// only the uses given some.
+    fn pseudo_fonts_view(&self, every: bool) -> Array {
+        let mut out = Array::new();
+        for name in PSEUDO_FONT_USES {
+            let fonts = self.pseudo_fonts.get(name).cloned().unwrap_or_default();
+            if every || !fonts.text().is_empty() {
+                out.set(name, fonts);
+            }
+        }
+        out
+    }
+
     pub fn view(&self) -> Result<Value, XtError> {
         self.view_in(&Look::builtin(false))
     }
@@ -10868,6 +10910,11 @@ impl Interpreter {
             .filter(|g| self.world.get(*g).is_some())
         {
             view.set("menubar", self.menus_in(group, dark)?);
+        }
+        // FNT-5: the fonts each use stands for, for the page to draw.
+        let fonts = self.pseudo_fonts_view(false);
+        if !fonts.is_empty() {
+            view.set("pseudoFonts", Value::from(fonts));
         }
         // CUR-1
         for (hint, key) in [("cursor", "cursor"), ("defaultcursor", "defaultCursor")] {
@@ -14309,6 +14356,35 @@ const IDE_SETTINGS: &[(&str, &str, SettingCheck)] = &[
     ("userModify", "true", SettingCheck::Boolean),
 ];
 
+/// The fonts named for their use (FNT-4), as OpenXTalk lists them.
+const PSEUDO_FONT_USES: [&str; 7] = [
+    "Default",
+    "Menu",
+    "Message",
+    "Styled Text",
+    "System",
+    "Text",
+    "Tooltip",
+];
+
+/// A key of the pseudoFonts (FNT-5): a use, in any case, with or without
+/// its parentheses.
+fn pseudo_font_use(key: &str) -> Result<&'static str, XtError> {
+    let bare = key.trim();
+    let bare = bare
+        .strip_prefix('(')
+        .and_then(|k| k.strip_suffix(')'))
+        .unwrap_or(bare);
+    PSEUDO_FONT_USES
+        .into_iter()
+        .find(|u| u.eq_ignore_ascii_case(bare.trim()))
+        .ok_or_else(|| {
+            XtError::new(format!(
+                "\"{key}\" isn't a font's use; the pseudoFonts has {}",
+                PSEUDO_FONT_USES.join(", ")
+            ))
+        })
+}
 fn paint_setting(name: &str) -> Option<(&'static str, &'static str, SettingCheck)> {
     PAINT_SETTINGS
         .iter()

@@ -19,7 +19,7 @@
 // Every part is placed by its rect, in card coordinates, and hidden when
 // visible is false. Later parts are in front of earlier ones.
 
-import { fontStack } from "./fonts.mjs";
+import { fontStack, setPseudoFonts } from "./fonts.mjs";
 
 /** A rect property, "left,top,right,bottom", as numbers; zeros if bad. */
 export function parseRect(text) {
@@ -907,6 +907,7 @@ function edgePicture({ width: w, height: h }, { edges, width, shadow, ring }) {
  * to the engine.
  */
 export function render(container, view, events) {
+  setPseudoFonts(view?.pseudoFonts);
   const { card, parts } = describe(view);
   container.replaceChildren(buildCard(container.ownerDocument, card, parts, events));
 }
@@ -2711,7 +2712,9 @@ export function renderScreen(container, view, events) {
   const last = drawnViews.get(container);
   const now = { view, width: container.clientWidth, height: container.clientHeight };
   drawnViews.set(container, now);
-  if (last && (onlyTyped(container, last, now) || drawnBeside(container, last, now, events))) return;
+  // FNT-5: new pseudoFonts change every text drawn in one, so all is drawn.
+  const fontsChanged = setPseudoFonts(view?.pseudoFonts);
+  if (last && !fontsChanged && (onlyTyped(container, last, now) || drawnBeside(container, last, now, events))) return;
   const all = describeWindows(view);
   // Minimized windows are not drawn; they wait in the taskbar.
   const windows = all.filter((w) => !w.iconic);
@@ -2796,6 +2799,15 @@ export function renderScreen(container, view, events) {
   // Only in what has text: a slider's selectionStart is null, and setting
   // a selection there is an error.
   const selection = ref && typeof active.selectionStart === "number" ? [active.selectionStart, active.selectionEnd] : null;
+  // SEL-14: every other field keeps its selection too, as a field does
+  // without the focus, while its text is the same: a click on a list that
+  // selects a line of another field mustn't lose it to the next redraw.
+  const kept = [];
+  for (const el of container.querySelectorAll(":scope > .xt-screen [data-ref]")) {
+    if (el !== active && typeof el.selectionStart === "number" && (el.selectionStart || el.selectionEnd)) {
+      kept.push([el.dataset.ref, el.value, el.selectionStart, el.selectionEnd]);
+    }
+  }
   // Each window's card as it was, for a visual effect (VFX-3).
   const before = new Map();
   for (const frame of container.querySelectorAll(".xt-window")) {
@@ -2814,6 +2826,10 @@ export function renderScreen(container, view, events) {
     const old = container.querySelector(":scope > .xt-screen");
     if (old) old.replaceWith(screen);
     else container.prepend(screen);
+    for (const [r, value, a, b] of kept) {
+      const again = screen.querySelector(`[data-ref="${CSS.escape(r)}"]`);
+      if (again?.value === value && "setSelectionRange" in again) again.setSelectionRange(a, b);
+    }
     if (ref) {
       const again = screen.querySelector(`[data-ref="${CSS.escape(ref)}"]`);
       again?.focus();

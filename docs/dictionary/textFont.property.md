@@ -4,7 +4,7 @@ type: property
 layer: object model
 status: built
 synonyms:
-rules: FNT-3, EFF-2, EFF-7
+rules: FNT-3, FNT-4, EFF-2, EFF-7
 compat: HyperCard, LiveCode
 platforms: all
 ---
@@ -25,6 +25,8 @@ set the textFont of <chunk> of <field> to <value>
 ```
 
 A new object has none of its own (EFF-7, as in OpenXTalk), so `the effective textFont` inherits it from the object's groups, card, background, and stack ([`effective`](effective.keyword.md)), and the page draws the object in that font.
+
+A font may be named for its use, as [`fontNames`](fontNames.function.md) lists them: `(Menu)`, `(Text)`, `(System)`, and the others are the system's own font for that use (FNT-4). `(Default)` is the font for the kind of control: unlike empty, it is the object's own, so its owner's font doesn't show through. [`the pseudoFonts`](pseudoFonts.property.md) chooses the fonts each use draws in (FNT-5).
 
 ## Examples
 

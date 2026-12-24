@@ -693,11 +693,17 @@ put the selectedChunk
 focus on nothing
 put the selectedField
 put line 1 of the fontNames
-put \"Courier\" is among the lines of the fontNames";
+put \"Courier\" is among the lines of the fontNames
+put line 4 to 10 of the fontNames";
     let out = run(src);
     assert_eq!(out[0], "");
     assert!(out[1].starts_with("char 4 to 3"), "{out:?}");
-    assert_eq!(&out[2..], ["", "sans-serif", "true"]);
+    assert_eq!(&out[2..5], ["", "sans-serif", "true"]);
+    // FNT-4: the fonts named for their use.
+    assert_eq!(
+        out[5],
+        "(Default)\n(Menu)\n(Message)\n(Styled Text)\n(System)\n(Text)\n(Tooltip)"
+    );
 }
 
 #[test]
@@ -1582,4 +1588,52 @@ put charToNum(cr)
     // HyperCard's own constants still can't be changed.
     let err = run_err("put 1 into return");
     assert!(err.message.contains("constant"), "{}", err.message);
+}
+
+// FNT-4: `(Default)` is a font of the object's own, so its owner's
+// doesn't show through, as empty lets it.
+#[test]
+fn fnt_4_default_is_a_font_of_its_own() {
+    let out = run("set the textFont of this card to \"Courier\"\ncreate button \"B\"\nput the effective textFont of button \"B\"\nset the textFont of button \"B\" to \"(Default)\"\nput the effective textFont of button \"B\"");
+    assert_eq!(out, ["Courier", "(Default)"]);
+}
+
+// FNT-5: the pseudoFonts, the fonts a font named for its use stands for,
+// tried in order before the system's own; every use is a key, written
+// with or without parentheses, in any case.
+#[test]
+fn fnt_5_the_pseudo_fonts_are_set_by_use() {
+    let out = run(
+        r#"set the pseudoFonts["Menu"] to "Lucida Grande, Helvetica Neue"
+put the pseudoFonts["(menu)"]
+put the keys of the pseudoFonts
+put the pseudoFonts["Text"] is empty
+put "Monaco" into tFonts["text"]
+set the pseudoFonts to tFonts
+put the pseudoFonts["Text"] & "|" & the pseudoFonts["Menu"]
+set the pseudoFonts to empty
+put the pseudoFonts["Text"] is empty
+try
+  set the pseudoFonts["Heading"] to "Georgia"
+catch tError
+  put tError
+end try"#,
+    );
+    assert_eq!(out[0], "Lucida Grande, Helvetica Neue");
+    let mut keys: Vec<&str> = out[1].lines().collect();
+    keys.sort();
+    assert_eq!(
+        keys,
+        [
+            "Default",
+            "Menu",
+            "Message",
+            "Styled Text",
+            "System",
+            "Text",
+            "Tooltip"
+        ]
+    );
+    assert_eq!(&out[2..5], ["true", "Monaco|", "true"]);
+    assert!(out[5].contains("isn't a font's use"), "{out:?}");
 }
