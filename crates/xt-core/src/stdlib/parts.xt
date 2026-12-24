@@ -309,6 +309,11 @@ part scrollbar plural scrollbars, sbs synonyms sb
   property lockLocation default false type boolean
   property cantSelect default false type boolean
   property enabled default true type boolean
+  -- SCB-1 (OXT's dictionary, "style"): a standard scrollbar, a "scale"
+  -- slider (a bead on a wire), or a "progress" bar, which has no thumb.
+  property style default "scrollbar" choices "scrollbar,scale,progress"
+  -- SCB-2 (OXT's dictionary, "orientation"): read from its shape, never
+  -- stored: vertical when it is at least as tall as it is wide.
   property orientation default "vertical" choices "vertical,horizontal"
   -- How its value is shown, as the global numberFormat (MetaCard).
   property numberFormat default ""

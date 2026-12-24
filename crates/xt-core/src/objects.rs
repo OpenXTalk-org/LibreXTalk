@@ -3460,6 +3460,13 @@ impl World {
                 points = Some(value.text().to_string());
                 continue;
             }
+            // SCB-2: a scrollbar's orientation is its shape, so one a file
+            // stored (older libreXTalk stacks, imports) is left to its rect.
+            if name.eq_ignore_ascii_case("orientation")
+                && self.get(obj).is_some_and(|o| o.kind == ObjKind::Scrollbar)
+            {
+                continue;
+            }
             if let Err(e) = self.set_prop_value(obj, name, value.clone()) {
                 // From another program (OXT-10): leave that property out
                 // and say so, rather than refuse the stack.
@@ -3828,6 +3835,14 @@ impl World {
                 return Ok(self.files.get(&id).cloned().unwrap_or_default())
             }
             "mode" if obj.kind == ObjKind::Stack => return Ok(self.mode_number(id).to_string()),
+            // SCB-2: a scrollbar's orientation is its shape (OXT's
+            // dictionary): vertical when it is at least as tall as wide.
+            "orientation" if obj.kind == ObjKind::Scrollbar => {
+                let rect = self.get_prop(id, "rect")?;
+                let [l, t, r, b] = parse_rect(&rect).unwrap_or([0.0, 0.0, 16.0, 100.0]);
+                let tall = b - t >= r - l;
+                return Ok(if tall { "vertical" } else { "horizontal" }.to_string());
+            }
             // SYN-4: invisible (inv) is the opposite of visible, as in
             // OpenXTalk; only visible is kept.
             "invisible" => {
@@ -4530,6 +4545,11 @@ impl World {
             return Err(XtError::new(format!(
                 "The {key} of an object can't be changed"
             )));
+        }
+        if key == "orientation" && kind == ObjKind::Scrollbar {
+            return Err(XtError::new(
+                "The orientation of a scrollbar can't be set: change its width and height",
+            ));
         }
         if is_picture(kind, &key) {
             return self.set_picture(id, &key, Value::from(value));

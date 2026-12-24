@@ -4064,19 +4064,51 @@ put "set up"`);
   await page.waitFor(`window.xtUi.puts.filter((p) => p === "picked One").length === 2`, { what: "the palette's choice" });
 });
 
+test("a scrollbar, a scale, and a progress bar look different, and go the way their shape does (SCB-1, SCB-2)", { skip }, async () => {
+  const page = await pageWith(`create scrollbar "Bar"
+set the rect of scrollbar "Bar" to 20, 20, 220, 40
+create scrollbar "Scale"
+set the style of scrollbar "Scale" to "scale"
+set the rect of scrollbar "Scale" to 20, 60, 220, 80
+create scrollbar "Done"
+set the style of scrollbar "Done" to "progress"
+set the rect of scrollbar "Done" to 20, 100, 220, 120
+set the thumbPosition of scrollbar "Done" to 40
+create scrollbar "Up"
+set the rect of scrollbar "Up" to 240, 20, 260, 200
+hide message box`);
+  await page.waitFor(`!!document.querySelector('[data-name="Up"]')`, { what: "the scrollbars" });
+  const look = (name) =>
+    page.eval(`(() => { const el = document.querySelector('[data-name="${name}"]');
+      return [el.classList.contains("xt-sb-scrollbar"), el.classList.contains("xt-sb-scale"), el.classList.contains("xt-sb-progress"), el.classList.contains("xt-vertical"), el.style.getPropertyValue("--xt-thumb")].join(" "); })()`);
+  // A wide one is horizontal; a scrollbar's thumb is long, a scale's round, a progress bar has none.
+  assert.equal(await look("Bar"), "true false false false 40px");
+  assert.equal(await look("Scale"), "false true false false 18px");
+  assert.equal(await look("Done"), "false false true false 0px");
+  assert.equal(await look("Up"), "true false false true 36px");
+  if (process.env.XT_SHOT) {
+    const { data } = await page.send("Page.captureScreenshot", { format: "png" });
+    writeFileSync(`${process.env.XT_SHOT}-scrollbars.png`, Buffer.from(data, "base64"));
+  }
+  // A progress bar isn't moved by the pointer.
+  await page.drag('[data-name="Done"]', 80, 0);
+  assert.equal(await page.eval(`document.querySelector('[data-name="Done"]').value`), "40");
+});
+
 test("a slider tells its script as it is dragged, though the card is redrawn", { skip }, async () => {
   // SLD-1, SLD-2
   const page = await pageWith(`create scrollbar "Volume"
-set the orientation of scrollbar "Volume" to "horizontal"
+set the style of scrollbar "Volume" to "scale"
 set the rect of scrollbar "Volume" to 20, 20, 238, 44
 set the script of scrollbar "Volume" to "on scrollbarDrag pValue; put pValue into field 1; end scrollbarDrag"
 create field "Shown"
 set the rect of field 1 to 260, 20, 320, 44
 create scrollbar "Tall"
+set the style of scrollbar "Tall" to "scale"
 set the rect of scrollbar "Tall" to 30, 60, 54, 260
 set the thumbPosition of scrollbar "Tall" to 40
 create scrollbar "Off"
-set the orientation of scrollbar "Off" to "horizontal"
+set the style of scrollbar "Off" to "scale"
 set the rect of scrollbar "Off" to 80, 80, 238, 104
 set the thumbPosition of scrollbar "Off" to 60
 set the enabled of scrollbar "Off" to false
@@ -4084,7 +4116,7 @@ create stack "Night"
 set the stackAppearance of this stack to "dark"
 set the rect of this stack to 560, 120, 800, 260
 create scrollbar "Dim"
-set the orientation of scrollbar "Dim" to "horizontal"
+set the style of scrollbar "Dim" to "scale"
 set the rect of scrollbar "Dim" to 20, 20, 200, 44
 set the thumbPosition of scrollbar "Dim" to 70
 go stack "Untitled"

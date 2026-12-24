@@ -194,7 +194,9 @@ command toolsPlace pKind, pKey
          put 118 into tH
          break
       case "scrollbar"
-         put 128 into tW
+         -- Wide, so it reads as horizontal (its shape is its orientation,
+         -- SCB-2) and is easy to see and drag.
+         put 200 into tW
          put 20 into tH
          break
       default
