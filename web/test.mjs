@@ -231,6 +231,25 @@ put the stackAppearance of this stack`);
   assert.deepEqual(ui.out, ["Tour 22", "2", "Colors", "dark"]);
 });
 
+test("no part on a Tour card covers the background's Back or Next button", async () => {
+  // Reported by the maintainer 2026-12-24: two demo buttons sat over Back.
+  const tour = await readFile(fileURLToPath(new URL("./tour.xtstack.html", import.meta.url)), "utf8");
+  const rectOf = (tag) => tag.match(/ rect="(-?\d+),(-?\d+),(-?\d+),(-?\d+)"/)?.slice(1).map(Number);
+  const nav = ["Back", "Next"].map((name) => rectOf(tour.match(new RegExp(`<xt-button id="\\d+" name="${name}"[^>]*>`))[0]));
+  const [, cards] = tour.split(/(?=<xt-card )/).reduce(([seen, list], chunk) => [true, seen ? [...list, chunk] : list], [false, []]);
+  for (const card of cards) {
+    const cardName = card.match(/name="([^"]*)"/)[1];
+    for (const tag of card.match(/<xt-[a-z]+ id="\d+" [^>]*>/g) ?? []) {
+      const r = rectOf(tag);
+      if (!r || / visible="false"/.test(tag)) continue;
+      for (const [i, b] of nav.entries()) {
+        const over = r[0] < b[2] && r[2] > b[0] && r[1] < b[3] && r[3] > b[1];
+        assert.ok(!over, `${tag.match(/name="([^"]*)"/)[1]} on ${cardName} covers ${["Back", "Next"][i]}`);
+      }
+    }
+  }
+});
+
 test("the Tour's newer cards work: colors, styled text, music, and motion", async () => {
   const tour = await readFile(fileURLToPath(new URL("./tour.xtstack.html", import.meta.url)), "utf8");
   const { h, ui, library } = await host({});
@@ -488,6 +507,14 @@ test("the Tools palette's width icons, numbers, and labels follow light and dark
   await h.run('set the stackAppearance of stack "Tools" to "dark"');
   // TL-23: FILL's label sits on its light swatch box, so it stays dark.
   assert.equal(await ink(), "235,235,235 235,235,235 40,40,40");
+});
+
+test("graphics drawn with the Tools palette start flat, even after it resets the templates (PRT-23)", async () => {
+  const { h, ui, library } = await host({});
+  library.addPicked("tools.xtstack.html", await readFile(fileURLToPath(new URL("./tools.xtstack.html", import.meta.url)), "utf8"));
+  await h.run('open stack "tools.xtstack.html"\npalette stack "Tools"');
+  await h.run('send "toolsApplyTemplates rect" to card 1 of stack "Tools"\nput the threeD of the templateGraphic && the threeD of the templateField && the threeD of the templateButton');
+  assert.equal(ui.out.pop().trim(), "false false true");
 });
 
 test("only the colors have swatch boxes; the shapes and Draw Filled are drawn in the ink (TL-23)", async () => {
