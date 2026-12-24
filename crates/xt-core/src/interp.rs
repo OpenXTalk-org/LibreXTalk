@@ -8577,12 +8577,30 @@ impl Interpreter {
                 {
                     // OpenXTalk ignores lines outside the handlers, so a
                     // script that has some still runs (OXT-15).
-                    let ran = self.set_script(id, &handlers_only(&text)).is_ok();
-                    // OXT-6: keep the text, note why it doesn't run yet.
+                    let mut ran = self.set_script(id, &handlers_only(&text)).is_ok();
                     let which = self.world.name_form(id, "name").unwrap_or_default();
+                    // OXT-19: a handler that doesn't compile is commented
+                    // out, with why, so the rest of the script runs.
+                    let mut kept = text.clone();
+                    if !ran {
+                        let (fixed, out) = self.comment_out_failing(id, &text);
+                        if !out.is_empty() {
+                            ran = true;
+                            kept = fixed;
+                            for (name, why) in out {
+                                notes.push(format!(
+                                    "The handler {name} of {which}'s script doesn't compile in libreXTalk, so it was commented out ({why})"
+                                ));
+                            }
+                        }
+                    }
+                    // OXT-6: keep the text, note why it doesn't run yet.
                     if let Some(obj) = self.world.get_mut(id) {
                         obj.props
-                            .insert("script".to_string(), Value::from(text.as_str()));
+                            .insert("script".to_string(), Value::from(kept.as_str()));
+                    }
+                    if ran && kept != text {
+                        continue;
                     }
                     if ran {
                         notes.push(format!(
@@ -8685,6 +8703,36 @@ impl Interpreter {
                 "The script of an object must be plain text, not binary data",
             )),
         }
+    }
+
+    /// OXT-19: comment out, one at a time, the handlers of a script that
+    /// don't compile, until the rest does. Gives the new text and each
+    /// handler commented out with its error; nothing if the error isn't in
+    /// a handler, or the rest still doesn't compile.
+    fn comment_out_failing(&mut self, id: ObjId, text: &str) -> (String, Vec<(String, String)>) {
+        let mut text = text.to_string();
+        let mut out = Vec::new();
+        // Each round comments out one handler, so this ends.
+        for _ in 0..text.lines().count() {
+            // The parser's own error has the line, which `set_script`'s
+            // message only names in its text.
+            let source = handlers_only(&text);
+            let hc = self.world.hc_addressing(id);
+            let e = match parse_script_hc(&source, &self.part_names(), hc) {
+                Ok(_) => match self.set_script(id, &source) {
+                    Ok(()) => return (text, out),
+                    Err(_) => break,
+                },
+                Err(e) => e,
+            };
+            let Some((first, last, name)) = e.line.and_then(|l| handler_around(&text, l)) else {
+                break;
+            };
+            let why = e.message.clone();
+            text = comment_lines(&text, first, last, &why);
+            out.push((name, why));
+        }
+        (text, Vec::new())
     }
 
     /// Compile a script and install its handlers on an object.
@@ -14015,6 +14063,57 @@ fn handlers_only(text: &str) -> String {
         }
     }
     lines.join("\n")
+}
+
+/// OXT-19: the handler of `text` that holds 0-based `line`, as the first
+/// and last line of it, and its name; None if the line isn't in one.
+fn handler_around(text: &str, line: usize) -> Option<(usize, usize, String)> {
+    let mut open: Option<(usize, String)> = None;
+    for (i, l) in text.lines().enumerate() {
+        let mut words = l.split_whitespace().map(str::to_lowercase);
+        let mut first = words.next().unwrap_or_default();
+        if first == "private" {
+            first = words.next().unwrap_or_default();
+        }
+        let name = words.next().unwrap_or_default();
+        let starts = ["on", "function", "command", "getprop", "setprop"].contains(&first.as_str());
+        if open.is_none() && starts {
+            // The name as the script spells it, for the note.
+            let spelled = l.split_whitespace().find(|w| w.eq_ignore_ascii_case(&name));
+            open = Some((i, spelled.unwrap_or(&name).to_string()));
+        } else if first == "end"
+            && open
+                .as_ref()
+                .is_some_and(|(_, n)| n.eq_ignore_ascii_case(&name))
+        {
+            let (start, name) = open.take()?;
+            if (start..=i).contains(&line) {
+                return Some((start, i, name));
+            }
+        }
+    }
+    // A handler with no `end` runs to the end of the script.
+    open.filter(|(start, _)| *start <= line)
+        .map(|(start, name)| (start, text.lines().count().saturating_sub(1), name))
+}
+
+/// OXT-19: `text` with lines `first` to `last` behind `-- `, after a
+/// comment saying why.
+fn comment_lines(text: &str, first: usize, last: usize, why: &str) -> String {
+    let mut out = Vec::new();
+    for (i, l) in text.lines().enumerate() {
+        if i == first {
+            out.push(format!(
+                "-- libreXTalk commented this handler out: it doesn't compile here ({why})"
+            ));
+        }
+        if (first..=last).contains(&i) {
+            out.push(format!("-- {l}"));
+        } else {
+            out.push(l.to_string());
+        }
+    }
+    out.join("\n")
 }
 
 /// `line 2 of field 1` and `char 3 to 5 of field 1`, as `the clickLine` and
