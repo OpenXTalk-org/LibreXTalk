@@ -2776,7 +2776,8 @@ impl Interpreter {
                 } else if name == "lockmessages"
                     || matches!(
                         name.as_str(),
-                        "lockmoves"
+                        "lockscreen"
+                            | "lockmoves"
                             | "lockrecent"
                             | "lockmenus"
                             | "lockcolormap"
@@ -2796,6 +2797,9 @@ impl Interpreter {
                     };
                     if name == "lockmessages" {
                         self.lock_messages = on;
+                    } else if name == "lockscreen" {
+                        // LCK-3: as `lock screen` and `unlock screen`.
+                        self.lock_screen = on;
                     } else {
                         self.hints.insert(name.clone(), bool_text(on));
                     }

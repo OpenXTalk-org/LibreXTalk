@@ -4459,6 +4459,9 @@ put the pattern && the powerKeys && the dragSpeed && the editBackground && the u
     assert!(run_err("set the userModify to maybe")
         .message
         .contains("userModify"));
+}
+
+#[test]
 fn psh_1_push_card_and_pop_card_go_back_in_reverse_order() {
     let script = r#"
 create card
@@ -4531,4 +4534,10 @@ put the number of this card
     assert!(run_err("put the long id of recent card")
         .message
         .contains("no recent card"));
+}
+
+#[test]
+fn lck_3_the_lockscreen_can_be_set_as_lock_screen_does() {
+    let script = "set the lockScreen to true\nput the lockScreen\nset lockScreen to false\nput the lockScreen";
+    assert_eq!(run(script), vec!["true", "false"]);
 }
