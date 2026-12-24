@@ -20,7 +20,7 @@
   --accent-text: #ffffff;
   --error: #b3261e;
   font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
-  font-size: 15px;
+  font-size: calc(15px * var(--xt-text-scale, 1));
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -66,7 +66,7 @@ button:disabled { opacity: .5; cursor: default; }
 .xt-player-bare .xt-player-bar { display: none; }
 /* PLY-10, PLY-11 */
 .xt-player-mirrored { transform: scaleX(-1); }
-.xt-player-badge { display: none; position: absolute; left: 4px; bottom: 4px; width: 16px; height: 14px; padding: 0; margin: 0; border: 1px solid #777; border-radius: 3px; background: linear-gradient(#f4f4f4, #cfcfcf); color: #222; font: 8px system-ui, sans-serif; cursor: default; }
+.xt-player-badge { display: none; position: absolute; left: 4px; bottom: 4px; width: 16px; height: 14px; padding: 0; margin: 0; border: 1px solid #777; border-radius: 3px; background: linear-gradient(#f4f4f4, #cfcfcf); color: #222; font: calc(8px * var(--xt-text-scale, 1)) system-ui, sans-serif; cursor: default; }
 .xt-player-badged .xt-player-badge { display: block; }
 .xt-player-button { flex: 0 0 18px; padding: 0; margin: 0; border: 0; border-right: 1px solid #9a9a9a; border-radius: 0; background: none; color: inherit; display: flex; align-items: center; justify-content: center; cursor: default; }
 .xt-player-button:active { background: #b8b8b8; }
@@ -75,7 +75,7 @@ button:disabled { opacity: .5; cursor: default; }
 .xt-player-loaded { position: absolute; left: 0; top: 0; bottom: 0; background: #d6d6d6; border-radius: 2px; }
 .xt-player-selection { position: absolute; top: 0; bottom: 0; background: #7aa7e8; }
 /* PLY-8: a live stream's edge, red while playing at it. */
-.xt-player-live { flex: 0 0 auto; padding: 0 4px; margin: 0; border: 0; border-left: 1px solid #9a9a9a; border-radius: 0; background: none; font: bold 9px system-ui, sans-serif; color: #666; cursor: default; }
+.xt-player-live { flex: 0 0 auto; padding: 0 4px; margin: 0; border: 0; border-left: 1px solid #9a9a9a; border-radius: 0; background: none; font: bold calc(9px * var(--xt-text-scale, 1)) system-ui, sans-serif; color: #666; cursor: default; }
 .xt-player-live.xt-player-at-edge { color: #d01818; }
 .xt-player-head { position: absolute; top: -4px; width: 7px; height: 14px; margin-left: -4px; background: linear-gradient(#fff, #bbb); border: 1px solid #444; border-radius: 2px; }
 /* A window frame follows its stack's appearance (THM-4). */
@@ -91,14 +91,14 @@ button:disabled { opacity: .5; cursor: default; }
 .xt-titlebar { position: relative; border-radius: 8px 8px 0 0; display: flex; align-items: center; justify-content: center; flex: none;
   background: var(--win-title-bg-inactive); color: var(--win-title-fg-inactive); cursor: default; user-select: none; touch-action: none; }
 .xt-top > .xt-titlebar { background: var(--win-title-bg); color: var(--win-title-fg); }
-.xt-title { font: 600 13px system-ui, -apple-system, "Segoe UI", sans-serif; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: calc(100% - 64px); }
-.xt-mode-palette .xt-title { font-size: 11px; }
+.xt-title { font: 600 calc(13px * var(--xt-text-scale, 1)) system-ui, -apple-system, "Segoe UI", sans-serif; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: calc(100% - 64px); }
+.xt-mode-palette .xt-title { font-size: calc(11px * var(--xt-text-scale, 1)); }
 .xt-buttons { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); display: flex; gap: 6px; }
 .xt-wbtn { width: 20px; height: 20px; padding: 0; border: 0; border-radius: 50%; background: var(--win-button); color: inherit;
-  font: 13px/20px system-ui, sans-serif; cursor: pointer; }
+  font: calc(13px * var(--xt-text-scale, 1))/20px system-ui, sans-serif; cursor: pointer; }
 .xt-wbtn:hover { background: var(--win-button-hover); }
 .xt-mode-palette .xt-buttons { right: 4px; }
-.xt-mode-palette .xt-wbtn { width: 14px; height: 14px; font-size: 11px; line-height: 14px; }
+.xt-mode-palette .xt-wbtn { width: 14px; height: 14px; font-size: calc(11px * var(--xt-text-scale, 1)); line-height: 14px; }
 .xt-frameless, .xt-frameless > .xt-titlebar { border: 0; border-radius: 0; }
 /* Resizing (WIN-17): edges and corners that reach a little past the window,
    with the system's cursors, and a grip that shows the window resizes. */
@@ -118,7 +118,7 @@ button:disabled { opacity: .5; cursor: default; }
 .xt-taskbar { position: absolute; z-index: 10000; left: 0; right: 0; bottom: 0; height: 32px; display: flex; gap: 6px; align-items: center; padding: 0 8px;
   background: var(--win-title-bg); border-top: 1px solid var(--win-border); }
 .xt-task { border: 1px solid var(--win-border); border-radius: 6px; background: var(--win-title-bg-inactive); color: var(--win-title-fg);
-  font: 12px system-ui, -apple-system, "Segoe UI", sans-serif; padding: 3px 12px; cursor: pointer; }
+  font: calc(12px * var(--xt-text-scale, 1)) system-ui, -apple-system, "Segoe UI", sans-serif; padding: 3px 12px; cursor: pointer; }
 .xt-task:hover { background: var(--win-button-hover); }
 /* Parts are cut off at the card's edges. */
 .xt-window .xt-card { border: 0; border-radius: 0; box-shadow: none; margin: 0; overflow: clip; }
@@ -147,20 +147,20 @@ button:disabled { opacity: .5; cursor: default; }
   border-bottom: 1px solid var(--win-border); }
 /* A menu's title is a plain rectangle the height of the bar, as desktop
    menubars draw them (MNU-21). */
-.xt-menubar-item { border: 0; background: none; color: var(--win-title-fg); font: 13px system-ui, -apple-system, "Segoe UI", sans-serif;
+.xt-menubar-item { border: 0; background: none; color: var(--win-title-fg); font: calc(13px * var(--xt-text-scale, 1)) system-ui, -apple-system, "Segoe UI", sans-serif;
   padding: 0 10px; border-radius: 0; cursor: default; align-self: stretch; }
 .xt-menubar-item:hover, .xt-menubar-item:focus-visible { background: var(--win-button); outline: none; }
 .xt-menu { position: fixed; z-index: 1000; min-width: 160px; padding: 4px; border: 1px solid var(--win-border); border-radius: 8px;
   background: var(--panel); color: var(--text); box-shadow: 0 6px 24px rgb(0 0 0 / .28); display: flex; flex-direction: column; }
 .xt-menu-item { display: grid; grid-template-columns: 16px 1fr auto; gap: 6px; align-items: center; text-align: left; border: 0;
-  background: none; color: inherit; font: 13px system-ui, -apple-system, "Segoe UI", sans-serif; padding: 4px 8px; border-radius: 5px; cursor: default; }
+  background: none; color: inherit; font: calc(13px * var(--xt-text-scale, 1)) system-ui, -apple-system, "Segoe UI", sans-serif; padding: 4px 8px; border-radius: 5px; cursor: default; }
 .xt-menu-item:hover:not(:disabled), .xt-menu-item:focus-visible { background: var(--accent); color: var(--accent-text); outline: none; }
 .xt-menu-item:disabled { color: var(--muted); }
-.xt-menu-shortcut { color: var(--muted); font-size: 12px; }
+.xt-menu-shortcut { color: var(--muted); font-size: calc(12px * var(--xt-text-scale, 1)); }
 .xt-menu-item:hover:not(:disabled) .xt-menu-shortcut { color: inherit; }
 .xt-menu-separator { height: 1px; margin: 4px 6px; background: var(--line); }
 .xt-drag-ghost { position: fixed; z-index: 2000; pointer-events: none; max-width: 240px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
-  padding: 2px 8px; border-radius: 5px; background: var(--panel); color: var(--text); border: 1px solid var(--win-border); font: 12px system-ui, -apple-system, "Segoe UI", sans-serif; opacity: .85; }
+  padding: 2px 8px; border-radius: 5px; background: var(--panel); color: var(--text); border: 1px solid var(--win-border); font: calc(12px * var(--xt-text-scale, 1)) system-ui, -apple-system, "Segoe UI", sans-serif; opacity: .85; }
 .xt-drag-ghost img { position: static; display: block; max-width: 240px; }
 .xt-menu > * { flex-shrink: 0; }
 .xt-menu-scrolls { scrollbar-width: none; scroll-padding-block: 22px; }
@@ -168,7 +168,7 @@ button:disabled { opacity: .5; cursor: default; }
 .xt-menu-more { position: sticky; height: 0; z-index: 1; }
 .xt-menu-more-up { top: 0; }
 .xt-menu-more-down { bottom: 0; }
-.xt-menu-more > div { position: absolute; left: 0; right: 0; height: 20px; line-height: 20px; text-align: center; font-size: 12px; background: var(--panel); cursor: default; }
+.xt-menu-more > div { position: absolute; left: 0; right: 0; height: 20px; line-height: 20px; text-align: center; font-size: calc(12px * var(--xt-text-scale, 1)); background: var(--panel); cursor: default; }
 .xt-menu-more-up > div { top: 0; }
 .xt-menu-more-down > div { bottom: 0; }
 .xt-part[role=tablist] { display: flex; gap: 2px; align-items: end; border: 0; border-bottom: 1px solid var(--xt-border, #b8b8be);
@@ -246,7 +246,7 @@ button:disabled { opacity: .5; cursor: default; }
 .xt-lasso-ants { stroke: #000; stroke-dasharray: 4 4; }
 @keyframes xt-lasso-ants { to { stroke-dashoffset: -8; } }
 @media (prefers-reduced-motion: no-preference) { .xt-lasso-ants { animation: xt-lasso-ants .6s linear infinite; } }
-.xt-part { position: absolute; box-sizing: border-box; margin: 0; font: 13px system-ui, -apple-system, "Segoe UI", sans-serif; }
+.xt-part { position: absolute; box-sizing: border-box; margin: 0; font: calc(13px * var(--xt-text-scale, 1)) system-ui, -apple-system, "Segoe UI", sans-serif; }
 .xt-button:not(label) { border: 1px solid #b8b8be; border-radius: 6px; background: #f6f6f8; color: #1d1d1f; padding: 0 6px; }
 .xt-button.xt-hilite { background: var(--accent); color: var(--accent-text); }
 /* autoHilite: pressed while the mouse is down. The engine's colors are
@@ -298,7 +298,7 @@ label.xt-button { display: flex; align-items: center; gap: 4px; }
 .xt-group-clear { pointer-events: none; }
 /* But not a see-through group in it: its own empty space is clear too. */
 .xt-group-clear > :not(.xt-group-clear) { pointer-events: auto; }
-.card-name { color: var(--muted); font-size: 13px; margin-left: 8px; font-weight: normal; text-transform: none; letter-spacing: 0; }
+.card-name { color: var(--muted); font-size: calc(13px * var(--xt-text-scale, 1)); margin-left: 8px; font-weight: normal; text-transform: none; letter-spacing: 0; }
 
 dialog::backdrop { background: rgb(0 0 0 / .35); }
 dialog .prompt { margin: 0 0 12px; white-space: pre-wrap; }
@@ -408,11 +408,11 @@ dialog .actions.stacked.default-last { flex-direction: column-reverse; }
 /* What can complete the word being typed (IDE-9). */
 .xt-choices { position: fixed; z-index: 1001; box-sizing: border-box; min-width: 220px; max-width: min(460px, 100vw); max-height: 198px; overflow-y: auto; padding: 4px;
   border: 1px solid #b8b8be; border-radius: 8px; background: #ffffff; color: #1d1d1f; box-shadow: 0 6px 24px rgb(0 0 0 / .28);
-  font: 12px ui-monospace, Menlo, Consolas, monospace; user-select: none; cursor: default; }
+  font: calc(12px * var(--xt-text-scale, 1)) ui-monospace, Menlo, Consolas, monospace; user-select: none; cursor: default; }
 .xt-choices.xt-dark { border-color: #55555a; background: #2a2a2d; color: #ececf0; }
 .xt-choice { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; padding: 2px 8px; border-radius: 5px; white-space: nowrap; }
 .xt-choice-note { overflow: hidden; text-overflow: ellipsis; }
-.xt-choice-note, .xt-choice-kind { font: 11px system-ui, -apple-system, "Segoe UI", sans-serif; opacity: .7; align-self: center; }
+.xt-choice-note, .xt-choice-kind { font: calc(11px * var(--xt-text-scale, 1)) system-ui, -apple-system, "Segoe UI", sans-serif; opacity: .7; align-self: center; }
 .xt-choice[aria-selected=true] { background: #0a5fd0; color: #ffffff; }
 .xt-choice[aria-selected=true] > span { opacity: 1; }
 /* A styled field (STY-8): runs as spans in an editable block. */

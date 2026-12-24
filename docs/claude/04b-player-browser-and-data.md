@@ -318,6 +318,11 @@ Not yet: compression, `put` into a byte of wide text, putting a file's bytes int
   Their sizes, which differ by use on a Mac, are left to themes (5.25).
   **The pseudoFonts (FNT-5, maintainer, 2026-12-24):** no font names are built in for each system; a global array property, `the pseudoFonts`, keyed by use (`Menu`, with or without its parentheses, in any case; any other key is an error), gives each use a list of fonts tried in order, then stand-ins of the first one's kind, then the system's; empty, as by default, is the system's font.
   It is the program's, not a stack's; `the textFont` keeps the name, which becomes fonts only when drawn (the view's `pseudoFonts`, read by `fontStack` in `web/fonts.mjs`; new ones redraw every window).
+  **Text zoomed alone (FNT-6, maintainer, 2026-12-24):** a browser may zoom text and not the page (Firefox's View > Zoom > Zoom Text Only), which overflows a stack's fields, laid out for their text's size; no page can turn it off, so the page undoes it.
+  `measureTextZoom` in `web/fonts.mjs` measures a line of 100px text in the page and on a canvas, which text zoom leaves alone; the ratio sets `--xt-text-scale` on the page's root to its inverse, and every pixel text size the page draws stacks and their windows with (`screen.css`, the IDE page's own CSS, a part's and a styled run's size) is `calc(size * var(--xt-text-scale, 1))`; line heights stay in pixels.
+  A minimum font size grows only small text (6px measured against the zoom) and can't be undone.
+  Either is checked when the page starts and when its window gets the focus or a new size, as a browser tells nothing when text zoom changes; a one-time note (kept in the page's storage) says what the page does and how to zoom everything instead (View > Zoom In, Command-plus or Control-plus).
+  Browser parts are web pages of their own and keep the browser's zoom.
   Stack files add a CSS size to `<font size>`, which HTML stops at 7 (SFH-12), and browser parts do the same.
   **Step 4 (STY-6, STY-7, 2026-12-03):**
   `the RTFText` (`rtf.rs`) and `the markdownText` (`markdown.rs`, GitHub-flavored; the name is ours) of a field or a chunk, read and set; each block becomes lines (a heading bold and larger, a list item with a bullet, code in `monospace`).

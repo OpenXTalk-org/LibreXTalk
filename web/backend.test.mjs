@@ -8,7 +8,7 @@ import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { XtEngine } from "../crates/xt-wasm/js/xt.mjs";
 import { tabStops, tabColumns, describe as describeView, describeWindows, findShortcut, shortcutKey, shortcutText, menuTree, parseDecorations, parseRect, cssColor, parsePoints, parsePathHandles, shapePath, runCss, resizedRect, stretchPoints, nearLine, blending, cursorCss, showCursor, penPath, mediaSpan, videoSite, siteEvent, siteCommand, effectsFilter, gradientAt, gradientPixels, partOpacity } from "./backend.mjs";
-import { fontStack, setPseudoFonts } from "./fonts.mjs";
+import { applyTextZoom, fontStack, measureTextZoom, scaledPx, setPseudoFonts } from "./fonts.mjs";
 
 const wasmBytes = await readFile(
   process.env.XT_WASM ??
@@ -772,6 +772,44 @@ create field "Plain"
     textDecoration: "underline line-through",
     verticalAlign: "4px",
   });
+});
+
+test("text zoomed alone is measured and undone (FNT-6)", () => {
+  // A stand-in page that draws text `zoom` times as wide as a canvas does,
+  // and no smaller than `min` pixels, as Firefox's settings do.
+  const fakeDoc = (zoom, min = 0) => {
+    const props = {};
+    const width = (font) => {
+      const px = Number(/(\d+)px/.exec(font)?.[1]);
+      return 15 * 0.6 * px;
+    };
+    return {
+      body: { append() {} },
+      documentElement: { style: { getPropertyValue: (k) => props[k] ?? "", setProperty: (k, v) => (props[k] = v) } },
+      props,
+      createElement(kind) {
+        if (kind === "canvas") {
+          const g = { font: "", measureText: () => ({ width: width(g.font) }) };
+          return { getContext: () => g };
+        }
+        const el = { style: { cssText: "" }, remove() {} };
+        el.getBoundingClientRect = () => {
+          const px = Number(/font:(\d+)px/.exec(el.style.cssText)?.[1]);
+          return { width: 15 * 0.6 * Math.max(px * zoom, min) };
+        };
+        return el;
+      },
+    };
+  };
+  assert.deepEqual(measureTextZoom(fakeDoc(1)), { zoom: 1, minimum: false });
+  const zoomed = fakeDoc(1.3);
+  assert.equal(applyTextZoom(zoomed).zoom.toFixed(2), "1.30");
+  assert.equal(Number(zoomed.props["--xt-text-scale"]).toFixed(3), (1 / 1.3).toFixed(3));
+  // A minimum font size: only small text grows, so there's nothing to undo.
+  const least = fakeDoc(1, 12);
+  assert.deepEqual(applyTextZoom(least), { zoom: 1, minimum: true });
+  assert.equal(least.props["--xt-text-scale"], "1");
+  assert.equal(scaledPx(13), "calc(13px * var(--xt-text-scale, 1))");
 });
 
 test("a textFont has stand-ins of its own kind", () => {

@@ -184,6 +184,26 @@ put "fonts" && (the number of lines of the fontNames > 3)
   assert.match(look[1], /, monospace$/);
 });
 
+test("a stack's text sizes follow the page's text scale, 1 without text zoom (FNT-6)", { skip }, async () => {
+  const page = await pageWith(`
+create field "F"
+set the rect of field "F" to "20,20,260,80"
+set the textSize of field "F" to 20
+put "scaled" into field "F"
+put "ready"
+`);
+  await waitForMessage(page, "ready");
+  const size = () => page.eval(`getComputedStyle(document.querySelector('[data-name="F"]')).fontSize`);
+  // Chrome zooms text only never, so the page finds nothing to undo.
+  assert.equal(await page.eval(`document.documentElement.style.getPropertyValue("--xt-text-scale")`), "1");
+  assert.equal(await size(), "20px");
+  // As the page sets it under a text zoom of 2: half of each size.
+  await page.eval(`document.documentElement.style.setProperty("--xt-text-scale", "0.5")`);
+  assert.equal(await size(), "10px");
+  assert.equal(await page.eval(`getComputedStyle(document.querySelector(".xt-title")).fontSize`), "6.5px");
+  await page.eval(`document.documentElement.style.setProperty("--xt-text-scale", "1")`);
+});
+
 test("a button and a field are drawn in the text font and size of their stack", { skip }, async () => {
   // EFF-7: they start with none of their own, so they take the stack's;
   // a button that sets its own keeps it; one in a plain stack is 12.

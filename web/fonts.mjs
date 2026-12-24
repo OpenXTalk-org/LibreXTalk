@@ -128,3 +128,58 @@ export async function listFonts() {
   const fonts = await globalThis.queryLocalFonts();
   return [...new Set(fonts.map((f) => f.family))].filter((n) => !n.startsWith(".")).sort(byName);
 }
+
+/**
+ * FNT-6: a text size in pixels, times the page's text scale
+ * (`--xt-text-scale`, 1 unless the browser zooms text alone), so a stack's
+ * text keeps the size its layout was made for.
+ */
+export function scaledPx(px) {
+  return `calc(${px}px * var(--xt-text-scale, 1))`;
+}
+
+/**
+ * FNT-6: how much bigger than asked this browser draws text, as Firefox
+ * does with View > Zoom > Zoom Text Only: a line in a 100px font, measured
+ * in the page and on a canvas, which text zoom leaves alone. 100px is above
+ * any minimum font size. `minimum`: text asked for at 6px comes out bigger
+ * than the zoom alone makes it, as a minimum font size does; that can't be
+ * undone, only told.
+ */
+export function measureTextZoom(doc) {
+  const sample = "mmmmmmmmmmlliWQ";
+  const canvas = doc.createElement("canvas").getContext?.("2d");
+  if (!canvas || !doc.body) return { zoom: 1, minimum: false };
+  const widths = (px) => {
+    const probe = doc.createElement("span");
+    probe.textContent = sample;
+    // Its own size, so the page's scale doesn't change what is measured.
+    probe.style.cssText = `position:absolute;left:-10000px;top:0;visibility:hidden;white-space:pre;font:${px}px monospace`;
+    doc.body.append(probe);
+    const page = probe.getBoundingClientRect().width;
+    probe.remove();
+    canvas.font = `${px}px monospace`;
+    return [page, canvas.measureText(sample).width];
+  };
+  const [page, drawn] = widths(100);
+  if (!page || !drawn) return { zoom: 1, minimum: false };
+  const ratio = page / drawn;
+  // Small differences are rounding, not zoom.
+  const zoom = Math.abs(ratio - 1) < 0.03 ? 1 : ratio;
+  const [small, smallDrawn] = widths(6);
+  const minimum = smallDrawn > 0 && small / smallDrawn > zoom * 1.15;
+  return { zoom, minimum };
+}
+
+/**
+ * FNT-6: sets the page's text scale to undo the browser's text zoom, and
+ * says what was found, for the page's one-time note.
+ */
+export function applyTextZoom(doc) {
+  const found = measureTextZoom(doc);
+  const scale = found.zoom === 1 ? "1" : String(1 / found.zoom);
+  if (doc.documentElement.style.getPropertyValue("--xt-text-scale") !== scale) {
+    doc.documentElement.style.setProperty("--xt-text-scale", scale);
+  }
+  return found;
+}

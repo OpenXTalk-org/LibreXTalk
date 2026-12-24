@@ -12,7 +12,7 @@ import { XtEngine } from "../crates/xt-wasm/js/xt.mjs";
 import { BrowserHost } from "./host.mjs";
 import { KEPT_FOLDERS } from "./library.mjs";
 import { VFS_MOUNT } from "./native.mjs";
-import { canListFonts, detectFonts, listFonts, mayListFonts } from "./fonts.mjs";
+import { canListFonts, detectFonts, listFonts, mayListFonts, applyTextZoom } from "./fonts.mjs";
 import { changeText, cssColor, describeWindows, findAccelButton, findShortcut, forgetScrolls, isNamedKey, shortcutKey, insertSnippet, isMenuMode, mouseButton, closeStackMenus, renderScreen, showCursor, measurePart, snapshotPart, runInBrowserPart, popupMenu, undoText, renderMenubar, keyCode, keyMessage, keyUpMessages, QUIET_KEYS } from "./backend.mjs";
 import { NativeApp } from "./native.mjs";
 import { after } from "./timer.mjs";
@@ -124,6 +124,8 @@ export class Screen {
     }
     this.ui = ui;
     this.library = library;
+    // FNT-6: a browser's text-only zoom is undone in stacks, and told once.
+    this.#watchTextZoom(view.ownerDocument);
     this.onError = onError ?? ((e) => console.error(e));
     this.onDraw = onDraw ?? (() => {});
     this.onEngineStop = onEngineStop ?? (() => {});
@@ -1285,6 +1287,47 @@ export class Screen {
    */
   #held = new Set();
   #keysSent = "";
+  #zoomNoted = false;
+
+  /**
+   * FNT-6: undo a browser's text-only zoom (Firefox's View > Zoom > Zoom
+   * Text Only), so a stack's text fits the fields it was laid out for, and
+   * say so once, with how to make everything bigger instead. A minimum font
+   * size can't be undone; it is told too. Checked when the page starts,
+   * and when its window comes back or changes size, as a browser says
+   * nothing when text zoom changes.
+   */
+  #watchTextZoom(doc) {
+    const win = doc?.defaultView;
+    if (!win) return;
+    const check = () => {
+      let found;
+      try {
+        found = applyTextZoom(doc);
+      } catch {
+        return;
+      }
+      if (found.zoom === 1 && !found.minimum) return;
+      if (this.#zoomNoted) return;
+      this.#zoomNoted = true;
+      try {
+        if (win.localStorage.getItem("xtTextZoomNoted")) return;
+        win.localStorage.setItem("xtTextZoomNoted", "1");
+      } catch {
+        // No storage: told once while the page is open.
+      }
+      const bigger = /Mac/.test(win.navigator?.platform ?? "") ? "Command-plus" : "Control-plus";
+      const text =
+        found.zoom !== 1
+          ? `This browser is zooming text only. Stacks keep their text at its own size, so it fits their fields. To make everything bigger, zoom the whole page instead (View > Zoom In, or ${bigger}).`
+          : "This browser has a minimum font size, so text smaller than it is drawn bigger and may not fit its field. It can be changed in the browser's font settings.";
+      Promise.resolve(this.ui?.notice?.(text)).catch(() => {});
+    };
+    if (doc.readyState === "loading") doc.addEventListener("DOMContentLoaded", check, { once: true });
+    else check();
+    win.addEventListener("focus", check);
+    win.addEventListener("resize", check);
+  }
 
   /**
    * Keep the engine told which keys are held (KEY-4). As in LiveCode, the
