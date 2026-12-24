@@ -264,6 +264,14 @@ Found by trying each word in `xt`; each is to be checked against the HyperCard r
 | `shadow`, `shadowOffset` (flat shadow), `opaque`, `showBorder`, `threeD` defaults | MetaCard, LC, OXT | Each kind's look, linked to its style | built | PRT-18 |
 | `filled`, `showFill` (of a graphic) | HyperCard 2 (global), MetaCard, LC, OXT | A graphic's filled is its opaque; the global one is the paint tools' | built | GRC-16 |
 
+## Externals that came with HyperCard (2026-12-24)
+
+HyperCard's own externals (XCMDs and XFCNs), which stacks call by name; libreXTalk never runs an external, so the ones it knows get stand-ins (MHC-24).
+
+| Word | First seen in | What it does | libreXTalk | Rule |
+|---|---|---|---|---|
+| `addColor` | HyperCard 2.x (Color Tools; forms seen in HyperGASP Tour 2.4 and ColorPaint EMaker 1.1) | Paints a card's or background's colors, from its `HCcd` and `HCbg` resources | built (a stand-in that does nothing: the colors are imported, MHC-22) | MHC-24 |
+
 ## Chunks (checked 2026-12-23)
 
 | Word | First seen in | What it does | libreXTalk | Rule |

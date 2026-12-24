@@ -53,3 +53,5 @@ The maintainer's "HC Stuff" folder (2026-12-22, `XT_MAC_FILES=folder cargo test 
 Every BinHex file decodes with its checks; the three disk images and eight StuffIt archives open whole, and their stacks open in the engine (`XT_MHC_STACKS`, which now unwraps too), apart from HyperCard 1.x stacks.
 Most StuffIt archives need what isn't read: 47 entries use method 13, and 20 archives are StuffIt 5.
 So methods 13 and 15 and StuffIt 5 are the next step that matters, once there is a source we may use (MAF-17); until then the user's own unar opens them (MAF-18).
+
+- MAF-20 (2026-12-24): a HyperCard stack opened from a disk by a host that has paths (`xt`) gets its resource fork from beside it: in the file itself on macOS (`name/..namedfork/rsrc`), or in the AppleDouble file an extractor or a copy to another disk wrote (`._name`, or `name.rsrc`); its icons, sounds, pictures, and AddColor colors then come with it. Before this only wrapped files (MacBinary, BinHex, AppleSingle, archives) brought theirs. A page in a browser gets one file and no fork.

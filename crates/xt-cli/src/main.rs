@@ -239,7 +239,9 @@ impl StdoutHost {
                 return opened;
             }
         }
-        xt_stackfile::decode(&bytes).map_err(|e| {
+        // MAF-20: a HyperCard stack's resources, kept beside it.
+        let fork = xt_stackfile::resource_fork_beside(path);
+        xt_stackfile::decode_with_resource_fork(&bytes, &fork).map_err(|e| {
             let place = e
                 .line
                 .map(|l| format!(", line {}", l + 1))

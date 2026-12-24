@@ -3756,3 +3756,15 @@ fn the_short_forms_of_global_words() {
     let out = run("put (the cmdKey is the commandKey) && (the ctrlKey is the controlKey)");
     assert_eq!(out, ["true true"]);
 }
+
+// MHC-24: the addColor stand-in runs and does nothing; a stack's own
+// handler comes before it.
+#[test]
+fn mhc_24_addcolor_is_a_quiet_stand_in() {
+    assert_eq!(
+        run("addColor install, 8\naddColor colorCard, barnDoorOpen, 45\nput \"ok\""),
+        ["ok"]
+    );
+    let out = run("set the script of this stack to \"on addColor p\" & return & \"put p\" & return & \"end addColor\"\naddColor \"mine\"");
+    assert_eq!(out, ["mine"]);
+}
