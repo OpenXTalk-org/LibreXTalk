@@ -19,7 +19,7 @@
 // Every part is placed by its rect, in card coordinates, and hidden when
 // visible is false. Later parts are in front of earlier ones.
 
-import { fontStack, setPseudoFonts } from "./fonts.mjs";
+import { fontStack, scaledPx, setPseudoFonts } from "./fonts.mjs";
 
 /** A rect property, "left,top,right,bottom", as numbers; zeros if bad. */
 export function parseRect(text) {
@@ -190,7 +190,8 @@ function describePart(part, originLeft, originTop) {
   // EVT-21: grabbed by a mouseDown handler: it follows the pointer.
   if (isTrue(part.grabbed)) d.grabbed = true;
   const font = Number(props.textsize);
-  if (Number.isFinite(font) && font > 0) d.style.fontSize = `${font}px`;
+  // FNT-6: times the page's text scale, which undoes a browser's text zoom.
+  if (Number.isFinite(font) && font > 0) d.style.fontSize = scaledPx(font);
   if (props.textfont) d.style.fontFamily = fontStack(props.textfont);
   switch (part.kind) {
     case "button": {
@@ -3250,7 +3251,7 @@ export function runCss(style) {
   const css = {};
   if (style.textfont) css.fontFamily = fontStack(style.textfont);
   const size = Number(style.textsize);
-  if (size > 0) css.fontSize = `${size}px`;
+  if (size > 0) css.fontSize = scaledPx(size);
   const on = new Set(String(style.textstyle ?? "").toLowerCase().split(",").filter(Boolean));
   if (on.has("bold")) css.fontWeight = "bold";
   if (on.has("italic")) css.fontStyle = "italic";
