@@ -3155,7 +3155,7 @@ set the stackAppearance of stack "Script Editor" to "dark"
 put "on mouseUp" into field "Script" of stack "Script Editor"
 xtAddScriptColors "mine.txt"
 put the text of button "View" of stack "Script Editor"`);
-  await waitForMessage(page, "!cHandler List\nA Window for Each Script\n-\nStandard\nHigh Contrast\nPlain\n-\n!cOcean\n-\nAdd Color Set...\nSave This Set As...");
+  await waitForMessage(page, "!cHandler List\n!cLine Numbers\nA Window for Each Script\n-\nStandard\nHigh Contrast\nPlain\n-\n!cOcean\n-\nAdd Color Set...\nSave This Set As...");
   await page.waitFor(`getComputedStyle(document.querySelector('[data-name="Script"] + .xt-script-layer .xt-word-keyword')).color === "rgb(10, 11, 12)"`, { what: "the set's dark color" });
   assert.match(await page.eval(`atob(xtKept("scriptColors", ""))`), /^Ocean\nname, Ocean/);
   await page.eval(`Object.keys(localStorage).filter((k) => k.startsWith("librextalk:")).forEach((k) => localStorage.removeItem(k))`);
@@ -4158,6 +4158,35 @@ go stack "Long"`);
   await page.eval(`document.querySelector(".xt-top .xt-field").scrollTop = 80`);
   await page.waitFor(`document.querySelector(".xt-top .xt-button").textContent === "80"`, { what: "the script to hear of it" });
   assert.equal(await page.eval(`document.querySelector(".xt-top .xt-field").scrollTop`), 80);
+});
+
+test("the Script Editor's line numbers scroll with the script and line up (IDE-25)", { skip }, async () => {
+  const page = await pageWith(`put "on mouseUp" & return into tText
+repeat with i = 2 to 79
+  put "  put" && i & return after tText
+end repeat
+put "end mouseUp" & return after tText
+set the script of this card to tText
+edit the script of this card`);
+  const script = `document.querySelector('[data-name="Script"]')`;
+  const numbers = `document.querySelector('[data-name="Line Numbers"]')`;
+  await page.waitFor(`${numbers} && ${numbers}.querySelectorAll(".xt-list-row").length === 83`, { what: "the numbers" });
+  await page.eval(`${script}.scrollTop = 300`);
+  await page.waitFor(`${numbers}.scrollTop === ${script}.scrollTop`, { what: "the numbers to follow the scroll" });
+  // Each number is beside its line: the same top, padding, border, and
+  // line height in pixels, and the same scroll.
+  const look = (el) => `(() => { const e = ${el}, c = getComputedStyle(e); return [e.getBoundingClientRect().top, c.paddingTop, c.borderTopWidth, c.lineHeight, e.scrollTop].join(" "); })()`;
+  const [a, b] = [await page.eval(look(script)), await page.eval(look(numbers))];
+  assert.equal(b, a);
+  assert.match(a, / 15px 300$/);
+  // At the very end too.
+  await page.eval(`${script}.scrollTop = 99999`);
+  await page.waitFor(`${script}.scrollTop > 300 && ${numbers}.scrollTop === ${script}.scrollTop`, { what: "the numbers to reach the end" });
+  // A click on a number selects that line of the script.
+  await page.eval(`${script}.scrollTop = 0`);
+  await page.waitFor(`${numbers}.scrollTop === 0`, { what: "the numbers back at the top" });
+  await page.click('[data-name="Line Numbers"] [data-line="12"]');
+  await page.waitFor(`(() => { const e = ${script}; return e.value.slice(e.selectionStart, e.selectionEnd) === "  put 12"; })()`, { what: "line 12 to be selected" });
 });
 
 test("a script scrolls a card in its window", { skip }, async () => {
