@@ -13495,12 +13495,23 @@ pub(crate) fn is_constant(name: &str) -> bool {
     constant(name).is_some() && !gives_way(name)
 }
 
-/// libreXTalk's own constants (TBL-12): a script from OpenXTalk or LiveCode
-/// may already use `sr` or `softReturn` as a variable, and must run
-/// unchanged, so such a name is the variable wherever the script declares
-/// or sets one, and the constant where no variable of that name has a value.
+/// Constants that give way to a variable of the same name: the name is the
+/// variable wherever the script declares or sets one, and the constant
+/// where no variable of that name has a value.
+///
+/// - libreXTalk's own (TBL-12): a script from OpenXTalk or LiveCode may
+///   already use `sr` or `softReturn` as a variable, and must run unchanged.
+/// - Those HyperCard didn't have (MHC-25, maintainer 2026-12-24): its
+///   constants were colon, comma, down, empty, false, formFeed, lineFeed,
+///   pi, quote, return, space, tab, true, up (HyperTalk Reference 2.4), so
+///   a HyperCard script may use `cr` or `null` as a variable (HyperGASP
+///   Tour 2.4 does). OpenXTalk refuses to set these, so no script that runs
+///   there sets one, and giving way changes nothing for it.
 fn gives_way(name: &str) -> bool {
-    matches!(name.to_lowercase().as_str(), "sr" | "softreturn")
+    matches!(
+        name.to_lowercase().as_str(),
+        "sr" | "softreturn" | "cr" | "lf" | "crlf" | "eof" | "null" | "backslash" | "slash"
+    )
 }
 
 /// Does `text` match a wildcard `pattern` (FLT-1)? `*` is any run of
