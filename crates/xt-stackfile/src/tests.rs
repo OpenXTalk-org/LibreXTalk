@@ -2080,6 +2080,61 @@ fn maf_20_the_resource_fork_beside_a_file_is_found() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// OXT-23: a control's borderWidth, which OXT-Beyond 9.7.1 saves as a byte
+/// after the rect only when it isn't 2, with bit 14 of the word before the
+/// rect (observed 2026-12-24: the same button saved at 0, 2, and 7), is
+/// read, and written back as OXT-Beyond writes it: the same flag word and
+/// byte around the button's rect.
+#[test]
+fn oxt_23_a_controls_border_width_is_read_and_written() {
+    let files: [(&[u8], Option<&str>); 3] = [
+        (
+            include_bytes!("../tests/oxt2/button-borderWidth-0.oxtstack"),
+            Some("0"),
+        ),
+        (
+            include_bytes!("../tests/oxt2/button-borderWidth-2.oxtstack"),
+            None,
+        ),
+        (
+            include_bytes!("../tests/oxt2/button-borderWidth-7.oxtstack"),
+            Some("7"),
+        ),
+    ];
+    let width = |stack: &PartNode| {
+        let card = stack.children.iter().find(|c| c.kind == "card").unwrap();
+        card.children[0]
+            .props
+            .iter()
+            .find(|(k, _)| k == "borderwidth")
+            .map(|(_, v)| v.text().to_string())
+    };
+    // The button's rect, 20,20 and 100 by 30, and the bytes around it: the
+    // flag word before and, with bit 14, the width after.
+    let around_rect = |b: &[u8]| {
+        let rect = [0, 20, 0, 20, 0, 100, 0, 30];
+        let at = b
+            .windows(8)
+            .position(|w| w == rect)
+            .expect("the button's rect");
+        b[at - 2..at + 9].to_vec()
+    };
+    for (bytes, want) in files {
+        let stack = decode(bytes).unwrap();
+        assert_eq!(width(&stack).as_deref(), want);
+        let mut engine = xt_core::Interpreter::new();
+        let reference = engine.import_stack(&stack).unwrap();
+        let tree = engine.export_stack_apart(&reference).unwrap();
+        let (written, _) = crate::oxt_write::write_stack(&tree, 7000).unwrap();
+        let (ours, theirs) = (around_rect(&written), around_rect(bytes));
+        // With a width, the byte after the rect is it; without, the next
+        // field starts there, which may differ.
+        let n = if want.is_some() { 11 } else { 10 };
+        assert_eq!(ours[..n], theirs[..n], "{want:?}");
+        assert_eq!(width(&decode(&written).unwrap()).as_deref(), want);
+    }
+}
+
 /// OXT-20: each stack OXT-Beyond saved, read and written again in its
 /// format, gives OXT-Beyond's own bytes, but for the byte after each
 /// object's rect, which OXT works out from the object's state and ignores

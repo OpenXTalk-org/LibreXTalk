@@ -293,6 +293,9 @@ Details that are now fixed in code and tests:
   So in a widget's state, text stays a string, even `4`; a number, a whole number, or a boolean made as one (TYP-3) is written as one, and `true`/`false` as booleans.
   OXT's booleans and numbers are read back as made that way, so a widget from an OXT stack saves as it came; `is strictly` answers for them as in OXT.
   A stand-in's `OnSave` gives each value its type: the piano's octaves as text, its border width by arithmetic (`+ 0`), its border color black when it has none of its own.
+- **A control's borderWidth (OXT-23, 2026-12-24, observed in OXT-Beyond 9.7.1: one button saved at 0, 2, and 7, with the maintainer's approval):** OXT saves it as a byte right after the rect, with bit 14 of the word before the rect, and only when it isn't 2; the reader keeps it as the control's `borderWidth` (it skipped the byte before), and the writer writes it the same way for every control but a stack and a card.
+  The three files are `crates/xt-stackfile/tests/oxt2/button-borderWidth-*.oxtstack`.
+  Seen alongside: OXT keeps `stackID` in a stack's `cREVGeometryCache` as an integer, which libreXTalk writes back as a number (a real), as with the known custom properties of OXT-20; both read as the number.
 - **A failed save goes on (SFM-10, 2026-12-17, as MetaCard's and LiveCode's scripts expect):** `save` leaves the reason in `the result` (empty after a save that worked), and the host gets a warning, instead of stopping the script.
 - A stack whose file holds no name takes the file's name, without a `.stak` ending (SFM-8, 2026-12-05), as a HyperCard stack's name is its file name.
 - A stack opens completely or not at all: a missing background removes it again.

@@ -512,6 +512,14 @@ impl Writer {
         on(&mut more, 5, blend != 0);
         on(&mut more, 9, props.is("cantselect", false));
         on(&mut more, 6, !props.is("showfocusborder", true));
+        // OXT-23: the borderWidth, a byte after the rect, unless it is 2. A
+        // stack and a card have none.
+        let border = match k.record {
+            2..=4 => None,
+            _ => Some(props.number("borderwidth", 2.0).round().clamp(0.0, 255.0) as u8),
+        }
+        .filter(|w| *w != 2);
+        on(&mut more, 14, border.is_some());
         // A graphic's miterLimit, unless it is the usual (GRC-31).
         let miter = match k.record {
             18 => props.number("miterlimit", 10.0),
@@ -536,6 +544,9 @@ impl Writer {
             out.i16(t);
             out.u16((r - l).max(0.0).round() as usize);
             out.u16((b - t).max(0.0).round() as usize);
+        }
+        if let Some(w) = border {
+            out.u8(w);
         }
         if !tip.is_empty() {
             out.string(&tip);

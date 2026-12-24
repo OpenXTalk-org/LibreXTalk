@@ -746,6 +746,8 @@ struct Common {
     /// The ink, unless it is the usual one, and the blendLevel (PRT-19).
     ink: Option<&'static str>,
     blend: u8,
+    /// OXT-23: the borderWidth, when it isn't the usual 2.
+    border_width: Option<u8>,
 }
 
 const COLOR_NAMES: [&str; 8] = [
@@ -882,8 +884,11 @@ fn read_common(r: &mut Reader, cx: &mut Cx, tag: u8) -> Result<Common, XtError> 
     if cx.version < 7000 && bit(af, 15) {
         custom = read_legacy_array(r, cx)?;
     }
+    // OXT-23: the borderWidth, saved only when it isn't 2 (observed in
+    // OXT-Beyond 9.7.1, 2026-12-24: a button saved at 2, 7, and 0).
+    let mut border_width = None;
     if bit(af, 14) {
-        r.u8()?;
+        border_width = Some(r.u8()?);
     }
     if bit(af, 13) {
         r.u8()?;
@@ -958,6 +963,7 @@ fn read_common(r: &mut Reader, cx: &mut Cx, tag: u8) -> Result<Common, XtError> 
         effects,
         ink,
         blend,
+        border_width,
     })
 }
 
@@ -1354,6 +1360,13 @@ fn node_of(kind: &str, c: &Common, cx: &Cx) -> PartNode {
     }
     for (prop, value) in &c.colors {
         set(&mut node, prop, value.clone());
+    }
+    // OXT-23: a control's; a stack's and a card's do nothing.
+    if let Some(w) = c
+        .border_width
+        .filter(|_| !matches!(kind, "stack" | "card" | "background"))
+    {
+        set(&mut node, "borderwidth", w.to_string());
     }
     // PRT-19. A card has neither here.
     if kind != "card" && c.blend != 0 {
