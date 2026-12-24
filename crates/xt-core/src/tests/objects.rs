@@ -4459,4 +4459,51 @@ put the pattern && the powerKeys && the dragSpeed && the editBackground && the u
     assert!(run_err("set the userModify to maybe")
         .message
         .contains("userModify"));
+fn psh_1_push_card_and_pop_card_go_back_in_reverse_order() {
+    let script = r#"
+create card
+create card
+set the name of card 1 to "One"
+set the name of card 2 to "Two"
+set the name of card 3 to "Three"
+go to card "One"
+push card
+go to card "Two"
+push this card
+push card "Three"
+go to card "One"
+pop card
+put the short name of this card
+pop card
+put the short name of this card
+pop card
+put the short name of this card
+"#;
+    assert_eq!(run(script), vec!["Three", "Two", "One"]);
+}
+
+#[test]
+fn psh_2_pop_card_into_a_container_puts_the_long_id_and_stays() {
+    let script = r#"
+create card
+set the name of card 2 to "Two"
+push card 2
+push card 1
+put "x" into tList
+pop card into tFirst
+pop card after tList
+put the number of this card
+put tFirst is the long id of card 1
+put tList is "x" & the long id of card "Two"
+"#;
+    assert_eq!(run(script), vec!["2", "true", "true"]);
+}
+
+#[test]
+fn psh_3_popping_with_nothing_pushed_is_an_error_and_push_stays_a_handler_name() {
+    let err = run_err("pop card");
+    assert!(err.message.contains("nothing pushed"), "{}", err.message);
+    // Without a card next, `push` and `pop` are a script's own handlers.
+    let script = "set the script of this stack to \"on push x\" & return & \"put x\" & return & \"end push\"\npush 5";
+    assert_eq!(run(script), vec!["5"]);
 }

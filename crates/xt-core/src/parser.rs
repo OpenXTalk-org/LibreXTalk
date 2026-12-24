@@ -1990,6 +1990,54 @@ impl Parser {
                 let target = self.parse_put_target()?;
                 Ok(StmtKind::Put { value, target })
             }
+            // `push card`, `push this card`, `push card "Start"` (PSH-1):
+            // the card's long id goes on the standard library's list. Only
+            // with a card next, so a script's own `push` handler still runs.
+            "push"
+                if self.is_word_at(1, "card")
+                    || self.is_word_at(1, "cd")
+                    || self.is_word_at(1, "this")
+                        && (self.is_word_at(2, "card") || self.is_word_at(2, "cd")) =>
+            {
+                self.pos += 1;
+                let bare = (self.is_word("card") || self.is_word("cd")) && self.is_line_end_at(1);
+                let spec = if bare {
+                    self.pos += 1;
+                    ObjSpec::This(ObjKind::Card, None)
+                } else {
+                    match self.try_parse_object()? {
+                        Some(spec) => spec,
+                        None => return Err(self.err_here("Expected a card here")),
+                    }
+                };
+                Ok(StmtKind::Call {
+                    name: "xtPushCard".to_string(),
+                    args: vec![Expr::Prop {
+                        name: "long id".to_string(),
+                        of: spec,
+                    }],
+                })
+            }
+            // `pop card` goes to the card pushed last; `pop card into x`
+            // (before, after) puts its long id there instead (PSH-2).
+            "pop" if self.is_word_at(1, "card") || self.is_word_at(1, "cd") => {
+                self.pos += 2;
+                if self.is_line_end() || self.is_word("else") {
+                    return Ok(StmtKind::Call {
+                        name: "xtPopCardGo".to_string(),
+                        args: Vec::new(),
+                    });
+                }
+                let value = Expr::Call {
+                    name: "xtPopCard".to_string(),
+                    args: Vec::new(),
+                };
+                let target = self.parse_put_target()?;
+                if target.is_none() {
+                    return Err(self.err_here("Expected into, before, or after here"));
+                }
+                Ok(StmtKind::Put { value, target })
+            }
             // `enable menu "Tools"`, `disable menuItem 2 of menu "Tools"`
             // (MNU-7); only with `menu` or `menuItem` next, so handlers with
             // these names still work.

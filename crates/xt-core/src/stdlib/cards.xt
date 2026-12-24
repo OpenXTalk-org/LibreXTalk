@@ -1,0 +1,31 @@
+-- The xTalk Standard Library: push card and pop card (PSH-1 to PSH-3),
+-- from HyperCard 1.0 (HyperCard User's Guide, 1987) as OpenXTalk has them.
+--
+-- `push card` and `pop card` are read by the parser, which calls
+-- xtPushCard here with the card's long id, xtPopCardGo for `pop card`, and
+-- xtPopCard() for `pop card into x`. The list lives only while the engine
+-- runs, as OpenXTalk's is cleared when it quits. It is a global, as
+-- the icon families' are (icons.xt): the library's scripts keep no locals.
+
+on xtPushCard pCard
+  global gXtPushedCards
+  put pCard & return before gXtPushedCards
+end xtPushCard
+
+-- The last card pushed, taken off the list. OpenXTalk goes to the Home
+-- card when nothing was pushed; libreXTalk has no Home, so this is
+-- OpenXTalk's error for that case (PSH-3).
+function xtPopCard
+  global gXtPushedCards
+  if gXtPushedCards is empty then
+    throw "pop: nothing pushed and no Home card to go to"
+  end if
+  put line 1 of gXtPushedCards into tCard
+  delete line 1 of gXtPushedCards
+  return tCard
+end xtPopCard
+
+on xtPopCardGo
+  put xtPopCard() into tCard
+  go tCard
+end xtPopCardGo
