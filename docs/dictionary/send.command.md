@@ -4,7 +4,7 @@ type: command
 layer: object model, engine
 status: built
 synonyms:
-rules: TMR-1, TMR-2, TMR-5, SYN-2, HND-30
+rules: TMR-1, TMR-2, TMR-5, SYN-2, HND-30, HND-31
 compat: HyperCard, LiveCode
 platforms: all
 ---
@@ -16,12 +16,15 @@ Sends a message to an object now, or later.
 ## Syntax
 
 ```syntax
+send <message>
 send <message> to <object>
 send <message> to <object> in <amount> [seconds | ticks | milliseconds | microseconds]
 send <message> to HyperCard
 ```
 
 ## Description
+
+Without `to`, the message goes to the object whose handler sends it, as OpenXTalk's dictionary has it (HND-31).
 
 `send "show menuBar" to HyperCard` is HyperCard's way past a stack's own handler of a command to the built-in one. Built-in commands aren't on libreXTalk's message path, so it runs the message as `do` would (HND-30).
 
