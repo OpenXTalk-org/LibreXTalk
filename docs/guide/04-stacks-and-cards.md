@@ -123,6 +123,16 @@ put the uScore of this card
 5
 ```
 
+## Saving for OpenXTalk
+
+[`save`](../dictionary/save.command.md) picks the format from the file name: `.xtstack.html` is libreXTalk's own, and `.livecode`, `.oxtstack`, or `.rev` is OpenXTalk's, which OpenXTalk and LiveCode open. In the IDE, File > Save Stack As... asks which.
+
+```xtalk norun
+save this stack as "My Stack.livecode"
+```
+
+What OpenXTalk can't hold, such as libreXTalk's own kinds of part, is left out, with a warning for each.
+
 ## More than one stack
 
 [`create stack`](../dictionary/create.command.md) makes a new stack; [`go`](../dictionary/go.command.md) to it or `open` it to show it in a window. A stack that belongs to another is a **substack**, saved in the same file.

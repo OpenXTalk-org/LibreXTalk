@@ -132,6 +132,50 @@ pub fn url_encode(bytes: &[u8]) -> String {
 
 /// `urlDecode` (URL-6): `+` is a space and `%XX` a byte; a `%` without
 /// two hex digits stays as it is.
+/// OXT-20: what in an exported stack OpenXTalk's format has no place for,
+/// as warnings: parts that are neither a player nor a widget, and clips.
+fn not_in_oxt(node: &PartNode) -> Vec<String> {
+    let mut notes = Vec::new();
+    let name = |n: &PartNode| {
+        n.props
+            .iter()
+            .find(|(k, _)| k == "name")
+            .map(|(_, v)| v.text().to_string())
+            .unwrap_or_default()
+    };
+    let widget = node.props.iter().any(|(k, _)| k == "widgetkind");
+    let player = node
+        .part
+        .as_deref()
+        .is_some_and(|p| p.eq_ignore_ascii_case("player"));
+    match node.kind.as_str() {
+        "part" if !widget && !player => notes.push(format!(
+            "OpenXTalk has no kind for the {} \"{}\", so it isn't in the saved file",
+            node.part.as_deref().unwrap_or("part"),
+            name(node)
+        )),
+        "audioclip" | "videoclip" => notes.push(format!(
+            "The {} \"{}\" isn't in the saved file: clips aren't saved in OpenXTalk's format yet",
+            node.kind,
+            name(node)
+        )),
+        _ => {}
+    }
+    for child in &node.children {
+        notes.extend(not_in_oxt(child));
+    }
+    notes
+}
+
+/// OXT-20: a file name that asks for OpenXTalk's stack format, by its
+/// extension, ignoring case.
+pub fn is_oxt_name(path: &str) -> bool {
+    let lower = path.to_lowercase();
+    [".livecode", ".oxtstack", ".rev"]
+        .iter()
+        .any(|e| lower.ends_with(e))
+}
+
 pub fn url_decode(text: &[u8]) -> Vec<u8> {
     let hex = |b: u8| (b as char).to_digit(16);
     let mut out = Vec::with_capacity(text.len());
@@ -1177,6 +1221,9 @@ struct Frame {
     /// is put back as it was when it was sent, whatever the handlers it
     /// called did to it, so an opened stack's notes aren't lost.
     result_before: Option<Value>,
+    /// WID-4: an `OnSave` the engine sent this object's definition: what it
+    /// returns is the widget's state, for the save in OpenXTalk's format.
+    saves_state: Option<ObjId>,
     /// For code run by `do` or `value`: it borrowed the variables of the
     /// frame below, and gives them back when it ends (DO-1, DO-2).
     borrows: bool,
@@ -1298,6 +1345,7 @@ impl Frame {
             target: None,
             prop_call: None,
             result_before: None,
+            saves_state: None,
             borrows: false,
             number_format: NumberFormat::default(),
             text_rules: TextRules::default(),
@@ -1397,6 +1445,9 @@ pub struct Interpreter {
     /// Stacks just created or opened with no place of their own, to be
     /// placed on the screen before the next step runs (WIN-38).
     to_place: Vec<ObjId>,
+    /// WID-4: a save in OpenXTalk's format under way, for this stack: what
+    /// its stand-ins' `OnSave` handlers returned, by object.
+    stand_in_states: Option<(ObjId, HashMap<ObjId, Value>)>,
     /// `the lockScreen` (SCR-1): released when the script finishes.
     lock_screen: bool,
     /// Files opened with `open file`, in the order opened (STR-1).
@@ -1620,6 +1671,7 @@ impl Interpreter {
             last_idle: Duration::ZERO,
             warned_props: HashSet::new(),
             to_place: Vec::new(),
+            stand_in_states: None,
             lock_screen: false,
             busy_turn: 0,
             files: Vec::new(),
@@ -4150,6 +4202,7 @@ impl Interpreter {
             Op::SaveStack { has_path } => {
                 let path = if has_path { Some(self.pop()?) } else { None };
                 let text = self.pop()?;
+                let given = (text.clone(), path.clone());
                 let id = self.world.lookup_ref(&text)?;
                 if self.world.get(id).map(|o| o.kind) != Some(ObjKind::Stack) {
                     return Err(XtError::new("Only a stack can be saved"));
@@ -4172,8 +4225,49 @@ impl Interpreter {
                         )
                     })?,
                 };
+                // WID-4: before a save in OpenXTalk's format, each stand-in
+                // whose definition handles OnSave gives its widget's state;
+                // this op runs again once those handlers have.
+                let states = if is_oxt_name(&path) {
+                    match self.stand_in_states.take().filter(|(s, _)| *s == id) {
+                        Some((_, states)) => Some(states),
+                        None => {
+                            let ask = self.stand_ins_saving(id);
+                            if !ask.is_empty() {
+                                self.push(given.0);
+                                if let Some(p) = given.1 {
+                                    self.push(p);
+                                }
+                                self.frame_mut().pc -= 1;
+                                self.stand_in_states = Some((id, HashMap::new()));
+                                for obj in ask {
+                                    let depth = self.frames.len();
+                                    self.send_to_definition(obj, "OnSave", Vec::new())?;
+                                    if let Some(frame) = self.frames.get_mut(depth) {
+                                        frame.saves_state = Some(obj);
+                                    }
+                                }
+                                return Ok(Flow::Continue);
+                            }
+                            Some(HashMap::new())
+                        }
+                    }
+                } else {
+                    None
+                };
                 self.stamp_version(id, host)?;
-                let tree = self.export_with_part_files(id)?;
+                let mut tree = self.export_with_part_files(id)?;
+                // OXT-20: OpenXTalk's files keep an object's custom
+                // properties apart from the engine's, so a save in its
+                // format gets them apart, as a copy does (CPY-11); and
+                // stand-ins go back as the widgets they stand in for.
+                if let Some(states) = states {
+                    let kind_only = self.as_widgets(id, &mut tree, &states);
+                    self.world.custom_apart(&mut tree);
+                    for note in kind_only.into_iter().chain(not_in_oxt(&tree)) {
+                        self.warn(note, host);
+                    }
+                }
                 match host.save_stack(&path, &tree) {
                     Pending::Ready(done) => {
                         if let Err(e) = &done {
@@ -6952,6 +7046,103 @@ impl Interpreter {
         }
     }
 
+    /// WID-4: the stand-in widgets in a stack and its substacks, for a save
+    /// in OpenXTalk's format: each an instance of a definition whose
+    /// `widgetKind` names a widget kind.
+    fn stand_ins_in(&self, stack: ObjId) -> Vec<(ObjId, String)> {
+        let mut found = Vec::new();
+        for obj in self.world_tree(stack) {
+            let kind = self.world.part_chain(obj).iter().find_map(|d| {
+                d.props
+                    .iter()
+                    .find(|p| p.name == "widgetkind" && !p.default.is_empty())
+                    .map(|p| p.default.clone())
+            });
+            if let Some(kind) = kind {
+                found.push((obj, kind));
+            }
+        }
+        found
+    }
+
+    /// The stand-ins whose definitions handle `OnSave` (WID-4).
+    fn stand_ins_saving(&self, stack: ObjId) -> Vec<ObjId> {
+        self.stand_ins_in(stack)
+            .into_iter()
+            .map(|(obj, _)| obj)
+            .filter(|&obj| self.definition_handler(obj, "OnSave", 1).is_some())
+            .collect()
+    }
+
+    /// WID-4: each stand-in in an exported stack becomes the widget it
+    /// stands in for: its kind, the state its OnSave gave (or none), and
+    /// none of its definition's own properties or parts, which the state
+    /// holds.
+    fn as_widgets(
+        &self,
+        stack: ObjId,
+        tree: &mut PartNode,
+        states: &HashMap<ObjId, Value>,
+    ) -> Vec<String> {
+        let mut notes = Vec::new();
+        let id_of = |obj: ObjId| self.world.get(obj).map(|o| o.id).unwrap_or(0);
+        let mut by_id: HashMap<(i64, i64), (String, Value, Vec<String>)> = HashMap::new();
+        for (obj, kind) in self.stand_ins_in(stack) {
+            // The SVG icon's widget is made by the stack file's writer from
+            // its path, as a copy's is (CPY-11), unless an OnSave says.
+            if kind.eq_ignore_ascii_case("com.livecode.widget.svgpath")
+                && !states.contains_key(&obj)
+            {
+                continue;
+            }
+            let home = self.world.stack_of(obj).map(id_of).unwrap_or(0);
+            let declared = self
+                .world
+                .part_chain(obj)
+                .iter()
+                .flat_map(|d| d.props.iter().map(|p| p.name.clone()))
+                .collect();
+            let state = states.get(&obj).cloned().unwrap_or_default();
+            // WRN: what OXT's widget would have saved isn't known.
+            if !states.contains_key(&obj) {
+                let part = self
+                    .world
+                    .get(obj)
+                    .and_then(|o| o.part.clone())
+                    .unwrap_or_default();
+                let note = format!(
+                    "The {part} \"{}\" is saved as OpenXTalk's {kind} widget with its kind alone: its {part} definition has no OnSave",
+                    self.world.get_prop(obj, "name").unwrap_or_default()
+                );
+                notes.push(note);
+            }
+            by_id.insert((home, id_of(obj)), (kind, state, declared));
+        }
+        fn walk(
+            node: &mut PartNode,
+            home: i64,
+            by_id: &HashMap<(i64, i64), (String, Value, Vec<String>)>,
+        ) {
+            let home = if node.kind == "stack" { node.id } else { home };
+            if let Some((kind, state, declared)) = by_id.get(&(home, node.id)) {
+                node.kind = "part".to_string();
+                node.part = None;
+                node.children.clear();
+                node.props
+                    .retain(|(k, _)| !declared.contains(k) && k != "widgetstate");
+                node.props
+                    .push(("widgetkind".to_string(), Value::from(kind.as_str())));
+                node.props.push(("widgetstate".to_string(), state.clone()));
+                return;
+            }
+            for child in &mut node.children {
+                walk(child, home, by_id);
+            }
+        }
+        walk(tree, tree.id, &by_id);
+        notes
+    }
+
     /// An object and everything inside it, the object first.
     fn world_tree(&self, id: ObjId) -> Vec<ObjId> {
         let mut out = vec![id];
@@ -8580,6 +8771,15 @@ impl Interpreter {
             return Err(XtError::new("Only a stack can be exported"));
         }
         self.export_with_part_files(id)
+    }
+
+    /// A stack as `export_stack` gives it, with each object's own custom
+    /// properties apart from the engine's, as another program's stack file
+    /// keeps them (OXT-20).
+    pub fn export_stack_apart(&self, reference: &str) -> Result<PartNode, XtError> {
+        let mut tree = self.export_stack(reference)?;
+        self.world.custom_apart(&mut tree);
+        Ok(tree)
     }
 
     /// Add the stack in a tree to the engine without going to it, and
@@ -11802,6 +12002,12 @@ impl Interpreter {
         }
         if finished.is_main {
             self.main_locals = finished.locals;
+        }
+        // WID-4: a stand-in's state, for the save that sent OnSave.
+        if let (Some(obj), Some((_, states))) =
+            (finished.saves_state, self.stand_in_states.as_mut())
+        {
+            states.insert(obj, value.clone());
         }
         match (self.frames.last_mut(), finished.result_before) {
             // Sent by the engine (WID-2): the result as it was.

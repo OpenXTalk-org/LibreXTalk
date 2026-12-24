@@ -326,18 +326,24 @@ impl Host for WebHost {
 
     /// The page decides where a saved stack goes (a download, the browser's
     /// own storage, a file picked by the person), so the engine hands it the
-    /// finished `.xtstack.html` text.
+    /// finished file: `.xtstack.html` text, or OpenXTalk's binary format
+    /// (OXT-20) as base64 in `data`.
     fn save_stack(&mut self, path: &str, stack: &PartNode) -> Pending<Result<(), XtError>> {
         let bytes = match xt_stackfile::encode(path, stack) {
             Ok(bytes) => bytes,
             Err(e) => return Pending::Ready(Err(e)),
         };
-        // `encode` writes text for the only format it can write today.
-        let text = String::from_utf8_lossy(&bytes).into_owned();
+        let form = match xt_stackfile::format_for_path(path) {
+            Some(xt_stackfile::Format::Oxt) => {
+                let data = xt_core::base64::encode(&bytes).replace('\n', "");
+                ("data", Json::from(data.as_str()))
+            }
+            _ => ("text", Json::from(String::from_utf8_lossy(&bytes).as_ref())),
+        };
         self.later(Json::object([
             ("kind", Json::from("save")),
             ("path", Json::from(path)),
-            ("text", Json::from(text.as_str())),
+            form,
         ]))
     }
 

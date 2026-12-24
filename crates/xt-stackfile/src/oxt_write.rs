@@ -57,6 +57,158 @@ pub fn write_objects(objects: &[PartNode]) -> Result<Vec<u8>, XtError> {
     Ok(out)
 }
 
+/// OXT-20: a whole stack file in format `version` (7000 or 8100), with its
+/// substacks, and notes saying what OpenXTalk has no place for.
+pub fn write_stack(stack: &PartNode, version: u32) -> Result<(Vec<u8>, Vec<String>), XtError> {
+    let mut out = Bytes::default();
+    out.0.extend(format!("REVO{version:04}").as_bytes());
+    // The character set, then (as OXT-Beyond writes them) a byte that says
+    // one legacy string follows, and that string, empty.
+    out.u8(1);
+    out.u8(2);
+    out.u16(0);
+    let mut notes = Vec::new();
+    write_one_stack(&mut out, stack, version, &mut notes)?;
+    for sub in stack.children.iter().filter(|c| c.kind == "stack") {
+        write_one_stack(&mut out, sub, version, &mut notes)?;
+    }
+    out.u8(0); // The end.
+    notes.dedup();
+    Ok((out.0, notes))
+}
+
+/// One stack record, its cards, and then every control it has.
+fn write_one_stack(
+    out: &mut Bytes,
+    stack: &PartNode,
+    version: u32,
+    notes: &mut Vec<String>,
+) -> Result<(), XtError> {
+    let mut file = File {
+        version,
+        ..File::default()
+    };
+    let cards: Vec<&PartNode> = stack.children.iter().filter(|c| c.kind == "card").collect();
+    for card in &cards {
+        for (id, key, value) in &card.own {
+            let card_id = u32::try_from(card.id).unwrap_or(0);
+            file.own
+                .entry(*id)
+                .or_default()
+                .push((card_id, key.clone(), value.clone()));
+        }
+    }
+    let mut w = Writer {
+        file: Some(file),
+        ..Writer::default()
+    };
+    // The cards and controls first, into their own bytes: the font table,
+    // which comes before them, is made as they are written.
+    let mut cards_out = Bytes::default();
+    for card in &cards {
+        w.card(&mut cards_out, card)?;
+    }
+    let mut controls = Bytes::default();
+    let set_card = |w: &mut Writer, id: i64| {
+        if let Some(f) = w.file.as_mut() {
+            f.card = u32::try_from(id).unwrap_or(0);
+        }
+    };
+    for bg in stack.children.iter().filter(|c| c.kind == "background") {
+        set_card(&mut w, 0);
+        let showing = cards
+            .iter()
+            .rev()
+            .filter(|c| {
+                c.background == Some(bg.id)
+                    || c.children
+                        .iter()
+                        .any(|p| p.kind == xt_core::PLACED && p.id == bg.id)
+            })
+            .map(|c| u32::try_from(c.id).unwrap_or(0))
+            .collect();
+        if let Some(f) = w.file.as_mut() {
+            f.showing = showing;
+        }
+        w.control(&mut controls, bg)?;
+    }
+    for card in &cards {
+        set_card(&mut w, card.id);
+        for child in card.children.iter().filter(|c| c.kind != xt_core::PLACED) {
+            if !w.control(&mut controls, child)? {
+                notes.push(format!(
+                    "OpenXTalk has no kind for {} \"{}\", so it wasn't saved",
+                    child.part.as_deref().unwrap_or(&child.kind),
+                    Props::of(child).text("name")
+                ));
+            }
+        }
+    }
+    for other in &stack.children {
+        match other.kind.as_str() {
+            "card" | "background" | "stack" => {}
+            "audioclip" | "videoclip" => notes
+                .push("Audio and video clips aren't saved in OpenXTalk's format yet".to_string()),
+            kind => notes.push(format!(
+                "A stack's {kind} wasn't saved in OpenXTalk's format"
+            )),
+        }
+    }
+    // The stack's own record.
+    let props = &mut Props::of(stack);
+    // Only libreXTalk's: what the reader made of the file it came from.
+    for name in ["compatibleversion", "version"] {
+        props.take(name);
+    }
+    let k = kind(3, 0x0120_0840, 0x3B, (400.0, 300.0));
+    let mut f = k.flags;
+    let title = props.text("label");
+    let menubar = props.text("menubar");
+    let resizable = props.is("resizable", true);
+    on(&mut f, 25, !title.is_empty());
+    on(&mut f, 17, !menubar.is_empty());
+    on(&mut f, 24, resizable);
+    on(&mut f, 22, props.is("hcaddressing", false));
+    let mut head = Bytes::default();
+    w.common(&mut head, &k, stack, props, f);
+    head.u16(0); // Two legacy strings, empty.
+    head.u16(0);
+    head.u32(0); // The icon's id.
+    if !title.is_empty() {
+        head.string(&title);
+    }
+    head.u16(0x021F); // The window's decorations, as a new stack has them.
+    if resizable {
+        // Its least and greatest width and height.
+        for (name, default) in [
+            ("minwidth", 32),
+            ("minheight", 32),
+            ("maxwidth", 65535),
+            ("maxheight", 65535),
+        ] {
+            head.u16(props.whole(name, default));
+        }
+    }
+    head.string(""); // Externals: libreXTalk loads extensions its own way.
+    head.u16(w.fonts.len());
+    for (font, size, style) in &w.fonts {
+        head.u16(*size as usize);
+        head.u16(*style as usize);
+        head.string(&format!("{font},unicode"));
+    }
+    if !menubar.is_empty() {
+        head.string(&menubar);
+    }
+    w.custom(&mut head, stack, props);
+    out.0.extend(head.0);
+    out.0.extend(cards_out.0);
+    out.0.extend(controls.0);
+    if let Some(f) = w.file.take() {
+        notes.extend(f.notes);
+    }
+    Ok(())
+}
+
 /// Big-endian numbers and the format's strings.
 #[derive(Default)]
 struct Bytes(Vec<u8>);
@@ -115,9 +267,55 @@ impl Bytes {
         } else if value.is_data() {
             self.u8(10);
             self.data(&value.bytes());
+        } else if let Some(n) = real(value.text()) {
+            // A number in its own form, as OXT keeps one (the real, code 4,
+            // little-endian): it reads back as the same text (OXT-20).
+            self.u8(4);
+            self.0.extend(n.to_le_bytes());
         } else {
             self.u8(8);
             self.string(value.text());
+        }
+    }
+}
+
+impl Bytes {
+    /// A value of a widget's state (OXT-22). A widget's `OnLoad` takes each
+    /// as the type it saved (the piano's octaves are strings, its border
+    /// width a number), and a value of the wrong type stops it there. So
+    /// text stays a string, even `4`; only a value made as a number or a
+    /// boolean (TYP-3), as an OXT stack's are read, is written as one.
+    fn state_value(&mut self, value: &Value) {
+        use xt_core::ValueKind as Kind;
+        if let Some(array) = value.as_array() {
+            if array.is_empty() {
+                return self.u8(11);
+            }
+            self.u8(13);
+            self.u32(array.len() as u32);
+            for (key, value) in array.iter() {
+                self.string(key);
+                self.state_value(value);
+            }
+            return;
+        }
+        let text = value.text().trim();
+        match (value.kind(), text.parse::<f64>()) {
+            (Some(Kind::Boolean), _) if text.eq_ignore_ascii_case("true") => self.u8(2),
+            (Some(Kind::Boolean), _) if text.eq_ignore_ascii_case("false") => self.u8(1),
+            (Some(Kind::Integer), Ok(n)) if n.fract() == 0.0 && n.abs() <= f64::from(i32::MAX) => {
+                self.u8(3);
+                self.u32(n as i32 as u32);
+            }
+            (Some(Kind::Integer | Kind::Real), Ok(n)) if n.is_finite() => {
+                self.u8(4);
+                self.0.extend(n.to_le_bytes());
+            }
+            _ if value.is_data() => self.value(value),
+            _ => {
+                self.u8(8);
+                self.string(value.text());
+            }
         }
     }
 }
@@ -200,6 +398,27 @@ const fn kind(record: u8, flags: u32, last: u8, size: (f64, f64)) -> Kind {
 struct Writer {
     /// The font table: name, size, and style word.
     fonts: Vec<(String, u16, u16)>,
+    /// OXT-20: writing a stack file, not the clipboard.
+    file: Option<File>,
+}
+
+/// OXT-20: what writing a whole stack file needs beyond the clipboard's.
+#[derive(Default)]
+struct File {
+    /// 7000 or 8100: the format's number. 8100's text runs count in four
+    /// bytes, 7000's in two.
+    version: u32,
+    /// The card the control being written is on; 0 for a background's.
+    card: u32,
+    /// What each card keeps for a background's fields and buttons
+    /// (OBJ-32): by the control's id, (the card's id, `text`, `htmltext`,
+    /// or `hilite`, the value).
+    own: std::collections::HashMap<i64, Vec<(u32, String, Value)>>,
+    /// What OXT has no place for, for the save's notes.
+    notes: Vec<String>,
+    /// The cards that show the background being written, last first, as
+    /// OXT-Beyond lists their texts.
+    showing: Vec<u32>,
 }
 
 impl Writer {
@@ -239,7 +458,11 @@ impl Writer {
         on(&mut flags, 3, has_font);
         on(&mut flags, 4, !node.script.is_empty());
         out.u8(k.record);
-        out.u32(0); // Pasting gives it an id.
+        // Pasting gives an object an id; a file keeps each one's (OXT-20).
+        out.u32(match self.file {
+            Some(_) => u32::try_from(node.id).unwrap_or(0),
+            None => 0,
+        });
         out.string(&props.text("name"));
         out.u32(flags);
         if has_font {
@@ -294,7 +517,8 @@ impl Writer {
             18 => props.number("miterlimit", 10.0),
             _ => 10.0,
         };
-        let has_block = has_font || miter != 10.0;
+        // A stack always has the block (observed in OXT-Beyond's files).
+        let has_block = has_font || miter != 10.0 || k.record == 3;
         on(&mut more, 4, has_block);
         out.u16(more as usize | patterns.len());
         for (_, id) in &patterns {
@@ -302,6 +526,7 @@ impl Writer {
         }
         if k.record == 4 {
             // A card has no rect: a place, and a size it doesn't use.
+            // (A stack's is its window's, as any other object's below.)
             for n in [0.0, 0.0, 256.0, 256.0] {
                 out.i16(n);
             }
@@ -340,7 +565,13 @@ impl Writer {
         if blend != 0 {
             out.u8(100 - blend);
         }
-        out.u8(k.last);
+        // The last byte, which OXT works out again: in its files 0x3B for a
+        // stack and 0x3A for a card (observed).
+        out.u8(match (&self.file, k.record) {
+            (Some(_), 3) => 0x3B,
+            (Some(_), 4) => 0x3A,
+            _ => k.last,
+        });
     }
 
     /// The custom properties: the unnamed set, then a set for each array.
@@ -360,9 +591,14 @@ impl Writer {
                 unnamed.set(name, value.clone());
             }
         }
-        out.u8(24);
-        out.string("");
-        out.value(&Value::from(unnamed));
+        // A file's object with no custom properties at all has no empty
+        // unnamed set; the clipboard's objects have one (observed).
+        let sets = props.0.iter().any(|(_, v)| v.is_array());
+        if !(self.file.is_some() && !sets && unnamed.is_empty()) {
+            out.u8(24);
+            out.string("");
+            out.value(&Value::from(unnamed));
+        }
         for (name, value) in props.0.iter().filter(|(_, v)| v.is_array()) {
             out.u8(24);
             out.string(name);
@@ -375,6 +611,22 @@ impl Writer {
         let k = kind(4, 0x0940, 0x59, (0.0, 0.0));
         self.common(out, &k, node, props, k.flags);
         self.custom(out, node, props);
+        if self.file.is_some() {
+            // OXT-20: a file's card lists what it shows, at the back first:
+            // its background, then its controls and the shared groups
+            // placed among them. The controls follow all the cards.
+            let ids = node.background.into_iter().chain(
+                node.children
+                    .iter()
+                    .filter(|c| c.kind == xt_core::PLACED || has_record(&c.kind, c))
+                    .map(|c| c.id),
+            );
+            for id in ids {
+                out.u8(7);
+                out.u32(u32::try_from(id).unwrap_or(0));
+            }
+            return Ok(());
+        }
         let mut controls = Vec::new();
         for child in &node.children {
             let mut one = Bytes::default();
@@ -409,13 +661,15 @@ impl Writer {
         let k = kind(8, 0xE005_AB60, 0xFD, (100.0, 24.0));
         let mut f = k.flags;
         let style = props.text("style").to_lowercase();
+        let own = Own::of(props);
         look(&mut f, props, "center");
         // The style's own look (bits 0 to 2, and the border and background),
-        // unless the button turned them off itself.
+        // where the button doesn't say its own (the engine keeps those, and
+        // works the style out from them).
         match style.as_str() {
-            "opaque" => on(&mut f, 5, false),
-            "transparent" => f &= !0x60,
-            "shadow" => on(&mut f, 7, true),
+            "opaque" => own.style(&mut f, Some(true), Some(false), None),
+            "transparent" => own.style(&mut f, Some(false), own.alone(false), None),
+            "shadow" => own.style(&mut f, None, None, Some(true)),
             "roundrect" => f |= 1,
             "checkbox" => f = (f & !0x660) | 3,
             "radiobutton" => f = (f & !0x660) | 4,
@@ -439,13 +693,18 @@ impl Writer {
         .map(|p| props.whole(p, 0) as u32);
         let has_icons = icons.iter().any(|n| *n != 0);
         on(&mut f, 25, has_icons);
-        on(&mut f, 17, has_icons);
+        // Bit 17 comes with an icon in OXT (observed); libreXTalk's engine
+        // keeps it as showIcon, set when an icon is.
+        let show_icon = props.is("showicon", has_icons);
+        on(&mut f, 17, has_icons && show_icon);
         let label = props.text("label");
         on(&mut f, 21, !label.is_empty());
         let items = props.text("text");
         on(&mut f, 23, !items.is_empty());
         let lines = props.whole("menulines", 5);
         on(&mut f, 26, lines != 5);
+        let label_width = props.text("labelwidth").trim().parse::<usize>().ok();
+        on(&mut f, 24, label_width.is_some());
         let menu = f & 7 == 5;
         self.common(out, &k, node, props, f);
         if has_icons {
@@ -455,6 +714,9 @@ impl Writer {
         }
         if !label.is_empty() {
             out.string(&label);
+        }
+        if let Some(width) = label_width {
+            out.u16(width);
         }
         margins(out, props, 4);
         let menu_name = props.text("menuname");
@@ -485,11 +747,43 @@ impl Writer {
         out.u16(0);
         let hilite = props.is("hilite", false);
         self.custom(out, node, props);
-        if hilite {
-            out.u8(9);
-            out.u32(0); // Whatever card it is on.
-            out.u8(1);
+        match self.file.as_ref().map(|f| f.card) {
+            // OXT-20: a background's button keeps a hilite for each card.
+            Some(0) => {
+                // Every card's, then each card's own.
+                out.u8(9);
+                out.u32(0);
+                out.u8(0);
+                for (card, key, value) in self.own_of(node.id) {
+                    if key == "hilite" && value.text().eq_ignore_ascii_case("true") {
+                        out.u8(9);
+                        out.u32(card);
+                        out.u8(1);
+                    }
+                }
+            }
+            // A card's button always has its hilite, for every card (0).
+            Some(_) => {
+                out.u8(9);
+                out.u32(0);
+                out.u8(u8::from(hilite));
+            }
+            None if hilite => {
+                out.u8(9);
+                out.u32(0); // Whatever card it is on.
+                out.u8(1);
+            }
+            _ => {}
         }
+    }
+
+    /// OXT-20: what each card keeps for a background's control.
+    fn own_of(&self, id: i64) -> Vec<(u32, String, Value)> {
+        self.file
+            .as_ref()
+            .and_then(|f| f.own.get(&id))
+            .cloned()
+            .unwrap_or_default()
     }
 
     fn field(
@@ -501,11 +795,12 @@ impl Writer {
         let k = kind(10, 0x0002_2960, 0x7B, (200.0, 100.0));
         let mut f = k.flags;
         let style = props.text("style").to_lowercase();
+        let own = Own::of(props);
         look(&mut f, props, "left");
         match style.as_str() {
-            "transparent" => f &= !0x60,
-            "opaque" => on(&mut f, 5, false),
-            "shadow" => on(&mut f, 7, true),
+            "transparent" => own.style(&mut f, Some(false), own.alone(false), None),
+            "opaque" => own.style(&mut f, Some(true), Some(false), None),
+            "shadow" => own.style(&mut f, None, None, Some(true)),
             _ => {}
         }
         let vertical = props.is("vscrollbar", style == "scrolling");
@@ -550,9 +845,51 @@ impl Writer {
             }
         }
         self.custom(out, node, props);
-        out.u8(11);
-        out.u32(0); // Whatever card it is on.
-        self.text(out, &text, &runs);
+        match self.file.as_ref().map(|f| f.card) {
+            // OXT-20: a card's field has its text for its card; a
+            // background's has one for each card that has some, and for
+            // card 0, every card, when the text is shared (OBJ-32).
+            Some(card) if card != 0 => {
+                out.u8(11);
+                out.u32(card);
+                self.text(out, &text, &runs);
+            }
+            Some(_) => {
+                let own = self.own_of(node.id);
+                let showing = self.file.as_ref().map(|f| f.showing.clone());
+                // A text for each card that shows the background, its own or
+                // empty (as OXT-Beyond writes them), unless it is shared.
+                for card in showing
+                    .unwrap_or_default()
+                    .into_iter()
+                    .filter(|_| !props_shared(node))
+                {
+                    let kept = own
+                        .iter()
+                        .find(|(c, k, _)| *c == card && (k == "text" || k == "htmltext"));
+                    let (text, runs) = match kept {
+                        Some((_, k, v)) if k == "htmltext" => {
+                            styles::from_form("htmltext", v.text())?
+                        }
+                        Some((_, _, v)) => (v.text().to_string(), Runs::default()),
+                        None => (String::new(), Runs::default()),
+                    };
+                    out.u8(11);
+                    out.u32(card);
+                    self.text(out, &text, &runs);
+                }
+                if props_shared(node) {
+                    out.u8(11);
+                    out.u32(0);
+                    self.text(out, &text, &runs);
+                }
+            }
+            None => {
+                out.u8(11);
+                out.u32(0); // Whatever card it is on.
+                self.text(out, &text, &runs);
+            }
+        }
         // Its scrollbars follow it, inside its right and lower edges.
         let [l, t, r, b] = rect;
         let corner = |yes: bool| if yes { width } else { 0.0 };
@@ -642,8 +979,14 @@ impl Writer {
         if !link.is_empty() {
             out.string(link);
         }
-        out.u32(offset);
-        out.u32(length);
+        // Format 7000 counts a run in two bytes, 8100 in four (OXT-20).
+        if self.file.as_ref().is_some_and(|f| f.version < 8100) {
+            out.u16(offset as usize);
+            out.u16(length as usize);
+        } else {
+            out.u32(offset);
+            out.u32(length);
+        }
     }
 
     fn group(
@@ -658,11 +1001,33 @@ impl Writer {
         on(&mut f, 5, props.is("showborder", false));
         on(&mut f, 6, props.is("opaque", false));
         on(&mut f, 18, props.is("showname", false));
+        // A background is a group that isn't group-only (bit 24 clear).
+        on(&mut f, 24, node.kind != "background");
         let label = props.text("label");
         on(&mut f, 21, !label.is_empty());
+        let has_margins = [
+            "margins",
+            "leftmargin",
+            "rightmargin",
+            "topmargin",
+            "bottommargin",
+        ]
+        .iter()
+        .any(|n| props.0.iter().any(|(k, _)| k == n));
+        on(&mut f, 19, has_margins);
+        let bounds = numbers(&props.text("boundingrect"));
+        on(&mut f, 25, bounds.is_some());
         self.common(out, &k, node, props, f);
         if !label.is_empty() {
             out.string(&label);
+        }
+        if has_margins {
+            margins(out, props, 4);
+        }
+        if let Some(sides) = bounds {
+            for n in sides {
+                out.i16(n);
+            }
         }
         self.custom(out, node, props);
         for child in &node.children {
@@ -819,7 +1184,8 @@ impl Writer {
             "evenodd" | "even-odd" => "even-odd",
             _ => "non-zero",
         };
-        state.set("hilited", yes_no(props.is("hilite", false)));
+        let hilited = props.is("hilite", false);
+        state.set("hilited", yes_no(hilited));
         state.set("flip vertically", yes_no(props.is("flipped", false)));
         let keep = props.is("maintainaspectratio", false);
         state.set("maintain aspect ratio", yes_no(keep));
@@ -830,8 +1196,12 @@ impl Writer {
             "iconPresetName",
             Value::from(props.text("iconpresetname").as_str()),
         );
-        // The widget fills with its foreColor.
-        if let Some(back) = props.take("backcolor").filter(|c| !c.text().is_empty()) {
+        // The widget fills with its foreColor, or its hiliteColor while
+        // highlighted. A highlighted svgIcon's backColor is its hiliteColor,
+        // put there to fill it (GRC-8), so its foreColor stays; any other
+        // graphic drawn by a path fills with its backColor.
+        let back = props.take("backcolor").filter(|c| !c.text().is_empty());
+        if let (Some(back), false) = (back, hilited) {
             props.take("forecolor");
             props.0.push(("forecolor".to_string(), back));
         }
@@ -865,7 +1235,7 @@ impl Writer {
                         let angle: f64 = angle.trim().parse().unwrap_or(0.0);
                         out.u32(angle.round() as i32 as u32);
                     }
-                    _ => out.value(value),
+                    _ => out.state_value(value),
                 }
             }
         }
@@ -873,7 +1243,7 @@ impl Writer {
     }
 
     fn scrollbar(&mut self, out: &mut Bytes, node: &PartNode, props: &mut Props) {
-        let k = kind(15, 0x0001_6961, 0x79, (16.0, 100.0));
+        let k = kind(15, 0x0000_2960, 0x79, (16.0, 100.0));
         let mut f = k.flags;
         match props.text("style").to_lowercase().as_str() {
             "scale" => on(&mut f, 15, true),
@@ -884,24 +1254,40 @@ impl Writer {
             props.number("startvalue", 0.0),
             props.number("endvalue", 100.0),
         );
-        let thumb = props.number("thumbposition", 0.0);
+        let given = props.take("thumbposition");
+        let thumb = given
+            .as_ref()
+            .and_then(|v| v.text().trim().parse().ok())
+            .unwrap_or(start);
         props.take("orientation"); // Its shape says.
+                                   // OXT-20, as OXT-Beyond writes them: a range other than its own
+                                   // (0 to 65535) sets bits 16 and 0 and follows the thumb as text; a
+                                   // thumb's place (bit 14) is there with a range or a place of its own.
+        let range = (start, end) != (0.0, 65535.0);
+        let has_thumb = range || given.is_some();
+        on(&mut f, 0, range);
+        on(&mut f, 14, has_thumb);
+        on(&mut f, 16, range);
         self.common(out, &k, node, props, f);
-        // The thumb's place, then its size and steps as OXT has them, all
-        // scaled to the whole range.
-        let place = if end == start {
-            0.0
-        } else {
-            (thumb - start) / (end - start)
-        };
-        out.u16((place.clamp(0.0, 1.0) * 65535.0).round() as usize);
-        for n in [0x2000, 0x0200, 0x2000] {
-            out.u16(n);
+        if has_thumb {
+            // The thumb's place, then its size and steps as OXT has them,
+            // all scaled to the whole range.
+            let place = if end == start {
+                0.0
+            } else {
+                (thumb - start) / (end - start)
+            };
+            out.u16((place.clamp(0.0, 1.0) * 65535.0).round() as usize);
+            for n in [0x2000, 0x0200, 0x2000] {
+                out.u16(n);
+            }
         }
-        out.string(&xt_core::format_number(start));
-        out.string(&xt_core::format_number(end));
-        for _ in 0..3 {
-            out.u16(0);
+        if range {
+            out.string(&xt_core::format_number(start));
+            out.string(&xt_core::format_number(end));
+            for _ in 0..3 {
+                out.u16(0);
+            }
         }
         self.custom(out, node, props);
     }
@@ -933,6 +1319,72 @@ impl Writer {
         out.string(""); // Its callbacks count in another unit.
         self.custom(out, node, props);
         true
+    }
+}
+
+/// Which of the look flags an object has of its own: opaque, showBorder,
+/// and shadow. A style sets only the others.
+struct Own([bool; 3]);
+
+impl Own {
+    fn of(props: &Props) -> Own {
+        let has = |n: &str| props.0.iter().any(|(k, _)| k == n);
+        Own([has("opaque"), has("showborder"), has("shadow")])
+    }
+
+    /// For a transparent style: the engine works out `transparent` from
+    /// opaque alone, so it says nothing of the border unless the style is
+    /// all the object has.
+    fn alone(&self, yes: bool) -> Option<bool> {
+        (!self.0[0] && !self.0[1]).then_some(yes)
+    }
+
+    /// Bits 6, 5, and 7, from a style, where the object has none of its own.
+    fn style(
+        &self,
+        flags: &mut u32,
+        opaque: Option<bool>,
+        border: Option<bool>,
+        shadow: Option<bool>,
+    ) {
+        for ((bit, given), own) in [(6, opaque), (5, border), (7, shadow)]
+            .into_iter()
+            .zip(self.0)
+        {
+            if let (Some(yes), false) = (given, own) {
+                on(flags, bit, yes);
+            }
+        }
+    }
+}
+
+/// A text that is a number written as libreXTalk writes numbers, so that
+/// keeping it as one loses nothing.
+fn real(text: &str) -> Option<f64> {
+    let n: f64 = text.parse().ok()?;
+    (n.is_finite() && xt_core::format_number(n) == text).then_some(n)
+}
+
+/// Whether a field's text is every card's (OBJ-32).
+fn props_shared(node: &PartNode) -> bool {
+    node.props
+        .iter()
+        .any(|(k, v)| k == "sharedtext" && v.text().eq_ignore_ascii_case("true"))
+}
+
+/// Whether a kind is one a card lists: the controls OXT has records for.
+/// A part only when it is a player or a widget OXT has (`Writer::part`).
+fn has_record(kind: &str, node: &PartNode) -> bool {
+    match kind {
+        "button" | "field" | "group" | "image" | "graphic" | "scrollbar" => true,
+        "part" => {
+            node.props.iter().any(|(k, _)| k == "widgetkind")
+                || node
+                    .part
+                    .as_ref()
+                    .is_some_and(|p| p.eq_ignore_ascii_case("player"))
+        }
+        _ => false,
     }
 }
 

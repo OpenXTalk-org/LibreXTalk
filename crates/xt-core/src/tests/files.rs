@@ -2681,3 +2681,84 @@ put item 1 to 2 of the version of this stack is ("01258000," & v)
 "#;
     assert_eq!(run(script), ["", "true", "true", "true"]);
 }
+
+/// WID-4, OXT-20: saved in OpenXTalk's format, a stand-in is the widget it
+/// stands in for, with what its OnSave returns as the widget's state; the
+/// script goes on after the save, and its custom properties are apart.
+#[test]
+fn wid_4_stand_ins_save_as_their_widgets() {
+    let mut host = Capture::default();
+    Interpreter::new()
+        .run_source(
+            "create piano \"P\"\nset the lowOctave of piano 1 to 3\nset the cMine of piano 1 to 7\ncreate widget \"G\" as \"com.livecode.widget.gradientrampeditor\"\ncreate button \"B\"\nsave this stack as \"a.oxtstack\"\nput the result & \"|after\"",
+            &mut host,
+        )
+        .expect("script should run");
+    assert_eq!(host.out, ["|after"]);
+    let card = &host.files["a.oxtstack"].children[0];
+    let piano = &card.children[0];
+    assert_eq!((piano.kind.as_str(), piano.part.as_deref()), ("part", None));
+    let prop = |node: &PartNode, name: &str| {
+        node.props
+            .iter()
+            .find(|(k, _)| k == name)
+            .map(|(_, v)| v.clone())
+    };
+    assert_eq!(
+        prop(piano, "widgetkind")
+            .map(|v| v.text().to_string())
+            .as_deref(),
+        Some("org.openxtalk.widget.pianowidget")
+    );
+    let state = prop(piano, "widgetstate").expect("a state");
+    let state = state.as_array().expect("an array");
+    assert_eq!(
+        state
+            .get("lowOctave")
+            .map(|v| v.text().to_string())
+            .as_deref(),
+        Some("3")
+    );
+    assert_eq!(
+        state
+            .get("highOctave")
+            .map(|v| v.text().to_string())
+            .as_deref(),
+        Some("4")
+    );
+    // Its own properties are in the state, not left on it; the script's are
+    // apart, in the array without a name.
+    assert!(prop(piano, "lowoctave").is_none() && piano.children.is_empty());
+    let own = prop(piano, "").expect("its custom properties");
+    assert_eq!(
+        own.as_array()
+            .and_then(|a| a.get("cmine"))
+            .map(|v| v.text().to_string())
+            .as_deref(),
+        Some("7")
+    );
+    // A stand-in with no OnSave saves its kind alone.
+    let ramp = &card.children[1];
+    assert_eq!(
+        prop(ramp, "widgetkind")
+            .map(|v| v.text().to_string())
+            .as_deref(),
+        Some("com.livecode.widget.gradientrampeditor")
+    );
+    assert!(prop(ramp, "widgetstate").is_some_and(|s| s.text().is_empty()));
+    assert_eq!(card.children[2].kind, "button");
+}
+
+/// WID-4: a save in libreXTalk's own format keeps the stand-in as it is.
+#[test]
+fn wid_4_own_format_keeps_stand_ins() {
+    let mut host = Capture::default();
+    Interpreter::new()
+        .run_source(
+            "create piano \"P\"\nsave this stack as \"a.xtstack.html\"",
+            &mut host,
+        )
+        .expect("script should run");
+    let piano = &host.files["a.xtstack.html"].children[0].children[0];
+    assert_eq!(piano.part.as_deref(), Some("piano"));
+}

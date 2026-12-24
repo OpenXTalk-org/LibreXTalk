@@ -44,4 +44,4 @@ org.example.gauge
 
 ## Related
 
-[`OnCreate`](OnCreate.message.md), [`svgIcon`](svgIcon.object.md)
+[`OnCreate`](OnCreate.message.md), [`OnSave`](OnSave.message.md), [`svgIcon`](svgIcon.object.md)

@@ -707,6 +707,14 @@ part arrayEditor plural arrayEditors kind "com.livecode.widget.treeview" extends
     if pState["arrayData"] is an array then set the arrayData of me to pState["arrayData"]
   end OnLoad
 
+  -- WID-4: what the widget saves, for a stack saved in OpenXTalk's format.
+  on OnSave
+    local tState
+    put the readOnly of me into tState["readOnly"]
+    put the arrayData of me into tState["arrayData"]
+    return tState
+  end OnSave
+
   private command xtTreeLook
     set the lockText of me to true
     set the listBehavior of me to true
@@ -1076,6 +1084,29 @@ part piano plural pianos kind "org.openxtalk.widget.pianowidget" extends part
       set the borderColor of me to item 1 to 3 of xtPianoRGBA(pState["borderColor"])
     end if
   end OnLoad
+
+  -- WID-4: what the widget saves, by its own names, for a stack saved in
+  -- OpenXTalk's format: what OnLoad reads back.
+  on OnSave
+    local tState
+    -- OXT-22: as the widget saves them, the octaves as text and the
+    -- border width as a number; a value of another type stops its OnLoad.
+    put the lowOctave of me & empty into tState["lowOctave"]
+    put the highOctave of me & empty into tState["highOctave"]
+    put the chordFormula of me into tState["chordFormula"]
+    put the lockToScale of me into tState["lockToScale"]
+    put the hilitedNotes of me into tState["hilitedNotes"]
+    put the borderWidth of me into tWidth
+    if tWidth is not a number then put 0.5 into tWidth
+    put tWidth + 0 into tState["borderWidth"]
+    put the naturalsColor of me into tState["naturalsColor"]
+    put the accidentalsColor of me into tState["accidentalsColor"]
+    put the clickedHiliteColor of me into tState["clickedHiliteColor"]
+    -- Black, as the piano is drawn, until it has a borderColor of its own.
+    put xtPianoRGBA(the borderColor of me) into tState["borderColor"]
+    if tState["borderColor"] is empty then put "0,0,0,255" into tState["borderColor"]
+    return tState
+  end OnSave
 
   -- The widget's icon, an SVG path (read only).
   getProp SVGIconPath
