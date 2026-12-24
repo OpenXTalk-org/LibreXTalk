@@ -137,7 +137,7 @@ Every kind except the clips has the eight colors, empty by default; a color prop
 Stacks have `stackAppearance` (`system`, `light`, `dark`; saved with the stack).
 **`the colors of <object>` (CLR-6, built 2026-12-11, as OpenXTalk's dictionary describes it):** the eight colors, one a line, in the order foreColor, backColor, hiliteColor, borderColor, topColor, bottomColor, shadowColor, focusColor (`COLOR_PROPS`); a line is empty when the object doesn't set that color.
 Setting it sets each color whose line isn't empty and leaves the others; every line is checked first, so a bad color or more than eight lines is an error and changes nothing; `the effective colors` gives the eight colors used, set or inherited.
-Not yet: an image's colors (OXT gives the colors the picture uses, one a line).
+An image's colors are its picture's color table (IMG-14).
 **The pixels (CLR-7, built 2026-12-18, for naming colors in the Color Swatches palette):** `foregroundPixel` (`forePixel`, `firstPixel`), `backgroundPixel` (`backPixel`, `secondPixel`), `hilitePixel` (`thirdPixel`), `borderPixel`, `topPixel`, `bottomPixel`, `shadowPixel`, `focusPixel` (`fourthPixel` to `eighthPixel`) are the eight colors as numbers, red × 65536 + green × 256 + blue, as OpenXTalk gives them on a 24-bit screen (observed in OXT-Beyond, 2026-12-17); empty when the object doesn't set the color; setting one sets the color to `r,g,b`, and empty makes it inherit.
   OXT's dictionary describes the 8-bit meaning, an index into the colorMap; no screen uses that now.
 **Property synonyms (PRP-8, maintainer 2026-11-29):**

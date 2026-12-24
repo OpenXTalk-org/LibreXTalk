@@ -775,12 +775,20 @@ function applyTextFill(doc, el) {
  * be beveled (PRT-20): a button or field has its edges drawn once it has
  * its own topColor or bottomColor, a pattern for them, or a borderWidth
  * other than 2. A rectangle button is always beveled.
+ *
+ * An image has edges whenever its showBorder is set (PRT-24, observed in
+ * OXT-Beyond 2026-12-24), standing out as a button does. OXT draws a
+ * player's pushed in, as a field's; not yet here, as a new player shows
+ * its border and the IDE has no templatePlayer to make it flat (PRT-23).
+ * A scrollbar has none: OXT draws it in the system's own look.
  */
 function applyEdges(d, part, c) {
   const { kind } = part;
   const props = part.props ?? {};
   const tiles = part.patterns ?? {};
-  if (!["button", "field", "group", "graphic"].includes(kind)) return;
+  if (!["button", "field", "group", "graphic", "image"].includes(kind)) return;
+  // PRT-24: these are drawn with their edges whenever they show them.
+  const always = kind === "graphic" || kind === "image";
   // These have shapes or looks of their own, with no edges in OXT either.
   if (kind === "button" && (d.input || d.menuMode || d.menu || ["roundrect", "oval"].includes(d.buttonStyle))) return;
   const box = { width: d.box.width, height: d.box.height };
@@ -793,13 +801,13 @@ function applyEdges(d, part, c) {
   let edges = null;
   let pressed = null;
   if (shown && isTrue(props.threed)) {
-    if (kind === "graphic" || rectangle || sized || props.topcolor || props.bottomcolor || tiles.toppattern || tiles.bottompattern) {
+    if (always || rectangle || sized || props.topcolor || props.bottomcolor || tiles.toppattern || tiles.bottompattern) {
       const [light, dark] = [side("topcolor", "toppattern"), side("bottomcolor", "bottompattern")];
       const [up, down] = [[light, dark, dark, light], [dark, light, light, dark]];
       edges = kind === "field" || kind === "group" || d.pressed ? down : up;
       pressed = down;
     }
-  } else if (shown && (kind === "graphic" || rectangle || sized || tiles.borderpattern)) {
+  } else if (shown && (always || rectangle || sized || tiles.borderpattern)) {
     edges = pressed = Array(4).fill(side("bordercolor", "borderpattern"));
   }
   if (rectangle && !shown) d.style.borderColor = "transparent";

@@ -136,11 +136,10 @@ Then decide whether the Wii U needs its own native build.
 **I. Small items noted for later (2026-12-11, from the session that built #291 to #301):**
 - Native windows, steps 3 to 5 (`docs/design/native-windows.md`): palettes and modal dialogs; closing a window waits for the engine (today a `closeStackRequest` that doesn't pass gets a new window); the development environment's stacks; Windows and Linux.
 - Import an OXT button's `borderWidth`: find how OXT files store it (BTN-7 draws it; the importer doesn't read it yet).
-- Bevels and edge patterns (PRT-20, PAT-6) on images, players, and scrollbars; `shadowPattern` on scrollbars and inactive tabs.
+- A player's edges, pushed in (PRT-24), once there is a `templatePlayer` the IDE can make flat (PRT-23); `shadowPattern` on scrollbars and inactive tabs.
 - SenseTalk's `property list`, as a synonym or a form of dictionary, where it doesn't clash (ARR-15, ARR-16).
 - Run the array and dictionary probes again once the maintainer installs the newer OXT-Beyond (they were run on 9.7.1).
 - Check whether keypad Enter presses the default button in OXT-Beyond: on 9.7.1 it crashed the IDE once, with the Claude bridge on (`docs/oxt-dictionary-notes.md`); try with the bridge off first.
-- `the colors` of an image: the colors its picture uses, one a line, as OXT gives them (CLR-6).
 
 ---
 
