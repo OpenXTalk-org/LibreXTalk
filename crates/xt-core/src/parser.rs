@@ -6989,7 +6989,9 @@ impl Parser {
             (p.is_word_at(at, "interpreter") || p.is_word_at(at, "hypercard")).then_some(at + 1)
         };
         // `the short version` is HyperCard's; the version is short already.
-        let start = usize::from(self.is_word("short"));
+        // `the long version` is its 8-digit form (VER-5).
+        let long = self.is_word("long");
+        let start = usize::from(self.is_word("short") || long);
         let name = self.word_at(start)?.to_lowercase();
         let (form, len) = match name.as_str() {
             "version" | "name" if self.is_word_at(start + 1, "of") => {
@@ -7003,6 +7005,7 @@ impl Parser {
                 let of_interpreter = self.is_word_at(end - 1, "interpreter");
                 (
                     match (name.as_str(), of_interpreter) {
+                        ("version", _) if long => "longversion",
                         ("version", true) => "xionversion",
                         ("version", false) => "version",
                         _ => "xionname",
@@ -7010,6 +7013,7 @@ impl Parser {
                     end,
                 )
             }
+            "version" if long && !self.is_word_at(2, "of") => ("longversion", 2),
             "version" if start == 0 && !self.is_word_at(1, "of") => ("version", 1),
             "xionversion" if start == 0 && !self.is_word_at(1, "of") => ("xionversion", 1),
             "xionname" | "interpreter" if start == 0 && !self.is_word_at(1, "of") => {
@@ -7422,6 +7426,22 @@ impl Parser {
         if let Some(len) = self.message_box_at(0, true) {
             self.pos += len;
             return Ok(Expr::The("messagebox".to_string()));
+        }
+        // VER-6: `the long version of this stack` is the stack's version,
+        // whose numbers are long already, as in HyperCard.
+        if matches!(name.as_str(), "long" | "short")
+            && self.is_word_at(1, "version")
+            && self.is_word_at(2, "of")
+            && !["hypercard", "interpreter", "the"]
+                .iter()
+                .any(|w| self.is_word_at(3, w))
+        {
+            self.pos += 3;
+            let of = self.parse_object_operand()?;
+            return Ok(Expr::Prop {
+                name: "version".to_string(),
+                of,
+            });
         }
         // What runs the script (VER-1 to VER-3): `the version`, `the
         // interpreter` and its `name` and `version`, as in OpenXION, and

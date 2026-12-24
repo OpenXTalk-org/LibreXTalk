@@ -2523,6 +2523,11 @@ impl Interpreter {
                     self.push(v);
                 }
                 "xionversion" => self.push(own_version()),
+                // VER-5: HyperCard's 8-digit form of the same version.
+                "longversion" => {
+                    let v = self.compatible_version().unwrap_or_else(own_version);
+                    self.push(long_version(&v));
+                }
                 "xionname" => self.push("libreXTalk"),
                 "platform" => self.push(platform()),
                 "processor" => self.push(processor()),
@@ -4138,6 +4143,7 @@ impl Interpreter {
                         )
                     })?,
                 };
+                self.stamp_version(id, host)?;
                 let tree = self.export_with_part_files(id)?;
                 match host.save_stack(&path, &tree) {
                     Pending::Ready(done) => {
@@ -8315,6 +8321,24 @@ impl Interpreter {
     /// half as wide as their size, on lines a third taller than it.
     /// The compatibleVersion of the stack whose script runs (VER-4), from
     /// its mainstack, if it has one.
+    /// VER-7 (maintainer, 2026-12-24): as a stack is saved, its version gets
+    /// HyperCard's five items. The version that made it stays, or is this
+    /// one for a stack made here; every save writes the whole file, as
+    /// compacting did in HyperCard, so the next three are this version; and
+    /// the fifth is when, in `the seconds`.
+    fn stamp_version(&mut self, stack: ObjId, host: &mut dyn Host) -> Result<(), XtError> {
+        let ours = long_version(&own_version());
+        let made = match self.world.get_prop(stack, "version") {
+            // A stack imported with its versions keeps who made it, even
+            // when its file didn't say (empty).
+            Ok(old) if !old.is_empty() => old.split(',').next().unwrap_or_default().to_string(),
+            _ => ours.clone(),
+        };
+        let now = host.now().as_secs();
+        let value = format!("{made},{ours},{ours},{ours},{now}");
+        self.world.set_prop(stack, "version", &value)
+    }
+
     fn compatible_version(&self) -> Option<String> {
         let me = self.frames.last().and_then(|f| f.me)?;
         let stack = self.world.stack_of(me)?;
@@ -14142,6 +14166,33 @@ fn chunk_of_field(text: &str) -> Option<(ChunkKind, Selector, String)> {
         _ => return None,
     };
     Some((kind, sel, field.to_string()))
+}
+
+/// VER-5: a version in Apple's 8-digit form, as HyperCard's `the long
+/// version` gives it: two digits of the major version, one each of the
+/// minor and bug-fix, the stage (20 development, 40 alpha, 60 beta, 80
+/// final), and two of the release: "2.2" is 02208000, "26.0.0-beta.4"
+/// 26006004.
+pub fn long_version(version: &str) -> String {
+    let (numbers, stage) = version.split_once('-').unwrap_or((version, ""));
+    let mut parts = numbers
+        .split('.')
+        .map(|p| p.trim().parse::<u32>().unwrap_or(0));
+    let major = parts.next().unwrap_or(0).min(99);
+    let minor = parts.next().unwrap_or(0).min(9);
+    let bug = parts.next().unwrap_or(0).min(9);
+    let stage = stage.to_lowercase();
+    let (code, release) = match stage.split_once('.') {
+        Some((name, n)) => (name.to_string(), n.parse::<u32>().unwrap_or(0).min(99)),
+        None => (stage.clone(), 0),
+    };
+    let code = match code.as_str() {
+        "" => 80,
+        "beta" | "b" | "rc" => 60,
+        "alpha" | "a" => 40,
+        _ => 20,
+    };
+    format!("{major:02}{minor}{bug}{code}{release:02}")
 }
 
 /// GO-5: the line among `go_to`'s messages where the card changes, after

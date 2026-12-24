@@ -60,6 +60,10 @@ pub fn stack(stak: Stak, floor: i64) -> PartNode {
     };
     // HyperCard's addressing: `field 1` is a card field (OBJ-30).
     set(&mut node, "hcaddressing", "true");
+    // VER-6: `the version of this stack`, HyperCard's five items; the fifth,
+    // when it was last changed, isn't in the file, so it is left empty.
+    let versions: Vec<String> = stak.versions.iter().map(|v| format!("{v:08X}")).collect();
+    set(&mut node, "version", format!("{},", versions.join(",")));
     // MHC-23 (maintainer, 2026-12-24): HyperCard had no dark mode, so its
     // stacks open light whatever the system's appearance is.
     set(&mut node, "stackappearance", "light");

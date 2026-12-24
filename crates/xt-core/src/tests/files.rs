@@ -604,10 +604,9 @@ fn a_saved_tree_holds_only_what_differs_from_the_defaults() {
         .expect("script should run");
     let stack = &host.files["a"];
     assert_eq!(stack.kind, "stack");
-    assert_eq!(
-        stack.props,
-        vec![("name".to_string(), Value::from("Untitled"))]
-    );
+    // Its name, and the versions a save stamps (VER-7).
+    let names: Vec<&str> = stack.props.iter().map(|(n, _)| n.as_str()).collect();
+    assert_eq!(names, ["name", "version"]);
     let card = &stack.children[0];
     assert_eq!(card.kind, "card");
     assert_eq!(card.background, None);
@@ -2662,4 +2661,23 @@ put program + 1
         ]
     );
     assert_eq!(host.out, vec!["/Applications/TextEdit.app", "Cancel", "4"]);
+}
+
+#[test]
+fn ver_7_a_saved_stack_gets_its_versions() {
+    // VER-7 (maintainer, 2026-12-24): made here, then saved: this version
+    // four times, and when, in `the seconds`.
+    let script = r#"
+create stack "Stamped"
+put the version of this stack
+save this stack as "stamped.xtstack.html"
+put the long version into v
+put the version of this stack into s
+put item 1 to 4 of s is (v & "," & v & "," & v & "," & v)
+put abs(item 5 of s - the seconds) < 5
+set the version of this stack to "01258000,02108000,02108000,02308000,"
+save this stack
+put item 1 to 2 of the version of this stack is ("01258000," & v)
+"#;
+    assert_eq!(run(script), ["", "true", "true", "true"]);
 }

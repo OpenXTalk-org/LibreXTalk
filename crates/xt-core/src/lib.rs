@@ -58,10 +58,10 @@ mod tests;
 pub use ast::*;
 pub use error::XtError;
 pub use interp::{
-    format_number, take_amount, url_decode, url_encode, url_parts, CountUnit, DialogRequest,
-    EditEvent, FileInfo, Host, HostEvent, HostReply, Interpreter, LaunchKind, Modifiers, NativeFn,
-    OpenMode, Pending, PickRequest, PreviewFrame, ProcessCall, ProcessRequest, ReadAmount,
-    SocketCall, SocketRequest, Sound, Status, StreamReply, Warning,
+    format_number, long_version, take_amount, url_decode, url_encode, url_parts, CountUnit,
+    DialogRequest, EditEvent, FileInfo, Host, HostEvent, HostReply, Interpreter, LaunchKind,
+    Modifiers, NativeFn, OpenMode, Pending, PickRequest, PreviewFrame, ProcessCall, ProcessRequest,
+    ReadAmount, SocketCall, SocketRequest, Sound, Status, StreamReply, Warning,
 };
 pub use objects::{PartNode, PLACED};
 pub use paint::{ImageCodec, Pixels};

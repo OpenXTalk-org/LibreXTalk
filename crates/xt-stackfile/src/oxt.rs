@@ -339,6 +339,11 @@ fn read_stacks(bytes: &[u8]) -> Result<PartNode, XtError> {
         "compatibleversion",
         compatible_version(header.version),
     );
+    // VER-6: HyperCard's five items, as far as the file tells: only the
+    // engine that last saved it, as the fourth; not which made or compacted
+    // it, nor when.
+    let saved = xt_core::long_version(compatible_version(header.version));
+    set(&mut stack, "version", format!(",,,{saved},"));
     // Substacks follow the mainstack, each a whole stack record (SUB-3).
     // They have no substacks of their own. Not when reading stopped early
     // (at clips), since the stack record wasn't read to its end.

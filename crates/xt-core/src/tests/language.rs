@@ -3845,3 +3845,25 @@ fn hnd_31_send_without_to_goes_to_me() {
     );
     assert_eq!(out, ["2 B"]);
 }
+
+#[test]
+fn ver_5_and_6_the_long_version() {
+    // VER-5: HyperCard's 8-digit form (Goodman, The Complete HyperCard 2.0
+    // Handbook, p. 640): this build's, or a stack's compatibleVersion.
+    let own = run("put the long version");
+    assert_eq!(own[0].len(), 8, "{own:?}");
+    assert!(own[0].chars().all(|c| c.is_ascii_digit()));
+    assert_eq!(run("put the long version of HyperCard"), own);
+    let script = "set the compatibleVersion of this stack to \"2.2\"\nset the script of this stack to \"on t\" & return & \"put the long version\" & return & \"end t\"\nt";
+    assert_eq!(run(script), ["02208000"]);
+    // A beta and an alpha, in the stages Apple's form has (60 and 40).
+    assert_eq!(run(&script.replace("2.2", "26.0.0-beta.4")), ["26006004"]);
+    assert_eq!(run(&script.replace("2.2", "2.1.1-alpha.29")), ["02114029"]);
+    // VER-6: a stack's version, which an imported one keeps; `long` reads
+    // the same, as its numbers are long already.
+    let stack = "set the version of this stack to \"01258000,02108000,02108000,02308000,\"\nput the long version of this stack\nput item 4 of the version of this stack";
+    assert_eq!(
+        run(stack),
+        ["01258000,02108000,02108000,02308000,", "02308000"]
+    );
+}
