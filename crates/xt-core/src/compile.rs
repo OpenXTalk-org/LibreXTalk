@@ -626,6 +626,7 @@ pub enum ObjShape {
     Ordinal(Ordinal),
     Next,
     Prev,
+    Recent,
 }
 
 /// How a chunk is selected, and so how many operands it takes from the stack.
@@ -1895,6 +1896,7 @@ impl Compiler {
                     ObjSel::Ordinal(o) => ObjShape::Ordinal(*o),
                     ObjSel::Next => ObjShape::Next,
                     ObjSel::Prev => ObjShape::Prev,
+                    ObjSel::Recent => ObjShape::Recent,
                 };
                 self.emit(Op::FindObj {
                     kind: *kind,

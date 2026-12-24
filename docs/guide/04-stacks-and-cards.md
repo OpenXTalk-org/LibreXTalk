@@ -47,6 +47,21 @@ put the short name of this card
 Two
 ```
 
+To come back to a card after visiting others, [`push card`](../dictionary/push.command.md) keeps it, and [`pop card`](../dictionary/pop.command.md) goes back to it. Cards pushed one after another come back in reverse order:
+
+```xtalk
+create card "Help"
+go to card 1
+push card
+go to card "Help"
+pop card
+put the number of this card
+```
+
+```output
+1
+```
+
 ## Backgrounds
 
 To put the same button on many cards, put it in a **group** and make the group a background with [`backgroundBehavior`](../dictionary/backgroundBehavior.property.md). Each card you make after that gets the group too:

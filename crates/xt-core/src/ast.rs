@@ -398,6 +398,8 @@ pub enum ObjSel {
     Next,
     /// `previous card`
     Prev,
+    /// `recent card`, the card shown before this one (PSH-4)
+    Recent,
 }
 
 /// Which object a script means.
