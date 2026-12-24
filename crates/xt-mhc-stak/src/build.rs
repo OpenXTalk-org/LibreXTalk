@@ -210,6 +210,21 @@ fn layer_node(kind: &str, layer: &Layer) -> PartNode {
     node
 }
 
+/// MHC-28: the colors of a IIGS layer's picture: its own, else its
+/// background's, else the stack's, else the standard 640-mode ones (a
+/// background's `background` is 0, so it has none).
+pub(crate) fn iigs_palette(stak: &Stak, layer: &Layer) -> [u16; 16] {
+    let background = stak
+        .backgrounds
+        .iter()
+        .find(|b| layer.background != 0 && b.id == layer.background);
+    layer
+        .palette
+        .or(background.and_then(|b| b.palette))
+        .or(stak.palette)
+        .unwrap_or(crate::iigs_paint::STANDARD_640)
+}
+
 /// A card's or background's picture as an image (MHC-14). `hcPicture`
 /// marks it: it isn't
 /// counted among the parts, clicks go through it to what is under it, and
@@ -223,7 +238,23 @@ fn picture_node(stak: &Stak, layer: &Layer, id: i64, notes: &mut Vec<String>) ->
         notes.push("Some cards or backgrounds name a picture the stack doesn't have".to_string());
         return None;
     };
-    let pixels = match crate::woba::decode(block) {
+    // MHC-28: a IIGS picture is in 640 mode, in the colors of its own
+    // color set, else its background's, else the stack's, else the
+    // standard ones (a background's `background` is 0, so it has none).
+    let decoded = if stak.iigs {
+        crate::iigs_paint::decode(block, &iigs_palette(stak, layer)).map(|picture| {
+            if picture.partial_mask {
+                notes.push(
+                    "Some HyperCard IIGS pictures have masks that are partly set, shown here as opaque"
+                        .to_string(),
+                );
+            }
+            picture.pixels
+        })
+    } else {
+        crate::woba::decode(block)
+    };
+    let pixels = match decoded {
         Ok(p) => p,
         Err(why) => {
             notes.push(format!(
