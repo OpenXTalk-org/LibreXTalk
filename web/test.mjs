@@ -186,6 +186,22 @@ test("saved stacks are kept in the browser's storage and open again", async () =
   assert.deepEqual(ui.out, ["Kept", "1"]);
 });
 
+test("a stack saved in OpenXTalk's format is kept and opens again (OXT-20)", async () => {
+  const storage = new FakeStorage();
+  const first = await host({}, new StackLibrary(storage));
+  await first.h.run(
+    'create stack "Oxt"\ncreate button "B"\nset the cNote of button "B" to "hi"\nsave this stack as "oxt.oxtstack"\nput the result & "|"',
+  );
+  assert.deepEqual(first.ui.out, ["|"]);
+  // The bytes are OpenXTalk's 8100 format, not text.
+  const bytes = first.library.openBytes("oxt.oxtstack");
+  assert.equal(new TextDecoder().decode(bytes.slice(0, 8)), "REVO8100");
+  // A reload: a new engine and a new library over the same storage.
+  const { h, ui } = await host({}, new StackLibrary(storage));
+  await h.run('open stack "oxt.oxtstack"\nput the short name of this stack && the cNote of button "B"');
+  assert.deepEqual(ui.out, ["Oxt hi"]);
+});
+
 test("files in the IDE's folders are kept between visits; others are not", async () => {
   // IDE-2: /preferences and /support are kept in the browser's storage.
   const storage = new FakeStorage();
@@ -978,7 +994,7 @@ test("a binary OpenXTalk stack opens from the bytes the person picked", async ()
   await h.run(`answer file "Pick a stack"
 open stack it
 put the short name of this stack && the backColor of button 1`);
-  assert.deepEqual(ui.out, ["button-color #FF0000"]);
+  assert.deepEqual(ui.out, ["button-color 255,0,0"]);
 });
 
 test("the files lists the top of the page's file store", async () => {

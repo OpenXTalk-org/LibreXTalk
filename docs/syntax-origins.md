@@ -92,6 +92,8 @@ Add or update a row whenever a word is checked against a dialect, added, or foun
 | fonts named for their use (`(Default)`, `(Menu)`, `(Message)`, `(Styled Text)`, `(System)`, `(Text)`, `(Tooltip)`) | LC, OXT (Dictionary entries `fontNames`, `textFont`) | The system's own font for menus, buttons, fields, and so on; `(Default)` the font for the kind of control | built (fonts set by `the pseudoFonts`; sizes later) | FNT-4 |
 | `the pseudoFonts` | libreXTalk (maintainer, 2026-12-24) | The fonts each font named for its use draws in, with fallbacks, rather than a list built in for each system | built | FNT-5 |
 | menu shortcuts with modifiers (`Redo/^@Z`, `/command shift Z`) | LC, OXT (Dictionary entry `menu`) | Keys held with a menu item's shortcut | built, named keys too (`/F1`, `/^Left`) | MNU-41, MNU-42 |
+| `save ... as "x.livecode"` (`.rev`, `.oxtstack`) | MetaCard (`.mc`), Revolution (`.rev`), LiveCode (`.livecode`) | Save a stack in the engine's binary format | built: format 8100, picked by the name | OXT-20 |
+| `OnSave` (a widget's) | LiveCode Builder (LC 8) | What a widget keeps in its stack file | built for part definitions that stand in for widgets | WID-4 |
 | `showPict`, `show card picture`, `hide background picture`, `show picture of` | HyperCard (named by the maintainer, 2026-12-05; first version to check in the books) | Shows or hides a card's or background's picture | built | MHC-15 |
 
 ## Controls (gaps found 2026-12-12)

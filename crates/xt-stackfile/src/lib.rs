@@ -31,6 +31,9 @@ pub enum Format {
     Html,
     /// `.xtstack`: the compact binary form (not built yet).
     Binary,
+    /// `.livecode`, `.oxtstack`, `.rev`: OpenXTalk's binary format 8100
+    /// (OXT-20).
+    Oxt,
 }
 
 /// The format a file name asks for, from its extension, ignoring case.
@@ -40,6 +43,8 @@ pub fn format_for_path(path: &str) -> Option<Format> {
         Some(Format::Html)
     } else if lower.ends_with(".xtstack") {
         Some(Format::Binary)
+    } else if xt_core::is_oxt_name(&lower) {
+        Some(Format::Oxt)
     } else {
         None
     }
@@ -51,8 +56,10 @@ pub fn encode(path: &str, stack: &PartNode) -> Result<Vec<u8>, XtError> {
     match format_for_path(path) {
         Some(Format::Html) => Ok(html::write(stack).into_bytes()),
         Some(Format::Binary) => Err(binary_not_built()),
+        // The engine sends what OXT can't hold as warnings (OXT-20).
+        Some(Format::Oxt) => Ok(oxt_write::write_stack(stack, oxt::NEWEST_VERSION)?.0),
         None => Err(XtError::new(format!(
-            "Stack files end in .xtstack.html (text) or .xtstack (binary), so \"{path}\" can't be saved. Try \"{path}.xtstack.html\""
+            "Stack files end in .xtstack.html (libreXTalk's), .xtstack (binary), or .livecode, .oxtstack, or .rev (OpenXTalk's), so \"{path}\" can't be saved. Try \"{path}.xtstack.html\""
         ))),
     }
 }

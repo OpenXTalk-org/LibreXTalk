@@ -845,7 +845,8 @@ fn read_common(r: &mut Reader, cx: &mut Cx, tag: u8) -> Result<Common, XtError> 
         palette.push([red, green, blue].map(|v| (v >> 8) as u8));
         let named = text(r, cx)?;
         let value = if named.is_empty() {
-            format!("#{:02X}{:02X}{:02X}", red >> 8, green >> 8, blue >> 8)
+            // OXT-21: as OpenXTalk gives an RGB color back, 0 to 255 each.
+            format!("{},{},{}", red >> 8, green >> 8, blue >> 8)
         } else {
             named
         };
@@ -1827,8 +1828,9 @@ fn read_control(r: &mut Reader, cx: &mut Cx) -> Result<(PartNode, bool), XtError
             if bit(f, 21) {
                 set(&mut node, "label", label_text(r, cx, wide)?);
             }
+            // OXT-20: kept, so a save in OXT's format gives it back.
             if bit(f, 24) {
-                r.u16()?;
+                set(&mut node, "labelwidth", r.u16()?.to_string());
             }
             // Bit 22 is F_NO_MARGINS (observed): then no margins follow.
             if !bit(f, 22) {
@@ -1904,7 +1906,7 @@ fn read_control(r: &mut Reader, cx: &mut Cx) -> Result<(PartNode, bool), XtError
             }
             set(&mut node, "text", menu);
             if bit(f, 26) {
-                r.u16()?;
+                set(&mut node, "menulines", r.u16()?.to_string());
             }
             text(r, cx)?; // acceleratorText
             r.u16()?;
@@ -2007,11 +2009,16 @@ fn read_control(r: &mut Reader, cx: &mut Cx) -> Result<(PartNode, bool), XtError
             if bit(f, 21) {
                 set(&mut node, "label", text(r, cx)?);
             }
+            // OXT-20: its margins (bit 19) and boundingRect (bit 25), kept
+            // so a save in OXT's format gives them back.
             if bit(f, 19) {
-                r.take(8)?;
+                margins(r, &mut node, 4)?;
             }
             if bit(f, 25) {
-                r.take(8)?;
+                let n: Vec<String> = (0..4)
+                    .map(|_| r.u16().map(|v| (v as i16).to_string()))
+                    .collect::<Result<_, _>>()?;
+                set(&mut node, "boundingrect", n.join(","));
             }
             read_props(r, &mut node, cx)?;
             while r.peek().is_some_and(is_control_tag) {
@@ -2576,12 +2583,8 @@ fn read_paragraph(r: &mut Reader, cx: &mut Cx, own_style: bool) -> Result<Pieces
         let mut style = Style::new();
         let color = |r: &mut Reader| -> Result<String, XtError> {
             let (red, green, blue) = (r.u16()?, r.u16()?, r.u16()?);
-            Ok(format!(
-                "#{:02X}{:02X}{:02X}",
-                red >> 8,
-                green >> 8,
-                blue >> 8
-            ))
+            // OXT-21: a triplet, as OpenXTalk gives it back.
+            Ok(format!("{},{},{}", red >> 8, green >> 8, blue >> 8))
         };
         if bit(flags, 3) {
             let index = r.u16()? as usize;

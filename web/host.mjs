@@ -33,6 +33,11 @@
 import { after } from "./timer.mjs";
 import { acceptFor } from "./ui.mjs";
 
+/** Bytes from base64 (a stack saved in a binary format, OXT-20). */
+function base64Bytes(text) {
+  return Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
+}
+
 /**
  * The visual effects `answer effect` offers: the engine's names, each with
  * its directions (VFX-1, crates/xt-core/src/effects.rs). The choice can be
@@ -294,7 +299,14 @@ export class BrowserHost {
       pick: (req) => ui.pick(req.prompt, req.items, req.buttons, req.multiple),
       ask: (req) => this.#alert({ prompt: req.prompt, field: req.default ?? "" }, () => ui.ask(req.prompt, req.default)),
       dialog: (req) => this.#dialog(req),
-      save: async (req) => (onDisk(req.path) ? this.native.save(req.path, req.text) : library.save(store(req.path), req.text)),
+      // OXT-20: OpenXTalk's format comes as base64 bytes in data.
+      save: async (req) => {
+        if (req.data !== undefined) {
+          const bytes = base64Bytes(req.data);
+          return onDisk(req.path) ? this.native.saveBytes(req.path, bytes) : library.saveBytes(store(req.path), bytes);
+        }
+        return onDisk(req.path) ? this.native.save(req.path, req.text) : library.save(store(req.path), req.text);
+      },
       open: async (req) => (onDisk(req.path) ? this.native.readStack(req.path) : library.openBytes(store(req.path))),
       // `do ... as javascript` (JS-1): run in this page, globally, as an
       // indirect eval does; the value of the last expression comes back,

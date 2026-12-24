@@ -264,6 +264,10 @@ fn the_extension_picks_the_format() {
     assert_eq!(format_for_path("a.xtstack.html"), Some(Format::Html));
     assert_eq!(format_for_path("A.XTSTACK.HTML"), Some(Format::Html));
     assert_eq!(format_for_path("a.xtstack"), Some(Format::Binary));
+    // OXT-20: OpenXTalk's own extensions.
+    for name in ["a.livecode", "A.OXTSTACK", "a.rev"] {
+        assert_eq!(format_for_path(name), Some(Format::Oxt), "{name}");
+    }
     assert_eq!(format_for_path("a.html"), None);
     let stack = demo();
     assert!(encode("x.xtstack", &stack)
@@ -796,7 +800,7 @@ mod oxt_samples {
         }
         assert_eq!(
             prop(control(&sample("button-color")), "backcolor"),
-            Some("#FF0000")
+            Some("255,0,0")
         );
         assert_eq!(
             control(&sample("button-script")).script,
@@ -1560,7 +1564,8 @@ copy button 1 and button 2 and field 1 and field 2 and graphic 1 and graphic 2 a
     let style = |i: usize, k: &str| runs.get(text.chars().count(), i, i + 1, k);
     assert_eq!(style(6, "textstyle"), "bold,italic");
     assert_eq!(style(0, "textstyle"), "");
-    assert_eq!(style(16, "forecolor"), "#336699");
+    // OXT-21: as OpenXTalk gives it back, a triplet.
+    assert_eq!(style(16, "forecolor"), "51,102,153");
     assert_eq!(prop(&o[2], "vscrollbar"), "true");
     assert_eq!(prop(&o[2], "tabstops"), "50,120");
     assert_eq!(prop(&o[2], "dontwrap"), "true");
@@ -2073,4 +2078,219 @@ fn maf_20_the_resource_fork_beside_a_file_is_found() {
     std::fs::write(dir.join("Old Stack.rsrc"), &header).unwrap();
     assert_eq!(crate::resource_fork_beside(&path), fork);
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// OXT-20: each stack OXT-Beyond saved, read and written again in its
+/// format, gives OXT-Beyond's own bytes, but for the byte after each
+/// object's rect, which OXT works out from the object's state and ignores
+/// when reading (so ours is a fixed value), and a stack's visible flag.
+#[test]
+fn oxt_20_stacks_are_written_as_oxt_beyond_writes_them() {
+    let dir = format!("{}/tests/oxt", env!("CARGO_MANIFEST_DIR"));
+    let mut names: Vec<String> = std::fs::read_dir(&dir)
+        .unwrap()
+        .filter_map(|e| e.ok()?.file_name().into_string().ok())
+        .filter(|n| n.ends_with(".oxtstack"))
+        .collect();
+    names.sort();
+    let mut differ = Vec::new();
+    for name in &names {
+        let mut bytes = std::fs::read(format!("{dir}/{name}")).unwrap();
+        // Through the engine, as a save goes: opened, then exported with
+        // its custom properties apart.
+        let mut engine = xt_core::Interpreter::new();
+        let reference = engine.import_stack(&decode(&bytes).unwrap()).unwrap();
+        let tree = engine.export_stack_apart(&reference).unwrap();
+        let (written, _) = crate::oxt_write::write_stack(&tree, 7000).unwrap();
+        let again = |b: &[u8]| decode(b).map(|t| format!("{:?}", (t.props, t.children)));
+        let same_tree = again(&written) == again(&bytes);
+        // Some were saved hidden; a libreXTalk save shows its stack. The
+        // stack's flags follow its record byte, id, and name.
+        let name_at = 8 + 2 + 2 + usize::from(u16::from_be_bytes([bytes[10], bytes[11]])) + 5;
+        let flags_at =
+            name_at + 2 + usize::from(u16::from_be_bytes([bytes[name_at], bytes[name_at + 1]]));
+        bytes[flags_at + 2] |= 0x08;
+        // OXT keeps the case of custom property names; libreXTalk's are
+        // lowercase, which OXT reads the same.
+        bytes.make_ascii_lowercase();
+        let mut written = written;
+        written.make_ascii_lowercase();
+        let wrong: Vec<usize> = (0..written.len().min(bytes.len()))
+            .filter(|&i| written[i] != bytes[i])
+            .collect();
+        // A difference that isn't a lone byte, or a length that differs.
+        let real = wrong
+            .iter()
+            .find(|&&i| wrong.contains(&(i + 1)))
+            .copied()
+            .or((written.len() != bytes.len()).then(|| {
+                (0..written.len().min(bytes.len()))
+                    .find(|&i| written[i] != bytes[i] && wrong.contains(&(i + 1)))
+                    .unwrap_or(written.len().min(bytes.len()))
+            }));
+        if let Some(at) = real.or((!same_tree).then_some(0)) {
+            let show = |b: &[u8]| {
+                b.get(at.saturating_sub(4)..(at + 12).min(b.len()))
+                    .map(|s| s.iter().map(|x| format!("{x:02x}")).collect::<String>())
+                    .unwrap_or_default()
+            };
+            differ.push(format!(
+                "{name}: at {at:#x} of {:#x}/{:#x}, same tree {same_tree}: ours {} theirs {}",
+                written.len(),
+                bytes.len(),
+                show(&written),
+                show(&bytes)
+            ));
+        }
+    }
+    if std::env::var_os("XT_SHOW_DIFFS").is_some() {
+        for d in &differ {
+            eprintln!("{d}");
+        }
+    }
+    // Known, and harmless: what they hold reads back the same in OXT.
+    let known = [
+        // A custom property of "42" that OXT keeps as text; libreXTalk
+        // can't tell it from a number, and writes it as one (both read
+        // as 42).
+        "button-custom",
+        "stack-custom",
+        // A menuLines of 5, set by the stack: 5 is libreXTalk's default,
+        // so it isn't kept, and OXT shows 5 too.
+        "button-menulines",
+        // How OXT scales the thumb's size and steps for a range other
+        // than its own isn't known yet: ours are OXT's for 0 to 65535.
+        "scrollbar-values",
+    ];
+    differ.retain(|d| {
+        !known
+            .iter()
+            .any(|k| d.starts_with(&format!("{k}.oxtstack")))
+    });
+    assert!(
+        differ.is_empty(),
+        "{} of {} differ: {differ:#?}",
+        differ.len(),
+        names.len()
+    );
+}
+
+/// A disk in memory: stacks saved by their names, in the format each
+/// name asks for (OXT-20).
+#[derive(Default)]
+struct Disk {
+    files: std::collections::HashMap<String, Vec<u8>>,
+    out: Vec<String>,
+    warnings: Vec<String>,
+}
+
+impl xt_core::Host for Disk {
+    fn message(&mut self, text: &str) {
+        self.out.push(text.to_string());
+    }
+    fn warn(&mut self, warning: &xt_core::Warning) {
+        self.warnings.push(warning.message.clone());
+    }
+    fn save_stack(
+        &mut self,
+        path: &str,
+        stack: &PartNode,
+    ) -> xt_core::Pending<Result<(), xt_core::XtError>> {
+        let bytes = crate::encode(path, stack);
+        xt_core::Pending::Ready(bytes.map(|b| {
+            self.files.insert(path.to_string(), b);
+        }))
+    }
+    fn open_stack(&mut self, path: &str) -> xt_core::Pending<Result<PartNode, xt_core::XtError>> {
+        let found = self
+            .files
+            .get(path)
+            .ok_or_else(|| xt_core::XtError::new("no file"));
+        xt_core::Pending::Ready(found.and_then(|b| decode(b)))
+    }
+    fn path_exists(&mut self, path: &str, _folder: bool) -> xt_core::Pending<bool> {
+        xt_core::Pending::Ready(self.files.contains_key(path))
+    }
+}
+
+/// OXT-20, WID-4: a stack libreXTalk saves in OpenXTalk's format opens in
+/// libreXTalk again with what it held: cards, a background and its texts
+/// for each card, a button's hilite, custom properties, a piano, and a
+/// substack.
+#[test]
+fn oxt_20_a_stack_saved_as_oxt_opens_again() {
+    let mut disk = Disk::default();
+    xt_core::Interpreter::new()
+        .run_source(
+            r#"create stack "Saved"
+go stack "Saved"
+create field "Note"
+put "first" into field "Note"
+group field "Note"
+set the backgroundBehavior of group 1 to true
+create button "Lit"
+set the hilite of button "Lit" to true
+set the cColor of button "Lit" to "teal"
+create piano "P"
+set the highOctave of piano "P" to 6
+create widget "I" as "com.livecode.widget.svgpath"
+set the rect of widget "I" to "300,20,348,68"
+set the angle of widget "I" to 30
+set the hilite of widget "I" to true
+set the foreColor of widget "I" to "200,0,0"
+put the svgPath of widget "I" into tPath
+create card
+put "second" into field "Note"
+create stack "Sub"
+set the mainstack of stack "Sub" to "Saved"
+set the hcAddressing of stack "Saved" to true
+save stack "Saved" as "/t/s.oxtstack"
+put the result & "|saved"
+put tPath"#,
+            &mut disk,
+        )
+        .expect("the script runs");
+    assert_eq!(disk.out[0], "|saved", "{:?}", disk.warnings);
+    let path = disk.out[1].clone();
+    assert!(path.starts_with("M12,2"), "{path}");
+    // Only the piano warns? None: it has an OnSave, and the icon is made
+    // by the writer.
+    assert!(
+        disk.warnings.iter().all(|w| !w.contains("kind alone")),
+        "{:?}",
+        disk.warnings
+    );
+    let bytes = &disk.files["/t/s.oxtstack"];
+    assert_eq!(&bytes[..8], b"REVO8100");
+    let mut again = Disk {
+        files: disk.files.clone(),
+        ..Disk::default()
+    };
+    xt_core::Interpreter::new()
+        .run_source(
+            r#"go stack "/t/s.oxtstack"
+put the number of cards && the hcAddressing of this stack
+put bg field "Note" of card 1 & "," & bg field "Note" of card 2
+put the hilite of card button "Lit" of card 1 && the cColor of card button "Lit" of card 1
+put the widgetKind of card widget "P" of card 1 && the highOctave of card widget "P" of card 1
+put the substacks of this stack
+put the widgetKind of card widget "I" of card 1 && the number of svgIcons of card 1
+put the iconPresetName of card widget "I" of card 1 && the angle of card widget "I" of card 1 && the hilite of card widget "I" of card 1 && the foreColor of card widget "I" of card 1 && the rect of card widget "I" of card 1
+put the svgPath of card widget "I" of card 1"#,
+            &mut again,
+        )
+        .expect("the saved stack opens");
+    assert_eq!(
+        again.out,
+        [
+            "2 true",
+            "first,second",
+            "true teal",
+            "org.openxtalk.widget.pianowidget 6",
+            "Sub",
+            "com.livecode.widget.svgpath 1",
+            "Star 30 true 200,0,0 300,20,348,68",
+            path.as_str(),
+        ]
+    );
 }

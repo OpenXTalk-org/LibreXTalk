@@ -223,7 +223,12 @@ export class NativeApp {
 
   /** Save a stack, replacing the old file only when the new one is whole. */
   save(path, text) {
-    return this.#ask("save", { path, data: bytesToBase64(new TextEncoder().encode(text)) });
+    return this.saveBytes(path, new TextEncoder().encode(text));
+  }
+
+  /** The same, for a stack in a binary format (OXT-20). */
+  saveBytes(path, bytes) {
+    return this.#ask("save", { path, data: bytesToBase64(bytes) });
   }
 
   list(path, folders, detailed) {

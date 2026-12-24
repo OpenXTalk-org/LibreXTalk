@@ -3549,11 +3549,17 @@ impl World {
         nodes
     }
 
-    fn custom_apart(&self, node: &mut PartNode) {
+    /// Each object's own custom properties together in an array without a
+    /// name, apart from the engine's (CPY-11, OXT-20).
+    pub fn custom_apart(&self, node: &mut PartNode) {
         let kind = kind_of_word(&node.kind).map(|(kind, _)| kind);
         let mut custom = crate::Array::new();
         node.props.retain(|(name, value)| {
-            let own = !value.is_array() && kind.is_some_and(|k| !self.kinds.is_builtin(k, name));
+            // A widget's kind and state are the engine's (OXT-7, WID-4).
+            let widget = matches!(name.as_str(), "widgetkind" | "widgetstate");
+            let own = !value.is_array()
+                && !widget
+                && kind.is_some_and(|k| !self.kinds.is_builtin(k, name));
             if own {
                 custom.set(name, value.clone());
             }

@@ -163,6 +163,24 @@ export class StackLibrary {
   }
 
   /**
+   * Keep a stack saved in a binary format (OXT-20), such as OpenXTalk's:
+   * as a file the page's scripts and `open stack` read, and in the
+   * browser's storage, as the IDE's files are kept, so it outlives the page.
+   */
+  saveBytes(path, bytes) {
+    path = this.#key(path);
+    this.written.set(path, bytes);
+    this.times.set(path, Math.floor(Date.now() / 1000));
+    if (this.storage) {
+      try {
+        this.storage.setItem(KEPT + path, keptText(bytes));
+      } catch (e) {
+        throw new Error(`The browser would not store "${path}": ${e?.message ?? e}`);
+      }
+    }
+  }
+
+  /**
    * The text of the stack file named `path`. Throws if there is none.
    * Every file the page knows is one namespace (STR-1): a file a script
    * wrote (`put ... into url`, `write ... to file`) opens as a stack too.

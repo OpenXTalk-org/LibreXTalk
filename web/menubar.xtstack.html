@@ -30,6 +30,7 @@ on menuPick pItem
     case "File"
       if pItem is "New Stack" then newStack
       if pItem is "Open Stack..." then openStackFile
+      if pItem is "Save Stack As..." then saveStackAs
       if pItem is "Download Stack" then downloadStack false
       if pItem is "Download as Standalone" then downloadStack true
       -- On by default; the check mark shows it (IDE-4).
@@ -175,6 +176,32 @@ end openStackFile
 -- Download the front stack's file, as saved, or a web app made of it that
 -- runs by itself (STA-2). The page does the downloading
 -- (xtDownloadStack); a stack never saved has no file to download yet.
+-- OXT-20: save the front stack in libreXTalk's format or OpenXTalk's,
+-- which the file name's extension picks. What OpenXTalk's can't hold comes
+-- as warnings (File > Show Warnings).
+on saveStackAs
+  if the topStack is empty or the mode of the topStack is 4 then exit saveStackAs
+  put the short name of the topStack into tName
+  answer "Save" && quote & tName & quote && "in which format?" with "Cancel" or "OpenXTalk" or "libreXTalk"
+  if it is "Cancel" or it is empty then exit saveStackAs
+  if it is "OpenXTalk" then put ".oxtstack" into tExt
+  else put ".xtstack.html" into tExt
+  ask file "Save the stack as:" with tName & tExt
+  if it is empty then exit saveStackAs
+  put it into tPath
+  -- A name with an extension of either format keeps it (.livecode, .rev).
+  if not xtHasStackExtension(tPath) then put tExt after tPath
+  save stack tName as tPath
+  if the result is not empty then answer the result
+end saveStackAs
+
+function xtHasStackExtension pPath
+  repeat for each item tExt in ".xtstack.html,.oxtstack,.livecode,.rev"
+    if pPath ends with tExt then return true
+  end repeat
+  return false
+end xtHasStackExtension
+
 on downloadStack pStandalone
   put the filename of the topStack into tFile
   if tFile is empty then
@@ -188,7 +215,7 @@ on downloadStack pStandalone
   if the result is not empty then answer the result
 end downloadStack
 </script>
-      <xt-button id="4" name="File" xt-style="menu" text="New Stack&#10;Open Stack...&#10;-&#10;Download Stack&#10;Download as Standalone&#10;-&#10;Show Warnings&#10;Warn About Unsaved Stacks&#10;Allow Shell Commands"></xt-button>
+      <xt-button id="4" name="File" xt-style="menu" text="New Stack&#10;Open Stack...&#10;Save Stack As...&#10;-&#10;Download Stack&#10;Download as Standalone&#10;-&#10;Show Warnings&#10;Warn About Unsaved Stacks&#10;Allow Shell Commands"></xt-button>
       <xt-button id="5" name="Edit" xt-style="menu" text="Undo/Z&#10;Redo/^@Z&#10;-&#10;Cut/X&#10;Copy/C&#10;Paste/V&#10;Clear&#10;Duplicate/D&#10;-&#10;Select All/A&#10;Deselect All"></xt-button>
       <xt-button id="9" name="View" xt-style="menu" text="First Card&#10;Previous Card&#10;Next Card&#10;Last Card&#10;-&#10;Light Appearance&#10;Dark Appearance&#10;System Appearance"></xt-button>
       <xt-button id="6" name="Tools" xt-style="menu" text="Tools Palette/T&#10;Color Swatches&#10;Align &amp;&amp; Distribute&#10;Text Palette&#10;Brush Settings...&#10;Window Manager&#10;Environment Viewer&#10;Message Box/M&#10;Inspector&#10;Script Editor&#10;Console&#10;-&#10;Browse&#10;Edit"></xt-button>
