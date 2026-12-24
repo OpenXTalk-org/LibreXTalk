@@ -1,0 +1,65 @@
+-- Sounds and movies kept in a stack (MED-1, MED-2): `import audioClip
+-- from file <path>` and `import videoClip from file <path>`, as OpenXTalk
+-- writes them. The new clip is named after its file, and `it` is its
+-- long id. What a file is, and AIFF and AU as WAV, come from the engine
+-- (sound_file.rs); the rest is here.
+
+-- A media file's bytes: a path, or a url.
+private function xtReadMedia pFile
+  local tData
+  if "://" is in pFile or pFile begins with "file:" or pFile begins with "binfile:" then
+    put url pFile into tData
+  else
+    put url ("binfile:" & pFile) into tData
+  end if
+  if the result is not empty then return the result for error
+  return tData for value
+end xtReadMedia
+
+-- The last part of a path or url, for the new clip's name.
+private function xtMediaName pFile
+  set the itemDelimiter to "/"
+  return the last item of pFile
+end xtMediaName
+
+on xtImportAudioClip pFile
+  local tData, tKind, tWav, tClip
+  put xtReadMedia(pFile) into tData
+  if the result is not empty then throw "import: can't open file" && quote & pFile & quote
+  put xtSoundKind(tData) into tKind
+  if tKind is empty then throw "import:" && quote & pFile & quote && "isn't a sound file libreXTalk knows (WAV, AIFF, AU, MP3, Ogg, FLAC, MP4 or M4A, or MIDI)"
+  if xtIsMovieKind(tKind) then throw "import:" && quote & pFile & quote && "is a movie: use import videoClip"
+  -- MED-1: AIFF and AU become WAV, which every browser plays; the samples
+  -- are the same. One that can't be (a compressed AIFF-C) is kept as it
+  -- is, and the host is told.
+  if tKind is among the items of "aiff,au" then
+    try
+      put xtSoundAsWav(tData) into tWav
+      put tWav into tData
+    catch tProblem
+      xtWarn "import:" && quote & pFile & quote && "is kept as it is, as" && tProblem
+    end try
+  end if
+  create audioClip xtMediaName(pFile)
+  put it into tClip
+  set the text of tClip to tData
+  return tClip for value
+end xtImportAudioClip
+
+on xtImportVideoClip pFile
+  local tData, tKind, tClip
+  put xtReadMedia(pFile) into tData
+  if the result is not empty then throw "import: can't open file" && quote & pFile & quote
+  put xtSoundKind(tData) into tKind
+  if not xtIsMovieKind(tKind) then throw "import:" && quote & pFile & quote && "isn't a movie file libreXTalk knows (MP4 or MOV, WebM, AVI, or MPEG)"
+  -- MED-2: kept as it is; browsers play MP4 and WebM, not AVI or MPEG-1.
+  if tKind is among the items of "avi,mpeg" then xtWarn "import:" && quote & pFile & quote && "is kept, but a browser can't play" && toUpper(tKind) && "movies; MP4 and WebM play everywhere"
+  create videoClip xtMediaName(pFile)
+  put it into tClip
+  set the text of tClip to tData
+  return tClip for value
+end xtImportVideoClip
+
+private function xtIsMovieKind pKind
+  return pKind is among the items of "mp4,webm,avi,mpeg"
+end xtIsMovieKind

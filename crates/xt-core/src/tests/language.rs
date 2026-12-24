@@ -2219,7 +2219,11 @@ fn a_native_function_is_called_like_any_other() {
         )
         .unwrap();
     assert_eq!(host.out, vec!["HI", "CMD"]);
-    assert_eq!(interp.native_functions(), vec!["shout"]);
+    // Listed with the engine's own (MED-1's sound helpers), sorted.
+    assert_eq!(
+        interp.native_functions(),
+        vec!["shout", "xtSoundAsWav", "xtSoundKind"]
+    );
 }
 
 #[test]

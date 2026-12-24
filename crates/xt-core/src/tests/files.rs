@@ -2762,3 +2762,111 @@ fn wid_4_own_format_keeps_stand_ins() {
     let piano = &host.files["a.xtstack.html"].children[0].children[0];
     assert_eq!(piano.part.as_deref(), Some("piano"));
 }
+
+// ----- sounds and movies kept in a stack (MED-1, MED-2) ------------------------
+
+/// An AU sound: its encoding (3 is 16-bit samples, 1 mu-law), at 8000 Hz,
+/// mono, with these bytes.
+fn au_file(encoding: u32, data: &[u8]) -> Vec<u8> {
+    let mut out = b".snd".to_vec();
+    for n in [24, data.len() as u32, encoding, 8000, 1] {
+        out.extend_from_slice(&n.to_be_bytes());
+    }
+    out.extend_from_slice(data);
+    out
+}
+
+#[test]
+fn med_1_import_audioclip_keeps_the_sound_as_wav() {
+    // MED-1: an AU (or AIFF) file becomes a WAV file with the same samples;
+    // an MP3 is kept as it is; the clip is named after the file, and `it`
+    // is its long id.
+    let mut disk = disk6();
+    disk.files
+        .insert("beep.au".into(), au_file(3, &[0x12, 0x34]));
+    disk.files
+        .insert("song.mp3".into(), b"ID3\x03\0\0\0\0\0\0tune".to_vec());
+    run_disk(
+        &mut disk,
+        r#"
+import audioClip from file "beep.au"
+put word 1 of it && the short name of it
+put char 1 to 4 of the text of audioClip "beep.au" && char 9 to 12 of the text of audioClip "beep.au"
+put byteToNum(byte 45 of the text of audioClip 1) && byteToNum(byte 46 of the text of audioClip 1)
+import audioClip from file "song.mp3"
+put (the text of audioClip "song.mp3" is url "binfile:song.mp3") && the number of audioClips
+"#,
+    )
+    .unwrap();
+    assert_eq!(
+        disk.out,
+        ["audioClip beep.au", "RIFF WAVE", "52 18", "true 2"]
+    );
+}
+
+#[test]
+fn med_2_import_videoclip_keeps_the_movie_as_it_is() {
+    // MED-2: a movie is kept as its file's bytes; one no browser plays
+    // (AVI, MPEG-1) is kept too, and the host is warned.
+    let mut disk = disk6();
+    disk.files
+        .insert("intro.mp4".into(), b"\0\0\0\x20ftypisom-movie".to_vec());
+    disk.files
+        .insert("old.avi".into(), b"RIFF\0\0\0\0AVI LIST".to_vec());
+    run_disk(
+        &mut disk,
+        r#"
+import videoClip from file "intro.mp4"
+put word 1 of it && (the text of videoClip "intro.mp4" is url "binfile:intro.mp4")
+import videoClip from file "old.avi"
+put the number of videoClips
+"#,
+    )
+    .unwrap();
+    assert_eq!(disk.out, ["videoClip true", "2"]);
+}
+
+#[test]
+fn med_1_wrong_kinds_and_missing_files_are_errors() {
+    let mut disk = disk6();
+    disk.files
+        .insert("old.avi".into(), b"RIFF\0\0\0\0AVI LIST".to_vec());
+    disk.files.insert("notes.txt".into(), b"hello".to_vec());
+    disk.files.insert("beep.au".into(), au_file(3, &[0, 0]));
+    run_disk(
+        &mut disk,
+        r#"
+try
+  import audioClip from file "old.avi"
+catch tError
+  put tError
+end try
+try
+  import videoClip from file "beep.au"
+catch tError
+  put tError
+end try
+try
+  import audioClip from file "notes.txt"
+catch tError
+  put tError
+end try
+try
+  import audioClip from file "none.wav"
+catch tError
+  put tError
+end try
+put the number of audioClips && the number of videoClips
+"#,
+    )
+    .unwrap();
+    assert!(
+        disk.out[0].ends_with("is a movie: use import videoClip"),
+        "{:?}",
+        disk.out
+    );
+    assert!(disk.out[1].contains("isn't a movie file"), "{:?}", disk.out);
+    assert!(disk.out[2].contains("isn't a sound file"), "{:?}", disk.out);
+    assert!(disk.out[3].contains("can't open file"), "{:?}", disk.out);
+    assert_eq!(disk.out[4], "0 0");
+}

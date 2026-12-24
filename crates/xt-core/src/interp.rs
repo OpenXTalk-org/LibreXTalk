@@ -1604,6 +1604,18 @@ impl Interpreter {
             interp.world.parts.insert(def.name.to_lowercase(), def);
         }
         interp.remember_first_stack();
+        // MED-1, MED-2: what `import audioClip` and `import videoClip` need
+        // of a sound or movie file; the rest is xTalk (stdlib/media.xt).
+        interp.register_native("xtSoundKind", |args| {
+            let bytes = args.first().map(|v| v.bytes()).unwrap_or_default();
+            Ok(Value::from(crate::sound_file::kind(&bytes).unwrap_or("")))
+        });
+        interp.register_native("xtSoundAsWav", |args| {
+            let bytes = args.first().map(|v| v.bytes()).unwrap_or_default();
+            crate::sound_file::to_wav(&bytes)
+                .map(Value::from)
+                .map_err(XtError::new)
+        });
         interp
     }
 
