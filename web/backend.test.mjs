@@ -752,7 +752,11 @@ test("a textFont has stand-ins of its own kind", () => {
   assert.match(fontStack("monospace"), /^ui-monospace, .*, monospace$/);
   assert.match(fontStack("serif"), /, serif$/);
   assert.doesNotMatch(fontStack("sans-serif"), /"sans-serif"/);
-  assert.match(fontStack("(Menu)"), /^system-ui/);
+  // FNT-4: a font named for its use is the system's, and `(Default)` is
+  // one of its own, so it doesn't take its owner's font.
+  for (const use of ["(Menu)", "(Default)", "(Text)", "(Styled Text)", "(System UI Font - Messages)"]) {
+    assert.match(fontStack(use), /^system-ui/, use);
+  }
   assert.equal(fontStack(""), "");
   assert.doesNotMatch(fontStack('a"; color: red'), /a"; /);
 });

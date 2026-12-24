@@ -89,6 +89,7 @@ Add or update a row whenever a word is checked against a dialect, added, or foun
 | `send <message>` (no `to`) | HC 1.0; OXT | The message to the object whose handler sends it | built | HND-31 |
 | `[the] value of <expression>` | HC 1.0 | `value(x)` written as a property | built | EXP-14 |
 | `the effective <property>` (any property; textFont, textSize, textStyle, textHeight, the colors, visible; chunks of fields) | MetaCard / LiveCode (the colors and text properties); OXT for every property | The value an object actually uses, inherited from its groups, card, background, and stack | built | EFF-1 to EFF-6, THM-1 |
+| fonts named for their use (`(Default)`, `(Menu)`, `(Message)`, `(Styled Text)`, `(System)`, `(Text)`, `(Tooltip)`) | LC, OXT (Dictionary entries `fontNames`, `textFont`) | The system's own font for menus, buttons, fields, and so on; `(Default)` the font for the kind of control | built (one face for all; sizes later) | FNT-4 |
 | menu shortcuts with modifiers (`Redo/^@Z`, `/command shift Z`) | LC, OXT (Dictionary entry `menu`) | Keys held with a menu item's shortcut | built (not named keys yet) | MNU-41 |
 | `showPict`, `show card picture`, `hide background picture`, `show picture of` | HyperCard (named by the maintainer, 2026-12-05; first version to check in the books) | Shows or hides a card's or background's picture | built | MHC-15 |
 

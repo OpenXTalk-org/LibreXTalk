@@ -49,8 +49,9 @@ function fontKind(name) {
 /**
  * A textFont as CSS (FNT-2): the font asked for, then others of its kind,
  * so a stack from another system still looks about right. Names may be a
- * comma list. LiveCode's own names in parentheses, such as `(Menu)`, are
- * the system's font.
+ * comma list. Names in parentheses, such as `(Menu)` or `(Default)`, name
+ * a font by its use and are the system's font (FNT-4); as fonts of their
+ * own, they stop an owner's font showing through.
  */
 export function fontStack(textFont) {
   const names = String(textFont ?? "").split(",").map((n) => n.trim().replace(/^["']|["']$/g, "")).filter(Boolean);
