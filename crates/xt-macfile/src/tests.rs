@@ -660,3 +660,141 @@ fn a_mac_file_written_as_applesingle_reads_back_whole() {
     assert_eq!(got.data, file.data);
     assert_eq!(got.rsrc, file.rsrc);
 }
+
+// ----- ProDOS disks (MAF-21) -------------------------------------------
+
+/// A ProDOS directory entry: storage type and name, file type, key block,
+/// length, case mask, and auxiliary type.
+fn prodos_entry(
+    storage: u8,
+    name: &[u8],
+    kind: u8,
+    key: u16,
+    eof: u32,
+    mask: u16,
+    aux: u16,
+) -> Vec<u8> {
+    let mut e = vec![0; 39];
+    e[0] = storage << 4 | name.len() as u8;
+    e[1..1 + name.len()].copy_from_slice(name);
+    e[0x10] = kind;
+    e[0x11..0x13].copy_from_slice(&key.to_le_bytes());
+    e[0x15..0x18].copy_from_slice(&eof.to_le_bytes()[..3]);
+    e[0x1C..0x1E].copy_from_slice(&mask.to_le_bytes());
+    e[0x1F..0x21].copy_from_slice(&aux.to_le_bytes());
+    e
+}
+
+/// A directory block: the block before and after, then its entries (the
+/// first entry of a directory's first block is its header).
+fn prodos_dir(next: u16, entries: &[Vec<u8>]) -> Vec<u8> {
+    let mut b = vec![0; 512];
+    b[2..4].copy_from_slice(&next.to_le_bytes());
+    for (i, e) in entries.iter().enumerate() {
+        b[4 + i * 39..4 + (i + 1) * 39].copy_from_slice(e);
+    }
+    b
+}
+
+/// An 800K-style disk: a volume "Stacks.Disk" with a "ReadMe" text file
+/// (a sapling with a hole), and in the folder "HC" a stack with two forks.
+fn prodos_disk(home: &[u8], rsrc: &[u8]) -> Vec<u8> {
+    let mut disk = vec![0u8; 512 * 16];
+    let mut put = |n: usize, b: &[u8]| disk[n * 512..n * 512 + b.len()].copy_from_slice(b);
+    // The volume header: storage type 0xF, the entries' size and count,
+    // and its case mask at 0x16 ("Stacks.Disk": lower case from the 2nd).
+    let mut head = prodos_entry(0xF, b"STACKS.DISK", 0, 0, 0, 0, 0);
+    head[0x16..0x18].copy_from_slice(&0xBE70u16.to_le_bytes());
+    head[0x1F] = 39;
+    head[0x20] = 13;
+    let readme = prodos_entry(2, b"README", 0x04, 4, 512 * 2 + 5, 0xBA00, 0);
+    let folder = prodos_entry(0xD, b"HC", 0x0F, 3, 512, 0, 0);
+    put(2, &prodos_dir(0, &[head, readme, folder]));
+    let sub_head = prodos_entry(0xE, b"HC", 0, 0, 0, 0, 0);
+    let stack = prodos_entry(5, b"HOME", 0x55, 8, 512, 0xB800, 0x0001);
+    put(3, &prodos_dir(0, &[sub_head, stack]));
+    // The ReadMe's index: blocks 5, a hole, then 6.
+    let mut index = vec![0u8; 512];
+    index[0] = 5;
+    index[2] = 6;
+    put(4, &index);
+    put(5, &[b'a'; 512]);
+    put(6, b"hello");
+    // The stack's key block: the data fork, a seedling in block 9; the
+    // resource fork, a seedling in block 10.
+    let mut key = vec![0u8; 512];
+    key[0] = 1;
+    key[1] = 9;
+    key[5..8].copy_from_slice(&(home.len() as u32).to_le_bytes()[..3]);
+    key[256] = 1;
+    key[257] = 10;
+    key[261..264].copy_from_slice(&(rsrc.len() as u32).to_le_bytes()[..3]);
+    put(8, &key);
+    put(9, home);
+    put(10, rsrc);
+    disk
+}
+
+#[test]
+fn maf_21_a_prodos_disk_gives_every_file_with_its_folders_and_forks() {
+    let home: Vec<u8> = (0..300u32).map(|i| (i % 251) as u8).collect();
+    let rsrc = b"a resource fork".to_vec();
+    let disk = prodos_disk(&home, &rsrc);
+    let out = unwrap(&disk).expect("a ProDOS disk");
+    assert_eq!(out.format, "ProDOS disk");
+    assert!(out.notes.is_empty(), "{:?}", out.notes);
+    let names: Vec<String> = out.files.iter().map(|f| show(&f.name)).collect();
+    // The case masks: "Stacks.Disk", "ReadMe", "Home"; "HC" has none.
+    assert_eq!(names, ["Stacks.Disk:ReadMe", "Stacks.Disk:HC:Home"]);
+    let readme = &out.files[0].data;
+    assert_eq!(readme.len(), 512 * 2 + 5);
+    assert!(readme[..512].iter().all(|b| *b == b'a'));
+    assert!(
+        readme[512..1024].iter().all(|b| *b == 0),
+        "a hole reads as zeros"
+    );
+    assert_eq!(&readme[1024..], b"hello");
+    let stack = &out.files[1];
+    // As AppleShare writes a ProDOS file's type: 'p', the type, the aux.
+    assert_eq!(
+        (stack.file_type, stack.creator),
+        ([b'p', 0x55, 0x00, 0x01], *b"pdos")
+    );
+    assert_eq!(stack.data, home);
+    assert_eq!(stack.rsrc, rsrc);
+}
+
+#[test]
+fn maf_21_a_2img_image_holds_the_same_disk() {
+    let disk = prodos_disk(b"stack", b"");
+    let mut img = b"2IMG".to_vec();
+    img.extend(b"XTLK");
+    img.extend(64u16.to_le_bytes());
+    img.extend(1u16.to_le_bytes());
+    img.extend(1u32.to_le_bytes()); // ProDOS order
+    img.extend(0u32.to_le_bytes());
+    img.extend(16u32.to_le_bytes()); // blocks
+    img.extend(64u32.to_le_bytes()); // where the data starts
+    img.extend((disk.len() as u32).to_le_bytes());
+    img.resize(64, 0);
+    img.extend(&disk);
+    let out = unwrap(&img).expect("a 2IMG image");
+    assert_eq!(out.files.len(), 2);
+    assert_eq!(out.files[1].data, b"stack");
+}
+
+#[test]
+fn maf_21_a_damaged_prodos_disk_says_so() {
+    // A directory whose next block is itself.
+    let mut disk = prodos_disk(b"stack", b"");
+    disk[3 * 512 + 2] = 3;
+    let out = unwrap(&disk).expect("a ProDOS disk");
+    assert!(out.files.is_empty());
+    assert!(
+        out.notes.iter().any(|n| n.contains("loop")),
+        "{:?}",
+        out.notes
+    );
+    // Not a ProDOS disk at all: text, and an HFS volume.
+    assert!(!prodos::is_prodos(&[b' '; 4096]));
+}

@@ -24,7 +24,7 @@ mod resources;
 mod sound;
 mod woba;
 
-pub use format::is_stak;
+pub use format::{is_iigs, is_stak};
 /// MacRoman bytes as text, for names read from Mac files (MAF-8).
 pub use macroman::to_text as mac_roman_text;
 use xt_core::{PartNode, XtError};
@@ -45,6 +45,12 @@ pub fn read_with_resources(bytes: &[u8], rsrc: &[Resource]) -> Result<PartNode, 
     resources::attach(&mut node, rsrc);
     Ok(node)
 }
+
+/// MHC-26: the note for a HyperCard IIGS stack that has a resource fork,
+/// which holds its icons, sounds, fonts, and cursors in the IIGS's own
+/// resource format (not the Mac's), not imported yet.
+pub const IIGS_FORK_NOTE: &str =
+    "This HyperCard IIGS stack's resources (its icons, sounds, and fonts) aren't imported yet";
 
 #[cfg(test)]
 mod tests;

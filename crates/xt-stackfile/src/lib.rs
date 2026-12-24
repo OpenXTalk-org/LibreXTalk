@@ -125,6 +125,11 @@ pub fn decode_with_resource_fork(bytes: &[u8], fork: &[u8]) -> Result<PartNode, 
     if !xt_mhc_stak::is_stak(bytes) || fork.is_empty() {
         return decode(bytes);
     }
+    if xt_mhc_stak::is_iigs(bytes) {
+        let mut node = xt_mhc_stak::read(bytes)?;
+        node.notes.push(xt_mhc_stak::IIGS_FORK_NOTE.to_string());
+        return Ok(node);
+    }
     match xt_macfile::resource::read(fork) {
         Ok(rsrc) => xt_mhc_stak::read_with_resources(bytes, &rsrc),
         Err(e) => {
@@ -232,6 +237,12 @@ fn open_wrapped(wrapped: xt_macfile::Unwrapped) -> Result<PartNode, XtError> {
     // other resource is named in the notes.
     let mut notes = wrapped.notes.clone();
     let rsrc = match xt_macfile::resource::read(&first.rsrc) {
+        _ if xt_mhc_stak::is_iigs(&first.data) => {
+            if !first.rsrc.is_empty() {
+                notes.push(xt_mhc_stak::IIGS_FORK_NOTE.to_string());
+            }
+            Vec::new()
+        }
         Ok(list) => list,
         Err(e) => {
             notes.push(format!("The stack's resource fork couldn't be read: {e}"));

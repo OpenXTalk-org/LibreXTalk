@@ -1111,3 +1111,317 @@ fn mhc_22_addcolor_colors_become_parts() {
         tree.notes
     );
 }
+
+// ----- HyperCard IIGS (MHC-26) -----------------------------------------
+
+/// A little-endian writer for IIGS stacks.
+#[derive(Default)]
+struct Le(Vec<u8>);
+
+impl Le {
+    fn u16(&mut self, v: u16) {
+        self.0.extend(v.to_le_bytes());
+    }
+    fn u32(&mut self, v: u32) {
+        self.0.extend(v.to_le_bytes());
+    }
+    fn at(&mut self, at: usize, v: &[u8]) {
+        self.0[at..at + v.len()].copy_from_slice(v);
+    }
+    /// A block with a 12-byte header, padded to 32 bytes.
+    fn block(&mut self, kind: &[u8; 4], id: u32, body: impl FnOnce(&mut Le, usize)) {
+        let start = self.0.len();
+        self.u32(0);
+        self.0.extend(kind);
+        self.u32(id);
+        body(self, start);
+        while !(self.0.len() - start).is_multiple_of(32) {
+            self.0.push(0);
+        }
+        let size = (self.0.len() - start) as u32;
+        self.at(start, &size.to_le_bytes());
+    }
+}
+
+/// One IIGS part: its size, id, kind and flags, rect, style, more flags,
+/// then the text settings, and its name and script from 0x2A.
+fn iigs_part(
+    id: u16,
+    kind: u16,
+    rect: [i16; 4],
+    style: u8,
+    flags: u8,
+    name: &[u8],
+    script: &[u8],
+) -> Vec<u8> {
+    let mut p = Le::default();
+    p.u16(0);
+    p.u16(id);
+    p.u16(kind);
+    for n in rect {
+        p.u16(n as u16);
+    }
+    p.0.extend([style, flags]);
+    p.0.resize(0x18, 0);
+    p.u16(1); // align: centered
+    p.u16(0); // font
+    p.u16(12); // size
+    p.u16(1); // style: bold
+    p.u16(16); // line height
+    p.0.resize(0x2A, 0);
+    p.0.extend(name);
+    p.0.push(0);
+    if !script.is_empty() {
+        p.0.push(0);
+        p.u32(4);
+        p.0.extend(script);
+        p.0.push(0);
+    }
+    if p.0.len() % 2 == 1 {
+        p.0.push(0);
+    }
+    let len = p.0.len() as u16;
+    p.at(0, &len.to_le_bytes());
+    p.0
+}
+
+/// A IIGS card or background body after its header: picture, flags, the
+/// card's page and background, the counts and sizes, the parts and texts,
+/// a color set if asked, the name, and the script.
+fn iigs_layer(
+    w: &mut Le,
+    flags: u16,
+    background: u32,
+    parts: &[Vec<u8>],
+    texts: &[(i16, &[u8])],
+    name: &[u8],
+    script: &[u8],
+) {
+    let start = w.0.len() - 12;
+    w.u32(0); // 0xC: no picture
+    w.u16(flags);
+    w.0.resize(start + 0x20, 0);
+    w.u32(background);
+    let list: Vec<u8> = parts.concat();
+    let mut text = Vec::new();
+    for (id, t) in texts {
+        text.extend(id.to_le_bytes());
+        text.extend(*t);
+        text.push(0);
+    }
+    w.u16(parts.len() as u16);
+    w.u16(0); // 0x26: the next part id
+    w.u32(list.len() as u32);
+    w.u16(texts.len() as u16);
+    w.u32(text.len() as u32);
+    w.0.extend(list);
+    w.0.extend(text);
+    if flags & 0x0400 != 0 {
+        w.0.extend([0x0F; 32]);
+    }
+    w.0.extend(name);
+    w.0.push(0);
+    if !script.is_empty() {
+        w.u32(4);
+        w.0.extend(script);
+        w.0.push(0);
+    }
+}
+
+/// A small IIGS stack: one background with a button and a field, and two
+/// cards in the list's order (card 3 first, then card 2).
+fn iigs_bytes() -> Vec<u8> {
+    let mut w = Le::default();
+    w.block(b"STAK", 0xFFFF_FFFF, |w, start| {
+        w.0.resize(start + 0x10, 0);
+        w.u32(5); // 0x10: the format
+        w.0.resize(start + 0x24, 0);
+        w.u32(1); // backgrounds
+        w.u32(10);
+        w.u32(2); // cards
+        w.0.resize(start + 0x600, 0);
+        w.u32(4);
+        w.0.extend(b"on openStack\rput 1\rend openStack");
+        w.0.push(0);
+        // The checksum over the first 0x600 bytes, little-endian, in an
+        // unused word.
+        let sum = (0..0x600).step_by(4).fold(0u32, |s, at| {
+            s.wrapping_add(u32::from_le_bytes(w.0[at..at + 4].try_into().unwrap()))
+        });
+        w.at(0x70, &0u32.wrapping_sub(sum).to_le_bytes());
+    });
+    w.block(b"LIST", 20, |w, start| {
+        w.u32(1); // 0xC: pages
+        w.0.resize(start + 0x14, 0);
+        w.u32(2); // cards
+        w.u16(5); // a card reference's size
+        w.0.resize(start + 0x28, 0);
+        w.u32(21);
+        w.u16(2);
+    });
+    w.block(b"PAGE", 21, |w, start| {
+        w.0.resize(start + 0x18, 0);
+        // The Mac's flags in mirror order: named 0x01, first of its
+        // background 0x02, marked 0x08.
+        w.u32(3);
+        w.0.push(0x01 | 0x02 | 0x08);
+        w.u32(2);
+        w.0.push(0x01);
+    });
+    w.block(b"BKGD", 10, |w, _| {
+        let button = iigs_part(
+            1,
+            0x0001,
+            [10, 20, 30, 80],
+            3,
+            0x80 | 0x20,
+            b"Next",
+            b"on mouseUp\rgo next\rend mouseUp",
+        );
+        let field = iigs_part(2, 0x0002, [40, 20, 150, 300], 7, 0x08 | 0x40, b"Notes", b"");
+        iigs_layer(
+            w,
+            0,
+            0,
+            &[button, field],
+            &[],
+            b"Main",
+            b"on openBackground\rend openBackground",
+        );
+    });
+    w.block(b"CARD", 2, |w, _| {
+        iigs_layer(
+            w,
+            0,
+            10,
+            &[],
+            &[(2, b"second\rcard"), (1, &[0x80])],
+            b"Two",
+            b"",
+        );
+    });
+    w.block(b"CARD", 3, |w, _| {
+        let own = iigs_part(3, 0x8001, [60, 400, 80, 500], 5, 0, b"Check", b"");
+        iigs_layer(
+            w,
+            0x0400,
+            10,
+            &[own],
+            &[(2, b"first"), (1, &[0x81]), (-3, &[0x81])],
+            b"One",
+            b"on openCard\rend openCard",
+        );
+    });
+    w.block(b"TAIL", 0xFFFF_FFFF, |_, _| {});
+    w.0
+}
+
+#[test]
+fn mhc_26_a_hypercard_iigs_stack_reads() {
+    let bytes = iigs_bytes();
+    assert!(format::is_iigs(&bytes));
+    assert!(!format::is_iigs(&stack_bytes(Spoil::default())));
+    let stak = format::read(&bytes).unwrap_or_else(|e| panic!("{}", e.message));
+    assert!(stak.iigs);
+    assert_eq!((stak.width, stak.height), (640, 200));
+    assert!(stak.order_read, "{:?}", stak.notes);
+    assert_eq!(stak.script, "on openStack\nput 1\nend openStack");
+    let ids: Vec<i32> = stak.cards.iter().map(|c| c.id).collect();
+    assert_eq!(ids, [3, 2]);
+    assert!(stak.cards[0].marked);
+    let bg = &stak.backgrounds[0];
+    assert_eq!(bg.name, "Main");
+    let button = &bg.parts[0];
+    assert!(button.button && button.show_name && button.auto_hilite && !button.hilite);
+    assert_eq!(
+        (button.name.as_str(), button.style, button.rect),
+        ("Next", "roundRect", [10, 20, 30, 80])
+    );
+    assert_eq!(button.script, "on mouseUp\ngo next\nend mouseUp");
+    assert_eq!(
+        (
+            button.text_align,
+            button.text_size,
+            button.text_style,
+            button.text_height
+        ),
+        (1, 12, 1, 16)
+    );
+    let field = &bg.parts[1];
+    assert!(!field.button && field.lock_text && field.show_lines);
+    assert_eq!(field.style, "scrolling");
+    // The card with a color set: it is passed over to the name.
+    let one = &stak.cards[0];
+    assert_eq!(
+        (one.name.as_str(), one.script.as_str()),
+        ("One", "on openCard\nend openCard")
+    );
+    assert!(!one.parts[0].visible);
+    assert_eq!(one.parts[0].style, "checkBox");
+    assert_eq!(one.contents[0].text, "first");
+    assert_eq!(one.contents[1].hilite, Some(true));
+    assert_eq!(stak.cards[1].contents[1].hilite, Some(false));
+    assert_eq!(stak.cards[1].contents[0].text, "second\ncard");
+}
+
+#[test]
+fn mhc_26_iigs_button_records_become_hilites() {
+    let tree = crate::read(&iigs_bytes()).unwrap_or_else(|e| panic!("{}", e.message));
+    assert_eq!(prop(&tree, "rect"), Some("0,0,640,200"));
+    let cards: Vec<&PartNode> = tree.children.iter().filter(|c| c.kind == "card").collect();
+    let check = named(cards[0], "Check");
+    assert_eq!(prop(check, "hilite"), Some("true"));
+    assert_eq!(prop(check, "text"), None);
+    let own = |card: &PartNode, what: &str| {
+        card.own
+            .iter()
+            .find(|(_, k, _)| k == what)
+            .map(|(_, _, v)| v.text().to_string())
+    };
+    assert_eq!(own(cards[0], "hilite").as_deref(), Some("true"));
+    assert_eq!(own(cards[1], "hilite").as_deref(), Some("false"));
+    assert_eq!(own(cards[1], "text").as_deref(), Some("second\ncard"));
+}
+
+#[test]
+fn mhc_26_iigs_pictures_are_noted_not_yet_imported() {
+    let mut bytes = iigs_bytes();
+    let at = bytes.windows(4).position(|w| w == b"CARD").unwrap() - 4;
+    bytes[at + 0x0C..at + 0x10].copy_from_slice(&7u32.to_le_bytes());
+    let stak = format::read(&bytes).unwrap_or_else(|e| panic!("{}", e.message));
+    assert_eq!(stak.cards.iter().map(|c| c.bitmap).max(), Some(0));
+    let pictures = stak
+        .notes
+        .iter()
+        .filter(|n| n.contains("pictures aren't imported"))
+        .count();
+    assert_eq!(pictures, 1, "{:?}", stak.notes);
+}
+
+#[test]
+fn mhc_26_a_damaged_iigs_stack_is_refused() {
+    let mut bytes = iigs_bytes();
+    // The background's part list says it is longer than its block.
+    let at = bytes.windows(4).position(|w| w == b"BKGD").unwrap() - 4;
+    bytes[at + 0x28..at + 0x2C].copy_from_slice(&0xFFFFu32.to_le_bytes());
+    assert!(format::read(&bytes).is_err());
+}
+
+// MHC-26: Apple's HyperCard IIGS stacks, tried when one is named
+// (they can't be in the repository): `XT_IIGS_STACK=<file>`.
+#[test]
+#[cfg(not(target_family = "wasm"))]
+fn iigs_stack_reads_when_given() {
+    let Ok(path) = std::env::var("XT_IIGS_STACK") else {
+        return;
+    };
+    let bytes = std::fs::read(&path).expect("the stack named");
+    let stak = format::read(&bytes).unwrap_or_else(|e| panic!("{}", e.message));
+    eprintln!(
+        "{} cards, {} backgrounds, card order read: {}; notes: {:?}",
+        stak.cards.len(),
+        stak.backgrounds.len(),
+        stak.order_read,
+        stak.notes
+    );
+}

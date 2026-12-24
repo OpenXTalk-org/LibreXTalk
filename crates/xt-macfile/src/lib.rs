@@ -6,7 +6,7 @@
 //! so old stacks travel wrapped: in MacBinary (`.bin`), BinHex (`.hqx`),
 //! AppleSingle or AppleDouble, on a disk image (`.img`, `.dsk`, `.image`),
 //! or in a StuffIt archive (`.sit`), often one inside another
-//! (`.sit.hqx`). This crate takes the bytes of such a file and gives back the
+//! (`.sit.hqx`), or for the Apple IIGS on a ProDOS disk (`.po`, `.2mg`). This crate takes the bytes of such a file and gives back the
 //! Mac files inside, each with its name, type, creator, and both forks.
 //! Nothing here touches files or depends on another crate.
 //!
@@ -20,6 +20,7 @@ mod applesingle;
 mod binhex;
 mod disk;
 mod macbinary;
+mod prodos;
 pub mod resource;
 pub mod sit;
 
@@ -128,6 +129,11 @@ fn unwrap_one(bytes: &[u8]) -> Option<(&'static str, Layer)> {
             "disk image",
             disk::read_volume(bytes).map(|f| (f, Vec::new())),
         ));
+    }
+    // MAF-21: a ProDOS disk (`.po`, `.2mg`), as HyperCard IIGS stacks
+    // come; its volume directory is in block 2, where no HFS disk has one.
+    if prodos::is_prodos(bytes) {
+        return Some(("ProDOS disk", prodos::read(bytes).map(|f| (f, Vec::new()))));
     }
     if macbinary::is_macbinary(bytes) {
         return Some((
