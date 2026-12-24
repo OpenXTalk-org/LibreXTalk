@@ -1523,6 +1523,9 @@ pub struct Interpreter {
     /// A visual effect waiting for the next card change (VFX-2), and the
     /// last one to draw, numbered so a backend draws each once (VFX-3).
     pending_effect: Option<String>,
+    /// The card shown before the current one: HyperCard's `recent card`
+    /// (PSH-4), kept as each card change happens.
+    recent_card: Option<ObjId>,
     /// The program is starting (STU-1): the next stack opened is its first,
     /// and its first card gets `startup` before `preOpenStack`.
     starting_up: bool,
@@ -1666,6 +1669,7 @@ impl Interpreter {
             selection_seq: 0,
             found: None,
             pending_effect: None,
+            recent_card: None,
             starting_up: false,
             list_focus: None,
             transition: None,
@@ -7842,6 +7846,16 @@ impl Interpreter {
                     None
                 }
             }
+            // PSH-4: `recent card`, the card shown before this one.
+            ObjShape::Recent => {
+                if kind != ObjKind::Card {
+                    return Err(XtError::new("Only a card can be the recent one"));
+                }
+                return self
+                    .recent_card
+                    .filter(|c| self.world.get(*c).is_some())
+                    .ok_or_else(|| XtError::new("There is no recent card"));
+            }
             ObjShape::Next | ObjShape::Prev => {
                 let current = match kind {
                     ObjKind::Card => self.world.current_card,
@@ -8077,6 +8091,10 @@ impl Interpreter {
             .stack_of(new_card)
             .filter(|stack| self.world.open.contains(stack))
             .and_then(|stack| self.world.shown_card(stack));
+        // PSH-4: the card left behind is the recent card.
+        if old.is_some() && old != Some(new_card) {
+            self.recent_card = old;
+        }
         // Showing it also opens its stack and brings it to the front.
         self.world.show(new_card);
         if old == Some(new_card) && before.is_some() {

@@ -641,6 +641,7 @@ impl Parser {
         match word.as_str() {
             "next" => Some(ObjSel::Next),
             "previous" | "prev" => Some(ObjSel::Prev),
+            "recent" => Some(ObjSel::Recent),
             _ => ordinal_of(&word).map(ObjSel::Ordinal),
         }
     }
@@ -1996,7 +1997,7 @@ impl Parser {
             "push"
                 if self.is_word_at(1, "card")
                     || self.is_word_at(1, "cd")
-                    || self.is_word_at(1, "this")
+                    || (self.is_word_at(1, "this") || self.object_ordinal_at(1).is_some())
                         && (self.is_word_at(2, "card") || self.is_word_at(2, "cd")) =>
             {
                 self.pos += 1;

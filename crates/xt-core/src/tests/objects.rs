@@ -4507,3 +4507,28 @@ fn psh_3_popping_with_nothing_pushed_is_an_error_and_push_stays_a_handler_name()
     let script = "set the script of this stack to \"on push x\" & return & \"put x\" & return & \"end push\"\npush 5";
     assert_eq!(run(script), vec!["5"]);
 }
+
+#[test]
+fn psh_4_recent_card_is_the_card_shown_before_this_one() {
+    let script = r#"
+create card
+create card
+set the name of card 2 to "Two"
+go to card 1
+go to card "Two"
+go to card 3
+put the short name of recent card
+push recent cd
+push first card
+pop card
+put the number of this card
+pop cd
+put the short name of this card
+go recent card
+put the number of this card
+"#;
+    assert_eq!(run(script), vec!["Two", "1", "Two", "1"]);
+    assert!(run_err("put the long id of recent card")
+        .message
+        .contains("no recent card"));
+}
