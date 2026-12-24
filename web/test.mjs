@@ -14,7 +14,7 @@ import { BrowserHost, EFFECTS } from "./host.mjs";
 import { StackLibrary } from "./library.mjs";
 import { acceptFor } from "./ui.mjs";
 import { NativeApp, systemMenus } from "./native.mjs";
-import { describeWindows } from "./backend.mjs";
+import { describeWindows, findShortcut } from "./backend.mjs";
 import { withoutNativeFrame } from "./screen.mjs";
 
 const wasmBytes = await readFile(
@@ -677,7 +677,18 @@ test("the Menubar stack's menus open stacks and the Tools palette", async () => 
   await menu("Tools", "Message Box");
   // MNU-24: the Edit menu's items, and Select All with the Pointer tool.
   await h.run('put the text of button "Edit" of stack "Menubar"');
-  assert.equal(ui.out.pop(), "Undo\nRedo\n-\nCut/X\nCopy/C\nPaste/V\nClear\nDuplicate/D\n-\nSelect All/A\nDeselect All");
+  assert.equal(ui.out.pop(), "Undo/Z\nRedo/^@Z\n-\nCut/X\nCopy/C\nPaste/V\nClear\nDuplicate/D\n-\nSelect All/A\nDeselect All");
+  // MNU-41: the IDE's shortcuts, Command on a Mac, Control elsewhere.
+  const key = (letter, held, mac) => {
+    const found = findShortcut(h.view(), letter, false, held, mac);
+    const item = found && Object.values(h.view().menubar).find((m) => m.ref === found.ref);
+    return found ? `${item?.props?.name} ${found.choice}` : null;
+  };
+  assert.equal(key("m", { metaKey: true }, true), "Tools 8");
+  assert.equal(key("t", { ctrlKey: true }, false), "Tools 1");
+  assert.equal(key("z", { metaKey: true }, true), "Edit 1");
+  assert.equal(key("z", { metaKey: true, shiftKey: true }, true), "Edit 2");
+  assert.equal(key("z", { ctrlKey: true, shiftKey: true }, false), "Edit 2");
   // MNU-25: Edit > Duplicate copies each selected object.
   await h.run('create stack "Dup"\nset the defaultStack to "Dup"\ncreate button "A"\ncreate field "B"\nchoose pointer tool\nselect button "A" and field "B"');
   await menu("Edit", "Duplicate");

@@ -4999,17 +4999,76 @@ function dragByTitleBar(bar, frame, w, events) {
  * has the focus, and the browser's own editing keys stay with it, as the
  * screen's Edit menu is for objects then. Returns `{ ref, choice }` for the
  * engine's chooseMenuItem, or null when no item has it.
+ * MNU-41: `held` is the keys held, as a key event has them (`metaKey`,
+ * `ctrlKey`, `altKey`, `shiftKey`), and an item matches only with exactly
+ * its modifiers; without it, Command (or Control) alone.
  */
-export function findShortcut(view, key, typing = false) {
+export function findShortcut(view, key, typing = false, held = null, mac = isMacPlatform()) {
   if (typeof key !== "string" || [...key].length !== 1) return null;
   const wanted = key.toLowerCase();
+  const keys = held ? heldModifiers(held, mac) : "command";
   const front = describeWindows(view).filter((w) => !w.iconic && w.top);
   const screen = typing && "xcvaz".includes(wanted) ? [] : describeMenus(view?.menubar);
-  for (const menu of [...front.flatMap((w) => w.menubar), ...screen]) {
-    const item = menu.items.find((i) => i.enabled && !i.separator && i.shortcut && i.shortcut.toLowerCase() === wanted);
-    if (item) return { ref: menu.ref, choice: String(item.line) };
+  const menus = [...front.flatMap((w) => w.menubar), ...screen];
+  const find = (keys) => {
+    for (const menu of menus) {
+      const item = menu.items.find(
+        (i) =>
+          i.enabled &&
+          !i.separator &&
+          i.shortcut &&
+          i.shortcut.toLowerCase() === wanted &&
+          itemModifiers(i.modifiers, mac) === keys,
+      );
+      if (item) return { ref: menu.ref, choice: String(item.line) };
+    }
+    return null;
+  };
+  // On a Mac, Control without Command still chooses a Command item when no
+  // item asks for Control, as it did before MNU-41.
+  const asCommand = mac && held?.ctrlKey && !held?.metaKey ? keys.replace("control", "command") : null;
+  return find(keys) ?? (asCommand ? find(asCommand) : null);
+}
+
+function isMacPlatform() {
+  return /Mac|iPhone|iPad/.test(globalThis.navigator?.platform ?? "");
+}
+
+/**
+ * MNU-41: the keys held, as an item's modifiers name them, sorted: on a Mac
+ * Command is the Command key and Control the Control key; elsewhere both
+ * are the Control key, and Option is Alt.
+ */
+function heldModifiers(held, mac) {
+  const keys = [];
+  if (mac ? held.metaKey : held.ctrlKey) keys.push("command");
+  if (mac && held.ctrlKey) keys.push("control");
+  if (held.altKey) keys.push("option");
+  if (held.shiftKey) keys.push("shift");
+  return keys.join(",");
+}
+
+/** An item's modifiers as `heldModifiers` gives them (Control is Command off a Mac). */
+function itemModifiers(modifiers, mac) {
+  const keys = new Set(modifiers.map((m) => (!mac && m === "control" ? "command" : m)));
+  return ["command", "control", "option", "shift"].filter((m) => keys.has(m)).join(",");
+}
+
+/**
+ * How a menu shows a shortcut (MNU-41): the Mac's symbols, Control, Option,
+ * Shift, then Command, before the key; elsewhere `Ctrl+Alt+Shift+Z`.
+ */
+export function shortcutText(key, modifiers = ["command"], mac = isMacPlatform()) {
+  if (!key) return "";
+  const has = (m) => modifiers.includes(m);
+  if (mac) {
+    return `${has("control") ? "\u2303" : ""}${has("option") ? "\u2325" : ""}${has("shift") ? "\u21e7" : ""}${has("command") ? "\u2318" : ""}${key}`;
   }
-  return null;
+  const names = [];
+  if (has("command") || has("control")) names.push("Ctrl");
+  if (has("option")) names.push("Alt");
+  if (has("shift")) names.push("Shift");
+  return [...names, key].join("+");
 }
 
 /**
@@ -5715,6 +5774,8 @@ function menuItems(menu) {
     checked: i.checked === "" || i.checked === undefined ? null : isTrue(i.checked),
     radio: isTrue(i.radio),
     shortcut: i.shortcut ?? "",
+    // MNU-41: the keys held with it; Command alone when the view doesn't say.
+    modifiers: (i.modifiers ?? (i.shortcut ? "command" : "")).split(",").filter(Boolean),
     line: Number(i.line ?? 0),
     path: i.path ?? "",
   }));
@@ -5943,7 +6004,7 @@ function buildMenuList(doc, nodes, onPick) {
     label.textContent = node.label;
     const extra = doc.createElement("span");
     extra.className = "xt-menu-shortcut";
-    extra.textContent = node.children.length ? "\u25b8" : node.shortcut ? (mac ? `\u2318${node.shortcut}` : `Ctrl+${node.shortcut}`) : "";
+    extra.textContent = node.children.length ? "\u25b8" : shortcutText(node.shortcut, node.modifiers, mac);
     item.append(mark, label, extra);
     if (!node.enabled) {
       item.setAttribute("aria-disabled", "true");

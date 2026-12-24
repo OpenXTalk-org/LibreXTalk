@@ -26,6 +26,9 @@ pub struct Item {
     pub separator: bool,
     /// The letter typed with Command or Control.
     pub shortcut: String,
+    /// The keys held with it (MNU-41): `command`, `control`, `option`,
+    /// `shift`; Command alone when the page doesn't say.
+    pub modifiers: Vec<String>,
     /// The items of its submenu.
     pub items: Vec<Item>,
 }
@@ -64,6 +67,15 @@ fn tree(menu: &str, flat: &[&Value]) -> Vec<Item> {
             checked: field(v, "checked").parse().ok(),
             separator: field(v, "separator") == "true",
             shortcut: field(v, "shortcut").to_string(),
+            modifiers: {
+                let held = list(v.as_array().and_then(|a| a.get("modifiers")));
+                let held: Vec<String> = held.iter().map(|m| m.text().to_string()).collect();
+                if held.is_empty() {
+                    vec!["command".to_string()]
+                } else {
+                    held
+                }
+            },
             items: tree(menu, &rest[..inside]),
         });
         i += 1 + inside;
@@ -84,7 +96,7 @@ mod tests {
     #[test]
     fn flat_items_become_submenus() {
         let json = r#"[{"ref":"button id 4","title":"File","enabled":true,"items":[
-            {"label":"Open","depth":0,"enabled":true,"checked":null,"shortcut":"O","line":1},
+            {"label":"Open","depth":0,"enabled":true,"checked":null,"shortcut":"O","modifiers":["command","shift"],"line":1},
             {"label":"Recent","depth":0,"enabled":true,"line":2},
             {"label":"One","depth":1,"enabled":true,"checked":true,"line":3},
             {"label":"Two","depth":1,"enabled":false,"checked":false,"line":4},
@@ -98,6 +110,8 @@ mod tests {
         let labels: Vec<&str> = items.iter().map(|i| i.label.as_str()).collect();
         assert_eq!(labels, ["Open", "Recent", ""]);
         assert_eq!((items[0].checked, items[0].shortcut.as_str()), (None, "O"));
+        assert_eq!(items[0].modifiers, ["command", "shift"]);
+        assert_eq!(items[1].modifiers, ["command"]);
         assert_eq!(items[1].items.len(), 2);
         assert_eq!(items[1].items[0].checked, Some(true));
         assert_eq!(chosen(&items[1].items[0].id), Some(("button id 4", "3")));
