@@ -51,6 +51,10 @@ pub struct Stak {
     pub palette: Option<[u16; 16]>,
     /// Things the reader noticed but read past, for the import's notes.
     pub notes: Vec<String>,
+    /// VER-6: the versions of HyperCard that made the stack, last compacted
+    /// it, first changed it since, and last changed it, in Apple's 8-digit
+    /// form (`02208000` is 2.2); 0 for one before 1.2.
+    pub versions: [u32; 4],
 }
 
 /// One entry of the style table. `None` means "as the field".
@@ -458,6 +462,15 @@ fn read_header(v: &mut View, stak_block: &Block, stak: &mut Stak) -> Result<(), 
     // so (as Stack Scope reads them).
     if v.le && v.u16(0x4C) & 0x0400 != 0 {
         stak.palette = palette(v, 0x60, &mut stak.notes);
+    }
+    // VER-6: observed in 285 stacks of HC Stuff (2026-12-24): four
+    // version numbers from 0x60, the made one first and the last changed
+    // one last, as Goodman's Handbook (p. 640) lists them. A Mac stack's
+    // only: a IIGS stack keeps its colors there (MHC-28).
+    if !v.le {
+        for (i, version) in stak.versions.iter_mut().enumerate() {
+            *version = v.u32(0x60 + 4 * i);
+        }
     }
     // QuickDraw: height first. Zero means the classic 512 by 342, or on the
     // IIGS its screen, 640 by 200 (MHC-26).

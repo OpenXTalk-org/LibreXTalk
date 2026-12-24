@@ -218,7 +218,13 @@ fn stack_bytes(spoil: Spoil) -> Vec<u8> {
         w.u32(LIST); // 0x34
         w.zeros(0x4C - 0x38);
         w.u16(if spoil.private { 0x2000 } else { 0 }); // 0x4C
-        w.zeros(0x1B8 - 0x4E);
+        w.zeros(0x60 - 0x4E);
+        // 0x60: made with 1.2.5, compacted and changed by 2.1, last
+        // changed with 2.3 (VER-6), as "Files" in HC Stuff has them.
+        for version in [0x0125_8000, 0x0210_8000, 0x0210_8000, 0x0230_8000] {
+            w.u32(version);
+        }
+        w.zeros(0x1B8 - 0x70);
         w.u16(342); // 0x1B8 height first
         w.u16(512);
         w.zeros(0x600 - 0x1BC);
@@ -661,6 +667,11 @@ fn mhc_10_the_tree_has_backgrounds_cards_and_their_parts() {
     let tree = crate::read(&stack_bytes(Spoil::default())).expect("reads");
     assert!(tree.imported);
     assert_eq!(prop(&tree, "hcaddressing"), Some("true"));
+    // VER-6: HyperCard's five items, the last (when it was changed) empty.
+    assert_eq!(
+        prop(&tree, "version"),
+        Some("01258000,02108000,02108000,02308000,")
+    );
     assert_eq!(prop(&tree, "rect"), Some("0,0,512,342"));
     let kinds: Vec<(&str, i64)> = tree
         .children

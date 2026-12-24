@@ -1362,6 +1362,12 @@ fn an_imported_stack_sees_the_version_that_saved_its_format() {
         .props
         .iter()
         .any(|(n, v)| n == "compatibleversion" && v.text() == "7.1"));
+    // VER-6: its version has only what the file tells, the engine that
+    // last saved it, as the fourth of HyperCard's five items.
+    assert!(stack
+        .props
+        .iter()
+        .any(|(n, v)| n == "version" && v.text() == ",,,07108000,"));
 }
 
 #[test]

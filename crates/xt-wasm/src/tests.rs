@@ -77,7 +77,8 @@ open stack "t.xtstack.html"
     let save = e.run(NOW);
     assert!(save
         .contains(r#""request":{"kind":"save","path":"s.xtstack.html","text":"<!doctype html>\n"#));
-    assert!(save.contains(r#"<xt-stack id=\"1\" name=\"Untitled\">"#));
+    // VER-6: a saved stack says which versions made, saved, and changed it.
+    assert!(save.contains(r#"<xt-stack id=\"1\" name=\"Untitled\" version=\""#));
     e.reply(HostReply::Saved(Ok(())));
     assert!(e
         .run(NOW)
