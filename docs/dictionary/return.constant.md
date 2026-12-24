@@ -4,7 +4,7 @@ type: constant
 layer: core syntax
 status: built
 synonyms: cr, linefeed, lf
-rules:
+rules: MHC-25
 compat: HyperCard, LiveCode
 platforms: all
 ---
@@ -24,7 +24,7 @@ lf
 
 ## Description
 
-Constants can't be assigned, and win over variables of the same name.
+`return` and `linefeed` are HyperCard's own constants: they can't be assigned, and win over variables of the same name; `cr` and `lf`, which HyperCard didn't have, give way to a variable of that name, so a HyperCard script that uses `CR` as a variable runs unchanged (MHC-25).
 
 ## Examples
 

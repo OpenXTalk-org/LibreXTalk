@@ -344,8 +344,9 @@ fn cr_is_a_newline() {
 
 #[test]
 fn constants_cannot_be_assigned() {
-    assert!(run_err("put 5 into cr").message.contains("constant"));
+    // HyperCard's own constants; `cr` gives way to a variable (MHC-25).
     assert!(run_err("put 5 into return").message.contains("constant"));
+    assert!(run_err("put 5 into linefeed").message.contains("constant"));
     assert!(run_err("add 1 to pi").message.contains("constant"));
     assert!(run_err("put 1 into word 2 of space")
         .message
@@ -403,10 +404,14 @@ fn a_tab_can_be_the_item_delimiter() {
 }
 
 #[test]
-fn the_new_constants_cannot_be_assigned_either() {
-    assert!(run_err("put 1 into null").message.contains("constant"));
-    assert!(run_err("put 1 into slash").message.contains("constant"));
-    assert!(run_err("put 1 into crlf").message.contains("constant"));
+fn the_constants_hypercard_lacked_give_way_when_set() {
+    // MHC-25: HyperCard had none of these, so its scripts may use them as
+    // variables; unset, they are the constants.
+    assert_eq!(
+        run("put 1 into null\nput 2 into slash\nput 3 into crlf\nput null && slash && crlf"),
+        ["1 2 3"]
+    );
+    assert_eq!(run("put charToNum(null) && slash"), ["0 /"]);
 }
 
 // ----- replace, sort, and the offset functions (TXT-1 to TXT-3) ---------------
@@ -1556,4 +1561,25 @@ put "a" & return into x
 delete paragraph 1 of x
 put sh(x)"#);
     assert_eq!(out, ["[]", "[]", "[b]", "[a]", "[a|]", "[]", "[a,]", "[]"]);
+}
+
+#[test]
+fn mhc_25_constants_hypercard_lacked_give_way_to_variables() {
+    // MHC-25: HyperCard had no `cr`, `null`, or `slash` constants, so a
+    // HyperCard script may use them as variables; where none is set they
+    // are still the constants.
+    let script = r#"
+on hcScript
+  put "Return key" into CR
+  put "x" into null
+  put CR && null
+end hcScript
+put charToNum(cr) && charToNum(null) && slash
+hcScript
+put charToNum(cr)
+"#;
+    assert_eq!(run(script), vec!["10 0 /", "Return key x", "10"]);
+    // HyperCard's own constants still can't be changed.
+    let err = run_err("put 1 into return");
+    assert!(err.message.contains("constant"), "{}", err.message);
 }
