@@ -7529,6 +7529,7 @@ impl Parser {
                 | "tool"
                 | "grid"
                 | "defaultmenubar"
+                | "pseudofonts"
                 | "gridsize"
                 | "selectgroupedcontrols"
                 | "selectionmode"

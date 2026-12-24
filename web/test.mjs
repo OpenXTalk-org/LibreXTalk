@@ -13,6 +13,7 @@ import { XtEngine } from "../crates/xt-wasm/js/xt.mjs";
 import { BrowserHost, EFFECTS } from "./host.mjs";
 import { StackLibrary } from "./library.mjs";
 import { acceptFor } from "./ui.mjs";
+import { fontStack, setPseudoFonts } from "./fonts.mjs";
 import { NativeApp, systemMenus } from "./native.mjs";
 import { describeWindows, findShortcut } from "./backend.mjs";
 import { withoutNativeFrame } from "./screen.mjs";
@@ -106,6 +107,17 @@ test("answer and ask go to the page's dialogs", async () => {
     ["answer", "Sure?", ["Yes", "No"]],
     ["ask", "Name?", "x"],
   ]);
+});
+
+test("the pseudoFonts reach the page, which draws a use in its fonts (FNT-5)", async () => {
+  const { h } = await host({});
+  assert.equal(h.view().pseudoFonts, undefined, "none until set");
+  await h.run('set the pseudoFonts["Menu"] to "Lucida Grande,Helvetica Neue"\ncreate button "B"\nset the textFont of button "B" to "(Menu)"');
+  const view = h.view();
+  assert.deepEqual({ ...view.pseudoFonts }, { Menu: "Lucida Grande,Helvetica Neue" });
+  setPseudoFonts(view.pseudoFonts);
+  assert.match(fontStack("(Menu)"), /^"Lucida Grande", "Helvetica Neue", system-ui/);
+  setPseudoFonts({});
 });
 
 test("a cancelled ask empties it and sets the result", async () => {

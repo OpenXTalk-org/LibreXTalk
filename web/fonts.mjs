@@ -53,6 +53,21 @@ function fontKind(name) {
  * a font by its use and are the system's font (FNT-4); as fonts of their
  * own, they stop an owner's font showing through.
  */
+/** The fonts each font named for its use stands for (FNT-5), by use in
+ *  lower case, from the engine's pseudoFonts. */
+let pseudoFonts = {};
+
+/** Takes the view's pseudoFonts; whether they changed. */
+export function setPseudoFonts(given) {
+  const next = {};
+  for (const [use, fonts] of Object.entries(given ?? {})) {
+    if (String(fonts ?? "").trim()) next[use.toLowerCase()] = String(fonts);
+  }
+  const changed = JSON.stringify(next) !== JSON.stringify(pseudoFonts);
+  pseudoFonts = next;
+  return changed;
+}
+
 export function fontStack(textFont) {
   const names = String(textFont ?? "").split(",").map((n) => n.trim().replace(/^["']|["']$/g, "")).filter(Boolean);
   if (!names.length) return "";
@@ -61,10 +76,17 @@ export function fontStack(textFont) {
     const css = GENERIC.has(name.toLowerCase()) ? name.toLowerCase() : `"${name.replace(/["\\]/g, "")}"`;
     if (!out.includes(css)) out.push(css);
   };
-  const named = names.filter((n) => !/^\(.*\)$/.test(n));
+  // A font named for its use (FNT-4) is the fonts the pseudoFonts give it,
+  // tried in order (FNT-5), then the system's, as for one not there.
+  const named = names.flatMap((n) => {
+    const use = /^\((.*)\)$/.exec(n);
+    if (!use) return [n];
+    const fonts = pseudoFonts[use[1].trim().toLowerCase()] ?? "";
+    return fonts.split(",").map((f) => f.trim().replace(/^["']|["']$/g, "")).filter(Boolean);
+  });
   // `monospace` means the system's best one, not the browser's old default.
   for (const n of named) if (!["sans-serif", "serif", "monospace"].includes(n.toLowerCase())) add(n);
-  FALLBACKS[fontKind(names[0])].forEach(add);
+  FALLBACKS[fontKind(named[0] ?? names[0])].forEach(add);
   return out.join(", ");
 }
 

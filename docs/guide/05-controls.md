@@ -87,6 +87,19 @@ put the textStyle of word 1 of field "Notes"
 bold
 ```
 
+A font can be named for its use instead: `(Text)` for fields, `(Message)` for buttons and labels, `(Menu)`, `(System)`, and the others [`fontNames`](../dictionary/fontNames.function.md) lists. Each is the system's own font, so a stack looks at home wherever it opens, unless [`the pseudoFonts`](../dictionary/pseudoFonts.property.md) chooses others, tried in order:
+
+```xtalk
+set the pseudoFonts["Text"] to "Georgia, Times New Roman"
+create field "Story"
+set the textFont of field "Story" to "(Text)"
+put the textFont of field "Story"
+```
+
+```output
+(Text)
+```
+
 A field the user shouldn't type into has its [`lockText`](../dictionary/lockText.property.md) set to true. With [`listBehavior`](../dictionary/listBehavior.property.md) too, it becomes a list: clicking a line chooses it, and `the hilitedLine` says which line is chosen.
 
 ```xtalk

@@ -1597,3 +1597,43 @@ fn fnt_4_default_is_a_font_of_its_own() {
     let out = run("set the textFont of this card to \"Courier\"\ncreate button \"B\"\nput the effective textFont of button \"B\"\nset the textFont of button \"B\" to \"(Default)\"\nput the effective textFont of button \"B\"");
     assert_eq!(out, ["Courier", "(Default)"]);
 }
+
+// FNT-5: the pseudoFonts, the fonts a font named for its use stands for,
+// tried in order before the system's own; every use is a key, written
+// with or without parentheses, in any case.
+#[test]
+fn fnt_5_the_pseudo_fonts_are_set_by_use() {
+    let out = run(
+        r#"set the pseudoFonts["Menu"] to "Lucida Grande, Helvetica Neue"
+put the pseudoFonts["(menu)"]
+put the keys of the pseudoFonts
+put the pseudoFonts["Text"] is empty
+put "Monaco" into tFonts["text"]
+set the pseudoFonts to tFonts
+put the pseudoFonts["Text"] & "|" & the pseudoFonts["Menu"]
+set the pseudoFonts to empty
+put the pseudoFonts["Text"] is empty
+try
+  set the pseudoFonts["Heading"] to "Georgia"
+catch tError
+  put tError
+end try"#,
+    );
+    assert_eq!(out[0], "Lucida Grande, Helvetica Neue");
+    let mut keys: Vec<&str> = out[1].lines().collect();
+    keys.sort();
+    assert_eq!(
+        keys,
+        [
+            "Default",
+            "Menu",
+            "Message",
+            "Styled Text",
+            "System",
+            "Text",
+            "Tooltip"
+        ]
+    );
+    assert_eq!(&out[2..5], ["true", "Monaco|", "true"]);
+    assert!(out[5].contains("isn't a font's use"), "{out:?}");
+}
