@@ -1265,7 +1265,10 @@ fn iigs_layer(
     w.0.extend(list);
     w.0.extend(text);
     if flags & 0x0400 != 0 {
-        w.0.extend([0x0F; 32]);
+        // MHC-28: 16 colors, all red (0x0F00).
+        for _ in 0..16 {
+            w.u16(0x0F00);
+        }
     }
     w.0.extend(name);
     w.0.push(0);
@@ -1360,8 +1363,186 @@ fn iigs_bytes() -> Vec<u8> {
             b"on openCard\rend openCard",
         );
     });
+    // MHC-28: a picture no layer names yet, 8 by 2.
+    w.block(b"BMAP", 7, |w, _| {
+        w.0.extend(iigs_bmap(&[0, 0x1B, 0xE4, 16], 8, 2));
+    });
     w.block(b"TAIL", 0xFFFF_FFFF, |_, _| {});
     w.0
+}
+
+/// A IIGS BMAP block's body after its 12-byte header (MHC-28): the
+/// picture format, the card's, mask's, and image's rects (all the card),
+/// no mask data (so all of it is covered), and the image's packed rows.
+fn iigs_bmap(rows: &[u8], width: u16, height: u16) -> Vec<u8> {
+    let mut w = Le::default();
+    w.0.resize(4, 0); // 0xC
+    w.u16(4); // 0x10: the format
+    w.0.extend([0, 2]); // 0x13: 2
+    for _ in 0..3 {
+        for n in [0, 0, height, width] {
+            w.u16(n);
+        }
+    }
+    w.0.resize(0x34 - 12, 0);
+    w.u32(0); // the mask's packed size
+    w.u32(rows.len() as u32);
+    w.0.extend(rows);
+    w.0
+}
+
+/// MHC-28: a whole BMAP block, its 12-byte header first.
+fn iigs_bmap_block(rows: &[u8], width: u16, height: u16) -> Vec<u8> {
+    let mut block = vec![0u8; 12];
+    block.extend(iigs_bmap(rows, width, height));
+    block
+}
+
+/// The colors of a picture's first row, as RGB.
+fn first_row(p: &xt_core::Pixels) -> Vec<[u8; 3]> {
+    (0..p.width)
+        .map(|x| [p.rgba[x * 4], p.rgba[x * 4 + 1], p.rgba[x * 4 + 2]])
+        .collect()
+}
+
+#[test]
+fn mhc_28_iigs_pixels_are_640_mode() {
+    // Values 0, 1, 2, 3, 3, 2, 1, 0 in two bytes: in 640 mode each
+    // column of four uses its own quarter of the palette (8, 12, 0, 4).
+    let block = iigs_bmap_block(&[0, 0x1B, 0xE4, 16], 8, 2);
+    let pic = crate::iigs_paint::decode(&block, &crate::iigs_paint::STANDARD_640)
+        .unwrap_or_else(|e| panic!("{e}"));
+    let (k, r, g, b, y, w) = (
+        [0, 0, 0],
+        [255, 0, 0],
+        [0, 255, 0],
+        [0, 0, 255],
+        [255, 255, 0],
+        [255; 3],
+    );
+    // Column 0 value 0 is color 8 (black); 1 value 1 is 13 (blue); 2
+    // value 2 is 2 (green); 3 value 3 is 7 (white); then 4 value 3 is 11
+    // (white), 5 value 2 is 14 (yellow), 6 value 1 is 1 (red), 7 value
+    // 0 is 4 (black).
+    assert_eq!(first_row(&pic.pixels), vec![k, b, g, w, w, y, r, k]);
+    // Row 2 is row 1 again (command 16), and every pixel is opaque.
+    assert_eq!(pic.pixels.rgba[..32], pic.pixels.rgba[32..]);
+    assert!(pic.pixels.rgba.chunks(4).all(|p| p[3] == 255));
+    assert!(!pic.partial_mask);
+}
+
+#[test]
+fn mhc_28_iigs_rows_unpack() {
+    // 32 pixels a row (8 bytes). Row 1, packed (3): one zero and one
+    // byte as it is (0x09), four of one byte (0xC1), two zeros (0x02).
+    // Row 2, packed and combined with the row before (4): eight zeros
+    // (0x81), so the same. Rows 3 and 4: a word across the row (1),
+    // repeated (34 = once more), each time with its own word. A mode
+    // (18) makes no row.
+    let rows = [
+        3, 0x09, 0xAB, 0xC1, 0x55, 0x02, 4, 0x81, 18, 34, 1, 0xE4, 0x1B, 0xE4, 0x1B,
+    ];
+    let block = iigs_bmap_block(&rows, 32, 4);
+    let pic = crate::iigs_paint::decode(&block, &crate::iigs_paint::STANDARD_640)
+        .unwrap_or_else(|e| panic!("{e}"));
+    let value = |x: usize, y: usize| {
+        let at = (y * 32 + x) * 4;
+        let rgb = [
+            pic.pixels.rgba[at],
+            pic.pixels.rgba[at + 1],
+            pic.pixels.rgba[at + 2],
+        ];
+        // Back to the value, from the column's quarter of the palette.
+        let quarter = ((x + 2) % 4) * 4;
+        (0..4)
+            .find(|v| {
+                let w = crate::iigs_paint::STANDARD_640[quarter + v];
+                rgb == [
+                    (w >> 8 & 15) as u8 * 17,
+                    (w >> 4 & 15) as u8 * 17,
+                    (w & 15) as u8 * 17,
+                ]
+            })
+            .unwrap()
+    };
+    // The second byte, 0xAB, is the values 2, 2, 2, 3 at x 4 to 7; the
+    // third, 0x55, is 1, 1, 1, 1.
+    for y in 0..2 {
+        assert_eq!(
+            (4..12).map(|x| value(x, y)).collect::<Vec<_>>(),
+            [2, 2, 2, 3, 1, 1, 1, 1],
+            "row {y}"
+        );
+        assert_eq!(value(0, y), 0);
+    }
+    // 0xE4 then 0x1B, over and over.
+    for y in 2..4 {
+        assert_eq!(
+            (0..8).map(|x| value(x, y)).collect::<Vec<_>>(),
+            [3, 2, 1, 0, 0, 1, 2, 3]
+        );
+    }
+}
+
+#[test]
+fn mhc_28_damaged_iigs_pictures_are_refused() {
+    let palette = crate::iigs_paint::STANDARD_640;
+    // A byte left over, a row past its end, a command not known, and
+    // another picture format.
+    for rows in [&[0u8, 1, 2, 16, 9][..], &[0, 1], &[0, 1, 2, 99]] {
+        assert!(
+            crate::iigs_paint::decode(&iigs_bmap_block(rows, 8, 2), &palette).is_err(),
+            "{rows:?}"
+        );
+    }
+    let mut block = iigs_bmap_block(&[0, 0x1B, 0xE4, 16], 8, 2);
+    block[0x10] = 5;
+    assert!(crate::iigs_paint::decode(&block, &palette).is_err());
+}
+
+#[test]
+fn mhc_28_iigs_pictures_have_their_cards_colors() {
+    // Card 3 (the first card) names picture 7, and has its own colors,
+    // all red.
+    let mut bytes = iigs_bytes();
+    let at = bytes.windows(4).rposition(|w| w == b"CARD").unwrap() - 4;
+    bytes[at + 0x0C..at + 0x10].copy_from_slice(&7u32.to_le_bytes());
+    let tree = crate::read(&bytes).unwrap_or_else(|e| panic!("{}", e.message));
+    assert!(
+        tree.notes.iter().all(|n| !n.contains("picture")),
+        "{:?}",
+        tree.notes
+    );
+    let card = tree.children.iter().find(|c| c.kind == "card").unwrap();
+    let picture = &card.children[0];
+    let prop = |k: &str| {
+        picture
+            .props
+            .iter()
+            .find(|(n, _)| n == k)
+            .map(|(_, v)| v.clone())
+    };
+    assert_eq!(
+        prop("hcpicture").map(|v| v.text().to_string()).as_deref(),
+        Some("true")
+    );
+    assert_eq!(
+        prop("rect").map(|v| v.text().to_string()).as_deref(),
+        Some("0,0,8,2")
+    );
+    assert!(prop("text").is_some_and(|png| png.bytes().starts_with(b"\x89PNG")));
+    // Its colors are the card's own; the second card, with none, has the
+    // standard ones (its background has none, nor the stack).
+    let stak = format::read(&bytes).unwrap_or_else(|e| panic!("{}", e.message));
+    let (one, two) = (
+        stak.cards.iter().find(|c| c.id == 3).unwrap(),
+        stak.cards.iter().find(|c| c.id == 2).unwrap(),
+    );
+    assert_eq!(crate::build::iigs_palette(&stak, one), [0x0F00; 16]);
+    assert_eq!(
+        crate::build::iigs_palette(&stak, two),
+        crate::iigs_paint::STANDARD_640
+    );
 }
 
 #[test]
@@ -1432,21 +1613,6 @@ fn mhc_26_iigs_button_records_become_hilites() {
 }
 
 #[test]
-fn mhc_26_iigs_pictures_are_noted_not_yet_imported() {
-    let mut bytes = iigs_bytes();
-    let at = bytes.windows(4).position(|w| w == b"CARD").unwrap() - 4;
-    bytes[at + 0x0C..at + 0x10].copy_from_slice(&7u32.to_le_bytes());
-    let stak = format::read(&bytes).unwrap_or_else(|e| panic!("{}", e.message));
-    assert_eq!(stak.cards.iter().map(|c| c.bitmap).max(), Some(0));
-    let pictures = stak
-        .notes
-        .iter()
-        .filter(|n| n.contains("pictures aren't imported"))
-        .count();
-    assert_eq!(pictures, 1, "{:?}", stak.notes);
-}
-
-#[test]
 fn mhc_26_a_damaged_iigs_stack_is_refused() {
     let mut bytes = iigs_bytes();
     // The background's part list says it is longer than its block.
@@ -1472,4 +1638,30 @@ fn iigs_stack_reads_when_given() {
         stak.order_read,
         stak.notes
     );
+    // MHC-28: every picture reads, and with `XT_IIGS_PNG=<folder>` is
+    // written there to look at.
+    let tree = crate::read(&bytes).unwrap_or_else(|e| panic!("{}", e.message));
+    let mut pictures = Vec::new();
+    fn find(n: &PartNode, out: &mut Vec<Vec<u8>>) {
+        if n.props.iter().any(|(k, _)| k == "hcpicture") {
+            if let Some((_, v)) = n.props.iter().find(|(k, _)| k == "text") {
+                out.push(v.bytes().into_owned());
+            }
+        }
+        for c in &n.children {
+            find(c, out);
+        }
+    }
+    find(&tree, &mut pictures);
+    eprintln!("{} pictures; notes {:?}", pictures.len(), tree.notes);
+    assert!(
+        !tree.notes.iter().any(|n| n.contains("picture")),
+        "{:?}",
+        tree.notes
+    );
+    if let Ok(dir) = std::env::var("XT_IIGS_PNG") {
+        for (i, png) in pictures.iter().enumerate() {
+            std::fs::write(format!("{dir}/picture-{i}.png"), png).expect("written");
+        }
+    }
 }

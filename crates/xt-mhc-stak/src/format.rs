@@ -47,6 +47,8 @@ pub struct Stak {
     /// The BMAP blocks the cards and backgrounds name, whole, by id: their
     /// pictures, decoded by [`crate::woba`] (MHC-14).
     pub bitmaps: std::collections::HashMap<i32, Vec<u8>>,
+    /// HyperCard IIGS (MHC-28): the stack's 16 colors, when it uses its own.
+    pub palette: Option<[u16; 16]>,
     /// Things the reader noticed but read past, for the import's notes.
     pub notes: Vec<String>,
 }
@@ -75,6 +77,8 @@ pub struct Layer {
     pub show_pict: bool,
     /// The id of its picture's BMAP block, or 0 when it has none.
     pub bitmap: i32,
+    /// HyperCard IIGS (MHC-28): its own 16 colors, when it has them.
+    pub palette: Option<[u16; 16]>,
     /// For a card, from the card list.
     pub marked: bool,
     /// Buttons and fields, back to front.
@@ -450,6 +454,11 @@ fn census(v: &mut View, notes: &mut Vec<String>) -> Result<Vec<Block>, XtError> 
 fn read_header(v: &mut View, stak_block: &Block, stak: &mut Stak) -> Result<(), XtError> {
     stak.format = v.u32(0x10);
     stak.iigs = v.le;
+    // MHC-28: a IIGS stack's own colors, at 0x60 when its flags at 0x4C say
+    // so (as Stack Scope reads them).
+    if v.le && v.u16(0x4C) & 0x0400 != 0 {
+        stak.palette = palette(v, 0x60, &mut stak.notes);
+    }
     // QuickDraw: height first. Zero means the classic 512 by 342, or on the
     // IIGS its screen, 640 by 200 (MHC-26).
     let (height, width) = (v.u16(0x1B8), v.u16(0x1BA));
@@ -822,16 +831,13 @@ fn read_layer_iigs(
     let flags = v.u16(at + 0x10);
     let mut layer = Layer {
         id: block.id,
-        // Pictures are 640-by-200 IIGS paint, not read yet (step 2).
-        bitmap: 0,
+        // MHC-28: 640-mode paint, read by `iigs_paint`.
+        bitmap: v.i32(at + 0x0C),
         dont_search: flags & 0x0800 != 0,
         cant_delete: flags & 0x4000 != 0,
         show_pict: flags & 0x2000 == 0,
         ..Layer::default()
     };
-    if v.i32(at + 0x0C) != 0 {
-        notes.push("This HyperCard IIGS stack's pictures aren't imported yet".to_string());
-    }
     if card {
         layer.background = v.i32(at + 0x20);
     }
@@ -862,8 +868,9 @@ fn read_layer_iigs(
     if p != texts_end {
         return Err(broken("the texts don't end where their size says", p));
     }
-    // A color set of 16 IIGS colors (step 3).
+    // MHC-28: its own 16 IIGS colors, for its picture.
     if flags & 0x0400 != 0 {
+        layer.palette = palette(v, p, notes);
         p += 32;
     }
     let Some(len) = v.c_len(p, block.end()) else {
@@ -875,6 +882,23 @@ fn read_layer_iigs(
         return Err(broken("a read went past the end of its block", at));
     }
     Ok(layer)
+}
+
+/// MHC-28: 16 IIGS colors at `at`, each a word of four bits of red, green,
+/// and blue. One with its high bits set isn't a color: then none.
+fn palette(v: &mut View, at: usize, notes: &mut Vec<String>) -> Option<[u16; 16]> {
+    let mut words = [0u16; 16];
+    for (i, w) in words.iter_mut().enumerate() {
+        *w = v.u16(at + 2 * i);
+    }
+    if words.iter().any(|w| *w > 0xFFF) {
+        notes.push(
+            "A HyperCard IIGS color set isn't valid, so its picture has the standard colors"
+                .to_string(),
+        );
+        return None;
+    }
+    Some(words)
 }
 
 /// MHC-26: one IIGS part and its size. Its size at 0, id at 2, kind and

@@ -19,6 +19,7 @@
 mod addcolor;
 mod build;
 mod format;
+mod iigs_paint;
 mod macroman;
 mod resources;
 mod sound;
