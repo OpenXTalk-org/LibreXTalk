@@ -1741,3 +1741,26 @@ fn deep_nesting_checks() {
     let err = run_err(&blocks).to_string();
     assert!(err.contains("nested too deeply"), "{err}");
 }
+
+// ARR-18: a chunk of an element by position is a target, for put (into,
+// before, after) and delete, chunks of chunks too, in a list or in an
+// element of an array.
+#[test]
+fn arr_18_chunks_of_elements_are_targets() {
+    let script = r#"put "alpha" into tList[1]
+put "beta" into tList[2]
+put "gamma" into tList[3]
+put "X" into char 2 of element 3 of tList
+put tList[3]
+put "!" after word 1 of element 2 of tList
+put tList[2]
+put "<" before element 2 of tList
+delete char 1 of element 1 of tList
+put tList[1]
+put "a,b" into tA["k"][1]
+put "c" into item 2 of element 1 of tA["k"]
+put tA["k"][1]
+put "Z" into char 1 of char 2 to 3 of element -1 of tList
+put tList[2] && tList[4] && the number of elements in tList"#;
+    assert_eq!(run(script), ["gXmma", "beta!", "lpha", "a,c", "< gZmma 4"]);
+}

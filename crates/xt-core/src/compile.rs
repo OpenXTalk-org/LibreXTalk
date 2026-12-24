@@ -936,50 +936,7 @@ impl Compiler {
             StmtKind::Delete(Target::Position { sel, of }) => {
                 self.change_position(sel, of, |shape, var| Op::DeleteElement { shape, var });
             }
-            StmtKind::Delete(target) => {
-                let (base, steps) = flatten_target(target);
-                match base {
-                    Base::Var(name) => {
-                        let shapes = self.chunk_operands(&steps);
-                        self.emit(Op::DeleteChunk {
-                            name,
-                            steps: shapes,
-                        });
-                    }
-                    Base::Element(name, keys) => {
-                        // Read the element's text, delete from it, and write it back.
-                        let key_vars = self.store_keys(keys);
-                        let text_var = self.hidden("text");
-                        self.load_element(&name, &key_vars);
-                        self.emit(Op::Store(text_var.clone()));
-                        let shapes = self.chunk_operands(&steps);
-                        self.emit(Op::DeleteChunk {
-                            name: text_var.clone(),
-                            steps: shapes,
-                        });
-                        self.emit(Op::Load(text_var));
-                        self.store_element(&name, &key_vars);
-                    }
-                    Base::Object(spec) => {
-                        // Read the field's text, delete from it, and write it back.
-                        let ref_var = self.hidden("ref");
-                        let text_var = self.hidden("text");
-                        self.obj_spec(spec);
-                        self.emit(Op::Store(ref_var.clone()));
-                        self.emit(Op::Load(ref_var.clone()));
-                        self.emit(Op::ObjText);
-                        self.emit(Op::Store(text_var.clone()));
-                        let shapes = self.chunk_operands(&steps);
-                        self.emit(Op::DeleteChunk {
-                            name: text_var.clone(),
-                            steps: shapes,
-                        });
-                        self.emit(Op::Load(text_var));
-                        self.emit(Op::Load(ref_var));
-                        self.emit(Op::PutObject(Placement::Into));
-                    }
-                }
-            }
+            StmtKind::Delete(target) => self.delete_target(target),
             StmtKind::DeleteVar(target) => {
                 let (name, keys): (String, &[Expr]) = match target {
                     Target::Var(n) => (n.clone(), &[]),
@@ -1756,6 +1713,94 @@ impl Compiler {
         shapes
     }
 
+    /// Delete a chunk of a variable, an element, or a field. A chunk of an
+    /// element by position (ARR-18) is deleted from a copy of the element,
+    /// which is put back.
+    fn delete_target(&mut self, target: &Target) {
+        if let Some((position, on_copy, text_var)) = self.chunk_of_position(target) {
+            self.delete_target(&on_copy);
+            self.emit(Op::Load(text_var));
+            self.put_target(Placement::Into, position);
+            return;
+        }
+        let (base, steps) = flatten_target(target);
+        match base {
+            Base::Var(name) => {
+                let shapes = self.chunk_operands(&steps);
+                self.emit(Op::DeleteChunk {
+                    name,
+                    steps: shapes,
+                });
+            }
+            Base::Element(name, keys) => {
+                // Read the element's text, delete from it, and write it back.
+                let key_vars = self.store_keys(keys);
+                let text_var = self.hidden("text");
+                self.load_element(&name, &key_vars);
+                self.emit(Op::Store(text_var.clone()));
+                let shapes = self.chunk_operands(&steps);
+                self.emit(Op::DeleteChunk {
+                    name: text_var.clone(),
+                    steps: shapes,
+                });
+                self.emit(Op::Load(text_var));
+                self.store_element(&name, &key_vars);
+            }
+            Base::Object(spec) => {
+                // Read the field's text, delete from it, and write it back.
+                let ref_var = self.hidden("ref");
+                let text_var = self.hidden("text");
+                self.obj_spec(spec);
+                self.emit(Op::Store(ref_var.clone()));
+                self.emit(Op::Load(ref_var.clone()));
+                self.emit(Op::ObjText);
+                self.emit(Op::Store(text_var.clone()));
+                let shapes = self.chunk_operands(&steps);
+                self.emit(Op::DeleteChunk {
+                    name: text_var.clone(),
+                    steps: shapes,
+                });
+                self.emit(Op::Load(text_var));
+                self.emit(Op::Load(ref_var));
+                self.emit(Op::PutObject(Placement::Into));
+            }
+        }
+    }
+
+    /// ARR-18: a chunk of an element by position, as `char 2 of element 3 of
+    /// tList`: the element is read into a hidden variable, and the same
+    /// chunks of that variable are given back, with the position and the
+    /// variable, for the caller to change it and put it back.
+    fn chunk_of_position<'t>(
+        &mut self,
+        target: &'t Target,
+    ) -> Option<(&'t Target, Target, String)> {
+        let mut steps = Vec::new();
+        let mut current = target;
+        let position = loop {
+            match current {
+                Target::Chunk { kind, sel, of } => {
+                    steps.push((*kind, sel.clone()));
+                    current = &**of;
+                }
+                Target::Position { .. } if !steps.is_empty() => break current,
+                _ => return None,
+            }
+        };
+        let text_var = self.hidden("element");
+        self.expr(&position_expr(position));
+        self.emit(Op::Store(text_var.clone()));
+        let mut on_copy = Target::Var(text_var.clone());
+        for (kind, sel) in steps.into_iter().rev() {
+            on_copy = Target::Chunk {
+                kind,
+                sel,
+                of: Box::new(on_copy),
+            };
+        }
+        Some((position, on_copy, text_var))
+    }
+
     /// Store the value on top of the stack into a variable, a field, or a
     /// chunk of one of them.
     fn put_target(&mut self, placement: Placement, target: &Target) {
@@ -1765,6 +1810,19 @@ impl Compiler {
                 placement,
                 var,
             });
+            return;
+        }
+        // ARR-18: the value goes into a chunk of a copy of the element,
+        // which is put back.
+        if is_chunk_of_position(target) {
+            let value_var = self.hidden("value");
+            self.emit(Op::Store(value_var.clone()));
+            if let Some((position, on_copy, text_var)) = self.chunk_of_position(target) {
+                self.emit(Op::Load(value_var));
+                self.put_target(placement, &on_copy);
+                self.emit(Op::Load(text_var));
+                self.put_target(Placement::Into, position);
+            }
             return;
         }
         let (base, steps) = flatten_target(target);
@@ -2684,8 +2742,8 @@ fn flatten_target(target: &Target) -> (Base<'_>, Vec<(ChunkKind, &ChunkSel)>) {
                 steps.push((*kind, sel));
                 current = &**of;
             }
-            // Never reached: `put_target` and `delete` take positions first,
-            // and the parser makes no chunk of one (ARR-17).
+            // Never reached: `put_target` and `delete_target` take a
+            // position, and chunks of one, first (ARR-17, ARR-18).
             Target::Position { of, .. } => current = &**of,
         }
     };
@@ -2886,5 +2944,37 @@ impl Compiler {
         ) {
             self.emit(Op::Store("it".to_string()));
         }
+    }
+}
+
+/// A position target as the expression that reads it (ARR-18).
+fn position_expr(target: &Target) -> Expr {
+    match target {
+        Target::Var(name) => Expr::Var(name.clone()),
+        Target::Element { var, keys } => Expr::Element {
+            var: var.clone(),
+            keys: keys.clone(),
+        },
+        Target::Position { sel, of } => Expr::Position {
+            sel: sel.clone(),
+            of: Box::new(position_expr(of)),
+        },
+        // A position is of a variable or an element only (the parser).
+        Target::Object(spec) => Expr::Object(spec.clone()),
+        Target::Chunk { kind, sel, of } => Expr::Chunk {
+            kind: *kind,
+            sel: sel.clone(),
+            of: Box::new(position_expr(of)),
+        },
+    }
+}
+
+/// Whether a target is a chunk of an element by position (ARR-18).
+fn is_chunk_of_position(target: &Target) -> bool {
+    match target {
+        Target::Chunk { of, .. } => {
+            matches!(**of, Target::Position { .. }) || is_chunk_of_position(of)
+        }
+        _ => false,
     }
 }

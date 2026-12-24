@@ -21,6 +21,7 @@ Add or update a row whenever a word is checked against a dialect, added, or foun
 |---|---|---|---|---|
 | `arrayEditor` | libreXTalk 2026 | A nested array shown as a tree and edited; the Tree View widget opens as one | built | TRV-1 |
 | `arrayData`, `hilitedElement`, `hiliteChanged`, `actionDoubleClick` | LiveCode 8 (the Tree View widget) | An arrayEditor's array, its chosen element's path, and its messages | built | TRV-1, TRV-2 |
+| `element <n> of`, `put ... into element <n> of`, a chunk of one (`char 2 of element 3 of tList`) | xTalk Builder (`element 1 of tMyList`); SenseTalk pads past the end | An element of a list by position, read, put into, deleted, and its chunks changed | built | ARR-17, ARR-18 |
 | `timeScale`, `startTime`, `endTime`, `playSelection`, `showSelection` | MetaCard / LiveCode 1.0 (player) | A player's time units, its selection, and whether only the selection plays or shows | built | PLY-4, PLY-5 |
 | `loadedTime` | LiveCode 6.7 (player) | How far a player can play yet | built | PLY-4 |
 | `prepare videoClip` | MetaCard / LiveCode 1.0 | Loads a movie before it plays | built (finds it; media streams) | PLY-6 |
