@@ -1310,6 +1310,13 @@ test("edges are drawn on controls that ask for them", () => {
   assert.ok(ring.vars["--xt-frame-focus"].endsWith("/ 2px 2px 2px 2px stretch"));
   assert.equal(of("field", { traversalon: "false" }, { focuspattern: tile }).framed, undefined);
   assert.ok(of("graphic").edgePicture && !of("graphic", { showborder: "false" }).edgePicture);
+  // PRT-24: an image stands out whenever it shows its border; it doesn't
+  // by default. A scrollbar has none.
+  assert.equal(of("image", { borderwidth: "4" }).style.borderColor, up);
+  assert.equal(of("image", { borderwidth: "4" }).style.borderWidth, "4px");
+  assert.equal(of("image", { threed: "false" }).style.borderColor, "#00FF00 #00FF00 #00FF00 #00FF00");
+  assert.equal(of("image", { showborder: undefined }).style.borderWidth, undefined);
+  assert.equal(of("scrollbar").style.borderColor, undefined);
 });
 
 test("cursors as CSS", () => {
