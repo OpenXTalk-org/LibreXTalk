@@ -4186,6 +4186,8 @@ edit the script of this card`);
   await page.eval(`${script}.scrollTop = 0`);
   await page.waitFor(`${numbers}.scrollTop === 0`, { what: "the numbers back at the top" });
   await page.click('[data-name="Line Numbers"] [data-line="12"]');
+  // SEL-14: it stays selected through the redraws that follow, though the
+  // numbers have the focus.
   await page.waitFor(`(() => { const e = ${script}; return e.value.slice(e.selectionStart, e.selectionEnd) === "  put 12"; })()`, { what: "line 12 to be selected" });
 });
 
