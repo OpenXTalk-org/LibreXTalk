@@ -4439,3 +4439,24 @@ fn a_built_in_property_can_t_be_a_custom_key() {
             .contains("array")
     );
 }
+
+#[test]
+fn set_6_hypercards_globals_are_kept_for_its_stacks() {
+    let script = r#"
+put the pattern && the powerKeys && the dragSpeed && the editBkgnd && the userModify
+set the pattern to 3
+set powerKeys to false
+set the dragSpeed to 125
+set the editBkgnd to true
+set userModify to false
+put the pattern && the powerKeys && the dragSpeed && the editBackground && the userModify
+"#;
+    assert_eq!(
+        run(script),
+        vec!["12 true 0 false true", "3 false 125 true true"]
+    );
+    assert!(run_err("set the pattern to 41").message.contains("pattern"));
+    assert!(run_err("set the userModify to maybe")
+        .message
+        .contains("userModify"));
+}
