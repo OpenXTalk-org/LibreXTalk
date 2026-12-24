@@ -13,6 +13,8 @@ use xt_core::{Host, Interpreter, PartNode, Pending, Value, XtError};
 #[derive(Default)]
 struct W {
     b: Vec<u8>,
+    /// Write parts' texts as HyperCard 1.x does (MHC-21).
+    v1: bool,
 }
 
 impl W {
@@ -103,6 +105,11 @@ fn part(w: &mut W, p: &P) {
 /// the text.
 fn content(w: &mut W, block: usize, id: i16, text: &[u8]) {
     w.u16(id as u16);
+    // MHC-21: in 1.x, the id and the text up to a zero, unaligned.
+    if w.v1 {
+        w.cstr(text);
+        return;
+    }
     w.u16(text.len() as u16 + 1);
     w.u8(0);
     w.b.extend(text);
@@ -111,6 +118,10 @@ fn content(w: &mut W, block: usize, id: i16, text: &[u8]) {
 
 /// Styled text: the runs' size with its top bit set, the runs, the text.
 fn styled(w: &mut W, block: usize, id: i16, text: &[u8], runs: &[(u16, u16)]) {
+    // 1.x has no styled text.
+    if w.v1 {
+        return content(w, block, id, text);
+    }
     let runs_size = 2 + 4 * runs.len();
     w.u16(id as u16);
     w.u16((runs_size + text.len()) as u16);
@@ -176,6 +187,8 @@ fn layer(
 #[derive(Default, Clone, Copy)]
 struct Spoil {
     format: Option<u32>,
+    /// Written in HyperCard 1.x's layout (MHC-21), with format 8.
+    v1: bool,
     private: bool,
     bad_checksum: bool,
     bad_list: bool,
@@ -189,10 +202,14 @@ const PAGE: u32 = 4804;
 const ORDER: [(u32, u8); 2] = [(3001, 0x10 | 0x40), (3000, 0x80)];
 
 fn stack_bytes(spoil: Spoil) -> Vec<u8> {
-    let mut w = W::default();
+    let mut w = W {
+        v1: spoil.v1,
+        ..W::default()
+    };
+    let format = if spoil.v1 { 8 } else { 10 };
     // STAK
     w.block(b"STAK", 0xFFFF_FFFF, |w, _| {
-        w.u32(spoil.format.unwrap_or(10)); // 0x10
+        w.u32(spoil.format.unwrap_or(format)); // 0x10
         w.zeros(0x24 - 0x14);
         w.u32(1); // 0x24 backgrounds
         w.u32(2000);
@@ -381,6 +398,11 @@ fn stack_bytes(spoil: Spoil) -> Vec<u8> {
         b"on openCard\r  put 1\rend openCard",
     );
 
+    if spoil.v1 {
+        // 1.x has no font or style table.
+        w.block(b"TAIL", 0xFFFF_FFFF, |_, _| {});
+        return to_v1(&w.b);
+    }
     // Fonts: 3 is Geneva, 16383 Chicago (a real stack's high id).
     w.block(b"FTBL", 6000, |w, start| {
         w.u32(2);
@@ -405,6 +427,32 @@ fn stack_bytes(spoil: Spoil) -> Vec<u8> {
     });
     w.block(b"TAIL", 0xFFFF_FFFF, |_, _| {});
     w.b
+}
+
+/// MHC-21: a stack written in the 2.x layout, moved to 1.x's as
+/// HyperCardPreview's `StackFormat.md` describes it: the block headers lose
+/// their four unused bytes at 0xC; in cards, backgrounds, and pictures
+/// everything after moves with them; in the card list the numbers move but
+/// the page references stay at 0x30; in a page the two numbers move but the
+/// card references stay at 0x18. The stack block keeps its places.
+fn to_v1(v2: &[u8]) -> Vec<u8> {
+    let mut out = Vec::new();
+    let mut at = 0;
+    while at < v2.len() {
+        let size = u32::from_be_bytes(v2[at..at + 4].try_into().unwrap()) as usize;
+        let block = &v2[at..at + size];
+        let mut body: Vec<u8> = match &block[4..8] {
+            b"STAK" => block.to_vec(),
+            b"LIST" => [&block[..0x0C], &block[0x10..0x2C], &[0; 4], &block[0x2C..]].concat(),
+            b"PAGE" => [&block[..0x0C], &block[0x10..0x18], &[0; 4], &block[0x18..]].concat(),
+            _ => [&block[..0x0C], &block[0x10..]].concat(),
+        };
+        let len = body.len() as u32;
+        body[..4].copy_from_slice(&len.to_be_bytes());
+        out.extend(body);
+        at += size;
+    }
+    out
 }
 
 // ----- the reader -------------------------------------------------------
@@ -476,13 +524,66 @@ fn mhc_4_the_header_is_checked() {
     }))
     .unwrap_err();
     assert!(err.message.contains("private access"), "{}", err.message);
+}
 
+// MHC-21: a HyperCard 1.x stack opens: its cards in the list's order with
+// their marks, its parts, and their texts.
+#[test]
+fn mhc_21_a_hypercard_1_stack_opens() {
+    let stak = format::read(&stack_bytes(Spoil {
+        v1: true,
+        ..Spoil::default()
+    }))
+    .expect("reads");
+    assert_eq!(stak.format, 8);
+    assert!(stak.order_read, "{:?}", stak.notes);
+    let ids: Vec<i32> = stak.cards.iter().map(|c| c.id).collect();
+    assert_eq!(ids, [3001, 3000]);
+    assert!(stak.cards[0].marked);
+    assert_eq!(stak.cards[1].name, "Atelier");
+    assert_eq!(stak.cards[1].parts.len(), 3);
+    let texts: Vec<&str> = stak.cards[1]
+        .contents
+        .iter()
+        .map(|c| c.text.as_str())
+        .collect();
+    assert_eq!(
+        texts,
+        ["\u{e9}l\u{e8}ve", "own notes 3000", "a\nbold", "no part"]
+    );
+    assert_eq!(stak.backgrounds[0].parts.len(), 4);
+    assert_eq!(stak.backgrounds[0].contents[0].text, "for all");
+    assert_eq!(
+        stak.script,
+        "on openStack\n  put \"pr\u{ea}t\"\nend openStack"
+    );
+    // Some 1.x stacks leave the card list's checksums and second count at
+    // zero: the order is still read from it.
+    let mut bytes = stack_bytes(Spoil {
+        v1: true,
+        ..Spoil::default()
+    });
+    let mut at = 0;
+    while at < bytes.len() {
+        let size = u32::from_be_bytes(bytes[at..at + 4].try_into().unwrap()) as usize;
+        match &bytes[at + 4..at + 8] {
+            b"LIST" => bytes[at + 0x20..at + 0x28].fill(0),
+            b"PAGE" => bytes[at + 0x10..at + 0x14].fill(0),
+            _ => {}
+        }
+        at += size;
+    }
+    let stak = format::read(&bytes).expect("reads");
+    assert!(stak.order_read, "{:?}", stak.notes);
+    assert_eq!(stak.cards[0].id, 3001);
+    // A private 1.x stack is still refused.
     let err = crate::read(&stack_bytes(Spoil {
-        format: Some(8),
+        v1: true,
+        private: true,
         ..Spoil::default()
     }))
     .unwrap_err();
-    assert!(err.message.contains("HyperCard 1.x"), "{}", err.message);
+    assert!(err.message.contains("private access"), "{}", err.message);
 }
 
 #[test]
@@ -799,6 +900,7 @@ fn real_stacks_open_when_given() {
     };
     let mut count = 0;
     let mut older = 0;
+    let mut pictures = 0;
     for path in walk(std::path::Path::new(&dir)) {
         let Ok(bytes) = std::fs::read(&path) else {
             continue;
@@ -814,15 +916,16 @@ fn real_stacks_open_when_given() {
         if !crate::is_stak(&bytes) {
             continue;
         }
-        let tree = match crate::read(&bytes) {
-            Ok(tree) => tree,
-            // HyperCard 1.x isn't read yet (mhc-import step 5): counted, not failed.
-            Err(e) if e.message.contains("HyperCard 1.x") => {
-                older += 1;
-                continue;
-            }
-            Err(e) => panic!("{}: {}", path.display(), e.message),
-        };
+        // HyperCard 1.x stacks open too (MHC-21); they are counted apart.
+        if bytes.get(0x10..0x14).is_some_and(|f| f < &[0, 0, 0, 9][..]) {
+            older += 1;
+        }
+        let tree =
+            crate::read(&bytes).unwrap_or_else(|e| panic!("{}: {}", path.display(), e.message));
+        fn images(node: &PartNode) -> usize {
+            usize::from(node.kind == "image") + node.children.iter().map(images).sum::<usize>()
+        }
+        pictures += images(&tree);
         let mut host = OneFile {
             tree: tree.clone(),
             out: Vec::new(),
@@ -846,7 +949,7 @@ fn real_stacks_open_when_given() {
         eprintln!("{}: {cards} cards; notes {:?}", path.display(), tree.notes);
         count += 1;
     }
-    eprintln!("{count} stacks opened; {older} HyperCard 1.x stacks not read yet");
+    eprintln!("{count} stacks opened, {older} of them HyperCard 1.x; {pictures} pictures");
     assert!(count > 0, "no HyperCard stacks in {dir}");
 }
 

@@ -239,8 +239,55 @@ pub fn is_stak(bytes: &[u8]) -> bool {
     bytes.len() >= HEADER && bytes.get(4..8) == Some(b"STAK")
 }
 
-/// Read a whole stack (MHC-2).
+/// Read a whole stack (MHC-2). A HyperCard 1.x stack is first given the
+/// 2.x layout (MHC-21).
 pub fn read(bytes: &[u8]) -> Result<Stak, XtError> {
+    let format = bytes
+        .get(0x10..0x14)
+        .map(|b| u32::from_be_bytes([b[0], b[1], b[2], b[3]]));
+    if is_stak(bytes) && format.is_some_and(|f| (1..9).contains(&f)) {
+        let upgraded = upgrade_v1(bytes)?;
+        return read_blocks(&upgraded);
+    }
+    read_blocks(bytes)
+}
+
+/// MHC-21: HyperCard 1.x block headers are four bytes shorter than 2.x's:
+/// they lack the unused number at 0xC (HyperCardPreview's `StackFormat.md`,
+/// "Stacks of HyperCard 1.xx"). In card, background, and bitmap blocks
+/// everything after the header moved with it, so those get the four bytes
+/// back here, and the rest of the reader sees the 2.x layout. The stack
+/// block keeps its places, and the card list, its pages, and the parts'
+/// texts are read in their 1.x form where they are read.
+fn upgrade_v1(bytes: &[u8]) -> Result<Vec<u8>, XtError> {
+    const V1_HEADER: usize = 0x0C;
+    let n = bytes.len();
+    let mut out = Vec::with_capacity(n + n / 64);
+    let mut at = 0;
+    while at < n {
+        let Some(head) = bytes.get(at..at + V1_HEADER) else {
+            return Err(broken("the last block is cut short", at));
+        };
+        let size = u32::from_be_bytes([head[0], head[1], head[2], head[3]]) as usize;
+        if size < V1_HEADER || size > n - at {
+            return Err(broken("a block's size is impossible", at));
+        }
+        let kind = &head[4..8];
+        if matches!(kind, b"CARD" | b"BKGD" | b"BMAP") {
+            let grown = u32::try_from(size + 4).map_err(|_| broken("a block is too large", at))?;
+            out.extend_from_slice(&grown.to_be_bytes());
+            out.extend_from_slice(&head[4..V1_HEADER]);
+            out.extend_from_slice(&[0; 4]);
+            out.extend_from_slice(&bytes[at + V1_HEADER..at + size]);
+        } else {
+            out.extend_from_slice(&bytes[at..at + size]);
+        }
+        at += size;
+    }
+    Ok(out)
+}
+
+fn read_blocks(bytes: &[u8]) -> Result<Stak, XtError> {
     let mut v = View { bytes, over: false };
     let mut stak = Stak::default();
     let blocks = census(&mut v, &mut stak.notes)?;
@@ -258,7 +305,7 @@ pub fn read(bytes: &[u8]) -> Result<Stak, XtError> {
     if card_count > blocks.len() || background_count > blocks.len() {
         return Err(broken("more cards or backgrounds than blocks", 0x24));
     }
-    let order = card_order(&mut v, &blocks, card_count);
+    let order = card_order(&mut v, &blocks, card_count, stak.format < 9);
     if order.is_none() && blocks.iter().any(|b| &b.kind == b"LIST") {
         stak.notes.push(
             "The stack's card list didn't check out, so its cards are in the order of the file"
@@ -390,15 +437,6 @@ fn read_header(v: &mut View, stak_block: &Block, stak: &mut Stak) -> Result<(), 
             "This HyperCard stack has private access: its contents are encrypted, so it can't be opened",
         ));
     }
-    // HyperCard 1.x block headers have no padding, so everything in its
-    // card and background blocks sits four bytes earlier. That is
-    // documented but not yet tried on a real 1.x stack (MHC-4).
-    if stak.format < 9 {
-        return Err(XtError::new(format!(
-            "This is a HyperCard 1.x stack (format {}), which libreXTalk can't open yet: open it in HyperCard 2 and save it to convert it",
-            stak.format
-        )));
-    }
     Ok(())
 }
 
@@ -484,16 +522,28 @@ fn read_styles(v: &mut View, blocks: &[Block], stak: &mut Stak) {
 /// The card order from the LIST block and its PAGE blocks, with their
 /// checksums (MHC-5): (card id, its flags byte). `None` when there is no
 /// list or it doesn't check out; the file's order is used then.
-fn card_order(v: &mut View, blocks: &[Block], card_count: usize) -> Option<Vec<(i32, u8)>> {
+fn card_order(
+    v: &mut View,
+    blocks: &[Block],
+    card_count: usize,
+    v1: bool,
+) -> Option<Vec<(i32, u8)>> {
     let list = blocks.iter().find(|b| &b.kind == b"LIST")?.at;
-    let pages = v.u32(list + 0x10) as usize;
-    let total = v.u32(list + 0x18) as usize;
-    let ref_size = usize::from(v.u16(list + 0x1C));
-    let hashes = usize::from(v.u16(list + 0x20));
-    let expected = v.u32(list + 0x24);
+    // MHC-21: in a 1.x stack the numbers sit four bytes earlier; the page
+    // references don't move.
+    let head = list - if v1 { 4 } else { 0 };
+    let pages = v.u32(head + 0x10) as usize;
+    let total = v.u32(head + 0x18) as usize;
+    let ref_size = usize::from(v.u16(head + 0x1C));
+    let hashes = usize::from(v.u16(head + 0x20));
+    let expected = v.u32(head + 0x24);
     // The card count is written twice, and must be the stack's.
-    let total_again = v.u32(list + 0x28) as usize;
-    if v.over || total != total_again || total != card_count {
+    let total_again = v.u32(head + 0x28) as usize;
+    // MHC-21: some 1.x stacks leave the checksums and the second count at
+    // zero (values 1.x didn't write are zero, says StackFormat.md); then
+    // only those checks are skipped.
+    let unwritten = v1 && expected == 0 && total_again == 0;
+    if v.over || (total != total_again && !unwritten) || total != card_count {
         return None;
     }
     if ref_size < 4 || ref_size != 4 + 4 * hashes || pages > blocks.len() {
@@ -507,7 +557,7 @@ fn card_order(v: &mut View, blocks: &[Block], card_count: usize) -> Option<Vec<(
         sum = sum.wrapping_add(v.u32(at)).rotate_right(3);
         sum = sum.wrapping_add(u32::from(v.u16(at + 4)));
     }
-    if v.over || sum != expected {
+    if v.over || (sum != expected && !unwritten) {
         return None;
     }
     let mut order = Vec::with_capacity(total);
@@ -519,14 +569,16 @@ fn card_order(v: &mut View, blocks: &[Block], card_count: usize) -> Option<Vec<(
             .iter()
             .find(|b| &b.kind == b"PAGE" && b.id == page_id)?
             .at;
-        let expected = v.u32(page + 0x14);
+        // MHC-21: the page's checksum is four bytes earlier in 1.x; its
+        // card references don't move.
+        let expected = v.u32(page + if v1 { 0x10 } else { 0x14 });
         let mut sum = 0u32;
         for k in 0..count {
             let at = page + 0x18 + k * ref_size;
             sum = sum.wrapping_add(v.u32(at)).rotate_right(3);
             order.push((v.i32(at), v.u8(at + 4)));
         }
-        if v.over || sum != expected {
+        if v.over || (sum != expected && !(unwritten && expected == 0)) {
             return None;
         }
     }
@@ -613,7 +665,11 @@ fn read_layer(
         return Err(broken("the part list doesn't end where its size says", p));
     }
     for _ in 0..content_count {
-        p = read_content(v, p, block, &mut layer.contents, notes)?;
+        p = if stak.format < 9 {
+            read_content_v1(v, p, block, &mut layer.contents, notes)?
+        } else {
+            read_content(v, p, block, &mut layer.contents, notes)?
+        };
     }
     let Some(len) = v.c_len(p, block.end()) else {
         return Err(broken("a card or background name has no end", p));
@@ -781,6 +837,29 @@ fn read_content(
         next += 1;
     }
     Ok(next)
+}
+
+/// MHC-21: a part's text in a 1.x stack: the part's id, then plain text up
+/// to a zero, with no length and no alignment (1.x has no styled text).
+fn read_content_v1(
+    v: &mut View,
+    p: usize,
+    block: &Block,
+    contents: &mut Vec<Content>,
+    notes: &mut Vec<String>,
+) -> Result<usize, XtError> {
+    let id = v.i16(p);
+    let _ = notes;
+    let Some(len) = v.c_len(p + 2, block.end()) else {
+        return Err(broken("a part's text has no end", p));
+    };
+    contents.push(Content {
+        part: id.abs(),
+        of_background: id > 0,
+        text: v.text(p + 2, p + 2 + len),
+        ..Content::default()
+    });
+    Ok(p + 2 + len + 1)
 }
 
 /// Where byte `target` of MacRoman text falls in the text as characters.
