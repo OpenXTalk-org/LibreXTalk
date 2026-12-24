@@ -50,6 +50,10 @@ Rules MHC-1 to MHC-13, SFM-8, and OBJ-43.
   The card list's numbers have their own places (pages at 0xC, cards at 0x14, a reference's size at 0x18, the pages from 0x28), and its checksums aren't known, so its card counts are checked instead; a reference's flags are the Mac's in mirror order (all 314 cards of the Help stack: 0x01 named, 0x02 first of its background), so marked is read as 0x08, unproven since that stack has no marked card.
   A stack with no card size is 640 by 200, the IIGS screen; pictures (step 2), colors (step 3), and the resource fork in the IIGS's own resource format (step 4: icons, sounds, fonts) aren't imported yet, each with a note.
   Measured: the Help stack opens with its 314 cards and 3 backgrounds in the list's order, and only the pictures' note; its scripts need `push card` and `pop card`.
+- **MHC-27** (2026-12-24) The real-stacks check (`XT_MHC_STACKS=<folder> cargo test -p xt-mhc-stak real_stacks -- --nocapture`) also compiles every script and tallies the first errors; `XT_SHOW_LINES=1` shows each line.
+  Measured on HC Stuff: 1,835 of the 1,891 scripts in its 78 stacks compile (97%).
+  The forms that stop most of the rest, the next to build: a variable named `line` (`go cd LINE`, `get bg fld LINE`, 14 scripts), `unlock screen with <variable>`, an unquoted font name (`set the textFont to New York`), `answer program`, `show all cards`, `the long version`, and text between handlers that isn't a comment (which HyperCard allowed; OXT-18 opens those scripts with their handlers).
+  On the HyperTalk Help stack for HyperCard IIGS: 61 of its 64 scripts compile; the other 3 have text between handlers.
 - **MHC-5** The card order comes from the LIST and PAGE blocks, whose checksums (a 3-bit rotation right between terms) and repeated counts are checked.
   If they don't check out, the cards keep the file's order, with a note.
   A card's marked flag is bit 4 of its list entry.
