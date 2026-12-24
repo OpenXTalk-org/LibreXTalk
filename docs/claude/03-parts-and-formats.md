@@ -287,6 +287,10 @@ Details that are now fixed in code and tests:
   The import keeps what a save writes back: `labelWidth` and `menuLines` of buttons, a group's margins and `boundingRect` (2026-12-24).
   The IDE's File > Save Stack As... asks for the format (2026-12-24); a page keeps the bytes in the browser's storage, as the IDE's files are kept.
 - **Colors from OpenXTalk files are triplets (OXT-21, maintainer, 2026-12-24):** a color without a name reads as `red,green,blue`, 0 to 255 each, as OpenXTalk gives an RGB color back and scripts expect, not as `#RRGGBB`; objects' colors and text runs alike.
+- **A widget's state keeps its types (OXT-22, 2026-12-24):** a widget's `OnLoad` takes each value as the type it saved, and one of the wrong type stops it (observed in OXT-Beyond 9.7.1: a piano saved with its octaves as numbers opened with its default octaves; the maintainer's piano widget takes them as strings and its border width as a number).
+  So in a widget's state, text stays a string, even `4`; a number, a whole number, or a boolean made as one (TYP-3) is written as one, and `true`/`false` as booleans.
+  OXT's booleans and numbers are read back as made that way, so a widget from an OXT stack saves as it came; `is strictly` answers for them as in OXT.
+  A stand-in's `OnSave` gives each value its type: the piano's octaves as text, its border width by arithmetic (`+ 0`), its border color black when it has none of its own.
 - **A failed save goes on (SFM-10, 2026-12-17, as MetaCard's and LiveCode's scripts expect):** `save` leaves the reason in `the result` (empty after a save that worked), and the host gets a warning, instead of stopping the script.
 - A stack whose file holds no name takes the file's name, without a `.stak` ending (SFM-8, 2026-12-05), as a HyperCard stack's name is its file name.
 - A stack opens completely or not at all: a missing background removes it again.

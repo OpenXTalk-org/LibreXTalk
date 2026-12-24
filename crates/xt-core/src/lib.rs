@@ -98,4 +98,4 @@ pub mod names {
     }
 }
 pub use parser::{parse_script, parse_script_hc};
-pub use value::{Array, Bytes, Value};
+pub use value::{Array, Bytes, Kind as ValueKind, Value};

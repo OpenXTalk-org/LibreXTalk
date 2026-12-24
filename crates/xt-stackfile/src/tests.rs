@@ -2262,6 +2262,23 @@ put tPath"#,
     );
     let bytes = &disk.files["/t/s.oxtstack"];
     assert_eq!(&bytes[..8], b"REVO8100");
+    // OXT-22: the piano's state has the types its OnLoad takes: the
+    // octaves as strings (8), the border width a real (4), and a color.
+    let has = |key: &str, tag: u8| {
+        let mut want = (key.len() as u16).to_be_bytes().to_vec();
+        want.extend(key.as_bytes());
+        want.push(tag);
+        bytes.windows(want.len()).any(|w| w == want.as_slice())
+    };
+    assert!(
+        has("highOctave", 8) && has("lowOctave", 8),
+        "octaves as text"
+    );
+    assert!(has("borderWidth", 4), "the border width a number");
+    assert!(
+        bytes.windows(9).any(|w| w == b"0,0,0,255"),
+        "a border color"
+    );
     let mut again = Disk {
         files: disk.files.clone(),
         ..Disk::default()

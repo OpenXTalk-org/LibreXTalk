@@ -19,7 +19,7 @@
 
 use xt_core::pictures::{is_metacards, PictureKind, PATTERN_IDS};
 use xt_core::styles::{self, Runs, Style};
-use xt_core::{format_number, Array, PartNode, Value, XtError};
+use xt_core::{format_number, Array, PartNode, Value, ValueKind as Kind, XtError};
 
 /// The newest binary format this reader knows (the document's 8100).
 pub const NEWEST_VERSION: u32 = 8100;
@@ -2764,7 +2764,7 @@ const MAX_DEPTH: usize = 100;
 
 /// One typed value (OXT-3), as custom properties store them in format 7000
 /// and later: a type code and its payload. Null is empty, booleans and
-/// numbers are text, names and strings are text, data stays binary, and
+/// numbers are text that remembers its type, names and strings are text, data stays binary, and
 /// sequences, lists, and maps become arrays (a sequence's keys 1 to n).
 /// The real (code 4) is the document's one little-endian number.
 pub fn read_typed_value(r: &mut Reader) -> Result<Value, XtError> {
@@ -2779,13 +2779,16 @@ fn typed(r: &mut Reader, depth: usize) -> Result<Value, XtError> {
     }
     Ok(match r.u8()? {
         0 | 5 | 7 | 9 => Value::default(),
-        1 => Value::from("false"),
-        2 => Value::from("true"),
-        3 => Value::from((r.u32()? as i32).to_string()),
+        // Booleans and numbers keep how they were made (TYP-3), so `is
+        // strictly` answers as OXT does and a widget's state is saved
+        // back with its types (OXT-22).
+        1 => Value::typed("false", Kind::Boolean),
+        2 => Value::typed("true", Kind::Boolean),
+        3 => Value::typed((r.u32()? as i32).to_string(), Kind::Integer),
         4 => {
             let b = r.take(8)?;
             let n = f64::from_le_bytes([b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7]]);
-            Value::from(format_number(n))
+            Value::typed(format_number(n), Kind::Real)
         }
         6 | 8 => Value::from(r.string()?),
         10 => {

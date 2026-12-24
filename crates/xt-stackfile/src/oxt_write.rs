@@ -279,6 +279,47 @@ impl Bytes {
     }
 }
 
+impl Bytes {
+    /// A value of a widget's state (OXT-22). A widget's `OnLoad` takes each
+    /// as the type it saved (the piano's octaves are strings, its border
+    /// width a number), and a value of the wrong type stops it there. So
+    /// text stays a string, even `4`; only a value made as a number or a
+    /// boolean (TYP-3), as an OXT stack's are read, is written as one.
+    fn state_value(&mut self, value: &Value) {
+        use xt_core::ValueKind as Kind;
+        if let Some(array) = value.as_array() {
+            if array.is_empty() {
+                return self.u8(11);
+            }
+            self.u8(13);
+            self.u32(array.len() as u32);
+            for (key, value) in array.iter() {
+                self.string(key);
+                self.state_value(value);
+            }
+            return;
+        }
+        let text = value.text().trim();
+        match (value.kind(), text.parse::<f64>()) {
+            (Some(Kind::Boolean), _) if text.eq_ignore_ascii_case("true") => self.u8(2),
+            (Some(Kind::Boolean), _) if text.eq_ignore_ascii_case("false") => self.u8(1),
+            (Some(Kind::Integer), Ok(n)) if n.fract() == 0.0 && n.abs() <= f64::from(i32::MAX) => {
+                self.u8(3);
+                self.u32(n as i32 as u32);
+            }
+            (Some(Kind::Integer | Kind::Real), Ok(n)) if n.is_finite() => {
+                self.u8(4);
+                self.0.extend(n.to_le_bytes());
+            }
+            _ if value.is_data() => self.value(value),
+            _ => {
+                self.u8(8);
+                self.string(value.text());
+            }
+        }
+    }
+}
+
 /// An object's properties, each taken out as it is written, so what is left
 /// is what OXT has no place for.
 struct Props(Vec<(String, Value)>);
@@ -1194,7 +1235,7 @@ impl Writer {
                         let angle: f64 = angle.trim().parse().unwrap_or(0.0);
                         out.u32(angle.round() as i32 as u32);
                     }
-                    _ => out.value(value),
+                    _ => out.state_value(value),
                 }
             }
         }

@@ -4,7 +4,7 @@ type: message
 layer: object model
 status: built
 synonyms:
-rules: WID-4
+rules: OXT-22, WID-4
 compat: LiveCode Builder (a widget's OnSave)
 platforms: all
 ---
@@ -46,3 +46,5 @@ org.example.gauge
 ## Related
 
 [`OnLoad`](OnLoad.message.md), [`save`](save.command.md)
+
+In a stack saved for OpenXTalk, each value keeps the type the widget's own `OnLoad` takes (OXT-22): text is saved as text, even `4`, and a number made by arithmetic (`put the borderWidth of me + 0 into tState["borderWidth"]`) as a number.
