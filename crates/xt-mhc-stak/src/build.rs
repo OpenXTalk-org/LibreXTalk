@@ -60,6 +60,9 @@ pub fn stack(stak: Stak, floor: i64) -> PartNode {
     };
     // HyperCard's addressing: `field 1` is a card field (OBJ-30).
     set(&mut node, "hcaddressing", "true");
+    // MHC-23 (maintainer, 2026-12-24): HyperCard had no dark mode, so its
+    // stacks open light whatever the system's appearance is.
+    set(&mut node, "stackappearance", "light");
     set(
         &mut node,
         "rect",

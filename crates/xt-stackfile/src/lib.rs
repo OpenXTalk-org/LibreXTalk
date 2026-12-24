@@ -118,6 +118,56 @@ pub fn needs_outside_tool(bytes: &[u8]) -> bool {
     xt_macfile::unwrap(bytes).is_some_and(|u| u.outside_tool)
 }
 
+/// MAF-20: a HyperCard stack's data fork opened from a disk, with its
+/// resource fork kept beside it (as `resource_fork_beside` finds it), so
+/// its icons, sounds, pictures, and AddColor colors come with it.
+pub fn decode_with_resource_fork(bytes: &[u8], fork: &[u8]) -> Result<PartNode, XtError> {
+    if !xt_mhc_stak::is_stak(bytes) || fork.is_empty() {
+        return decode(bytes);
+    }
+    match xt_macfile::resource::read(fork) {
+        Ok(rsrc) => xt_mhc_stak::read_with_resources(bytes, &rsrc),
+        Err(e) => {
+            let mut node = xt_mhc_stak::read(bytes)?;
+            node.notes
+                .push(format!("The stack's resource fork couldn't be read: {e}"));
+            Ok(node)
+        }
+    }
+}
+
+/// MAF-20: where a Mac file's resource fork is kept on today's disks: in
+/// the file itself on macOS (`name/..namedfork/rsrc`), or in an AppleDouble
+/// file an extractor or a copy to another disk wrote beside it (`._name`,
+/// or `name.rsrc`). Empty when there is none.
+pub fn resource_fork_beside(path: &str) -> Vec<u8> {
+    let file = std::path::Path::new(path);
+    if cfg!(target_os = "macos") {
+        if let Ok(fork) = std::fs::read(file.join("..namedfork/rsrc")) {
+            if !fork.is_empty() {
+                return fork;
+            }
+        }
+    }
+    let (Some(dir), Some(name)) = (file.parent(), file.file_name()) else {
+        return Vec::new();
+    };
+    let name = name.to_string_lossy();
+    for beside in [
+        dir.join(format!("._{name}")),
+        dir.join(format!("{name}.rsrc")),
+    ] {
+        if let Ok(header) = std::fs::read(&beside) {
+            if let Ok(mac) = xt_macfile::appledouble(&header) {
+                if !mac.rsrc.is_empty() {
+                    return mac.rsrc;
+                }
+            }
+        }
+    }
+    Vec::new()
+}
+
 /// Open the first stack among Mac files a host gathered itself, such as
 /// what an outside extractor wrote (MAF-18), with notes saying how; the
 /// rest is as for a wrapped file (MAF-2).

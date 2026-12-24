@@ -2035,3 +2035,34 @@ fn pianos_from_demo_stacks() {
     }
     assert!(seen > 0, "no Piano Widgets in {folder}");
 }
+
+// MAF-20: a stack's resource fork is found in the AppleDouble file an
+// extractor wrote beside it (`._name`, or `name.rsrc`).
+#[test]
+fn maf_20_the_resource_fork_beside_a_file_is_found() {
+    use xt_macfile::{resource, MacFile};
+    let dir = std::env::temp_dir().join(format!("xt-maf20-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let stack = dir.join("Old Stack");
+    std::fs::write(&stack, b"not a stack").unwrap();
+    let fork = resource::write(&[resource::Resource {
+        kind: *b"HCcd",
+        id: 1,
+        name: Vec::new(),
+        data: vec![1, 2, 3],
+    }]);
+    let mut header = xt_macfile::applesingle(&MacFile {
+        rsrc: fork.clone(),
+        ..MacFile::default()
+    });
+    header[3] = 0x07; // AppleSingle's header, marked AppleDouble
+    let path = stack.to_string_lossy().to_string();
+    // Nothing beside it yet (and no fork in the file itself).
+    assert!(crate::resource_fork_beside(&path).is_empty());
+    std::fs::write(dir.join("._Old Stack"), &header).unwrap();
+    assert_eq!(crate::resource_fork_beside(&path), fork);
+    std::fs::remove_file(dir.join("._Old Stack")).unwrap();
+    std::fs::write(dir.join("Old Stack.rsrc"), &header).unwrap();
+    assert_eq!(crate::resource_fork_beside(&path), fork);
+    let _ = std::fs::remove_dir_all(&dir);
+}

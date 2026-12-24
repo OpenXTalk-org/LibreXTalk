@@ -1,0 +1,15 @@
+-- Stand-ins for externals that came with HyperCard (MHC-24), so stacks
+-- that call them keep running. The external itself is never run: each
+-- stand-in does what libreXTalk does instead, or nothing when nothing is
+-- needed. A stack's own handler of the same name comes first on the
+-- message path, so a stack that carries its own version keeps it.
+
+-- AddColor (HyperCard 2.x's Color Tools): the colors it painted come in
+-- with the stack (MHC-22) and are always shown, so `addColor install`,
+-- `remove`, `colorCard`, and `colorBackground` have nothing to do. Its
+-- visual effects aren't played. Forms seen in real stacks: `AddColor
+-- install,8`, `AddColor remove`, `AddColor colorCard,barnDoorOpen,45`,
+-- `AddColor colorBackground`.
+on addColor pWhat
+  return empty
+end addColor

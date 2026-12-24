@@ -16,6 +16,7 @@
 //! a different format, and `stak` for the file type. "HyperCard" is Apple's
 //! trademark; libreXTalk is not affiliated with Apple.
 
+mod addcolor;
 mod build;
 mod format;
 mod macroman;

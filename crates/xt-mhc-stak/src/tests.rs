@@ -526,6 +526,13 @@ fn mhc_4_the_header_is_checked() {
     assert!(err.message.contains("private access"), "{}", err.message);
 }
 
+// MHC-23: a HyperCard stack opens in light mode, as HyperCard had no dark one.
+#[test]
+fn mhc_23_a_hypercard_stack_opens_light() {
+    let tree = crate::read(&stack_bytes(Spoil::default())).expect("reads");
+    assert_eq!(prop(&tree, "stackappearance"), Some("light"));
+}
+
 // MHC-21: a HyperCard 1.x stack opens: its cards in the list's order with
 // their marks, its parts, and their texts.
 #[test]
@@ -1039,4 +1046,68 @@ play "Boing"
         .run_source(script, &mut host)
         .expect("runs");
     assert_eq!(host.out, ["Arrow", "1 x", "9831", "1 Boing"]);
+}
+
+// MHC-22: AddColor's colors come in as parts drawn with the darkening ink:
+// a button's color just beneath it (and as an opaque one's backColor), a
+// rectangle above the card's painting, and colors for a card the stack no
+// longer has in one note.
+#[test]
+fn mhc_22_addcolor_colors_become_parts() {
+    use xt_macfile::resource::Resource;
+    let bytes = stack_bytes(Spoil::default());
+    let mut data = vec![0x01, 0, 2, 0, 0, 0xFF, 0xFF, 0, 0, 0, 0]; // button 2, red
+    data.extend([
+        0x03, 0, 10, 0, 20, 0, 30, 0, 40, 0, 3, 0, 0, 0, 0, 0xFF, 0xFF,
+    ]); // blue rectangle, bevel 3
+    let rsrc = [
+        Resource {
+            kind: *b"HCcd",
+            id: 3000,
+            name: Vec::new(),
+            data,
+        },
+        Resource {
+            kind: *b"HCcd",
+            id: 9999,
+            name: Vec::new(),
+            data: vec![0x03; 17],
+        },
+    ];
+    let tree = crate::read_with_resources(&bytes, &rsrc).expect("reads");
+    let card = tree
+        .children
+        .iter()
+        .find(|c| c.kind == "card" && c.id == 3000)
+        .unwrap();
+    let kinds: Vec<(&str, Option<&str>)> = card
+        .children
+        .iter()
+        .map(|c| (c.kind.as_str(), prop(c, "name")))
+        .collect();
+    assert_eq!(
+        kinds,
+        [
+            ("graphic", Some("AddColor")),
+            ("field", Some("Title")),
+            ("graphic", Some("AddColor")),
+            ("button", Some("Go")),
+            ("field", Some("Styled")),
+        ]
+    );
+    let rect = &card.children[0];
+    assert_eq!(prop(rect, "rect"), Some("20,10,40,30"));
+    assert_eq!(prop(rect, "backcolor"), Some("0,0,255"));
+    assert_eq!(prop(rect, "ink"), Some("blendMultiply"));
+    assert_eq!(prop(rect, "borderwidth"), Some("3"));
+    let under = &card.children[2];
+    assert_eq!(prop(under, "rect"), Some("10,150,90,170"));
+    assert_eq!(prop(&card.children[3], "backcolor"), Some("255,0,0"));
+    assert!(
+        tree.notes
+            .iter()
+            .any(|n| n.contains("1 of AddColor's resources")),
+        "{:?}",
+        tree.notes
+    );
 }

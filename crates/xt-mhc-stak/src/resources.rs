@@ -98,6 +98,10 @@ pub fn attach(stack: &mut PartNode, rsrc: &[Resource]) {
             ));
             continue;
         }
+        // MHC-22: AddColor's colors are read after the loop.
+        if matches!(&r.kind, b"HCcd" | b"HCbg") {
+            continue;
+        }
         // MHC-19: a picture becomes an image on a card of its own in the
         // Pictures substack, with its number as its id.
         if &r.kind == b"PICT" {
@@ -188,6 +192,12 @@ pub fn attach(stack: &mut PartNode, rsrc: &[Resource]) {
         }
         stack.children.push(icon_stack(icons, &mut next));
     }
+    // MHC-22: AddColor's colors, with the pictures they name.
+    let by_name: std::collections::HashMap<String, Pixels> = pictures
+        .iter()
+        .map(|(_, name, px)| (name.to_lowercase(), px.clone()))
+        .collect();
+    crate::addcolor::apply(stack, rsrc, &by_name, &mut notes);
     if !pictures.is_empty() {
         stack.children.push(picture_stack(pictures, &mut notes));
     }
