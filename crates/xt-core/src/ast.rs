@@ -378,6 +378,9 @@ pub enum DialogForm {
     /// `answer files`: choose one or more existing files, one path a
     /// line (DLG-9). A host that can't pick several gives one.
     AnswerFiles,
+    /// `answer program`: choose a program, as its path (DLG-10): an `.app`
+    /// bundle on macOS, an executable elsewhere.
+    AnswerProgram,
     /// `answer color`: choose a color.
     AnswerColor,
     /// `answer effect`: choose a visual effect.

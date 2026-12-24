@@ -170,6 +170,7 @@ fn read_dialog(request: &Value, is_folder: impl Fn(&Path) -> bool) -> Option<Dia
         "answer file" => DialogKind::File,
         "answer files" => DialogKind::Files,
         "answer folder" => DialogKind::Folder,
+        "answer program" => DialogKind::Program,
         "ask file" => DialogKind::Save,
         _ => return None,
     };

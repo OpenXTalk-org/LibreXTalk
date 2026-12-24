@@ -68,6 +68,9 @@ pub enum DialogKind {
     Files,
     Folder,
     Save,
+    /// `answer program` (DLG-10): an `.app` bundle on macOS, a program file
+    /// elsewhere.
+    Program,
 }
 
 /// A file dialog to show.

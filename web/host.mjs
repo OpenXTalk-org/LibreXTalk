@@ -380,7 +380,7 @@ export class BrowserHost {
 
   async #dialog(req) {
     const ui = this.ui;
-    if (this.native && /^(answer (files?|folder)|ask file)$/.test(req.form)) {
+    if (this.native && /^(answer (files?|folder|program)|ask file)$/.test(req.form)) {
       // The system's dialogs want extensions without their dots.
       const types = acceptFor(req.types).split(",").filter(Boolean).map((t) => t.slice(1));
       return this.native.dialog({ ...req, types });
@@ -396,6 +396,11 @@ export class BrowserHost {
         return ui.ask(req.prompt || "Save as:", req.default);
       case "answer folder":
         return ui.ask(req.prompt || "Folder:", req.default);
+      // DLG-10: a page can't see the computer's programs; a native app
+      // shows the system's picker, above.
+      case "answer program":
+        await ui.notice("This page can't choose a program; the libreXTalk app can.");
+        return null;
       case "answer color":
         return ui.color(req.prompt || "Choose a color:", req.default);
       case "answer effect":

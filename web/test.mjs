@@ -153,6 +153,13 @@ test("the other dialog forms", async () => {
   assert.equal(ui.seen[3][0], "notice");
 });
 
+test("a page can't choose a program, so answer program cancels (DLG-10)", async () => {
+  const { h, ui } = await host({});
+  await h.run('answer program "Which?"\nput "[" & it & "]" && the result');
+  assert.deepEqual(ui.out, ["[] Cancel"]);
+  assert.equal(ui.seen[0][0], "notice");
+});
+
 test("saved stacks are kept in the browser's storage and open again", async () => {
   const storage = new FakeStorage();
   const first = await host({}, new StackLibrary(storage));

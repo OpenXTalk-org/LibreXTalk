@@ -259,6 +259,7 @@ impl StdoutHost {
             DialogForm::AnswerFiles => "File to open",
             DialogForm::AskFile => "File to save",
             DialogForm::AnswerFolder => "Folder",
+            DialogForm::AnswerProgram => "Program",
             DialogForm::AnswerColor => "Color",
             DialogForm::AnswerEffect => "Visual effect",
             DialogForm::AnswerRecord => "Recording settings",
