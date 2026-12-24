@@ -137,3 +137,9 @@ Observed in OXT-Beyond, 2026-12-20, with snapshots of controls whose patterns ar
 - **Problem:** removing the second byte of each pair leaves `"AC"`; the example contradicts the description (not yet checked by running it). libreXTalk follows the description.
 - **Suggested fix:** correct the example to `"AC"`, or the description.
 
+
+## `show cards` (observed 2026-12-24, OXT-Beyond 9.7.1)
+
+- **Says:** "The 'show number cards' form displays the number of cards, starting with the current card."
+- **Problem:** OXT-Beyond 9.7.1 (2026-12-24) goes to the next card n times, so the current card is not one of the n: from card 2 of 4, `show 2 cards` shows 3 and 4. It doesn't say that each card's closeCard and openCard are sent, which they are.
+- **Suggested fix:** "goes to the next card number times, sending closeCard and openCard each time".

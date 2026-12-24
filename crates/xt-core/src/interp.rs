@@ -5005,6 +5005,19 @@ impl Interpreter {
                     let mut parts = first.split('\t');
                     let mut next = || parts.next().unwrap_or("");
                     let (name, card, background) = (next(), next(), next());
+                    // GO-5: the close messages have run; now the card
+                    // changes, and a queued visual effect plays, whether or
+                    // not messages are locked. A card a closeCard handler
+                    // deleted isn't gone to.
+                    if name == SWITCH {
+                        if let Ok(card) = self.world.lookup_ref(card) {
+                            self.world.show(card);
+                            if let Some(effect) = self.pending_effect.take() {
+                                self.show_effect(effect);
+                            }
+                        }
+                        return Ok(Flow::Continue);
+                    }
                     // Locked messages aren't sent (LCK-1), nor are those of a
                     // card that a handler before this one deleted.
                     if let (false, Ok(card)) = (self.lock_messages, self.world.lookup_ref(card)) {
@@ -8099,14 +8112,22 @@ impl Interpreter {
         if old.is_some() && old != Some(new_card) {
             self.recent_card = old;
         }
-        // Showing it also opens its stack and brings it to the front.
-        self.world.show(new_card);
+        // Showing it also opens its stack and brings it to the front. With
+        // a card to leave, that waits until its closeCard has run, so the
+        // card is still `this card` there, as in OXT-Beyond 9.7.1 (GO-5,
+        // observed 2026-12-24): the line `SWITCH` sends below does it.
+        let leaving = before.is_some_and(|b| b != new_card) && old != Some(new_card);
+        if !leaving {
+            self.world.show(new_card);
+        }
         if old == Some(new_card) && before.is_some() {
             return Ok(String::new());
         }
         // A queued visual effect plays on this change (VFX-2).
-        if let Some(effect) = self.pending_effect.take() {
-            self.show_effect(effect);
+        if !leaving {
+            if let Some(effect) = self.pending_effect.take() {
+                self.show_effect(effect);
+            }
         }
         if before == Some(new_card) {
             return Ok(String::new());
@@ -8136,6 +8157,9 @@ impl Interpreter {
             for id in closing {
                 add("closeBackground", old, Some(id));
             }
+        }
+        if leaving {
+            add(SWITCH, new_card, None);
         }
         // STU-1: the program's first stack hears `startup` first.
         if opens && std::mem::take(&mut self.starting_up) {
@@ -14007,6 +14031,11 @@ fn chunk_of_field(text: &str) -> Option<(ChunkKind, Selector, String)> {
     };
     Some((kind, sel, field.to_string()))
 }
+
+/// GO-5: the line among `go_to`'s messages where the card changes, after
+/// the close messages and before the open ones. Not a message name a
+/// script can have.
+const SWITCH: &str = "\u{1}switch";
 
 /// What a setting may be (PNT-4, SET-5).
 #[derive(Clone, Copy)]

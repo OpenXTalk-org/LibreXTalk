@@ -33,7 +33,7 @@ An effect after `with` is read and set aside for now: the object shows at once (
 
 HyperCard's palettes, `show scroll window`, `tool window` (or `tools`), `pattern window` (or `patterns`), `fatbits`, `message watcher`, and `variable watcher`, are read and do nothing but warn: libreXTalk has no such palettes, and the rest of the script still runs (WIN-18). The message box is not one of them.
 
-`show all cards` flips through every card of the stack, starting and ending on this one; `show 15 cards` shows that many, starting with this one (0 shows none); `show marked cards` the marked ones (SHC-1, HyperCard 1.0 and 2.0, as OpenXTalk's Dictionary gives them). Each is shown for a tick. Provisional: the cards' open and close messages are held back meanwhile. The standard library's `xtShowCards` does it, and a stack can handle it.
+`show all cards` goes to each card of the stack in turn, ending back on this one; `show 15 cards` goes to the next card 15 times (0 does nothing); `show marked cards` goes to each marked card once (SHC-1, HyperCard 1.0 and 2.0). Each card gets its closeCard and openCard, as with `go`, and is shown for a tick. Checked against OXT-Beyond 9.7.1 on 2026-12-24, whose Dictionary says `show 15 cards` starts with this card; the engine moves 15 times, and libreXTalk does the same. The standard library's `xtShowCards` does it, and a stack can handle it.
 `show menubar` (or `show the menubar`), from HyperCard 1.0, does nothing yet (MNU-40): in OpenXTalk it shows the menu bar on macOS only. It calls the standard library's `xtShowMenubar`, which a stack can handle.
 
 ## Examples

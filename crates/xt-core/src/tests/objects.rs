@@ -4543,31 +4543,66 @@ fn lck_3_the_lockscreen_can_be_set_as_lock_screen_does() {
 }
 
 #[test]
-fn shc_1_show_cards_flips_through_them() {
+fn shc_1_show_cards_flips_through_them_as_oxt_does() {
+    // The same steps as run in OXT-Beyond 9.7.1 on 2026-12-24, which gave
+    // these logs and cards exactly.
     let script = r#"
+global gLog
+put "on openCard; global gLog; put the number of this card & " & quote & "o " & quote & " after gLog; end openCard" into tOpen
+put "on closeCard; global gLog; put the number of this card & " & quote & "c " & quote & " after gLog; end closeCard" into tClose
+lock messages
 create card
 create card
 create card
+repeat with i = 1 to 4
+  set the script of card i to tOpen & return & tClose
+end repeat
 go to card 2
+unlock messages
+put empty into gLog
 show all cards
-put the number of this card
-show 3 cards
-put the number of this card
-show (1 + 1) cards
-put the number of this card
-show 0 cards
-put the number of this card
+put gLog & "now on" && the number of this card
+put empty into gLog
+show 2 cards
+put gLog & "now on" && the number of this card
 set the marked of card 1 to true
 set the marked of card 3 to true
+put empty into gLog
 show marked cards
-put the number of this card
+put gLog & "now on" && the number of this card
+put empty into gLog
+show 0 cards
+put gLog & "now on" && the number of this card
 "#;
-    // The marked cards are 1 and 3: from card 1, both are shown, ending
-    // where it began, as `show all cards` does.
-    assert_eq!(run(script), vec!["2", "4", "1", "1", "1"]);
+    assert_eq!(
+        run(script),
+        vec![
+            "2c 3o 3c 4o 4c 1o 1c 2o now on 2",
+            "2c 3o 3c 4o now on 4",
+            "4c 1o 1c 3o now on 3",
+            "now on 3"
+        ]
+    );
     // Still the object form: `show button 1`.
     assert_eq!(
         run("create button\nhide button 1\nshow button 1\nput the visible of button 1"),
         ["true"]
     );
+}
+
+#[test]
+fn go_5_close_card_runs_while_the_card_left_is_still_this_card() {
+    let script = r#"
+create card
+set the script of card 1 to "on closeCard; put the number of this card; end closeCard"
+set the script of card 2 to "on openCard; put the number of this card; end openCard"
+go to card 1
+go to card 2
+lock messages
+go to card 1
+put the number of this card
+"#;
+    // As OXT-Beyond 9.7.1 (2026-12-24): closeCard on card 1 sees card 1;
+    // with messages locked the card still changes.
+    assert_eq!(run(script), vec!["1", "2", "1"]);
 }
