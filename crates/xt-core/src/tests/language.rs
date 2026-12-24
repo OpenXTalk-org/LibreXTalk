@@ -3812,3 +3812,36 @@ fn oxt_19_a_handler_that_doesnt_compile_is_commented_out() {
         ["-- on broken", "--   put (1 + ) into x", "-- end broken"]
     );
 }
+
+// EXP-14: `value of x` and `the value of x`, HyperCard's forms of
+// `value(x)`, and `version of HyperCard` without `the`, as HyperCard 2
+// stacks write them with `≥` (observed in real stacks, MHC-27).
+#[test]
+fn exp_14_value_of_and_version_of_without_the() {
+    let out = run(
+        "put value of (\"1+2\")\nput length of value of \"10*10\"\nput the value of \"2+2\" + 1\nput version of HyperCard ≥ 2.1\nput version of HyperCard ≤ 0 or 1 ≠ 1",
+    );
+    assert_eq!(out, ["3", "3", "5", "true", "false"]);
+}
+
+// EXP-15: parentheses close an object's selector off from what follows,
+// so `of` inside them belongs to the expression: `go cd (selectedText of
+// me)`, from a HyperCard stack.
+#[test]
+fn exp_15_parentheses_in_a_selector_read_of_inside() {
+    let out = run(
+        "create field \"F\"\nput \"3\" into field \"F\"\ncreate card\ncreate card\ngo cd (char 1 of field \"F\" of card 1)\nput the number of this card",
+    );
+    assert_eq!(out, ["3"]);
+}
+
+// HND-31: `send` without `to` sends to the object whose handler sends it,
+// as OpenXTalk's dictionary has it (HyperCard stacks write `send
+// "tabKey"`).
+#[test]
+fn hnd_31_send_without_to_goes_to_me() {
+    let out = run(
+        "create button \"B\"\nset the script of button \"B\" to \"on mouseUp\" & return & \"send \" & quote & \"hi 2\" & quote & return & \"end mouseUp\" & return & \"on hi n\" & return & \"put n && the short name of me\" & return & \"end hi\"\nsend \"mouseUp\" to button \"B\"",
+    );
+    assert_eq!(out, ["2 B"]);
+}

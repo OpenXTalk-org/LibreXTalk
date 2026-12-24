@@ -95,6 +95,9 @@ This section is the short version.
 
 **Operators (loosest to tightest)**: `or`; `and`; `=`, `<>`, `is`, `is not`, `is [not] among the items|words|lines|chars of` (OPR-3), and the checks `is [not] a number | integer | point | rect | boolean | color` and `is [not] an array` (TYP-1); `<`, `>`, `<=`, `>=`, `contains`, `begins with`, `ends with` (OPR-2), `is in`, `is not in`; `&`, `&&` (adds a space); `+`, `-`; `*`, `/`, `div`, `mod`; `^` (OPR-1); unary `-` and `not`.
 `and` and `or` stop at the left side when it decides: `false and x` and `true or x` never evaluate x (EXP-13, 2026-12-22, from OXT-Beyond's Dictionary entry for `and`, read that day).
+`value of x` and `the value of x` are `value(x)`, and `version` may go without `the` before `of` (`version of HyperCard ≥ 2.1`), as HyperCard 2 stacks write them (EXP-14, 2026-12-24, real stacks, MHC-27).
+Parentheses close off an object's selector: in `go cd (selectedText of me)`, `of me` belongs to the expression inside (EXP-15, 2026-12-24).
+`send <message>` without `to` sends it to the object whose handler sends it, as OXT-Beyond's Dictionary entry for `send` says (HND-31, 2026-12-24, read that day).
 Comparison is numeric when both sides are numbers, otherwise case-insensitive text.
 Empty counts as 0 in arithmetic, `+ - * / div mod ^`, unary minus, and so in `add`, `subtract`, `multiply` and `divide`, as in OpenXTalk; the host gets a warning; comparisons are unchanged, so `0 is empty` is false and `5 > empty` compares text (OPR-7, maintainer, 2026-12-09).
 A variable never set is empty, not its own name, to `add`, `subtract`, `multiply` and `divide` (2026-12-19), so `add 6 to tRead` starts from 0.

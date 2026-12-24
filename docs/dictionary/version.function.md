@@ -4,7 +4,7 @@ type: function
 layer: core syntax
 status: built
 synonyms: xionVersion
-rules: VER-1, VER-3, VER-4
+rules: VER-1, VER-3, VER-4, EXP-14
 compat: HyperCard, LiveCode, OpenXION
 platforms: all
 ---

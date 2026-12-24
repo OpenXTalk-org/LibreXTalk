@@ -3206,6 +3206,16 @@ impl Parser {
                         right: Box::new(next),
                     };
                 }
+                // HND-31: without `to`, the message goes to the object whose
+                // handler sends it, as OpenXTalk's dictionary has it
+                // (HyperCard stacks write `send "tabKey"`).
+                if self.is_line_end_at(0) || self.is_word("else") {
+                    return Ok(StmtKind::Send {
+                        message,
+                        target: ObjSpec::Me,
+                        delay: None,
+                    });
+                }
                 if !self.is_word("to") {
                     return Err(
                         self.err_here("Expected 'to' here, as in: send mouseUp to button 1")
@@ -5753,9 +5763,13 @@ impl Parser {
                 let saved = self.space_args;
                 self.space_args = 0;
                 let commas = std::mem::replace(&mut self.comma_values, false);
+                // EXP-15: nor does an object's selector reach inside, so
+                // `go cd (selectedText of me)` reads `of me` in them.
+                let selector = std::mem::replace(&mut self.in_selector, false);
                 let inner = self.parse_value_list();
                 self.space_args = saved;
                 self.comma_values = commas;
+                self.in_selector = selector;
                 let inner = inner?;
                 if !self.is_op(")") {
                     return Err(self.err_here("Expected a closing parenthesis here"));
@@ -7552,6 +7566,16 @@ impl Parser {
             self.pos += 1;
             return Ok(Expr::The(name));
         }
+        // EXP-14: `the value of x`, HyperCard's form of `value(x)`: the
+        // value of an expression, never a property.
+        if name == "value" && self.is_word_at(1, "of") {
+            self.pos += 2;
+            let arg = self.parse_primary()?;
+            return Ok(Expr::Call {
+                name,
+                args: vec![arg],
+            });
+        }
         if builtins::is_builtin(&name) {
             // `the length of x`
             if self.is_word_at(1, "of") {
@@ -8025,6 +8049,10 @@ pub(crate) fn known_property_or_function(word: &str) -> bool {
         .contains(&lower)
         || builtins::is_builtin_name(&lower)
         || lower == "number"
+        // EXP-14: `value of x` and `version of HyperCard`, as HyperCard
+        // stacks write them.
+        || lower == "value"
+        || lower == "version"
 }
 
 /// The words for how a file or process opens (STR-1); the `-ing` forms

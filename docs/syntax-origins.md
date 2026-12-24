@@ -86,6 +86,8 @@ Add or update a row whenever a word is checked against a dialect, added, or foun
 | `recent card` | HC 1.0; LC, OXT | The card shown before this one (`go recent card`, `push recent cd`) | partial: the last card only; no `go back`, `go forth`, or Recent window yet | PSH-4 |
 | `show menubar`, `hide menubar` | HC 1.0; LC, OXT (macOS only) | Show or hide the menu bar | stand-ins that do nothing yet | MNU-40 |
 | `send <message> to HyperCard` | HC | A command, skipping the stack's own handler of it | built, as `do` | HND-30 |
+| `send <message>` (no `to`) | HC 1.0; OXT | The message to the object whose handler sends it | built | HND-31 |
+| `[the] value of <expression>` | HC 1.0 | `value(x)` written as a property | built | EXP-14 |
 | `the effective <property>` (any property; textFont, textSize, textStyle, textHeight, the colors, visible; chunks of fields) | MetaCard / LiveCode (the colors and text properties); OXT for every property | The value an object actually uses, inherited from its groups, card, background, and stack | built | EFF-1 to EFF-6, THM-1 |
 | `showPict`, `show card picture`, `hide background picture`, `show picture of` | HyperCard (named by the maintainer, 2026-12-05; first version to check in the books) | Shows or hides a card's or background's picture | built | MHC-15 |
 
