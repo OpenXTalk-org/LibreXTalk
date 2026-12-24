@@ -9999,7 +9999,7 @@ impl Interpreter {
                 let value = match prop {
                     ItemProp::CheckMark => flag(parts.checked == Some(true)),
                     ItemProp::Enabled => flag(!parts.disabled),
-                    ItemProp::CommandChar => parts.shortcut.map(String::from).unwrap_or_default(),
+                    ItemProp::CommandChar => parts.shortcut.clone().unwrap_or_default(),
                     ItemProp::Name => parts.label(),
                     ItemProp::MenuMessage => self
                         .world
@@ -10033,16 +10033,21 @@ impl Interpreter {
                     }
                     _ => false,
                 };
+                // MNU-42: one character, or one of OXT's named keys.
                 let shortcut = if prop == ItemProp::CommandChar {
-                    let mut chars = value.trim().chars();
+                    let given = value.trim();
+                    let mut chars = given.chars();
                     match (chars.next(), chars.next()) {
                         (None, _) => None,
-                        (Some(c), None) => Some(c),
-                        _ => {
-                            return Err(XtError::new(format!(
-                                "A commandChar is one character, not \"{value}\""
-                            )))
-                        }
+                        (Some(c), None) => Some(c.to_string()),
+                        _ => match menus::named_key(given) {
+                            Some(key) => Some(key.to_string()),
+                            None => {
+                                return Err(XtError::new(format!(
+                                    "A commandChar is one character or a key's name (F1, Left, PgUp, ...), not \"{value}\""
+                                )))
+                            }
+                        },
                     }
                 } else {
                     None
@@ -10066,12 +10071,15 @@ impl Interpreter {
                         ItemProp::Enabled => parts.disabled = !flag,
                         // MNU-41: the key changes; the keys held with it stay.
                         ItemProp::CommandChar => {
-                            parts.shortcut = shortcut;
+                            // A character with none held is Command's; a
+                            // named key may have none (MNU-42).
+                            let named = shortcut.as_deref().and_then(menus::named_key).is_some();
                             if shortcut.is_none() {
                                 parts.modifiers.clear();
-                            } else if parts.modifiers.is_empty() {
+                            } else if parts.modifiers.is_empty() && !named {
                                 parts.modifiers = vec!["command"];
                             }
+                            parts.shortcut = shortcut.clone();
                         }
                         ItemProp::Name => parts.set_label(value.trim()),
                         ItemProp::MenuMessage => {}
@@ -13605,7 +13613,7 @@ fn menu_view(text: &str) -> Value {
         a.set("radio", flag(i.radio));
         a.set(
             "shortcut",
-            Value::from(i.shortcut.map(String::from).unwrap_or_default()),
+            Value::from(i.shortcut.clone().unwrap_or_default()),
         );
         // MNU-41: the keys held with it, such as `command,shift`.
         a.set("modifiers", Value::from(i.modifiers.join(",")));

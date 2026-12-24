@@ -70,7 +70,10 @@ fn tree(menu: &str, flat: &[&Value]) -> Vec<Item> {
             modifiers: {
                 let held = list(v.as_array().and_then(|a| a.get("modifiers")));
                 let held: Vec<String> = held.iter().map(|m| m.text().to_string()).collect();
-                if held.is_empty() {
+                // A character with none is Command's; a named key alone,
+                // as `F5`, has none (MNU-42).
+                let named = field(v, "shortcut").chars().count() > 1;
+                if held.is_empty() && !named {
                     vec!["command".to_string()]
                 } else {
                     held
@@ -100,7 +103,8 @@ mod tests {
             {"label":"Recent","depth":0,"enabled":true,"line":2},
             {"label":"One","depth":1,"enabled":true,"checked":true,"line":3},
             {"label":"Two","depth":1,"enabled":false,"checked":false,"line":4},
-            {"label":"","depth":0,"separator":true,"line":5}
+            {"label":"","depth":0,"separator":true,"line":5},
+            {"label":"Help","depth":0,"enabled":true,"shortcut":"F1","modifiers":[],"line":6}
         ]}]"#;
         let value = xt_core::json::from_json(json).unwrap();
         let menus = read(&list(Some(&value)));
@@ -108,7 +112,9 @@ mod tests {
         assert!(!menus[0].objects);
         let items = &menus[0].items;
         let labels: Vec<&str> = items.iter().map(|i| i.label.as_str()).collect();
-        assert_eq!(labels, ["Open", "Recent", ""]);
+        assert_eq!(labels, ["Open", "Recent", "", "Help"]);
+        // MNU-42: a named key alone keeps no modifiers.
+        assert!(items[3].modifiers.is_empty());
         assert_eq!((items[0].checked, items[0].shortcut.as_str()), (None, "O"));
         assert_eq!(items[0].modifiers, ["command", "shift"]);
         assert_eq!(items[1].modifiers, ["command"]);

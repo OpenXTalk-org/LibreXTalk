@@ -742,6 +742,33 @@ put "after"
   await page.waitFor(`!document.querySelector(".xt-mode-modal")`, { what: "the modal window to close" });
 });
 
+test("a named key alone chooses its menu item, but not while typing (MNU-42)", { skip }, async () => {
+  const page = await pageWith(`
+create menu "Fun"
+put "Hello/F2,Away/Tab" into menu "Fun"
+set the script of button "Fun" of group "Menubar" to "on menuPick p; put picked && p; end menuPick"
+create field "Typing"
+set the rect of field "Typing" to "10,10,200,40"
+`);
+  const press = async (key, code, vk) => {
+    await page.send("Input.dispatchKeyEvent", { type: "rawKeyDown", key, code, windowsVirtualKeyCode: vk });
+    await page.send("Input.dispatchKeyEvent", { type: "keyUp", key, code, windowsVirtualKeyCode: vk });
+  };
+  await press("F2", "F2", 113);
+  await waitForMessage(page, "picked Hello");
+  // In a field, Tab is the field's: no menu item is chosen.
+  await page.click('[data-name="Typing"]');
+  await press("Tab", "Tab", 9);
+  // An F key still is the item's.
+  await press("F2", "F2", 113);
+  for (let i = 0; i < 80 && (await messages(page)).filter((m) => m === "picked Hello").length < 2; i++) {
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  const said = await messages(page);
+  assert.equal(said.filter((m) => m === "picked Hello").length, 2, String(said));
+  assert.ok(!said.includes("picked Away"), "Tab stays with the field");
+});
+
 test("a menu shortcut key chooses its item", { skip }, async () => {
   const page = await pageWith(`
 create menu "Fun"

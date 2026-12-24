@@ -59,8 +59,24 @@ fn accelerator(key: &str, modifiers: &[String]) -> String {
     if has("shift") {
         parts.push("Shift");
     }
-    parts.push(key);
+    parts.push(system_key(key));
     parts.join("+")
+}
+
+/// MNU-42: OXT's named keys by the names the system's menus take; a
+/// character as it is.
+fn system_key(key: &str) -> &str {
+    match key.to_ascii_lowercase().as_str() {
+        "left" => "ArrowLeft",
+        "up" => "ArrowUp",
+        "right" => "ArrowRight",
+        "down" => "ArrowDown",
+        "pgup" => "PageUp",
+        "pgdown" => "PageDown",
+        "return" => "Enter",
+        "enter" => "NumpadEnter",
+        _ => key,
+    }
 }
 
 fn fill(submenu: &Submenu, items: &[Item], edit: bool) -> muda::Result<()> {
@@ -260,6 +276,42 @@ mod tests {
             let text = accelerator(key, &held(&mods));
             assert!(text.parse::<Accelerator>().is_ok(), "{text}");
         }
+    }
+
+    #[test]
+    fn mnu_42_named_keys_are_the_systems() {
+        // Every named key, alone and with Command, is one the system takes.
+        let held = |m: &[&str]| m.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let named = [
+            "F1",
+            "F15",
+            "Left",
+            "Up",
+            "Right",
+            "Down",
+            "Backspace",
+            "Delete",
+            "Tab",
+            "Space",
+            "Return",
+            "Enter",
+            "Home",
+            "End",
+            "Escape",
+            "PgUp",
+            "PgDown",
+            "Insert",
+        ];
+        for key in named {
+            for mods in [&[][..], &["command"][..]] {
+                let text = accelerator(key, &held(mods));
+                assert!(text.parse::<Accelerator>().is_ok(), "{text}");
+            }
+        }
+        assert_eq!(
+            accelerator("PgDown", &held(&["command"])),
+            "CmdOrCtrl+PageDown"
+        );
     }
 
     #[test]

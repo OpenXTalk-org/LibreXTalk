@@ -5020,7 +5020,8 @@ function dragByTitleBar(bar, frame, w, events) {
  * its modifiers; without it, Command (or Control) alone.
  */
 export function findShortcut(view, key, typing = false, held = null, mac = isMacPlatform()) {
-  if (typeof key !== "string" || [...key].length !== 1) return null;
+  // MNU-42: a character, or a named key as `shortcutKey` gives it.
+  if (typeof key !== "string" || !key) return null;
   const wanted = key.toLowerCase();
   const keys = held ? heldModifiers(held, mac) : "command";
   const front = describeWindows(view).filter((w) => !w.iconic && w.top);
@@ -5044,6 +5045,40 @@ export function findShortcut(view, key, typing = false, held = null, mac = isMac
   // item asks for Control, as it did before MNU-41.
   const asCommand = mac && held?.ctrlKey && !held?.metaKey ? keys.replace("control", "command") : null;
   return find(keys) ?? (asCommand ? find(asCommand) : null);
+}
+
+/** The Mac's glyphs for OXT's named keys in a menu (MNU-42). */
+const MAC_KEY_GLYPHS = {
+  left: "\u2190", up: "\u2191", right: "\u2192", down: "\u2193",
+  backspace: "\u232b", delete: "\u2326", tab: "\u21e5", return: "\u21a9",
+  enter: "\u2324", home: "\u2196", end: "\u2198", escape: "\u238b",
+  pgup: "\u21de", pgdown: "\u21df",
+};
+
+/** A key event's browser names, as OXT names its keys (MNU-42). */
+const BROWSER_KEYS = {
+  arrowleft: "left", arrowup: "up", arrowright: "right", arrowdown: "down",
+  backspace: "backspace", delete: "delete", tab: "tab", " ": "space",
+  home: "home", end: "end", escape: "escape", pageup: "pgup", pagedown: "pgdown", insert: "insert",
+};
+
+/**
+ * MNU-42: the key a key event is, as a menu shortcut names it, in lower
+ * case: a named key (`f5`, `left`, `pgdown`; `enter` is the keypad's,
+ * `return` the main one), or else the character, or null.
+ */
+export function shortcutKey(e) {
+  const key = String(e?.key ?? "");
+  if (/^F([1-9]|1[0-5])$/.test(key)) return key.toLowerCase();
+  if (key === "Enter") return e.code === "NumpadEnter" ? "enter" : "return";
+  const named = BROWSER_KEYS[key.toLowerCase()];
+  if (named) return named;
+  return [...key].length === 1 ? key.toLowerCase() : null;
+}
+
+/** Whether a shortcut's key is one of OXT's named keys, not a character. */
+export function isNamedKey(key) {
+  return typeof key === "string" && [...key].length > 1;
 }
 
 function isMacPlatform() {
@@ -5078,6 +5113,8 @@ export function shortcutText(key, modifiers = ["command"], mac = isMacPlatform()
   if (!key) return "";
   const has = (m) => modifiers.includes(m);
   if (mac) {
+    // MNU-42: a named key as the Mac's glyph for it, as OXT shows it.
+    key = MAC_KEY_GLYPHS[key.toLowerCase()] ?? key;
     return `${has("control") ? "\u2303" : ""}${has("option") ? "\u2325" : ""}${has("shift") ? "\u21e7" : ""}${has("command") ? "\u2318" : ""}${key}`;
   }
   const names = [];
